@@ -108,6 +108,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import flythrough_controls as fc  # noqa: E402
 import flythrough_verdict as fv  # noqa: E402
 import lane_watchdog as lw  # noqa: E402
+import open_world_proof  # noqa: E402
 import world_cache as wc  # noqa: E402
 
 EXIT_OK = 0
@@ -2318,6 +2319,8 @@ def summarize(
         "file": fv.GATE_VERDICT_FILE,
     }
     (out / VERDICT_FILE).write_text(json.dumps(verdict_record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if mode == "hlod":
+        open_world_proof.write(out, str((meta or {}).get("tier") or "A"), meta)
     lines = [
         "## Beyond-VRAM fly-through (BV-06b, not a merge gate)",
         "",

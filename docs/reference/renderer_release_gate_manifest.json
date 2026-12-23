@@ -403,22 +403,31 @@
     "content_validators": {
       "_rationale": "Integrity checks (path, sha256, commit, mtime) prove an artifact is the bytes it claims to be; they prove nothing about what those bytes say. A candidate bundle pointing open_world_proof at README.md with a correct digest passed the gate with zero failures. A group listed here is additionally content-validated by _validate_candidate_artifact_content. This is a policy enumeration, not a derived list: adding a group here is a deliberate decision, and _CONTENT_VALIDATOR_KINDS in tests/ci/check_renderer_release_gates.py rejects an unknown kind so a typo fails closed instead of silently validating nothing.",
       "open_world_proof": {
-        "kind": "open_world_corridor_proof_lane_report",
-        "rationale": "The open-world obligation is the alpha's streaming promise. The artifact must be the benchmark lane report produced by the lane that actually drives a chunked GaussianSplatWorld3D, and it must show streaming telemetry that was measured rather than defaulted. See docs/architecture/adr-open-world-proof-content-validation.md.",
-        "required_lane_id": "open_world_corridor_proof",
-        "required_telemetry_available": [
-          "streaming_state_telemetry_available",
-          "atlas_published_telemetry_available",
-          "chunk_monitor_telemetry_available",
-          "queue_pressure_telemetry_available"
+        "kind": "open_world_hlod_flythrough_proof",
+        "rationale": "The open-world obligation is the alpha's streaming promise. The artifact must be the open_world_proof.json that the Tier A fly-through on the HLOD route writes (beyond_vram_flythrough.yml, mode flythrough_hlod), from a binary of the candidate commit. It holds measured values only; the limits are here. See docs/architecture/adr-open-world-proof-content-validation.md, section 7.",
+        "_axis": "STREAMING BEHAVIOUR ONLY. Everything in this validator asks whether nodes actually loaded, were evicted and turned over during the run, and whether the world stayed complete. Nothing in it asks what the world is made of. Content provenance is a separate axis carried by the benchmark asset manifest's asset_classification, and is deliberately not mixed in here: switching the proof from a generated world to captured scan content must be a content swap, not a rewrite of the behaviour criteria. tests/ci/test_renderer_release_gates.py asserts this separation rather than merely documenting it.",
+        "required_proven": [
+          "hlod_route",
+          "world_verified",
+          "run_complete",
+          "no_foreign_gpu_load"
         ],
-        "_axis": "STREAMING BEHAVIOUR ONLY. Everything in this validator asks whether chunks actually loaded, evicted and turned over during the run. Nothing in it asks what the world is made of. Content provenance is a separate axis carried by the benchmark asset manifest's asset_classification, and is deliberately not mixed in here: switching the proof from a generated world to captured scan content must be a content swap, not a rewrite of the behaviour criteria. tests/ci/test_renderer_release_gates.py asserts this separation rather than merely documenting it.",
         "minimum_values": {
-          "loaded_chunks": 2,
-          "total_splats": 5000000,
-          "proof_window_sample_count": 1,
-          "chunk_loads_total": 2,
-          "chunk_evictions_total": 1
+          "total_splats": 150000000,
+          "repetitions": 2,
+          "nodes_loaded": 1000,
+          "nodes_evicted": 1000,
+          "moving_frames": 1000,
+          "checkpoints": 16
+        },
+        "maximum_values": {
+          "moving_frames_without_world": 0,
+          "moving_frames_drawing_unloaded_nodes": 0,
+          "checkpoints_not_complete": 0,
+          "cold_start_s": 3.5,
+          "overlap_drops_at_checkpoints": 0,
+          "vram_share_of_limit": 1.0,
+          "exit_code": 0
         }
       }
     }

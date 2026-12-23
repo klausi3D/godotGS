@@ -3664,7 +3664,7 @@ class OpenWorldProofContentValidationTests(unittest.TestCase):
         self.assertIn("open_world_proof", validators)
         self.assertEqual(
             validators["open_world_proof"]["kind"],
-            "open_world_corridor_proof_lane_report",
+            "open_world_hlod_flythrough_proof",
         )
         self.assertIn(
             "open_world_proof",
@@ -3940,10 +3940,10 @@ class OpenWorldProofContentValidationTests(unittest.TestCase):
                 any(word in str(key).lower() for word in provenance_words),
                 f"content validator key {key!r} mixes provenance into the behaviour axis",
             )
-        for field in validator.get("minimum_values", {}):
+        for field in (*validator["minimum_values"], *validator["maximum_values"], *validator["required_proven"]):
             self.assertFalse(
                 any(word in str(field).lower() for word in provenance_words),
-                f"minimum_values field {field!r} mixes provenance into the behaviour axis",
+                f"limit field {field!r} mixes provenance into the behaviour axis",
             )
 
     def test_unknown_validator_kind_fails_closed(self) -> None:
@@ -4041,6 +4041,97 @@ class OpenWorldProofContentValidationTests(unittest.TestCase):
         self._tmpdir = tempfile.TemporaryDirectory()
         self._tmp = self._tmpdir.name
         self.addCleanup(self._tmpdir.cleanup)
+
+
+class OpenWorldHlodProofTests(unittest.TestCase):
+    """The shipped manifest's limits against the captured proof of run 51250662616 (decision N12).
+
+    The file is `open_world_proof.py`'s output for that run's artifact, not hand-written."""
+
+    PROOF = ROOT / "tests" / "ci" / "fixtures" / "open_world_proof_hlod.json"
+    REL = "artifacts/open_world_proof.json"
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        manifest = checker._load_json(ROOT / "docs/reference/renderer_release_gate_manifest.json")
+        self.validator = manifest["artifact_requirements"]["content_validators"]["open_world_proof"]
+        self.document = json.loads(self.PROOF.read_text(encoding="utf-8"))
+        self.commit = self.document["binary_commit"]
+
+    def failures(self) -> list[str]:
+        _write(self.root / self.REL, json.dumps(self.document))
+        return checker._validate_candidate_artifact_content(
+            self.root, "open_world_proof", {"path": self.REL, "godot_binary_commit": self.commit}, self.validator
+        )
+
+    def test_the_captured_run_is_accepted(self) -> None:
+        self.assertEqual(self.failures(), [])
+
+    def test_limits_are_never_below_the_chunk_proofs(self) -> None:
+        minimums, maximums = self.validator["minimum_values"], self.validator["maximum_values"]
+        for field, chunk_floor in (("total_splats", 5000000), ("nodes_loaded", 2), ("nodes_evicted", 1), ("moving_frames", 1)):
+            self.assertGreaterEqual(minimums[field], chunk_floor, field)
+        self.assertLessEqual(maximums["cold_start_s"], 3.5)  # first_visible_ms <= 3500
+        for field in ("moving_frames_without_world", "moving_frames_drawing_unloaded_nodes", "checkpoints_not_complete",
+                      "overlap_drops_at_checkpoints", "exit_code"):
+            self.assertEqual(maximums[field], 0, field)
+        self.assertLessEqual(maximums["vram_share_of_limit"], 1.0)
+        self.assertEqual(set(self.validator["required_proven"]), set(self.document["proven"]))
+        self.assertEqual(set(minimums) | set(maximums), set(self.document["measured"]))
+
+    def test_streaming_that_did_not_happen_is_refused(self) -> None:
+        for field in ("nodes_loaded", "nodes_evicted", "total_splats"):
+            self.setUp()
+            self.document["measured"][field] = 0
+            self.assertTrue(any(f"measured.{field} is 0, below" in f for f in self.failures()), field)
+
+    def test_every_limit_and_every_flag_is_checked(self) -> None:
+        for field, limit in self.validator["minimum_values"].items():
+            self.setUp()
+            self.document["measured"][field] = limit - 1
+            self.assertEqual(len(self.failures()), 1, field)
+        for field, limit in self.validator["maximum_values"].items():
+            self.setUp()
+            self.document["measured"][field] = limit + 1
+            self.assertEqual(len(self.failures()), 1, field)
+        for flag in self.validator["required_proven"]:
+            for bad in (False, None, 1, "true"):
+                self.setUp()
+                self.document["proven"][flag] = bad
+                self.assertEqual(len(self.failures()), 1, (flag, bad))
+
+    def test_an_unmeasured_value_is_refused(self) -> None:
+        for field in list(self.document["measured"]):
+            for bad in (None, True, "0", float("nan"), float("inf")):
+                self.setUp()
+                self.document["measured"][field] = bad
+                self.assertTrue(any("it was not measured" in f for f in self.failures()), (field, bad))
+            self.setUp()
+            del self.document["measured"][field]
+            self.assertTrue(any("it was not measured" in f for f in self.failures()), field)
+
+    def test_another_binary_or_another_file_is_refused(self) -> None:
+        self.commit = "0" * 40
+        self.assertTrue(any("measured with a binary of" in f for f in self.failures()))
+        self.document["binary_commit"] = None
+        self.assertTrue(any("does not name the commit" in f for f in self.failures()))
+        self.document = _honest_corridor_proof_report()
+        self.assertTrue(any("has schema None" in f for f in self.failures()))
+
+    def test_a_missing_or_non_finite_limit_does_not_disable_its_check(self) -> None:
+        for key in ("required_proven", "minimum_values", "maximum_values"):
+            for bad in (None, [], {}):
+                self.setUp()
+                self.validator[key] = bad
+                self.assertTrue(any(key in f and "silently disable" in f for f in self.failures()), (key, bad))
+        self.setUp()
+        self.validator["maximum_values"]["cold_start_s"] = float("nan")
+        self.assertTrue(any("not a finite number" in f for f in self.failures()))
+        manifest = {"artifact_requirements": {"required_groups": ["open_world_proof"],
+                                              "content_validators": {"open_world_proof": self.validator}}}
+        self.assertTrue(any("maximum_values.cold_start_s" in f for f in checker._validate_content_validation_coverage(manifest)))
 
 
 class CandidateStreamingEvidenceSemanticsTests(unittest.TestCase):

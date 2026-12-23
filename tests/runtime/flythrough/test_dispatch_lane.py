@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import ast
 import copy
+import gzip
 import io
 import hashlib
 import json
@@ -43,6 +44,7 @@ sys.path.insert(0, str(HERE))
 
 import dispatch_lane as lane  # noqa: E402
 import lane_watchdog as watchdog  # noqa: E402
+import open_world_proof  # noqa: E402
 import run_probe as rp  # noqa: E402
 import world_cache as wc  # noqa: E402
 
@@ -2943,6 +2945,78 @@ class HlodWorkflow(D25AutoTreeWorkflow):
                 self.assertEqual(s.get("if"), "always()")
                 self.assertIn('cleanup --world-root "$BVW_WORLD_ROOT"', run)
                 self.assertNotIn("--cache-root", run)
+
+
+class OpenWorldProof(_TempCase):
+    """N12: the release gate's proof file, from the captured Tier A run 51250662616."""
+
+    FIXTURE = HERE / "fixtures" / "b1_hlod_a"
+    PROOF = ROOT / "tests" / "ci" / "fixtures" / "open_world_proof_hlod.json"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.load()
+
+    def load(self) -> None:
+        with gzip.open(self.FIXTURE / "summary.json.gz", "rt", encoding="utf-8") as handle:
+            self.summary = json.load(handle)
+        self.world = self.summary["worlds"]["A"]
+        self.passes = self.world["flythrough"]["passes"]
+        self.build_info = json.loads((self.FIXTURE / "build_info.json").read_text(encoding="utf-8"))
+        self.steps = {n: json.loads((self.FIXTURE / "steps" / f"{n}.json").read_text(encoding="utf-8"))
+                      for n in ("cache_check", "contention")}
+
+    def build(self) -> dict:
+        return open_world_proof.build(self.summary, self.build_info, self.steps, "A")
+
+    def test_the_gate_fixture_is_this_producers_output(self) -> None:
+        committed = json.loads(self.PROOF.read_text(encoding="utf-8"))
+        for key in ("run_id", "run_attempt", "sha"):
+            del committed[key]
+        self.assertEqual(self.build(), committed)
+
+    def test_a_signal_the_run_lacks_is_null_or_false(self) -> None:
+        cases = {
+            "nodes_loaded": lambda: self.passes[1].pop("hlod_turnover"),
+            "nodes_evicted": lambda: self.passes[0]["hlod_turnover"].update(status=rp.ps.MISSING),
+            "moving_frames_without_world": lambda: self.passes[0].pop("hlod_coverage"),
+            "moving_frames_drawing_unloaded_nodes": lambda: self.passes[1]["hlod_coverage"].update(status=rp.ps.MISSING),
+            "checkpoints_not_complete": lambda: self.passes[0]["checkpoints"][3].pop("hlod_cut_residency_missed"),
+            "cold_start_s": lambda: self.passes[0]["checkpoints"][0]["settle_s"].update(status=rp.ps.MISSING),
+            "overlap_drops_at_checkpoints": lambda: self.passes[0]["overlap_drops_checkpoints"].update(readback_samples=0),
+            "vram_share_of_limit": lambda: self.world["hlod"]["diagnostics"].pop("hlod_ledger_limit_bytes"),
+            "exit_code": lambda: self.world.pop("process"),
+            "total_splats": lambda: self.world.pop("source_identity"),
+        }
+        for field, mutate in cases.items():
+            self.load()
+            mutate()
+            self.assertIsNone(self.build()["measured"][field], field)
+        flags = {
+            "hlod_route": lambda: self.world["hlod"].pop("route_evidence"),
+            "world_verified": lambda: self.steps.pop("cache_check"),
+            "run_complete": lambda: self.summary.update(status="INCOMPLETE"),
+            "no_foreign_gpu_load": lambda: self.steps["contention"].update(status="VOID"),
+        }
+        for flag, mutate in flags.items():
+            self.load()
+            mutate()
+            self.assertIs(self.build()["proven"][flag], False, flag)
+
+    def test_an_incomplete_checkpoint_is_counted(self) -> None:
+        self.passes[0]["checkpoints"][2]["hlod_cut_residency_missed"].append(5)
+        self.passes[1]["checkpoints"][4]["settled"] = False
+        self.assertEqual(self.build()["measured"]["checkpoints_not_complete"], 2)
+
+    def test_the_lane_writes_it_on_the_hlod_arm_only(self) -> None:
+        with redirect_stdout(io.StringIO()):
+            lane.summarize(self.tmp, meta={"tier": "A"}, mode="full")
+            self.assertFalse((self.tmp / open_world_proof.OPEN_WORLD_PROOF_FILE).exists())
+            lane.summarize(self.tmp, meta={"tier": "A", "sha": "s", "ref": "r"}, mode="hlod")
+        proof = json.loads((self.tmp / open_world_proof.OPEN_WORLD_PROOF_FILE).read_text(encoding="utf-8"))
+        self.assertEqual((proof["sha"], "ref" in proof), ("s", False))
+        self.assertEqual(set(proof["proven"].values()), {False})
+        self.assertIsNone(proof["measured"]["nodes_evicted"])
 
 
 if __name__ == "__main__":

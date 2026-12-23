@@ -252,6 +252,8 @@ after a change of `TREE_SOURCES` in `world_cache.py` it is NOT_RUN `cache_stale`
 `mode=auto_tree` has run. The ADR 8.5 forcing controls exist for the chunk route only and
 run with a chunk dispatch, not on the schedule.
 
+Every `flythrough_hlod` run also writes `open_world_proof.json`, the release gate's `open_world_proof` artifact.
+
 `mode=real_scan` needs no cached worlds. Dispatch it on the branch under review:
 
 ```bash

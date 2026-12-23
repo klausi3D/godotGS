@@ -177,3 +177,35 @@ and `stage_statuses` (`:1824-1831`) — a pattern this repository adopted for #3
   are `staging_status: "planned_unstaged"` and the lane synthesises the world at runtime. Whether
   that content earns a `real_chunked` classification is the open §5.1 maintainer decision on
   #1016; **this ADR promotes no classification.**
+
+## 7. Amendment 2026-12-23: the proof comes from the HLOD route (decision N12)
+
+The chunk route leaves, and with it the counters the corridor proof reads. The artifact is now
+`open_world_proof.json`, written by the Tier A fly-through on the HLOD route
+(`tests/runtime/flythrough/open_world_proof.py`). The old lane report had not passed: the captured one
+breaches five of its six correctness limits, the weekly step failed on 2026-12-14 and did not run on 2026-12-21.
+
+| Chunk proof | HLOD proof | Limit |
+|---|---|---|
+| `lane_id`, four telemetry flags | route proof, verified world, complete run, no foreign GPU load, binary of the candidate | all true |
+| `total_splats` ≥ 5,000,000 | `total_splats` | **stricter:** ≥ 150,000,000 (26.4 GB of GPU data, more than an RTX 3090 holds; 5 M need 0.9 GB) |
+| `loaded_chunks` ≥ 2, `chunk_loads_total` ≥ 2 | `nodes_loaded` per repetition, cold fill excluded | **stricter:** ≥ 1,000 |
+| `chunk_evictions_total` ≥ 1 | `nodes_evicted` per repetition, cold fill excluded | **stricter:** ≥ 1,000 |
+| `proof_window_sample_count` ≥ 1 | `moving_frames`, `repetitions`, `checkpoints` | **stricter:** ≥ 1,000, 2, 16 |
+| `first_visible_ms` ≤ 3,500 | `cold_start_s`: the first checkpoint in full detail | **stricter:** ≤ 3.5 s, for the finished picture |
+| `vram_cap_hit_frames` ≤ 0 | `vram_share_of_limit` | ≤ 1.0 |
+| `residency_ratio` ≥ 0.70 | no moving frame without the world or with a drawn node without data | 0 frames |
+| `no_progress_frames` ≤ 6, `scan_starved_frames` ≤ 6 | `checkpoints_not_complete`: every checkpoint reaches full detail | 0 |
+| `queue_pressure_frames` ≤ 32 | **no counterpart.** `moving_frames_waiting_for_detail` is reported and not judged | none |
+| frame-time budgets (warning only) | none; G5 and P1 of the fly-through own frame time | none |
+
+**What gets weaker.** The chunk proof judged how much of the needed detail was resident while moving. The
+HLOD proof judges that the world is complete in every frame and fully detailed at every checkpoint, but not
+how coarse a moving frame is.
+
+**Shown to discriminate.** The run of 2026-12-23 (51250662616, `82f040c955b`) is accepted: 6,964 nodes evicted in
+the weaker repetition, 16 of 16 checkpoints complete, first checkpoint after 1.34 s. The run of 2026-12-16 (49744007910,
+`48be4340fa0`) is refused: refinements were missing at 14 of 16 checkpoints.
+
+The corridor handler and its tests stay until the chunk route is deleted. The limits are the maintainer's to
+change; `tests/ci/test_renderer_release_gates.py` keeps them from falling below the chunk proof's.
