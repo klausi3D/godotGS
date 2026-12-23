@@ -42,16 +42,6 @@
     }
   ],
   "files": {
-    "modules/gaussian_splatting/tests/test_batched_async_readback.h": {
-      "owner": "gaussian-splatting-module",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/595",
-      "conversion_slice": "GS-595-B",
-      "count": 2,
-      "sites": [
-        "macro|REQUIRE_GPU_DEVICE|337f4fcc2b",
-        "macro|REQUIRE_GPU_DEVICE|d99e3005e0"
-      ]
-    },
     "modules/gaussian_splatting/tests/test_data_authority_hardening.h": {
       "owner": "gaussian-splatting-module",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/595",

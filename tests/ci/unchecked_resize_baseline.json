@@ -61,7 +61,6 @@
     "modules/gaussian_splatting/persistence/gaussian_scene_serializer.cpp::GaussianSceneSerializer::_write_metadata_chunk::payload.resize(len)",
     "modules/gaussian_splatting/persistence/incremental_saver.cpp::GaussianIncrementalSaver::_decode_change_payload::payload.resize(entry.data_size)",
     "modules/gaussian_splatting/persistence/incremental_saver.cpp::_encode_variant_to_bytes::out_bytes.resize(len)",
-    "modules/gaussian_splatting/renderer/batched_async_readback.cpp::BatchedAsyncReadback::_on_batch_readback::slice.resize(request.size)",
     "modules/gaussian_splatting/renderer/render_resource_orchestrator.cpp::RenderResourceOrchestrator::create_gpu_resources_safe::position_bytes.resize(position_data.size()*sizeof(float))",
     "modules/gaussian_splatting/renderer/render_resource_orchestrator.cpp::RenderResourceOrchestrator::create_gpu_resources_safe::position_data.resize(splat_count*4)",
     "modules/gaussian_splatting/renderer/render_resource_orchestrator.cpp::RenderResourceOrchestrator::create_gpu_resources_safe::rotation_bytes.resize(rotation_data.size()*sizeof(float))",
