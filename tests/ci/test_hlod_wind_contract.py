@@ -98,9 +98,31 @@ class HlodWindContract(unittest.TestCase):
             with self.subTest(node=cls):
                 update = body(source, cls + "::_update_deformation_visibility_margin(")
                 self.assertIn("deformation_visibility_margin_for_renderer", update)
-                self.assertIn("instance_set_extra_visibility_margin", update)
+                if cls == "GaussianSplatWorld3D":
+                    self.assertIn("instance_set_extra_visibility_margin", update)
+                else:
+                    self.assertIn("render_instance.set_extra_visibility_margin(local_margin);", update)
                 self.assertRegex(source, r'connect\(SNAME\("frame_pre_draw"\), callback\)')
                 self.assertRegex(source, r'disconnect\(SNAME\("frame_pre_draw"\), callback\)')
+
+    def test_manager_hands_every_node_its_envelope_inside_frame_pre_draw(self):
+        # Nodes connect to frame_pre_draw themselves only without a manager. With one, the envelope reaches the
+        # RenderingServer through this chain; a link that is missing or deferred is one frame too late for the cull.
+        wrapper = (MODULE / "nodes/gaussian_splat_render_instance.h").read_text(encoding="utf-8")
+        self.assertIn("->instance_set_extra_visibility_margin(rid, extra_margin)",
+                      body(wrapper, "void set_extra_visibility_margin("))
+        node = (MODULE / "nodes/gaussian_splat_node_3d.cpp").read_text(encoding="utf-8")
+        frame_pass = body(node, "void GaussianSplatNode3D::run_frame_pass(")
+        self.assertRegex(frame_pass, r"p_pass == FRAME_PASS_PRE_DRAW\) \{\s*node->_update_deformation_visibility_margin\(&view\);")
+        manager = (MODULE / "core/gaussian_splat_manager.cpp").read_text(encoding="utf-8")
+        handler = body(manager, "void GaussianSplatManager::_on_frame_pre_draw(")
+        self.assertRegex(handler, r"\n    GaussianSplatNode3D::run_frame_pass\(GaussianSplatNode3D::FRAME_PASS_PRE_DRAW, nodes, ")
+        self.assertRegex(body(manager, "void GaussianSplatManager::_connect_frame_callbacks("),
+                         r'&GaussianSplatManager::_on_frame_pre_draw\);[\s\S]*connect\(SNAME\("frame_pre_draw"\), callback\)')
+        # Nobody but the wrapper may change a node's instance, or its record of what was sent would be wrong.
+        for name in ("gaussian_splat_node_3d.cpp", "gaussian_splat_node_helpers.cpp"):
+            source = (MODULE / "nodes" / name).read_text(encoding="utf-8")
+            self.assertNotRegex(source, r"->instance_(set|geometry_set|attach)_", name)
 
     def test_guard_lane_reaches_this_suite_and_fails_closed(self):
         spec = importlib.util.spec_from_file_location("ws_runner", ROOT / "tests/ci/run_module_tests.py")

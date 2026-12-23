@@ -827,6 +827,11 @@ void GaussianSplatSceneDirector::InstanceStore::bump_generation() {
 	_bump_instance_generation(instance_generation);
 }
 
+void GaussianSplatSceneDirector::InstanceStore::bump_generation_same_margin() {
+	_bump_instance_generation(instance_generation);
+	same_margin_bumps++;
+}
+
 void GaussianSplatSceneDirector::InstanceStore::bump_asset_generation() {
 	_bump_instance_asset_generation(instance_asset_generation);
 	_bump_instance_asset_generation(instance_canonical_asset_generation);
@@ -1403,7 +1408,8 @@ void GaussianSplatSceneDirector::update_instance_transform(ObjectID p_node_id, c
 	}
 	record.transform = p_transform;
 	record.dirty = true;
-	world->instance_store.bump_generation();
+	// The margin is in scene units and the same for every row; each node converts it with its own scale.
+	world->instance_store.bump_generation_same_margin();
 }
 
 void GaussianSplatSceneDirector::update_instance_scene_effector_filter(ObjectID p_node_id, bool p_enabled,
@@ -1480,6 +1486,7 @@ void GaussianSplatSceneDirector::update_instance_params(ObjectID p_node_id, floa
 	const float effect_position_scale = MAX(0.0f, p_effect_position_scale);
 	const float effect_opacity_scale = MAX(0.0f, p_effect_opacity_scale);
 	bool dirty = false;
+	bool margin_dirty = false; // An input of InstanceStore::margin_generation() changed.
 	bool asset_selection_dirty = false;
 	if (!Math::is_equal_approx(record.opacity, p_opacity)) {
 		record.opacity = p_opacity;
@@ -1505,11 +1512,11 @@ void GaussianSplatSceneDirector::update_instance_params(ObjectID p_node_id, floa
 	}
 	if (!Math::is_equal_approx(record.wind_intensity, wind_intensity)) {
 		record.wind_intensity = wind_intensity;
-		dirty = true;
+		dirty = margin_dirty = true;
 	}
 	if (record.wind_mode != wind_mode) {
 		record.wind_mode = wind_mode;
-		dirty = true;
+		dirty = margin_dirty = true;
 	}
 	if (!record.wind_direction.is_equal_approx(p_wind_direction)) {
 		record.wind_direction = p_wind_direction;
@@ -1521,7 +1528,7 @@ void GaussianSplatSceneDirector::update_instance_params(ObjectID p_node_id, floa
 	}
 	if (!Math::is_equal_approx(record.effect_position_scale, effect_position_scale)) {
 		record.effect_position_scale = effect_position_scale;
-		dirty = true;
+		dirty = margin_dirty = true;
 	}
 	if (!Math::is_equal_approx(record.effect_opacity_scale, effect_opacity_scale)) {
 		record.effect_opacity_scale = effect_opacity_scale;
@@ -1536,8 +1543,10 @@ void GaussianSplatSceneDirector::update_instance_params(ObjectID p_node_id, floa
 		dirty = true;
 	}
 	record.dirty = record.dirty || dirty;
-	if (dirty) {
+	if (margin_dirty) {
 		world->instance_store.bump_generation();
+	} else if (dirty) {
+		world->instance_store.bump_generation_same_margin();
 	}
 	if (asset_selection_dirty) {
 		world->instance_store.bump_asset_generation();
@@ -1560,7 +1569,7 @@ void GaussianSplatSceneDirector::set_instance_frustum_culled(ObjectID p_node_id,
 	// because HLOD rows, caster keys and asset selection ignore frustum_culled: a camera pan rebuilds no bundle, and the
 	// off-screen shadow route keeps a current bundle with no main view (owner decision 34).
 	record->dirty = true;
-	world->instance_store.bump_generation();
+	world->instance_store.bump_generation_same_margin(); // The margin counts culled rows too.
 	world->instance_store.bump_canonical_asset_generation();
 }
 
@@ -1906,13 +1915,14 @@ void GaussianSplatSceneDirector::_fill_world_identity_row(const WorldSubmissionR
 }
 
 double GaussianSplatSceneDirector::_deformation_visibility_margin_locked(const SharedWorld *p_world,
-		const InstanceDataGPU &p_fallback_row, const gs::settings::GSWindSettings &p_wind, uint64_t p_pre_draw_epoch) {
+		const InstanceDataGPU &p_fallback_row, const gs::settings::GSWindSettings &p_wind,
+		const gs::settings::GSSphereEffectorSettings &p_project, uint64_t p_pre_draw_epoch) {
 	// Caller holds world_mutex. Build masks against one ordered payload; do not call the locking public getters here.
-	const auto project = gs::settings::get_sphere_effector_settings(ProjectSettings::get_singleton());
+	const gs::settings::GSSphereEffectorSettings &project = p_project;
 	if (p_world) {
 		const auto &cache = p_world->deformation_visibility_cache;
 		const auto &cached_project = cache.project_effector;
-		if (cache.valid && cache.pre_draw_epoch == p_pre_draw_epoch && cache.row_generation == p_world->instance_store.generation() &&
+		if (cache.valid && cache.pre_draw_epoch == p_pre_draw_epoch && cache.row_generation == p_world->instance_store.margin_generation() &&
 				cache.effector_generation == p_world->sphere_effector_store.generation() &&
 				cache.wind_enabled == p_wind.enabled && cache.wind_strength == p_wind.strength &&
 				cached_project.enabled == project.enabled && cached_project.max_effectors == project.max_effectors &&
@@ -1953,7 +1963,8 @@ double GaussianSplatSceneDirector::_deformation_visibility_margin_locked(const S
 		auto &cache = p_world->deformation_visibility_cache;
 		cache.valid = true;
 		cache.pre_draw_epoch = p_pre_draw_epoch;
-		cache.row_generation = p_world->instance_store.generation();
+		cache.row_generation = p_world->instance_store.margin_generation();
+		cache.rows_built += rows.size();
 		cache.effector_generation = p_world->sphere_effector_store.generation();
 		cache.wind_enabled = p_wind.enabled;
 		cache.wind_strength = p_wind.strength;
@@ -1965,12 +1976,23 @@ double GaussianSplatSceneDirector::_deformation_visibility_margin_locked(const S
 
 double GaussianSplatSceneDirector::deformation_visibility_margin_for_renderer(const GaussianSplatRenderer *p_renderer,
 		const InstanceDataGPU &p_fallback_row) {
-	const auto wind = gs::settings::get_wind_settings(ProjectSettings::get_singleton());
+	const ProjectSettings *settings = ProjectSettings::get_singleton();
 	GaussianSplatSceneDirector *director = get_singleton();
-	if (!director) { return _deformation_visibility_margin_locked(nullptr, p_fallback_row, wind, 0); }
+	if (!director || !settings) {
+		return _deformation_visibility_margin_locked(nullptr, p_fallback_row, gs::settings::get_wind_settings(ProjectSettings::get_singleton()),
+				gs::settings::get_sphere_effector_settings(ProjectSettings::get_singleton()), 0);
+	}
 	GaussianSplatting::ThreadOwnedMutexLock lock(director->world_mutex);
+	// Every node asks, and the two structs take 18 lookups by name. Every ProjectSettings::set_setting()
+	// raises the version, also one that removes a setting with a nil value. ProjectSettings::clear() does not.
+	DeformationSettings &known = director->deformation_settings;
+	if (known.version != settings->get_version()) {
+		known.version = settings->get_version();
+		known.wind = gs::settings::get_wind_settings(ProjectSettings::get_singleton());
+		known.project_effector = gs::settings::get_sphere_effector_settings(ProjectSettings::get_singleton());
+	}
 	return _deformation_visibility_margin_locked(p_renderer ? director->_find_world_for_renderer(p_renderer) : nullptr,
-			p_fallback_row, wind, director->deformation_pre_draw_epoch);
+			p_fallback_row, known.wind, known.project_effector, director->deformation_pre_draw_epoch);
 }
 
 void GaussianSplatSceneDirector::_fill_instance_row(const InstanceRecord &p_record, const LocalVector<SphereEffectorSelection> &p_payload,
@@ -3621,7 +3643,31 @@ double GaussianSplatSceneDirector::test_deformation_visibility_margin_for_scenar
 	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
 	InstanceDataGPU fallback = {};
 	fallback.params[3] = float(INSTANCE_WIND_FORCE_DISABLED);
-	return _deformation_visibility_margin_locked(world_registry.find(p_scenario), fallback, p_wind, deformation_pre_draw_epoch);
+	return _deformation_visibility_margin_locked(world_registry.find(p_scenario), fallback, p_wind,
+			gs::settings::get_sphere_effector_settings(ProjectSettings::get_singleton()), deformation_pre_draw_epoch);
+}
+
+double GaussianSplatSceneDirector::test_uncached_deformation_visibility_margin_for_scenario(const RID &p_scenario,
+		const gs::settings::GSWindSettings &p_wind) const {
+	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+	const SharedWorld *world = world_registry.find(p_scenario);
+	if (!world) {
+		return -1.0;
+	}
+	InstanceDataGPU fallback = {};
+	fallback.params[3] = float(INSTANCE_WIND_FORCE_DISABLED);
+	const SharedWorld::DeformationVisibilityCache kept = world->deformation_visibility_cache;
+	world->deformation_visibility_cache.valid = false;
+	const double margin = _deformation_visibility_margin_locked(world, fallback, p_wind,
+			gs::settings::get_sphere_effector_settings(ProjectSettings::get_singleton()), deformation_pre_draw_epoch);
+	world->deformation_visibility_cache = kept;
+	return margin;
+}
+
+uint64_t GaussianSplatSceneDirector::test_deformation_margin_rows_built_for_scenario(const RID &p_scenario) const {
+	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+	const SharedWorld *world = world_registry.find(p_scenario);
+	return world ? world->deformation_visibility_cache.rows_built : 0u;
 }
 #endif
 
