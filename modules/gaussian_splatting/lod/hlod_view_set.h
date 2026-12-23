@@ -102,7 +102,7 @@ struct SnapshotInstance {
 bool rigid_uniform(const Basis &p_basis);
 
 // A frame-space camera and frustum expressed in an instance frame: `p_frame_transform` maps instance positions to the
-// frame (rigid + uniform scale). Planes are renormalised and only transformed when `p_frustum_enabled`. False for a
+// frame (rigid + uniform scale). Planes are renormalised; without `p_frustum_enabled` unset ones are skipped. False for a
 // degenerate plane (r_frustum is then unspecified). ViewSet::select() forms every instance's cut request with it.
 bool view_in_instance_frame(const Transform3D &p_frame_transform, const Vector3 &p_camera, const Plane *p_frustum,
 		bool p_frustum_enabled, Vector3 &r_camera, Plane *r_frustum);
@@ -121,6 +121,7 @@ struct ViewSpec {
 	double focal_pixels = 0.0; // Perspective: focal length in pixels. Orthographic: pixels per frame metre.
 	bool orthographic = false; // CutRequest::orthographic (one-route PR-9) for every instance of this view.
 	double tau_pixels = 1.0;
+	double resolvable_pixels = 0.0; // CutRequest::resolvable_pixels (#1450) for every instance of this view.
 	double tile_area = 256.0;
 	Caps caps; // Whole-view caps; also what admission reserves.
 	// Residency page plan (see CutRequest::page_splats); 0 disables it.
@@ -190,6 +191,9 @@ struct DesiredRecord {
 	// part of the target the view is building (the resident part of an incomplete bootstrap frontier): keep it,
 	// do not request it.
 	bool keep = false;
+	// With keep: the node is not part of a bundle but of the current cut's page booking, resident and not drawn
+	// (CutHistory::booked_node(), #1654). Protect it like the drawn set, for this selection only.
+	bool booked = false;
 	TransitionGroup transition; // Explicit sibling mask for demand; BOOTSTRAP bundle membership for keeps.
 };
 
@@ -244,9 +248,10 @@ public:
 		// storage), or the shared budget no longer holds; nothing was selected or published for this view.
 		// The caller must re-admit the view against the new snapshot.
 		bool reservation_exceeded = false;
-		// Number of Desired(view) records produced by this selection (see desired()), including for a LOADING
-		// view, and whether lowest-priority demand was dropped because the view's reserved storage was full.
+		// Number of Desired(view) records produced by this selection (see desired()) without the booked ones, including for a
+		// LOADING view, and whether lowest-priority demand was dropped because the view's reserved storage was full.
 		uint32_t desired_count = 0;
+		uint32_t booked_count = 0; // The booked records (DesiredRecord::booked) in the same list.
 		bool desired_truncated = false;
 	};
 	enum SnapshotStatus {
@@ -261,6 +266,11 @@ public:
 	};
 
 	AdmitResult admit_view(const SelectionSnapshot &p_snapshot, const ViewSpec &p_spec);
+	// Raises an admitted view's record reservation to p_spec's, in place, under admit_view()'s own conditions (#1734). The
+	// overlap storage grows while the camera moves; re-admitting the view for it dropped its histories and running fades
+	// and rebuilt its tables. False, with nothing changed, when that is not the only thing the view lacks or it does not
+	// fit the budget: the caller then re-admits. Call it after a selection reported reservation_exceeded.
+	bool raise_record_reservation(const SelectionSnapshot &p_snapshot, const ViewSpec &p_spec);
 	bool remove_view(uint64_t p_view_key);
 	uint32_t view_count() const { return views.size(); }
 
@@ -284,7 +294,8 @@ public:
 	const DrawRecord *drawn(uint64_t p_view_key, uint32_t &r_count) const;
 	// Desired(view) of the last select(): non-resident nodes the quality rule wants. Unlike drawn() it is also
 	// available while the view is LOADING (that is when it matters). Count 0 and null for an unknown view or
-	// when the view was not selected. Valid until the next select/admit/remove.
+	// when the view was not selected. Valid until the next select/admit/remove. Also carries the booked records
+	// (DesiredRecord::booked); the count covers both.
 	const DesiredRecord *desired(uint64_t p_view_key, uint32_t &r_count) const;
 	// Report-only selector diagnostics for one instance, valid until the next select/admit/remove.
 	const CutHistory *cut_diagnostics(uint64_t p_view_key, uint64_t p_instance_key, CutHistory::Result &r_result) const;
@@ -327,7 +338,7 @@ private:
 		uint32_t node_count = 0;
 		uint64_t content_revision = 0;
 		uint64_t policy = 0; // refinement_policy_hash: a change drops the whole history.
-		uint64_t cap_policy = 0; // cap_policy_hash: a change drops the refinement stamps only (S6b fades continue).
+		uint64_t cap_policy = 0; // cap_policy_hash (splats, nodes): a change drops the refinement stamps only (S6b fades continue).
 		uint64_t last_stream_pose = 0;
 		CutHistory history;
 		CutHistory::Result last_cut;

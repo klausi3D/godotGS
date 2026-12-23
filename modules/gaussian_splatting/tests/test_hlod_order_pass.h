@@ -53,7 +53,7 @@ inline Splats tied_splats(uint32_t p_count) {
 	return splats;
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Order pass gives the same V4 bytes on both sides of its threshold, ties included") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][OrderPass] Order pass gives the same V4 bytes on both sides of its threshold, ties included") {
 	Dir dir;
 	ORDER_NEED(dir.make());
 	ORDER_NEED(save_world(tied_splats(220000), dir.input));
@@ -95,7 +95,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Order pass gives the same V4 b
 	}
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Order pass is not taken for a file in spatial order") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][OrderPass] Order pass is not taken for a file in spatial order") {
 	Dir dir;
 	ORDER_NEED(dir.make());
 	ORDER_NEED(save_world(make_splats(220000, true), dir.input));
@@ -114,7 +114,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Order pass is not taken for a 
 	CHECK(FileAccess::get_sha256(a) == FileAccess::get_sha256(b));
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Order pass works in groups when its buffers do not fit and stays inside the RAM limit") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][OrderPass] Order pass works in groups when its buffers do not fit and stays inside the RAM limit") {
 	Dir dir;
 	ORDER_NEED(dir.make());
 	ORDER_NEED(save_world(tied_splats(220000), dir.input));
@@ -172,7 +172,7 @@ struct Damage {
 	}
 };
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Order pass refuses a section that does not read back as written") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][OrderPass] Order pass refuses a section that does not read back as written") {
 	Dir dir;
 	ORDER_NEED(dir.make());
 	ORDER_NEED(save_world(tied_splats(220000), dir.input));
@@ -197,7 +197,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Order pass refuses a section t
 	}
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Order pass without disk refuses a raw input before writing and leaves a GSQ input on its old way") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][OrderPass] Order pass without disk refuses a raw input before writing and leaves a GSQ input on its old way") {
 	Dir dir;
 	ORDER_NEED(dir.make());
 	ORDER_NEED(save_world(tied_splats(220000), dir.input));

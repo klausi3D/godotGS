@@ -7018,6 +7018,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     spec.focal_pixels = std::abs(double(p_context.cull_projection.columns[1][1])) * raster_size.y * 0.5;
     spec.orthographic = p_context.cull_projection.is_orthogonal();
     spec.tau_pixels = tau;
+    spec.resolvable_pixels = gs_hlod_runtime::kResolvableSplatPixels;
     spec.crossfade = gs::settings::get_hlod_crossfade_enabled(ps);
     spec.fade_frames = spec.crossfade ? gs_hlod_runtime::kDefaultFadeFrames : 0u;
     if (lod_off) { gs_hlod_lod_off::apply_leaves_policy(spec); } // The selector's own cut at the smallest threshold.
@@ -7116,6 +7117,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             known_view.focal_pixels = spec.focal_pixels * double(world_frame_transform.basis.get_column(0).length());
         }
         known_view.tau_pixels = spec.tau_pixels;
+        known_view.resolvable_pixels = spec.resolvable_pixels;
         known_view.crossfade = spec.crossfade;
         known_view.fade_frames = spec.fade_frames;
         known_view.record_budget = spec.caps.record_budget;

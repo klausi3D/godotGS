@@ -919,6 +919,17 @@ private:
 							params.splat_count, params.total_gaussians, sizing_plan.bootstrap_estimate));
 				}
 					if (!params.hlod_relative) { renderer._ensure_global_sort_resources(sizing_plan.requested_records, true); }
+					else if (renderer.global_sort_resources.capacity != 0u) {
+						// The HLOD route sizes this storage itself and grows it only on demand, so a key-layout change (the
+						// binning shaders are already rebuilt for it) must rebuild it here, at the same capacity: kept at the
+						// old layout it would receive keys written in the new one.
+						const SortKeyConfig desired = renderer._get_effective_sort_key_config();
+						const SortKeyConfig &held = renderer.global_sort_resources.key_config;
+						if (desired.key_bits != held.key_bits || desired.tile_bits != held.tile_bits || desired.depth_bits != held.depth_bits ||
+								desired.enable_tie_breaker != held.enable_tie_breaker) {
+							renderer._ensure_global_sort_resources(renderer.global_sort_resources.capacity);
+						}
+					}
 					// The one synchronous overlap sample of the bootstrap (policy allow_sync_bootstrap,
 					// same rule as the instance-count bootstrap): it gives the prefix pass a real total
 					// so the same-frame grow below runs. STRICT_ASYNC profiling keeps its timestamps

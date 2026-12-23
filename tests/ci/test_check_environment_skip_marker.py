@@ -370,9 +370,10 @@ class SiteRecognitionTests(GuardTestCase):
         # vacuous until the keys changed shape underneath it, so the test now
         # proves it can see a file before claiming it cannot see these two.
         # (PR-11b-2: the control was test_painterly_pipeline.h until that file was
-        # deleted with the screen-space painterly pass.)
+        # deleted with the screen-space painterly pass, then
+        # test_batched_async_readback.h until its unused class was deleted.)
         self.assertIn(
-            prefix + "test_batched_async_readback.h",
+            prefix + "test_gpu_sorting.h",
             found,
             "positive control missing: this test can no longer detect ANY file, "
             "so its negative assertions below prove nothing",
@@ -1749,8 +1750,10 @@ class RealTreeTests(IsolatedTestCase):
         # 82 -> 81 (#1298): "Advanced import settings reimport refreshes inspector, preview, and
         # stats" (test_gaussian_importer.h) no longer returns when EditorNode is absent; it runs in
         # the headless [Editor] lane against a recording inspector seam. No skip was added.
-        self.assertEqual(81, sum(len(v) for v in found.values()))
-        self.assertEqual(22, len(found))
+        # 81 -> 79, 22 -> 21: test_batched_async_readback.h (2 sites) is deleted with the
+        # BatchedAsyncReadback class, which nothing used; its cases are gone, not converted. No skip was added.
+        self.assertEqual(79, sum(len(v) for v in found.values()))
+        self.assertEqual(21, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:
         """The list is derived, not hand-written -- pin what it derives TO."""

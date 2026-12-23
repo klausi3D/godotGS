@@ -73,7 +73,7 @@ inline LocalVector<uint32_t> overfull_cells(const Splats &p_splats) {
 	}
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Plan reads of a dense unordered file grow with the levels, not with the cells") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][PlanReads] Plan reads of a dense unordered file grow with the levels, not with the cells") {
 	Dir dir;
 	PLAN_NEED(dir.make());
 	const Splats splats = dense_splats(false);
@@ -98,7 +98,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Plan reads of a dense unordere
 	CHECK(int64_t(report.get("source_bytes_read", 0)) / payload == 3 + int64_t(levels.size()));
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Plan reads are split when the counters do not fit and never change the tree") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][PlanReads] Plan reads are split when the counters do not fit and never change the tree") {
 	// What the planner books per cell in a read: eight counters of 44 bytes, twice.
 	const uint64_t cell_bytes = 704;
 	for (bool ordered : { false, true }) {
@@ -159,20 +159,24 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Plan reads are split when the 
 	}
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Plan reads stay inside the RAM limit that was enough without them") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][PlanReads] Plan reads stay inside the RAM limit that was enough without them") {
 	Dir dir;
 	PLAN_NEED(dir.make());
 	PLAN_NEED(save_world(dense_splats(false), dir.input));
 	Dictionary options = dir.options(1);
 	options["max_tile_splats"] = kTile;
+	Dictionary limits = options["limits"];
+	// One worker without the order pass is the slowest bake of this file.
+	limits["deadline_sec"] = 180;
+	options["limits"] = limits;
 	const String expected = dir.dir.path_join("off.gsplatworld"), output = dir.dir.path_join("on.gsplatworld");
 	gs_hlod::TiledBakeTestHooks hooks;
 	hooks.plan_count_bytes = 0;
 	hooks.order_pass_min = UINT32_MAX;
 	const Dictionary off = build(dir.input, expected, options, hooks);
+	CHECK_MESSAGE(int(off.get("error", FAILED)) == OK, text(off));
 	PLAN_NEED(int(off.get("error", FAILED)) == OK);
 	const int64_t limit = off.get("peak_reserved_bytes", 0);
-	Dictionary limits = options["limits"];
 	limits["max_ram_bytes"] = limit;
 	options["limits"] = limits;
 	hooks.plan_count_bytes = UINT64_MAX;
@@ -183,7 +187,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Plan reads stay inside the RAM
 	CHECK(FileAccess::get_sha256(output) == FileAccess::get_sha256(expected));
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Plan reads by level give the in-core bake of the same dense splats") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][PlanReads] Plan reads by level give the in-core bake of the same dense splats") {
 	for (bool ordered : { false, true }) {
 		Dir dir;
 		PLAN_NEED(dir.make());

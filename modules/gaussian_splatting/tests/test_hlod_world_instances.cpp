@@ -1458,20 +1458,62 @@ TEST_CASE("[GaussianSplatting][HLOD] an object's view demand: outside the frustu
 	CHECK(object_view_demand(asset, Vector3(0, 0, 10), 1.0f, frustum, false, Vector3(), 400.0, 256.0, importance, records)); // Frustum off.
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -10), 1.0f, frustum, true, Vector3(), 400.0, 256.0, importance, records));
 	CHECK(importance == doctest::Approx(0.5 * 400.0 / 10.0));
-	CHECK(records == doctest::Approx(200.0 + 2.0 * 400.0 * 400.0 / (9.5 * 9.5 * 256.0)));
+	CHECK(records == doctest::Approx(293.89430).epsilon(1.0e-4)); // Numeric integration over the sphere and, for the view angle, over the image.
 	double near_importance = 0.0, near_records = 0.0;
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -2), 1.0f, frustum, true, Vector3(), 400.0, 256.0, near_importance, near_records));
 	CHECK(near_importance > importance); // Closer is more important and costs more records.
 	CHECK(near_records > records);
-	// Scale enlarges the object (radius and footprint); inside the sphere the distance is floored like the selector's.
+	CHECK(near_records == doctest::Approx(1043.25569).epsilon(1.0e-4));
+	// Scale enlarges the object (radius and footprint); inside the sphere the estimate stays finite.
 	double scaled_importance = 0.0, scaled_records = 0.0;
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -10), 2.0f, frustum, true, Vector3(), 400.0, 256.0, scaled_importance, scaled_records));
 	CHECK(scaled_importance == doctest::Approx(2.0 * importance));
 	double inside_importance = 0.0, inside_records = 0.0;
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -0.2f), 1.0f, frustum, false, Vector3(), 400.0, 256.0, inside_importance, inside_records));
-	const double floored = gs_hlod_runtime::kCostInsideDistanceFraction * 0.5;
-	CHECK(inside_records == doctest::Approx(200.0 + 2.0 * 400.0 * 400.0 / (floored * floored * 256.0)));
+	CHECK(inside_records == doctest::Approx(80200.0)); // All splats at a quarter of the radius: 200 + 2 x 400^2 / (0.125^2 x 256).
 	CHECK(std::isfinite(inside_records));
+	// A displacement margin enlarges the ball; that never lowers the object's estimate, inside, on and outside the sphere.
+	for (const float z : { 0.0f, -0.2f, -0.5f, -0.8f, -2.0f, -10.0f }) {
+		INFO("z ", z);
+		double rest_records = 0.0, moved_records = 0.0, unused = 0.0;
+		GS_NEED(object_view_demand(asset, Vector3(0, 0, z), 1.0f, frustum, false, Vector3(), 400.0, 256.0, unused, rest_records));
+		GS_NEED(object_view_demand(asset, Vector3(0, 0, z), 1.0f, frustum, false, Vector3(), 400.0, 256.0, unused, moved_records, 0.3));
+		CHECK(moved_records >= rest_records * (1.0 - 1.0e-9));
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] an object never costs less than its splats at the near surface, and costs the view-wide estimate where that is higher (#1734)") {
+	InstanceAsset asset;
+	asset.asset_id = 5;
+	asset.splat_count = 200;
+	asset.chunk_count = 1;
+	asset.footprint = 2.0;
+	asset.bounds_radius = 0.5f;
+	int near_rule = 0, view_rule = 0;
+	for (const float fov : { 30.0f, 60.0f, 100.0f }) {
+		Projection projection;
+		projection.set_perspective(fov, 16.0f / 9.0f, 0.01f, 1000.0f);
+		const Vector<Plane> planes = projection.get_projection_planes(Transform3D());
+		GS_NEED(planes.size() == 6);
+		const double w = gs_hlod_runtime::view_angle_factor(planes.ptr());
+		for (const float scale : { 0.5f, 1.0f, 3.0f }) {
+			for (int i = 0; i <= 400; ++i) { // Centre, inside, surface, next to it, up to 40 radii away.
+				const double radius = 0.5 * scale, dist = double(float(0.1 * i * radius));
+				const double d = MAX(dist - radius, 0.25 * radius);
+				const double at_surface = 200.0 + 2.0 * scale * scale * 400.0 * 400.0 / (d * d * 256.0);
+				const double over_ball = gs_hlod_runtime::estimate_overlap_records(200.0, 2.0 * scale * scale, dist, radius, 400.0, 256.0, w);
+				double importance = 0.0, records = 0.0;
+				GS_NEED(object_view_demand(asset, Vector3(0, 0, real_t(-dist)), scale, planes.ptr(), false, Vector3(), 400.0, 256.0, importance, records));
+				if (!(records >= at_surface * (1.0 - 1.0e-6)) || records != doctest::Approx(MAX(at_surface, over_ball)).epsilon(1.0e-6)) {
+					FAIL("fov ", fov, " scale ", scale, " step ", i, ": ", records, " surface ", at_surface, " ball ", over_ball);
+					return;
+				}
+				(at_surface > over_ball ? near_rule : view_rule)++;
+			}
+		}
+	}
+	CHECK(near_rule > 100); // Both rules decide somewhere.
+	CHECK(view_rule > 100);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] instance draw records name their row and chunk after the world, with T - camera in double at 1 km and 100 km") {
