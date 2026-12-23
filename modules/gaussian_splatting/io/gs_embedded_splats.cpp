@@ -25,8 +25,21 @@ bool can_hold_resources(Variant::Type p_type) {
 struct Walker {
 	Search found;
 	HashSet<const void *> seen;
-	String where;
 	bool bundle = false;
+	// Where the search is in the saved resource. Written out for a hit only: formatting every property took longer than the rest.
+	Ref<SceneState> main_scene;
+	int main_node = 0;
+	int main_node_property = 0;
+	String main_property;
+
+	String where() const {
+		if (main_scene.is_null()) {
+			return main_property.is_empty() ? String("the resource itself") : vformat("property '%s'", main_property);
+		}
+		const String path = String(main_scene->get_node_path(main_node));
+		return vformat("node '%s', property '%s'", path == "." ? String(main_scene->get_node_name(main_node)) : path.trim_prefix("./"),
+				main_scene->get_node_property_name(main_node, main_node_property));
+	}
 
 	bool enter(const void *p_id, uint64_t p_values, int p_depth) {
 		if (p_depth > MAX_DEPTH || found.values + p_values > MAX_VALUES) {
@@ -69,7 +82,7 @@ struct Walker {
 	}
 
 	void add(const Ref<Resource> &p_holder, uint64_t p_splats) {
-		if (p_splats > 0) { found.places.push_back({ p_holder, where, p_splats }); }
+		if (p_splats > 0) { found.places.push_back({ p_holder, where(), p_splats }); }
 	}
 
 	void visit_resource(const Ref<Resource> &p_resource, int p_depth, bool p_main) {
@@ -100,21 +113,21 @@ struct Walker {
 					(payload && !(property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) && !property.name.begins_with("metadata/"))) {
 				continue;
 			}
-			if (p_main) { where = vformat("property '%s'", property.name); }
+			if (p_main) { main_property = property.name; }
 			visit(p_resource->get(property.name), p_depth + 1);
 		}
 	}
 
 	void visit_scene(const Ref<SceneState> &p_state, int p_depth, bool p_main) {
 		if (p_state.is_null()) { return; }
+		if (p_main) { main_scene = p_state; }
 		for (int node = 0; node < p_state->get_node_count(); ++node) {
 			for (int property = 0; property < p_state->get_node_property_count(node); ++property) {
 				const Variant value = p_state->get_node_property_value(node, property);
 				if (!can_hold_resources(value.get_type())) { continue; }
 				if (p_main) {
-					const String path = String(p_state->get_node_path(node));
-					where = vformat("node '%s', property '%s'", path == "." ? String(p_state->get_node_name(node)) : path.trim_prefix("./"),
-							p_state->get_node_property_name(node, property));
+					main_node = node;
+					main_node_property = property;
 				}
 				visit(value, p_depth + 1);
 			}
@@ -127,7 +140,6 @@ struct Walker {
 Search find(const Ref<Resource> &p_resource, uint32_t p_flags) {
 	Walker walker;
 	walker.bundle = p_flags & ResourceSaver::FLAG_BUNDLE_RESOURCES;
-	walker.where = "the resource itself";
 	walker.visit_resource(p_resource, 0, true);
 	return walker.found;
 }

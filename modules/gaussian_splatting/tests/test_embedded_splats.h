@@ -98,6 +98,7 @@ TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: saving a scene that los
 	Ref<GaussianSplatWorld> empty;
 	empty.instantiate();
 	ImportedWorld file(false);
+	DirAccess::remove_absolute(file.path + ".import"); // The loader would look for the imported copy, which this fixture has not.
 	const Ref<PackedScene> with_file = scene_of({ file.world, empty });
 	const String path = temp_path("silent.tscn");
 	{
@@ -217,7 +218,7 @@ TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: one question per save a
 	const String path = temp_path("declined.tscn"), second_path = temp_path("second.tscn");
 	SilencedErrors errors;
 	const auto save = [&](const Ref<PackedScene> &p_scene, const String &p_path) {
-		errors.take();
+		errors.text = String();
 		CHECK(ResourceSaver::save(p_scene, p_path) == OK);
 		return errors.take().contains("8 splats");
 	};
@@ -243,7 +244,7 @@ TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: one question per save a
 	world->set_metadata(Dictionary());
 	Question::yes = true;
 	const String nowhere = temp_path("missing_folder").path_join("level.tscn");
-	errors.take();
+	errors.text = String();
 	const gs_embedded_splats::Search left = gs_embedded_splats::before_save(scene, nowhere, 0);
 	CHECK(Question::asked == 3);
 	CHECK((left.places.size() == 1 && world->is_built_in() && world->get_splat_count() == 8u));
