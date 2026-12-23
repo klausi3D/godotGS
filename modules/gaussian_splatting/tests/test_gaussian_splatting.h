@@ -148,6 +148,10 @@
 	static const volatile int test_hlod_runtime_gpu_identity_cpp_force_link_anchor = test_hlod_runtime_gpu_identity_cpp_force_link();
 	extern "C" int test_hlod_present_target_gpu_cpp_force_link();
 	static const volatile int test_hlod_present_target_gpu_cpp_force_link_anchor = test_hlod_present_target_gpu_cpp_force_link();
+	extern "C" int test_shared_route_contracts_cpp_force_link();
+	static const volatile int test_shared_route_contracts_cpp_force_link_anchor = test_shared_route_contracts_cpp_force_link();
+	extern "C" int test_hlod_streamed_promises_cpp_force_link();
+	static const volatile int test_hlod_streamed_promises_cpp_force_link_anchor = test_hlod_streamed_promises_cpp_force_link();
 	extern "C" int test_hlod_route_budget_gpu_cpp_force_link();
 	static const volatile int test_hlod_route_budget_gpu_cpp_force_link_anchor = test_hlod_route_budget_gpu_cpp_force_link();
 	extern "C" int test_hlod_runtime_publication_cpp_force_link();

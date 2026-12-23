@@ -79,6 +79,9 @@
 
 #include "test_macros.h"
 
+#include "gs_test_pump.h"
+#include "gs_test_route_render.h"
+
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_manager.h"
 #include "../core/gaussian_splat_scene_director.h"
@@ -89,6 +92,7 @@
 
 #include "core/io/json.h"
 #include "core/math/random_number_generator.h"
+#include "core/object/worker_thread_pool.h"
 #include "core/string/print_string.h"
 #include "core/templates/local_vector.h"
 #include "core/variant/dictionary.h"
@@ -549,23 +553,21 @@ inline Ref<::GaussianData> _make_lifetime_test_data(int p_count) {
 }
 
 // ---------------------------------------------------------------------------
-// Scenario A: renderer_instance — create, use, destroy in isolation.
+// Scenario A: renderer_instance — a world's renderer is created, draws on the one route and is destroyed with its scene.
+// (Until 2026-12-23 a bare renderer drew set_gaussian_data() through the resident direct publisher.)
 // ---------------------------------------------------------------------------
-TEST_CASE("[GaussianSplatting][Renderer][Lifetime][RequiresGPU] renderer_instance lifetime proof") {
-	REQUIRE_GPU_DEVICE();
-	// `rd` is published by the macro above; reuse it as the
-	// authoritative device the renderer was constructed against.
-	// Issue #392: renderer.instantiate(rd) -> GaussianSplatRenderer ctor
-	// transitively calls into GaussianSplatManager::register_gaussian_buffer
-	// / _request_primary_local_device, both of which index into
-	// WorkerThreadPool::ThreadData via a derived thread index. The
-	// `--gs-gpu-test` runner provisions an RD but not the pool (see
-	// gs_gpu_test_runner.cpp's Main::test_setup() invocation, which does
-	// not call WorkerThreadPool::get_singleton()->init() the way
-	// tests/test_main.cpp:242 does), so the pool's threads LocalVector is
-	// empty (size 0) and the indexed access OOBs → STATUS_STACK_BUFFER_OVERRUN.
-	// Skip cleanly here if the pool isn't usable instead of crashing.
-	REQUIRE_WORKER_THREAD_POOL();
+TEST_CASE("[GaussianSplatting][Renderer][Lifetime][SceneTree][RequiresGPU] renderer_instance lifetime proof") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd) {
+		FAIL("the GPU harness RenderingDevice is required");
+		return;
+	}
+	// Issue #392: creating a renderer indexes WorkerThreadPool::ThreadData, so a
+	// runner without a started pool crashes here instead of failing.
+	if (!WorkerThreadPool::get_singleton() || WorkerThreadPool::get_singleton()->get_thread_count() <= 0) {
+		FAIL("the GPU harness WorkerThreadPool is required");
+		return;
+	}
 
 	RendererLifetimeFixture fixture("renderer_instance", rd);
 	fixture.capture_baseline();
@@ -580,21 +582,18 @@ TEST_CASE("[GaussianSplatting][Renderer][Lifetime][RequiresGPU] renderer_instanc
 	// buffer/texture BYTES.
 	GaussianSplatRenderer::test_reset_last_teardown_rdm_counts();
 
+	ObjectID renderer_id;
 	{
-		Ref<GaussianSplatRenderer> renderer;
-		renderer.instantiate(rd);
-		REQUIRE(renderer.is_valid());
-
-		Ref<::GaussianData> data = _make_lifetime_test_data(64);
-		const Error set_err = renderer->set_gaussian_data(data);
-		// ERR_UNCONFIGURED is acceptable: some asset wiring paths only
-		// fully configure during the first frame's render_for_view.
-		CHECK((set_err == OK || set_err == ERR_UNCONFIGURED));
-
-		Transform3D cam_transform;
 		Projection projection;
 		projection.set_perspective(60.0f, 1.0f, 0.1f, 200.0f);
-		renderer->render_for_view(cam_transform, projection, RID(), Size2i(128, 128));
+		GsTestRouteRender route(GsRouteCase::C2B_WORLD, _make_lifetime_test_data(64), Size2i(128, 128), Transform3D(), projection, "renderer_instance");
+		route.use_real_frames();
+		if (!route.warm_up()) {
+			FAIL(route.get_failure());
+			return;
+		}
+		Ref<GaussianSplatRenderer> renderer = route.get_renderer();
+		renderer_id = renderer->get_instance_id();
 
 		// Dispatcher-path probe: ask the renderer (via the dispatcher)
 		// whether a render-thread dispatch would actually be attempted
@@ -626,19 +625,15 @@ TEST_CASE("[GaussianSplatting][Renderer][Lifetime][RequiresGPU] renderer_instanc
 				"would mis-measure the post-unref baseline.");
 		fixture.set_teardown_was_synchronous(true);
 
-		// Refcount sanity: any leftover Ref<> means dtor won't run on unref.
-		// scene_director._should_prune_world (cpp:896) requires refcount<=1
-		// for cleanup, so even one extra Ref breaks lifetime accounting.
-		// Diagnostics::register_renderer and PerformanceMonitors track raw
-		// pointers (not Refs) so they do not bump refcount; verified
-		// against rendering_diagnostics.cpp:48 and performance_monitors.h:89.
-		CHECK_MESSAGE(renderer->get_reference_count() == 1,
-				"Renderer refcount > 1 before unref: a singleton or shared owner "
-				"is retaining a Ref<>. Filing this as a finding does not loosen "
-				"the lifetime gate.");
-
-		renderer.unref();
+		route.check_no_path_b();
 	}
+
+	// Any leftover Ref<> means the renderer outlived its scene: the node, the director's SharedWorld and this case each held
+	// one and all three are gone.
+	CHECK_MESSAGE(ObjectDB::get_instance(renderer_id) == nullptr,
+			"The renderer is still alive after its scene was freed: a singleton or shared owner "
+			"is retaining a Ref<>. Filing this as a finding does not loosen "
+			"the lifetime gate.");
 
 	// Drive the main-device frame forward so the render-path + dtor deferred
 	// frees actually reclaim before measuring. RenderingDevice::free() only
@@ -671,19 +666,20 @@ TEST_CASE("[GaussianSplatting][Renderer][Lifetime][RequiresGPU] renderer_instanc
 }
 
 // ---------------------------------------------------------------------------
-// Scenario B: failed_init — GaussianStreamingSystem.initialize() with no
-// device, assert clean teardown. Skip-via-emit if RD singleton present.
+// Scenario B: failed_init — a renderer without a graphics device is initialized, asked for frames and destroyed; assert clean
+// teardown. Skip-via-emit if a device is present. (Until 2026-12-23: GaussianStreamingSystem::initialize() without a device,
+// which "Initialize without device emits at most one ERR_PRINT" checks in the strict [Streaming Pipeline] lane.)
 // ---------------------------------------------------------------------------
 TEST_CASE("[GaussianSplatting][Renderer][Lifetime][FailedInit] failed_init lifetime proof") {
 	// Tag is intentionally NOT [RequiresGPU]; this scenario asserts the
 	// no-device path stays clean. If the runner DID provision an RD via
-	// ANY of the three resolution paths the GaussianStreamingSystem will
+	// ANY of the three resolution paths the renderer will
 	// itself consult (RD singleton, RenderingServer, or the
 	// GaussianSplatManager), emit a skipped JSON line so the manifest
 	// still sees the scenario in its row count. Checking only the RD
-	// singleton — as before — meant the system could obtain a device via
-	// the manager/RenderingServer path and the assertion that
-	// is_streaming_capable() == false would then target the wrong branch.
+	// singleton — as before — meant the renderer could obtain a device via
+	// the manager/RenderingServer path and the assertions below
+	// would then target the wrong branch.
 	// Mirrors the pattern PR #383 shipped in
 	// test_gaussian_streaming_lifecycle.cpp:810-820. (Codex PR #386
 	// review, P2.)
@@ -715,19 +711,24 @@ TEST_CASE("[GaussianSplatting][Renderer][Lifetime][FailedInit] failed_init lifet
 	RendererLifetimeFixture fixture("failed_init", nullptr);
 	fixture.capture_baseline();
 
+	ObjectID renderer_id;
 	{
-		Ref<::GaussianData> data = _make_lifetime_test_data(64);
-
-		Ref<GaussianStreamingSystem> system;
-		system.instantiate();
-		// No set_device_manager / initialize_with_device — this MUST fail
-		// the runtime-ready check and leave the system in a safe state
-		// per PR #383's failed-init guards.
-		system->initialize(data);
-		CHECK_FALSE(system->is_streaming_capable());
-
-		system.unref();
+		Ref<GaussianSplatRenderer> renderer;
+		renderer.instantiate();
+		renderer_id = renderer->get_instance_id();
+		renderer->initialize();
+		RenderSceneDataRD scene_data;
+		scene_data.cam_projection.set_perspective(60.0f, 1.0f, 0.1f, 200.0f);
+		RenderDataRD render_data;
+		render_data.scene_data = &scene_data;
+		for (int i = 0; i < 3; i++) {
+			renderer->render_scene_instance(&render_data);
+		}
+		CHECK(renderer->get_device_state().rd == nullptr);
+		CHECK_FALSE(renderer->has_rendered_content());
+		CHECK_MESSAGE(renderer->get_reference_count() == 1, "a renderer that failed to initialize is retained by someone else");
 	}
+	CHECK_MESSAGE(ObjectDB::get_instance(renderer_id) == nullptr, "a renderer that failed to initialize was not destroyed");
 
 	const bool passed = fixture.finalize();
 	CHECK_MESSAGE(passed, fixture.result().fail_reason);
@@ -871,18 +872,21 @@ TEST_CASE("[GaussianSplatting][Renderer][Lifetime][RequiresGPU] scene_director_r
 }
 
 // ---------------------------------------------------------------------------
-// Scenario D: asset_attach_detach — one renderer, 3x set/clear gaussian
-// data cycle, monotonicity check. Cycles 2/3 grow ≤ 64 KiB beyond cycle 1.
+// Scenario D: asset_attach_detach — one node and its renderer on the one route, 3x
+// attach/detach of its asset, monotonicity check. Cycles 2/3 grow ≤ 64 KiB beyond cycle 1.
+// (Until 2026-12-23: set_gaussian_data() on a bare renderer.)
 // ---------------------------------------------------------------------------
-TEST_CASE("[GaussianSplatting][Renderer][Lifetime][RequiresGPU] asset_attach_detach lifetime proof") {
-	REQUIRE_GPU_DEVICE();
-	// Issue #392: same WorkerThreadPool dependency as scenario A
-	// (renderer.instantiate(rd) inside the cycle loop transitively indexes
-	// the empty ThreadData LocalVector). Skip cleanly when the pool isn't
-	// usable instead of crashing with STATUS_STACK_BUFFER_OVERRUN under
-	// `--gs-gpu-test`. See REQUIRE_WORKER_THREAD_POOL() comment in
-	// test_macros.h for the full rationale.
-	REQUIRE_WORKER_THREAD_POOL();
+TEST_CASE("[GaussianSplatting][Renderer][Lifetime][SceneTree][RequiresGPU] asset_attach_detach lifetime proof") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd) {
+		FAIL("the GPU harness RenderingDevice is required");
+		return;
+	}
+	// Issue #392: same WorkerThreadPool dependency as scenario A.
+	if (!WorkerThreadPool::get_singleton() || WorkerThreadPool::get_singleton()->get_thread_count() <= 0) {
+		FAIL("the GPU harness WorkerThreadPool is required");
+		return;
+	}
 
 	RendererLifetimeFixture fixture("asset_attach_detach", rd);
 	// Monotonicity threshold for the asset cycle delta-of-deltas. Configured
@@ -902,37 +906,47 @@ TEST_CASE("[GaussianSplatting][Renderer][Lifetime][RequiresGPU] asset_attach_det
 	bool monotonicity_ok = true;
 	String monotonicity_reason;
 
+	ObjectID renderer_id;
 	{
-		Ref<GaussianSplatRenderer> renderer;
-		renderer.instantiate(rd);
-		REQUIRE(renderer.is_valid());
-
-		Ref<::GaussianData> data = _make_lifetime_test_data(64);
-		Ref<::GaussianData> empty_data; // null Ref — clear path.
+		Ref<GaussianSplatAsset> asset;
+		asset.instantiate();
+		if (asset->populate_from_gaussian_data(_make_lifetime_test_data(64)) != OK) {
+			FAIL("the asset could not be made from the test splats");
+			return;
+		}
+		Projection projection;
+		projection.set_perspective(60.0f, 1.0f, 0.1f, 200.0f);
+		GsTestRouteRender route(asset, Transform3D(), Size2i(128, 128), Transform3D(), projection, "asset_attach_detach");
+		route.use_real_frames();
+		if (!route.warm_up()) {
+			FAIL(route.get_failure());
+			return;
+		}
+		renderer_id = route.get_renderer()->get_instance_id();
+		// A detached node draws nothing; the frames after the detach let the device free what the drawing frames held.
+		auto detach_and_drain = [&]() {
+			route.get_object()->set_splat_asset(Ref<GaussianSplatAsset>());
+			for (int i = 0; i < 6; i++) {
+				route.render_frame();
+			}
+			if (!route.get_target().clear_to_black()) {
+				return false;
+			}
+			route.render_frame();
+			return route.get_target().count_lit_pixels() == 0;
+		};
+		CHECK_MESSAGE(detach_and_drain(), "the detached asset still draws before the first cycle");
 
 		const uint64_t pre_cycle_bytes = _gs_owned_memory_bytes(rd);
 
 		for (int cycle = 0; cycle < 3; cycle++) {
-			const Error set_err = renderer->set_gaussian_data(data);
-			CHECK((set_err == OK || set_err == ERR_UNCONFIGURED));
-			// Drive a render so any deferred allocation actually happens.
-			Transform3D cam_transform;
-			Projection projection;
-			projection.set_perspective(60.0f, 1.0f, 0.1f, 200.0f);
-			renderer->render_for_view(cam_transform, projection, RID(), Size2i(128, 128));
-
-			const Error clear_err = renderer->set_gaussian_data(empty_data);
-			CHECK((clear_err == OK || clear_err == ERR_UNCONFIGURED));
-
-			// #352: advance the main-device frame so this cycle's render-path
-			// deferred frees reclaim before the per-cycle measurement, mirroring
-			// the production render loop the --gs-gpu-test runner does not drive.
-			// RenderingDevice::free() only queues onto the per-frame disposal list;
-			// without this drain the per-cycle delta reads the unreclaimed render
-			// allocations as monotonic growth. (Same drain rationale as the
-			// teardown drain after the cycle loop and the tile_shader_recompile
-			// scenario.)
-			rd->swap_buffers(false);
+			route.get_object()->set_splat_asset(asset);
+			const GSPumpOutcome attached = gs_pump_until([&]() {
+				route.render_frame();
+				return route.route_drew() && route.get_target().count_lit_pixels() > 0;
+			});
+			CHECK_MESSAGE(attached.ready(), "cycle ", cycle + 1, ": the attached asset never drew ", attached.describe());
+			CHECK_MESSAGE(detach_and_drain(), "cycle ", cycle + 1, ": the detached asset still draws");
 
 			const uint64_t post_cycle_bytes = _gs_owned_memory_bytes(rd);
 			const uint64_t cycle_delta = (post_cycle_bytes > pre_cycle_bytes)
@@ -961,10 +975,10 @@ TEST_CASE("[GaussianSplatting][Renderer][Lifetime][RequiresGPU] asset_attach_det
 			}
 		}
 
-		CHECK_MESSAGE(renderer->get_reference_count() == 1,
-				"Renderer refcount > 1 before unref in asset_attach_detach scenario.");
-		renderer.unref();
+		route.check_no_path_b();
 	}
+	CHECK_MESSAGE(ObjectDB::get_instance(renderer_id) == nullptr,
+			"The renderer is still alive after its scene was freed in asset_attach_detach scenario.");
 
 	// Drain the renderer's destructor deferred frees before the absolute-gate
 	// measurement (mirrors renderer_instance): unref() queues the persistent
@@ -1028,8 +1042,12 @@ TEST_CASE("[GaussianSplatting][Renderer][Lifetime][RequiresGPU] asset_attach_det
 // cannot be reused yet — its validity is a clean leak signal. Pre-fix the
 // orphaned RID stays valid (leak); post-fix it is freed.
 // ---------------------------------------------------------------------------
-TEST_CASE("[GaussianSplatting][Renderer][Lifetime][RequiresGPU] tile_shader_recompile frees old shaders") {
-	REQUIRE_GPU_DEVICE();
+TEST_CASE("[GaussianSplatting][Renderer][Lifetime][SceneTree][RequiresGPU] tile_shader_recompile frees old shaders") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd) {
+		FAIL("the GPU harness RenderingDevice is required");
+		return;
+	}
 
 	RendererLifetimeFixture fixture("tile_shader_recompile", rd);
 	fixture.capture_baseline();
@@ -1043,33 +1061,26 @@ TEST_CASE("[GaussianSplatting][Renderer][Lifetime][RequiresGPU] tile_shader_reco
 	uint32_t old_pipeline_survivors = 0u;
 
 	{
-		Ref<GaussianSplatRenderer> renderer;
-		renderer.instantiate(rd);
-		REQUIRE(renderer.is_valid());
-
-		Ref<::GaussianData> data = _make_lifetime_test_data(64);
-		const Error set_err = renderer->set_gaussian_data(data);
-		CHECK((set_err == OK || set_err == ERR_UNCONFIGURED));
-
-		Transform3D cam_transform;
 		Projection projection;
 		projection.set_perspective(60.0f, 1.0f, 0.1f, 200.0f);
-		renderer->render_for_view(cam_transform, projection, RID(), Size2i(128, 128));
-
-		Ref<TileRenderer> tile = renderer->get_tile_renderer();
-		REQUIRE(tile.is_valid());
+		GsTestRouteRender route(GsRouteCase::C2B_WORLD, _make_lifetime_test_data(64), Size2i(128, 128), Transform3D(), projection, "tile_shader_recompile");
+		route.use_real_frames();
+		if (!route.warm_up()) {
+			FAIL(route.get_failure());
+			return;
+		}
+		Ref<TileRenderer> tile = route.get_renderer()->get_tile_renderer();
+		if (tile.is_null()) {
+			FAIL("the route's renderer has no tile renderer");
+			return;
+		}
 
 		// The binning pipeline is a core compute pipeline on the tile path; use
-		// it as the canary for the recompile free. If the standalone-doctest
-		// harness lacks the full submission-device / RenderingServer wiring the
-		// tile path needs (the #329 [SceneTree]+[RequiresGPU] gap), the shaders
-		// never compile — skip rather than false-fail. The canonical proof for
-		// this fix is the benchmark_small_baseline RID-leak repro (14 -> 0).
+		// it as the canary for the recompile free. The route drew above, so its
+		// shaders are compiled: a missing one is a failure, not a skip.
 		const RID old_binning_pipeline = tile->get_tile_binning_pipeline();
 		if (!old_binning_pipeline.is_valid() || !rd->compute_pipeline_is_valid(old_binning_pipeline)) {
-			fixture.mark_skipped("tile binning pipeline not compiled in this harness; "
-					"recompile path not exercisable (see #329)");
-			renderer.unref();
+			FAIL("the tile binning pipeline is not compiled although the route drew");
 			return;
 		}
 
@@ -1103,8 +1114,6 @@ TEST_CASE("[GaussianSplatting][Renderer][Lifetime][RequiresGPU] tile_shader_reco
 				vformat("recompile orphaned %d of %d previously compiled tile pipelines on the "
 						"device (issue #298 regression; non-byte owned-RID leak).",
 						int64_t(old_pipeline_survivors), int64_t(old_pipelines.size())));
-
-		renderer.unref();
 	}
 
 	// Drain the renderer's destructor deferred frees before the absolute-gate
