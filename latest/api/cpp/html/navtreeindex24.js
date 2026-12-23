@@ -1,5 +1,13 @@
 var NAVTREEINDEX24 =
 {
+"lod__config_8h.html#a80944222400e3e4f8a826e052619f881":[2,0,0,0,7,20,21],
+"lod__config_8h.html#a85e5796dc8f5b05fb6acd699d8061362":[2,0,0,0,7,20,9],
+"lod__config_8h.html#a9527cdac90c61c6d209d4c6772945450":[2,0,0,0,7,20,16],
+"lod__config_8h.html#ac781fcd9712a36c9e844f51f4c007c7c":[2,0,0,0,7,20,18],
+"lod__config_8h.html#adfe19497858a41051e02b130fddd44a3":[2,0,0,0,7,20,3],
+"lod__config_8h.html#aedc36535a86406be45587ed80ef65e98":[2,0,0,0,7,20,6],
+"lod__config_8h.html#afab55a48724c5469a0acbd0c63b75f63":[2,0,0,0,7,20,17],
+"lod__config_8h_source.html":[2,0,0,0,7,20],
 "logging__config_8h.html":[2,0,0,0,8,4],
 "logging__config_8h_source.html":[2,0,0,0,8,4],
 "module__string__names_8cpp.html":[2,0,0,0,3,68],
@@ -241,13 +249,5 @@ var NAVTREEINDEX24 =
 "namespaceGaussianSplatting.html#af6ee745c57b6fe48f753f607c2f12d17":[0,0,12,136],
 "namespaceGaussianSplatting.html#af7cfdfa1fa1c00bd2d8b6b385e10165d":[0,0,12,141],
 "namespaceGaussianSplatting.html#afc01a00c5315206a7e1dab7ce59941b3":[0,0,12,124],
-"namespaceGaussianSplattingIO.html":[0,0,13],
-"namespaceGaussianSplattingIO.html#a543006a6b849d6d5c7b07deac485a3b8":[0,0,13,1],
-"namespaceGaussianSplattingIO.html#ab99eaf4d677f37252588a8f72c1f8337":[0,0,13,0],
-"namespaceGaussianSplatting_1_1ComputeInfrastructure.html":[0,0,12,0],
-"namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a0feb2341a0bdb6b56436b2f0c9041dc0":[0,0,12,0,16],
-"namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a1ca67e799d099560930113bcfa1e342a":[0,0,12,0,10],
-"namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a3e14ff5ee9422f2c27d924383ca77956":[0,0,12,0,13],
-"namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a6f5ae7595f89777668ab2446d38be9b1":[0,0,12,0,14],
-"namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a72fbc97357b86bdc2e17276b7d59e1f6":[0,0,12,0,11]
+"namespaceGaussianSplattingIO.html":[0,0,13]
 };

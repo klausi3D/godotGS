@@ -1,5 +1,14 @@
 var NAVTREEINDEX64 =
 {
+"structgs__gsq_1_1PageInfo.html#ad7ab55f4b4fa0507464adf8170e00a98":[0,0,20,1,5],
+"structgs__gsq_1_1PageInfo.html#ad7ab55f4b4fa0507464adf8170e00a98":[1,0,13,1,5],
+"structgs__gsq_1_1PageInfo.html#ae1dd5bc7a1fbaec64c09a4f70d58b1d4":[0,0,20,1,12],
+"structgs__gsq_1_1PageInfo.html#ae1dd5bc7a1fbaec64c09a4f70d58b1d4":[1,0,13,1,12],
+"structgs__gsq_1_1PageInfo.html#ae43b675d22479c1b775ce02fe072bf8e":[0,0,20,1,15],
+"structgs__gsq_1_1PageInfo.html#ae43b675d22479c1b775ce02fe072bf8e":[1,0,13,1,15],
+"structgs__gsq_1_1PageInfo.html#afc7d7491db9e2c1bb9178d0c847af00e":[0,0,20,1,10],
+"structgs__gsq_1_1PageInfo.html#afc7d7491db9e2c1bb9178d0c847af00e":[1,0,13,1,10],
+"structgs__gsq_1_1PageRecord.html":[0,0,20,3],
 "structgs__gsq_1_1PageRecord.html":[1,0,13,3],
 "structgs__gsq_1_1PageRecord.html#a1478d3de334b5ddb8ffcb06e503b86ef":[0,0,20,3,7],
 "structgs__gsq_1_1PageRecord.html#a1478d3de334b5ddb8ffcb06e503b86ef":[1,0,13,3,7],
@@ -240,14 +249,5 @@ var NAVTREEINDEX64 =
 "structgs__hlod_1_1QualityPayload.html#a15662603b63864dd9ea57c7e1afea205":[0,0,21,23,4],
 "structgs__hlod_1_1QualityPayload.html#a15662603b63864dd9ea57c7e1afea205":[1,0,14,23,4],
 "structgs__hlod_1_1QualityPayload.html#aa0875ac2ea5c6e127ac25209d8e30c30":[0,0,21,23,2],
-"structgs__hlod_1_1QualityPayload.html#aa0875ac2ea5c6e127ac25209d8e30c30":[1,0,14,23,2],
-"structgs__hlod_1_1QualityPayload.html#ad405bb864bc757367021d256c09eaced":[0,0,21,23,3],
-"structgs__hlod_1_1QualityPayload.html#ad405bb864bc757367021d256c09eaced":[1,0,14,23,3],
-"structgs__hlod_1_1QualityPayload.html#ae5c5d2b8e5ece2896f17c16a5c80168b":[0,0,21,23,0],
-"structgs__hlod_1_1QualityPayload.html#ae5c5d2b8e5ece2896f17c16a5c80168b":[1,0,14,23,0],
-"structgs__hlod_1_1QualityPixel.html":[0,0,21,19],
-"structgs__hlod_1_1QualityPixel.html":[1,0,14,19],
-"structgs__hlod_1_1QualityPixel.html#a4bf8175a3c763934cacfae6993fd3363":[0,0,21,19,0],
-"structgs__hlod_1_1QualityPixel.html#a4bf8175a3c763934cacfae6993fd3363":[1,0,14,19,0],
-"structgs__hlod_1_1QualityProjected.html":[0,0,21,20]
+"structgs__hlod_1_1QualityPayload.html#aa0875ac2ea5c6e127ac25209d8e30c30":[1,0,14,23,2]
 };

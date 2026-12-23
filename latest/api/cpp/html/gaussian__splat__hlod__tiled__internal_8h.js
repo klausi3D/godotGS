@@ -2,6 +2,7 @@ var gaussian__splat__hlod__tiled__internal_8h =
 [
     [ "gs_hlod::tiled_bake::Chunk", "structgs__hlod_1_1tiled__bake_1_1Chunk.html", "structgs__hlod_1_1tiled__bake_1_1Chunk" ],
     [ "gs_hlod::tiled_bake::PlanNode", "structgs__hlod_1_1tiled__bake_1_1PlanNode.html", "structgs__hlod_1_1tiled__bake_1_1PlanNode" ],
+    [ "gs_hlod::tiled_bake::OrderBlock", "structgs__hlod_1_1tiled__bake_1_1OrderBlock.html", "structgs__hlod_1_1tiled__bake_1_1OrderBlock" ],
     [ "gs_hlod::tiled_bake::Context", "structgs__hlod_1_1tiled__bake_1_1Context.html", "structgs__hlod_1_1tiled__bake_1_1Context" ],
     [ "gs_hlod::tiled_bake::bake_tiles", "namespacegs__hlod_1_1tiled__bake.html#ab3421686c365b700a21867a7fd6526d4", null ],
     [ "gs_hlod::tiled_bake::emit_tile", "namespacegs__hlod_1_1tiled__bake.html#a90f0ca7e55fa295741682fc55ad9ef44", null ],

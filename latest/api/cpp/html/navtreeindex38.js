@@ -1,5 +1,14 @@
 var NAVTREEINDEX38 =
 {
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#ad3d474f2d008a3468cf84b10a5378ed7":[1,0,3,2,0,32],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#aeba8e9c994166b02a1d7c9ab2229bd0c":[0,0,4,2,0,21],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#aeba8e9c994166b02a1d7c9ab2229bd0c":[1,0,3,2,0,21],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#af9d411b1e100ab1a3a6a3c5522b36eab":[0,0,4,2,0,40],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#af9d411b1e100ab1a3a6a3c5522b36eab":[1,0,3,2,0,40],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html":[0,0,4,2,1],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html":[1,0,3,2,1],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#a0ba4b4f2b312714e830c63d1565c8332":[0,0,4,2,1,10],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#a0ba4b4f2b312714e830c63d1565c8332":[1,0,3,2,1,10],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#a4d260750a6d25de9d8e709dd1f8915e0":[0,0,4,2,1,1],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#a4d260750a6d25de9d8e709dd1f8915e0":[1,0,3,2,1,1],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#a5865e82460e861e1aad353191632ccc8":[0,0,4,2,1,0],
@@ -240,14 +249,5 @@ var NAVTREEINDEX38 =
 "structGaussianRenderFrame_1_1FrameTimingSample.html#acaee4c2558335d83fc16f15b2438fa1b":[1,0,4,3,4],
 "structGaussianRenderFrame_1_1FrameTimingSample.html#aeb3c9e0c4cd13fc54e580a4c560f2d3b":[0,0,5,3,1],
 "structGaussianRenderFrame_1_1FrameTimingSample.html#aeb3c9e0c4cd13fc54e580a4c560f2d3b":[1,0,4,3,1],
-"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html":[0,0,5,0],
-"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html":[1,0,4,0],
-"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html#a37fd480aea7db338888a9b4756876c6a":[0,0,5,0,3],
-"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html#a37fd480aea7db338888a9b4756876c6a":[1,0,4,0,3],
-"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html#a4e300f96fb6e89f8b74ff9bf46b4677f":[0,0,5,0,0],
-"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html#a4e300f96fb6e89f8b74ff9bf46b4677f":[1,0,4,0,0],
-"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html#a657d5cca523904cf7fafa06985b19af5":[0,0,5,0,5],
-"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html#a657d5cca523904cf7fafa06985b19af5":[1,0,4,0,5],
-"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html#aa9dc74c935e123727028c4ead16c78c3":[0,0,5,0,1],
-"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html#aa9dc74c935e123727028c4ead16c78c3":[1,0,4,0,1]
+"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html":[0,0,5,0]
 };

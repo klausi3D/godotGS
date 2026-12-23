@@ -1,5 +1,14 @@
 var NAVTREEINDEX60 =
 {
+"structResidentAtlasBudget_1_1SubsetPlan.html":[1,0,43,0],
+"structResidentAtlasBudget_1_1SubsetPlan.html#a23633fee3dc1924173c22edbba9e2096":[0,0,59,0,1],
+"structResidentAtlasBudget_1_1SubsetPlan.html#a23633fee3dc1924173c22edbba9e2096":[1,0,43,0,1],
+"structResidentAtlasBudget_1_1SubsetPlan.html#a2b883c5ca4386d5977a8cc3b9a292aeb":[0,0,59,0,3],
+"structResidentAtlasBudget_1_1SubsetPlan.html#a2b883c5ca4386d5977a8cc3b9a292aeb":[1,0,43,0,3],
+"structResidentAtlasBudget_1_1SubsetPlan.html#a905a021f8a62abb8aade9fb3355bfa41":[0,0,59,0,2],
+"structResidentAtlasBudget_1_1SubsetPlan.html#a905a021f8a62abb8aade9fb3355bfa41":[1,0,43,0,2],
+"structResidentAtlasBudget_1_1SubsetPlan.html#af82c2d86af33ef3c813b5a166f33fc80":[0,0,59,0,0],
+"structResidentAtlasBudget_1_1SubsetPlan.html#af82c2d86af33ef3c813b5a166f33fc80":[1,0,43,0,0],
 "structResidentAtlasBudget_1_1SubsetPlan.html#afe8b386b282b861e4a5ec9ee9eefb70d":[0,0,59,0,4],
 "structResidentAtlasBudget_1_1SubsetPlan.html#afe8b386b282b861e4a5ec9ee9eefb70d":[1,0,43,0,4],
 "structResourceOwnerMismatchContract_1_1Decision.html":[1,0,250,1],
@@ -240,14 +249,5 @@ var NAVTREEINDEX60 =
 "structStreamingLatencyHistogram_1_1Snapshot.html#ab70b0ca913b1be4aaffd983d86c22d2c":[1,0,288,0,0],
 "structStreamingQueuePressureController_1_1NeededSetProgressInput.html":[1,0,289,5],
 "structStreamingQueuePressureController_1_1NeededSetProgressInput.html#a1590fa33fa2af20d67b137c6b6e4e17b":[1,0,289,5,5],
-"structStreamingQueuePressureController_1_1NeededSetProgressInput.html#a26794d632834ad8459943dc1a820e169":[1,0,289,5,1],
-"structStreamingQueuePressureController_1_1NeededSetProgressInput.html#a3d91d499d385a2437f0284756d564fc4":[1,0,289,5,2],
-"structStreamingQueuePressureController_1_1NeededSetProgressInput.html#a95d08d0e88e86f6c04cfebee81ef3b0f":[1,0,289,5,0],
-"structStreamingQueuePressureController_1_1NeededSetProgressInput.html#aa9e8c777ab176984b32c6ee3c206b8db":[1,0,289,5,4],
-"structStreamingQueuePressureController_1_1NeededSetProgressInput.html#ab278ed81b3352e2848aa20e0ac5a14f3":[1,0,289,5,3],
-"structStreamingQueuePressureController_1_1NeededSetProgressState.html":[1,0,289,6],
-"structStreamingQueuePressureController_1_1NeededSetProgressState.html#a1413f4c898767ae68f3f72e61e26ad82":[1,0,289,6,1],
-"structStreamingQueuePressureController_1_1NeededSetProgressState.html#a8a664a91fd812a6f208014ac4b7eebce":[1,0,289,6,0],
-"structStreamingQueuePressureController_1_1PressureSample.html":[1,0,289,2],
-"structStreamingQueuePressureController_1_1PressureSample.html#a04416814ce31bbe2c474c9a05f4c0384":[1,0,289,2,1]
+"structStreamingQueuePressureController_1_1NeededSetProgressInput.html#a26794d632834ad8459943dc1a820e169":[1,0,289,5,1]
 };

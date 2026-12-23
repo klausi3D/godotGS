@@ -7,5 +7,6 @@ var classRawV3AutoTreeSource =
     [ "get_chunk_info", "classRawV3AutoTreeSource.html#a264ace78967187d5e557d5fcc3020b9f", null ],
     [ "get_payload_bytes", "classRawV3AutoTreeSource.html#af08b21dac5df4445df4a819343252cf2", null ],
     [ "open", "classRawV3AutoTreeSource.html#ab74cfdb60511ac755c22daced6b2040d", null ],
-    [ "read_chunk", "classRawV3AutoTreeSource.html#a1718bce31f2122e22819b9782ebe6ca1", null ]
+    [ "read_chunk", "classRawV3AutoTreeSource.html#a1718bce31f2122e22819b9782ebe6ca1", null ],
+    [ "requires_order_pass", "classRawV3AutoTreeSource.html#aa2d49c5bcca857ff7a74ad2371c771ba", null ]
 ];

@@ -1,5 +1,13 @@
 var NAVTREEINDEX22 =
 {
+"gaussian__splat__asset_8h_source.html":[2,0,0,0,3,15],
+"gaussian__splat__bake__semantics_8cpp.html":[2,0,0,0,3,16],
+"gaussian__splat__bake__semantics_8h.html":[2,0,0,0,3,17],
+"gaussian__splat__bake__semantics_8h_source.html":[2,0,0,0,3,17],
+"gaussian__splat__bake__volume__3d_8cpp.html":[2,0,0,0,9,0],
+"gaussian__splat__bake__volume__3d_8h.html":[2,0,0,0,9,1],
+"gaussian__splat__bake__volume__3d_8h_source.html":[2,0,0,0,9,1],
+"gaussian__splat__config__registry_8cpp.html":[2,0,0,0,3,18],
 "gaussian__splat__config__registry_8h.html":[2,0,0,0,3,19],
 "gaussian__splat__config__registry_8h_source.html":[2,0,0,0,3,19],
 "gaussian__splat__container_8cpp.html":[2,0,0,0,9,2],
@@ -241,13 +249,5 @@ var NAVTREEINDEX22 =
 "gpu__sorting__pipeline__interfaces_8h.html#a69f10c97bc84c192d23ea9ee6dd2b6d3":[2,0,0,0,5,9,13],
 "gpu__sorting__pipeline__interfaces_8h.html#a69f10c97bc84c192d23ea9ee6dd2b6d3a379cf16197e9684ff2fa892bbdf7d5af":[2,0,0,0,5,9,13,1],
 "gpu__sorting__pipeline__interfaces_8h.html#a69f10c97bc84c192d23ea9ee6dd2b6d3a9daa79b56a04cd7de8ee15128dd2c99a":[2,0,0,0,5,9,13,2],
-"gpu__sorting__pipeline__interfaces_8h.html#a69f10c97bc84c192d23ea9ee6dd2b6d3ab50339a10e1de285ac99d4c3990b8693":[2,0,0,0,5,9,13,0],
-"gpu__sorting__pipeline__interfaces_8h.html#af90f621375407c832ea0ac76182cfa7b":[2,0,0,0,5,9,11],
-"gpu__sorting__pipeline__interfaces_8h.html#af90f621375407c832ea0ac76182cfa7ba453ff96dc7e039691b670d8b246a54f5":[2,0,0,0,5,9,11,3],
-"gpu__sorting__pipeline__interfaces_8h.html#af90f621375407c832ea0ac76182cfa7ba45de8a00d77faa4078a3e80a7759baf7":[2,0,0,0,5,9,11,2],
-"gpu__sorting__pipeline__interfaces_8h.html#af90f621375407c832ea0ac76182cfa7bab9e14d9b2886bcff408b85aefa780419":[2,0,0,0,5,9,11,0],
-"gpu__sorting__pipeline__interfaces_8h.html#af90f621375407c832ea0ac76182cfa7bae942f322499ca486eb7eeb6fa5ef3a99":[2,0,0,0,5,9,11,1],
-"gpu__sorting__pipeline__interfaces_8h_source.html":[2,0,0,0,5,9],
-"gs__atomic__file__transaction_8cpp.html":[2,0,0,0,6,12],
-"gs__atomic__file__transaction_8h.html":[2,0,0,0,6,13]
+"gpu__sorting__pipeline__interfaces_8h.html#a69f10c97bc84c192d23ea9ee6dd2b6d3ab50339a10e1de285ac99d4c3990b8693":[2,0,0,0,5,9,13,0]
 };

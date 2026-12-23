@@ -220,6 +220,7 @@ var annotated_dup =
       [ "tiled_bake", "namespacegs__hlod_1_1tiled__bake.html", [
         [ "Chunk", "structgs__hlod_1_1tiled__bake_1_1Chunk.html", "structgs__hlod_1_1tiled__bake_1_1Chunk" ],
         [ "PlanNode", "structgs__hlod_1_1tiled__bake_1_1PlanNode.html", "structgs__hlod_1_1tiled__bake_1_1PlanNode" ],
+        [ "OrderBlock", "structgs__hlod_1_1tiled__bake_1_1OrderBlock.html", "structgs__hlod_1_1tiled__bake_1_1OrderBlock" ],
         [ "Context", "structgs__hlod_1_1tiled__bake_1_1Context.html", "structgs__hlod_1_1tiled__bake_1_1Context" ]
       ] ],
       [ "SemanticBakeSource", "classgs__hlod_1_1SemanticBakeSource.html", "classgs__hlod_1_1SemanticBakeSource" ],

@@ -6,6 +6,7 @@ var structgs__hlod_1_1tiled__bake_1_1PlanNode =
     [ "indexed", "structgs__hlod_1_1tiled__bake_1_1PlanNode.html#aff567a6d0f25491e26252bf2238c1fb6", null ],
     [ "input_count", "structgs__hlod_1_1tiled__bake_1_1PlanNode.html#a6aa24776a8179f100bd3794db4de650d", null ],
     [ "octant_mask", "structgs__hlod_1_1tiled__bake_1_1PlanNode.html#ae103819a75b64c93d399ef25a680bd13", null ],
+    [ "order_first_block", "structgs__hlod_1_1tiled__bake_1_1PlanNode.html#a41dba5bbaf7ac3829ead410710803fd5", null ],
     [ "parent", "structgs__hlod_1_1tiled__bake_1_1PlanNode.html#a56d391081a98a10826d1732916ca8e62", null ],
     [ "ready", "structgs__hlod_1_1tiled__bake_1_1PlanNode.html#adc512b77213ff43c19fc4f48e68e7283", null ],
     [ "record", "structgs__hlod_1_1tiled__bake_1_1PlanNode.html#aa6fe6eb20ba82985136ffe597666d897", null ],

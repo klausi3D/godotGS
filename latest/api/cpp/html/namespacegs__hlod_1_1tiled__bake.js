@@ -2,6 +2,7 @@ var namespacegs__hlod_1_1tiled__bake =
 [
     [ "Chunk", "structgs__hlod_1_1tiled__bake_1_1Chunk.html", "structgs__hlod_1_1tiled__bake_1_1Chunk" ],
     [ "PlanNode", "structgs__hlod_1_1tiled__bake_1_1PlanNode.html", "structgs__hlod_1_1tiled__bake_1_1PlanNode" ],
+    [ "OrderBlock", "structgs__hlod_1_1tiled__bake_1_1OrderBlock.html", "structgs__hlod_1_1tiled__bake_1_1OrderBlock" ],
     [ "Context", "structgs__hlod_1_1tiled__bake_1_1Context.html", "structgs__hlod_1_1tiled__bake_1_1Context" ],
     [ "bake_tiles", "namespacegs__hlod_1_1tiled__bake.html#ab3421686c365b700a21867a7fd6526d4", null ],
     [ "emit_tile", "namespacegs__hlod_1_1tiled__bake.html#a90f0ca7e55fa295741682fc55ad9ef44", null ],

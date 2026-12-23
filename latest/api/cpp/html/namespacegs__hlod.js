@@ -83,6 +83,7 @@ var namespacegs__hlod =
     [ "splat_covariance", "namespacegs__hlod.html#a6c4c941c850c5b77a1a807b2c051e39a", null ],
     [ "active_offline_job", "namespacegs__hlod.html#a458d6fab2c15c9901dc20d38daed9150", null ],
     [ "kIslandHoleCellSizeM", "namespacegs__hlod.html#a249c506f5d8bac56253d9996c92c2651", null ],
+    [ "kOrderPassMinPasses", "namespacegs__hlod.html#ae86cdcc90f527f043a8b2e28638c1002", null ],
     [ "kSlowSourcePasses", "namespacegs__hlod.html#a4b7d0ec8c3f94796a47864c101d5ac1f", null ],
     [ "kSourceBytesPerWorkerSecond", "namespacegs__hlod.html#a4a00417b9a17a5d88b755242e86c7aad", null ],
     [ "offline_job_busy", "namespacegs__hlod.html#a3c7b99b9e0f03dad4b7735e88348fd6a", null ]

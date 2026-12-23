@@ -1,5 +1,14 @@
 var NAVTREEINDEX45 =
 {
+"structGaussianSplatting_1_1BufferOwnership.html#ab9895690c8961474cd05855e4ea2fd59":[1,0,9,86,3],
+"structGaussianSplatting_1_1BufferOwnership.html#add8c0b8b5f80b10f4880f4b5e690bc90":[0,0,12,87,2],
+"structGaussianSplatting_1_1BufferOwnership.html#add8c0b8b5f80b10f4880f4b5e690bc90":[1,0,9,86,2],
+"structGaussianSplatting_1_1ChangeEntry.html":[0,0,12,26],
+"structGaussianSplatting_1_1ChangeEntry.html":[1,0,9,25],
+"structGaussianSplatting_1_1ChangeEntry.html#a0b2ba3e8a6ccfb8c142a2be3d92dd091":[0,0,12,26,0],
+"structGaussianSplatting_1_1ChangeEntry.html#a0b2ba3e8a6ccfb8c142a2be3d92dd091":[1,0,9,25,0],
+"structGaussianSplatting_1_1ChangeEntry.html#a4a57fa485618379fa06f24f7ea58273b":[0,0,12,26,1],
+"structGaussianSplatting_1_1ChangeEntry.html#a4a57fa485618379fa06f24f7ea58273b":[1,0,9,25,1],
 "structGaussianSplatting_1_1ChangeEntry.html#aa4613869f248d388cb3a2cd39115448d":[0,0,12,26,2],
 "structGaussianSplatting_1_1ChangeEntry.html#aa4613869f248d388cb3a2cd39115448d":[1,0,9,25,2],
 "structGaussianSplatting_1_1ChangeEntry.html#afca0313fe5be6ba8d7de8fd0f8322e67":[0,0,12,26,3],
@@ -240,14 +249,5 @@ var NAVTREEINDEX45 =
 "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#ad0a381dfda02c6328c69e380cb59f6c6":[1,0,9,14,2],
 "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#ad23ca91ea31aa7bf7f338dc0431f16a3":[0,0,12,15,14],
 "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#ad23ca91ea31aa7bf7f338dc0431f16a3":[1,0,9,14,14],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#ae716282ac65eb5d8201e29816543d249":[0,0,12,15,3],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#ae716282ac65eb5d8201e29816543d249":[1,0,9,14,3],
-"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecord.html":[0,0,12,2,0],
-"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecord.html":[1,0,9,1,0],
-"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecord.html#a0a70cc067c2a1ec191c132d63178c07d":[0,0,12,2,0,1],
-"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecord.html#a0a70cc067c2a1ec191c132d63178c07d":[1,0,9,1,0,1],
-"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecord.html#a5eed4acb707cd7a621f840b181b37454":[0,0,12,2,0,2],
-"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecord.html#a5eed4acb707cd7a621f840b181b37454":[1,0,9,1,0,2],
-"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecord.html#a73dd1feaf313d7aa8d4c3c6b904a4674":[0,0,12,2,0,4],
-"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecord.html#a73dd1feaf313d7aa8d4c3c6b904a4674":[1,0,9,1,0,4]
+"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#ae716282ac65eb5d8201e29816543d249":[0,0,12,15,3]
 };

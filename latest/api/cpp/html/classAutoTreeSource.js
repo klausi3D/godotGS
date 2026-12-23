@@ -12,6 +12,7 @@ var classAutoTreeSource =
     [ "get_sh_degree", "classAutoTreeSource.html#aa9d8874a6ff9422fbcf8fbcb1b5916a4", null ],
     [ "get_stats", "classAutoTreeSource.html#a1598d5c631d8f3406c7dcc54b7053490", null ],
     [ "is_2d", "classAutoTreeSource.html#a8dab198d0983ce586fe9f2bea0ab0f3a", null ],
+    [ "requires_order_pass", "classAutoTreeSource.html#a08ae385536d6129a6be0cf7e665692bc", null ],
     [ "reset_common", "classAutoTreeSource.html#ab43cf54f2380590935cf49ce0227dc11", null ],
     [ "bounds", "classAutoTreeSource.html#a2ec15b53724b3f32ff7d358a362cb218", null ],
     [ "decode_scratch_bytes", "classAutoTreeSource.html#a142a80495d6966ffe9c1264075cf7535", null ],

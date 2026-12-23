@@ -1,5 +1,14 @@
 var NAVTREEINDEX59 =
 {
+"structRasterStats.html#a228ce2e58253d23cf78b73dda3f0180c":[1,0,224,17],
+"structRasterStats.html#a24cb0ea2f3de65f897fffbb4abf31a37":[1,0,224,28],
+"structRasterStats.html#a3164451a0c9609875a7912a18485cf6d":[1,0,224,1],
+"structRasterStats.html#a3221baf8e9b52ba04f901bc7dba48d65":[1,0,224,26],
+"structRasterStats.html#a32348d6d8b91fe8b1bfe9b3172bf077c":[1,0,224,33],
+"structRasterStats.html#a32d914b585f3bdac5e541c3eb4a9a57f":[1,0,224,11],
+"structRasterStats.html#a3427686d4c92f38a739d9e77dc6e5827":[1,0,224,3],
+"structRasterStats.html#a43e916bf5190489bad895f3227e41f6b":[1,0,224,22],
+"structRasterStats.html#a4bb7b6eca8fc8801773b2eac7594d980":[1,0,224,23],
 "structRasterStats.html#a5fa3beb18e03e102254aed6a724b9778":[1,0,224,25],
 "structRasterStats.html#a624f28c83caed24c56ed935cbefe2234":[1,0,224,16],
 "structRasterStats.html#a70540bc679ea16ca033e2572cc54cd6d":[1,0,224,7],
@@ -240,14 +249,5 @@ var NAVTREEINDEX59 =
 "structResidencyBudgetController_1_1AdmissionPolicy.html#a789b39a6eec007450351caf4cc5b6c7c":[1,0,245,1,2],
 "structResidencyBudgetController_1_1AdmissionPolicy.html#ab762e677273d0dd90ac4102f39909450":[1,0,245,1,0],
 "structResidencyBudgetController_1_1AdmissionPolicy.html#af7f76edb76fcd98a6d3c7b3ea31cf170":[1,0,245,1,1],
-"structResidentAtlasBudget_1_1SubsetPlan.html":[0,0,59,0],
-"structResidentAtlasBudget_1_1SubsetPlan.html":[1,0,43,0],
-"structResidentAtlasBudget_1_1SubsetPlan.html#a23633fee3dc1924173c22edbba9e2096":[0,0,59,0,1],
-"structResidentAtlasBudget_1_1SubsetPlan.html#a23633fee3dc1924173c22edbba9e2096":[1,0,43,0,1],
-"structResidentAtlasBudget_1_1SubsetPlan.html#a2b883c5ca4386d5977a8cc3b9a292aeb":[0,0,59,0,3],
-"structResidentAtlasBudget_1_1SubsetPlan.html#a2b883c5ca4386d5977a8cc3b9a292aeb":[1,0,43,0,3],
-"structResidentAtlasBudget_1_1SubsetPlan.html#a905a021f8a62abb8aade9fb3355bfa41":[0,0,59,0,2],
-"structResidentAtlasBudget_1_1SubsetPlan.html#a905a021f8a62abb8aade9fb3355bfa41":[1,0,43,0,2],
-"structResidentAtlasBudget_1_1SubsetPlan.html#af82c2d86af33ef3c813b5a166f33fc80":[0,0,59,0,0],
-"structResidentAtlasBudget_1_1SubsetPlan.html#af82c2d86af33ef3c813b5a166f33fc80":[1,0,43,0,0]
+"structResidentAtlasBudget_1_1SubsetPlan.html":[0,0,59,0]
 };

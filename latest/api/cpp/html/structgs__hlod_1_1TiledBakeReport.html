@@ -105,6 +105,10 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a7ddb3759258716c034bf06d7a9eaaf5d" id="r_a7ddb3759258716c034bf06d7a9eaaf5d"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7ddb3759258716c034bf06d7a9eaaf5d">histogram_passes</a> = 0</td></tr>
 <tr class="memitem:ab523e0857bf5a6072203159473aceb26" id="r_ab523e0857bf5a6072203159473aceb26"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab523e0857bf5a6072203159473aceb26">peak_reserved_bytes</a> = 0</td></tr>
 <tr class="memitem:a907b1b0a5c252c48c19f81cfa1bcedad" id="r_a907b1b0a5c252c48c19f81cfa1bcedad"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a907b1b0a5c252c48c19f81cfa1bcedad">tile_read_splats</a> = 0</td></tr>
+<tr class="memitem:a22e3a06c2211cc03c51be40925bfea82" id="r_a22e3a06c2211cc03c51be40925bfea82"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a22e3a06c2211cc03c51be40925bfea82">order_groups</a> = 0</td></tr>
+<tr class="memitem:a571159c28ba44c06e33fde4210c66b74" id="r_a571159c28ba44c06e33fde4210c66b74"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a571159c28ba44c06e33fde4210c66b74">order_bytes</a> = 0</td></tr>
+<tr class="memitem:ac916ab3576607c73efce02b3c1fec876" id="r_ac916ab3576607c73efce02b3c1fec876"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac916ab3576607c73efce02b3c1fec876">order_skipped</a> = false</td></tr>
+<tr class="memitem:a3b23a461980e6212608b4a3144a0da19" id="r_a3b23a461980e6212608b4a3144a0da19"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3b23a461980e6212608b4a3144a0da19">order_corrupt</a> = false</td></tr>
 </table>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
 <a id="a7ddb3759258716c034bf06d7a9eaaf5d" name="a7ddb3759258716c034bf06d7a9eaaf5d"></a>
@@ -129,6 +133,62 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint32_t gs_hlod::TiledBakeReport::largest_tile_splats = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a571159c28ba44c06e33fde4210c66b74" name="a571159c28ba44c06e33fde4210c66b74"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a571159c28ba44c06e33fde4210c66b74">&#9670;&#160;</a></span>order_bytes</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod::TiledBakeReport::order_bytes = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a3b23a461980e6212608b4a3144a0da19" name="a3b23a461980e6212608b4a3144a0da19"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3b23a461980e6212608b4a3144a0da19">&#9670;&#160;</a></span>order_corrupt</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod::TiledBakeReport::order_corrupt = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a22e3a06c2211cc03c51be40925bfea82" name="a22e3a06c2211cc03c51be40925bfea82"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a22e3a06c2211cc03c51be40925bfea82">&#9670;&#160;</a></span>order_groups</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod::TiledBakeReport::order_groups = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ac916ab3576607c73efce02b3c1fec876" name="ac916ab3576607c73efce02b3c1fec876"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac916ab3576607c73efce02b3c1fec876">&#9670;&#160;</a></span>order_skipped</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod::TiledBakeReport::order_skipped = false</td>
         </tr>
       </table>
 </div><div class="memdoc">

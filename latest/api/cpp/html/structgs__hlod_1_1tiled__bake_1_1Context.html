@@ -110,6 +110,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a3da3df6de9f00f85a16378ec95db15d0" id="r_a3da3df6de9f00f85a16378ec95db15d0"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3da3df6de9f00f85a16378ec95db15d0">fail</a> (Error p_code)</td></tr>
 <tr class="memitem:a7004b969f43b1943ac5fd4634e011b6b" id="r_a7004b969f43b1943ac5fd4634e011b6b"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7004b969f43b1943ac5fd4634e011b6b">check</a> ()</td></tr>
 <tr class="memitem:a5f1e1b3dbf6d80d1bcd63b3f239166c2" id="r_a5f1e1b3dbf6d80d1bcd63b3f239166c2"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5f1e1b3dbf6d80d1bcd63b3f239166c2">reserve</a> (uint64_t p_bytes) override</td></tr>
+<tr class="memitem:a95a5a21a56b9a2962f0815314cfcfce9" id="r_a95a5a21a56b9a2962f0815314cfcfce9"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a95a5a21a56b9a2962f0815314cfcfce9">end_order</a> ()</td></tr>
 <tr class="memitem:a5a9e6f5370a06473a0ee4d831749abcd" id="r_a5a9e6f5370a06473a0ee4d831749abcd"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5a9e6f5370a06473a0ee4d831749abcd">release</a> (uint64_t p_bytes) override</td></tr>
 <tr class="memitem:ae2598ea8805e9a33212c8dfa1b5f425b" id="r_ae2598ea8805e9a33212c8dfa1b5f425b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae2598ea8805e9a33212c8dfa1b5f425b">reserve_metadata</a> (uint32_t p_nodes)</td></tr>
 <tr class="memitem:a36e2cae3224eb831e2eb8127c9ff4055" id="r_a36e2cae3224eb831e2eb8127c9ff4055"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a36e2cae3224eb831e2eb8127c9ff4055">read</a> (uint32_t p_chunk, <a class="el" href="structgs__hlod_1_1TiledBakeChunk.html">TiledBakeChunk</a> &amp;r_chunk)</td></tr>
@@ -137,6 +138,11 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a0e3053ac19b9a4c01a903f170c753142" id="r_a0e3053ac19b9a4c01a903f170c753142"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0e3053ac19b9a4c01a903f170c753142">live_reserved</a> = 0</td></tr>
 <tr class="memitem:abc0969128a59e63cc75def1ff23e9075" id="r_abc0969128a59e63cc75def1ff23e9075"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abc0969128a59e63cc75def1ff23e9075">metadata_reserved</a> = 0</td></tr>
 <tr class="memitem:a2ab79a138e676e085dfa03288c3b4371" id="r_a2ab79a138e676e085dfa03288c3b4371"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2ab79a138e676e085dfa03288c3b4371">total_nodes</a> = 0</td></tr>
+<tr class="memitem:adfd7eee151bd070988d2df275276e0e6" id="r_adfd7eee151bd070988d2df275276e0e6"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adfd7eee151bd070988d2df275276e0e6">order_path</a></td></tr>
+<tr class="memitem:ad649024ae92d8a29a5553e3f969a8e2d" id="r_ad649024ae92d8a29a5553e3f969a8e2d"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; <a class="el" href="structgs__hlod_1_1tiled__bake_1_1OrderBlock.html">OrderBlock</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad649024ae92d8a29a5553e3f969a8e2d">order_blocks</a></td></tr>
+<tr class="memitem:a7cf7dbda23e20a483ad2124d7f6b94bd" id="r_a7cf7dbda23e20a483ad2124d7f6b94bd"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7cf7dbda23e20a483ad2124d7f6b94bd">order_block_records</a> = 0</td></tr>
+<tr class="memitem:ace12bea69f1edebd95c9d57a0184c2bb" id="r_ace12bea69f1edebd95c9d57a0184c2bb"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ace12bea69f1edebd95c9d57a0184c2bb">order_table_reserved</a> = 0</td></tr>
+<tr class="memitem:a0901c4ece389bc45de8394df06bf9a01" id="r_a0901c4ece389bc45de8394df06bf9a01"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; bool &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0901c4ece389bc45de8394df06bf9a01">order_corrupt</a> { false }</td></tr>
 <tr class="memitem:a840ef1c320bb28bc66b8ac583f2463c3" id="r_a840ef1c320bb28bc66b8ac583f2463c3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a840ef1c320bb28bc66b8ac583f2463c3">used_layer_merge</a> = false</td></tr>
 <tr class="memitem:aa4a1ae6e9903f890d14e6dd4d4169dc6" id="r_aa4a1ae6e9903f890d14e6dd4d4169dc6"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; int &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa4a1ae6e9903f890d14e6dd4d4169dc6">failure</a> { OK }</td></tr>
 </table>
@@ -219,6 +225,23 @@ Public Attributes</h2></td></tr>
 <span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel static">static</span></span>  </td>
   </tr>
 </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a95a5a21a56b9a2962f0815314cfcfce9" name="a95a5a21a56b9a2962f0815314cfcfce9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a95a5a21a56b9a2962f0815314cfcfce9">&#9670;&#160;</a></span>end_order()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void gs_hlod::tiled_bake::Context::end_order </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
 </div><div class="memdoc">
 
 </div>
@@ -442,6 +465,76 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t gs_hlod::tiled_bake::Context::node_bound = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a7cf7dbda23e20a483ad2124d7f6b94bd" name="a7cf7dbda23e20a483ad2124d7f6b94bd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7cf7dbda23e20a483ad2124d7f6b94bd">&#9670;&#160;</a></span>order_block_records</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod::tiled_bake::Context::order_block_records = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ad649024ae92d8a29a5553e3f969a8e2d" name="ad649024ae92d8a29a5553e3f969a8e2d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad649024ae92d8a29a5553e3f969a8e2d">&#9670;&#160;</a></span>order_blocks</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">LocalVector&lt;<a class="el" href="structgs__hlod_1_1tiled__bake_1_1OrderBlock.html">OrderBlock</a>&gt; gs_hlod::tiled_bake::Context::order_blocks</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0901c4ece389bc45de8394df06bf9a01" name="a0901c4ece389bc45de8394df06bf9a01"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0901c4ece389bc45de8394df06bf9a01">&#9670;&#160;</a></span>order_corrupt</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::atomic&lt;bool&gt; gs_hlod::tiled_bake::Context::order_corrupt { false }</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="adfd7eee151bd070988d2df275276e0e6" name="adfd7eee151bd070988d2df275276e0e6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#adfd7eee151bd070988d2df275276e0e6">&#9670;&#160;</a></span>order_path</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">String gs_hlod::tiled_bake::Context::order_path</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ace12bea69f1edebd95c9d57a0184c2bb" name="ace12bea69f1edebd95c9d57a0184c2bb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ace12bea69f1edebd95c9d57a0184c2bb">&#9670;&#160;</a></span>order_table_reserved</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod::tiled_bake::Context::order_table_reserved = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">

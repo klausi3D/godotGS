@@ -99,6 +99,9 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a2f09bb4352791543b17f0bf83c10eedd" id="r_a2f09bb4352791543b17f0bf83c10eedd"><td class="memItemLeft" align="right" valign="top">virtual&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2f09bb4352791543b17f0bf83c10eedd">~TiledBakeSink</a> ()=default</td></tr>
 <tr class="memitem:a74d792104135ac1ea7f37f08cdf59c4e" id="r_a74d792104135ac1ea7f37f08cdf59c4e"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a74d792104135ac1ea7f37f08cdf59c4e">set_budget</a> (<a class="el" href="classgs__hlod_1_1TiledBakeBudget.html">TiledBakeBudget</a> *)</td></tr>
 <tr class="memitem:a08c2c51f3c435f4138485e65ddc86955" id="r_a08c2c51f3c435f4138485e65ddc86955"><td class="memItemLeft" align="right" valign="top">virtual Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a08c2c51f3c435f4138485e65ddc86955">trim_memory</a> ()</td></tr>
+<tr class="memitem:aa05d7ddb7cbcd8ccf86d0fdfba71971c" id="r_aa05d7ddb7cbcd8ccf86d0fdfba71971c"><td class="memItemLeft" align="right" valign="top">virtual Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa05d7ddb7cbcd8ccf86d0fdfba71971c">begin_order_file</a> (uint64_t, String &amp;)</td></tr>
+<tr class="memitem:a68d676f2c025f965140e723e27c41dbe" id="r_a68d676f2c025f965140e723e27c41dbe"><td class="memItemLeft" align="right" valign="top">virtual Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a68d676f2c025f965140e723e27c41dbe">order_file_written</a> (uint64_t)</td></tr>
+<tr class="memitem:ab01bac51fca0c45907457da54315b870" id="r_ab01bac51fca0c45907457da54315b870"><td class="memItemLeft" align="right" valign="top">virtual Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab01bac51fca0c45907457da54315b870">end_order_file</a> ()</td></tr>
 <tr class="memitem:a20b577ec7bb47370420d1024ba2078ec" id="r_a20b577ec7bb47370420d1024ba2078ec"><td class="memItemLeft" align="right" valign="top">virtual uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a20b577ec7bb47370420d1024ba2078ec">reservation_bytes</a> (uint32_t p_total_nodes) const =0</td></tr>
 <tr class="memitem:a2df2eeea8a2daed40a2b25339a8b80f1" id="r_a2df2eeea8a2daed40a2b25339a8b80f1"><td class="memItemLeft" align="right" valign="top">virtual Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2df2eeea8a2daed40a2b25339a8b80f1">append_node</a> (uint32_t p_id, const <a class="el" href="structGaussianSplatHlodNode.html">GaussianSplatHlodNode</a> &amp;p_node, uint32_t p_depth, const <a class="el" href="structgs__hlod_1_1SplatSpan.html">SplatSpan</a> &amp;p_payload, const uint32_t *p_leaf_source_indices, bool p_frontier)=0</td></tr>
 <tr class="memitem:a796b67f26f54b2886b2116ae9d115625" id="r_a796b67f26f54b2886b2116ae9d115625"><td class="memItemLeft" align="right" valign="top">virtual Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a796b67f26f54b2886b2116ae9d115625">load_frontier</a> (uint32_t p_id, <a class="el" href="structgs__hlod_1_1TiledBakeChunk.html">TiledBakeChunk</a> &amp;r_payload)=0</td></tr>
@@ -181,6 +184,60 @@ Public Member Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="aa05d7ddb7cbcd8ccf86d0fdfba71971c" name="aa05d7ddb7cbcd8ccf86d0fdfba71971c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa05d7ddb7cbcd8ccf86d0fdfba71971c">&#9670;&#160;</a></span>begin_order_file()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual Error gs_hlod::TiledBakeSink::begin_order_file </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em></em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">String &amp;</td>          <td class="paramname"><span class="paramname"><em></em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel virtual">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ab01bac51fca0c45907457da54315b870" name="ab01bac51fca0c45907457da54315b870"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab01bac51fca0c45907457da54315b870">&#9670;&#160;</a></span>end_order_file()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual Error gs_hlod::TiledBakeSink::end_order_file </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel virtual">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a74c11e973cee0e4d3a8ea617fe05799f" name="a74c11e973cee0e4d3a8ea617fe05799f"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a74c11e973cee0e4d3a8ea617fe05799f">&#9670;&#160;</a></span>finish()</h2>
 
@@ -233,6 +290,31 @@ Public Member Functions</h2></td></tr>
   </td>
   <td class="mlabels-right">
 <span class="mlabels"><span class="mlabel pure-virtual">pure virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a68d676f2c025f965140e723e27c41dbe" name="a68d676f2c025f965140e723e27c41dbe"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a68d676f2c025f965140e723e27c41dbe">&#9670;&#160;</a></span>order_file_written()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual Error gs_hlod::TiledBakeSink::order_file_written </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel virtual">virtual</span></span>  </td>
   </tr>
 </table>
 </div><div class="memdoc">

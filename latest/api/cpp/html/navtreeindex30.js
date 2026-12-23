@@ -1,5 +1,14 @@
 var NAVTREEINDEX30 =
 {
+"render__thread__dispatcher_8cpp.html":[2,0,0,0,5,23],
+"render__thread__dispatcher_8h.html":[2,0,0,0,5,24],
+"render__thread__dispatcher_8h_source.html":[2,0,0,0,5,24],
+"renderer__interfaces_8h.html":[2,0,0,0,5,25],
+"renderer__interfaces_8h_source.html":[2,0,0,0,5,25],
+"rendering__diagnostics_8cpp.html":[2,0,0,0,12,90],
+"rendering__diagnostics_8h.html":[2,0,0,0,12,91],
+"rendering__diagnostics_8h_source.html":[2,0,0,0,12,91],
+"rendering__error_8cpp.html":[2,0,0,0,12,92],
 "rendering__error_8h.html":[2,0,0,0,12,93],
 "rendering__error_8h_source.html":[2,0,0,0,12,93],
 "residency__budget__controller_8cpp.html":[2,0,0,0,3,76],
@@ -240,14 +249,5 @@ var NAVTREEINDEX30 =
 "structAssetMetadata.html#ab74eef54455d3758252e7817211ba7d6":[1,0,53,2],
 "structAssetMetadata.html#afa6ce90958297613c30fc4a0c02d3dcb":[1,0,53,4],
 "structAttachmentValidationInfo.html":[1,0,55],
-"structAttachmentValidationInfo.html#a0910c15e1e8d99ece719a5712f950a4e":[1,0,55,2],
-"structAttachmentValidationInfo.html#a4f22f0fd76e8209182fb8808382c8689":[1,0,55,1],
-"structAttachmentValidationInfo.html#a538facd340fc17047f2a1ff779d74c54":[1,0,55,0],
-"structAutoTreeSource_1_1Stats.html":[1,0,56,0],
-"structAutoTreeSource_1_1Stats.html#a190d57599fbffcc8602d8299292e1ce2":[1,0,56,0,0],
-"structAutoTreeSource_1_1Stats.html#a1e6a1878332e418fb7741b33375dfa42":[1,0,56,0,1],
-"structAutoTreeSource_1_1Stats.html#a3f80ba19319cc1bc9bfc0fe1d7d6b922":[1,0,56,0,3],
-"structAutoTreeSource_1_1Stats.html#a68b77098feb92256d27bac794ecd1a4e":[1,0,56,0,2],
-"structAutoTreeSource_1_1Stats.html#aa146af9615ce3fa9677ca8b0bbabdeed":[1,0,56,0,4],
-"structAutoTuneResult.html":[1,0,57]
+"structAttachmentValidationInfo.html#a0910c15e1e8d99ece719a5712f950a4e":[1,0,55,2]
 };

@@ -1,5 +1,6 @@
 var NAVTREEINDEX1 =
 {
+"classDeviceVramLedger.html#a0958a8bd8f4c3ffe0f688c1f955c942e":[1,0,79,15],
 "classDeviceVramLedger.html#a17f1134af3d6b64cdad848b213797251":[1,0,79,10],
 "classDeviceVramLedger.html#a3db833cb0c09d9f8e236ba62c6d1e7fd":[1,0,79,13],
 "classDeviceVramLedger.html#a43acb8799e64462db0235f2058fd2e63":[1,0,79,6],
@@ -248,6 +249,5 @@ var NAVTREEINDEX1 =
 "classGaussianData.html#a11f19f2c6d8040456f446b9b025333f4":[1,0,87,62],
 "classGaussianData.html#a135a4cd1da14ac15371be1c9a61cf8df":[1,0,87,46],
 "classGaussianData.html#a147996ee92e19eb412441cbaf0904adc":[1,0,87,85],
-"classGaussianData.html#a18ca3236a61c20f74d0b9f99fdc49596":[1,0,87,19],
-"classGaussianData.html#a19e835cdff702787fef16c6e688cc6f2":[1,0,87,48]
+"classGaussianData.html#a18ca3236a61c20f74d0b9f99fdc49596":[1,0,87,19]
 };
