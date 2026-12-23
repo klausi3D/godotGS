@@ -123,6 +123,7 @@ static Ref<GaussianSplatWorld> wall_world() {
 	Ref<GaussianSplatWorld> world;
 	world.instantiate();
 	world->set_gaussian_data(data);
+	world->set_path_cache("res://gs_route_budget_wall.gsplatworld"); // The node warns about a world without a file; cases count its warnings.
 	return world;
 }
 

@@ -202,6 +202,80 @@ func _own_files() -> void:
 		_check(saved == "the user", "%s: the scene save writes the user's change after a reload that failed (%s, %d bytes)" % [path, saved, _read(path).size()])
 
 
+# A splat world without a file in a scene: every save reports the loss, and one click in the inspector ends it.
+func _embedded_worlds() -> void:
+	const LOST := "was saved without splats"
+	var lost := func() -> int: return Array(_errors.take()).filter(func(line: String) -> bool: return line.contains(LOST)).size()
+	var root := Node3D.new()
+	root.name = "Harbour"
+	var empty := PackedScene.new()
+	empty.pack(root)
+	root.free()
+	ResourceSaver.save(empty, "res://harbour.tscn")
+	EditorInterface.open_scene_from_path("res://harbour.tscn")
+	await _wait(10)
+	root = EditorInterface.get_edited_scene_root()
+	var world := _world(41, false)
+	for node_name in ["Quay", "Mirror"]:
+		var node := GaussianSplatWorld3D.new()
+		node.name = node_name
+		node.world = world
+		root.add_child(node)
+		node.owner = root
+	var quay: GaussianSplatWorld3D = root.get_node("Quay")
+	var mirror: GaussianSplatWorld3D = root.get_node("Mirror")
+
+	_errors.take()
+	for what in ["save_scene()", "a second time"]:
+		EditorInterface.save_scene()
+		await _wait(3)
+		_check(lost.call() == 1 and quay.world == world, "%s reports the loss once and leaves the world in memory" % what)
+	var by_script := PackedScene.new()
+	by_script.pack(root)
+	_check(ResourceSaver.save(by_script, "res://by_script.tscn") == OK and lost.call() == 1, "a script that saves a scene gets the same report")
+
+	world.set_meta("author", "the user")
+	_check(await _press_save_as_file(quay), "the inspector of the node has the button")
+	var file := "res://harbour_Quay.gsplatworld"
+	_check(quay.world.resource_path == file and mirror.world == quay.world and quay.world.get_splat_count() == 400, "both nodes with the world use %s (%s)" % [file, quay.world.resource_path])
+	_check(FileAccess.file_exists(file + ".import"), "the file is imported")
+	_check(Array(_errors.take()).any(func(line: String) -> bool: return line.contains("does not store") and line.contains("metadata")), "the user is told that the file does not store the resource's metadata")
+	_check(not await _press_save_as_file(quay), "a world with a file has no button")
+	var history := get_undo_redo().get_history_undo_redo(get_undo_redo().get_object_history_id(quay))
+	history.undo()
+	_check(quay.world == world and mirror.world == world, "undo brings the world without a file back")
+	history.redo()
+	_check(quay.world.resource_path == file and mirror.world == quay.world, "redo uses the file again")
+
+	var bytes := _read(file)
+	var stamp := FileAccess.get_modified_time(file)
+	OS.delay_msec(1100)
+	_errors.take()
+	EditorInterface.save_scene()
+	await _wait(5)
+	var said := _errors.take()
+	_check(Array(said).all(func(line: String) -> bool: return not line.contains(LOST) and not line.contains(REFUSAL)), "the next save has nothing to report (%s)" % [said])
+	_check(_read(file) == bytes and FileAccess.get_modified_time(file) == stamp, "the next save does not write the world again")
+	var again := (ResourceLoader.load("res://harbour.tscn", "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate()
+	for node_name in ["Quay", "Mirror"]:
+		var loaded: GaussianSplatWorld = again.get_node(node_name).world
+		_check(loaded.resource_path == file and loaded.get_splat_count() == 400, "%s in the saved scene has %d splats from %s" % [node_name, loaded.get_splat_count(), loaded.resource_path])
+	again.free()
+	EditorInterface.open_scene_from_path("res://level.tscn")
+	await _wait(5)
+
+
+func _press_save_as_file(node: Node) -> bool:
+	EditorInterface.edit_node(node)
+	await _wait(10)
+	for button in EditorInterface.get_inspector().find_children("*", "Button", true, false):
+		if button.text == "Save World as File":
+			button.pressed.emit()
+			await _wait(10)
+			return true
+	return false
+
+
 func _write(path: String, bytes: PackedByteArray) -> void:
 	_store(path, bytes)
 	_bytes[path] = bytes
@@ -341,6 +415,7 @@ func _run() -> void:
 	await _import([broken], file_system.reimport_files.bind(PackedStringArray([broken])))
 	await _save("after the reimport works again")
 	await _own_files()
+	await _embedded_worlds()
 
 	for path in FILES:
 		var error := ResourceSaver.save(load(path), path)
