@@ -1659,7 +1659,8 @@ class WorkflowContract(unittest.TestCase):
         uploads = [i for i, s in enumerate(self.steps) if s.get("uses", "").startswith("actions/upload-artifact")]
         cleanup = self.index_of("cleanup")
         for index in (postflight, summarize, *uploads, cleanup):
-            expected = "${{ always() && inputs.mode != 'flythrough_hlod' }}" if index == summarize else "always()"
+            expected = ("${{ always() && inputs.mode != 'flythrough_hlod' && github.event_name != 'schedule' }}"
+                        if index == summarize else "always()")
             self.assertEqual(self.steps[index].get("if"), expected)
         self.assertIn("tests/ci/runner_gpu_contention.py postflight", self.steps[postflight]["run"])
         self.assertIn('--contention-outcome "${{ steps.postflight.outcome }}"', self.steps[summarize]["run"])
@@ -2882,32 +2883,41 @@ class HlodChunkPin(_CacheCase):
 
 
 class HlodWorkflow(D25AutoTreeWorkflow):
-    def test_chunk_schedule_step_selection_matches_base(self):
-        base = subprocess.check_output(["git", "show", "9faecfb155a:.github/workflows/beyond_vram_flythrough.yml"],
-                                       cwd=ROOT, text=True)
-
-        # The runner disk hygiene steps (job TMPDIR, stale sweep, disk preflight; TMPDIR
-        # removal under always()) were added to every self-hosted Linux job after this
-        # base; they touch no lane step. Exactly the two exact commands are set aside,
-        # and asserted present, so the chunk-route selection is still compared whole.
+    def selected(self, text, *, mode, event):
+        """The fly-through job's steps that run for this trigger, without the runner disk hygiene steps."""
+        # Those (job TMPDIR, stale sweep, disk preflight; TMPDIR removal under always()) were added to every
+        # self-hosted Linux job after the base below; they touch no lane step.
         hygiene = {"python3 tests/ci/runner_disk_hygiene.py start",
                    "python3 tests/ci/runner_disk_hygiene.py finish"}
+        result = []
+        for step in _steps(_job_block(text, "flythrough")):
+            if step.get("run") in hygiene:
+                continue
+            condition = step.get("if", "true")
+            condition = re.sub(r"steps\.[a-z_]+\.outcome", "'success'", condition)
+            condition = condition.replace("always()", "true").replace("inputs.controls_only", "false")
+            if self.enabled(condition, mode=mode, event=event, schedule=LANE_CRON if event == "schedule" else ""):
+                result.append((step.get("name"), step.get("run"), step.get("uses")))
+        return result
+
+    def test_a_chunk_dispatch_selects_the_steps_of_the_base(self):
+        base = subprocess.check_output(["git", "show", "9faecfb155a:.github/workflows/beyond_vram_flythrough.yml"],
+                                       cwd=ROOT, text=True)
         present = {step.get("run") for step in _steps(_job_block(self.text, "flythrough"))}
-        self.assertTrue(hygiene <= present, "the flythrough job lost a runner disk hygiene step")
+        self.assertTrue({"python3 tests/ci/runner_disk_hygiene.py start",
+                         "python3 tests/ci/runner_disk_hygiene.py finish"} <= present,
+                        "the flythrough job lost a runner disk hygiene step")
+        self.assertEqual(self.selected(self.text, mode="flythrough", event="workflow_dispatch"),
+                         self.selected(base, mode="flythrough", event="workflow_dispatch"))
 
-        def selected(text):
-            result = []
-            for step in _steps(_job_block(text, "flythrough")):
-                if step.get("run") in hygiene:
-                    continue
-                condition = step.get("if", "true")
-                condition = re.sub(r"steps\.[a-z_]+\.outcome", "'success'", condition)
-                condition = condition.replace("always()", "true").replace("inputs.controls_only", "false")
-                if self.enabled(condition, mode="", event="schedule", schedule="0 3 * * 6"):
-                    result.append((step.get("name"), step.get("run"), step.get("uses")))
-            return result
-
-        self.assertEqual(selected(self.text), selected(base))
+    def test_the_schedule_flies_the_hlod_arm(self):
+        weekly = self.selected(self.text, mode="", event="schedule")
+        self.assertEqual(weekly, self.selected(self.text, mode="flythrough_hlod", event="workflow_dispatch"))
+        runs = "".join(run or "" for _, run, _ in weekly)
+        for needle in ("--publish-hlod-worlds", "probe --tier A --arm hlod", "--mode hlod"):
+            self.assertEqual(runs.count(needle), 1, needle)
+        for chunk_only in ("dispatch_lane.py controls", '--encoding "$BVW_ENCODING"', '--tier "$BVW_TIER" --godot-binary'):
+            self.assertNotIn(chunk_only, runs)
 
     def test_hlod_job_conditions_exclude_prime_and_codec_even_when_requested(self):
         jobs = re.findall(r"^  ([a-z][a-z0-9-]*):$", self.text.split("\njobs:\n", 1)[1], re.M)
@@ -2928,7 +2938,7 @@ class HlodWorkflow(D25AutoTreeWorkflow):
         for s in steps:
             run = s.get("run", "")
             if re.search(r"dispatch_lane.py controls\b", run):
-                self.assertIn("inputs.mode != 'flythrough_hlod'", s.get("if", ""))
+                self.assertIn("inputs.mode != 'flythrough_hlod' && github.event_name != 'schedule'", s.get("if", ""))
             elif re.search(r"dispatch_lane.py cleanup\b", run):
                 self.assertEqual(s.get("if"), "always()")
                 self.assertIn('cleanup --world-root "$BVW_WORLD_ROOT"', run)

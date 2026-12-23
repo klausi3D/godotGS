@@ -55,6 +55,12 @@ class PreM2(unittest.TestCase):
         for verdict in ("VOID", "NOT_RUN", None):
             self.assertFalse(self.ok([run(1, verdict)]), verdict)
 
+    def test_not_run_counts_only_for_an_hlod_run_that_measured(self) -> None:
+        self.assertTrue(self.ok([{**run(1, "NOT_RUN"), "measured": True}]))
+        for measured in (False, None, "true", 1):
+            self.assertFalse(self.ok([{**run(1, "NOT_RUN"), "measured": measured}]), measured)
+        self.assertFalse(self.ok([{**run(1, "VOID"), "measured": True}]))
+
     def test_a_run_older_than_nine_days_does_not_count(self) -> None:
         self.assertFalse(self.ok([run(1, "PASS", age=timedelta(days=9, seconds=1))]))
         self.assertTrue(self.ok([run(1, "PASS", age=timedelta(days=9))]))
@@ -80,6 +86,9 @@ class M2(unittest.TestCase):
 
     def test_a_cancelled_run_fails(self) -> None:
         self.assertFalse(self.ok([run(2, None, conclusion="cancelled"), run(1, "PASS")]))
+
+    def test_a_measured_not_run_is_no_pass(self) -> None:
+        self.assertFalse(self.ok([{**run(1, "NOT_RUN"), "measured": True}]))
 
     def test_unknown_mode_is_refused(self) -> None:
         with self.assertRaises(wd.WatchdogError):
@@ -112,6 +121,17 @@ class FakeApi:
 def _api_run(i: int, title: str = "Beyond-VRAM fly-through A", age: timedelta = timedelta(days=1)) -> dict:
     return {"id": i, "status": "completed", "conclusion": "failure", "created_at": _t(age),
             "run_attempt": 1, "display_title": title}
+
+
+class MeasuredComesFromTheVerdictRecord(unittest.TestCase):
+    def verdict(self, record: dict) -> tuple:
+        api = FakeApi({}, {10: [{"id": 1, "name": "bvw-verdict-10-1"}]}, {1: _zip(record)})
+        return wd.fetch_verdict(api, "o/r", {"id": 10, "run_attempt": 1})
+
+    def test_only_an_hlod_record_can_say_measured(self) -> None:
+        self.assertEqual(self.verdict({"verdict": "NOT_RUN", "mode": "hlod", "measured": True}), ("NOT_RUN", True))
+        self.assertEqual(self.verdict({"verdict": "NOT_RUN", "mode": "full", "measured": True}), ("NOT_RUN", False))
+        self.assertEqual(self.verdict({"verdict": "NOT_RUN", "mode": "hlod"}), ("NOT_RUN", False))
 
 
 class ReadsTheApi(unittest.TestCase):

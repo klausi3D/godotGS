@@ -1184,6 +1184,9 @@ def main(argv: Sequence[str]) -> int:
                 for key in ("expected_unique_upload_flat", "uploaded_vs_expected_unique"):
                     ws["flythrough"].pop(key, None)
                 for p in ws["flythrough"]["passes"]:
+                    p["hlod_coverage"] = ps.hlod_coverage(
+                        trace, ps.rows_where(trace, phase=0, pass_index=p["pass_index"], state=ps.STATE_MOVING),
+                        ps.measured_rows(trace, p["pass_index"]))
                     for cp in p["checkpoints"]:
                         if cp.get("settled") is not True:
                             failed = True

@@ -828,6 +828,37 @@ class Wiring(unittest.TestCase):
         self.assertIn('dispatch_lane.py summarize --out "$BVW_OUT" --tier "$BVW_TIER"', text)
 
 
+class HlodCoverageRecord(unittest.TestCase):
+    """probe_summary.hlod_coverage: every moving frame shows the world, from loaded nodes only."""
+
+    def record(self, rows: list, measured: int = None) -> dict:
+        # (hlod_active, drawn nodes, drawn without data, still wanted, page budget)
+        trace = ps.Trace(["row", *ps.HLOD_COVERAGE_COLUMNS], "q" * 6, [(i, *r) for i, r in enumerate(rows)], 0)
+        return ps.hlod_coverage(trace, range(len(rows)), range(len(rows) if measured is None else measured))
+
+    def test_counts_each_kind_of_frame(self) -> None:
+        got = self.record([(1, 9, 0, 0, 50), (1, 9, 2, 3, 50), (0, 9, 0, 0, 50), (1, 0, 0, 5, 40)])
+        self.assertEqual(got["status"], ps.OK)
+        self.assertEqual(got["frames_without_world"], 2)
+        self.assertEqual(got["drawn_without_data"], {"frames_gt0": 1, "share_gt0": 0.25, "max": 2})
+        self.assertEqual(got["waiting_for_detail"]["frames_gt0"], 2)
+        self.assertEqual(got["page_budget"], {"min": 40, "max": 50, "rows": 4})
+
+    def test_a_row_without_a_signal_is_missing_never_zero(self) -> None:
+        for column in range(5):
+            row = [1, 9, 0, 0, 50]
+            row[column] = -1
+            self.assertEqual(self.record([(1, 9, 0, 0, 50), tuple(row)])["status"], ps.MISSING, column)
+
+    def test_no_rows_or_no_column_is_missing(self) -> None:
+        self.assertEqual(self.record([])["status"], ps.MISSING)
+        self.assertEqual(self.record([(1, 9, 0, 0, 50)], measured=0)["status"], ps.MISSING)
+        self.assertEqual(ps.hlod_coverage(ps.Trace(["row"], "q", [(0,)], 0), [0], [0])["status"], ps.MISSING)
+
+    def test_the_probe_writes_it_for_the_hlod_arm(self) -> None:
+        self.assertIn('p["hlod_coverage"] = ps.hlod_coverage(', (HERE / "run_probe.py").read_text(encoding="utf-8"))
+
+
 class HlodAvailability(_Case):
     def setUp(self):
         super().setUp()
@@ -882,6 +913,19 @@ class HlodAvailability(_Case):
             except ValueError as exc:
                 self.fail(f"HLOD summary mode missing: {exc}")
             self.assertEqual(code, 3)
+            # The watchdog counts this run as alive: every step OK and the route proven.
+            self.assertIs(json.loads((out / lane.VERDICT_FILE).read_text())["measured"], True)
+            self.a["hlod"]["route_evidence"]["status"] = "INVALID"
+            (out / "probe" / rp.SUMMARY_NAME).write_text(json.dumps(self.inputs["summary"]))
+            lane.summarize(out, meta={"tier": "A"}, mode="hlod")
+            self.assertIs(json.loads((out / lane.VERDICT_FILE).read_text())["measured"], False)
+            self.a["hlod"]["route_evidence"]["status"] = "OK"
+            (out / "probe" / rp.SUMMARY_NAME).write_text(json.dumps(self.inputs["summary"]))
+            (out / "steps" / "probe.json").unlink()
+            lane.summarize(out, meta={"tier": "A"}, mode="hlod")
+            self.assertIs(json.loads((out / lane.VERDICT_FILE).read_text())["measured"], False)
+            lane.write_record(out, "probe", 0, "completed")
+            lane.summarize(out, meta={"tier": "A"}, mode="hlod")
             for name in (lane.VERDICT_FILE, "dispatch_summary.json"):
                 result = json.loads((out / name).read_text())
                 self.assertEqual(result["verdict"], "NOT_RUN")

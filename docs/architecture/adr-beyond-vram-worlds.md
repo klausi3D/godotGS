@@ -1247,6 +1247,8 @@ evaluable (not INVALID). A harness stub that always exits 2 must yield run INVAL
   during the day; BV-06b moved it from Sunday 09:00 UTC), `schedule "0 6 * * 1"` (the watchdog)
   and `workflow_dispatch` (`mode`, `tier`, `prime_world_cache`; `arm` and `controls_only` land
   with the arms and controls they select, BV-13a/BV-C6). No PR or push triggers.
+    - *Amended 2026-12-23: the weekly run flies the HLOD route (`mode=flythrough_hlod`). The chunk
+      route flies on dispatch only, until it is removed; its frozen reference is in section 10, M3.*
 - **Permissions:** `contents: read`, with `actions: read` **on the watchdog job only**. Fork
   guard. No `continue-on-error`.
 - **Concurrency:**
@@ -1279,7 +1281,8 @@ evaluable (not INVALID). A harness stub that always exits 2 must yield run INVAL
         - exit mapping: PASS 0, FAIL 1, INVALID 2, NOT_RUN 3, VOID 75.
     3. `liveness-watchdog` (Mondays): before M2 it keys on "a terminal verdict that is not
        VOID" (BV-06b: PASS, FAIL or INVALID within 9 days; NOT_RUN and a run without a verdict
-       artifact do not count, because a lane that did not run is not alive); from M2, on PASS within
+       artifact do not count, because a lane that did not run is not alive; since 2026-12-23 an
+       HLOD run whose verdict record says `measured: true` counts); from M2, on PASS within
        9 days, two consecutive VOIDs, or a run queued > 20 h, cancelled or replaced.
 - **BV-06a** is a minimal dispatch-only version (build, `df`, `dd` with `O_DIRECT`, vulkaninfo,
   generate, probe, upload) so that M1 does not wait for the full workflow. A manual VM run is
