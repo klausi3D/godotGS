@@ -7,11 +7,16 @@
 
 namespace gs_hlod_runtime {
 
-// One-route PR-9: the overlap-record estimate of a node in an orthographic view. The cost rule of the perspective view
-// (payload + footprint x f^2 / (d^2 x tile area)) with the distance-free scale of the orthographic projection: the
-// footprint in square metres times the square of the pixels per metre, per tile.
-static double orthographic_cost(const GaussianSplatHlodRuntimeData::Node &p_node, const CutRequest &p_request) {
-	return double(p_node.topology.payload_count) + p_node.footprint * p_request.focal_pixels * p_request.focal_pixels / p_request.tile_area;
+// The overlap-record estimate of one node in the request's view (estimate_overlap_records, ADR 6.5).
+static double node_records(const GaussianSplatHlodRuntimeData::Node &p_node, const CutRequest &p_request, double p_view_angle_factor) {
+	if (p_request.orthographic) {
+		return estimate_overlap_records_orthographic(double(p_node.topology.payload_count), p_node.footprint, p_request.focal_pixels, p_request.tile_area);
+	}
+	const double dx = double(p_node.bounds_center.x) - p_request.camera.x;
+	const double dy = double(p_node.bounds_center.y) - p_request.camera.y;
+	const double dz = double(p_node.bounds_center.z) - p_request.camera.z;
+	return estimate_overlap_records(double(p_node.topology.payload_count), p_node.footprint, std::sqrt(dx * dx + dy * dy + dz * dz),
+			double(p_node.topology.radius), p_request.focal_pixels, p_request.tile_area, p_view_angle_factor);
 }
 
 bool CutHistory::reserve(uint32_t p_nodes) {
@@ -239,31 +244,9 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		}
 		return true;
 	};
-	auto distance = [&](uint32_t p_node) {
-		const auto &n = p_data.nodes[p_node];
-		const double dx = double(n.bounds_center.x) - p_request.camera.x;
-		const double dy = double(n.bounds_center.y) - p_request.camera.y;
-		const double dz = double(n.bounds_center.z) - p_request.camera.z;
-		return MAX(std::sqrt(dx * dx + dy * dy + dz * dz) - double(n.topology.radius), 1.0e-6);
-	};
 	auto error = [&](uint32_t p_node) { return refinement_error_pixels(p_data, p_request, p_node); };
-	auto cost = [&](uint32_t p_node) {
-		const auto &n = p_data.nodes[p_node];
-		if (p_request.orthographic) {
-			return orthographic_cost(n, p_request);
-		}
-		// Admission heuristic with no guaranteed upper bound (ADR 6.5; overflow_splats_clamped stays the tripwire and the
-		// overlap storage grows to 1.5x the measured demand). The footprint term uses the distance to the near surface of
-		// the node's bounding sphere. That distance is 0 for a camera inside the sphere, which makes the estimate unbounded
-		// (1e17 records at 2 m inside the holzbank, where 5.5e5 were measured) and no frontier admissible. So the distance
-		// is floored at a fraction of the radius, modelling the splats as spread over a surface of the sphere. The floor
-		// is active wherever the centre distance is below radius * (1 + fraction): inside the sphere AND in the shell just
-		// outside it, where it lowers the estimate relative to the plain near-surface distance. It is continuous in the
-		// camera position. Beyond that shell the estimate is unchanged.
-		const double d = MAX(distance(p_node), kCostInsideDistanceFraction * double(n.topology.radius));
-		return double(n.topology.payload_count) + n.footprint * p_request.focal_pixels * p_request.focal_pixels /
-				(d * d * p_request.tile_area);
-	};
+	const double angle_factor = view_angle_factor(p_request.frustum);
+	auto cost = [&](uint32_t p_node) { return node_records(p_data.nodes[p_node], p_request, angle_factor); };
 	auto lower_priority = [](const Candidate &a, const Candidate &b) {
 		if (a.priority != b.priority) { return a.priority < b.priority; }
 		return a.tie == b.tie ? a.node > b.node : a.tie > b.tie;
@@ -1084,19 +1067,8 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 	for (uint32_t g = 0; g < group_count; ++g) { group_mark.write[groups[g].root] = 0; }
 	// 4. Admission from the headroom, oldest group first (the list keeps creation order): the old nodes a group draws on
 	// top of the cut must fit the caps together with the cut and the groups admitted before it.
-	auto node_cost = [&](uint32_t p_node) {
-		const auto &n = p_data.nodes[p_node];
-		if (p_request.orthographic) {
-			return orthographic_cost(n, p_request);
-		}
-		const double dx = double(n.bounds_center.x) - p_request.camera.x;
-		const double dy = double(n.bounds_center.y) - p_request.camera.y;
-		const double dz = double(n.bounds_center.z) - p_request.camera.z;
-		const double surface = MAX(std::sqrt(dx * dx + dy * dy + dz * dz) - double(n.topology.radius), 1.0e-6);
-		const double d = MAX(surface, kCostInsideDistanceFraction * double(n.topology.radius));
-		return double(n.topology.payload_count) + n.footprint * p_request.focal_pixels * p_request.focal_pixels /
-				(d * d * p_request.tile_area);
-	};
+	const double angle_factor = view_angle_factor(p_request.frustum);
+	auto node_cost = [&](uint32_t p_node) { return node_records(p_data.nodes[p_node], p_request, angle_factor); };
 	auto usable = [&](const FadeMember &p_member, float p_t) {
 		const bool available = !p_request.resident || p_request.resident[p_member.node] != 0;
 		return available && !p_data.is_stale(p_member.node) && fade_cover(1.0 - p_t) * p_member.weight >= kFadeMinWeight;

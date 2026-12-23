@@ -5,12 +5,88 @@
 #include "hlod_transition.h"
 #include "core/math/plane.h"
 
+#include <cmath>
+
 namespace gs_hlod_runtime {
 
-// Overlap-record estimate (ADR 6.5): the distance used for a node's footprint term is never smaller than this fraction
-// of the node's bounding radius, so a camera inside a node's sphere (or in the shell up to radius x 1.25 outside it) gets
-// a finite estimate. A heuristic, not a bound (see CutHistory::select()).
-constexpr double kCostInsideDistanceFraction = 0.25;
+// Overlap-record estimate (ADR 6.5), the one rule every cost consumer uses: the cut, its temporal fades, the wind margin
+// of the view set and the objects' view demand (renderer/hlod_world_instances.h).
+//
+// Tile coverage. A splat whose box is a x b pixels, placed at random on a grid of s x s tiles, touches
+// (1 + a / s)(1 + b / s) = 1 + (a + b) / s + a b / s^2 tiles in the mean. Summed over a node of n splats this is
+// n + edge + q, with the area term q = footprint x f^2 x w x <1 / d^2> / s^2 (the footprint is the baked sum of a x b in m^2).
+// The bake stores no sum of a + b. For n equal square splats the edge term is exactly 2 sqrt(n q); a spread of sizes
+// lowers it (Cauchy: sum sqrt(a b) / s <= sqrt(n q)), elongated splats raise it, and a frustum that cuts the node lowers
+// all three terms. The factor is therefore empirical, between 0 and that 2 (#1734): with 1.25 the estimate stayed at 0.8 times
+// the measured records or more; 0.5 and 1 did not. Not covered by any term: the low-pass filter widens each drawn splat to
+// a few pixels, and splats below the cull threshold cost nothing. ADR 6.5 has the data, the rejected forms and the limits.
+//
+// Distance. <1 / d^2> is the mean of 1 / d^2 over the node's bounding ball (splats spread evenly in the ball), not 1 / d^2
+// of its near surface: a camera inside or next to the ball is near a few of the splats, not near all of them. It is
+// finite and continuous everywhere (3 / r^2 in the centre, 1.5 / r^2 on the surface, towards 1 / D^2 far away) and falls
+// strictly with the distance D to the centre. With x = D / r:
+//   r^2 <1 / d^2> = 3/4 (2 + (1 - x^2) / x ln((1 + x) / |1 - x|)), and for large x = 3 sum_k x^-2k / (4 k^2 - 1).
+//
+// View angle. f^2 / d^2 is the image area per area only in the middle of the image; at the angle t from the view axis it is
+// f^2 / (d^2 cos^3 t). w is the mean of 1 / cos^3 t over the view's solid angle, which is the image area on the plane at
+// distance 1 over the solid angle (view_angle_factor): 1.6 at a vertical field of view of 60 degrees in 16:9, 3.3 at 100.
+// It is the same for every node of the view. Without it a wide view got up to 1.36 times the records it was admitted for.
+//
+// This is an estimate, not an upper bound: kRecordAdmissionFactor is the margin and the overflow counters the tripwire.
+constexpr double kRecordEdgeFactor = 1.25;
+constexpr double kRecordMinRadius = 1.0e-6; // Metres; keeps a node of radius 0 finite with the camera on it.
+inline double mean_inverse_square_distance(double p_center_distance, double p_radius) {
+	const double radius = p_radius > kRecordMinRadius ? p_radius : kRecordMinRadius;
+	const double x = p_center_distance / radius;
+	double scaled;
+	if (x < 1.0e-8) {
+		scaled = 3.0;
+	} else if (x > 32.0) { // The closed form cancels; the series is exact to 1e-10 here.
+		const double y = 1.0 / (x * x);
+		scaled = y * (1.0 + y * (1.0 / 5.0 + y * (3.0 / 35.0)));
+	} else if (x == 1.0) {
+		scaled = 1.5;
+	} else {
+		const double log_ratio = x < 1.0 ? std::log1p(2.0 * x / (1.0 - x)) : std::log1p(2.0 / (x - 1.0));
+		scaled = 0.75 * (2.0 + (1.0 - x) * (1.0 + x) / x * log_ratio);
+	}
+	return scaled / (radius * radius);
+}
+// w of a perspective view from its six planes (Projection::Planes order, normals outward), an off-centre one included. 1 for
+// planes that span no angle (a parallel volume, or no planes set).
+inline double view_angle_factor(const Plane *p_frustum) {
+	const Vector3 backward = p_frustum[0].normal;
+	double extent[4]; // Tangents of the angles from the view axis to the left, top, right and bottom plane.
+	for (int i = 0; i < 4; ++i) {
+		const double sine = double(p_frustum[i + 2].normal.dot(backward));
+		if (!(std::fabs(sine) < 1.0)) { return 1.0; }
+		extent[i] = sine / std::sqrt(1.0 - sine * sine);
+	}
+	auto corner = [](double p_a, double p_b) { return std::atan(p_a * p_b / std::sqrt(1.0 + p_a * p_a + p_b * p_b)); };
+	const double area = (extent[0] + extent[2]) * (extent[1] + extent[3]);
+	const double solid_angle = corner(extent[0], extent[1]) + corner(extent[0], extent[3]) + corner(extent[2], extent[1]) + corner(extent[2], extent[3]);
+	return area > 1.0e-12 && solid_angle > 0.0 && area > solid_angle ? area / solid_angle : 1.0;
+}
+inline double tile_coverage_records(double p_splats, double p_area_tiles) {
+	return p_splats + kRecordEdgeFactor * std::sqrt(p_splats * p_area_tiles) + p_area_tiles;
+}
+inline double estimate_overlap_records(double p_splats, double p_footprint, double p_center_distance, double p_radius,
+		double p_focal_pixels, double p_tile_area, double p_view_angle_factor) {
+	return tile_coverage_records(p_splats, p_footprint * p_focal_pixels * p_focal_pixels * p_view_angle_factor / p_tile_area *
+					mean_inverse_square_distance(p_center_distance, p_radius));
+}
+// One-route PR-9: an orthographic view has the same pixels per metre at every distance.
+inline double estimate_overlap_records_orthographic(double p_splats, double p_footprint, double p_pixels_per_metre, double p_tile_area) {
+	return tile_coverage_records(p_splats, p_footprint * p_pixels_per_metre * p_pixels_per_metre / p_tile_area);
+}
+// The factor on the footprint that keeps the estimate from falling when a displacement margin enlarges the ball from
+// p_rest_radius to p_radius: r^2 <1 / d^2> falls with x = D / r, so (p_radius / p_rest_radius)^2 suffices at every distance
+// and is exact in the centre.
+inline double inflated_radius_footprint_scale(double p_rest_radius, double p_radius) {
+	const double ratio = (p_radius > kRecordMinRadius ? p_radius : kRecordMinRadius) /
+			(p_rest_radius > kRecordMinRadius ? p_rest_radius : kRecordMinRadius);
+	return ratio > 1.0 ? ratio * ratio : 1.0;
+}
 // The admission factor of the overlap-record cap (ADR 6.5): a cut is admitted while its record estimate stays within this
 // fraction of the record budget (the allocated overlap storage). The estimate is a heuristic, so the rest is its margin.
 constexpr double kRecordAdmissionFactor = 0.8;
@@ -41,7 +117,7 @@ inline float fade_cover(double p_progress) { return float(CLAMP(2.0 * p_progress
 
 struct CutRequest {
 	Vector3 camera;
-	Plane frustum[6];
+	Plane frustum[6]; // Culls only with frustum_enabled; a perspective view's record estimate reads its angles either way.
 	bool frustum_enabled = true;
 	double focal_pixels = 0.0;
 	// One-route PR-9: an orthographic view. focal_pixels is then the view's pixels per metre (in this request's frame),

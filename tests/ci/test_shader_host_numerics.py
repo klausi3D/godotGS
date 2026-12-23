@@ -1509,8 +1509,12 @@ class B3WindWeightTests(unittest.TestCase):
         body = source.split("bool ViewSet::prepare_displacement_bounds(", 1)[1].split("ViewSet::AdmitResult", 1)[0]
         self.assertIn("gs_wind::node_displacement_bound(local_margin, node.topology.max_wind_weight, node.topology.is_semantic_valid())", body)
         for expression in ("std::sqrt(3.0) * node_margin", "aabb_min[axis]) - node_margin", "aabb_max[axis]) + node_margin",
-                           "node.footprint = original.footprint * ratio * ratio"):
+                           "node.footprint = original.footprint * inflated_radius_footprint_scale("
+                           "double(original.topology.radius), double(node.topology.radius));"):
             self.assertIn(expression, body)
+        selection = (ROOT / "modules/gaussian_splatting/lod/hlod_runtime_selection.h").read_text()
+        scale = selection.split("inline double inflated_radius_footprint_scale(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("return ratio > 1.0 ? ratio * ratio : 1.0;", scale)
         header = (ROOT / "modules/gaussian_splatting/renderer/gs_wind_bounds.h").read_text()
         self.assertIn("p_semantic_valid ? double(p_weight) / 255.0 : 1.0", header)
 
