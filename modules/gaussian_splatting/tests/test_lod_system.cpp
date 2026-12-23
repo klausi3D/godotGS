@@ -641,7 +641,7 @@ TEST_CASE("[GaussianSplatting] LOD max-distance setting changes refresh the draw
     g_lod_config.max_distance = saved_max_distance;
 }
 
-TEST_CASE("[GaussianSplatting] A runtime lod/max_distance change reaches the culler without any streaming system") {
+TEST_CASE("[GaussianSplatting][Config] A runtime lod/max_distance change reaches the culler without any streaming system") {
     // Only GaussianStreamingSystem used to reload g_lod_config, so a renderer without one (resident
     // and HLOD routes) kept culling at the distance read at startup.
     ProjectSettings *ps = ProjectSettings::get_singleton();
