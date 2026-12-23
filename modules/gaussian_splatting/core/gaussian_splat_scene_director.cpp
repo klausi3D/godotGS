@@ -1915,9 +1915,10 @@ void GaussianSplatSceneDirector::_fill_world_identity_row(const WorldSubmissionR
 }
 
 double GaussianSplatSceneDirector::_deformation_visibility_margin_locked(const SharedWorld *p_world,
-		const InstanceDataGPU &p_fallback_row, const gs::settings::GSWindSettings &p_wind, uint64_t p_pre_draw_epoch) {
+		const InstanceDataGPU &p_fallback_row, const gs::settings::GSWindSettings &p_wind,
+		const gs::settings::GSSphereEffectorSettings &p_project, uint64_t p_pre_draw_epoch) {
 	// Caller holds world_mutex. Build masks against one ordered payload; do not call the locking public getters here.
-	const auto project = gs::settings::get_sphere_effector_settings(ProjectSettings::get_singleton());
+	const gs::settings::GSSphereEffectorSettings &project = p_project;
 	if (p_world) {
 		const auto &cache = p_world->deformation_visibility_cache;
 		const auto &cached_project = cache.project_effector;
@@ -1975,12 +1976,22 @@ double GaussianSplatSceneDirector::_deformation_visibility_margin_locked(const S
 
 double GaussianSplatSceneDirector::deformation_visibility_margin_for_renderer(const GaussianSplatRenderer *p_renderer,
 		const InstanceDataGPU &p_fallback_row) {
-	const auto wind = gs::settings::get_wind_settings(ProjectSettings::get_singleton());
+	const ProjectSettings *settings = ProjectSettings::get_singleton();
 	GaussianSplatSceneDirector *director = get_singleton();
-	if (!director) { return _deformation_visibility_margin_locked(nullptr, p_fallback_row, wind, 0); }
+	if (!director || !settings) {
+		return _deformation_visibility_margin_locked(nullptr, p_fallback_row, gs::settings::get_wind_settings(ProjectSettings::get_singleton()),
+				gs::settings::get_sphere_effector_settings(ProjectSettings::get_singleton()), 0);
+	}
 	GaussianSplatting::ThreadOwnedMutexLock lock(director->world_mutex);
+	// Every node asks, and the two structs take 18 lookups by name. Any write to any setting raises the version.
+	DeformationSettings &known = director->deformation_settings;
+	if (known.version != settings->get_version()) {
+		known.version = settings->get_version();
+		known.wind = gs::settings::get_wind_settings(ProjectSettings::get_singleton());
+		known.project_effector = gs::settings::get_sphere_effector_settings(ProjectSettings::get_singleton());
+	}
 	return _deformation_visibility_margin_locked(p_renderer ? director->_find_world_for_renderer(p_renderer) : nullptr,
-			p_fallback_row, wind, director->deformation_pre_draw_epoch);
+			p_fallback_row, known.wind, known.project_effector, director->deformation_pre_draw_epoch);
 }
 
 void GaussianSplatSceneDirector::_fill_instance_row(const InstanceRecord &p_record, const LocalVector<SphereEffectorSelection> &p_payload,
@@ -3631,7 +3642,8 @@ double GaussianSplatSceneDirector::test_deformation_visibility_margin_for_scenar
 	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
 	InstanceDataGPU fallback = {};
 	fallback.params[3] = float(INSTANCE_WIND_FORCE_DISABLED);
-	return _deformation_visibility_margin_locked(world_registry.find(p_scenario), fallback, p_wind, deformation_pre_draw_epoch);
+	return _deformation_visibility_margin_locked(world_registry.find(p_scenario), fallback, p_wind,
+			gs::settings::get_sphere_effector_settings(ProjectSettings::get_singleton()), deformation_pre_draw_epoch);
 }
 
 double GaussianSplatSceneDirector::test_uncached_deformation_visibility_margin_for_scenario(const RID &p_scenario,
@@ -3645,7 +3657,8 @@ double GaussianSplatSceneDirector::test_uncached_deformation_visibility_margin_f
 	fallback.params[3] = float(INSTANCE_WIND_FORCE_DISABLED);
 	const SharedWorld::DeformationVisibilityCache kept = world->deformation_visibility_cache;
 	world->deformation_visibility_cache.valid = false;
-	const double margin = _deformation_visibility_margin_locked(world, fallback, p_wind, deformation_pre_draw_epoch);
+	const double margin = _deformation_visibility_margin_locked(world, fallback, p_wind,
+			gs::settings::get_sphere_effector_settings(ProjectSettings::get_singleton()), deformation_pre_draw_epoch);
 	world->deformation_visibility_cache = kept;
 	return margin;
 }

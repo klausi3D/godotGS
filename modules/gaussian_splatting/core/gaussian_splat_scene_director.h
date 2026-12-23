@@ -591,6 +591,12 @@ private:
     mutable GaussianSplatting::ThreadOwnedMutex world_mutex;
     // Cache invalidation sequence, advanced by the main-thread pre-draw signal; protected by world_mutex.
     uint64_t deformation_pre_draw_epoch = 1;
+    // The project settings the margin reads, as of ProjectSettings::get_version(). Protected by world_mutex.
+    struct DeformationSettings {
+        uint32_t version = 0; // The engine starts at 1.
+        gs::settings::GSWindSettings wind;
+        gs::settings::GSSphereEffectorSettings project_effector;
+    } deformation_settings;
     void _on_deformation_frame_pre_draw();
     // Main thread. Connects the pre-draw invalidation to the CURRENT RenderingServer. The constructor alone is not
     // enough: the director can be created before a RenderingServer exists, or outlive one and see a new one (test
@@ -734,7 +740,7 @@ private:
             const LocalVector<SphereEffectorSelection> &p_payload, InstanceDataGPU &r_entry);
     static double _deformation_visibility_margin_locked(const SharedWorld *p_world,
             const InstanceDataGPU &p_fallback_row, const gs::settings::GSWindSettings &p_wind,
-            uint64_t p_pre_draw_epoch);
+            const gs::settings::GSSphereEffectorSettings &p_project, uint64_t p_pre_draw_epoch);
     static void _fill_instance_row(const InstanceRecord &p_record, const LocalVector<SphereEffectorSelection> &p_payload,
             InstanceDataGPU &r_entry);
 

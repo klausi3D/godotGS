@@ -11,6 +11,7 @@
 #define GAUSSIAN_SPLAT_NODE_3D_H
 
 #include "scene/3d/node_3d.h"
+#include "gaussian_splat_render_instance.h"
 #include "../resources/gaussian_splat_region_override.h"
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_quality_config.h"
@@ -247,8 +248,8 @@ private:
     bool bounds_dirty = true;
 
     // Rendering resources
-    RID render_instance;
-    real_t deformation_visibility_margin = -1.0;
+    GaussianSplatRenderInstance render_instance;
+    static inline uint64_t frustums_built = 0;
     real_t deformation_scene_visibility_margin = 0.0;
     RID gaussian_base;
     // Cached on every register so NOTIFICATION_PREDELETE can call
@@ -330,7 +331,10 @@ private:
     void _clear_asset();
 
     void _update_bounds();
-    void _update_visibility();
+    // What one pass over the nodes has worked out for all of them: the camera, its frustum and projection. Without one, a
+    // call works it out for itself.
+    struct FrameView;
+    void _update_visibility(FrameView *p_view = nullptr);
     void _update_quality_settings();
     void _apply_painterly_settings();
     void _log_update_splats_call(int update_call_count, int asset_splat_count, int procedural_splat_count) const;
@@ -338,8 +342,8 @@ private:
             int asset_splat_count, int procedural_splat_count);
     void _sync_renderer_splat_counts(int asset_splat_count, int procedural_splat_count);
     void _update_renderer_gpu_memory();
-    void _update_viewport_render_state(RenderingServer *rs, int update_call_count);
-    void _apply_render_instance_state(RenderingServer *rs);
+    void _update_viewport_render_state(RenderingServer *rs, int update_call_count, FrameView *p_view);
+    void _apply_render_instance_state();
     void _finalize_update_splats(uint64_t start_time);
     bool _ensure_renderer_for_manual_data();
     bool _validate_splat_data_inputs(int splat_count,
@@ -392,8 +396,11 @@ private:
 
     void _ensure_renderer();
     void _apply_renderer_settings();
-    void _update_render_instance();
-    void _update_deformation_visibility_margin();
+    void _update_render_instance(FrameView *p_view = nullptr);
+    void _update_deformation_visibility_margin(FrameView *p_view = nullptr);
+    void _on_frame_pre_draw_without_manager() { _update_deformation_visibility_margin(); }
+    void _update_splats(FrameView *p_view);
+    void _process_gaussian_render(FrameView *p_view);
     void _upload_asset_to_renderer();
     void _mark_render_state_dirty();
     void _register_shared_renderer();
@@ -1043,6 +1050,15 @@ public:
 
     /** @brief Internal method to process Gaussian rendering for the current frame. */
     void process_gaussian_render();
+
+    enum FramePass {
+        FRAME_PASS_PRE_DRAW, // Bounds and visibility for the frame that is about to be drawn.
+        FRAME_PASS_UPDATE, // process_gaussian_render().
+    };
+    // Runs one pass over the nodes. GaussianSplatManager calls it once per frame and pass. IDs without a node are returned.
+    static void run_frame_pass(FramePass p_pass, const LocalVector<ObjectID> &p_nodes, LocalVector<ObjectID> &r_stale);
+    // Work since the start, for tests and diagnostics: it does not depend on the machine.
+    static uint64_t get_frustums_built() { return frustums_built; }
 
     /// @}
 

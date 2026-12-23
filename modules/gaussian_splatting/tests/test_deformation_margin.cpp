@@ -222,4 +222,39 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] moving N objects 
 	CHECK(scene.rows_built() - before == COUNT);
 }
 
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a changed project setting reaches the next deformation margin") {
+	Scene scene;
+	if (!scene.init()) { FAIL("the SceneTree root and a RenderingServer are required"); return; }
+	ProjectSettings *settings = ProjectSettings::get_singleton();
+	// Everything the margin reads from the project beside Scene::SETTINGS: other cases may have left other values.
+	const char *names[3] = { gs::settings::WIND_ENABLED_PATH, "rendering/gaussian_splatting/effects/max_effectors",
+		"rendering/gaussian_splatting/effects/sphere_effector_affect_position" };
+	Variant kept[3];
+	for (int i = 0; i < 3; ++i) { kept[i] = settings->get_setting(names[i]); }
+	settings->set_setting(names[1], 1);
+	settings->set_setting(names[2], true);
+	// No renderer: the margin of one row that follows the project. The settings are read once per ProjectSettings version.
+	InstanceDataGPU row = {};
+	row.params[2] = 1.0f;
+	row.params[3] = float(GaussianSplatSceneDirector::INSTANCE_WIND_INHERIT);
+	row.effect_params[0] = 1.0f;
+	auto margin = [&]() { return GaussianSplatSceneDirector::deformation_visibility_margin_for_renderer(nullptr, row); };
+	settings->set_setting(Scene::SETTINGS[0], false);
+	settings->set_setting(names[0], false);
+	CHECK(margin() == 0.0);
+	settings->set_setting(names[0], true);
+	const double strength = gs::settings::get_wind_settings(settings).strength;
+	CHECK(margin() == doctest::Approx(strength));
+	settings->set_setting(names[0], false);
+	CHECK(margin() == 0.0);
+	settings->set_setting(Scene::SETTINGS[0], true);
+	settings->set_setting(Scene::SETTINGS[1], 4.0);
+	settings->set_setting(Scene::SETTINGS[2], 1.0);
+	// An effector works with a wind strength of at least 1, though the wind is off, times 1 + its push.
+	CHECK(margin() == doctest::Approx(MAX(1.0, strength) * 2.0));
+	settings->set_setting(Scene::SETTINGS[2], 0.5);
+	CHECK(margin() == doctest::Approx(MAX(1.0, strength) * 1.5));
+	for (int i = 0; i < 3; ++i) { settings->set_setting(names[i], kept[i]); }
+}
+
 } // namespace TestDeformationMargin

@@ -390,19 +390,46 @@ GaussianSplatNode3D::~GaussianSplatNode3D() {
     _release_gaussian_base();
     _clear_parent_visibility_tracking();
 
-    if (render_instance.is_valid()) {
-        RS::get_singleton()->free(render_instance);
-    }
+    render_instance.free_instance();
 }
 
+// Valid inside one pass of run_frame_pass(), in which nothing moves a camera but a handler of
+// viewport_visibility_changed: _update_visibility() then calls forget().
+struct GaussianSplatNode3D::FrameView {
+    const Viewport *viewport = nullptr;
+    const Camera3D *camera = nullptr;
+    Transform3D camera_transform;
+    bool has_frustum = false;
+    RendererSceneCull::Frustum frustum;
+    const GaussianSplatRenderer *camera_pushed_to = nullptr;
+
+    void look_through(const Viewport *p_viewport, const Camera3D *p_camera) {
+        if (viewport == p_viewport && camera == p_camera && camera) { return; }
+        viewport = p_viewport;
+        camera = p_camera;
+        camera_transform = camera ? camera->get_camera_transform() : Transform3D();
+        has_frustum = false;
+        camera_pushed_to = nullptr;
+    }
+    const RendererSceneCull::Frustum &get_frustum() {
+        if (!has_frustum) {
+            frustum = RendererSceneCull::Frustum(camera->get_frustum());
+            has_frustum = true;
+            ++frustums_built;
+        }
+        return frustum;
+    }
+    void forget() { *this = FrameView(); }
+};
+
 void GaussianSplatNode3D::_notification_enter_tree() {
-    if (RenderingServer *rs = RS::get_singleton()) {
-        const Callable callback = callable_mp(this, &GaussianSplatNode3D::_update_deformation_visibility_margin);
+    // When GaussianSplatManager exists, it drives updates via frame_pre_draw.
+    // Only enable NOTIFICATION_PROCESS and an own frame_pre_draw connection as fallback when manager is unavailable.
+    GaussianSplatManager *manager = GaussianSplatManager::get_singleton();
+    if (RenderingServer *rs = manager ? nullptr : RS::get_singleton()) {
+        const Callable callback = callable_mp(this, &GaussianSplatNode3D::_on_frame_pre_draw_without_manager);
         if (!rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->connect(SNAME("frame_pre_draw"), callback); }
     }
-    // When GaussianSplatManager exists, it drives updates via frame_pre_draw.
-    // Only enable NOTIFICATION_PROCESS as fallback when manager is unavailable.
-    GaussianSplatManager *manager = GaussianSplatManager::get_singleton();
     if (manager) {
         set_update_mode(update_mode);
         // Manager handles updates - disable node processing to avoid double updates.
@@ -440,7 +467,7 @@ void GaussianSplatNode3D::_notification_enter_world() {
 
 void GaussianSplatNode3D::_notification_exit_tree() {
     if (RenderingServer *rs = RS::get_singleton()) {
-        const Callable callback = callable_mp(this, &GaussianSplatNode3D::_update_deformation_visibility_margin);
+        const Callable callback = callable_mp(this, &GaussianSplatNode3D::_on_frame_pre_draw_without_manager);
         if (rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->disconnect(SNAME("frame_pre_draw"), callback); }
     }
     _destroy_debug_hud_control();
@@ -468,10 +495,7 @@ void GaussianSplatNode3D::_notification_exit_tree() {
     // Storage will be reallocated on re-enter if needed.
     _release_gaussian_base();
 
-    if (render_instance.is_valid()) {
-        RS::get_singleton()->free(render_instance);
-        render_instance = RID();
-    }
+    render_instance.free_instance();
 
     if (GaussianSplatManager *manager = GaussianSplatManager::get_singleton()) {
         manager->unregister_node(this);
@@ -1349,12 +1373,7 @@ void GaussianSplatNode3D::set_cast_shadow(bool p_enabled) {
     }
 
     cast_shadow = p_enabled;
-    if (render_instance.is_valid()) {
-        if (RenderingServer *rs = RS::get_singleton()) {
-            rs->instance_geometry_set_cast_shadows_setting(render_instance,
-                    cast_shadow ? RS::SHADOW_CASTING_SETTING_ON : RS::SHADOW_CASTING_SETTING_OFF);
-        }
-    }
+    render_instance.set_cast_shadow(cast_shadow);
     _sync_gaussian_storage();
     _update_instance_params_in_director();
 }
@@ -1650,12 +1669,16 @@ AABB GaussianSplatNode3D::get_aabb() const {
 }
 
 void GaussianSplatNode3D::update_splats() {
+    _update_splats(nullptr);
+}
+
+void GaussianSplatNode3D::_update_splats(FrameView *p_view) {
     static int update_call_count = 0;
     update_call_count++;
 
     if (!is_inside_tree()) {
 #ifndef GS_SILENCE_LOGS
-        if (_is_frame_log_enabled() && update_call_count <= 10) {
+        if (update_call_count <= 10 && _is_frame_log_enabled()) {
             GS_LOG_RENDERER_DEBUG("[update_splats] Not in tree, returning");
         }
 #endif
@@ -1665,8 +1688,10 @@ void GaussianSplatNode3D::update_splats() {
     uint64_t start_time = OS::get_singleton()->get_ticks_usec();
     RenderingServer *rs = RS::get_singleton();
 
-    _update_visibility();
-    _update_render_instance();
+    if (!p_view) {
+        _update_visibility(); // In a pass, _process_gaussian_render() has just done it.
+    }
+    _update_render_instance(p_view);
 
     const int asset_splat_count = splat_asset.is_valid() ? splat_asset->get_splat_count() : 0;
     const int procedural_splat_count = renderer_data.is_valid() ? renderer_data->get_count() : 0;
@@ -1681,7 +1706,7 @@ void GaussianSplatNode3D::update_splats() {
 
     // DEBUG: Check render_state_dirty before upload
 #ifndef GS_SILENCE_LOGS
-    if (_is_frame_log_enabled() && update_call_count <= 10) {
+    if (update_call_count <= 10 && _is_frame_log_enabled()) {
         GS_LOG_RENDERER_DEBUG(vformat("[update_splats] render_state_dirty=%s before upload check", render_state_dirty ? "true" : "false"));
     }
 #endif
@@ -1693,15 +1718,15 @@ void GaussianSplatNode3D::update_splats() {
 
     _sync_renderer_splat_counts(asset_splat_count, procedural_splat_count);
     _update_renderer_gpu_memory();
-    _update_viewport_render_state(rs, update_call_count);
-    _apply_render_instance_state(rs);
+    _update_viewport_render_state(rs, update_call_count, p_view);
+    _apply_render_instance_state();
     _sync_gaussian_storage();
     _finalize_update_splats(start_time);
 }
 
 void GaussianSplatNode3D::_log_update_splats_call(int update_call_count, int asset_splat_count, int procedural_splat_count) const {
 #ifndef GS_SILENCE_LOGS
-    if (_is_frame_log_enabled() && update_call_count <= 10) {
+    if (update_call_count <= 10 && _is_frame_log_enabled()) {
         GS_LOG_RENDERER_DEBUG(vformat("[update_splats] Call #%d: asset_splats=%d, procedural_splats=%d",
             update_call_count, asset_splat_count, procedural_splat_count));
     }
@@ -1721,9 +1746,7 @@ bool GaussianSplatNode3D::_handle_empty_splat_frame(RenderingServer *rs, uint64_
     visible_splat_count = 0;
     total_splat_count = 0;
 
-    if (rs && render_instance.is_valid()) {
-        rs->instance_set_visible(render_instance, false);
-    }
+    render_instance.set_visible(false);
 
     _finalize_update_splats(start_time);
     return true;
@@ -1756,7 +1779,7 @@ void GaussianSplatNode3D::_update_renderer_gpu_memory() {
     }
 }
 
-void GaussianSplatNode3D::_update_viewport_render_state(RenderingServer *rs, int update_call_count) {
+void GaussianSplatNode3D::_update_viewport_render_state(RenderingServer *rs, int update_call_count, FrameView *p_view) {
     (void)update_call_count;
     if (!renderer.is_valid()) {
         return;
@@ -1787,7 +1810,7 @@ void GaussianSplatNode3D::_update_viewport_render_state(RenderingServer *rs, int
     if (!cached_viewport_render_target.is_valid()) {
         RID viewport_rid = viewport->get_viewport_rid();
 #ifndef GS_SILENCE_LOGS
-        if (_is_frame_log_enabled() && update_call_count <= 10) {
+        if (update_call_count <= 10 && _is_frame_log_enabled()) {
             GS_LOG_RENDERER_DEBUG(vformat("[update_splats] viewport_rid valid=%s", viewport_rid.is_valid() ? "true" : "false"));
         }
 #endif
@@ -1796,7 +1819,7 @@ void GaussianSplatNode3D::_update_viewport_render_state(RenderingServer *rs, int
             // state (#1092: each getter is a main/render-thread sync under thread_model=2).
             viewport_helper.query_viewport_render_target(rs, viewport_rid, cached_viewport_render_target, cached_viewport_render_texture);
 #ifndef GS_SILENCE_LOGS
-            if (_is_frame_log_enabled() && update_call_count <= 10) {
+            if (update_call_count <= 10 && _is_frame_log_enabled()) {
                 GS_LOG_RENDERER_DEBUG(vformat("[update_splats] Got render_target valid=%s, texture valid=%s",
                     cached_viewport_render_target.is_valid() ? "true" : "false",
                     cached_viewport_render_texture.is_valid() ? "true" : "false"));
@@ -1809,7 +1832,7 @@ void GaussianSplatNode3D::_update_viewport_render_state(RenderingServer *rs, int
     }
 
 #ifndef GS_SILENCE_LOGS
-    if (_is_frame_log_enabled() && update_call_count <= 10) {
+    if (update_call_count <= 10 && _is_frame_log_enabled()) {
         GS_LOG_RENDERER_DEBUG(vformat("[update_splats] viewport_texture_state=%d (READY=%d), cached_render_target valid=%s",
             (int)viewport_texture_state, (int)ViewportTextureState::READY,
             cached_viewport_render_target.is_valid() ? "true" : "false"));
@@ -1821,22 +1844,34 @@ void GaussianSplatNode3D::_update_viewport_render_state(RenderingServer *rs, int
     // delays leave the renderer with stale camera data, causing the GPU
     // culler to use an outdated frustum and cull all splats.
     Camera3D *camera = viewport->get_camera_3d();
-    Transform3D camera_to_world_transform = camera ? camera->get_camera_transform() : get_global_transform();
-    Projection camera_projection;
-    if (camera) {
-        camera_projection = camera->get_camera_projection();
-    } else {
-        float aspect = viewport_size.y > 0 ? viewport_size.x / (float)viewport_size.y : 1.0f;
-        float far_plane = max_render_distance > 0.0f ? max_render_distance : 1000.0f;
-        camera_projection.set_perspective(60.0f, aspect, 0.1f, far_plane);
+    static const bool headless = OS::get_singleton()->has_feature("headless"); // Of the process; a lookup by string.
+    if (p_view) {
+        p_view->look_through(viewport, camera);
     }
+    // The camera is the renderer's, not the node's: one node per pass hands it over for all that share both.
+    const bool camera_pushed = p_view && camera && !headless && p_view->camera_pushed_to == renderer.ptr();
+    Transform3D camera_to_world_transform;
+    Projection camera_projection;
+    if (!camera_pushed) {
+        camera_to_world_transform = camera ? camera->get_camera_transform() : get_global_transform();
+        if (camera) {
+            camera_projection = camera->get_camera_projection();
+        } else {
+            float aspect = viewport_size.y > 0 ? viewport_size.x / (float)viewport_size.y : 1.0f;
+            float far_plane = max_render_distance > 0.0f ? max_render_distance : 1000.0f;
+            camera_projection.set_perspective(60.0f, aspect, 0.1f, far_plane);
+        }
 
-    renderer->set_camera_transform(camera_to_world_transform);
-    renderer->set_camera_projection(camera_projection);
+        renderer->set_camera_transform(camera_to_world_transform);
+        renderer->set_camera_projection(camera_projection);
+        if (p_view) {
+            p_view->camera_pushed_to = renderer.ptr();
+        }
+    }
 
     if (viewport_texture_state != ViewportTextureState::READY || !cached_viewport_render_target.is_valid()) {
 #ifndef GS_SILENCE_LOGS
-        if (_is_frame_log_enabled() && update_call_count <= 10) {
+        if (update_call_count <= 10 && _is_frame_log_enabled()) {
             GS_LOG_RENDERER_DEBUG("[update_splats] Queueing viewport bootstrap...");
         }
 #endif
@@ -1845,16 +1880,16 @@ void GaussianSplatNode3D::_update_viewport_render_state(RenderingServer *rs, int
     }
 
 
-    if (OS::get_singleton()->has_feature("headless")) {
+    if (headless) {
         renderer->tick_streaming_only(camera_to_world_transform, camera_projection);
     }
 }
 
-void GaussianSplatNode3D::_apply_render_instance_state(RenderingServer *rs) {
-    if (rs && render_instance.is_valid()) {
-        rs->instance_set_visible(render_instance, parent_visible && visible_in_viewport && is_visible_in_tree());
-        rs->instance_set_custom_aabb(render_instance, local_aabb);
-        rs->instance_set_transform(render_instance, _get_drawn_transform());
+void GaussianSplatNode3D::_apply_render_instance_state() {
+    if (render_instance.is_valid()) {
+        render_instance.set_visible(parent_visible && visible_in_viewport && is_visible_in_tree());
+        render_instance.set_custom_aabb(local_aabb);
+        render_instance.set_transform(_get_drawn_transform());
     }
 }
 
@@ -1874,12 +1909,32 @@ void GaussianSplatNode3D::_finalize_update_splats(uint64_t start_time) {
 #endif
 }
 
+void GaussianSplatNode3D::run_frame_pass(FramePass p_pass, const LocalVector<ObjectID> &p_nodes, LocalVector<ObjectID> &r_stale) {
+    FrameView view;
+    for (const ObjectID &id : p_nodes) {
+        // Looked up for each: a signal handler of an earlier node may have freed this one.
+        GaussianSplatNode3D *node = ObjectDB::get_instance<GaussianSplatNode3D>(id);
+        if (!node) {
+            r_stale.push_back(id);
+        } else if (p_pass == FRAME_PASS_PRE_DRAW) {
+            node->_update_deformation_visibility_margin(&view);
+        } else {
+            node->_process_gaussian_render(&view);
+        }
+    }
+}
+
 void GaussianSplatNode3D::process_gaussian_render() {
+    FrameView view;
+    _process_gaussian_render(&view);
+}
+
+void GaussianSplatNode3D::_process_gaussian_render(FrameView *p_view) {
     if (!is_inside_tree()) {
         return;
     }
 
-    _update_visibility();
+    _update_visibility(p_view);
 
     // PR #352: skip the per-frame render path when no RenderingDevice is
     // reachable through either the manager OR the RenderingServer
@@ -1910,11 +1965,7 @@ void GaussianSplatNode3D::process_gaussian_render() {
         }
     }
     if (!device_available) {
-        RenderingServer *rs_no_device = RS::get_singleton();
-        if (rs_no_device && render_instance.is_valid()) {
-            rs_no_device->instance_set_visible(render_instance,
-                    parent_visible && visible_in_viewport && is_visible_in_tree());
-        }
+        render_instance.set_visible(parent_visible && visible_in_viewport && is_visible_in_tree());
         return;
     }
 
@@ -1937,14 +1988,11 @@ void GaussianSplatNode3D::process_gaussian_render() {
     }
 
     if (should_update) {
-        update_splats();
+        _update_splats(p_view);
         return;
     }
 
-    RenderingServer *rs = RS::get_singleton();
-    if (rs && render_instance.is_valid()) {
-        rs->instance_set_visible(render_instance, parent_visible && visible_in_viewport && is_visible_in_tree());
-    }
+    render_instance.set_visible(parent_visible && visible_in_viewport && is_visible_in_tree());
 }
 
 void GaussianSplatNode3D::force_update() {
@@ -2205,7 +2253,9 @@ void GaussianSplatNode3D::_update_bounds() {
     _sync_gaussian_storage();
 }
 
-void GaussianSplatNode3D::_update_visibility() {
+void GaussianSplatNode3D::_update_visibility(FrameView *p_view) {
+    FrameView own_view;
+    FrameView &view = p_view ? *p_view : own_view;
     const bool previous_visibility = visible_in_viewport;
     const bool previous_frustum_culled = viewport_frustum_culled;
     bool new_visibility = false;
@@ -2247,9 +2297,9 @@ void GaussianSplatNode3D::_update_visibility() {
                 // wrong position.  Skip both checks in editor; the GPU
                 // cull shader uses the correct camera.
                 const bool is_editor = Engine::get_singleton()->is_editor_hint();
+                view.look_through(viewport, camera);
                 if (!is_editor && max_render_distance > 0.0f) {
-                    const Transform3D camera_to_world_transform = camera->get_camera_transform();
-                    const Vector3 camera_position = camera_to_world_transform.origin;
+                    const Vector3 camera_position = view.camera_transform.origin;
                     const Vector3 center = visibility_bounds.get_center();
                     const float radius = visibility_bounds.get_longest_axis_size() * 0.5f;
                     const float distance_to_center = camera_position.distance_to(center);
@@ -2260,9 +2310,8 @@ void GaussianSplatNode3D::_update_visibility() {
                 }
 
                 if (new_visibility && use_frustum_culling && !is_editor) {
-                    RendererSceneCull::Frustum frustum(camera->get_frustum());
                     RendererSceneCull::InstanceBounds bounds(visibility_bounds);
-                    if (!bounds.in_frustum(frustum)) {
+                    if (!bounds.in_frustum(view.get_frustum())) {
                         new_visibility = false;
                         new_frustum_culled = true;
                     }
@@ -2275,9 +2324,7 @@ void GaussianSplatNode3D::_update_visibility() {
     viewport_frustum_culled = new_frustum_culled;
 
     if (render_instance.is_valid()) {
-        if (RenderingServer *rs = RS::get_singleton()) {
-            rs->instance_set_visible(render_instance, parent_visible && visible_in_viewport && is_visible_in_tree());
-        }
+        render_instance.set_visible(parent_visible && visible_in_viewport && is_visible_in_tree());
     }
 
     if (previous_visibility != visible_in_viewport || previous_frustum_culled != viewport_frustum_culled) {
@@ -2285,6 +2332,7 @@ void GaussianSplatNode3D::_update_visibility() {
     }
     if (previous_visibility != visible_in_viewport) {
         emit_signal("viewport_visibility_changed", visible_in_viewport);
+        view.forget(); // The handler is user code: it may have moved the camera or made another one current.
     }
 }
 
@@ -2489,39 +2537,34 @@ void GaussianSplatNode3D::_apply_renderer_settings() {
     renderer_helper.apply_renderer_settings();
 }
 
-void GaussianSplatNode3D::_update_render_instance() {
+void GaussianSplatNode3D::_update_render_instance(FrameView *p_view) {
     RenderingServer *rs = RS::get_singleton();
     if (!rs) {
         return;
     }
 
-    if (!render_instance.is_valid()) {
-        render_instance = rs->instance_create();
-        deformation_visibility_margin = -1.0;
-        rs->instance_attach_object_instance_id(render_instance, get_instance_id());
-    }
+    render_instance.create(get_instance_id()); // Does nothing when there is one.
 
     if (is_inside_tree() && is_inside_world()) {
         Ref<World3D> world = get_world_3d();
-        rs->instance_set_scenario(render_instance, world->get_scenario());
+        render_instance.set_scenario(world->get_scenario());
 
-        rs->instance_set_transform(render_instance, _get_drawn_transform());
-        rs->instance_set_visible(render_instance, parent_visible && visible_in_viewport && is_visible_in_tree());
+        render_instance.set_transform(_get_drawn_transform());
+        render_instance.set_visible(parent_visible && visible_in_viewport && is_visible_in_tree());
 
         // Instance pipeline uses per-instance transforms; no global instance transform is required.
     }
 
-    rs->instance_set_custom_aabb(render_instance, local_aabb);
-    rs->instance_geometry_set_cast_shadows_setting(render_instance,
-            cast_shadow ? RS::SHADOW_CASTING_SETTING_ON : RS::SHADOW_CASTING_SETTING_OFF);
+    render_instance.set_custom_aabb(local_aabb);
+    render_instance.set_cast_shadow(cast_shadow);
 
     _ensure_gaussian_base();
     _set_instance_base(gaussian_base);
     _sync_gaussian_storage();
-    _update_deformation_visibility_margin();
+    _update_deformation_visibility_margin(p_view);
 }
 
-void GaussianSplatNode3D::_update_deformation_visibility_margin() {
+void GaussianSplatNode3D::_update_deformation_visibility_margin(FrameView *p_view) {
     // Independent of the render update mode: manual and currently culled instances still need this frame's envelope.
     // frame_pre_draw is emitted synchronously on the main thread before RenderingServer queues its scene cull.
     RenderingServer *rs = RS::get_singleton();
@@ -2535,11 +2578,8 @@ void GaussianSplatNode3D::_update_deformation_visibility_margin() {
     // Identity converts the scene scalar with outward rounding, without instance-scale conversion.
     deformation_scene_visibility_margin = gs_wind::local_visibility_margin(scene_margin, Basis());
     const real_t local_margin = gs_wind::local_visibility_margin(scene_margin, _get_drawn_transform().basis);
-    if (deformation_visibility_margin != local_margin) {
-        rs->instance_set_extra_visibility_margin(render_instance, local_margin);
-        deformation_visibility_margin = local_margin;
-    }
-    _update_visibility();
+    render_instance.set_extra_visibility_margin(local_margin);
+    _update_visibility(p_view);
 }
 
 void GaussianSplatNode3D::_ensure_gaussian_base() {
@@ -2715,16 +2755,7 @@ void GaussianSplatNode3D::_on_observed_viewport_exited() {
 }
 
 void GaussianSplatNode3D::_set_instance_base(const RID &p_base) {
-    if (!render_instance.is_valid()) {
-        return;
-    }
-
-    RenderingServer *rs = RS::get_singleton();
-    if (!rs) {
-        return;
-    }
-
-    rs->instance_set_base(render_instance, p_base);
+    render_instance.set_base(p_base);
 }
 
 void GaussianSplatNode3D::_upload_asset_to_renderer() {
@@ -3290,18 +3321,19 @@ Transform3D GaussianSplatNode3D::_get_drawn_transform() const {
 
 void GaussianSplatNode3D::_push_drawn_transform(const Transform3D &p_transform) {
     drawn_transform = p_transform;
-    RenderingServer *rs = RS::get_singleton();
-    if (!rs || !render_instance.is_valid()) {
+    if (!render_instance.is_valid()) {
         return; // Still entering the tree: the registration reads drawn_transform.
     }
     bounds_dirty = true;
     _update_bounds();
-    rs->instance_set_transform(render_instance, p_transform);
+    render_instance.set_transform(p_transform);
     _update_shared_transform();
 }
 
+// The visibility and its margin follow a new pose in the same frame, on frame_pre_draw.
+//
 // SceneTreeFTI calls this in every frame in which the node or an ancestor moves, once more when it comes to rest, and
-// after a reset (teleport). The visibility and its margin follow in the same frame, on frame_pre_draw.
+// after a reset (teleport).
 void GaussianSplatNode3D::fti_update_servers_xform() {
     Node3D::fti_update_servers_xform();
     _push_drawn_transform(_get_cached_global_transform_interpolated());
@@ -3311,11 +3343,8 @@ void GaussianSplatNode3D::_on_transform_changed() {
     if (SceneTree::is_fti_enabled()) {
         return; // A tick's pose. fti_update_servers_xform() delivers the one to draw.
     }
-    drawn_transform = get_global_transform(); // Kept current, so interpolation can be switched on at any time.
-    bounds_dirty = true;
-    _update_bounds();
-    _update_render_instance();
-    _update_shared_transform();
+    // Also keeps drawn_transform current, so interpolation can be switched on at any time.
+    _push_drawn_transform(get_global_transform());
 }
 
 void GaussianSplatNode3D::_clear_parent_visibility_tracking() {
