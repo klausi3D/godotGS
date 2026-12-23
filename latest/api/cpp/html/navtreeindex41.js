@@ -1,5 +1,12 @@
 var NAVTREEINDEX41 =
 {
+"structGaussianRenderPipeline_1_1SortStageOutput.html#a8a86f0143ddc7be083dd927f5ed45e32":[1,0,6,4,5],
+"structGaussianRenderPipeline_1_1SortStageOutput.html#aa18fb28633c8f0fe20dad5123bdb44ed":[0,0,7,4,3],
+"structGaussianRenderPipeline_1_1SortStageOutput.html#aa18fb28633c8f0fe20dad5123bdb44ed":[1,0,6,4,3],
+"structGaussianRenderPipeline_1_1SortStageOutput.html#aa6ce58571b9ca787ec57c559d48726cf":[0,0,7,4,0],
+"structGaussianRenderPipeline_1_1SortStageOutput.html#aa6ce58571b9ca787ec57c559d48726cf":[1,0,6,4,0],
+"structGaussianRenderPipeline_1_1SortStageOutput.html#af6aeb4a8ac27228705fbc775fb3e85aa":[0,0,7,4,4],
+"structGaussianRenderPipeline_1_1SortStageOutput.html#af6aeb4a8ac27228705fbc775fb3e85aa":[1,0,6,4,4],
 "structGaussianRenderPipeline_1_1SplatDataSource.html":[0,0,7,5],
 "structGaussianRenderPipeline_1_1SplatDataSource.html":[1,0,6,5],
 "structGaussianRenderPipeline_1_1SplatDataSource.html#a0ed8dfe235bf404b2cac6ce4f455705b":[0,0,7,5,2],
@@ -242,12 +249,5 @@ var NAVTREEINDEX41 =
 "structGaussianRenderState_1_1SortingState.html#ad69f539f05b1ec2d1671861172ef3417":[1,0,7,4,27],
 "structGaussianRenderState_1_1SortingState.html#af4afda9b9f89c7a51fbc9737818930f9":[0,0,9,4,16],
 "structGaussianRenderState_1_1SortingState.html#af4afda9b9f89c7a51fbc9737818930f9":[1,0,7,4,16],
-"structGaussianRenderState_1_1SortingState.html#af8e34e7e98ec9e2e67200f69e9f9719f":[0,0,9,4,24],
-"structGaussianRenderState_1_1SortingState.html#af8e34e7e98ec9e2e67200f69e9f9719f":[1,0,7,4,24],
-"structGaussianRenderState_1_1StreamingState.html":[0,0,9,3],
-"structGaussianRenderState_1_1StreamingState.html":[1,0,7,3],
-"structGaussianRenderState_1_1StreamingState.html#a4089a1b82c2093cc96d97ea52ff993ba":[0,0,9,3,5],
-"structGaussianRenderState_1_1StreamingState.html#a4089a1b82c2093cc96d97ea52ff993ba":[1,0,7,3,5],
-"structGaussianRenderState_1_1StreamingState.html#a4ccaf598fab7d5d0ecd02a33a4158d02":[0,0,9,3,2],
-"structGaussianRenderState_1_1StreamingState.html#a4ccaf598fab7d5d0ecd02a33a4158d02":[1,0,7,3,2]
+"structGaussianRenderState_1_1SortingState.html#af8e34e7e98ec9e2e67200f69e9f9719f":[0,0,9,4,24]
 };

@@ -174,6 +174,7 @@ var hierarchy =
     [ "NodeResidency::EditedLeaf", "structNodeResidency_1_1EditedLeaf.html", null ],
     [ "GaussianStreamingTypes::DiagnosticsState::EffectiveSettingsSample", "structGaussianStreamingTypes_1_1DiagnosticsState_1_1EffectiveSettingsSample.html", null ],
     [ "gs_gsq::EncodeParams", "structgs__gsq_1_1EncodeParams.html", null ],
+    [ "gs_retired_settings::Entry", "structgs__retired__settings_1_1Entry.html", null ],
     [ "GaussianRenderFrame::ErrorRecoveryStateMachine", "structGaussianRenderFrame_1_1ErrorRecoveryStateMachine.html", null ],
     [ "gs_hlod_runtime::NodeResidency::EvictionEvent", "structgs__hlod__runtime_1_1NodeResidency_1_1EvictionEvent.html", null ],
     [ "NodeResidency::EvictionEvent", "structNodeResidency_1_1EvictionEvent.html", null ],

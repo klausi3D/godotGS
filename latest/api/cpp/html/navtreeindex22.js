@@ -1,5 +1,6 @@
 var NAVTREEINDEX22 =
 {
+"gaussian__splat__asset_8h_source.html":[2,0,0,0,3,15],
 "gaussian__splat__bake__semantics_8cpp.html":[2,0,0,0,3,16],
 "gaussian__splat__bake__semantics_8h.html":[2,0,0,0,3,17],
 "gaussian__splat__bake__semantics_8h_source.html":[2,0,0,0,3,17],
@@ -248,6 +249,5 @@ var NAVTREEINDEX22 =
 "gpu__sorting__pipeline__interfaces_8h.html#a69f10c97bc84c192d23ea9ee6dd2b6d3":[2,0,0,0,5,9,12],
 "gpu__sorting__pipeline__interfaces_8h.html#a69f10c97bc84c192d23ea9ee6dd2b6d3a379cf16197e9684ff2fa892bbdf7d5af":[2,0,0,0,5,9,12,1],
 "gpu__sorting__pipeline__interfaces_8h.html#a69f10c97bc84c192d23ea9ee6dd2b6d3a9daa79b56a04cd7de8ee15128dd2c99a":[2,0,0,0,5,9,12,2],
-"gpu__sorting__pipeline__interfaces_8h.html#a69f10c97bc84c192d23ea9ee6dd2b6d3ab50339a10e1de285ac99d4c3990b8693":[2,0,0,0,5,9,12,0],
-"gpu__sorting__pipeline__interfaces_8h.html#af90f621375407c832ea0ac76182cfa7b":[2,0,0,0,5,9,10]
+"gpu__sorting__pipeline__interfaces_8h.html#a69f10c97bc84c192d23ea9ee6dd2b6d3ab50339a10e1de285ac99d4c3990b8693":[2,0,0,0,5,9,12,0]
 };

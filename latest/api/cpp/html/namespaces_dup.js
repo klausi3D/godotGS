@@ -145,6 +145,7 @@ var namespaces_dup =
       [ "GS_MAX_TILE_KEY_TILE_BITS", "namespacegs__overlap__drop.html#a1ed078c54bc4bdb14227619482639b05", null ],
       [ "GS_MAX_TILE_KEY_TILE_MASK", "namespacegs__overlap__drop.html#af56ee38e198d2d479b3058395255d592", null ]
     ] ],
+    [ "gs_retired_settings", "namespacegs__retired__settings.html", "namespacegs__retired__settings" ],
     [ "gs_shadow_caster", "namespacegs__shadow__caster.html", "namespacegs__shadow__caster" ],
     [ "gs_shadow_face_cull", "namespacegs__shadow__face__cull.html", "namespacegs__shadow__face__cull" ],
     [ "gs_shadow_light_view", "namespacegs__shadow__light__view.html", "namespacegs__shadow__light__view" ],

@@ -1,5 +1,12 @@
 var NAVTREEINDEX68 =
 {
+"structgs__hlod__resident__auto__tree_1_1Build.html#afb7827b3195cc2afe3fe0076eb95ae1a":[1,0,21,2,5],
+"structgs__hlod__resident__auto__tree_1_1BuildOptions.html":[0,0,30,3],
+"structgs__hlod__resident__auto__tree_1_1BuildOptions.html":[1,0,21,3],
+"structgs__hlod__resident__auto__tree_1_1BuildOptions.html#a437981ea07e7c639d5c7c55204909a5f":[0,0,30,3,0],
+"structgs__hlod__resident__auto__tree_1_1BuildOptions.html#a437981ea07e7c639d5c7c55204909a5f":[1,0,21,3,0],
+"structgs__hlod__resident__auto__tree_1_1SourceKey.html":[0,0,30,1],
+"structgs__hlod__resident__auto__tree_1_1SourceKey.html":[1,0,21,1],
 "structgs__hlod__resident__auto__tree_1_1SourceKey.html#a0112c0b3c7ce36bc75c033323e5ca7bf":[0,0,30,1,1],
 "structgs__hlod__resident__auto__tree_1_1SourceKey.html#a0112c0b3c7ce36bc75c033323e5ca7bf":[1,0,21,1,1],
 "structgs__hlod__resident__auto__tree_1_1SourceKey.html#a60da3f58f165163b07931cb0d424d1aa":[0,0,30,1,4],
@@ -242,12 +249,5 @@ var NAVTREEINDEX68 =
 "structgs__hlod__runtime_1_1NodeResidency_1_1EditedLeaf.html#a186602a823dbc9e9f7c93b8b7606e1b6":[1,0,24,1,6,0],
 "structgs__hlod__runtime_1_1NodeResidency_1_1EditedLeaf.html#afdcea851e52698be0103e488e99fb657":[0,0,34,1,6,1],
 "structgs__hlod__runtime_1_1NodeResidency_1_1EditedLeaf.html#afdcea851e52698be0103e488e99fb657":[1,0,24,1,6,1],
-"structgs__hlod__runtime_1_1NodeResidency_1_1EvictionEvent.html":[0,0,34,1,5],
-"structgs__hlod__runtime_1_1NodeResidency_1_1EvictionEvent.html":[1,0,24,1,5],
-"structgs__hlod__runtime_1_1NodeResidency_1_1EvictionEvent.html#ab774356ebbc066ac1c4741c25292ccc0":[0,0,34,1,5,0],
-"structgs__hlod__runtime_1_1NodeResidency_1_1EvictionEvent.html#ab774356ebbc066ac1c4741c25292ccc0":[1,0,24,1,5,0],
-"structgs__hlod__runtime_1_1NodeResidency_1_1EvictionEvent.html#ac98e404f4b2c3281a142adc7f337a54d":[0,0,34,1,5,1],
-"structgs__hlod__runtime_1_1NodeResidency_1_1EvictionEvent.html#ac98e404f4b2c3281a142adc7f337a54d":[1,0,24,1,5,1],
-"structgs__hlod__runtime_1_1NodeResidency_1_1EvictionEvent.html#ad92340ab5c175b8ff8b3f00962aa2e2e":[0,0,34,1,5,2],
-"structgs__hlod__runtime_1_1NodeResidency_1_1EvictionEvent.html#ad92340ab5c175b8ff8b3f00962aa2e2e":[1,0,24,1,5,2]
+"structgs__hlod__runtime_1_1NodeResidency_1_1EvictionEvent.html":[0,0,34,1,5]
 };

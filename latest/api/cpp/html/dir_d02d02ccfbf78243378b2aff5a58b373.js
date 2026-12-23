@@ -66,6 +66,8 @@ var dir_d02d02ccfbf78243378b2aff5a58b373 =
     [ "gs_chunk_constants.h", "gs__chunk__constants_8h.html", null ],
     [ "gs_low_pass_compensation.h", "gs__low__pass__compensation_8h.html", "gs__low__pass__compensation_8h" ],
     [ "gs_project_settings.h", "gs__project__settings_8h.html", "gs__project__settings_8h" ],
+    [ "gs_retired_settings.cpp", "gs__retired__settings_8cpp.html", null ],
+    [ "gs_retired_settings.h", "gs__retired__settings_8h.html", "gs__retired__settings_8h" ],
     [ "gs_upload_sizing.cpp", "gs__upload__sizing_8cpp.html", "gs__upload__sizing_8cpp" ],
     [ "gs_upload_sizing.h", "gs__upload__sizing_8h.html", "gs__upload__sizing_8h" ],
     [ "gs_vector_alloc.h", "gs__vector__alloc_8h.html", "gs__vector__alloc_8h" ],

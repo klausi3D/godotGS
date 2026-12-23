@@ -357,6 +357,9 @@ var annotated_dup =
     [ "gs_low_pass", "namespacegs__low__pass.html", [
       [ "WorldAnswer", "classgs__low__pass_1_1WorldAnswer.html", "classgs__low__pass_1_1WorldAnswer" ]
     ] ],
+    [ "gs_retired_settings", "namespacegs__retired__settings.html", [
+      [ "Entry", "structgs__retired__settings_1_1Entry.html", "structgs__retired__settings_1_1Entry" ]
+    ] ],
     [ "gs_shadow_caster", "namespacegs__shadow__caster.html", [
       [ "FrameRecord", "structgs__shadow__caster_1_1FrameRecord.html", "structgs__shadow__caster_1_1FrameRecord" ],
       [ "RowSyncSnapshot", "structgs__shadow__caster_1_1RowSyncSnapshot.html", "structgs__shadow__caster_1_1RowSyncSnapshot" ],

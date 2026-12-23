@@ -1,5 +1,12 @@
 var NAVTREEINDEX49 =
 {
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a6c77966c9aac4850ecd6db1e25440715":[0,0,12,62,9],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a6c77966c9aac4850ecd6db1e25440715":[1,0,9,61,9],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a71c7db464c474cebc3aa66cbfbaebab4":[0,0,12,62,33],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a71c7db464c474cebc3aa66cbfbaebab4":[1,0,9,61,33],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a8a97d49048624d19b3860d3bc1a4bf3d":[0,0,12,62,6],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a8a97d49048624d19b3860d3bc1a4bf3d":[1,0,9,61,6],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a8dd09fd9918f0fbf2660a6916a7ffbfe":[0,0,12,62,20],
 "structGaussianSplatting_1_1TileGlobalSortResources.html#a8dd09fd9918f0fbf2660a6916a7ffbfe":[1,0,9,61,20],
 "structGaussianSplatting_1_1TileGlobalSortResources.html#a9392761e846fc8d67139b89e37c4bc0d":[0,0,12,62,51],
 "structGaussianSplatting_1_1TileGlobalSortResources.html#a9392761e846fc8d67139b89e37c4bc0d":[1,0,9,61,51],
@@ -242,12 +249,5 @@ var NAVTREEINDEX49 =
 "structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#a7639f4a17e843ef9a28e1327bafd4cfa":[0,0,12,52,3],
 "structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#a7639f4a17e843ef9a28e1327bafd4cfa":[1,0,9,51,3],
 "structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#ae28cede56b4e62cb0ae91a02fdd9a229":[0,0,12,52,0],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#ae28cede56b4e62cb0ae91a02fdd9a229":[1,0,9,51,0],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#aed25192681f412f6a988058957f3100f":[0,0,12,52,1],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#aed25192681f412f6a988058957f3100f":[1,0,9,51,1],
-"structGaussianSplatting_1_1TileProjectionBuffers.html":[0,0,12,64],
-"structGaussianSplatting_1_1TileProjectionBuffers.html":[1,0,9,63],
-"structGaussianSplatting_1_1TileProjectionBuffers.html#a019faef0b721c53376b6eb38b433e5e1":[0,0,12,64,0],
-"structGaussianSplatting_1_1TileProjectionBuffers.html#a019faef0b721c53376b6eb38b433e5e1":[1,0,9,63,0],
-"structGaussianSplatting_1_1TileProjectionBuffers.html#a0db13f57197790e9d92aa37ecfb75606":[0,0,12,64,6]
+"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#ae28cede56b4e62cb0ae91a02fdd9a229":[1,0,9,51,0]
 };

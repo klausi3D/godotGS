@@ -107,8 +107,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:af574b79e4fde533b69a3d3b4535009ff" id="r_af574b79e4fde533b69a3d3b4535009ff"><td class="memItemLeft" align="right" valign="top">virtual&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af574b79e4fde533b69a3d3b4535009ff">~IRendererLifecycle</a> ()=default</td></tr>
 <tr class="memitem:afdbde744204ed35d588af0011b57b08c" id="r_afdbde744204ed35d588af0011b57b08c"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afdbde744204ed35d588af0011b57b08c">initialize</a> ()=0</td></tr>
 <tr class="memdesc:afdbde744204ed35d588af0011b57b08c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Initialize GPU resources. Must be called before rendering.  <br /></td></tr>
-<tr class="memitem:a2e32c7bd019f5bef35b2c8f25601eaad" id="r_a2e32c7bd019f5bef35b2c8f25601eaad"><td class="memItemLeft" align="right" valign="top">virtual Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2e32c7bd019f5bef35b2c8f25601eaad">set_gaussian_data</a> (const Ref&lt; <a class="el" href="classGaussianData.html">GaussianData</a> &gt; &amp;p_data)=0</td></tr>
-<tr class="memdesc:a2e32c7bd019f5bef35b2c8f25601eaad"><td class="mdescLeft">&#160;</td><td class="mdescRight">Bind <a class="el" href="classGaussianData.html" title="Resource class for storing and managing Gaussian splat data.">GaussianData</a> directly through the resident direct-data path.  <br /></td></tr>
+<tr class="memitem:aa4e44f080111b8404f4175345242ebc3" id="r_aa4e44f080111b8404f4175345242ebc3"><td class="memItemLeft" align="right" valign="top">virtual Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa4e44f080111b8404f4175345242ebc3">apply_submission_payload</a> (const Ref&lt; <a class="el" href="classGaussianData.html">GaussianData</a> &gt; &amp;p_data)=0</td></tr>
+<tr class="memdesc:aa4e44f080111b8404f4175345242ebc3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Bind the payload of a submission. Internal: called while a world submission is applied, restored or cleared.  <br /></td></tr>
 <tr class="memitem:a4da4614649a280889520757bc985ac46" id="r_a4da4614649a280889520757bc985ac46"><td class="memItemLeft" align="right" valign="top">virtual Ref&lt; <a class="el" href="classGaussianData.html">GaussianData</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4da4614649a280889520757bc985ac46">get_gaussian_data</a> () const =0</td></tr>
 <tr class="memdesc:a4da4614649a280889520757bc985ac46"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get the current resident direct-data binding.  <br /></td></tr>
 <tr class="memitem:ad05da3e662bbf36222d8349bdb3b48e2" id="r_ad05da3e662bbf36222d8349bdb3b48e2"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad05da3e662bbf36222d8349bdb3b48e2">set_gaussian_asset</a> (const Ref&lt; <a class="el" href="classGaussianSplatAsset.html">GaussianSplatAsset</a> &gt; &amp;p_asset)=0</td></tr>
@@ -146,6 +146,33 @@ Public Member Functions</h2></td></tr>
 </div>
 </div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
+<a id="aa4e44f080111b8404f4175345242ebc3" name="aa4e44f080111b8404f4175345242ebc3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa4e44f080111b8404f4175345242ebc3">&#9670;&#160;</a></span>apply_submission_payload()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual Error IRendererLifecycle::apply_submission_payload </td>
+          <td>(</td>
+          <td class="paramtype">const Ref&lt; <a class="el" href="classGaussianData.html">GaussianData</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_data</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel pure-virtual">pure virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Bind the payload of a submission. Internal: called while a world submission is applied, restored or cleared. </p>
+
+</div>
+</div>
 <a id="a4da4614649a280889520757bc985ac46" name="a4da4614649a280889520757bc985ac46"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a4da4614649a280889520757bc985ac46">&#9670;&#160;</a></span>get_gaussian_data()</h2>
 
@@ -230,34 +257,6 @@ Public Member Functions</h2></td></tr>
 <p>Set the <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> asset (preferred asset-backed alternative to raw data binding). </p>
 
 <p>Implemented in <a class="el" href="classGaussianSplatRenderer.html#aade16612666a0901a028f59d179175eb">GaussianSplatRenderer</a>.</p>
-
-</div>
-</div>
-<a id="a2e32c7bd019f5bef35b2c8f25601eaad" name="a2e32c7bd019f5bef35b2c8f25601eaad"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a2e32c7bd019f5bef35b2c8f25601eaad">&#9670;&#160;</a></span>set_gaussian_data()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">virtual Error IRendererLifecycle::set_gaussian_data </td>
-          <td>(</td>
-          <td class="paramtype">const Ref&lt; <a class="el" href="classGaussianData.html">GaussianData</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_data</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel pure-virtual">pure virtual</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p>Bind <a class="el" href="classGaussianData.html" title="Resource class for storing and managing Gaussian splat data.">GaussianData</a> directly through the resident direct-data path. </p>
-<p>Low-level API, not the canonical scene path. </p>
 
 </div>
 </div>

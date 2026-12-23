@@ -1,5 +1,12 @@
 var NAVTREEINDEX51 =
 {
+"structGaussianSplatting_1_1TileRenderParams.html#acc59093cecfff0bc6ea5db033cedd79d":[0,0,12,85,107],
+"structGaussianSplatting_1_1TileRenderParams.html#acc59093cecfff0bc6ea5db033cedd79d":[1,0,9,84,107],
+"structGaussianSplatting_1_1TileRenderParams.html#ad40d420db7ecfb3447aa079644b3ea65":[0,0,12,85,55],
+"structGaussianSplatting_1_1TileRenderParams.html#ad40d420db7ecfb3447aa079644b3ea65":[1,0,9,84,55],
+"structGaussianSplatting_1_1TileRenderParams.html#ad8f666c35450a6935a1c9eaec31695ff":[0,0,12,85,62],
+"structGaussianSplatting_1_1TileRenderParams.html#ad8f666c35450a6935a1c9eaec31695ff":[1,0,9,84,62],
+"structGaussianSplatting_1_1TileRenderParams.html#adab7a4653160e51a66b348725a92c606":[0,0,12,85,93],
 "structGaussianSplatting_1_1TileRenderParams.html#adab7a4653160e51a66b348725a92c606":[1,0,9,84,93],
 "structGaussianSplatting_1_1TileRenderParams.html#adabb92bc6607bc291a0e449eb5357173":[0,0,12,85,116],
 "structGaussianSplatting_1_1TileRenderParams.html#adabb92bc6607bc291a0e449eb5357173":[1,0,9,84,116],
@@ -242,12 +249,5 @@ var NAVTREEINDEX51 =
 "structGaussianSplatting_1_1TileSHCacheBuffers.html#a8cb8b5226b4f935a9e604add9804e003":[0,0,12,65,0],
 "structGaussianSplatting_1_1TileSHCacheBuffers.html#a8cb8b5226b4f935a9e604add9804e003":[1,0,9,64,0],
 "structGaussianSplatting_1_1TileSHCacheBuffers.html#aa8f8fd9c7d18e24fca0aeb2598bf34fb":[0,0,12,65,5],
-"structGaussianSplatting_1_1TileSHCacheBuffers.html#aa8f8fd9c7d18e24fca0aeb2598bf34fb":[1,0,9,64,5],
-"structGaussianSplatting_1_1TileSHCacheBuffers.html#aaf416cb2cacb15a312e53f8a52dd08be":[0,0,12,65,9],
-"structGaussianSplatting_1_1TileSHCacheBuffers.html#aaf416cb2cacb15a312e53f8a52dd08be":[1,0,9,64,9],
-"structGaussianSplatting_1_1TileSHCacheBuffers.html#ac368bcb82435f120dc9eff3e8fdef070":[0,0,12,65,3],
-"structGaussianSplatting_1_1TileSHCacheBuffers.html#ac368bcb82435f120dc9eff3e8fdef070":[1,0,9,64,3],
-"structGaussianSplatting_1_1TileSHCacheBuffers.html#ad882b112b10ccebea9593fb084dbbcec":[0,0,12,65,10],
-"structGaussianSplatting_1_1TileSHCacheBuffers.html#ad882b112b10ccebea9593fb084dbbcec":[1,0,9,64,10],
-"structGaussianSplatting_1_1TileSHCacheBuffers.html#ae0df130013f73688c89de501c35340e2":[0,0,12,65,7]
+"structGaussianSplatting_1_1TileSHCacheBuffers.html#aa8f8fd9c7d18e24fca0aeb2598bf34fb":[1,0,9,64,5]
 };
