@@ -49,10 +49,31 @@ struct TiledBakeLimits {
 	const std::atomic<bool> *cancel = nullptr; // borrowed through synchronous build
 };
 
+// A source whose chunks are not in spatial order is read once per tile. From this many
+// passes on, reading takes about as long as the bake itself: 8M splats of 288 bytes with
+// four workers took 387 s at 2.6 passes and 1585 s at 306 (2026-12-15, file in the OS cache).
+constexpr uint32_t kSlowSourcePasses = 100;
+// The same measurement: 699 GB more in 1198 s more, by four workers.
+constexpr uint64_t kSourceBytesPerWorkerSecond = 146000000;
+
+// From this many tile passes on the bake first writes every tile's splats into one scratch
+// file, if the sink offers one. The pass itself costs about three: it reads the source once,
+// writes it once and the tiles read it once.
+constexpr uint32_t kOrderPassMinPasses = 8;
+
 #ifdef TESTS_ENABLED
 struct TiledBakeTestHooks {
+	// Order pass: passes threshold (UINT32_MAX turns it off), cap of all write buffers
+	// together (0: none) and a callback between the last write and the first read.
+	uint32_t order_pass_min = kOrderPassMinPasses;
+	uint64_t order_buffer_bytes = 0;
+	void (*order_file_ready)(void *, const String &) = nullptr;
 	// Lower-only cap to exercise histogram coarsening with small fixtures.
 	uint32_t histogram_max_bins = 8192;
+	// Lower-only cap of the counters of one planning read; 0 reads once per overfull cell.
+	uint64_t plan_count_bytes = UINT64_MAX;
+	// Lower-only passes threshold of the slow source warning.
+	uint32_t slow_source_passes = kSlowSourcePasses;
 	// R9 mutation: retain source enumeration order when gathering tile input,
 	// bypassing ascending-global-index assembly. Never change payload values or
 	// global source IDs, and never apply this switch to canonical BFS assembly.
@@ -96,6 +117,11 @@ public:
 	virtual ~TiledBakeSink() = default;
 	virtual void set_budget(TiledBakeBudget *) {}
 	virtual Error trim_memory() { return OK; }
+	// Order pass, optional. Asks for a scratch file of p_bytes. ERR_UNAVAILABLE (the default):
+	// none, the tiles read the source directly. Any other error ends the build.
+	virtual Error begin_order_file(uint64_t, String &) { return ERR_UNAVAILABLE; }
+	virtual Error order_file_written(uint64_t) { return OK; } // p_total bytes so far
+	virtual Error end_order_file() { return OK; } // no reader is left; remove the file
 	virtual uint64_t reservation_bytes(uint32_t p_total_nodes) const = 0;
 	virtual Error append_node(uint32_t p_id, const GaussianSplatHlodNode &p_node,
 			uint32_t p_depth, const SplatSpan &p_payload, const uint32_t *p_leaf_source_indices, bool p_frontier) = 0;
@@ -112,8 +138,26 @@ struct TiledBakeReport {
 	uint32_t largest_tile_splats = 0;
 	uint32_t stitch_levels = 0; // levels above the deepest frontier cell
 	uint32_t histogram_passes = 0; // includes capacity-triggered coarser retries
+	// Planning below the histogram's finest cell. A pass reads the source once for many
+	// overfull cells of one level; a cell read is a read for a single cell that had no room.
+	uint32_t plan_count_passes = 0;
+	uint32_t plan_cell_reads = 0;
+	uint64_t plan_count_bytes = 0; // most the passes had reserved, decoded chunk included
 	uint64_t peak_reserved_bytes = 0; // aggregate, not a per-worker maximum
+	// Splats of every chunk each tile has to read, summed over the tiles. Known after
+	// planning. Divided by the splat count: how often the tiles read the whole source.
+	uint64_t tile_read_splats = 0;
+	// Order pass. Groups: how often it read the source (more than once only when the write
+	// buffers of all tiles do not fit the RAM limit); zero when it did not run.
+	uint32_t order_groups = 0;
+	uint64_t order_bytes = 0;
+	bool order_skipped = false; // wanted by kOrderPassMinPasses, but no scratch or no RAM for it
+	bool order_corrupt = false; // a section did not read back as written
 };
+
+// The text of the warning, empty below p_slow_passes.
+String slow_source_warning(const TiledBakeReport &p_report, uint32_t p_splat_count, uint64_t p_splat_bytes,
+		uint32_t p_workers, uint32_t p_max_tile_splats, uint32_t p_slow_passes = kSlowSourcePasses);
 
 class TiledAutoTree {
 public:
@@ -132,7 +176,7 @@ public:
 	// source indices, independent of worker count and chunk enumeration order.
 	// No bound script API, GSQ I/O, Tier A job or cache integration here.
 	// The initial histogram is serial; overfull fine cells are refined by bounded
-	// rereads. Coincident/finest-cell overflow uses the in-core index-split shape
+	// rereads, one per lattice level where the counters fit. Coincident/finest-cell overflow uses the in-core index-split shape
 	// with reserved Morton/global-index scratch, never an oversized spatial tile.
 	//
 	// Synchronous, all-or-nothing: on ANY error reset r_result, drain workers and

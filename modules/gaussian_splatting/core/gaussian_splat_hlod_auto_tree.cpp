@@ -1,4 +1,5 @@
 #include "gaussian_splat_hlod_auto_tree.h"
+#include "gaussian_splat_hlod_tiled_internal.h"
 #include "gaussian_splat_bake_semantics.h"
 
 #include "gaussian_splat_hlod_tiled_bake.h"
@@ -567,6 +568,8 @@ struct PreparedBuild {
 	uint64_t frontier_scratch_bytes = 0;
 	uint64_t frontier_scratch_peak = 0;
 	uint64_t frontier_ram_peak = 0;
+	uint64_t order_scratch_bytes = 0;
+	uint64_t order_rest_bound = 0; // what the rest of the build may need beside the order file
 };
 
 // Capture on success before manifest serialization AND on every later return.
@@ -583,7 +586,7 @@ void scratch_report(const PreparedBuild &p_build, Dictionary &r_report) {
 			r_report[unavailable] = p_absent;
 		}
 	};
-	measured("scratch_bytes_total", writer.total_scratch_bytes + p_build.frontier_scratch_bytes, "no scratch writes observed");
+	measured("scratch_bytes_total", writer.total_scratch_bytes + p_build.frontier_scratch_bytes + p_build.order_scratch_bytes, "no scratch writes observed");
 	measured("scratch_bytes_peak", writer.peak_scratch_plus_output_bytes, "no scratch or staged output writes observed");
 	measured("scratch_spill_bytes_peak", writer.spill_bytes_peak, "no writer spill writes observed");
 	measured("scratch_spill_bytes_total", writer.total_scratch_bytes, "no writer spill writes observed");
@@ -620,6 +623,12 @@ class StreamingSink : public gs_hlod::TiledBakeSink {
 	LocalVector<Frontier> frontiers;
 	String scratch_path;
 	uint64_t frontier_bytes = 0;
+	String order_path;
+	uint64_t order_live = 0; // written bytes of the order file while it exists
+	uint64_t order_reserved = 0;
+	uint64_t max_scratch_bytes = 0;
+	uint64_t source_splats = 0;
+	bool order_required = false;
 	gs_hlod::TiledBakeBudget *budget = nullptr; // borrowed only while coordinator lives
 	uint64_t cache_limit = uint64_t(64) << 20;
 	uint64_t cache_reserved = 0;
@@ -648,7 +657,7 @@ class StreamingSink : public gs_hlod::TiledBakeSink {
 				p_frontier.disk_bytes += actual;
 				build.frontier_scratch_bytes += actual;
 				build.frontier_scratch_peak = MAX(build.frontier_scratch_peak, frontier_bytes);
-				const Error measured = build.writer.record_external_scratch_bytes(frontier_bytes);
+				const Error measured = build.writer.record_external_scratch_bytes(frontier_bytes + order_live);
 				if (measured != OK) {
 					return writer_failure(build.writer.get_report(), measured, reason);
 				}
@@ -673,7 +682,7 @@ class StreamingSink : public gs_hlod::TiledBakeSink {
 		if (frontier_bytes > UINT64_MAX - g_bytes - sh_bytes) {
 			return refuse(reason, "limit_scratch", ERR_PARAMETER_RANGE_ERROR);
 		}
-		Error error = build.writer.set_external_scratch_bytes(frontier_bytes + g_bytes + sh_bytes, false);
+		Error error = build.writer.set_external_scratch_bytes(frontier_bytes + g_bytes + sh_bytes + order_reserved, false);
 		if (error != OK) {
 			return writer_failure(build.writer.get_report(), error, reason);
 		}
@@ -702,11 +711,69 @@ public:
 				DirAccess::remove_absolute(frontier.path);
 			}
 		}
+		if (!order_path.is_empty()) {
+			DirAccess::remove_absolute(order_path);
+		}
 	}
 
-	Error open(const String &p_scratch) {
+	Error open(const String &p_scratch, uint64_t p_max_scratch_bytes, uint64_t p_source_splats, bool p_order_required) {
 		scratch_path = p_scratch;
+		max_scratch_bytes = p_max_scratch_bytes;
+		source_splats = p_source_splats;
+		order_required = p_order_required;
 		return OK;
+	}
+
+	// Decides before the writer hears of the file: a refusal there ends the build for good.
+	Error begin_order_file(uint64_t p_bytes, String &r_path) override {
+		// Everything else on the scratch disk, if each tile's root went to disk as well:
+		// the leaves, the interiors (OfflineJob::reserve: a third of the input and one per
+		// node) and the frontier, which repeats at most all of them; a page per node.
+		const uint64_t splat = sizeof(Gaussian) + uint64_t(build.spec.sh_high_order) * sizeof(Vector3);
+		const uint64_t nodes = gs_hlod::tiled_bake::node_bound(uint32_t(source_splats));
+		const uint64_t interiors = (source_splats + 2u) / 3u + nodes;
+		const uint64_t rest = (2u * source_splats + interiors) * splat + nodes * gs_world_paged::kPageBytes;
+		build.order_rest_bound = rest;
+		const uint64_t need = p_bytes + (order_required ? 0u : rest);
+		Ref<DirAccess> dir = DirAccess::open(scratch_path);
+		const uint64_t free_bytes = dir.is_valid() ? dir->get_space_left() : 0u;
+		const uint64_t margin = gs_world_writer::kDefaultFreeDiskMargin;
+		const bool limit_ok = need <= max_scratch_bytes;
+		const bool disk_ok = free_bytes > margin && need <= free_bytes - margin;
+		if (!limit_ok || !disk_ok) {
+			const String why = vformat("%s: the order pass needs %s bytes of scratch, %s", limit_ok ? "order_disk_full" : "order_limit_scratch",
+					String::num_uint64(need), limit_ok ? vformat("the disk has %s free", String::num_uint64(free_bytes)) : vformat("max_scratch_bytes is %s", String::num_uint64(max_scratch_bytes)));
+			if (order_required) {
+				return refuse(reason, why, limit_ok ? ERR_FILE_CANT_WRITE : ERR_PARAMETER_RANGE_ERROR);
+			}
+			WARN_PRINT("HLOD bake: the input is not in spatial order and is read once per tile, because " + why + ".");
+			return ERR_UNAVAILABLE;
+		}
+		const Error error = build.writer.set_external_scratch_bytes(frontier_bytes + p_bytes, false);
+		if (error != OK) {
+			return writer_failure(build.writer.get_report(), error, reason);
+		}
+		order_reserved = p_bytes;
+		order_path = scratch_path.path_join("order.raw");
+		r_path = order_path;
+		return OK;
+	}
+
+	Error order_file_written(uint64_t p_total) override {
+		build.order_scratch_bytes = order_live = p_total;
+		const Error error = build.writer.record_external_scratch_bytes(frontier_bytes + order_live);
+		return error == OK ? OK : writer_failure(build.writer.get_report(), error, reason);
+	}
+
+	Error end_order_file() override {
+		const Error removed = DirAccess::remove_absolute(order_path);
+		if (removed != OK) {
+			return refuse(reason, "order_remove", removed);
+		}
+		order_path = String();
+		order_live = order_reserved = 0;
+		const Error error = build.writer.set_external_scratch_bytes(frontier_bytes);
+		return error == OK ? OK : writer_failure(build.writer.get_report(), error, reason);
 	}
 
 #ifdef TESTS_ENABLED
@@ -770,7 +837,8 @@ public:
 			frontier.path = String();
 			frontier_bytes -= frontier.disk_bytes;
 			frontier.disk_bytes = 0;
-			const Error error = build.writer.set_external_scratch_bytes(frontier_bytes);
+			const Error error = order_reserved == 0u ? build.writer.set_external_scratch_bytes(frontier_bytes)
+													 : build.writer.set_external_scratch_bytes(frontier_bytes + order_reserved, false);
 			if (error != OK) {
 				return writer_failure(build.writer.get_report(), error, reason);
 			}
@@ -977,8 +1045,13 @@ public:
 Error prepare_streaming(const String &input, const String &output, const String &scratch_root,
 		const String &p_stage_path, const String &p_scratch_path, const Options &p_options,
 		uint64_t base_reserved, PreparedBuild &r_build, Dictionary &r_report, String &r_reason) {
-	GsqAutoTreeSource source;
-	Error error = source.open(input, &r_reason, p_options.limits.max_ram_bytes - base_reserved);
+	Error error = OK;
+	const std::unique_ptr<AutoTreeSource> opened = open_auto_tree_source(input, error, &r_reason,
+			p_options.limits.max_ram_bytes - base_reserved, p_options.deadline);
+	if (!opened) {
+		return error;
+	}
+	const AutoTreeSource &source = *opened;
 	r_report["peak_reserved_bytes"] = int64_t(base_reserved + source.get_open_peak_reserved_bytes());
 	if (error != OK) {
 		if (error == ERR_OUT_OF_MEMORY) {
@@ -1059,7 +1132,7 @@ Error prepare_streaming(const String &input, const String &output, const String 
 #ifdef TESTS_ENABLED
 	sink.set_test_hooks(p_options.test_hooks);
 #endif
-	error = sink.open(p_scratch_path);
+	error = sink.open(p_scratch_path, p_options.limits.max_scratch_bytes, info.splat_count, source.requires_order_pass());
 	if (error != OK) {
 		return error;
 	}
@@ -1070,6 +1143,11 @@ Error prepare_streaming(const String &input, const String &output, const String 
 	params.source_decoder_bytes = source.get_decode_scratch_bytes() + r_build.semantics.get_read_workspace_bytes();
 	params.limits.max_ram_bytes = p_options.limits.max_ram_bytes;
 	params.limits.deadline_usec = p_options.deadline;
+#ifdef TESTS_ENABLED
+	if (p_options.test_hooks) {
+		params.test_hooks = p_options.test_hooks->tiled;
+	}
+#endif
 	gs_hlod::TiledBakeReport tiled_report;
 	String tiled_reason;
 	error = gs_hlod::TiledAutoTree::build_streamed(*bake_source, params, sink, tiled_report, &tiled_reason);
@@ -1083,13 +1161,30 @@ Error prepare_streaming(const String &input, const String &output, const String 
 	const auto stats = source.get_stats();
 	r_report["pages_decoded"] = int64_t(stats.pages_decoded);
 	r_report["pages_decoded_digest_checked"] = int64_t(stats.pages_decoded_digest_checked);
+	source.add_report_fields(r_report);
 	r_report["peak_reserved_bytes"] = int64_t(MAX(uint64_t(int64_t(r_report["peak_reserved_bytes"])), tiled_report.peak_reserved_bytes));
 	r_report["tiles_baked"] = tiled_report.tiles_baked;
 	r_report["tiles_planned"] = tiled_report.tiles_planned;
 	r_report["stitch_levels"] = tiled_report.stitch_levels;
+	r_report["plan_count_passes"] = int64_t(tiled_report.plan_count_passes);
+	r_report["plan_count_bytes"] = int64_t(tiled_report.plan_count_bytes);
+	r_report["plan_cell_reads"] = int64_t(tiled_report.plan_cell_reads);
+	if (tiled_report.order_skipped) {
+		r_report["order_pass_skipped"] = 1;
+	}
+	if (tiled_report.order_groups > 0u) {
+		const auto &writer = r_build.writer.get_report();
+		r_report["order_pass_groups"] = int64_t(tiled_report.order_groups);
+		r_report["order_pass_bytes"] = int64_t(tiled_report.order_bytes);
+		r_report["order_pass_rest_bound_bytes"] = int64_t(r_build.order_rest_bound);
+		// Both, so that a bound far above the real need is visible.
+		r_report["order_pass_rest_used_bytes"] = int64_t(writer.spill_bytes_peak + r_build.frontier_scratch_peak);
+	}
 	if (error != OK) {
 		if (error == ERR_OUT_OF_MEMORY) {
 			r_reason = "limit_ram";
+		} else if (tiled_report.order_corrupt) {
+			r_reason = "order_scratch_corrupt";
 		} else if (stats.failures > 0) {
 			r_reason = stats.last_reason;
 			error = ERR_FILE_CORRUPT;
@@ -1116,8 +1211,12 @@ Error prepare_retained_reference(const String &input, const String &output, cons
 	gs_hlod::BakeResult result;
 	gs_hlod::TiledBakeReport tiled_report;
 	{
-		GsqAutoTreeSource source;
-		error = source.open(input, &r_reason, p_options.limits.max_ram_bytes - base_reserved);
+		const std::unique_ptr<AutoTreeSource> opened = open_auto_tree_source(input, error, &r_reason,
+				p_options.limits.max_ram_bytes - base_reserved, p_options.deadline);
+		if (!opened) {
+			return error;
+		}
+		const AutoTreeSource &source = *opened;
 		r_report["peak_reserved_bytes"] = int64_t(base_reserved + source.get_open_peak_reserved_bytes());
 		if (error != OK) {
 			if (error == ERR_OUT_OF_MEMORY) {
