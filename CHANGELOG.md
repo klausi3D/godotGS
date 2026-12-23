@@ -39,6 +39,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   now send only what changed, and share the camera's frustum. A frame with 1000 objects took 19 to 29 ms at rest and 159 to
   188 ms in motion, and takes about 4 and 6 ms now (RTX 3090 workstation).
   `GaussianSplatManager.get_global_stats()` counts this work in `node_instance_values_sent` and `node_frustums_built`.
+- **Splats no longer darken half a room under an omni lamp**. A splat object or world in front of one face of an omni lamp's
+  shadow cube also cast large black areas onto what the neighbouring faces see. A splat now casts only into the views that
+  its extent reaches. Spot lights use the same test.
 
 ### Changed
 

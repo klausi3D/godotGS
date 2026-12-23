@@ -23,9 +23,10 @@
 // 1.3 texels, inside the projected three-sigma reach plus the guard band below. A box is dropped only when it lies
 // entirely in one outer half-space of the view (x or y beyond the bound, beyond the far plane, or behind a perspective
 // light); the near plane is never used (directional casters in front of it are pancaked, not clipped). Perspective views
-// linearise the footprint at the splat centre, which grows without bound as clip.w -> 0 (a splat beside the light, in the
-// face's own plane, can cover the whole face), so a perspective side test needs w > 0 over the whole box and widens its
-// bound by that footprint at the box's smallest w (View::box_outside). The CPU sweep in
+// linearise the footprint at the splat centre, which grows without bound as clip.w -> 0, so a perspective side test needs
+// w > 0 over the whole box and widens its bound by that footprint at the box's smallest w (View::box_outside). That is
+// wider than necessary: the shader rejects a splat whose support does not reach the view before it linearises
+// (gs_shadow_caster::support_beyond_side), so a splat beside the light no longer covers a neighbouring face. The CPU sweep in
 // tests/test_hlod_shadow_face_cull.cpp mirrors the shader's keep test against these rules.
 
 #include "gaussian_gpu_layout.h"
