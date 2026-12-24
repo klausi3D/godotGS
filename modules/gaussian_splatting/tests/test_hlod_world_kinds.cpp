@@ -1,5 +1,7 @@
 extern "C" int test_hlod_world_kinds_cpp_force_link() { return 0; }
 #include "test_macros.h"
+
+#include <thread>
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_hlod_runtime_data.h"
@@ -937,6 +939,61 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a world with a tr
 		world.unref();
 	}
 	if (owned) { memdelete(owned); }
+}
+
+// A bake on another thread publishes new splats and their tree while a copy is made: exactly between the two halves of it.
+TEST_CASE("[GaussianSplatting][HLOD] duplicate() of a splat world never pairs the splats of one bake with the tree of another") {
+	struct Meanwhile {
+		Ref<GaussianSplatWorld> world;
+		int calls = 0;
+		Error baked = FAILED;
+		void bake() {
+			const Ref<GaussianData> data = world->get_gaussian_data();
+			PackedVector3Array positions;
+			for (int i = 0; i < data->get_count(); ++i) { positions.push_back(data->get_gaussian(i).position * -1.0f + Vector3(8.0f, 0.0f, 0.0f)); }
+			data->set_positions(positions);
+			Dictionary metadata, level;
+			level["name"] = "new";
+			metadata["level"] = Array{ level };
+			world->set_metadata(metadata);
+			baked = world->bake_hlod();
+		}
+		static void run(void *p_self) {
+			Meanwhile *self = static_cast<Meanwhile *>(p_self);
+			++self->calls;
+			std::thread([self]() { self->bake(); }).join();
+		}
+	};
+	RandomPCG rng(0x1801u);
+	LocalVector<Splat> splats;
+	for (int i = 0; i < 300; ++i) { splats.push_back(random_splat(rng, 0.5f)); }
+	const TempFile file("duplicate_race");
+	for (bool deep : { false, true }) {
+		Meanwhile meanwhile;
+		meanwhile.world = world_of(data_of(splats, HIGH_3), Kind::TREE, file.path, Dictionary());
+		KIND_NEED(meanwhile.world.is_valid());
+		GaussianSplatWorld::duplicate_hook_userdata_for_test = &meanwhile;
+		GaussianSplatWorld::duplicate_hook_for_test = &Meanwhile::run;
+		const Ref<GaussianSplatWorld> copy = meanwhile.world->duplicate(deep);
+		GaussianSplatWorld::duplicate_hook_for_test = nullptr;
+		CHECK((meanwhile.calls == 1 && meanwhile.baked == OK));
+		KIND_NEED(copy.is_valid());
+		KIND_NEED((copy->get_splat_count() == 300 && meanwhile.world->get_splat_count() == 300));
+		uint32_t other = 0;
+		for (int i = 0; i < 300; ++i) {
+			other += copy->get_gaussian_data()->get_gaussian(i).position != meanwhile.world->get_gaussian_data()->get_gaussian(i).position ? 1u : 0u;
+		}
+		CHECK_MESSAGE(other == 0, other, " splats are not those of the tree, deep ", deep);
+		String reason;
+		Ref<GaussianSplatHlodRuntimeData> snapshot;
+		CHECK_MESSAGE(copy->capture_hlod_runtime_snapshot(snapshot, reason) == OK, reason);
+		CHECK((copy->get_gaussian_data() == meanwhile.world->get_gaussian_data()) != deep);
+		Dictionary level = Array(copy->get_metadata().get("level", Array{ Dictionary() }))[0];
+		CHECK(String(level.get("name", "")) == "new");
+		level["name"] = "mine";
+		const Dictionary original = Array(meanwhile.world->get_metadata()["level"])[0];
+		CHECK(String(original["name"]) == (deep ? "new" : "mine"));
+	}
 }
 
 // #1801. The payload source, the tree and the leaf chunks of a world are no properties, so the engine's copy had none of them.

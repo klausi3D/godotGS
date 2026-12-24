@@ -609,33 +609,83 @@ Error GaussianSplatWorld::copy_from(const Ref<Resource> &p_resource) {
     return OK;
 }
 
+#ifdef TESTS_ENABLED
+void (*GaussianSplatWorld::duplicate_hook_for_test)(void *) = nullptr;
+void *GaussianSplatWorld::duplicate_hook_userdata_for_test = nullptr;
+#endif
+
+// Dictionary::duplicate(true) must not run inside Resource::duplicate(): it frees the engine's table of copied resources, which
+// is on the stack there (core/io/resource.cpp, _teardown_duplicate_from_variant()).
+static Variant copy_containers(const Variant &p_value) {
+    if (p_value.get_type() == Variant::DICTIONARY) {
+        Dictionary copy = Dictionary(p_value).duplicate(false);
+        for (const Variant &key : copy.keys()) {
+            copy[key] = copy_containers(copy[key]);
+        }
+        return copy;
+    }
+    if (p_value.get_type() == Variant::ARRAY) {
+        Array copy = Array(p_value).duplicate(false);
+        for (int i = 0; i < copy.size(); ++i) {
+            copy[i] = copy_containers(copy[i]);
+        }
+        return copy;
+    }
+    return p_value;
+}
+
 Ref<Resource> GaussianSplatWorld::_duplicate(const DuplicateParams &p_params) const {
     // The base class copies what is a property: gaussian_data, bounds and metadata. The payload source, the tree and the leaf
     // chunks are none, and setting gaussian_data clears the tree (#1801).
+    // A bake on another thread may publish other splats and their tree meanwhile. Copying the splats takes too long for the lock,
+    // so everything is read again under it, and if the world changed, the splats of that state are copied instead.
+    uint64_t epoch = 0;
+    {
+        MutexLock lock(render_input_mutex);
+        epoch = render_input_epoch;
+    }
     const Ref<Resource> copied = Resource::_duplicate(p_params);
     const Ref<GaussianSplatWorld> copy = copied;
     if (copy.is_null()) {
         return copied;
     }
-    MutexLock lock(render_input_mutex); // Nobody else knows the copy yet.
-    if (copy->gaussian_data.is_valid() != gaussian_data.is_valid()) {
-        return copied; // The splats were not copied, so nothing below would fit.
+#ifdef TESTS_ENABLED
+    if (duplicate_hook_for_test) {
+        duplicate_hook_for_test(duplicate_hook_userdata_for_test);
     }
-    copy->chunk_payload_source = chunk_payload_source; // Only reads its file; shared like in copy_from().
-    copy->static_chunks = static_chunks;
-    copy->bounds = bounds;
-    copy->splat_count_metadata = splat_count_metadata;
-    copy->sh_degree_metadata = sh_degree_metadata;
-    copy->sh_first_order_count_metadata = sh_first_order_count_metadata;
-    copy->sh_high_order_count_metadata = sh_high_order_count_metadata;
-    copy->is_2d_metadata = is_2d_metadata;
-    copy->antialiased_metadata = antialiased_metadata;
-    copy->hlod_tree = hlod_tree;
-    copy->hlod_paged_source = hlod_paged_source;
-    if (gaussian_data.is_valid() && copy->gaussian_data != gaussian_data) {
+#endif
+    Ref<GaussianData> source_data;
+    Dictionary source_metadata;
+    uint64_t revision = 0;
+    {
+        MutexLock lock(render_input_mutex); // Nobody else knows the copy yet.
+        source_data = gaussian_data;
+        source_metadata = metadata;
+        revision = source_data.is_valid() ? source_data->get_content_revision() : 0u;
+        epoch = render_input_epoch - epoch;
+        copy->chunk_payload_source = chunk_payload_source; // Only reads its file; shared like in copy_from().
+        copy->static_chunks = static_chunks;
+        copy->bounds = bounds;
+        copy->splat_count_metadata = splat_count_metadata;
+        copy->sh_degree_metadata = sh_degree_metadata;
+        copy->sh_first_order_count_metadata = sh_first_order_count_metadata;
+        copy->sh_high_order_count_metadata = sh_high_order_count_metadata;
+        copy->is_2d_metadata = is_2d_metadata;
+        copy->antialiased_metadata = antialiased_metadata;
+        copy->hlod_tree = hlod_tree;
+        copy->hlod_paged_source = hlod_paged_source;
+    }
+    if (epoch != 0) {
+        const bool own = p_params.deep && source_data.is_valid() &&
+                (p_params.local_scene ? source_data->is_local_to_scene() : p_params.subres_mode == RESOURCE_DEEP_DUPLICATE_ALL ||
+                        (p_params.subres_mode == RESOURCE_DEEP_DUPLICATE_INTERNAL && source_data->is_built_in()));
+        copy->gaussian_data = own ? Ref<GaussianData>(source_data->duplicate(true)) : source_data;
+        copy->metadata = p_params.deep ? Dictionary(copy_containers(source_metadata)) : source_metadata;
+    }
+    if (source_data.is_valid() && copy->gaussian_data != source_data) {
         // A deep copy has splats of its own, the same ones in the same order. The tree fits them if it fits the original's.
-        const bool current = !hlod_tree.is_empty() && hlod_tree.leaf_payload_revision_valid &&
-                hlod_tree.leaf_payload_revision == gaussian_data->get_content_revision();
+        const bool current = copy->gaussian_data.is_valid() && !copy->hlod_tree.is_empty() && copy->hlod_tree.leaf_payload_revision_valid &&
+                copy->hlod_tree.leaf_payload_revision == revision && source_data->get_content_revision() == revision;
         copy->hlod_tree.leaf_payload_revision_valid = current;
         copy->hlod_tree.leaf_payload_revision = current ? copy->gaussian_data->get_content_revision() : 0u;
     }
