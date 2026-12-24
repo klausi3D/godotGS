@@ -42,7 +42,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `GaussianSplatNode3D` on a physics body is drawn at the body's interpolated pose in every frame, like a mesh, with its
   shadow and its wind. Before, it jumped from tick to tick beside smoothly moving meshes. `reset_physics_interpolation()`
   works as for meshes. Ray queries keep using the pose of the last physics tick, as Godot's physics queries do. Nothing
-  changes with interpolation off. `GaussianSplatWorld3D` still ignores interpolation.
+  changes with interpolation off.
+- **Splat worlds and sphere effectors follow physics interpolation, too**. A `GaussianSplatWorld3D` on the HLOD route, such as
+  a moving platform, and a `SphereEffector3D`, such as a player who bends grass, are drawn at the interpolated pose of their
+  physics body. Before, both stepped from tick to tick. A hidden effector still acts, but without interpolation.
 - **Many splat objects cost far less CPU time**. Every `GaussianSplatNode3D` repeated its whole set-up in every frame: it read
   36 project settings, built four camera frustums and registered itself with the RenderingServer again. Without physics
   interpolation, every object that moved also made the scene director compute the wind margin again from all objects. Nodes

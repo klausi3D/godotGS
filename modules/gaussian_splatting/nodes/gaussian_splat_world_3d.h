@@ -1,6 +1,7 @@
 #ifndef GAUSSIAN_SPLAT_WORLD_3D_H
 #define GAUSSIAN_SPLAT_WORLD_3D_H
 
+#include "gaussian_splat_drawn_pose.h"
 #include "scene/3d/node_3d.h"
 #include "../resources/gaussian_splat_region_override.h"
 #include "core/math/aabb.h"
@@ -62,6 +63,7 @@ private:
     // Refused, because another world is drawn in this World3D; the director calls _on_world_slot_free() when it is our turn.
     bool waiting_for_world_slot = false;
     bool warned_waiting_for_world_slot = false; // Since it was drawn last.
+    GaussianSplatDrawnPose drawn_pose; // Read it through _get_drawn_transform().
 
     // Sticky "this node has a live, successfully-registered world submission"
     // flag. Set true when _register_shared_renderer() successfully submits to
@@ -202,6 +204,8 @@ private:
     void _update_render_instance();
     void _update_deformation_visibility_margin();
     void _on_global_transform_changed();
+    Transform3D _get_drawn_transform() const;
+    void _push_drawn_transform(const Transform3D &p_transform);
     Transform3D _render_instance_transform() const;
     void _refresh_render_instance_placement();
     void _ensure_gaussian_base();
@@ -211,6 +215,7 @@ private:
 
     void _notification_process();
 protected:
+    virtual void fti_update_servers_xform() override;
     static void _bind_methods();
     void _notification(int p_what);
 

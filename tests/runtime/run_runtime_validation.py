@@ -226,6 +226,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Splats Follow Physics Interpolation": RUNTIME_DIR / "test_splat_physics_interpolation.gd",
     "Wind Pushes Splats Into View": RUNTIME_DIR / "test_splat_wind_edge.gd",
     "Splat World Change": RUNTIME_DIR / "test_splat_world_change.gd",
+    "Splat Worlds And Effectors Follow Physics Interpolation": RUNTIME_DIR / "test_world_effector_physics_interpolation.gd",
     "Splat Objects At Rest": RUNTIME_DIR / "test_splat_rest_cost.gd",
     "Splat Shadows In An Omni Lamp": RUNTIME_DIR / "test_splat_omni_shadow_faces.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
@@ -243,6 +244,7 @@ HLOD_LIVE_OUTPUT_SCENARIO = "Streamed HLOD Live Output"
 HLOD_MOVING_NODES_SCENARIO = "Moving Nodes On HLOD Route"
 PHYSICS_INTERPOLATION_SCENARIO = "Splats Follow Physics Interpolation"
 WORLD_CHANGE_SCENARIO = "Splat World Change"
+WORLD_EFFECTOR_INTERPOLATION_SCENARIO = "Splat Worlds And Effectors Follow Physics Interpolation"
 WIND_EDGE_SCENARIO = "Wind Pushes Splats Into View"
 REST_COST_SCENARIO = "Splat Objects At Rest"
 OMNI_SHADOW_SCENARIO = "Splat Shadows In An Omni Lamp"
@@ -332,6 +334,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Splat World Change": ScenarioFixtureContract(
         GDS_TESTS["Splat World Change"], ()
+    ),
+    "GDScript: Splat Worlds And Effectors Follow Physics Interpolation": ScenarioFixtureContract(
+        GDS_TESTS["Splat Worlds And Effectors Follow Physics Interpolation"], ()
     ),
     "GDScript: Wind Pushes Splats Into View": ScenarioFixtureContract(
         GDS_TESTS["Wind Pushes Splats Into View"], ()
@@ -1846,7 +1851,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     project_path = config.project_path
     if script in {GDS_TESTS[name] for name in (
             HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
-            PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WIND_EDGE_SCENARIO,
+            PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
             REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, WORLD_UPGRADE_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
@@ -1871,7 +1876,8 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
         if "--audio-driver" not in command:
             command.extend(["--audio-driver", "Dummy"])
     if script in (GDS_TESTS[HLOD_MOVING_NODES_SCENARIO], GDS_TESTS[PHYSICS_INTERPOLATION_SCENARIO],
-            GDS_TESTS[WORLD_CHANGE_SCENARIO], GDS_TESTS[WIND_EDGE_SCENARIO], GDS_TESTS[REST_COST_SCENARIO]):
+            GDS_TESTS[WORLD_CHANGE_SCENARIO], GDS_TESTS[WORLD_EFFECTOR_INTERPOLATION_SCENARIO],
+            GDS_TESTS[WIND_EDGE_SCENARIO], GDS_TESTS[REST_COST_SCENARIO]):
         # One frame is one animation step; the scenarios refuse any other step.
         command.extend(["--fixed-fps", "60"])
     script_arg: Path
@@ -2118,6 +2124,7 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (HLOD_MOVING_NODES_SCENARIO, "test_hlod_moving_nodes.gd"),
             (PHYSICS_INTERPOLATION_SCENARIO, "test_splat_physics_interpolation.gd"),
             (WORLD_CHANGE_SCENARIO, "test_splat_world_change.gd"),
+            (WORLD_EFFECTOR_INTERPOLATION_SCENARIO, "test_world_effector_physics_interpolation.gd"),
             (WIND_EDGE_SCENARIO, "test_splat_wind_edge.gd"),
             (REST_COST_SCENARIO, "test_splat_rest_cost.gd"),
             (OMNI_SHADOW_SCENARIO, "test_splat_omni_shadow_faces.gd"),

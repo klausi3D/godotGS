@@ -1432,7 +1432,7 @@ void GaussianSplatSceneDirector::register_instance(ObjectID p_node_id, const Ref
 		InstanceRecord &record = *existing_record;
 		bool dirty = false;
 		bool asset_selection_dirty = false;
-		if (!record.transform.is_equal_approx(p_transform)) {
+		if (record.transform != p_transform) {
 			record.transform = p_transform;
 			dirty = true;
 		}
@@ -1574,7 +1574,8 @@ void GaussianSplatSceneDirector::update_instance_transform(ObjectID p_node_id, c
 	}
 
 	InstanceRecord &record = *record_ptr;
-	if (record.transform.is_equal_approx(p_transform)) {
+	// Exactly: is_equal_approx() is relative, 2 cm at 2 km, more than an interpolated step.
+	if (record.transform == p_transform) {
 		return;
 	}
 	record.transform = p_transform;
@@ -2354,8 +2355,9 @@ bool GaussianSplatSceneDirector::update_world_submission_transform(ObjectID p_ow
 	Transform3D &transform = world->submission_store.mutable_record().transform;
 	if (transform != p_transform) {
 		transform = p_transform;
-		// The rows' generation (hlod_row_generation): the renderer re-uploads the rows, never rebuilds the bundle.
-		world->instance_store.bump_generation();
+		// The rows' generation (hlod_row_generation): the renderer re-uploads the rows, never rebuilds the bundle. The margin
+		// does not depend on where the world is.
+		world->instance_store.bump_generation_same_margin();
 	}
 	return true;
 }
@@ -2948,7 +2950,7 @@ void GaussianSplatSceneDirector::update_sphere_effector(ObjectID p_effector_id, 
 	if (SphereEffectorRecord *record_ptr = target_world->sphere_effector_store.find_mutable(p_effector_id)) {
 		SphereEffectorRecord &record = *record_ptr;
 		bool dirty = false;
-		if (!record.transform.is_equal_approx(p_transform)) {
+		if (record.transform != p_transform) { // Exactly, as in update_instance_transform().
 			record.transform = p_transform;
 			dirty = true;
 		}
@@ -3898,6 +3900,17 @@ double GaussianSplatSceneDirector::test_uncached_deformation_visibility_margin_f
 			gs::settings::get_sphere_effector_settings(ProjectSettings::get_singleton()), deformation_pre_draw_epoch);
 	world->deformation_visibility_cache = kept;
 	return margin;
+}
+
+Transform3D GaussianSplatSceneDirector::test_sphere_effector_transform_for_scenario(const RID &p_scenario, ObjectID p_effector_id) const {
+	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+	const SharedWorld *world = world_registry.find(p_scenario);
+	if (world) {
+		for (const SphereEffectorRecord &record : world->sphere_effector_store.records()) {
+			if (record.effector_id == p_effector_id) { return record.transform; }
+		}
+	}
+	return Transform3D();
 }
 
 uint64_t GaussianSplatSceneDirector::test_deformation_margin_rows_built_for_scenario(const RID &p_scenario) const {

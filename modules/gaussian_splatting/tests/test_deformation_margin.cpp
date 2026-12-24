@@ -222,6 +222,38 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] moving N objects 
 	CHECK(scene.rows_built() - before == COUNT);
 }
 
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a moving world builds no row of the deformation margin") {
+	Scene scene;
+	if (!scene.init()) { FAIL("the SceneTree root and a RenderingServer are required"); return; }
+	for (int i = 0; i < 20; ++i) { scene.register_node(scene.add(scene.nodes)); }
+	const ObjectID owner = scene.add(scene.scopes)->get_instance_id();
+	GaussianSplatSceneDirector::WorldSubmission submission;
+	submission.owner_id = owner;
+	submission.scenario = scene.scenario;
+	submission.gaussian_data = scene.asset->get_gaussian_data();
+	if (!scene.director->submit_world_submission(submission)) { FAIL("the world was not submitted"); return; }
+	gs::settings::GSWindSettings wind;
+	wind.enabled = true;
+	wind.strength = 1.0f;
+	RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+	const double margin = scene.cached(wind);
+	const uint64_t before = scene.rows_built();
+	const uint64_t rows = scene.director->test_instance_generation_for_scenario(scene.scenario);
+	for (int step = 1; step <= 10; ++step) {
+		CHECK(scene.director->update_world_submission_transform(owner, Transform3D(Basis(), Vector3(float(step), 0.0f, 0.0f))));
+		CHECK(scene.cached(wind) == margin);
+	}
+	const uint64_t built = scene.rows_built() - before;
+	const double expected = scene.from_all_rows(wind);
+	const uint64_t uploads = scene.director->test_instance_generation_for_scenario(scene.scenario) - rows;
+	scene.director->release_world_submission(owner);
+	CHECK(before > 0u);
+	CHECK(margin > 0.0);
+	CHECK(margin == expected);
+	CHECK(built == 0u);
+	CHECK(uploads == 10u); // The world did move: its row is uploaded every time.
+}
+
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a changed project setting reaches the next deformation margin") {
 	Scene scene;
 	if (!scene.init()) { FAIL("the SceneTree root and a RenderingServer are required"); return; }
