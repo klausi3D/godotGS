@@ -70,6 +70,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   thin sheets keep their 1.10 and 1.0 limits. Worlds must be baked again to see it; the import version bump comes with
   the tree builder change that follows. New bakes carry bake rule 5 (plain), 6 (layer) or 7 (quality) instead of 1, 4
   or 3, so old and new worlds can be told apart; worlds with the old numbers still load and draw as before.
+  Beside a cell too full for one leaf, every neighbouring cell over a quarter leaf is now split as well, so it gets
+  merged levels of its own instead of keeping full detail whenever its neighbour refines. As a consequence, an
+  interior node can be as small as 4,097 splats. The refusal `hlod_region_encoding_merge_target_exceeded` (more than
+  one distinct semantic region / DC encoding group per four splats of a node) can therefore hit a node with 1,025
+  groups, where before it took 4,097. The message now names the node, its groups and the allowed number (#1837 tracks
+  keeping such a node a leaf instead).
 
 - **A `.gsplatworld` import writes a paged V4 package by default; every world is imported again** (importer version 7 to 8).
   Up to now a normal import wrote a streamable copy that the HLOD route refuses: the world was visible alone and

@@ -357,7 +357,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Dense layers propagate the act
 	Ref<FileAccess> header = FileAccess::open(output, FileAccess::READ);
 	D2_AUTO_NEED(header.is_valid());
 	header->seek(14 * sizeof(uint32_t));
-	CHECK(header->get_32() == 4u);
+	CHECK(header->get_32() == gs_hlod::kLayerBakeRuleVersion); // #1741: 6 (4 before)
 	header.unref();
 	GaussianSplatHlodTree tree;
 	Dictionary metadata;
@@ -385,7 +385,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Dense layers propagate the act
 	D2_AUTO_NEED(resident.high == spec.sh_high_order);
 	gs_hlod::BakeResult oracle;
 	D2_AUTO_NEED(gs_hlod::bake_world(resident.view(), gs_hlod::BakeParams(), oracle, &reason, &error));
-	D2_AUTO_NEED(error == OK && oracle.tree.bake_rule_version == 4u);
+	D2_AUTO_NEED(error == OK && oracle.tree.bake_rule_version == gs_hlod::kLayerBakeRuleVersion);
 	D2_AUTO_NEED(tree.nodes.size() == oracle.tree.nodes.size());
 	for (uint32_t i = 0; i < tree.nodes.size(); ++i) {
 		const auto &expected = oracle.tree.nodes[i];
@@ -565,7 +565,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] GSQ to codec-none V4 equals in
 	CHECK(tree.leaf_splat_count == oracle.tree.leaf_splat_count);
 	CHECK(tree.interior_splat_count == oracle.tree.interior_splat_count);
 	CHECK(tree.sh_high_order_count == oracle.tree.sh_high_order_count);
-	CHECK(tree.bake_rule_version == 1);
+	CHECK(tree.bake_rule_version == gs_hlod::kBakeRuleVersion);
 	CHECK(std::memcmp(tree.origin, oracle.tree.origin, sizeof(tree.origin)) == 0);
 	CHECK(String(manifest.get("content_generation", "")) == String::num_uint64(paged->get_info().content_generation));
 	const Array nodes = manifest.get("nodes", Array());
@@ -1263,7 +1263,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] GSQ auto-tree canonical node d
 	D2_AUTO_NEED(paged->open(output, tree, metadata, reason) == OK);
 	D2_AUTO_NEED(tree.nodes.size() == oracle.tree.nodes.size());
 	D2_AUTO_NEED(paged->get_nodes().size() == int(tree.nodes.size()));
-	CHECK(tree.bake_rule_version == 1);
+	CHECK(tree.bake_rule_version == gs_hlod::kBakeRuleVersion);
 	CHECK(tree.leaf_splat_count == oracle.tree.leaf_splat_count);
 	CHECK(tree.interior_splat_count == oracle.tree.interior_splat_count);
 	CHECK(tree.sh_high_order_count == resident.high);

@@ -401,6 +401,21 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   leaf, consecutively in octant order; the grouping depends only on the content of that
   parent, so it stays local to the branch. A **grouped leaf is addressed by its parent cell**
   (flag `grouped_leaf`) and its positions are relative to that parent cell's centre.
+- **Beside an overfull octant (parent rule, #1741).** If a cell has an octant over 16,384 splats, or
+  is itself *beside* one, every octant over a quarter leaf (4,096) is subdivided too. The rest is
+  grouped up to a quarter leaf. An octant subdivided this way that holds at most 16,384 is beside,
+  and applies the same rule to its own octants. A beside cell whose centres are bit-identical, or
+  which has reached the minimum edge, stays a leaf. Without the rule, a full leaf beside a deep
+  subtree keeps its full detail as soon as the parent refines, however far away the leaf is (the
+  selector refines a node while its largest child is resolvable). With the rule, such a sibling
+  gets merged levels of its own. Both bakers apply it: in-core `bake_world`, and the tiled
+  planner's `Planner::split` together with its level counts.
+  **Lower limit:** an interior node can now hold as few as 4,097 splats (16,385 before). The
+  region/DC purity refusal (§6.3, `hlod_region_encoding_merge_target_exceeded`) keeps its density:
+  at most one distinct region / DC encoding group per four splats of the node. But it now reaches
+  nodes of that size: such a node refuses at 1,025 groups, where the smallest interior node before
+  refused only at 4,097. A test pins both sides of that limit at the real leaf size. Keeping such a
+  node a leaf, instead of refusing the world, is #1837 (not built).
 - **Coincident centres.** Subdivision stops at a minimum cell edge of `2^-16` m (about
   15 µm, an absolute lattice level), or when all centres in a cell are bit-identical. A cell that still holds more than 16,384
   centres is emitted as an **index-split group**: its splats, ordered by

@@ -96,6 +96,26 @@ inline void make_cluster(ClusterKind p_kind, uint32_t p_count, Lcg &r_rng, Local
 	}
 }
 
+// #1741 parent rule. Counts the leaves that sit beside a subtree and hold more than a quarter leaf (r_dense), and the
+// parents that have both a leaf and a subtree (r_mixed, so a test can show it saw the case it guards).
+inline void leaves_beside_subtrees(const GaussianSplatHlodTree &p_tree, uint32_t p_leaf_max, uint32_t &r_dense, uint32_t &r_mixed) {
+	r_dense = r_mixed = 0u;
+	for (const GaussianSplatHlodNode &n : p_tree.nodes) {
+		bool subtree = false, leaf = false;
+		for (uint32_t c = n.first_child; c < n.first_child + n.child_count; ++c) {
+			subtree = subtree || !p_tree.nodes[c].is_leaf();
+			leaf = leaf || p_tree.nodes[c].is_leaf();
+		}
+		if (!subtree || !leaf) {
+			continue;
+		}
+		++r_mixed;
+		for (uint32_t c = n.first_child; c < n.first_child + n.child_count; ++c) {
+			r_dense += p_tree.nodes[c].is_leaf() && p_tree.nodes[c].payload_count > MAX(p_leaf_max / 4u, 1u) ? 1u : 0u;
+		}
+	}
+}
+
 } // namespace TestHlodMergeEnergy
 
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a sat merge keeps the coverage of its members (#1741)") {
@@ -169,5 +189,35 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] coarser merge levels of a ground k
 		CHECK(covered / reference >= 0.90);
 		CHECK(covered / reference <= 1.10);
 		level.gaussians = coarser.gaussians;
+	}
+}
+
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] no leaf beside a deeper sibling keeps more than a quarter leaf (#1741)") {
+	using namespace TestHlodMergeEnergy;
+	// A 64 m ground of moderate density with a dense 8 m patch in one corner. The cells around the patch have one
+	// overfull octant (the patch) and small ones. Before #1741 the small ones were grouped into one leaf of up to
+	// leaf_max splats, which keeps its full detail as soon as the parent refines for the patch's sake.
+	Lcg rng(17411u);
+	LocalVector<Gaussian> ground;
+	for (uint32_t i = 0; i < 3000u; ++i) {
+		ground.push_back(flat_splat(rng.range(0.0, 64.0), rng.range(0.0, 64.0), 0.5, 0.5, 0.9));
+	}
+	for (uint32_t i = 0; i < 3000u; ++i) {
+		ground.push_back(flat_splat(rng.range(0.0, 8.0), rng.range(0.0, 8.0), 0.08, 0.08, 0.9));
+	}
+	for (uint32_t leaf_max : { 256u, 1024u }) {
+		CAPTURE(leaf_max);
+		gs_hlod::BakeResult baked;
+		String reason;
+		if (!TestGaussianSplatHlod::hlod_bake(ground, leaf_max, baked, &reason)) {
+			FAIL("bake failed: ", reason);
+			return;
+		}
+		uint32_t dense = 0u, mixed = 0u;
+		leaves_beside_subtrees(baked.tree, leaf_max, dense, mixed);
+		CAPTURE(mixed);
+		CHECK(mixed > 0u); // the fixture has the case
+		CHECK(dense == 0u);
+		CHECK(baked.leaf_gaussians.size() == ground.size());
 	}
 }
