@@ -21,6 +21,12 @@
 #include "gs_atomic_file_writer.h"
 #include <cstdint>
 
+#ifdef WINDOWS_ENABLED
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#undef ERROR // gs_logger::Level::ERROR
+#endif
+
 namespace {
 
 static bool _range_in_file(uint64_t p_offset, uint64_t p_size, uint64_t p_file_size) {
@@ -376,8 +382,10 @@ static Error _bake_world_copy(const String &p_source_file, const String &p_dest_
 // uncompressed sources (kPagedInMemoryPayloadBytes): both builders write the same bytes, and there it is several times faster.
 //
 // Both write into a private directory next to the destination. The package there is read back with the strict V4 reader
-// before it replaces the destination in one rename (#714), so every failure - including a crash - leaves the previous
-// import byte-identical. There is no fallback to the streamable copy: the HLOD route would not draw it.
+// before it replaces the destination in one rename (#714), so a failure - including a crash - leaves no half-written file.
+// It does not leave a working import: Godot marks the import as failed, and the world does not load until one succeeds. A
+// source that cannot become a package is therefore imported as a streamable copy, unless the user asked for the package
+// (OUTPUT_FORMAT_AUTOMATIC in the header, _paged_failure_passes() below).
 struct PagedBuild {
 	bool out_of_core = false;
 	String in_core_reason; // why the in-memory builder was chosen
@@ -452,6 +460,31 @@ static uint64_t paged_in_memory_payload_bytes = kPagedInMemoryPayloadBytes;
 constexpr uint64_t paged_in_memory_payload_bytes = kPagedInMemoryPayloadBytes;
 #endif
 
+// One import at a time holds a source with more payload than that in memory. The editor imports on several threads, and each
+// needs a multiple of the payload. Recursive, because it is held around code that this function does not know: a thread that
+// waits for the WorkerThreadPool may start another import meanwhile. The loader, the bake and the V4 writer do not use the
+// pool, so the threads that wait here cannot keep the holder from finishing.
+static Mutex large_import_mutex;
+
+class LargeImportTurn {
+	bool held = false;
+
+public:
+	void take(uint64_t p_payload_bytes) {
+		if (!held && p_payload_bytes > paged_in_memory_payload_bytes) {
+			large_import_mutex.lock();
+			held = true;
+		}
+	}
+	void end() {
+		if (held) {
+			held = false;
+			large_import_mutex.unlock();
+		}
+	}
+	~LargeImportTurn() { end(); }
+};
+
 static uint64_t _source_splat_bytes(const GSplatWorldHeaderInfo &p_info) {
 	return sizeof(Gaussian) + uint64_t(p_info.sh_high_order) * sizeof(Vector3);
 }
@@ -512,19 +545,29 @@ static bool _source_has_islands(const Dictionary &p_metadata) {
 	return false;
 }
 
-// Chooses the builder. An error means that neither can write this source without losing something.
+// The runtime snapshot that the V4 writer captures holds the source's splats twice, and more. When the header alone says that
+// they do not fit, the source is not loaded to find out.
+static Error _admit_in_memory(const GSplatWorldHeaderInfo &p_info, String &r_reason) {
+	if (uint64_t(p_info.splat_count) > GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT / 2u / _source_splat_bytes(p_info)) {
+		r_reason = "hlod_cpu_admission_limit";
+		return ERR_OUT_OF_MEMORY;
+	}
+	return OK;
+}
+
+// Chooses the builder. An error means that neither can write this source, or not without losing something.
 static Error _plan_paged_build(const String &p_source_file, const GSplatWorldHeaderInfo &p_info, PagedBuild &r_build, String &r_reason) {
 	if (p_info.has_hlod) {
 		r_build.in_core_reason = "source_has_tree";
-		return OK;
+		return _admit_in_memory(p_info, r_reason);
 	}
 	if (p_info.compressed) {
 		r_build.in_core_reason = "source_compressed";
-		return OK;
+		return _admit_in_memory(p_info, r_reason);
 	}
 	if (p_info.version != gs_world_format::kVersion) {
 		r_build.in_core_reason = "source_version_1";
-		return OK;
+		return _admit_in_memory(p_info, r_reason);
 	}
 	r_build.limits = _paged_build_limits(p_info);
 	Dictionary metadata;
@@ -548,7 +591,7 @@ static Error _plan_paged_build(const String &p_source_file, const GSplatWorldHea
 		}
 		r_build.in_core_reason = "source_metadata: " + r_build.lost_keys;
 		r_build.limits.clear();
-		return OK;
+		return _admit_in_memory(p_info, r_reason);
 	}
 	if (_source_has_islands(metadata)) {
 		r_reason = "paged_v4_islands_unsupported";
@@ -635,6 +678,35 @@ static Error _build_paged_in_core(const String &p_source_file, const String &p_s
 	return err;
 }
 
+// #714, as in _copy_binary_file(): suspends the destination's streaming readers for the rename only. The staged file is on the
+// same volume, so nothing is copied. A displayed V4 world opens its file for every node it reads, and nothing announces those
+// reads. Windows refuses the rename while one is open, so it is tried again for a while.
+static Error _replace_with_staged(const String &p_staged_file, const String &p_dest_file) {
+#ifdef WINDOWS_ENABLED
+	constexpr uint64_t RETRY_MSEC = 3000;
+	const Char16String from = _gs_atomic_win_native_path(p_staged_file).utf16();
+	const Char16String to = _gs_atomic_win_native_path(p_dest_file).utf16();
+	const uint64_t deadline = OS::get_singleton()->get_ticks_msec() + RETRY_MSEC;
+	while (FileAccess::exists(p_dest_file) && OS::get_singleton()->get_ticks_msec() < deadline) {
+		{
+			StagedFileChunkPayloadSource::ScopedReaderSuspend suspend(p_dest_file);
+			if (suspend.drained()) {
+				if (MoveFileExW((LPCWSTR)from.get_data(), (LPCWSTR)to.get_data(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+					return OK;
+				}
+				const DWORD error = GetLastError();
+				if (error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION) {
+					break;
+				}
+			}
+		}
+		OS::get_singleton()->delay_usec(10000);
+	}
+#endif
+	StagedFileChunkPayloadSource::ScopedReaderSuspend suspend(p_dest_file);
+	return suspend.drained() ? _gs_atomic_rename_temp(p_staged_file, p_dest_file) : ERR_BUSY;
+}
+
 static Error _write_paged_world_copy(const String &p_source_file, const String &p_dest_file, const GSplatWorldHeaderInfo &p_info,
 		PagedBuild &r_build, String &r_reason) {
 	PagedStagingDir staging;
@@ -658,52 +730,85 @@ static Error _write_paged_world_copy(const String &p_source_file, const String &
 			return read_back != OK ? read_back : ERR_FILE_CORRUPT;
 		}
 	}
-	// #714, as in _copy_binary_file(): suspend the destination's readers for the rename only, and refuse with ERR_BUSY when
-	// one still holds the file. The staged file is on the same volume, so nothing is copied.
-	StagedFileChunkPayloadSource::ScopedReaderSuspend suspend(p_dest_file);
-	err = suspend.drained() ? _gs_atomic_rename_temp(staged_file, p_dest_file) : ERR_BUSY;
+	err = _replace_with_staged(staged_file, p_dest_file);
 	if (err != OK) {
 		r_reason = "paged_v4_replace_failed";
 	}
 	return err;
 }
 
-// What the user can do about a failed paged import; empty when the reason already says it.
-static String _paged_failure_remedy(const PagedBuild &p_build, const String &p_reason) {
-	const String old_format = " Until then, 'Hlod > World Format' set to Streamable Copy imports it in the old format, which draws only "
-							  "while no splat object is visible.";
+// Whether the same import may succeed later: files could not be read, written or replaced, the source changed meanwhile, or
+// another build was running. Every other failure follows from the source or from a limit, and comes back.
+static bool _paged_failure_passes(Error p_error, const String &p_reason) {
+	switch (p_error) {
+		case ERR_BUSY:
+		case ERR_CANT_CREATE:
+		case ERR_CANT_OPEN:
+		case ERR_FILE_CANT_OPEN:
+		case ERR_FILE_CANT_READ:
+		case ERR_FILE_CANT_WRITE:
+		case ERR_FILE_NO_PERMISSION:
+			return true;
+		default:
+			return p_reason == "paged_v4_staging_create" || p_reason == "paged_v4_replace_failed" || p_reason.begins_with("publish_") ||
+					p_reason.contains("changed");
+	}
+}
+
+// What the user can do about a failed paged import. Never empty.
+static String _paged_failure_remedy(const PagedBuild &p_build, Error p_error, const String &p_reason) {
 	if (p_reason.contains("hlod_cpu_admission_limit") || p_reason.contains("hlod_cpu_chunk_limit")) {
-		return String(" This source is packaged in memory, and it is over the HLOD route's CPU snapshot limit of 1 GiB there "
+		return String("This source is packaged in memory, and it is over the HLOD route's CPU snapshot limit of 1 GiB there "
 					  "(measured: under 1,000,000 splats of SH degree 0). ") +
 				(p_build.lost_keys.is_empty()
 								? String("An uncompressed or GSQ world of format version 3 without an HLOD tree has no such limit: export the "
 										 "world in that form and import it.")
 								: vformat("The importer keeps it in memory because the out-of-core builder would drop its world metadata "
 										  "(%s). Remove these keys and import again.",
-										  p_build.lost_keys)) +
-				old_format;
+										  p_build.lost_keys));
 	}
 	if (p_reason.begins_with("paged_v4_metadata_not_carried")) {
-		return " The out-of-core builder would drop these world metadata keys, and a GSQ world has no other way. Remove them from the source and import again." + old_format;
+		return "The out-of-core builder would drop these world metadata keys, and a GSQ world has no other way. Remove them from the source and import again.";
 	}
 	if (p_reason == "paged_v4_islands_unsupported") {
-		return " The source marks splats as islands, which become separate files. Build it with GaussianSplatHlodAutoTree.build() and its island_output_dir option." + old_format;
+		return "The source marks splats as islands, which become separate files. Build it with GaussianSplatHlodAutoTree.build() and its island_output_dir option.";
 	}
-	if (p_reason.contains("limit_ram") || p_reason.contains("limit_scratch") || p_reason.contains("limit_output") || p_reason.begins_with("deadline")) {
-		return vformat(" The import's limits are %s. Build the package with GaussianSplatHlodAutoTree.build() and larger limits; see docs/features/large-worlds.md.",
+	if (p_reason == "paged_v4_instanced_tree_unsupported") {
+		return "The source's HLOD tree has instances or top-level nodes, which a package cannot hold. Export the world without its tree; the import builds a new one.";
+	}
+	if (p_reason == "paged_v4_destination_is_source") {
+		return "The import would overwrite its own source. Save the package to another path.";
+	}
+	if (p_reason.contains("limit") || p_reason.begins_with("deadline")) {
+		return vformat("The import's limits are %s. Build the package with GaussianSplatHlodAutoTree.build() and larger limits; see docs/features/large-worlds.md.",
 				Variant(p_build.limits).to_json_string());
 	}
-	if (p_reason.contains("disk")) {
-		return " Free disk space on the drive of the project's .godot folder and import again.";
-	}
 	if (p_reason == "auto_tree_busy") {
-		return " Another GaussianSplatHlodAutoTree build is running in this editor. Import again when it is done.";
+		return "Another GaussianSplatHlodAutoTree build is running in this editor. Import again when it is done.";
 	}
-	if (p_reason == "paged_v4_replace_failed") {
-		return " The previous package may still be open. Close the scenes and programs that read it and import again.";
+	if (p_reason == "paged_v4_replace_failed" || p_reason.contains("busy")) {
+		return "The previous import may still be open. Close the scenes and programs that read it and import again.";
 	}
-	return String();
+	if (p_error == ERR_FILE_CANT_READ || p_error == ERR_FILE_CANT_OPEN || p_reason.contains("changed")) {
+		return "A file could not be read, or it changed during the import. Check that no other program writes the source and import again.";
+	}
+	if (_paged_failure_passes(p_error, p_reason) || p_reason.contains("disk")) {
+		return "Check that the project's .godot folder can be written, free disk space on its drive and import again.";
+	}
+	if (p_error == ERR_OUT_OF_MEMORY) {
+		return "The computer did not have enough free memory. Close other programs and import again.";
+	}
+	if (p_reason == "paged_v4_read_back_failed") {
+		return "The finished package could not be read. Check the drive of the project's .godot folder and import again.";
+	}
+	return "The source holds values that an HLOD tree cannot be built from, for example a splat that is not finite, or the file is "
+		   "damaged. Remove such splats, export the world again and import it.";
 }
+
+// Godot marks a failed import as invalid. The world then does not load, whatever file is left from before, and the editor does
+// not try again by itself.
+static const char *const IMPORT_FAILED_EFFECT = "The world does not load until an import succeeds: select the file in the FileSystem "
+												"dock, open the Import dock and press Reimport.";
 
 } // namespace
 
@@ -749,8 +854,8 @@ void ResourceImporterGSplatWorld::get_import_options(const String &p_path, List<
 	(void)p_path;
 	(void)p_preset;
 	r_options->push_back(ImportOption(PropertyInfo(Variant::INT, OPTION_WORLD_FORMAT, PROPERTY_HINT_ENUM,
-											  "Streamable Copy (old chunk route),Paged V4 Package (default)"),
-			OUTPUT_FORMAT_PAGED_V4));
+											  "Automatic (paged V4 package if possible):2,Paged V4 Package:1,Streamable Copy (old chunk route):0"),
+			OUTPUT_FORMAT_AUTOMATIC));
 }
 
 bool ResourceImporterGSplatWorld::get_option_visibility(const String &p_path, const String &p_option,
@@ -780,7 +885,8 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 	}
 	String save_path = p_save_path + "." + get_save_extension();
 	const Variant *output_option = p_options.getptr(StringName(OPTION_WORLD_FORMAT));
-	const bool paged_output = output_option == nullptr || int(*output_option) != OUTPUT_FORMAT_STREAMABLE;
+	const int output_format = output_option == nullptr ? int(OUTPUT_FORMAT_AUTOMATIC) : int(*output_option);
+	bool paged_output = output_format != OUTPUT_FORMAT_STREAMABLE; // false as well after an automatic import fell back
 	// Plain sources are baked into a v3 HLOD imported copy (ADR §7). HLOD sources (already baked) and
 	// empty worlds are copied unchanged.
 	// An in-place import (destination == source) must not rewrite the user's source file (ADR §7:
@@ -790,7 +896,71 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 	// Paged V4 output. Two sources are copied unchanged: a V4 source, which is a paged package already, and a world without
 	// splats, which has nothing to draw and nothing to build a tree from.
 	const bool empty_world = !header_info.paged_v4 && !header_info.has_hlod && header_info.splat_count == 0u;
-	const bool write_paged = paged_output && !header_info.paged_v4 && !empty_world;
+	bool write_paged = paged_output && !header_info.paged_v4 && !empty_world;
+	PagedBuild paged_build;
+	String paged_refusal;
+	LargeImportTurn turn;
+	const uint64_t payload_bytes = uint64_t(header_info.splat_count) * _source_splat_bytes(header_info);
+	// Loads a source once before anything is written from it: a valid-looking v1 header can still fail the loader's SH checks. The out-of-core builder checks every byte of its source itself, and this load would hold
+	// a source marked resident whole in memory.
+	const auto validate_source = [&]() {
+		turn.take(payload_bytes);
+		ResourceFormatLoaderGaussianSplatWorld source_loader;
+		Error source_err = OK;
+		const Ref<Resource> source_world = source_loader.load(p_source_file, "", &source_err);
+		if (source_world.is_valid()) {
+			return OK;
+		}
+		const Error final_err = source_err != OK ? source_err : ERR_FILE_CORRUPT;
+		GS_LOG_ERROR_DEFAULT(vformat("GaussianSplatWorld importer rejected invalid payload %s (error %d). %s", p_source_file, final_err,
+				IMPORT_FAILED_EFFECT));
+		return final_err;
+	};
+	if (write_paged) {
+		Error paged_err = ERR_INVALID_PARAMETER;
+		if (in_place) {
+			paged_refusal = "paged_v4_destination_is_source";
+		} else {
+			paged_err = _plan_paged_build(p_source_file, header_info, paged_build, paged_refusal);
+			if (paged_err == OK && !paged_build.out_of_core) {
+				const Error source_err = validate_source();
+				if (source_err != OK) {
+					return source_err;
+				}
+			}
+			if (paged_err == OK) {
+				paged_err = _write_paged_world_copy(p_source_file, save_path, header_info, paged_build, paged_refusal);
+			}
+		}
+		if (paged_err != OK) {
+			const String remedy = _paged_failure_remedy(paged_build, paged_err, paged_refusal);
+			const bool passes = _paged_failure_passes(paged_err, paged_refusal);
+			if (output_format != OUTPUT_FORMAT_AUTOMATIC || in_place || passes) {
+				// Loud and specific, at error level through the engine channel (MF-2).
+				ERR_PRINT(vformat("GaussianSplatWorld importer could not write %s as a paged V4 package (%s, error %d). %s %s%s",
+						p_source_file, paged_refusal, paged_err, IMPORT_FAILED_EFFECT, remedy,
+						passes || in_place ? String()
+										   : String(" Until then, 'Hlod > World Format' set to Streamable Copy imports it in the old format, "
+													"which draws only while no splat object is visible.")));
+				return paged_err;
+			}
+			const Error source_err = validate_source();
+			if (source_err != OK) {
+				return source_err;
+			}
+			WARN_PRINT(vformat("GaussianSplatWorld importer: %s cannot become a paged V4 package (%s, error %d). It is imported as a "
+							   "Streamable Copy, the old format, so the world still loads. It draws on the old chunk route, and only while no "
+							   "splat object is visible. %s",
+					p_source_file, paged_refusal, paged_err, remedy));
+			paged_output = false;
+			write_paged = false;
+		}
+	} else {
+		const Error source_err = validate_source();
+		if (source_err != OK) {
+			return source_err;
+		}
+	}
 	const Variant *legacy_option = p_options.getptr(StringName(LEGACY_OPTION_OUTPUT_FORMAT));
 	if (write_paged && legacy_option != nullptr && int(*legacy_option) == OUTPUT_FORMAT_STREAMABLE) {
 		WARN_PRINT(vformat("GaussianSplatWorld importer: %s is imported as a paged V4 package now, so that it draws on the HLOD route "
@@ -799,47 +969,12 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 						   "reimport; the HLOD route does not draw such a world.",
 				p_source_file));
 	}
-	PagedBuild paged_build;
-	String paged_refusal;
-	Error paged_err = OK;
-	if (write_paged) {
-		if (in_place) {
-			paged_refusal = "paged_v4_destination_is_source";
-			paged_err = ERR_INVALID_PARAMETER;
-		} else {
-			paged_err = _plan_paged_build(p_source_file, header_info, paged_build, paged_refusal);
-		}
-	}
-	if (!paged_build.out_of_core) {
-		// Validate every source before publishing either the baked output or a plain
-		// fallback. A valid-looking v1 header can still fail the loader's SH checks.
-		// The out-of-core builder checks every byte of its source itself, and this load would hold a
-		// source marked resident whole in memory.
-		ResourceFormatLoaderGaussianSplatWorld source_loader;
-		Error source_err = OK;
-		Ref<Resource> source_world = source_loader.load(p_source_file, "", &source_err);
-		if (source_world.is_null()) {
-			const Error final_err = source_err != OK ? source_err : ERR_FILE_CORRUPT;
-			GS_LOG_ERROR_DEFAULT(vformat("GaussianSplatWorld importer rejected invalid payload %s (error %d); the previous import is unchanged.",
-					p_source_file, final_err));
-			return final_err;
-		}
-	}
 	// A paged-GSQ source (bit 7) is copied unchanged: baking would re-save it uncompressed.
 	const bool bake = !paged_output && !header_info.has_hlod && !header_info.paged_chunks && header_info.splat_count > 0u && !in_place;
 	Error err = OK;
 	String hlod_skip_reason;
 	Error hlod_bake_error = OK;
 	if (write_paged) {
-		err = paged_err != OK ? paged_err : _write_paged_world_copy(p_source_file, save_path, header_info, paged_build, paged_refusal);
-		if (err != OK) {
-			// Loud and specific, at error level through the engine channel (MF-2), and the previous import stays. The
-			// streamable copy is not written in its place: the HLOD route does not draw it.
-			ERR_PRINT(vformat("GaussianSplatWorld importer could not write %s as a paged V4 package (%s, error %d); the previous "
-							  "import is unchanged.%s",
-					p_source_file, paged_refusal, err, _paged_failure_remedy(paged_build, paged_refusal)));
-			return err;
-		}
 		hlod_skip_reason = "paged_v4_written";
 	} else if (bake) {
 		bool bake_failed = false;
@@ -874,16 +1009,16 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 		// could have worked. Name the cause and the remedy -- the generic copy
 		// message below would send the reader looking for a disk or format problem.
 		GS_LOG_ERROR_DEFAULT(vformat("GaussianSplatWorld importer could not replace %s: it is still being read "
-									 "by an active stream. The previous file is unchanged. Close or stop any "
-									 "scene streaming this world and reimport.",
-				save_path));
+									 "by an active stream. Close or stop any scene streaming this world. %s",
+				save_path, IMPORT_FAILED_EFFECT));
 		return err;
 	}
 	if (err != OK) {
-		GS_LOG_ERROR_DEFAULT(vformat("GaussianSplatWorld importer failed to %s %s -> %s (error %d)",
-				bake ? "bake" : "copy", p_source_file, save_path, err));
+		GS_LOG_ERROR_DEFAULT(vformat("GaussianSplatWorld importer failed to %s %s -> %s (error %d). %s",
+				bake ? "bake" : "copy", p_source_file, save_path, err, IMPORT_FAILED_EFFECT));
 		return err;
 	}
+	turn.end();
 	Error imported_decode_err = OK;
 	Ref<Resource> imported_world = ResourceLoader::load(
 			save_path, "GaussianSplatWorld", ResourceFormatLoader::CACHE_MODE_IGNORE, &imported_decode_err);
@@ -921,6 +1056,8 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 		import_metadata[StringName("paged_gsq_chunks")] = header_info.paged_chunks;
 		import_metadata[StringName("paged_v4")] = header_info.paged_v4 || write_paged;
 		import_metadata[StringName("output_format")] = paged_output ? String("paged_v4") : String("streamable");
+		// Why an automatic import wrote the old format; empty when it did not.
+		import_metadata[StringName("paged_v4_refusal")] = paged_output ? String() : paged_refusal;
 		if (write_paged) {
 			import_metadata[StringName("paged_v4_builder")] = paged_build.out_of_core ? String("out_of_core") : String("in_memory");
 			import_metadata[StringName("paged_v4_in_memory_reason")] = paged_build.in_core_reason;

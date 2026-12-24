@@ -2743,12 +2743,13 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Wind Pushes Splats Into View"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Objects At Rest"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Shadows In An Omni Lamp"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Old World Imports Survive An Upgrade"), 1)
 
     def test_profile_wiring_deletions_fail_through_config_loader(self) -> None:
         original = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))
         for scenario in ("Resident HLOD Main View", "Streamed HLOD Resize Views", "Moving Nodes On HLOD Route",
                 "Splats Follow Physics Interpolation", "Splat World Change", "Wind Pushes Splats Into View", "Splat Objects At Rest",
-                "Splat Shadows In An Omni Lamp"):
+                "Splat Shadows In An Omni Lamp", "Old World Imports Survive An Upgrade"):
             for profile in ("streaming-gpu-ci", "release-ci"):
                 with self.subTest(profile=profile, scenario=scenario), tempfile.TemporaryDirectory() as tmp:
                     mutated = copy.deepcopy(original)

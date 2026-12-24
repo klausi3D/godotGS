@@ -31,8 +31,8 @@ Problem find(const GaussianSplatWorld &p_world) {
 
 String describe(Problem p_problem) {
 	const String effect = " The HLOD route cannot draw it: the world disappears as soon as a splat object is visible in the same scene.";
-	const String reimport = " Reimport the .gsplatworld with 'Hlod > World Format' set to Paged V4 Package (the default), or write a "
-							"package with GaussianSplatWorld.save_hlod_paged().";
+	const String reimport = " Reimport the .gsplatworld with 'Hlod > World Format' set to Automatic (the default), which says "
+							"why if it has to keep the old format, or write a package with GaussianSplatWorld.save_hlod_paged().";
 	switch (p_problem) {
 		case Problem::NONE:
 			return String();

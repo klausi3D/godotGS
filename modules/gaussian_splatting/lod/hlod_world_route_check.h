@@ -8,6 +8,8 @@ class GaussianSplatWorld;
 // from an HLOD snapshot (lod/hlod_auto_route.h). A world without one draws on the chunk route while it is alone; next to a
 // visible splat object it is not drawn at all, because the objects take the HLOD route. GaussianSplatWorld3D's configuration
 // and runtime warnings and the export preflight share this check, so they cannot disagree.
+// A paged world has no problem of its own. What keeps it off the route is the node's transform or a setting; the node then
+// loads it into memory and says so in the log, not in the scene tree.
 namespace gs_hlod_world_route_check {
 
 enum class Problem {

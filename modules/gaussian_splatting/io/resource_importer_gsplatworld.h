@@ -13,15 +13,20 @@ protected:
 
 public:
 	// What the import writes (plan 2.2b, decision N1).
-	// OUTPUT_FORMAT_PAGED_V4, the default since format version 8, writes a paged V4 package, which the HLOD route draws together
-	// with the scene's objects. Plain v3 sources are built out of core with bounded memory, small uncompressed ones and those the
-	// out-of-core builder cannot read in memory. A failure is loud and keeps the previous import.
+	// OUTPUT_FORMAT_PAGED_V4 writes a paged V4 package, which the HLOD route draws together with the scene's objects. Plain v3
+	// sources are built out of core with bounded memory, small uncompressed ones and those the out-of-core builder cannot read in
+	// memory. If that fails, the import fails.
 	// OUTPUT_FORMAT_STREAMABLE is the output of format version 7: a streamable v3 copy with a file-backed tree, which the HLOD
 	// route refuses (hlod_file_backed_tree_needs_paged_bake). It draws on the chunk route only, and goes when that route goes.
+	// OUTPUT_FORMAT_AUTOMATIC, the default since format version 8, writes the package. A source that cannot become one is written
+	// as OUTPUT_FORMAT_STREAMABLE, as version 7 did, with a warning: a failed import leaves a world that does not load, and
+	// opening an old project must not cost a world. A failure that may pass (full disk, busy file) is an error in every format.
+	// It is a value of its own because Godot stores every option, so a stored PAGED_V4 would not say who chose it.
 	static constexpr const char *OPTION_WORLD_FORMAT = "hlod/world_format";
 	enum OutputFormat {
 		OUTPUT_FORMAT_STREAMABLE = 0,
 		OUTPUT_FORMAT_PAGED_V4 = 1,
+		OUTPUT_FORMAT_AUTOMATIC = 2,
 	};
 	// The option's name at format version 7. Its default was "streamable" (0), and Godot stores every option of an import, so a
 	// stored 0 does not say that somebody chose it. The value is therefore ignored: an existing project gets the new default when
@@ -49,7 +54,8 @@ public:
 	//    unquantized float centres are refused by the route (hlod_center_reconstruction_not_exact), so they re-import.
 	// 7: V4 paged packages import (#1549); before, the importer refused them with ERR_FILE_CORRUPT, so a V4 source whose
 	//    import failed at 6 imports again.
-	// 8: the default output is a paged V4 package (N1); every existing import runs again and moves onto the HLOD route.
+	// 8: the default output is a paged V4 package (N1); every existing import runs again and moves onto the HLOD route, unless
+	//    its source cannot become a package.
 	static constexpr int FORMAT_VERSION = 8;
 	int get_format_version() const override { return FORMAT_VERSION; }
 	// A higher format version alone does not reach a project that the editor has open before: with unchanged file times the
@@ -71,8 +77,8 @@ public:
 #ifdef TESTS_ENABLED
 	// The private directory the paged V4 output of p_dest_file is built in.
 	static String paged_staging_dir_for_test(const String &p_dest_file);
-	// The payload size up to which an uncompressed source is built in memory: 0 sends every source out of core, a negative
-	// value restores the constant.
+	// The payload size up to which an uncompressed source is built in memory, and above which imports that hold their source in
+	// memory run one at a time. 0 sends every source out of core, a negative value restores the constant.
 	static void set_in_memory_payload_bytes_for_test(int64_t p_bytes);
 #endif
 };
