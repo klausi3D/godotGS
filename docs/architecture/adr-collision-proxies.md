@@ -69,6 +69,10 @@ error with a message, never an empty shape.
 An import option for objects, a bake button for worlds, and an export check. The import
 option is off by default until bake time and size have been measured on real captures.
 
+Follow-up: `GaussianSplatWorld3D.bake_transform()` makes a new world, so the collision below that
+node no longer fits. Today the collision node reports this as an error and loads nothing.
+`bake_transform()` could reset that node and rebuild its tiles itself.
+
 ## 3. Storage and size budget
 
 | What | Where | Tied to its source by |
