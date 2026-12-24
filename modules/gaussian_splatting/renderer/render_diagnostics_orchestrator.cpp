@@ -1970,6 +1970,8 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     // N1 (#1549): world submissions whose HLOD tree is over a file-backed payload (hlod_file_backed_tree_needs_paged_bake;
     // they draw on route_policy's route until saved as a V4 paged package). Process-wide, all worlds.
     stats["hlod_file_backed_tree_refusals_total"] = int64_t(gs_hlod_auto_route::file_backed_tree_refusals().load(std::memory_order_relaxed));
+    // The same for a file-backed world without a tree (hlod_file_backed_world_needs_paged_package).
+    stats["hlod_file_backed_world_refusals_total"] = int64_t(gs_hlod_auto_route::file_backed_world_refusals().load(std::memory_order_relaxed));
     stats["hlod_instance_draw_records"] = int64_t(resource_state.hlod_instance_draw_records);
     stats["hlod_instance_visible_objects"] = int64_t(resource_state.hlod_instance_visible_objects);
     stats["hlod_instance_admitted_objects"] = int64_t(resource_state.hlod_instance_admitted_objects);

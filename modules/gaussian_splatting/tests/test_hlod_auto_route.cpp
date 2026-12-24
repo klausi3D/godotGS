@@ -11,6 +11,7 @@ extern "C" int test_hlod_auto_route_cpp_force_link() { return 0; }
 #include "../io/gaussian_splat_world_io.h"
 #include "../lod/hlod_auto_route.h"
 #include "../lod/hlod_resident_auto_tree.h"
+#include "../lod/hlod_world_route_check.h"
 #include "../lod/lod_config.h"
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "../renderer/quantization_config.h"
@@ -18,6 +19,7 @@ extern "C" int test_hlod_auto_route_cpp_force_link() { return 0; }
 #include "../renderer/hlod_world_placement.h"
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
+#include "core/io/config_file.h"
 #include "core/io/dir_access.h"
 #include "core/io/resource_saver.h"
 #include "core/object/message_queue.h"
@@ -105,6 +107,20 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic route: the plan over tree x paylo
 				}
 			}
 		}
+	}
+	// A file-backed world without a tree names itself whatever the policy; with the opt-out set it is not the route's concern.
+	for (bool streaming : { true, false }) {
+		WorldInputs in;
+		in.file_backed = true;
+		in.route_policy_streaming = streaming;
+		CHECK(plan_world(in).reason == String("hlod_file_backed_world_needs_paged_package"));
+		CHECK(plan_world(in).reason == String(gs_hlod_auto_route::FILE_BACKED_WORLD_REASON));
+		CHECK_FALSE(plan_world(in).capture_snapshot);
+		in.cut_enabled = false;
+		CHECK(plan_world(in).reason.is_empty());
+		in.cut_enabled = true;
+		in.paged = true; // A V4 package has a file too, and its own route.
+		CHECK(plan_world(in).reason.is_empty());
 	}
 	// A snapshot the world could not capture (admission, deformation, ...) never pins the resident backend.
 	CHECK_FALSE(residency_hint_resident(true, false));
@@ -212,6 +228,8 @@ struct RouteCase {
 	GaussianSplatWorld3D::WindMode wind_mode = GaussianSplatWorld3D::WIND_MODE_AUTO;
 	bool effectors = false;
 	String demote_cause; // non-empty: then call the submission's demotion callback with it, as the renderer's request does
+	String import_refusal; // non-empty: the file has an .import that names this refusal, as an automatic import leaves it
+	bool import_logged = false; // the import said so in this session
 	int64_t materialize_budget_mb = -1; // >= 0: lod/hlod_paged_materialize_ram_budget_mb for the case; -1: left as it is
 };
 
@@ -236,8 +254,11 @@ struct RouteResult {
 	bool source_data_unchanged = false;
 	// N1 (#1549): refusals counted by file_backed_tree_refusals() and warnings naming the paged bake, over the case.
 	uint64_t file_backed_refusals = 0;
+	uint64_t file_backed_world_refusals = 0; // The same for a world without a tree (file_backed_world_refusals()).
 	int file_backed_warnings = 0;
 	int fallback_errors = 0; // errors that a paged world could not be loaded into memory, over the case
+	int import_refusal_warnings = 0; // warnings that name the import's refusal, over the case
+	int transform_warnings = 0; // warnings that name the node's transform, over the case
 	int tree_less_warnings = 0; // warnings that a streamed world has no tree, over the case
 };
 
@@ -246,6 +267,8 @@ struct ScopedFileBackedWarnings : public ErrorHandlerList {
 	int count = 0;
 	int tree_less = 0;
 	int fallback_errors = 0; // that a paged world could not be loaded into memory
+	int import_refusal = 0;
+	int transform = 0; // that name the node's transform, with the transform's key
 	static void capture(void *p_userdata, const char *, const char *, int, const char *p_error, const char *p_message, bool,
 			ErrorHandlerType p_type) {
 		const String text = String::utf8(p_error ? p_error : "") + String::utf8(p_message ? p_message : "");
@@ -253,9 +276,13 @@ struct ScopedFileBackedWarnings : public ErrorHandlerList {
 			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->fallback_errors;
 		}
 		if (p_type != ERR_HANDLER_WARNING) { return; }
-		if (text.contains("streamed from its file and has no HLOD tree") && text.contains("Reimport")) {
+		if (text.contains("(hlod_world_transform_unsupported): This node's transform")) {
+			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->transform;
+		}
+		if (text.contains("streamed from its file and has no HLOD tree")) {
 			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->tree_less;
 		}
+		if (text.contains("paged_v4_test_refusal")) { ++static_cast<ScopedFileBackedWarnings *>(p_userdata)->import_refusal; }
 		if (text.contains("hlod_file_backed_tree_needs_paged_bake") && text.contains("save_hlod_paged()")) {
 			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->count;
 		}
@@ -272,6 +299,7 @@ static RouteResult run_case(const RouteCase &p_case) {
 	RouteResult result;
 	ScopedFileBackedWarnings file_backed_warnings;
 	const uint64_t file_backed_before = gs_hlod_auto_route::file_backed_tree_refusals().load();
+	const uint64_t file_backed_world_before = gs_hlod_auto_route::file_backed_world_refusals().load();
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree ? tree->get_root() : nullptr;
 	ProjectSettings *ps = ProjectSettings::get_singleton();
@@ -298,6 +326,18 @@ static RouteResult run_case(const RouteCase &p_case) {
 	Ref<GaussianSplatWorld> world = load_world(p_case.tree, path, p_case.mixed_dc);
 	const Ref<GaussianData> source_data = world.is_valid() ? world->get_gaussian_data() : Ref<GaussianData>();
 	const uint64_t source_revision = source_data.is_valid() ? source_data->get_content_revision() : 0u;
+	if (world.is_valid() && !p_case.import_refusal.is_empty()) {
+		Dictionary metadata;
+		metadata["paged_v4_refusal"] = p_case.import_refusal;
+		Ref<ConfigFile> config;
+		config.instantiate();
+		config->set_value("remap", "importer", "gaussian_splat_world");
+		config->set_value("remap", "type", "GaussianSplatWorld");
+		config->set_value("remap", "path", path);
+		config->set_value("remap", "metadata", metadata);
+		if (config->save(path + ".import") != OK) { world.unref(); } else { world->set_path_cache(path); }
+		if (p_case.import_logged) { gs_hlod_world_route_check::first_log_of_import_refusal(path, p_case.import_refusal); }
+	}
 	LocalVector<Node3D *> nodes;
 	GaussianSplatWorld3D *world_node = nullptr;
 	if (world.is_null()) {
@@ -373,6 +413,7 @@ static RouteResult run_case(const RouteCase &p_case) {
 	ps->set_setting(effectors_key, prev_effectors);
 	if (had_budget) { ps->set_setting(MATERIALIZE_BUDGET_KEY, prev_budget); } else { ps->clear(MATERIALIZE_BUDGET_KEY); }
 	result.file_backed_refusals = gs_hlod_auto_route::file_backed_tree_refusals().load() - file_backed_before;
+	result.file_backed_world_refusals = gs_hlod_auto_route::file_backed_world_refusals().load() - file_backed_world_before;
 	result.file_backed_warnings = file_backed_warnings.count;
 	result.tree_less_warnings = file_backed_warnings.tree_less;
 	result.fallback_errors = file_backed_warnings.fallback_errors;
@@ -384,7 +425,37 @@ static RouteResult run_case(const RouteCase &p_case) {
 	result.submission.hlod_demotion_callback = Callable();
 	world.unref();
 	if (!path.is_empty()) { DirAccess::remove_absolute(path); }
+	if (!p_case.import_refusal.is_empty()) { DirAccess::remove_absolute(path + ".import"); }
+	result.import_refusal_warnings = file_backed_warnings.import_refusal;
+	result.transform_warnings = file_backed_warnings.transform;
 	return result;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a world the import kept in the old format is named with the import's reason, and the log does not repeat what the import said") {
+	for (Tree tree : { Tree::NONE, Tree::FILE_BACKED }) {
+		for (bool logged : { false, true }) {
+			RouteCase c;
+			c.tree = tree;
+			c.import_refusal = "paged_v4_test_refusal";
+			c.import_logged = logged;
+			const RouteResult r = run_case(c);
+			const String what = vformat("tree=%d logged=%d", int(tree), int(logged));
+			if (!r.ok) { FAIL(what, ": ", r.failure); return; }
+			CHECK_MESSAGE(r.import_refusal_warnings == (logged ? 0 : 1), what, ": ", r.import_refusal_warnings, " warnings");
+			CHECK_MESSAGE(r.tree_less_warnings == (tree == Tree::NONE && !logged ? 1 : 0), what);
+			CHECK_MESSAGE(r.file_backed_warnings == 0, what); // The usual advice is what led here.
+			CHECK_MESSAGE(r.configuration_warnings.contains("paged_v4_test_refusal"), what, ": ", r.configuration_warnings); // stays in the scene tree
+			CHECK_MESSAGE(!r.submission.hlod_reason.is_empty(), what); // and in the stats
+		}
+	}
+	// Two faults at once: the text about the transform carries the transform's key, not the file's.
+	RouteCase c;
+	c.non_rigid = true;
+	const RouteResult r = run_case(c);
+	if (!r.ok) { FAIL("non-rigid: ", r.failure); return; }
+	CHECK(r.submission.hlod_reason == String("hlod_file_backed_world_needs_paged_package"));
+	CHECK(r.transform_warnings == 1);
+	CHECK(r.tree_less_warnings == 1);
 }
 
 // Red by assertion on pre-P2: project wind/effectors refuse the resident route and materialize V4 pages.
@@ -472,18 +543,19 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 			const GaussianSplatSceneDirector::WorldSubmission &s = r.submission;
 			CHECK_MESSAGE(s.has_desired_residency_hint, what);
 			if (tree == Tree::NONE || tree == Tree::FILE_BACKED) {
-				// A world without a snapshot-capable tree keeps route_policy's streaming hint and takes no snapshot. A
-				// tree-less one reports no reason key, only a warning; a file-backed tree reports why the route cannot read it, counted per
-				// submission and warned once with the way to a paged bake (N1, #1549: it used to keep its route silently).
+				// A world whose splats are only in its file takes no snapshot. Both kinds report why, counted per submission and
+				// warned once with the way to a paged package (N1, #1549).
 				CHECK_MESSAGE(!r.has_snapshot, what);
 				CHECK_MESSAGE(s.desired_residency_hint == STREAMING, what);
 				if (tree == Tree::NONE) {
-					CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
+					CHECK_MESSAGE(s.hlod_reason == String("hlod_file_backed_world_needs_paged_package"), what);
+					CHECK_MESSAGE(r.file_backed_world_refusals == 1u, what);
 					CHECK_MESSAGE(r.file_backed_refusals == 0u, what);
 					CHECK_MESSAGE(r.file_backed_warnings == 0, what);
 					CHECK_MESSAGE(r.tree_less_warnings == 1, what, ": the log does not say once that the world has no tree"); // plan 2.8
 				} else {
 					CHECK_MESSAGE(r.tree_less_warnings == 0, what);
+					CHECK_MESSAGE(r.file_backed_world_refusals == 0u, what);
 					CHECK_MESSAGE(s.hlod_reason == String("hlod_file_backed_tree_needs_paged_bake"), what);
 					CHECK_MESSAGE(r.file_backed_refusals == 1u, what);
 					CHECK_MESSAGE(r.file_backed_warnings == 1, what, ": the refusal names the paged bake once");
@@ -1364,7 +1436,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tre
 		if (!r.ok) { FAIL("streamed: ", r.failure); return; }
 		CHECK_FALSE(r.has_snapshot);
 		CHECK_FALSE(r.auto_tree_candidate);
-		CHECK(r.submission.hlod_reason.is_empty());
+		CHECK(r.submission.hlod_reason == String("hlod_file_backed_world_needs_paged_package"));
 		CHECK(r.submission.desired_residency_hint == STREAMING);
 		CHECK(art::builds().load() == builds_before);
 	}
