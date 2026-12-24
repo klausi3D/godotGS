@@ -287,10 +287,17 @@ public:
 	// frames would draw no world. Its bundle is prepared next to the kept one over several frames: once per frame, before the
 	// bundle is committed, poll_root() requests the root (the complete coarse fallback of every cut) through the ordinary path
 	// (begin_frame(), update(): admission, the worker pack, the bounded upload) and reaps finished jobs WITHOUT waiting. It never
-	// blocks the render thread. True when the root is resident. is_root_resident() only reads; the commit asks it before the
-	// frame's poll, so a committed streamer gets one begin_frame() per frame.
+	// blocks the render thread. True when the root is resident. is_base_resident() only reads; the commit asks it before the
+	// frame's poll, so a committed streamer gets one begin_frame() per frame. In an edited world the root is stale and never
+	// loaded: "the root" is then a base set by follow_views().
 	bool poll_root(RenderingDevice *p_device, const Buffers &p_buffers, bool p_new_frame = true);
-	bool is_root_resident() const;
+	bool is_base_resident() const;
+	bool base_failed() const;
+	// The base of a changed world: the root, or in an edited world the coarsest cut of the whole world when this atlas holds it,
+	// else the coarsest cut the views of the drawing streamer need now. False: the atlas does not even hold that.
+	bool follow_views(const HlodNodeStreamer &p_drawing);
+	// The pages of the coarsest cut this streamer's views need, and of the whole world's. Equal while the root is fresh.
+	void get_base_pages(uint64_t &r_views, uint64_t &r_world) const;
 	// PR-11a-3c4 (C-B3): the root made resident NOW, for a streamer that replaces a released one in the same frame (a route
 	// re-priced for its own bytes over G has nothing left to draw with). poll_root() repeated, waiting for the root's job
 	// between the polls (a blocking wait by design, counted in get_blocking_waits()). Review P-M1 (PR #1677 round 1): bounded
@@ -821,6 +828,8 @@ private:
 		gs_hlod_runtime::CutRequest request;
 	};
 	LocalVector<RegisteredView> views;
+	LocalVector<uint32_t> base_nodes; // follow_views(); empty: the root.
+	uint64_t collect_base(const LocalVector<RegisteredView> *p_views, LocalVector<uint32_t> &r_nodes) const;
 	EditCommitResult last_commit_result = COMMIT_NOTHING;
 	EditCommitResult pending_commit_result = COMMIT_NOTHING; // Transfer failure reported at the next begin_frame().
 	bool edit_feasible(const Ref<GaussianSplatHlodRuntimeData> &p_edited) const;

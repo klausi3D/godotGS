@@ -22,12 +22,13 @@ struct GaussianSplatSceneDirector::SharedWorld {
     struct DeformationVisibilityCache {
         bool valid = false;
         uint64_t pre_draw_epoch = 0;
-        uint64_t row_generation = 0;
+        uint64_t row_generation = 0; // InstanceStore::margin_generation().
         uint64_t effector_generation = 0;
         bool wind_enabled = false;
         float wind_strength = 0.0f;
         gs::settings::GSSphereEffectorSettings project_effector;
         double margin = 0.0;
+        uint64_t rows_built = 0; // Since the world exists: the work the margin costs, whatever the machine.
     };
     mutable DeformationVisibilityCache deformation_visibility_cache;
     // #610 S9: the per-instance LOD-walk memoization + the walk itself.

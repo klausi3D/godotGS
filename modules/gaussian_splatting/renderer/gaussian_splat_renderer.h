@@ -712,6 +712,7 @@ public:
     // objects or the reserve change (clear_max_splats_refusal_latch).
     std::atomic<int> last_refused_max_splats{ 0 };
     std::atomic<bool> last_refused_lod_off{ false };
+    std::atomic<bool> unsaved_hlod_edits{ false }; // publish_unsaved_hlod_edits(); no lock.
     void _set_gaussian_data_on_render_thread(uint64_t p_request_id, const Ref<::GaussianData> &p_data);
     void _set_file_backed_payload_source_on_render_thread(uint64_t p_request_id, const Ref<ChunkPayloadSource> &p_source);
     void _force_sort_for_view_on_render_thread(uint64_t p_request_id, const Transform3D &p_world_to_camera_transform);
@@ -1136,6 +1137,10 @@ public:
     bool hlod_edit_blanks_frame(String &r_reason) const;
     // The world of this renderer has committed edits (they apply to the world currently submitted).
     bool hlod_edit_committed_here() const;
+    // An edit that is staged or served, and that nobody but this renderer holds: the next world would discard it. Any thread:
+    // the edits and the streamer themselves belong to the thread that renders.
+    bool has_unsaved_hlod_edits() const { return unsaved_hlod_edits.load(std::memory_order_acquire); }
+    void publish_unsaved_hlod_edits(); // On that thread, before and after every frame and when an edit is staged.
     // The streamed route is alive AND serves the committed snapshot.
     bool hlod_edit_served() const;
     // The publication boundary of a committed edit, right after the streamer's begin_frame(): returns the snapshot the

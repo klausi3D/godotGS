@@ -6,8 +6,12 @@ extends "gs_combined_1_harness.gd"
 #
 # Then A4's own rays, over the whole path: no object may hide a probe, and probe 7's object reference keeps its distance
 # from the soft edge of the fence (Content.pick_ring_height, Content.object_ref_offset).
+#
+# Last, A5's static rings: over the whole path neither ground nor fence lies behind any of their tracers' windows (#1723).
 
 const OCCLUDER_SCENARIO := "GS Combined Occluder Geometry"
+# A5's window is 3 px on each side of the centre; a tracer's glow reaches 6 px.
+const RING_GAP_PX := 7.0
 
 
 func _scenario_name() -> String:
@@ -28,7 +32,7 @@ func _run() -> void:
 		node.position = Vector3(1000.0 + 10.0 * i, 60.0, 0.0)
 		_objects.append(node)
 	for kind in range(Content.ASSET_COUNT):
-		var node: Node3D = _objects[Content.PICK_TARGET_INDEX if kind == Content.PICK_ASSET else (kind * 8 if kind != 1 else 9)]
+		var node: Node3D = _objects[range(_objects.size()).filter(func(i: int) -> bool: return Content.asset_index(i) == kind)[0]]
 		var parked := node.position
 		node.position = Vector3(0.0, 60.0, 0.0)
 		_build_sphere_cache()
@@ -51,7 +55,7 @@ func _run() -> void:
 			return
 		_report.ok()
 		node.position = parked
-	if not _check_a4_rays():
+	if not _check_a4_rays() or not _check_standing_rings():
 		return
 	_report.emit_pass()
 	quit(0)
@@ -91,6 +95,28 @@ func _check_a4_rays() -> bool:
 	_report.ok()
 	if nearest < 2.0 * Content.FENCE_SIGMA or Content.object_ref_offset(7) > Content.CARD_HALF - 3.0 * 0.035:
 		_fail("probe 7's object reference passes %f m from the slot edge, %f m off its card's middle" % [nearest, Content.object_ref_offset(7)])
+		return false
+	_report.ok()
+	return true
+
+
+# How far each tracer is above the line of sight over the fence's soft top, which is above the horizon.
+func _check_standing_rings() -> bool:
+	var top := Content.FENCE_Y.y + 3.0 * Content.FENCE_SIGMA
+	var nearest := INF
+	for frame in range(600):
+		var t := frame / 60.0
+		_camera.global_transform = Content.camera_transform(t)
+		var eye := _camera.global_position
+		for i in Content.STANDING_INDICES:
+			var place := Content.object_transform(i, t)
+			for local in _assets[Content.asset_index(i)]["tracers"]:
+				var p: Vector3 = place * local
+				var at_fence := eye + (p - eye) * ((eye.z - Content.FENCE_Z) / (eye.z - p.z))
+				nearest = minf(nearest, _camera.unproject_position(Vector3(at_fence.x, top, Content.FENCE_Z)).y - _camera.unproject_position(p).y)
+	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify({"a5_static_ring_above_fence_px": nearest})])
+	if nearest < RING_GAP_PX:
+		_fail("a static ring's tracer is %f px above the fence" % nearest)
 		return false
 	_report.ok()
 	return true
