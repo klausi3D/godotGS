@@ -6,6 +6,7 @@
 
 #include "gaussian_splat_scene_director.h"
 #include "../resources/color_grading_resource.h"
+#include "../resources/gaussian_splat_region_override.h"
 
 struct GaussianSplatSceneDirector::InstanceRecord {
     ObjectID node_id;
@@ -49,6 +50,11 @@ struct GaussianSplatSceneDirector::InstanceRecord {
     bool scene_effector_scope_filter_valid = true;
     ObjectID scene_effector_scope_root_id;
     LocalVector<ObjectID> scene_tree_ancestor_ids;
+
+    bool unpublished = false; // InstanceStore: its index is in `changed`.
+    // In the drawn state only (SharedWorld::drawn): the values behind the two references above, as of the frame.
+    InstanceGradingGPU drawn_grading = {};
+    LocalVector<RegionOverrideGPU> drawn_regions;
 };
 
 // Retained-asset payload keyed by the FULL 64-bit asset ObjectID. Moved out
@@ -63,6 +69,9 @@ struct GaussianSplatSceneDirector::AssetRecord {
     // asset re-populated at runtime bumps payload_version (edited_version does not, in
     // exports), so this lets retain_asset/refresh_asset rebuild the cached data.
     uint32_t payload_version = 0;
+    // Of the asset's import metadata, read when it registers or reports a change. The render thread must not ask the asset:
+    // that takes its lock, and the asset holds it while it tells its nodes about a change, which may wait for that thread.
+    bool full_fidelity = false;
 };
 
 // #610 S3: InstanceStore owns the per-scenario instance records, the
@@ -109,6 +118,7 @@ public:
         if (!index_ptr || *index_ptr >= instances.size()) {
             return nullptr;
         }
+        _note_change(*index_ptr);
         return &instances[*index_ptr];
     }
     // Read-only view for the render-path builders.
@@ -123,6 +133,8 @@ public:
     void append(const InstanceRecord &p_record) {
         instance_lookup[p_record.node_id] = instances.size();
         instances.push_back(p_record);
+        instances[instances.size() - 1].unpublished = false;
+        _note_change(instances.size() - 1);
     }
     // Swap-remove the record for p_node_id, fixing up the moved record's
     // lookup slot. Returns false (and leaves r_asset_id untouched) when the
@@ -139,6 +151,8 @@ public:
         if (index != last_index) {
             instances[index] = instances[last_index];
             instance_lookup[instances[index].node_id] = index;
+            instances[index].unpublished = false; // Its old index says nothing about this one.
+            _note_change(index);
         }
         instances.remove_at(last_index);
         instance_lookup.erase(p_node_id);
@@ -176,9 +190,67 @@ public:
         instances.clear();
         instance_lookup.clear();
         asset_records.clear();
+        changed.clear();
+        assets_changed = true;
     }
 
+    // Brings the drawn state of this store up to date: the records that changed since the last call, and what p_freeze()
+    // reads behind them. The render thread must rest (GaussianSplatSceneDirector::_publish_drawn_state). r_drawn has no
+    // lookup by node: the render path walks the records.
+    template <typename F>
+    void publish_to(InstanceStore &r_drawn, const F &p_freeze) {
+        r_drawn.instances.resize(instances.size());
+        for (uint32_t index : changed) {
+            if (index >= instances.size() || !instances[index].unpublished) { continue; } // Removed since, or a second entry.
+            instances[index].unpublished = false;
+            InstanceRecord &drawn = r_drawn.instances[index];
+            // The render thread's LOD walk keeps its state in the drawn record.
+            const bool same_node = drawn.node_id == instances[index].node_id;
+            const bool same_asset = same_node && drawn.asset_id == instances[index].asset_id;
+            const uint32_t last_lod = drawn.last_lod;
+            const bool same_regions = same_node && drawn.region_overrides == instances[index].region_overrides;
+            LocalVector<RegionOverrideGPU> regions = std::move(drawn.drawn_regions);
+            drawn = instances[index];
+            if (same_asset) { drawn.last_lod = last_lod; } // Another asset starts over.
+            if (same_regions) { drawn.drawn_regions = std::move(regions); }
+            p_freeze(drawn, same_regions);
+            ++r_drawn.records_published;
+        }
+        changed.clear();
+        if (assets_changed) {
+            r_drawn.asset_records = asset_records;
+            assets_changed = false;
+        }
+        // The render thread bumps its own generation, too (the LOD walk). A sum of two counters that only rise never comes
+        // back to a value it had before.
+        r_drawn.instance_generation = instance_generation + r_drawn.drawn_bumps;
+        r_drawn.same_margin_bumps = same_margin_bumps;
+        r_drawn.instance_asset_generation = instance_asset_generation;
+        r_drawn.instance_canonical_asset_generation = instance_canonical_asset_generation;
+        r_drawn.drawn = true;
+    }
+    void note_all() { // For a drawn state that starts empty. From here on changes are noted.
+        changes_are_noted = true;
+        for (uint32_t i = 0; i < instances.size(); ++i) { _note_change(i); }
+        assets_changed = true;
+    }
+    bool has_drawn_state() const { return changes_are_noted; } // Of a live store.
+    uint32_t get_changes_noted() const { return changed.size(); }
+    uint64_t get_records_published() const { return records_published; } // Of a drawn store: the work so far.
+
 private:
+    void _note_change(uint32_t p_index) {
+        if (!changes_are_noted || instances[p_index].unpublished) { return; } // The main thread draws: nobody would empty the list.
+        instances[p_index].unpublished = true;
+        if (changed.size() > 2 * instances.size() + 64) { // Many came and went without a frame, as in a minimised window.
+            changed.clear();
+            for (uint32_t i = 0; i < instances.size(); ++i) {
+                if (instances[i].unpublished) { changed.push_back(i); }
+            }
+            return;
+        }
+        changed.push_back(p_index);
+    }
     static bool _populate_gaussian_data_from_asset(const Ref<GaussianSplatAsset> &p_asset, Ref<GaussianData> &r_data);
     // #798 review round 4: drop a record's cached payload after a FAILED rebuild,
     // so a failed retain/refresh evicts the stale GaussianData instead of leaving
@@ -186,6 +258,12 @@ private:
     void _evict_asset_data(AssetRecord &r_record);
 
     LocalVector<InstanceRecord> instances;
+    LocalVector<uint32_t> changed; // Has the index of every record with `unpublished`, and old ones that publish_to() skips.
+    bool changes_are_noted = false;
+    bool assets_changed = true;
+    bool drawn = false; // This is a drawn state, filled by publish_to().
+    uint64_t drawn_bumps = 0;
+    uint64_t records_published = 0;
     HashMap<ObjectID, uint32_t> instance_lookup;
     uint64_t instance_generation = 1;
     uint64_t same_margin_bumps = 0;

@@ -210,6 +210,7 @@ CPP_TESTS: Dict[str, Path] = {
 GDS_TESTS: Dict[str, Path] = {
     "Interactive State": RUNTIME_DIR / "test_interactive_state.gd",
     "GPU Streaming Stress": RUNTIME_DIR / "test_gpu_streaming_stress.gd",
+    "HLOD Streaming Stress": RUNTIME_DIR / "test_hlod_streaming_stress.gd",
     "Engine Capability Sanity": RUNTIME_DIR / "test_engine_capabilities.gd",
     "Scene Effector Runtime Controls": RUNTIME_DIR / "test_scene_effector_runtime_controls.gd",
     "World Streaming Gate": RUNTIME_DIR / "test_world_streaming_gate.gd",
@@ -292,6 +293,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: GPU Streaming Stress": ScenarioFixtureContract(
         GDS_TESTS["GPU Streaming Stress"], ()
+    ),
+    "GDScript: HLOD Streaming Stress": ScenarioFixtureContract(
+        GDS_TESTS["HLOD Streaming Stress"], ()
     ),
     "GDScript: Engine Capability Sanity": ScenarioFixtureContract(
         GDS_TESTS["Engine Capability Sanity"], ()

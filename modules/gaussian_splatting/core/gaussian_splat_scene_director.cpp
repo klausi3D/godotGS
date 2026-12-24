@@ -372,6 +372,7 @@ void GaussianSplatSceneDirector::DeferredRendererWork::flush() {
 	// not run against a queue that is still being iterated.
 	LocalVector<Entry> pending = std::move(entries);
 	entries.clear();
+	rest_render_thread();
 	for (Entry &entry : pending) {
 		GaussianSplatRenderer *renderer = entry.renderer.ptr();
 		if (!renderer) {
@@ -429,13 +430,14 @@ bool GaussianSplatSceneDirector::shift_world_origin_by(const double p_delta[3]) 
 
 void GaussianSplatSceneDirector::get_world_origin(gs_world_frame::PreciseCoord &r_origin, uint64_t &r_revision) const {
     MutexLock lock(world_origin_mutex);
-    r_origin = world_origin.get_origin();
-    r_revision = world_origin.get_revision();
+    const bool drawn = drawn_origin_valid && _is_drawing_thread();
+    r_origin = drawn ? drawn_origin : world_origin.get_origin();
+    r_revision = drawn ? drawn_origin_revision : world_origin.get_revision();
 }
 
 uint64_t GaussianSplatSceneDirector::get_world_origin_revision() const {
     MutexLock lock(world_origin_mutex);
-    return world_origin.get_revision();
+    return drawn_origin_valid && _is_drawing_thread() ? drawn_origin_revision : world_origin.get_revision();
 }
 
 void GaussianSplatSceneDirector::add_world_origin_hook(gs_world_frame::OriginShiftHook *p_hook) {
@@ -454,20 +456,305 @@ GaussianSplatSceneDirector::GaussianSplatSceneDirector() {
     }
     ray_world_cache = memnew(GaussianSplatRayWorldCache);
     _ensure_deformation_pre_draw_connected();
+    static bool on_idle = false; // The callbacks belong to the class and cannot be removed.
+    if (!on_idle) {
+        on_idle = true;
+        SceneTree::add_idle_callback(&GaussianSplatSceneDirector::on_scene_processed);
+    }
 }
 
 void GaussianSplatSceneDirector::_ensure_deformation_pre_draw_connected() {
     if (RenderingServer *rs = RenderingServer::get_singleton()) {
         const Callable callback = callable_mp(this, &GaussianSplatSceneDirector::_on_deformation_frame_pre_draw);
         if (!rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->connect(SNAME("frame_pre_draw"), callback); }
+        if (!rs->is_connected(SNAME("frame_pre_draw"), callable_mp(this, &GaussianSplatSceneDirector::_publish_drawn_state))) { _connect_publish_last(); }
     }
 }
 
+bool GaussianSplatSceneDirector::_is_drawing_thread() {
+    const RenderingServer *rs = RenderingServer::get_singleton();
+    return rs && !Thread::is_main_thread() && const_cast<RenderingServer *>(rs)->is_on_render_thread();
+}
+
+// Main thread. In which process frame the render thread was last known to rest, and in which one a drawn state was last
+// published. draw() queues its frame after that publication, and nothing tells when: from then on, until the next process
+// frame, the thread may be drawing, whoever asks. A receiver of frame_pre_draw that runs after the publication asks, too.
+static uint64_t rested_in_frame = UINT64_MAX;
+static uint64_t published_in_frame = UINT64_MAX;
+#ifdef TESTS_ENABLED
+// How often, and how long, the main thread waited for the frame before because a renderer's own state changed. Not the
+// publication: the main loop has just waited there itself (Main::iteration() calls sync() before draw()).
+static uint64_t change_waits = 0;
+static uint64_t change_wait_usec = 0;
+static uint64_t publications = 0; // And what the publications cost, and the wait before each of them.
+static uint64_t publication_usec = 0;
+static uint64_t publication_wait_usec = 0;
+static const String &drawn_state_test() { // "1" compares at every publication; that and "count" print the waits at the end.
+    static const String test = OS::get_singleton()->get_environment("GODOTGS_TEST_VERIFY_DRAWN_STATE");
+    return test;
+}
+#endif
+
+void GaussianSplatSceneDirector::rest_render_thread() {
+    if (singleton) { singleton->_report_renderer_contract_lock_violation("rest_render_thread"); } // Counted in every mode.
+    RenderingServer *rs = RenderingServer::get_singleton();
+    if (!rs || !Thread::is_main_thread() || rs->is_on_render_thread()) { return; }
+    const uint64_t frame = Engine::get_singleton()->get_process_frames();
+    if (rested_in_frame == frame && published_in_frame != frame) { return; }
+#ifdef TESTS_ENABLED
+    const uint64_t begin = OS::get_singleton()->get_ticks_usec();
+#endif
+    RenderingServer::get_singleton()->sync();
+    rested_in_frame = frame;
+#ifdef TESTS_ENABLED
+    ++change_waits;
+    change_wait_usec += OS::get_singleton()->get_ticks_usec() - begin;
+#endif
+}
+
+void GaussianSplatSceneDirector::on_scene_processed() {
+    RenderingServer *rs = RenderingServer::get_singleton();
+    if (rs && !rs->is_on_render_thread()) { keep_publication_last(); }
+}
+
+void GaussianSplatSceneDirector::keep_publication_last() {
+    if (singleton && RenderingServer::get_singleton()) { singleton->_connect_publish_last(); }
+}
+
+void GaussianSplatSceneDirector::_connect_publish_last() {
+    RenderingServer *rs = RenderingServer::get_singleton();
+    if (!rs) { return; }
+    const Callable callback = callable_mp(this, &GaussianSplatSceneDirector::_publish_drawn_state);
+    if (rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->disconnect(SNAME("frame_pre_draw"), callback); }
+    rs->connect(SNAME("frame_pre_draw"), callback); // Receivers are called in the order in which they connected.
+}
+
+#ifdef TESTS_ENABLED
+// The stores note their own changes. This compares what the render thread would build with what the main thread would, row by
+// row, so a change that nobody noted is found in any scene, not only in the one that moves the right thing.
+void GaussianSplatSceneDirector::_verify_drawn_state(const SharedWorld &p_world, const SharedWorld &p_drawn) {
+    static uint64_t compared = 0;
+    LocalVector<SphereEffectorSelection> payload, drawn_payload;
+    _build_sorted_sphere_effector_payload(p_world, payload);
+    _build_sorted_sphere_effector_payload(p_drawn, drawn_payload);
+    String what;
+    if (payload.size() != drawn_payload.size()) { what = "effectors"; }
+    for (uint32_t i = 0; what.is_empty() && i < payload.size(); ++i) {
+        const SphereEffectorSelection &a = payload[i], &b = drawn_payload[i];
+        if (a.effector_id != b.effector_id || a.transform != b.transform || a.radius != b.radius || a.strength != b.strength ||
+                a.falloff != b.falloff || a.frequency != b.frequency || a.opacity_strength != b.opacity_strength ||
+                a.target_opacity != b.target_opacity || a.layer_mask != b.layer_mask || a.scope_root_id != b.scope_root_id ||
+                a.affect_position != b.affect_position || a.affect_opacity != b.affect_opacity) { what = "effector"; }
+    }
+    const LocalVector<InstanceRecord> &live = p_world.instance_store.records(), &drawn = p_drawn.instance_store.records();
+    if (live.size() != drawn.size()) { what = "number of objects"; }
+    for (uint32_t i = 0; what.is_empty() && i < live.size(); ++i) {
+        InstanceDataGPU row, drawn_row;
+        _fill_instance_row(live[i], payload, row);
+        _fill_instance_row(drawn[i], drawn_payload, drawn_row);
+        drawn_row.lod[0] = row.lod[0]; // The render thread's own.
+        LocalVector<RegionOverrideGPU> regions;
+        if (live[i].region_overrides.is_valid()) { live[i].region_overrides->snapshot(regions); }
+        const InstanceGradingGPU grading = _grading_of(&p_world, &live[i], Ref<ColorGradingResource>());
+        if (memcmp(&row, &drawn_row, sizeof(row)) != 0) { what = "row"; }
+        if (live[i].node_id != drawn[i].node_id || live[i].asset_id != drawn[i].asset_id || live[i].visible != drawn[i].visible ||
+                live[i].frustum_culled != drawn[i].frustum_culled || live[i].casts_shadow != drawn[i].casts_shadow ||
+                live[i].sort_identity_refusal != drawn[i].sort_identity_refusal) { what = "record"; }
+        if (live[i].color_grading.is_valid() && memcmp(&grading, &drawn[i].drawn_grading, sizeof(grading)) != 0) { what = "colour"; }
+        if (regions.size() != drawn[i].drawn_regions.size() ||
+                (!regions.is_empty() && memcmp(regions.ptr(), drawn[i].drawn_regions.ptr(), regions.size() * sizeof(RegionOverrideGPU)) != 0)) { what = "regions"; }
+        ++compared;
+    }
+    if (p_world.instance_store.asset_count() != p_drawn.instance_store.asset_count()) { what = "assets"; }
+    for (const KeyValue<uint64_t, AssetRecord> &E : p_world.instance_store.assets()) {
+        const AssetRecord *asset = p_drawn.instance_store.find_asset(E.key);
+        if (!asset || asset->data != E.value.data || asset->edited_version != E.value.edited_version) { what = "asset"; }
+    }
+    const WorldSubmissionRecord &record = p_world.submission_store.get_record(), &drawn_record = p_drawn.submission_store.get_record();
+    if (record.active != drawn_record.active || record.owner_id != drawn_record.owner_id || record.transform != drawn_record.transform ||
+            record.visible != drawn_record.visible || record.casts_shadow != drawn_record.casts_shadow ||
+            record.hlod_snapshot != drawn_record.hlod_snapshot || record.wind_intensity != drawn_record.wind_intensity) { what = "world"; }
+    if (!what.is_empty()) {
+        ERR_PRINT("[DRAWN_STATE] differs from the scene: " + what);
+        OS::get_singleton()->set_environment("GODOTGS_TEST_DRAWN_STATE_DIFFERS", what); // For a scene to check.
+    }
+    static uint64_t frames = 0;
+    OS::get_singleton()->set_environment("GODOTGS_TEST_DRAWN_STATE_COMPARED", String::num_uint64(++frames));
+    if (frames == 100) { print_line(vformat("[DRAWN_STATE] verified: %d publications, %d objects", frames, compared)); }
+}
+#endif
+
+void GaussianSplatSceneDirector::_publish_world(SharedWorld &p_world, SharedWorld &r_drawn, const GaussianSplatRenderer *p_renderer, bool p_regions_changed) {
+    const auto freeze = [](InstanceRecord &r_record, bool p_regions_known) {
+        fill_instance_grading_entry(r_record.color_grading, r_record.drawn_grading);
+        if (!p_regions_known) {
+            r_record.drawn_regions.clear();
+            if (r_record.region_overrides.is_valid()) { r_record.region_overrides->snapshot(r_record.drawn_regions); }
+        }
+    };
+    if (!r_drawn.drawn || !p_world.instance_store.has_drawn_state()) { // One of the two is new: everything is a change.
+        p_world.instance_store.note_all();
+        p_world.sphere_effector_store.note_all();
+        p_world.submission_store.note_all();
+    }
+    r_drawn.scenario = p_world.scenario;
+    r_drawn.drawn = true;
+    r_drawn.drawn_for = p_renderer;
+    r_drawn.drawn_for_id = p_renderer ? p_renderer->get_instance_id() : ObjectID();
+    p_world.instance_store.publish_to(r_drawn.instance_store, freeze);
+    if (p_regions_changed) {
+        for (InstanceRecord &record : r_drawn.instance_store.mutable_records()) { freeze(record, false); }
+    }
+    if (p_world.sphere_effector_store.refresh_scope_roots()) { p_world.sphere_effector_store.bump_generation(); }
+    p_world.sphere_effector_store.publish_to(r_drawn.sphere_effector_store);
+    if (p_world.submission_store.publish_to(r_drawn.submission_store) || p_regions_changed) {
+        r_drawn.drawn_world_regions.clear();
+        const Ref<GSRegionOverrideState> &regions = r_drawn.submission_store.get_record().region_overrides;
+        if (regions.is_valid()) { regions->snapshot(r_drawn.drawn_world_regions); }
+    }
+    fill_instance_grading_entry(p_renderer ? p_renderer->get_color_grading() : Ref<ColorGradingResource>(), r_drawn.drawn_default_grading);
+}
+
+#ifdef TESTS_ENABLED
+void GaussianSplatSceneDirector::test_publish_drawn_world(const RID &p_scenario) {
+    GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+    SharedWorld *world = world_registry.find(p_scenario);
+    if (!world) {
+        drawn_worlds.erase(p_scenario);
+        return;
+    }
+    const uint64_t region_changes = GSRegionOverrideState::changes();
+    SharedWorld *drawn = drawn_worlds.find(p_scenario);
+    if (!drawn) { drawn = drawn_worlds.insert(p_scenario, SharedWorld()); }
+    _publish_world(*world, *drawn, world->renderer_owner.ptr(), region_changes != drawn_region_changes);
+    drawn_region_changes = region_changes;
+}
+
+bool GaussianSplatSceneDirector::test_get_drawn_world(const RID &p_scenario, WorldSubmission *r_submission) const {
+    GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+    const SharedWorld *drawn = drawn_worlds.find(p_scenario);
+    if (!drawn || !drawn->submission_store.is_active()) { return false; }
+    _copy_world_submission_record(*drawn, drawn->submission_store.get_record(), r_submission);
+    return true;
+}
+Ref<GaussianData> GaussianSplatSceneDirector::test_get_drawn_asset(const RID &p_scenario, uint64_t p_asset_id) const {
+    GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+    const SharedWorld *drawn = drawn_worlds.find(p_scenario);
+    const AssetRecord *asset = drawn ? drawn->instance_store.find_asset(p_asset_id) : nullptr;
+    return asset ? asset->data : Ref<GaussianData>();
+}
+void GaussianSplatSceneDirector::test_collect_live_regions(const RID &p_scenario, LocalVector<RegionOverrideGPU> &r_regions) const {
+    GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+    r_regions.clear();
+    const SharedWorld *world = world_registry.find(p_scenario);
+    if (!world) { return; }
+    for (const InstanceRecord &record : world->instance_store.records()) {
+        LocalVector<RegionOverrideGPU> own;
+        if (record.region_overrides.is_valid()) { record.region_overrides->snapshot(own); }
+        for (const RegionOverrideGPU &entry : own) { r_regions.push_back(entry); }
+    }
+}
+uint32_t GaussianSplatSceneDirector::test_changes_noted(const RID &p_scenario) const {
+    GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+    const SharedWorld *world = world_registry.find(p_scenario);
+    return world ? world->instance_store.get_changes_noted() : 0;
+}
+uint64_t GaussianSplatSceneDirector::test_build_drawn_rows(const RID &p_scenario, LocalVector<InstanceDataGPU> &r_rows, LocalVector<InstanceGradingGPU> &r_grading,
+        LocalVector<uint64_t> &r_keys, LocalVector<SphereEffectorSelection> &r_effectors, LocalVector<RegionOverrideGPU> &r_regions) {
+    GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+    LocalVector<uint64_t> asset_ids;
+    const SharedWorld *drawn = drawn_worlds.find(p_scenario);
+    if (!drawn) { return 0; }
+    _build_hlod_instance_rows_locked(drawn, Ref<ColorGradingResource>(), r_rows, r_grading, asset_ids, r_keys, true);
+    _build_sorted_sphere_effector_payload(*drawn, r_effectors);
+    r_regions.clear();
+    for (const InstanceRecord &record : drawn->instance_store.records()) {
+        for (const RegionOverrideGPU &entry : record.drawn_regions) { r_regions.push_back(entry); }
+    }
+    return drawn->instance_store.get_records_published();
+}
+#endif
+
+void GaussianSplatSceneDirector::_publish_drawn_state() {
+    RenderingServer *rs = RenderingServer::get_singleton();
+    if (!rs || rs->is_on_render_thread()) { return; } // The main thread draws: it reads the registry itself.
+#ifdef TESTS_ENABLED
+    const uint64_t wait_begin = OS::get_singleton()->get_ticks_usec();
+#endif
+    // Always: force_draw() and the editor's previews come here without the main loop's sync().
+    RenderingServer::get_singleton()->sync();
+#ifdef TESTS_ENABLED
+    const uint64_t begin = OS::get_singleton()->get_ticks_usec();
+    publication_wait_usec += begin - wait_begin;
+#endif
+    struct PendingSettings {
+        Ref<GaussianSplatRenderer> renderer;
+        GaussianSplatWorldSubmissionSettings settings;
+        uint32_t values;
+    };
+    LocalVector<PendingSettings> settings;
+    {
+        GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+        const uint64_t region_changes = GSRegionOverrideState::changes();
+        const bool regions_changed = region_changes != drawn_region_changes;
+        drawn_region_changes = region_changes;
+        for (KeyValue<RID, SharedWorld> &E : world_registry) {
+            SharedWorld &world = E.value;
+            const GaussianSplatRenderer *renderer = world.renderer_owner.ptr();
+            if (!renderer) { continue; }
+            SharedWorld *drawn = drawn_worlds.find(E.key);
+            if (!drawn || drawn->drawn_for_id != renderer->get_instance_id()) { // Another world for the same scenario: nothing of the old one may stay.
+                drawn_worlds.erase(E.key);
+                drawn = drawn_worlds.insert(E.key, SharedWorld());
+            }
+            if (world.submission_store.get_record().settings_pending != 0) {
+                WorldSubmissionRecord &record = world.submission_store.mutable_record();
+                settings.push_back({ world.renderer_owner.ref(), SubmissionStore::build_contract(record.renderer_restore_state, record),
+                        record.settings_pending });
+                record.settings_pending = 0;
+            }
+            _publish_world(world, *drawn, renderer, regions_changed);
+#ifdef TESTS_ENABLED
+            if (drawn_state_test() == "1") { _verify_drawn_state(world, *drawn); }
+#endif
+        }
+        LocalVector<RID> gone;
+        for (const KeyValue<RID, SharedWorld> &E : drawn_worlds) {
+            const SharedWorld *world = world_registry.find(E.key);
+            if (!world || !world->renderer_owner.is_valid() || world->renderer_owner.ptr()->get_instance_id() != E.value.drawn_for_id) { gone.push_back(E.key); }
+        }
+        for (const RID &scenario : gone) { drawn_worlds.erase(scenario); }
+    }
+    for (const PendingSettings &entry : settings) { // The render thread rests.
+        entry.renderer->apply_world_submission_settings(entry.settings, entry.values);
+    }
+    {
+        MutexLock lock(world_origin_mutex);
+        drawn_origin = world_origin.get_origin();
+        drawn_origin_revision = world_origin.get_revision();
+        drawn_origin_valid = true;
+    }
+    _connect_publish_last();
+    // And again at the end of every SceneTree::process(), on_scene_processed(): a script can connect in every frame.
+    published_in_frame = Engine::get_singleton()->get_process_frames();
+#ifdef TESTS_ENABLED
+    ++publications;
+    publication_usec += OS::get_singleton()->get_ticks_usec() - begin;
+#endif
+}
+
 GaussianSplatSceneDirector::~GaussianSplatSceneDirector() {
+#ifdef TESTS_ENABLED
+    if (!drawn_state_test().is_empty()) { print_line(vformat("[DRAWN_STATE] waits for a changed setting: %d, %d us; publications: %d, %d us, and %d us of waiting before them", change_waits, change_wait_usec, publications, publication_usec, publication_wait_usec)); }
+#endif
+    rest_render_thread();
     if (RenderingServer *rs = RenderingServer::get_singleton()) {
         const Callable callback = callable_mp(this, &GaussianSplatSceneDirector::_on_deformation_frame_pre_draw);
         if (rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->disconnect(SNAME("frame_pre_draw"), callback); }
+        const Callable publish = callable_mp(this, &GaussianSplatSceneDirector::_publish_drawn_state);
+        if (rs->is_connected(SNAME("frame_pre_draw"), publish)) { rs->disconnect(SNAME("frame_pre_draw"), publish); }
     }
+    drawn_worlds.clear();
     // Release all SharedWorld entries so their Ref<GaussianSplatRenderer>
     // instances are unreferenced, allowing GPU resources (compute/shader
     // RIDs, buffers) to be freed.  Without this, each F6 runtime cycle
@@ -686,6 +973,14 @@ GaussianSplatSceneDirector::SharedWorld *GaussianSplatSceneDirector::_find_world
 	if (!p_renderer) {
 		return nullptr;
 	}
+	if (_is_drawing_thread()) {
+		for (KeyValue<RID, SharedWorld> &E : drawn_worlds) {
+			if (E.value.drawn_for == p_renderer) {
+				return &E.value;
+			}
+		}
+		// Never published: the main thread waits for this call (a dispatch before the first frame), so its state stands still.
+	}
 	for (KeyValue<RID, SharedWorld> &E : world_registry) {
 		if (E.value.renderer_owner.ptr() == p_renderer) {
 			return &E.value;
@@ -704,6 +999,14 @@ const GaussianSplatSceneDirector::SharedWorld *GaussianSplatSceneDirector::_find
 	if (!p_renderer) {
 		GaussianSplatting::debug_trace_record_event("world_lookup", "renderer=NULL", true);
 		return nullptr;
+	}
+	if (_is_drawing_thread()) {
+		for (const KeyValue<RID, SharedWorld> &E : drawn_worlds) {
+			if (E.value.drawn_for == p_renderer) {
+				return &E.value;
+			}
+		}
+		// Never published: the main thread waits for this call (a dispatch before the first frame), so its state stands still.
 	}
 	for (const KeyValue<RID, SharedWorld> &E : world_registry) {
 		if (E.value.renderer_owner.ptr() == p_renderer) {
@@ -821,13 +1124,16 @@ void GaussianSplatSceneDirector::InstanceStore::rebuild_sort_identity() {
         if (!reason.is_empty() && record.sort_identity_refusal != reason) {
             GS_LOG_WARN_DEFAULT(vformat("[GaussianSplatSceneDirector] instance=%s %s", String::num_uint64(uint64_t(record.node_id)), reason));
         }
+        const uint32_t flags = reason.is_empty() ? gs_splat_identity::instance_sort_flags(i + 1u, layout, instances.size() == 1 && chunks == 1) : 0u;
+        if (record.sort_identity_refusal != reason || record.sort_identity_flags != flags) { _note_change(order[i]); }
         record.sort_identity_refusal = reason;
-        record.sort_identity_flags = reason.is_empty() ? gs_splat_identity::instance_sort_flags(i + 1u, layout, instances.size() == 1 && chunks == 1) : 0u;
+        record.sort_identity_flags = flags;
     }
 }
 
 void GaussianSplatSceneDirector::InstanceStore::bump_generation() {
 	_bump_instance_generation(instance_generation);
+	if (drawn) { ++drawn_bumps; } // The render thread's LOD walk; see publish_to().
 }
 
 void GaussianSplatSceneDirector::InstanceStore::bump_generation_same_margin() {
@@ -870,7 +1176,12 @@ Ref<GaussianSplatRenderer> GaussianSplatSceneDirector::RendererLifecycleOwner::r
 	return std::move(renderer);
 }
 
+namespace {
+static bool _asset_requests_full_fidelity_runtime(const Ref<GaussianSplatAsset> &p_asset);
+}
+
 bool GaussianSplatSceneDirector::InstanceStore::retain_asset(const Ref<GaussianSplatAsset> &p_asset, uint64_t p_asset_id) {
+	assets_changed = true;
 	if (p_asset.is_null()) {
 		return false;
 	}
@@ -894,6 +1205,7 @@ bool GaussianSplatSceneDirector::InstanceStore::retain_asset(const Ref<GaussianS
 		new_record.edited_version = edited_version;
 		new_record.payload_version = payload_version;
 		new_record.refcount = 1;
+		new_record.full_fidelity = _asset_requests_full_fidelity_runtime(p_asset);
 		asset_records.insert(p_asset_id, new_record);
 		_bump_instance_generation(instance_generation);
 		bump_asset_generation();
@@ -901,6 +1213,7 @@ bool GaussianSplatSceneDirector::InstanceStore::retain_asset(const Ref<GaussianS
 	}
 
 	record->asset = p_asset;
+	record->full_fidelity = _asset_requests_full_fidelity_runtime(p_asset);
 	if (record->data.is_null() || record->edited_version != edited_version || record->payload_version != payload_version) {
 		Ref<GaussianData> refreshed_data;
 		if (!_populate_gaussian_data_from_asset(p_asset, refreshed_data)) {
@@ -922,6 +1235,7 @@ bool GaussianSplatSceneDirector::InstanceStore::retain_asset(const Ref<GaussianS
 }
 
 bool GaussianSplatSceneDirector::InstanceStore::refresh_asset(const Ref<GaussianSplatAsset> &p_asset, uint64_t p_asset_id) {
+	assets_changed = true;
 	if (p_asset.is_null()) {
 		return false;
 	}
@@ -929,6 +1243,7 @@ bool GaussianSplatSceneDirector::InstanceStore::refresh_asset(const Ref<Gaussian
 	if (!record) {
 		return false;
 	}
+	record->full_fidelity = _asset_requests_full_fidelity_runtime(p_asset); // The metadata can change without a new version.
 	uint32_t edited_version = 0;
 #ifdef TOOLS_ENABLED
 	edited_version = p_asset->get_edited_version();
@@ -956,6 +1271,7 @@ bool GaussianSplatSceneDirector::InstanceStore::refresh_asset(const Ref<Gaussian
 }
 
 void GaussianSplatSceneDirector::InstanceStore::release_asset(uint64_t p_asset_id) {
+	assets_changed = true;
 	AssetRecord *record = asset_records.getptr(p_asset_id);
 	if (!record) {
 		return;
@@ -1276,6 +1592,7 @@ Error GaussianSplatSceneDirector::_apply_world_submission_contract_unlocked(
 	// render-thread dispatch was issued from inside the critical section the
 	// render thread itself needs.
 	_report_renderer_contract_lock_violation("_apply_world_submission_contract_unlocked");
+	rest_render_thread();
 
 	// Identical error handling to _apply_world_submission_to_renderer, and that is
 	// load-bearing rather than incidental: the two failure behaviours #611 requires
@@ -2241,7 +2558,7 @@ void GaussianSplatSceneDirector::build_hlod_instance_rows_for_renderer(const Gau
 		LocalVector<InstanceDataGPU> &r_rows, LocalVector<InstanceGradingGPU> &r_grading, LocalVector<uint64_t> &r_asset_ids,
 		LocalVector<uint64_t> &r_instance_keys, bool p_empty_world_row) const {
 	Ref<ColorGradingResource> renderer_default;
-	if (p_renderer) {
+	if (p_renderer && !_is_drawing_thread()) { // There _grading_of() has the value of the frame.
 		renderer_default = const_cast<GaussianSplatRenderer *>(p_renderer)->get_color_grading();
 	}
 	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
@@ -2362,6 +2679,71 @@ bool GaussianSplatSceneDirector::update_world_submission_transform(ObjectID p_ow
 	return true;
 }
 
+bool GaussianSplatSceneDirector::update_world_submission_settings(ObjectID p_owner_id, const WorldSettings &p_settings) {
+	MutexLock submission_lock(world_submission_apply_mutex); // As submit_world_submission(): the renderer gets what the record says.
+	Ref<GaussianSplatRenderer> renderer;
+	GaussianSplatWorldSubmissionSettings settings;
+	uint32_t values = 0;
+	{
+		GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+		SharedWorld *world = _find_world_for_world_submission(p_owner_id);
+		if (!world || !world->submission_store.is_active()) {
+			return false;
+		}
+		const WorldSubmissionRecord &before = world->submission_store.get_record();
+		const Dictionary &old_overrides = before.desired_renderer_overrides;
+		Dictionary overrides = p_settings.renderer_overrides.duplicate();
+		for (const StringName &admitted : { WORLD_OVERRIDE_LOD_ENABLED(), WORLD_OVERRIDE_MAX_SPLATS() }) {
+			if (old_overrides.has(admitted)) {
+				overrides[admitted] = old_overrides[admitted];
+			} else {
+				overrides.erase(admitted);
+			}
+		}
+		using Settings = GaussianSplatWorldSubmissionSettings;
+		const struct {
+			StringName key;
+			Settings::Value value;
+		} plain[] = {
+			{ WORLD_OVERRIDE_LOD_BIAS(), Settings::LOD_BIAS },
+			{ WORLD_OVERRIDE_LOD_MAX_DISTANCE(), Settings::LOD_MAX_DISTANCE },
+			{ WORLD_OVERRIDE_FRUSTUM_CULLING(), Settings::FRUSTUM_CULLING },
+			{ WORLD_OVERRIDE_ASYNC_UPLOAD_ENABLED(), Settings::ASYNC_UPLOAD_ENABLED },
+			{ WORLD_OVERRIDE_OPACITY_MULTIPLIER(), Settings::OPACITY_MULTIPLIER },
+			{ WORLD_OVERRIDE_STREAMING(), Settings::STREAMING_OVERRIDES },
+		};
+		for (const auto &entry : plain) {
+			if (old_overrides.get(entry.key, Variant()) != overrides.get(entry.key, Variant())) { values |= entry.value; }
+		}
+		if (before.hlod_tau_px != p_settings.hlod_tau_px) { values |= Settings::HLOD_TAU_PX; }
+		const bool row = before.wind_intensity != p_settings.wind_intensity || before.wind_mode != p_settings.wind_mode ||
+				before.scene_effectors_enabled != p_settings.scene_effectors_enabled;
+		if (!row && values == 0) {
+			return true;
+		}
+		WorldSubmissionRecord &record = world->submission_store.mutable_record();
+		record.desired_renderer_overrides = overrides;
+		record.hlod_tau_px = p_settings.hlod_tau_px;
+		record.wind_intensity = p_settings.wind_intensity;
+		record.wind_mode = p_settings.wind_mode;
+		record.scene_effectors_enabled = p_settings.scene_effectors_enabled;
+		if (row) {
+			world->instance_store.bump_generation(); // Uploads the rows again; the deformation margin depends on both, too.
+		}
+		RenderingServer *rs = RenderingServer::get_singleton();
+		if (values != 0 && rs && !rs->is_on_render_thread()) {
+			record.settings_pending |= values;
+		} else if (values != 0 && world->renderer_owner.is_valid()) {
+			renderer = world->renderer_owner.ref();
+			settings = SubmissionStore::build_contract(record.renderer_restore_state, record);
+		}
+	}
+	if (renderer.is_valid()) {
+		renderer->apply_world_submission_settings(settings, values);
+	}
+	return true;
+}
+
 void GaussianSplatSceneDirector::_build_hlod_instance_rows_locked(const SharedWorld *p_world, const Ref<ColorGradingResource> &p_renderer_default,
 		LocalVector<InstanceDataGPU> &r_rows, LocalVector<InstanceGradingGPU> &r_grading, LocalVector<uint64_t> &r_asset_ids,
 		LocalVector<uint64_t> &r_instance_keys, bool p_empty_world_row) {
@@ -2409,9 +2791,7 @@ void GaussianSplatSceneDirector::_build_hlod_instance_rows_locked(const SharedWo
 		}
 	}
 	r_rows.push_back(world_row);
-	InstanceGradingGPU world_grading = {};
-	fill_instance_grading_entry(renderer_default, world_grading);
-	r_grading.push_back(world_grading);
+	r_grading.push_back(_grading_of(world, nullptr, renderer_default));
 	r_asset_ids.push_back(0ULL);
 	r_instance_keys.push_back(0ULL);
 	// Rows 1..N: the visible node instances with data, with the same skip rule and the same row and grading content as
@@ -2432,9 +2812,7 @@ void GaussianSplatSceneDirector::_build_hlod_instance_rows_locked(const SharedWo
 		InstanceDataGPU entry = {};
 		_fill_instance_row(record, scene_payload, entry);
 		r_rows.push_back(entry);
-		InstanceGradingGPU grading = {};
-		fill_instance_grading_entry(record.color_grading.is_valid() ? record.color_grading : renderer_default, grading);
-		r_grading.push_back(grading);
+		r_grading.push_back(_grading_of(world, &record, renderer_default));
 		r_asset_ids.push_back(record.asset_id);
 		r_instance_keys.push_back(uint64_t(record.node_id));
 		if (trace_enabled) {
@@ -2606,6 +2984,19 @@ void GaussianSplatSceneDirector::fill_instance_grading_entry(const Ref<ColorGrad
 	}
 }
 
+// The grading of one row: the node's own or the renderer's default. In the drawn state both are values of the frame, because a
+// resource can be edited while the frame is drawn.
+InstanceGradingGPU GaussianSplatSceneDirector::_grading_of(const SharedWorld *p_world, const InstanceRecord *p_record,
+		const Ref<ColorGradingResource> &p_renderer_default) {
+	const bool own = p_record && p_record->color_grading.is_valid();
+	if (p_world && p_world->drawn) {
+		return own ? p_record->drawn_grading : p_world->drawn_default_grading;
+	}
+	InstanceGradingGPU grading = {};
+	fill_instance_grading_entry(own ? p_record->color_grading : p_renderer_default, grading);
+	return grading;
+}
+
 void GaussianSplatSceneDirector::build_instance_grading_buffer_for_renderer(const GaussianSplatRenderer *p_renderer,
 		LocalVector<InstanceGradingGPU> &out, bool p_shadow_casters_only) const {
 	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
@@ -2616,7 +3007,7 @@ void GaussianSplatSceneDirector::build_instance_grading_buffer_for_renderer(cons
 	// semantics when a record has no per-instance grading ref. Passed by value to the
 	// helper so the renderer read is confined to this function.
 	Ref<ColorGradingResource> renderer_default;
-	if (p_renderer) {
+	if (p_renderer && !_is_drawing_thread()) { // There _grading_of() has the value of the frame.
 		renderer_default = const_cast<GaussianSplatRenderer *>(p_renderer)->get_color_grading();
 	}
 
@@ -2630,9 +3021,7 @@ void GaussianSplatSceneDirector::build_instance_grading_buffer_for_renderer(cons
 	if (world->instance_store.is_empty()) {
 		if (world->submission_store.is_active() &&
 				SubmissionStore::record_has_renderable_payload(world->submission_store.get_record())) {
-			InstanceGradingGPU entry = {};
-			GaussianSplatSceneDirector::fill_instance_grading_entry(renderer_default, entry);
-			out.push_back(entry);
+			out.push_back(_grading_of(world, nullptr, renderer_default));
 		}
 		return;
 	}
@@ -2651,12 +3040,7 @@ void GaussianSplatSceneDirector::build_instance_grading_buffer_for_renderer(cons
 			// so rows stay 1:1 with instance_id.
 			continue;
 		}
-		InstanceGradingGPU entry = {};
-		const Ref<ColorGradingResource> &grading = record.color_grading.is_valid()
-				? record.color_grading
-				: renderer_default;
-		GaussianSplatSceneDirector::fill_instance_grading_entry(grading, entry);
-		out.push_back(entry);
+		out.push_back(_grading_of(world, &record, renderer_default));
 	}
 }
 
@@ -2747,29 +3131,20 @@ uint64_t GaussianSplatSceneDirector::compute_color_grading_signature_for_rendere
 		} c = { f };
 		mix_u64(uint64_t(c.u));
 	};
-	auto mix_grading = [&](const Ref<ColorGradingResource> &g) {
-		if (!g.is_valid()) {
-			mix_u64(0ull);
-			return;
+	auto mix_grading = [&](const Ref<ColorGradingResource> &p_identity, const InstanceGradingGPU &p_values) {
+		mix_u64(reinterpret_cast<uint64_t>(p_identity.ptr()));
+		for (int i = 0; i < 4; ++i) {
+			mix_f(p_values.primary[i]);
+			mix_f(p_values.secondary[i]);
 		}
-		mix_u64(1ull);
-		mix_u64(reinterpret_cast<uint64_t>(g.ptr()));
-		mix_u64(g->get_enabled() ? 1ull : 0ull);
-		mix_f(g->get_exposure());
-		mix_f(g->get_contrast());
-		mix_f(g->get_saturation());
-		mix_f(g->get_temperature());
-		mix_f(g->get_tint());
-		mix_f(g->get_hue_shift());
 	};
 
 	Ref<ColorGradingResource> renderer_default;
-	if (p_renderer) {
+	if (p_renderer && !_is_drawing_thread()) { // There _grading_of() has the value of the frame.
 		renderer_default = const_cast<GaussianSplatRenderer *>(p_renderer)->get_color_grading();
 	}
-	mix_grading(renderer_default);
-
 	const SharedWorld *world = _find_world_for_renderer(p_renderer);
+	mix_grading(renderer_default, _grading_of(world, nullptr, renderer_default));
 	if (!world) {
 		return seed;
 	}
@@ -2795,7 +3170,7 @@ uint64_t GaussianSplatSceneDirector::compute_color_grading_signature_for_rendere
 		if (!asset_record || asset_record->data.is_null()) {
 			continue;
 		}
-		mix_grading(record.color_grading.is_valid() ? record.color_grading : renderer_default);
+		mix_grading(record.color_grading.is_valid() ? record.color_grading : renderer_default, _grading_of(world, &record, renderer_default));
 	}
 	return seed;
 }
@@ -3747,7 +4122,7 @@ void GaussianSplatSceneDirector::collect_instance_assets_for_renderer(const Gaus
 		entry.asset_id = asset_id;
 		entry.data = record->data;
 		entry.edited_version = record->edited_version;
-		entry.requests_full_fidelity_runtime = _asset_requests_full_fidelity_runtime(record->asset);
+		entry.requests_full_fidelity_runtime = record->full_fidelity;
 		out.push_back(entry);
 	}
 }
@@ -3773,7 +4148,7 @@ void GaussianSplatSceneDirector::collect_registered_assets_for_renderer(const Ga
 		entry.asset_id = E.key;
 		entry.data = E.value.data;
 		entry.edited_version = E.value.edited_version;
-		entry.requests_full_fidelity_runtime = _asset_requests_full_fidelity_runtime(E.value.asset);
+		entry.requests_full_fidelity_runtime = E.value.full_fidelity;
 		out.push_back(entry);
 	}
 }
@@ -3940,10 +4315,16 @@ void GaussianSplatSceneDirector::collect_region_overrides(const GaussianSplatRen
     r_sources.clear();
     const SharedWorld *world = _find_world_for_renderer(p_renderer);
     if (!world) { return; }
+    const auto add = [&](uint64_t p_placement, const Ref<GSRegionOverrideState> &p_state, const LocalVector<RegionOverrideGPU> &p_drawn) {
+        RegionOverrideSource source;
+        source.placement = p_placement;
+        if (world->drawn) { source.entries = p_drawn; } else { p_state->snapshot(source.entries); }
+        r_sources.push_back(source);
+    };
     if (world->submission_store.is_active() && world->submission_store.get_record().region_overrides.is_valid()) {
-        r_sources.push_back({0, world->submission_store.get_record().region_overrides});
+        add(0, world->submission_store.get_record().region_overrides, world->drawn_world_regions);
     }
     for (const auto &record : world->instance_store.records()) {
-        if (record.region_overrides.is_valid()) { r_sources.push_back({uint64_t(record.node_id), record.region_overrides}); }
+        if (record.region_overrides.is_valid()) { add(uint64_t(record.node_id), record.region_overrides, record.drawn_regions); }
     }
 }

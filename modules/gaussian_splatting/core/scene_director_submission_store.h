@@ -37,6 +37,7 @@ uint64_t hlod_world_key = 0;
     bool warned_keeps_edits = false;
     GaussianSplatWorldSubmissionRuntimeStateSnapshot renderer_restore_state;
     bool active = false;
+    uint32_t settings_pending = 0; // GaussianSplatWorldSubmissionSettings::Value: the next publication writes these into the renderer.
 };
 
 // #610 S5: SubmissionStore owns the world-submission record — the active
@@ -73,12 +74,24 @@ public:
     // active-flag transitions those produce are byte-identical to the pre-S5
     // direct-field writes.
     const WorldSubmissionRecord &get_record() const { return record; }
-    WorldSubmissionRecord &mutable_record() { return record; }
+    WorldSubmissionRecord &mutable_record() {
+        changed = true;
+        return record;
+    }
 
     // Clear the record back to the inactive default. Matches the prior
     // `world_submission = SharedWorld::WorldSubmissionRecord()` idiom used by
     // release, cross-scenario eviction and teardown.
-    void reset() { record = WorldSubmissionRecord(); }
+    void reset() { mutable_record() = WorldSubmissionRecord(); }
+
+    void note_all() { changed = true; }
+    // As InstanceStore::publish_to(). True if there was something to do.
+    bool publish_to(SubmissionStore &r_drawn) {
+        if (!changed) { return false; }
+        r_drawn.record = record;
+        changed = false;
+        return true;
+    }
 
     // --- pure construction (no side effects, no dispatch, no lock) ---
     // Populate r_record from a submission DTO (owner/data/payload/overrides…),
@@ -93,6 +106,7 @@ public:
 
 private:
     WorldSubmissionRecord record;
+    bool changed = true;
 };
 
 #endif // SCENE_DIRECTOR_SUBMISSION_STORE_H

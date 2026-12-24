@@ -15,9 +15,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   uniform scale only. With a non-uniform scale, a shear or a reflection, a world ignored the transform while it was alone and
   disappeared next to a splat object. The node now warns, and **Bake Transform Into World...** in its inspector writes a new
   world file with the transform applied to every splat. From a script: `GaussianSplatWorld3D.bake_transform()` and
-  `create_transformed_world()`. The bake holds the whole world in memory.
+  `create_transformed_world()`. With a path for the new file, large worlds are baked on the disk and may have any size.
 - **Quantized worlds that mix colour encodings stay on the HLOD route.** They were moved off it and disappeared next to splat
   objects.
+- **The warning of a world in the old format names why the import kept it.** `GaussianSplatWorld3D` repeats the import's reason
+  (`paged_v4_refusal`) instead of advising the same import again. A streamed world without an HLOD tree now has a reason too:
+  `hlod_reason` is `hlod_file_backed_world_needs_paged_package`, counted in `hlod_file_backed_world_refusals_total`. Next to
+  visible splat objects, `hlod_world_producer_reason` of such a world changes with it, from
+  `hlod_world_without_snapshot:no_runtime_tree` to
+  `hlod_world_without_snapshot:hlod_file_backed_world_needs_paged_package`.
 - One startup warning lists the removed `rendering/gaussian_splatting/*` settings that a project still sets. They were ignored silently before.
 - Versioned GitHub Pages docs pipeline with media LFS support
 - Single-process benchmark orchestrator for unified scene benchmarking
@@ -78,8 +84,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     can still be chosen.
   - A source that cannot become a package is imported in the old format, as version 7 did, with a warning that names the file,
     the reason and what to do: GSQ worlds with world metadata that the builder does not forward
-    (`paged_v4_metadata_not_carried`), sources that mark splats as islands (`paged_v4_islands_unsupported`), instanced HLOD
-    trees, and uncompressed worlds with such metadata that are over the snapshot limit. That is the default, `Automatic`.
+    (`paged_v4_metadata_not_carried`), large GSQ sources that mark splats as islands (`paged_v4_islands_unsupported`),
+    instanced HLOD trees, and uncompressed worlds with such metadata that are over the snapshot limit. That is the default,
+    `Automatic`.
     With `Paged V4 Package` such an import fails instead. A world in the old format draws only while no splat object is visible.
   - An import that fails, for example because the disk is full, leaves a world that does not load, as any failed import in
     Godot does. Remove the cause, select the file and press Reimport in the Import dock. `Streamable Copy` needs much less
@@ -87,12 +94,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A paged world that the HLOD route cannot take is loaded into memory whole, where version 7 streamed it. Over
     `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb` (2 GiB, about 1.86 million splats of SH degree 3)
     it draws nothing, and the node says so in the scene tree and in the log. The two cases are a node with a non-uniform scale,
-    a shear or a reflection, and `lod/hlod_runtime_cut_enabled = false`. The way out is `Streamable Copy` for that world.
+    a shear or a reflection, and `lod/hlod_runtime_cut_enabled = false`. For the first, bake the transform into the world. For
+    the second, the way out is `Streamable Copy` for that world.
   - Plain v3 sources, uncompressed or GSQ, are built out of core with bounded memory, so the 1 GiB snapshot limit does not
     apply to them. Uncompressed ones of up to 96 MiB of splats are built in memory, which is faster and writes the same bytes.
     Sources with a tree, compressed ones, version 1 and uncompressed worlds with world metadata that the out-of-core builder
     does not forward are built in memory, up to that limit, and large ones one at a time. Over the limit, a source with a tree,
     a compressed one or one of an old version is first written again as a temporary plain file and then built out of core.
+  - Splats that PLY side data marks as islands are in the package like all others. The marks stay in the source file, and a
+    warning says so. A world that an earlier build of version 8 kept in the old format for its islands needs a Reimport.
   - Splats that are not finite numbers are left out of the package, with a warning that has their number and the first indices.
     More than one in 1000 (and more than 16), or more than 1024 in a row, mean a damaged file: `Automatic` keeps it in the old
     format, with a warning, and `Paged V4 Package` fails. Splats of which only the normal, area or a brush value is not finite
@@ -267,6 +277,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Fading a splat world keeps its shadow and no longer loads the world again in every frame**. Changing `opacity`,
+  `hlod_tau_px`, `lod_bias`, the render distance, frustum culling, wind or effectors of a `GaussianSplatWorld3D` submitted
+  the whole world again. The shadow was missing for as long as the value changed.
+  They also work after `max_splat_count` or `lod_enabled` was refused for lack of memory: each of them used to be refused
+  with it, and the world stopped following its node.
+- **Moving splats no longer run ahead of the scene with a separate render thread**. With
+  `rendering/driver/threads/thread_model` set to separate, as in the starter template, splat objects, worlds and effectors
+  could be drawn at the pose of the next frame, and the meshes beside them at the pose of this one. All of them show the same
+  instant now, including colours, region overrides and visibility. docs/development/known-public-alpha-limitations.md names
+  the cases that remain.
 - **A level change no longer loses the new splat world**. A `GaussianSplatWorld3D` added while another one still existed was
   never drawn, not even after the other one was gone. That hit the usual `old.queue_free()` and `add_child(new)` in one
   frame. The new world is drawn at once now if the old one is about to be freed, and otherwise as soon as it is freed, leaves

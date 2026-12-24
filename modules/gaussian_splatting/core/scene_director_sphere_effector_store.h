@@ -71,6 +71,7 @@ public:
         if (!index_ptr || *index_ptr >= sphere_effectors.size()) {
             return nullptr;
         }
+        changed = true;
         return &sphere_effectors[*index_ptr];
     }
 
@@ -82,6 +83,7 @@ public:
         p_record.registration_serial = ++sphere_effector_registration_serial;
         sphere_effector_lookup[p_record.effector_id] = sphere_effectors.size();
         sphere_effectors.push_back(p_record);
+        changed = true;
     }
     // Swap-remove the record for p_effector_id, fixing up the moved
     // record's lookup slot. Returns false when the effector is absent
@@ -98,6 +100,7 @@ public:
             sphere_effector_lookup[sphere_effectors[index].effector_id] = index;
         }
         sphere_effectors.remove_at(last_index);
+        changed = true;
         sphere_effector_lookup.erase(p_effector_id);
         return true;
     }
@@ -124,6 +127,20 @@ public:
     void clear() {
         sphere_effectors.clear();
         sphere_effector_lookup.clear();
+        changed = true;
+    }
+
+    // Asks for every effector with a scope whether its root node is still there. True if an answer changed; the caller
+    // bumps the generation.
+    bool refresh_scope_roots();
+    void note_all() { changed = true; }
+    // As InstanceStore::publish_to(). r_drawn has no lookup.
+    void publish_to(SphereEffectorStore &r_drawn) {
+        if (changed) {
+            r_drawn.sphere_effectors = sphere_effectors;
+            changed = false;
+        }
+        r_drawn.sphere_effector_generation = sphere_effector_generation;
     }
 
 private:
@@ -131,6 +148,7 @@ private:
     HashMap<ObjectID, uint32_t> sphere_effector_lookup;
     uint64_t sphere_effector_generation = 1;
     uint64_t sphere_effector_registration_serial = 0;
+    bool changed = true;
 };
 
 #endif // SCENE_DIRECTOR_SPHERE_EFFECTOR_STORE_H

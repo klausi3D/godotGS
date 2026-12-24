@@ -513,19 +513,18 @@ def _lane_declares_proof_evidence(evidence_role: Any) -> bool:
     ``proof_*`` lane is covered the day it is added (evidence-integrity practice 5:
     derive coverage, enumerate only policy).
 
-    Against ``tests/fixtures/benchmark_asset_manifest.json`` today this selects **five**
-    roles, not the three that are candidate-required:
+    Against ``tests/fixtures/benchmark_asset_manifest.json`` today this selects three roles:
 
     * ``proof_corridor_return_bootstrap`` (``open_world_corridor_proof``)
-    * ``proof_support_corridor_churn_smoke`` (``streaming_corridor``)
-    * ``proof_support_boundary_crossing_smoke`` (``city_flyover``)
     * ``proof_support_city_roam_soak_smoke`` (``long_soak``)
     * ``proof_support_integrated_composite_smoke`` (``unified_composite``)
 
-    The last two are not in ``candidate_required_lanes``, so the candidate gate never
+    None of them is in ``candidate_required_lanes``, so the candidate gate never
     reads their ``proof_status``; they are selected anyway because the claim they make
     about themselves is the same one, and a role that says "proof" should not be able to
     also say "not applicable" just because no gate is currently looking.
+    ``streaming_corridor`` and ``city_flyover`` are candidate-required and stream nothing.
+    They gave up their proof role with decision N12: the Tier A fly-through proves streaming.
 
     It deliberately does not select ``low_noise_smoke_reference`` or
     ``published_baseline`` -- those lanes make no streaming claim, so "not applicable" is
@@ -537,8 +536,8 @@ def _lane_declares_proof_evidence(evidence_role: Any) -> bool:
 def _streaming_evidence_fail_closed(result: dict[str, Any], evidence_role: Any) -> None:
     """Stop a lane that streamed nothing from reporting passing streaming evidence.
 
-    Two fields the candidate gate requires non-null are, on the two required streaming
-    lanes, non-null *structural constants* rather than measurements:
+    Two fields the candidate gate requires non-null are, on a lane that streams nothing,
+    non-null *structural constants* rather than measurements:
 
     * ``queue_pressure`` -- ``render_diagnostics_orchestrator.cpp:615-625`` writes
       ``streaming_queue_pressure_frames = 0`` in the branch taken when there is no
@@ -571,8 +570,7 @@ def _streaming_evidence_fail_closed(result: dict[str, Any], evidence_role: Any) 
     frames = proof_metrics.get("queue_pressure_frames")
 
     if not declares_proof:
-        # `static_baseline`, `instance_storm`, `integrity_sentinel` and `parity_fidelity`
-        # are candidate-required lanes that make no streaming claim and never will. The
+        # Every candidate-required lane is of this kind: they are lanes that make no streaming claim and never will. The
         # manifest requires queue_pressure non-null on EVERY required lane, so nulling it
         # here would make the gate permanently unsatisfiable rather than strict. They get
         # an explicit, honest, non-null record instead -- the same treatment proof_status

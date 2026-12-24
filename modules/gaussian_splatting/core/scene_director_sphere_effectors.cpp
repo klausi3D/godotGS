@@ -26,6 +26,22 @@
 #include "scene/3d/node_3d.h"
 #include "scene/main/node.h"
 
+bool GaussianSplatSceneDirector::SphereEffectorStore::refresh_scope_roots() {
+	bool any = false;
+	for (SphereEffectorRecord &record : sphere_effectors) {
+		if (record.scope_mode == SPHERE_EFFECTOR_SCOPE_WORLD) {
+			continue;
+		}
+		const bool alive = record.scope_root_id != ObjectID() &&
+				Object::cast_to<Node>(ObjectDB::get_instance(record.scope_root_id)) != nullptr;
+		if (record.scope_root_valid != alive) {
+			record.scope_root_valid = alive;
+			changed = any = true;
+		}
+	}
+	return any;
+}
+
 void GaussianSplatSceneDirector::_build_sorted_sphere_effector_payload(const SharedWorld &p_world,
 		LocalVector<SphereEffectorSelection> &r_out) {
 	r_out.clear();
@@ -120,7 +136,9 @@ void GaussianSplatSceneDirector::_build_sorted_sphere_effector_payload(const Sha
 		// hazard; unifying on the saturating bump closes it and makes these two
 		// sites consistent with the other four. The divergence is unreachable
 		// in practice (2^64 bumps), so it cannot be exercised by a test.
-		if (record.scope_mode != SPHERE_EFFECTOR_SCOPE_WORLD) {
+		if (record.scope_mode != SPHERE_EFFECTOR_SCOPE_WORLD && p_world.drawn) {
+			if (!record.scope_root_valid) { continue; } // As of the frame (refresh_scope_roots()), not as of now.
+		} else if (record.scope_mode != SPHERE_EFFECTOR_SCOPE_WORLD) {
 			const bool scope_alive = record.scope_root_id != ObjectID() &&
 					Object::cast_to<Node>(ObjectDB::get_instance(record.scope_root_id)) != nullptr;
 			if (!scope_alive) {
