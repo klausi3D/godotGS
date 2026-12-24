@@ -83,6 +83,8 @@ Error build_package(const String &p_source, const String &p_package, bool p_gsq,
 
 // Island ids in a world's PLY side data make the builder cut those splats out into separate world files.
 bool has_island_marks(const Dictionary &p_metadata);
+// Takes these ids out, so the builder keeps the splats in the world. Returns how many splats were marked.
+uint32_t remove_island_marks(Dictionary &r_metadata);
 
 #ifdef TESTS_ENABLED
 // The free disk space that write_plain() sees. A negative value asks the drive.

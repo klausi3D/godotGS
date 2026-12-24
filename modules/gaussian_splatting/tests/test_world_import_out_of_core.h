@@ -24,6 +24,7 @@
 
 #include <atomic>
 #include <cstring>
+#include <memory>
 #include <thread>
 #include <vector>
 
@@ -719,7 +720,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import names every source
 		IMPORT_NEED(write_plain(splats, dir.input, true, noted));
 		refused(ERR_UNAVAILABLE, "paged_v4_metadata_not_carried: note");
 	}
-	SUBCASE("islands: refused") {
+	SUBCASE("islands in a GSQ source that is too large to be stored exactly: refused") {
+		const GsqStaysGsq gsq_stays_gsq;
 		PackedInt32Array ids;
 		ids.resize_initialized(3000);
 		ids.set(7, 1);
@@ -727,10 +729,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import names every source
 		side["fields"] = 4;
 		side["island_ids"] = ids;
 		metadata["gs_ply_semantics"] = side;
-		bool gsq = false;
-		SUBCASE("uncompressed") {}
-		SUBCASE("GSQ") { gsq = true; }
-		IMPORT_NEED(write_plain(splats, dir.input, gsq, metadata));
+		IMPORT_NEED(write_plain(splats, dir.input, true, metadata));
 		refused(ERR_UNAVAILABLE, "paged_v4_islands_unsupported");
 	}
 	SUBCASE("in place: refused") {
@@ -921,13 +920,16 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a source that cannot become a pack
 	Dictionary metadata = regions_only();
 	String reason, remedy;
 	bool gsq = false, bakes = true;
+	std::unique_ptr<GsqStaysGsq> gsq_stays_gsq;
 	SUBCASE("GSQ with metadata the builder does not forward") {
 		gsq = true;
 		metadata["note"] = "kept";
 		reason = "paged_v4_metadata_not_carried: note";
 		remedy = "Remove them from the source";
 	}
-	SUBCASE("islands") {
+	SUBCASE("islands in a GSQ source that is too large to be stored exactly") {
+		gsq = true;
+		gsq_stays_gsq = std::make_unique<GsqStaysGsq>();
 		PackedInt32Array ids;
 		ids.resize_initialized(20000);
 		ids.set(7, 1);
@@ -937,7 +939,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a source that cannot become a pack
 		metadata["gs_ply_semantics"] = side;
 		reason = "paged_v4_islands_unsupported";
 		remedy = "island_output_dir";
-		bakes = false; // the bake refuses island ids as well, so version 7 copied the world without a tree
 	}
 	SUBCASE("a splat too far away for the tree's cells") {
 		splats.gaussians[7].position.x = 1e30f;
@@ -1094,6 +1095,103 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import of a source too large for m
 
 // Metadata that the out-of-core builder drops keeps a source in memory. The refusal has to name the keys, also when they came
 // to light only in the file that was written again.
+// PLY side data can mark splats as islands. The builder cuts those out into files of their own, which an import cannot ship.
+// They stay in the world; only the marks are left in the source.
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import keeps the splats of islands in the package and says that the marks stay in the source") {
+	Dir dir;
+	IMPORT_NEED(dir.make());
+	const String output = dir.dir.path_join("out.gsplatworld");
+	Splats splats = make_splats(20000, true);
+	Dictionary metadata = regions_only(), side;
+	int64_t fields = 4, in_memory_bytes = -1;
+	uint32_t dropped = 0;
+	bool gsq = false, tree = false, compressed = false, note = false;
+	SUBCASE("in memory") {}
+	SUBCASE("out of core") { in_memory_bytes = 0; }
+	SUBCASE("compressed") { compressed = true; }
+	SUBCASE("with a tree") { tree = true; }
+	SUBCASE("GSQ") { gsq = true; }
+	SUBCASE("with metadata that only the build in memory keeps") { note = true; }
+	SUBCASE("with a splat that is not finite") {
+		splats.gaussians[3].scale.x = NAN; // before the marks, so they would move on by one
+		dropped = 1;
+	}
+	SUBCASE("with regions from the same side data") {
+		fields = 5;
+		for (uint32_t i = 0; i < 20000; i += 2) {
+			splats.gaussians[i].semantic = gaussian_pack_semantic(1, 0);
+		}
+	}
+	PackedInt32Array ids;
+	ids.resize_initialized(20000);
+	for (int i = 0; i < 6000; ++i) { // two islands, a third of the world
+		ids.set(7000 + i, 1 + i / 3000);
+	}
+	side["fields"] = fields;
+	side["island_ids"] = ids;
+	metadata["gs_ply_semantics"] = side;
+	if (note) {
+		metadata["note"] = "kept";
+	}
+	IMPORT_NEED(write_plain(splats, dir.input, gsq, metadata));
+	if (compressed || tree) {
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		Error error = FAILED;
+		Ref<GaussianSplatWorld> world = loader.load_resident(dir.input, &error);
+		IMPORT_NEED(world.is_valid());
+		if (tree) { // the bake refuses the marks, so they come after it
+			world->set_metadata(regions_only());
+			IMPORT_NEED(world->bake_hlod() == OK);
+			world->set_metadata(metadata);
+		}
+		Saver saver;
+		IMPORT_NEED(saver.save_with_payload_mode(world, dir.input, compressed ? Saver::SAVE_PAYLOAD_RESIDENT_COMPRESSED : Saver::SAVE_PAYLOAD_STREAMABLE_UNCOMPRESSED) == OK);
+	}
+	const String before = FileAccess::get_sha256(dir.input);
+	std::vector<Record> expected, stored;
+	IMPORT_NEED(loaded_records(dir.input, expected));
+	if (dropped > 0) {
+		expected.clear();
+		for (uint32_t i = 0; i < 20000; ++i) {
+			if (i != 3) {
+				expected.emplace_back();
+				expected.back().set(splats.gaussians[i], splats.sh.ptr() + size_t(i) * 12, 12);
+			}
+		}
+		std::sort(expected.begin(), expected.end());
+	}
+	ResourceImporterGSplatWorld::set_in_memory_payload_bytes_for_test(in_memory_bytes);
+	Dictionary md;
+	String warnings;
+	Error error = FAILED;
+	{
+		ImportWarnings heard;
+		error = import_paged(dir.input, output, &md);
+		warnings = heard.all;
+	}
+	ResourceImporterGSplatWorld::set_in_memory_payload_bytes_for_test(-1);
+	CHECK(error == OK);
+	IMPORT_NEED(error == OK);
+	CHECK_MESSAGE(String(md.get("output_format", "")) == "paged_v4", warnings);
+	CHECK(int64_t(md.get("splat_count", 0)) == 20000 - dropped);
+	CHECK(int64_t(md.get("paged_v4_island_splats", -1)) == 6000);
+	const bool written_again = gsq || in_memory_bytes == 0; // only for the out-of-core builder, which would cut the islands out
+	CHECK(String(md.get("paged_v4_builder", "")) == (in_memory_bytes == 0 ? "out_of_core" : "in_memory"));
+	CHECK((String(md.get("paged_v4_rewritten_reason", "")) == "paged_v4_islands_unsupported") == written_again);
+	CHECK(int64_t(md.get("paged_v4_dropped_splats", -1)) == dropped);
+	CHECK_MESSAGE((warnings.contains("6000 of the 20000 splats") && warnings.contains("marked as islands") && warnings.contains("stay in the source file") && warnings.contains("island_output_dir")), warnings);
+	GaussianSplatHlodPagedSource::Info info;
+	Dictionary kept;
+	IMPORT_NEED(package_records(output, stored, info, kept));
+	CHECK(same_splats(expected, stored));
+	CHECK_FALSE(Dictionary(kept.get("gs_ply_semantics", Dictionary())).has("island_ids"));
+	CHECK(Array(kept.get("regions", Array())).size() == 2);
+	CHECK(kept.has("note") == note);
+	CHECK(route_takes(load_world(output)));
+	CHECK(FileAccess::get_sha256(dir.input) == before);
+	CHECK(names(dir.dir) == PackedStringArray({ "input.gsplatworld", "out.gsplatworld", "scratch" })); // no island files
+}
+
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import of an old source too large for memory names the metadata that keeps it there") {
 	Dir dir;
 	IMPORT_NEED(dir.make());
@@ -1436,26 +1534,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] an import that cannot finish the w
 		warnings = heard.all;
 		CHECK_MESSAGE(disk.calls > 0, "nobody asked for the free space");
 		CHECK_MESSAGE((warnings.contains("disk") && warnings.contains("Free the space")), warnings);
-	}
-	SUBCASE("the source is compressed and has islands") {
-		ResourceFormatLoaderGaussianSplatWorld loader;
-		Error error = FAILED;
-		Ref<GaussianSplatWorld> world = loader.load_resident(dir.input, &error);
-		IMPORT_NEED(world.is_valid());
-		PackedInt32Array ids;
-		ids.resize_initialized(3000);
-		ids.set(5, 1);
-		Dictionary side, metadata = world->get_metadata();
-		side["fields"] = 4;
-		side["island_ids"] = ids;
-		metadata["gs_ply_semantics"] = side;
-		world->set_metadata(metadata);
-		Saver saver;
-		IMPORT_NEED(saver.save_with_payload_mode(world, dir.input, Saver::SAVE_PAYLOAD_RESIDENT_COMPRESSED) == OK);
-		ImportWarnings heard;
-		CHECK(import_paged(dir.input, output, &md) == OK);
-		warnings = heard.all;
-		CHECK_MESSAGE((warnings.contains("did not help (paged_v4_islands_unsupported)") && warnings.contains("island_output_dir")), warnings);
 	}
 	SUBCASE("another build is running") {
 		const String other = dir.scratch.path_join("other.gsplatworld");

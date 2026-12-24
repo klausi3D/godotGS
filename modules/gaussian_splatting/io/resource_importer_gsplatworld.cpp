@@ -411,6 +411,7 @@ struct PagedBuild {
 	bool out_of_core = false;
 	String in_core_reason; // why the in-memory builder was chosen
 	String lost_keys; // source metadata the out-of-core builder would drop
+	uint32_t island_splats = 0; // marked as islands; they are in the package, without the marks
 	Error rewritten_error = OK; // of a source that was written again without success; the reason has its cause in brackets
 	String tree_sha;
 	Dictionary limits;
@@ -512,6 +513,11 @@ static Error _admit_in_memory(const GSplatWorldHeaderInfo &p_info, String &r_rea
 	return OK;
 }
 
+// Whether a GSQ source is stored exactly. The builder always uses the default parameters, so one with finer ones is, at any size.
+static bool _gsq_stored_exactly(const GSplatWorldHeaderInfo &p_info) {
+	return p_info.finer_than_gsq_defaults || gs_world_rewrite::exact_package_bytes(p_info.splat_count, _source_splat_bytes(p_info)) <= paged_lossless_gsq_bytes;
+}
+
 // Chooses the builder. An error means that neither can write this source, or not without losing something.
 static Error _plan_paged_build(const String &p_source_file, const GSplatWorldHeaderInfo &p_info, PagedBuild &r_build, String &r_reason) {
 	if (p_info.has_hlod) {
@@ -550,18 +556,17 @@ static Error _plan_paged_build(const String &p_source_file, const GSplatWorldHea
 		r_build.limits.clear();
 		return _admit_in_memory(p_info, r_reason);
 	}
-	if (gs_world_rewrite::has_island_marks(metadata)) { // An import has one output, so the cut-out files would be lost.
-		r_reason = "paged_v4_islands_unsupported";
-		return ERR_UNAVAILABLE;
-	}
 	if (!p_info.paged_chunks && uint64_t(p_info.splat_count) * _source_splat_bytes(p_info) <= paged_in_memory_payload_bytes) {
 		r_build.in_core_reason = "small_source";
 		r_build.limits.clear();
 		return OK;
 	}
+	if (gs_world_rewrite::has_island_marks(metadata)) { // The builder would cut them out into files. An import has one output.
+		r_reason = "paged_v4_islands_unsupported";
+		return ERR_UNAVAILABLE;
+	}
 	if (p_info.paged_chunks) {
-		// The builder always uses the default parameters, so a source with finer ones is stored exactly at any size.
-		r_build.gsq = !p_info.finer_than_gsq_defaults && gs_world_rewrite::exact_package_bytes(p_info.splat_count, _source_splat_bytes(p_info)) > paged_lossless_gsq_bytes;
+		r_build.gsq = !_gsq_stored_exactly(p_info);
 		r_build.codec_reason = p_info.finer_than_gsq_defaults ? "source_finer_than_gsq_defaults"
 				: r_build.gsq                             ? "gsq_source_over_lossless_limit"
 														  : "gsq_source_within_lossless_limit";
@@ -585,7 +590,7 @@ static Error _build_paged_out_of_core(const String &p_source_file, const String 
 // runtime snapshot the writer captures (charged against GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT) next to the
 // resident world.
 static Error _build_paged_in_core(const String &p_source_file, const String &p_staged_file, const GSplatWorldHeaderInfo &p_info,
-		String &r_reason) {
+		PagedBuild &r_build, String &r_reason) {
 	ResourceFormatLoaderGaussianSplatWorld loader;
 	Error err = OK;
 	Ref<GaussianSplatWorld> world = loader.load_resident(p_source_file, &err);
@@ -601,6 +606,19 @@ static Error _build_paged_in_core(const String &p_source_file, const String &p_s
 			r_reason = "paged_v4_instanced_tree_unsupported";
 			return ERR_UNAVAILABLE;
 		}
+	}
+	Dictionary metadata = world->get_metadata();
+	r_build.island_splats = gs_world_rewrite::remove_island_marks(metadata);
+	if (r_build.island_splats > 0u) {
+		const Ref<GaussianData> data = world->get_gaussian_data();
+		if (data.is_valid() && data->has_meta("gs_ply_semantics")) { // the bake reads this copy first
+			if (metadata.has("gs_ply_semantics")) {
+				data->set_meta("gs_ply_semantics", metadata["gs_ply_semantics"]);
+			} else {
+				data->remove_meta("gs_ply_semantics");
+			}
+		}
+		world->set_metadata(metadata);
 	}
 	if (!p_info.has_hlod || !world->has_hlod_tree()) {
 		err = world->bake_hlod();
@@ -658,7 +676,7 @@ static Error _build_and_publish(const String &p_source_file, const String &p_des
 		const gs_world_rewrite::StagingDir &p_staging, PagedBuild &r_build, String &r_reason) {
 	const String staged_file = p_staging.path.path_join("w.gsplatworld");
 	Error err = r_build.out_of_core ? _build_paged_out_of_core(p_source_file, staged_file, r_build, r_reason)
-							  : _build_paged_in_core(p_source_file, staged_file, p_info, r_reason);
+							  : _build_paged_in_core(p_source_file, staged_file, p_info, r_build, r_reason);
 	if (err != OK) {
 		return err;
 	}
@@ -696,6 +714,7 @@ static Error _write_paged_world_copy(const String &p_source_file, const String &
 // loaded whole first, as every import of it does, so its size is not bounded here.
 struct RewrittenSource {
 	gs_world_rewrite::Report report;
+	uint32_t island_splats = 0; // as in PagedBuild
 	String reason; // why the source was not taken as it is
 };
 
@@ -715,6 +734,7 @@ static Error _rewrite_source_as_read(const String &p_source_file, const String &
 	}
 	gs_world_rewrite::Options options;
 	options.metadata = world->get_metadata();
+	r_rewritten.island_splats = gs_world_rewrite::remove_island_marks(options.metadata);
 	options.only_if_changed = p_needs_change;
 	options.in_spatial_order = p_has_tree;
 	return gs_world_rewrite::write_plain(world, p_rewritten_file, options, r_rewritten.report, r_reason);
@@ -724,7 +744,14 @@ static Error _rewrite_source_as_read(const String &p_source_file, const String &
 static bool _rewrite_may_help(const GSplatWorldHeaderInfo &p_info, const PagedBuild &p_build, Error p_error, const String &p_reason,
 		bool &r_needs_change) {
 	if (p_info.paged_chunks) {
-		return false; // GSQ holds finite values only, and the builder reads it at any size.
+		// GSQ holds finite values only, and the builder reads it at any size. Its islands are left: written again, the source is a
+		// plain one, whose package is exact.
+		r_needs_change = false;
+		return p_reason == "paged_v4_islands_unsupported" && _gsq_stored_exactly(p_info);
+	}
+	if (p_reason == "paged_v4_islands_unsupported") {
+		r_needs_change = false;
+		return true;
 	}
 	if (p_reason.contains("hlod_cpu_admission_limit") || p_reason.contains("hlod_cpu_chunk_limit")) {
 		r_needs_change = false;
@@ -1087,6 +1114,13 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 						   "out of the imported world. The source file is unchanged.",
 				rewritten.report.dropped, rewritten.report.splats, p_source_file, rewritten.report.dropped_text()));
 	}
+	const uint32_t island_splats = paged_build.island_splats + rewritten.island_splats; // removed in memory or while writing again
+	if (write_paged && island_splats > 0u) {
+		WARN_PRINT(vformat("GaussianSplatWorld importer: %d of the %d splats in %s are marked as islands. The imported world has these splats, but not the "
+						   "marks: they stay in the source file. To cut the islands out into files of their own, build the source with "
+						   "GaussianSplatHlodAutoTree.build() and its island_output_dir option.",
+				island_splats, header_info.splat_count, p_source_file));
+	}
 	if (rewritten.report.repaired > 0u) {
 		WARN_PRINT(vformat("GaussianSplatWorld importer: %d splats in %s have a normal, area or brush value that is not a finite number. The imported "
 						   "world has zero there, as the renderer takes it. The source file is unchanged.",
@@ -1196,6 +1230,7 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 			import_metadata[StringName("paged_v4_tree_sha")] = paged_build.tree_sha;
 			// Why the source was written again as a plain world before the build, and the splats that were left out then.
 			import_metadata[StringName("paged_v4_rewritten_reason")] = rewritten.reason;
+			import_metadata[StringName("paged_v4_island_splats")] = int64_t(island_splats);
 			import_metadata[StringName("paged_v4_repaired_splats")] = int64_t(rewritten.report.repaired);
 			import_metadata[StringName("paged_v4_dropped_splats")] = int64_t(rewritten.report.dropped);
 			import_metadata[StringName("paged_v4_first_dropped_splats")] = rewritten.report.first_dropped;

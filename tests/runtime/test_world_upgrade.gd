@@ -4,7 +4,8 @@ extends SceneTree
 #
 # Up to format version 7 the world importer wrote a streamable copy of every world. Version 8 writes a paged package and
 # imports every world again when the project is opened. Some sources cannot become a package. Such a world has to stay in the
-# project, load in its scenes and draw.
+# project, load in its scenes and draw. All three worlds of this project become packages by now; what happens to one that
+# cannot is checked in test_world_import_out_of_core.h ("a source that cannot become a package keeps the old format").
 #
 # tests/fixtures/world_upgrade_v7/ holds a project that a version 7 editor made and imported, with its file cache and its file
 # times (capture_world_upgrade.py). The scenario unpacks it, opens it with this binary as an editor and then draws every
@@ -22,7 +23,7 @@ const WAIT_MSEC := 20_000
 # What the new version does with a world, what its one message has to say, and the colour the world draws in.
 const WORLDS := {
 	"plain.gsplatworld": {"paged": true, "splats": 300, "says": [], "color": 2},
-	"islands.gsplatworld": {"paged": false, "splats": 300, "says": ["paged_v4_islands_unsupported", "Streamable Copy"], "color": 0},
+	"islands.gsplatworld": {"paged": true, "splats": 300, "says": ["1 of the 300 splats", "marked as islands"], "color": 0},
 	"not_finite.gsplatworld": {"paged": true, "splats": 299, "says": ["1 of the 300 splats", "not finite numbers"], "color": 1},
 }
 
