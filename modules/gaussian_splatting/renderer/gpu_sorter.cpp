@@ -66,6 +66,8 @@
 #include "resource_owner_mismatch_contract.h"
 #include "core/error/error_macros.h"
 #include "core/io/resource_loader.h"
+#include "core/object/callable_method_pointer.h"
+#include "core/os/mutex.h"
 #include "core/os/os.h"
 #include "servers/rendering/rendering_device.h"
 
@@ -78,6 +80,9 @@ using GaussianSplatting::PassColors;
 using GaussianSplatting::ScopedGpuMarker;
 using GaussianSplatting::ScopedGpuMarkerEx;
 #include <algorithm>
+#include <initializer_list>
+#include <iterator>
+#include <utility>
 #include <cstdint>
 
 #ifndef VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT
@@ -394,7 +399,195 @@ RadixSort::ScopedDeviceLimitsForTesting::~ScopedDeviceLimitsForTesting() {
     radix_test_shared_memory.store(previous_shared_memory);
     radix_test_count_x.store(previous_count_x);
 }
+
+static std::atomic<bool> radix_test_force_legacy{ false };
+
+RadixSort::ScopedLegacyKernelsForTesting::ScopedLegacyKernelsForTesting() :
+        previous(radix_test_force_legacy.exchange(true)) {
+}
+
+RadixSort::ScopedLegacyKernelsForTesting::~ScopedLegacyKernelsForTesting() {
+    radix_test_force_legacy.store(previous);
+}
+
+static std::atomic<bool> radix_test_force_serial_scatter{ false };
+static std::atomic<bool> radix_test_probe_override{ false };
+static std::atomic<uint32_t> radix_test_probe_subgroups{ 0 };
+static std::atomic<uint32_t> radix_test_probe_subgroup_size{ 0 };
+static std::atomic<uint32_t> radix_block_probe_dispatches{ 0 };
+static std::atomic<bool> radix_test_probe_drop_answer{ false };
+static std::atomic<uint32_t> radix_test_probe_deadline_ms{ 0 };
+static std::atomic<uint32_t> radix_test_probe_deadline_sorts{ 0 };
+
+RadixSort::ScopedSerialScatterForTesting::ScopedSerialScatterForTesting() :
+        previous(radix_test_force_serial_scatter.exchange(true)) {
+}
+
+RadixSort::ScopedSerialScatterForTesting::~ScopedSerialScatterForTesting() {
+    radix_test_force_serial_scatter.store(previous);
+}
+
+RadixSort::ScopedBlockProbeResultForTesting::ScopedBlockProbeResultForTesting(uint32_t p_num_subgroups, uint32_t p_subgroup_size) :
+        previous_override(radix_test_probe_override.exchange(true)),
+        previous_subgroups(radix_test_probe_subgroups.exchange(p_num_subgroups)),
+        previous_subgroup_size(radix_test_probe_subgroup_size.exchange(p_subgroup_size)) {
+}
+
+RadixSort::ScopedBlockProbeResultForTesting::~ScopedBlockProbeResultForTesting() {
+    radix_test_probe_override.store(previous_override);
+    radix_test_probe_subgroups.store(previous_subgroups);
+    radix_test_probe_subgroup_size.store(previous_subgroup_size);
+}
+
+uint32_t RadixSort::get_block_probe_dispatches_for_testing() {
+    return radix_block_probe_dispatches.load();
+}
+
+RadixSort::ScopedBlockProbeDropAnswerForTesting::ScopedBlockProbeDropAnswerForTesting() :
+        previous(radix_test_probe_drop_answer.exchange(true)) {
+}
+
+RadixSort::ScopedBlockProbeDropAnswerForTesting::~ScopedBlockProbeDropAnswerForTesting() {
+    radix_test_probe_drop_answer.store(previous);
+}
+
+RadixSort::ScopedBlockProbeDeadlineForTesting::ScopedBlockProbeDeadlineForTesting(uint32_t p_deadline_ms, uint32_t p_deadline_sorts) :
+        previous(radix_test_probe_deadline_ms.exchange(p_deadline_ms)),
+        previous_sorts(radix_test_probe_deadline_sorts.exchange(p_deadline_sorts)) {
+}
+
+RadixSort::ScopedBlockProbeDeadlineForTesting::~ScopedBlockProbeDeadlineForTesting() {
+    radix_test_probe_deadline_ms.store(previous);
+    radix_test_probe_deadline_sorts.store(previous_sorts);
+}
 #endif
+
+static bool _radix_force_serial_scatter() {
+#ifdef TESTS_ENABLED
+    return radix_test_force_serial_scatter.load();
+#else
+    return false;
+#endif
+}
+
+// Review of #1814: the block scatter pipeline's subgroup layout, probed once per device and scatter source. Keyed by
+// RenderingDevice::get_device_instance_id(): a lost device's successor has a new id, so its result never carries over.
+// The probe is read asynchronously (buffer_get_data_async; a synchronous readback drains every frame in flight). The
+// entry, not the sorter, carries the probe in flight: the callback holds only the device id and source hash, so it is
+// safe after the sorter that dispatched the probe was freed, and a sorter built meanwhile waits on the same entry.
+enum RadixBlockProbeState : uint8_t {
+    RADIX_BLOCK_PROBE_PENDING,
+    RADIX_BLOCK_PROBE_ANSWERED,
+    RADIX_BLOCK_PROBE_FAILED,
+};
+struct RadixBlockProbeEntry {
+    uint64_t device_id = 0;
+    uint32_t source_hash = 0;
+    uint32_t num_subgroups = 0;
+    uint32_t subgroup_size = 0;
+    RadixBlockProbeState state = RADIX_BLOCK_PROBE_PENDING;
+    String reason; // FAILED: why the legacy kernels stay
+    uint64_t submitted_usec = 0;
+    uint32_t sorts_waited = 0; // sorts that ran the legacy kernels while this probe was pending
+};
+static Mutex radix_block_probe_mutex;
+static LocalVector<RadixBlockProbeEntry> radix_block_probe_cache;
+static constexpr uint32_t kRadixBlockProbeCacheMax = 8u;
+// No answer counts as a failure only when both bounds have passed: the time, and the sorts that ran meanwhile (about one
+// per frame). The answer lands when the probe's frame retires, a few frames after it; a load that blocks the main thread
+// for longer than the time bound draws no frames and runs no sorts, so it does not fail the probe.
+static constexpr uint32_t kRadixBlockProbeDeadlineMs = 10000u;
+static constexpr uint32_t kRadixBlockProbeDeadlineSorts = 120u;
+static constexpr uint32_t kRadixBlockProbeUnwritten = 0xFFFFFFFFu; // a sentinel no device reports
+
+static uint32_t _radix_block_probe_deadline_ms() {
+#ifdef TESTS_ENABLED
+    const uint32_t test_deadline = radix_test_probe_deadline_ms.load();
+    if (test_deadline != 0u) {
+        return test_deadline;
+    }
+#endif
+    return kRadixBlockProbeDeadlineMs;
+}
+
+static uint32_t _radix_block_probe_deadline_sorts() {
+#ifdef TESTS_ENABLED
+    const uint32_t test_sorts = radix_test_probe_deadline_sorts.load();
+    if (test_sorts != 0u) {
+        return test_sorts;
+    }
+#endif
+    return kRadixBlockProbeDeadlineSorts;
+}
+
+// Runs when the readback lands (RenderingDevice frame processing). Fail closed: a wrong size or the sentinel keeps the
+// legacy kernels for this device and source, with the reason logged once.
+static void _radix_block_probe_answer(const Vector<uint8_t> &p_data, uint64_t p_device_id, uint32_t p_source_hash) {
+#ifdef TESTS_ENABLED
+    if (radix_test_probe_drop_answer.load()) {
+        return;
+    }
+#endif
+    MutexLock lock(radix_block_probe_mutex);
+    for (RadixBlockProbeEntry &entry : radix_block_probe_cache) {
+        if (entry.device_id != p_device_id || entry.source_hash != p_source_hash || entry.state != RADIX_BLOCK_PROBE_PENDING) {
+            continue;
+        }
+        uint32_t layout[2] = { kRadixBlockProbeUnwritten, kRadixBlockProbeUnwritten };
+        if (p_data.size() != int(sizeof(layout))) {
+            entry.state = RADIX_BLOCK_PROBE_FAILED;
+            entry.reason = vformat("scatter layout probe: readback returned %d bytes", p_data.size());
+        } else {
+            memcpy(layout, p_data.ptr(), sizeof(layout));
+            if (layout[0] == kRadixBlockProbeUnwritten || layout[1] == kRadixBlockProbeUnwritten) {
+                entry.state = RADIX_BLOCK_PROBE_FAILED;
+                entry.reason = "scatter layout probe: the probe did not write";
+            } else {
+                entry.state = RADIX_BLOCK_PROBE_ANSWERED;
+                entry.num_subgroups = layout[0];
+                entry.subgroup_size = layout[1];
+            }
+        }
+        const String layout_reason = entry.state == RADIX_BLOCK_PROBE_ANSWERED
+                ? gs_radix_block_sort::subgroup_layout_reason(entry.num_subgroups, entry.subgroup_size)
+                : entry.reason;
+        if (layout_reason.is_empty()) {
+            GS_LOG_INFO_DEFAULT(vformat("RadixSort: scatter layout %d x %d probed; the block path runs from the next sort",
+                    entry.num_subgroups, entry.subgroup_size));
+        } else {
+            GS_LOG_WARN_DEFAULT(vformat("RadixSort: legacy kernels for 64-bit keys (%s)", layout_reason));
+        }
+        return;
+    }
+}
+
+#ifdef TESTS_ENABLED
+void RadixSort::reset_block_probe_cache_for_testing() {
+    MutexLock lock(radix_block_probe_mutex);
+    radix_block_probe_cache.clear();
+}
+
+int RadixSort::get_block_probe_state_for_testing(RenderingDevice *p_rd) {
+    ERR_FAIL_NULL_V(p_rd, -1);
+    const uint64_t device_id = p_rd->get_device_instance_id();
+    const uint32_t source_hash = gs_radix_block_sort::kernel_source(gs_radix_block_sort::KERNEL_SCATTER, false).hash();
+    MutexLock lock(radix_block_probe_mutex);
+    for (const RadixBlockProbeEntry &entry : radix_block_probe_cache) {
+        if (entry.device_id == device_id && entry.source_hash == source_hash) {
+            return int(entry.state);
+        }
+    }
+    return -1;
+}
+#endif
+
+static bool _radix_force_legacy_kernels() {
+#ifdef TESTS_ENABLED
+    return radix_test_force_legacy.load();
+#else
+    return false;
+#endif
+}
 
 static ComputeCapabilityProbe _probe_radix_compute_capabilities(RenderingDevice *p_rd) {
     ComputeCapabilityProbe probe = _probe_compute_capabilities(p_rd);
@@ -546,6 +739,7 @@ void SortingMetricsCollector::record_sort(uint32_t element_count, float time_ms,
     metrics.last_pass_count = pass_count;
     metrics.last_sort_indirect = indirect;
     metrics.last_sort_async = sort_async;
+    metrics.last_sort_block_path = false; // RadixSort sets it after a block-path sort
     metrics.total_sorts++;
     if (key_bits == 32) {
         metrics.total_32bit_sorts++;
@@ -1365,6 +1559,198 @@ RadixSort::~RadixSort() {
 
 void RadixSort::_bind_methods() {
     // Bind methods for GDScript if needed
+}
+
+String RadixSort::_probe_block_scatter_layout(RenderingDevice *p_rd, bool p_force_serial_scatter) {
+    using namespace gs_radix_block_sort;
+    block_probe_subgroups = 0;
+    block_probe_subgroup_size = 0;
+    block_probe_pending = false;
+    block_probe_pending_reason = String();
+#ifdef TESTS_ENABLED
+    if (radix_test_probe_override.load()) {
+        block_probe_subgroups = radix_test_probe_subgroups.load();
+        block_probe_subgroup_size = radix_test_probe_subgroup_size.load();
+        return subgroup_layout_reason(block_probe_subgroups, block_probe_subgroup_size);
+    }
+#endif
+    const uint64_t device_id = p_rd->get_device_instance_id();
+    const uint32_t source_hash = kernel_source(KERNEL_SCATTER, p_force_serial_scatter).hash();
+    block_probe_device_id = device_id;
+    block_probe_source_hash = source_hash;
+    {
+        MutexLock lock(radix_block_probe_mutex);
+        for (const RadixBlockProbeEntry &entry : radix_block_probe_cache) {
+            if (entry.device_id != device_id || entry.source_hash != source_hash) {
+                continue;
+            }
+            if (entry.state == RADIX_BLOCK_PROBE_ANSWERED) {
+                block_probe_subgroups = entry.num_subgroups;
+                block_probe_subgroup_size = entry.subgroup_size;
+                return subgroup_layout_reason(block_probe_subgroups, block_probe_subgroup_size);
+            }
+            if (entry.state == RADIX_BLOCK_PROBE_FAILED) {
+                return entry.reason;
+            }
+            // A probe for this device is in flight: wait for its answer, never dispatch a second one.
+            block_probe_pending = true;
+            block_probe_pending_reason = "scatter layout probe pending";
+            return String();
+        }
+    }
+    // Fail closed: a sentinel no device reports, so an unwritten buffer is no answer. A failure before the dispatch keeps
+    // the legacy kernels and is not cached (the next build probes again). compute_list_begin refuses an open list and a
+    // foreign thread.
+    const uint32_t sentinel[2] = { kRadixBlockProbeUnwritten, kRadixBlockProbeUnwritten };
+    if (p_rd->buffer_update(block_sort.digit_offsets, 0, sizeof(sentinel), sentinel) != OK) {
+        return "scatter layout probe: sentinel write failed";
+    }
+    Vector<RD::Uniform> uniforms;
+    const std::pair<int, RID> bindings[] = { { 0, bin_counts_buffer }, { 1, temp_keys_buffer }, { 2, histogram_buffer },
+        { 3, temp_values_buffer }, { 4, bin_prefix_buffer }, { 8, block_sort.digit_offsets } };
+    for (const std::pair<int, RID> &binding : bindings) {
+        uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, binding.first, binding.second));
+    }
+    const RID set = p_rd->uniform_set_create(uniforms, block_sort.shader[KERNEL_SCATTER], 0);
+    if (!set.is_valid()) {
+        return "scatter layout probe: uniform set failed";
+    }
+    const RD::ComputeListID list = p_rd->compute_list_begin();
+    if (list == RD::INVALID_ID) {
+        p_rd->free(set);
+        return "scatter layout probe: no compute list (one is open, or not the render thread)";
+    }
+    PushConstants push;
+    push.pad0 = 1u; // probe mode
+    p_rd->compute_list_bind_compute_pipeline(list, block_sort.pipeline[KERNEL_SCATTER]);
+    p_rd->compute_list_bind_uniform_set(list, set, 0);
+    p_rd->compute_list_set_push_constant(list, &push, sizeof(push));
+    p_rd->compute_list_dispatch(list, 1, 1, 1);
+    p_rd->compute_list_end();
+    // The copy is recorded behind the dispatch; RenderingDevice keeps the buffers it reads until the frame retires,
+    // so freeing this sorter (or its set) before the answer lands is safe.
+    const Error readback = p_rd->buffer_get_data_async(block_sort.digit_offsets,
+            callable_mp_static(&_radix_block_probe_answer).bind(device_id, source_hash), 0, sizeof(sentinel));
+    p_rd->free(set);
+#ifdef TESTS_ENABLED
+    radix_block_probe_dispatches.fetch_add(1u);
+#endif
+    if (readback != OK) {
+        return "scatter layout probe: asynchronous readback refused";
+    }
+    {
+        MutexLock lock(radix_block_probe_mutex);
+        if (radix_block_probe_cache.size() >= kRadixBlockProbeCacheMax) {
+            radix_block_probe_cache.remove_at(0);
+        }
+        RadixBlockProbeEntry entry;
+        entry.device_id = device_id;
+        entry.source_hash = source_hash;
+        entry.state = RADIX_BLOCK_PROBE_PENDING;
+        entry.submitted_usec = OS::get_singleton()->get_ticks_usec();
+        radix_block_probe_cache.push_back(entry);
+    }
+    // No submit and no wait here: the probe runs with the device's next submission (the main device's frame; on a local
+    // device the next sort's submit), and the answer lands when that work retires. The build never waits for the GPU.
+    block_probe_pending = true;
+    block_probe_pending_reason = "scatter layout probe pending";
+    return String();
+}
+
+void RadixSort::_poll_block_probe(bool p_from_sort) const {
+    if (!block_probe_pending) {
+        return;
+    }
+    MutexLock lock(radix_block_probe_mutex);
+    for (RadixBlockProbeEntry &entry : radix_block_probe_cache) {
+        if (entry.device_id != block_probe_device_id || entry.source_hash != block_probe_source_hash) {
+            continue;
+        }
+        if (entry.state == RADIX_BLOCK_PROBE_PENDING) {
+            if (p_from_sort) {
+                ++entry.sorts_waited;
+            }
+            const uint64_t waited_ms = (OS::get_singleton()->get_ticks_usec() - entry.submitted_usec) / 1000u;
+            if (waited_ms < _radix_block_probe_deadline_ms() || entry.sorts_waited < _radix_block_probe_deadline_sorts()) {
+                return;
+            }
+            entry.state = RADIX_BLOCK_PROBE_FAILED;
+            entry.reason = vformat("scatter layout probe: no answer within %d ms and %d sorts", _radix_block_probe_deadline_ms(),
+                    entry.sorts_waited);
+            GS_LOG_WARN_DEFAULT(vformat("RadixSort: legacy kernels for 64-bit keys (%s)", entry.reason));
+        }
+        block_probe_pending = false;
+        block_probe_pending_reason = String();
+        if (entry.state == RADIX_BLOCK_PROBE_ANSWERED) {
+            block_probe_subgroups = entry.num_subgroups;
+            block_probe_subgroup_size = entry.subgroup_size;
+            block_probe_pending_reason = gs_radix_block_sort::subgroup_layout_reason(entry.num_subgroups, entry.subgroup_size);
+        } else {
+            block_probe_pending_reason = entry.reason;
+        }
+        return;
+    }
+    // The entry left the bounded cache (more devices than it holds) before it answered: fail closed for this sorter.
+    block_probe_pending = false;
+    block_probe_pending_reason = "scatter layout probe: entry evicted before it answered";
+}
+
+bool RadixSort::_block_path_ready() const {
+    _poll_block_probe(true); // called once per sort
+    return block_sort.is_valid() && !block_probe_pending && block_sort_unavailable_reason.is_empty() &&
+            block_probe_pending_reason.is_empty();
+}
+
+bool RadixSort::has_block_path() const {
+    _poll_block_probe();
+    return block_sort.is_valid() && !block_probe_pending && block_sort_unavailable_reason.is_empty() &&
+            block_probe_pending_reason.is_empty();
+}
+
+bool RadixSort::is_block_probe_pending() const {
+    _poll_block_probe();
+    return block_probe_pending;
+}
+
+String RadixSort::get_block_path_unavailable_reason() const {
+    _poll_block_probe();
+    if (!block_sort.is_valid() || !block_sort_unavailable_reason.is_empty()) {
+        return block_sort_unavailable_reason;
+    }
+    return block_probe_pending_reason;
+}
+
+Error RadixSort::_create_block_sort_sets(RenderingDevice *p_rd, RID p_keys, RID p_values, RID p_count, BlockSortSets &r_sets) {
+    using namespace gs_radix_block_sort;
+    ERR_FAIL_NULL_V(p_rd, ERR_CANT_CREATE);
+    // Buffers: the block path's own digit histogram and offsets (8 x 256 words each); block counts =
+    // histogram_buffer and block offsets = wg_prefix_buffer (256 x blocks words: at most max_elements / 16, below
+    // their legacy size of max_workgroups x radix x passes words at either legacy digit width).
+    auto make = [&](Kernel p_kernel, std::initializer_list<std::pair<int, RID>> p_bindings, RID &r_set) -> bool {
+        Vector<RD::Uniform> uniforms;
+        for (const std::pair<int, RID> &binding : p_bindings) {
+            uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, binding.first, binding.second));
+        }
+        r_set = p_rd->uniform_set_create(uniforms, block_sort.shader[p_kernel], 0);
+        if (!r_set.is_valid()) {
+            return false;
+        }
+        uniform_sets.push_back(r_set);
+        return true;
+    };
+    const bool ok = make(KERNEL_CLEAR, { { 5, block_sort.digit_histogram } }, r_sets.clear) &&
+            make(KERNEL_DIGIT_HISTOGRAM, { { 0, p_count }, { 1, p_keys }, { 5, block_sort.digit_histogram } }, r_sets.digit_histogram) &&
+            make(KERNEL_DIGIT_SCAN, { { 5, block_sort.digit_histogram }, { 6, block_sort.digit_offsets } }, r_sets.digit_scan) &&
+            make(KERNEL_COUNT, { { 0, p_count }, { 1, p_keys }, { 7, histogram_buffer } }, r_sets.count_even) &&
+            make(KERNEL_COUNT, { { 0, p_count }, { 1, temp_keys_buffer }, { 7, histogram_buffer } }, r_sets.count_odd) &&
+            make(KERNEL_BLOCK_SCAN, { { 0, p_count }, { 6, block_sort.digit_offsets }, { 7, histogram_buffer }, { 8, wg_prefix_buffer } }, r_sets.block_scan) &&
+            make(KERNEL_SCATTER, { { 0, p_count }, { 1, p_keys }, { 2, temp_keys_buffer }, { 3, p_values }, { 4, temp_values_buffer }, { 8, wg_prefix_buffer } }, r_sets.scatter_even) &&
+            make(KERNEL_SCATTER, { { 0, p_count }, { 1, temp_keys_buffer }, { 2, p_keys }, { 3, temp_values_buffer }, { 4, p_values }, { 8, wg_prefix_buffer } }, r_sets.scatter_odd);
+    if (!ok) {
+        WARN_PRINT_ONCE("[RadixSort] Block path uniform sets failed; this sort uses the legacy kernels.");
+        return ERR_CANT_CREATE;
+    }
+    return OK;
 }
 
 void RadixSort::_reset_pass_uniform_sets(PassUniformSets &p_sets) {
@@ -2462,6 +2848,44 @@ void main() {
     uniform_sets.clear();
     uniform_owner = nullptr;
 
+    {
+        gs_radix_block_sort::DeviceSupport device;
+        device.workgroup_size_x = probe.workgroup_size_x;
+        device.workgroup_invocations = probe.workgroup_invocations;
+        device.shared_memory_bytes = probe.shared_memory_bytes;
+        device.workgroup_count_x = probe.workgroup_count_x;
+        device.max_elements = max_elements;
+        device.subgroup_ops = subgroup_ops;
+        device.subgroup_stages = subgroup_stages;
+        device.subgroup_size = command_rd->limit_get(RenderingDevice::LIMIT_SUBGROUP_SIZE);
+        device.subgroup_min_size = command_rd->limit_get(RenderingDevice::LIMIT_SUBGROUP_MIN_SIZE);
+        device.subgroups_allowed = !_subgroup_prefix_forced_off();
+        block_sort_unavailable_reason = gs_radix_block_sort::unsupported_reason(device, use_64bit_keys);
+        const bool force_serial_scatter = _radix_force_serial_scatter();
+        block_probe_subgroups = 0;
+        block_probe_subgroup_size = 0;
+        block_probe_pending = false;
+        block_probe_pending_reason = String();
+        if (block_sort_unavailable_reason.is_empty()) {
+            GS_STARTUP_SCOPE("sorter_block_kernels");
+            if (block_sort.create(resource_rd, force_serial_scatter) != OK) {
+                block_sort_unavailable_reason = "block kernels failed to build";
+            }
+        }
+        if (block_sort_unavailable_reason.is_empty()) {
+            GS_STARTUP_SCOPE("sorter_block_probe");
+            block_sort_unavailable_reason = _probe_block_scatter_layout(resource_rd, force_serial_scatter);
+            if (!block_sort_unavailable_reason.is_empty()) {
+                block_sort.free(resource_rd);
+            }
+        }
+        if (use_64bit_keys) {
+            GS_LOG_INFO_DEFAULT(!block_sort.is_valid() ? vformat("RadixSort: legacy kernels for 64-bit keys (%s)", block_sort_unavailable_reason)
+                    : block_probe_pending ? String("RadixSort: legacy kernels for 64-bit keys until the scatter layout probe answers")
+                    : String("RadixSort: block path for 64-bit keys"));
+        }
+    }
+
     GS_LOG_INFO_DEFAULT(vformat("RadixSort initialized for up to %d elements (primary %d-bit radix)",
             max_elements, primary_radix_bits));
     return OK;
@@ -2498,6 +2922,8 @@ void RadixSort::_cleanup_partial_init(RenderingDevice *p_rd) {
     SAFE_FREE(indirect_dispatch_args_buffer);
 
 #undef SAFE_FREE
+
+    block_sort.free(p_rd);
 
     if (indirect_dispatch_pipeline.is_valid()) {
         if (p_rd->compute_pipeline_is_valid(indirect_dispatch_pipeline)) {
@@ -2613,6 +3039,7 @@ void RadixSort::shutdown() {
         indirect_dispatch_args_buffer = RID();
         indirect_dispatch_shader = RID();
         indirect_dispatch_pipeline = RID();
+        block_sort = gs_radix_block_sort::Pipelines();
         resource_device = nullptr;
         resource_device_generation = 0;
         local_rd = nullptr;
@@ -2761,6 +3188,13 @@ uint64_t RadixSort::_sort_indirect_internal(RID keys_buffer, RID values_buffer, 
         }
     }
 
+    // Step 1b: the block path for the 64-bit layout (gpu_radix_block_sort.h), else the legacy kernels.
+    BlockSortSets block_sets;
+    const bool block_ready = _block_path_ready(); // picks up the scatter layout probe's answer when it has landed
+    const bool use_block_path = use_indirect_dispatch && block_ready && use_64bit_keys && !_radix_force_legacy_kernels() &&
+            _create_block_sort_sets(resource_rd, keys_buffer, values_buffer, count_buffer, block_sets) == OK;
+    last_sort_used_block_path = use_block_path;
+
 
     // Capture the sort _Begin timestamp before any dispatches so the resolved
     // gpu_overlap_sort_ms covers both the indirect-args prep pass below and
@@ -2786,7 +3220,7 @@ uint64_t RadixSort::_sort_indirect_internal(RID keys_buffer, RID values_buffer, 
                 uint32_t pad0;
                 uint32_t pad1;
                 uint32_t pad2;
-            } dispatch_params = { workgroup_size, 0u, 0u, 0u };
+            } dispatch_params = { use_block_path ? gs_radix_block_sort::kBlockKeys : workgroup_size, 0u, 0u, 0u };
             compute_rd->compute_list_set_push_constant(dispatch_list, &dispatch_params, sizeof(dispatch_params));
             GaussianSplatting::GpuPassTiming::record_dispatch(compute_rd, dispatch_timing_pass, pending_frame_label_serial);
             compute_rd->compute_list_dispatch(dispatch_list, 1, 1, 1);
@@ -2795,6 +3229,16 @@ uint64_t RadixSort::_sort_indirect_internal(RID keys_buffer, RID values_buffer, 
             gs_device_utils::safe_submit(compute_rd);
         } else {
             use_indirect_dispatch = false;
+            if (use_block_path) {
+                // The block kernels dispatch only through these args; without them this sort cannot run.
+                WARN_PRINT_ONCE("[RadixSort] Failed to begin the indirect-args compute list on the block path; sort skipped.");
+                compute_rd->capture_timestamp(sort_timestamp_label + String("_End"));
+                _free_uniform_sets_safe(uniform_owner, uniform_owner_generation, resource_rd, uniform_sets);
+                uniform_owner = nullptr;
+                uniform_owner_generation = 0;
+                is_sorting = false;
+                return 0;
+            }
         }
     }
 
@@ -2872,6 +3316,40 @@ uint64_t RadixSort::_sort_indirect_internal(RID keys_buffer, RID values_buffer, 
         return true;
     };
 
+    auto record_block_commands = [this, &block_sets, dispatch_args_buffer](RenderingDevice *command_rd, ComputeListID compute_list) -> bool {
+        using namespace gs_radix_block_sort;
+        PushConstants push;
+        push.capacity = max_elements;
+        auto run = [&](Kernel p_kernel, RID p_set, bool p_indirect, uint32_t p_groups, uint32_t p_pass) {
+            command_rd->compute_list_bind_compute_pipeline(compute_list, block_sort.pipeline[p_kernel]);
+            command_rd->compute_list_bind_uniform_set(compute_list, p_set, 0);
+            push.pass = p_pass;
+            command_rd->compute_list_set_push_constant(compute_list, &push, sizeof(push));
+            if (p_indirect) {
+                command_rd->compute_list_dispatch_indirect(compute_list, dispatch_args_buffer, 0);
+            } else {
+                command_rd->compute_list_dispatch(compute_list, p_groups, 1, 1);
+            }
+            command_rd->compute_list_add_barrier(compute_list);
+        };
+        ScopedGpuMarkerEx block_marker(command_rd, "GS_RadixBlockSort64", PassColors::SORTING);
+        GaussianSplatting::GpuPassTiming::record_dispatch(command_rd, dispatch_timing_pass, pending_frame_label_serial);
+        run(KERNEL_CLEAR, block_sets.clear, false, kDigits, 0u);
+        run(KERNEL_DIGIT_HISTOGRAM, block_sets.digit_histogram, true, 0u, 0u);
+        run(KERNEL_DIGIT_SCAN, block_sets.digit_scan, false, kDigits, 0u);
+        for (uint32_t pass = 0; pass < kDigits; ++pass) {
+            const bool from_primary = (pass & 1u) == 0u;
+            run(KERNEL_COUNT, from_primary ? block_sets.count_even : block_sets.count_odd, true, 0u, pass);
+            run(KERNEL_BLOCK_SCAN, block_sets.block_scan, false, kRadix, pass);
+            run(KERNEL_SCATTER, from_primary ? block_sets.scatter_even : block_sets.scatter_odd, true, 0u, pass);
+        }
+        // kDigits is even: the sorted data is back in the caller's buffers (#1544).
+        if (post_sort_recorder) {
+            post_sort_recorder(command_rd, compute_list);
+        }
+        return true;
+    };
+
     uint64_t submit_start = OS::get_singleton()->get_ticks_usec();
 
     ScopedGpuMarkerEx sort_marker(compute_rd, "GS_RadixSort64", PassColors::SORTING);
@@ -2887,7 +3365,7 @@ uint64_t RadixSort::_sort_indirect_internal(RID keys_buffer, RID values_buffer, 
         is_sorting = false;
         return 0;
     }
-    bool commands_ok = record_commands(compute_rd, compute_list);
+    bool commands_ok = use_block_path ? record_block_commands(compute_rd, compute_list) : record_commands(compute_rd, compute_list);
     compute_rd->compute_list_end();
     if (!commands_ok) {
         // Command recording failed (odd-pass invariant violated). The compute
@@ -2911,8 +3389,12 @@ uint64_t RadixSort::_sort_indirect_internal(RID keys_buffer, RID values_buffer, 
     current_sort_value = ++timeline_value;
 
     float cpu_submit_time_ms = (OS::get_singleton()->get_ticks_usec() - submit_start) / 1000.0f;
-    metrics_collector.record_async_sort(0, cpu_submit_time_ms,
-            key_config.key_bits, variant->radix_bits, variant->num_passes, true, false);
+    // Record the digits that ran: the block path sorts 8 x 8 bits whatever the legacy variant's width.
+    metrics_collector.record_async_sort(0, cpu_submit_time_ms, key_config.key_bits,
+            use_block_path ? gs_radix_block_sort::kRadixBits : variant->radix_bits,
+            use_block_path ? gs_radix_block_sort::kDigits : variant->num_passes, true, false);
+    metrics_collector.set_last_sort_block_path(use_block_path);
+    metrics_collector.set_last_sort_block_probe_pending(!use_block_path && block_probe_pending);
 
     // ISSUE-010: Use generation-safe cleanup.
     _free_uniform_sets_safe(uniform_owner, uniform_owner_generation, resource_rd, uniform_sets);
@@ -3832,12 +4314,19 @@ bool BitonicSort::get_allocated_buffer_bytes(uint64_t &r_bytes) const {
 bool RadixSort::get_allocated_buffer_bytes(uint64_t &r_bytes) const {
     r_bytes = 0;
     const RID ids[] = { histogram_buffer, wg_prefix_buffer, bin_counts_buffer, bin_prefix_buffer,
-        temp_keys_buffer, temp_values_buffer, indirect_count_buffer, indirect_dispatch_args_buffer };
+        temp_keys_buffer, temp_values_buffer, indirect_count_buffer, indirect_dispatch_args_buffer,
+        block_sort.digit_histogram, block_sort.digit_offsets };
+    const uint64_t block_digit_bytes = uint64_t(gs_radix_block_sort::kDigits) * gs_radix_block_sort::kRadix * 4u;
+    static_assert(2u * uint64_t(gs_radix_block_sort::kDigits) * gs_radix_block_sort::kRadix * 4u ==
+                    GPUSortingConstants::RADIX_BLOCK_DIGIT_BUFFER_BYTES,
+            "overlap_sort_total_bytes() prices the block path's two digit buffers");
     const uint64_t sizes[] = { uint64_t(histogram_stride) * max_num_passes * 4u,
         uint64_t(histogram_stride) * max_num_passes * 4u, uint64_t(max_num_passes) * max_radix_size * 4u,
         uint64_t(max_num_passes) * max_radix_size * 4u, uint64_t(max_elements) * key_stride_bytes,
-        uint64_t(max_elements) * 4u, GaussianSplatting::kIndirectDispatchHeaderSize, GaussianSplatting::kIndirectDispatchHeaderSize };
-    for (uint32_t i = 0; i < 8; ++i) {
+        uint64_t(max_elements) * 4u, GaussianSplatting::kIndirectDispatchHeaderSize, GaussianSplatting::kIndirectDispatchHeaderSize,
+        block_digit_bytes, block_digit_bytes };
+    static_assert(std::size(ids) == std::size(sizes), "RadixSort ledger: one size per buffer");
+    for (uint32_t i = 0; i < std::size(ids); ++i) {
         if (!ids[i].is_valid()) { continue; }
         if (!_device_is_active(resource_device) || resource_device->get_device_instance_id() != resource_device_generation ||
                 !resource_device->buffer_is_valid(ids[i]) || sizes[i] == 0) { r_bytes = 0; return false; }

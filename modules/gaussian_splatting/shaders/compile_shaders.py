@@ -852,6 +852,7 @@ REQUIRED_VARIANT_DEFINES: dict[str, tuple[str, ...]] = {
 
 GPU_SORTER_CPP = MODULE_DIR / "renderer" / "gpu_sorter.cpp"
 GPU_SORTING_PIPELINE_CPP = MODULE_DIR / "interfaces" / "gpu_sorting_pipeline.cpp"
+GPU_RADIX_BLOCK_SORT_CPP = MODULE_DIR / "renderer" / "gpu_radix_block_sort.cpp"
 # Headers whose constants are substituted into the embedded sorter shaders. Parsed at
 # runtime so the offline matrix always compiles the true shape; each is mirrored in
 # the gaussian_shader_validation.yml `paths:` trigger so a constant change re-runs the
@@ -891,6 +892,14 @@ SORTER_REQUIRED_FAMILIES: dict[str, bool] = {
     "onesweep_scatter": False,
     "remap": False,
     "gather": False,
+    # The block radix sort for 64-bit keys (renderer/gpu_radix_block_sort.cpp): one shared
+    # source, one fixed-shape kernel per KERNEL_* define.
+    "radix_block_clear": False,
+    "radix_block_digit_histogram": False,
+    "radix_block_digit_scan": False,
+    "radix_block_count": False,
+    "radix_block_block_scan": False,
+    "radix_block_scatter": False,
 }
 
 
@@ -1099,13 +1108,13 @@ def _build_sorter_permutations() -> tuple[list[SorterPermutation], list[str]]:
 
     issues = (ISSUE_SORTER_MATRIX,)
 
-    def add(key: str, variant: str, source: str, axes: dict[str, object]) -> None:
+    def add(key: str, variant: str, source: str, axes: dict[str, object], target_env: str | None = None) -> None:
         permutations.append(
             SorterPermutation(
                 key=key,
                 variant=variant,
                 source=source,
-                target_env=_target_env_for_source(source),
+                target_env=target_env or _target_env_for_source(source),
                 issue_ids=issues,
                 axes=axes,
             )
@@ -1286,6 +1295,33 @@ def _build_sorter_permutations() -> tuple[list[SorterPermutation], list[str]]:
             add("gather", "default", _apply_vformat(gather_tpl, sort_wg), {})
         except _SorterExtractionError as exc:
             errors.append(f"gather: {exc}")
+
+    # --- Block radix sort (renderer/gpu_radix_block_sort.cpp, kernel_source()) ------------
+    # kernel_source() returns "#version 450\n#define <KERNEL_*>\n" [+ "#define FORCE_SERIAL_SCATTER\n"]
+    # + kCommon. The prefix, the kernel names, the test define and the shared body are all read
+    # from the C++ source; the scatter also compiles with the test define (its serial branch).
+    try:
+        block_text = GPU_RADIX_BLOCK_SORT_CPP.read_text(encoding="utf-8")
+        block_body = _extract_raw_string_containing(block_text, "#define BLOCK_KEYS")
+        prefix_match = re.search(r'String kernel_source\(Kernel p_kernel[^)]*\)\s*\{.*?String\("((?:[^"\\]|\\.)*)"\)', block_text, re.DOTALL)
+        serial_match = re.search(r'p_force_serial_scatter\s*\?\s*"((?:[^"\\]|\\.)*)"', block_text)
+        names_match = re.search(r"names\[KERNEL_MAX\]\s*=\s*\{([^}]*)\}", block_text)
+        if prefix_match is None or names_match is None or serial_match is None:
+            raise _SorterExtractionError("kernel_source() prefix, kernel name table or serial-scatter define not found")
+        serial_define = _unescape_c_literal(serial_match.group(1))
+        block_prefix = _unescape_c_literal(prefix_match.group(1))
+        block_kernels = _CSTRING_LITERAL_RE.findall(names_match.group(1))
+        if not block_kernels:
+            raise _SorterExtractionError("empty kernel name table")
+        for kernel in block_kernels:
+            if not kernel.startswith("KERNEL_"):
+                raise _SorterExtractionError(f"unexpected kernel name {kernel!r}")
+            # The block kernels always use subgroup ballots (the host never builds them without), so SPIR-V 1.3.
+            add("radix_block_" + kernel[len("KERNEL_"):].lower(), "default", block_prefix + kernel + "\n" + block_body, {}, "vulkan1.1")
+            if kernel == "KERNEL_SCATTER":
+                add("radix_block_scatter", "serial", block_prefix + kernel + "\n" + serial_define + block_body, {}, "vulkan1.1")
+    except (OSError, _SorterExtractionError) as exc:
+        errors.append(f"radix_block: {exc}")
 
     return permutations, errors
 
