@@ -2074,6 +2074,159 @@ TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix block path sorts 64-b
 	sorter->shutdown();
 }
 
+// #1814 finding: at scene size (4K heavy scene, 4.33M overlap records in a 20.4M sorter) the picture varied between
+// runs on the block path. This oracle sorts that shape on the block path repeatedly and tells the failure classes
+// apart: lost or doubled records (not a permutation), unsorted output, and swapped equal keys (not stable).
+// GS_TEST_BLOCK_ORACLE_REPEATS sets the repeats (default 3).
+TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix block path is exact and repeatable at scene size") {
+	struct ConfigRestore {
+		GPUSortingConfig previous = g_gpu_sorting_config;
+		~ConfigRestore() { g_gpu_sorting_config = previous; }
+	} config_restore;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd) {
+		FAIL("scene-size block oracle requires the GPU harness RenderingDevice");
+		return;
+	}
+	ScopedGpuSortManagerDevice manager_device(rd);
+	g_gpu_sorting_config.reset_to_defaults();
+	SortKeyConfig key_config;
+	key_config.key_bits = 64;
+	key_config.tile_bits = 32;
+	key_config.depth_bits = 32;
+	key_config.enable_tie_breaker = false;
+	struct Shape {
+		const char *name;
+		uint32_t capacity;
+		uint32_t count;
+		int kind; // 0: 4K overlap keys, uniform tiles; 1: 4K overlap keys, clustered tiles and depths; 2: random 64-bit
+	};
+	const Shape shapes[] = {
+		{ "4K heavy scene, uniform tiles", 20415878u, 4327967u, 0 },
+		{ "4K heavy scene, clustered", 20415878u, 4327967u, 1 },
+		{ "4K heavy scene, random keys", 20415878u, 4327967u, 2 },
+		{ "instance pre-sort size", 131072u, 120000u, 1 },
+	};
+	int repeats = 3;
+	const String env = OS::get_singleton()->get_environment("GS_TEST_BLOCK_ORACLE_REPEATS");
+	if (!env.is_empty() && env.to_int() > 0) {
+		repeats = int(env.to_int());
+	}
+	for (const Shape &shape : shapes) {
+		INFO(shape.name);
+		Ref<RadixSort> sorter;
+		sorter.instantiate();
+		sorter->set_key_config(key_config);
+		if (sorter->initialize(rd, shape.capacity) != OK) {
+			FAIL("RadixSort did not initialize at ", shape.capacity);
+			return;
+		}
+		if (!sorter->has_block_path()) {
+			FAIL("RadixSort built no block path on this device: ", std::string(sorter->get_block_path_unavailable_reason().utf8().get_data()));
+			sorter->shutdown();
+			return;
+		}
+		const uint32_t n = shape.count;
+		RandomPCG rng(0x5ce7e5ull + uint64_t(shape.kind));
+		LocalVector<uint64_t> keys;
+		LocalVector<uint32_t> values;
+		keys.resize(n);
+		values.resize(n);
+		for (uint32_t i = 0; i < n; ++i) {
+			uint64_t k = 0;
+			if (shape.kind == 2) {
+				k = (uint64_t(rng.rand()) << 32) | uint64_t(rng.rand());
+			} else {
+				// tile << 48 | depth << 16 | tie (4K: 15 tile bits, tau 16). Clustered: few tiles hold most records and
+				// depths repeat, so long runs of equal digits and of equal keys occur.
+				uint64_t tile = rng.rand() % 32400u;
+				uint64_t depth = uint64_t(rng.rand() & 0x7fffffffu);
+				if (shape.kind == 1) {
+					tile = (rng.rand() % 4u) != 0u ? (rng.rand() % 64u) * 97u : tile;
+					depth = 0x3f800000u + (rng.rand() % 2048u);
+				}
+				const uint64_t tie = uint64_t(i & 0xffffu);
+				k = (tile << 48) | (depth << 16) | tie;
+			}
+			keys[i] = k;
+			values[i] = i;
+		}
+		LocalVector<uint32_t> order;
+		order.resize(n);
+		for (uint32_t i = 0; i < n; ++i) { order[i] = i; }
+		std::stable_sort(order.ptr(), order.ptr() + n, [&](uint32_t a, uint32_t b) { return keys[a] < keys[b]; });
+		int failed_repeats = 0;
+		for (int r = 0; r < repeats; ++r) {
+			GaussianSplatting::IndirectDispatchLayout header = {};
+			header.element_count = n;
+			Vector<uint8_t> header_bytes;
+			header_bytes.resize(sizeof(header));
+			memcpy(header_bytes.ptrw(), &header, sizeof(header));
+			RID kb = create_storage_buffer(rd, keys);
+			RID vb = create_storage_buffer(rd, values);
+			RID cb = rd->storage_buffer_create(header_bytes.size(), header_bytes);
+			bool ok = kb.is_valid() && vb.is_valid() && cb.is_valid() && sorter->sort_indirect(kb, vb, cb) == OK;
+			const bool block = sorter->get_last_sort_used_block_path();
+			Vector<uint8_t> key_bytes, value_bytes;
+			if (ok) {
+				key_bytes = rd->buffer_get_data(kb);
+				value_bytes = rd->buffer_get_data(vb);
+			}
+			const RID owned[] = { kb, vb, cb };
+			for (const RID &rid : owned) {
+				if (rid.is_valid()) { rd->free(rid); }
+			}
+			if (!ok || key_bytes.size() != int64_t(n) * 8 || value_bytes.size() != int64_t(n) * 4) {
+				FAIL("a sort, a buffer or a readback failed");
+				break;
+			}
+			CHECK(block);
+			const uint64_t *sk = reinterpret_cast<const uint64_t *>(key_bytes.ptr());
+			const uint32_t *sv = reinterpret_cast<const uint32_t *>(value_bytes.ptr());
+			// Permutation: every value once, and each value still carries its own key.
+			LocalVector<uint8_t> seen;
+			seen.resize(n);
+			memset(seen.ptr(), 0, n);
+			uint32_t out_of_range = 0, doubled = 0, key_mismatch = 0, unsorted = 0, unstable = 0, wrong = 0, first_wrong = UINT32_MAX;
+			for (uint32_t i = 0; i < n; ++i) {
+				const uint32_t v = sv[i];
+				if (v >= n) {
+					out_of_range++;
+				} else {
+					doubled += seen[v] ? 1u : 0u;
+					seen[v] = 1u;
+					key_mismatch += keys[v] != sk[i] ? 1u : 0u;
+				}
+				if (i > 0) {
+					unsorted += sk[i - 1] > sk[i] ? 1u : 0u;
+					unstable += (sk[i - 1] == sk[i] && sv[i - 1] > sv[i]) ? 1u : 0u;
+				}
+				if (sk[i] != keys[order[i]] || v != order[i]) {
+					wrong++;
+					first_wrong = MIN(first_wrong, i);
+				}
+			}
+			uint32_t missing = 0;
+			for (uint32_t i = 0; i < n; ++i) {
+				missing += seen[i] ? 0u : 1u;
+			}
+			const bool exact = wrong == 0u && missing == 0u && doubled == 0u && out_of_range == 0u;
+			failed_repeats += exact ? 0 : 1;
+			if (!exact) {
+				MESSAGE(vformat("%s, repeat %d: wrong %d (first at %d), missing %d, doubled %d, out of range %d, key mismatch %d, unsorted %d, unstable %d",
+						shape.name, r, wrong, int64_t(first_wrong == UINT32_MAX ? -1 : int64_t(first_wrong)), missing, doubled, out_of_range,
+						key_mismatch, unsorted, unstable));
+			}
+			CHECK(wrong == 0u);
+			CHECK(missing == 0u);
+			CHECK(doubled == 0u);
+			CHECK(out_of_range == 0u);
+		}
+		MESSAGE(vformat("%s: %d of %d repeats not exact", shape.name, failed_repeats, repeats));
+		sorter->shutdown();
+	}
+}
+
 // The block path runs only where its kernels fit; everywhere else the legacy kernels stay.
 TEST_CASE("[GaussianSplatting][ComputeInfra][GpuSort] Radix block path refuses devices it cannot run on") {
 	using namespace gs_radix_block_sort;
