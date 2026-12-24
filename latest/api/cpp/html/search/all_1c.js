@@ -93,7 +93,8 @@ var searchData=
   ['_7etilerasterizer_90',['~TileRasterizer',['../classTileRasterizer.html#ae4084b54d68043de0cb7699dae83ba49',1,'TileRasterizer']]],
   ['_7etilerenderer_91',['~TileRenderer',['../classTileRenderer.html#a78e83dcd62005551a89123221d8bd65c',1,'TileRenderer']]],
   ['_7etileshaderresources_92',['~TileShaderResources',['../structGaussianSplatting_1_1TileShaderResources.html#aec19bd0fd315bb363e7828d54b505cbe',1,'GaussianSplatting::TileShaderResources']]],
-  ['_7evrambudgetregulator_93',['~VRAMBudgetRegulator',['../classVRAMBudgetRegulator.html#a7eca1111e2b99cc939edbd325821528b',1,'VRAMBudgetRegulator']]],
-  ['_7ewriter_94',['~Writer',['../classgs__world__writer_1_1Writer.html#a38524b8a1d4ef5f753ce1e4855107612',1,'gs_world_writer::Writer']]],
-  ['_7ewriterv4_95',['~WriterV4',['../classgs__world__writer_1_1WriterV4.html#a638306f33d02690552c250e563e708fc',1,'gs_world_writer::WriterV4']]]
+  ['_7evoxelgrid_93',['~VoxelGrid',['../classgs__collision_1_1VoxelGrid.html#aa7b829d0c82a4a65759e5fe0de42a9d0',1,'gs_collision::VoxelGrid']]],
+  ['_7evrambudgetregulator_94',['~VRAMBudgetRegulator',['../classVRAMBudgetRegulator.html#a7eca1111e2b99cc939edbd325821528b',1,'VRAMBudgetRegulator']]],
+  ['_7ewriter_95',['~Writer',['../classgs__world__writer_1_1Writer.html#a38524b8a1d4ef5f753ce1e4855107612',1,'gs_world_writer::Writer']]],
+  ['_7ewriterv4_96',['~WriterV4',['../classgs__world__writer_1_1WriterV4.html#a638306f33d02690552c250e563e708fc',1,'gs_world_writer::WriterV4']]]
 ];

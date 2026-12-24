@@ -134,5 +134,6 @@ var searchData=
   ['avg_5frelative_5ferror_131',['avg_relative_error',['../structFloat16Utils_1_1Float16ConversionStats.html#a12ff77e42158b25d8b56c0078c499a8d',1,'Float16Utils::Float16ConversionStats']]],
   ['avg_5fsize_132',['avg_size',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#aed4d1b9ed32a70e8c955faee77965997',1,'GaussianSplatting::HierarchicalSplatStructure::OctreeNode']]],
   ['avg_5fsort_5ftime_5fms_133',['avg_sort_time_ms',['../structSortingMetrics.html#a032be040f2a785300dcbec06b584687a',1,'SortingMetrics']]],
-  ['avg_5fsplats_5fper_5fleaf_134',['avg_splats_per_leaf',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1TreeStats.html#a33f53256bbb04b77e57aa66cb21d3843',1,'GaussianSplatting::HierarchicalSplatStructure::TreeStats']]]
+  ['avg_5fsplats_5fper_5fleaf_134',['avg_splats_per_leaf',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1TreeStats.html#a33f53256bbb04b77e57aa66cb21d3843',1,'GaussianSplatting::HierarchicalSplatStructure::TreeStats']]],
+  ['axes_135',['axes',['../structgs__collision_1_1Footprint.html#a002265f58affcd2a3d8d7eaa713fcccd',1,'gs_collision::Footprint']]]
 ];

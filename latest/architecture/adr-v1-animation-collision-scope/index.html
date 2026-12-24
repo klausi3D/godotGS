@@ -13,7 +13,7 @@
         <link rel="prev" href="../adr-painterly-direction/">
       
       
-        <link rel="next" href="../adr-import-importance-pruning/">
+        <link rel="next" href="../adr-collision-proxies/">
       
       
         
@@ -929,6 +929,8 @@
       
         
       
+        
+      
     
     
     
@@ -1110,6 +1112,34 @@
     
   
     Animation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../features/collision/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Collision
   
 
     
@@ -3841,6 +3871,8 @@
       
         
       
+        
+      
     
     
     
@@ -4599,6 +4631,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr-collision-proxies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Collision Shapes from Splats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -5421,8 +5481,10 @@ house.</p>
   matches the decisions; <code>klausi3D</code> then merged #1399 (<code>821c17e4e6c</code>).</li>
 <li><strong>Rejected:</strong> C2. Hand authoring needs no engine work but does not scale to scanned
   worlds.</li>
-<li><strong>Follow-up:</strong> CLN-SH04 (epic). CLN-SH04-1 writes the collision-proxy bake ADR first, then
-  CLN-SH04-2 to CLN-SH04-4 implement it.</li>
+<li><strong>Follow-up:</strong> CLN-SH04 (epic). CLN-SH04-1 is the collision-proxy bake ADR,
+  <a href="../adr-collision-proxies/">Collision shapes baked from splats</a>, which the owner accepted on
+  2026-12-24: automatically baked meshes, off by default at import. CLN-SH04-2 to CLN-SH04-4
+  implement it.</li>
 </ul>
 <h2 id="3-consequences">3. Consequences<a class="headerlink" href="#3-consequences" title="Permanent link">¶</a></h2>
 <h3 id="31-for-the-codebase">3.1 For the codebase<a class="headerlink" href="#31-for-the-codebase" title="Permanent link">¶</a></h3>
@@ -5496,7 +5558,7 @@ house.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-11-10
+    Source updated: 2026-12-24
   </span>
 
     
@@ -5551,13 +5613,13 @@ house.</p>
         
         
           
-          <a href="../adr-import-importance-pruning/" class="md-footer__link md-footer__link--next" aria-label="Next: Import Importance Pruning">
+          <a href="../adr-collision-proxies/" class="md-footer__link md-footer__link--next" aria-label="Next: Collision Shapes from Splats">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Import Importance Pruning
+                Collision Shapes from Splats
               </div>
             </div>
             <div class="md-footer__button md-icon">

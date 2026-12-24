@@ -198,6 +198,15 @@ var annotated_dup =
       ] ],
       [ "ModuleStringNames", "structgs_1_1ModuleStringNames.html", "structgs_1_1ModuleStringNames" ]
     ] ],
+    [ "gs_collision", "namespacegs__collision.html", [
+      [ "Voxel", "structgs__collision_1_1Voxel.html", "structgs__collision_1_1Voxel" ],
+      [ "Block", "structgs__collision_1_1Block.html", "structgs__collision_1_1Block" ],
+      [ "VoxelGrid", "classgs__collision_1_1VoxelGrid.html", "classgs__collision_1_1VoxelGrid" ],
+      [ "VoxelBox", "structgs__collision_1_1VoxelBox.html", "structgs__collision_1_1VoxelBox" ],
+      [ "Splat", "structgs__collision_1_1Splat.html", "structgs__collision_1_1Splat" ],
+      [ "Footprint", "structgs__collision_1_1Footprint.html", "structgs__collision_1_1Footprint" ],
+      [ "SurfaceMesh", "structgs__collision_1_1SurfaceMesh.html", "structgs__collision_1_1SurfaceMesh" ]
+    ] ],
     [ "gs_count_provenance", "namespacegs__count__provenance.html", [
       [ "Sample", "structgs__count__provenance_1_1Sample.html", "structgs__count__provenance_1_1Sample" ]
     ] ],
@@ -540,6 +549,9 @@ var annotated_dup =
     [ "GaussianRenderingDiagnostics", "classGaussianRenderingDiagnostics.html", "classGaussianRenderingDiagnostics" ],
     [ "GaussianSplatAsset", "classGaussianSplatAsset.html", "classGaussianSplatAsset" ],
     [ "GaussianSplatBakeVolume3D", "classGaussianSplatBakeVolume3D.html", "classGaussianSplatBakeVolume3D" ],
+    [ "GaussianSplatCollisionBaker", "classGaussianSplatCollisionBaker.html", "classGaussianSplatCollisionBaker" ],
+    [ "GaussianSplatCollisionResult", "classGaussianSplatCollisionResult.html", "classGaussianSplatCollisionResult" ],
+    [ "GaussianSplatCollisionSettings", "classGaussianSplatCollisionSettings.html", "classGaussianSplatCollisionSettings" ],
     [ "GaussianSplatConfigRegistry", "classGaussianSplatConfigRegistry.html", null ],
     [ "GaussianSplatContainer", "classGaussianSplatContainer.html", "classGaussianSplatContainer" ],
     [ "GaussianSplatDebugHUD", "classGaussianSplatDebugHUD.html", "classGaussianSplatDebugHUD" ],

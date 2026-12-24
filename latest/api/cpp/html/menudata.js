@@ -79,6 +79,7 @@ var menudata={children:[
 {text:"z",url:"namespacemembers_func_z.html#index_z"}]},
 {text:"Variables",url:"namespacemembers_vars.html",children:[
 {text:"a",url:"namespacemembers_vars.html#index_a"},
+{text:"b",url:"namespacemembers_vars.html#index_b"},
 {text:"c",url:"namespacemembers_vars.html#index_c"},
 {text:"d",url:"namespacemembers_vars.html#index_d"},
 {text:"g",url:"namespacemembers_vars.html#index_g"},
@@ -127,7 +128,8 @@ var menudata={children:[
 {text:"p",url:"namespacemembers_eval.html#index_p"},
 {text:"r",url:"namespacemembers_eval.html#index_r"},
 {text:"s",url:"namespacemembers_eval.html#index_s"},
-{text:"t",url:"namespacemembers_eval.html#index_t"}]}]}]},
+{text:"t",url:"namespacemembers_eval.html#index_t"},
+{text:"v",url:"namespacemembers_eval.html#index_v"}]}]}]},
 {text:"Classes",url:"annotated.html",children:[
 {text:"Class List",url:"annotated.html"},
 {text:"Class Index",url:"classes.html"},
@@ -261,6 +263,7 @@ var menudata={children:[
 {text:"g",url:"functions_eval_g.html#index_g"},
 {text:"h",url:"functions_eval_h.html#index_h"},
 {text:"i",url:"functions_eval_i.html#index_i"},
+{text:"k",url:"functions_eval_k.html#index_k"},
 {text:"l",url:"functions_eval_l.html#index_l"},
 {text:"m",url:"functions_eval_m.html#index_m"},
 {text:"n",url:"functions_eval_n.html#index_n"},
