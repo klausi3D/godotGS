@@ -262,6 +262,7 @@ GS_COMBINED_1_OCCLUDERS = "GS Combined Occluder Geometry"
 GS_COMBINED_1_PROFILE = "gs-combined-1"
 GS_COMBINED_1_PROJECT = RUNTIME_DIR / "gs_combined_1_project"
 GS_COMBINED_1_VERDICT = RUNTIME_DIR / "gs_combined_1_verdict.py"
+GS_COMBINED_1_GPU_STATE = RUNTIME_DIR / "gs_combined_1_gpu_state.py"
 GS_COMBINED_1_EXPECTATIONS = RUNTIME_DIR / "gs_combined_1_expectations.json"
 GS_COMBINED_1_OUTPUT = BUILD_DIR / "gs_combined_1"
 
@@ -1513,14 +1514,30 @@ def _classify_result(
     return result
 
 
-def _load_gs_combined_1_verdict_module():
+def _load_gs_combined_1_verdict_module(path: Path = GS_COMBINED_1_VERDICT):
     import importlib.util
-    spec = importlib.util.spec_from_file_location("gs_combined_1_verdict", GS_COMBINED_1_VERDICT)
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {GS_COMBINED_1_VERDICT}")
+        raise ImportError(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _run_gs_combined_1(name: str, command: List[str], *, timeout: int) -> TestResult:
+    """One variant with the state of the machine recorded beside it (#1835)."""
+    output = GS_COMBINED_1_OUTPUT / GS_COMBINED_1_SCENARIOS[name] / "gpu_state.json"
+    output.unlink(missing_ok=True)  # Never show the recording of an earlier run.
+    with _load_gs_combined_1_verdict_module(GS_COMBINED_1_GPU_STATE).Recorder(output):
+        return run_command(name, command, cwd=ROOT, timeout=timeout)
+
+
+def _gs_combined_1_machine_state(out_dir: Path) -> str:
+    try:
+        state = json.loads((out_dir / "gpu_state.json").read_text(encoding="utf-8"))
+        return _load_gs_combined_1_verdict_module(GS_COMBINED_1_GPU_STATE).describe(state)
+    except Exception as exc:  # The recording decides nothing, so it fails nothing.
+        return f"Machine state during this variant: **not recorded** ({type(exc).__name__}: {exc})"
 
 
 def _classify_gs_combined_1(result: TestResult) -> TestResult:
@@ -1566,7 +1583,8 @@ def _classify_gs_combined_1(result: TestResult) -> TestResult:
     for shot in sorted(Path(record_path).parent.glob("*.png")):
         shutil.copy2(shot, out_dir / shot.name)
     (out_dir / "verdict.json").write_text(json.dumps(verdict, indent=2, sort_keys=True), encoding="utf-8")
-    (out_dir / "verdict.md").write_text(module.markdown_table([verdict]) + "\n", encoding="utf-8")
+    (out_dir / "verdict.md").write_text(
+        module.markdown_table([verdict]) + "\n\n" + _gs_combined_1_machine_state(out_dir) + "\n", encoding="utf-8")
     result.metrics = {
         "gs_combined_1_gate_met": verdict["gate_met"],
         "gs_combined_1_counts": verdict["counts"],
@@ -2573,7 +2591,10 @@ def run_gd_tests(
                 )
             )
             continue
-        result = run_command(name, command, cwd=ROOT, timeout=config.timeout)
+        if name in GS_COMBINED_1_SCENARIOS:
+            result = _run_gs_combined_1(name, command, timeout=config.timeout)
+        else:
+            result = run_command(name, command, cwd=ROOT, timeout=config.timeout)
         results.append(
             _classify_result(
                 result,
