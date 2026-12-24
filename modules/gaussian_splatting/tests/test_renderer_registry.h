@@ -28,9 +28,9 @@ class Probe : public RefCounted {
 
 public:
 	static inline GaussianRendererRegistry<Probe> registry;
-	static inline SafeNumeric<int> held_in_constructor;
-	static inline SafeNumeric<int> held_in_destructor;
-	static inline SafeNumeric<int> alive;
+	static inline SafeNumeric<int> held_in_constructor{ 0 };
+	static inline SafeNumeric<int> held_in_destructor{ 0 };
+	static inline SafeNumeric<int> alive{ 0 };
 	static constexpr uint32_t COMPLETE = 0x600D600Du;
 	std::atomic<uint32_t> state{ 0 }; // COMPLETE between the end of the constructor and the start of the destructor.
 
