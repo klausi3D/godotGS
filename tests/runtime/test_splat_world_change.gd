@@ -150,7 +150,7 @@ func _shown(label: String, node: GaussianSplatWorld3D, view: Viewport = null) ->
 	var frames := 0
 	var steady := 0
 	while steady < STEADY_FRAMES:
-		await RenderingServer.frame_post_draw
+		await GsRuntimeReport.frame_drawn()
 		var seen := _seen(view if view != null else get_root())
 		frames += 1
 		if not _check(Time.get_ticks_msec() < limit, "%s: the new world is not in the image after %d frames; colour %d instead of %d" % [label, frames, seen, color]):
@@ -172,7 +172,7 @@ func _before_frame(with_tick: bool) -> void:
 		ticks = Engine.get_physics_frames()
 		if ticked != with_tick: # They take turns.
 			break
-	await RenderingServer.frame_post_draw
+	await GsRuntimeReport.frame_drawn()
 
 
 # The first world of a case, in the image.
@@ -199,7 +199,7 @@ func _run_case(label: String, change: Callable) -> bool:
 		old.queue_free()
 	new_world.queue_free()
 	for i in range(4): # Nothing left: the next case starts from a black image.
-		await RenderingServer.frame_post_draw
+		await GsRuntimeReport.frame_drawn()
 	return _check(_seen(get_root()) == -1, "%s: a freed world is still in the image" % label)
 
 
@@ -223,7 +223,7 @@ func _next_frame(with_tick: bool, label: String, old: Node, new_world: Node) -> 
 func _together(leave: Callable, label: String, old: GaussianSplatWorld3D, new_world: GaussianSplatWorld3D) -> bool:
 	_stage.add_child(new_world)
 	for i in range(TOGETHER_FRAMES):
-		await RenderingServer.frame_post_draw
+		await GsRuntimeReport.frame_drawn()
 		if not _check(_seen(get_root()) == old.get_meta("color"), "%s: frame %d with both worlds: the first one is not in the image" % [label, i]):
 			return false
 	return await leave.call(label, old)
@@ -269,7 +269,7 @@ func _first_comes_back(label: String, old: GaussianSplatWorld3D) -> bool:
 		var frames := 0
 		var seen := -1
 		while frames < TOGETHER_FRAMES or seen != old.get_meta("color"):
-			await RenderingServer.frame_post_draw
+			await GsRuntimeReport.frame_drawn()
 			seen = _seen(get_root())
 			if not _check(seen != _next_color, "%s, %s: the waiting world took the place in frame %d" % [label, step, frames]):
 				return false
@@ -311,7 +311,7 @@ func _run_startup() -> bool:
 	for level in levels + [next]:
 		level.queue_free()
 	for i in range(4):
-		await RenderingServer.frame_post_draw
+		await GsRuntimeReport.frame_drawn()
 	return _check(_seen(get_root()) == -1, "start%s: a freed world is still in the image" % suffix)
 
 
@@ -323,7 +323,7 @@ func _bundle_builds(node: GaussianSplatWorld3D) -> int:
 # is built. How long its first splats take to load is another matter.
 func _takes_over(label: String, node: GaussianSplatWorld3D, builds: int) -> bool:
 	for i in range(3):
-		await RenderingServer.frame_post_draw
+		await GsRuntimeReport.frame_drawn()
 	var after := _bundle_builds(node)
 	if not _check(builds > 0 and after > builds, "%s: it waits although no visible world is drawn, builds %d and %d" % [label, builds, after]):
 		return false
@@ -342,7 +342,7 @@ func _run_switching() -> bool:
 	second.visible = false
 	_stage.add_child(second)
 	for i in range(TOGETHER_FRAMES):
-		await RenderingServer.frame_post_draw
+		await GsRuntimeReport.frame_drawn()
 		if not _check(_seen(get_root()) == first.get_meta("color"), "switched%s: the hidden level disturbs the visible one in frame %d" % [suffix, i]):
 			return false
 	second.show()
@@ -361,18 +361,25 @@ func _run_switching() -> bool:
 	var start := Time.get_ticks_msec()
 	var levels := [first, second]
 	var drawn := [0, 0]
-	for i in range(60):
-		levels[i % 2].hide()
-		levels[1 - i % 2].show()
-		await RenderingServer.frame_post_draw
+	var turn := 0
+	var rebuilds := 0
+	var limit := mini(_deadline, start + WAIT_MSEC)
+	# At least 60 frames, and until the first splats of the level that has the place are loaded. The last turn shows the first one.
+	while turn < 60 or drawn[1] == 0 or turn % 2 == 1:
+		levels[turn % 2].hide()
+		levels[1 - turn % 2].show()
+		await GsRuntimeReport.frame_drawn()
 		var seen := _seen(get_root())
-		if not _check(seen in [-1, levels[1 - i % 2].get_meta("color")], "flicker%s: a hidden level is in the image in frame %d" % [suffix, i]):
+		if not _check(seen in [-1, levels[1 - turn % 2].get_meta("color")], "flicker%s: a hidden level is in the image in frame %d" % [suffix, turn]):
 			return false
-		drawn[1 - i % 2] += 1 if seen >= 0 else 0
-	var after := int(renderer.get_render_stats().get("hlod_bundle_builds", -1))
-	_metrics["flicker" + suffix] = {"builds": after - builds, "frames_with_a_level": drawn, "msec": Time.get_ticks_msec() - start}
-	if not _check(builds >= 0 and after - builds <= 3, "flicker%s: %d rebuilds in 60 frames" % [suffix, after - builds]):
-		return false
+		drawn[1 - turn % 2] += 1 if seen >= 0 else 0
+		rebuilds = int(renderer.get_render_stats().get("hlod_bundle_builds", -1)) - builds
+		if not _check(builds >= 0 and rebuilds <= 3, "flicker%s: %d rebuilds in %d frames" % [suffix, rebuilds, turn + 1]):
+			return false
+		if not _check(Time.get_ticks_msec() < limit, "flicker%s: no level is in the image after %d frames" % [suffix, turn + 1]):
+			return false
+		turn += 1
+	_metrics["flicker" + suffix] = {"frames": turn, "builds": rebuilds, "frames_with_a_level": drawn, "msec": Time.get_ticks_msec() - start}
 	# The first one stays visible in the end. It has to wait until it no longer counts as flickering, and is drawn then.
 	if not _check(drawn[0] == 0 and drawn[1] > 0, "flicker%s: the premise is wrong, frames with a level: %s" % [suffix, drawn]):
 		return false
@@ -382,7 +389,7 @@ func _run_switching() -> bool:
 	first.queue_free()
 	second.queue_free()
 	for i in range(4):
-		await RenderingServer.frame_post_draw
+		await GsRuntimeReport.frame_drawn()
 	return _check(_seen(get_root()) == -1, "switched%s: a freed world is still in the image" % suffix)
 
 
@@ -440,20 +447,20 @@ func _run_full_level(hide: bool) -> bool:
 		var object := _object()
 		level.add_child(object)
 		for i in range(6):
-			await RenderingServer.frame_post_draw
+			await GsRuntimeReport.frame_drawn()
 		if int(small.get_renderer().get_render_stats().get("hlod_object_admission_refusals", 0)) > refusals:
 			object.free()
 			break
 		objects += 1
 	for i in range(6):
-		await RenderingServer.frame_post_draw
+		await GsRuntimeReport.frame_drawn()
 	_metrics["objects_of_the_full_level"] = objects
 	var before := int(small.get_renderer().get_render_stats().get("hlod_budget_admission_refusals", -1))
 	var renderer: GaussianSplatRenderer = small.get_renderer()
 	if hide:
 		big.hide()
 		_stage.add_child(big)
-		await RenderingServer.frame_post_draw
+		await GsRuntimeReport.frame_drawn()
 		level.hide()
 		big.show()
 		await process_frame
@@ -541,6 +548,11 @@ func _run() -> void:
 			"both for a while, the first keeps its place, then freed": func(l: String, o: GaussianSplatWorld3D, n: GaussianSplatWorld3D) -> bool: return await _together(_first_comes_back, l, o, n),
 			"both for a while, the first moved away": func(l: String, o: GaussianSplatWorld3D, n: GaussianSplatWorld3D) -> bool: return await _together(_move_first, l, o, n),
 		}
+		if GsRuntimeReport.has_render_thread():
+			# These two need the end of a drawn frame, before the next one starts. No script runs there with a render thread.
+			for label in ["added in the next frame, without a tick", "added in the next frame, with a tick"]:
+				cases.erase(label)
+			_metrics["render_thread"] = "separate; the two cases of the next frame do not apply"
 		for label in cases:
 			if not await _run_case(label + (", paged" if paged else ""), cases[label]):
 				return
@@ -556,7 +568,7 @@ func _run() -> void:
 		await process_frame
 	var limit := Time.get_ticks_msec() + 20_000
 	while not _paths.is_empty() and Time.get_ticks_msec() < limit:
-		await RenderingServer.frame_post_draw
+		await GsRuntimeReport.frame_drawn()
 		if DirAccess.remove_absolute(ProjectSettings.globalize_path(_paths[-1])) == OK:
 			_paths.pop_back()
 	if not _check(_paths.is_empty(), "a paged world file was not released"):

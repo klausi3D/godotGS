@@ -8358,6 +8358,7 @@ bool GaussianSplatRenderer::stage_hlod_edit(const Ref<GaussianSplatHlodRuntimeDa
         case HlodNodeStreamer::EDIT_REJECTED_LINEAGE: r_reason = "hlod_edit_lineage"; break;
     }
     state.hlod_edit_event = r_reason;
+    publish_unsaved_hlod_edits(); // The world may be hidden before the next frame.
     return r_reason == "hlod_edit_staged";
 }
 
