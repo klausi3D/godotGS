@@ -796,6 +796,7 @@ jobs:
     # earlier lane failed: they used to be separate jobs, and one red lane must not
     # hide the verdict of another.
     - name: Run GPU sorting construction check (no sort-order coverage)
+      id: sorting
       # NOT a sort-correctness gate. tests/ci/test_gpu_sorting_ci.gd only
       # exercises the GDScript-visible surface of the sorting subsystem,
       # which is construction (RadixSort.new() + get_algorithm_name()) -
@@ -821,6 +822,7 @@ jobs:
         python tests/ci/run_baseline_qa.py --categories sorting,renderer --godot "$GODOT_BINARY"
 
     - name: Run QA scene suite (blocking visual/SSIM gate)
+      id: qa_scenes
       # THE reason this step exists on a GPU job: the QA scene suite renders and
       # reads back viewports. Under --headless there is no RenderingDevice, every
       # capture returns null, and run_baseline_qa.py launders the failing run into
@@ -855,8 +857,10 @@ jobs:
         python tests/ci/run_baseline_qa.py --categories qa --qa-require-capture --require-qa-baseline --godot "$GODOT_BINARY"
 
     - name: Upload GPU test artifacts
+      id: upload_gpu_results
       if: always()
       uses: actions/upload-artifact@v4
+      timeout-minutes: 3
       with:
         name: baseline-qa-gpu-results
         path: |
@@ -898,8 +902,10 @@ jobs:
           --report tests/ci/gpu_harness_report.json
 
     - name: Upload visual diff artifacts (compare mode)
+      id: upload_visual_diffs
       if: always() && needs.changes.outputs.run_harness == 'true' && steps.baseline_mode.outputs.mode == 'compare'
       uses: actions/upload-artifact@v4
+      timeout-minutes: 3
       with:
         name: gpu-harness-visual-diffs
         path: |
@@ -910,8 +916,10 @@ jobs:
         retention-days: 30
 
     - name: Upload regenerated baselines (update mode)
+      id: upload_recaptured_baselines
       if: always() && needs.changes.outputs.run_harness == 'true' && steps.baseline_mode.outputs.mode == 'update'
       uses: actions/upload-artifact@v4
+      timeout-minutes: 3
       with:
         name: gpu-harness-recaptured-baselines
         path: |
@@ -981,7 +989,7 @@ jobs:
           --reason "${{ steps.baseline_mode.outputs.reason }}"
 
     - name: Report skipped GPU harness
-      if: needs.changes.outputs.run_harness != 'true'
+      if: ${{ !cancelled() && needs.changes.outputs.run_harness != 'true' }}
       run: |
         {
           echo "## GPU Harness + Visual Gate"
@@ -996,6 +1004,7 @@ jobs:
     # later runs on every PR by default, and the step fails if either slow
     # scenario disappears from the profile (the skip list would then be stale).
     - name: Run streaming GPU runtime gate (canonical blocking profile, gpu-vulkan)
+      id: streaming
       if: ${{ !cancelled() && steps.godot_binary.outcome == 'success' }}
       env:
         RUN_STREAMING_HEAVY: ${{ needs.changes.outputs.run_streaming_heavy }}
@@ -1033,8 +1042,10 @@ jobs:
           "${selection[@]}"
 
     - name: Upload streaming runtime validation report
+      id: upload_streaming_report
       if: ${{ always() && steps.godot_binary.outcome == 'success' }}
       uses: actions/upload-artifact@v4
+      timeout-minutes: 3
       with:
         name: runtime-validation-report
         # if-no-files-found stays fail-loud: a soak that reads a silently
@@ -1045,9 +1056,10 @@ jobs:
     # --- Splats with a separate render thread (nightly, advisory) ---
     # The starter template ships with this thread model. Godot marks it as experimental, so
     # a red scene here does not fail the job: it shows as a warning and in the summary. The
-    # step reads the mode from the scene's own metrics, so a run that fell back to the
-    # default thread model is not reported as a pass.
-    - name: Splat World Change with a separate render thread (nightly, advisory)
+    # step reads the mode from the scenes' own metrics, so a run that fell back to the
+    # default thread model is not reported as a pass. The two interpolation scenes hold the
+    # render thread until the next frame's scripts have moved everything (#1811).
+    - name: Splat scenes with a separate render thread (nightly, advisory)
       if: ${{ !cancelled() && steps.godot_binary.outcome == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
       continue-on-error: true
       run: |
@@ -1060,6 +1072,8 @@ jobs:
           --skip-cpp \
           --fail-on-skip \
           --gd-test "Splat World Change" \
+          --gd-test "Splats Follow Physics Interpolation" \
+          --gd-test "Splat Worlds And Effectors Follow Physics Interpolation" \
           --godot-arg=--render-thread --godot-arg=separate \
           --report-path "$report" || status=$?
         python3 - "$report" "$status" <<'PY'
@@ -1071,17 +1085,20 @@ jobs:
         except (OSError, ValueError, KeyError) as error:
             tests, verdict = [], f"NOT RUN: no report ({error})"
         else:
-            modes = [str(test.get("metrics", {}).get("render_thread", "")) for test in tests]
-            if len(tests) != 1 or not modes[0].startswith("separate"):
-                verdict = f"NOT RUN with a separate render thread: {len(tests)} test(s), mode {modes}"
-            elif status != 0 or tests[0]["status"] != "passed":
-                verdict = f"FAILED: {tests[0]['reasons']}"
+            wrong = [t for t in tests if not str(t.get("metrics", {}).get("render_thread", "")).startswith("separate")]
+            failed = [f"{t['name']}: {t['reasons']}" for t in tests if t["status"] != "passed"]
+            if failed:
+                verdict = f"FAILED: {'; '.join(failed)}"
+            elif len(tests) != 3 or wrong:
+                verdict = f"NOT RUN with a separate render thread: {len(tests)} of 3 scenes, {len(wrong)} in another mode"
+            elif status != 0:
+                verdict = f"FAILED: exit code {status}"
             else:
                 verdict = "passed"
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-            summary.write(f"## Splat World Change, separate render thread (advisory)\n{verdict}\n")
+            summary.write(f"## Splat scenes, separate render thread (advisory)\n{verdict}\n")
         if verdict != "passed":
-            print(f"::warning::Splat World Change with a separate render thread (advisory): {verdict}")
+            print(f"::warning::Splat scenes with a separate render thread (advisory): {verdict}")
             sys.exit(1)
         PY
 
@@ -1126,8 +1143,10 @@ jobs:
         }
 
     - name: Upload evidence artifact
+      id: upload_evidence
       if: ${{ always() && needs.changes.outputs.run_evidence == 'true' && steps.evidence.outputs.dir != '' }}
       uses: actions/upload-artifact@v4
+      timeout-minutes: 3
       with:
         name: windows-gpu-production-evidence
         path: ${{ steps.evidence.outputs.dir }}
@@ -1142,8 +1161,11 @@ jobs:
     # `inputs.enforce_gpu_readiness != false` would silently skip every PR.
     # tests/ci/test_production_readiness_enforcement.py evaluates this
     # condition per event and fails if any non-dispatch event can skip it.
+    # `!cancelled()`: without a status function a failed artifact upload above
+    # skipped the enforcement (run 51308356638).
     - name: Enforce readiness booleans
-      if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.enforce_gpu_readiness == false || inputs.enforce_gpu_readiness == 'false')) && needs.changes.outputs.run_evidence == 'true' && steps.evidence.outcome == 'success' && steps.evidence.outputs.dir != '' }}
+      id: readiness
+      if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && (inputs.enforce_gpu_readiness == false || inputs.enforce_gpu_readiness == 'false')) && needs.changes.outputs.run_evidence == 'true' && steps.evidence.outcome == 'success' && steps.evidence.outputs.dir != '' }}
       shell: pwsh
       run: |
         $summaryPath = Join-Path "${{ steps.evidence.outputs.dir }}" "summary.json"
@@ -1188,6 +1210,14 @@ jobs:
         if ($missing.Count -gt 0) {
           throw ("Production readiness checks failed: " + ($missing -join ", "))
         }
+
+    # A failed upload fails its own step, so the job is red, but only after every
+    # check has run. This says in words that it was the upload and not a test.
+    - name: Name failed artifact uploads
+      if: always()
+      env:
+        STEPS_JSON: ${{ toJSON(steps) }}
+      run: python3 tests/ci/ci_reports.py upload-summary --checks sorting,qa_scenes,harness,streaming,evidence,readiness
 
     # #875 -- must run even when the job failed: a timing failure above is
     # exactly the result whose attribution this decides. Exits 75 (not 1) when

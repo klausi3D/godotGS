@@ -258,6 +258,7 @@ jobs:
 
       - name: Upload binary for the GPU job
         uses: actions/upload-artifact@v4
+        timeout-minutes: 10
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build/
@@ -335,6 +336,7 @@ jobs:
 
       - name: Download candidate binary built for this commit
         uses: actions/download-artifact@v4
+        timeout-minutes: 5
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build
@@ -376,6 +378,7 @@ jobs:
       - name: Upload synthetic diagnostic reports and screenshots only
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: shared-layers-t0-${{ inputs.shared_layers_variant == 'pressure' && 'pressure-' || '' }}${{ inputs.shared_layers_control || 'none' }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -458,6 +461,7 @@ jobs:
 
       - name: Download binary built for this commit
         uses: actions/download-artifact@v4
+        timeout-minutes: 5
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build
@@ -494,6 +498,7 @@ jobs:
       - name: Upload prime outputs
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: beyond-vram-prime-${{ inputs.tier }}-${{ inputs.encoding || 'plain_v3_gsq' }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/bvw-prime-out/
@@ -568,6 +573,7 @@ jobs:
 
       - name: Download binary built for this commit
         uses: actions/download-artifact@v4
+        timeout-minutes: 5
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build
@@ -620,6 +626,7 @@ jobs:
       - name: Upload auto-tree reports only
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: beyond-vram-auto-tree-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -737,6 +744,7 @@ jobs:
       - name: Download binary built for this commit
         if: ${{ !cancelled() && steps.disk_preflight.outcome == 'success' }}
         uses: actions/download-artifact@v4
+        timeout-minutes: 5
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build
@@ -849,6 +857,7 @@ jobs:
       - name: Upload fly-through outputs
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: beyond-vram-flythrough-${{ inputs.tier || 'A' }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -866,6 +875,7 @@ jobs:
       - name: Upload probe screenshots
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: beyond-vram-screenshots-${{ inputs.tier || 'A' }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/bvw-out/**/screenshots/
@@ -877,6 +887,7 @@ jobs:
       - name: Upload lane verdict (read by the liveness watchdog)
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: bvw-verdict-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/bvw-out/verdict.json
@@ -950,6 +961,7 @@ jobs:
 
       - name: Download binary built for this commit
         uses: actions/download-artifact@v4
+        timeout-minutes: 5
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build
@@ -975,6 +987,7 @@ jobs:
       - name: Upload real-scan identity reports only
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: d2-real-scan-identity-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -1039,6 +1052,7 @@ jobs:
 
       - name: Download binary built for this commit
         uses: actions/download-artifact@v4
+        timeout-minutes: 5
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build
@@ -1076,6 +1090,7 @@ jobs:
       - name: Upload codec probe report
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: gsq-codec-probe-${{ github.run_id }}-${{ github.run_attempt }}
           path: |

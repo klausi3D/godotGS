@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   uniform scale only. With a non-uniform scale, a shear or a reflection, a world ignored the transform while it was alone and
   disappeared next to a splat object. The node now warns, and **Bake Transform Into World...** in its inspector writes a new
   world file with the transform applied to every splat. From a script: `GaussianSplatWorld3D.bake_transform()` and
-  `create_transformed_world()`. The bake holds the whole world in memory.
+  `create_transformed_world()`. With a path for the new file, large worlds are baked on the disk and may have any size.
 - **Quantized worlds that mix colour encodings stay on the HLOD route.** They were moved off it and disappeared next to splat
   objects.
 - One startup warning lists the removed `rendering/gaussian_splatting/*` settings that a project still sets. They were ignored silently before.
@@ -86,7 +86,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A paged world that the HLOD route cannot take is loaded into memory whole, where version 7 streamed it. Over
     `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb` (2 GiB, about 1.86 million splats of SH degree 3)
     it draws nothing, and the node says so in the scene tree and in the log. The two cases are a node with a non-uniform scale,
-    a shear or a reflection, and `lod/hlod_runtime_cut_enabled = false`. The way out is `Streamable Copy` for that world.
+    a shear or a reflection, and `lod/hlod_runtime_cut_enabled = false`. For the first, bake the transform into the world. For
+    the second, the way out is `Streamable Copy` for that world.
   - Plain v3 sources, uncompressed or GSQ, are built out of core with bounded memory, so the 1 GiB snapshot limit does not
     apply to them. Uncompressed ones of up to 96 MiB of splats are built in memory, which is faster and writes the same bytes.
     Sources with a tree, compressed ones, version 1 and uncompressed worlds with world metadata that the out-of-core builder
@@ -266,6 +267,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Moving splats no longer run ahead of the scene with a separate render thread**. With
+  `rendering/driver/threads/thread_model` set to separate, as in the starter template, splat objects, worlds and effectors
+  could be drawn at the pose of the next frame, and the meshes beside them at the pose of this one. All of them show the same
+  instant now, including colours, region overrides and visibility. docs/development/known-public-alpha-limitations.md names
+  the cases that remain.
 - **A level change no longer loses the new splat world**. A `GaussianSplatWorld3D` added while another one still existed was
   never drawn, not even after the other one was gone. That hit the usual `old.queue_free()` and `add_child(new)` in one
   frame. The new world is drawn at once now if the old one is about to be freed, and otherwise as soon as it is freed, leaves

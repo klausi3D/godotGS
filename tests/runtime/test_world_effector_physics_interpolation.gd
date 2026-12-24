@@ -59,6 +59,7 @@ var _body: AnimatableBody3D
 var _drawn_own: Transform3D # _note_pose()
 var _drawn_between: Transform3D
 var _drawn_world_basis: Basis
+var _held: GsRuntimeReport.HeldViewport # With a render thread every frame is drawn late, see there.
 var _mesh: MeshInstance3D
 var _world: GaussianSplatWorld3D
 var _effector: SphereEffector3D
@@ -341,12 +342,16 @@ func _settle(label: String) -> bool:
 		if not _check(Time.get_ticks_msec() < limit, "%s: no %d good frames in a row before the deadline; last %s" % [label, SETTLE_FRAMES, last]):
 			return false
 		good = good + 1 if _codes(last).is_empty() else 0
+	if _held != null:
+		_held.active = true
 	return true
 
 
 # Frames of a moving body. `interpolated` says which pose must be in the image: the interpolated one or the tick's.
 func _run_moving(label: String, interpolated: bool) -> bool:
 	# As a game starts: the setting first, then the scene.
+	if _held != null:
+		_held.active = false
 	if _scene != null:
 		physics_frame.disconnect(_tick)
 		_scene.queue_free()
@@ -659,6 +664,10 @@ func _run() -> void:
 	get_root().use_taa = false
 	get_root().msaa_3d = Viewport.MSAA_DISABLED
 	RenderingServer.frame_pre_draw.connect(_note_pose)
+	_held = GsRuntimeReport.hold_render_thread()
+	if _held != null:
+		_metrics["render_thread"] = "separate; every frame is drawn after the scripts of the next one"
+		get_root().add_child(_held)
 	if not await _run_moving("off", false):
 		return
 	if not await _run_moving("on", true):
@@ -682,6 +691,10 @@ func _run() -> void:
 		return
 	if not await _run_bake():
 		return
+	if _held != null:
+		_metrics["frames_held"] = _held.hold.held
+		if not _check(_held.problem().is_empty(), _held.problem()):
+			return
 	_metrics["world_effector_interpolation_status"] = "passed"
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify(_metrics)])
 	_scene.queue_free()
