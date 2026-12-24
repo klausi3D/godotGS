@@ -188,6 +188,10 @@ GaussianSplattingPerformanceMonitors::MonitorSourceInfo GaussianSplattingPerform
 }
 
 #ifdef TESTS_ENABLED
+void GaussianSplattingPerformanceMonitors::test_hold_renderers(LocalVector<Ref<GaussianSplatRenderer>> &r_held) const {
+    splat_renderers.hold(r_held);
+}
+
 int GaussianSplattingPerformanceMonitors::test_read_renderers() const {
     const ReadScope scope(this);
     int live = 0;

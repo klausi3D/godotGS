@@ -100,6 +100,10 @@ void GaussianRenderingDiagnostics::request_runtime_report() {
 }
 
 #ifdef TESTS_ENABLED
+void GaussianRenderingDiagnostics::test_hold_renderers(LocalVector<Ref<GaussianSplatRenderer>> &r_held) const {
+    renderers.hold(r_held);
+}
+
 int GaussianRenderingDiagnostics::test_read_renderers() const {
     LocalVector<Ref<GaussianSplatRenderer>> held;
     renderers.hold(held);
