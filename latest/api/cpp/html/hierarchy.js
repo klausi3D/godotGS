@@ -387,6 +387,7 @@ var hierarchy =
     [ "LODConfig", "structLODConfig.html", null ],
     [ "LODDebugStats", "structLODDebugStats.html", null ],
     [ "GaussianSplatting::HierarchicalSplatStructure::QueryResult::LODStats", "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult_1_1LODStats.html", null ],
+    [ "gs_world_transform_bake::Map", "structgs__world__transform__bake_1_1Map.html", null ],
     [ "gs_hlod::MergeCellEntry", "structgs__hlod_1_1MergeCellEntry.html", null ],
     [ "gs_hlod::MergeScratch", "structgs__hlod_1_1MergeScratch.html", null ],
     [ "gs::ModuleStringNames", "structgs_1_1ModuleStringNames.html", null ],

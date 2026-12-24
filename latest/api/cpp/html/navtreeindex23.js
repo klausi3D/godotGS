@@ -1,5 +1,9 @@
 var NAVTREEINDEX23 =
 {
+"gpu__sorter_8cpp.html#a32cf5ed594bbb6bc06418ef07ddad35d":[2,0,0,0,12,18,3],
+"gpu__sorter_8cpp.html#a375006dbaab9dde798cf5c2ff07e6ef2":[2,0,0,0,12,18,4],
+"gpu__sorter_8cpp.html#a812ff155ff6749521d47f16d89e4b068":[2,0,0,0,12,18,5],
+"gpu__sorter_8cpp.html#acb8109ae62d68f47c0702c9a7217240b":[2,0,0,0,12,18,2],
 "gpu__sorter_8h.html":[2,0,0,0,12,19],
 "gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1":[2,0,0,0,12,19,14],
 "gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1a09374ad61dfb958fc8274577327aa19e":[2,0,0,0,12,19,14,4],
@@ -162,6 +166,9 @@ var NAVTREEINDEX23 =
 "gs__world__generator_8cpp.html":[2,0,0,0,6,26],
 "gs__world__generator_8h.html":[2,0,0,0,6,27],
 "gs__world__generator_8h_source.html":[2,0,0,0,6,27],
+"gs__world__transform__bake_8cpp.html":[2,0,0,0,3,71],
+"gs__world__transform__bake_8h.html":[2,0,0,0,3,72],
+"gs__world__transform__bake_8h_source.html":[2,0,0,0,3,72],
 "gs__world__writer_8cpp.html":[2,0,0,0,6,28],
 "gs__world__writer_8h.html":[2,0,0,0,6,29],
 "gs__world__writer_8h_source.html":[2,0,0,0,6,29],
@@ -242,12 +249,5 @@ var NAVTREEINDEX23 =
 "hlod__shadow__light__view_8h_source.html":[2,0,0,0,12,47],
 "hlod__shadow__refresh_8h.html":[2,0,0,0,12,48],
 "hlod__shadow__refresh_8h_source.html":[2,0,0,0,12,48],
-"hlod__source__counters_8h.html":[2,0,0,0,12,49],
-"hlod__source__counters_8h_source.html":[2,0,0,0,12,49],
-"hlod__transition_8h.html":[2,0,0,0,7,16],
-"hlod__transition_8h_source.html":[2,0,0,0,7,16],
-"hlod__view__set_8cpp.html":[2,0,0,0,7,17],
-"hlod__view__set_8h.html":[2,0,0,0,7,18],
-"hlod__view__set_8h_source.html":[2,0,0,0,7,18],
-"hlod__view__texture__costs_8h.html":[2,0,0,0,12,50]
+"hlod__source__counters_8h.html":[2,0,0,0,12,49]
 };

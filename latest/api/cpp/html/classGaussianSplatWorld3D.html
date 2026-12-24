@@ -157,10 +157,15 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:aacc2e8d79cc8f9860b7a68ebfaeff2e2" id="r_aacc2e8d79cc8f9860b7a68ebfaeff2e2"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aacc2e8d79cc8f9860b7a68ebfaeff2e2">get_opacity</a> () const</td></tr>
 <tr class="memitem:a98fd0175989cbfb7b0163eef7b5127cf" id="r_a98fd0175989cbfb7b0163eef7b5127cf"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a98fd0175989cbfb7b0163eef7b5127cf">apply_world</a> ()</td></tr>
 <tr class="memitem:a2b98b71f7837ba9cd3fa9ed84b06ef69" id="r_a2b98b71f7837ba9cd3fa9ed84b06ef69"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2b98b71f7837ba9cd3fa9ed84b06ef69">clear_world</a> ()</td></tr>
+<tr class="memitem:ae0123d2ff535674e4aa29dd07e9196a3" id="r_ae0123d2ff535674e4aa29dd07e9196a3"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae0123d2ff535674e4aa29dd07e9196a3">bake_transform</a> (const String &amp;p_path=String())</td></tr>
 <tr class="memitem:a445a3befc430261c84c3da75b2246939" id="r_a445a3befc430261c84c3da75b2246939"><td class="memItemLeft" align="right" valign="top">Array&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a445a3befc430261c84c3da75b2246939">create_island_nodes</a> (Node *p_parent=nullptr)</td></tr>
 <tr class="memitem:aeb39e58c8024514ecb42a7ad6102673b" id="r_aeb39e58c8024514ecb42a7ad6102673b"><td class="memItemLeft" align="right" valign="top">PackedStringArray&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aeb39e58c8024514ecb42a7ad6102673b">get_island_names</a> ()</td></tr>
 <tr class="memitem:a700ad950c804efe843f100ab1c3d782b" id="r_a700ad950c804efe843f100ab1c3d782b"><td class="memItemLeft" align="right" valign="top">PackedStringArray&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a700ad950c804efe843f100ab1c3d782b">get_island_errors</a> () const</td></tr>
 <tr class="memitem:a69e31488248180f9973e7a0d3f981b5a" id="r_a69e31488248180f9973e7a0d3f981b5a"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a69e31488248180f9973e7a0d3f981b5a">get_renderer</a> () const</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-pub-static-methods" class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
+Static Public Member Functions</h2></td></tr>
+<tr class="memitem:a6090d9f21416cca2afec36c412ac5a77" id="r_a6090d9f21416cca2afec36c412ac5a77"><td class="memItemLeft" align="right" valign="top">static Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6090d9f21416cca2afec36c412ac5a77">create_transformed_world</a> (const Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt; &amp;p_world, const Transform3D &amp;p_transform, const String &amp;p_path=String(), bool p_load=true)</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pro-methods" class="groupheader"><a id="pro-methods" name="pro-methods"></a>
 Protected Member Functions</h2></td></tr>
@@ -301,6 +306,23 @@ Static Protected Member Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="ae0123d2ff535674e4aa29dd07e9196a3" name="ae0123d2ff535674e4aa29dd07e9196a3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae0123d2ff535674e4aa29dd07e9196a3">&#9670;&#160;</a></span>bake_transform()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">Error GaussianSplatWorld3D::bake_transform </td>
+          <td>(</td>
+          <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_path</em></span><span class="paramdefsep"> = </span><span class="paramdefval">String()</span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ad09cf2a53803c5f7460a6fbdfd56f989" name="ad09cf2a53803c5f7460a6fbdfd56f989"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ad09cf2a53803c5f7460a6fbdfd56f989">&#9670;&#160;</a></span>clear_all_region_overrides()</h2>
 
@@ -365,6 +387,45 @@ Static Protected Member Functions</h2></td></tr>
           <td></td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a6090d9f21416cca2afec36c412ac5a77" name="a6090d9f21416cca2afec36c412ac5a77"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6090d9f21416cca2afec36c412ac5a77">&#9670;&#160;</a></span>create_transformed_world()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt; GaussianSplatWorld3D::create_transformed_world </td>
+          <td>(</td>
+          <td class="paramtype">const Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_world</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const Transform3D &amp;</td>          <td class="paramname"><span class="paramname"><em>p_transform</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_path</em></span><span class="paramdefsep"> = </span><span class="paramdefval">String()</span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_load</em></span><span class="paramdefsep"> = </span><span class="paramdefval">true</span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>

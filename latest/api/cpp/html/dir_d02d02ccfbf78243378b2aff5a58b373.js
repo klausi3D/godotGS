@@ -71,6 +71,8 @@ var dir_d02d02ccfbf78243378b2aff5a58b373 =
     [ "gs_upload_sizing.cpp", "gs__upload__sizing_8cpp.html", "gs__upload__sizing_8cpp" ],
     [ "gs_upload_sizing.h", "gs__upload__sizing_8h.html", "gs__upload__sizing_8h" ],
     [ "gs_vector_alloc.h", "gs__vector__alloc_8h.html", "gs__vector__alloc_8h" ],
+    [ "gs_world_transform_bake.cpp", "gs__world__transform__bake_8cpp.html", "gs__world__transform__bake_8cpp" ],
+    [ "gs_world_transform_bake.h", "gs__world__transform__bake_8h.html", "gs__world__transform__bake_8h" ],
     [ "module_string_names.cpp", "module__string__names_8cpp.html", "module__string__names_8cpp" ],
     [ "module_string_names.h", "module__string__names_8h.html", "module__string__names_8h" ],
     [ "painterly_manager.cpp", "painterly__manager_8cpp.html", null ],

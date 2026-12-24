@@ -70,6 +70,7 @@ var searchData=
   ['gs_5fworld_5fframe_67',['gs_world_frame',['../namespacegs__world__frame.html',1,'']]],
   ['gs_5fworld_5fgenerator_68',['gs_world_generator',['../namespacegs__world__generator.html',1,'']]],
   ['gs_5fworld_5fpaged_69',['gs_world_paged',['../namespacegs__world__paged.html',1,'']]],
-  ['gs_5fworld_5fwriter_70',['gs_world_writer',['../namespacegs__world__writer.html',1,'']]],
-  ['gsuploadsizing_71',['GSUploadSizing',['../namespaceGSUploadSizing.html',1,'']]]
+  ['gs_5fworld_5ftransform_5fbake_70',['gs_world_transform_bake',['../namespacegs__world__transform__bake.html',1,'']]],
+  ['gs_5fworld_5fwriter_71',['gs_world_writer',['../namespacegs__world__writer.html',1,'']]],
+  ['gsuploadsizing_72',['GSUploadSizing',['../namespaceGSUploadSizing.html',1,'']]]
 ];

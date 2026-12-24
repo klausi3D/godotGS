@@ -5246,13 +5246,14 @@ prints the same warning when the world is submitted. An export reports it too (s
 <p>The project setting <code>rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled</code> (on by default)
 is the opt-out.</p>
 <div class="admonition warning">
-<p class="admonition-title">Three cases where a paged world has to fit into memory</p>
+<p class="admonition-title">Two cases where a paged world has to fit into memory</p>
 <p>A paged world draws on the HLOD route only. Where the route cannot take it, all its splats are loaded into memory, within
 <code>rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb</code> (2 GiB, about 1.86 million splats of SH degree 3).
-A larger world draws nothing, and an error in the log names the node. This happens when</p>
+A larger world draws nothing; the node says so in the scene tree and in the log. This happens when</p>
 <ul>
-<li>the node has a non-uniform scale, a shear or a reflection;</li>
-<li><code>rendering/gaussian_splatting/compression/per_chunk_quantization</code> is on and nodes of the world mix colour encodings;</li>
+<li>the node has a non-uniform scale, a shear or a reflection. Bake the transform into the world instead (see
+  <a href="#limits">Limits</a>). The bake works in memory and has a smaller limit, so it does not help such a large world: apply the
+  transform to the source data instead;</li>
 <li><code>rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled</code> is off.</li>
 </ul>
 <p>For such a large world, set <strong>Hlod &gt; World Format</strong> to <strong>Streamable Copy</strong>: it streams on the old route. There it ignores
@@ -5272,7 +5273,7 @@ a world in the old format, as version 7 did. A warning names the file, the reaso
 keeps the reason in <code>paged_v4_refusal</code>. The same happens when a build runs out of memory or time; importing again may then
 give the package. Set to <strong>Paged V4 Package</strong>, the same import fails with an error.</p>
 <p><strong>The old format.</strong> In the Import dock, <strong>Hlod &gt; World Format</strong> set to <strong>Streamable Copy (old chunk route)</strong> writes what
-version 7 wrote. Use it only for a world that shows no splat objects, or in one of the three cases above.</p>
+version 7 wrote. Use it only for a world that shows no splat objects, or in one of the two cases above.</p>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
 <thead>
 <tr>
@@ -5694,7 +5695,14 @@ splatted scans would get holes or vanish.</p>
   not a guaranteed large-world capacity. A view the route refuses draws no world splats and
   reports its reason; there is no fallback copy.</li>
 <li><strong>Transforms:</strong> a world is placed only by a rigid transform with a positive uniform scale.
-  Non-uniform scale, shear and reflections are refused (<code>hlod_world_transform_unsupported</code>).</li>
+  Non-uniform scale, shear and reflections are refused (<code>hlod_world_transform_unsupported</code>), with
+  a warning on the node. Bake such a transform into the world: select the <code>GaussianSplatWorld3D</code>,
+  press <strong>Bake Transform Into World...</strong> in the inspector and choose a new <code>.gsplatworld</code> file, or
+  call <code>GaussianSplatWorld3D.bake_transform("res://new_file.gsplatworld")</code>. The original file is
+  kept. The bake holds the whole world in memory. It is refused above
+  <code>rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb</code>, and above the fixed limit of 1 GiB that the route has
+  for a world built in memory: 750,000 splats without higher-order spherical harmonics passed, 1,000,000 did not. A world with
+  islands is refused as well, because islands are objects of their own and cannot take such a transform.</li>
 <li><strong>Shadows:</strong> splats cast shadows into directional, spot and omni lights and receive them. The limits are in
   <a href="../../development/known-public-alpha-limitations/">Known Public Alpha Limitations</a>.</li>
 <li><strong>XR and other multiview viewports</strong> are refused: no splats are drawn there.</li>

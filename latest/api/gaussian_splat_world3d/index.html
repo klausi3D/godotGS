@@ -5440,8 +5440,13 @@ frame. Whether you show the new level or hide the old one first makes no differe
     </tr>
     <tr>
       <td>Non-identity transform warning logged at startup.</td>
-      <td>Place the <code>GaussianSplatWorld3D</code> node at the scene origin. Merged world data is assumed to be in world space.</td>
+      <td>The world is not on the HLOD route, which is the only one that places it by its node. Place the <code>GaussianSplatWorld3D</code> node at the scene origin, or bring the world onto the HLOD route.</td>
       <td><code>GaussianSplatWorld3D::_apply_world_internal</code></td>
+    </tr>
+    <tr>
+      <td>Warning that the node's transform has a non-uniform scale, a shear or a reflection.</td>
+      <td>Select the node and press <strong>Bake Transform Into World...</strong> in the inspector, or call <code>bake_transform("res://new_file.gsplatworld")</code>. Until then the world ignores the transform while it is alone in the scene and disappears next to a visible splat object.</td>
+      <td><code>GaussianSplatWorld3D::bake_transform</code></td>
     </tr>
     <tr>
       <td>A second <code>GaussianSplatWorld3D</code> in the same World3D does not render.</td>

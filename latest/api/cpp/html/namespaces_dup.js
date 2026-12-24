@@ -138,7 +138,8 @@ var namespaces_dup =
         [ "FILE_BACKED_NO_TREE", "namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2ca7eecf2a1c17b14a6c6b2f98781546278", null ],
         [ "ANIMATED_PAYLOAD", "namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2cadda83395d9e76be7fe999e0229676e62", null ],
         [ "SEMANTIC_NO_TREE", "namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2ca9fe9f4fb4c2a568acbe0fd36148b7aa7", null ],
-        [ "LARGE_NO_TREE", "namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2caa9e40fdf9dee6b46a396faa4fa806c8a", null ]
+        [ "LARGE_NO_TREE", "namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2caa9e40fdf9dee6b46a396faa4fa806c8a", null ],
+        [ "TRANSFORM", "namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2cadceae9409e3ff24c6c0af99860ba44ac", null ]
       ] ],
       [ "describe", "namespacegs__hlod__world__route__check.html#a798418c05d483387610ce22b1b04d181", null ],
       [ "find", "namespacegs__hlod__world__route__check.html#a5731e7048df2d1e2d1cca367e20269e5", null ]
@@ -199,6 +200,7 @@ var namespaces_dup =
     [ "gs_world_frame", "namespacegs__world__frame.html", "namespacegs__world__frame" ],
     [ "gs_world_generator", "namespacegs__world__generator.html", "namespacegs__world__generator" ],
     [ "gs_world_paged", "namespacegs__world__paged.html", "namespacegs__world__paged" ],
+    [ "gs_world_transform_bake", "namespacegs__world__transform__bake.html", "namespacegs__world__transform__bake" ],
     [ "gs_world_writer", "namespacegs__world__writer.html", "namespacegs__world__writer" ],
     [ "GSUploadSizing", "namespaceGSUploadSizing.html", "namespaceGSUploadSizing" ],
     [ "QualitySH", "namespaceQualitySH.html", null ],

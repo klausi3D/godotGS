@@ -9,6 +9,7 @@ var classGaussianSplatWorld3D =
     [ "~GaussianSplatWorld3D", "classGaussianSplatWorld3D.html#a00f5df37fa6d5b6a5c2a6dc8db3eb193", null ],
     [ "_notification", "classGaussianSplatWorld3D.html#a0ae6821f6aba613ecc5495f82f17b3b5", null ],
     [ "apply_world", "classGaussianSplatWorld3D.html#a98fd0175989cbfb7b0163eef7b5127cf", null ],
+    [ "bake_transform", "classGaussianSplatWorld3D.html#ae0123d2ff535674e4aa29dd07e9196a3", null ],
     [ "clear_all_region_overrides", "classGaussianSplatWorld3D.html#ad09cf2a53803c5f7460a6fbdfd56f989", null ],
     [ "clear_region_override", "classGaussianSplatWorld3D.html#a84e5d66c851379a8f2f445b0c526a119", null ],
     [ "clear_world", "classGaussianSplatWorld3D.html#a2b98b71f7837ba9cd3fa9ed84b06ef69", null ],

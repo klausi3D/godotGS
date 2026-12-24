@@ -435,6 +435,9 @@ var annotated_dup =
       [ "NodeMetrics", "structgs__world__paged_1_1NodeMetrics.html", "structgs__world__paged_1_1NodeMetrics" ],
       [ "HeaderFields", "structgs__world__paged_1_1HeaderFields.html", "structgs__world__paged_1_1HeaderFields" ]
     ] ],
+    [ "gs_world_transform_bake", "namespacegs__world__transform__bake.html", [
+      [ "Map", "structgs__world__transform__bake_1_1Map.html", "structgs__world__transform__bake_1_1Map" ]
+    ] ],
     [ "gs_world_writer", "namespacegs__world__writer.html", [
       [ "CodecParams", "structgs__world__writer_1_1CodecParams.html", "structgs__world__writer_1_1CodecParams" ],
       [ "PlainSpec", "structgs__world__writer_1_1PlainSpec.html", "structgs__world__writer_1_1PlainSpec" ],

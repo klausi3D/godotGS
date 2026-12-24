@@ -105,6 +105,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a2b5e0674633f2c8d99fd60664a139387" id="r_a2b5e0674633f2c8d99fd60664a139387"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2b5e0674633f2c8d99fd60664a139387">eval_basis</a> (double x, double y, double z, double r_basis[MAX_TERMS])</td></tr>
 <tr class="memitem:a9c19364486af6e11ceff94c4d845bb0e" id="r_a9c19364486af6e11ceff94c4d845bb0e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9c19364486af6e11ceff94c4d845bb0e">is_identity</a> (const double p_r[3][3], double p_epsilon=1e-6)</td></tr>
 <tr class="memitem:a590a0c6df23ffd00fc6ca7698cb19286" id="r_a590a0c6df23ffd00fc6ca7698cb19286"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a590a0c6df23ffd00fc6ca7698cb19286">make_rotation</a> (const double p_r[3][3], <a class="el" href="structGaussianSHRotation_1_1Rotation.html">Rotation</a> &amp;r_out)</td></tr>
+<tr class="memitem:a7a5eb1fc119b564d3a04cb788d8527cd" id="r_a7a5eb1fc119b564d3a04cb788d8527cd"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7a5eb1fc119b564d3a04cb788d8527cd">make_orthogonal</a> (const double p_q[3][3], <a class="el" href="structGaussianSHRotation_1_1Rotation.html">Rotation</a> &amp;r_out)</td></tr>
 <tr class="memitem:a052ecf4bf4881ee821bcdc070ce1c665" id="r_a052ecf4bf4881ee821bcdc070ce1c665"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a052ecf4bf4881ee821bcdc070ce1c665">rotate_terms</a> (const <a class="el" href="structGaussianSHRotation_1_1Rotation.html">Rotation</a> &amp;p_rotation, float *p_terms_rgb, uint32_t p_term_count)</td></tr>
 <tr class="memitem:a0f7a36de20d8ff2e94c69102ca67a4e6" id="r_a0f7a36de20d8ff2e94c69102ca67a4e6"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0f7a36de20d8ff2e94c69102ca67a4e6">evaluate</a> (const float *p_terms_rgb, uint32_t p_term_count, int p_channel, double x, double y, double z)</td></tr>
 </table>
@@ -215,6 +216,35 @@ Functions</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_epsilon</em></span><span class="paramdefsep"> = </span><span class="paramdefval">1e-6</span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a7a5eb1fc119b564d3a04cb788d8527cd" name="a7a5eb1fc119b564d3a04cb788d8527cd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7a5eb1fc119b564d3a04cb788d8527cd">&#9670;&#160;</a></span>make_orthogonal()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSHRotation::make_orthogonal </td>
+          <td>(</td>
+          <td class="paramtype">const double</td>          <td class="paramname"><span class="paramname"><em>p_q</em></span>[3][3], </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structGaussianSHRotation_1_1Rotation.html">Rotation</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_out</em></span>&#160;)</td>
         </tr>
       </table>
   </td>
