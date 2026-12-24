@@ -26,6 +26,7 @@
 #include "scene/main/scene_tree.h"
 #include "servers/rendering_server.h"
 #include "core/os/os.h"
+#include "core/templates/pair.h"
 
 #include <cstring>
 #include <utility>
@@ -687,6 +688,7 @@ void GaussianSplatSceneDirector::_publish_drawn_state() {
     const uint64_t begin = OS::get_singleton()->get_ticks_usec();
     publication_wait_usec += begin - wait_begin;
 #endif
+    LocalVector<Pair<Ref<GaussianSplatRenderer>, GaussianSplatRenderer::WorldSubmissionContract>> settings;
     {
         GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
         const uint64_t region_changes = GSRegionOverrideState::changes();
@@ -701,6 +703,11 @@ void GaussianSplatSceneDirector::_publish_drawn_state() {
                 drawn_worlds.erase(E.key);
                 drawn = drawn_worlds.insert(E.key, SharedWorld());
             }
+            if (world.submission_store.get_record().settings_pending) {
+                WorldSubmissionRecord &record = world.submission_store.mutable_record();
+                record.settings_pending = false;
+                settings.push_back({ world.renderer_owner.ref(), SubmissionStore::build_contract(record.renderer_restore_state, record) });
+            }
             _publish_world(world, *drawn, renderer, regions_changed);
 #ifdef TESTS_ENABLED
             if (drawn_state_test() == "1") { _verify_drawn_state(world, *drawn); }
@@ -713,6 +720,7 @@ void GaussianSplatSceneDirector::_publish_drawn_state() {
         }
         for (const RID &scenario : gone) { drawn_worlds.erase(scenario); }
     }
+    for (const auto &entry : settings) { entry.first->apply_world_submission_settings(entry.second); } // The render thread rests.
     {
         MutexLock lock(world_origin_mutex);
         drawn_origin = world_origin.get_origin();
@@ -2660,6 +2668,51 @@ bool GaussianSplatSceneDirector::update_world_submission_transform(ObjectID p_ow
 		// The rows' generation (hlod_row_generation): the renderer re-uploads the rows, never rebuilds the bundle. The margin
 		// does not depend on where the world is.
 		world->instance_store.bump_generation_same_margin();
+	}
+	return true;
+}
+
+bool GaussianSplatSceneDirector::update_world_submission_settings(ObjectID p_owner_id, const WorldSettings &p_settings) {
+	MutexLock submission_lock(world_submission_apply_mutex); // As submit_world_submission(): the renderer gets what the record says.
+	Ref<GaussianSplatRenderer> renderer;
+	GaussianSplatRenderer::WorldSubmissionContract contract;
+	{
+		GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+		SharedWorld *world = _find_world_for_world_submission(p_owner_id);
+		if (!world || !world->submission_store.is_active()) {
+			return false;
+		}
+		const WorldSubmissionRecord &before = world->submission_store.get_record();
+		for (const StringName &admitted : { WORLD_OVERRIDE_LOD_ENABLED(), WORLD_OVERRIDE_MAX_SPLATS() }) {
+			if (before.desired_renderer_overrides.get(admitted, Variant()) != p_settings.renderer_overrides.get(admitted, Variant())) {
+				return false;
+			}
+		}
+		const bool row = before.wind_intensity != p_settings.wind_intensity || before.wind_mode != p_settings.wind_mode ||
+				before.scene_effectors_enabled != p_settings.scene_effectors_enabled;
+		const bool values = before.hlod_tau_px != p_settings.hlod_tau_px || before.desired_renderer_overrides != p_settings.renderer_overrides;
+		if (!row && !values) {
+			return true;
+		}
+		WorldSubmissionRecord &record = world->submission_store.mutable_record();
+		record.desired_renderer_overrides = p_settings.renderer_overrides;
+		record.hlod_tau_px = p_settings.hlod_tau_px;
+		record.wind_intensity = p_settings.wind_intensity;
+		record.wind_mode = p_settings.wind_mode;
+		record.scene_effectors_enabled = p_settings.scene_effectors_enabled;
+		if (row) {
+			world->instance_store.bump_generation(); // Uploads the rows again; the deformation margin depends on both, too.
+		}
+		RenderingServer *rs = RenderingServer::get_singleton();
+		if (values && rs && !rs->is_on_render_thread()) {
+			record.settings_pending = true;
+		} else if (values && world->renderer_owner.is_valid()) {
+			renderer = world->renderer_owner.ref();
+			contract = SubmissionStore::build_contract(record.renderer_restore_state, record);
+		}
+	}
+	if (renderer.is_valid()) {
+		renderer->apply_world_submission_settings(contract);
 	}
 	return true;
 }

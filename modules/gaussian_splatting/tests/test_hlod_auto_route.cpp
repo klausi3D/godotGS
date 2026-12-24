@@ -30,6 +30,7 @@ extern "C" int test_hlod_auto_route_cpp_force_link() { return 0; }
 
 #include <cmath>
 #include <cstring>
+#include <functional>
 
 // The automatic HLOD route (docs/architecture/adr-one-route-many-producers.md §4.7, decision 5): a world with an HLOD
 // tree takes the HLOD route with no project setting changed; lod/hlod_runtime_cut_enabled = false is the opt-out; a world
@@ -1359,6 +1360,55 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tre
 		CHECK(r.submission.desired_residency_hint == STREAMING);
 		CHECK(art::builds().load() == builds_before);
 	}
+}
+
+// The renderer takes another snapshot object for another world: it releases and uploads everything (#1817).
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a setting of the world node reaches the director without a new snapshot (#1817)") {
+	C2bScene scene(nullptr);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	GaussianSplatSceneDirector::WorldSubmission before;
+	if (!scene.submission(before) || before.hlod_snapshot.is_null()) { FAIL("the world has to be on the HLOD route"); return; }
+	const auto override_of = [](const GaussianSplatSceneDirector::WorldSubmission &p_submission, const char *p_name) {
+		return double(p_submission.desired_renderer_overrides.get(StringName(p_name), -1.0));
+	};
+	using Submission = GaussianSplatSceneDirector::WorldSubmission;
+	struct Change {
+		const char *name;
+		std::function<void(GaussianSplatWorld3D *)> apply;
+		std::function<bool(const Submission &)> arrived;
+		bool row;
+	};
+	const Change changes[] = {
+		{ "opacity", [](GaussianSplatWorld3D *w) { w->set_opacity(0.25f); }, [&](const Submission &s) { return override_of(s, "opacity_multiplier") == 0.25; }, false },
+		{ "hlod_tau_px", [](GaussianSplatWorld3D *w) { w->set_hlod_tau_px(3.5f); }, [](const Submission &s) { return s.hlod_tau_px == 3.5f; }, false },
+		{ "lod_bias", [](GaussianSplatWorld3D *w) { w->set_lod_bias(1.5f); }, [&](const Submission &s) { return override_of(s, "lod_bias") == 1.5; }, false },
+		{ "max_render_distance", [](GaussianSplatWorld3D *w) { w->set_max_render_distance(77.0f); }, [&](const Submission &s) { return override_of(s, "lod_max_distance") == 77.0; }, false },
+		{ "frustum_culling", [](GaussianSplatWorld3D *w) { w->set_use_frustum_culling(!w->is_frustum_culling_enabled()); },
+				[](const Submission &s) { return !bool(s.desired_renderer_overrides.get(StringName("frustum_culling"), true)); }, false },
+		{ "strength of the wind", [](GaussianSplatWorld3D *w) { w->set_wind_intensity(0.5f); }, [](const Submission &s) { return s.wind_intensity == 0.5f; }, true },
+		{ "effectors_enabled", [](GaussianSplatWorld3D *w) { w->set_effectors_enabled(!w->is_effectors_enabled()); },
+				[&](const Submission &s) { return s.scene_effectors_enabled != before.scene_effectors_enabled; }, true },
+	};
+	const RID scenario = scene.root->get_world_3d()->get_scenario();
+	for (const Change &change : changes) {
+		const uint64_t rows = scene.director->test_instance_generation_for_scenario(scenario);
+		change.apply(scene.node);
+		Submission after;
+		if (!scene.submission(after)) { FAIL(change.name, ": the world left the director"); return; }
+		CHECK_MESSAGE(after.hlod_snapshot == before.hlod_snapshot, change.name, ": the world was submitted again");
+		CHECK_MESSAGE(change.arrived(after), change.name, ": the value did not arrive");
+		CHECK_MESSAGE((scene.director->test_instance_generation_for_scenario(scenario) != rows) == change.row, change.name, ": rows");
+		change.apply(scene.node); // The same value again, or back: still the same world.
+		if (scene.submission(after)) { CHECK_MESSAGE(after.hlod_snapshot == before.hlod_snapshot, change.name, " again: the world was submitted again"); }
+	}
+	// What the memory budget has to admit still submits the world again.
+	scene.node->set_max_splat_count(123456);
+	Submission after;
+	if (!scene.submission(after)) { FAIL("max_splat_count: the world left the director"); return; }
+	CHECK(after.hlod_snapshot != before.hlod_snapshot);
+	CHECK(after.hlod_tau_px == 3.5f); // With the values set before.
+	CHECK(override_of(after, "opacity_multiplier") == 0.25);
+	CHECK(override_of(after, "max_splats") == 123456.0);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tree (one-route PR-6): over the budget the world is refused loudly, counted once, and keeps its route") {

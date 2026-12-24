@@ -549,6 +549,19 @@ public:
     // (row generation): the bundle, its snapshot and the cut history stay. False, with nothing changed, when no
     // submission of p_owner_id is active or the transform is not one the route can place (the node resubmits then).
     bool update_world_submission_transform(ObjectID p_owner_id, const Transform3D &p_transform);
+    // A setting of the world node changed (#1817). Wind and effectors change row 0, the rest are plain values of the renderer:
+    // the world stays installed and nothing is rebuilt, so a world can be faded in every frame. With a separate render thread
+    // the renderer gets them when the next frame's state is published, while that thread rests anyway: the caller never waits.
+    // False, with nothing changed, when no submission of p_owner_id is active, or when a value changed that the memory budget
+    // has to admit (lod_enabled, max_splats): the node submits the world again then.
+    struct WorldSettings {
+        Dictionary renderer_overrides; // WorldSubmission::desired_renderer_overrides.
+        float hlod_tau_px = 0.0f;
+        float wind_intensity = 1.0f;
+        uint32_t wind_mode = INSTANCE_WIND_SEMANTIC_INHERIT;
+        bool scene_effectors_enabled = false;
+    };
+    bool update_world_submission_settings(ObjectID p_owner_id, const WorldSettings &p_settings);
     // p_empty_world_row (the P0-absent mode, ADR one-route section 12.7, PR-1): row 0 is an empty identity row (asset 0,
     // no wind, no effectors) whatever the world submission is, and the rows exist without any world submission. The
     // bundle draws no world record against it; it only keeps WORLD_ROW == 0.

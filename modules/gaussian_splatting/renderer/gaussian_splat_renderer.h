@@ -1263,6 +1263,10 @@ public:
     WorldSubmissionRuntimeStateSnapshot snapshot_world_submission_runtime_state() const;
     Error restore_world_submission_runtime_state(const WorldSubmissionRuntimeStateSnapshot &p_snapshot);
     Error apply_world_submission_contract(const WorldSubmissionContract &p_contract);
+    // The plain values of a contract, which every frame reads again: opacity, LOD bias and distance, HLOD tau, frustum culling,
+    // uploads. On its own for a world that is installed already: nothing is rebuilt. Not lod_enabled and max_splats, which the
+    // route's memory budget has to admit.
+    void apply_world_submission_settings(const WorldSubmissionContract &p_contract);
     void clear_world_submission_contract();
     // Resolves each instance's published asset identity to its dense atlas slot and
     // uploads the instance buffer. When p_submission_asset_ids is non-null and sized

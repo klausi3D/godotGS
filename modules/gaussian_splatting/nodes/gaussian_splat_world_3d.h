@@ -168,6 +168,7 @@ private:
     // scenario arbitration -- only whether the "already registered" precondition
     // held. Callers that must not act on an unregistered node key off this.
     bool _resubmit_world_submission_if_registered();
+    void _settings_changed(); // For every setter whose value needs no new submission.
     void _apply_world_internal();
     // Why a paged world draws nothing here: the HLOD route cannot take it, and it does not fit into memory. Empty when it draws.
     String _paged_memory_problem() const;

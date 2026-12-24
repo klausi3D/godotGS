@@ -835,12 +835,7 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
 	get_resource_state().hlod_view_splat_cap_clamped = p_contract.view_max_splats > 0 ? MAX(1, p_contract.max_splats) : 0;
 	get_resource_state().hlod_budget_applying_contract = true; // Validated above as a pair: the setters do not re-check.
 	set_lod_enabled(p_contract.lod_enabled);
-	set_lod_bias(p_contract.lod_bias);
-	set_lod_max_distance(p_contract.lod_max_distance);
-	set_frustum_culling(p_contract.frustum_culling);
-	set_async_upload_enabled(p_contract.async_upload_enabled);
-	set_opacity_multiplier(p_contract.opacity_multiplier);
-	set_streaming_config_overrides(p_contract.streaming_overrides);
+	apply_world_submission_settings(p_contract);
 	set_max_splats(MAX(1, p_contract.max_splats));
 	get_resource_state().hlod_budget_applying_contract = false;
 
@@ -905,7 +900,6 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
 	ResourceState &resource_state = get_resource_state();
 	resource_state.hlod_snapshot = p_contract.hlod_snapshot; // Installed (and the latch re-armed) at the top.
 	resource_state.hlod_reason = p_contract.hlod_reason;
-	resource_state.hlod_tau_px = p_contract.hlod_tau_px;
 	resource_state.hlod_owner_key = p_contract.hlod_owner_key;
 	resource_state.hlod_world_key = p_contract.hlod_world_key;
 	reconcile_hlod_committed_edit();
@@ -916,6 +910,16 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
 	world_submission_has_residency_hint = p_contract.has_desired_residency_hint;
 	world_submission_residency_hint = p_contract.has_desired_residency_hint ? p_contract.desired_residency_hint : 0;
 	return OK;
+}
+
+void GaussianSplatRenderer::apply_world_submission_settings(const WorldSubmissionContract &p_contract) {
+	set_lod_bias(p_contract.lod_bias);
+	set_lod_max_distance(p_contract.lod_max_distance);
+	set_frustum_culling(p_contract.frustum_culling);
+	set_async_upload_enabled(p_contract.async_upload_enabled);
+	set_opacity_multiplier(p_contract.opacity_multiplier);
+	set_streaming_config_overrides(p_contract.streaming_overrides);
+	get_resource_state().hlod_tau_px = p_contract.hlod_tau_px;
 }
 
 void GaussianSplatRenderer::clear_world_submission_contract() {
