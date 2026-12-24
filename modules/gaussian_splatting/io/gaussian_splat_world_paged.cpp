@@ -1431,6 +1431,12 @@ Error GaussianSplatHlodPagedSource::read_node_payload(uint32_t p_node, Vector<Ga
 // ---------------------------------------------------------------------------------------------------------------
 // Writer
 
+Dictionary gs_world_paged::package_metadata(const Dictionary &p_world) {
+	Dictionary kept = p_world.duplicate();
+	kept.erase("gs_generator");
+	return kept;
+}
+
 Error GaussianSplatHlodPagedSource::write_package(const GaussianSplatWorld &p_world, const String &p_path, String &r_reason) {
 	Ref<GaussianSplatHlodRuntimeData> snap;
 	{
@@ -1476,7 +1482,7 @@ Error GaussianSplatHlodPagedSource::write_package(const GaussianSplatWorld &p_wo
 	// Metadata: only what the reader will accept.
 	String metadata_json;
 	Vector<uint8_t> metadata_bytes;
-	const Dictionary metadata = p_world.get_metadata();
+	const Dictionary metadata = package_metadata(p_world.get_metadata());
 	if (!metadata.is_empty()) {
 		metadata_json = JSON::stringify(metadata);
 		const CharString utf8 = metadata_json.utf8();

@@ -26,17 +26,6 @@ Error AutoTreeSource::fail(Error p_error, const String &p_reason, String *r_erro
 	return p_error;
 }
 
-// Everything a world says about itself goes into its package: regions[], islands[], the PLY side data (the semantic pass takes it
-// out again) and the keys a project put there. One named exception:
-//   gs_generator  the identity of a generated plain world file (io/gs_world_generator.cpp): digests of its parameters and of its
-//                 content. In a package, which has other bytes and more splats, they would be wrong. Only the check of the plain
-//                 file reads it (tests/runtime/flythrough/verify_world_manifest.py); the package's manifest names its input.
-static Dictionary forwarded_metadata(const Dictionary &p_source) {
-	Dictionary forwarded = p_source.duplicate();
-	forwarded.erase("gs_generator");
-	return forwarded;
-}
-
 void AutoTreeSource::reset_common(String *r_error) {
 	file_path = String();
 	file_bytes = 0;
@@ -125,7 +114,7 @@ Error GsqAutoTreeSource::open(const String &p_path, String *r_error, uint64_t p_
 	source_info.sh_high_order_count = world->get_sh_high_order_count();
 	const AABB source_bounds = world->get_bounds();
 	const bool source_2d = world->get_2d_mode();
-	metadata = forwarded_metadata(world->get_metadata());
+	metadata = gs_world_paged::package_metadata(world->get_metadata()); // The semantic pass takes the PLY side data out again.
 	// Drop the loader's temporary directory before allocating our own.
 	validated_source.unref();
 	world.unref();
@@ -505,7 +494,7 @@ Error RawV3AutoTreeSource::open(const String &p_path, String *r_error, uint64_t 
 			// world's regions for good, so it refuses instead.
 			return fail(ERR_FILE_CORRUPT, "v3_metadata_invalid", r_error);
 		}
-		kept = forwarded_metadata(parsed);
+		kept = gs_world_paged::package_metadata(parsed);
 	}
 	file.unref();
 

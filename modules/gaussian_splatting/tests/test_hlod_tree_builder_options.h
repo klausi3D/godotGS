@@ -144,7 +144,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder takes over the me
 	if (gsq || volumes) {
 		return;
 	}
-	// The builder in memory keeps the same keys, so both write the same file.
+	// The builder in memory keeps the same keys and leaves out the same one, so both write the same file.
+	metadata["gs_generator"] = generator;
 	ResourceFormatLoaderGaussianSplatWorld loader;
 	OPTION_NEED(write_plain(make_splats(5000, true), dir.input, false, metadata));
 	OPTION_NEED(int(bound_build(dir.input, output, options).get("error", FAILED)) == OK);
