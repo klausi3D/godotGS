@@ -93,6 +93,8 @@ public:
 	static void set_rewrite_scan_done_hook_for_test(void (*p_hook)());
 	// How many splats in a row may be left out, for a world that is too small to reach the constant. A negative value restores it.
 	static void set_max_dropped_in_a_row_for_test(int64_t p_splats);
+	// The advice for a source that was refused, written again and refused again.
+	static String paged_failure_remedy_for_test(const String &p_first_reason, Error p_rewritten_error, const String &p_rewritten_reason);
 #endif
 };
 

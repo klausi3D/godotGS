@@ -1257,10 +1257,10 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import keeps splats whose normal, 
 			const uint32_t broken = i / 5;
 			if (broken < 4000) {
 				switch (broken % 4) {
-					case 0: g.normal = Vector3(); break;
+					case 0: g.normal.y = 0.0f; break; // the other two components stay
 					case 1: g.area = 0.0f; break;
 					case 2: g.stroke_age = 0.0f; break;
-					case 3: g.brush_axes = Vector2(); break;
+					case 3: g.brush_axes.x = 0.0f; break;
 				}
 			}
 		}
@@ -1337,6 +1337,23 @@ struct RewriteScanHook {
 			file->store_float(0.123f);
 		}
 	}
+	// What the splats do not show, such as the metadata.
+	static void append_a_byte() {
+		Ref<FileAccess> file = FileAccess::open(path, FileAccess::READ_WRITE);
+		if (file.is_valid()) {
+			file->seek_end();
+			file->store_8(0);
+		}
+	}
+	static void write_the_same_byte() {
+		OS::get_singleton()->delay_usec(2100000); // the time of a file counts in seconds
+		Ref<FileAccess> file = FileAccess::open(path, FileAccess::READ_WRITE);
+		if (file.is_valid()) {
+			const uint8_t byte = file->get_8();
+			file->seek(0);
+			file->store_8(byte);
+		}
+	}
 	explicit RewriteScanHook(void (*p_hook)()) { ResourceImporterGSplatWorld::set_rewrite_scan_done_hook_for_test(p_hook); }
 	~RewriteScanHook() { ResourceImporterGSplatWorld::set_rewrite_scan_done_hook_for_test(nullptr); }
 };
@@ -1349,14 +1366,19 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import never mixes two states of a
 	splats.gaussians[7].scale.x = NAN;
 	IMPORT_NEED(write_plain(splats, dir.input, false, regions_only()));
 	const String before = FileAccess::get_sha256(dir.input);
+	const uint64_t time_before = FileAccess::get_modified_time(dir.input);
 	RewriteScanHook::path = dir.input;
+	void (*change)() = nullptr;
+	SUBCASE("a splat") { change = &RewriteScanHook::change_source; }
+	SUBCASE("the size alone") { change = &RewriteScanHook::append_a_byte; }
+	SUBCASE("the time alone") { change = &RewriteScanHook::write_the_same_byte; }
 	{
-		const RewriteScanHook hook(&RewriteScanHook::change_source);
+		const RewriteScanHook hook(change);
 		ImportErrors errors;
 		CHECK(import_paged(dir.input, output) == ERR_BUSY);
 		CHECK_MESSAGE((errors.all.contains("paged_v4_source_changed") && errors.all.contains("changed during the import")), errors.all);
 	}
-	CHECK(FileAccess::get_sha256(dir.input) != before); // or the hook did nothing
+	CHECK((FileAccess::get_sha256(dir.input) != before || FileAccess::get_modified_time(dir.input) != time_before)); // or the hook did nothing
 	CHECK(names(dir.dir) == PackedStringArray({ "input.gsplatworld", "scratch" }));
 	Dictionary md;
 	CHECK(import_paged(dir.input, output, &md) == OK);
@@ -1401,6 +1423,26 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] an import that cannot finish the w
 		CHECK_MESSAGE(disk.calls > 0, "nobody asked for the free space");
 		CHECK_MESSAGE((warnings.contains("disk") && warnings.contains("Free the space")), warnings);
 	}
+	SUBCASE("the source is compressed and has islands") {
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		Error error = FAILED;
+		Ref<GaussianSplatWorld> world = loader.load_resident(dir.input, &error);
+		IMPORT_NEED(world.is_valid());
+		PackedInt32Array ids;
+		ids.resize_initialized(3000);
+		ids.set(5, 1);
+		Dictionary side, metadata = world->get_metadata();
+		side["fields"] = 4;
+		side["island_ids"] = ids;
+		metadata["gs_ply_semantics"] = side;
+		world->set_metadata(metadata);
+		Saver saver;
+		IMPORT_NEED(saver.save_with_payload_mode(world, dir.input, Saver::SAVE_PAYLOAD_RESIDENT_COMPRESSED) == OK);
+		ImportWarnings heard;
+		CHECK(import_paged(dir.input, output, &md) == OK);
+		warnings = heard.all;
+		CHECK_MESSAGE((warnings.contains("did not help (paged_v4_islands_unsupported)") && warnings.contains("island_output_dir")), warnings);
+	}
 	SUBCASE("another build is running") {
 		const String other = dir.scratch.path_join("other.gsplatworld");
 		IMPORT_NEED(write_plain(make_splats(70000, false), other, false, regions_only()));
@@ -1427,6 +1469,21 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] an import that cannot finish the w
 	const Ref<GaussianSplatWorld> world = load_world(output);
 	CHECK((world.is_valid() && world->get_splat_count() == 3000));
 	CHECK_FALSE(DirAccess::dir_exists_absolute(ResourceImporterGSplatWorld::paged_staging_dir_for_test(output)));
+}
+
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] the advice for a source that was refused twice is about the second refusal") {
+	const auto advice = [](Error p_error, const char *p_reason) {
+		return ResourceImporterGSplatWorld::paged_failure_remedy_for_test("hlod_cpu_admission_limit", p_error, p_reason);
+	};
+	for (const char *reason : { "deadline", "limit_ram: x", "limit_scratch: x" }) {
+		CHECK_MESSAGE(advice(ERR_TIMEOUT, reason).begins_with("The import's limits are"), reason, ": ", advice(ERR_TIMEOUT, reason));
+	}
+	CHECK(advice(ERR_UNAVAILABLE, "paged_v4_islands_unsupported").contains("island_output_dir"));
+	CHECK(advice(ERR_FILE_CANT_WRITE, "paged_v4_rewrite_failed: x").contains("Free the space"));
+	CHECK(advice(ERR_BUSY, "auto_tree_busy").contains("when it is done"));
+	CHECK(advice(ERR_OUT_OF_MEMORY, "x").contains("free memory"));
+	// Nothing known about the second one: the advice for the first.
+	CHECK(advice(ERR_BUG, "x").contains("CPU snapshot limit"));
 }
 
 // Writing the source again needs disk space for a second copy of the splats. Without it the world is imported as before.
