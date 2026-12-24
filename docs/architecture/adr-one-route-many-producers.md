@@ -377,7 +377,9 @@ lane are **R3** (gate machinery and workflow) and land as their own PR; this sec
     fails with the reason `gs_combined_requires_trusted_branch`. If it is cancelled or fails, the
     status fails too.
 - Optimized build with tests enabled.
-- **Variant A:** a chunk-streamed plain world. **Variant B:** the same content as a V4 paged HLOD world.
+- **Variant A:** the way of a large world: a plain file, its V4 package from the out-of-core builder with the GSQ codec, and
+  the route settings of a new project. **Variant B:** the same content as a V4 paged HLOD world, baked in memory and stored
+  exactly. Until PR-12 variant A was a chunk-streamed plain world.
   Both run on every trigger, pilot scale first.
 - Deterministic: fixed seed, fixed camera spline, 600 frames, fixed timestep, pinned settings file,
   cold cache for variant B.
@@ -404,7 +406,7 @@ executes nothing fails.
 |---|---|---|
 | A1 | Sources | `world_drawn_splats > 0`, and `object_drawn_splats[i] > 0` for every object in the CPU-computed frustum mask |
 | A2 | One sort | World and object splats enter one overlap sort: one sort dispatch per view, `sort_input_sources ⊇ {world, objects}`, no second splat composite pass |
-| A3 | Route | `route_skip_reason == "none"`; `hlod_reason == "active"` on B; `dropped_sources == 0`; no log line matching `frame skipped`, `not_exclusive` or `identity_shim` |
+| A3 | Route | `route_skip_reason == "none"`; `hlod_reason == "active"`; `dropped_sources == 0`; no log line matching `frame skipped`, `not_exclusive` or `identity_shim` |
 | A4 | Interpenetration | 8 pixel probes where world and object splats alternate in depth match a CPU-sorted reference within 3/255 |
 | A5 | Transforms | Tracer centres within 0.5 px of the CPU projection; each of the 512 tracers is measured or excluded for a named reason, a frame that does not add up fails (#1694) |
 | A6 | Picking | `pick` returns the target whenever it is under the cursor; `partial` only for non-resident regions |
@@ -860,7 +862,7 @@ back to a canonical path:
   (`director.cpp:2104`; §1.1). **[inference]** A world without a tree next to one node therefore draws
   only the node on the chunk-streaming and resident routes.
 
-**GS-COMBINED-1 variant A** is therefore not a node-only scene. It is a chunk-streamed plain v3 world
+**GS-COMBINED-1 variant A** (before PR-12) is therefore not a node-only scene. It is a chunk-streamed plain v3 world
 plus node instances, pinned to `hlod_runtime_cut_enabled=false` and `route_policy=1`
 (`tests/runtime/gs_combined_1_harness.gd:105-111`). By the reading above it draws the objects only.
 The harness comments that PR-auto has not landed (`:97-99`, `:999`) are stale: PR-auto merged as
@@ -964,7 +966,7 @@ All code PRs are R3.
 | PR-9 | Orthographic main views on the relative path (F5). | hit (selector) |
 | PR-10 | OD-4: painterly (CLN-RT03-4) and one `TileRenderParams` producer (CLN-RT02). | |
 | PR-11 | Delete paths (b) and (c); retire `hlod_runtime_cut_enabled` and `route_policy = resident`; multiview becomes an explicit refusal. | |
-| PR-12 | GS-COMBINED-1 variant A uses the D2 auto-tree V4 GSQ world (owner disposition); predicates unchanged. | |
+| PR-12 | GS-COMBINED-1 variant A uses the D2 auto-tree V4 GSQ world (owner disposition); predicates unchanged, except that the ones that asked variant B for the HLOD route now ask both. | |
 | PR-13 | CLN-RT07: delete the chunk route. Needs PR-11, PR-12 and M3. | hit |
 | PR-14 | OD-5: CLN-RT05, delete the legacy composite. | |
 
