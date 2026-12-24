@@ -1,0 +1,130 @@
+name: Build Cache (master)
+
+# Fills the SCons object cache that the hosted jobs of baseline_qa.yml (cpu-tests) read.
+#
+# A pull request can read only its own Actions caches and those of master. Until 2026-12-24
+# every pull-request push wrote an entry of 1.0-1.4 GB, which pushed the one entry of master
+# out of the 10 GB limit within hours; four of ten runs then compiled all 3047 files (23-36
+# min instead of 3-9). Now this workflow is the only writer, and it writes only on master.
+#
+# Not a check and never one: a failure here costs build time, nothing else. The hit rate is
+# in the job summary here and in cpu-tests. Details: tests/ci/hosted_build_cache.py.
+
+on:
+  push:
+    branches: [ master ]
+    # What baseline_qa.yml `changes` calls code (`isCode`); other merges change no object.
+    paths:
+      - 'modules/**'
+      - 'core/**'
+      - 'drivers/**'
+      - 'editor/**'
+      - 'main/**'
+      - 'platform/**'
+      - 'scene/**'
+      - 'servers/**'
+      - 'thirdparty/**'
+      - 'tests/**'
+      - 'SConstruct'
+      - '*.py'
+      - '.github/workflows/build_cache.yml'
+      - '.github/workflows/baseline_qa.yml'
+      - '!**/*.md'
+  schedule:
+    # Daily before the nightlies: a new runner image or an expired entry heals without a merge.
+    - cron: '15 23 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  # One build at a time; of several waiting merges only the newest is built.
+  group: build-cache-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  # The same value as in baseline_qa.yml, or the entry never fits.
+  # tests/agentic/test_hosted_build_cache.py compares the two.
+  HOSTED_SCONS_ARGS: "platform=linuxbsd target=editor dev_build=yes tests=yes ccflags=-march=x86-64 cache_path=.scons_cache cache_limit=10"
+
+jobs:
+  fill:
+    name: Fill the hosted build cache (master only)
+    # A dispatch on another branch would only fill that branch's own scope and use up space.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        submodules: recursive
+        persist-credentials: false
+
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+
+    - name: Install build and runtime dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          build-essential \
+          scons \
+          pkg-config \
+          libx11-dev \
+          libxcursor-dev \
+          libxinerama-dev \
+          libxi-dev \
+          libxrandr-dev \
+          libgl1-mesa-dev \
+          libglu1-mesa-dev \
+          libasound2-dev \
+          libpulse-dev \
+          libudev-dev \
+          libvulkan-dev \
+          mesa-vulkan-drivers \
+          xvfb
+
+    - name: Resolve build cache key
+      id: cache_key
+      continue-on-error: true
+      run: python3 tests/ci/hosted_build_cache.py key
+
+    - name: Restore SCons build cache
+      id: cache
+      uses: actions/cache/restore@v4
+      timeout-minutes: 5
+      continue-on-error: true
+      with:
+        path: .scons_cache
+        key: ${{ steps.cache_key.outputs.prefix }}${{ github.sha }}
+        restore-keys: ${{ steps.cache_key.outputs.prefix }}
+
+    - name: Mark cached objects
+      run: python3 tests/ci/hosted_build_cache.py mark
+
+    - name: Build module-enabled Godot editor
+      run: |
+        set -o pipefail
+        # shellcheck disable=SC2086
+        scons $HOSTED_SCONS_ARGS -j"$(nproc)" 2>&1 | tee build.log
+
+    - name: Report build cache hit rate
+      id: report
+      run: python3 tests/ci/hosted_build_cache.py report --log build.log --matched-key "${{ steps.cache.outputs.cache-matched-key }}"
+
+    # Without this every entry would carry the objects of all earlier states along.
+    - name: Remove objects this build did not use
+      if: steps.report.outputs.save == 'true'
+      run: python3 tests/ci/hosted_build_cache.py prune
+
+    - name: Save SCons build cache
+      if: steps.report.outputs.save == 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: .scons_cache
+        key: ${{ steps.cache_key.outputs.prefix }}${{ github.sha }}

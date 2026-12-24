@@ -82,8 +82,9 @@ jobs:
     name: Build optimized editor for GS-COMBINED-1 (self-hosted CPU)
     # The same guard as the GPU job: never build untrusted fork code on a persistent runner.
     if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
-    # No `gpu` label: this job renders nothing.
-    runs-on: [self-hosted, Linux, X64]
+    # The `cpu` label keeps the build off the GPU runner. If ci-cpu-1 is offline the job
+    # waits and the gate stays without a result; it does not fall back to the GPU runner.
+    runs-on: [self-hosted, Linux, X64, cpu]
     timeout-minutes: 120
     defaults:
       run:

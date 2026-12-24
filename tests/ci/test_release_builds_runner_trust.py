@@ -1730,8 +1730,9 @@ def gs_combined_gate_violations(
     expected_self_hosted = {GS_COMBINED_BUILD_JOB, GS_COMBINED_EXECUTION_JOB}
     if self_hosted != expected_self_hosted:
         problems.append(f"self-hosted jobs are {sorted(self_hosted)}, expected exactly {sorted(expected_self_hosted)}")
-    if "gpu" in [str(label).lower() for label in jobs.get(GS_COMBINED_BUILD_JOB, {}).get("runs_on") or []]:
-        problems.append("the build job must not demand the `gpu` label")
+    # Without `cpu` the job also matches the GPU runner's labels: 11 of 38 such builds ran there.
+    if "cpu" not in [str(label).lower() for label in jobs.get(GS_COMBINED_BUILD_JOB, {}).get("runs_on") or []]:
+        problems.append("the build job must demand the `cpu` label")
     build_text = _code_text(blocks.get(GS_COMBINED_BUILD_JOB, []))
     execution_text = _code_text(blocks.get(GS_COMBINED_EXECUTION_JOB, []))
     if _job_needs(blocks.get(GS_COMBINED_EXECUTION_JOB, [])) != [GS_COMBINED_BUILD_JOB]:
@@ -1998,7 +1999,7 @@ class GsCombinedGateShapeTests(unittest.TestCase):
         guard = "if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && " + GS_COMBINED_DRAFT_GUARD + " }}"
         lookalike = "if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false }}"
         # Each self-hosted job carries the guard; the line after it makes the text unique.
-        build_guard = guard + "\n    # No `gpu` label"
+        build_guard = guard + "\n    # The `cpu` label"
         gpu_guard = guard + "\n    runs-on: [self-hosted, Linux, X64, gpu]"
         for old in (build_guard, gpu_guard):
             for new in ("if: ${{ true }}", lookalike, guard.replace(" && " + GS_COMBINED_DRAFT_GUARD, "")):
@@ -2007,7 +2008,9 @@ class GsCombinedGateShapeTests(unittest.TestCase):
                     self.assertNotEqual(gs_combined_gate_violations(mutated, self.policy), [])
         mutations = {
             "build moved back to the GPU runner": (
-                "    runs-on: [self-hosted, Linux, X64]\n", "    runs-on: [self-hosted, Linux, X64, gpu]\n"),
+                "    runs-on: [self-hosted, Linux, X64, cpu]\n", "    runs-on: [self-hosted, Linux, X64, gpu]\n"),
+            "build may land on the GPU runner": (
+                "    runs-on: [self-hosted, Linux, X64, cpu]\n", "    runs-on: [self-hosted, Linux, X64]\n"),
             "GPU job compiles again": (
                 'run: bash tests/ci/linux_gpu_runner.sh install-binary "$RUNNER_TEMP/godot-build"',
                 "run: " + GS_COMBINED_BUILD_COMMAND),
