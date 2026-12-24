@@ -272,6 +272,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder reserves the memo
 	ids.set(COUNT - 1, 3); // the last splat of the last chunk
 	Array volumes;
 	int64_t expected = 0;
+	int regions = 2; // of make_splats()
 	bool reserves = true;
 	SUBCASE("a mark on the last splat alone") {
 		side["fields"] = 4;
@@ -290,10 +291,24 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder reserves the memo
 		volumes.push_back(volume);
 		expected = 1;
 	}
+	SUBCASE("a column of island ids that are all 0") {
+		ids.fill(0);
+		side["fields"] = 4;
+		side["island_ids"] = ids;
+		metadata["gs_ply_semantics"] = side;
+		reserves = false;
+	}
 	SUBCASE("side data without the island field, though it has ids") {
 		side["fields"] = 1;
 		side["island_ids"] = ids;
 		metadata["gs_ply_semantics"] = side;
+		reserves = false;
+	}
+	SUBCASE("a region on every splat, all 65535 of them") {
+		side["fields"] = 1;
+		metadata["gs_ply_semantics"] = side;
+		for (uint32_t i = 0; i < COUNT; ++i) { splats.gaussians[i].semantic = gaussian_pack_semantic(uint16_t(1 + i % 65535), 0); }
+		regions = 65535;
 		reserves = false;
 	}
 	SUBCASE("a region volume") {
@@ -301,6 +316,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder reserves the memo
 		volume["path"] = "Root/West";
 		volume["name"] = "west";
 		volumes.push_back(volume);
+		regions = 3;
 		reserves = false;
 	}
 	OPTION_NEED(write_plain(splats, dir.input, false, Dictionary()));
@@ -320,6 +336,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder reserves the memo
 		reserved = int64_t(semantics.get_reserved_bytes() + semantics.get_read_workspace_bytes());
 		world = semantics.get_info().splat_count;
 		CHECK(Array(semantics.get_metadata().get("islands", Array())).size() == expected);
+		CHECK(Array(semantics.get_metadata().get("regions", Array())).size() == regions);
 	}
 	MESSAGE("semantic pass: heap peak ", peak, ", reserved ", reserved);
 	CHECK(world == int64_t(COUNT) - expected);

@@ -22,6 +22,8 @@ struct CellHasher {
     static uint32_t hash(const Cell &p_cell) { return hash_murmur3_one_64(uint64_t(p_cell.z), hash_murmur3_one_64(uint64_t(p_cell.x))); }
 };
 using Cells = HashSet<Cell, CellHasher>;
+// An entry of regions[] with its name, and its place in the set of names.
+constexpr uint64_t kRegionEntryBytes = 1024u;
 bool cell_at(const Vector3 &p, Cell &r_cell) {
     const double x = std::floor(double(p.x) / kIslandHoleCellSizeM);
     const double z = std::floor(double(p.z) / kIslandHoleCellSizeM);
@@ -214,14 +216,17 @@ Error SemanticBakeSource::open(const TiledBakeSource &p_source, const Array &p_v
     if ((field_value.get_type() != Variant::INT && field_value.get_type() != Variant::FLOAT) || !std::isfinite(double(field_value)) || double(field_value) < 0 || double(field_value) > 7 || std::floor(double(field_value)) != double(field_value)) { return s.fail("semantic_ply_fields"); }
     s.fields = int64_t(side.get("fields", 0));
     s.semantic_input = s.fields != 0 || !p_volumes.is_empty();
+    bool may_have_islands = false;
     if (s.fields & 4u) {
         if (!packed_ids(side.get("island_ids", Variant()), s.ply_islands) || uint64_t(s.ply_islands.size()) != s.original.splat_count) { return s.fail("semantic_ply_island_side_data"); }
-        for (int32_t id : s.ply_islands) { if (id < 0) { return s.fail("semantic_ply_island_id_range"); } }
+        for (int32_t id : s.ply_islands) {
+            if (id < 0) { return s.fail("semantic_ply_island_id_range"); }
+            may_have_islands |= id != 0;
+        }
     }
     // Only islands leave holes to measure. Without them there is no set of cells, which is nearly all of the memory. A splat can
-    // get an island from two places only, and both are known before the first splat is read: the ids of the side data, which
-    // ply_islands holds only with this field, and a volume. No bit of the splat itself says island.
-    bool may_have_islands = (s.fields & 4u) != 0;
+    // get an island from two places only, and both are known before the first splat is read: an id other than 0 in the side
+    // data, all of which was looked at above, and a volume. No bit of the splat itself says island.
     for (const Variant &volume : p_volumes) {
         may_have_islands |= volume.get_type() == Variant::DICTIONARY && Dictionary(volume).get("kind", Variant()) == Variant("island");
     }
@@ -253,6 +258,11 @@ Error SemanticBakeSource::open(const TiledBakeSource &p_source, const Array &p_v
         }
     }
     Array regions = s.metadata.get("regions", Array());
+    // Every id in use and every region volume may add an entry.
+    uint64_t region_bytes = (uint64_t(regions.size()) + uint64_t(p_volumes.size())) * kRegionEntryBytes;
+    for (bool used : used_regions) { region_bytes += used ? kRegionEntryBytes : 0u; }
+    if (region_bytes > p_max_ram - s.reserved - s.read_workspace || (region_bytes && !bake_allocation_probe(region_bytes, "semantic regions"))) { return s.fail("semantic_limit_ram", ERR_OUT_OF_MEMORY); }
+    s.reserved += region_bytes;
     bool manifest_ids[65536] = {};
     HashSet<String> manifest_names;
     for (const Variant &entry : regions) {
@@ -266,9 +276,7 @@ Error SemanticBakeSource::open(const TiledBakeSource &p_source, const Array &p_v
     }
     for (uint32_t id = 1; id <= max_region; ++id) {
         if (!used_regions[id]) { continue; }
-        bool found = false;
-        for (const Variant &entry : regions) { const Dictionary d = entry; if (int64_t(d.get("id", -1)) == id) { found = true; break; } }
-        if (!found) {
+        if (!manifest_ids[id]) {
             const String name = "ply_" + itos(id);
             if (manifest_names.has(name)) { return s.fail("semantic_duplicate_region_name"); }
             manifest_names.insert(name);
@@ -331,7 +339,8 @@ Error SemanticBakeSource::open(const TiledBakeSource &p_source, const Array &p_v
         if (v.kind == "region") {
             if (max_region == 65535) { return s.fail("semantic_region_id_exhausted", ERR_PARAMETER_RANGE_ERROR); }
             v.id = ++max_region;
-            for (const Variant &entry : regions) { const Dictionary d = entry; if (String(d.get("name", "")) == v.name) { return s.fail("semantic_duplicate_region_name"); } }
+            if (manifest_names.has(v.name)) { return s.fail("semantic_duplicate_region_name"); }
+            manifest_names.insert(v.name);
             Dictionary d; d["id"] = v.id; d["name"] = v.name; regions.push_back(d);
         } else if (v.kind == "island") {
             if (max_island == INT32_MAX) { return s.fail("semantic_island_id_exhausted", ERR_PARAMETER_RANGE_ERROR); }
