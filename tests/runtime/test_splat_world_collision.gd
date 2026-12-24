@@ -632,7 +632,8 @@ func _test_failures(world: GaussianSplatWorld, other: GaussianSplatWorld, baked:
 			if case["name"] == "a missing tile":
 				DirAccess.remove_absolute(path)
 			elif case["name"] == "a tile cut in half":
-				FileAccess.open(path, FileAccess.WRITE).store_buffer(originals[-1].slice(0, originals[-1].size() / 2))
+				_write(path, originals[-1].slice(0, originals[-1].size() / 2))
+				_check(FileAccess.get_file_as_bytes(path).size() == originals[-1].size() / 2, "The tile was not cut in half")
 			elif case.has("tile"):
 				var tile := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
 				for property: String in case["tile"]:
@@ -671,8 +672,15 @@ func _test_failures(world: GaussianSplatWorld, other: GaussianSplatWorld, baked:
 		walker.queue_free()
 		await physics_frame
 		for i in tile_paths.size():
-			FileAccess.open(tile_paths[i], FileAccess.WRITE).store_buffer(originals[i])
+			_write(tile_paths[i], originals[i])
 	_completed.append("failures")
+
+
+# Closed at once. In "FileAccess.open(...).store_buffer(...)" the file stays open, and unwritten, until much later.
+func _write(path: String, bytes: PackedByteArray) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_buffer(bytes)
+	file.close()
 
 
 func _damaged_table(directory: String, property: String, value: Variant) -> GaussianSplatCollisionWorld:
