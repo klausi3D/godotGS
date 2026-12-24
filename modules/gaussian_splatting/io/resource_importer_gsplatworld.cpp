@@ -3,6 +3,7 @@
 #ifdef TOOLS_ENABLED
 
 #include "core/config/project_settings.h"
+#include "core/crypto/crypto_core.h"
 #include "core/error/error_macros.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
@@ -403,10 +404,14 @@ static Error _bake_world_copy(const String &p_source_file, const String &p_dest_
 // It does not leave a working import: Godot marks the import as failed, and the world does not load until one succeeds. A
 // source that cannot become a package is therefore imported as a streamable copy, unless the user asked for the package
 // (OUTPUT_FORMAT_AUTOMATIC in the header, _paged_failure_passes() below).
+// Between the first reason and that of the rewritten file, in brackets.
+static const char *const REWRITE_DID_NOT_HELP = "; writing it again as a plain world did not help (";
+
 struct PagedBuild {
 	bool out_of_core = false;
 	String in_core_reason; // why the in-memory builder was chosen
 	String lost_keys; // source metadata the out-of-core builder would drop
+	Error rewritten_error = OK; // of a source that was written again without success; the reason has its cause in brackets
 	String tree_sha;
 	Dictionary limits;
 	bool gsq = false; // the package is GSQ, not exact
@@ -579,10 +584,16 @@ static bool _source_has_islands(const Dictionary &p_metadata) {
 	return false;
 }
 
+#ifdef TESTS_ENABLED
+static uint64_t paged_in_memory_admission_bytes = GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT;
+#else
+constexpr uint64_t paged_in_memory_admission_bytes = GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT;
+#endif
+
 // The runtime snapshot that the V4 writer captures holds the source's splats twice, and more. When the header alone says that
-// they do not fit, the source is not loaded to find out.
+// they do not fit, the source is not baked in memory to find out.
 static Error _admit_in_memory(const GSplatWorldHeaderInfo &p_info, String &r_reason) {
-	if (uint64_t(p_info.splat_count) > GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT / 2u / _source_splat_bytes(p_info)) {
+	if (uint64_t(p_info.splat_count) > paged_in_memory_admission_bytes / 2u / _source_splat_bytes(p_info)) {
 		r_reason = "hlod_cpu_admission_limit";
 		return ERR_OUT_OF_MEMORY;
 	}
@@ -747,16 +758,11 @@ static Error _replace_with_staged(const String &p_staged_file, const String &p_d
 	return suspend.drained() ? _gs_atomic_rename_temp(p_staged_file, p_dest_file) : ERR_BUSY;
 }
 
-static Error _write_paged_world_copy(const String &p_source_file, const String &p_dest_file, const GSplatWorldHeaderInfo &p_info,
-		PagedBuild &r_build, String &r_reason) {
-	PagedStagingDir staging;
-	Error err = staging.create(p_dest_file);
-	if (err != OK) {
-		r_reason = "paged_v4_staging_create";
-		return err;
-	}
-	const String staged_file = staging.path.path_join("w.gsplatworld");
-	err = r_build.out_of_core ? _build_paged_out_of_core(p_source_file, staged_file, r_build, r_reason)
+// Builds the package from p_source_file in the staging directory and moves it to p_dest_file.
+static Error _build_and_publish(const String &p_source_file, const String &p_dest_file, const GSplatWorldHeaderInfo &p_info,
+		const PagedStagingDir &p_staging, PagedBuild &r_build, String &r_reason) {
+	const String staged_file = p_staging.path.path_join("w.gsplatworld");
+	Error err = r_build.out_of_core ? _build_paged_out_of_core(p_source_file, staged_file, r_build, r_reason)
 							  : _build_paged_in_core(p_source_file, staged_file, p_info, r_reason);
 	if (err != OK) {
 		return err;
@@ -775,6 +781,362 @@ static Error _write_paged_world_copy(const String &p_source_file, const String &
 		r_reason = "paged_v4_replace_failed";
 	}
 	return err;
+}
+
+static Error _write_paged_world_copy(const String &p_source_file, const String &p_dest_file, const GSplatWorldHeaderInfo &p_info,
+		PagedBuild &r_build, String &r_reason) {
+	PagedStagingDir staging;
+	const Error err = staging.create(p_dest_file);
+	if (err != OK) {
+		r_reason = "paged_v4_staging_create";
+		return err;
+	}
+	return _build_and_publish(p_source_file, p_dest_file, p_info, staging, r_build, r_reason);
+}
+
+// Sources that neither builder takes as they are, written again as a plain uncompressed v3 world, which the out-of-core builder
+// takes at any size: worlds with a tree, compressed ones and old versions that do not fit the in-memory limit, and worlds with
+// splats that are not finite. The file lives in the staging directory and goes with it; the source is only read. The splats come
+// from the loader's own payload interface, so the file holds what the old format would draw. Peak memory: one run of splats. A
+// compressed or resident source is loaded whole first, as every import of it does, so its size is not bounded here.
+struct RewrittenSource {
+	uint32_t splats = 0; // of the source
+	uint32_t repaired = 0; // a field that draws nothing by itself was not finite and got the value the renderer takes for it
+	uint32_t dropped = 0; // not finite, left out
+	PackedInt64Array first_dropped; // their first indices in the source's splat order
+	String reason; // why the source was not taken as it is
+};
+
+constexpr uint32_t kRewriteRunSplats = 4096u;
+constexpr int kReportedDroppedSplats = 8;
+
+// Training and conversion leave single splats that are not finite; they draw nothing, so leaving them out changes nothing. Damage
+// to a file hits whole blocks: one lost run of 4096 splats is one in 250 of a world of a million. One in 1000 lies between
+// the two. A world of a few hundred splats may have a handful whatever its size, so up to 16 are always accepted.
+static uint32_t _max_dropped_splats(uint32_t p_splats) {
+	return MAX(16u, p_splats / 1000u);
+}
+// In a world of many millions one lost block stays under that share, so its length counts as well: a quarter of a block in a row
+// is damage. Below 1,024,000 splats the share is the tighter limit.
+constexpr uint32_t kMaxDroppedInARow = 1024u;
+#ifdef TESTS_ENABLED
+static uint32_t max_dropped_in_a_row = kMaxDroppedInARow;
+#else
+constexpr uint32_t max_dropped_in_a_row = kMaxDroppedInARow;
+#endif
+
+enum class SplatState { FINITE, REPAIRED, BROKEN };
+
+// Broken is what the renderer draws as nothing (gaussian_render_fields_finite() and the SH check in pack_gaussian()). The other
+// fields that a tree builder checks (finite_gaussian() in core/gaussian_splat_hlod_tiled_bake.cpp) are visible in no such way: the
+// renderer takes zero for them, and so does this.
+static SplatState _check_splat(Gaussian &r_g, const Vector3 *p_sh_high, uint32_t p_high) {
+	// The bits, because the module is compiled with -ffast-math on some platforms, which may fold std::isfinite() away.
+	const auto finite = [](const float *p_values, uint32_t p_count) {
+		for (uint32_t i = 0; i < p_count; ++i) {
+			uint32_t bits;
+			memcpy(&bits, p_values + i, sizeof(bits));
+			if ((bits & 0x7f800000u) == 0x7f800000u) {
+				return false;
+			}
+		}
+		return true;
+	};
+	static_assert(sizeof(Vector3) == 3 * sizeof(float) && sizeof(Quaternion) == 4 * sizeof(float) && sizeof(Color) == 4 * sizeof(float));
+	if (!finite(&r_g.position.x, 3) || !finite(&r_g.scale.x, 3) || !finite(&r_g.rotation.x, 4) || !finite(&r_g.opacity, 1) ||
+			!finite(&r_g.sh_dc.r, 4) || !finite(&r_g.sh_1[0].x, 9) || (p_high > 0u && !finite(&p_sh_high[0].x, p_high * 3u))) {
+		return SplatState::BROKEN;
+	}
+	SplatState state = SplatState::FINITE;
+	for (float *value : { &r_g.normal.x, &r_g.normal.y, &r_g.normal.z, &r_g.area, &r_g.stroke_age, &r_g.brush_axes.x, &r_g.brush_axes.y }) {
+		if (!finite(value, 1)) {
+			*value = 0.0f; // each by itself: the rest of a normal stays, as in the renderer
+			state = SplatState::REPAIRED;
+		}
+	}
+	return state;
+}
+
+// The PLY side data lists one value per splat, in the order of the file.
+static Dictionary _without_dropped_side_data(const Dictionary &p_metadata, uint32_t p_splats, const LocalVector<uint32_t> &p_dropped) {
+	if (p_dropped.is_empty() || p_metadata.get("gs_ply_semantics", Variant()).get_type() != Variant::DICTIONARY) {
+		return p_metadata;
+	}
+	Dictionary metadata = p_metadata.duplicate();
+	Dictionary side = Dictionary(p_metadata["gs_ply_semantics"]).duplicate();
+	for (const Variant &key : side.keys()) {
+		if (!side[key].is_array()) {
+			continue;
+		}
+		const Array values = side[key];
+		if (uint32_t(values.size()) != p_splats) {
+			continue;
+		}
+		Array kept;
+		uint32_t next = 0;
+		for (uint32_t i = 0; i < p_splats; ++i) {
+			if (next < p_dropped.size() && p_dropped[next] == i) {
+				++next;
+			} else {
+				kept.push_back(values[i]);
+			}
+		}
+		side[key] = kept;
+	}
+	metadata["gs_ply_semantics"] = side;
+	return metadata;
+}
+
+#ifdef TESTS_ENABLED
+static int64_t rewrite_free_disk_bytes = -1; // >= 0 replaces the real free space
+static void (*rewrite_scan_done_hook)() = nullptr; // called between the first pass over the source and the others
+#endif
+
+// ERR_SKIP: p_needs_change is set and every splat is finite, so a rewritten file would fail like the source.
+static Error _rewrite_source_as_read(const String &p_source_file, const String &p_rewritten_file, bool p_needs_change, bool p_has_tree, RewrittenSource &r_rewritten,
+		String &r_reason) {
+	ResourceFormatLoaderGaussianSplatWorld loader;
+	Error err = OK;
+	const Ref<GaussianSplatWorld> world = loader.load(p_source_file, "", &err);
+	if (world.is_null()) {
+		r_reason = "paged_v4_source_load_failed";
+		return err != OK ? err : ERR_FILE_CORRUPT;
+	}
+	if (!world->get_hlod_tree().instances.is_empty() || !world->get_hlod_tree().top_level_nodes.is_empty()) {
+		r_reason = "paged_v4_instanced_tree_unsupported";
+		return ERR_UNAVAILABLE;
+	}
+	const Ref<ChunkPayloadSource> streamed = world->get_chunk_payload_source();
+	const Ref<GaussianData> resident = world->get_gaussian_data();
+	const uint32_t splats = world->get_splat_count();
+	const uint32_t high = world->get_sh_high_order_count();
+	LocalVector<Gaussian> gaussians;
+	LocalVector<Vector3> sh;
+	const auto read = [&](uint32_t p_first, uint32_t p_count) {
+		uint32_t first_order = 0, high_order = 0;
+		const bool ok = streamed.is_valid() ? streamed->capture_chunk_snapshot(p_first, p_count, gaussians, sh, first_order, high_order)
+				: resident.is_valid()       ? resident->capture_chunk_snapshot(p_first, p_count, gaussians, sh, first_order, high_order)
+											: false;
+		return ok && high_order == high && gaussians.size() == p_count && uint64_t(sh.size()) == uint64_t(p_count) * high;
+	};
+	const auto check = [&](uint32_t p_index) {
+		return _check_splat(gaussians[p_index], high > 0u ? sh.ptr() + uint64_t(p_index) * high : nullptr, high);
+	};
+	// The file is read three times: to count, for the splats and for their SH. All three must see the same source.
+	struct Digest {
+		uint8_t bytes[32] = {};
+	};
+	const auto digest = [&]() {
+		Digest result;
+		CryptoCore::SHA256Context hash;
+		hash.start();
+		hash.update(reinterpret_cast<const uint8_t *>(gaussians.ptr()), size_t(gaussians.size()) * sizeof(Gaussian));
+		if (high > 0u) {
+			hash.update(reinterpret_cast<const uint8_t *>(sh.ptr()), size_t(sh.size()) * sizeof(Vector3));
+		}
+		hash.finish(result.bytes);
+		return result;
+	};
+	LocalVector<Digest> digests;
+
+	r_rewritten.splats = splats;
+	LocalVector<uint32_t> dropped;
+	AABB bounds;
+	bool first = true;
+	uint32_t in_a_row = 0, longest = 0;
+	for (uint32_t start = 0; start < splats; start += kRewriteRunSplats) {
+		const uint32_t count = MIN(kRewriteRunSplats, splats - start);
+		if (!read(start, count)) {
+			r_reason = "paged_v4_source_read_failed";
+			return ERR_FILE_CANT_READ;
+		}
+		digests.push_back(digest());
+		for (uint32_t i = 0; i < count; ++i) {
+			const SplatState state = check(i);
+			if (state != SplatState::BROKEN) {
+				in_a_row = 0;
+				r_rewritten.repaired += state == SplatState::REPAIRED ? 1u : 0u;
+				if (first) {
+					bounds = AABB(gaussians[i].position, Vector3());
+					first = false;
+				} else {
+					bounds.expand_to(gaussians[i].position);
+				}
+				continue;
+			}
+			longest = MAX(longest, ++in_a_row);
+			++r_rewritten.dropped;
+			if (r_rewritten.first_dropped.size() < kReportedDroppedSplats) {
+				r_rewritten.first_dropped.push_back(int64_t(start) + i);
+			}
+			if (r_rewritten.dropped <= _max_dropped_splats(splats)) {
+				dropped.push_back(start + i);
+			}
+		}
+	}
+	if (r_rewritten.dropped > _max_dropped_splats(splats) || longest > max_dropped_in_a_row || r_rewritten.dropped == splats) {
+		r_reason = vformat("paged_v4_too_many_splats_not_finite: %d of %d", r_rewritten.dropped, splats) +
+				(longest > max_dropped_in_a_row ? vformat(", %d in a row", longest) : String());
+		return ERR_FILE_CORRUPT;
+	}
+	if (p_needs_change && r_rewritten.dropped == 0u && r_rewritten.repaired == 0u) {
+		return ERR_SKIP;
+	}
+#ifdef TESTS_ENABLED
+	if (rewrite_scan_done_hook) {
+		rewrite_scan_done_hook();
+	}
+#endif
+
+	const uint32_t kept = splats - r_rewritten.dropped;
+	{
+		// The rewritten file, the package, and the builder's sorted copy of the splats (one index each). A source with a tree is
+		// in spatial order already, so the builder makes no copy of it. It checks its own needs again before it writes.
+		const uint64_t payload = uint64_t(kept) * (sizeof(Gaussian) + uint64_t(high) * sizeof(Vector3));
+		const uint64_t sorted_copy = p_has_tree ? 0u : payload + uint64_t(kept) * sizeof(uint32_t);
+		const uint64_t needed = payload + payload / 3u * 4u + sorted_copy + gs_world_writer::kDefaultFreeDiskMargin;
+		const Ref<DirAccess> dir = DirAccess::open(p_rewritten_file.get_base_dir());
+		uint64_t free_bytes = dir.is_valid() ? dir->get_space_left() : 0u;
+#ifdef TESTS_ENABLED
+		if (rewrite_free_disk_bytes >= 0) {
+			free_bytes = uint64_t(rewrite_free_disk_bytes);
+		}
+#endif
+		if (needed > free_bytes) {
+			r_reason = vformat("paged_v4_rewrite_disk: needs %d MiB, %d MiB free", int64_t(needed >> 20) + 1, int64_t(free_bytes >> 20));
+			return ERR_FILE_CANT_WRITE;
+		}
+	}
+	gs_world_writer::PlainSpec spec;
+	spec.splat_count = kept;
+	spec.sh_degree = world->get_sh_degree();
+	spec.sh_first_order = world->get_sh_first_order_count();
+	spec.sh_high_order = high;
+	spec.is_2d = world->get_2d_mode();
+	spec.bounds = bounds;
+	spec.chunk_count = (splats + kRewriteRunSplats - 1u) / kRewriteRunSplats;
+	spec.metadata = _without_dropped_side_data(world->get_metadata(), splats, dropped);
+	gs_world_writer::Writer writer;
+	err = writer.begin_plain(p_rewritten_file, spec, gs_world_writer::CodecParams(), gs_world_writer::SourceMode::REITERABLE,
+			gs_world_writer::Limits::unbounded());
+	while (err == OK && writer.current_pass() != gs_world_writer::Writer::kNoPass) {
+		for (uint32_t start = 0; start < splats && err == OK; start += kRewriteRunSplats) {
+			const uint32_t count = MIN(kRewriteRunSplats, splats - start);
+			if (!read(start, count)) {
+				r_reason = "paged_v4_source_read_failed";
+				return ERR_FILE_CANT_READ;
+			}
+			const Digest now = digest();
+			if (memcmp(now.bytes, digests[start / kRewriteRunSplats].bytes, sizeof(now.bytes)) != 0) {
+				r_reason = "paged_v4_source_changed";
+				return ERR_BUSY;
+			}
+			uint32_t written = 0;
+			for (uint32_t i = 0; i < count; ++i) {
+				if (check(i) == SplatState::BROKEN) {
+					continue;
+				}
+				if (written != i) {
+					gaussians[written] = gaussians[i];
+					for (uint32_t c = 0; c < high; ++c) {
+						sh[uint64_t(written) * high + c] = sh[uint64_t(i) * high + c];
+					}
+				}
+				++written;
+			}
+			gs_world_writer::ChunkDesc chunk;
+			chunk.bounds = bounds;
+			err = writer.append_chunk(chunk, gaussians.ptr(), high > 0u ? sh.ptr() : nullptr, written);
+		}
+	}
+	if (err == OK) {
+		err = writer.finalize();
+	}
+	if (err != OK) {
+		r_reason = "paged_v4_rewrite_failed: " + writer.get_report().reason;
+	}
+	return err;
+}
+
+// Whether writing the source again may give a package after p_reason. p_needs_change: only if a splat is not finite.
+static bool _rewrite_may_help(const GSplatWorldHeaderInfo &p_info, const PagedBuild &p_build, Error p_error, const String &p_reason,
+		bool &r_needs_change) {
+	if (p_info.paged_chunks) {
+		return false; // GSQ holds finite values only, and the builder reads it at any size.
+	}
+	if (p_reason.contains("hlod_cpu_admission_limit") || p_reason.contains("hlod_cpu_chunk_limit")) {
+		r_needs_change = false;
+		return p_build.lost_keys.is_empty(); // Metadata that the out-of-core builder drops keeps a source in memory.
+	}
+	r_needs_change = true;
+	return p_error == ERR_INVALID_DATA || p_error == ERR_FILE_CORRUPT;
+}
+
+// The passes compare the splats they read. A change to anything else (header, metadata, tree), and one between loading and the
+// first pass, shows in the size or the time of the file. The time has a resolution of one second.
+static Error _rewrite_source(const String &p_source_file, const String &p_rewritten_file, bool p_needs_change, bool p_has_tree, RewrittenSource &r_rewritten,
+		String &r_reason) {
+	const auto size_of = [&]() {
+		const Ref<FileAccess> file = FileAccess::open(p_source_file, FileAccess::READ);
+		return file.is_valid() ? file->get_length() : UINT64_MAX;
+	};
+	const uint64_t size = size_of(), time = FileAccess::get_modified_time(p_source_file);
+	const Error err = _rewrite_source_as_read(p_source_file, p_rewritten_file, p_needs_change, p_has_tree, r_rewritten, r_reason);
+	if (size != size_of() || time != FileAccess::get_modified_time(p_source_file)) {
+		r_reason = "paged_v4_source_changed";
+		return ERR_BUSY;
+	}
+	return err;
+}
+
+// Replaces r_error and r_reason only when the source was written again: then they tell how the build of that file went.
+static void _build_from_rewritten_source(const String &p_source_file, const String &p_dest_file, bool p_needs_change, bool p_has_tree, LargeImportTurn &r_turn,
+		PagedBuild &r_build, RewrittenSource &r_rewritten, Error &r_error, String &r_reason) {
+	RewrittenSource rewritten;
+	rewritten.reason = r_reason;
+	PagedStagingDir staging;
+	Error err = staging.create(p_dest_file);
+	String reason = err == OK ? String() : String("paged_v4_staging_create");
+	const String file = staging.path.path_join("s.gsplatworld");
+	if (err == OK) {
+		err = _rewrite_source(p_source_file, file, p_needs_change, p_has_tree, rewritten, reason);
+	}
+	if (err == ERR_SKIP) {
+		return;
+	}
+	if (reason.begins_with("paged_v4_too_many_splats_not_finite") || reason == "paged_v4_source_changed") {
+		r_error = err;
+		r_reason = reason;
+		return;
+	}
+	PagedBuild build;
+	GSplatWorldHeaderInfo info;
+	if (err == OK) {
+		err = _validate_gsplatworld_header(file, &info);
+	}
+	if (err == OK) {
+		err = _plan_paged_build(file, info, build, reason);
+	}
+	if (err == OK) {
+		if (build.out_of_core) {
+			r_turn.end();
+		}
+		err = _build_and_publish(file, p_dest_file, info, staging, build, reason);
+	}
+	if (err != OK && reason != "paged_v4_replace_failed") {
+		// The first refusal stays the cause, and its error code: with too little disk for a second copy of the splats, or while
+		// another build runs, the world can still be imported in the old format.
+		r_reason += REWRITE_DID_NOT_HELP + reason + ")";
+		// For the remedy.
+		r_build.rewritten_error = err;
+		r_build.lost_keys = build.lost_keys;
+		r_build.limits = build.limits;
+		return;
+	}
+	r_error = err;
+	r_reason = reason;
+	r_build = build;
+	r_rewritten = rewritten;
 }
 
 // Whether the build failed because files could not be opened, written or replaced, the source changed meanwhile, or another
@@ -803,7 +1165,19 @@ static const char *const GSQ_AGAIN_EFFECT = "Packing a GSQ world again rounds ev
 											"changed the colour of one splat in a hundred by more than 10 to 15 of 255, seen from its worst direction.";
 
 // What the user can do about a failed paged import. Never empty.
-static String _paged_failure_remedy(const PagedBuild &p_build, Error p_error, const String &p_reason) {
+// Empty: nothing better than the general advice of _paged_failure_remedy().
+static String _remedy_for(const PagedBuild &p_build, Error p_error, const String &p_reason, bool p_rewritten) {
+	if (p_reason.begins_with("paged_v4_too_many_splats_not_finite")) {
+		return "Single splats that are not finite are left out, but this many mean that the file is damaged. Export the world again from its "
+			   "source and import it.";
+	}
+	if (p_rewritten && (p_error == ERR_FILE_CANT_WRITE || p_reason.contains("disk"))) {
+		return "The importer has to write this source again as a plain world before it can build the package, and the drive of the project's "
+			   ".godot folder has no room for that. Free the space and import again.";
+	}
+	if (p_reason.contains("auto_tree_busy")) {
+		return "Another GaussianSplatHlodAutoTree build is running in this editor. Import again when it is done.";
+	}
 	if (p_reason.contains("hlod_cpu_admission_limit") || p_reason.contains("hlod_cpu_chunk_limit")) {
 		return String("This source is packaged in memory, and it is over the HLOD route's CPU snapshot limit of 1 GiB there "
 					  "(measured: under 1,000,000 splats of SH degree 0). ") +
@@ -818,7 +1192,9 @@ static String _paged_failure_remedy(const PagedBuild &p_build, Error p_error, co
 		return "The out-of-core builder would drop these world metadata keys, and a GSQ world has no other way. Remove them from the source and import again.";
 	}
 	if (p_reason == "paged_v4_islands_unsupported") {
-		return "The source marks splats as islands, which become separate files. Build it with GaussianSplatHlodAutoTree.build() and its island_output_dir option.";
+		return String("The source marks splats as islands, which become separate files. Build it with GaussianSplatHlodAutoTree.build() and its "
+					  "island_output_dir option.") +
+				(p_rewritten ? " It takes only an uncompressed or GSQ source without a tree: export the world in that form first." : "");
 	}
 	if (p_reason == "paged_v4_instanced_tree_unsupported") {
 		return "The source's HLOD tree has instances or top-level nodes, which a package cannot hold. Export the world without its tree; the import builds a new one.";
@@ -834,9 +1210,6 @@ static String _paged_failure_remedy(const PagedBuild &p_build, Error p_error, co
 	if (p_reason.contains("limit") || p_reason.begins_with("deadline")) {
 		return vformat("The import's limits are %s. Build the package with GaussianSplatHlodAutoTree.build() and larger limits; see docs/features/large-worlds.md.",
 				Variant(p_build.limits).to_json_string());
-	}
-	if (p_reason == "auto_tree_busy") {
-		return "Another GaussianSplatHlodAutoTree build is running in this editor. Import again when it is done.";
 	}
 	if (p_reason == "paged_v4_replace_failed" || p_reason.contains("busy")) {
 		return "The previous import may still be open. Close the scenes and programs that read it and import again.";
@@ -854,8 +1227,22 @@ static String _paged_failure_remedy(const PagedBuild &p_build, Error p_error, co
 	if (p_reason == "paged_v4_read_back_failed") {
 		return "The finished package could not be read. Check the drive of the project's .godot folder and import again.";
 	}
-	return "The source holds values that an HLOD tree cannot be built from, for example a splat that is not finite, or the file is "
-		   "damaged. Remove such splats, export the world again and import it.";
+	return String();
+}
+
+static String _paged_failure_remedy(const PagedBuild &p_build, Error p_error, const String &p_reason) {
+	String first = p_reason, remedy;
+	// What stopped a source that was written again comes before why it had to be.
+	const int at = p_reason.find(REWRITE_DID_NOT_HELP);
+	if (at >= 0) {
+		first = p_reason.substr(0, at);
+		remedy = _remedy_for(p_build, p_build.rewritten_error, p_reason.substr(at + String(REWRITE_DID_NOT_HELP).length()).trim_suffix(")"), true);
+	}
+	if (remedy.is_empty()) {
+		remedy = _remedy_for(p_build, p_error, first, false);
+	}
+	return !remedy.is_empty() ? remedy : String("The source holds values that an HLOD tree cannot be built from, for example a splat that is not finite, or the file is "
+												"damaged. Remove such splats, export the world again and import it.");
 }
 
 // Godot marks a failed import as invalid. The world then does not load, whatever file is left from before, and the editor does
@@ -951,6 +1338,7 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 	const bool empty_world = !header_info.paged_v4 && !header_info.has_hlod && header_info.splat_count == 0u;
 	bool write_paged = paged_output && !header_info.paged_v4 && !empty_world;
 	PagedBuild paged_build;
+	RewrittenSource rewritten;
 	String paged_refusal;
 	LargeImportTurn turn;
 	const uint64_t payload_bytes = uint64_t(header_info.splat_count) * _source_splat_bytes(header_info);
@@ -989,6 +1377,11 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 			if (paged_err == OK) {
 				paged_err = _write_paged_world_copy(p_source_file, save_path, header_info, paged_build, paged_refusal);
 			}
+			bool needs_change = false;
+			if (paged_err != OK && _rewrite_may_help(header_info, paged_build, paged_err, paged_refusal, needs_change)) {
+				turn.take(payload_bytes);
+				_build_from_rewritten_source(p_source_file, save_path, needs_change, header_info.has_hlod, turn, paged_build, rewritten, paged_err, paged_refusal);
+			}
 		}
 		if (paged_err != OK) {
 			const String remedy = _paged_failure_remedy(paged_build, paged_err, paged_refusal);
@@ -1026,6 +1419,21 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 						   "stored that value for every world. To keep the old format, set 'Hlod > World Format' to Streamable Copy and "
 						   "reimport; the HLOD route does not draw such a world.",
 				p_source_file));
+	}
+	if (rewritten.dropped > 0u) {
+		String first;
+		for (int64_t index : rewritten.first_dropped) {
+			first += (first.is_empty() ? "" : ", ") + itos(index);
+		}
+		WARN_PRINT(vformat("GaussianSplatWorld importer: %d of the %d splats in %s are not finite numbers (index %s%s). They draw nothing and are left "
+						   "out of the imported world. The source file is unchanged.",
+				rewritten.dropped, rewritten.splats, p_source_file, first,
+				rewritten.dropped > uint32_t(rewritten.first_dropped.size()) ? String(" and more") : String()));
+	}
+	if (rewritten.repaired > 0u) {
+		WARN_PRINT(vformat("GaussianSplatWorld importer: %d splats in %s have a normal, area or brush value that is not a finite number. The imported "
+						   "world has zero there, as the renderer takes it. The source file is unchanged.",
+				rewritten.repaired, p_source_file));
 	}
 	if (write_paged && paged_build.gsq) {
 		WARN_PRINT(vformat("GaussianSplatWorld importer: %s is packed as GSQ again, because its exact package could need more than %d MiB. %s To "
@@ -1129,6 +1537,11 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 			import_metadata[StringName("paged_v4_codec_reason")] = paged_build.codec_reason;
 			import_metadata[StringName("paged_v4_limits")] = paged_build.limits; // empty in memory: the 1 GiB snapshot limit applies
 			import_metadata[StringName("paged_v4_tree_sha")] = paged_build.tree_sha;
+			// Why the source was written again as a plain world before the build, and the splats that were left out then.
+			import_metadata[StringName("paged_v4_rewritten_reason")] = rewritten.reason;
+			import_metadata[StringName("paged_v4_repaired_splats")] = int64_t(rewritten.repaired);
+			import_metadata[StringName("paged_v4_dropped_splats")] = int64_t(rewritten.dropped);
+			import_metadata[StringName("paged_v4_first_dropped_splats")] = rewritten.first_dropped;
 		}
 		// A V4 package reads its node payloads from the file on demand (#1549).
 		import_metadata[StringName("payload_mode")] = (header_info.paged_v4 || write_paged) ? String("paged_hlod")
@@ -1161,6 +1574,29 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 #ifdef TESTS_ENABLED
 String ResourceImporterGSplatWorld::paged_staging_dir_for_test(const String &p_dest_file) {
 	return PagedStagingDir::path_for(p_dest_file);
+}
+
+void ResourceImporterGSplatWorld::set_in_memory_admission_bytes_for_test(int64_t p_bytes) {
+	paged_in_memory_admission_bytes = p_bytes < 0 ? GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT : uint64_t(p_bytes);
+}
+
+void ResourceImporterGSplatWorld::set_rewrite_scan_done_hook_for_test(void (*p_hook)()) {
+	rewrite_scan_done_hook = p_hook;
+}
+
+void ResourceImporterGSplatWorld::set_max_dropped_in_a_row_for_test(int64_t p_splats) {
+	max_dropped_in_a_row = p_splats < 0 ? kMaxDroppedInARow : uint32_t(p_splats);
+}
+
+String ResourceImporterGSplatWorld::paged_failure_remedy_for_test(const String &p_first_reason, Error p_rewritten_error, const String &p_rewritten_reason) {
+	PagedBuild build;
+	build.rewritten_error = p_rewritten_error;
+	build.limits["deadline_sec"] = 1800;
+	return _paged_failure_remedy(build, ERR_OUT_OF_MEMORY, p_first_reason + REWRITE_DID_NOT_HELP + p_rewritten_reason + ")");
+}
+
+void ResourceImporterGSplatWorld::set_free_disk_bytes_for_test(int64_t p_bytes) {
+	rewrite_free_disk_bytes = p_bytes;
 }
 
 void ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(int64_t p_bytes) {

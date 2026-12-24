@@ -85,6 +85,16 @@ public:
 	// value restores the constant.
 	static void set_lossless_gsq_bytes_for_test(int64_t p_bytes);
 	static int64_t get_lossless_gsq_bytes();
+	// The size of an in-memory snapshot above which the header alone refuses a source. A negative value restores the 1 GiB.
+	static void set_in_memory_admission_bytes_for_test(int64_t p_bytes);
+	// The free disk space that the importer sees before it writes a source again. A negative value asks the drive.
+	static void set_free_disk_bytes_for_test(int64_t p_bytes);
+	// Called after a source that is written again was read for the first time, before it is copied. Null: none.
+	static void set_rewrite_scan_done_hook_for_test(void (*p_hook)());
+	// How many splats in a row may be left out, for a world that is too small to reach the constant. A negative value restores it.
+	static void set_max_dropped_in_a_row_for_test(int64_t p_splats);
+	// The advice for a source that was refused, written again and refused again.
+	static String paged_failure_remedy_for_test(const String &p_first_reason, Error p_rewritten_error, const String &p_rewritten_reason);
 #endif
 };
 

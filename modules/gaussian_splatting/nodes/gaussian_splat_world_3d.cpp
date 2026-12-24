@@ -572,6 +572,7 @@ void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
         _set_world_resource_changed_connection(world, false);
         hlod_transform_warned = false;
         paged_fallback_warned_reason = String();
+        paged_fallback_failed_reason = String();
     }
     world = p_world;
     _set_world_resource_changed_connection(world, true);
@@ -1307,7 +1308,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             if (!demoted && fallback_reason != paged_fallback_warned_reason) { // A demotion printed its own warning; a transform has a second one below, with the remedy.
                 paged_fallback_warned_reason = fallback_reason;
                 WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s': this V4 paged world cannot use the HLOD route (%s), so all its splats are "
-                                   "loaded into memory. If they do not fit, import the world as Streamable Copy.",
+                                   "loaded into memory.",
                         String(get_path()), fallback_reason));
             }
             String materialize_reason;
@@ -1326,12 +1327,15 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
                 const bool over_budget = materialize_reason == "hlod_paged_materialize_over_ram_budget";
                 uint64_t peak = 0;
                 world->get_paged_materialize_peak_bytes(peak);
-                ERR_PRINT(vformat("[GaussianSplatWorld3D] '%s': Paged-world fallback failed (%s): %s%s", String(get_path()), fallback_reason, materialize_reason,
-                        over_budget ? vformat(" (peak %d MiB, rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb %d MiB); "
-                                              "the world draws no splats until the setup changes and apply_world() runs, the budget is raised or the world is "
-                                              "imported as Streamable Copy",
-                                              int64_t(peak >> 20), int64_t(budget >> 20))
-                                    : String()));
+                // Once per world and cause: a moving node submits its world again and again.
+                if (paged_fallback_failed_reason != materialize_reason) {
+                    paged_fallback_failed_reason = materialize_reason;
+                    ERR_PRINT(vformat("[GaussianSplatWorld3D] '%s': Paged-world fallback failed (%s): %s%s", String(get_path()), fallback_reason, materialize_reason,
+                            over_budget ? vformat(" (peak %d MiB, rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb %d MiB); the "
+                                                  "world draws no splats. The node's warning in the scene tree says what to do",
+                                                  int64_t(peak >> 20), int64_t(budget >> 20))
+                                        : String()));
+                }
                 submission.hlod_reason = over_budget ? materialize_reason : String("hlod_paged_materialize_failed");
                 paged_fallback_refused = over_budget;
             } else {

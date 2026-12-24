@@ -204,6 +204,7 @@ struct RouteCase {
 	bool lod_disabled = false; // quality/lod_enabled = false: a leaves cut on the HLOD route (one-route PR-7, OD-3)
 	bool moved = false; // a rigid, non-identity world transform (translation + rotation + uniform scale; one-route PR-8)
 	bool non_rigid = false; // a world transform with a non-uniform scale
+	int apply_again = 0; // more submissions of the same world, as a moving node makes them
 	bool mixed_dc = false; // the tree's node mixes DC encodings
 	bool quantized = false; // per-chunk quantization on (g_quantization_config) while the world submits
 	bool wind = false;
@@ -235,6 +236,7 @@ struct RouteResult {
 	// N1 (#1549): refusals counted by file_backed_tree_refusals() and warnings naming the paged bake, over the case.
 	uint64_t file_backed_refusals = 0;
 	int file_backed_warnings = 0;
+	int fallback_errors = 0; // errors that a paged world could not be loaded into memory, over the case
 	int tree_less_warnings = 0; // warnings that a streamed world has no tree, over the case
 };
 
@@ -242,10 +244,14 @@ struct RouteResult {
 struct ScopedFileBackedWarnings : public ErrorHandlerList {
 	int count = 0;
 	int tree_less = 0;
+	int fallback_errors = 0; // that a paged world could not be loaded into memory
 	static void capture(void *p_userdata, const char *, const char *, int, const char *p_error, const char *p_message, bool,
 			ErrorHandlerType p_type) {
-		if (p_type != ERR_HANDLER_WARNING) { return; }
 		const String text = String::utf8(p_error ? p_error : "") + String::utf8(p_message ? p_message : "");
+		if (p_type == ERR_HANDLER_ERROR && text.contains("Paged-world fallback failed")) {
+			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->fallback_errors;
+		}
+		if (p_type != ERR_HANDLER_WARNING) { return; }
 		if (text.contains("streamed from its file and has no HLOD tree") && text.contains("Reimport")) {
 			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->tree_less;
 		}
@@ -318,6 +324,7 @@ static RouteResult run_case(const RouteCase &p_case) {
 		root->add_child(world_node);
 		tree->process(0.0);
 		world_node->apply_world();
+		for (int i = 0; i < p_case.apply_again; ++i) { world_node->apply_world(); }
 		bool submitted = director->get_world_submission(world_node->get_instance_id(), &result.submission);
 		result.had_demotion_callback = submitted && result.submission.hlod_demotion_callback.is_valid();
 		result.before_had_snapshot = submitted && result.submission.hlod_snapshot.is_valid();
@@ -367,6 +374,7 @@ static RouteResult run_case(const RouteCase &p_case) {
 	result.file_backed_refusals = gs_hlod_auto_route::file_backed_tree_refusals().load() - file_backed_before;
 	result.file_backed_warnings = file_backed_warnings.count;
 	result.tree_less_warnings = file_backed_warnings.tree_less;
+	result.fallback_errors = file_backed_warnings.fallback_errors;
 	result.has_snapshot = result.submission.hlod_snapshot.is_valid();
 	result.snapshot_paged = result.has_snapshot && result.submission.hlod_snapshot->is_paged();
 	result.quantized_eligible = result.has_snapshot && result.submission.hlod_snapshot->quantized_eligible;
@@ -773,6 +781,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		// 1. Budget 0 (never load): the world stays paged, loads nothing, and the reason says why.
 		RouteCase over = n.c;
 		over.materialize_budget_mb = 0;
+		over.apply_again = 2;
 		const RouteResult r = run_case(over);
 		if (!r.ok) { FAIL(n.what, ": ", r.failure); continue; }
 		CHECK_MESSAGE(r.still_paged, String(String(n.what) + ": a paged world loaded its payload into memory beyond the RAM budget"));
@@ -785,6 +794,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 			CHECK_MESSAGE((r.configuration_warnings.count("draws nothing") == 1 && r.configuration_warnings.contains("Streamable Copy")), n.what, ": ", r.configuration_warnings);
 			CHECK_FALSE(r.configuration_warnings.contains("Bake"));
 			CHECK(r.configuration_warnings.contains("source data"));
+			CHECK_MESSAGE(r.fallback_errors == 1, n.what, ": printed ", r.fallback_errors, " times for three submissions");
 			CHECK_FALSE(r.configuration_warnings.contains("raise the limit")); // it would draw the world without its transform
 		} else {
 			// A late refusal: the demotion is refused, the world keeps its HLOD route (the refused frames draw nothing,
