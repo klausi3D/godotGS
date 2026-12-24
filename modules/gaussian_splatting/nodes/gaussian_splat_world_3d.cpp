@@ -30,6 +30,7 @@
 #include "scene/3d/camera_3d.h"
 #include "scene/main/viewport.h"
 #include "servers/rendering/renderer_rd/storage_rd/gaussian_splat_storage.h"
+#include "servers/rendering/rendering_server_default.h"
 #include "servers/rendering_server.h"
 
 namespace {
@@ -728,30 +729,30 @@ void GaussianSplatWorld3D::set_wind_mode(WindMode p_mode) {
     ERR_FAIL_COND(p_mode < WIND_MODE_AUTO || p_mode > WIND_MODE_OFF);
     if (wind_mode == p_mode) { return; }
     wind_mode = p_mode;
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::set_wind_intensity(float p_intensity) {
     const float intensity = MAX(0.0f, p_intensity);
     if (Math::is_equal_approx(wind_intensity, intensity)) { return; }
     wind_intensity = intensity;
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::set_effectors_enabled(bool p_enabled) {
     if (effectors_enabled == p_enabled) { return; }
     effectors_enabled = p_enabled;
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::set_lod_bias(float p_bias) {
     lod_bias = CLAMP(p_bias, gs::GS_LOD_BIAS_MIN, gs::GS_LOD_BIAS_MAX);
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::set_max_render_distance(float p_distance) {
     max_render_distance = MAX(0.0f, p_distance);
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::set_max_splat_count(int p_count) {
@@ -761,17 +762,17 @@ void GaussianSplatWorld3D::set_max_splat_count(int p_count) {
 
 void GaussianSplatWorld3D::set_use_frustum_culling(bool p_enabled) {
     use_frustum_culling = p_enabled;
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::set_async_upload_enabled(bool p_enabled) {
     async_upload_enabled = p_enabled;
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::set_opacity(float p_opacity) {
     opacity = CLAMP(p_opacity, 0.0f, 8.0f);
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::apply_world() {
@@ -985,6 +986,26 @@ Dictionary GaussianSplatWorld3D::_build_desired_renderer_overrides() const {
 
     overrides[StringName("streaming")] = streaming_overrides;
     return overrides;
+}
+
+// The world stays installed (#1817). Submitting it again would build a new snapshot, and the renderer would take that for another
+// world: it releases and uploads everything, and the shadow is missing until that is done.
+void GaussianSplatWorld3D::_settings_changed() {
+    GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    if (!is_inside_tree() || world.is_null() || !director) { return; }
+    GaussianSplatSceneDirector::WorldSettings settings;
+    settings.renderer_overrides = _build_desired_renderer_overrides();
+    settings.hlod_tau_px = hlod_tau_px;
+    settings.wind_intensity = wind_intensity;
+    settings.wind_mode = _world_row_wind_mode(wind_mode);
+    settings.scene_effectors_enabled = effectors_enabled;
+    const bool asked = bool(settings.renderer_overrides["lod_enabled"]) == asked_lod_enabled &&
+            int64_t(settings.renderer_overrides["max_splats"]) == asked_max_splats;
+    if (asked && director->update_world_submission_settings(get_instance_id(), settings)) {
+        RenderingServerDefault::redraw_request(); // Not a RenderingServer command: the editor would not draw the change.
+    } else {
+        _resubmit_world_submission_if_registered();
+    }
 }
 
 bool GaussianSplatWorld3D::_resubmit_world_submission_if_registered() {
@@ -1496,6 +1517,8 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             ? GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT
             : GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING;
     submission.desired_renderer_overrides = _build_desired_renderer_overrides();
+    asked_lod_enabled = submission.desired_renderer_overrides["lod_enabled"];
+    asked_max_splats = submission.desired_renderer_overrides["max_splats"];
     // Every submission is a new generation, with or without a snapshot: a request still in flight for the previous one
     // is stale from here on.
     ++hlod_auto_route_submission_generation;
@@ -1510,7 +1533,9 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     hlod_world_placed = submission.hlod_snapshot.is_valid();
     submitted_transform_supported = route_inputs.rigid_transform;
     if (!director->submit_world_submission(submission)) {
-        hlod_world_placed = false;
+        // Refused, but what this node submitted before can still be drawn: it goes on following the node.
+        GaussianSplatSceneDirector::WorldSubmission drawn;
+        hlod_world_placed = director->get_world_submission(get_instance_id(), &drawn) && drawn.hlod_snapshot.is_valid();
         _refresh_render_instance_placement();
         const bool waited = waiting_for_world_slot;
         waiting_for_world_slot = director->is_world_waiting(get_instance_id());
@@ -1827,7 +1852,7 @@ void GaussianSplatWorld3D::set_hlod_tau_px(float p_tau) {
         return;
     }
     hlod_tau_px = p_tau;
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 int GaussianSplatWorld3D::get_region_id(const StringName &p_name) const { return GSRegionOverrideState::region_id(world.is_valid() ? world->get_metadata() : Dictionary(), p_name); }

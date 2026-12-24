@@ -272,6 +272,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The `overlap_sort_*` render stats describe the overlap sort**. They could describe the depth pre-sort (32-bit
   keys) instead, and stayed stale in frames without the pre-sort. They now come from the tile renderer's overlap sorter first.
 - The HLOD cut honours `max_render_distance`: its far plane moves in to the limit along the view direction, so nodes entirely beyond it are no longer selected, streamed, charged to the overlap budget and drawn. Orthographic views and shadow views have no limit; nodes cross the limit whole, without a fade, so a coarse node that reaches inside the limit is drawn completely. The depth pass no longer also culls HLOD splats by distance; that second limit divided by `lod_bias` and also cut orthographic views.
+- **Fading a splat world keeps its shadow and no longer loads the world again in every frame**. Changing `opacity`,
+  `hlod_tau_px`, `lod_bias`, the render distance, frustum culling, wind or effectors of a `GaussianSplatWorld3D` submitted
+  the whole world again. The shadow was missing for as long as the value changed.
+  They also work after `max_splat_count` or `lod_enabled` was refused for lack of memory: each of them used to be refused
+  with it, and the world stopped following its node.
 - **Moving splats no longer run ahead of the scene with a separate render thread**. With
   `rendering/driver/threads/thread_model` set to separate, as in the starter template, splat objects, worlds and effectors
   could be drawn at the pose of the next frame, and the meshes beside them at the pose of this one. All of them show the same
