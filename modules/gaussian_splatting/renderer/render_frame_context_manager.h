@@ -107,6 +107,7 @@ public:
 		// Captured before completion increments FrameState::frame_counter.
 		int64_t last_camera_render_frame = -1;
 		Projection last_camera_projection;
+		Projection drawn_camera_projection; // Of the frame that is drawn. Nodes write the one above while the render thread draws.
 		Vector3 last_camera_position = Vector3(0, 0, 5);
 		Size2i manual_viewport_override = Size2i();
 		RD::DataFormat manual_viewport_format_override = RD::DATA_FORMAT_MAX;

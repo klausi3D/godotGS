@@ -1091,9 +1091,10 @@ jobs:
     # --- Splats with a separate render thread (nightly, advisory) ---
     # The starter template ships with this thread model. Godot marks it as experimental, so
     # a red scene here does not fail the job: it shows as a warning and in the summary. The
-    # step reads the mode from the scene's own metrics, so a run that fell back to the
-    # default thread model is not reported as a pass.
-    - name: Splat World Change with a separate render thread (nightly, advisory)
+    # step reads the mode from the scenes' own metrics, so a run that fell back to the
+    # default thread model is not reported as a pass. The two interpolation scenes hold the
+    # render thread until the next frame's scripts have moved everything (#1811).
+    - name: Splat scenes with a separate render thread (nightly, advisory)
       if: ${{ !cancelled() && steps.godot_binary.outcome == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
       continue-on-error: true
       run: |
@@ -1106,6 +1107,8 @@ jobs:
           --skip-cpp \
           --fail-on-skip \
           --gd-test "Splat World Change" \
+          --gd-test "Splats Follow Physics Interpolation" \
+          --gd-test "Splat Worlds And Effectors Follow Physics Interpolation" \
           --godot-arg=--render-thread --godot-arg=separate \
           --report-path "$report" || status=$?
         python3 - "$report" "$status" <<'PY'
@@ -1117,17 +1120,20 @@ jobs:
         except (OSError, ValueError, KeyError) as error:
             tests, verdict = [], f"NOT RUN: no report ({error})"
         else:
-            modes = [str(test.get("metrics", {}).get("render_thread", "")) for test in tests]
-            if len(tests) != 1 or not modes[0].startswith("separate"):
-                verdict = f"NOT RUN with a separate render thread: {len(tests)} test(s), mode {modes}"
-            elif status != 0 or tests[0]["status"] != "passed":
-                verdict = f"FAILED: {tests[0]['reasons']}"
+            wrong = [t for t in tests if not str(t.get("metrics", {}).get("render_thread", "")).startswith("separate")]
+            failed = [f"{t['name']}: {t['reasons']}" for t in tests if t["status"] != "passed"]
+            if failed:
+                verdict = f"FAILED: {'; '.join(failed)}"
+            elif len(tests) != 3 or wrong:
+                verdict = f"NOT RUN with a separate render thread: {len(tests)} of 3 scenes, {len(wrong)} in another mode"
+            elif status != 0:
+                verdict = f"FAILED: exit code {status}"
             else:
                 verdict = "passed"
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-            summary.write(f"## Splat World Change, separate render thread (advisory)\n{verdict}\n")
+            summary.write(f"## Splat scenes, separate render thread (advisory)\n{verdict}\n")
         if verdict != "passed":
-            print(f"::warning::Splat World Change with a separate render thread (advisory): {verdict}")
+            print(f"::warning::Splat scenes with a separate render thread (advisory): {verdict}")
             sys.exit(1)
         PY
 

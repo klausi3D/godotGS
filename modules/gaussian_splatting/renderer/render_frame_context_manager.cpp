@@ -58,6 +58,7 @@ void RenderFrameContextManager::reset_view_state_defaults() {
 	view_state.last_camera_to_world_transform = Transform3D();
 	view_state.last_camera_render_frame = -1;
 	view_state.last_camera_projection.set_perspective(60.0f, 16.0f / 9.0f, 0.1f, 1000.0f);
+	view_state.drawn_camera_projection = view_state.last_camera_projection;
 	view_state.last_camera_position = Vector3(0, 0, 5);
 	view_state.manual_viewport_override = Size2i();
 	view_state.manual_viewport_format_override = RD::DATA_FORMAT_MAX;

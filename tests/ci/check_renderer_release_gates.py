@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import collections
 import datetime as _dt
 import fnmatch
 import hashlib
@@ -112,7 +113,16 @@ def _extract_requires_gpu_tests(root: Path) -> list[dict[str, Any]]:
 # unchanged. Each row now carries the case's tags (explicitly, though they are also part of the name) and the sha256 of
 # its normalized body. An inventory hash is still not behaviour identity: a moved digest says "this corpus changed and
 # needs fresh execution evidence", never "this corpus passed".
-REQUIRES_GPU_SNAPSHOT_ROW_FORMAT = "path\\0name\\0tags\\0sha256(normalized body)"
+REQUIRES_GPU_SNAPSHOT_ROW_FORMAT = "path\\tname\\ttags\\tsha256(normalized body)"
+# V2 (refactoring plan 2026-12-24): the rows themselves, one line per case and sorted, live in a file of their own instead
+# of one count and one hash in the manifest. The check is the same (every added, removed, renamed, retagged or rewritten
+# case fails it) and it names the cases that changed; two PRs that each change their own cases touch different lines, so
+# git merges them. The history the manifest used to carry is in git log.
+REQUIRES_GPU_ROWS_HEADER = (
+    "# [RequiresGPU] doctest cases, one per line: path, name, tags, sha256 of the normalized body (tab-separated, sorted).\n"
+    "# Regenerate with: python tests/ci/check_renderer_release_gates.py --write-requires-gpu-rows\n"
+)
+BODY_NOT_DELIMITED = "<body-not-delimited>"
 
 
 def _test_case_body(text: str, start: int) -> str | None:
@@ -195,20 +205,28 @@ def _normalize_cpp_body(body: str) -> str:
     return re.sub(r"\s+", " ", "".join(out)).strip()
 
 
-def _requires_gpu_snapshot(tests: Iterable[dict[str, Any]]) -> tuple[int, str]:
-    rows = [
-        "\0".join(
+def _requires_gpu_rows(tests: Iterable[dict[str, Any]]) -> list[str]:
+    """One row per case (path, name, tags, body hash; tab-separated), sorted so that the file merges by case."""
+    return sorted(
+        "\t".join(
             (
                 item["path"],
                 item["name"],
                 ",".join(item.get("tags", [])),
-                item.get("body_sha256") or "<body-not-delimited>",
+                item.get("body_sha256") or BODY_NOT_DELIMITED,
             )
         )
         for item in tests
-    ]
-    payload = "\n".join(rows).encode("utf-8")
-    return len(rows), hashlib.sha256(payload).hexdigest()
+    )
+
+
+def _render_requires_gpu_rows(rows: Iterable[str]) -> str:
+    return REQUIRES_GPU_ROWS_HEADER + "".join(row + "\n" for row in rows)
+
+
+def _read_requires_gpu_rows(path: Path) -> list[str]:
+    """The recorded rows in file order; comment and blank lines are not rows."""
+    return [line for line in path.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
 
 
 def _load_gpu_harness_batches(root: Path, script_rel: str) -> dict[str, tuple[str, ...]]:
@@ -455,15 +473,15 @@ def _validate_external_status_check_policy(manifest: dict[str, Any]) -> list[str
 
 
 def _validate_requires_gpu_snapshot(
+    root: Path,
     manifest: dict[str, Any],
     tests: Iterable[dict[str, Any]],
 ) -> list[str]:
     failures: list[str] = []
     test_list = list(tests)
-    count, digest = _requires_gpu_snapshot(test_list)
     snapshot = manifest.get("requires_gpu_test_snapshot", {})
     if snapshot.get("row_format") != REQUIRES_GPU_SNAPSHOT_ROW_FORMAT:
-        # A manifest digest derived with another row format cannot be compared; it must be re-derived, not trusted.
+        # Rows recorded in another format cannot be compared; they must be re-derived, not trusted.
         failures.append(
             f"RequiresGPU test snapshot row_format is {snapshot.get('row_format')!r}, "
             f"expected {REQUIRES_GPU_SNAPSHOT_ROW_FORMAT!r}: re-derive the snapshot"
@@ -471,11 +489,32 @@ def _validate_requires_gpu_snapshot(
     undelimited = [f"{item['path']}:{item.get('line')}" for item in test_list if not item.get("body_sha256")]
     if undelimited:
         failures.append("RequiresGPU test bodies that cannot be delimited (fail closed): " + ", ".join(undelimited))
-    if count != snapshot.get("test_count") or digest != snapshot.get("sha256"):
+    unsafe = [f"{item['path']}:{item.get('line')}" for item in test_list if any(c in item["name"] for c in "\t\r\n")]
+    if unsafe:
+        # A tab or line break in a name would split or join rows; fail closed instead of comparing shifted fields.
+        failures.append("RequiresGPU test names with a tab or line break (fail closed): " + ", ".join(unsafe))
+    rows_rel = snapshot.get("rows_file")
+    rows_path, path_failures = _repo_relative_path(root, rows_rel, "requires_gpu_test_snapshot.rows_file")
+    if path_failures or rows_path is None:
+        failures.extend(path_failures or ["requires_gpu_test_snapshot.rows_file missing"])
+        return failures
+    try:
+        recorded = _read_requires_gpu_rows(rows_path)
+    except (OSError, UnicodeDecodeError) as exc:
+        failures.append(f"RequiresGPU test rows file {rows_rel} unreadable: {exc}")
+        return failures
+    current = _requires_gpu_rows(test_list)
+    if recorded != current:
+        recorded_set, current_set = collections.Counter(recorded), collections.Counter(current)
+        added = sorted((current_set - recorded_set).elements())
+        removed = sorted((recorded_set - current_set).elements())
+        detail = [f"  + {row}" for row in added[:20]] + [f"  - {row}" for row in removed[:20]]
+        if not added and not removed:
+            detail = ["  (same rows, but the file is not sorted: regenerate it)"]
         failures.append(
-            "RequiresGPU test snapshot drift: "
-            f"current count={count} sha256={digest}, "
-            f"manifest count={snapshot.get('test_count')} sha256={snapshot.get('sha256')}"
+            f"RequiresGPU test snapshot drift: {rows_rel} records {len(recorded)} cases, the tree has {len(current)} "
+            f"({len(added)} new or changed, {len(removed)} gone or changed); regenerate with --write-requires-gpu-rows "
+            "and review the diff:\n" + "\n".join(detail)
         )
 
     deferred = _deferred_requires_gpu_tests(manifest, test_list)
@@ -920,7 +959,7 @@ def validate_contract(root: Path, manifest: dict[str, Any]) -> list[str]:
     failures.extend(_validate_public_alpha_predicate(manifest))
     failures.extend(_validate_public_alpha_issue_ledger(root, manifest))
     failures.extend(_validate_external_status_check_policy(manifest))
-    failures.extend(_validate_requires_gpu_snapshot(manifest, tests))
+    failures.extend(_validate_requires_gpu_snapshot(root, manifest, tests))
     failures.extend(_validate_deferred_requires_gpu_waivers(root, manifest))
     failures.extend(_validate_gpu_harness_policy(root, manifest, tests))
     failures.extend(_validate_visual_acceptance(root, manifest))
@@ -2828,6 +2867,11 @@ def validate_lifetime_accounting_proof(
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("contract", "candidate", "lifetime"), default="contract")
+    parser.add_argument(
+        "--write-requires-gpu-rows",
+        action="store_true",
+        help="write the manifest's requires_gpu_test_snapshot.rows_file from the tree and exit (review the diff)",
+    )
     parser.add_argument("--manifest", default=str(DEFAULT_MANIFEST))
     parser.add_argument("--candidate-evidence", default=None)
     parser.add_argument("--issues-json", default=None)
@@ -2865,6 +2909,17 @@ def main(argv: list[str] | None = None) -> int:
     manifest_path = Path(args.manifest).resolve()
     root = manifest_path.parents[2]
     manifest = _load_json(manifest_path)
+
+    if args.write_requires_gpu_rows:
+        rows_rel = manifest.get("requires_gpu_test_snapshot", {}).get("rows_file")
+        rows_path, path_failures = _repo_relative_path(root, rows_rel, "requires_gpu_test_snapshot.rows_file")
+        if path_failures or rows_path is None:
+            print("; ".join(path_failures) or "requires_gpu_test_snapshot.rows_file missing", file=sys.stderr)
+            return 2
+        rows = _requires_gpu_rows(_extract_requires_gpu_tests(root))
+        rows_path.write_text(_render_requires_gpu_rows(rows), encoding="utf-8", newline="\n")
+        print(f"wrote {len(rows)} RequiresGPU cases to {rows_rel}")
+        return 0
 
     if args.mode == "contract":
         failures = validate_contract(root, manifest)
