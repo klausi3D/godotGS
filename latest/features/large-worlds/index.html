@@ -5291,8 +5291,8 @@ version 7 wrote. Use it only for a world that shows no splat objects, or in one 
 <td>In memory, because the out-of-core builder would drop those keys.</td>
 </tr>
 <tr>
-<td>With an HLOD tree, compressed, or version 1</td>
-<td>In memory.</td>
+<td>With an HLOD tree, compressed, or version 1 or 2</td>
+<td>In memory. If the source is too large for that (see <strong>Size limit in memory</strong> below), the importer first writes it again as a plain version 3 file and builds that out of core. The old tree is not kept then.</td>
 </tr>
 <tr>
 <td>GSQ with such other metadata keys</td>
@@ -5303,7 +5303,11 @@ version 7 wrote. Use it only for a world that shows no splat objects, or in one 
 <td>Not possible: <code>paged_v4_islands_unsupported</code>. Islands become separate files, which an import cannot ship.</td>
 </tr>
 <tr>
-<td>With a splat that is not a finite number, or with an HLOD tree that has instances</td>
+<td>With splats that are not finite numbers</td>
+<td>Those splats are left out, with a warning that has their number and the first indices. More than one in 1000 (and more than 16), or more than 1024 in a row, mean that the file is damaged: not possible then. A splat of which only the normal, area or a brush value is not finite stays, with zero there.</td>
+</tr>
+<tr>
+<td>With an HLOD tree that has instances</td>
 <td>Not possible.</td>
 </tr>
 <tr>
@@ -5394,7 +5398,14 @@ route and keeps every value comes from <code>GaussianSplatHlodAutoTree.build()</
 - <strong>Size limit in memory.</strong> A source that is built in memory for another reason than its size needs its HLOD snapshot to fit the
   route's CPU limit of 1 GiB. On a dev build, a synthetic world without higher-order SH imported at
   750,000 splats and was refused at 1,000,000 (<code>hlod_cpu_admission_limit</code>). Spherical harmonics
-  lower the limit. Over it, export the world as version 3, uncompressed or GSQ, without a tree.
+  lower the limit. Over it the importer writes the source again as described above. Uncompressed worlds with other metadata
+  keys are the exception, because the out-of-core builder would drop the keys: remove them, or keep the old format.
+- <strong>Writing a source again</strong> needs disk space next to the package for a second copy of the splats (288 bytes per splat with SH
+  degree 3), and for a third one while the builder sorts a source without a tree. The importer checks that first. Without the
+  space it keeps the old format, and says how much is missing. The copies are temporary, and the source file is never changed.
+  Memory stays small, except for a compressed source, which is loaded whole. <code>paged_v4_rewritten_reason</code>,
+  <code>paged_v4_dropped_splats</code>, <code>paged_v4_first_dropped_splats</code> and <code>paged_v4_repaired_splats</code> in the import metadata tell what
+  happened.
 - <strong>Cost</strong>, measured on one workstation with SH degree 3 (heap is the Godot allocator's peak above
   its level before the import; disk is the peak next to the imported file, package included):</p>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
@@ -5701,7 +5712,7 @@ splatted scans would get holes or vanish.</p>
   call <code>GaussianSplatWorld3D.bake_transform("res://new_file.gsplatworld")</code>. The original file is
   kept. The bake holds the whole world in memory. It is refused above
   <code>rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb</code>, and above the fixed limit of 1 GiB that the route has
-  for a world built in memory: 750,000 splats without higher-order spherical harmonics passed, 1,000,000 did not. A world with
+  for a world built in memory: about 930,000 splats without higher-order spherical harmonics, and fewer than 760,000 of SH degree 3. A world with
   islands is refused as well, because islands are objects of their own and cannot take such a transform.</li>
 <li><strong>Shadows:</strong> splats cast shadows into directional, spot and omni lights and receive them. The limits are in
   <a href="../../development/known-public-alpha-limitations/">Known Public Alpha Limitations</a>.</li>
