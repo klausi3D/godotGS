@@ -330,7 +330,7 @@ objects + lights + shadows in one frame. **Today no requirement is WORKS in the 
 | GR-02 | Movable objects in the same depth sort as the world | WORKS ALONE ONLY | Breaks with a world on every route (§1) | PR1a/b, F1 |
 | GR-03 | Instancing and memory sharing | PARTIAL | Atlas packs each asset once; amortised SH cache shared across instances (#1245) | #1245, node-count benchmark |
 | GR-04 | Spawn/despawn and asset swaps without hitches | PARTIAL | Transform churn avoids a repack; a new asset repacks the whole atlas; any spawn blanks a paged world today | §4.3; incremental atlas (BV segmented pool) |
-| GR-05 | Picking/raycast against objects and the world | MISSING | `InteractiveStateManager::pick()` returns an empty result (`interfaces/interactive_state_manager.cpp:169-178`); node AABB not bound (#1024) | F4 |
+| GR-05 | Picking/raycast against objects and the world | MISSING | The unused stub `InteractiveStateManager::pick()`, which always returned an empty result, is deleted; rays go through `GaussianSplatSceneDirector.intersect_ray()`; node AABB not bound (#1024) | F4 |
 | GR-06 | Collision for objects and the world | MISSING | No physics use in module runtime code | Collider bake + streaming (#1193) |
 | GR-07 | Animation/deformation of objects | PARTIAL (rigid, alone) | Rigid + uniform scale; wind/effectors refuse HLOD (`publisher.cpp:1517-1524`) | F5; per-producer deformation flags |
 | GR-08 | Dynamic lights on splats | PARTIAL | Shared lighting applier; light caps clamp silently; no lit gate | Light-cap counter; lit gate |

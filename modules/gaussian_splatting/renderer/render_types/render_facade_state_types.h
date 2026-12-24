@@ -987,8 +987,7 @@ struct SubsystemState {
 	Ref<class OutputCompositor> output_compositor;
 	Ref<class GPUSortingPipeline> sorting_pipeline;
 	Ref<class OverflowAutoTuner> overflow_auto_tuner;
-	// PR-11b-2 (OD-4a): kept settable and stored for the deprecated painterly_material property and the
-	// gaussian_splat.glsl PAINTERLY_ENABLE_* variant choice; the screen-space pass that consumed it is deleted.
+	// PR-11b-2 (OD-4a): kept settable and stored for the deprecated painterly_material property; nothing draws with it.
 	Ref<PainterlyMaterial> painterly_material;
 };
 

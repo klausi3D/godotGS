@@ -1,7 +1,6 @@
 // gs_quat_utils.glsl — Quaternion utility functions for GPU shaders.
 //
-// quaternion_to_matrix() does NOT normalize its input, unlike the version in
-// gaussian_splat_common_inc.glsl.  Callers must provide a unit-length (or
+// quaternion_to_matrix() does NOT normalize its input.  Callers must provide a unit-length (or
 // pre-corrected) quaternion.  This avoids a redundant normalize() when the
 // caller has already applied fast Newton-Raphson correction (PERF-5, #676).
 

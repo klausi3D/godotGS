@@ -74,7 +74,6 @@ using GaussianSplatting::ScopedGpuMarker;
 #include "gpu_sorting_config.h"
 #include "sorting_contract.h"
 #include "../logger/gs_logger.h"
-#include "../shaders/gaussian_splat.glsl.gen.h"
 #include "../shaders/gs_shadow_blit.glsl.gen.h"
 #include "gs_shadow_caster.h"
 #include "gs_deformation_frame.h"
@@ -978,7 +977,7 @@ GaussianSplatRenderer::GaussianSplatRenderer(RenderingDevice *p_device) {
 	pipeline_stages->set_debug_state_orchestrator(debug_state_orchestrator.get());
 	pipeline_stages->set_diagnostics_orchestrator(diagnostics_orchestrator.get());
     device_orchestrator = std::make_unique<RenderDeviceOrchestrator>(
-            this, subsystem_state.device_manager.ptr(), subsystem_state.sorting_pipeline.ptr(),
+            this, subsystem_state.device_manager.ptr(),
             [this](const CrossDeviceOperation &p_operation) {
                 if (diagnostics_orchestrator) {
                     diagnostics_orchestrator->record_cross_device_operation(p_operation);
@@ -1394,12 +1393,6 @@ void GaussianSplatRenderer::_teardown_resources() {
     // Clean up GPU resources
     if (get_device_state().rd) {
         ResourceState &resource_state = get_resource_state();
-        if (get_pipeline_state().gaussian_shader_source && get_pipeline_state().gaussian_shader_version.is_valid()) {
-            get_pipeline_state().gaussian_shader_source->version_free(get_pipeline_state().gaussian_shader_version);
-            get_pipeline_state().gaussian_shader_version = RID();
-        }
-        get_pipeline_state().gaussian_shader = RID();
-        get_pipeline_state().gaussian_shader_initialized = false;
         _free_owned_resource(get_device_state().rd, resource_state.instance_buffer);
         resource_state.instance_buffer_capacity = 0;
         resource_state.region_override_buffer.clear();
@@ -1421,11 +1414,6 @@ void GaussianSplatRenderer::_teardown_resources() {
         _free_owned_resource(get_device_state().rd, test_data_state.scale_buffer);
         _free_owned_resource(get_device_state().rd, test_data_state.rotation_buffer);
         _free_owned_resource(get_device_state().rd, test_data_state.sh_buffer);
-    }
-
-    if (get_pipeline_state().gaussian_shader_source) {
-        memdelete(get_pipeline_state().gaussian_shader_source);
-        get_pipeline_state().gaussian_shader_source = nullptr;
     }
 
     // Keep device manager alive until all owned RID frees have completed.
@@ -1731,8 +1719,7 @@ void GaussianSplatRenderer::_initialize_on_render_thread(uint64_t p_request_id) 
 }
 
 void GaussianSplatRenderer::set_painterly_material(const Ref<PainterlyMaterial> &p_material) {
-    // PR-11b-2 (OD-4a): stored and reported, no effect on the frame (renderer/painterly_refusal.h). The only reader is
-    // RenderResourceOrchestrator::initialize_shaders() (the gaussian_splat.glsl PAINTERLY_ENABLE_* variant choice).
+    // PR-11b-2 (OD-4a): stored and reported, no effect on the frame (renderer/painterly_refusal.h).
     subsystem_state.painterly_material = p_material;
 }
 
@@ -3422,18 +3409,6 @@ const GaussianSplatRenderer::DeviceState &GaussianSplatRenderer::get_device_stat
     static DeviceState fallback;
     ERR_FAIL_NULL_V(device_orchestrator, fallback);
     return device_orchestrator->get_device_state();
-}
-
-GaussianSplatRenderer::PipelineState &GaussianSplatRenderer::get_pipeline_state() {
-    static PipelineState fallback;
-    ERR_FAIL_NULL_V(resource_orchestrator, fallback);
-    return resource_orchestrator->get_pipeline_state();
-}
-
-const GaussianSplatRenderer::PipelineState &GaussianSplatRenderer::get_pipeline_state() const {
-    static PipelineState fallback;
-    ERR_FAIL_NULL_V(resource_orchestrator, fallback);
-    return resource_orchestrator->get_pipeline_state();
 }
 
 GaussianSplatRenderer::PerformanceSettings &GaussianSplatRenderer::get_performance_settings() {
