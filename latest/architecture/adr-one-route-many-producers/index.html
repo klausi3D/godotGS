@@ -6937,7 +6937,8 @@ program on the chunk route with a gate repair and one frozen reference run.</p>
 </ul>
 </li>
 <li><strong>Frozen chunk-route reference.</strong> One Tier A run on the chunk route with the repaired gates;
-   its run id and gate values are recorded in the BV ADR. This replaces the full M2 program on the
+   its run id and gate values are recorded in the BV ADR (<a href="../adr-beyond-vram-worlds/">§10, M3</a>:
+   three runs, 2026-12-16). This replaces the full M2 program on the
    chunk route: BV-13b, BV-C6 and BV-14 are no longer done in full there, and only their
    route-neutral parts carry over (gates and the settle oracle; the GSQ codec work). After the
    run, only fixes the reference needs land on chunk-only code.</li>
@@ -8143,7 +8144,7 @@ view grid is resized although the guard is active (counted in <code>hlod_device_
 </tr>
 <tr>
 <td>N10</td>
-<td>Each report-only flythrough threshold is enforced, kept as a report, or removed before the chunk route is unwired. <strong>The choice per threshold is open</strong></td>
+<td>Each report-only flythrough threshold is enforced, kept as a report, or removed before the chunk route is unwired. Decided on 2026-12-24: all 17 are judged on the HLOD route and stay reports; two are weaker (<code>adr-beyond-vram-worlds.md</code>, "The entries on the HLOD route")</td>
 </tr>
 <tr>
 <td>N11</td>
@@ -8151,7 +8152,7 @@ view grid is resized although the guard is active (counted in <code>hlod_device_
 </tr>
 <tr>
 <td>N12</td>
-<td>HLOD node load and evict telemetry replaces <code>open_world_proof</code> in the release gate</td>
+<td>HLOD node load and evict telemetry replaces <code>open_world_proof</code> in the release gate. Decided on 2026-12-24: the Tier A fly-through is the release proof for large worlds, and <code>streaming_corridor</code> and <code>city_flyover</code> claim no streaming</td>
 </tr>
 <tr>
 <td>N13</td>

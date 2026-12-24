@@ -5330,6 +5330,89 @@ and <code>stage_statuses</code> (<code>:1824-1831</code>) — a pattern this rep
   that content earns a <code>real_chunked</code> classification is the open §5.1 maintainer decision on
   #1016; <strong>this ADR promotes no classification.</strong></li>
 </ul>
+<h2 id="7-amendment-2026-12-23-the-proof-comes-from-the-hlod-route-decision-n12">7. Amendment 2026-12-23: the proof comes from the HLOD route (decision N12)<a class="headerlink" href="#7-amendment-2026-12-23-the-proof-comes-from-the-hlod-route-decision-n12" title="Permanent link">¶</a></h2>
+<p><strong>Approved by the owner on 2026-12-24.</strong> With it, <code>streaming_corridor</code> and <code>city_flyover</code> stop claiming streaming proof: they
+stream nothing, and nothing could ever have satisfied that claim. They stay required lanes that must run and draw.</p>
+<p>The chunk route leaves, and with it the counters the corridor proof reads. The artifact is now
+<code>open_world_proof.json</code>, written by the Tier A fly-through on the HLOD route
+(<code>tests/runtime/flythrough/open_world_proof.py</code>). The old lane report had not passed: the captured one
+breaches five of its six correctness limits, the weekly step failed on 2026-12-14 and did not run on 2026-12-21.</p>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>Chunk proof</th>
+<th>HLOD proof</th>
+<th>Limit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lane_id</code>, four telemetry flags</td>
+<td>route proof, verified world, complete run, no foreign GPU load, lane verdict PASS, forcing controls fired, binary of the candidate</td>
+<td>all true</td>
+</tr>
+<tr>
+<td><code>total_splats</code> ≥ 5,000,000</td>
+<td><code>total_splats</code></td>
+<td><strong>stricter:</strong> ≥ 150,000,000 (26.4 GB of GPU data, more than an RTX 3090 holds; 5 M need 0.9 GB)</td>
+</tr>
+<tr>
+<td><code>loaded_chunks</code> ≥ 2, <code>chunk_loads_total</code> ≥ 2</td>
+<td><code>nodes_loaded</code> per repetition, cold fill excluded</td>
+<td><strong>stricter:</strong> ≥ 1,000</td>
+</tr>
+<tr>
+<td><code>chunk_evictions_total</code> ≥ 1</td>
+<td><code>nodes_evicted</code> per repetition, cold fill excluded</td>
+<td><strong>stricter:</strong> ≥ 1,000</td>
+</tr>
+<tr>
+<td><code>proof_window_sample_count</code> ≥ 1</td>
+<td><code>moving_frames</code>, <code>repetitions</code>, <code>checkpoints</code></td>
+<td><strong>stricter:</strong> ≥ 1,000, 2, 16</td>
+</tr>
+<tr>
+<td><code>first_visible_ms</code> ≤ 3,500</td>
+<td><code>cold_start_s</code>: the first checkpoint in full detail</td>
+<td><strong>stricter:</strong> ≤ 3.5 s, for the finished picture</td>
+</tr>
+<tr>
+<td><code>vram_cap_hit_frames</code> ≤ 0</td>
+<td><code>vram_share_of_limit</code></td>
+<td>≤ 1.0</td>
+</tr>
+<tr>
+<td><code>residency_ratio</code> ≥ 0.70</td>
+<td>no moving frame without the world or with a drawn node without data</td>
+<td>0 frames</td>
+</tr>
+<tr>
+<td><code>no_progress_frames</code> ≤ 6, <code>scan_starved_frames</code> ≤ 6</td>
+<td><code>checkpoints_not_complete</code>: every checkpoint reaches full detail, and no page, splat or record limit cut it short</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>queue_pressure_frames</code> ≤ 32</td>
+<td><strong>no counterpart.</strong> <code>moving_frames_waiting_for_detail</code> is reported and not judged</td>
+<td>none</td>
+</tr>
+<tr>
+<td>frame-time budgets (warning only)</td>
+<td>none; G5 and P1 of the fly-through own frame time</td>
+<td>none</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>What gets weaker.</strong> The chunk proof judged how much of the needed detail was resident while moving. The
+HLOD proof judges that the world is complete in every frame and fully detailed at every checkpoint, but not
+how coarse a moving frame is.</p>
+<p><strong>Shown to discriminate.</strong> The run of 2026-12-24 (51450846529, <code>90ef4140441</code>) is accepted: 6,907 nodes evicted in
+the weaker repetition, 16 of 16 checkpoints complete, first checkpoint after 1.65 s. Its starved control flight (node pool of
+256 MB) is complete at none of 8 checkpoints: a limit cut the detail short at all of them, and only one also reports a missed
+refinement. The run of 2026-12-16 (49744007910,
+<code>48be4340fa0</code>) is refused: refinements were missing at 14 of 16 checkpoints.</p>
+<p>The corridor handler and its tests stay until the chunk route is deleted. The limits are the maintainer's to
+change; <code>tests/ci/test_renderer_release_gates.py</code> keeps them from falling below the chunk proof's.</p>
 
 
 
@@ -5350,7 +5433,7 @@ and <code>stage_statuses</code> (<code>:1824-1831</code>) — a pattern this rep
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-10-02
+    Source updated: 2026-12-24
   </span>
 
     
