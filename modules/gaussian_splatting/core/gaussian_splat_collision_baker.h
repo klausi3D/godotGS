@@ -13,6 +13,7 @@ class GaussianSplatCollisionSettings : public Resource {
 	real_t voxel_size = 0.1;
 	real_t alpha_threshold = 0.5;
 	int min_component_size = 8;
+	real_t max_simplify_error = 0.1; // In voxels.
 
 protected:
 	static void _bind_methods();
@@ -21,6 +22,7 @@ public:
 	static constexpr real_t MIN_VOXEL_SIZE = 0.001;
 	static constexpr real_t MIN_ALPHA_THRESHOLD = 0.01;
 	static constexpr real_t MAX_ALPHA_THRESHOLD = 0.99;
+	static constexpr real_t MAX_SIMPLIFY_ERROR = 0.5;
 
 	void set_voxel_size(real_t p_size);
 	real_t get_voxel_size() const { return voxel_size; }
@@ -28,6 +30,8 @@ public:
 	real_t get_alpha_threshold() const { return alpha_threshold; }
 	void set_min_component_size(int p_voxels);
 	int get_min_component_size() const { return min_component_size; }
+	void set_max_simplify_error(real_t p_voxels);
+	real_t get_max_simplify_error() const { return max_simplify_error; }
 };
 
 // Output of GaussianSplatCollisionBaker. The shape is null exactly when the error is not OK.
@@ -57,12 +61,15 @@ protected:
 
 public:
 	enum Kind {
-		TRIMESH, // ConcavePolygonShape3D, for static bodies.
-		CONVEX, // ConvexPolygonShape3D, one hull, for moving bodies.
+		KIND_TRIMESH, // ConcavePolygonShape3D, for static bodies.
+		KIND_CONVEX, // ConvexPolygonShape3D, one hull, for moving bodies.
 	};
 
 	// A hull with more points than this costs every contact and gains nothing at voxel accuracy.
 	static constexpr int MAX_CONVEX_POINTS = 128;
+#ifdef TESTS_ENABLED
+	static uint64_t test_max_surface_faces; // Replaces gs_collision::MAX_SURFACE_FACES when it is not 0.
+#endif
 
 	static Ref<GaussianSplatCollisionResult> bake_asset(const Ref<GaussianSplatAsset> &p_asset,
 			const Ref<GaussianSplatCollisionSettings> &p_settings, Kind p_kind);

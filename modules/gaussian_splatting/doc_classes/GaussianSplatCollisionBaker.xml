@@ -13,7 +13,7 @@
 		func _ready() -&gt; void:
 		    var settings := GaussianSplatCollisionSettings.new()
 		    settings.voxel_size = 0.05
-		    var result := GaussianSplatCollisionBaker.bake_asset(asset, settings, GaussianSplatCollisionBaker.TRIMESH)
+		    var result := GaussianSplatCollisionBaker.bake_asset(asset, settings, GaussianSplatCollisionBaker.KIND_TRIMESH)
 		    if result.error != OK:
 		        push_error(result.error_message)
 		        return
@@ -21,7 +21,7 @@
 		    collision.shape = result.shape
 		    add_child(collision)
 		[/codeblock]
-		The shape is in the asset's own space, like the splats of a [GaussianSplatNode3D]. Give the [CollisionShape3D] and the splat node the same transform.
+		The shape is in the asset's own space, like the splats of a [GaussianSplatNode3D]. Give the [CollisionShape3D] and the splat node the same position and rotation. If the splat node is scaled, scale the points of the shape instead of its node.
 		The bake runs on the CPU. The same splats and settings give the same shape every time.
 	</description>
 	<tutorials>
@@ -33,16 +33,16 @@
 			<param index="1" name="settings" type="GaussianSplatCollisionSettings" />
 			<param index="2" name="kind" type="int" enum="GaussianSplatCollisionBaker.Kind" />
 			<description>
-				Bakes [param asset] and returns when the shape is ready. This can take from milliseconds to several seconds. Bake in the editor or while a level loads, and save the shape with [method ResourceSaver.save] if you need it again.
+				Bakes [param asset] and returns when the shape is ready. This usually takes less than three seconds, but can take a minute or more with very many splats or a very small [member GaussianSplatCollisionSettings.voxel_size]. It cannot be cancelled. The method may be called on a worker thread. Bake in the editor or while a level loads, and save the shape with [method ResourceSaver.save] if you need it again.
 				The shape shows the asset as it was imported. Wind, effectors, animation and region overrides are not included.
 			</description>
 		</method>
 	</methods>
 	<constants>
-		<constant name="TRIMESH" value="0" enum="Kind">
+		<constant name="KIND_TRIMESH" value="0" enum="Kind">
 			A [ConcavePolygonShape3D] that follows the surface, holes and rooms included. For static bodies, such as floors, walls and scanned scenes. A thin wall is solid from both sides.
 		</constant>
-		<constant name="CONVEX" value="1" enum="Kind">
+		<constant name="KIND_CONVEX" value="1" enum="Kind">
 			A [ConvexPolygonShape3D] with at most 128 points around all splats. For bodies that move, such as crates and props. Hollows are filled: a chair becomes a block. An object without thickness is made half a voxel thick.
 		</constant>
 	</constants>

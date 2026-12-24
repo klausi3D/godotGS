@@ -1,13 +1,16 @@
 # Collision
 
-Splats have no surface that physics could touch. `GaussianSplatCollisionBaker` finds the surface the splats form and returns it as an ordinary Godot shape. Characters then walk on a scanned floor, balls bounce off a scanned wall, and a scanned crate falls over.
+Splats have no surface that physics could touch. `GaussianSplatCollisionBaker` finds the surface the splats form and turns it into ordinary Godot shapes. Characters then walk on a scanned floor, balls bounce off a scanned wall, and a scanned crate falls over.
+
+!!! tip "Use Jolt Physics"
+    Set the project setting `physics/3d/physics_engine` to `Jolt Physics`. Characters walk well on both engines. But Godot Physics 3D lets rigid bodies shiver, and small balls hop, on every detailed trimesh, not only on baked ones.
 
 !!! warning "Scope and limitations"
     - **One object at a time.** The baker takes a `GaussianSplatAsset`. A streamed `.gsplatworld` cannot be baked.
     - **From script only.** There is no import option and no editor button.
     - **The shape does not follow the splats.** Wind, effectors, animation and region overrides move or hide splats, not the shape.
 
-    For a large world, or where you need exact control, model a simple mesh by hand and use it as the collision shape of a `StaticBody3D`.
+    Where you need exact control, model a simple mesh by hand and use it as the collision shape of a `StaticBody3D`.
 
 ## Bake a floor or a wall
 
@@ -25,7 +28,7 @@ func _ready() -> void:
 
 	var settings := GaussianSplatCollisionSettings.new()
 	settings.voxel_size = 0.05
-	var result := GaussianSplatCollisionBaker.bake_asset(asset, settings, GaussianSplatCollisionBaker.TRIMESH)
+	var result := GaussianSplatCollisionBaker.bake_asset(asset, settings, GaussianSplatCollisionBaker.KIND_TRIMESH)
 	if result.error != OK:
 		push_error(result.error_message)
 		return
@@ -34,17 +37,43 @@ func _ready() -> void:
 	add_child(collision)
 ```
 
-The shape is in the same space as the splats. Give the `CollisionShape3D` and the `GaussianSplatNode3D` the same transform, and do not scale either of them.
+The shape is in the same space as the splats. Give the `CollisionShape3D` and the `GaussianSplatNode3D` the same position and rotation.
+
+### Captures that are not in meters
+
+Many captures have arbitrary units. You may scale the `GaussianSplatNode3D`, uniformly, but physics bodies and their shapes should not be scaled. Scale the points of the shape instead, and choose `voxel_size` in the units of the capture:
+
+```gdscript
+extends StaticBody3D
+
+@export var asset: GaussianSplatAsset
+@export var splat_scale := 0.2 # What the GaussianSplatNode3D is scaled by.
+
+func _ready() -> void:
+	var settings := GaussianSplatCollisionSettings.new()
+	settings.voxel_size = 0.05 / splat_scale # 5 cm in the game.
+	var result := GaussianSplatCollisionBaker.bake_asset(asset, settings, GaussianSplatCollisionBaker.KIND_TRIMESH)
+	if result.error != OK:
+		push_error(result.error_message)
+		return
+	var shape: ConcavePolygonShape3D = result.shape
+	shape.set_faces(Transform3D(Basis.from_scale(Vector3.ONE * splat_scale), Vector3.ZERO) * shape.get_faces())
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	add_child(collision)
+```
+
+A `KIND_CONVEX` shape works the same way, with its property `points`.
 
 ## Bake an object that moves
 
-Use `GaussianSplatCollisionBaker.CONVEX` with a `RigidBody3D`. Godot's trimesh shape is made for static bodies only.
+Use `GaussianSplatCollisionBaker.KIND_CONVEX` with a `RigidBody3D`. Godot's trimesh shape is made for static bodies only.
 
 The result is one hull around all splats. Hollows are filled: a chair becomes a block. For such an object, split the capture into parts and bake each one, or add box shapes by hand.
 
 ## Save the shape
 
-`bake_asset()` returns when the shape is ready, so a large object stops the game for that time. Bake once and save the result:
+`bake_asset()` returns when the shape is ready, so it stops the game for that time: usually for less than three seconds, but for a minute or more with very many splats or very small voxels. It cannot be cancelled. You can call it on a worker thread, for example with `WorkerThreadPool.add_task()`. Better still, bake once and save the result:
 
 ```gdscript
 extends Node
@@ -60,21 +89,22 @@ Examples with generated objects, measured in an optimized editor build on one Wi
 
 | Object | Splats | `voxel_size` | Trimesh bake | Triangles | Saved `.res` | Convex bake |
 | --- | --- | --- | --- | --- | --- | --- |
-| Statue, 2 m | 100,000 | 0.1 | 0.15 s | 8,400 | 0.3 MB | 0.23 s |
-| Statue, 2 m | 500,000 | 0.05 | 0.8 s | 36,000 | 1.2 MB | 1.2 s |
-| Statue, 2 m | 500,000 | 0.02 | 1.0 s | 228,000 | 7.8 MB | 1.3 s |
-| Room, 8 × 8 × 3 m | 100,000 | 0.1 | 0.23 s | 90,000 | 3.1 MB | 0.31 s |
-| Room, 8 × 8 × 3 m | 500,000 | 0.05 | 1.2 s | 359,000 | 12.3 MB | 1.6 s |
+| Statue, 2 m | 100,000 | 0.1 | 0.17 s | 5,900 | 0.2 MB | 0.24 s |
+| Statue, 2 m | 500,000 | 0.05 | 0.8 s | 18,000 | 0.6 MB | 1.2 s |
+| Statue, 2 m | 500,000 | 0.02 | 1.5 s | 101,000 | 3.5 MB | 1.3 s |
+| Room, 8 × 8 × 3 m | 100,000 | 0.1 | 0.4 s | 3,100 | 0.1 MB | 0.33 s |
+| Room, 8 × 8 × 3 m | 500,000 | 0.05 | 2.3 s | 15,600 | 0.5 MB | 1.7 s |
 
-`ResourceSaver.FLAG_COMPRESS` makes the trimesh files about 60 % smaller. A convex shape takes 2 KB or less.
+`ResourceSaver.FLAG_COMPRESS` makes the trimesh files 45 to 65 % smaller. A convex shape takes 2 KB or less.
 
 ## Settings
 
 | Property of `GaussianSplatCollisionSettings` | Default | Meaning |
 | --- | --- | --- |
-| `voxel_size` | `0.1` | Detail of the shape, in meters. Surfaces lie within about half a voxel of the splats; a trimesh rounds sharp edges and corners by up to a voxel. Half the size gives about four times the triangles. |
+| `voxel_size` | `0.1` | Detail of the shape, in the units of the asset. Surfaces lie within about half a voxel of the splats; a trimesh rounds sharp edges and corners by up to a voxel. Posts, table legs and other parts thinner than a voxel are kept, but may come out thinner than they are. Half the size gives up to four times the triangles. |
 | `alpha_threshold` | `0.5` | The opacity splats must reach together to be solid. |
-| `min_component_size` | `8` | Connected parts with fewer voxels are left out. This removes stray splats around a capture. |
+| `min_component_size` | `8` | Connected parts with fewer voxels are left out. This removes stray splats around a capture, but also a thin post that stands alone and is shorter than 80 cm. |
+| `max_simplify_error` | `0.1` | How far simplification may move the surface of a trimesh, in voxels. `0` keeps every triangle. The surface also stands outside the splats by this much, and by at least 0.1 voxels: 1 cm at the default settings. |
 
 ## Troubleshooting
 
@@ -86,7 +116,7 @@ Examples with generated objects, measured in an optimized editor build on one Wi
 | Bodies shiver slightly and never sleep | Godot Physics 3D does this on every fine trimesh. Set the project setting `physics/3d/physics_engine` to `Jolt Physics`. |
 | There is an invisible obstacle in the air | Raise `min_component_size` or `alpha_threshold`. |
 | A small or fast body passes through a wall | A trimesh has no inside. Turn on `continuous_cd` on the body. |
-| `ERR_OUT_OF_MEMORY` or `ERR_PARAMETER_RANGE_ERROR` | The capture contains huge or far away splats, such as a sky. Crop it, or raise `voxel_size`. |
+| `ERR_OUT_OF_MEMORY` or `ERR_PARAMETER_RANGE_ERROR` | The capture contains huge or far away splats, such as a sky, or `voxel_size` is too small for its size. Crop it, or raise `voxel_size`. |
 | `ERR_INVALID_DATA` | The asset is empty, or its splats form nothing solid at these settings. |
 
 To see the shape in a running game, turn on **Debug > Visible Collision Shapes** in the editor.

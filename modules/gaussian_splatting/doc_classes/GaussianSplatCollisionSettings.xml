@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <class name="GaussianSplatCollisionSettings" inherits="Resource" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
 	<brief_description>
-		Settings of [method GaussianSplatCollisionBaker.bake_asset].
+		Settings of [GaussianSplatCollisionBaker].
 	</brief_description>
 	<description>
 		Says how finely splats are turned into a collision shape, and which splats count as solid.
@@ -14,11 +14,14 @@
 		<member name="alpha_threshold" type="float" setter="set_alpha_threshold" getter="get_alpha_threshold" default="0.5">
 			The opacity that the splats in a voxel must reach together for the voxel to be solid. Clamped to the range from [code]0.01[/code] to [code]0.99[/code]. Lower values close holes in thin or translucent surfaces, but also make haze solid.
 		</member>
+		<member name="max_simplify_error" type="float" setter="set_max_simplify_error" getter="get_max_simplify_error" default="0.1">
+			How far simplification may move the surface of a trimesh, in voxels. Flat areas become a few large triangles, which makes the shape much smaller and physics steadier. The surface also stands outside the splats by this much, and by at least 0.1 voxels, so that thin parts keep a thickness and the two sides of a wall never cross: 1 cm at the default settings. [code]0[/code] keeps every triangle, [code]0.5[/code] is the maximum. Convex shapes are not affected.
+		</member>
 		<member name="min_component_size" type="int" setter="set_min_component_size" getter="get_min_component_size" default="8">
 			Connected parts with fewer solid voxels than this are left out. This removes stray splats that float around a capture. [code]1[/code] keeps everything.
 		</member>
 		<member name="voxel_size" type="float" setter="set_voxel_size" getter="get_voxel_size" default="0.1">
-			The edge length of a voxel, in the units of the asset. The shape follows the splats to within about half a voxel, and a trimesh rounds sharp edges by up to a voxel; gaps and details smaller than a voxel are lost. Halving it makes a trimesh about four times as large. At least [code]0.001[/code].
+			The edge length of a voxel, in the units of the asset. The shape follows the splats to within about half a voxel, and a trimesh rounds sharp edges by up to a voxel; gaps smaller than a voxel close, and parts thinner than a voxel are kept but may come out thinner. Halving it makes a rough trimesh about four times as large. At least [code]0.001[/code].
 		</member>
 	</members>
 </class>

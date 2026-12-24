@@ -8,8 +8,11 @@
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_collision_baker.h"
+#include "../core/gaussian_splat_collision_voxels.h"
+#include "core/math/face3.h"
 #include "core/math/geometry_3d.h"
 #include "core/math/random_pcg.h"
+#include "core/templates/hash_set.h"
 #include "scene/resources/3d/concave_polygon_shape_3d.h"
 #include "scene/resources/3d/convex_polygon_shape_3d.h"
 
@@ -73,11 +76,13 @@ inline Ref<GaussianSplatCollisionSettings> make_settings(real_t p_voxel_size = V
 }
 
 // The points of the shape; empty after a failed bake, which is reported here.
-inline Vector<Vector3> bake_points(const Vector<Gaussian> &p_splats, GaussianSplatCollisionBaker::Kind p_kind) {
-	const Ref<GaussianSplatCollisionResult> result = GaussianSplatCollisionBaker::bake_asset(make_asset(p_splats), make_settings(), p_kind);
+inline Vector<Vector3> bake_points(const Vector<Gaussian> &p_splats, GaussianSplatCollisionBaker::Kind p_kind, real_t p_simplify_error = 0.1) {
+	const Ref<GaussianSplatCollisionSettings> settings = make_settings();
+	settings->set_max_simplify_error(p_simplify_error);
+	const Ref<GaussianSplatCollisionResult> result = GaussianSplatCollisionBaker::bake_asset(make_asset(p_splats), settings, p_kind);
 	CHECK_MESSAGE(result->get_error() == OK, result->get_error_message());
 	CHECK(result->get_error_message().is_empty());
-	if (p_kind == GaussianSplatCollisionBaker::TRIMESH) {
+	if (p_kind == GaussianSplatCollisionBaker::KIND_TRIMESH) {
 		const Ref<ConcavePolygonShape3D> concave = result->get_shape();
 		if (concave.is_valid()) {
 			return concave->get_faces();
@@ -113,11 +118,11 @@ struct RayErrors {
 };
 
 // Rays from both sides of a sheet, at random points at least two voxels away from its rim.
-inline RayErrors cast_at_sheet(const Vector3 &p_center, const Vector3 &p_normal, real_t p_size = 0.03) {
+inline RayErrors cast_at_sheet(const Vector3 &p_center, const Vector3 &p_normal, real_t p_size = 0.03, real_t p_simplify_error = 0.1) {
 	constexpr real_t HALF = 1.0;
 	Vector<Gaussian> splats;
 	add_sheet(splats, p_center, p_normal, HALF, p_size);
-	const Vector<Vector3> faces = bake_points(splats, GaussianSplatCollisionBaker::TRIMESH);
+	const Vector<Vector3> faces = bake_points(splats, GaussianSplatCollisionBaker::KIND_TRIMESH, p_simplify_error);
 	const Vector3 u = p_normal.cross(Math::abs(p_normal.y) < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0)).normalized();
 	const Vector3 v = p_normal.cross(u);
 	RandomPCG random(7);
@@ -136,9 +141,10 @@ inline RayErrors cast_at_sheet(const Vector3 &p_center, const Vector3 &p_normal,
 	return errors;
 }
 
-// The bake promises half a voxel. On a flat surface it is far better, and this limit notices when the corners are no
-// longer pulled back onto the splats: they would then be up to 0.6 voxels off.
-constexpr real_t SHEET_LIMIT = 0.1 * VOXEL;
+// The bake promises half a voxel. On a flat surface it is better: the 0.1 voxels by which the surface stands outside the
+// splats, and a little rounding. This limit notices when the corners are no longer pulled back onto the splats: they would
+// then be up to 0.6 voxels off.
+constexpr real_t SHEET_LIMIT = 0.12 * VOXEL;
 
 TEST_CASE("[GaussianSplatting][Collision][SceneTree] Rays hit a baked plane where the splats are") {
 	// Where the plane lies between two voxel centres must not matter.
@@ -168,6 +174,10 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] Rays hit a baked slanted pl
 		CAPTURE(normal);
 		CHECK(errors.missed == 0);
 		CHECK(errors.largest < SHEET_LIMIT);
+		// Within the plane of a thin sheet the simplifier may do as it likes, for all its own error tells. It must not eat
+		// the edge or widen a pinhole, however much error is allowed.
+		const RayErrors coarse = cast_at_sheet(Vector3(0.31, -0.17, 0.43), normal, 0.03, 0.4);
+		CHECK(coarse.missed == 0);
 	}
 }
 
@@ -187,8 +197,8 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A baked sphere is round to 
 	constexpr real_t RADIUS = 0.8;
 	Vector<Gaussian> splats;
 	add_sphere(splats, center, RADIUS);
-	const Vector<Vector3> faces = bake_points(splats, GaussianSplatCollisionBaker::TRIMESH);
-	const Vector<Vector3> hull = bake_points(splats, GaussianSplatCollisionBaker::CONVEX);
+	const Vector<Vector3> faces = bake_points(splats, GaussianSplatCollisionBaker::KIND_TRIMESH);
+	const Vector<Vector3> hull = bake_points(splats, GaussianSplatCollisionBaker::KIND_CONVEX);
 	CHECK(hull.size() <= GaussianSplatCollisionBaker::MAX_CONVEX_POINTS);
 	if (hull.is_empty()) {
 		FAIL("No hull to test.");
@@ -232,7 +242,7 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] Two bakes of the same splat
 		g.position += Vector3(random.randfn(0.0, 0.02), random.randfn(0.0, 0.02), random.randfn(0.0, 0.02));
 		g.opacity = random.random(0.2, 1.0);
 	}
-	for (const GaussianSplatCollisionBaker::Kind kind : { GaussianSplatCollisionBaker::TRIMESH, GaussianSplatCollisionBaker::CONVEX }) {
+	for (const GaussianSplatCollisionBaker::Kind kind : { GaussianSplatCollisionBaker::KIND_TRIMESH, GaussianSplatCollisionBaker::KIND_CONVEX }) {
 		const PackedByteArray first = bake_points(splats, kind).to_byte_array();
 		const PackedByteArray second = bake_points(splats, kind).to_byte_array();
 		CHECK(first.size() > 0);
@@ -244,16 +254,16 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] Two bakes of the same splat
 TEST_CASE("[GaussianSplatting][Collision][SceneTree] Small floating parts are left out, close ones are kept") {
 	Vector<Gaussian> splats;
 	add_sheet(splats, Vector3(), Vector3(0, 1, 0), 1.0);
-	const Vector<Vector3> clean = bake_points(splats, GaussianSplatCollisionBaker::TRIMESH);
+	const Vector<Vector3> clean = bake_points(splats, GaussianSplatCollisionBaker::KIND_TRIMESH);
 	Gaussian floater = make_flat_splat(Vector3(0.05, 2.05, 0.05), Vector3(0, 1, 0));
 	floater.scale = Vector3(0.105, 0.105, 0.105); // Seven voxels.
 	splats.push_back(floater);
-	const bool floater_left_out = bake_points(splats, GaussianSplatCollisionBaker::TRIMESH) == clean; // A bool: a failed CHECK would print both arrays.
+	const bool floater_left_out = bake_points(splats, GaussianSplatCollisionBaker::KIND_TRIMESH) == clean; // A bool: a failed CHECK would print both arrays.
 	CHECK(floater_left_out);
 
 	const Ref<GaussianSplatCollisionSettings> settings = make_settings();
 	settings->set_min_component_size(1);
-	const Ref<GaussianSplatCollisionResult> result = GaussianSplatCollisionBaker::bake_asset(make_asset(splats), settings, GaussianSplatCollisionBaker::TRIMESH);
+	const Ref<GaussianSplatCollisionResult> result = GaussianSplatCollisionBaker::bake_asset(make_asset(splats), settings, GaussianSplatCollisionBaker::KIND_TRIMESH);
 	const Ref<ConcavePolygonShape3D> shape = result->get_shape();
 	if (shape.is_null()) {
 		FAIL("The bake failed: ", result->get_error_message());
@@ -285,7 +295,7 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] The hull of a box keeps its
 			}
 		}
 	}
-	const Vector<Vector3> hull = bake_points(splats, GaussianSplatCollisionBaker::CONVEX);
+	const Vector<Vector3> hull = bake_points(splats, GaussianSplatCollisionBaker::KIND_CONVEX);
 	for (int i = 0; i < 8; i++) {
 		const Vector3 corner = center + half * Vector3(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1);
 		real_t nearest = 1000.0;
@@ -301,7 +311,7 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] The hull of a flat object h
 	for (const Vector3 &normal : { Vector3(0, 1, 0), Vector3(1, 2, 3).normalized() }) {
 		Vector<Gaussian> splats;
 		add_sheet(splats, Vector3(0.5, 0.5, 0.5), normal, 0.6);
-		const Vector<Vector3> hull = bake_points(splats, GaussianSplatCollisionBaker::CONVEX);
+		const Vector<Vector3> hull = bake_points(splats, GaussianSplatCollisionBaker::KIND_CONVEX);
 		if (hull.is_empty()) {
 			FAIL("No hull to test.");
 			return;
@@ -319,11 +329,249 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] The hull of a flat object h
 	}
 }
 
+// Splats all through a cube with sides of 80 cm around the origin.
+inline Vector<Gaussian> make_solid_cube() {
+	Vector<Gaussian> splats;
+	for (int x = -8; x <= 8; x++) {
+		for (int y = -8; y <= 8; y++) {
+			for (int z = -8; z <= 8; z++) {
+				Gaussian g = make_flat_splat(Vector3(x, y, z) * 0.05, Vector3(0, 0, 1));
+				g.scale = Vector3(0.04, 0.04, 0.04);
+				splats.push_back(g);
+			}
+		}
+	}
+	return splats;
+}
+
+struct FacingErrors {
+	int from_outside = 0; // Rays that do not hit the near side of the cube.
+	int from_inside = 0; // Rays from the middle that hit a front.
+};
+
+inline FacingErrors check_facing(const Vector<Vector3> &p_faces) {
+	RandomPCG random(41);
+	FacingErrors errors;
+	for (int i = 0; i < 120; i++) {
+		Vector3 direction;
+		direction[i % 3] = i % 2 ? 1.0 : -1.0;
+		Vector3 aim(random.random(-0.25, 0.25), random.random(-0.25, 0.25), random.random(-0.25, 0.25));
+		aim[i % 3] = 0.0;
+		const real_t outside = cast_ray(p_faces, aim - direction * 2.0, direction);
+		errors.from_outside += Math::abs(outside - real_t(2.0 - 0.4)) > VOXEL ? 1 : 0;
+		errors.from_inside += cast_ray(p_faces, aim, direction) >= 0.0 ? 1 : 0;
+	}
+	return errors;
+}
+
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] The front of a solid body faces outward") {
+	// A sheet or a hollow ball cannot show this: with two layers, one of them always faces the ray.
+	const Vector<Vector3> faces = bake_points(make_solid_cube(), GaussianSplatCollisionBaker::KIND_TRIMESH);
+	const FacingErrors errors = check_facing(faces);
+	CHECK(errors.from_outside == 0);
+	CHECK(errors.from_inside == 0);
+
+	// The check itself has to notice a mesh that is inside out.
+	Vector<Vector3> inverted = faces;
+	for (int i = 0; i + 2 < inverted.size(); i += 3) {
+		SWAP(inverted.write[i + 1], inverted.write[i + 2]);
+	}
+	const FacingErrors expected = check_facing(inverted);
+	CHECK(expected.from_outside == 120);
+	CHECK(expected.from_inside == 120);
+}
+
+// A round post that stands on p_base.
+inline void add_post(Vector<Gaussian> &r_splats, const Vector3 &p_base, real_t p_radius, real_t p_height) {
+	const int around = MAX(6, int(Math::round(Math::TAU * p_radius / 0.02)));
+	for (int i = 0; i * 0.02 < p_height; i++) {
+		for (int j = 0; j < around; j++) {
+			const real_t angle = Math::TAU * j / around;
+			const Vector3 normal(Math::cos(angle), 0.0, Math::sin(angle));
+			r_splats.push_back(make_flat_splat(p_base + normal * p_radius + Vector3(0, i * 0.02, 0), normal, 0.012));
+		}
+	}
+}
+
+// Rays from eight sides at three heights that do not find the post within half a voxel of its surface.
+inline int count_post_misses(const Vector<Vector3> &p_faces, const Vector3 &p_base, real_t p_radius, real_t p_height) {
+	int misses = 0;
+	for (int i = 0; i < 8; i++) {
+		const real_t angle = Math::TAU * i / 8.0 + 0.1;
+		const Vector3 direction(Math::cos(angle), 0.0, Math::sin(angle));
+		for (const real_t height : { 0.33, 0.52, 0.71 }) {
+			const real_t distance = cast_ray(p_faces, p_base + Vector3(0, height * p_height, 0) - direction * 0.2, direction);
+			misses += Math::abs(distance - (real_t(0.2) - p_radius)) > 0.5 * VOXEL ? 1 : 0;
+		}
+	}
+	return misses;
+}
+
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] Posts and table legs thinner than a voxel are kept wherever they stand") {
+	for (int offset = 0; offset < 16; offset++) {
+		const Vector3 base(0.025 * (offset % 4), 0.0, 0.025 * (offset / 4));
+		CAPTURE(base);
+		for (const real_t radius : { 0.01, 0.02, 0.03 }) {
+			Vector<Gaussian> post;
+			add_post(post, base, radius, 1.0);
+			for (const real_t simplify_error : { 0.0, 0.1, 0.5 }) {
+				CAPTURE(radius);
+				CAPTURE(simplify_error);
+				CHECK(count_post_misses(bake_points(post, GaussianSplatCollisionBaker::KIND_TRIMESH, simplify_error), base, radius, 1.0) == 0);
+			}
+		}
+
+		Vector<Gaussian> table;
+		for (int x = -14; x <= 14; x++) {
+			for (int z = -14; z <= 14; z++) {
+				table.push_back(make_flat_splat(base + Vector3(x * 0.025, 0.7, z * 0.025), Vector3(0, 1, 0), 0.015));
+			}
+		}
+		for (int leg = 0; leg < 4; leg++) {
+			add_post(table, base + Vector3(leg & 1 ? 0.3 : -0.3, 0.0, leg & 2 ? 0.3 : -0.3), 0.02, 0.69);
+		}
+		const Vector<Vector3> faces = bake_points(table, GaussianSplatCollisionBaker::KIND_TRIMESH);
+		for (int leg = 0; leg < 4; leg++) {
+			CAPTURE(leg);
+			CHECK(count_post_misses(faces, base + Vector3(leg & 1 ? 0.3 : -0.3, 0.0, leg & 2 ? 0.3 : -0.3), 0.02, 0.69) == 0);
+		}
+	}
+}
+
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] A surface with too many triangles is refused, a hull of it is not") {
+	Vector<Gaussian> splats;
+	add_sheet(splats, Vector3(), Vector3(0, 1, 0), 1.0);
+	const Ref<GaussianSplatAsset> asset = make_asset(splats);
+	GaussianSplatCollisionBaker::test_max_surface_faces = 100;
+	const Ref<GaussianSplatCollisionResult> trimesh = GaussianSplatCollisionBaker::bake_asset(asset, make_settings(), GaussianSplatCollisionBaker::KIND_TRIMESH);
+	const Ref<GaussianSplatCollisionResult> convex = GaussianSplatCollisionBaker::bake_asset(asset, make_settings(), GaussianSplatCollisionBaker::KIND_CONVEX);
+	GaussianSplatCollisionBaker::test_max_surface_faces = 0;
+	CHECK(trimesh->get_error() == ERR_OUT_OF_MEMORY);
+	CHECK(trimesh->get_error_message().contains("voxel_size"));
+	CHECK(trimesh->get_shape().is_null());
+	CHECK(convex->get_error() == OK);
+}
+
+// Hills with 5 mm of noise over 3 x 2 tiles, a sphere where four tiles meet, and a wall that stands on a border.
+inline Vector<Gaussian> make_landscape() {
+	RandomPCG random(23);
+	Vector<Gaussian> splats;
+	const auto snapped = [](const Vector3 &p_point) { return (p_point * 4096.0).round() / 4096.0; };
+	for (int i = 0; i < 380; i++) {
+		for (int j = 0; j < 250; j++) {
+			const real_t x = -7.6 + i * 0.05;
+			const real_t z = -6.2 + j * 0.05;
+			const Vector3 normal = Vector3(-0.35 * Math::cos(0.7 * x), 1.0, 0.25 * Math::sin(0.5 * z)).normalized();
+			const real_t height = 0.5 * Math::sin(0.7 * x) + 0.5 * Math::cos(0.5 * z) + random.randfn(0.0, 0.005);
+			splats.push_back(make_flat_splat(snapped(Vector3(x, height, z)), normal, 0.045));
+		}
+	}
+	add_sphere(splats, Vector3(8.0, 2.5, 0.0), 0.9);
+	for (int i = 0; i < 60; i++) {
+		for (int j = 0; j < 60; j++) {
+			splats.push_back(make_flat_splat(snapped(Vector3(0.0, 1.0 + i * 0.05, -4.0 + j * 0.05)), Vector3(1, 0, 0), 0.045));
+		}
+	}
+	for (Gaussian &g : splats) {
+		g.position = snapped(g.position);
+	}
+	return splats;
+}
+
+// The full surface of the splats, ready for simplification.
+inline void make_full_surface(const Vector<Gaussian> &p_splats, float p_max_error, gs_collision::SurfaceMesh &r_mesh) {
+	gs_collision::VoxelGrid grid;
+	gs_collision::Footprint footprint;
+	for (const Gaussian &splat : p_splats) {
+		if (footprint.setup({ splat.position, splat.scale, splat.rotation, splat.opacity }, VOXEL)) {
+			footprint.add_to(grid);
+		}
+	}
+	LocalVector<Vector3i> solid;
+	gs_collision::find_solid_voxels(grid, 0.5, solid);
+	gs_collision::make_surface(grid, solid, nullptr, p_max_error, r_mesh);
+}
+
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] A bake reads the asset's splats as the renderer gets them") {
+	const Ref<GaussianSplatAsset> asset = make_asset(make_landscape());
+	const Ref<GaussianData> data = asset->get_gaussian_data();
+	if (data.is_null()) {
+		FAIL("The asset gave no splats.");
+		return;
+	}
+	Vector<Gaussian> splats;
+	for (int i = 0; i < data->get_count(); i++) {
+		splats.push_back(data->get_gaussian(i));
+	}
+	gs_collision::SurfaceMesh mesh;
+	make_full_surface(splats, 0.1f, mesh);
+	gs_collision::simplify_surface(mesh, 0.1f);
+	const Ref<GaussianSplatCollisionResult> result = GaussianSplatCollisionBaker::bake_asset(asset, make_settings(), GaussianSplatCollisionBaker::KIND_TRIMESH);
+	const Ref<ConcavePolygonShape3D> shape = result->get_shape();
+	if (shape.is_null()) {
+		FAIL("The bake failed: ", result->get_error_message());
+		return;
+	}
+	const bool same = shape->get_faces() == gs_collision::surface_to_faces(mesh, VOXEL);
+	CHECK(same);
+}
+
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] Simplification moves no point farther than allowed") {
+	for (const float max_error : { 0.1f, 0.3f, 0.5f }) {
+		gs_collision::SurfaceMesh mesh;
+		make_full_surface(make_landscape(), max_error, mesh);
+		const LocalVector<Vector3> full = mesh.vertices;
+		const uint32_t full_count = mesh.indices.size();
+		gs_collision::simplify_surface(mesh, max_error);
+		LocalVector<Face3> faces;
+		for (uint32_t i = 0; i < mesh.indices.size(); i += 3) {
+			faces.push_back(Face3(mesh.vertices[mesh.indices[i]], mesh.vertices[mesh.indices[i + 1]], mesh.vertices[mesh.indices[i + 2]]));
+		}
+		real_t largest = 0.0;
+		for (const Vector3 &point : full) {
+			real_t nearest = 1000.0;
+			for (const Face3 &face : faces) {
+				const AABB box = face.get_aabb().grow(1.0);
+				if (box.has_point(point)) {
+					nearest = MIN(nearest, face.get_closest_point_to(point).distance_squared_to(point));
+				}
+			}
+			largest = MAX(largest, nearest);
+		}
+		CAPTURE(max_error);
+		MESSAGE("allowed ", max_error, ", largest ", Math::sqrt(largest), ", triangles ", full_count / 3, " -> ", faces.size());
+		CHECK(faces.size() * 4 < full_count / 3);
+		CHECK(Math::sqrt(largest) <= max_error * 1.001);
+	}
+}
+
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] A slanted sheet has no tunnels from one side to the other") {
+	RandomPCG random(29);
+	for (int i = 0; i < 40; i++) {
+		const Vector3 normal = Vector3(random.random(-1.0, 1.0), random.random(-1.0, 1.0), random.random(0.1, 1.0)).normalized();
+		Vector<Gaussian> splats;
+		add_sheet(splats, Vector3(0.31, -0.17, 0.43), normal, 1.0);
+		gs_collision::SurfaceMesh mesh;
+		make_full_surface(splats, 0.0f, mesh);
+		HashSet<Vector2i> edges;
+		HashSet<uint32_t> vertices;
+		for (uint32_t j = 0; j < mesh.indices.size(); j++) {
+			const int a = mesh.indices[j];
+			const int b = mesh.indices[j % 3 == 2 ? j - 2 : j + 1];
+			edges.insert(Vector2i(MIN(a, b), MAX(a, b)));
+			vertices.insert(a);
+		}
+		// Euler: 2 for a closed surface like that of a ball, 2 less for every tunnel.
+		CAPTURE(normal);
+		CHECK(int(vertices.size()) - int(edges.size()) + int(mesh.indices.size() / 3) == 2);
+	}
+}
+
 TEST_CASE("[GaussianSplatting][Collision][SceneTree] A bake that finds nothing solid is an error, never an empty shape") {
 	Vector<Gaussian> sheet;
 	add_sheet(sheet, Vector3(), Vector3(0, 1, 0), 1.0);
 	const auto check_error = [](const Ref<GaussianSplatAsset> &p_asset, const Ref<GaussianSplatCollisionSettings> &p_settings, Error p_error) {
-		for (const GaussianSplatCollisionBaker::Kind kind : { GaussianSplatCollisionBaker::TRIMESH, GaussianSplatCollisionBaker::CONVEX }) {
+		for (const GaussianSplatCollisionBaker::Kind kind : { GaussianSplatCollisionBaker::KIND_TRIMESH, GaussianSplatCollisionBaker::KIND_CONVEX }) {
 			const Ref<GaussianSplatCollisionResult> result = GaussianSplatCollisionBaker::bake_asset(p_asset, p_settings, kind);
 			CHECK_MESSAGE(result->get_error() == p_error, result->get_error_message());
 			CHECK(!result->get_error_message().is_empty());
@@ -384,7 +632,7 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A bake leaves the asset edi
 	asset->set_scales(source->get_scales());
 	asset->set_rotations(source->get_rotations());
 	asset->set_opacity_logits(source->get_opacity_logits());
-	const Ref<GaussianSplatCollisionResult> result = GaussianSplatCollisionBaker::bake_asset(asset, make_settings(), GaussianSplatCollisionBaker::CONVEX);
+	const Ref<GaussianSplatCollisionResult> result = GaussianSplatCollisionBaker::bake_asset(asset, make_settings(), GaussianSplatCollisionBaker::KIND_CONVEX);
 	CHECK_MESSAGE(result->get_error() == OK, result->get_error_message());
 	PackedFloat32Array moved = asset->get_positions();
 	moved.set(0, 42.0f);
