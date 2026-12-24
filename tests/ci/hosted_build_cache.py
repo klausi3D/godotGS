@@ -12,11 +12,17 @@ happen again is that nobody notices, so `report` writes the hit rate to the job 
                                           # GITHUB_OUTPUT: save=true|false
     hosted_build_cache.py prune           # after the build: drop objects it did not use
 
-SCons decides by content signature whether an object fits, and the compiler binary is part
-of that signature. A wrong key can therefore cost time but never deliver a wrong object. The
-key names the runner image, the compiler and SCons versions and the build arguments, so that
-an entry that can only miss is not downloaded. After an image change there is no entry under
-the new key until the next `build_cache.yml` run (every merge of code, and daily).
+SCons decides by content signature whether an object fits. The signature covers the sources,
+the repository's own headers, the command line and the compiler binary. It does NOT cover
+the headers under `thirdparty/`: SConstruct passes those directories as CPPEXTPATH, which
+SCons neither scans nor signs. The key therefore names the git tree of `thirdparty/`: after
+any change there, no older entry is used. System headers are not covered either; the key
+names the runner image and the g++ version, but a header patched within one image goes
+unnoticed.
+
+The key also names the SCons version and the build arguments, so that an entry that can only
+miss is not downloaded. After an image or `thirdparty/` change there is no entry under the
+new key until the next `build_cache.yml` run (every merge of code, and daily).
 """
 
 from __future__ import annotations
@@ -48,8 +54,9 @@ def _version(command: List[str], pattern: str) -> str:
     return match.group(1)
 
 
-def key_prefix(image: str, gcc: str, scons: str, arguments: str) -> str:
-    digest = hashlib.sha256(" ".join(arguments.split()).encode("utf-8")).hexdigest()[:10]
+def key_prefix(image: str, gcc: str, scons: str, arguments: str, thirdparty_tree: str) -> str:
+    flags = " ".join(arguments.split())
+    digest = hashlib.sha256(f"{flags}\n{thirdparty_tree}".encode("utf-8")).hexdigest()[:10]
     return f"{KEY_NAMESPACE}-{image}-gcc{gcc}-scons{scons}-{digest}-"
 
 
@@ -136,6 +143,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             _version(["g++", "-dumpfullversion"], r"([\d.]+)"),
             _version(["scons", "--version"], r"SCons: v(\d+\.\d+\.\d+)"),
             arguments,
+            _version(["git", "rev-parse", "HEAD:thirdparty"], r"^([0-9a-f]{40,64})$"),
         ))
     elif args.command == "mark":
         print(f"{mark(CACHE_DIR)} cached objects marked")

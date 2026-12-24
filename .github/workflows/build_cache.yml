@@ -89,9 +89,9 @@ jobs:
           mesa-vulkan-drivers \
           xvfb
 
+    # Without a key an entry would be saved that no pull request looks for, so this one fails.
     - name: Resolve build cache key
       id: cache_key
-      continue-on-error: true
       run: python3 tests/ci/hosted_build_cache.py key
 
     - name: Restore SCons build cache
@@ -103,6 +103,13 @@ jobs:
         path: .scons_cache
         key: ${{ steps.cache_key.outputs.prefix }}${{ github.sha }}
         restore-keys: ${{ steps.cache_key.outputs.prefix }}
+
+    # After a timeout or a tar error part of an entry can lie here, with truncated objects.
+    - name: Discard a cache that was not restored completely
+      env:
+        MATCHED_KEY: ${{ steps.cache.outputs.cache-matched-key }}
+      run: |
+        if [ -z "$MATCHED_KEY" ]; then rm -rf .scons_cache; fi
 
     - name: Mark cached objects
       run: python3 tests/ci/hosted_build_cache.py mark

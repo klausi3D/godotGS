@@ -14,6 +14,7 @@ import importlib.util
 import io
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -95,9 +96,16 @@ class WorkflowShape(unittest.TestCase):
 
     def test_both_builds_are_the_same_build(self) -> None:
         self.assertEqual(self.fill["env"]["HOSTED_SCONS_ARGS"], self.qa["env"]["HOSTED_SCONS_ARGS"])
-        for name in ("Install build and runtime dependencies", "Resolve build cache key", "Build module-enabled Godot editor"):
+        for name in ("Install build and runtime dependencies", "Restore SCons build cache",
+                     "Discard a cache that was not restored completely", "Build module-enabled Godot editor"):
             with self.subTest(step=name):
                 self.assertEqual(self.step(self.fill_steps, name), self.step(self.qa_steps, name))
+        name = "Resolve build cache key"
+        self.assertEqual(self.step(self.fill_steps, name)["run"], self.step(self.qa_steps, name)["run"])
+        # A pull request goes on without a key; the writer must not save under an empty one.
+        self.assertIs(self.step(self.qa_steps, name)["continue-on-error"], True)
+        self.assertNotIn("continue-on-error", self.step(self.fill_steps, name))
+        self.assertNotIn("if", self.step(self.fill_steps, name))
         arguments = self.fill["env"]["HOSTED_SCONS_ARGS"].split()
         for flag in ("dev_build=yes", "tests=yes", "ccflags=-march=x86-64", "cache_path=.scons_cache"):
             self.assertIn(flag, arguments)
@@ -105,7 +113,6 @@ class WorkflowShape(unittest.TestCase):
 
     def test_a_missing_cache_never_stops_the_build(self) -> None:
         for steps in (self.fill_steps, self.qa_steps):
-            self.assertIs(self.step(steps, "Resolve build cache key")["continue-on-error"], True)
             restore = self.step(steps, "Restore SCons build cache")
             self.assertEqual(restore["uses"], "actions/cache/restore@v4")
             self.assertIs(restore["continue-on-error"], True)
@@ -118,6 +125,31 @@ class WorkflowShape(unittest.TestCase):
             # `| tee` would otherwise turn a failed build green.
             self.assertTrue(build["run"].startswith("set -o pipefail\n"))
         self.assertIs(self.step(self.qa_steps, "Report build cache hit rate")["continue-on-error"], True)
+
+    def test_a_partly_unpacked_cache_is_discarded_before_the_build(self) -> None:
+        for steps in (self.fill_steps, self.qa_steps):
+            names = [step.get("name") for step in steps]
+            discard = "Discard a cache that was not restored completely"
+            self.assertEqual(names.index(discard), names.index("Restore SCons build cache") + 1)
+            self.assertLess(names.index(discard), names.index("Build module-enabled Godot editor"))
+            step = self.step(steps, discard)
+            self.assertNotIn("if", step)
+            self.assertEqual(step["env"], {"MATCHED_KEY": "${{ steps.cache.outputs.cache-matched-key }}"})
+            self.assertEqual(step["run"].strip(), 'if [ -z "$MATCHED_KEY" ]; then rm -rf .scons_cache; fi')
+
+    def test_the_cache_is_refilled_for_every_change_that_a_pull_request_builds(self) -> None:
+        """`paths:` here and `isCode` in baseline_qa.yml are two spellings of one list."""
+        script = self.step(self.qa["jobs"]["changes"]["steps"], "Decide which lanes this event must run")["with"]["script"]
+        body = script.split("const isCode = (p) => {", 1)[1].split("};", 1)[0]
+        self.assertIn('if (p.endsWith(".md")) return false;', body)
+        self.assertIn('if (!p.includes("/")) return p === "SConstruct" || p.endsWith(".py");', body)
+        prefixes = re.findall(r'"([^"]+)"', body.split("return [", 1)[1])
+        self.assertGreater(len(prefixes), 5)
+        expected = {prefix + "**" if prefix.endswith("/") else prefix for prefix in prefixes}
+        expected |= {"SConstruct", "*.py", "!**/*.md", ".github/workflows/build_cache.yml"}
+        paths = self.fill.get("on", self.fill.get(True))["push"]["paths"]
+        self.assertEqual(sorted(paths), sorted(expected))
+        self.assertEqual(paths[-1], "!**/*.md", "the exclusion only works after what it excludes")
 
     def test_the_hit_rate_is_reported_after_every_build(self) -> None:
         for steps in (self.fill_steps, self.qa_steps):
@@ -170,15 +202,52 @@ class Report(unittest.TestCase):
                 self.assertEqual(output, f"save={save}\n")
                 self.assertIn("### Build cache", summary)
 
-    def test_the_key_follows_image_compiler_scons_and_flags(self) -> None:
-        base = ("ubuntu26", "15.2.0", "4.8.1", "dev_build=yes tests=yes")
+    def test_the_key_follows_image_compiler_scons_flags_and_thirdparty(self) -> None:
+        base = ("ubuntu26", "15.2.0", "4.8.1", "dev_build=yes tests=yes", "a" * 40)
         prefix = cache.key_prefix(*base)
         self.assertRegex(prefix, r"^gs-hosted-editor-ubuntu26-gcc15\.2\.0-scons4\.8\.1-[0-9a-f]{10}-$")
-        for index, value in enumerate(("ubuntu28", "16.1.0", "4.9.0", "dev_build=yes tests=no")):
+        for index, value in enumerate(("ubuntu28", "16.1.0", "4.9.0", "dev_build=yes tests=no", "b" * 40)):
             changed = list(base)
             changed[index] = value
             self.assertNotEqual(cache.key_prefix(*changed), prefix)
             self.assertFalse(cache.key_prefix(*changed).startswith(prefix))
+
+
+    def test_the_key_command_reads_the_thirdparty_tree_of_the_checkout(self) -> None:
+        """SCons does not see a change of a header under thirdparty/ (CPPEXTPATH)."""
+        def prefix(tree: str) -> str:
+            answers = {"g++": "15.2.0\n", "scons": "SCons by X\n\tSCons: v4.8.1.055b01, ...\n", "git": tree + "\n"}
+            calls = []
+
+            def run(command, **_kwargs):
+                calls.append(command)
+                return subprocess.CompletedProcess(command, 0, answers[command[0]], "")
+
+            with tempfile.TemporaryDirectory() as tmp:
+                output = Path(tmp) / "output"
+                env = {"GITHUB_OUTPUT": str(output), "HOSTED_SCONS_ARGS": "tests=yes", "ImageOS": "ubuntu26"}
+                with mock.patch.dict(os.environ, env), mock.patch.object(cache.subprocess, "run", run), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(cache.main(["key"]), 0)
+                self.assertIn(["git", "rev-parse", "HEAD:thirdparty"], calls)
+                return output.read_text(encoding="utf-8")
+
+        self.assertRegex(prefix("a" * 40), r"^prefix=gs-hosted-editor-ubuntu26-gcc15\.2\.0-scons4\.8\.1-[0-9a-f]{10}-\n$")
+        self.assertNotEqual(prefix("a" * 40), prefix("b" * 40))
+        with self.assertRaises(SystemExit):
+            prefix("fatal: not a tree")
+
+    def test_every_include_path_scons_does_not_sign_is_in_the_key(self) -> None:
+        """A CPPEXTPATH outside thirdparty/ would bring stale objects back unnoticed."""
+        known = {'env["pix_path"] + "/Include"', '"/usr/include/recastnavigation"'}  # Windows; a system header
+        listed = subprocess.run(["git", "ls-files", "*SCsub", "SConstruct", "*detect.py"], cwd=ROOT,
+                                capture_output=True, text=True, check=True).stdout.split()
+        paths = []
+        for name in listed:
+            text = (ROOT / name).read_text(encoding="utf-8", errors="replace")
+            paths += [" ".join(m.split()) for m in re.findall(r"CPPEXTPATH\s*=\s*\[(.*?)\]\s*[,)]", text, re.S)]
+        self.assertGreater(len(paths), 50, "the scan is stale")
+        self.assertEqual([path for path in paths if "thirdparty" not in path and path not in known], [])
 
 
 class Prune(unittest.TestCase):
