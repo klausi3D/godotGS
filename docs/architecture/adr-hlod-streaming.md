@@ -541,7 +541,9 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
     the other by at most 1.05. Stop at the input integral or the caps, whichever comes
     first. Preserve the thin sigma and the ordinary colour, SH and semantic fit.
   - Record rule 4 if any node used the subdivision, including nodes baked in streamed
-    tiles before stitching. Other merge-only trees retain rule 1. Both use the same
+    tiles before stitching. Other merge-only trees retain rule 1. Since #1741 (energy-preserving
+    merge and parent rule) the same two rules are numbered 6 and 5, and the quality rule 7
+    instead of 3; worlds with 1, 3 or 4 still load and draw unchanged, numbers are never reused. Both use the same
     payload format and remain readable. Rule 3 retains its original SAT candidate and
     quality comparison.
 - **Candidate `selected`.** Importance selection **from the full-detail leaves**, which is

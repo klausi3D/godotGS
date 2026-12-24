@@ -365,8 +365,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Dense layers propagate the act
 	GaussianSplatHlodPagedSource paged;
 	D2_AUTO_NEED(paged.open(output, tree, metadata, reason) == OK);
 	D2_AUTO_NEED(tree.nodes.size() > 1);
-	CHECK(paged.get_info().bake_rule_version == 4u);
-	CHECK(tree.bake_rule_version == 4u);
+	CHECK(paged.get_info().bake_rule_version == gs_hlod::kLayerBakeRuleVersion);
+	CHECK(tree.bake_rule_version == gs_hlod::kLayerBakeRuleVersion);
 	Vector<Gaussian> actual;
 	Vector<Vector3> sh;
 	D2_AUTO_NEED(paged.read_node_payload(0, actual, sh, reason) == OK);

@@ -4697,7 +4697,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLODCut] Dense layers admit a merge-only
 		FAIL("Expected an interior merge from four dense groups");
 		return;
 	}
-	CHECK(baked.tree.bake_rule_version == 4u);
+	CHECK(baked.tree.bake_rule_version == gs_hlod::kLayerBakeRuleVersion); // 6 since #1741, 4 before
 	Ref<GaussianData> data;
 	data.instantiate();
 	data->set_gaussian_payload(baked.leaf_gaussians, baked.leaf_sh_high_order, 0, 0, false, false);
@@ -4711,10 +4711,41 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLODCut] Dense layers admit a merge-only
 	CHECK(result.status == Status::COMPLETE);
 	CHECK(result.coverage_complete);
 	CHECK(result.world.is_valid());
-	GaussianSplatHlodTree invalid = world->get_hlod_tree();
-	invalid.bake_rule_version = UINT32_MAX;
-	world->set_hlod_tree(std::move(invalid));
-	CHECK(build_cut(world, request).status == Status::UNSUPPORTED);
+	// #1741: worlds baked before keep their numbers (plain 1, layer 4) and must still work; the quality numbers (3, 7)
+	// stay refused as before, and so do the retired 2 and numbers never used.
+	const GaussianSplatHlodTree baked_tree = world->get_hlod_tree();
+	for (uint32_t rule : { gs_hlod::kLegacyBakeRuleVersion, gs_hlod::kLegacyLayerBakeRuleVersion, gs_hlod::kBakeRuleVersion,
+				 gs_hlod::kLayerBakeRuleVersion }) {
+		CAPTURE(rule);
+		GaussianSplatHlodTree tree = baked_tree;
+		tree.bake_rule_version = rule;
+		world->set_hlod_tree(std::move(tree));
+		const Result accepted = build_cut(world, request);
+		CHECK(accepted.status == Status::COMPLETE);
+		CHECK(accepted.world.is_valid());
+		// And from a file: the number survives a save and a strict load, and the loaded world is cut the same way.
+		ResourceFormatSaverGaussianSplatWorld saver;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		const String path = hlod_temp_path("bake_rule_reload");
+		CHECK(saver.save_with_payload_mode(world, path, ResourceFormatSaverGaussianSplatWorld::SAVE_PAYLOAD_RESIDENT_UNCOMPRESSED) == OK);
+		Error load_error = FAILED;
+		const Ref<GaussianSplatWorld> loaded = loader.load_resident(path, &load_error);
+		CHECK(load_error == OK);
+		if (loaded.is_valid() && loaded->has_hlod_tree()) {
+			CHECK(loaded->get_hlod_tree().bake_rule_version == rule);
+			CHECK(build_cut(loaded, hlod_cut_request(loaded)).status == Status::COMPLETE);
+		} else {
+			FAIL_CHECK("reload of a world with bake rule ", rule);
+		}
+		DirAccess::remove_absolute(path);
+	}
+	for (uint32_t rule : { 2u, gs_hlod::kLegacyQualityBakeRuleVersion, gs_hlod::kQualityBakeRuleVersion, 8u, UINT32_MAX }) {
+		CAPTURE(rule);
+		GaussianSplatHlodTree invalid = baked_tree;
+		invalid.bake_rule_version = rule;
+		world->set_hlod_tree(std::move(invalid));
+		CHECK(build_cut(world, request).status == Status::UNSUPPORTED);
+	}
 }
 
 TEST_CASE("[GaussianSplatting][WorldIO][HLODCut] actual bake SH0-4 materializes exact leaves and interior blocks")
@@ -5087,7 +5118,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLODCut] invalid stale unsupported and b
 		source->set_hlod_tree(std::move(restore));
 	};
 	GaussianSplatHlodTree bad = original;
-	bad.bake_rule_version++;
+	// A number never used (#1741 made 5 and 6 the merge-only rules, so original + 1 may be one of them).
+	bad.bake_rule_version = 8u;
 	bad_tree(std::move(bad), Status::UNSUPPORTED);
 	bad = original;
 	bad.instances.push_back(GaussianSplatHlodInstance());
@@ -6448,7 +6480,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][HLODQuality] mixed outlier actual 
 		FAIL("canonical import retains a complete baked world despite quality-only rejection");
 		return;
 	}
-	CHECK(loaded->get_hlod_tree().bake_rule_version == 1u);
+	CHECK(loaded->get_hlod_tree().bake_rule_version == gs_hlod::kBakeRuleVersion);
 	if (loaded->get_gaussian_data()->get_count() != int(source.size())) {
 		FAIL("canonical import retains every source leaf");
 		return;
@@ -6533,7 +6565,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][HLODCanonicalBake] quality admissi
 				FAIL(reason.utf8().get_data());
 				return;
 			}
-			CHECK(result.tree.bake_rule_version == 1);
+			CHECK(result.tree.bake_rule_version == gs_hlod::kBakeRuleVersion);
 			CHECK(result.tree.interior_splat_count > 0);
 			for (const auto &node : result.tree.nodes) {
 				CHECK((node.flags & kNodeFlagKindMask) == (node.child_count ? NODE_KIND_MERGED : NODE_KIND_LEAF));
@@ -6546,13 +6578,13 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][HLODCanonicalBake] quality admissi
 				FAIL("public canonical bake entered quality admission");
 				return;
 			}
-			CHECK(world->get_hlod_tree().bake_rule_version == 1);
+			CHECK(world->get_hlod_tree().bake_rule_version == gs_hlod::kBakeRuleVersion);
 			const Ref<GaussianData> canonical = world->get_gaussian_data();
 			ERR_PRINT_OFF;
 			CHECK(world->test_bake_hlod_quality() == ERR_OUT_OF_MEMORY);
 			ERR_PRINT_ON;
 			CHECK(world->get_gaussian_data() == canonical);
-			CHECK(world->get_hlod_tree().bake_rule_version == 1);
+			CHECK(world->get_hlod_tree().bake_rule_version == gs_hlod::kBakeRuleVersion);
 		}
 	}
 }

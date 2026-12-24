@@ -56,14 +56,26 @@ static constexpr int64_t kMaxCellIndexMagnitude = int64_t(1) << 52;
 static constexpr uint32_t kMaxHeight = 128u;
 // The canonical importer/public bake remain merge-only. Quality selection has a
 // separate explicit rule identity; its introduction must not trigger re-imports.
-static constexpr uint32_t kBakeRuleVersion = 1u;
-// Rule 3: candidates are scored at pixel pitch eps / tau for tau in {1, 2, 4} and decided on the
+// #1741 (energy-preserving merge and the parent rule) gave the plain, layer and quality bakes new numbers, so a world
+// baked before cannot be mistaken for one baked after and a later path rebuild cannot mix two brightness rules.
+// Numbers are never reused: 1 (plain), 2 (retired), 3 (quality) and 4 (layer) are the rules before #1741, 5, 6 and 7
+// the rules after it. Worlds with the old numbers load and draw as before (is_merge_only_bake_rule).
+static constexpr uint32_t kBakeRuleVersion = 5u;
+static constexpr uint32_t kLegacyBakeRuleVersion = 1u;
+// Rule 3 (now 7): candidates are scored at pixel pitch eps / tau for tau in {1, 2, 4} and decided on the
 // geometric mean (gaussian_splat_hlod_quality.h). Stored error_chosen/error_rejected are those
 // floored geometric means, so rule-2 worlds (single tau = 1 errors) are not comparable and stay
 // 'old rule' for the matched-arm exporter and the offline job receipt.
-static constexpr uint32_t kQualityBakeRuleVersion = 3u;
-// Rule 4: merge-only, with at least one adaptively subdivided opaque layer (§6.3).
-static constexpr uint32_t kLayerBakeRuleVersion = 4u;
+static constexpr uint32_t kQualityBakeRuleVersion = 7u;
+static constexpr uint32_t kLegacyQualityBakeRuleVersion = 3u;
+// Rule 4 (now 6): merge-only, with at least one adaptively subdivided opaque layer (§6.3).
+static constexpr uint32_t kLayerBakeRuleVersion = 6u;
+static constexpr uint32_t kLegacyLayerBakeRuleVersion = 4u;
+// A merge-only tree, plain or layered, of the current rules or of those before #1741.
+inline bool is_merge_only_bake_rule(uint32_t p_rule) {
+	return p_rule == kBakeRuleVersion || p_rule == kLayerBakeRuleVersion || p_rule == kLegacyBakeRuleVersion ||
+			p_rule == kLegacyLayerBakeRuleVersion;
+}
 
 // Representation kind, low two bits of GaussianSplatHlodNode::flags (§6.3, §7).
 enum NodeKind : uint32_t {
