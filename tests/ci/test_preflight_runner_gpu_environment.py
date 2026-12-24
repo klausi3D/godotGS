@@ -101,6 +101,7 @@ BUILD_MARKER = "python -m SCons"
 # with nothing to order against passes for the wrong reason, which is exactly the
 # shape this guard exists to prevent.
 GPU_WORK_ANCHORS: Dict[Tuple[str, str], str] = {
+    ("gs_combined_1.yml", "gs-combined-1-gpu"): "tests/runtime/run_runtime_validation.py",
     ("gs_game_1.yml", "gs-game-1-gpu"): "tests/runtime/gs_game_1_lane.py",
     # Runs the exported binary (a live RenderingDevice and a window read-back).
     ("release_builds.yml", "export_smoke_windows"): "tests/runtime/run_export_smoke.py",
@@ -145,8 +146,11 @@ _PREFLIGHT_COMMAND = re.compile(
     rf"[\"']?{re.escape(PREFLIGHT_SCRIPT)}[\"']?[ \t]*$",
     re.IGNORECASE,
 )
+# The one quoted argument with a variable that a build may carry, spelled exactly so
+# (tests/agentic/test_scons_cache_signature.py demands it in every cached build).
+_BUILD_DEFINE = re.escape('cppdefines="GS_THIRDPARTY_TREE=$tree"')
 _BUILD_COMMAND = re.compile(
-    rf"^(?:&\s*)?{_PYTHON_COMMAND}\s+-m\s+SCons"
+    rf"^(?:&\s*)?{_PYTHON_COMMAND}\s+-m\s+SCons(?:[ \t]+{_BUILD_DEFINE})?"
     rf"(?:[ \t]+{_SAFE_COMMAND_TOKEN})*(?:[ \t]+`)?[ \t]*$",
     re.IGNORECASE,
 )

@@ -286,8 +286,8 @@ LANE_METADATA: dict[str, dict[str, object]] = {
     },
     "streaming_corridor": {
         "asset_classification": "lightweight_smoke",
-        "evidence_role": "proof_support_corridor_churn_smoke",
-        "notes": "Streaming-shaped corridor churn support lane currently backed by test_splats.ply; useful for proof-shape smoke coverage, not representative chunked evidence.",
+        "evidence_role": "suite_support",
+        "notes": "Corridor camera path over a grid of resident splat nodes (test_splats.ply). It streams nothing and proves nothing about streaming; the Tier A fly-through (open_world_proof) does (decision N12).",
         "require_explicit_lane_default": True,
     },
     "open_world_corridor_proof": {
@@ -299,8 +299,8 @@ LANE_METADATA: dict[str, dict[str, object]] = {
     },
     "city_flyover": {
         "asset_classification": "lightweight_smoke",
-        "evidence_role": "proof_support_boundary_crossing_smoke",
-        "notes": "High-altitude boundary-crossing support lane currently backed by test_splats.ply; useful for proof-shape smoke coverage, not representative chunked evidence.",
+        "evidence_role": "suite_support",
+        "notes": "High-altitude camera path with large visibility changes over resident splat nodes (test_splats.ply). It streams nothing and proves nothing about streaming; the Tier A fly-through (open_world_proof) does (decision N12).",
         "require_explicit_lane_default": True,
     },
     "instance_storm": {

@@ -5159,26 +5159,29 @@ def _build_module_test_runs(run_gpu: bool) -> list[TestRun]:
     return test_runs
 
 
-# The two out-of-core bake lanes take half of the hosted lane time (506 and 517 of
-# 1680 s, run 51170805374), so baseline_qa.yml `cpu-tests` runs them in a matrix
-# job of their own. "rest" is DERIVED as the complement, so a lane
-# added later is in "rest" by default and the two sets together are always every lane.
-BAKE_LANES: tuple[str, ...] = (
-    "GaussianSplatting [OrderPass]",
-    "GaussianSplatting [PlanReads]",
-)
-LANE_SETS: tuple[str, ...] = ("all", "bakes", "rest")
+# The three slowest lanes take 340-850 s each on the hosted runners, all others together
+# 37-48 s (ten runs, 2026-12-23), so baseline_qa.yml `cpu-tests` gives each a matrix job of
+# its own. "rest" is DERIVED as the complement, so a lane added later is in "rest" by
+# default and the four sets together are always every lane, each once.
+SINGLE_LANE_SETS: dict[str, str] = {
+    "worldio": "GaussianSplatting [WorldIO]",
+    "orderpass": "GaussianSplatting [OrderPass]",
+    "planreads": "GaussianSplatting [PlanReads]",
+}
+LANE_SETS: tuple[str, ...] = ("all", *SINGLE_LANE_SETS, "rest")
 
 
 def _select_lane_set(test_runs: list[TestRun], lane_set: str) -> list[TestRun]:
-    """The runs of one lane set. Raises when a bake lane no longer exists."""
+    """The runs of one lane set. Raises when a lane with its own set no longer exists."""
     if lane_set == "all":
         return list(test_runs)
-    stale = sorted(set(BAKE_LANES) - {name for name, _args, _strict in test_runs})
+    single = set(SINGLE_LANE_SETS.values())
+    stale = sorted(single - {name for name, _args, _strict in test_runs})
     if stale:
-        raise ValueError(f"BAKE_LANES names lane(s) that do not exist: {', '.join(stale)}")
-    in_bakes = lane_set == "bakes"
-    return [run for run in test_runs if (run[0] in BAKE_LANES) == in_bakes]
+        raise ValueError(f"SINGLE_LANE_SETS names lane(s) that do not exist: {', '.join(stale)}")
+    if lane_set == "rest":
+        return [run for run in test_runs if run[0] not in single]
+    return [run for run in test_runs if run[0] == SINGLE_LANE_SETS[lane_set]]
 
 
 def _report_unavailable_lane(
@@ -6160,9 +6163,10 @@ def _parse_args() -> argparse.Namespace:
         choices=LANE_SETS,
         default="all",
         help=(
-            "'all' (default) runs every lane and the D2-4 producer tests. 'bakes' runs only "
-            "the out-of-core bake lanes (BAKE_LANES); 'rest' runs everything else. The two "
-            "partial sets exist so that CI can run them in two jobs at the same time."
+            "'all' (default) runs every lane and the D2-4 producer tests. 'worldio', "
+            "'orderpass' and 'planreads' run one slow lane each (SINGLE_LANE_SETS); 'rest' "
+            "runs everything else. The partial sets exist so that CI can run them in "
+            "several jobs at the same time."
         ),
     )
     parser.add_argument(
@@ -6285,8 +6289,11 @@ def main() -> int:
             f"lanes selected. NOT RUN by this invocation: {', '.join(others)}."
         )
         test_runs = selected_runs
-    if cli_args.lane_set == "bakes":
-        print("[module-tests] D2-4 producer tests NOT_RUN: --lane-set bakes; they run with --lane-set rest.")
+    if cli_args.lane_set in SINGLE_LANE_SETS:
+        print(
+            f"[module-tests] D2-4 producer tests NOT_RUN: --lane-set {cli_args.lane_set}; "
+            "they run with --lane-set rest."
+        )
         return _run_doctest_lanes(
             godot, test_runs, tests_unavailable_mode, allow_tests_unavailable, lane_report_path
         )

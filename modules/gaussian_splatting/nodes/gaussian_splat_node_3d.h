@@ -251,6 +251,7 @@ private:
     static inline std::atomic<uint64_t> frustums_built{ 0 }; // get_global_stats() may read it from any thread.
     real_t deformation_scene_visibility_margin = 0.0;
     RID gaussian_base;
+    GaussianSplatSlotShadow slot_shadow;
     // Cached on every register so NOTIFICATION_PREDELETE can call
     // GaussianSplatSceneDirector::try_prune_world_if_unused() without depending on
     // get_world_3d() (which can return null by the time PREDELETE fires after the

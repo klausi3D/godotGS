@@ -92,6 +92,11 @@ _FORBIDDEN_CALL_RE = re.compile(
     r"(?:->|\.)\s*(" + "|".join(FORBIDDEN_CALLS) + r")\s*\("
 )
 
+# RenderingServer::sync() is another function: it waits until the render thread has worked off the command queue, and
+# no RenderingDevice takes part. Only this one spelling is exempt, because the receiver's type can be read in it. A call
+# through a variable stays an error.
+_RENDERING_SERVER_RECEIVER_RE = re.compile(r"(?<![\w:])RenderingServer::get_singleton\(\)$")
+
 # gs_device_utils helpers that must keep leaving the device in a RECORDING state.
 # Each maps to the token that has to appear inside its body.
 #
@@ -172,6 +177,8 @@ def find_raw_calls(source_text: str) -> list[tuple[int, str]]:
     hits: list[tuple[int, str]] = []
     for lineno, line in enumerate(strip_comments_and_strings(source_text).splitlines(), start=1):
         for match in _FORBIDDEN_CALL_RE.finditer(line):
+            if match.group(1) == "sync" and _RENDERING_SERVER_RECEIVER_RE.search(line[: match.start()]):
+                continue
             hits.append((lineno, match.group(1)))
     return hits
 
@@ -212,6 +219,13 @@ def check_engine_accessor(header_text: str) -> list[str]:
 
 
 _SELF_TEST_CASES: tuple[tuple[str, str, bool], ...] = (
+    ("the RenderingServer's own sync", "RenderingServer::get_singleton()->sync();", False),
+    ("a server through a variable", "rs->sync();", True),
+    ("the main device's sync", "RenderingDevice::get_singleton()->sync();", True),
+    ("the server's device", "RenderingServer::get_singleton()->get_rendering_device()->sync();", True),
+    ("another call on the server", "RenderingServer::get_singleton()->texture_get_data(t, 0);", True),
+    ("a second call on the same line", "RenderingServer::get_singleton()->sync(); rd->sync();", True),
+    ("a name that ends like it", "MyRenderingServer::get_singleton()->sync();", True),
     (
         "raw submit is caught",
         "void f() { device->submit(); }",

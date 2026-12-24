@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 #include <limits>
 #include <thread>
 #include <vector>
@@ -509,8 +510,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] GSQ adapter corruption forcing
 
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] GSQ to codec-none V4 equals in-core merge and records verified metrics") {
 	Fixture fixture;
-	D2_AUTO_NEED(fixture.create(262144));
-	D2_AUTO_NEED(fixture.generated.splat_count > 2 * 65536);
+	D2_AUTO_NEED(fixture.create(131072));
+	D2_AUTO_NEED(fixture.generated.splat_count > 2 * 32768);
 	Resident resident;
 	D2_AUTO_NEED(resident.load(fixture));
 	gs_hlod::BakeResult oracle;
@@ -744,17 +745,38 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Auto-tree output loads through
 	}
 }
 
+// More leaves than tiles: at least one tile has several, so it has inner nodes, which the sink gets apart from the tiles' roots.
+inline int64_t leaf_count(const String &p_path) {
+	Ref<GaussianSplatHlodPagedSource> paged;
+	paged.instantiate();
+	GaussianSplatHlodTree tree;
+	Dictionary metadata;
+	String reason;
+	if (paged->open(p_path, tree, metadata, reason) != OK) {
+		return -1;
+	}
+	int64_t leaves = 0;
+	for (const GaussianSplatHlodNode &node : tree.nodes) {
+		leaves += node.is_leaf() ? 1 : 0;
+	}
+	return leaves;
+}
+
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Worker schedule preserves V4 bytes tree SHA and manifest content digests") {
 	Fixture fixture;
-	D2_AUTO_NEED(fixture.create(262144));
+	D2_AUTO_NEED(fixture.create(131072));
 	const String one_path = fixture.dir.path_join("one.gsplatworld");
 	const String many_path = fixture.dir.path_join("many.gsplatworld");
-	const Dictionary one = GaussianSplatHlodAutoTree::build(fixture.input, one_path, fixture.options(1));
+	Dictionary one_worker = fixture.options(1), four_workers = fixture.options(4);
+	one_worker["max_tile_splats"] = 32768;
+	four_workers["max_tile_splats"] = 32768;
+	const Dictionary one = GaussianSplatHlodAutoTree::build(fixture.input, one_path, one_worker);
 	D2_AUTO_NEED(int(one.get("error", FAILED)) == OK);
-	const Dictionary many = GaussianSplatHlodAutoTree::build(fixture.input, many_path, fixture.options(4));
+	const Dictionary many = GaussianSplatHlodAutoTree::build(fixture.input, many_path, four_workers);
 	D2_AUTO_NEED(int(many.get("error", FAILED)) == OK);
-	CHECK(int64_t(one.get("tiles_baked", 0)) > 1);
-	CHECK(int64_t(many.get("tiles_baked", 0)) > 1);
+	CHECK(int64_t(one.get("tiles_baked", 0)) >= 4);
+	CHECK(int64_t(many.get("tiles_baked", 0)) >= 4);
+	CHECK(leaf_count(one_path) > int64_t(one.get("tiles_baked", 0))); // a tile with inner nodes, as in production
 	const String hash = FileAccess::get_sha256(one_path);
 	D2_AUTO_NEED(hex_digest(hash));
 	CHECK(hash == FileAccess::get_sha256(many_path));
@@ -838,20 +860,56 @@ inline Dictionary bound_build(const String &p_input, const String &p_output, con
 }
 
 // D2-6 phase 1: runtime contracts through the existing bound API only.
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Streaming auto-tree completes under a job RAM limit the retained builder refuses with identical bytes") {
+// About 295000 splats and their package, baked by one worker without a tight limit: the two D2-6 cases below need the same one,
+// and only read it. The first case that asks bakes it; it goes when the process ends. By then the engine is gone, so the
+// directory is removed without it.
+struct LargeReference {
 	Fixture fixture;
-	if (!fixture.create(1048576)) {
+	Dictionary options, report;
+	String path;
+	bool ok = false;
+
+	static const LargeReference &get() {
+		static LargeReference *reference = nullptr;
+		static struct Remove {
+			std::filesystem::path dir;
+			~Remove() {
+				std::error_code ignored;
+				if (!dir.empty()) {
+					std::filesystem::remove_all(dir, ignored);
+				}
+			}
+		} remove;
+		if (reference == nullptr) {
+			reference = new LargeReference;
+			reference->ok = reference->fixture.create(524288);
+			remove.dir = std::filesystem::u8path(reference->fixture.dir.utf8().get_data());
+			reference->options = reference->fixture.options(1);
+			reference->options["max_tile_splats"] = 16385;
+			reference->path = reference->fixture.dir.path_join("reference.gsplatworld");
+			if (reference->ok) {
+				reference->report = bound_build(reference->fixture.input, reference->path, reference->options);
+			}
+		}
+		return *reference;
+	}
+};
+
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Streaming auto-tree completes under a job RAM limit the retained builder refuses with identical bytes") {
+	const LargeReference &large = LargeReference::get();
+	const Fixture &fixture = large.fixture;
+	if (!large.ok) {
 		FAIL("D2-6 streaming fixture generation failed");
 		return;
 	}
-	// Approximately 589824 selected degree-3 splats, P = 144 + 12*12 = 288 B.
+	// Approximately 294912 selected degree-3 splats, P = 144 + 12*12 = 288 B.
 	// References below are at base 5359cce6220, relative to the module directory.
-	// core/gaussian_splat_hlod_tiled_internal.h:62 node_bound ~= 36417;
+	// core/gaussian_splat_hlod_tiled_internal.h:62 node_bound ~= 18209;
 	// core/gaussian_splat_hlod_tiled_bake.cpp:774-777 retains
 	// 4*(N + ceil(N/3) + node_bound)*P + 4096*node_bound + 64*N + 256*chunks
-	// ~= 1082 MiB. With the 128 MiB base (core/gaussian_splat_hlod_auto_tree.cpp:52)
-	// this already exceeds 3*384 MiB, before workers or the later payload_reserved
-	// charge (auto_tree.cpp:651-653). The default 2 GiB still admits that builder.
+	// ~= 541 MiB. With the 128 MiB base (core/gaussian_splat_hlod_auto_tree.cpp:52)
+	// this already exceeds 384 MiB by far, before workers or the later payload_reserved
+	// charge (auto_tree.cpp:651-653). The retained builder is asked below.
 	// At T=16385 (>16384), OfflineJob has nodes=1057, interiors=6519:
 	// [3*T + 3*6519 + 6*T + 10*16384]*288 + 128*T + 64*T + 2048*1057 + 1 MiB
 	// = 96.939 MiB (core/gaussian_splat_hlod_job.h:104-131; reload term is smaller).
@@ -867,14 +925,10 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Streaming auto-tree completes 
 	// GSQ input still exercises decode. Additional GSQ output verification/workspace
 	// terms (auto_tree.cpp:663-685) are zero for none, not borrowed from the writer.
 	constexpr int64_t ram_limit = int64_t(384) << 20;
-	Dictionary options = fixture.options(1);
-	options["max_tile_splats"] = 16385;
+	Dictionary options = large.options.duplicate(true);
 	Dictionary limits = options.get("limits", Dictionary());
-	// Four times the existing 262144-plan fixture: 45 s was enough for that one.
-	limits["deadline_sec"] = 180;
-	options["limits"] = limits;
-	const String reference_path = fixture.dir.path_join("reference.gsplatworld");
-	const Dictionary reference = bound_build(fixture.input, reference_path, options);
+	const String reference_path = large.path;
+	const Dictionary reference = large.report;
 	if (int(reference.get("error", FAILED)) != OK) {
 		const CharString reason = String(reference.get("reason", "missing")).utf8();
 		FAIL("D2-6 unrestricted reference failed: ", doctest::String(reason.get_data()));
@@ -910,6 +964,12 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Streaming auto-tree completes 
 	limits["max_ram_bytes"] = ram_limit;
 	options["limits"] = limits;
 	const String limited_path = fixture.dir.path_join("limited.gsplatworld");
+	{
+		const Dictionary retained = GaussianSplatHlodAutoTree::build_retained_for_test(fixture.input, limited_path, options);
+		CHECK(int(retained.get("error", OK)) == ERR_OUT_OF_MEMORY);
+		CHECK(String(retained.get("reason", "")).begins_with("limit_ram"));
+		CHECK_FALSE(FileAccess::exists(limited_path));
+	}
 	const Dictionary limited = bound_build(fixture.input, limited_path, options);
 	const CharString limited_reason = String(limited.get("reason", "missing")).utf8();
 	MESSAGE("D2-6 streaming selected=", fixture.generated.splat_count, " limit=", ram_limit,
@@ -937,14 +997,16 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Streaming auto-tree completes 
 	CHECK(tree_sha(streamed) == sha);
 	CHECK(String(streamed.get("output_file_sha256", "")) == file_sha);
 	CHECK(directory_empty(fixture.scratch));
-	// Fixture's destructor removes both outputs and input, including on every early return.
+	DirAccess::remove_absolute(limited_path);
 }
 
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Auto-tree peak reservation does not grow with splat count") {
-	Fixture fixtures[2];
+	Fixture small;
+	const LargeReference &large = LargeReference::get();
+	const Fixture *fixtures[2] = { &small, &large.fixture };
 	int64_t peaks[2] = {};
 	int64_t node_counts[2] = {};
-	// Same world/seed, four times the density: approximately 147456 and 589824
+	// Same world/seed, four times the density: approximately 73728 and 294912
 	// selected splats. An extra xz subdivision restores the same maximum tile
 	// occupancy (up to integer apportionment); both source chunk caps remain 4096.
 	// Same T=16385, one worker and 2 GiB for BOTH runs: master must complete both
@@ -964,12 +1026,12 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Auto-tree peak reservation doe
 	// slack must stay below one full tile payload (~4.5 MiB); no retained splat term.
 	constexpr int64_t per_chunk_slack = 4 * 1024;
 	for (int i = 0; i < 2; ++i) {
-		Fixture &fixture = fixtures[i];
-		if (!fixture.create(i == 0 ? 262144 : 1048576)) {
+		if (!(i == 0 ? small.create(131072) : large.ok)) {
 			FAIL("D2-6 scaling fixture generation failed");
 			return;
 		}
-		const String output = fixture.dir.path_join("scaling.gsplatworld");
+		const Fixture &fixture = *fixtures[i];
+		const String output = i == 0 ? fixture.dir.path_join("scaling.gsplatworld") : large.path;
 		const int64_t per_node = 16384 + 16384 + 4096 + 64 +
 				64 * int64_t(output.length() + fixture.scratch.length() + 256);
 		if (per_node > k_node) {
@@ -983,10 +1045,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Auto-tree peak reservation doe
 		}
 		Dictionary options = fixture.options(1);
 		options["max_tile_splats"] = 16385;
-		Dictionary limits = options.get("limits", Dictionary());
-		limits["deadline_sec"] = 180;
-		options["limits"] = limits;
-		const Dictionary report = bound_build(fixture.input, output, options);
+		const Dictionary limits = options.get("limits", Dictionary());
+		const Dictionary report = i == 0 ? bound_build(fixture.input, output, options) : large.report;
 		if (int(report.get("error", FAILED)) != OK) {
 			const CharString reason = String(report.get("reason", "missing")).utf8();
 			FAIL("D2-6 scaling build must complete before measuring peaks: ", doctest::String(reason.get_data()));
@@ -1003,13 +1063,13 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Auto-tree peak reservation doe
 		CHECK(int64_t(report.get("tiles_baked", 0)) > 1);
 		CHECK(directory_empty(fixture.scratch));
 	}
-	const int64_t selected_n = int64_t(fixtures[0].generated.splat_count);
-	const int64_t selected_4n = int64_t(fixtures[1].generated.splat_count);
+	const int64_t selected_n = int64_t(small.generated.splat_count);
+	const int64_t selected_4n = int64_t(large.fixture.generated.splat_count);
 	if (selected_n <= 0 || selected_4n < 4 * selected_n - 4096 || selected_4n > 4 * selected_n + 4096 || node_counts[1] <= node_counts[0]) {
 		FAIL("D2-6 scaling fixtures must increase selected splats about fourfold and grow the node table");
 		return;
 	}
-	const int64_t extra_chunks = int64_t(fixtures[1].generated.chunk_count) - int64_t(fixtures[0].generated.chunk_count);
+	const int64_t extra_chunks = int64_t(large.fixture.generated.chunk_count) - int64_t(small.generated.chunk_count);
 	CHECK(extra_chunks >= 0);
 	const int64_t slack = extra_chunks * per_chunk_slack;
 	CHECK(slack < 16385 * payload_bytes);
@@ -1026,11 +1086,11 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Auto-tree peak reservation doe
 
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Streaming auto-tree matches retained BFS writer for both codecs and worker schedules") {
 	Fixture fixture;
-	if (!fixture.create(262144)) {
+	if (!fixture.create(131072)) {
 		FAIL("D2-6 retained-reference fixture generation failed");
 		return;
 	}
-	// Existing D2-3 multi-tile fixture. The reference takes the old retained
+	// Half the D2-3 fixture with half of its tile, so still several tiles, each with more than one leaf. The reference takes the old retained
 	// BakeResult -> BFS/bucket-0 append route; production emits completed tiles
 	// before the stitch and remaps provisional handles only after assembly.
 	// D2-2 independently pins the shared in-memory sink to in-core MERGE_ONLY.
@@ -1040,6 +1100,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Streaming auto-tree matches re
 		for (uint32_t workers : { 1u, 4u }) {
 			Dictionary options = fixture.options(workers);
 			options["codec"] = codec;
+			options["max_tile_splats"] = 32768;
 			Dictionary limits = options.get("limits", Dictionary());
 			// The GSQ route independently encodes/decodes and reopens every node.
 			limits["deadline_sec"] = 90;
@@ -1063,6 +1124,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Streaming auto-tree matches re
 			success_report(streamed);
 			CHECK(int64_t(reference.get("tiles_baked", 0)) > 1);
 			CHECK(int64_t(streamed.get("tiles_baked", 0)) > 1);
+			CHECK(leaf_count(streamed_path) > int64_t(streamed.get("tiles_baked", 0)));
 			const String reference_sha = FileAccess::get_sha256(reference_path);
 			const Dictionary a = json_file(gs_world_generator::manifest_path_for(reference_path));
 			const Dictionary b = json_file(gs_world_generator::manifest_path_for(streamed_path));
@@ -1160,11 +1222,12 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Bound GSQ auto-tree output rec
 
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] GSQ auto-tree canonical node digests equal in-core encode decode and reopened payloads") {
 	Fixture fixture;
-	D2_AUTO_NEED(fixture.create(262144));
-	D2_AUTO_NEED(fixture.generated.splat_count > 2 * 65536);
+	D2_AUTO_NEED(fixture.create(131072));
+	D2_AUTO_NEED(fixture.generated.splat_count > 2 * 32768);
 	D2_AUTO_NEED(fixture.generated.splat_count <= 1000000);
 	Dictionary options = fixture.options();
 	options["codec"] = "gsq";
+	options["max_tile_splats"] = 32768;
 	const String output = fixture.dir.path_join("gsq_oracle.gsplatworld");
 	const Dictionary report = bound_build(fixture.input, output, options);
 	const CharString build_reason = String(report.get("reason", "")).utf8();

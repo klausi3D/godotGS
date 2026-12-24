@@ -337,34 +337,30 @@ via `--artifact-sha`.
 > `_validate_candidate_artifact_content` (`:1206`). Today that list holds only
 > `open_world_proof`. Before this validator existed, a bundle pointing
 > `open_world_proof` at the repository's `README.md` with a correct digest exited 0 with
-> no failures; it now fails. The `open_world_proof` artifact must be the JSON lane report
-> that `benchmark_suite_lane.gd` writes for `open_world_corridor_proof`, and
-> `_open_world_corridor_proof_content_failures` (`:1258`) requires all of the following:
+> no failures; it now fails. Since decision N12 the artifact must be the
+> `open_world_proof.json` that the Tier A fly-through on the HLOD route writes
+> (`beyond_vram_flythrough.yml`, `mode=flythrough_hlod`), and
+> `_open_world_hlod_flythrough_proof_content_failures` requires all of the following. The
+> limits are in the manifest, and a value the run did not measure is null and refused.
 >
-> * `lane_id` is `open_world_corridor_proof`.
-> * The four streaming-telemetry availability flags are `true`, so the numbers were
->   measured, not defaulted.
-> * The manifest's `minimum_values` hold as finite numbers: at least 2 loaded chunks,
->   5,000,000 total splats, a non-empty proof window, 2 chunk loads and 1 chunk eviction.
->   The turnover totals count only the proof window, so warm-up churn does not count.
-> * The report **passes the lane's own correctness contract**, `_corridor_proof_contract_failures`
->   (`:1376`). It is evaluated with `run_benchmark.py`'s `LARGE_WORLD_PROOF_CONTRACTS` and
->   `_evaluate_large_world_proof_contract`, so a `fail`, `missing_telemetry` or
->   `report_unavailable` verdict is refused. That contract covers `first_visible_ms`,
->   `residency_ratio`, queue-pressure, no-progress and scan-starved frames, and VRAM cap
->   hits. A `warn` verdict, which means only soft timing budgets were missed, is accepted.
->   Under the #1086 definitions, `scan_starved_frames` is null when no proof-window frame
->   was eligible to starve, and `residency_ratio` is null when no frame had needed-set
->   demand. Both remain refusals, with the reason named (`_proof_outcome_detail`). A
->   corridor run that streams creates unserved demand while the scan has headroom, so zero
->   eligible frames means the check was never exercised, and an unexercised check is not
->   a pass. Sentinels are missing evidence too (`run_benchmark.py`
->   `_proof_metric_observed_value` and `_extract_large_world_proof_metrics`):
->   - A negative metric is refused. This covers the producer's never-visible
->     `first_visible_ms = -1.0`.
->   - A frame-time budget is not read from an empty (0-sample) summary.
->   - `queue_pressure_frames` and `vram_cap_hit_frames` are no longer back-filled from the
->     renderer's no-streaming 0.
+> * **It is the right run:** the binary is of the candidate commit, the world was drawn on the
+>   HLOD route, the file it flew is the tree that the lane verified, the run completed with
+>   exit code 0, nothing else used the GPU, the lane's own verdict is PASS (camera path, card
+>   and settings among others), and its forcing controls were active and fired.
+> * **It streamed:** at least 150,000,000 splats (26.4 GB of GPU data, more than an RTX 3090
+>   holds), and at least 1,000 nodes loaded and 1,000 evicted in each of two repetitions. The
+>   cold fill does not count.
+> * **The world stayed complete:** no moving frame without the world, none that drew a node
+>   without data, and all 16 checkpoints reached the detail the error limit asks for: nothing
+>   wanted, nothing missed, and no memory or splat limit that cut the detail short.
+> * **It stayed within its means:** the first checkpoint was complete within 3.5 s of the cold
+>   start, no overlap records were dropped at a checkpoint, and the route stayed within its GPU
+>   memory limit.
+>
+> It does not judge how often a moving frame still showed a coarser node. The file reports that
+> number. Until N12 the artifact was the chunk route's `open_world_corridor_proof` lane report;
+> its checks and what replaces each are in
+> [the ADR](../architecture/adr-open-world-proof-content-validation.md), section 7.
 >
 > `--mode contract` also fails if the `open_world_proof` validator is removed from the
 > manifest (`_validate_content_validation_coverage`, `:828`). What the gate still does
@@ -395,8 +391,10 @@ not, the row must carry an explicit `gpu_frame_time_source`/`gpu_time_frame_sour
 `"unavailable"`. Silence is a failure, not an exemption. A timed-out lane fails, and a
 CPU/fallback route fails unless the lane explicitly allows it. A lane whose repository
 asset manifest (`tests/fixtures/benchmark_asset_manifest.json`) gives it a `proof*`
-`evidence_role` must also carry *measured* streaming evidence. Today those lanes are
-`streaming_corridor` and `city_flyover`. The requirements are
+`evidence_role` must also carry *measured* streaming evidence. No required lane has such a
+role today: `streaming_corridor` and `city_flyover` gave theirs up with decision N12
+(2026-12-24), because they stream nothing; `open_world_proof` is the streaming proof (§9.1).
+The requirements are
 `streaming_telemetry_measured: true`, a `queue_pressure` object with
 `source: "streaming_state"` and a finite non-negative `frames`, and a `proof_status` of
 `pass` or `warn` (`_candidate_lane_streaming_evidence_failures`). The role is read from
@@ -405,9 +403,7 @@ The row's own `proof_status` is not trusted either: the gate re-scores the row's
 `report` against the lane's contract in `run_benchmark.py`'s `LARGE_WORLD_PROOF_CONTRACTS`
 with the harness's own `_evaluate_large_world_proof_contract`, and refuses a lane that has
 no contract whatever status the row claims (`_candidate_lane_proof_contract_failures`).
-Neither lane has a large-world proof contract today, so the harness writes a null
-`proof_status` for them, a hand-written `pass` is refused, and no current run can satisfy
-this.
+Before N12 neither lane had a large-world proof contract, so no run could satisfy this.
 
 **Visual acceptance — evaluated per benchmark-lane row, not once per bundle.** Every lane
 row carries its own capture fields and is checked independently
@@ -565,9 +561,9 @@ the blocker set by this decision rather than by a change in its severity.
 **Decided 2026-09-17 (#1016):** the alpha also admits **streaming open worlds**, for
 the same kind of reason and with a larger consequence. Three gate requirements must now be
 satisfied before a stable tag: the **benchmark lanes** `streaming_corridor` and
-`city_flyover`, whose rows are content-checked, and the **artifact group**
-`open_world_proof`, which is integrity-checked and, since #1046, content-checked against
-the corridor lane's report format and proof contract — see §9.1. Note the gate runs no lane
+`city_flyover`, which since decision N12 must run and draw but claim no streaming, and the **artifact group**
+`open_world_proof`, which is integrity-checked and, since #1046, content-checked — since
+decision N12 against the Tier A fly-through on the HLOD route, see §9.1. Note the gate runs no lane
 itself; it reads a supplied report. "Must run and pass" is a statement about the release
 process, not about what the validator does. Every streaming defect becomes an alpha blocker under §4.1, moving #320,
 #786, #883 and the 50M chunked asset out of the v1.0 list below. (#318 stood in that set
@@ -671,7 +667,9 @@ change that recorded the acceptance. **What the entry buys is narrow**: the gate
 resolve #1025, and nothing more. The snapshot it resolves against is still one the gate
 cannot verify is complete, and the ledger is still hand-maintained (#963).
 
-**And a caveat that is part of the decision, not a footnote.** All three lanes exist,
+**And a caveat that is part of the decision, not a footnote.** (Since decision N12, approved 2026-12-24, the
+`open_world_proof` artifact no longer comes from the corridor lane, see §9.1, and the other two lanes claim no streaming. Its world is still generated,
+not captured, so the choice at the end of this section stays open.) All three lanes exist,
 and none of them is release evidence today. `tests/fixtures/benchmark_asset_manifest.json`
 classifies `streaming_corridor` and `city_flyover` as `lightweight_smoke` and says in its
 own notes that each is "not representative chunked evidence"; it classifies

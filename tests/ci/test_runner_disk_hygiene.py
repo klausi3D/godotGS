@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import io
 import json
 import os
 import re
@@ -202,6 +203,140 @@ class WorkflowContract(unittest.TestCase):
                          ["arm:" + name for name, _ in lane.verdict.P2_RUNS]
                          + ["arm:control-" + row for row in lane.verdict.CONTROLLED])
         self.assertGreater(events.index("unlease"), arms[-1], "lease released before the last arm ended")
+
+
+#: Longest time an upload step may hold a runner. 134 successful uploads on the GPU runner
+#: took at most 45 s (up to 2026-12-23). A producer's binary on a runner without `gpu` once took 511 s.
+UPLOAD_MINUTES = {"gpu": 3, "other": 10}
+#: The same for a download. The -O2 binary took at most 82 s, the -g3 developer binary 367 s.
+DOWNLOAD_MINUTES = 10
+
+
+def _runs_whatever_an_upload_did(condition: str, upload_ids: List[str]) -> bool:
+    """True if a failed upload before the step cannot change whether the step runs."""
+    text = re.sub(r"\s+", "", condition)
+    if re.search(r"steps\[", text) or any(re.search(rf"steps\.{re.escape(i)}\b", text) for i in upload_ids):
+        return False
+    if re.search(r"(?<!!)\bcancelled\(\)|\b(?:success|failure)\(\)", text):
+        return False
+    return "always()" in text or "!cancelled()" in text
+
+
+def artifact_violations(workflow: str, job: str, data: Dict[str, object]) -> List[str]:
+    """How an artifact transfer of a self-hosted job could hold the runner or hide a verdict."""
+    problems: List[str] = []
+    labels = [str(label).lower() for label in data["runs-on"]]
+    bound = UPLOAD_MINUTES["gpu" if "gpu" in labels else "other"]
+    uploaded = False
+    upload_ids = [str(step["id"]) for step in data["steps"]
+                  if "id" in step and str(step.get("uses", "")).startswith("actions/upload-artifact@")]
+    for step in data["steps"]:
+        name = f"{workflow}:{job}:{step.get('name')}"
+        if uploaded and not _runs_whatever_an_upload_did(str(step.get("if", "")), upload_ids):
+            problems.append(f"{name} can be skipped because of an upload before it")
+        if str(step.get("uses", "")).startswith("actions/download-artifact@"):
+            minutes = step.get("timeout-minutes")
+            if not isinstance(minutes, int) or not 0 < minutes <= DOWNLOAD_MINUTES:
+                problems.append(f"{name} needs timeout-minutes of at most {DOWNLOAD_MINUTES}, got {minutes!r}")
+            if "continue-on-error" in step:
+                problems.append(f"{name} would hide a failed download")
+        if str(step.get("uses", "")).startswith("actions/upload-artifact@"):
+            uploaded = True
+            minutes = step.get("timeout-minutes")
+            if not isinstance(minutes, int) or not 0 < minutes <= bound:
+                problems.append(f"{name} needs timeout-minutes of at most {bound}, got {minutes!r}")
+            if "continue-on-error" in step:
+                problems.append(f"{name} would hide a failed upload")
+    return problems
+
+
+class ArtifactContract(unittest.TestCase):
+    """A hanging upload held the GPU runner for 17 minutes and a failed one skipped the
+    readiness enforcement (run 51308356638, 2026-12-23)."""
+
+    def setUp(self) -> None:
+        import yaml
+
+        self.jobs = {}
+        for workflow, job in self_hosted_linux_jobs():
+            text = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+            self.jobs[(workflow, job)] = yaml.safe_load(text)["jobs"][job]
+
+    def test_transfers_are_bounded_and_never_decide_a_check(self) -> None:
+        uses = [str(step.get("uses")) for data in self.jobs.values() for step in data["steps"]]
+        self.assertGreater(sum("upload-artifact@" in use for use in uses), 20, "the scan is stale")
+        self.assertGreater(sum("download-artifact@" in use for use in uses), 8, "the scan is stale")
+        for (workflow, job), data in sorted(self.jobs.items()):
+            with self.subTest(workflow=workflow, job=job):
+                self.assertEqual(artifact_violations(workflow, job, data), [])
+
+    def test_each_violation_is_seen(self) -> None:
+        upload = {"name": "up", "id": "upload_x", "uses": "actions/upload-artifact@v4", "timeout-minutes": 3}
+        download = {"name": "down", "uses": "actions/download-artifact@v4", "timeout-minutes": 10}
+        later = {"name": "check", "if": "${{ !cancelled() }}", "run": "x"}
+        gpu = ["self-hosted", "gpu"]
+        steps = [download, {"run": "x"}, upload, later, dict(later, **{"if": "always()"})]
+        self.assertEqual(artifact_violations("w", "j", {"runs-on": gpu, "steps": steps}), [])
+        for label, steps in {
+            "no bound": [{key: value for key, value in upload.items() if key != "timeout-minutes"}],
+            "bound too long": [dict(upload, **{"timeout-minutes": 4})],
+            "failure hidden": [dict(upload, **{"continue-on-error": True})],
+            "check without a condition": [upload, {"name": "check", "run": "x"}],
+            "check with an implicit success()": [upload, dict(later, **{"if": "steps.a.outcome == 'success'"})],
+            "check with an explicit success()": [upload, dict(later, **{"if": "${{ success() }}"})],
+            "check only when cancelled": [upload, dict(later, **{"if": "${{ cancelled() }}"})],
+            "check only after a failure": [upload, dict(later, **{"if": "${{ failure() }}"})],
+            "check bound to the upload": [
+                upload, dict(later, **{"if": "${{ !cancelled() && steps.upload_x.outcome == 'success' }}"})],
+            "check bound to the upload by index": [
+                upload, dict(later, **{"if": "${{ always() && steps['upload_x'].conclusion == 'success' }}"})],
+            "download without a bound": [{key: value for key, value in download.items() if key != "timeout-minutes"}],
+            "download bound too long": [dict(download, **{"timeout-minutes": 11})],
+            "download failure hidden": [dict(download, **{"continue-on-error": True})],
+        }.items():
+            with self.subTest(label):
+                self.assertEqual(len(artifact_violations("w", "j", {"runs-on": gpu, "steps": steps})), 1)
+
+    def test_the_pr_jobs_name_a_failed_upload(self) -> None:
+        for key in (("baseline_qa.yml", "gpu-tests"), ("gs_combined_1.yml", "gs-combined-1-gpu")):
+            with self.subTest(job=key):
+                steps = self.jobs[key]["steps"]
+                ids = [step.get("id") for step in steps]
+                uploads = [i for i, step in enumerate(steps) if "upload-artifact@" in str(step.get("uses"))]
+                for index in uploads:
+                    self.assertTrue(str(ids[index]).startswith("upload_"), steps[index]["name"])
+                found = [i for i, step in enumerate(steps) if "ci_reports.py upload-summary" in str(step.get("run"))]
+                self.assertEqual(len(found), 1)
+                self.assertGreater(found[0], max(uploads))
+                self.assertEqual(steps[found[0]]["if"], "always()")
+                self.assertEqual(steps[found[0]]["env"], {"STEPS_JSON": "${{ toJSON(steps) }}"})
+                checks = steps[found[0]]["run"].split("--checks ")[1].split(",")
+                self.assertEqual([check for check in checks if check not in ids], [])
+
+    def test_the_summary_separates_uploads_from_checks(self) -> None:
+        import ci_reports
+
+        def run(steps: object) -> Tuple[int, str, str]:
+            raw = steps if isinstance(steps, str) else json.dumps(
+                {name: {"outputs": {}, "outcome": outcome, "conclusion": outcome} for name, outcome in steps.items()})
+            with tempfile.TemporaryDirectory() as tmp:
+                summary = Path(tmp) / "summary"
+                stream = io.StringIO()
+                with mock.patch.dict(os.environ, {"STEPS_JSON": raw, "GITHUB_STEP_SUMMARY": str(summary)}), \
+                        contextlib.redirect_stdout(stream):
+                    code = ci_reports.main(["upload-summary", "--checks", "qa,harness,streaming"])
+                return code, stream.getvalue(), summary.read_text(encoding="utf-8") if summary.exists() else ""
+
+        code, out, summary = run({"qa": "success", "harness": "failure", "upload_a": "failure", "upload_b": "success"})
+        self.assertEqual(code, 0)
+        self.assertIn("::error title=Artifact upload failed::Upload failed: upload_a. This is not a test result.", out)
+        for text in (out, summary):
+            self.assertIn("passed: qa; failed: harness; not run: streaming", text)
+        _, out, summary = run({"qa": "failure", "upload_a": "success", "upload_b": "skipped"})
+        self.assertNotIn("::error", out)
+        self.assertEqual(summary, "")
+        _, out, _ = run("not json")
+        self.assertIn("::warning::upload-summary: could not read STEPS_JSON", out)
 
 
 def _touch(path: Path, age_s: float, now: float, data: bytes = b"x") -> Path:

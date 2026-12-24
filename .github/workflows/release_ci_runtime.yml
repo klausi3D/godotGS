@@ -89,7 +89,8 @@ jobs:
       # (32): the box has 24 GB of RAM.
       - name: Build Godot editor with tests
         run: |
-          python -m SCons platform=linuxbsd target=editor dev_build=yes tests=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50 -j16
+          tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
+          python -m SCons cppdefines="GS_THIRDPARTY_TREE=$tree" platform=linuxbsd target=editor dev_build=yes tests=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50 -j16
 
       - name: Resolve Godot binary
         id: godot_bin
@@ -116,6 +117,7 @@ jobs:
 
       - name: Upload binary for the GPU job
         uses: actions/upload-artifact@v4
+        timeout-minutes: 10
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build/
@@ -224,6 +226,7 @@ jobs:
       # places the binary in bin/, where the resolver below finds it.
       - name: Download binary built for this commit
         uses: actions/download-artifact@v4
+        timeout-minutes: 10
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build
@@ -273,6 +276,7 @@ jobs:
       - name: Upload runtime validation report
         if: ${{ always() && steps.godot_bin.outcome == 'success' }}
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: release-ci-runtime-validation-report
           path: repo/tests/runtime/runtime_validation_report.json

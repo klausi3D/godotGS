@@ -133,7 +133,7 @@ static SortFrameContext _build_sort_frame_context(const GaussianSplatRenderer::I
 	frame_context.runtime.async_sort_used = &performance_state.metrics.async_sort_used;
 	frame_context.runtime.async_sort_waited = &performance_state.metrics.async_sort_waited;
 	frame_context.runtime.async_overlap_efficiency = &performance_state.metrics.async_overlap_efficiency;
-	frame_context.view.camera_projection = p_view_state.last_camera_projection;
+	frame_context.view.camera_projection = p_view_state.drawn_camera_projection;
 	frame_context.view.manual_viewport_override = p_view_state.manual_viewport_override;
 	frame_context.gpu_culler = p_state_view.get_gpu_culler();
 	frame_context.render_device = p_state_view.get_rendering_device();
@@ -1590,7 +1590,8 @@ void RenderSortingOrchestrator::force_sort_for_view(const Transform3D &p_world_t
 
 	Transform3D view_transform = p_world_to_camera_transform.affine_inverse();
 
-	const auto &view_state = renderer->get_view_state();
+	auto &view_state = renderer->get_view_state();
+	view_state.drawn_camera_projection = view_state.last_camera_projection; // No frame: the caller's camera.
 	Projection projection = view_state.last_camera_projection;
 	if (projection.get_z_far() <= projection.get_z_near()) {
 		projection.set_perspective(60.0f, 16.0f / 9.0f, 0.1f, 1000.0f);

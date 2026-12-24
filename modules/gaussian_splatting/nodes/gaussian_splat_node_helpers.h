@@ -190,7 +190,10 @@ public:
     void upload_asset_to_renderer();
 
 private:
+    uint64_t _settings_key(bool p_renderer_shared, bool p_painterly_shared) const; // Every value of the node that apply_renderer_settings() writes.
+
     GaussianSplatNode3D &owner;
+    uint64_t settings_written = 0;
 };
 
 #endif // GAUSSIAN_SPLAT_NODE_HELPERS_H

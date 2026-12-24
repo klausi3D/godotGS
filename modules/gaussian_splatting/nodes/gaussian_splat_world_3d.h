@@ -10,6 +10,7 @@
 #include "../core/gs_low_pass_compensation.h"
 #include "../lod/hlod_resident_auto_tree.h"
 #include "../lod/hlod_world_route_check.h"
+#include "gaussian_splat_render_instance.h"
 
 // #862: the coalescing latch below is armed from whichever thread emitted
 // `changed` and cleared from the main thread, so it must be atomic.
@@ -33,6 +34,7 @@ private:
     RID render_instance;
     real_t deformation_visibility_margin = -1.0;
     RID gaussian_base;
+    GaussianSplatSlotShadow slot_shadow;
 
     // Scenario RID cached at the moment we first resolve a valid World3D
     // (in _ensure_renderer / _apply_world_internal). NOTIFICATION_PREDELETE
@@ -79,6 +81,7 @@ private:
     // The last reason the automatic HLOD route was not taken that this node warned about (one warning per cause).
     String hlod_auto_route_warned_reason;
     String paged_fallback_warned_reason; // Why a paged world was last loaded into memory. Main thread.
+    String paged_fallback_failed_reason; // Why that last failed.
     // The last route problem (lod/hlod_world_route_check.h) warned about at submission. Main thread.
     gs_hlod_world_route_check::Problem hlod_route_problem_warned = gs_hlod_world_route_check::Problem::NONE;
     // Sticky demotion (lod/hlod_auto_route.h): non-empty once the automatic HLOD route demoted this world; it then keeps

@@ -36,14 +36,18 @@ inline gs_hlod::TiledBakeTestHooks pass_off() {
 	return hooks;
 }
 
-// Random order, with ties: 40000 splats on one point (more than two leaves, so the bake splits
-// them by original index) and every 16th splat on its predecessor's position.
-inline Splats tied_splats(uint32_t p_count) {
-	Splats splats = make_splats(p_count, false);
+// Gives 16 tiles of kTile, which is the smallest tile the bake allows. The pass is taken when the tiles read the source 8 times.
+constexpr uint32_t kSplats = 80000;
+constexpr uint32_t kTile = 16385;
+
+// Random order, with ties: more than two leaves of splats on one point, so the bake splits them by original index, and in the
+// rest every 16th splat on its predecessor's position.
+inline Splats tied_splats() {
+	Splats splats = make_splats(kSplats, false);
 	const Vector3 point(11.0f, 1.0f, 3.0f);
 	uint32_t on_point = 0;
-	for (uint32_t i = 1; i < p_count; ++i) {
-		if (i % 4u == 0u && on_point < 40000u) {
+	for (uint32_t i = 1; i < kSplats; ++i) {
+		if (i % 2u == 0u && on_point < 2u * gs_hlod::kMaxNodeSplats + 232u) {
 			splats.gaussians[i].position = point;
 			++on_point;
 		} else if (i % 16u == 1u) {
@@ -56,51 +60,56 @@ inline Splats tied_splats(uint32_t p_count) {
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][OrderPass] Order pass gives the same V4 bytes on both sides of its threshold, ties included") {
 	Dir dir;
 	ORDER_NEED(dir.make());
-	ORDER_NEED(save_world(tied_splats(220000), dir.input));
-	for (const char *codec : { "none", "gsq" }) {
-		for (int workers : { 1, 4 }) {
-			Dictionary options = dir.options(workers);
-			options["codec"] = codec;
-			options["max_tile_splats"] = 16385;
-			const String expected = dir.dir.path_join("off.gsplatworld"), output = dir.dir.path_join("on.gsplatworld");
-			const Dictionary off = build(dir.input, expected, options, pass_off());
-			CHECK_MESSAGE(int(off.get("error", FAILED)) == OK, text(off));
-			ORDER_NEED(int(off.get("error", FAILED)) == OK);
-			CHECK_FALSE(off.has("order_pass_groups"));
-			const int64_t payload = off.get("source_payload_bytes", 0);
-			const int64_t off_passes = int64_t(off.get("source_bytes_read", 0)) / payload;
-			ORDER_NEED(off_passes > int64_t(gs_hlod::kOrderPassMinPasses));
-			const String sha = FileAccess::get_sha256(expected);
-			// Production threshold; then exactly at and just above this world's tile passes.
-			// What the bake reads beside the tiles is the same with and without the pass.
-			gs_hlod::TiledBakeTestHooks hooks;
-			const Dictionary on = build(dir.input, output, options, hooks);
-			CHECK_MESSAGE(int(on.get("error", FAILED)) == OK, text(on));
-			ORDER_NEED(int(on.get("error", FAILED)) == OK);
-			CHECK(int64_t(on.get("order_pass_groups", 0)) == 1);
-			CHECK(int64_t(on.get("order_pass_bytes", 0)) == payload + int64_t(220000) * 4);
-			CHECK_MESSAGE(FileAccess::get_sha256(output) == sha, codec, " ", workers);
-			CHECK(String(on.get("tree_sha", "")) == String(off.get("tree_sha", "-")));
-			const int64_t tile_passes = off_passes - int64_t(on.get("source_bytes_read", 0)) / payload + 1;
-			MESSAGE("tiles ", int(off.get("tiles_planned", 0)), " tile passes ", tile_passes);
-			for (int64_t above : { 0, 1 }) {
-				hooks.order_pass_min = uint32_t(tile_passes + above);
-				const Dictionary edge = build(dir.input, output, options, hooks);
-				CHECK_MESSAGE(int(edge.get("error", FAILED)) == OK, text(edge));
-				CHECK(edge.has("order_pass_groups") == (above == 0));
-				CHECK(FileAccess::get_sha256(output) == sha);
-			}
-			CHECK(directory_empty(dir.scratch));
+	ORDER_NEED(save_world(tied_splats(), dir.input));
+	const String expected = dir.dir.path_join("off.gsplatworld"), output = dir.dir.path_join("on.gsplatworld");
+	// The bake decides on the pass before it starts a worker, and it does not know the codec: TiledAutoTree hands finished
+	// nodes to the writer. So the threshold is asked once, and the pass itself with one and four workers and with both codecs.
+	struct Way {
+		const char *codec;
+		int workers;
+		bool threshold;
+	};
+	for (const Way &way : { Way{ "none", 1, true }, Way{ "none", 4, false }, Way{ "gsq", 4, false } }) {
+		Dictionary options = dir.options(way.workers);
+		options["codec"] = way.codec;
+		options["max_tile_splats"] = kTile;
+		const Dictionary off = build(dir.input, expected, options, pass_off());
+		CHECK_MESSAGE(int(off.get("error", FAILED)) == OK, text(off));
+		ORDER_NEED(int(off.get("error", FAILED)) == OK);
+		CHECK_FALSE(off.has("order_pass_groups"));
+		const int64_t payload = off.get("source_payload_bytes", 0);
+		const int64_t off_passes = int64_t(off.get("source_bytes_read", 0)) / payload;
+		ORDER_NEED(off_passes > int64_t(gs_hlod::kOrderPassMinPasses));
+		const String sha = FileAccess::get_sha256(expected);
+		// Production threshold; then exactly at and just above this world's tile passes.
+		// What the bake reads beside the tiles is the same with and without the pass.
+		gs_hlod::TiledBakeTestHooks hooks;
+		const Dictionary on = build(dir.input, output, options, hooks);
+		CHECK_MESSAGE(int(on.get("error", FAILED)) == OK, text(on));
+		ORDER_NEED(int(on.get("error", FAILED)) == OK);
+		CHECK(int64_t(on.get("order_pass_groups", 0)) == 1);
+		CHECK(int64_t(on.get("order_pass_bytes", 0)) == payload + int64_t(kSplats) * 4);
+		CHECK_MESSAGE(FileAccess::get_sha256(output) == sha, way.codec, " ", way.workers);
+		CHECK(String(on.get("tree_sha", "")) == String(off.get("tree_sha", "-")));
+		const int64_t tile_passes = off_passes - int64_t(on.get("source_bytes_read", 0)) / payload + 1;
+		MESSAGE("tiles ", int(off.get("tiles_planned", 0)), " tile passes ", tile_passes);
+		for (int64_t above = 0; way.threshold && above < 2; ++above) {
+			hooks.order_pass_min = uint32_t(tile_passes + above);
+			const Dictionary edge = build(dir.input, output, options, hooks);
+			CHECK_MESSAGE(int(edge.get("error", FAILED)) == OK, text(edge));
+			CHECK(edge.has("order_pass_groups") == (above == 0));
+			CHECK(FileAccess::get_sha256(output) == sha);
 		}
+		CHECK(directory_empty(dir.scratch));
 	}
 }
 
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][OrderPass] Order pass is not taken for a file in spatial order") {
 	Dir dir;
 	ORDER_NEED(dir.make());
-	ORDER_NEED(save_world(make_splats(220000, true), dir.input));
+	ORDER_NEED(save_world(make_splats(150000, true), dir.input));
 	Dictionary options = dir.options(1);
-	options["max_tile_splats"] = 16385;
+	options["max_tile_splats"] = kTile;
 	const String a = dir.dir.path_join("a.gsplatworld"), b = dir.dir.path_join("b.gsplatworld");
 	const Dictionary off = build(dir.input, a, options, pass_off());
 	const Dictionary on = build(dir.input, b, options, gs_hlod::TiledBakeTestHooks());
@@ -117,9 +126,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][OrderPass] Order pass is not t
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][OrderPass] Order pass works in groups when its buffers do not fit and stays inside the RAM limit") {
 	Dir dir;
 	ORDER_NEED(dir.make());
-	ORDER_NEED(save_world(tied_splats(220000), dir.input));
+	ORDER_NEED(save_world(tied_splats(), dir.input));
 	Dictionary options = dir.options(1);
-	options["max_tile_splats"] = 16385;
+	options["max_tile_splats"] = kTile;
 	const String expected = dir.dir.path_join("off.gsplatworld"), output = dir.dir.path_join("on.gsplatworld");
 	const Dictionary off = build(dir.input, expected, options, pass_off());
 	ORDER_NEED(int(off.get("error", FAILED)) == OK);
@@ -175,9 +184,9 @@ struct Damage {
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][OrderPass] Order pass refuses a section that does not read back as written") {
 	Dir dir;
 	ORDER_NEED(dir.make());
-	ORDER_NEED(save_world(tied_splats(220000), dir.input));
+	ORDER_NEED(save_world(tied_splats(), dir.input));
 	Dictionary options = dir.options(2);
-	options["max_tile_splats"] = 16385;
+	options["max_tile_splats"] = kTile;
 	const String output = dir.dir.path_join("tree.gsplatworld");
 	PackedStringArray before, after;
 	ORDER_NEED(directory_names(dir.dir, before));
@@ -200,11 +209,11 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][OrderPass] Order pass refuses 
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][OrderPass] Order pass without disk refuses a raw input before writing and leaves a GSQ input on its old way") {
 	Dir dir;
 	ORDER_NEED(dir.make());
-	ORDER_NEED(save_world(tied_splats(220000), dir.input));
+	ORDER_NEED(save_world(tied_splats(), dir.input));
 	Dictionary options = dir.options(1);
-	options["max_tile_splats"] = 16385;
+	options["max_tile_splats"] = kTile;
 	Dictionary limits = options["limits"];
-	const int64_t need = int64_t(220000) * int64_t(sizeof(uint32_t) + sizeof(Gaussian) + 12 * sizeof(Vector3));
+	const int64_t need = int64_t(kSplats) * int64_t(sizeof(uint32_t) + sizeof(Gaussian) + 12 * sizeof(Vector3));
 	const String output = dir.dir.path_join("tree.gsplatworld");
 	limits["max_scratch_bytes"] = need - 1;
 	options["limits"] = limits;
@@ -219,9 +228,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][OrderPass] Order pass without 
 
 	// GSQ input, wanted by a lowered threshold because the generator writes spatial order.
 	TestHlodD2AutoTree::Fixture gsq;
-	ORDER_NEED(gsq.create(131072));
+	ORDER_NEED(gsq.create(65536));
 	Dictionary gsq_options = gsq.options(1);
-	gsq_options["max_tile_splats"] = 16385;
+	gsq_options["max_tile_splats"] = kTile;
 	const String expected = gsq.dir.path_join("off.gsplatworld"), actual = gsq.dir.path_join("on.gsplatworld");
 	const Dictionary off = build(gsq.input, expected, gsq_options, pass_off());
 	ORDER_NEED(int(off.get("error", FAILED)) == OK);

@@ -28,16 +28,18 @@ using TestHlodRawV3AutoTree::text;
 
 constexpr uint32_t kTile = 16385;
 
-// Three dense slabs of 100000 splats, 6 m, 6 m and 3 m wide, each inside one 8 m cell, and a
-// thin rest of the 256 m strip. Random order, or slab by slab along x.
+// Two dense slabs, 6 m and 3 m wide, each inside one 8 m cell, and a thin rest of the 256 m strip. Random order, or slab by
+// slab along x. Just dense enough for the smallest tile: the wide slab overfills its four 4 m cells, the narrow one its 4 m
+// cell and the fullest of its 2 m cells. That is three levels, and five cells on the widest of them.
 inline Splats dense_splats(bool p_ordered) {
-	Splats splats = make_splats(320000, true);
-	for (uint32_t i = 0; i < 300000u; ++i) {
-		const uint32_t block = i / 100000u;
+	constexpr uint32_t kWide = 70000, kNarrow = 40000, kRest = 5000;
+	Splats splats = make_splats(kWide + kNarrow + kRest, true);
+	for (uint32_t i = 0; i < kWide + kNarrow; ++i) {
+		const uint32_t block = i < kWide ? 0u : 1u;
 		Vector3 &p = splats.gaussians[i].position;
 		// make_splats spreads y over 3 m and z over 48 m; along x it is ordered.
-		const float width = block == 2u ? 3.0f : 6.0f;
-		p.x = float(block) * 64.0f - 63.0f + width * float(i % 100000u) / 100000.0f;
+		const float width = block == 1u ? 3.0f : 6.0f;
+		p.x = float(block) * 64.0f - 63.0f + width * (block == 0u ? float(i) / float(kWide) : float(i - kWide) / float(kNarrow));
 		p.y = 2.2f + p.y * 0.2f;
 		p.z = 1.0f + (p.z + 24.0f) * width / 48.0f;
 	}
@@ -116,7 +118,12 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][PlanReads] Plan reads are spli
 		PLAN_NEED(widest >= 5u);
 		PLAN_NEED(save_world(splats, dir.input));
 		const String expected = dir.dir.path_join("off.gsplatworld"), output = dir.dir.path_join("on.gsplatworld");
+		// The planner knows no codec: one comparison shows that a GSQ package stays the same as well, on the unordered file.
 		for (const char *codec : { "none", "gsq" }) {
+			const bool gsq = String(codec) == "gsq";
+			if (gsq && ordered) {
+				continue;
+			}
 			Dictionary options = dir.options(4);
 			options["codec"] = codec;
 			options["max_tile_splats"] = kTile;
@@ -139,6 +146,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][PlanReads] Plan reads are spli
 			CHECK(int64_t(on.get("source_bytes_read", INT64_MAX)) <= int64_t(off.get("source_bytes_read", 0)));
 			CHECK(int64_t(on.get("plan_count_bytes", 0)) >= int64_t(widest * cell_bytes));
 
+			if (gsq) {
+				continue;
+			}
 			// Room for two cells: every level takes several reads and books less.
 			hooks.plan_count_bytes = 3u * cell_bytes - 1u;
 			const Dictionary split = build(dir.input, output, options, hooks);
@@ -148,6 +158,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][PlanReads] Plan reads are spli
 			CHECK(int64_t(on.get("plan_count_bytes", 0)) - int64_t(split.get("plan_count_bytes", 0)) >= int64_t((widest - 2u) * cell_bytes) - int64_t(cells * 256u));
 			CHECK(FileAccess::get_sha256(output) == sha);
 
+			if (ordered) {
+				continue; // where the room ends does not depend on the order of the file
+			}
 			// No room for one cell: the old way again.
 			hooks.plan_count_bytes = cell_bytes - 1u;
 			const Dictionary none = build(dir.input, output, options, hooks);
