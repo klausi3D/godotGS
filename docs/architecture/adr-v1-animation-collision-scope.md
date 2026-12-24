@@ -128,8 +128,10 @@ house.
   matches the decisions; `klausi3D` then merged #1399 (`821c17e4e6c`).
 - **Rejected:** C2. Hand authoring needs no engine work but does not scale to scanned
   worlds.
-- **Follow-up:** CLN-SH04 (epic). CLN-SH04-1 writes the collision-proxy bake ADR first, then
-  CLN-SH04-2 to CLN-SH04-4 implement it.
+- **Follow-up:** CLN-SH04 (epic). CLN-SH04-1 is the collision-proxy bake ADR,
+  [Collision shapes baked from splats](adr-collision-proxies.md), which the owner accepted on
+  2026-12-24: automatically baked meshes, off by default at import. CLN-SH04-2 to CLN-SH04-4
+  implement it.
 
 ## 3. Consequences
 

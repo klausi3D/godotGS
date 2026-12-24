@@ -713,6 +713,60 @@ def _skip_marked_cases(stdout: str) -> set[str]:
     return marked
 
 
+# A failing doctest assertion: `<file>:<line>: ERROR: CHECK( ... ) is NOT correct!`, on MSVC `<file>(<line>): ERROR: ...`.
+# Its values and logged messages follow up to the next empty line. Engine errors carry no such file prefix.
+FAILED_ASSERTION_RE = re.compile(r"^\S.*?[:(]\d+\)?: (?:FATAL )?ERROR: ")
+FAILURE_LINES_MAX = 100
+FAILURE_LINE_LENGTH_MAX = 500
+
+
+class FailureLines:
+    """The failing cases of one batch with their assertions, read while the output streams by.
+
+    The ring buffer in `_run_batch` and the 4 KiB tail in the report both drop the oldest output, which is where the
+    first failure stands. Bounded itself: FAILURE_LINES_MAX lines, the rest is counted. It decides nothing.
+    """
+
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+        self.dropped = 0
+        self._pending = b""
+        self._case: Optional[str] = None
+        self._in_assertion = False
+
+    def feed(self, chunk: bytes) -> None:
+        *complete, self._pending = (self._pending + chunk).split(b"\n")
+        for raw in complete:
+            self._line(raw)
+        self._pending = self._pending[:4096]  # A line without an end must not grow without a bound.
+
+    def finish(self) -> list[str]:
+        self._line(self._pending)
+        self._pending = b""
+        return self.lines + ([f"... and {self.dropped} more line(s)"] if self.dropped else [])
+
+    def _line(self, raw: bytes) -> None:
+        line = re.sub(_ANSI_ESCAPE, "", raw[:4096].decode("utf-8", errors="replace")).rstrip()
+        if header := TEST_CASE_HEADER_RE.match(line):
+            self._case, self._in_assertion = header.group("name"), False
+        elif FAILED_ASSERTION_RE.match(line):
+            if self._case is not None:
+                self._keep(f"FAILED CASE: {self._case}")
+                self._case = None  # Name it once.
+            self._in_assertion = True
+            self._keep(f"  {line}")
+        elif not line or DOCTEST_BLOCK_END_RE.match(line):
+            self._in_assertion = False
+        elif self._in_assertion:
+            self._keep(f"  {line}")
+
+    def _keep(self, line: str) -> None:
+        if len(self.lines) < FAILURE_LINES_MAX:
+            self.lines.append(line[:FAILURE_LINE_LENGTH_MAX])
+        else:
+            self.dropped += 1
+
+
 # #906/#907: zero-assertion cases in ADVISORY batches that are tolerated anyway.
 #
 # Shrink-only, issue-linked allowlist of "Batch/case name" -> tracking issue URL.
@@ -817,6 +871,8 @@ class BatchResult:
     # environment skip (DOCTEST_SKIP_MARKER_RE) inside their own output block.
     # Everything else in `zero_assertion_cases` returned SILENTLY.
     env_skipped_cases: list[str] = field(default_factory=list)
+    # The failing cases with their assertions (see FailureLines). For the reader; no gate uses it.
+    failure_lines: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -848,6 +904,7 @@ class BatchResult:
             "cases_started": self.cases_started,
             "zero_assert_reported": self.zero_assert_reported,
             "env_skipped_cases": list(self.env_skipped_cases),
+            "failure_lines": list(self.failure_lines),
         }
 
 
@@ -993,8 +1050,9 @@ def _run_batch(
     stdout_buf = bytearray()
     stderr_buf = bytearray()
     buf_lock = threading.Lock()
+    failures = FailureLines()
 
-    def _pump(stream, dst: bytearray) -> None:
+    def _pump(stream, dst: bytearray, reader: Optional[FailureLines] = None) -> None:
         try:
             while True:
                 chunk = stream.read(4096)
@@ -1004,6 +1062,8 @@ def _run_batch(
                     dst.extend(chunk)
                     if len(dst) > BUFFER_BYTES_MAX:
                         del dst[: len(dst) - BUFFER_BYTES_MAX]
+                    if reader is not None:
+                        reader.feed(chunk)
         except (OSError, ValueError):
             # Pipe closed mid-read (terminate/kill) — drop the rest, this is
             # an expected termination path, not an error to surface.
@@ -1020,7 +1080,7 @@ def _run_batch(
             stderr=subprocess.PIPE,
             bufsize=0,
         )
-        stdout_thread = threading.Thread(target=_pump, args=(proc.stdout, stdout_buf), daemon=True)
+        stdout_thread = threading.Thread(target=_pump, args=(proc.stdout, stdout_buf, failures), daemon=True)
         stderr_thread = threading.Thread(target=_pump, args=(proc.stderr, stderr_buf), daemon=True)
         stdout_thread.start()
         stderr_thread.start()
@@ -1046,6 +1106,7 @@ def _run_batch(
         with buf_lock:
             stdout_text = stdout_buf.decode("utf-8", errors="replace")
             stderr_text = stderr_buf.decode("utf-8", errors="replace")
+            result.failure_lines = failures.finish()
         # The buffer was already trimmed to BUFFER_BYTES_MAX; tail to 4 KiB
         # for the JSON report to keep artifacts small.
         result.stdout_tail = stdout_text[-4096:]
@@ -1082,6 +1143,11 @@ def _run_batch(
         f"wall={elapsed:.1f}s status={result.status}"
     )
     print(summary, flush=True)
+    if result.rc != 0 or result.failure_lines:
+        for line in result.failure_lines or ["no failing assertion in the output of this batch; see its tails in the report"]:
+            print(f"[run_gpu_harness]    {line}", flush=True)
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print("[run_gpu_harness]    The report is in the artifact gpu-harness-visual-diffs of this run, also when it is red.", flush=True)
     return result
 
 
