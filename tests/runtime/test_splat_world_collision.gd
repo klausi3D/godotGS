@@ -351,7 +351,7 @@ func _test_balls(world: GaussianSplatWorld, baked: GaussianSplatCollisionWorld) 
 func _test_parts(world: GaussianSplatWorld) -> void:
 	var directory := "user://splat_world_collision_%d.parts" % OS.get_process_id()
 	var settings := GaussianSplatCollisionSettings.new()
-	settings.voxel_size = VOXEL
+	settings.voxel_size = 0.6 * VOXEL
 	settings.max_simplify_error = 0.0
 	var result := GaussianSplatCollisionBaker.bake_world(world, directory, settings)
 	if not _check(result.error == OK, "The bake without simplification failed", {"message": result.error_message}):
@@ -381,12 +381,14 @@ func _test_parts(world: GaussianSplatWorld) -> void:
 	await physics_frame
 	var misses := 0
 	var space := root.get_world_3d().direct_space_state
-	for ix in 180:
-		for iz in 140:
-			var at := Vector3(-3.5 + ix * 0.05, 0.0, -3.5 + iz * 0.05)
+	for ix in 260:
+		for iz in 200:
+			# Uneven steps, shorter than a triangle: on Jolt a ray exactly through a corner can slip through any trimesh.
+			var at := Vector3(-3.4871 + ix * 0.03413, 0.0, -3.4929 + iz * 0.03417)
 			var ray := PhysicsRayQueryParameters3D.create(PLACEMENT * (at + Vector3.UP), PLACEMENT * (at + Vector3.DOWN))
 			var hit := space.intersect_ray(ray)
-			misses += 0 if hit and absf((PLACEMENT.affine_inverse() * (hit["position"] as Vector3)).y) < 0.5 * VOXEL else 1
+			var height: float = (PLACEMENT.affine_inverse() * (hit["position"] as Vector3)).y if hit else -INF
+			misses += 0 if height > 0.0 and height < 0.5 * VOXEL else 1 # Below zero is the underside, seen through a hole.
 	_check(misses == 0, "There are gaps between the parts of a tile", {"misses": misses})
 	marker.position += Vector3(1000.0, 0.0, 0.0)
 	while PhysicsServer3D.body_get_shape_count(node.get_rid()) > 0 and Time.get_ticks_msec() < deadline:
