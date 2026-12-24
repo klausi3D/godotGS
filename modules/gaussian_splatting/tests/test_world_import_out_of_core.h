@@ -1115,7 +1115,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import of an old source too large 
 }
 
 // A few splats of a training run may not be finite. They draw nothing; the world must not stay off the route for them.
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import leaves splats out that are not finite, says which, and refuses a source with too many") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import leaves splats out that are not finite, says which, and builds no package from a source with too many") {
 	Dir dir;
 	IMPORT_NEED(dir.make());
 	const String output = dir.dir.path_join("out.gsplatworld"), old_output = dir.dir.path_join("old.gsplatworld");
@@ -1184,8 +1184,16 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import leaves splats out that are 
 	const Ref<GaussianSplatWorld> old_world = load_world(old_output);
 	CHECK((old_world.is_valid() && old_world->get_splat_count() == COUNT));
 	if (broken > LIMIT) {
-		CHECK(error == ERR_FILE_CORRUPT);
-		CHECK_MESSAGE((errors.contains("paged_v4_too_many_splats_not_finite: 21 of 20000") && errors.contains("damaged") && errors.contains("Streamable Copy")), errors);
+		// Such a file is damaged. The old format drew the rest of it, and an automatic import must not cost a world.
+		CHECK_MESSAGE(error == OK, errors);
+		CHECK(String(md.get("output_format", "")) == "streamable");
+		CHECK(String(md.get("paged_v4_refusal", "")) == "paged_v4_too_many_splats_not_finite: 21 of 20000");
+		CHECK_MESSAGE((warnings.contains("21 of 20000") && warnings.contains("damaged") && warnings.contains(dir.input)), warnings);
+		CHECK(FileAccess::get_sha256(output) == FileAccess::get_sha256(old_output));
+		DirAccess::remove_absolute(output);
+		ImportErrors heard;
+		CHECK(import_only_paged(dir.input, output) == ERR_FILE_CORRUPT);
+		CHECK_MESSAGE((heard.all.contains("21 of 20000") && heard.all.contains("damaged") && heard.all.contains("Streamable Copy")), heard.all);
 		CHECK(names(dir.dir) == PackedStringArray({ "input.gsplatworld", "old.gsplatworld", "scratch" }));
 		return;
 	}

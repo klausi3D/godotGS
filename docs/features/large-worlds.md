@@ -97,7 +97,7 @@ version 7 wrote. Use it only for a world that shows no splat objects, or in one 
 | With an HLOD tree, compressed, or version 1 or 2 | In memory. If the source is too large for that (see **Size limit in memory** below), the importer first writes it again as a plain version 3 file and builds that out of core. The old tree is not kept then. |
 | GSQ with such other metadata keys | Not possible: `paged_v4_metadata_not_carried` and the keys. |
 | Version 3 without a tree that marks splats as islands | Not possible: `paged_v4_islands_unsupported`. Islands become separate files, which an import cannot ship. |
-| With splats that are not finite numbers | Those splats are left out, with a warning that has their number and the first indices. More than one in 1000 (and more than 16) is an error, because the file is damaged then. |
+| With splats that are not finite numbers | Those splats are left out, with a warning that has their number and the first indices. More than one in 1000 (and more than 16) mean that the file is damaged: not possible then. |
 | With an HLOD tree that has instances | Not possible. |
 | Without splats | Copied unchanged; there is nothing to draw. |
 | Already a paged package | Copied unchanged. |

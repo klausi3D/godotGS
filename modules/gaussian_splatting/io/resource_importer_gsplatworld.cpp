@@ -1290,9 +1290,7 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 		if (paged_err != OK) {
 			const String remedy = _paged_failure_remedy(paged_build, paged_err, paged_refusal);
 			const bool passes = _paged_failure_passes(paged_err, paged_refusal);
-			// A damaged file is no world in the old format either.
-			const bool damaged = paged_refusal.begins_with("paged_v4_too_many_splats_not_finite");
-			if (output_format != OUTPUT_FORMAT_AUTOMATIC || in_place || passes || damaged) {
+			if (output_format != OUTPUT_FORMAT_AUTOMATIC || in_place || passes) {
 				// Loud and specific, at error level through the engine channel (MF-2).
 				ERR_PRINT(vformat("GaussianSplatWorld importer could not write %s as a paged V4 package (%s, error %d). %s %s%s",
 						p_source_file, paged_refusal, paged_err, IMPORT_FAILED_EFFECT, remedy,
