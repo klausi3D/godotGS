@@ -1165,6 +1165,20 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] the export preflight names every w
 		const String finding = check(output);
 		CHECK_MESSAGE((finding.contains(output) && finding.contains("old streamable format") && finding.contains("Reimport") && finding.contains("export again")), finding);
 	}
+	SUBCASE("kept in the old format by an automatic import") {
+		Dictionary noted = regions_only(), md;
+		noted["note"] = "kept";
+		IMPORT_NEED((write_plain(splats, dir.input, true, noted) && import_paged(dir.input, output, &md) == OK));
+		Ref<ConfigFile> config;
+		config.instantiate();
+		config->set_value("remap", "importer", "gaussian_splat_world");
+		config->set_value("remap", "path", output);
+		config->set_value("remap", "metadata", md);
+		IMPORT_NEED(config->save(dir.input + ".import") == OK);
+		const String finding = check(dir.input);
+		CHECK_MESSAGE((finding.contains(dir.input) && finding.contains("paged_v4_metadata_not_carried: note") && finding.contains("export again")), finding);
+		CHECK_FALSE(finding.contains("Automatic"));
+	}
 	SUBCASE("streamed without a tree") {
 		const String finding = check(dir.input);
 		CHECK_MESSAGE((finding.contains("no HLOD tree") && finding.contains("export again")), finding);

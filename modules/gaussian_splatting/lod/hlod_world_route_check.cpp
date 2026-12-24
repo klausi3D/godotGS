@@ -48,6 +48,11 @@ String describe(Problem p_problem) {
 			return vformat("This world has no HLOD tree and more than %d splats, too many to build one when the scene loads.",
 						   int64_t(gs_hlod_resident_auto_tree::effective_budget().max_splats)) +
 					effect + " Save it as a .gsplatworld file and import it, or bake a tree with GaussianSplatWorld.bake_hlod().";
+		case Problem::TRANSFORM:
+			return "This node's transform has a non-uniform scale, a shear or a reflection. The HLOD route places a world only by "
+				   "rotation, translation and one uniform scale. While no splat object is visible the world is drawn as if this node had "
+				   "no transform, and it disappears as soon as a splat object is visible in the same scene. Bake the transform into the "
+				   "world: 'Bake Transform Into World...' in the inspector, or GaussianSplatWorld3D.bake_transform().";
 	}
 	return String();
 }

@@ -57,13 +57,14 @@ snapshot. No project setting needs to change.
 The project setting `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` (on by default)
 is the opt-out.
 
-!!! warning "Three cases where a paged world has to fit into memory"
+!!! warning "Two cases where a paged world has to fit into memory"
     A paged world draws on the HLOD route only. Where the route cannot take it, all its splats are loaded into memory, within
     `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb` (2 GiB, about 1.86 million splats of SH degree 3).
-    A larger world draws nothing, and an error in the log names the node. This happens when
+    A larger world draws nothing; the node says so in the scene tree and in the log. This happens when
 
-    - the node has a non-uniform scale, a shear or a reflection;
-    - `rendering/gaussian_splatting/compression/per_chunk_quantization` is on and nodes of the world mix colour encodings;
+    - the node has a non-uniform scale, a shear or a reflection. Bake the transform into the world instead (see
+      [Limits](#limits)). The bake works in memory and has a smaller limit, so it does not help such a large world: apply the
+      transform to the source data instead;
     - `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` is off.
 
     For such a large world, set **Hlod > World Format** to **Streamable Copy**: it streams on the old route. There it ignores
@@ -87,7 +88,7 @@ keeps the reason in `paged_v4_refusal`. The same happens when a build runs out o
 give the package. Set to **Paged V4 Package**, the same import fails with an error.
 
 **The old format.** In the Import dock, **Hlod > World Format** set to **Streamable Copy (old chunk route)** writes what
-version 7 wrote. Use it only for a world that shows no splat objects, or in one of the three cases above.
+version 7 wrote. Use it only for a world that shows no splat objects, or in one of the two cases above.
 
 | Source | How it is built |
 | --- | --- |
@@ -338,7 +339,14 @@ splatted scans would get holes or vanish.
   not a guaranteed large-world capacity. A view the route refuses draws no world splats and
   reports its reason; there is no fallback copy.
 - **Transforms:** a world is placed only by a rigid transform with a positive uniform scale.
-  Non-uniform scale, shear and reflections are refused (`hlod_world_transform_unsupported`).
+  Non-uniform scale, shear and reflections are refused (`hlod_world_transform_unsupported`), with
+  a warning on the node. Bake such a transform into the world: select the `GaussianSplatWorld3D`,
+  press **Bake Transform Into World...** in the inspector and choose a new `.gsplatworld` file, or
+  call `GaussianSplatWorld3D.bake_transform("res://new_file.gsplatworld")`. The original file is
+  kept. The bake holds the whole world in memory. It is refused above
+  `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb`, and above the fixed limit of 1 GiB that the route has
+  for a world built in memory: 750,000 splats without higher-order spherical harmonics passed, 1,000,000 did not. A world with
+  islands is refused as well, because islands are objects of their own and cannot take such a transform.
 - **Shadows:** splats cast shadows into directional, spot and omni lights and receive them. The limits are in
   [Known Public Alpha Limitations](../development/known-public-alpha-limitations.md).
 - **XR and other multiview viewports** are refused: no splats are drawn there.
