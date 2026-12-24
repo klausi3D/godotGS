@@ -82,8 +82,9 @@ jobs:
     name: Build optimized editor for GS-COMBINED-1 (self-hosted CPU)
     # The same guard as the GPU job: never build untrusted fork code on a persistent runner.
     if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
-    # No `gpu` label: this job renders nothing.
-    runs-on: [self-hosted, Linux, X64]
+    # The `cpu` label keeps the build off the GPU runner. If ci-cpu-1 is offline the job
+    # waits and the gate stays without a result; it does not fall back to the GPU runner.
+    runs-on: [self-hosted, Linux, X64, cpu]
     timeout-minutes: 120
     defaults:
       run:
@@ -118,8 +119,9 @@ jobs:
       # Word splitting is intended: a list of SCons arguments without inner spaces.
       - name: Build Godot editor (optimized, with tests)
         run: |
+          tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
           # shellcheck disable=SC2086
-          python -m SCons $GS_COMBINED_SCONS_ARGS $GS_COMBINED_SCONS_CACHE
+          python -m SCons $GS_COMBINED_SCONS_ARGS $GS_COMBINED_SCONS_CACHE cppdefines="GS_THIRDPARTY_TREE=$tree"
           echo "Built with g++ $(g++ -dumpfullversion)"
 
       # Only the optimized name: a dev_build binary would be godot.*.dev.x86_64.

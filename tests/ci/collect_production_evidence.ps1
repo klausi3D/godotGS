@@ -375,11 +375,11 @@ $ErrorActionPreference = "SilentlyContinue"
 $ErrorActionPreference = $previousErrorActionPreference
 
 # The module doctest lanes are NOT run here. They need no GPU, and the hosted jobs of
-# the same workflow (baseline_qa.yml `cpu-tests`, lane sets `rest` and `bakes`) run all of them on
+# the same workflow (baseline_qa.yml `cpu-tests`, matrix `lane_set`) run all of them on
 # the same commit; the second run here held the GPU runner for 31 of 68 minutes
 # (measured 2026-12-22). summary.json therefore carries a status, never a verdict.
 $moduleTestsStatus = "NOT_RUN_HERE"
-$moduleTestsCoveredBy = "baseline_qa.yml cpu-tests, lane sets rest and bakes (GitHub-hosted, same commit)"
+$moduleTestsCoveredBy = "baseline_qa.yml cpu-tests, all lane sets (GitHub-hosted, same commit)"
 
 $runtimeScripts = @(
     @{ name = "runtime_interactive_state"; script = "tests/runtime/test_interactive_state.gd" },

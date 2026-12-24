@@ -8,9 +8,9 @@ name: Baseline QA Automation
 #                                 CPU-only lane: all module doctest lanes
 #                                 (`run_module_tests.py --skip-guards`), the PLY /
 #                                 pipeline / runtime categories and the headless-ci
-#                                 runtime profile. Runs for fork PRs too. Two matrix
-#                                 jobs side by side: `bakes` runs the out-of-core bake
-#                                 lanes, `rest` everything else. This is the only place
+#                                 runtime profile. Runs for fork PRs too. Four matrix
+#                                 jobs side by side: the three slowest lanes one each,
+#                                 `rest` everything else. This is the only place
 #                                 the doctest lanes run; the GPU job does not repeat them.
 #     gpu-tests  (self-hosted gpu) the ONLY self-hosted job of a PR; not for draft PRs,
 #                                 it starts when the PR is marked ready. Builds once from
@@ -101,6 +101,11 @@ on:
         type: string
 
 env:
+  # The hosted editor build of cpu-tests; build_cache.yml fills the object cache with the
+  # same value. ccflags=-march=x86-64 is PINNED: ubuntu-latest is Ubuntu 26.04, whose gcc 15
+  # defaults to -march=x86-64-v3 (defines __AVX2__). That makes embree's isa.h select avx2::
+  # symbols whose SIMD8 sources the raycast module does not build -> undefined reference.
+  HOSTED_SCONS_ARGS: "platform=linuxbsd target=editor dev_build=yes tests=yes ccflags=-march=x86-64 cache_path=.scons_cache cache_limit=10"
   GODOT_BINARY: "godot"
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
@@ -365,20 +370,23 @@ jobs:
     if: needs.changes.outputs.run_code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    # The two out-of-core bake lanes take as long as all the other steps together
-    # (17 of 36 min, run 51170805374), so they get a runner of their own. `rest` is the
-    # derived complement of `bakes` (run_module_tests.py --lane-set), so the two jobs
-    # together run every lane; fail-fast is off so that neither hides the other's verdict.
+    # Three lanes take 340-850 s each, the other 36 together 37-48 s (ten runs, 2026-12-23),
+    # so each of the three has a runner of its own. `rest` is the derived complement
+    # (run_module_tests.py --lane-set), so the four jobs together run every lane once;
+    # fail-fast is off so that none hides another's verdict.
     strategy:
       fail-fast: false
       matrix:
-        lane_set: [rest, bakes]
+        lane_set: [rest, worldio, orderpass, planreads]
 
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
       with:
-        fetch-depth: 0
+        # On a pull request nothing here reads the history: the guards that compare with the
+        # base run in agentic-pr-gate. The nightly guard phase needs all of it. The number 0
+        # is falsy in an expression, hence the string.
+        fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '1' || '0' }}
         submodules: recursive
         persist-credentials: false
 
@@ -419,22 +427,41 @@ jobs:
           mesa-vulkan-drivers \
           xvfb
 
+    - name: Resolve build cache key
+      id: cache_key
+      continue-on-error: true
+      run: python3 tests/ci/hosted_build_cache.py key
+
+    # Read only: build_cache.yml is the only writer, and only on master. An entry written by
+    # a pull request would push master's out of the 10 GB limit, and then every new pull
+    # request compiles everything (four of ten runs on 2026-12-23).
     - name: Restore SCons build cache
-      uses: actions/cache@v4
+      id: cache
+      uses: actions/cache/restore@v4
+      timeout-minutes: 5
+      continue-on-error: true
       with:
         path: .scons_cache
-        key: scons-linux-${{ hashFiles('SConstruct', 'methods.py') }}-${{ github.sha }}
-        restore-keys: |
-          scons-linux-${{ hashFiles('SConstruct', 'methods.py') }}-
-          scons-linux-
+        key: ${{ steps.cache_key.outputs.prefix }}${{ github.sha }}
+        restore-keys: ${{ steps.cache_key.outputs.prefix }}
+
+    # After a timeout or a tar error part of an entry can lie here, with truncated objects.
+    - name: Discard a cache that was not restored completely
+      env:
+        MATCHED_KEY: ${{ steps.cache.outputs.cache-matched-key }}
+      run: |
+        if [ -z "$MATCHED_KEY" ]; then rm -rf .scons_cache; fi
 
     - name: Build module-enabled Godot editor
       run: |
-        # ccflags="-march=x86-64" is PINNED. ubuntu-latest is Ubuntu 26.04,
-        # whose gcc 15 defaults to -march=x86-64-v3 (defines __AVX2__). That
-        # makes embree's isa.h select avx2:: symbols whose SIMD8 sources the
-        # raycast module does not build -> undefined reference at link.
-        scons platform=linuxbsd target=editor dev_build=yes tests=yes ccflags="-march=x86-64" cache_path=.scons_cache cache_limit=10 -j"$(nproc)"
+        set -o pipefail
+        tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
+        # shellcheck disable=SC2086
+        scons $HOSTED_SCONS_ARGS cppdefines="GS_THIRDPARTY_TREE=$tree" -j"$(nproc)" 2>&1 | tee build.log
+
+    - name: Report build cache hit rate
+      continue-on-error: true
+      run: python3 tests/ci/hosted_build_cache.py report --log build.log --matched-key "${{ steps.cache.outputs.cache-matched-key }}"
 
     - name: Resolve module-enabled Godot binary
       id: godot_binary
@@ -471,6 +498,7 @@ jobs:
         echo "Project import step completed"
 
     - name: Generate test data
+      if: ${{ matrix.lane_set == 'rest' }}
       run: |
         if [ -f "test_data/generate_test_data.py" ]; then
           cd test_data
@@ -516,7 +544,7 @@ jobs:
               || github.event.pull_request.base.sha }}
       run: |
         guard_args=()
-        if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ] || [ "$LANE_SET" = "bakes" ]; then
+        if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ] || [ "$LANE_SET" != "rest" ]; then
           guard_args=(--skip-guards)
         fi
         python3 tests/ci/run_module_tests.py "${guard_args[@]}" --lane-set "$LANE_SET" --godot-binary "$GODOT_BINARY"
@@ -735,6 +763,13 @@ jobs:
     - name: Install SCons
       run: bash tests/ci/linux_gpu_runner.sh venv
 
+    # A step of its own: test_preflight_runner_gpu_environment.py models the build step as
+    # one command. Purpose: README, "Object caches".
+    - name: Read the state of thirdparty/ for the object cache
+      run: |
+        tree="$(git rev-parse HEAD:thirdparty)"
+        echo "tree=$tree" >> "$GITHUB_ENV"
+
     # CI diet (2026-11-07): the ONE self-hosted build of a PR, compiled in the job
     # that tests it from the runner's persistent object cache. This replaces two
     # identical build jobs plus two artifact uploads and three downloads to the
@@ -750,7 +785,7 @@ jobs:
     # start-up (about 3 s per process). The hosted cpu-tests job keeps testing -O0.
     - name: Build module-enabled Godot editor
       run: |
-        python -m SCons platform=linuxbsd target=editor dev_build=yes optimize=speed_trace tests=yes module_gaussian_splatting_enabled=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50 -j16
+        python -m SCons cppdefines="GS_THIRDPARTY_TREE=$tree" platform=linuxbsd target=editor dev_build=yes optimize=speed_trace tests=yes module_gaussian_splatting_enabled=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50 -j16
 
     - name: Resolve Godot binary
       id: godot_binary

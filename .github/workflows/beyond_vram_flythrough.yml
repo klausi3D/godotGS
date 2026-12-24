@@ -235,8 +235,9 @@ jobs:
       # arguments with no spaces inside any one of them.
       - name: Build optimized Godot editor with tests
         run: |
+          tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
           # shellcheck disable=SC2086
-          python -m SCons $BVW_SCONS_ARGS
+          python -m SCons $BVW_SCONS_ARGS cppdefines="GS_THIRDPARTY_TREE=$tree"
 
       # Only the optimized name: a dev_build binary would be godot.*.dev.x86_64
       # and is not what this lane measures.
