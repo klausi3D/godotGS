@@ -1116,10 +1116,15 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 	}
 	const uint32_t island_splats = paged_build.island_splats + rewritten.island_splats; // removed in memory or while writing again
 	if (write_paged && island_splats > 0u) {
+		// What build() takes as it is.
+		const bool buildable = !header_info.has_hlod && !header_info.compressed && header_info.version == gs_world_format::kVersion &&
+				rewritten.report.dropped == 0u && rewritten.report.repaired == 0u;
 		WARN_PRINT(vformat("GaussianSplatWorld importer: %d of the %d splats in %s are marked as islands. The imported world has these splats, but not the "
-						   "marks: they stay in the source file. To cut the islands out into files of their own, build the source with "
+						   "marks: they stay in the source file. To cut the islands out into files of their own, %s with "
 						   "GaussianSplatHlodAutoTree.build() and its island_output_dir option.",
-				island_splats, header_info.splat_count, p_source_file));
+				island_splats, header_info.splat_count, p_source_file,
+				buildable ? "build the source"
+						  : "export the world as format version 3 first, uncompressed or GSQ, without an HLOD tree and with finite values only, and build that"));
 	}
 	if (rewritten.report.repaired > 0u) {
 		WARN_PRINT(vformat("GaussianSplatWorld importer: %d splats in %s have a normal, area or brush value that is not a finite number. The imported "

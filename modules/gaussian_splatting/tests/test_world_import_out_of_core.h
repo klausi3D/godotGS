@@ -1180,6 +1180,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import keeps the splats of islands
 	CHECK((String(md.get("paged_v4_rewritten_reason", "")) == "paged_v4_islands_unsupported") == written_again);
 	CHECK(int64_t(md.get("paged_v4_dropped_splats", -1)) == dropped);
 	CHECK_MESSAGE((warnings.contains("6000 of the 20000 splats") && warnings.contains("marked as islands") && warnings.contains("stay in the source file") && warnings.contains("island_output_dir")), warnings);
+	CHECK_MESSAGE(warnings.contains("export the world as format version 3 first") == (compressed || tree || dropped > 0), warnings); // build() refuses these
 	GaussianSplatHlodPagedSource::Info info;
 	Dictionary kept;
 	IMPORT_NEED(package_records(output, stored, info, kept));
