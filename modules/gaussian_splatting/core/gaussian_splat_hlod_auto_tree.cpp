@@ -150,8 +150,24 @@ Error parse_codec_params(const Dictionary &p_params, gs_world_writer::CodecParam
 			return refuse(r_reason, "unknown_codec_param: " + name);
 		}
 	}
-	gs_gsq::EncodeParams checked; // the codec's own limits
-	return gs_world_writer::gsq_encode_params(r_codec, checked, r_reason);
+	gs_gsq::EncodeParams checked;
+	const Error error = gs_world_writer::gsq_encode_params(r_codec, checked, r_reason);
+	if (error != OK) {
+		return error;
+	}
+	// The codec has narrower limits and tests them on every page, which for a large world is hours from here. Ask it now.
+	Gaussian splat;
+	splat.position = Vector3();
+	splat.rotation = Quaternion();
+	splat.scale = Vector3(1.0f, 1.0f, 1.0f);
+	splat.normal = Vector3(0.0f, 1.0f, 0.0f);
+	splat.opacity = 1.0f;
+	splat.sh_dc = Color(0.5f, 0.5f, 0.5f, 1.0f);
+	for (Vector3 &coefficient : splat.sh_1) {
+		coefficient = Vector3();
+	}
+	LocalVector<uint8_t> page;
+	return gs_gsq::encode_page(&splat, nullptr, 1u, 0u, checked, page, r_reason) == OK ? OK : ERR_INVALID_PARAMETER;
 }
 
 Error parse_options(const Dictionary &p_options, uint64_t p_started, Options &r_options, String &r_reason) {

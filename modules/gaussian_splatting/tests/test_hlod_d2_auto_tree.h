@@ -1459,6 +1459,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Bound auto-tree API refuses in
 		{ "gsq", params("zstd_level", 23), "gsq_invalid_params" },
 		{ "gsq", params("pos_step_m", 1), "codec_param_type: pos_step_m" },
 		{ "gsq", params("pos_step_m", 0.0), "gsq_invalid_params" },
+		{ "gsq", params("pos_step_m", 1e-9), "gsq_invalid_params" }, // Too small and too large for the codec's own numbers.
+		{ "gsq", params("pos_step_m", 1e30), "gsq_invalid_params" },
+		{ "gsq", params("pos_step_m", Math::INF), "gsq_invalid_params" },
 	};
 	for (const auto &bad : codec_cases) {
 		Dictionary options = fixture.options();
