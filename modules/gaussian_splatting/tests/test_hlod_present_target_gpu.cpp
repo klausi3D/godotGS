@@ -695,7 +695,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 
 #ifdef TOOLS_ENABLED
 // N1b (#1549): the paged V4 output option of the world importer. A plain streamable source imported with it is a paged
-// package that draws through the active HLOD route - unlike the default import of the same source, whose file-backed tree
+// package that draws through the active HLOD route - unlike the Streamable Copy of the same source, whose file-backed tree
 // the route refuses (hlod_file_backed_tree_needs_paged_bake).
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a world imported with the paged V4 option draws through the active HLOD route") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
@@ -716,7 +716,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		Ref<ResourceImporterGSplatWorld> importer;
 		importer.instantiate();
 		HashMap<StringName, Variant> options;
-		options[StringName(ResourceImporterGSplatWorld::OPTION_OUTPUT_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_PAGED_V4);
+		options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_PAGED_V4);
 		const Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base, options, nullptr, nullptr, nullptr);
 		Error err = ERR_BUG;
 		ResourceFormatLoaderGaussianSplatWorld loader;
@@ -732,6 +732,56 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	paged.unref();
 	DirAccess::remove_absolute(source_path);
 	DirAccess::remove_absolute(save_base + ".gsplatworld");
+}
+
+// 2.2b: the same option on a plain GSQ world, which only the out-of-core builder reads. The import used to refuse it.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a GSQ world imported with the paged V4 option out of core draws through the active HLOD route") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const String stem = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_import_gsq_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
+	const String source_path = stem + "_source.gsplatworld";
+	const String save_base = stem + "_imported";
+	auto cleanup = [&]() {
+		DirAccess::remove_absolute(source_path);
+		DirAccess::remove_absolute(save_base + ".gsplatworld");
+	};
+	// A wall 4 m in front of the camera, above one leaf so the package has interior nodes.
+	constexpr int64_t SPLATS = 20000;
+	String reason;
+	if (!gs_realscan_merge::write_synthetic_tile(source_path, 41, Vector3(0.0f, 0.0f, -4.0f), 0.6f, SPLATS, reason, 2)) {
+		FAIL("synthetic tile: ", reason);
+		cleanup();
+		return;
+	}
+	Ref<GaussianSplatWorld> paged;
+	{
+		Ref<ResourceImporterGSplatWorld> importer;
+		importer.instantiate();
+		HashMap<StringName, Variant> options;
+		options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_PAGED_V4);
+		Variant metadata;
+		ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(0); // a small source would be stored exactly
+		const Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base, options, nullptr, nullptr, &metadata);
+		ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(-1);
+		Error err = ERR_BUG;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		if (import_err == OK) { paged = loader.load(save_base + ".gsplatworld", "", &err); }
+		if (import_err != OK || err != OK || paged.is_null() || !paged->has_hlod_paged_source() || metadata.get_type() != Variant::DICTIONARY) {
+			FAIL("the paged V4 import of a GSQ world did not produce a paged world (import error ", int(import_err), ")");
+			cleanup();
+			return;
+		}
+		CHECK(String(Dictionary(metadata).get("paged_v4_builder", "")) == "out_of_core");
+		CHECK(String(Dictionary(metadata).get("paged_v4_codec", "")) == "gsq"); // so the frames below decode GSQ pages
+		CHECK(paged->get_hlod_tree().nodes.size() > 1);
+	}
+	check_paged_world_draws(target, paged, 1, SPLATS);
+	paged.unref();
+	cleanup();
 }
 #endif // TOOLS_ENABLED
 
@@ -1712,6 +1762,105 @@ static Ref<GaussianSplatWorld> paged_wall_world(const String &p_path) {
 	if (err != OK || paged.is_null() || !paged->has_hlod_paged_source()) { return Ref<GaussianSplatWorld>(); }
 	return paged;
 }
+
+#ifdef TOOLS_ENABLED
+// N1 (plan 2.2b): what a user gets from a normal import. The world is imported with the options the importer offers for a new
+// file, drawn alone, and then a splat object is added. Both must be in the image, on the HLOD route.
+// The second arm is the old default, Streamable Copy, of the same source: the world is visible alone (chunk route) and gone
+// once the object is there, because the objects take the HLOD route and that route has no snapshot of the world. It is the
+// control that this image check can see a missing world.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a world imported with default settings draws together with a splat object; the old streamable output vanishes next to it") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const String stem = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_default_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
+	const String source_path = stem + "_source.gsplatworld";
+	{
+		Ref<GaussianSplatWorld> source;
+		source.instantiate();
+		source->set_gaussian_data(wall_data());
+		if (ResourceSaver::save(source, source_path) != OK) { FAIL("the plain source could not be written"); return; }
+	}
+	for (const bool old_format : { false, true }) {
+		const String what = old_format ? "old streamable output" : "default import";
+		const String save_base = stem + (old_format ? "_old" : "_default");
+		Ref<GaussianSplatWorld> world;
+		{
+			Ref<ResourceImporterGSplatWorld> importer;
+			importer.instantiate();
+			List<ResourceImporter::ImportOption> offered;
+			importer->get_import_options(source_path, &offered, 0);
+			HashMap<StringName, Variant> options;
+			for (const ResourceImporter::ImportOption &option : offered) { options[option.option.name] = option.default_value; }
+			if (old_format) {
+				options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE);
+			}
+			const Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base, options, nullptr, nullptr, nullptr);
+			Error err = ERR_BUG;
+			ResourceFormatLoaderGaussianSplatWorld loader;
+			if (import_err == OK) { world = loader.load(save_base + ".gsplatworld", "", &err); }
+			if (import_err != OK || err != OK || world.is_null()) { FAIL(what, ": import error ", int(import_err), ", load error ", int(err)); }
+		}
+		if (world.is_valid()) {
+			Scene scene(true, false, world);
+			const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+			if (renderer.is_null()) {
+				FAIL(what, ": scene: ", scene.failure.is_empty() ? String("World3D did not obtain its shared renderer") : scene.failure);
+			} else {
+				View view(target);
+				const auto &state = renderer->get_resource_state();
+				const auto frame = [&]() {
+					scene.tree->process(0.0);
+					if (!target.clear_to_black()) { return false; }
+					renderer->render_scene_instance(&view.render);
+					return end_frame(renderer);
+				};
+				const auto alone = TestGaussianSplatting::gs_pump_until([&]() {
+					return frame() && lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) > 0;
+				});
+				if (!alone.ready()) { FAIL(what, ": the world alone never drew (reason ", state.hlod_reason, ") ", alone.describe()); }
+				CHECK_MESSAGE(state.hlod_frame_active == !old_format, what, " alone: HLOD route active ", state.hlod_frame_active);
+				GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
+				object->set_splat_asset(object_asset());
+				object->set_position(Vector3(0.0f, -1.5f, -4.0f));
+				scene.tree->get_root()->add_child(object);
+				const auto both = TestGaussianSplatting::gs_pump_until([&]() {
+					return frame() && state.hlod_frame_active && state.hlod_reason == String("active") &&
+							lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) > 0;
+				});
+				if (!both.ready()) { FAIL(what, ": the object never drew (reason ", state.hlod_reason, ") ", both.describe()); }
+				for (int i = 0; i < 5 && both.ready(); ++i) {
+					CHECK(frame());
+					const int64_t world_lit = lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END);
+					CHECK_MESSAGE(lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) > 0, what, ", frame ", i, ": the object is not drawn");
+					CHECK_MESSAGE((state.hlod_frame_active && renderer->get_instance_pipeline_buffers().hlod_relative), what, ", frame ", i, ": not the HLOD route");
+					CHECK_MESSAGE(state.hlod_instance_draw_records > 0, what, ", frame ", i);
+					const int64_t world_splats = int64_t(renderer->get_render_stats().get("world_drawn_splats", -1));
+					if (old_format) {
+						CHECK_MESSAGE(world_lit == 0, what, ", frame ", i, ": the control lost its meaning, the world draws ", world_lit, " pixels");
+						CHECK_MESSAGE(state.hlod_objects_only, what, ", frame ", i);
+						CHECK_MESSAGE(world_splats == 0, what, ", frame ", i, ": ", world_splats, " world splats");
+					} else {
+						CHECK_MESSAGE(world_lit > 0, what, ", frame ", i, ": the world is not drawn next to the object");
+						CHECK_MESSAGE(!state.hlod_objects_only, what, ", frame ", i);
+						CHECK_MESSAGE(state.hlod_world_draw_records > 0, what, ", frame ", i);
+						CHECK_MESSAGE(world_splats == 5, what, ", frame ", i, ": ", world_splats, " world splats");
+					}
+				}
+				scene.tree->get_root()->remove_child(object);
+				memdelete(object);
+				scene.tree->process(0.0);
+			}
+		}
+		world.unref();
+		DirAccess::remove_absolute(save_base + ".gsplatworld");
+	}
+	DirAccess::remove_absolute(source_path);
+}
+#endif // TOOLS_ENABLED
 
 // N-c1-1 (PR-11a-3c1, plan section 2.1): an object spawned into a streamed world whose instance tail cannot take it rebuilds
 // the whole bundle (FULL_REBUILD). The candidate is built next to the old bundle and becomes drawable before the old one is
@@ -4331,3 +4480,142 @@ TEST_CASE("[GaussianSplatting][Lifetime][World][SceneTree][RequiresGPU] #1700: l
 } // namespace TestHlodPresentTarget
 
 extern "C" int test_hlod_present_target_gpu_cpp_force_link() { return 0; }
+
+// #1815 review: the cut's distance limit is wired through prepare_hlod_frame. The wall lies 4 m down the view axis as one
+// node whose ball ends within about 1 m of that, so a limit of 6 m keeps it and 3 m drops it. No limit (the default), a
+// limit on each side, lod_bias 0.5 (which would make 3 m into 6 m if it divided the limit), an orthographic view and the
+// limit removed at run time. Each step pumps until the world is drawn or not, with a deadline.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: max_render_distance drops the nodes beyond it at run time, without lod_bias, never in an orthographic view") {
+	using namespace TestHlodPresentTarget;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, false);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the world's renderer required"); return; }
+	CHECK(scene.world_node->get_max_render_distance() == 0.0f);
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	// Since #1829 the setters change the installed world in place: the camera stays at rest and the world is never
+	// submitted again (the snapshot stays the same), so the cut must follow the value the renderer holds in each frame.
+	const Ref<GaussianSplatHlodRuntimeData> installed = renderer->get_resource_state().hlod_snapshot;
+	if (installed.is_null()) { FAIL("the world has to be installed on the HLOD route"); return; }
+	// The cut itself is what the limit moves: the wall's record must leave the draw list (records == 0), not only its
+	// pixels, so a limit applied somewhere else (the per-splat distance cull) cannot stand in for the wiring.
+	auto settle = [&](bool p_drawn, const char *p_what) {
+		bool has_records = !p_drawn;
+		bool lit = !p_drawn;
+		const auto done = TestGaussianSplatting::gs_pump_until([&]() {
+			scene.tree->process(0.0);
+			if (!target.clear_to_black()) { return false; }
+			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
+			const auto &state = renderer->get_resource_state();
+			has_records = state.hlod_world_draw_records > 0;
+			lit = target.count_lit_pixels() > 0;
+			// Not drawn because of the limit, never because the route refused the view.
+			return has_records == p_drawn && lit == p_drawn && state.hlod_frame_active;
+		});
+		const auto &state = renderer->get_resource_state();
+		CHECK_MESSAGE(done.ready(), String(p_what), ": records ", has_records, ", lit ", lit, ", expected both ", p_drawn,
+				" (records ", state.hlod_world_draw_records, ", lit pixels ", target.count_lit_pixels(), ", frame active ",
+				state.hlod_frame_active, ", reason ", state.hlod_reason, ") ", done.describe());
+		CHECK_MESSAGE(state.hlod_snapshot == installed, String(p_what), ": the world was submitted again");
+	};
+	settle(true, "no limit");
+	scene.world_node->set_max_render_distance(6.0f);
+	settle(true, "a limit beyond the wall");
+	scene.world_node->set_max_render_distance(3.0f);
+	settle(false, "a limit before the wall");
+	scene.world_node->set_lod_bias(0.5f);
+	settle(false, "a limit before the wall at lod_bias 0.5");
+	scene.world_node->set_lod_bias(1.0f);
+	view.scene.cam_projection.set_orthogonal(4.0f, 1.0f, 0.1f, 100.0f);
+	view.scene.cam_orthogonal = true;
+	settle(true, "orthographic, limit before the wall");
+	view.scene.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
+	view.scene.cam_orthogonal = false;
+	settle(false, "perspective again, limit before the wall");
+	// One place decides: lod_bias acts through tau here and never divides the limit, so at lod_bias 2 a 6 m limit still
+	// draws the wall at 4 m (the per-splat cull, which divided by lod_bias, dropped it at 3 m).
+	scene.world_node->set_max_render_distance(6.0f);
+	scene.world_node->set_lod_bias(2.0f);
+	settle(true, "a limit beyond the wall at lod_bias 2");
+	scene.world_node->set_lod_bias(1.0f);
+	scene.world_node->set_max_render_distance(0.0f);
+	settle(true, "the limit removed at run time");
+	// Only the limit changes, the camera at rest: 0 -> 3 m -> 0.
+	scene.world_node->set_max_render_distance(3.0f);
+	settle(false, "at rest, only the limit set to 3 m");
+	scene.world_node->set_max_render_distance(0.0f);
+	settle(true, "at rest, only the limit removed again");
+}
+
+// #1815, CI run 51626488770: a placed object is drawn in the same relative dispatch as the world (its splats packed into
+// the atlas tail), so turning the per-splat distance test off for the whole dispatch also took the object's limit
+// away. The depth shader now skips it only for the world's draw entries. Counted in the depth pass itself (its
+// unclamped total): the wall's 5 splats and the object's 4, both 4 m down the view axis. Then the default limit, 0: an
+// object 1,200 m away is drawn (on master the default of 1,000 m dropped it).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: max_render_distance keeps the per-splat limit of a placed object beside the world, and draws it at 1,200 m by default") {
+	using namespace TestHlodPresentTarget;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the world's renderer required"); return; }
+	CHECK(scene.world_node->get_max_render_distance() == 0.0f);
+	View view(target);
+	view.scene.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 2000.0f);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	// Only the distance decides here: no size test may drop the object's splats, far away or near.
+	renderer->set_tiny_splat_screen_radius(0.0f);
+	renderer->set_lod_min_screen_size(0.0f);
+	auto accepted = [&]() -> int64_t {
+		const RID count = renderer->get_instance_pipeline_buffers().instance_count_buffer;
+		GaussianSplatting::IndirectDispatchLayout layout = {};
+		if (!count.is_valid()) { return -1; }
+		const Vector<uint8_t> bytes = rd->buffer_get_data(count, 0, sizeof(layout));
+		if (bytes.size() != int(sizeof(layout))) { return -1; }
+		memcpy(&layout, bytes.ptr(), sizeof(layout));
+		return int64_t(layout.unclamped_total);
+	};
+	auto settle = [&](bool p_world_drawn, int64_t p_splats, const char *p_what) {
+		bool world = !p_world_drawn;
+		int64_t kept = -1;
+		const auto done = TestGaussianSplatting::gs_pump_until([&]() {
+			scene.tree->process(0.0);
+			if (!target.clear_to_black()) { return false; }
+			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
+			const auto &state = renderer->get_resource_state();
+			world = state.hlod_world_draw_records > 0;
+			kept = accepted();
+			return world == p_world_drawn && kept == p_splats && state.hlod_frame_active;
+		});
+		const auto &state = renderer->get_resource_state();
+		CHECK_MESSAGE(done.ready(), String(p_what), ": world records ", world, " (expected ", p_world_drawn, "), the depth pass kept ",
+				kept, " splats, expected ", p_splats, " (frame active ", state.hlod_frame_active, ", reason ", state.hlod_reason, ") ",
+				done.describe());
+	};
+	settle(true, 9, "no limit, world and object at 4 m");
+	scene.world_node->set_max_render_distance(3.0f);
+	settle(false, 0, "a limit of 3 m: the cut drops the wall, the depth pass the object");
+	scene.world_node->set_max_render_distance(6.0f);
+	settle(true, 9, "a limit of 6 m keeps both");
+	scene.world_node->set_max_render_distance(0.0f);
+	// Large enough at 1,200 m to pass any screen-size test as well (splats of 5 m in a 1,200 m view).
+	scene.object->set_scale(Vector3(100.0f, 100.0f, 100.0f));
+	scene.object->set_position(Vector3(0.0f, 0.0f, -1200.0f));
+	settle(true, 9, "the default limit 0: an object at 1,200 m is drawn");
+}

@@ -107,7 +107,6 @@ class IGPUSorter;
 
 class RendererSceneRenderRD;
 class RenderDataRD;
-class GaussianSplatShaderRD;
 class GsShadowBlitShaderRD;
 
 struct InstanceAssetRegistration {
@@ -205,13 +204,6 @@ public:
     using SortingState = GaussianRenderState::SortingState;
     using CullStageOutput = GaussianRenderState::CullStageOutput;
     using SortStageSummary = GaussianRenderState::SortStageSummary;
-
-    struct PipelineState {
-        RID gaussian_shader;
-        RID gaussian_shader_version;
-        GaussianSplatShaderRD *gaussian_shader_source = nullptr;
-        bool gaussian_shader_initialized = false;
-    };
 
     // Phase 8: Legacy frustum cull buffers removed - now managed by GPUCuller interface
     // Phase 8: Resource tracking HashMaps removed - now managed by RenderDeviceManager
@@ -662,7 +654,6 @@ public:
 
     // Removed: _generate_test_splats (dead code)
     Error _update_gpu_buffers_with_real_data(); // Replace test data with real PLY data
-    void _initialize_shaders();
     void _create_gpu_resources_safe();
     RenderingDevice *_get_submission_device();
     RenderingDevice *_peek_submission_device() const;
@@ -712,6 +703,7 @@ public:
     // objects or the reserve change (clear_max_splats_refusal_latch).
     std::atomic<int> last_refused_max_splats{ 0 };
     std::atomic<bool> last_refused_lod_off{ false };
+    std::atomic<bool> unsaved_hlod_edits{ false }; // publish_unsaved_hlod_edits(); no lock.
     void _set_gaussian_data_on_render_thread(uint64_t p_request_id, const Ref<::GaussianData> &p_data);
     void _set_file_backed_payload_source_on_render_thread(uint64_t p_request_id, const Ref<ChunkPayloadSource> &p_source);
     void _force_sort_for_view_on_render_thread(uint64_t p_request_id, const Transform3D &p_world_to_camera_transform);
@@ -833,8 +825,6 @@ public:
     /// @{
     SceneState &get_scene_state();
     const SceneState &get_scene_state() const;
-    PipelineState &get_pipeline_state();
-    const PipelineState &get_pipeline_state() const;
     PerformanceSettings &get_performance_settings();
     const PerformanceSettings &get_performance_settings() const;
     FrameState &get_frame_state() { return frame_context_manager.get_frame_state(); }
@@ -1136,6 +1126,10 @@ public:
     bool hlod_edit_blanks_frame(String &r_reason) const;
     // The world of this renderer has committed edits (they apply to the world currently submitted).
     bool hlod_edit_committed_here() const;
+    // An edit that is staged or served, and that nobody but this renderer holds: the next world would discard it. Any thread:
+    // the edits and the streamer themselves belong to the thread that renders.
+    bool has_unsaved_hlod_edits() const { return unsaved_hlod_edits.load(std::memory_order_acquire); }
+    void publish_unsaved_hlod_edits(); // On that thread, before and after every frame and when an edit is staged.
     // The streamed route is alive AND serves the committed snapshot.
     bool hlod_edit_served() const;
     // The publication boundary of a committed edit, right after the streamer's begin_frame(): returns the snapshot the
@@ -1258,6 +1252,8 @@ public:
     WorldSubmissionRuntimeStateSnapshot snapshot_world_submission_runtime_state() const;
     Error restore_world_submission_runtime_state(const WorldSubmissionRuntimeStateSnapshot &p_snapshot);
     Error apply_world_submission_contract(const WorldSubmissionContract &p_contract);
+    // On its own for a world that is installed already: nothing is rebuilt. p_values: GaussianSplatWorldSubmissionSettings::Value.
+    void apply_world_submission_settings(const GaussianSplatWorldSubmissionSettings &p_settings, uint32_t p_values);
     void clear_world_submission_contract();
     // Resolves each instance's published asset identity to its dense atlas slot and
     // uploads the instance buffer. When p_submission_asset_ids is non-null and sized
@@ -1540,6 +1536,18 @@ public:
         return GPUCuller::compute_effective_max_distance(subsystem_state.gpu_culler->get_config());
     }
     /**
+     * @brief The HLOD cut's distance limit (renderer/hlod_view_distance_limit.h): lod_max_distance as the world set it
+     * (GaussianSplatWorld3D max_render_distance), not divided by lod_bias, which acts through tau on that route; 0 when
+     * LOD is off or no distance is set.
+     */
+    float get_hlod_view_distance_limit() const {
+        if (subsystem_state.gpu_culler.is_null()) {
+            return 0.0f;
+        }
+        const auto &config = subsystem_state.gpu_culler->get_config();
+        return config.lod_enabled && config.lod_max_distance > 0.0f ? config.lod_max_distance : 0.0f;
+    }
+    /**
      * @brief Re-reads the culler's LOD settings (as the sort pass does each frame) and returns the
      * resulting load distance limit, so streaming and the draw pass use the same value this frame.
      */
@@ -1549,8 +1557,15 @@ public:
         }
         subsystem_state.gpu_culler->update_culling_settings();
         subsystem_state.gpu_culler->update_lod_cache();
-        return get_streaming_load_distance_limit();
+        // The chunk route (until C1b) keeps the old default load distance: a max distance of 0 means
+        // kChunkRouteDefaultLoadDistance there, so an untouched old world does not start loading without a bound (#1815).
+        auto config = subsystem_state.gpu_culler->get_config();
+        if (!(config.lod_max_distance > 0.0f)) {
+            config.lod_max_distance = kChunkRouteDefaultLoadDistance;
+        }
+        return GPUCuller::compute_effective_max_distance(config);
     }
+    static constexpr float kChunkRouteDefaultLoadDistance = 1000.0f;
     /** @brief Test hook: follow the project/tier LOD max distance instead of a per-renderer override. */
     void test_clear_lod_max_distance_override() {
         if (subsystem_state.gpu_culler.is_valid()) {
@@ -2443,6 +2458,8 @@ public:
     // payload does not pack (rows_refusal).
     void test_set_hlod_publication_failure(int p_failure, bool p_one_shot = false);
     void test_set_hlod_route_limit_override(int64_t p_bytes);
+    void test_fill_instance_sort_cache(); // As after a sorted frame, with sort/static_cache_enabled.
+    bool test_has_instance_sort_cache() const;
     // PR-11a-3c3 (plan section 3): adds `p_bytes` to the device-wide measurement only (0 = off): foreign bytes the route does
     // not own, the forcing control of the device guard (hlod_device_guard_frames) and of the hold of c4.
     void test_set_hlod_foreign_device_bytes(int64_t p_bytes);

@@ -21,8 +21,9 @@ struct Splat {
 	float opacity = 1.0f;
 };
 
-// gs_shadow_caster.glsl: clip -> reject tests -> footprint extent -> view-rect cull -> far/near depth tests.
-static bool shader_keeps(const Projection &p_m, const Splat &p_s, const Vector2 &p_size, uint32_t p_mode) {
+// gs_shadow_caster.glsl: clip -> support against the side planes -> footprint extent -> view-rect cull -> far/near depth
+// tests. p_support_test false is the shader before it had the second step.
+static bool shader_keeps(const Projection &p_m, const Splat &p_s, const Vector2 &p_size, uint32_t p_mode, bool p_support_test = true) {
 	const float v[4] = { p_s.position.x, p_s.position.y, p_s.position.z, 1.0f };
 	float clip[4];
 	for (int r = 0; r < 4; ++r) {
@@ -31,6 +32,17 @@ static bool shader_keeps(const Projection &p_m, const Splat &p_s, const Vector2 
 	}
 	const bool perspective = p_mode == 2u;
 	if (!(std::fabs(clip[3]) > 1e-6f) || (perspective && clip[3] <= 1e-6f)) { return false; }
+	const float threshold = gs_shadow_caster::kAlphaThreshold;
+	if (!(p_s.opacity >= threshold)) { return false; }
+	const float sigma_extent = std::sqrt(std::fmax(2.0f * std::log(p_s.opacity / threshold), 0.0f));
+	for (int axis = 0; axis < 2 && perspective && p_support_test; ++axis) {
+		const float bound = 1.0f + 2.6f / p_size[axis];
+		for (const float sign : { -1.0f, 1.0f }) {
+			float plane[3];
+			for (int c = 0; c < 3; ++c) { plane[c] = bound * float(p_m.columns[c][3]) + sign * float(p_m.columns[c][axis]); }
+			if (gs_shadow_caster::support_beyond_side(bound * clip[3] + sign * clip[axis], plane, p_s.cov, sigma_extent)) { return false; }
+		}
+	}
 	const float ndc[3] = { clip[0] / clip[3], clip[1] / clip[3], clip[2] / clip[3] };
 	const float half_x = 0.5f * p_size.x, half_y = 0.5f * p_size.y;
 	float jx[3], jy[3];
@@ -69,9 +81,6 @@ static bool shader_keeps(const Projection &p_m, const Splat &p_s, const Vector2 
 		ax /= len;
 		ay /= len;
 	}
-	const float threshold = gs_shadow_caster::kAlphaThreshold;
-	if (!(p_s.opacity >= threshold)) { return false; }
-	const float sigma_extent = std::sqrt(std::fmax(2.0f * std::log(p_s.opacity / threshold), 0.0f));
 	const float s0 = std::sqrt(e.major) * sigma_extent, s1 = std::sqrt(e.minor) * sigma_extent;
 	const float extent_x = (std::fabs(ax * s0) + std::fabs(-ay * s1)) / half_x;
 	const float extent_y = (std::fabs(ay * s0) + std::fabs(ax * s1)) / half_y;
@@ -202,6 +211,50 @@ TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][ViewLists] the sweep detects
 	uint32_t violations = 0, dropped = 0, boxes = 0;
 	sweep(true, violations, dropped, boxes);
 	CHECK_MESSAGE(violations > 0, "the corpus cannot detect an unsafe cull (", dropped, " dropped)");
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][ViewLists] a splat casts into a perspective view exactly when its support reaches it") {
+	// Around an omni lamp, many of them beside it, where the linearised footprint grows without bound. The truth is taken
+	// from points on the support ellipsoid, not from the footprint.
+	RandomPCG rng(0x0a11face);
+	uint32_t reaching = 0, lost = 0, spurious = 0, spurious_before = 0;
+	for (const ViewCase &v : views(Vector3())) {
+		if (v.mode != 2u) { continue; }
+		for (int i = 0; i < 4000; ++i) {
+			const float away = rng.random(0.8f, 8.0f);
+			const Vector3 direction = Vector3(rng.randf() - 0.5f, rng.randf() - 0.5f, rng.randf() - 0.5f).normalized();
+			const Vector3 scale = Vector3(rng.random(0.005f, 0.06f), rng.random(0.005f, 0.06f), rng.random(0.005f, 0.06f)) * away;
+			const Basis rotation(Quaternion(Vector3(rng.randf() - 0.5f, rng.randf() - 0.5f, rng.randf() - 0.5f).normalized(), rng.random(0.0f, 6.28f)));
+			Splat s;
+			s.position = v.light + direction * away;
+			covariance(rotation, scale, s.cov);
+			const float sigma_extent = std::sqrt(2.0f * std::log(s.opacity / gs_shadow_caster::kAlphaThreshold));
+			// Inside: some point of the ellipsoid projects into the view, by a clear margin. Outside: none comes near it.
+			bool inside = false, near_view = false;
+			for (int k = 0; k < 300; ++k) {
+				const float h = 1.0f - (2.0f * k + 1.0f) / 300.0f, a = float(k) * 2.3999632f, q = std::sqrt(1.0f - h * h);
+				const Vector3 p = s.position + rotation.xform(Vector3(q * std::cos(a), h, q * std::sin(a)) * scale) * sigma_extent;
+				float clip[4];
+				for (int r = 0; r < 4; ++r) {
+					clip[r] = float(v.clip.columns[0][r]) * p.x + float(v.clip.columns[1][r]) * p.y + float(v.clip.columns[2][r]) * p.z + float(v.clip.columns[3][r]);
+				}
+				const float side = std::fmax(std::fabs(clip[0]), std::fabs(clip[1]));
+				inside = inside || (clip[3] > 0.05f && side < 0.98f * clip[3]);
+				near_view = near_view || (clip[3] > 0.0f && side < 1.1f * clip[3]) || side < 0.02f;
+			}
+			const bool kept = shader_keeps(v.clip, s, Vector2(v.size), v.mode);
+			const bool kept_before = shader_keeps(v.clip, s, Vector2(v.size), v.mode, false);
+			reaching += inside;
+			lost += inside && kept_before && !kept; // The new step must not take a real caster away.
+			spurious += !near_view && kept;
+			spurious_before += !near_view && kept_before;
+		}
+	}
+	MESSAGE("reaching ", reaching, "; lost ", lost, "; cast without reaching the view: ", spurious, ", before ", spurious_before);
+	CHECK(reaching > 2000);
+	CHECK(lost == 0);
+	CHECK(spurious == 0);
+	CHECK(spurious_before > 100); // Without the step this corpus shows the defect.
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][ViewLists] boxes behind, beyond far and through the light") {

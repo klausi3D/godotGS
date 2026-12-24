@@ -105,6 +105,8 @@ public:
     bool is_hidden() const;
     bool has_overrides() const;
     float resolve_opacity(int p_region) const;
+    // Rises with every change of any state or override resource: whoever holds a snapshot() knows when to take a new one.
+    static uint64_t changes();
 };
 
 #endif

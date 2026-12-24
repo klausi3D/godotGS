@@ -2740,13 +2740,18 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Moving Nodes On HLOD Route"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Animated Splat Regions"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splats Follow Physics Interpolation"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat World Change"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Worlds And Effectors Follow Physics Interpolation"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Wind Pushes Splats Into View"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Objects At Rest"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Shadows In An Omni Lamp"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Old World Imports Survive An Upgrade"), 1)
 
     def test_profile_wiring_deletions_fail_through_config_loader(self) -> None:
         original = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))
         for scenario in ("Resident HLOD Main View", "Streamed HLOD Resize Views", "Moving Nodes On HLOD Route",
-                "Animated Splat Regions", "Splats Follow Physics Interpolation", "Wind Pushes Splats Into View", "Splat Objects At Rest"):
+                "Animated Splat Regions", "Splats Follow Physics Interpolation", "Splat World Change", "Splat Worlds And Effectors Follow Physics Interpolation", "Wind Pushes Splats Into View", "Splat Objects At Rest",
+                "Splat Shadows In An Omni Lamp", "Old World Imports Survive An Upgrade"):
             for profile in ("streaming-gpu-ci", "release-ci"):
                 with self.subTest(profile=profile, scenario=scenario), tempfile.TemporaryDirectory() as tmp:
                     mutated = copy.deepcopy(original)
@@ -2839,7 +2844,7 @@ class HlodMainViewProjectWiringTests(unittest.TestCase):
 
     def test_animation_scenarios_run_one_animation_step_per_frame(self) -> None:
         # The late controls are as strong as the change per frame, so the step is fixed by the runner.
-        for scenario in ("Moving Nodes On HLOD Route", "Animated Splat Regions", "Splats Follow Physics Interpolation",
+        for scenario in ("Moving Nodes On HLOD Route", "Animated Splat Regions", "Splats Follow Physics Interpolation", "Splat World Change", "Splat Worlds And Effectors Follow Physics Interpolation",
                 "Wind Pushes Splats Into View", "Splat Objects At Rest"):
             with self.subTest(scenario=scenario):
                 _, launch = self._run(scenario=scenario)
@@ -2849,6 +2854,21 @@ class HlodMainViewProjectWiringTests(unittest.TestCase):
                 self.assertLess(command.index("--fixed-fps"), command.index("--script"))
         _, launch = self._run()
         self.assertNotIn("--fixed-fps", launch.call_args.args[1])
+
+    def test_physics_scenarios_bring_their_own_project(self) -> None:
+        # Without a project Godot runs the script inside the project manager, which turns physics off (#1784). A
+        # project.godot left in the repository root hides that on a developer machine, so the command is pinned here.
+        for scenario, project in runtime_validation.PHYSICS_SCENARIO_PROJECTS.items():
+            with self.subTest(scenario=scenario):
+                self.assertTrue((project / "project.godot").is_file())
+                script = runtime_validation.GDS_TESTS[scenario]
+                for caller_project in (None, ROOT / "tests/runtime/hlod_main_view_project"):
+                    config = runtime_validation.GodotRunConfig(
+                        binary="godot", mode="headless", timeout=1, extra_args=(), fail_on_skip=True,
+                        allow_skip_tests=(), project_path=caller_project)
+                    command = runtime_validation._build_godot_command(config, script)
+                    self.assertEqual(Path(command[command.index("--path") + 1]), project)
+                    self.assertEqual(Path(command[command.index("--script") + 1]), script)
 
     def test_other_scenarios_keep_their_existing_no_project_command(self) -> None:
         _, launch = self._run(scenario="Engine Capability Sanity")

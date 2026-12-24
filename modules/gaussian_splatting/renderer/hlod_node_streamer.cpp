@@ -52,7 +52,7 @@ Array HlodNodeStreamer::get_pressure_eviction_events() const {
 	// Residency, frame and this cache are render-thread-owned. Workers never
 	// touch them. Build only the current-frame batch at the report boundary;
 	// avoid copying the native 4096-entry ring on every metrics query.
-	if (eviction_export_frame == frame && eviction_export_total == telemetry.evicted_total) { return eviction_export; }
+	if (eviction_export_frame == frame && eviction_export_total == telemetry.evicted_total) { return eviction_export.duplicate(true); }
 	eviction_export = Array(); // Do not mutate a prior report's shared Array.
 	for (uint32_t i = residency.eviction_event_count(); i > 0; --i) {
 		NodeResidency::EvictionEvent event;
@@ -66,7 +66,7 @@ Array HlodNodeStreamer::get_pressure_eviction_events() const {
 	}
 	eviction_export_frame = frame;
 	eviction_export_total = telemetry.evicted_total;
-	return eviction_export;
+	return eviction_export.duplicate(true); // The caller's own: a script may write into it (#1030).
 }
 
 Array HlodNodeStreamer::get_upload_events() const {
@@ -850,6 +850,7 @@ bool HlodNodeStreamer::init(const Ref<GaussianSplatHlodRuntimeData> &p_data, con
 	published_page_owner = residency.page_owners();
 	released_pages.clear();
 	released_slots.clear();
+	base_nodes.clear();
 	// The root is the complete coarse fallback and the pinned base of every cut: it must fit on its own.
 	if (!p_data->is_stale(0) && residency.pages_for(0) > p_config.atlas_pages) {
 		return false;
@@ -872,7 +873,7 @@ bool HlodNodeStreamer::init(const Ref<GaussianSplatHlodRuntimeData> &p_data, con
 	frame_eviction_start_total = frame_eviction_truncated = 0;
 	gate_counted_frame = eviction_export_frame = eviction_export_total = UINT64_MAX;
 	frame_admission_refusing_gate = REFUSING_NONE;
-	eviction_export.clear();
+	eviction_export = Array();
 	frame_written_bytes = shadow_transferred_bytes = staged_publication_bytes = 0;
 	shadow_transfer_count = 0;
 	frame_edit_uploads = in_edit_commit = false;
@@ -1617,38 +1618,110 @@ void HlodNodeStreamer::begin_frame(RenderingDevice *p_device, const Buffers *p_b
 	}
 }
 
-bool HlodNodeStreamer::is_root_resident() const {
-	return active && data.is_valid() && !data->nodes.is_empty() && residency.state(0) == NodeResidency::RESIDENT;
+// The coarsest cut the views need (null: of the whole world), by the selector that will ask for it: nothing is too coarse, so it
+// only replaces stale nodes, and only by the children a view sees. Returns the pages of a pool that can draw it: replacing a node
+// keeps room free for the largest one (the selector's placement reserve), a fresh root alone does not.
+uint64_t HlodNodeStreamer::collect_base(const LocalVector<RegisteredView> *p_views, LocalVector<uint32_t> &r_nodes) const {
+	r_nodes.clear();
+	uint64_t pages = 0;
+	const auto add = [&](uint32_t p_node) {
+		if (r_nodes.has(p_node)) { return; }
+		r_nodes.push_back(p_node);
+		pages += residency.pages_for(p_node);
+	};
+	if (!data->is_stale(0)) {
+		add(0);
+		return pages;
+	}
+	pages = (uint64_t(data->max_node_payload_count) + cfg.page_splats - 1u) / cfg.page_splats;
+	if (!p_views) {
+		for (uint32_t n = 1; n < residency.node_count(); ++n) {
+			if (residency.is_base(n)) {
+				r_nodes.push_back(n);
+				pages += residency.pages_for(n);
+			}
+		}
+	} else {
+		gs_hlod_runtime::CutHistory history;
+		if (!history.reserve(residency.node_count())) { return 0; }
+		for (const RegisteredView &view : *p_views) {
+			gs_hlod_runtime::CutRequest request = view.request;
+			request.tau_pixels = 1.0e30;
+			request.resolvable_pixels = 0.0;
+			request.record_budget = 1.0e30;
+			request.refinement_record_limit = request.ordinary_record_limit = 0;
+			request.splat_budget = UINT32_MAX;
+			request.node_budget = residency.node_count();
+			request.page_splats = 0;
+			request.crossfade = false;
+			request.fade_frames = 0;
+			const auto cut = history.select(*data.ptr(), request);
+			for (uint32_t i = 0; cut.status == gs_hlod_runtime::CutHistory::COMPLETE && i < cut.selected_count; ++i) { add(history.selected_node(i)); }
+			history.invalidate();
+		}
+	}
+	return pages;
+}
+
+void HlodNodeStreamer::get_base_pages(uint64_t &r_views, uint64_t &r_world) const {
+	LocalVector<uint32_t> nodes;
+	r_views = active ? collect_base(&views, nodes) : 0u;
+	r_world = active ? collect_base(nullptr, nodes) : 0u;
+}
+
+bool HlodNodeStreamer::follow_views(const HlodNodeStreamer &p_drawing) {
+	if (!active || collect_base(nullptr, base_nodes) <= cfg.atlas_pages) { return active; }
+	return collect_base(&p_drawing.views, base_nodes) <= cfg.atlas_pages;
+}
+
+bool HlodNodeStreamer::is_base_resident() const {
+	if (!active || data.is_null() || data->nodes.is_empty()) { return false; }
+	for (uint32_t node : base_nodes) {
+		if (residency.state(node) != NodeResidency::RESIDENT) { return false; }
+	}
+	return !base_nodes.is_empty() || data->is_stale(0) || residency.state(0) == NodeResidency::RESIDENT; // Edited, and no view sees it: nothing to wait for.
+}
+
+bool HlodNodeStreamer::base_failed() const {
+	for (uint32_t node : base_nodes) {
+		if (residency.permanently_failed(node)) { return true; }
+	}
+	return base_nodes.is_empty() && residency.root_permanently_failed();
 }
 
 bool HlodNodeStreamer::poll_root(RenderingDevice *p_device, const Buffers &p_buffers, bool p_new_frame) {
 	if (!active || data.is_null() || data->nodes.is_empty()) { return false; }
-	if (residency.state(0) == NodeResidency::RESIDENT) { return true; }
-	// The root alone, as a view's bootstrap demands it: nothing draws until it is resident, so it is served first.
-	gs_hlod_runtime::DesiredRecord root;
-	root.instance_key = 1;
-	root.node = 0;
-	root.keep = false;
-	root.transition.priority = std::numeric_limits<float>::infinity();
+	if (is_base_resident()) { return true; }
+	// The base alone, as a view's bootstrap demands it: nothing draws until it is resident, so it is served first.
+	LocalVector<gs_hlod_runtime::DesiredRecord> base;
+	for (uint32_t i = 0; i < MAX(base_nodes.size(), 1u); ++i) {
+		const uint32_t n = base_nodes.is_empty() ? 0u : base_nodes[i];
+		if (residency.state(n) == NodeResidency::RESIDENT) { continue; }
+		gs_hlod_runtime::DesiredRecord record;
+		record.instance_key = 1;
+		record.node = n;
+		record.transition = { UINT32_MAX, n, 0, 1, gs_hlod_runtime::TRANSITION_ROOT, std::numeric_limits<float>::infinity() };
+		base.push_back(record);
+	}
 	if (p_new_frame) {
 		begin_frame(p_device, &p_buffers);
 	} else {
 		frame_written_bytes = 0; // A continuation of the frame (prime_root_now): a fresh upload slice, the same frame and ages.
 	}
-	update(p_device, p_buffers, &root, 1u, nullptr, 0u, 0u);
+	update(p_device, p_buffers, base.ptr(), base.size(), nullptr, 0u, 0u);
 	collect_finished_tasks(false); // Reaps completed jobs only; never waits.
-	return is_root_resident();
+	return is_base_resident();
 }
 
 bool HlodNodeStreamer::prime_root_now(RenderingDevice *p_device, const Buffers &p_buffers, uint64_t p_max_usec) {
 	const uint64_t start = OS::get_singleton()->get_ticks_usec();
 	for (bool first = true;; first = false) {
 		if (poll_root(p_device, p_buffers, first)) { return true; }
-		if (!active || residency.root_permanently_failed()) { return false; }
+		if (!active || base_failed()) { return false; }
 		if (OS::get_singleton()->get_ticks_usec() - start >= p_max_usec) { break; }
 		collect_finished_tasks(true); // The root's job finishes before the next poll uploads it.
 	}
-	return is_root_resident();
+	return is_base_resident();
 }
 
 bool HlodNodeStreamer::register_view(uint64_t p_view_key, const gs_hlod_runtime::CutRequest &p_request) {

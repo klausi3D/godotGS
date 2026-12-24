@@ -47,15 +47,9 @@ macro in `register_types.cpp` and gives a one-line purpose summary.
 
 | Class | Description | Registration |
 |-------|-------------|-------------|
-| **GaussianSplatting::GaussianAnimationStateMachine** | State machine resource for per-splat keyframe animation of position, color, opacity, scale, and rotation. CPU-sampled only; the renderer does not read it (see [Animation](../features/animation.md)). | `GDREGISTER_CLASS(GaussianSplatting::GaussianAnimationStateMachine)` |
+| **GaussianSplatting::GaussianAnimationStateMachine** | Deprecated. State machine resource for per-splat keyframe animation of position, color, opacity, scale, and rotation. CPU-sampled only; the renderer does not read it (see [Animation](../features/animation.md)). | `GDREGISTER_CLASS(GaussianSplatting::GaussianAnimationStateMachine)` |
 | **GaussianSplatting::GaussianSceneSerializer** | Binary scene serializer using a chunked file format (magic `GSCF`) for saving and loading full Gaussian scenes with animation data. | `GDREGISTER_CLASS(GaussianSplatting::GaussianSceneSerializer)` |
 | **GaussianSplatting::GaussianIncrementalSaver** | Tracks per-splat changes and writes incremental delta files to avoid full scene re-serialization during editing sessions. | `GDREGISTER_CLASS(GaussianSplatting::GaussianIncrementalSaver)` |
-
-## Asset Management (v0.7.0)
-
-| Class | Description | Registration |
-|-------|-------------|-------------|
-| **AssetDependencyManager** | Tracks inter-asset dependencies using collision-resistant hashing, enabling dependency-aware loading, cache invalidation, and hot-reload workflows. | `GDREGISTER_CLASS(AssetDependencyManager)` |
 
 ---
 

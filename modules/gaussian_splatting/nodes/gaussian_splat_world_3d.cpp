@@ -5,10 +5,12 @@
 
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gs_project_settings.h"
+#include "../core/gs_world_transform_bake.h"
 #include "../core/quality_tier_config.h"
 #include "../lod/hlod_auto_route.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/gs_wind_bounds.h"
+#include "../renderer/hlod_node_pack.h"
 #include "../renderer/hlod_world_placement.h"
 #include "../renderer/quantization_config.h"
 #include "../logger/gs_logger.h"
@@ -17,6 +19,7 @@
 
 #include "core/config/project_settings.h"
 #include "core/io/file_access.h"
+#include "core/io/resource_loader.h"
 #include "core/math/math_funcs.h"
 #include "core/templates/hash_map.h"
 // #862: the world-resource resubmit is posted to the MAIN message queue
@@ -27,6 +30,7 @@
 #include "scene/3d/camera_3d.h"
 #include "scene/main/viewport.h"
 #include "servers/rendering/renderer_rd/storage_rd/gaussian_splat_storage.h"
+#include "servers/rendering/rendering_server_default.h"
 #include "servers/rendering_server.h"
 
 namespace {
@@ -277,6 +281,8 @@ void GaussianSplatWorld3D::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_opacity"), &GaussianSplatWorld3D::get_opacity);
     ClassDB::bind_method(D_METHOD("apply_world"), &GaussianSplatWorld3D::apply_world);
     ClassDB::bind_method(D_METHOD("clear_world"), &GaussianSplatWorld3D::clear_world);
+    ClassDB::bind_method(D_METHOD("bake_transform", "path"), &GaussianSplatWorld3D::bake_transform, DEFVAL(String()));
+    ClassDB::bind_static_method("GaussianSplatWorld3D", D_METHOD("create_transformed_world", "world", "transform", "path"), &GaussianSplatWorld3D::_create_transformed_world_bind, DEFVAL(String()));
     ClassDB::bind_method(D_METHOD("create_island_nodes", "parent"), &GaussianSplatWorld3D::create_island_nodes, DEFVAL(Variant()));
     ClassDB::bind_method(D_METHOD("get_island_names"), &GaussianSplatWorld3D::get_island_names);
     ClassDB::bind_method(D_METHOD("get_island_errors"), &GaussianSplatWorld3D::get_island_errors);
@@ -324,12 +330,14 @@ void GaussianSplatWorld3D::_notification(int p_what) {
             // One-route PR-8: the HLOD route places the world by this node's transform, so it follows every change
             // (NOTIFICATION_TRANSFORM_CHANGED below).
             set_notify_transform(true);
+            drawn_pose.set(get_global_transform());
             // PR-11a-3c3 review K-M2: an admission decided at the first RenderingDevice frame (after the submission) updates
             // the editor's configuration warning; only the editor shows them.
             if (Engine::get_singleton()->is_editor_hint()) { set_process_internal(true); }
             if (RenderingServer *rs = RS::get_singleton()) {
                 const Callable callback = callable_mp(this, &GaussianSplatWorld3D::_on_frame_pre_draw);
                 if (!rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->connect(SNAME("frame_pre_draw"), callback); }
+                GaussianSplatSceneDirector::keep_publication_last();
             }
             // NOTIFICATION_READY only fires once per node lifetime, so a node
             // that is removed and re-added (reparenting is exit+enter) never
@@ -382,6 +390,11 @@ void GaussianSplatWorld3D::_notification(int p_what) {
                 if (rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->disconnect(SNAME("frame_pre_draw"), callback); }
             }
             _unregister_shared_renderer();
+            if (waiting_for_world_slot) {
+                // Back in the tree, perhaps in another World3D, it asks again like a world that was drawn.
+                waiting_for_world_slot = false;
+                was_world_submission_active = true;
+            }
             _release_gaussian_base();
             if (render_instance.is_valid()) {
                 RS::get_singleton()->free(render_instance);
@@ -485,6 +498,9 @@ void GaussianSplatWorld3D::_notification(int p_what) {
             _on_global_transform_changed();
         } break;
         case NOTIFICATION_VISIBILITY_CHANGED: {
+            if (SceneTree::is_fti_enabled() && is_inside_world() && is_visible_in_tree()) {
+                _push_drawn_transform(get_global_transform()); // Hidden nodes get no interpolated poses.
+            }
             _update_render_instance();
             // #1719: the render instance alone does not hide the world: the renderer it shares with visible node instances
             // still draws. The HLOD route reads the world's own flag from its submission. Updated in place, like
@@ -493,6 +509,7 @@ void GaussianSplatWorld3D::_notification(int p_what) {
             if (GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton()) {
                 director->set_world_submission_visible(get_instance_id(), is_visible_in_tree());
             }
+            if (waiting_for_world_slot && is_visible_in_tree()) { callable_mp(this, &GaussianSplatWorld3D::_warn_waiting_for_world_slot).call_deferred(); }
         } break;
         case NOTIFICATION_PROCESS: {
             _notification_process();
@@ -555,6 +572,11 @@ void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
     // long as this resource is the assigned one.
     if (world != p_world) {
         _set_world_resource_changed_connection(world, false);
+        hlod_transform_warned = false;
+        hlod_auto_route_warned_reason = String();
+        hlod_route_problem_warned = gs_hlod_world_route_check::Problem::NONE;
+        paged_fallback_warned_reason = String();
+        paged_fallback_failed_reason = String();
     }
     world = p_world;
     _set_world_resource_changed_connection(world, true);
@@ -562,6 +584,7 @@ void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
     if (is_inside_tree()) {
         apply_world();
     }
+    update_configuration_warnings(); // The new world's format; a cleared world submits nothing that would update them.
 }
 
 void GaussianSplatWorld3D::_set_world_resource_changed_connection(const Ref<GaussianSplatWorld> &p_world, bool p_connect) {
@@ -708,30 +731,30 @@ void GaussianSplatWorld3D::set_wind_mode(WindMode p_mode) {
     ERR_FAIL_COND(p_mode < WIND_MODE_AUTO || p_mode > WIND_MODE_OFF);
     if (wind_mode == p_mode) { return; }
     wind_mode = p_mode;
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::set_wind_intensity(float p_intensity) {
     const float intensity = MAX(0.0f, p_intensity);
     if (Math::is_equal_approx(wind_intensity, intensity)) { return; }
     wind_intensity = intensity;
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::set_effectors_enabled(bool p_enabled) {
     if (effectors_enabled == p_enabled) { return; }
     effectors_enabled = p_enabled;
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::set_lod_bias(float p_bias) {
     lod_bias = CLAMP(p_bias, gs::GS_LOD_BIAS_MIN, gs::GS_LOD_BIAS_MAX);
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::set_max_render_distance(float p_distance) {
     max_render_distance = MAX(0.0f, p_distance);
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::set_max_splat_count(int p_count) {
@@ -741,17 +764,17 @@ void GaussianSplatWorld3D::set_max_splat_count(int p_count) {
 
 void GaussianSplatWorld3D::set_use_frustum_culling(bool p_enabled) {
     use_frustum_culling = p_enabled;
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::set_async_upload_enabled(bool p_enabled) {
     async_upload_enabled = p_enabled;
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::set_opacity(float p_opacity) {
     opacity = CLAMP(p_opacity, 0.0f, 8.0f);
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 void GaussianSplatWorld3D::apply_world() {
@@ -775,6 +798,10 @@ void GaussianSplatWorld3D::clear_world() {
     // deliberate "stop showing a world" call and must NOT be auto-resumed on
     // the next NOTIFICATION_ENTER_TREE.
     was_world_submission_active = false;
+    if (waiting_for_world_slot) {
+        waiting_for_world_slot = false;
+        update_configuration_warnings();
+    }
     // One-route PR-6: the auto-tree candidate (a whole baked copy of the payload) is not kept for a world no longer shown.
     hlod_auto_tree_world.unref();
     hlod_auto_tree_key = gs_hlod_resident_auto_tree::SourceKey();
@@ -785,7 +812,103 @@ void GaussianSplatWorld3D::clear_world() {
     _update_render_instance();
 }
 
+Ref<GaussianSplatWorld> GaussianSplatWorld3D::create_transformed_world(const Ref<GaussianSplatWorld> &p_world, const Transform3D &p_transform, const String &p_path, bool p_load) {
+    const auto refuse = [&](const String &p_reason) {
+        ERR_PRINT(vformat("[GaussianSplatWorld3D] The transform could not be baked into '%s': %s.",
+                p_world.is_valid() ? p_world->get_path() : String(), p_reason));
+        return Ref<GaussianSplatWorld>();
+    };
+    if (!p_path.is_empty()) {
+        if (p_path.get_extension().to_lower() != "gsplatworld") {
+            return refuse(vformat("'%s' is not a .gsplatworld path", p_path));
+        }
+        // Not only the same path: an imported or paged world reads its splats from a file while this writes.
+        if (FileAccess::exists(p_path)) {
+            return refuse(vformat("'%s' exists already; choose a new file, the original world is kept", p_path));
+        }
+    }
+    String reason;
+    Ref<GaussianSplatWorld> baked;
+    const uint64_t budget = gs::settings::get_hlod_paged_materialize_ram_budget_bytes(ProjectSettings::get_singleton());
+    const bool memory_first = p_path.is_empty() || gs_world_transform_bake::bakes_in_memory(p_world, budget);
+    // With a file there are two ways, and one may work where the other does not: in memory no splat may be non-finite, and the
+    // disk may lack the room for the temporary files.
+    bool try_other_way = false;
+    const auto bake = [&](bool p_in_memory, String &r_reason) {
+        if (!p_in_memory) {
+            return gs_world_transform_bake::bake_to_file(p_world, p_transform, p_path, r_reason, &try_other_way);
+        }
+        const Ref<GaussianSplatWorld> world_in_memory = gs_world_transform_bake::bake(p_world, p_transform, budget, r_reason, &try_other_way);
+        return world_in_memory.is_null() || p_path.is_empty() || gs_world_transform_bake::save_new_file(world_in_memory, p_path, r_reason)
+                ? world_in_memory
+                : Ref<GaussianSplatWorld>();
+    };
+    baked = bake(memory_first, reason);
+    if (baked.is_null() && try_other_way && !p_path.is_empty()) {
+        print_line(vformat("[GaussianSplatWorld3D] The transform could not be baked %s: %s. Trying it %s, which takes its own time.",
+                memory_first ? "in memory" : "on the disk", reason, memory_first ? "on the disk" : "in memory"));
+        String other_reason;
+        baked = bake(!memory_first, other_reason);
+        reason = vformat("%s: %s; %s: %s", memory_first ? "in memory" : "on the disk", reason, memory_first ? "on the disk" : "in memory", other_reason);
+    }
+    if (baked.is_null()) {
+        return refuse(reason);
+    }
+    if (p_path.is_empty()) {
+        return baked;
+    }
+    if (!p_load) {
+        return baked;
+    }
+    baked = ResourceLoader::load(p_path, "GaussianSplatWorld", ResourceFormatLoader::CACHE_MODE_REPLACE);
+    return baked.is_valid() ? baked : refuse(vformat("'%s' was written but does not load", p_path));
+}
+
+Error GaussianSplatWorld3D::bake_transform(const String &p_path) {
+    ERR_FAIL_COND_V_MSG(world.is_null(), ERR_UNCONFIGURED, "GaussianSplatWorld3D.bake_transform(): the node has no world.");
+    const bool in_tree = is_inside_tree();
+    const Transform3D transform = in_tree ? get_global_transform() : get_transform();
+    const Ref<GaussianSplatWorld> baked = create_transformed_world(world, transform, p_path);
+    if (baked.is_null()) {
+        return FAILED;
+    }
+    // The children stay where they are, island nodes included.
+    LocalVector<Node3D *> children;
+    LocalVector<Transform3D> placements;
+    for (int i = 0; i < get_child_count(); ++i) {
+        Node3D *child = Object::cast_to<Node3D>(get_child(i));
+        if (child && !child->is_set_as_top_level()) {
+            children.push_back(child);
+            placements.push_back(transform * child->get_transform());
+        }
+    }
+    if (in_tree) {
+        set_global_transform(Transform3D());
+    } else {
+        set_transform(Transform3D());
+    }
+    for (uint32_t i = 0; i < children.size(); ++i) {
+        children[i]->set_transform(placements[i]);
+    }
+    // The jump is no motion: with physics interpolation the node would otherwise glide from its old transform to the identity,
+    // and the baked splats with it.
+    if (in_tree) {
+        reset_physics_interpolation();
+    }
+    // After the transform, so the new world is submitted once and in its place.
+    set_world(baked);
+    return OK;
+}
+
 void GaussianSplatWorld3D::_ensure_renderer() {
+    if (renderer.is_valid() && is_inside_world() && get_world_3d()->get_scenario() != renderer_scenario) {
+        // Moved to another World3D, which has a renderer of its own. The old one would draw the old World3D's world here.
+        _release_gaussian_base(); // It holds the renderer, too.
+        renderer.unref();
+        if (GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton()) {
+            director->try_prune_world_if_unused(renderer_scenario);
+        }
+    }
     _ensure_gaussian_base();
 
     // Cache the scenario for PREDELETE. get_world_3d() typically returns null
@@ -801,6 +924,7 @@ void GaussianSplatWorld3D::_ensure_renderer() {
         GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
         if (director) {
             renderer = director->get_shared_renderer(resolved_world.ptr());
+            renderer_scenario = last_known_scenario;
         }
     }
 
@@ -842,7 +966,8 @@ Dictionary GaussianSplatWorld3D::_build_desired_renderer_overrides() const {
             "rendering/gaussian_splatting/streaming/predictive_prefetch_enabled", true);
     float base_prefetch = ps->get_setting(
             "rendering/gaussian_splatting/streaming/prefetch_lookahead_distance", 10.0f);
-    float max_distance = max_render_distance;
+    // The chunk route's prefetch keeps the old default: 0 (no limit, the default since #1815) means 1,000 m here.
+    float max_distance = max_render_distance > 0.0f ? max_render_distance : GaussianSplatRenderer::kChunkRouteDefaultLoadDistance;
     float computed_prefetch = max_distance > 0.0f ? max_distance * tier_config.load_ahead_factor : base_prefetch;
     streaming_overrides[StringName("prefetch_lookahead_distance")] = (double)MAX(0.0f, computed_prefetch);
 
@@ -865,6 +990,26 @@ Dictionary GaussianSplatWorld3D::_build_desired_renderer_overrides() const {
     return overrides;
 }
 
+// The world stays installed (#1817). Submitting it again would build a new snapshot, and the renderer would take that for another
+// world: it releases and uploads everything, and the shadow is missing until that is done.
+void GaussianSplatWorld3D::_settings_changed() {
+    GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    if (!is_inside_tree() || world.is_null() || !director) { return; }
+    GaussianSplatSceneDirector::WorldSettings settings;
+    settings.renderer_overrides = _build_desired_renderer_overrides();
+    settings.hlod_tau_px = hlod_tau_px;
+    settings.wind_intensity = wind_intensity;
+    settings.wind_mode = _world_row_wind_mode(wind_mode);
+    settings.scene_effectors_enabled = effectors_enabled;
+    const bool asked = bool(settings.renderer_overrides["lod_enabled"]) == asked_lod_enabled &&
+            int64_t(settings.renderer_overrides["max_splats"]) == asked_max_splats;
+    if (asked && director->update_world_submission_settings(get_instance_id(), settings)) {
+        RenderingServerDefault::redraw_request(); // Not a RenderingServer command: the editor would not draw the change.
+    } else {
+        _resubmit_world_submission_if_registered();
+    }
+}
+
 bool GaussianSplatWorld3D::_resubmit_world_submission_if_registered() {
     if (!is_inside_tree() || world.is_null()) {
         return false;
@@ -878,7 +1023,7 @@ bool GaussianSplatWorld3D::_resubmit_world_submission_if_registered() {
     // Keyed on THIS node's instance id, so a resource shared by several world
     // nodes fans `changed` out to all of them and each one re-registers only its
     // own submission. A peer that lost scenario arbitration holds no record and
-    // stops here; the owner's re-registration goes straight through
+    // stops here: it reads the resource again when it is its turn (_on_world_slot_free()). The owner's re-registration goes straight through
     // submit_world_submission() as a same-owner overwrite
     // (../core/gaussian_splat_scene_director.cpp:2391-2401) -- never a
     // release-then-resubmit, so the scenario slot is not surrendered for a peer
@@ -943,12 +1088,37 @@ void GaussianSplatWorld3D::_apply_world_internal() {
         GS_LOG_RENDERER_DEBUG("[GSWORLD-DBG] _apply_world_internal: _update_render_instance done");
     }
 
-    if (!warned_non_identity_transform && has_non_identity_transform && !hlod_world_placed) {
+    if (!warned_non_identity_transform && has_non_identity_transform && !hlod_world_placed && !hlod_transform_warned) {
         warned_non_identity_transform = true;
         GS_LOG_WARN_DEFAULT("GaussianSplatWorld3D: non-identity transform detected. Only the HLOD route places a world by its node "
                             "transform (rigid, positive uniform scale); this world is not on it (render stat hlod_reason), so its "
                             "splats draw at their authored world-space positions.");
     }
+}
+
+String GaussianSplatWorld3D::_paged_memory_problem() const {
+    if (world.is_null() || !world->has_hlod_paged_source()) {
+        return String(); // A paged world that was loaded into memory is not paged any more.
+    }
+    ProjectSettings *ps = ProjectSettings::get_singleton();
+    const bool placed = !is_inside_tree() || gs_hlod_world_placement::transform_supported(get_global_transform());
+    if (placed && gs::settings::get_hlod_runtime_cut_enabled(ps)) {
+        return String();
+    }
+    uint64_t needed = 0;
+    const uint64_t budget = gs::settings::get_hlod_paged_materialize_ram_budget_bytes(ps);
+    if (!world->get_paged_materialize_peak_bytes(needed) || needed <= budget) {
+        return String();
+    }
+    // Only what works. Raising the limit would show such a world, but without its transform.
+    return vformat("This paged world draws nothing: %s, and without that route all its splats have to fit into memory. They need %d MiB, and "
+                   "rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb allows %d MiB. %s",
+            placed ? "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled is off"
+                   : "the HLOD route cannot place the non-uniform scale, shear or reflection of this node's transform",
+            int64_t(needed >> 20), int64_t(budget >> 20),
+            placed ? "Turn the setting on. A world imported as Streamable Copy would draw, but it disappears next to a visible splat object."
+                   : "Bake the transform into the world: 'Bake Transform Into World...' in the inspector, or GaussianSplatWorld3D.bake_transform() "
+                     "with a path for the new file. For a world of this size that takes minutes and disk space, not memory.");
 }
 
 const char *GaussianSplatWorld3D::_hlod_auto_route_refusal() const {
@@ -1092,8 +1262,42 @@ void GaussianSplatWorld3D::_check_hlod_auto_tree_source() {
 }
 
 void GaussianSplatWorld3D::_on_frame_pre_draw() {
+    if (drawn_pose.outdated()) { _push_drawn_transform(get_global_transform()); }
     _check_hlod_auto_tree_source();
     _update_deformation_visibility_margin();
+}
+
+// Everything is read again now: the world resource, the visibility and the transform may have changed during the wait.
+void GaussianSplatWorld3D::_on_world_slot_free() {
+    const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    // Drawn already: the renderer was busy when it submitted something new.
+    if (is_inside_tree() && (waiting_for_world_slot || (director && director->get_world_submission(get_instance_id())))) { _apply_world_internal(); }
+}
+
+// It was hidden and made way for a visible world.
+void GaussianSplatWorld3D::_on_world_slot_lost() {
+    const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    if (!director || !director->is_world_waiting(get_instance_id())) { return; }
+    waiting_for_world_slot = true;
+    hlod_world_placed = false;
+    _refresh_render_instance_placement();
+    update_configuration_warnings();
+}
+
+// At the end of the frame's messages, so that the order in which a script shows one world and hides or frees another does not
+// matter. A hidden world waits in silence: that is how a level is loaded ahead.
+void GaussianSplatWorld3D::_warn_waiting_for_world_slot() {
+    const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    if (!waiting_for_world_slot || warned_waiting_for_world_slot || !is_inside_tree() || !is_visible_in_tree() || !director) { return; }
+    GaussianSplatSceneDirector::WorldSubmission drawn;
+    const Node *other = director->get_world_submission_for_scenario(get_world_3d()->get_scenario(), &drawn) && drawn.visible ?
+            ObjectDB::get_instance<Node>(drawn.owner_id) : nullptr;
+    if (!other || other == this) { return; }
+    warned_waiting_for_world_slot = true;
+    WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' is not drawn yet: a World3D draws one splat world at a time, and '%s' came first. "
+                       "'%s' is drawn as soon as that one is hidden, freed, leaves the tree or calls clear_world(); several waiting worlds "
+                       "take turns in the order they came. To draw two worlds at once, put one into a SubViewport with its own World3D.",
+            String(get_path()), other->is_inside_tree() ? String(other->get_path()) : String("another world"), get_name()));
 }
 
 void GaussianSplatWorld3D::_register_shared_renderer() {
@@ -1143,9 +1347,11 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             ++gs_hlod_world_placement::transform_refusals();
         }
         if (!fallback_reason.is_empty()) {
-            if (!demoted) { // A demotion printed its own warning.
-            WARN_PRINT_ONCE(vformat("[GaussianSplatWorld3D] V4 paged world cannot use the HLOD route (%s); loading its payload into memory "
-                                    "and using the resident route (the memory of a v3 load).", fallback_reason));
+            if (!demoted && fallback_reason != paged_fallback_warned_reason) { // A demotion printed its own warning; a transform has a second one below, with the remedy.
+                paged_fallback_warned_reason = fallback_reason;
+                WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s': this V4 paged world cannot use the HLOD route (%s), so all its splats are "
+                                   "loaded into memory.",
+                        String(get_path()), fallback_reason));
             }
             String materialize_reason;
             // MF-1 (ADR beyond-VRAM I-8): never beyond the explicit RAM budget. Over it the world stays paged and draws no
@@ -1163,11 +1369,15 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
                 const bool over_budget = materialize_reason == "hlod_paged_materialize_over_ram_budget";
                 uint64_t peak = 0;
                 world->get_paged_materialize_peak_bytes(peak);
-                ERR_PRINT(vformat("[GaussianSplatWorld3D] Paged-world fallback failed (%s): %s%s", fallback_reason, materialize_reason,
-                        over_budget ? vformat(" (peak %d MiB, rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb %d MiB); "
-                                              "the world draws no splats until the setup changes and apply_world() runs, or the budget is raised",
-                                              int64_t(peak >> 20), int64_t(budget >> 20))
-                                    : String()));
+                // Once per world and cause: a moving node submits its world again and again.
+                if (paged_fallback_failed_reason != materialize_reason) {
+                    paged_fallback_failed_reason = materialize_reason;
+                    ERR_PRINT(vformat("[GaussianSplatWorld3D] '%s': Paged-world fallback failed (%s): %s%s", String(get_path()), fallback_reason, materialize_reason,
+                            over_budget ? vformat(" (peak %d MiB, rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb %d MiB); the "
+                                                  "world draws no splats. The node's warning in the scene tree says what to do",
+                                                  int64_t(peak >> 20), int64_t(budget >> 20))
+                                        : String()));
+                }
                 submission.hlod_reason = over_budget ? materialize_reason : String("hlod_paged_materialize_failed");
                 paged_fallback_refused = over_budget;
             } else {
@@ -1175,7 +1385,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             }
         }
     }
-    const Transform3D world_transform = get_global_transform();
+    const Transform3D world_transform = get_global_transform(); // The route follows the node's own pose, never one between two ticks.
     bool rigid_transform = gs_hlod_world_placement::transform_supported(world_transform);
 #ifdef TESTS_ENABLED
     // PR-8 base-behaviour switch (route-neutral red proof): the pre-PR-8 predicate, identity only. A placed world then
@@ -1194,6 +1404,9 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     } else {
         hlod_auto_tree_world.unref(); // Kept key: returning to C2b with the same source bakes again.
     }
+    // A small world without a tree that would get one if its transform could be placed: plan_world() below sees no tree and
+    // names nothing.
+    const bool transform_keeps_tree_off = !rigid_transform && _hlod_auto_tree_wanted(true);
     if (auto_tree_refusal != gs_hlod_resident_auto_tree::Refusal::NONE && submission.hlod_reason.is_empty()) {
         submission.hlod_reason = gs_hlod_resident_auto_tree::refusal_reason(auto_tree_refusal);
     }
@@ -1210,17 +1423,25 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     route_inputs.has_hlod_tree = route_world->has_hlod_tree();
     route_inputs.resident_payload = route_world->has_resident_gaussian_data();
     route_inputs.paged = route_world->has_hlod_paged_source();
+    route_inputs.file_backed = route_world->has_chunk_payload_source() && !route_world->has_resident_gaussian_data();
     route_inputs.rigid_transform = rigid_transform;
-    submission.transform = world_transform;
+    submission.transform = _get_drawn_transform();
     route_inputs.route_policy_streaming = route_policy_streaming;
     route_inputs.domain_refusal = _hlod_auto_route_refusal();
     route_inputs.demoted = !hlod_auto_route_demoted_cause.is_empty();
-    const gs_hlod_auto_route::WorldPlan route_plan = gs_hlod_auto_route::plan_world(route_inputs);
+    gs_hlod_auto_route::WorldPlan route_plan = gs_hlod_auto_route::plan_world(route_inputs);
+    if (transform_keeps_tree_off) {
+        route_plan.reason = "hlod_world_transform_unsupported";
+    }
     if (route_plan.reason == "hlod_world_transform_unsupported") {
         ++gs_hlod_world_placement::transform_refusals(); // The counted refusal (render stat hlod_world_transform_refusals_total).
     }
     if (route_plan.reason == gs_hlod_auto_route::FILE_BACKED_TREE_REASON) {
         ++gs_hlod_auto_route::file_backed_tree_refusals(); // The counted refusal (render stat hlod_file_backed_tree_refusals_total).
+    }
+    const bool file_backed_without_tree = route_plan.reason == gs_hlod_auto_route::FILE_BACKED_WORLD_REASON;
+    if (file_backed_without_tree) {
+        ++gs_hlod_auto_route::file_backed_world_refusals(); // Warned below by its cause (gs_hlod_world_route_check).
     }
     if (submission.hlod_reason.is_empty()) {
         submission.hlod_reason = route_inputs.demoted
@@ -1237,18 +1458,8 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         if (snapshot_error != OK) {
             submission.hlod_snapshot.unref();
         }
-        // The quantized route refuses a tree with mixed DC encodings (hlod_quantized_mixed_dc_node), and a paged world has
-        // no other payload: known now, so demote now instead of drawing nothing first. The demotion resubmits.
-        if (submission.hlod_snapshot.is_valid() && g_quantization_config.per_chunk_quantization && !submission.hlod_snapshot->quantized_eligible) {
-            submission.hlod_snapshot.unref();
-            if (_mark_hlod_auto_route_demoted("quantized_mixed_dc_node")) {
-                _register_shared_renderer();
-                return;
-            }
-            if (world->has_hlod_paged_source()) {
-                // MF-1: the demotion was refused over the RAM budget (warned there); a paged world has no other payload.
-                submission.hlod_reason = "hlod_paged_materialize_over_ram_budget";
-            }
+        if (submission.hlod_snapshot.is_valid()) {
+            gs_hlod_pack::admit_mixed_dc(**submission.hlod_snapshot); // N5: nodes that mix DC encodings pack quantized too.
         }
     }
     if (route_world != world && submission.hlod_snapshot.is_null()) {
@@ -1258,28 +1469,59 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         _register_shared_renderer();
         return;
     }
+    // The transform is the one cause the user removes on this node, so it has a text of its own, for every kind of world.
+    const bool transform_problem = route_inputs.cut_enabled && !rigid_transform;
+    if (transform_problem && !hlod_transform_warned) {
+        WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' (%s): %s", String(get_path()),
+                paged_fallback_refused ? submission.hlod_reason : String("hlod_world_transform_unsupported"),
+                paged_fallback_refused ? _paged_memory_problem() : gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::TRANSFORM)));
+    }
+    hlod_transform_warned = hlod_transform_warned || transform_problem; // Once per world: an animation may pass through such transforms.
+    // The node and the file: a node may get another world, and several nodes may show one.
+    const auto named = [&]() {
+        return world->get_path().is_empty() ? String(get_path()) : vformat("%s, %s", String(get_path()), world->get_path());
+    };
+    // True if the import, or another node with this world, already said in the log why the world is in the old format. Reads a
+    // file, so only a due warning asks.
+    gs_hlod_world_route_check::ImportNote import_note;
+    const auto import_refusal_logged = [&]() {
+        import_note = gs_hlod_world_route_check::import_note(**world);
+        return !import_note.refusal.is_empty() && !gs_hlod_world_route_check::first_log_of_import_refusal(world->get_path(), import_note.refusal);
+    };
     // A world the automatic route concerns but that does not take it says so once per cause (the paged fallback above
     // printed its own warning; an auto-tree refusal warned in _refuse_hlod_auto_tree()). The reason is also the render
     // stat hlod_reason.
     if (submission.hlod_snapshot.is_null() && !submission.hlod_reason.is_empty() && !submission.hlod_reason.begins_with("hlod_paged_") &&
+            submission.hlod_reason != "hlod_world_transform_unsupported" && !file_backed_without_tree &&
             !submission.hlod_reason.begins_with("hlod_auto_tree_") &&
             !submission.hlod_reason.begins_with(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX) &&
             submission.hlod_reason != hlod_auto_route_warned_reason) {
         hlod_auto_route_warned_reason = submission.hlod_reason;
         if (submission.hlod_reason == gs_hlod_auto_route::FILE_BACKED_TREE_REASON) {
-            // N1 (#1549, #1503): a tree over a file-backed payload is what the editor importer writes for a streamable
-            // source, so this is the large world most projects have. Name the way onto the route, not only the refusal.
-            WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' has an HLOD tree over a file-backed payload (%s), which the HLOD route "
-                               "cannot read; it draws on the %s route without HLOD level of detail. Save the world as a paged "
-                               "package (version 4, GaussianSplatWorld.save_hlod_paged()) and assign that file to take the "
-                               "HLOD route; see docs/features/large-worlds.md.",
-                    String(get_path()), submission.hlod_reason, route_policy_streaming ? "chunk-streaming" : "resident"));
+            // N1 (#1549, #1503): a tree over a file-backed payload is what the importer wrote by default up to format version 7,
+            // so a game exported before then has it. Name the way onto the route, not only the refusal.
+            if (!import_refusal_logged()) {
+                WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' (%s): %s It draws on the %s route until then; see docs/features/large-worlds.md.",
+                        named(), submission.hlod_reason,
+                        gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::FILE_BACKED_TREE, import_note),
+                        route_policy_streaming ? "chunk-streaming" : "resident"));
+            }
         } else {
             WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' has an HLOD tree but does not take the HLOD route (%s); it draws on the %s route. "
                                "Set rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled = false to silence this.",
                     String(get_path()), submission.hlod_reason, route_policy_streaming ? "chunk-streaming" : "resident"));
         }
     }
+    // The same for a file-backed world without a tree, which the block above leaves to this one, and for an animated payload,
+    // which the plan does not name.
+    const gs_hlod_world_route_check::Problem route_problem = route_inputs.cut_enabled && submission.hlod_snapshot.is_null()
+            ? gs_hlod_world_route_check::find(**world)
+            : gs_hlod_world_route_check::Problem::NONE;
+    if (route_problem != hlod_route_problem_warned && (route_problem == gs_hlod_world_route_check::Problem::ANIMATED_PAYLOAD ||
+            (route_problem == gs_hlod_world_route_check::Problem::FILE_BACKED_NO_TREE && !import_refusal_logged()))) {
+        WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s': %s", named(), gs_hlod_world_route_check::describe(route_problem, import_note)));
+    }
+    hlod_route_problem_warned = route_problem;
     const Ref<GaussianData> low_pass_payload = world->get_gaussian_data();
     submission.has_merged_levels = low_pass_world_answer.resolve(world->get_instance_id(),
             low_pass_payload.is_valid() ? low_pass_payload->get_instance_id() : ObjectID(), route_world->get_hlod_tree());
@@ -1296,6 +1538,8 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             ? GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT
             : GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING;
     submission.desired_renderer_overrides = _build_desired_renderer_overrides();
+    asked_lod_enabled = submission.desired_renderer_overrides["lod_enabled"];
+    asked_max_splats = submission.desired_renderer_overrides["max_splats"];
     // Every submission is a new generation, with or without a snapshot: a request still in flight for the previous one
     // is stale from here on.
     ++hlod_auto_route_submission_generation;
@@ -1303,20 +1547,25 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         submission.hlod_demotion_callback = callable_mp(this, &GaussianSplatWorld3D::_on_hlod_auto_route_demoted)
                 .bind(hlod_auto_route_submission_generation);
     }
+    submission.slot_free_callback = callable_mp(this, &GaussianSplatWorld3D::_on_world_slot_free);
+    submission.slot_lost_callback = callable_mp(this, &GaussianSplatWorld3D::_on_world_slot_lost);
     // What a later move needs to know (_on_global_transform_changed): whether this submission places the world, and
     // whether its transform could be placed at all.
     hlod_world_placed = submission.hlod_snapshot.is_valid();
     submitted_transform_supported = route_inputs.rigid_transform;
     if (!director->submit_world_submission(submission)) {
-        hlod_world_placed = false;
+        // Refused, but what this node submitted before can still be drawn: it goes on following the node.
+        GaussianSplatSceneDirector::WorldSubmission drawn;
+        hlod_world_placed = director->get_world_submission(get_instance_id(), &drawn) && drawn.hlod_snapshot.is_valid();
         _refresh_render_instance_placement();
-        if (_is_world_debug_enabled()) {
-            GS_LOG_RENDERER_DEBUG(vformat("[GSWORLD-DBG] Skipping apply_world: scenario %d ownership is held by another world",
-                    (uint64_t)submission.scenario.get_id()));
-        }
+        const bool waited = waiting_for_world_slot;
+        waiting_for_world_slot = director->is_world_waiting(get_instance_id());
+        if (waiting_for_world_slot && !waited) { callable_mp(this, &GaussianSplatWorld3D::_warn_waiting_for_world_slot).call_deferred(); }
+        if (waiting_for_world_slot != waited) { update_configuration_warnings(); }
         return;
     }
 
+    waiting_for_world_slot = warned_waiting_for_world_slot = false;
     was_world_submission_active = true;
     // A route switch (a rigidity flip, a demotion, the opt-out) moves the culling bounds between the node's placement
     // and the authored payload.
@@ -1328,12 +1577,41 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
 
 PackedStringArray GaussianSplatWorld3D::get_configuration_warnings() const {
     PackedStringArray warnings = Node3D::get_configuration_warnings();
+    if (waiting_for_world_slot) {
+        warnings.push_back(RTR("Another GaussianSplatWorld3D is drawn in this World3D, and a World3D draws one at a time. This one is drawn as "
+                               "soon as it is visible and the other is hidden, freed, leaves the tree or is cleared."));
+    }
     const Ref<GaussianSplatRenderer> renderer = get_renderer();
     const String reason = renderer.is_valid() ? renderer->get_hlod_world_admission_reason() : String();
     if (!reason.is_empty()) {
         warnings.push_back(vformat(RTR("This world does not fit the HLOD route's memory budget (%s), so only its objects are drawn. "
                                        "Bake it as a paged world, raise rendering/gaussian_splatting/hlod/route_vram_budget_mb, or raise max_splats."),
                 reason));
+    }
+    const String memory_problem = _paged_memory_problem();
+    if (!memory_problem.is_empty()) {
+        warnings.push_back(memory_problem);
+    }
+    if (world.is_valid() && gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())) {
+        if (memory_problem.is_empty() && is_inside_tree() && !gs_hlod_world_placement::transform_supported(get_global_transform())) {
+            warnings.push_back(gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::TRANSFORM));
+        }
+        const gs_hlod_world_route_check::Problem problem = gs_hlod_world_route_check::find(**world);
+        if (problem != gs_hlod_world_route_check::Problem::NONE) {
+            warnings.push_back(gs_hlod_world_route_check::describe(problem, gs_hlod_world_route_check::import_note(**world)));
+        } else if (hlod_auto_tree_refusal != gs_hlod_resident_auto_tree::Refusal::NONE) {
+            // The world has no tree and building one failed for a cause only the attempt shows.
+            warnings.push_back(vformat(RTR("This world has no HLOD tree and building one failed (%s), so the HLOD route cannot draw it: it "
+                                           "disappears as soon as a splat object is visible in the same scene. Save it as a .gsplatworld file "
+                                           "and import it, or bake a tree with GaussianSplatWorld.bake_hlod()."),
+                    gs_hlod_resident_auto_tree::refusal_reason(hlod_auto_tree_refusal)));
+        }
+    }
+    if (has_world_without_file()) {
+        warnings.push_back(vformat(RTR("The world of this node has no file, and a scene cannot store its %d splats: it will be empty after loading the "
+                                       "scene. Use \"Save World as File\" in the inspector, or write it with GaussianSplatWorld.save_to_file() and "
+                                       "assign the loaded file."),
+                world->get_splat_count()));
     }
     return warnings;
 }
@@ -1342,7 +1620,7 @@ Transform3D GaussianSplatWorld3D::_render_instance_transform() const {
     // PR-8 review (Codex P2 on #1579): only the HLOD route places the world by this node's transform. Every other route
     // draws the payload at its authored world-space positions, so its culling bounds stay there: placing them by the node
     // would let RendererSceneCull cull splats the camera sees.
-    return hlod_world_placed && is_inside_tree() ? get_global_transform() : Transform3D();
+    return hlod_world_placed && is_inside_tree() ? _get_drawn_transform() : Transform3D();
 }
 
 void GaussianSplatWorld3D::_refresh_render_instance_placement() {
@@ -1365,20 +1643,48 @@ void GaussianSplatWorld3D::_on_global_transform_changed() {
     if (!is_inside_tree()) {
         return;
     }
+    const bool transform_ok = gs_hlod_world_placement::transform_supported(get_global_transform());
+    if (transform_ok != configuration_transform_supported) {
+        configuration_transform_supported = transform_ok;
+        update_configuration_warnings(); // Also for a world that is not applied.
+    }
+    if (was_world_submission_active && world.is_valid() && GaussianSplatSceneDirector::get_singleton() &&
+            transform_ok != submitted_transform_supported) {
+        // The route decision changes (a placeable transform became non-rigid, or the reverse): submit again, which
+        // captures a snapshot or refuses with hlod_world_transform_unsupported (counted), and moves the bounds.
+        _resubmit_world_submission_if_registered();
+    }
+    if (!SceneTree::is_fti_enabled()) { _push_drawn_transform(get_global_transform()); }
+    // Otherwise this was a tick's pose, and fti_update_servers_xform() delivers the one to draw.
+}
+
+// The pose of the world's row, its bounds and its margin. Not the ray query: it uses the tick's pose, as for splat objects.
+// Between the rigid poses of two ticks there can be one that the route cannot place (a chain of scaled parents): then the
+// world stays at its own pose, rather than change its route in the middle of a movement.
+Transform3D GaussianSplatWorld3D::_get_drawn_transform() const {
+    const Transform3D drawn = drawn_pose.get(this);
+    return gs_hlod_world_placement::transform_supported(drawn) ? drawn : get_global_transform();
+}
+
+void GaussianSplatWorld3D::_push_drawn_transform(const Transform3D &p_transform) {
+    drawn_pose.set(p_transform);
+    if (!is_inside_tree()) {
+        return;
+    }
     GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
-    if (was_world_submission_active && world.is_valid() && director) {
-        const Transform3D transform = get_global_transform();
-        const bool supported = gs_hlod_world_placement::transform_supported(transform);
-        if (supported != submitted_transform_supported) {
-            // The route decision changes (a placeable transform became non-rigid, or the reverse): submit again, which
-            // captures a snapshot or refuses with hlod_world_transform_unsupported (counted), and moves the bounds.
-            _resubmit_world_submission_if_registered();
-        } else if (hlod_world_placed && !director->update_world_submission_transform(get_instance_id(), transform)) {
-            _resubmit_world_submission_if_registered();
-        }
+    if (was_world_submission_active && world.is_valid() && director && hlod_world_placed &&
+            !director->update_world_submission_transform(get_instance_id(), _get_drawn_transform())) {
+        _resubmit_world_submission_if_registered();
     }
     // The bounds follow the node only while the HLOD route places the world (_render_instance_transform()).
     _refresh_render_instance_placement();
+}
+
+// SceneTreeFTI calls this in every frame in which the node or an ancestor moves, once more when it comes to rest, and
+// after a reset (teleport).
+void GaussianSplatWorld3D::fti_update_servers_xform() {
+    Node3D::fti_update_servers_xform();
+    _push_drawn_transform(_get_cached_global_transform_interpolated());
 }
 
 void GaussianSplatWorld3D::_unregister_shared_renderer() {
@@ -1491,7 +1797,7 @@ void GaussianSplatWorld3D::_ensure_gaussian_base() {
     // the HLOD shadow refresh, which holds only the slot (#1548).
     storage->gaussian_set_aabb(gaussian_base, local_aabb);
     storage->gaussian_set_world_aabb(gaussian_base, world_aabb);
-    storage->gaussian_set_casts_shadow(gaussian_base, cast_shadow);
+    slot_shadow.init(gaussian_base, cast_shadow);
 }
 
 void GaussianSplatWorld3D::_release_gaussian_base() {
@@ -1536,7 +1842,7 @@ void GaussianSplatWorld3D::_sync_gaussian_storage() {
     // the HLOD shadow refresh, which holds only the slot (#1548).
     storage->gaussian_set_aabb(gaussian_base, local_aabb);
     storage->gaussian_set_world_aabb(gaussian_base, world_aabb);
-    storage->gaussian_set_casts_shadow(gaussian_base, cast_shadow);
+    slot_shadow.set(gaussian_base, cast_shadow);
 }
 
 void GaussianSplatWorld3D::_set_instance_base(const RID &p_base) {
@@ -1567,7 +1873,7 @@ void GaussianSplatWorld3D::set_hlod_tau_px(float p_tau) {
         return;
     }
     hlod_tau_px = p_tau;
-    _resubmit_world_submission_if_registered();
+    _settings_changed();
 }
 
 int GaussianSplatWorld3D::get_region_id(const StringName &p_name) const { return GSRegionOverrideState::region_id(world.is_valid() ? world->get_metadata() : Dictionary(), p_name); }

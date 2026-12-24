@@ -72,6 +72,10 @@ static void _collect_scene_tree_ancestor_ids(const Node *p_node, LocalVector<Obj
     }
 }
 
+// The properties are named as users of BaseMaterial3D expect; GaussianSplatRegionOverride and set_emissive() had their name before.
+static const char *EMISSION_PROPERTY = "emission";
+static const char *EMISSION_FIELD = "emissive";
+
 // "regions/<region>/<field>". A region name may itself contain slashes, so the field is what follows the last one.
 static bool _split_region_property(const StringName &p_name, StringName &r_region, StringName &r_field) {
     const String name = p_name;
@@ -84,8 +88,9 @@ static bool _split_region_property(const StringName &p_name, StringName &r_regio
         return false;
     }
     r_region = name.substr(region_start, field_slash - region_start);
-    r_field = name.substr(field_slash + 1);
-    return GaussianSplatRegionOverride::field_bit(r_field) != 0;
+    const String field = name.substr(field_slash + 1);
+    r_field = field == EMISSION_PROPERTY ? String(EMISSION_FIELD) : field;
+    return field != EMISSION_FIELD && GaussianSplatRegionOverride::field_bit(r_field) != 0;
 }
 } // namespace
 
@@ -284,11 +289,9 @@ void GaussianSplatNode3D::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_tint_strength", "strength"), &GaussianSplatNode3D::set_tint_strength);
     ClassDB::bind_method(D_METHOD("get_tint_strength"), &GaussianSplatNode3D::get_tint_strength);
     ClassDB::bind_method(D_METHOD("get_emissive"), &GaussianSplatNode3D::get_emissive);
-    ClassDB::bind_method(D_METHOD("is_hidden"), &GaussianSplatNode3D::is_hidden);
     ADD_PROPERTY(PropertyInfo(Variant::COLOR, "tint", PROPERTY_HINT_COLOR_NO_ALPHA), "set_tint_color", "get_tint_color");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tint_strength", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_tint_strength", "get_tint_strength");
-    ADD_PROPERTY(PropertyInfo(Variant::COLOR, "emissive", PROPERTY_HINT_COLOR_NO_ALPHA), "set_emissive", "get_emissive");
-    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "hidden"), "set_hidden", "is_hidden");
+    ADD_PROPERTY(PropertyInfo(Variant::COLOR, EMISSION_PROPERTY, PROPERTY_HINT_COLOR_NO_ALPHA), "set_emissive", "get_emissive");
 
     ADD_GROUP("Picking", "");
     ClassDB::bind_method(D_METHOD("set_pick_layer", "layer"), &GaussianSplatNode3D::set_pick_layer);
@@ -458,6 +461,7 @@ void GaussianSplatNode3D::_notification_enter_tree() {
     if (RenderingServer *rs = manager ? nullptr : RS::get_singleton()) {
         const Callable callback = callable_mp(this, &GaussianSplatNode3D::_on_frame_pre_draw_without_manager);
         if (!rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->connect(SNAME("frame_pre_draw"), callback); }
+        GaussianSplatSceneDirector::keep_publication_last();
     }
     if (manager) {
         set_update_mode(update_mode);
@@ -484,8 +488,7 @@ void GaussianSplatNode3D::_notification_enter_tree() {
 }
 
 void GaussianSplatNode3D::_notification_enter_world() {
-    drawn_transform = get_global_transform(); // The registration below runs before the first interpolated update.
-    drawn_with_interpolation = SceneTree::is_fti_enabled();
+    drawn_pose.set(get_global_transform()); // The registration below runs before the first interpolated update.
     _ensure_renderer();
     _update_render_instance();
     _register_shared_renderer();
@@ -862,7 +865,7 @@ void GaussianSplatNode3D::_get_property_list(List<PropertyInfo> *p_list) const {
                     continue;
                 }
                 PropertyInfo property = field;
-                property.name = "regions/" + String(region.region) + "/" + field.name;
+                property.name = "regions/" + String(region.region) + "/" + (field.name == EMISSION_FIELD ? String(EMISSION_PROPERTY) : field.name);
                 property.usage = PROPERTY_USAGE_EDITOR | ((region.own_fields & bit) ? PROPERTY_USAGE_STORAGE : PROPERTY_USAGE_NONE);
                 p_list->push_back(property);
             }
@@ -2658,11 +2661,7 @@ void GaussianSplatNode3D::_update_deformation_visibility_margin(FrameView *p_vie
     // frame_pre_draw is emitted synchronously on the main thread before RenderingServer queues its scene cull.
     RenderingServer *rs = RS::get_singleton();
     if (!rs || !is_inside_tree() || !render_instance.is_valid()) { return; }
-    if (drawn_with_interpolation != SceneTree::is_fti_enabled()) {
-        // Switched on: a move made before that in the same frame is in no list of SceneTreeFTI. Switched off: the last
-        // drawn pose lies between two ticks, and no notification says that it no longer counts.
-        _push_drawn_transform(get_global_transform());
-    }
+    if (drawn_pose.outdated()) { _push_drawn_transform(get_global_transform()); }
     InstanceDataGPU row = {};
     row.params[2] = _get_instance_wind_intensity();
     row.params[3] = float(_get_instance_wind_mode());
@@ -2700,7 +2699,7 @@ void GaussianSplatNode3D::_ensure_gaussian_base() {
 	// the HLOD shadow refresh, which holds only the slot (#1548).
 	storage->gaussian_set_aabb(gaussian_base, local_aabb);
 	storage->gaussian_set_world_aabb(gaussian_base, world_aabb);
-	storage->gaussian_set_casts_shadow(gaussian_base, cast_shadow);
+	slot_shadow.init(gaussian_base, cast_shadow);
 	_set_instance_base(gaussian_base);
 }
 
@@ -2753,7 +2752,7 @@ void GaussianSplatNode3D::_sync_gaussian_storage() {
 	// the HLOD shadow refresh, which holds only the slot (#1548).
 	storage->gaussian_set_aabb(gaussian_base, local_aabb);
 	storage->gaussian_set_world_aabb(gaussian_base, world_aabb);
-	storage->gaussian_set_casts_shadow(gaussian_base, cast_shadow);
+	slot_shadow.set(gaussian_base, cast_shadow);
 }
 
 Viewport *GaussianSplatNode3D::_find_editor_scene_viewport() const {
@@ -3416,14 +3415,13 @@ void GaussianSplatNode3D::_on_color_grading_changed() {
 // The one pose behind everything drawn from this node: the scene cull, the bounds, and the director record, from which the
 // instance rows (image, shadow, wind) are made. Not the ray query: like Godot's physics queries it uses the tick's pose.
 Transform3D GaussianSplatNode3D::_get_drawn_transform() const {
-    return SceneTree::is_fti_enabled() ? drawn_transform : get_global_transform();
+    return drawn_pose.get(this);
 }
 
 void GaussianSplatNode3D::_push_drawn_transform(const Transform3D &p_transform) {
-    drawn_transform = p_transform;
-    drawn_with_interpolation = SceneTree::is_fti_enabled();
+    drawn_pose.set(p_transform);
     if (!render_instance.is_valid()) {
-        return; // Still entering the tree: the registration reads drawn_transform.
+        return; // Still entering the tree: the registration reads drawn_pose.
     }
     bounds_dirty = true;
     _update_bounds();
@@ -3444,7 +3442,6 @@ void GaussianSplatNode3D::_on_transform_changed() {
     if (SceneTree::is_fti_enabled()) {
         return; // A tick's pose. fti_update_servers_xform() delivers the one to draw.
     }
-    // Also keeps drawn_transform current for a later switch to interpolation.
     _push_drawn_transform(get_global_transform());
 }
 
@@ -3745,4 +3742,3 @@ void GaussianSplatNode3D::set_hidden(bool p_hidden) {
     if (region_overrides->is_hidden() == p_hidden) { return; }
     region_overrides->set_hidden(p_hidden); _sync_region_overrides();
 }
-bool GaussianSplatNode3D::is_hidden() const { return region_overrides->is_hidden(); }

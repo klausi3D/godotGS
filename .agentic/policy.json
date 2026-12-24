@@ -110,7 +110,8 @@
         "path_globs": [
           ".github/workflows/**",
           ".github/CODEOWNERS",
-          "docs/reference/renderer_release_gate_manifest.json"
+          "docs/reference/renderer_release_gate_manifest.json",
+          "docs/reference/renderer_release_gate_requires_gpu_tests.tsv"
         ]
       },
       {
@@ -162,7 +163,6 @@
           "modules/gaussian_splatting/shaders/**",
           "modules/gaussian_splatting/compute/**",
           "modules/gaussian_splatting/lod/**",
-          "modules/gaussian_splatting/asset_management/**",
           "modules/gaussian_splatting/core/*streaming*",
           "modules/gaussian_splatting/core/*residency*",
           "modules/gaussian_splatting/core/*vram*"

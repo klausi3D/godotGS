@@ -5,7 +5,9 @@ Use `GaussianSplatWorld3D` to render merged multi-asset Gaussian splat worlds fr
 
 ## Payload Semantics
 
-`GaussianSplatWorld3D` submits the actual payload carried by its `GaussianSplatWorld` resource. A normal uncompressed `.gsplatworld` load is `streamable_uncompressed`: it has a valid chunk payload source and no resident `GaussianData`, so chunks can be read from the file on demand. Compressed `.gsplatworld`, `.gsplatcache`, the C++-only `ResourceFormatLoaderGaussianSplatWorld::load_resident()` (not exposed to GDScript), and direct PLY/SPZ instance imports are `resident_only`.
+`GaussianSplatWorld3D` submits the actual payload carried by its `GaussianSplatWorld` resource. A `.gsplatworld` imported by the editor is a paged package (`paged_hlod`): it takes the HLOD route and reads its nodes from the file on demand. An uncompressed version 3 file loaded without the importer is `streamable_uncompressed`: it has a valid chunk payload source and no resident `GaussianData`, so chunks can be read from the file on demand. Compressed `.gsplatworld`, `.gsplatcache`, the C++-only `ResourceFormatLoaderGaussianSplatWorld::load_resident()` (not exposed to GDScript), and direct PLY/SPZ instance imports are `resident_only`.
+
+The node shows a configuration warning, and prints the same text once, when the HLOD route cannot draw its world: a world in the old streamable format, a streamed world without an HLOD tree, a world in memory that is too large for the automatic tree, or splats with an animation state machine. Such a world is not drawn while a splat object is visible in the scene. See [Large worlds](../features/large-worlds.md#how-a-world-gets-onto-the-hlod-route).
 
 The route policy controls backend selection, not source residency. Check `get_renderer().get_render_stats()` (a `GaussianSplatRenderer` shared by the Gaussian nodes of this `World3D`) for `payload_mode`, `payload_streamable`, `payload_source_active`, `resident_payload_active`, and `payload_resident_only_reason` when debugging whether a world is actually out-of-core streamable.
 
@@ -205,6 +207,32 @@ func swap_world(new_resource: GaussianSplatWorld) -> void:
     world_node.set_max_splat_count(2000000)
 ```
 
+### Switching between loaded levels
+
+A World3D draws one splat world. If that one is hidden and another one is visible, the visible one takes over at the end of the
+frame. Whether you show the new level or hide the old one first makes no difference.
+
+```gdscript
+func switch_level(old: GaussianSplatWorld3D, new: GaussianSplatWorld3D) -> void:
+    new.show()
+    old.hide()
+```
+
+- **Loading a level hidden saves loading the resource, not its first splats.** Only the world that is drawn has data on the GPU.
+  A level that was loaded ahead still has to upload its first pages when it is shown. Until then the splat world is missing for
+  some frames. Cover them, for example with a fade.
+- The hidden level gives back its GPU memory and its streaming state. It keeps its resource, region overrides and changes made
+  with `GaussianData.commit_runtime_changes()`, and it starts streaming again when it is shown.
+- If only the drawn level is hidden and no other one is visible, everything stays loaded, and showing it again costs nothing.
+- If both are visible, the one that holds the place stays, and a warning names both. That is the one that was drawn last, not
+  the first one in the scene.
+- **Hiding the drawn level gives its place away if another visible one waits**, even if you hide it for a single frame. Showing
+  it again does not take the place back; it waits then.
+- A level that was drawn before and is shown again within half a second after it was hidden must stay visible for half a second before it takes over.
+  So two levels shown in turns in every frame do not rebuild their GPU data in every frame: one of them stays, and the frames of
+  the other one have no splat world.
+- `prepare_ray_query_region()` prepares the drawn world only. Rays do not hit hidden worlds.
+
 ## Troubleshooting
 <table>
   <thead>
@@ -222,12 +250,17 @@ func swap_world(new_resource: GaussianSplatWorld) -> void:
     </tr>
     <tr>
       <td>Non-identity transform warning logged at startup.</td>
-      <td>Place the <code>GaussianSplatWorld3D</code> node at the scene origin. Merged world data is assumed to be in world space.</td>
+      <td>The world is not on the HLOD route, which is the only one that places it by its node. Place the <code>GaussianSplatWorld3D</code> node at the scene origin, or bring the world onto the HLOD route.</td>
       <td><code>GaussianSplatWorld3D::_apply_world_internal</code></td>
     </tr>
     <tr>
+      <td>Warning that the node's transform has a non-uniform scale, a shear or a reflection.</td>
+      <td>Select the node and press <strong>Bake Transform Into World...</strong> in the inspector, or call <code>bake_transform("res://new_file.gsplatworld")</code>. Until then the world ignores the transform while it is alone in the scene and disappears next to a visible splat object.</td>
+      <td><code>GaussianSplatWorld3D::bake_transform</code></td>
+    </tr>
+    <tr>
       <td>A second <code>GaussianSplatWorld3D</code> in the same World3D does not render.</td>
-      <td>The scene director accepts one world submission per scenario; a later world node is skipped while another holds it (logged only when world debug logging is enabled). Keep one <code>GaussianSplatWorld3D</code> per World3D.</td>
+      <td>A World3D draws one splat world at a time. A later one waits, with a warning that names both nodes, and is drawn as soon as the first is hidden, freed, leaves the tree or calls <code>clear_world()</code>. Several waiting worlds take turns in the order they came. The drawn world keeps its place when it is reparented inside its World3D, or cleared and set again in one go as in <code>swap_world()</code> above. A hidden world makes way for a visible one; see <a href="#switching-between-loaded-levels">Switching between loaded levels</a>. To draw two at once, put one into a <code>SubViewport</code> with its own World3D.</td>
       <td><code>GaussianSplatWorld3D::_register_shared_renderer</code></td>
     </tr>
     <tr>

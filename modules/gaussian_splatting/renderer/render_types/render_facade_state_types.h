@@ -190,10 +190,12 @@ struct ResourceState {
         bool active = false;
         gs_hlod_route_clock::ServerFrame resize_frame;
         uint64_t resize_build = 0;
-        bool resize_root = false;
         bool resize_shrink = false;
         bool resize_drawn = false;
-        uint64_t resize_reserve = UINT64_MAX;
+        bool bridge_root = false; // Holds the root only: the pool of full size is priced once the old one is gone.
+        bool refinement = false; // That pool.
+        uint64_t refine_reserve = UINT64_MAX; // hlod_repriced_reserve_bytes from its commit on (UINT64_MAX: left as it is).
+        bool borrows_outputs = false; // Takes the kept bundle's draw outputs over at its commit (HlodDrawHandoff).
         HlodBundle relative;
         bool streaming = false;
         uint32_t stream_records = 0;
@@ -228,8 +230,13 @@ struct ResourceState {
         String rebuild_reason; // hlod_pending_rebuild_reason of the frame that built it (hlod_last_rebuild_reason at its commit).
         gs_hlod_route_clock::RouteAttempt polled_at;
         bool test_held = false; // TESTS_ENABLED: its streamer's workers are held (hlod_test_hold_candidate_workers).
+        // The bundle this one replaces draws meanwhile, by the contract it was accepted with.
+        bool holds_accepted() const { return active && !resize_frame.is_set(); }
+        // Nothing is built yet, because nothing can be in this frame: the accepted bundle draws exactly what it holds.
+        bool waits() const { return active && streamer.is_null(); }
     };
     HlodPendingCandidate hlod_pending_candidate;
+    uint64_t hlod_committed_world = 0; // Snapshot instance id of the last committed world bundle; a release keeps it.
     // During a streamed resize a camera can render into the existing grid
     // while the requested grid and the old atlas cannot coexist. The full
     // destination is always composited anew, never taken from frame history.
@@ -637,6 +644,9 @@ struct ResourceState {
     // (gs_hlod_bundle::world_demand_overlap_records; 0: none), the bundle build it belongs to, and how often the route
     // grew the storage for it (cumulative). Consumed at the next frame's safe point. Render thread only.
     uint32_t hlod_world_overlap_demand_records = 0;
+    // The storage a complete cut would like instead: its whole record limit and the objects. 0: none. UINT32_MAX: the
+    // demand above is of a view without a complete cut, and mandatory. Same build.
+    uint32_t hlod_world_overlap_wish_records = 0;
     uint64_t hlod_world_overlap_demand_build = 0;
     uint64_t hlod_world_overlap_growths = 0;
     // Codex F3: overlap growths (world demand or objects' estimate) that were attempted and refused by the allocator
@@ -977,8 +987,7 @@ struct SubsystemState {
 	Ref<class OutputCompositor> output_compositor;
 	Ref<class GPUSortingPipeline> sorting_pipeline;
 	Ref<class OverflowAutoTuner> overflow_auto_tuner;
-	// PR-11b-2 (OD-4a): kept settable and stored for the deprecated painterly_material property and the
-	// gaussian_splat.glsl PAINTERLY_ENABLE_* variant choice; the screen-space pass that consumed it is deleted.
+	// PR-11b-2 (OD-4a): kept settable and stored for the deprecated painterly_material property; nothing draws with it.
 	Ref<PainterlyMaterial> painterly_material;
 };
 

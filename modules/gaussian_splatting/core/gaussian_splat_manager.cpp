@@ -482,6 +482,7 @@ void GaussianSplatManager::_connect_frame_callbacks() {
     Callable callback = callable_mp(this, &GaussianSplatManager::_on_frame_pre_draw);
     if (!rs->is_connected(SNAME("frame_pre_draw"), callback)) {
         rs->connect(SNAME("frame_pre_draw"), callback);
+        GaussianSplatSceneDirector::keep_publication_last();
     }
     frame_callbacks_connected = true;
 }

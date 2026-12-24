@@ -48,7 +48,6 @@
 #include "test_data_authority_hardening.h"
 #include "test_gpu_streaming.h"
 #include "test_gpu_sorting.h"
-#include "test_asset_dependency_manager.h"
 #include "test_render_device_manager_ownership.h"
 #include "test_compute_infrastructure.h"
 #include "test_gpu_sorting_pipeline_readback.h"
@@ -64,6 +63,7 @@
 #include "test_hlod_route_clock.h"
 #include "test_hlod_route_policy.h"
 #include "test_hlod_source_counters.h"
+#include "test_renderer_registry.h"
 #include "test_streaming_pool_growth_policy.h"
 #include "test_async_stall_fallback_policy.h"
 #include "test_gaussian_importance.h"
@@ -81,6 +81,7 @@
 #include "test_sorter_metrics_metadata.h"
 #include "test_gaussian_splat_world_io.h"
 #include "test_import_source_guard.h"
+#include "test_embedded_splats.h"
 #include "test_gs_atomic_file_writer.h"
 #include "test_gs_payload_read_service.h"
 #include "test_gs_atomic_file_transaction.h"
@@ -119,6 +120,7 @@
 #include "test_scene_director_asset_id_collision.h"
 #include "test_gaussian_splat_ray_query.h"
 #include "test_gaussian_splat_ray_query_world.h"
+#include "test_collision_baker.h"
 #include "test_scene_director_lod_walk_cache.h"
 #include "test_scene_director_generation_bump.h"
 #include "test_scene_director_renderer_contract_lock.h"
@@ -140,8 +142,6 @@
 	// is allow-listed instead - that exclusion is an OPEN QUESTION awaiting
 	// maintainer disposition, not a demonstrated defect; see the entry in
 	// check_test_linkage.py and #622.
-	extern "C" int test_asset_dependency_manager_cpp_force_link();
-	static const volatile int test_asset_dependency_manager_cpp_force_link_anchor = test_asset_dependency_manager_cpp_force_link();
 	extern "C" int test_gaussian_splatting_cpp_force_link();
 	static const volatile int test_gaussian_splatting_cpp_force_link_anchor = test_gaussian_splatting_cpp_force_link();
 	extern "C" int test_hlod_runtime_gpu_identity_cpp_force_link();
@@ -160,6 +160,8 @@
 	static const volatile int test_hlod_runtime_selection_cpp_force_link_anchor = test_hlod_runtime_selection_cpp_force_link();
 	extern "C" int test_hlod_lod_off_cut_cpp_force_link();
 	static const volatile int test_hlod_lod_off_cut_cpp_force_link_anchor = test_hlod_lod_off_cut_cpp_force_link();
+	extern "C" int test_hlod_view_distance_limit_cpp_force_link();
+	static const volatile int test_hlod_view_distance_limit_cpp_force_link_anchor = test_hlod_view_distance_limit_cpp_force_link();
 	extern "C" int test_splat_count_sample_cpp_force_link();
 	static const volatile int test_splat_count_sample_cpp_force_link_anchor = test_splat_count_sample_cpp_force_link();
 	extern "C" int test_hlod_paged_package_cpp_force_link();
@@ -214,6 +216,8 @@
 	static const volatile int test_hlod_shadow_caster_quantized_gpu_cpp_force_link_anchor = test_hlod_shadow_caster_quantized_gpu_cpp_force_link();
 	extern "C" int test_hlod_shadow_caster_ledger_gpu_cpp_force_link();
 	static const volatile int test_hlod_shadow_caster_ledger_gpu_cpp_force_link_anchor = test_hlod_shadow_caster_ledger_gpu_cpp_force_link();
+	extern "C" int test_hlod_world_kinds_cpp_force_link();
+	static const volatile int test_hlod_world_kinds_cpp_force_link_anchor = test_hlod_world_kinds_cpp_force_link();
 	extern "C" int test_deformation_margin_cpp_force_link();
 	static const volatile int test_deformation_margin_cpp_force_link_anchor = test_deformation_margin_cpp_force_link();
 	extern "C" int test_node_region_properties_cpp_force_link();

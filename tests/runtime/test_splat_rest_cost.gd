@@ -19,7 +19,7 @@ const COUNT := 100
 const MOVING := 10
 const FRAMES := 30
 const SHADOW_LUMA := 0.45 # Between the ground in the lamp's light and in ambient light alone.
-const SHOWN_WITHIN := 1 # Frames until a change is in the image. A separate render thread is one frame behind.
+const SHOWN_WITHIN := 1 # Frames until a change is in the image.
 const SHADOW_SHOWN_WITHIN := 2 # A new caster: the caster list is the previous main view's.
 const LOW_PROCESSOR_TURNS := 40 # Of the main loop.
 const STARTUP_MSEC := 60_000
@@ -134,7 +134,7 @@ func _build_scene() -> void:
 
 
 func _frame() -> Image:
-	await RenderingServer.frame_post_draw
+	await GsRuntimeReport.frame_drawn()
 	return get_root().get_texture().get_image()
 
 
@@ -175,6 +175,9 @@ func _low_processor() -> bool:
 	_sheep.clear()
 	_subject.position = Vector3(0.0, 1.0, 1.5)
 	if (await _settle("the ball alone", func(seen: Dictionary) -> bool: return seen["red"] > 50)).is_empty():
+		return false
+	# So that "no splats in view" below is an answer, and not a render stat that is missing or stands still.
+	if not _check((await _turns())["splats_in_view"], "the ball is in the image, but hlod_instance_view_frame does not count its views"):
 		return false
 	_subject.position = Vector3(0.0, 3.0, 1.5)
 	if (await _settle("the ball outside the image, alone", func(seen: Dictionary) -> bool: return seen["red"] == 0 and seen["shadow"] > 50)).is_empty():
@@ -351,7 +354,7 @@ func _run() -> void:
 				break
 		frames_needed[change[0]] = needed
 		_metrics["frames_until_shown"] = frames_needed
-		var bound := (SHADOW_SHOWN_WITHIN if change[0] == "shadow" else SHOWN_WITHIN) + (0 if RenderingServer.is_on_render_thread() else 1)
+		var bound := SHADOW_SHOWN_WITHIN if change[0] == "shadow" else SHOWN_WITHIN
 		if not _check(needed <= bound, "%s: in the image after %d frames, not within %d" % [change[0], needed, bound]):
 			return
 		# And the new state is at rest again.

@@ -111,8 +111,7 @@ side effect of touching a lane table.
 ## Corpus scope
 
 The module tests, plus the engine test tree scanned **recursively** for cases
-whose name mentions gaussian - `tests/test_projection_math.cpp` carries tagged
-`[Projection]` cases, and `tests/servers/rendering/test_renderer_scene_cull.h`
+whose name mentions gaussian - `tests/servers/rendering/test_renderer_scene_cull.h`
 carries an untagged one that a tag-filtered, top-level-only scan misses. Upstream
 Godot's other engine tests are deliberately out of scope: they run under Godot's
 own unfiltered `--test` suite rather than our gaussian-scoped lanes, so "matches
@@ -315,8 +314,7 @@ def _collect_corpus(strip_comments) -> tuple[list[tuple[str, str]], list[str]]:
 
     # The corpus is not confined to the module directory. Scan the whole engine
     # test tree RECURSIVELY and keep any case whose NAME mentions gaussian, rather
-    # than requiring the [GaussianSplatting] tag: tests/test_projection_math.cpp
-    # carries tagged [Projection] cases, while
+    # than requiring the [GaussianSplatting] tag:
     # tests/servers/rendering/test_renderer_scene_cull.h carries an untagged
     # "[RendererSceneCull] Hidden indexing policy gates Gaussian exemption" case
     # that a tag-filtered, non-recursive scan misses entirely.

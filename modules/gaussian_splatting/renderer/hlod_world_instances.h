@@ -395,6 +395,18 @@ inline uint32_t world_demand_overlap_growth(uint32_t p_records) {
 	return uint32_t(MIN<uint64_t>(uint64_t(p_records) + p_records / 2u, UINT32_MAX));
 }
 
+// The record target of a streamed world at 1920 x 1080: the seed's growth taken as the world's estimate, as storage at the admission
+// factor, with the padding of a growth. The admission prices the pool with it.
+inline uint32_t world_overlap_target(uint32_t p_growth) {
+	return world_demand_overlap_growth(world_demand_overlap_records(p_growth, 0.0));
+}
+// The record limit of one streamed view: that target times its pixels, never below the target, never above what R_F may hold
+// (`p_cap`). It follows from max_splats, the size and the budget alone, so the same view always has the same limit.
+inline uint32_t view_overlap_limit(uint32_t p_target, uint64_t p_pixels, uint32_t p_cap) {
+	constexpr double REFERENCE_PIXELS = 1920.0 * 1080.0;
+	return uint32_t(MIN(double(p_target) * MAX(1.0, double(p_pixels) / REFERENCE_PIXELS), double(p_cap)));
+}
+
 // One visible object's demand in one view.
 struct ObjectDemand {
 	uint64_t instance_key = 0; // Stable instance id (the node's ObjectID): breaks importance ties.

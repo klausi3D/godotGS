@@ -49,22 +49,16 @@ void GaussianRenderingDiagnostics::register_renderer(GaussianSplatRenderer *p_re
     if (!p_renderer) {
         return;
     }
-    if (registered_renderers.find(p_renderer) == -1) {
-        registered_renderers.push_back(p_renderer);
-    }
-    if (cli_diagnostic_requested) {
-        _emit_report_if_ready();
-    }
+    renderers.add(p_renderer);
+    // No report here: this runs in the renderer's constructor, where the scene director may hold its lock, and a report that lets the
+    // last reference to another renderer go would wait for the render thread under it. The next completed frame reports.
 }
 
 void GaussianRenderingDiagnostics::unregister_renderer(GaussianSplatRenderer *p_renderer) {
     if (!p_renderer) {
         return;
     }
-    int index = registered_renderers.find(p_renderer);
-    if (index != -1) {
-        registered_renderers.remove_at(index);
-    }
+    renderers.remove(p_renderer);
 }
 
 void GaussianRenderingDiagnostics::notify_error(GaussianSplatRenderer *p_renderer, const RenderingError &p_error) {
@@ -105,6 +99,22 @@ void GaussianRenderingDiagnostics::request_runtime_report() {
     _emit_report_if_ready();
 }
 
+#ifdef TESTS_ENABLED
+void GaussianRenderingDiagnostics::test_hold_renderers(LocalVector<Ref<GaussianSplatRenderer>> &r_held) const {
+    renderers.hold(r_held);
+}
+
+int GaussianRenderingDiagnostics::test_read_renderers() const {
+    LocalVector<Ref<GaussianSplatRenderer>> held;
+    renderers.hold(held);
+    int live = 0;
+    for (const Ref<GaussianSplatRenderer> &renderer : held) {
+        live += renderer->get_instance_id().is_valid() ? 1 : 0;
+    }
+    return live;
+}
+#endif
+
 void GaussianRenderingDiagnostics::_ensure_validation_layers() {
     if (validation_layers_forced) {
         return;
@@ -128,10 +138,6 @@ void GaussianRenderingDiagnostics::_emit_report_if_ready() {
         }
     }
 
-    if (registered_renderers.is_empty()) {
-        return;
-    }
-
     _emit_report();
 }
 
@@ -141,11 +147,14 @@ void GaussianRenderingDiagnostics::_emit_report() {
     if (LOG_EVERY_FRAMES_VERBOSE == 0 && !cli_diagnostic_requested) {
         return;
     }
+    // While a report on the render thread holds them, the scene director counts one owner more and frees an unused World3D's
+    // renderer only when it looks the next time (_world_renderer_unshared()). Only with --diagnose-gaussian-rendering.
+    LocalVector<Ref<GaussianSplatRenderer>> reported;
+    if (renderers.hold(reported) < 0) {
+        return;
+    }
     Array renderer_reports;
-    for (GaussianSplatRenderer *renderer : registered_renderers) {
-        if (!renderer) {
-            continue;
-        }
+    for (const Ref<GaussianSplatRenderer> &renderer : reported) {
         renderer_reports.push_back(renderer->get_runtime_diagnostic_snapshot());
     }
 
@@ -153,9 +162,12 @@ void GaussianRenderingDiagnostics::_emit_report() {
     report["timestamp_usec"] = static_cast<int64_t>(OS::get_singleton()->get_ticks_usec());
     report["renderer_reports"] = renderer_reports;
     Array recent_error_array;
-    recent_error_array.resize(recent_errors.size());
-    for (int i = 0; i < recent_errors.size(); i++) {
-        recent_error_array[i] = recent_errors[i];
+    {
+        MutexLock lock(recent_errors_mutex);
+        recent_error_array.resize(recent_errors.size());
+        for (int i = 0; i < recent_errors.size(); i++) {
+            recent_error_array[i] = recent_errors[i];
+        }
     }
     report["recent_errors"] = recent_error_array;
 
@@ -169,6 +181,7 @@ void GaussianRenderingDiagnostics::_emit_report() {
 }
 
 void GaussianRenderingDiagnostics::_record_error_dictionary(const Dictionary &p_dict) {
+    MutexLock lock(recent_errors_mutex);
     recent_errors.push_back(p_dict);
     const int MAX_ERRORS = 32;
     while (recent_errors.size() > MAX_ERRORS) {

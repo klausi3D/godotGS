@@ -158,7 +158,9 @@ func _build() -> String:
 	_world.set_auto_apply_on_ready(false)
 	_world.world = loaded
 	_world.set_max_splat_count(500000)
-	_world.set_max_render_distance(1800)
+	# No distance limit (#1815): 1800 m was never applied on the HLOD route before #1815, so 0 keeps the picture and
+	# the times comparable with the reference.
+	_world.set_max_render_distance(0)
 	_world.set_lod_enabled(true)
 	_world.set_cast_shadow(true)
 	_world.wind_mode = GaussianSplatWorld3D.WIND_MODE_AUTO
@@ -1905,6 +1907,9 @@ func _sample_frames() -> void:
 	_raw["ledger_cap_verified"] = ledger_verified == frames.size()
 	_raw["observed_ledger_limits"] = ledger_limits
 	_raw["frames"] = frames
+	# When the samples were taken, to match them with the GPU clock the lane records (#1835). Worked out here, after them.
+	var ticks_began = Time.get_unix_time_from_system() - float(Time.get_ticks_usec()) / 1000000.0
+	_raw["timed_unix"] = [ticks_began + float(start) / 1000000.0, ticks_began + float(previous_boundary) / 1000000.0]
 	_raw["rows"]["P1"] = {"frames": frames, "spawn_window_basis": "from scripted t=10 spawn through end of sampled pass; includes delayed admissions", "frame_basis": "post_draw_to_post_draw", "capture_start_usec": start, "capture_end_usec": previous_boundary, "forcing_out_of_window_delay_ms": float(forcing_delay_usec) / 1000.0}
 	if _plan["control"] == "P1":
 		var stalls: Array = []

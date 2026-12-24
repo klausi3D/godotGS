@@ -247,11 +247,9 @@ at the declared 20M total-splat scale.
 | Proof role | Surface | Failure intent | Current evidence class |
 | --- | --- | --- | --- |
 | `proof_corridor_return_bootstrap` | `open_world_corridor_proof` | Fail when the dedicated world-consuming 20M corridor surface cannot consume the staged contract and produce a runnable large-world chunked path. | `chunked_open_world_candidate` |
-| `proof_support_corridor_churn_smoke` | `streaming_corridor` | Catch corridor-shaped churn regressions before the real chunked corridor lane is promoted. | `lightweight_smoke` |
-| `proof_support_boundary_crossing_smoke` | `city_flyover` | Catch large visibility-shift / boundary-crossing regressions on the existing smoke surface. | `lightweight_smoke` |
 | `proof_support_city_roam_soak_smoke` | `long_soak` | Catch revisit / soak regressions on the current smoke surface before the city-scale chunked lane is validated. | `lightweight_smoke` |
 | `runtime_corridor_return_gate` | `tests/runtime/test_world_streaming_gate.gd` | Fail when a paged V4 world larger than its page pool shows an empty frame on the walk out and back on the HLOD route, or when its evicted detail does not return as the same image; until the chunk route is deleted, also when a streamed file without an HLOD tree does not load, or its drawn splats do not follow the camera. | Runtime gate |
-| `runtime_large_tier_stress` | `tests/runtime/test_gpu_streaming_stress.gd` | Fail when large-tier streaming loses first-visible, residency, or frame-budget stability. | Runtime stress |
+| `runtime_large_tier_stress` | `tests/runtime/test_hlod_streaming_stress.gd` | Fail when a paged 1M-splat world three times its pool shows a frame without the world or a drawn node without data, does not evict and read again, does not settle in full detail at a stop, or does not say that the page limit cut the detail short where the whole world is in view. Frame time and first appearance are reported against the `tier_1m` limits. | Runtime stress |
 
 Mixed-residency and multi-asset hub scenarios remain evidence-only and are intentionally outside
 the blocking proof ladder for `Phase 4C.1`.
@@ -260,7 +258,7 @@ The benchmark lanes above compose the evidence surfaces as follows:
 
 - `openworld-proof-dev` = `open_world_corridor_proof` + `city_flyover`
 - `openworld-proof-weekly` = `long_soak`
-- only `open_world_corridor_proof` is a large-world candidate lane today; `city_flyover` and `long_soak` remain smoke-support surfaces until the `50M boundary` and `100M city` lanes are runnable
+- the release proof for large worlds is the Tier A fly-through on the HLOD route (`open_world_proof`, decision N12), not a benchmark lane; `open_world_corridor_proof` measures the chunk route until that route is deleted, `city_flyover` and `long_soak` are smoke surfaces
 - both surfaces are benchmark evidence only, while `streaming-gpu-ci` remains the only streaming gate (advisory at the merge boundary)
 
 ## Large-World Proof Contract
@@ -286,7 +284,6 @@ The contract is currently locked for these ladder lanes:
 | Lane | Proof role | Correctness / streaming behavior thresholds | Soft budget warnings |
 | --- | --- | --- | --- |
 | `open_world_corridor_proof` | Corridor return | `first_visible_ms <= 3500`, `residency_ratio >= 0.70`, `queue_pressure_frames <= 32`, `no_progress_frames <= 6`, `scan_starved_frames <= 6`, `vram_cap_hit_frames <= 0` | `frame_p95_ms <= 95`, `frame_p95_to_avg_ratio <= 2.25`, `chunk_loads_per_frame.p95 <= 10`, `chunk_evictions_per_frame.p95 <= 4` |
-| `city_flyover` | Boundary crossing | `first_visible_ms <= 4500`, `residency_ratio >= 0.65`, `queue_pressure_frames <= 48`, `no_progress_frames <= 12`, `scan_starved_frames <= 12`, `vram_cap_hit_frames <= 4` | `frame_p95_ms <= 120`, `frame_p95_to_avg_ratio <= 2.50`, `chunk_loads_per_frame.p95 <= 12`, `chunk_evictions_per_frame.p95 <= 8` |
 | `long_soak` | City roam + soak | `first_visible_ms <= 6000`, `residency_ratio >= 0.75`, `queue_pressure_frames <= 96`, `no_progress_frames <= 24`, `scan_starved_frames <= 20`, `vram_cap_hit_frames <= 8` | `frame_p95_ms <= 135`, `frame_p95_to_avg_ratio <= 2.60`, `chunk_loads_per_frame.p95 <= 8`, `chunk_evictions_per_frame.p95 <= 10` |
 
 Metric intent:
@@ -343,8 +340,8 @@ These are the user-relevant lanes already encoded in the suite and available for
 | `dense_resident_2m` | Dense resident path, ~4.9M visible splats (196 x `synthetic_spiral`) | `deterministic_synthetic` | `published_baseline` | Published |
 | `static_baseline` | Low-noise regression reference (10k splats) | `lightweight_smoke` | `low_noise_smoke_reference` | Published |
 | `open_world_corridor_proof` | Dedicated world-consuming 20M corridor proof | `chunked_open_world_candidate` | `proof_corridor_return_bootstrap` | Suite-only |
-| `streaming_corridor` | Corridor churn smoke support | `lightweight_smoke` | `proof_support_corridor_churn_smoke` | Suite-only |
-| `city_flyover` | Boundary-crossing smoke support | `lightweight_smoke` | `proof_support_boundary_crossing_smoke` | Suite-only |
+| `streaming_corridor` | Corridor camera path over resident nodes; proves nothing about streaming | `lightweight_smoke` | Suite support | Suite-only |
+| `city_flyover` | High flight with large visibility changes over resident nodes; proves nothing about streaming | `lightweight_smoke` | Suite support | Suite-only |
 | `instance_storm` | Many-instance submission pressure | `lightweight_smoke` | Suite support | Suite-only |
 | `lighting_stress` | Animated light and shading stress | `lightweight_smoke` | Suite support | Suite-only |
 | `long_soak` | City-roam soak smoke support | `lightweight_smoke` | `proof_support_city_roam_soak_smoke` | Suite-only |

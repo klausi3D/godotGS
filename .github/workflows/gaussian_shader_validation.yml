@@ -8,6 +8,8 @@ on:
       - "modules/gaussian_splatting/compute/**"
       - "modules/gaussian_splatting/renderer/gpu_sorter.cpp"
       - "modules/gaussian_splatting/renderer/gpu_sorter.h"
+      - "modules/gaussian_splatting/renderer/gpu_radix_block_sort.cpp"
+      - "modules/gaussian_splatting/renderer/gpu_radix_block_sort.h"
       - "modules/gaussian_splatting/renderer/gpu_sorting_config.cpp"
       - "modules/gaussian_splatting/renderer/gpu_sorting_constants.h"
       - "modules/gaussian_splatting/renderer/sorting_contract.h"
@@ -141,6 +143,7 @@ jobs:
       - name: Upload shader validation artifacts
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 10
         with:
           name: gaussian-shader-validation
           path: |

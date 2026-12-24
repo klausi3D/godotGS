@@ -210,6 +210,7 @@ CPP_TESTS: Dict[str, Path] = {
 GDS_TESTS: Dict[str, Path] = {
     "Interactive State": RUNTIME_DIR / "test_interactive_state.gd",
     "GPU Streaming Stress": RUNTIME_DIR / "test_gpu_streaming_stress.gd",
+    "HLOD Streaming Stress": RUNTIME_DIR / "test_hlod_streaming_stress.gd",
     "Engine Capability Sanity": RUNTIME_DIR / "test_engine_capabilities.gd",
     "Scene Effector Runtime Controls": RUNTIME_DIR / "test_scene_effector_runtime_controls.gd",
     "World Streaming Gate": RUNTIME_DIR / "test_world_streaming_gate.gd",
@@ -226,9 +227,14 @@ GDS_TESTS: Dict[str, Path] = {
     "Animated Splat Regions": RUNTIME_DIR / "test_splat_region_animation.gd",
     "Splats Follow Physics Interpolation": RUNTIME_DIR / "test_splat_physics_interpolation.gd",
     "Wind Pushes Splats Into View": RUNTIME_DIR / "test_splat_wind_edge.gd",
+    "Splat World Change": RUNTIME_DIR / "test_splat_world_change.gd",
+    "Splat Worlds And Effectors Follow Physics Interpolation": RUNTIME_DIR / "test_world_effector_physics_interpolation.gd",
     "Splat Objects At Rest": RUNTIME_DIR / "test_splat_rest_cost.gd",
+    "Splat Shadows In An Omni Lamp": RUNTIME_DIR / "test_splat_omni_shadow_faces.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
+    "Splat Collision": RUNTIME_DIR / "test_splat_collision.gd",
     "Imported Splat Sources Survive Scene Save": RUNTIME_DIR / "test_imported_source_overwrite.gd",
+    "Old World Imports Survive An Upgrade": RUNTIME_DIR / "test_world_upgrade.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
     "GS-COMBINED-1 Variant B": RUNTIME_DIR / "test_gs_combined_1_variant_b.gd",
 }
@@ -241,10 +247,20 @@ HLOD_LIVE_OUTPUT_SCENARIO = "Streamed HLOD Live Output"
 HLOD_MOVING_NODES_SCENARIO = "Moving Nodes On HLOD Route"
 ANIMATED_REGIONS_SCENARIO = "Animated Splat Regions"
 PHYSICS_INTERPOLATION_SCENARIO = "Splats Follow Physics Interpolation"
+WORLD_CHANGE_SCENARIO = "Splat World Change"
+WORLD_EFFECTOR_INTERPOLATION_SCENARIO = "Splat Worlds And Effectors Follow Physics Interpolation"
 WIND_EDGE_SCENARIO = "Wind Pushes Splats Into View"
 REST_COST_SCENARIO = "Splat Objects At Rest"
+OMNI_SHADOW_SCENARIO = "Splat Shadows In An Omni Lamp"
+WORLD_UPGRADE_SCENARIO = "Old World Imports Survive An Upgrade"
 HLOD_REQUIRED_PROFILES = ("streaming-gpu-ci", "release-ci")
 HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
+
+# Physics needs a project: without one, "godot --script" runs inside the project manager, which turns physics off. These
+# scenarios always use their own, because its settings (the physics engine) are part of what they test.
+PHYSICS_SCENARIO_PROJECTS: Dict[str, Path] = {
+    "Splat Collision": RUNTIME_DIR / "splat_collision_project",
+}
 
 # GS-COMBINED-1 hard gate (docs/architecture/adr-one-route-many-producers.md section 9).
 # The scenario script only captures a record; gs_combined_1_verdict.py decides, and a
@@ -255,6 +271,7 @@ GS_COMBINED_1_OCCLUDERS = "GS Combined Occluder Geometry"
 GS_COMBINED_1_PROFILE = "gs-combined-1"
 GS_COMBINED_1_PROJECT = RUNTIME_DIR / "gs_combined_1_project"
 GS_COMBINED_1_VERDICT = RUNTIME_DIR / "gs_combined_1_verdict.py"
+GS_COMBINED_1_GPU_STATE = RUNTIME_DIR / "gs_combined_1_gpu_state.py"
 GS_COMBINED_1_EXPECTATIONS = RUNTIME_DIR / "gs_combined_1_expectations.json"
 GS_COMBINED_1_OUTPUT = BUILD_DIR / "gs_combined_1"
 
@@ -275,6 +292,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: GPU Streaming Stress": ScenarioFixtureContract(
         GDS_TESTS["GPU Streaming Stress"], ()
+    ),
+    "GDScript: HLOD Streaming Stress": ScenarioFixtureContract(
+        GDS_TESTS["HLOD Streaming Stress"], ()
     ),
     "GDScript: Engine Capability Sanity": ScenarioFixtureContract(
         GDS_TESTS["Engine Capability Sanity"], ()
@@ -320,6 +340,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     "GDScript: GS Combined Occluder Geometry": ScenarioFixtureContract(
         GDS_TESTS["GS Combined Occluder Geometry"], ()
     ),
+    "GDScript: Splat Collision": ScenarioFixtureContract(
+        GDS_TESTS["Splat Collision"], ()
+    ),
     "GDScript: Moving Nodes On HLOD Route": ScenarioFixtureContract(
         GDS_TESTS["Moving Nodes On HLOD Route"], ()
     ),
@@ -329,15 +352,28 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     "GDScript: Splats Follow Physics Interpolation": ScenarioFixtureContract(
         GDS_TESTS["Splats Follow Physics Interpolation"], ()
     ),
+    "GDScript: Splat World Change": ScenarioFixtureContract(
+        GDS_TESTS["Splat World Change"], ()
+    ),
+    "GDScript: Splat Worlds And Effectors Follow Physics Interpolation": ScenarioFixtureContract(
+        GDS_TESTS["Splat Worlds And Effectors Follow Physics Interpolation"], ()
+    ),
     "GDScript: Wind Pushes Splats Into View": ScenarioFixtureContract(
         GDS_TESTS["Wind Pushes Splats Into View"], ()
     ),
     "GDScript: Splat Objects At Rest": ScenarioFixtureContract(
         GDS_TESTS["Splat Objects At Rest"], ()
     ),
+    "GDScript: Splat Shadows In An Omni Lamp": ScenarioFixtureContract(
+        GDS_TESTS["Splat Shadows In An Omni Lamp"], ()
+    ),
     # Its editor project (imported_source_editor_project/) writes every source file from fixed seeds.
     "GDScript: Imported Splat Sources Survive Scene Save": ScenarioFixtureContract(
         GDS_TESTS["Imported Splat Sources Survive Scene Save"], ()
+    ),
+    # Writes its worlds itself; its editor project is world_upgrade_editor_project/.
+    "GDScript: Old World Imports Survive An Upgrade": ScenarioFixtureContract(
+        GDS_TESTS["Old World Imports Survive An Upgrade"], ()
     ),
     # Content is generated in-process from a fixed seed (gs_combined_1_content.gd).
     "GDScript: GS-COMBINED-1 Variant A": ScenarioFixtureContract(
@@ -1493,14 +1529,33 @@ def _classify_result(
     return result
 
 
-def _load_gs_combined_1_verdict_module():
+def _load_gs_combined_1_verdict_module(path: Path = GS_COMBINED_1_VERDICT):
     import importlib.util
-    spec = importlib.util.spec_from_file_location("gs_combined_1_verdict", GS_COMBINED_1_VERDICT)
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {GS_COMBINED_1_VERDICT}")
+        raise ImportError(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _run_gs_combined_1(name: str, command: List[str], *, timeout: int) -> TestResult:
+    """One variant with the state of the machine recorded beside it (#1835)."""
+    output = GS_COMBINED_1_OUTPUT / GS_COMBINED_1_SCENARIOS[name] / "gpu_state.json"
+    output.unlink(missing_ok=True)  # Never show the recording of an earlier run.
+    with _load_gs_combined_1_verdict_module(GS_COMBINED_1_GPU_STATE).Recorder(output):
+        return run_command(name, command, cwd=ROOT, timeout=timeout)
+
+
+def _gs_combined_1_machine_state(out_dir: Path) -> str:
+    try:
+        state, record, verdict = (json.loads((out_dir / name).read_text(encoding="utf-8"))
+                                  for name in ("gpu_state.json", "record.json", "verdict.json"))
+        module = _load_gs_combined_1_verdict_module(GS_COMBINED_1_GPU_STATE)
+        p1_ms = verdict["assertions"]["P1"]["detail"].get("measured_ms")
+        return module.clock_note(state, record, p1_ms) + "\n\n" + module.describe(state)
+    except Exception as exc:  # The recording decides nothing, so it fails nothing.
+        return f"Machine state during this variant: **not recorded** ({type(exc).__name__}: {exc})"
 
 
 def _classify_gs_combined_1(result: TestResult) -> TestResult:
@@ -1546,7 +1601,8 @@ def _classify_gs_combined_1(result: TestResult) -> TestResult:
     for shot in sorted(Path(record_path).parent.glob("*.png")):
         shutil.copy2(shot, out_dir / shot.name)
     (out_dir / "verdict.json").write_text(json.dumps(verdict, indent=2, sort_keys=True), encoding="utf-8")
-    (out_dir / "verdict.md").write_text(module.markdown_table([verdict]) + "\n", encoding="utf-8")
+    (out_dir / "verdict.md").write_text(
+        module.markdown_table([verdict]) + "\n\n" + _gs_combined_1_machine_state(out_dir) + "\n", encoding="utf-8")
     result.metrics = {
         "gs_combined_1_gate_met": verdict["gate_met"],
         "gs_combined_1_counts": verdict["counts"],
@@ -1835,8 +1891,8 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     project_path = config.project_path
     if script in {GDS_TESTS[name] for name in (
             HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
-            ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
-            REST_COST_SCENARIO)}:
+            ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
+            REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, WORLD_UPGRADE_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
         # an explicit caller project still has precedence.
@@ -1850,6 +1906,11 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
             project_path = GS_COMBINED_1_PROJECT
         if not (project_path / "project.godot").is_file():
             raise ValueError(f"Required GS-COMBINED-1 project.godot missing under {project_path}.")
+    for name, physics_project in PHYSICS_SCENARIO_PROJECTS.items():
+        if script == GDS_TESTS[name]:
+            project_path = physics_project
+            if not (project_path / "project.godot").is_file():
+                raise ValueError(f"Required physics project.godot missing under {project_path}.")
     if project_path is not None:
         command.extend(["--path", str(project_path)])
     command.extend(config.extra_args)
@@ -1859,8 +1920,9 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
             command.extend(["--accessibility", "disabled"])
         if "--audio-driver" not in command:
             command.extend(["--audio-driver", "Dummy"])
-    if script in (GDS_TESTS[HLOD_MOVING_NODES_SCENARIO], GDS_TESTS[ANIMATED_REGIONS_SCENARIO],
-            GDS_TESTS[PHYSICS_INTERPOLATION_SCENARIO], GDS_TESTS[WIND_EDGE_SCENARIO], GDS_TESTS[REST_COST_SCENARIO]):
+    if script in (GDS_TESTS[HLOD_MOVING_NODES_SCENARIO], GDS_TESTS[ANIMATED_REGIONS_SCENARIO], GDS_TESTS[PHYSICS_INTERPOLATION_SCENARIO],
+            GDS_TESTS[WORLD_CHANGE_SCENARIO], GDS_TESTS[WORLD_EFFECTOR_INTERPOLATION_SCENARIO],
+            GDS_TESTS[WIND_EDGE_SCENARIO], GDS_TESTS[REST_COST_SCENARIO]):
         # One frame is one animation step; the scenarios refuse any other step.
         command.extend(["--fixed-fps", "60"])
     script_arg: Path
@@ -2107,8 +2169,12 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (HLOD_MOVING_NODES_SCENARIO, "test_hlod_moving_nodes.gd"),
             (ANIMATED_REGIONS_SCENARIO, "test_splat_region_animation.gd"),
             (PHYSICS_INTERPOLATION_SCENARIO, "test_splat_physics_interpolation.gd"),
+            (WORLD_CHANGE_SCENARIO, "test_splat_world_change.gd"),
+            (WORLD_EFFECTOR_INTERPOLATION_SCENARIO, "test_world_effector_physics_interpolation.gd"),
             (WIND_EDGE_SCENARIO, "test_splat_wind_edge.gd"),
-            (REST_COST_SCENARIO, "test_splat_rest_cost.gd")):
+            (REST_COST_SCENARIO, "test_splat_rest_cost.gd"),
+            (OMNI_SHADOW_SCENARIO, "test_splat_omni_shadow_faces.gd"),
+            (WORLD_UPGRADE_SCENARIO, "test_world_upgrade.gd")):
         source = RUNTIME_DIR / source_name
         if GDS_TESTS.get(scenario) != source or not source.is_file():
             raise ValueError(f"Required {scenario} registry/source is missing.")
@@ -2549,7 +2615,10 @@ def run_gd_tests(
                 )
             )
             continue
-        result = run_command(name, command, cwd=ROOT, timeout=config.timeout)
+        if name in GS_COMBINED_1_SCENARIOS:
+            result = _run_gs_combined_1(name, command, timeout=config.timeout)
+        else:
+            result = run_command(name, command, cwd=ROOT, timeout=config.timeout)
         results.append(
             _classify_result(
                 result,

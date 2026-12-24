@@ -290,24 +290,17 @@ A `GaussianSplatNode3D` is always resident (it never streams; see [Streaming](..
       <td><code>GaussianSplatNode3D::set_tint_strength</code></td>
     </tr>
     <tr>
-      <td><code>emissive</code></td>
+      <td><code>emission</code></td>
       <td><code>Color</code></td>
       <td><code>set_emissive</code>, <code>get_emissive</code></td>
       <td>Emission of the whole object, added after lighting. Default black.</td>
       <td><code>GaussianSplatNode3D::set_emissive</code></td>
     </tr>
     <tr>
-      <td><code>hidden</code></td>
-      <td><code>bool</code></td>
-      <td><code>set_hidden</code>, <code>is_hidden</code></td>
-      <td>Hides all regions and their shadows while the instance stays registered.</td>
-      <td><code>GaussianSplatNode3D::set_hidden</code></td>
-    </tr>
-    <tr>
       <td><code>regions/&lt;name&gt;/&lt;value&gt;</code></td>
       <td><code>Color</code>, <code>float</code> or <code>bool</code></td>
       <td><code>set()</code>, <code>get()</code></td>
-      <td>One value of one region: <code>tint</code>, <code>tint_strength</code>, <code>emissive</code>, <code>opacity</code>, <code>wind_enabled</code>, <code>cast_shadow</code>, <code>highlight</code>. See <a href="../features/animation.md#animate-colour-glow-and-regions">Animate colour, glow and regions</a>.</td>
+      <td>One value of one region: <code>tint</code>, <code>tint_strength</code>, <code>emission</code>, <code>opacity</code>, <code>wind_enabled</code>, <code>cast_shadow</code>, <code>highlight</code>. See <a href="../features/animation.md#animate-colour-glow-and-regions">Animate colour, glow and regions</a>.</td>
       <td><code>GaussianSplatNode3D::_set</code></td>
     </tr>
     <tr>
@@ -527,7 +520,7 @@ See also: [Sphere Effector Workflow](sphere_effector_workflow.md).
     </tr>
     <tr>
       <td><code>get_statistics()</code></td>
-      <td>Returns node counters and merges any renderer stats dictionary keys.</td>
+      <td>Returns node counters and merges any renderer stats dictionary keys. With a separate render thread the call waits for the frame that is being drawn: ask a few times per second, not in every frame, and only from the main thread.</td>
       <td><code>GaussianSplatNode3D::get_statistics</code></td>
     </tr>
     <tr>

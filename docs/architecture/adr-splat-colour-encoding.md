@@ -473,7 +473,8 @@ with the evidence named, before it is opened for review.
 
 **Slice 1 status.** Merged as #1062 (signed SNORM10 storage, evidence items 1, 2, 5, 6 and
 §8's `s` distribution, plus the #1063 view-direction fix). The dead RGB9E5 decoder in
-`gaussian_splat_common_inc.glsl` stayed by maintainer waiver; its deletion is #1064.
+`gaussian_splat_common_inc.glsl` stayed by maintainer waiver; it was deleted later (#1064), with
+`gaussian_splat.glsl`. The passages above that name either file describe the code before that.
 
 **Loader rows ahead of slices 2 and 3 (2026-10-04, #1056, plan item P0-1).** Two producer
 rows of §3.4 land before the rest of their slices, because both fix wrong colours in shipped

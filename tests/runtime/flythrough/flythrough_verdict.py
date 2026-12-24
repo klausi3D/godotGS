@@ -42,6 +42,11 @@ G16 (gate repair) judges every moving row and every checkpoint's drawn fraction
 gates see only the checkpoints. V10 (BV-13a-2b) judges the D-14 record of the probe step (`steps/probe.json`
 `data.cache`); `inputs["cold_cache"]` replaces it with a control's own record.
 
+The HLOD arm (decision N10) is judged by the same entries and values. Where the chunk route's signal does
+not exist there, `HLOD_EVALUATORS` reads the HLOD counterpart. An entry of arm `both` that has no counterpart
+is named in the thresholds' `retired_entries` with the entry that replaces it; its row says so and is not
+counted. An entry of arm `both` with neither is INVALID, so none can drop out unnoticed.
+
 CLI: ``python3 tests/runtime/flythrough/flythrough_verdict.py --out DIR --tier A``
 writes ``DIR/gate_verdict.json`` and exits with the section 9.1 code of the
 enforced verdict (PASS 0, FAIL 1, INVALID 2, NOT_RUN 3, VOID 75).
@@ -739,6 +744,209 @@ def g16_view_coverage(entry: dict, limit: Any, ctx: Ctx) -> Result:
     return PASS, observed, detail
 
 
+# --------------------------------------------------------------------------
+# the HLOD arm (N10): the counterpart signal of an entry, and the entries that exist for this arm only
+# --------------------------------------------------------------------------
+
+
+def _hlod(ctx: Ctx, path: str) -> Any:
+    return _get(ctx.world(), "hlod." + path)
+
+
+def _source_identity(ctx: Ctx) -> dict:
+    ws = ctx.world()
+    identity = _get(ws, "source_identity")
+    if identity.get("verified") is not True or identity.get("leaf_splat_count") != ws.get("splat_count"):
+        raise Missing("source_identity: the tree's leaves are not proven to be the committed world's splats")
+    return identity
+
+
+def hlod_route(entry: dict, limit: Any, ctx: Ctx) -> Result:
+    status = _hlod(ctx, "route_evidence.status")
+    if status != limit:
+        return INVALID, status, "route_unproven: native flags, payload epoch, loaded digest or fresh counts are missing"
+    return PASS, status, "the HLOD route drew the admitted tree"
+
+
+def hlod_v2_digests(entry: dict, limit: Any, ctx: Ctx) -> Result:
+    """The tree is built from the committed plain world. Its own digest follows the tree sources, so it is not
+    committed: the cache check verified it, and the route proof ties the loaded file to it."""
+    name = ctx.gate_world_name()
+    committed = _get(ctx.glob, f"worlds.{name}")
+    identity, ws = _source_identity(ctx), ctx.world()
+    observed = {"source": str(identity.get("file_sha256"))[:12], "tree": str(ws.get("tree_sha"))[:12]}
+    problems = [f"{key} {got!r} != committed {committed.get(key)!r}" for key, got in (
+        ("file_sha256", identity.get("file_sha256")), ("generator_params_sha", ws.get("generator_params_sha")),
+        ("splat_count", ws.get("splat_count"))) if got != committed.get(key)]
+    if problems:
+        return INVALID, observed, "world_digest_mismatch: " + "; ".join(problems)
+    if ctx.step_status("cache_check") != OK:
+        return INVALID, observed, "no OK cache_check record: the tree was not verified this run"
+    return PASS, observed, f"the tree of {name} comes from the committed world; both files verified by cache_check"
+
+
+def hlod_v3_vram_ratio(entry: dict, limit: Any, ctx: Ctx) -> Result:
+    _source_identity(ctx)
+    return v3_vram_ratio(entry, limit, ctx)
+
+
+def hlod_peak_resident(entry: dict, limit: Any, ctx: Ctx) -> Result:
+    pool = _metric(_hlod(ctx, "diagnostics.hlod_bundle_device_bytes"), "hlod_bundle_device_bytes")
+    per_splat = _finite(ctx.glob.get("gpu_bytes_per_splat"), "globals.gpu_bytes_per_splat")
+    fraction = pool / (_int(ctx.world().get("splat_count"), "splat_count") * per_splat)
+    if not _compare(entry["op"], fraction, _finite(limit, "limit")):
+        return INVALID, round(fraction, 4), f"resident_too_large: the node pool holds {fraction:.1%} of the world"
+    return PASS, round(fraction, 4), f"the node pool holds {fraction:.1%} of the world"
+
+
+def hlod_g2a_budget(entry: dict, limit: Any, ctx: Ctx) -> Result:
+    """Everything the route owns against the limit it admits against, not only the node pool."""
+    owned = _metric(_hlod(ctx, "diagnostics.hlod_route_owned_bytes"), "hlod_route_owned_bytes")
+    budget = _metric(_hlod(ctx, "diagnostics.hlod_ledger_limit_bytes"), "hlod_ledger_limit_bytes")
+    if budget <= 0:
+        raise Missing(f"hlod_ledger_limit_bytes {budget}")
+    pct = 100.0 * owned / budget
+    status = PASS if _compare(entry["op"], pct, _finite(limit, "limit")) else FAIL
+    return status, round(pct, 3), f"route peak {owned / MIB:.0f} MiB of {budget / MIB:.0f} MiB ledger limit ({pct:.2f} %)"
+
+
+def hlod_g10_overflow(entry: dict, limit: Any, ctx: Ctx) -> Result:
+    """A drop measured in one repetition is a FAIL even when the other repetition's window is missing."""
+    for p in ctx.passes():
+        single = Ctx(ctx.th, ctx.tier, ctx.arm, {})
+        single.passes = lambda p=p: [p]  # type: ignore[method-assign]
+        try:
+            result = g10_overflow(entry, limit, single)
+        except Missing:
+            continue
+        if result[0] == FAIL:
+            return result
+    return g10_overflow(entry, limit, ctx)
+
+
+def _coverage(ctx: Ctx) -> List[Tuple[str, dict]]:
+    out = []
+    for p in ctx.passes():
+        rec = p.get("hlod_coverage")
+        if not isinstance(rec, dict) or rec.get("status") != OK:
+            raise Missing(f"pass {p.get('pass_index')}: hlod_coverage "
+                          f"{rec.get('reason', rec.get('status')) if isinstance(rec, dict) else 'absent'}")
+        out.append((f"pass {p.get('pass_index')}", rec))
+    return out
+
+
+def hlod_settings(entry: dict, limit: Any, ctx: Ctx) -> Result:
+    if not isinstance(limit, dict) or not limit:
+        raise Missing("thresholds: globals.settings.hlod absent")
+    node = _get(ctx.world(), "driver.node_readback")
+    absent = [key for key in limit if key not in node]
+    if absent:
+        raise Missing(f"node readback lacks {absent}")
+    problems = [f"node {key} {node[key]!r}, frozen {want!r}" for key, want in limit.items()
+                if not _same_setting(node[key], want)]
+    budgets = set()
+    for label, rec in _coverage(ctx):
+        budgets |= {_get(rec, "page_budget.min"), _get(rec, "page_budget.max")}
+    if len(budgets) != 1:
+        problems.append(f"page budget moved between {min(budgets)} and {max(budgets)} pages")
+    observed = {"page_budget": sorted(budgets)}
+    if problems:
+        return INVALID, observed, "settings_drifted: " + "; ".join(problems)
+    return PASS, observed, "the node reports the frozen settings; one page budget in every measured row"
+
+
+def hlod_evictions(entry: dict, limit: Any, ctx: Ctx) -> Result:
+    value = _metric(_hlod(ctx, "counters.hlod_stream_evicted_total"), "hlod_stream_evicted_total")
+    if not _compare(entry["op"], value, _finite(limit, "limit")):
+        return INVALID, value, f"not_streaming: {value:.0f} evicted nodes, needs {entry['op']} {limit}"
+    return PASS, value, f"{value:.0f} evicted nodes"
+
+
+def hlod_stop_gap(checkpoint: dict, label: str = "checkpoint") -> Optional[str]:
+    """What a settled stop still lacks of the detail its error limit asks for; None for a complete one.
+
+    A refinement can be left out in three ways, and each has its own signal: its nodes are wanted
+    (`hlod_desired_nodes`), it is named as missed, or a page, splat or record limit ended the walk before
+    it, which leaves neither a demand nor a miss but only the refused node and `budget_bound`.
+    """
+    missed, bound, refused = (checkpoint.get(f"hlod_cut_{key}")
+                              for key in ("residency_missed", "budget_bound", "first_cap_refused_node"))
+    if not isinstance(missed, list) or type(bound) is not bool or type(refused) is not int:
+        raise Missing(f"{label}: no cut residency record")
+    if (wanted := _int(checkpoint.get("hlod_desired_nodes"), f"{label} hlod_desired_nodes")) or missed:
+        return f"{wanted} nodes still wanted, {len(missed)} refinements not loaded"
+    if bound or refused != -1:
+        return f"a limit cut the detail short, first at node {refused}"
+    return None
+
+
+def hlod_settle(entry: dict, limit: Any, ctx: Ctx) -> Result:
+    problems, seen = [], 0
+    for p in ctx.passes():
+        for c in p.get("checkpoints") or []:
+            seen += 1
+            label = f"pass {p.get('pass_index')} {c.get('checkpoint')}"
+            if c.get("evidence_verdict") is None or not isinstance(c.get("settled"), bool):
+                raise Missing(f"{label}: no settle record")
+            if c["evidence_verdict"] != "VALID":
+                problems.append(f"evidence_invalid: {label} {c['evidence_verdict']}")
+            elif c.get("settled") is not True:
+                problems.append(f"settle_deadline_missed: {label}")
+            elif (gap := hlod_stop_gap(c, label)) is not None:
+                problems.append(f"detail_missing: {label} ({gap})")
+    if seen == 0:
+        raise Missing("no checkpoint in any repetition")
+    if problems:
+        return INVALID, seen, "; ".join(problems)
+    return PASS, seen, f"{seen} checkpoints settled in full detail: nothing wanted, nothing missed, no limit in the way"
+
+
+def hlod_cold(entry: dict, limit: Any, ctx: Ctx) -> Result:
+    """V10 without its second half: no oracle says how many bytes the flown path must read from the tree."""
+    cache = ctx.cold_cache()
+    if not isinstance(cache, dict):
+        raise Missing("no D-14 cold-cache record")
+    resident = _finite(_get(cache, "residency.resident_fraction"), "residency.resident_fraction")
+    read = _int(cache.get("cold_read_bytes"), "cold_read_bytes")
+    observed = {"resident_fraction": resident, "cold_read_bytes": read, "host_cache": cache.get("host_cache")}
+    if not _compare(entry["op"], resident, _finite(limit, "limit")):
+        return INVALID, observed, f"{CACHE_WARM}: {resident:.2%} of the tree's pages resident before the probe"
+    if read <= 0:
+        return INVALID, observed, f"{CACHE_WARM}: the first repetition read nothing from the disk"
+    return PASS, observed, f"{resident:.2%} resident before; the first repetition read {read / GIB:.2f} GiB from the disk"
+
+
+def hlod_view(entry: dict, limit: Any, ctx: Ctx) -> Result:
+    """G16's question for a route that draws a coarser node while a finer one loads: did a moving frame show no
+    world, or a node without data? How often a finer node was still wanted is reported, never judged."""
+    bound, frames, dark, holes, waiting = _finite(limit, "limit"), 0, 0, 0, 0
+    for _, rec in _coverage(ctx):
+        frames += _int(rec.get("moving_frames"), "moving_frames")
+        dark += _int(rec.get("frames_without_world"), "frames_without_world")
+        holes += _int(_get(rec, "drawn_without_data.frames_gt0"), "drawn_without_data")
+        waiting += _int(_get(rec, "waiting_for_detail.frames_gt0"), "waiting_for_detail")
+    if frames <= 0:
+        raise Missing("no moving frame")
+    observed = {"moving_frames": frames, "without_world_pct": round(100.0 * dark / frames, 3),
+                "drawn_without_data_pct": round(100.0 * holes / frames, 3),
+                "waiting_for_detail_pct": round(100.0 * waiting / frames, 3)}
+    detail = (f"{dark} of {frames} moving frames without the world, {holes} with a drawn node without data; "
+              f"{waiting} ({observed['waiting_for_detail_pct']:.1f} %) still waited for a finer node (reported only)")
+    if not (_compare(entry["op"], 100.0 * dark / frames, bound) and _compare(entry["op"], 100.0 * holes / frames, bound)):
+        return FAIL, observed, f"{INCOMPLETE_VIEW}: {detail}"
+    return PASS, observed, detail
+
+
+#: Entry -> evaluator on the HLOD arm. Entries of arm `both` read the counterpart signal at the same value.
+HLOD_EVALUATORS: Dict[str, Evaluator] = {
+    "V1": v1_contention, "V2": hlod_v2_digests, "V3": hlod_v3_vram_ratio, "V5": v5_path_coverage, "V8": v8_binary,
+    "V9-peak-resident": hlod_peak_resident, "G1": g1_exit, "G2a": hlod_g2a_budget, "G4": g4_rss,
+    "G6": g6_settle, "G6t": g6_settle, "G10": hlod_g10_overflow,
+    "V0h-route": hlod_route, "V7h-settings": hlod_settings, "V9h-evictions": hlod_evictions,
+    "M1h-settle": hlod_settle, "V10h-cold": hlod_cold, "G16h-view": hlod_view,
+}
+
+
 EVALUATORS: Dict[str, Evaluator] = {
     "V1": v1_contention,
     "V2": v2_committed_digests,
@@ -796,7 +1004,14 @@ def _evaluate_entry(section: str, gid: str, entry: Any, ctx: Ctx) -> dict:
     if arm not in ("both", ctx.arm):
         row.update(status=NOT_APPLICABLE, reason=f"arm {arm}, run arm {ctx.arm}", evidence=EVIDENCE_NOT_APPLICABLE)
         return row
-    evaluator = EVALUATORS.get(gid)
+    if ctx.arm == "hlod":
+        for record in ctx.th.get("retired_entries") or []:
+            if isinstance(record, dict) and record.get("entry") == gid and record.get("arm") == "hlod":
+                row.update(status=NOT_APPLICABLE, evidence=EVIDENCE_NOT_APPLICABLE,
+                           reason=f"retired on the HLOD arm ({record.get('decision')}, {record.get('date')}), replaced by "
+                                  f"{record.get('replaced_by') or 'nothing'}: {record.get('reason')}")
+                return row
+    evaluator = (HLOD_EVALUATORS if ctx.arm == "hlod" else EVALUATORS).get(gid)
     if evaluator is None:
         row.update(status=INVALID, reason=f"no evaluator for {gid}: an entry the module cannot judge never passes")
         return row
@@ -841,94 +1056,8 @@ def combine(rows: Sequence[dict]) -> Tuple[str, str]:
     return PASS, f"{len(counted)} entries PASS"
 
 
-def evaluate_hlod(thresholds: Any, tier: str, inputs: dict) -> dict:
-    """Availability adapter for a physical run, not acceptance. No gate registration."""
-    label = "physical run, not acceptance"
-    out = {"schema": SCHEMA, "tier": tier, "arm": "hlod", "report_only": True, "entries": [],
-           "enforced_verdict": NOT_RUN, "enforced_reason": label}
-    if not isinstance(thresholds, dict) or thresholds.get("schema") != THRESHOLDS_SCHEMA:
-        return {**out, "verdict": INVALID, "reason": f"{label}: thresholds unreadable"}
-    summary = inputs.get("summary")
-    if not isinstance(summary, dict):
-        return {**out, "verdict": NOT_RUN, "reason": f"{label}: probe summary unavailable"}
-    ctx = Ctx(thresholds, tier, "hlod", inputs)
-    if ctx.tier_cfg is None:
-        return {**out, "verdict": NOT_RUN, "reason": f"{label}: no thresholds for tier {tier}"}
-    try:
-        world = ctx.world()
-    except Missing:
-        world = {}
-    hlod = world.get("hlod") or {}
-    unavailable = {
-        "V2": "HLOD tree identity is verified for rendering but not registered for acceptance",
-        "V7": "frozen HLOD workload/settings unregistered",
-        "M1-settle": "chunk cap-fit definition does not establish HLOD convergence",
-        "V10": "HLOD expected stored bytes oracle unavailable; mincore/read/host-cache diagnostics only",
-        "G2a": "chunk VRAM accounting unavailable on HLOD; route-owned/bundle peaks are DIAGNOSTICS only",
-        "G6": "HLOD convergence is diagnostic; G6 cut-settle acceptance unavailable",
-        "G6t": "HLOD convergence is diagnostic; G6t cut-settle acceptance unavailable",
-        "G16": "chunk residency and flat no-LOD expected counts do not establish HLOD coverage",
-    }
-    rows = []
-    for section in SECTIONS:
-        entries = thresholds.get(section)
-        if not isinstance(entries, dict):
-            rows.append({"id": section, "section": section, "status": NOT_RUN, "reason": "required entries absent"})
-            continue
-        for gid, entry in entries.items():
-            reason = unavailable.get(gid)
-            if gid.startswith("V9"):
-                reason = "HLOD oracle bytes, unique-upload/resident/drawn and leaf-fetch coverage incomplete"
-            if gid == "V3":
-                identity = world.get("source_identity") or {}
-                if identity.get("verified") is not True or identity.get("leaf_splat_count") != world.get("splat_count"):
-                    reason = "verified source leaf count cross-checked against tree totals unavailable"
-            if reason:
-                row = {"id": gid, "section": section, "status": NOT_RUN, "reason": reason,
-                       "evidence": EVIDENCE_MISSING,
-                       **{k: entry.get(k) for k in ("class", "mode", "op", "arm", "unit")}}
-            else:
-                row = _evaluate_entry(section, gid, entry, ctx)
-                if gid == "G10":
-                    # Missing coverage in one pass cannot erase a measured drop
-                    # in another. Apply the same evaluator/limit to each window.
-                    for p in (world.get("flythrough", {}).get("passes") or []):
-                        single = Ctx(thresholds, tier, "hlod", inputs)
-                        single.passes = lambda p=p: [p]
-                        measured = _evaluate_entry(section, gid, entry, single)
-                        if measured["status"] == FAIL:
-                            row = measured
-                            break
-                if row.get("evidence") == EVIDENCE_MISSING:
-                    row["status"] = NOT_RUN
-            rows.append(row)
-    passes = world.get("flythrough", {}).get("passes") or []
-    checkpoints = [cp for p in passes for cp in p.get("checkpoints", [])]
-    unsettled = [f"pass {p.get('pass_index')} {cp.get('checkpoint')}" for p in passes
-                 for cp in p.get("checkpoints", []) if cp.get("settled") is False]
-    settle_status = FAIL if unsettled else PASS if checkpoints and all(
-        cp.get("settled") is True for cp in checkpoints) else NOT_RUN
-    route_status = (hlod.get("route_evidence") or {}).get("status")
-    availability = {"checkpoint_settle": settle_status,
-                    "route_proof": PASS if route_status == OK else INVALID if route_status == INVALID else NOT_RUN,
-                    "controls": NOT_RUN}
-    statuses = [r["status"] for r in rows if r["status"] != NOT_APPLICABLE] + list(availability.values())
-    verdict = next((s for s in (VOID, FAIL, INVALID, NOT_RUN) if s in statuses), NOT_RUN)
-    failures = [f"{r['id']} {r['status']}: {r['reason']}" for r in rows if r["status"] in (FAIL, INVALID, VOID)]
-    missing = [r["id"] for r in rows if r["status"] == NOT_RUN]
-    reason = ("checkpoint settle FAILED: " + ", ".join(unsettled) + "; ") if unsettled else ""
-    reason += label + "; " + "; ".join(failures + ["unavailable: " + ", ".join(missing),
-                                                    "route proof " + availability["route_proof"], "controls NOT_RUN"])
-    out.update(verdict=verdict, reason=reason, entries=rows, availability=availability,
-               render_status=summary.get("status", "NOT_RUN"), diagnostics=hlod.get("diagnostics", {}),
-               checkpoint_draws=hlod.get("checkpoints", []))
-    return out
-
-
 def evaluate(thresholds: Any, tier: str, arm: str, inputs: dict) -> dict:
     """The gate verdict of one run. Pure."""
-    if arm == "hlod":
-        return evaluate_hlod(thresholds, tier, inputs)
     out: Dict[str, Any] = {"schema": SCHEMA, "tier": tier, "arm": arm, "report_only": True, "entries": []}
     if not isinstance(thresholds, dict) or thresholds.get("schema") != THRESHOLDS_SCHEMA:
         out.update(verdict=INVALID, reason="thresholds unreadable or of an unknown schema",
@@ -962,6 +1091,17 @@ def evaluate(thresholds: Any, tier: str, arm: str, inputs: dict) -> dict:
         out["enforced_verdict"] = NOT_RUN
         out["enforced_reason"] = "no entry is hard yet (BV-14 makes the correctness gates hard); report-only"
     out["report_only"] = not hard
+    if arm == "hlod":
+        try:
+            hlod = ctx.world().get("hlod") or {}
+        except Missing:
+            hlod = {}
+        by_id = {r["id"]: r["status"] for r in rows}
+        controls = ctx.step_status("controls") or NOT_RUN
+        out.update(render_status=inputs["summary"].get("status", NOT_RUN), diagnostics=hlod.get("diagnostics", {}),
+                   checkpoint_draws=hlod.get("checkpoints", []),
+                   availability={"route_proof": by_id.get("V0h-route", NOT_RUN), "checkpoint_settle": by_id.get("M1h-settle", NOT_RUN),
+                                 "controls": PASS if controls == OK else controls})
     return out
 
 
@@ -1022,7 +1162,7 @@ def markdown(result: dict) -> str:
             f"{observed} | {r.get('op', '')} {r.get('limit', '')} | {str(r.get('reason', '')).replace('|', '/')} |"
         )
     if result.get("arm") == "hlod":
-        lines += ["", "DIAGNOSTICS (no new gate):", "", json.dumps(result.get("diagnostics", {}), sort_keys=True),
+        lines += ["", "Diagnostics:", "", json.dumps(result.get("diagnostics", {}), sort_keys=True),
                   "", "Checkpoint drawn splats/nodes (offline comparison):", "",
                   json.dumps(result.get("checkpoint_draws", []), sort_keys=True)]
     return "\n".join(lines) + "\n"

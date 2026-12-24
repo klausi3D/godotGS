@@ -33,9 +33,13 @@ struct WorldInputs {
 	// exists to avoid.
 	bool resident_payload = false;
 	bool paged = false; // GaussianSplatWorld::has_hlod_paged_source(), after the paged fallback load (if any) ran
+	// The splats are only in a file of the old streamable format or in a plain GSQ file (a chunk payload source, no
+	// payload in memory).
+	bool file_backed = false;
 	// The world node's global transform is one the HLOD route places the world by: rigid with a positive uniform scale
 	// (gs_hlod_world_placement::transform_supported(), renderer/hlod_world_placement.h; one-route PR-8, CLN-RT03-1).
-	// Non-uniform scale, shear and reflections are refused with hlod_world_transform_unsupported.
+	// Non-uniform scale, shear and reflections are refused with hlod_world_transform_unsupported; the node names the remedy
+	// (GaussianSplatWorld3D.bake_transform(), core/gs_world_transform_bake.h).
 	bool rigid_transform = true;
 	bool route_policy_streaming = true; // route_policy == streaming (the project default)
 	// A setup of this world that the HLOD route never serves, known at submission (nullptr, or one of the keys of
@@ -49,8 +53,8 @@ struct WorldInputs {
 
 struct WorldPlan {
 	bool capture_snapshot = false;
-	// The submission's hlod_reason when no snapshot is captured. Empty for a world the HLOD route does not concern
-	// (no tree, or the opt-out set): such a world reports exactly what it reported before the automatic route.
+	// The submission's hlod_reason when no snapshot is captured. Empty for a world the HLOD route does not concern (the opt-out
+	// set, or a payload in memory without a tree): such a world reports exactly what it reported before the automatic route.
 	String reason;
 };
 
@@ -64,6 +68,17 @@ static constexpr const char *AUTO_ROUTE_DEMOTED_PREFIX = "hlod_auto_route_demote
 // hlod_file_backed_tree_refusals_total). Spelled in plan_world() as a literal so the refusal table can derive it.
 static constexpr const char *FILE_BACKED_TREE_REASON = "hlod_file_backed_tree_needs_paged_bake";
 
+// The reason of a file-backed world without an HLOD tree. Only the chunk route draws it, and only alone. The importer turns the source
+// into a V4 paged package; so do bake_hlod() followed by save_hlod_paged(), and GaussianSplatHlodAutoTree.build(). Spelled as a literal in plan_world(), as above.
+static constexpr const char *FILE_BACKED_WORLD_REASON = "hlod_file_backed_world_needs_paged_package";
+
+// Process-wide count of world submissions refused with FILE_BACKED_WORLD_REASON (render stat
+// hlod_file_backed_world_refusals_total).
+inline std::atomic<uint64_t> &file_backed_world_refusals() {
+	static std::atomic<uint64_t> count{ 0 };
+	return count;
+}
+
 // Process-wide count of world submissions refused the HLOD route with FILE_BACKED_TREE_REASON (render stat
 // hlod_file_backed_tree_refusals_total). Incremented by GaussianSplatWorld3D, read by the render stats.
 inline std::atomic<uint64_t> &file_backed_tree_refusals() {
@@ -74,6 +89,11 @@ inline std::atomic<uint64_t> &file_backed_tree_refusals() {
 inline WorldPlan plan_world(const WorldInputs &p_in) {
 	WorldPlan plan;
 	if (!p_in.cut_enabled) {
+		return plan;
+	}
+	if (p_in.file_backed && !p_in.has_hlod_tree && !p_in.resident_payload && !p_in.paged) {
+		// Reported, not enforced: route_policy still decides what draws this world (FILE_BACKED_WORLD_REASON).
+		plan.reason = "hlod_file_backed_world_needs_paged_package";
 		return plan;
 	}
 	if (p_in.has_hlod_tree && !p_in.resident_payload && !p_in.paged) {
@@ -110,8 +130,10 @@ inline bool residency_hint_resident(bool p_route_policy_streaming, bool p_snapsh
 	return p_snapshot_captured || !p_route_policy_streaming;
 }
 
-// Sticky demotion. Some refusals only appear once the world is on the route: quantization over a tree with mixed DC
-// encodings. (Painterly, a domain that started after the submission, demoted here until PR-11b; OD-4a refuses it
+// Sticky demotion. Some refusals only appear once the world is on the route. Quantization over a tree with mixed DC
+// encodings was the last one that occurs; since decision N5 such a tree packs quantized (renderer/hlod_node_pack.h,
+// admit_mixed_dc()) and the publisher's refusal is not reached any more; it goes with the capture's flag at the next world
+// rebuild. (Painterly, a domain that started after the submission, demoted here until PR-11b; OD-4a refuses it
 // renderer-wide and it never moves a world off the route.) Where the world has a canonical copy
 // that serves the frame (a whole-tree resident bundle) the publisher's own fallback draws it. Where it has none (a
 // streamed or paged world), or where that copy is a resident one the atlas budget thins (a world too large for its whole
@@ -150,7 +172,7 @@ inline const char *demotion_cause(const RefusalInputs &p_in) {
 	}
 	const String reason = p_in.reason;
 	if (reason == "hlod_quantized_mixed_dc_node") {
-		// The quantized route refuses the tree outright: the canonical copy is the resident one, which a paged world does
+		// Only for a snapshot that did not pass admit_mixed_dc(): the canonical copy is the resident one, which a paged world does
 		// not have and a large world gets thinned. master quantizes it on the chunk route or loads it into memory.
 		return p_in.stage == RefusalStage::PUBLISH ? "quantized_mixed_dc_node" : nullptr;
 	}

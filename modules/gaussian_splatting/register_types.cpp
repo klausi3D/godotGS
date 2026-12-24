@@ -5,6 +5,7 @@
 
 #include "core/gaussian_data.h"
 #include "core/gaussian_splat_asset.h"
+#include "core/gaussian_splat_collision_baker.h"
 #include "core/gaussian_splat_hlod_auto_tree.h"
 #include "core/gaussian_splat_world.h"
 #include "core/gaussian_splat_ray_query.h"
@@ -48,8 +49,6 @@
 #include "persistence/gaussian_scene_serializer.h"
 #include "persistence/incremental_saver.h"
 
-// Asset Management System (v0.7.0)
-#include "asset_management/asset_dependency_manager.h"
 #include "core/performance_monitors.h"
 
 #ifdef TOOLS_ENABLED
@@ -139,6 +138,9 @@ void initialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
             GDREGISTER_CLASS(GaussianSplatSceneDirector);
             GDREGISTER_CLASS(GaussianSplatRayQueryParameters3D);
             GDREGISTER_CLASS(GaussianSplatRayQueryResult3D);
+            GDREGISTER_CLASS(GaussianSplatCollisionSettings);
+            GDREGISTER_CLASS(GaussianSplatCollisionResult);
+            GDREGISTER_ABSTRACT_CLASS(GaussianSplatCollisionBaker);
             GDREGISTER_CLASS(ColorGradingResource);
             GDREGISTER_CLASS(GaussianSplatRegionOverride);
 
@@ -213,12 +215,6 @@ void initialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
             GDREGISTER_CLASS(GaussianSplatting::GaussianAnimationStateMachine);
             GDREGISTER_CLASS(GaussianSplatting::GaussianSceneSerializer);
             GDREGISTER_CLASS(GaussianSplatting::GaussianIncrementalSaver);
-
-            // Asset Management System (v0.7.0)
-            GDREGISTER_CLASS(AssetDependencyManager);
-            // AssetDependencyManager is currently the only compiled asset management
-            // type. Keep this list aligned with asset_management/*.cpp sources to
-            // prevent unresolved symbol errors when new implementations land.
 
             if (!gaussian_format_loader.is_valid()) {
                 gaussian_format_loader.instantiate();

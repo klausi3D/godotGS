@@ -1284,6 +1284,7 @@ void GaussianSplatRenderer::set_debug_preview_mode(DebugPreviewMode p_mode) {
 }
 
 Dictionary GaussianSplatRenderer::get_binning_debug_counters() const {
+	GaussianSplatSceneDirector::rest_render_thread(); // A frame that is being drawn writes what this reads (#1030).
 	return debug_state_orchestrator->get_binning_debug_counters();
 }
 
@@ -1300,18 +1301,22 @@ int GaussianSplatRenderer::get_aggregated_count() const {
 }
 
 Dictionary GaussianSplatRenderer::get_overflow_stats() const {
+	GaussianSplatSceneDirector::rest_render_thread(); // A frame that is being drawn writes what this reads (#1030).
 	return debug_state_orchestrator->get_overflow_stats();
 }
 
 Dictionary GaussianSplatRenderer::get_pipeline_trace_snapshot() const {
+	GaussianSplatSceneDirector::rest_render_thread(); // A frame that is being drawn writes what this reads (#1030).
 	return debug_state_orchestrator->get_pipeline_trace_snapshot();
 }
 
 String GaussianSplatRenderer::get_pipeline_trace_json() const {
+	GaussianSplatSceneDirector::rest_render_thread(); // A frame that is being drawn writes what this reads (#1030).
 	return debug_state_orchestrator->get_pipeline_trace_json();
 }
 
 Error GaussianSplatRenderer::dump_pipeline_trace_to_file(const String &p_path) const {
+	GaussianSplatSceneDirector::rest_render_thread(); // A frame that is being drawn writes what this reads (#1030).
 	return debug_state_orchestrator->dump_pipeline_trace_to_file(p_path);
 }
 

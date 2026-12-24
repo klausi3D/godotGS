@@ -138,8 +138,8 @@ func _fail(reason: String) -> void:
 
 func _pin_settings() -> Dictionary:
 	# The project file (tests/runtime/gs_combined_1_project/project.godot) pins the rest;
-	# these are the per-variant route settings. Variant B pins the HLOD opt-in because the
-	# automatic route (ADR decision 5, PR-auto) has not landed; the record says so.
+	# these are the per-variant route settings. Variant A takes the ones a new project has and records them.
+	const ROUTE_SETTINGS := ["rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", "rendering/gaussian_splatting/streaming/route_policy"]
 	var pinned := {
 		"rendering/gaussian_splatting/instance_pipeline/enabled": true,
 		"rendering/gaussian_splatting/sorting/force_cpu_sort": false,
@@ -149,8 +149,8 @@ func _pin_settings() -> Dictionary:
 		pinned["rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled"] = true
 		pinned["rendering/gaussian_splatting/streaming/route_policy"] = 0
 	else:
-		pinned["rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled"] = false
-		pinned["rendering/gaussian_splatting/streaming/route_policy"] = 1
+		for key: String in ROUTE_SETTINGS:
+			pinned[key] = ProjectSettings.get_setting(key)
 	for key in pinned:
 		ProjectSettings.set_setting(key, pinned[key])
 	ProjectSettings.emit_signal("settings_changed")
@@ -174,14 +174,22 @@ func _build_world_resource(world_info: Dictionary) -> Dictionary:
 			return {"error": "paged world reload failed"}
 		info = {"resource": loaded, "path": path, "streamed": loaded.has_hlod_paged_source(), "kind": "v4_paged_hlod"}
 	else:
-		var path := "%s/world_%s.gsplatworld" % [_out_dir, stamp]
-		if world.save_to_file(path) != OK:
+		# The way of a large world: a plain file, and its package from the out-of-core builder with the GSQ codec.
+		var plain := "%s/plain_%s.gsplatworld" % [_out_dir, stamp]
+		if world.save_to_file(plain) != OK:
 			return {"error": "save_to_file failed"}
+		var path := "%s/world_%s.gsplatworld" % [_out_dir, stamp]
+		var report := GaussianSplatHlodAutoTree.build(plain, path, {
+			"scratch_dir": _out_dir, "source_fingerprint": "0".repeat(64), "worker_count": 4, "codec": "gsq",
+			"limits": {"max_ram_bytes": 4 << 30, "max_scratch_bytes": 8 << 30, "max_output_bytes": 4 << 30, "deadline_sec": 600.0},
+		})
+		DirAccess.remove_absolute(plain)
+		if int(report.get("error", FAILED)) != OK:
+			return {"error": "the out-of-core tree builder failed: %s" % report.get("reason", "?")}
 		var loaded: GaussianSplatWorld = ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
 		if loaded == null:
-			return {"error": "chunk world reload failed"}
-		info = {"resource": loaded, "path": path, "kind": "chunk_streamed",
-				"streamed": loaded.is_streamable_payload() and loaded.has_chunk_payload_source()}
+			return {"error": "paged world reload failed"}
+		info = {"resource": loaded, "path": path, "streamed": loaded.has_hlod_paged_source(), "kind": "v4_paged_hlod_gsq_auto_tree"}
 	var res: GaussianSplatWorld = info["resource"]
 	info["chunk_count"] = res.get_chunk_count()
 	info["payload_mode"] = str(res.get_payload_mode())
@@ -1230,8 +1238,7 @@ func _run() -> void:
 		if st.has("main_view_frame_count"):
 			serial_before["main_view_frame_count"] = st["main_view_frame_count"]
 		var ready := r.has_rendered_content() and _world_rays_ready != ERR_BUSY
-		if _variant_id == "B":
-			ready = ready and str(st.get("hlod_reason", "")) == "active" and int(st.get("hlod_world_draw_records", 0)) > 0 and int(st.get("hlod_instance_draw_records", 0)) > 0
+		ready = ready and str(st.get("hlod_reason", "")) == "active" and int(st.get("hlod_world_draw_records", 0)) > 0 and int(st.get("hlod_instance_draw_records", 0)) > 0
 		stable = stable + 1 if ready else 0
 	warm["ready"] = stable >= 30
 	if not warm["ready"]:
@@ -1253,7 +1260,8 @@ func _run() -> void:
 		_apply_inputs(f, t)
 		var pick := _pick_live()
 		await RenderingServer.frame_post_draw
-		var rec := {"frame": f, "engine_frame": Engine.get_frames_drawn(), "t": t, "frozen": frozen, "pick": pick}
+		var rec := {"frame": f, "engine_frame": Engine.get_frames_drawn(), "t": t, "frozen": frozen, "pick": pick,
+				"unix_time": Time.get_unix_time_from_system()}  # Matches gpu_state.json, nothing else reads it.
 		var stats: Dictionary = renderer.get_render_stats() if renderer != null else {}
 		if f == 0:
 			stats_keys_frame0 = stats.keys()
@@ -1331,7 +1339,7 @@ func _run() -> void:
 		"build_optimized_source": "env:GS_COMBINED_1_BUILD_OPTIMIZED",
 		"engine_version": Engine.get_version_info(),
 		"pinned_settings": pinned,
-		"route_note": "B pins hlod_runtime_cut_enabled=true: the automatic HLOD route (ADR decision 5, PR-auto) has not landed" if _variant_id == "B" else "A pins route_policy=1 (chunk streaming)",
+		"route_note": "B pins hlod_runtime_cut_enabled=true and route_policy=0" if _variant_id == "B" else "A takes the route settings of a new project",
 		"world": {"kind": world["kind"], "streamed": world["streamed"], "chunk_count": world["chunk_count"],
 				"payload_mode": world["payload_mode"], "resident_only_reason": world["resident_only_reason"],
 				"sh_degree": world["sh_degree"], "splats": world_info["splats"], "counts": world_info["counts"],

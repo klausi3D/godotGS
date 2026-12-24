@@ -88,7 +88,6 @@ def get_doc_classes():
     # tests/ci/check_doc_classes_complete.py enforces that this list, the
     # registrations, and the XML files stay in sync.
     return [
-        "AssetDependencyManager",
         "BitonicSort",
         "ChunkPayloadSource",
         "ColorGradingResource",
@@ -98,6 +97,9 @@ def get_doc_classes():
         "GaussianIncrementalSaver",
         "GaussianSceneSerializer",
         "GaussianSplatAsset",
+        "GaussianSplatCollisionBaker",
+        "GaussianSplatCollisionResult",
+        "GaussianSplatCollisionSettings",
         "GaussianSplatContainer",
         "GaussianSplatDebugHUD",
         "GaussianSplatDynamicInstance3D",

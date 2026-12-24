@@ -173,15 +173,6 @@
         "macro|REQUIRE_GPU_DEVICE|eb8682dc4d"
       ]
     },
-    "modules/gaussian_splatting/tests/test_painterly_material.cpp": {
-      "owner": "gaussian-splatting-module",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/595",
-      "conversion_slice": "GS-595-B",
-      "count": 1,
-      "sites": [
-        "macro|REQUIRE_GPU_DEVICE|7346513768"
-      ]
-    },
     "modules/gaussian_splatting/tests/test_phase1_integration.cpp": {
       "owner": "gaussian-splatting-module",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/595",

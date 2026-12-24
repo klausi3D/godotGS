@@ -996,6 +996,54 @@ class ShadowCasterPerspectiveTests(unittest.TestCase):
         self.assertGreater(failures_without_divide, 0)
         self.assertGreater(failures_without_w_derivative, 0)
 
+    def test_beyond_side_agrees_with_the_points_of_the_ellipsoid(self) -> None:
+        """The shader's side test against the definition: no point of the support ellipsoid is on the near side."""
+        text = (SHADERS_DIR / "gs_shadow_caster.glsl").read_text(encoding="utf-8")
+        match = re.search(r"bool gs_caster_beyond_side\([^{}]+\)\s*\{[^{}]+\}", text)
+        self.assertIsNotNone(match, "the caster no longer rejects splats beside a perspective view")
+        program = glsl.GlslProgram(match.group(0))
+        beyond = program.fn("gs_caster_beyond_side")
+        vec3 = program.namespace["vec3"]
+
+        class Mat3:
+            """The evaluator has no matrices and no dot(): these two are given, everything else is the shader's text."""
+
+            def __init__(self, rows: list) -> None:
+                self.rows = rows
+
+            def __mul__(self, vector):
+                return vec3(*(sum(a * b for a, b in zip(row, vector.c)) for row in self.rows))
+
+        program.namespace["dot"] = lambda a, b: sum(x * y for x, y in zip(a.c, b.c))
+        # Points of the unit sphere, evenly spread; the ellipsoid is their image under extent * (axes scaled by sigma).
+        sphere = []
+        for i in range(4000):
+            h = 1.0 - (2.0 * i + 1.0) / 4000.0
+            a = i * math.pi * (3.0 - math.sqrt(5.0))
+            q = math.sqrt(1.0 - h * h)
+            sphere.append((q * math.cos(a), h, q * math.sin(a)))
+        s, c = math.sin(0.7), math.cos(0.7)
+        axes = ((c, s, 0.0), (-s * 0.6, c * 0.6, 0.8), (s * 0.8, -c * 0.8, 0.6))
+        taken = rejected = near_misses = 0
+        for sigmas in ((0.1, 0.1, 0.1), (0.4, 0.02, 0.02), (0.3, 0.3, 0.005)):
+            root = [[axes[k][r] * sigmas[k] for k in range(3)] for r in range(3)]
+            cov = [[sum(root[r][k] * root[t][k] for k in range(3)) for t in range(3)] for r in range(3)]
+            for plane in ((1.0, 0.0, 0.0), (0.2, -0.9, 0.4), (-0.7, 0.1, -0.7)):
+                for extent in (0.5, 1.177):
+                    reach = max(extent * sum(plane[r] * sum(root[r][k] * p[k] for k in range(3)) for r in range(3)) for p in sphere)
+                    for factor in (-1.5, -1.02, -0.98, 0.0, 1.0):
+                        actual = bool(beyond(factor * reach, vec3(*plane), Mat3(cov), extent))
+                        self.assertEqual(actual, factor * reach + reach < 0.0, (sigmas, plane, extent, factor))
+                        rejected += actual
+                        taken += not actual
+                        # The centre alone would drop a splat that still reaches the view.
+                        near_misses += factor < 0.0 and not actual
+        self.assertTrue(taken and rejected and near_misses)
+        # All four sides of the view, before the linearised footprint.
+        calls = [m.start() for m in re.finditer(r"\|\|\s*gs_caster_beyond_side\(|if \(gs_caster_beyond_side\(", text)]
+        self.assertEqual(len(calls), 4)
+        self.assertLess(max(calls), text.index("jx = gs_caster_perspective_gradient("))
+
     def test_perspective_shader_and_host_mode_are_wired(self) -> None:
         shader = (SHADERS_DIR / "gs_shadow_caster.glsl").read_text(encoding="utf-8")
         renderer = ROOT / "modules" / "gaussian_splatting" / "renderer"

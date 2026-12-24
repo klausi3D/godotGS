@@ -149,9 +149,14 @@ inline bool sort_path_allocation_fits_device_size(uint64_t p_max_elements, uint3
 			uint64_t(UINT32_MAX);
 }
 
+// The block radix sort's digit histogram and digit offsets (renderer/gpu_radix_block_sort.h: 2 x 8 digits x 256
+// bins x 4 B), which RadixSort allocates for 64-bit keys where the device runs the block path.
+constexpr uint64_t RADIX_BLOCK_DIGIT_BUFFER_BYTES = 2u * 8u * 256u * 4u;
+
 // VRAM of one global overlap sort at this capacity (BV-10, E4): the renderer's keys and values plus
 // the radix temp keys, temp values, histogram, workgroup prefix and bin tables of
-// RadixSort::initialize. 28 B per record at the defaults (64-bit keys, 4-bit radix, workgroup 512):
+// RadixSort::initialize, and for 64-bit keys the block path's digit buffers (16 KiB, charged whether or
+// not this device builds them). 28 B per record at the defaults (64-bit keys, 4-bit radix, workgroup 512):
 // keys 8 + values 4 + temp 8 + 4 + histogram 2 + workgroup prefix 2. An unsupported radix yields
 // SORT_PATH_SIZE_UNSUPPORTED, as sort_path_max_buffer_bytes() above does.
 inline uint64_t overlap_sort_total_bytes(uint64_t p_max_elements, uint32_t p_radix_bits,
@@ -170,7 +175,8 @@ inline uint64_t overlap_sort_total_bytes(uint64_t p_max_elements, uint32_t p_rad
 	const uint64_t record_bytes = (key_bits / 8u + sizeof(uint32_t)) * p_max_elements;
 	const uint64_t histogram_bytes = workgroups * radix_size * num_passes * sizeof(uint32_t);
 	const uint64_t bin_bytes = num_passes * radix_size * sizeof(uint32_t);
-	return record_bytes * 2u + histogram_bytes * 2u + bin_bytes * 2u;
+	const uint64_t block_bytes = key_bits == 64u ? RADIX_BLOCK_DIGIT_BUFFER_BYTES : 0u;
+	return record_bytes * 2u + histogram_bytes * 2u + bin_bytes * 2u + block_bytes;
 }
 
 // ---------------------------------------------------------------------------

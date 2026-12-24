@@ -50,7 +50,7 @@ Something not working? See [Troubleshooting](docs/troubleshooting/index.md).
 
 - **XR and other multiview viewports:** splats are not drawn there. The renderer refuses the viewport, warns once and counts it; meshes still render.
 - **Painterly:** refused. The old screen-space pass was removed, and enabling painterly changes nothing in the image ([details](docs/development/known-public-alpha-limitations.md)).
-- **Splat shadows from spot and omni lights:** refused. Splats cast shadows only for directional lights, and only on the HLOD route.
+- **Splat shadows have gaps:** splats cast shadows into directional, spot and omni lights, but only on the HLOD route, and with some limits ([details](docs/development/known-public-alpha-limitations.md)).
 - **World transforms:** the HLOD route places a world only by a rigid transform with a positive uniform scale. Any other transform is refused with a reason.
 - **Streamed worlds without an HLOD tree** still take the older chunk-streaming route, which is scheduled for removal. Give large worlds an HLOD tree ([Large Worlds](docs/features/large-worlds.md)).
 - **Packaging:** no stable release, nothing is code-signed, and no Linux export template is attached to releases.

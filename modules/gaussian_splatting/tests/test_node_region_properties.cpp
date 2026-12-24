@@ -13,7 +13,7 @@ extern "C" int test_node_region_properties_cpp_force_link() { return 0; }
 #include "tests/test_utils.h"
 #include <cstring>
 
-// GaussianSplatNode3D: tint, tint_strength, emissive, hidden and regions/<name>/<field> as properties. Judged on the rows
+// GaussianSplatNode3D: tint, tint_strength, emission and regions/<name>/<field> as properties. Judged on the rows
 // GaussianSplatRenderer::sync_region_overrides() uploads (GSRegionOverrideState::snapshot), not on what the getters say.
 // The pixels are judged by tests/runtime/test_splat_region_animation.gd.
 namespace TestNodeRegionProperties {
@@ -83,10 +83,10 @@ TEST_CASE("[GaussianSplatting][Node] region properties give the same GPU table r
 
     CHECK(write(by_property.node, "tint", Color(0.2, 0.4, 0.6)));
     CHECK(write(by_property.node, "tint_strength", 0.5));
-    CHECK(write(by_property.node, "emissive", Color(0, 3, 0)));
+    CHECK(write(by_property.node, "emission", Color(0, 3, 0)));
     CHECK(write(by_property.node, "regions/red/tint", Color(1, 0, 0)));
     CHECK(write(by_property.node, "regions/red/tint_strength", 0.75));
-    CHECK(write(by_property.node, "regions/red/emissive", Color(4, 2, 1)));
+    CHECK(write(by_property.node, "regions/red/emission", Color(4, 2, 1)));
     CHECK(write(by_property.node, "regions/red/opacity", 0.25));
     CHECK(write(by_property.node, "regions/red/wind_enabled", false));
     CHECK(write(by_property.node, "regions/red/cast_shadow", false));
@@ -101,28 +101,39 @@ TEST_CASE("[GaussianSplatting][Node] region properties give the same GPU table r
     // What a method wrote, the properties read, also after the held resource changes.
     CHECK(Color(by_method.node->get("tint")) == Color(0.2, 0.4, 0.6));
     CHECK(float(by_method.node->get("tint_strength")) == 0.5f);
-    CHECK(Color(by_method.node->get("regions/red/emissive")) == Color(4, 2, 1));
-    CHECK(Color(by_method.node->get("regions/green/emissive")) == Color(0, 3, 0)); // Inherited.
+    CHECK(Color(by_method.node->get("regions/red/emission")) == Color(4, 2, 1));
+    CHECK(Color(by_method.node->get("regions/green/emission")) == Color(0, 3, 0)); // Inherited.
     value->set_emissive(Color(5, 5, 5));
-    CHECK(Color(by_method.node->get("regions/red/emissive")) == Color(5, 5, 5));
+    CHECK(Color(by_method.node->get("regions/red/emission")) == Color(5, 5, 5));
 
-    by_method.node->set_hidden(true);
-    CHECK(write(by_property.node, "hidden", true));
-    CHECK(write(by_property.node, "regions/red/emissive", Color(5, 5, 5)));
+    CHECK(write(by_property.node, "regions/red/emission", Color(5, 5, 5)));
     CHECK(same(rows_of(by_method.node), rows_of(by_property.node)));
-    CHECK(bool(by_method.node->get("hidden")));
     by_method.node->clear_all_region_overrides();
-    CHECK_FALSE(bool(by_method.node->get("hidden")));
-    CHECK(Color(by_method.node->get("regions/red/emissive")) == Color(0, 0, 0));
+    CHECK(Color(by_method.node->get("regions/red/emission")) == Color(0, 0, 0));
+}
+
+TEST_CASE("[GaussianSplatting][Node] the glow of a region has one property name") {
+    Lamp lamp;
+    CHECK(write(lamp.node, "regions/red/emission", Color(1, 0, 0)));
+    CHECK_FALSE(write(lamp.node, "regions/red/emissive", Color(2, 0, 0))); // The name of the override resource's own property.
+    CHECK(Color(lamp.node->get("regions/red/emission")) == Color(1, 0, 0));
+    List<PropertyInfo> properties;
+    lamp.node->get_property_list(&properties);
+    int listed = 0;
+    for (const PropertyInfo &property : properties) {
+        CHECK_FALSE_MESSAGE(property.name.ends_with("emissive"), property.name);
+        listed += property.name == "emission" || property.name == "regions/red/emission" || property.name == "regions/green/emission";
+    }
+    CHECK(listed == 3);
 }
 
 TEST_CASE("[GaussianSplatting][Node] a region owns only the properties written to it and inherits the others") {
     Lamp lamp;
-    CHECK(write(lamp.node, "regions/red/emissive", Color(2, 0, 0)));
+    CHECK(write(lamp.node, "regions/red/emission", Color(2, 0, 0)));
     // The object changes AFTER the region was written, as when both are animated.
     CHECK(write(lamp.node, "tint", Color(0, 0, 1)));
     CHECK(write(lamp.node, "tint_strength", 1.0));
-    CHECK(write(lamp.node, "emissive", Color(0, 7, 0)));
+    CHECK(write(lamp.node, "emission", Color(0, 7, 0)));
     Rows rows = rows_of(lamp.node);
     if (rows.size() != 3) { FAIL("one row per region id, got ", rows.size()); return; }
     CHECK(rows[1].tint[2] == 1.0f);
@@ -146,7 +157,7 @@ TEST_CASE("[GaussianSplatting][Node] a region owns only the properties written t
     CHECK(lamp.node->property_get_revert("regions/red/opacity").get_type() == Variant::NIL);
     CHECK_FALSE(lamp.node->property_can_revert("regions/red/tint"));
     CHECK(write(lamp.node, "regions/red/opacity", Variant()));
-    CHECK(write(lamp.node, "regions/red/emissive", Variant()));
+    CHECK(write(lamp.node, "regions/red/emission", Variant()));
     rows = rows_of(lamp.node);
     CHECK(memcmp(&rows[1], &rows[2], sizeof(RegionOverrideGPU)) == 0);
     CHECK(lamp.node->test_region_overrides()->own_fields("red") == 0u);
@@ -154,8 +165,8 @@ TEST_CASE("[GaussianSplatting][Node] a region owns only the properties written t
 
 TEST_CASE("[GaussianSplatting][Node] region properties follow the name when a new bake moves the ids") {
     Lamp lamp;
-    CHECK(write(lamp.node, "regions/red/emissive", Color(2, 0, 0)));
-    CHECK(write(lamp.node, "regions/green/emissive", Color(0, 3, 0)));
+    CHECK(write(lamp.node, "regions/red/emission", Color(2, 0, 0)));
+    CHECK(write(lamp.node, "regions/green/emission", Color(0, 3, 0)));
     // The ids are swapped in place, as by a re-import.
     lamp.node->get_splat_asset()->set_import_metadata(manifest(2, 1));
     Rows rows = rows_of(lamp.node);
@@ -166,7 +177,7 @@ TEST_CASE("[GaussianSplatting][Node] region properties follow the name when a ne
     // No region of that name: no effect, but not lost, and the node says so.
     lamp.node->set_splat_asset(Ref<GaussianSplatAsset>());
     CHECK(rows_of(lamp.node).size() == 1);
-    CHECK(Color(lamp.node->get("regions/red/emissive")) == Color(2, 0, 0));
+    CHECK(Color(lamp.node->get("regions/red/emission")) == Color(2, 0, 0));
     CHECK(String("\n").join(lamp.node->get_configuration_warnings()).contains("green"));
     lamp.node->set_splat_asset(make_asset(5, 9));
     rows = rows_of(lamp.node);
@@ -193,8 +204,8 @@ TEST_CASE("[GaussianSplatting][Node] a node without overrides holds none, and a 
     // Loading a scene that stores the defaults, or a track that holds them, must not create an override.
     CHECK(write(lamp.node, "tint", Color(1, 1, 1)));
     CHECK(write(lamp.node, "tint_strength", 0.0));
-    CHECK(write(lamp.node, "emissive", Color(0, 0, 0)));
-    CHECK(write(lamp.node, "hidden", false));
+    CHECK(write(lamp.node, "emission", Color(0, 0, 0)));
+    CHECK_FALSE(write(lamp.node, "hidden", false)); // No property: Node3D.visible can be animated.
     CHECK_FALSE(state->has_overrides());
     // Only the first write of a region reports a new layout (the director then rebuilds the instance rows once).
     bool layout_changed = false;
@@ -223,7 +234,7 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] an AnimationPlayer value track i
             const char *path;
             Variant from, to;
         } tracks[] = {
-            { "Lamp:regions/red/emissive", Color(0, 0, 0), Color(4, 2, 0) },
+            { "Lamp:regions/red/emission", Color(0, 0, 0), Color(4, 2, 0) },
             { "Lamp:regions/red/opacity", 1.0, 0.5 },
             { "Lamp:tint_strength", 0.0, 1.0 },
         };
@@ -256,7 +267,7 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] an AnimationPlayer value track i
             CHECK(halfway[1].tint[3] == doctest::Approx(0.5f).epsilon(0.001)); // The object's track reaches the region too.
             CHECK(red_glow(halfway[2]) == 0.0f);
             CHECK(opacity_of(halfway[2]) == 1.0f);
-            CHECK(Color(lamp->get("regions/red/emissive")).is_equal_approx(Color(2, 1, 0)));
+            CHECK(Color(lamp->get("regions/red/emission")).is_equal_approx(Color(2, 1, 0)));
         } else {
             CHECK(same(before, halfway));
             CHECK_FALSE(lamp->test_region_overrides()->has_overrides());
@@ -273,8 +284,7 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] region properties survive a scen
         Lamp lamp;
         CHECK(write(lamp.node, "tint", Color(0.5, 0.25, 1)));
         CHECK(write(lamp.node, "tint_strength", 0.5));
-        CHECK(write(lamp.node, "hidden", true));
-        CHECK(write(lamp.node, "regions/green/emissive", Color(0, 3, 0)));
+        CHECK(write(lamp.node, "regions/green/emission", Color(0, 3, 0)));
         // The object's value written into the region: own, so it must be stored although nothing looks different today.
         CHECK(write(lamp.node, "regions/green/opacity", 1.0));
         GaussianSplatNode3D *plain = memnew(GaussianSplatNode3D);
@@ -294,13 +304,13 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] region properties survive a scen
     for (int node = 0; node < state->get_node_count(); ++node) {
         for (int i = 0; i < state->get_node_property_count(node); ++i) {
             const String name = state->get_node_property_name(node, i);
-            if (name.begins_with("regions/") || name == "tint" || name == "tint_strength" || name == "emissive" || name == "hidden") {
+            if (name.begins_with("regions/") || name == "tint" || name == "tint_strength" || name == "emission") {
                 stored.insert(String(state->get_node_name(node)) + ":" + name);
             }
         }
     }
-    CHECK(stored.size() == 5);
-    for (const char *name : { "Lamp:tint", "Lamp:tint_strength", "Lamp:hidden", "Lamp:regions/green/emissive", "Lamp:regions/green/opacity" }) {
+    CHECK(stored.size() == 4);
+    for (const String name : { "Lamp:tint", "Lamp:tint_strength", "Lamp:regions/green/emission", "Lamp:regions/green/opacity" }) {
         CHECK_MESSAGE(stored.has(name), name);
     }
     Node *root = loaded->instantiate();

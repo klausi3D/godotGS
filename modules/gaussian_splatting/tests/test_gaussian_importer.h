@@ -2087,11 +2087,6 @@ TEST_CASE("[GaussianSplatting][Renderer] SH metadata preserves DC encoding mode"
 }
 
 TEST_CASE("[GaussianSplatting][Renderer] Shader SH metadata masks match host DC encoding contract") {
-    const String common_source = _load_text_fixture_or_empty("res://modules/gaussian_splatting/shaders/includes/gaussian_splat_common_inc.glsl");
-    REQUIRE_MESSAGE(!common_source.is_empty(), "gaussian_splat_common_inc.glsl must be readable in test environment");
-    CHECK(common_source.contains("const uint SH_METADATA_ENCODING_MASK = 0x7F000000u;"));
-    CHECK(common_source.contains("const uint SH_METADATA_DC_ENCODING_MASK = 0x80000000u;"));
-
     const String binning_source = _load_text_fixture_or_empty("res://modules/gaussian_splatting/shaders/includes/gs_sh_binning.glsl");
     REQUIRE_MESSAGE(!binning_source.is_empty(), "gs_sh_binning.glsl must be readable in test environment");
     CHECK(binning_source.contains("const uint SH_METADATA_ENCODING_MASK = 0x7F000000u;"));
@@ -2441,9 +2436,11 @@ TEST_CASE("[GaussianSplatting][Importer] gsplatworld importer preserves payload 
     // 5: plain/HLOD world v3 records the raw struct layout.
     // 6: the bake snaps leaf centres to the HLOD route's exact form (#1582).
     // 7: V4 paged packages import (#1549).
-    CHECK(importer->get_format_version() == 7);
+    // 8: the default output is a paged V4 package (N1).
+    CHECK(importer->get_format_version() == 8);
 
     HashMap<StringName, Variant> options;
+    options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
     Variant import_metadata_variant;
     Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base_path, options,
             nullptr, nullptr, &import_metadata_variant);
@@ -2738,6 +2735,7 @@ TEST_CASE("[GaussianSplatting][Importer] gsplatworld importer accepts compressed
     Ref<ResourceImporterGSplatWorld> importer;
     importer.instantiate();
     HashMap<StringName, Variant> options;
+    options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
     Variant import_metadata_variant;
     Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base_path, options,
             nullptr, nullptr, &import_metadata_variant);
@@ -2827,6 +2825,7 @@ TEST_CASE("[GaussianSplatting][Importer] gsplatworld importer reports resident-u
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
 	HashMap<StringName, Variant> options;
+	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 	Variant import_metadata_variant;
 	const Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base_path, options,
 			nullptr, nullptr, &import_metadata_variant);
@@ -2947,6 +2946,7 @@ TEST_CASE("[GaussianSplatting][Importer] gsplatworld importer copy is crash-atom
     importer.instantiate();
 
     HashMap<StringName, Variant> options;
+    options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
     // Return value intentionally ignored: the invariant is about the file, not
     // whether the (in-place) import reports success. On the atomic path the final
     // replace-over-an-open-source-handle may or may not succeed; either way the
@@ -3525,6 +3525,7 @@ TEST_CASE("[GaussianSplatting][Importer][WorldIO][WorldSH4][MalformedCorpus] aut
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
 	HashMap<StringName, Variant> options;
+	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 	for (uint32_t degree = 0u; degree <= 4u; ++degree) {
 		const uint32_t first = degree ? 3u : 0u;
 		const uint32_t high = degree >= 2u ? (degree + 1u) * (degree + 1u) - 4u : 0u;

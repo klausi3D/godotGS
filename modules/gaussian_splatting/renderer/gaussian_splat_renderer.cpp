@@ -74,7 +74,6 @@ using GaussianSplatting::ScopedGpuMarker;
 #include "gpu_sorting_config.h"
 #include "sorting_contract.h"
 #include "../logger/gs_logger.h"
-#include "../shaders/gaussian_splat.glsl.gen.h"
 #include "../shaders/gs_shadow_blit.glsl.gen.h"
 #include "gs_shadow_caster.h"
 #include "gs_deformation_frame.h"
@@ -978,7 +977,7 @@ GaussianSplatRenderer::GaussianSplatRenderer(RenderingDevice *p_device) {
 	pipeline_stages->set_debug_state_orchestrator(debug_state_orchestrator.get());
 	pipeline_stages->set_diagnostics_orchestrator(diagnostics_orchestrator.get());
     device_orchestrator = std::make_unique<RenderDeviceOrchestrator>(
-            this, subsystem_state.device_manager.ptr(), subsystem_state.sorting_pipeline.ptr(),
+            this, subsystem_state.device_manager.ptr(),
             [this](const CrossDeviceOperation &p_operation) {
                 if (diagnostics_orchestrator) {
                     diagnostics_orchestrator->record_cross_device_operation(p_operation);
@@ -1394,12 +1393,6 @@ void GaussianSplatRenderer::_teardown_resources() {
     // Clean up GPU resources
     if (get_device_state().rd) {
         ResourceState &resource_state = get_resource_state();
-        if (get_pipeline_state().gaussian_shader_source && get_pipeline_state().gaussian_shader_version.is_valid()) {
-            get_pipeline_state().gaussian_shader_source->version_free(get_pipeline_state().gaussian_shader_version);
-            get_pipeline_state().gaussian_shader_version = RID();
-        }
-        get_pipeline_state().gaussian_shader = RID();
-        get_pipeline_state().gaussian_shader_initialized = false;
         _free_owned_resource(get_device_state().rd, resource_state.instance_buffer);
         resource_state.instance_buffer_capacity = 0;
         resource_state.region_override_buffer.clear();
@@ -1421,11 +1414,6 @@ void GaussianSplatRenderer::_teardown_resources() {
         _free_owned_resource(get_device_state().rd, test_data_state.scale_buffer);
         _free_owned_resource(get_device_state().rd, test_data_state.rotation_buffer);
         _free_owned_resource(get_device_state().rd, test_data_state.sh_buffer);
-    }
-
-    if (get_pipeline_state().gaussian_shader_source) {
-        memdelete(get_pipeline_state().gaussian_shader_source);
-        get_pipeline_state().gaussian_shader_source = nullptr;
     }
 
     // Keep device manager alive until all owned RID frees have completed.
@@ -1731,8 +1719,7 @@ void GaussianSplatRenderer::_initialize_on_render_thread(uint64_t p_request_id) 
 }
 
 void GaussianSplatRenderer::set_painterly_material(const Ref<PainterlyMaterial> &p_material) {
-    // PR-11b-2 (OD-4a): stored and reported, no effect on the frame (renderer/painterly_refusal.h). The only reader is
-    // RenderResourceOrchestrator::initialize_shaders() (the gaussian_splat.glsl PAINTERLY_ENABLE_* variant choice).
+    // PR-11b-2 (OD-4a): stored and reported, no effect on the frame (renderer/painterly_refusal.h).
     subsystem_state.painterly_material = p_material;
 }
 
@@ -2941,6 +2928,11 @@ void GaussianSplatRenderer::_finish_skipped_scene_instance_frame(const StageMetr
 }
 
 void GaussianSplatRenderer::render_scene_instance(RenderDataRD *p_render_data) {
+    publish_unsaved_hlod_edits();
+    struct PublishAfterFrame { // On every return.
+        GaussianSplatRenderer *renderer;
+        ~PublishAfterFrame() { renderer->publish_unsaved_hlod_edits(); }
+    } publish_after_frame{ this };
     // Render flow: render_scene_instance -> (streaming ? render_streaming_frame : render_resident_frame)
     // -> RenderPipelineStages::render_sorted_splats_with_context -> raster/composite.
 
@@ -3067,6 +3059,7 @@ void GaussianSplatRenderer::render_scene_instance(RenderDataRD *p_render_data) {
     get_frame_state().visible_splat_count_source_frame = -1;
     get_performance_state().metrics.rendered_splat_count_source_frame = -1;
     get_view_state().last_camera_projection = cam_projection;
+    get_view_state().drawn_camera_projection = cam_projection;
 
     // Always derive a view-space transform (world -> camera) once and reuse it throughout the frame.
     Transform3D view_transform = cam_transform.affine_inverse();
@@ -3416,18 +3409,6 @@ const GaussianSplatRenderer::DeviceState &GaussianSplatRenderer::get_device_stat
     static DeviceState fallback;
     ERR_FAIL_NULL_V(device_orchestrator, fallback);
     return device_orchestrator->get_device_state();
-}
-
-GaussianSplatRenderer::PipelineState &GaussianSplatRenderer::get_pipeline_state() {
-    static PipelineState fallback;
-    ERR_FAIL_NULL_V(resource_orchestrator, fallback);
-    return resource_orchestrator->get_pipeline_state();
-}
-
-const GaussianSplatRenderer::PipelineState &GaussianSplatRenderer::get_pipeline_state() const {
-    static PipelineState fallback;
-    ERR_FAIL_NULL_V(resource_orchestrator, fallback);
-    return resource_orchestrator->get_pipeline_state();
 }
 
 GaussianSplatRenderer::PerformanceSettings &GaussianSplatRenderer::get_performance_settings() {
@@ -3942,6 +3923,7 @@ void GaussianSplatRenderer::test_finalize_frame_metrics() {
 
 GaussianSplatRenderer::SortStageSummary GaussianSplatRenderer::test_sort_for_view(
         const Transform3D &p_world_to_camera_transform, IndexDomain p_input_domain) {
+    get_view_state().drawn_camera_projection = get_view_state().last_camera_projection;
     return sort_gaussians_for_view(p_world_to_camera_transform, p_input_domain);
 }
 
@@ -4027,8 +4009,7 @@ bool GaussianSplatRenderer::sync_region_overrides() {
     HashMap<uint64_t, uint64_t> segments;
     HashMap<uint64_t, uint64_t> digests;
     for (const auto &source : sources) {
-        LocalVector<RegionOverrideGPU> segment;
-        source.state->snapshot(segment); // Float snapshots packed at this upload boundary.
+        const LocalVector<RegionOverrideGPU> &segment = source.entries;
         if (uint64_t(entries.size()) + segment.size() > UINT32_MAX / sizeof(RegionOverrideGPU)) { return false; }
         segments[source.placement] = uint64_t(entries.size()) | (uint64_t(segment.size()) << 32);
         digests[source.placement] = gs_shadow_refresh::hash_bytes(gs_shadow_refresh::HASH_SEED, segment.ptr(), uint64_t(segment.size()) * sizeof(RegionOverrideGPU));

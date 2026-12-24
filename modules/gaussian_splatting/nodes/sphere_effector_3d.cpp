@@ -4,7 +4,9 @@
 
 #include "core/error/error_macros.h"
 #include "core/math/math_funcs.h"
+#include "core/object/callable_method_pointer.h"
 #include "core/string/ustring.h"
+#include "servers/rendering_server.h"
 
 namespace {
 static float _sanitize_finite_or_default(float p_value, float p_default, const char *p_property_name) {
@@ -100,7 +102,12 @@ void SphereEffector3D::_notification(int p_what) {
     switch (p_what) {
         case NOTIFICATION_ENTER_TREE: {
             update_configuration_warnings();
-            _sync_with_director();
+            if (RenderingServer *rs = RenderingServer::get_singleton()) {
+                const Callable callback = callable_mp(this, &SphereEffector3D::_on_frame_pre_draw);
+                if (!rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->connect(SNAME("frame_pre_draw"), callback); }
+                GaussianSplatSceneDirector::keep_publication_last();
+            }
+            _push_drawn_transform(get_global_transform());
         } break;
 
         case NOTIFICATION_ENTER_WORLD: {
@@ -110,7 +117,7 @@ void SphereEffector3D::_notification(int p_what) {
             // up the new scenario — a plain ENTER_TREE wouldn't cover mid-tree
             // world swaps and the effector could stay registered in the old
             // SharedWorld.
-            _sync_with_director();
+            _push_drawn_transform(get_global_transform());
         } break;
 
         case NOTIFICATION_EXIT_WORLD: {
@@ -123,16 +130,42 @@ void SphereEffector3D::_notification(int p_what) {
 
         case NOTIFICATION_TRANSFORM_CHANGED: {
             update_configuration_warnings();
-            _sync_with_director();
+            // With interpolation this is a tick's pose, and fti_update_servers_xform() delivers the one to draw. A hidden
+            // effector still acts, but gets no interpolated poses: it steps from tick to tick.
+            if (!SceneTree::is_fti_enabled() || !is_visible_in_tree()) { _push_drawn_transform(get_global_transform()); }
+        } break;
+
+        case NOTIFICATION_VISIBILITY_CHANGED: {
+            if (SceneTree::is_fti_enabled() && is_inside_world()) { _push_drawn_transform(get_global_transform()); }
         } break;
 
         case NOTIFICATION_EXIT_TREE: {
+            if (RenderingServer *rs = RenderingServer::get_singleton()) {
+                const Callable callback = callable_mp(this, &SphereEffector3D::_on_frame_pre_draw);
+                if (rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->disconnect(SNAME("frame_pre_draw"), callback); }
+            }
             _unregister_from_director();
         } break;
 
         default:
             break;
     }
+}
+
+void SphereEffector3D::_push_drawn_transform(const Transform3D &p_transform) {
+    drawn_pose.set(p_transform);
+    _sync_with_director();
+}
+
+// SceneTreeFTI calls this in every frame in which the effector or an ancestor moves, once more when it comes to rest, and
+// after a reset (teleport).
+void SphereEffector3D::fti_update_servers_xform() {
+    Node3D::fti_update_servers_xform();
+    _push_drawn_transform(_get_cached_global_transform_interpolated());
+}
+
+void SphereEffector3D::_on_frame_pre_draw() {
+    if (drawn_pose.outdated()) { _push_drawn_transform(get_global_transform()); }
 }
 
 void SphereEffector3D::_sync_with_director() {
@@ -159,7 +192,7 @@ void SphereEffector3D::_sync_with_director() {
 
     director->register_sphere_effector(
             get_instance_id(),
-            get_global_transform(),
+            drawn_pose.get(this),
             radius,
             strength,
             falloff,

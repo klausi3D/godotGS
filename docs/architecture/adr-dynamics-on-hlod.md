@@ -98,7 +98,8 @@ draws an unsafe hole [ADR]. But for a game it is static.
    - The highlight is one global uniform per renderer (`shaders/includes/tile_raster_common.glsl:561-563`) [V].
    - The per-instance row has opacity, wind and effector fields but no colour
      (`shaders/includes/gs_instance_layout.glsl:29-38`) [V].
-   - Picking is a stub that returns no hit (`interfaces/interactive_state_manager.cpp:169-177`) [V].
+   - The unused picking stub in `interfaces/interactive_state_manager.cpp` that always answered "no hit" is deleted. Rays go
+     through `GaussianSplatSceneDirector.intersect_ray()`.
    - F1 edits replace at most 64 leaves (`lod/hlod_edit.h:48`), and the ancestors of an edited
      leaf go stale (`lod/hlod_edit.h:7-12`) [V]. A recolour through F1 therefore forces full detail
      and does not scale over distance [I].

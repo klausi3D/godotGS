@@ -14,6 +14,7 @@
         "Streaming Residency API",
         "Monitor Lifecycle Hardening",
         "GS Combined Occluder Geometry",
+        "Splat Collision",
         "Imported Splat Sources Survive Scene Save"
       ],
       "godot_args": [],
@@ -29,6 +30,7 @@
       "gd_tests": [
         "Interactive State",
         "GPU Streaming Stress",
+        "HLOD Streaming Stress",
         "Engine Capability Sanity",
         "Scene Effector Runtime Controls",
         "World Streaming Gate",
@@ -42,8 +44,12 @@
         "Moving Nodes On HLOD Route",
         "Animated Splat Regions",
         "Splats Follow Physics Interpolation",
+        "Splat World Change",
+        "Splat Worlds And Effectors Follow Physics Interpolation",
         "Wind Pushes Splats Into View",
-        "Splat Objects At Rest"
+        "Splat Objects At Rest",
+        "Splat Shadows In An Omni Lamp",
+        "Old World Imports Survive An Upgrade"
       ],
       "godot_args": [],
       "fail_on_skip": true,
@@ -66,6 +72,7 @@
       "cpp_tests": [],
       "gd_tests": [
         "GPU Streaming Stress",
+        "HLOD Streaming Stress",
         "World Streaming Gate",
         "Streaming Residency API",
         "Resident HLOD Main View",
@@ -74,8 +81,12 @@
         "Moving Nodes On HLOD Route",
         "Animated Splat Regions",
         "Splats Follow Physics Interpolation",
+        "Splat World Change",
+        "Splat Worlds And Effectors Follow Physics Interpolation",
         "Wind Pushes Splats Into View",
-        "Splat Objects At Rest"
+        "Splat Objects At Rest",
+        "Splat Shadows In An Omni Lamp",
+        "Old World Imports Survive An Upgrade"
       ],
       "godot_args": [],
       "gd_timeout": 420,
@@ -100,6 +111,7 @@
       "cpp_tests": [],
       "gd_tests": [
         "GPU Streaming Stress",
+        "HLOD Streaming Stress",
         "World Streaming Gate",
         "Streaming Residency API"
       ],

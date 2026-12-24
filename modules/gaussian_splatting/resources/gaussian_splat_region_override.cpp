@@ -1,14 +1,18 @@
 #include "gaussian_splat_region_override.h"
 #include "../core/gs_project_settings.h"
 #include "core/object/class_db.h"
+#include "core/templates/safe_refcount.h"
+
+static SafeNumeric<uint64_t> region_changes{ 1 };
+uint64_t GSRegionOverrideState::changes() { return region_changes.get(); }
 
 #define GS_REGION_PROPERTY(type, name) \
-    void GaussianSplatRegionOverride::set_##name(type p_value) { { MutexLock lock(mutex); name = p_value; } emit_changed(); } \
+    void GaussianSplatRegionOverride::set_##name(type p_value) { { MutexLock lock(mutex); name = p_value; } region_changes.increment(); emit_changed(); } \
     type GaussianSplatRegionOverride::get_##name() const { MutexLock lock(mutex); return name; }
 // Color getters return by value; setters take const references.
-void GaussianSplatRegionOverride::set_tint(const Color &p_value) { { MutexLock lock(mutex); tint = p_value; } emit_changed(); }
+void GaussianSplatRegionOverride::set_tint(const Color &p_value) { { MutexLock lock(mutex); tint = p_value; } region_changes.increment(); emit_changed(); }
 Color GaussianSplatRegionOverride::get_tint() const { MutexLock lock(mutex); return tint; }
-void GaussianSplatRegionOverride::set_emissive(const Color &p_value) { { MutexLock lock(mutex); emissive = p_value; } emit_changed(); }
+void GaussianSplatRegionOverride::set_emissive(const Color &p_value) { { MutexLock lock(mutex); emissive = p_value; } region_changes.increment(); emit_changed(); }
 Color GaussianSplatRegionOverride::get_emissive() const { MutexLock lock(mutex); return emissive; }
 GS_REGION_PROPERTY(float, tint_strength)
 GS_REGION_PROPERTY(float, opacity)
@@ -114,6 +118,7 @@ PackedStringArray GSRegionOverrideState::region_names(const Dictionary &p_metada
 }
 void GSRegionOverrideState::set_manifest(const Dictionary &p_metadata) {
     MutexLock lock(mutex);
+    region_changes.increment();
     segment_len = 1;
     region_ids.clear();
     const Array regions = p_metadata.get("regions", Array());
@@ -180,6 +185,7 @@ bool GSRegionOverrideState::set_field(const StringName &p_region, const StringNa
             } else {
                 (id > 0 ? overrides[id] : unresolved[p_region]).fields = fields;
             }
+            region_changes.increment(); // No override resource changed that would count.
             return true;
         }
     }
@@ -253,14 +259,15 @@ PackedStringArray GSRegionOverrideState::unresolved_regions() const {
 void GSRegionOverrideState::set_override(int p_region, const Ref<GaussianSplatRegionOverride> &p_override) {
     ERR_FAIL_COND(p_region < 0 || p_region > 65535 || p_override.is_null());
     MutexLock lock(mutex); overrides[p_region] = { p_override, GaussianSplatRegionOverride::FIELD_ALL, StringName() };
+    region_changes.increment();
 }
-void GSRegionOverrideState::clear_override(int p_region) { MutexLock lock(mutex); overrides.erase(p_region); }
-void GSRegionOverrideState::clear_all() { MutexLock lock(mutex); overrides.clear(); unresolved.clear(); hidden = false; }
-void GSRegionOverrideState::set_hidden(bool p_hidden) { MutexLock lock(mutex); hidden = p_hidden; }
+void GSRegionOverrideState::clear_override(int p_region) { MutexLock lock(mutex); overrides.erase(p_region); region_changes.increment(); }
+void GSRegionOverrideState::clear_all() { MutexLock lock(mutex); overrides.clear(); unresolved.clear(); hidden = false; region_changes.increment(); }
+void GSRegionOverrideState::set_hidden(bool p_hidden) { MutexLock lock(mutex); hidden = p_hidden; region_changes.increment(); }
 Ref<GaussianSplatRegionOverride> GSRegionOverrideState::whole_asset() {
     MutexLock lock(mutex);
     Entry &entry = overrides[0];
-    if (entry.value.is_null()) { entry.value.instantiate(); }
+    if (entry.value.is_null()) { entry.value.instantiate(); region_changes.increment(); }
     return entry.value;
 }
 bool GSRegionOverrideState::is_hidden() const { MutexLock lock(mutex); return hidden; }

@@ -854,7 +854,7 @@ The renderer returned there is shared by every Gaussian node in the same `World3
   <tbody>
     <tr>
       <td><code>get_render_stats() -> Dictionary</code></td>
-      <td>Returns a Dictionary of timing, memory, and splat count metrics for the last rendered frame.</td>
+      <td>Returns a Dictionary of timing, memory, and splat count metrics for the last rendered frame. With a separate render thread the call waits for the frame that is being drawn: ask a few times per second, not in every frame, and only from the main thread.</td>
       <td><code>GaussianSplatRenderer::get_render_stats</code></td>
     </tr>
     <tr>

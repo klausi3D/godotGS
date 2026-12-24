@@ -1,6 +1,7 @@
 #ifndef GAUSSIAN_SPLAT_WORLD_3D_H
 #define GAUSSIAN_SPLAT_WORLD_3D_H
 
+#include "gaussian_splat_drawn_pose.h"
 #include "scene/3d/node_3d.h"
 #include "../resources/gaussian_splat_region_override.h"
 #include "core/math/aabb.h"
@@ -8,6 +9,8 @@
 #include "../core/gaussian_splat_world.h"
 #include "../core/gs_low_pass_compensation.h"
 #include "../lod/hlod_resident_auto_tree.h"
+#include "../lod/hlod_world_route_check.h"
+#include "gaussian_splat_render_instance.h"
 
 // #862: the coalescing latch below is armed from whichever thread emitted
 // `changed` and cleared from the main thread, so it must be atomic.
@@ -26,10 +29,12 @@ public:
 private:
     Ref<GaussianSplatWorld> world;
     Ref<GaussianSplatRenderer> renderer;
+    RID renderer_scenario; // Whose renderer it is: one per World3D.
 
     RID render_instance;
     real_t deformation_visibility_margin = -1.0;
     RID gaussian_base;
+    GaussianSplatSlotShadow slot_shadow;
 
     // Scenario RID cached at the moment we first resolve a valid World3D
     // (in _ensure_renderer / _apply_world_internal). NOTIFICATION_PREDELETE
@@ -54,6 +59,13 @@ private:
     // transform was rigid with a positive uniform scale; a move that changes it resubmits. Main thread.
     bool hlod_world_placed = false;
     bool submitted_transform_supported = true;
+    // The last submission's transform was one the route cannot place, and that was warned about. Main thread.
+    bool hlod_transform_warned = false;
+    bool configuration_transform_supported = true; // what the configuration warnings last showed
+    // Refused, because another world is drawn in this World3D; the director calls _on_world_slot_free() when it is our turn.
+    bool waiting_for_world_slot = false;
+    bool warned_waiting_for_world_slot = false; // Since it was drawn last.
+    GaussianSplatDrawnPose drawn_pose; // Read it through _get_drawn_transform().
 
     // Sticky "this node has a live, successfully-registered world submission"
     // flag. Set true when _register_shared_renderer() successfully submits to
@@ -68,6 +80,10 @@ private:
     bool was_world_submission_active = false;
     // The last reason the automatic HLOD route was not taken that this node warned about (one warning per cause).
     String hlod_auto_route_warned_reason;
+    String paged_fallback_warned_reason; // Why a paged world was last loaded into memory. Main thread.
+    String paged_fallback_failed_reason; // Why that last failed.
+    // The last route problem (lod/hlod_world_route_check.h) warned about at submission. Main thread.
+    gs_hlod_world_route_check::Problem hlod_route_problem_warned = gs_hlod_world_route_check::Problem::NONE;
     // Sticky demotion (lod/hlod_auto_route.h): non-empty once the automatic HLOD route demoted this world; it then keeps
     // the route it had without the automatic route until apply_world() runs again. Main thread.
     String hlod_auto_route_demoted_cause;
@@ -131,7 +147,7 @@ private:
     bool lod_enabled = true;
     float lod_bias = 1.0f;
     float hlod_tau_px = 0.0f;
-    float max_render_distance = 1000.0f;
+    float max_render_distance = 0.0f; // 0: no limit (#1815 review: an untouched open world is not cut)
     int max_splat_count = 1000000;
     bool use_frustum_culling = true;
     bool async_upload_enabled = true;
@@ -153,7 +169,17 @@ private:
     // scenario arbitration -- only whether the "already registered" precondition
     // held. Callers that must not act on an unregistered node key off this.
     bool _resubmit_world_submission_if_registered();
+    void _settings_changed(); // For every setter whose value needs no new submission.
+    // What the last submission asked the memory budget to admit, also when it was refused. A setting submits the world again only
+    // when these changed (a tier preset lowers max_splats): so a new preset is asked for once, and a refused value not again.
+    bool asked_lod_enabled = true;
+    int64_t asked_max_splats = 0;
     void _apply_world_internal();
+    // Why a paged world draws nothing here: the HLOD route cannot take it, and it does not fit into memory. Empty when it draws.
+    String _paged_memory_problem() const;
+    static Ref<GaussianSplatWorld> _create_transformed_world_bind(const Ref<GaussianSplatWorld> &p_world, const Transform3D &p_transform, const String &p_path) {
+        return create_transformed_world(p_world, p_transform, p_path);
+    }
     // #862: keeps the assigned GaussianSplatWorld's `changed` signal connected for
     // exactly as long as it is the assigned resource. A null Ref is a no-op, and
     // both directions are idempotent for every call made on the main thread --
@@ -177,12 +203,17 @@ private:
     void _refuse_hlod_auto_tree(gs_hlod_resident_auto_tree::Refusal p_refusal, const String &p_detail);
     void _check_hlod_auto_tree_source();
     void _on_frame_pre_draw();
+    void _on_world_slot_free();
+    void _on_world_slot_lost();
+    void _warn_waiting_for_world_slot();
     Ref<GaussianSplatWorld> _route_world() const { return hlod_auto_tree_world.is_valid() ? hlod_auto_tree_world : world; }
     void _unregister_shared_renderer();
     void _update_bounds();
     void _update_render_instance();
     void _update_deformation_visibility_margin();
     void _on_global_transform_changed();
+    Transform3D _get_drawn_transform() const;
+    void _push_drawn_transform(const Transform3D &p_transform);
     Transform3D _render_instance_transform() const;
     void _refresh_render_instance_placement();
     void _ensure_gaussian_base();
@@ -192,6 +223,7 @@ private:
 
     void _notification_process();
 protected:
+    virtual void fti_update_servers_xform() override;
     static void _bind_methods();
     void _notification(int p_what);
 
@@ -208,6 +240,11 @@ public:
 
     void set_world(const Ref<GaussianSplatWorld> &p_world);
     Ref<GaussianSplatWorld> get_world() const { return world; }
+    // The world has splats, and only this scene refers to it. A scene file cannot store them (#1795). The object metadata
+    // `_skip_save_`, with which the engine's savers leave a resource out, says that this is meant: a script builds it again.
+    bool has_world_without_file() const {
+        return world.is_valid() && world->is_built_in() && world->get_splat_count() > 0 && !bool(world->get_meta(SNAME("_skip_save_"), false));
+    }
 
     void set_auto_apply_on_ready(bool p_enabled);
     bool is_auto_apply_on_ready() const { return auto_apply_on_ready; }
@@ -259,6 +296,14 @@ public:
 
     void apply_world();
     void clear_world();
+
+    // Deletion plan v2 step 2.4 (core/gs_world_transform_bake.h). create_transformed_world(): a new world with p_transform
+    // applied to every splat; with p_path saved there as a V4 package and loaded from it. Null, with an error message, when
+    // refused. bake_transform(): the same with this node's global transform; the node takes the new world and the identity
+    // transform, and its children stay where they are.
+    static Ref<GaussianSplatWorld> create_transformed_world(const Ref<GaussianSplatWorld> &p_world, const Transform3D &p_transform, const String &p_path = String(),
+            bool p_load = true); // false: return the world in memory, the saved file is not loaded (the editor imports it first)
+    Error bake_transform(const String &p_path = String());
 
     Array create_island_nodes(Node *p_parent = nullptr);
     PackedStringArray get_island_names();

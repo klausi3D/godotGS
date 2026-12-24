@@ -15,12 +15,12 @@ Use [PLY Loader](../features/ply-loader.md) only when you need the lower-level l
 | --- | --- | --- |
 | `.ply` | Imported `GaussianSplatAsset` resource (importer `gaussian_splat_ply`, saved as `.res` under `.godot/imported/`) | Common editor import flow |
 | `.spz` | Imported `GaussianSplatAsset` resource (importer `gaussian_splat_spz`, saved as `.res`) | Compressed splat inputs |
-| `.gsplatworld` | Imported binary `GaussianSplatWorld` copy | Prebaked multi-asset worlds |
+| `.gsplatworld` | Imported `GaussianSplatWorld`, a paged package that the HLOD route draws together with splat objects; see [Large worlds](../features/large-worlds.md#import-a-world) | Prebaked multi-asset worlds |
 | Runtime load path | In-memory `GaussianSplatAsset` | Scripted loading without import-dock output |
 
 Direct `.ply` and `.spz` imports are resident-only scene assets. The PLY importer may write a sibling `.gsplatcache` for faster reloads; that cache is resident-only and owned by the source PLY path, size, mtime, and cache version.
 
-For out-of-core source streaming, use an uncompressed `.gsplatworld` loaded normally (`load()` / `ResourceLoader.load()`). Compressed `.gsplatworld`, `.gsplatcache`, the C++-only resident loader `ResourceFormatLoaderGaussianSplatWorld::load_resident()` (not exposed to GDScript), and direct PLY/SPZ imports do not provide file-backed chunk reads.
+For out-of-core streaming, import the `.gsplatworld` with the default options and load it normally (`load()` / `ResourceLoader.load()`): the imported package reads its splats from the file on demand, whatever the source's compression. Loaded without the importer, a compressed `.gsplatworld`, `.gsplatcache`, the C++-only resident loader `ResourceFormatLoaderGaussianSplatWorld::load_resident()` (not exposed to GDScript), and direct PLY/SPZ imports do not provide file-backed chunk reads.
 
 ## Import Steps
 

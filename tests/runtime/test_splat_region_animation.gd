@@ -3,7 +3,7 @@ extends SceneTree
 # Regions of one splat object animated by an ordinary AnimationPlayer, judged on the image.
 #
 # The object is a traffic light: three balls of splats with the regions red, amber and green. Value tracks on
-# "Light:regions/red/emissive" and "Light:regions/red/opacity" run in a live scene. Every judged frame must show, in the
+# "Light:regions/red/emission" and "Light:regions/red/opacity" run in a live scene. Every judged frame must show, in the
 # pixels of that same frame:
 #   - the red ball with the glow the keys give for this frame's animation time, between the keys too,
 #   - the amber and the green ball exactly as before.
@@ -134,7 +134,7 @@ func _build_scene() -> void:
 	_scene.add_child(_light)
 
 	var library := AnimationLibrary.new()
-	library.add_animation("glow", _animation("Light:regions/red/emissive", Color.BLACK, RED_GLOW))
+	library.add_animation("glow", _animation("Light:regions/red/emission", Color.BLACK, RED_GLOW))
 	library.add_animation("fade", _animation("Light:regions/red/opacity", 1.0, 0.0))
 	_player = AnimationPlayer.new()
 	_scene.add_child(_player)
@@ -233,7 +233,7 @@ func _run() -> void:
 	_still = _balls(still)
 	_metrics["route_hlod_active"] = bool(_light.get_renderer().get_render_stats().get("hlod_active", false))
 	for name in NAMES:
-		if not _check(_light.get_region_id(name) > 0 and "regions/%s/emissive" % name in _light, "region %s has no property" % name):
+		if not _check(_light.get_region_id(name) > 0 and "regions/%s/emission" % name in _light, "region %s has no property" % name):
 			return
 
 	# The scale of the judge, through the method that existed before the properties.
@@ -249,7 +249,7 @@ func _run() -> void:
 	_light.clear_region_override(_light.get_region_id("red"))
 	if await _settle("glow cleared") == null:
 		return
-	_light.set("regions/red/emissive", RED_GLOW)
+	_light.set("regions/red/emission", RED_GLOW)
 	var by_property := await _settle("glow by property")
 	if by_property == null:
 		return
@@ -258,6 +258,16 @@ func _run() -> void:
 			return
 		if ball > 0 and not _check(_pixel_change(still, by_property, ball) <= STILL_LIMIT, "the red glow reaches the %s ball" % NAMES[ball]):
 			return
+	# The region keeps a value of its own, so giving the glow back changes one value and no entry.
+	_light.set("regions/red/opacity", 1.0)
+	if await _settle("glow and an opacity") == null:
+		return
+	_light.set("regions/red/emission", null)
+	var given_back := await _settle("glow given back")
+	if given_back == null:
+		return
+	if not _check(_pixel_change(still, given_back, 0) <= STILL_LIMIT, "the red ball still glows after its emission was given back"):
+		return
 	_light.clear_region_override(_light.get_region_id("red"))
 	if await _settle("glow property cleared") == null:
 		return
@@ -317,7 +327,7 @@ func _run() -> void:
 
 	# Opacity: the region leaves the image at its zero key and comes back.
 	_player.stop()
-	_light.set("regions/red/emissive", null)
+	_light.set("regions/red/emission", null)
 	_player.play("fade")
 	_player.seek(RAMP, true)
 	_player.pause()

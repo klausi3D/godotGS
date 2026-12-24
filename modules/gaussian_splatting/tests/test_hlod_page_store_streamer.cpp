@@ -1635,6 +1635,18 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][D3Store] cancellation ret
 	CHECK(int64_t(victim.get("sequence", -1)) == int64_t(h.streamer.get_telemetry().evicted_total));
 	CHECK(h.streamer.get_telemetry().evicted_neither_total == 1);
 	CHECK(h.streamer.get_telemetry().evicted_in_cut_total == 0);
+	// A script may write into what it got, down to the last level (#1030).
+	Array written = h.streamer.get_pressure_eviction_events();
+	Dictionary written_event = written[0];
+	written_event["written_by_a_script"] = true;
+	written.push_back(1);
+	const Array again = h.streamer.get_pressure_eviction_events();
+	if (again.size() != 1) {
+		FAIL("a list that a script wrote into came back with the next query");
+		return;
+	}
+	const Dictionary again_event = again[0];
+	CHECK_FALSE(again_event.has("written_by_a_script"));
 	h.step();
 	CHECK(h.streamer.get_pressure_eviction_events().is_empty());
 	CHECK(victims.size() == 1); // A later metrics query must not mutate a retained prior report.

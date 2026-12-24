@@ -330,7 +330,7 @@ objects + lights + shadows in one frame. **Today no requirement is WORKS in the 
 | GR-02 | Movable objects in the same depth sort as the world | WORKS ALONE ONLY | Breaks with a world on every route (§1) | PR1a/b, F1 |
 | GR-03 | Instancing and memory sharing | PARTIAL | Atlas packs each asset once; amortised SH cache shared across instances (#1245) | #1245, node-count benchmark |
 | GR-04 | Spawn/despawn and asset swaps without hitches | PARTIAL | Transform churn avoids a repack; a new asset repacks the whole atlas; any spawn blanks a paged world today | §4.3; incremental atlas (BV segmented pool) |
-| GR-05 | Picking/raycast against objects and the world | MISSING | `InteractiveStateManager::pick()` returns an empty result (`interfaces/interactive_state_manager.cpp:169-178`); node AABB not bound (#1024) | F4 |
+| GR-05 | Picking/raycast against objects and the world | MISSING | The unused stub `InteractiveStateManager::pick()`, which always returned an empty result, is deleted; rays go through `GaussianSplatSceneDirector.intersect_ray()`; node AABB not bound (#1024) | F4 |
 | GR-06 | Collision for objects and the world | MISSING | No physics use in module runtime code | Collider bake + streaming (#1193) |
 | GR-07 | Animation/deformation of objects | PARTIAL (rigid, alone) | Rigid + uniform scale; wind/effectors refuse HLOD (`publisher.cpp:1517-1524`) | F5; per-producer deformation flags |
 | GR-08 | Dynamic lights on splats | PARTIAL | Shared lighting applier; light caps clamp silently; no lit gate | Light-cap counter; lit gate |
@@ -364,6 +364,9 @@ lane are **R3** (gate machinery and workflow) and land as their own PR; this sec
     fork code never runs on the persistent self-hosted runner (`docs/governance/review-policy.md:59-66`,
     the same guard as `.github/workflows/release_ci_runtime.yml:43`). A fork PR is validated only
     after a maintainer moves it to a same-repository branch.
+    Since 2026-12-23 a second job with the same guard compiles the editor on a runner without the
+    `gpu` label and hands it over pinned to commit, run id and SHA-256. The execution job compiles
+    nothing. The status job needs both and passes only if both succeeded.
   - **The required status job** runs on a hosted runner. It `needs:` the execution job and has
     the job-level condition **`if: ${{ always() }}`** and no other. A job with `needs:` is skipped
     when its dependency is skipped or fails, unless its job-level condition overrides that, and a
@@ -374,7 +377,9 @@ lane are **R3** (gate machinery and workflow) and land as their own PR; this sec
     fails with the reason `gs_combined_requires_trusted_branch`. If it is cancelled or fails, the
     status fails too.
 - Optimized build with tests enabled.
-- **Variant A:** a chunk-streamed plain world. **Variant B:** the same content as a V4 paged HLOD world.
+- **Variant A:** the way of a large world: a plain file, its V4 package from the out-of-core builder with the GSQ codec, and
+  the route settings of a new project. **Variant B:** the same content as a V4 paged HLOD world, baked in memory and stored
+  exactly. Until PR-12 variant A was a chunk-streamed plain world.
   Both run on every trigger, pilot scale first.
 - Deterministic: fixed seed, fixed camera spline, 600 frames, fixed timestep, pinned settings file,
   cold cache for variant B.
@@ -401,7 +406,7 @@ executes nothing fails.
 |---|---|---|
 | A1 | Sources | `world_drawn_splats > 0`, and `object_drawn_splats[i] > 0` for every object in the CPU-computed frustum mask |
 | A2 | One sort | World and object splats enter one overlap sort: one sort dispatch per view, `sort_input_sources ⊇ {world, objects}`, no second splat composite pass |
-| A3 | Route | `route_skip_reason == "none"`; `hlod_reason == "active"` on B; `dropped_sources == 0`; no log line matching `frame skipped`, `not_exclusive` or `identity_shim` |
+| A3 | Route | `route_skip_reason == "none"`; `hlod_reason == "active"`; `dropped_sources == 0`; no log line matching `frame skipped`, `not_exclusive` or `identity_shim` |
 | A4 | Interpenetration | 8 pixel probes where world and object splats alternate in depth match a CPU-sorted reference within 3/255 |
 | A5 | Transforms | Tracer centres within 0.5 px of the CPU projection; each of the 512 tracers is measured or excluded for a named reason, a frame that does not add up fails (#1694) |
 | A6 | Picking | `pick` returns the target whenever it is under the cursor; `partial` only for non-resident regions |
@@ -675,7 +680,8 @@ program on the chunk route with a gate repair and one frozen reference run.
     - a **drawn-fraction / coverage** measure is added. It is report-only, like the other
       beyond-VRAM gates, until it is hardened.
 2. **Frozen chunk-route reference.** One Tier A run on the chunk route with the repaired gates;
-   its run id and gate values are recorded in the BV ADR. This replaces the full M2 program on the
+   its run id and gate values are recorded in the BV ADR ([§10, M3](adr-beyond-vram-worlds.md):
+   three runs, 2026-12-16). This replaces the full M2 program on the
    chunk route: BV-13b, BV-C6 and BV-14 are no longer done in full there, and only their
    route-neutral parts carry over (gates and the settle oracle; the GSQ codec work). After the
    run, only fixes the reference needs land on chunk-only code.
@@ -856,7 +862,7 @@ back to a canonical path:
   (`director.cpp:2104`; §1.1). **[inference]** A world without a tree next to one node therefore draws
   only the node on the chunk-streaming and resident routes.
 
-**GS-COMBINED-1 variant A** is therefore not a node-only scene. It is a chunk-streamed plain v3 world
+**GS-COMBINED-1 variant A** (before PR-12) is therefore not a node-only scene. It is a chunk-streamed plain v3 world
 plus node instances, pinned to `hlod_runtime_cut_enabled=false` and `route_policy=1`
 (`tests/runtime/gs_combined_1_harness.gd:105-111`). By the reading above it draws the objects only.
 The harness comments that PR-auto has not landed (`:97-99`, `:999`) are stale: PR-auto merged as
@@ -960,7 +966,7 @@ All code PRs are R3.
 | PR-9 | Orthographic main views on the relative path (F5). | hit (selector) |
 | PR-10 | OD-4: painterly (CLN-RT03-4) and one `TileRenderParams` producer (CLN-RT02). | |
 | PR-11 | Delete paths (b) and (c); retire `hlod_runtime_cut_enabled` and `route_policy = resident`; multiview becomes an explicit refusal. | |
-| PR-12 | GS-COMBINED-1 variant A uses the D2 auto-tree V4 GSQ world (owner disposition); predicates unchanged. | |
+| PR-12 | GS-COMBINED-1 variant A uses the D2 auto-tree V4 GSQ world (owner disposition); predicates unchanged, except that the ones that asked variant B for the HLOD route now ask both. | |
 | PR-13 | CLN-RT07: delete the chunk route. Needs PR-11, PR-12 and M3. | hit |
 | PR-14 | OD-5: CLN-RT05, delete the legacy composite. | |
 
@@ -1020,15 +1026,45 @@ PR-2. PR-10 follows OD-4. PR-11 comes after PR-1, PR-2 and PR-6 to PR-10. Then P
 - **The world draws in every frame.** A bundle change builds its candidate next to the old bundle,
   and the old bundle is released only when the candidate can draw (c1).
   - A whole-tree candidate is complete when it is built. A streamed candidate starts with an empty
-    atlas. When the rebuild only adds objects, the candidate waits next to the old bundle over
+    atlas and is committed only with a resident root (**ready commit**, whatever the reason of the
+    rebuild: objects, `max_splats`, quantization, grading, budget). It waits next to the old bundle over
     several frames: its root is requested through the streamer's ordinary path and polled once per
-    frame, never waited for on the render thread. Meanwhile the old bundle draws (the added objects
-    are held out of the admitted set). The candidate is committed at the start of the first frame its
-    root is resident. The world is then coarser for the frames its finer nodes take to stream, never
-    absent. Any identity change cancels the waiting candidate; a wait that cannot finish ends after
-    600 frames with the commit as before c1.
-  - Other rebuilds (a changed world source, quantization or resources, a first build) are committed
-    as soon as they are built, and their streamed world loads in place as before c1 (c3/c4).
+    frame, never waited for on the render thread. Meanwhile the old bundle draws by the contract it was
+    accepted with: its capacity, layout, limits and grading, not the new settings (added objects are held
+    out of the admitted set). The candidate is committed at the start of the first frame its root is
+    resident. The world is then coarser for the frames its finer nodes take to stream, never absent. A
+    further change, an edit of the world included, replaces the waiting candidate. Otherwise it waits as
+    long as its root takes. A root that can never be read is counted and warned about once, and the old
+    bundle draws on: building again would read the same data.
+  - In an edited world the root is stale and never loaded. Its place takes the coarsest cut the views need:
+    the fresh nodes right below the stale ones that they see. A pool holds those of the whole world where
+    they fit; that is a wish, never a minimum.
+  - One function decides what becomes of the drawing bundle, `gs_hlod_budget::choose_pool`: a full pool, the
+    coarsest one, wait, or release first. The pool pricing and the check of a lowered `G` both ask it, and the
+    pricing releases the drawing bundle only when nothing else is left. Known limits:
+    - The check prices the layout of the drawing bundle. Quantization switched off in the same frame can pass it
+      and end in a wait, with the old bundle above `G`.
+    - When only `G` as a whole holds the coarsest cut and not the world's share of it, a release can be followed by
+      attempts that find no room, because they price by shares.
+    - A wait with no bytes left to retire has no end of its own. The change stays unapplied with one warning per
+      process, every frame prices it again, and the bundle may stay above `G`.
+    - In an edited world, a camera that turns to a part whose coarsest cut does not fit the bundle shows no world
+      while it looks there.
+  - An object instance that comes or goes meanwhile is taken into the old bundle's own tail. When that
+    bundle has no room for it, the new root is loaded in the frame of the change.
+  - Where no old bundle can draw (a first load, another world, a bundle released first), the root is
+    loaded in the frame of the commit, for at most about 50 ms (`HLOD_REPRICED_ROOT_MAX_USEC`). A root
+    that misses it is counted (`hlod_candidate_root_prime_failures`) and streams in.
+  - When the full new pool only fits after the old one is gone, the root alone goes next to the old
+    bundle, and the full pool follows when the old bytes have retired. If `G` was lowered under the
+    old bundle, that root may take up to 5 % of `G` on top of the bytes already held, one root at a time: while
+    released bytes still retire, the bundle that draws waits. No other change goes over `G`. A pool that got less than
+    its share because the one before it still stood grows as soon as a view lacks pages in it. A root that needs more is built after a release, and the world is absent for the
+    retire window (counted in `hlod_world_absent_frames`).
+  - A light view that already cast this frame's shadows binds the frame to the old bundle. The change
+    waits for the next frame, whose light view leaves the rows unlatched.
+  - A lowered `G` is accepted only if the root fits next to what the route keeps (its overlap storage
+    never shrinks). Otherwise it is refused with a key and the old `G` stays.
   - A beside build needs the old and the new bundle on the device at once, so the ledger prices both.
     When only the two together are refused and the new one alone fits, the old bundle is released
     and the rebuild retried without it, instead of refusing the objects for a double count.
@@ -1236,6 +1272,32 @@ no owner decision.
     world's overlap storage grows at most to `R_F`; a larger request is bounded and counted
     (`hlod_overlap_rf_bound_frames`), and the next admission of the same world prices the measured
     demand (P-m6).
+    - A streamed view's cut refines up to a record limit (`gs_hlod_bundle::view_overlap_limit`): the target the pool is
+      priced with, from the `max_splats` of now, times the view's pixels over 1920 x 1080, never below the target and never
+      above the 25 % of `G` that `R_F` may take. Nothing a view drew before enters it. It is linear on purpose, without a
+      tuned exponent: at 4K it is about twice the need measured with 1M splats (8.9M of 16.9M records), and the selector
+      uses 80 % of it.
+    - A cut that lacks records asks for its need, at most the limit. The storage grows to the whole limit and the objects
+      where that fits (measured at 4K with 1M splats and six objects: 18.5M to 20.4M records, 494 to 545 MiB), else to
+      the need with the slack that fits, else to the need. A resident
+      pair of blended levels that was refused asks for the whole limit only, because the selector names no need for it.
+      `R_F` follows such a request only while a pool priced with the rest of `W` holds the splat reserve.
+    - So a view shows the same after any other view, size or `max_splats` as in a fresh renderer, **wherever the whole limit
+      fits the budget**. Where it does not, what a view draws depends on what the storage already holds, in both directions:
+      - A view can keep more than a fresh one gets. Measured at 2560 x 1440, the budget lowered to 601 MiB under an unchanged
+        pool: 748,293 splats, fresh 533,474.
+      - **Known gap:** a storage that has to grow again. The new one is allocated beside the old one, so what an earlier view took
+        counts. 1440p first and then 4K under one budget needs 254 + 545 MiB, a fresh 4K view 131 + 545. With about 676 to
+        799 MiB free the used view gets the need with slack instead, and stays coarser than a fresh one if its cut needs
+        more. Derived from the measured sizes, not measured itself.
+      - **Known gap:** the budget is lowered so far that the pool is rebuilt smaller. The storage never shrinks and leaves less for
+        the pages, so a view above 1920 x 1080 ends coarser than a fresh one until the world is loaded again (2560 x 1440 at
+        500 MiB: 382,237 splats, fresh 533,474; at 420 MiB: 52,736, fresh 256,057). At 1920 x 1080 the limit is the target, and
+        the lowered view was never coarser than the fresh one.
+    - Without a limit (a target from the seed's floor, `max_splats` below about 699,000) the storage grows by halves until no pair
+      is refused, within the same 25 %.
+    - The pool does not give way to the storage yet, although it may hold far more pages than the view uses: at 4K a budget
+      of 1.5 GiB still leaves 99,042 of 846,423 splats, with 131 of 4,739 pages in use.
   - `F` prices the sort, the scratch, the bundle capacity and the overlap seed at the splat reserve
     `K_res` (`gs_hlod_bundle::splat_reserve`), not at `max_splats` (K-m3). The 48 B/px view estimate
     (`gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE`) is checked against the route ledger's measured
@@ -1253,10 +1315,8 @@ no owner decision.
     path; the crash site is not located yet (no symbols in the optimized build). Owner #1674.
   - Shadow caster coverage is not measured by N-c3-4 (no light casts splat shadows in its scene);
     owner #1613.
-  - Release-first rebuilds still load their streamed world in place. This is a physical limit:
-    old + new do not fit.
-  - The 600-frame end of a candidate that cannot finish still commits as before c1. It is a last
-    resort, counted (`hlod_candidate_root_prime_failures`) and kept.
+  - Release-first rebuilds draw no world until the released bytes have retired. This is a physical
+    limit: not even the new root fits next to the old bundle (13.1).
 
 ### 13.5 Addendum: c4 as built (2026-12-10)
 
@@ -1388,7 +1448,7 @@ convert nor compare.
 | `RendererFrame` (`frame_counter`) | per completed render pass; stands still while a publication draws nothing | diagnostics only, never a wait |
 | `ServerFrame` | per compositor frame | which views share a frame. **Exception, stays:** a light view is retired after 8 server frames without use (`HLOD_LIGHT_VIEW_IDLE_FRAMES`) |
 | `DeviceFrame` | per device frame | when a freed resource is really gone. **Exception, stays:** a re-priced pool is refined once after the old bundle has been freed (`hlod_repriced_refine_frame`), because it waits for exactly that |
-| `WallTime` | always | measured durations. **Exception:** after a re-pricing the root is loaded synchronously for at most about 50 ms (`HLOD_REPRICED_ROOT_MAX_USEC`). PR 1.7 decides whether the floor makes it unnecessary |
+| `WallTime` | always | measured durations. **Exception:** where no accepted bundle can draw, the root is loaded synchronously for at most about 50 ms (`HLOD_REPRICED_ROOT_MAX_USEC`, 13.1). The floor can make it unnecessary |
 
 The streamer keeps a sixth counter of its own, the *streamer tick*. It advances once per `HlodNodeStreamer::begin_frame()`:
 per prepared main view, or per root poll. It drives page retirement, read retries and owner expiry, and keeps that meaning.
@@ -1428,9 +1488,9 @@ in an attempt with a render target: without one it would release the kept bundle
 **Known gap until PR 1.3:** with two views of different size, the size in the brake latch's key alternates. Each change looks
 like a new situation, so the backoff does not take hold.
 
-**Ready commit (PR 1.7).** A candidate commits only with a resident root. A timeout drops the candidate, counts it and backs
-off. Today a candidate also commits after 600 polled frames without a root (`HLOD_PENDING_CANDIDATE_MAX_FRAMES`); that stays
-until PR 1.7, because dropping it without a floor would leave no world.
+**Ready commit (built, 13.1).** A candidate commits only with a resident root. There is no timeout: the
+accepted bundle draws on, so this needs no floor. **Open:** a candidate that cannot be
+built at all (an allocation or sort failure) still releases the accepted bundle and brakes (decision 8).
 
 **Device guard (PR 1.3).** Checked before **every** allocation, mandatory grid and scratch included, against a value read in
 the same frame: `RD(MEMORY_BUFFERS + MEMORY_TEXTURES) + wanted <= 0.60 x heap`. A refused mandatory allocation is a ladder
@@ -1465,9 +1525,9 @@ A superseded rule stays in force in the code until the PR that builds its replac
 | N7 | A world whose payload carries a `GaussianAnimationStateMachine` warns and is drawn without it. This holds only while animated **nodes** are proven on the route (14.6) |
 | N8 | `set_gaussian_data` is deprecated first and removed one release later at the earliest |
 | N9 | GC1 variant A moves to V4 before the opt-out goes, after A4 and A5 are triaged |
-| N10 | Each report-only flythrough threshold is enforced, kept as a report, or removed before the chunk route is unwired. **The choice per threshold is open** |
+| N10 | Each report-only flythrough threshold is enforced, kept as a report, or removed before the chunk route is unwired. Decided on 2026-12-24: all 17 are judged on the HLOD route and stay reports; two are weaker (`adr-beyond-vram-worlds.md`, "The entries on the HLOD route") |
 | N11 | A read throughput target in MB/s for reef and teleport. **The value is open** |
-| N12 | HLOD node load and evict telemetry replaces `open_world_proof` in the release gate |
+| N12 | HLOD node load and evict telemetry replaces `open_world_proof` in the release gate. Decided on 2026-12-24: the Tier A fly-through is the release proof for large worlds, and `streaming_corridor` and `city_flyover` claim no streaming |
 | N13 | `streaming_chunk_bake` stays as asset chunking and is renamed; no format change |
 | N14 | The floor is a bundle of its own (variant F), measured at a 1 GiB budget |
 | N15 | A frozen reference of the chunk route: at least three runs with spread, the shared-layers T0 arm included |

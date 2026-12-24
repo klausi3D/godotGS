@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<class name="GaussianAnimationStateMachine" inherits="Resource" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+<class name="GaussianAnimationStateMachine" inherits="Resource" deprecated="No renderer reads it. Animate with [AnimationPlayer] and the properties of [GaussianSplatNode3D]." xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
 	<brief_description>
 		Animation state machine resource for a Gaussian dataset.
 	</brief_description>

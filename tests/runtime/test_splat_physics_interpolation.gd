@@ -8,8 +8,9 @@ extends SceneTree
 # them. The mesh is the reference: it runs through the same judge, so the judge is known to be right about the pose.
 #
 # Phases: interpolation off, on, wind on the splats, teleport with reset_physics_interpolation(), rest, a body that
-# moves while the splats are hidden, and interpolation switched on and off while the scene runs. Control: the pose of the last tick, which is where a node that ignores
-# interpolation draws, must be red in the judge.
+# moves while the splats are hidden, their shadow switched off, interpolation switched on and off while the scene runs, and
+# a script that moves the body in RenderingServer.frame_pre_draw.
+# Control: the pose of the last tick, which is where a node that ignores interpolation draws, must be red in the judge.
 #
 # The runner starts this script with --fixed-fps 60 (run_runtime_validation.py): 6 frames are exactly one tick.
 # GODOTGS_PHYSICS_INTERPOLATION_IMAGES=<dir> writes images for a person to look at.
@@ -48,6 +49,11 @@ var _failed := false
 var _scene: Node3D
 var _camera: Camera3D
 var _body: AnimatableBody3D
+var _drawn_own: Transform3D # _note_pose()
+var _drawn_between: Transform3D
+var _drawn_casts := true
+var _drop_shadow := false
+var _held: GsRuntimeReport.HeldViewport # With a render thread every frame is drawn late, see there.
 var _mesh: MeshInstance3D
 var _splats: GaussianSplatNode3D
 var _moving := false
@@ -175,6 +181,8 @@ func _tick() -> void:
 	if _moving:
 		_body.position.x += SPEED / TICKS
 		_body.rotation.y = 0.25 * sin(TURN * TAU * (_body.position.x - START_X) / SPEED)
+	if _drop_shadow:
+		_splats.set_cast_shadow(false)
 
 
 # The same phase between frames and ticks in every run.
@@ -184,8 +192,16 @@ func _next_tick() -> void:
 		await process_frame
 
 
+# The body's poses in the frame whose image _frame() returns. With a render thread the next tick can come before the image.
+func _note_pose() -> void:
+	if is_instance_valid(_body) and _body.is_inside_tree():
+		_drawn_own = _body.get_global_transform()
+		_drawn_between = _body.get_global_transform_interpolated()
+		_drawn_casts = _splats.get_cast_shadow()
+
+
 func _frame() -> Image:
-	await RenderingServer.frame_post_draw
+	await GsRuntimeReport.frame_drawn()
 	return get_root().get_texture().get_image()
 
 
@@ -250,18 +266,22 @@ func _settle(label: String) -> bool:
 	while good < SETTLE_FRAMES:
 		var img := await _frame()
 		_floor = img.get_pixel(VIEW.x / 2, 20).g
-		last = _judge(img, _body.get_global_transform())
+		last = _judge(img, _drawn_own)
 		if Time.get_ticks_msec() >= limit:
 			_save(img, "unsettled")
 		if not _check(Time.get_ticks_msec() < limit, "%s: no %d good frames in a row before the deadline; last %s" % [label, SETTLE_FRAMES, last]):
 			return false
 		good = good + 1 if _codes(last).is_empty() else 0
+	if _held != null:
+		_held.active = true
 	return true
 
 
 # Frames of a moving body. `interpolated` says which pose must be in the image: the interpolated one or the tick's.
 func _run_moving(label: String, interpolated: bool) -> bool:
 	# As a game starts: the setting first, then the scene.
+	if _held != null:
+		_held.active = false
 	if _scene != null:
 		physics_frame.disconnect(_tick)
 		_scene.queue_free()
@@ -296,7 +316,7 @@ func _run_moving(label: String, interpolated: bool) -> bool:
 			last = {}
 		var img := await _frame()
 		digest.update(img.get_data())
-		var pose := _body.get_global_transform_interpolated() if interpolated else _body.get_global_transform()
+		var pose := _drawn_between if interpolated else _drawn_own
 		var found := _judge(img, pose)
 		var codes := _codes(found)
 		if not codes.is_empty():
@@ -311,13 +331,20 @@ func _run_moving(label: String, interpolated: bool) -> bool:
 			if last.has(item[0]) and at.distance_to(last[item[0]]) > 0.5:
 				steps[item[0]] += 1
 			last[item[0]] = at
-		if interpolated and _codes(_judge(img, _body.get_global_transform())).has("splats_off"):
+		if interpolated and _codes(_judge(img, _drawn_own)).has("splats_off"):
 			tick_pose_red += 1
 	_metrics[label] = {"worst_px": worst, "frames_with_movement": steps, "frames": JUDGED_FRAMES, "images_sha256": digest.finish().hex_encode()}
 	var after := _stats()
+	# A counter that is missing, or that never counts, must not pass for "nothing happened", here or in _run_rest(): the scene's
+	# bundle was built once, and a frame with movement uploads the rows.
+	for key in ["hlod_bundle_builds", "hlod_instance_row_reuploads"]:
+		if not _check(int(before.get(key, -1)) >= 0 and int(after.get(key, -1)) >= 0, "%s: the render stats have no %s" % [label, key]):
+			return false
 	_metrics[label]["bundle_builds"] = int(after.get("hlod_bundle_builds", -1)) - int(before.get("hlod_bundle_builds", -1))
 	_metrics[label]["row_uploads"] = int(after.get("hlod_instance_row_reuploads", -1)) - int(before.get("hlod_instance_row_reuploads", -1))
-	if not _check(before.has("hlod_bundle_builds") and _metrics[label]["bundle_builds"] == 0, "%s: moving rebuilt the splat bundle %d times" % [label, _metrics[label]["bundle_builds"]]):
+	if not _check(_metrics[label]["row_uploads"] >= steps["mesh"] / 2, "%s: %d instance row uploads in %d frames with movement" % [label, _metrics[label]["row_uploads"], steps["mesh"]]):
+		return false
+	if not _check(int(before["hlod_bundle_builds"]) > 0 and _metrics[label]["bundle_builds"] == 0, "%s: moving rebuilt the splat bundle %d times" % [label, _metrics[label]["bundle_builds"]]):
 		return false
 	if not interpolated:
 		return true
@@ -338,7 +365,7 @@ func _run_wind() -> bool:
 	var worst := 0.0
 	for i in range(8 * FRAMES_PER_TICK):
 		var img := await _frame()
-		var found := _judge(img, _body.get_global_transform_interpolated())
+		var found := _judge(img, _drawn_between)
 		if not _check(found["splats"] != null, "wind: the splats are missing in frame %d" % i):
 			return false
 		sway.append((found["splats"] as Vector2).y)
@@ -360,7 +387,7 @@ func _run_teleport() -> bool:
 	_body.reset_physics_interpolation()
 	for i in range(2 * FRAMES_PER_TICK):
 		var img := await _frame()
-		var codes := _codes(_judge(img, _body.get_global_transform()))
+		var codes := _codes(_judge(img, _drawn_own))
 		if not _check(codes.is_empty(), "teleport, frame %d: %s" % [i, ", ".join(codes)]):
 			return false
 	return true
@@ -375,17 +402,18 @@ func _run_rest() -> bool:
 	_moving = false
 	for i in range(2 * FRAMES_PER_TICK):
 		var img := await _frame()
-		var codes := _codes(_judge(img, _body.get_global_transform_interpolated()))
+		var codes := _codes(_judge(img, _drawn_between))
 		if not _check(codes.is_empty(), "coming to rest, frame %d: %s" % [i, ", ".join(codes)]):
 			return false
 	var uploads := int(_stats().get("hlod_instance_row_reuploads", -1))
 	for i in range(2 * FRAMES_PER_TICK):
 		var img := await _frame()
-		var codes := _codes(_judge(img, _body.get_global_transform()))
+		var codes := _codes(_judge(img, _drawn_own))
 		if not _check(codes.is_empty(), "at rest, frame %d: %s" % [i, ", ".join(codes)]):
 			return false
-	_metrics["rest_row_uploads"] = int(_stats().get("hlod_instance_row_reuploads", -1)) - uploads
-	return _check(_metrics["rest_row_uploads"] == 0, "at rest: %d instance row uploads" % _metrics["rest_row_uploads"])
+	var uploads_now := int(_stats().get("hlod_instance_row_reuploads", -1))
+	_metrics["rest_row_uploads"] = uploads_now - uploads
+	return _check(uploads > 0 and uploads_now == uploads, "at rest: the instance row uploads went from %d to %d" % [uploads, uploads_now])
 
 
 # Hidden nodes get no interpolated updates: shown again, the splats must be at the new place at once.
@@ -400,7 +428,7 @@ func _run_hidden() -> bool:
 	_splats.visible = true
 	for i in range(3):
 		var img := await _frame()
-		var codes := _codes(_judge(img, _body.get_global_transform()))
+		var codes := _codes(_judge(img, _drawn_own))
 		if i == 0:
 			# The caster list is the previous main view's, so a node shown again has no shadow in its first frame. That is
 			# so without interpolation and without movement, too.
@@ -410,11 +438,72 @@ func _run_hidden() -> bool:
 	return true
 
 
+# The only splat object with a shadow gives it up in a physics tick. The frame that a render thread is drawing at that moment
+# still has the shadow, and the next one does not.
+func _run_shadow_off() -> bool:
+	await _next_tick()
+	_drop_shadow = true
+	var without := 0
+	for i in range(2 * FRAMES_PER_TICK):
+		var codes := _codes(_judge(await _frame(), _drawn_own))
+		var expected := [] if _drawn_casts else ["splats_shadow_missing"]
+		without += int(not _drawn_casts)
+		if not _check(codes == expected, "shadow switched off, frame %d: %s, expected %s" % [i, codes, expected]):
+			return false
+	_drop_shadow = false
+	if not _check(without >= FRAMES_PER_TICK and without < 2 * FRAMES_PER_TICK, "shadow switched off: %d frames without it" % without):
+		return false
+	_splats.set_cast_shadow(true)
+	for i in range(3):
+		await _frame()
+	return true
+
+
+# A script that moves things in the last moment before a frame is drawn, and waits for it in _process(): it connects anew in
+# every frame, after _ready() and the deferred calls of the frame are long over.
+class MovedBeforeDraw extends Node:
+	var body: Node3D
+	var parts: Array
+	var pose: Transform3D # Of the frame that was ordered last.
+	var moves := 0
+
+	func _process(_delta: float) -> void:
+		await RenderingServer.frame_pre_draw
+		if not is_inside_tree():
+			return
+		moves += 1
+		body.position.x = START_X + 0.1 * (moves % 20)
+		for part in parts:
+			part.force_update_transform()
+		pose = body.global_transform
+
+
+# The splats and the mesh are at the pose of the same frame.
+func _run_moved_before_draw() -> bool:
+	physics_interpolation = false
+	_moving = false
+	_restart()
+	var script := MovedBeforeDraw.new()
+	script.body = _body
+	script.parts = [_mesh, _splats]
+	_scene.add_child(script)
+	for i in range(2 * FRAMES_PER_TICK):
+		await _frame()
+	for i in range(4 * FRAMES_PER_TICK):
+		var found := _judge(await _frame(), script.pose)
+		if not _check(_codes(found).is_empty(), "moved in frame_pre_draw, frame %d: %s %s" % [i, ", ".join(_codes(found)), found]):
+			return false
+	if not _check(script.moves >= 6 * FRAMES_PER_TICK - 1, "moved in frame_pre_draw: only %d moves" % script.moves):
+		return false
+	script.queue_free()
+	return true
+
+
 # Interpolation is switched in the middle of a game. The splats must be at the body's own pose from the next frame on. The
 # mesh is no reference here: Godot leaves it at the pose drawn last until it moves again.
 func _judge_switch(label: String) -> bool:
 	for i in range(2 * FRAMES_PER_TICK):
-		var found := _judge(await _frame(), _body.get_global_transform())
+		var found := _judge(await _frame(), _drawn_own)
 		var codes := _codes(found).filter(func(code: String) -> bool: return code.begins_with("splats"))
 		if not _check(codes.is_empty(), "%s, frame %d: %s %s" % [label, i, ", ".join(codes), found]):
 			return false
@@ -439,8 +528,8 @@ func _run_switch() -> bool:
 		await _frame()
 	await _next_tick()
 	await _frame()
-	var drawn := _camera.unproject_position(_body.get_global_transform_interpolated() * SPLAT_AT)
-	var ahead := _camera.unproject_position(_body.get_global_transform() * SPLAT_AT).distance_to(drawn)
+	var drawn := _camera.unproject_position(_drawn_between * SPLAT_AT)
+	var ahead := _camera.unproject_position(_drawn_own * SPLAT_AT).distance_to(drawn)
 	_moving = false
 	physics_interpolation = false
 	_metrics["switch_off_ahead_px"] = ahead
@@ -458,6 +547,11 @@ func _run() -> void:
 	get_root().size = VIEW
 	get_root().use_taa = false
 	get_root().msaa_3d = Viewport.MSAA_DISABLED
+	RenderingServer.frame_pre_draw.connect(_note_pose)
+	_held = GsRuntimeReport.hold_render_thread()
+	if _held != null:
+		_metrics["render_thread"] = "separate; every frame is drawn after the scripts of the next one"
+		get_root().add_child(_held)
 	if not await _run_moving("off", false):
 		return
 	if not await _run_moving("on", true):
@@ -473,8 +567,16 @@ func _run() -> void:
 		return
 	if not await _run_hidden():
 		return
+	if not await _run_shadow_off():
+		return
 	if not await _run_switch():
 		return
+	if not await _run_moved_before_draw():
+		return
+	if _held != null:
+		_metrics["frames_held"] = _held.hold.held
+		if not _check(_held.problem().is_empty(), _held.problem()):
+			return
 	_metrics["physics_interpolation_status"] = "passed"
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify(_metrics)])
 	_scene.queue_free()

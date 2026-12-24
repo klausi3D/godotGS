@@ -338,7 +338,6 @@ def _validate_shaders(target, source, _build_env):
 source_directories = [
     # Core runtime systems and feature integrations.
     "animation",
-    "asset_management",
     "compute",
     "core",
     "interfaces",
