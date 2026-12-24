@@ -8,7 +8,8 @@ extends SceneTree
 # them. The mesh is the reference: it runs through the same judge, so the judge is known to be right about the pose.
 #
 # Phases: interpolation off, on, wind on the splats, teleport with reset_physics_interpolation(), rest, a body that
-# moves while the splats are hidden, their shadow switched off, and interpolation switched on and off while the scene runs.
+# moves while the splats are hidden, their shadow switched off, interpolation switched on and off while the scene runs, and
+# a script that moves the body in RenderingServer.frame_pre_draw.
 # Control: the pose of the last tick, which is where a node that ignores interpolation draws, must be red in the judge.
 #
 # The runner starts this script with --fixed-fps 60 (run_runtime_validation.py): 6 frames are exactly one tick.
@@ -458,6 +459,46 @@ func _run_shadow_off() -> bool:
 	return true
 
 
+# A script that moves things in the last moment before a frame is drawn, and waits for it in _process(): it connects anew in
+# every frame, after _ready() and the deferred calls of the frame are long over.
+class MovedBeforeDraw extends Node:
+	var body: Node3D
+	var parts: Array
+	var pose: Transform3D # Of the frame that was ordered last.
+	var moves := 0
+
+	func _process(_delta: float) -> void:
+		await RenderingServer.frame_pre_draw
+		if not is_inside_tree():
+			return
+		moves += 1
+		body.position.x = START_X + 0.1 * (moves % 20)
+		for part in parts:
+			part.force_update_transform()
+		pose = body.global_transform
+
+
+# The splats and the mesh are at the pose of the same frame.
+func _run_moved_before_draw() -> bool:
+	physics_interpolation = false
+	_moving = false
+	_restart()
+	var script := MovedBeforeDraw.new()
+	script.body = _body
+	script.parts = [_mesh, _splats]
+	_scene.add_child(script)
+	for i in range(2 * FRAMES_PER_TICK):
+		await _frame()
+	for i in range(4 * FRAMES_PER_TICK):
+		var found := _judge(await _frame(), script.pose)
+		if not _check(_codes(found).is_empty(), "moved in frame_pre_draw, frame %d: %s %s" % [i, ", ".join(_codes(found)), found]):
+			return false
+	if not _check(script.moves >= 6 * FRAMES_PER_TICK - 1, "moved in frame_pre_draw: only %d moves" % script.moves):
+		return false
+	script.queue_free()
+	return true
+
+
 # Interpolation is switched in the middle of a game. The splats must be at the body's own pose from the next frame on. The
 # mesh is no reference here: Godot leaves it at the pose drawn last until it moves again.
 func _judge_switch(label: String) -> bool:
@@ -529,6 +570,8 @@ func _run() -> void:
 	if not await _run_shadow_off():
 		return
 	if not await _run_switch():
+		return
+	if not await _run_moved_before_draw():
 		return
 	if _held != null:
 		_metrics["frames_held"] = _held.hold.held

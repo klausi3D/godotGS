@@ -1997,6 +1997,7 @@ bool GaussianSplatNodeRendererHelper::can_apply_renderer_settings() const {
 }
 
 void GaussianSplatNodeRendererHelper::release_renderer_settings_ownership() {
+    settings_written = 0; // Another node or a world may write them from here on.
     if (!owner.renderer.is_valid()) {
         return;
     }

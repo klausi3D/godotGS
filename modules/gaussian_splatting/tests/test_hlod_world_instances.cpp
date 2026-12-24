@@ -1988,6 +1988,34 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] the drawn state s
 	}
 }
 
+// The last splat node goes and another one comes between two frames: a new world for the same scenario, and its renderer can
+// have the address of the old one. The old drawn state must not pass for the new world's.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a new world does not take over the drawn state of the one before it (#1811)") {
+	DirectorScene scene;
+	GS_NEED(scene.init());
+	const auto place = [](float p_x) { return Transform3D(Basis(), Vector3(p_x, 0.0f, -4.0f)); };
+	const Ref<GaussianSplatAsset> asset = blob_asset(3), other = blob_asset(4);
+	for (int i = 0; i < 3; ++i) { scene.director->register_instance(scene.add_node()->get_instance_id(), asset, place(float(i)), 1.0f, 0.0f, 0u); }
+	scene.director->test_publish_drawn_world(scene.scenario);
+	scene.director->teardown_world_for_scenario(scene.scenario);
+	const ObjectID id = scene.add_node()->get_instance_id();
+	scene.director->register_instance(id, other, place(7.0f), 1.0f, 0.0f, 0u);
+	const auto drawn_x = [&]() {
+		LocalVector<InstanceDataGPU> rows;
+		LocalVector<InstanceGradingGPU> grading;
+		LocalVector<uint64_t> keys;
+		LocalVector<GaussianSplatSceneDirector::SphereEffectorSelection> effectors;
+		LocalVector<RegionOverrideGPU> regions;
+		scene.director->test_publish_drawn_world(scene.scenario);
+		scene.director->test_build_drawn_rows(scene.scenario, rows, grading, keys, effectors, regions);
+		return rows.size() == 2 && keys[1] == uint64_t(id) ? rows[1].translation_scale[0] : -1.0f;
+	};
+	CHECK(drawn_x() == 7.0f);
+	CHECK(scene.director->test_get_drawn_asset(scene.scenario, uint64_t(other->get_instance_id())).is_valid());
+	scene.director->update_instance_transform(id, place(8.0f));
+	CHECK(drawn_x() == 8.0f); // And its changes are noted from now on.
+}
+
 // Spawning and despawning for hours, with the default thread model or in a window that draws nothing.
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] the list of changes for the drawn state does not grow without a frame (#1811)") {
 	for (const bool with_drawn_state : { false, true }) {
@@ -2076,7 +2104,7 @@ TEST_CASE("[GaussianSplatting][RenderThread] a receiver that connects again duri
 	CHECK_FALSE(publication_is_last(own.director)); // The first time it is late.
 	for (int frame = 0; frame < 4; ++frame) {
 		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
-		MessageQueue::get_singleton()->flush(); // As the main loop does before the next frame.
+		GaussianSplatSceneDirector::on_scene_processed(); // As at the end of SceneTree::process().
 		CHECK_MESSAGE(publication_is_last(own.director), "before frame ", frame + 1);
 	}
 	CHECK(loop.calls == 4u);

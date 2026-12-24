@@ -37,6 +37,7 @@ struct GaussianSplatSceneDirector::SharedWorld {
     // The rest is used in GaussianSplatSceneDirector::drawn_worlds only: what the render thread reads while it draws.
     bool drawn = false;
     const GaussianSplatRenderer *drawn_for = nullptr; // Instead of renderer_owner, whose references decide about pruning.
+    ObjectID drawn_for_id; // The same renderer: another one can get the address of a freed one.
     InstanceGradingGPU drawn_default_grading = {};
     LocalVector<RegionOverrideGPU> drawn_world_regions;
 };

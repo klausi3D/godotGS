@@ -507,9 +507,11 @@ public:
     static void rest_render_thread();
     // To be called after a connection to RenderingServer.frame_pre_draw whose receiver writes into the director. Receivers are
     // called in the order in which they connected, and the publication of the drawn state has to be the last. It also moves
-    // itself to the end after every frame and when the message queue is flushed next, so a receiver that did not call this is
-    // late once at most, in its first frame, even one that connects again in every frame (`await` in a loop).
+    // itself to the end after every frame, and at the end of every SceneTree::process(), after _process(), timers and tweens.
+    // So `await RenderingServer.frame_pre_draw` in a script is in time, too, in a loop or in _process(). Only a script that
+    // connects later than that, in a receiver of the signal itself, is late, in its first frame.
     static void keep_publication_last();
+    static void on_scene_processed(); // SceneTree::add_idle_callback().
     bool get_world_submission(ObjectID p_owner_id, WorldSubmission *r_submission = nullptr) const;
     bool get_world_submission_for_scenario(const RID &p_scenario, WorldSubmission *r_submission) const;
     // The HLOD route's world: an active world submission owned by `p_owner` (ADR one-route-many-producers, PR1b). Node

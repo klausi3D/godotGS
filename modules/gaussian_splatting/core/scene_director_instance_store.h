@@ -230,16 +230,17 @@ public:
         r_drawn.drawn = true;
     }
     void note_all() { // For a drawn state that starts empty. From here on changes are noted.
-        has_drawn_state = true;
+        changes_are_noted = true;
         for (uint32_t i = 0; i < instances.size(); ++i) { _note_change(i); }
         assets_changed = true;
     }
+    bool has_drawn_state() const { return changes_are_noted; } // Of a live store.
     uint32_t get_changes_noted() const { return changed.size(); }
     uint64_t get_records_published() const { return records_published; } // Of a drawn store: the work so far.
 
 private:
     void _note_change(uint32_t p_index) {
-        if (!has_drawn_state || instances[p_index].unpublished) { return; } // The main thread draws: nobody would empty the list.
+        if (!changes_are_noted || instances[p_index].unpublished) { return; } // The main thread draws: nobody would empty the list.
         instances[p_index].unpublished = true;
         if (changed.size() > 2 * instances.size() + 64) { // Many came and went without a frame, as in a minimised window.
             changed.clear();
@@ -258,7 +259,7 @@ private:
 
     LocalVector<InstanceRecord> instances;
     LocalVector<uint32_t> changed; // Has the index of every record with `unpublished`, and old ones that publish_to() skips.
-    bool has_drawn_state = false;
+    bool changes_are_noted = false;
     bool assets_changed = true;
     bool drawn = false; // This is a drawn state, filled by publish_to().
     uint64_t drawn_bumps = 0;

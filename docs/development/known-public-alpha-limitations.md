@@ -511,12 +511,16 @@ verdict markers, not its exit code, because its own comment records that shutdow
 mode is unstable.
 
 The splats of a frame show the same instant as its meshes in this mode, too
-([#1811](https://github.com/klausi3D/godotGS/issues/1811)). Three cases remain:
+([#1811](https://github.com/klausi3D/godotGS/issues/1811)). These cases remain:
 
-- What a script sets directly on a `GaussianSplatRenderer` instead of on a node can take effect one frame early.
-- When the last splat node of a scene is freed, its splats can disappear one frame before the meshes that were freed with it.
-- A script that waits for `RenderingServer.frame_pre_draw` and moves splats there is one frame late the first time. From
-  then on it is in step, also in a loop with `await`.
+- When the last splat node that is in view is freed or leaves the tree, the splats can disappear one frame before the meshes
+  that go with it.
+- What a script sets directly on a `GaussianSplatRenderer` instead of on a node can take effect one frame early, and so can a
+  project setting.
+- A lamp can decide one frame early, by the new bounds of a splat node, whether it draws its shadow again.
+- While a script edits the content of a `GaussianData`, a frame can show a part of the edit.
+- A script that connects to `RenderingServer.frame_pre_draw` in a receiver of that signal and moves splats there is one frame
+  late the first time. `await` on the signal in a loop or in `_process()` is in step.
 
 The per-frame render-thread syncs that #1092 reported are fixed by #1094 (see
 [Recently resolved](#recently-resolved)).

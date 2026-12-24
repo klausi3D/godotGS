@@ -456,6 +456,11 @@ GaussianSplatSceneDirector::GaussianSplatSceneDirector() {
     }
     ray_world_cache = memnew(GaussianSplatRayWorldCache);
     _ensure_deformation_pre_draw_connected();
+    static bool on_idle = false; // The callbacks belong to the class and cannot be removed.
+    if (!on_idle) {
+        on_idle = true;
+        SceneTree::add_idle_callback(&GaussianSplatSceneDirector::on_scene_processed);
+    }
 }
 
 void GaussianSplatSceneDirector::_ensure_deformation_pre_draw_connected() {
@@ -507,13 +512,18 @@ void GaussianSplatSceneDirector::rest_render_thread() {
 #endif
 }
 
+void GaussianSplatSceneDirector::on_scene_processed() {
+    RenderingServer *rs = RenderingServer::get_singleton();
+    if (rs && !rs->is_on_render_thread()) { keep_publication_last(); }
+}
+
 void GaussianSplatSceneDirector::keep_publication_last() {
     if (singleton && RenderingServer::get_singleton()) { singleton->_connect_publish_last(); }
 }
 
 void GaussianSplatSceneDirector::_connect_publish_last() {
     RenderingServer *rs = RenderingServer::get_singleton();
-    if (!rs) { return; } // Deferred calls can come late.
+    if (!rs) { return; }
     const Callable callback = callable_mp(this, &GaussianSplatSceneDirector::_publish_drawn_state);
     if (rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->disconnect(SNAME("frame_pre_draw"), callback); }
     rs->connect(SNAME("frame_pre_draw"), callback); // Receivers are called in the order in which they connected.
@@ -582,7 +592,7 @@ void GaussianSplatSceneDirector::_publish_world(SharedWorld &p_world, SharedWorl
             if (r_record.region_overrides.is_valid()) { r_record.region_overrides->snapshot(r_record.drawn_regions); }
         }
     };
-    if (!r_drawn.drawn) { // New: everything is a change.
+    if (!r_drawn.drawn || !p_world.instance_store.has_drawn_state()) { // One of the two is new: everything is a change.
         p_world.instance_store.note_all();
         p_world.sphere_effector_store.note_all();
         p_world.submission_store.note_all();
@@ -590,6 +600,7 @@ void GaussianSplatSceneDirector::_publish_world(SharedWorld &p_world, SharedWorl
     r_drawn.scenario = p_world.scenario;
     r_drawn.drawn = true;
     r_drawn.drawn_for = p_renderer;
+    r_drawn.drawn_for_id = p_renderer ? p_renderer->get_instance_id() : ObjectID();
     p_world.instance_store.publish_to(r_drawn.instance_store, freeze);
     if (p_regions_changed) {
         for (InstanceRecord &record : r_drawn.instance_store.mutable_records()) { freeze(record, false); }
@@ -686,7 +697,7 @@ void GaussianSplatSceneDirector::_publish_drawn_state() {
             const GaussianSplatRenderer *renderer = world.renderer_owner.ptr();
             if (!renderer) { continue; }
             SharedWorld *drawn = drawn_worlds.find(E.key);
-            if (!drawn || drawn->drawn_for != renderer) { // Another world for the same scenario: nothing of the old one may stay.
+            if (!drawn || drawn->drawn_for_id != renderer->get_instance_id()) { // Another world for the same scenario: nothing of the old one may stay.
                 drawn_worlds.erase(E.key);
                 drawn = drawn_worlds.insert(E.key, SharedWorld());
             }
@@ -698,7 +709,7 @@ void GaussianSplatSceneDirector::_publish_drawn_state() {
         LocalVector<RID> gone;
         for (const KeyValue<RID, SharedWorld> &E : drawn_worlds) {
             const SharedWorld *world = world_registry.find(E.key);
-            if (!world || world->renderer_owner.ptr() != E.value.drawn_for) { gone.push_back(E.key); }
+            if (!world || !world->renderer_owner.is_valid() || world->renderer_owner.ptr()->get_instance_id() != E.value.drawn_for_id) { gone.push_back(E.key); }
         }
         for (const RID &scenario : gone) { drawn_worlds.erase(scenario); }
     }
@@ -709,9 +720,7 @@ void GaussianSplatSceneDirector::_publish_drawn_state() {
         drawn_origin_valid = true;
     }
     _connect_publish_last();
-    // Once more when the message queue is flushed: `await RenderingServer.frame_pre_draw` in a loop connects again during
-    // every emission, after this.
-    callable_mp(this, &GaussianSplatSceneDirector::_connect_publish_last).call_deferred();
+    // And again at the end of every SceneTree::process(), on_scene_processed(): a script can connect in every frame.
     published_in_frame = Engine::get_singleton()->get_process_frames();
 #ifdef TESTS_ENABLED
     ++publications;
