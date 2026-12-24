@@ -37,6 +37,7 @@ uint64_t hlod_world_key = 0;
     bool warned_keeps_edits = false;
     GaussianSplatWorldSubmissionRuntimeStateSnapshot renderer_restore_state;
     bool active = false;
+    uint32_t settings_pending = 0; // GaussianSplatWorldSubmissionSettings::Value: the next publication writes these into the renderer.
 };
 
 // #610 S5: SubmissionStore owns the world-submission record — the active

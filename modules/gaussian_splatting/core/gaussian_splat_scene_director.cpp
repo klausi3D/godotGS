@@ -687,6 +687,12 @@ void GaussianSplatSceneDirector::_publish_drawn_state() {
     const uint64_t begin = OS::get_singleton()->get_ticks_usec();
     publication_wait_usec += begin - wait_begin;
 #endif
+    struct PendingSettings {
+        Ref<GaussianSplatRenderer> renderer;
+        GaussianSplatWorldSubmissionSettings settings;
+        uint32_t values;
+    };
+    LocalVector<PendingSettings> settings;
     {
         GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
         const uint64_t region_changes = GSRegionOverrideState::changes();
@@ -701,6 +707,12 @@ void GaussianSplatSceneDirector::_publish_drawn_state() {
                 drawn_worlds.erase(E.key);
                 drawn = drawn_worlds.insert(E.key, SharedWorld());
             }
+            if (world.submission_store.get_record().settings_pending != 0) {
+                WorldSubmissionRecord &record = world.submission_store.mutable_record();
+                settings.push_back({ world.renderer_owner.ref(), SubmissionStore::build_contract(record.renderer_restore_state, record),
+                        record.settings_pending });
+                record.settings_pending = 0;
+            }
             _publish_world(world, *drawn, renderer, regions_changed);
 #ifdef TESTS_ENABLED
             if (drawn_state_test() == "1") { _verify_drawn_state(world, *drawn); }
@@ -712,6 +724,9 @@ void GaussianSplatSceneDirector::_publish_drawn_state() {
             if (!world || !world->renderer_owner.is_valid() || world->renderer_owner.ptr()->get_instance_id() != E.value.drawn_for_id) { gone.push_back(E.key); }
         }
         for (const RID &scenario : gone) { drawn_worlds.erase(scenario); }
+    }
+    for (const PendingSettings &entry : settings) { // The render thread rests.
+        entry.renderer->apply_world_submission_settings(entry.settings, entry.values);
     }
     {
         MutexLock lock(world_origin_mutex);
@@ -2660,6 +2675,71 @@ bool GaussianSplatSceneDirector::update_world_submission_transform(ObjectID p_ow
 		// The rows' generation (hlod_row_generation): the renderer re-uploads the rows, never rebuilds the bundle. The margin
 		// does not depend on where the world is.
 		world->instance_store.bump_generation_same_margin();
+	}
+	return true;
+}
+
+bool GaussianSplatSceneDirector::update_world_submission_settings(ObjectID p_owner_id, const WorldSettings &p_settings) {
+	MutexLock submission_lock(world_submission_apply_mutex); // As submit_world_submission(): the renderer gets what the record says.
+	Ref<GaussianSplatRenderer> renderer;
+	GaussianSplatWorldSubmissionSettings settings;
+	uint32_t values = 0;
+	{
+		GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+		SharedWorld *world = _find_world_for_world_submission(p_owner_id);
+		if (!world || !world->submission_store.is_active()) {
+			return false;
+		}
+		const WorldSubmissionRecord &before = world->submission_store.get_record();
+		const Dictionary &old_overrides = before.desired_renderer_overrides;
+		Dictionary overrides = p_settings.renderer_overrides.duplicate();
+		for (const StringName &admitted : { WORLD_OVERRIDE_LOD_ENABLED(), WORLD_OVERRIDE_MAX_SPLATS() }) {
+			if (old_overrides.has(admitted)) {
+				overrides[admitted] = old_overrides[admitted];
+			} else {
+				overrides.erase(admitted);
+			}
+		}
+		using Settings = GaussianSplatWorldSubmissionSettings;
+		const struct {
+			StringName key;
+			Settings::Value value;
+		} plain[] = {
+			{ WORLD_OVERRIDE_LOD_BIAS(), Settings::LOD_BIAS },
+			{ WORLD_OVERRIDE_LOD_MAX_DISTANCE(), Settings::LOD_MAX_DISTANCE },
+			{ WORLD_OVERRIDE_FRUSTUM_CULLING(), Settings::FRUSTUM_CULLING },
+			{ WORLD_OVERRIDE_ASYNC_UPLOAD_ENABLED(), Settings::ASYNC_UPLOAD_ENABLED },
+			{ WORLD_OVERRIDE_OPACITY_MULTIPLIER(), Settings::OPACITY_MULTIPLIER },
+			{ WORLD_OVERRIDE_STREAMING(), Settings::STREAMING_OVERRIDES },
+		};
+		for (const auto &entry : plain) {
+			if (old_overrides.get(entry.key, Variant()) != overrides.get(entry.key, Variant())) { values |= entry.value; }
+		}
+		if (before.hlod_tau_px != p_settings.hlod_tau_px) { values |= Settings::HLOD_TAU_PX; }
+		const bool row = before.wind_intensity != p_settings.wind_intensity || before.wind_mode != p_settings.wind_mode ||
+				before.scene_effectors_enabled != p_settings.scene_effectors_enabled;
+		if (!row && values == 0) {
+			return true;
+		}
+		WorldSubmissionRecord &record = world->submission_store.mutable_record();
+		record.desired_renderer_overrides = overrides;
+		record.hlod_tau_px = p_settings.hlod_tau_px;
+		record.wind_intensity = p_settings.wind_intensity;
+		record.wind_mode = p_settings.wind_mode;
+		record.scene_effectors_enabled = p_settings.scene_effectors_enabled;
+		if (row) {
+			world->instance_store.bump_generation(); // Uploads the rows again; the deformation margin depends on both, too.
+		}
+		RenderingServer *rs = RenderingServer::get_singleton();
+		if (values != 0 && rs && !rs->is_on_render_thread()) {
+			record.settings_pending |= values;
+		} else if (values != 0 && world->renderer_owner.is_valid()) {
+			renderer = world->renderer_owner.ref();
+			settings = SubmissionStore::build_contract(record.renderer_restore_state, record);
+		}
+	}
+	if (renderer.is_valid()) {
+		renderer->apply_world_submission_settings(settings, values);
 	}
 	return true;
 }
