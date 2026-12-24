@@ -362,6 +362,11 @@ var annotated_dup =
     [ "gs_low_pass", "namespacegs__low__pass.html", [
       [ "WorldAnswer", "classgs__low__pass_1_1WorldAnswer.html", "classgs__low__pass_1_1WorldAnswer" ]
     ] ],
+    [ "gs_radix_block_sort", "namespacegs__radix__block__sort.html", [
+      [ "DeviceSupport", "structgs__radix__block__sort_1_1DeviceSupport.html", "structgs__radix__block__sort_1_1DeviceSupport" ],
+      [ "Pipelines", "structgs__radix__block__sort_1_1Pipelines.html", "structgs__radix__block__sort_1_1Pipelines" ],
+      [ "PushConstants", "structgs__radix__block__sort_1_1PushConstants.html", "structgs__radix__block__sort_1_1PushConstants" ]
+    ] ],
     [ "gs_retired_settings", "namespacegs__retired__settings.html", [
       [ "Entry", "structgs__retired__settings_1_1Entry.html", "structgs__retired__settings_1_1Entry" ]
     ] ],
@@ -651,6 +656,7 @@ var annotated_dup =
     [ "QualityTierConfig", "structQualityTierConfig.html", "structQualityTierConfig" ],
     [ "QuantizationChunkGPU", "structQuantizationChunkGPU.html", "structQuantizationChunkGPU" ],
     [ "QuantizationConfig", "structQuantizationConfig.html", "structQuantizationConfig" ],
+    [ "RadixBlockProbeEntry", "structRadixBlockProbeEntry.html", "structRadixBlockProbeEntry" ],
     [ "RadixSort", "classRadixSort.html", "classRadixSort" ],
     [ "RasterDebugCounters", "structRasterDebugCounters.html", "structRasterDebugCounters" ],
     [ "RasterDebugOptions", "structRasterDebugOptions.html", "structRasterDebugOptions" ],

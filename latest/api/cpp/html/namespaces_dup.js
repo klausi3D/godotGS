@@ -35,7 +35,8 @@ var namespaces_dup =
       [ "radix_scatter_shared_memory_bytes", "namespaceGPUSortingConstants.html#add1c3e8e25f968cd13d455603455feeb", null ],
       [ "radix_workgroup_size_for_device", "namespaceGPUSortingConstants.html#a71a65d19d1b332d57880c962ce201ee8", null ],
       [ "sort_path_allocation_fits_device_size", "namespaceGPUSortingConstants.html#a8be0606e65c1d0ae544dd5ca8e4bd729", null ],
-      [ "sort_path_max_buffer_bytes", "namespaceGPUSortingConstants.html#abb04a6e7836b1cee8774df6774487e2a", null ]
+      [ "sort_path_max_buffer_bytes", "namespaceGPUSortingConstants.html#abb04a6e7836b1cee8774df6774487e2a", null ],
+      [ "RADIX_BLOCK_DIGIT_BUFFER_BYTES", "namespaceGPUSortingConstants.html#a386910878e8a6f080fb15ab25765dd35", null ]
     ] ],
     [ "gs", "namespacegs.html", "namespacegs" ],
     [ "gs_chunk", "namespacegs__chunk.html", null ],
@@ -166,6 +167,7 @@ var namespaces_dup =
       [ "GS_MAX_TILE_KEY_TILE_BITS", "namespacegs__overlap__drop.html#a1ed078c54bc4bdb14227619482639b05", null ],
       [ "GS_MAX_TILE_KEY_TILE_MASK", "namespacegs__overlap__drop.html#af56ee38e198d2d479b3058395255d592", null ]
     ] ],
+    [ "gs_radix_block_sort", "namespacegs__radix__block__sort.html", "namespacegs__radix__block__sort" ],
     [ "gs_retired_settings", "namespacegs__retired__settings.html", "namespacegs__retired__settings" ],
     [ "gs_shadow_caster", "namespacegs__shadow__caster.html", "namespacegs__shadow__caster" ],
     [ "gs_shadow_face_cull", "namespacegs__shadow__face__cull.html", "namespacegs__shadow__face__cull" ],

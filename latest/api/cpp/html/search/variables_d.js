@@ -45,7 +45,7 @@ var searchData=
   ['max_5fdistance_5fpath_42',['MAX_DISTANCE_PATH',['../structLODConfig.html#a1cf872dc837dc292a2f441e377cc8e3c',1,'LODConfig']]],
   ['max_5fdistance_5fsq_43',['max_distance_sq',['../structCullParams.html#a7f0ec1335466f2ac37927d737724dfb0',1,'CullParams::max_distance_sq'],['../structFrustumCullParamsGPU.html#a4d937b8fdd32094fc9e374963d1856d6',1,'FrustumCullParamsGPU::max_distance_sq']]],
   ['max_5feffectors_44',['max_effectors',['../structgs_1_1settings_1_1GSSphereEffectorSettings.html#a8efa866c6f3fde33a2f18419bfc2ea9b',1,'gs::settings::GSSphereEffectorSettings']]],
-  ['max_5felements_45',['max_elements',['../classIGPUSorter.html#a303948c129b6860844340526b763a6bb',1,'IGPUSorter']]],
+  ['max_5felements_45',['max_elements',['../structgs__radix__block__sort_1_1DeviceSupport.html#a078320fac0996f9f021e789e0736c93f',1,'gs_radix_block_sort::DeviceSupport::max_elements'],['../classIGPUSorter.html#a303948c129b6860844340526b763a6bb',1,'IGPUSorter::max_elements']]],
   ['max_5felements_5fpath_46',['MAX_ELEMENTS_PATH',['../structGPUSortingConfig.html#aea50e3a49f527307c5bc03f05cd27981',1,'GPUSortingConfig']]],
   ['max_5fencoded_5fcoefficients_47',['MAX_ENCODED_COEFFICIENTS',['../structPackedSphericalHarmonics.html#aecac7786cdf7189a1af65f8537418b48',1,'PackedSphericalHarmonics']]],
   ['max_5feps_5fsteps_48',['max_eps_steps',['../structgs__hlod_1_1InteriorBakeParams.html#af87ecfc90fd460f22799f5d16d9c3b2a',1,'gs_hlod::InteriorBakeParams']]],

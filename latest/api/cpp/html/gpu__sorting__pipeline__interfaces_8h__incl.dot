@@ -133,11 +133,15 @@ digraph "gpu_sorting_pipeline_interfaces.h"
   Node16 -> Node2 [id="edge85_Node000016_Node000002",color="steelblue1",style="solid",tooltip=" "];
   Node16 -> Node3 [id="edge86_Node000016_Node000003",color="steelblue1",style="solid",tooltip=" "];
   Node13 -> Node43 [id="edge87_Node000013_Node000043",color="steelblue1",style="solid",tooltip=" "];
-  Node43 [id="Node000043",label="gpu_sorting_constants.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gpu__sorting__constants_8h.html",tooltip=" "];
-  Node43 -> Node3 [id="edge88_Node000043_Node000003",color="steelblue1",style="solid",tooltip=" "];
-  Node13 -> Node2 [id="edge89_Node000013_Node000002",color="steelblue1",style="solid",tooltip=" "];
+  Node43 [id="Node000043",label="gpu_radix_block_sort.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gpu__radix__block__sort_8h.html",tooltip=" "];
+  Node43 -> Node18 [id="edge88_Node000043_Node000018",color="steelblue1",style="solid",tooltip=" "];
+  Node43 -> Node12 [id="edge89_Node000043_Node000012",color="steelblue1",style="solid",tooltip=" "];
   Node13 -> Node44 [id="edge90_Node000013_Node000044",color="steelblue1",style="solid",tooltip=" "];
-  Node44 [id="Node000044",label="chrono",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
-  Node13 -> Node45 [id="edge91_Node000013_Node000045",color="steelblue1",style="solid",tooltip=" "];
-  Node45 [id="Node000045",label="functional",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
+  Node44 [id="Node000044",label="gpu_sorting_constants.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gpu__sorting__constants_8h.html",tooltip=" "];
+  Node44 -> Node3 [id="edge91_Node000044_Node000003",color="steelblue1",style="solid",tooltip=" "];
+  Node13 -> Node2 [id="edge92_Node000013_Node000002",color="steelblue1",style="solid",tooltip=" "];
+  Node13 -> Node45 [id="edge93_Node000013_Node000045",color="steelblue1",style="solid",tooltip=" "];
+  Node45 [id="Node000045",label="chrono",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
+  Node13 -> Node46 [id="edge94_Node000013_Node000046",color="steelblue1",style="solid",tooltip=" "];
+  Node46 [id="Node000046",label="functional",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
 }

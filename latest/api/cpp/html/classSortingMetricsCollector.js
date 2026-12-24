@@ -8,5 +8,7 @@ var classSortingMetricsCollector =
     [ "reset", "classSortingMetricsCollector.html#a7a223a3c1a10a01ca7a96af9d16fc4dd", null ],
     [ "set_async_speedup", "classSortingMetricsCollector.html#a4e869f6303fb57286d9133425924095d", null ],
     [ "set_bandwidth_utilization", "classSortingMetricsCollector.html#a52cc90e77f8b1e0db45cec11fda67c8f", null ],
+    [ "set_last_sort_block_path", "classSortingMetricsCollector.html#aa28a379628f9f351fb8dae5481b6ce9e", null ],
+    [ "set_last_sort_block_probe_pending", "classSortingMetricsCollector.html#a19d86c596b6aafadb72bb8ecc9b17885", null ],
     [ "total_sorts", "classSortingMetricsCollector.html#aea101ba81a996dfd672f561f1b811908", null ]
 ];

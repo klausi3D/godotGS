@@ -13,6 +13,8 @@ var structSortingMetrics =
     [ "last_pass_count", "structSortingMetrics.html#ab8336a40379ed4dd66b9675fd0f2c3ef", null ],
     [ "last_radix_bits", "structSortingMetrics.html#a084f8224e9a5c2a1d098707bbfcf4940", null ],
     [ "last_sort_async", "structSortingMetrics.html#a9fd8304a6fc1fe8d01550b975e3e1aa0", null ],
+    [ "last_sort_block_path", "structSortingMetrics.html#a7b87efc753f1b280ff381c5dbc335bbd", null ],
+    [ "last_sort_block_probe_pending", "structSortingMetrics.html#af0fe52a19444d11e1cba873f867d1d5f", null ],
     [ "last_sort_indirect", "structSortingMetrics.html#a3588fdac89f59a735954b1fd8e801728", null ],
     [ "last_sort_time_ms", "structSortingMetrics.html#adee9f6eef0491f16bfffadfc94206356", null ],
     [ "peak_sort_time_ms", "structSortingMetrics.html#ae45e5a0495e21928d99926c2911cf928", null ],

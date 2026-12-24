@@ -66,5 +66,6 @@ var searchData=
   ['num_5flevels_5fpath_63',['NUM_LEVELS_PATH',['../structLODConfig.html#a387738ccf621bab55ea9ca79d26b399a',1,'LODConfig']]],
   ['num_5flod_5flevels_64',['num_lod_levels',['../structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a0af8b3c1837fb84a6556a6da0c65f0d2',1,'GaussianSplatting::GaussianSplatStreamingConfig']]],
   ['num_5fpoints_65',['num_points',['../structSPZLoader_1_1SPZHeader.html#a30d8fa14fa354b89c109777c889782ea',1,'SPZLoader::SPZHeader']]],
-  ['numpoints_66',['numPoints',['../structspz_1_1PackedGaussians.html#abe31b4b4ae1f889ba89078d3468e9e52',1,'spz::PackedGaussians::numPoints'],['../structGaussianCloudData.html#a2f3917741e8959737c12c438eac8ad32',1,'GaussianCloudData::numPoints'],['../structspz_1_1GaussianCloud.html#a39112262c37df02039aaae763006dc36',1,'spz::GaussianCloud::numPoints']]]
+  ['num_5fsubgroups_66',['num_subgroups',['../structRadixBlockProbeEntry.html#abb720785c4f2428fb74cac69cf6716e4',1,'RadixBlockProbeEntry']]],
+  ['numpoints_67',['numPoints',['../structspz_1_1PackedGaussians.html#abe31b4b4ae1f889ba89078d3468e9e52',1,'spz::PackedGaussians::numPoints'],['../structGaussianCloudData.html#a2f3917741e8959737c12c438eac8ad32',1,'GaussianCloudData::numPoints'],['../structspz_1_1GaussianCloud.html#a39112262c37df02039aaae763006dc36',1,'spz::GaussianCloud::numPoints']]]
 ];
