@@ -299,6 +299,7 @@ var hierarchy =
       [ "InteractiveStateManager", "classInteractiveStateManager.html", null ]
     ] ],
     [ "gs_world_writer::WriterV4::Impl", "structgs__world__writer_1_1WriterV4_1_1Impl.html", null ],
+    [ "gs_hlod_world_route_check::ImportNote", "structgs__hlod__world__route__check_1_1ImportNote.html", null ],
     [ "GaussianSplatting::IndirectDispatchLayout", "structGaussianSplatting_1_1IndirectDispatchLayout.html", null ],
     [ "GaussianSplatHlodPagedSource::Info", "structGaussianSplatHlodPagedSource_1_1Info.html", null ],
     [ "gs_hlod_objects_only::Inputs", "structgs__hlod__objects__only_1_1Inputs.html", null ],

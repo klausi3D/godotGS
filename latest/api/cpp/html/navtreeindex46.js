@@ -1,5 +1,8 @@
 var NAVTREEINDEX46 =
 {
+"structGaussianSplatting_1_1ChunkLODPlan.html#ae87b224f3c48ab675950a1ca5a16ccb8":[0,0,12,11,2],
+"structGaussianSplatting_1_1ChunkLODPlan.html#ae87b224f3c48ab675950a1ca5a16ccb8":[1,0,9,10,2],
+"structGaussianSplatting_1_1ChunkLODPlan.html#aec0cced81ebac976ba2401bb56ab8663":[0,0,12,11,3],
 "structGaussianSplatting_1_1ChunkLODPlan.html#aec0cced81ebac976ba2401bb56ab8663":[1,0,9,10,3],
 "structGaussianSplatting_1_1ChunkLODSelection.html":[0,0,12,9],
 "structGaussianSplatting_1_1ChunkLODSelection.html":[1,0,9,8],
@@ -246,8 +249,5 @@ var NAVTREEINDEX46 =
 "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a01dff86caa219adffd40643618df1353":[0,0,12,2,7,0],
 "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a01dff86caa219adffd40643618df1353":[1,0,9,1,7,0],
 "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a51f28d7c6869d1cd959f286eb2b101d6":[0,0,12,2,7,7],
-"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a51f28d7c6869d1cd959f286eb2b101d6":[1,0,9,1,7,7],
-"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a531801342f7b2af0992b7e7213c8058f":[0,0,12,2,7,9],
-"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a531801342f7b2af0992b7e7213c8058f":[1,0,9,1,7,9],
-"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a55192caef768d3b86f4ad5f13cf9d799":[0,0,12,2,7,3]
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a51f28d7c6869d1cd959f286eb2b101d6":[1,0,9,1,7,7]
 };

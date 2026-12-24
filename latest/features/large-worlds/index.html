@@ -5225,8 +5225,8 @@ snapshot. No project setting needs to change.</p>
 <td>Does <strong>not</strong> take the HLOD route. The importer wrote this up to version 7, and still does with <strong>World Format</strong> set to <strong>Streamable Copy</strong> or for a source that cannot become a package. <code>hlod_reason</code> is <code>hlod_file_backed_tree_needs_paged_bake</code>, and the render stat <code>hlod_file_backed_tree_refusals_total</code> counts it.</td>
 </tr>
 <tr>
-<td>A streamed world <strong>without</strong> a tree (a version 3 file read from disk without the importer)</td>
-<td>Does <strong>not</strong> take the HLOD route.</td>
+<td>A streamed world <strong>without</strong> a tree: a version 3 file read from disk without the importer, or one that the importer kept in the old format</td>
+<td>Does <strong>not</strong> take the HLOD route. <code>hlod_reason</code> is <code>hlod_file_backed_world_needs_paged_package</code>, and the render stat <code>hlod_file_backed_world_refusals_total</code> counts it. A file that was not imported: import it, or write a package from a script with <code>bake_hlod()</code> (loads all splats into memory) and then <code>save_hlod_paged()</code>. An imported one: <code>paged_v4_refusal</code> in the import metadata names the cause, and importing again with the same settings changes nothing. For a large GSQ world, see <strong>Large GSQ sources</strong> under <a href="#import-a-world">Import a world</a>; the other causes are under <strong>Sources that cannot become a package</strong> there.</td>
 </tr>
 <tr>
 <td>A world whose <code>GaussianData</code> has an animation state machine</td>
@@ -5241,7 +5241,8 @@ alone. As soon as a <code>GaussianSplatNode3D</code> is visible in the same scen
 world is not drawn. The chunk-streaming route is scheduled for removal.</p>
 <p><code>GaussianSplatWorld3D</code> shows a warning icon in the scene tree for such a world, with the cause and what to do, and
 prints the same warning when the world is submitted. An export reports it too (see
-<a href="#exporting-a-project-with-a-paged-world">Exporting a project</a>).</p>
+<a href="#exporting-a-project-with-a-paged-world">Exporting a project</a>). For a world that an import kept in the old format, all three
+name the import's reason (<code>paged_v4_refusal</code>).</p>
 </div>
 <p>The project setting <code>rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled</code> (on by default)
 is the opt-out.</p>

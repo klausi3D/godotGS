@@ -1,5 +1,6 @@
 var hlod__world__route__check_8h =
 [
+    [ "gs_hlod_world_route_check::ImportNote", "structgs__hlod__world__route__check_1_1ImportNote.html", "structgs__hlod__world__route__check_1_1ImportNote" ],
     [ "gs_hlod_world_route_check::Problem", "namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2c", [
       [ "gs_hlod_world_route_check::Problem::NONE", "namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2cab50339a10e1de285ac99d4c3990b8693", null ],
       [ "gs_hlod_world_route_check::Problem::FILE_BACKED_TREE", "namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2ca23f8787af19df3be4db806373ed927d0", null ],
@@ -9,6 +10,8 @@ var hlod__world__route__check_8h =
       [ "gs_hlod_world_route_check::Problem::LARGE_NO_TREE", "namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2caa9e40fdf9dee6b46a396faa4fa806c8a", null ],
       [ "gs_hlod_world_route_check::Problem::TRANSFORM", "namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2cadceae9409e3ff24c6c0af99860ba44ac", null ]
     ] ],
-    [ "gs_hlod_world_route_check::describe", "namespacegs__hlod__world__route__check.html#a798418c05d483387610ce22b1b04d181", null ],
-    [ "gs_hlod_world_route_check::find", "namespacegs__hlod__world__route__check.html#a5731e7048df2d1e2d1cca367e20269e5", null ]
+    [ "gs_hlod_world_route_check::describe", "namespacegs__hlod__world__route__check.html#a5e68494eded78c0191976b2ca775d9ab", null ],
+    [ "gs_hlod_world_route_check::find", "namespacegs__hlod__world__route__check.html#a5731e7048df2d1e2d1cca367e20269e5", null ],
+    [ "gs_hlod_world_route_check::first_log_of_import_refusal", "namespacegs__hlod__world__route__check.html#aa040163c71af6070ec9b53b762baf322", null ],
+    [ "gs_hlod_world_route_check::import_note", "namespacegs__hlod__world__route__check.html#a50afe2abeaa3e50355ca5c08884e7059", null ]
 ];

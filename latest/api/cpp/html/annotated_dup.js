@@ -348,6 +348,9 @@ var annotated_dup =
       [ "ViewCounters", "structgs__hlod__sources_1_1ViewCounters.html", "structgs__hlod__sources_1_1ViewCounters" ],
       [ "SplatCompositeCounter", "classgs__hlod__sources_1_1SplatCompositeCounter.html", "classgs__hlod__sources_1_1SplatCompositeCounter" ]
     ] ],
+    [ "gs_hlod_world_route_check", "namespacegs__hlod__world__route__check.html", [
+      [ "ImportNote", "structgs__hlod__world__route__check_1_1ImportNote.html", "structgs__hlod__world__route__check_1_1ImportNote" ]
+    ] ],
     [ "gs_layout_hint", "namespacegs__layout__hint.html", [
       [ "LayoutHintValidationFailure", "structgs__layout__hint_1_1LayoutHintValidationFailure.html", "structgs__layout__hint_1_1LayoutHintValidationFailure" ],
       [ "LayoutHintFailureCounters", "structgs__layout__hint_1_1LayoutHintFailureCounters.html", "structgs__layout__hint_1_1LayoutHintFailureCounters" ],

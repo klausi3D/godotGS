@@ -1,5 +1,8 @@
 var NAVTREEINDEX39 =
 {
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html#ac94188a16c0b10212aaa1b086ebec445":[1,0,3,2,2,6],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html#aefdd255e65a0dddf9023c25334e9063f":[0,0,4,2,2,2],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html#aefdd255e65a0dddf9023c25334e9063f":[1,0,3,2,2,2],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html":[0,0,4,2,3],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html":[1,0,3,2,3],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html#a2c1429e0ed71b08178a95c3c94fe6f51":[0,0,4,2,3,1],
@@ -246,8 +249,5 @@ var NAVTREEINDEX39 =
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a0b24477192cde151ccc3825817bb4919":[1,0,5,2,6],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a10adbd2a19494b27c897a40786fb305f":[0,0,6,2,30],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a10adbd2a19494b27c897a40786fb305f":[1,0,5,2,30],
-"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a1145458f165b89b50e6eb8fa3899b402":[0,0,6,2,98],
-"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a1145458f165b89b50e6eb8fa3899b402":[1,0,5,2,98],
-"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a11f74aca6cdca97ea8bb3b1bb7dcc167":[0,0,6,2,82],
-"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a11f74aca6cdca97ea8bb3b1bb7dcc167":[1,0,5,2,82]
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a1145458f165b89b50e6eb8fa3899b402":[0,0,6,2,98]
 };

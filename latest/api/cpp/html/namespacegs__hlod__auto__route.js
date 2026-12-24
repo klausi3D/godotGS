@@ -10,6 +10,7 @@ var namespacegs__hlod__auto__route =
     ] ],
     [ "demotion_cause", "namespacegs__hlod__auto__route.html#acb3d4238bb77ec64c51d016d7e207d7e", null ],
     [ "file_backed_tree_refusals", "namespacegs__hlod__auto__route.html#a18d535744ea0402248b78ce01521b825", null ],
+    [ "file_backed_world_refusals", "namespacegs__hlod__auto__route.html#a1185229b3a1c4b83fabcb1a2d24cc8b0", null ],
     [ "install_snapshot", "namespacegs__hlod__auto__route.html#a891749955feb7afab6c35b13d2ea5746", null ],
     [ "plan_world", "namespacegs__hlod__auto__route.html#ad258e99192b3cf6360247aaf4ebbc27a", null ],
     [ "residency_hint_resident", "namespacegs__hlod__auto__route.html#afd6045fcc283fa97bb187c42ad69b785", null ]

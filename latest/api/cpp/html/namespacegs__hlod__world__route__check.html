@@ -92,6 +92,10 @@ $(function(){initNavTree('namespacegs__hlod__world__route__check.html','',''); }
 </div><!--header-->
 <div class="contents">
 <table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
+Classes</h2></td></tr>
+<tr class="memitem:ImportNote" id="r_ImportNote"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__world__route__check_1_1ImportNote.html">ImportNote</a></td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-enum-members" class="groupheader"><a id="enum-members" name="enum-members"></a>
 Enumerations</h2></td></tr>
 <tr class="memitem:a48adf360bd2b358246adcd3bf1526a2c" id="r_a48adf360bd2b358246adcd3bf1526a2c"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a48adf360bd2b358246adcd3bf1526a2c">Problem</a> { <br />
@@ -109,7 +113,9 @@ Enumerations</h2></td></tr>
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
 <tr class="memitem:a5731e7048df2d1e2d1cca367e20269e5" id="r_a5731e7048df2d1e2d1cca367e20269e5"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a48adf360bd2b358246adcd3bf1526a2c">Problem</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5731e7048df2d1e2d1cca367e20269e5">find</a> (const <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &amp;p_world)</td></tr>
-<tr class="memitem:a798418c05d483387610ce22b1b04d181" id="r_a798418c05d483387610ce22b1b04d181"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a798418c05d483387610ce22b1b04d181">describe</a> (<a class="el" href="#a48adf360bd2b358246adcd3bf1526a2c">Problem</a> p_problem)</td></tr>
+<tr class="memitem:a50afe2abeaa3e50355ca5c08884e7059" id="r_a50afe2abeaa3e50355ca5c08884e7059"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__world__route__check_1_1ImportNote.html">ImportNote</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a50afe2abeaa3e50355ca5c08884e7059">import_note</a> (const <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &amp;p_world)</td></tr>
+<tr class="memitem:aa040163c71af6070ec9b53b762baf322" id="r_aa040163c71af6070ec9b53b762baf322"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa040163c71af6070ec9b53b762baf322">first_log_of_import_refusal</a> (const String &amp;p_path, const String &amp;p_import_refusal)</td></tr>
+<tr class="memitem:a5e68494eded78c0191976b2ca775d9ab" id="r_a5e68494eded78c0191976b2ca775d9ab"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5e68494eded78c0191976b2ca775d9ab">describe</a> (<a class="el" href="#a48adf360bd2b358246adcd3bf1526a2c">Problem</a> p_problem, const <a class="el" href="structgs__hlod__world__route__check_1_1ImportNote.html">ImportNote</a> &amp;p_import)</td></tr>
 </table>
 <a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Enumeration Type Documentation</h2>
 <a id="a48adf360bd2b358246adcd3bf1526a2c" name="a48adf360bd2b358246adcd3bf1526a2c"></a>
@@ -144,8 +150,8 @@ Functions</h2></td></tr>
 </div>
 </div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
-<a id="a798418c05d483387610ce22b1b04d181" name="a798418c05d483387610ce22b1b04d181"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a798418c05d483387610ce22b1b04d181">&#9670;&#160;</a></span>describe()</h2>
+<a id="a5e68494eded78c0191976b2ca775d9ab" name="a5e68494eded78c0191976b2ca775d9ab"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5e68494eded78c0191976b2ca775d9ab">&#9670;&#160;</a></span>describe()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -153,8 +159,12 @@ Functions</h2></td></tr>
         <tr>
           <td class="memname">String gs_hlod_world_route_check::describe </td>
           <td>(</td>
-          <td class="paramtype"><a class="el" href="#a48adf360bd2b358246adcd3bf1526a2c">Problem</a></td>          <td class="paramname"><span class="paramname"><em>p_problem</em></span></td><td>)</td>
+          <td class="paramtype"><a class="el" href="#a48adf360bd2b358246adcd3bf1526a2c">Problem</a></td>          <td class="paramname"><span class="paramname"><em>p_problem</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__world__route__check_1_1ImportNote.html">ImportNote</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_import</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -169,6 +179,44 @@ Functions</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname"><a class="el" href="#a48adf360bd2b358246adcd3bf1526a2c">Problem</a> gs_hlod_world_route_check::find </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_world</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa040163c71af6070ec9b53b762baf322" name="aa040163c71af6070ec9b53b762baf322"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa040163c71af6070ec9b53b762baf322">&#9670;&#160;</a></span>first_log_of_import_refusal()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod_world_route_check::first_log_of_import_refusal </td>
+          <td>(</td>
+          <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_path</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_import_refusal</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a50afe2abeaa3e50355ca5c08884e7059" name="a50afe2abeaa3e50355ca5c08884e7059"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a50afe2abeaa3e50355ca5c08884e7059">&#9670;&#160;</a></span>import_note()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structgs__hlod__world__route__check_1_1ImportNote.html">ImportNote</a> gs_hlod_world_route_check::import_note </td>
           <td>(</td>
           <td class="paramtype">const <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_world</em></span></td><td>)</td>
           <td></td>
