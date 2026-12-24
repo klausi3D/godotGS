@@ -660,9 +660,11 @@ Ref<Resource> GaussianSplatWorld::_duplicate(const DuplicateParams &p_params) co
     {
         MutexLock lock(render_input_mutex); // Nobody else knows the copy yet.
         source_data = gaussian_data;
-        source_metadata = metadata;
         revision = source_data.is_valid() ? source_data->get_content_revision() : 0u;
         epoch = render_input_epoch - epoch;
+        if (epoch != 0) {
+            source_metadata = copy_containers(metadata); // For a shallow copy too, like set_metadata().
+        }
         copy->chunk_payload_source = chunk_payload_source; // Only reads its file; shared like in copy_from().
         copy->static_chunks = static_chunks;
         copy->bounds = bounds;
@@ -680,7 +682,7 @@ Ref<Resource> GaussianSplatWorld::_duplicate(const DuplicateParams &p_params) co
                 (p_params.local_scene ? source_data->is_local_to_scene() : p_params.subres_mode == RESOURCE_DEEP_DUPLICATE_ALL ||
                         (p_params.subres_mode == RESOURCE_DEEP_DUPLICATE_INTERNAL && source_data->is_built_in()));
         copy->gaussian_data = own ? Ref<GaussianData>(source_data->duplicate(true)) : source_data;
-        copy->metadata = p_params.deep ? Dictionary(copy_containers(source_metadata)) : source_metadata;
+        copy->metadata = source_metadata;
     }
     if (source_data.is_valid() && copy->gaussian_data != source_data) {
         // A deep copy has splats of its own, the same ones in the same order. The tree fits them if it fits the original's.

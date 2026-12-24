@@ -992,7 +992,7 @@ TEST_CASE("[GaussianSplatting][HLOD] duplicate() of a splat world never pairs th
 		CHECK(String(level.get("name", "")) == "new");
 		level["name"] = "mine";
 		const Dictionary original = Array(meanwhile.world->get_metadata()["level"])[0];
-		CHECK(String(original["name"]) == (deep ? "new" : "mine"));
+		CHECK(String(original["name"]) == "new");
 	}
 }
 
