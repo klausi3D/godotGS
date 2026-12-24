@@ -4501,6 +4501,10 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	View view(target);
 	const String failure = pump_until_active(scene.tree, renderer, view);
 	if (!failure.is_empty()) { FAIL(failure); return; }
+	// Since #1829 the setters change the installed world in place: the camera stays at rest and the world is never
+	// submitted again (the snapshot stays the same), so the cut must follow the value the renderer holds in each frame.
+	const Ref<GaussianSplatHlodRuntimeData> installed = renderer->get_resource_state().hlod_snapshot;
+	if (installed.is_null()) { FAIL("the world has to be installed on the HLOD route"); return; }
 	// The cut itself is what the limit moves: the wall's record must leave the draw list (records == 0), not only its
 	// pixels, so a limit applied somewhere else (the per-splat distance cull) cannot stand in for the wiring.
 	auto settle = [&](bool p_drawn, const char *p_what) {
@@ -4521,6 +4525,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		CHECK_MESSAGE(done.ready(), String(p_what), ": records ", has_records, ", lit ", lit, ", expected both ", p_drawn,
 				" (records ", state.hlod_world_draw_records, ", lit pixels ", target.count_lit_pixels(), ", frame active ",
 				state.hlod_frame_active, ", reason ", state.hlod_reason, ") ", done.describe());
+		CHECK_MESSAGE(state.hlod_snapshot == installed, String(p_what), ": the world was submitted again");
 	};
 	settle(true, "no limit");
 	scene.world_node->set_max_render_distance(6.0f);
@@ -4544,4 +4549,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	scene.world_node->set_lod_bias(1.0f);
 	scene.world_node->set_max_render_distance(0.0f);
 	settle(true, "the limit removed at run time");
+	// Only the limit changes, the camera at rest: 0 -> 3 m -> 0.
+	scene.world_node->set_max_render_distance(3.0f);
+	settle(false, "at rest, only the limit set to 3 m");
+	scene.world_node->set_max_render_distance(0.0f);
+	settle(true, "at rest, only the limit removed again");
 }
