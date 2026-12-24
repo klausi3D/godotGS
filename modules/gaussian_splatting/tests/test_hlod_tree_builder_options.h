@@ -205,6 +205,24 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder keeps marked isla
 	const Dictionary manifest = manifest_of(output);
 	CHECK(String(manifest.get("tree_sha", "")) == TestHlodD2AutoTree::tree_sha(manifest));
 	CHECK(String(whole.get("tree_sha", "a")) != String(cut.get("tree_sha", "a"))); // Another package, so another key.
+
+	// The option is about the marks. An island volume, here around a marked splat, is an order of its own.
+	Dictionary volume;
+	volume["kind"] = "island";
+	volume["path"] = "Root/Prop";
+	volume["name"] = "prop";
+	volume["size"] = Vector3(0.01f, 0.01f, 0.01f);
+	volume["transform"] = Transform3D(Basis(), splats.gaussians[7000].position);
+	options["volumes"] = Array{ volume };
+	const Dictionary by_volume = bound_build(dir.input, output, options);
+	CHECK_MESSAGE(int(by_volume.get("error", FAILED)) == OK, text(by_volume));
+	CHECK(int64_t(by_volume.get("ignored_island_splats", 0)) == 6000);
+	kept = Dictionary();
+	stored.clear();
+	OPTION_NEED(package_records(output, stored, info, kept));
+	CHECK((stored.size() < 20000 && stored.size() > 19000));
+	CHECK(DirAccess::get_files_at(islands) == PackedStringArray{ "prop.gsplatworld" });
+	TestHlodD2AutoTree::remove_tree(islands);
 	CHECK(directory_empty(dir.scratch));
 }
 
