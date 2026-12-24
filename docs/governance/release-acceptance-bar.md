@@ -389,8 +389,10 @@ not, the row must carry an explicit `gpu_frame_time_source`/`gpu_time_frame_sour
 `"unavailable"`. Silence is a failure, not an exemption. A timed-out lane fails, and a
 CPU/fallback route fails unless the lane explicitly allows it. A lane whose repository
 asset manifest (`tests/fixtures/benchmark_asset_manifest.json`) gives it a `proof*`
-`evidence_role` must also carry *measured* streaming evidence. Today those lanes are
-`streaming_corridor` and `city_flyover`. The requirements are
+`evidence_role` must also carry *measured* streaming evidence. No required lane has such a
+role today: `streaming_corridor` and `city_flyover` gave theirs up with decision N12
+(2026-12-24), because they stream nothing; `open_world_proof` is the streaming proof (§9.1).
+The requirements are
 `streaming_telemetry_measured: true`, a `queue_pressure` object with
 `source: "streaming_state"` and a finite non-negative `frames`, and a `proof_status` of
 `pass` or `warn` (`_candidate_lane_streaming_evidence_failures`). The role is read from
@@ -399,9 +401,7 @@ The row's own `proof_status` is not trusted either: the gate re-scores the row's
 `report` against the lane's contract in `run_benchmark.py`'s `LARGE_WORLD_PROOF_CONTRACTS`
 with the harness's own `_evaluate_large_world_proof_contract`, and refuses a lane that has
 no contract whatever status the row claims (`_candidate_lane_proof_contract_failures`).
-Neither lane has a large-world proof contract today, so the harness writes a null
-`proof_status` for them, a hand-written `pass` is refused, and no current run can satisfy
-this.
+Before N12 neither lane had a large-world proof contract, so no run could satisfy this.
 
 **Visual acceptance — evaluated per benchmark-lane row, not once per bundle.** Every lane
 row carries its own capture fields and is checked independently
@@ -559,7 +559,7 @@ the blocker set by this decision rather than by a change in its severity.
 **Decided 2026-09-17 (#1016):** the alpha also admits **streaming open worlds**, for
 the same kind of reason and with a larger consequence. Three gate requirements must now be
 satisfied before a stable tag: the **benchmark lanes** `streaming_corridor` and
-`city_flyover`, whose rows are content-checked, and the **artifact group**
+`city_flyover`, which since decision N12 must run and draw but claim no streaming, and the **artifact group**
 `open_world_proof`, which is integrity-checked and, since #1046, content-checked — since
 decision N12 against the Tier A fly-through on the HLOD route, see §9.1. Note the gate runs no lane
 itself; it reads a supplied report. "Must run and pass" is a statement about the release
@@ -665,8 +665,8 @@ change that recorded the acceptance. **What the entry buys is narrow**: the gate
 resolve #1025, and nothing more. The snapshot it resolves against is still one the gate
 cannot verify is complete, and the ledger is still hand-maintained (#963).
 
-**And a caveat that is part of the decision, not a footnote.** (Since decision N12 the
-`open_world_proof` artifact no longer comes from the corridor lane, see §9.1. Its world is still generated,
+**And a caveat that is part of the decision, not a footnote.** (Since decision N12, approved 2026-12-24, the
+`open_world_proof` artifact no longer comes from the corridor lane, see §9.1, and the other two lanes claim no streaming. Its world is still generated,
 not captured, so the choice at the end of this section stays open.) All three lanes exist,
 and none of them is release evidence today. `tests/fixtures/benchmark_asset_manifest.json`
 classifies `streaming_corridor` and `city_flyover` as `lightweight_smoke` and says in its

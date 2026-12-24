@@ -4144,8 +4144,8 @@ class CandidateStreamingEvidenceSemanticsTests(unittest.TestCase):
 
     # The only lane with a harness proof contract; evidence_role proof_corridor_return_*.
     PROOF_LANE = "open_world_corridor_proof"
-    # Candidate-required, evidence_role proof_support_*, and NO proof contract.
-    UNCONTRACTED_PROOF_LANE = "streaming_corridor"
+    # evidence_role proof_support_*, and NO proof contract.
+    UNCONTRACTED_PROOF_LANE = "long_soak"
     PLAIN_LANE = "static_baseline"  # evidence_role low_noise_smoke_reference
 
     @staticmethod
@@ -4261,6 +4261,20 @@ class CandidateStreamingEvidenceSemanticsTests(unittest.TestCase):
             checker._lane_declares_proof_evidence_by_policy(self.UNCONTRACTED_PROOF_LANE)[0], True
         )
         self.assertEqual(checker._lane_declares_proof_evidence_by_policy(self.PLAIN_LANE)[0], False)
+
+    def test_the_streaming_proof_is_the_fly_through_and_no_benchmark_lane(self) -> None:
+        """Decision N12: no required lane claims streaming proof, and the artifact that does is required and judged."""
+        manifest = json.loads((ROOT / "docs/reference/renderer_release_gate_manifest.json").read_text(encoding="utf-8"))
+        lanes = manifest["benchmark_acceptance"]["candidate_required_lanes"]
+        self.assertIn("streaming_corridor", lanes)
+        self.assertIn("city_flyover", lanes)
+        self.assertEqual({lane: checker._lane_declares_proof_evidence_by_policy(lane)[0] for lane in lanes},
+                         {lane: False for lane in lanes})
+        artifacts = manifest["artifact_requirements"]
+        self.assertIn("open_world_proof", artifacts["required_groups"])
+        proof = artifacts["content_validators"]["open_world_proof"]
+        self.assertEqual(proof["kind"], "open_world_hlod_flythrough_proof")
+        self.assertGreaterEqual(proof["minimum_values"]["nodes_evicted"], 1000)
 
     def test_measured_streaming_evidence_is_accepted(self) -> None:
         self.assertEqual(self._failures(self.PROOF_LANE, self._measured_row()), [])

@@ -180,6 +180,9 @@ and `stage_statuses` (`:1824-1831`) — a pattern this repository adopted for #3
 
 ## 7. Amendment 2026-12-23: the proof comes from the HLOD route (decision N12)
 
+**Approved by the owner on 2026-12-24.** With it, `streaming_corridor` and `city_flyover` stop claiming streaming proof: they
+stream nothing, and nothing could ever have satisfied that claim. They stay required lanes that must run and draw.
+
 The chunk route leaves, and with it the counters the corridor proof reads. The artifact is now
 `open_world_proof.json`, written by the Tier A fly-through on the HLOD route
 (`tests/runtime/flythrough/open_world_proof.py`). The old lane report had not passed: the captured one
