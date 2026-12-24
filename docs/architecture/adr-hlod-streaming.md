@@ -530,8 +530,11 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   `M = sum alpha_i 2 pi sigma_a sigma_b` and `rho = 2 sum_{i<j} alpha_i alpha_j int G_i G_j / M`
   (exact up to 512 members; above, an even stride of 512 over the members in a canonical order, a
   fixed hash of the position bits first, with `rho` the sample's overlap over the sample's own mass
-  times `(n - 1) / (m - 1)`; the result does not depend on the order of the members, and lines and
-  lattices of 1,024 and 4,096 members stay within 0.95 to 1.05 of the exact value). Against the merged capacity
+  times `(n - 1) / (m - 1)`; the result does not depend on the order of the members. For
+  members of similar size it is typically within 5 % of the exact value (one sigma at most 4 %) at 1,024 and
+  4,096 members, about 8 % at 16,384; more for widely mixed sizes (0.7 to 1.3 at spread 1). Members at the same
+  position share a hash and are under-paired, which makes the estimate too high (every splat twice: 1.03 to 1.33)
+  in cells above 512 members). Against the merged capacity
   `C = 2 pi Sigma_a Sigma_b` the two largest axes are inflated by
   `k = clamp(sqrt(E / (0.99 C)), 1, 1.5)`, then `alpha = min(0.99, E / (k² C))`. The rule before
   #1741, `k = min(sqrt(M / C), 1.25)` and `alpha = min(0.99, 1 - exp(-M / C))`, kept only 0.66 to
