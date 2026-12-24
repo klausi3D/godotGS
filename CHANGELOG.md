@@ -89,7 +89,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   bit-identical to the previous kernels. The instance depth pre-sort uses the same path when it sorts 64-bit keys.
   Devices without compute subgroup ballots, a subgroup size of at least 16, 256-thread workgroups, 16 KiB of shared
   memory or the dispatch width for the sorter's capacity keep the previous kernels, as does a device whose scatter
-  pipeline does not fill 256 threads with whole subgroups (probed once per device; the reason is logged). With
+  pipeline does not fill 256 threads with whole subgroups (probed once per device; the reason is logged). The probe
+  is read back without a stall: until its answer arrives, a few frames after the first sorter is built, the previous
+  kernels run and the render stats report `overlap_sort_block_probe_pending`. With
   `subgroup_prefix_mode` set to force_off the previous kernels run. The render stats report the path as
   `overlap_sort_block_path`, and `overlap_sort_radix_bits`/`overlap_sort_pass_count` report 8 and 8 for it. An empty
   sort still dispatches one workgroup per kernel. The sort's VRAM estimate includes the path's 16 KiB of digit buffers.

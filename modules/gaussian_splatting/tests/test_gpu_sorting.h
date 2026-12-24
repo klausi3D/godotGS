@@ -17,6 +17,7 @@
 #include "servers/rendering/rendering_device.h"
 #include "servers/rendering_server.h"
 #include "tests/test_macros.h"
+#include "gs_test_pump.h"
 #include <algorithm>
 
 // C4b (G4), Channel B miss-fix (PR #508 review): exercise the REAL instance_count_clamp.glsl
@@ -40,6 +41,40 @@
 #include "../renderer/splat_ref_encoding.h"
 
 namespace TestGaussianSplatting {
+
+// Review of #1814: the block path's scatter layout probe is read asynchronously, so a fresh sorter runs the legacy kernels
+// until the answer lands. Pumps frames until it has (bounded by the pump deadline); returns why not, empty on success.
+// A probe that never answers leaves this non-empty, so every test that needs the block path fails, never passes empty.
+static void _gs_advance_probe_frame(RenderingDevice *p_rd) {
+	if (gs_device_utils::is_local_device(p_rd)) {
+		gs_device_utils::safe_submit_and_sync(p_rd);
+	} else {
+		p_rd->swap_buffers(false);
+	}
+}
+
+static String _gs_await_block_probe(RenderingDevice *p_rd, const Ref<RadixSort> &p_sorter,
+		uint64_t p_deadline_usec = GS_PUMP_DEADLINE_USEC, uint32_t *r_frames = nullptr) {
+	uint32_t frames = 0;
+	if (r_frames) {
+		*r_frames = 0;
+	}
+	if (!p_sorter->is_block_probe_pending()) {
+		return String();
+	}
+	const auto answered = gs_pump_until([&]() {
+		_gs_advance_probe_frame(p_rd);
+		++frames;
+		return !p_sorter->is_block_probe_pending();
+	}, p_deadline_usec);
+	if (r_frames) {
+		*r_frames = frames;
+	}
+	if (!answered.ready()) {
+		return "the scatter layout probe did not answer: " + answered.describe();
+	}
+	return String();
+}
 
 // Helper to create storage buffer from typed data
 template<typename T>
@@ -961,6 +996,8 @@ TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix device adaptation pre
 			CHECK(maps_back);
 		}
 	};
+	const String direct_probe = _gs_await_block_probe(rd, direct);
+	CHECK_MESSAGE(direct_probe.is_empty(), std::string(direct_probe.utf8().get_data()));
 	INFO("block path: ", direct->has_block_path() ? "built" : std::string(direct->get_block_path_unavailable_reason().utf8().get_data()));
 	if (direct->has_block_path()) {
 		check_sort(true);
@@ -1959,6 +1996,8 @@ TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix block path sorts 64-b
 		FAIL("block-path oracle could not initialize RadixSort");
 		return;
 	}
+	const String oracle_probe = _gs_await_block_probe(rd, sorter);
+	CHECK_MESSAGE(oracle_probe.is_empty(), std::string(oracle_probe.utf8().get_data()));
 	if (!sorter->has_block_path()) {
 		// Not a pass: this device keeps the legacy kernels, so the block path is untested here.
 		FAIL("RadixSort built no block path on this device: ", std::string(sorter->get_block_path_unavailable_reason().utf8().get_data()));
@@ -2121,6 +2160,8 @@ TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix block path is exact a
 			FAIL("RadixSort did not initialize at ", shape.capacity);
 			return;
 		}
+		const String shape_probe = _gs_await_block_probe(rd, sorter);
+		CHECK_MESSAGE(shape_probe.is_empty(), std::string(shape_probe.utf8().get_data()));
 		if (!sorter->has_block_path()) {
 			FAIL("RadixSort built no block path on this device: ", std::string(sorter->get_block_path_unavailable_reason().utf8().get_data()));
 			sorter->shutdown();
@@ -2395,6 +2436,8 @@ TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix block scatter layout 
 		FAIL("RadixSort did not initialize");
 		return;
 	}
+	const String first_probe = _gs_await_block_probe(rd, first);
+	CHECK_MESSAGE(first_probe.is_empty(), std::string(first_probe.utf8().get_data()));
 	if (!first->has_block_path()) {
 		FAIL("RadixSort built no block path on this device: ", std::string(first->get_block_path_unavailable_reason().utf8().get_data()));
 		first->shutdown();
@@ -2442,6 +2485,8 @@ TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix block scatter layout 
 			RadixSort::get_block_probe_dispatches_for_testing() - dispatches, " probe)");
 	CHECK(gs_radix_block_sort::kernel_source(gs_radix_block_sort::KERNEL_SCATTER, true).contains("#define FORCE_SERIAL_SCATTER"));
 	CHECK_FALSE(gs_radix_block_sort::kernel_source(gs_radix_block_sort::KERNEL_SCATTER).contains("#define FORCE_SERIAL_SCATTER"));
+	const String serial_probe = _gs_await_block_probe(rd, first);
+	CHECK_MESSAGE(serial_probe.is_empty(), std::string(serial_probe.utf8().get_data()));
 	CHECK(first->has_block_path());
 	const uint32_t after_serial = RadixSort::get_block_probe_dispatches_for_testing();
 	CHECK(after_serial - dispatches <= 1u);
@@ -2452,6 +2497,244 @@ TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix block scatter layout 
 	CHECK(RadixSort::get_block_probe_dispatches_for_testing() == after_serial);
 	first->shutdown();
 	second->shutdown();
+}
+
+// Review of #1814 (Codex thread on gpu_sorter.cpp): the scatter layout probe is read asynchronously. A synchronous readback
+// drained every frame in flight when the first splat node appeared in a running game. Until the answer lands the sorter
+// sorts with the legacy kernels (the same order) and says so; from the next sort after it the block path runs.
+static bool _gs_probe_sort_matches(RenderingDevice *p_rd, const Ref<RadixSort> &p_sorter, uint32_t p_count, uint32_t p_seed,
+		bool &r_block, bool &r_pending) {
+	RandomPCG rng(p_seed);
+	LocalVector<uint64_t> keys;
+	LocalVector<uint32_t> values;
+	for (uint32_t i = 0; i < p_count; ++i) {
+		keys.push_back((uint64_t(rng.rand()) << 32) | uint64_t(rng.rand() & 0xFFFF0000u));
+		values.push_back(i);
+	}
+	LocalVector<uint32_t> order;
+	for (uint32_t i = 0; i < p_count; ++i) { order.push_back(i); }
+	std::stable_sort(order.ptr(), order.ptr() + p_count, [&](uint32_t a, uint32_t b) { return keys[a] < keys[b]; });
+	GaussianSplatting::IndirectDispatchLayout header = {};
+	header.element_count = p_count;
+	Vector<uint8_t> header_bytes;
+	header_bytes.resize(sizeof(header));
+	memcpy(header_bytes.ptrw(), &header, sizeof(header));
+	const RID kb = create_storage_buffer(p_rd, keys);
+	const RID vb = create_storage_buffer(p_rd, values);
+	const RID cb = p_rd->storage_buffer_create(header_bytes.size(), header_bytes);
+	bool ok = kb.is_valid() && vb.is_valid() && cb.is_valid() && p_sorter->sort_indirect(kb, vb, cb) == OK;
+	r_block = p_sorter->get_last_sort_used_block_path();
+	r_pending = p_sorter->get_metrics().last_sort_block_probe_pending;
+	if (ok) {
+		const Vector<uint8_t> key_bytes = p_rd->buffer_get_data(kb);
+		const Vector<uint8_t> value_bytes = p_rd->buffer_get_data(vb);
+		ok = key_bytes.size() >= int(p_count * sizeof(uint64_t)) && value_bytes.size() >= int(p_count * sizeof(uint32_t));
+		const uint64_t *sorted_keys = ok ? reinterpret_cast<const uint64_t *>(key_bytes.ptr()) : nullptr;
+		const uint32_t *sorted_values = ok ? reinterpret_cast<const uint32_t *>(value_bytes.ptr()) : nullptr;
+		uint32_t wrong = 0;
+		for (uint32_t i = 0; ok && i < p_count; ++i) {
+			wrong += (sorted_values[i] != order[i] || sorted_keys[i] != keys[order[i]]) ? 1u : 0u;
+		}
+		CHECK_MESSAGE(wrong == 0u, std::string(vformat("%d of %d records differ from the CPU stable sort", wrong, p_count).utf8().get_data()));
+		ok = ok && wrong == 0u;
+	}
+	const RID owned[] = { kb, vb, cb };
+	for (const RID &rid : owned) {
+		if (rid.is_valid()) { p_rd->free(rid); }
+	}
+	return ok;
+}
+
+static SortKeyConfig _gs_probe_key_config() {
+	SortKeyConfig key_config;
+	key_config.key_bits = 64;
+	key_config.tile_bits = 32;
+	key_config.depth_bits = 32;
+	key_config.enable_tie_breaker = false;
+	return key_config;
+}
+
+TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix block path starts after its asynchronous layout probe answers") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd) {
+		FAIL("asynchronous probe test requires the GPU harness RenderingDevice");
+		return;
+	}
+	ScopedGpuSortManagerDevice manager_device(rd);
+	RadixSort::reset_block_probe_cache_for_testing();
+	const uint32_t dispatches = RadixSort::get_block_probe_dispatches_for_testing();
+	Ref<RadixSort> sorter;
+	sorter.instantiate();
+	sorter->set_key_config(_gs_probe_key_config());
+	if (!(sorter->initialize(rd, 120000u) == OK)) {
+		FAIL("sorter->initialize(rd, 120000u) == OK");
+		return;
+	}
+	// No synchronous readback: the build returns with the probe in flight and the legacy kernels selected.
+	if (!(sorter->is_block_probe_pending())) {
+		FAIL("sorter->is_block_probe_pending()");
+		return;
+	}
+	CHECK(RadixSort::get_block_probe_dispatches_for_testing() == dispatches + 1u);
+	CHECK_FALSE(sorter->has_block_path());
+	CHECK(sorter->get_block_path_unavailable_reason().contains("pending"));
+	bool block = true, pending = false;
+	// The test's own readback below may land the answer; the path is read at sort time, before it.
+	CHECK(_gs_probe_sort_matches(rd, sorter, 100000u, 0x5eed01u, block, pending));
+	CHECK_FALSE(block);
+	CHECK(pending); // the statistics say "legacy, probe pending" for these frames
+	// Bounded: the answer lands when the probe's frame retires (the frame queue is a few frames deep), and within the
+	// pump deadline. The sorts above already advanced the device, so this often takes no frame at all.
+	uint32_t frames = 0;
+	const String probe = _gs_await_block_probe(rd, sorter, GS_PUMP_DEADLINE_USEC, &frames);
+	if (!(probe.is_empty())) {
+		FAIL(std::string(probe.utf8().get_data()));
+		return;
+	}
+	MESSAGE("scatter layout probe answered after ", frames, " more frame(s)");
+	CHECK(frames <= 8u);
+	INFO("block path: ", std::string(sorter->get_block_path_unavailable_reason().utf8().get_data()));
+	if (!(sorter->has_block_path())) {
+		FAIL("sorter->has_block_path()");
+		return;
+	}
+	CHECK(sorter->get_block_probe_subgroups() * sorter->get_block_probe_subgroup_size() == gs_radix_block_sort::kBlockThreads);
+	CHECK(_gs_probe_sort_matches(rd, sorter, 100000u, 0x5eed02u, block, pending));
+	CHECK(block);
+	CHECK_FALSE(pending);
+	CHECK(RadixSort::get_block_probe_dispatches_for_testing() == dispatches + 1u);
+	sorter->shutdown();
+}
+
+TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix layout probe answers a sorter built while it runs and survives a freed sorter") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd) {
+		FAIL("asynchronous probe test requires the GPU harness RenderingDevice");
+		return;
+	}
+	ScopedGpuSortManagerDevice manager_device(rd);
+	RadixSort::reset_block_probe_cache_for_testing();
+	const uint32_t dispatches = RadixSort::get_block_probe_dispatches_for_testing();
+	{
+		// The sorter that dispatched the probe is freed before the answer lands.
+		Ref<RadixSort> first;
+		first.instantiate();
+		first->set_key_config(_gs_probe_key_config());
+		if (!(first->initialize(rd, 60000u) == OK)) {
+			FAIL("first->initialize(rd, 60000u) == OK");
+			return;
+		}
+		if (!(first->is_block_probe_pending())) {
+			FAIL("first->is_block_probe_pending()");
+			return;
+		}
+		first->shutdown();
+	}
+	CHECK(RadixSort::get_block_probe_state_for_testing(rd) == 0);
+	// A sorter built while the probe runs waits on it: no second dispatch.
+	Ref<RadixSort> second;
+	second.instantiate();
+	second->set_key_config(_gs_probe_key_config());
+	if (!(second->initialize(rd, 80000u) == OK)) {
+		FAIL("second->initialize(rd, 80000u) == OK");
+		return;
+	}
+	CHECK(second->is_block_probe_pending());
+	CHECK(RadixSort::get_block_probe_dispatches_for_testing() == dispatches + 1u);
+	const String probe = _gs_await_block_probe(rd, second);
+	if (!(probe.is_empty())) {
+		FAIL(std::string(probe.utf8().get_data()));
+		return;
+	}
+	CHECK(RadixSort::get_block_probe_state_for_testing(rd) == 1);
+	CHECK(second->has_block_path());
+	// Built after the answer: ready at once.
+	Ref<RadixSort> third;
+	third.instantiate();
+	third->set_key_config(_gs_probe_key_config());
+	if (!(third->initialize(rd, 90000u) == OK)) {
+		FAIL("third->initialize(rd, 90000u) == OK");
+		return;
+	}
+	CHECK_FALSE(third->is_block_probe_pending());
+	CHECK(third->has_block_path());
+	CHECK(RadixSort::get_block_probe_dispatches_for_testing() == dispatches + 1u);
+	bool block = false, pending = true;
+	CHECK(_gs_probe_sort_matches(rd, third, 50000u, 0x5eed03u, block, pending));
+	CHECK(block);
+	second->shutdown();
+	third->shutdown();
+}
+
+TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix layout probe without an answer keeps the legacy kernels") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd) {
+		FAIL("asynchronous probe test requires the GPU harness RenderingDevice");
+		return;
+	}
+	ScopedGpuSortManagerDevice manager_device(rd);
+	RadixSort::reset_block_probe_cache_for_testing();
+	Ref<RadixSort> sorter;
+	{
+		RadixSort::ScopedBlockProbeDropAnswerForTesting drop;
+		RadixSort::ScopedBlockProbeDeadlineForTesting deadline(1500u, 4u);
+		sorter.instantiate();
+		sorter->set_key_config(_gs_probe_key_config());
+		if (!(sorter->initialize(rd, 60000u) == OK)) {
+			FAIL("sorter->initialize(rd, 60000u) == OK");
+			return;
+		}
+		if (!(sorter->is_block_probe_pending())) {
+			FAIL("sorter->is_block_probe_pending()");
+			return;
+		}
+		// The wait every block-path test uses reports a probe without an answer, so those tests fail, never pass empty.
+		const String waited = _gs_await_block_probe(rd, sorter, 300000u);
+		CHECK_FALSE(waited.is_empty());
+		CHECK(sorter->is_block_probe_pending());
+		CHECK_FALSE(sorter->has_block_path());
+		bool block = true, pending = false;
+		CHECK(_gs_probe_sort_matches(rd, sorter, 50000u, 0x5eed04u, block, pending));
+		CHECK_FALSE(block);
+		CHECK(pending);
+		// Accessors and frames alone do not end the wait; frames that sort past the deadline do: fail closed, the reason logged once.
+		uint32_t sorts = 0;
+		const auto failed = gs_pump_until([&]() {
+			_gs_advance_probe_frame(rd);
+			bool sorted_block = true, sorted_pending = false;
+			CHECK(_gs_probe_sort_matches(rd, sorter, 20000u, 0x5eed10u + sorts, sorted_block, sorted_pending));
+			CHECK_FALSE(sorted_block);
+			++sorts;
+			return !sorter->is_block_probe_pending();
+		}, 5000000u);
+		MESSAGE("no answer: legacy kernels kept after ", sorts, " sort(s)");
+		CHECK(sorts >= 3u); // the first sort above and these: four sorts waited
+		if (!(failed.ready())) {
+			FAIL(std::string(failed.describe().utf8().get_data()));
+			return;
+		}
+		CHECK_FALSE(sorter->has_block_path());
+		CHECK(sorter->get_block_path_unavailable_reason().contains("no answer within 1500 ms"));
+		CHECK(RadixSort::get_block_probe_state_for_testing(rd) == 2);
+		CHECK(_gs_probe_sort_matches(rd, sorter, 50000u, 0x5eed05u, block, pending));
+		CHECK_FALSE(block);
+		CHECK_FALSE(pending);
+	}
+	// A late answer does not reopen the failed entry; a new build on the device keeps the legacy kernels too.
+	_gs_advance_probe_frame(rd);
+	Ref<RadixSort> again;
+	again.instantiate();
+	again->set_key_config(_gs_probe_key_config());
+	if (!(again->initialize(rd, 60000u) == OK)) {
+		FAIL("again->initialize(rd, 60000u) == OK");
+		return;
+	}
+	CHECK_FALSE(again->is_block_probe_pending());
+	CHECK_FALSE(again->has_block_path());
+	CHECK(again->get_block_path_unavailable_reason().contains("no answer"));
+	sorter->shutdown();
+	again->shutdown();
+	RadixSort::reset_block_probe_cache_for_testing(); // later tests probe this device afresh
 }
 
 } // namespace TestGaussianSplatting

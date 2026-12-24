@@ -1584,6 +1584,8 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 		stats["overlap_sort_indirect"] = overlap_metrics.last_sort_indirect;
 		stats["overlap_sort_async"] = overlap_metrics.last_sort_async;
 		stats["overlap_sort_block_path"] = overlap_metrics.last_sort_block_path;
+		// Review of #1814: legacy kernels because the block path's layout probe has not answered yet (first frames only).
+		stats["overlap_sort_block_probe_pending"] = overlap_metrics.last_sort_block_probe_pending;
 	}
 
 	if (!resource_state.gpu_resources_initialized) {
