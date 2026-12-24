@@ -438,6 +438,51 @@ TEST_CASE("[GaussianSplatting][DataAuthority] Animation sampling is non-destruct
             "GaussianData::apply_animation_at_time() must stay removed -- animation is a non-destructive view.");
 }
 
+#ifdef THREADS_ENABLED
+TEST_CASE("[GaussianSplatting][DataAuthority] The bounding box is that of one state while another thread moves the splats") {
+    constexpr uint32_t splat_count = 200000; // so that a box takes longer to compute than a write waits
+    LocalVector<Gaussian> splats;
+    splats.resize(splat_count);
+    for (uint32_t i = 0; i < splat_count; i++) {
+        splats[i] = _make_authority_test_splat(Vector3(), Color(0.5f, 0.25f, 0.75f, 0.8f), Vector3(1.0f, 1.0f, 1.0f));
+    }
+    Ref<::GaussianData> data;
+    data.instantiate();
+    data->set_gaussians(splats);
+    PackedVector3Array near_positions, far_positions;
+    near_positions.resize_initialized(splat_count);
+    far_positions.resize_initialized(splat_count);
+    for (uint32_t i = 0; i < splat_count; i++) {
+        far_positions.set(int(i), Vector3(1000.0f, 0.0f, 0.0f));
+    }
+    data->set_positions(far_positions);
+    const AABB far_box = data->get_aabb();
+    data->set_positions(near_positions);
+    const AABB near_box = data->get_aabb();
+    CHECK(near_box != far_box);
+    std::atomic<bool> stop{ false };
+    std::atomic<uint32_t> writes{ 0 };
+    std::thread writer([&]() {
+        for (bool far_next = true; !stop.load(); far_next = !far_next) {
+            data->set_positions(far_next ? far_positions : near_positions);
+            ++writes;
+        }
+    });
+    uint32_t mixed = 0, seen_near = 0, seen_far = 0;
+    for (int i = 0; i < 400 || (writes.load() < 50 && i < 20000); i++) {
+        const AABB box = data->get_aabb();
+        seen_near += box == near_box ? 1 : 0;
+        seen_far += box == far_box ? 1 : 0;
+        mixed += box != near_box && box != far_box ? 1 : 0;
+    }
+    stop.store(true);
+    writer.join();
+    CHECK(writes.load() >= 50); // or nothing was written meanwhile
+    CHECK((seen_near > 0 && seen_far > 0));
+    CHECK_MESSAGE(mixed == 0, mixed, " boxes span both states");
+}
+#endif
+
 TEST_CASE("[GaussianSplatting][DataAuthority] Animated accessors tolerate concurrent payload mutation") {
 #ifndef THREADS_ENABLED
     MESSAGE("Skipping - THREADS_ENABLED is not enabled in this build");

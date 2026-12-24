@@ -1229,6 +1229,11 @@ void GaussianData::set_normals(const PackedVector3Array &p_normals) {
 
 
 AABB GaussianData::get_aabb() const {
+    RWLockRead read_lock(data_rwlock);
+    return _get_aabb_locked();
+}
+
+AABB GaussianData::_get_aabb_locked() const {
     if (gaussians.is_empty()) {
         return AABB();
     }

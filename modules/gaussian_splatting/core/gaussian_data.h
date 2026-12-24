@@ -394,6 +394,7 @@ class GaussianData : public Resource {
 
 private:
     friend class GaussianSplatWorld;
+    AABB _get_aabb_locked() const; // The caller holds data_rwlock.
     LocalVector<Gaussian> gaussians;
     std::atomic<uint64_t> content_revision{0};
     uint32_t sh_degree = 0;

@@ -244,7 +244,7 @@ void GaussianSplatWorld::_assign_gaussian_data_locked(const Ref<GaussianData> &p
         is_2d_metadata = gaussian_data->get_2d_mode();
         antialiased_metadata = gaussian_data->is_antialiased;
         if (!bounds.has_volume()) {
-            bounds = gaussian_data->get_aabb();
+            bounds = gaussian_data->_get_aabb_locked();
         }
     }
 }

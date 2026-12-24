@@ -276,6 +276,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `GaussianData.get_aabb()` could read splats that another thread was replacing.
 - **Moving splats no longer run ahead of the scene with a separate render thread**. With
   `rendering/driver/threads/thread_model` set to separate, as in the starter template, splat objects, worlds and effectors
   could be drawn at the pose of the next frame, and the meshes beside them at the pose of this one. All of them show the same
