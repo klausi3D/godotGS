@@ -1117,6 +1117,22 @@ class PagedWorldVerdictTests(unittest.TestCase):
         self.assertIsNotNone(smoke.paged_world_verdict("refusal", 0, dict(self.STREAMED), ""))
 
 
+class ExportPreflightTests(unittest.TestCase):
+    """The editor's export preflight reports an encrypted paged world, and only that one."""
+
+    # The line a real export of an encrypted paged world printed (editor --export-pack, 2026-12-23).
+    REPORT = "ERROR: Gaussian Splat World: res://world.gsplatworld would be stored encrypted in the PCK, and the exported game"
+
+    def test_an_encrypted_world_must_be_reported(self) -> None:
+        self.assertIsNone(smoke.export_preflight_error("all", self.REPORT))
+        self.assertIsNotNone(smoke.export_preflight_error("all", "savepack: end"))
+
+    def test_an_unencrypted_world_must_not_be_reported(self) -> None:
+        for mode in ("none", "all-but-world"):
+            self.assertIsNone(smoke.export_preflight_error(mode, "savepack: end"))
+            self.assertIsNotNone(smoke.export_preflight_error(mode, self.REPORT))
+
+
 class PagedWorldExportDirectoryTests(unittest.TestCase):
     """The game starts from a directory holding only the binary and its PCK (#1632)."""
 

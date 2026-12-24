@@ -36,6 +36,62 @@ using namespace gs_hlod_bundle;
 		} \
 	} while (0)
 
+// The one decision about a drawing pool: limit 1000, a page of the coarsest cut costs its bytes, the drawing pool holds 400.
+TEST_CASE("[GaussianSplatting][HLOD] what becomes of the drawing pool: full, coarsest, wait or release first") {
+	using gs_hlod_budget::PoolChange;
+	using gs_hlod_budget::PoolChoice;
+	struct Row {
+		const char *name;
+		uint64_t beside, later, wanted, coarsest, coarsest_bytes, used, retiring;
+		bool lowered;
+		PoolChoice expected;
+	};
+	static const Row rows[] = {
+		{ "room for the whole pool", 40, 40, 20, 1, 10, 500, 0, false, PoolChoice::FULL },
+		{ "a smaller one that holds what is loaded", 20, 40, 20, 1, 10, 900, 0, false, PoolChoice::FULL },
+		{ "one that would lose detail", 10, 40, 20, 1, 10, 900, 0, false, PoolChoice::COARSEST },
+		{ "one that loses detail, but nothing larger ever fits", 10, 10, 20, 1, 10, 900, 0, false, PoolChoice::FULL },
+		{ "no room for the coarsest, a small one still draws", 2, 40, 20, 2, 200, 900, 0, false, PoolChoice::FULL },
+		{ "nothing fits beside: release first", 0, 40, 20, 2, 200, 900, 0, false, PoolChoice::RELEASE_FIRST },
+		{ "the same while bytes retire", 0, 40, 20, 2, 200, 900, 100, false, PoolChoice::WAIT },
+		{ "nothing fits, not even after a release", 0, 1, 20, 2, 200, 900, 0, false, PoolChoice::WAIT },
+		{ "nothing fits at all", 0, 0, 20, 2, 200, 900, 0, false, PoolChoice::WAIT },
+		{ "lowered budget, within the margin", 0, 40, 20, 1, 50, 1200, 0, true, PoolChoice::COARSEST },
+		{ "over the limit without a lowered budget", 0, 40, 20, 1, 50, 1200, 0, false, PoolChoice::RELEASE_FIRST },
+		{ "lowered budget, over the margin", 0, 40, 20, 2, 51, 1200, 0, true, PoolChoice::RELEASE_FIRST },
+		{ "lowered budget, one at a time", 0, 40, 20, 1, 50, 1200, 10, true, PoolChoice::WAIT },
+		{ "lowered budget that not even the coarsest fits", 0, 0, 20, 1, 50, 1200, 0, true, PoolChoice::WAIT },
+		{ "an edited world: the view's few nodes fit", 0, 12, 10, 4, 80, 900, 0, false, PoolChoice::COARSEST },
+		{ "zero pages are no pool", 0, 0, 0, 0, 0, 900, 0, false, PoolChoice::WAIT },
+	};
+	for (const Row &row : rows) {
+		PoolChange change;
+		change.beside_pages = row.beside;
+		change.later_pages = row.later;
+		change.wanted_pages = row.wanted;
+		change.coarsest_pages = row.coarsest;
+		change.coarsest_bytes = row.coarsest_bytes;
+		change.drawing_bytes = 400;
+		change.used_bytes = row.used;
+		change.retiring_bytes = row.retiring;
+		change.limit = 1000;
+		change.budget_lowered = row.lowered;
+		CHECK_MESSAGE(int(gs_hlod_budget::choose_pool(change)) == int(row.expected), row.name);
+		// A release is never chosen for a pool that would not fit afterwards, nor while waiting may help.
+		if (gs_hlod_budget::choose_pool(change) == PoolChoice::RELEASE_FIRST) {
+			CHECK_MESSAGE((change.later_pages >= change.coarsest_pages && change.retiring_bytes == 0), row.name);
+		}
+	}
+	PoolChange already; // The drawing pool is the coarsest one already: another beside it would not shrink anything.
+	already.later_pages = 40;
+	already.coarsest_pages = 1;
+	already.coarsest_bytes = already.drawing_bytes = 40;
+	already.used_bytes = 1200;
+	already.limit = 1000;
+	already.budget_lowered = true;
+	CHECK(int(gs_hlod_budget::choose_pool(already)) == int(PoolChoice::RELEASE_FIRST));
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] streamed resize requires a complete texture measurement of this target") {
 	using namespace gs_hlod_budget;
 	ViewTextureCosts costs;
@@ -700,6 +756,52 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] the next pre-draw
 	rs->emit_signal(SNAME("frame_pre_draw"));
 	CHECK(scene.director->test_deformation_visibility_margin_for_scenario(scene.scenario, no_wind) == 0.0);
 	scene.director->unregister_sphere_effector(effector->get_instance_id());
+}
+
+// Physics interpolation moves a node by a fraction of a tick's step per frame. None of these steps may get lost, however far
+// from the origin: a mesh next to it does not lose any.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] small steps far from the origin reach splat objects and effectors") {
+	DirectorScene scene;
+	GS_NEED(scene.init());
+	for (const float far : { 2000.0f, 20000.0f }) {
+		Ref<GaussianSplatAsset> asset = blob_asset(2);
+		Node3D *node = scene.add_node();
+		Node3D *effector = scene.add_node();
+		const ObjectID id = node->get_instance_id(), effector_id = effector->get_instance_id();
+		uint32_t late_update = 0, late_register = 0, late_effector = 0;
+		for (int step = 0; step < 24; ++step) {
+			const Transform3D pose(Basis(), Vector3(far + 0.0078125f * float(step), 0.0f, 0.0f)); // 1/128 m: exact in float.
+			auto drawn_x = [&]() {
+				Rows rows;
+				LocalVector<uint64_t> keys;
+				scene.rows(rows, keys);
+				const int64_t row = keys.find(uint64_t(id));
+				return row < 0 ? 0.0f : rows.instances[uint32_t(row)].translation_scale[0];
+			};
+			// The two ways a pose arrives: the node moved, or it registered again.
+			if (step % 2) {
+				scene.director->update_instance_transform(id, pose);
+				late_update += drawn_x() != pose.origin.x;
+			} else {
+				scene.director->register_instance(id, asset, pose, 1.0f, 0.0f, 0u);
+				late_register += drawn_x() != pose.origin.x;
+			}
+			scene.director->register_sphere_effector(effector_id, pose, 1.0f, 1.0f, 1.0f, 1.0f,
+					true, true, false, 1.0f, 0.0f, 1u, GaussianSplatSceneDirector::SPHERE_EFFECTOR_SCOPE_WORLD);
+			late_effector += scene.director->test_sphere_effector_transform_for_scenario(scene.scenario, effector_id) != pose;
+		}
+		// At rest nothing is written: the same pose again changes no generation.
+		const Transform3D rest(Basis(), Vector3(far, 0.0f, 0.0f));
+		scene.director->update_instance_transform(id, rest);
+		const uint64_t generation = scene.director->test_instance_generation_for_scenario(scene.scenario);
+		scene.director->update_instance_transform(id, rest);
+		const bool still = scene.director->test_instance_generation_for_scenario(scene.scenario) == generation;
+		scene.director->unregister_sphere_effector(effector_id);
+		CHECK_MESSAGE(late_update == 0u, far);
+		CHECK_MESSAGE(late_register == 0u, far);
+		CHECK_MESSAGE(late_effector == 0u, far);
+		CHECK_MESSAGE(still, far);
+	}
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] moving world-scene nodes re-uploads the rows in place; a hidden or added node rebuilds") {

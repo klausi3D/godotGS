@@ -663,12 +663,7 @@ void GaussianSplatNodeAssetHelper::clear_asset() {
     owner._mark_render_state_dirty();
     owner._apply_renderer_settings();
 
-    if (owner.render_instance.is_valid()) {
-        RenderingServer *rs = RS::get_singleton();
-        if (rs) {
-            rs->instance_set_visible(owner.render_instance, false);
-        }
-    }
+    owner.render_instance.set_visible(false);
 
     owner._release_gaussian_base();
 }

@@ -21,11 +21,6 @@ The renderer returned there is shared by every Gaussian node in the same `World3
       <td><code>GaussianSplatRenderer::initialize</code></td>
     </tr>
     <tr>
-      <td>Assign splat data for rendering (low-level path).</td>
-      <td><code>set_gaussian_data(data)</code></td>
-      <td><code>GaussianSplatRenderer::set_gaussian_data</code></td>
-    </tr>
-    <tr>
       <td>Tune culling and LOD behavior.</td>
       <td><code>set_lod_enabled()</code>, <code>set_frustum_culling()</code>, <code>set_max_splats()</code></td>
       <td><code>GaussianSplatRenderer::set_lod_enabled</code></td>
@@ -88,7 +83,7 @@ The renderer returned there is shared by every Gaussian node in the same `World3
       <td><code>gaussian_data</code></td>
       <td><code>GaussianData</code></td>
       <td><code>set_gaussian_data</code>, <code>get_gaussian_data</code></td>
-      <td>Low-level raw-data binding surface. Scene-facing code should normally use nodes, worlds, or submissions instead of writing this directly.</td>
+      <td><strong>Deprecated</strong>, removed in a later release. Use <code>GaussianSplatNode3D</code> (<code>splat_asset</code> or <code>set_splat_data()</code>) or <code>GaussianSplatWorld3D</code> instead. Assigning it logs one warning per run.</td>
       <td><code>GaussianSplatRenderer::set_gaussian_data</code></td>
     </tr>
     <tr>
@@ -518,7 +513,7 @@ The renderer returned there is shared by every Gaussian node in the same `World3
   <tbody>
     <tr>
       <td><code>set_gaussian_data(data: GaussianData)</code></td>
-      <td>Assigns a GaussianData resource for rendering. This is the renderer's low-level raw-data upload path, used by tests, tools, preview flows, and internal plumbing. Scene-facing workflows should normally prefer node/world submission paths. Dispatches GPU buffer upload on the render thread and returns an <code>Error</code> code.</td>
+      <td><strong>Deprecated</strong>, removed in a later release. Assigns a GaussianData resource directly to the renderer and returns an <code>Error</code> code. Use <code>GaussianSplatNode3D</code> (<code>splat_asset</code> or <code>set_splat_data()</code>) or <code>GaussianSplatWorld3D</code> instead. The first call logs one warning per run. <code>GaussianSplatWorld.set_gaussian_data()</code> is not affected.</td>
       <td><code>GaussianSplatRenderer::set_gaussian_data</code></td>
     </tr>
     <tr>

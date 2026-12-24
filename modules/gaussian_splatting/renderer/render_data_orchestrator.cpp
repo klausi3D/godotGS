@@ -6,6 +6,8 @@
 #include "../interfaces/gpu_sorting_pipeline.h"
 #include "../logger/gs_logger.h"
 
+#include <atomic>
+
 static bool _is_data_orchestrator_log_enabled(const GaussianSplatRenderer::DebugConfig *p_debug_config) {
 	if (!p_debug_config) {
 		return false;
@@ -32,13 +34,6 @@ RenderDataOrchestrator::RenderDataOrchestrator(const Dependencies &p_dependencie
 	ERR_FAIL_COND_MSG(!acquire_rendering_device, "RenderDataOrchestrator requires device acquisition callback.");
 	ERR_FAIL_COND_MSG(!invalidate_static_chunk_caches, "RenderDataOrchestrator requires cache invalidation callback.");
 	ERR_FAIL_COND_MSG(!runtime_ports.invalidate_cached_render, "RenderDataOrchestrator requires invalidate_cached_render runtime port.");
-
-	streaming_state.gpu_gaussian_cache.clear();
-	streaming_state.gpu_gaussian_cache_buffer = RID();
-	streaming_state.gpu_gaussian_cache_start = 0;
-	streaming_state.gpu_gaussian_cache_count = 0;
-	streaming_state.gpu_gaussian_cache_frame = 0;
-	streaming_state.gpu_gaussian_cache_valid = false;
 }
 
 void RenderDataOrchestrator::set_gaussian_asset(const Ref<GaussianSplatAsset> &p_asset) {
@@ -113,18 +108,6 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 		scene_state.payload_source_sh_degree = 0;
 		scene_state.payload_source_bounds = AABB();
 		// Clearing data resets streaming state and metrics.
-		streaming_state.use_streamed_data = false;
-		streaming_state.cached_streamed_gaussians.clear();
-		streaming_state.cached_streamed_indices.clear();
-		streaming_state.cached_streamed_source_indices.clear();
-		streaming_state.cached_streamed_sh_limits.clear();
-		streaming_state.cached_streamed_index_lookup.clear();
-		streaming_state.current_stream_gpu_buffer = RID();
-		streaming_state.streaming_gpu_splat_count = 0;
-		streaming_state.streaming_gpu_total_capacity = 0;
-		streaming_state.streamed_indices_generation = 0;
-		streaming_state.streamed_indices_are_local = false;
-		streaming_state.cached_streamed_indices_valid = false;
 		streaming_state.pending_payload_source.unref();
 		streaming_state.current_streaming_system.unref();
 		sorting_state.sorted_splat_count = 0;
@@ -247,18 +230,6 @@ Error RenderDataOrchestrator::set_file_backed_payload_source(const Ref<ChunkPayl
 	performance_state.metrics.uploaded_splat_count = 0;
 	performance_state.metrics.raster_path = "unknown";
 
-	streaming_state.use_streamed_data = false;
-	streaming_state.cached_streamed_gaussians.clear();
-	streaming_state.cached_streamed_indices.clear();
-	streaming_state.cached_streamed_source_indices.clear();
-	streaming_state.cached_streamed_sh_limits.clear();
-	streaming_state.cached_streamed_index_lookup.clear();
-	streaming_state.current_stream_gpu_buffer = RID();
-	streaming_state.streaming_gpu_splat_count = 0;
-	streaming_state.streaming_gpu_total_capacity = 0;
-	streaming_state.streamed_indices_generation = 0;
-	streaming_state.streamed_indices_are_local = false;
-	streaming_state.cached_streamed_indices_valid = false;
 	sorting_state.sorted_splat_count = 0;
 	frame_state.visible_splat_count.store(0, std::memory_order_release);
 
@@ -301,18 +272,6 @@ Error RenderDataOrchestrator::update_gpu_buffers_with_real_data() {
 		}
 		frame_state.visible_splat_count.store(0, std::memory_order_release);
 		streaming_state.current_streaming_system.unref();
-		streaming_state.use_streamed_data = false;
-		streaming_state.cached_streamed_gaussians.clear();
-		streaming_state.cached_streamed_indices.clear();
-		streaming_state.cached_streamed_source_indices.clear();
-		streaming_state.cached_streamed_sh_limits.clear();
-		streaming_state.cached_streamed_index_lookup.clear();
-		streaming_state.current_stream_gpu_buffer = RID();
-		streaming_state.streaming_gpu_splat_count = 0;
-		streaming_state.streaming_gpu_total_capacity = 0;
-		streaming_state.streamed_indices_generation = 0;
-		streaming_state.streamed_indices_are_local = false;
-		streaming_state.cached_streamed_indices_valid = false;
 		sorting_state.sorted_splat_count = 0;
 		return OK;
 	}
@@ -324,18 +283,6 @@ Error RenderDataOrchestrator::update_gpu_buffers_with_real_data() {
 	}
 	if (runtime_policy.prefer_resident_backend && !has_file_backed_payload) {
 		streaming_state.current_streaming_system.unref();
-		streaming_state.use_streamed_data = false;
-		streaming_state.cached_streamed_gaussians.clear();
-		streaming_state.cached_streamed_indices.clear();
-		streaming_state.cached_streamed_source_indices.clear();
-		streaming_state.cached_streamed_sh_limits.clear();
-		streaming_state.cached_streamed_index_lookup.clear();
-		streaming_state.current_stream_gpu_buffer = RID();
-		streaming_state.streaming_gpu_splat_count = 0;
-		streaming_state.streaming_gpu_total_capacity = 0;
-		streaming_state.streamed_indices_generation = 0;
-		streaming_state.streamed_indices_are_local = false;
-		streaming_state.cached_streamed_indices_valid = false;
 		sorting_state.sorted_splat_count = 0;
 		renderer->clear_instance_pipeline_buffers();
 		frame_state.visible_splat_count.store(0, std::memory_order_release);
@@ -354,18 +301,6 @@ Error RenderDataOrchestrator::update_gpu_buffers_with_real_data() {
 
 	// Reset existing streaming resources before re-initializing.
 	streaming_state.current_streaming_system.unref();
-	streaming_state.cached_streamed_gaussians.clear();
-	streaming_state.cached_streamed_indices.clear();
-	streaming_state.cached_streamed_source_indices.clear();
-	streaming_state.cached_streamed_sh_limits.clear();
-	streaming_state.cached_streamed_index_lookup.clear();
-	streaming_state.use_streamed_data = false;
-	streaming_state.current_stream_gpu_buffer = RID();
-	streaming_state.streaming_gpu_splat_count = 0;
-	streaming_state.streaming_gpu_total_capacity = 0;
-	streaming_state.streamed_indices_generation = 0;
-	streaming_state.streamed_indices_are_local = false;
-	streaming_state.cached_streamed_indices_valid = false;
 	sorting_state.sorted_splat_count = 0;
 
 	const uint32_t max_streamed = runtime_policy.runtime_budget_splats;
@@ -461,7 +396,26 @@ void RenderDataOrchestrator::set_streaming_config_overrides(
 	}
 }
 
+namespace {
+std::atomic<bool> gaussian_data_deprecation_shown{ false };
+} // namespace
+
 Error GaussianSplatRenderer::set_gaussian_data(const Ref<::GaussianData> &p_data) {
+	if (!gaussian_data_deprecation_shown.exchange(true, std::memory_order_acq_rel)) {
+		WARN_PRINT("GaussianSplatRenderer.set_gaussian_data() and the property GaussianSplatRenderer.gaussian_data are deprecated and will be removed in a later release. "
+				   "Use a GaussianSplatNode3D (splat_asset or set_splat_data()) or a GaussianSplatWorld3D instead. "
+				   "GaussianSplatWorld.set_gaussian_data() is not affected. This message appears once.");
+	}
+	return apply_submission_payload(p_data);
+}
+
+#ifdef TESTS_ENABLED
+void GaussianSplatRenderer::test_reset_gaussian_data_deprecation_warning() {
+	gaussian_data_deprecation_shown.store(false, std::memory_order_release);
+}
+#endif
+
+Error GaussianSplatRenderer::apply_submission_payload(const Ref<::GaussianData> &p_data) {
 	const auto &debug_config = get_debug_config();
 	const bool log_enabled = debug_config.enable_data_logging ||
 			debug_config.enable_frame_logging ||
@@ -627,6 +581,12 @@ GaussianStreamingSystem::ConfigOverrides GaussianSplatRenderer::get_streaming_co
 	return data_orchestrator ? data_orchestrator->get_streaming_config_overrides() : GaussianStreamingSystem::ConfigOverrides();
 }
 
+void GaussianSplatRenderer::publish_unsaved_hlod_edits() {
+	const auto &state = get_resource_state();
+	unsaved_hlod_edits.store(state.hlod_committed_edit.is_valid() || (state.hlod_streamer.is_valid() && state.hlod_streamer->is_edit_staged()),
+			std::memory_order_release);
+}
+
 GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot GaussianSplatRenderer::snapshot_world_submission_runtime_state() const {
 	WorldSubmissionRuntimeStateSnapshot snapshot;
 	snapshot.valid = true;
@@ -714,7 +674,8 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
     clear_max_splats_refusal_latch(); // A new contract: values refused under the old one are asked again.
     // A failed/empty replacement must not leave a prepared route available to
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
-    if (get_resource_state().hlod_snapshot != p_snapshot.hlod_snapshot) { release_hlod_resources(); }
+    const bool world_replaced = get_resource_state().hlod_snapshot != p_snapshot.hlod_snapshot;
+    if (world_replaced) { release_hlod_resources(); }
     if (gs_hlod_auto_route::install_snapshot(get_resource_state().hlod_snapshot, p_snapshot.hlod_snapshot,
                 get_resource_state().hlod_auto_route_demotion) && p_snapshot.hlod_snapshot.is_valid()) {
         get_resource_state().hlod_refusal_warned_reasons.clear(); // PR-11a-1: one refusal warning per world and reason.
@@ -759,16 +720,16 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
 		data_orchestrator->access_scene_state_mutable().payload_source_bounds = p_snapshot.payload_source_bounds;
 	}
 	const Error err = has_resident_data
-			? set_gaussian_data(p_snapshot.gaussian_data)
+			? apply_submission_payload(p_snapshot.gaussian_data)
 			: (has_file_backed_payload
 							? set_file_backed_payload_source(p_snapshot.payload_source)
-							: set_gaussian_data(Ref<GaussianData>()));
+							: apply_submission_payload(Ref<GaussianData>()));
 	if (err != OK) {
         apply_hlod_world_admission(Ref<GaussianSplatHlodRuntimeData>(), gs_hlod_budget::WorldDecision());
         release_hlod_resources();
         get_resource_state().hlod_snapshot.unref();
         release_hlod_committed_edit(); // The world contract is gone: so is the edit that keeps its world and package alive.
-		set_gaussian_data(Ref<GaussianData>());
+		apply_submission_payload(Ref<GaussianData>());
 		clear_static_chunks();
 		world_submission_contract_active = false;
 		world_submission_has_residency_hint = false;
@@ -790,6 +751,9 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
 	resource_state.hlod_owner_key = p_snapshot.hlod_owner_key;
 	resource_state.hlod_world_key = p_snapshot.hlod_world_key;
 	reconcile_hlod_committed_edit();
+	if (resource_state.hlod_committed_edit.is_null() && (world_replaced || resource_state.hlod_snapshot.is_null())) {
+		unsaved_hlod_edits.store(false, std::memory_order_release); // A staged edit went with the streamer. Not read here: this may be the main thread.
+	}
 	world_submission_contract_active = has_active_world_submission;
 	world_submission_has_residency_hint = has_residency_hint;
 	world_submission_residency_hint = has_residency_hint ? p_snapshot.desired_residency_hint : 0;
@@ -850,15 +814,16 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
             ++state.hlod_world_admission_refusals;
             const char *key = gs_hlod_budget::world_refusal_reason(admission.refusal);
             state.hlod_world_admission_last_refusal = key ? String(key) : String();
-            WARN_PRINT(vformat("[GaussianSplatRenderer] A world submission was refused: it does not fit the route budget (%s). The "
-                               "installed world keeps drawing.", state.hlod_world_admission_last_refusal));
+            WARN_PRINT(vformat("[GaussianSplatRenderer] A world was refused: it does not fit the route budget beside the installed one (%s), "
+                               "which stays until it is freed or cleared.", state.hlod_world_admission_last_refusal));
             return ERR_OUT_OF_MEMORY;
         }
     }
     clear_max_splats_refusal_latch(); // A new contract: values refused under the old one are asked again.
     // A failed/empty replacement must not leave a prepared route available to
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
-    if (get_resource_state().hlod_snapshot != p_contract.hlod_snapshot) { release_hlod_resources(); }
+    const bool world_replaced = get_resource_state().hlod_snapshot != p_contract.hlod_snapshot;
+    if (world_replaced) { release_hlod_resources(); }
     // Before the held snapshot is overwritten: a replacement re-arms the demotion latch (lod/hlod_auto_route.h).
     if (gs_hlod_auto_route::install_snapshot(get_resource_state().hlod_snapshot, p_contract.hlod_snapshot,
                 get_resource_state().hlod_auto_route_demotion) && p_contract.hlod_snapshot.is_valid()) {
@@ -904,10 +869,10 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
 	set_static_chunks(p_contract.static_chunks);
 
 	const Error err = has_resident_data
-			? set_gaussian_data(p_contract.gaussian_data)
+			? apply_submission_payload(p_contract.gaussian_data)
 			: (has_file_backed_payload
 							? set_file_backed_payload_source(p_contract.payload_source)
-							: set_gaussian_data(Ref<GaussianData>()));
+							: apply_submission_payload(Ref<GaussianData>()));
 	if (err != OK) {
         apply_hlod_world_admission(Ref<GaussianSplatHlodRuntimeData>(), gs_hlod_budget::WorldDecision());
         release_hlod_resources();
@@ -944,6 +909,9 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
 	resource_state.hlod_owner_key = p_contract.hlod_owner_key;
 	resource_state.hlod_world_key = p_contract.hlod_world_key;
 	reconcile_hlod_committed_edit();
+	if (resource_state.hlod_committed_edit.is_null() && (world_replaced || resource_state.hlod_snapshot.is_null())) {
+		unsaved_hlod_edits.store(false, std::memory_order_release); // A staged edit went with the streamer. Not read here: this may be the main thread.
+	}
 	world_submission_contract_active = true;
 	world_submission_has_residency_hint = p_contract.has_desired_residency_hint;
 	world_submission_residency_hint = p_contract.has_desired_residency_hint ? p_contract.desired_residency_hint : 0;
@@ -953,6 +921,7 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
 void GaussianSplatRenderer::clear_world_submission_contract() {
     release_hlod_resources();
     release_hlod_committed_edit(); // The edited snapshot keeps the world, its leaves and a V4 package alive.
+    unsaved_hlod_edits.store(false, std::memory_order_release); // The streamer went with the resources.
     get_resource_state().hlod_snapshot.unref();
     get_resource_state().hlod_owner_key = 0;
     get_resource_state().hlod_world_key = 0;
@@ -961,6 +930,6 @@ void GaussianSplatRenderer::clear_world_submission_contract() {
 	world_submission_has_residency_hint = false;
 	world_submission_residency_hint = 0;
 	data_orchestrator->access_streaming_state_mutable().pending_payload_source.unref();
-	set_gaussian_data(Ref<GaussianData>());
+	apply_submission_payload(Ref<GaussianData>());
 	clear_static_chunks();
 }

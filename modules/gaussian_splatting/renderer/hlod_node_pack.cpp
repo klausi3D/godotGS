@@ -1,7 +1,13 @@
 #include "hlod_node_pack.h"
 #include "splat_identity.h"
 
+#include <cmath>
+
 namespace gs_hlod_pack {
+
+float linear_dc_of_legacy(float p_x) {
+	return float(1.5 / (1.0 + std::exp(-double(p_x))) - 0.75);
+}
 
 bool pack_node(const GaussianSplatHlodRuntimeData &p_data, uint32_t p_node, const Params &p_params,
 		uint32_t p_atlas_base, const Output &p_out, const PayloadView *p_view) {
@@ -41,7 +47,9 @@ bool pack_node(const GaussianSplatHlodRuntimeData &p_data, uint32_t p_node, cons
 	meta.quant_base = p_node;
 	meta.quant_count = p_params.quantized ? 1 : 0;
 	meta.sh_limit = p_data.sh_degree;
-	meta.flags = gs_pack_asset_gpu_flags(p_data.mode_2d, GaussianDCEncoding(node.dc_encoding));
+	// The unquantized record carries each splat's encoding; the quantized one only this flag (see admit_mixed_dc()).
+	const bool to_linear = p_params.quantized && !node.homogeneous_dc;
+	meta.flags = gs_pack_asset_gpu_flags(p_data.mode_2d, to_linear ? GAUSSIAN_DC_ENCODING_LINEAR_RGB : GaussianDCEncoding(node.dc_encoding));
 	for (int a = 0; a < 3; ++a) { meta.bounds_center_local[a] = node.bounds_center[a]; }
 	meta.bounds_radius_local = node.topology.radius;
 	// i is the index inside the node; the snapshot index (leaf then interior order) is first + i.
@@ -61,6 +69,10 @@ bool pack_node(const GaussianSplatHlodRuntimeData &p_data, uint32_t p_node, cons
 			for (int a = 0; a < 3; ++a) {
 				g.position[a] = float(double(g.position[a]) - node.exact_cell_center[a]);
 			}
+		}
+		if (to_linear && gaussian_get_dc_encoding(g.render_meta) == GAUSSIAN_DC_ENCODING_LEGACY_BIAS) {
+			g.sh_dc = Color(linear_dc_of_legacy(g.sh_dc.r), linear_dc_of_legacy(g.sh_dc.g), linear_dc_of_legacy(g.sh_dc.b), g.sh_dc.a);
+			g.render_meta = gaussian_set_dc_encoding(g.render_meta, GAUSSIAN_DC_ENCODING_LINEAR_RGB);
 		}
 		return g;
 	};

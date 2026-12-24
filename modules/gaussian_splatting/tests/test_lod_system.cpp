@@ -5,6 +5,7 @@
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../lod/lod_config.h"
 #include "../core/gaussian_splat_manager.h"
+#include "gs_test_setting_guard.h"
 #include "core/os/os.h"
 #include "core/math/random_number_generator.h"
 #include "core/math/projection.h"
@@ -623,6 +624,7 @@ TEST_CASE("[GaussianSplatting] LOD max-distance setting changes refresh the draw
     config.lod_enabled = true;
     config.lod_bias = 1.0f;
     config.lod_max_distance_override = false;
+    lod_config_reload_if_settings_changed(); // drain any change left by earlier cases
     const float saved_max_distance = g_lod_config.max_distance;
 
     g_lod_config.max_distance = 123.0f;
@@ -637,6 +639,55 @@ TEST_CASE("[GaussianSplatting] LOD max-distance setting changes refresh the draw
     CHECK(config.lod_cached_max_distance == doctest::Approx(GPUCuller::compute_effective_max_distance(config)));
 
     g_lod_config.max_distance = saved_max_distance;
+}
+
+TEST_CASE("[GaussianSplatting][Config] A runtime lod/max_distance change reaches the culler without any streaming system") {
+    // Only GaussianStreamingSystem used to reload g_lod_config, so a renderer without one (resident
+    // and HLOD routes) kept culling at the distance read at startup.
+    ProjectSettings *ps = ProjectSettings::get_singleton();
+    if (!ps) {
+        FAIL("ProjectSettings unavailable for the runtime LOD reload premise");
+        return;
+    }
+    const String max_distance_path = LODConfig::MAX_DISTANCE_PATH;
+    ProjectSettingGuard max_distance(ps, max_distance_path);
+    ProjectSettingGuard base_threshold(ps, LODConfig::BASE_THRESHOLD_PATH);
+    ProjectSettingGuard tier(ps, "rendering/gaussian_splatting/quality/tier_preset");
+    struct RestoreLOD {
+        LODConfig value = g_lod_config;
+        ~RestoreLOD() { g_lod_config = value; }
+    } restore;
+
+    Ref<GPUCuller> culler;
+    culler.instantiate();
+    GPUCuller::CullingConfig &config = culler->get_config();
+    config.lod_enabled = true;
+    config.lod_bias = 1.0f;
+    config.lod_max_distance_override = false;
+    ps->set_setting("rendering/gaussian_splatting/quality/tier_preset", "custom");
+    ps->set_setting(LODConfig::BASE_THRESHOLD_PATH, 10.0);
+
+    for (const float distance : { 321.0f, 55.0f }) {
+        ps->set_setting(max_distance_path, distance);
+        ps->emit_signal("settings_changed");
+        culler->update_culling_settings();
+        culler->update_lod_cache();
+        CHECK(config.lod_max_distance == doctest::Approx(distance));
+        CHECK(config.lod_cached_max_distance == doctest::Approx(distance));
+    }
+
+    // One reload per change: a value set directly in code survives until the next change.
+    g_lod_config.max_distance = 73.0f;
+    culler->update_culling_settings();
+    CHECK(config.lod_max_distance == doctest::Approx(73.0f));
+
+    // A per-renderer override still wins over the project setting.
+    config.lod_max_distance = 12.0f;
+    config.lod_max_distance_override = true;
+    ps->set_setting(max_distance_path, 444.0);
+    ps->emit_signal("settings_changed");
+    culler->update_culling_settings();
+    CHECK(config.lod_max_distance == doctest::Approx(12.0f));
 }
 
 TEST_CASE("[GaussianSplatting][SceneTree] Hierarchical LOD query keeps index and weight cardinality") {

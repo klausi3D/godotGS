@@ -41,7 +41,7 @@ rather than patching it by hand.
 - [Dynamics on HLOD streaming: static world tree, per-splat semantic word, LOD-stable wind, region overrides](adr-dynamics-on-hlod.md) — *Accepted* (owner decisions 2026-11-20; Refs #1499, #1502; HLOD is the route, with kill criteria; O6 hardware open)
 - [What painterly is and where it lives](adr-painterly-direction.md) — *Accepted* (decision D-1, owner decision 2026-11-10: per-splat stylisation only)
 - [v1.0 scope for splat animation and collision](adr-v1-animation-collision-scope.md) — *Accepted* (decision D-6, owner decision 2026-11-10: animation kept and rendered; collision proxies baked at import)
-- [Collision shapes baked from splats](adr-collision-proxies.md) — *Proposed* (2026-12-23; Refs #1399, #1784; CLN-SH04-1: bake, storage, size budget; owner decision pending)
+- [Collision shapes baked from splats](adr-collision-proxies.md) — *Accepted* (owner decision 2026-12-24; Refs #1399, #1784; CLN-SH04-1: baked meshes, storage, size budget; off by default at import)
 - [Import importance pruning](adr-import-importance-pruning.md)
 - [Import input hardening](adr-import-input-hardening.md)
 - [Overflow drop telemetry](adr-overflow-drop-telemetry.md)

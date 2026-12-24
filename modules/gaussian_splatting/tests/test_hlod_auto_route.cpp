@@ -157,7 +157,7 @@ static Ref<GaussianData> wall_data(uint32_t p_count, bool p_mixed_dc = false) {
 		splats[i].rotation = Quaternion();
 		splats[i].opacity = 0.75f;
 		if (p_mixed_dc) {
-			// Alternating DC encodings in one node: the quantized route refuses the tree (hlod_quantized_mixed_dc_node).
+			// Alternating DC encodings in one node (N5: packed quantized all the same, renderer/hlod_node_pack.h).
 			splats[i].render_meta = gaussian_set_dc_encoding(splats[i].render_meta,
 					(i % 2u) == 0u ? GAUSSIAN_DC_ENCODING_LEGACY_BIAS : GAUSSIAN_DC_ENCODING_LINEAR_RGB);
 		}
@@ -204,6 +204,7 @@ struct RouteCase {
 	bool lod_disabled = false; // quality/lod_enabled = false: a leaves cut on the HLOD route (one-route PR-7, OD-3)
 	bool moved = false; // a rigid, non-identity world transform (translation + rotation + uniform scale; one-route PR-8)
 	bool non_rigid = false; // a world transform with a non-uniform scale
+	int apply_again = 0; // more submissions of the same world, as a moving node makes them
 	bool mixed_dc = false; // the tree's node mixes DC encodings
 	bool quantized = false; // per-chunk quantization on (g_quantization_config) while the world submits
 	bool wind = false;
@@ -220,9 +221,11 @@ struct RouteResult {
 	// The director's HLOD ownership predicate (an active submission by this owner, PR1b: whatever the nodes). The route
 	// needs it and the snapshot; without a snapshot the publisher never runs, so it is only asserted where one exists.
 	bool hlod_world_submission = false;
+	bool quantized_eligible = false; // of the submitted snapshot: what the publisher asks before it packs quantized
 	bool has_snapshot = false; // read before the snapshot (and the paged file it reads) is released
 	bool snapshot_paged = false;
 	bool still_paged = false;
+	String configuration_warnings; // what the scene tree shows
 	int world_count = 0;
 	bool had_demotion_callback = false; // the first submission carried the node's demotion callback
 	bool before_had_snapshot = false; // the first submission (before demote_cause) carried a snapshot
@@ -233,15 +236,25 @@ struct RouteResult {
 	// N1 (#1549): refusals counted by file_backed_tree_refusals() and warnings naming the paged bake, over the case.
 	uint64_t file_backed_refusals = 0;
 	int file_backed_warnings = 0;
+	int fallback_errors = 0; // errors that a paged world could not be loaded into memory, over the case
+	int tree_less_warnings = 0; // warnings that a streamed world has no tree, over the case
 };
 
 // Counts the engine warnings that name the paged-bake way for a file-backed tree.
 struct ScopedFileBackedWarnings : public ErrorHandlerList {
 	int count = 0;
+	int tree_less = 0;
+	int fallback_errors = 0; // that a paged world could not be loaded into memory
 	static void capture(void *p_userdata, const char *, const char *, int, const char *p_error, const char *p_message, bool,
 			ErrorHandlerType p_type) {
-		if (p_type != ERR_HANDLER_WARNING) { return; }
 		const String text = String::utf8(p_error ? p_error : "") + String::utf8(p_message ? p_message : "");
+		if (p_type == ERR_HANDLER_ERROR && text.contains("Paged-world fallback failed")) {
+			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->fallback_errors;
+		}
+		if (p_type != ERR_HANDLER_WARNING) { return; }
+		if (text.contains("streamed from its file and has no HLOD tree") && text.contains("Reimport")) {
+			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->tree_less;
+		}
 		if (text.contains("hlod_file_backed_tree_needs_paged_bake") && text.contains("save_hlod_paged()")) {
 			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->count;
 		}
@@ -311,6 +324,7 @@ static RouteResult run_case(const RouteCase &p_case) {
 		root->add_child(world_node);
 		tree->process(0.0);
 		world_node->apply_world();
+		for (int i = 0; i < p_case.apply_again; ++i) { world_node->apply_world(); }
 		bool submitted = director->get_world_submission(world_node->get_instance_id(), &result.submission);
 		result.had_demotion_callback = submitted && result.submission.hlod_demotion_callback.is_valid();
 		result.before_had_snapshot = submitted && result.submission.hlod_snapshot.is_valid();
@@ -332,6 +346,7 @@ static RouteResult run_case(const RouteCase &p_case) {
 			result.hlod_world_submission = director->test_has_hlod_world_submission_for_scenario(root->get_world_3d()->get_scenario(),
 					uint64_t(world_node->get_instance_id()));
 			result.still_paged = world->has_hlod_paged_source();
+			result.configuration_warnings = String("\n").join(world_node->get_configuration_warnings());
 			result.auto_tree_candidate = world_node->get_hlod_auto_tree_world_for_testing().is_valid();
 			result.source_has_tree = world->has_hlod_tree();
 			result.source_data_unchanged = world->get_gaussian_data() == source_data &&
@@ -358,8 +373,11 @@ static RouteResult run_case(const RouteCase &p_case) {
 	if (had_budget) { ps->set_setting(MATERIALIZE_BUDGET_KEY, prev_budget); } else { ps->clear(MATERIALIZE_BUDGET_KEY); }
 	result.file_backed_refusals = gs_hlod_auto_route::file_backed_tree_refusals().load() - file_backed_before;
 	result.file_backed_warnings = file_backed_warnings.count;
+	result.tree_less_warnings = file_backed_warnings.tree_less;
+	result.fallback_errors = file_backed_warnings.fallback_errors;
 	result.has_snapshot = result.submission.hlod_snapshot.is_valid();
 	result.snapshot_paged = result.has_snapshot && result.submission.hlod_snapshot->is_paged();
+	result.quantized_eligible = result.has_snapshot && result.submission.hlod_snapshot->quantized_eligible;
 	result.submission.hlod_snapshot.unref();
 	result.submission.payload_source.unref();
 	result.submission.hlod_demotion_callback = Callable();
@@ -454,7 +472,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 			CHECK_MESSAGE(s.has_desired_residency_hint, what);
 			if (tree == Tree::NONE || tree == Tree::FILE_BACKED) {
 				// A world without a snapshot-capable tree keeps route_policy's streaming hint and takes no snapshot. A
-				// tree-less one reports nothing; a file-backed tree reports why the route cannot read it, counted per
+				// tree-less one reports no reason key, only a warning; a file-backed tree reports why the route cannot read it, counted per
 				// submission and warned once with the way to a paged bake (N1, #1549: it used to keep its route silently).
 				CHECK_MESSAGE(!r.has_snapshot, what);
 				CHECK_MESSAGE(s.desired_residency_hint == STREAMING, what);
@@ -462,7 +480,9 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 					CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
 					CHECK_MESSAGE(r.file_backed_refusals == 0u, what);
 					CHECK_MESSAGE(r.file_backed_warnings == 0, what);
+					CHECK_MESSAGE(r.tree_less_warnings == 1, what, ": the log does not say once that the world has no tree"); // plan 2.8
 				} else {
+					CHECK_MESSAGE(r.tree_less_warnings == 0, what);
 					CHECK_MESSAGE(s.hlod_reason == String("hlod_file_backed_tree_needs_paged_bake"), what);
 					CHECK_MESSAGE(r.file_backed_refusals == 1u, what);
 					CHECK_MESSAGE(r.file_backed_warnings == 1, what, ": the refusal names the paged bake once");
@@ -687,19 +707,20 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		}
 	}
 	{
-		// Quantization over a mixed-DC tree is known at submission: a paged package is loaded into memory right away
-		// (master's route), never submitted to a route that would draw nothing.
+		// Decision N5: a quantized tree that mixes DC encodings takes the route like any other; a paged package stays paged.
+		// Before, it was demoted at submission and loaded into memory for the chunk route.
 		RouteCase c;
 		c.tree = Tree::PAGED;
 		c.mixed_dc = true;
 		c.quantized = true;
 		const RouteResult r = run_case(c);
 		if (!r.ok) { FAIL("paged mixed dc: ", r.failure); return; }
-		CHECK_FALSE(r.has_snapshot);
-		CHECK(r.submission.hlod_reason == String("hlod_auto_route_demoted:quantized_mixed_dc_node"));
-		CHECK(r.submission.desired_residency_hint == STREAMING);
-		CHECK_FALSE(r.still_paged);
-		CHECK(r.world_count > 0);
+		CHECK(r.has_snapshot);
+		CHECK(r.quantized_eligible);
+		CHECK(r.submission.hlod_reason.is_empty());
+		CHECK(r.submission.desired_residency_hint == RESIDENT);
+		CHECK(r.still_paged);
+		CHECK(r.world_count == 0);
 	}
 	{
 		// The same tree without quantization takes the route; a uniform tree with quantization takes it too.
@@ -718,21 +739,22 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		CHECK(rq.has_snapshot);
 	}
 	{
-		// A resident world with a mixed-DC tree under quantization: demoted at submission as well.
+		// A resident world with a mixed-DC tree under quantization: the same.
 		RouteCase c;
 		c.tree = Tree::RESIDENT;
 		c.mixed_dc = true;
 		c.quantized = true;
 		const RouteResult r = run_case(c);
 		if (!r.ok) { FAIL("resident mixed dc: ", r.failure); return; }
-		CHECK_FALSE(r.has_snapshot);
-		CHECK(r.submission.hlod_reason == String("hlod_auto_route_demoted:quantized_mixed_dc_node"));
-		CHECK(r.submission.desired_residency_hint == STREAMING);
+		CHECK(r.has_snapshot);
+		CHECK(r.quantized_eligible);
+		CHECK(r.submission.hlod_reason.is_empty());
+		CHECK(r.submission.desired_residency_hint == RESIDENT);
 	}
 }
 
 // MF-1 (production review 2026-11-25, ADR beyond-VRAM I-8): every route by which the node loads a V4 paged world into
-// memory (a setup the HLOD route never serves, a demotion, quantization over a mixed-DC tree) is held to
+// memory (a setup the HLOD route never serves, a demotion) is held to
 // lod/hlod_paged_materialize_ram_budget_mb. Over the budget the world stays paged and says so; it never loads. On a base
 // without the budget every case below loads the payload (still_paged false): red by assertion.
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: a paged world never loads into memory beyond the RAM budget") {
@@ -743,9 +765,10 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 	};
 	LocalVector<Named> cases;
 	{
-		Named n{ "quantized mixed dc", RouteCase() };
-		n.c.mixed_dc = true;
-		n.c.quantized = true;
+		// Known at submission. The mixed-DC case that stood here loads nothing any more (N5, checked above); a transform the
+		// route cannot place is the other setup that is known then and leaves the route.
+		Named n{ "non-rigid transform", RouteCase() };
+		n.c.non_rigid = true;
 		cases.push_back(n);
 	}
 	{
@@ -758,6 +781,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		// 1. Budget 0 (never load): the world stays paged, loads nothing, and the reason says why.
 		RouteCase over = n.c;
 		over.materialize_budget_mb = 0;
+		over.apply_again = 2;
 		const RouteResult r = run_case(over);
 		if (!r.ok) { FAIL(n.what, ": ", r.failure); continue; }
 		CHECK_MESSAGE(r.still_paged, String(String(n.what) + ": a paged world loaded its payload into memory beyond the RAM budget"));
@@ -766,6 +790,12 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 			// Known at submission: no snapshot route to stay on, so nothing draws, with the reason.
 			CHECK_MESSAGE(!r.has_snapshot, n.what);
 			CHECK_MESSAGE(r.submission.hlod_reason == OVER, String(String(n.what) + ": reason " + r.submission.hlod_reason));
+			// The scene tree says so, once, with the ways out. Baking the transform is none: it needs the same memory.
+			CHECK_MESSAGE((r.configuration_warnings.count("draws nothing") == 1 && r.configuration_warnings.contains("Streamable Copy")), n.what, ": ", r.configuration_warnings);
+			CHECK_FALSE(r.configuration_warnings.contains("Bake"));
+			CHECK(r.configuration_warnings.contains("source data"));
+			CHECK_MESSAGE(r.fallback_errors == 1, n.what, ": printed ", r.fallback_errors, " times for three submissions");
+			CHECK_FALSE(r.configuration_warnings.contains("raise the limit")); // it would draw the world without its transform
 		} else {
 			// A late refusal: the demotion is refused, the world keeps its HLOD route (the refused frames draw nothing,
 			// with their own reason) instead of being demoted to a route that draws nothing for good.
@@ -775,6 +805,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		// 2. The legal route (discrimination): the same case at the default budget loads the small fixture as before.
 		const RouteResult d = run_case(n.c);
 		if (!d.ok) { FAIL(n.what, " (default budget): ", d.failure); continue; }
+		CHECK_FALSE(d.configuration_warnings.contains("draws nothing"));
 		CHECK_MESSAGE(!d.still_paged, String(String(n.what) + ": the default budget refused a fixture of a few splats"));
 		CHECK_MESSAGE(d.world_count > 0, n.what);
 	}

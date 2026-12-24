@@ -5,6 +5,7 @@
 	</brief_description>
 	<description>
 		An authorable 3D node that defines a sphere effector - a region that deforms or modulates nearby splats (for example their position and opacity response). Effectors placed in the scene are aggregated and applied by the renderer.
+		An effector on a physics body follows physics interpolation ([member ProjectSettings.physics/common/physics_interpolation]), like a mesh. A hidden effector still acts, but moves from tick to tick.
 	</description>
 	<tutorials>
 	</tutorials>

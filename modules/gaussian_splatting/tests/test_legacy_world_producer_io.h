@@ -114,9 +114,10 @@ TEST_CASE("[GaussianSplatting][WorldIO] released plain v1 and HLOD v2 producer f
 #ifdef TOOLS_ENABLED
 			Ref<ResourceImporterGSplatWorld> importer;
 			importer.instantiate();
-			CHECK_EQ(importer->get_format_version(), 7); // 7: V4 paged packages import (#1549).
+			CHECK_EQ(importer->get_format_version(), 8); // 8: the default output is a paged V4 package (N1).
 			const String destination = fixture_path("authentic_legacy_import", "");
 			HashMap<StringName, Variant> options;
+			options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 			Variant metadata;
 			if (importer->import(ResourceUID::INVALID_ID, path, destination, options, nullptr, nullptr, &metadata) != OK) {
 				FAIL("actual importer must consume the authentic legacy producer file");

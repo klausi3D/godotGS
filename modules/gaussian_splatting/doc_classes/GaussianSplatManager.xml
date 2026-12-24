@@ -12,7 +12,7 @@
 		<method name="get_global_stats">
 			<return type="Dictionary" />
 			<description>
-				Returns a dictionary containing module-wide performance statistics. Keys include [code]"total_gaussians"[/code] (total active splat count across all registered buffers) and [code]"total_memory_usage"[/code] (GPU memory in bytes). [code]"ray_query_world_cache_mb"[/code] is the CPU memory that [method GaussianSplatSceneDirector.intersect_ray] currently uses for splat worlds, including a load in progress, and [code]"ray_query_world_cache_limit_mb"[/code] its limit.
+				Returns a dictionary containing module-wide performance statistics. Keys include [code]"total_gaussians"[/code] (total active splat count across all registered buffers) and [code]"total_memory_usage"[/code] (GPU memory in bytes). [code]"ray_query_world_cache_mb"[/code] is the CPU memory that [method GaussianSplatSceneDirector.intersect_ray] currently uses for splat worlds, including a load in progress, and [code]"ray_query_world_cache_limit_mb"[/code] its limit. [code]"node_instance_values_sent"[/code] and [code]"node_frustums_built"[/code] count the work of all [GaussianSplatNode3D] since the start: values sent to the [RenderingServer], to which nodes at rest add nothing, and camera frustums built to cull them.
 			</description>
 		</method>
 		<method name="set_gpu_sorting_enabled">

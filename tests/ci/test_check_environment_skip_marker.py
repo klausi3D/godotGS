@@ -60,14 +60,6 @@ VALID_MACRO_HEADER = """\
         return;                                           \\
     }
 
-#define REQUIRE_STREAMING_CAPABLE()             \\
-    do {                                        \\
-        if (!streaming_ok()) {                  \\
-            GS_ENV_SKIP("streaming unavailable"); \\
-            return;                             \\
-        }                                       \\
-    } while (0)
-
 #define REQUIRE_WORKER_THREAD_POOL()                    \\
     do {                                                \\
         if (!pool_ok()) {                               \\
@@ -830,13 +822,13 @@ class MacroContractTests(GuardTestCase):
         self.regenerate()
         self.write_macro_header(
             VALID_MACRO_HEADER.replace(
-                'GS_ENV_SKIP("streaming unavailable");',
-                'MESSAGE("Skipping test - streaming unavailable");',
+                'GS_ENV_SKIP("worker thread pool unavailable");',
+                'MESSAGE("Skipping test - worker thread pool unavailable");',
             )
         )
         code, out = self.run_guard()
         self.assertEqual(1, code, out)
-        self.assertIn("REQUIRE_STREAMING_CAPABLE does not route its skip through GS_ENV_SKIP", out)
+        self.assertIn("REQUIRE_WORKER_THREAD_POOL does not route its skip through GS_ENV_SKIP", out)
 
 
 class TwoCommitRatchetTests(IsolatedTestCase):
@@ -1752,8 +1744,12 @@ class RealTreeTests(IsolatedTestCase):
         # the headless [Editor] lane against a recording inspector seam. No skip was added.
         # 81 -> 79, 22 -> 21: test_batched_async_readback.h (2 sites) is deleted with the
         # BatchedAsyncReadback class, which nothing used; its cases are gone, not converted. No skip was added.
-        self.assertEqual(79, sum(len(v) for v in found.values()))
-        self.assertEqual(21, len(found))
+        # 79 -> 74 (deletion plan 2026-12-23, A3): three lifetime scenarios (test_renderer_lifetime_proof.h, 5 sites)
+        # draw on the one route and FAIL without a device or worker pool. No skip was added.
+        # 74 -> 73, 21 -> 20: "Initialize without device emits at most one ERR_PRINT" (test_gaussian_streaming_lifecycle.cpp)
+        # runs in the strict [Streaming Pipeline] lane and FAILS where a device exists. No skip was added.
+        self.assertEqual(73, sum(len(v) for v in found.values()))
+        self.assertEqual(20, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:
         """The list is derived, not hand-written -- pin what it derives TO."""
@@ -1763,7 +1759,6 @@ class RealTreeTests(IsolatedTestCase):
                 "GS_ENV_SKIP",
                 "REQUIRE_GPU_DEVICE",
                 "REQUIRE_LOCAL_GPU_DEVICE",
-                "REQUIRE_STREAMING_CAPABLE",
                 "REQUIRE_WORKER_THREAD_POOL",
             ),
             real.skip_macro_names()[0],
