@@ -2087,11 +2087,6 @@ TEST_CASE("[GaussianSplatting][Renderer] SH metadata preserves DC encoding mode"
 }
 
 TEST_CASE("[GaussianSplatting][Renderer] Shader SH metadata masks match host DC encoding contract") {
-    const String common_source = _load_text_fixture_or_empty("res://modules/gaussian_splatting/shaders/includes/gaussian_splat_common_inc.glsl");
-    REQUIRE_MESSAGE(!common_source.is_empty(), "gaussian_splat_common_inc.glsl must be readable in test environment");
-    CHECK(common_source.contains("const uint SH_METADATA_ENCODING_MASK = 0x7F000000u;"));
-    CHECK(common_source.contains("const uint SH_METADATA_DC_ENCODING_MASK = 0x80000000u;"));
-
     const String binning_source = _load_text_fixture_or_empty("res://modules/gaussian_splatting/shaders/includes/gs_sh_binning.glsl");
     REQUIRE_MESSAGE(!binning_source.is_empty(), "gs_sh_binning.glsl must be readable in test environment");
     CHECK(binning_source.contains("const uint SH_METADATA_ENCODING_MASK = 0x7F000000u;"));

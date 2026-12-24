@@ -661,27 +661,6 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
         ),
     ),
     ShaderMatrixEntry(
-        key="gaussian_splat",
-        source=SHADERS_DIR / "gaussian_splat.glsl",
-        stages=("vertex", "fragment"),
-        issue_ids=("#1267",),
-        variants=(
-            Variant("baseline", (), ("#1267",)),
-            Variant("palette", ("PAINTERLY_ENABLE_PALETTE=1",), ("#1267",)),
-            Variant("brush", ("PAINTERLY_ENABLE_BRUSH=1",), ("#1267",)),
-            Variant("lighting", ("PAINTERLY_ENABLE_LIGHTING=1",), ("#1267",)),
-            Variant(
-                "full",
-                (
-                    "PAINTERLY_ENABLE_PALETTE=1",
-                    "PAINTERLY_ENABLE_BRUSH=1",
-                    "PAINTERLY_ENABLE_LIGHTING=1",
-                ),
-                ("#1267",),
-            ),
-        ),
-    ),
-    ShaderMatrixEntry(
         key="gs_shadow_blit",
         source=SHADERS_DIR / "gs_shadow_blit.glsl",
         stages=("vertex", "fragment"),
@@ -845,13 +824,12 @@ REQUIRED_VARIANT_DEFINES: dict[str, tuple[str, ...]] = {
 #   * radix_bits     -> GPUSortingConstants::is_supported_radix_bits() accepts {4, 8}.
 #   * subgroups      -> RadixSort selects the subgroup ballot path when the device
 #                       advertises support; both arms must compile.
-# Bitonic, indirect-dispatch, remap, gather and the OneSweep passes are compiled at
+# Bitonic, indirect-dispatch and the OneSweep passes are compiled at
 # their fixed runtime shape. Every scalar these fixed shaders substitute is PARSED
 # from the C++ header that defines it (below) rather than pinned here, so a constant
 # change re-shapes the compiled permutation instead of silently drifting.
 
 GPU_SORTER_CPP = MODULE_DIR / "renderer" / "gpu_sorter.cpp"
-GPU_SORTING_PIPELINE_CPP = MODULE_DIR / "interfaces" / "gpu_sorting_pipeline.cpp"
 GPU_RADIX_BLOCK_SORT_CPP = MODULE_DIR / "renderer" / "gpu_radix_block_sort.cpp"
 # Headers whose constants are substituted into the embedded sorter shaders. Parsed at
 # runtime so the offline matrix always compiles the true shape; each is mirrored in
@@ -859,7 +837,6 @@ GPU_RADIX_BLOCK_SORT_CPP = MODULE_DIR / "renderer" / "gpu_radix_block_sort.cpp"
 # gate.
 GPU_SORTER_H = MODULE_DIR / "renderer" / "gpu_sorter.h"
 GPU_SORTING_CONSTANTS_H = MODULE_DIR / "renderer" / "gpu_sorting_constants.h"
-SORTING_CONTRACT_H = MODULE_DIR / "renderer" / "sorting_contract.h"
 # GPUSortingConfig::validate() is the single source of truth for which radix / workgroup
 # / key-width values the runtime ACCEPTS. The coverage self-check parses those
 # acceptance sets from here (rather than a hand-copied tuple), so if the runtime later
@@ -890,8 +867,6 @@ SORTER_REQUIRED_FAMILIES: dict[str, bool] = {
     "onesweep_digit_binning": False,
     "onesweep_chained_scan": False,
     "onesweep_scatter": False,
-    "remap": False,
-    "gather": False,
     # The block radix sort for 64-bit keys (renderer/gpu_radix_block_sort.cpp): one shared
     # source, one fixed-shape kernel per KERNEL_* define.
     "radix_block_clear": False,
@@ -918,7 +893,7 @@ class _SorterExtractionError(Exception):
 
 
 def _unescape_c_literal(text: str) -> str:
-    # Minimal C string-literal unescape for the concatenated remap source. The
+    # Minimal C string-literal unescape. The
     # sorter shaders only use \n (plus the structural \\ / \" cases handled here).
     return (
         text.replace("\\\\", "\x00")
@@ -957,23 +932,6 @@ def _extract_raw_string_containing(text: str, anchor: str) -> str:
         if anchor in body:
             return body
     raise _SorterExtractionError(f"no R\"(...)\" raw string contains anchor: {anchor!r}")
-
-
-def _extract_cstring_template(text: str, func_name: str, arg_marker: str) -> str:
-    func_pos = text.find(func_name)
-    if func_pos == -1:
-        raise _SorterExtractionError(f"function not found: {func_name}")
-    vformat_pos = text.find("vformat(", func_pos)
-    if vformat_pos == -1:
-        raise _SorterExtractionError(f"no vformat() call in {func_name}")
-    arg_pos = text.find(arg_marker, vformat_pos)
-    if arg_pos == -1:
-        raise _SorterExtractionError(f"argument marker {arg_marker!r} not found in {func_name}")
-    segment = text[vformat_pos:arg_pos]
-    literals = _CSTRING_LITERAL_RE.findall(segment)
-    if not literals:
-        raise _SorterExtractionError(f"no string literals in {func_name}")
-    return "".join(_unescape_c_literal(literal) for literal in literals)
 
 
 def _extract_adjacent_cstrings(text: str, anchor: str) -> str:
@@ -1027,7 +985,7 @@ def _parse_uint_constant(path: Path, name: str) -> int:
     """Parse `... name = <int>;` from a C++ header (single source of truth).
 
     Word-boundary anchored so `RADIX_BITS` never matches `DEFAULT_RADIX_BITS`, and so
-    a usage (`align_up(count, kSortWorkgroupSize)`) never matches the definition. Fails
+    a usage (`align_up(count, CHAINING_FACTOR)`) never matches the definition. Fails
     closed (raises) when the constant cannot be located.
     """
     try:
@@ -1101,10 +1059,6 @@ def _build_sorter_permutations() -> tuple[list[SorterPermutation], list[str]]:
         sorter_text = GPU_SORTER_CPP.read_text(encoding="utf-8")
     except OSError as exc:
         return [], [f"cannot read {GPU_SORTER_CPP}: {exc}"]
-    try:
-        pipeline_text = GPU_SORTING_PIPELINE_CPP.read_text(encoding="utf-8")
-    except OSError as exc:
-        return [], [f"cannot read {GPU_SORTING_PIPELINE_CPP}: {exc}"]
 
     issues = (ISSUE_SORTER_MATRIX,)
 
@@ -1270,32 +1224,6 @@ def _build_sorter_permutations() -> tuple[list[SorterPermutation], list[str]]:
             except _SorterExtractionError as exc:
                 errors.append(f"{key}: {exc}")
 
-    # --- Remap + gather (interfaces/gpu_sorting_pipeline.cpp) -----------------------
-    # kSortWorkgroupSize is parsed from renderer/sorting_contract.h (single source of
-    # truth) instead of pinned, so a change to the constant re-shapes these compiles.
-    try:
-        sort_wg = _parse_uint_constant(SORTING_CONTRACT_H, "kSortWorkgroupSize")
-    except _SorterExtractionError as exc:
-        errors.append(f"kSortWorkgroupSize: {exc}")
-        sort_wg = None
-
-    if sort_wg is not None:
-        try:
-            remap_tpl = _extract_cstring_template(
-                pipeline_text, "_get_remap_compute_source", "GaussianSplatting::kSortWorkgroupSize"
-            )
-            add("remap", "default", _apply_vformat(remap_tpl, sort_wg), {})
-        except _SorterExtractionError as exc:
-            errors.append(f"remap: {exc}")
-
-        try:
-            gather_tpl = _extract_raw_string_containing(
-                pipeline_text, "position_buffer.positions[idx] = vec4(g.position, radius);"
-            )
-            add("gather", "default", _apply_vformat(gather_tpl, sort_wg), {})
-        except _SorterExtractionError as exc:
-            errors.append(f"gather: {exc}")
-
     # --- Block radix sort (renderer/gpu_radix_block_sort.cpp, kernel_source()) ------------
     # kernel_source() returns "#version 450\n#define <KERNEL_*>\n" [+ "#define FORCE_SERIAL_SCATTER\n"]
     # + kCommon. The prefix, the kernel names, the test define and the shared body are all read
@@ -1451,15 +1379,9 @@ def _compile_sorter_permutations(
             ok = proc.returncode == 0
             all_ok = all_ok and ok
 
-            pipeline_family = perm.key in ("remap", "gather")
-            source_rel = (
-                "modules/gaussian_splatting/interfaces/gpu_sorting_pipeline.cpp"
-                if pipeline_family
-                else "modules/gaussian_splatting/renderer/gpu_sorter.cpp"
-            )
             result: dict[str, object] = {
                 "entry": f"sorter_{perm.key}",
-                "source": source_rel,
+                "source": "modules/gaussian_splatting/renderer/gpu_sorter.cpp",
                 "stage": "compute",
                 "variant": perm.variant,
                 "issues": list(perm.issue_ids),

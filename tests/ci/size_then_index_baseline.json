@@ -84,9 +84,6 @@
     ],
     "modules/gaussian_splatting/tests/test_tile_descriptor_cache.h": [
       "trace|REQUIRE|c286d59eb7"
-    ],
-    "tests/test_projection_math.cpp": [
-      "gpu_result|REQUIRE|b7940922b5"
     ]
   }
 }

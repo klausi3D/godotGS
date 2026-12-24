@@ -200,7 +200,6 @@ public:
     void update_region_overrides(ObjectID p_owner, const Ref<GSRegionOverrideState> &p_state);
     struct RegionOverrideSource { uint64_t placement; LocalVector<RegionOverrideGPU> entries; }; // GSRegionOverrideState::snapshot().
     void collect_region_overrides(const GaussianSplatRenderer *p_renderer, LocalVector<RegionOverrideSource> &r_sources) const;
-    void build_instance_buffer(LocalVector<InstanceDataGPU> &out) const;
 	// Builds the per-instance GPU rows. When r_submission_asset_ids is non-null it is
 	// filled parallel to `out` with each instance's FULL 64-bit submission asset
 	// identity (the asset_records key). The GPU InstanceDataGPU::ids[0] field is only

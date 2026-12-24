@@ -6,7 +6,6 @@
 #include "core/string/ustring.h"
 #include "servers/rendering/rendering_device.h"
 #include "servers/rendering_server.h"
-#include "../interfaces/gpu_sorting_pipeline.h"
 #include "../interfaces/sync_policy.h"
 #include "../logger/gs_logger.h"
 
@@ -76,11 +75,10 @@ static String _sync_context_or_default(const char *p_context, const char *p_fall
 } // namespace
 
 RenderDeviceOrchestrator::RenderDeviceOrchestrator(GaussianSplatRenderer *p_renderer, RenderDeviceManager *p_device_manager,
-		GPUSortingPipeline *p_sorting_pipeline, RecordCrossDeviceOperationFn p_record_cross_device_operation,
+		RecordCrossDeviceOperationFn p_record_cross_device_operation,
 		RecordRenderingErrorFn p_record_rendering_error, EmitRuntimeDiagnosticsFn p_emit_runtime_diagnostics) :
 		renderer(p_renderer),
 		device_manager(p_device_manager),
-		sorting_pipeline(p_sorting_pipeline),
 		record_cross_device_operation(p_record_cross_device_operation),
 		record_rendering_error(p_record_rendering_error),
 		emit_runtime_diagnostics(p_emit_runtime_diagnostics) {
@@ -263,9 +261,6 @@ RD::TextureFormat RenderDeviceOrchestrator::get_texture_format(RenderingDevice *
 	add_candidate(device_state.rd);
 	add_candidate(peek_submission_device());
 	add_candidate(get_main_rendering_device());
-	if (sorting_pipeline) {
-		add_candidate(sorting_pipeline->get_depth_submission_device());
-	}
 
 	for (RenderingDevice *candidate : candidates) {
 		GaussianSplatManager::ScopedSubmissionLock submission_lock;

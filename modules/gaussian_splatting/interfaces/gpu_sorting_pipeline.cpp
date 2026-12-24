@@ -233,44 +233,6 @@ static bool _build_effector_payload_from_scene_bindings(const GaussianSplatRende
     return true;
 }
 
-static String _get_remap_compute_source() {
-    return vformat(
-            "#version 450\n"
-            "layout(local_size_x = %d, local_size_y = 1, local_size_z = 1) in;\n"
-            "\n"
-            "layout(set = 0, binding = 0, std430) restrict readonly buffer SortedLocalIndices {\n"
-            "    uint indices[];\n"
-            "} sorted_local_indices;\n"
-            "\n"
-            "layout(set = 0, binding = 1, std430) restrict readonly buffer VisibleIndices {\n"
-            "    uint indices[];\n"
-            "} visible_indices;\n"
-            "\n"
-            "layout(set = 0, binding = 2, std430) restrict writeonly buffer OutputIndices {\n"
-            "    uint indices[];\n"
-            "} output_indices;\n"
-            "\n"
-            "layout(push_constant, std430) uniform Params {\n"
-            "    uint count;\n"
-            "    uint visible_count;\n"
-            "    uint pad0;\n"
-            "    uint pad1;\n"
-            "} params;\n"
-            "\n"
-            "void main() {\n"
-            "    uint idx = gl_GlobalInvocationID.x;\n"
-            "    if (idx >= params.count) {\n"
-            "        return;\n"
-            "    }\n"
-            "    uint local = sorted_local_indices.indices[idx];\n"
-            "    if (local >= params.visible_count) {\n"
-            "        local = params.visible_count > 0 ? (params.visible_count - 1) : 0;\n"
-            "    }\n"
-            "    output_indices.indices[idx] = visible_indices.indices[local];\n"
-            "}\n",
-            GaussianSplatting::kSortWorkgroupSize);
-}
-
 static uint32_t _get_sort_key_stride_bytes() {
     SortKeyConfig key_config = SortKeyConfig::from_settings();
     return (key_config.key_bits > 32) ? sizeof(uint32_t) * 2u : sizeof(uint32_t);
@@ -593,7 +555,6 @@ void GPUSortingPipeline::set_device_manager(Ref<RenderDeviceManager> p_device_ma
     }
 
     RenderingDevice *sort_device = sort_resource_device ? sort_resource_device : rd;
-    RenderingDevice *remap_device = remap_resource_device ? remap_resource_device : sort_device;
     RenderingDevice *instance_device = instance_resource_device ? instance_resource_device : sort_device;
     RenderingDevice *instance_count_device = instance_count_resource_device ? instance_count_resource_device : sort_device;
     RenderingDevice *instance_chunk_device = instance_chunk_dispatch_resource_device ? instance_chunk_dispatch_resource_device : sort_device;
@@ -623,13 +584,7 @@ void GPUSortingPipeline::set_device_manager(Ref<RenderDeviceManager> p_device_ma
     track_with_owner(depth_compute_pipeline, sort_device, true, "depth_compute_pipeline");
     track_with_owner(depth_compute_shader, sort_device, true, "depth_compute_shader");
 
-    track_with_owner(gather_uniform_set, sort_device, true, "gather_uniform_set");
-    track_with_owner(gather_positions_pipeline, sort_device, true, "gather_positions_pipeline");
-    track_with_owner(gather_positions_shader, sort_device, true, "gather_positions_shader");
 
-    track_with_owner(remap_uniform_set, remap_device, true, "remap_uniform_set");
-    track_with_owner(remap_compute_pipeline, remap_device, true, "remap_compute_pipeline");
-    track_with_owner(remap_compute_shader, remap_device, true, "remap_compute_shader");
 
     track_with_owner(instance_param_buffer, instance_device, true, "instance_param_buffer");
     track_with_owner(instance_count_uniform_set, instance_count_device, true, "instance_count_uniform_set");
@@ -883,15 +838,9 @@ void GPUSortingPipeline::release_buffers() {
     _free_owned_resource(instance_chunk_dispatch_resource_device ? instance_chunk_dispatch_resource_device : resource_device, instance_chunk_dispatch_pipeline, true);
     _free_owned_resource(instance_chunk_dispatch_resource_device ? instance_chunk_dispatch_resource_device : resource_device, instance_chunk_dispatch_shader);
     _free_owned_resource(instance_resource_device ? instance_resource_device : resource_device, instance_param_buffer);
-    _free_owned_resource(resource_device, gather_positions_pipeline, true);
-    _free_owned_resource(resource_device, gather_positions_shader);
-    _free_owned_resource(resource_device, gather_uniform_set, true);
     _free_owned_resource(resource_device, local_depth_keys_buffer);
     _free_owned_resource(resource_device, local_splat_indices_buffer);
     _free_owned_resource(resource_device, local_visible_indices_buffer);
-    _free_owned_resource(remap_resource_device, remap_uniform_set, true);
-    _free_owned_resource(remap_resource_device, remap_compute_pipeline, true);
-    _free_owned_resource(remap_resource_device, remap_compute_shader);
 
     sort_buffer_capacity = 0;
     local_sort_buffer_capacity = 0;
@@ -905,7 +854,6 @@ void GPUSortingPipeline::release_buffers() {
     sort_indices_external = false;
 
     sort_resource_device = nullptr;
-    remap_resource_device = nullptr;
     instance_resource_device = nullptr;
     instance_count_resource_device = nullptr;
     instance_chunk_dispatch_resource_device = nullptr;
@@ -1253,12 +1201,6 @@ void GPUSortingPipeline::release_sort_buffers() {
         _free_owned_resource(resource_device, depth_uniform_set, true);
         _free_owned_resource(resource_device, depth_compute_pipeline, true);
         _free_owned_resource(resource_device, depth_compute_shader);
-        _free_owned_resource(resource_device, gather_uniform_set, true);
-        _free_owned_resource(resource_device, gather_positions_pipeline, true);
-        _free_owned_resource(resource_device, gather_positions_shader);
-        _free_owned_resource(remap_resource_device, remap_uniform_set, true);
-        _free_owned_resource(remap_resource_device, remap_compute_pipeline, true);
-        _free_owned_resource(remap_resource_device, remap_compute_shader);
 
         sort_keys_buffer = RID();
         sort_indices_buffer = RID();
@@ -1269,12 +1211,6 @@ void GPUSortingPipeline::release_sort_buffers() {
         depth_uniform_set = RID();
         depth_compute_pipeline = RID();
         depth_compute_shader = RID();
-        gather_uniform_set = RID();
-        gather_positions_pipeline = RID();
-        gather_positions_shader = RID();
-        remap_uniform_set = RID();
-        remap_compute_pipeline = RID();
-        remap_compute_shader = RID();
         sort_buffer_capacity = 0;
         culled_position_capacity = 0;
         local_sort_buffer_capacity = 0;
@@ -1284,7 +1220,6 @@ void GPUSortingPipeline::release_sort_buffers() {
         sort_indices_external = false;
 
         sort_resource_device = nullptr;
-        remap_resource_device = nullptr;
     }
     sort_buffer_host_context->clear_sort_buffer_binding_state();
 }
@@ -1781,183 +1716,6 @@ void GPUSortingPipeline::_ensure_instance_chunk_dispatch_resources(RenderingDevi
     }
 
     last_compute_error = String();
-}
-
-void GPUSortingPipeline::ensure_remap_resources(RenderingDevice *p_device) {
-    RenderingDevice *device = p_device ? p_device : rd;
-    if (!device) {
-        return;
-    }
-
-    GaussianSplatting::ComputeInfrastructure::StageResult capability =
-            GaussianSplatting::ComputeInfrastructure::check_compute_capabilities(
-                    device, "GPUSort.Remap.CapabilityGate");
-    if (!capability.ok()) {
-        last_compute_error = _format_stage_failure_with_fallback(capability, true, true);
-        GS_LOG_WARN_DEFAULT(last_compute_error);
-        return;
-    }
-
-    if (remap_resource_device && remap_resource_device != device) {
-        _free_owned_resource(remap_resource_device, remap_uniform_set, true);
-        _free_owned_resource(remap_resource_device, remap_compute_pipeline, true);
-        _free_owned_resource(remap_resource_device, remap_compute_shader);
-        remap_resource_device = nullptr;
-    }
-
-    if (!remap_compute_shader.is_valid()) {
-        String remap_source = _get_remap_compute_source();
-        GaussianSplatting::ComputeInfrastructure::StageResult compile_result =
-                GaussianSplatting::ComputeInfrastructure::compile_compute_shader_from_source(
-                        device, "GPUSort.Remap.ShaderCompile", remap_source,
-                        "GaussianSortRemap", remap_compute_shader);
-        if (!compile_result.ok()) {
-            last_compute_error = _format_stage_failure_with_fallback(compile_result, true, true);
-            GS_LOG_WARN_DEFAULT(last_compute_error);
-            return;
-        }
-
-        _track_resource(remap_compute_shader, device, true, "remap_compute_shader");
-    }
-
-    if (!remap_compute_pipeline.is_valid() && remap_compute_shader.is_valid()) {
-        GaussianSplatting::ComputeInfrastructure::StageResult pipeline_result =
-                GaussianSplatting::ComputeInfrastructure::create_pipeline_checked(
-                        device, remap_compute_shader, "GPUSort.Remap.PipelineCreate", remap_compute_pipeline);
-        if (!pipeline_result.ok()) {
-            last_compute_error = _format_stage_failure_with_fallback(pipeline_result, true, true);
-            GS_LOG_WARN_DEFAULT(last_compute_error);
-            return;
-        }
-        _track_resource(remap_compute_pipeline, device, true, "remap_compute_pipeline");
-    }
-
-    remap_resource_device = device;
-    last_compute_error = String();
-}
-
-void GPUSortingPipeline::ensure_gather_resources(RenderingDevice *p_device) {
-    RenderingDevice *device = p_device ? p_device : rd;
-    if (!device) {
-        return;
-    }
-
-    GaussianSplatting::ComputeInfrastructure::StageResult capability =
-            GaussianSplatting::ComputeInfrastructure::check_compute_capabilities(
-                    device, "GPUSort.Gather.CapabilityGate");
-    if (!capability.ok()) {
-        last_compute_error = _format_stage_failure_with_fallback(capability, true, true);
-        GS_LOG_WARN_DEFAULT(last_compute_error);
-        return;
-    }
-
-    if (!gather_positions_shader.is_valid()) {
-        String gather_source = vformat(R"(
-#version 450
-
-#define WORKGROUP_SIZE %d
-
-layout(local_size_x = WORKGROUP_SIZE, local_size_y = 1, local_size_z = 1) in;
-
-struct Gaussian {
-    vec3 position;
-    float opacity;
-
-    vec3 scale;
-    uint semantic;  // std430 keeps rotation at offset 32; was `area` (never read)
-
-    vec4 rotation;
-
-    vec4 sh_dc;
-    uint sh_encoded[24];  // #1054: raw SNORM10 SH words; uint (not float) so no driver can flush them as denormals
-
-    vec3 normal;
-
-    uint sh_metadata;
-};
-
-layout(set = 0, binding = 0, std430) readonly buffer GaussianBuffer {
-    Gaussian gaussians[];
-} gaussian_buffer;
-
-layout(set = 0, binding = 1, std430) readonly buffer VisibleIndices {
-    uint indices[];
-} visible_indices;
-
-layout(set = 0, binding = 2, std430) writeonly buffer PositionBuffer {
-    vec4 positions[];
-} position_buffer;
-
-layout(push_constant) uniform PushConstants {
-    uint count;
-    uint total_gaussians;
-    uint pad0;
-    uint pad1;
-} params;
-
-void main() {
-    uint idx = gl_GlobalInvocationID.x;
-    if (idx >= params.count) {
-        return;
-    }
-
-    uint gaussian_idx = visible_indices.indices[idx];
-    if (gaussian_idx >= params.total_gaussians) {
-        gaussian_idx = params.total_gaussians > 0u ? (params.total_gaussians - 1u) : 0u;
-    }
-
-    Gaussian g = gaussian_buffer.gaussians[gaussian_idx];
-    vec3 scale = g.scale;
-    float radius = max(max(scale.x, scale.y), scale.z);
-    if (radius <= 0.0) {
-        radius = 1.0;
-    }
-    position_buffer.positions[idx] = vec4(g.position, radius);
-}
-        )", GaussianSplatting::kSortWorkgroupSize);
-
-        GaussianSplatting::ComputeInfrastructure::StageResult compile_result =
-                GaussianSplatting::ComputeInfrastructure::compile_compute_shader_from_source(
-                        device, "GPUSort.Gather.ShaderCompile", gather_source,
-                        "GaussianGatherVisible", gather_positions_shader);
-        if (!compile_result.ok()) {
-            last_compute_error = _format_stage_failure_with_fallback(compile_result, true, true);
-            GS_LOG_WARN_DEFAULT(last_compute_error);
-            return;
-        }
-
-        _track_resource(gather_positions_shader, device, true, "gather_positions_shader");
-        sort_resource_device = device;
-    }
-
-    if (!gather_positions_pipeline.is_valid() && gather_positions_shader.is_valid()) {
-        GaussianSplatting::ComputeInfrastructure::StageResult pipeline_result =
-                GaussianSplatting::ComputeInfrastructure::create_pipeline_checked(
-                        device, gather_positions_shader, "GPUSort.Gather.PipelineCreate", gather_positions_pipeline);
-        if (!pipeline_result.ok()) {
-            last_compute_error = _format_stage_failure_with_fallback(pipeline_result, true, true);
-            GS_LOG_WARN_DEFAULT(last_compute_error);
-            return;
-        }
-        _track_resource(gather_positions_pipeline, device, true, "gather_positions_pipeline");
-        sort_resource_device = device;
-    }
-
-    last_compute_error = String();
-}
-
-void GPUSortingPipeline::queue_depth_submission(RenderingDevice *p_device, bool p_requires_wait) {
-    depth_submission_device = p_device;
-    if (!p_device) {
-        return;
-    }
-    if (p_requires_wait) {
-        gs_device_utils::safe_submit_and_sync(p_device);
-    } else {
-        gs_device_utils::safe_submit(p_device);
-    }
-    depth_submission_needs_submit = false;
-    depth_submission_requires_wait = false;
 }
 
 bool GPUSortingPipeline::_sort_instance_pipeline(const Transform3D &p_cam_transform, const SortFrameContext &p_sort_context) {

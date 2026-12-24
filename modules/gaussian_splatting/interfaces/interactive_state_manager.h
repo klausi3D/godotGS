@@ -48,9 +48,6 @@ public:
     void set_primary_selection(uint32_t p_index) override;
     uint32_t get_primary_selection() const override { return primary_selection; }
 
-    // IInteractiveStateManager interface - GPU picking
-    PickResult pick(const PickParams &p_params, RID p_depth_texture) override;
-
     // IInteractiveStateManager interface - GPU uniform access
     RID get_uniform_set() const override { return uniform_set; }
     RID get_uniform_buffer() const { return uniform_buffer; }
@@ -83,13 +80,9 @@ public:
 
     // State validation and shader binding (from god class)
     bool validate_state_transition(InteractiveMode p_from, InteractiveMode p_to) const;
-    void bind_state_shader(InteractiveMode p_state, HashMap<int, RID> &p_state_shaders);
-    void ensure_state_shader_cache(HashMap<int, RID> &p_state_shaders, RID p_gaussian_shader);
 
     // Legacy renderer helpers (god class extraction)
     bool apply_renderer_state(GaussianSplatRenderer *p_renderer, int p_state);
-    void initialize_renderer_state_shaders(GaussianSplatRenderer *p_renderer);
-    void ensure_renderer_state_shader_cache(GaussianSplatRenderer *p_renderer);
     void bind_renderer_state_shader(GaussianSplatRenderer *p_renderer, int p_state);
     void update_renderer_state_uniforms(GaussianSplatRenderer *p_renderer);
     RID ensure_state_uniform_buffer(GaussianSplatRenderer *p_renderer, RenderingDevice *p_device);

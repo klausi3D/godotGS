@@ -19,7 +19,6 @@ The module is broader than the renderer-only path. The authoritative build list 
 directories for the normal module build:
 
 - [animation](../../modules/gaussian_splatting/animation/)
-- [asset_management](../../modules/gaussian_splatting/asset_management/)
 - [compute](../../modules/gaussian_splatting/compute/)
 - [core](../../modules/gaussian_splatting/core/)
 - [interfaces](../../modules/gaussian_splatting/interfaces/)

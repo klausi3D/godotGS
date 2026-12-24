@@ -749,9 +749,9 @@ def test_sources() -> list[Path]:
     RECURSIVE under the module tests directory and covering .cc/.hpp/.inc as
     well as .h/.cpp, so a test moved into a subdirectory or written with another
     extension does not silently leave the inventory. Also covers the top level of
-    the engine test tree, mirroring check_require_null_deref.py's scope, because
-    tests/test_projection_math.cpp holds gaussian-relevant cases that
-    check_test_lane_coverage.py already counts as module coverage.
+    the engine test tree, mirroring check_require_null_deref.py's scope: a
+    gaussian-relevant case there would count as module coverage in
+    check_test_lane_coverage.py.
 
     Both widenings currently add ZERO sites (measured: 0 files under
     subdirectories, 0 skip sites in tests/test_*.{cpp,h}); they are future-proofing,

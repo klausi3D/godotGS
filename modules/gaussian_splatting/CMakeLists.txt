@@ -97,12 +97,6 @@ file(GLOB ANIMATION_SOURCES
     "animation/*.h"
 )
 
-# Asset Management
-file(GLOB ASSET_MANAGEMENT_SOURCES
-    "asset_management/*.cpp"
-    "asset_management/*.h"
-)
-
 # Compute Infrastructure
 file(GLOB COMPUTE_SOURCES
     "compute/*.cpp"
@@ -226,7 +220,6 @@ add_library(gaussian_splatting_rendering STATIC
 add_library(gaussian_splatting_data STATIC
     ${IO_SOURCES}
     ${RESOURCE_SOURCES}
-    ${ASSET_MANAGEMENT_SOURCES}
     ${PERSISTENCE_SOURCES}
 )
 
@@ -323,7 +316,6 @@ set_target_properties(gaussian_splatting_docs PROPERTIES
 source_group("Core" FILES ${CORE_SOURCES})
 source_group("Core\\Registration" FILES ${REGISTRATION_SOURCES})
 source_group("Animation" FILES ${ANIMATION_SOURCES})
-source_group("Asset Management" FILES ${ASSET_MANAGEMENT_SOURCES})
 source_group("Compute" FILES ${COMPUTE_SOURCES})
 source_group("Editor" FILES ${EDITOR_SOURCES})
 source_group("IO" FILES ${IO_SOURCES})

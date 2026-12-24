@@ -1748,8 +1748,10 @@ class RealTreeTests(IsolatedTestCase):
         # draw on the one route and FAIL without a device or worker pool. No skip was added.
         # 74 -> 73, 21 -> 20: "Initialize without device emits at most one ERR_PRINT" (test_gaussian_streaming_lifecycle.cpp)
         # runs in the strict [Streaming Pipeline] lane and FAILS where a device exists. No skip was added.
-        self.assertEqual(73, sum(len(v) for v in found.values()))
-        self.assertEqual(20, len(found))
+        # 73 -> 72, 20 -> 19: test_painterly_material.cpp needed a device only to compile gaussian_splat.glsl, which is
+        # deleted; its case now checks the define strings without one. No skip was added.
+        self.assertEqual(72, sum(len(v) for v in found.values()))
+        self.assertEqual(19, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:
         """The list is derived, not hand-written -- pin what it derives TO."""
