@@ -26,6 +26,8 @@ SCHEMA = "gs-combined-1/gpu-state/v1"
 INTERVAL_SEC = 1.0
 PROCESS_INTERVAL_SEC = 5.0
 QUERY_TIMEOUT_SEC = 10
+#: More than this between the highest and lowest clock of the timed frames is called not stable. A note, not a limit.
+CLOCK_SPREAD_PERCENT = 3.0
 #: nvidia-smi field -> key in a sample. One unknown field makes nvidia-smi refuse the whole query.
 GPU_FIELDS = {
     "clocks.current.graphics": "graphics_mhz", "clocks.current.memory": "memory_mhz", "temperature.gpu": "temperature_c",
@@ -199,6 +201,21 @@ def describe(state: Dict[str, object]) -> str:
         lines.append(f"- {name}: {text}. {len(samples)} samples, {source['failed_samples']} failed, "
                      f"largest gap {source['largest_gap_sec']} s")
     return "\n".join(lines)
+
+
+def clock_note(state: Dict[str, object], record: Dict[str, object], p1_ms: object) -> str:
+    """P1 with the graphics clock of the timed frames. The driver lowers the clock of a GPU with little to do."""
+    p1 = f"P1 {p1_ms:.2f} ms" if isinstance(p1_ms, (int, float)) else "P1 (no value)"
+    times = [frame["unix_time"] for frame in record["frames"]]
+    clocks = [s["graphics_mhz"] for s in state["sources"]["gpu"]["samples"]
+              if min(times) <= s["unix_time"] <= max(times) and s["graphics_mhz"] is not None]
+    if len(clocks) < 2:
+        return f"{p1}, **clock not known**: {len(clocks)} clock samples within the timed frames."
+    spread = 100.0 * (max(clocks) - min(clocks)) / max(clocks)
+    seen = f"{p1} at {min(clocks):g} to {max(clocks):g} MHz ({len(clocks)} samples within the timed frames)"
+    if spread > CLOCK_SPREAD_PERCENT:
+        return f"{seen}: **clock not stable**, it varied by {spread:.0f} %. Do not compare this P1 with other runs."
+    return f"{seen}: no change of the clock above {CLOCK_SPREAD_PERCENT:g} % seen."
 
 
 # --- Jobs on the CPU runner during the measurement ---------------------------------------------------------------
