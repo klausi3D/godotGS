@@ -364,6 +364,11 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 		result->error_message = p_message;
 		return result;
 	};
+	if (WorkerThreadPool::get_singleton()->get_thread_index() != -1) {
+		// It would hold one thread of the pool while it waits for others, and with few threads wait for ever. Not
+		// get_caller_task_id(): the tasks of a group have no id.
+		return fail(ERR_UNAVAILABLE, "A world cannot be baked in a task of the WorkerThreadPool. Use a Thread, or the main thread.");
+	}
 	if (p_world.is_null()) {
 		return fail(ERR_INVALID_PARAMETER, "The world is null.");
 	}

@@ -14,6 +14,7 @@
 
 #include "core/io/dir_access.h"
 #include "core/math/face3.h"
+#include "core/object/worker_thread_pool.h"
 #include "core/os/os.h"
 #include "core/templates/hash_set.h"
 
@@ -252,6 +253,33 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake is repeatable,
 	CHECK(FileAccess::exists(table)); // A refused call must not cost the last good bake.
 	PagedWorld resident(splats, false);
 	expect(resident.world, settings, ERR_UNAVAILABLE);
+	// In a task of the pool the bake could wait for itself. It has to say so, for single tasks and for groups.
+	struct PoolCall {
+		PagedWorld *paged = nullptr;
+		Ref<GaussianSplatCollisionSettings> settings;
+		Ref<GaussianSplatCollisionResult> result;
+		static void run(void *p_self) {
+			PoolCall *self = static_cast<PoolCall *>(p_self);
+			self->result = GaussianSplatCollisionBaker::bake_world(self->paged->world, self->paged->directory, self->settings);
+		}
+		static void run_in_group(void *p_self, uint32_t) { run(p_self); }
+	};
+	for (const bool in_group : { false, true }) {
+		PoolCall call;
+		call.paged = &paged;
+		call.settings = settings;
+		WorkerThreadPool *pool = WorkerThreadPool::get_singleton();
+		if (in_group) {
+			pool->wait_for_group_task_completion(pool->add_native_group_task(&PoolCall::run_in_group, &call, 1, 1));
+		} else {
+			pool->wait_for_task_completion(pool->add_native_task(&PoolCall::run, &call));
+		}
+		CHECK(call.result.is_valid());
+		if (call.result.is_valid()) {
+			CHECK(call.result->get_error() == ERR_UNAVAILABLE);
+			CHECK(call.result->get_error_message().contains("WorkerThreadPool"));
+		}
+	}
 	settings->set_voxel_size(0.01);
 	expect(paged.world, settings, ERR_PARAMETER_RANGE_ERROR);
 	settings->set_voxel_size(VOXEL);
@@ -415,7 +443,7 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] Collision still matches a w
 	CHECK(!baked->matches(paged.world));
 }
 
-TEST_CASE("[GaussianSplatting][Collision] Damaged collision files are recognised") {
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] Damaged collision files are recognised") {
 	Ref<GaussianSplatCollisionTile> tile;
 	tile.instantiate();
 	Vector<Vector3> faces;
