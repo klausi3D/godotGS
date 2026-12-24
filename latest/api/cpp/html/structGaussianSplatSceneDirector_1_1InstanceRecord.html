@@ -93,6 +93,11 @@ $(function(){initNavTree('structGaussianSplatSceneDirector_1_1InstanceRecord.htm
 <div class="contents">
 
 <p><code>#include &lt;<a class="el" href="scene__director__instance__store_8h_source.html">scene_director_instance_store.h</a>&gt;</code></p>
+<div class="dynheader">
+Collaboration diagram for GaussianSplatSceneDirector::InstanceRecord:</div>
+<div class="dyncontent">
+<div class="center"><img src="structGaussianSplatSceneDirector_1_1InstanceRecord__coll__graph.png" border="0" usemap="#aGaussianSplatSceneDirector_1_1InstanceRecord_coll__map" loading="lazy" alt="Collaboration graph"/></div>
+<center><span class="legend">[<a target="top" href="graph_legend.html">legend</a>]</span></center></div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
@@ -125,6 +130,9 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:af88ae90f4fd12a28c814ada14b81f44f" id="r_af88ae90f4fd12a28c814ada14b81f44f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af88ae90f4fd12a28c814ada14b81f44f">scene_effector_scope_filter_valid</a> = true</td></tr>
 <tr class="memitem:a730eb67349f4edae2a3c03e453ff8f04" id="r_a730eb67349f4edae2a3c03e453ff8f04"><td class="memItemLeft" align="right" valign="top">ObjectID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a730eb67349f4edae2a3c03e453ff8f04">scene_effector_scope_root_id</a></td></tr>
 <tr class="memitem:a72725ce381edb81cf52f242865d156af" id="r_a72725ce381edb81cf52f242865d156af"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; ObjectID &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a72725ce381edb81cf52f242865d156af">scene_tree_ancestor_ids</a></td></tr>
+<tr class="memitem:ab24d77fa25bcafc19dc6050ecfe4b7e3" id="r_ab24d77fa25bcafc19dc6050ecfe4b7e3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab24d77fa25bcafc19dc6050ecfe4b7e3">unpublished</a> = false</td></tr>
+<tr class="memitem:a0a9e6b26c87591007057b9b1e067e3af" id="r_a0a9e6b26c87591007057b9b1e067e3af"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structInstanceGradingGPU.html">InstanceGradingGPU</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0a9e6b26c87591007057b9b1e067e3af">drawn_grading</a> = {}</td></tr>
+<tr class="memitem:a91ef77bf264b22e951466a395f1d3c0d" id="r_a91ef77bf264b22e951466a395f1d3c0d"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; <a class="el" href="structRegionOverrideGPU.html">RegionOverrideGPU</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a91ef77bf264b22e951466a395f1d3c0d">drawn_regions</a></td></tr>
 </table>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
 <a id="ae23dbc7687b3bde6d04dc308c2ed6b00" name="ae23dbc7687b3bde6d04dc308c2ed6b00"></a>
@@ -191,6 +199,34 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">bool GaussianSplatSceneDirector::InstanceRecord::dirty = true</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0a9e6b26c87591007057b9b1e067e3af" name="a0a9e6b26c87591007057b9b1e067e3af"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0a9e6b26c87591007057b9b1e067e3af">&#9670;&#160;</a></span>drawn_grading</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structInstanceGradingGPU.html">InstanceGradingGPU</a> GaussianSplatSceneDirector::InstanceRecord::drawn_grading = {}</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a91ef77bf264b22e951466a395f1d3c0d" name="a91ef77bf264b22e951466a395f1d3c0d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a91ef77bf264b22e951466a395f1d3c0d">&#9670;&#160;</a></span>drawn_regions</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">LocalVector&lt;<a class="el" href="structRegionOverrideGPU.html">RegionOverrideGPU</a>&gt; GaussianSplatSceneDirector::InstanceRecord::drawn_regions</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -457,6 +493,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">Transform3D GaussianSplatSceneDirector::InstanceRecord::transform</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ab24d77fa25bcafc19dc6050ecfe4b7e3" name="ab24d77fa25bcafc19dc6050ecfe4b7e3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab24d77fa25bcafc19dc6050ecfe4b7e3">&#9670;&#160;</a></span>unpublished</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatSceneDirector::InstanceRecord::unpublished = false</td>
         </tr>
       </table>
 </div><div class="memdoc">

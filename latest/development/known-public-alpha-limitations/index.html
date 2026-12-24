@@ -6240,12 +6240,22 @@ test project uses <code>1</code>. One CI case runs with a separate render thread
 <code>Render-Thread Dispatch Characterization</code> case in <code>tests/ci/run_baseline_qa.py</code>
 (<code>render_thread: "separate"</code>, in the self-hosted <code>baseline_qa.yml</code> lane). It drives
 <code>GaussianSplatRenderer</code> test hooks directly and creates no <code>GaussianSplatNode3D</code>. A nightly,
-non-blocking step runs the scene <code>Splat World Change</code> in this mode, with splat worlds and splat
-objects. No CI lane runs the starter template. The characterization case is judged by its
+non-blocking step runs three scenes with splat worlds, splat objects and effectors in this mode:
+<code>Splat World Change</code> and the two physics interpolation scenes. No CI lane runs the starter template. The characterization case is judged by its
 verdict markers, not its exit code, because its own comment records that shutdown in this
 mode is unstable.</p>
-<p>Moving splats can be drawn one frame ahead of the meshes beside them in this mode
-(<a href="https://github.com/klausi3D/godotGS/issues/1811">#1811</a>).</p>
+<p>The splats of a frame show the same instant as its meshes in this mode, too
+(<a href="https://github.com/klausi3D/godotGS/issues/1811">#1811</a>). These cases remain:</p>
+<ul>
+<li>When the last splat node that is in view is freed or leaves the tree, the splats can disappear one frame before the meshes
+  that go with it.</li>
+<li>What a script sets directly on a <code>GaussianSplatRenderer</code> instead of on a node can take effect one frame early, and so can a
+  project setting.</li>
+<li>A lamp can decide one frame early, by the new bounds of a splat node, whether it draws its shadow again.</li>
+<li>While a script edits the content of a <code>GaussianData</code>, a frame can show a part of the edit.</li>
+<li>A script that connects to <code>RenderingServer.frame_pre_draw</code> in a receiver of that signal and moves splats there is one frame
+  late the first time. <code>await</code> on the signal in a loop or in <code>_process()</code> is in step.</li>
+</ul>
 <p>The per-frame render-thread syncs that #1092 reported are fixed by #1094 (see
 <a href="#recently-resolved">Recently resolved</a>).</p>
 <h2 id="gaussiansplatworld3d">GaussianSplatWorld3D<a class="headerlink" href="#gaussiansplatworld3d" title="Permanent link">¶</a></h2>

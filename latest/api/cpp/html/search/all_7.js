@@ -310,8 +310,9 @@ var searchData=
   ['frustumcullparamsgpu_307',['FrustumCullParamsGPU',['../structFrustumCullParamsGPU.html',1,'']]],
   ['fti_5fupdate_5fservers_5fxform_308',['fti_update_servers_xform',['../classGaussianSplatNode3D.html#a57f03377f9dd66c42c4063839f1d141f',1,'GaussianSplatNode3D::fti_update_servers_xform()'],['../classGaussianSplatWorld3D.html#a06d305ad94444342111c00528fccda0f',1,'GaussianSplatWorld3D::fti_update_servers_xform()'],['../classSphereEffector3D.html#ad06bbe1b3c074a0906aafef5c52ac7f7',1,'SphereEffector3D::fti_update_servers_xform()']]],
   ['full_309',['FULL',['../namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2aba7de5bc6888294e5884b024a4c894f1',1,'gs_hlod_budget']]],
-  ['full_5freason_310',['full_reason',['../structgs__world__writer_1_1V4Report.html#a007d2a21dc5c263368ae00c7e94791ea',1,'gs_world_writer::V4Report']]],
-  ['full_5frebuild_311',['FULL_REBUILD',['../namespacegs__hlod__bundle.html#aad55d73c0176cdecd261f962d09e0bd1aeb53875742efdfa97535090442db6799',1,'gs_hlod_bundle']]],
-  ['full_5fupdate_312',['full_update',['../structStreamingGlobalAtlasRegistry_1_1ChunkMetaUploadPlan.html#a399c254ae0ca9b33e51fb23039f0ac08',1,'StreamingGlobalAtlasRegistry::ChunkMetaUploadPlan']]],
-  ['funded_5frecords_313',['funded_records',['../structgs__hlod__runtime_1_1CutHistory_1_1Result.html#afad5baa62ad79d59e5691d2332429fd0',1,'gs_hlod_runtime::CutHistory::Result::funded_records'],['../structgs__hlod__runtime_1_1ViewSet_1_1ViewResult.html#a8c0c816bec72babae5ff2afe61fa44da',1,'gs_hlod_runtime::ViewSet::ViewResult::funded_records']]]
+  ['full_5ffidelity_310',['full_fidelity',['../structGaussianSplatSceneDirector_1_1AssetRecord.html#ab5e2df7d55d4983ebc3d701f70437f48',1,'GaussianSplatSceneDirector::AssetRecord']]],
+  ['full_5freason_311',['full_reason',['../structgs__world__writer_1_1V4Report.html#a007d2a21dc5c263368ae00c7e94791ea',1,'gs_world_writer::V4Report']]],
+  ['full_5frebuild_312',['FULL_REBUILD',['../namespacegs__hlod__bundle.html#aad55d73c0176cdecd261f962d09e0bd1aeb53875742efdfa97535090442db6799',1,'gs_hlod_bundle']]],
+  ['full_5fupdate_313',['full_update',['../structStreamingGlobalAtlasRegistry_1_1ChunkMetaUploadPlan.html#a399c254ae0ca9b33e51fb23039f0ac08',1,'StreamingGlobalAtlasRegistry::ChunkMetaUploadPlan']]],
+  ['funded_5frecords_314',['funded_records',['../structgs__hlod__runtime_1_1CutHistory_1_1Result.html#afad5baa62ad79d59e5691d2332429fd0',1,'gs_hlod_runtime::CutHistory::Result::funded_records'],['../structgs__hlod__runtime_1_1ViewSet_1_1ViewResult.html#a8c0c816bec72babae5ff2afe61fa44da',1,'gs_hlod_runtime::ViewSet::ViewResult::funded_records']]]
 ];

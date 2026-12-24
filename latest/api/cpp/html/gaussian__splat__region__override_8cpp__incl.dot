@@ -117,4 +117,5 @@ digraph "gaussian_splat_region_override.cpp"
   Node37 -> Node13 [id="edge71_Node000037_Node000013",color="steelblue1",style="solid",tooltip=" "];
   Node1 -> Node41 [id="edge72_Node000001_Node000041",color="steelblue1",style="solid",tooltip=" "];
   Node41 [id="Node000041",label="core/object/class_db.h",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
+  Node1 -> Node28 [id="edge73_Node000001_Node000028",color="steelblue1",style="solid",tooltip=" "];
 }

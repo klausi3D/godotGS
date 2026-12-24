@@ -123,6 +123,12 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a138af9ba1ffcd111ab98ff05bc40e5c6" id="r_a138af9ba1ffcd111ab98ff05bc40e5c6"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a138af9ba1ffcd111ab98ff05bc40e5c6">assets_empty</a> () const</td></tr>
 <tr class="memitem:a072a54c78a06593f30cb518f87aba14c" id="r_a072a54c78a06593f30cb518f87aba14c"><td class="memItemLeft" align="right" valign="top">const HashMap&lt; uint64_t, <a class="el" href="structGaussianSplatSceneDirector_1_1AssetRecord.html">AssetRecord</a> &gt; &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a072a54c78a06593f30cb518f87aba14c">assets</a> () const</td></tr>
 <tr class="memitem:a36b48f90d1f2e2358ff1cc78c8967922" id="r_a36b48f90d1f2e2358ff1cc78c8967922"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a36b48f90d1f2e2358ff1cc78c8967922">clear</a> ()</td></tr>
+<tr class="memitem:ab5869781e60d77af796a3ef43f39dcb4" id="r_ab5869781e60d77af796a3ef43f39dcb4"><td class="memTemplParams" colspan="2">template&lt;typename F&gt; </td></tr>
+<tr class="memitem:ab5869781e60d77af796a3ef43f39dcb4 template"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab5869781e60d77af796a3ef43f39dcb4">publish_to</a> (<a class="el" href="classGaussianSplatSceneDirector_1_1InstanceStore.html">InstanceStore</a> &amp;r_drawn, const F &amp;p_freeze)</td></tr>
+<tr class="memitem:ad94e6facc1f6378cd12acc5861c0ad51" id="r_ad94e6facc1f6378cd12acc5861c0ad51"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad94e6facc1f6378cd12acc5861c0ad51">note_all</a> ()</td></tr>
+<tr class="memitem:ad7da11f50676ea49b233423316afbaf8" id="r_ad7da11f50676ea49b233423316afbaf8"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad7da11f50676ea49b233423316afbaf8">has_drawn_state</a> () const</td></tr>
+<tr class="memitem:a7039c14ed48384cd480f876abc1ae709" id="r_a7039c14ed48384cd480f876abc1ae709"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7039c14ed48384cd480f876abc1ae709">get_changes_noted</a> () const</td></tr>
+<tr class="memitem:a5f52d524945edc1d73bc35fe3ff009bd" id="r_a5f52d524945edc1d73bc35fe3ff009bd"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5f52d524945edc1d73bc35fe3ff009bd">get_records_published</a> () const</td></tr>
 </table>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
 <a id="acae0f00a4c625acb5a3af9d9a1628dfc" name="acae0f00a4c625acb5a3af9d9a1628dfc"></a>
@@ -468,6 +474,56 @@ Public Member Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="a7039c14ed48384cd480f876abc1ae709" name="a7039c14ed48384cd480f876abc1ae709"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7039c14ed48384cd480f876abc1ae709">&#9670;&#160;</a></span>get_changes_noted()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t GaussianSplatSceneDirector::InstanceStore::get_changes_noted </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a5f52d524945edc1d73bc35fe3ff009bd" name="a5f52d524945edc1d73bc35fe3ff009bd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5f52d524945edc1d73bc35fe3ff009bd">&#9670;&#160;</a></span>get_records_published()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianSplatSceneDirector::InstanceStore::get_records_published </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="afc3799ee332e4564afd8052dca83159d" name="afc3799ee332e4564afd8052dca83159d"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#afc3799ee332e4564afd8052dca83159d">&#9670;&#160;</a></span>has_asset()</h2>
 
@@ -481,6 +537,31 @@ Public Member Functions</h2></td></tr>
           <td class="memname">bool GaussianSplatSceneDirector::InstanceStore::has_asset </td>
           <td>(</td>
           <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_asset_id</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ad7da11f50676ea49b233423316afbaf8" name="ad7da11f50676ea49b233423316afbaf8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad7da11f50676ea49b233423316afbaf8">&#9670;&#160;</a></span>has_drawn_state()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatSceneDirector::InstanceStore::has_drawn_state </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td> const</td>
         </tr>
       </table>
@@ -607,6 +688,62 @@ Public Member Functions</h2></td></tr>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ad94e6facc1f6378cd12acc5861c0ad51" name="ad94e6facc1f6378cd12acc5861c0ad51"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad94e6facc1f6378cd12acc5861c0ad51">&#9670;&#160;</a></span>note_all()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatSceneDirector::InstanceStore::note_all </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ab5869781e60d77af796a3ef43f39dcb4" name="ab5869781e60d77af796a3ef43f39dcb4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab5869781e60d77af796a3ef43f39dcb4">&#9670;&#160;</a></span>publish_to()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename F&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatSceneDirector::InstanceStore::publish_to </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="classGaussianSplatSceneDirector_1_1InstanceStore.html">InstanceStore</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_drawn</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const F &amp;</td>          <td class="paramname"><span class="paramname"><em>p_freeze</em></span>&#160;)</td>
         </tr>
       </table>
   </td>

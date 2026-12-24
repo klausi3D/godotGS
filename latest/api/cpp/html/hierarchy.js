@@ -234,6 +234,7 @@ var hierarchy =
     [ "GaussianSplatRayWorldCache", "classGaussianSplatRayWorldCache.html", null ],
     [ "GaussianSplatRenderInstance", "classGaussianSplatRenderInstance.html", null ],
     [ "GaussianSplatSettingsManager", "classGaussianSplatSettingsManager.html", null ],
+    [ "GaussianSplatSlotShadow", "classGaussianSplatSlotShadow.html", null ],
     [ "GaussianSplatting::GaussianSplatStreamingConfig", "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html", null ],
     [ "GaussianSplatWorldSubmissionContract", "structGaussianSplatWorldSubmissionContract.html", null ],
     [ "GaussianSplatWorldSubmissionRuntimeStateSnapshot", "structGaussianSplatWorldSubmissionRuntimeStateSnapshot.html", null ],

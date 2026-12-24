@@ -8,6 +8,9 @@ var classGaussianSplatSceneDirector_1_1SphereEffectorStore =
     [ "generation", "classGaussianSplatSceneDirector_1_1SphereEffectorStore.html#a5f591a09f2a164051d5b7e7aaf801b13", null ],
     [ "has_effector", "classGaussianSplatSceneDirector_1_1SphereEffectorStore.html#a9819f1e98b8760bd7541168aab4b2279", null ],
     [ "is_empty", "classGaussianSplatSceneDirector_1_1SphereEffectorStore.html#a67ae5036be09a434fb43239d9665915d", null ],
+    [ "note_all", "classGaussianSplatSceneDirector_1_1SphereEffectorStore.html#a6e6ea403987300bed0cdae1cd6ed40d5", null ],
+    [ "publish_to", "classGaussianSplatSceneDirector_1_1SphereEffectorStore.html#aed7abfd82535eb61568c338ef50db311", null ],
     [ "records", "classGaussianSplatSceneDirector_1_1SphereEffectorStore.html#a165fd6934cde9f4c184a33e82dc430cf", null ],
+    [ "refresh_scope_roots", "classGaussianSplatSceneDirector_1_1SphereEffectorStore.html#a0e94537f6ff531ded8670ba51fb823a9", null ],
     [ "remove", "classGaussianSplatSceneDirector_1_1SphereEffectorStore.html#ab776419d13882a519161df7f766be509", null ]
 ];

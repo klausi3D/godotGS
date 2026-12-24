@@ -177,4 +177,5 @@ digraph "scene_director_lod_cache.h"
   Node72 [id="Node000072",label="scene_director_instance\l_store.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$scene__director__instance__store_8h.html",tooltip=" "];
   Node72 -> Node2 [id="edge122_Node000072_Node000002",color="steelblue1",style="solid",tooltip=" "];
   Node72 -> Node32 [id="edge123_Node000072_Node000032",color="steelblue1",style="solid",tooltip=" "];
+  Node72 -> Node3 [id="edge124_Node000072_Node000003",color="steelblue1",style="solid",tooltip=" "];
 }

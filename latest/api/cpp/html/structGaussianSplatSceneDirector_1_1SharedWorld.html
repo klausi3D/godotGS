@@ -112,6 +112,11 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:ae3b0f69ab2bbcf90b6c058301a702bde" id="r_ae3b0f69ab2bbcf90b6c058301a702bde"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classGaussianSplatSceneDirector_1_1SubmissionStore.html">SubmissionStore</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae3b0f69ab2bbcf90b6c058301a702bde">submission_store</a></td></tr>
 <tr class="memitem:a220b067da690685fc863af02c7c87c76" id="r_a220b067da690685fc863af02c7c87c76"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatSceneDirector_1_1SharedWorld_1_1DeformationVisibilityCache.html">DeformationVisibilityCache</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a220b067da690685fc863af02c7c87c76">deformation_visibility_cache</a></td></tr>
 <tr class="memitem:a5e68a614ab40fc01a3cdc907ec479106" id="r_a5e68a614ab40fc01a3cdc907ec479106"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classGaussianSplatSceneDirector_1_1LODCacheOwner.html">LODCacheOwner</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5e68a614ab40fc01a3cdc907ec479106">lod_cache_owner</a></td></tr>
+<tr class="memitem:af0eb09e8e1baf730ce6a0a7c0f0ade56" id="r_af0eb09e8e1baf730ce6a0a7c0f0ade56"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af0eb09e8e1baf730ce6a0a7c0f0ade56">drawn</a> = false</td></tr>
+<tr class="memitem:a2f5cf0ba8b9656c334cb7eb15fa9c435" id="r_a2f5cf0ba8b9656c334cb7eb15fa9c435"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2f5cf0ba8b9656c334cb7eb15fa9c435">drawn_for</a> = nullptr</td></tr>
+<tr class="memitem:a675b7fdef6bf5b00cd0d7725f3a1ec97" id="r_a675b7fdef6bf5b00cd0d7725f3a1ec97"><td class="memItemLeft" align="right" valign="top">ObjectID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a675b7fdef6bf5b00cd0d7725f3a1ec97">drawn_for_id</a></td></tr>
+<tr class="memitem:a7def650296de5fdbc12683cfc63fb035" id="r_a7def650296de5fdbc12683cfc63fb035"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structInstanceGradingGPU.html">InstanceGradingGPU</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7def650296de5fdbc12683cfc63fb035">drawn_default_grading</a> = {}</td></tr>
+<tr class="memitem:a199af9103820b298273d65087356c906" id="r_a199af9103820b298273d65087356c906"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; <a class="el" href="structRegionOverrideGPU.html">RegionOverrideGPU</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a199af9103820b298273d65087356c906">drawn_world_regions</a></td></tr>
 </table>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
 <a id="a220b067da690685fc863af02c7c87c76" name="a220b067da690685fc863af02c7c87c76"></a>
@@ -132,6 +137,76 @@ Public Attributes</h2></td></tr>
 <span class="mlabels"><span class="mlabel mutable">mutable</span></span>  </td>
   </tr>
 </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="af0eb09e8e1baf730ce6a0a7c0f0ade56" name="af0eb09e8e1baf730ce6a0a7c0f0ade56"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af0eb09e8e1baf730ce6a0a7c0f0ade56">&#9670;&#160;</a></span>drawn</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatSceneDirector::SharedWorld::drawn = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a7def650296de5fdbc12683cfc63fb035" name="a7def650296de5fdbc12683cfc63fb035"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7def650296de5fdbc12683cfc63fb035">&#9670;&#160;</a></span>drawn_default_grading</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structInstanceGradingGPU.html">InstanceGradingGPU</a> GaussianSplatSceneDirector::SharedWorld::drawn_default_grading = {}</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a2f5cf0ba8b9656c334cb7eb15fa9c435" name="a2f5cf0ba8b9656c334cb7eb15fa9c435"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2f5cf0ba8b9656c334cb7eb15fa9c435">&#9670;&#160;</a></span>drawn_for</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a>* GaussianSplatSceneDirector::SharedWorld::drawn_for = nullptr</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a675b7fdef6bf5b00cd0d7725f3a1ec97" name="a675b7fdef6bf5b00cd0d7725f3a1ec97"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a675b7fdef6bf5b00cd0d7725f3a1ec97">&#9670;&#160;</a></span>drawn_for_id</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">ObjectID GaussianSplatSceneDirector::SharedWorld::drawn_for_id</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a199af9103820b298273d65087356c906" name="a199af9103820b298273d65087356c906"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a199af9103820b298273d65087356c906">&#9670;&#160;</a></span>drawn_world_regions</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">LocalVector&lt;<a class="el" href="structRegionOverrideGPU.html">RegionOverrideGPU</a>&gt; GaussianSplatSceneDirector::SharedWorld::drawn_world_regions</td>
+        </tr>
+      </table>
 </div><div class="memdoc">
 
 </div>

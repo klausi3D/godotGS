@@ -90,7 +90,7 @@ var searchData=
   ['infos_87',['infos',['../structOutputCompositor_1_1FramebufferValidationCacheEntry.html#a169115204dd51be0c50c1c07e4ffd845',1,'OutputCompositor::FramebufferValidationCacheEntry']]],
   ['ingest_88',['ingest',['../classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html#a21c2e2c7ee48094b3a9893c29b23a2ff',1,'GaussianSplatting::GpuPassTiming::PassTimingAccumulator']]],
   ['inherit_89',['INHERIT',['../namespacegs__logger.html#a5c03689bd70ca7bcaf021800181480edace138ec8d8aadff7e1db3c13b62c3d16',1,'gs_logger']]],
-  ['init_90',['init',['../classHlodNodeStreamer.html#a2fc9f72111f4cd0b5707cd92d8a7e8ca',1,'HlodNodeStreamer']]],
+  ['init_90',['init',['../classGaussianSplatSlotShadow.html#ac16c9a068e9a86c75ffb70208a9390fc',1,'GaussianSplatSlotShadow::init()'],['../classHlodNodeStreamer.html#a2fc9f72111f4cd0b5707cd92d8a7e8ca',1,'HlodNodeStreamer::init()']]],
   ['init_5ffailed_91',['init_failed',['../structGaussianRenderFacadeState_1_1TileRendererState.html#a2397a5bacd5c869fb22472349ae74678',1,'GaussianRenderFacadeState::TileRendererState']]],
   ['init_5finvalid_5fframes_92',['init_invalid_frames',['../structGaussianStreamingTypes_1_1DiagnosticsState.html#a4f149936a769c6656d40d03f11bb9c4f',1,'GaussianStreamingTypes::DiagnosticsState']]],
   ['init_5fwith_5fpage_5fstore_93',['init_with_page_store',['../classHlodNodeStreamer.html#a7560de27a539ddabf710ea8d82ba9f59',1,'HlodNodeStreamer']]],

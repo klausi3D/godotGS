@@ -209,7 +209,7 @@ var searchData=
   ['enter_5fhlod_5froute_5fsort_5fmode_206',['enter_hlod_route_sort_mode',['../classTileRenderer.html#a3b7fb2c44cc43fe8e817842945611001',1,'TileRenderer']]],
   ['entered_207',['entered',['../structgs__shadow__caster_1_1RowSyncSnapshot.html#ac4ab5f218810297a78f7e5791eb281bf',1,'gs_shadow_caster::RowSyncSnapshot']]],
   ['entered_5frows_208',['entered_rows',['../namespacegs__shadow__caster.html#acbe9c384f888f2616c6e8a99b4419e82',1,'gs_shadow_caster']]],
-  ['entries_209',['entries',['../structgs__hlod_1_1MergeScratch.html#ae100eb7562cd7e342b9465466f2497a1',1,'gs_hlod::MergeScratch']]],
+  ['entries_209',['entries',['../structgs__hlod_1_1MergeScratch.html#ae100eb7562cd7e342b9465466f2497a1',1,'gs_hlod::MergeScratch::entries'],['../structGaussianSplatSceneDirector_1_1RegionOverrideSource.html#ab610f60fc6a161304bf6eef957e109c4',1,'GaussianSplatSceneDirector::RegionOverrideSource::entries']]],
   ['entry_210',['Entry',['../structgs__retired__settings_1_1Entry.html',1,'gs_retired_settings']]],
   ['entry_5frenderer_5fframe_211',['entry_renderer_frame',['../structgs__shadow__caster_1_1RowSyncSnapshot.html#a2d9cba159f218650817b0371b1b99157',1,'gs_shadow_caster::RowSyncSnapshot']]],
   ['epoch_212',['epoch',['../structGaussianSplatRayWorldCache_1_1Source.html#ae62106a30c1077324c61a6e8b15b335a',1,'GaussianSplatRayWorldCache::Source::epoch'],['../structHlodViewIdentity.html#a515150872e5a6c56125e3c88e925bbc3',1,'HlodViewIdentity::epoch']]],

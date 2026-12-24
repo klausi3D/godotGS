@@ -225,6 +225,9 @@ Static Public Member Functions</h2></td></tr>
 <tr class="memitem:af7e27cdbafed514de8fcb9dd2cbb5e1e" id="r_af7e27cdbafed514de8fcb9dd2cbb5e1e"><td class="memItemLeft" align="right" valign="top">static double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af7e27cdbafed514de8fcb9dd2cbb5e1e">deformation_visibility_margin_for_renderer</a> (const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer, const <a class="el" href="structInstanceDataGPU.html">InstanceDataGPU</a> &amp;p_fallback_row)</td></tr>
 <tr class="memitem:abccb8d9a41df632327001046e5bfb205" id="r_abccb8d9a41df632327001046e5bfb205"><td class="memItemLeft" align="right" valign="top">static uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abccb8d9a41df632327001046e5bfb205">get_renderer_contract_lock_violation_count</a> ()</td></tr>
 <tr class="memitem:a721f04ba8b16c77dc4af18baa0625f29" id="r_a721f04ba8b16c77dc4af18baa0625f29"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a721f04ba8b16c77dc4af18baa0625f29">reset_renderer_contract_lock_violation_count</a> ()</td></tr>
+<tr class="memitem:ad0a845c1906b80590deae2dba69d86f9" id="r_ad0a845c1906b80590deae2dba69d86f9"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad0a845c1906b80590deae2dba69d86f9">rest_render_thread</a> ()</td></tr>
+<tr class="memitem:a6a09e13754a32cc5fc63e0907bf02125" id="r_a6a09e13754a32cc5fc63e0907bf02125"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6a09e13754a32cc5fc63e0907bf02125">keep_publication_last</a> ()</td></tr>
+<tr class="memitem:a222bc7518275dfbe02f319807efc3600" id="r_a222bc7518275dfbe02f319807efc3600"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a222bc7518275dfbe02f319807efc3600">on_scene_processed</a> ()</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pro-static-methods" class="groupheader"><a id="pro-static-methods" name="pro-static-methods"></a>
 Static Protected Member Functions</h2></td></tr>
@@ -1322,6 +1325,31 @@ Static Protected Member Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="a6a09e13754a32cc5fc63e0907bf02125" name="a6a09e13754a32cc5fc63e0907bf02125"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6a09e13754a32cc5fc63e0907bf02125">&#9670;&#160;</a></span>keep_publication_last()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatSceneDirector::keep_publication_last </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a9b92e496f0329b5fc43add1ba4d4e5a8" name="a9b92e496f0329b5fc43add1ba4d4e5a8"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a9b92e496f0329b5fc43add1ba4d4e5a8">&#9670;&#160;</a></span>notify_renderer_debug_hud_sources_changed()</h2>
 
@@ -1335,6 +1363,31 @@ Static Protected Member Functions</h2></td></tr>
           <td class="memname">void GaussianSplatSceneDirector::notify_renderer_debug_hud_sources_changed </td>
           <td>(</td>
           <td class="paramtype"><a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *</td>          <td class="paramname"><span class="paramname"><em>p_renderer</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a222bc7518275dfbe02f319807efc3600" name="a222bc7518275dfbe02f319807efc3600"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a222bc7518275dfbe02f319807efc3600">&#9670;&#160;</a></span>on_scene_processed()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatSceneDirector::on_scene_processed </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
@@ -1746,6 +1799,31 @@ Static Protected Member Functions</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">void GaussianSplatSceneDirector::reset_renderer_contract_lock_violation_count </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ad0a845c1906b80590deae2dba69d86f9" name="ad0a845c1906b80590deae2dba69d86f9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad0a845c1906b80590deae2dba69d86f9">&#9670;&#160;</a></span>rest_render_thread()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatSceneDirector::rest_render_thread </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td></td>

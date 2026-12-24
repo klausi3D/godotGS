@@ -67,7 +67,7 @@ var searchData=
   ['serialize_5frecords_64',['serialize_records',['../namespaceStreamingChunkBakeIO.html#ac3cd9450bf585c09d79b89cef1a809f0',1,'StreamingChunkBakeIO']]],
   ['serialize_5ftexture_5ftrace_65',['serialize_texture_trace',['../classRenderDiagnosticsOrchestrator.html#a806722b11ef24aa67dadf97176e15bf7',1,'RenderDiagnosticsOrchestrator']]],
   ['serializepackedgaussians_66',['serializePackedGaussians',['../namespacespz.html#a548b59d78a6ec7627a21f807d6577211',1,'spz']]],
-  ['set_67',['set',['../classGaussianSplatDrawnPose.html#aa82ab872572a2474649550cae87f33dc',1,'GaussianSplatDrawnPose::set()'],['../structGaussianSplatting_1_1BufferOwnership.html#add8c0b8b5f80b10f4880f4b5e690bc90',1,'GaussianSplatting::BufferOwnership::set()']]],
+  ['set_67',['set',['../classGaussianSplatDrawnPose.html#aa82ab872572a2474649550cae87f33dc',1,'GaussianSplatDrawnPose::set()'],['../classGaussianSplatSlotShadow.html#aeedb11e7b317cae061dc18ead1cb5c88',1,'GaussianSplatSlotShadow::set()'],['../structGaussianSplatting_1_1BufferOwnership.html#add8c0b8b5f80b10f4880f4b5e690bc90',1,'GaussianSplatting::BufferOwnership::set()']]],
   ['set_5f2d_5fmode_68',['set_2d_mode',['../classGaussianData.html#ac6bf5c6cbe3ea4fdbc8dfa70709ed0d6',1,'GaussianData']]],
   ['set_5factive_5fviewport_5fformat_69',['set_active_viewport_format',['../classGaussianSplatRenderer.html#ae772e2b9836c5bfc23917e39720975f4',1,'GaussianSplatRenderer']]],
   ['set_5fadaptive_5fsettings_70',['set_adaptive_settings',['../classTileRenderer.html#a8ce4a3b982148378bfbeb1eab794cc76',1,'TileRenderer']]],

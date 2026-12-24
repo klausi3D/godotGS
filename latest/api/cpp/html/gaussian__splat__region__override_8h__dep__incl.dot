@@ -100,4 +100,5 @@ digraph "gaussian_splat_region_override.h"
   Node36 -> Node13 [id="edge58_Node000036_Node000013",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node36 -> Node7 [id="edge59_Node000036_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node1 -> Node7 [id="edge60_Node000001_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node29 [id="edge61_Node000001_Node000029",dir="back",color="steelblue1",style="solid",tooltip=" "];
 }
