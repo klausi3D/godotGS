@@ -384,7 +384,7 @@ $moduleTestsCoveredBy = "baseline_qa.yml cpu-tests, lane sets rest and bakes (Gi
 $runtimeScripts = @(
     @{ name = "runtime_interactive_state"; script = "tests/runtime/test_interactive_state.gd" },
     @{ name = "runtime_engine_capabilities"; script = "tests/runtime/test_engine_capabilities.gd" },
-    @{ name = "runtime_gpu_streaming_stress"; script = "tests/runtime/test_gpu_streaming_stress.gd" },
+    @{ name = "runtime_hlod_streaming_stress"; script = "tests/runtime/test_hlod_streaming_stress.gd" },
     @{ name = "runtime_world_streaming_gate"; script = "tests/runtime/test_world_streaming_gate.gd" }
 )
 
@@ -607,8 +607,8 @@ $streamingBudgetMetrics = $null
 $streamingBudgetBaselineTier = ""
 $streamingBudgetBaselinePassed = $false
 $streamingBudgetTiers = @()
-if ($runtimeMetrics.Contains("runtime_gpu_streaming_stress")) {
-    $streamingBudgetMetrics = $runtimeMetrics["runtime_gpu_streaming_stress"]
+if ($runtimeMetrics.Contains("runtime_hlod_streaming_stress")) {
+    $streamingBudgetMetrics = $runtimeMetrics["runtime_hlod_streaming_stress"]
 }
 if ($null -ne $streamingBudgetMetrics) {
     $baselineTier = Get-ObjectPropertyValue -Object $streamingBudgetMetrics -Name "baseline_tier"
@@ -644,7 +644,7 @@ if ($null -ne $qaSummary -and $null -ne $qaSummary.results) {
 $issue897Ready = (
     (Test-ResultPassed -Results $results -Name "runtime_interactive_state") -and
     (Test-ResultPassed -Results $results -Name "runtime_engine_capabilities") -and
-    (Test-ResultPassed -Results $results -Name "runtime_gpu_streaming_stress") -and
+    (Test-ResultPassed -Results $results -Name "runtime_hlod_streaming_stress") -and
     (Test-ResultPassed -Results $results -Name "runtime_world_streaming_gate") -and
     ($runtimeHeadlessHits.Count -eq 0)
 )
@@ -655,14 +655,14 @@ $issue900Ready = (
     ($loopLeakHits.Count -eq 0)
 )
 
-$gpuStreamingRecord = Get-ResultByName -Results $results -Name "runtime_gpu_streaming_stress"
+$gpuStreamingRecord = Get-ResultByName -Results $results -Name "runtime_hlod_streaming_stress"
 $gpuStreamingExitText = "MISSING"
 if ($null -ne $gpuStreamingRecord) {
     $gpuStreamingExitText = [string]$gpuStreamingRecord.exit_code
 }
 
 $issue943Ready = (
-    (Test-ResultPassed -Results $results -Name "runtime_gpu_streaming_stress") -and
+    (Test-ResultPassed -Results $results -Name "runtime_hlod_streaming_stress") -and
     ($streamingBudgetTierCount -gt 0) -and
     $streamingBudgetBaselinePassed
 )
@@ -830,7 +830,7 @@ $issue897Lines += @(
     "",
     "- " + (Mark-Check (Test-ResultPassed -Results $results -Name "runtime_interactive_state")) + " test_interactive_state.gd passed.",
     "- " + (Mark-Check (Test-ResultPassed -Results $results -Name "runtime_engine_capabilities")) + " test_engine_capabilities.gd passed.",
-    "- " + (Mark-Check (Test-ResultPassed -Results $results -Name "runtime_gpu_streaming_stress")) + " test_gpu_streaming_stress.gd passed.",
+    "- " + (Mark-Check (Test-ResultPassed -Results $results -Name "runtime_hlod_streaming_stress")) + " test_hlod_streaming_stress.gd passed.",
     "- " + (Mark-Check (Test-ResultPassed -Results $results -Name "runtime_world_streaming_gate")) + " test_world_streaming_gate.gd passed.",
     "- " + (Mark-Check ($runtimeHeadlessHits.Count -eq 0)) + " No [RUNTIME_SKIP] markers in runtime logs.",
     "",
@@ -850,15 +850,14 @@ if ($runtimeMetrics.Contains("runtime_world_streaming_gate")) {
         "",
         "## World Streaming Metrics",
         "",
-        "- monitor_ready_seen: " + [string]$worldMetrics.monitor_ready_seen,
-        "- total_chunks_max: " + [string]$worldMetrics.total_chunks_max,
-        "- loaded_chunks_max: " + [string]$worldMetrics.loaded_chunks_max,
-        "- visible_chunks_max: " + [string]$worldMetrics.visible_chunks_max,
-        "- streaming_visible_count_max: " + [string]$worldMetrics.streaming_visible_count_max,
-        "- renderer_visible_splats_max: " + [string]$worldMetrics.renderer_visible_splats_max,
-        "- renderer_data_source: " + [string]$worldMetrics.renderer_data_source,
-        "- streaming_diagnostics_category: " + [string]$worldMetrics.streaming_diagnostics_category,
-        "- streaming_diagnostics_reason: " + [string]$worldMetrics.streaming_diagnostics_reason
+        "- frames: " + [string](Get-ObjectPropertyValue -Object $worldMetrics -Name "frames" -Default "not reported"),
+        "- dark_frames: " + [string](Get-ObjectPropertyValue -Object $worldMetrics -Name "dark_frames" -Default "not reported"),
+        "- pages_capacity: " + [string](Get-ObjectPropertyValue -Object $worldMetrics -Name "pages_capacity" -Default "not reported"),
+        "- evicted_total: " + [string](Get-ObjectPropertyValue -Object $worldMetrics -Name "evicted_total" -Default "not reported"),
+        "- payload_reads_total: " + [string](Get-ObjectPropertyValue -Object $worldMetrics -Name "payload_reads_total" -Default "not reported"),
+        "- return_differing_pixels: " + [string](Get-ObjectPropertyValue -Object $worldMetrics -Name "return_differing_pixels" -Default "not reported"),
+        "- renderer_visible_splats_max: " + [string](Get-ObjectPropertyValue -Object $worldMetrics -Name "renderer_visible_splats_max" -Default "not reported"),
+        "- renderer_data_source: " + [string](Get-ObjectPropertyValue -Object $worldMetrics -Name "renderer_data_source" -Default "not reported")
     )
 }
 
@@ -972,7 +971,7 @@ $issue943Lines += @(
     "",
     "## Acceptance Checks",
     "",
-    "- " + (Mark-Check (Test-ResultPassed -Results $results -Name "runtime_gpu_streaming_stress")) + " runtime_gpu_streaming_stress script passed.",
+    "- " + (Mark-Check (Test-ResultPassed -Results $results -Name "runtime_hlod_streaming_stress")) + " runtime_hlod_streaming_stress script passed.",
     "- " + (Mark-Check ($streamingBudgetTierCount -gt 0)) + " Streaming tier metrics emitted.",
     "- " + (Mark-Check $streamingBudgetBaselinePassed) + " Baseline tier budget passed.",
     "",

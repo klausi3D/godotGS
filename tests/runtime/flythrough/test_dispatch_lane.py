@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import ast
 import copy
+import functools
+import gzip
 import io
 import hashlib
 import json
@@ -42,7 +44,9 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
 
 import dispatch_lane as lane  # noqa: E402
+import flythrough_controls  # noqa: E402
 import lane_watchdog as watchdog  # noqa: E402
+import open_world_proof  # noqa: E402
 import run_probe as rp  # noqa: E402
 import world_cache as wc  # noqa: E402
 
@@ -1659,7 +1663,8 @@ class WorkflowContract(unittest.TestCase):
         uploads = [i for i, s in enumerate(self.steps) if s.get("uses", "").startswith("actions/upload-artifact")]
         cleanup = self.index_of("cleanup")
         for index in (postflight, summarize, *uploads, cleanup):
-            expected = "${{ always() && inputs.mode != 'flythrough_hlod' }}" if index == summarize else "always()"
+            expected = ("${{ always() && inputs.mode != 'flythrough_hlod' && github.event_name != 'schedule' }}"
+                        if index == summarize else "always()")
             self.assertEqual(self.steps[index].get("if"), expected)
         self.assertIn("tests/ci/runner_gpu_contention.py postflight", self.steps[postflight]["run"])
         self.assertIn('--contention-outcome "${{ steps.postflight.outcome }}"', self.steps[summarize]["run"])
@@ -2882,32 +2887,41 @@ class HlodChunkPin(_CacheCase):
 
 
 class HlodWorkflow(D25AutoTreeWorkflow):
-    def test_chunk_schedule_step_selection_matches_base(self):
-        base = subprocess.check_output(["git", "show", "9faecfb155a:.github/workflows/beyond_vram_flythrough.yml"],
-                                       cwd=ROOT, text=True)
-
-        # The runner disk hygiene steps (job TMPDIR, stale sweep, disk preflight; TMPDIR
-        # removal under always()) were added to every self-hosted Linux job after this
-        # base; they touch no lane step. Exactly the two exact commands are set aside,
-        # and asserted present, so the chunk-route selection is still compared whole.
+    def selected(self, text, *, mode, event):
+        """The fly-through job's steps that run for this trigger, without the runner disk hygiene steps."""
+        # Those (job TMPDIR, stale sweep, disk preflight; TMPDIR removal under always()) were added to every
+        # self-hosted Linux job after the base below; they touch no lane step.
         hygiene = {"python3 tests/ci/runner_disk_hygiene.py start",
                    "python3 tests/ci/runner_disk_hygiene.py finish"}
+        result = []
+        for step in _steps(_job_block(text, "flythrough")):
+            if step.get("run") in hygiene:
+                continue
+            condition = step.get("if", "true")
+            condition = re.sub(r"steps\.[a-z_]+\.outcome", "'success'", condition)
+            condition = condition.replace("always()", "true").replace("inputs.controls_only", "false")
+            if self.enabled(condition, mode=mode, event=event, schedule=LANE_CRON if event == "schedule" else ""):
+                result.append((step.get("name"), step.get("run"), step.get("uses")))
+        return result
+
+    def test_a_chunk_dispatch_selects_the_steps_of_the_base(self):
+        base = subprocess.check_output(["git", "show", "9faecfb155a:.github/workflows/beyond_vram_flythrough.yml"],
+                                       cwd=ROOT, text=True)
         present = {step.get("run") for step in _steps(_job_block(self.text, "flythrough"))}
-        self.assertTrue(hygiene <= present, "the flythrough job lost a runner disk hygiene step")
+        self.assertTrue({"python3 tests/ci/runner_disk_hygiene.py start",
+                         "python3 tests/ci/runner_disk_hygiene.py finish"} <= present,
+                        "the flythrough job lost a runner disk hygiene step")
+        self.assertEqual(self.selected(self.text, mode="flythrough", event="workflow_dispatch"),
+                         self.selected(base, mode="flythrough", event="workflow_dispatch"))
 
-        def selected(text):
-            result = []
-            for step in _steps(_job_block(text, "flythrough")):
-                if step.get("run") in hygiene:
-                    continue
-                condition = step.get("if", "true")
-                condition = re.sub(r"steps\.[a-z_]+\.outcome", "'success'", condition)
-                condition = condition.replace("always()", "true").replace("inputs.controls_only", "false")
-                if self.enabled(condition, mode="", event="schedule", schedule="0 3 * * 6"):
-                    result.append((step.get("name"), step.get("run"), step.get("uses")))
-            return result
-
-        self.assertEqual(selected(self.text), selected(base))
+    def test_the_schedule_flies_the_hlod_arm(self):
+        weekly = self.selected(self.text, mode="", event="schedule")
+        self.assertEqual(weekly, self.selected(self.text, mode="flythrough_hlod", event="workflow_dispatch"))
+        runs = "".join(run or "" for _, run, _ in weekly)
+        for needle in ("--publish-hlod-worlds", "probe --tier A --arm hlod", "dispatch_lane.py controls --admission-id", "--mode hlod"):
+            self.assertEqual(runs.count(needle), 1, needle)
+        for chunk_only in ("dispatch_lane.py controls --godot-binary", '--encoding "$BVW_ENCODING"', '--tier "$BVW_TIER" --godot-binary'):
+            self.assertNotIn(chunk_only, runs)
 
     def test_hlod_job_conditions_exclude_prime_and_codec_even_when_requested(self):
         jobs = re.findall(r"^  ([a-z][a-z0-9-]*):$", self.text.split("\njobs:\n", 1)[1], re.M)
@@ -2927,12 +2941,166 @@ class HlodWorkflow(D25AutoTreeWorkflow):
         self.assertIn("--auto-tree", checks[0]["run"])
         for s in steps:
             run = s.get("run", "")
-            if re.search(r"dispatch_lane.py controls\b", run):
-                self.assertIn("inputs.mode != 'flythrough_hlod'", s.get("if", ""))
+            if "dispatch_lane.py controls --godot-binary" in run:  # The chunk route's.
+                self.assertIn("inputs.mode != 'flythrough_hlod' && github.event_name != 'schedule'", s.get("if", ""))
             elif re.search(r"dispatch_lane.py cleanup\b", run):
                 self.assertEqual(s.get("if"), "always()")
                 self.assertIn('cleanup --world-root "$BVW_WORLD_ROOT"', run)
                 self.assertNotIn("--cache-root", run)
+
+
+class OpenWorldProof(_TempCase):
+    """N12: the release gate's proof file, from the captured Tier A run 51450846529."""
+
+    FIXTURE = HERE / "fixtures" / "b1_hlod_a"
+    PROOF = ROOT / "tests" / "ci" / "fixtures" / "open_world_proof_hlod.json"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.load()
+
+    def load(self) -> None:
+        with gzip.open(self.FIXTURE / "summary.json.gz", "rt", encoding="utf-8") as handle:
+            self.summary = json.load(handle)
+        self.world = self.summary["worlds"]["A"]
+        self.passes = self.world["flythrough"]["passes"]
+        self.build_info = json.loads((self.FIXTURE / "build_info.json").read_text(encoding="utf-8"))
+        self.steps = {n: json.loads((self.FIXTURE / "steps" / f"{n}.json").read_text(encoding="utf-8"))
+                      for n in ("cache_check", "contention")}
+        self.probe_step = json.loads((self.FIXTURE / "steps" / "probe.json").read_text(encoding="utf-8"))
+        self.lane = {"verdict": "PASS", "job_verdict": "PASS"}
+        self.controls = copy.deepcopy(self.controls_report())
+
+    @classmethod
+    @functools.lru_cache(maxsize=None)
+    def controls_report(cls) -> dict:
+        """The controls record that `run_hlod_controls` writes for the captured control flights."""
+        def runner(cmd, **_kw):
+            cid, out = cmd[cmd.index("--control") + 1], Path(cmd[cmd.index("--out") + 1])
+            with gzip.open(HERE / "fixtures" / f"b1_hlod_{cid[2:]}" / "summary.json.gz", "rb") as handle:
+                (out / "summary.json").write_bytes(handle.read())
+            return subprocess.CompletedProcess(cmd, 0)
+        with gzip.open(cls.FIXTURE / "summary.json.gz", "rt", encoding="utf-8") as handle:
+            inputs = {"summary": json.load(handle), "steps": {
+                p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (cls.FIXTURE / "steps").glob("*.json")},
+                "build_info": json.loads((cls.FIXTURE / "build_info.json").read_text(encoding="utf-8"))}
+        inputs["sha"] = inputs["build_info"]["provenance"]["commit"]
+        with tempfile.TemporaryDirectory() as tmp:
+            return flythrough_controls.run_hlod_controls(["probe"], Path(tmp), inputs, runner=runner)
+
+    def build(self) -> dict:
+        return open_world_proof.build(self.summary, self.build_info, self.steps, "A", self.lane, self.controls)
+
+    def summarized(self) -> dict:
+        """The proof that the lane writes for these inputs, with every step's record in place."""
+        shutil.rmtree(self.tmp / "o", ignore_errors=True)
+        out = self.tmp / "o"
+        (out / "probe").mkdir(parents=True)
+        (out / "probe" / "summary.json").write_text(json.dumps(self.summary), encoding="utf-8")
+        (out / "build_info.json").write_text(json.dumps(self.build_info), encoding="utf-8")
+        captured = dict(self.steps, probe=self.probe_step)
+        for step in lane.STEP_NAMES:
+            record = captured.get(step, {})
+            lane.write_record(out, step, record.get("exit_code", 0), "completed", record.get("data"))
+        if self.controls is None:
+            (out / "steps" / "controls.json").unlink()
+        else:
+            (out / "controls").mkdir()
+            (out / "controls" / flythrough_controls.CONTROLS_FILE).write_text(json.dumps(self.controls), encoding="utf-8")
+            if self.controls["verdict"] != "PASS":
+                lane.write_record(out, "controls", lane.EXIT_INVALID, "a control did not fire")
+        with redirect_stdout(io.StringIO()):
+            lane.summarize(out, meta={"tier": "A", "sha": self.build_info["provenance"]["commit"],
+                                      "run_id": "51450846529", "run_attempt": "1"}, mode="hlod")
+        return json.loads((out / open_world_proof.OPEN_WORLD_PROOF_FILE).read_text(encoding="utf-8"))
+
+    def test_the_gate_fixture_is_this_producers_output(self) -> None:
+        committed = json.loads(self.PROOF.read_text(encoding="utf-8"))
+        self.assertEqual(self.summarized(), committed)
+        self.assertEqual(set(committed["proven"].values()), {True})
+
+    def test_a_run_that_the_lane_does_not_accept_proves_nothing(self) -> None:
+        """Every value is within its limit in these cases; the flags alone refuse the run."""
+        cases = {
+            "a control did not fire": (lambda: (self.controls["controls"][1].update(status="INVALID"),
+                                                self.controls.update(verdict="INVALID")), {"lane_verdict_pass", "controls_fired"}),
+            "no controls record": (lambda: setattr(self, "controls", None), {"lane_verdict_pass", "controls_fired"}),
+            "another world": (lambda: self.world.update(world_file_sha256="0" * 64), {"world_verified"}),
+            "another source": (lambda: self.world["source_identity"].update(file_sha256="0" * 64),
+                               {"lane_verdict_pass", "world_verified"}),
+            "another camera path": (lambda: self.world.update(path_sha256="0" * 64), {"lane_verdict_pass"}),
+            "nothing read from the disk": (lambda: self.probe_step["data"]["cache"].update(cold_read_bytes=0), {"lane_verdict_pass"}),
+            "disk reads not measured": (lambda: self.probe_step["data"]["cache"].pop("cold_read_bytes"), {"lane_verdict_pass"}),
+            "another card": (lambda: self.world["driver"].update(adapter="llvmpipe"), {"lane_verdict_pass"}),
+        }
+        for name, (mutate, flags) in cases.items():
+            self.load()
+            mutate()
+            proof = self.summarized()
+            self.assertEqual({k for k, v in proof["proven"].items() if v is not True}, flags, name)
+            self.assertNotIn(None, proof["measured"].values(), name)
+
+    def test_a_signal_the_run_lacks_is_null_or_false(self) -> None:
+        cases = {
+            "nodes_loaded": lambda: self.passes[1].pop("hlod_turnover"),
+            "nodes_evicted": lambda: self.passes[0]["hlod_turnover"].update(status=rp.ps.MISSING),
+            "moving_frames_without_world": lambda: self.passes[0].pop("hlod_coverage"),
+            "moving_frames_drawing_unloaded_nodes": lambda: self.passes[1]["hlod_coverage"].update(status=rp.ps.MISSING),
+            "checkpoints_not_complete": lambda: self.passes[0]["checkpoints"][3].pop("hlod_cut_residency_missed"),
+            "cold_start_s": lambda: self.passes[0]["checkpoints"][0]["settle_s"].update(status=rp.ps.MISSING),
+            "overlap_drops_at_checkpoints": lambda: self.passes[0]["overlap_drops_checkpoints"].update(readback_samples=0),
+            "vram_share_of_limit": lambda: self.world["hlod"]["diagnostics"].pop("hlod_ledger_limit_bytes"),
+            "exit_code": lambda: self.world.pop("process"),
+            "total_splats": lambda: self.world.pop("source_identity"),
+        }
+        for field, mutate in cases.items():
+            self.load()
+            mutate()
+            self.assertIsNone(self.build()["measured"][field], field)
+        flags = {
+            "hlod_route": lambda: self.world["hlod"].pop("route_evidence"),
+            "world_verified": lambda: self.steps.pop("cache_check"),
+            "run_complete": lambda: self.summary.update(status="INCOMPLETE"),
+            "no_foreign_gpu_load": lambda: self.steps["contention"].update(status="VOID"),
+            "lane_verdict_pass": lambda: self.lane.pop("job_verdict"),
+            "controls_fired": lambda: self.controls.clear(),
+        }
+        self.assertEqual(set(flags), set(self.build()["proven"]))
+        for flag, mutate in flags.items():
+            self.load()
+            mutate()
+            self.assertIs(self.build()["proven"][flag], False, flag)
+        for what, mutate in (("one missing", lambda r: r.pop()), ("one twice", lambda r: r.append(dict(r[0]))),
+                             ("not forced", lambda r: r[0].update(forced=False)), ("forcing not recorded", lambda r: r[0].pop("forced")),
+                             ("not fired", lambda r: r[2].update(status="INVALID"))):
+            self.load()
+            mutate(self.controls["controls"])
+            self.assertIs(self.build()["proven"]["controls_fired"], False, what)
+        for data in ("tree_verification", "input_file_sha256"):
+            self.load()
+            del self.steps["cache_check"]["data"][data]
+            self.assertIs(self.build()["proven"]["world_verified"], False, data)
+
+    def test_an_incomplete_checkpoint_is_counted(self) -> None:
+        self.passes[0]["checkpoints"][2]["hlod_cut_residency_missed"].append(5)
+        self.passes[1]["checkpoints"][4]["settled"] = False
+        self.passes[1]["checkpoints"][5]["hlod_cut_budget_bound"] = True
+        self.passes[1]["checkpoints"][6]["hlod_cut_first_cap_refused_node"] = 12
+        self.assertEqual(self.build()["measured"]["checkpoints_not_complete"], 4)
+        for key in ("hlod_cut_budget_bound", "hlod_cut_first_cap_refused_node"):
+            self.load()
+            del self.passes[1]["checkpoints"][5][key]
+            self.assertIsNone(self.build()["measured"]["checkpoints_not_complete"], key)
+
+    def test_the_lane_writes_it_on_the_hlod_arm_only(self) -> None:
+        with redirect_stdout(io.StringIO()):
+            lane.summarize(self.tmp, meta={"tier": "A"}, mode="full")
+            self.assertFalse((self.tmp / open_world_proof.OPEN_WORLD_PROOF_FILE).exists())
+            lane.summarize(self.tmp, meta={"tier": "A", "sha": "s", "ref": "r"}, mode="hlod")
+        proof = json.loads((self.tmp / open_world_proof.OPEN_WORLD_PROOF_FILE).read_text(encoding="utf-8"))
+        self.assertEqual((proof["sha"], "ref" in proof), ("s", False))
+        self.assertEqual(set(proof["proven"].values()), {False})
+        self.assertIsNone(proof["measured"]["nodes_evicted"])
 
 
 if __name__ == "__main__":

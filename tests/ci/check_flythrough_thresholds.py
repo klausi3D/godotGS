@@ -7,7 +7,10 @@ the same file at an immutable review base and fails on any of (ADR 8.4):
 
 * a loosened value (an `<=` value that rises, a `>=` value that falls, any
   change of an `==` value);
-* a removed entry, tier or key;
+* a removed tier or key, or a removed entry without a `retired_entries` record of arm `all`;
+* a removed or edited `retired_entries` record, or one that is incomplete or names an entry or a
+  replacement that does not exist (`hlod`: the entry stays for the chunk route and is not judged
+  on the HLOD arm; `all`: the entry is gone);
 * a changed `op`, `arm`, window, exclusion, percentile method, `source_field`
   or any other frozen field of an entry (everything except `tiers`, `class`,
   `mode`, `note`);
@@ -41,6 +44,9 @@ the file is validated on its own.
 
 Exit codes: 0 clean, 1 a rule fired, 2 the guard could not run (no base, no
 file, unparsable JSON). A guard that cannot run never reports clean.
+
+A retirement is an owner decision. The guard cannot check that it was taken, so it prints every new
+record, says whether something replaces the entry, and leaves the rest to review.
 
 Limits (stated, not hidden): the guard reads values, not their meaning. It
 cannot tell whether a new gate's value is sensible, whether the digests in a
@@ -86,6 +92,8 @@ DIRECTION_RULES: Tuple[Tuple[re.Pattern, str], ...] = (
 WAIVER_GATES = ("G11q", "Q-codec")
 WAIVER_KEYS = ("setting", "maintainer", "date", "reason", "evidence_url")
 REPRIME_KEYS = ("world", "run_id", "date", "calibration_record")
+RETIRED_KEYS = ("entry", "section", "arm", "decision", "date", "maintainer", "reason")
+RETIRED_ARMS = ("hlod", "all")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 #: The persisted layout version is an input of every world file, and its header is not in GENERATOR_SOURCES:
 #: that header changes often and would stale the runner's world cache each time.
@@ -179,7 +187,51 @@ def validate(doc: dict) -> List[str]:
         missing = [k for k in REPRIME_KEYS if not str((record or {}).get(k, "")).strip()]
         if missing:
             problems.append(f"reprime_records[{index}] lacks {missing}")
+    return problems + _validate_retired(doc)
+
+
+def _retired(doc: dict) -> List[dict]:
+    records = doc.get("retired_entries", [])
+    return [r for r in records if isinstance(r, dict)] if isinstance(records, list) else []
+
+
+def _validate_retired(doc: dict) -> List[str]:
+    if not isinstance(doc.get("retired_entries", []), list):
+        return ["retired_entries must be a list"]
+    problems, seen = [], set()
+    if len(_retired(doc)) != len(doc.get("retired_entries", [])):
+        problems.append("retired_entries holds something that is not an object")
+    for record in _retired(doc):
+        where = f"retired_entries {record.get('entry')!r}"
+        missing = [k for k in RETIRED_KEYS if not str(record.get(k, "")).strip()]
+        if missing or "replaced_by" not in record:
+            problems.append(f"{where} lacks {missing + ([] if 'replaced_by' in record else ['replaced_by'])}")
+            continue
+        section, entry, arm = record["section"], record["entry"], record["arm"]
+        if section not in SECTIONS or arm not in RETIRED_ARMS:
+            problems.append(f"{where}: section {section!r} or arm {arm!r} unknown")
+            continue
+        if (section, entry, arm) in seen:
+            problems.append(f"{where}: recorded twice for arm {arm}")
+        seen.add((section, entry, arm))
+        entries = doc.get(section) or {}
+        if arm == "all" and entry in entries:
+            problems.append(f"{where}: retired for every arm but still listed")
+        if arm == "hlod" and (section, entry, "all") not in {(r.get("section"), r.get("entry"), r.get("arm")) for r in _retired(doc)} \
+                and (entries.get(entry) or {}).get("arm") != "both":
+            problems.append(f"{where}: only an entry of arm 'both' can be retired on the HLOD arm")
+        by = record["replaced_by"]
+        if by is not None and not any(by in (doc.get(s) or {}) for s in SECTIONS):
+            problems.append(f"{where}: replaced_by {by!r} is not an entry")
     return problems
+
+
+def new_retirements(base: dict, head: dict) -> List[str]:
+    """What the reviewer has to see: every retirement this change adds."""
+    old = {json.dumps(r, sort_keys=True) for r in _retired(base)}
+    return [f"{r.get('section')}.{r.get('entry')} retired for arm {r.get('arm')} by {r.get('decision')} ({r.get('maintainer')}), "
+            + (f"replaced by {r['replaced_by']}" if r.get("replaced_by") else "WITHOUT A REPLACEMENT") + f": {r.get('reason')}"
+            for r in _retired(head) if json.dumps(r, sort_keys=True) not in old]
 
 
 def _validate_entry(section: str, entry: Any) -> List[str]:
@@ -214,13 +266,14 @@ def _loosened(op: str, old: Any, new: Any) -> bool:
     return old != new
 
 
-def _compare_entries(section: str, base: dict, head: dict) -> List[str]:
+def _compare_entries(section: str, base: dict, head: dict, retired: Iterable[str] = ()) -> List[str]:
     problems: List[str] = []
     for gid, old in base.items():
         where = f"{section}.{gid}"
         new = head.get(gid)
         if not isinstance(new, dict):
-            problems.append(f"{where}: removed")
+            if gid not in retired:
+                problems.append(f"{where}: removed without a retired_entries record of arm all")
             continue
         if not isinstance(old, dict):
             continue
@@ -340,7 +393,11 @@ def _compare_globals(base: dict, head: dict) -> List[str]:
 def compare(base: dict, head: dict) -> List[str]:
     problems: List[str] = []
     for section in SECTIONS:
-        problems += _compare_entries(section, base.get(section) or {}, head.get(section) or {})
+        retired = {r.get("entry") for r in _retired(head) if r.get("section") == section and r.get("arm") == "all"}
+        problems += _compare_entries(section, base.get(section) or {}, head.get(section) or {}, retired)
+    kept = {json.dumps(r, sort_keys=True) for r in _retired(head)}
+    problems += [f"retired_entries: the base record of {r.get('entry')} was removed or edited" for r in _retired(base)
+                 if json.dumps(r, sort_keys=True) not in kept]
     problems += _compare_globals(base, head)
     problems += _compare_settings(base, head)
     return problems
@@ -435,6 +492,7 @@ def run(repo: Path, base_ref: Optional[str]) -> Tuple[int, List[str]]:
             lines.append(f"informational: base {how} is HEAD itself ({sha[:12]}); the comparison is vacuous "
                          "(schedule / dispatch). The file was validated on its own.")
         problems += compare(base, head)
+        lines += [f"OWNER DECISION: {line}" for line in new_retirements(base, head)]
         lines.append(f"compared against base {how} = {sha[:12]}")
     if problems:
         return EXIT_FIRED, lines + [f"FAIL {p}" for p in problems]

@@ -108,6 +108,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import flythrough_controls as fc  # noqa: E402
 import flythrough_verdict as fv  # noqa: E402
 import lane_watchdog as lw  # noqa: E402
+import open_world_proof  # noqa: E402
 import world_cache as wc  # noqa: E402
 
 EXIT_OK = 0
@@ -206,7 +207,7 @@ STEP_NAMES = (
 RUN_MODES: Dict[str, Tuple[str, ...]] = {
     "full": (),
     "controls_only": ("probe",),
-    "hlod": ("controls",),
+    "hlod": (),
 }
 EXCLUDED = "EXCLUDED"
 #: Policy, not coverage: the run modes whose job fails unless the BV-09 gate verdict is
@@ -1101,7 +1102,7 @@ def probe_hlod(
                 raise LaneError(f"HLOD probe exited {rc}", rc if 0 < rc < 256 else EXIT_FAIL)
             if summary is None:
                 raise LaneError("HLOD probe exited 0 without a summary")
-        code, reason = EXIT_OK, "HLOD physical run, not acceptance; probe summary written"
+        code, reason = EXIT_OK, "HLOD probe summary written"
     except (LaneError, wc.CacheError) as exc:
         code, reason = exc.code, str(exc)
     except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -1120,8 +1121,11 @@ def controls(
     only: Optional[Sequence[str]] = None,
     lock: Callable[..., object] = wc.cache_lock,
     sha: Optional[str] = None,
+    admission_id: Optional[str] = None,
 ) -> int:
     """BV-13a: the ADR 8.5 forcing controls on the cached T0, after the cold probe.
+
+    With `admission_id` the HLOD arm's controls (`fc.HLOD_CONTROLS`) on the Tier A tree this attempt admitted.
 
     They run after the main probe, not before it as ADR 7.3 lists them: a control
     reads T0 and would warm its pages, and D-14 item 2 then refuses the cold pass.
@@ -1132,11 +1136,23 @@ def controls(
     data: Dict[str, object] = {}
     try:
         entry = _entry_point(repo, PROBE_ENTRY, PROBE_PACKAGE, "probe")
-        dirs, cache_root = _cached_worlds(fc.CONTROL_WORLD, cache_worlds)
         base = fv.load_inputs(out, sha)
-        with lock(cache_root, False):  # type: ignore[operator]
-            rep = fc.run_controls(entry, godot_binary, dirs[fc.CONTROL_WORLD], out / "controls", base,
-                                  runner=runner, only=only)
+        if admission_id is not None:
+            mapping = _read_auto_json(cache_worlds)
+            admission = mapping.get("admission") or {}
+            if admission.get("id") != admission_id or admission.get("arm") != "hlod":
+                raise LaneError("NOT_RUN: the HLOD controls need the tree this attempt admitted", EXIT_NOT_RUN)
+            root = Path(mapping["cache_root"])
+            with lock(root, False), lock(root / ".auto-tree-lock", False):  # type: ignore[operator]
+                rep = fc.run_hlod_controls(
+                    [sys.executable, str(entry), "--godot-binary", str(godot_binary), "--arm", "hlod", "--no-sweep",
+                     "--world", f"A={mapping['worlds']['A']}", "--world-manifest", f"A={mapping['source_manifests']['A']}"],
+                    out / "controls", base, runner=runner, only=only)
+        else:
+            dirs, cache_root = _cached_worlds(fc.CONTROL_WORLD, cache_worlds)
+            with lock(cache_root, False):  # type: ignore[operator]
+                rep = fc.run_controls(entry, godot_binary, dirs[fc.CONTROL_WORLD], out / "controls", base,
+                                      runner=runner, only=only)
         data = {
             "verdict": rep["verdict"],
             "controls": [{k: r.get(k) for k in ("control", "expected", "observed", "status", "reason")}
@@ -1150,7 +1166,7 @@ def controls(
         print(fc.markdown(rep))
     except (LaneError, wc.CacheError) as exc:
         reason, code = str(exc), exc.code
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
         reason, code = f"controls could not run: {exc}", EXIT_INVALID
     write_record(out, step, code, reason, data)
     _announce(code, reason)
@@ -2221,7 +2237,7 @@ def gate_verdict(out: Path, tier: Optional[str], sha: Optional[str], arm: str = 
             result = {"verdict": "INVALID", "reason": f"gate verdict crashed: {type(exc).__name__}: {exc}",
                       "enforced_verdict": "INVALID"}
     if arm == "hlod":
-        result.update(arm="hlod", reason="physical run, not acceptance; " + result["reason"])
+        result.update(arm="hlod")
     (out / fv.GATE_VERDICT_FILE).write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return result
 
@@ -2285,7 +2301,7 @@ def summarize(
         "steps": [{"step": s, "status": st, "reason": r} for s, st, r in rows],
     }
     if hlod_gates is not None:
-        summary.update(render_status="OK" if complete else "INCOMPLETE", overall="INCOMPLETE",
+        summary.update(render_status="OK" if complete else "INCOMPLETE",
                        reason=hlod_gates["reason"], diagnostics=hlod_gates.get("diagnostics", {}),
                        availability=hlod_gates.get("availability", {}))
     out.mkdir(parents=True, exist_ok=True)
@@ -2301,6 +2317,10 @@ def summarize(
     verdict_record.update(meta or {})
     if hlod_gates is not None:
         verdict_record.update({k: summary[k] for k in ("reason", "diagnostics", "render_status")})
+        # The liveness watchdog's evidence that the world was really flown on the HLOD route.
+        # A flight that ended red counts; whether every other step ran is `render_status`.
+        flown = any(s == "probe" and st in ("OK", "FAIL") for s, st, _ in rows)
+        verdict_record["measured"] = flown and (summary["availability"] or {}).get("route_proof") == "PASS"
     gates = hlod_gates if hlod_gates is not None else gate_verdict(out, (meta or {}).get("tier"), (meta or {}).get("sha"))
     gate_required = mode in GATE_REQUIRED_MODES
     # A gate verdict that is absent or of an unknown value maps to FAIL in lane_verdict, never PASS.
@@ -2316,6 +2336,8 @@ def summarize(
         "file": fv.GATE_VERDICT_FILE,
     }
     (out / VERDICT_FILE).write_text(json.dumps(verdict_record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if mode == "hlod":
+        open_world_proof.write(out, str((meta or {}).get("tier") or "A"), meta)
     lines = [
         "## Beyond-VRAM fly-through (BV-06b, not a merge gate)",
         "",
@@ -2428,7 +2450,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--cache-worlds", type=Path, required=True,
                    help=f"the {CACHE_WORLDS_FILE} cache-check wrote; the controls run on its T0")
     p.add_argument("--repo", type=Path, default=ROOT)
-    p.add_argument("--only", action="append", choices=sorted(fc.CONTROLS), default=None,
+    p.add_argument("--admission-id", default=None, help="run the HLOD arm's controls on the tree this attempt admitted")
+    p.add_argument("--only", action="append", choices=sorted({**fc.CONTROLS, **fc.HLOD_CONTROLS}), default=None,
                    help="run only this control (repeatable; default: every control)")
 
     p = sub.add_parser("doctest-proofs")
@@ -2556,7 +2579,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                      cache_worlds=args.cache_worlds)
     if args.command == "controls":
         return controls(args.repo, args.godot_binary, args.out, args.cache_worlds, only=args.only,
-                        sha=os.environ.get("GITHUB_SHA"))
+                        sha=os.environ.get("GITHUB_SHA"), admission_id=args.admission_id)
     if args.command == "doctest-proofs":
         return doctest_proofs(args.godot_binary, args.out)
     if args.command == "summarize":

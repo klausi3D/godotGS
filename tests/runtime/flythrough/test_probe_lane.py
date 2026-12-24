@@ -2943,6 +2943,11 @@ class HlodProbe(unittest.TestCase):
              '\t["hlod_stream_owners", "q"], ["hlod_stream_owner_starved_passes_total", "q"], ["hlod_stream_owner_starve_streak_max", "q"],\n'
              '\t["hlod_stream_owner_refused_total", "q"], ["hlod_stream_owners_expired_total", "q"],\n'
              '\t["hlod_stream_evicted_owner_drawn_total", "q"], ["hlod_stream_legacy_shared_owners_forced", "q"],\n'),
+            # N10: the forcing control H-dark hides the world. Only a plan with inject.hide_world, a control's, does so.
+            ('\tProjectSettings.emit_signal("settings_changed")\n\t_result["injected"]',
+             '\tProjectSettings.emit_signal("settings_changed")\n'
+             '\tif bool(inj.get("hide_world", false)): # H-dark (flythrough_controls.py): from here on there is no world to draw.\n'
+             '\t\t_node.visible = false\n\t_result["injected"]'),
         )
         for before, after in additions:
             self.assertEqual(baseline.count(before), 1, "telemetry pin must match exactly one immutable anchor")
@@ -2990,6 +2995,7 @@ class HlodProbe(unittest.TestCase):
             world = summary["worlds"]["A"]
             self.assertEqual(world["source_identity"]["file_sha256"], digest)
             self.assertNotEqual(world["world_file_sha256"], digest)
+            self.assertIs(world["source_identity"]["verified"], False)  # The process reported no digest of the file it flew.
             self.assertEqual(world["splat_count"], leaf["world"]["splat_count"])
             # Successful consumer-policy replay. The trace and payload format are
             # captured; flag/count policy scalars below are explicitly constructed.
@@ -3010,6 +3016,13 @@ class HlodProbe(unittest.TestCase):
                                          "--out", str(tmp / "good")]), 0)
             physical = json.loads((tmp / "good" / rp.SUMMARY_NAME).read_text())["worlds"]["A"]
             self.assertEqual(physical["hlod"]["route_evidence"]["status"], ps.OK)
+            self.assertIs(physical["source_identity"]["verified"], True)
+            foreign = {**good, "result": {**result, "loaded_file_sha256": digest}}
+            with mock.patch.object(rp, "run_godot", return_value=foreign):
+                rp.main(["--godot-binary", str(binary), "--world", f"A={tree}", "--arm", "hlod", "--world-manifest",
+                         f"A={source / rp.MANIFEST_NAME}", "--no-sweep", "--passes", "1", "--out", str(tmp / "foreign")])
+            other = json.loads((tmp / "foreign" / rp.SUMMARY_NAME).read_text())["worlds"]["A"]
+            self.assertIs(other["source_identity"]["verified"], False)
             self.assertEqual(physical["hlod"]["acceptance"]["status"], "NOT_RUN")
             self.assertNotIn("expected_unique_upload_flat", physical["flythrough"])
             self.assertGreater(physical["hlod"]["checkpoints"][0]["hlod_drawn_nodes"], 0)
@@ -3020,6 +3033,31 @@ class HlodProbe(unittest.TestCase):
                                          "--world-manifest", f"A={source / rp.MANIFEST_NAME}", "--no-sweep",
                                          "--out", str(tmp / "bad")]), rp.EXIT_NOT_RUN)
                 run.assert_not_called()
+
+
+class HlodTurnover(unittest.TestCase):
+    """probe_summary.hlod_turnover: nodes evicted and loaded inside the measured rows only."""
+
+    @staticmethod
+    def turnover(rows, first=0):
+        trace = ps.Trace(["hlod_stream_evicted_total", "hlod_stream_resident_nodes"], "qq", rows, 0)
+        return ps.hlod_turnover(trace, range(first, len(rows)))
+
+    def test_counts_only_the_measured_rows(self):
+        rows = [(0, 100), (40, 300), (45, 310), (60, 305)]
+        self.assertEqual(self.turnover(rows, 1), {"status": ps.OK, "rows": 3, "nodes_evicted": 20, "nodes_loaded": 25})
+
+    def test_a_run_without_streaming_counts_zero(self):
+        self.assertEqual(self.turnover([(7, 100)] * 3)["nodes_evicted"], 0)
+        self.assertEqual(self.turnover([(7, 100)] * 3)["nodes_loaded"], 0)
+
+    def test_no_signal_is_missing_never_zero(self):
+        for rows in ([(0, 1)], [(-1, 1), (2, 1)], [(0, 1), (2, -1)], [(5, 1), (2, 1)]):
+            self.assertEqual(self.turnover(rows)["status"], ps.MISSING, rows)
+        self.assertEqual(ps.hlod_turnover(ps.Trace(["row"], "q", [(0,), (1,)], 0), [0, 1])["status"], ps.MISSING)
+
+    def test_the_probe_writes_it(self):
+        self.assertIn('p["hlod_turnover"] = ps.hlod_turnover(', (HERE / "run_probe.py").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

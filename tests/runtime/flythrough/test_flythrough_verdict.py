@@ -196,12 +196,13 @@ class CapturedRun(_Case):
         self.assertEqual((v10["status"], v10["evidence"]), (fv.INVALID, fv.EVIDENCE_MISSING))
         self.assertIn("no D-14 cold-cache record", v10["reason"])
         others = {r["id"]: r["status"] for r in result["entries"]
-                  if r["section"] == "validity" and r["id"] not in ("V1", "V10")}
+                  if r["section"] == "validity" and r["id"] not in ("V1", "V10") and r["arm"] != "hlod"}
         self.assertEqual(set(others.values()), {fv.PASS}, others)
 
     def test_with_contention_clean_every_validity_holds_and_the_stop_and_teleport_settles_fail(self) -> None:
         result = self.run_verdict()
-        statuses = {r["id"]: r["status"] for r in result["entries"]}
+        self.assertEqual({r["status"] for r in result["entries"] if r["arm"] == "hlod"}, {fv.NOT_APPLICABLE})
+        statuses = {r["id"]: r["status"] for r in result["entries"] if r["arm"] != "hlod"}
         self.assertEqual(statuses, {
             "V1": "PASS", "V2": "PASS", "V3": "PASS", "V5": "PASS", "V7": "PASS", "V8": "PASS",
             "V9-evictions": "PASS", "V9-peak-resident": "PASS", "M1-settle": "PASS", "V10": "PASS",
@@ -828,73 +829,195 @@ class Wiring(unittest.TestCase):
         self.assertIn('dispatch_lane.py summarize --out "$BVW_OUT" --tier "$BVW_TIER"', text)
 
 
-class HlodAvailability(_Case):
-    def setUp(self):
-        super().setUp()
-        # Consumer policy on captured summary; no claim this is an HLOD run.
-        self.a["hlod"] = {"route_evidence": {"status": "OK"}, "diagnostics": {"example": "diagnostic"}}
-        self.a["source_identity"] = {"leaf_splat_count": self.a["splat_count"], "verified": True}
-        for p in self.passes():
-            for cp in p["checkpoints"]:
-                cp["settled"] = True
+class HlodCoverageRecord(unittest.TestCase):
+    """probe_summary.hlod_coverage: every moving frame shows the world, from loaded nodes only."""
 
-    def test_missing_acceptance_terms_never_pass_and_diagnostics_are_visible(self):
-        result = self.run_verdict(arm="hlod")
-        self.assertEqual(result["verdict"], "NOT_RUN", result)
-        self.assertIn("physical run, not acceptance", fv.markdown(result))
-        for gid in ("V2", "V7", "V10", "G2a", "G6", "G6t", "G16"):
-            self.assertEqual(self.row(result, gid)["status"], "NOT_RUN", gid)
-        self.assertTrue(all(r["status"] == "NOT_RUN" for r in result["entries"] if r["id"].startswith("V9")))
-        self.assertEqual(result["diagnostics"], self.a["hlod"]["diagnostics"])
-        self.assertTrue({"G3", "G10h", "G11h", "G11q"}.isdisjoint(r["id"] for r in result["entries"]))
-        self.a["hlod"]["route_evidence"]["status"] = "INVALID"
-        self.assertEqual(self.run_verdict(arm="hlod")["verdict"], "INVALID")
+    def record(self, rows: list, measured: int = None) -> dict:
+        # (hlod_active, drawn nodes, drawn without data, still wanted, page budget[, the route's frame counter])
+        rows = [(i, *r, *([i] if len(r) == 5 else [])) for i, r in enumerate(rows)]
+        trace = ps.Trace(["row", *ps.HLOD_COVERAGE_COLUMNS], "q" * 7, rows, 0)
+        return ps.hlod_coverage(trace, range(len(rows)), range(len(rows) if measured is None else measured))
 
-    def test_measured_failures_outrank_missing_terms(self):
-        for gid, mutate, expected in (
-            ("G1", lambda: self.a["process"].update(exit_code=1), "FAIL"),
-            ("G4", lambda: self.a["rss"].update(peak_rss_bytes=ps.metric(13 * GIB)), "FAIL"),
-            ("G10", lambda: self.passes()[0].update(overlap_drops_checkpoints=drop_window(1)), "FAIL"),
-            ("V3", lambda: self.a.update(splat_count=1, source_identity={"leaf_splat_count": 1, "verified": True}), "INVALID"),
-        ):
-            saved = copy.deepcopy(self.inputs)
+    def test_counts_each_kind_of_frame(self) -> None:
+        got = self.record([(1, 9, 0, 0, 50), (1, 9, 2, 3, 50), (0, 9, 0, 0, 50), (1, 0, 0, 5, 40)])
+        self.assertEqual(got["status"], ps.OK)
+        self.assertEqual(got["frames_without_world"], 2)
+        self.assertEqual(got["drawn_without_data"], {"frames_gt0": 1, "share_gt0": 0.25, "max": 2})
+        self.assertEqual(got["waiting_for_detail"]["frames_gt0"], 2)
+        self.assertEqual(got["page_budget"], {"min": 40, "max": 50, "rows": 3})
+
+    def test_a_route_that_drops_out_is_dark_not_unmeasured(self) -> None:
+        # As recorded when the route is switched off in flight: hlod_active is 0 and every other column is empty.
+        got = self.record([(1, 9, 0, 0, 50), (0, -1, -1, -1, -1, -1), (0, -1, -1, -1, -1, -1)])
+        self.assertEqual((got["status"], got["frames_without_world"]), (ps.OK, 2))
+        self.assertEqual(got["page_budget"], {"min": 50, "max": 50, "rows": 1})
+        self.assertIsNone(self.record([(0, -1, -1, -1, -1, -1)])["page_budget"])
+
+    def test_stale_stats_of_a_hidden_world_do_not_show_it(self) -> None:
+        # As recorded when the world is hidden: every value of the last drawn frame stays, only the frame counter stops.
+        got = self.record([(1, 9, 0, 0, 50, 7), (1, 9, 0, 0, 50, 8), (1, 9, 0, 0, -1, 8), (1, 9, 0, 0, -1, 8)])
+        self.assertEqual((got["status"], got["frames_without_world"], got["page_budget"]["rows"]), (ps.OK, 2, 2))
+
+    def test_a_row_without_a_signal_is_missing_never_zero(self) -> None:
+        for column in range(6):
+            row = [1, 9, 0, 0, 50, 1]
+            row[column] = -1
+            self.assertEqual(self.record([(1, 9, 0, 0, 50), tuple(row)])["status"], ps.MISSING, column)
+
+    def test_no_rows_or_no_column_is_missing(self) -> None:
+        self.assertEqual(self.record([])["status"], ps.MISSING)
+        self.assertEqual(self.record([(1, 9, 0, 0, 50)], measured=0)["status"], ps.MISSING)
+        self.assertEqual(ps.hlod_coverage(ps.Trace(["row"], "q", [(0,)], 0), [0], [0])["status"], ps.MISSING)
+
+    def test_the_probe_writes_it_for_the_hlod_arm(self) -> None:
+        self.assertIn('p["hlod_coverage"] = ps.hlod_coverage(', (HERE / "run_probe.py").read_text(encoding="utf-8"))
+
+
+HLOD_FIXTURE = HERE / "fixtures" / "b1_hlod_a"
+HLOD_COMMIT = "90ef4140441d43dcb10d6e90efc6377605943b6d"
+
+
+def _hlod_inputs() -> dict:
+    with gzip.open(HLOD_FIXTURE / "summary.json.gz", "rt", encoding="utf-8") as handle:
+        summary = json.load(handle)
+    return {"summary": summary, "build_info": json.loads((HLOD_FIXTURE / "build_info.json").read_text(encoding="utf-8")),
+            "steps": {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (HLOD_FIXTURE / "steps").glob("*.json")},
+            "sha": HLOD_COMMIT}
+
+
+class HlodArm(unittest.TestCase):
+    """N10: the HLOD arm judged on the captured Tier A run 51450846529, one mutation per signal."""
+
+    def setUp(self) -> None:
+        self.th = copy.deepcopy(_THRESHOLDS)
+        self.inputs = _hlod_inputs()
+        self.a = self.inputs["summary"]["worlds"]["A"]
+        self.passes = self.a["flythrough"]["passes"]
+
+    def verdict(self) -> dict:
+        return fv.evaluate(self.th, "A", "hlod", self.inputs)
+
+    def row(self, gid: str) -> dict:
+        rows = [r for r in self.verdict()["entries"] if r["id"] == gid]
+        self.assertEqual(len(rows), 1, gid)
+        return rows[0]
+
+    def test_the_captured_run_passes_and_every_entry_is_accounted_for(self) -> None:
+        result = self.verdict()
+        self.assertEqual(result["verdict"], fv.PASS, result["reason"])
+        listed = {gid for s in fv.SECTIONS for gid in self.th[s]}
+        self.assertEqual({r["id"] for r in result["entries"]}, listed)
+        out = {r["id"] for r in result["entries"] if r["status"] == fv.NOT_APPLICABLE}
+        self.assertEqual(out, {"V7", "V10", "G16", "V9-evictions", "M1-settle"})
+        self.assertEqual(result["availability"]["controls"], fv.NOT_RUN)
+        self.inputs["steps"]["controls"] = {"status": "OK"}
+        self.assertEqual(self.verdict()["availability"]["controls"], fv.PASS)
+        self.assertIn("80.4", str(result["entries"][[r["id"] for r in result["entries"]].index("G2a")]["observed"]))
+
+    def test_an_entry_cannot_drop_out_unnoticed(self) -> None:
+        self.th["retired_entries"] = [r for r in self.th["retired_entries"] if r["entry"] != "G16"]
+        self.assertEqual(self.row("G16")["status"], fv.INVALID)
+        self.assertNotEqual(self.verdict()["verdict"], fv.PASS)
+
+    def test_each_signal_turns_its_entry(self) -> None:
+        def cp(i=0, n=1):
+            return self.passes[i]["checkpoints"][n]
+        cases = (
+            ("V0h-route", lambda: self.a["hlod"]["route_evidence"].update(status="INVALID"), fv.INVALID),
+            ("V1", lambda: self.inputs["steps"]["contention"].update(status="VOID"), fv.VOID),
+            ("V2", lambda: self.a["source_identity"].update(file_sha256="0" * 64), fv.INVALID),
+            ("V2", lambda: self.inputs["steps"].pop("cache_check"), fv.INVALID),
+            ("V3", lambda: self.a["source_identity"].update(verified=False), fv.INVALID),
+            ("V7h-settings", lambda: self.a["driver"]["node_readback"].update(max_splat_count=2000000), fv.INVALID),
+            ("V7h-settings", lambda: self.passes[1]["hlod_coverage"]["page_budget"].update(min=9), fv.INVALID),
+            # The streaming switched off: nothing is evicted, or the whole world sits in the pool.
+            ("V9h-evictions", lambda: self.a["hlod"]["counters"]["hlod_stream_evicted_total"].update(value=0), fv.INVALID),
+            ("V9-peak-resident", lambda: self.a["hlod"]["diagnostics"]["hlod_bundle_device_bytes"].update(value=2**35), fv.INVALID),
+            ("M1h-settle", lambda: cp()["hlod_cut_residency_missed"].append(7), fv.INVALID),
+            ("M1h-settle", lambda: cp(1, 4).update(hlod_desired_nodes=1), fv.INVALID),
+            ("M1h-settle", lambda: cp().update(hlod_cut_budget_bound=True), fv.INVALID),
+            ("M1h-settle", lambda: cp(1, 7).update(hlod_cut_first_cap_refused_node=0), fv.INVALID),
+            ("M1h-settle", lambda: cp().update(settled=False), fv.INVALID),
+            ("V10h-cold", lambda: self.inputs["steps"]["probe"]["data"]["cache"]["residency"].update(resident_fraction=0.02), fv.INVALID),
+            ("V10h-cold", lambda: self.inputs["steps"]["probe"]["data"]["cache"].update(cold_read_bytes=0), fv.INVALID),
+            ("G1", lambda: self.a["process"].update(exit_code=1), fv.FAIL),
+            ("G2a", lambda: self.a["hlod"]["diagnostics"]["hlod_route_owned_bytes"].update(value=2**33), fv.FAIL),
+            ("G4", lambda: self.a["rss"].update(peak_rss_bytes=ps.metric(13 * GIB)), fv.FAIL),
+            ("G6", lambda: cp()["settle_s"].update(value=3.1), fv.FAIL),
+            ("G6t", lambda: cp(0, 7)["settle_s"].update(value=6.1), fv.FAIL),
+            ("G10", lambda: self.passes[0].update(overlap_drops_checkpoints=drop_window(1)), fv.FAIL),
+            ("G16h-view", lambda: self.passes[0]["hlod_coverage"].update(frames_without_world=1), fv.FAIL),
+            ("G16h-view", lambda: self.passes[1]["hlod_coverage"]["drawn_without_data"].update(frames_gt0=1), fv.FAIL),
+        )
+        for gid, mutate, status in cases:
+            self.setUp()
             mutate()
-            result = self.run_verdict(arm="hlod")
-            self.assertEqual(self.row(result, gid)["status"], expected, result)
-            self.assertEqual(result["verdict"], expected)
-            self.inputs = saved
-        self.passes()[0]["checkpoints"][0]["settled"] = False
-        result = self.run_verdict(arm="hlod")
-        self.assertEqual(result["verdict"], "FAIL")
-        self.assertIn("checkpoint", result["reason"])
-        self.assertIn("checkpoint", fv.markdown(result).split("| Entry", 1)[0])
+            self.assertEqual(self.row(gid)["status"], status, gid)
+            self.assertNotEqual(self.verdict()["verdict"], fv.PASS, gid)
 
-    def test_summary_combines_hlod_availability_in_lane_verdict(self):
-        with tempfile.TemporaryDirectory() as tmp:
+    def test_an_absent_signal_is_invalid_never_a_pass(self) -> None:
+        cases = {
+            "V0h-route": lambda: self.a["hlod"].pop("route_evidence"),
+            "V2": lambda: self.a.pop("source_identity"),
+            "V7h-settings": lambda: self.a["driver"]["node_readback"].pop("hlod_tau_px"),
+            "V9h-evictions": lambda: self.a["hlod"]["counters"].pop("hlod_stream_evicted_total"),
+            "V9-peak-resident": lambda: self.a["hlod"]["diagnostics"].update(hlod_bundle_device_bytes=ps.missing("x")),
+            "M1h-settle": lambda: self.passes[0]["checkpoints"][0].pop("hlod_cut_residency_missed"),
+            "M1h-settle ": lambda: self.passes[0]["checkpoints"][5].pop("hlod_cut_budget_bound"),
+            "M1h-settle  ": lambda: self.passes[1]["checkpoints"][5].update(hlod_cut_first_cap_refused_node=None),
+            "V10h-cold": lambda: self.inputs["steps"]["probe"]["data"].pop("cache"),
+            "G2a": lambda: self.a["hlod"]["diagnostics"].pop("hlod_ledger_limit_bytes"),
+            "G6": lambda: self.passes[0]["checkpoints"][1].pop("settle_s"),
+            "G16h-view": lambda: self.passes[0].pop("hlod_coverage"),
+        }
+        for gid, mutate in cases.items():
+            self.setUp()
+            mutate()
+            row = self.row(gid.strip())
+            self.assertEqual((row["status"], row["evidence"]), (fv.INVALID, fv.EVIDENCE_MISSING), gid)
+
+    def test_a_measured_drop_is_not_hidden_by_a_missing_window(self) -> None:
+        self.passes[0]["overlap_drops_checkpoints"] = drop_window(1)
+        self.passes[1].pop("overlap_drops_checkpoints")
+        self.assertEqual(self.row("G10")["status"], fv.FAIL)
+
+    def test_the_lane_verdict_carries_the_gate_verdict(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
             out = Path(tmp)
             (out / "probe").mkdir()
-            (out / "probe" / rp.SUMMARY_NAME).write_text(json.dumps(self.inputs["summary"]))
+            (out / fv.BUILD_INFO_FILE).write_text(json.dumps(self.inputs["build_info"]))
             for step in lane.STEP_NAMES:
-                if step != "controls":
-                    lane.write_record(out, step, 0, "completed")
-            try:
-                code = lane.summarize(out, meta={"tier": "A"}, mode="hlod")
-            except ValueError as exc:
-                self.fail(f"HLOD summary mode missing: {exc}")
-            self.assertEqual(code, 3)
-            for name in (lane.VERDICT_FILE, "dispatch_summary.json"):
-                result = json.loads((out / name).read_text())
-                self.assertEqual(result["verdict"], "NOT_RUN")
-                self.assertIn("physical run, not acceptance", result["reason"])
-                self.assertEqual(result["diagnostics"], self.a["hlod"]["diagnostics"])
+                lane.write_record(out, step, 0, "completed", self.inputs["steps"].get(step, {}).get("data"))
 
-    def test_measured_drop_is_not_hidden_by_another_missing_window(self):
-        self.passes()[0]["overlap_drops_checkpoints"] = drop_window(1)
-        self.passes()[1].pop("overlap_drops_checkpoints")
-        result = self.run_verdict(arm="hlod")
-        self.assertEqual(self.row(result, "G10")["status"], "FAIL")
-        self.assertEqual(result["verdict"], "FAIL")
+            def summarize() -> dict:
+                (out / "probe" / rp.SUMMARY_NAME).write_text(json.dumps(self.inputs["summary"]))
+                code = lane.summarize(out, meta={"tier": "A", "sha": HLOD_COMMIT}, mode="hlod")
+                record = json.loads((out / lane.VERDICT_FILE).read_text())
+                self.assertEqual(code, record["exit_code"])
+                return record
+            record = summarize()
+            self.assertEqual((record["verdict"], record["measured"]), ("PASS", True), record["reason"])
+            # A control that did not turn red, or controls that did not run: no PASS, whatever the main flight says.
+            lane.write_record(out, "controls", lane.EXIT_INVALID, "H-dark: observed PASS")
+            record = summarize()
+            self.assertEqual((record["verdict"], record["measured"]), ("INVALID", True))  # The world was flown all the same.
+            (out / "steps" / "controls.json").unlink()
+            self.assertNotEqual(summarize()["verdict"], "PASS")
+            lane.write_record(out, "controls", 0, "completed")
+            self.a["process"]["exit_code"] = 1
+            self.assertEqual(summarize()["verdict"], "FAIL")
+            self.a["process"]["exit_code"] = 0
+            self.a["hlod"]["route_evidence"]["status"] = "INVALID"
+            record = summarize()
+            self.assertEqual((record["verdict"], record["measured"]), ("INVALID", False))
+            self.a["hlod"]["route_evidence"]["status"] = "OK"
+            (out / "steps" / "probe.json").unlink()
+            record = summarize()
+            self.assertEqual(record["measured"], False)
+            self.assertNotEqual(record["verdict"], "PASS")
 
+
+class FlatArmUnchanged(_Case):
     def test_flat_verdict_matches_immutable_base(self):
         import subprocess
         import types
