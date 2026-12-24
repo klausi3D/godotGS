@@ -222,8 +222,8 @@
       "arm": "hlod",
       "replaced_by": "V7h-settings",
       "decision": "N10",
-      "date": "2026-12-23",
-      "maintainer": "pending: owner decision N10",
+      "date": "2026-12-24",
+      "maintainer": "approved by the owner, 2026-12-24",
       "reason": "the chunk streamer's per-frame chunk cap and budget do not exist on this route"
     },
     {
@@ -232,8 +232,8 @@
       "arm": "hlod",
       "replaced_by": "V10h-cold",
       "decision": "N10",
-      "date": "2026-12-23",
-      "maintainer": "pending: owner decision N10",
+      "date": "2026-12-24",
+      "maintainer": "approved by the owner, 2026-12-24",
       "reason": "no oracle states how many stored bytes the flown path must read from the tree. Weaker: only cold pages and a read from the disk are proven, not how much was read"
     },
     {
@@ -242,8 +242,8 @@
       "arm": "hlod",
       "replaced_by": "G16h-view",
       "decision": "N10",
-      "date": "2026-12-23",
-      "maintainer": "pending: owner decision N10",
+      "date": "2026-12-24",
+      "maintainer": "approved by the owner, 2026-12-24",
       "reason": "chunk residency and the full-detail splat count do not describe a route that draws coarser nodes. Weaker: a frame may show the whole world coarsely; how often is reported, not judged"
     }
   ],

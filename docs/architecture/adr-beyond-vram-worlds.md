@@ -1212,7 +1212,7 @@ informational. Mutation proofs:
 
 Each must turn the guard red.
 
-**Retiring an entry (added 2026-12-23, decision N10).** An entry leaves only with a record in
+**Retiring an entry (added 2026-12-23, decision N10, approved by the owner on 2026-12-24).** An entry leaves only with a record in
 `retired_entries`: entry, section, arm, decision, date, maintainer, reason and `replaced_by` (an existing
 entry, or null). `hlod` means the entry stays for the chunk route and is not judged on the HLOD route; `all`
 means it is removed. The guard refuses a removal without a record, an incomplete record, a replacement that
