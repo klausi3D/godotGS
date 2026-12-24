@@ -1707,13 +1707,13 @@ An ancestor with old content is called **outdated** here. *Stale* keeps its mean
 | Views that draw a coarser level | Show the old state there, shadows included, until the rebuild. An edit alone never makes them draw nothing. |
 | Views near the edit | Refine outdated nodes before others, within the same caps, so that a player sees his own edit. A cap can still keep a coarser, outdated level; this is a preference, not a guarantee. |
 | Rebuilt path | Published in one step: all ancestors of the edited leaves up to the root, with their bounds and errors. A coarser level never shows a newer state than the finer ones below it. |
-| Queries | Rays against splats use the new leaf versions as soon as they are published, whatever level is drawn. Collision shapes do not follow edits in v1.0. |
+| Queries | Rays against splats use the new leaf versions as soon as they are published, whatever level is drawn. Collision shapes do not follow edits in v1.0; after an edit they have to be baked again (maintainer, 2026-12-24). |
 
 **How long**
 
 - **Target: at most 10 seconds** from the publication of the leaves to the publication of their rebuilt path, for one
-  transaction of up to 64 leaves on the reference machine. The maintainer said "some seconds"; the number is this
-  design's reading of it and **is not measured**. The package that builds the rebuild measures it first, and either meets
+  transaction of up to 64 leaves on the reference machine. The maintainer accepted this number on 2026-12-24; it
+  **is not measured**. The package that builds the rebuild measures it first, and either meets
   it or asks the maintainer for another one.
 - **Under continuous edits the coarse levels lag, but never stop following.** One job runs at a time. An edit that arrives
   during a job is in the next one, so it waits for the rest of one job and for its own. A running job is not restarted by
