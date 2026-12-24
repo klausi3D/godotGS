@@ -53,8 +53,8 @@ struct WorldInputs {
 
 struct WorldPlan {
 	bool capture_snapshot = false;
-	// The submission's hlod_reason when no snapshot is captured. Empty for a world the HLOD route does not concern
-	// (no tree, or the opt-out set): such a world reports exactly what it reported before the automatic route.
+	// The submission's hlod_reason when no snapshot is captured. Empty for a world the HLOD route does not concern (the opt-out
+	// set, or a payload in memory without a tree): such a world reports exactly what it reported before the automatic route.
 	String reason;
 };
 
@@ -69,7 +69,7 @@ static constexpr const char *AUTO_ROUTE_DEMOTED_PREFIX = "hlod_auto_route_demote
 static constexpr const char *FILE_BACKED_TREE_REASON = "hlod_file_backed_tree_needs_paged_bake";
 
 // The reason of a file-backed world without an HLOD tree. Only the chunk route draws it, and only alone. The importer turns the source
-// into a V4 paged package; GaussianSplatWorld.save_hlod_paged() writes one. Spelled as a literal in plan_world(), as above.
+// into a V4 paged package; so do bake_hlod() followed by save_hlod_paged(), and GaussianSplatHlodAutoTree.build(). Spelled as a literal in plan_world(), as above.
 static constexpr const char *FILE_BACKED_WORLD_REASON = "hlod_file_backed_world_needs_paged_package";
 
 // Process-wide count of world submissions refused with FILE_BACKED_WORLD_REASON (render stat

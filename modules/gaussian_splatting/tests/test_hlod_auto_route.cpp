@@ -257,6 +257,7 @@ struct RouteResult {
 	int file_backed_warnings = 0;
 	int fallback_errors = 0; // errors that a paged world could not be loaded into memory, over the case
 	int import_refusal_warnings = 0; // warnings that name the import's refusal, over the case
+	int transform_warnings = 0; // warnings that name the node's transform, over the case
 	int tree_less_warnings = 0; // warnings that a streamed world has no tree, over the case
 };
 
@@ -266,6 +267,7 @@ struct ScopedFileBackedWarnings : public ErrorHandlerList {
 	int tree_less = 0;
 	int fallback_errors = 0; // that a paged world could not be loaded into memory
 	int import_refusal = 0;
+	int transform = 0; // that name the node's transform, with the transform's key
 	static void capture(void *p_userdata, const char *, const char *, int, const char *p_error, const char *p_message, bool,
 			ErrorHandlerType p_type) {
 		const String text = String::utf8(p_error ? p_error : "") + String::utf8(p_message ? p_message : "");
@@ -273,7 +275,10 @@ struct ScopedFileBackedWarnings : public ErrorHandlerList {
 			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->fallback_errors;
 		}
 		if (p_type != ERR_HANDLER_WARNING) { return; }
-		if (text.contains("streamed from its file and has no HLOD tree") && text.contains("Reimport")) {
+		if (text.contains("(hlod_world_transform_unsupported): This node's transform")) {
+			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->transform;
+		}
+		if (text.contains("streamed from its file and has no HLOD tree")) {
 			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->tree_less;
 		}
 		if (text.contains("paged_v4_test_refusal")) { ++static_cast<ScopedFileBackedWarnings *>(p_userdata)->import_refusal; }
@@ -421,6 +426,7 @@ static RouteResult run_case(const RouteCase &p_case) {
 	if (!path.is_empty()) { DirAccess::remove_absolute(path); }
 	if (!p_case.import_refusal.is_empty()) { DirAccess::remove_absolute(path + ".import"); }
 	result.import_refusal_warnings = file_backed_warnings.import_refusal;
+	result.transform_warnings = file_backed_warnings.transform;
 	return result;
 }
 
@@ -441,6 +447,14 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a world the impor
 			CHECK_MESSAGE(!r.submission.hlod_reason.is_empty(), what); // and in the stats
 		}
 	}
+	// Two faults at once: the text about the transform carries the transform's key, not the file's.
+	RouteCase c;
+	c.non_rigid = true;
+	const RouteResult r = run_case(c);
+	if (!r.ok) { FAIL("non-rigid: ", r.failure); return; }
+	CHECK(r.submission.hlod_reason == String("hlod_file_backed_world_needs_paged_package"));
+	CHECK(r.transform_warnings == 1);
+	CHECK(r.tree_less_warnings == 1);
 }
 
 // Red by assertion on pre-P2: project wind/effectors refuse the resident route and materialize V4 pages.
