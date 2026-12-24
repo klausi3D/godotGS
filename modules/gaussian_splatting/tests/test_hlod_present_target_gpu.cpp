@@ -4480,3 +4480,142 @@ TEST_CASE("[GaussianSplatting][Lifetime][World][SceneTree][RequiresGPU] #1700: l
 } // namespace TestHlodPresentTarget
 
 extern "C" int test_hlod_present_target_gpu_cpp_force_link() { return 0; }
+
+// #1815 review: the cut's distance limit is wired through prepare_hlod_frame. The wall lies 4 m down the view axis as one
+// node whose ball ends within about 1 m of that, so a limit of 6 m keeps it and 3 m drops it. No limit (the default), a
+// limit on each side, lod_bias 0.5 (which would make 3 m into 6 m if it divided the limit), an orthographic view and the
+// limit removed at run time. Each step pumps until the world is drawn or not, with a deadline.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: max_render_distance drops the nodes beyond it at run time, without lod_bias, never in an orthographic view") {
+	using namespace TestHlodPresentTarget;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, false);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the world's renderer required"); return; }
+	CHECK(scene.world_node->get_max_render_distance() == 0.0f);
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	// Since #1829 the setters change the installed world in place: the camera stays at rest and the world is never
+	// submitted again (the snapshot stays the same), so the cut must follow the value the renderer holds in each frame.
+	const Ref<GaussianSplatHlodRuntimeData> installed = renderer->get_resource_state().hlod_snapshot;
+	if (installed.is_null()) { FAIL("the world has to be installed on the HLOD route"); return; }
+	// The cut itself is what the limit moves: the wall's record must leave the draw list (records == 0), not only its
+	// pixels, so a limit applied somewhere else (the per-splat distance cull) cannot stand in for the wiring.
+	auto settle = [&](bool p_drawn, const char *p_what) {
+		bool has_records = !p_drawn;
+		bool lit = !p_drawn;
+		const auto done = TestGaussianSplatting::gs_pump_until([&]() {
+			scene.tree->process(0.0);
+			if (!target.clear_to_black()) { return false; }
+			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
+			const auto &state = renderer->get_resource_state();
+			has_records = state.hlod_world_draw_records > 0;
+			lit = target.count_lit_pixels() > 0;
+			// Not drawn because of the limit, never because the route refused the view.
+			return has_records == p_drawn && lit == p_drawn && state.hlod_frame_active;
+		});
+		const auto &state = renderer->get_resource_state();
+		CHECK_MESSAGE(done.ready(), String(p_what), ": records ", has_records, ", lit ", lit, ", expected both ", p_drawn,
+				" (records ", state.hlod_world_draw_records, ", lit pixels ", target.count_lit_pixels(), ", frame active ",
+				state.hlod_frame_active, ", reason ", state.hlod_reason, ") ", done.describe());
+		CHECK_MESSAGE(state.hlod_snapshot == installed, String(p_what), ": the world was submitted again");
+	};
+	settle(true, "no limit");
+	scene.world_node->set_max_render_distance(6.0f);
+	settle(true, "a limit beyond the wall");
+	scene.world_node->set_max_render_distance(3.0f);
+	settle(false, "a limit before the wall");
+	scene.world_node->set_lod_bias(0.5f);
+	settle(false, "a limit before the wall at lod_bias 0.5");
+	scene.world_node->set_lod_bias(1.0f);
+	view.scene.cam_projection.set_orthogonal(4.0f, 1.0f, 0.1f, 100.0f);
+	view.scene.cam_orthogonal = true;
+	settle(true, "orthographic, limit before the wall");
+	view.scene.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
+	view.scene.cam_orthogonal = false;
+	settle(false, "perspective again, limit before the wall");
+	// One place decides: lod_bias acts through tau here and never divides the limit, so at lod_bias 2 a 6 m limit still
+	// draws the wall at 4 m (the per-splat cull, which divided by lod_bias, dropped it at 3 m).
+	scene.world_node->set_max_render_distance(6.0f);
+	scene.world_node->set_lod_bias(2.0f);
+	settle(true, "a limit beyond the wall at lod_bias 2");
+	scene.world_node->set_lod_bias(1.0f);
+	scene.world_node->set_max_render_distance(0.0f);
+	settle(true, "the limit removed at run time");
+	// Only the limit changes, the camera at rest: 0 -> 3 m -> 0.
+	scene.world_node->set_max_render_distance(3.0f);
+	settle(false, "at rest, only the limit set to 3 m");
+	scene.world_node->set_max_render_distance(0.0f);
+	settle(true, "at rest, only the limit removed again");
+}
+
+// #1815, CI run 51626488770: a placed object is drawn in the same relative dispatch as the world (its splats packed into
+// the atlas tail), so turning the per-splat distance test off for the whole dispatch also took the object's limit
+// away. The depth shader now skips it only for the world's draw entries. Counted in the depth pass itself (its
+// unclamped total): the wall's 5 splats and the object's 4, both 4 m down the view axis. Then the default limit, 0: an
+// object 1,200 m away is drawn (on master the default of 1,000 m dropped it).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: max_render_distance keeps the per-splat limit of a placed object beside the world, and draws it at 1,200 m by default") {
+	using namespace TestHlodPresentTarget;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the world's renderer required"); return; }
+	CHECK(scene.world_node->get_max_render_distance() == 0.0f);
+	View view(target);
+	view.scene.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 2000.0f);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	// Only the distance decides here: no size test may drop the object's splats, far away or near.
+	renderer->set_tiny_splat_screen_radius(0.0f);
+	renderer->set_lod_min_screen_size(0.0f);
+	auto accepted = [&]() -> int64_t {
+		const RID count = renderer->get_instance_pipeline_buffers().instance_count_buffer;
+		GaussianSplatting::IndirectDispatchLayout layout = {};
+		if (!count.is_valid()) { return -1; }
+		const Vector<uint8_t> bytes = rd->buffer_get_data(count, 0, sizeof(layout));
+		if (bytes.size() != int(sizeof(layout))) { return -1; }
+		memcpy(&layout, bytes.ptr(), sizeof(layout));
+		return int64_t(layout.unclamped_total);
+	};
+	auto settle = [&](bool p_world_drawn, int64_t p_splats, const char *p_what) {
+		bool world = !p_world_drawn;
+		int64_t kept = -1;
+		const auto done = TestGaussianSplatting::gs_pump_until([&]() {
+			scene.tree->process(0.0);
+			if (!target.clear_to_black()) { return false; }
+			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
+			const auto &state = renderer->get_resource_state();
+			world = state.hlod_world_draw_records > 0;
+			kept = accepted();
+			return world == p_world_drawn && kept == p_splats && state.hlod_frame_active;
+		});
+		const auto &state = renderer->get_resource_state();
+		CHECK_MESSAGE(done.ready(), String(p_what), ": world records ", world, " (expected ", p_world_drawn, "), the depth pass kept ",
+				kept, " splats, expected ", p_splats, " (frame active ", state.hlod_frame_active, ", reason ", state.hlod_reason, ") ",
+				done.describe());
+	};
+	settle(true, 9, "no limit, world and object at 4 m");
+	scene.world_node->set_max_render_distance(3.0f);
+	settle(false, 0, "a limit of 3 m: the cut drops the wall, the depth pass the object");
+	scene.world_node->set_max_render_distance(6.0f);
+	settle(true, 9, "a limit of 6 m keeps both");
+	scene.world_node->set_max_render_distance(0.0f);
+	// Large enough at 1,200 m to pass any screen-size test as well (splats of 5 m in a 1,200 m view).
+	scene.object->set_scale(Vector3(100.0f, 100.0f, 100.0f));
+	scene.object->set_position(Vector3(0.0f, 0.0f, -1200.0f));
+	settle(true, 9, "the default limit 0: an object at 1,200 m is drawn");
+}

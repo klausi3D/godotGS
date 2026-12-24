@@ -567,6 +567,16 @@ void RadixSort::reset_block_probe_cache_for_testing() {
     radix_block_probe_cache.clear();
 }
 
+void RadixSort::deliver_block_probe_answer_for_testing(RenderingDevice *p_rd, uint32_t p_num_subgroups, uint32_t p_subgroup_size) {
+    ERR_FAIL_NULL(p_rd);
+    Vector<uint8_t> data;
+    data.resize(2 * sizeof(uint32_t));
+    const uint32_t layout[2] = { p_num_subgroups, p_subgroup_size };
+    memcpy(data.ptrw(), layout, sizeof(layout));
+    _radix_block_probe_answer(data, p_rd->get_device_instance_id(),
+            gs_radix_block_sort::kernel_source(gs_radix_block_sort::KERNEL_SCATTER, false).hash());
+}
+
 int RadixSort::get_block_probe_state_for_testing(RenderingDevice *p_rd) {
     ERR_FAIL_NULL_V(p_rd, -1);
     const uint64_t device_id = p_rd->get_device_instance_id();
@@ -740,6 +750,7 @@ void SortingMetricsCollector::record_sort(uint32_t element_count, float time_ms,
     metrics.last_sort_indirect = indirect;
     metrics.last_sort_async = sort_async;
     metrics.last_sort_block_path = false; // RadixSort sets it after a block-path sort
+    metrics.last_sort_block_probe_pending = false; // and this one after a sort that waited for the layout probe
     metrics.total_sorts++;
     if (key_bits == 32) {
         metrics.total_32bit_sorts++;

@@ -2854,6 +2854,21 @@ class HlodMainViewProjectWiringTests(unittest.TestCase):
         _, launch = self._run()
         self.assertNotIn("--fixed-fps", launch.call_args.args[1])
 
+    def test_physics_scenarios_bring_their_own_project(self) -> None:
+        # Without a project Godot runs the script inside the project manager, which turns physics off (#1784). A
+        # project.godot left in the repository root hides that on a developer machine, so the command is pinned here.
+        for scenario, project in runtime_validation.PHYSICS_SCENARIO_PROJECTS.items():
+            with self.subTest(scenario=scenario):
+                self.assertTrue((project / "project.godot").is_file())
+                script = runtime_validation.GDS_TESTS[scenario]
+                for caller_project in (None, ROOT / "tests/runtime/hlod_main_view_project"):
+                    config = runtime_validation.GodotRunConfig(
+                        binary="godot", mode="headless", timeout=1, extra_args=(), fail_on_skip=True,
+                        allow_skip_tests=(), project_path=caller_project)
+                    command = runtime_validation._build_godot_command(config, script)
+                    self.assertEqual(Path(command[command.index("--path") + 1]), project)
+                    self.assertEqual(Path(command[command.index("--script") + 1]), script)
+
     def test_other_scenarios_keep_their_existing_no_project_command(self) -> None:
         _, launch = self._run(scenario="Engine Capability Sanity")
         command = launch.call_args.args[1]

@@ -147,7 +147,7 @@ private:
     bool lod_enabled = true;
     float lod_bias = 1.0f;
     float hlod_tau_px = 0.0f;
-    float max_render_distance = 1000.0f;
+    float max_render_distance = 0.0f; // 0: no limit (#1815 review: an untouched open world is not cut)
     int max_splat_count = 1000000;
     bool use_frustum_culling = true;
     bool async_upload_enabled = true;

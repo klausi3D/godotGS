@@ -76,6 +76,29 @@ static GaussianSplatRenderer::MonitorStreamingSnapshot _streaming_snapshot_for_m
     return cached_snapshot;
 }
 
+static thread_local const void *current_view = nullptr; // A View; the type is private.
+
+GaussianSplattingPerformanceMonitors::ReadScope::ReadScope(const GaussianSplattingPerformanceMonitors *p_monitors) {
+    outer = static_cast<const View *>(current_view);
+    if (outer) {
+        return;
+    }
+    const int tile = p_monitors->tile_renderers.hold(held.tile_renderers);
+    const int splat = p_monitors->splat_renderers.hold(held.splat_renderers);
+    held.renderer = tile >= 0 ? held.tile_renderers[tile].ptr() : nullptr;
+    held.splat_renderer = splat >= 0 ? held.splat_renderers[splat].ptr() : nullptr;
+    current_view = &held;
+}
+
+GaussianSplattingPerformanceMonitors::ReadScope::~ReadScope() {
+    current_view = outer;
+}
+
+const GaussianSplattingPerformanceMonitors::View &GaussianSplattingPerformanceMonitors::view() {
+    static const View empty;
+    return current_view ? *static_cast<const View *>(current_view) : empty;
+}
+
 GaussianSplattingPerformanceMonitors::GaussianSplattingPerformanceMonitors() {
 }
 
@@ -106,25 +129,11 @@ void GaussianSplattingPerformanceMonitors::register_renderer(TileRenderer *p_ren
     if (!monitors_registered) {
         initialize_monitors();
     }
-
-    // Add to tracking list if not already registered
-    if (!registered_renderers.has(p_renderer)) {
-        registered_renderers.push_back(p_renderer);
-    }
-
-    // Always prefer the most recently registered renderer so monitor values
-    // follow the currently active viewport/session.
-    active_renderer = p_renderer;
+    tile_renderers.add(p_renderer);
 }
 
 void GaussianSplattingPerformanceMonitors::unregister_renderer(TileRenderer *p_renderer) {
-    // Remove from tracking list
-    registered_renderers.erase(p_renderer);
-
-    // If this was the active renderer, switch to another if available
-    if (active_renderer == p_renderer) {
-        active_renderer = registered_renderers.size() > 0 ? registered_renderers[0] : nullptr;
-    }
+    tile_renderers.remove(p_renderer);
 }
 
 void GaussianSplattingPerformanceMonitors::register_splat_renderer(GaussianSplatRenderer *p_renderer) {
@@ -132,55 +141,35 @@ void GaussianSplattingPerformanceMonitors::register_splat_renderer(GaussianSplat
     if (!monitors_registered) {
         initialize_monitors();
     }
-
-    // Add to tracking list if not already registered
-    if (!registered_splat_renderers.has(p_renderer)) {
-        registered_splat_renderers.push_back(p_renderer);
-    }
-
-    // Always prefer the most recently registered renderer so monitor values
-    // follow the currently active viewport/session.
-    active_splat_renderer = p_renderer;
+    splat_renderers.add(p_renderer);
 }
 
 void GaussianSplattingPerformanceMonitors::unregister_splat_renderer(GaussianSplatRenderer *p_renderer) {
-    // Remove from tracking list
-    registered_splat_renderers.erase(p_renderer);
-
-    // If this was the active renderer, switch to another if available
-    if (active_splat_renderer == p_renderer) {
-        active_splat_renderer = registered_splat_renderers.size() > 0 ? registered_splat_renderers[0] : nullptr;
-    }
+    splat_renderers.remove(p_renderer);
 }
 
 GaussianSplatRenderer *GaussianSplattingPerformanceMonitors::_get_active_splat_renderer(bool p_require_streaming) const {
-    if (active_splat_renderer) {
-        if (!p_require_streaming) {
-            return active_splat_renderer;
-        }
-        const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-                _streaming_snapshot_for_monitors(active_splat_renderer);
-        if (snapshot.has_streaming_system && snapshot.has_streaming_data) {
-            return active_splat_renderer;
-        }
+    GaussianSplatRenderer *active = view().splat_renderer;
+    if (!p_require_streaming || !active) {
+        return active;
     }
-
-    if (!p_require_streaming) {
-        return registered_splat_renderers.size() > 0 ? registered_splat_renderers[0] : nullptr;
+    const GaussianSplatRenderer::MonitorStreamingSnapshot active_snapshot = _streaming_snapshot_for_monitors(active);
+    if (active_snapshot.has_streaming_system && active_snapshot.has_streaming_data) {
+        return active;
     }
 
     GaussianSplatRenderer *fallback = nullptr;
-    for (GaussianSplatRenderer *renderer : registered_splat_renderers) {
+    for (const Ref<GaussianSplatRenderer> &renderer : view().splat_renderers) {
         const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-                _streaming_snapshot_for_monitors(renderer);
-        if (!renderer || !snapshot.has_streaming_system) {
+                _streaming_snapshot_for_monitors(renderer.ptr());
+        if (!snapshot.has_streaming_system) {
             continue;
         }
         if (snapshot.has_streaming_data) {
-            return renderer;
+            return renderer.ptr();
         }
         if (!fallback) {
-            fallback = renderer;
+            fallback = renderer.ptr();
         }
     }
 
@@ -188,17 +177,36 @@ GaussianSplatRenderer *GaussianSplattingPerformanceMonitors::_get_active_splat_r
 }
 
 GaussianSplattingPerformanceMonitors::MonitorSourceInfo GaussianSplattingPerformanceMonitors::get_monitor_source_info() const {
+    const ReadScope scope(this);
     MonitorSourceInfo info;
-    info.splat_renderer = _get_active_splat_renderer(false);
-    info.streaming_splat_renderer = _get_active_splat_renderer(true);
-    info.splat_renderer_count = static_cast<int>(registered_splat_renderers.size());
-    info.tile_renderer_count = static_cast<int>(registered_renderers.size());
+    const auto id_of = [](const GaussianSplatRenderer *p_renderer) { return p_renderer ? p_renderer->get_instance_id() : ObjectID(); };
+    info.splat_renderer = id_of(_get_active_splat_renderer(false));
+    info.streaming_splat_renderer = id_of(_get_active_splat_renderer(true));
+    info.splat_renderer_count = static_cast<int>(view().splat_renderers.size());
+    info.tile_renderer_count = static_cast<int>(view().tile_renderers.size());
     return info;
 }
 
+#ifdef TESTS_ENABLED
+void GaussianSplattingPerformanceMonitors::test_hold_renderers(LocalVector<Ref<GaussianSplatRenderer>> &r_held) const {
+    splat_renderers.hold(r_held);
+}
+
+int GaussianSplattingPerformanceMonitors::test_read_renderers() const {
+    const ReadScope scope(this);
+    int live = 0;
+    for (const Ref<TileRenderer> &renderer : view().tile_renderers) {
+        live += renderer->get_instance_id().is_valid() ? 1 : 0;
+    }
+    for (const Ref<GaussianSplatRenderer> &renderer : view().splat_renderers) {
+        live += renderer->get_instance_id().is_valid() ? 1 : 0;
+    }
+    return live;
+}
+#endif
+
 bool GaussianSplattingPerformanceMonitors::_is_telemetry_active() const {
-    return active_renderer != nullptr || active_splat_renderer != nullptr ||
-            !registered_renderers.is_empty() || !registered_splat_renderers.is_empty();
+    return view().renderer != nullptr || view().splat_renderer != nullptr;
 }
 
 Dictionary GaussianSplattingPerformanceMonitors::_get_streaming_analytics() const {
@@ -485,15 +493,27 @@ void GaussianSplattingPerformanceMonitors::_register_monitor_definitions(Perform
     };
 
     registered_monitor_ids.clear();
-    const Vector<Variant> no_args;
+    getters.clear();
     for (const MonitorDefinition &def : monitor_definitions) {
-        const StringName monitor_id = StringName(def.name);
-        if (p_perf->has_custom_monitor(monitor_id)) {
-            p_perf->remove_custom_monitor(monitor_id);
-        }
-        p_perf->add_custom_monitor(monitor_id, def.callable, no_args);
-        registered_monitor_ids.push_back(monitor_id);
+        _add_monitor(p_perf, StringName(def.name), def.callable);
     }
+}
+
+void GaussianSplattingPerformanceMonitors::_add_monitor(Performance *p_perf, const StringName &p_id, const Callable &p_getter) {
+    if (p_perf->has_custom_monitor(p_id)) {
+        p_perf->remove_custom_monitor(p_id);
+    }
+    Vector<Variant> args;
+    args.push_back(int(getters.size()));
+    getters.push_back(p_getter);
+    p_perf->add_custom_monitor(p_id, callable_mp(this, &GaussianSplattingPerformanceMonitors::_read), args);
+    registered_monitor_ids.push_back(p_id);
+}
+
+Variant GaussianSplattingPerformanceMonitors::_read(int p_getter) const {
+    ERR_FAIL_INDEX_V(p_getter, int(getters.size()), Variant());
+    const ReadScope scope(this);
+    return getters[p_getter].call();
 }
 
 void GaussianSplattingPerformanceMonitors::initialize_monitors() {
@@ -521,11 +541,10 @@ void GaussianSplattingPerformanceMonitors::cleanup_monitors() {
     }
 
     registered_monitor_ids.clear();
+    getters.clear();
     monitors_registered = false;
-    active_renderer = nullptr;
-    active_splat_renderer = nullptr;
-    registered_renderers.clear();
-    registered_splat_renderers.clear();
+    tile_renderers.clear();
+    splat_renderers.clear();
 }
 
 // ============================================================================
@@ -533,7 +552,7 @@ void GaussianSplattingPerformanceMonitors::cleanup_monitors() {
 // ============================================================================
 
 float GaussianSplattingPerformanceMonitors::_get_gpu_frame_time_ms() const {
-    const float direct = active_renderer ? active_renderer->get_last_gpu_frame_time_ms() : 0.0f;
+    const float direct = view().renderer ? view().renderer->get_last_gpu_frame_time_ms() : 0.0f;
     GaussianSplatRenderer *renderer = _get_active_splat_renderer(false);
     const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
             _streaming_snapshot_for_monitors(renderer);
@@ -565,8 +584,8 @@ float GaussianSplattingPerformanceMonitors::_get_gpu_sort_time_ms() const {
     // Gate the direct GPU value on its validity flag (per codex review): on a frame with no sort
     // dispatch (empty view, early-exit), last_overlap_sort_gpu_ms keeps its previous value, so an
     // un-gated read could let a stale ~7.8ms win over the current fallback. When invalid, fall back.
-    const float direct = (active_renderer && active_renderer->is_last_gpu_overlap_sort_time_valid())
-            ? active_renderer->get_last_gpu_overlap_sort_time_ms()
+    const float direct = (view().renderer && view().renderer->is_last_gpu_overlap_sort_time_valid())
+            ? view().renderer->get_last_gpu_overlap_sort_time_ms()
             : 0.0f;
     GaussianSplatRenderer *renderer = _get_active_splat_renderer(false);
     if (!renderer) {
@@ -582,11 +601,11 @@ float GaussianSplattingPerformanceMonitors::_get_gpu_overlap_count_time_ms() con
     // Real GPU time of the overlap-COUNT pass. Captured before the mid-frame buffer_get_data flush,
     // so (unlike the post-flush passes) it resolves reliably in steady state. Surfacing it de-aliases
     // the dashboard: binning/emit and count are distinct passes, not the same number.
-    return active_renderer ? _sanitize_ms(active_renderer->get_last_gpu_overlap_count_time_ms()) : 0.0f;
+    return view().renderer ? _sanitize_ms(view().renderer->get_last_gpu_overlap_count_time_ms()) : 0.0f;
 }
 
 float GaussianSplattingPerformanceMonitors::_get_gpu_binning_time_ms() const {
-    const float direct = active_renderer ? active_renderer->get_last_gpu_binning_time_ms() : 0.0f;
+    const float direct = view().renderer ? view().renderer->get_last_gpu_binning_time_ms() : 0.0f;
     GaussianSplatRenderer *renderer = _get_active_splat_renderer(false);
     const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
             _streaming_snapshot_for_monitors(renderer);
@@ -595,7 +614,7 @@ float GaussianSplattingPerformanceMonitors::_get_gpu_binning_time_ms() const {
 }
 
 float GaussianSplattingPerformanceMonitors::_get_gpu_prefix_time_ms() const {
-    const float direct = active_renderer ? active_renderer->get_last_gpu_prefix_time_ms() : 0.0f;
+    const float direct = view().renderer ? view().renderer->get_last_gpu_prefix_time_ms() : 0.0f;
     GaussianSplatRenderer *renderer = _get_active_splat_renderer(false);
     const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
             _streaming_snapshot_for_monitors(renderer);
@@ -604,7 +623,7 @@ float GaussianSplattingPerformanceMonitors::_get_gpu_prefix_time_ms() const {
 }
 
 float GaussianSplattingPerformanceMonitors::_get_gpu_raster_time_ms() const {
-    const float direct = active_renderer ? active_renderer->get_last_gpu_raster_time_ms() : 0.0f;
+    const float direct = view().renderer ? view().renderer->get_last_gpu_raster_time_ms() : 0.0f;
     GaussianSplatRenderer *renderer = _get_active_splat_renderer(false);
     const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
             _streaming_snapshot_for_monitors(renderer);
@@ -613,7 +632,7 @@ float GaussianSplattingPerformanceMonitors::_get_gpu_raster_time_ms() const {
 }
 
 float GaussianSplattingPerformanceMonitors::_get_gpu_resolve_time_ms() const {
-    const float direct = active_renderer ? active_renderer->get_last_gpu_resolve_time_ms() : 0.0f;
+    const float direct = view().renderer ? view().renderer->get_last_gpu_resolve_time_ms() : 0.0f;
     GaussianSplatRenderer *renderer = _get_active_splat_renderer(false);
     const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
             _streaming_snapshot_for_monitors(renderer);
@@ -626,7 +645,7 @@ float GaussianSplattingPerformanceMonitors::_get_gpu_resolve_time_ms() const {
 // ============================================================================
 
 float GaussianSplattingPerformanceMonitors::_get_cpu_setup_time_ms() const {
-    return active_renderer ? active_renderer->get_last_setup_cpu_ms() : 0.0f;
+    return view().renderer ? view().renderer->get_last_setup_cpu_ms() : 0.0f;
 }
 
 int GaussianSplattingPerformanceMonitors::_get_telemetry_active() const {
@@ -655,17 +674,17 @@ String GaussianSplattingPerformanceMonitors::_get_sort_route_uid() const {
 
 int GaussianSplattingPerformanceMonitors::_get_visible_splat_count() const {
     // Try TileRenderer first (GPU counter readback from binning pass)
-    if (active_renderer) {
-        int count = active_renderer->get_visible_splat_count();
+    if (view().renderer) {
+        int count = view().renderer->get_visible_splat_count();
         if (count > 0) {
             return count;
         }
     }
     // Fall back to GaussianSplatRenderer (streaming/sorting pipeline count)
     // This is essential for streaming mode where TileRenderer counters may not update
-    if (active_splat_renderer) {
+    if (view().splat_renderer) {
         const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-                _streaming_snapshot_for_monitors(active_splat_renderer);
+                _streaming_snapshot_for_monitors(view().splat_renderer);
         return static_cast<int>(snapshot.frame_visible_splat_count);
     }
     return 0;
@@ -673,17 +692,17 @@ int GaussianSplattingPerformanceMonitors::_get_visible_splat_count() const {
 
 int GaussianSplattingPerformanceMonitors::_get_total_processed() const {
     // Try TileRenderer first (GPU counter readback from binning pass)
-    if (active_renderer) {
-        int count = active_renderer->get_total_processed();
+    if (view().renderer) {
+        int count = view().renderer->get_total_processed();
         if (count > 0) {
             return count;
         }
     }
     // Fall back to GaussianSplatRenderer frame-scoped metrics.
     // Do not use asset cardinality here because it is not a per-frame processed workload.
-    if (active_splat_renderer) {
+    if (view().splat_renderer) {
         const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-                _streaming_snapshot_for_monitors(active_splat_renderer);
+                _streaming_snapshot_for_monitors(view().splat_renderer);
         uint32_t total_processed = snapshot.metrics_visible_after_culling;
         if (snapshot.metrics_rendered_splat_count > total_processed) {
             total_processed = snapshot.metrics_rendered_splat_count;
@@ -701,16 +720,16 @@ int GaussianSplattingPerformanceMonitors::_get_total_processed() const {
 
 int GaussianSplattingPerformanceMonitors::_get_projection_success_count() const {
     // Try TileRenderer first (GPU counter readback from binning pass)
-    if (active_renderer) {
-        int count = active_renderer->get_projection_success_count();
+    if (view().renderer) {
+        int count = view().renderer->get_projection_success_count();
         if (count > 0) {
             return count;
         }
     }
     // Fall back to GaussianSplatRenderer visible count (projection success = visible after projection)
-    if (active_splat_renderer) {
+    if (view().splat_renderer) {
         const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-                _streaming_snapshot_for_monitors(active_splat_renderer);
+                _streaming_snapshot_for_monitors(view().splat_renderer);
         if (snapshot.metrics_rendered_splat_count > 0u) {
             return static_cast<int>(snapshot.metrics_rendered_splat_count);
         }
@@ -720,23 +739,23 @@ int GaussianSplattingPerformanceMonitors::_get_projection_success_count() const 
 }
 
 float GaussianSplattingPerformanceMonitors::_get_projection_success_rate_pct() const {
-    if (active_renderer) {
-        const int total_processed = active_renderer->get_total_processed();
+    if (view().renderer) {
+        const int total_processed = view().renderer->get_total_processed();
         if (total_processed > 0) {
-            const int success_count = active_renderer->get_projection_success_count();
+            const int success_count = view().renderer->get_projection_success_count();
             const float ratio = float(success_count) / float(total_processed);
             return CLAMP(ratio * 100.0f, 0.0f, 100.0f);
         }
 
-        const float direct_rate = active_renderer->get_projection_success_rate_pct();
+        const float direct_rate = view().renderer->get_projection_success_rate_pct();
         if (direct_rate > 0.0f) {
             return direct_rate;
         }
     }
 
-    if (active_splat_renderer) {
+    if (view().splat_renderer) {
         const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-                _streaming_snapshot_for_monitors(active_splat_renderer);
+                _streaming_snapshot_for_monitors(view().splat_renderer);
         uint32_t success_count = snapshot.metrics_rendered_splat_count;
         if (success_count == 0u) {
             success_count = snapshot.frame_visible_splat_count;
@@ -757,15 +776,15 @@ float GaussianSplattingPerformanceMonitors::_get_projection_success_rate_pct() c
 }
 
 int GaussianSplattingPerformanceMonitors::_get_clip_reject_count() const {
-    return active_renderer ? active_renderer->get_clip_bounds_reject_count() : 0;
+    return view().renderer ? view().renderer->get_clip_bounds_reject_count() : 0;
 }
 
 int GaussianSplattingPerformanceMonitors::_get_radius_reject_count() const {
-    return active_renderer ? active_renderer->get_radius_reject_count() : 0;
+    return view().renderer ? view().renderer->get_radius_reject_count() : 0;
 }
 
 int GaussianSplattingPerformanceMonitors::_get_viewport_reject_count() const {
-    return active_renderer ? active_renderer->get_viewport_bounds_reject_count() : 0;
+    return view().renderer ? view().renderer->get_viewport_bounds_reject_count() : 0;
 }
 
 // ============================================================================
@@ -773,11 +792,11 @@ int GaussianSplattingPerformanceMonitors::_get_viewport_reject_count() const {
 // ============================================================================
 
 int GaussianSplattingPerformanceMonitors::_get_extreme_aspect_count() const {
-    return active_renderer ? active_renderer->get_extreme_aspect_count() : 0;
+    return view().renderer ? view().renderer->get_extreme_aspect_count() : 0;
 }
 
 int GaussianSplattingPerformanceMonitors::_get_index_mismatch_count() const {
-    return active_renderer ? active_renderer->get_index_mismatch_count() : 0;
+    return view().renderer ? view().renderer->get_index_mismatch_count() : 0;
 }
 
 // ============================================================================
@@ -785,15 +804,15 @@ int GaussianSplattingPerformanceMonitors::_get_index_mismatch_count() const {
 // ============================================================================
 
 int GaussianSplattingPerformanceMonitors::_get_sh_cache_hits() const {
-    return active_renderer ? active_renderer->get_sh_cache_hits() : 0;
+    return view().renderer ? view().renderer->get_sh_cache_hits() : 0;
 }
 
 int GaussianSplattingPerformanceMonitors::_get_sh_cache_updates() const {
-    return active_renderer ? active_renderer->get_sh_cache_updates() : 0;
+    return view().renderer ? view().renderer->get_sh_cache_updates() : 0;
 }
 
 float GaussianSplattingPerformanceMonitors::_get_sh_cache_hit_rate_pct() const {
-    return active_renderer ? active_renderer->get_sh_cache_hit_rate_pct() : 0.0f;
+    return view().renderer ? view().renderer->get_sh_cache_hit_rate_pct() : 0.0f;
 }
 
 // ============================================================================
@@ -801,15 +820,15 @@ float GaussianSplattingPerformanceMonitors::_get_sh_cache_hit_rate_pct() const {
 // ============================================================================
 
 int GaussianSplattingPerformanceMonitors::_get_overflow_tile_count() const {
-    return active_renderer ? active_renderer->get_overflow_tile_count() : 0;
+    return view().renderer ? view().renderer->get_overflow_tile_count() : 0;
 }
 
 int GaussianSplattingPerformanceMonitors::_get_clamped_records() const {
-    return active_renderer ? active_renderer->get_clamped_records() : 0;
+    return view().renderer ? view().renderer->get_clamped_records() : 0;
 }
 
 int GaussianSplattingPerformanceMonitors::_get_aggregated_count() const {
-    return active_renderer ? active_renderer->get_aggregated_count() : 0;
+    return view().renderer ? view().renderer->get_aggregated_count() : 0;
 }
 
 // ============================================================================
@@ -817,7 +836,7 @@ int GaussianSplattingPerformanceMonitors::_get_aggregated_count() const {
 // ============================================================================
 
 int GaussianSplattingPerformanceMonitors::_get_tile_count() const {
-    return active_renderer ? (int)active_renderer->get_tile_count() : 0;
+    return view().renderer ? (int)view().renderer->get_tile_count() : 0;
 }
 
 // ============================================================================
@@ -828,22 +847,22 @@ int GaussianSplattingPerformanceMonitors::_get_tile_count() const {
 // ============================================================================
 
 float GaussianSplattingPerformanceMonitors::_get_vram_device_total_mb() const {
-    if (!active_renderer) return 0.0f;
-    RenderingDevice *rd = active_renderer->get_active_device();
+    if (!view().renderer) return 0.0f;
+    RenderingDevice *rd = view().renderer->get_active_device();
     if (!rd) return 0.0f;
     return (float)((double)rd->get_memory_usage(RenderingDevice::MEMORY_TOTAL) / (1024.0 * 1024.0));
 }
 
 float GaussianSplattingPerformanceMonitors::_get_vram_device_buffers_mb() const {
-    if (!active_renderer) return 0.0f;
-    RenderingDevice *rd = active_renderer->get_active_device();
+    if (!view().renderer) return 0.0f;
+    RenderingDevice *rd = view().renderer->get_active_device();
     if (!rd) return 0.0f;
     return (float)((double)rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS) / (1024.0 * 1024.0));
 }
 
 float GaussianSplattingPerformanceMonitors::_get_vram_device_textures_mb() const {
-    if (!active_renderer) return 0.0f;
-    RenderingDevice *rd = active_renderer->get_active_device();
+    if (!view().renderer) return 0.0f;
+    RenderingDevice *rd = view().renderer->get_active_device();
     if (!rd) return 0.0f;
     return (float)((double)rd->get_memory_usage(RenderingDevice::MEMORY_TEXTURES) / (1024.0 * 1024.0));
 }

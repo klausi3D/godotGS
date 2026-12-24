@@ -2046,7 +2046,9 @@ class GsCombinedGateShapeTests(unittest.TestCase):
             "status forgets the build": ("    needs: [build-linux-editor, gs-combined-1-gpu]\n", "    needs: gs-combined-1-gpu\n"),
             "status needs another job": (
                 "    needs: [build-linux-editor, gs-combined-1-gpu]\n", "    needs: [build-linux-editor, gs-combined-1-gpu, other]\n"),
-            "status moved to the runner": ("    runs-on: ubuntu-latest\n", "    runs-on: [self-hosted, Linux, X64, gpu]\n"),
+            "status moved to the runner": (
+                "    if: ${{ always() }}\n    runs-on: ubuntu-latest\n",
+                "    if: ${{ always() }}\n    runs-on: [self-hosted, Linux, X64, gpu]\n"),
             "fork reason dropped": ("::error::" + GS_COMBINED_TRUSTED_REASON, "::error::trusted_branch_needed"),
             "skipped branch passes": ("""              exit 1
               ;;
