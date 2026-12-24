@@ -110,7 +110,8 @@
         "path_globs": [
           ".github/workflows/**",
           ".github/CODEOWNERS",
-          "docs/reference/renderer_release_gate_manifest.json"
+          "docs/reference/renderer_release_gate_manifest.json",
+          "docs/reference/renderer_release_gate_requires_gpu_tests.tsv"
         ]
       },
       {
