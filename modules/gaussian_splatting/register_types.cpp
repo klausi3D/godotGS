@@ -49,7 +49,6 @@
 #include "persistence/gaussian_scene_serializer.h"
 #include "persistence/incremental_saver.h"
 
-// Asset Management System (v0.7.0)
 #include "core/performance_monitors.h"
 
 #ifdef TOOLS_ENABLED

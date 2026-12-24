@@ -1,20 +1,15 @@
 /**************************************************************************/
 /*  test_painterly_material.cpp                                          */
-/*  Gaussian Splatting Painterly Shader Permutation Tests                 */
+/*  Gaussian Splatting Painterly Material Tests                           */
 /**************************************************************************/
 
 #include "test_macros.h"
 
 #include "../painterly/painterly_material.h"
 
-#include "core/io/file_access.h"
 #include "core/io/image.h"
 #include "core/object/ref_counted.h"
-#include "core/string/print_string.h"
 #include "scene/resources/image_texture.h"
-#include "servers/rendering/rendering_device.h"
-#include "servers/rendering/rendering_device_binds.h"
-#include "servers/rendering_server.h"
 
 #ifdef TESTS_ENABLED
 

@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `190` documented functions, `43` undocumented functions, `75` documented uniform fields, `97` undocumented uniform fields.
+Coverage summary: `171` documented functions, `43` undocumented functions, `72` documented uniform fields, `94` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -202,131 +202,6 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>apply_color_grading_binning(vec3 color, uint instance_id)</code></pre></td>
       <td>Apply color grading to splat color (binning stage) Operates in linear color space, before R11G11B10 packing. The grading parameters are fetched per-instance from instance_grading_buffer, which the binning shader binds alongside instance_buffer at binding 20.</td>
-    </tr>
-  </tbody>
-</table>
-
-
-## gaussian_splat_common_inc.glsl
-
-`modules/gaussian_splatting/shaders/includes/gaussian_splat_common_inc.glsl`
-
-### Functions
-
-<table>
-  <thead>
-    <tr>
-      <th>Function</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><pre><code>quaternion_to_matrix(vec4 q)</code></pre></td>
-      <td>Convert a quaternion to a rotation matrix.</td>
-    </tr>
-    <tr>
-      <td><pre><code>build_covariance(vec3 scale, vec4 rotation)</code></pre></td>
-      <td>Build a 3D covariance matrix from scale and rotation.</td>
-    </tr>
-    <tr>
-      <td><pre><code>compute_eigen(mat2 cov)</code></pre></td>
-      <td>Compute the 2D covariance eigensystem for ellipse reconstruction.</td>
-    </tr>
-    <tr>
-      <td><pre><code>get_sigma_multiplier()</code></pre></td>
-      <td>Return the scene sigma multiplier override or its default.</td>
-    </tr>
-    <tr>
-      <td><pre><code>get_gaussian_count()</code></pre></td>
-      <td>Return the encoded Gaussian count stored in scene metadata.</td>
-    </tr>
-    <tr>
-      <td><pre><code>compute_projected_covariance(vec3 view_pos, vec3 scale, vec4 rotation, vec2 viewport_size)</code></pre></td>
-      <td>Project 3D covariance into screen space for the current viewport.</td>
-    </tr>
-    <tr>
-      <td><pre><code>covariance_to_conic(mat2 cov2d)</code></pre></td>
-      <td>Convert a 2D covariance matrix into conic coefficients.</td>
-    </tr>
-    <tr>
-      <td><pre><code>gaussian_get_first_order_count(uint meta)</code></pre></td>
-      <td>Extract the first-order SH coefficient count from packed metadata.</td>
-    </tr>
-    <tr>
-      <td><pre><code>gaussian_get_high_order_count(uint meta)</code></pre></td>
-      <td>Extract the higher-order SH coefficient count from packed metadata.</td>
-    </tr>
-    <tr>
-      <td><pre><code>gaussian_get_encoded_count(uint meta)</code></pre></td>
-      <td>Extract the total encoded SH coefficient count from packed metadata.</td>
-    </tr>
-    <tr>
-      <td><pre><code>gaussian_get_sh_encoding(uint meta)</code></pre></td>
-      <td>Extract the SH encoding mode from packed metadata.</td>
-    </tr>
-    <tr>
-      <td><pre><code>decode_rgb9e5(uint packed)</code></pre></td>
-      <td>Decode packed RGB9E5 color data into linear RGB.</td>
-    </tr>
-    <tr>
-      <td><pre><code>dither_noise(vec2 frag_coord)</code></pre></td>
-      <td>Simple hash-based noise for dithering (spatially varying) Uses fragment position to generate pseudo-random value in [-0.5, 0.5]</td>
-    </tr>
-    <tr>
-      <td><pre><code>dither_noise_rgb(vec2 frag_coord)</code></pre></td>
-      <td>Generate RGB dither noise using different offsets for each channel This breaks up color banding from RGB9E5 quantization</td>
-    </tr>
-    <tr>
-      <td><pre><code>compute_sh_basis_with_bands(vec3 dir, uint max_band, out float basis_values[16])</code></pre></td>
-      <td>SH sign convention (ISSUE-038): Condon-Shortley phase included. This evaluation uses the real spherical harmonics basis with the Condon-Shortley (CS) phase factor applied.  Odd-m basis functions carry a leading minus sign (e.g. Y_1^{-1} = -C1*y, Y_1^1 = -C1*x). PLY coefficients from 3DGS training (Kerbl et al. 2023) are stored with CS phase already baked in, so they are consumed here without any sign adjustment.  The import side (ply_loader.cpp, assemble_sh_coefficients) documents the same convention. Compute SH basis functions up to the specified band level basis_values[0] = DC (l=0) basis_values[1-3] = 1st order (l=1) basis_values[4-8] = 2nd order (l=2) basis_values[9-15] = 3rd order (l=3)</td>
-    </tr>
-    <tr>
-      <td><pre><code>compute_sh_basis(vec3 dir, out float basis_values[16])</code></pre></td>
-      <td>Legacy compute_sh_basis for backwards compatibility (computes all bands)</td>
-    </tr>
-    <tr>
-      <td><pre><code>evaluate_sh_color_with_bands(uint gaussian_index, vec3 dir, uint sh_band_level)</code></pre></td>
-      <td>Evaluate SH color with configurable band level sh_band_level: 0=DC only, 1=1st order, 2=2nd order, 3=3rd order</td>
-    </tr>
-    <tr>
-      <td><pre><code>evaluate_sh_color(uint gaussian_index, vec3 dir)</code></pre></td>
-      <td>Legacy evaluate_sh_color for backwards compatibility (uses all available bands)</td>
-    </tr>
-    <tr>
-      <td><pre><code>evaluate_sh_color_dithered(uint gaussian_index, vec3 dir, uint sh_band_level, vec2 frag_coord)</code></pre></td>
-      <td>Evaluate SH color with dithering to mitigate RGB9E5 quantization banding frag_coord: fragment screen position (gl_FragCoord.xy) for spatially-varying dither sh_band_level: 0=DC only, 1=1st order, 2=2nd order, 3=3rd order</td>
-    </tr>
-  </tbody>
-</table>
-
-### Uniform Blocks
-
-#### SceneData (scene_data)
-
-<table>
-  <thead>
-    <tr>
-      <th>Field</th>
-      <th>Type</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><pre><code>camera_position</code></pre></td>
-      <td><pre><code>vec4</code></pre></td>
-      <td>xyz: world camera position, w: time or unused</td>
-    </tr>
-    <tr>
-      <td><pre><code>viewport</code></pre></td>
-      <td><pre><code>vec4</code></pre></td>
-      <td>x: width, y: height, z: near plane, w: far plane</td>
-    </tr>
-    <tr>
-      <td><pre><code>misc</code></pre></td>
-      <td><pre><code>vec4</code></pre></td>
-      <td>x: sigma multiplier override, y: gaussian count, z,w: unused</td>
     </tr>
   </tbody>
 </table>

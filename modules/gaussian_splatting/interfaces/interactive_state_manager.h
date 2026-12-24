@@ -48,8 +48,6 @@ public:
     void set_primary_selection(uint32_t p_index) override;
     uint32_t get_primary_selection() const override { return primary_selection; }
 
-    // IInteractiveStateManager interface - GPU picking
-
     // IInteractiveStateManager interface - GPU uniform access
     RID get_uniform_set() const override { return uniform_set; }
     RID get_uniform_buffer() const { return uniform_buffer; }

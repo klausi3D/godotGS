@@ -81,9 +81,8 @@ GaussianSplatRenderer                               renderer/gaussian_splat_rend
 ├── shadow_blit_state (ShadowBlitState)
 ├── render_thread_dispatcher (std::unique_ptr<IRenderThreadDispatcher>)
 ├── resource_orchestrator (RenderResourceOrchestrator)
-│   ├── resource_state (ResourceState)              ── deletion_queue, 8 instance-pipeline buffers,
-│   │                                                  5 resident_* contract buffers
-│   └── pipeline_state (GaussianSplatRenderer::PipelineState) ── gaussian_shader(_version/_source)
+│   └── resource_state (ResourceState)              ── deletion_queue, 8 instance-pipeline buffers,
+│                                                      5 resident_* contract buffers
 ├── data orchestrator (RenderDataOrchestrator)
 │   └── streaming_state (StreamingState)            renderer/render_types/render_state_types.h
 │       ├── Ref<GaussianStreamingSystem> current_streaming_system
@@ -255,9 +254,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      `instance_counter_buffer`, `instance_chunk_dispatch_buffer`, `instance_indirect_count_buffer`,
      `instance_count_buffer`) and five resident contract buffers (`resident_atlas_gaussian_buffer`,
      `resident_asset_meta_buffer`, `resident_asset_chunk_index_buffer`,
-     `resident_chunk_meta_buffer`, `resident_quantization_buffer`). It also holds `PipelineState`
-     (`gaussian_shader`, `gaussian_shader_version`, `gaussian_shader_source`,
-     `gaussian_shader_initialized`).
+     `resident_chunk_meta_buffer`, `resident_quantization_buffer`).
    - In `RenderDataOrchestrator`: `StreamingState` (`memory_stream`, `current_streaming_system`,
      `registered_gaussian_buffer`).
    - In `RenderSortingOrchestrator`: `SortingState` (`gpu_sorter`).
@@ -301,11 +298,9 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      14. `_release_resident_contract_buffers()`: frees the five resident contract buffers
          through their recorded owner (an RID with no owner is just nulled), then zeroes the
          atlas counters.
-     15. Only if the device is non-null: `version_free` the gaussian shader, then
-         `_free_owned_resource()` on the eight instance-pipeline buffers and then the five
-         TestData buffers.
-     16. `memdelete(gaussian_shader_source)`.
-     17. `device_manager->shutdown()`, snapshot its counts for the lifetime fixture, then
+     15. Only if the device is non-null: `_free_owned_resource()` on the eight
+         instance-pipeline buffers and then the five TestData buffers.
+     16. `device_manager->shutdown()`, snapshot its counts for the lifetime fixture, then
          `unref()`. The device manager is released last.
 
      `painterly_material`, `overflow_auto_tuner`, `rasterizer` and the orchestrators are

@@ -43,9 +43,8 @@ world and the objects in it. Today the look has three problems.
    `cached_noise_luts`, `cached_stroke_density_buffer`) but no pass binds them. The
    per-splat payload fields (palette ids, brush axes, painterly flags, stroke ages) are
    stored and saved, and a comment in `shaders/tile_binning.glsl` states that nothing in any
-   shader reads them. `shaders/includes/painterly_features.glsl` is included only by
-   `shaders/gaussian_splat.frag.glsl`, which no pipeline compiles; a test reads it as text
-   (I-04).
+   shader reads them. `shaders/includes/painterly_features.glsl` was included only by
+   `shaders/gaussian_splat.frag.glsl`, which no pipeline used; both are deleted (I-04, #1064).
 3. **Its knobs do not do what they say.** `painterly/temporal_blend` is passed to the
    renderer as a display gamma (I-05). The composite blend strength is the constant `1.0`
    in `PainterlyRenderer` (I-06). `PainterlyRenderer::populate_painterly_gbuffer()` is a

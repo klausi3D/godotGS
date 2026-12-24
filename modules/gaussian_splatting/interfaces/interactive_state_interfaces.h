@@ -78,8 +78,6 @@ public:
     virtual void set_primary_selection(uint32_t p_index) = 0;
     virtual uint32_t get_primary_selection() const = 0;
 
-    // GPU picking
-
     // GPU uniform access
     virtual RID get_uniform_set() const = 0;
     virtual void update_gpu_state() = 0;
