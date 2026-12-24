@@ -72,6 +72,16 @@ From a raw capture to a running scene, godotGS keeps the splatting workflow insi
 
     <span class="gs-card-meta">keyframes · per-splat · scripted</span>
 
+-   __Collide with splats__
+
+    ---
+
+    Bake the splats of an object into a physics shape: a trimesh for floors, walls and scenes that stand still, a convex hull for props that move. Then use it with any Godot body.
+
+    [Collision →](collision.md)
+
+    <span class="gs-card-meta">trimesh · convex · physics</span>
+
 -   __Version-controlled media__
 
     ---

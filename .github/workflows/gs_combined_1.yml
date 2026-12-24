@@ -285,6 +285,30 @@ jobs:
         if: always()
         run: python3 tests/ci/runner_disk_hygiene.py finish
 
+  # Whether a build ran on ci-cpu-1 while the frames were timed (#1835). Context for a reader:
+  # it decides nothing and says NOT DETERMINED if it cannot tell. Hosted, so it costs no GPU time.
+  measurement-neighbours:
+    name: Jobs beside the GS-COMBINED-1 measurement (GitHub-hosted)
+    needs: gs-combined-1-gpu
+    # Not after a cancelled or skipped measurement: then neither function is true.
+    if: ${{ success() || failure() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/runtime/gs_combined_1_gpu_state.py
+          sparse-checkout-cone-mode: false
+
+      - name: Name the jobs on ci-cpu-1 during the measurement
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tests/runtime/gs_combined_1_gpu_state.py neighbours
+
   gs-combined-1:
     name: GS-COMBINED-1
     needs: [build-linux-editor, gs-combined-1-gpu]

@@ -6,6 +6,7 @@
 #include "core/templates/local_vector.h"
 #include "core/string/string_name.h"
 #include "core/variant/dictionary.h"
+#include "renderer_registry.h"
 
 class TileRenderer;
 class GaussianSplatRenderer;
@@ -24,11 +25,10 @@ class GaussianSplatRenderer;
  * - Quality: Extreme aspect ratios, SH cache hit rates
  * - Overflow: Tile overflow statistics
  *
- * @note Thread Safety: This class assumes single-threaded access from the main thread.
- * All renderer registration/unregistration and monitor polling occurs on the main thread
- * as part of Godot's normal rendering and debugger update cycles. The internal renderer
- * tracking lists (LocalVector) are not protected by mutexes. If future Godot versions
- * introduce multi-threaded debugger polling, mutex protection should be added.
+ * @note Thread Safety: with a separate render thread, renderers can unregister on that thread, and monitors are read on
+ * the main thread (the debugger, scripts) and on the render thread (GaussianSplatPerformanceOverlay). Every read holds
+ * references to the registered renderers (ReadScope, renderer_registry.h), so none is freed during it. The values
+ * themselves are the renderer's live state, which this does not protect (#1030).
  *
  * @note Inherits from Object to enable callable_mp() for performance monitor callbacks.
  * This is required by Godot's Performance singleton which expects Object-based Callables.
@@ -85,12 +85,18 @@ public:
      * unambiguously describe that same target.
      */
     struct MonitorSourceInfo {
-        const GaussianSplatRenderer *splat_renderer = nullptr; // _get_active_splat_renderer(false)
-        const GaussianSplatRenderer *streaming_splat_renderer = nullptr; // _get_active_splat_renderer(true)
+        // Ids, not pointers: nothing holds the renderers once this has returned.
+        ObjectID splat_renderer; // _get_active_splat_renderer(false)
+        ObjectID streaming_splat_renderer; // _get_active_splat_renderer(true)
         int splat_renderer_count = 0;
         int tile_renderer_count = 0;
     };
     MonitorSourceInfo get_monitor_source_info() const;
+
+#ifdef TESTS_ENABLED
+    int test_read_renderers() const; // Reads a member of every registered renderer; how many there are. Any thread.
+    void test_hold_renderers(LocalVector<Ref<GaussianSplatRenderer>> &r_held) const;
+#endif
 
     // Destructor must be public for memdelete() to access it
     ~GaussianSplattingPerformanceMonitors();
@@ -100,14 +106,32 @@ private:
 
     static GaussianSplattingPerformanceMonitors *singleton;
 
-    // Track all registered renderers to handle multi-viewport scenarios
-    // When active renderer is destroyed, we automatically switch to another
-    LocalVector<TileRenderer *> registered_renderers;
-    LocalVector<GaussianSplatRenderer *> registered_splat_renderers;
+    // All registered renderers (multi-viewport scenarios). The one registered last is the active one; when it is destroyed,
+    // another takes over.
+    GaussianRendererRegistry<TileRenderer> tile_renderers;
+    GaussianRendererRegistry<GaussianSplatRenderer> splat_renderers;
 
-    // Currently active renderer used for monitor queries
-    TileRenderer *active_renderer = nullptr;
-    GaussianSplatRenderer *active_splat_renderer = nullptr;
+    // What one read sees of them, for as long as it lasts. The getters use view() and nothing else.
+    struct View {
+        LocalVector<Ref<TileRenderer>> tile_renderers;
+        LocalVector<Ref<GaussianSplatRenderer>> splat_renderers;
+        TileRenderer *renderer = nullptr; // The active ones.
+        GaussianSplatRenderer *splat_renderer = nullptr;
+    };
+    // Holds the view of the calling thread. A nested scope keeps the outer view.
+    class ReadScope {
+        View held;
+        const View *outer = nullptr;
+
+    public:
+        explicit ReadScope(const GaussianSplattingPerformanceMonitors *p_monitors);
+        ~ReadScope();
+        ReadScope(const ReadScope &) = delete;
+        ReadScope &operator=(const ReadScope &) = delete;
+    };
+    static const View &view(); // Empty outside a scope.
+
+    LocalVector<Callable> getters; // Indexed by _read()'s argument.
     LocalVector<StringName> registered_monitor_ids;
 
     bool monitors_registered = false;
@@ -115,6 +139,8 @@ private:
     GaussianSplatRenderer *_get_active_splat_renderer(bool p_require_streaming) const;
     bool _is_telemetry_active() const;
     void _register_monitor_definitions(Performance *p_perf);
+    void _add_monitor(Performance *p_perf, const StringName &p_id, const Callable &p_getter);
+    Variant _read(int p_getter) const; // Every monitor's callback: its getter, inside a ReadScope.
     Dictionary _get_streaming_analytics() const;
 
     // Monitor getter callbacks (these are called by the Performance singleton)

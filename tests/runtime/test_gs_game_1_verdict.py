@@ -758,5 +758,46 @@ class VerdictTests(unittest.TestCase):
             self.assertEqual(contract["control_verbatim"], line.split("|")[4].strip(), row)
 
 
+class ClockNoteTests(unittest.TestCase):
+    """#1835: P1 and P2 with the GPU clock of their timed frames. A note, never a state."""
+
+    def record(self, **changed):
+        clock = {name: {"gpu_clock": {"mhz": [1965.0, 1950.0]}} for name, _ in V.P2_RUNS}
+        clock.update({name.replace("_", "-"): {"gpu_clock": {"mhz": mhz}} for name, mhz in changed.items()})
+        return {"schema": "gs-game-1/raw/v1", "rows": {}, "subject": clock.pop("subject"), "dynamics_off": clock.pop("dynamics-off"),
+                "p2_repeats": clock}
+
+    def test_a_steady_clock(self):
+        p1, p2 = V.clock_notes(self.record())
+        self.assertTrue(p1.startswith("P1 at 1950 to 1965 MHz (2 samples"), p1)
+        self.assertTrue(p2.startswith("P2 at 1950 to 1965 MHz (12 samples"), p2)
+        self.assertNotIn("**", p1 + p2)
+
+    def test_p2_needs_one_clock_across_all_its_runs(self):
+        """Each run is steady for itself, but one ran at a lower clock than the others."""
+        p1, p2 = V.clock_notes(self.record(dynamics_on_3=[1575.0, 1575.0]))
+        self.assertNotIn("**", p1)
+        self.assertIn("**clock not stable**, it varied by 20 %", p2)
+        self.assertIn("the row keeps its state", p2)
+        self.assertIn("dynamics-on-3 1575 to 1575", p2)
+
+    def test_a_run_without_samples_is_not_a_steady_clock(self):
+        p1, p2 = V.clock_notes(self.record(dynamics_off_2=[]))
+        self.assertNotIn("**", p1)
+        self.assertIn("P2, **clock not known** in dynamics-off-2", p2)
+        for note in V.clock_notes({"rows": {}}):
+            self.assertIn("**clock not known**", note)
+
+    def test_the_report_shows_the_notes_and_no_state_changes(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            results = [V.write_report(r, Path(folder)) for r in (self.record(), self.record(subject=[1965.0, 1575.0]), {"rows": {}, "subject": 5})]
+            shown = (Path(folder) / "verdict.md").read_text(encoding="utf-8")
+        self.assertIn("P1 and P2, **clock not known**: AttributeError", shown)
+        self.assertIn("**clock not stable**", V.markdown(results[1]))
+        self.assertEqual(results[0]["state"], results[1]["state"])
+        self.assertEqual({k: v["state"] for k, v in results[0]["rows"].items()}, {k: v["state"] for k, v in results[1]["rows"].items()})
+
+
 if __name__ == "__main__":
     unittest.main()

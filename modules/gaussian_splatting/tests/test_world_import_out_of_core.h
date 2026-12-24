@@ -11,6 +11,7 @@
 #include "test_macros.h"
 
 #include "../animation/animation_state_machine.h"
+#include "../core/gaussian_splat_scene_director.h"
 #include "../core/gs_vector_alloc.h"
 #include "../editor/gaussian_world_export_plugin.h"
 #include "../io/gs_world_writer.h"
@@ -21,6 +22,8 @@
 #include "gs_realscan_merge.h"
 #include "core/io/config_file.h"
 #include "core/object/worker_thread_pool.h"
+#include "scene/main/scene_tree.h"
+#include "scene/main/window.h"
 
 #include <atomic>
 #include <cstring>
@@ -1712,6 +1715,83 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a project imported by version 7 mo
 	CHECK_FALSE(warnings.contains("is ignored"));
 }
 
+// The log says once why a world is in the old format: the import does, and the nodes that show the world only where it did not.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] the log names an import's refusal once - by the import, or by the first node with the world") {
+	SceneTree *tree = SceneTree::get_singleton();
+	Window *root = tree ? tree->get_root() : nullptr;
+	IMPORT_NEED((root && root->get_world_3d().is_valid()));
+	GaussianSplatSceneDirector *owned = GaussianSplatSceneDirector::get_singleton() ? nullptr : memnew(GaussianSplatSceneDirector);
+	struct OwnedDirector {
+		GaussianSplatSceneDirector *director;
+		~OwnedDirector() { if (director) { memdelete(director); } }
+	} owner{ owned };
+	Dir dir;
+	IMPORT_NEED(dir.make());
+	const String output = dir.dir.path_join("out.gsplatworld");
+	Dictionary noted = regions_only(), md;
+	noted["note"] = "kept"; // A GSQ world with a foreign key cannot become a package.
+	IMPORT_NEED(write_plain(make_splats(3000, true), dir.input, true, noted));
+	String refusal;
+	{
+		ImportWarnings said;
+		IMPORT_NEED(import_paged(dir.input, output, &md) == OK);
+		refusal = md.get("paged_v4_refusal", "");
+		IMPORT_NEED(!refusal.is_empty());
+		CHECK_MESSAGE(said.all.contains(refusal), said.all);
+	}
+	// The imported file as the project loads it: under the path of its source, next to the source's .import.
+	const auto imported_as = [&](const String &p_path, bool p_note) {
+		if (p_note) {
+			Ref<ConfigFile> config;
+			config.instantiate();
+			config->set_value("remap", "importer", "gaussian_splat_world");
+			config->set_value("remap", "type", "GaussianSplatWorld");
+			config->set_value("remap", "path", output);
+			config->set_value("remap", "metadata", md);
+			if (config->save(p_path + ".import") != OK) { return Ref<GaussianSplatWorld>(); }
+		}
+		Ref<GaussianSplatWorld> world = load_world(output);
+		if (world.is_valid()) { world->set_path_cache(p_path); }
+		return world;
+	};
+	// Every world a new node in the tree shows, one after the other; the node's warnings as they were printed.
+	const auto shown = [&](const Vector<Ref<GaussianSplatWorld>> &p_worlds) {
+		ImportWarnings said;
+		GaussianSplatWorld3D *node = memnew(GaussianSplatWorld3D);
+		node->set_auto_apply_on_ready(false);
+		root->add_child(node);
+		for (const Ref<GaussianSplatWorld> &world : p_worlds) {
+			node->set_world(world);
+			node->apply_world();
+			node->apply_world();
+		}
+		root->remove_child(node);
+		memdelete(node);
+		String own;
+		for (const String &line : said.all.split("\n")) {
+			if (line.contains("[GaussianSplatWorld3D]") && line.contains("no HLOD tree")) { own += line + "\n"; }
+		}
+		return own;
+	};
+	const Ref<GaussianSplatWorld> named_by_import = imported_as(dir.input, true);
+	IMPORT_NEED(named_by_import.is_valid());
+	CHECK_MESSAGE(shown({ named_by_import }).is_empty(), "the node repeats what the import said");
+
+	const String other = dir.dir.path_join("other.gsplatworld");
+	const Ref<GaussianSplatWorld> unnamed = imported_as(other, true); // As in a game, or an editor that did not import it now.
+	IMPORT_NEED(unnamed.is_valid());
+	const String first = shown({ unnamed });
+	CHECK_MESSAGE((first.count("[GaussianSplatWorld3D]") == 1 && first.contains(refusal) && first.contains(other)), first);
+	CHECK_MESSAGE(shown({ unnamed }).is_empty(), "a second node with the same world warns again");
+
+	// Without a refusal each node speaks for itself, once for each world it is given, and names the file.
+	const String a = dir.dir.path_join("a.gsplatworld"), b = dir.dir.path_join("b.gsplatworld");
+	const Ref<GaussianSplatWorld> world_a = imported_as(a, false), world_b = imported_as(b, false);
+	IMPORT_NEED((world_a.is_valid() && world_b.is_valid()));
+	const String both = shown({ world_a, world_b });
+	CHECK_MESSAGE((both.count("[GaussianSplatWorld3D]") == 2 && both.contains(a) && both.contains(b)), both);
+}
+
 // Plan 2.8: the scene editor shows why a world will not draw, one text per cause, and nothing for a world the route takes.
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD] GaussianSplatWorld3D warns about every kind of world file the HLOD route does not take") {
 	Dir dir;
@@ -1734,7 +1814,55 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] GaussianSplatWorld3D warns about e
 		const Ref<GaussianSplatWorld> world = load_world(output);
 		IMPORT_NEED(world.is_valid());
 		const String text = world_node_warnings(world);
-		CHECK_MESSAGE((text.contains("old streamable format") && text.contains(disappears) && text.contains("Reimport")), text);
+		CHECK_MESSAGE((text.contains("old streamable format") && text.contains(disappears) && text.contains("Put the .gsplatworld into the project")), text);
+		CHECK_MESSAGE(!text.contains("GaussianSplatHlodAutoTree"), text); // It refuses a file that has a tree.
+		// The same world with an .import next to it, as the project has it.
+		Ref<ConfigFile> config;
+		config.instantiate();
+		config->set_value("remap", "importer", "gaussian_splat_world");
+		config->set_value("remap", "path", output);
+		IMPORT_NEED(config->save(dir.input + ".import") == OK);
+		world->set_path_cache(dir.input);
+		const String imported = world_node_warnings(world);
+		CHECK_MESSAGE((imported.contains("Reimport") && imported.contains("set to Automatic") && !imported.contains("into the project")), imported);
+	}
+	SUBCASE("kept in the old format by an automatic import") {
+		const String output = dir.dir.path_join("out.gsplatworld");
+		Dictionary noted = regions_only(), md;
+		noted["note"] = "kept";
+		IMPORT_NEED((write_plain(splats, dir.input, true, noted) && import_paged(dir.input, output, &md) == OK));
+		const String refusal = md.get("paged_v4_refusal", "");
+		IMPORT_NEED(!refusal.is_empty());
+		Ref<ConfigFile> config;
+		config.instantiate();
+		config->set_value("remap", "importer", "gaussian_splat_world");
+		config->set_value("remap", "path", output);
+		config->set_value("remap", "metadata", md);
+		IMPORT_NEED(config->save(dir.input + ".import") == OK);
+		const Ref<GaussianSplatWorld> world = load_world(output);
+		IMPORT_NEED(world.is_valid());
+		world->set_path_cache(dir.input); // as the project loads it
+		const String text = world_node_warnings(world);
+		CHECK_MESSAGE((text.contains(refusal) && text.contains("Reimport") && text.contains(disappears)), text);
+		CHECK_MESSAGE(!text.contains("set to Automatic"), text); // That advice is what led here.
+	}
+	SUBCASE("a file that nobody imported") {
+		IMPORT_NEED(write_plain(splats, dir.input, false, regions_only()));
+		const Ref<GaussianSplatWorld> world = load_world(dir.input);
+		IMPORT_NEED(world.is_valid());
+		world->set_path_cache(dir.input);
+		const String text = world_node_warnings(world);
+		CHECK_MESSAGE(!text.contains("Reimport"), text);
+		// The advice, followed: a script turns this world into a package that the route takes.
+		CHECK_MESSAGE((text.contains("bake_hlod()") && text.contains("save_hlod_paged()") && text.contains("loads all splats")), text);
+		const String package = dir.dir.path_join("package.gsplatworld");
+		{
+			ImportErrors expected; // save_hlod_paged() alone is not enough.
+			CHECK(world->save_hlod_paged(package) != OK);
+		}
+		IMPORT_NEED(world->bake_hlod() == OK);
+		IMPORT_NEED(world->save_hlod_paged(package) == OK);
+		CHECK(route_takes(load_world(package)));
 	}
 	SUBCASE("streamed without a tree") {
 		bool gsq = false;
@@ -1744,7 +1872,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] GaussianSplatWorld3D warns about e
 		const Ref<GaussianSplatWorld> world = load_world(dir.input);
 		IMPORT_NEED(world.is_valid());
 		const String text = world_node_warnings(world);
-		CHECK_MESSAGE((text.contains("has no HLOD tree") && text.contains(disappears) && text.contains("Reimport")), text);
+		CHECK_MESSAGE((text.contains("has no HLOD tree") && text.contains(disappears) && text.contains("Put the .gsplatworld into the project")), text);
+		CHECK_MESSAGE(text.contains("GaussianSplatHlodAutoTree.build()"), text);
 	}
 	SUBCASE("animation state machine") {
 		const Ref<GaussianSplatWorld> world = resident();
@@ -1782,7 +1911,14 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] the export preflight names every w
 	SUBCASE("old streamable import") {
 		IMPORT_NEED(import_streamable(dir.input, output) == OK);
 		const String finding = check(output);
-		CHECK_MESSAGE((finding.contains(output) && finding.contains("old streamable format") && finding.contains("Reimport") && finding.contains("export again")), finding);
+		CHECK_MESSAGE((finding.contains(output) && finding.contains("old streamable format") && finding.contains("Put the .gsplatworld into the project") && finding.contains("export again")), finding);
+		Ref<ConfigFile> config;
+		config.instantiate();
+		config->set_value("remap", "importer", "gaussian_splat_world");
+		config->set_value("remap", "path", output);
+		IMPORT_NEED(config->save(dir.input + ".import") == OK);
+		const String imported = check(dir.input);
+		CHECK_MESSAGE((imported.contains(dir.input) && imported.contains("Reimport") && imported.contains("export again")), imported);
 	}
 	SUBCASE("kept in the old format by an automatic import") {
 		Dictionary noted = regions_only(), md;

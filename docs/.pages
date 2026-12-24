@@ -21,6 +21,7 @@ nav:
           - Large Worlds (HLOD): features/large-worlds.md
           - Streaming: features/streaming.md
           - Animation: features/animation.md
+          - Collision: features/collision.md
       - Runtime Behavior: user/manual/runtime-behavior.md
       - Lighting Behavior: user/manual/lighting-behavior.md
       - user/manual/performance-presets.md
@@ -120,6 +121,7 @@ nav:
               - Dynamics on HLOD: architecture/adr-dynamics-on-hlod.md
               - Painterly Direction: architecture/adr-painterly-direction.md
               - v1.0 Animation and Collision Scope: architecture/adr-v1-animation-collision-scope.md
+              - Collision Shapes from Splats: architecture/adr-collision-proxies.md
               - Import Importance Pruning: architecture/adr-import-importance-pruning.md
               - Import Input Hardening: architecture/adr-import-input-hardening.md
               - Overflow Drop Telemetry: architecture/adr-overflow-drop-telemetry.md
