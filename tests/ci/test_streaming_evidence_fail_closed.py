@@ -18,6 +18,10 @@ are parameter presets on the resident-path `lane_template.tscn`, with a grid of
   manifest `evidence_role` claims it is streaming proof support also claimed the proof
   question did not apply to it.
 
+Until decision N12 (2026-12-24) both lanes carried a `proof_support_*` role. They now have
+`suite_support`, which claims nothing about streaming; the Tier A fly-through is the proof.
+The cases below use the old roles as examples of a lane that claims what it does not do.
+
 A third fact makes both worse: `queue_pressure` was never an emitted key at all. Real
 rows carry `streaming_queue_pressure_frames`; the manifest asks for `queue_pressure`.
 The only bundles that ever passed this check had rows hand-written to the manifest's
@@ -29,7 +33,7 @@ These cases pin the properties the fix depends on:
 * a measured lane still reports a real value (the legal route keeps working);
 * a lane declaring a `proof_*` evidence role cannot report `not_applicable`;
 * a lane that makes no streaming claim still legitimately reports `not_applicable`;
-* and, end to end, today's `city_flyover` row shape is now REJECTED by the real
+* and, end to end, that row shape under a proof role is REJECTED by the real
   candidate gate while a genuinely-streaming row is ACCEPTED.
 
 The last pair is the one that matters. A guard that rejects everything is the same bug
@@ -167,6 +171,22 @@ class StreamingEvidenceFailClosedTests(unittest.TestCase):
             self.assertTrue(_bench._lane_declares_proof_evidence(role), role)
         for role in ("low_noise_smoke_reference", "published_baseline", "", None):
             self.assertFalse(_bench._lane_declares_proof_evidence(role), repr(role))
+
+    def test_the_two_resident_lanes_claim_no_streaming(self) -> None:
+        """Decision N12, from the shipped roles: their honest row is accepted, and says that nothing was measured."""
+        manifest = json.loads((ROOT / "tests/fixtures/benchmark_asset_manifest.json").read_text(encoding="utf-8"))
+        required = _checker._load_json(ROOT / "docs/reference/renderer_release_gate_manifest.json")[
+            "benchmark_acceptance"]["required_fields_non_null"]
+        for lane in ("streaming_corridor", "city_flyover"):
+            result = _resident_lane_result()
+            result["lane_id"] = lane
+            _bench._streaming_evidence_fail_closed(result, manifest["lane_metadata"][lane]["evidence_role"])
+            self.assertEqual(result["queue_pressure"]["source"], "not_applicable", lane)
+            self.assertIsNone(result["queue_pressure"]["frames"], lane)
+            self.assertFalse(result["streaming_telemetry_measured"], lane)
+            failures = _checker._candidate_lane_required_field_failures(lane, result, required)
+            self.assertFalse([f for f in failures if "queue_pressure" in f or "proof_status" in f], lane)
+            self.assertEqual(_checker._candidate_lane_streaming_evidence_failures(lane, result), [], lane)
 
     def test_selection_matches_the_real_manifest_roles(self) -> None:
         """Derive the expected set from the manifest instead of trusting the list above.

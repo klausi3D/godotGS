@@ -78,8 +78,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     can still be chosen.
   - A source that cannot become a package is imported in the old format, as version 7 did, with a warning that names the file,
     the reason and what to do: GSQ worlds with world metadata that the builder does not forward
-    (`paged_v4_metadata_not_carried`), sources that mark splats as islands (`paged_v4_islands_unsupported`), instanced HLOD
-    trees, and uncompressed worlds with such metadata that are over the snapshot limit. That is the default, `Automatic`.
+    (`paged_v4_metadata_not_carried`), large GSQ sources that mark splats as islands (`paged_v4_islands_unsupported`),
+    instanced HLOD trees, and uncompressed worlds with such metadata that are over the snapshot limit. That is the default,
+    `Automatic`.
     With `Paged V4 Package` such an import fails instead. A world in the old format draws only while no splat object is visible.
   - An import that fails, for example because the disk is full, leaves a world that does not load, as any failed import in
     Godot does. Remove the cause, select the file and press Reimport in the Import dock. `Streamable Copy` needs much less
@@ -94,6 +95,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     Sources with a tree, compressed ones, version 1 and uncompressed worlds with world metadata that the out-of-core builder
     does not forward are built in memory, up to that limit, and large ones one at a time. Over the limit, a source with a tree,
     a compressed one or one of an old version is first written again as a temporary plain file and then built out of core.
+  - Splats that PLY side data marks as islands are in the package like all others. The marks stay in the source file, and a
+    warning says so. A world that an earlier build of version 8 kept in the old format for its islands needs a Reimport.
   - Splats that are not finite numbers are left out of the package, with a warning that has their number and the first indices.
     More than one in 1000 (and more than 16), or more than 1024 in a row, mean a damaged file: `Automatic` keeps it in the old
     format, with a warning, and `Paged V4 Package` fails. Splats of which only the normal, area or a brush value is not finite

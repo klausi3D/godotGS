@@ -10,7 +10,9 @@ and fails (exit 1) when the lane is not alive:
   ended in a terminal verdict that measured something -- PASS, FAIL or INVALID.
   VOID (contention) does not count, as the ADR says; NOT_RUN and a run without a
   verdict artifact do not count either, because "the lane did not run" is not
-  liveness. Also fails on any run queued for more than 20 h.
+  liveness. One NOT_RUN counts: an HLOD run whose verdict record says ``measured:
+  true`` (every step OK and the route proven). Its gates are not all registered yet,
+  but the world was flown. Also fails on any run queued for more than 20 h.
 * ``m2``: a PASS within 9 days, no two consecutive VOIDs, no run queued for
   more than 20 h, and no run in the window cancelled or replaced.
 
@@ -66,7 +68,9 @@ def evaluate(runs: Sequence[Dict[str, object]], now: datetime, mode: str) -> Tup
             problems.append(f"run {run['id']} has been {run['status']} since {run['created_at']} (> 20 h)")
     completed = [r for r in recent if r["status"] == "completed"]
     if mode == "pre-m2":
-        alive = [r for r in completed if r.get("verdict") in ALIVE_PRE_M2]
+        # An HLOD run reports whether it flew (`measured`); one that did not is no sign of life, whatever its verdict.
+        alive = [r for r in completed if (r.get("verdict") in ALIVE_PRE_M2 and r.get("measured") is not False)
+                 or (r.get("verdict") == "NOT_RUN" and r.get("measured") is True)]
         if not alive:
             seen = ", ".join(f"{r['id']}={r.get('verdict') or 'no verdict'}" for r in completed) or "none"
             problems.append(
@@ -114,8 +118,10 @@ def fetch_runs(api: Api, repo: str, workflow: str, events: Sequence[str]) -> Lis
     return runs
 
 
-def fetch_verdict(api: Api, repo: str, run: Dict[str, object]) -> Optional[str]:
-    """The verdict of the run's CURRENT attempt, or None when that attempt uploaded none.
+def fetch_verdict(api: Api, repo: str, run: Dict[str, object]) -> Tuple[Optional[str], Optional[bool]]:
+    """(verdict, measured) of the run's CURRENT attempt, or (None, False) when that attempt uploaded none.
+
+    `measured` is None for a run of the chunk arm, which does not report it.
 
     An earlier attempt's verdict never stands in for a rerun that wrote none.
     """
@@ -127,13 +133,17 @@ def fetch_verdict(api: Api, repo: str, run: Dict[str, object]) -> Optional[str]:
     wanted = f"{VERDICT_ARTIFACT_PREFIX}{run['id']}-{int(run.get('run_attempt') or 1)}"
     matches = [a["id"] for a in artifacts if a.get("name") == wanted and not a.get("expired")]
     if not matches:
-        return None
+        return None, False
     artifact_id = matches[0]
     blob = api(f"repos/{repo}/actions/artifacts/{artifact_id}/zip")
     try:
         with zipfile.ZipFile(io.BytesIO(blob)) as archive:
             record = json.loads(archive.read("verdict.json"))
-        return str(record["verdict"])
+        if record.get("mode") != "hlod":
+            return str(record["verdict"]), None
+        # NOT_RUN is a sign of life only when every step of the lane ran and just the gate has no verdict.
+        whole = record["verdict"] != "NOT_RUN" or record.get("render_status") == "OK"
+        return str(record["verdict"]), record.get("measured") is True and whole
     except (zipfile.BadZipFile, KeyError, ValueError, TypeError) as exc:
         raise WatchdogError(f"the verdict artifact of run {run['id']} is unreadable: {exc}") from exc
 
@@ -153,7 +163,7 @@ def run_watchdog(
         runs = fetch_runs(api, repo, workflow, events)
         for run in runs:
             if run["status"] == "completed" and now - _parse_time(str(run["created_at"])) <= WINDOW:
-                run["verdict"] = fetch_verdict(api, repo, run)
+                run["verdict"], run["measured"] = fetch_verdict(api, repo, run)
         report["runs"] = runs
         ok, problems = evaluate(runs, now, mode)
     except WatchdogError as exc:

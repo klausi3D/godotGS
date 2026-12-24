@@ -1015,13 +1015,13 @@ def _validate_content_validation_coverage(manifest: dict[str, Any]) -> list[str]
                 f"artifact_requirements.content_validators.{group}.kind is {kind!r}, "
                 f"which is not a known validator kind"
             )
-        minimums = validator.get("minimum_values")
-        if isinstance(minimums, dict):
-            for field in sorted(minimums):
-                if not _is_json_number(minimums[field]):
+        for key in ("minimum_values", "maximum_values"):
+            limits = validator.get(key)
+            for field in sorted(limits) if isinstance(limits, dict) else ():
+                if not _is_json_number(limits[field]):
                     failures.append(
-                        f"artifact_requirements.content_validators.{group}.minimum_values."
-                        f"{field} is {minimums[field]!r}, not a finite number; a NaN floor "
+                        f"artifact_requirements.content_validators.{group}.{key}."
+                        f"{field} is {limits[field]!r}, not a finite number; a NaN limit "
                         "compares false against every value and silently disables itself"
                     )
     return failures
@@ -1413,7 +1413,56 @@ def _validate_candidate_artifact_content(
     # second kind to _CONTENT_VALIDATOR_KINDS without a handler would otherwise apply
     # corridor semantics (lane_id, proof_metrics, chunk minimums) to an unrelated group
     # and report confident failures about fields that group never had.
-    return _CONTENT_VALIDATOR_HANDLERS[kind](group, document, validator)
+    failures = _CONTENT_VALIDATOR_HANDLERS[kind](group, document, validator)
+    if "binary_commit" in document and document["binary_commit"] != artifact.get("godot_binary_commit"):
+        failures.append(
+            f"candidate artifact {group} was measured with a binary of {document['binary_commit']!r}, "
+            f"but the bundle declares {artifact.get('godot_binary_commit')!r}"
+        )
+    return failures
+
+
+_OPEN_WORLD_HLOD_PROOF_SCHEMA = "godotgs-open-world-proof-hlod/1"
+
+
+def _open_world_hlod_flythrough_proof_content_failures(
+    group: Any,
+    document: dict[str, Any],
+    validator: dict[str, Any],
+) -> list[str]:
+    """The proof of `tests/runtime/flythrough/open_world_proof.py` against the manifest's limits.
+
+    Everything is refused that is not a finite measured number inside its limit or a literal
+    `true`: a value the run did not measure is null in the file.
+    """
+    failures = [
+        f"candidate artifact {group} content validator key {key!r} must be a non-empty {expected.__name__}, "
+        f"got {validator.get(key)!r}; a missing or renamed key would silently disable its check"
+        for key, expected in (("required_proven", list), ("minimum_values", dict), ("maximum_values", dict))
+        if not isinstance(validator.get(key), expected) or not validator.get(key)
+    ]
+    if failures:
+        return failures
+    if document.get("schema") != _OPEN_WORLD_HLOD_PROOF_SCHEMA:
+        return [f"candidate artifact {group} has schema {document.get('schema')!r}, not {_OPEN_WORLD_HLOD_PROOF_SCHEMA!r}"]
+    if not isinstance(document.get("binary_commit"), str) or not document["binary_commit"]:
+        failures.append(f"candidate artifact {group} does not name the commit of its binary")
+    proven = document.get("proven") if isinstance(document.get("proven"), dict) else {}
+    measured = document.get("measured") if isinstance(document.get("measured"), dict) else {}
+    for name in validator["required_proven"]:
+        if proven.get(name) is not True:
+            failures.append(f"candidate artifact {group} proven.{name} is {proven.get(name)!r}, not true")
+    for key, breaks, word in (("minimum_values", lambda v, m: v < m, "below the required minimum"),
+                              ("maximum_values", lambda v, m: v > m, "above the allowed maximum")):
+        for field, limit in sorted(validator[key].items()):
+            value = measured.get(field)
+            if not _is_json_number(limit):
+                failures.append(f"candidate artifact {group} content validator {key}.{field} is {limit!r}, not a finite number")
+            elif not _is_json_number(value):
+                failures.append(f"candidate artifact {group} measured.{field} is {value!r}: it was not measured")
+            elif breaks(value, limit):
+                failures.append(f"candidate artifact {group} measured.{field} is {value}, {word} {limit}")
+    return failures
 
 
 def _open_world_corridor_proof_content_failures(
@@ -1633,6 +1682,8 @@ def _proof_outcome_detail(outcome: dict[str, Any]) -> str:
 # a kind listed as known but unimplemented would have fallen through to the corridor-proof
 # checks and reported confident failures about fields the artifact never had.
 _CONTENT_VALIDATOR_HANDLERS = {
+    "open_world_hlod_flythrough_proof": _open_world_hlod_flythrough_proof_content_failures,
+    # The chunk route's lane report. The shipped manifest no longer uses it; it leaves with that route.
     "open_world_corridor_proof_lane_report": _open_world_corridor_proof_content_failures,
 }
 _CONTENT_VALIDATOR_KINDS = frozenset(_CONTENT_VALIDATOR_HANDLERS)

@@ -779,6 +779,68 @@ def moving_coverage(trace: Trace, rows: Sequence[int], expected_at=None, stride:
     return out
 
 
+HLOD_COVERAGE_COLUMNS = ("hlod_active", "hlod_stream_drawn_nodes", "hlod_stream_nonresident_drawn",
+                         "hlod_stream_desired_nodes", "hlod_stream_page_budget", "hlod_stream_frames")
+
+
+def hlod_coverage(trace: Trace, moving: Sequence[int], measured: Sequence[int]) -> Dict[str, object]:
+    """The HLOD counterpart of `moving_coverage`: did every moving frame show the world, from loaded nodes only?
+
+    * ``frames_without_world``: the route was inactive, drew no node, or did not run at all. The last one needs its own
+      counter: while the world is hidden the stats keep the values of the last frame that drew it, and only
+      ``hlod_stream_frames`` stands still.
+    * ``drawn_without_data``: a drawn node was not resident (a hole).
+    * ``waiting_for_detail``: a finer node was still wanted while a coarser one was drawn. Not a defect.
+    * ``page_budget``: the smallest and largest budget over the pass's measured rows, holds included, that ran the route.
+
+    A column the trace does not have, or one row of a running route without a signal, makes the record MISSING.
+    """
+    absent = [c for c in HLOD_COVERAGE_COLUMNS if c not in trace.index]
+    if absent or not moving or not measured:
+        return {"status": MISSING, "moving_frames": len(moving),
+                "reason": f"no {absent} column" if absent else "no moving or no measured rows"}
+
+    def ran(i: int) -> bool:
+        """False only on proof: the route says it is off, or its frame counter did not move."""
+        before = trace.get(trace.rows[i - 1], "hlod_stream_frames") if i > 0 else -1
+        now = trace.get(trace.rows[i], "hlod_stream_frames")
+        return trace.get(trace.rows[i], "hlod_active") != 0 and not (before >= 0 and now == before)
+
+    running = [i for i in moving if ran(i)]
+    column = {c: [trace.get(trace.rows[i], c) for i in running] for c in HLOD_COVERAGE_COLUMNS}
+    budget = [trace.get(trace.rows[i], "hlod_stream_page_budget") for i in measured if ran(i)]
+    gaps = {c: sum(1 for v in values if v < 0) for c, values in column.items()}
+    gaps["hlod_stream_page_budget"] = sum(1 for v in budget if v < 0)
+    if any(gaps.values()):
+        return {"status": MISSING, "moving_frames": len(moving),
+                "reason": "rows without a signal: " + ", ".join(f"{c} {n}" for c, n in gaps.items() if n)}
+
+    def frames(values: Sequence[float]) -> Dict[str, object]:
+        hit = sum(1 for v in values if v > 0)
+        return {"frames_gt0": hit, "share_gt0": hit / len(moving), "max": max(values, default=0)}
+
+    return {"status": OK, "moving_frames": len(moving),
+            "frames_without_world": len(moving) - len(running) + sum(1 for d in column["hlod_stream_drawn_nodes"] if d <= 0),
+            "drawn_without_data": frames(column["hlod_stream_nonresident_drawn"]),
+            "waiting_for_detail": frames(column["hlod_stream_desired_nodes"]),
+            "page_budget": {"min": min(budget), "max": max(budget), "rows": len(budget)} if budget else None}
+
+
+def hlod_turnover(trace: Trace, measured: Sequence[int]) -> Dict[str, object]:
+    """Nodes evicted and loaded inside one repetition's measured rows; the cold fill before them does not count.
+
+    Loaded is what the eviction and residency counters imply: resident nodes gained plus nodes evicted."""
+    names = ("hlod_stream_evicted_total", "hlod_stream_resident_nodes")
+    absent = [c for c in names if c not in trace.index]
+    if absent or len(measured) < 2:
+        return {"status": MISSING, "reason": f"no {absent} column" if absent else "fewer than two measured rows"}
+    evicted, resident = ([trace.get(trace.rows[i], c) for i in measured] for c in names)
+    if min(evicted) < 0 or min(resident) < 0 or any(b < a for a, b in zip(evicted, evicted[1:])):
+        return {"status": MISSING, "reason": "a row without a signal, or the eviction counter went backwards"}
+    gone = evicted[-1] - evicted[0]
+    return {"status": OK, "rows": len(measured), "nodes_evicted": gone, "nodes_loaded": gone + resident[-1] - resident[0]}
+
+
 #: #1393: the renderer's cumulative overlap-record drop counters, one trace column each
 #: (probe_world.gd DROP_FIELDS; -1 where the renderer did not publish the key).
 DROP_COUNTERS = (

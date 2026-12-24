@@ -83,7 +83,7 @@ class AdrMutations(_Case):
 
     def test_delete_a_key(self) -> None:
         del self.head["gates"]["G6"]
-        self.fired("gates.G6: removed")
+        self.fired("gates.G6: removed without a retired_entries record")
         self.setUp()
         del self.head["gates"]["G6"]["tiers"]["AB"]
         self.fired("gates.G6.tiers.AB: removed")
@@ -228,6 +228,67 @@ class LegalRoutes(_Case):
         self.fired("globals.worlds.A")
 
 
+def retirement(entry: str, section: str, arm: str, replaced_by) -> dict:
+    return {"entry": entry, "section": section, "arm": arm, "replaced_by": replaced_by, "decision": "N10",
+            "date": "2026-12-23", "maintainer": "m", "reason": "r"}
+
+
+class Retirement(_Case):
+    """The checked way out for an entry (decision N10): a record, never a silent removal."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        for doc in (self.base, self.head):
+            doc.pop("retired_entries", None)
+
+    def test_an_entry_leaves_only_with_a_record(self) -> None:
+        del self.head["validity"]["M1-settle"]
+        self.fired("M1-settle: removed without a retired_entries record")
+        self.head["retired_entries"] = [retirement("M1-settle", "validity", "hlod", None)]
+        self.fired("M1-settle: removed without a retired_entries record")
+        self.head["retired_entries"] = [retirement("M1-settle", "validity", "all", None)]
+        self.clean()
+
+    def test_a_record_for_one_entry_covers_no_other(self) -> None:
+        self.head["retired_entries"] = [retirement("M1-settle", "validity", "all", None)]
+        del self.head["validity"]["M1-settle"], self.head["gates"]["G4"]
+        self.fired("gates.G4: removed")
+
+    def test_a_retirement_does_not_loosen_the_entry_itself(self) -> None:
+        self.head["retired_entries"] = [retirement("G16", "gates", "hlod", "G4")]
+        self.head["gates"]["G16"]["tiers"]["A"] = 5.0
+        self.fired("G16.tiers.A", "loosens")
+
+    def test_records_are_never_removed_or_edited(self) -> None:
+        self.base["retired_entries"] = [retirement("G16", "gates", "hlod", "G4")]
+        self.fired("retired_entries: the base record of G16")
+        self.head["retired_entries"] = [dict(self.base["retired_entries"][0], replaced_by=None)]
+        self.fired("retired_entries: the base record of G16")
+
+    def test_an_incomplete_or_wrong_record_is_refused(self) -> None:
+        good = retirement("G16", "gates", "hlod", "G4")
+        for key in (*guard.RETIRED_KEYS, "replaced_by"):
+            self.head["retired_entries"] = [{k: v for k, v in good.items() if k != key}]
+            self.assertTrue(guard.validate(self.head), f"accepted without {key}")
+        for bad in (dict(good, replaced_by="G99"), dict(good, arm="flat"), dict(good, section="other"), dict(good, maintainer=" "),
+                    retirement("G16", "gates", "all", None),            # still listed
+                    retirement("M1-settle", "validity", "hlod", None),  # never judged on the HLOD arm
+                    retirement("G99", "gates", "hlod", None)):
+            self.head["retired_entries"] = [bad]
+            self.assertTrue(guard.validate(self.head), bad)
+        self.head["retired_entries"] = [good, dict(good)]
+        self.assertTrue(guard.validate(self.head), "recorded twice")
+        self.head["retired_entries"] = {"G16": good}
+        self.assertTrue(guard.validate(self.head), "not a list")
+
+    def test_every_new_retirement_is_printed(self) -> None:
+        self.head["retired_entries"] = [retirement("G16", "gates", "hlod", None), retirement("V7", "validity", "hlod", "V8")]
+        first, second = guard.new_retirements(self.base, self.head)
+        self.assertIn("G16 retired for arm hlod by N10 (m), WITHOUT A REPLACEMENT", first)
+        self.assertIn("replaced by V8", second)
+        self.assertEqual(guard.new_retirements(self.head, self.head), [])
+
+
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
 
@@ -279,6 +340,15 @@ class GitBase(unittest.TestCase):
         code, lines = self.run_guard("HEAD")
         self.assertEqual(code, guard.EXIT_CLEAN, lines)
         self.assertTrue(any("informational" in line for line in lines), lines)
+
+    def test_a_retirement_shows_in_the_output(self) -> None:
+        doc = copy.deepcopy(COMMITTED)
+        doc["retired_entries"] = doc.get("retired_entries", []) + [retirement("M1-settle", "validity", "all", None)]
+        del doc["validity"]["M1-settle"]
+        self.write(doc)
+        code, lines = self.run_guard(self.base)
+        self.assertEqual(code, guard.EXIT_CLEAN, lines)
+        self.assertTrue(any("OWNER DECISION" in line and "WITHOUT A REPLACEMENT" in line for line in lines), lines)
 
     def test_a_generator_change_needs_new_digests(self) -> None:
         source = self.repo / world_cache.GENERATOR_SOURCES[0]

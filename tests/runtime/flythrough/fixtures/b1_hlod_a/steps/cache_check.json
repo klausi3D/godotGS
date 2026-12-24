@@ -1,0 +1,47 @@
+{
+  "data": {
+    "auto_tree": true,
+    "cache_root": "/opt/actions-runner/godotgs-world-cache",
+    "input_file_sha256": "dd01936269780b8887de2c921a91a6ac2deb7ba07cd84c40cbd3d2cd5065de76",
+    "plain_key": "/opt/actions-runner/godotgs-world-cache/A-plain_v3_gsq/ebc556e1381b",
+    "plain_verification": {
+      "checked": [
+        "tier A content table equals ADR \u00a76.2",
+        "manifest digests and content-table sums",
+        "GSQ file, header, codec block, chunk and page tables, every page-run digest"
+      ],
+      "ok": true,
+      "problems": []
+    },
+    "run_id": "51450846529",
+    "source_fingerprint": "0a2adad0ea4da6079e27793e053233e379117c62ed64cfd35915d74dce5e9fd6",
+    "tree_key": "/opt/actions-runner/godotgs-world-cache/A-v4_gsq_auto/ebc556e1381b-3be0163eb2a6",
+    "tree_source_fingerprint": "334f0ee6a210f345f0c594de38a8070a0aa2523e1532bb5a4c104eae1e27a0dc",
+    "tree_verification": {
+      "checked": [
+        "V4 header and every index-page digest",
+        "every V4 stored node digest and whole-file digest",
+        "tree_sha inputs",
+        "per-node decoded digest presence and format only"
+      ],
+      "content_generation": "2417431488390675217",
+      "decoded_verification": {
+        "reason": "decoded content requires the builder's C++ W13 reopen check",
+        "reason_code": "builder_w13_required",
+        "status": "NOT_RUN"
+      },
+      "node_count": 24290,
+      "ok": true,
+      "output_file_sha256": "648bc6287e0df7bf02e269f1e6639e56f68451cc4fa7adcf899418b9245236f9",
+      "problems": [],
+      "reason": "V4 structure, stored digests and tree identity verified",
+      "reason_code": "",
+      "status": "OK",
+      "tree_sha": "3be0163eb2a6f7d421f77e4f22ff9fbc01522b028c967647228015e89f0cee61"
+    }
+  },
+  "exit_code": 0,
+  "reason": "both complete keys verified against input bytes and checkout sources",
+  "status": "OK",
+  "step": "cache_check"
+}
