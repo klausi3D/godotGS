@@ -548,7 +548,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a failed out-of-core import keeps 
 		IMPORT_NEED(TestHlodD2AutoTree::write_bytes(blocked.path_join("keep"), { 1 }));
 		ImportErrors errors;
 		CHECK(import_paged(dir.input, blocked) != OK);
-		CHECK_MESSAGE(errors.all.contains("paged_v4_replace_failed"), errors.all);
+		CHECK_MESSAGE((errors.all.contains("paged_v4_replace_failed") && errors.all.contains("Streamable Copy")), errors.all);
 		CHECK(names(blocked) == PackedStringArray({ "keep" }));
 		CHECK_FALSE(DirAccess::dir_exists_absolute(ResourceImporterGSplatWorld::paged_staging_dir_for_test(blocked)));
 	}
@@ -890,7 +890,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a source that cannot become a pack
 		warnings = heard.all;
 	}
 	ResourceImporterGSplatWorld::set_in_memory_payload_bytes_for_test(-1);
-	CHECK_MESSAGE((warnings.count("cannot become a paged V4 package") == 1 && warnings.contains(dir.input) && warnings.contains(reason) &&
+	CHECK_MESSAGE((warnings.count("was not built as a paged V4 package") == 1 && warnings.contains(dir.input) && warnings.contains(reason) &&
 						  warnings.contains(remedy) && warnings.contains("Streamable Copy")),
 			warnings);
 	CHECK(String(md.get("output_format", "")) == "streamable");

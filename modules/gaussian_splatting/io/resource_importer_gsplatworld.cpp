@@ -737,8 +737,10 @@ static Error _write_paged_world_copy(const String &p_source_file, const String &
 	return err;
 }
 
-// Whether the same import may succeed later: files could not be read, written or replaced, the source changed meanwhile, or
-// another build was running. Every other failure follows from the source or from a limit, and comes back.
+// Whether the build failed because files could not be opened, written or replaced, the source changed meanwhile, or another
+// build was running. That is an error in every format, and the user has to act. After every other failure an automatic import
+// writes the old format. Most of those causes come back each time. A lack of memory, the deadline and a source that was not
+// read to its end may not, but a world in the old format is better than none, and the warning says how to try again.
 static bool _paged_failure_passes(Error p_error, const String &p_reason) {
 	switch (p_error) {
 		case ERR_BUSY:
@@ -789,7 +791,8 @@ static String _paged_failure_remedy(const PagedBuild &p_build, Error p_error, co
 	if (p_reason == "paged_v4_replace_failed" || p_reason.contains("busy")) {
 		return "The previous import may still be open. Close the scenes and programs that read it and import again.";
 	}
-	if (p_error == ERR_FILE_CANT_READ || p_error == ERR_FILE_CANT_OPEN || p_reason.contains("changed")) {
+	if (p_error == ERR_FILE_CANT_READ || p_error == ERR_FILE_CANT_OPEN || p_reason.contains("changed") || p_reason.contains("read_failed") ||
+			p_reason.contains("short_read")) {
 		return "A file could not be read, or it changed during the import. Check that no other program writes the source and import again.";
 	}
 	if (_paged_failure_passes(p_error, p_reason) || p_reason.contains("disk")) {
@@ -939,16 +942,16 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 				// Loud and specific, at error level through the engine channel (MF-2).
 				ERR_PRINT(vformat("GaussianSplatWorld importer could not write %s as a paged V4 package (%s, error %d). %s %s%s",
 						p_source_file, paged_refusal, paged_err, IMPORT_FAILED_EFFECT, remedy,
-						passes || in_place ? String()
-										   : String(" Until then, 'Hlod > World Format' set to Streamable Copy imports it in the old format, "
-													"which draws only while no splat object is visible.")));
+						in_place ? String()
+								 : String(" Until then, 'Hlod > World Format' set to Streamable Copy imports it in the old format. That needs "
+										  "much less disk space, and such a world draws only while no splat object is visible.")));
 				return paged_err;
 			}
 			const Error source_err = validate_source();
 			if (source_err != OK) {
 				return source_err;
 			}
-			WARN_PRINT(vformat("GaussianSplatWorld importer: %s cannot become a paged V4 package (%s, error %d). It is imported as a "
+			WARN_PRINT(vformat("GaussianSplatWorld importer: %s was not built as a paged V4 package (%s, error %d). It is imported as a "
 							   "Streamable Copy, the old format, so the world still loads. It draws on the old chunk route, and only while no "
 							   "splat object is visible. %s",
 					p_source_file, paged_refusal, paged_err, remedy));

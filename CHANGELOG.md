@@ -64,7 +64,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     trees, sources with non-finite splats, and in-memory sources over the snapshot limit. That is the default, `Automatic`.
     With `Paged V4 Package` such an import fails instead. A world in the old format draws only while no splat object is visible.
   - An import that fails, for example because the disk is full, leaves a world that does not load, as any failed import in
-    Godot does. Remove the cause, select the file and press Reimport in the Import dock.
+    Godot does. Remove the cause, select the file and press Reimport in the Import dock. `Streamable Copy` needs much less
+    temporary disk space.
   - A paged world that the HLOD route cannot take is loaded into memory whole, where version 7 streamed it. Over
     `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb` (2 GiB, about 1.86 million splats of SH degree 3)
     it draws nothing, and an error says so. The three cases are a node with a non-uniform scale, a shear or a reflection;

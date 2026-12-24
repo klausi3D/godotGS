@@ -20,7 +20,8 @@ public:
 	// route refuses (hlod_file_backed_tree_needs_paged_bake). It draws on the chunk route only, and goes when that route goes.
 	// OUTPUT_FORMAT_AUTOMATIC, the default since format version 8, writes the package. A source that cannot become one is written
 	// as OUTPUT_FORMAT_STREAMABLE, as version 7 did, with a warning: a failed import leaves a world that does not load, and
-	// opening an old project must not cost a world. A failure that may pass (full disk, busy file) is an error in every format.
+	// opening an old project must not cost a world. The same happens when the build runs out of memory or time or cannot read the
+	// source to its end. A full disk or a busy file is an error in every format.
 	// It is a value of its own because Godot stores every option, so a stored PAGED_V4 would not say who chose it.
 	static constexpr const char *OPTION_WORLD_FORMAT = "hlod/world_format";
 	enum OutputFormat {

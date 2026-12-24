@@ -83,7 +83,8 @@ node, and version 7 drew it at the positions in the file, whatever the transform
 
 **Sources that cannot become a package.** With **Hlod > World Format** at its default, **Automatic**, the importer writes such
 a world in the old format, as version 7 did. A warning names the file, the reason and what to do, and the import metadata
-keeps the reason in `paged_v4_refusal`. Set to **Paged V4 Package**, the same import fails with an error.
+keeps the reason in `paged_v4_refusal`. The same happens when a build runs out of memory or time; importing again may then
+give the package. Set to **Paged V4 Package**, the same import fails with an error.
 
 **The old format.** In the Import dock, **Hlod > World Format** set to **Streamable Copy (old chunk route)** writes what
 version 7 wrote. Use it only for a world that shows no splat objects, or in one of the three cases above.
@@ -124,7 +125,8 @@ world.set_meta("_skip_save_", true)
 - **Failed imports.** A full disk or a file that another program holds open makes the import fail. The error output has the
   cause and what to do. Until an import succeeds, **the world does not load**, also if it was imported before: Godot treats a
   failed import as invalid, and does not repeat it by itself. Remove the cause, select the file in the FileSystem dock, open
-  the Import dock and press **Reimport**. The importer never writes the source and leaves no half-written files.
+  the Import dock and press **Reimport**. If the drive is too small for the temporary files, **Streamable Copy** needs much
+  less space. The importer never writes the source and leaves no half-written files.
 - **Limits out of core.** `paged_v4_limits` in the import metadata states them: 4 GiB of reserved
   memory, a deadline of 30 minutes plus 400 microseconds per splat, and upper bounds for scratch
   and output that follow from the splat count. The free disk space is what really limits an import;
