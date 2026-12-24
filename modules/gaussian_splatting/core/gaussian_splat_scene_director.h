@@ -552,8 +552,9 @@ public:
     // A setting of the world node changed (#1817). Wind and effectors change row 0, the rest are plain values of the renderer:
     // the world stays installed and nothing is rebuilt, so a world can be faded in every frame. With a separate render thread
     // the renderer gets them when the next frame's state is published, while that thread rests anyway: the caller never waits.
-    // False, with nothing changed, when no submission of p_owner_id is active, or when a value changed that the memory budget
-    // has to admit (lod_enabled, max_splats): the node submits the world again then.
+    // Only the values that changed are written: what a script set on the renderer itself stays. lod_enabled and max_splats keep
+    // what the memory budget admitted, whatever p_settings says: they need a new submission, and the node asks for one when they
+    // change. A refused value so keeps no other setting from the picture. False when no submission of p_owner_id is active.
     struct WorldSettings {
         Dictionary renderer_overrides; // WorldSubmission::desired_renderer_overrides.
         float hlod_tau_px = 0.0f;

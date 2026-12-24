@@ -1263,10 +1263,8 @@ public:
     WorldSubmissionRuntimeStateSnapshot snapshot_world_submission_runtime_state() const;
     Error restore_world_submission_runtime_state(const WorldSubmissionRuntimeStateSnapshot &p_snapshot);
     Error apply_world_submission_contract(const WorldSubmissionContract &p_contract);
-    // The plain values of a contract, which every frame reads again: opacity, LOD bias and distance, HLOD tau, frustum culling,
-    // uploads. On its own for a world that is installed already: nothing is rebuilt. Not lod_enabled and max_splats, which the
-    // route's memory budget has to admit.
-    void apply_world_submission_settings(const WorldSubmissionContract &p_contract);
+    // On its own for a world that is installed already: nothing is rebuilt. p_values: GaussianSplatWorldSubmissionSettings::Value.
+    void apply_world_submission_settings(const GaussianSplatWorldSubmissionSettings &p_settings, uint32_t p_values);
     void clear_world_submission_contract();
     // Resolves each instance's published asset identity to its dense atlas slot and
     // uploads the instance buffer. When p_submission_asset_ids is non-null and sized
@@ -2452,6 +2450,8 @@ public:
     // payload does not pack (rows_refusal).
     void test_set_hlod_publication_failure(int p_failure, bool p_one_shot = false);
     void test_set_hlod_route_limit_override(int64_t p_bytes);
+    void test_fill_instance_sort_cache(); // As after a sorted frame, with sort/static_cache_enabled.
+    bool test_has_instance_sort_cache() const;
     // PR-11a-3c3 (plan section 3): adds `p_bytes` to the device-wide measurement only (0 = off): foreign bytes the route does
     // not own, the forcing control of the device guard (hlod_device_guard_frames) and of the hold of c4.
     void test_set_hlod_foreign_device_bytes(int64_t p_bytes);

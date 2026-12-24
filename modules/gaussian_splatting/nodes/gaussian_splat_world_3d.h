@@ -169,6 +169,10 @@ private:
     // held. Callers that must not act on an unregistered node key off this.
     bool _resubmit_world_submission_if_registered();
     void _settings_changed(); // For every setter whose value needs no new submission.
+    // What the last submission asked the memory budget to admit, also when it was refused. A setting submits the world again only
+    // when these changed (a tier preset lowers max_splats): so a new preset is asked for once, and a refused value not again.
+    bool asked_lod_enabled = true;
+    int64_t asked_max_splats = 0;
     void _apply_world_internal();
     // Why a paged world draws nothing here: the HLOD route cannot take it, and it does not fit into memory. Empty when it draws.
     String _paged_memory_problem() const;

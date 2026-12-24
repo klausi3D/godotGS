@@ -1373,7 +1373,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a setting of the 
 	};
 	using Submission = GaussianSplatSceneDirector::WorldSubmission;
 	struct Change {
-		const char *name;
+		String name; // Not const char *: doctest prints that as an address.
 		std::function<void(GaussianSplatWorld3D *)> apply;
 		std::function<bool(const Submission &)> arrived;
 		bool row;
@@ -1386,6 +1386,11 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a setting of the 
 		{ "frustum_culling", [](GaussianSplatWorld3D *w) { w->set_use_frustum_culling(!w->is_frustum_culling_enabled()); },
 				[](const Submission &s) { return !bool(s.desired_renderer_overrides.get(StringName("frustum_culling"), true)); }, false },
 		{ "strength of the wind", [](GaussianSplatWorld3D *w) { w->set_wind_intensity(0.5f); }, [](const Submission &s) { return s.wind_intensity == 0.5f; }, true },
+		{ "mode of the wind", [](GaussianSplatWorld3D *w) { w->set_wind_mode(GaussianSplatWorld3D::WIND_MODE_OFF); },
+				[&](const Submission &s) { return s.wind_mode != before.wind_mode; }, true },
+		{ "async_upload_enabled", [](GaussianSplatWorld3D *w) { w->set_async_upload_enabled(!w->is_async_upload_enabled()); },
+				[&](const Submission &s) { return s.desired_renderer_overrides.get(StringName("async_upload_enabled"), Variant()) !=
+						before.desired_renderer_overrides.get(StringName("async_upload_enabled"), Variant()); }, false },
 		{ "effectors_enabled", [](GaussianSplatWorld3D *w) { w->set_effectors_enabled(!w->is_effectors_enabled()); },
 				[&](const Submission &s) { return s.scene_effectors_enabled != before.scene_effectors_enabled; }, true },
 	};
@@ -1409,6 +1414,102 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a setting of the 
 	CHECK(after.hlod_tau_px == 3.5f); // With the values set before.
 	CHECK(override_of(after, "opacity_multiplier") == 0.25);
 	CHECK(override_of(after, "max_splats") == 123456.0);
+	const Ref<GaussianSplatHlodRuntimeData> resubmitted = after.hlod_snapshot;
+	scene.node->set_lod_enabled(false);
+	if (!scene.submission(after)) { FAIL("lod_enabled: the world left the director"); return; }
+	CHECK(after.hlod_snapshot != resubmitted);
+	CHECK_FALSE(bool(after.desired_renderer_overrides.get(StringName("lod_enabled"), true)));
+}
+
+// Every later setting used to submit the world again and to be refused with it: a fade never reached the picture, and each step
+// cost a full capture (review of #1829).
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a refused value of the world node does not hold back its other settings (#1817)") {
+	C2bScene scene(nullptr);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	const StringName preset("rendering/gaussian_splatting/quality/tier_preset");
+	struct RestoreSetting {
+		ProjectSettings *ps;
+		StringName key;
+		Variant saved;
+		~RestoreSetting() { ps->set_setting(key, saved); }
+	} restore{ ps, preset, ps->get_setting(preset, "custom") };
+	ps->set_setting(preset, "custom");
+	using Submission = GaussianSplatSceneDirector::WorldSubmission;
+	const auto override_of = [](const Submission &p_submission, const char *p_name) {
+		return double(p_submission.desired_renderer_overrides.get(StringName(p_name), -1.0));
+	};
+	scene.node->set_max_splat_count(1000000);
+	Submission before, after;
+	if (!scene.submission(before) || before.hlod_snapshot.is_null()) { FAIL("the world has to be on the HLOD route"); return; }
+	const auto check = [&](const String &p_what, float p_opacity, double p_max_splats, double p_lod) {
+		scene.node->set_opacity(p_opacity);
+		if (!scene.submission(after)) { FAIL(p_what, ": the world left the director"); return; }
+		CHECK_MESSAGE(after.hlod_snapshot == before.hlod_snapshot, p_what, ": the world was submitted again");
+		CHECK_MESSAGE(override_of(after, "opacity_multiplier") == double(p_opacity), p_what, ": the opacity did not arrive");
+		CHECK_MESSAGE(override_of(after, "max_splats") == p_max_splats, p_what);
+		CHECK_MESSAGE(override_of(after, "lod_enabled") == p_lod, p_what);
+	};
+	scene.director->test_fail_next_world_submission(ERR_INVALID_PARAMETER);
+	scene.node->set_max_splat_count(2000);
+	check("max_splat_count refused", 0.75f, 1000000.0, 1.0);
+	// The world that stays goes on following its node.
+	const Transform3D moved(Basis(), Vector3(3, 0, 0));
+	scene.node->set_transform(moved);
+	scene.tree->process(0.0);
+	if (scene.submission(after)) { CHECK(after.transform == moved); }
+	scene.director->test_fail_next_world_submission(ERR_INVALID_PARAMETER);
+	scene.node->set_lod_enabled(false);
+	check("lod_enabled refused", 0.5f, 1000000.0, 1.0);
+	// Asked again by its own setter, and admitted now, with the value refused before.
+	scene.node->set_lod_enabled(false);
+	if (!scene.submission(before)) { FAIL("the world left the director"); return; }
+	check("admitted", 0.25f, 2000.0, 0.0);
+	scene.node->set_max_splat_count(1000000);
+	// A tier preset lowers max_splats: the next setting submits the world, once.
+	const Ref<GaussianSplatHlodRuntimeData> custom = before.hlod_snapshot;
+	ps->set_setting(preset, "low");
+	scene.node->set_opacity(0.5f);
+	if (!scene.submission(before)) { FAIL("the world left the director"); return; }
+	CHECK(before.hlod_snapshot != custom);
+	check("tier preset", 0.75f, 300000.0, 0.0);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] only the changed settings of a world are written into the renderer, and those that choose splats drop its cached sort order (#1817)") {
+	using Settings = GaussianSplatWorldSubmissionSettings;
+	Ref<GaussianSplatRenderer> renderer;
+	renderer.instantiate();
+	renderer->set_static_sort_cache_enabled(true);
+	Settings settings;
+	settings.lod_bias = 2.0f;
+	settings.lod_max_distance = 77.0f;
+	settings.frustum_culling = !renderer->get_frustum_culling();
+	settings.opacity_multiplier = 0.25f;
+	const float bias = renderer->get_lod_bias(), distance = renderer->get_lod_max_distance();
+	if (bias == settings.lod_bias || distance == settings.lod_max_distance) { FAIL("the values have to differ from the defaults"); return; }
+	const struct {
+		String name;
+		uint32_t value;
+		bool keeps_order;
+	} cases[] = {
+		{ "opacity", Settings::OPACITY_MULTIPLIER, true },
+		{ "uploads", Settings::ASYNC_UPLOAD_ENABLED, true },
+		{ "lod_bias", Settings::LOD_BIAS, false },
+		{ "lod_max_distance", Settings::LOD_MAX_DISTANCE, false },
+		{ "frustum_culling", Settings::FRUSTUM_CULLING, false },
+	};
+	uint32_t written = 0;
+	for (const auto &c : cases) {
+		renderer->test_fill_instance_sort_cache();
+		if (!renderer->test_has_instance_sort_cache()) { FAIL("no cached order to drop"); return; }
+		renderer->apply_world_submission_settings(settings, c.value);
+		written |= c.value;
+		CHECK_MESSAGE(renderer->test_has_instance_sort_cache() == c.keeps_order, c.name);
+		CHECK_MESSAGE(renderer->get_opacity_multiplier() == 0.25f, c.name);
+		CHECK_MESSAGE(renderer->get_lod_bias() == ((written & Settings::LOD_BIAS) ? 2.0f : bias), c.name);
+		CHECK_MESSAGE(renderer->get_lod_max_distance() == ((written & Settings::LOD_MAX_DISTANCE) ? 77.0f : distance), c.name);
+		CHECK_MESSAGE((renderer->get_frustum_culling() == settings.frustum_culling) == bool(written & Settings::FRUSTUM_CULLING), c.name);
+	}
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tree (one-route PR-6): over the budget the world is refused loudly, counted once, and keeps its route") {
@@ -1441,9 +1542,10 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tre
 		CHECK_MESSAGE(scene.node->get_hlod_auto_tree_world_for_testing().is_null(), c.key);
 		CHECK_MESSAGE(art::refusals().load() == refusals_before + 1, c.key);
 		CHECK_MESSAGE(art::builds().load() == builds_before, c.key);
-		// A resubmission (a property change) neither bakes nor counts again.
-		scene.node->set_opacity(0.5f);
+		// A resubmission (a property change) neither bakes nor counts again. Only a submission delivers max_splats.
+		scene.node->set_max_splat_count(123000);
 		if (!scene.submission(s)) { FAIL(c.key, ": no submission after the resubmit"); return; }
+		CHECK_MESSAGE(int64_t(s.desired_renderer_overrides.get(StringName("max_splats"), 0)) == 123000, c.key, ": not submitted again");
 		CHECK_MESSAGE(s.hlod_reason == String(c.key), c.key);
 		CHECK_MESSAGE(art::refusals().load() == refusals_before + 1, c.key);
 		CHECK_MESSAGE(art::builds().load() == builds_before, c.key);
@@ -1491,8 +1593,9 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tre
 	// Further edits stay refused without a second count.
 	g.opacity = 0.5f;
 	data->set_gaussian(0, g);
-	scene.node->set_opacity(0.75f);
+	scene.node->set_max_splat_count(123000); // Submits the world again: only a submission delivers max_splats.
 	if (!scene.submission(s)) { FAIL("no submission after the second edit"); return; }
+	CHECK(int64_t(s.desired_renderer_overrides.get(StringName("max_splats"), 0)) == 123000);
 	CHECK(s.hlod_reason == String("hlod_auto_tree_source_edited"));
 	CHECK(art::refusals().load() == refusals_before + 1);
 	CHECK(art::builds().load() == builds_before);

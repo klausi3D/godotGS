@@ -257,6 +257,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Fading a splat world keeps its shadow and no longer loads the world again in every frame**. Changing `opacity`,
   `hlod_tau_px`, `lod_bias`, the render distance, frustum culling, wind or effectors of a `GaussianSplatWorld3D` submitted
   the whole world again. The shadow was missing for as long as the value changed.
+  They also work after `max_splat_count` or `lod_enabled` was refused for lack of memory: each of them used to be refused
+  with it, and the world stopped following its node.
 - **Moving splats no longer run ahead of the scene with a separate render thread**. With
   `rendering/driver/threads/thread_model` set to separate, as in the starter template, splat objects, worlds and effectors
   could be drawn at the pose of the next frame, and the meshes beside them at the pose of this one. All of them show the same
