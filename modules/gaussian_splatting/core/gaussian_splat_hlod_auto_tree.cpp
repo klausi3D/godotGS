@@ -1146,9 +1146,13 @@ Error prepare_streaming(const String &input, const String &output, const String 
 	}
 	const auto info = source.get_info();
 	auto &spec = r_build.spec;
-	spec.metadata = source.get_metadata(); // Explicit regions[]/islands[] forwarding.
+	spec.metadata = source.get_metadata(); // regions[], islands[] and the world's own keys (io/gs_auto_tree_source.cpp).
 	if (p_options.ignore_island_marks) {
 		r_report["ignored_island_splats"] = int64_t(take_island_marks(spec.metadata));
+	}
+	if (!p_options.volumes.is_empty() && !spec.metadata.has("gs_ply_semantics")) {
+		// Without it the semantic pass takes a world key called "fields" for the side data. It removes this one again.
+		spec.metadata["gs_ply_semantics"] = Dictionary();
 	}
 	const gs_hlod::TiledBakeSource *bake_source = &source;
 	uint64_t semantic_reserved = 0;

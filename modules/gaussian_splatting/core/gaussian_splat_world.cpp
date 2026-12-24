@@ -1156,6 +1156,9 @@ Error GaussianSplatWorld::_bake_hlod(bool p_quality_selection, const Dictionary 
         }
         gs_hlod::SplatList semantic_world;
         if (!volumes.is_empty() || source_metadata.has("gs_ply_semantics")) {
+            if (!source_metadata.has("gs_ply_semantics")) {
+                source_metadata["gs_ply_semantics"] = Dictionary(); // Else a world key called "fields" is taken for the side data.
+            }
             const Array old_islands = source_metadata.get("islands", Array());
             String semantic_reason;
             const Error semantic_error = gs_hlod::prepare_semantic_bake(input, volumes, source_metadata,

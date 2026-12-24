@@ -100,6 +100,61 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder packs GSQ with th
 	CHECK(directory_empty(dir.scratch));
 }
 
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder takes over the metadata of a world, except the identity of a generated file") {
+	Dir dir;
+	OPTION_NEED(dir.make());
+	Dictionary metadata = regions_only(), nested, generator;
+	nested["spawn"] = Array{ 1, 2.5, -3 };
+	nested["night"] = true;
+	metadata["level"] = nested;
+	metadata["note"] = String::utf8("h\u00fctte");
+	metadata["fields"] = 7; // A project may call a key like that; it is not the PLY side data.
+	metadata["gs_ply"] = "not ours either";
+	generator["gen_sha"] = "0123";
+	metadata["gs_generator"] = generator;
+	bool gsq = false, volumes = false;
+	SUBCASE("uncompressed") {}
+	SUBCASE("GSQ") { gsq = true; }
+	SUBCASE("uncompressed, with volumes") { volumes = true; }
+	OPTION_NEED(write_plain(make_splats(5000, true), dir.input, gsq, metadata));
+	Dictionary options = dir.options(1);
+	if (volumes) {
+		Dictionary wind;
+		wind["kind"] = "wind";
+		wind["path"] = "Root/Wind";
+		wind["wind_weight"] = 0.5;
+		wind["size"] = Array{ 40, 40, 40 };
+		options["volumes"] = Array{ wind };
+	}
+	const String output = dir.dir.path_join("tree.gsplatworld");
+	const Dictionary report = bound_build(dir.input, output, options);
+	CHECK_MESSAGE(int(report.get("error", FAILED)) == OK, text(report));
+	OPTION_NEED(int(report.get("error", FAILED)) == OK);
+	std::vector<Record> records;
+	GaussianSplatHlodPagedSource::Info info;
+	Dictionary kept;
+	OPTION_NEED(package_records(output, records, info, kept));
+	CHECK(records.size() == 5000);
+	CHECK_FALSE(kept.has("gs_generator"));
+	CHECK_FALSE(kept.has("gs_ply_semantics"));
+	metadata.erase("gs_generator");
+	// Both went through JSON, which knows one kind of number.
+	const auto as_json = [](const Dictionary &p_metadata) { return JSON::stringify(JSON::parse_string(JSON::stringify(p_metadata))); };
+	CHECK_MESSAGE(as_json(kept) == as_json(metadata), JSON::stringify(kept));
+	if (gsq || volumes) {
+		return;
+	}
+	// The builder in memory keeps the same keys, so both write the same file.
+	ResourceFormatLoaderGaussianSplatWorld loader;
+	OPTION_NEED(write_plain(make_splats(5000, true), dir.input, false, metadata));
+	OPTION_NEED(int(bound_build(dir.input, output, options).get("error", FAILED)) == OK);
+	Error error = FAILED;
+	const Ref<GaussianSplatWorld> world = loader.load_resident(dir.input, &error);
+	const String in_memory = dir.dir.path_join("in_memory.gsplatworld");
+	OPTION_NEED((world.is_valid() && world->bake_hlod() == OK && world->save_hlod_paged(in_memory) == OK));
+	CHECK(FileAccess::get_sha256(in_memory) == FileAccess::get_sha256(output));
+}
+
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder keeps marked islands in the world when it is told to, whatever the source") {
 	Dir dir;
 	OPTION_NEED(dir.make());

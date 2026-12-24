@@ -61,6 +61,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `GaussianSplatHlodAutoTree.build()` keeps the metadata a project stored in a world. It dropped every key but `regions` and
+  `islands`. The only key that stays behind is `gs_generator`, the digests of a generated plain file.
 - **Merged HLOD levels keep the brightness of the leaves they replace** (#1741). An interior splat now carries the
   coverage of its members seen along its normal (estimated from their pairwise overlap), instead of
   `1 - exp(-M / C)`, which kept only 0.66 to 0.97 of it per merge, so coarse levels got darker level by level. The
