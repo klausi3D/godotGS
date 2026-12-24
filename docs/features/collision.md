@@ -151,10 +151,10 @@ Examples from a generated world of 64 × 64 m with 640,000 splats, on the same d
 | Ground | `voxel_size` | Bake | In memory per m² | On disk per m² | Longest tick, Jolt / Godot Physics |
 | --- | --- | --- | --- | --- | --- |
 | Flat | 0.1 | 2 s | 79 bytes | 40 bytes | 2 ms / 4 ms |
-| Rough | 0.1 | 3 s | 2.5 KB | 0.7 KB | 5 ms / 6 ms |
-| Rough | 0.05 | 24 s | 29 KB | 8 KB | 21 ms / 32 ms |
+| Rough | 0.1 | 3 s | 2.5 KB | 0.7 KB | 5 ms / 7 ms |
+| Rough | 0.05 | 24 s | 29 KB | 8 KB | 12 ms / 29 ms |
 
-So start with the default of 0.1 for worlds. On rough ground, 0.05 has two prices: 12 times the memory, and ticks that miss 60 per second. On Godot Physics the time goes into `move_and_slide()` on the dense triangles, so it stays as long as a character walks there. On Jolt it goes into adding tiles. If a tile has more than 20,000 triangles, the bake prints a warning. Then increase `voxel_size` or `max_simplify_error`.
+So start with the default of 0.1 for worlds. On rough ground, 0.05 takes 12 times the memory, and the ticks get longer. On Godot Physics some of them miss 60 per second. The time goes into `move_and_slide()` on the dense triangles, so loading fewer tiles does not help. On Jolt it goes into adding tiles, and every tick stayed below 16.7 ms. If a tile has more than 20,000 triangles, the bake prints a warning. Then increase `voxel_size` or `max_simplify_error`.
 
 !!! note "Exporting"
     Tiles are found by file name. If your export preset does not export all resources, add the collision folder to it.

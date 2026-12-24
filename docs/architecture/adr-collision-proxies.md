@@ -106,8 +106,8 @@ settings:
 | Rough hills (1 cm noise), 10 cm voxels | 18.4 KB per m2 | 2.5 KB per m2 | none set |
 | Room of 8 x 8 x 3 m, 5 cm voxels | 12.3 MB | 0.8 MB | none set |
 | Surface against the splats | - | 0.1 voxels outside, then moved by at most 0.1 | met |
-| Longest physics tick, 10 cm voxels | - | 5 ms (Jolt), 6 ms (Godot Physics) | met |
-| Longest physics tick, rough hills at 5 cm | - | 21 ms (Jolt), 32 ms (Godot Physics) | **missed** |
+| Longest physics tick, 10 cm voxels | - | 5 ms (Jolt), 7 ms (Godot Physics) | met |
+| Longest physics tick, rough hills at 5 cm | - | 12 ms (Jolt), 29 ms (Godot Physics) | **missed** on Godot Physics |
 
 Real captures have not been measured.
 
@@ -141,7 +141,8 @@ would have to be raised, because older caches would be served without them.
     - Godot Physics gains nothing. Adding a part costs the same there however much is loaded.
 
   Characters walk the same way in both variants. Large parts solve the cost on Jolt instead:
-  a quarter of the parts, and one rebuild per tick instead of four.
+  a quarter of the parts, and one rebuild per tick instead of four. With 200 dense tiles loaded,
+  a tick that adds a part takes 5 ms instead of 17, and one that removes parts 4 instead of 14.
 - **Hand-made collision only.** Works today and stays documented as the fallback, but does
   not scale to scanned worlds (rejected as C2 in the scope ADR).
 - **Blocks instead of a moved surface.** Simple, but every slope becomes stairs.
