@@ -61,6 +61,17 @@ A script can change an imported world while the editor shows it, but the change 
 scene save says so and leaves the file alone. `save_to_file()` writes a world with its splats in memory, or a streamed one, to
 a new file. A paged world cannot be written again; copy its `.gsplatworld` file.
 
+A scene file cannot hold the splats of a world. A `GaussianSplatWorld3D` whose world was built by a script and has no file yet
+shows a warning. **Save World as File** in its inspector writes the world to `<scene>_<node>.gsplatworld` next to the scene and
+uses that file. If you save the scene without that, the splats are not in it, and an error names the node.
+
+If a tool script builds the world again whenever the scene is opened, nothing is lost. Say so with one line, and neither the
+warning nor the error appears; the scene then stores no world for the node:
+
+```gdscript
+world.set_meta("_skip_save_", true)
+```
+
 - The import metadata reads `output_format` `paged_v4` and `payload_mode` `paged_hlod`.
 - If anything fails (the bake, the package write, or the size limit below), the import fails
   with the cause in the error output. The previous import stays as it was. The importer never
@@ -232,8 +243,8 @@ splatted scans would get holes or vanish.
   reports its reason; there is no fallback copy.
 - **Transforms:** a world is placed only by a rigid transform with a positive uniform scale.
   Non-uniform scale, shear and reflections are refused (`hlod_world_transform_unsupported`).
-- **Shadows:** splats cast shadows only for directional lights. Spot and omni lights are
-  refused. Splats still receive shadows from meshes.
+- **Shadows:** splats cast shadows into directional, spot and omni lights and receive them. The limits are in
+  [Known Public Alpha Limitations](../development/known-public-alpha-limitations.md).
 - **XR and other multiview viewports** are refused: no splats are drawn there.
 - **Painterly** is refused everywhere; see
   [Known Public Alpha Limitations](../development/known-public-alpha-limitations.md).

@@ -136,9 +136,6 @@
       "A4": {
         "reason": "as A1: the world is not drawn, so every probe with the world in front shows the card (#788). No probe with the card in front is wrong (local RTX 3090, 3 runs, 2026-12-15)."
       },
-      "A5": {
-        "reason": "measurement, not a route (#1723): the 7x7 window subtracts one border median, so a bright edge that crosses it (a plate edge, the yellow ring body, a neighbour) pulls the centroid. All belong to objects 16 and 17, static shadow casters that do not move. In every such frame another tracer of the same object is within the limit, and the same tracers fail in all 3 runs. Fitting the tracer profile on clean pixels in the 8 saved frames puts every tracer below 0.29 px and still finds an injected 1 px shift; no saved frame holds a tracer over 0.5 px. 37 of 19693 measured tracers are over 0.5 px, in 37 frames (local RTX 3090, 3 runs, 2026-12-15)."
-      },
       "A1": {
         "reason": "variant A's world has no HLOD runtime snapshot; the objects-only bundle draws the objects alone, so world_drawn_splats is 0 on every frame (#788)."
       },
@@ -155,9 +152,6 @@
     "B": {
       "A4": {
         "reason": "intermittent: while the world still streams, a coarser node of it is drawn and the card behind the fence shows through. Red are only frames 0 and 1, and only in runs where the finer node arrives after frame 0 (2 of 3 runs, local RTX 3090, 2026-12-15)."
-      },
-      "A5": {
-        "reason": "as in variant A: measurement, not a route (#1723): the 7x7 window subtracts one border median, so a bright edge that crosses it (a plate edge, the yellow ring body, a neighbour) pulls the centroid. All belong to object 16, a static shadow caster that does not move. In every such frame another tracer of the same object is within the limit, and the same tracers fail in all 3 runs. Fitting the tracer profile on clean pixels in the 8 saved frames puts every tracer below 0.29 px and still finds an injected 1 px shift; no saved frame holds a tracer over 0.5 px. 14 of 14333 measured tracers are over 0.5 px, in 14 frames (local RTX 3090, 3 runs, 2026-12-15)."
       },
       "S3": {
         "reason": "needs triage (renderer vs reference): 1 of 600 frames at ratio 0.601 (limit 0.6); median 0.29."

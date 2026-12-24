@@ -48,6 +48,8 @@ var _failed := false
 var _scene: Node3D
 var _camera: Camera3D
 var _body: AnimatableBody3D
+var _drawn_own: Transform3D # _note_pose()
+var _drawn_between: Transform3D
 var _mesh: MeshInstance3D
 var _splats: GaussianSplatNode3D
 var _moving := false
@@ -184,8 +186,15 @@ func _next_tick() -> void:
 		await process_frame
 
 
+# The body's poses in the frame whose image _frame() returns. With a render thread the next tick can come before the image.
+func _note_pose() -> void:
+	if is_instance_valid(_body) and _body.is_inside_tree():
+		_drawn_own = _body.get_global_transform()
+		_drawn_between = _body.get_global_transform_interpolated()
+
+
 func _frame() -> Image:
-	await RenderingServer.frame_post_draw
+	await GsRuntimeReport.frame_drawn()
 	return get_root().get_texture().get_image()
 
 
@@ -250,7 +259,7 @@ func _settle(label: String) -> bool:
 	while good < SETTLE_FRAMES:
 		var img := await _frame()
 		_floor = img.get_pixel(VIEW.x / 2, 20).g
-		last = _judge(img, _body.get_global_transform())
+		last = _judge(img, _drawn_own)
 		if Time.get_ticks_msec() >= limit:
 			_save(img, "unsettled")
 		if not _check(Time.get_ticks_msec() < limit, "%s: no %d good frames in a row before the deadline; last %s" % [label, SETTLE_FRAMES, last]):
@@ -296,7 +305,7 @@ func _run_moving(label: String, interpolated: bool) -> bool:
 			last = {}
 		var img := await _frame()
 		digest.update(img.get_data())
-		var pose := _body.get_global_transform_interpolated() if interpolated else _body.get_global_transform()
+		var pose := _drawn_between if interpolated else _drawn_own
 		var found := _judge(img, pose)
 		var codes := _codes(found)
 		if not codes.is_empty():
@@ -311,7 +320,7 @@ func _run_moving(label: String, interpolated: bool) -> bool:
 			if last.has(item[0]) and at.distance_to(last[item[0]]) > 0.5:
 				steps[item[0]] += 1
 			last[item[0]] = at
-		if interpolated and _codes(_judge(img, _body.get_global_transform())).has("splats_off"):
+		if interpolated and _codes(_judge(img, _drawn_own)).has("splats_off"):
 			tick_pose_red += 1
 	_metrics[label] = {"worst_px": worst, "frames_with_movement": steps, "frames": JUDGED_FRAMES, "images_sha256": digest.finish().hex_encode()}
 	var after := _stats()
@@ -338,7 +347,7 @@ func _run_wind() -> bool:
 	var worst := 0.0
 	for i in range(8 * FRAMES_PER_TICK):
 		var img := await _frame()
-		var found := _judge(img, _body.get_global_transform_interpolated())
+		var found := _judge(img, _drawn_between)
 		if not _check(found["splats"] != null, "wind: the splats are missing in frame %d" % i):
 			return false
 		sway.append((found["splats"] as Vector2).y)
@@ -360,7 +369,7 @@ func _run_teleport() -> bool:
 	_body.reset_physics_interpolation()
 	for i in range(2 * FRAMES_PER_TICK):
 		var img := await _frame()
-		var codes := _codes(_judge(img, _body.get_global_transform()))
+		var codes := _codes(_judge(img, _drawn_own))
 		if not _check(codes.is_empty(), "teleport, frame %d: %s" % [i, ", ".join(codes)]):
 			return false
 	return true
@@ -375,13 +384,13 @@ func _run_rest() -> bool:
 	_moving = false
 	for i in range(2 * FRAMES_PER_TICK):
 		var img := await _frame()
-		var codes := _codes(_judge(img, _body.get_global_transform_interpolated()))
+		var codes := _codes(_judge(img, _drawn_between))
 		if not _check(codes.is_empty(), "coming to rest, frame %d: %s" % [i, ", ".join(codes)]):
 			return false
 	var uploads := int(_stats().get("hlod_instance_row_reuploads", -1))
 	for i in range(2 * FRAMES_PER_TICK):
 		var img := await _frame()
-		var codes := _codes(_judge(img, _body.get_global_transform()))
+		var codes := _codes(_judge(img, _drawn_own))
 		if not _check(codes.is_empty(), "at rest, frame %d: %s" % [i, ", ".join(codes)]):
 			return false
 	_metrics["rest_row_uploads"] = int(_stats().get("hlod_instance_row_reuploads", -1)) - uploads
@@ -400,7 +409,7 @@ func _run_hidden() -> bool:
 	_splats.visible = true
 	for i in range(3):
 		var img := await _frame()
-		var codes := _codes(_judge(img, _body.get_global_transform()))
+		var codes := _codes(_judge(img, _drawn_own))
 		if i == 0:
 			# The caster list is the previous main view's, so a node shown again has no shadow in its first frame. That is
 			# so without interpolation and without movement, too.
@@ -414,7 +423,7 @@ func _run_hidden() -> bool:
 # mesh is no reference here: Godot leaves it at the pose drawn last until it moves again.
 func _judge_switch(label: String) -> bool:
 	for i in range(2 * FRAMES_PER_TICK):
-		var found := _judge(await _frame(), _body.get_global_transform())
+		var found := _judge(await _frame(), _drawn_own)
 		var codes := _codes(found).filter(func(code: String) -> bool: return code.begins_with("splats"))
 		if not _check(codes.is_empty(), "%s, frame %d: %s %s" % [label, i, ", ".join(codes), found]):
 			return false
@@ -439,8 +448,8 @@ func _run_switch() -> bool:
 		await _frame()
 	await _next_tick()
 	await _frame()
-	var drawn := _camera.unproject_position(_body.get_global_transform_interpolated() * SPLAT_AT)
-	var ahead := _camera.unproject_position(_body.get_global_transform() * SPLAT_AT).distance_to(drawn)
+	var drawn := _camera.unproject_position(_drawn_between * SPLAT_AT)
+	var ahead := _camera.unproject_position(_drawn_own * SPLAT_AT).distance_to(drawn)
 	_moving = false
 	physics_interpolation = false
 	_metrics["switch_off_ahead_px"] = ahead
@@ -458,6 +467,7 @@ func _run() -> void:
 	get_root().size = VIEW
 	get_root().use_taa = false
 	get_root().msaa_3d = Viewport.MSAA_DISABLED
+	RenderingServer.frame_pre_draw.connect(_note_pose)
 	if not await _run_moving("off", false):
 		return
 	if not await _run_moving("on", true):

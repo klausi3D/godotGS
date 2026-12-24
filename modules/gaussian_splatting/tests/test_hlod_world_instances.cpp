@@ -36,6 +36,62 @@ using namespace gs_hlod_bundle;
 		} \
 	} while (0)
 
+// The one decision about a drawing pool: limit 1000, a page of the coarsest cut costs its bytes, the drawing pool holds 400.
+TEST_CASE("[GaussianSplatting][HLOD] what becomes of the drawing pool: full, coarsest, wait or release first") {
+	using gs_hlod_budget::PoolChange;
+	using gs_hlod_budget::PoolChoice;
+	struct Row {
+		const char *name;
+		uint64_t beside, later, wanted, coarsest, coarsest_bytes, used, retiring;
+		bool lowered;
+		PoolChoice expected;
+	};
+	static const Row rows[] = {
+		{ "room for the whole pool", 40, 40, 20, 1, 10, 500, 0, false, PoolChoice::FULL },
+		{ "a smaller one that holds what is loaded", 20, 40, 20, 1, 10, 900, 0, false, PoolChoice::FULL },
+		{ "one that would lose detail", 10, 40, 20, 1, 10, 900, 0, false, PoolChoice::COARSEST },
+		{ "one that loses detail, but nothing larger ever fits", 10, 10, 20, 1, 10, 900, 0, false, PoolChoice::FULL },
+		{ "no room for the coarsest, a small one still draws", 2, 40, 20, 2, 200, 900, 0, false, PoolChoice::FULL },
+		{ "nothing fits beside: release first", 0, 40, 20, 2, 200, 900, 0, false, PoolChoice::RELEASE_FIRST },
+		{ "the same while bytes retire", 0, 40, 20, 2, 200, 900, 100, false, PoolChoice::WAIT },
+		{ "nothing fits, not even after a release", 0, 1, 20, 2, 200, 900, 0, false, PoolChoice::WAIT },
+		{ "nothing fits at all", 0, 0, 20, 2, 200, 900, 0, false, PoolChoice::WAIT },
+		{ "lowered budget, within the margin", 0, 40, 20, 1, 50, 1200, 0, true, PoolChoice::COARSEST },
+		{ "over the limit without a lowered budget", 0, 40, 20, 1, 50, 1200, 0, false, PoolChoice::RELEASE_FIRST },
+		{ "lowered budget, over the margin", 0, 40, 20, 2, 51, 1200, 0, true, PoolChoice::RELEASE_FIRST },
+		{ "lowered budget, one at a time", 0, 40, 20, 1, 50, 1200, 10, true, PoolChoice::WAIT },
+		{ "lowered budget that not even the coarsest fits", 0, 0, 20, 1, 50, 1200, 0, true, PoolChoice::WAIT },
+		{ "an edited world: the view's few nodes fit", 0, 12, 10, 4, 80, 900, 0, false, PoolChoice::COARSEST },
+		{ "zero pages are no pool", 0, 0, 0, 0, 0, 900, 0, false, PoolChoice::WAIT },
+	};
+	for (const Row &row : rows) {
+		PoolChange change;
+		change.beside_pages = row.beside;
+		change.later_pages = row.later;
+		change.wanted_pages = row.wanted;
+		change.coarsest_pages = row.coarsest;
+		change.coarsest_bytes = row.coarsest_bytes;
+		change.drawing_bytes = 400;
+		change.used_bytes = row.used;
+		change.retiring_bytes = row.retiring;
+		change.limit = 1000;
+		change.budget_lowered = row.lowered;
+		CHECK_MESSAGE(int(gs_hlod_budget::choose_pool(change)) == int(row.expected), row.name);
+		// A release is never chosen for a pool that would not fit afterwards, nor while waiting may help.
+		if (gs_hlod_budget::choose_pool(change) == PoolChoice::RELEASE_FIRST) {
+			CHECK_MESSAGE((change.later_pages >= change.coarsest_pages && change.retiring_bytes == 0), row.name);
+		}
+	}
+	PoolChange already; // The drawing pool is the coarsest one already: another beside it would not shrink anything.
+	already.later_pages = 40;
+	already.coarsest_pages = 1;
+	already.coarsest_bytes = already.drawing_bytes = 40;
+	already.used_bytes = 1200;
+	already.limit = 1000;
+	already.budget_lowered = true;
+	CHECK(int(gs_hlod_budget::choose_pool(already)) == int(PoolChoice::RELEASE_FIRST));
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] streamed resize requires a complete texture measurement of this target") {
 	using namespace gs_hlod_budget;
 	ViewTextureCosts costs;

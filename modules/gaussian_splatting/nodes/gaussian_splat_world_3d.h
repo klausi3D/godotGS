@@ -26,6 +26,7 @@ public:
 private:
     Ref<GaussianSplatWorld> world;
     Ref<GaussianSplatRenderer> renderer;
+    RID renderer_scenario; // Whose renderer it is: one per World3D.
 
     RID render_instance;
     real_t deformation_visibility_margin = -1.0;
@@ -54,6 +55,9 @@ private:
     // transform was rigid with a positive uniform scale; a move that changes it resubmits. Main thread.
     bool hlod_world_placed = false;
     bool submitted_transform_supported = true;
+    // Refused, because another world is drawn in this World3D; the director calls _on_world_slot_free() when it is our turn.
+    bool waiting_for_world_slot = false;
+    bool warned_waiting_for_world_slot = false; // Since it was drawn last.
 
     // Sticky "this node has a live, successfully-registered world submission"
     // flag. Set true when _register_shared_renderer() successfully submits to
@@ -177,6 +181,9 @@ private:
     void _refuse_hlod_auto_tree(gs_hlod_resident_auto_tree::Refusal p_refusal, const String &p_detail);
     void _check_hlod_auto_tree_source();
     void _on_frame_pre_draw();
+    void _on_world_slot_free();
+    void _on_world_slot_lost();
+    void _warn_waiting_for_world_slot();
     Ref<GaussianSplatWorld> _route_world() const { return hlod_auto_tree_world.is_valid() ? hlod_auto_tree_world : world; }
     void _unregister_shared_renderer();
     void _update_bounds();
@@ -208,6 +215,11 @@ public:
 
     void set_world(const Ref<GaussianSplatWorld> &p_world);
     Ref<GaussianSplatWorld> get_world() const { return world; }
+    // The world has splats, and only this scene refers to it. A scene file cannot store them (#1795). The object metadata
+    // `_skip_save_`, with which the engine's savers leave a resource out, says that this is meant: a script builds it again.
+    bool has_world_without_file() const {
+        return world.is_valid() && world->is_built_in() && world->get_splat_count() > 0 && !bool(world->get_meta(SNAME("_skip_save_"), false));
+    }
 
     void set_auto_apply_on_ready(bool p_enabled);
     bool is_auto_apply_on_ready() const { return auto_apply_on_ready; }

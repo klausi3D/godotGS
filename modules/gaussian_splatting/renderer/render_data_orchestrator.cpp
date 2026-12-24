@@ -581,6 +581,12 @@ GaussianStreamingSystem::ConfigOverrides GaussianSplatRenderer::get_streaming_co
 	return data_orchestrator ? data_orchestrator->get_streaming_config_overrides() : GaussianStreamingSystem::ConfigOverrides();
 }
 
+void GaussianSplatRenderer::publish_unsaved_hlod_edits() {
+	const auto &state = get_resource_state();
+	unsaved_hlod_edits.store(state.hlod_committed_edit.is_valid() || (state.hlod_streamer.is_valid() && state.hlod_streamer->is_edit_staged()),
+			std::memory_order_release);
+}
+
 GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot GaussianSplatRenderer::snapshot_world_submission_runtime_state() const {
 	WorldSubmissionRuntimeStateSnapshot snapshot;
 	snapshot.valid = true;
@@ -668,7 +674,8 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
     clear_max_splats_refusal_latch(); // A new contract: values refused under the old one are asked again.
     // A failed/empty replacement must not leave a prepared route available to
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
-    if (get_resource_state().hlod_snapshot != p_snapshot.hlod_snapshot) { release_hlod_resources(); }
+    const bool world_replaced = get_resource_state().hlod_snapshot != p_snapshot.hlod_snapshot;
+    if (world_replaced) { release_hlod_resources(); }
     if (gs_hlod_auto_route::install_snapshot(get_resource_state().hlod_snapshot, p_snapshot.hlod_snapshot,
                 get_resource_state().hlod_auto_route_demotion) && p_snapshot.hlod_snapshot.is_valid()) {
         get_resource_state().hlod_refusal_warned_reasons.clear(); // PR-11a-1: one refusal warning per world and reason.
@@ -744,6 +751,9 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
 	resource_state.hlod_owner_key = p_snapshot.hlod_owner_key;
 	resource_state.hlod_world_key = p_snapshot.hlod_world_key;
 	reconcile_hlod_committed_edit();
+	if (resource_state.hlod_committed_edit.is_null() && (world_replaced || resource_state.hlod_snapshot.is_null())) {
+		unsaved_hlod_edits.store(false, std::memory_order_release); // A staged edit went with the streamer. Not read here: this may be the main thread.
+	}
 	world_submission_contract_active = has_active_world_submission;
 	world_submission_has_residency_hint = has_residency_hint;
 	world_submission_residency_hint = has_residency_hint ? p_snapshot.desired_residency_hint : 0;
@@ -804,15 +814,16 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
             ++state.hlod_world_admission_refusals;
             const char *key = gs_hlod_budget::world_refusal_reason(admission.refusal);
             state.hlod_world_admission_last_refusal = key ? String(key) : String();
-            WARN_PRINT(vformat("[GaussianSplatRenderer] A world submission was refused: it does not fit the route budget (%s). The "
-                               "installed world keeps drawing.", state.hlod_world_admission_last_refusal));
+            WARN_PRINT(vformat("[GaussianSplatRenderer] A world was refused: it does not fit the route budget beside the installed one (%s), "
+                               "which stays until it is freed or cleared.", state.hlod_world_admission_last_refusal));
             return ERR_OUT_OF_MEMORY;
         }
     }
     clear_max_splats_refusal_latch(); // A new contract: values refused under the old one are asked again.
     // A failed/empty replacement must not leave a prepared route available to
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
-    if (get_resource_state().hlod_snapshot != p_contract.hlod_snapshot) { release_hlod_resources(); }
+    const bool world_replaced = get_resource_state().hlod_snapshot != p_contract.hlod_snapshot;
+    if (world_replaced) { release_hlod_resources(); }
     // Before the held snapshot is overwritten: a replacement re-arms the demotion latch (lod/hlod_auto_route.h).
     if (gs_hlod_auto_route::install_snapshot(get_resource_state().hlod_snapshot, p_contract.hlod_snapshot,
                 get_resource_state().hlod_auto_route_demotion) && p_contract.hlod_snapshot.is_valid()) {
@@ -898,6 +909,9 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
 	resource_state.hlod_owner_key = p_contract.hlod_owner_key;
 	resource_state.hlod_world_key = p_contract.hlod_world_key;
 	reconcile_hlod_committed_edit();
+	if (resource_state.hlod_committed_edit.is_null() && (world_replaced || resource_state.hlod_snapshot.is_null())) {
+		unsaved_hlod_edits.store(false, std::memory_order_release); // A staged edit went with the streamer. Not read here: this may be the main thread.
+	}
 	world_submission_contract_active = true;
 	world_submission_has_residency_hint = p_contract.has_desired_residency_hint;
 	world_submission_residency_hint = p_contract.has_desired_residency_hint ? p_contract.desired_residency_hint : 0;
@@ -907,6 +921,7 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
 void GaussianSplatRenderer::clear_world_submission_contract() {
     release_hlod_resources();
     release_hlod_committed_edit(); // The edited snapshot keeps the world, its leaves and a V4 package alive.
+    unsaved_hlod_edits.store(false, std::memory_order_release); // The streamer went with the resources.
     get_resource_state().hlod_snapshot.unref();
     get_resource_state().hlod_owner_key = 0;
     get_resource_state().hlod_world_key = 0;

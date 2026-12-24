@@ -162,6 +162,17 @@ inline uint64_t overlap_bytes_per_record(const OverlapSort &p_sort) {
 	if (bytes == GPUSortingConstants::SORT_PATH_SIZE_UNSUPPORTED) { return UINT64_MAX; }
 	return (bytes + SAMPLE_RECORDS - 1u) / SAMPLE_RECORDS;
 }
+// The records whose storage fits p_bytes (the fixed bins and the last workgroup's histograms included).
+inline uint64_t overlap_records_within(uint64_t p_bytes, const OverlapSort &p_sort) {
+	const uint64_t per_record = overlap_bytes_per_record(p_sort);
+	uint64_t records = per_record == UINT64_MAX ? 0u : p_bytes / per_record;
+	while (records > 0 && overlap_storage_bytes(records, p_sort) > p_bytes) { --records; }
+	return records;
+}
+// The most records R_F is admitted with under G.
+inline uint64_t overlap_cap_records(uint64_t p_g, const OverlapSort &p_sort) {
+	return overlap_records_within(p_g / 100u * OVERLAP_MAX_PERCENT, p_sort);
+}
 // What one view pixel costs in F before a grid of the reserved size was measured, and the cap on the measured value
 // (min(estimate, measured), owner decision 12 as revised 2026-12-11): the tile renderer's HLOD textures and the compositor
 // scratch per pixel (review K-m3). Measured, not assumed: the GPU test "the view bytes per pixel F prices bound
@@ -234,10 +245,7 @@ inline Classes budget_classes(const ClassInputs &p_in) {
 	out.overlap_records = p_in.overlap_records;
 	out.overlap = overlap_storage_bytes(out.overlap_records, p_in.overlap_sort);
 	if (out.overlap > overlap_cap) {
-		// At the cap: the most records whose storage fits it (the fixed bins and the last workgroup's histograms included).
-		const uint64_t per_record = overlap_bytes_per_record(p_in.overlap_sort);
-		out.overlap_records = per_record == UINT64_MAX ? 0u : overlap_cap / per_record;
-		while (out.overlap_records > 0 && overlap_storage_bytes(out.overlap_records, p_in.overlap_sort) > overlap_cap) { --out.overlap_records; }
+		out.overlap_records = overlap_records_within(overlap_cap, p_in.overlap_sort);
 		out.overlap = overlap_storage_bytes(out.overlap_records, p_in.overlap_sort);
 	}
 	out.f = sat_add(sat_add(sat_add(p_in.view_bytes, p_in.sort_bytes), sat_add(p_in.fixed_scratch_bytes, out.overlap)),
