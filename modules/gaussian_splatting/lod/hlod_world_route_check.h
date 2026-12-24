@@ -8,8 +8,8 @@ class GaussianSplatWorld;
 // from an HLOD snapshot (lod/hlod_auto_route.h). A world without one draws on the chunk route while it is alone; next to a
 // visible splat object it is not drawn at all, because the objects take the HLOD route. GaussianSplatWorld3D's configuration
 // and runtime warnings and the export preflight share this check, so they cannot disagree.
-// A paged world has no problem of its own. What keeps it off the route is the node's transform or a setting; the node then
-// loads it into memory and says so in the log, not in the scene tree.
+// A paged world has no problem of its own. What keeps it off the route is the node's transform (TRANSFORM) or a setting. It then
+// has to fit into memory, and where it does not the node says that instead (GaussianSplatWorld3D::_paged_memory_problem()).
 namespace gs_hlod_world_route_check {
 
 enum class Problem {
@@ -19,6 +19,7 @@ enum class Problem {
 	ANIMATED_PAYLOAD, // the snapshot refuses a payload with an AnimationStateMachine
 	SEMANTIC_NO_TREE, // no tree, and the automatic one does not take a payload with PLY semantics
 	LARGE_NO_TREE, // no tree, and too many splats for the automatic one (lod/hlod_resident_auto_tree.h)
+	TRANSFORM, // the node's, not the world's: a transform the route cannot place (renderer/hlod_world_placement.h); never from find()
 };
 
 Problem find(const GaussianSplatWorld &p_world);

@@ -11,7 +11,8 @@ extends SceneTree
 #
 # Phases: interpolation off, on, teleport with reset_physics_interpolation(), rest, a body that moves while world and
 # effector are hidden, an effector hidden between two ticks, properties of the world set between two ticks, parents of the
-# world whose scales cancel out only at the ticks, and interpolation switched on and off while the scene runs. Control: the pose of the last tick, which
+# world whose scales cancel out only at the ticks, interpolation switched on and off while the scene runs, and the world's
+# transform baked into its splats. Control: the pose of the last tick, which
 # is where a node that ignores interpolation draws, must be red in the judge.
 #
 # The runner starts this script with --fixed-fps 60 (run_runtime_validation.py): 6 frames are exactly one tick.
@@ -612,6 +613,36 @@ func _run_switch() -> bool:
 	return await _judge_switch("switched off between two ticks")
 
 
+# bake_transform() moves the splats to where the node had put them and sets the node to the identity. That is no movement: the
+# baked world must stand still from the first frame on, and so must a child of the node, here the mesh ball. The body is moved
+# and turned, not stretched: the route can place the world at such a pose, so nothing else would keep the baked splats from
+# being drawn with it once more.
+func _run_bake() -> bool:
+	physics_interpolation = true
+	_moving = false
+	_restart()
+	_body.position += Vector3(1.2, 0.0, 0.0)
+	_body.rotation.y = 4.0 * SWING
+	_body.reset_physics_interpolation()
+	_mesh.reparent(_world)
+	for i in range(3 * FRAMES_PER_TICK):
+		await _frame()
+	var before := _judge(await _frame(), _drawn_own)
+	if not _check(_codes(before).is_empty(), "before the bake: %s" % before):
+		return false
+	await _between_ticks()
+	if not _check(_world.bake_transform() == OK and _world.global_transform.is_equal_approx(Transform3D.IDENTITY), "bake_transform() failed: %s" % _world.global_transform):
+		return false
+	for i in range(2 * FRAMES_PER_TICK):
+		var found := _judge(await _frame(), _drawn_own)
+		var codes := _codes(found)
+		if i == 0:
+			codes.erase("world_shadow_missing") # Another world: casters wait one frame for its bundle (#1545).
+		if not _check(codes.is_empty(), "baked between two ticks, frame %d: %s %s" % [i, ", ".join(codes), found]):
+			return false
+	return true
+
+
 func _run() -> void:
 	_deadline = Time.get_ticks_msec() + TIMEOUT_MSEC
 	if not _check(RenderingServer.get_rendering_device() != null and not OS.has_feature("headless"), "Native RD runtime required"):
@@ -649,6 +680,8 @@ func _run() -> void:
 	if not await _run_scaled_parents():
 		return
 	if not await _run_switch():
+		return
+	if not await _run_bake():
 		return
 	if _held != null:
 		_metrics["frames_held"] = _held.hold.held
