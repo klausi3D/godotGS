@@ -67,6 +67,7 @@ struct Options {
 	Array volumes;
 	String island_directory;
 	bool measure_region_compression = false;
+	bool ignore_island_marks = false;
 	String scratch;
 	String fingerprint;
 	uint32_t workers = 1;
@@ -168,7 +169,7 @@ Error parse_options(const Dictionary &p_options, uint64_t p_started, Options &r_
 			type = Variant::DICTIONARY;
 		} else if (name == "volumes") {
 			type = Variant::ARRAY;
-		} else if (name == "measure_region_compression") {
+		} else if (name == "measure_region_compression" || name == "ignore_island_marks") {
 			type = Variant::BOOL;
 		} else {
 			return refuse(r_reason, "unknown_option: " + name);
@@ -203,6 +204,7 @@ Error parse_options(const Dictionary &p_options, uint64_t p_started, Options &r_
 	r_options.volumes = p_options.get("volumes", Array());
 	r_options.island_directory = p_options.get("island_output_dir", "");
 	r_options.measure_region_compression = p_options.get("measure_region_compression", false);
+	r_options.ignore_island_marks = p_options.get("ignore_island_marks", false);
 	const int64_t workers = p_options.get("worker_count", 1);
 	const int64_t tile = p_options.get("max_tile_splats", 1000000);
 	if (workers < 1 || workers > 64) {
@@ -541,6 +543,33 @@ Error publish_pair(OwnedDirectory &p_stage, const String &p_output, const String
 		}
 	}
 	return error;
+}
+
+// Takes the island ids out of the PLY side data, so that the marked splats stay in the world. Returns how many there were.
+uint32_t take_island_marks(Dictionary &r_metadata) {
+	constexpr int64_t ISLANDS = 4; // in "fields": 1 region, 2 wind weight, 4 island
+	const Variant value = r_metadata.get("gs_ply_semantics", Variant());
+	const Variant fields = value.get_type() == Variant::DICTIONARY ? Dictionary(value).get("fields", 0) : Variant(0);
+	if ((fields.get_type() != Variant::INT && fields.get_type() != Variant::FLOAT) || (int64_t(fields) & ISLANDS) == 0) {
+		return 0u; // none, or damaged: the semantic pass refuses that by its own name
+	}
+	Dictionary side = Dictionary(value).duplicate();
+	uint32_t marked = 0;
+	const Variant ids = side.get("island_ids", Variant());
+	if (ids.is_array()) {
+		for (const Variant &id : Array(ids)) {
+			marked += int64_t(id) != 0 ? 1u : 0u;
+		}
+	}
+	side.erase("island_ids");
+	side["fields"] = int64_t(fields) & ~ISLANDS;
+	r_metadata = r_metadata.duplicate();
+	if (int64_t(side["fields"]) != 0) {
+		r_metadata["gs_ply_semantics"] = side;
+	} else {
+		r_metadata.erase("gs_ply_semantics");
+	}
+	return marked;
 }
 
 Dictionary build_parameters(const Options &p_options) {
@@ -1118,6 +1147,9 @@ Error prepare_streaming(const String &input, const String &output, const String 
 	const auto info = source.get_info();
 	auto &spec = r_build.spec;
 	spec.metadata = source.get_metadata(); // Explicit regions[]/islands[] forwarding.
+	if (p_options.ignore_island_marks) {
+		r_report["ignored_island_splats"] = int64_t(take_island_marks(spec.metadata));
+	}
 	const gs_hlod::TiledBakeSource *bake_source = &source;
 	uint64_t semantic_reserved = 0;
 	if (!p_options.volumes.is_empty() || spec.metadata.has("gs_ply_semantics")) {
@@ -1702,6 +1734,7 @@ Error run_build(const String &p_input_path, const String &p_output_path, const O
 	// Semantic authoring changes the bytes, so it participates in tree identity.
 	// Default options retain the legacy key shape.
 	if (!p_options.volumes.is_empty()) { params["volumes"] = p_options.volumes; }
+	if (p_options.ignore_island_marks) { params["ignore_island_marks"] = true; }
 	Dictionary key;
 	key["source_fingerprint"] = p_options.fingerprint;
 	key["build_params"] = params;

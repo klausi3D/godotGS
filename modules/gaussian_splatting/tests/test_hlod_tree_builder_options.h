@@ -100,6 +100,59 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder packs GSQ with th
 	CHECK(directory_empty(dir.scratch));
 }
 
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder keeps marked islands in the world when it is told to, whatever the source") {
+	Dir dir;
+	OPTION_NEED(dir.make());
+	Splats splats = make_splats(20000, true);
+	int64_t fields = 4;
+	bool gsq = false;
+	SUBCASE("uncompressed") {}
+	SUBCASE("GSQ") { gsq = true; }
+	SUBCASE("GSQ, with regions from the same side data") {
+		gsq = true;
+		fields = 5;
+	}
+	for (uint32_t i = 0; i < 20000 && fields == 5; i += 2) { splats.gaussians[i].semantic = gaussian_pack_semantic(1, 0); }
+	PackedInt32Array ids;
+	ids.resize_initialized(20000);
+	for (int i = 0; i < 6000; ++i) { ids.set(7000 + i, 1 + i / 3000); }
+	Dictionary side, metadata = regions_only();
+	side["fields"] = fields;
+	side["island_ids"] = ids;
+	metadata["gs_ply_semantics"] = side;
+	OPTION_NEED(write_plain(splats, dir.input, gsq, metadata));
+	Dictionary options = dir.options(2);
+	const String output = dir.dir.path_join("tree.gsplatworld"), islands = output.get_basename() + ".islands";
+	const Dictionary cut = bound_build(dir.input, output, options);
+	CHECK_MESSAGE(int(cut.get("error", FAILED)) == OK, text(cut));
+	std::vector<Record> source, stored;
+	GaussianSplatHlodPagedSource::Info info;
+	Dictionary kept;
+	OPTION_NEED((source_records(dir.input, source) && package_records(output, stored, info, kept)));
+	CHECK(stored.size() == 14000); // As before without the option: two files with the rest.
+	CHECK(DirAccess::get_files_at(islands).size() == 2);
+	CHECK_FALSE(cut.has("ignored_island_splats"));
+	TestHlodD2AutoTree::remove_tree(islands);
+
+	options["ignore_island_marks"] = true;
+	const Dictionary whole = bound_build(dir.input, output, options);
+	CHECK_MESSAGE(int(whole.get("error", FAILED)) == OK, text(whole));
+	OPTION_NEED(int(whole.get("error", FAILED)) == OK);
+	CHECK(int64_t(whole.get("ignored_island_splats", 0)) == 6000);
+	kept = Dictionary();
+	stored.clear();
+	OPTION_NEED(package_records(output, stored, info, kept));
+	CHECK(same_splats(source, stored));
+	CHECK_FALSE(kept.has("gs_ply_semantics"));
+	CHECK(Array(kept.get("islands", Array())).is_empty());
+	CHECK(Array(kept.get("regions", Array())).size() == 2);
+	CHECK_FALSE(DirAccess::dir_exists_absolute(islands));
+	const Dictionary manifest = manifest_of(output);
+	CHECK(String(manifest.get("tree_sha", "")) == TestHlodD2AutoTree::tree_sha(manifest));
+	CHECK(String(whole.get("tree_sha", "a")) != String(cut.get("tree_sha", "a"))); // Another package, so another key.
+	CHECK(directory_empty(dir.scratch));
+}
+
 #undef OPTION_NEED
 
 } // namespace TestHlodTreeBuilderOptions

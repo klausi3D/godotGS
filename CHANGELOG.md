@@ -57,6 +57,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   its extent reaches. Spot lights use the same test.
 - `GaussianSplatHlodAutoTree.build()` takes the GSQ parameters as `codec_params` (#1821), for example 8 bits for the spherical
   harmonics. The default values, and packages built with them, are the same as before.
+- `GaussianSplatHlodAutoTree.build()` leaves splats marked as islands in the world when `ignore_island_marks` is on.
 
 ### Changed
 

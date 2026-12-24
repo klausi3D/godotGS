@@ -143,7 +143,7 @@ inline String tree_sha(const Dictionary &p_manifest) {
 		interior[field] = double(interior.get(field, 0));
 	}
 	params["interior"] = interior;
-	Dictionary key;
+	Dictionary key; // "ignore_island_marks" is a bool and needs no type restored.
 	key["source_fingerprint"] = p_manifest.get("source_fingerprint", "");
 	key["build_params"] = params;
 	Dictionary codec = Dictionary(p_manifest.get("codec", Dictionary())).duplicate(true);
