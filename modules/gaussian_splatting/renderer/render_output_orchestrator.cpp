@@ -98,6 +98,7 @@ bool RenderOutputOrchestrator::render_for_view(const Transform3D &p_world_to_cam
 	frame_state.visible_splat_count_source_frame = -1;
 	state_mut.get_performance_state_mut().metrics.rendered_splat_count_source_frame = -1;
 	view_state->last_camera_projection = p_cam_projection;
+	view_state->drawn_camera_projection = p_cam_projection;
 	view_state->last_camera_position = camera_to_world.origin;
 
 	if (!resource_state.gpu_resources_initialized || resource_state.gpu_initialization_pending) {

@@ -331,6 +331,7 @@ void GaussianSplatWorld3D::_notification(int p_what) {
             if (RenderingServer *rs = RS::get_singleton()) {
                 const Callable callback = callable_mp(this, &GaussianSplatWorld3D::_on_frame_pre_draw);
                 if (!rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->connect(SNAME("frame_pre_draw"), callback); }
+                GaussianSplatSceneDirector::keep_publication_last();
             }
             // NOTIFICATION_READY only fires once per node lifetime, so a node
             // that is removed and re-added (reparenting is exit+enter) never

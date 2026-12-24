@@ -56,6 +56,76 @@ static func has_render_thread() -> bool: # Ask on the main thread.
 	return not RenderingServer.is_on_render_thread()
 
 
+# Makes the race between the scripts and a render thread certain: from now on every frame is drawn only after the physics tick
+# and the interpolation of the NEXT frame have moved everything (#1811). Whatever the renderer reads from the main thread's
+# state at that moment is one frame too new. Nothing happens without a render thread. Add the returned viewport to the scene and
+# set `active` once the scene is drawn. Its hold's `held` says how many frames waited, and `missed` how often the next frame did
+# not come in time: that must be 0.
+#
+# How: an empty viewport is drawn before the main one, and its compositor effect waits on the render thread for the next
+# process_frame. Both writes come before that signal (SceneTree::process), and no command is held back.
+static func hold_render_thread() -> HeldViewport:
+	return HeldViewport.new() if has_render_thread() else null
+
+
+class HeldViewport extends SubViewport:
+	class Hold extends CompositorEffect:
+		var drawing := 0 # The frame that is drawn; `released` is the newest one whose scripts may run. Counted in process_frame.
+		var released := 0
+		var holds := false
+		var held := 0
+		var missed := 0
+		var taken := false
+
+		func _init() -> void:
+			effect_callback_type = EFFECT_CALLBACK_TYPE_PRE_OPAQUE
+
+		func _render_callback(_type: int, _data: RenderData) -> void:
+			if not holds:
+				return
+			held += 1
+			# While the engine draws, its command queue is locked, and the main thread's next command waits. The lock is given up
+			# whenever the draw waits for the worker threads, so wait like that, or the main thread would never get here.
+			taken = false
+			var task := WorkerThreadPool.add_task(_wait_for_next_frame, true)
+			while not taken: # By another thread: this one would run it itself, with the queue locked.
+				OS.delay_usec(50)
+			WorkerThreadPool.wait_for_task_completion(task)
+
+		func _wait_for_next_frame() -> void:
+			taken = true
+			var limit := Time.get_ticks_msec() + 2000
+			while released <= drawing:
+				if Time.get_ticks_msec() > limit:
+					missed += 1
+					return
+				OS.delay_usec(100)
+
+		func begin(frame: int, hold_it: bool) -> void: # On the render thread, before it draws `frame`.
+			drawing = frame
+			holds = hold_it
+
+	var hold := Hold.new()
+	var active := false # Only while no scene is set up: there a node asks the render thread for the viewport's target, and waits.
+
+	func _init() -> void:
+		size = Vector2i(8, 8)
+		own_world_3d = true
+		render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		var camera := Camera3D.new()
+		camera.compositor = Compositor.new()
+		camera.compositor.compositor_effects = [hold]
+		add_child(camera)
+		RenderingServer.frame_pre_draw.connect(_order)
+		(Engine.get_main_loop() as SceneTree).process_frame.connect(_release)
+
+	func _order() -> void:
+		RenderingServer.call_on_render_thread(hold.begin.bind(hold.released, active))
+
+	func _release() -> void: # Before the scripts that wait for this frame: they connected later.
+		hold.released += 1
+
+
 # Record one verified check. Call after every assertion-shaped condition the
 # scenario evaluated and found healthy (the failing branch reports through the
 # scenario's own [RUNTIME_FAIL] path instead).

@@ -3072,6 +3072,7 @@ void GaussianSplatRenderer::render_scene_instance(RenderDataRD *p_render_data) {
     get_frame_state().visible_splat_count_source_frame = -1;
     get_performance_state().metrics.rendered_splat_count_source_frame = -1;
     get_view_state().last_camera_projection = cam_projection;
+    get_view_state().drawn_camera_projection = cam_projection;
 
     // Always derive a view-space transform (world -> camera) once and reuse it throughout the frame.
     Transform3D view_transform = cam_transform.affine_inverse();
@@ -3947,6 +3948,7 @@ void GaussianSplatRenderer::test_finalize_frame_metrics() {
 
 GaussianSplatRenderer::SortStageSummary GaussianSplatRenderer::test_sort_for_view(
         const Transform3D &p_world_to_camera_transform, IndexDomain p_input_domain) {
+    get_view_state().drawn_camera_projection = get_view_state().last_camera_projection;
     return sort_gaussians_for_view(p_world_to_camera_transform, p_input_domain);
 }
 
@@ -4032,8 +4034,7 @@ bool GaussianSplatRenderer::sync_region_overrides() {
     HashMap<uint64_t, uint64_t> segments;
     HashMap<uint64_t, uint64_t> digests;
     for (const auto &source : sources) {
-        LocalVector<RegionOverrideGPU> segment;
-        source.state->snapshot(segment); // Float snapshots packed at this upload boundary.
+        const LocalVector<RegionOverrideGPU> &segment = source.entries;
         if (uint64_t(entries.size()) + segment.size() > UINT32_MAX / sizeof(RegionOverrideGPU)) { return false; }
         segments[source.placement] = uint64_t(entries.size()) | (uint64_t(segment.size()) << 32);
         digests[source.placement] = gs_shadow_refresh::hash_bytes(gs_shadow_refresh::HASH_SEED, segment.ptr(), uint64_t(segment.size()) * sizeof(RegionOverrideGPU));

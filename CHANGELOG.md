@@ -237,6 +237,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Moving splats no longer run ahead of the scene with a separate render thread**. With
+  `rendering/driver/threads/thread_model` set to separate, as in the starter template, splat objects, worlds and effectors
+  could be drawn at the pose of the next frame, and the meshes beside them at the pose of this one. All of them show the same
+  instant now, including colours, region overrides and visibility.
 - **A level change no longer loses the new splat world**. A `GaussianSplatWorld3D` added while another one still existed was
   never drawn, not even after the other one was gone. That hit the usual `old.queue_free()` and `add_child(new)` in one
   frame. The new world is drawn at once now if the old one is about to be freed, and otherwise as soon as it is freed, leaves

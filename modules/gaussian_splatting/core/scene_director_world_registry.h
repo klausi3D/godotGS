@@ -33,6 +33,12 @@ struct GaussianSplatSceneDirector::SharedWorld {
     mutable DeformationVisibilityCache deformation_visibility_cache;
     // #610 S9: the per-instance LOD-walk memoization + the walk itself.
     LODCacheOwner lod_cache_owner;
+
+    // The rest is used in GaussianSplatSceneDirector::drawn_worlds only: what the render thread reads while it draws.
+    bool drawn = false;
+    const GaussianSplatRenderer *drawn_for = nullptr; // Instead of renderer_owner, whose references decide about pruning.
+    InstanceGradingGPU drawn_default_grading = {};
+    LocalVector<RegionOverrideGPU> drawn_world_regions;
 };
 
 inline bool GaussianSplatSceneDirector::WorldRegistry::is_empty() const { return worlds.is_empty(); }

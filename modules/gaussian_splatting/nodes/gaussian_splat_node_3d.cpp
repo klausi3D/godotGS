@@ -430,6 +430,7 @@ void GaussianSplatNode3D::_notification_enter_tree() {
     if (RenderingServer *rs = manager ? nullptr : RS::get_singleton()) {
         const Callable callback = callable_mp(this, &GaussianSplatNode3D::_on_frame_pre_draw_without_manager);
         if (!rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->connect(SNAME("frame_pre_draw"), callback); }
+        GaussianSplatSceneDirector::keep_publication_last();
     }
     if (manager) {
         set_update_mode(update_mode);
