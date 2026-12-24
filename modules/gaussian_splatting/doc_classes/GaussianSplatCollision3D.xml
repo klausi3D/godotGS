@@ -25,7 +25,7 @@
 		[/codeblock]
 		[b]Failures are never silent.[/b] If a file is missing, or the collision was baked from another version of the world, the node prints an error and emits [signal load_failed]. A follower without a floor is reported by [signal follower_unsupported], so the game can stop it before it falls.
 		[b]Transform:[/b] Leave the node's own transform at zero, so that it stands where the splats are. The [GaussianSplatWorld3D] may be moved, turned and scaled uniformly. After [method GaussianSplatWorld3D.bake_transform], reset the transform of this node and bake the collision of the new world.
-		[b]The collision shows the world as it was baked.[/b] Wind, effectors, animation, region overrides and changes made while the game runs move or hide splats, not the collision. If the world is baked again while this node uses it, the node loads the new tiles; until then followers have no ground.
+		[b]The collision shows the world as it was baked.[/b] Wind, effectors, animation, region overrides and changes made while the game runs move or hide splats, not the collision. To bring an edit into the collision, save the changed world first, then bake the collision of that file. If the world is baked again while this node uses it, the node loads the new tiles; until then followers have no ground.
 		[b]Note:[/b] Nothing is loaded in the editor.
 	</description>
 	<tutorials>

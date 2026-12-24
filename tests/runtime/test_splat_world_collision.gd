@@ -539,7 +539,7 @@ func _test_second_bake(world: GaussianSplatWorld) -> void:
 
 
 # Replacing an earlier bake while something is in the way (#1853). Whatever happens, one complete bake must be left, and no file
-# of the user may be lost.
+# of the user may be lost. Real file locks: outside Windows nothing is locked, and the doctest with a simulated lock covers it.
 func _test_disturbed_replacement(world: GaussianSplatWorld) -> void:
 	var settings := GaussianSplatCollisionSettings.new()
 
@@ -550,7 +550,7 @@ func _test_disturbed_replacement(world: GaussianSplatWorld) -> void:
 	var held := FileAccess.open(directory.path_join(_tile_files(directory)[0]), FileAccess.READ)
 	var error := GaussianSplatCollisionBaker.bake_world(world, directory, settings).error
 	_metrics["locked_tile_error"] = error
-	_check(error == OK or _is_complete_bake(directory) or _is_complete_bake(directory.path_join(".bake")), "A locked tile cost the old bake and the new one", {"error": error, "tiles_left": _tile_files(directory).size()})
+	_check(error == OK or (_is_complete_bake(directory) and _is_complete_bake(directory.path_join(".bake"))), "A locked tile cost the old bake or the new one", {"error": error, "tiles_left": _tile_files(directory).size()})
 	held.close()
 	_check(GaussianSplatCollisionBaker.bake_world(world, directory, settings).error == OK and _is_complete_bake(directory), "The bake cannot be finished after the tile is free again")
 
@@ -582,11 +582,11 @@ func _test_disturbed_replacement(world: GaussianSplatWorld) -> void:
 	directory = _new_directory("case")
 	DirAccess.make_dir_recursive_absolute(directory)
 	var mine := directory.path_join("T" + tile_name.substr(1))
-	FileAccess.open(mine, FileAccess.WRITE).store_string("mine")
+	_write(mine, "mine".to_utf8_buffer())
 	error = GaussianSplatCollisionBaker.bake_world(world, directory, settings).error
 	_metrics["case_ignored"] = FileAccess.file_exists(directory.path_join("t" + mine.get_file().substr(1)))
 	_check(FileAccess.get_file_as_string(mine) == "mine", "A file of the user was replaced by a tile", {"file": mine.get_file(), "error": error})
-	_check(error == OK or error == ERR_ALREADY_EXISTS, "Wrong answer for a file that differs only in case", {"error": error})
+	_check(error == ERR_ALREADY_EXISTS, "Wrong answer for a file that differs only in case", {"error": error})
 	_completed.append("disturbed")
 
 
@@ -708,7 +708,8 @@ func _test_failures(world: GaussianSplatWorld, other: GaussianSplatWorld, baked:
 			if case["name"] == "a missing tile":
 				DirAccess.remove_absolute(path)
 			elif case["name"] == "a tile cut in half":
-				FileAccess.open(path, FileAccess.WRITE).store_buffer(originals[-1].slice(0, originals[-1].size() / 2))
+				_write(path, originals[-1].slice(0, originals[-1].size() / 2))
+				_check(FileAccess.get_file_as_bytes(path).size() == originals[-1].size() / 2, "The tile was not cut in half")
 			elif case.has("tile"):
 				var tile := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
 				for property: String in case["tile"]:
@@ -747,8 +748,15 @@ func _test_failures(world: GaussianSplatWorld, other: GaussianSplatWorld, baked:
 		walker.queue_free()
 		await physics_frame
 		for i in tile_paths.size():
-			FileAccess.open(tile_paths[i], FileAccess.WRITE).store_buffer(originals[i])
+			_write(tile_paths[i], originals[i])
 	_completed.append("failures")
+
+
+# Closed at once. In "FileAccess.open(...).store_buffer(...)" the file stays open, and unwritten, until much later.
+func _write(path: String, bytes: PackedByteArray) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_buffer(bytes)
+	file.close()
 
 
 func _damaged_table(directory: String, property: String, value: Variant) -> GaussianSplatCollisionWorld:
@@ -763,9 +771,10 @@ func _finish() -> void:
 	for path in _paths:
 		DirAccess.remove_absolute(path)
 	for directory in _directories:
-		for file in DirAccess.get_files_at(directory) if DirAccess.dir_exists_absolute(directory) else PackedStringArray():
-			DirAccess.remove_absolute(directory.path_join(file))
-		DirAccess.remove_absolute(directory)
+		for folder in [directory.path_join(".bake"), directory.path_join(".bake_old"), directory]:
+			for file in DirAccess.get_files_at(folder) if DirAccess.dir_exists_absolute(folder) else PackedStringArray():
+				DirAccess.remove_absolute(folder.path_join(file))
+			DirAccess.remove_absolute(folder)
 	_metrics["physics_engine"] = str(ProjectSettings.get_setting("physics/3d/physics_engine"))
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify(_metrics)])
 	if _failed:

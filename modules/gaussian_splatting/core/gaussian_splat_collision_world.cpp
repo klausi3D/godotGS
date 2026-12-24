@@ -10,12 +10,18 @@
 #include "core/io/resource_saver.h"
 #include "core/object/class_db.h"
 #include "core/object/worker_thread_pool.h"
+#include "core/os/os.h"
 #include "core/os/thread.h"
 #include "core/templates/hash_set.h"
 
 #include <cmath>
 
 using namespace gs_collision;
+
+#ifdef TESTS_ENABLED
+String GaussianSplatCollisionBaker::test_locked_file;
+int GaussianSplatCollisionBaker::test_locked_moves = 0;
+#endif
 
 namespace {
 
@@ -143,11 +149,14 @@ int64_t make_bake_key(uint64_t p_generation, const WorldBake &p_bake) {
 	return int64_t(key);
 }
 
-const char *STAGING = ".bake"; // New files wait here, inside the target folder. The editor ignores folders that start with a dot.
+// Folders inside the target folder. The editor ignores folders that start with a dot.
+const char *STAGING = ".bake"; // New files wait here. With a table of contents they are a finished bake.
+const char *ASIDE = ".bake_old"; // The earlier bake, while the new one takes its place.
+constexpr uint64_t MOVE_PATIENCE_USEC = 1000000; // A game may be reading a tile right now. On Windows it cannot be moved then.
 
-// Lists the tile files of an earlier bake. Refuses a folder with files that look like ours but belong to nobody: they are not
-// ours to overwrite or remove.
-Error find_old_files(const Ref<DirAccess> &p_dir, const String &p_directory, LocalVector<String> &r_tiles, String &r_message) {
+// Sorts the files of an earlier bake out of the folder, the table of contents first. Refuses a folder with files of the user that
+// have our names. Names count as equal without regard to case, on every platform: Windows would take such files for ours.
+Error find_old_files(const Ref<DirAccess> &p_dir, const String &p_directory, LocalVector<String> &r_files, String &r_message) {
 	const String table_path = p_directory.path_join(GaussianSplatCollisionWorld::FILE_NAME);
 	HashSet<String> listed;
 	if (p_dir->file_exists(GaussianSplatCollisionWorld::FILE_NAME)) {
@@ -159,31 +168,150 @@ Error find_old_files(const Ref<DirAccess> &p_dir, const String &p_directory, Loc
 		for (const KeyValue<Vector3i, int> &tile : old->get_triangle_counts()) {
 			listed.insert(GaussianSplatCollisionWorld::tile_file_name(tile.key));
 		}
+		r_files.push_back(GaussianSplatCollisionWorld::FILE_NAME);
 	}
+	LocalVector<String> foreign;
 	for (const String &name : p_dir->get_files()) {
-		if (!GaussianSplatCollisionWorld::is_tile_file_name(name)) {
+		const String lower = name.to_lower();
+		if (lower == GaussianSplatCollisionWorld::FILE_NAME) {
+			if (name != lower) {
+				foreign.push_back(name);
+			}
 			continue;
 		}
-		if (!listed.has(name)) {
-			r_message = vformat("%s is not listed by an earlier bake in this folder. Remove it, or choose another folder.", p_directory.path_join(name));
-			return ERR_ALREADY_EXISTS;
+		if (!GaussianSplatCollisionWorld::is_tile_file_name(lower)) {
+			continue;
 		}
-		r_tiles.push_back(name);
+		bool is_ours = name == lower;
+		if (is_ours && !listed.has(name)) {
+			// No table names it, as after a crash during the replacement. What it holds says whether it is ours.
+			const String path = p_directory.path_join(name);
+			is_ours = ResourceLoader::get_resource_type(path) == GaussianSplatCollisionTile::get_class_static();
+			if (is_ours) {
+				const Ref<GaussianSplatCollisionTile> tile = ResourceLoader::load(path, "", ResourceFormatLoader::CACHE_MODE_IGNORE);
+				is_ours = tile.is_valid() && tile->get_format_version() > 0;
+			}
+		}
+		if (is_ours) {
+			r_files.push_back(name);
+		} else {
+			foreign.push_back(name);
+		}
+	}
+	if (!foreign.is_empty()) {
+		r_message = vformat("%s has the name of a collision file, but no bake wrote it%s. Remove such files, or choose another folder.",
+				p_directory.path_join(foreign[0]), foreign.size() > 1 ? vformat(" (and %d more)", foreign.size() - 1) : String());
+		return ERR_ALREADY_EXISTS;
 	}
 	return OK;
 }
 
-void remove_staging(const Ref<DirAccess> &p_dir) {
-	const Ref<DirAccess> staging = DirAccess::open(p_dir->get_current_dir().path_join(STAGING));
-	if (staging.is_null()) {
+void remove_folder(const Ref<DirAccess> &p_dir, const String &p_name) {
+	const String path = p_dir->get_current_dir().path_join(p_name);
+	if (!DirAccess::dir_exists_absolute(path)) {
 		return;
 	}
-	for (const String &name : staging->get_files()) {
-		if (GaussianSplatCollisionWorld::is_tile_file_name(name)) {
-			staging->remove(name);
+	const Ref<DirAccess> folder = DirAccess::open(path);
+	if (folder.is_null()) {
+		return;
+	}
+	for (const String &name : folder->get_files()) {
+		if (name == GaussianSplatCollisionWorld::FILE_NAME || GaussianSplatCollisionWorld::is_tile_file_name(name)) {
+			folder->remove(name);
 		}
 	}
-	p_dir->remove(STAGING); // Fails if something else is in it, which then stays.
+	p_dir->remove(p_name); // Fails if something else is in it, which then stays.
+}
+
+bool move_file(const Ref<DirAccess> &p_dir, const String &p_from, const String &p_to) {
+	const uint64_t begin = OS::get_singleton()->get_ticks_usec();
+	while (true) {
+		bool is_locked = false;
+#ifdef TESTS_ENABLED
+		if (GaussianSplatCollisionBaker::test_locked_moves != 0 && p_from.get_file() == GaussianSplatCollisionBaker::test_locked_file) {
+			GaussianSplatCollisionBaker::test_locked_moves--;
+			is_locked = true;
+		}
+#endif
+		if (!is_locked && p_dir->rename(p_from, p_to) == OK) {
+			return true;
+		}
+		if (OS::get_singleton()->get_ticks_usec() - begin > MOVE_PATIENCE_USEC) {
+			return false;
+		}
+		OS::get_singleton()->delay_usec(20000);
+	}
+}
+
+// Puts the finished bake from the staging folder in the place of the earlier one, or leaves everything as it was. The earlier
+// files are moved, not removed, until the new table is written. r_problem names the file that was in the way.
+bool replace_bake(const Ref<DirAccess> &p_dir, const String &p_directory, const LocalVector<String> &p_old_files,
+		const Ref<GaussianSplatCollisionWorld> &p_table, String &r_problem) {
+	const String staging = STAGING;
+	const String aside = ASIDE;
+	const String table = GaussianSplatCollisionWorld::FILE_NAME;
+	remove_folder(p_dir, aside);
+	if (!p_dir->dir_exists(aside) && p_dir->make_dir(aside) != OK) {
+		r_problem = p_directory.path_join(aside);
+		return false;
+	}
+	LocalVector<String> removed;
+	LocalVector<String> placed;
+	for (const String &name : p_old_files) {
+		if (!move_file(p_dir, name, aside.path_join(name))) {
+			r_problem = p_directory.path_join(name);
+			break;
+		}
+		removed.push_back(name);
+	}
+	if (r_problem.is_empty()) {
+		for (const KeyValue<Vector3i, int> &tile : p_table->get_triangle_counts()) {
+			const String name = GaussianSplatCollisionWorld::tile_file_name(tile.key);
+			if (!move_file(p_dir, staging.path_join(name), name)) {
+				r_problem = p_directory.path_join(name);
+				break;
+			}
+			placed.push_back(name);
+		}
+	}
+	if (r_problem.is_empty()) {
+		// Saved here and not moved, so that the editor keeps the identifier by which scenes know this path.
+		if (ResourceSaver::save(p_table, p_directory.path_join(table)) == OK) {
+			remove_folder(p_dir, aside);
+			remove_folder(p_dir, staging);
+			return true;
+		}
+		r_problem = p_directory.path_join(table);
+		if (p_dir->file_exists(table)) {
+			p_dir->remove(table);
+		}
+	}
+	for (const String &name : placed) {
+		move_file(p_dir, name, staging.path_join(name));
+	}
+	for (uint32_t i = removed.size(); i-- > 0;) { // The table comes back last.
+		move_file(p_dir, aside.path_join(removed[i]), removed[i]);
+	}
+	p_dir->remove(aside); // Only if it is empty: nothing of the earlier bake may be lost.
+	return false;
+}
+
+// The table of a finished bake that could not take its place, if it is the one that is asked for.
+Ref<GaussianSplatCollisionWorld> find_finished_bake(const Ref<DirAccess> &p_dir, const String &p_directory, int64_t p_bake_key) {
+	const String staging = STAGING;
+	if (!p_dir->file_exists(staging.path_join(GaussianSplatCollisionWorld::FILE_NAME))) {
+		return Ref<GaussianSplatCollisionWorld>();
+	}
+	const Ref<GaussianSplatCollisionWorld> table = ResourceLoader::load(p_directory.path_join(staging).path_join(GaussianSplatCollisionWorld::FILE_NAME), "", ResourceFormatLoader::CACHE_MODE_IGNORE);
+	if (table.is_null() || table->get_format_version() != GaussianSplatCollisionTile::FORMAT_VERSION || table->get_bake_key() != p_bake_key || !table->is_usable()) {
+		return Ref<GaussianSplatCollisionWorld>();
+	}
+	for (const KeyValue<Vector3i, int> &tile : table->get_triangle_counts()) {
+		if (!p_dir->file_exists(staging.path_join(GaussianSplatCollisionWorld::tile_file_name(tile.key)))) {
+			return Ref<GaussianSplatCollisionWorld>();
+		}
+	}
+	return table;
 }
 
 void update_in_place(const Ref<GaussianSplatCollisionWorld> &p_target, const Ref<GaussianSplatCollisionWorld> &p_source) {
@@ -469,24 +597,27 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	if (error != OK) {
 		return fail(error, problem);
 	}
-	remove_staging(dir); // Left over if the editor was closed during a bake.
-	if (dir->make_dir(STAGING) != OK) {
-		return fail(ERR_CANT_CREATE, vformat("The folder %s could not be created.", p_directory.path_join(STAGING)));
+	const int64_t bake_key = make_bake_key(bake.source->get_info().content_generation, bake);
+	const Ref<GaussianSplatCollisionWorld> finished = find_finished_bake(dir, p_directory, bake_key);
+	if (finished.is_null()) {
+		remove_folder(dir, STAGING); // Of other settings, or left over if the editor was closed during a bake.
+		if (!dir->dir_exists(STAGING) && dir->make_dir(STAGING) != OK) {
+			return fail(ERR_CANT_CREATE, vformat("The folder %s could not be created.", p_directory.path_join(STAGING)));
+		}
 	}
 	// Until the new bake is complete, the earlier one stays as it is.
 	const auto give_up = [&](Error p_error, const String &p_message) {
-		remove_staging(dir);
+		remove_folder(dir, STAGING);
 		return fail(p_error, p_message);
 	};
 
-	const int64_t bake_key = make_bake_key(bake.source->get_info().content_generation, bake);
-	PackedInt32Array written;
+	PackedInt32Array written = finished.is_valid() ? finished->get_tiles() : PackedInt32Array();
 	uint64_t batch_number = 0;
 	int unsimplified_tiles = 0;
 	int heavy_tiles = 0;
 	int most_triangles = 0;
 	WorkerThreadPool *pool = WorkerThreadPool::get_singleton();
-	for (uint32_t begin = 0; begin < order.size(); begin += TILES_PER_BATCH) {
+	for (uint32_t begin = finished.is_valid() ? order.size() : 0; begin < order.size(); begin += TILES_PER_BATCH) {
 		if (p_progress.is_valid()) {
 			const Variant answer = p_progress.call(int(begin), int(order.size()));
 			if (answer.get_type() == Variant::BOOL && !bool(answer)) {
@@ -590,37 +721,17 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	collision_world->set_tile_size(bake.voxel_size * bake.tile_voxels);
 	collision_world->set_tiles(written);
 
-	// Replace the earlier bake. The table of contents goes first and comes last: a folder with one is always complete.
 	const String path = p_directory.path_join(GaussianSplatCollisionWorld::FILE_NAME);
-	if (dir->file_exists(GaussianSplatCollisionWorld::FILE_NAME) && dir->remove(GaussianSplatCollisionWorld::FILE_NAME) != OK) {
-		return give_up(ERR_FILE_CANT_WRITE, vformat("%s could not be replaced. The earlier bake is unchanged.", path));
-	}
-	for (const String &name : old_files) {
-		if (error == OK) {
-			error = dir->remove(name);
+	if (finished.is_null()) {
+		error = ResourceSaver::save(collision_world, p_directory.path_join(STAGING).path_join(GaussianSplatCollisionWorld::FILE_NAME));
+		if (error != OK) {
+			return give_up(error, vformat("%s could not be written.", path));
 		}
 	}
-	for (int i = 0; i < written.size() && error == OK; i += 4) {
-		const String name = GaussianSplatCollisionWorld::tile_file_name(Vector3i(written[i], written[i + 1], written[i + 2]));
-		error = dir->rename(String(STAGING).path_join(name), name);
+	if (!replace_bake(dir, p_directory, old_files, collision_world, problem)) {
+		return fail(ERR_FILE_CANT_WRITE, vformat("%s cannot be replaced, for example because a running game reads it. The new collision is finished and waits in %s. Close the game and bake again with the same settings: that only puts the files in place. Until then the earlier files stay in use.",
+				problem, p_directory.path_join(STAGING)));
 	}
-	if (error == OK) {
-		error = ResourceSaver::save(collision_world, path);
-	}
-	if (error != OK) {
-		// What is left of either bake is of no use, and would be in the way of the next one.
-		for (int i = 0; i < written.size(); i += 4) {
-			old_files.push_back(GaussianSplatCollisionWorld::tile_file_name(Vector3i(written[i], written[i + 1], written[i + 2])));
-		}
-		old_files.push_back(GaussianSplatCollisionWorld::FILE_NAME);
-		for (const String &name : old_files) {
-			if (dir->file_exists(name)) {
-				dir->remove(name);
-			}
-		}
-		return give_up(error, vformat("The files in %s could not be replaced. The folder now holds no collision. Bake again.", p_directory));
-	}
-	remove_staging(dir);
 
 	// Scenes and nodes may hold the earlier table. It must stay the resource of this path, or the next save would write a copy
 	// of it into the scene. So it takes over the new content.

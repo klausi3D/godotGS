@@ -74,6 +74,9 @@ public:
 	static constexpr int MAX_CONVEX_POINTS = 128;
 #ifdef TESTS_ENABLED
 	static uint64_t test_max_surface_faces; // Replaces gs_collision::MAX_SURFACE_FACES when it is not 0.
+	// Moving a file of this name fails as often as test_locked_moves says, always if that is negative: another program holds it.
+	static String test_locked_file;
+	static int test_locked_moves;
 #endif
 
 	static Ref<GaussianSplatCollisionResult> bake_asset(const Ref<GaussianSplatAsset> &p_asset,

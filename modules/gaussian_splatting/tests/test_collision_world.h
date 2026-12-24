@@ -69,6 +69,13 @@ struct PagedWorld {
 			for (const String &file : dir->get_files()) {
 				dir->remove(file);
 			}
+			for (const char *folder : { ".bake", ".bake_old" }) {
+				const String path = directory.path_join(folder);
+				for (const String &file : DirAccess::dir_exists_absolute(path) ? DirAccess::get_files_at(path) : PackedStringArray()) {
+					DirAccess::remove_absolute(path.path_join(file));
+				}
+				dir->remove(folder);
+			}
 			DirAccess::remove_absolute(directory);
 		}
 	}
@@ -366,6 +373,125 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake leaves the fil
 	ERR_PRINT_ON;
 	CHECK(result->get_error() == ERR_ALREADY_EXISTS);
 	CHECK(is_mine(GaussianSplatCollisionWorld::FILE_NAME));
+}
+
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake that cannot replace a file keeps the old one and is finished later") {
+	Vector<Gaussian> splats;
+	for (int i = -100; i < 100; i++) {
+		for (int j = -30; j < 30; j++) {
+			splats.push_back(make_flat_splat(Vector3(i, 0, j) / 16.0, Vector3(0, 1, 0), 0.06));
+		}
+	}
+	PagedWorld paged(splats);
+	if (!paged.failure.is_empty()) {
+		FAIL(paged.failure);
+		return;
+	}
+	struct Lock { // For the length of a scope: another program holds the file.
+		Lock(const String &p_name, int p_moves) {
+			GaussianSplatCollisionBaker::test_locked_file = p_name;
+			GaussianSplatCollisionBaker::test_locked_moves = p_moves;
+		}
+		~Lock() { GaussianSplatCollisionBaker::test_locked_moves = 0; }
+	};
+	static int progress_calls;
+	const auto bake_with = [&paged](real_t p_voxel_size) {
+		const Ref<GaussianSplatCollisionSettings> settings = make_settings();
+		settings->set_voxel_size(p_voxel_size);
+		progress_calls = 0;
+		return GaussianSplatCollisionBaker::bake_world(paged.world, paged.directory, settings, callable_mp_static(+[](int, int) -> bool {
+			progress_calls++;
+			return true;
+		}));
+	};
+	const auto read_all = [&paged]() {
+		HashMap<String, PackedByteArray> files;
+		for (const String &file : DirAccess::get_files_at(paged.directory)) {
+			files[file] = FileAccess::get_file_as_bytes(paged.directory.path_join(file));
+		}
+		return files;
+	};
+	const auto is_same = [](const HashMap<String, PackedByteArray> &p_a, const HashMap<String, PackedByteArray> &p_b) {
+		bool same = p_a.size() == p_b.size();
+		for (const KeyValue<String, PackedByteArray> &file : p_a) {
+			const PackedByteArray *other = p_b.getptr(file.key);
+			same = same && other && *other == file.value;
+		}
+		return same;
+	};
+	// Every tile on disk belongs to the table beside it.
+	const auto is_complete = [&paged](real_t p_voxel_size) {
+		const Ref<GaussianSplatCollisionWorld> table = ResourceLoader::load(paged.directory.path_join(GaussianSplatCollisionWorld::FILE_NAME), "", ResourceFormatLoader::CACHE_MODE_IGNORE);
+		if (table.is_null() || !Math::is_equal_approx(table->get_voxel_size(), p_voxel_size) || DirAccess::get_files_at(paged.directory).size() != table->get_tile_count() + 1) {
+			return false;
+		}
+		for (const KeyValue<Vector3i, int> &item : table->get_triangle_counts()) {
+			const Ref<GaussianSplatCollisionTile> tile = ResourceLoader::load(table->get_tile_path(item.key), "", ResourceFormatLoader::CACHE_MODE_IGNORE);
+			if (tile.is_null() || tile->get_bake_key() != table->get_bake_key()) {
+				return false;
+			}
+		}
+		return true;
+	};
+	const String staging = paged.directory.path_join(".bake");
+	const String aside = paged.directory.path_join(".bake_old");
+
+	CHECK(bake_with(0.1)->get_error() == OK);
+	const HashMap<String, PackedByteArray> first = read_all();
+	CHECK(first.size() >= 5);
+	// Whichever file it is, the table included: everything stays as it was, and the new bake waits.
+	for (const KeyValue<String, PackedByteArray> &file : first) {
+		Lock lock(file.key, -1);
+		const Ref<GaussianSplatCollisionResult> result = bake_with(0.08);
+		CHECK_MESSAGE(result->get_error() == ERR_FILE_CANT_WRITE, file.key);
+		CHECK(result->get_error_message().contains(file.key));
+		CHECK(result->get_error_message().contains(".bake"));
+		CHECK(result->get_collision_world().is_null());
+		CHECK_MESSAGE(is_same(first, read_all()), file.key);
+		CHECK(FileAccess::exists(staging.path_join(GaussianSplatCollisionWorld::FILE_NAME)));
+		CHECK(!DirAccess::dir_exists_absolute(aside));
+	}
+	// The file is free again: the waiting bake is put in place, not made again.
+	CHECK(bake_with(0.08)->get_error() == OK);
+	CHECK(progress_calls == 1);
+	CHECK(is_complete(0.08));
+	CHECK(!DirAccess::dir_exists_absolute(staging));
+	CHECK(!DirAccess::dir_exists_absolute(aside));
+
+	// Other settings than those of the waiting bake: it is of no use.
+	{
+		Lock lock(GaussianSplatCollisionWorld::FILE_NAME, -1);
+		CHECK(bake_with(0.1)->get_error() == ERR_FILE_CANT_WRITE);
+	}
+	CHECK(is_complete(0.08));
+	CHECK(bake_with(0.12)->get_error() == OK);
+	CHECK(progress_calls > 1);
+	CHECK(is_complete(0.12));
+
+	// A file that is held for a moment does not matter.
+	{
+		Lock lock(GaussianSplatCollisionWorld::FILE_NAME, 3);
+		CHECK(bake_with(0.1)->get_error() == OK);
+		CHECK(GaussianSplatCollisionBaker::test_locked_moves == 0);
+	}
+	CHECK(is_complete(0.1));
+
+	// The process ended while the files were replaced: tiles without a table. They are ours.
+	CHECK(DirAccess::remove_absolute(paged.directory.path_join(GaussianSplatCollisionWorld::FILE_NAME)) == OK);
+	CHECK(bake_with(0.08)->get_error() == OK);
+	CHECK(is_complete(0.08));
+
+	// Names that differ from ours only in case are foreign, on every platform. All of them are counted.
+	const String mine[] = { "TILE_70_0_0.res", "Tile_71_0_0.RES" };
+	for (const String &name : mine) {
+		FileAccess::open(paged.directory.path_join(name), FileAccess::WRITE)->store_string("mine");
+	}
+	const Ref<GaussianSplatCollisionResult> refused = bake_with(0.1);
+	CHECK(refused->get_error() == ERR_ALREADY_EXISTS);
+	CHECK(refused->get_error_message().contains("and 1 more"));
+	for (const String &name : mine) {
+		CHECK(FileAccess::get_file_as_string(paged.directory.path_join(name)) == "mine");
+	}
 }
 
 TEST_CASE("[GaussianSplatting][Collision][SceneTree] A second world bake updates the table that a scene holds") {
