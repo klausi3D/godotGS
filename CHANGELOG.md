@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Loaded levels can be switched by visibility**. A hidden `GaussianSplatWorld3D` makes way for a visible one in the same
   World3D and comes back when it is shown again. Its GPU memory goes to the visible one, so a level loaded ahead still uploads
   its first splats when it is shown. Two levels shown in turns within half a second do not rebuild every time.
+- **A node's transform can be baked into its splat world.** The HLOD route places a world by rotation, translation and one
+  uniform scale only. With a non-uniform scale, a shear or a reflection, a world ignored the transform while it was alone and
+  disappeared next to a splat object. The node now warns, and **Bake Transform Into World...** in its inspector writes a new
+  world file with the transform applied to every splat. From a script: `GaussianSplatWorld3D.bake_transform()` and
+  `create_transformed_world()`. The bake holds the whole world in memory.
+- **Quantized worlds that mix colour encodings stay on the HLOD route.** They were moved off it and disappeared next to splat
+  objects.
 - One startup warning lists the removed `rendering/gaussian_splatting/*` settings that a project still sets. They were ignored silently before.
 - Versioned GitHub Pages docs pipeline with media LFS support
 - Single-process benchmark orchestrator for unified scene benchmarking
@@ -68,9 +75,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     temporary disk space.
   - A paged world that the HLOD route cannot take is loaded into memory whole, where version 7 streamed it. Over
     `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb` (2 GiB, about 1.86 million splats of SH degree 3)
-    it draws nothing, and an error says so. The three cases are a node with a non-uniform scale, a shear or a reflection;
-    quantized rendering of a world that mixes colour encodings; and `lod/hlod_runtime_cut_enabled = false`. The way out is
-    `Streamable Copy` for that world.
+    it draws nothing, and the node says so in the scene tree and in the log. The two cases are a node with a non-uniform scale,
+    a shear or a reflection, and `lod/hlod_runtime_cut_enabled = false`. The way out is `Streamable Copy` for that world.
   - Plain v3 sources, uncompressed or GSQ, are built out of core with bounded memory, so the 1 GiB snapshot limit does not
     apply to them. Uncompressed ones of up to 96 MiB of splats are built in memory, which is faster and writes the same bytes.
     Sources with a tree, compressed ones, version 1 and uncompressed worlds with world metadata that the out-of-core builder
@@ -225,13 +231,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     and the shadow filter, as it did with the setting enabled before.
   - Sticky demotion: some refusals only appear once the world is on the HLOD route, for example an orthographic,
     multi-view (XR) or painterly view. Others are a domain that starts later (painterly, the shadow instance filter,
-    effector nodes, wind), or quantization over a tree with mixed DC encodings. If the world has no copy that serves
+    effector nodes, wind). If the world has no copy that serves
     the frame (a streamed or V4 paged world, or one too large for its whole tree), the first such refusal demotes it to
     the route it has without the automatic route: `route_policy`'s backend, and a V4 paged world loads its payload into
     memory. The world reports `hlod_auto_route_demoted:<cause>` in `hlod_reason`, the renderer stat
     `hlod_auto_route_demotions` counts the demotions, and the world node warns once. The world stays demoted until
-    `apply_world()` runs again; re-promotion on the fly is a follow-up. Quantization over a mixed-DC tree is known
-    when the world is submitted and demotes it right away. The frame that detects a refusal still draws only the
+    `apply_world()` runs again; re-promotion on the fly is a follow-up. The frame that detects a refusal still draws only the
     objects; the world draws from the next frames on.
   - Memory: an HLOD world now holds its runtime snapshot on the CPU and its HLOD bundles on the GPU, in place of the
     chunk streamer's atlas.

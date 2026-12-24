@@ -56,6 +56,9 @@ private:
     // transform was rigid with a positive uniform scale; a move that changes it resubmits. Main thread.
     bool hlod_world_placed = false;
     bool submitted_transform_supported = true;
+    // The last submission's transform was one the route cannot place, and that was warned about. Main thread.
+    bool hlod_transform_warned = false;
+    bool configuration_transform_supported = true; // what the configuration warnings last showed
     // Refused, because another world is drawn in this World3D; the director calls _on_world_slot_free() when it is our turn.
     bool waiting_for_world_slot = false;
     bool warned_waiting_for_world_slot = false; // Since it was drawn last.
@@ -162,6 +165,11 @@ private:
     // held. Callers that must not act on an unregistered node key off this.
     bool _resubmit_world_submission_if_registered();
     void _apply_world_internal();
+    // Why a paged world draws nothing here: the HLOD route cannot take it, and it does not fit into memory. Empty when it draws.
+    String _paged_memory_problem() const;
+    static Ref<GaussianSplatWorld> _create_transformed_world_bind(const Ref<GaussianSplatWorld> &p_world, const Transform3D &p_transform, const String &p_path) {
+        return create_transformed_world(p_world, p_transform, p_path);
+    }
     // #862: keeps the assigned GaussianSplatWorld's `changed` signal connected for
     // exactly as long as it is the assigned resource. A null Ref is a no-op, and
     // both directions are idempotent for every call made on the main thread --
@@ -275,6 +283,14 @@ public:
 
     void apply_world();
     void clear_world();
+
+    // Deletion plan v2 step 2.4 (core/gs_world_transform_bake.h). create_transformed_world(): a new world with p_transform
+    // applied to every splat; with p_path saved there as a V4 package and loaded from it. Null, with an error message, when
+    // refused. bake_transform(): the same with this node's global transform; the node takes the new world and the identity
+    // transform, and its children stay where they are.
+    static Ref<GaussianSplatWorld> create_transformed_world(const Ref<GaussianSplatWorld> &p_world, const Transform3D &p_transform, const String &p_path = String(),
+            bool p_load = true); // false: return the world in memory, the saved file is not loaded (the editor imports it first)
+    Error bake_transform(const String &p_path = String());
 
     Array create_island_nodes(Node *p_parent = nullptr);
     PackedStringArray get_island_names();
