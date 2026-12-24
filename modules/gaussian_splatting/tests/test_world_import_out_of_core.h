@@ -1718,7 +1718,17 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] GaussianSplatWorld3D warns about e
 		const Ref<GaussianSplatWorld> world = load_world(output);
 		IMPORT_NEED(world.is_valid());
 		const String text = world_node_warnings(world);
-		CHECK_MESSAGE((text.contains("old streamable format") && text.contains(disappears) && text.contains("Reimport")), text);
+		CHECK_MESSAGE((text.contains("old streamable format") && text.contains(disappears) && text.contains("Put the .gsplatworld into the project")), text);
+		CHECK_MESSAGE(!text.contains("GaussianSplatHlodAutoTree"), text); // It refuses a file that has a tree.
+		// The same world with an .import next to it, as the project has it.
+		Ref<ConfigFile> config;
+		config.instantiate();
+		config->set_value("remap", "importer", "gaussian_splat_world");
+		config->set_value("remap", "path", output);
+		IMPORT_NEED(config->save(dir.input + ".import") == OK);
+		world->set_path_cache(dir.input);
+		const String imported = world_node_warnings(world);
+		CHECK_MESSAGE((imported.contains("Reimport") && imported.contains("set to Automatic") && !imported.contains("into the project")), imported);
 	}
 	SUBCASE("kept in the old format by an automatic import") {
 		const String output = dir.dir.path_join("out.gsplatworld");
@@ -1766,7 +1776,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] GaussianSplatWorld3D warns about e
 		const Ref<GaussianSplatWorld> world = load_world(dir.input);
 		IMPORT_NEED(world.is_valid());
 		const String text = world_node_warnings(world);
-		CHECK_MESSAGE((text.contains("has no HLOD tree") && text.contains(disappears) && text.contains("Reimport")), text);
+		CHECK_MESSAGE((text.contains("has no HLOD tree") && text.contains(disappears) && text.contains("Put the .gsplatworld into the project")), text);
+		CHECK_MESSAGE(text.contains("GaussianSplatHlodAutoTree.build()"), text);
 	}
 	SUBCASE("animation state machine") {
 		const Ref<GaussianSplatWorld> world = resident();
@@ -1804,7 +1815,14 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] the export preflight names every w
 	SUBCASE("old streamable import") {
 		IMPORT_NEED(import_streamable(dir.input, output) == OK);
 		const String finding = check(output);
-		CHECK_MESSAGE((finding.contains(output) && finding.contains("old streamable format") && finding.contains("Reimport") && finding.contains("export again")), finding);
+		CHECK_MESSAGE((finding.contains(output) && finding.contains("old streamable format") && finding.contains("Put the .gsplatworld into the project") && finding.contains("export again")), finding);
+		Ref<ConfigFile> config;
+		config.instantiate();
+		config->set_value("remap", "importer", "gaussian_splat_world");
+		config->set_value("remap", "path", output);
+		IMPORT_NEED(config->save(dir.input + ".import") == OK);
+		const String imported = check(dir.input);
+		CHECK_MESSAGE((imported.contains(dir.input) && imported.contains("Reimport") && imported.contains("export again")), imported);
 	}
 	SUBCASE("kept in the old format by an automatic import") {
 		Dictionary noted = regions_only(), md;
