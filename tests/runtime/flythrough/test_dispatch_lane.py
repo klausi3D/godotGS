@@ -2967,6 +2967,7 @@ class OpenWorldProof(_TempCase):
         self.build_info = json.loads((self.FIXTURE / "build_info.json").read_text(encoding="utf-8"))
         self.steps = {n: json.loads((self.FIXTURE / "steps" / f"{n}.json").read_text(encoding="utf-8"))
                       for n in ("cache_check", "contention")}
+        self.probe_step = json.loads((self.FIXTURE / "steps" / "probe.json").read_text(encoding="utf-8"))
         self.lane = {"verdict": "PASS", "job_verdict": "PASS"}
         self.controls = copy.deepcopy(self.controls_report())
 
@@ -2997,7 +2998,7 @@ class OpenWorldProof(_TempCase):
         (out / "probe").mkdir(parents=True)
         (out / "probe" / "summary.json").write_text(json.dumps(self.summary), encoding="utf-8")
         (out / "build_info.json").write_text(json.dumps(self.build_info), encoding="utf-8")
-        captured = dict(self.steps, probe=json.loads((self.FIXTURE / "steps" / "probe.json").read_text(encoding="utf-8")))
+        captured = dict(self.steps, probe=self.probe_step)
         for step in lane.STEP_NAMES:
             record = captured.get(step, {})
             lane.write_record(out, step, record.get("exit_code", 0), "completed", record.get("data"))
@@ -3028,6 +3029,8 @@ class OpenWorldProof(_TempCase):
             "another source": (lambda: self.world["source_identity"].update(file_sha256="0" * 64),
                                {"lane_verdict_pass", "world_verified"}),
             "another camera path": (lambda: self.world.update(path_sha256="0" * 64), {"lane_verdict_pass"}),
+            "nothing read from the disk": (lambda: self.probe_step["data"]["cache"].update(cold_read_bytes=0), {"lane_verdict_pass"}),
+            "disk reads not measured": (lambda: self.probe_step["data"]["cache"].pop("cold_read_bytes"), {"lane_verdict_pass"}),
             "another card": (lambda: self.world["driver"].update(adapter="llvmpipe"), {"lane_verdict_pass"}),
         }
         for name, (mutate, flags) in cases.items():
