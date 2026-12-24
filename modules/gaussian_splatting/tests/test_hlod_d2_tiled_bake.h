@@ -8,6 +8,7 @@
 
 #include "test_macros.h"
 
+#include "../core/gaussian_semantic.h"
 #include "../core/gaussian_splat_hlod_tiled_bake.h"
 #include "core/os/os.h"
 
@@ -578,6 +579,84 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] bounded Morton rank cuts prese
 		CHECK(indexed);
 		same_content(expected, actual);
 	}
+}
+
+// #1741 lower limit, at the real leaf size. The region/DC refusal allows one distinct semantic region / DC encoding
+// group per four splats of a node. The parent rule makes a node beside an overfull octant as small as a quarter leaf
+// plus one splat: 4,097 at leaf 16,384, so 1,025 groups bake and 1,026 are refused, by both bakers, with a message
+// that names the counts.
+inline Input region_limit_input(uint32_t p_groups) {
+	Input input;
+	uint32_t random = 0x17410001u;
+	auto unit = [&]() { return float(next_random(random) & 0xffffu) / 65536.0f; };
+	auto add = [&](float p_x0, uint32_t p_count, uint32_t p_groups_here) {
+		for (uint32_t i = 0; i < p_count; ++i) {
+			Gaussian g;
+			// Inside the 16 m lattice cell [0, 16)^3: x in [p_x0 + 0.5, p_x0 + 7.5], y and z in [0.5, 7.5].
+			g.position = Vector3(p_x0 + 0.5f + 7.0f * unit(), 0.5f + 7.0f * unit(), 0.5f + 7.0f * unit());
+			g.scale = Vector3(0.03125f, 0.03125f, 0.03125f);
+			g.rotation = Quaternion();
+			g.opacity = 0.5f;
+			g.sh_dc = Color(0.25f, 0.5f, 0.75f, 1.0f);
+			g.semantic = gaussian_pack_semantic(uint16_t(p_groups_here > 1u ? 1u + i % p_groups_here : 0u), 0u);
+			input.gaussians.push_back(g);
+		}
+	};
+	add(0.0f, kMaxNodeSplats + 1u, 1u); // overfull octant [0, 8): one region
+	add(8.0f, kMaxNodeSplats / 4u + 1u, p_groups); // the octant beside it [8, 16): a quarter leaf plus one
+	return input;
+}
+
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] the region/DC limit of a node beside an overfull octant (#1741)") {
+	const uint32_t beside = kMaxNodeSplats / 4u + 1u; // 4,097
+	const uint32_t target = (beside + 3u) / 4u; // 1,025: ceil(4,097 / 4)
+	{
+		const Input fits = region_limit_input(target);
+		BakeResult baked;
+		D2_TILED_NEED(in_core(fits, baked));
+		// The fixture reaches the limit: an interior node over exactly the beside octant's splats, merged to its target
+		// with one splat per group.
+		bool found = false;
+		for (const GaussianSplatHlodNode &node : baked.tree.nodes) {
+			if (node.child_count == 0u) {
+				continue;
+			}
+			uint64_t children = 0u;
+			for (uint32_t c = 0; c < node.child_count; ++c) {
+				const GaussianSplatHlodNode &child = baked.tree.nodes[node.first_child + c];
+				children += child.child_count == 0u ? child.payload_count : 0u;
+			}
+			if (children == beside) {
+				found = true;
+				CHECK(node.payload_count == target);
+			}
+		}
+		CHECK(found);
+		const Source source(fits, false);
+		BakeResult tiled_result;
+		TiledBakeReport report;
+		D2_TILED_NEED(tiled(source, fits, params(), tiled_result, report));
+		same_content(baked, tiled_result);
+	}
+	const Input over = region_limit_input(target + 1u);
+	const String expected = vformat("hlod_region_encoding_merge_target_exceeded: the node's %d splats hold %d distinct "
+			"semantic region / DC encoding groups, but its frozen reduction target allows at most %d.", beside, target + 1u, target);
+	String error;
+	Error code = OK;
+	BakeResult refused;
+	CHECK_FALSE(bake_world(over.view(), BakeParams(), refused, &error, &code));
+	CHECK(code == ERR_INVALID_DATA);
+	CAPTURE(error);
+	CHECK(error.begins_with("HLOD node "));
+	CHECK(error.contains(expected));
+	CHECK(error.contains("at most one group per 4 splats"));
+	const Source source(over, false);
+	BakeResult tiled_refused;
+	TiledBakeReport report;
+	String tiled_error;
+	CHECK(TiledAutoTree::build(source, params(), tiled_refused, report, &tiled_error) == ERR_INVALID_DATA);
+	CAPTURE(tiled_error);
+	CHECK(tiled_error.contains(expected));
 }
 
 #undef D2_TILED_NEED

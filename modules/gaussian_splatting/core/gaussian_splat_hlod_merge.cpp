@@ -1045,7 +1045,15 @@ bool bake_interior_node(const SplatSpan *p_children, uint32_t p_child_count,
 		if ((region_encodings[region] & encoding) == 0) { region_encodings[region] |= encoding; ++region_floor; }
 	}
 	if (region_floor > target) {
-		if (r_error) { *r_error = "hlod_region_encoding_merge_target_exceeded"; }
+		if (r_error) {
+			// Say what was refused and what to do: the target is a quarter of the node's splats (capped at
+			// node_max_splats), so a node needs at most one region/DC-encoding group per four splats. Since #1741 a
+			// node beside an overfull one can be as small as a quarter leaf plus one splat (4,097 at the default leaf).
+			*r_error = vformat("hlod_region_encoding_merge_target_exceeded: the node's %d splats hold %d distinct "
+					"semantic region / DC encoding groups, but its frozen reduction target allows at most %d. Use fewer "
+					"distinct regions (or one DC encoding) in this part of the world: at most one group per %d splats.",
+					rep_span.count, region_floor, target, int(std::ceil(p_params.reduction)));
+		}
 		if (r_code) { *r_code = ERR_INVALID_DATA; }
 		return false;
 	}

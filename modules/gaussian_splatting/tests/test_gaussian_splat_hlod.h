@@ -1505,7 +1505,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][MalformedCorpus] node-table valida
 	// One encoding per tree: a shared-cell child of an origin-centred root must carry the flag
 	// (it names the root's cube), and a shared-cell child of a lattice cell must not.
 	LocalVector<Gaussian> g;
-	hlod_make_fixture(24000u, 16000u, g);
+	// #1741: the crown octant (16,000 crown + about 1,000 ground splats) is overfull, so the root groups only octants up
+	// to a quarter leaf; 8,000 ground splats keep the other seven octants at about 1,000 each, and they still group.
+	hlod_make_fixture(8000u, 16000u, g);
 	gs_hlod::BakeResult baked;
 	if (!hlod_bake(g, gs_hlod::kMaxNodeSplats, baked)) { // default leaves: small root octants group at the root
 		FAIL("bake for the canonical-flag check");

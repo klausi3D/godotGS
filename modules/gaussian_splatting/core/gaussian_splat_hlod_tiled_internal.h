@@ -4,6 +4,8 @@
 #include "gaussian_splat_hlod_job.h"
 #include "gaussian_splat_hlod_tiled_bake.h"
 
+#include "core/os/mutex.h"
+
 namespace gs_hlod {
 namespace tiled_bake {
 
@@ -64,10 +66,12 @@ struct Context : public TiledBakeBudget {
 	std::atomic<bool> order_corrupt{ false };
 	bool used_layer_merge = false; // Coordinator only, includes emitted subtrees and stitched ancestors.
 	std::atomic<int> failure{ OK }; // first failure, shared with every worker
+	Mutex failure_reason_mutex;
+	String failure_reason; // the first failure's reason, when it gave one; read after the workers stopped
 
 	Context(const TiledBakeSource &p_source, const TiledBakeParams &p_params, TiledBakeReport &r_report, TiledBakeSink &p_sink) :
 			source(p_source), params(p_params), report(r_report), sink(p_sink) {}
-	Error fail(Error p_code);
+	Error fail(Error p_code, const String &p_reason = String());
 	Error check();
 	static Error check_job(void *p_context) { return static_cast<Context *>(p_context)->check(); }
 	bool reserve(uint64_t p_bytes) override;
