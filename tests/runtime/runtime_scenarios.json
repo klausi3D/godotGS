@@ -44,7 +44,8 @@
         "Splat World Change",
         "Wind Pushes Splats Into View",
         "Splat Objects At Rest",
-        "Splat Shadows In An Omni Lamp"
+        "Splat Shadows In An Omni Lamp",
+        "Old World Imports Survive An Upgrade"
       ],
       "godot_args": [],
       "fail_on_skip": true,
@@ -77,7 +78,8 @@
         "Splat World Change",
         "Wind Pushes Splats Into View",
         "Splat Objects At Rest",
-        "Splat Shadows In An Omni Lamp"
+        "Splat Shadows In An Omni Lamp",
+        "Old World Imports Survive An Upgrade"
       ],
       "godot_args": [],
       "gd_timeout": 420,

@@ -1,10 +1,11 @@
 # Streaming
 
 !!! warning "This page describes the older chunk-streaming route"
-    A world with an HLOD tree, a paged (version 4) world, and a world in memory that gets an
-    automatic tree take the HLOD route instead; see [Large Worlds (HLOD)](large-worlds.md).
-    The chunk route below still serves streamed worlds without an HLOD tree. It is scheduled
-    for removal ([one-route decision](../architecture/adr-one-route-many-producers.md), §12.7).
+    For a large world, use the HLOD route instead: put the `.gsplatworld` into the project, and the
+    importer writes a paged package that is read from disk on demand. See
+    [Large Worlds (HLOD)](large-worlds.md). The chunk route below serves worlds imported as
+    **Streamable Copy** and files that a script loads without the importer. A world on it is not
+    drawn next to splat objects, and the route is scheduled for removal ([one-route decision](../architecture/adr-one-route-many-producers.md), §12.7).
 
 ## Purpose
 
@@ -15,8 +16,8 @@ Load and evict Gaussian splat chunks on demand so that datasets larger than avai
 | Scenario | Recommendation |
 | --- | --- |
 | Dataset fits entirely in VRAM (under ~256 MB) | Streaming adds overhead; load the dataset directly through `GaussianSplatNode3D`. |
-| Dataset exceeds available VRAM or contains more than 500K splats | Bake it to an uncompressed `.gsplatworld` and render it with `GaussianSplatWorld3D` (see [Enabling streaming](#enabling-streaming)). |
-| Camera moves continuously through a large environment | Keep predictive prefetch enabled (default) to preload chunks along the camera path. |
+| Dataset exceeds available VRAM or contains more than 500K splats | Not this route. Export a `.gsplatworld`, let the editor import it as a paged package and render it with `GaussianSplatWorld3D` (see [Large Worlds](large-worlds.md#import-a-world)). |
+| Camera moves continuously through a large environment that is on this route | Keep predictive prefetch enabled (default) to preload chunks along the camera path. |
 | Multiple Gaussian assets share a single world | Bake them into one `.gsplatworld` with the [bake workflow](../workflows/GSPLATWORLD_BAKE.md) so one atlas shares VRAM across them. |
 
 ## Source residency model
@@ -25,13 +26,13 @@ Streaming behavior depends on the format of the source asset:
 
 | Source | Residency | Chunk payloads | Notes |
 | --- | --- | --- | --- |
-| Uncompressed `.gsplatworld` | Metadata plus file-backed `StagedFileChunkPayloadSource` by default | Loaded on demand from the source file | Only format that supports file-backed streaming reads without resident `GaussianData`. Explicit resident loads/materialization are compatibility paths. |
+| Uncompressed `.gsplatworld`, imported as Streamable Copy or loaded without the importer | Metadata plus file-backed `StagedFileChunkPayloadSource` by default | Loaded on demand from the source file | Only format that supports file-backed streaming reads without resident `GaussianData`. Explicit resident loads/materialization are compatibility paths. |
 | Compressed `.gsplatworld` | Resident only | None — full gaussian array is decoded into memory at load | Format is resident-only and has no "out-of-core" streaming path; the streaming system still manages visibility, LOD, and VRAM residency. |
 | `.gsplatworld` loaded through `ResourceFormatLoaderGaussianSplatWorld::load_resident()` | Resident only | None | C++-only compatibility path (not exposed to GDScript) for callers that explicitly request resident CPU data, such as the `.gsplatcache` reader. |
 | `.gsplatcache` | Resident only | None | Internal PLY importer cache, owned by the source PLY identity tuple. It is not a streamable world format. |
 | `.ply` / `.spz` via `GaussianSplatNode3D` | Resident only | None | Direct instance nodes always publish a resident submission hint. |
 
-`GaussianStreamingSystem` can run for any of these sources, but "streaming" usually means GPU residency and LOD management. Out-of-core source loading currently exists only for normal uncompressed `.gsplatworld` loads.
+`GaussianStreamingSystem` can run for any of these sources, but "streaming" usually means GPU residency and LOD management. On this route, out-of-core source loading exists only for normal uncompressed `.gsplatworld` loads.
 
 Generic `ResourceSaver::save()` preserves streamability for source-backed worlds: a normal save/load/save round trip writes uncompressed `.gsplatworld` data and does not leave the in-memory resource materialized as resident `GaussianData`. Compressed output is a resident-only export choice because the current gzip payload has no random-access chunk blocks.
 
@@ -69,7 +70,7 @@ residency table above.
 | --- | --- | --- |
 | 1 | Use a `GaussianSplatWorld3D`. A bare `GaussianSplatNode3D` never streams, whatever the policy says. | `GaussianSplatNode3D::_register_instance_in_director` |
 | 2 | Leave `rendering/gaussian_splatting/streaming/route_policy` at its default `1` (streaming); `0` forces the resident route. | `GaussianSplatManager::initialize_module`, `GaussianSplatWorld3D::_register_shared_renderer` |
-| 3 | Assign an uncompressed `.gsplatworld` (`GaussianSplatWorld`) to the node's `world` property. With `auto_apply_on_ready` (default `true`) the world is submitted when the node becomes ready; otherwise call `apply_world()`. | `GaussianSplatWorld3D::set_world`, `GaussianSplatWorld3D::apply_world` |
+| 3 | Import an uncompressed `.gsplatworld` with **Hlod > World Format** set to **Streamable Copy (old chunk route)**; the default import takes the HLOD route. Assign it (`GaussianSplatWorld`) to the node's `world` property. With `auto_apply_on_ready` (default `true`) the world is submitted when the node becomes ready; otherwise call `apply_world()`. | `GaussianSplatWorld3D::set_world`, `GaussianSplatWorld3D::apply_world` |
 | 4 | Confirm the route at runtime: `get_renderer().get_render_stats()["payload_mode"]` and the `gaussian_splatting/streaming_*` Performance monitors (see below). | `GaussianSplatRenderer::get_render_stats` |
 
 You do not call `GaussianStreamingSystem.initialize()` or `update_streaming()` yourself: the renderer owns and drives the streaming system for world submissions. Those methods are bound, but a `GaussianStreamingSystem` you create with `.new()` is not connected to any renderer and draws nothing.
