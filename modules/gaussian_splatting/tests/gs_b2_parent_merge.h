@@ -181,10 +181,13 @@ void splat_covariance(const Gaussian &p_g, double r_cov[6]) {
 }
 
 // #1741: copied from gaussian_splat_hlod_merge.cpp with the energy-preserving merge (the oracle follows the formula
-// change on purpose; it still certifies that the B2 bake computes the plain sat merge byte for byte).
+// change on purpose; it still certifies that the B2 bake computes the plain sat merge byte for byte). The B2 case
+// merges 8 members, so only the exact sum over all pairs is used here; the sample above the engine's limit (512, hash
+// order, ratio estimate) is not mirrored, and this copy keeps the earlier form of it. Named apart from
+// gs_hlod::members_coverage, which argument-dependent lookup would otherwise also find.
 static constexpr uint32_t kEnergyExactMembers = 256u;
 
-inline double members_coverage(const SplatSpan &p_rep, const uint32_t *p_members, uint32_t p_member_count, const double p_u[3],
+inline double oracle_members_coverage(const SplatSpan &p_rep, const uint32_t *p_members, uint32_t p_member_count, const double p_u[3],
 		const double p_v[3]) {
 	struct Projected {
 		double x, y, a, b, d, alpha;
@@ -379,7 +382,7 @@ void merge_cell_sat(const SplatSpan &p_rep, const uint32_t *p_members, uint32_t 
 	double capacity = kTwoPi * std::sqrt(lam[2] * lam[1]);
 	const double plane_u[3] = { vec[0][2], vec[1][2], vec[2][2] };
 	const double plane_v[3] = { vec[0][1], vec[1][1], vec[2][1] };
-	const double coverage = members_coverage(p_rep, p_members, p_member_count, plane_u, plane_v);
+	const double coverage = oracle_members_coverage(p_rep, p_members, p_member_count, plane_u, plane_v);
 	const double k_inflate = CLAMP(std::sqrt(coverage / (capacity * kMaxMergedAlpha)), 1.0, gs_hlod::kEnergyMaxInflation);
 	lam[1] *= k_inflate * k_inflate;
 	lam[2] *= k_inflate * k_inflate;

@@ -258,7 +258,7 @@ Error bucket_cells(const SplatSpan &p_rep, const Vector3 &p_origin, double p_eps
 	return OK;
 }
 
-// Rule 4 works only inside an already accepted rule-1 cell. The three old cell
+// Rule 4 (now 6) works only inside an already accepted merge-only cell. The three old cell
 // coordinates are dead once the DC/region/grid keys have been made. Reuse those
 // 24 bytes per input, including in the bounded-memory tiled stitch.
 struct LayerGrid {
@@ -522,25 +522,41 @@ void preserve_optical_mass(double p_mass, double r_variance[3], double &r_alpha)
 
 enum class LayerMerge { NONE, FIRST, REPEATED };
 
+} // namespace
+
 // #1741: the coverage integral( 1 - prod(1 - a_i G_i) ) of the members, seen along the merged splat's normal
-// (the plane spanned by the unit vectors p_u and p_v), where G_i is member i projected into that plane. Pairwise overlap stands in for the union:
-// E = M (1 - exp(-rho)) / rho with M = sum a_i 2 pi sqrt(det P_i) and rho = 2 sum_{i<j} a_i a_j integral(G_i G_j) / M.
-// It is exact for disjoint members. Against a rasterised union (lane F oracle, 24 Dec) it is within a few percent for
-// members of similar size, dense, medium or sparse; with sizes spread widely it overestimates the union (0.71 of the
-// estimate for 512 members of widely mixed sizes).
-// Above kEnergyExactMembers members, an even stride sample over the members in a canonical order (world position,
-// then projected shape and opacity) gives rho as a ratio: the sample's own overlap over the sample's own mass, times (n - 1) /
-// (m - 1), the pairs each member has among all n against among the m sampled. So the result does not depend on the
-// order of the members (#1741 review: dividing the sampled overlap by the full mass made one large splat over 1,023
-// small ones give alpha 0.735 or 0.99 by input order), and an unsampled large member no longer skews rho.
-static constexpr uint32_t kEnergyExactMembers = 256u;
+// (the plane spanned by the unit vectors p_u and p_v), where G_i is member i projected into that plane. Pairwise overlap
+// stands in for the union: E = M (1 - exp(-rho)) / rho with M = sum a_i 2 pi sqrt(det P_i) and
+// rho = 2 sum_{i<j} a_i a_j integral(G_i G_j) / M. It is exact for disjoint members. Against a rasterised union (lane F
+// oracle, 24 Dec) it is within a few percent for members of similar size, dense, medium or sparse; with sizes spread
+// widely it underestimates the union (the estimate is 0.71 of the union for 512 members of widely mixed sizes).
+// Above kEnergyExactMembers members, an even stride over the members in a canonical order gives rho as a ratio: the
+// sample's own overlap over the sample's own mass, times (n - 1) / (m - 1), the pairs each member has among all n
+// against among the m sampled. The canonical order is a fixed hash of the position bits first (positions relative to
+// the node), then position, projected shape and opacity. So the result does not depend on the order of the members,
+// and the sample is spread evenly at random: a stride over a spatial order never paired near neighbours, which left
+// a line or a lattice at 0.25 to 1.9 of the exact value (#1741 review). With 512 sampled, lines and lattices of 1,024
+// and 4,096 members lie within 0.95 to 1.05 of the exact value (256 gave 0.87 to 1.17).
+static constexpr uint32_t kEnergyExactMembers = 512u;
+
+// splitmix64's finaliser (golden_merge_energy.py: mix64).
+static uint64_t coverage_mix64(uint64_t p_z) {
+	p_z += 0x9e3779b97f4a7c15ull;
+	p_z = (p_z ^ (p_z >> 30)) * 0xbf58476d1ce4e5b9ull;
+	p_z = (p_z ^ (p_z >> 27)) * 0x94d049bb133111ebull;
+	return p_z ^ (p_z >> 31);
+}
 
 double members_coverage(const SplatSpan &p_rep, const uint32_t *p_members, uint32_t p_member_count, const double p_u[3],
 		const double p_v[3]) {
 	struct Projected {
 		double x, y, a, b, d, alpha;
-		double wx, wy, wz; // world position: the canonical order does not depend on the signs of p_u and p_v
+		double wx, wy, wz; // position relative to the node: the order does not depend on the signs of p_u and p_v
+		uint64_t hash; // of the position bits, the first key of the canonical order
 		bool operator<(const Projected &p_o) const {
+			if (hash != p_o.hash) {
+				return hash < p_o.hash;
+			}
 			const double l[7] = { wx, wy, wz, a, d, alpha, b };
 			const double r[7] = { p_o.wx, p_o.wy, p_o.wz, p_o.a, p_o.d, p_o.alpha, p_o.b };
 			return std::lexicographical_compare(l, l + 7, r, r + 7);
@@ -564,8 +580,11 @@ double members_coverage(const SplatSpan &p_rep, const uint32_t *p_members, uint3
 		};
 		const double a = MAX(quad(p_u, p_u), kMinEigen), b = quad(p_u, p_v), d = MAX(quad(p_v, p_v), kMinEigen);
 		const double px = double(p_g.position.x), py = double(p_g.position.y), pz = double(p_g.position.z);
+		uint32_t bits[3];
+		std::memcpy(bits, &p_g.position, sizeof(bits));
+		const uint64_t hash = coverage_mix64(coverage_mix64(uint64_t(bits[0]) | (uint64_t(bits[1]) << 32)) ^ uint64_t(bits[2]));
 		return Projected{ px * p_u[0] + py * p_u[1] + pz * p_u[2], px * p_v[0] + py * p_v[1] + pz * p_v[2], a, b, d,
-			double(clamp01(p_g.opacity)), px, py, pz };
+			double(clamp01(p_g.opacity)), px, py, pz, hash };
 	};
 	auto area = [](const Projected &p) { return kTwoPi * std::sqrt(MAX(p.a * p.d - p.b * p.b, 0.0)); };
 	for (uint32_t m = 0; m < p_member_count; ++m) {
@@ -614,7 +633,6 @@ double members_coverage(const SplatSpan &p_rep, const uint32_t *p_members, uint3
 			2.0 * overlap / mass_sampled * (double(p_member_count) - 1.0) / (double(sampled) - 1.0);
 	return rho > 1e-9 ? mass_all * (-std::expm1(-rho)) / rho : mass_all;
 }
-} // namespace
 
 void splat_covariance(const Gaussian &p_g, double r_cov[6]) {
 	double m[3][3];

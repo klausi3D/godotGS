@@ -88,7 +88,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   whose splats lie in one octant stays a leaf. As a consequence, an interior node can be as small as 4,097 splats. The
   refusal `hlod_region_encoding_merge_target_exceeded` (more than one distinct semantic region / DC encoding group per
   four splats of a node) can therefore hit such a node with 1,025 groups, where before it took 4,097. The message now
-  names the node, its groups and the allowed number (#1837 tracks keeping such a node a leaf instead).
+  names the node, its groups and the allowed number (#1837 tracks keeping such a node a leaf instead). The parent of
+  beside cells can refuse too, since a beside cell hands it only a quarter of its splats; that needs hundreds of
+  distinct regions in a few thousand splats.
 
 - **`GaussianSplatWorld3D.max_render_distance` defaults to `0` (no limit) instead of 1,000 m, and the HLOD route uses
   it as set** (#1815). On the HLOD route the value had no effect until now; a default of 1,000 m would have cut every open

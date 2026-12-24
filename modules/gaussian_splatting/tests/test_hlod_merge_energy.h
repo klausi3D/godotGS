@@ -218,7 +218,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] how much coarser merge levels of a
 
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD] the sampled coverage of a large cell does not depend on the order of its members (#1741)") {
 	using namespace TestHlodMergeEnergy;
-	// #1741 review: one large splat over 1,023 small ones, more than the 256 members sampled exactly. Dividing the
+	// #1741 review: one large splat over 1,023 small ones, more than the 512 members summed exactly. Dividing the
 	// sampled overlap by the full mass gave alpha 0.735 or 0.99 by the order of the members. The canonical order and
 	// the ratio estimate make every order give the same merged splat (up to the rounding of the moment sums).
 	Lcg rng(17412u);
@@ -255,6 +255,56 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] the sampled coverage of a large ce
 		// The moment fit sums in member order, so the last bits may differ; the sampled estimate itself does not.
 		CHECK(Math::abs(double(merged.opacity) - double(reference.opacity)) <= 1e-5);
 		CHECK((merged.scale - reference.scale).length() <= 1e-5 * reference.scale.length());
+	}
+}
+
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] the sampled coverage of a line and of a lattice stays near the exact value (#1741)") {
+	using namespace TestHlodMergeEnergy;
+	// #1741 review: a stride over a spatial order never paired near neighbours, so a line along x or an exact lattice
+	// came out at 0.25 to 1.9 of the exact value (alpha 0.50 instead of 0.99). The hash order with 512 sampled members
+	// keeps lines and lattices of 1,024 and 4,096 members within 0.95 to 1.05 (lane F, 24 Dec, eight hash salts in
+	// golden_merge_energy.py); the bound leaves a margin of 0.02. The exact value is summed here over all pairs with the
+	// same formula, in the plane of the splats (x, y).
+	const double sigma = 0.05;
+	const double u[3] = { 1.0, 0.0, 0.0 }, v[3] = { 0.0, 1.0, 0.0 };
+	for (uint32_t n : { 1024u, 4096u }) {
+		for (bool lattice : { false, true }) {
+			LocalVector<Gaussian> members;
+			const uint32_t side = uint32_t(std::lround(std::sqrt(double(n))));
+			for (uint32_t i = 0; i < n; ++i) {
+				const double x = lattice ? double(i % side) * sigma : double(i) * sigma;
+				const double y = lattice ? double(i / side) * sigma : 0.0;
+				members.push_back(flat_splat(x, y, sigma, sigma, 0.9));
+			}
+			LocalVector<uint32_t> index;
+			for (uint32_t i = 0; i < n; ++i) {
+				index.push_back(i);
+			}
+			const gs_hlod::SplatSpan span = TestGaussianSplatHlod::hlod_span(members);
+			const double sampled = gs_hlod::members_coverage(span, index.ptr(), n, u, v);
+			// Exact: isotropic members of equal size, so integral(G_i G_j) = 2 pi s^2 s^2 / (2 s^2) exp(-d^2 / (4 s^2)).
+			const double s2 = double(members[0].scale.x) * double(members[0].scale.x);
+			double mass = 0.0, overlap = 0.0;
+			for (uint32_t i = 0; i < n; ++i) {
+				const double ai = double(members[i].opacity);
+				mass += ai * 2.0 * Math::PI * s2;
+				for (uint32_t j = i + 1u; j < n; ++j) {
+					const double dx = double(members[i].position.x) - double(members[j].position.x);
+					const double dy = double(members[i].position.y) - double(members[j].position.y);
+					const double q = (dx * dx + dy * dy) / (2.0 * s2);
+					if (q <= 60.0) {
+						overlap += ai * double(members[j].opacity) * Math::PI * s2 * std::exp(-0.5 * q);
+					}
+				}
+			}
+			const double rho = 2.0 * overlap / mass;
+			const double exact = mass * (-std::expm1(-rho)) / rho;
+			CAPTURE(n);
+			CAPTURE(lattice);
+			CAPTURE(sampled / exact);
+			CHECK(sampled / exact >= 0.93);
+			CHECK(sampled / exact <= 1.07);
+		}
 	}
 }
 

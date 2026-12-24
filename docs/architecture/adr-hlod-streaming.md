@@ -418,9 +418,13 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   least two octants. The region/DC purity refusal (§6.3, `hlod_region_encoding_merge_target_exceeded`)
   keeps its density, at most one distinct region / DC encoding group per four splats of the node, so
   such a node refuses at 1,025 groups, where the smallest interior node before refused only at 4,097.
-  A compact cluster in one octant stays a leaf and is never refused. Tests pin both sides of the limit
-  at the real leaf size, and a two- and a twenty-region prop beside dense ground. Keeping a refused
-  node a leaf instead of refusing the world is #1837 (not built).
+  A compact cluster in one octant stays a leaf, so its own cell is never refused. Its parent can be:
+  a beside node hands its parent only a quarter of its splats, so the parent's target shrinks with
+  it. Example: one cell of 16,385 splats and three beside cells of 4,097, each with 650 distinct
+  groups, give the parent 1,951 groups against a target of 1,793. That is rare (hundreds of distinct
+  regions in a few thousand splats). Tests pin both sides of the limit at the real leaf size, and a
+  two- and a twenty-region prop beside dense ground. Keeping a refused node a leaf instead of
+  refusing the world is #1837 (not built).
   **Node bound** (`node_bound`, both bakers' reservations): ordinary interiors hold more than a leaf,
   at most `N / 16,385` per depth over the height limit; beside interiors hold more than a quarter leaf
   and have only leaf children, so they are disjoint across all depths, at most `N / 4,097`. With the
@@ -524,9 +528,10 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   coverage `E` of its members seen along its normal, estimated from their pairwise overlap in the
   plane of the two largest axes, `E = M (1 - e^-rho) / rho` with alpha mass
   `M = sum alpha_i 2 pi sigma_a sigma_b` and `rho = 2 sum_{i<j} alpha_i alpha_j int G_i G_j / M`
-  (exact up to 256 members; above, an even stride sample over the members in a canonical order, with
-  `rho` the sample's overlap over the sample's own mass times `(n - 1) / (m - 1)`, so the result does
-  not depend on the order of the members). Against the merged capacity
+  (exact up to 512 members; above, an even stride of 512 over the members in a canonical order, a
+  fixed hash of the position bits first, with `rho` the sample's overlap over the sample's own mass
+  times `(n - 1) / (m - 1)`; the result does not depend on the order of the members, and lines and
+  lattices of 1,024 and 4,096 members stay within 0.95 to 1.05 of the exact value). Against the merged capacity
   `C = 2 pi Sigma_a Sigma_b` the two largest axes are inflated by
   `k = clamp(sqrt(E / (0.99 C)), 1, 1.5)`, then `alpha = min(0.99, E / (k² C))`. The rule before
   #1741, `k = min(sqrt(M / C), 1.25)` and `alpha = min(0.99, 1 - exp(-M / C))`, kept only 0.66 to
@@ -537,7 +542,7 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   its leaves' coverage at depth 1 to 6 seen over the whole area with its border, and 1.00 / 0.97 /
   0.93 / 0.88 / 0.82 / 0.77 over the interior only; a model of the rule before gives 0.48 at depth 4.
   The coverage estimate itself is within a few percent of a rasterised union for members of
-  similar size; with widely spread sizes it overestimates the union (0.71 of the estimate at 512
+  similar size; with widely spread sizes it underestimates the union (the estimate is 0.71 of the union at 512
   members).
   **A cell with a single child is copied unchanged (identity).** The prototype measured in the
   first version of §5.2 applied the formula to single-child cells too, which maps a lone
