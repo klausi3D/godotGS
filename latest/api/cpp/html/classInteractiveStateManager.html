@@ -128,7 +128,6 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a39d7f15882e0eeb60f82cc3f6995a30b" id="r_a39d7f15882e0eeb60f82cc3f6995a30b"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a39d7f15882e0eeb60f82cc3f6995a30b">get_selection_count</a> () const override</td></tr>
 <tr class="memitem:a0b6e101aef3964bd0d239ef0ae18652f" id="r_a0b6e101aef3964bd0d239ef0ae18652f"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0b6e101aef3964bd0d239ef0ae18652f">set_primary_selection</a> (uint32_t p_index) override</td></tr>
 <tr class="memitem:a2e1a19e7aa2b8efc55c0ca5558ba1089" id="r_a2e1a19e7aa2b8efc55c0ca5558ba1089"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2e1a19e7aa2b8efc55c0ca5558ba1089">get_primary_selection</a> () const override</td></tr>
-<tr class="memitem:af2b03ef140f5b58d5ab4bdd0aa5a32f1" id="r_af2b03ef140f5b58d5ab4bdd0aa5a32f1"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structPickResult.html">PickResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af2b03ef140f5b58d5ab4bdd0aa5a32f1">pick</a> (const <a class="el" href="structPickParams.html">PickParams</a> &amp;p_params, RID p_depth_texture) override</td></tr>
 <tr class="memitem:aee2db82851547496dc4f45014eb919df" id="r_aee2db82851547496dc4f45014eb919df"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aee2db82851547496dc4f45014eb919df">get_uniform_set</a> () const override</td></tr>
 <tr class="memitem:acf0efab29577b1913a348f1010074f14" id="r_acf0efab29577b1913a348f1010074f14"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acf0efab29577b1913a348f1010074f14">get_uniform_buffer</a> () const</td></tr>
 <tr class="memitem:a925d5cefeac96390bf0254de7188b1fa" id="r_a925d5cefeac96390bf0254de7188b1fa"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a925d5cefeac96390bf0254de7188b1fa">update_gpu_state</a> () override</td></tr>
@@ -150,11 +149,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a2662316cd4780e943eab6b4fc9edd013" id="r_a2662316cd4780e943eab6b4fc9edd013"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2662316cd4780e943eab6b4fc9edd013">restore_state</a> (const <a class="el" href="structSelectionState.html">SelectionState</a> &amp;p_state) override</td></tr>
 <tr class="memitem:a433563c687cef45a4e20d58fe4cb27fa" id="r_a433563c687cef45a4e20d58fe4cb27fa"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a433563c687cef45a4e20d58fe4cb27fa">get_name</a> () const override</td></tr>
 <tr class="memitem:a091784128d7f242e1f2b3696039785cc" id="r_a091784128d7f242e1f2b3696039785cc"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a091784128d7f242e1f2b3696039785cc">validate_state_transition</a> (<a class="el" href="interactive__state__interfaces_8h.html#a60857e28827d566a08d46bf9bbb059ff">InteractiveMode</a> p_from, <a class="el" href="interactive__state__interfaces_8h.html#a60857e28827d566a08d46bf9bbb059ff">InteractiveMode</a> p_to) const</td></tr>
-<tr class="memitem:a9824079cc23f65c8c81300139e65616e" id="r_a9824079cc23f65c8c81300139e65616e"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9824079cc23f65c8c81300139e65616e">bind_state_shader</a> (<a class="el" href="interactive__state__interfaces_8h.html#a60857e28827d566a08d46bf9bbb059ff">InteractiveMode</a> p_state, HashMap&lt; int, RID &gt; &amp;p_state_shaders)</td></tr>
-<tr class="memitem:ad56e4ae7c136588c30dcd9a6cb6c3fce" id="r_ad56e4ae7c136588c30dcd9a6cb6c3fce"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad56e4ae7c136588c30dcd9a6cb6c3fce">ensure_state_shader_cache</a> (HashMap&lt; int, RID &gt; &amp;p_state_shaders, RID p_gaussian_shader)</td></tr>
 <tr class="memitem:aaf5b5831e1b9c77e71abaf13f8414894" id="r_aaf5b5831e1b9c77e71abaf13f8414894"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaf5b5831e1b9c77e71abaf13f8414894">apply_renderer_state</a> (<a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer, int p_state)</td></tr>
-<tr class="memitem:a4bda0f364df3c1fc57cecd933bf79117" id="r_a4bda0f364df3c1fc57cecd933bf79117"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4bda0f364df3c1fc57cecd933bf79117">initialize_renderer_state_shaders</a> (<a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer)</td></tr>
-<tr class="memitem:a7905f564aab43667331a6c08bd9366b9" id="r_a7905f564aab43667331a6c08bd9366b9"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7905f564aab43667331a6c08bd9366b9">ensure_renderer_state_shader_cache</a> (<a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer)</td></tr>
 <tr class="memitem:af47a0b6e6332640303df6df412a8d0b9" id="r_af47a0b6e6332640303df6df412a8d0b9"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af47a0b6e6332640303df6df412a8d0b9">bind_renderer_state_shader</a> (<a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer, int p_state)</td></tr>
 <tr class="memitem:abdcfa461f894cdfec1ed8ea7a69f2313" id="r_abdcfa461f894cdfec1ed8ea7a69f2313"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abdcfa461f894cdfec1ed8ea7a69f2313">update_renderer_state_uniforms</a> (<a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer)</td></tr>
 <tr class="memitem:a71085b3b0f8f54a89a73fb6612521abb" id="r_a71085b3b0f8f54a89a73fb6612521abb"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a71085b3b0f8f54a89a73fb6612521abb">ensure_state_uniform_buffer</a> (<a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer, RenderingDevice *p_device)</td></tr>
@@ -300,27 +295,6 @@ Static Protected Member Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="a9824079cc23f65c8c81300139e65616e" name="a9824079cc23f65c8c81300139e65616e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a9824079cc23f65c8c81300139e65616e">&#9670;&#160;</a></span>bind_state_shader()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">void InteractiveStateManager::bind_state_shader </td>
-          <td>(</td>
-          <td class="paramtype"><a class="el" href="interactive__state__interfaces_8h.html#a60857e28827d566a08d46bf9bbb059ff">InteractiveMode</a></td>          <td class="paramname"><span class="paramname"><em>p_state</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">HashMap&lt; int, RID &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_state_shaders</em></span>&#160;)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="a9b51ba84f6bc58c6dbbee9f18016e57c" name="a9b51ba84f6bc58c6dbbee9f18016e57c"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a9b51ba84f6bc58c6dbbee9f18016e57c">&#9670;&#160;</a></span>clear_hover()</h2>
 
@@ -416,44 +390,6 @@ Static Protected Member Functions</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">float</td>          <td class="paramname"><span class="paramname"><em>p_width</em></span>&#160;)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a7905f564aab43667331a6c08bd9366b9" name="a7905f564aab43667331a6c08bd9366b9"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a7905f564aab43667331a6c08bd9366b9">&#9670;&#160;</a></span>ensure_renderer_state_shader_cache()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">void InteractiveStateManager::ensure_renderer_state_shader_cache </td>
-          <td>(</td>
-          <td class="paramtype"><a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *</td>          <td class="paramname"><span class="paramname"><em>p_renderer</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="ad56e4ae7c136588c30dcd9a6cb6c3fce" name="ad56e4ae7c136588c30dcd9a6cb6c3fce"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ad56e4ae7c136588c30dcd9a6cb6c3fce">&#9670;&#160;</a></span>ensure_state_shader_cache()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">void InteractiveStateManager::ensure_state_shader_cache </td>
-          <td>(</td>
-          <td class="paramtype">HashMap&lt; int, RID &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_state_shaders</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">RID</td>          <td class="paramname"><span class="paramname"><em>p_gaussian_shader</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -878,23 +814,6 @@ Static Protected Member Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="a4bda0f364df3c1fc57cecd933bf79117" name="a4bda0f364df3c1fc57cecd933bf79117"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a4bda0f364df3c1fc57cecd933bf79117">&#9670;&#160;</a></span>initialize_renderer_state_shaders()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">void InteractiveStateManager::initialize_renderer_state_shaders </td>
-          <td>(</td>
-          <td class="paramtype"><a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *</td>          <td class="paramname"><span class="paramname"><em>p_renderer</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="ab52531aa751d6b424a1fa502a1a38632" name="ab52531aa751d6b424a1fa502a1a38632"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ab52531aa751d6b424a1fa502a1a38632">&#9670;&#160;</a></span>is_highlight_enabled()</h2>
 
@@ -1013,37 +932,6 @@ Static Protected Member Functions</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-
-</div>
-</div>
-<a id="af2b03ef140f5b58d5ab4bdd0aa5a32f1" name="af2b03ef140f5b58d5ab4bdd0aa5a32f1"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af2b03ef140f5b58d5ab4bdd0aa5a32f1">&#9670;&#160;</a></span>pick()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname"><a class="el" href="structPickResult.html">PickResult</a> InteractiveStateManager::pick </td>
-          <td>(</td>
-          <td class="paramtype">const <a class="el" href="structPickParams.html">PickParams</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_params</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">RID</td>          <td class="paramname"><span class="paramname"><em>p_depth_texture</em></span>&#160;)</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel override">override</span><span class="mlabel virtual">virtual</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p>Implements <a class="el" href="classIInteractiveStateManager.html#a2c6732deada6a25c4c360891b7e3db20">IInteractiveStateManager</a>.</p>
 
 </div>
 </div>

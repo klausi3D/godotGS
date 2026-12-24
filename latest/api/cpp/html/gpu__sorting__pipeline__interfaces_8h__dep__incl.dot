@@ -147,10 +147,9 @@ digraph "gpu_sorting_pipeline_interfaces.h"
   Node52 -> Node18 [id="edge91_Node000052_Node000018",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node52 -> Node32 [id="edge92_Node000052_Node000032",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node52 -> Node7 [id="edge93_Node000052_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node52 -> Node39 [id="edge94_Node000052_Node000039",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node52 -> Node8 [id="edge95_Node000052_Node000008",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node52 -> Node9 [id="edge96_Node000052_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node52 -> Node22 [id="edge97_Node000052_Node000022",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node52 -> Node23 [id="edge98_Node000052_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node52 -> Node24 [id="edge99_Node000052_Node000024",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node52 -> Node8 [id="edge94_Node000052_Node000008",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node52 -> Node9 [id="edge95_Node000052_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node52 -> Node22 [id="edge96_Node000052_Node000022",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node52 -> Node23 [id="edge97_Node000052_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node52 -> Node24 [id="edge98_Node000052_Node000024",dir="back",color="steelblue1",style="solid",tooltip=" "];
 }

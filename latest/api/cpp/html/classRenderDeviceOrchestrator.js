@@ -3,7 +3,7 @@ var classRenderDeviceOrchestrator =
     [ "EmitRuntimeDiagnosticsFn", "classRenderDeviceOrchestrator.html#a17b20915fcf2a425f7d3e2fcbedb7b86", null ],
     [ "RecordCrossDeviceOperationFn", "classRenderDeviceOrchestrator.html#a64b3e0c174168319569c4d828131379a", null ],
     [ "RecordRenderingErrorFn", "classRenderDeviceOrchestrator.html#a1c1ca5442d4a98cabc8c08b6b64d1000", null ],
-    [ "RenderDeviceOrchestrator", "classRenderDeviceOrchestrator.html#a009d108e3c931224f3c3421c6e11e0af", null ],
+    [ "RenderDeviceOrchestrator", "classRenderDeviceOrchestrator.html#ab108ba61607793ca1556e08722eae021", null ],
     [ "acquire_rendering_device", "classRenderDeviceOrchestrator.html#afa4ad42c68fc546fe766e1d3077f2f5f", null ],
     [ "acquire_submission_device_for", "classRenderDeviceOrchestrator.html#a30101be8cc40584ddf3b64dcb83beb6f", null ],
     [ "build_device_capability_report", "classRenderDeviceOrchestrator.html#abb88f8b095e16a70bcba613d33d3a115", null ],

@@ -1,7 +1,5 @@
 var interactive__state__interfaces_8h =
 [
-    [ "PickParams", "structPickParams.html", "structPickParams" ],
-    [ "PickResult", "structPickResult.html", "structPickResult" ],
     [ "SelectionState", "structSelectionState.html", "structSelectionState" ],
     [ "InteractiveUniformData", "structInteractiveUniformData.html", "structInteractiveUniformData" ],
     [ "IInteractiveStateManager", "classIInteractiveStateManager.html", "classIInteractiveStateManager" ],

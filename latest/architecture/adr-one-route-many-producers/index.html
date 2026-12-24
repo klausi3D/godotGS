@@ -6508,7 +6508,7 @@ objects + lights + shadows in one frame. <strong>Today no requirement is WORKS i
 <td>GR-05</td>
 <td>Picking/raycast against objects and the world</td>
 <td>MISSING</td>
-<td><code>InteractiveStateManager::pick()</code> returns an empty result (<code>interfaces/interactive_state_manager.cpp:169-178</code>); node AABB not bound (#1024)</td>
+<td>The unused stub <code>InteractiveStateManager::pick()</code>, which always returned an empty result, is deleted; rays go through <code>GaussianSplatSceneDirector.intersect_ray()</code>; node AABB not bound (#1024)</td>
 <td>F4</td>
 </tr>
 <tr>

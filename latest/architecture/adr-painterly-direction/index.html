@@ -5317,9 +5317,8 @@ world and the objects in it. Today the look has three problems.</p>
    <code>cached_noise_luts</code>, <code>cached_stroke_density_buffer</code>) but no pass binds them. The
    per-splat payload fields (palette ids, brush axes, painterly flags, stroke ages) are
    stored and saved, and a comment in <code>shaders/tile_binning.glsl</code> states that nothing in any
-   shader reads them. <code>shaders/includes/painterly_features.glsl</code> is included only by
-   <code>shaders/gaussian_splat.frag.glsl</code>, which no pipeline compiles; a test reads it as text
-   (I-04).</li>
+   shader reads them. <code>shaders/includes/painterly_features.glsl</code> was included only by
+   <code>shaders/gaussian_splat.frag.glsl</code>, which no pipeline used; both are deleted (I-04, #1064).</li>
 <li><strong>Its knobs do not do what they say.</strong> <code>painterly/temporal_blend</code> is passed to the
    renderer as a display gamma (I-05). The composite blend strength is the constant <code>1.0</code>
    in <code>PainterlyRenderer</code> (I-06). <code>PainterlyRenderer::populate_painterly_gbuffer()</code> is a
@@ -5486,7 +5485,7 @@ proposes one in its PR, and the owner decides there.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-04
+    Source updated: 2026-12-24
   </span>
 
     

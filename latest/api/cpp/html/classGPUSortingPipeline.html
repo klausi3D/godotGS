@@ -146,8 +146,6 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a33fa8b8253c3c9e9721923e02ece1e29" id="r_a33fa8b8253c3c9e9721923e02ece1e29"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a33fa8b8253c3c9e9721923e02ece1e29">ensure_depth_resources</a> (RenderingDevice *p_device) override</td></tr>
 <tr class="memitem:a97c6a0cd0bb685b16cf551bf18da19bd" id="r_a97c6a0cd0bb685b16cf551bf18da19bd"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a97c6a0cd0bb685b16cf551bf18da19bd">get_depth_compute_shader</a> () const override</td></tr>
 <tr class="memitem:a0e8e684c999d724dced4ab071e20171e" id="r_a0e8e684c999d724dced4ab071e20171e"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0e8e684c999d724dced4ab071e20171e">get_depth_compute_pipeline</a> () const override</td></tr>
-<tr class="memitem:a7c3dea3b3f949d21a420d8bb1230654a" id="r_a7c3dea3b3f949d21a420d8bb1230654a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7c3dea3b3f949d21a420d8bb1230654a">queue_depth_submission</a> (RenderingDevice *p_device, bool p_requires_wait) override</td></tr>
-<tr class="memitem:a4d4d1349eb22815b196615e393575d76" id="r_a4d4d1349eb22815b196615e393575d76"><td class="memItemLeft" align="right" valign="top">RenderingDevice *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4d4d1349eb22815b196615e393575d76">get_depth_submission_device</a> () const override</td></tr>
 <tr class="memitem:a2260be6779a47f21980d24767b3fc586" id="r_a2260be6779a47f21980d24767b3fc586"><td class="memItemLeft" align="right" valign="top">RenderingDevice *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2260be6779a47f21980d24767b3fc586">get_sort_resource_device</a> () const override</td></tr>
 <tr class="memitem:aab1be71113cf10cfb465be6bb49cb61f" id="r_aab1be71113cf10cfb465be6bb49cb61f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aab1be71113cf10cfb465be6bb49cb61f">sort_gaussians_gpu</a> (const Transform3D &amp;p_cam_transform, const <a class="el" href="structSortFrameContext.html">SortFrameContext</a> &amp;p_context)</td></tr>
 <tr class="memitem:a3d0ddd0bc86618b86294c67ff6f54c44" id="r_a3d0ddd0bc86618b86294c67ff6f54c44"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structSortOperationResult.html">SortOperationResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3d0ddd0bc86618b86294c67ff6f54c44">sort</a> (const <a class="el" href="structSortOperationParams.html">SortOperationParams</a> &amp;p_params) override</td></tr>
@@ -642,33 +640,6 @@ Static Protected Member Functions</h2></td></tr>
   </tr>
 </table>
 </div><div class="memdoc">
-
-</div>
-</div>
-<a id="a4d4d1349eb22815b196615e393575d76" name="a4d4d1349eb22815b196615e393575d76"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a4d4d1349eb22815b196615e393575d76">&#9670;&#160;</a></span>get_depth_submission_device()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">RenderingDevice * GPUSortingPipeline::get_depth_submission_device </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel override">override</span><span class="mlabel virtual">virtual</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p>Implements <a class="el" href="classIGPUSortingPipeline.html#ab46b292ad753f2a29dd109e7be426789">IGPUSortingPipeline</a>.</p>
 
 </div>
 </div>
@@ -1310,37 +1281,6 @@ Static Protected Member Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Implements <a class="el" href="classIGPUSortingPipeline.html#a3d728a1432684c18e0ed636c248c0a23">IGPUSortingPipeline</a>.</p>
-
-</div>
-</div>
-<a id="a7c3dea3b3f949d21a420d8bb1230654a" name="a7c3dea3b3f949d21a420d8bb1230654a"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a7c3dea3b3f949d21a420d8bb1230654a">&#9670;&#160;</a></span>queue_depth_submission()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">void GPUSortingPipeline::queue_depth_submission </td>
-          <td>(</td>
-          <td class="paramtype">RenderingDevice *</td>          <td class="paramname"><span class="paramname"><em>p_device</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_requires_wait</em></span>&#160;)</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel override">override</span><span class="mlabel virtual">virtual</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p>Implements <a class="el" href="classIGPUSortingPipeline.html#a7dd3c05f6ef86ab5381f5ac818ef31ec">IGPUSortingPipeline</a>.</p>
 
 </div>
 </div>

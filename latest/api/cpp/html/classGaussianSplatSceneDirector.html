@@ -160,7 +160,6 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:af9c19ad3c842873210461506a833cc36" id="r_af9c19ad3c842873210461506a833cc36"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af9c19ad3c842873210461506a833cc36">update_instance_lods_for_renderer</a> (const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer, const Vector3 &amp;p_camera_pos, const <a class="el" href="structLODConfig.html">LODConfig</a> &amp;p_lod_config, float p_hysteresis_zone)</td></tr>
 <tr class="memitem:a7d495e3467f2a35c479c1155b73c4c24" id="r_a7d495e3467f2a35c479c1155b73c4c24"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7d495e3467f2a35c479c1155b73c4c24">update_region_overrides</a> (ObjectID p_owner, const Ref&lt; <a class="el" href="classGSRegionOverrideState.html">GSRegionOverrideState</a> &gt; &amp;p_state)</td></tr>
 <tr class="memitem:a03424b91d2d3a5971404d9f8cac9c163" id="r_a03424b91d2d3a5971404d9f8cac9c163"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a03424b91d2d3a5971404d9f8cac9c163">collect_region_overrides</a> (const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer, LocalVector&lt; <a class="el" href="structGaussianSplatSceneDirector_1_1RegionOverrideSource.html">RegionOverrideSource</a> &gt; &amp;r_sources) const</td></tr>
-<tr class="memitem:a49bcdda8d418c0d4bbfefe3ce8579b10" id="r_a49bcdda8d418c0d4bbfefe3ce8579b10"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a49bcdda8d418c0d4bbfefe3ce8579b10">build_instance_buffer</a> (LocalVector&lt; <a class="el" href="structInstanceDataGPU.html">InstanceDataGPU</a> &gt; &amp;out) const</td></tr>
 <tr class="memitem:afa85ee76d825bf58c59e9b1ec98eed67" id="r_afa85ee76d825bf58c59e9b1ec98eed67"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afa85ee76d825bf58c59e9b1ec98eed67">build_instance_buffer_for_renderer</a> (const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer, LocalVector&lt; <a class="el" href="structInstanceDataGPU.html">InstanceDataGPU</a> &gt; &amp;out, bool p_shadow_casters_only=false, LocalVector&lt; uint64_t &gt; *r_submission_asset_ids=nullptr) const</td></tr>
 <tr class="memitem:adaac4ff4973dcd2469561ca0c169e916" id="r_adaac4ff4973dcd2469561ca0c169e916"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adaac4ff4973dcd2469561ca0c169e916">build_instance_grading_buffer_for_renderer</a> (const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer, LocalVector&lt; <a class="el" href="structInstanceGradingGPU.html">InstanceGradingGPU</a> &gt; &amp;out, bool p_shadow_casters_only=false) const</td></tr>
 <tr class="memitem:a1f05a3129894ed6d496a80ce8c6b70b3" id="r_a1f05a3129894ed6d496a80ce8c6b70b3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1f05a3129894ed6d496a80ce8c6b70b3">update_instance_color_grading</a> (ObjectID p_node_id, const Ref&lt; <a class="el" href="classColorGradingResource.html">ColorGradingResource</a> &gt; &amp;p_grading, bool p_force_refresh=false)</td></tr>
@@ -421,23 +420,6 @@ Static Protected Member Functions</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_empty_world_row</em></span><span class="paramdefsep"> = </span><span class="paramdefval">false</span>&#160;) const</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a49bcdda8d418c0d4bbfefe3ce8579b10" name="a49bcdda8d418c0d4bbfefe3ce8579b10"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a49bcdda8d418c0d4bbfefe3ce8579b10">&#9670;&#160;</a></span>build_instance_buffer()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">void GaussianSplatSceneDirector::build_instance_buffer </td>
-          <td>(</td>
-          <td class="paramtype">LocalVector&lt; <a class="el" href="structInstanceDataGPU.html">InstanceDataGPU</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>out</em></span></td><td>)</td>
-          <td> const</td>
         </tr>
       </table>
 </div><div class="memdoc">

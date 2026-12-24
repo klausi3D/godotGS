@@ -95,7 +95,6 @@ var searchData=
   ['from_5fframe_5ftransform_92',['from_frame_transform',['../structgs__world__frame_1_1PrecisePlacement.html#aa75ca2d5711534cf26f67dabf90ca2b6',1,'gs_world_frame::PrecisePlacement']]],
   ['from_5fproject_5fsettings_93',['from_project_settings',['../structGPUSorterFactory_1_1AutoThresholds.html#a53938b0fe2542208bdc66a945b1c1f7b',1,'GPUSorterFactory::AutoThresholds']]],
   ['from_5fsettings_94',['from_settings',['../structSortKeyConfig.html#afe1ef7fc2068de8de52027dc696b52eb',1,'SortKeyConfig']]],
-  ['from_5fstring_95',['from_string',['../structAssetID.html#a5d4bce3183591a5a3cf019f24cd6e34d',1,'AssetID']]],
-  ['from_5ftree_5fcell_5fcenter_96',['from_tree_cell_center',['../structgs__world__frame_1_1PreciseCoord.html#a376ee7b751bfa0a170ba05d4d6473252',1,'gs_world_frame::PreciseCoord']]],
-  ['fti_5fupdate_5fservers_5fxform_97',['fti_update_servers_xform',['../classGaussianSplatNode3D.html#a57f03377f9dd66c42c4063839f1d141f',1,'GaussianSplatNode3D::fti_update_servers_xform()'],['../classGaussianSplatWorld3D.html#a06d305ad94444342111c00528fccda0f',1,'GaussianSplatWorld3D::fti_update_servers_xform()'],['../classSphereEffector3D.html#ad06bbe1b3c074a0906aafef5c52ac7f7',1,'SphereEffector3D::fti_update_servers_xform()']]]
+  ['from_5ftree_5fcell_5fcenter_95',['from_tree_cell_center',['../structgs__world__frame_1_1PreciseCoord.html#a376ee7b751bfa0a170ba05d4d6473252',1,'gs_world_frame::PreciseCoord']]],
+  ['fti_5fupdate_5fservers_5fxform_96',['fti_update_servers_xform',['../classGaussianSplatNode3D.html#a57f03377f9dd66c42c4063839f1d141f',1,'GaussianSplatNode3D::fti_update_servers_xform()'],['../classGaussianSplatWorld3D.html#a06d305ad94444342111c00528fccda0f',1,'GaussianSplatWorld3D::fti_update_servers_xform()'],['../classSphereEffector3D.html#ad06bbe1b3c074a0906aafef5c52ac7f7',1,'SphereEffector3D::fti_update_servers_xform()']]]
 ];

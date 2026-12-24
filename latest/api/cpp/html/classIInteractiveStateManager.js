@@ -17,7 +17,6 @@ var classIInteractiveStateManager =
     [ "initialize", "classIInteractiveStateManager.html#a93ba354e12ad8db40fef419689dc9be2", null ],
     [ "is_initialized", "classIInteractiveStateManager.html#abbfaaded87d3e81dd43b906542f363cd", null ],
     [ "is_selected", "classIInteractiveStateManager.html#a276dfecba49b5aa8f28d2dccb7930179", null ],
-    [ "pick", "classIInteractiveStateManager.html#a2c6732deada6a25c4c360891b7e3db20", null ],
     [ "remove_from_selection", "classIInteractiveStateManager.html#a482ce083a3363d54e0211a16e5a0f443", null ],
     [ "restore_state", "classIInteractiveStateManager.html#a3724f6157b2309855f67a0cefb5249b5", null ],
     [ "set_disabled_color", "classIInteractiveStateManager.html#a40eca8be46e2683d383ea6cbd0a8355f", null ],

@@ -1,6 +1,5 @@
 var classGaussianSplatRenderer =
 [
-    [ "PipelineState", "structGaussianSplatRenderer_1_1PipelineState.html", "structGaussianSplatRenderer_1_1PipelineState" ],
     [ "RuntimeFidelityPolicy", "structGaussianSplatRenderer_1_1RuntimeFidelityPolicy.html", "structGaussianSplatRenderer_1_1RuntimeFidelityPolicy" ],
     [ "FrameBackendPlan", "structGaussianSplatRenderer_1_1FrameBackendPlan.html", "structGaussianSplatRenderer_1_1FrameBackendPlan" ],
     [ "ShadowRenderResult", "structGaussianSplatRenderer_1_1ShadowRenderResult.html", "structGaussianSplatRenderer_1_1ShadowRenderResult" ],
@@ -136,7 +135,6 @@ var classGaussianSplatRenderer =
     [ "_get_viewport_color_target", "classGaussianSplatRenderer.html#a2d401c45d205d6f3eb7acbe55a6d1bb0", null ],
     [ "_hlod_shadow_route_refusal", "classGaussianSplatRenderer.html#aeb4770387dfc3c7acfddbbb18d5e63d8", null ],
     [ "_initialize_on_render_thread", "classGaussianSplatRenderer.html#a77d4380d66219d89f8d455a1b0c166cb", null ],
-    [ "_initialize_shaders", "classGaussianSplatRenderer.html#a4cc382fb35b292e620238d37107011e3", null ],
     [ "_invalidate_static_chunk_caches", "classGaussianSplatRenderer.html#a62f331dae488418b740cdd6eadcf3c36", null ],
     [ "_is_hlod_shadow_route_owner", "classGaussianSplatRenderer.html#a2f7e837139f62f301c4adc6287289a85", null ],
     [ "_mark_streaming_route_policy_dirty", "classGaussianSplatRenderer.html#a1b1d84f4e1acc08b67301efbc346ea7d", null ],
@@ -317,8 +315,6 @@ var classGaussianSplatRenderer =
     [ "get_performance_settings", "classGaussianSplatRenderer.html#aa34993f25dbb39de53e6ec5f9ccb81ab", null ],
     [ "get_performance_state", "classGaussianSplatRenderer.html#a02d9029a88272cad26df6b347daeb9ef", null ],
     [ "get_performance_state", "classGaussianSplatRenderer.html#a46ad74d0f77bac835e004d66887beadd", null ],
-    [ "get_pipeline_state", "classGaussianSplatRenderer.html#a5243c5e3eaf20a26c734e816ed911390", null ],
-    [ "get_pipeline_state", "classGaussianSplatRenderer.html#a48b14f152c012439bff8e79f1e6da49a", null ],
     [ "get_pipeline_trace_json", "classGaussianSplatRenderer.html#aba336fc5fbd2bb99c3c78532ce56ffff", null ],
     [ "get_pipeline_trace_snapshot", "classGaussianSplatRenderer.html#a9ea5c53a32588246ee91d9de4007b7a2", null ],
     [ "get_quality_preset", "classGaussianSplatRenderer.html#af8ee26564fa5b7e694db315ef8b00330", null ],

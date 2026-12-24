@@ -109,7 +109,6 @@ Collaboration diagram for GaussianSplatRenderer:</div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
-<tr class="memitem:PipelineState" id="r_PipelineState"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatRenderer_1_1PipelineState.html">PipelineState</a></td></tr>
 <tr class="memitem:RuntimeFidelityPolicy" id="r_RuntimeFidelityPolicy"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatRenderer_1_1RuntimeFidelityPolicy.html">RuntimeFidelityPolicy</a></td></tr>
 <tr class="memitem:FrameBackendPlan" id="r_FrameBackendPlan"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatRenderer_1_1FrameBackendPlan.html">FrameBackendPlan</a></td></tr>
 <tr class="memitem:ShadowRenderResult" id="r_ShadowRenderResult"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatRenderer_1_1ShadowRenderResult.html">ShadowRenderResult</a></td></tr>
@@ -223,7 +222,6 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a242b354a3792fefa3f900b9f4a6f8ddd" id="r_a242b354a3792fefa3f900b9f4a6f8ddd"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a242b354a3792fefa3f900b9f4a6f8ddd">_try_reuse_instance_sort_cache</a> (const Transform3D &amp;p_world_to_camera_transform, uint64_t p_content_generation, uint32_t p_max_visible_splats, uint32_t p_visible_chunk_count, uint32_t &amp;r_sorted_count)</td></tr>
 <tr class="memitem:a129494231f78f314a0163bd42f28af05" id="r_a129494231f78f314a0163bd42f28af05"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a129494231f78f314a0163bd42f28af05">_update_instance_sort_cache</a> (const Transform3D &amp;p_world_to_camera_transform, uint64_t p_content_generation, uint32_t p_max_visible_splats, uint32_t p_visible_chunk_count, uint32_t p_sorted_count)</td></tr>
 <tr class="memitem:a4d174f2d88416d3638ae7b14d8609ba0" id="r_a4d174f2d88416d3638ae7b14d8609ba0"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4d174f2d88416d3638ae7b14d8609ba0">_update_gpu_buffers_with_real_data</a> ()</td></tr>
-<tr class="memitem:a4cc382fb35b292e620238d37107011e3" id="r_a4cc382fb35b292e620238d37107011e3"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4cc382fb35b292e620238d37107011e3">_initialize_shaders</a> ()</td></tr>
 <tr class="memitem:ac3f1b9a50fbc8da8e858e4b92f1c2e6d" id="r_ac3f1b9a50fbc8da8e858e4b92f1c2e6d"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac3f1b9a50fbc8da8e858e4b92f1c2e6d">_create_gpu_resources_safe</a> ()</td></tr>
 <tr class="memitem:ab04514c64b5e259c45b418b2235ea03d" id="r_ab04514c64b5e259c45b418b2235ea03d"><td class="memItemLeft" align="right" valign="top">RenderingDevice *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab04514c64b5e259c45b418b2235ea03d">_get_submission_device</a> ()</td></tr>
 <tr class="memitem:acc490fbefc47289964016ffd33489ad9" id="r_acc490fbefc47289964016ffd33489ad9"><td class="memItemLeft" align="right" valign="top">RenderingDevice *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acc490fbefc47289964016ffd33489ad9">_peek_submission_device</a> () const</td></tr>
@@ -652,8 +650,6 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:a36fb0998d7e5daa2bb086730df5ecd5b" id="r_a36fb0998d7e5daa2bb086730df5ecd5b"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="#ad801730a70db42af2115a33da7309193">HlodEditFrame</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a36fb0998d7e5daa2bb086730df5ecd5b">decide_hlod_edit_frame</a> (bool p_committed_here, bool p_blanks_frame, int p_hlod_result, bool p_has_other_instances)</td></tr>
 <tr class="memitem:a846699697d940e358bad0fb5cef4735a" id="r_a846699697d940e358bad0fb5cef4735a"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#ac6c1541c17e6ef15451ae8fcb1352c24">SceneState</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a846699697d940e358bad0fb5cef4735a">get_scene_state</a> ()</td></tr>
 <tr class="memitem:a4191a69c5a12bb09701d63906e29ae36" id="r_a4191a69c5a12bb09701d63906e29ae36"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="#ac6c1541c17e6ef15451ae8fcb1352c24">SceneState</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4191a69c5a12bb09701d63906e29ae36">get_scene_state</a> () const</td></tr>
-<tr class="memitem:a5243c5e3eaf20a26c734e816ed911390" id="r_a5243c5e3eaf20a26c734e816ed911390"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatRenderer_1_1PipelineState.html">PipelineState</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5243c5e3eaf20a26c734e816ed911390">get_pipeline_state</a> ()</td></tr>
-<tr class="memitem:a48b14f152c012439bff8e79f1e6da49a" id="r_a48b14f152c012439bff8e79f1e6da49a"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="structGaussianSplatRenderer_1_1PipelineState.html">PipelineState</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a48b14f152c012439bff8e79f1e6da49a">get_pipeline_state</a> () const</td></tr>
 <tr class="memitem:ab230956eafbe081af473aaa685789ea5" id="r_ab230956eafbe081af473aaa685789ea5"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a4a6f606a3ca5d28cd7d8b151da987b52">PerformanceSettings</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab230956eafbe081af473aaa685789ea5">get_performance_settings</a> ()</td></tr>
 <tr class="memitem:aa34993f25dbb39de53e6ec5f9ccb81ab" id="r_aa34993f25dbb39de53e6ec5f9ccb81ab"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="#a4a6f606a3ca5d28cd7d8b151da987b52">PerformanceSettings</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa34993f25dbb39de53e6ec5f9ccb81ab">get_performance_settings</a> () const</td></tr>
 <tr class="memitem:a62b24946c7bf46118515666e55092ad2" id="r_a62b24946c7bf46118515666e55092ad2"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#af027285ca44a23b6da07a1ba18e803fc">FrameState</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a62b24946c7bf46118515666e55092ad2">get_frame_state</a> ()</td></tr>
@@ -2421,23 +2417,6 @@ Usage</h2>
           <td class="memname">void GaussianSplatRenderer::_initialize_on_render_thread </td>
           <td>(</td>
           <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_request_id</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a4cc382fb35b292e620238d37107011e3" name="a4cc382fb35b292e620238d37107011e3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a4cc382fb35b292e620238d37107011e3">&#9670;&#160;</a></span>_initialize_shaders()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">void GaussianSplatRenderer::_initialize_shaders </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
@@ -7147,40 +7126,6 @@ Usage</h2>
 <span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
   </tr>
 </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a5243c5e3eaf20a26c734e816ed911390" name="a5243c5e3eaf20a26c734e816ed911390"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a5243c5e3eaf20a26c734e816ed911390">&#9670;&#160;</a></span>get_pipeline_state() <span class="overload">[1/2]</span></h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname"><a class="el" href="structGaussianSplatRenderer_1_1PipelineState.html">GaussianSplatRenderer::PipelineState</a> &amp; GaussianSplatRenderer::get_pipeline_state </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a48b14f152c012439bff8e79f1e6da49a" name="a48b14f152c012439bff8e79f1e6da49a"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a48b14f152c012439bff8e79f1e6da49a">&#9670;&#160;</a></span>get_pipeline_state() <span class="overload">[2/2]</span></h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">const <a class="el" href="structGaussianSplatRenderer_1_1PipelineState.html">GaussianSplatRenderer::PipelineState</a> &amp; GaussianSplatRenderer::get_pipeline_state </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
 </div><div class="memdoc">
 
 </div>

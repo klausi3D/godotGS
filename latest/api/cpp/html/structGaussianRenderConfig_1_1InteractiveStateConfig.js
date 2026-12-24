@@ -7,6 +7,5 @@ var structGaussianRenderConfig_1_1InteractiveStateConfig =
     [ "outline_enabled", "structGaussianRenderConfig_1_1InteractiveStateConfig.html#a4476089042537db0da3651b955b429b3", null ],
     [ "outline_width", "structGaussianRenderConfig_1_1InteractiveStateConfig.html#a7e1257fd4c303bc215e6a999e64539e2", null ],
     [ "state_dirty", "structGaussianRenderConfig_1_1InteractiveStateConfig.html#aa2fc6248f8cbf7cdfe54d374a36e8f04", null ],
-    [ "state_shaders", "structGaussianRenderConfig_1_1InteractiveStateConfig.html#ac3638741e956b5f2f07b9fc75eb70420", null ],
     [ "uniform_data", "structGaussianRenderConfig_1_1InteractiveStateConfig.html#a16e4cc85322565b95ddeb714e0b91cea", null ]
 ];

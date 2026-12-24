@@ -1,7 +1,6 @@
 var dir_a7c5dc539e8692fa7c626776bf229a86 =
 [
     [ "animation", "dir_0988d10b4b76efdbc3cd9bebbb3508c5.html", "dir_0988d10b4b76efdbc3cd9bebbb3508c5" ],
-    [ "asset_management", "dir_51a58d5468e93a595efea5e802abd960.html", "dir_51a58d5468e93a595efea5e802abd960" ],
     [ "compute", "dir_a437f4f64208671e0c055d90ab2f4531.html", "dir_a437f4f64208671e0c055d90ab2f4531" ],
     [ "core", "dir_d02d02ccfbf78243378b2aff5a58b373.html", "dir_d02d02ccfbf78243378b2aff5a58b373" ],
     [ "editor", "dir_7aa7c61caa85f7058a40ac01c9d9de7c.html", "dir_7aa7c61caa85f7058a40ac01c9d9de7c" ],

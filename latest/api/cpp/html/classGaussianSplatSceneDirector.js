@@ -38,7 +38,6 @@ var classGaussianSplatSceneDirector =
     [ "~GaussianSplatSceneDirector", "classGaussianSplatSceneDirector.html#a43e4feec64de8e9131d47da3f2456dcf", null ],
     [ "add_world_origin_hook", "classGaussianSplatSceneDirector.html#a4b4e7a8b2d39d3069d32091f1c749734", null ],
     [ "build_hlod_instance_rows_for_renderer", "classGaussianSplatSceneDirector.html#a1b25531b65b6f9c9ac44564508acf6a3", null ],
-    [ "build_instance_buffer", "classGaussianSplatSceneDirector.html#a49bcdda8d418c0d4bbfefe3ce8579b10", null ],
     [ "build_instance_buffer_for_renderer", "classGaussianSplatSceneDirector.html#afa85ee76d825bf58c59e9b1ec98eed67", null ],
     [ "build_instance_grading_buffer_for_renderer", "classGaussianSplatSceneDirector.html#adaac4ff4973dcd2469561ca0c169e916", null ],
     [ "build_sphere_effector_payload_for_renderer", "classGaussianSplatSceneDirector.html#addfc6f16fb986248aad64cc4cc6615a1", null ],
