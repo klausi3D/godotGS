@@ -1,5 +1,10 @@
 var NAVTREEINDEX39 =
 {
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a6bf894037f403890e0c53514c37e67a5":[0,0,4,2,0,6],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a6bf894037f403890e0c53514c37e67a5":[1,0,3,2,0,6],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a6e3f195047174f25689c5c617b7cd808":[0,0,4,2,0,43],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a6e3f195047174f25689c5c617b7cd808":[1,0,3,2,0,43],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a7aa09411450fc0b936df5ddda95aa2e1":[0,0,4,2,0,9],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a7aa09411450fc0b936df5ddda95aa2e1":[1,0,3,2,0,9],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a7cfd094d3395c4efba7e39999f231bc1":[0,0,4,2,0,33],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a7cfd094d3395c4efba7e39999f231bc1":[1,0,3,2,0,33],
@@ -244,10 +249,5 @@ var NAVTREEINDEX39 =
 "structGaussianRenderFrame_1_1DiagnosticsState.html#ac945391523218fc0a29c6cc9be966ff1":[0,0,5,5,21],
 "structGaussianRenderFrame_1_1DiagnosticsState.html#ac945391523218fc0a29c6cc9be966ff1":[1,0,4,5,21],
 "structGaussianRenderFrame_1_1DiagnosticsState.html#ae4ea541946c9533eb03a756a3e6583eb":[0,0,5,5,18],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#ae4ea541946c9533eb03a756a3e6583eb":[1,0,4,5,18],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#ae6908ad575c8310c4008b02ce6a0b3db":[0,0,5,5,24],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#ae6908ad575c8310c4008b02ce6a0b3db":[1,0,4,5,24],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#aee2ee702323dcb40ea080d8e19545079":[0,0,5,5,1],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#aee2ee702323dcb40ea080d8e19545079":[1,0,4,5,1],
-"structGaussianRenderFrame_1_1ErrorRecoveryStateMachine.html":[0,0,5,4]
+"structGaussianRenderFrame_1_1DiagnosticsState.html#ae4ea541946c9533eb03a756a3e6583eb":[1,0,4,5,18]
 };

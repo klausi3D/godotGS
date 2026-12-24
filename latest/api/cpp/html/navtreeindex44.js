@@ -1,5 +1,10 @@
 var NAVTREEINDEX44 =
 {
+"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a474d56595a71bc81f9daeaa77c10ba32":[1,0,129,1,24],
+"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a4db9e7a1b07c57506cc907bc0de589aa":[1,0,129,1,10],
+"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a5e1a433b9199d3fe5734a5af1f827907":[1,0,129,1,15],
+"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a61d01d51542faf831071d6d611fddbc6":[1,0,129,1,23],
+"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a670094a73109c9eca0d918e8f8857ec4":[1,0,129,1,14],
 "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a6bfc3b3db14924b0bf002facffce0465":[1,0,129,1,13],
 "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a6ccdadab9b370e3bde7ec41daa3650e1":[1,0,129,1,21],
 "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a78fc1a6165a8f9e5209b8b7b77df3903":[1,0,129,1,9],
@@ -244,10 +249,5 @@ var NAVTREEINDEX44 =
 "structGaussianSplatSceneDirector_1_1InstanceRecord.html#aab43741f9b741e3ecf8e48b771073de6":[1,0,140,8,16],
 "structGaussianSplatSceneDirector_1_1InstanceRecord.html#ab24d77fa25bcafc19dc6050ecfe4b7e3":[1,0,140,8,26],
 "structGaussianSplatSceneDirector_1_1InstanceRecord.html#ab5b68141d8275ddb6de30bf97ec6e460":[1,0,140,8,3],
-"structGaussianSplatSceneDirector_1_1InstanceRecord.html#ab641d759e3b37adc6203f95dbfa527c1":[1,0,140,8,9],
-"structGaussianSplatSceneDirector_1_1InstanceRecord.html#abc12cdfc8dcad504a3afac03f26c3fea":[1,0,140,8,21],
-"structGaussianSplatSceneDirector_1_1InstanceRecord.html#ac1ab1b46e73612a28fa1751fdd242eec":[1,0,140,8,24],
-"structGaussianSplatSceneDirector_1_1InstanceRecord.html#ac1e12b9823104543bbd41fa1e4be6eed":[1,0,140,8,2],
-"structGaussianSplatSceneDirector_1_1InstanceRecord.html#ac35de490fd7dc1ed76e9c8064c7a0fd7":[1,0,140,8,14],
-"structGaussianSplatSceneDirector_1_1InstanceRecord.html#ad804c2c35bb8c7a7dc9c8b5a38b8f652":[1,0,140,8,7]
+"structGaussianSplatSceneDirector_1_1InstanceRecord.html#ab641d759e3b37adc6203f95dbfa527c1":[1,0,140,8,9]
 };

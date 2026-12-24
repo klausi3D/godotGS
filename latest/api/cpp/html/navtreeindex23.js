@@ -1,5 +1,6 @@
 var NAVTREEINDEX23 =
 {
+"gaussian__splat__world__frame_8h_source.html":[2,0,0,0,3,63],
 "gaussian__splat__world__generator_8cpp.html":[2,0,0,0,6,8],
 "gaussian__splat__world__generator_8h.html":[2,0,0,0,6,9],
 "gaussian__splat__world__generator_8h_source.html":[2,0,0,0,6,9],
@@ -248,6 +249,5 @@ var NAVTREEINDEX23 =
 "gs__upload__sizing_8h_source.html":[2,0,0,0,3,73],
 "gs__vector__alloc_8h.html":[2,0,0,0,3,74],
 "gs__vector__alloc_8h.html#a9c0e37e188716357d5e621ce104991a9":[2,0,0,0,3,74,0],
-"gs__vector__alloc_8h_source.html":[2,0,0,0,3,74],
-"gs__wind__bounds_8h.html":[2,0,0,0,12,29]
+"gs__vector__alloc_8h_source.html":[2,0,0,0,3,74]
 };

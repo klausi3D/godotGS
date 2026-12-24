@@ -417,87 +417,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:a884862f02a5efc8eb39d041d5d041f52"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the painterly material for stylized rendering.  <br /></td></tr>
 <tr class="memitem:afee438c3fc17fa6315a21286552ca4d9" id="r_afee438c3fc17fa6315a21286552ca4d9"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classPainterlyMaterial.html">PainterlyMaterial</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afee438c3fc17fa6315a21286552ca4d9">get_painterly_material</a> () const</td></tr>
 <tr class="memdesc:afee438c3fc17fa6315a21286552ca4d9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the current painterly material.  <br /></td></tr>
-<tr id="pub-methods-3" class="groupHeader"><td colspan="2"><div class="groupHeader">LOD and Culling</div></td></tr>
-<tr class="memitem:a8bcaef3247f29977712a5b6aa5178af0" id="r_a8bcaef3247f29977712a5b6aa5178af0"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8bcaef3247f29977712a5b6aa5178af0">set_lod_enabled</a> (bool p_enabled) override</td></tr>
-<tr class="memdesc:a8bcaef3247f29977712a5b6aa5178af0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Enables or disables level-of-detail culling.  <br /></td></tr>
-<tr class="memitem:a9e5817c5cd492a9699a2427dad547170" id="r_a9e5817c5cd492a9699a2427dad547170"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9e5817c5cd492a9699a2427dad547170">get_lod_enabled</a> () const override</td></tr>
-<tr class="memdesc:a9e5817c5cd492a9699a2427dad547170"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if LOD culling is enabled.  <br /></td></tr>
-<tr class="memitem:a2c0e4e5f1e39a3fcd2a3e0be1c89e0cd" id="r_a2c0e4e5f1e39a3fcd2a3e0be1c89e0cd"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2c0e4e5f1e39a3fcd2a3e0be1c89e0cd">set_lod_bias</a> (float p_bias) override</td></tr>
-<tr class="memdesc:a2c0e4e5f1e39a3fcd2a3e0be1c89e0cd"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets LOD bias (higher values keep more detail at distance).  <br /></td></tr>
-<tr class="memitem:ad4178c8afca2142df8a09b730a6ee702" id="r_ad4178c8afca2142df8a09b730a6ee702"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad4178c8afca2142df8a09b730a6ee702">get_lod_bias</a> () const override</td></tr>
-<tr class="memitem:a2457878a7a97cc61c7e6fa345750d911" id="r_a2457878a7a97cc61c7e6fa345750d911"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2457878a7a97cc61c7e6fa345750d911">set_lod_min_screen_size</a> (float p_pixels)</td></tr>
-<tr class="memdesc:a2457878a7a97cc61c7e6fa345750d911"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets minimum screen-space size in pixels before a splat is culled.  <br /></td></tr>
-<tr class="memitem:ad2777d99a4208e9fa44b7c10fca276ed" id="r_ad2777d99a4208e9fa44b7c10fca276ed"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad2777d99a4208e9fa44b7c10fca276ed">get_lod_min_screen_size</a> () const</td></tr>
-<tr class="memitem:a6e12c91bb65fb9ef196b482daa28993a" id="r_a6e12c91bb65fb9ef196b482daa28993a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6e12c91bb65fb9ef196b482daa28993a">set_lod_max_distance</a> (float p_distance) override</td></tr>
-<tr class="memdesc:a6e12c91bb65fb9ef196b482daa28993a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets maximum render distance for splats.  <br /></td></tr>
-<tr class="memitem:a2f225fb02ab98be250c1ea8ebb7f8391" id="r_a2f225fb02ab98be250c1ea8ebb7f8391"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2f225fb02ab98be250c1ea8ebb7f8391">get_lod_max_distance</a> () const override</td></tr>
-<tr class="memitem:a1aaf1a9b2238a4d6e3574a88480fbbd7" id="r_a1aaf1a9b2238a4d6e3574a88480fbbd7"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1aaf1a9b2238a4d6e3574a88480fbbd7">get_streaming_load_distance_limit</a> () const</td></tr>
-<tr class="memdesc:a1aaf1a9b2238a4d6e3574a88480fbbd7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Distance beyond which no splat is drawn (LOD max distance / LOD bias), or 0 when unbounded.  <br /></td></tr>
-<tr class="memitem:ac9f6826254d50a495b7b9e42a1db0e0d" id="r_ac9f6826254d50a495b7b9e42a1db0e0d"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac9f6826254d50a495b7b9e42a1db0e0d">refresh_streaming_load_distance_limit</a> ()</td></tr>
-<tr class="memdesc:ac9f6826254d50a495b7b9e42a1db0e0d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Re-reads the culler's LOD settings (as the sort pass does each frame) and returns the resulting load distance limit, so streaming and the draw pass use the same value this frame.  <br /></td></tr>
-<tr class="memitem:a1b66813136cc32b41363616731ccaaa9" id="r_a1b66813136cc32b41363616731ccaaa9"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1b66813136cc32b41363616731ccaaa9">test_clear_lod_max_distance_override</a> ()</td></tr>
-<tr class="memdesc:a1b66813136cc32b41363616731ccaaa9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Test hook: follow the project/tier LOD max distance instead of a per-renderer override.  <br /></td></tr>
-<tr class="memitem:ad072f9643c73a4f9fd126c67be7a0d1e" id="r_ad072f9643c73a4f9fd126c67be7a0d1e"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad072f9643c73a4f9fd126c67be7a0d1e">set_importance_cull_threshold</a> (float p_threshold)</td></tr>
-<tr class="memdesc:ad072f9643c73a4f9fd126c67be7a0d1e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the importance threshold for splat culling.  <br /></td></tr>
-<tr class="memitem:a627d7968e28dfa084f6eafe76c25ff79" id="r_a627d7968e28dfa084f6eafe76c25ff79"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a627d7968e28dfa084f6eafe76c25ff79">get_importance_cull_threshold</a> () const</td></tr>
-<tr class="memdesc:a627d7968e28dfa084f6eafe76c25ff79"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the importance cull threshold.  <br /></td></tr>
-<tr class="memitem:af0deffff2903bc534ea1f772b7319458" id="r_af0deffff2903bc534ea1f772b7319458"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af0deffff2903bc534ea1f772b7319458">set_cull_radius_multiplier</a> (float p_multiplier)</td></tr>
-<tr class="memdesc:af0deffff2903bc534ea1f772b7319458"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the radius multiplier for frustum culling bounds.  <br /></td></tr>
-<tr class="memitem:a3ed4bad4389ffd4aa0f522700711d69b" id="r_a3ed4bad4389ffd4aa0f522700711d69b"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3ed4bad4389ffd4aa0f522700711d69b">get_cull_radius_multiplier</a> () const</td></tr>
-<tr class="memdesc:a3ed4bad4389ffd4aa0f522700711d69b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the cull radius multiplier.  <br /></td></tr>
-<tr class="memitem:ae8b0ee726d7e9f3957b3908a1fb21485" id="r_ae8b0ee726d7e9f3957b3908a1fb21485"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae8b0ee726d7e9f3957b3908a1fb21485">set_cull_frustum_plane_slack</a> (float p_slack)</td></tr>
-<tr class="memdesc:ae8b0ee726d7e9f3957b3908a1fb21485"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets extra slack distance for frustum plane culling.  <br /></td></tr>
-<tr class="memitem:a92b5adcbaa088064257fa8c1f3dbc9b6" id="r_a92b5adcbaa088064257fa8c1f3dbc9b6"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a92b5adcbaa088064257fa8c1f3dbc9b6">get_cull_frustum_plane_slack</a> () const</td></tr>
-<tr class="memdesc:a92b5adcbaa088064257fa8c1f3dbc9b6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the frustum plane slack distance.  <br /></td></tr>
-<tr class="memitem:a3a5fb862067dc9a4a9993c6324289285" id="r_a3a5fb862067dc9a4a9993c6324289285"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3a5fb862067dc9a4a9993c6324289285">set_cull_near_tolerance</a> (float p_tolerance)</td></tr>
-<tr class="memdesc:a3a5fb862067dc9a4a9993c6324289285"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the near plane tolerance for depth culling.  <br /></td></tr>
-<tr class="memitem:a221c045171faa5526b6209d9c93e572f" id="r_a221c045171faa5526b6209d9c93e572f"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a221c045171faa5526b6209d9c93e572f">get_cull_near_tolerance</a> () const</td></tr>
-<tr class="memdesc:a221c045171faa5526b6209d9c93e572f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the near plane tolerance.  <br /></td></tr>
-<tr class="memitem:aed544a41d30ec9f2bdebf7d02fe51e57" id="r_aed544a41d30ec9f2bdebf7d02fe51e57"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aed544a41d30ec9f2bdebf7d02fe51e57">set_cull_far_tolerance</a> (float p_tolerance)</td></tr>
-<tr class="memdesc:aed544a41d30ec9f2bdebf7d02fe51e57"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the far plane tolerance for depth culling.  <br /></td></tr>
-<tr class="memitem:ae3e52758eb17042ef44254051d043e9e" id="r_ae3e52758eb17042ef44254051d043e9e"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae3e52758eb17042ef44254051d043e9e">update_depth_range</a> (float p_near, float p_far)</td></tr>
-<tr class="memdesc:ae3e52758eb17042ef44254051d043e9e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Updates the near/far depth range for culling.  <br /></td></tr>
-<tr class="memitem:a1e77ced399b0200ac2133825816cbfed" id="r_a1e77ced399b0200ac2133825816cbfed"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1e77ced399b0200ac2133825816cbfed">get_cull_far_tolerance</a> () const</td></tr>
-<tr class="memitem:a44dd19cfefe017f3eaa7d84db77f24d0" id="r_a44dd19cfefe017f3eaa7d84db77f24d0"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a44dd19cfefe017f3eaa7d84db77f24d0">set_tiny_splat_screen_radius</a> (float p_pixels)</td></tr>
-<tr class="memdesc:a44dd19cfefe017f3eaa7d84db77f24d0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the minimum screen-space radius for tiny splat culling.  <br /></td></tr>
-<tr class="memitem:ae8c622ad31593323f23cc0efbbb47d17" id="r_ae8c622ad31593323f23cc0efbbb47d17"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae8c622ad31593323f23cc0efbbb47d17">get_tiny_splat_screen_radius</a> () const</td></tr>
-<tr class="memdesc:ae8c622ad31593323f23cc0efbbb47d17"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the tiny splat screen radius threshold.  <br /></td></tr>
-<tr class="memitem:a599859d5857010b6a57d24ff441b96f6" id="r_a599859d5857010b6a57d24ff441b96f6"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a599859d5857010b6a57d24ff441b96f6">set_opacity_aware_culling</a> (bool p_enabled)</td></tr>
-<tr class="memdesc:a599859d5857010b6a57d24ff441b96f6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Enables or disables opacity-aware bounding (FlashGS optimization).  <br /></td></tr>
-<tr class="memitem:a1533a0d96691825afbae4591eeb601f3" id="r_a1533a0d96691825afbae4591eeb601f3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1533a0d96691825afbae4591eeb601f3">is_opacity_aware_culling</a> () const</td></tr>
-<tr class="memdesc:a1533a0d96691825afbae4591eeb601f3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if opacity-aware culling is enabled.  <br /></td></tr>
-<tr class="memitem:a0bc7a9ef231879db30a4fdd9c9cf9d6c" id="r_a0bc7a9ef231879db30a4fdd9c9cf9d6c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0bc7a9ef231879db30a4fdd9c9cf9d6c">set_visibility_threshold</a> (float p_threshold)</td></tr>
-<tr class="memdesc:a0bc7a9ef231879db30a4fdd9c9cf9d6c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the visibility threshold (tau) for opacity-aware culling.  <br /></td></tr>
-<tr class="memitem:a071eb16f94262fd10cc5b4bc39c8aa96" id="r_a071eb16f94262fd10cc5b4bc39c8aa96"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a071eb16f94262fd10cc5b4bc39c8aa96">get_visibility_threshold</a> () const</td></tr>
-<tr class="memdesc:a071eb16f94262fd10cc5b4bc39c8aa96"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the visibility threshold for opacity-aware culling.  <br /></td></tr>
-<tr class="memitem:a68741712411e286cf3f6e9dc33a4ce32" id="r_a68741712411e286cf3f6e9dc33a4ce32"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a68741712411e286cf3f6e9dc33a4ce32">set_distance_cull_enabled</a> (bool p_enabled)</td></tr>
-<tr class="memdesc:a68741712411e286cf3f6e9dc33a4ce32"><td class="mdescLeft">&#160;</td><td class="mdescRight">Enables or disables distance-based probabilistic culling during tile binning.  <br /></td></tr>
-<tr class="memitem:af813b538c5b8aa8f8663379122b1ec15" id="r_af813b538c5b8aa8f8663379122b1ec15"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af813b538c5b8aa8f8663379122b1ec15">is_distance_cull_enabled</a> () const</td></tr>
-<tr class="memdesc:af813b538c5b8aa8f8663379122b1ec15"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if distance-based culling is enabled.  <br /></td></tr>
-<tr class="memitem:a8f187f96342cb75a6a1382dedcaa7c1d" id="r_a8f187f96342cb75a6a1382dedcaa7c1d"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8f187f96342cb75a6a1382dedcaa7c1d">set_distance_cull_start</a> (float p_distance)</td></tr>
-<tr class="memdesc:a8f187f96342cb75a6a1382dedcaa7c1d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the distance (world units) where distance-based culling starts ramping.  <br /></td></tr>
-<tr class="memitem:a1401d56d3ed04114986b6383de759954" id="r_a1401d56d3ed04114986b6383de759954"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1401d56d3ed04114986b6383de759954">get_distance_cull_start</a> () const</td></tr>
-<tr class="memdesc:a1401d56d3ed04114986b6383de759954"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the distance where distance-based culling starts.  <br /></td></tr>
-<tr class="memitem:aa6582c4657d1b35f2e6f2eeb82e15734" id="r_aa6582c4657d1b35f2e6f2eeb82e15734"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa6582c4657d1b35f2e6f2eeb82e15734">set_distance_cull_max_rate</a> (float p_rate)</td></tr>
-<tr class="memdesc:aa6582c4657d1b35f2e6f2eeb82e15734"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the maximum cull probability at far distances (0-1).  <br /></td></tr>
-<tr class="memitem:af7dc6a00b961ce782587e46028af4087" id="r_af7dc6a00b961ce782587e46028af4087"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af7dc6a00b961ce782587e46028af4087">get_distance_cull_max_rate</a> () const</td></tr>
-<tr class="memdesc:af7dc6a00b961ce782587e46028af4087"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the maximum distance-based cull rate.  <br /></td></tr>
-<tr class="memitem:a7d6e5b027ac490359ebfb8d0e65fc429" id="r_a7d6e5b027ac490359ebfb8d0e65fc429"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7d6e5b027ac490359ebfb8d0e65fc429">set_overflow_autotune_enabled</a> (bool p_enabled)</td></tr>
-<tr class="memdesc:a7d6e5b027ac490359ebfb8d0e65fc429"><td class="mdescLeft">&#160;</td><td class="mdescRight">Enables or disables automatic overflow tuning.  <br /></td></tr>
-<tr class="memitem:ac9292400fb833884700a98b2841c0e70" id="r_ac9292400fb833884700a98b2841c0e70"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac9292400fb833884700a98b2841c0e70">is_overflow_autotune_enabled</a> () const</td></tr>
-<tr class="memdesc:ac9292400fb833884700a98b2841c0e70"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if overflow auto-tuning is enabled.  <br /></td></tr>
-<tr class="memitem:aff9b54979d6c711437ce733ba59ebe82" id="r_aff9b54979d6c711437ce733ba59ebe82"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aff9b54979d6c711437ce733ba59ebe82">set_max_splats</a> (int p_count) override</td></tr>
-<tr class="memdesc:aff9b54979d6c711437ce733ba59ebe82"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the maximum number of splats to render per frame.  <br /></td></tr>
-<tr class="memitem:a3d63e4129742d6ad0cda1c2eb3d1fecc" id="r_a3d63e4129742d6ad0cda1c2eb3d1fecc"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3d63e4129742d6ad0cda1c2eb3d1fecc">get_max_splats</a> () const override</td></tr>
-<tr class="memitem:a818d477c32d153fa78fcf15402bfd345" id="r_a818d477c32d153fa78fcf15402bfd345"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a818d477c32d153fa78fcf15402bfd345">set_frustum_culling</a> (bool p_enabled) override</td></tr>
-<tr class="memdesc:a818d477c32d153fa78fcf15402bfd345"><td class="mdescLeft">&#160;</td><td class="mdescRight">Enables or disables frustum culling.  <br /></td></tr>
-<tr class="memitem:a6eb39bf6359c74eb6f861e7ce02b1e68" id="r_a6eb39bf6359c74eb6f861e7ce02b1e68"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6eb39bf6359c74eb6f861e7ce02b1e68">get_frustum_culling</a> () const override</td></tr>
-<tr class="memdesc:a6eb39bf6359c74eb6f861e7ce02b1e68"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if frustum culling is enabled.  <br /></td></tr>
-<tr class="memitem:a03fd684f1beb3222b0751e014119e16c" id="r_a03fd684f1beb3222b0751e014119e16c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a03fd684f1beb3222b0751e014119e16c">set_async_upload_enabled</a> (bool p_enabled) override</td></tr>
-<tr class="memdesc:a03fd684f1beb3222b0751e014119e16c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Enables or disables async GPU uploads for streaming.  <br /></td></tr>
-<tr class="memitem:a01001729dc5311cb24e0a5c512c7eb96" id="r_a01001729dc5311cb24e0a5c512c7eb96"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a01001729dc5311cb24e0a5c512c7eb96">get_async_upload_enabled</a> () const override</td></tr>
-<tr class="memdesc:a01001729dc5311cb24e0a5c512c7eb96"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if async GPU uploads are enabled.  <br /></td></tr>
-<tr id="pub-methods-4" class="groupHeader"><td colspan="2"><div class="groupHeader">Painterly Rendering</div></td></tr>
+<tr id="pub-methods-3" class="groupHeader"><td colspan="2"><div class="groupHeader">Painterly Rendering</div></td></tr>
 <tr><td colspan="2" class="ititle"><div class="groupText"><p>Controls for stylized brush-stroke rendering effects. </p>
 </div></td></tr>
 <tr class="memitem:a853e8b9970dfeca59c412d092576bd3c" id="r_a853e8b9970dfeca59c412d092576bd3c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a853e8b9970dfeca59c412d092576bd3c">set_painterly_enabled</a> (bool p_enabled) override</td></tr>
@@ -536,14 +456,14 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:aff72062684f872bd67faf008c391081d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the gamma correction for painterly output.  <br /></td></tr>
 <tr class="memitem:a2bb263d95913b73effbba3a9d0650ec0" id="r_a2bb263d95913b73effbba3a9d0650ec0"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2bb263d95913b73effbba3a9d0650ec0">get_painterly_gamma</a> () const override</td></tr>
 <tr class="memdesc:a2bb263d95913b73effbba3a9d0650ec0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the painterly gamma value.  <br /></td></tr>
-<tr id="pub-methods-5" class="groupHeader"><td colspan="2"><div class="groupHeader">Quality Presets</div></td></tr>
+<tr id="pub-methods-4" class="groupHeader"><td colspan="2"><div class="groupHeader">Quality Presets</div></td></tr>
 <tr class="memitem:a8785ec9cb9030c656d4ab4b2d39dd992" id="r_a8785ec9cb9030c656d4ab4b2d39dd992"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8785ec9cb9030c656d4ab4b2d39dd992">set_quality_preset</a> (const String &amp;p_preset)</td></tr>
 <tr class="memdesc:a8785ec9cb9030c656d4ab4b2d39dd992"><td class="mdescLeft">&#160;</td><td class="mdescRight">Applies a named quality preset configuration.  <br /></td></tr>
 <tr class="memitem:af8ee26564fa5b7e694db315ef8b00330" id="r_af8ee26564fa5b7e694db315ef8b00330"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af8ee26564fa5b7e694db315ef8b00330">get_quality_preset</a> () const</td></tr>
-<tr id="pub-methods-6" class="groupHeader"><td colspan="2"><div class="groupHeader">Debug and Benchmarking</div></td></tr>
+<tr id="pub-methods-5" class="groupHeader"><td colspan="2"><div class="groupHeader">Debug and Benchmarking</div></td></tr>
 <tr class="memitem:a3760be08b4902b748ac47c3043799e09" id="r_a3760be08b4902b748ac47c3043799e09"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3760be08b4902b748ac47c3043799e09">benchmark_sorting_performance</a> ()</td></tr>
 <tr class="memdesc:a3760be08b4902b748ac47c3043799e09"><td class="mdescLeft">&#160;</td><td class="mdescRight">Runs sorting performance benchmarks and logs results.  <br /></td></tr>
-<tr id="pub-methods-7" class="groupHeader"><td colspan="2"><div class="groupHeader">Interactive State</div></td></tr>
+<tr id="pub-methods-6" class="groupHeader"><td colspan="2"><div class="groupHeader">Interactive State</div></td></tr>
 <tr><td colspan="2" class="ititle"><div class="groupText"><p>Editor selection and hover visual feedback. </p>
 </div></td></tr>
 <tr class="memitem:aa9e5326ede44b2c256394e0718d959cd" id="r_aa9e5326ede44b2c256394e0718d959cd"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa9e5326ede44b2c256394e0718d959cd">set_interactive_state</a> (<a class="el" href="#a9a46ff8546283eb713d145e58a201bb9">InteractiveState</a> p_state)</td></tr>
@@ -556,7 +476,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:a2e4b36744b6b1d3daa3fa4a8f82cd39b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Enables an outline effect around rendered splats.  <br /></td></tr>
 <tr class="memitem:a16314e26586e42e61f0bc82f4e0abaa9" id="r_a16314e26586e42e61f0bc82f4e0abaa9"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a16314e26586e42e61f0bc82f4e0abaa9">remove_visual_effects</a> ()</td></tr>
 <tr class="memdesc:a16314e26586e42e61f0bc82f4e0abaa9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Removes all interactive visual effects.  <br /></td></tr>
-<tr id="pub-methods-8" class="groupHeader"><td colspan="2"><div class="groupHeader">Performance Monitoring</div></td></tr>
+<tr id="pub-methods-7" class="groupHeader"><td colspan="2"><div class="groupHeader">Performance Monitoring</div></td></tr>
 <tr class="memitem:a46852f3dcb2762845d49e266bce28bbf" id="r_a46852f3dcb2762845d49e266bce28bbf"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html">MonitorStreamingSnapshot</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a46852f3dcb2762845d49e266bce28bbf">get_monitor_streaming_snapshot</a> () const</td></tr>
 <tr class="memdesc:a46852f3dcb2762845d49e266bce28bbf"><td class="mdescLeft">&#160;</td><td class="mdescRight">Builds a read-only streaming/LOD monitor snapshot for tooling.  <br /></td></tr>
 <tr class="memitem:a4732fd7b078502848f876eb05b12cc9d" id="r_a4732fd7b078502848f876eb05b12cc9d"><td class="memItemLeft" align="right" valign="top">Dictionary&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4732fd7b078502848f876eb05b12cc9d">get_render_stats</a> () const override</td></tr>
@@ -587,7 +507,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:a518bb1204cbfb0639944059c0627dae3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Forces a depth sort for the given view transform.  <br /></td></tr>
 <tr class="memitem:ac16caa34a9c48508f6c0f0bb8f41de48" id="r_ac16caa34a9c48508f6c0f0bb8f41de48"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac16caa34a9c48508f6c0f0bb8f41de48">notify_camera_cut</a> ()</td></tr>
 <tr class="memitem:acc9f30b8ee89af964e2f6b5acb0afadc" id="r_acc9f30b8ee89af964e2f6b5acb0afadc"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acc9f30b8ee89af964e2f6b5acb0afadc">get_camera_cut_hint_generation</a> () const</td></tr>
-<tr id="pub-methods-9" class="groupHeader"><td colspan="2"><div class="groupHeader">Output Access</div></td></tr>
+<tr id="pub-methods-8" class="groupHeader"><td colspan="2"><div class="groupHeader">Output Access</div></td></tr>
 <tr class="memitem:ae338a4d981157f4a3619bb644800d2ab" id="r_ae338a4d981157f4a3619bb644800d2ab"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae338a4d981157f4a3619bb644800d2ab">get_final_texture</a> () const override</td></tr>
 <tr class="memdesc:ae338a4d981157f4a3619bb644800d2ab"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the RID of the final rendered color texture.  <br /></td></tr>
 <tr class="memitem:a07e2399444ce5416df6a12b36a246657" id="r_a07e2399444ce5416df6a12b36a246657"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a07e2399444ce5416df6a12b36a246657">has_rendered_content</a> () const override</td></tr>
@@ -925,6 +845,91 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:aba361686592813d7f9a2f643d109b06d" id="r_aba361686592813d7f9a2f643d109b06d"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aba361686592813d7f9a2f643d109b06d">update_pipeline_features</a> (RenderingDevice *p_device)</td></tr>
 <tr class="memitem:a792d2d40b60ecae6d4cca63821266a11" id="r_a792d2d40b60ecae6d4cca63821266a11"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a75a4ce0ccc972c8edf6b7282d76b29f8">CullStageOutput</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a792d2d40b60ecae6d4cca63821266a11">cull_for_view</a> (const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Size2i &amp;p_viewport_size)</td></tr>
 <tr class="memitem:aa1b662b3bc08cb921e7ad77034a8ff06" id="r_aa1b662b3bc08cb921e7ad77034a8ff06"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa1b662b3bc08cb921e7ad77034a8ff06">run_cull_sort_pipeline_frame</a> (RenderDataRD *p_render_data, const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Projection &amp;p_render_projection, RenderSceneBuffersRD *p_render_buffers, bool p_has_render_data, const String &amp;p_cull_skip_reason, const String &amp;p_sort_skip_reason, <a class="el" href="namespaceGaussianRenderPipeline.html#ac9ecc7299776a37b03192d26f3ad8a27">RenderFallbackReason</a> p_cull_skip_reason_code, <a class="el" href="namespaceGaussianRenderPipeline.html#ac9ecc7299776a37b03192d26f3ad8a27">RenderFallbackReason</a> p_sort_skip_reason_code, bool p_set_skip_metrics, bool p_clear_cull_state_on_skip)</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-member-group" class="groupheader"><a id="member-group" name="member-group"></a>
+LOD and Culling</h2></td></tr>
+<tr class="memitem:aa4f42c132a385bcdd041ffa46b62f04f" id="r_aa4f42c132a385bcdd041ffa46b62f04f"><td class="memItemLeft" align="right" valign="top">static constexpr float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa4f42c132a385bcdd041ffa46b62f04f">kChunkRouteDefaultLoadDistance</a> = 1000.0f</td></tr>
+<tr class="memitem:a8bcaef3247f29977712a5b6aa5178af0" id="r_a8bcaef3247f29977712a5b6aa5178af0"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8bcaef3247f29977712a5b6aa5178af0">set_lod_enabled</a> (bool p_enabled) override</td></tr>
+<tr class="memdesc:a8bcaef3247f29977712a5b6aa5178af0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Enables or disables level-of-detail culling.  <br /></td></tr>
+<tr class="memitem:a9e5817c5cd492a9699a2427dad547170" id="r_a9e5817c5cd492a9699a2427dad547170"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9e5817c5cd492a9699a2427dad547170">get_lod_enabled</a> () const override</td></tr>
+<tr class="memdesc:a9e5817c5cd492a9699a2427dad547170"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if LOD culling is enabled.  <br /></td></tr>
+<tr class="memitem:a2c0e4e5f1e39a3fcd2a3e0be1c89e0cd" id="r_a2c0e4e5f1e39a3fcd2a3e0be1c89e0cd"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2c0e4e5f1e39a3fcd2a3e0be1c89e0cd">set_lod_bias</a> (float p_bias) override</td></tr>
+<tr class="memdesc:a2c0e4e5f1e39a3fcd2a3e0be1c89e0cd"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets LOD bias (higher values keep more detail at distance).  <br /></td></tr>
+<tr class="memitem:ad4178c8afca2142df8a09b730a6ee702" id="r_ad4178c8afca2142df8a09b730a6ee702"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad4178c8afca2142df8a09b730a6ee702">get_lod_bias</a> () const override</td></tr>
+<tr class="memitem:a2457878a7a97cc61c7e6fa345750d911" id="r_a2457878a7a97cc61c7e6fa345750d911"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2457878a7a97cc61c7e6fa345750d911">set_lod_min_screen_size</a> (float p_pixels)</td></tr>
+<tr class="memdesc:a2457878a7a97cc61c7e6fa345750d911"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets minimum screen-space size in pixels before a splat is culled.  <br /></td></tr>
+<tr class="memitem:ad2777d99a4208e9fa44b7c10fca276ed" id="r_ad2777d99a4208e9fa44b7c10fca276ed"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad2777d99a4208e9fa44b7c10fca276ed">get_lod_min_screen_size</a> () const</td></tr>
+<tr class="memitem:a6e12c91bb65fb9ef196b482daa28993a" id="r_a6e12c91bb65fb9ef196b482daa28993a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6e12c91bb65fb9ef196b482daa28993a">set_lod_max_distance</a> (float p_distance) override</td></tr>
+<tr class="memdesc:a6e12c91bb65fb9ef196b482daa28993a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets maximum render distance for splats.  <br /></td></tr>
+<tr class="memitem:a2f225fb02ab98be250c1ea8ebb7f8391" id="r_a2f225fb02ab98be250c1ea8ebb7f8391"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2f225fb02ab98be250c1ea8ebb7f8391">get_lod_max_distance</a> () const override</td></tr>
+<tr class="memitem:a1aaf1a9b2238a4d6e3574a88480fbbd7" id="r_a1aaf1a9b2238a4d6e3574a88480fbbd7"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1aaf1a9b2238a4d6e3574a88480fbbd7">get_streaming_load_distance_limit</a> () const</td></tr>
+<tr class="memdesc:a1aaf1a9b2238a4d6e3574a88480fbbd7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Distance beyond which no splat is drawn (LOD max distance / LOD bias), or 0 when unbounded.  <br /></td></tr>
+<tr class="memitem:a31264cdb1a09ff6d0a2763678ae0f813" id="r_a31264cdb1a09ff6d0a2763678ae0f813"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a31264cdb1a09ff6d0a2763678ae0f813">get_hlod_view_distance_limit</a> () const</td></tr>
+<tr class="memdesc:a31264cdb1a09ff6d0a2763678ae0f813"><td class="mdescLeft">&#160;</td><td class="mdescRight">The HLOD cut's distance limit (<a class="el" href="hlod__view__distance__limit_8h.html">renderer/hlod_view_distance_limit.h</a>): lod_max_distance as the world set it (<a class="el" href="classGaussianSplatWorld3D.html">GaussianSplatWorld3D</a> max_render_distance), not divided by lod_bias, which acts through tau on that route; 0 when LOD is off or no distance is set.  <br /></td></tr>
+<tr class="memitem:ac9f6826254d50a495b7b9e42a1db0e0d" id="r_ac9f6826254d50a495b7b9e42a1db0e0d"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac9f6826254d50a495b7b9e42a1db0e0d">refresh_streaming_load_distance_limit</a> ()</td></tr>
+<tr class="memdesc:ac9f6826254d50a495b7b9e42a1db0e0d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Re-reads the culler's LOD settings (as the sort pass does each frame) and returns the resulting load distance limit, so streaming and the draw pass use the same value this frame.  <br /></td></tr>
+<tr class="memitem:a1b66813136cc32b41363616731ccaaa9" id="r_a1b66813136cc32b41363616731ccaaa9"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1b66813136cc32b41363616731ccaaa9">test_clear_lod_max_distance_override</a> ()</td></tr>
+<tr class="memdesc:a1b66813136cc32b41363616731ccaaa9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Test hook: follow the project/tier LOD max distance instead of a per-renderer override.  <br /></td></tr>
+<tr class="memitem:ad072f9643c73a4f9fd126c67be7a0d1e" id="r_ad072f9643c73a4f9fd126c67be7a0d1e"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad072f9643c73a4f9fd126c67be7a0d1e">set_importance_cull_threshold</a> (float p_threshold)</td></tr>
+<tr class="memdesc:ad072f9643c73a4f9fd126c67be7a0d1e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the importance threshold for splat culling.  <br /></td></tr>
+<tr class="memitem:a627d7968e28dfa084f6eafe76c25ff79" id="r_a627d7968e28dfa084f6eafe76c25ff79"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a627d7968e28dfa084f6eafe76c25ff79">get_importance_cull_threshold</a> () const</td></tr>
+<tr class="memdesc:a627d7968e28dfa084f6eafe76c25ff79"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the importance cull threshold.  <br /></td></tr>
+<tr class="memitem:af0deffff2903bc534ea1f772b7319458" id="r_af0deffff2903bc534ea1f772b7319458"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af0deffff2903bc534ea1f772b7319458">set_cull_radius_multiplier</a> (float p_multiplier)</td></tr>
+<tr class="memdesc:af0deffff2903bc534ea1f772b7319458"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the radius multiplier for frustum culling bounds.  <br /></td></tr>
+<tr class="memitem:a3ed4bad4389ffd4aa0f522700711d69b" id="r_a3ed4bad4389ffd4aa0f522700711d69b"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3ed4bad4389ffd4aa0f522700711d69b">get_cull_radius_multiplier</a> () const</td></tr>
+<tr class="memdesc:a3ed4bad4389ffd4aa0f522700711d69b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the cull radius multiplier.  <br /></td></tr>
+<tr class="memitem:ae8b0ee726d7e9f3957b3908a1fb21485" id="r_ae8b0ee726d7e9f3957b3908a1fb21485"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae8b0ee726d7e9f3957b3908a1fb21485">set_cull_frustum_plane_slack</a> (float p_slack)</td></tr>
+<tr class="memdesc:ae8b0ee726d7e9f3957b3908a1fb21485"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets extra slack distance for frustum plane culling.  <br /></td></tr>
+<tr class="memitem:a92b5adcbaa088064257fa8c1f3dbc9b6" id="r_a92b5adcbaa088064257fa8c1f3dbc9b6"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a92b5adcbaa088064257fa8c1f3dbc9b6">get_cull_frustum_plane_slack</a> () const</td></tr>
+<tr class="memdesc:a92b5adcbaa088064257fa8c1f3dbc9b6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the frustum plane slack distance.  <br /></td></tr>
+<tr class="memitem:a3a5fb862067dc9a4a9993c6324289285" id="r_a3a5fb862067dc9a4a9993c6324289285"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3a5fb862067dc9a4a9993c6324289285">set_cull_near_tolerance</a> (float p_tolerance)</td></tr>
+<tr class="memdesc:a3a5fb862067dc9a4a9993c6324289285"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the near plane tolerance for depth culling.  <br /></td></tr>
+<tr class="memitem:a221c045171faa5526b6209d9c93e572f" id="r_a221c045171faa5526b6209d9c93e572f"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a221c045171faa5526b6209d9c93e572f">get_cull_near_tolerance</a> () const</td></tr>
+<tr class="memdesc:a221c045171faa5526b6209d9c93e572f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the near plane tolerance.  <br /></td></tr>
+<tr class="memitem:aed544a41d30ec9f2bdebf7d02fe51e57" id="r_aed544a41d30ec9f2bdebf7d02fe51e57"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aed544a41d30ec9f2bdebf7d02fe51e57">set_cull_far_tolerance</a> (float p_tolerance)</td></tr>
+<tr class="memdesc:aed544a41d30ec9f2bdebf7d02fe51e57"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the far plane tolerance for depth culling.  <br /></td></tr>
+<tr class="memitem:ae3e52758eb17042ef44254051d043e9e" id="r_ae3e52758eb17042ef44254051d043e9e"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae3e52758eb17042ef44254051d043e9e">update_depth_range</a> (float p_near, float p_far)</td></tr>
+<tr class="memdesc:ae3e52758eb17042ef44254051d043e9e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Updates the near/far depth range for culling.  <br /></td></tr>
+<tr class="memitem:a1e77ced399b0200ac2133825816cbfed" id="r_a1e77ced399b0200ac2133825816cbfed"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1e77ced399b0200ac2133825816cbfed">get_cull_far_tolerance</a> () const</td></tr>
+<tr class="memitem:a44dd19cfefe017f3eaa7d84db77f24d0" id="r_a44dd19cfefe017f3eaa7d84db77f24d0"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a44dd19cfefe017f3eaa7d84db77f24d0">set_tiny_splat_screen_radius</a> (float p_pixels)</td></tr>
+<tr class="memdesc:a44dd19cfefe017f3eaa7d84db77f24d0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the minimum screen-space radius for tiny splat culling.  <br /></td></tr>
+<tr class="memitem:ae8c622ad31593323f23cc0efbbb47d17" id="r_ae8c622ad31593323f23cc0efbbb47d17"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae8c622ad31593323f23cc0efbbb47d17">get_tiny_splat_screen_radius</a> () const</td></tr>
+<tr class="memdesc:ae8c622ad31593323f23cc0efbbb47d17"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the tiny splat screen radius threshold.  <br /></td></tr>
+<tr class="memitem:a599859d5857010b6a57d24ff441b96f6" id="r_a599859d5857010b6a57d24ff441b96f6"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a599859d5857010b6a57d24ff441b96f6">set_opacity_aware_culling</a> (bool p_enabled)</td></tr>
+<tr class="memdesc:a599859d5857010b6a57d24ff441b96f6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Enables or disables opacity-aware bounding (FlashGS optimization).  <br /></td></tr>
+<tr class="memitem:a1533a0d96691825afbae4591eeb601f3" id="r_a1533a0d96691825afbae4591eeb601f3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1533a0d96691825afbae4591eeb601f3">is_opacity_aware_culling</a> () const</td></tr>
+<tr class="memdesc:a1533a0d96691825afbae4591eeb601f3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if opacity-aware culling is enabled.  <br /></td></tr>
+<tr class="memitem:a0bc7a9ef231879db30a4fdd9c9cf9d6c" id="r_a0bc7a9ef231879db30a4fdd9c9cf9d6c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0bc7a9ef231879db30a4fdd9c9cf9d6c">set_visibility_threshold</a> (float p_threshold)</td></tr>
+<tr class="memdesc:a0bc7a9ef231879db30a4fdd9c9cf9d6c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the visibility threshold (tau) for opacity-aware culling.  <br /></td></tr>
+<tr class="memitem:a071eb16f94262fd10cc5b4bc39c8aa96" id="r_a071eb16f94262fd10cc5b4bc39c8aa96"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a071eb16f94262fd10cc5b4bc39c8aa96">get_visibility_threshold</a> () const</td></tr>
+<tr class="memdesc:a071eb16f94262fd10cc5b4bc39c8aa96"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the visibility threshold for opacity-aware culling.  <br /></td></tr>
+<tr class="memitem:a68741712411e286cf3f6e9dc33a4ce32" id="r_a68741712411e286cf3f6e9dc33a4ce32"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a68741712411e286cf3f6e9dc33a4ce32">set_distance_cull_enabled</a> (bool p_enabled)</td></tr>
+<tr class="memdesc:a68741712411e286cf3f6e9dc33a4ce32"><td class="mdescLeft">&#160;</td><td class="mdescRight">Enables or disables distance-based probabilistic culling during tile binning.  <br /></td></tr>
+<tr class="memitem:af813b538c5b8aa8f8663379122b1ec15" id="r_af813b538c5b8aa8f8663379122b1ec15"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af813b538c5b8aa8f8663379122b1ec15">is_distance_cull_enabled</a> () const</td></tr>
+<tr class="memdesc:af813b538c5b8aa8f8663379122b1ec15"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if distance-based culling is enabled.  <br /></td></tr>
+<tr class="memitem:a8f187f96342cb75a6a1382dedcaa7c1d" id="r_a8f187f96342cb75a6a1382dedcaa7c1d"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8f187f96342cb75a6a1382dedcaa7c1d">set_distance_cull_start</a> (float p_distance)</td></tr>
+<tr class="memdesc:a8f187f96342cb75a6a1382dedcaa7c1d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the distance (world units) where distance-based culling starts ramping.  <br /></td></tr>
+<tr class="memitem:a1401d56d3ed04114986b6383de759954" id="r_a1401d56d3ed04114986b6383de759954"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1401d56d3ed04114986b6383de759954">get_distance_cull_start</a> () const</td></tr>
+<tr class="memdesc:a1401d56d3ed04114986b6383de759954"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the distance where distance-based culling starts.  <br /></td></tr>
+<tr class="memitem:aa6582c4657d1b35f2e6f2eeb82e15734" id="r_aa6582c4657d1b35f2e6f2eeb82e15734"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa6582c4657d1b35f2e6f2eeb82e15734">set_distance_cull_max_rate</a> (float p_rate)</td></tr>
+<tr class="memdesc:aa6582c4657d1b35f2e6f2eeb82e15734"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the maximum cull probability at far distances (0-1).  <br /></td></tr>
+<tr class="memitem:af7dc6a00b961ce782587e46028af4087" id="r_af7dc6a00b961ce782587e46028af4087"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af7dc6a00b961ce782587e46028af4087">get_distance_cull_max_rate</a> () const</td></tr>
+<tr class="memdesc:af7dc6a00b961ce782587e46028af4087"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the maximum distance-based cull rate.  <br /></td></tr>
+<tr class="memitem:a7d6e5b027ac490359ebfb8d0e65fc429" id="r_a7d6e5b027ac490359ebfb8d0e65fc429"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7d6e5b027ac490359ebfb8d0e65fc429">set_overflow_autotune_enabled</a> (bool p_enabled)</td></tr>
+<tr class="memdesc:a7d6e5b027ac490359ebfb8d0e65fc429"><td class="mdescLeft">&#160;</td><td class="mdescRight">Enables or disables automatic overflow tuning.  <br /></td></tr>
+<tr class="memitem:ac9292400fb833884700a98b2841c0e70" id="r_ac9292400fb833884700a98b2841c0e70"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac9292400fb833884700a98b2841c0e70">is_overflow_autotune_enabled</a> () const</td></tr>
+<tr class="memdesc:ac9292400fb833884700a98b2841c0e70"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if overflow auto-tuning is enabled.  <br /></td></tr>
+<tr class="memitem:aff9b54979d6c711437ce733ba59ebe82" id="r_aff9b54979d6c711437ce733ba59ebe82"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aff9b54979d6c711437ce733ba59ebe82">set_max_splats</a> (int p_count) override</td></tr>
+<tr class="memdesc:aff9b54979d6c711437ce733ba59ebe82"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the maximum number of splats to render per frame.  <br /></td></tr>
+<tr class="memitem:a3d63e4129742d6ad0cda1c2eb3d1fecc" id="r_a3d63e4129742d6ad0cda1c2eb3d1fecc"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3d63e4129742d6ad0cda1c2eb3d1fecc">get_max_splats</a> () const override</td></tr>
+<tr class="memitem:a818d477c32d153fa78fcf15402bfd345" id="r_a818d477c32d153fa78fcf15402bfd345"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a818d477c32d153fa78fcf15402bfd345">set_frustum_culling</a> (bool p_enabled) override</td></tr>
+<tr class="memdesc:a818d477c32d153fa78fcf15402bfd345"><td class="mdescLeft">&#160;</td><td class="mdescRight">Enables or disables frustum culling.  <br /></td></tr>
+<tr class="memitem:a6eb39bf6359c74eb6f861e7ce02b1e68" id="r_a6eb39bf6359c74eb6f861e7ce02b1e68"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6eb39bf6359c74eb6f861e7ce02b1e68">get_frustum_culling</a> () const override</td></tr>
+<tr class="memdesc:a6eb39bf6359c74eb6f861e7ce02b1e68"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if frustum culling is enabled.  <br /></td></tr>
+<tr class="memitem:a03fd684f1beb3222b0751e014119e16c" id="r_a03fd684f1beb3222b0751e014119e16c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a03fd684f1beb3222b0751e014119e16c">set_async_upload_enabled</a> (bool p_enabled) override</td></tr>
+<tr class="memdesc:a03fd684f1beb3222b0751e014119e16c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Enables or disables async GPU uploads for streaming.  <br /></td></tr>
+<tr class="memitem:a01001729dc5311cb24e0a5c512c7eb96" id="r_a01001729dc5311cb24e0a5c512c7eb96"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a01001729dc5311cb24e0a5c512c7eb96">get_async_upload_enabled</a> () const override</td></tr>
+<tr class="memdesc:a01001729dc5311cb24e0a5c512c7eb96"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if async GPU uploads are enabled.  <br /></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-member-group" class="groupheader"><a id="member-group" name="member-group"></a>
 Engine Integration</h2></td></tr>
@@ -5932,6 +5937,33 @@ Usage</h2>
         </tr>
       </table>
 </div><div class="memdoc">
+
+</div>
+</div>
+<a id="a31264cdb1a09ff6d0a2763678ae0f813" name="a31264cdb1a09ff6d0a2763678ae0f813"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a31264cdb1a09ff6d0a2763678ae0f813">&#9670;&#160;</a></span>get_hlod_view_distance_limit()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">float GaussianSplatRenderer::get_hlod_view_distance_limit </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>The HLOD cut's distance limit (<a class="el" href="hlod__view__distance__limit_8h.html">renderer/hlod_view_distance_limit.h</a>): lod_max_distance as the world set it (<a class="el" href="classGaussianSplatWorld3D.html">GaussianSplatWorld3D</a> max_render_distance), not divided by lod_bias, which acts through tau on that route; 0 when LOD is off or no distance is set. </p>
 
 </div>
 </div>
@@ -14163,6 +14195,28 @@ Usage</h2>
           <td class="memname"><a class="el" href="#a94bc9473e61007006fc36f9695f5a8c8">JacobianDebugConfig</a> GaussianSplatRenderer::jacobian_debug</td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa4f42c132a385bcdd041ffa46b62f04f" name="aa4f42c132a385bcdd041ffa46b62f04f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa4f42c132a385bcdd041ffa46b62f04f">&#9670;&#160;</a></span>kChunkRouteDefaultLoadDistance</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">float GaussianSplatRenderer::kChunkRouteDefaultLoadDistance = 1000.0f</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>

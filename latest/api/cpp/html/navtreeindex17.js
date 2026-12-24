@@ -1,5 +1,6 @@
 var NAVTREEINDEX17 =
 {
+"classStreamingEvictionController.html#a05d6a61f8f3a96ab4d07578d1a3c0aea":[1,0,301,4],
 "classStreamingEvictionController.html#a24b5f32ad2ede6be66ffbffe1a10ec2c":[1,0,301,10],
 "classStreamingEvictionController.html#a28a5bfe334a03c6b0347cf0d2020ea09":[1,0,301,3],
 "classStreamingEvictionController.html#a4175a9521c19dcac9e5d86d9d45c83b6":[1,0,301,6],
@@ -248,6 +249,5 @@ var NAVTREEINDEX17 =
 "classTileRenderer.html#a4423da28a8be2a9947c0e862d2640209":[1,0,315,74],
 "classTileRenderer.html#a4453748a99a9a41da290aff1b84dd876":[1,0,315,195],
 "classTileRenderer.html#a450527db71b9c454bde5d3ab3bf45020":[1,0,315,126],
-"classTileRenderer.html#a47fb8250c610a065e40ce255d3d08f80":[1,0,315,127],
-"classTileRenderer.html#a49d52071fa1bd1f3d3c6b9c2f1524be9":[1,0,315,151]
+"classTileRenderer.html#a47fb8250c610a065e40ce255d3d08f80":[1,0,315,127]
 };

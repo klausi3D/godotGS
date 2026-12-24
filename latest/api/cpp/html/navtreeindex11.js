@@ -1,5 +1,6 @@
 var NAVTREEINDEX11 =
 {
+"classGsSplatShadowCaster.html#af746d1a94aadda65ff425e4f7cfce68e":[1,0,166,8],
 "classGsqAutoTreeSource.html":[1,0,161],
 "classGsqAutoTreeSource.html#a20d508958c1de21e958da9f541c2a8cc":[1,0,161,0],
 "classGsqAutoTreeSource.html#a7ef8babdd633134c279269d643ed66a0":[1,0,161,2],
@@ -248,6 +249,5 @@ var NAVTREEINDEX11 =
 "classIInteractiveStateManager.html#ad0054dca19e6b66e8a472c8265296d18":[1,0,182,1],
 "classIInteractiveStateManager.html#ad3c945e14fc6f6e3dbcfff8606c51659":[1,0,182,0],
 "classIInteractiveStateManager.html#ad6f9ef9c30024adc402424c9c5fe6a63":[1,0,182,26],
-"classIInteractiveStateManager.html#ad861fa75b111856a3b2d3d24b08dab3f":[1,0,182,12],
-"classIInteractiveStateManager.html#aed1443bd85b401143de93e54307ee7ca":[1,0,182,11]
+"classIInteractiveStateManager.html#ad861fa75b111856a3b2d3d24b08dab3f":[1,0,182,12]
 };

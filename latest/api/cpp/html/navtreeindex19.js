@@ -1,5 +1,6 @@
 var NAVTREEINDEX19 =
 {
+"classgs__hlod_1_1TiledBakeBudget.html#ae23dfc55ddafa44b556c1d8e5e7f8cd6":[1,0,16,34,2],
 "classgs__hlod_1_1TiledBakeBudget.html#af5afed845d03bb0c68a983098b9e48c1":[0,0,24,34,1],
 "classgs__hlod_1_1TiledBakeBudget.html#af5afed845d03bb0c68a983098b9e48c1":[1,0,16,34,1],
 "classgs__hlod_1_1TiledBakeSink.html":[0,0,24,35],
@@ -248,6 +249,5 @@ var NAVTREEINDEX19 =
 "classgs__hlod__runtime_1_1NodeResidency.html#a2a31adb25970ae73250c63368fdd2d65":[1,0,26,1,34],
 "classgs__hlod__runtime_1_1NodeResidency.html#a2e075a6c101dd04c9fd8a6337f9ba8de":[0,0,36,1,40],
 "classgs__hlod__runtime_1_1NodeResidency.html#a2e075a6c101dd04c9fd8a6337f9ba8de":[1,0,26,1,40],
-"classgs__hlod__runtime_1_1NodeResidency.html#a2f1d3cb84fd179e4cf6261425345cdd4":[0,0,36,1,32],
-"classgs__hlod__runtime_1_1NodeResidency.html#a2f1d3cb84fd179e4cf6261425345cdd4":[1,0,26,1,32]
+"classgs__hlod__runtime_1_1NodeResidency.html#a2f1d3cb84fd179e4cf6261425345cdd4":[0,0,36,1,32]
 };

@@ -265,6 +265,7 @@ var classGaussianSplatRenderer =
     [ "get_hlod_instance_refusal", "classGaussianSplatRenderer.html#a374cf5b81870031ca63346c1eb95f90d", null ],
     [ "get_hlod_owned_byte_upper_bound", "classGaussianSplatRenderer.html#acfb79a17c96a8a5fae28aee6feca1b24", null ],
     [ "get_hlod_served_snapshot", "classGaussianSplatRenderer.html#ae772ba7dcdb62ae4b563d6e0dc5afd03", null ],
+    [ "get_hlod_view_distance_limit", "classGaussianSplatRenderer.html#a31264cdb1a09ff6d0a2763678ae0f813", null ],
     [ "get_hlod_view_splat_cap", "classGaussianSplatRenderer.html#aa271342bfe1ba20fce0e4b5d2440c776", null ],
     [ "get_hlod_world_admission_reason", "classGaussianSplatRenderer.html#aab6b11a5e7b97e9a35ce8cb1d5743d52", null ],
     [ "get_importance_cull_threshold", "classGaussianSplatRenderer.html#a627d7968e28dfa084f6eafe76c25ff79", null ],
