@@ -89,6 +89,10 @@ public:
 	static void set_in_memory_admission_bytes_for_test(int64_t p_bytes);
 	// The free disk space that the importer sees before it writes a source again. A negative value asks the drive.
 	static void set_free_disk_bytes_for_test(int64_t p_bytes);
+	// Called after a source that is written again was read for the first time, before it is copied. Null: none.
+	static void set_rewrite_scan_done_hook_for_test(void (*p_hook)());
+	// How many splats in a row may be left out, for a world that is too small to reach the constant. A negative value restores it.
+	static void set_max_dropped_in_a_row_for_test(int64_t p_splats);
 #endif
 };
 

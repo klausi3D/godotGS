@@ -97,7 +97,7 @@ version 7 wrote. Use it only for a world that shows no splat objects, or in one 
 | With an HLOD tree, compressed, or version 1 or 2 | In memory. If the source is too large for that (see **Size limit in memory** below), the importer first writes it again as a plain version 3 file and builds that out of core. The old tree is not kept then. |
 | GSQ with such other metadata keys | Not possible: `paged_v4_metadata_not_carried` and the keys. |
 | Version 3 without a tree that marks splats as islands | Not possible: `paged_v4_islands_unsupported`. Islands become separate files, which an import cannot ship. |
-| With splats that are not finite numbers | Those splats are left out, with a warning that has their number and the first indices. More than one in 1000 (and more than 16) mean that the file is damaged: not possible then. |
+| With splats that are not finite numbers | Those splats are left out, with a warning that has their number and the first indices. More than one in 1000 (and more than 16), or more than 1024 in a row, mean that the file is damaged: not possible then. A splat of which only the normal, area or a brush value is not finite stays, with zero there. |
 | With an HLOD tree that has instances | Not possible. |
 | Without splats | Copied unchanged; there is nothing to draw. |
 | Already a paged package | Copied unchanged. |
@@ -156,10 +156,12 @@ world.set_meta("_skip_save_", true)
   750,000 splats and was refused at 1,000,000 (`hlod_cpu_admission_limit`). Spherical harmonics
   lower the limit. Over it the importer writes the source again as described above. Uncompressed worlds with other metadata
   keys are the exception, because the out-of-core builder would drop the keys: remove them, or keep the old format.
-- **Writing a source again** needs disk space for a second copy of the splats (292 bytes per splat with SH degree 3) next to
-  the package. The importer checks that first. Without the space it keeps the old format, and says how much is missing. The
-  copy is temporary, and the source file is never changed. `paged_v4_rewritten_reason`, `paged_v4_dropped_splats` and
-  `paged_v4_first_dropped_splats` in the import metadata tell what happened.
+- **Writing a source again** needs disk space next to the package for a second copy of the splats (288 bytes per splat with SH
+  degree 3), and for a third one while the builder sorts a source without a tree. The importer checks that first. Without the
+  space it keeps the old format, and says how much is missing. The copies are temporary, and the source file is never changed.
+  Memory stays small, except for a compressed source, which is loaded whole. `paged_v4_rewritten_reason`,
+  `paged_v4_dropped_splats`, `paged_v4_first_dropped_splats` and `paged_v4_repaired_splats` in the import metadata tell what
+  happened.
 - **Cost**, measured on one workstation with SH degree 3 (heap is the Godot allocator's peak above
   its level before the import; disk is the peak next to the imported file, package included):
 

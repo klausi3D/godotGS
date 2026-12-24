@@ -83,8 +83,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     does not forward are built in memory, up to that limit, and large ones one at a time. Over the limit, a source with a tree,
     a compressed one or one of an old version is first written again as a temporary plain file and then built out of core.
   - Splats that are not finite numbers are left out of the package, with a warning that has their number and the first indices.
-    More than one in 1000 (and more than 16) mean a damaged file: `Automatic` keeps it in the old format, with a warning, and
-    `Paged V4 Package` fails.
+    More than one in 1000 (and more than 16), or more than 1024 in a row, mean a damaged file: `Automatic` keeps it in the old
+    format, with a warning, and `Paged V4 Package` fails. Splats of which only the normal, area or a brush value is not finite
+    stay, with zero there.
   - A GSQ source is stored exactly, in a package 5 to 8 times as large, if that is estimated at 1 GiB or less (about 2.8
     million splats of SH degree 3) or if it has finer parameters than the GSQ default. A larger one stays in the old format bit
     for bit, with a warning, because packing GSQ again changes colours visibly; docs/features/large-worlds.md has the
