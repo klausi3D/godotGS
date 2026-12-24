@@ -30,7 +30,8 @@ void GaussianWorldTransformInspectorPlugin::parse_begin(Object *p_object) {
 	Button *button = memnew(Button);
 	button->set_text(TTR("Bake Transform Into World..."));
 	button->set_tooltip_text(TTR("Applies this node's transform to every splat, saves the result as a new world file and resets the node's "
-								 "transform. Needed for a non-uniform scale, a shear or a reflection; the original world file is kept."));
+								 "transform. Needed for a non-uniform scale, a shear or a reflection; the original world file is kept. A large world "
+								 "takes minutes and needs disk space for a second copy; the editor does not respond meanwhile."));
 	button->connect("pressed", callable_mp(this, &GaussianWorldTransformInspectorPlugin::_on_pressed).bind(node->get_instance_id()));
 	root->add_child(button);
 	add_custom_control(root);

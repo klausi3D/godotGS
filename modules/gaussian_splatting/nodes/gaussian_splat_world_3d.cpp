@@ -820,16 +820,21 @@ Ref<GaussianSplatWorld> GaussianSplatWorld3D::create_transformed_world(const Ref
         }
     }
     String reason;
-    Ref<GaussianSplatWorld> baked = gs_world_transform_bake::bake(p_world, p_transform,
-            gs::settings::get_hlod_paged_materialize_ram_budget_bytes(ProjectSettings::get_singleton()), reason);
+    Ref<GaussianSplatWorld> baked;
+    const uint64_t budget = gs::settings::get_hlod_paged_materialize_ram_budget_bytes(ProjectSettings::get_singleton());
+    if (p_path.is_empty() || gs_world_transform_bake::bakes_in_memory(p_world, budget)) {
+        baked = gs_world_transform_bake::bake(p_world, p_transform, budget, reason);
+        if (baked.is_valid() && !p_path.is_empty() && baked->save_hlod_paged(p_path) != OK) {
+            return refuse(vformat("'%s' could not be written, see the message above", p_path));
+        }
+    } else {
+        baked = gs_world_transform_bake::bake_to_file(p_world, p_transform, p_path, reason);
+    }
     if (baked.is_null()) {
         return refuse(reason);
     }
     if (p_path.is_empty()) {
         return baked;
-    }
-    if (baked->save_hlod_paged(p_path) != OK) {
-        return refuse(vformat("'%s' could not be written, see the message above", p_path));
     }
     if (!p_load) {
         return baked;
@@ -1063,16 +1068,15 @@ String GaussianSplatWorld3D::_paged_memory_problem() const {
     if (!world->get_paged_materialize_peak_bytes(needed) || needed <= budget) {
         return String();
     }
-    // Only what works. Raising the limit makes such a world visible, but without its transform. A Streamable Copy ignores the
-    // transform as well, and next to a splat object it is not drawn at all.
+    // Only what works. Raising the limit would show such a world, but without its transform.
     return vformat("This paged world draws nothing: %s, and without that route all its splats have to fit into memory. They need %d MiB, and "
                    "rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb allows %d MiB. %s",
             placed ? "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled is off"
                    : "the HLOD route cannot place the non-uniform scale, shear or reflection of this node's transform",
             int64_t(needed >> 20), int64_t(budget >> 20),
             placed ? "Turn the setting on. A world imported as Streamable Copy would draw, but it disappears next to a visible splat object."
-                   : "Remove it from the transform, or apply it to the source data of the world and import that. A world imported as Streamable "
-                     "Copy would draw, but without the transform, and it disappears next to a visible splat object.");
+                   : "Bake the transform into the world: 'Bake Transform Into World...' in the inspector, or GaussianSplatWorld3D.bake_transform() "
+                     "with a path for the new file. For a world of this size that takes minutes and disk space, not memory.");
 }
 
 const char *GaussianSplatWorld3D::_hlod_auto_route_refusal() const {
