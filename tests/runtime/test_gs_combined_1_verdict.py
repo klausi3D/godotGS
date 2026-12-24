@@ -81,8 +81,7 @@ def _frame(i: int, variant: str) -> dict:
         "gpu_timing_frame_serial": 5000 + i,
         "gpu_timing_frames_behind": 2,
     }
-    if variant == "B":
-        stats.update({"hlod_reason": "active", "hlod_world_draw_records": 1, "hlod_instance_draw_records": 32})
+    stats.update({"hlod_reason": "active", "hlod_world_draw_records": 1, "hlod_instance_draw_records": 32})
     ramp = 1.0 + 0.25 * math.sin(2 * math.pi * (240 / 60.0 if frozen else t) / 5.0)
     lights = {"directional": {"intensity": ramp, "roi_luma": 0.1 + 0.3 * ramp}}
     for k, light in enumerate(V.OMNI_LIGHTS):
@@ -197,10 +196,13 @@ class PassingRecordTests(unittest.TestCase):
         finally:
             V._eval_v1 = original
 
-    def test_variant_a_does_not_require_hlod_keys(self):
-        states, _ = _states(passing_record("A"))
-        self.assertEqual(states["A3"], "live-pass")
-        self.assertEqual(states["A1"], "live-pass")
+    def test_both_variants_have_to_be_on_the_hlod_route(self):
+        for variant in V.VARIANTS:
+            self.assertEqual({a: s for a, s in _states(passing_record(variant))[0].items() if s != "live-pass"}, {"V1": "live-fail"})
+            for key, aid in (("hlod_reason", "A3"), ("hlod_world_draw_records", "A1"), ("hlod_instance_draw_records", "A1")):
+                record = _all_frames(passing_record(variant), lambda f: f["stats"].pop(key))
+                states, v = _states(record)
+                self.assertEqual((states[aid], v["assertions"][aid]["codes"]), ("live-fail", [f"missing:{key}"]), (variant, key))
 
 
 class FailClosedTests(unittest.TestCase):
@@ -835,15 +837,17 @@ class CoverageTests(unittest.TestCase):
                 f["pick"]["cursor_rgb"] = [0.6, 0.45, 0.06]
         self.assertEqual(_states(record)[0]["A6"], "live-pass")
 
-    def test_a6_variant_a_may_answer_without_its_untested_world(self):
-        # Variant A pins the chunk route: its world is never tested and every ray into it is partial.
-        record = passing_record("A")
+    def test_a6_an_answer_without_the_world_is_no_pass_on_either_variant(self):
+        for variant in V.VARIANTS:
+            self._answer_without_the_world(passing_record(variant))
+
+    def _answer_without_the_world(self, record):
         for f in record["frames"]:
             f["pick"].update({"partial": True, "ray_region_resident": False, "world_splats_on_cpu": False})
             if not f["pick"]["target_under_cursor"]:
                 f["pick"].update({"hit_key": None, "hit_distance": None})
-        self.assertEqual(_states(record)[0]["A6"], "live-pass")
-        # The same answers without the admission that something is missing are wrong answers.
+        self.assertEqual(_states(record)[1]["assertions"]["A6"]["codes"], ["value:pick_world_not_loaded"])
+        # The same answers without the admission that something is missing are wrong answers as well.
         for f in record["frames"]:
             f["pick"]["partial"] = False
         self.assertIn("value:pick_wrong_first_hit", _states(record)[1]["assertions"]["A6"]["codes"])
