@@ -1401,7 +1401,7 @@ bool NodeResidency::allocation_matches(const Ticket &p_ticket) const {
 }
 
 bool NodeResidency::root_permanently_failed() const {
-	return !nodes.is_empty() && nodes[0].state == FAILED && nodes[0].failures >= cfg.max_failures;
+	return !nodes.is_empty() && permanently_failed(0);
 }
 
 NodeResidency::Stats NodeResidency::stats() const {

@@ -609,11 +609,17 @@ void GaussianSplatManager::_create_local_device_on_render_thread(bool p_primary_
 }
 
 void GaussianSplatManager::_on_frame_pre_draw() {
+    // The director's own handler ran before: it connects when the module starts, this one with the first node.
+    LocalVector<ObjectID> nodes;
     bool should_schedule = false;
 
     {
         GS_LOCK_ORDER_GUARD(GaussianSplatManager::LOCK_LEVEL_ACTIVE_NODES, "active_nodes_mutex");
         MutexLock lock(active_nodes_mutex);
+        nodes.reserve(active_nodes.size());
+        for (const ObjectID &id : active_nodes) {
+            nodes.push_back(id);
+        }
         if (!main_thread_dispatch_pending.is_set()) {
             main_thread_dispatch_pending.set();
             should_schedule = true;
@@ -623,6 +629,10 @@ void GaussianSplatManager::_on_frame_pre_draw() {
     if (should_schedule) {
         callable_mp(this, &GaussianSplatManager::_process_active_nodes_main_thread).call_deferred();
     }
+
+    // The signal is emitted synchronously on the main thread, before the RenderingServer queues its scene cull.
+    LocalVector<ObjectID> stale_nodes; // The deferred pass removes them.
+    GaussianSplatNode3D::run_frame_pass(GaussianSplatNode3D::FRAME_PASS_PRE_DRAW, nodes, stale_nodes);
 }
 
 void GaussianSplatManager::_process_active_nodes_main_thread() {
@@ -650,16 +660,7 @@ void GaussianSplatManager::_process_active_nodes_main_thread() {
     }
 
     LocalVector<ObjectID> stale_nodes;
-    for (const ObjectID &id : nodes_to_process) {
-        Object *obj = ObjectDB::get_instance(id);
-        GaussianSplatNode3D *node = Object::cast_to<GaussianSplatNode3D>(obj);
-        if (!node) {
-            stale_nodes.push_back(id);
-            continue;
-        }
-
-        node->process_gaussian_render();
-    }
+    GaussianSplatNode3D::run_frame_pass(GaussianSplatNode3D::FRAME_PASS_UPDATE, nodes_to_process, stale_nodes);
 
     if (!stale_nodes.is_empty()) {
         GS_LOCK_ORDER_GUARD(GaussianSplatManager::LOCK_LEVEL_ACTIVE_NODES, "active_nodes_mutex");
@@ -970,6 +971,10 @@ Dictionary GaussianSplatManager::get_global_stats() const {
     stats["reported_memory_mb"] = last_reported_memory / (1024.0 * 1024.0);
     stats["ray_query_world_cache_mb"] = ray_cache_bytes / (1024.0 * 1024.0);
     stats["ray_query_world_cache_limit_mb"] = ray_cache_limit / (1024.0 * 1024.0);
+    // Work of all GaussianSplatNode3D since the start. Nodes at rest add nothing to the first, and to the second only
+    // what one pass per frame needs for its camera.
+    stats["node_instance_values_sent"] = GaussianSplatRenderInstance::get_forwarded_count();
+    stats["node_frustums_built"] = GaussianSplatNode3D::get_frustums_built();
     return stats;
 }
 

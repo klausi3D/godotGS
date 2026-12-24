@@ -1,11 +1,13 @@
 #include "gaussian_splat_config_registry.h"
 
 #include "gaussian_splat_settings_manager.h"
+#include "gs_retired_settings.h"
 #include "../lod/lod_config.h"
 #include "../renderer/gpu_sorting_config.h"
 #include "../renderer/pipeline_feature_set.h"
 #include "../renderer/quantization_config.h"
 #include "../renderer/sh_config.h"
+#include "core/config/project_settings.h"
 
 void GaussianSplatConfigRegistry::initialize_all() {
     initialize_gaussian_splat_settings();
@@ -14,4 +16,5 @@ void GaussianSplatConfigRegistry::initialize_all() {
     initialize_quantization_config();
     initialize_pipeline_feature_set();
     initialize_lod_config();
+    gs_retired_settings::warn_if_set(ProjectSettings::get_singleton());
 }

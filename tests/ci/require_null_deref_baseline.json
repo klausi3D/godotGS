@@ -234,11 +234,6 @@
       "world|is_valid()|9fe1aab633",
       "world|is_valid()|9fe1aab633"
     ],
-    "modules/gaussian_splatting/tests/test_renderer_lifetime_proof.h": [
-      "renderer|is_valid()|1ef6d48551",
-      "renderer|is_valid()|1ef6d48551",
-      "tile|is_valid()|9651986ac3"
-    ],
     "modules/gaussian_splatting/tests/test_renderer_pipeline.h": [
       "compositor|is_valid()|2e20168b57",
       "renderer|is_valid()|da9a507407",

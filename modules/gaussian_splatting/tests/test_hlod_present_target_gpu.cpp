@@ -695,7 +695,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 
 #ifdef TOOLS_ENABLED
 // N1b (#1549): the paged V4 output option of the world importer. A plain streamable source imported with it is a paged
-// package that draws through the active HLOD route - unlike the default import of the same source, whose file-backed tree
+// package that draws through the active HLOD route - unlike the Streamable Copy of the same source, whose file-backed tree
 // the route refuses (hlod_file_backed_tree_needs_paged_bake).
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a world imported with the paged V4 option draws through the active HLOD route") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
@@ -716,7 +716,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		Ref<ResourceImporterGSplatWorld> importer;
 		importer.instantiate();
 		HashMap<StringName, Variant> options;
-		options[StringName(ResourceImporterGSplatWorld::OPTION_OUTPUT_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_PAGED_V4);
+		options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_PAGED_V4);
 		const Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base, options, nullptr, nullptr, nullptr);
 		Error err = ERR_BUG;
 		ResourceFormatLoaderGaussianSplatWorld loader;
@@ -732,6 +732,56 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	paged.unref();
 	DirAccess::remove_absolute(source_path);
 	DirAccess::remove_absolute(save_base + ".gsplatworld");
+}
+
+// 2.2b: the same option on a plain GSQ world, which only the out-of-core builder reads. The import used to refuse it.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a GSQ world imported with the paged V4 option out of core draws through the active HLOD route") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const String stem = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_import_gsq_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
+	const String source_path = stem + "_source.gsplatworld";
+	const String save_base = stem + "_imported";
+	auto cleanup = [&]() {
+		DirAccess::remove_absolute(source_path);
+		DirAccess::remove_absolute(save_base + ".gsplatworld");
+	};
+	// A wall 4 m in front of the camera, above one leaf so the package has interior nodes.
+	constexpr int64_t SPLATS = 20000;
+	String reason;
+	if (!gs_realscan_merge::write_synthetic_tile(source_path, 41, Vector3(0.0f, 0.0f, -4.0f), 0.6f, SPLATS, reason, 2)) {
+		FAIL("synthetic tile: ", reason);
+		cleanup();
+		return;
+	}
+	Ref<GaussianSplatWorld> paged;
+	{
+		Ref<ResourceImporterGSplatWorld> importer;
+		importer.instantiate();
+		HashMap<StringName, Variant> options;
+		options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_PAGED_V4);
+		Variant metadata;
+		ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(0); // a small source would be stored exactly
+		const Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base, options, nullptr, nullptr, &metadata);
+		ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(-1);
+		Error err = ERR_BUG;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		if (import_err == OK) { paged = loader.load(save_base + ".gsplatworld", "", &err); }
+		if (import_err != OK || err != OK || paged.is_null() || !paged->has_hlod_paged_source() || metadata.get_type() != Variant::DICTIONARY) {
+			FAIL("the paged V4 import of a GSQ world did not produce a paged world (import error ", int(import_err), ")");
+			cleanup();
+			return;
+		}
+		CHECK(String(Dictionary(metadata).get("paged_v4_builder", "")) == "out_of_core");
+		CHECK(String(Dictionary(metadata).get("paged_v4_codec", "")) == "gsq"); // so the frames below decode GSQ pages
+		CHECK(paged->get_hlod_tree().nodes.size() > 1);
+	}
+	check_paged_world_draws(target, paged, 1, SPLATS);
+	paged.unref();
+	cleanup();
 }
 #endif // TOOLS_ENABLED
 
@@ -1712,6 +1762,105 @@ static Ref<GaussianSplatWorld> paged_wall_world(const String &p_path) {
 	if (err != OK || paged.is_null() || !paged->has_hlod_paged_source()) { return Ref<GaussianSplatWorld>(); }
 	return paged;
 }
+
+#ifdef TOOLS_ENABLED
+// N1 (plan 2.2b): what a user gets from a normal import. The world is imported with the options the importer offers for a new
+// file, drawn alone, and then a splat object is added. Both must be in the image, on the HLOD route.
+// The second arm is the old default, Streamable Copy, of the same source: the world is visible alone (chunk route) and gone
+// once the object is there, because the objects take the HLOD route and that route has no snapshot of the world. It is the
+// control that this image check can see a missing world.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a world imported with default settings draws together with a splat object; the old streamable output vanishes next to it") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const String stem = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_default_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
+	const String source_path = stem + "_source.gsplatworld";
+	{
+		Ref<GaussianSplatWorld> source;
+		source.instantiate();
+		source->set_gaussian_data(wall_data());
+		if (ResourceSaver::save(source, source_path) != OK) { FAIL("the plain source could not be written"); return; }
+	}
+	for (const bool old_format : { false, true }) {
+		const String what = old_format ? "old streamable output" : "default import";
+		const String save_base = stem + (old_format ? "_old" : "_default");
+		Ref<GaussianSplatWorld> world;
+		{
+			Ref<ResourceImporterGSplatWorld> importer;
+			importer.instantiate();
+			List<ResourceImporter::ImportOption> offered;
+			importer->get_import_options(source_path, &offered, 0);
+			HashMap<StringName, Variant> options;
+			for (const ResourceImporter::ImportOption &option : offered) { options[option.option.name] = option.default_value; }
+			if (old_format) {
+				options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE);
+			}
+			const Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base, options, nullptr, nullptr, nullptr);
+			Error err = ERR_BUG;
+			ResourceFormatLoaderGaussianSplatWorld loader;
+			if (import_err == OK) { world = loader.load(save_base + ".gsplatworld", "", &err); }
+			if (import_err != OK || err != OK || world.is_null()) { FAIL(what, ": import error ", int(import_err), ", load error ", int(err)); }
+		}
+		if (world.is_valid()) {
+			Scene scene(true, false, world);
+			const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+			if (renderer.is_null()) {
+				FAIL(what, ": scene: ", scene.failure.is_empty() ? String("World3D did not obtain its shared renderer") : scene.failure);
+			} else {
+				View view(target);
+				const auto &state = renderer->get_resource_state();
+				const auto frame = [&]() {
+					scene.tree->process(0.0);
+					if (!target.clear_to_black()) { return false; }
+					renderer->render_scene_instance(&view.render);
+					return end_frame(renderer);
+				};
+				const auto alone = TestGaussianSplatting::gs_pump_until([&]() {
+					return frame() && lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) > 0;
+				});
+				if (!alone.ready()) { FAIL(what, ": the world alone never drew (reason ", state.hlod_reason, ") ", alone.describe()); }
+				CHECK_MESSAGE(state.hlod_frame_active == !old_format, what, " alone: HLOD route active ", state.hlod_frame_active);
+				GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
+				object->set_splat_asset(object_asset());
+				object->set_position(Vector3(0.0f, -1.5f, -4.0f));
+				scene.tree->get_root()->add_child(object);
+				const auto both = TestGaussianSplatting::gs_pump_until([&]() {
+					return frame() && state.hlod_frame_active && state.hlod_reason == String("active") &&
+							lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) > 0;
+				});
+				if (!both.ready()) { FAIL(what, ": the object never drew (reason ", state.hlod_reason, ") ", both.describe()); }
+				for (int i = 0; i < 5 && both.ready(); ++i) {
+					CHECK(frame());
+					const int64_t world_lit = lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END);
+					CHECK_MESSAGE(lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) > 0, what, ", frame ", i, ": the object is not drawn");
+					CHECK_MESSAGE((state.hlod_frame_active && renderer->get_instance_pipeline_buffers().hlod_relative), what, ", frame ", i, ": not the HLOD route");
+					CHECK_MESSAGE(state.hlod_instance_draw_records > 0, what, ", frame ", i);
+					const int64_t world_splats = int64_t(renderer->get_render_stats().get("world_drawn_splats", -1));
+					if (old_format) {
+						CHECK_MESSAGE(world_lit == 0, what, ", frame ", i, ": the control lost its meaning, the world draws ", world_lit, " pixels");
+						CHECK_MESSAGE(state.hlod_objects_only, what, ", frame ", i);
+						CHECK_MESSAGE(world_splats == 0, what, ", frame ", i, ": ", world_splats, " world splats");
+					} else {
+						CHECK_MESSAGE(world_lit > 0, what, ", frame ", i, ": the world is not drawn next to the object");
+						CHECK_MESSAGE(!state.hlod_objects_only, what, ", frame ", i);
+						CHECK_MESSAGE(state.hlod_world_draw_records > 0, what, ", frame ", i);
+						CHECK_MESSAGE(world_splats == 5, what, ", frame ", i, ": ", world_splats, " world splats");
+					}
+				}
+				scene.tree->get_root()->remove_child(object);
+				memdelete(object);
+				scene.tree->process(0.0);
+			}
+		}
+		world.unref();
+		DirAccess::remove_absolute(save_base + ".gsplatworld");
+	}
+	DirAccess::remove_absolute(source_path);
+}
+#endif // TOOLS_ENABLED
 
 // N-c1-1 (PR-11a-3c1, plan section 2.1): an object spawned into a streamed world whose instance tail cannot take it rebuilds
 // the whole bundle (FULL_REBUILD). The candidate is built next to the old bundle and becomes drawable before the old one is

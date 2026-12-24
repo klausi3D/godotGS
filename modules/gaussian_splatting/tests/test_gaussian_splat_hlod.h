@@ -2496,6 +2496,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][MalformedCorpus] v3 rejects overla
 		Ref<ResourceImporterGSplatWorld> importer;
 		importer.instantiate();
 		HashMap<StringName, Variant> options;
+		options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 		const String import_base = hlod_temp_path("section_previous");
 		if (importer->import(ResourceUID::INVALID_ID, valid_path, import_base, options, nullptr, nullptr, nullptr) != OK) {
 			FAIL("establish previous good import");
@@ -3169,6 +3170,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] review-r2 producer rejects non-fin
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
 	HashMap<StringName, Variant> options;
+	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 	for (int field = 0; field < 4; field++) {
 		CAPTURE(field);
 		LocalVector<Gaussian> bad;
@@ -3234,6 +3236,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer falls back to the plain c
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
 	HashMap<StringName, Variant> options;
+	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 
 	// A plain v3 source the bake refuses (non-finite opacity) still imports, tree-less, with a reason.
 	LocalVector<Gaussian> bad;
@@ -3417,6 +3420,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer falls back to the plain c
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
 	HashMap<StringName, Variant> options;
+	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 	LocalVector<Gaussian> g;
 	// Over one leaf, so the bake reaches the interior merge.
 	hlod_make_fixture(12000u, 6000u, g);
@@ -3470,9 +3474,10 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer bakes a plain v3 source i
 
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
-	CHECK_EQ(importer->get_format_version(), 7); // 7: V4 paged packages import (#1549).
+	CHECK_EQ(importer->get_format_version(), 8); // 8: the default output is a paged V4 package (N1).
 	const String save_base = OS::get_singleton()->get_temp_path().path_join("godotgs_hlod_import_" + itos(OS::get_singleton()->get_ticks_usec()));
 	HashMap<StringName, Variant> options;
+	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 	Variant metadata;
 	if (!(importer->import(ResourceUID::INVALID_ID, source_path, save_base, options, nullptr, nullptr, &metadata) == OK)) {
 		FAIL("importer->import(ResourceUID::INVALID_ID, source_path, save_base, options, nullptr, nullptr, &metadata) == OK");
@@ -4067,6 +4072,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a failed importer HLOD bake is an 
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
 	HashMap<StringName, Variant> options;
+	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 	LocalVector<Gaussian> bad;
 	hlod_make_fixture(3000u, 1000u, bad);
 	bad[10].opacity = NAN; // The bake refuses non-finite opacity with ERR_INVALID_DATA.
@@ -5752,6 +5758,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][HLODQuality] canonical import pres
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
 	HashMap<StringName, Variant> options;
+	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 	// Constructed rule/envelope controls exercise byte preservation. This is not
 	// historical producer or offline-conversion evidence.
 	for (int mode = 0; mode < 3; ++mode) {
@@ -6385,6 +6392,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][HLODQuality] mixed outlier actual 
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
 	HashMap<StringName, Variant> options;
+	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 	const String path = hlod_temp_path("quality_outlier_source");
 	const String output = hlod_temp_path("quality_outlier_destination");
 	if (saver.save(world, path, 0u) != OK || saver.save(world, output, 0u) != OK) {

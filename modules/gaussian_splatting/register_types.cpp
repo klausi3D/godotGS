@@ -24,6 +24,7 @@
 #include "io/ply_loader.h"
 #include "io/spz_loader.h"
 #include "io/i_gaussian_loader.h"
+#include "io/gaussian_import_source_guard.h"
 #include "io/gaussian_splat_world_io.h"
 #include "io/gaussian_splat_world_generator.h"
 #include "core/io/resource_loader.h"
@@ -64,7 +65,6 @@
 static Ref<ResourceFormatLoaderGaussianSplat> gaussian_format_loader;
 static Ref<ResourceFormatLoaderGaussianSplatWorld> gaussian_world_format_loader;
 static Ref<ResourceFormatLoaderImportedGaussianSplatWorld> gaussian_world_import_format_loader;
-static Ref<ResourceFormatSaverGaussianSplatWorld> gaussian_world_format_saver;
 
 static GaussianSplatManager *gaussian_splat_manager_singleton = nullptr;
 static GaussianSplatSceneDirector *gaussian_splat_scene_director_singleton = nullptr;
@@ -238,10 +238,7 @@ void initialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
                 gaussian_world_import_format_loader.instantiate();
                 ResourceLoader::add_resource_format_loader(gaussian_world_import_format_loader, true);
             }
-            if (!gaussian_world_format_saver.is_valid()) {
-                gaussian_world_format_saver.instantiate();
-                ResourceSaver::add_resource_format_saver(gaussian_world_format_saver, true);
-            }
+            gs_import_source_guard::install(); // Registers the .gsplatworld saver.
         } break;
 
 #ifdef TOOLS_ENABLED
@@ -289,10 +286,7 @@ void uninitialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
                 ResourceLoader::remove_resource_format_loader(gaussian_world_format_loader);
                 gaussian_world_format_loader.unref();
             }
-            if (gaussian_world_format_saver.is_valid()) {
-                ResourceSaver::remove_resource_format_saver(gaussian_world_format_saver);
-                gaussian_world_format_saver.unref();
-            }
+            gs_import_source_guard::uninstall();
             // #589: tear down in REVERSE of init order — the director (and the
             // director-owned Ref<GaussianSplatRenderer>s its ~dtor drops via
             // worlds.clear()) must be destroyed BEFORE the manager. Init order is

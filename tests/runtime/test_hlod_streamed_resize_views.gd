@@ -694,6 +694,22 @@ func _run_growth_sequence(world: GaussianSplatWorld, page_bytes: int, budget_mb:
 					return false
 			if not _check((float(row["ratio"]) < SHADOW_RATIO_MAX) == casting, "%s, %s: floor shadow ratio %f" % [arm, step, row["ratio"]]):
 				return false
+		# A settings menu applies the resolution and the quality in one frame: the view changes its size while a pool of the new
+		# layout waits for its root. Under the project's budget the world draws in every frame of it.
+		if budget_mb > 0:
+			for quantized in [true, false]:
+				GaussianSplatRenderer.test_set_per_chunk_quantization(quantized)
+				view.size = SMALL if quantized else LARGE
+				var dark := 0
+				var reasons := {}
+				for i in range(STEP_FRAMES):
+					var row := await _shadow_frame(view, node)
+					if not bool(row["drawn"]):
+						dark += 1
+						reasons[str(row["reason"])] = i
+				steps.append({"step": "size and quality", "quantized": quantized, "dark": dark, "reasons": reasons})
+				if not _check(dark == 0, "%s: size and quantization %s together: %d dark frames %s" % [arm, quantized, dark, reasons]):
+					return false
 		var released := int(renderer.get_render_stats().get("hlod_scratch_sizes_released", -1))
 		if not _check(released > 0, "%s: no compositor scratch of an old size was released (%d)" % [arm, released]):
 			return false

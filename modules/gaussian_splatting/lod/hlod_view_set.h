@@ -139,7 +139,7 @@ struct ViewSpec {
 	// A view can share the held allocation across changes in object load,
 	// but every actual selection still uses the caps after that load.
 	uint32_t stream_records = 0;
-	uint32_t stream_target = 0; // Hard world target, zero for demand-driven growth.
+	uint32_t stream_target = 0; // Hard limit of the world in this view, zero for demand-driven growth.
 	void set_streamed_overlap(uint32_t p_capacity, uint32_t p_admitted, uint32_t p_target) {
 		stream_records = MIN(p_capacity, p_admitted);
 		stream_target = p_target;
@@ -266,8 +266,9 @@ public:
 	};
 
 	AdmitResult admit_view(const SelectionSnapshot &p_snapshot, const ViewSpec &p_spec);
-	// Raises an admitted view's record reservation to p_spec's, in place, under admit_view()'s own conditions (#1734). The
-	// overlap storage grows while the camera moves; re-admitting the view for it dropped its histories and running fades
+	// Raises an admitted view's record and splat reservation to p_spec's, in place, under admit_view()'s own conditions (#1734).
+	// The overlap storage grows while the camera moves, and an object that leaves the view returns its splats to the world;
+	// re-admitting the view for either dropped its histories and running fades, a visible step back in detail,
 	// and rebuilt its tables. False, with nothing changed, when that is not the only thing the view lacks or it does not
 	// fit the budget: the caller then re-admits. Call it after a selection reported reservation_exceeded.
 	bool raise_record_reservation(const SelectionSnapshot &p_snapshot, const ViewSpec &p_spec);

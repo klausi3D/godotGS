@@ -223,8 +223,16 @@ GDS_TESTS: Dict[str, Path] = {
     "Streamed HLOD Resize Views": RUNTIME_DIR / "test_hlod_streamed_resize_views.gd",
     "Streamed HLOD Live Output": RUNTIME_DIR / "test_hlod_resize_live_output.gd",
     "Moving Nodes On HLOD Route": RUNTIME_DIR / "test_hlod_moving_nodes.gd",
+    "Splats Follow Physics Interpolation": RUNTIME_DIR / "test_splat_physics_interpolation.gd",
+    "Wind Pushes Splats Into View": RUNTIME_DIR / "test_splat_wind_edge.gd",
+    "Splat World Change": RUNTIME_DIR / "test_splat_world_change.gd",
+    "Splat Worlds And Effectors Follow Physics Interpolation": RUNTIME_DIR / "test_world_effector_physics_interpolation.gd",
+    "Splat Objects At Rest": RUNTIME_DIR / "test_splat_rest_cost.gd",
+    "Splat Shadows In An Omni Lamp": RUNTIME_DIR / "test_splat_omni_shadow_faces.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "Splat Collision": RUNTIME_DIR / "test_splat_collision.gd",
+    "Imported Splat Sources Survive Scene Save": RUNTIME_DIR / "test_imported_source_overwrite.gd",
+    "Old World Imports Survive An Upgrade": RUNTIME_DIR / "test_world_upgrade.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
     "GS-COMBINED-1 Variant B": RUNTIME_DIR / "test_gs_combined_1_variant_b.gd",
 }
@@ -235,6 +243,13 @@ HLOD_MAIN_VIEW_SCENARIO = "Resident HLOD Main View"
 HLOD_RESIZE_VIEWS_SCENARIO = "Streamed HLOD Resize Views"
 HLOD_LIVE_OUTPUT_SCENARIO = "Streamed HLOD Live Output"
 HLOD_MOVING_NODES_SCENARIO = "Moving Nodes On HLOD Route"
+PHYSICS_INTERPOLATION_SCENARIO = "Splats Follow Physics Interpolation"
+WORLD_CHANGE_SCENARIO = "Splat World Change"
+WORLD_EFFECTOR_INTERPOLATION_SCENARIO = "Splat Worlds And Effectors Follow Physics Interpolation"
+WIND_EDGE_SCENARIO = "Wind Pushes Splats Into View"
+REST_COST_SCENARIO = "Splat Objects At Rest"
+OMNI_SHADOW_SCENARIO = "Splat Shadows In An Omni Lamp"
+WORLD_UPGRADE_SCENARIO = "Old World Imports Survive An Upgrade"
 HLOD_REQUIRED_PROFILES = ("streaming-gpu-ci", "release-ci")
 HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
 
@@ -323,6 +338,32 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Moving Nodes On HLOD Route": ScenarioFixtureContract(
         GDS_TESTS["Moving Nodes On HLOD Route"], ()
+    ),
+    "GDScript: Splats Follow Physics Interpolation": ScenarioFixtureContract(
+        GDS_TESTS["Splats Follow Physics Interpolation"], ()
+    ),
+    "GDScript: Splat World Change": ScenarioFixtureContract(
+        GDS_TESTS["Splat World Change"], ()
+    ),
+    "GDScript: Splat Worlds And Effectors Follow Physics Interpolation": ScenarioFixtureContract(
+        GDS_TESTS["Splat Worlds And Effectors Follow Physics Interpolation"], ()
+    ),
+    "GDScript: Wind Pushes Splats Into View": ScenarioFixtureContract(
+        GDS_TESTS["Wind Pushes Splats Into View"], ()
+    ),
+    "GDScript: Splat Objects At Rest": ScenarioFixtureContract(
+        GDS_TESTS["Splat Objects At Rest"], ()
+    ),
+    "GDScript: Splat Shadows In An Omni Lamp": ScenarioFixtureContract(
+        GDS_TESTS["Splat Shadows In An Omni Lamp"], ()
+    ),
+    # Its editor project (imported_source_editor_project/) writes every source file from fixed seeds.
+    "GDScript: Imported Splat Sources Survive Scene Save": ScenarioFixtureContract(
+        GDS_TESTS["Imported Splat Sources Survive Scene Save"], ()
+    ),
+    # Writes its worlds itself; its editor project is world_upgrade_editor_project/.
+    "GDScript: Old World Imports Survive An Upgrade": ScenarioFixtureContract(
+        GDS_TESTS["Old World Imports Survive An Upgrade"], ()
     ),
     # Content is generated in-process from a fixed seed (gs_combined_1_content.gd).
     "GDScript: GS-COMBINED-1 Variant A": ScenarioFixtureContract(
@@ -1819,7 +1860,9 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     command = [config.binary, *_resolve_mode_args(config.mode)]
     project_path = config.project_path
     if script in {GDS_TESTS[name] for name in (
-            HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_MOVING_NODES_SCENARIO)}:
+            HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
+            PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
+            REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, WORLD_UPGRADE_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
         # an explicit caller project still has precedence.
@@ -1847,8 +1890,10 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
             command.extend(["--accessibility", "disabled"])
         if "--audio-driver" not in command:
             command.extend(["--audio-driver", "Dummy"])
-    if script == GDS_TESTS[HLOD_MOVING_NODES_SCENARIO]:
-        # One frame is one animation step; the scenario refuses any other step.
+    if script in (GDS_TESTS[HLOD_MOVING_NODES_SCENARIO], GDS_TESTS[PHYSICS_INTERPOLATION_SCENARIO],
+            GDS_TESTS[WORLD_CHANGE_SCENARIO], GDS_TESTS[WORLD_EFFECTOR_INTERPOLATION_SCENARIO],
+            GDS_TESTS[WIND_EDGE_SCENARIO], GDS_TESTS[REST_COST_SCENARIO]):
+        # One frame is one animation step; the scenarios refuse any other step.
         command.extend(["--fixed-fps", "60"])
     script_arg: Path
     if project_path is None:
@@ -2091,7 +2136,14 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (HLOD_MAIN_VIEW_SCENARIO, "test_hlod_resident_main_view.gd"),
             (HLOD_RESIZE_VIEWS_SCENARIO, "test_hlod_streamed_resize_views.gd"),
             (HLOD_LIVE_OUTPUT_SCENARIO, "test_hlod_resize_live_output.gd"),
-            (HLOD_MOVING_NODES_SCENARIO, "test_hlod_moving_nodes.gd")):
+            (HLOD_MOVING_NODES_SCENARIO, "test_hlod_moving_nodes.gd"),
+            (PHYSICS_INTERPOLATION_SCENARIO, "test_splat_physics_interpolation.gd"),
+            (WORLD_CHANGE_SCENARIO, "test_splat_world_change.gd"),
+            (WORLD_EFFECTOR_INTERPOLATION_SCENARIO, "test_world_effector_physics_interpolation.gd"),
+            (WIND_EDGE_SCENARIO, "test_splat_wind_edge.gd"),
+            (REST_COST_SCENARIO, "test_splat_rest_cost.gd"),
+            (OMNI_SHADOW_SCENARIO, "test_splat_omni_shadow_faces.gd"),
+            (WORLD_UPGRADE_SCENARIO, "test_world_upgrade.gd")):
         source = RUNTIME_DIR / source_name
         if GDS_TESTS.get(scenario) != source or not source.is_file():
             raise ValueError(f"Required {scenario} registry/source is missing.")
