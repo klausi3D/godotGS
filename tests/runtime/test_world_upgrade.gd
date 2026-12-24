@@ -18,13 +18,12 @@ const FORMAT_OPTION := "hlod/world_format"
 const AUTOMATIC := 2
 const VIEW := Vector2i(256, 256)
 const FIXTURE := "../fixtures/world_upgrade_v7/project.tar.gz"
-const SPLATS := 300
 const WAIT_MSEC := 20_000
-# What the new version does with a world, the reason it has to name, and the colour the world draws in.
+# What the new version does with a world, what its one message has to say, and the colour the world draws in.
 const WORLDS := {
-	"plain.gsplatworld": {"paged": true, "reason": "", "color": 2},
-	"islands.gsplatworld": {"paged": false, "reason": "paged_v4_islands_unsupported", "color": 0},
-	"not_finite.gsplatworld": {"paged": false, "reason": "paged_v4_bake_failed", "color": 1},
+	"plain.gsplatworld": {"paged": true, "splats": 300, "says": [], "color": 2},
+	"islands.gsplatworld": {"paged": false, "splats": 300, "says": ["paged_v4_islands_unsupported", "Streamable Copy"], "color": 0},
+	"not_finite.gsplatworld": {"paged": true, "splats": 299, "says": ["1 of the 300 splats", "not finite numbers"], "color": 1},
 }
 
 var _report := GsRuntimeReport.new(SCENARIO)
@@ -159,15 +158,16 @@ func _upgrade() -> void:
 	for name in WORLDS:
 		var expected: Dictionary = WORLDS[name]
 		var fact: Dictionary = after.get(name, {})
-		_check(fact.get("in_scene", false) and fact["splats"] == SPLATS, "%s is in its scene after the upgrade (%s)" % [name, fact])
+		_check(fact.get("in_scene", false) and fact["splats"] == expected["splats"], "%s is in its scene after the upgrade (%s)" % [name, fact])
 		_check(fact.get("paged", false) == expected["paged"], "%s is %sa paged package after the upgrade (%s)" % [name, "" if expected["paged"] else "not ", fact])
 		var config := _import_file(name)
 		_check(config.get_value("remap", "valid", true) and config.get_value("remap", "importer_version", 0) == 8, "the import of %s is valid and of version 8" % name)
 		_check(config.get_value("params", FORMAT_OPTION, -1) == AUTOMATIC, "%s has the option value Automatic (%s)" % [name, config.get_value("params", FORMAT_OPTION, -1)])
+		if not expected["says"].is_empty():
+			var told := Array(text.back().split("\n")).filter(func(line: String) -> bool: return line.contains(name) and expected["says"].all(func(part: String) -> bool: return line.contains(part)))
+			_check(told.size() == 1, "one message about %s says %s (%d)" % [name, expected["says"], told.size()])
 		if not expected["paged"]:
 			_check(FileAccess.get_file_as_bytes(_imported_path(name)) == old_files[name], "%s has the file that version 7 wrote" % name)
-			var told := Array(text.back().split("\n")).filter(func(line: String) -> bool: return line.contains(name) and line.contains(expected["reason"]) and line.contains("Streamable Copy"))
-			_check(told.size() == 1, "one message names %s, the reason %s and the format it has now (%d)" % [name, expected["reason"], told.size()])
 		imported[name] = FileAccess.get_modified_time(_project.path_join(name + ".import"))
 
 	OS.delay_msec(1100) # the file system compares whole seconds

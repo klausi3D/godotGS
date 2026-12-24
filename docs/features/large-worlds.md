@@ -94,10 +94,11 @@ version 7 wrote. Use it only for a world that shows no splat objects, or in one 
 | --- | --- |
 | Format version 3 without a tree, uncompressed or GSQ (large GSQ worlds: see **Values** below) | Out of core, with bounded memory at any size. An uncompressed payload of up to 96 MiB (349,000 splats of SH degree 3) is built in memory, which is faster and writes the same bytes. |
 | Uncompressed version 3 with world metadata other than `regions`, `islands` and `gs_ply_semantics` | In memory, because the out-of-core builder would drop those keys. |
-| With an HLOD tree, compressed, or version 1 | In memory. |
+| With an HLOD tree, compressed, or version 1 or 2 | In memory. If the source is too large for that (see **Size limit in memory** below), the importer first writes it again as a plain version 3 file and builds that out of core. The old tree is not kept then. |
 | GSQ with such other metadata keys | Not possible: `paged_v4_metadata_not_carried` and the keys. |
 | Version 3 without a tree that marks splats as islands | Not possible: `paged_v4_islands_unsupported`. Islands become separate files, which an import cannot ship. |
-| With a splat that is not a finite number, or with an HLOD tree that has instances | Not possible. |
+| With splats that are not finite numbers | Those splats are left out, with a warning that has their number and the first indices. More than one in 1000 (and more than 16) is an error, because the file is damaged then. |
+| With an HLOD tree that has instances | Not possible. |
 | Without splats | Copied unchanged; there is nothing to draw. |
 | Already a paged package | Copied unchanged. |
 
@@ -153,7 +154,12 @@ world.set_meta("_skip_save_", true)
 - **Size limit in memory.** A source that is built in memory for another reason than its size needs its HLOD snapshot to fit the
   route's CPU limit of 1 GiB. On a dev build, a synthetic world without higher-order SH imported at
   750,000 splats and was refused at 1,000,000 (`hlod_cpu_admission_limit`). Spherical harmonics
-  lower the limit. Over it, export the world as version 3, uncompressed or GSQ, without a tree.
+  lower the limit. Over it the importer writes the source again as described above. Uncompressed worlds with other metadata
+  keys are the exception, because the out-of-core builder would drop the keys: remove them, or keep the old format.
+- **Writing a source again** needs disk space for a second copy of the splats (292 bytes per splat with SH degree 3) next to
+  the package. The importer checks that first. Without the space it keeps the old format, and says how much is missing. The
+  copy is temporary, and the source file is never changed. `paged_v4_rewritten_reason`, `paged_v4_dropped_splats` and
+  `paged_v4_first_dropped_splats` in the import metadata tell what happened.
 - **Cost**, measured on one workstation with SH degree 3 (heap is the Godot allocator's peak above
   its level before the import; disk is the peak next to the imported file, package included):
 

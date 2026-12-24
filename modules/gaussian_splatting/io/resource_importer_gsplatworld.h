@@ -85,6 +85,10 @@ public:
 	// value restores the constant.
 	static void set_lossless_gsq_bytes_for_test(int64_t p_bytes);
 	static int64_t get_lossless_gsq_bytes();
+	// The size of an in-memory snapshot above which the header alone refuses a source. A negative value restores the 1 GiB.
+	static void set_in_memory_admission_bytes_for_test(int64_t p_bytes);
+	// The free disk space that the importer sees before it writes a source again. A negative value asks the drive.
+	static void set_free_disk_bytes_for_test(int64_t p_bytes);
 #endif
 };
 
