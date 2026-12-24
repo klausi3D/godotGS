@@ -859,7 +859,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: beyond-vram-flythrough-${{ inputs.tier || 'A' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: beyond-vram-flythrough-${{ env.BVW_TIER }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/bvw-out/
             !${{ runner.temp }}/bvw-out/**/screenshots/**
@@ -876,7 +876,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: beyond-vram-screenshots-${{ inputs.tier || 'A' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: beyond-vram-screenshots-${{ env.BVW_TIER }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/bvw-out/**/screenshots/
           if-no-files-found: warn
           retention-days: 30

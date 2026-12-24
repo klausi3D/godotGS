@@ -31,6 +31,7 @@ var _drawing := false
 var _finished := false
 var _moving_ms: Array[float] = []
 var _last_sort := -1
+var _last_route_frame := -1
 var _tier := {
 	"name": TIER, "dataset_size": SIZE, "enforce": true, "within_budget": false,
 	"source_data_status": "missing", "sort_evidence_status": "missing", "fallback_rate_status": "missing", "fallback_rate": null,
@@ -120,8 +121,11 @@ func _look_from(x: float) -> void:
 func _frame(label: String) -> Dictionary:
 	await RenderingServer.frame_post_draw
 	var stats := _renderer.get_render_stats()
+	# The stats keep the last drawn frame's values while the route does not run; only its frame counter then stands still.
+	var route_frame := int(stats.get("hlod_stream_frames", -1))
 	var drawn := bool(stats.get("hlod_active", false)) and int(stats.get("hlod_world_draw_records", 0)) > 0 \
-			and int(stats.get("visible_splats", 0)) > 0
+			and int(stats.get("visible_splats", 0)) > 0 and route_frame > _last_route_frame
+	_last_route_frame = route_frame
 	_metrics["frames"] += 1
 	_metrics["evicted_total"] = int(stats.get("hlod_stream_evicted_total", -1))
 	_metrics["payload_reads_total"] = int(stats.get("hlod_stream_payload_reads_total", -1))
@@ -145,6 +149,12 @@ func _settle(label: String) -> void:
 	var cut := Vector2i(-1, -1)
 	while _failure.is_empty():
 		var stats: Dictionary = await _frame(label)
+		# Before the steady window is accepted: a stall inside its last frame counts too.
+		var elapsed := Time.get_ticks_msec() - begin
+		if elapsed > STOP_TIMEOUT_MSEC:
+			_check(false, "%s: not settled in %d ms (wanted %s, loading %s, nodes %s)" % [label, STOP_TIMEOUT_MSEC,
+					stats.get("hlod_stream_desired_nodes", "?"), stats.get("hlod_stream_loading_nodes", "?"), stats.get("hlod_selected_nodes", "?")])
+			return
 		var now := Vector2i(int(stats.get("hlod_selected_nodes", 0)), int(stats.get("hlod_selected_splats", 0)))
 		var wanted := int(stats.get("hlod_stream_desired_nodes", -1))
 		var idle := int(stats.get("hlod_stream_loading_nodes", -1)) == 0 and wanted == 0
@@ -153,12 +163,10 @@ func _settle(label: String) -> void:
 		if steady >= SETTLE_FRAMES:
 			var ratio := float(now.x) / (now.x + wanted) # Selected nodes over selected and still wanted ones.
 			_tier["residency_ratio"] = ratio if float(_tier["residency_ratio"]) == 0.0 else minf(_tier["residency_ratio"], ratio)
-			_metrics["slowest_stop_ms"] = maxf(_metrics["slowest_stop_ms"], Time.get_ticks_msec() - begin)
+			_metrics["slowest_stop_ms"] = maxf(_metrics["slowest_stop_ms"], elapsed)
 			var image := get_root().get_texture().get_image()
 			_check(image != null and not image.is_invisible() and image.get_pixel(VIEW.x / 2, VIEW.y / 2).get_luminance() > 0.0, "%s: the middle of the image is black" % label)
 			return
-		if Time.get_ticks_msec() - begin > STOP_TIMEOUT_MSEC:
-			_check(false, "%s: not settled in %d ms (wanted %d, loading %s, nodes %d)" % [label, STOP_TIMEOUT_MSEC, wanted, stats.get("hlod_stream_loading_nodes", "?"), now.x])
 
 
 func _walk(label: String, from: float, to: float) -> void:
@@ -201,9 +209,9 @@ func _run_scenario() -> void:
 		return
 	while not _drawing and Time.get_ticks_msec() - begin < STOP_TIMEOUT_MSEC:
 		await _frame("first frame")
-	if not _check(_drawing, "the world never appeared"):
-		return
 	_tier["first_visible_ms"] = float(Time.get_ticks_msec() - begin)
+	if not _check(_drawing and _tier["first_visible_ms"] <= STOP_TIMEOUT_MSEC, "the world did not appear in %d ms" % STOP_TIMEOUT_MSEC):
+		return
 
 	var far := LENGTH - 45.0
 	await _settle("start")
