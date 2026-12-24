@@ -745,20 +745,38 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Auto-tree output loads through
 	}
 }
 
+// More leaves than tiles: at least one tile has several, so it has inner nodes, which the sink gets apart from the tiles' roots.
+inline int64_t leaf_count(const String &p_path) {
+	Ref<GaussianSplatHlodPagedSource> paged;
+	paged.instantiate();
+	GaussianSplatHlodTree tree;
+	Dictionary metadata;
+	String reason;
+	if (paged->open(p_path, tree, metadata, reason) != OK) {
+		return -1;
+	}
+	int64_t leaves = 0;
+	for (const GaussianSplatHlodNode &node : tree.nodes) {
+		leaves += node.is_leaf() ? 1 : 0;
+	}
+	return leaves;
+}
+
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Worker schedule preserves V4 bytes tree SHA and manifest content digests") {
 	Fixture fixture;
 	D2_AUTO_NEED(fixture.create(131072));
 	const String one_path = fixture.dir.path_join("one.gsplatworld");
 	const String many_path = fixture.dir.path_join("many.gsplatworld");
 	Dictionary one_worker = fixture.options(1), four_workers = fixture.options(4);
-	one_worker["max_tile_splats"] = 16385;
-	four_workers["max_tile_splats"] = 16385;
+	one_worker["max_tile_splats"] = 32768;
+	four_workers["max_tile_splats"] = 32768;
 	const Dictionary one = GaussianSplatHlodAutoTree::build(fixture.input, one_path, one_worker);
 	D2_AUTO_NEED(int(one.get("error", FAILED)) == OK);
 	const Dictionary many = GaussianSplatHlodAutoTree::build(fixture.input, many_path, four_workers);
 	D2_AUTO_NEED(int(many.get("error", FAILED)) == OK);
 	CHECK(int64_t(one.get("tiles_baked", 0)) >= 4);
 	CHECK(int64_t(many.get("tiles_baked", 0)) >= 4);
+	CHECK(leaf_count(one_path) > int64_t(one.get("tiles_baked", 0))); // a tile with inner nodes, as in production
 	const String hash = FileAccess::get_sha256(one_path);
 	D2_AUTO_NEED(hex_digest(hash));
 	CHECK(hash == FileAccess::get_sha256(many_path));
@@ -1072,7 +1090,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Streaming auto-tree matches re
 		FAIL("D2-6 retained-reference fixture generation failed");
 		return;
 	}
-	// Half the D2-3 fixture with a quarter of its tile, so still several tiles. The reference takes the old retained
+	// Half the D2-3 fixture with half of its tile, so still several tiles, each with more than one leaf. The reference takes the old retained
 	// BakeResult -> BFS/bucket-0 append route; production emits completed tiles
 	// before the stitch and remaps provisional handles only after assembly.
 	// D2-2 independently pins the shared in-memory sink to in-core MERGE_ONLY.
@@ -1082,7 +1100,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Streaming auto-tree matches re
 		for (uint32_t workers : { 1u, 4u }) {
 			Dictionary options = fixture.options(workers);
 			options["codec"] = codec;
-			options["max_tile_splats"] = 16385;
+			options["max_tile_splats"] = 32768;
 			Dictionary limits = options.get("limits", Dictionary());
 			// The GSQ route independently encodes/decodes and reopens every node.
 			limits["deadline_sec"] = 90;
@@ -1106,6 +1124,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Streaming auto-tree matches re
 			success_report(streamed);
 			CHECK(int64_t(reference.get("tiles_baked", 0)) > 1);
 			CHECK(int64_t(streamed.get("tiles_baked", 0)) > 1);
+			CHECK(leaf_count(streamed_path) > int64_t(streamed.get("tiles_baked", 0)));
 			const String reference_sha = FileAccess::get_sha256(reference_path);
 			const Dictionary a = json_file(gs_world_generator::manifest_path_for(reference_path));
 			const Dictionary b = json_file(gs_world_generator::manifest_path_for(streamed_path));

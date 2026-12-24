@@ -621,6 +621,18 @@ public:
 	~HeapPeak() { finish(); }
 };
 
+// The bake gives tiles to threads of their own only when it admits more than one at a time; a single one runs on the caller's.
+struct OffThread {
+	const Thread::ID caller = Thread::get_caller_id();
+	std::atomic<uint32_t> tiles{ 0 };
+	static void tile(void *p_self) {
+		OffThread *self = static_cast<OffThread *>(p_self);
+		if (Thread::get_caller_id() != self->caller) {
+			++self->tiles;
+		}
+	}
+};
+
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 bake memory stays inside its budget and does not follow the world size") {
 	if (OS::get_singleton()->get_static_memory_usage() == 0) {
 		FAIL("this build does not track heap use, so the case can prove nothing");
@@ -650,7 +662,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 bake memory stays insid
 		const int64_t candidate = MIN((p_children + 3) / 4, int64_t(gs_hlod::kMaxNodeSplats));
 		return (2 * p_children + 3 * candidate) * kSplat + p_children * 128 + candidate * 64 + (int64_t(1) << 20);
 	};
-	int64_t payload[RUNS] = {}, measured[RUNS] = {}, nodes[RUNS] = {}, runs[RUNS] = {}, merged[RUNS] = {}, reserved_by_four = 0;
+	int64_t payload[RUNS] = {}, measured[RUNS] = {}, nodes[RUNS] = {}, runs[RUNS] = {}, merged[RUNS] = {};
+	OffThread batch;
 	for (int i = 0; i < RUNS; ++i) {
 		TestHlodD2AutoTree::Fixture fixture;
 		RAW_V3_NEED(fixture.create(planned[i], gs_world_writer::kCodecNone));
@@ -662,8 +675,15 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 bake memory stays insid
 		limits["deadline_sec"] = 180;
 		options["limits"] = limits;
 		HeapPeak heap;
-		const Dictionary report = bound_build(fixture.input, fixture.dir.path_join("tree.gsplatworld"), options);
+		gs_hlod::TiledBakeTestHooks tiled;
+		tiled.tile_completed = &OffThread::tile;
+		tiled.userdata = &batch;
+		GaussianSplatHlodAutoTree::TestHooks hooks;
+		hooks.tiled = &tiled;
+		batch.tiles = 0;
+		const Dictionary report = GaussianSplatHlodAutoTree::build_streamed_for_test(fixture.input, fixture.dir.path_join("tree.gsplatworld"), options, hooks);
 		measured[i] = int64_t(heap.finish());
+		CHECK((batch.tiles.load() > 0) == (workers[i] > 1));
 		CHECK_MESSAGE(int(report.get("error", FAILED)) == OK, text(report));
 		RAW_V3_NEED(int(report.get("error", FAILED)) == OK);
 		const int64_t reserved = report.get("peak_reserved_bytes", 0);
@@ -691,7 +711,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 bake memory stays insid
 		CHECK(payload[i] == int64_t(fixture.generated.splat_count) * kSplat);
 		CHECK(measured[i] > 0);
 		CHECK(reserved <= limit);
-		reserved_by_four = workers[i] == 4 ? reserved : reserved_by_four;
 		CHECK(measured[i] <= reserved); // the reservation is honest
 	}
 	for (int i = 1; i < SIZES; ++i) {
@@ -705,7 +724,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 bake memory stays insid
 		}
 	}
 	// Four workers hold four tiles, still not the world.
-	CHECK(reserved_by_four > kLimit); // more than one was admitted
 	CHECK(measured[RUNS - 1] < payload[RUNS - 1]);
 	// The sampler sees a world held in memory, so a source that loads it cannot pass above.
 	HeapPeak heap;

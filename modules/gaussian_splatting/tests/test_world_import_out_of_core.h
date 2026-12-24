@@ -478,7 +478,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import writes the same pa
 	uint32_t count = 1;
 	SUBCASE("one splat") {}
 	SUBCASE("one leaf") { count = 5000; }
-	SUBCASE("several levels") { count = 40000; }
+	SUBCASE("several tiles, each with several leaves") { count = 70000; }
 	Dir dir;
 	IMPORT_NEED(dir.make());
 	Splats splats = make_splats(count, false);
@@ -494,6 +494,19 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import writes the same pa
 	CHECK(String(reference_md.get("paged_v4_builder", "")) == "in_memory");
 	CHECK(String(reference_md.get("paged_v4_in_memory_reason", "")) == "small_source");
 	CHECK(FileAccess::get_sha256(output) == FileAccess::get_sha256(reference));
+	if (count > 65536) { // the importer's tile: the root is stitched from several, and a child of it with children is a tile with inner nodes
+		Ref<GaussianSplatHlodPagedSource> paged;
+		paged.instantiate();
+		GaussianSplatHlodTree hlod;
+		Dictionary metadata;
+		String reason;
+		IMPORT_NEED(paged->open(output, hlod, metadata, reason) == OK);
+		uint32_t tiles_with_inner_nodes = 0;
+		for (uint32_t i = 1; i < hlod.nodes.size(); ++i) {
+			tiles_with_inner_nodes += hlod.nodes[i].parent == 0u && !hlod.nodes[i].is_leaf() ? 1u : 0u;
+		}
+		CHECK(tiles_with_inner_nodes > 0u);
+	}
 	// The limit is on the payload: exactly at it in memory, one byte under it out of core.
 	const int64_t payload = int64_t(count) * int64_t(sizeof(Gaussian) + 12 * sizeof(Vector3));
 	for (const int64_t limit : { payload, payload - 1 }) {
