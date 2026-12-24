@@ -294,27 +294,29 @@ void main() {
 
     float screen_size = gs_compute_screen_size(depth, splat_radius);
 #if defined(GS_HLOD_RELATIVE_PAYLOAD)
-    // #1450: the CPU cut already chose the level by the size of its splats (kResolvableSplatPixels), and that level
-    // is the only representation of its part of the world. Dropping its small splats leaves a hole nothing else fills, so
-    // the size tests hold for placed objects only. A splat wholly behind a perspective camera, which those tests also drop
-    // (gs_compute_screen_size() gives it size 0), is still rejected.
-    bool size_tests = visible_chunk.level == GS_DRAWN_NODE_LEVEL_NONE;
-    if (!size_tests && params.camera_position_ortho.w <= 0.5 && depth + splat_radius <= 0.0) {
+    // The per-splat size and distance tests hold for placed objects only (draw entries without a cut level).
+    // #1450: the CPU cut already chose the world's level by the size of its splats (kResolvableSplatPixels), and that
+    // level is the only representation of its part of the world. Dropping its small splats leaves a hole nothing else
+    // fills. #1815: the cut alone applies max_render_distance to the world's nodes (the publisher's far plane). A world
+    // splat wholly behind a perspective camera, which the size tests also drop (gs_compute_screen_size() gives it size
+    // 0), is still rejected.
+    bool object_tests = visible_chunk.level == GS_DRAWN_NODE_LEVEL_NONE;
+    if (!object_tests && params.camera_position_ortho.w <= 0.5 && depth + splat_radius <= 0.0) {
         return;
     }
 #else
-    const bool size_tests = true;
+    const bool object_tests = true;
 #endif
     float tiny_radius = params.cull_screen_distance.y;
-    if (size_tests && tiny_radius > 0.0 && screen_size < tiny_radius * 2.0) {
+    if (object_tests && tiny_radius > 0.0 && screen_size < tiny_radius * 2.0) {
         return;
     }
     float min_screen_threshold = params.cull_screen_distance.z;
-    if (size_tests && min_screen_threshold > 0.0 && screen_size < min_screen_threshold) {
+    if (object_tests && min_screen_threshold > 0.0 && screen_size < min_screen_threshold) {
         return;
     }
     float max_distance_sq = params.cull_screen_distance.w;
-    if (max_distance_sq > 0.0) {
+    if (object_tests && max_distance_sq > 0.0) {
         vec3 to_camera = world_position - frame_camera;
         float distance_sq = dot(to_camera, to_camera);
         if (distance_sq > max_distance_sq) {

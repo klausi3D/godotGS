@@ -90,6 +90,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   four splats of a node) can therefore hit such a node with 1,025 groups, where before it took 4,097. The message now
   names the node, its groups and the allowed number (#1837 tracks keeping such a node a leaf instead).
 
+- **`GaussianSplatWorld3D.max_render_distance` defaults to `0` (no limit) instead of 1,000 m, and the HLOD route uses
+  it as set** (#1815). On the HLOD route the value had no effect until now; a default of 1,000 m would have cut every open
+  world larger than that. Who is affected: a scene that set a value now sees nodes beyond it disappear on the HLOD route,
+  and that value is no longer divided by `lod_bias` there (the bias acts through the pixel error). `0` is the way back to
+  no limit. The chunk route keeps 1,000 m for its load distance and prefetch when the value is `0`, including an explicit
+  `0`, until that route goes (C1b). Placed objects drawn next to a world use the world's value for their per-splat
+  limit (radial, divided by `lod_bias`, as before). With the new default they are no longer dropped beyond 1,000 m:
+  an object 1,200 m away is now drawn unless the scene sets a limit.
 - **A `.gsplatworld` import writes a paged V4 package by default; every world is imported again** (importer version 7 to 8).
   Up to now a normal import wrote a streamable copy that the HLOD route refuses: the world was visible alone and
   disappeared as soon as a `GaussianSplatNode3D` was in the scene. The default now draws on the HLOD route next to objects.
@@ -300,6 +308,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Baking a world whose PLY side data has regions or wind, but no islands, no longer reserves 512 bytes per splat for the holes
   that islands leave. Such worlds were refused from about 8 million splats on.
 - `GaussianData.get_aabb()` could read splats that another thread was replacing.
+- **The `overlap_sort_*` render stats describe the overlap sort**. They could describe the depth pre-sort (32-bit
+  keys) instead, and stayed stale in frames without the pre-sort. They now come from the tile renderer's overlap sorter first.
+- The HLOD cut honours `max_render_distance`: its far plane moves in to the limit along the view direction, so nodes entirely beyond it are no longer selected, streamed, charged to the overlap budget and drawn. Orthographic views and shadow views have no limit; nodes cross the limit whole, without a fade, so a coarse node that reaches inside the limit is drawn completely. The depth pass no longer also culls the world's splats by distance; that second limit divided by `lod_bias` and also cut orthographic views. Placed objects in the same view keep their per-splat distance limit.
 - **Fading a splat world keeps its shadow and no longer loads the world again in every frame**. Changing `opacity`,
   `hlod_tau_px`, `lod_bias`, the render distance, frustum culling, wind or effectors of a `GaussianSplatWorld3D` submitted
   the whole world again. The shadow was missing for as long as the value changed.
