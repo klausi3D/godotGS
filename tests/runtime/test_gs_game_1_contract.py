@@ -790,6 +790,51 @@ class ContractTests(unittest.TestCase):
         self.assertLess(text.index("--finalize-postflight"), text.index("name: Upload synthetic report"))
         self.assertIn("steps.contention_postflight.outcome", text)
 
+    def test_every_arm_carries_the_clock_of_its_timed_frames(self):
+        """#1835: samples before and after the timed frames do not count, and no recording fault ends an arm."""
+        import json
+        lane = self._lane("game_lane_clock")
+        state = {"sources": {"gpu": {"samples": [{"unix_time": t, "graphics_mhz": mhz} for t, mhz in
+                                                 ((9.0, 210.0), (11.0, 1965.0), (12.0, 1575.0), (15.0, 975.0))]}}}
+        plan = {"job_id": "job", "control": "none", "dynamics": True}
+
+        def arm(timed, recording):
+            class Recorder:
+                def __init__(self, output):
+                    self.output = output
+
+                def __enter__(self):
+                    assert not self.output.exists(), "the recording of an earlier arm is still there"
+
+                def __exit__(self, *_exc):
+                    if recording:
+                        self.output.write_text(json.dumps(state), encoding="utf-8")
+
+            def run(cmd, log, runner, timeout):
+                (out / "runs/a/raw.json").write_text(json.dumps({
+                    "completed": True, "job_id": "job", "run": "a", "control": "none", "dynamics": True, "sampling_only": False,
+                    "tests_enabled": True, "ledger_cap_verified": True, "rows": {"P1": {}}, "frames": [], **timed}), encoding="utf-8")
+                return 0
+            with tempfile.TemporaryDirectory() as temporary, mock.patch.object(lane.dispatch, "_run_logged", run), \
+                    mock.patch.object(lane.gpu_state, "Recorder", Recorder):
+                out = Path(temporary)
+                (out / "runs/a").mkdir(parents=True)
+                (out / "runs/a/gpu_state.json").write_text("{}", encoding="utf-8")
+                return lane.run_arm("godot", "project", plan, out, "a")
+        raw = arm({"timed_unix": [10.0, 14.0]}, True)
+        self.assertEqual(raw["gpu_clock"], {"mhz": [1965.0, 1575.0]})
+        self.assertEqual(raw["rows"], {"P1": {}})
+        for timed, recording in (({}, True), ({"timed_unix": [10.0, 14.0]}, False)):
+            raw = arm(timed, recording)
+            self.assertEqual(raw["gpu_clock"]["mhz"], [])
+            self.assertTrue(raw["gpu_clock"]["reason"])
+            self.assertEqual(raw["rows"], {"P1": {}})
+
+    def test_the_harness_gives_the_timed_window_as_clock_time(self):
+        body = self._harness_function("_sample_frames")
+        self.assertIn('_raw["timed_unix"] = [ticks_began + float(start) / 1000000.0, ticks_began + float(previous_boundary) / 1000000.0]', body)
+        self.assertGreater(body.index("var ticks_began"), body.index("var sampled_end"), "the clock is read within the timed samples")
+
 
 if __name__ == "__main__":
     unittest.main()

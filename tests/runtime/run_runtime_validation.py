@@ -1554,8 +1554,11 @@ def _run_gs_combined_1(name: str, command: List[str], *, timeout: int) -> TestRe
 
 def _gs_combined_1_machine_state(out_dir: Path) -> str:
     try:
-        state = json.loads((out_dir / "gpu_state.json").read_text(encoding="utf-8"))
-        return _load_gs_combined_1_verdict_module(GS_COMBINED_1_GPU_STATE).describe(state)
+        state, record, verdict = (json.loads((out_dir / name).read_text(encoding="utf-8"))
+                                  for name in ("gpu_state.json", "record.json", "verdict.json"))
+        module = _load_gs_combined_1_verdict_module(GS_COMBINED_1_GPU_STATE)
+        p1_ms = verdict["assertions"]["P1"]["detail"].get("measured_ms")
+        return module.clock_note(state, record, p1_ms) + "\n\n" + module.describe(state)
     except Exception as exc:  # The recording decides nothing, so it fails nothing.
         return f"Machine state during this variant: **not recorded** ({type(exc).__name__}: {exc})"
 

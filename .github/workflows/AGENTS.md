@@ -54,6 +54,8 @@ workflow inventory and the runner trust policy.
 
 ## Process rules
 
+- Start Tier A runs, world rebuilds and repeated measurements only while no job waits for
+  the GPU runner, or in the evening, because one such run holds up every open PR.
 - Keep `README.md` in sync: workflow count, triggers, schedules, and the runner
   trust policy. Validate YAML parses (`python tests/ci/validate_automation.py
   --contracts-only`).

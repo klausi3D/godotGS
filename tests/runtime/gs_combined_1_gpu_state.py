@@ -26,6 +26,8 @@ SCHEMA = "gs-combined-1/gpu-state/v1"
 INTERVAL_SEC = 1.0
 PROCESS_INTERVAL_SEC = 5.0
 QUERY_TIMEOUT_SEC = 10
+#: More than this between the highest and lowest clock of the timed frames is called not stable. A note, not a limit.
+CLOCK_SPREAD_PERCENT = 3.0
 #: nvidia-smi field -> key in a sample. One unknown field makes nvidia-smi refuse the whole query.
 GPU_FIELDS = {
     "clocks.current.graphics": "graphics_mhz", "clocks.current.memory": "memory_mhz", "temperature.gpu": "temperature_c",
@@ -199,6 +201,29 @@ def describe(state: Dict[str, object]) -> str:
         lines.append(f"- {name}: {text}. {len(samples)} samples, {source['failed_samples']} failed, "
                      f"largest gap {source['largest_gap_sec']} s")
     return "\n".join(lines)
+
+
+def clocks_between(state: Dict[str, object], start: float, end: float) -> List[float]:
+    """The graphics clocks sampled within the timed frames."""
+    return [s["graphics_mhz"] for s in state["sources"]["gpu"]["samples"]
+            if start <= s["unix_time"] <= end and s["graphics_mhz"] is not None]
+
+
+def clock_text(name: str, clocks: Sequence[float], advice: str = "Do not compare this P1 with other runs.") -> str:
+    """The driver lowers the clock of a GPU with little to do, and every frame time rises with it."""
+    if len(clocks) < 2:
+        return f"{name}, **clock not known**: {len(clocks)} clock samples within the timed frames."
+    spread = 100.0 * (max(clocks) - min(clocks)) / max(clocks)
+    seen = f"{name} at {min(clocks):g} to {max(clocks):g} MHz ({len(clocks)} samples within the timed frames)"
+    if spread > CLOCK_SPREAD_PERCENT:
+        return f"{seen}: **clock not stable**, it varied by {spread:.0f} %. {advice}"
+    return f"{seen}: no change of the clock above {CLOCK_SPREAD_PERCENT:g} % seen."
+
+
+def clock_note(state: Dict[str, object], record: Dict[str, object], p1_ms: object) -> str:
+    times = [frame["unix_time"] for frame in record["frames"]]
+    p1 = f"P1 {p1_ms:.2f} ms" if isinstance(p1_ms, (int, float)) else "P1 (no value)"
+    return clock_text(p1, clocks_between(state, min(times), max(times)))
 
 
 # --- Jobs on the CPU runner during the measurement ---------------------------------------------------------------
