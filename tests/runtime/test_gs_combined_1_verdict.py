@@ -1068,8 +1068,7 @@ class ExpectationsLoaderTests(unittest.TestCase):
         # S2 is live-pass, a failing S2 is a regression, and re-adding the old block is stale-block.
         loaded = V.load_expectations(json.loads(EXPECTATIONS_PATH.read_text(encoding="utf-8")))
         self.assertNotIn("S2", loaded["B"])
-        # Variant A (chunk route) still rasters no splat casters; its block is the route defect.
-        self.assertEqual(loaded["A"]["S2"]["issue"], "#788")
+        self.assertNotIn("S2", loaded["A"])  # On the HLOD route since PR-12.
         states, v = _states(passing_record("B"), loaded)
         self.assertEqual(states["S2"], "live-pass")
         self.assertNotIn("S2", v["stale_blocks"])
@@ -1086,7 +1085,7 @@ class ExpectationsLoaderTests(unittest.TestCase):
 
     def test_s4_is_live_in_variant_b(self):
         loaded = V.load_expectations(json.loads(EXPECTATIONS_PATH.read_text(encoding="utf-8")))
-        self.assertEqual(loaded["A"]["S4"]["issue"], "#788")
+        self.assertNotIn("S4", loaded["A"])
         record = passing_record("B")
         setup = V.SHADOW_SETUPS["S4"]
         roi = record["frames"][5]["shadow_rois"][setup]

@@ -25,14 +25,6 @@
           "missing:shadow_no_caster_rastered"
         ]
       },
-      "S2": {
-        "issue": "#788",
-        "followup": "ADR one-route section 7 F1/F5 (one route, light views); splat casters ship on the HLOD route only (#1316, #1095)",
-        "reason": "Variant A pins the chunk route, and splat shadow casters exist only on the HLOD route (#1316: the caster list is the active HLOD main-view draw list; canonical routes keep the #1113 fail-closed behaviour). CI run 42876253541 (PR #1315 head a362b287a09, merged as d628a5af625): shadow_casters_rastered 0 on all 600 A frames, receiver/control luminance ratio 1.5-3.0 on every frame, while variant B (HLOD route) rasters 192384 casters per frame and passes S2 (ratio 0.29-0.44). A gets casters when the chunk-route content moves onto the one route (#788).",
-        "expected_failures": [
-          "value:shadow_ratio>0.6"
-        ]
-      },
       "V1": {
         "issue": "#788",
         "followup": "GR-16 (HLOD refuses view_count != 1); no dedicated issue yet; V1 deferred by the maintainer 2026-11-05",
@@ -42,55 +34,12 @@
           "coverage:below_minimum"
         ]
       },
-      "L1": {
-        "issue": "#788",
-        "followup": "F1 (ADR one-route section 7)",
-        "reason": "On the chunk route the world is not drawn when GaussianSplatNode3D instances share the scene (#788): sorted_splats equals the 32 objects' splat sum (39904) on every frame and the splat ground reads luma 0. The directional ROI is on the absent splat ground, so its luminance is constant and r is undefined.",
-        "expected_failures": [
-          "value:pearson_undefined:directional"
-        ]
-      },
-      "L2": {
-        "issue": "#788",
-        "followup": "F1",
-        "reason": "On the chunk route the world is not drawn when GaussianSplatNode3D instances share the scene (#788): sorted_splats equals the 32 objects' splat sum (39904) on every frame and the splat ground reads luma 0. The omni ROIs are on the absent splat ground.",
-        "expected_failures": [
-          "value:pearson_undefined:*",
-          "value:pearson<0.95"
-        ]
-      },
       "C2": {
-        "issue": "#788",
-        "followup": "F1",
-        "reason": "On the chunk route the world is not drawn when GaussianSplatNode3D instances share the scene (#788): sorted_splats equals the 32 objects' splat sum (39904) on every frame and the splat ground reads luma 0. The foliage slab is part of the world, so the character's depth reference has no occluder.",
+        "issue": "#1310",
+        "followup": "#1310 close-range mesh/splat ordering",
+        "reason": "The cause is variant B's. The old reason, the missing world (#788), is gone: variant A draws its world since 2026-12-24. Inside pose: about half the character's silhouette is in front of the foliage slab by up to 0.14 m (CPU depth reference), but the frame shows the slab over it on every inside-pose frame (agreement 0.197). Front and behind poses agree 100 %.",
         "expected_failures": [
           "value:character_mask_disagrees"
-        ]
-      },
-      "C3": {
-        "issue": "#788",
-        "followup": "F1",
-        "reason": "On the chunk route the world is not drawn when GaussianSplatNode3D instances share the scene (#788): sorted_splats equals the 32 objects' splat sum (39904) on every frame and the splat ground reads luma 0. With no foliage drawn the character behind it is visible.",
-        "expected_failures": [
-          "value:character_mask_disagrees"
-        ]
-      },
-      "S3": {
-        "issue": "#788",
-        "followup": "F1",
-        "reason": "On the chunk route the world is not drawn when GaussianSplatNode3D instances share the scene (#788): sorted_splats equals the 32 objects' splat sum (39904) on every frame and the splat ground reads luma 0. The splat ground that should receive the mesh shadow is absent (control ROI dark).",
-        "expected_failures": [
-          "value:shadow_control_dark",
-          "value:shadow_ratio>0.6"
-        ]
-      },
-      "S4": {
-        "issue": "#788",
-        "followup": "F1",
-        "reason": "On the chunk route the world is not drawn when GaussianSplatNode3D instances share the scene (#788): sorted_splats equals the 32 objects' splat sum (39904) on every frame and the splat ground reads luma 0. The splat ground under the splat caster is absent (control ROI dark).",
-        "expected_failures": [
-          "value:shadow_control_dark",
-          "value:shadow_ratio>0.6"
         ]
       }
     },
@@ -134,19 +83,13 @@
   "notes": {
     "A": {
       "A4": {
-        "reason": "as A1: the world is not drawn, so every probe with the world in front shows the card (#788). No probe with the card in front is wrong (local RTX 3090, 3 runs, 2026-12-15)."
+        "reason": "intermittent: while the world still streams, a coarser node of it is drawn and the card behind the fence shows through. Red are only frames 0 and 1, and only in runs where the finer node arrives after frame 0 (seen in variant B: 2 of 3 runs, local RTX 3090, 2026-12-15; not in variant A's two runs of 2026-12-24)."
       },
-      "A1": {
-        "reason": "variant A's world has no HLOD runtime snapshot; the objects-only bundle draws the objects alone, so world_drawn_splats is 0 on every frame (#788)."
+      "A6": {
+        "reason": "as in variant B: on the two frames where the ball enters and leaves the cursor (234 and 366) the pixel mixes the ball's dark rim with the fence behind it, and its colour is nearer to the fence. The query is right; why the rim is dark there is open (#1703)."
       },
-      "A2": {
-        "reason": "as A1: the one sort consumes only the objects (sort_input_sources = [objects]) (#788)."
-      },
-      "A3": {
-        "reason": "as A1: the submitted world is a dropped source of every view (dropped_sources = 1) (#788)."
-      },
-      "B1": {
-        "reason": "46.1 MB of the splat share are in no ledger: device bytes less Godot's measured baseline (18.5 MB) and less the ledger (local RTX 3090, 2 pairs of runs, 2026-12-15). It was 96.1 MB until #1695 removed 49.96 MB. The rest is the idle chunk-streaming buffers of the snapshot-less world (#788). silent_truncation_frames is 1 from frame 0 on: the first warm-up view dropped 56768 of 116352 overlap records (objects-only overlap storage, 59584 records), visibly; no later view drops any (#1698)."
+      "S3": {
+        "reason": "1 of 600 frames (398) at ratio 0.601 (limit 0.6); median 0.29. The cause is not known (#1848)."
       }
     },
     "B": {
