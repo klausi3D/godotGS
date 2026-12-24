@@ -262,6 +262,11 @@ void GaussianEditorPlugin::_notification(int p_what) {
                 add_node_3d_gizmo_plugin(gizmo_plugin);
             }
 
+            if (world_export_plugin.is_null()) {
+                world_export_plugin.instantiate();
+                add_export_plugin(world_export_plugin);
+            }
+
             if (EditorFileSystem *file_system = EditorFileSystem::get_singleton()) {
                 // EditorNode connected to these signals in its constructor, so its reload has run when _on_resources_reloaded() is
                 // called. For a reimport another signal comes before it; for a changed file ours has to be the first handler.
@@ -275,6 +280,11 @@ void GaussianEditorPlugin::_notification(int p_what) {
             set_process(true);
         } break;
         case NOTIFICATION_EXIT_TREE: {
+            if (world_export_plugin.is_valid()) {
+                remove_export_plugin(world_export_plugin);
+                world_export_plugin.unref();
+            }
+
             if (EditorFileSystem *file_system = EditorFileSystem::get_singleton()) {
                 file_system->disconnect("resources_reimporting", callable_mp(this, &GaussianEditorPlugin::_on_resources_reloading));
                 file_system->disconnect("resources_reimported", callable_mp(this, &GaussianEditorPlugin::_on_resources_reloaded));

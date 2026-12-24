@@ -17,6 +17,7 @@
 #include "gaussian_import_dialog.h"
 #include "gaussian_editor_integration.h"
 #include "gaussian_inspector_plugins.h"
+#include "gaussian_world_export_plugin.h"
 #include "gaussian_world_file_plugin.h"
 
 class Label;
@@ -55,6 +56,7 @@ private:
     Ref<GaussianRendererInspectorPlugin> renderer_inspector_plugin;
     Ref<GaussianSplatNodeInspectorPlugin> node_inspector_plugin;
     Ref<GaussianAssetInspectorPlugin> asset_inspector_plugin;
+    Ref<GaussianWorldExportPlugin> world_export_plugin;
     Ref<GaussianWorldFileInspectorPlugin> world_file_plugin;
     Ref<GaussianEditorIntegration> editor_integration;
     Ref<GaussianThumbnailGenerator> runtime_thumbnail_generator;
