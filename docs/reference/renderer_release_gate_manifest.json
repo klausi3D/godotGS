@@ -215,7 +215,7 @@
       },
       {
         "name": "WorldSceneTree",
-        "minimum_test_cases": 87,
+        "minimum_test_cases": 88,
         "allow_skips": false,
         "allow_timeout": false,
         "allow_rid_leaks": false,

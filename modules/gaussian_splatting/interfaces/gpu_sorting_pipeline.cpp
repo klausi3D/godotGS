@@ -2350,12 +2350,11 @@ bool GPUSortingPipeline::_sort_instance_pipeline(const Transform3D &p_cam_transf
     }
 
     if (inputs.hlod_relative) { params.cull_frustum_radius[3] = 4.0f; }
-    // #1815: on the HLOD world route the cut alone applies max_render_distance (the publisher's far plane:
-    // lod_max_distance as typed, never in an orthographic view). The per-splat cull applied it a second time,
-    // radially, divided by lod_bias and in orthographic views too, so the two limits disagreed at the border.
-    // The chunk route keeps its per-splat cull unchanged. This is per dispatch, not per draw entry: a relative bundle packs
-    // the world asset only (gs_hlod_bundle::dense_id_for_asset refuses every other asset), so no object shares it.
-    if (inputs.hlod_relative) { params.cull_screen_distance[3] = 0.0f; }
+    // #1815: max_distance_sq stays set on the HLOD route too. A relative dispatch draws the world's nodes and placed
+    // objects together (hlod_pack_instance_assets packs the objects into the atlas tail; an objects-only bundle holds
+    // nothing else). The depth shader skips the per-splat distance test for the world's draw entries only
+    // (DrawnNodeGPU.level != GS_DRAWN_NODE_LEVEL_NONE), where the cut alone applies max_render_distance; placed objects
+    // keep their per-splat limit.
 
     Vector<uint8_t> param_bytes;
     // #798 exclusion rule 2: sizeof(InstanceDepthParamsGPU) is a compile-time constant that
