@@ -334,9 +334,16 @@ func _run_moving(label: String, interpolated: bool) -> bool:
 			tick_pose_red += 1
 	_metrics[label] = {"worst_px": worst, "frames_with_movement": steps, "frames": JUDGED_FRAMES, "images_sha256": digest.finish().hex_encode()}
 	var after := _stats()
+	# A counter that is missing, or that never counts, must not pass for "nothing happened", here or in _run_rest(): the scene's
+	# bundle was built once, and a frame with movement uploads the rows.
+	for key in ["hlod_bundle_builds", "hlod_instance_row_reuploads"]:
+		if not _check(int(before.get(key, -1)) >= 0 and int(after.get(key, -1)) >= 0, "%s: the render stats have no %s" % [label, key]):
+			return false
 	_metrics[label]["bundle_builds"] = int(after.get("hlod_bundle_builds", -1)) - int(before.get("hlod_bundle_builds", -1))
 	_metrics[label]["row_uploads"] = int(after.get("hlod_instance_row_reuploads", -1)) - int(before.get("hlod_instance_row_reuploads", -1))
-	if not _check(before.has("hlod_bundle_builds") and _metrics[label]["bundle_builds"] == 0, "%s: moving rebuilt the splat bundle %d times" % [label, _metrics[label]["bundle_builds"]]):
+	if not _check(_metrics[label]["row_uploads"] >= steps["mesh"] / 2, "%s: %d instance row uploads in %d frames with movement" % [label, _metrics[label]["row_uploads"], steps["mesh"]]):
+		return false
+	if not _check(int(before["hlod_bundle_builds"]) > 0 and _metrics[label]["bundle_builds"] == 0, "%s: moving rebuilt the splat bundle %d times" % [label, _metrics[label]["bundle_builds"]]):
 		return false
 	if not interpolated:
 		return true
@@ -403,8 +410,9 @@ func _run_rest() -> bool:
 		var codes := _codes(_judge(img, _drawn_own))
 		if not _check(codes.is_empty(), "at rest, frame %d: %s" % [i, ", ".join(codes)]):
 			return false
-	_metrics["rest_row_uploads"] = int(_stats().get("hlod_instance_row_reuploads", -1)) - uploads
-	return _check(_metrics["rest_row_uploads"] == 0, "at rest: %d instance row uploads" % _metrics["rest_row_uploads"])
+	var uploads_now := int(_stats().get("hlod_instance_row_reuploads", -1))
+	_metrics["rest_row_uploads"] = uploads_now - uploads
+	return _check(uploads > 0 and uploads_now == uploads, "at rest: the instance row uploads went from %d to %d" % [uploads, uploads_now])
 
 
 # Hidden nodes get no interpolated updates: shown again, the splats must be at the new place at once.
