@@ -502,10 +502,10 @@ public:
 };
 
 // A GSQ source is stored exactly while its package is at most this large. Packing it as GSQ again rounds every value a second
-// time, and a tree node has a wider range of values than a source page, so its steps are coarser. Measured on synthetic data like
-// a scan, 70,000 splats: the colour of a splat changes by 0.3 to 6 of 255 (median), up to 29 (99th percentile) and 39 (maximum),
-// in its worst view direction. Exact packages are five to eight times as large. 1 GiB is 2.8 million splats of SH degree 3: a world of that size may cost that much disk and export
-// size, and a larger one usually is GSQ because of its size. It stays GSQ, with a warning.
+// time, and a tree node has a wider range of values than a source page, so its steps are coarser (GSQ_AGAIN_EFFECT below has the
+// measurement). Exact packages are five to eight times as large. 1 GiB is 2.8 million splats of SH degree 3: a world of that size
+// may cost that much disk and export size. A larger one usually is GSQ because of its size, so an automatic import keeps it in
+// the old format, bit for bit, and only an explicit choice of the package packs it again.
 constexpr uint64_t kPagedLosslessGsqBytes = uint64_t(1) << 30;
 #ifdef TESTS_ENABLED
 static uint64_t paged_lossless_gsq_bytes = kPagedLosslessGsqBytes;
@@ -797,6 +797,11 @@ static bool _paged_failure_passes(Error p_error, const String &p_reason) {
 	}
 }
 
+// Four real captures of 0.3 to 2 million splats, SH degree 3, spatial order, GSQ with default parameters; the 99th percentile of
+// the largest colour change over 256 view directions. The first rounding, capture to GSQ, is as large.
+static const char *const GSQ_AGAIN_EFFECT = "Packing a GSQ world again rounds every value a second time. In four real captures that "
+											"changed the colour of one splat in a hundred by more than 10 to 15 of 255, seen from its worst direction.";
+
 // What the user can do about a failed paged import. Never empty.
 static String _paged_failure_remedy(const PagedBuild &p_build, Error p_error, const String &p_reason) {
 	if (p_reason.contains("hlod_cpu_admission_limit") || p_reason.contains("hlod_cpu_chunk_limit")) {
@@ -817,6 +822,11 @@ static String _paged_failure_remedy(const PagedBuild &p_build, Error p_error, co
 	}
 	if (p_reason == "paged_v4_instanced_tree_unsupported") {
 		return "The source's HLOD tree has instances or top-level nodes, which a package cannot hold. Export the world without its tree; the import builds a new one.";
+	}
+	if (p_reason == "gsq_source_over_lossless_limit") {
+		return vformat("An exact package of this GSQ world could need more than %d MiB. %s To accept that, set 'Hlod > World Format' to Paged V4 "
+					   "Package. To keep every value, build the package with GaussianSplatHlodAutoTree.build() and the option codec = \"none\".",
+				int64_t(paged_lossless_gsq_bytes >> 20), GSQ_AGAIN_EFFECT);
 	}
 	if (p_reason == "paged_v4_destination_is_source") {
 		return "The import would overwrite its own source. Save the package to another path.";
@@ -965,6 +975,11 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 			paged_refusal = "paged_v4_destination_is_source";
 		} else {
 			paged_err = _plan_paged_build(p_source_file, header_info, paged_build, paged_refusal);
+			if (paged_err == OK && paged_build.gsq && output_format == OUTPUT_FORMAT_AUTOMATIC) {
+				// Possible, but it would make the world worse, and that takes a choice.
+				paged_refusal = paged_build.codec_reason;
+				paged_err = ERR_UNAVAILABLE;
+			}
 			if (paged_err == OK && !paged_build.out_of_core) {
 				const Error source_err = validate_source();
 				if (source_err != OK) {
@@ -1013,12 +1028,10 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 				p_source_file));
 	}
 	if (write_paged && paged_build.gsq) {
-		WARN_PRINT(vformat("GaussianSplatWorld importer: %s is a GSQ world whose exact package could need more than %d MiB, so its splats were "
-						   "rounded a second time. Colours can change visibly: in a test with synthetic data by up to 39 of 255 for single "
-						   "splats seen from their worst direction. To keep every value, build the package with "
-						   "GaussianSplatHlodAutoTree.build() and the option codec = \"none\", or set 'Hlod > World Format' to Streamable Copy, "
-						   "which draws only while no splat object is visible.",
-				p_source_file, int64_t(paged_lossless_gsq_bytes >> 20)));
+		WARN_PRINT(vformat("GaussianSplatWorld importer: %s is packed as GSQ again, because its exact package could need more than %d MiB. %s To "
+						   "keep every value, build the package with GaussianSplatHlodAutoTree.build() and the option codec = \"none\", or set "
+						   "'Hlod > World Format' to Streamable Copy, which draws only while no splat object is visible.",
+				p_source_file, int64_t(paged_lossless_gsq_bytes >> 20), GSQ_AGAIN_EFFECT));
 	}
 	// A paged-GSQ source (bit 7) is copied unchanged: baking would re-save it uncompressed.
 	const bool bake = !paged_output && !header_info.has_hlod && !header_info.paged_chunks && header_info.splat_count > 0u && !in_place;

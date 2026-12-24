@@ -91,7 +91,7 @@ version 7 wrote. Use it only for a world that shows no splat objects, or in one 
 
 | Source | How it is built |
 | --- | --- |
-| Format version 3 without a tree, uncompressed or GSQ | Out of core, with bounded memory at any size. An uncompressed payload of up to 96 MiB (349,000 splats of SH degree 3) is built in memory, which is faster and writes the same bytes. |
+| Format version 3 without a tree, uncompressed or GSQ (large GSQ worlds: see **Values** below) | Out of core, with bounded memory at any size. An uncompressed payload of up to 96 MiB (349,000 splats of SH degree 3) is built in memory, which is faster and writes the same bytes. |
 | Uncompressed version 3 with world metadata other than `regions`, `islands` and `gs_ply_semantics` | In memory, because the out-of-core builder would drop those keys. |
 | With an HLOD tree, compressed, or version 1 | In memory. |
 | GSQ with such other metadata keys | Not possible: `paged_v4_metadata_not_carried` and the keys. |
@@ -121,18 +121,20 @@ world.set_meta("_skip_save_", true)
   position may move by one rounding step, about a ten-millionth of the size of the splat's tree cell.
   A GSQ source of up to about 2.8 million splats of SH degree 3 is stored exactly as well, because its package stays under
   1 GiB. So is one of any size that was written with finer parameters than the GSQ default.
-- **Large GSQ sources lose some colour.** An exact package is 5 to 8 times as large as a GSQ one, so a larger GSQ source
-  stays GSQ and its values are rounded a second time. Region and wind stay exact. The importer prints one warning per world.
-  How much the colour of one splat changes, seen from its worst direction:
+- **Large GSQ sources stay in the old format** with **Automatic**, bit for bit, and the importer says so. An exact package is
+  5 to 8 times as large as a GSQ one, and packing GSQ again would make the world worse. With **Paged V4 Package** the importer
+  does pack it again, and warns: every value is rounded a second time, except region and wind. How much the colour of one
+  splat changes, of 255, seen from its worst direction (SH degree 3, GSQ with default parameters):
 
-    | Test data (70,000 splats, SH degree 3) | Median | 99th percentile | Maximum |
+    | Data | Splats | First rounding, to GSQ: median, p99 | Second rounding, in the package: median, p99, maximum |
     | --- | --- | --- | --- |
-    | Synthetic, even values | 0.04 of 255 | 0.1 | 0.1 |
-    | Synthetic, like a scan: surfaces with different detail, colour and gloss | 0.3 to 6 of 255 | 6 to 29 | 8 to 39 |
+    | Real capture 1 | 1,200,000 | 6.6, 11.4 | 4.1, 11.2, 21.8 |
+    | Real capture 2 | 1,000,000 | 8.6, 15.0 | 6.4, 14.9, 27.8 |
+    | Real capture 3 | 2,000,000 | 5.7, 10.0 | 3.9, 9.8, 18.6 |
+    | Real capture 4 | 300,000 | 8.0, 12.1 | 5.4, 11.3, 16.7 |
 
-    A real capture was not measured. To keep every value, build the package with `GaussianSplatHlodAutoTree.build()` and
-    the option `codec = "none"`, or import the world as **Streamable Copy**, which keeps the source bit for bit but draws
-    only while no splat object is visible.
+    These are single splats. The finished picture, where many splats overlap, was not measured. A package that is on the HLOD
+    route and keeps every value comes from `GaussianSplatHlodAutoTree.build()` with the option `codec = "none"`.
 
   `paged_v4_codec` in the import metadata is `gsq` or `none`, and `paged_v4_codec_reason` says why.
 - **Failed imports.** A full disk or a file that another program holds open makes the import fail. The error output has the

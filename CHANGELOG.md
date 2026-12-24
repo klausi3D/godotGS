@@ -55,11 +55,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     the game again. Imports take longer than before and need temporary disk space; docs/features/large-worlds.md has numbers.
     Check worlds whose node is moved, turned or scaled: an upgraded world follows its node's transform, version 7 drew it at
     the positions in the file.
-  - **Known loss: the upgrade changes the colours of large GSQ worlds, in places visibly.** A GSQ source over about 2.8 million splats of SH
-    degree 3 stays GSQ, and its values are rounded a second time. In a test with synthetic data like a scan, single splats
-    changed by up to 39 of 255 seen from their worst direction (median 0.3 to 6). The importer warns about each such world.
-    `Streamable Copy` keeps the source bit for bit until the tree builder is changed. Smaller GSQ sources, and those with
-    finer parameters than the default, are stored exactly, in a package 5 to 8 times as large.
   - The import option is now `hlod/world_format`. Values stored under `hlod/output_format` are ignored, because version 7
     stored `Streamable Copy` for every world; the importer prints one warning per world. `Streamable Copy (old chunk route)`
     can still be chosen.
@@ -80,6 +75,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     apply to them. Uncompressed ones of up to 96 MiB of splats are built in memory, which is faster and writes the same bytes.
     Sources with a tree, compressed ones, version 1 and uncompressed worlds with world metadata that the out-of-core builder
     does not forward are built in memory, up to that limit, and large ones one at a time.
+  - A GSQ source is stored exactly, in a package 5 to 8 times as large, if that is estimated at 1 GiB or less (about 2.8
+    million splats of SH degree 3) or if it has finer parameters than the GSQ default. A larger one stays in the old format bit
+    for bit, with a warning, because packing GSQ again changes colours visibly; docs/features/large-worlds.md has the
+    measurement. `Paged V4 Package` packs it again, with a warning.
 - **Worlds the HLOD route cannot draw are reported in the editor and on export**. `GaussianSplatWorld3D` shows a configuration
   warning for a world in the old streamable format, a streamed world without a tree, one too large for the automatic tree and
   one with an animation state machine. The export reports the same worlds, worlds without a valid import, and paged packages

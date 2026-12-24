@@ -21,7 +21,7 @@ public:
 	// OUTPUT_FORMAT_AUTOMATIC, the default since format version 8, writes the package. A source that cannot become one is written
 	// as OUTPUT_FORMAT_STREAMABLE, as version 7 did, with a warning: a failed import leaves a world that does not load, and
 	// opening an old project must not cost a world. The same happens when the build runs out of memory or time or cannot read the
-	// source to its end. A full disk or a busy file is an error in every format.
+	// source to its end, and for a GSQ source that the package would have to round a second time. A full disk or a busy file is an error in every format.
 	// It is a value of its own because Godot stores every option, so a stored PAGED_V4 would not say who chose it.
 	static constexpr const char *OPTION_WORLD_FORMAT = "hlod/world_format";
 	enum OutputFormat {
@@ -81,8 +81,8 @@ public:
 	// The payload size up to which an uncompressed source is built in memory, and above which imports that hold their source in
 	// memory run one at a time. 0 sends every source out of core, a negative value restores the constant.
 	static void set_in_memory_payload_bytes_for_test(int64_t p_bytes);
-	// The estimated size up to which a GSQ source gets an exact package: 0 packs every one as GSQ again, a negative value
-	// restores the constant.
+	// The estimated size up to which a GSQ source gets an exact package. 0 treats every one as too large for that, a negative
+	// value restores the constant.
 	static void set_lossless_gsq_bytes_for_test(int64_t p_bytes);
 	static int64_t get_lossless_gsq_bytes();
 #endif
