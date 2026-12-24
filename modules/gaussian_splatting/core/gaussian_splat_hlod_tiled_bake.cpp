@@ -458,11 +458,14 @@ class LevelCounts {
 		return p_count > MAX(kMaxNodeSplats, context.params.max_tile_splats) && !p_identical;
 	}
 	// #1741: the children of a split cell that the planner splits again, as Planner::split decides it. A cell with an
-	// overfull child (or itself beside one) splits every child over a quarter leaf; the children up to a leaf are then
-	// beside nodes, which split down to a quarter leaf. Others split only when overfull.
+	// overfull child splits every child over a quarter leaf; the children up to a leaf are then beside nodes, which
+	// split once (into leaves). Others split only when overfull. A beside cell's children are never split.
 	template <typename Visit>
 	void each_split_child(const Cell &p_parent, int32_t p_child_exponent, Visit p_visit) const {
-		bool spread = p_parent.beside;
+		if (p_parent.beside) {
+			return;
+		}
+		bool spread = false;
 		for (uint32_t c = 0; c < kMaxChildren; ++c) {
 			spread = spread || p_parent.counts[c] > kMaxNodeSplats;
 		}
@@ -507,8 +510,11 @@ class LevelCounts {
 		if (child_cell(p_record, 0).e < fine) {
 			return; // the planner reads such a cell alone
 		}
+		if (p_beside) {
+			return; // a beside cell splits into leaves only
+		}
 		Counts counts[kMaxChildren];
-		bool spread = p_beside;
+		bool spread = false;
 		for (uint32_t c = 0; c < kMaxChildren; ++c) {
 			if (const Counts *found = histogram->find(child_cell(p_record, c))) {
 				counts[c] = *found;
@@ -869,8 +875,9 @@ public:
 	Planner(Context &p_context, Histogram &p_histogram, const LevelCounts &p_levels, int32_t p_fine_exponent) :
 			context(p_context), histogram(p_histogram), levels(p_levels), fine_exponent(p_fine_exponent) {}
 
-	// p_beside: the node sits beside an overfull sibling and splits down to a quarter leaf (#1741 parent rule, the same
-	// as bake_world's octant loop in gaussian_splat_hlod_bake.cpp, so a tiled bake keeps the in-core tree).
+	// p_beside: the node sits beside an overfull sibling. It splits once, into leaves, if it holds more than a quarter
+	// leaf in at least two octants, and stays a leaf otherwise (#1741 parent rule, the same as bake_world's octant loop
+	// in gaussian_splat_hlod_bake.cpp, so a tiled bake keeps the in-core tree).
 	Error split(uint32_t p_node, const Counts &p_counts, bool p_beside = false) {
 		if (context.check() != OK) {
 			return context.check();
@@ -892,6 +899,16 @@ public:
 		Counts counts[kMaxChildren];
 		if (child_counts(p_node, counts) != OK) {
 			return context.check();
+		}
+		if (p_beside) {
+			uint32_t occupied = 0u;
+			for (uint32_t c = 0; c < kMaxChildren; ++c) {
+				occupied += counts[c].count > 0u ? 1u : 0u;
+			}
+			if (occupied < 2u) {
+				context.plan[p_node].work = true; // one child gains nothing: a leaf, as in bake_world
+				return OK;
+			}
 		}
 		bool overfull = p_beside;
 		for (uint32_t c = 0; c < kMaxChildren; ++c) {
@@ -926,7 +943,7 @@ public:
 					return context.check();
 				}
 				const uint32_t id = add_child(p_node, child_cell(record, c), count, 0u);
-				if (id == kNoParent || split(id, counts[c], overfull && count <= kMaxNodeSplats) != OK) {
+				if (id == kNoParent || split(id, counts[c], overfull && !p_beside && count <= kMaxNodeSplats) != OK) {
 					return context.check();
 				}
 			} else {

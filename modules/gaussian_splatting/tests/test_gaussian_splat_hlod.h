@@ -148,11 +148,14 @@ struct HlodMergeGolden {
 // tests/golden_merge_energy.py on hlod_make_fixture(6000, 4000): the energy merge of #1741 (with the single-child
 // identity) at three cell sizes, anchored at the fixture's centre bbox min. The script's --old reproduces the previous
 // table, the rule 1 - exp(-M / C) of the earlier prototype that was not kept, digit for digit (1615.26034 / 76.5241084 /
-// 4.91692078 sum_alpha), which checks the script itself.
+// 4.91692078 sum_alpha), which checks the script itself. The rows are the script's --sampled mode, the engine's sample
+// of the members above 256 (canonical order, ratio estimate; the 16 m and 4 m rows changed with the #1741 review fix).
+// Without --sampled the script sums all pairs: the 4 m row then gives sum_alpha 5.170896709 (0.9 % below; per cell over
+// 256 members the sampled alpha is within -0.7 % to +5.1 % of the exact one).
 static const HlodMergeGolden kHlodMergeGolden[] = {
 	{ 64.0, 3708, 1886.705091, 26.28274558, { 0.4622095347, 0.1221398603, 0.273926905 }, 126.3223398, { -9.440530914, -19.25367507, 247.353317 } },
-	{ 16.0, 267, 83.42698155, 25.30480423, { 0.3369146268, 0.1118244041, 0.1459863597 }, 175.4191288, { -2.464098134, -0.6098703043, 44.56494222 } },
-	{ 4.0, 17, 5.202409804, 25.277868, { 0.3530901364, 0.130074114, 0.1692712609 }, 181.354352, { -0.01317858661, 0.6570416284, 3.104749963 } },
+	{ 16.0, 267, 83.43453594, 25.30770133, { 0.3379292969, 0.1120673782, 0.146954722 }, 175.4191288, { -2.464098134, -0.6098703043, 44.56494222 } },
+	{ 4.0, 17, 5.217806876, 25.37083957, { 0.4021718386, 0.1317004335, 0.2060942505 }, 181.354352, { -0.01317858661, 0.6570416284, 3.104749963 } },
 };
 
 inline bool hlod_bake(const LocalVector<Gaussian> &p_g, uint32_t p_leaf_max, gs_hlod::BakeResult &r_result, String *r_error = nullptr) {
