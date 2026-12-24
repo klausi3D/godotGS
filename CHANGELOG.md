@@ -278,6 +278,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `duplicate()` of a `GaussianSplatWorld` gave an empty world, and `duplicate()` of a `GaussianData` one without splats
   (#1801). The copy now has the splats, the HLOD tree and the file sources. After `duplicate(true)` its splats are its own.
+- Baking a world whose PLY side data has regions or wind, but no islands, no longer reserves 512 bytes per splat for the holes
+  that islands leave. Such worlds were refused from about 8 million splats on.
 - `GaussianData.get_aabb()` could read splats that another thread was replacing.
 - **Moving splats no longer run ahead of the scene with a separate render thread**. With
   `rendering/driver/threads/thread_model` set to separate, as in the starter template, splat objects, worlds and effectors

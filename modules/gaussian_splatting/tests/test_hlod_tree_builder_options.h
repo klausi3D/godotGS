@@ -208,6 +208,108 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder keeps marked isla
 	CHECK(directory_empty(dir.scratch));
 }
 
+// The cells that measure the holes of cut-out islands take up to 512 bytes a splat. A world without islands has no holes, and a
+// large one with regions or wind in its side data must not be refused for them.
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder needs no memory for islands in a world that has none") {
+	Dir dir;
+	OPTION_NEED(dir.make());
+	constexpr uint32_t COUNT = 300000; // 146 MiB of cells, more than the cache of the builder, which gives way first
+	Dictionary side, metadata = regions_only();
+	side["fields"] = 1;
+	OPTION_NEED(write_plain(make_splats(COUNT, true, 0), dir.input, false, metadata));
+	Dictionary options = dir.options(1);
+	options["max_tile_splats"] = 16385;
+	const String plain = dir.dir.path_join("plain.gsplatworld"), regions = dir.dir.path_join("regions.gsplatworld");
+	const Dictionary without = bound_build(dir.input, plain, options);
+	OPTION_NEED(int(without.get("error", FAILED)) == OK);
+	metadata["gs_ply_semantics"] = side;
+	OPTION_NEED(write_plain(make_splats(COUNT, true, 0), dir.input, false, metadata));
+	Dictionary limits = options["limits"];
+	limits["max_ram_bytes"] = int64_t(without.get("peak_reserved_bytes", 0)) + (int64_t(24) << 20); // the pass reads every run once more
+	options["limits"] = limits;
+	const Dictionary with = bound_build(dir.input, regions, options);
+	CHECK_MESSAGE(int(with.get("error", FAILED)) == OK, text(with));
+	CHECK(FileAccess::get_sha256(regions) == FileAccess::get_sha256(plain)); // The pass changes nothing here.
+}
+
+// The memory for these cells is left out only when no splat can become part of an island. What the pass really takes, against
+// what it reserved, with splats spread so far that each has a cell of its own.
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder reserves the memory for islands whenever a splat can be on one") {
+	if (OS::get_singleton()->get_static_memory_usage() == 0) {
+		FAIL("this build does not track heap use, so the case can prove nothing");
+		return;
+	}
+	Dir dir;
+	OPTION_NEED(dir.make());
+	constexpr uint32_t COUNT = 200000;
+	Splats splats = make_splats(COUNT, true, 0);
+	for (uint32_t i = 0; i < COUNT; ++i) {
+		splats.gaussians[i].position = Vector3(float(i % 447) * 0.5f, 0.0f, float(i / 447) * 0.5f);
+	}
+	const Vector3 last = splats.gaussians[COUNT - 1].position;
+	Dictionary metadata, side, volume;
+	PackedInt32Array ids;
+	ids.resize_initialized(COUNT);
+	ids.set(COUNT - 1, 3); // the last splat of the last chunk
+	Array volumes;
+	int64_t expected = 0;
+	bool reserves = true;
+	SUBCASE("a mark on the last splat alone") {
+		side["fields"] = 4;
+		side["island_ids"] = ids;
+		metadata["gs_ply_semantics"] = side;
+		expected = 1;
+	}
+	SUBCASE("an island volume around the last splat, no side data") {
+		Transform3D place;
+		place.origin = last;
+		volume["kind"] = "island";
+		volume["path"] = "Root/Prop";
+		volume["name"] = "prop";
+		volume["size"] = Vector3(0.1f, 0.1f, 0.1f);
+		volume["transform"] = place;
+		volumes.push_back(volume);
+		expected = 1;
+	}
+	SUBCASE("side data without the island field, though it has ids") {
+		side["fields"] = 1;
+		side["island_ids"] = ids;
+		metadata["gs_ply_semantics"] = side;
+		reserves = false;
+	}
+	SUBCASE("a region volume") {
+		volume["kind"] = "region";
+		volume["path"] = "Root/West";
+		volume["name"] = "west";
+		volumes.push_back(volume);
+		reserves = false;
+	}
+	OPTION_NEED(write_plain(splats, dir.input, false, Dictionary()));
+	splats = Splats();
+	RawV3AutoTreeSource source;
+	String reason;
+	OPTION_NEED(source.open(dir.input, &reason) == OK);
+	const String islands = dir.dir.path_join("islands");
+	int64_t peak = 0, reserved = 0, world = 0;
+	{
+		TestHlodRawV3AutoTree::HeapPeak heap;
+		gs_hlod::SemanticBakeSource semantics;
+		const Error error = semantics.open(source, volumes, metadata, islands, uint64_t(1) << 31, uint64_t(1) << 31, UINT64_MAX, 0, false);
+		peak = int64_t(heap.finish());
+		CHECK_MESSAGE(error == OK, semantics.get_reason());
+		OPTION_NEED(error == OK);
+		reserved = int64_t(semantics.get_reserved_bytes() + semantics.get_read_workspace_bytes());
+		world = semantics.get_info().splat_count;
+		CHECK(Array(semantics.get_metadata().get("islands", Array())).size() == expected);
+	}
+	MESSAGE("semantic pass: heap peak ", peak, ", reserved ", reserved);
+	CHECK(world == int64_t(COUNT) - expected);
+	CHECK(peak > 0);
+	CHECK(peak <= reserved);
+	CHECK((reserved >= int64_t(COUNT) * 512) == reserves);
+	TestHlodD2AutoTree::remove_tree(islands);
+}
+
 #undef OPTION_NEED
 
 } // namespace TestHlodTreeBuilderOptions
