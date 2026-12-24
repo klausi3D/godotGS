@@ -1,0 +1,22 @@
+[GS-GPU] driver=vulkan adapter="NVIDIA GeForce RTX 3080" vendor="NVIDIA"
+[doctest] doctest version is "2.4.12"
+[doctest] run with "--help" for options
+===============================================================================
+modules/gaussian_splatting/tests/test_shared_route_contracts.cpp:587:
+TEST CASE:  [GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Instance content generation stays stable on a static route scene (#1630)
+
+modules/gaussian_splatting/tests/test_shared_route_contracts.cpp:642: MESSAGE: #1630 static scene over 32 frames: publications 128, content generation changes 0, tile descriptor invalidations 0
+
+===============================================================================
+modules/gaussian_splatting/tests/test_shared_route_contracts.cpp:666:
+TEST CASE:  [GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Depth pass culls the splats of a placed object by frustum, size and distance
+
+modules/gaussian_splatting/tests/test_shared_route_contracts.cpp:722: ERROR: CHECK( drawn.ready() ) is NOT correct!
+  values: CHECK( false )
+  logged: distance: the depth pass kept 8192 of 8192 splats, expected 4096 (active) after 749 frame(s) / 3002.9 ms of pumping
+
+[GS-GPU][CASE-ASSERT-AUDIT] started=13 zero_assert=0
+===============================================================================
+[doctest] test cases:  13 |  12 passed | 1 failed | 3556 skipped
+[doctest] assertions: 158 | 157 passed | 1 failed |
+[doctest] Status: FAILURE!
