@@ -531,18 +531,17 @@ namespace {
 
 // Finds the distance from a point to the nearest triangle, if it is not farther than the reach.
 class TriangleFinder {
-	static constexpr int CELL = 4; // In voxels.
-
 	const LocalVector<Vector3> &vertices;
 	const LocalVector<uint32_t> &indices;
 	const real_t reach;
+	const int cell_size; // In voxels.
 	HashMap<Vector3i, LocalVector<uint32_t>> cells;
 
-	static Vector3i _cell(const Vector3 &p_point) { return Vector3i((p_point / CELL).floor()); }
+	Vector3i _cell(const Vector3 &p_point) const { return Vector3i((p_point / cell_size).floor()); }
 
 public:
-	TriangleFinder(const LocalVector<Vector3> &p_vertices, const LocalVector<uint32_t> &p_indices, real_t p_reach) :
-			vertices(p_vertices), indices(p_indices), reach(p_reach) {
+	TriangleFinder(const LocalVector<Vector3> &p_vertices, const LocalVector<uint32_t> &p_indices, real_t p_reach, int p_cell_size) :
+			vertices(p_vertices), indices(p_indices), reach(p_reach), cell_size(p_cell_size) {
 		for (uint32_t i = 0; i < indices.size(); i += 3) {
 			AABB box(vertices[indices[i]], Vector3());
 			box.expand_to(vertices[indices[i + 1]]);
@@ -551,11 +550,11 @@ public:
 			const Plane plane(vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]]);
 			const Vector3i first = _cell(box.position);
 			const Vector3i last = _cell(box.get_end());
-			const real_t cell_radius = CELL * 0.8660254f + reach;
+			const real_t cell_radius = cell_size * 0.8660254f + reach;
 			for (int z = first.z; z <= last.z; z++) {
 				for (int y = first.y; y <= last.y; y++) {
 					for (int x = first.x; x <= last.x; x++) {
-						const Vector3 center = (Vector3(x, y, z) + Vector3(0.5, 0.5, 0.5)) * CELL;
+						const Vector3 center = (Vector3(x, y, z) + Vector3(0.5, 0.5, 0.5)) * cell_size;
 						if (Math::abs(plane.distance_to(center)) <= cell_radius) {
 							cells[Vector3i(x, y, z)].push_back(i);
 						}
@@ -580,15 +579,49 @@ public:
 	}
 };
 
+// Calls p_visit(point) for points all over the triangles: closely along the edges, where a flat triangle is farthest from the
+// surface it replaces, and one per voxel inside.
+template <typename Visit>
+void visit_points(const LocalVector<Vector3> &p_vertices, const LocalVector<uint32_t> &p_indices, const Visit &p_visit) {
+	constexpr real_t EDGE_SPACING = 0.25;
+	for (uint32_t i = 0; i < p_indices.size(); i += 3) {
+		const Vector3 &a = p_vertices[p_indices[i]];
+		const Vector3 ab = p_vertices[p_indices[i + 1]] - a;
+		const Vector3 ac = p_vertices[p_indices[i + 2]] - a;
+		for (int corner = 0; corner < 3; corner++) {
+			const uint32_t from = p_indices[i + corner];
+			const uint32_t to = p_indices[i + (corner + 1) % 3];
+			if (from > to) {
+				continue; // The neighbour visits it.
+			}
+			const int steps = int(Math::ceil(p_vertices[from].distance_to(p_vertices[to]) / EDGE_SPACING));
+			for (int step = 1; step < steps; step++) {
+				p_visit(p_vertices[from].lerp(p_vertices[to], real_t(step) / steps));
+			}
+		}
+		const int rows = int(ab.length());
+		const int columns = int(ac.length());
+		for (int row = 1; row < rows; row++) {
+			for (int column = 1; column < columns; column++) {
+				const real_t u = real_t(row) / rows;
+				const real_t v = real_t(column) / columns;
+				if (u + v < 1.0) {
+					p_visit(a + ab * u + ac * v);
+				}
+			}
+		}
+	}
+}
+
 } // namespace
 
-void simplify_surface(SurfaceMesh &r_mesh, float p_max_error) {
+bool simplify_surface(SurfaceMesh &r_mesh, float p_max_error, int p_attempts) {
 	if (p_max_error <= 0.0f || r_mesh.indices.is_empty()) {
-		return;
+		return true;
 	}
 	if (!SurfaceTool::simplify_with_attrib_func) {
 		WARN_PRINT_ONCE("Collision shapes are not simplified, because this build has no meshoptimizer module.");
-		return;
+		return true;
 	}
 	LocalVector<uint32_t> original_vertices; // Those in use, each once.
 	{
@@ -618,24 +651,32 @@ void simplify_surface(SurfaceMesh &r_mesh, float p_max_error) {
 		}
 	}
 	// Its error does not see everything: the edge of a thin wall can shrink within the wall's plane at no cost. So the result
-	// is measured. Where a corner of the full surface is too far from it, the surroundings are locked and it runs again.
+	// is measured both ways: no corner of the full surface may be too far from it, and no point of it too far from the full
+	// surface, or it could narrow a doorway. Where that fails, the surroundings are locked and it runs again.
+	const TriangleFinder full_surface(r_mesh.vertices, r_mesh.indices, p_max_error, 2);
 	LocalVector<uint8_t> locked = r_mesh.locked;
 	LocalVector<uint32_t> simplified;
-	for (int attempt = 0; attempt < MAX_SIMPLIFY_ATTEMPTS; attempt++) {
+	for (int attempt = 0; attempt < p_attempts; attempt++) {
 		simplified.resize(r_mesh.indices.size());
 		float error = 0.0f;
 		simplified.resize(SurfaceTool::simplify_with_attrib_func(simplified.ptr(), r_mesh.indices.ptr(), r_mesh.indices.size(),
 				positions.ptr(), r_mesh.vertices.size(), sizeof(float) * 3, nullptr, 0, nullptr, 0, locked.ptr(), 0, target_error,
 				SurfaceTool::SIMPLIFY_LOCK_BORDER | SurfaceTool::SIMPLIFY_ERROR_ABSOLUTE, &error));
-		const TriangleFinder finder(r_mesh.vertices, simplified, p_max_error);
+		const TriangleFinder finder(r_mesh.vertices, simplified, p_max_error, 4);
 		HashSet<Vector3i> bad_cells;
 		for (const uint32_t vertex : original_vertices) {
 			if (!finder.is_near(r_mesh.vertices[vertex])) {
 				bad_cells.insert(Vector3i((r_mesh.vertices[vertex] / LOCK_CELL).floor()));
 			}
 		}
+		visit_points(r_mesh.vertices, simplified, [&](const Vector3 &p_point) {
+			if (!full_surface.is_near(p_point)) {
+				bad_cells.insert(Vector3i((p_point / LOCK_CELL).floor()));
+			}
+		});
 		if (bad_cells.is_empty()) {
-			break;
+			r_mesh.indices = simplified;
+			return true;
 		}
 		for (const uint32_t vertex : original_vertices) {
 			const Vector3i cell((r_mesh.vertices[vertex] / LOCK_CELL).floor());
@@ -644,7 +685,7 @@ void simplify_surface(SurfaceMesh &r_mesh, float p_max_error) {
 			}
 		}
 	}
-	r_mesh.indices = simplified;
+	return false; // A tile keeps its thinned border, on which its neighbour relies. That stays within the limit by itself.
 }
 
 Vector<Vector3> surface_to_faces(const SurfaceMesh &p_mesh, real_t p_voxel_size) {

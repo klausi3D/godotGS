@@ -33,8 +33,8 @@
 			<param index="1" name="settings" type="GaussianSplatCollisionSettings" />
 			<param index="2" name="kind" type="int" enum="GaussianSplatCollisionBaker.Kind" />
 			<description>
-				Bakes [param asset] and returns when the shape is ready. This usually takes less than three seconds, but can take a minute or more with very many splats or a very small [member GaussianSplatCollisionSettings.voxel_size]. It cannot be cancelled. The method may be called on a worker thread. Bake in the editor or while a level loads, and save the shape with [method ResourceSaver.save] if you need it again.
-				The shape shows the asset as it was imported. Wind, effectors, animation and region overrides are not included.
+				Bakes [param asset] and returns when the shape is ready. This usually takes a few seconds, but can take more than a minute with very many splats or a very small [member GaussianSplatCollisionSettings.voxel_size]. It cannot be cancelled. The method may be called on a worker thread. Bake in the editor or while a level loads, and save the shape with [method ResourceSaver.save] if you need it again.
+				The shape shows the splats that the asset holds when the bake starts. Wind, effectors, animation and region overrides are not included, and the shape does not follow later changes.
 			</description>
 		</method>
 	</methods>

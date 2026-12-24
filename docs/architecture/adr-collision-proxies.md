@@ -38,8 +38,9 @@ splats at run time. The work comes in three packages.
 
 - **Simplification:** meshoptimizer, which the engine already ships, with an error limit in the
   settings. Its own error does not see everything: the edge of a thin wall can shrink within
-  the wall's plane at no cost. So the result is measured against the full surface, and where a
-  point moved too far, that area stays as it was.
+  the wall's plane at no cost. So the result is measured against the full surface, in both
+  directions, or a doorway could get narrower. Where a point moved too far, that area stays as
+  it was. If that does not suffice, the whole surface keeps its triangles, with a warning.
 - **Two layers:** a thin floor has a layer of triangles on each side. Both stand outside the
   splats by the error limit and at least 0.1 voxels, 1 cm at the default settings. Without
   that, simplification lets the underside poke through the top, and on Godot Physics

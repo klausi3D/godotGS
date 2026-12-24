@@ -16,6 +16,8 @@
 #include "scene/resources/3d/concave_polygon_shape_3d.h"
 #include "scene/resources/3d/convex_polygon_shape_3d.h"
 
+#include <cstring>
+
 #if defined(TESTS_ENABLED) || defined(TOOLS_ENABLED)
 
 namespace TestCollisionBaker {
@@ -543,6 +545,96 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] Simplification moves no poi
 		CHECK(faces.size() * 4 < full_count / 3);
 		CHECK(Math::sqrt(largest) <= max_error * 1.001);
 	}
+}
+
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] A surface that cannot be simplified within the limit stays as it was") {
+	gs_collision::SurfaceMesh mesh;
+	make_full_surface(make_landscape(), 0.1f, mesh);
+	const LocalVector<uint32_t> full = mesh.indices;
+	// One attempt is not enough here: it leaves a corner 0.11 voxels away.
+	const bool reached = gs_collision::simplify_surface(mesh, 0.1f, 1);
+	CHECK(!reached);
+	const bool unchanged = mesh.indices.size() == full.size() && memcmp(mesh.indices.ptr(), full.ptr(), full.size() * sizeof(uint32_t)) == 0;
+	CHECK(unchanged);
+	const bool reached_later = gs_collision::simplify_surface(mesh, 0.1f);
+	CHECK(reached_later);
+	CHECK(mesh.indices.size() < full.size());
+}
+
+// A wall of 2.4 x 2 m with a doorway in the middle, 80 cm wide. Its top is flat at 1.5 m, or round.
+inline Vector<Gaussian> make_wall_with_doorway(const Transform3D &p_transform, bool p_round) {
+	Vector<Gaussian> splats;
+	const Vector3 normal = p_transform.basis.get_column(2).normalized();
+	for (int i = -40; i <= 40; i++) {
+		for (int j = 0; j <= 66; j++) {
+			const real_t x = i * 0.03;
+			const real_t y = j * 0.03;
+			const bool in_door = p_round ? Math::abs(x) < 0.4 && (y < 1.1 || Vector2(x, y - 1.1).length() < 0.4) : Math::abs(x) < 0.4 && y < 1.5;
+			if (!in_door) {
+				splats.push_back(make_flat_splat(p_transform.xform(Vector3(x, y, 0)), normal, 0.022));
+			}
+		}
+	}
+	return splats;
+}
+
+// How far the doorway is free to each side of its middle, at p_height. A ray that meets any triangle, from either side, is blocked.
+inline Vector2 measure_opening(const Vector<Vector3> &p_faces, const Transform3D &p_transform, real_t p_height) {
+	const auto is_blocked = [&](real_t p_x) {
+		const Vector3 from = p_transform.xform(Vector3(p_x, p_height, -0.5));
+		const Vector3 to = p_transform.xform(Vector3(p_x, p_height, 0.5));
+		return cast_ray(p_faces, from, (to - from).normalized()) >= 0.0 || cast_ray(p_faces, to, (from - to).normalized()) >= 0.0;
+	};
+	Vector2 reach;
+	for (int side = 0; side < 2; side++) {
+		const real_t sign = side ? 1.0 : -1.0;
+		real_t free = 0.0;
+		while (free < 1.0 && !is_blocked(sign * (free + 0.02))) {
+			free += 0.02;
+		}
+		real_t blocked = free + 0.02;
+		for (int i = 0; i < 5; i++) { // To less than a millimeter.
+			const real_t middle = (free + blocked) * 0.5;
+			(is_blocked(sign * middle) ? blocked : free) = middle;
+		}
+		reach[side] = free;
+	}
+	return reach;
+}
+
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] Simplification keeps a doorway as wide as it was") {
+	real_t largest = 0.0;
+	for (const bool is_round : { false, true }) {
+		for (int turn = 0; turn < 2; turn++) {
+			const Transform3D transform(Basis(Vector3(0.2, 1.0, 0.1).normalized(), turn * 0.7) * Basis(Vector3(1, 0, 0), turn * 0.5), Vector3(0.02, 0.03, 0.04));
+			const Vector<Gaussian> splats = make_wall_with_doorway(transform, is_round);
+			for (const float max_error : { 0.1f, 0.3f, 0.5f }) {
+				gs_collision::SurfaceMesh mesh;
+				make_full_surface(splats, max_error, mesh);
+				const Vector<Vector3> full = gs_collision::surface_to_faces(mesh, VOXEL);
+				CHECK(gs_collision::simplify_surface(mesh, max_error));
+				const Vector<Vector3> simple = gs_collision::surface_to_faces(mesh, VOXEL);
+				CHECK(simple.size() < full.size());
+				for (const real_t height : { 0.4, 0.9, 1.2, 1.3, 1.38 }) {
+					const Vector2 before = measure_opening(full, transform, height);
+					const Vector2 after = measure_opening(simple, transform, height);
+					CAPTURE(is_round);
+					CAPTURE(turn);
+					CAPTURE(max_error);
+					CAPTURE(height);
+					CAPTURE(before);
+					CAPTURE(after);
+					CHECK(before.x + before.y > 0.3); // There is an opening to measure.
+					const real_t shift = MAX(Math::abs(before.x - after.x), Math::abs(before.y - after.y));
+					largest = MAX(largest, shift / (max_error * VOXEL));
+					// Beside the round top, a shift up or down looks larger from the side.
+					const real_t slope = is_round && height > 1.1 ? 2.0 : 1.0;
+					CHECK(shift <= slope * max_error * VOXEL + 0.001);
+				}
+			}
+		}
+	}
+	MESSAGE("largest shift of an edge, as a share of the limit: ", largest);
 }
 
 TEST_CASE("[GaussianSplatting][Collision][SceneTree] A slanted sheet has no tunnels from one side to the other") {

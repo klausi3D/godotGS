@@ -197,9 +197,9 @@ uint64_t count_surface_faces(VoxelGrid &r_grid, const LocalVector<Vector3i> &p_s
 // The faces between solid and empty voxels, ready for simplify_surface() with the same p_max_error. With p_tile only those of
 // the voxels in it; its border is locked.
 void make_surface(VoxelGrid &r_grid, const LocalVector<Vector3i> &p_solid, const VoxelBox *p_tile, float p_max_error, SurfaceMesh &r_mesh);
-// Merges triangles. No corner of the full surface ends up farther than p_max_error from the result, except where
-// MAX_SIMPLIFY_ATTEMPTS were not enough. Locked vertices stay.
-void simplify_surface(SurfaceMesh &r_mesh, float p_max_error);
+// Merges triangles. Neither surface has a point farther than p_max_error from the other. Returns false when that could not be
+// reached within p_attempts; the surface is then left as it was. Locked vertices stay.
+bool simplify_surface(SurfaceMesh &r_mesh, float p_max_error, int p_attempts = MAX_SIMPLIFY_ATTEMPTS);
 // Three points per triangle, in meters and relative to the origin of the grid.
 Vector<Vector3> surface_to_faces(const SurfaceMesh &p_mesh, real_t p_voxel_size);
 

@@ -15,7 +15,7 @@
 			The opacity that the splats in a voxel must reach together for the voxel to be solid. Clamped to the range from [code]0.01[/code] to [code]0.99[/code]. Lower values close holes in thin or translucent surfaces, but also make haze solid.
 		</member>
 		<member name="max_simplify_error" type="float" setter="set_max_simplify_error" getter="get_max_simplify_error" default="0.1">
-			How far simplification may move the surface of a trimesh, in voxels. Flat areas become a few large triangles, which makes the shape much smaller and physics steadier. The surface also stands outside the splats by this much, and by at least 0.1 voxels, so that thin parts keep a thickness and the two sides of a wall never cross: 1 cm at the default settings. [code]0[/code] keeps every triangle, [code]0.5[/code] is the maximum. Convex shapes are not affected.
+			How far simplification may move the surface of a trimesh at most, in voxels. If that cannot be kept, the shape keeps all its triangles and a warning is printed. Flat areas become a few large triangles, which makes the shape much smaller and physics steadier. The surface also stands outside the splats by this much, and by at least 0.1 voxels, so that thin parts keep a thickness and the two sides of a wall never cross: 1 cm at the default settings. [code]0[/code] keeps every triangle, [code]0.5[/code] is the maximum. Convex shapes are not affected.
 		</member>
 		<member name="min_component_size" type="int" setter="set_min_component_size" getter="get_min_component_size" default="8">
 			Connected parts with fewer solid voxels than this are left out. This removes stray splats that float around a capture. [code]1[/code] keeps everything.
