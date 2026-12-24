@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Loaded levels can be switched by visibility**. A hidden `GaussianSplatWorld3D` makes way for a visible one in the same
   World3D and comes back when it is shown again. Its GPU memory goes to the visible one, so a level loaded ahead still uploads
   its first splats when it is shown. Two levels shown in turns within half a second do not rebuild every time.
+- **A node's transform can be baked into its splat world.** The HLOD route places a world by rotation, translation and one
+  uniform scale only. With a non-uniform scale, a shear or a reflection, a world ignored the transform while it was alone and
+  disappeared next to a splat object. The node now warns, and **Bake Transform Into World...** in its inspector writes a new
+  world file with the transform applied to every splat. From a script: `GaussianSplatWorld3D.bake_transform()` and
+  `create_transformed_world()`. The bake holds the whole world in memory.
+- **Quantized worlds that mix colour encodings stay on the HLOD route.** They were moved off it and disappeared next to splat
+  objects.
 - One startup warning lists the removed `rendering/gaussian_splatting/*` settings that a project still sets. They were ignored silently before.
 - Versioned GitHub Pages docs pipeline with media LFS support
 - Single-process benchmark orchestrator for unified scene benchmarking
@@ -53,16 +60,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   disappeared as soon as a `GaussianSplatNode3D` was in the scene. The default now draws on the HLOD route next to objects.
   - *What to do:* open the project once so that the editor imports the worlds again, commit the `.import` files, and export
     the game again. Imports take longer than before and need temporary disk space; docs/features/large-worlds.md has numbers.
+    Check worlds whose node is moved, turned or scaled: an upgraded world follows its node's transform, version 7 drew it at
+    the positions in the file.
   - The import option is now `hlod/world_format`. Values stored under `hlod/output_format` are ignored, because version 7
     stored `Streamable Copy` for every world; the importer prints one warning per world. `Streamable Copy (old chunk route)`
     can still be chosen.
+  - A source that cannot become a package is imported in the old format, as version 7 did, with a warning that names the file,
+    the reason and what to do: GSQ worlds with world metadata that the builder does not forward
+    (`paged_v4_metadata_not_carried`), sources that mark splats as islands (`paged_v4_islands_unsupported`), instanced HLOD
+    trees, sources with non-finite splats, and in-memory sources over the snapshot limit. That is the default, `Automatic`.
+    With `Paged V4 Package` such an import fails instead. A world in the old format draws only while no splat object is visible.
+  - An import that fails, for example because the disk is full, leaves a world that does not load, as any failed import in
+    Godot does. Remove the cause, select the file and press Reimport in the Import dock. `Streamable Copy` needs much less
+    temporary disk space.
+  - A paged world that the HLOD route cannot take is loaded into memory whole, where version 7 streamed it. Over
+    `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb` (2 GiB, about 1.86 million splats of SH degree 3)
+    it draws nothing, and the node says so in the scene tree and in the log. The two cases are a node with a non-uniform scale,
+    a shear or a reflection, and `lod/hlod_runtime_cut_enabled = false`. The way out is `Streamable Copy` for that world.
   - Plain v3 sources, uncompressed or GSQ, are built out of core with bounded memory, so the 1 GiB snapshot limit does not
     apply to them. Uncompressed ones of up to 96 MiB of splats are built in memory, which is faster and writes the same bytes.
     Sources with a tree, compressed ones, version 1 and uncompressed worlds with world metadata that the out-of-core builder
-    does not forward are built in memory, up to that limit. A GSQ source gives a GSQ package.
-  - Refused with the cause, where version 7 imported a copy: GSQ worlds with such metadata
-    (`paged_v4_metadata_not_carried`), sources that mark splats as islands (`paged_v4_islands_unsupported`), instanced HLOD
-    trees, sources with non-finite splats, and in-memory sources over the snapshot limit. The previous import file stays.
+    does not forward are built in memory, up to that limit, and large ones one at a time.
+  - A GSQ source is stored exactly, in a package 5 to 8 times as large, if that is estimated at 1 GiB or less (about 2.8
+    million splats of SH degree 3) or if it has finer parameters than the GSQ default. A larger one stays in the old format bit
+    for bit, with a warning, because packing GSQ again changes colours visibly; docs/features/large-worlds.md has the
+    measurement. `Paged V4 Package` packs it again, with a warning.
 - **Worlds the HLOD route cannot draw are reported in the editor and on export**. `GaussianSplatWorld3D` shows a configuration
   warning for a world in the old streamable format, a streamed world without a tree, one too large for the automatic tree and
   one with an animation state machine. The export reports the same worlds, worlds without a valid import, and paged packages
@@ -94,10 +116,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   See docs/features/large-worlds.md.
 - **The world importer can write a paged V4 package** (N1b, #1549), the default since importer version 8 (see above). Paged V4
   Package bakes the source's tree and writes a paged package, which takes the HLOD route; the import metadata reads
-  `output_format` `paged_v4`. Any failure (bake, snapshot, write, read-back, replace) fails the import with its cause at error level and keeps
-  the previous import byte-identical; there is no fallback to the streamable copy. Writing a package in the editor needs the
-  world's HLOD snapshot to fit the route's 1 GiB CPU limit (a synthetic SH0 world: 750,000 splats imported, 1,000,000
-  refused with `hlod_cpu_admission_limit`); larger worlds are built out of core with `GaussianSplatHlodAutoTree`.
+  `output_format` `paged_v4`. Any failure (bake, snapshot, write, read-back, replace) fails the import with its cause at error
+  level and leaves no half-written file. A package that is built in memory needs the world's HLOD snapshot to fit the route's
+  1 GiB CPU limit (a synthetic SH0 world: 750,000 splats imported, 1,000,000 refused with `hlod_cpu_admission_limit`). The
+  importer builds plain version 3 worlds out of core, without that limit.
 - **Exported games stream V4 paged worlds from the PCK; an encrypted package is refused** (#1632, #1549). The export
   ships the imported package in the PCK, and the exported game reads node payloads from it on demand (verified on
   Windows with a synthetic world and an 8.05 M-splat scan). Supported pack modes: a plain PCK, and PCK encryption with
@@ -110,9 +132,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (N1, #1549, #1503). The world importer refused every V4 paged package with `ERR_FILE_CORRUPT` (its v1-v3 header check ran
   before the loader), so a paged world loaded directly but never under `res://`. It now hands V4 to the strict paged reader
   and copies the package unchanged (`payload_mode` `paged_hlod`, `hlod_skip_reason` `paged_v4_source`); a damaged package
-  fails with the reader's error and reason, and the previous import stays. The importer's format version is 7, so a V4
-  source whose import failed before imports again. A world whose HLOD tree is over a file-backed payload (what the importer
-  writes for a plain, uncompressed source) cannot be snapshotted by the route; it used to keep the chunk-streaming route
+  fails with the reader's error and reason. Importer format version 7 brought this, so a V4 source whose import failed before
+  imports again. A world whose HLOD tree is over a file-backed payload (what the importer wrote by default up to version 7,
+  and writes as `Streamable Copy`) cannot be snapshotted by the route; it used to keep the chunk-streaming route
   silently. It still draws there, but now reports `hlod_reason` `hlod_file_backed_tree_needs_paged_bake`, is counted in the
   render stat `hlod_file_backed_tree_refusals_total`, and the node warns once with the way to a paged package
   (`save_hlod_paged()`). docs/features/large-worlds.md shows the import, convert and reimport flow.
@@ -180,9 +202,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A `GaussianSplatWorld3D` whose world carries an HLOD tree now draws on the HLOD route together with its
     `GaussianSplatNode3D` instances, with no project setting changed. The tree is one over a resident payload (from
     `GaussianSplatWorld.bake_hlod()` or a resident load) or a V4 paged package.
-  - **Imported `.gsplatworld` worlds keep their route until the importer writes resident or V4 paged packages
-    (follow-up, R3).** The world importer writes a file-backed (streamable) payload, and the runtime cut needs a
-    resident payload or a V4 package, so an imported world is not changed by this entry.
+  - Imported `.gsplatworld` worlds take the route since importer version 8, which writes V4 packages (see above). The
+    streamable copy that earlier versions wrote does not take it: the runtime cut needs a resident payload or a V4 package.
   - `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` now defaults to `true` (it was `false`). Set it to
     `false` to opt out: the routing is then exactly as before, and a V4 paged package loads its payload into memory.
   - `rendering/gaussian_splatting/streaming/route_policy` keeps its default (streaming). It still picks the backend of
@@ -198,13 +219,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     and the shadow filter, as it did with the setting enabled before.
   - Sticky demotion: some refusals only appear once the world is on the HLOD route, for example an orthographic,
     multi-view (XR) or painterly view. Others are a domain that starts later (painterly, the shadow instance filter,
-    effector nodes, wind), or quantization over a tree with mixed DC encodings. If the world has no copy that serves
+    effector nodes, wind). If the world has no copy that serves
     the frame (a streamed or V4 paged world, or one too large for its whole tree), the first such refusal demotes it to
     the route it has without the automatic route: `route_policy`'s backend, and a V4 paged world loads its payload into
     memory. The world reports `hlod_auto_route_demoted:<cause>` in `hlod_reason`, the renderer stat
     `hlod_auto_route_demotions` counts the demotions, and the world node warns once. The world stays demoted until
-    `apply_world()` runs again; re-promotion on the fly is a follow-up. Quantization over a mixed-DC tree is known
-    when the world is submitted and demotes it right away. The frame that detects a refusal still draws only the
+    `apply_world()` runs again; re-promotion on the fly is a follow-up. The frame that detects a refusal still draws only the
     objects; the world draws from the next frames on.
   - Memory: an HLOD world now holds its runtime snapshot on the CPU and its HLOD bundles on the GPU, in place of the
     chunk streamer's atlas.

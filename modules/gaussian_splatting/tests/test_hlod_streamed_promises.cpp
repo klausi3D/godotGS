@@ -294,7 +294,8 @@ struct Stage {
 		}
 		Ref<GaussianSplatHlodRuntimeData> edited;
 		if (gs_hlod_runtime::make_edited_snapshot(served, served->edit_revision, edits.ptr(), edits.size(), edited, reason) != gs_hlod_runtime::EditStatus::OK) { return reason; }
-		return renderer->stage_hlod_edit(edited, reason) ? String() : reason;
+		if (!renderer->stage_hlod_edit(edited, reason)) { return reason; }
+		return renderer->has_unsaved_hlod_edits() ? String() : String("the staged edit does not protect its world before the next frame");
 	}
 	bool resize(const Size2i &p_size) {
 		scene_data.cam_projection.set_perspective(70.0f, float(p_size.x) / float(p_size.y), 0.1f, 200.0f);

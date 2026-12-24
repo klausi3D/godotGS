@@ -2943,6 +2943,12 @@ TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][Requir
 	CHECK(director->is_world_waiting(submissions[0].owner_id));
 	// An edit goes with its contract, without a frame in between.
 	renderer->get_resource_state().hlod_committed_edit = edit;
+	renderer->get_resource_state().hlod_edit_owner_key = 1; // Of its world, as every edit.
+	renderer->publish_unsaved_hlod_edits();
+	director->release_world_submission(submissions[1].owner_id);
+	CHECK_MESSAGE(renderer->get_resource_state().hlod_committed_edit.is_null(), "the premise is wrong: the edit survives its world");
+	CHECK_MESSAGE(!renderer->has_unsaved_hlod_edits(), "the edit is gone, and still protects the place");
+	renderer->get_resource_state().hlod_committed_edit = edit;
 	renderer->publish_unsaved_hlod_edits();
 	renderer->clear_world_submission_contract();
 	CHECK_FALSE(renderer->has_unsaved_hlod_edits());

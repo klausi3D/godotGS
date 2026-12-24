@@ -224,6 +224,7 @@ struct RouteResult {
 	bool has_snapshot = false; // read before the snapshot (and the paged file it reads) is released
 	bool snapshot_paged = false;
 	bool still_paged = false;
+	String configuration_warnings; // what the scene tree shows
 	int world_count = 0;
 	bool had_demotion_callback = false; // the first submission carried the node's demotion callback
 	bool before_had_snapshot = false; // the first submission (before demote_cause) carried a snapshot
@@ -338,6 +339,7 @@ static RouteResult run_case(const RouteCase &p_case) {
 			result.hlod_world_submission = director->test_has_hlod_world_submission_for_scenario(root->get_world_3d()->get_scenario(),
 					uint64_t(world_node->get_instance_id()));
 			result.still_paged = world->has_hlod_paged_source();
+			result.configuration_warnings = String("\n").join(world_node->get_configuration_warnings());
 			result.auto_tree_candidate = world_node->get_hlod_auto_tree_world_for_testing().is_valid();
 			result.source_has_tree = world->has_hlod_tree();
 			result.source_data_unchanged = world->get_gaussian_data() == source_data &&
@@ -779,6 +781,9 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 			// Known at submission: no snapshot route to stay on, so nothing draws, with the reason.
 			CHECK_MESSAGE(!r.has_snapshot, n.what);
 			CHECK_MESSAGE(r.submission.hlod_reason == OVER, String(String(n.what) + ": reason " + r.submission.hlod_reason));
+			// The scene tree says so, once, with the ways out. Baking the transform is none: it needs the same memory.
+			CHECK_MESSAGE((r.configuration_warnings.count("draws nothing") == 1 && r.configuration_warnings.contains("Streamable Copy")), n.what, ": ", r.configuration_warnings);
+			CHECK_FALSE(r.configuration_warnings.contains("Bake"));
 		} else {
 			// A late refusal: the demotion is refused, the world keeps its HLOD route (the refused frames draw nothing,
 			// with their own reason) instead of being demoted to a route that draws nothing for good.
@@ -788,6 +793,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		// 2. The legal route (discrimination): the same case at the default budget loads the small fixture as before.
 		const RouteResult d = run_case(n.c);
 		if (!d.ok) { FAIL(n.what, " (default budget): ", d.failure); continue; }
+		CHECK_FALSE(d.configuration_warnings.contains("draws nothing"));
 		CHECK_MESSAGE(!d.still_paged, String(String(n.what) + ": the default budget refused a fixture of a few splats"));
 		CHECK_MESSAGE(d.world_count > 0, n.what);
 	}

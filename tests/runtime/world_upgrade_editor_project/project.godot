@@ -1,0 +1,10 @@
+; Template of the throwaway editor project of test_world_upgrade.gd, which copies it before use.
+config_version=5
+
+[application]
+
+config/name="GodotGS World Upgrade"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/upgrade_step/plugin.cfg")

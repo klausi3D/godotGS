@@ -76,6 +76,7 @@ private:
     bool was_world_submission_active = false;
     // The last reason the automatic HLOD route was not taken that this node warned about (one warning per cause).
     String hlod_auto_route_warned_reason;
+    String paged_fallback_warned_reason; // Why a paged world was last loaded into memory. Main thread.
     // The last route problem (lod/hlod_world_route_check.h) warned about at submission. Main thread.
     gs_hlod_world_route_check::Problem hlod_route_problem_warned = gs_hlod_world_route_check::Problem::NONE;
     // Sticky demotion (lod/hlod_auto_route.h): non-empty once the automatic HLOD route demoted this world; it then keeps
@@ -164,6 +165,8 @@ private:
     // held. Callers that must not act on an unregistered node key off this.
     bool _resubmit_world_submission_if_registered();
     void _apply_world_internal();
+    // Why a paged world draws nothing here: the HLOD route cannot take it, and it does not fit into memory. Empty when it draws.
+    String _paged_memory_problem() const;
     static Ref<GaussianSplatWorld> _create_transformed_world_bind(const Ref<GaussianSplatWorld> &p_world, const Transform3D &p_transform, const String &p_path) {
         return create_transformed_world(p_world, p_transform, p_path);
     }

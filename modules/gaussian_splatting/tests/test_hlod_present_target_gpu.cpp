@@ -764,7 +764,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		HashMap<StringName, Variant> options;
 		options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_PAGED_V4);
 		Variant metadata;
+		ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(0); // a small source would be stored exactly
 		const Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base, options, nullptr, nullptr, &metadata);
+		ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(-1);
 		Error err = ERR_BUG;
 		ResourceFormatLoaderGaussianSplatWorld loader;
 		if (import_err == OK) { paged = loader.load(save_base + ".gsplatworld", "", &err); }
