@@ -107,12 +107,20 @@ func _run() -> void:
 	var positions := PackedVector3Array()
 	var normals := PackedVector3Array()
 	_add_sheet(positions, normals, Vector3.ZERO, Vector3(1, 0, 0), 1.0)
-	var wall_shape := _bake(_make_asset(positions, normals), GaussianSplatCollisionBaker.TRIMESH)
+	var wall_shape := _bake(_make_asset(positions, normals), GaussianSplatCollisionBaker.KIND_TRIMESH)
+
+	# The guide says that a bake may run on a worker thread. The result has to be the same.
+	var from_worker: Array[Shape3D] = []
+	var wall_asset := _make_asset(positions, normals)
+	var task := WorkerThreadPool.add_task(func() -> void: from_worker.append(_bake(wall_asset, GaussianSplatCollisionBaker.KIND_TRIMESH)))
+	WorkerThreadPool.wait_for_task_completion(task)
+	_check(from_worker.size() == 1 and from_worker[0] != null and from_worker[0].get_faces() == wall_shape.get_faces(), "A bake on a worker thread gives another shape")
+	wall_shape = from_worker[0] if from_worker.size() == 1 else wall_shape
 
 	positions.clear()
 	normals.clear()
 	_add_sheet(positions, normals, Vector3.ZERO, Vector3(0, 1, 0), 2.0)
-	var floor_shape := _bake(_make_asset(positions, normals), GaussianSplatCollisionBaker.TRIMESH)
+	var floor_shape := _bake(_make_asset(positions, normals), GaussianSplatCollisionBaker.KIND_TRIMESH)
 
 	positions.clear()
 	normals.clear()
@@ -121,7 +129,7 @@ func _run() -> void:
 			var normal := Vector3.ZERO
 			normal[axis] = side
 			_add_sheet(positions, normals, normal * BOX_HALF, normal, BOX_HALF)
-	var box_shape := _bake(_make_asset(positions, normals), GaussianSplatCollisionBaker.CONVEX)
+	var box_shape := _bake(_make_asset(positions, normals), GaussianSplatCollisionBaker.KIND_CONVEX)
 	if _failed:
 		quit(1)
 		return

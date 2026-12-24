@@ -66,12 +66,15 @@ protected:
 
 public:
 	enum Kind {
-		TRIMESH, // ConcavePolygonShape3D, for static bodies.
-		CONVEX, // ConvexPolygonShape3D, one hull, for moving bodies.
+		KIND_TRIMESH, // ConcavePolygonShape3D, for static bodies.
+		KIND_CONVEX, // ConvexPolygonShape3D, one hull, for moving bodies.
 	};
 
 	// A hull with more points than this costs every contact and gains nothing at voxel accuracy.
 	static constexpr int MAX_CONVEX_POINTS = 128;
+#ifdef TESTS_ENABLED
+	static uint64_t test_max_surface_faces; // Replaces gs_collision::MAX_SURFACE_FACES when it is not 0.
+#endif
 
 	static Ref<GaussianSplatCollisionResult> bake_asset(const Ref<GaussianSplatAsset> &p_asset,
 			const Ref<GaussianSplatCollisionSettings> &p_settings, Kind p_kind);

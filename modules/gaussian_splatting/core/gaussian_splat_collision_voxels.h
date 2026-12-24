@@ -1,13 +1,13 @@
 #ifndef GAUSSIAN_SPLAT_COLLISION_VOXELS_H
 #define GAUSSIAN_SPLAT_COLLISION_VOXELS_H
 
+#include "core/math/quaternion.h"
 #include "core/math/vector3.h"
 #include "core/math/vector3i.h"
 #include "core/os/memory.h"
 #include "core/templates/hash_map.h"
 #include "core/templates/local_vector.h"
 #include "core/templates/vector.h"
-#include "gaussian_data.h"
 
 // The inner workings of GaussianSplatCollisionBaker, shared by its object and its world bake.
 //
@@ -23,7 +23,7 @@
 //    around it. This is a closed surface on the splats, not a staircase of blocks. A thin wall becomes two layers of
 //    triangles, one facing each way.
 //    Simplification then merges flat areas into large triangles. It moves each layer a little, so the corners first step
-//    outward by as much (the separation). Otherwise the back of a floor would poke through its front, and in Godot Physics
+//    outward by at least as much (the separation). Otherwise the back of a floor would poke through its front, and in Godot Physics
 //    characters get stuck on the edges of triangles that face away from them.
 //    Convex: the surface points and splat centres that reach farthest in a fixed set of directions. A surface point is a
 //    mean, so on its own it would cut the edges and corners of a box, and the box would rock.
@@ -42,7 +42,9 @@ constexpr double MAX_OPACITY = 0.99; // tile_binning.glsl clamps the base opacit
 constexpr float MIN_DRAWN_SCALE = 1e-6f; // tile_binning.glsl, project_gaussian_2d: outside this range nothing is drawn.
 constexpr float MAX_DRAWN_SCALE = 100.0f;
 constexpr double DEGENERATE_AREA = 1e-4; // Twice the area, in voxel faces.
-constexpr float MIN_SEPARATION = 0.01f;
+// Corners stand at least this far outside the splats. Parts about one voxel thick, such as posts, would otherwise collapse to a
+// line or a sheet without a side, depending on where they lie in the grid.
+constexpr float MIN_SEPARATION = 0.1f;
 
 constexpr int MAX_SIMPLIFY_ATTEMPTS = 6;
 constexpr int LOCK_CELL = 2; // Where simplification went too far, all corners in cells of this size and their neighbours stay.
@@ -53,6 +55,7 @@ constexpr int BLOCK_MASK = BLOCK_SIZE - 1;
 constexpr int BLOCK_VOXELS = BLOCK_SIZE * BLOCK_SIZE * BLOCK_SIZE;
 constexpr uint32_t MAX_BLOCKS = 1u << 17; // About 1.1 GB.
 constexpr double MAX_VOXEL_VISITS = 2e9; // Minutes at most.
+constexpr uint64_t MAX_SURFACE_FACES = 1u << 21; // Of voxels, before simplification: two triangles and about 150 bytes of result each.
 constexpr double MAX_COORDINATE = double(1 << 24); // In voxels. Beyond it, a float cannot hold a position to a voxel's width.
 
 struct Voxel {
@@ -137,6 +140,14 @@ struct VoxelBox {
 	}
 };
 
+// What a bake needs of a splat.
+struct Splat {
+	Vector3 position;
+	Vector3 scale;
+	Quaternion rotation;
+	float opacity = 0.0f;
+};
+
 // One splat in voxel units, blurred.
 struct Footprint {
 	double center[3];
@@ -150,7 +161,7 @@ struct Footprint {
 	double column_reach = 0.0; // Half length of a column inside the splat's slab.
 
 	// False when the renderer would not draw the splat either.
-	bool setup(const Gaussian &p_gaussian, double p_voxel_size);
+	bool setup(const Splat &p_splat, double p_voxel_size);
 	bool in_range() const;
 	double count_visits() const;
 	// Only fills voxels in p_clip, if there is one. False when the grid is full.
@@ -178,8 +189,11 @@ struct SurfaceMesh {
 	};
 	LocalVector<Source> sources; // Per vertex.
 	Vector3i origin;
+	bool is_tile = false;
 };
 
+// How many faces make_surface() will produce.
+uint64_t count_surface_faces(VoxelGrid &r_grid, const LocalVector<Vector3i> &p_solid, const VoxelBox *p_tile);
 // The faces between solid and empty voxels, ready for simplify_surface() with the same p_max_error. With p_tile only those of
 // the voxels in it; its border is locked.
 void make_surface(VoxelGrid &r_grid, const LocalVector<Vector3i> &p_solid, const VoxelBox *p_tile, float p_max_error, SurfaceMesh &r_mesh);

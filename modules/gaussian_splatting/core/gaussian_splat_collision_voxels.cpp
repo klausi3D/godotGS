@@ -11,23 +11,23 @@
 
 namespace gs_collision {
 
-bool Footprint::setup(const Gaussian &p_gaussian, double p_voxel_size) {
-	if (!p_gaussian.position.is_finite() || !Math::is_finite(p_gaussian.opacity) || !(p_gaussian.opacity > 0.0f)) {
+bool Footprint::setup(const Splat &p_splat, double p_voxel_size) {
+	if (!p_splat.position.is_finite() || !Math::is_finite(p_splat.opacity) || !(p_splat.opacity > 0.0f)) {
 		return false;
 	}
 	for (int axis = 0; axis < 3; axis++) {
-		if (!(p_gaussian.scale[axis] >= MIN_DRAWN_SCALE && p_gaussian.scale[axis] <= MAX_DRAWN_SCALE)) {
+		if (!(p_splat.scale[axis] >= MIN_DRAWN_SCALE && p_splat.scale[axis] <= MAX_DRAWN_SCALE)) {
 			return false;
 		}
 	}
-	const real_t length_squared = p_gaussian.rotation.length_squared();
+	const real_t length_squared = p_splat.rotation.length_squared();
 	if (!(length_squared >= 0.81f && length_squared <= 1.21f)) {
 		return false;
 	}
 
-	const Basis basis(p_gaussian.rotation.normalized());
-	thin = p_gaussian.scale[1] < p_gaussian.scale[0] ? 1 : 0;
-	thin = p_gaussian.scale[2] < p_gaussian.scale[thin] ? 2 : thin;
+	const Basis basis(p_splat.rotation.normalized());
+	thin = p_splat.scale[1] < p_splat.scale[0] ? 1 : 0;
+	thin = p_splat.scale[2] < p_splat.scale[thin] ? 2 : thin;
 	// The blur spreads a splat that is smaller than a voxel, so its peak drops by the share of the voxel it covers.
 	// Many small splats side by side add up to the opacity of the surface they form.
 	double coverage = 1.0;
@@ -36,17 +36,17 @@ bool Footprint::setup(const Gaussian &p_gaussian, double p_voxel_size) {
 		for (int i = 0; i < 3; i++) {
 			axes[a][i] = column_vector[i];
 		}
-		const double sigma = double(p_gaussian.scale[a]) / p_voxel_size;
+		const double sigma = double(p_splat.scale[a]) / p_voxel_size;
 		variance[a] = sigma * sigma + KERNEL * KERNEL;
 		if (a != thin) {
 			coverage *= sigma / std::sqrt(variance[a]);
 		}
 	}
-	opacity = MIN(double(p_gaussian.opacity), MAX_OPACITY) * coverage;
+	opacity = MIN(double(p_splat.opacity), MAX_OPACITY) * coverage;
 
 	column = 0;
 	for (int i = 0; i < 3; i++) {
-		center[i] = double(p_gaussian.position[i]) / p_voxel_size;
+		center[i] = double(p_splat.position[i]) / p_voxel_size;
 		double extent = 0.0;
 		for (int a = 0; a < 3; a++) {
 			extent += axes[a][i] * axes[a][i] * variance[a];
@@ -297,8 +297,24 @@ const Corner &corner_vertices(VoxelGrid &r_grid, const Vector3i &p_corner, const
 
 } // namespace
 
+uint64_t count_surface_faces(VoxelGrid &r_grid, const LocalVector<Vector3i> &p_solid, const VoxelBox *p_tile) {
+	uint64_t faces = 0;
+	for (const Vector3i &voxel : p_solid) {
+		if (p_tile && !p_tile->has(voxel)) {
+			continue;
+		}
+		for (int side = 0; side < 6; side++) {
+			Vector3i normal;
+			normal[side >> 1] = side & 1 ? 1 : -1;
+			faces += r_grid.is_solid(voxel + normal) ? 0 : 1;
+		}
+	}
+	return faces;
+}
+
 void make_surface(VoxelGrid &r_grid, const LocalVector<Vector3i> &p_solid, const VoxelBox *p_tile, float p_max_error, SurfaceMesh &r_mesh) {
 	const float separation = MAX(p_max_error, MIN_SEPARATION);
+	r_mesh.is_tile = p_tile != nullptr;
 	HashMap<Vector3i, Corner> known;
 	for (const Vector3i &voxel : p_solid) {
 		if (p_tile && !p_tile->has(voxel)) {
@@ -590,7 +606,9 @@ void simplify_surface(SurfaceMesh &r_mesh, float p_max_error) {
 	}
 	// The simplifier keeps an average error, so it gets half of the limit.
 	const float target_error = 0.5f * p_max_error;
-	BorderSimplifier(r_mesh, target_error).run();
+	if (r_mesh.is_tile) {
+		BorderSimplifier(r_mesh, target_error).run();
+	}
 
 	LocalVector<float> positions; // Vector3 may hold doubles.
 	positions.resize(r_mesh.vertices.size() * 3);

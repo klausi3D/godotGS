@@ -36,6 +36,16 @@ splats at run time. The work comes in three packages.
 3. The corners of the solid voxels' outer faces move onto the surface points. A slope is
    therefore flat, not a staircase.
 
+- **Simplification:** meshoptimizer, which the engine already ships, with an error limit in the
+  settings. Its own error does not see everything: the edge of a thin wall can shrink within
+  the wall's plane at no cost. So the result is measured against the full surface, and where a
+  point moved too far, that area stays as it was.
+- **Two layers:** a thin floor has a layer of triangles on each side. Both stand outside the
+  splats by the error limit and at least 0.1 voxels, 1 cm at the default settings. Without
+  that, simplification lets the underside poke through the top, and on Godot Physics
+  characters get stuck on it. The step also keeps posts and table legs that are thinner than a
+  voxel; without it they collapse to a line and vanish, depending on where they stand.
+
 The same splats and settings give the same bytes. A bake that finds nothing solid returns an
 error with a message, never an empty shape.
 
@@ -49,13 +59,6 @@ error with a message, never an empty shape.
   coordinates. The line in which the surface crosses a border is simplified on its own, from
   numbers both tiles have, and then stays. Borders are closed without any stitching at run
   time.
-- **Simplification:** meshoptimizer, which the engine already ships, with an error limit in the
-  settings. Its own error does not see everything: the edge of a thin wall can shrink within
-  the wall's plane at no cost. So the result is measured against the full surface, and where a
-  point moved too far, that area stays as it was.
-- **Two layers:** a thin floor has a layer of triangles on each side. Both stand outside the
-  splats by the error limit, 1 cm at the default settings. Without that, simplification lets
-  the underside poke through the top, and on Godot Physics characters get stuck on it.
 - **Loading:** a node keeps the tiles around a list of bodies loaded, not those around the
   camera. An enemy behind the player needs a floor too. Files are read, decoded and cut into
   parts on worker threads. The main thread attaches a limited number of triangles per physics

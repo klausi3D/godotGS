@@ -81,7 +81,7 @@ struct WorldBake {
 		for (const uint32_t leaf : *job.leaves) {
 			const Vector<Gaussian> &gaussians = loaded.getptr(leaves[leaf].node)->gaussians;
 			for (const Gaussian &gaussian : gaussians) {
-				if (footprint.setup(gaussian, voxel_size) && footprint.in_range() && !footprint.add_to(grid, &region)) {
+				if (footprint.setup({ gaussian.position, gaussian.scale, gaussian.rotation, gaussian.opacity }, voxel_size) && footprint.in_range() && !footprint.add_to(grid, &region)) {
 					job.error = ERR_OUT_OF_MEMORY;
 					return;
 				}
@@ -90,6 +90,10 @@ struct WorldBake {
 		LocalVector<Vector3i> solid;
 		find_solid_voxels(grid, alpha_threshold, solid);
 		remove_small_components(grid, min_component_size, solid);
+		if (count_surface_faces(grid, solid, &tile) > MAX_SURFACE_FACES) {
+			job.error = ERR_OUT_OF_MEMORY;
+			return;
+		}
 		job.mesh.origin = tile.begin;
 		make_surface(grid, solid, &tile, max_simplify_error, job.mesh);
 		simplify_surface(job.mesh, max_simplify_error);

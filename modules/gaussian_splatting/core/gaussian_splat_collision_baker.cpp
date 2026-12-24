@@ -1,6 +1,5 @@
 #include "gaussian_splat_collision_baker.h"
 
-#include "gaussian_data.h"
 #include "gaussian_splat_collision_voxels.h"
 
 #include "core/object/class_db.h"
@@ -14,16 +13,47 @@ using namespace gs_collision;
 
 namespace {
 
-Vector<Vector3> make_convex(VoxelGrid &r_grid, const LocalVector<Vector3i> &p_solid, const Ref<GaussianData> &p_data, real_t p_voxel_size) {
+// The splats of an asset at one point in time. The arrays are shared with the asset, not copied, and nothing about colour is read.
+class AssetSplats {
+	const GaussianSplatAsset::PayloadSnapshot snapshot;
+
+public:
+	explicit AssetSplats(const Ref<GaussianSplatAsset> &p_asset) :
+			snapshot(p_asset->capture_payload_snapshot()) {}
+
+	int count() const { return snapshot.splat_count; }
+	// The asset keeps its arrays at full length. A shorter one means that it ran out of memory.
+	bool is_complete() const {
+		const int64_t splats = snapshot.splat_count;
+		return snapshot.positions.size() >= splats * 3 && snapshot.scales.size() >= splats * 3 && snapshot.rotations.size() >= splats * 4 &&
+				snapshot.opacity_logits.size() >= splats;
+	}
+
+	Splat get(int p_index) const {
+		const float *position = snapshot.positions.ptr() + int64_t(p_index) * 3;
+		const float *scale = snapshot.scales.ptr() + int64_t(p_index) * 3;
+		const float *rotation = snapshot.rotations.ptr() + int64_t(p_index) * 4; // w first.
+		Splat splat;
+		splat.position = Vector3(position[0], position[1], position[2]);
+		splat.scale = Vector3(scale[0], scale[1], scale[2]);
+		splat.rotation = Quaternion(rotation[1], rotation[2], rotation[3], rotation[0]);
+		if (Math::is_zero_approx(splat.rotation.length_squared())) {
+			splat.rotation = Quaternion(); // As the asset's own getter reads it.
+		}
+		splat.opacity = 1.0f / (1.0f + Math::exp(-snapshot.opacity_logits[p_index]));
+		return splat;
+	}
+};
+
+Vector<Vector3> make_convex(VoxelGrid &r_grid, const LocalVector<Vector3i> &p_solid, const AssetSplats &p_splats, real_t p_voxel_size) {
 	LocalVector<Vector3> points;
 	points.reserve(p_solid.size());
 	for (const Vector3i &voxel : p_solid) {
 		points.push_back(surface_point(r_grid, voxel));
 	}
-	const Gaussian *gaussians = p_data->get_gaussians();
 	Footprint footprint;
-	for (int i = 0; i < p_data->get_count(); i++) {
-		if (!footprint.setup(gaussians[i], p_voxel_size)) {
+	for (int i = 0; i < p_splats.count(); i++) {
+		if (!footprint.setup(p_splats.get(i), p_voxel_size)) {
 			continue;
 		}
 		const Vector3 center(footprint.center[0], footprint.center[1], footprint.center[2]);
@@ -109,6 +139,10 @@ Vector<Vector3> make_convex(VoxelGrid &r_grid, const LocalVector<Vector3i> &p_so
 
 } // namespace
 
+#ifdef TESTS_ENABLED
+uint64_t GaussianSplatCollisionBaker::test_max_surface_faces = 0;
+#endif
+
 // ---------------------------------------------------------------------------------------------------------------------
 
 void GaussianSplatCollisionSettings::set_voxel_size(real_t p_size) {
@@ -167,8 +201,8 @@ void GaussianSplatCollisionBaker::_bind_methods() {
 	ClassDB::bind_static_method("GaussianSplatCollisionBaker", D_METHOD("bake_asset", "asset", "settings", "kind"), &GaussianSplatCollisionBaker::bake_asset);
 	ClassDB::bind_static_method("GaussianSplatCollisionBaker", D_METHOD("bake_world", "world", "directory", "settings", "progress"), &GaussianSplatCollisionBaker::bake_world, DEFVAL(Callable()));
 
-	BIND_ENUM_CONSTANT(TRIMESH);
-	BIND_ENUM_CONSTANT(CONVEX);
+	BIND_ENUM_CONSTANT(KIND_TRIMESH);
+	BIND_ENUM_CONSTANT(KIND_CONVEX);
 }
 
 Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_asset(const Ref<GaussianSplatAsset> &p_asset,
@@ -187,27 +221,25 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_asset(const 
 	if (p_settings.is_null()) {
 		return fail(ERR_INVALID_PARAMETER, "The settings are null.");
 	}
-	if (p_kind != TRIMESH && p_kind != CONVEX) {
+	if (p_kind != KIND_TRIMESH && p_kind != KIND_CONVEX) {
 		return fail(ERR_INVALID_PARAMETER, vformat("%d is not a GaussianSplatCollisionBaker.Kind.", int(p_kind)));
 	}
-	if (!p_asset->is_loaded()) {
+	const AssetSplats splats(p_asset);
+	if (splats.count() == 0) {
 		return fail(ERR_INVALID_DATA, "The asset has no splats.");
 	}
-	// A copy of the asset's own splats. Unlike get_gaussian_data() it does not seal the asset.
-	Ref<GaussianData> data;
-	if (!p_asset->populate_gaussian_data(data)) {
+	if (!splats.is_complete()) {
 		return fail(ERR_INVALID_DATA, "The asset's splats could not be read.");
 	}
 
 	const real_t voxel_size = p_settings->get_voxel_size();
 	const String advice = vformat(" Increase voxel_size (%s m) or remove stray splats that are very large or far away.", String::num(voxel_size));
-	const Gaussian *gaussians = data->get_gaussians();
-	const int count = data->get_count();
+	const int count = splats.count();
 	uint32_t drawn = 0;
 	double visits = 0.0;
 	Footprint footprint;
 	for (int i = 0; i < count; i++) {
-		if (footprint.setup(gaussians[i], voxel_size)) {
+		if (footprint.setup(splats.get(i), voxel_size)) {
 			if (!footprint.in_range()) {
 				return fail(ERR_PARAMETER_RANGE_ERROR, vformat("Splat %d is too many voxels away from the origin.", i) + advice);
 			}
@@ -224,7 +256,7 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_asset(const 
 
 	VoxelGrid grid;
 	for (int i = 0; i < count; i++) {
-		if (footprint.setup(gaussians[i], voxel_size) && !footprint.add_to(grid)) {
+		if (footprint.setup(splats.get(i), voxel_size) && !footprint.add_to(grid)) {
 			return fail(ERR_OUT_OF_MEMORY, "The splats cover too many voxels." + advice);
 		}
 	}
@@ -241,7 +273,14 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_asset(const 
 				p_settings->get_min_component_size()));
 	}
 
-	if (p_kind == TRIMESH) {
+	if (p_kind == KIND_TRIMESH) {
+		uint64_t max_faces = MAX_SURFACE_FACES;
+#ifdef TESTS_ENABLED
+		max_faces = test_max_surface_faces > 0 ? test_max_surface_faces : max_faces;
+#endif
+		if (count_surface_faces(grid, solid, nullptr) > max_faces) {
+			return fail(ERR_OUT_OF_MEMORY, "The surface has too many triangles." + advice);
+		}
 		SurfaceMesh mesh;
 		make_surface(grid, solid, nullptr, p_settings->get_max_simplify_error(), mesh);
 		simplify_surface(mesh, p_settings->get_max_simplify_error());
@@ -256,7 +295,7 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_asset(const 
 	} else {
 		Ref<ConvexPolygonShape3D> shape;
 		shape.instantiate();
-		shape->set_points(make_convex(grid, solid, data, voxel_size));
+		shape->set_points(make_convex(grid, solid, splats, voxel_size));
 		result->shape = shape;
 	}
 	result->error = OK;

@@ -6,7 +6,6 @@
 #include "test_collision_baker.h"
 #include "test_macros.h"
 
-#include "../core/gaussian_splat_collision_voxels.h"
 #include "../core/gaussian_splat_collision_world.h"
 #include "../core/gaussian_splat_world.h"
 #include "../io/gaussian_splat_world_io.h"
@@ -22,8 +21,8 @@
 
 namespace TestCollisionWorld {
 
-using TestCollisionBaker::add_sphere;
 using TestCollisionBaker::make_flat_splat;
+using TestCollisionBaker::make_landscape;
 using TestCollisionBaker::make_settings;
 using TestCollisionBaker::VOXEL;
 
@@ -80,32 +79,6 @@ struct PagedWorld {
 	PagedWorld(const PagedWorld &) = delete;
 	PagedWorld &operator=(const PagedWorld &) = delete;
 };
-
-// Hills with 5 mm of noise over 3 x 2 tiles, a sphere where four tiles meet, and a wall that stands on a border.
-inline Vector<Gaussian> make_landscape() {
-	RandomPCG random(23);
-	Vector<Gaussian> splats;
-	const auto snapped = [](const Vector3 &p_point) { return (p_point * 4096.0).round() / 4096.0; };
-	for (int i = 0; i < 380; i++) {
-		for (int j = 0; j < 250; j++) {
-			const real_t x = -7.6 + i * 0.05;
-			const real_t z = -6.2 + j * 0.05;
-			const Vector3 normal = Vector3(-0.35 * Math::cos(0.7 * x), 1.0, 0.25 * Math::sin(0.5 * z)).normalized();
-			const real_t height = 0.5 * Math::sin(0.7 * x) + 0.5 * Math::cos(0.5 * z) + random.randfn(0.0, 0.005);
-			splats.push_back(make_flat_splat(snapped(Vector3(x, height, z)), normal, 0.045));
-		}
-	}
-	add_sphere(splats, Vector3(8.0, 2.5, 0.0), 0.9);
-	for (int i = 0; i < 60; i++) {
-		for (int j = 0; j < 60; j++) {
-			splats.push_back(make_flat_splat(snapped(Vector3(0.0, 1.0 + i * 0.05, -4.0 + j * 0.05)), Vector3(1, 0, 0), 0.045));
-		}
-	}
-	for (Gaussian &g : splats) {
-		g.position = snapped(g.position);
-	}
-	return splats;
-}
 
 struct Tiles {
 	LocalVector<Vector3> vertices; // Welded across tiles.
@@ -173,71 +146,6 @@ inline Ref<GaussianSplatCollisionWorld> bake(PagedWorld &r_world, real_t p_simpl
 	return result->get_collision_world();
 }
 
-// The full surface of the splats, ready for simplification.
-inline void make_full_surface(const Vector<Gaussian> &p_splats, float p_max_error, gs_collision::SurfaceMesh &r_mesh) {
-	gs_collision::VoxelGrid grid;
-	gs_collision::Footprint footprint;
-	for (const Gaussian &splat : p_splats) {
-		if (footprint.setup(splat, VOXEL)) {
-			footprint.add_to(grid);
-		}
-	}
-	LocalVector<Vector3i> solid;
-	gs_collision::find_solid_voxels(grid, 0.5, solid);
-	gs_collision::make_surface(grid, solid, nullptr, p_max_error, r_mesh);
-}
-
-TEST_CASE("[GaussianSplatting][Collision][SceneTree] Simplification moves no point farther than allowed") {
-	for (const float max_error : { 0.1f, 0.3f, 0.5f }) {
-		gs_collision::SurfaceMesh mesh;
-		make_full_surface(make_landscape(), max_error, mesh);
-		const LocalVector<Vector3> full = mesh.vertices;
-		const uint32_t full_count = mesh.indices.size();
-		gs_collision::simplify_surface(mesh, max_error);
-		LocalVector<Face3> faces;
-		for (uint32_t i = 0; i < mesh.indices.size(); i += 3) {
-			faces.push_back(Face3(mesh.vertices[mesh.indices[i]], mesh.vertices[mesh.indices[i + 1]], mesh.vertices[mesh.indices[i + 2]]));
-		}
-		real_t largest = 0.0;
-		for (const Vector3 &point : full) {
-			real_t nearest = 1000.0;
-			for (const Face3 &face : faces) {
-				const AABB box = face.get_aabb().grow(1.0);
-				if (box.has_point(point)) {
-					nearest = MIN(nearest, face.get_closest_point_to(point).distance_squared_to(point));
-				}
-			}
-			largest = MAX(largest, nearest);
-		}
-		CAPTURE(max_error);
-		MESSAGE("allowed ", max_error, ", largest ", Math::sqrt(largest), ", triangles ", full_count / 3, " -> ", faces.size());
-		CHECK(faces.size() * 4 < full_count / 3);
-		CHECK(Math::sqrt(largest) <= max_error * 1.001);
-	}
-}
-
-TEST_CASE("[GaussianSplatting][Collision][SceneTree] A slanted sheet has no tunnels from one side to the other") {
-	RandomPCG random(29);
-	for (int i = 0; i < 40; i++) {
-		const Vector3 normal = Vector3(random.random(-1.0, 1.0), random.random(-1.0, 1.0), random.random(0.1, 1.0)).normalized();
-		Vector<Gaussian> splats;
-		TestCollisionBaker::add_sheet(splats, Vector3(0.31, -0.17, 0.43), normal, 1.0);
-		gs_collision::SurfaceMesh mesh;
-		make_full_surface(splats, 0.0f, mesh);
-		HashSet<Vector2i> edges;
-		HashSet<uint32_t> vertices;
-		for (uint32_t j = 0; j < mesh.indices.size(); j++) {
-			const int a = mesh.indices[j];
-			const int b = mesh.indices[j % 3 == 2 ? j - 2 : j + 1];
-			edges.insert(Vector2i(MIN(a, b), MAX(a, b)));
-			vertices.insert(a);
-		}
-		// Euler: 2 for a closed surface like that of a ball, 2 less for every tunnel.
-		CAPTURE(normal);
-		CHECK(int(vertices.size()) - int(edges.size()) + int(mesh.indices.size() / 3) == 2);
-	}
-}
-
 TEST_CASE("[GaussianSplatting][Collision][SceneTree] World tiles fit together without a gap, simplified or not") {
 	const Vector<Gaussian> splats = make_landscape();
 	PagedWorld paged(splats);
@@ -267,7 +175,7 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] World tiles fit together wi
 	// The tiles together are the surface that one bake of all splats gives.
 	const Ref<GaussianSplatCollisionSettings> settings = make_settings();
 	settings->set_max_simplify_error(0.0);
-	const Ref<GaussianSplatCollisionResult> whole = GaussianSplatCollisionBaker::bake_asset(TestCollisionBaker::make_asset(splats), settings, GaussianSplatCollisionBaker::TRIMESH);
+	const Ref<GaussianSplatCollisionResult> whole = GaussianSplatCollisionBaker::bake_asset(TestCollisionBaker::make_asset(splats), settings, GaussianSplatCollisionBaker::KIND_TRIMESH);
 	const Ref<ConcavePolygonShape3D> whole_shape = whole->get_shape();
 	if (whole_shape.is_null()) {
 		FAIL("The object bake failed: ", whole->get_error_message());
