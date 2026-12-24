@@ -295,7 +295,7 @@ exports a synthetic paged world and checks each row of this table in the exporte
 
 | What | Where |
 | --- | --- |
-| Detail threshold | `quality/hlod_tau_px` on `GaussianSplatWorld3D`. `0` uses the project setting `rendering/gaussian_splatting/lod/hlod_tau_px` (default `1` pixel). `quality/lod_bias` scales it. |
+| Detail threshold | `quality/hlod_tau_px` on `GaussianSplatWorld3D`. `0` uses the project setting `rendering/gaussian_splatting/lod/hlod_tau_px` (default `1` pixel). `quality/lod_bias` scales it. Below 1.5 pixels per splat a finer level is not loaded, whatever the threshold; for every leaf, switch LOD off (`quality/lod_enabled = false`) if the memory holds them. |
 | Level transitions | Cross-fade between levels, on by default: `rendering/gaussian_splatting/lod/hlod_crossfade_enabled`. |
 | Why a world is or is not on the route | `get_render_stats()["hlod_reason"]` on the renderer. Each refusal key and its owner is listed in [`hlod_refusal_owners.json`](../reference/hlod_refusal_owners.json). |
 | See the levels | `debug/show_hlod_level_tint` on `GaussianSplatRenderer` tints each splat by the level of the node that drew it: leaf green, then blue, yellow, orange, red, and purple for level 5 and above. Off by default. |
