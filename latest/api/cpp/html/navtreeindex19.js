@@ -1,5 +1,8 @@
 var NAVTREEINDEX19 =
 {
+"classgs__hlod_1_1bake__admission_1_1ResultRollback.html#a9a82856d2654b9fe488434db576567c9":[1,0,15,0,0,2],
+"classgs__hlod_1_1bake__admission_1_1ResultRollback.html#aaaf1d9ddf20552ef3ce849394dc87273":[0,0,23,0,0,3],
+"classgs__hlod_1_1bake__admission_1_1ResultRollback.html#aaaf1d9ddf20552ef3ce849394dc87273":[1,0,15,0,0,3],
 "classgs__hlod_1_1bake__admission_1_1ResultRollback.html#ad96a9186835c9ca1a4ae4a38d049420c":[0,0,23,0,0,4],
 "classgs__hlod_1_1bake__admission_1_1ResultRollback.html#ad96a9186835c9ca1a4ae4a38d049420c":[1,0,15,0,0,4],
 "classgs__hlod_1_1bake__admission_1_1ResultRollback.html#afaa9104826fa89e0ffb5370b274d8122":[0,0,23,0,0,1],
@@ -246,8 +249,5 @@ var NAVTREEINDEX19 =
 "classgs__hlod__runtime_1_1NodeResidency.html#a6a8bb1b91285f54b914dc2da567a0941":[1,0,25,1,15],
 "classgs__hlod__runtime_1_1NodeResidency.html#a6bd185ca4645e60a61fdc084d74dd7d5":[0,0,35,1,61],
 "classgs__hlod__runtime_1_1NodeResidency.html#a6bd185ca4645e60a61fdc084d74dd7d5":[1,0,25,1,61],
-"classgs__hlod__runtime_1_1NodeResidency.html#a6d83c6c5211a8f016d5c05b2c2154cfa":[0,0,35,1,50],
-"classgs__hlod__runtime_1_1NodeResidency.html#a6d83c6c5211a8f016d5c05b2c2154cfa":[1,0,25,1,50],
-"classgs__hlod__runtime_1_1NodeResidency.html#a7425e4fa621ee751c2600d7d533231e6":[0,0,35,1,57],
-"classgs__hlod__runtime_1_1NodeResidency.html#a7425e4fa621ee751c2600d7d533231e6":[1,0,25,1,57]
+"classgs__hlod__runtime_1_1NodeResidency.html#a6d83c6c5211a8f016d5c05b2c2154cfa":[0,0,35,1,50]
 };

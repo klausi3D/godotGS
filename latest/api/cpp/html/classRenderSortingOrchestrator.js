@@ -17,6 +17,7 @@ var classRenderSortingOrchestrator =
     [ "set_static_sort_cache_enabled", "classRenderSortingOrchestrator.html#abd49052a58b2a82d88de808b49153be3", null ],
     [ "sort_gaussians_for_view", "classRenderSortingOrchestrator.html#afeb75d1ed8b89fa06be3ac72d0510fc1", null ],
     [ "test_clear_gpu_culler", "classRenderSortingOrchestrator.html#abd396b04764737c07405665fb5cd1f66", null ],
+    [ "test_has_instance_sort_cache", "classRenderSortingOrchestrator.html#a2d4a9f12ae42cf49eb3b78b965167253", null ],
     [ "try_reuse_instance_sort_cache", "classRenderSortingOrchestrator.html#a286900501090c1f11200777100e4e44c", null ],
     [ "update_instance_sort_cache", "classRenderSortingOrchestrator.html#af15edbdb2fd56e120292ebcd0c8a0d86", null ]
 ];

@@ -5,6 +5,7 @@ var classGaussianSplatSceneDirector =
     [ "SubmissionCounts", "structGaussianSplatSceneDirector_1_1SubmissionCounts.html", "structGaussianSplatSceneDirector_1_1SubmissionCounts" ],
     [ "SphereEffectorSelection", "structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html", "structGaussianSplatSceneDirector_1_1SphereEffectorSelection" ],
     [ "RegionOverrideSource", "structGaussianSplatSceneDirector_1_1RegionOverrideSource.html", "structGaussianSplatSceneDirector_1_1RegionOverrideSource" ],
+    [ "WorldSettings", "structGaussianSplatSceneDirector_1_1WorldSettings.html", "structGaussianSplatSceneDirector_1_1WorldSettings" ],
     [ "DeferredRendererWork", "classGaussianSplatSceneDirector_1_1DeferredRendererWork.html", "classGaussianSplatSceneDirector_1_1DeferredRendererWork" ],
     [ "RendererContractWorkQueue", "classGaussianSplatSceneDirector_1_1RendererContractWorkQueue.html", "classGaussianSplatSceneDirector_1_1RendererContractWorkQueue" ],
     [ "InstanceRecord", "structGaussianSplatSceneDirector_1_1InstanceRecord.html", "structGaussianSplatSceneDirector_1_1InstanceRecord" ],
@@ -105,5 +106,6 @@ var classGaussianSplatSceneDirector =
     [ "update_instance_transform", "classGaussianSplatSceneDirector.html#a13c25f4b8129f8837bcbedb6228998bf", null ],
     [ "update_region_overrides", "classGaussianSplatSceneDirector.html#a7d495e3467f2a35c479c1155b73c4c24", null ],
     [ "update_sphere_effector", "classGaussianSplatSceneDirector.html#a9371a63414f131f899cc0696106125af", null ],
+    [ "update_world_submission_settings", "classGaussianSplatSceneDirector.html#a0e026ec456e93f6e8512ce7bb0485a82", null ],
     [ "update_world_submission_transform", "classGaussianSplatSceneDirector.html#ad59796412c3554ffb65ab4b63c49e17e", null ]
 ];

@@ -1,5 +1,8 @@
 var NAVTREEINDEX22 =
 {
+"gaussian__gpu__layout_8h.html":[2,0,0,0,12,8],
+"gaussian__gpu__layout_8h.html#a178c9cc5e58f97a6568a7805f9552d0d":[2,0,0,0,12,8,32],
+"gaussian__gpu__layout_8h.html#a18c54481e5877366c4600676be58b964":[2,0,0,0,12,8,25],
 "gaussian__gpu__layout_8h.html#a20270c7a4ab1b55a8c8c82f2805b3f15":[2,0,0,0,12,8,33],
 "gaussian__gpu__layout_8h.html#a206bb123d6e2813ddf6b3e3e37d30774":[2,0,0,0,12,8,35],
 "gaussian__gpu__layout_8h.html#a207132aa2f88034dc8b8d02b97f9171b":[2,0,0,0,12,8,30],
@@ -246,8 +249,5 @@ var NAVTREEINDEX22 =
 "globals_r.html":[2,1,0,12],
 "globals_s.html":[2,1,0,13],
 "globals_t.html":[2,1,0,14],
-"globals_type.html":[2,1,3],
-"globals_u.html":[2,1,0,15],
-"globals_v.html":[2,1,0,16],
-"globals_vars.html":[2,1,2]
+"globals_type.html":[2,1,3]
 };

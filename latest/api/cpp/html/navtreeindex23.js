@@ -1,5 +1,8 @@
 var NAVTREEINDEX23 =
 {
+"globals_u.html":[2,1,0,15],
+"globals_v.html":[2,1,0,16],
+"globals_vars.html":[2,1,2],
 "globals_z.html":[2,1,0,17],
 "gpu__buffer__raii_8h.html":[2,0,0,0,12,12],
 "gpu__buffer__raii_8h_source.html":[2,0,0,0,12,12],
@@ -246,8 +249,5 @@ var NAVTREEINDEX23 =
 "hlod__light__view__world__cut_8cpp.html":[2,0,0,0,12,36],
 "hlod__light__view__world__cut_8cpp.html#afcb6c158e3ca24b35d2337a4e232ef98":[2,0,0,0,12,36,0],
 "hlod__lod__off__cut_8h.html":[2,0,0,0,12,37],
-"hlod__lod__off__cut_8h_source.html":[2,0,0,0,12,37],
-"hlod__matched__arms_8cpp.html":[2,0,0,0,7,5],
-"hlod__matched__arms_8h.html":[2,0,0,0,7,6],
-"hlod__matched__arms_8h_source.html":[2,0,0,0,7,6]
+"hlod__lod__off__cut_8h_source.html":[2,0,0,0,12,37]
 };

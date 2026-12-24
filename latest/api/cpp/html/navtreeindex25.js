@@ -1,5 +1,8 @@
 var NAVTREEINDEX25 =
 {
+"namespaceGaussianSplatting.html#a320ad77b8254199af4872e6e7894e85aa9474868dd1cebf985201a2437f5b5394":[0,0,12,98,4],
+"namespaceGaussianSplatting.html#a320ad77b8254199af4872e6e7894e85aaaac544aacc3615aada24897a215f5046":[0,0,12,98,1],
+"namespaceGaussianSplatting.html#a320ad77b8254199af4872e6e7894e85aaef1ea416f0f07657aaf892b3a250d933":[0,0,12,98,3],
 "namespaceGaussianSplatting.html#a3748e229c2c96023b50286c0c622eaea":[0,0,12,132],
 "namespaceGaussianSplatting.html#a3bcdd8f5c7f63ca89a4b47587447194c":[0,0,12,138],
 "namespaceGaussianSplatting.html#a40753859926ba19a389b042915f84ff1":[0,0,12,110],
@@ -246,8 +249,5 @@ var NAVTREEINDEX25 =
 "namespaceGaussianSplatting_1_1ScenePayload.html#abfcadee9379b5fd769c53dc036a799c6":[0,0,12,1,4],
 "namespaceGaussianSplatting_1_1ScenePayload.html#aefd30d2b1b759a0963db5c0a679388d6":[0,0,12,1,3],
 "namespaceGaussianStreamingTypes.html":[0,0,14],
-"namespaceGaussianStreamingTypes.html#a1e19a7e201898597752749afa8da3778":[0,0,14,15],
-"namespaceGaussianStreamingTypes.html#a5a9688a324dcc97e4ee0cc6be55d701e":[0,0,14,13],
-"namespaceGaussianStreamingTypes.html#a5a9688a324dcc97e4ee0cc6be55d701ea154d28037a18820a9258b68fd24f709d":[0,0,14,13,1],
-"namespaceGaussianStreamingTypes.html#a5a9688a324dcc97e4ee0cc6be55d701ea1f6982a780ead3c0748b0d0fcbecd9ed":[0,0,14,13,3]
+"namespaceGaussianStreamingTypes.html#a1e19a7e201898597752749afa8da3778":[0,0,14,15]
 };

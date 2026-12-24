@@ -883,6 +883,7 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:ae090f3eafa29898f13b64e8e5424416b" id="r_ae090f3eafa29898f13b64e8e5424416b"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a8209d671452f1b1ea3bf8ccfa100eb11">WorldSubmissionRuntimeStateSnapshot</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae090f3eafa29898f13b64e8e5424416b">snapshot_world_submission_runtime_state</a> () const</td></tr>
 <tr class="memitem:a5156b50c0c0cb1636fcced22a7716282" id="r_a5156b50c0c0cb1636fcced22a7716282"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5156b50c0c0cb1636fcced22a7716282">restore_world_submission_runtime_state</a> (const <a class="el" href="#a8209d671452f1b1ea3bf8ccfa100eb11">WorldSubmissionRuntimeStateSnapshot</a> &amp;p_snapshot)</td></tr>
 <tr class="memitem:ab57a33225397870f43dad6c28daffe0b" id="r_ab57a33225397870f43dad6c28daffe0b"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab57a33225397870f43dad6c28daffe0b">apply_world_submission_contract</a> (const <a class="el" href="#a6860e9928bfe7b996cdc5249232e90e6">WorldSubmissionContract</a> &amp;p_contract)</td></tr>
+<tr class="memitem:ac1a6df084012ca6fc7d82e025e91a00a" id="r_ac1a6df084012ca6fc7d82e025e91a00a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac1a6df084012ca6fc7d82e025e91a00a">apply_world_submission_settings</a> (const <a class="el" href="structGaussianSplatWorldSubmissionSettings.html">GaussianSplatWorldSubmissionSettings</a> &amp;p_settings, uint32_t p_values)</td></tr>
 <tr class="memitem:adc55483a7604e418ab2c0c7f1e1e6f41" id="r_adc55483a7604e418ab2c0c7f1e1e6f41"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adc55483a7604e418ab2c0c7f1e1e6f41">clear_world_submission_contract</a> ()</td></tr>
 <tr class="memitem:a6b36bd0af8c431e211f882b63415b5fe" id="r_a6b36bd0af8c431e211f882b63415b5fe"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6b36bd0af8c431e211f882b63415b5fe">update_instance_buffer</a> (LocalVector&lt; <a class="el" href="structInstanceDataGPU.html">InstanceDataGPU</a> &gt; &amp;p_instances, const <a class="el" href="#a850e05e36aa427ee0147488a340b1da9">PublishedInstanceAssetRemap</a> &amp;p_remap, const LocalVector&lt; uint64_t &gt; *p_submission_asset_ids=nullptr)</td></tr>
 <tr class="memitem:a2f35a89a5cc11e15f01fe3e698c3a7d5" id="r_a2f35a89a5cc11e15f01fe3e698c3a7d5"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2f35a89a5cc11e15f01fe3e698c3a7d5">sync_region_overrides</a> ()</td></tr>
@@ -3687,6 +3688,27 @@ Usage</h2>
           <td>(</td>
           <td class="paramtype">const <a class="el" href="#a6860e9928bfe7b996cdc5249232e90e6">WorldSubmissionContract</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_contract</em></span></td><td>)</td>
           <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ac1a6df084012ca6fc7d82e025e91a00a" name="ac1a6df084012ca6fc7d82e025e91a00a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac1a6df084012ca6fc7d82e025e91a00a">&#9670;&#160;</a></span>apply_world_submission_settings()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatRenderer::apply_world_submission_settings </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structGaussianSplatWorldSubmissionSettings.html">GaussianSplatWorldSubmissionSettings</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_settings</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_values</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

@@ -183,6 +183,7 @@ var classGaussianSplatRenderer =
     [ "apply_hlod_world_admission", "classGaussianSplatRenderer.html#abc0f3f6bafc4e28436cae4585e3526f6", null ],
     [ "apply_submission_payload", "classGaussianSplatRenderer.html#a5de698d3d5accf9a390ddc78efe00b90", null ],
     [ "apply_world_submission_contract", "classGaussianSplatRenderer.html#ab57a33225397870f43dad6c28daffe0b", null ],
+    [ "apply_world_submission_settings", "classGaussianSplatRenderer.html#ac1a6df084012ca6fc7d82e025e91a00a", null ],
     [ "benchmark_sorting_performance", "classGaussianSplatRenderer.html#a3760be08b4902b748ac47c3043799e09", null ],
     [ "build_and_apply_frame_backend_plan", "classGaussianSplatRenderer.html#ab0e4c49465465b44762ebce24f1d50d5", null ],
     [ "build_cull_projection", "classGaussianSplatRenderer.html#ae09308cd5f59024f5ab57c5beb460014", null ],

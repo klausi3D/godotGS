@@ -582,6 +582,7 @@ var annotated_dup =
     [ "GaussianSplatWorldGenerator", "classGaussianSplatWorldGenerator.html", null ],
     [ "GaussianSplatWorldSubmissionContract", "structGaussianSplatWorldSubmissionContract.html", "structGaussianSplatWorldSubmissionContract" ],
     [ "GaussianSplatWorldSubmissionRuntimeStateSnapshot", "structGaussianSplatWorldSubmissionRuntimeStateSnapshot.html", "structGaussianSplatWorldSubmissionRuntimeStateSnapshot" ],
+    [ "GaussianSplatWorldSubmissionSettings", "structGaussianSplatWorldSubmissionSettings.html", "structGaussianSplatWorldSubmissionSettings" ],
     [ "GaussianStreamingSystem", "classGaussianStreamingSystem.html", "classGaussianStreamingSystem" ],
     [ "GlobalAtlasState", "structGlobalAtlasState.html", "structGlobalAtlasState" ],
     [ "GPUBuffer", "classGPUBuffer.html", "classGPUBuffer" ],

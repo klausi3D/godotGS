@@ -8,8 +8,9 @@ var searchData=
   ['worldorigincontext_5',['WorldOriginContext',['../classgs__world__frame_1_1WorldOriginContext.html',1,'gs_world_frame']]],
   ['worldoverlapgrowthplan_6',['WorldOverlapGrowthPlan',['../structgs__hlod__bundle_1_1WorldOverlapGrowthPlan.html',1,'gs_hlod_bundle']]],
   ['worldplan_7',['WorldPlan',['../structgs__hlod__auto__route_1_1WorldPlan.html',1,'gs_hlod_auto_route']]],
-  ['worldsubmission_8',['WorldSubmission',['../structGaussianSplatSceneDirector_1_1WorldSubmission.html',1,'GaussianSplatSceneDirector']]],
-  ['worldsubmissionrecord_9',['WorldSubmissionRecord',['../structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html',1,'GaussianSplatSceneDirector']]],
-  ['writer_10',['Writer',['../classgs__world__writer_1_1Writer.html',1,'gs_world_writer']]],
-  ['writerv4_11',['WriterV4',['../classgs__world__writer_1_1WriterV4.html',1,'gs_world_writer']]]
+  ['worldsettings_8',['WorldSettings',['../structGaussianSplatSceneDirector_1_1WorldSettings.html',1,'GaussianSplatSceneDirector']]],
+  ['worldsubmission_9',['WorldSubmission',['../structGaussianSplatSceneDirector_1_1WorldSubmission.html',1,'GaussianSplatSceneDirector']]],
+  ['worldsubmissionrecord_10',['WorldSubmissionRecord',['../structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html',1,'GaussianSplatSceneDirector']]],
+  ['writer_11',['Writer',['../classgs__world__writer_1_1Writer.html',1,'gs_world_writer']]],
+  ['writerv4_12',['WriterV4',['../classgs__world__writer_1_1WriterV4.html',1,'gs_world_writer']]]
 ];

@@ -82,11 +82,12 @@ var searchData=
   ['update_5ftile_5fdensity_5fcache_79',['update_tile_density_cache',['../classDebugOverlaySystem.html#a16040b93376150bb40e8c838c412f769',1,'DebugOverlaySystem']]],
   ['update_5ftile_5frenderer_5foutput_5ftracking_80',['update_tile_renderer_output_tracking',['../classGaussianSplatRenderer.html#ab941bfd63f797a6eddef652e67d8acde',1,'GaussianSplatRenderer::update_tile_renderer_output_tracking()'],['../classRenderDeviceOrchestrator.html#afa031985501c8e7ace240f6db4e8718b',1,'RenderDeviceOrchestrator::update_tile_renderer_output_tracking()']]],
   ['update_5fupload_5fstall_5fwall_5fclock_81',['update_upload_stall_wall_clock',['../structGaussianStreamingTypes_1_1DiagnosticsState.html#aa4d586fb285612cb70ec1c56ff2af4f5',1,'GaussianStreamingTypes::DiagnosticsState']]],
-  ['update_5fworld_5fsubmission_5ftransform_82',['update_world_submission_transform',['../classGaussianSplatSceneDirector.html#ad59796412c3554ffb65ab4b63c49e17e',1,'GaussianSplatSceneDirector']]],
-  ['upload_5fasset_5fto_5frenderer_83',['upload_asset_to_renderer',['../classGaussianSplatNodeRendererHelper.html#a8a100d7de31490269bc79670474c45b1',1,'GaussianSplatNodeRendererHelper']]],
-  ['use_84',['use',['../classGaussianSplatRayWorldCache.html#a4a4d151cf802401a7ed9d84bfcd8f35e',1,'GaussianSplatRayWorldCache']]],
-  ['uses_5fhlod_5fshadow_5fcasters_85',['uses_hlod_shadow_casters',['../classGaussianSplatRenderer.html#af91a86b2b04f7cd1565f64e12821c607',1,'GaussianSplatRenderer']]],
-  ['uses_5fpage_5fstore_86',['uses_page_store',['../classHlodNodeStreamer.html#a79b528c60c63ad599f12e28cadcb46f4',1,'HlodNodeStreamer']]],
-  ['uses_5fretained_5fadmission_87',['uses_retained_admission',['../classPayloadPageStore.html#ae72bb77ac26cfd21b7561be8b8f13932',1,'PayloadPageStore']]],
-  ['usesfloat16_88',['usesFloat16',['../structspz_1_1PackedGaussians.html#a7344a1a095df9c9e48f6dadd0a2cfd06',1,'spz::PackedGaussians']]]
+  ['update_5fworld_5fsubmission_5fsettings_82',['update_world_submission_settings',['../classGaussianSplatSceneDirector.html#a0e026ec456e93f6e8512ce7bb0485a82',1,'GaussianSplatSceneDirector']]],
+  ['update_5fworld_5fsubmission_5ftransform_83',['update_world_submission_transform',['../classGaussianSplatSceneDirector.html#ad59796412c3554ffb65ab4b63c49e17e',1,'GaussianSplatSceneDirector']]],
+  ['upload_5fasset_5fto_5frenderer_84',['upload_asset_to_renderer',['../classGaussianSplatNodeRendererHelper.html#a8a100d7de31490269bc79670474c45b1',1,'GaussianSplatNodeRendererHelper']]],
+  ['use_85',['use',['../classGaussianSplatRayWorldCache.html#a4a4d151cf802401a7ed9d84bfcd8f35e',1,'GaussianSplatRayWorldCache']]],
+  ['uses_5fhlod_5fshadow_5fcasters_86',['uses_hlod_shadow_casters',['../classGaussianSplatRenderer.html#af91a86b2b04f7cd1565f64e12821c607',1,'GaussianSplatRenderer']]],
+  ['uses_5fpage_5fstore_87',['uses_page_store',['../classHlodNodeStreamer.html#a79b528c60c63ad599f12e28cadcb46f4',1,'HlodNodeStreamer']]],
+  ['uses_5fretained_5fadmission_88',['uses_retained_admission',['../classPayloadPageStore.html#ae72bb77ac26cfd21b7561be8b8f13932',1,'PayloadPageStore']]],
+  ['usesfloat16_89',['usesFloat16',['../structspz_1_1PackedGaussians.html#a7344a1a095df9c9e48f6dadd0a2cfd06',1,'spz::PackedGaussians']]]
 ];

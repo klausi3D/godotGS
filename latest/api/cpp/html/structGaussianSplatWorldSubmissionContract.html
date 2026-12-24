@@ -94,6 +94,11 @@ $(function(){initNavTree('structGaussianSplatWorldSubmissionContract.html','','s
 
 <p><code>#include &lt;<a class="el" href="gaussian__splat__world__submission__contract_8h_source.html">gaussian_splat_world_submission_contract.h</a>&gt;</code></p>
 <div class="dynheader">
+Inheritance diagram for GaussianSplatWorldSubmissionContract:</div>
+<div class="dyncontent">
+<div class="center"><img src="structGaussianSplatWorldSubmissionContract__inherit__graph.png" border="0" usemap="#aGaussianSplatWorldSubmissionContract_inherit__map" loading="lazy" alt="Inheritance graph"/></div>
+<center><span class="legend">[<a target="top" href="graph_legend.html">legend</a>]</span></center></div>
+<div class="dynheader">
 Collaboration diagram for GaussianSplatWorldSubmissionContract:</div>
 <div class="dyncontent">
 <div class="center"><img src="structGaussianSplatWorldSubmissionContract__coll__graph.png" border="0" usemap="#aGaussianSplatWorldSubmissionContract_coll__map" loading="lazy" alt="Collaboration graph"/></div>
@@ -103,7 +108,6 @@ Collaboration diagram for GaussianSplatWorldSubmissionContract:</div>
 Public Attributes</h2></td></tr>
 <tr class="memitem:ad7fd0d14383c9e20a7a78a6689f9b695" id="r_ad7fd0d14383c9e20a7a78a6689f9b695"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad7fd0d14383c9e20a7a78a6689f9b695">hlod_snapshot</a></td></tr>
 <tr class="memitem:a1e9a2345aae7ac1425ebffd26411a879" id="r_a1e9a2345aae7ac1425ebffd26411a879"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1e9a2345aae7ac1425ebffd26411a879">hlod_reason</a></td></tr>
-<tr class="memitem:aa59f6df4cdb6e1a66664e8da30812202" id="r_aa59f6df4cdb6e1a66664e8da30812202"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa59f6df4cdb6e1a66664e8da30812202">hlod_tau_px</a> = 0.0f</td></tr>
 <tr class="memitem:ad0110d39133aa51a34318cfcc170744d" id="r_ad0110d39133aa51a34318cfcc170744d"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad0110d39133aa51a34318cfcc170744d">hlod_owner_key</a> = 0</td></tr>
 <tr class="memitem:ae9296f9d06f6f3f7439d668580f14e59" id="r_ae9296f9d06f6f3f7439d668580f14e59"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae9296f9d06f6f3f7439d668580f14e59">hlod_world_key</a> = 0</td></tr>
 <tr class="memitem:aa33fd1f4d4790fa6a272928c07f83daf" id="r_aa33fd1f4d4790fa6a272928c07f83daf"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classGaussianData.html">GaussianData</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa33fd1f4d4790fa6a272928c07f83daf">gaussian_data</a></td></tr>
@@ -113,30 +117,34 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a4f1cce96ea3a46542ceed370b98947ab" id="r_a4f1cce96ea3a46542ceed370b98947ab"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4f1cce96ea3a46542ceed370b98947ab">has_desired_residency_hint</a> = false</td></tr>
 <tr class="memitem:a8d4e44ae4ab3536f6967391ddbcfef57" id="r_a8d4e44ae4ab3536f6967391ddbcfef57"><td class="memItemLeft" align="right" valign="top">int32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8d4e44ae4ab3536f6967391ddbcfef57">desired_residency_hint</a> = 0</td></tr>
 <tr class="memitem:a12a7799eed77657a41feac514e40cbc1" id="r_a12a7799eed77657a41feac514e40cbc1"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a12a7799eed77657a41feac514e40cbc1">lod_enabled</a> = true</td></tr>
-<tr class="memitem:ae81477179ddd492fefbac782eb41eefc" id="r_ae81477179ddd492fefbac782eb41eefc"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae81477179ddd492fefbac782eb41eefc">lod_bias</a> = 1.0f</td></tr>
-<tr class="memitem:ab9688b41021b794cdbb3abeb9b1020bc" id="r_ab9688b41021b794cdbb3abeb9b1020bc"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab9688b41021b794cdbb3abeb9b1020bc">lod_max_distance</a> = 0.0f</td></tr>
-<tr class="memitem:ad5a062569fdba09d87539da0f446ad3b" id="r_ad5a062569fdba09d87539da0f446ad3b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad5a062569fdba09d87539da0f446ad3b">frustum_culling</a> = true</td></tr>
-<tr class="memitem:aeabc443b4a82d136137e3872e63283fe" id="r_aeabc443b4a82d136137e3872e63283fe"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aeabc443b4a82d136137e3872e63283fe">async_upload_enabled</a> = true</td></tr>
-<tr class="memitem:a57a6aa95f378b347e0a2802fb4b424a9" id="r_a57a6aa95f378b347e0a2802fb4b424a9"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a57a6aa95f378b347e0a2802fb4b424a9">opacity_multiplier</a> = 1.0f</td></tr>
 <tr class="memitem:abb43dd2e7c34954d406677137217cf5a" id="r_abb43dd2e7c34954d406677137217cf5a"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abb43dd2e7c34954d406677137217cf5a">max_splats</a> = 1000000</td></tr>
 <tr class="memitem:a2afb5b9b471d2115124d3adc37a00c4a" id="r_a2afb5b9b471d2115124d3adc37a00c4a"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2afb5b9b471d2115124d3adc37a00c4a">view_max_splats</a> = 0</td></tr>
-<tr class="memitem:ac74a5c592e541eee5cf4aec4ffbd16dd" id="r_ac74a5c592e541eee5cf4aec4ffbd16dd"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classGaussianStreamingSystem.html#a88ab617b6312a13613cf8d99202ead4a">GaussianStreamingSystem::ConfigOverrides</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac74a5c592e541eee5cf4aec4ffbd16dd">streaming_overrides</a></td></tr>
+<tr class="inherit_header pub_attribs_structGaussianSplatWorldSubmissionSettings"><td colspan="2" onclick="javascript:dynsection.toggleInherit('pub_attribs_structGaussianSplatWorldSubmissionSettings')"><span class="dynarrow"><span class="arrowhead closed"></span></span>Public Attributes inherited from <a class="el" href="structGaussianSplatWorldSubmissionSettings.html">GaussianSplatWorldSubmissionSettings</a></td></tr>
+<tr class="memitem:a788b6898c55d9e786c5d7a88802cf289 inherit pub_attribs_structGaussianSplatWorldSubmissionSettings" id="r_a788b6898c55d9e786c5d7a88802cf289"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatWorldSubmissionSettings.html#a788b6898c55d9e786c5d7a88802cf289">lod_bias</a> = 1.0f</td></tr>
+<tr class="memitem:af1594d969254136867b782b07af283cb inherit pub_attribs_structGaussianSplatWorldSubmissionSettings" id="r_af1594d969254136867b782b07af283cb"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatWorldSubmissionSettings.html#af1594d969254136867b782b07af283cb">lod_max_distance</a> = 0.0f</td></tr>
+<tr class="memitem:ae38c9130540fc424f8ac45f8d70192ab inherit pub_attribs_structGaussianSplatWorldSubmissionSettings" id="r_ae38c9130540fc424f8ac45f8d70192ab"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatWorldSubmissionSettings.html#ae38c9130540fc424f8ac45f8d70192ab">frustum_culling</a> = true</td></tr>
+<tr class="memitem:acd9480b5b15d95a5c68f2fe084815782 inherit pub_attribs_structGaussianSplatWorldSubmissionSettings" id="r_acd9480b5b15d95a5c68f2fe084815782"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatWorldSubmissionSettings.html#acd9480b5b15d95a5c68f2fe084815782">async_upload_enabled</a> = true</td></tr>
+<tr class="memitem:aee073da94d37ae3985fc6551f89ae57b inherit pub_attribs_structGaussianSplatWorldSubmissionSettings" id="r_aee073da94d37ae3985fc6551f89ae57b"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatWorldSubmissionSettings.html#aee073da94d37ae3985fc6551f89ae57b">opacity_multiplier</a> = 1.0f</td></tr>
+<tr class="memitem:a54bf6a7f8d7dacddaf14cf56adaa17f2 inherit pub_attribs_structGaussianSplatWorldSubmissionSettings" id="r_a54bf6a7f8d7dacddaf14cf56adaa17f2"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classGaussianStreamingSystem.html#a88ab617b6312a13613cf8d99202ead4a">GaussianStreamingSystem::ConfigOverrides</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatWorldSubmissionSettings.html#a54bf6a7f8d7dacddaf14cf56adaa17f2">streaming_overrides</a></td></tr>
+<tr class="memitem:ad7f52c5a1789a3bf40a72b445d74f7d3 inherit pub_attribs_structGaussianSplatWorldSubmissionSettings" id="r_ad7f52c5a1789a3bf40a72b445d74f7d3"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatWorldSubmissionSettings.html#ad7f52c5a1789a3bf40a72b445d74f7d3">hlod_tau_px</a> = 0.0f</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-inherited" class="groupheader"><a id="inherited" name="inherited"></a>
+Additional Inherited Members</h2></td></tr>
+<tr class="inherit_header pub_types_structGaussianSplatWorldSubmissionSettings"><td colspan="2" onclick="javascript:dynsection.toggleInherit('pub_types_structGaussianSplatWorldSubmissionSettings')"><span class="dynarrow"><span class="arrowhead closed"></span></span>Public Types inherited from <a class="el" href="structGaussianSplatWorldSubmissionSettings.html">GaussianSplatWorldSubmissionSettings</a></td></tr>
+<tr class="memitem:a96d907024848c8fe074157fa260b2f07 inherit pub_types_structGaussianSplatWorldSubmissionSettings" id="r_a96d907024848c8fe074157fa260b2f07"><td class="memItemLeft" align="right" valign="top">enum &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatWorldSubmissionSettings.html#a96d907024848c8fe074157fa260b2f07">Value</a> : uint32_t { <br />
+&#160;&#160;<a class="el" href="structGaussianSplatWorldSubmissionSettings.html#a96d907024848c8fe074157fa260b2f07a8c26d44808bf7e89cf65c65928ca8703">LOD_BIAS</a> = 1
+, <a class="el" href="structGaussianSplatWorldSubmissionSettings.html#a96d907024848c8fe074157fa260b2f07ab2cc6ee67b324e8e952c054964f932bf">LOD_MAX_DISTANCE</a> = 2
+, <a class="el" href="structGaussianSplatWorldSubmissionSettings.html#a96d907024848c8fe074157fa260b2f07acebd2db270b1a1b94770f32a8ceeb84a">FRUSTUM_CULLING</a> = 4
+, <a class="el" href="structGaussianSplatWorldSubmissionSettings.html#a96d907024848c8fe074157fa260b2f07a98f8445886cca56684951792400c5ec7">ASYNC_UPLOAD_ENABLED</a> = 8
+, <br />
+&#160;&#160;<a class="el" href="structGaussianSplatWorldSubmissionSettings.html#a96d907024848c8fe074157fa260b2f07ab45e3d69b81434ba077e6ccce8866eaf">OPACITY_MULTIPLIER</a> = 16
+, <a class="el" href="structGaussianSplatWorldSubmissionSettings.html#a96d907024848c8fe074157fa260b2f07a1dea57a7d09512640d7513f8a35dca6e">STREAMING_OVERRIDES</a> = 32
+, <a class="el" href="structGaussianSplatWorldSubmissionSettings.html#a96d907024848c8fe074157fa260b2f07a82c3d1ba132ab183bb08e67ae459a08d">HLOD_TAU_PX</a> = 64
+, <a class="el" href="structGaussianSplatWorldSubmissionSettings.html#a96d907024848c8fe074157fa260b2f07af93ca1b65ec30351d6eda1a0cdef1a85">ALL_VALUES</a> = 127
+<br />
+ }</td></tr>
 </table>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
-<a id="aeabc443b4a82d136137e3872e63283fe" name="aeabc443b4a82d136137e3872e63283fe"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aeabc443b4a82d136137e3872e63283fe">&#9670;&#160;</a></span>async_upload_enabled</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool GaussianSplatWorldSubmissionContract::async_upload_enabled = true</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="ab9b7ef4849d1d93a525c737074dda2d2" name="ab9b7ef4849d1d93a525c737074dda2d2"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ab9b7ef4849d1d93a525c737074dda2d2">&#9670;&#160;</a></span>debug_label</h2>
 
@@ -159,20 +167,6 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">int32_t GaussianSplatWorldSubmissionContract::desired_residency_hint = 0</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="ad5a062569fdba09d87539da0f446ad3b" name="ad5a062569fdba09d87539da0f446ad3b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ad5a062569fdba09d87539da0f446ad3b">&#9670;&#160;</a></span>frustum_culling</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool GaussianSplatWorldSubmissionContract::frustum_culling = true</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -249,20 +243,6 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="aa59f6df4cdb6e1a66664e8da30812202" name="aa59f6df4cdb6e1a66664e8da30812202"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa59f6df4cdb6e1a66664e8da30812202">&#9670;&#160;</a></span>hlod_tau_px</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">float GaussianSplatWorldSubmissionContract::hlod_tau_px = 0.0f</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="ae9296f9d06f6f3f7439d668580f14e59" name="ae9296f9d06f6f3f7439d668580f14e59"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ae9296f9d06f6f3f7439d668580f14e59">&#9670;&#160;</a></span>hlod_world_key</h2>
 
@@ -271,20 +251,6 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t GaussianSplatWorldSubmissionContract::hlod_world_key = 0</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="ae81477179ddd492fefbac782eb41eefc" name="ae81477179ddd492fefbac782eb41eefc"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae81477179ddd492fefbac782eb41eefc">&#9670;&#160;</a></span>lod_bias</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">float GaussianSplatWorldSubmissionContract::lod_bias = 1.0f</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -305,20 +271,6 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="ab9688b41021b794cdbb3abeb9b1020bc" name="ab9688b41021b794cdbb3abeb9b1020bc"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab9688b41021b794cdbb3abeb9b1020bc">&#9670;&#160;</a></span>lod_max_distance</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">float GaussianSplatWorldSubmissionContract::lod_max_distance = 0.0f</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="abb43dd2e7c34954d406677137217cf5a" name="abb43dd2e7c34954d406677137217cf5a"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#abb43dd2e7c34954d406677137217cf5a">&#9670;&#160;</a></span>max_splats</h2>
 
@@ -327,20 +279,6 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">int GaussianSplatWorldSubmissionContract::max_splats = 1000000</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a57a6aa95f378b347e0a2802fb4b424a9" name="a57a6aa95f378b347e0a2802fb4b424a9"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a57a6aa95f378b347e0a2802fb4b424a9">&#9670;&#160;</a></span>opacity_multiplier</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">float GaussianSplatWorldSubmissionContract::opacity_multiplier = 1.0f</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -369,20 +307,6 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">Vector&lt;<a class="el" href="structStaticChunk.html">StaticChunk</a>&gt; GaussianSplatWorldSubmissionContract::static_chunks</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="ac74a5c592e541eee5cf4aec4ffbd16dd" name="ac74a5c592e541eee5cf4aec4ffbd16dd"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac74a5c592e541eee5cf4aec4ffbd16dd">&#9670;&#160;</a></span>streaming_overrides</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname"><a class="el" href="classGaussianStreamingSystem.html#a88ab617b6312a13613cf8d99202ead4a">GaussianStreamingSystem::ConfigOverrides</a> GaussianSplatWorldSubmissionContract::streaming_overrides</td>
         </tr>
       </table>
 </div><div class="memdoc">

@@ -236,8 +236,10 @@ var hierarchy =
     [ "GaussianSplatSettingsManager", "classGaussianSplatSettingsManager.html", null ],
     [ "GaussianSplatSlotShadow", "classGaussianSplatSlotShadow.html", null ],
     [ "GaussianSplatting::GaussianSplatStreamingConfig", "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html", null ],
-    [ "GaussianSplatWorldSubmissionContract", "structGaussianSplatWorldSubmissionContract.html", null ],
-    [ "GaussianSplatWorldSubmissionRuntimeStateSnapshot", "structGaussianSplatWorldSubmissionRuntimeStateSnapshot.html", null ],
+    [ "GaussianSplatWorldSubmissionSettings", "structGaussianSplatWorldSubmissionSettings.html", [
+      [ "GaussianSplatWorldSubmissionContract", "structGaussianSplatWorldSubmissionContract.html", null ],
+      [ "GaussianSplatWorldSubmissionRuntimeStateSnapshot", "structGaussianSplatWorldSubmissionRuntimeStateSnapshot.html", null ]
+    ] ],
     [ "gs_world_generator::GenerateOptions", "structgs__world__generator_1_1GenerateOptions.html", null ],
     [ "gs_shadow_refresh::Geometry", "structgs__shadow__refresh_1_1Geometry.html", null ],
     [ "GlobalAtlasState", "structGlobalAtlasState.html", null ],
@@ -926,6 +928,7 @@ var hierarchy =
     [ "gs_world_frame::WorldOriginContext", "classgs__world__frame_1_1WorldOriginContext.html", null ],
     [ "gs_hlod_bundle::WorldOverlapGrowthPlan", "structgs__hlod__bundle_1_1WorldOverlapGrowthPlan.html", null ],
     [ "gs_hlod_auto_route::WorldPlan", "structgs__hlod__auto__route_1_1WorldPlan.html", null ],
+    [ "GaussianSplatSceneDirector::WorldSettings", "structGaussianSplatSceneDirector_1_1WorldSettings.html", null ],
     [ "GaussianSplatSceneDirector::WorldSubmission", "structGaussianSplatSceneDirector_1_1WorldSubmission.html", null ],
     [ "GaussianSplatSceneDirector::WorldSubmissionRecord", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html", null ],
     [ "gs_world_writer::Writer", "classgs__world__writer_1_1Writer.html", null ],
