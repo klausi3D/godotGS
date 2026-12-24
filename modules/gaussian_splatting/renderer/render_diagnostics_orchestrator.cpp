@@ -1556,23 +1556,21 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 		stats["sorting_pipeline_sorter_last_sort_async"] = false;
 	}
 
-	// Explicit overlap-sort metadata. The instance pipeline runs its sort via
-	// sorting_pipeline; the standalone tile path runs it via the global
-	// gpu_sorter. Whichever one most recently produced output is the sorter
-	// that the gpu_overlap_sort_ms timestamp belongs to. Pick by non-zero
-	// pass_count — the unused sorter leaves zeros. Consumers should read
-	// these instead of trying to guess between sorting_pipeline_sorter_* and
-	// gpu_sorter_last_*. The tile renderer's own overlap sorter (TileGlobalSortResources, the HLOD route's) is
-	// the next source: it reported zeros here before (#1814 review).
+	// Explicit overlap-sort metadata: the sorter that sorts the tile overlap records. The tile renderer's own sorter
+	// (TileGlobalSortResources) does that on the tile and HLOD routes and is asked first. sorting_pipeline's sorter
+	// runs the depth pre-sort (32-bit keys); asked first, it described that sort instead, and stayed stale in frames
+	// that omit the pre-sort (#1814 review, A). The pipeline and then the global gpu_sorter remain the sources when
+	// the tile renderer has not sorted (pass_count 0). Consumers should read these instead of guessing between
+	// sorting_pipeline_sorter_* and gpu_sorter_last_*.
 	{
-		const bool pipeline_ran = sorting_pipeline && pipeline_metrics_for_overlap.last_pass_count > 0;
 		const Ref<TileRenderer> overlap_tile = renderer->get_tile_renderer();
 		const SortingMetrics tile_metrics = overlap_tile.is_valid() ? overlap_tile->get_sorter_metrics() : SortingMetrics();
+		const bool pipeline_ran = sorting_pipeline && pipeline_metrics_for_overlap.last_pass_count > 0;
 		SortingMetrics overlap_metrics;
-		if (pipeline_ran) {
-			overlap_metrics = pipeline_metrics_for_overlap;
-		} else if (tile_metrics.last_pass_count > 0) {
+		if (tile_metrics.last_pass_count > 0) {
 			overlap_metrics = tile_metrics;
+		} else if (pipeline_ran) {
+			overlap_metrics = pipeline_metrics_for_overlap;
 		} else if (has_gpu_sorter) {
 			overlap_metrics = sorting_state.gpu_sorter->get_metrics();
 		}

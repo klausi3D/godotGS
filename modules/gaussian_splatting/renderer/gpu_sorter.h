@@ -545,6 +545,8 @@ public:
     static void reset_block_probe_cache_for_testing();
     // The probe entry for this device and the default scatter source: -1 none, 0 pending, 1 answered, 2 failed.
     static int get_block_probe_state_for_testing(RenderingDevice *p_rd);
+    // Runs the probe's answer callback for this device and the default scatter source, as a readback would.
+    static void deliver_block_probe_answer_for_testing(RenderingDevice *p_rd, uint32_t p_num_subgroups, uint32_t p_subgroup_size);
     // Drops every probe answer while alive, as if the readback never came back.
     class ScopedBlockProbeDropAnswerForTesting {
         bool previous;

@@ -1083,9 +1083,12 @@ TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix capacity respects dis
 	CHECK(boundary->get_effective_workgroup_size_for_testing() == expected_workgroup_size);
 	CHECK(boundary->get_max_elements() == capacity);
 
-	// Direct and GPU-count paths must sort every record at the legal boundary; the GPU-count path on both 64-bit
-	// kernels (mode 1: the block path where built, mode 2: the adapted legacy kernels).
-	for (int mode = 0; mode < 3; ++mode) {
+	// Two dispatch groups refuse the block path (its block scan alone dispatches 256): this boundary is the legacy
+	// kernels' (the block path's own boundary is the next test).
+	CHECK_FALSE(boundary->has_block_path());
+	CHECK(boundary->get_block_path_unavailable_reason().contains("dispatch X limit 2 below 256"));
+	// Direct and GPU-count paths must sort every record at the legal boundary.
+	for (int mode = 0; mode < 2; ++mode) {
 		LocalVector<uint64_t> keys;
 		LocalVector<uint32_t> values;
 		for (uint32_t i = 0; i < capacity; ++i) {
@@ -1118,11 +1121,7 @@ TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix capacity respects dis
 		Error sort_error = OK;
 		if (mode == 0) {
 			sort_error = boundary->sort(buffers.keys, buffers.values, capacity);
-		} else if (mode == 1) {
-			sort_error = boundary->sort_indirect(buffers.keys, buffers.values, buffers.count);
-			CHECK(boundary->get_last_sort_used_block_path() == boundary->has_block_path());
 		} else {
-			RadixSort::ScopedLegacyKernelsForTesting legacy;
 			sort_error = boundary->sort_indirect(buffers.keys, buffers.values, buffers.count);
 			CHECK_FALSE(boundary->get_last_sort_used_block_path());
 		}
@@ -1143,6 +1142,94 @@ TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix capacity respects dis
 			const bool maps_back = index < capacity && keys[index] == actual;
 			CHECK(maps_back);
 		}
+	}
+	boundary->shutdown();
+}
+
+// The block path's own dispatch X boundary: its block scan dispatches 256 workgroups, so a limit of 256 groups builds it
+// and sorts a full sorter on it (the legacy kernels' capacity at 256 lanes, 65536 keys), and 255 refuses it.
+TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix block path runs at its dispatch X floor and refuses below it (#539)") {
+	struct ConfigRestore {
+		GPUSortingConfig previous = g_gpu_sorting_config;
+		~ConfigRestore() { g_gpu_sorting_config = previous; }
+	} config_restore;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd) {
+		FAIL("block-path dispatch boundary requires the GPU harness RenderingDevice");
+		return;
+	}
+	ScopedGpuSortManagerDevice manager_device(rd);
+	g_gpu_sorting_config.reset_to_defaults();
+	SortKeyConfig key_config;
+	key_config.key_bits = 64;
+	key_config.tile_bits = 32;
+	key_config.depth_bits = 32;
+	key_config.enable_tie_breaker = false;
+	{
+		RadixSort::ScopedDeviceLimitsForTesting limits(UINT64_MAX, 256, UINT64_MAX, 255);
+		Ref<RadixSort> below;
+		below.instantiate();
+		below->set_key_config(key_config);
+		CHECK(below->initialize(rd, 255u * 256u) == OK);
+		CHECK_FALSE(below->has_block_path());
+		CHECK(below->get_block_path_unavailable_reason().contains("dispatch X limit 255 below 256"));
+		below->shutdown();
+	}
+	RadixSort::ScopedDeviceLimitsForTesting limits(UINT64_MAX, 256, UINT64_MAX, 256);
+	const uint32_t capacity = 256u * 256u;
+	Ref<RadixSort> boundary;
+	boundary.instantiate();
+	boundary->set_key_config(key_config);
+	if (boundary->initialize(rd, capacity) != OK) {
+		FAIL("RadixSort did not initialize at 256 dispatch groups");
+		return;
+	}
+	const String boundary_probe = _gs_await_block_probe(rd, boundary);
+	CHECK_MESSAGE(boundary_probe.is_empty(), std::string(boundary_probe.utf8().get_data()));
+	if (!boundary->has_block_path()) {
+		FAIL("no block path at 256 dispatch groups: ", std::string(boundary->get_block_path_unavailable_reason().utf8().get_data()));
+		boundary->shutdown();
+		return;
+	}
+	LocalVector<uint64_t> keys;
+	LocalVector<uint32_t> values;
+	for (uint32_t i = 0; i < capacity; ++i) {
+		keys.push_back((uint64_t((i * 11u) % 37u) << 32) | (capacity - i));
+		values.push_back(i);
+	}
+	LocalVector<uint32_t> order;
+	for (uint32_t i = 0; i < capacity; ++i) { order.push_back(i); }
+	std::stable_sort(order.ptr(), order.ptr() + capacity, [&](uint32_t a, uint32_t b) { return keys[a] < keys[b]; });
+	GaussianSplatting::IndirectDispatchLayout header = {};
+	header.element_count = capacity;
+	Vector<uint8_t> header_bytes;
+	header_bytes.resize(sizeof(header));
+	memcpy(header_bytes.ptrw(), &header, sizeof(header));
+	RID kb = create_storage_buffer(rd, keys);
+	RID vb = create_storage_buffer(rd, values);
+	RID cb = rd->storage_buffer_create(header_bytes.size(), header_bytes);
+	if (kb.is_valid() && vb.is_valid() && cb.is_valid()) {
+		CHECK(boundary->sort_indirect(kb, vb, cb) == OK);
+		CHECK(boundary->get_last_sort_used_block_path());
+		const Vector<uint8_t> key_bytes = rd->buffer_get_data(kb);
+		const Vector<uint8_t> value_bytes = rd->buffer_get_data(vb);
+		if (key_bytes.size() == int64_t(capacity * sizeof(uint64_t)) && value_bytes.size() == int64_t(capacity * sizeof(uint32_t))) {
+			const uint64_t *sorted_keys = reinterpret_cast<const uint64_t *>(key_bytes.ptr());
+			const uint32_t *sorted_values = reinterpret_cast<const uint32_t *>(value_bytes.ptr());
+			uint32_t wrong = 0;
+			for (uint32_t i = 0; i < capacity; ++i) {
+				wrong += (sorted_keys[i] != keys[order[i]] || sorted_values[i] != order[i]) ? 1u : 0u;
+			}
+			CHECK(wrong == 0u);
+		} else {
+			FAIL("readback has the wrong byte count");
+		}
+	} else {
+		FAIL("buffer allocation failed");
+	}
+	const RID owned[] = { kb, vb, cb };
+	for (const RID &rid : owned) {
+		if (rid.is_valid()) { rd->free(rid); }
 	}
 	boundary->shutdown();
 }
@@ -2554,6 +2641,20 @@ static SortKeyConfig _gs_probe_key_config() {
 	return key_config;
 }
 
+// Review of #1814: a recorded sort clears the block-path flags that RadixSort sets after it, so a sort that does not set them
+// (another sorter, or a path without the block kernels) never reports the previous sort's block path or pending probe.
+TEST_CASE("[GaussianSplatting][GpuSort] Sort metrics: a recorded sort clears the block path and probe pending flags") {
+	SortingMetricsCollector collector;
+	collector.set_last_sort_block_path(true);
+	collector.set_last_sort_block_probe_pending(true);
+	collector.record_sort(16u, 0.1f, true, 64u, 4u, 16u, true, false, true);
+	CHECK_FALSE(collector.get_metrics().last_sort_block_path);
+	CHECK_FALSE(collector.get_metrics().last_sort_block_probe_pending);
+	collector.set_last_sort_block_probe_pending(true);
+	collector.record_async_sort(16u, 0.1f, 64u, 4u, 16u, true, true);
+	CHECK_FALSE(collector.get_metrics().last_sort_block_probe_pending);
+}
+
 TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix block path starts after its asynchronous layout probe answers") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
 	if (!rd) {
@@ -2720,7 +2821,10 @@ TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix layout probe without 
 		CHECK_FALSE(block);
 		CHECK_FALSE(pending);
 	}
-	// A late answer does not reopen the failed entry; a new build on the device keeps the legacy kernels too.
+	// A late answer does not reopen the failed entry: delivered directly (the dropped readback has no second copy), a valid
+	// layout leaves the entry failed, and a new build on the device keeps the legacy kernels too.
+	RadixSort::deliver_block_probe_answer_for_testing(rd, gs_radix_block_sort::kBlockThreads / 32u, 32u);
+	CHECK(RadixSort::get_block_probe_state_for_testing(rd) == 2);
 	_gs_advance_probe_frame(rd);
 	Ref<RadixSort> again;
 	again.instantiate();
