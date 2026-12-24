@@ -142,7 +142,16 @@ func _frame(label: String) -> Dictionary:
 	return stats
 
 
-# Frames until nothing is loading or wanted and the cut did not change for SETTLE_FRAMES frames.
+# Selected nodes over selected ones and refinements the cut had to do without; the worst value over all stops.
+func _record_residency(selected: int, missed: Variant) -> void:
+	if missed is PackedInt32Array and selected + missed.size() > 0:
+		var ratio := float(selected) / float(selected + (missed as PackedInt32Array).size())
+		_tier["residency_ratio"] = ratio if float(_tier["residency_ratio"]) == 0.0 else minf(_tier["residency_ratio"], ratio)
+
+
+# Frames until nothing is loading, wanted or missing in the cut and the cut did not change for SETTLE_FRAMES frames. "Nothing
+# wanted" is not enough: a refinement whose nodes do not fit the page budget is refused without a demand, and only
+# hlod_cut_residency_missed names it (null: not measured, so not settled).
 func _settle(label: String) -> void:
 	var begin := Time.get_ticks_msec()
 	var steady := 0
@@ -151,18 +160,21 @@ func _settle(label: String) -> void:
 		var stats: Dictionary = await _frame(label)
 		# Before the steady window is accepted: a stall inside its last frame counts too.
 		var elapsed := Time.get_ticks_msec() - begin
-		if elapsed > STOP_TIMEOUT_MSEC:
-			_check(false, "%s: not settled in %d ms (wanted %s, loading %s, nodes %s)" % [label, STOP_TIMEOUT_MSEC,
-					stats.get("hlod_stream_desired_nodes", "?"), stats.get("hlod_stream_loading_nodes", "?"), stats.get("hlod_selected_nodes", "?")])
-			return
 		var now := Vector2i(int(stats.get("hlod_selected_nodes", 0)), int(stats.get("hlod_selected_splats", 0)))
+		var missed: Variant = stats.get("hlod_cut_residency_missed")
+		if elapsed > STOP_TIMEOUT_MSEC:
+			_record_residency(now.x, missed)
+			_check(false, "%s: not settled in %d ms (wanted %s, loading %s, nodes %s, refinements missing %s)" % [label, STOP_TIMEOUT_MSEC,
+					stats.get("hlod_stream_desired_nodes", "?"), stats.get("hlod_stream_loading_nodes", "?"), now.x,
+					missed.size() if missed is PackedInt32Array else "not measured"])
+			return
 		var wanted := int(stats.get("hlod_stream_desired_nodes", -1))
-		var idle := int(stats.get("hlod_stream_loading_nodes", -1)) == 0 and wanted == 0
+		var complete := missed is PackedInt32Array and (missed as PackedInt32Array).is_empty()
+		var idle := int(stats.get("hlod_stream_loading_nodes", -1)) == 0 and wanted == 0 and complete
 		steady = steady + 1 if bool(stats["drawn"]) and idle and now == cut else 0
 		cut = now
 		if steady >= SETTLE_FRAMES:
-			var ratio := float(now.x) / (now.x + wanted) # Selected nodes over selected and still wanted ones.
-			_tier["residency_ratio"] = ratio if float(_tier["residency_ratio"]) == 0.0 else minf(_tier["residency_ratio"], ratio)
+			_record_residency(now.x, missed)
 			_metrics["slowest_stop_ms"] = maxf(_metrics["slowest_stop_ms"], elapsed)
 			var image := get_root().get_texture().get_image()
 			_check(image != null and not image.is_invisible() and image.get_pixel(VIEW.x / 2, VIEW.y / 2).get_luminance() > 0.0, "%s: the middle of the image is black" % label)
