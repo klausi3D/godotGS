@@ -136,7 +136,11 @@ public:
     void record_fallback(const String &reason);
     void set_last_sort_block_path(bool p_block) { metrics.last_sort_block_path = p_block; }
     void set_last_sort_block_probe_pending(bool p_pending) { metrics.last_sort_block_probe_pending = p_pending; }
-    SortingMetrics get_metrics() const { return metrics; }
+    SortingMetrics get_metrics() const {
+        SortingMetrics result = metrics;
+        result.fallback_reason_counts = metrics.fallback_reason_counts.duplicate(true); // record_fallback() writes into ours (#1030).
+        return result;
+    }
     float last_sort_time_ms() const { return metrics.last_sort_time_ms; }
     uint32_t total_sorts() const { return metrics.total_sorts; }
     void set_bandwidth_utilization(float utilization) { metrics.bandwidth_utilization = utilization; }
@@ -545,6 +549,8 @@ public:
     static void reset_block_probe_cache_for_testing();
     // The probe entry for this device and the default scatter source: -1 none, 0 pending, 1 answered, 2 failed.
     static int get_block_probe_state_for_testing(RenderingDevice *p_rd);
+    // Runs the probe's answer callback for this device and the default scatter source, as a readback would.
+    static void deliver_block_probe_answer_for_testing(RenderingDevice *p_rd, uint32_t p_num_subgroups, uint32_t p_subgroup_size);
     // Drops every probe answer while alive, as if the readback never came back.
     class ScopedBlockProbeDropAnswerForTesting {
         bool previous;

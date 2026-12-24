@@ -6,6 +6,7 @@ extern "C" int test_hlod_world_instances_cpp_force_link() { return 0; }
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gs_project_settings.h"
 #include "../nodes/sphere_effector_3d.h"
+#include "../renderer/gpu_sorter.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/hlod_world_instances.h"
 #include "../renderer/hlod_objects_only.h"
@@ -13,6 +14,7 @@ extern "C" int test_hlod_world_instances_cpp_force_link() { return 0; }
 #include "../renderer/gs_wind_bounds.h"
 #include "../renderer/hlod_budget_classes.h"
 #include "../renderer/hlod_pool_resize.h"
+#include "core/config/project_settings.h"
 #include "core/math/random_pcg.h"
 #include "core/templates/hash_set.h"
 #include "scene/3d/node_3d.h"
@@ -2093,6 +2095,118 @@ TEST_CASE("[GaussianSplatting][RenderThread] a wait for the render thread is a w
 	}
 	CHECK(late.calls == 3u);
 	RenderingServer::get_singleton()->sync();
+}
+
+// A frame that is being drawn writes the strings, lists and dictionaries that a query copies: that crashed the engine (#1030).
+// Every public query of the renderer that returns such values has to wait for the frame first.
+TEST_CASE("[GaussianSplatting][RenderThread] a query of the renderer's statistics waits for the frame that is being drawn (#1030)") {
+	TestGaussianSplatting::GsTestThreadedRenderingServer server;
+	if (!server.is_valid()) { FAIL("no threaded RenderingServer: ", server.get_failure()); return; }
+	OwnDirector own;
+	Ref<GaussianSplatRenderer> renderer;
+	renderer.instantiate();
+	const struct {
+		String name;
+		void (*ask)(const Ref<GaussianSplatRenderer> &);
+	} queries[] = {
+		{ "get_render_stats", [](const Ref<GaussianSplatRenderer> &r) { (void)r->get_render_stats(); } },
+		{ "get_last_sort_metrics", [](const Ref<GaussianSplatRenderer> &r) { (void)r->get_last_sort_metrics(); } },
+		{ "get_sort_metrics_history", [](const Ref<GaussianSplatRenderer> &r) { (void)r->get_sort_metrics_history(); } },
+		{ "get_runtime_diagnostic_snapshot", [](const Ref<GaussianSplatRenderer> &r) { (void)r->get_runtime_diagnostic_snapshot(); } },
+		{ "get_monitor_streaming_snapshot", [](const Ref<GaussianSplatRenderer> &r) { (void)r->get_monitor_streaming_snapshot(); } },
+		{ "get_binning_debug_counters", [](const Ref<GaussianSplatRenderer> &r) { (void)r->get_binning_debug_counters(); } },
+		{ "get_overflow_stats", [](const Ref<GaussianSplatRenderer> &r) { (void)r->get_overflow_stats(); } },
+		{ "get_pipeline_trace_snapshot", [](const Ref<GaussianSplatRenderer> &r) { (void)r->get_pipeline_trace_snapshot(); } },
+		{ "get_pipeline_trace_json", [](const Ref<GaussianSplatRenderer> &r) { (void)r->get_pipeline_trace_json(); } },
+		{ "dump_pipeline_trace_to_file", [](const Ref<GaussianSplatRenderer> &r) { (void)r->dump_pipeline_trace_to_file(String()); } },
+	};
+	std::atomic<bool> done{ false };
+	for (const auto &query : queries) {
+		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw")); // From here on a frame may be drawn.
+		render_thread_is_busy(done);
+		const uint64_t waits = GaussianSplatSceneDirector::test_waits_for_render_thread();
+		query.ask(renderer);
+		// Counted, too: a query can take longer than the thread is busy, or meet it on its way, and then only looks as if it waited.
+		CHECK_MESSAGE(GaussianSplatSceneDirector::test_waits_for_render_thread() == waits + 1, query.name);
+		CHECK_MESSAGE(done.load(), query.name);
+	}
+	RenderingServer::get_singleton()->sync();
+}
+
+// Writes into every dictionary and list below p_value, and names each in r_paths.
+static void write_everywhere(const Variant &p_value, const String &p_path, Vector<String> &r_paths) {
+	if (p_value.get_type() == Variant::DICTIONARY) {
+		Dictionary dictionary = p_value;
+		const Array keys = dictionary.keys();
+		for (int i = 0; i < keys.size(); ++i) { write_everywhere(dictionary[keys[i]], p_path + "/" + String(keys[i]), r_paths); }
+		dictionary["written_by_a_script"] = true;
+		r_paths.push_back(p_path);
+	} else if (p_value.get_type() == Variant::ARRAY) {
+		Array array = p_value;
+		for (int i = 0; i < array.size(); ++i) { write_everywhere(array[i], p_path + "/" + itos(i), r_paths); }
+		array.push_back("written_by_a_script");
+		r_paths.push_back(p_path);
+	}
+}
+
+static void find_written(const Variant &p_value, const String &p_path, Vector<String> &r_paths) {
+	if (p_value.get_type() == Variant::DICTIONARY) {
+		const Dictionary dictionary = p_value;
+		if (dictionary.has("written_by_a_script")) { r_paths.push_back(p_path); }
+		const Array keys = dictionary.keys();
+		for (int i = 0; i < keys.size(); ++i) { find_written(dictionary[keys[i]], p_path + "/" + String(keys[i]), r_paths); }
+	} else if (p_value.get_type() == Variant::ARRAY) {
+		const Array array = p_value;
+		if (array.has("written_by_a_script")) { r_paths.push_back(p_path); }
+		for (int i = 0; i < array.size(); ++i) { find_written(array[i], p_path + "/" + itos(i), r_paths); }
+	}
+}
+
+// A script may keep what it got, and even write into it. A later frame must not write into the same dictionary or list, on
+// whatever level. The two that need a sorter and a streamed world have their own checks: below, and in
+// test_hlod_page_store_streamer.cpp.
+TEST_CASE("[GaussianSplatting] the statistics of a renderer share no dictionary or list with it (#1030)") {
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	const StringName interval("rendering/gaussian_splatting/diagnostics/summary_interval_frames");
+	struct RestoreSetting {
+		ProjectSettings *ps;
+		StringName key;
+		Variant saved;
+		~RestoreSetting() { ps->set_setting(key, saved); }
+	} restore{ ps, interval, ps->get_setting(interval, 600) };
+	ps->set_setting(interval, 1); // A summary after every frame.
+	Ref<GaussianSplatRenderer> renderer;
+	renderer.instantiate();
+	renderer->test_finalize_frame_metrics();
+	const struct {
+		String name;
+		Dictionary (*ask)(const Ref<GaussianSplatRenderer> &);
+		Vector<String> needed; // Without these the test would prove nothing.
+	} queries[] = {
+		{ "stats", [](const Ref<GaussianSplatRenderer> &r) { return r->get_render_stats(); },
+				{ "stats/telemetry", "stats/production_metrics", "stats/production_metrics_validation", "stats/perf_gate" } },
+		{ "snapshot", [](const Ref<GaussianSplatRenderer> &r) { return r->get_runtime_diagnostic_snapshot(); },
+				{ "snapshot/telemetry", "snapshot/production_metrics", "snapshot/production_metrics_validation", "snapshot/perf_gate",
+						"snapshot/production_metrics_summaries/0", "snapshot/error_statistics/last_error_context" } },
+	};
+	for (const auto &query : queries) {
+		Vector<String> written, found;
+		write_everywhere(query.ask(renderer), query.name, written);
+		for (const String &path : query.needed) { CHECK_MESSAGE(written.has(path), path, " is missing"); }
+		find_written(query.ask(renderer), query.name, found);
+		CHECK_MESSAGE(found.is_empty(), "shared: ", String(", ").join(found));
+	}
+}
+
+TEST_CASE("[GaussianSplatting] the metrics of a sorter share no dictionary with it (#1030)") {
+	SortingMetricsCollector collector;
+	collector.record_fallback("a");
+	SortingMetrics kept = collector.get_metrics();
+	collector.record_fallback("a");
+	CHECK(int(kept.fallback_reason_counts.get("a", 0)) == 1);
+	kept.fallback_reason_counts["written_by_a_script"] = true;
+	CHECK_FALSE(collector.get_metrics().fallback_reason_counts.has("written_by_a_script"));
+	CHECK(int(collector.get_metrics().fallback_reason_counts.get("a", 0)) == 2);
 }
 
 TEST_CASE("[GaussianSplatting][RenderThread] a receiver that connects again during every emission does not stay behind the publication (#1811)") {

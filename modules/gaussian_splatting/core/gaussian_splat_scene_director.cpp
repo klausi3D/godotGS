@@ -512,6 +512,10 @@ void GaussianSplatSceneDirector::rest_render_thread() {
 #endif
 }
 
+#ifdef TESTS_ENABLED
+uint64_t GaussianSplatSceneDirector::test_waits_for_render_thread() { return change_waits; }
+#endif
+
 void GaussianSplatSceneDirector::on_scene_processed() {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs && !rs->is_on_render_thread()) { keep_publication_last(); }

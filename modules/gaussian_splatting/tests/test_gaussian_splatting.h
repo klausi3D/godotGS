@@ -64,6 +64,7 @@
 #include "test_hlod_route_clock.h"
 #include "test_hlod_route_policy.h"
 #include "test_hlod_source_counters.h"
+#include "test_renderer_registry.h"
 #include "test_streaming_pool_growth_policy.h"
 #include "test_async_stall_fallback_policy.h"
 #include "test_gaussian_importance.h"
@@ -163,6 +164,8 @@
 	static const volatile int test_hlod_runtime_selection_cpp_force_link_anchor = test_hlod_runtime_selection_cpp_force_link();
 	extern "C" int test_hlod_lod_off_cut_cpp_force_link();
 	static const volatile int test_hlod_lod_off_cut_cpp_force_link_anchor = test_hlod_lod_off_cut_cpp_force_link();
+	extern "C" int test_hlod_view_distance_limit_cpp_force_link();
+	static const volatile int test_hlod_view_distance_limit_cpp_force_link_anchor = test_hlod_view_distance_limit_cpp_force_link();
 	extern "C" int test_splat_count_sample_cpp_force_link();
 	static const volatile int test_splat_count_sample_cpp_force_link_anchor = test_splat_count_sample_cpp_force_link();
 	extern "C" int test_hlod_paged_package_cpp_force_link();

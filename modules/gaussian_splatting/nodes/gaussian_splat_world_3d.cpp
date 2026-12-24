@@ -966,7 +966,8 @@ Dictionary GaussianSplatWorld3D::_build_desired_renderer_overrides() const {
             "rendering/gaussian_splatting/streaming/predictive_prefetch_enabled", true);
     float base_prefetch = ps->get_setting(
             "rendering/gaussian_splatting/streaming/prefetch_lookahead_distance", 10.0f);
-    float max_distance = max_render_distance;
+    // The chunk route's prefetch keeps the old default: 0 (no limit, the default since #1815) means 1,000 m here.
+    float max_distance = max_render_distance > 0.0f ? max_render_distance : GaussianSplatRenderer::kChunkRouteDefaultLoadDistance;
     float computed_prefetch = max_distance > 0.0f ? max_distance * tier_config.load_ahead_factor : base_prefetch;
     streaming_overrides[StringName("prefetch_lookahead_distance")] = (double)MAX(0.0f, computed_prefetch);
 

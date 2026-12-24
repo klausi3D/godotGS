@@ -119,12 +119,6 @@
       "reason": "Pins of the opt-out route (audit A4-2: the opt-out is still live in production at hlod_auto_route.h:76, world_3d.cpp, renderer.cpp); removed with the opt-out."
     },
     {
-      "path": "tests/runtime/gs_combined_1_harness.gd",
-      "statement": "pinned[\"rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled\"] = false",
-      "count": 1,
-      "reason": "GS-COMBINED-1 variant A pins the opt-out (path without the HLOD route) as its comparison arm."
-    },
-    {
       "path": "tests/runtime/hlod_s1b_quality/s1b_render_arm.gd",
       "statement": "ProjectSettings.set_setting(SETTINGS_PREFIX + \"lod/hlod_runtime_cut_enabled\", false)",
       "count": 1,

@@ -133,7 +133,7 @@ SHADOW_SETUPS = {"S2": "mesh_floor_under_splat_object", "S3": "splat_ground_unde
 ASSERTIONS: Tuple[Tuple[str, str, int, str], ...] = (
     ("A1", "sources", FAMILY_MIN_FRAMES, "world_drawn_splats > 0 and object_drawn_splats[i] > 0 for every object in the CPU frustum mask"),
     ("A2", "one_sort", FAMILY_MIN_FRAMES, "one sort dispatch per view, sort_input_sources >= {world, objects}, no second splat composite pass"),
-    ("A3", "route", FAMILY_MIN_FRAMES, "route_skip_reason == none, hlod_reason == active on B, dropped_sources == 0, no forbidden log line"),
+    ("A3", "route", FAMILY_MIN_FRAMES, "route_skip_reason == none, hlod_reason == active, dropped_sources == 0, no forbidden log line"),
     ("A4", "interpenetration", FAMILY_MIN_FRAMES, "8 probes where world and object splats alternate in depth match the CPU-sorted reference within 3/255"),
     ("A5", "transforms", FAMILY_MIN_FRAMES, "tracer centres within 0.5 px of the CPU projection"),
     ("A6", "picking", FAMILY_MIN_FRAMES, "pick returns the target whenever it is under the cursor; partial only for non-resident regions"),
@@ -324,25 +324,24 @@ def _eval_a1(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
             if value <= 0:
                 codes.append("value:object_drawn_splats[i]<=0")
                 break
-    if record.get("variant") == "B":
-        # Proxy from the PR1b counters: rows, not splats, so it can only fail A1,
-        # never satisfy it -- the spec keys above are still required.
-        rows, code = _stat_number(frame, "hlod_world_draw_records")
-        if code:
-            codes.append(code)
-        elif rows <= 0:
-            codes.append("value:hlod_world_draw_records<=0")
-        inst, code = _stat_number(frame, "hlod_instance_draw_records")
-        if code:
-            codes.append(code)
-        elif inst < len(mask):
-            codes.append("value:hlod_instance_draw_records<frustum_objects")
+    # Proxy from the PR1b counters: rows, not splats, so it can only fail A1,
+    # never satisfy it -- the spec keys above are still required.
+    rows, code = _stat_number(frame, "hlod_world_draw_records")
+    if code:
+        codes.append(code)
+    elif rows <= 0:
+        codes.append("value:hlod_world_draw_records<=0")
+    inst, code = _stat_number(frame, "hlod_instance_draw_records")
+    if code:
+        codes.append(code)
+    elif inst < len(mask):
+        codes.append("value:hlod_instance_draw_records<frustum_objects")
     if not mask and not codes:
         # Audit 2026-12-13 (Lane H, A4-3): an empty CPU frustum mask has no object to check, so the per-object half
         # of A1 passed vacuously and a frame without any object in view counted as an A1 pass. Such a frame cannot
         # judge A1: it is not evaluated (it never counts towards coverage, so a run without objects in view is
         # coverage:below_minimum with coverage:empty_object_mask as its reason). Decided last, after every check that
-        # needs no object, so a world failure on such a frame still fails (variant B's draw records included).
+        # needs no object, so a world failure on such a frame still fails (the draw records included).
         return None
     return codes
 
@@ -380,12 +379,11 @@ def _eval_a3(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
         codes.append(code)
     elif reason != "none":
         codes.append("value:route_skip_reason")
-    if record.get("variant") == "B":
-        hlod, code = _stat(frame, "hlod_reason")
-        if code:
-            codes.append(code)
-        elif hlod != "active":
-            codes.append("value:hlod_reason")
+    hlod, code = _stat(frame, "hlod_reason")
+    if code:
+        codes.append(code)
+    elif hlod != "active":
+        codes.append("value:hlod_reason")
     dropped, code = _stat_number(frame, "dropped_sources")
     if code:
         codes.append(code)
@@ -531,12 +529,12 @@ def _eval_a6(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
 def _pick_world_codes(pick: Dict[str, Any], hit: Any, partial: bool, record: Dict[str, Any]) -> List[str]:
     """The splat world is part of the answer (#1703).
 
-    Variant B's world has an HLOD tree and is loaded for rays during the warm-up, so every answer must be complete. A
+    Both worlds have an HLOD tree and are loaded for rays during the warm-up, so every answer must be complete. A
     complete answer must name the node and the distance of the harness's own front-to-back sum over the objects' and the
-    world's splats. Variant A pins the chunk route, whose world is never tested: there every ray into the world is partial.
+    world's splats.
     """
     codes: List[str] = []
-    if record.get("variant") == "B" and pick.get("world_splats_on_cpu") is not True:
+    if pick.get("world_splats_on_cpu") is not True:
         codes.append("value:pick_world_not_loaded")
     reference = pick.get("reference_hit")
     if not isinstance(reference, dict) or not isinstance(reference.get("known"), bool):

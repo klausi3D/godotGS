@@ -492,7 +492,7 @@ See also: [Sphere Effector Workflow](sphere_effector_workflow.md).
     </tr>
     <tr>
       <td><code>get_statistics()</code></td>
-      <td>Returns node counters and merges any renderer stats dictionary keys.</td>
+      <td>Returns node counters and merges any renderer stats dictionary keys. With a separate render thread the call waits for the frame that is being drawn: ask a few times per second, not in every frame, and only from the main thread.</td>
       <td><code>GaussianSplatNode3D::get_statistics</code></td>
     </tr>
     <tr>

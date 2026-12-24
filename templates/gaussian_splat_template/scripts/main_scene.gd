@@ -102,7 +102,8 @@ func _focus_camera() -> void:
         last_bounds = bounds
         if not is_inside_tree():
             return
-        await get_tree().process_frame
+        # Not in every frame: with a separate render thread each query waits for the frame that is being drawn.
+        await get_tree().create_timer(0.1).timeout
     push_warning(
         "GaussianTemplateRoot: splat bounds stayed unusable for %d ms (last %s, %d splats); camera left at its scene transform."
         % [FOCUS_TIMEOUT_MS, last_bounds, last_count])
