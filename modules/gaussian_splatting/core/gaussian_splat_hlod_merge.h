@@ -62,7 +62,8 @@ template <typename T>
 // scales with the world. So these are not "small constant" allocations: each one goes through
 // fallible_resize() and a failure surfaces as ERR_OUT_OF_MEMORY. Excluded: merge_cell_sat()'s
 // SH accumulator, which allocates only above 16 SH coefficients (SH degree > 3) and then
-// sh_high_order_count x 24 B per cell.
+// sh_high_order_count x 24 B per cell; and members_coverage()'s projected copy of a cell's members above 64 members,
+// 80 B per member (at most 131,072 members = 10 MiB per cell, freed before the next cell), plain LocalVector::resize.
 
 // A borrowed list of splats and their high-order SH (`count * sh_high_order_count` vectors,
 // splat-major; may be null when sh_high_order_count is 0).
@@ -103,6 +104,11 @@ bool importance_order(const SplatSpan &p_span, LocalVector<uint32_t> &r_order);
 
 // Packed symmetric covariance (xx, xy, xz, yy, yz, zz) of a splat, Sigma = R diag(s^2) R^T.
 void splat_covariance(const Gaussian &p_g, double r_cov[6]);
+
+// #1741: the members' coverage seen in the plane of the unit vectors p_u and p_v, the E of the energy merge (see
+// gaussian_splat_hlod_merge.cpp; exact up to 512 members, a hash-order sample above). Exposed for tests.
+double members_coverage(const SplatSpan &p_rep, const uint32_t *p_members, uint32_t p_member_count, const double p_u[3],
+		const double p_v[3]);
 
 // Moments of one merged cell, before and after the `sat` inflation (test hook).
 struct CellMergeMoments {

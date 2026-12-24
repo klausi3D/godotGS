@@ -72,7 +72,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   whose splats lie in one octant stays a leaf. As a consequence, an interior node can be as small as 4,097 splats. The
   refusal `hlod_region_encoding_merge_target_exceeded` (more than one distinct semantic region / DC encoding group per
   four splats of a node) can therefore hit such a node with 1,025 groups, where before it took 4,097. The message now
-  names the node, its groups and the allowed number (#1837 tracks keeping such a node a leaf instead).
+  names the node, its groups and the allowed number (#1837 tracks keeping such a node a leaf instead). The parent of
+  beside cells can refuse too, since a beside cell hands it only a quarter of its splats; that needs hundreds of
+  distinct regions in a few thousand splats.
 
 - **A `.gsplatworld` import writes a paged V4 package by default; every world is imported again** (importer version 7 to 8).
   Up to now a normal import wrote a streamable copy that the HLOD route refuses: the world was visible alone and

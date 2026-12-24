@@ -6,7 +6,7 @@
 #   w_i = a_i s_max s_mid; mean and second moment weighted by w; lam = eig(cov), floored at 1e-14;
 #   C = 2 pi sqrt(lam1 lam2); E = members' coverage seen along the normal of the two largest axes:
 #   M = sum a_i 2 pi sqrt(det P_i), rho = 2 sum_{i<j} a_i a_j int(P_i P_j) / M, E = M (1 - e^-rho) / rho
-#   over all pairs (--sampled: the engine's sample above 256 members, see members_coverage in hlod_merge.cpp);
+#   over all pairs (--sampled: the engine's sample above 512 members, see members_coverage in hlod_merge.cpp);
 #   k = clamp(sqrt(E / (0.99 C)), 1, 1.5); lam1, lam2 *= k^2; alpha = clamp(E / (C k^2), 0, 0.99).
 # Single-member cells and pass-through splats (2 s_max >= eps) are copied unchanged.
 import sys
@@ -92,8 +92,23 @@ def sigmas(s):
     return f32(a[0]), f32(a[1])
 
 
+def mix64(z):
+    # splitmix64's finaliser on uint64 arrays, wrapping like the engine's uint64_t
+    with np.errstate(over="ignore"):
+        z = z + np.uint64(0x9E3779B97F4A7C15)
+        z = (z ^ (z >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+        z = (z ^ (z >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+    return z ^ (z >> np.uint64(31))
+
+
+def position_hash(pos):
+    bits = np.ascontiguousarray(np.asarray(pos, dtype=np.float64).astype(np.float32)).view(np.uint32).astype(np.uint64)
+    h = mix64(bits[:, 0] | (bits[:, 1] << np.uint64(32)))
+    return mix64(h ^ bits[:, 2])
+
+
 def coverage(cov3, pos, alpha, u, v):
-    # Exact over all pairs (the engine samples above 256 members; --sampled mirrors that sample instead).
+    # Exact over all pairs (the engine samples above 512 members; --sampled mirrors that sample instead).
     n = len(alpha)
     a = np.maximum(np.einsum("i,nij,j->n", u, cov3, u), 1e-14)
     b = np.einsum("i,nij,j->n", u, cov3, v)
@@ -101,12 +116,12 @@ def coverage(cov3, pos, alpha, u, v):
     x, y = pos @ u, pos @ v
     al = np.asarray(alpha, dtype=float)
     if SAMPLED:
-        # the engine's canonical order: world x, y, z, then a, d, alpha, b
-        order = np.lexsort((b, al, d, a, pos[:, 2], pos[:, 1], pos[:, 0]))
+        # the engine's canonical order: a hash of the position bits, then position x, y, z, then a, d, alpha, b
+        order = np.lexsort((b, al, d, a, pos[:, 2], pos[:, 1], pos[:, 0], position_hash(pos)))
         a, b, d, x, y, al = a[order], b[order], d[order], x[order], y[order], al[order]
     det = np.maximum(a * d - b * b, 0)
     mass_all = float(np.sum(al * 2 * np.pi * np.sqrt(det)))
-    m = min(n, 256) if SAMPLED else n
+    m = min(n, 512) if SAMPLED else n
     if not mass_all > 0 or m < 2:
         return mass_all
     pick = (np.arange(m, dtype=np.int64) * n) // m

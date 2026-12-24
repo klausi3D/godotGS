@@ -675,13 +675,14 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] the region/DC limit of a node 
 	}
 }
 
-// #1741 node bound, worst case of the parent rule: every split has one overfull octant (octant 0, recursing) and
-// seven octants beside it of a quarter leaf plus one splat each, spread over their octant so each becomes a beside
-// interior. Three such levels sit above a last overfull cube. The old bound's premise, at most floor(N / (leaf_max + 1))
-// interiors per depth, fails here; the new one holds: beside interiors have only leaf children (so they are disjoint
-// across all depths, at most floor(N / (leaf_max / 4 + 1))), and both bakers stay within node_bound, also with tiles
-// of leaf_max + 1 splats, so the planner splits the beside cells itself.
-inline Input node_bound_worst_case() {
+// #1741 structure of beside cells, which node_bound's derivation assumes (the bound itself is proven by that
+// derivation, not by this test): every split has one overfull octant (octant 0, recursing) and seven octants beside
+// it of a quarter leaf plus one splat each, spread over their octant so each becomes a beside interior. Three such
+// levels sit above a last overfull cube. The old bound's premise, at most floor(N / (leaf_max + 1)) interiors per
+// depth, fails here. Checked: beside interiors have only leaf children (so they are disjoint across all depths, at
+// most floor(N / (leaf_max / 4 + 1))), and both bakers stay within node_bound on this input, also with tiles of
+// leaf_max + 1 splats, so the planner splits the beside cells itself.
+inline Input beside_structure_input() {
 	Input input;
 	uint32_t random = 0x17410002u;
 	auto unit = [&]() { return float(next_random(random) & 0xffffu) / 65536.0f; };
@@ -712,8 +713,8 @@ inline Input node_bound_worst_case() {
 	return input;
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] the node bound holds for the worst case of the parent rule in both bakers (#1741)") {
-	const Input input = node_bound_worst_case();
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] beside cells over a quarter leaf hold only leaves, as the node bound assumes, in both bakers (#1741)") {
+	const Input input = beside_structure_input();
 	const uint32_t n = input.gaussians.size(); // 3 x 7 x 4,097 + 16,385 = 102,422
 	BakeResult baked;
 	D2_TILED_NEED(in_core(input, baked));
@@ -767,7 +768,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] the node bound holds for the w
 	CHECK(widest > n / (kMaxNodeSplats + 1u)); // the old premise fails at one depth
 	CHECK(beside_interiors <= n / (kMaxNodeSplats / 4u + 1u)); // the new term holds
 	CHECK(tree.nodes.size() <= tiled_bake::node_bound(n));
-	MESSAGE("#1741 node bound worst case: ", n, " splats, ", tree.nodes.size(), " nodes, widest depth ", widest,
+	MESSAGE("#1741 beside structure: ", n, " splats, ", tree.nodes.size(), " nodes, widest depth ", widest,
 			" interiors, node_bound ", tiled_bake::node_bound(n));
 	for (const TiledBakeParams &tile_params : { params(), small_tiles() }) {
 		CAPTURE(tile_params.max_tile_splats);

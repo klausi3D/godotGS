@@ -149,13 +149,13 @@ struct HlodMergeGolden {
 // identity) at three cell sizes, anchored at the fixture's centre bbox min. The script's --old reproduces the previous
 // table, the rule 1 - exp(-M / C) of the earlier prototype that was not kept, digit for digit (1615.26034 / 76.5241084 /
 // 4.91692078 sum_alpha), which checks the script itself. The rows are the script's --sampled mode, the engine's sample
-// of the members above 256 (canonical order, ratio estimate; the 16 m and 4 m rows changed with the #1741 review fix).
-// Without --sampled the script sums all pairs: the 4 m row then gives sum_alpha 5.170896709 (0.9 % below; per cell over
-// 256 members the sampled alpha is within -0.7 % to +5.1 % of the exact one).
+// of the members above 512 (hash order, ratio estimate; the 16 m and 4 m rows changed with the #1741 review fixes).
+// Without --sampled the script sums all pairs: the 4 m row then gives sum_alpha 5.170896709 (0.1 % below; per cell over
+// 512 members the sampled alpha is within -0.2 % to +1.2 % of the exact one).
 static const HlodMergeGolden kHlodMergeGolden[] = {
 	{ 64.0, 3708, 1886.705091, 26.28274558, { 0.4622095347, 0.1221398603, 0.273926905 }, 126.3223398, { -9.440530914, -19.25367507, 247.353317 } },
-	{ 16.0, 267, 83.43453594, 25.30770133, { 0.3379292969, 0.1120673782, 0.146954722 }, 175.4191288, { -2.464098134, -0.6098703043, 44.56494222 } },
-	{ 4.0, 17, 5.217806876, 25.37083957, { 0.4021718386, 0.1317004335, 0.2060942505 }, 181.354352, { -0.01317858661, 0.6570416284, 3.104749963 } },
+	{ 16.0, 267, 83.43181562, 25.30635686, { 0.3374933186, 0.1120328928, 0.1464258872 }, 175.4191288, { -2.464098134, -0.6098703043, 44.56494222 } },
+	{ 4.0, 17, 5.176972687, 25.13780448, { 0.3389355656, 0.1296364164, 0.1436936882 }, 181.354352, { -0.01317858661, 0.6570416284, 3.104749963 } },
 };
 
 inline bool hlod_bake(const LocalVector<Gaussian> &p_g, uint32_t p_leaf_max, gs_hlod::BakeResult &r_result, String *r_error = nullptr) {

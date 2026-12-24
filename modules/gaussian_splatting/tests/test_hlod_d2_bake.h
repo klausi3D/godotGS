@@ -536,7 +536,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] MERGE_ONLY offline admission p
 }
 
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] MERGE_ONLY offline parameters are frozen") {
-	// Fails if any non-default leaf/merge parameter is admitted under the frozen rule-1 job contract.
+	// Fails if any non-default leaf/merge parameter is admitted under the frozen merge-only job contract.
 	const Input input = synthetic(32768u);
 	CancelFile cancel;
 	D2_NEED(!FileAccess::exists(cancel.path));
