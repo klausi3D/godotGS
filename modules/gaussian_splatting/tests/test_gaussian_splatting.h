@@ -64,6 +64,7 @@
 #include "test_hlod_route_clock.h"
 #include "test_hlod_route_policy.h"
 #include "test_hlod_source_counters.h"
+#include "test_renderer_registry.h"
 #include "test_streaming_pool_growth_policy.h"
 #include "test_async_stall_fallback_policy.h"
 #include "test_gaussian_importance.h"
