@@ -1008,6 +1008,8 @@ func _maybe_inject(checkpoint: String, pass_index: int) -> void:
 	for key in settings.keys():
 		ProjectSettings.set_setting(key, settings[key])
 	ProjectSettings.emit_signal("settings_changed")
+	if bool(inj.get("hide_world", false)): # H-dark (flythrough_controls.py): from here on there is no world to draw.
+		_node.visible = false
 	_result["injected"] = {"checkpoint": checkpoint, "pass_index": pass_index, "row": _rows,
 			"project_settings": settings}
 	_ctx["state"] = ST_HOLD

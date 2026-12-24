@@ -42,7 +42,7 @@ snapshot. No project setting needs to change.
 | A **paged** world (version 4 package) | Takes the HLOD route and reads node payloads from the file on demand, so the world does not have to fit in memory. This is what the editor writes when it imports a `.gsplatworld` (see below). `GaussianSplatWorld.save_hlod_paged()` writes one from a script. |
 | A world in memory **without** a tree | Gets an automatic tree when it is submitted, if it fits a fixed budget (300,000 source splats, 1 GiB of bake memory, 5 s). Over the budget, the world keeps its old route and reports why. Bake larger worlds offline. |
 | A world with an HLOD tree over a **file-backed** payload | Does **not** take the HLOD route. The importer wrote this up to version 7, and still does with **World Format** set to **Streamable Copy** or for a source that cannot become a package. `hlod_reason` is `hlod_file_backed_tree_needs_paged_bake`, and the render stat `hlod_file_backed_tree_refusals_total` counts it. |
-| A streamed world **without** a tree (a version 3 file read from disk without the importer) | Does **not** take the HLOD route. |
+| A streamed world **without** a tree: a version 3 file read from disk without the importer, or one that the importer kept in the old format | Does **not** take the HLOD route. `hlod_reason` is `hlod_file_backed_world_needs_paged_package`, and the render stat `hlod_file_backed_world_refusals_total` counts it. A file that was not imported: import it, or write a package from a script with `bake_hlod()` (loads all splats into memory) and then `save_hlod_paged()`. An imported one: `paged_v4_refusal` in the import metadata names the cause, and importing again with the same settings changes nothing. For a large GSQ world, see **Large GSQ sources** under [Import a world](#import-a-world); the other causes are under **Sources that cannot become a package** there. |
 | A world whose `GaussianData` has an animation state machine | Does **not** take the HLOD route. |
 
 !!! warning "A world off the route disappears next to splat objects"
@@ -52,7 +52,8 @@ snapshot. No project setting needs to change.
 
     `GaussianSplatWorld3D` shows a warning icon in the scene tree for such a world, with the cause and what to do, and
     prints the same warning when the world is submitted. An export reports it too (see
-    [Exporting a project](#exporting-a-project-with-a-paged-world)).
+    [Exporting a project](#exporting-a-project-with-a-paged-world)). For a world that an import kept in the old format, all three
+    name the import's reason (`paged_v4_refusal`).
 
 The project setting `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` (on by default)
 is the opt-out.
@@ -63,12 +64,11 @@ is the opt-out.
     A larger world draws nothing; the node says so in the scene tree and in the log. This happens when
 
     - the node has a non-uniform scale, a shear or a reflection. Bake the transform into the world instead (see
-      [Limits](#limits)). The bake works in memory and has a smaller limit, so it does not help such a large world: apply the
-      transform to the source data instead;
+      [Limits](#limits)), which works at any size;
     - `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` is off.
 
-    For such a large world, set **Hlod > World Format** to **Streamable Copy**: it streams on the old route. There it ignores
-    the transform of its node, and it is not drawn next to splat objects.
+    If the setting has to stay off, set **Hlod > World Format** of a large world to **Streamable Copy**: it streams on the old
+    route. There it ignores the transform of its node, and it is not drawn next to splat objects.
 
 ### Import a world
 
@@ -96,7 +96,7 @@ version 7 wrote. Use it only for a world that shows no splat objects, or in one 
 | Uncompressed version 3 with world metadata other than `regions`, `islands` and `gs_ply_semantics` | In memory, because the out-of-core builder would drop those keys. |
 | With an HLOD tree, compressed, or version 1 or 2 | In memory. If the source is too large for that (see **Size limit in memory** below), the importer first writes it again as a plain version 3 file and builds that out of core. The old tree is not kept then. |
 | GSQ with such other metadata keys | Not possible: `paged_v4_metadata_not_carried` and the keys. |
-| Version 3 without a tree that marks splats as islands | Not possible: `paged_v4_islands_unsupported`. Islands become separate files, which an import cannot ship. |
+| With splats that PLY side data marks as islands | The package has these splats like all others, but not the marks: they stay in the source file, and a warning says so (`paged_v4_island_splats` in the import metadata). `GaussianSplatHlodAutoTree.build()` with `island_output_dir` cuts the islands out of the source into files of their own. It takes only format version 3, uncompressed or GSQ, without an HLOD tree and with finite values only: export the world in that form first if it is not. A source that is built out of core is first written again without the marks (see **Writing a source again** below). Not possible for a GSQ source that is too large to be stored exactly: `paged_v4_islands_unsupported`. |
 | With splats that are not finite numbers | Those splats are left out, with a warning that has their number and the first indices. More than one in 1000 (and more than 16), or more than 1024 in a row, mean that the file is damaged: not possible then. A splat of which only the normal, area or a brush value is not finite stays, with zero there. |
 | With an HLOD tree that has instances | Not possible. |
 | Without splats | Copied unchanged; there is nothing to draw. |
@@ -351,10 +351,19 @@ splatted scans would get holes or vanish.
   a warning on the node. Bake such a transform into the world: select the `GaussianSplatWorld3D`,
   press **Bake Transform Into World...** in the inspector and choose a new `.gsplatworld` file, or
   call `GaussianSplatWorld3D.bake_transform("res://new_file.gsplatworld")`. The original file is
-  kept. The bake holds the whole world in memory. It is refused above
-  `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb`, and above the fixed limit of 1 GiB that the route has
-  for a world built in memory: about 930,000 splats without higher-order spherical harmonics, and fewer than 760,000 of SH degree 3. A world with
-  islands is refused as well, because islands are objects of their own and cannot take such a transform.
+  kept.
+    - **With a file**, a world with more than 96 MiB of splats is baked on the disk, whatever its size. The editor does not
+      respond meanwhile, and the drive needs room for about 1 KB per splat of SH degree 3 next to the new file, most of it
+      temporary. Splats that are not finite numbers are left out, with a warning; the limits are those of the import. The new
+      tree is built from scratch, and the package stores exact values, also for a GSQ world.
+    - **Without a file**, the bake holds the whole world in memory. It is refused above
+      `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb`, and above the fixed limit of 1 GiB that the route
+      has for a world built in memory: about 930,000 splats without higher-order spherical harmonics, and fewer than 760,000 of
+      SH degree 3. The same holds with a file for a world with metadata that the build on the disk would drop, that is any key
+      but `regions`, `islands` and `gs_ply_semantics`.
+    - Measured on one workstation: 2,000,000 splats of SH degree 3 (584 MB) took 76 seconds and 200 MB of memory above the
+      start, and gave a file of 717 MB.
+    - A world with islands is refused, because islands are objects of their own and cannot take such a transform.
 - **Shadows:** splats cast shadows into directional, spot and omni lights and receive them. The limits are in
   [Known Public Alpha Limitations](../development/known-public-alpha-limitations.md).
 - **XR and other multiview viewports** are refused: no splats are drawn there.

@@ -101,7 +101,8 @@ jobs:
       # -j16, not nproc (32): the box has 24 GB of RAM.
       - name: Build Godot editor with tests
         run: |
-          python -m SCons platform=linuxbsd target=editor dev_build=yes tests=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50 -j16
+          tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
+          python -m SCons cppdefines="GS_THIRDPARTY_TREE=$tree" platform=linuxbsd target=editor dev_build=yes tests=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50 -j16
 
       - name: Resolve Godot binary
         id: godot_bin
@@ -128,6 +129,7 @@ jobs:
 
       - name: Upload binary for the GPU jobs
         uses: actions/upload-artifact@v4
+        timeout-minutes: 10
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build/
@@ -225,6 +227,7 @@ jobs:
       # The binary comes from build-linux-editor, never from a compile here.
       - name: Download binary built for this commit
         uses: actions/download-artifact@v4
+        timeout-minutes: 10
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build
@@ -338,6 +341,7 @@ jobs:
       - name: Upload openworld-proof-dev evidence artifact
         if: ${{ always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_openworld_proof_dev == true)) }}
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: openworld-proof-dev-evidence
           path: repo/tests/output/benchmark_evidence/openworld-proof-dev
@@ -391,6 +395,7 @@ jobs:
       - name: Upload openworld-proof-weekly evidence artifact
         if: ${{ always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_openworld_proof_weekly == true)) }}
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: openworld-proof-weekly-evidence
           path: repo/tests/output/benchmark_evidence/openworld-proof-weekly

@@ -42,13 +42,22 @@ def _artifact(root: Path, rel_path: str, content: str = "artifact\n") -> dict[st
     }
 
 
+ROWS_FILE = "docs/reference/renderer_release_gate_requires_gpu_tests.tsv"
+
+
+def _record_rows(root: Path) -> list[str]:
+    """Writes the rows file from the tree, as --write-requires-gpu-rows does, and returns the rows."""
+    rows = checker._requires_gpu_rows(checker._extract_requires_gpu_tests(root))
+    _write(root / ROWS_FILE, checker._render_requires_gpu_rows(rows))
+    return rows
+
+
 def _base_manifest(root: Path) -> dict[str, Any]:
     _write(
         root / "modules/gaussian_splatting/tests/test_gpu.h",
         'TEST_CASE("[GaussianSplatting][RequiresGPU][HazardRepro] Smoke") {}\n',
     )
-    tests = checker._extract_requires_gpu_tests(root)
-    count, digest = checker._requires_gpu_snapshot(tests)
+    _record_rows(root)
     for rel in (
         "docs/reference/renderer-release-gates.md",
         "docs/development/known-public-alpha-limitations.md",
@@ -132,9 +141,8 @@ def _base_manifest(root: Path) -> dict[str, Any]:
             "tests/runtime/runtime_scenarios.json",
         ],
         "requires_gpu_test_snapshot": {
-            "test_count": count,
-            "sha256": digest,
             "row_format": checker.REQUIRES_GPU_SNAPSHOT_ROW_FORMAT,
+            "rows_file": ROWS_FILE,
             "deferred_tags_any": ["SceneTree", "Importer"],
             "deferred_count": 0,
             "closure_policy": "deferred RequiresGPU coverage blocks closure",
@@ -364,41 +372,93 @@ class RendererReleaseGateTests(unittest.TestCase):
         "}\n"
     )
 
-    def _snapshot_of(self, root: Path, text: str) -> tuple[int, str]:
+    def _snapshot_of(self, root: Path, text: str) -> list[str]:
         _write(root / "modules/gaussian_splatting/tests/test_gpu.h", text)
-        return checker._requires_gpu_snapshot(checker._extract_requires_gpu_tests(root))
+        return checker._requires_gpu_rows(checker._extract_requires_gpu_tests(root))
+
+    def _drift(self, root: Path, manifest: dict[str, Any]) -> list[str]:
+        return [f for f in checker.validate_contract(root, manifest) if "RequiresGPU test snapshot drift" in f]
 
     def test_gutted_body_under_the_same_name_moves_the_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             manifest = _base_manifest(root)
-            count, digest = self._snapshot_of(root, self._GPU_CASE)
-            manifest["requires_gpu_test_snapshot"]["test_count"] = count
-            manifest["requires_gpu_test_snapshot"]["sha256"] = digest
-            self.assertFalse(any("snapshot drift" in f for f in checker.validate_contract(root, manifest)))
+            self._snapshot_of(root, self._GPU_CASE)
+            _record_rows(root)
+            self.assertEqual(self._drift(root, manifest), [])
             gutted = 'TEST_CASE("[GaussianSplatting][RequiresGPU][HazardRepro] Smoke") {\n    return;\n}\n'
             _write(root / "modules/gaussian_splatting/tests/test_gpu.h", gutted)
+            drift = self._drift(root, manifest)
+            self.assertEqual(len(drift), 1, drift)
+            # V2: the failure names the case, once as recorded and once as it is now.
+            self.assertIn("  + modules/gaussian_splatting/tests/test_gpu.h\t[GaussianSplatting][RequiresGPU][HazardRepro] Smoke", drift[0])
+            self.assertIn("  - modules/gaussian_splatting/tests/test_gpu.h\t[GaussianSplatting][RequiresGPU][HazardRepro] Smoke", drift[0])
+
+    def test_added_removed_and_renamed_cases_move_the_snapshot(self) -> None:
+        second = 'TEST_CASE("[GaussianSplatting][RequiresGPU] Second") {\n    CHECK(true);\n}\n'
+        for label, text, sign in (
+            ("added", self._GPU_CASE + second, "+"),
+            ("removed", "", "-"),
+            ("renamed", self._GPU_CASE.replace("] Smoke", "] Smoke renamed"), "+"),
+        ):
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                manifest = _base_manifest(root)
+                self._snapshot_of(root, self._GPU_CASE)
+                _record_rows(root)
+                self.assertEqual(self._drift(root, manifest), [])
+                _write(root / "modules/gaussian_splatting/tests/test_gpu.h", text)
+                drift = self._drift(root, manifest)
+                self.assertEqual(len(drift), 1, drift)
+                self.assertIn(f"  {sign} modules/gaussian_splatting/tests/", drift[0])
+
+    def test_unsorted_missing_or_unnamed_rows_file_fails_closed(self) -> None:
+        second = 'TEST_CASE("[GaussianSplatting][RequiresGPU] A first") {\n    CHECK(true);\n}\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = _base_manifest(root)
+            self._snapshot_of(root, self._GPU_CASE + second)
+            rows = _record_rows(root)
+            self.assertEqual(self._drift(root, manifest), [])
+            _write(root / ROWS_FILE, checker._render_requires_gpu_rows(list(reversed(rows))))
+            drift = self._drift(root, manifest)
+            self.assertEqual(len(drift), 1, drift)
+            self.assertIn("not sorted", drift[0])
+            (root / ROWS_FILE).unlink()
             failures = checker.validate_contract(root, manifest)
-            self.assertTrue(any("RequiresGPU test snapshot drift" in item for item in failures), failures)
+            self.assertTrue(any("rows file" in f and "unreadable" in f for f in failures), failures)
+            del manifest["requires_gpu_test_snapshot"]["rows_file"]
+            failures = checker.validate_contract(root, manifest)
+            self.assertTrue(any("rows_file" in f for f in failures), failures)
+
+    def test_write_requires_gpu_rows_records_what_the_contract_checks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = _base_manifest(root)
+            self._snapshot_of(root, self._GPU_CASE.replace("Smoke", "Written"))
+            manifest_path = root / "docs/reference/renderer_release_gate_manifest.json"
+            _write(manifest_path, json.dumps(manifest))
+            self.assertEqual(len(self._drift(root, manifest)), 1)
+            self.assertEqual(checker.main(["--manifest", str(manifest_path), "--write-requires-gpu-rows"]), 0)
+            self.assertEqual(self._drift(root, manifest), [])
+            self.assertIn("] Written\t", (root / ROWS_FILE).read_text(encoding="utf-8"))
 
     def test_changed_tag_moves_the_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _base_manifest(root)
-            _, digest = self._snapshot_of(root, self._GPU_CASE)
-            _, retagged = self._snapshot_of(root, self._GPU_CASE.replace("[HazardRepro]", "[HazardRepro][SceneTree]"))
-            self.assertNotEqual(digest, retagged)
+            rows = self._snapshot_of(root, self._GPU_CASE)
+            retagged = self._snapshot_of(root, self._GPU_CASE.replace("[HazardRepro]", "[HazardRepro][SceneTree]"))
+            self.assertNotEqual(rows, retagged)
 
     def test_reformatting_or_recommenting_a_body_keeps_the_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _base_manifest(root)
-            _, digest = self._snapshot_of(root, self._GPU_CASE)
+            rows = self._snapshot_of(root, self._GPU_CASE)
             reformatted = self._GPU_CASE.replace("// the device", "/* another comment */").replace("    ", "\t\t")
-            _, same = self._snapshot_of(root, reformatted)
-            self.assertEqual(digest, same)
-            _, changed = self._snapshot_of(root, self._GPU_CASE.replace("rd != nullptr", "rd == nullptr"))
-            self.assertNotEqual(digest, changed)
+            self.assertEqual(rows, self._snapshot_of(root, reformatted))
+            self.assertNotEqual(rows, self._snapshot_of(root, self._GPU_CASE.replace("rd != nullptr", "rd == nullptr")))
 
     def test_snapshot_without_the_current_row_format_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -412,9 +472,8 @@ class RendererReleaseGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             manifest = _base_manifest(root)
-            count, digest = self._snapshot_of(root, 'TEST_CASE("[GaussianSplatting][RequiresGPU][HazardRepro] Smoke") {\n')
-            manifest["requires_gpu_test_snapshot"]["test_count"] = count
-            manifest["requires_gpu_test_snapshot"]["sha256"] = digest
+            self._snapshot_of(root, 'TEST_CASE("[GaussianSplatting][RequiresGPU][HazardRepro] Smoke") {\n')
+            _record_rows(root)
             failures = checker.validate_contract(root, manifest)
             self.assertTrue(any("cannot be delimited" in item for item in failures), failures)
 
@@ -3664,7 +3723,7 @@ class OpenWorldProofContentValidationTests(unittest.TestCase):
         self.assertIn("open_world_proof", validators)
         self.assertEqual(
             validators["open_world_proof"]["kind"],
-            "open_world_corridor_proof_lane_report",
+            "open_world_hlod_flythrough_proof",
         )
         self.assertIn(
             "open_world_proof",
@@ -3940,10 +3999,10 @@ class OpenWorldProofContentValidationTests(unittest.TestCase):
                 any(word in str(key).lower() for word in provenance_words),
                 f"content validator key {key!r} mixes provenance into the behaviour axis",
             )
-        for field in validator.get("minimum_values", {}):
+        for field in (*validator["minimum_values"], *validator["maximum_values"], *validator["required_proven"]):
             self.assertFalse(
                 any(word in str(field).lower() for word in provenance_words),
-                f"minimum_values field {field!r} mixes provenance into the behaviour axis",
+                f"limit field {field!r} mixes provenance into the behaviour axis",
             )
 
     def test_unknown_validator_kind_fails_closed(self) -> None:
@@ -4043,6 +4102,97 @@ class OpenWorldProofContentValidationTests(unittest.TestCase):
         self.addCleanup(self._tmpdir.cleanup)
 
 
+class OpenWorldHlodProofTests(unittest.TestCase):
+    """The shipped manifest's limits against the captured proof of run 51450846529 (decision N12).
+
+    The file is `open_world_proof.py`'s output for that run's artifact, not hand-written."""
+
+    PROOF = ROOT / "tests" / "ci" / "fixtures" / "open_world_proof_hlod.json"
+    REL = "artifacts/open_world_proof.json"
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        manifest = checker._load_json(ROOT / "docs/reference/renderer_release_gate_manifest.json")
+        self.validator = manifest["artifact_requirements"]["content_validators"]["open_world_proof"]
+        self.document = json.loads(self.PROOF.read_text(encoding="utf-8"))
+        self.commit = self.document["binary_commit"]
+
+    def failures(self) -> list[str]:
+        _write(self.root / self.REL, json.dumps(self.document))
+        return checker._validate_candidate_artifact_content(
+            self.root, "open_world_proof", {"path": self.REL, "godot_binary_commit": self.commit}, self.validator
+        )
+
+    def test_the_captured_run_is_accepted(self) -> None:
+        self.assertEqual(self.failures(), [])
+
+    def test_limits_are_never_below_the_chunk_proofs(self) -> None:
+        minimums, maximums = self.validator["minimum_values"], self.validator["maximum_values"]
+        for field, chunk_floor in (("total_splats", 5000000), ("nodes_loaded", 2), ("nodes_evicted", 1), ("moving_frames", 1)):
+            self.assertGreaterEqual(minimums[field], chunk_floor, field)
+        self.assertLessEqual(maximums["cold_start_s"], 3.5)  # first_visible_ms <= 3500
+        for field in ("moving_frames_without_world", "moving_frames_drawing_unloaded_nodes", "checkpoints_not_complete",
+                      "overlap_drops_at_checkpoints", "exit_code"):
+            self.assertEqual(maximums[field], 0, field)
+        self.assertLessEqual(maximums["vram_share_of_limit"], 1.0)
+        self.assertEqual(set(self.validator["required_proven"]), set(self.document["proven"]))
+        self.assertEqual(set(minimums) | set(maximums), set(self.document["measured"]))
+
+    def test_streaming_that_did_not_happen_is_refused(self) -> None:
+        for field in ("nodes_loaded", "nodes_evicted", "total_splats"):
+            self.setUp()
+            self.document["measured"][field] = 0
+            self.assertTrue(any(f"measured.{field} is 0, below" in f for f in self.failures()), field)
+
+    def test_every_limit_and_every_flag_is_checked(self) -> None:
+        for field, limit in self.validator["minimum_values"].items():
+            self.setUp()
+            self.document["measured"][field] = limit - 1
+            self.assertEqual(len(self.failures()), 1, field)
+        for field, limit in self.validator["maximum_values"].items():
+            self.setUp()
+            self.document["measured"][field] = limit + 1
+            self.assertEqual(len(self.failures()), 1, field)
+        for flag in self.validator["required_proven"]:
+            for bad in (False, None, 1, "true"):
+                self.setUp()
+                self.document["proven"][flag] = bad
+                self.assertEqual(len(self.failures()), 1, (flag, bad))
+
+    def test_an_unmeasured_value_is_refused(self) -> None:
+        for field in list(self.document["measured"]):
+            for bad in (None, True, "0", float("nan"), float("inf")):
+                self.setUp()
+                self.document["measured"][field] = bad
+                self.assertTrue(any("it was not measured" in f for f in self.failures()), (field, bad))
+            self.setUp()
+            del self.document["measured"][field]
+            self.assertTrue(any("it was not measured" in f for f in self.failures()), field)
+
+    def test_another_binary_or_another_file_is_refused(self) -> None:
+        self.commit = "0" * 40
+        self.assertTrue(any("measured with a binary of" in f for f in self.failures()))
+        self.document["binary_commit"] = None
+        self.assertTrue(any("does not name the commit" in f for f in self.failures()))
+        self.document = _honest_corridor_proof_report()
+        self.assertTrue(any("has schema None" in f for f in self.failures()))
+
+    def test_a_missing_or_non_finite_limit_does_not_disable_its_check(self) -> None:
+        for key in ("required_proven", "minimum_values", "maximum_values"):
+            for bad in (None, [], {}):
+                self.setUp()
+                self.validator[key] = bad
+                self.assertTrue(any(key in f and "silently disable" in f for f in self.failures()), (key, bad))
+        self.setUp()
+        self.validator["maximum_values"]["cold_start_s"] = float("nan")
+        self.assertTrue(any("not a finite number" in f for f in self.failures()))
+        manifest = {"artifact_requirements": {"required_groups": ["open_world_proof"],
+                                              "content_validators": {"open_world_proof": self.validator}}}
+        self.assertTrue(any("maximum_values.cold_start_s" in f for f in checker._validate_content_validation_coverage(manifest)))
+
+
 class CandidateStreamingEvidenceSemanticsTests(unittest.TestCase):
     """Codex review on #1046: the candidate gate must read what streaming evidence SAYS.
 
@@ -4053,8 +4203,8 @@ class CandidateStreamingEvidenceSemanticsTests(unittest.TestCase):
 
     # The only lane with a harness proof contract; evidence_role proof_corridor_return_*.
     PROOF_LANE = "open_world_corridor_proof"
-    # Candidate-required, evidence_role proof_support_*, and NO proof contract.
-    UNCONTRACTED_PROOF_LANE = "streaming_corridor"
+    # evidence_role proof_support_*, and NO proof contract.
+    UNCONTRACTED_PROOF_LANE = "long_soak"
     PLAIN_LANE = "static_baseline"  # evidence_role low_noise_smoke_reference
 
     @staticmethod
@@ -4170,6 +4320,20 @@ class CandidateStreamingEvidenceSemanticsTests(unittest.TestCase):
             checker._lane_declares_proof_evidence_by_policy(self.UNCONTRACTED_PROOF_LANE)[0], True
         )
         self.assertEqual(checker._lane_declares_proof_evidence_by_policy(self.PLAIN_LANE)[0], False)
+
+    def test_the_streaming_proof_is_the_fly_through_and_no_benchmark_lane(self) -> None:
+        """Decision N12: no required lane claims streaming proof, and the artifact that does is required and judged."""
+        manifest = json.loads((ROOT / "docs/reference/renderer_release_gate_manifest.json").read_text(encoding="utf-8"))
+        lanes = manifest["benchmark_acceptance"]["candidate_required_lanes"]
+        self.assertIn("streaming_corridor", lanes)
+        self.assertIn("city_flyover", lanes)
+        self.assertEqual({lane: checker._lane_declares_proof_evidence_by_policy(lane)[0] for lane in lanes},
+                         {lane: False for lane in lanes})
+        artifacts = manifest["artifact_requirements"]
+        self.assertIn("open_world_proof", artifacts["required_groups"])
+        proof = artifacts["content_validators"]["open_world_proof"]
+        self.assertEqual(proof["kind"], "open_world_hlod_flythrough_proof")
+        self.assertGreaterEqual(proof["minimum_values"]["nodes_evicted"], 1000)
 
     def test_measured_streaming_evidence_is_accepted(self) -> None:
         self.assertEqual(self._failures(self.PROOF_LANE, self._measured_row()), [])

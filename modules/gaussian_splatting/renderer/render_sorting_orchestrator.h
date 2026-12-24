@@ -60,6 +60,7 @@ public:
 	// Test-only: drop the cached (raw) GPUCuller pointer. See
 	// RenderQualityOrchestrator::test_clear_gpu_culler. (#694)
 	void test_clear_gpu_culler() { gpu_culler = nullptr; }
+	bool test_has_instance_sort_cache() const { return instance_sort_cache.valid; }
 
 private:
 	// Instance sort cache (merged from RenderSortCacheOrchestrator)

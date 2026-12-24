@@ -198,7 +198,7 @@ public:
     void update_instance_lods_for_renderer(const GaussianSplatRenderer *p_renderer, const Vector3 &p_camera_pos,
             const LODConfig &p_lod_config, float p_hysteresis_zone);
     void update_region_overrides(ObjectID p_owner, const Ref<GSRegionOverrideState> &p_state);
-    struct RegionOverrideSource { uint64_t placement; Ref<GSRegionOverrideState> state; };
+    struct RegionOverrideSource { uint64_t placement; LocalVector<RegionOverrideGPU> entries; }; // GSRegionOverrideState::snapshot().
     void collect_region_overrides(const GaussianSplatRenderer *p_renderer, LocalVector<RegionOverrideSource> &r_sources) const;
     void build_instance_buffer(LocalVector<InstanceDataGPU> &out) const;
 	// Builds the per-instance GPU rows. When r_submission_asset_ids is non-null it is
@@ -447,6 +447,17 @@ public:
     // Test-only: the next world submission that reaches the renderer ends with this error, as if the renderer had returned it.
     void test_fail_next_world_submission(Error p_error) { test_next_submission_error = p_error; }
     Error test_next_submission_error = OK;
+#ifdef TESTS_ENABLED
+    // The drawn state without a render thread: publish the world of a scenario, and build what the renderer would from it.
+    // Returns how many object records were ever copied into it.
+    void test_publish_drawn_world(const RID &p_scenario);
+    bool test_get_drawn_world(const RID &p_scenario, WorldSubmission *r_submission) const; // The world as the render thread has it.
+    Ref<GaussianData> test_get_drawn_asset(const RID &p_scenario, uint64_t p_asset_id) const;
+    void test_collect_live_regions(const RID &p_scenario, LocalVector<RegionOverrideGPU> &r_regions) const; // Of all objects, in the order of the store.
+    uint32_t test_changes_noted(const RID &p_scenario) const; // By the store of the objects, for the next publication.
+    uint64_t test_build_drawn_rows(const RID &p_scenario, LocalVector<InstanceDataGPU> &r_rows, LocalVector<InstanceGradingGPU> &r_grading,
+            LocalVector<uint64_t> &r_keys, LocalVector<SphereEffectorSelection> &r_effectors, LocalVector<RegionOverrideGPU> &r_regions);
+#endif
     // Test/diagnostics-only: number of distinct asset records retained in the
     // SharedWorld bound to the given scenario (0 if no world exists).
     uint32_t test_asset_record_count_for_scenario(const RID &p_scenario) const;
@@ -489,6 +500,18 @@ public:
     static GaussianSplatWorldSubmissionContract test_build_world_contract(const WorldSubmission &p_submission,
             int p_renderer_max_splats);
 #endif
+    // The main thread calls this before it writes into a renderer itself: the contract of a world, and the settings of a node
+    // (LOD, painterly, debug). With a separate render thread it waits until the frame before is drawn, so the change belongs
+    // to the next one, whole. It costs nothing the second time in a frame, and nothing without such a thread. Not for what changes
+    // in every frame: that goes through the director's stores, or the two threads would take turns.
+    static void rest_render_thread();
+    // To be called after a connection to RenderingServer.frame_pre_draw whose receiver writes into the director. Receivers are
+    // called in the order in which they connected, and the publication of the drawn state has to be the last. It also moves
+    // itself to the end after every frame, and at the end of every SceneTree::process(), after _process(), timers and tweens.
+    // So `await RenderingServer.frame_pre_draw` in a script is in time, too, in a loop or in _process(). Only a script that
+    // connects later than that, in a receiver of the signal itself, is late, in its first frame.
+    static void keep_publication_last();
+    static void on_scene_processed(); // SceneTree::add_idle_callback().
     bool get_world_submission(ObjectID p_owner_id, WorldSubmission *r_submission = nullptr) const;
     bool get_world_submission_for_scenario(const RID &p_scenario, WorldSubmission *r_submission) const;
     // The HLOD route's world: an active world submission owned by `p_owner` (ADR one-route-many-producers, PR1b). Node
@@ -526,6 +549,20 @@ public:
     // (row generation): the bundle, its snapshot and the cut history stay. False, with nothing changed, when no
     // submission of p_owner_id is active or the transform is not one the route can place (the node resubmits then).
     bool update_world_submission_transform(ObjectID p_owner_id, const Transform3D &p_transform);
+    // A setting of the world node changed (#1817). Wind and effectors change row 0, the rest are plain values of the renderer:
+    // the world stays installed and nothing is rebuilt, so a world can be faded in every frame. With a separate render thread
+    // the renderer gets them when the next frame's state is published, while that thread rests anyway: the caller never waits.
+    // Only the values that changed are written: what a script set on the renderer itself stays. lod_enabled and max_splats keep
+    // what the memory budget admitted, whatever p_settings says: they need a new submission, and the node asks for one when they
+    // change. A refused value so keeps no other setting from the picture. False when no submission of p_owner_id is active.
+    struct WorldSettings {
+        Dictionary renderer_overrides; // WorldSubmission::desired_renderer_overrides.
+        float hlod_tau_px = 0.0f;
+        float wind_intensity = 1.0f;
+        uint32_t wind_mode = INSTANCE_WIND_SEMANTIC_INHERIT;
+        bool scene_effectors_enabled = false;
+    };
+    bool update_world_submission_settings(ObjectID p_owner_id, const WorldSettings &p_settings);
     // p_empty_world_row (the P0-absent mode, ADR one-route section 12.7, PR-1): row 0 is an empty identity row (asset 0,
     // no wind, no effectors) whatever the world submission is, and the rows exist without any world submission. The
     // bundle draws no world record against it; it only keeps WORLD_ROW == 0.
@@ -705,6 +742,30 @@ private:
     };
 
     WorldRegistry world_registry;
+
+    // What the render thread reads while it draws (#1811). With a separate render thread the scripts and the physics of the
+    // next frame run at the same time, and world_registry already holds the state of that frame. Everything a *_for_renderer()
+    // method answers comes from ONE of the two, chosen in _find_world_for_renderer(): this one on the render thread, the
+    // registry on the main thread. Without a render thread nothing is copied and this is empty. Protected by world_mutex.
+    //
+    // It changes in one place only, _publish_drawn_state(): in frame_pre_draw, as the last receiver, after
+    // RenderingServer::sync(). The render thread rests from there on until draw() has queued the frame, because only the main
+    // thread can queue one (RenderingServerDefault::draw). That also holds for force_draw() and the editor's previews, which
+    // do not sync before they draw. The transforms of meshes are in the RenderingServer's queue at that moment, so both show
+    // the same instant.
+    WorldRegistry drawn_worlds;
+    uint64_t drawn_region_changes = 0; // GSRegionOverrideState::changes() of its regions.
+    gs_world_frame::PreciseCoord drawn_origin; // Protected by world_origin_mutex, with its revision.
+    uint64_t drawn_origin_revision = 0;
+    bool drawn_origin_valid = false;
+    void _publish_drawn_state();
+    static void _publish_world(SharedWorld &p_world, SharedWorld &r_drawn, const GaussianSplatRenderer *p_renderer, bool p_regions_changed);
+#ifdef TESTS_ENABLED
+    static void _verify_drawn_state(const SharedWorld &p_world, const SharedWorld &p_drawn);
+#endif
+    static InstanceGradingGPU _grading_of(const SharedWorld *p_world, const InstanceRecord *p_record, const Ref<ColorGradingResource> &p_renderer_default);
+    void _connect_publish_last(); // Nodes write in frame_pre_draw, too: the publication has to come after them.
+    static bool _is_drawing_thread(); // A render thread of its own, not the main thread that also draws.
     // Splat indices of intersect_ray(), built on first use. Main thread only, so not under world_mutex.
     GaussianSplatRayIndexCache *ray_index_cache = nullptr;
     // World leaves for intersect_ray(), alive as long as the director. Has its own lock, taken after world_mutex.

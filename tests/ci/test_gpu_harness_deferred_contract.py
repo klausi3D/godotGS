@@ -676,12 +676,15 @@ class GpuHarnessDeferredContractTests(unittest.TestCase):
         )
 
     def test_coverage_snapshot_is_accurate(self):
-        """The recorded partition must equal reality: running + waived + backlog == corpus."""
+        """The recorded partition must equal reality: running + waived + backlog == corpus.
+
+        V2 (2026-12-24): the corpus itself is recorded case by case in the release gate's rows file, so the snapshot no
+        longer repeats its size or the running count (two numbers every PR with a GPU case changed); both are derived
+        here, and a case that leaves every batch still fails the partition below.
+        """
         backlog = self.manifest.get("unbatched_requires_gpu_backlog", {})
         snapshot = backlog.get("coverage_snapshot", {})
         actual = {
-            "requires_gpu_total": len(self.tests),
-            "running_in_a_named_batch": len(self.runs),
             "deferred_with_waiver": len(self.waiver_names),
             "unbatched_backlog": len(backlog.get("test_names", [])),
         }
@@ -691,11 +694,14 @@ class GpuHarnessDeferredContractTests(unittest.TestCase):
             "unbatched_requires_gpu_backlog.coverage_snapshot has drifted from reality",
         )
         self.assertEqual(
-            actual["running_in_a_named_batch"]
-            + actual["deferred_with_waiver"]
-            + actual["unbatched_backlog"],
-            actual["requires_gpu_total"],
+            len(self.runs) + actual["deferred_with_waiver"] + actual["unbatched_backlog"],
+            len(self.tests),
             "every [RequiresGPU] test must be exactly one of: running, waived, backlogged",
+        )
+        self.assertEqual(
+            sorted(set(self.runs) | set(self.waiver_names) | set(backlog.get("test_names", []))),
+            sorted({t["name"] for t in self.tests}),
+            "every [RequiresGPU] test must be running, waived or backlogged, and nothing else may be listed",
         )
 
     def test_every_exclude_resolves_to_exactly_one_case(self):

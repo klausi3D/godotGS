@@ -430,6 +430,7 @@ void GaussianSplatNode3D::_notification_enter_tree() {
     if (RenderingServer *rs = manager ? nullptr : RS::get_singleton()) {
         const Callable callback = callable_mp(this, &GaussianSplatNode3D::_on_frame_pre_draw_without_manager);
         if (!rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->connect(SNAME("frame_pre_draw"), callback); }
+        GaussianSplatSceneDirector::keep_publication_last();
     }
     if (manager) {
         set_update_mode(update_mode);
@@ -2616,7 +2617,7 @@ void GaussianSplatNode3D::_ensure_gaussian_base() {
 	// the HLOD shadow refresh, which holds only the slot (#1548).
 	storage->gaussian_set_aabb(gaussian_base, local_aabb);
 	storage->gaussian_set_world_aabb(gaussian_base, world_aabb);
-	storage->gaussian_set_casts_shadow(gaussian_base, cast_shadow);
+	slot_shadow.init(gaussian_base, cast_shadow);
 	_set_instance_base(gaussian_base);
 }
 
@@ -2669,7 +2670,7 @@ void GaussianSplatNode3D::_sync_gaussian_storage() {
 	// the HLOD shadow refresh, which holds only the slot (#1548).
 	storage->gaussian_set_aabb(gaussian_base, local_aabb);
 	storage->gaussian_set_world_aabb(gaussian_base, world_aabb);
-	storage->gaussian_set_casts_shadow(gaussian_base, cast_shadow);
+	slot_shadow.set(gaussian_base, cast_shadow);
 }
 
 Viewport *GaussianSplatNode3D::_find_editor_scene_viewport() const {

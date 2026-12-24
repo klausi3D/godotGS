@@ -30,6 +30,7 @@
       "gd_tests": [
         "Interactive State",
         "GPU Streaming Stress",
+        "HLOD Streaming Stress",
         "Engine Capability Sanity",
         "Scene Effector Runtime Controls",
         "World Streaming Gate",
@@ -70,6 +71,7 @@
       "cpp_tests": [],
       "gd_tests": [
         "GPU Streaming Stress",
+        "HLOD Streaming Stress",
         "World Streaming Gate",
         "Streaming Residency API",
         "Resident HLOD Main View",
@@ -107,6 +109,7 @@
       "cpp_tests": [],
       "gd_tests": [
         "GPU Streaming Stress",
+        "HLOD Streaming Stress",
         "World Streaming Gate",
         "Streaming Residency API"
       ],

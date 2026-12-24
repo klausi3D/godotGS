@@ -214,10 +214,11 @@ jobs:
           # embree's isa.h select avx2:: symbols whose SIMD8 sources the raycast
           # module does not build -> undefined reference at link. Same pin on
           # the template and fast-math jobs below.
+          tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
           if [[ "${{ needs.release_metadata.outputs.channel }}" == "stable" ]]; then
-            scons platform=linuxbsd target=editor gs_avx2=no ccflags="-march=x86-64" cache_path=.scons_cache cache_limit=10 -j"$(nproc)"
+            scons cppdefines="GS_THIRDPARTY_TREE=$tree" platform=linuxbsd target=editor gs_avx2=no ccflags="-march=x86-64" cache_path=.scons_cache cache_limit=10 -j"$(nproc)"
           else
-            scons platform=linuxbsd target=editor dev_build=yes tests=yes gs_avx2=no ccflags="-march=x86-64" cache_path=.scons_cache cache_limit=10 -j"$(nproc)"
+            scons cppdefines="GS_THIRDPARTY_TREE=$tree" platform=linuxbsd target=editor dev_build=yes tests=yes gs_avx2=no ccflags="-march=x86-64" cache_path=.scons_cache cache_limit=10 -j"$(nproc)"
           fi
 
       - name: Resolve built binary
@@ -349,7 +350,8 @@ jobs:
           # No `dev_build` and no `tests` here, on any channel. The editor jobs
           # set dev_build=yes on non-stable channels; copying that would publish
           # an -O0 template that nobody can ship a game with.
-          scons platform=linuxbsd target=template_release arch=x86_64 gs_native_arch=no \
+          tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
+          scons cppdefines="GS_THIRDPARTY_TREE=$tree" platform=linuxbsd target=template_release arch=x86_64 gs_native_arch=no \
             ccflags="-march=x86-64" cache_path=.scons_cache_template cache_limit=10 -j"$(nproc)"
 
       - name: Resolve export template binary
@@ -483,7 +485,8 @@ jobs:
           # It is pinned so the finite-math guard exercises the same ISA as the
           # artifacts we publish; a guard that compiles a different instruction
           # set than the shipping build is not evidence about the shipping build.
-          scons platform=linuxbsd target=editor tests=yes optimize=speed \
+          tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
+          scons cppdefines="GS_THIRDPARTY_TREE=$tree" platform=linuxbsd target=editor tests=yes optimize=speed \
             gs_native_arch=no gs_avx2=no ccflags="-march=x86-64" cache_path=.scons_cache cache_limit=10 -j"$(nproc)"
 
       - name: Resolve built binary
@@ -615,6 +618,8 @@ jobs:
           #
           # Own cache: C:/godotgs-scons-cache holds those lanes' dev objects
           # (cache_limit=50). Optimized objects written into it would evict them.
+          $tree = git rev-parse HEAD:thirdparty  # README, "Object caches"
+          if ($LASTEXITCODE -ne 0 -or -not $tree) { throw "git rev-parse HEAD:thirdparty failed" }
           $args = @(
             "platform=windows",
             "target=editor",
@@ -623,6 +628,7 @@ jobs:
             # gs_avx2=no pinned on every published artifact -- see #671 and the
             # comment on the Linux editor build above.
             "gs_avx2=no",
+            "cppdefines=GS_THIRDPARTY_TREE=$tree",
             "cache_path=C:/godotgs-scons-cache-editor-release",
             "cache_limit=10",
             "-j12"
@@ -834,6 +840,8 @@ jobs:
           # must ship optimized. `cache_path` is deliberately distinct from the
           # editor job's C:/godotgs-scons-cache so template and editor objects
           # do not thrash a shared cache.
+          $tree = git rev-parse HEAD:thirdparty  # README, "Object caches"
+          if ($LASTEXITCODE -ne 0 -or -not $tree) { throw "git rev-parse HEAD:thirdparty failed" }
           $args = @(
             "platform=windows",
             "target=template_release",
@@ -847,6 +855,7 @@ jobs:
             # The pin stops a future `auto` from silently raising the CPU floor of
             # a template a user ships in their game.
             "gs_avx2=no",
+            "cppdefines=GS_THIRDPARTY_TREE=$tree",
             "cache_path=C:/godotgs-scons-cache-template",
             "cache_limit=50",
             "-j12"
@@ -1034,12 +1043,14 @@ jobs:
 
       - name: Download Linux editor built by this run
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        timeout-minutes: 10
         with:
           name: godotgs-linux-${{ needs.release_metadata.outputs.channel }}-${{ github.run_number }}
           path: smoke-input/editor
 
       - name: Download Linux export template built by this run
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        timeout-minutes: 10
         with:
           name: godotgs-export-template-linux-${{ needs.release_metadata.outputs.channel }}-${{ github.run_number }}
           path: smoke-input/template

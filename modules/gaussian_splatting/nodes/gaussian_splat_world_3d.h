@@ -10,6 +10,7 @@
 #include "../core/gs_low_pass_compensation.h"
 #include "../lod/hlod_resident_auto_tree.h"
 #include "../lod/hlod_world_route_check.h"
+#include "gaussian_splat_render_instance.h"
 
 // #862: the coalescing latch below is armed from whichever thread emitted
 // `changed` and cleared from the main thread, so it must be atomic.
@@ -33,6 +34,7 @@ private:
     RID render_instance;
     real_t deformation_visibility_margin = -1.0;
     RID gaussian_base;
+    GaussianSplatSlotShadow slot_shadow;
 
     // Scenario RID cached at the moment we first resolve a valid World3D
     // (in _ensure_renderer / _apply_world_internal). NOTIFICATION_PREDELETE
@@ -167,6 +169,11 @@ private:
     // scenario arbitration -- only whether the "already registered" precondition
     // held. Callers that must not act on an unregistered node key off this.
     bool _resubmit_world_submission_if_registered();
+    void _settings_changed(); // For every setter whose value needs no new submission.
+    // What the last submission asked the memory budget to admit, also when it was refused. A setting submits the world again only
+    // when these changed (a tier preset lowers max_splats): so a new preset is asked for once, and a refused value not again.
+    bool asked_lod_enabled = true;
+    int64_t asked_max_splats = 0;
     void _apply_world_internal();
     // Why a paged world draws nothing here: the HLOD route cannot take it, and it does not fit into memory. Empty when it draws.
     String _paged_memory_problem() const;

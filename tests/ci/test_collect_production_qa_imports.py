@@ -71,7 +71,7 @@ class CollectorQAImports(unittest.TestCase):
                 'if "%~1"=="" goto unknown\n'
                 'if "%~1"=="--script" if "%~2"=="tests/runtime/test_interactive_state.gd" goto runtime\n'
                 'if "%~1"=="--script" if "%~2"=="tests/runtime/test_engine_capabilities.gd" goto runtime\n'
-                'if "%~1"=="--script" if "%~2"=="tests/runtime/test_gpu_streaming_stress.gd" goto runtime\n'
+                'if "%~1"=="--script" if "%~2"=="tests/runtime/test_hlod_streaming_stress.gd" goto runtime\n'
                 'if "%~1"=="--script" if "%~2"=="tests/runtime/test_world_streaming_gate.gd" goto runtime\n'
 
                 'if "%~1"=="--qa-output" goto qa\n'
@@ -185,7 +185,7 @@ class CollectorQAImports(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual([r["name"] for r in summary["results"][:4]],
                          ["runtime_interactive_state", "runtime_engine_capabilities",
-                          "runtime_gpu_streaming_stress", "runtime_world_streaming_gate"])
+                          "runtime_hlod_streaming_stress", "runtime_world_streaming_gate"])
         qa = next(r for r in summary["results"] if r["name"] == "qa_runner")
         self.assertIn("qa_" + GUID, qa["log_path"])
         self.assertIn("qa_" + GUID, markdown)
