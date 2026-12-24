@@ -310,6 +310,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Baking a world whose PLY side data has regions or wind, but no islands, no longer reserves 512 bytes per splat for the holes
   that islands leave. Such worlds were refused from about 8 million splats on.
 - `GaussianData.get_aabb()` could read splats that another thread was replacing.
+- An intact world could be refused as damaged (`v4_reopen_stored_body_digest`) when a coordinate of a splat was exactly -0.0 and
+  the package was built out of core without GSQ. The import then kept the old format, which is not drawn next to splat objects.
 - **The `overlap_sort_*` render stats describe the overlap sort**. They could describe the depth pre-sort (32-bit
   keys) instead, and stayed stale in frames without the pre-sort. They now come from the tile renderer's overlap sorter first.
 - The HLOD cut honours `max_render_distance`: its far plane moves in to the limit along the view direction, so nodes entirely beyond it are no longer selected, streamed, charged to the overlap budget and drawn. Orthographic views and shadow views have no limit; nodes cross the limit whole, without a fade, so a coarse node that reaches inside the limit is drawn completely. The depth pass no longer also culls the world's splats by distance; that second limit divided by `lod_bias` and also cut orthographic views. Placed objects in the same view keep their per-splat distance limit.

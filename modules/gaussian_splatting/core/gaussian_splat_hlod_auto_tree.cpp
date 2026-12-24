@@ -1575,6 +1575,11 @@ Error run_build(const String &p_input_path, const String &p_output_path, const O
 		return writer_failure(writer.get_report(), error, r_reason);
 	}
 	scratch_report(prepared, r_report);
+#ifdef TESTS_ENABLED
+	if (GaussianSplatHlodAutoTree::staged_world_hook_for_test) {
+		GaussianSplatHlodAutoTree::staged_world_hook_for_test(staged_world);
+	}
+#endif
 	Ref<GaussianSplatHlodPagedSource> reopened;
 	reopened.instantiate();
 	GaussianSplatHlodTree reopened_tree;
@@ -1607,6 +1612,13 @@ Error run_build(const String &p_input_path, const String &p_output_path, const O
 			info.sh_degree != spec.sh_degree || info.is_2d != spec.is_2d || !header_bounds_match ||
 			std::memcmp(reopened_tree.origin, spec.origin, sizeof(spec.origin)) != 0) {
 		return refuse(r_reason, "v4_reopen_identity", ERR_FILE_CORRUPT);
+	}
+	Ref<FileAccess> stored_file; // codec none, see the last check of a node
+	if (!gsq) {
+		stored_file = FileAccess::open(staged_world, FileAccess::READ);
+		if (stored_file.is_null()) {
+			return refuse(r_reason, "v4_reopen_read", ERR_FILE_CANT_OPEN);
+		}
 	}
 	Array manifest_nodes;
 	manifest_nodes.resize(spec.node_count);
@@ -1658,18 +1670,24 @@ Error run_build(const String &p_input_path, const String &p_output_path, const O
 		entry["stored_sha256"] = String::hex_encode_buffer(record.digest, 32);
 		manifest_nodes[i] = entry;
 		if (!gsq) {
-			// Codec none additionally audits the raw node-relative spill bytes.
-			// GSQ's legacy output_body_digest describes decoded absolute scratch
-			// converted to relative positions, not the separately encoded output.
-			// read_node_payload verified its stored record SHA; above we compared
-			// canonical output against the independently encoded original bake.
-			if (record.is_leaf) {
-				Gaussian *g = gaussians.ptrw();
-				for (uint32_t j = 0; j < spill.splat_count; ++j) {
-					for (uint32_t axis = 0; axis < 3; ++axis) {
-						g[j].position[axis] = float(double(g[j].position[axis]) - record.cell_center[axis]);
-					}
-				}
+			// Codec none additionally compares the bytes of the body in the file with
+			// the ones that were written. GSQ's legacy output_body_digest describes
+			// decoded absolute scratch converted to relative positions, not the
+			// separately encoded output; above we compared canonical output against
+			// the independently encoded original bake.
+			// The bytes are read, not computed from the positions above: a leaf
+			// stores r = float(x - c) and reads back a = float(r + c), and float(a - c)
+			// is not always r. A splat at -0.0 beside a centre at 0 comes back as 0,
+			// and a rounding step at a power of two does the same (#1432).
+			const uint64_t gaussian_bytes = uint64_t(spill.splat_count) * sizeof(Gaussian);
+			const uint64_t sh_bytes = uint64_t(spill.splat_count) * spec.sh_high_order * sizeof(Vector3);
+			if (record.stored_bytes != gs_world_paged::kPayloadRecordHeaderBytes + gaussian_bytes + sh_bytes) {
+				return refuse(r_reason, "v4_reopen_stored_body_size", ERR_FILE_CORRUPT);
+			}
+			stored_file->seek(record.offset + gs_world_paged::kPayloadRecordHeaderBytes);
+			if (stored_file->get_buffer(reinterpret_cast<uint8_t *>(gaussians.ptrw()), gaussian_bytes) != gaussian_bytes ||
+					(sh_bytes && stored_file->get_buffer(reinterpret_cast<uint8_t *>(sh.ptrw()), sh_bytes) != sh_bytes)) {
+				return refuse(r_reason, "v4_reopen_read", ERR_FILE_CANT_READ);
 			}
 			hash_payload(gaussians.ptr(), sh.ptr(), spill.splat_count, spec.sh_high_order, digest);
 			if (std::memcmp(digest, spill.output_body_digest, 32) != 0) {
@@ -1678,6 +1696,7 @@ Error run_build(const String &p_input_path, const String &p_output_path, const O
 		}
 		r_report["nodes_verified"] = i + 1;
 	}
+	stored_file.unref(); // The staged file is renamed below.
 	document["schema"] = "godotgs-auto-tree-manifest/1";
 	if (gsq) {
 		// Record the REOPENED header, not the pre-inflation spec. Integer IEEE754

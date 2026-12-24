@@ -347,6 +347,68 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder reserves the memo
 	TestHlodD2AutoTree::remove_tree(islands);
 }
 
+// A leaf stores positions relative to the centre of its cell. A world around the origin has a leaf whose centre is 0, and there a
+// splat at -0.0 is stored as -0.0 and read back as 0. That is no damage.
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder accepts a splat at minus zero in an exact package, and finds a changed byte that only it can see") {
+	Dir dir;
+	OPTION_NEED(dir.make());
+	uint32_t count = 5000;
+	bool changed = false;
+	SUBCASE("one leaf") {}
+	SUBCASE("many leaves") { count = 60000; }
+	SUBCASE("a stored zero that got another sign, with every checksum of the file made right again") { changed = true; }
+	Splats splats = make_splats(count, true);
+	for (Gaussian &g : splats.gaussians) { g.position.y -= 1.5f; } // The world lies around the origin.
+	splats.gaussians[7].position = changed ? Vector3(0.0f, 0.0f, 0.0f) : Vector3(-0.0f, -0.0f, -0.0f);
+	OPTION_NEED(write_plain(splats, dir.input, false, regions_only()));
+	if (changed) {
+		GaussianSplatHlodAutoTree::staged_world_hook_for_test = [](const String &p_world) {
+			using namespace gs_world_paged;
+			Vector<uint8_t> file = FileAccess::get_file_as_bytes(p_world);
+			uint8_t *f = file.ptrw();
+			const auto seal = [&](uint64_t p_from, uint64_t p_size, uint64_t p_to) { CryptoCore::sha256(f + p_from, size_t(p_size), f + p_to); };
+			uint64_t index = 0, offset = 0, stored = 0;
+			std::memcpy(&index, f + 112, 8);
+			const uint64_t record = index + kIndexPageHeaderBytes; // one node
+			std::memcpy(&offset, f + record + 128, 8);
+			std::memcpy(&stored, f + record + 136, 8);
+			uint32_t flipped = 0;
+			for (uint64_t at = offset + kPayloadRecordHeaderBytes; at + sizeof(Gaussian) <= offset + stored && flipped == 0; at += sizeof(Gaussian)) {
+				float x = 1.0f;
+				std::memcpy(&x, f + at + offsetof(Gaussian, position), 4);
+				if (x == 0.0f) {
+					f[at + offsetof(Gaussian, position) + 3] ^= 0x80;
+					++flipped;
+				}
+			}
+			CHECK(flipped == 1);
+			seal(offset, stored, record + 192);
+			seal(record, kIndexRecordBytes, index + 32);
+			seal(index + 32, 32, 176);
+			seal(0, kHeaderBytes - 32, kHeaderBytes - 32);
+			TestHlodD2AutoTree::write_bytes(p_world, file);
+		};
+	}
+	const String output = dir.dir.path_join("tree.gsplatworld");
+	const Dictionary report = bound_build(dir.input, output, dir.options(1));
+	GaussianSplatHlodAutoTree::staged_world_hook_for_test = nullptr;
+	if (changed) {
+		CHECK_MESSAGE(String(report.get("reason", "")) == "v4_reopen_stored_body_digest", text(report));
+		CHECK_FALSE(FileAccess::exists(output));
+		return;
+	}
+	CHECK_MESSAGE(int(report.get("error", FAILED)) == OK, text(report));
+	OPTION_NEED(int(report.get("error", FAILED)) == OK);
+	std::vector<Record> stored;
+	GaussianSplatHlodPagedSource::Info info;
+	Dictionary kept;
+	OPTION_NEED(package_records(output, stored, info, kept));
+	CHECK(stored.size() == count);
+	uint32_t at_zero = 0;
+	for (const Record &record : stored) { at_zero += record.position == Vector3() ? 1u : 0u; }
+	CHECK(at_zero == 1);
+}
+
 #undef OPTION_NEED
 
 } // namespace TestHlodTreeBuilderOptions
