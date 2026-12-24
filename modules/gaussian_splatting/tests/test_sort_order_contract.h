@@ -64,16 +64,17 @@ struct RunResult {
 
 // The overlap_sort_* render stats, and the same fields of a sorter's metrics, as one comparable string.
 static String _overlap_sort_stats(const Dictionary &p_stats) {
-	return vformat("key %d radix %d passes %d block %s indirect %s count %d known %s", int64_t(p_stats.get("overlap_sort_key_bits", -1)),
+	return vformat("key %d radix %d passes %d block %s pending %s indirect %s count %d known %s", int64_t(p_stats.get("overlap_sort_key_bits", -1)),
 			int64_t(p_stats.get("overlap_sort_radix_bits", -1)), int64_t(p_stats.get("overlap_sort_pass_count", -1)),
-			String(p_stats.get("overlap_sort_block_path", "absent")), String(p_stats.get("overlap_sort_indirect", "absent")),
+			String(p_stats.get("overlap_sort_block_path", "absent")), String(p_stats.get("overlap_sort_block_probe_pending", "absent")),
+			String(p_stats.get("overlap_sort_indirect", "absent")),
 			int64_t(p_stats.get("overlap_sort_element_count", -1)), String(p_stats.get("overlap_sort_element_count_known", "absent")));
 }
 
 static String _sorter_metrics(const SortingMetrics &p_metrics) {
-	return vformat("key %d radix %d passes %d block %s indirect %s count %d known %s", int64_t(p_metrics.last_key_bits),
+	return vformat("key %d radix %d passes %d block %s pending %s indirect %s count %d known %s", int64_t(p_metrics.last_key_bits),
 			int64_t(p_metrics.last_radix_bits), int64_t(p_metrics.last_pass_count), String(Variant(p_metrics.last_sort_block_path)),
-			String(Variant(p_metrics.last_sort_indirect)), int64_t(p_metrics.last_element_count),
+			String(Variant(p_metrics.last_sort_block_probe_pending)), String(Variant(p_metrics.last_sort_indirect)), int64_t(p_metrics.last_element_count),
 			String(Variant(p_metrics.last_element_count_known)));
 }
 

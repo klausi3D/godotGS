@@ -2641,6 +2641,20 @@ static SortKeyConfig _gs_probe_key_config() {
 	return key_config;
 }
 
+// Review of #1814: a recorded sort clears the block-path flags that RadixSort sets after it, so a sort that does not set them
+// (another sorter, or a path without the block kernels) never reports the previous sort's block path or pending probe.
+TEST_CASE("[GaussianSplatting][GpuSort] Sort metrics: a recorded sort clears the block path and probe pending flags") {
+	SortingMetricsCollector collector;
+	collector.set_last_sort_block_path(true);
+	collector.set_last_sort_block_probe_pending(true);
+	collector.record_sort(16u, 0.1f, true, 64u, 4u, 16u, true, false, true);
+	CHECK_FALSE(collector.get_metrics().last_sort_block_path);
+	CHECK_FALSE(collector.get_metrics().last_sort_block_probe_pending);
+	collector.set_last_sort_block_probe_pending(true);
+	collector.record_async_sort(16u, 0.1f, 64u, 4u, 16u, true, true);
+	CHECK_FALSE(collector.get_metrics().last_sort_block_probe_pending);
+}
+
 TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix block path starts after its asynchronous layout probe answers") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
 	if (!rd) {
@@ -2807,7 +2821,10 @@ TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix layout probe without 
 		CHECK_FALSE(block);
 		CHECK_FALSE(pending);
 	}
-	// A late answer does not reopen the failed entry; a new build on the device keeps the legacy kernels too.
+	// A late answer does not reopen the failed entry: delivered directly (the dropped readback has no second copy), a valid
+	// layout leaves the entry failed, and a new build on the device keeps the legacy kernels too.
+	RadixSort::deliver_block_probe_answer_for_testing(rd, gs_radix_block_sort::kBlockThreads / 32u, 32u);
+	CHECK(RadixSort::get_block_probe_state_for_testing(rd) == 2);
 	_gs_advance_probe_frame(rd);
 	Ref<RadixSort> again;
 	again.instantiate();
