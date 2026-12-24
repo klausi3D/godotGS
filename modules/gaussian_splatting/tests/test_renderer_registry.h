@@ -2,6 +2,9 @@
 
 // core/renderer_registry.h: the lists of live renderers that the performance monitors and the diagnostics walk. A reader gets
 // references to complete renderers only, never to one that is still being constructed or already being destroyed.
+//
+// The first two cases run on one thread. They prove what hold() leaves out and that references go after the mutex is released;
+// they would pass without the lock itself. The third one runs both lists on two threads.
 
 #include "../core/performance_monitors.h"
 #include "../core/renderer_registry.h"
@@ -79,8 +82,7 @@ TEST_CASE("[Gaussian Diagnostics] Renderer registry: a held renderer outlives it
 }
 
 // Both lists of the module with the real classes: one thread creates and frees renderers, another one reads. Without the
-// protection this reads freed memory, which does not fail reliably: a crash here is a finding, a pass is not a proof. The two
-// cases above are the ones that fail without it.
+// protection this reads freed memory, which does not fail reliably: a crash here is a finding, a pass is not a proof.
 TEST_CASE("[Gaussian Diagnostics] Renderer registry: renderers come and go while another thread reads both lists") {
 	GaussianSplattingPerformanceMonitors::create_singleton();
 	GaussianRenderingDiagnostics::ensure_singleton();

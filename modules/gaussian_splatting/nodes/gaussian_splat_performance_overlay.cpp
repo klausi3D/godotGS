@@ -1291,8 +1291,7 @@ void GaussianSplatPerformanceOverlay::_read_renderer_side(ReportInputs &r_in, co
 // Request id first (see gs_overlay_collect_renderer_side).
 static void gs_overlay_collect_preferred_renderer(uint64_t p_request_id, Dictionary p_out) {
 	const GaussianSplattingPerformanceMonitors *monitors = GaussianSplattingPerformanceMonitors::get_singleton();
-	const GaussianSplatRenderer *preferred = monitors ? monitors->get_monitor_source_info().splat_renderer : nullptr;
-	p_out["preferred"] = preferred ? int64_t(uint64_t(preferred->get_instance_id())) : int64_t(0);
+	p_out["preferred"] = monitors ? int64_t(uint64_t(monitors->get_monitor_source_info().splat_renderer)) : int64_t(0);
 	gs_overlay_stats_dispatcher().notify_completed(p_request_id);
 }
 
@@ -1429,8 +1428,8 @@ void GaussianSplatPerformanceOverlay::read_monitors(ReportInputs &r_in, const Ga
 		return;
 	}
 	r_in.tile_monitors_match = info.splat_renderer_count == 1 && info.tile_renderer_count == 1 &&
-			info.splat_renderer == p_target_renderer;
-	r_in.streaming_monitors_match = info.streaming_splat_renderer == p_target_renderer;
+			info.splat_renderer == p_target_renderer->get_instance_id();
+	r_in.streaming_monitors_match = info.streaming_splat_renderer == p_target_renderer->get_instance_id();
 	if (!r_in.tile_monitors_match) {
 		r_in.monitor_mismatch = info.splat_renderer_count > 1
 				? vformat("monitors are ambiguous across %d renderers", info.splat_renderer_count)

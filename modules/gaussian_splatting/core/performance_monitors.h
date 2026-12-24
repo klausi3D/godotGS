@@ -85,8 +85,9 @@ public:
      * unambiguously describe that same target.
      */
     struct MonitorSourceInfo {
-        const GaussianSplatRenderer *splat_renderer = nullptr; // _get_active_splat_renderer(false)
-        const GaussianSplatRenderer *streaming_splat_renderer = nullptr; // _get_active_splat_renderer(true)
+        // Ids, not pointers: nothing holds the renderers once this has returned.
+        ObjectID splat_renderer; // _get_active_splat_renderer(false)
+        ObjectID streaming_splat_renderer; // _get_active_splat_renderer(true)
         int splat_renderer_count = 0;
         int tile_renderer_count = 0;
     };

@@ -50,9 +50,8 @@ void GaussianRenderingDiagnostics::register_renderer(GaussianSplatRenderer *p_re
         return;
     }
     renderers.add(p_renderer);
-    if (cli_diagnostic_requested) {
-        _emit_report_if_ready();
-    }
+    // No report here: this runs in the renderer's constructor, where the scene director may hold its lock, and a report that lets the
+    // last reference to another renderer go would wait for the render thread under it. The next completed frame reports.
 }
 
 void GaussianRenderingDiagnostics::unregister_renderer(GaussianSplatRenderer *p_renderer) {
@@ -144,6 +143,8 @@ void GaussianRenderingDiagnostics::_emit_report() {
     if (LOG_EVERY_FRAMES_VERBOSE == 0 && !cli_diagnostic_requested) {
         return;
     }
+    // While a report on the render thread holds them, the scene director counts one owner more and frees an unused World3D's
+    // renderer only when it looks the next time (_world_renderer_unshared()). Only with --diagnose-gaussian-rendering.
     LocalVector<Ref<GaussianSplatRenderer>> reported;
     if (renderers.hold(reported) < 0) {
         return;

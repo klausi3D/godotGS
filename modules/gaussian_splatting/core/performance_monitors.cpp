@@ -179,8 +179,9 @@ GaussianSplatRenderer *GaussianSplattingPerformanceMonitors::_get_active_splat_r
 GaussianSplattingPerformanceMonitors::MonitorSourceInfo GaussianSplattingPerformanceMonitors::get_monitor_source_info() const {
     const ReadScope scope(this);
     MonitorSourceInfo info;
-    info.splat_renderer = _get_active_splat_renderer(false);
-    info.streaming_splat_renderer = _get_active_splat_renderer(true);
+    const auto id_of = [](const GaussianSplatRenderer *p_renderer) { return p_renderer ? p_renderer->get_instance_id() : ObjectID(); };
+    info.splat_renderer = id_of(_get_active_splat_renderer(false));
+    info.streaming_splat_renderer = id_of(_get_active_splat_renderer(true));
     info.splat_renderer_count = static_cast<int>(view().splat_renderers.size());
     info.tile_renderer_count = static_cast<int>(view().tile_renderers.size());
     return info;
