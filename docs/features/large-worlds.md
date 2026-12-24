@@ -42,7 +42,7 @@ snapshot. No project setting needs to change.
 | A **paged** world (version 4 package) | Takes the HLOD route and reads node payloads from the file on demand, so the world does not have to fit in memory. This is what the editor writes when it imports a `.gsplatworld` (see below). `GaussianSplatWorld.save_hlod_paged()` writes one from a script. |
 | A world in memory **without** a tree | Gets an automatic tree when it is submitted, if it fits a fixed budget (300,000 source splats, 1 GiB of bake memory, 5 s). Over the budget, the world keeps its old route and reports why. Bake larger worlds offline. |
 | A world with an HLOD tree over a **file-backed** payload | Does **not** take the HLOD route. The importer wrote this up to version 7, and still does with **World Format** set to **Streamable Copy** or for a source that cannot become a package. `hlod_reason` is `hlod_file_backed_tree_needs_paged_bake`, and the render stat `hlod_file_backed_tree_refusals_total` counts it. |
-| A streamed world **without** a tree (a version 3 file read from disk without the importer) | Does **not** take the HLOD route. |
+| A streamed world **without** a tree (a version 3 file read from disk without the importer) | Does **not** take the HLOD route. `hlod_reason` is `hlod_file_backed_world_needs_paged_package`, and the render stat `hlod_file_backed_world_refusals_total` counts it. Import the file to get a paged world. |
 | A world whose `GaussianData` has an animation state machine | Does **not** take the HLOD route. |
 
 !!! warning "A world off the route disappears next to splat objects"
@@ -52,7 +52,8 @@ snapshot. No project setting needs to change.
 
     `GaussianSplatWorld3D` shows a warning icon in the scene tree for such a world, with the cause and what to do, and
     prints the same warning when the world is submitted. An export reports it too (see
-    [Exporting a project](#exporting-a-project-with-a-paged-world)).
+    [Exporting a project](#exporting-a-project-with-a-paged-world)). For a world that an import kept in the old format, all three
+    name the import's reason (`paged_v4_refusal`).
 
 The project setting `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` (on by default)
 is the opt-out.

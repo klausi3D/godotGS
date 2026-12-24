@@ -13,6 +13,7 @@
 #include "core/os/os.h"
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_hlod_auto_tree.h"
+#include "../lod/hlod_world_route_check.h"
 #include "../core/gaussian_splat_world.h"
 #include "../core/streaming_chunk_payload_source.h"
 #include "../logger/gs_logger.h"
@@ -1403,6 +1404,7 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 							   "Streamable Copy, the old format, so the world still loads. It draws on the old chunk route, and only while no "
 							   "splat object is visible. %s",
 					p_source_file, paged_refusal, paged_err, remedy));
+			gs_hlod_world_route_check::first_log_of_import_refusal(p_source_file, paged_refusal);
 			paged_output = false;
 			write_paged = false;
 		}

@@ -33,6 +33,9 @@ struct WorldInputs {
 	// exists to avoid.
 	bool resident_payload = false;
 	bool paged = false; // GaussianSplatWorld::has_hlod_paged_source(), after the paged fallback load (if any) ran
+	// The splats are only in a file of the old streamable format or in a plain GSQ file (a chunk payload source, no
+	// payload in memory).
+	bool file_backed = false;
 	// The world node's global transform is one the HLOD route places the world by: rigid with a positive uniform scale
 	// (gs_hlod_world_placement::transform_supported(), renderer/hlod_world_placement.h; one-route PR-8, CLN-RT03-1).
 	// Non-uniform scale, shear and reflections are refused with hlod_world_transform_unsupported; the node names the remedy
@@ -65,6 +68,17 @@ static constexpr const char *AUTO_ROUTE_DEMOTED_PREFIX = "hlod_auto_route_demote
 // hlod_file_backed_tree_refusals_total). Spelled in plan_world() as a literal so the refusal table can derive it.
 static constexpr const char *FILE_BACKED_TREE_REASON = "hlod_file_backed_tree_needs_paged_bake";
 
+// The reason of a file-backed world without an HLOD tree. Only the chunk route draws it, and only alone. The importer turns the source
+// into a V4 paged package; GaussianSplatWorld.save_hlod_paged() writes one. Spelled as a literal in plan_world(), as above.
+static constexpr const char *FILE_BACKED_WORLD_REASON = "hlod_file_backed_world_needs_paged_package";
+
+// Process-wide count of world submissions refused with FILE_BACKED_WORLD_REASON (render stat
+// hlod_file_backed_world_refusals_total).
+inline std::atomic<uint64_t> &file_backed_world_refusals() {
+	static std::atomic<uint64_t> count{ 0 };
+	return count;
+}
+
 // Process-wide count of world submissions refused the HLOD route with FILE_BACKED_TREE_REASON (render stat
 // hlod_file_backed_tree_refusals_total). Incremented by GaussianSplatWorld3D, read by the render stats.
 inline std::atomic<uint64_t> &file_backed_tree_refusals() {
@@ -75,6 +89,11 @@ inline std::atomic<uint64_t> &file_backed_tree_refusals() {
 inline WorldPlan plan_world(const WorldInputs &p_in) {
 	WorldPlan plan;
 	if (!p_in.cut_enabled) {
+		return plan;
+	}
+	if (p_in.file_backed && !p_in.has_hlod_tree && !p_in.resident_payload && !p_in.paged) {
+		// Reported, not enforced: route_policy still decides what draws this world (FILE_BACKED_WORLD_REASON).
+		plan.reason = "hlod_file_backed_world_needs_paged_package";
 		return plan;
 	}
 	if (p_in.has_hlod_tree && !p_in.resident_payload && !p_in.paged) {

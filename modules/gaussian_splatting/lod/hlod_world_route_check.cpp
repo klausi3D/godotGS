@@ -4,6 +4,11 @@
 #include "../core/gaussian_splat_world.h"
 #include "hlod_resident_auto_tree.h"
 
+#include "core/io/file_access.h"
+#include "core/io/resource_importer.h"
+#include "core/os/mutex.h"
+#include "core/templates/hash_set.h"
+
 namespace gs_hlod_world_route_check {
 
 Problem find(const GaussianSplatWorld &p_world) {
@@ -29,10 +34,36 @@ Problem find(const GaussianSplatWorld &p_world) {
 	return uint64_t(data->get_count()) > gs_hlod_resident_auto_tree::effective_budget().max_splats ? Problem::LARGE_NO_TREE : Problem::NONE;
 }
 
-String describe(Problem p_problem) {
+String import_refusal(const GaussianSplatWorld &p_world) {
+	const String path = p_world.get_path();
+	const ResourceFormatImporter *importer = ResourceFormatImporter::get_singleton();
+	if (!importer || path.is_empty() || !FileAccess::exists(path + ".import")) {
+		return String();
+	}
+	const Variant metadata = importer->get_resource_metadata(path);
+	return metadata.get_type() == Variant::DICTIONARY ? String(Dictionary(metadata).get("paged_v4_refusal", "")) : String();
+}
+
+bool first_log_of_import_refusal(const String &p_path, const String &p_import_refusal) {
+	static Mutex mutex; // The editor imports on worker threads.
+	static HashSet<uint64_t> named;
+	MutexLock lock(mutex);
+	const uint64_t key = (p_path + "\n" + p_import_refusal).hash64();
+	if (named.has(key)) {
+		return false;
+	}
+	named.insert(key);
+	return true;
+}
+
+String describe(Problem p_problem, const String &p_import_refusal) {
 	const String effect = " The HLOD route cannot draw it: the world disappears as soon as a splat object is visible in the same scene.";
-	const String reimport = " Reimport the .gsplatworld with 'Hlod > World Format' set to Automatic (the default), which says "
-							"why if it has to keep the old format, or write a package with GaussianSplatWorld.save_hlod_paged().";
+	const String reimport = !p_import_refusal.is_empty()
+			? vformat(" The import kept it in this format, because a paged package was not possible or would have been worse (%s). Reimport it "
+					  "to read what to do about the reason.",
+					  p_import_refusal)
+			: String(" Reimport the .gsplatworld with 'Hlod > World Format' set to Automatic (the default), which says "
+					 "why if it has to keep the old format, or write a package with GaussianSplatWorld.save_hlod_paged().");
 	switch (p_problem) {
 		case Problem::NONE:
 			return String();

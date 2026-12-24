@@ -1640,6 +1640,26 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] GaussianSplatWorld3D warns about e
 		const String text = world_node_warnings(world);
 		CHECK_MESSAGE((text.contains("old streamable format") && text.contains(disappears) && text.contains("Reimport")), text);
 	}
+	SUBCASE("kept in the old format by an automatic import") {
+		const String output = dir.dir.path_join("out.gsplatworld");
+		Dictionary noted = regions_only(), md;
+		noted["note"] = "kept";
+		IMPORT_NEED((write_plain(splats, dir.input, true, noted) && import_paged(dir.input, output, &md) == OK));
+		const String refusal = md.get("paged_v4_refusal", "");
+		IMPORT_NEED(!refusal.is_empty());
+		Ref<ConfigFile> config;
+		config.instantiate();
+		config->set_value("remap", "importer", "gaussian_splat_world");
+		config->set_value("remap", "path", output);
+		config->set_value("remap", "metadata", md);
+		IMPORT_NEED(config->save(dir.input + ".import") == OK);
+		const Ref<GaussianSplatWorld> world = load_world(output);
+		IMPORT_NEED(world.is_valid());
+		world->set_path_cache(dir.input); // as the project loads it
+		const String text = world_node_warnings(world);
+		CHECK_MESSAGE((text.contains(refusal) && text.contains("Reimport") && text.contains(disappears)), text);
+		CHECK_MESSAGE(!text.contains("set to Automatic"), text); // That advice is what led here.
+	}
 	SUBCASE("streamed without a tree") {
 		bool gsq = false;
 		SUBCASE("uncompressed") {}

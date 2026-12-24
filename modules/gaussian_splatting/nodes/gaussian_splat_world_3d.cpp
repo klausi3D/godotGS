@@ -1381,6 +1381,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     route_inputs.has_hlod_tree = route_world->has_hlod_tree();
     route_inputs.resident_payload = route_world->has_resident_gaussian_data();
     route_inputs.paged = route_world->has_hlod_paged_source();
+    route_inputs.file_backed = route_world->has_chunk_payload_source() && !route_world->has_resident_gaussian_data();
     route_inputs.rigid_transform = rigid_transform;
     submission.transform = _get_drawn_transform();
     route_inputs.route_policy_streaming = route_policy_streaming;
@@ -1395,6 +1396,10 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     }
     if (route_plan.reason == gs_hlod_auto_route::FILE_BACKED_TREE_REASON) {
         ++gs_hlod_auto_route::file_backed_tree_refusals(); // The counted refusal (render stat hlod_file_backed_tree_refusals_total).
+    }
+    const bool file_backed_without_tree = route_plan.reason == gs_hlod_auto_route::FILE_BACKED_WORLD_REASON;
+    if (file_backed_without_tree) {
+        ++gs_hlod_auto_route::file_backed_world_refusals(); // Warned below by its cause (gs_hlod_world_route_check).
     }
     if (submission.hlod_reason.is_empty()) {
         submission.hlod_reason = route_inputs.demoted
@@ -1430,21 +1435,28 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
                 paged_fallback_refused ? _paged_memory_problem() : gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::TRANSFORM)));
     }
     hlod_transform_warned = hlod_transform_warned || transform_problem; // Once per world: an animation may pass through such transforms.
+    const bool only_in_file = !world->has_hlod_paged_source() && !world->has_resident_gaussian_data();
+    const String import_refusal = only_in_file ? gs_hlod_world_route_check::import_refusal(**world) : String();
+    const auto import_refusal_logged = [&]() {
+        return !import_refusal.is_empty() && !gs_hlod_world_route_check::first_log_of_import_refusal(world->get_path(), import_refusal);
+    };
     // A world the automatic route concerns but that does not take it says so once per cause (the paged fallback above
     // printed its own warning; an auto-tree refusal warned in _refuse_hlod_auto_tree()). The reason is also the render
     // stat hlod_reason.
     if (submission.hlod_snapshot.is_null() && !submission.hlod_reason.is_empty() && !submission.hlod_reason.begins_with("hlod_paged_") &&
-            submission.hlod_reason != "hlod_world_transform_unsupported" &&
+            submission.hlod_reason != "hlod_world_transform_unsupported" && !file_backed_without_tree &&
             !submission.hlod_reason.begins_with("hlod_auto_tree_") &&
             !submission.hlod_reason.begins_with(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX) &&
             submission.hlod_reason != hlod_auto_route_warned_reason) {
         hlod_auto_route_warned_reason = submission.hlod_reason;
-        if (submission.hlod_reason == gs_hlod_auto_route::FILE_BACKED_TREE_REASON) {
+        if (submission.hlod_reason == gs_hlod_auto_route::FILE_BACKED_TREE_REASON && import_refusal_logged()) {
+            // Said already, by the import or by another node with this world.
+        } else if (submission.hlod_reason == gs_hlod_auto_route::FILE_BACKED_TREE_REASON) {
             // N1 (#1549, #1503): a tree over a file-backed payload is what the importer wrote by default up to format version 7,
             // so a game exported before then has it. Name the way onto the route, not only the refusal.
             WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' (%s): %s It draws on the %s route until then; see docs/features/large-worlds.md.",
                     String(get_path()), submission.hlod_reason,
-                    gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::FILE_BACKED_TREE),
+                    gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::FILE_BACKED_TREE, import_refusal),
                     route_policy_streaming ? "chunk-streaming" : "resident"));
         } else {
             WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' has an HLOD tree but does not take the HLOD route (%s); it draws on the %s route. "
@@ -1457,8 +1469,9 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             ? gs_hlod_world_route_check::find(**world)
             : gs_hlod_world_route_check::Problem::NONE;
     if (route_problem != hlod_route_problem_warned && (route_problem == gs_hlod_world_route_check::Problem::FILE_BACKED_NO_TREE ||
-            route_problem == gs_hlod_world_route_check::Problem::ANIMATED_PAYLOAD)) {
-        WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s': %s", String(get_path()), gs_hlod_world_route_check::describe(route_problem)));
+            route_problem == gs_hlod_world_route_check::Problem::ANIMATED_PAYLOAD) && !import_refusal_logged()) {
+        WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s': %s", String(get_path()),
+                gs_hlod_world_route_check::describe(route_problem, import_refusal)));
     }
     hlod_route_problem_warned = route_problem;
     const Ref<GaussianData> low_pass_payload = world->get_gaussian_data();
@@ -1533,7 +1546,7 @@ PackedStringArray GaussianSplatWorld3D::get_configuration_warnings() const {
         }
         const gs_hlod_world_route_check::Problem problem = gs_hlod_world_route_check::find(**world);
         if (problem != gs_hlod_world_route_check::Problem::NONE) {
-            warnings.push_back(gs_hlod_world_route_check::describe(problem));
+            warnings.push_back(gs_hlod_world_route_check::describe(problem, gs_hlod_world_route_check::import_refusal(**world)));
         } else if (hlod_auto_tree_refusal != gs_hlod_resident_auto_tree::Refusal::NONE) {
             // The world has no tree and building one failed for a cause only the attempt shows.
             warnings.push_back(vformat(RTR("This world has no HLOD tree and building one failed (%s), so the HLOD route cannot draw it: it "

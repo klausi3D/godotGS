@@ -18,6 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `create_transformed_world()`. The bake holds the whole world in memory.
 - **Quantized worlds that mix colour encodings stay on the HLOD route.** They were moved off it and disappeared next to splat
   objects.
+- **The warning of a world in the old format names why the import kept it.** `GaussianSplatWorld3D` repeats the import's reason
+  (`paged_v4_refusal`) instead of advising the same import again. A streamed world without an HLOD tree now has a reason too:
+  `hlod_reason` is `hlod_file_backed_world_needs_paged_package`, counted in `hlod_file_backed_world_refusals_total`.
 - One startup warning lists the removed `rendering/gaussian_splatting/*` settings that a project still sets. They were ignored silently before.
 - Versioned GitHub Pages docs pipeline with media LFS support
 - Single-process benchmark orchestrator for unified scene benchmarking
