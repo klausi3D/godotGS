@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   uniform scale only. With a non-uniform scale, a shear or a reflection, a world ignored the transform while it was alone and
   disappeared next to a splat object. The node now warns, and **Bake Transform Into World...** in its inspector writes a new
   world file with the transform applied to every splat. From a script: `GaussianSplatWorld3D.bake_transform()` and
-  `create_transformed_world()`. The bake holds the whole world in memory.
+  `create_transformed_world()`. With a path for the new file, large worlds are baked on the disk and may have any size.
 - **Quantized worlds that mix colour encodings stay on the HLOD route.** They were moved off it and disappeared next to splat
   objects.
 - One startup warning lists the removed `rendering/gaussian_splatting/*` settings that a project still sets. They were ignored silently before.
@@ -79,7 +79,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A paged world that the HLOD route cannot take is loaded into memory whole, where version 7 streamed it. Over
     `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb` (2 GiB, about 1.86 million splats of SH degree 3)
     it draws nothing, and the node says so in the scene tree and in the log. The two cases are a node with a non-uniform scale,
-    a shear or a reflection, and `lod/hlod_runtime_cut_enabled = false`. The way out is `Streamable Copy` for that world.
+    a shear or a reflection, and `lod/hlod_runtime_cut_enabled = false`. For the first, bake the transform into the world. For
+    the second, the way out is `Streamable Copy` for that world.
   - Plain v3 sources, uncompressed or GSQ, are built out of core with bounded memory, so the 1 GiB snapshot limit does not
     apply to them. Uncompressed ones of up to 96 MiB of splats are built in memory, which is faster and writes the same bytes.
     Sources with a tree, compressed ones, version 1 and uncompressed worlds with world metadata that the out-of-core builder

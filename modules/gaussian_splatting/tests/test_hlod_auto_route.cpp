@@ -790,10 +790,8 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 			// Known at submission: no snapshot route to stay on, so nothing draws, with the reason.
 			CHECK_MESSAGE(!r.has_snapshot, n.what);
 			CHECK_MESSAGE(r.submission.hlod_reason == OVER, String(String(n.what) + ": reason " + r.submission.hlod_reason));
-			// The scene tree says so, once, with the ways out. Baking the transform is none: it needs the same memory.
-			CHECK_MESSAGE((r.configuration_warnings.count("draws nothing") == 1 && r.configuration_warnings.contains("Streamable Copy")), n.what, ": ", r.configuration_warnings);
-			CHECK_FALSE(r.configuration_warnings.contains("Bake"));
-			CHECK(r.configuration_warnings.contains("source data"));
+			// The scene tree says so, once, with the way out: into a file the transform bakes at any size.
+			CHECK_MESSAGE((r.configuration_warnings.count("draws nothing") == 1 && r.configuration_warnings.contains("Bake Transform Into World")), n.what, ": ", r.configuration_warnings);
 			CHECK_MESSAGE(r.fallback_errors == 1, n.what, ": printed ", r.fallback_errors, " times for three submissions");
 			CHECK_FALSE(r.configuration_warnings.contains("raise the limit")); // it would draw the world without its transform
 		} else {
