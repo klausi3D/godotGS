@@ -6651,7 +6651,9 @@ lane are <strong>R3</strong> (gate machinery and workflow) and land as their own
     fails with the reason <code>gs_combined_requires_trusted_branch</code>. If it is cancelled or fails, the
     status fails too.</li>
 <li>Optimized build with tests enabled.</li>
-<li><strong>Variant A:</strong> a chunk-streamed plain world. <strong>Variant B:</strong> the same content as a V4 paged HLOD world.
+<li><strong>Variant A:</strong> the way of a large world: a plain file, its V4 package from the out-of-core builder with the GSQ codec, and
+  the route settings of a new project. <strong>Variant B:</strong> the same content as a V4 paged HLOD world, baked in memory and stored
+  exactly. Until PR-12 variant A was a chunk-streamed plain world.
   Both run on every trigger, pilot scale first.</li>
 <li>Deterministic: fixed seed, fixed camera spline, 600 frames, fixed timestep, pinned settings file,
   cold cache for variant B.</li>
@@ -6694,7 +6696,7 @@ executes nothing fails.</p>
 <tr>
 <td>A3</td>
 <td>Route</td>
-<td><code>route_skip_reason == "none"</code>; <code>hlod_reason == "active"</code> on B; <code>dropped_sources == 0</code>; no log line matching <code>frame skipped</code>, <code>not_exclusive</code> or <code>identity_shim</code></td>
+<td><code>route_skip_reason == "none"</code>; <code>hlod_reason == "active"</code>; <code>dropped_sources == 0</code>; no log line matching <code>frame skipped</code>, <code>not_exclusive</code> or <code>identity_shim</code></td>
 </tr>
 <tr>
 <td>A4</td>
@@ -7199,7 +7201,7 @@ back to a canonical path:</p>
   (<code>director.cpp:2104</code>; §1.1). <strong>[inference]</strong> A world without a tree next to one node therefore draws
   only the node on the chunk-streaming and resident routes.</li>
 </ul>
-<p><strong>GS-COMBINED-1 variant A</strong> is therefore not a node-only scene. It is a chunk-streamed plain v3 world
+<p><strong>GS-COMBINED-1 variant A</strong> (before PR-12) is therefore not a node-only scene. It is a chunk-streamed plain v3 world
 plus node instances, pinned to <code>hlod_runtime_cut_enabled=false</code> and <code>route_policy=1</code>
 (<code>tests/runtime/gs_combined_1_harness.gd:105-111</code>). By the reading above it draws the objects only.
 The harness comments that PR-auto has not landed (<code>:97-99</code>, <code>:999</code>) are stale: PR-auto merged as</p>
@@ -7395,7 +7397,7 @@ The harness comments that PR-auto has not landed (<code>:97-99</code>, <code>:99
 </tr>
 <tr>
 <td>PR-12</td>
-<td>GS-COMBINED-1 variant A uses the D2 auto-tree V4 GSQ world (owner disposition); predicates unchanged.</td>
+<td>GS-COMBINED-1 variant A uses the D2 auto-tree V4 GSQ world (owner disposition); predicates unchanged, except that the ones that asked variant B for the HLOD route now ask both.</td>
 <td></td>
 </tr>
 <tr>
