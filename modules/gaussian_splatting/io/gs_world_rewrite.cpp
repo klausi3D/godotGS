@@ -22,6 +22,7 @@ namespace {
 constexpr uint32_t RUN_SPLATS = 4096u;
 constexpr uint32_t TILE_SPLATS = 65536u; // the size of a tile does not change the tree, only memory and reads
 constexpr int REPORTED_DROPPED = 8;
+constexpr int64_t ISLAND_FIELD = 4; // in the "fields" of a world's PLY side data
 
 #ifdef TESTS_ENABLED
 int64_t free_disk_bytes_for_test = -1;
@@ -390,18 +391,40 @@ Error build_package(const String &p_source, const String &p_package, bool p_gsq,
 	return Error(int(report.get("error", FAILED)));
 }
 
-bool has_island_marks(const Dictionary &p_metadata) {
+static uint32_t count_island_marks(const Dictionary &p_metadata) {
 	const Variant side = p_metadata.get("gs_ply_semantics", Variant());
-	if (side.get_type() != Variant::DICTIONARY || (int64_t(Dictionary(side).get("fields", 0)) & 4) == 0) {
-		return false;
+	if (side.get_type() != Variant::DICTIONARY || (int64_t(Dictionary(side).get("fields", 0)) & ISLAND_FIELD) == 0) {
+		return 0u;
 	}
+	uint32_t marked = 0;
 	const Array ids = Dictionary(side).get("island_ids", Array());
 	for (const Variant &id : ids) {
-		if (int64_t(id) != 0) {
-			return true;
-		}
+		marked += int64_t(id) != 0 ? 1u : 0u;
 	}
-	return false;
+	return marked;
+}
+
+bool has_island_marks(const Dictionary &p_metadata) {
+	return count_island_marks(p_metadata) > 0u;
+}
+
+uint32_t remove_island_marks(Dictionary &r_metadata) {
+	const uint32_t marked = count_island_marks(r_metadata);
+	if (marked == 0u) {
+		return 0u;
+	}
+	Dictionary metadata = r_metadata.duplicate();
+	Dictionary side = Dictionary(metadata["gs_ply_semantics"]).duplicate();
+	const int64_t fields = int64_t(side["fields"]) & ~ISLAND_FIELD;
+	side["fields"] = fields;
+	side.erase("island_ids");
+	if (fields != 0) { // regions and wind are in the splats; the builder reads that they are
+		metadata["gs_ply_semantics"] = side;
+	} else {
+		metadata.erase("gs_ply_semantics");
+	}
+	r_metadata = metadata;
+	return marked;
 }
 
 #ifdef TESTS_ENABLED
