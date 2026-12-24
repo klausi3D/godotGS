@@ -1548,7 +1548,7 @@ class WorkflowContract(unittest.TestCase):
         self.assertNotIn("dev_build=yes", args)
         self.assertIn("cache_path=/opt/actions-runner/godotgs-scons-cache-opt", args)
         build_runs = "".join(s.get("run", "") for s in _steps(self.build))
-        self.assertIn("python -m SCons $BVW_SCONS_ARGS\n", build_runs)
+        self.assertIn('python -m SCons $BVW_SCONS_ARGS cppdefines="GS_THIRDPARTY_TREE=$tree"\n', build_runs)
         for steps in (self.steps, self.prime_steps, self.auto_tree_steps):
             self.assertIn('--scons-args "$BVW_SCONS_ARGS"', steps[self.index_of("build-info", steps)]["run"])
 

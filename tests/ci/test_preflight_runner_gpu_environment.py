@@ -146,8 +146,11 @@ _PREFLIGHT_COMMAND = re.compile(
     rf"[\"']?{re.escape(PREFLIGHT_SCRIPT)}[\"']?[ \t]*$",
     re.IGNORECASE,
 )
+# The one quoted argument with a variable that a build may carry, spelled exactly so
+# (tests/agentic/test_scons_cache_signature.py demands it in every cached build).
+_BUILD_DEFINE = re.escape('cppdefines="GS_THIRDPARTY_TREE=$tree"')
 _BUILD_COMMAND = re.compile(
-    rf"^(?:&\s*)?{_PYTHON_COMMAND}\s+-m\s+SCons"
+    rf"^(?:&\s*)?{_PYTHON_COMMAND}\s+-m\s+SCons(?:[ \t]+{_BUILD_DEFINE})?"
     rf"(?:[ \t]+{_SAFE_COMMAND_TOKEN})*(?:[ \t]+`)?[ \t]*$",
     re.IGNORECASE,
 )

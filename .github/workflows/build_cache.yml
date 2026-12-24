@@ -117,8 +117,9 @@ jobs:
     - name: Build module-enabled Godot editor
       run: |
         set -o pipefail
+        tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
         # shellcheck disable=SC2086
-        scons $HOSTED_SCONS_ARGS -j"$(nproc)" 2>&1 | tee build.log
+        scons $HOSTED_SCONS_ARGS cppdefines="GS_THIRDPARTY_TREE=$tree" -j"$(nproc)" 2>&1 | tee build.log
 
     - name: Report build cache hit rate
       id: report

@@ -15,8 +15,9 @@ happen again is that nobody notices, so `report` writes the hit rate to the job 
 SCons decides by content signature whether an object fits. The signature covers the sources,
 the repository's own headers, the command line and the compiler binary. It does NOT cover
 the headers under `thirdparty/`: SConstruct passes those directories as CPPEXTPATH, which
-SCons neither scans nor signs. The key therefore names the git tree of `thirdparty/`: after
-any change there, no older entry is used. System headers are not covered either; the key
+SCons neither scans nor signs. The workflows make up for that by passing the git tree of
+`thirdparty/` as an unused define. The key names the tree as well, only to save a download:
+after a change there an older entry can only miss. System headers are not covered either; the key
 names the runner image and the g++ version, but a header patched within one image goes
 unnoticed.
 

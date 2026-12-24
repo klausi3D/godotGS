@@ -861,10 +861,11 @@ compiled all 3047 files (2026-12-23: 23-36 min against 3-9).
   Every build writes "Build cache: hit rate" to its summary and warns below 50 %.
 - **What protects against a stale object.** SCons looks objects up by a signature over the
   sources, the repository's own headers, the command line and the compiler binary. Headers
-  under `thirdparty/` are not in it (`CPPEXTPATH` in `SConstruct`), so the cache key names
-  the git tree of `thirdparty/`. It also names the runner image, the g++ and SCons versions
-  and a hash of the build arguments. Not covered: a system header that changes within one
-  image and g++ version.
+  under `thirdparty/` are not in it (`CPPEXTPATH` in `SConstruct`), so every cached build
+  passes their state as a define (see [Object caches](#build-and-gpu-test-split)). The key
+  of the hosted cache names the runner image, the g++ and SCons versions, the build
+  arguments and the tree of `thirdparty/`; that only avoids downloading an entry that cannot
+  fit. Not covered: a system header that changes within one image and g++ version.
 - **After a change of the image, the compiler or `thirdparty/`** there is no entry for the
   new key until the next `build_cache.yml` run; pull requests compile everything until then.
 - **A cache that was not restored completely** is deleted before the build.
@@ -917,7 +918,14 @@ priority between jobs and cannot interrupt a running one, so a pull request cann
 a batch: dispatch long batches when no renderer pull request is due. No batch had run by
 2026-12-24.
 
-**Object caches.** The three optimized producers read and write
+**Object caches.** Every SCons build with a `cache_path`, hosted, self-hosted or release,
+passes `cppdefines="GS_THIRDPARTY_TREE=$tree"`, the git tree of `thirdparty/`. Nothing reads
+the define. It puts the state of `thirdparty/` into the signature by which SCons finds
+objects, because SCons does not notice a changed header there by itself. No new cache folder
+is needed: objects of an old state fall to `cache_limit`.
+`tests/agentic/test_scons_cache_signature.py` demands it in every workflow.
+
+The three optimized producers read and write
 `/opt/actions-runner/godotgs-scons-cache-opt` on `schedule` and `workflow_dispatch`, so a
 state one of them has built costs the others about a minute on that machine. A
 `pull_request` run of `gs_combined_1.yml` uses `/opt/actions-runner/godotgs-scons-cache`

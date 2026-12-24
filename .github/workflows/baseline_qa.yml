@@ -455,8 +455,9 @@ jobs:
     - name: Build module-enabled Godot editor
       run: |
         set -o pipefail
+        tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
         # shellcheck disable=SC2086
-        scons $HOSTED_SCONS_ARGS -j"$(nproc)" 2>&1 | tee build.log
+        scons $HOSTED_SCONS_ARGS cppdefines="GS_THIRDPARTY_TREE=$tree" -j"$(nproc)" 2>&1 | tee build.log
 
     - name: Report build cache hit rate
       continue-on-error: true
@@ -762,6 +763,13 @@ jobs:
     - name: Install SCons
       run: bash tests/ci/linux_gpu_runner.sh venv
 
+    # A step of its own: test_preflight_runner_gpu_environment.py models the build step as
+    # one command. Purpose: README, "Object caches".
+    - name: Read the state of thirdparty/ for the object cache
+      run: |
+        tree="$(git rev-parse HEAD:thirdparty)"
+        echo "tree=$tree" >> "$GITHUB_ENV"
+
     # CI diet (2026-11-07): the ONE self-hosted build of a PR, compiled in the job
     # that tests it from the runner's persistent object cache. This replaces two
     # identical build jobs plus two artifact uploads and three downloads to the
@@ -777,7 +785,7 @@ jobs:
     # start-up (about 3 s per process). The hosted cpu-tests job keeps testing -O0.
     - name: Build module-enabled Godot editor
       run: |
-        python -m SCons platform=linuxbsd target=editor dev_build=yes optimize=speed_trace tests=yes module_gaussian_splatting_enabled=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50 -j16
+        python -m SCons cppdefines="GS_THIRDPARTY_TREE=$tree" platform=linuxbsd target=editor dev_build=yes optimize=speed_trace tests=yes module_gaussian_splatting_enabled=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50 -j16
 
     - name: Resolve Godot binary
       id: godot_binary

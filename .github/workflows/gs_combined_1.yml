@@ -119,8 +119,9 @@ jobs:
       # Word splitting is intended: a list of SCons arguments without inner spaces.
       - name: Build Godot editor (optimized, with tests)
         run: |
+          tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
           # shellcheck disable=SC2086
-          python -m SCons $GS_COMBINED_SCONS_ARGS $GS_COMBINED_SCONS_CACHE
+          python -m SCons $GS_COMBINED_SCONS_ARGS $GS_COMBINED_SCONS_CACHE cppdefines="GS_THIRDPARTY_TREE=$tree"
           echo "Built with g++ $(g++ -dumpfullversion)"
 
       # Only the optimized name: a dev_build binary would be godot.*.dev.x86_64.

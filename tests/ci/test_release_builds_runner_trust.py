@@ -1666,7 +1666,9 @@ class GuardClassificationTests(unittest.TestCase):
 
 GS_COMBINED_WORKFLOW = WORKFLOW_DIR / "gs_combined_1.yml"
 GS_COMBINED_BUILD_JOB = "build-linux-editor"
-GS_COMBINED_BUILD_COMMAND = "python -m SCons $GS_COMBINED_SCONS_ARGS $GS_COMBINED_SCONS_CACHE"
+GS_COMBINED_BUILD_COMMAND = (
+    'python -m SCons $GS_COMBINED_SCONS_ARGS $GS_COMBINED_SCONS_CACHE cppdefines="GS_THIRDPARTY_TREE=$tree"'
+)
 GS_COMBINED_EXECUTION_JOB = "gs-combined-1-gpu"
 GS_COMBINED_STATUS_JOB = "gs-combined-1"
 GS_COMBINED_TRUSTED_REASON = "gs_combined_requires_trusted_branch"

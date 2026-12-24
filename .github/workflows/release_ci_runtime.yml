@@ -89,7 +89,8 @@ jobs:
       # (32): the box has 24 GB of RAM.
       - name: Build Godot editor with tests
         run: |
-          python -m SCons platform=linuxbsd target=editor dev_build=yes tests=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50 -j16
+          tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
+          python -m SCons cppdefines="GS_THIRDPARTY_TREE=$tree" platform=linuxbsd target=editor dev_build=yes tests=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50 -j16
 
       - name: Resolve Godot binary
         id: godot_bin
