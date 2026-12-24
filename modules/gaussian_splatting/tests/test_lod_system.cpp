@@ -609,6 +609,17 @@ TEST_CASE("[GaussianSplatting] Streaming load distance limit is the renderer's d
     visible = renderer->test_cull_visible_count(cam_transform, projection, viewport);
     CHECK(visible == 2);
 
+    // #1815: the HLOD cut takes the distance as set (lod_bias acts through tau there); the chunk route's load distance
+    // keeps 1,000 m for 0, so an untouched old world does not load without a bound.
+    CHECK(renderer->get_hlod_view_distance_limit() == 0.0f);
+    CHECK(renderer->refresh_streaming_load_distance_limit() == doctest::Approx(1000.0f / 1.15f));
+    renderer->set_lod_max_distance(500.0f);
+    CHECK(renderer->get_hlod_view_distance_limit() == 500.0f);
+    CHECK(renderer->refresh_streaming_load_distance_limit() == doctest::Approx(500.0f / 1.15f));
+    renderer->set_lod_enabled(false);
+    CHECK(renderer->get_hlod_view_distance_limit() == 0.0f);
+    CHECK(renderer->refresh_streaming_load_distance_limit() == 0.0f);
+
     renderer.unref();
     memdelete(manager);
 }

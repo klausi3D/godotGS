@@ -35,6 +35,9 @@ struct Rows {
 };
 
 // Dense id of a packed asset, or UINT32_MAX when the bundle does not pack it.
+// #1815: a relative-bundle dispatch therefore holds world records only, and gpu_sorting_pipeline.cpp turns the per-splat
+// distance cull off for the whole dispatch (the cut applies max_render_distance). Packing other assets here (PR1b) must
+// carry their distance limit per row first.
 inline uint32_t dense_id_for_asset(uint64_t p_asset_id) {
 	return p_asset_id == WORLD_ASSET_ID ? WORLD_DENSE_ID : UINT32_MAX;
 }

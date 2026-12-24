@@ -58,6 +58,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **`GaussianSplatWorld3D.max_render_distance` defaults to `0` (no limit) instead of 1,000 m, and the HLOD route uses
+  it as set** (#1815). On the HLOD route the value had no effect until now; a default of 1,000 m would have cut every open
+  world larger than that. Who is affected: a scene that set a value now sees nodes beyond it disappear on the HLOD route,
+  and that value is no longer divided by `lod_bias` there (the bias acts through the pixel error). `0` is the way back to
+  no limit. The chunk route keeps 1,000 m for its load distance and prefetch when the value is `0`, including an explicit
+  `0`, until that route goes (C1b).
 - **A `.gsplatworld` import writes a paged V4 package by default; every world is imported again** (importer version 7 to 8).
   Up to now a normal import wrote a streamable copy that the HLOD route refuses: the world was visible alone and
   disappeared as soon as a `GaussianSplatNode3D` was in the scene. The default now draws on the HLOD route next to objects.
@@ -256,7 +262,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The `overlap_sort_*` render stats describe the overlap sort**. They could describe the depth pre-sort (32-bit
   keys) instead, and stayed stale in frames without the pre-sort. They now come from the tile renderer's overlap sorter first.
-- The HLOD cut honours `max_render_distance` (lod_max_distance / lod_bias): its far plane moves in to the limit along the view direction, so nodes entirely beyond it are no longer selected, streamed, charged to the overlap budget and drawn.
+- The HLOD cut honours `max_render_distance`: its far plane moves in to the limit along the view direction, so nodes entirely beyond it are no longer selected, streamed, charged to the overlap budget and drawn. Orthographic views and shadow views have no limit; nodes cross the limit whole, without a fade, so a coarse node that reaches inside the limit is drawn completely. The depth pass no longer also culls HLOD splats by distance; that second limit divided by `lod_bias` and also cut orthographic views.
 - **A level change no longer loses the new splat world**. A `GaussianSplatWorld3D` added while another one still existed was
   never drawn, not even after the other one was gone. That hit the usual `old.queue_free()` and `add_child(new)` in one
   frame. The new world is drawn at once now if the old one is about to be freed, and otherwise as soon as it is freed, leaves

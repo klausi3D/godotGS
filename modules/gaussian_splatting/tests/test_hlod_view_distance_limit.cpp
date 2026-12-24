@@ -2,6 +2,7 @@ extern "C" int test_hlod_view_distance_limit_cpp_force_link() { return 0; }
 #include "test_macros.h"
 #include "../lod/hlod_runtime_selection.h"
 #include "../renderer/hlod_view_distance_limit.h"
+#include "../nodes/gaussian_splat_world_3d.h"
 
 #include <limits>
 
@@ -104,6 +105,26 @@ TEST_CASE("[GaussianSplatting][HLOD] the cut selects no node that lies entirely 
 	const Vector<uint32_t> near = cut_with(50.0);
 	if (near.size() != 1) { FAIL("50 m limit: ", near.size(), " nodes selected, expected 1"); return; }
 	CHECK(near[0] == 1);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] max_render_distance sets no limit for an orthographic view, and none by default (#1815)") {
+	// The editor's orthographic views stand about 2,000 m back: a limit would empty them.
+	const Transform3D camera(Basis(), Vector3(0, 0, 2000));
+	Projection ortho;
+	ortho.set_orthogonal(50.0f, 1.0f, 0.05f, 4000.0f);
+	const Vector<Plane> planes = ortho.get_projection_planes(camera);
+	if (planes.size() != 6) { FAIL("planes missing"); return; }
+	const Plane far = planes[Projection::PLANE_FAR];
+	const Plane same = gs_hlod_view_distance::far_plane_at_limit(far, camera.origin, 1000.0, true);
+	CHECK(same.normal == far.normal);
+	CHECK(same.d == far.d);
+	// The control: the same plane with a perspective flag moves in to 1,000 m.
+	const Plane moved = gs_hlod_view_distance::far_plane_at_limit(far, camera.origin, 1000.0, false);
+	CHECK(moved.distance_to(camera.origin) == doctest::Approx(-1000.0).epsilon(1.0e-5));
+	// A world nobody configured is not cut.
+	GaussianSplatWorld3D *world = memnew(GaussianSplatWorld3D);
+	CHECK(world->get_max_render_distance() == 0.0f);
+	memdelete(world);
 }
 
 } // namespace TestHlodViewDistanceLimit

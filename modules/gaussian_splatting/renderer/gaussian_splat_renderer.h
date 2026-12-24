@@ -1545,6 +1545,18 @@ public:
         return GPUCuller::compute_effective_max_distance(subsystem_state.gpu_culler->get_config());
     }
     /**
+     * @brief The HLOD cut's distance limit (renderer/hlod_view_distance_limit.h): lod_max_distance as the world set it
+     * (GaussianSplatWorld3D max_render_distance), not divided by lod_bias, which acts through tau on that route; 0 when
+     * LOD is off or no distance is set.
+     */
+    float get_hlod_view_distance_limit() const {
+        if (subsystem_state.gpu_culler.is_null()) {
+            return 0.0f;
+        }
+        const auto &config = subsystem_state.gpu_culler->get_config();
+        return config.lod_enabled && config.lod_max_distance > 0.0f ? config.lod_max_distance : 0.0f;
+    }
+    /**
      * @brief Re-reads the culler's LOD settings (as the sort pass does each frame) and returns the
      * resulting load distance limit, so streaming and the draw pass use the same value this frame.
      */
@@ -1554,8 +1566,15 @@ public:
         }
         subsystem_state.gpu_culler->update_culling_settings();
         subsystem_state.gpu_culler->update_lod_cache();
-        return get_streaming_load_distance_limit();
+        // The chunk route (until C1b) keeps the old default load distance: a max distance of 0 means
+        // kChunkRouteDefaultLoadDistance there, so an untouched old world does not start loading without a bound (#1815).
+        auto config = subsystem_state.gpu_culler->get_config();
+        if (!(config.lod_max_distance > 0.0f)) {
+            config.lod_max_distance = kChunkRouteDefaultLoadDistance;
+        }
+        return GPUCuller::compute_effective_max_distance(config);
     }
+    static constexpr float kChunkRouteDefaultLoadDistance = 1000.0f;
     /** @brief Test hook: follow the project/tier LOD max distance instead of a per-renderer override. */
     void test_clear_lod_max_distance_override() {
         if (subsystem_state.gpu_culler.is_valid()) {

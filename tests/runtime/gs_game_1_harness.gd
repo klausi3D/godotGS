@@ -158,7 +158,9 @@ func _build() -> String:
 	_world.set_auto_apply_on_ready(false)
 	_world.world = loaded
 	_world.set_max_splat_count(500000)
-	_world.set_max_render_distance(1800)
+	# No distance limit (#1815): 1800 m was never applied on the HLOD route before #1815, so 0 keeps the picture and
+	# the times comparable with the reference.
+	_world.set_max_render_distance(0)
 	_world.set_lod_enabled(true)
 	_world.set_cast_shadow(true)
 	_world.wind_mode = GaussianSplatWorld3D.WIND_MODE_AUTO
