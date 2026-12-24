@@ -202,6 +202,7 @@ var namespaces_dup =
     [ "gs_world_frame", "namespacegs__world__frame.html", "namespacegs__world__frame" ],
     [ "gs_world_generator", "namespacegs__world__generator.html", "namespacegs__world__generator" ],
     [ "gs_world_paged", "namespacegs__world__paged.html", "namespacegs__world__paged" ],
+    [ "gs_world_rewrite", "namespacegs__world__rewrite.html", "namespacegs__world__rewrite" ],
     [ "gs_world_transform_bake", "namespacegs__world__transform__bake.html", "namespacegs__world__transform__bake" ],
     [ "gs_world_writer", "namespacegs__world__writer.html", "namespacegs__world__writer" ],
     [ "GSUploadSizing", "namespaceGSUploadSizing.html", "namespaceGSUploadSizing" ],

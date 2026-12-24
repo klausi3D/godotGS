@@ -48,7 +48,7 @@ var searchData=
   ['renderstreamingorchestrator_45',['RenderStreamingOrchestrator',['../classRenderStreamingOrchestrator.html',1,'']]],
   ['renderstreamingorchestratordependencies_46',['RenderStreamingOrchestratorDependencies',['../structRenderStreamingOrchestratorDependencies.html',1,'']]],
   ['renderthreaddispatcher_47',['RenderThreadDispatcher',['../classRenderThreadDispatcher.html',1,'']]],
-  ['report_48',['Report',['../structgs__world__generator_1_1Report.html',1,'gs_world_generator::Report'],['../structgs__world__writer_1_1Report.html',1,'gs_world_writer::Report']]],
+  ['report_48',['Report',['../structgs__world__generator_1_1Report.html',1,'gs_world_generator::Report'],['../structgs__world__rewrite_1_1Report.html',1,'gs_world_rewrite::Report'],['../structgs__world__writer_1_1Report.html',1,'gs_world_writer::Report']]],
   ['reportinputs_49',['ReportInputs',['../structGaussianSplatPerformanceOverlay_1_1ReportInputs.html',1,'GaussianSplatPerformanceOverlay']]],
   ['requestedchunkstate_50',['RequestedChunkState',['../structGaussianStreamingTypes_1_1RequestedChunkState.html',1,'GaussianStreamingTypes']]],
   ['requestresult_51',['RequestResult',['../structgs__hlod__runtime_1_1NodeResidency_1_1RequestResult.html',1,'gs_hlod_runtime::NodeResidency::RequestResult'],['../structNodeResidency_1_1RequestResult.html',1,'NodeResidency::RequestResult']]],

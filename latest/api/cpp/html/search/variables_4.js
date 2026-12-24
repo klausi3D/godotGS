@@ -248,10 +248,11 @@ var searchData=
   ['drop_5fframe_5fmax_5ftile_5frecords_5fpeak_245',['drop_frame_max_tile_records_peak',['../structGaussianSplatting_1_1TileDiagnosticsState.html#afe36fb027f7320b233ea2e45a041bd42',1,'GaussianSplatting::TileDiagnosticsState']]],
   ['drop_5fframe_5fsamples_246',['drop_frame_samples',['../structGaussianSplatting_1_1TileDiagnosticsState.html#a50b775268203ae86b59fe26cfd4c1bec',1,'GaussianSplatting::TileDiagnosticsState']]],
   ['drop_5fsignal_5fsamples_247',['drop_signal_samples',['../structGaussianSplatting_1_1TileDiagnosticsState.html#a7fa369047bca68e8ae6d225cf5e42258',1,'GaussianSplatting::TileDiagnosticsState']]],
-  ['dropped_5fcoefficient_5fcount_248',['dropped_coefficient_count',['../structSHCompressionMetrics.html#a9f9d0156536676ff63fde3e02f6b4a17',1,'SHCompressionMetrics']]],
-  ['dropped_5frecords_249',['dropped_records',['../structGaussianSplatting_1_1TileDropFrameSample.html#ad4d231ec2e8c653da1c505e28e7a5519',1,'GaussianSplatting::TileDropFrameSample']]],
-  ['dropped_5fsources_250',['dropped_sources',['../structgs__hlod__sources_1_1ViewCounters.html#ab5d0ea270077820d103cb2606147092e',1,'gs_hlod_sources::ViewCounters']]],
-  ['dump_5fgpu_5fcounters_251',['dump_gpu_counters',['../structDebugOverlayOptions.html#ad14487bdb0867c9738cf9efb8e6ed866',1,'DebugOverlayOptions::dump_gpu_counters'],['../structRasterDebugOptions.html#a961d0810427813811aaf60124c02f703',1,'RasterDebugOptions::dump_gpu_counters'],['../structGaussianRenderDebug_1_1DebugConfigBase.html#a3b3eaea493636ecab26885d820e2be55',1,'GaussianRenderDebug::DebugConfigBase::dump_gpu_counters']]],
-  ['dump_5fpipeline_5ftrace_5fto_5ffile_252',['dump_pipeline_trace_to_file',['../structRenderDebugStateOrchestrator_1_1RuntimePorts.html#ac98b366953333ea12710571683c03cf9',1,'RenderDebugStateOrchestrator::RuntimePorts']]],
-  ['duration_253',['duration',['../structGaussianSplatting_1_1AnimationClip.html#a4a88d790b0e80314d1b345778247b80b',1,'GaussianSplatting::AnimationClip']]]
+  ['dropped_248',['dropped',['../structgs__world__rewrite_1_1Report.html#a488055bc3e32676a3e6b90174946a7a6',1,'gs_world_rewrite::Report']]],
+  ['dropped_5fcoefficient_5fcount_249',['dropped_coefficient_count',['../structSHCompressionMetrics.html#a9f9d0156536676ff63fde3e02f6b4a17',1,'SHCompressionMetrics']]],
+  ['dropped_5frecords_250',['dropped_records',['../structGaussianSplatting_1_1TileDropFrameSample.html#ad4d231ec2e8c653da1c505e28e7a5519',1,'GaussianSplatting::TileDropFrameSample']]],
+  ['dropped_5fsources_251',['dropped_sources',['../structgs__hlod__sources_1_1ViewCounters.html#ab5d0ea270077820d103cb2606147092e',1,'gs_hlod_sources::ViewCounters']]],
+  ['dump_5fgpu_5fcounters_252',['dump_gpu_counters',['../structDebugOverlayOptions.html#ad14487bdb0867c9738cf9efb8e6ed866',1,'DebugOverlayOptions::dump_gpu_counters'],['../structRasterDebugOptions.html#a961d0810427813811aaf60124c02f703',1,'RasterDebugOptions::dump_gpu_counters'],['../structGaussianRenderDebug_1_1DebugConfigBase.html#a3b3eaea493636ecab26885d820e2be55',1,'GaussianRenderDebug::DebugConfigBase::dump_gpu_counters']]],
+  ['dump_5fpipeline_5ftrace_5fto_5ffile_253',['dump_pipeline_trace_to_file',['../structRenderDebugStateOrchestrator_1_1RuntimePorts.html#ac98b366953333ea12710571683c03cf9',1,'RenderDebugStateOrchestrator::RuntimePorts']]],
+  ['duration_254',['duration',['../structGaussianSplatting_1_1AnimationClip.html#a4a88d790b0e80314d1b345778247b80b',1,'GaussianSplatting::AnimationClip']]]
 ];

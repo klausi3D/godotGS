@@ -28,6 +28,8 @@ var dir_7647312eaffe3fbde22451c27808fddd =
     [ "gs_payload_read_service.h", "gs__payload__read__service_8h.html", "gs__payload__read__service_8h" ],
     [ "gs_world_generator.cpp", "gs__world__generator_8cpp.html", "gs__world__generator_8cpp" ],
     [ "gs_world_generator.h", "gs__world__generator_8h.html", "gs__world__generator_8h" ],
+    [ "gs_world_rewrite.cpp", "gs__world__rewrite_8cpp.html", "gs__world__rewrite_8cpp" ],
+    [ "gs_world_rewrite.h", "gs__world__rewrite_8h.html", "gs__world__rewrite_8h" ],
     [ "gs_world_writer.cpp", "gs__world__writer_8cpp.html", "gs__world__writer_8cpp" ],
     [ "gs_world_writer.h", "gs__world__writer_8h.html", "gs__world__writer_8h" ],
     [ "gs_world_writer_v4.cpp", "gs__world__writer__v4_8cpp.html", "gs__world__writer__v4_8cpp" ],

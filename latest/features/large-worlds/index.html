@@ -5252,12 +5252,11 @@ is the opt-out.</p>
 A larger world draws nothing; the node says so in the scene tree and in the log. This happens when</p>
 <ul>
 <li>the node has a non-uniform scale, a shear or a reflection. Bake the transform into the world instead (see
-  <a href="#limits">Limits</a>). The bake works in memory and has a smaller limit, so it does not help such a large world: apply the
-  transform to the source data instead;</li>
+  <a href="#limits">Limits</a>), which works at any size;</li>
 <li><code>rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled</code> is off.</li>
 </ul>
-<p>For such a large world, set <strong>Hlod &gt; World Format</strong> to <strong>Streamable Copy</strong>: it streams on the old route. There it ignores
-the transform of its node, and it is not drawn next to splat objects.</p>
+<p>If the setting has to stay off, set <strong>Hlod &gt; World Format</strong> of a large world to <strong>Streamable Copy</strong>: it streams on the old
+route. There it ignores the transform of its node, and it is not drawn next to splat objects.</p>
 </div>
 <h3 id="import-a-world">Import a world<a class="headerlink" href="#import-a-world" title="Permanent link">¶</a></h3>
 <p>Put the <code>.gsplatworld</code> into the project. The importer builds the HLOD tree and writes a paged package, so the world takes
@@ -5710,10 +5709,21 @@ splatted scans would get holes or vanish.</p>
   a warning on the node. Bake such a transform into the world: select the <code>GaussianSplatWorld3D</code>,
   press <strong>Bake Transform Into World...</strong> in the inspector and choose a new <code>.gsplatworld</code> file, or
   call <code>GaussianSplatWorld3D.bake_transform("res://new_file.gsplatworld")</code>. The original file is
-  kept. The bake holds the whole world in memory. It is refused above
-  <code>rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb</code>, and above the fixed limit of 1 GiB that the route has
-  for a world built in memory: about 930,000 splats without higher-order spherical harmonics, and fewer than 760,000 of SH degree 3. A world with
-  islands is refused as well, because islands are objects of their own and cannot take such a transform.</li>
+  kept.<ul>
+<li><strong>With a file</strong>, a world with more than 96 MiB of splats is baked on the disk, whatever its size. The editor does not
+  respond meanwhile, and the drive needs room for about 1 KB per splat of SH degree 3 next to the new file, most of it
+  temporary. Splats that are not finite numbers are left out, with a warning; the limits are those of the import. The new
+  tree is built from scratch, and the package stores exact values, also for a GSQ world.</li>
+<li><strong>Without a file</strong>, the bake holds the whole world in memory. It is refused above
+  <code>rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb</code>, and above the fixed limit of 1 GiB that the route
+  has for a world built in memory: about 930,000 splats without higher-order spherical harmonics, and fewer than 760,000 of
+  SH degree 3. The same holds with a file for a world with metadata that the build on the disk would drop, that is any key
+  but <code>regions</code>, <code>islands</code> and <code>gs_ply_semantics</code>.</li>
+<li>Measured on one workstation: 2,000,000 splats of SH degree 3 (584 MB) took 76 seconds and 200 MB of memory above the
+  start, and gave a file of 717 MB.</li>
+<li>A world with islands is refused, because islands are objects of their own and cannot take such a transform.</li>
+</ul>
+</li>
 <li><strong>Shadows:</strong> splats cast shadows into directional, spot and omni lights and receive them. The limits are in
   <a href="../../development/known-public-alpha-limitations/">Known Public Alpha Limitations</a>.</li>
 <li><strong>XR and other multiview viewports</strong> are refused: no splats are drawn there.</li>

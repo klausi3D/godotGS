@@ -100,7 +100,14 @@ Classes</h2></td></tr>
 Functions</h2></td></tr>
 <tr class="memitem:acbe558a45fd2cd72a8e2521bc917e4f4" id="r_acbe558a45fd2cd72a8e2521bc917e4f4"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acbe558a45fd2cd72a8e2521bc917e4f4">make_map</a> (const Transform3D &amp;p_transform, <a class="el" href="structgs__world__transform__bake_1_1Map.html">Map</a> &amp;r_map, String &amp;r_reason)</td></tr>
 <tr class="memitem:a090db14ef76151c71037e62e29f1425e" id="r_a090db14ef76151c71037e62e29f1425e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a090db14ef76151c71037e62e29f1425e">apply</a> (const <a class="el" href="structgs__world__transform__bake_1_1Map.html">Map</a> &amp;p_map, <a class="el" href="structGaussian.html">Gaussian</a> &amp;r_gaussian, Vector3 *r_sh_high_order, uint32_t p_first_count, uint32_t p_high_count)</td></tr>
-<tr class="memitem:aebdd01242ef6cb7d46adb0f826b2958d" id="r_aebdd01242ef6cb7d46adb0f826b2958d"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aebdd01242ef6cb7d46adb0f826b2958d">bake</a> (const Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt; &amp;p_source, const Transform3D &amp;p_transform, uint64_t p_ram_budget_bytes, String &amp;r_reason)</td></tr>
+<tr class="memitem:a727bf176e34603e6105bc8914b9b4adb" id="r_a727bf176e34603e6105bc8914b9b4adb"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a727bf176e34603e6105bc8914b9b4adb">bakes_in_memory</a> (const Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt; &amp;p_source, uint64_t p_ram_budget_bytes)</td></tr>
+<tr class="memitem:ae38f82c29150dfaf4a71229b7dc677e2" id="r_ae38f82c29150dfaf4a71229b7dc677e2"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae38f82c29150dfaf4a71229b7dc677e2">save_new_file</a> (const Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt; &amp;p_baked, const String &amp;p_path, String &amp;r_reason)</td></tr>
+<tr class="memitem:af7370a58d60788907319e962fba42165" id="r_af7370a58d60788907319e962fba42165"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af7370a58d60788907319e962fba42165">bake_to_file</a> (const Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt; &amp;p_source, const Transform3D &amp;p_transform, const String &amp;p_path, String &amp;r_reason, bool *r_try_other_way)</td></tr>
+<tr class="memitem:af6cfe6fd32fc645091ab849357480e25" id="r_af6cfe6fd32fc645091ab849357480e25"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af6cfe6fd32fc645091ab849357480e25">bake</a> (const Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt; &amp;p_source, const Transform3D &amp;p_transform, uint64_t p_ram_budget_bytes, String &amp;r_reason, bool *r_try_other_way)</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-var-members" class="groupheader"><a id="var-members" name="var-members"></a>
+Variables</h2></td></tr>
+<tr class="memitem:ab8d0ee68b2c4b5ceab28a00b81d7c65f" id="r_ab8d0ee68b2c4b5ceab28a00b81d7c65f"><td class="memItemLeft" align="right" valign="top">constexpr uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab8d0ee68b2c4b5ceab28a00b81d7c65f">IN_MEMORY_PAYLOAD_BYTES</a> = uint64_t(96) &lt;&lt; 20</td></tr>
 </table>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
 <a id="a090db14ef76151c71037e62e29f1425e" name="a090db14ef76151c71037e62e29f1425e"></a>
@@ -139,8 +146,8 @@ Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="aebdd01242ef6cb7d46adb0f826b2958d" name="aebdd01242ef6cb7d46adb0f826b2958d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aebdd01242ef6cb7d46adb0f826b2958d">&#9670;&#160;</a></span>bake()</h2>
+<a id="af6cfe6fd32fc645091ab849357480e25" name="af6cfe6fd32fc645091ab849357480e25"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af6cfe6fd32fc645091ab849357480e25">&#9670;&#160;</a></span>bake()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -163,7 +170,69 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">String &amp;</td>          <td class="paramname"><span class="paramname"><em>r_reason</em></span>&#160;)</td>
+          <td class="paramtype">String &amp;</td>          <td class="paramname"><span class="paramname"><em>r_reason</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool *</td>          <td class="paramname"><span class="paramname"><em>r_try_other_way</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="af7370a58d60788907319e962fba42165" name="af7370a58d60788907319e962fba42165"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af7370a58d60788907319e962fba42165">&#9670;&#160;</a></span>bake_to_file()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt; gs_world_transform_bake::bake_to_file </td>
+          <td>(</td>
+          <td class="paramtype">const Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_source</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const Transform3D &amp;</td>          <td class="paramname"><span class="paramname"><em>p_transform</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_path</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">String &amp;</td>          <td class="paramname"><span class="paramname"><em>r_reason</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool *</td>          <td class="paramname"><span class="paramname"><em>r_try_other_way</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a727bf176e34603e6105bc8914b9b4adb" name="a727bf176e34603e6105bc8914b9b4adb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a727bf176e34603e6105bc8914b9b4adb">&#9670;&#160;</a></span>bakes_in_memory()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_world_transform_bake::bakes_in_memory </td>
+          <td>(</td>
+          <td class="paramtype">const Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_source</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_ram_budget_bytes</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -192,6 +261,55 @@ Functions</h2></td></tr>
           <td class="paramtype">String &amp;</td>          <td class="paramname"><span class="paramname"><em>r_reason</em></span>&#160;)</td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ae38f82c29150dfaf4a71229b7dc677e2" name="ae38f82c29150dfaf4a71229b7dc677e2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae38f82c29150dfaf4a71229b7dc677e2">&#9670;&#160;</a></span>save_new_file()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_world_transform_bake::save_new_file </td>
+          <td>(</td>
+          <td class="paramtype">const Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_baked</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_path</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">String &amp;</td>          <td class="paramname"><span class="paramname"><em>r_reason</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a name="doc-var-members" id="doc-var-members"></a><h2 id="header-doc-var-members" class="groupheader">Variable Documentation</h2>
+<a id="ab8d0ee68b2c4b5ceab28a00b81d7c65f" name="ab8d0ee68b2c4b5ceab28a00b81d7c65f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab8d0ee68b2c4b5ceab28a00b81d7c65f">&#9670;&#160;</a></span>IN_MEMORY_PAYLOAD_BYTES</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_world_transform_bake::IN_MEMORY_PAYLOAD_BYTES = uint64_t(96) &lt;&lt; 20</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>
