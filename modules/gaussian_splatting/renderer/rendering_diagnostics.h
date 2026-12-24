@@ -8,6 +8,8 @@
 #include "core/templates/vector.h"
 #include "core/variant/dictionary.h"
 
+#include "../core/renderer_registry.h"
+
 class GaussianSplatRenderer;
 class RenderingError;
 
@@ -24,13 +26,16 @@ public:
     void notify_recovery(GaussianSplatRenderer *p_renderer, const RenderingError &p_error);
     void notify_frame_completed(GaussianSplatRenderer *p_renderer);
     void request_runtime_report();
+#ifdef TESTS_ENABLED
+    int test_read_renderers() const; // Reads a member of every registered renderer; how many there are. Any thread.
+#endif
 
 private:
     // Global coordinator instance; created on demand when diagnostics are first requested.
     static GaussianRenderingDiagnostics *singleton;
 
-    // Active renderers we query when assembling runtime diagnostics.
-    Vector<GaussianSplatRenderer *> registered_renderers;
+    // The renderers a report asks. They register and unregister on whichever thread creates and frees them.
+    GaussianRendererRegistry<GaussianSplatRenderer> renderers;
     // Ring buffer of recent error dictionaries we attach to the next report.
     Vector<Dictionary> recent_errors;
     // Tracks command-line driven requests and throttle state so we avoid duplicate parsing/emission.

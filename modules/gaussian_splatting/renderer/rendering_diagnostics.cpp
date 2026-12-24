@@ -49,9 +49,7 @@ void GaussianRenderingDiagnostics::register_renderer(GaussianSplatRenderer *p_re
     if (!p_renderer) {
         return;
     }
-    if (registered_renderers.find(p_renderer) == -1) {
-        registered_renderers.push_back(p_renderer);
-    }
+    renderers.add(p_renderer);
     if (cli_diagnostic_requested) {
         _emit_report_if_ready();
     }
@@ -61,10 +59,7 @@ void GaussianRenderingDiagnostics::unregister_renderer(GaussianSplatRenderer *p_
     if (!p_renderer) {
         return;
     }
-    int index = registered_renderers.find(p_renderer);
-    if (index != -1) {
-        registered_renderers.remove_at(index);
-    }
+    renderers.remove(p_renderer);
 }
 
 void GaussianRenderingDiagnostics::notify_error(GaussianSplatRenderer *p_renderer, const RenderingError &p_error) {
@@ -105,6 +100,18 @@ void GaussianRenderingDiagnostics::request_runtime_report() {
     _emit_report_if_ready();
 }
 
+#ifdef TESTS_ENABLED
+int GaussianRenderingDiagnostics::test_read_renderers() const {
+    LocalVector<Ref<GaussianSplatRenderer>> held;
+    renderers.hold(held);
+    int live = 0;
+    for (const Ref<GaussianSplatRenderer> &renderer : held) {
+        live += renderer->get_instance_id().is_valid() ? 1 : 0;
+    }
+    return live;
+}
+#endif
+
 void GaussianRenderingDiagnostics::_ensure_validation_layers() {
     if (validation_layers_forced) {
         return;
@@ -128,10 +135,6 @@ void GaussianRenderingDiagnostics::_emit_report_if_ready() {
         }
     }
 
-    if (registered_renderers.is_empty()) {
-        return;
-    }
-
     _emit_report();
 }
 
@@ -141,11 +144,12 @@ void GaussianRenderingDiagnostics::_emit_report() {
     if (LOG_EVERY_FRAMES_VERBOSE == 0 && !cli_diagnostic_requested) {
         return;
     }
+    LocalVector<Ref<GaussianSplatRenderer>> reported;
+    if (renderers.hold(reported) < 0) {
+        return;
+    }
     Array renderer_reports;
-    for (GaussianSplatRenderer *renderer : registered_renderers) {
-        if (!renderer) {
-            continue;
-        }
+    for (const Ref<GaussianSplatRenderer> &renderer : reported) {
         renderer_reports.push_back(renderer->get_runtime_diagnostic_snapshot());
     }
 
