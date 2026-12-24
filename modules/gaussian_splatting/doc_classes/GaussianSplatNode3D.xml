@@ -448,6 +448,7 @@
 			<return type="Dictionary" />
 			<description>
 				Returns a dictionary of detailed rendering statistics for this node, including splat counts, timing, memory usage, and quality settings.
+				With a separate render thread ([member ProjectSettings.rendering/driver/threads/thread_model]) the call waits until the frame that is being drawn is finished. Ask a few times per second, for example from a [Timer], and not in every frame. Call it only from the main thread: a [Thread] or a task of the [WorkerThreadPool] does not wait and can crash the engine.
 			</description>
 		</method>
 		<method name="get_configuration_warnings">

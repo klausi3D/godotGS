@@ -269,6 +269,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`get_statistics()` no longer crashes the engine with a separate render thread**. With `rendering/driver/threads/thread_model`
+  set to separate, as in the starter template, a script that asked in every frame crashed the engine within seconds: the render
+  thread was replacing the values while they were copied. `GaussianSplatNode3D.get_statistics()`,
+  `GaussianSplatRenderer.get_render_stats()` and eight other queries now wait for the frame that is being drawn. So ask a few
+  times per second, not in every frame, and only from the main thread. The starter template asked in every frame while it
+  waited for the bounds of the splats; it now asks ten times per second. The other thread models were not affected.
 - **Fading a splat world keeps its shadow and no longer loads the world again in every frame**. Changing `opacity`,
   `hlod_tau_px`, `lod_bias`, the render distance, frustum culling, wind or effectors of a `GaussianSplatWorld3D` submitted
   the whole world again. The shadow was missing for as long as the value changed.

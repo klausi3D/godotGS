@@ -499,9 +499,11 @@ public:
     // max_splats is `p_renderer_max_splats` (the clamp to the data count and the pre-clamp view cap, PR1b).
     static GaussianSplatWorldSubmissionContract test_build_world_contract(const WorldSubmission &p_submission,
             int p_renderer_max_splats);
+    static uint64_t test_waits_for_render_thread(); // How often rest_render_thread() has waited in this process.
 #endif
     // The main thread calls this before it writes into a renderer itself: the contract of a world, and the settings of a node
-    // (LOD, painterly, debug). With a separate render thread it waits until the frame before is drawn, so the change belongs
+    // (LOD, painterly, debug). It also calls it before it reads what a frame writes: the queries that return strings, lists or
+    // dictionaries (#1030). With a separate render thread it waits until the frame before is drawn, so the change belongs
     // to the next one, whole. It costs nothing the second time in a frame, and nothing without such a thread. Not for what changes
     // in every frame: that goes through the director's stores, or the two threads would take turns.
     static void rest_render_thread();

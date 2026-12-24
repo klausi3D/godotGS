@@ -79,7 +79,7 @@ Dictionary RenderingError::to_dictionary() const {
     dict["severity"] = severity_to_string(severity);
     dict["message"] = message;
     dict["timestamp_usec"] = static_cast<int64_t>(timestamp_usec);
-    dict["context"] = context;
+    dict["context"] = context.duplicate(true); // The caller's own: a script may write into it (#1030).
     Array recovery_array;
     for (const String &step : recovery_steps) {
         recovery_array.push_back(step);

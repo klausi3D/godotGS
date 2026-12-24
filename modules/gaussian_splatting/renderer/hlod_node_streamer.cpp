@@ -52,7 +52,7 @@ Array HlodNodeStreamer::get_pressure_eviction_events() const {
 	// Residency, frame and this cache are render-thread-owned. Workers never
 	// touch them. Build only the current-frame batch at the report boundary;
 	// avoid copying the native 4096-entry ring on every metrics query.
-	if (eviction_export_frame == frame && eviction_export_total == telemetry.evicted_total) { return eviction_export; }
+	if (eviction_export_frame == frame && eviction_export_total == telemetry.evicted_total) { return eviction_export.duplicate(true); }
 	eviction_export = Array(); // Do not mutate a prior report's shared Array.
 	for (uint32_t i = residency.eviction_event_count(); i > 0; --i) {
 		NodeResidency::EvictionEvent event;
@@ -66,7 +66,7 @@ Array HlodNodeStreamer::get_pressure_eviction_events() const {
 	}
 	eviction_export_frame = frame;
 	eviction_export_total = telemetry.evicted_total;
-	return eviction_export;
+	return eviction_export.duplicate(true); // The caller's own: a script may write into it (#1030).
 }
 
 Array HlodNodeStreamer::get_upload_events() const {
@@ -873,7 +873,7 @@ bool HlodNodeStreamer::init(const Ref<GaussianSplatHlodRuntimeData> &p_data, con
 	frame_eviction_start_total = frame_eviction_truncated = 0;
 	gate_counted_frame = eviction_export_frame = eviction_export_total = UINT64_MAX;
 	frame_admission_refusing_gate = REFUSING_NONE;
-	eviction_export.clear();
+	eviction_export = Array();
 	frame_written_bytes = shadow_transferred_bytes = staged_publication_bytes = 0;
 	shadow_transfer_count = 0;
 	frame_edit_uploads = in_edit_commit = false;
