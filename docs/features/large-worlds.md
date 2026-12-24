@@ -345,7 +345,7 @@ splatted scans would get holes or vanish.
   call `GaussianSplatWorld3D.bake_transform("res://new_file.gsplatworld")`. The original file is
   kept. The bake holds the whole world in memory. It is refused above
   `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb`, and above the fixed limit of 1 GiB that the route has
-  for a world built in memory: 750,000 splats without higher-order spherical harmonics passed, 1,000,000 did not. A world with
+  for a world built in memory: about 930,000 splats without higher-order spherical harmonics, and fewer than 760,000 of SH degree 3. A world with
   islands is refused as well, because islands are objects of their own and cannot take such a transform.
 - **Shadows:** splats cast shadows into directional, spot and omni lights and receive them. The limits are in
   [Known Public Alpha Limitations](../development/known-public-alpha-limitations.md).

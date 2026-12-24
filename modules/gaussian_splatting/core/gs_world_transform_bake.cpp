@@ -293,7 +293,8 @@ Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Tran
 	{
 		const Variant islands = p_source->get_metadata().get("islands", Variant());
 		if (islands.get_type() == Variant::ARRAY && !Array(islands).is_empty() && !gs_hlod_world_placement::transform_supported(p_transform)) {
-			r_reason = "the world has islands, which are objects of their own and cannot take a non-uniform scale, a shear or a reflection";
+			r_reason = "the world has islands, which are objects of their own and cannot take a non-uniform scale, a shear or a reflection. "
+					   "Apply the transform to the source data instead";
 			return Ref<GaussianSplatWorld>();
 		}
 	}
@@ -312,8 +313,24 @@ Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Tran
 				int64_t(count), int64_t(snapshot_limit >> 20));
 		return Ref<GaussianSplatWorld>();
 	};
-	if ((count + p_source->get_hlod_tree().interior_splat_count) * 2u * (payload + MAX(sizeof(PackedGaussian), sizeof(PackedGaussianQuantized))) > snapshot_limit) {
-		return over_snapshot_limit();
+	{
+		// The largest charges of the capture, each rounded up as there (the allocator rounds to powers of two), and one node.
+		const uint64_t interior = p_source->get_hlod_tree().interior_splat_count, total = count + interior;
+		const uint64_t charges[][2] = {
+			{ count, sizeof(Gaussian) }, { count * high, sizeof(Vector3) }, // the world
+			{ total, sizeof(Gaussian) }, { total * high, sizeof(Vector3) }, // the snapshot
+			{ interior, sizeof(Gaussian) }, { interior * high, sizeof(Vector3) },
+			{ total, 2u * MAX(sizeof(PackedGaussian), sizeof(PackedGaussianQuantized)) },
+			{ 1u, sizeof(GaussianSplatHlodRuntimeData::Node) },
+		};
+		uint64_t sum = 0;
+		for (const uint64_t(&charge)[2] : charges) {
+			uint64_t bytes = 0;
+			if (!gs_hlod_runtime::allocation_bytes(charge[0], charge[1], bytes) || bytes > snapshot_limit - sum) {
+				return over_snapshot_limit();
+			}
+			sum += bytes;
+		}
 	}
 	gs_hlod::OfflineJob job;
 	job.input = count;

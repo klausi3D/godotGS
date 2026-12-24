@@ -509,6 +509,7 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: what cannot be baked is ref
 		metadata["islands"] = islands;
 		const Ref<GaussianSplatWorld> with_island = world_of(data_of(splats, HIGH_3), Kind::RESIDENT, String(), metadata);
 		CHECK(reason_of(with_island, stretch, budget).contains("islands"));
+		CHECK(reason_of(with_island, stretch, budget).contains("source data"));
 		CHECK(reason_of(with_island, Transform3D(Basis::from_scale(Vector3(-1, 1, 1)), Vector3()), budget).contains("islands"));
 		CHECK(gs_world_transform_bake::bake(with_island, transforms()[0].transform, budget, reason).is_valid());
 	}
@@ -532,7 +533,7 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: what cannot be baked is ref
 // out: the node would give up its transform for a world that still disappears next to an object.
 TEST_CASE("[GaussianSplatting][HLOD] transform bake: a world too large for the HLOD route's limit in memory is refused, and no budget is named for it") {
 	const Transform3D stretch(Basis::from_scale(Vector3(1, 2, 1)), Vector3());
-	const auto bake = [&](uint32_t p_count, uint64_t p_budget, String &r_reason) {
+	const auto bake = [&](uint32_t p_count, uint32_t p_high, uint64_t p_budget, String &r_reason) {
 		RandomPCG rng(11u);
 		LocalVector<Gaussian> gaussians;
 		gaussians.resize(p_count);
@@ -547,7 +548,11 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: a world too large for the H
 		}
 		Ref<GaussianData> data;
 		data.instantiate();
-		data->set_gaussian_payload(gaussians, LocalVector<Vector3>(), 0, 0, false, false);
+		LocalVector<Vector3> sh;
+		sh.resize(p_count * p_high);
+		for (Vector3 &v : sh) { v = Vector3(0.01f, 0.0f, -0.01f); }
+		data->set_gaussian_payload(gaussians, sh, p_high > 0 ? FIRST : 0, p_high, false, false);
+		sh.reset();
 		gaussians.reset();
 		Ref<GaussianSplatWorld> world;
 		world.instantiate();
@@ -558,18 +563,20 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: a world too large for the H
 	const uint64_t no_budget = uint64_t(1) << 40;
 	String reason;
 	{
-		const Ref<GaussianSplatWorld> fits = bake(600000, no_budget, reason);
+		const Ref<GaussianSplatWorld> fits = bake(400000, 0, no_budget, reason);
 		CHECK_MESSAGE(fits.is_valid(), reason);
 		Ref<GaussianSplatHlodRuntimeData> snapshot;
 		CHECK((fits.is_valid() && fits->capture_hlod_runtime_snapshot(snapshot, reason) == OK));
 	}
 	reason = String();
-	CHECK(bake(1000000, no_budget, reason).is_null()); // only the finished tree shows that it is too large
+	CHECK(bake(700000, HIGH_3, no_budget, reason).is_null()); // only the finished tree shows that it is too large
 	CHECK_MESSAGE((reason.contains("limit of 1024 MiB") && reason.contains("no setting raises") && reason.contains("source data")), reason);
 	// Certain before the work: the budget of nothing at all is not reached.
-	reason = String();
-	CHECK(bake(1700000, 0, reason).is_null());
-	CHECK_MESSAGE((reason.contains("limit of 1024 MiB") && !reason.contains("Raise it")), reason);
+	for (const uint32_t high : { 0u, uint32_t(HIGH_3) }) {
+		reason = String();
+		CHECK(bake(high ? 800000 : 950000, high, 0, reason).is_null());
+		CHECK_MESSAGE((reason.contains("limit of 1024 MiB") && !reason.contains("Raise it")), "high-order SH ", high, ": ", reason);
+	}
 }
 
 // Warnings printed while it lives.
