@@ -46,7 +46,7 @@
 			<param index="3" name="progress" type="Callable" default="Callable()" />
 			<description>
 				Bakes the collision of a paged [param world] into the folder [param directory]: one file per 8 m cell that holds a surface, and [code]collision.res[/code], the [GaussianSplatCollisionWorld] that lists them. Load that file into [member GaussianSplatCollision3D.collision_world].
-				The world has to be a paged world with an HLOD tree, as [method GaussianSplatWorld.save_hlod_paged] and [method GaussianSplatHlodAutoTree.build] write it. It is read piece by piece, so it may be larger than the memory. Bake again whenever the world changes.
+				The world has to be paged. The importer writes [code].gsplatworld[/code] files that way by default; [method GaussianSplatWorld.save_hlod_paged] and [method GaussianSplatHlodAutoTree.build] do it from a script. It is read piece by piece, so it may be larger than the memory. Bake again whenever the world changes.
 				An earlier bake in the folder is removed first. If the bake fails or is cancelled, the folder holds no collision.
 				[param progress] is called on the calling thread with the number of finished cells and the number of all cells. Return [code]false[/code] to cancel; any other value, or none, goes on.
 				[codeblock]

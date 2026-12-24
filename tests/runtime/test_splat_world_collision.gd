@@ -4,8 +4,8 @@ extends SceneTree
 # up a slope and against a wall, while tiles are loaded around them and dropped behind them. From the slope on the ground is
 # rough, as in a real capture. Small fast balls cross and hit the borders where it is smooth. The whole scene is turned and moved, as a level may be.
 #
-# Counter-checks, each of which must fail loudly: no collision_world at all (the walker falls), a tile file that is gone, and
-# collision that was baked from another world.
+# Counter-checks, each of which must fail loudly: no collision_world at all (the walker falls), a tile file that is gone,
+# collision that was baked from another world, and a node that is stretched or moved against its world.
 #
 # Time is counted in physics ticks. Only the loading, which worker threads do, waits for a wall-clock deadline.
 
@@ -337,24 +337,43 @@ func _test_balls(world: GaussianSplatWorld, baked: GaussianSplatCollisionWorld) 
 
 
 # The setup the guide recommends: a child of the GaussianSplatWorld3D needs no splat_world and stands where the world stands.
+# Captures often have to be scaled, so the world is. The load radius is in meters all the same.
 func _test_child_of_world(world: GaussianSplatWorld, baked: GaussianSplatCollisionWorld) -> void:
-	var splats := GaussianSplatWorld3D.new()
-	splats.world = world
-	splats.transform = PLACEMENT
-	root.add_child(splats)
-	var node := GaussianSplatCollision3D.new()
-	node.collision_world = baked
-	splats.add_child(node)
-	var walker := _add_walker(PLACEMENT * Transform3D(Basis(), Vector3(4.0, 0.1, 0.0)))
-	var error: Error = await _wait_for_region(node, PLACEMENT * AABB(Vector3(2.0, -1.0, -2.0), Vector3(4.0, 2.0, 4.0)))
-	for tick in 60:
+	for scale: float in [1.0, 0.25, 3.0]:
+		var placement := PLACEMENT.scaled_local(Vector3.ONE * scale)
+		var splats := GaussianSplatWorld3D.new()
+		splats.world = world
+		splats.transform = placement
+		root.add_child(splats)
+		var node := GaussianSplatCollision3D.new()
+		node.collision_world = baked
+		node.load_radius = LOAD_RADIUS
+		splats.add_child(node)
+		var walker := _add_walker(Transform3D(PLACEMENT.basis, placement * Vector3(4.0, 0.0, 0.0) + Vector3(0.0, 0.1, 0.0)))
+		node.add_follower(walker)
+		var error: Error = await _wait_for_region(node, placement * AABB(Vector3(2.0, -1.0, -2.0), Vector3(4.0, 2.0, 4.0)))
+		for tick in 60:
+			await physics_frame
+			_walk(walker, Vector3.ZERO)
+		var height := walker.position.y - placement.origin.y
+		_check(error == OK and walker.is_on_floor() and absf(height) < 0.5 * VOXEL * scale + 0.01, "No ground below a child of the world node", {"scale": scale, "error": error, "height": height})
+		# Every tile within the radius, and none farther away than one tile more.
+		var place := placement.affine_inverse() * walker.position
+		var near := 0
+		var close := 0
+		for i in range(0, baked.tiles.size(), 4):
+			var box := AABB(Vector3(baked.tiles[i], baked.tiles[i + 1], baked.tiles[i + 2]) * baked.tile_size, Vector3.ONE * baked.tile_size)
+			near += 1 if box.intersects(AABB(place, Vector3.ZERO).grow(LOAD_RADIUS / scale)) else 0
+			close += 1 if box.intersects(AABB(place, Vector3.ZERO).grow(LOAD_RADIUS / scale + baked.tile_size)) else 0
+		var deadline := Time.get_ticks_msec() + DEADLINE_MSEC
+		while node.get_loaded_tile_count() < near and Time.get_ticks_msec() < deadline:
+			await physics_frame
+		var loaded := node.get_loaded_tile_count()
+		_metrics["tiles_at_scale_%s" % scale] = "%d of %d" % [loaded, near]
+		_check(loaded >= near and loaded <= close, "The load radius does not fit the scale of the world", {"scale": scale, "loaded": loaded, "within": near, "within_one_more": close})
+		walker.queue_free()
+		splats.queue_free()
 		await physics_frame
-		_walk(walker, Vector3.ZERO)
-	var height := (PLACEMENT.affine_inverse() * walker.position).y
-	_check(error == OK and walker.is_on_floor() and absf(height) < 0.5 * VOXEL, "No ground below a child of the world node", {"error": error, "height": height})
-	walker.queue_free()
-	splats.queue_free()
-	await physics_frame
 	_completed.append("child")
 
 
@@ -364,6 +383,8 @@ func _test_failures(world: GaussianSplatWorld, other: GaussianSplatWorld, baked:
 		{"name": "no collision_world", "collision": null, "world": world, "error": ERR_UNCONFIGURED},
 		{"name": "no splat world", "collision": baked, "world": null, "error": ERR_UNCONFIGURED},
 		{"name": "another world", "collision": baked, "world": other, "error": ERR_INVALID_DATA},
+		{"name": "a stretched node", "collision": baked, "world": world, "error": ERR_INVALID_DATA, "transform": PLACEMENT.scaled_local(Vector3(1.0, 1.0, 1.5))},
+		{"name": "a node beside its world", "collision": baked, "world": null, "parent_world": world, "error": ERR_INVALID_DATA, "transform": Transform3D(Basis(), Vector3(0.0, -1.5, 0.0))},
 		{"name": "a missing tile", "collision": baked, "world": world, "error": ERR_FILE_CANT_READ},
 	]
 	for case: Dictionary in cases:
@@ -371,7 +392,13 @@ func _test_failures(world: GaussianSplatWorld, other: GaussianSplatWorld, baked:
 			for file in DirAccess.get_files_at(directory):
 				if file.begins_with("tile_-1_"):
 					DirAccess.remove_absolute(directory.path_join(file))
-		var node := _add_collision(case["collision"], case["world"], PLACEMENT)
+		var node := _add_collision(case["collision"], case["world"], case.get("transform", PLACEMENT))
+		var parent := GaussianSplatWorld3D.new()
+		parent.transform = PLACEMENT
+		root.add_child(parent)
+		if case.has("parent_world"):
+			parent.world = case["parent_world"]
+			node.reparent(parent, false)
 		var messages: Array[String] = []
 		var unsupported: Array[Node3D] = []
 		node.load_failed.connect(func(_error: Error, message: String) -> void: messages.append(message))
@@ -387,6 +414,7 @@ func _test_failures(world: GaussianSplatWorld, other: GaussianSplatWorld, baked:
 		_check(unsupported.size() == 1 and unsupported[0] == walker and not node.is_follower_supported(walker), "The walker was not reported as unsupported", {"case": case["name"], "count": unsupported.size()})
 		_check((PLACEMENT.affine_inverse() * walker.position).y < -1.0, "Counter-check: the walker stands on something", {"case": case["name"]})
 		node.queue_free()
+		parent.queue_free()
 		walker.queue_free()
 		await physics_frame
 	_completed.append("failures")

@@ -24,6 +24,7 @@
 		    set_physics_process(error == OK)
 		[/codeblock]
 		[b]Failures are never silent.[/b] If a file is missing, or the collision was baked from another version of the world, the node prints an error and emits [signal load_failed]. A follower without a floor is reported by [signal follower_unsupported], so the game can stop it before it falls.
+		[b]Transform:[/b] Leave the node's own transform at zero, so that it stands where the splats are. The [GaussianSplatWorld3D] may be moved, turned and scaled uniformly. After [method GaussianSplatWorld3D.bake_transform], reset the transform of this node and bake the collision of the new world.
 		[b]Note:[/b] Nothing is loaded in the editor.
 	</description>
 	<tutorials>
@@ -57,7 +58,7 @@
 				- [constant OK]: everything is loaded.
 				- [constant ERR_BUSY]: still loading.
 				- [constant ERR_FILE_CANT_READ]: a tile is missing or damaged. The node tries again every five seconds.
-				- [constant ERR_INVALID_DATA]: the collision was not baked from this world.
+				- [constant ERR_INVALID_DATA]: the collision was not baked from this world, the world is not paged, or the node is stretched or moved against its world.
 				- [constant ERR_UNCONFIGURED]: [member collision_world] or the splat world is not set.
 				- [constant ERR_FILE_CORRUPT]: [member collision_world] lists no tiles.
 				The region stays loaded until the next call names another one.
@@ -79,7 +80,7 @@
 			The bodies around which tiles are loaded. A body that is not listed here, or added with [method add_follower], falls through wherever no follower is near.
 		</member>
 		<member name="load_radius" type="float" setter="set_load_radius" getter="get_load_radius" default="16.0">
-			Tiles are loaded up to this distance from each follower, and further in the direction it moves. Raise it for fast vehicles. At least [code]1[/code].
+			Tiles are loaded up to this distance from each follower, in meters whatever the scale of the world, and further in the direction it moves. Raise it for fast vehicles. At least [code]1[/code].
 		</member>
 		<member name="splat_world" type="GaussianSplatWorld" setter="set_splat_world" getter="get_splat_world">
 			The world the collision has to belong to. Not needed if this node is a child of the [GaussianSplatWorld3D]; its world is used then.

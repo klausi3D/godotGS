@@ -74,6 +74,8 @@ class GaussianSplatCollision3D : public StaticBody3D {
 	static void _load_tile(void *p_job);
 
 	Ref<GaussianSplatWorld> _find_splat_world() const;
+	bool _is_beside_world() const;
+	real_t _to_local_length(real_t p_meters) const;
 	bool _check_source();
 	void _report(Error p_error, const String &p_message);
 	void _update_followers();

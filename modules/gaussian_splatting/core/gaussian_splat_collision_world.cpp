@@ -271,7 +271,7 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	WorldBake bake;
 	bake.source = p_world->get_hlod_paged_source();
 	if (bake.source.is_null()) {
-		return fail(ERR_UNAVAILABLE, "Only a paged world with an HLOD tree can be baked. Save it with GaussianSplatWorld.save_hlod_paged() and load that file.");
+		return fail(ERR_UNAVAILABLE, "Only a paged world can be baked. The importer writes one unless World Format is Streamable Copy or the source does not allow it; the import log then says why. A script can write one with GaussianSplatWorld.save_hlod_paged().");
 	}
 	bake.voxel_size = p_settings->get_voxel_size();
 	bake.alpha_threshold = p_settings->get_alpha_threshold();

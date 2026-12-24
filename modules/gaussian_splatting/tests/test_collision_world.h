@@ -377,6 +377,8 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] The collision node warns ab
 	collision_world.instantiate();
 	node->set_collision_world(collision_world);
 	CHECK(node->get_configuration_warnings().is_empty());
+	node->set_position(Vector3(1, 0, 0)); // What GaussianSplatWorld3D.bake_transform() leaves behind.
+	CHECK(node->get_configuration_warnings().size() == 1);
 	memdelete(world_node);
 }
 

@@ -2,6 +2,8 @@
 
 #include "gaussian_splat_world_3d.h"
 
+#include "../renderer/hlod_world_placement.h"
+
 #include "core/config/engine.h"
 #include "core/io/resource_loader.h"
 #include "core/object/class_db.h"
@@ -75,6 +77,18 @@ Ref<GaussianSplatWorld> GaussianSplatCollision3D::_find_splat_world() const {
 	return parent ? parent->get_world() : Ref<GaussianSplatWorld>();
 }
 
+// Whether this node takes its world from the parent but does not stand where the parent stands.
+// GaussianSplatWorld3D.bake_transform() causes this: it resets the parent and leaves the children in place.
+bool GaussianSplatCollision3D::_is_beside_world() const {
+	return splat_world.is_null() && Object::cast_to<GaussianSplatWorld3D>(get_parent()) &&
+			(is_set_as_top_level() || !get_transform().is_equal_approx(Transform3D()));
+}
+
+// Tiles are measured in the units of the world, whose node may be scaled. All limits are in meters.
+real_t GaussianSplatCollision3D::_to_local_length(real_t p_meters) const {
+	return p_meters / get_global_transform().basis.get_column(0).length(); // Uniform, see _check_source().
+}
+
 void GaussianSplatCollision3D::_report(Error p_error, const String &p_message) {
 	ERR_PRINT(vformat("%s: %s", is_inside_tree() ? String(get_path()) : String(get_name()), p_message));
 	emit_signal(SNAME("load_failed"), p_error, p_message);
@@ -92,6 +106,12 @@ bool GaussianSplatCollision3D::_check_source() {
 	} else if (collision_world->get_tile_count() == 0 || !(collision_world->get_tile_size() > 0.0)) {
 		error = ERR_FILE_CORRUPT;
 		message = "The collision_world lists no tiles. Bake the world's collision again.";
+	} else if (!gs_hlod_world_placement::transform_supported(get_global_transform())) {
+		error = ERR_INVALID_DATA;
+		message = "The node is stretched, sheared or mirrored, so no collision is loaded. Only a uniform scale works, as for the splat world itself. Use GaussianSplatWorld3D.bake_transform(), save the new world and bake its collision again.";
+	} else if (_is_beside_world()) {
+		error = ERR_INVALID_DATA;
+		message = "The node is moved against the GaussianSplatWorld3D it belongs to, so its collision would not be where the splats are. Reset its transform.";
 	} else if (world.is_null()) {
 		error = ERR_UNCONFIGURED;
 		message = "There is no splat world to compare the collision with. Make this node a child of the GaussianSplatWorld3D, or set splat_world.";
@@ -99,7 +119,7 @@ bool GaussianSplatCollision3D::_check_source() {
 		// A paged world that was checked before may since have been loaded into memory as a whole. Its content is the same.
 		if (verified_world != world->get_instance_id()) {
 			error = ERR_INVALID_DATA;
-			message = "The splat world is not a paged world, so this collision was not baked from it.";
+			message = "The splat world is not paged, so it cannot be compared with the collision, and none is loaded. Either it was imported in the old format, or it was loaded into memory because the HLOD route cannot draw it; the log says why.";
 		}
 	} else if (verified_source != source->get_instance_id()) {
 		if (collision_world->matches(world)) {
@@ -136,6 +156,7 @@ void GaussianSplatCollision3D::_update_followers() {
 	}
 	HashMap<ObjectID, Follower> current;
 	const Transform3D to_local = get_global_transform().affine_inverse();
+	const real_t teleport = _to_local_length(load_radius);
 	for (Node3D *node : nodes) {
 		if (!node->is_inside_tree()) {
 			continue;
@@ -145,7 +166,7 @@ void GaussianSplatCollision3D::_update_followers() {
 		Follower follower = before ? *before : Follower();
 		const Vector3 position = to_local.xform(node->get_global_position());
 		follower.motion = follower.is_new ? Vector3() : position - follower.position;
-		if (follower.motion.length() > load_radius) {
+		if (follower.motion.length() > teleport) {
 			follower.motion = Vector3(); // A teleport says nothing about the next tick.
 		}
 		follower.position = position;
@@ -285,7 +306,7 @@ void GaussianSplatCollision3D::_tick() {
 		for (const KeyValue<ObjectID, Follower> &item : followers) {
 			AABB box(item.value.position, Vector3());
 			box.expand_to(item.value.position + item.value.motion * ticks_ahead);
-			want(box.grow(load_radius), item.value.position);
+			want(box.grow(_to_local_length(load_radius)), item.value.position);
 		}
 		if (has_region) {
 			want(region, region.get_center());
@@ -373,7 +394,7 @@ void GaussianSplatCollision3D::_tick() {
 	for (KeyValue<ObjectID, Follower> &item : followers) {
 		AABB box(item.value.position, Vector3());
 		box.expand_to(item.value.position + item.value.motion * 2.0);
-		const bool supported = source_ok && _is_ready(box.grow(SUPPORT_MARGIN));
+		const bool supported = source_ok && _is_ready(box.grow(_to_local_length(SUPPORT_MARGIN)));
 		if (supported != item.value.supported) {
 			item.value.supported = supported;
 			changes.push_back(Pair<ObjectID, bool>(item.key, supported));
@@ -499,6 +520,9 @@ PackedStringArray GaussianSplatCollision3D::get_configuration_warnings() const {
 	}
 	if (splat_world.is_null() && !Object::cast_to<GaussianSplatWorld3D>(get_parent())) {
 		warnings.push_back("Make this node a child of the GaussianSplatWorld3D, or set splat_world. Without it, no collision is loaded.");
+	}
+	if (_is_beside_world()) {
+		warnings.push_back("This node is moved against its GaussianSplatWorld3D. Reset its transform, or no collision is loaded.");
 	}
 	return warnings;
 }

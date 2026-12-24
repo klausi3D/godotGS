@@ -77,7 +77,7 @@ Examples with generated objects, measured in an optimized editor build on one Wi
 
 ## Walk on a large world
 
-Bake once, for example from an editor script. The world has to be a paged world with an HLOD tree; see [Large worlds](large-worlds.md).
+Bake once, for example from an editor script. The world has to be a paged one, which is what the editor makes of a `.gsplatworld` by default; see [Large worlds](large-worlds.md).
 
 ```gdscript
 @tool
@@ -95,7 +95,7 @@ The folder then holds one small file per 8 m cell and `collision.res`, which lis
 
 In the scene:
 
-1. Add a `GaussianSplatCollision3D` as a child of the `GaussianSplatWorld3D`. It then has the right place and knows which world it belongs to.
+1. Add a `GaussianSplatCollision3D` as a child of the `GaussianSplatWorld3D`, and leave its transform at zero. It then has the right place and knows which world it belongs to. The world itself may be moved, turned and scaled uniformly.
 2. Set `collision_world` to `res://level.collision/collision.res`.
 3. Add the player and other bodies to `followers`. Tiles are loaded around these bodies, not around the camera.
 
@@ -149,6 +149,8 @@ So start with the default of 0.1 for worlds.
 | Symptom | Fix |
 | --- | --- |
 | Bodies fall through holes in the floor | Raise `voxel_size`, or lower `alpha_threshold`. Close large gaps in the scan with a box shape. |
+| `ERR_UNAVAILABLE` from `bake_world()` | The world was imported in the old format. The import log says why; see [Large worlds](large-worlds.md). |
+| No collision after `GaussianSplatWorld3D.bake_transform()` | The splats have changed. Bake the collision of the new world, and reset the transform of the collision node. |
 | A body falls through a large world | It is not in `followers`, or the output shows an error from `GaussianSplatCollision3D`. |
 | The game stutters while walking through a large world | The tiles have too many triangles. Raise `voxel_size` or `max_simplify_error` and bake again. |
 | Bodies shiver slightly and never sleep | Godot Physics 3D does this on every fine trimesh. Set the project setting `physics/3d/physics_engine` to `Jolt Physics`. |
