@@ -144,7 +144,7 @@ Static Public Member Functions</h2></td></tr>
 <li>Quality: Extreme aspect ratios, SH cache hit rates</li>
 <li>Overflow: Tile overflow statistics</li>
 </ul>
-<dl class="section user"><dt>Note: Thread Safety: This class assumes single-threaded access from the main thread.</dt><dd>All renderer registration/unregistration and monitor polling occurs on the main thread as part of Godot's normal rendering and debugger update cycles. The internal renderer tracking lists (LocalVector) are not protected by mutexes. If future Godot versions introduce multi-threaded debugger polling, mutex protection should be added.</dd></dl>
+<dl class="section user"><dt>Note: Thread Safety: with a separate render thread, renderers can unregister on that thread, and monitors are read on</dt><dd>the main thread (the debugger, scripts) and on the render thread (<a class="el" href="classGaussianSplatPerformanceOverlay.html">GaussianSplatPerformanceOverlay</a>). Every read holds references to the registered renderers (ReadScope, <a class="el" href="renderer__registry_8h.html">renderer_registry.h</a>), so none is freed during it. The values themselves are the renderer's live state, which this does not protect (#1030).</dd></dl>
 <dl class="section user"><dt>Note: Inherits from Object to enable callable_mp() for performance monitor callbacks.</dt><dd>This is required by Godot's Performance singleton which expects Object-based Callables. </dd></dl>
 </div><a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="adc6e27db7451ca9c781b1913479e3efc" name="adc6e27db7451ca9c781b1913479e3efc"></a>

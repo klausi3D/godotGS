@@ -1,5 +1,10 @@
 var NAVTREEINDEX23 =
 {
+"gaussian__splat__world__generator_8cpp.html":[2,0,0,0,6,8],
+"gaussian__splat__world__generator_8h.html":[2,0,0,0,6,9],
+"gaussian__splat__world__generator_8h_source.html":[2,0,0,0,6,9],
+"gaussian__splat__world__io_8cpp.html":[2,0,0,0,6,10],
+"gaussian__splat__world__io_8cpp.html#a17cc2633e50d05074348d805af831f7e":[2,0,0,0,6,10,0],
 "gaussian__splat__world__io_8h.html":[2,0,0,0,6,11],
 "gaussian__splat__world__io_8h.html#a17cc2633e50d05074348d805af831f7e":[2,0,0,0,6,11,3],
 "gaussian__splat__world__io_8h_source.html":[2,0,0,0,6,11],
@@ -244,10 +249,5 @@ var NAVTREEINDEX23 =
 "gs__vector__alloc_8h.html":[2,0,0,0,3,74],
 "gs__vector__alloc_8h.html#a9c0e37e188716357d5e621ce104991a9":[2,0,0,0,3,74,0],
 "gs__vector__alloc_8h_source.html":[2,0,0,0,3,74],
-"gs__wind__bounds_8h.html":[2,0,0,0,12,29],
-"gs__wind__bounds_8h_source.html":[2,0,0,0,12,29],
-"gs__world__generator_8cpp.html":[2,0,0,0,6,26],
-"gs__world__generator_8h.html":[2,0,0,0,6,27],
-"gs__world__generator_8h_source.html":[2,0,0,0,6,27],
-"gs__world__rewrite_8cpp.html":[2,0,0,0,6,28]
+"gs__wind__bounds_8h.html":[2,0,0,0,12,29]
 };

@@ -1,5 +1,10 @@
 var NAVTREEINDEX25 =
 {
+"namespaceGaussianSHRotation.html#a052ecf4bf4881ee821bcdc070ce1c665":[0,0,10,7],
+"namespaceGaussianSHRotation.html#a0f7a36de20d8ff2e94c69102ca67a4e6":[0,0,10,3],
+"namespaceGaussianSHRotation.html#a2b5e0674633f2c8d99fd60664a139387":[0,0,10,2],
+"namespaceGaussianSHRotation.html#a590a0c6df23ffd00fc6ca7698cb19286":[0,0,10,6],
+"namespaceGaussianSHRotation.html#a7a5eb1fc119b564d3a04cb788d8527cd":[0,0,10,5],
 "namespaceGaussianSHRotation.html#a9c19364486af6e11ceff94c4d845bb0e":[0,0,10,4],
 "namespaceGaussianSHRotation_1_1detail.html":[0,0,10,0],
 "namespaceGaussianSHRotation_1_1detail.html#a220f276e933ed875650b8af16bd15537":[0,0,10,0,0],
@@ -244,10 +249,5 @@ var NAVTREEINDEX25 =
 "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a60bbf0e190333694b41e97a90cb5be02":[0,0,12,3,2,22],
 "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a61f3f87090a8ab59b5c46ea0c69e314d":[0,0,12,3,2,2],
 "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a6386a9b14d2690399ae605edec288fdc":[0,0,12,3,2,4],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a6fa04fa21577fa8db83340582680b870":[0,0,12,3,2,13],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a73cd8847d15653315e78531d9bf4b8a7":[0,0,12,3,2,9],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a784a696480284a395ff8262110eda735":[0,0,12,3,2,16],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a82f45ff950ace6268ecc294966b8a714":[0,0,12,3,2,31],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a8719cc4278afc1d733667517b6693555":[0,0,12,3,2,24],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a8f3c8cb6a5b7814be5d95b18ca1a66fd":[0,0,12,3,2,15]
+"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a6fa04fa21577fa8db83340582680b870":[0,0,12,3,2,13]
 };

@@ -1,5 +1,12 @@
 var NAVTREEINDEX79 =
 {
+"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#a9c3e8d03c308448e26dd5da9fb6969c6":[1,0,51,0,6],
+"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ab93de4773700f295990c10845f8f353a":[0,0,70,0,4],
+"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ab93de4773700f295990c10845f8f353a":[1,0,51,0,4],
+"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ade51e4344dbbea634638c714843e67be":[0,0,70,0,2],
+"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ade51e4344dbbea634638c714843e67be":[1,0,51,0,2],
+"structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html":[0,0,70,7],
+"structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html":[1,0,51,7],
 "structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#a3d8a9788be95d9dc49a61fde3ee12f81":[0,0,70,7,1],
 "structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#a3d8a9788be95d9dc49a61fde3ee12f81":[1,0,51,7,1],
 "structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#a4af3ccfd1aba5a8947e219c228d92cb9":[0,0,70,7,6],
@@ -44,8 +51,8 @@ var NAVTREEINDEX79 =
 "structspz_1_1UnpackedGaussian.html#afbdf7440a5b34ad123078a95259ee472":[1,0,51,1,5],
 "sync__policy_8h.html":[2,0,0,0,5,27],
 "sync__policy_8h_source.html":[2,0,0,0,5,27],
-"thread__owned__mutex_8h.html":[2,0,0,0,3,132],
-"thread__owned__mutex_8h_source.html":[2,0,0,0,3,132],
+"thread__owned__mutex_8h.html":[2,0,0,0,3,133],
+"thread__owned__mutex_8h_source.html":[2,0,0,0,3,133],
 "tile__lighting__abi_8h.html":[2,0,0,0,12,119],
 "tile__lighting__abi_8h_source.html":[2,0,0,0,12,119],
 "tile__order__contract_8h.html":[2,0,0,0,12,120],

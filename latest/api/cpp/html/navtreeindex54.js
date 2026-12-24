@@ -1,5 +1,12 @@
 var NAVTREEINDEX54 =
 {
+"structGaussianSplatting_1_1TileTimestampRange.html":[0,0,12,78],
+"structGaussianSplatting_1_1TileTimestampRange.html":[1,0,9,77],
+"structGaussianSplatting_1_1TileTimestampRange.html#a092d91584fea2ab7fe491f427fcf7c29":[0,0,12,78,2],
+"structGaussianSplatting_1_1TileTimestampRange.html#a092d91584fea2ab7fe491f427fcf7c29":[1,0,9,77,2],
+"structGaussianSplatting_1_1TileTimestampRange.html#a5d0987242c5f71400b58410e69c3cae5":[0,0,12,78,0],
+"structGaussianSplatting_1_1TileTimestampRange.html#a5d0987242c5f71400b58410e69c3cae5":[1,0,9,77,0],
+"structGaussianSplatting_1_1TileTimestampRange.html#a91f0a843538c2b2ab8baf3bac4f5be2a":[0,0,12,78,1],
 "structGaussianSplatting_1_1TileTimestampRange.html#a91f0a843538c2b2ab8baf3bac4f5be2a":[1,0,9,77,1],
 "structGaussianSplatting_1_1TileTimestampRange.html#a9c78181b7721090a29d01945821a4863":[0,0,12,78,3],
 "structGaussianSplatting_1_1TileTimestampRange.html#a9c78181b7721090a29d01945821a4863":[1,0,9,77,3],
@@ -242,12 +249,5 @@ var NAVTREEINDEX54 =
 "structGaussianStreamingTypes_1_1BudgetState.html#ae05fb0675e7c59b8d4c69674d56a2107":[0,0,14,7,13],
 "structGaussianStreamingTypes_1_1BudgetState.html#ae05fb0675e7c59b8d4c69674d56a2107":[1,0,10,7,13],
 "structGaussianStreamingTypes_1_1BudgetState.html#af0d046ed88c9db7bb15d0c1a6a570a7b":[0,0,14,7,15],
-"structGaussianStreamingTypes_1_1BudgetState.html#af0d046ed88c9db7bb15d0c1a6a570a7b":[1,0,10,7,15],
-"structGaussianStreamingTypes_1_1BudgetState.html#af4f13f85c15412a17ebce2d133c504a5":[0,0,14,7,7],
-"structGaussianStreamingTypes_1_1BudgetState.html#af4f13f85c15412a17ebce2d133c504a5":[1,0,10,7,7],
-"structGaussianStreamingTypes_1_1ChunkLayoutHint.html":[0,0,14,0],
-"structGaussianStreamingTypes_1_1ChunkLayoutHint.html":[1,0,10,0],
-"structGaussianStreamingTypes_1_1ChunkLayoutHint.html#a3e77435ea714900452efbde51e9a5761":[0,0,14,0,6],
-"structGaussianStreamingTypes_1_1ChunkLayoutHint.html#a3e77435ea714900452efbde51e9a5761":[1,0,10,0,6],
-"structGaussianStreamingTypes_1_1ChunkLayoutHint.html#a68ac7941bc63eaffb6ae1ddebfc70579":[0,0,14,0,3]
+"structGaussianStreamingTypes_1_1BudgetState.html#af0d046ed88c9db7bb15d0c1a6a570a7b":[1,0,10,7,15]
 };

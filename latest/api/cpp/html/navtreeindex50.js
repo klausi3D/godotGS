@@ -1,5 +1,12 @@
 var NAVTREEINDEX50 =
 {
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a028b9ecde5ff4e304ff2f7fc2fa52db9":[0,0,12,62,8],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a028b9ecde5ff4e304ff2f7fc2fa52db9":[1,0,9,61,8],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a04a9f28bb8b666d5d60ffce723a77570":[0,0,12,62,11],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a04a9f28bb8b666d5d60ffce723a77570":[1,0,9,61,11],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a0533779e41aad4059581f50beae71142":[0,0,12,62,12],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a0533779e41aad4059581f50beae71142":[1,0,9,61,12],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a061160aba2c23d4aa4ffce7a61bc8542":[0,0,12,62,24],
 "structGaussianSplatting_1_1TileGlobalSortResources.html#a061160aba2c23d4aa4ffce7a61bc8542":[1,0,9,61,24],
 "structGaussianSplatting_1_1TileGlobalSortResources.html#a0b79beab1891a0385e8f45b8edc6714f":[0,0,12,62,45],
 "structGaussianSplatting_1_1TileGlobalSortResources.html#a0b79beab1891a0385e8f45b8edc6714f":[1,0,9,61,45],
@@ -242,12 +249,5 @@ var NAVTREEINDEX50 =
 "structGaussianSplatting_1_1TilePerformanceMetrics.html#a6683396e2dc608bafb522002603e99f1":[0,0,12,80,13],
 "structGaussianSplatting_1_1TilePerformanceMetrics.html#a6683396e2dc608bafb522002603e99f1":[1,0,9,79,13],
 "structGaussianSplatting_1_1TilePerformanceMetrics.html#a6fe7f6b8763f198c7b2277f21eab3195":[0,0,12,80,4],
-"structGaussianSplatting_1_1TilePerformanceMetrics.html#a6fe7f6b8763f198c7b2277f21eab3195":[1,0,9,79,4],
-"structGaussianSplatting_1_1TilePerformanceMetrics.html#a961048146c402a2083d56ac2534d49ca":[0,0,12,80,9],
-"structGaussianSplatting_1_1TilePerformanceMetrics.html#a961048146c402a2083d56ac2534d49ca":[1,0,9,79,9],
-"structGaussianSplatting_1_1TilePerformanceMetrics.html#a97ffc40c9520fcdcb9c27282cfdae3d5":[0,0,12,80,7],
-"structGaussianSplatting_1_1TilePerformanceMetrics.html#a97ffc40c9520fcdcb9c27282cfdae3d5":[1,0,9,79,7],
-"structGaussianSplatting_1_1TilePerformanceMetrics.html#aa59f3454456a6396dbb24b746f5ddd69":[0,0,12,80,0],
-"structGaussianSplatting_1_1TilePerformanceMetrics.html#aa59f3454456a6396dbb24b746f5ddd69":[1,0,9,79,0],
-"structGaussianSplatting_1_1TilePerformanceMetrics.html#ab3bc09fb9f9ef2e745574b50f84e234a":[0,0,12,80,1]
+"structGaussianSplatting_1_1TilePerformanceMetrics.html#a6fe7f6b8763f198c7b2277f21eab3195":[1,0,9,79,4]
 };

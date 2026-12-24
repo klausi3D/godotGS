@@ -546,6 +546,7 @@ var annotated_dup =
     [ "GaussianDataLoadResult", "structGaussianDataLoadResult.html", "structGaussianDataLoadResult" ],
     [ "GaussianHlodViewLifetime", "classGaussianHlodViewLifetime.html", "classGaussianHlodViewLifetime" ],
     [ "GaussianImportPresetDefinition", "structGaussianImportPresetDefinition.html", "structGaussianImportPresetDefinition" ],
+    [ "GaussianRendererRegistry", "classGaussianRendererRegistry.html", "classGaussianRendererRegistry" ],
     [ "GaussianRenderingDiagnostics", "classGaussianRenderingDiagnostics.html", "classGaussianRenderingDiagnostics" ],
     [ "GaussianSplatAsset", "classGaussianSplatAsset.html", "classGaussianSplatAsset" ],
     [ "GaussianSplatBakeVolume3D", "classGaussianSplatBakeVolume3D.html", "classGaussianSplatBakeVolume3D" ],

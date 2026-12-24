@@ -1,5 +1,12 @@
 var NAVTREEINDEX46 =
 {
+"structGaussianSplatting_1_1AnimationTrack.html#a059be15bbbd52f4a7085288570c62559":[0,0,12,4,2],
+"structGaussianSplatting_1_1AnimationTrack.html#a059be15bbbd52f4a7085288570c62559":[1,0,9,3,2],
+"structGaussianSplatting_1_1AnimationTrack.html#a2a76a7f35304a8e2c68ced939f6dbd7c":[0,0,12,4,0],
+"structGaussianSplatting_1_1AnimationTrack.html#a2a76a7f35304a8e2c68ced939f6dbd7c":[1,0,9,3,0],
+"structGaussianSplatting_1_1AnimationTrack.html#a6cc9bc049b2da6e46effd5fa1feb4246":[0,0,12,4,5],
+"structGaussianSplatting_1_1AnimationTrack.html#a6cc9bc049b2da6e46effd5fa1feb4246":[1,0,9,3,5],
+"structGaussianSplatting_1_1AnimationTrack.html#a77b8f798e1b90254249c71b3bb4f7381":[0,0,12,4,4],
 "structGaussianSplatting_1_1AnimationTrack.html#a77b8f798e1b90254249c71b3bb4f7381":[1,0,9,3,4],
 "structGaussianSplatting_1_1AnimationTrack.html#ab65cc0ff577923089f2c6abe703b258d":[0,0,12,4,3],
 "structGaussianSplatting_1_1AnimationTrack.html#ab65cc0ff577923089f2c6abe703b258d":[1,0,9,3,3],
@@ -242,12 +249,5 @@ var NAVTREEINDEX46 =
 "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html":[0,0,12,15],
 "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html":[1,0,9,14],
 "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a0af8b3c1837fb84a6556a6da0c65f0d2":[0,0,12,15,10],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a0af8b3c1837fb84a6556a6da0c65f0d2":[1,0,9,14,10],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a13c2f41c66934ae706e16ada99bbfd06":[0,0,12,15,9],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a13c2f41c66934ae706e16ada99bbfd06":[1,0,9,14,9],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a3c5cffd793871dee0fca7b131f9bee80":[0,0,12,15,0],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a3c5cffd793871dee0fca7b131f9bee80":[1,0,9,14,0],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a472e1f0c4893be99e00a708fda86aec6":[0,0,12,15,15],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a472e1f0c4893be99e00a708fda86aec6":[1,0,9,14,15],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a4f801088e433667d145840caac00ef62":[0,0,12,15,17]
+"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a0af8b3c1837fb84a6556a6da0c65f0d2":[1,0,9,14,10]
 };

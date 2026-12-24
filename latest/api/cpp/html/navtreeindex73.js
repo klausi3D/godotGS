@@ -1,5 +1,12 @@
 var NAVTREEINDEX73 =
 {
+"structgs__shadow__caster_1_1DepthGradient.html":[1,0,34,5],
+"structgs__shadow__caster_1_1DepthGradient.html#a815e3f753516c24f2dee80a7cf326d2e":[0,0,48,5,0],
+"structgs__shadow__caster_1_1DepthGradient.html#a815e3f753516c24f2dee80a7cf326d2e":[1,0,34,5,0],
+"structgs__shadow__caster_1_1DepthGradient.html#ac83ae7ec4fbcd43535d53a28c9e8a2eb":[0,0,48,5,1],
+"structgs__shadow__caster_1_1DepthGradient.html#ac83ae7ec4fbcd43535d53a28c9e8a2eb":[1,0,34,5,1],
+"structgs__shadow__caster_1_1FootprintEigen.html":[0,0,48,4],
+"structgs__shadow__caster_1_1FootprintEigen.html":[1,0,34,4],
 "structgs__shadow__caster_1_1FootprintEigen.html#a1d6dff07cec83c5c694cebf7fcd6f18f":[0,0,48,4,1],
 "structgs__shadow__caster_1_1FootprintEigen.html#a1d6dff07cec83c5c694cebf7fcd6f18f":[1,0,34,4,1],
 "structgs__shadow__caster_1_1FootprintEigen.html#a74f9131fe0d41ffd095e9909f78902fc":[0,0,48,4,0],
@@ -242,12 +249,5 @@ var NAVTREEINDEX73 =
 "structgs__shadow__caster_1_1PassPlan.html#a87e6aa0893c02a304b2c88003fde719e":[1,0,34,2,8],
 "structgs__shadow__caster_1_1PassPlan.html#aa06badccd65c52941325401a49e82ae6":[0,0,48,2,5],
 "structgs__shadow__caster_1_1PassPlan.html#aa06badccd65c52941325401a49e82ae6":[1,0,34,2,5],
-"structgs__shadow__caster_1_1PassPlan.html#aac658765232d9ebeb0858416fdd7f877":[0,0,48,2,0],
-"structgs__shadow__caster_1_1PassPlan.html#aac658765232d9ebeb0858416fdd7f877":[1,0,34,2,0],
-"structgs__shadow__caster_1_1PassPlan.html#abd5141c48998a6ce27475bb416d07e29":[0,0,48,2,9],
-"structgs__shadow__caster_1_1PassPlan.html#abd5141c48998a6ce27475bb416d07e29":[1,0,34,2,9],
-"structgs__shadow__caster_1_1PassPlan.html#aec7f8ae943eddf70a52a026d47a3fb65":[0,0,48,2,3],
-"structgs__shadow__caster_1_1PassPlan.html#aec7f8ae943eddf70a52a026d47a3fb65":[1,0,34,2,3],
-"structgs__shadow__caster_1_1PassPlan.html#af4fa348129125a68be437b1489abdeeb":[0,0,48,2,6],
-"structgs__shadow__caster_1_1PassPlan.html#af4fa348129125a68be437b1489abdeeb":[1,0,34,2,6]
+"structgs__shadow__caster_1_1PassPlan.html#aac658765232d9ebeb0858416fdd7f877":[0,0,48,2,0]
 };

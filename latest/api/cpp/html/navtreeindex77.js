@@ -1,5 +1,12 @@
 var NAVTREEINDEX77 =
 {
+"structgs__world__rewrite_1_1Report.html#a97ab235cadd290381477face390c9a55":[1,0,46,2,2],
+"structgs__world__rewrite_1_1Report.html#ac8bfcf450c003420f505440f53efcfc5":[0,0,62,2,3],
+"structgs__world__rewrite_1_1Report.html#ac8bfcf450c003420f505440f53efcfc5":[1,0,46,2,3],
+"structgs__world__rewrite_1_1StagingDir.html":[0,0,62,0],
+"structgs__world__rewrite_1_1StagingDir.html":[1,0,46,0],
+"structgs__world__rewrite_1_1StagingDir.html#a47e85f65b23a12b8a61e525cf7c7259f":[0,0,62,0,0],
+"structgs__world__rewrite_1_1StagingDir.html#a47e85f65b23a12b8a61e525cf7c7259f":[1,0,46,0,0],
 "structgs__world__rewrite_1_1StagingDir.html#a578f20fcf7ec9f8feabf2f4feeaf68c6":[0,0,62,0,1],
 "structgs__world__rewrite_1_1StagingDir.html#a578f20fcf7ec9f8feabf2f4feeaf68c6":[1,0,46,0,1],
 "structgs__world__rewrite_1_1StagingDir.html#aa8c768b96b1060d97b54214072bf681b":[0,0,62,0,2],
@@ -242,12 +249,5 @@ var NAVTREEINDEX77 =
 "structgs__world__writer_1_1V4SpillRecord.html#adbde52084153f299f908974c165486fe":[1,0,48,12,4],
 "structgs__world__writer_1_1V4SpillRecord.html#ae37a9fdf3a0c1a8e7378ba90199548e1":[0,0,64,12,2],
 "structgs__world__writer_1_1V4SpillRecord.html#ae37a9fdf3a0c1a8e7378ba90199548e1":[1,0,48,12,2],
-"structgs__world__writer_1_1V4SpillRecord.html#af8799825db12c53db147919d69955c6b":[0,0,64,12,7],
-"structgs__world__writer_1_1V4SpillRecord.html#af8799825db12c53db147919d69955c6b":[1,0,48,12,7],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html":[0,0,64,15,0],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html":[1,0,48,15,0],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html#a163d0e5db8fb4620b123938e25c52f86":[0,0,64,15,0,30],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html#a163d0e5db8fb4620b123938e25c52f86":[1,0,48,15,0,30],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html#a23183813c2541a39c62f7876a3a57b78":[0,0,64,15,0,11],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html#a23183813c2541a39c62f7876a3a57b78":[1,0,48,15,0,11]
+"structgs__world__writer_1_1V4SpillRecord.html#af8799825db12c53db147919d69955c6b":[0,0,64,12,7]
 };

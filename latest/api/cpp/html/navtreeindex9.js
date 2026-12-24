@@ -1,5 +1,10 @@
 var NAVTREEINDEX9 =
 {
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#a19fab6622c574d79a5e102e4f9c9a10f":[1,0,9,5,17],
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#a1d5e1e6b7013309bd17c97f0b21cbf80":[0,0,12,6,2],
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#a1d5e1e6b7013309bd17c97f0b21cbf80":[1,0,9,5,2],
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#a1deeba3b62f2c7c2a01bd0851645c78a":[0,0,12,6,23],
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#a1deeba3b62f2c7c2a01bd0851645c78a":[1,0,9,5,23],
 "classGaussianSplatting_1_1GaussianAnimationStateMachine.html#a24b3b91ca4b0c61c18b5c79c04677c02":[0,0,12,6,21],
 "classGaussianSplatting_1_1GaussianAnimationStateMachine.html#a24b3b91ca4b0c61c18b5c79c04677c02":[1,0,9,5,21],
 "classGaussianSplatting_1_1GaussianAnimationStateMachine.html#a2605f7845d7e74fff516a806ce964c28":[0,0,12,6,28],
@@ -244,10 +249,5 @@ var NAVTREEINDEX9 =
 "classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html":[1,0,9,1,8],
 "classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html#a1a00e132a4934d37871c4c16a7149451":[0,0,12,2,8,2],
 "classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html#a1a00e132a4934d37871c4c16a7149451":[1,0,9,1,8,2],
-"classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html#a21c2e2c7ee48094b3a9893c29b23a2ff":[0,0,12,2,8,1],
-"classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html#a21c2e2c7ee48094b3a9893c29b23a2ff":[1,0,9,1,8,1],
-"classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html#ac4e839f3ac213d71b35d8eaa98d7a6bf":[0,0,12,2,8,0],
-"classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html#ac4e839f3ac213d71b35d8eaa98d7a6bf":[1,0,9,1,8,0],
-"classGaussianSplatting_1_1GpuPassTiming_1_1ScopedPassTimestamp.html":[0,0,12,2,3],
-"classGaussianSplatting_1_1GpuPassTiming_1_1ScopedPassTimestamp.html":[1,0,9,1,3]
+"classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html#a21c2e2c7ee48094b3a9893c29b23a2ff":[0,0,12,2,8,1]
 };

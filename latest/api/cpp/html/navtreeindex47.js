@@ -1,5 +1,12 @@
 var NAVTREEINDEX47 =
 {
+"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a13c2f41c66934ae706e16ada99bbfd06":[0,0,12,15,9],
+"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a13c2f41c66934ae706e16ada99bbfd06":[1,0,9,14,9],
+"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a3c5cffd793871dee0fca7b131f9bee80":[0,0,12,15,0],
+"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a3c5cffd793871dee0fca7b131f9bee80":[1,0,9,14,0],
+"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a472e1f0c4893be99e00a708fda86aec6":[0,0,12,15,15],
+"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a472e1f0c4893be99e00a708fda86aec6":[1,0,9,14,15],
+"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a4f801088e433667d145840caac00ef62":[0,0,12,15,17],
 "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a4f801088e433667d145840caac00ef62":[1,0,9,14,17],
 "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a5c0538cd6afb6d506d13a0537af6d3f2":[0,0,12,15,12],
 "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a5c0538cd6afb6d506d13a0537af6d3f2":[1,0,9,14,12],
@@ -242,12 +249,5 @@ var NAVTREEINDEX47 =
 "structGaussianSplatting_1_1InstancePipelineContract_1_1InvariantViolation.html#a352247f07da2eb9101933e6ddb572a49":[0,0,12,3,0,1],
 "structGaussianSplatting_1_1InstancePipelineContract_1_1InvariantViolation.html#a352247f07da2eb9101933e6ddb572a49":[1,0,9,2,0,1],
 "structGaussianSplatting_1_1InstancePipelineContract_1_1InvariantViolation.html#a94573772958fc6aec092a7ad9cb56544":[0,0,12,3,0,2],
-"structGaussianSplatting_1_1InstancePipelineContract_1_1InvariantViolation.html#a94573772958fc6aec092a7ad9cb56544":[1,0,9,2,0,2],
-"structGaussianSplatting_1_1InstancePipelineContract_1_1InvariantViolation.html#aec105ce7884b3c7047b6b8c4844245fd":[0,0,12,3,0,0],
-"structGaussianSplatting_1_1InstancePipelineContract_1_1InvariantViolation.html#aec105ce7884b3c7047b6b8c4844245fd":[1,0,9,2,0,0],
-"structGaussianSplatting_1_1Keyframe.html":[0,0,12,7],
-"structGaussianSplatting_1_1Keyframe.html":[1,0,9,6],
-"structGaussianSplatting_1_1Keyframe.html#a0001a75bc7dcd486a63a04be311d3dd0":[0,0,12,7,7],
-"structGaussianSplatting_1_1Keyframe.html#a0001a75bc7dcd486a63a04be311d3dd0":[1,0,9,6,7],
-"structGaussianSplatting_1_1Keyframe.html#a134fccac271490552b19bb3e0d32343c":[0,0,12,7,6]
+"structGaussianSplatting_1_1InstancePipelineContract_1_1InvariantViolation.html#a94573772958fc6aec092a7ad9cb56544":[1,0,9,2,0,2]
 };

@@ -96,16 +96,11 @@ $(function(){initNavTree('structGaussianSplattingPerformanceMonitors_1_1MonitorS
  <a href="#details">More...</a></p>
 
 <p><code>#include &lt;<a class="el" href="performance__monitors_8h_source.html">performance_monitors.h</a>&gt;</code></p>
-<div class="dynheader">
-Collaboration diagram for GaussianSplattingPerformanceMonitors::MonitorSourceInfo:</div>
-<div class="dyncontent">
-<div class="center"><img src="structGaussianSplattingPerformanceMonitors_1_1MonitorSourceInfo__coll__graph.png" border="0" usemap="#aGaussianSplattingPerformanceMonitors_1_1MonitorSourceInfo_coll__map" loading="lazy" alt="Collaboration graph"/></div>
-<center><span class="legend">[<a target="top" href="graph_legend.html">legend</a>]</span></center></div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
-<tr class="memitem:a661acf28684f3683b13eceb32a2ca107" id="r_a661acf28684f3683b13eceb32a2ca107"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a661acf28684f3683b13eceb32a2ca107">splat_renderer</a> = nullptr</td></tr>
-<tr class="memitem:aa231bc9a4d6b80e1ab4cc86bb2afbc94" id="r_aa231bc9a4d6b80e1ab4cc86bb2afbc94"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa231bc9a4d6b80e1ab4cc86bb2afbc94">streaming_splat_renderer</a> = nullptr</td></tr>
+<tr class="memitem:a1d49859a529a6b70ef178f24599767fd" id="r_a1d49859a529a6b70ef178f24599767fd"><td class="memItemLeft" align="right" valign="top">ObjectID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1d49859a529a6b70ef178f24599767fd">splat_renderer</a></td></tr>
+<tr class="memitem:a3d8b7f111a45639d5a96b55d96929039" id="r_a3d8b7f111a45639d5a96b55d96929039"><td class="memItemLeft" align="right" valign="top">ObjectID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3d8b7f111a45639d5a96b55d96929039">streaming_splat_renderer</a></td></tr>
 <tr class="memitem:a203f5739cc4b7aa5e743ffb39cbdcdca" id="r_a203f5739cc4b7aa5e743ffb39cbdcdca"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a203f5739cc4b7aa5e743ffb39cbdcdca">splat_renderer_count</a> = 0</td></tr>
 <tr class="memitem:a8956ea93115024e12418ff4d4037fb51" id="r_a8956ea93115024e12418ff4d4037fb51"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8956ea93115024e12418ff4d4037fb51">tile_renderer_count</a> = 0</td></tr>
 </table>
@@ -113,14 +108,14 @@ Public Attributes</h2></td></tr>
 <div class="textblock"><p>Which renderers the process-global custom monitors are currently reporting. </p>
 <p><a class="el" href="classGaussianSplatPerformanceOverlay.html">GaussianSplatPerformanceOverlay</a> (#1084) reads per-renderer rows from the custom monitors, which follow the most recently registered renderer (<a class="el" href="classGaussianSplattingPerformanceMonitors.html#a52cb05a723d23311e35ca8b4bfe63545" title="Register a GaussianSplatRenderer to be monitored for streaming/LOD metrics.">register_splat_renderer()</a>), while its GPU-pass rows come from its own target renderer. It shows a monitor row only when this says the monitors unambiguously describe that same target. </p>
 </div><a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
-<a id="a661acf28684f3683b13eceb32a2ca107" name="a661acf28684f3683b13eceb32a2ca107"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a661acf28684f3683b13eceb32a2ca107">&#9670;&#160;</a></span>splat_renderer</h2>
+<a id="a1d49859a529a6b70ef178f24599767fd" name="a1d49859a529a6b70ef178f24599767fd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1d49859a529a6b70ef178f24599767fd">&#9670;&#160;</a></span>splat_renderer</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a>* GaussianSplattingPerformanceMonitors::MonitorSourceInfo::splat_renderer = nullptr</td>
+          <td class="memname">ObjectID GaussianSplattingPerformanceMonitors::MonitorSourceInfo::splat_renderer</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -141,14 +136,14 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="aa231bc9a4d6b80e1ab4cc86bb2afbc94" name="aa231bc9a4d6b80e1ab4cc86bb2afbc94"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa231bc9a4d6b80e1ab4cc86bb2afbc94">&#9670;&#160;</a></span>streaming_splat_renderer</h2>
+<a id="a3d8b7f111a45639d5a96b55d96929039" name="a3d8b7f111a45639d5a96b55d96929039"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3d8b7f111a45639d5a96b55d96929039">&#9670;&#160;</a></span>streaming_splat_renderer</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a>* GaussianSplattingPerformanceMonitors::MonitorSourceInfo::streaming_splat_renderer = nullptr</td>
+          <td class="memname">ObjectID GaussianSplattingPerformanceMonitors::MonitorSourceInfo::streaming_splat_renderer</td>
         </tr>
       </table>
 </div><div class="memdoc">

@@ -85,6 +85,7 @@ var dir_d02d02ccfbf78243378b2aff5a58b373 =
     [ "performance_monitors.h", "performance__monitors_8h.html", "performance__monitors_8h" ],
     [ "quality_tier_config.cpp", "quality__tier__config_8cpp.html", "quality__tier__config_8cpp" ],
     [ "quality_tier_config.h", "quality__tier__config_8h.html", "quality__tier__config_8h" ],
+    [ "renderer_registry.h", "renderer__registry_8h.html", "renderer__registry_8h" ],
     [ "residency_budget_controller.cpp", "residency__budget__controller_8cpp.html", null ],
     [ "residency_budget_controller.h", "residency__budget__controller_8h.html", "residency__budget__controller_8h" ],
     [ "scene_director_deferred_work.h", "scene__director__deferred__work_8h.html", "scene__director__deferred__work_8h" ],

@@ -136,5 +136,6 @@ var searchData=
   ['hlod_5fworld_5fmin_5fvalidated_133',['hlod_world_min_validated',['../classGaussianSplatRenderer.html#afc62a735ecc437283200c2801edee23a',1,'GaussianSplatRenderer']]],
   ['hlod_5fworld_5froute_5favailable_134',['hlod_world_route_available',['../classGaussianSplatRenderer.html#a85c7c835f58b1abc36d8c7439522cea9',1,'GaussianSplatRenderer']]],
   ['hlod_5fworld_5frow_5fdisplacement_5fmargin_135',['hlod_world_row_displacement_margin',['../classGaussianSplatRenderer.html#a1a21a4f01394edb89ba9dcacb2cb32cd',1,'GaussianSplatRenderer']]],
-  ['holds_5faccepted_136',['holds_accepted',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#add8de9c1200f710e185358a89cd0e9e8',1,'GaussianRenderFacadeState::ResourceState::HlodPendingCandidate']]]
+  ['hold_136',['hold',['../classGaussianRendererRegistry.html#ab0e47f64982f6b99d10bd4f56f91bebd',1,'GaussianRendererRegistry']]],
+  ['holds_5faccepted_137',['holds_accepted',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#add8de9c1200f710e185358a89cd0e9e8',1,'GaussianRenderFacadeState::ResourceState::HlodPendingCandidate']]]
 ];

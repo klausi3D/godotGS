@@ -1,5 +1,12 @@
 var NAVTREEINDEX32 =
 {
+"structAssetMetaGPU.html#a4df7ea3a472351608603318badbb8896":[1,0,61,2],
+"structAssetMetaGPU.html#a51753f12796a4744427ff8ce80f581ae":[1,0,61,1],
+"structAssetMetaGPU.html#a52f9e1fb642826283a9b4e6d09d42e9d":[1,0,61,9],
+"structAssetMetaGPU.html#a882ca93e835228615133190467056274":[1,0,61,5],
+"structAssetMetaGPU.html#aa53527215d8e7603a0e6b7ecf9d7e6a4":[1,0,61,10],
+"structAssetMetaGPU.html#ab21d38c6a29830825c8f3abc257babae":[1,0,61,3],
+"structAssetMetaGPU.html#abfe9a33e052fe12cfaa9d5451bf417bd":[1,0,61,6],
 "structAssetMetaGPU.html#ac577571988274c044509c22a95e0ae82":[1,0,61,0],
 "structAssetMetaGPU.html#ac95e0f2630b1353d9980cb100172231c":[1,0,61,4],
 "structAssetMetaGPU.html#acbb0ee3cac5b7a7be6641c99301d0092":[1,0,61,8],
@@ -242,12 +249,5 @@ var NAVTREEINDEX32 =
 "structFloat16Utils_1_1QuantizationChunk.html#aaabb18c195aa41dfb306a0fd0a48cf22":[0,0,0,0,3],
 "structFloat16Utils_1_1QuantizationChunk.html#aaabb18c195aa41dfb306a0fd0a48cf22":[1,0,0,0,3],
 "structFloat16Utils_1_1QuantizationChunk.html#af0567445cc3d13b9762ed7d652a3ff99":[0,0,0,0,1],
-"structFloat16Utils_1_1QuantizationChunk.html#af0567445cc3d13b9762ed7d652a3ff99":[1,0,0,0,1],
-"structFramebufferCopyParams.html":[1,0,88],
-"structFramebufferCopyParams.html#a238b10a2815e836b284dabefe4278a75":[1,0,88,3],
-"structFramebufferCopyParams.html#a3161062bd6b1ba7f2954f487d2fc4dbd":[1,0,88,2],
-"structFramebufferCopyParams.html#a51f42a9882c03dfa2ea282f7f884ecf5":[1,0,88,5],
-"structFramebufferCopyParams.html#a6e886765374b69f60b04e95fdb82c74f":[1,0,88,1],
-"structFramebufferCopyParams.html#ad647a9f991ce27472f03a4f6c3871cbf":[1,0,88,4],
-"structFramebufferCopyParams.html#af215529a1edac9297abc23dd778cd6e6":[1,0,88,0]
+"structFloat16Utils_1_1QuantizationChunk.html#af0567445cc3d13b9762ed7d652a3ff99":[1,0,0,0,1]
 };

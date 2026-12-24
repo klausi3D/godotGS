@@ -1,5 +1,12 @@
 var NAVTREEINDEX68 =
 {
+"structgs__hlod__auto__route_1_1DemotionLatch.html#aef42ffd356c2fa6474aefaea001f11ec":[1,0,17,3,1],
+"structgs__hlod__auto__route_1_1RefusalInputs.html":[0,0,25,2],
+"structgs__hlod__auto__route_1_1RefusalInputs.html":[1,0,17,2],
+"structgs__hlod__auto__route_1_1RefusalInputs.html#a0f75a60d6e502f7545d9249f0e29c3d5":[0,0,25,2,4],
+"structgs__hlod__auto__route_1_1RefusalInputs.html#a0f75a60d6e502f7545d9249f0e29c3d5":[1,0,17,2,4],
+"structgs__hlod__auto__route_1_1RefusalInputs.html#a4158b6c30e2df92f7709b35a97a9998f":[0,0,25,2,2],
+"structgs__hlod__auto__route_1_1RefusalInputs.html#a4158b6c30e2df92f7709b35a97a9998f":[1,0,17,2,2],
 "structgs__hlod__auto__route_1_1RefusalInputs.html#a497facf1cbea047fad5a4b421c27061a":[0,0,25,2,0],
 "structgs__hlod__auto__route_1_1RefusalInputs.html#a497facf1cbea047fad5a4b421c27061a":[1,0,17,2,0],
 "structgs__hlod__auto__route_1_1RefusalInputs.html#aa2fdf32e3ac13c833979f7d2aeddcd23":[0,0,25,2,1],
@@ -242,12 +249,5 @@ var NAVTREEINDEX68 =
 "structgs__hlod__bundle_1_1ContractChange.html#af4d87bdc0a873c6deb680e721e89a277":[1,0,19,1,1],
 "structgs__hlod__bundle_1_1ContractChangeDecision.html":[0,0,27,2],
 "structgs__hlod__bundle_1_1ContractChangeDecision.html":[1,0,19,2],
-"structgs__hlod__bundle_1_1ContractChangeDecision.html#a988ef60afde1bdb724797a227d9746a3":[0,0,27,2,0],
-"structgs__hlod__bundle_1_1ContractChangeDecision.html#a988ef60afde1bdb724797a227d9746a3":[1,0,19,2,0],
-"structgs__hlod__bundle_1_1ContractChangeDecision.html#aa39f1899396897f38fcbdf6afbec7881":[0,0,27,2,1],
-"structgs__hlod__bundle_1_1ContractChangeDecision.html#aa39f1899396897f38fcbdf6afbec7881":[1,0,19,2,1],
-"structgs__hlod__bundle_1_1InstanceAsset.html":[0,0,27,4],
-"structgs__hlod__bundle_1_1InstanceAsset.html":[1,0,19,4],
-"structgs__hlod__bundle_1_1InstanceAsset.html#a35701ff0cd8f1ad97d63a47a20a45a6e":[0,0,27,4,7],
-"structgs__hlod__bundle_1_1InstanceAsset.html#a35701ff0cd8f1ad97d63a47a20a45a6e":[1,0,19,4,7]
+"structgs__hlod__bundle_1_1ContractChangeDecision.html#a988ef60afde1bdb724797a227d9746a3":[0,0,27,2,0]
 };
