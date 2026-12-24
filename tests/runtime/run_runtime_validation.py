@@ -231,6 +231,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Splat Objects At Rest": RUNTIME_DIR / "test_splat_rest_cost.gd",
     "Splat Shadows In An Omni Lamp": RUNTIME_DIR / "test_splat_omni_shadow_faces.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
+    "Splat Collision": RUNTIME_DIR / "test_splat_collision.gd",
     "Imported Splat Sources Survive Scene Save": RUNTIME_DIR / "test_imported_source_overwrite.gd",
     "Old World Imports Survive An Upgrade": RUNTIME_DIR / "test_world_upgrade.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
@@ -253,6 +254,12 @@ WORLD_UPGRADE_SCENARIO = "Old World Imports Survive An Upgrade"
 HLOD_REQUIRED_PROFILES = ("streaming-gpu-ci", "release-ci")
 HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
 
+# Physics needs a project: without one, "godot --script" runs inside the project manager, which turns physics off. These
+# scenarios always use their own, because its settings (the physics engine) are part of what they test.
+PHYSICS_SCENARIO_PROJECTS: Dict[str, Path] = {
+    "Splat Collision": RUNTIME_DIR / "splat_collision_project",
+}
+
 # GS-COMBINED-1 hard gate (docs/architecture/adr-one-route-many-producers.md section 9).
 # The scenario script only captures a record; gs_combined_1_verdict.py decides, and a
 # scenario passes only when the gate is met (every assertion live-pass, nothing blocked).
@@ -262,6 +269,7 @@ GS_COMBINED_1_OCCLUDERS = "GS Combined Occluder Geometry"
 GS_COMBINED_1_PROFILE = "gs-combined-1"
 GS_COMBINED_1_PROJECT = RUNTIME_DIR / "gs_combined_1_project"
 GS_COMBINED_1_VERDICT = RUNTIME_DIR / "gs_combined_1_verdict.py"
+GS_COMBINED_1_GPU_STATE = RUNTIME_DIR / "gs_combined_1_gpu_state.py"
 GS_COMBINED_1_EXPECTATIONS = RUNTIME_DIR / "gs_combined_1_expectations.json"
 GS_COMBINED_1_OUTPUT = BUILD_DIR / "gs_combined_1"
 
@@ -329,6 +337,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: GS Combined Occluder Geometry": ScenarioFixtureContract(
         GDS_TESTS["GS Combined Occluder Geometry"], ()
+    ),
+    "GDScript: Splat Collision": ScenarioFixtureContract(
+        GDS_TESTS["Splat Collision"], ()
     ),
     "GDScript: Moving Nodes On HLOD Route": ScenarioFixtureContract(
         GDS_TESTS["Moving Nodes On HLOD Route"], ()
@@ -1513,14 +1524,33 @@ def _classify_result(
     return result
 
 
-def _load_gs_combined_1_verdict_module():
+def _load_gs_combined_1_verdict_module(path: Path = GS_COMBINED_1_VERDICT):
     import importlib.util
-    spec = importlib.util.spec_from_file_location("gs_combined_1_verdict", GS_COMBINED_1_VERDICT)
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {GS_COMBINED_1_VERDICT}")
+        raise ImportError(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _run_gs_combined_1(name: str, command: List[str], *, timeout: int) -> TestResult:
+    """One variant with the state of the machine recorded beside it (#1835)."""
+    output = GS_COMBINED_1_OUTPUT / GS_COMBINED_1_SCENARIOS[name] / "gpu_state.json"
+    output.unlink(missing_ok=True)  # Never show the recording of an earlier run.
+    with _load_gs_combined_1_verdict_module(GS_COMBINED_1_GPU_STATE).Recorder(output):
+        return run_command(name, command, cwd=ROOT, timeout=timeout)
+
+
+def _gs_combined_1_machine_state(out_dir: Path) -> str:
+    try:
+        state, record, verdict = (json.loads((out_dir / name).read_text(encoding="utf-8"))
+                                  for name in ("gpu_state.json", "record.json", "verdict.json"))
+        module = _load_gs_combined_1_verdict_module(GS_COMBINED_1_GPU_STATE)
+        p1_ms = verdict["assertions"]["P1"]["detail"].get("measured_ms")
+        return module.clock_note(state, record, p1_ms) + "\n\n" + module.describe(state)
+    except Exception as exc:  # The recording decides nothing, so it fails nothing.
+        return f"Machine state during this variant: **not recorded** ({type(exc).__name__}: {exc})"
 
 
 def _classify_gs_combined_1(result: TestResult) -> TestResult:
@@ -1566,7 +1596,8 @@ def _classify_gs_combined_1(result: TestResult) -> TestResult:
     for shot in sorted(Path(record_path).parent.glob("*.png")):
         shutil.copy2(shot, out_dir / shot.name)
     (out_dir / "verdict.json").write_text(json.dumps(verdict, indent=2, sort_keys=True), encoding="utf-8")
-    (out_dir / "verdict.md").write_text(module.markdown_table([verdict]) + "\n", encoding="utf-8")
+    (out_dir / "verdict.md").write_text(
+        module.markdown_table([verdict]) + "\n\n" + _gs_combined_1_machine_state(out_dir) + "\n", encoding="utf-8")
     result.metrics = {
         "gs_combined_1_gate_met": verdict["gate_met"],
         "gs_combined_1_counts": verdict["counts"],
@@ -1870,6 +1901,11 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
             project_path = GS_COMBINED_1_PROJECT
         if not (project_path / "project.godot").is_file():
             raise ValueError(f"Required GS-COMBINED-1 project.godot missing under {project_path}.")
+    for name, physics_project in PHYSICS_SCENARIO_PROJECTS.items():
+        if script == GDS_TESTS[name]:
+            project_path = physics_project
+            if not (project_path / "project.godot").is_file():
+                raise ValueError(f"Required physics project.godot missing under {project_path}.")
     if project_path is not None:
         command.extend(["--path", str(project_path)])
     command.extend(config.extra_args)
@@ -2573,7 +2609,10 @@ def run_gd_tests(
                 )
             )
             continue
-        result = run_command(name, command, cwd=ROOT, timeout=config.timeout)
+        if name in GS_COMBINED_1_SCENARIOS:
+            result = _run_gs_combined_1(name, command, timeout=config.timeout)
+        else:
+            result = run_command(name, command, cwd=ROOT, timeout=config.timeout)
         results.append(
             _classify_result(
                 result,

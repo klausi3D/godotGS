@@ -76,7 +76,9 @@ String GaussianWorldExportPlugin::check_world(const String &p_path, bool p_encry
 					   "read what to do about the reason, and export again.",
 				p_path, refusal);
 	}
-	return vformat("%s: %s Then export again.", p_path, gs_hlod_world_route_check::describe(problem));
+	gs_hlod_world_route_check::ImportNote note;
+	note.imported = stored != p_path;
+	return vformat("%s: %s Then export again.", p_path, gs_hlod_world_route_check::describe(problem, note));
 }
 
 void GaussianWorldExportPlugin::_export_file(const String &p_path, const String &p_type, const HashSet<String> &p_features) {

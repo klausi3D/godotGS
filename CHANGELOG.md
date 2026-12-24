@@ -18,6 +18,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `create_transformed_world()`. With a path for the new file, large worlds are baked on the disk and may have any size.
 - **Quantized worlds that mix colour encodings stay on the HLOD route.** They were moved off it and disappeared next to splat
   objects.
+- **The warning of a world in the old format names why the import kept it.** `GaussianSplatWorld3D` repeats the import's reason
+  (`paged_v4_refusal`) instead of advising the same import again. A streamed world without an HLOD tree now has a reason too:
+  `hlod_reason` is `hlod_file_backed_world_needs_paged_package`, counted in `hlod_file_backed_world_refusals_total`. Next to
+  visible splat objects, `hlod_world_producer_reason` of such a world changes with it, from
+  `hlod_world_without_snapshot:no_runtime_tree` to
+  `hlod_world_without_snapshot:hlod_file_backed_world_needs_paged_package`.
 - One startup warning lists the removed `rendering/gaussian_splatting/*` settings that a project still sets. They were ignored silently before.
 - Versioned GitHub Pages docs pipeline with media LFS support
 - Single-process benchmark orchestrator for unified scene benchmarking
@@ -38,6 +44,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Per-phase startup-time trace via `GS_STARTUP_SCOPE` RAII timer and `[StartupTrace]` log lines, gated by `rendering/gaussian_splatting/diagnostics/startup_trace` (default on) (#342)
 - Persistent SPIR-V disk cache (`modules/gaussian_splatting/renderer/spirv_disk_cache.{cpp,h}`) (#343)
 - Pre-created graphics raster pipeline at init to eliminate first-frame stall (#345)
+- **Collision shapes from splats**. `GaussianSplatCollisionBaker.bake_asset()` turns a `GaussianSplatAsset` into a
+  `ConcavePolygonShape3D` for static bodies or a `ConvexPolygonShape3D` for moving ones. The shape lies on the splats to
+  within about half a voxel, and a bake that finds nothing solid returns an error instead of an empty shape. Flat areas are
+  merged into large triangles, within `GaussianSplatCollisionSettings.max_simplify_error`. From script only; there is no
+  import option yet. See [Collision](docs/features/collision.md)
 - **Splat objects follow Godot's physics interpolation**. With `physics/common/physics_interpolation` on, a
   `GaussianSplatNode3D` on a physics body is drawn at the body's interpolated pose in every frame, like a mesh, with its
   shadow and its wind. Before, it jumped from tick to tick beside smoothly moving meshes. `reset_physics_interpolation()`

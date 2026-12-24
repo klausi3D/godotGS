@@ -1,0 +1,7 @@
+; Project of the splat collision runtime scenarios, with Godot's default settings.
+; Without any project, "godot --script" runs inside the project manager, which turns physics off.
+config_version=5
+
+[application]
+
+config/name="GodotGS splat collision"

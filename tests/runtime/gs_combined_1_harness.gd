@@ -1253,7 +1253,8 @@ func _run() -> void:
 		_apply_inputs(f, t)
 		var pick := _pick_live()
 		await RenderingServer.frame_post_draw
-		var rec := {"frame": f, "engine_frame": Engine.get_frames_drawn(), "t": t, "frozen": frozen, "pick": pick}
+		var rec := {"frame": f, "engine_frame": Engine.get_frames_drawn(), "t": t, "frozen": frozen, "pick": pick,
+				"unix_time": Time.get_unix_time_from_system()}  # Matches gpu_state.json, nothing else reads it.
 		var stats: Dictionary = renderer.get_render_stats() if renderer != null else {}
 		if f == 0:
 			stats_keys_frame0 = stats.keys()

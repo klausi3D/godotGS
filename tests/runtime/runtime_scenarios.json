@@ -14,6 +14,7 @@
         "Streaming Residency API",
         "Monitor Lifecycle Hardening",
         "GS Combined Occluder Geometry",
+        "Splat Collision",
         "Imported Splat Sources Survive Scene Save"
       ],
       "godot_args": [],
