@@ -2,7 +2,8 @@ extends SceneTree
 
 # One million splats on the HLOD route: a paged V4 world, built out of core like a user's large world, about three times the
 # size of its pool. The camera flies along it, back, and jumps to the far end. Every frame after the first drawn one shows the
-# world from loaded nodes only, detail is evicted and read again, and each stop settles.
+# world from loaded nodes only, detail is evicted and read again, and each stop settles in full detail. The last stop looks along
+# the whole world, more than the pool holds: there the cut has to say that a limit cut it short.
 # It carries the streaming scale budgets (#943) and one term of 897_907_ready in tests/ci/collect_production_evidence.ps1, where
 # it replaces the chunk route's test_gpu_streaming_stress.gd. The limits are that test's tier_1m limits, unchanged.
 
@@ -13,6 +14,10 @@ const SKIP_MARKER := GsRuntimeReport.SKIP_MARKER
 const SIZE := 1_000_000
 const LENGTH := 320.0 # Metres along x; 8 m wide and high.
 const VIEW := Vector2i(1280, 720)
+# How far the camera sees, in metres. It flies with the whole world in view, where the page limit cuts the detail short. At a stop
+# that has to be complete, the view ends where its detail fits the pool.
+const FLIGHT_VIEW_FAR := 2.0 * LENGTH
+const STOP_VIEW_FAR := 50.0
 const POOL_MB := 64 # The world is 1,000,000 x 176 bytes = 168 MiB in GPU layout.
 const POOL_SETTING := "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb"
 const WALK_FRAMES := 240
@@ -41,7 +46,7 @@ var _tier := {
 var _metrics := {
 	"status": "failed", "reason": "", "baseline_tier": TIER, "baseline_passed": false, "tiers": [_tier],
 	"frames": 0, "dark_frames": 0, "pages_capacity": 0, "evicted_total": 0, "payload_reads_total": 0,
-	"nonresident_drawn_max": 0, "sorted_moving_frames": 0, "slowest_stop_ms": 0.0, "build_ms": 0,
+	"nonresident_drawn_max": 0, "sorted_moving_frames": 0, "slowest_stop_ms": 0.0, "cut_short_at_node": -1, "build_ms": 0,
 }
 
 
@@ -149,10 +154,12 @@ func _record_residency(selected: int, missed: Variant) -> void:
 		_tier["residency_ratio"] = ratio if float(_tier["residency_ratio"]) == 0.0 else minf(_tier["residency_ratio"], ratio)
 
 
-# Frames until nothing is loading, wanted or missing in the cut and the cut did not change for SETTLE_FRAMES frames. "Nothing
-# wanted" is not enough: a refinement whose nodes do not fit the page budget is refused without a demand, and only
-# hlod_cut_residency_missed names it (null: not measured, so not settled).
-func _settle(label: String) -> void:
+# Frames until the cut is complete and did not change for SETTLE_FRAMES frames: nothing loading, nothing wanted, nothing named
+# as missed, and no page, splat or record limit that ended it early. A limit leaves neither a demand nor a miss, only the refused
+# node and hlod_cut_budget_bound. A value that is not there counts as not complete.
+# With cut_short, the control: the whole world in view, at rest, has to report exactly that limit.
+func _settle(label: String, cut_short := false) -> void:
+	_camera.far = FLIGHT_VIEW_FAR if cut_short else STOP_VIEW_FAR
 	var begin := Time.get_ticks_msec()
 	var steady := 0
 	var cut := Vector2i(-1, -1)
@@ -162,17 +169,26 @@ func _settle(label: String) -> void:
 		var elapsed := Time.get_ticks_msec() - begin
 		var now := Vector2i(int(stats.get("hlod_selected_nodes", 0)), int(stats.get("hlod_selected_splats", 0)))
 		var missed: Variant = stats.get("hlod_cut_residency_missed")
+		var refused: Variant = stats.get("hlod_cut_first_cap_refused_node")
 		if elapsed > STOP_TIMEOUT_MSEC:
 			_record_residency(now.x, missed)
-			_check(false, "%s: not settled in %d ms (wanted %s, loading %s, nodes %s, refinements missing %s)" % [label, STOP_TIMEOUT_MSEC,
+			_check(false, "%s: not settled in %d ms (wanted %s, loading %s, nodes %s, refinements missing %s, refused at node %s, limit reached %s)" % [label, STOP_TIMEOUT_MSEC,
 					stats.get("hlod_stream_desired_nodes", "?"), stats.get("hlod_stream_loading_nodes", "?"), now.x,
-					missed.size() if missed is PackedInt32Array else "not measured"])
+					missed.size() if missed is PackedInt32Array else "not measured", refused if refused != null else "not measured",
+					stats.get("hlod_cut_budget_bound", "not measured")])
 			return
 		var wanted := int(stats.get("hlod_stream_desired_nodes", -1))
-		var complete := missed is PackedInt32Array and (missed as PackedInt32Array).is_empty()
-		var idle := int(stats.get("hlod_stream_loading_nodes", -1)) == 0 and wanted == 0 and complete
+		var complete: bool = missed is PackedInt32Array and (missed as PackedInt32Array).is_empty() \
+				and refused is int and int(refused) == -1 and stats.get("hlod_cut_budget_bound") is bool and not stats["hlod_cut_budget_bound"]
+		var idle: bool = int(stats.get("hlod_stream_loading_nodes", -1)) == 0 and wanted == 0 and (complete or cut_short)
 		steady = steady + 1 if bool(stats["drawn"]) and idle and now == cut else 0
 		cut = now
+		if steady >= SETTLE_FRAMES and cut_short:
+			_metrics["cut_short_at_node"] = refused if refused != null else -1
+			_check(refused is int and int(refused) >= 0 and stats.get("hlod_cut_budget_bound") is bool and stats["hlod_cut_budget_bound"],
+					"%s: the detail cannot fit the pool, but the cut does not say that a limit cut it short (refused at node %s, limit reached %s, nodes %s)" % [label,
+					refused, stats.get("hlod_cut_budget_bound"), now.x])
+			return
 		if steady >= SETTLE_FRAMES:
 			_record_residency(now.x, missed)
 			_metrics["slowest_stop_ms"] = maxf(_metrics["slowest_stop_ms"], elapsed)
@@ -182,6 +198,7 @@ func _settle(label: String) -> void:
 
 
 func _walk(label: String, from: float, to: float) -> void:
+	_camera.far = FLIGHT_VIEW_FAR
 	var last := Time.get_ticks_usec()
 	for i in range(WALK_FRAMES):
 		_look_from(lerpf(from, to, float(i + 1) / WALK_FRAMES))
@@ -205,6 +222,7 @@ func _run_scenario() -> void:
 	get_root().add_child(_root)
 	_camera = Camera3D.new()
 	_root.add_child(_camera)
+	_camera.far = FLIGHT_VIEW_FAR
 	_camera.make_current()
 	_look_from(0.0)
 	var world := _build_world()
@@ -235,6 +253,8 @@ func _run_scenario() -> void:
 	await _settle("return")
 	_look_from(far)
 	await _settle("after a jump")
+	_look_from(0.0)
+	await _settle("whole world in view", true)
 	if not _failure.is_empty():
 		return
 	var stats := _renderer.get_render_stats()

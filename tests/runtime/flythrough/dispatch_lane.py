@@ -2318,7 +2318,9 @@ def summarize(
     if hlod_gates is not None:
         verdict_record.update({k: summary[k] for k in ("reason", "diagnostics", "render_status")})
         # The liveness watchdog's evidence that the world was really flown on the HLOD route.
-        verdict_record["measured"] = complete and (summary["availability"] or {}).get("route_proof") == "PASS"
+        # A flight that ended red counts; whether every other step ran is `render_status`.
+        flown = any(s == "probe" and st in ("OK", "FAIL") for s, st, _ in rows)
+        verdict_record["measured"] = flown and (summary["availability"] or {}).get("route_proof") == "PASS"
     gates = hlod_gates if hlod_gates is not None else gate_verdict(out, (meta or {}).get("tier"), (meta or {}).get("sha"))
     gate_required = mode in GATE_REQUIRED_MODES
     # A gate verdict that is absent or of an unknown value maps to FAIL in lane_verdict, never PASS.

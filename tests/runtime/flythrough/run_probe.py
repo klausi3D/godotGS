@@ -1135,7 +1135,7 @@ def main(argv: Sequence[str]) -> int:
                 identity = render_identities[tier]
                 ws.update(arm="hlod", world_file_sha256=identity["sha256"], tree_sha=identity["tree_sha"],
                           source_identity={"file_sha256": identity["source_digest"], "leaf_splat_count": ws["splat_count"],
-                                           "manifest": str(source_manifests[tier]), "verified": True})
+                                           "manifest": str(source_manifests[tier]), "verified": False})
             if args.no_path:
                 ws["flythrough"] = {"status": "NOT_RUN", "reason": "--no-path"}
                 continue
@@ -1159,7 +1159,9 @@ def main(argv: Sequence[str]) -> int:
             res = run["result"] or {}
             if args.arm == "hlod":
                 ws["hlod"] = hlod_summary(res, None, run)
-                if res.get("loaded_file_sha256") != ws["world_file_sha256"]:
+                # The process hashes the file it flew; the tree manifest above names the plain world it was built from.
+                ws["source_identity"]["verified"] = res.get("loaded_file_sha256") == ws["world_file_sha256"]
+                if not ws["source_identity"]["verified"]:
                     ws["hlod"]["route_evidence"]["status"] = ps.INVALID
                     summary["problems"].append(f"{tier}: process loaded-file digest does not match admitted tree")
             ws["cold_pass_io"] = cold_pass_io(res)

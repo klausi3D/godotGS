@@ -1223,12 +1223,12 @@ retired.
 
 | Entry | On the HLOD route |
 |---|---|
-| V1, V5, V8, G1, G4, G6, G6t, G10 | unchanged. For G6 and G6t "settled" means that the whole cut is loaded |
+| V1, V5, V8, G1, G4, G6, G6t, G10 | unchanged. For G6 and G6t "settled" means that the whole chosen cut is loaded; whether a limit made that cut coarser is M1h's to judge |
 | V2, V3 | the tree must be built from the committed plain world; V3 counts the leaf splats |
 | V9-peak-resident | the node pool instead of the chunk pool |
 | G2a | everything the route owns against its admission limit, instead of the pool against the configured budget |
 | V9-evictions → V9h-evictions | evicted nodes instead of chunks, same number |
-| M1-settle → M1h-settle | stricter: no wanted node and no refinement may be missing |
+| M1-settle → M1h-settle | stricter: no node wanted, no refinement missing, and no page, splat or record limit that ended the cut early |
 | V7 → V7h-settings | the node's settings and a constant page budget; the chunk cap does not exist |
 | V10 → V10h-cold | **weaker:** cold pages and a read from the disk are proven, but not how much must be read |
 | G16 → G16h-view | no moving frame without the world or with a drawn node without data. **Weaker:** it does not judge how coarse a frame is; that share is reported |
@@ -1260,7 +1260,8 @@ evaluable (not INVALID). A harness stub that always exits 2 must yield run INVAL
 | G7, G8, G9 (retire/generation/invariant), G3, G2a | not forcible live without hooks in shipping code | **release-build doctest mutation proofs** (`dev_build=no tests=yes`): each counter is shown to increment under its injected fault, and the verdict module is shown to FAIL on a captured report with that counter non-zero. The PR records it. |
 
 **The HLOD route's controls (added 2026-12-23).** The controls above force the chunk route. The weekly run flies three of its
-own on the Tier A tree, after the cold probe, one repetition each. A control that does not end with its tuple makes the run INVALID.
+own on the Tier A tree, after the cold probe, one repetition each. A control that does not end with its tuple makes the run
+INVALID, and so does one whose own readings do not show that the forcing was active.
 
 | Control | How forced | Expected |
 |---|---|---|
@@ -1569,7 +1570,7 @@ lowest and highest run in brackets. Frame times are per frame and without the me
 How to read it:
 
 - **The HLOD route is slower per frame** (p95 +1.1 and +1.9 ms) **and settles later at a teleport**
-  (3.20 against 2.61 s). "Settled" means more on it: the whole cut is loaded. Both stay under the
+  (3.20 against 2.61 s). "Settled" means more on it: the whole cut is loaded, and no limit cut it short at any of the 16 checkpoints. Both stay under the
   pre-registered limits (G6 3 s, G6t 6 s), which were not changed.
 - **The frame times do not compare equal pictures.** In half of its moving frames the chunk route misses a
   visible chunk, and it draws a median of 17 % of the expected splats. In the HLOD runs of the reference commit

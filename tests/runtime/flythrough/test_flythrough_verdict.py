@@ -874,7 +874,7 @@ class HlodCoverageRecord(unittest.TestCase):
 
 
 HLOD_FIXTURE = HERE / "fixtures" / "b1_hlod_a"
-HLOD_COMMIT = "82f040c955b1e45e7f3912fd49191a5f81506c89"
+HLOD_COMMIT = "90ef4140441d43dcb10d6e90efc6377605943b6d"
 
 
 def _hlod_inputs() -> dict:
@@ -886,7 +886,7 @@ def _hlod_inputs() -> dict:
 
 
 class HlodArm(unittest.TestCase):
-    """N10: the HLOD arm judged on the captured Tier A run 51250662616, one mutation per signal."""
+    """N10: the HLOD arm judged on the captured Tier A run 51450846529, one mutation per signal."""
 
     def setUp(self) -> None:
         self.th = copy.deepcopy(_THRESHOLDS)
@@ -935,6 +935,8 @@ class HlodArm(unittest.TestCase):
             ("V9-peak-resident", lambda: self.a["hlod"]["diagnostics"]["hlod_bundle_device_bytes"].update(value=2**35), fv.INVALID),
             ("M1h-settle", lambda: cp()["hlod_cut_residency_missed"].append(7), fv.INVALID),
             ("M1h-settle", lambda: cp(1, 4).update(hlod_desired_nodes=1), fv.INVALID),
+            ("M1h-settle", lambda: cp().update(hlod_cut_budget_bound=True), fv.INVALID),
+            ("M1h-settle", lambda: cp(1, 7).update(hlod_cut_first_cap_refused_node=0), fv.INVALID),
             ("M1h-settle", lambda: cp().update(settled=False), fv.INVALID),
             ("V10h-cold", lambda: self.inputs["steps"]["probe"]["data"]["cache"]["residency"].update(resident_fraction=0.02), fv.INVALID),
             ("V10h-cold", lambda: self.inputs["steps"]["probe"]["data"]["cache"].update(cold_read_bytes=0), fv.INVALID),
@@ -961,6 +963,8 @@ class HlodArm(unittest.TestCase):
             "V9h-evictions": lambda: self.a["hlod"]["counters"].pop("hlod_stream_evicted_total"),
             "V9-peak-resident": lambda: self.a["hlod"]["diagnostics"].update(hlod_bundle_device_bytes=ps.missing("x")),
             "M1h-settle": lambda: self.passes[0]["checkpoints"][0].pop("hlod_cut_residency_missed"),
+            "M1h-settle ": lambda: self.passes[0]["checkpoints"][5].pop("hlod_cut_budget_bound"),
+            "M1h-settle  ": lambda: self.passes[1]["checkpoints"][5].update(hlod_cut_first_cap_refused_node=None),
             "V10h-cold": lambda: self.inputs["steps"]["probe"]["data"].pop("cache"),
             "G2a": lambda: self.a["hlod"]["diagnostics"].pop("hlod_ledger_limit_bytes"),
             "G6": lambda: self.passes[0]["checkpoints"][1].pop("settle_s"),
@@ -969,7 +973,7 @@ class HlodArm(unittest.TestCase):
         for gid, mutate in cases.items():
             self.setUp()
             mutate()
-            row = self.row(gid)
+            row = self.row(gid.strip())
             self.assertEqual((row["status"], row["evidence"]), (fv.INVALID, fv.EVIDENCE_MISSING), gid)
 
     def test_a_measured_drop_is_not_hidden_by_a_missing_window(self) -> None:
@@ -995,7 +999,8 @@ class HlodArm(unittest.TestCase):
             self.assertEqual((record["verdict"], record["measured"]), ("PASS", True), record["reason"])
             # A control that did not turn red, or controls that did not run: no PASS, whatever the main flight says.
             lane.write_record(out, "controls", lane.EXIT_INVALID, "H-dark: observed PASS")
-            self.assertEqual(summarize()["verdict"], "INVALID")
+            record = summarize()
+            self.assertEqual((record["verdict"], record["measured"]), ("INVALID", True))  # The world was flown all the same.
             (out / "steps" / "controls.json").unlink()
             self.assertNotEqual(summarize()["verdict"], "PASS")
             lane.write_record(out, "controls", 0, "completed")

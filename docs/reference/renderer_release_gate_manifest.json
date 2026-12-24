@@ -410,7 +410,9 @@
           "hlod_route",
           "world_verified",
           "run_complete",
-          "no_foreign_gpu_load"
+          "no_foreign_gpu_load",
+          "lane_verdict_pass",
+          "controls_fired"
         ],
         "minimum_values": {
           "total_splats": 150000000,

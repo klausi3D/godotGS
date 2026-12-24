@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import ast
 import copy
+import functools
 import gzip
 import io
 import hashlib
@@ -43,6 +44,7 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
 
 import dispatch_lane as lane  # noqa: E402
+import flythrough_controls  # noqa: E402
 import lane_watchdog as watchdog  # noqa: E402
 import open_world_proof  # noqa: E402
 import run_probe as rp  # noqa: E402
@@ -2948,7 +2950,7 @@ class HlodWorkflow(D25AutoTreeWorkflow):
 
 
 class OpenWorldProof(_TempCase):
-    """N12: the release gate's proof file, from the captured Tier A run 51250662616."""
+    """N12: the release gate's proof file, from the captured Tier A run 51450846529."""
 
     FIXTURE = HERE / "fixtures" / "b1_hlod_a"
     PROOF = ROOT / "tests" / "ci" / "fixtures" / "open_world_proof_hlod.json"
@@ -2965,15 +2967,75 @@ class OpenWorldProof(_TempCase):
         self.build_info = json.loads((self.FIXTURE / "build_info.json").read_text(encoding="utf-8"))
         self.steps = {n: json.loads((self.FIXTURE / "steps" / f"{n}.json").read_text(encoding="utf-8"))
                       for n in ("cache_check", "contention")}
+        self.lane = {"verdict": "PASS", "job_verdict": "PASS"}
+        self.controls = copy.deepcopy(self.controls_report())
+
+    @classmethod
+    @functools.lru_cache(maxsize=None)
+    def controls_report(cls) -> dict:
+        """The controls record that `run_hlod_controls` writes for the captured control flights."""
+        def runner(cmd, **_kw):
+            cid, out = cmd[cmd.index("--control") + 1], Path(cmd[cmd.index("--out") + 1])
+            with gzip.open(HERE / "fixtures" / f"b1_hlod_{cid[2:]}" / "summary.json.gz", "rb") as handle:
+                (out / "summary.json").write_bytes(handle.read())
+            return subprocess.CompletedProcess(cmd, 0)
+        with gzip.open(cls.FIXTURE / "summary.json.gz", "rt", encoding="utf-8") as handle:
+            inputs = {"summary": json.load(handle), "steps": {
+                p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (cls.FIXTURE / "steps").glob("*.json")},
+                "build_info": json.loads((cls.FIXTURE / "build_info.json").read_text(encoding="utf-8"))}
+        inputs["sha"] = inputs["build_info"]["provenance"]["commit"]
+        with tempfile.TemporaryDirectory() as tmp:
+            return flythrough_controls.run_hlod_controls(["probe"], Path(tmp), inputs, runner=runner)
 
     def build(self) -> dict:
-        return open_world_proof.build(self.summary, self.build_info, self.steps, "A")
+        return open_world_proof.build(self.summary, self.build_info, self.steps, "A", self.lane, self.controls)
+
+    def summarized(self) -> dict:
+        """The proof that the lane writes for these inputs, with every step's record in place."""
+        shutil.rmtree(self.tmp / "o", ignore_errors=True)
+        out = self.tmp / "o"
+        (out / "probe").mkdir(parents=True)
+        (out / "probe" / "summary.json").write_text(json.dumps(self.summary), encoding="utf-8")
+        (out / "build_info.json").write_text(json.dumps(self.build_info), encoding="utf-8")
+        captured = dict(self.steps, probe=json.loads((self.FIXTURE / "steps" / "probe.json").read_text(encoding="utf-8")))
+        for step in lane.STEP_NAMES:
+            record = captured.get(step, {})
+            lane.write_record(out, step, record.get("exit_code", 0), "completed", record.get("data"))
+        if self.controls is None:
+            (out / "steps" / "controls.json").unlink()
+        else:
+            (out / "controls").mkdir()
+            (out / "controls" / flythrough_controls.CONTROLS_FILE).write_text(json.dumps(self.controls), encoding="utf-8")
+            if self.controls["verdict"] != "PASS":
+                lane.write_record(out, "controls", lane.EXIT_INVALID, "a control did not fire")
+        with redirect_stdout(io.StringIO()):
+            lane.summarize(out, meta={"tier": "A", "sha": self.build_info["provenance"]["commit"],
+                                      "run_id": "51450846529", "run_attempt": "1"}, mode="hlod")
+        return json.loads((out / open_world_proof.OPEN_WORLD_PROOF_FILE).read_text(encoding="utf-8"))
 
     def test_the_gate_fixture_is_this_producers_output(self) -> None:
         committed = json.loads(self.PROOF.read_text(encoding="utf-8"))
-        for key in ("run_id", "run_attempt", "sha"):
-            del committed[key]
-        self.assertEqual(self.build(), committed)
+        self.assertEqual(self.summarized(), committed)
+        self.assertEqual(set(committed["proven"].values()), {True})
+
+    def test_a_run_that_the_lane_does_not_accept_proves_nothing(self) -> None:
+        """Every value is within its limit in these cases; the flags alone refuse the run."""
+        cases = {
+            "a control did not fire": (lambda: (self.controls["controls"][1].update(status="INVALID"),
+                                                self.controls.update(verdict="INVALID")), {"lane_verdict_pass", "controls_fired"}),
+            "no controls record": (lambda: setattr(self, "controls", None), {"lane_verdict_pass", "controls_fired"}),
+            "another world": (lambda: self.world.update(world_file_sha256="0" * 64), {"world_verified"}),
+            "another source": (lambda: self.world["source_identity"].update(file_sha256="0" * 64),
+                               {"lane_verdict_pass", "world_verified"}),
+            "another camera path": (lambda: self.world.update(path_sha256="0" * 64), {"lane_verdict_pass"}),
+            "another card": (lambda: self.world["driver"].update(adapter="llvmpipe"), {"lane_verdict_pass"}),
+        }
+        for name, (mutate, flags) in cases.items():
+            self.load()
+            mutate()
+            proof = self.summarized()
+            self.assertEqual({k for k, v in proof["proven"].items() if v is not True}, flags, name)
+            self.assertNotIn(None, proof["measured"].values(), name)
 
     def test_a_signal_the_run_lacks_is_null_or_false(self) -> None:
         cases = {
@@ -2997,16 +3059,35 @@ class OpenWorldProof(_TempCase):
             "world_verified": lambda: self.steps.pop("cache_check"),
             "run_complete": lambda: self.summary.update(status="INCOMPLETE"),
             "no_foreign_gpu_load": lambda: self.steps["contention"].update(status="VOID"),
+            "lane_verdict_pass": lambda: self.lane.pop("job_verdict"),
+            "controls_fired": lambda: self.controls.clear(),
         }
+        self.assertEqual(set(flags), set(self.build()["proven"]))
         for flag, mutate in flags.items():
             self.load()
             mutate()
             self.assertIs(self.build()["proven"][flag], False, flag)
+        for what, mutate in (("one missing", lambda r: r.pop()), ("one twice", lambda r: r.append(dict(r[0]))),
+                             ("not forced", lambda r: r[0].update(forced=False)), ("forcing not recorded", lambda r: r[0].pop("forced")),
+                             ("not fired", lambda r: r[2].update(status="INVALID"))):
+            self.load()
+            mutate(self.controls["controls"])
+            self.assertIs(self.build()["proven"]["controls_fired"], False, what)
+        for data in ("tree_verification", "input_file_sha256"):
+            self.load()
+            del self.steps["cache_check"]["data"][data]
+            self.assertIs(self.build()["proven"]["world_verified"], False, data)
 
     def test_an_incomplete_checkpoint_is_counted(self) -> None:
         self.passes[0]["checkpoints"][2]["hlod_cut_residency_missed"].append(5)
         self.passes[1]["checkpoints"][4]["settled"] = False
-        self.assertEqual(self.build()["measured"]["checkpoints_not_complete"], 2)
+        self.passes[1]["checkpoints"][5]["hlod_cut_budget_bound"] = True
+        self.passes[1]["checkpoints"][6]["hlod_cut_first_cap_refused_node"] = 12
+        self.assertEqual(self.build()["measured"]["checkpoints_not_complete"], 4)
+        for key in ("hlod_cut_budget_bound", "hlod_cut_first_cap_refused_node"):
+            self.load()
+            del self.passes[1]["checkpoints"][5][key]
+            self.assertIsNone(self.build()["measured"]["checkpoints_not_complete"], key)
 
     def test_the_lane_writes_it_on_the_hlod_arm_only(self) -> None:
         with redirect_stdout(io.StringIO()):

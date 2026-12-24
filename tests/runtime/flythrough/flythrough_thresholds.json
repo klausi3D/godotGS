@@ -407,11 +407,11 @@
       "arm": "hlod",
       "op": "==",
       "tiers": {"A": true},
-      "source_field": "probe/summary.json worlds.<gate_world>.flythrough.passes[].checkpoints[].{settled, hlod_desired_nodes, hlod_cut_residency_missed}",
+      "source_field": "probe/summary.json worlds.<gate_world>.flythrough.passes[].checkpoints[].{settled, hlod_desired_nodes, hlod_cut_residency_missed, hlod_cut_budget_bound, hlod_cut_first_cap_refused_node}",
       "window": "every checkpoint of every repetition",
       "exclusions": "none",
       "percentile_method": "none",
-      "note": "Counterpart of M1-settle. Stricter than 'settled': no wanted node and no refinement may be missing. Run 49744007910 settled 16 of 16 checkpoints but missed refinements at 14 of them; run 51250662616 misses none."
+      "note": "Counterpart of M1-settle. Stricter than 'settled': no node may be wanted, no refinement missing, and no page, splat or record limit may have ended the cut early (a limit leaves neither a demand nor a miss). Run 49744007910 settled 16 of 16 checkpoints but missed refinements at 14 of them; runs 51250662616 and 51450846529 lack nothing at any."
     },
     "V10h-cold": {
       "class": "validity",

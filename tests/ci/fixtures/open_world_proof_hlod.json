@@ -1,35 +1,37 @@
 {
   "adapter": "NVIDIA GeForce RTX 3080",
-  "binary_commit": "82f040c955b1e45e7f3912fd49191a5f81506c89",
-  "binary_sha256": "cbf0d7577808c878765a7dcf3df8c056439605f9f7cbed5607b4b8a43fc06444",
+  "binary_commit": "90ef4140441d43dcb10d6e90efc6377605943b6d",
+  "binary_sha256": "578eebd275434f0eebef53c0a4251ebe8d3c3c9f3cba696628f50f81f9e0b031",
   "measured": {
     "checkpoints": 16,
     "checkpoints_not_complete": 0,
-    "cold_start_s": 1.340407,
+    "cold_start_s": 1.652491,
     "exit_code": 0,
-    "moving_frames": 36523,
+    "moving_frames": 34418,
     "moving_frames_drawing_unloaded_nodes": 0,
     "moving_frames_without_world": 0,
-    "nodes_evicted": 6964,
-    "nodes_loaded": 9112,
+    "nodes_evicted": 6907,
+    "nodes_loaded": 9077,
     "overlap_drops_at_checkpoints": 0,
     "repetitions": 2,
     "total_splats": 201326592,
     "vram_share_of_limit": 0.804459719670733
   },
   "proven": {
+    "controls_fired": true,
     "hlod_route": true,
+    "lane_verdict_pass": true,
     "no_foreign_gpu_load": true,
     "run_complete": true,
     "world_verified": true
   },
   "reported_only": {
-    "moving_frames_waiting_for_detail": 18861
+    "moving_frames_waiting_for_detail": 18512
   },
   "run_attempt": "1",
-  "run_id": "51250662616",
+  "run_id": "51450846529",
   "schema": "godotgs-open-world-proof-hlod/1",
-  "sha": "82f040c955b1e45e7f3912fd49191a5f81506c89",
+  "sha": "90ef4140441d43dcb10d6e90efc6377605943b6d",
   "source_sha256": "dd01936269780b8887de2c921a91a6ac2deb7ba07cd84c40cbd3d2cd5065de76",
   "tier": "A",
   "tree_sha": "3be0163eb2a6f7d421f77e4f22ff9fbc01522b028c967647228015e89f0cee61"

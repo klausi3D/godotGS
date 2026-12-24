@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import gzip
 import io
 import json
 import re
@@ -531,20 +532,11 @@ class Wiring(unittest.TestCase):
 
 
 def _hlod_run(control: Optional[str]) -> dict:
-    """The captured Tier A HLOD run as one control's probe would leave it: one pass, the forced signal moved."""
-    summary = copy.deepcopy(_hlod_inputs()["summary"])
-    world = summary["worlds"]["A"]
-    passes = world["flythrough"]["passes"] = world["flythrough"]["passes"][:1]
-    if control == "H-dark":
-        passes[0]["hlod_coverage"]["frames_without_world"] = 400
-        for c in passes[0]["checkpoints"][6:]:  # As measured on T0.
-            c.update(settled=False, evidence_verdict="checkpoint_settle_deadline_missed")
-    elif control == "H-starve":
-        passes[0]["checkpoints"][3]["hlod_cut_residency_missed"].append(9)
-    elif control == "H-coarse":
-        world["hlod"]["counters"]["hlod_stream_evicted_total"]["value"] = 0
-        world["driver"]["node_readback"]["hlod_tau_px"] = 1000000.0
-    return summary
+    """What the control's own probe wrote in run 51450846529, or the main flight's summary for None."""
+    if control is None:
+        return copy.deepcopy(_hlod_inputs()["summary"])
+    with gzip.open(HERE / "fixtures" / f"b1_hlod_{control[2:]}" / "summary.json.gz", "rt", encoding="utf-8") as handle:
+        return json.load(handle)
 
 
 class HlodControls(unittest.TestCase):
@@ -563,6 +555,55 @@ class HlodControls(unittest.TestCase):
         rep = self.run_all(_hlod_run)
         self.assertEqual(rep["verdict"], "PASS", rep["reason"])
         self.assertEqual([r["control"] for r in rep["controls"]], ["H-dark", "H-starve", "H-coarse"])
+        self.assertTrue(all(r["forced"] is True for r in rep["controls"]))
+
+    def test_the_starved_run_is_short_of_detail_at_every_stop(self) -> None:
+        """A limit that ends the walk leaves a demand or a miss at one stop only (C2); the refused node names all eight."""
+        world = _hlod_run("H-starve")["worlds"]["A"]
+        stops = world["flythrough"]["passes"][0]["checkpoints"]
+        self.assertEqual([c["checkpoint"] for c in stops if c["hlod_cut_residency_missed"] or c["hlod_desired_nodes"]], ["C2"])
+        self.assertEqual([c["checkpoint"] for c in stops if fv.hlod_stop_gap(c) is None], [])
+        main = _hlod_run(None)["worlds"]["A"]["flythrough"]["passes"]
+        self.assertEqual([c["checkpoint"] for p in main for c in p["checkpoints"] if fv.hlod_stop_gap(c)], [])
+
+    def test_a_forcing_that_was_not_active_makes_the_control_invalid(self) -> None:
+        """The gate still ends with the expected tuple; only the value that shows the forcing is moved."""
+        def budget(world: dict, pages: Optional[int]) -> None:
+            world["flythrough"]["passes"][0]["hlod_coverage"]["page_budget"].update(min=pages, max=pages)
+        cases = {
+            "H-dark": (lambda w: w["driver"].pop("injected"), lambda w: w["driver"]["injected"].update(checkpoint="C4")),
+            "H-starve": (lambda w: budget(w, 21448), lambda w: budget(w, 1500), lambda w: budget(w, 0), lambda w: budget(w, None),
+                         lambda w: w["flythrough"]["passes"][0]["hlod_coverage"].pop("page_budget")),
+            "H-coarse": (lambda w: w["driver"]["node_readback"].update(hlod_tau_px=0.0),
+                         lambda w: w["driver"]["node_readback"].pop("hlod_tau_px")),
+        }
+        self.assertEqual(set(cases), set(fc.HLOD_CONTROLS))
+        for cid, mutations in cases.items():
+            for index, mutate in enumerate(mutations):
+                def summary_for(control: str) -> dict:
+                    summary = _hlod_run(control)
+                    if control == cid:
+                        mutate(summary["worlds"]["A"])
+                    return summary
+                records = {r["control"]: r for r in self.run_all(summary_for)["controls"]}
+                self.assertEqual((records[cid]["status"], records[cid]["forced"]), (fv.INVALID, False), (cid, index))
+                self.assertIn("the forcing was not active", records[cid]["reason"], (cid, index))
+                self.assertEqual({r["status"] for c, r in records.items() if c != cid}, {"PASS"}, (cid, index))
+
+    def test_a_hanging_godot_is_ended_by_its_own_probe(self) -> None:
+        seen = []
+
+        def runner(cmd, **kw):
+            seen.append((float(cmd[cmd.index("--timeout-s") + 1]), kw["timeout"]))
+            return subprocess.CompletedProcess(cmd, 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            fc.run_hlod_controls(["probe"], Path(tmp), _hlod_inputs(), runner=runner)
+        text = (ROOT / ".github" / "workflows" / "beyond_vram_flythrough.yml").read_text(encoding="utf-8")
+        step = text.split("- name: HLOD controls (after the cold probe)", 1)[1].split("- name:", 1)[0]
+        minutes = int(step.split("timeout-minutes:", 1)[1].split()[0])
+        self.assertEqual(len(seen), 3)
+        self.assertTrue(all(inner + 120 <= outer for inner, outer in seen), seen)  # Room to end Godot and write the summary.
+        self.assertLess(sum(outer for _, outer in seen), minutes * 60)
 
     def test_a_route_that_does_not_react_makes_every_control_invalid(self) -> None:
         rep = self.run_all(lambda cid: _hlod_run(None))

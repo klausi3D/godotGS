@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """The release gate's open-world proof from one HLOD fly-through (decision N12).
 
-`dispatch_lane.py summarize --mode hlod` writes it beside `verdict.json`. It holds measured values
-only and no verdict of its own: `tests/ci/check_renderer_release_gates.py` compares them with the
-limits in `docs/reference/renderer_release_gate_manifest.json`. A value the run did not measure is
-null, which the gate refuses.
+`dispatch_lane.py summarize --mode hlod` writes it after `verdict.json`. It holds measured values and
+flags: `tests/ci/check_renderer_release_gates.py` compares the values with the limits in
+`docs/reference/renderer_release_gate_manifest.json`. A value the run did not measure is null, which
+the gate refuses. Two flags carry the lane's own judgement, because the values alone do not say
+whether the run was the right one (world, camera path, card) or whether its controls fired.
 """
 
 from __future__ import annotations
@@ -12,6 +13,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
+
+import flythrough_controls as fc
+import flythrough_verdict as fv
 
 OPEN_WORLD_PROOF_FILE = "open_world_proof.json"
 SCHEMA = "godotgs-open-world-proof-hlod/1"
@@ -28,7 +32,7 @@ def _load(path: Path) -> dict:
 def _value(read: Callable[[], Any]) -> Any:
     try:
         return read()
-    except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError):
+    except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError, fv.Missing):
         return None
 
 
@@ -49,7 +53,25 @@ def _drops(record: dict) -> int:
     return record["drop_events"]
 
 
-def build(summary: dict, build_info: dict, steps: Dict[str, dict], tier: str, meta: Optional[Dict[str, str]] = None) -> dict:
+def _controls_fired(controls: dict) -> bool:
+    """Every control of the arm ran, was really forced and ended with its expected tuple."""
+    records = controls.get("controls")
+    return (controls.get("schema") == fc.SCHEMA and controls.get("verdict") == "PASS" and isinstance(records, list)
+            and sorted(str(r.get("control")) for r in records) == sorted(fc.HLOD_CONTROLS)
+            and all(r.get("status") == "PASS" and r.get("forced") is True for r in records))
+
+
+def _world_verified(world: dict, cache_check: dict) -> bool:
+    """The flown file is the tree that this attempt's cache check verified, built from the plain world it verified."""
+    data = cache_check["data"]
+    tree = data["tree_verification"]
+    return (cache_check["status"] == "OK" and tree["ok"] is True and world["source_identity"]["verified"] is True
+            and world["tree_sha"] == tree["tree_sha"] and world["world_file_sha256"] == tree["output_file_sha256"]
+            and world["source_identity"]["file_sha256"] == data["input_file_sha256"])
+
+
+def build(summary: dict, build_info: dict, steps: Dict[str, dict], tier: str, lane: dict, controls: dict,
+          meta: Optional[Dict[str, str]] = None) -> dict:
     world = _value(lambda: summary["worlds"][tier]) or {}
     passes = _value(lambda: world["flythrough"]["passes"]) or []
     checkpoints = [c for p in passes for c in p.get("checkpoints") or []]
@@ -73,10 +95,11 @@ def build(summary: dict, build_info: dict, steps: Dict[str, dict], tier: str, me
         **{k: v for k, v in (meta or {}).items() if k in ("run_id", "run_attempt", "sha")},
         "proven": {
             "hlod_route": _value(lambda: world["hlod"]["route_evidence"]["status"]) == "OK",
-            "world_verified": _value(lambda: world["source_identity"]["verified"]) is True
-                              and _value(lambda: steps["cache_check"]["status"]) == "OK",
+            "world_verified": _value(lambda: _world_verified(world, steps["cache_check"])) is True,
             "run_complete": summary.get("status") == "OK" and _value(lambda: world["process"]["timed_out"]) is False,
             "no_foreign_gpu_load": _value(lambda: steps["contention"]["status"]) == "OK",
+            "lane_verdict_pass": lane.get("verdict") == "PASS" and lane.get("job_verdict") == "PASS",
+            "controls_fired": _value(lambda: _controls_fired(controls)) is True,
         },
         "measured": {
             "total_splats": _value(lambda: world["source_identity"]["leaf_splat_count"]),
@@ -89,8 +112,7 @@ def build(summary: dict, build_info: dict, steps: Dict[str, dict], tier: str, me
                 lambda p: _ok(p["hlod_coverage"])["drawn_without_data"]["frames_gt0"], sum),
             "checkpoints": len(checkpoints),
             "checkpoints_not_complete": over_checkpoints(
-                lambda c: not (c["evidence_verdict"] == "VALID" and c["settled"] is True and c["hlod_desired_nodes"] == 0
-                               and c["hlod_cut_residency_missed"] == [])),
+                lambda c: c["evidence_verdict"] != "VALID" or c["settled"] is not True or fv.hlod_stop_gap(c) is not None),
             "cold_start_s": _value(lambda: _metric(passes[0]["checkpoints"][0]["settle_s"])),
             "overlap_drops_at_checkpoints": per_pass(lambda p: _drops(p["overlap_drops_checkpoints"]), sum),
             "vram_share_of_limit": owned,
@@ -105,7 +127,8 @@ def build(summary: dict, build_info: dict, steps: Dict[str, dict], tier: str, me
 
 def write(out: Path, tier: str, meta: Optional[Dict[str, str]] = None) -> Path:
     steps = {name: _load(out / "steps" / f"{name}.json") for name in ("cache_check", "contention")}
-    proof = build(_load(out / "probe" / "summary.json"), _load(out / "build_info.json"), steps, tier, meta)
+    proof = build(_load(out / "probe" / "summary.json"), _load(out / "build_info.json"), steps, tier,
+                  _load(out / "verdict.json"), _load(out / "controls" / fc.CONTROLS_FILE), meta)
     path = out / OPEN_WORLD_PROOF_FILE
     path.write_text(json.dumps(proof, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path

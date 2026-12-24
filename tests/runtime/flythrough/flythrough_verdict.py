@@ -862,28 +862,43 @@ def hlod_evictions(entry: dict, limit: Any, ctx: Ctx) -> Result:
     return PASS, value, f"{value:.0f} evicted nodes"
 
 
+def hlod_stop_gap(checkpoint: dict, label: str = "checkpoint") -> Optional[str]:
+    """What a settled stop still lacks of the detail its error limit asks for; None for a complete one.
+
+    A refinement can be left out in three ways, and each has its own signal: its nodes are wanted
+    (`hlod_desired_nodes`), it is named as missed, or a page, splat or record limit ended the walk before
+    it, which leaves neither a demand nor a miss but only the refused node and `budget_bound`.
+    """
+    missed, bound, refused = (checkpoint.get(f"hlod_cut_{key}")
+                              for key in ("residency_missed", "budget_bound", "first_cap_refused_node"))
+    if not isinstance(missed, list) or type(bound) is not bool or type(refused) is not int:
+        raise Missing(f"{label}: no cut residency record")
+    if (wanted := _int(checkpoint.get("hlod_desired_nodes"), f"{label} hlod_desired_nodes")) or missed:
+        return f"{wanted} nodes still wanted, {len(missed)} refinements not loaded"
+    if bound or refused != -1:
+        return f"a limit cut the detail short, first at node {refused}"
+    return None
+
+
 def hlod_settle(entry: dict, limit: Any, ctx: Ctx) -> Result:
     problems, seen = [], 0
     for p in ctx.passes():
         for c in p.get("checkpoints") or []:
             seen += 1
             label = f"pass {p.get('pass_index')} {c.get('checkpoint')}"
-            missed = c.get("hlod_cut_residency_missed")
             if c.get("evidence_verdict") is None or not isinstance(c.get("settled"), bool):
                 raise Missing(f"{label}: no settle record")
             if c["evidence_verdict"] != "VALID":
                 problems.append(f"evidence_invalid: {label} {c['evidence_verdict']}")
             elif c.get("settled") is not True:
                 problems.append(f"settle_deadline_missed: {label}")
-            elif not isinstance(missed, list):
-                raise Missing(f"{label}: no cut residency record")
-            elif (wanted := _int(c.get("hlod_desired_nodes"), f"{label} hlod_desired_nodes")) or missed:
-                problems.append(f"detail_missing: {label} ({wanted} nodes still wanted, {len(missed)} refinements not loaded)")
+            elif (gap := hlod_stop_gap(c, label)) is not None:
+                problems.append(f"detail_missing: {label} ({gap})")
     if seen == 0:
         raise Missing("no checkpoint in any repetition")
     if problems:
         return INVALID, seen, "; ".join(problems)
-    return PASS, seen, f"{seen} checkpoints settled with every wanted node loaded"
+    return PASS, seen, f"{seen} checkpoints settled in full detail: nothing wanted, nothing missed, no limit in the way"
 
 
 def hlod_cold(entry: dict, limit: Any, ctx: Ctx) -> Result:

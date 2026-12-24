@@ -61,6 +61,12 @@ class PreM2(unittest.TestCase):
             self.assertFalse(self.ok([{**run(1, "NOT_RUN"), "measured": measured}]), measured)
         self.assertFalse(self.ok([{**run(1, "VOID"), "measured": True}]))
 
+    def test_an_hlod_run_that_never_flew_is_not_alive(self) -> None:
+        for verdict in ("PASS", "FAIL", "INVALID"):
+            self.assertFalse(self.ok([{**run(1, verdict), "measured": False}]), verdict)
+            self.assertTrue(self.ok([{**run(1, verdict), "measured": True}]), verdict)
+            self.assertTrue(self.ok([{**run(1, verdict), "measured": None}]), verdict)  # The chunk arm does not report it.
+
     def test_a_run_older_than_nine_days_does_not_count(self) -> None:
         self.assertFalse(self.ok([run(1, "PASS", age=timedelta(days=9, seconds=1))]))
         self.assertTrue(self.ok([run(1, "PASS", age=timedelta(days=9))]))
@@ -129,9 +135,14 @@ class MeasuredComesFromTheVerdictRecord(unittest.TestCase):
         return wd.fetch_verdict(api, "o/r", {"id": 10, "run_attempt": 1})
 
     def test_only_an_hlod_record_can_say_measured(self) -> None:
-        self.assertEqual(self.verdict({"verdict": "NOT_RUN", "mode": "hlod", "measured": True}), ("NOT_RUN", True))
-        self.assertEqual(self.verdict({"verdict": "NOT_RUN", "mode": "full", "measured": True}), ("NOT_RUN", False))
-        self.assertEqual(self.verdict({"verdict": "NOT_RUN", "mode": "hlod"}), ("NOT_RUN", False))
+        whole = {"verdict": "NOT_RUN", "mode": "hlod", "measured": True, "render_status": "OK"}
+        self.assertEqual(self.verdict(whole), ("NOT_RUN", True))
+        self.assertEqual(self.verdict({**whole, "render_status": "INCOMPLETE"}), ("NOT_RUN", False))
+        self.assertEqual(self.verdict({**whole, "mode": "full"}), ("NOT_RUN", None))
+        for measured in (None, False, "true"):
+            for verdict in ("NOT_RUN", "FAIL", "INVALID"):
+                self.assertEqual(self.verdict({**whole, "verdict": verdict, "measured": measured}), (verdict, False))
+        self.assertEqual(self.verdict({**whole, "verdict": "INVALID", "render_status": "INCOMPLETE"}), ("INVALID", True))
 
 
 class ReadsTheApi(unittest.TestCase):

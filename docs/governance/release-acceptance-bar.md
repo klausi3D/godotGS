@@ -344,13 +344,15 @@ via `--artifact-sha`.
 > limits are in the manifest, and a value the run did not measure is null and refused.
 >
 > * **It is the right run:** the binary is of the candidate commit, the world was drawn on the
->   HLOD route, world and tree were verified, the run completed with exit code 0, and nothing
->   else used the GPU.
+>   HLOD route, the file it flew is the tree that the lane verified, the run completed with
+>   exit code 0, nothing else used the GPU, the lane's own verdict is PASS (camera path, card
+>   and settings among others), and its forcing controls were active and fired.
 > * **It streamed:** at least 150,000,000 splats (26.4 GB of GPU data, more than an RTX 3090
 >   holds), and at least 1,000 nodes loaded and 1,000 evicted in each of two repetitions. The
 >   cold fill does not count.
 > * **The world stayed complete:** no moving frame without the world, none that drew a node
->   without data, and all 16 checkpoints reached full detail.
+>   without data, and all 16 checkpoints reached the detail the error limit asks for: nothing
+>   wanted, nothing missed, and no memory or splat limit that cut the detail short.
 > * **It stayed within its means:** the first checkpoint was complete within 3.5 s of the cold
 >   start, no overlap records were dropped at a checkpoint, and the route stayed within its GPU
 >   memory limit.

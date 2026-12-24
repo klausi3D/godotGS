@@ -99,6 +99,7 @@ CONTROLS: Dict[str, Dict[str, Any]] = {
     },
 }
 
+PAGE_SPLATS = 1024  # one atlas page (GSQ and chunk route geometry alike)
 POOL_KEY = "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb"
 
 #: The HLOD arm's controls. `node` overrides the world node's settings from the first frame.
@@ -119,6 +120,10 @@ HLOD_CONTROLS: Dict[str, Dict[str, Any]] = {
         "expected": ("V9h-evictions", fv.INVALID, "not_streaming"),
     },
 }
+#: Measured on the RTX 3080: 242 to 326 s per control. The probe ends its Godot process first; a control that is only
+#: killed from outside would leave Godot on the GPU. All three stay inside the workflow step's 60 minutes.
+HLOD_GODOT_TIMEOUT_S = 900
+HLOD_CONTROL_TIMEOUT_S = 1080
 #: V10h is judged on the cold main probe only; the controls run on a warm tree.
 HLOD_EXEMPT = (*EXEMPT_FROM_EVALUABLE, "V10h-cold")
 
@@ -223,6 +228,31 @@ def _evaluated(row: dict) -> bool:
 
 def definition(control_id: str) -> Dict[str, Any]:
     return CONTROLS.get(control_id) or HLOD_CONTROLS[control_id]
+
+
+def forcing_problem(control_id: str, summary: dict, thresholds: dict) -> Optional[str]:
+    """Why the values that the run itself measured do not show the forcing, or None. A control that ends as
+    expected without it would prove nothing about the gate."""
+    spec = HLOD_CONTROLS[control_id]
+
+    try:
+        world = summary["worlds"][THRESHOLDS_TIER]
+        driver = world["driver"]
+        if "inject" in spec:
+            want = {k: spec["inject"][k] for k in ("checkpoint", "pass_index")}
+            done = {k: (driver.get("injected") or {}).get(k) for k in want}
+            return None if done == want else f"injected {done}, wanted {want}"
+        if "node" in spec:
+            off = {k: driver["node_readback"].get(k) for k, v in spec["node"].items() if driver["node_readback"].get(k) != v}
+            return f"the node reports {off}, wanted {spec['node']}" if off else None
+        pool_mb = spec["project_settings"][POOL_KEY]
+        pages = {p["hlod_coverage"]["page_budget"][end] for p in world["flythrough"]["passes"] for end in ("min", "max")}
+        page_bytes = PAGE_SPLATS * thresholds["globals"]["gpu_bytes_per_splat"]
+        if not pages or not all(0 < n * page_bytes <= pool_mb * 1024 * 1024 for n in pages):
+            return f"a page budget of {sorted(pages)} pages is not a pool of {pool_mb} MB"
+        return None
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        return f"not measured: {type(exc).__name__}: {exc}"
 
 
 def judge(control_id: str, result: Optional[dict], harness_problem: Optional[str] = None) -> Dict[str, Any]:
@@ -358,18 +388,19 @@ def run_controls(
 
 
 def run_hlod_controls(probe_cmd: Sequence[str], out: Path, base_inputs: dict, runner: Runner = subprocess.run,
-                      only: Optional[Sequence[str]] = None, thresholds: Any = None, timeout_s: float = 1500.0) -> Dict[str, Any]:
+                      only: Optional[Sequence[str]] = None, thresholds: Any = None) -> Dict[str, Any]:
     """Every HLOD control on the admitted tree; `probe_cmd` is the main probe's command without `--out`."""
     thresholds = fv.load_thresholds() if thresholds is None else thresholds
     records = []
     for cid in (only or list(HLOD_CONTROLS)):
         probe_out = out / cid / "probe"
         probe_out.mkdir(parents=True, exist_ok=True)
-        cmd = [*probe_cmd, "--passes", str(CONTROL_PASSES), "--control", cid, "--out", str(probe_out)]
+        cmd = [*probe_cmd, "--passes", str(CONTROL_PASSES), "--control", cid, "--out", str(probe_out),
+               "--timeout-s", str(HLOD_GODOT_TIMEOUT_S)]
         rc, harness = None, None
         try:
             with (out / cid / "probe.log").open("w", encoding="utf-8") as log:
-                rc = runner(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=timeout_s, check=False).returncode
+                rc = runner(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=HLOD_CONTROL_TIMEOUT_S, check=False).returncode
         except (OSError, subprocess.TimeoutExpired) as exc:
             harness = f"harness failure: {type(exc).__name__}: {exc}"
         summary, summary_error = fv._read_json(probe_out / "summary.json")  # noqa: SLF001
@@ -383,7 +414,10 @@ def run_hlod_controls(probe_cmd: Sequence[str], out: Path, base_inputs: dict, ru
         (out / cid / fv.GATE_VERDICT_FILE).write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         if harness is None and [r.get("status") for r in result["entries"] if r.get("id") == "G1"] != [fv.PASS]:
             harness = "harness failure: the Godot process did not end cleanly (G1)"
-        records.append(dict(judge(cid, result, harness), probe_exit_code=rc))
+        unforced = None if harness else forcing_problem(cid, summary, thresholds)
+        if unforced:
+            harness = f"the forcing was not active: {unforced}"
+        records.append(dict(judge(cid, result, harness), probe_exit_code=rc, forced=harness is None))
     verdict, reason = combine(records)
     rep = {"schema": SCHEMA, "verdict": verdict, "reason": reason, "controls": records, "absent": {}, "doctest": {}}
     out.mkdir(parents=True, exist_ok=True)

@@ -2995,6 +2995,7 @@ class HlodProbe(unittest.TestCase):
             world = summary["worlds"]["A"]
             self.assertEqual(world["source_identity"]["file_sha256"], digest)
             self.assertNotEqual(world["world_file_sha256"], digest)
+            self.assertIs(world["source_identity"]["verified"], False)  # The process reported no digest of the file it flew.
             self.assertEqual(world["splat_count"], leaf["world"]["splat_count"])
             # Successful consumer-policy replay. The trace and payload format are
             # captured; flag/count policy scalars below are explicitly constructed.
@@ -3015,6 +3016,13 @@ class HlodProbe(unittest.TestCase):
                                          "--out", str(tmp / "good")]), 0)
             physical = json.loads((tmp / "good" / rp.SUMMARY_NAME).read_text())["worlds"]["A"]
             self.assertEqual(physical["hlod"]["route_evidence"]["status"], ps.OK)
+            self.assertIs(physical["source_identity"]["verified"], True)
+            foreign = {**good, "result": {**result, "loaded_file_sha256": digest}}
+            with mock.patch.object(rp, "run_godot", return_value=foreign):
+                rp.main(["--godot-binary", str(binary), "--world", f"A={tree}", "--arm", "hlod", "--world-manifest",
+                         f"A={source / rp.MANIFEST_NAME}", "--no-sweep", "--passes", "1", "--out", str(tmp / "foreign")])
+            other = json.loads((tmp / "foreign" / rp.SUMMARY_NAME).read_text())["worlds"]["A"]
+            self.assertIs(other["source_identity"]["verified"], False)
             self.assertEqual(physical["hlod"]["acceptance"]["status"], "NOT_RUN")
             self.assertNotIn("expected_unique_upload_flat", physical["flythrough"])
             self.assertGreater(physical["hlod"]["checkpoints"][0]["hlod_drawn_nodes"], 0)
