@@ -107,7 +107,6 @@ class IGPUSorter;
 
 class RendererSceneRenderRD;
 class RenderDataRD;
-class GaussianSplatShaderRD;
 class GsShadowBlitShaderRD;
 
 struct InstanceAssetRegistration {
@@ -205,13 +204,6 @@ public:
     using SortingState = GaussianRenderState::SortingState;
     using CullStageOutput = GaussianRenderState::CullStageOutput;
     using SortStageSummary = GaussianRenderState::SortStageSummary;
-
-    struct PipelineState {
-        RID gaussian_shader;
-        RID gaussian_shader_version;
-        GaussianSplatShaderRD *gaussian_shader_source = nullptr;
-        bool gaussian_shader_initialized = false;
-    };
 
     // Phase 8: Legacy frustum cull buffers removed - now managed by GPUCuller interface
     // Phase 8: Resource tracking HashMaps removed - now managed by RenderDeviceManager
@@ -662,7 +654,6 @@ public:
 
     // Removed: _generate_test_splats (dead code)
     Error _update_gpu_buffers_with_real_data(); // Replace test data with real PLY data
-    void _initialize_shaders();
     void _create_gpu_resources_safe();
     RenderingDevice *_get_submission_device();
     RenderingDevice *_peek_submission_device() const;
@@ -834,8 +825,6 @@ public:
     /// @{
     SceneState &get_scene_state();
     const SceneState &get_scene_state() const;
-    PipelineState &get_pipeline_state();
-    const PipelineState &get_pipeline_state() const;
     PerformanceSettings &get_performance_settings();
     const PerformanceSettings &get_performance_settings() const;
     FrameState &get_frame_state() { return frame_context_manager.get_frame_state(); }

@@ -99,8 +99,6 @@ file(GLOB ANIMATION_SOURCES
 
 # Asset Management
 file(GLOB ASSET_MANAGEMENT_SOURCES
-    "asset_management/*.cpp"
-    "asset_management/*.h"
 )
 
 # Compute Infrastructure

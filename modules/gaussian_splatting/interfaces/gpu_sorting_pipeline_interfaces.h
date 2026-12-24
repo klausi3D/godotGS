@@ -189,8 +189,6 @@ public:
     virtual void ensure_depth_resources(RenderingDevice *p_device) = 0;
     virtual RID get_depth_compute_shader() const = 0;
     virtual RID get_depth_compute_pipeline() const = 0;
-    virtual void queue_depth_submission(RenderingDevice *p_device, bool p_requires_wait) = 0;
-    virtual RenderingDevice *get_depth_submission_device() const = 0;
     virtual RenderingDevice *get_sort_resource_device() const = 0;
 
     // Sort execution

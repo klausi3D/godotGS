@@ -661,27 +661,6 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
         ),
     ),
     ShaderMatrixEntry(
-        key="gaussian_splat",
-        source=SHADERS_DIR / "gaussian_splat.glsl",
-        stages=("vertex", "fragment"),
-        issue_ids=("#1267",),
-        variants=(
-            Variant("baseline", (), ("#1267",)),
-            Variant("palette", ("PAINTERLY_ENABLE_PALETTE=1",), ("#1267",)),
-            Variant("brush", ("PAINTERLY_ENABLE_BRUSH=1",), ("#1267",)),
-            Variant("lighting", ("PAINTERLY_ENABLE_LIGHTING=1",), ("#1267",)),
-            Variant(
-                "full",
-                (
-                    "PAINTERLY_ENABLE_PALETTE=1",
-                    "PAINTERLY_ENABLE_BRUSH=1",
-                    "PAINTERLY_ENABLE_LIGHTING=1",
-                ),
-                ("#1267",),
-            ),
-        ),
-    ),
-    ShaderMatrixEntry(
         key="gs_shadow_blit",
         source=SHADERS_DIR / "gs_shadow_blit.glsl",
         stages=("vertex", "fragment"),

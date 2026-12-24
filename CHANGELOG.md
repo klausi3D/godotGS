@@ -69,6 +69,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Removed: the class `AssetDependencyManager`**. It was experimental, nothing in the engine used it, and six of its methods only
+  returned "not implemented". A script that creates it with `AssetDependencyManager.new()` has to drop it; there is no
+  replacement.
 - **`GaussianSplatWorld3D.max_render_distance` defaults to `0` (no limit) instead of 1,000 m, and the HLOD route uses
   it as set** (#1815). On the HLOD route the value had no effect until now; a default of 1,000 m would have cut every open
   world larger than that. Who is affected: a scene that set a value now sees nodes beyond it disappear on the HLOD route,

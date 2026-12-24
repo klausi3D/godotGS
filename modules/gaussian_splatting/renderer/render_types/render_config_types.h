@@ -71,7 +71,6 @@ template <typename InteractiveStateT>
 struct InteractiveStateConfig {
 	StateUniformData uniform_data;
 	InteractiveStateT current_state = {};
-	HashMap<InteractiveStateT, RID> state_shaders;
 	bool state_dirty = false;
 	Color highlight_color = Color(1.2, 1.2, 0.8, 1.0);
 	Color outline_color = Color(1.0, 0.5, 0.0, 1.0);

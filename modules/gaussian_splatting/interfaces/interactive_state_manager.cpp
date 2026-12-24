@@ -166,17 +166,6 @@ void InteractiveStateManager::set_primary_selection(uint32_t p_index) {
     }
 }
 
-PickResult InteractiveStateManager::pick(const PickParams &p_params, RID p_depth_texture) {
-    PickResult result;
-
-    // GPU picking would be implemented here.
-    // For now, return no hit - the actual picking logic would require:
-    // 1. Reading back the gaussian ID from a picking buffer
-    // 2. Or doing CPU raycast against gaussian positions
-
-    return result;
-}
-
 void InteractiveStateManager::update_gpu_state() {
     if (!is_initialized() || !gpu_dirty) {
         return;
@@ -304,34 +293,6 @@ bool InteractiveStateManager::validate_state_transition(InteractiveMode p_from, 
     return true;
 }
 
-// Shader binding (extracted from god class)
-void InteractiveStateManager::bind_state_shader(InteractiveMode p_state, HashMap<int, RID> &p_state_shaders) {
-    int state_key = static_cast<int>(p_state);
-    if (!p_state_shaders.has(state_key)) {
-        return;
-    }
-
-    RID shader = p_state_shaders[state_key];
-    if (shader.is_valid()) {
-        // The actual binding happens in the render loop
-        // Here we just mark that we need to update
-        _mark_dirty();
-    }
-}
-
-void InteractiveStateManager::ensure_state_shader_cache(HashMap<int, RID> &p_state_shaders, RID p_gaussian_shader) {
-    // Populate shader map with the base gaussian shader once it's compiled.
-    if (!p_gaussian_shader.is_valid()) {
-        return;
-    }
-
-    // All states use the same shader for now (differentiated by uniforms)
-    p_state_shaders.insert(static_cast<int>(InteractiveMode::NORMAL), p_gaussian_shader);
-    p_state_shaders.insert(static_cast<int>(InteractiveMode::HOVERED), p_gaussian_shader);
-    p_state_shaders.insert(static_cast<int>(InteractiveMode::SELECTED), p_gaussian_shader);
-    p_state_shaders.insert(static_cast<int>(InteractiveMode::DISABLED), p_gaussian_shader);
-}
-
 void InteractiveStateManager::_mark_dirty() {
     gpu_dirty = true;
 }
@@ -413,33 +374,6 @@ bool InteractiveStateManager::apply_renderer_state(GaussianSplatRenderer *p_rend
     return true;
 }
 
-void InteractiveStateManager::initialize_renderer_state_shaders(GaussianSplatRenderer *p_renderer) {
-    if (!p_renderer) {
-        return;
-    }
-
-    auto &interactive_state = p_renderer->get_interactive_state_config();
-    interactive_state.state_shaders.clear();
-    ensure_renderer_state_shader_cache(p_renderer);
-}
-
-void InteractiveStateManager::ensure_renderer_state_shader_cache(GaussianSplatRenderer *p_renderer) {
-    if (!p_renderer) {
-        return;
-    }
-
-    auto &pipeline_state = p_renderer->get_pipeline_state();
-    if (!pipeline_state.gaussian_shader.is_valid()) {
-        return;
-    }
-
-    auto &interactive_state = p_renderer->get_interactive_state_config();
-    interactive_state.state_shaders.insert(GaussianSplatRenderer::STATE_NORMAL, pipeline_state.gaussian_shader);
-    interactive_state.state_shaders.insert(GaussianSplatRenderer::STATE_HOVERED, pipeline_state.gaussian_shader);
-    interactive_state.state_shaders.insert(GaussianSplatRenderer::STATE_SELECTED, pipeline_state.gaussian_shader);
-    interactive_state.state_shaders.insert(GaussianSplatRenderer::STATE_DISABLED, pipeline_state.gaussian_shader);
-}
-
 void InteractiveStateManager::bind_renderer_state_shader(GaussianSplatRenderer *p_renderer, int p_state) {
     if (!p_renderer) {
         return;
@@ -448,18 +382,8 @@ void InteractiveStateManager::bind_renderer_state_shader(GaussianSplatRenderer *
         return;
     }
 
-    ensure_renderer_state_shader_cache(p_renderer);
-
-    GaussianSplatRenderer::InteractiveState state = static_cast<GaussianSplatRenderer::InteractiveState>(p_state);
-    auto &interactive_state = p_renderer->get_interactive_state_config();
-    if (!interactive_state.state_shaders.has(state)) {
-        return;
-    }
-
-    RID shader = interactive_state.state_shaders[state];
-    if (shader.is_valid()) {
-        interactive_state.state_dirty = true;
-    }
+    // The state reaches the tile rasterizer through its uniform buffer; there is no shader per state.
+    p_renderer->get_interactive_state_config().state_dirty = true;
 }
 
 void InteractiveStateManager::update_renderer_state_uniforms(GaussianSplatRenderer *p_renderer) {

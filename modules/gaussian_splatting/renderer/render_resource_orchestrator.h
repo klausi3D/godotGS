@@ -28,18 +28,14 @@ public:
 
 	explicit RenderResourceOrchestrator(const Dependencies &p_dependencies);
 
-	GaussianSplatRenderer::PipelineState &get_pipeline_state() { return pipeline_state; }
-	const GaussianSplatRenderer::PipelineState &get_pipeline_state() const { return pipeline_state; }
 	GaussianSplatRenderer::ResourceState &get_resource_state() { return resource_state; }
 	const GaussianSplatRenderer::ResourceState &get_resource_state() const { return resource_state; }
 
-	void initialize_shaders();
 	void create_gpu_resources_safe();
 	void update_gpu_pass_metrics_from_tile_renderer();
 	void update_pipeline_features(RenderingDevice *p_device);
 
 private:
-	GaussianSplatRenderer::PipelineState pipeline_state;
 	GaussianSplatRenderer::ResourceState resource_state;
 	GaussianSplatRenderer *renderer = nullptr;
 	GaussianSplatRenderer::DeviceState *device_state = nullptr;
