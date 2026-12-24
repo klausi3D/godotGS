@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `171` documented functions, `43` undocumented functions, `72` documented uniform fields, `94` undocumented uniform fields.
+Coverage summary: `160` documented functions, `43` undocumented functions, `72` documented uniform fields, `94` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -1047,68 +1047,6 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>srgb_to_linear_exact(vec3 color)</code></pre></td>
       <td>Shared sRGB transfer functions for the composite paths. EXACT piecewise sRGB EOTF (IEC 61966-2-1). Used by every composite that injects the splat raster/painterly output -- premultiplied, display-referred, sRGB-encoded LDR (contract in interfaces/output_compositor_interfaces.h) -- into the LINEAR pre-tonemap internal scene buffer. It must be the exact inverse of the engine tonemapper's linear_to_srgb encode (tonemap.glsl uses the exact piecewise OETF), so 8-bit source content round-trips bit-stably through decode -> linear tonemap -> encode. The fast polynomial srgb_to_linear in viewport_blit.glsl carries ~0.4% error (~1 LSB), which measurably eats 1-LSB margins on this round trip (QA tie-break margin), so the source decode must use this function and not the approximation. sRGB decode does NOT commute with alpha premultiplication: callers holding a premultiplied sample must unpremultiply, decode, then re-premultiply.</td>
-    </tr>
-  </tbody>
-</table>
-
-
-## painterly_common.glsl
-
-`modules/gaussian_splatting/shaders/includes/painterly_common.glsl`
-
-### Functions
-
-<table>
-  <thead>
-    <tr>
-      <th>Function</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><pre><code>painterly_quaternion_to_matrix(vec4 q)</code></pre></td>
-      <td>Convert a quaternion rotation to a 3x3 rotation matrix.</td>
-    </tr>
-    <tr>
-      <td><pre><code>painterly_scale_matrix(vec3 scale)</code></pre></td>
-      <td>Build a diagonal scale matrix from per-axis scale values.</td>
-    </tr>
-    <tr>
-      <td><pre><code>painterly_build_covariance(mat3 rotation_matrix, vec3 scale)</code></pre></td>
-      <td>Build a covariance matrix from rotation and scale in 3D space.</td>
-    </tr>
-    <tr>
-      <td><pre><code>painterly_build_covariance(vec3 scale, vec4 rotation)</code></pre></td>
-      <td>Build a covariance matrix from scale and quaternion inputs.</td>
-    </tr>
-    <tr>
-      <td><pre><code>painterly_project_gaussian(mat3 view_matrix, mat3 covariance_3d)</code></pre></td>
-      <td>Project a 3D covariance into view space and derive the 2D conic form.</td>
-    </tr>
-    <tr>
-      <td><pre><code>painterly_compute_radius(const PainterlyConicData data, float sigma_multiplier)</code></pre></td>
-      <td>Compute a screen-space radius from projected covariance.</td>
-    </tr>
-    <tr>
-      <td><pre><code>painterly_gaussian_power(vec2 uv, vec3 conic)</code></pre></td>
-      <td>Evaluate the quadratic form for a projected Gaussian at a pixel offset.</td>
-    </tr>
-    <tr>
-      <td><pre><code>painterly_gaussian_alpha(float opacity, float power)</code></pre></td>
-      <td>Convert Gaussian power into a clamped alpha contribution.</td>
-    </tr>
-    <tr>
-      <td><pre><code>painterly_hash_scalar(vec3 value)</code></pre></td>
-      <td>Hash a 3D value to a stable scalar in [0, 1).</td>
-    </tr>
-    <tr>
-      <td><pre><code>painterly_hash_vector(vec3 value)</code></pre></td>
-      <td>Hash a 3D value to a stable 2D seed vector.</td>
-    </tr>
-    <tr>
-      <td><pre><code>painterly_safe_normalize(vec3 v, vec3 fallback)</code></pre></td>
-      <td>Normalize a vector with a fallback for near-zero length inputs.</td>
     </tr>
   </tbody>
 </table>
