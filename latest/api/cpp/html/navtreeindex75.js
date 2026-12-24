@@ -1,5 +1,13 @@
 var NAVTREEINDEX75 =
 {
+"structgs__world__generator_1_1GenerateOptions.html#a591c5c787b2fc2033da7431ae8ebedf6":[1,0,42,8,2],
+"structgs__world__generator_1_1GenerateOptions.html#a749db1830fa33ccd6a52cd7aa0bd0e0b":[0,0,59,8,3],
+"structgs__world__generator_1_1GenerateOptions.html#a749db1830fa33ccd6a52cd7aa0bd0e0b":[1,0,42,8,3],
+"structgs__world__generator_1_1GenerateOptions.html#accaef734c230bdbfeda76d3ccce33992":[0,0,59,8,1],
+"structgs__world__generator_1_1GenerateOptions.html#accaef734c230bdbfeda76d3ccce33992":[1,0,42,8,1],
+"structgs__world__generator_1_1IRect.html":[0,0,59,2],
+"structgs__world__generator_1_1IRect.html":[1,0,42,2],
+"structgs__world__generator_1_1IRect.html#a0e6d15a0b876bc3b1ada4c7cf53bc09b":[0,0,59,2,4],
 "structgs__world__generator_1_1IRect.html#a0e6d15a0b876bc3b1ada4c7cf53bc09b":[1,0,42,2,4],
 "structgs__world__generator_1_1IRect.html#a585de866ac8c1ac7896d7ba20fa5517c":[0,0,59,2,9],
 "structgs__world__generator_1_1IRect.html#a585de866ac8c1ac7896d7ba20fa5517c":[1,0,42,2,9],
@@ -241,13 +249,5 @@ var NAVTREEINDEX75 =
 "structgs__world__paged_1_1NodeMetrics.html#a98da242a7aa200618e0532320c5df37e":[1,0,43,0,3],
 "structgs__world__paged_1_1NodeMetrics.html#ac2b8da8ab513d69587f3ed50bb72c5ae":[0,0,60,0,0],
 "structgs__world__paged_1_1NodeMetrics.html#ac2b8da8ab513d69587f3ed50bb72c5ae":[1,0,43,0,0],
-"structgs__world__paged_1_1NodeMetrics.html#ad18dde047a247af0dd1ed323cc4fee42":[0,0,60,0,1],
-"structgs__world__paged_1_1NodeMetrics.html#ad18dde047a247af0dd1ed323cc4fee42":[1,0,43,0,1],
-"structgs__world__transform__bake_1_1Map.html":[0,0,61,0],
-"structgs__world__transform__bake_1_1Map.html":[1,0,44,0],
-"structgs__world__transform__bake_1_1Map.html#a749fd376c7fe8458984a3cba1e0c7843":[0,0,61,0,3],
-"structgs__world__transform__bake_1_1Map.html#a749fd376c7fe8458984a3cba1e0c7843":[1,0,44,0,3],
-"structgs__world__transform__bake_1_1Map.html#ac8da402dbc7ff1c9d1ccba70aec3d941":[0,0,61,0,2],
-"structgs__world__transform__bake_1_1Map.html#ac8da402dbc7ff1c9d1ccba70aec3d941":[1,0,44,0,2],
-"structgs__world__transform__bake_1_1Map.html#aeb3e5df6df7419559dee5c848296e265":[0,0,61,0,1]
+"structgs__world__paged_1_1NodeMetrics.html#ad18dde047a247af0dd1ed323cc4fee42":[0,0,60,0,1]
 };

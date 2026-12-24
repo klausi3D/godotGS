@@ -1,5 +1,13 @@
 var NAVTREEINDEX38 =
 {
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a45a1776508c5e0ce7a85f3dbb3681f9b":[1,0,3,2,4,5],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a532913b0bf9adc1f188baf6f99a5a51b":[0,0,4,2,4,11],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a532913b0bf9adc1f188baf6f99a5a51b":[1,0,3,2,4,11],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a59926bcba35e92d014d6b1423992b2b3":[0,0,4,2,4,4],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a59926bcba35e92d014d6b1423992b2b3":[1,0,3,2,4,4],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a61df7779e8c1ad78ad6684e33831e6d2":[0,0,4,2,4,7],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a61df7779e8c1ad78ad6684e33831e6d2":[1,0,3,2,4,7],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a6c27b51c2cfe407a7d00e957db1c73b8":[0,0,4,2,4,14],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a6c27b51c2cfe407a7d00e957db1c73b8":[1,0,3,2,4,14],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a7898027a7643c8a358ce865d91a95a50":[0,0,4,2,4,12],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a7898027a7643c8a358ce865d91a95a50":[1,0,3,2,4,12],
@@ -241,13 +249,5 @@ var NAVTREEINDEX38 =
 "structGaussianRenderFacadeState_1_1ShadowBlitState.html#a17d307df2dba613397bdd200201b6608":[1,0,3,6,8],
 "structGaussianRenderFacadeState_1_1ShadowBlitState.html#a5c948df131ccaac86fb8321f18d26738":[0,0,4,6,4],
 "structGaussianRenderFacadeState_1_1ShadowBlitState.html#a5c948df131ccaac86fb8321f18d26738":[1,0,3,6,4],
-"structGaussianRenderFacadeState_1_1ShadowBlitState.html#a7192447ac9f6b463363290bc516019cc":[0,0,4,6,3],
-"structGaussianRenderFacadeState_1_1ShadowBlitState.html#a7192447ac9f6b463363290bc516019cc":[1,0,3,6,3],
-"structGaussianRenderFacadeState_1_1ShadowBlitState.html#a719b8c9063d059dcdf2fc83b72875a08":[0,0,4,6,1],
-"structGaussianRenderFacadeState_1_1ShadowBlitState.html#a719b8c9063d059dcdf2fc83b72875a08":[1,0,3,6,1],
-"structGaussianRenderFacadeState_1_1ShadowBlitState.html#a8841c9b1ee85d2334b37840f0e3bdbf4":[0,0,4,6,5],
-"structGaussianRenderFacadeState_1_1ShadowBlitState.html#a8841c9b1ee85d2334b37840f0e3bdbf4":[1,0,3,6,5],
-"structGaussianRenderFacadeState_1_1ShadowBlitState.html#a9a33318bcde36c356f2286ccf030f88b":[0,0,4,6,6],
-"structGaussianRenderFacadeState_1_1ShadowBlitState.html#a9a33318bcde36c356f2286ccf030f88b":[1,0,3,6,6],
-"structGaussianRenderFacadeState_1_1ShadowBlitState.html#abdf32e392cd29eb29dcbd1d7a21d9e07":[0,0,4,6,7]
+"structGaussianRenderFacadeState_1_1ShadowBlitState.html#a7192447ac9f6b463363290bc516019cc":[0,0,4,6,3]
 };

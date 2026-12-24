@@ -1,5 +1,13 @@
 var NAVTREEINDEX25 =
 {
+"namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70":[0,0,12,102],
+"namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70a0a6a8c51a8ae0abe1da462931773da1e":[0,0,12,102,0],
+"namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70a2cfceca2d417a94ce081b5661e80dc5a":[0,0,12,102,2],
+"namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70a32987cdf8a725702042ab18f5c700905":[0,0,12,102,1],
+"namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70a3b1c7263d9d59d86114f90b1f57c91c4":[0,0,12,102,3],
+"namespaceGaussianSplatting.html#a682b3dead3c56f4de2f801ea0dc3fc4d":[0,0,12,161],
+"namespaceGaussianSplatting.html#a6fd4b8f5f060add7da2bc0c20d5e214e":[0,0,12,119],
+"namespaceGaussianSplatting.html#a6fd54283352679d5bcf2f663eb729ae3":[0,0,12,145],
 "namespaceGaussianSplatting.html#a700d4951d419cffd88e49776dcce8762":[0,0,12,134],
 "namespaceGaussianSplatting.html#a7310b038bd7cc3ec427521c116270723":[0,0,12,118],
 "namespaceGaussianSplatting.html#a789b61c4b44603fb4f884658121156fd":[0,0,12,109],
@@ -241,13 +249,5 @@ var NAVTREEINDEX25 =
 "namespaceGaussianStreamingTypes.html#aadc1cbfe1f4c02ba19aa0dd29b91fc7da386f3b80adfd3e66c86df19cf0879642":[0,0,14,12,0],
 "namespaceGaussianStreamingTypes.html#aadc1cbfe1f4c02ba19aa0dd29b91fc7da3feb4848edfe8db1831fb7c4df8072bb":[0,0,14,12,2],
 "namespaceGaussianStreamingTypes.html#aadc1cbfe1f4c02ba19aa0dd29b91fc7daa4851ee17bba05a7e48e8ec7c3ec0bfa":[0,0,14,12,4],
-"namespaceGaussianStreamingTypes.html#aadc1cbfe1f4c02ba19aa0dd29b91fc7dac9845b436be6ecdc7b75e2ef245305c9":[0,0,14,12,3],
-"namespaceGaussianStreamingTypes.html#aadc1cbfe1f4c02ba19aa0dd29b91fc7dadab39fc42def34cc2701e712c95278fd":[0,0,14,12,1],
-"namespaceQualitySH.html":[0,0,64],
-"namespaceRenderingErrorCodes.html":[0,0,65],
-"namespaceRenderingErrorCodes.html#a003f42775d3f6f37a81c8217cce029d9":[0,0,65,0],
-"namespaceRenderingErrorCodes.html#a03335f12c640cbe8902defde27b7d62c":[0,0,65,8],
-"namespaceRenderingErrorCodes.html#a07ba4d8ad1aa5020fdd2c0b60ce6534d":[0,0,65,5],
-"namespaceRenderingErrorCodes.html#a228d3344e2bd02a4fca01d5f2210d1ea":[0,0,65,2],
-"namespaceRenderingErrorCodes.html#a47e5e5cb71e50b02c18dc6bf01e51d5c":[0,0,65,3]
+"namespaceGaussianStreamingTypes.html#aadc1cbfe1f4c02ba19aa0dd29b91fc7dac9845b436be6ecdc7b75e2ef245305c9":[0,0,14,12,3]
 };

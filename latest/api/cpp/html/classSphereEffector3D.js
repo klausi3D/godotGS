@@ -9,6 +9,7 @@ var classSphereEffector3D =
     [ "~SphereEffector3D", "classSphereEffector3D.html#afbf61dd10ec28aa9b4fdce0ac7e597cd", null ],
     [ "_notification", "classSphereEffector3D.html#a790d9d555390d8a35723d76ef88989ea", null ],
     [ "_validate_property", "classSphereEffector3D.html#ab67913335d4183c90b3a879a290e9426", null ],
+    [ "fti_update_servers_xform", "classSphereEffector3D.html#ad06bbe1b3c074a0906aafef5c52ac7f7", null ],
     [ "get_configuration_warnings", "classSphereEffector3D.html#a86402b82e648beb4b23aabdbb02aa171", null ],
     [ "get_falloff", "classSphereEffector3D.html#a69db7b942e8d1773691777e255c8ea79", null ],
     [ "get_frequency", "classSphereEffector3D.html#ae16844cf406825047b3dbba26863c251", null ],

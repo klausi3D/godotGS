@@ -213,6 +213,7 @@ var hierarchy =
     [ "GaussianImportPresetDefinition", "structGaussianImportPresetDefinition.html", null ],
     [ "GaussianRenderingDiagnostics", "classGaussianRenderingDiagnostics.html", null ],
     [ "GaussianSplatConfigRegistry", "classGaussianSplatConfigRegistry.html", null ],
+    [ "GaussianSplatDrawnPose", "classGaussianSplatDrawnPose.html", null ],
     [ "GaussianSplatHlodBakeStats", "structGaussianSplatHlodBakeStats.html", null ],
     [ "GaussianSplatHlodCell", "structGaussianSplatHlodCell.html", null ],
     [ "GaussianSplatHlodInstance", "structGaussianSplatHlodInstance.html", null ],

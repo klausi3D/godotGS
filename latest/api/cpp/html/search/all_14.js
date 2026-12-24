@@ -229,7 +229,7 @@ var searchData=
   ['serverframe_226',['ServerFrame',['../namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d',1,'gs_hlod_route_clock']]],
   ['service_5fbytes_227',['service_bytes',['../structPayloadPageStore_1_1Stats.html#af3dc0682b6420c346285ea0ef280b0c2',1,'PayloadPageStore::Stats']]],
   ['set_228',['SET',['../structGaussianSplatting_1_1TileLightingSetABI.html#a6c2cb4d39a377344297b5e9459f49dca',1,'GaussianSplatting::TileLightingSetABI::SET'],['../interactive__state__interfaces_8h.html#a692305dd621f241fdea36728b8ebc7b4a8c52684db8f49511e9b44471716bf164',1,'SET:&#160;interactive_state_interfaces.h']]],
-  ['set_229',['set',['../structGaussianSplatting_1_1BufferOwnership.html#add8c0b8b5f80b10f4880f4b5e690bc90',1,'GaussianSplatting::BufferOwnership']]],
+  ['set_229',['set',['../classGaussianSplatDrawnPose.html#aa82ab872572a2474649550cae87f33dc',1,'GaussianSplatDrawnPose::set()'],['../structGaussianSplatting_1_1BufferOwnership.html#add8c0b8b5f80b10f4880f4b5e690bc90',1,'GaussianSplatting::BufferOwnership::set()']]],
   ['set_5f2d_5fmode_230',['set_2d_mode',['../classGaussianData.html#ac6bf5c6cbe3ea4fdbc8dfa70709ed0d6',1,'GaussianData']]],
   ['set_5factive_5fviewport_5fformat_231',['set_active_viewport_format',['../structRenderOutputOrchestrator_1_1RuntimePorts.html#ac6700ba1bf272775affe3dbfc32f53a6',1,'RenderOutputOrchestrator::RuntimePorts::set_active_viewport_format'],['../classGaussianSplatRenderer.html#ae772e2b9836c5bfc23917e39720975f4',1,'GaussianSplatRenderer::set_active_viewport_format()']]],
   ['set_5fadaptive_5fsettings_232',['set_adaptive_settings',['../classTileRenderer.html#a8ce4a3b982148378bfbeb1eab794cc76',1,'TileRenderer']]],

@@ -1,5 +1,13 @@
 var NAVTREEINDEX23 =
 {
+"gpu__debug__utils_8h.html#a94457c0d34f028df470f40954008c4b0":[2,0,0,0,12,13,9],
+"gpu__debug__utils_8h.html#adb9acf7d5c82581a3a29cfc6916ab4be":[2,0,0,0,12,13,3],
+"gpu__debug__utils_8h.html#ae09a453a42299f23248991e59d2e2152":[2,0,0,0,12,13,8],
+"gpu__debug__utils_8h_source.html":[2,0,0,0,12,13],
+"gpu__pass__timing_8h.html":[2,0,0,0,12,14],
+"gpu__pass__timing_8h_source.html":[2,0,0,0,12,14],
+"gpu__performance__monitor_8cpp.html":[2,0,0,0,12,15],
+"gpu__performance__monitor_8h.html":[2,0,0,0,12,16],
 "gpu__performance__monitor_8h.html#a2ae3e31b633ca4f86a4c0c2b90014f44":[2,0,0,0,12,16,4],
 "gpu__performance__monitor_8h_source.html":[2,0,0,0,12,16],
 "gpu__radix__block__sort_8cpp.html":[2,0,0,0,12,17],
@@ -241,13 +249,5 @@ var NAVTREEINDEX23 =
 "hlod__page__pool_8h_source.html":[2,0,0,0,7,9],
 "hlod__pool__resize_8h.html":[2,0,0,0,12,43],
 "hlod__pool__resize_8h_source.html":[2,0,0,0,12,43],
-"hlod__resident__auto__tree_8cpp.html":[2,0,0,0,7,10],
-"hlod__resident__auto__tree_8h.html":[2,0,0,0,7,11],
-"hlod__resident__auto__tree_8h_source.html":[2,0,0,0,7,11],
-"hlod__route__clock_8h.html":[2,0,0,0,12,44],
-"hlod__route__clock_8h_source.html":[2,0,0,0,12,44],
-"hlod__route__exit_8h.html":[2,0,0,0,12,45],
-"hlod__route__exit_8h_source.html":[2,0,0,0,12,45],
-"hlod__route__policy_8h.html":[2,0,0,0,12,46],
-"hlod__route__policy_8h_source.html":[2,0,0,0,12,46]
+"hlod__resident__auto__tree_8cpp.html":[2,0,0,0,7,10]
 };

@@ -535,6 +535,7 @@ var annotated_dup =
     [ "GaussianSplatConfigRegistry", "classGaussianSplatConfigRegistry.html", null ],
     [ "GaussianSplatContainer", "classGaussianSplatContainer.html", "classGaussianSplatContainer" ],
     [ "GaussianSplatDebugHUD", "classGaussianSplatDebugHUD.html", "classGaussianSplatDebugHUD" ],
+    [ "GaussianSplatDrawnPose", "classGaussianSplatDrawnPose.html", "classGaussianSplatDrawnPose" ],
     [ "GaussianSplatDynamicInstance3D", "classGaussianSplatDynamicInstance3D.html", "classGaussianSplatDynamicInstance3D" ],
     [ "GaussianSplatDynamicIslandVolume3D", "classGaussianSplatDynamicIslandVolume3D.html", "classGaussianSplatDynamicIslandVolume3D" ],
     [ "GaussianSplatHlodAutoTree", "classGaussianSplatHlodAutoTree.html", null ],

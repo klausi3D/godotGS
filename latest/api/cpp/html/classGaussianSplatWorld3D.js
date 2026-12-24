@@ -14,6 +14,7 @@ var classGaussianSplatWorld3D =
     [ "clear_region_override", "classGaussianSplatWorld3D.html#a84e5d66c851379a8f2f445b0c526a119", null ],
     [ "clear_world", "classGaussianSplatWorld3D.html#a2b98b71f7837ba9cd3fa9ed84b06ef69", null ],
     [ "create_island_nodes", "classGaussianSplatWorld3D.html#a445a3befc430261c84c3da75b2246939", null ],
+    [ "fti_update_servers_xform", "classGaussianSplatWorld3D.html#a06d305ad94444342111c00528fccda0f", null ],
     [ "get_configuration_warnings", "classGaussianSplatWorld3D.html#a4aa3efbd35265d0c27bb2be637228cc8", null ],
     [ "get_hlod_tau_px", "classGaussianSplatWorld3D.html#a60dbfbca18d0102d4fc6ee5628667991", null ],
     [ "get_island_errors", "classGaussianSplatWorld3D.html#a700ad950c804efe843f100ab1c3d782b", null ],

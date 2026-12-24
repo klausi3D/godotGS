@@ -6,6 +6,7 @@ var dir_5b0b7e2dc47927de6e59864253fc7bdc =
     [ "gaussian_splat_container.h", "gaussian__splat__container_8h.html", "gaussian__splat__container_8h" ],
     [ "gaussian_splat_debug_hud.cpp", "gaussian__splat__debug__hud_8cpp.html", null ],
     [ "gaussian_splat_debug_hud.h", "gaussian__splat__debug__hud_8h.html", "gaussian__splat__debug__hud_8h" ],
+    [ "gaussian_splat_drawn_pose.h", "gaussian__splat__drawn__pose_8h.html", "gaussian__splat__drawn__pose_8h" ],
     [ "gaussian_splat_dynamic_instance_3d.cpp", "gaussian__splat__dynamic__instance__3d_8cpp.html", null ],
     [ "gaussian_splat_dynamic_instance_3d.h", "gaussian__splat__dynamic__instance__3d_8h.html", "gaussian__splat__dynamic__instance__3d_8h" ],
     [ "gaussian_splat_node_3d.cpp", "gaussian__splat__node__3d_8cpp.html", "gaussian__splat__node__3d_8cpp" ],

@@ -1,5 +1,13 @@
 var NAVTREEINDEX55 =
 {
+"structGaussianStreamingTypes_1_1DiagnosticsState_1_1EffectiveSettingsSample.html#aeb33d78f8498990ce1c892a5af8258bf":[1,0,10,9,0,3],
+"structGaussianStreamingTypes_1_1DiagnosticsState_1_1EffectiveSettingsSample.html#aee50579319ae1c6f77d263f6f0740586":[0,0,14,9,0,2],
+"structGaussianStreamingTypes_1_1DiagnosticsState_1_1EffectiveSettingsSample.html#aee50579319ae1c6f77d263f6f0740586":[1,0,10,9,0,2],
+"structGaussianStreamingTypes_1_1DiagnosticsState_1_1EffectiveSettingsSample.html#af7561f3014fecf03ca5dd11ff4146c7c":[0,0,14,9,0,6],
+"structGaussianStreamingTypes_1_1DiagnosticsState_1_1EffectiveSettingsSample.html#af7561f3014fecf03ca5dd11ff4146c7c":[1,0,10,9,0,6],
+"structGaussianStreamingTypes_1_1FrameData.html":[0,0,14,6],
+"structGaussianStreamingTypes_1_1FrameData.html":[1,0,10,6],
+"structGaussianStreamingTypes_1_1FrameData.html#a27a2589408baacab3f6b2c9c6e576356":[0,0,14,6,0],
 "structGaussianStreamingTypes_1_1FrameData.html#a27a2589408baacab3f6b2c9c6e576356":[1,0,10,6,0],
 "structGaussianStreamingTypes_1_1FrameData.html#a6ced7b206629a9de97c2077586c26a18":[0,0,14,6,1],
 "structGaussianStreamingTypes_1_1FrameData.html#a6ced7b206629a9de97c2077586c26a18":[1,0,10,6,1],
@@ -241,13 +249,5 @@ var NAVTREEINDEX55 =
 "structGaussianStreamingTypes_1_1StreamingChunk.html#ad9463a627702c637dfa5eee5b11aeda1":[1,0,10,1,27],
 "structGaussianStreamingTypes_1_1StreamingChunk.html#addc8533e69b5919d2fd26f1b5380226e":[0,0,14,1,10],
 "structGaussianStreamingTypes_1_1StreamingChunk.html#addc8533e69b5919d2fd26f1b5380226e":[1,0,10,1,10],
-"structGaussianStreamingTypes_1_1StreamingChunk.html#ae6b7347cbde609df50f0100bdb2a2420":[0,0,14,1,41],
-"structGaussianStreamingTypes_1_1StreamingChunk.html#ae6b7347cbde609df50f0100bdb2a2420":[1,0,10,1,41],
-"structGaussianStreamingTypes_1_1StreamingChunk.html#af8c73ec4965b7117e41122ecea11d529":[0,0,14,1,30],
-"structGaussianStreamingTypes_1_1StreamingChunk.html#af8c73ec4965b7117e41122ecea11d529":[1,0,10,1,30],
-"structGaussianStreamingTypes_1_1StreamingChunk.html#aff5cc05be38c49107b6eafa1eb76ed08":[0,0,14,1,32],
-"structGaussianStreamingTypes_1_1StreamingChunk.html#aff5cc05be38c49107b6eafa1eb76ed08":[1,0,10,1,32],
-"structGlobalAtlasState.html":[1,0,142],
-"structGlobalAtlasState.html#a1b147c41246f87628a93d393ec9971aa":[1,0,142,1],
-"structGlobalAtlasState.html#a71a5cb14a74b158ffb538cefc1dcf90f":[1,0,142,5]
+"structGaussianStreamingTypes_1_1StreamingChunk.html#ae6b7347cbde609df50f0100bdb2a2420":[0,0,14,1,41]
 };
