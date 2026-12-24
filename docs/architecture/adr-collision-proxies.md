@@ -1,6 +1,7 @@
 # ADR: Collision shapes baked from splats
 
-- **Status:** Proposed (2026-12-23). The owner has not decided yet.
+- **Status:** Accepted by the owner on 2026-12-24 (proposed 2026-12-23). See
+  [Owner decision](#6-owner-decision).
 - **Task:** CLN-SH04-1. Implements decision D-6b of
   [v1.0 scope for splat animation and collision](adr-v1-animation-collision-scope.md): "bake
   collision proxies at import".
@@ -103,11 +104,14 @@ Shapes do not follow wind, effectors, region overrides or run-time edits. There 
 bodies and no automatic surface materials. Large gaps in a scan stay open and must be closed
 by hand. An object gets a single convex hull, so hollows are filled.
 
-## 6. Decision asked of the owner
+## 6. Owner decision
 
-1. Accept this design, including tiles in files of their own next to the world.
-2. Accept the budget in section 3 as the bar for K2.
-3. Keep the K3 import option off by default until real captures have been measured.
+- **Decided by:** the owner, 2026-12-24. Recorded here by the lane that wrote this ADR, as the
+  coordinating agent passed it on.
+- **Accepted:** this design. Collision comes from automatically baked meshes, and at import it
+  is **off by default**.
+- **Open, not part of the decision:** whether the import option is switched on by default once
+  bake time and size have been measured on real captures.
 
 **Rollback:** nothing depends on the shapes. The classes can be removed and saved K1 shapes
 keep working, because they are plain Godot resources. World tiles would become unreadable and
