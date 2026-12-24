@@ -1842,6 +1842,11 @@ void GaussianSplatRenderer::set_static_sort_cache_enabled(bool p_enabled) {
 	sorting_orchestrator->set_static_sort_cache_enabled(p_enabled);
 }
 
+#ifdef TESTS_ENABLED
+void GaussianSplatRenderer::test_fill_instance_sort_cache() { sorting_orchestrator->update_instance_sort_cache(Transform3D(), 1, 1, 1, 1); }
+bool GaussianSplatRenderer::test_has_instance_sort_cache() const { return sorting_orchestrator->test_has_instance_sort_cache(); }
+#endif
+
 void GaussianSplatRenderer::_invalidate_static_chunk_caches(bool p_free_rids) {
 	sorting_orchestrator->invalidate_static_chunk_caches(p_free_rids);
 }

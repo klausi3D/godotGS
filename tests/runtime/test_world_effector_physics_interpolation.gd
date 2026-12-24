@@ -10,10 +10,10 @@ extends SceneTree
 # same judge, so the judge is known to be right about the pose.
 #
 # Phases: interpolation off, on, teleport with reset_physics_interpolation(), rest, a body that moves while world and
-# effector are hidden, an effector hidden between two ticks, properties of the world set between two ticks, parents of the
-# world whose scales cancel out only at the ticks, interpolation switched on and off while the scene runs, and the world's
-# transform baked into its splats. Control: the pose of the last tick, which
-# is where a node that ignores interpolation draws, must be red in the judge.
+# effector are hidden, an effector hidden between two ticks, properties of the world set between two ticks and in every frame,
+# parents of the world whose scales cancel out only at the ticks, interpolation switched on and off while the scene runs, and
+# the world's transform baked into its splats. Control: the pose of the last tick, which is where a node that ignores
+# interpolation draws, must be red in the judge.
 #
 # The runner starts this script with --fixed-fps 60 (run_runtime_validation.py): 6 frames are exactly one tick.
 # GODOTGS_PHYSICS_INTERPOLATION_IMAGES=<dir> writes images for a person to look at.
@@ -119,13 +119,12 @@ func _build_lawn() -> GaussianSplatAsset:
 
 
 # A ball around the world's origin: the node's transform puts it on the body.
-func _build_world() -> GaussianSplatWorld:
+func _build_world(count := 6000) -> GaussianSplatWorld:
 	var positions := PackedVector3Array()
 	var scales := PackedVector3Array()
 	var rotations: Array[Quaternion] = []
 	var opacities := PackedFloat32Array()
 	var sh := PackedFloat32Array()
-	var count := 6000
 	for i in range(count): # Even spacing on a sphere: the silhouette is centred on the node.
 		var h := 1.0 - (2.0 * i + 1.0) / count
 		var a := i * PI * (3.0 - sqrt(5.0))
@@ -529,13 +528,15 @@ func _run_hidden_between_ticks() -> bool:
 	return true
 
 
-# Setting a property submits the world again, with a pose: it has to be the drawn one.
+# Setting a property of the world must not draw it anywhere else, nor cost it a frame or its shadow.
 func _run_property_change() -> bool:
 	_restart()
 	_moving = true
 	for i in range(2 * FRAMES_PER_TICK):
 		await _frame()
-	for change in [["quality/hlod_tau_px", 1.5], ["rendering/opacity", 0.9], ["rendering/opacity", 1.0]]:
+	# The last one submits the world again: the route's memory budget has to admit it. That rebuilds the bundle, and the shadow
+	# waits one frame for it (#1545).
+	for change in [["quality/hlod_tau_px", 1.5], ["rendering/opacity", 0.9], ["rendering/opacity", 1.0], ["quality/max_splat_count", 900000]]:
 		await _between_ticks()
 		_world.set(change[0], change[1])
 		for i in range(3):
@@ -545,12 +546,78 @@ func _run_property_change() -> bool:
 			if not _check(is_equal_approx(_world.get(change[0]), change[1]), "%s is %s" % [change[0], _world.get(change[0])]):
 				return false
 			var codes := _codes(found)
-			if i == 0:
-				codes.erase("world_shadow_missing") # The change rebuilds the bundle, and casters wait one frame for that (#1545).
+			if i == 0 and change[0] == "quality/max_splat_count":
+				codes.erase("world_shadow_missing")
 			if not _check(codes.is_empty(), "%s set between two ticks, frame %d: %s" % [change[0], i, found]):
 				return false
 	_moving = false
 	return true
+
+
+# A world that is faded, or whose settings a game animates, keeps its shadow in every frame, and nothing is rebuilt (#1817).
+func _run_animated_settings() -> bool:
+	_moving = false
+	_restart()
+	for i in range(2 * FRAMES_PER_TICK):
+		await _frame()
+	var full := (await _frame()).get_data()
+	var tau: float = _world.get("quality/hlod_tau_px")
+	var before := _stats()
+	for setting in [["rendering/opacity", 1.0, 0.9], ["quality/hlod_tau_px", 0.5, 4.0], ["quality/lod_bias", 1.0, 2.0], ["rendering/opacity", 0.9, 1.0]]:
+		for i in range(1, 21):
+			_world.set(setting[0], lerpf(setting[1], setting[2], i / 20.0))
+			var codes := _codes(_judge(await _frame(), _drawn_own))
+			if not _check(codes.is_empty(), "%s changed in every frame, frame %d: %s" % [setting[0], i, ", ".join(codes)]):
+				return false
+		if setting[2] == 0.9 and not _check((await _frame()).get_data() != full, "opacity 0.9 draws the same image as 1.0"):
+			return false
+	_world.set("quality/hlod_tau_px", tau)
+	_world.set("quality/lod_bias", 1.0)
+	var builds := int(_stats().get("hlod_bundle_builds", -1)) - int(before.get("hlod_bundle_builds", -1))
+	_metrics["animated_settings_bundle_builds"] = builds
+	if not _check(before.has("hlod_bundle_builds") and builds == 0, "80 changed settings rebuilt the splat bundle %d times" % builds):
+		return false
+	return await _run_level_settings(tau)
+
+
+# hlod_tau_px and lod_bias have to reach the choice of the level: the coarser one is taken from some tau on, and from half of that
+# tau with twice the bias. The ball of the other phases fits into one leaf and has no coarser level.
+func _run_level_settings(tau: float) -> bool:
+	var ball: GaussianSplatWorld = _world.world
+	_world.world = _build_world(20000)
+	_world.set("quality/hlod_tau_px", 0.05)
+	if not await _settle("ball with two levels"):
+		return false
+	var leaves := await _selected_splats()
+	var coarse := 0.1
+	while coarse < 1000.0:
+		_world.set("quality/hlod_tau_px", coarse)
+		if await _selected_splats() < leaves:
+			break
+		coarse *= 2.0
+	_metrics["level_settings"] = {"coarse_tau_px": coarse, "leaves": leaves}
+	if not _check(leaves >= 20000 and coarse < 1000.0, "No hlod_tau_px draws fewer than %d splats" % leaves):
+		return false
+	_world.set("quality/hlod_tau_px", 0.05)
+	await _selected_splats()
+	_world.set("quality/hlod_tau_px", coarse / 2.0)
+	var finer := await _selected_splats()
+	_world.set("quality/lod_bias", 2.0)
+	var biased := await _selected_splats()
+	_metrics["level_settings"]["splats"] = [leaves, finer, biased]
+	if not _check(finer == leaves and biased < leaves, "hlod_tau_px %s draws %d splats, and %d with twice the lod_bias, of %d" % [coarse / 2.0, finer, biased, leaves]):
+		return false
+	_world.set("quality/hlod_tau_px", tau)
+	_world.set("quality/lod_bias", 1.0)
+	_world.world = ball
+	return await _settle("the first ball again")
+
+
+# What the cut chose three frames after a change.
+func _selected_splats() -> int:
+	for i in range(3):
+		await _frame()
+	return int(_stats().get("hlod_selected_splats", -1))
 
 
 # Parents whose scales cancel out at every tick, but not between two: the splat route cannot draw a world that is stretched along
@@ -684,6 +751,8 @@ func _run() -> void:
 	if not await _run_hidden_between_ticks():
 		return
 	if not await _run_property_change():
+		return
+	if not await _run_animated_settings():
 		return
 	if not await _run_scaled_parents():
 		return

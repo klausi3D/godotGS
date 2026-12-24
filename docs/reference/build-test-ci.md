@@ -268,7 +268,7 @@ master push, 26-90 min PR wall time.
 | Production Gates `guards` (PR, merge_group, push) | `agentic-pr-gate` (identical command, required) on every PR; `baseline_qa.yml` `cpu-tests` full guard phase nightly |
 | Guard phase inside Production Gates `module-validation` | same as above (`run_module_tests.py --skip-guards`); the two binary-dependent guards still run in `cpu-tests` |
 | Guard self-tests on every PR | `agentic-pr-gate` when the PR touches `tests/`, `.github/`, `.agentic/`, `scripts/`, `docs/`, `thirdparty/doctest/`, `modules/gaussian_splatting/tests/` or a root file; all of them nightly (`cpu-tests`) |
-| Production Gates `module-validation`: the module doctest lanes | `baseline_qa.yml` `cpu-tests` (GitHub-hosted) on every code PR and nightly, as the matrix jobs `rest` and `bakes` (`run_module_tests.py --lane-set`) |
+| Production Gates `module-validation`: the module doctest lanes | `baseline_qa.yml` `cpu-tests` (GitHub-hosted) on every code PR and nightly, as the matrix jobs `rest`, `worldio`, `orderpass` and `planreads` (`run_module_tests.py --lane-set`) |
 | The second run of all module doctest lanes and of the D2-4 producer tests inside the evidence collector (31 min of the GPU job on 2026-12-22) | the same `cpu-tests` jobs, same commit; the collector's `summary.json` says `module_tests_status: NOT_RUN_HERE` |
 | The evidence collector's own QA scene run, on PRs | the `gpu-tests` step "Run QA scene suite" (same scenes and binary, plus the baseline comparison); the collector's run stays nightly and on dispatch, and a PR's `summary.json` says `qa_preparation_status: SKIPPED` |
 | Repeats 2 and 3 of the evidence collector's runtime scripts, on PRs | one repeat on PRs, three nightly (`runtime_loops` in `summary.json`) |

@@ -72,8 +72,9 @@ jobs:
         run: bash tests/ci/linux_gpu_runner.sh venv
       - name: Build optimized tests-enabled editor
         run: |
+          tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
           # shellcheck disable=SC2086
-          python -m SCons $GS_GAME_SCONS_ARGS
+          python -m SCons $GS_GAME_SCONS_ARGS cppdefines="GS_THIRDPARTY_TREE=$tree"
       - name: Stage binary with commit provenance
         run: bash tests/ci/linux_gpu_runner.sh stage-binary bin/godot.linuxbsd.editor.x86_64 "$RUNNER_TEMP/godot-build"
       - name: Upload pinned binary
