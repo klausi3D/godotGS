@@ -1,5 +1,6 @@
 var NAVTREEINDEX32 =
 {
+"structChunkQuantizationInfo.html#a85852e0b73a0b5b033f3f0e77ef5fffe":[1,0,69,12],
 "structChunkQuantizationInfo.html#a872be014dc05a8a950c8ad269cde8973":[1,0,69,1],
 "structChunkQuantizationInfo.html#aa207c04f54324f07a7ac13fd9ebe7d8b":[1,0,69,14],
 "structChunkQuantizationInfo.html#ab8c1f86bbe3d1adaec7447862488a2bf":[1,0,69,10],
@@ -248,6 +249,5 @@ var NAVTREEINDEX32 =
 "structGPUCuller_1_1CullingState.html#a4bd73a9aa9d93ab2751e8e269b048da5":[1,0,147,1,12],
 "structGPUCuller_1_1CullingState.html#a4d3d7b4c2a992c1e0d0be9d69116e27d":[1,0,147,1,36],
 "structGPUCuller_1_1CullingState.html#a52b4f1bdfc6311f0e84ab32b0bc669cc":[1,0,147,1,8],
-"structGPUCuller_1_1CullingState.html#a57bbf52c082e1b5f6f1ebca06e7ea6cc":[1,0,147,1,28],
-"structGPUCuller_1_1CullingState.html#a5cb299b74391736d028c9f6ccca624ee":[1,0,147,1,37]
+"structGPUCuller_1_1CullingState.html#a57bbf52c082e1b5f6f1ebca06e7ea6cc":[1,0,147,1,28]
 };

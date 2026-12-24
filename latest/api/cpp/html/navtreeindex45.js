@@ -1,5 +1,6 @@
 var NAVTREEINDEX45 =
 {
+"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#aead4fb556efd0021817c27fdbd02d337":[1,0,134,3,5],
 "structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#aed17354ca40c17b4266e05644ff1d0d6":[1,0,134,3,1],
 "structGaussianSplatSceneDirector_1_1SubmissionCounts.html":[1,0,134,2],
 "structGaussianSplatSceneDirector_1_1SubmissionCounts.html#a2a60914b505c773d6dc1dde742708490":[1,0,134,2,0],
@@ -248,6 +249,5 @@ var NAVTREEINDEX45 =
 "structGaussianSplatting_1_1ChunkLODSelection.html#a750b0dd5ed2510eb3548e3f8edac7cf3":[0,0,12,9,4],
 "structGaussianSplatting_1_1ChunkLODSelection.html#a750b0dd5ed2510eb3548e3f8edac7cf3":[1,0,9,8,4],
 "structGaussianSplatting_1_1ChunkLODSelection.html#ab8961e01eb10dec82cbda1ea39ab0afd":[0,0,12,9,2],
-"structGaussianSplatting_1_1ChunkLODSelection.html#ab8961e01eb10dec82cbda1ea39ab0afd":[1,0,9,8,2],
-"structGaussianSplatting_1_1ChunkLODSelection.html#afcced0da1b33a1aab8c5120f1a41ea77":[0,0,12,9,0]
+"structGaussianSplatting_1_1ChunkLODSelection.html#ab8961e01eb10dec82cbda1ea39ab0afd":[1,0,9,8,2]
 };

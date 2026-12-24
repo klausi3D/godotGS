@@ -1,5 +1,6 @@
 var NAVTREEINDEX38 =
 {
+"structGaussianRenderFacadeState_1_1ResourceState.html#afc04d94b8e365c166a689810fb9a781b":[1,0,3,2,245],
 "structGaussianRenderFacadeState_1_1ResourceState.html#afcea3ed29aa0178178d37a91bde419ba":[0,0,4,2,88],
 "structGaussianRenderFacadeState_1_1ResourceState.html#afcea3ed29aa0178178d37a91bde419ba":[1,0,3,2,88],
 "structGaussianRenderFacadeState_1_1ResourceState.html#afcfdc12c1464752fa86986f9eb30d3e2":[0,0,4,2,276],
@@ -248,6 +249,5 @@ var NAVTREEINDEX38 =
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html#aefdd255e65a0dddf9023c25334e9063f":[1,0,3,2,2,2],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html":[0,0,4,2,3],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html":[1,0,3,2,3],
-"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html#a2c1429e0ed71b08178a95c3c94fe6f51":[0,0,4,2,3,1],
-"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html#a2c1429e0ed71b08178a95c3c94fe6f51":[1,0,3,2,3,1]
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html#a2c1429e0ed71b08178a95c3c94fe6f51":[0,0,4,2,3,1]
 };

@@ -5298,8 +5298,8 @@ version 7 wrote. Use it only for a world that shows no splat objects, or in one 
 <td>Not possible: <code>paged_v4_metadata_not_carried</code> and the keys.</td>
 </tr>
 <tr>
-<td>Version 3 without a tree that marks splats as islands</td>
-<td>Not possible: <code>paged_v4_islands_unsupported</code>. Islands become separate files, which an import cannot ship.</td>
+<td>With splats that PLY side data marks as islands</td>
+<td>The package has these splats like all others, but not the marks: they stay in the source file, and a warning says so (<code>paged_v4_island_splats</code> in the import metadata). <code>GaussianSplatHlodAutoTree.build()</code> with <code>island_output_dir</code> cuts the islands out of the source into files of their own. It takes only format version 3, uncompressed or GSQ, without an HLOD tree and with finite values only: export the world in that form first if it is not. A source that is built out of core is first written again without the marks (see <strong>Writing a source again</strong> below). Not possible for a GSQ source that is too large to be stored exactly: <code>paged_v4_islands_unsupported</code>.</td>
 </tr>
 <tr>
 <td>With splats that are not finite numbers</td>

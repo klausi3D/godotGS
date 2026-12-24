@@ -1,5 +1,6 @@
 var NAVTREEINDEX72 =
 {
+"structgs__light__view__cut_1_1Volume.html#a9d6728b6cd982c75bf3cbb457c8d8515":[1,0,28,2,5],
 "structgs__light__view__cut_1_1Volume.html#ad4dc1e7a78d1be227c5093ed2ad5b03e":[0,0,41,2,0],
 "structgs__light__view__cut_1_1Volume.html#ad4dc1e7a78d1be227c5093ed2ad5b03e":[1,0,28,2,0],
 "structgs__light__view__cut_1_1Volume.html#ae8bdf66c6cc102a73269cb5f05ff3930":[0,0,41,2,3],
@@ -248,6 +249,5 @@ var NAVTREEINDEX72 =
 "structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#adee4bc6555e57ec6bdb9b04854989956":[1,0,32,8,1,1],
 "structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#ae7f2acdb2c089818b1672e0a636142b6":[0,0,47,8,1,0],
 "structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#ae7f2acdb2c089818b1672e0a636142b6":[1,0,32,8,1,0],
-"structgs__shadow__caster_1_1LightPassInfo.html":[0,0,47,3],
-"structgs__shadow__caster_1_1LightPassInfo.html":[1,0,32,3]
+"structgs__shadow__caster_1_1LightPassInfo.html":[0,0,47,3]
 };

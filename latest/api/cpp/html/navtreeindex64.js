@@ -1,5 +1,6 @@
 var NAVTREEINDEX64 =
 {
+"structVRAMBudgetConfig.html#aef2e33619d91a9072ff25c3efeff8287":[1,0,314,6],
 "structVRAMBudgetConfig.html#af591fd88db6ce6411cd2f5a0a5e1740c":[1,0,314,1],
 "structVRAMDebugStats.html":[1,0,316],
 "structVRAMDebugStats.html#a0b3ec860b318c4ece77931d95aa8eb22":[1,0,316,14],
@@ -248,6 +249,5 @@ var NAVTREEINDEX64 =
 "structgs__hlod_1_1BakeParams.html#af9298de602df447c0dc000e80bd521ae":[1,0,15,4,0],
 "structgs__hlod_1_1BakeParams.html#af9298de602df447c0dc000e80bd521aea130011b2ecec547a67a382887f5c134f":[0,0,23,4,0,1],
 "structgs__hlod_1_1BakeParams.html#af9298de602df447c0dc000e80bd521aea130011b2ecec547a67a382887f5c134f":[1,0,15,4,0,1],
-"structgs__hlod_1_1BakeParams.html#af9298de602df447c0dc000e80bd521aeae06fbb056555eb46decd6ec11dd82ab7":[0,0,23,4,0,0],
-"structgs__hlod_1_1BakeParams.html#af9298de602df447c0dc000e80bd521aeae06fbb056555eb46decd6ec11dd82ab7":[1,0,15,4,0,0]
+"structgs__hlod_1_1BakeParams.html#af9298de602df447c0dc000e80bd521aeae06fbb056555eb46decd6ec11dd82ab7":[0,0,23,4,0,0]
 };

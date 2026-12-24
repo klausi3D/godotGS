@@ -1,5 +1,6 @@
 var NAVTREEINDEX34 =
 {
+"structGaussianRenderConfig_1_1PainterlyConfig.html#a27d09434752a23a4f7431338273a8a5b":[1,0,1,2,2],
 "structGaussianRenderConfig_1_1PainterlyConfig.html#a32056404258797195761263c266c67ba":[0,0,2,2,6],
 "structGaussianRenderConfig_1_1PainterlyConfig.html#a32056404258797195761263c266c67ba":[1,0,1,2,6],
 "structGaussianRenderConfig_1_1PainterlyConfig.html#a5f583c32ea4379499da6f45ed1f45ada":[0,0,2,2,1],
@@ -248,6 +249,5 @@ var NAVTREEINDEX34 =
 "structGaussianRenderFacadeState_1_1DeviceState.html#a90f18db3fa5f81ac8262d429c43f462e":[1,0,3,0,0],
 "structGaussianRenderFacadeState_1_1DeviceState.html#abc5596455dec2b3fe1efedcd3a0deb6a":[0,0,4,0,2],
 "structGaussianRenderFacadeState_1_1DeviceState.html#abc5596455dec2b3fe1efedcd3a0deb6a":[1,0,3,0,2],
-"structGaussianRenderFacadeState_1_1DeviceState.html#aeafb1e0d229271875891be41c57e6ad6":[0,0,4,0,3],
-"structGaussianRenderFacadeState_1_1DeviceState.html#aeafb1e0d229271875891be41c57e6ad6":[1,0,3,0,3]
+"structGaussianRenderFacadeState_1_1DeviceState.html#aeafb1e0d229271875891be41c57e6ad6":[0,0,4,0,3]
 };
