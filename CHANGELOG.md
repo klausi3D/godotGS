@@ -69,6 +69,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A command line export ends with exit code 1 if it packs a world that the exported game cannot draw**: one in the old
+  format, a streamed one without a tree, one without a valid import, or a paged package that the preset would encrypt. Up to
+  now it printed the error and ended with 0, so build scripts passed. They now see the failure. The export's files are
+  written as before. To export without such a world, name it in the preset's exclude filter.
 - **Removed: the class `AssetDependencyManager`**. It was experimental and nothing in the engine used it. A script that creates it
   with `AssetDependencyManager.new()` has to drop it; there is no replacement. Its methods go with it: `register_asset`,
   `unregister_asset`, `get_asset_id_from_path`, `get_asset_path_from_id`, `has_asset`, `add_dependency`, `remove_dependency`,
