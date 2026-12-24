@@ -758,6 +758,52 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] the next pre-draw
 	scene.director->unregister_sphere_effector(effector->get_instance_id());
 }
 
+// Physics interpolation moves a node by a fraction of a tick's step per frame. None of these steps may get lost, however far
+// from the origin: a mesh next to it does not lose any.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] small steps far from the origin reach splat objects and effectors") {
+	DirectorScene scene;
+	GS_NEED(scene.init());
+	for (const float far : { 2000.0f, 20000.0f }) {
+		Ref<GaussianSplatAsset> asset = blob_asset(2);
+		Node3D *node = scene.add_node();
+		Node3D *effector = scene.add_node();
+		const ObjectID id = node->get_instance_id(), effector_id = effector->get_instance_id();
+		uint32_t late_update = 0, late_register = 0, late_effector = 0;
+		for (int step = 0; step < 24; ++step) {
+			const Transform3D pose(Basis(), Vector3(far + 0.0078125f * float(step), 0.0f, 0.0f)); // 1/128 m: exact in float.
+			auto drawn_x = [&]() {
+				Rows rows;
+				LocalVector<uint64_t> keys;
+				scene.rows(rows, keys);
+				const int64_t row = keys.find(uint64_t(id));
+				return row < 0 ? 0.0f : rows.instances[uint32_t(row)].translation_scale[0];
+			};
+			// The two ways a pose arrives: the node moved, or it registered again.
+			if (step % 2) {
+				scene.director->update_instance_transform(id, pose);
+				late_update += drawn_x() != pose.origin.x;
+			} else {
+				scene.director->register_instance(id, asset, pose, 1.0f, 0.0f, 0u);
+				late_register += drawn_x() != pose.origin.x;
+			}
+			scene.director->register_sphere_effector(effector_id, pose, 1.0f, 1.0f, 1.0f, 1.0f,
+					true, true, false, 1.0f, 0.0f, 1u, GaussianSplatSceneDirector::SPHERE_EFFECTOR_SCOPE_WORLD);
+			late_effector += scene.director->test_sphere_effector_transform_for_scenario(scene.scenario, effector_id) != pose;
+		}
+		// At rest nothing is written: the same pose again changes no generation.
+		const Transform3D rest(Basis(), Vector3(far, 0.0f, 0.0f));
+		scene.director->update_instance_transform(id, rest);
+		const uint64_t generation = scene.director->test_instance_generation_for_scenario(scene.scenario);
+		scene.director->update_instance_transform(id, rest);
+		const bool still = scene.director->test_instance_generation_for_scenario(scene.scenario) == generation;
+		scene.director->unregister_sphere_effector(effector_id);
+		CHECK_MESSAGE(late_update == 0u, far);
+		CHECK_MESSAGE(late_register == 0u, far);
+		CHECK_MESSAGE(late_effector == 0u, far);
+		CHECK_MESSAGE(still, far);
+	}
+}
+
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] moving world-scene nodes re-uploads the rows in place; a hidden or added node rebuilds") {
 	DirectorScene scene;
 	GS_NEED(scene.init());

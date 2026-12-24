@@ -9,8 +9,9 @@
 //   - sets it when it enters the tree or the world;
 //   - sets it in fti_update_servers_xform(), and in NOTIFICATION_TRANSFORM_CHANGED while interpolation is off;
 //   - sets its global transform when its visibility changes: SceneTreeFTI passes hidden nodes over;
-//   - asks outdated() before every frame. Switched on, a move made before that in the same frame is in no list of
-//     SceneTreeFTI; switched off, the last drawn pose lies between two ticks. No notification tells of either.
+//   - asks outdated() before every frame, because no notification tells when interpolation is switched. Switched on, a move
+//     made before that in the same frame would get lost: SceneTreeFTI was still off and did not list it, and is on when the
+//     move's NOTIFICATION_TRANSFORM_CHANGED arrives. Switched off, the last drawn pose lies between two ticks.
 class GaussianSplatDrawnPose {
     Transform3D pose;
     bool interpolated = false; // Whether interpolation was on when the pose was set.

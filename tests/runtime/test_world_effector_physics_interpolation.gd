@@ -10,7 +10,8 @@ extends SceneTree
 # same judge, so the judge is known to be right about the pose.
 #
 # Phases: interpolation off, on, teleport with reset_physics_interpolation(), rest, a body that moves while world and
-# effector are hidden, and interpolation switched on and off while the scene runs. Control: the pose of the last tick, which
+# effector are hidden, an effector hidden between two ticks, properties of the world set between two ticks, parents of the
+# world whose scales cancel out only at the ticks, and interpolation switched on and off while the scene runs. Control: the pose of the last tick, which
 # is where a node that ignores interpolation draws, must be red in the judge.
 #
 # The runner starts this script with --fixed-fps 60 (run_runtime_validation.py): 6 frames are exactly one tick.
@@ -56,11 +57,15 @@ var _camera: Camera3D
 var _body: AnimatableBody3D
 var _drawn_own: Transform3D # _note_pose()
 var _drawn_between: Transform3D
+var _drawn_world_basis: Basis
 var _mesh: MeshInstance3D
 var _world: GaussianSplatWorld3D
 var _effector: SphereEffector3D
 var _lawn: GaussianSplatNode3D
+var _outer: Node3D # The world's parents, at WORLD_AT.
+var _inner: Node3D
 var _moving := false
+var _stretching := false
 var _floor := 1.0
 var _green := 0.5 # How much greener than red the untouched lawn is.
 
@@ -188,9 +193,13 @@ func _build_scene() -> void:
 	_body.add_child(_mesh)
 	_world = GaussianSplatWorld3D.new()
 	_world.world = _build_world()
-	_world.position = WORLD_AT
 	_world.set_cast_shadow(true)
-	_body.add_child(_world)
+	_outer = Node3D.new()
+	_outer.position = WORLD_AT
+	_inner = Node3D.new()
+	_inner.add_child(_world)
+	_outer.add_child(_inner)
+	_body.add_child(_outer)
 	_effector = SphereEffector3D.new()
 	_effector.position = EFFECTOR_AT
 	_effector.scope_mode = SphereEffector3D.SCOPE_WORLD
@@ -219,6 +228,14 @@ func _tick() -> void:
 	if _moving:
 		_body.position.x += SPEED / TICKS
 		_body.rotation.y = SWING * sin(TURN * TAU * (_body.position.x - START_X) / SPEED)
+	if _stretching:
+		_stretch(1.0 if _outer.scale.x > 1.5 else 2.0)
+
+
+# Together no scale, at every tick. Between a tick with 2 and one with 1 both are interpolated, and 1.5 * 0.75 is not 1.
+func _stretch(scale: float) -> void:
+	_outer.scale = Vector3(scale, 1.0, 1.0)
+	_inner.scale = Vector3(1.0 / scale, 1.0, 1.0)
 
 
 # The same phase between frames and ticks in every run.
@@ -233,6 +250,7 @@ func _note_pose() -> void:
 	if is_instance_valid(_body) and _body.is_inside_tree():
 		_drawn_own = _body.get_global_transform()
 		_drawn_between = _body.get_global_transform_interpolated()
+		_drawn_world_basis = _world.get_global_transform_interpolated().basis
 
 
 func _frame() -> Image:
@@ -462,6 +480,95 @@ func _run_hidden() -> bool:
 	return true
 
 
+# How far the body's own pose is ahead of the one last drawn, in pixels at the world's place.
+func _ahead_px() -> float:
+	return _camera.unproject_position(_drawn_own * WORLD_AT).distance_to(_camera.unproject_position(_drawn_between * WORLD_AT))
+
+
+# A moving body, one frame after a tick. Returns in process_frame: this frame's interpolated poses are set, and it is not drawn yet.
+func _between_ticks() -> void:
+	await _next_tick()
+	await _frame()
+	await process_frame
+
+
+# The body makes its last move, and before the next tick the effector is hidden. It still acts, and nobody will move it again:
+# it has to be at the body's own pose, not at the interpolated one that was drawn last.
+func _run_hidden_between_ticks() -> bool:
+	_restart()
+	_moving = true
+	for i in range(3 * FRAMES_PER_TICK):
+		await _frame()
+	await _between_ticks()
+	_moving = false
+	_effector.visible = false
+	for i in range(2 * FRAMES_PER_TICK):
+		var found := _judge(await _frame(), _drawn_own)
+		if i == 0:
+			_metrics["hidden_between_ticks_ahead_px"] = _ahead_px()
+			if not _check(_ahead_px() > 3.0 * HOLE_LIMIT_PX, "hidden between two ticks: the body is only %f px ahead, so this proves nothing" % _ahead_px()):
+				return false
+		var codes := _codes(found).filter(func(code: String) -> bool: return code.begins_with("hole"))
+		if not _check(codes.is_empty(), "hidden between two ticks, frame %d: the hole is not at the body's own pose: %s" % [i, found]):
+			return false
+	_effector.visible = true
+	return true
+
+
+# Setting a property submits the world again, with a pose: it has to be the drawn one.
+func _run_property_change() -> bool:
+	_restart()
+	_moving = true
+	for i in range(2 * FRAMES_PER_TICK):
+		await _frame()
+	for change in [["quality/hlod_tau_px", 1.5], ["rendering/opacity", 0.9], ["rendering/opacity", 1.0]]:
+		await _between_ticks()
+		_world.set(change[0], change[1])
+		for i in range(3):
+			var found := _judge(await _frame(), _drawn_between)
+			if i == 0 and not _check(_ahead_px() > 4.0 * BODY_LIMIT_PX, "%s set between two ticks: the body is only %f px ahead, so this proves nothing" % [change[0], _ahead_px()]):
+				return false
+			if not _check(is_equal_approx(_world.get(change[0]), change[1]), "%s is %s" % [change[0], _world.get(change[0])]):
+				return false
+			var codes := _codes(found)
+			if i == 0:
+				codes.erase("world_shadow_missing") # The change rebuilds the bundle, and casters wait one frame for that (#1545).
+			if not _check(codes.is_empty(), "%s set between two ticks, frame %d: %s" % [change[0], i, found]):
+				return false
+	_moving = false
+	return true
+
+
+# Parents whose scales cancel out at every tick, but not between two: the splat route cannot draw a world that is stretched along
+# one axis. The world then stays at the body's own pose for that frame. It must not leave the route, vanish or be refused.
+func _run_scaled_parents() -> bool:
+	_restart()
+	_moving = true
+	_stretching = true
+	for i in range(2 * FRAMES_PER_TICK):
+		await _frame()
+	var before := _stats()
+	var stretched := 0
+	for i in range(3 * FRAMES_PER_TICK):
+		var img := await _frame()
+		var rigid := _drawn_world_basis.get_scale().is_equal_approx(Vector3.ONE)
+		var codes := _codes(_judge(img, _drawn_between)).filter(func(code: String) -> bool: return not code.begins_with("world"))
+		var world_found := _judge(img, _drawn_between if rigid else _drawn_own)
+		codes.append_array(_codes(world_found).filter(func(code: String) -> bool: return code.begins_with("world")))
+		stretched += int(not rigid and _ahead_px() > 4.0 * BODY_LIMIT_PX)
+		if not _check(codes.is_empty(), "scaled parents, frame %d (%s): %s %s" % [i, "rigid" if rigid else "stretched", ", ".join(codes), world_found]):
+			return false
+	_moving = false
+	_stretching = false
+	_stretch(1.0)
+	var after := _stats()
+	_metrics["scaled_parents_stretched_frames"] = stretched
+	for key in ["hlod_bundle_builds", "hlod_world_transform_refusals_total"]:
+		if not _check(before.has(key) and before[key] == after.get(key), "scaled parents: %s went from %s to %s" % [key, before.get(key), after.get(key)]):
+			return false
+	return _check(stretched >= FRAMES_PER_TICK, "scaled parents: only %d frames between a stretched pose and a tick's" % stretched)
+
+
 # Interpolation is switched in the middle of a game. World and effector must be at the body's own pose from the next frame on. The
 # mesh is no reference here: Godot leaves it at the pose drawn last until it moves again.
 func _judge_switch(label: String) -> bool:
@@ -491,8 +598,7 @@ func _run_switch() -> bool:
 		await _frame()
 	await _next_tick()
 	await _frame()
-	var drawn := _camera.unproject_position(_drawn_between * WORLD_AT)
-	var ahead := _camera.unproject_position(_drawn_own * WORLD_AT).distance_to(drawn)
+	var ahead := _ahead_px()
 	_moving = false
 	physics_interpolation = false
 	_metrics["switch_off_ahead_px"] = ahead
@@ -526,6 +632,12 @@ func _run() -> void:
 	if not await _run_rest():
 		return
 	if not await _run_hidden():
+		return
+	if not await _run_hidden_between_ticks():
+		return
+	if not await _run_property_change():
+		return
+	if not await _run_scaled_parents():
 		return
 	if not await _run_switch():
 		return
