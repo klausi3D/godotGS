@@ -1,0 +1,183 @@
+extends SceneTree
+
+# Opening a project with a new version of GodotGS must not cost a working world.
+#
+# Up to format version 7 the world importer wrote a streamable copy of every world. Version 8 writes a paged package and
+# imports every world again when the project is opened. Some sources cannot become a package. Such a world has to stay in the
+# project, load in its scenes and draw.
+#
+# tests/fixtures/world_upgrade_v7/ holds a project that a version 7 editor made and imported, with its file cache and its file
+# times (capture_world_upgrade.py). The scenario unpacks it, opens it with this binary as an editor and then draws every
+# imported world here. No file has changed since the old import, so the new version alone must start the reimport.
+
+const GsRuntimeReport := preload("gs_runtime_report.gd")
+const ThrowawayProject := preload("throwaway_project.gd")
+const SCENARIO := "Old World Imports Survive An Upgrade"
+const EDITOR_MARK := "[WORLD_UPGRADE]"
+const FORMAT_OPTION := "hlod/world_format"
+const AUTOMATIC := 2
+const VIEW := Vector2i(256, 256)
+const FIXTURE := "../fixtures/world_upgrade_v7/project.tar.gz"
+const SPLATS := 300
+const WAIT_MSEC := 20_000
+# What the new version does with a world, the reason it has to name, and the colour the world draws in.
+const WORLDS := {
+	"plain.gsplatworld": {"paged": true, "reason": "", "color": 2},
+	"islands.gsplatworld": {"paged": false, "reason": "paged_v4_islands_unsupported", "color": 0},
+	"not_finite.gsplatworld": {"paged": false, "reason": "paged_v4_bake_failed", "color": 1},
+}
+
+var _report := GsRuntimeReport.new(SCENARIO)
+var _project := ""
+var _failures: PackedStringArray = []
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _check(ok: bool, what: String) -> bool:
+	if ok:
+		_report.ok()
+	else:
+		_failures.append(what)
+	return ok
+
+
+# tar restores the file times, which ZIPReader does not. Windows has its own tar; the one of Git takes C: for a host name.
+func _unpack(archive: String) -> bool:
+	var tar := OS.get_environment("SystemRoot").path_join("System32/tar.exe") if OS.get_name() == "Windows" else "tar"
+	var output := []
+	return _check(OS.execute(tar, ["-xzf", archive, "-C", _project], output, true) == 0, "the old project could not be unpacked: %s" % [output])
+
+
+# The times that the old editor recorded for a file and for its .import file.
+func _cached_times(name: String) -> Array:
+	for line in FileAccess.get_file_as_string(_project.path_join(".godot/editor/filesystem_cache10")).split("\n"):
+		if line.begins_with(name + "::"):
+			var fields := line.split("::")
+			return [int(fields[3]), int(fields[4])]
+	return []
+
+
+# One editor start on the project. Returns what the plugin saw, and puts everything the editor printed into r_text.
+func _editor(step: String, r_text: Array) -> Dictionary:
+	var output := []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--editor", "--path", _project, "--", step], output, true)
+	r_text.append("" if output.is_empty() else output[0])
+	for line in r_text.back().split("\n"):
+		var at: int = line.find(EDITOR_MARK)
+		if at >= 0 and code == 0:
+			var facts = JSON.parse_string(line.substr(at + EDITOR_MARK.length()))
+			if facts is Dictionary:
+				return facts
+	_check(false, "the editor did not finish step '%s' (exit code %d): %s" % [step, code, r_text.back().right(2000)])
+	return {}
+
+
+func _import_file(name: String) -> ConfigFile:
+	var config := ConfigFile.new()
+	config.load(_project.path_join(name + ".import"))
+	return config
+
+
+func _imported_path(name: String) -> String:
+	return _project.path_join(str(_import_file(name).get_value("remap", "path", "")).trim_prefix("res://"))
+
+
+func _add_view() -> void:
+	get_root().size = VIEW
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color.BLACK
+	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	var world_environment := WorldEnvironment.new()
+	world_environment.environment = environment
+	get_root().add_child(world_environment)
+	var camera := Camera3D.new()
+	camera.position = Vector3(0.0, 0.0, 2.0)
+	camera.fov = 50.0
+	get_root().add_child(camera)
+	camera.make_current()
+
+
+# Draws the file that the editor imported, alone, and waits for its colour in the middle of the image.
+func _draws(name: String, color: int) -> void:
+	var path := _imported_path(name)
+	var world: GaussianSplatWorld = ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE) if FileAccess.file_exists(path) else null
+	if not _check(world != null, "%s has no imported file that loads (%s)" % [name, path]):
+		return
+	var node := GaussianSplatWorld3D.new()
+	node.world = world
+	get_root().add_child(node)
+	var limit := Time.get_ticks_msec() + WAIT_MSEC
+	var pixel := Color.BLACK
+	var steady := 0
+	while steady < 5 and Time.get_ticks_msec() <= limit:
+		await GsRuntimeReport.frame_drawn()
+		pixel = get_root().get_texture().get_image().get_pixel(get_root().size.x / 2, get_root().size.y / 2)
+		steady = steady + 1 if pixel[color] > 0.3 and pixel[color] > 2.0 * maxf(pixel[(color + 1) % 3], pixel[(color + 2) % 3]) else 0
+	# The time of the last frame counts, too: five good frames that end after the limit are not in time.
+	_check(steady == 5 and Time.get_ticks_msec() <= limit, "%s is not in the image within %d ms after the upgrade (middle pixel %s, %d good frames)" % [name, WAIT_MSEC, pixel, steady])
+	node.queue_free()
+	for i in range(4):
+		await GsRuntimeReport.frame_drawn()
+
+
+func _run() -> void:
+	var template: String = get_script().resource_path.get_base_dir().path_join("world_upgrade_editor_project")
+	_project = OS.get_user_data_dir().path_join("world_upgrade_%d" % OS.get_process_id())
+	if _check(ThrowawayProject.copy(ProjectSettings.globalize_path(template), _project), "the editor project could not be copied") \
+			and _unpack(ProjectSettings.globalize_path(get_script().resource_path.get_base_dir().path_join(FIXTURE).simplify_path())):
+		await _upgrade()
+	ThrowawayProject.remove(_project)
+	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify({"failed": Array(_failures), "passed": _report.assertions})])
+	if _failures.is_empty():
+		_report.emit_pass()
+		quit(0)
+	else:
+		push_error("%s %s" % [GsRuntimeReport.FAIL_MARKER, "; ".join(_failures)])
+		quit(1)
+
+
+func _upgrade() -> void:
+	var text := []
+	var old_files := {}
+	for name in WORLDS:
+		var config := _import_file(name)
+		_check(config.get_value("remap", "importer_version", 0) == 7 and config.get_value("params", "hlod/output_format", -1) == 0, "premise: version 7 imported %s, with its default" % name)
+		_check(not config.has_section_key("params", FORMAT_OPTION), "premise: version 7 does not know %s" % FORMAT_OPTION)
+		var on_disk := [FileAccess.get_modified_time(_project.path_join(name)), FileAccess.get_modified_time(_project.path_join(name + ".import"))]
+		_check(_cached_times(name) == on_disk, "premise: %s has not changed since the old import (%s in the cache, %s on disk)" % [name, _cached_times(name), on_disk])
+		old_files[name] = FileAccess.get_file_as_bytes(_imported_path(name))
+		_check(not old_files[name].is_empty(), "premise: version 7 left an imported file for %s" % name)
+	if not _failures.is_empty():
+		return
+
+	var after := _editor("open", text)
+	var imported := {}
+	for name in WORLDS:
+		var expected: Dictionary = WORLDS[name]
+		var fact: Dictionary = after.get(name, {})
+		_check(fact.get("in_scene", false) and fact["splats"] == SPLATS, "%s is in its scene after the upgrade (%s)" % [name, fact])
+		_check(fact.get("paged", false) == expected["paged"], "%s is %sa paged package after the upgrade (%s)" % [name, "" if expected["paged"] else "not ", fact])
+		var config := _import_file(name)
+		_check(config.get_value("remap", "valid", true) and config.get_value("remap", "importer_version", 0) == 8, "the import of %s is valid and of version 8" % name)
+		_check(config.get_value("params", FORMAT_OPTION, -1) == AUTOMATIC, "%s has the option value Automatic (%s)" % [name, config.get_value("params", FORMAT_OPTION, -1)])
+		if not expected["paged"]:
+			_check(FileAccess.get_file_as_bytes(_imported_path(name)) == old_files[name], "%s has the file that version 7 wrote" % name)
+			var told := Array(text.back().split("\n")).filter(func(line: String) -> bool: return line.contains(name) and line.contains(expected["reason"]) and line.contains("Streamable Copy"))
+			_check(told.size() == 1, "one message names %s, the reason %s and the format it has now (%d)" % [name, expected["reason"], told.size()])
+		imported[name] = FileAccess.get_modified_time(_project.path_join(name + ".import"))
+
+	OS.delay_msec(1100) # the file system compares whole seconds
+	var again := _editor("open", text)
+	for name in WORLDS:
+		_check(again.get(name, {}).get("in_scene", false), "%s is in its scene at the next start" % name)
+		_check(FileAccess.get_modified_time(_project.path_join(name + ".import")) == imported[name], "%s is not imported again at the next start" % name)
+
+	if not _check(RenderingServer.get_rendering_device() != null, "the scenario draws the worlds, so it needs a rendering device"):
+		return
+	_add_view()
+	for name in WORLDS:
+		await _draws(name, WORLDS[name]["color"])
