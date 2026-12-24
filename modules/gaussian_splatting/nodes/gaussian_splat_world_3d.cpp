@@ -574,6 +574,7 @@ void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
         _set_world_resource_changed_connection(world, false);
         hlod_transform_warned = false;
         paged_fallback_warned_reason = String();
+        paged_fallback_failed_reason = String();
     }
     world = p_world;
     _set_world_resource_changed_connection(world, true);
@@ -825,16 +826,34 @@ Ref<GaussianSplatWorld> GaussianSplatWorld3D::create_transformed_world(const Ref
         }
     }
     String reason;
-    Ref<GaussianSplatWorld> baked = gs_world_transform_bake::bake(p_world, p_transform,
-            gs::settings::get_hlod_paged_materialize_ram_budget_bytes(ProjectSettings::get_singleton()), reason);
+    Ref<GaussianSplatWorld> baked;
+    const uint64_t budget = gs::settings::get_hlod_paged_materialize_ram_budget_bytes(ProjectSettings::get_singleton());
+    const bool memory_first = p_path.is_empty() || gs_world_transform_bake::bakes_in_memory(p_world, budget);
+    // With a file there are two ways, and one may work where the other does not: in memory no splat may be non-finite, and the
+    // disk may lack the room for the temporary files.
+    bool try_other_way = false;
+    const auto bake = [&](bool p_in_memory, String &r_reason) {
+        if (!p_in_memory) {
+            return gs_world_transform_bake::bake_to_file(p_world, p_transform, p_path, r_reason, &try_other_way);
+        }
+        const Ref<GaussianSplatWorld> world_in_memory = gs_world_transform_bake::bake(p_world, p_transform, budget, r_reason, &try_other_way);
+        return world_in_memory.is_null() || p_path.is_empty() || gs_world_transform_bake::save_new_file(world_in_memory, p_path, r_reason)
+                ? world_in_memory
+                : Ref<GaussianSplatWorld>();
+    };
+    baked = bake(memory_first, reason);
+    if (baked.is_null() && try_other_way && !p_path.is_empty()) {
+        print_line(vformat("[GaussianSplatWorld3D] The transform could not be baked %s: %s. Trying it %s, which takes its own time.",
+                memory_first ? "in memory" : "on the disk", reason, memory_first ? "on the disk" : "in memory"));
+        String other_reason;
+        baked = bake(!memory_first, other_reason);
+        reason = vformat("%s: %s; %s: %s", memory_first ? "in memory" : "on the disk", reason, memory_first ? "on the disk" : "in memory", other_reason);
+    }
     if (baked.is_null()) {
         return refuse(reason);
     }
     if (p_path.is_empty()) {
         return baked;
-    }
-    if (baked->save_hlod_paged(p_path) != OK) {
-        return refuse(vformat("'%s' could not be written, see the message above", p_path));
     }
     if (!p_load) {
         return baked;
@@ -1088,16 +1107,15 @@ String GaussianSplatWorld3D::_paged_memory_problem() const {
     if (!world->get_paged_materialize_peak_bytes(needed) || needed <= budget) {
         return String();
     }
-    // Only what works. Raising the limit makes such a world visible, but without its transform. A Streamable Copy ignores the
-    // transform as well, and next to a splat object it is not drawn at all.
+    // Only what works. Raising the limit would show such a world, but without its transform.
     return vformat("This paged world draws nothing: %s, and without that route all its splats have to fit into memory. They need %d MiB, and "
                    "rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb allows %d MiB. %s",
             placed ? "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled is off"
                    : "the HLOD route cannot place the non-uniform scale, shear or reflection of this node's transform",
             int64_t(needed >> 20), int64_t(budget >> 20),
             placed ? "Turn the setting on. A world imported as Streamable Copy would draw, but it disappears next to a visible splat object."
-                   : "Remove it from the transform, or apply it to the source data of the world and import that. A world imported as Streamable "
-                     "Copy would draw, but without the transform, and it disappears next to a visible splat object.");
+                   : "Bake the transform into the world: 'Bake Transform Into World...' in the inspector, or GaussianSplatWorld3D.bake_transform() "
+                     "with a path for the new file. For a world of this size that takes minutes and disk space, not memory.");
 }
 
 const char *GaussianSplatWorld3D::_hlod_auto_route_refusal() const {
@@ -1329,7 +1347,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             if (!demoted && fallback_reason != paged_fallback_warned_reason) { // A demotion printed its own warning; a transform has a second one below, with the remedy.
                 paged_fallback_warned_reason = fallback_reason;
                 WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s': this V4 paged world cannot use the HLOD route (%s), so all its splats are "
-                                   "loaded into memory. If they do not fit, import the world as Streamable Copy.",
+                                   "loaded into memory.",
                         String(get_path()), fallback_reason));
             }
             String materialize_reason;
@@ -1348,12 +1366,15 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
                 const bool over_budget = materialize_reason == "hlod_paged_materialize_over_ram_budget";
                 uint64_t peak = 0;
                 world->get_paged_materialize_peak_bytes(peak);
-                ERR_PRINT(vformat("[GaussianSplatWorld3D] '%s': Paged-world fallback failed (%s): %s%s", String(get_path()), fallback_reason, materialize_reason,
-                        over_budget ? vformat(" (peak %d MiB, rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb %d MiB); "
-                                              "the world draws no splats until the setup changes and apply_world() runs, the budget is raised or the world is "
-                                              "imported as Streamable Copy",
-                                              int64_t(peak >> 20), int64_t(budget >> 20))
-                                    : String()));
+                // Once per world and cause: a moving node submits its world again and again.
+                if (paged_fallback_failed_reason != materialize_reason) {
+                    paged_fallback_failed_reason = materialize_reason;
+                    ERR_PRINT(vformat("[GaussianSplatWorld3D] '%s': Paged-world fallback failed (%s): %s%s", String(get_path()), fallback_reason, materialize_reason,
+                            over_budget ? vformat(" (peak %d MiB, rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb %d MiB); the "
+                                                  "world draws no splats. The node's warning in the scene tree says what to do",
+                                                  int64_t(peak >> 20), int64_t(budget >> 20))
+                                        : String()));
+                }
                 submission.hlod_reason = over_budget ? materialize_reason : String("hlod_paged_materialize_failed");
                 paged_fallback_refused = over_budget;
             } else {

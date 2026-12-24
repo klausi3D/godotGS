@@ -187,8 +187,18 @@ itself is unit-tested in `tests/ci/test_renderer_release_gates.py`
 
 The current foundation profile requires the compositor hazard visual gate and
 tracks every `[RequiresGPU]` doctest by a checked snapshot. The snapshot is
-deliberately strict: adding, renaming, or deleting a GPU test without updating
-the manifest fails contract validation.
+deliberately strict: adding, renaming, retagging, deleting or rewriting the body
+of a GPU test without updating the snapshot fails contract validation.
+
+The snapshot is one line per case in
+`docs/reference/renderer_release_gate_requires_gpu_tests.tsv` (path, name, tags,
+sha256 of the body with comments and whitespace runs normalized; tab-separated and
+sorted). The manifest names the file in `requires_gpu_test_snapshot.rows_file`. A
+failure lists the cases that differ; after a deliberate change, regenerate the file
+with `python tests/ci/check_renderer_release_gates.py --write-requires-gpu-rows`
+and review its diff. Because each PR changes only the lines of its own cases, two
+PRs with GPU tests no longer collide on one shared count and hash; their history
+is `git log` of the file.
 
 `[Importer][RequiresGPU]` tests remain deferred by TAG: the offscreen GPU
 harness does not bootstrap the ResourceLoader/ResourceSaver paths they need.
@@ -262,7 +272,8 @@ A waiver is also only as live as its tracking issue (#1165): every
 waiver outlived its fix by ten weeks.
 
 `running + deferred + backlog` must equal the corpus exactly, and the recorded
-`coverage_snapshot` must match reality. A test in none of the three buckets
+`coverage_snapshot` (the waived and backlog counts; the corpus size and the running
+count are derived) must match reality. A test in none of the three buckets
 fails the guard — that is the #329 defect (a test that executes nowhere and is
 written down nowhere) made mechanically impossible to reintroduce.
 

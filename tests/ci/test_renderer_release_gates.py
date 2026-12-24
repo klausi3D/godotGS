@@ -42,13 +42,22 @@ def _artifact(root: Path, rel_path: str, content: str = "artifact\n") -> dict[st
     }
 
 
+ROWS_FILE = "docs/reference/renderer_release_gate_requires_gpu_tests.tsv"
+
+
+def _record_rows(root: Path) -> list[str]:
+    """Writes the rows file from the tree, as --write-requires-gpu-rows does, and returns the rows."""
+    rows = checker._requires_gpu_rows(checker._extract_requires_gpu_tests(root))
+    _write(root / ROWS_FILE, checker._render_requires_gpu_rows(rows))
+    return rows
+
+
 def _base_manifest(root: Path) -> dict[str, Any]:
     _write(
         root / "modules/gaussian_splatting/tests/test_gpu.h",
         'TEST_CASE("[GaussianSplatting][RequiresGPU][HazardRepro] Smoke") {}\n',
     )
-    tests = checker._extract_requires_gpu_tests(root)
-    count, digest = checker._requires_gpu_snapshot(tests)
+    _record_rows(root)
     for rel in (
         "docs/reference/renderer-release-gates.md",
         "docs/development/known-public-alpha-limitations.md",
@@ -132,9 +141,8 @@ def _base_manifest(root: Path) -> dict[str, Any]:
             "tests/runtime/runtime_scenarios.json",
         ],
         "requires_gpu_test_snapshot": {
-            "test_count": count,
-            "sha256": digest,
             "row_format": checker.REQUIRES_GPU_SNAPSHOT_ROW_FORMAT,
+            "rows_file": ROWS_FILE,
             "deferred_tags_any": ["SceneTree", "Importer"],
             "deferred_count": 0,
             "closure_policy": "deferred RequiresGPU coverage blocks closure",
@@ -364,41 +372,93 @@ class RendererReleaseGateTests(unittest.TestCase):
         "}\n"
     )
 
-    def _snapshot_of(self, root: Path, text: str) -> tuple[int, str]:
+    def _snapshot_of(self, root: Path, text: str) -> list[str]:
         _write(root / "modules/gaussian_splatting/tests/test_gpu.h", text)
-        return checker._requires_gpu_snapshot(checker._extract_requires_gpu_tests(root))
+        return checker._requires_gpu_rows(checker._extract_requires_gpu_tests(root))
+
+    def _drift(self, root: Path, manifest: dict[str, Any]) -> list[str]:
+        return [f for f in checker.validate_contract(root, manifest) if "RequiresGPU test snapshot drift" in f]
 
     def test_gutted_body_under_the_same_name_moves_the_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             manifest = _base_manifest(root)
-            count, digest = self._snapshot_of(root, self._GPU_CASE)
-            manifest["requires_gpu_test_snapshot"]["test_count"] = count
-            manifest["requires_gpu_test_snapshot"]["sha256"] = digest
-            self.assertFalse(any("snapshot drift" in f for f in checker.validate_contract(root, manifest)))
+            self._snapshot_of(root, self._GPU_CASE)
+            _record_rows(root)
+            self.assertEqual(self._drift(root, manifest), [])
             gutted = 'TEST_CASE("[GaussianSplatting][RequiresGPU][HazardRepro] Smoke") {\n    return;\n}\n'
             _write(root / "modules/gaussian_splatting/tests/test_gpu.h", gutted)
+            drift = self._drift(root, manifest)
+            self.assertEqual(len(drift), 1, drift)
+            # V2: the failure names the case, once as recorded and once as it is now.
+            self.assertIn("  + modules/gaussian_splatting/tests/test_gpu.h\t[GaussianSplatting][RequiresGPU][HazardRepro] Smoke", drift[0])
+            self.assertIn("  - modules/gaussian_splatting/tests/test_gpu.h\t[GaussianSplatting][RequiresGPU][HazardRepro] Smoke", drift[0])
+
+    def test_added_removed_and_renamed_cases_move_the_snapshot(self) -> None:
+        second = 'TEST_CASE("[GaussianSplatting][RequiresGPU] Second") {\n    CHECK(true);\n}\n'
+        for label, text, sign in (
+            ("added", self._GPU_CASE + second, "+"),
+            ("removed", "", "-"),
+            ("renamed", self._GPU_CASE.replace("] Smoke", "] Smoke renamed"), "+"),
+        ):
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                manifest = _base_manifest(root)
+                self._snapshot_of(root, self._GPU_CASE)
+                _record_rows(root)
+                self.assertEqual(self._drift(root, manifest), [])
+                _write(root / "modules/gaussian_splatting/tests/test_gpu.h", text)
+                drift = self._drift(root, manifest)
+                self.assertEqual(len(drift), 1, drift)
+                self.assertIn(f"  {sign} modules/gaussian_splatting/tests/", drift[0])
+
+    def test_unsorted_missing_or_unnamed_rows_file_fails_closed(self) -> None:
+        second = 'TEST_CASE("[GaussianSplatting][RequiresGPU] A first") {\n    CHECK(true);\n}\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = _base_manifest(root)
+            self._snapshot_of(root, self._GPU_CASE + second)
+            rows = _record_rows(root)
+            self.assertEqual(self._drift(root, manifest), [])
+            _write(root / ROWS_FILE, checker._render_requires_gpu_rows(list(reversed(rows))))
+            drift = self._drift(root, manifest)
+            self.assertEqual(len(drift), 1, drift)
+            self.assertIn("not sorted", drift[0])
+            (root / ROWS_FILE).unlink()
             failures = checker.validate_contract(root, manifest)
-            self.assertTrue(any("RequiresGPU test snapshot drift" in item for item in failures), failures)
+            self.assertTrue(any("rows file" in f and "unreadable" in f for f in failures), failures)
+            del manifest["requires_gpu_test_snapshot"]["rows_file"]
+            failures = checker.validate_contract(root, manifest)
+            self.assertTrue(any("rows_file" in f for f in failures), failures)
+
+    def test_write_requires_gpu_rows_records_what_the_contract_checks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = _base_manifest(root)
+            self._snapshot_of(root, self._GPU_CASE.replace("Smoke", "Written"))
+            manifest_path = root / "docs/reference/renderer_release_gate_manifest.json"
+            _write(manifest_path, json.dumps(manifest))
+            self.assertEqual(len(self._drift(root, manifest)), 1)
+            self.assertEqual(checker.main(["--manifest", str(manifest_path), "--write-requires-gpu-rows"]), 0)
+            self.assertEqual(self._drift(root, manifest), [])
+            self.assertIn("] Written\t", (root / ROWS_FILE).read_text(encoding="utf-8"))
 
     def test_changed_tag_moves_the_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _base_manifest(root)
-            _, digest = self._snapshot_of(root, self._GPU_CASE)
-            _, retagged = self._snapshot_of(root, self._GPU_CASE.replace("[HazardRepro]", "[HazardRepro][SceneTree]"))
-            self.assertNotEqual(digest, retagged)
+            rows = self._snapshot_of(root, self._GPU_CASE)
+            retagged = self._snapshot_of(root, self._GPU_CASE.replace("[HazardRepro]", "[HazardRepro][SceneTree]"))
+            self.assertNotEqual(rows, retagged)
 
     def test_reformatting_or_recommenting_a_body_keeps_the_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _base_manifest(root)
-            _, digest = self._snapshot_of(root, self._GPU_CASE)
+            rows = self._snapshot_of(root, self._GPU_CASE)
             reformatted = self._GPU_CASE.replace("// the device", "/* another comment */").replace("    ", "\t\t")
-            _, same = self._snapshot_of(root, reformatted)
-            self.assertEqual(digest, same)
-            _, changed = self._snapshot_of(root, self._GPU_CASE.replace("rd != nullptr", "rd == nullptr"))
-            self.assertNotEqual(digest, changed)
+            self.assertEqual(rows, self._snapshot_of(root, reformatted))
+            self.assertNotEqual(rows, self._snapshot_of(root, self._GPU_CASE.replace("rd != nullptr", "rd == nullptr")))
 
     def test_snapshot_without_the_current_row_format_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -412,9 +472,8 @@ class RendererReleaseGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             manifest = _base_manifest(root)
-            count, digest = self._snapshot_of(root, 'TEST_CASE("[GaussianSplatting][RequiresGPU][HazardRepro] Smoke") {\n')
-            manifest["requires_gpu_test_snapshot"]["test_count"] = count
-            manifest["requires_gpu_test_snapshot"]["sha256"] = digest
+            self._snapshot_of(root, 'TEST_CASE("[GaussianSplatting][RequiresGPU][HazardRepro] Smoke") {\n')
+            _record_rows(root)
             failures = checker.validate_contract(root, manifest)
             self.assertTrue(any("cannot be delimited" in item for item in failures), failures)
 

@@ -40,6 +40,7 @@
 
 # Release-gate policy manifest (risk class R3).
 /docs/reference/renderer_release_gate_manifest.json @klausi3D
+/docs/reference/renderer_release_gate_requires_gpu_tests.tsv @klausi3D
 
 # Godot engine delta (risk class R3) — must match the R3 engine-delta paths in
 # .agentic/policy.json.

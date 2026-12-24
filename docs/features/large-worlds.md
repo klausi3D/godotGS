@@ -63,12 +63,11 @@ is the opt-out.
     A larger world draws nothing; the node says so in the scene tree and in the log. This happens when
 
     - the node has a non-uniform scale, a shear or a reflection. Bake the transform into the world instead (see
-      [Limits](#limits)). The bake works in memory and has a smaller limit, so it does not help such a large world: apply the
-      transform to the source data instead;
+      [Limits](#limits)), which works at any size;
     - `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` is off.
 
-    For such a large world, set **Hlod > World Format** to **Streamable Copy**: it streams on the old route. There it ignores
-    the transform of its node, and it is not drawn next to splat objects.
+    If the setting has to stay off, set **Hlod > World Format** of a large world to **Streamable Copy**: it streams on the old
+    route. There it ignores the transform of its node, and it is not drawn next to splat objects.
 
 ### Import a world
 
@@ -94,10 +93,11 @@ version 7 wrote. Use it only for a world that shows no splat objects, or in one 
 | --- | --- |
 | Format version 3 without a tree, uncompressed or GSQ (large GSQ worlds: see **Values** below) | Out of core, with bounded memory at any size. An uncompressed payload of up to 96 MiB (349,000 splats of SH degree 3) is built in memory, which is faster and writes the same bytes. |
 | Uncompressed version 3 with world metadata other than `regions`, `islands` and `gs_ply_semantics` | In memory, because the out-of-core builder would drop those keys. |
-| With an HLOD tree, compressed, or version 1 | In memory. |
+| With an HLOD tree, compressed, or version 1 or 2 | In memory. If the source is too large for that (see **Size limit in memory** below), the importer first writes it again as a plain version 3 file and builds that out of core. The old tree is not kept then. |
 | GSQ with such other metadata keys | Not possible: `paged_v4_metadata_not_carried` and the keys. |
 | Version 3 without a tree that marks splats as islands | Not possible: `paged_v4_islands_unsupported`. Islands become separate files, which an import cannot ship. |
-| With a splat that is not a finite number, or with an HLOD tree that has instances | Not possible. |
+| With splats that are not finite numbers | Those splats are left out, with a warning that has their number and the first indices. More than one in 1000 (and more than 16), or more than 1024 in a row, mean that the file is damaged: not possible then. A splat of which only the normal, area or a brush value is not finite stays, with zero there. |
+| With an HLOD tree that has instances | Not possible. |
 | Without splats | Copied unchanged; there is nothing to draw. |
 | Already a paged package | Copied unchanged. |
 
@@ -153,7 +153,14 @@ world.set_meta("_skip_save_", true)
 - **Size limit in memory.** A source that is built in memory for another reason than its size needs its HLOD snapshot to fit the
   route's CPU limit of 1 GiB. On a dev build, a synthetic world without higher-order SH imported at
   750,000 splats and was refused at 1,000,000 (`hlod_cpu_admission_limit`). Spherical harmonics
-  lower the limit. Over it, export the world as version 3, uncompressed or GSQ, without a tree.
+  lower the limit. Over it the importer writes the source again as described above. Uncompressed worlds with other metadata
+  keys are the exception, because the out-of-core builder would drop the keys: remove them, or keep the old format.
+- **Writing a source again** needs disk space next to the package for a second copy of the splats (288 bytes per splat with SH
+  degree 3), and for a third one while the builder sorts a source without a tree. The importer checks that first. Without the
+  space it keeps the old format, and says how much is missing. The copies are temporary, and the source file is never changed.
+  Memory stays small, except for a compressed source, which is loaded whole. `paged_v4_rewritten_reason`,
+  `paged_v4_dropped_splats`, `paged_v4_first_dropped_splats` and `paged_v4_repaired_splats` in the import metadata tell what
+  happened.
 - **Cost**, measured on one workstation with SH degree 3 (heap is the Godot allocator's peak above
   its level before the import; disk is the peak next to the imported file, package included):
 
@@ -343,10 +350,19 @@ splatted scans would get holes or vanish.
   a warning on the node. Bake such a transform into the world: select the `GaussianSplatWorld3D`,
   press **Bake Transform Into World...** in the inspector and choose a new `.gsplatworld` file, or
   call `GaussianSplatWorld3D.bake_transform("res://new_file.gsplatworld")`. The original file is
-  kept. The bake holds the whole world in memory. It is refused above
-  `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb`, and above the fixed limit of 1 GiB that the route has
-  for a world built in memory: 750,000 splats without higher-order spherical harmonics passed, 1,000,000 did not. A world with
-  islands is refused as well, because islands are objects of their own and cannot take such a transform.
+  kept.
+    - **With a file**, a world with more than 96 MiB of splats is baked on the disk, whatever its size. The editor does not
+      respond meanwhile, and the drive needs room for about 1 KB per splat of SH degree 3 next to the new file, most of it
+      temporary. Splats that are not finite numbers are left out, with a warning; the limits are those of the import. The new
+      tree is built from scratch, and the package stores exact values, also for a GSQ world.
+    - **Without a file**, the bake holds the whole world in memory. It is refused above
+      `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb`, and above the fixed limit of 1 GiB that the route
+      has for a world built in memory: about 930,000 splats without higher-order spherical harmonics, and fewer than 760,000 of
+      SH degree 3. The same holds with a file for a world with metadata that the build on the disk would drop, that is any key
+      but `regions`, `islands` and `gs_ply_semantics`.
+    - Measured on one workstation: 2,000,000 splats of SH degree 3 (584 MB) took 76 seconds and 200 MB of memory above the
+      start, and gave a file of 717 MB.
+    - A world with islands is refused, because islands are objects of their own and cannot take such a transform.
 - **Shadows:** splats cast shadows into directional, spot and omni lights and receive them. The limits are in
   [Known Public Alpha Limitations](../development/known-public-alpha-limitations.md).
 - **XR and other multiview viewports** are refused: no splats are drawn there.

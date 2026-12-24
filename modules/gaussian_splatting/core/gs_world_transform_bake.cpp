@@ -1,5 +1,9 @@
 #include "gs_world_transform_bake.h"
 
+#include "../io/gaussian_splat_world_io.h"
+#include "../io/gs_atomic_file_writer.h"
+#include "../io/gs_world_rewrite.h"
+#include "../logger/gs_logger.h"
 #include "../renderer/gaussian_gpu_layout.h"
 #include "../renderer/hlod_world_placement.h"
 #include "gaussian_splat_hlod_job.h"
@@ -274,46 +278,88 @@ bool apply(const Map &p_map, Gaussian &r_gaussian, Vector3 *r_sh_high_order, uin
 	return true;
 }
 
-Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Transform3D &p_transform, uint64_t p_ram_budget_bytes, String &r_reason) {
+namespace {
+
+// What neither way of baking takes.
+bool admit(const Ref<GaussianSplatWorld> &p_source, const Transform3D &p_transform, Map &r_map, String &r_reason) {
 	r_reason = String();
-	Map map;
 	if (p_source.is_null() || p_source->get_splat_count() == 0u) {
 		r_reason = "there is no world with splats to bake into";
-		return Ref<GaussianSplatWorld>();
+		return false;
 	}
-	if (!make_map(p_transform, map, r_reason)) {
-		return Ref<GaussianSplatWorld>();
+	if (!make_map(p_transform, r_map, r_reason)) {
+		return false;
 	}
-	Ref<GaussianData> data = p_source->get_gaussian_data();
+	const Ref<GaussianData> data = p_source->get_gaussian_data();
 	if (data.is_valid() && (data->has_modifications() || data->get_animation_state_machine().is_valid())) {
 		r_reason = "the world's splats are animated or edited at runtime";
-		return Ref<GaussianSplatWorld>();
+		return false;
 	}
+	const Variant islands = p_source->get_metadata().get("islands", Variant());
+	if (islands.get_type() == Variant::ARRAY && !Array(islands).is_empty() && !gs_hlod_world_placement::transform_supported(p_transform)) {
+		r_reason = "the world has islands, which are objects of their own and cannot take a non-uniform scale, a shear or a reflection. "
+				   "Apply the transform to the source data instead";
+		return false;
+	}
+	return true;
+}
 
-	{
-		const Variant islands = p_source->get_metadata().get("islands", Variant());
-		if (islands.get_type() == Variant::ARRAY && !Array(islands).is_empty() && !gs_hlod_world_placement::transform_supported(p_transform)) {
-			r_reason = "the world has islands, which are objects of their own and cannot take a non-uniform scale, a shear or a reflection";
-			return Ref<GaussianSplatWorld>();
+// The metadata keys that the out-of-core builder does not forward (io/gs_auto_tree_source.cpp).
+String metadata_lost_on_disk(const Dictionary &p_metadata) {
+	PackedStringArray lost;
+	for (const Variant &key : p_metadata.keys()) {
+		const String name = key;
+		if (name != "regions" && name != "islands" && name != "gs_ply_semantics") {
+			lost.push_back(name);
 		}
 	}
+	return String(", ").join(lost);
+}
 
+// The end of a refusal in memory.
+String build_on_disk_instead(const Ref<GaussianSplatWorld> &p_source) {
+	const String lost = metadata_lost_on_disk(p_source->get_metadata());
+	return lost.is_empty() ? String("give a file path for the baked world: it is then built on the disk, without this limit")
+						   : vformat("take its metadata keys %s out with GaussianSplatWorld.set_metadata() and give a file path for the baked world: it is then built on the disk, "
+									 "without this limit, but these keys would be lost there",
+									 lost);
+}
+
+String over_snapshot_limit(const Ref<GaussianSplatWorld> &p_source) {
+	return vformat("its %d splats do not fit the HLOD route's limit of %d MiB for a world that is built in memory, which no setting raises. "
+				   "Instead, %s",
+			int64_t(p_source->get_splat_count()), int64_t(GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT >> 20), build_on_disk_instead(p_source));
+}
+
+// Whether bake() may start.
+bool fits_in_memory(const Ref<GaussianSplatWorld> &p_source, uint64_t p_ram_budget_bytes, String &r_reason) {
 	// Everything is held in memory. The bake's own reservation (gs_hlod::OfflineJob) is the largest part; beside it live the
 	// splats read here and their copy in the new world.
 	const uint64_t count = p_source->get_splat_count(), high = p_source->get_sh_high_order_count();
 	const uint64_t payload = sizeof(Gaussian) + high * sizeof(Vector3);
 	// The result is a world in memory, and the HLOD route takes one only up to a fixed size: its snapshot holds every splat twice
 	// and room to pack it (GaussianSplatWorld::capture_hlod_runtime_snapshot()). What is certain to exceed that is refused before
-	// the work; the finished world is asked again below. The new tree is taken to be as large as the old one, if there is one.
+	// the work; bake() asks the finished world again. The new tree is taken to be as large as the old one, if there is one.
 	const uint64_t snapshot_limit = GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT;
-	const auto over_snapshot_limit = [&]() {
-		r_reason = vformat("its %d splats do not fit the HLOD route's limit of %d MiB for a world that is built in memory, which no setting raises. "
-						   "Apply the transform to the source data instead",
-				int64_t(count), int64_t(snapshot_limit >> 20));
-		return Ref<GaussianSplatWorld>();
-	};
-	if ((count + p_source->get_hlod_tree().interior_splat_count) * 2u * (payload + MAX(sizeof(PackedGaussian), sizeof(PackedGaussianQuantized))) > snapshot_limit) {
-		return over_snapshot_limit();
+	{
+		// The largest charges of the capture, each rounded up as there (the allocator rounds to powers of two), and one node.
+		const uint64_t interior = p_source->get_hlod_tree().interior_splat_count, total = count + interior;
+		const uint64_t charges[][2] = {
+			{ count, sizeof(Gaussian) }, { count * high, sizeof(Vector3) }, // the world
+			{ total, sizeof(Gaussian) }, { total * high, sizeof(Vector3) }, // the snapshot
+			{ interior, sizeof(Gaussian) }, { interior * high, sizeof(Vector3) },
+			{ total, 2u * MAX(sizeof(PackedGaussian), sizeof(PackedGaussianQuantized)) },
+			{ 1u, sizeof(GaussianSplatHlodRuntimeData::Node) },
+		};
+		uint64_t sum = 0;
+		for (const uint64_t(&charge)[2] : charges) {
+			uint64_t bytes = 0;
+			if (!gs_hlod_runtime::allocation_bytes(charge[0], charge[1], bytes) || bytes > snapshot_limit - sum) {
+				r_reason = over_snapshot_limit(p_source);
+				return false;
+			}
+			sum += bytes;
+		}
 	}
 	gs_hlod::OfflineJob job;
 	job.input = count;
@@ -326,10 +372,166 @@ Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Tran
 		needed = MAX(job.reserved + 2u * count * payload, load_peak + count * payload);
 	}
 	if (needed > p_ram_budget_bytes) {
-		r_reason = vformat("%d splats need up to %d MiB of memory, and rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb allows %d MiB. Raise it for the bake",
-				int64_t(count), int64_t(needed >> 20), int64_t(p_ram_budget_bytes >> 20));
+		r_reason = vformat("%d splats need up to %d MiB of memory, and rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb allows %d MiB. Raise it, or %s",
+				int64_t(count), int64_t(needed >> 20), int64_t(p_ram_budget_bytes >> 20), build_on_disk_instead(p_source));
+		return false;
+	}
+	return true;
+}
+
+#ifdef TESTS_ENABLED
+uint64_t in_memory_payload_bytes = IN_MEMORY_PAYLOAD_BYTES;
+#else
+constexpr uint64_t in_memory_payload_bytes = IN_MEMORY_PAYLOAD_BYTES;
+#endif
+
+} // namespace
+
+bool bakes_in_memory(const Ref<GaussianSplatWorld> &p_source, uint64_t p_ram_budget_bytes) {
+	if (p_source.is_null()) {
+		return true; // bake() refuses it
+	}
+	const uint64_t payload = uint64_t(p_source->get_splat_count()) * (sizeof(Gaussian) + p_source->get_sh_high_order_count() * sizeof(Vector3));
+	String reason;
+	return (payload <= in_memory_payload_bytes || !metadata_lost_on_disk(p_source->get_metadata()).is_empty()) &&
+			fits_in_memory(p_source, p_ram_budget_bytes, reason);
+}
+
+static bool publish(const String &p_finished, const String &p_path, String &r_reason) {
+	if (FileAccess::exists(p_path)) { // it was not there when this began
+		r_reason = vformat("'%s' was written by someone else meanwhile; choose a new file", p_path);
+		return false;
+	}
+	if (_gs_atomic_rename_temp(p_finished, p_path) != OK) {
+		r_reason = vformat("'%s' could not be written", p_path);
+		return false;
+	}
+	return true;
+}
+
+bool save_new_file(const Ref<GaussianSplatWorld> &p_baked, const String &p_path, String &r_reason) {
+	gs_world_rewrite::StagingDir staging;
+	if (staging.create(p_path) != OK) {
+		r_reason = vformat("no temporary directory could be made next to '%s'", p_path);
+		return false;
+	}
+	const String package = staging.path.path_join("w.gsplatworld");
+	if (p_baked->save_hlod_paged(package) != OK) {
+		r_reason = vformat("'%s' could not be written, see the message above", p_path);
+		return false;
+	}
+	return publish(package, p_path, r_reason);
+}
+
+Ref<GaussianSplatWorld> bake_to_file(const Ref<GaussianSplatWorld> &p_source, const Transform3D &p_transform, const String &p_path, String &r_reason, bool *r_try_other_way) {
+	const auto other_way = [&](bool p_may_work) {
+		if (r_try_other_way) {
+			*r_try_other_way = p_may_work;
+		}
+	};
+	other_way(false);
+	const Ref<GaussianSplatWorld> none;
+	Map map;
+	if (!admit(p_source, p_transform, map, r_reason)) {
+		return none;
+	}
+	Dictionary metadata = transformed_metadata(p_source, p_transform);
+	if (p_source->get_gaussian_data().is_valid() && p_source->get_gaussian_data()->has_meta("gs_ply_semantics")) {
+		metadata["gs_ply_semantics"] = p_source->get_gaussian_data()->get_meta("gs_ply_semantics");
+	}
+	if (gs_world_rewrite::has_island_marks(metadata)) {
+		r_reason = "it marks splats as islands, which the bake would cut out into files of their own. Apply the transform to the source data instead";
+		return none;
+	}
+	const String lost = metadata_lost_on_disk(metadata);
+	if (!lost.is_empty()) {
+		r_reason = vformat("the build on the disk would drop its metadata (%s). Take these keys out with GaussianSplatWorld.set_metadata() first", lost);
+		return none;
+	}
+
+	const uint32_t first_count = p_source->get_sh_first_order_count(), high_count = p_source->get_sh_high_order_count();
+	bool rotatable = true;
+	gs_world_rewrite::Options options;
+	options.metadata = metadata;
+	options.transform = [&](Gaussian &r_gaussian, Vector3 *r_sh) {
+		rotatable = apply(map, r_gaussian, r_sh, first_count, high_count);
+		return rotatable;
+	};
+	gs_world_rewrite::StagingDir staging;
+	if (staging.create(p_path) != OK) {
+		r_reason = vformat("no temporary directory could be made next to '%s'", p_path);
+		return none;
+	}
+	const String plain = staging.path.path_join("s.gsplatworld"), package = staging.path.path_join("w.gsplatworld");
+	GS_LOG_INFO_DEFAULT(vformat("The transform is baked into %d splats on the disk. This can take minutes and cannot be cancelled.", int64_t(p_source->get_splat_count())));
+	gs_world_rewrite::Report report;
+	String reason, tree_sha;
+	Error error = gs_world_rewrite::write_plain(p_source, plain, options, report, reason);
+	if (!rotatable) {
+		r_reason = vformat("its splats have an incomplete spherical harmonics band (%d + %d terms), which cannot be rotated", int64_t(first_count), int64_t(high_count));
+		return none;
+	}
+	if (error != OK) {
+		r_reason = vformat("its splats could not be written to a temporary file (%s)", reason);
+		other_way(error == ERR_FILE_CANT_WRITE); // no room. Not a source that changed: the bake in memory would not notice.
+		return none;
+	}
+	const uint64_t splat_bytes = sizeof(Gaussian) + uint64_t(high_count) * sizeof(Vector3);
+	error = gs_world_rewrite::build_package(plain, package, false, String("godotgs world transform bake").sha256_text(),
+			gs_world_rewrite::build_limits(p_source->get_splat_count(), splat_bytes), tree_sha, reason);
+	if (error != OK) {
+		r_reason = vformat("its HLOD tree could not be built (error %d, %s)", int(error), reason);
+		other_way(true);
+		return none;
+	}
+	ResourceFormatLoaderGaussianSplatWorld loader;
+	Ref<GaussianSplatWorld> world = loader.load(package, "", &error);
+	Ref<GaussianSplatHlodRuntimeData> snapshot;
+	if (error != OK || world.is_null() || world->capture_hlod_runtime_snapshot(snapshot, reason) != OK) {
+		r_reason = vformat("the HLOD route does not take the result (%s)", reason);
+		return none;
+	}
+	snapshot.unref();
+	world.unref();
+	if (!publish(package, p_path, r_reason)) {
+		return none;
+	}
+	if (report.repaired > 0u) {
+		WARN_PRINT(vformat("%d splats have a normal, area or brush value that is not a finite number. '%s' has zero there, as the renderer takes it.", report.repaired, p_path));
+	}
+	if (report.dropped > 0u) {
+		WARN_PRINT(vformat("%d of the %d splats are not finite numbers (index %s). They draw nothing and are left out of '%s'.", report.dropped, report.splats,
+				report.dropped_text(), p_path));
+	}
+	world = loader.load(p_path, "", &error);
+	if (world.is_null()) {
+		r_reason = vformat("'%s' was written but does not load (error %d)", p_path, int(error));
+	}
+	return world;
+}
+
+#ifdef TESTS_ENABLED
+void set_in_memory_payload_bytes_for_test(int64_t p_bytes) {
+	in_memory_payload_bytes = p_bytes < 0 ? IN_MEMORY_PAYLOAD_BYTES : uint64_t(p_bytes);
+}
+#endif
+
+Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Transform3D &p_transform, uint64_t p_ram_budget_bytes, String &r_reason, bool *r_try_other_way) {
+	const auto other_way = [&](bool p_may_work) {
+		if (r_try_other_way) {
+			*r_try_other_way = p_may_work;
+		}
+	};
+	other_way(false);
+	Map map;
+	if (!admit(p_source, p_transform, map, r_reason)) {
 		return Ref<GaussianSplatWorld>();
 	}
+	if (!fits_in_memory(p_source, p_ram_budget_bytes, r_reason)) {
+		other_way(true);
+		return Ref<GaussianSplatWorld>();
+	}
+	Ref<GaussianData> data = p_source->get_gaussian_data();
 
 	if (data.is_null()) {
 		// A private copy shares the file source; loading its payload leaves p_source paged or streamed.
@@ -399,13 +601,16 @@ Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Tran
 	const Error error = world->bake_hlod();
 	if (error != OK || !world->has_hlod_tree()) {
 		r_reason = vformat("its HLOD tree could not be built (error %d, see the message above)", int(error));
+		other_way(true);
 		return Ref<GaussianSplatWorld>();
 	}
 	Ref<GaussianSplatHlodRuntimeData> snapshot;
 	String snapshot_reason;
 	if (world->capture_hlod_runtime_snapshot(snapshot, snapshot_reason) != OK) {
 		if (snapshot_reason == "hlod_cpu_admission_limit" || snapshot_reason == "hlod_cpu_chunk_limit") {
-			return over_snapshot_limit();
+			r_reason = over_snapshot_limit(p_source);
+			other_way(true);
+			return Ref<GaussianSplatWorld>();
 		}
 		r_reason = vformat("the HLOD route does not take the result (%s)", snapshot_reason);
 		return Ref<GaussianSplatWorld>();

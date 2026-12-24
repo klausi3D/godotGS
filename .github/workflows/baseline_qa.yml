@@ -796,6 +796,7 @@ jobs:
     # earlier lane failed: they used to be separate jobs, and one red lane must not
     # hide the verdict of another.
     - name: Run GPU sorting construction check (no sort-order coverage)
+      id: sorting
       # NOT a sort-correctness gate. tests/ci/test_gpu_sorting_ci.gd only
       # exercises the GDScript-visible surface of the sorting subsystem,
       # which is construction (RadixSort.new() + get_algorithm_name()) -
@@ -821,6 +822,7 @@ jobs:
         python tests/ci/run_baseline_qa.py --categories sorting,renderer --godot "$GODOT_BINARY"
 
     - name: Run QA scene suite (blocking visual/SSIM gate)
+      id: qa_scenes
       # THE reason this step exists on a GPU job: the QA scene suite renders and
       # reads back viewports. Under --headless there is no RenderingDevice, every
       # capture returns null, and run_baseline_qa.py launders the failing run into
@@ -855,8 +857,10 @@ jobs:
         python tests/ci/run_baseline_qa.py --categories qa --qa-require-capture --require-qa-baseline --godot "$GODOT_BINARY"
 
     - name: Upload GPU test artifacts
+      id: upload_gpu_results
       if: always()
       uses: actions/upload-artifact@v4
+      timeout-minutes: 3
       with:
         name: baseline-qa-gpu-results
         path: |
@@ -898,8 +902,10 @@ jobs:
           --report tests/ci/gpu_harness_report.json
 
     - name: Upload visual diff artifacts (compare mode)
+      id: upload_visual_diffs
       if: always() && needs.changes.outputs.run_harness == 'true' && steps.baseline_mode.outputs.mode == 'compare'
       uses: actions/upload-artifact@v4
+      timeout-minutes: 3
       with:
         name: gpu-harness-visual-diffs
         path: |
@@ -910,8 +916,10 @@ jobs:
         retention-days: 30
 
     - name: Upload regenerated baselines (update mode)
+      id: upload_recaptured_baselines
       if: always() && needs.changes.outputs.run_harness == 'true' && steps.baseline_mode.outputs.mode == 'update'
       uses: actions/upload-artifact@v4
+      timeout-minutes: 3
       with:
         name: gpu-harness-recaptured-baselines
         path: |
@@ -981,7 +989,7 @@ jobs:
           --reason "${{ steps.baseline_mode.outputs.reason }}"
 
     - name: Report skipped GPU harness
-      if: needs.changes.outputs.run_harness != 'true'
+      if: ${{ !cancelled() && needs.changes.outputs.run_harness != 'true' }}
       run: |
         {
           echo "## GPU Harness + Visual Gate"
@@ -996,6 +1004,7 @@ jobs:
     # later runs on every PR by default, and the step fails if either slow
     # scenario disappears from the profile (the skip list would then be stale).
     - name: Run streaming GPU runtime gate (canonical blocking profile, gpu-vulkan)
+      id: streaming
       if: ${{ !cancelled() && steps.godot_binary.outcome == 'success' }}
       env:
         RUN_STREAMING_HEAVY: ${{ needs.changes.outputs.run_streaming_heavy }}
@@ -1033,8 +1042,10 @@ jobs:
           "${selection[@]}"
 
     - name: Upload streaming runtime validation report
+      id: upload_streaming_report
       if: ${{ always() && steps.godot_binary.outcome == 'success' }}
       uses: actions/upload-artifact@v4
+      timeout-minutes: 3
       with:
         name: runtime-validation-report
         # if-no-files-found stays fail-loud: a soak that reads a silently
@@ -1132,8 +1143,10 @@ jobs:
         }
 
     - name: Upload evidence artifact
+      id: upload_evidence
       if: ${{ always() && needs.changes.outputs.run_evidence == 'true' && steps.evidence.outputs.dir != '' }}
       uses: actions/upload-artifact@v4
+      timeout-minutes: 3
       with:
         name: windows-gpu-production-evidence
         path: ${{ steps.evidence.outputs.dir }}
@@ -1148,8 +1161,11 @@ jobs:
     # `inputs.enforce_gpu_readiness != false` would silently skip every PR.
     # tests/ci/test_production_readiness_enforcement.py evaluates this
     # condition per event and fails if any non-dispatch event can skip it.
+    # `!cancelled()`: without a status function a failed artifact upload above
+    # skipped the enforcement (run 51308356638).
     - name: Enforce readiness booleans
-      if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.enforce_gpu_readiness == false || inputs.enforce_gpu_readiness == 'false')) && needs.changes.outputs.run_evidence == 'true' && steps.evidence.outcome == 'success' && steps.evidence.outputs.dir != '' }}
+      id: readiness
+      if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && (inputs.enforce_gpu_readiness == false || inputs.enforce_gpu_readiness == 'false')) && needs.changes.outputs.run_evidence == 'true' && steps.evidence.outcome == 'success' && steps.evidence.outputs.dir != '' }}
       shell: pwsh
       run: |
         $summaryPath = Join-Path "${{ steps.evidence.outputs.dir }}" "summary.json"
@@ -1194,6 +1210,14 @@ jobs:
         if ($missing.Count -gt 0) {
           throw ("Production readiness checks failed: " + ($missing -join ", "))
         }
+
+    # A failed upload fails its own step, so the job is red, but only after every
+    # check has run. This says in words that it was the upload and not a test.
+    - name: Name failed artifact uploads
+      if: always()
+      env:
+        STEPS_JSON: ${{ toJSON(steps) }}
+      run: python3 tests/ci/ci_reports.py upload-summary --checks sorting,qa_scenes,harness,streaming,evidence,readiness
 
     # #875 -- must run even when the job failed: a timing failure above is
     # exactly the result whose attribution this decides. Exits 75 (not 1) when

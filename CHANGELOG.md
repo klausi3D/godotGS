@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   uniform scale only. With a non-uniform scale, a shear or a reflection, a world ignored the transform while it was alone and
   disappeared next to a splat object. The node now warns, and **Bake Transform Into World...** in its inspector writes a new
   world file with the transform applied to every splat. From a script: `GaussianSplatWorld3D.bake_transform()` and
-  `create_transformed_world()`. The bake holds the whole world in memory.
+  `create_transformed_world()`. With a path for the new file, large worlds are baked on the disk and may have any size.
 - **Quantized worlds that mix colour encodings stay on the HLOD route.** They were moved off it and disappeared next to splat
   objects.
 - One startup warning lists the removed `rendering/gaussian_splatting/*` settings that a project still sets. They were ignored silently before.
@@ -71,7 +71,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A source that cannot become a package is imported in the old format, as version 7 did, with a warning that names the file,
     the reason and what to do: GSQ worlds with world metadata that the builder does not forward
     (`paged_v4_metadata_not_carried`), sources that mark splats as islands (`paged_v4_islands_unsupported`), instanced HLOD
-    trees, sources with non-finite splats, and in-memory sources over the snapshot limit. That is the default, `Automatic`.
+    trees, and uncompressed worlds with such metadata that are over the snapshot limit. That is the default, `Automatic`.
     With `Paged V4 Package` such an import fails instead. A world in the old format draws only while no splat object is visible.
   - An import that fails, for example because the disk is full, leaves a world that does not load, as any failed import in
     Godot does. Remove the cause, select the file and press Reimport in the Import dock. `Streamable Copy` needs much less
@@ -79,11 +79,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A paged world that the HLOD route cannot take is loaded into memory whole, where version 7 streamed it. Over
     `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb` (2 GiB, about 1.86 million splats of SH degree 3)
     it draws nothing, and the node says so in the scene tree and in the log. The two cases are a node with a non-uniform scale,
-    a shear or a reflection, and `lod/hlod_runtime_cut_enabled = false`. The way out is `Streamable Copy` for that world.
+    a shear or a reflection, and `lod/hlod_runtime_cut_enabled = false`. For the first, bake the transform into the world. For
+    the second, the way out is `Streamable Copy` for that world.
   - Plain v3 sources, uncompressed or GSQ, are built out of core with bounded memory, so the 1 GiB snapshot limit does not
     apply to them. Uncompressed ones of up to 96 MiB of splats are built in memory, which is faster and writes the same bytes.
     Sources with a tree, compressed ones, version 1 and uncompressed worlds with world metadata that the out-of-core builder
-    does not forward are built in memory, up to that limit, and large ones one at a time.
+    does not forward are built in memory, up to that limit, and large ones one at a time. Over the limit, a source with a tree,
+    a compressed one or one of an old version is first written again as a temporary plain file and then built out of core.
+  - Splats that are not finite numbers are left out of the package, with a warning that has their number and the first indices.
+    More than one in 1000 (and more than 16), or more than 1024 in a row, mean a damaged file: `Automatic` keeps it in the old
+    format, with a warning, and `Paged V4 Package` fails. Splats of which only the normal, area or a brush value is not finite
+    stay, with zero there.
   - A GSQ source is stored exactly, in a package 5 to 8 times as large, if that is estimated at 1 GiB or less (about 2.8
     million splats of SH degree 3) or if it has finer parameters than the GSQ default. A larger one stays in the old format bit
     for bit, with a warning, because packing GSQ again changes colours visibly; docs/features/large-worlds.md has the

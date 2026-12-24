@@ -10,6 +10,7 @@ silence, because an absent report is not an empty one.
     ci_reports.py gpu-harness-summary --mode M --reason R
     ci_reports.py runtime-report-summary [--report PATH]
     ci_reports.py provenance --out PATH --baseline-mode M --baseline-reason R --event E
+    STEPS_JSON='<toJSON(steps)>' ci_reports.py upload-summary --checks ID,ID
 
 Output goes to ``$GITHUB_STEP_SUMMARY`` when set, otherwise to stdout.
 """
@@ -176,6 +177,36 @@ def runtime_report_summary(args: argparse.Namespace) -> int:
     return 0
 
 
+def upload_summary(args: argparse.Namespace) -> int:
+    """Say which artifact uploads failed, apart from what the job's checks did.
+
+    Reads the workflow's `steps` context. Upload steps are the ones whose id starts with
+    `upload_`. The failed upload step itself keeps the job red; this only names it.
+    """
+    try:
+        steps = json.loads(os.environ.get("STEPS_JSON", ""))
+        outcomes = {name: str(step["outcome"]) for name, step in steps.items()}
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        print(f"::warning::upload-summary: could not read STEPS_JSON ({exc!r}); no statement about uploads.")
+        return 0
+    failed = sorted(name for name, outcome in outcomes.items()
+                    if name.startswith("upload_") and outcome not in ("success", "skipped"))
+    if not failed:
+        print("No artifact upload failed.")
+        return 0
+    checks: Dict[str, List[str]] = {"passed": [], "failed": [], "not run": []}
+    for name in args.checks.split(","):
+        outcome = outcomes.get(name, "skipped")
+        checks["passed" if outcome == "success" else "not run" if outcome == "skipped" else "failed"].append(name)
+    states = "; ".join(f"{state}: {', '.join(names) or 'none'}" for state, names in checks.items())
+    print(f"::error title=Artifact upload failed::Upload failed: {', '.join(failed)}. "
+          f"This is not a test result. Checks of this job - {states}.")
+    _emit(["## Artifact upload failed", "", f"- Failed uploads: {', '.join(failed)}",
+           f"- Checks of this job - {states}",
+           "- The job is red because an artifact is missing, whatever the checks say."])
+    return 0
+
+
 def _run_text(command: List[str]) -> str:
     try:
         completed = subprocess.run(command, capture_output=True, text=True, timeout=60)
@@ -237,6 +268,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("runtime-report-summary")
     p.add_argument("--report", default="tests/runtime/runtime_validation_report.json")
     p.set_defaults(func=runtime_report_summary)
+
+    p = sub.add_parser("upload-summary")
+    p.add_argument("--checks", required=True, help="Comma-separated step ids of the job's checks.")
+    p.set_defaults(func=upload_summary)
 
     p = sub.add_parser("provenance")
     p.add_argument("--out", required=True)
