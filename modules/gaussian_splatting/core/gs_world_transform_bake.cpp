@@ -397,7 +397,39 @@ bool bakes_in_memory(const Ref<GaussianSplatWorld> &p_source, uint64_t p_ram_bud
 			fits_in_memory(p_source, p_ram_budget_bytes, reason);
 }
 
-Ref<GaussianSplatWorld> bake_to_file(const Ref<GaussianSplatWorld> &p_source, const Transform3D &p_transform, const String &p_path, String &r_reason) {
+static bool publish(const String &p_finished, const String &p_path, String &r_reason) {
+	if (FileAccess::exists(p_path)) { // it was not there when this began
+		r_reason = vformat("'%s' was written by someone else meanwhile; choose a new file", p_path);
+		return false;
+	}
+	if (_gs_atomic_rename_temp(p_finished, p_path) != OK) {
+		r_reason = vformat("'%s' could not be written", p_path);
+		return false;
+	}
+	return true;
+}
+
+bool save_new_file(const Ref<GaussianSplatWorld> &p_baked, const String &p_path, String &r_reason) {
+	gs_world_rewrite::StagingDir staging;
+	if (staging.create(p_path) != OK) {
+		r_reason = vformat("no temporary directory could be made next to '%s'", p_path);
+		return false;
+	}
+	const String package = staging.path.path_join("w.gsplatworld");
+	if (p_baked->save_hlod_paged(package) != OK) {
+		r_reason = vformat("'%s' could not be written, see the message above", p_path);
+		return false;
+	}
+	return publish(package, p_path, r_reason);
+}
+
+Ref<GaussianSplatWorld> bake_to_file(const Ref<GaussianSplatWorld> &p_source, const Transform3D &p_transform, const String &p_path, String &r_reason, bool *r_try_other_way) {
+	const auto other_way = [&](bool p_may_work) {
+		if (r_try_other_way) {
+			*r_try_other_way = p_may_work;
+		}
+	};
+	other_way(false);
 	const Ref<GaussianSplatWorld> none;
 	Map map;
 	if (!admit(p_source, p_transform, map, r_reason)) {
@@ -441,6 +473,7 @@ Ref<GaussianSplatWorld> bake_to_file(const Ref<GaussianSplatWorld> &p_source, co
 	}
 	if (error != OK) {
 		r_reason = vformat("its splats could not be written to a temporary file (%s)", reason);
+		other_way(error == ERR_FILE_CANT_WRITE); // no room. Not a source that changed: the bake in memory would not notice.
 		return none;
 	}
 	const uint64_t splat_bytes = sizeof(Gaussian) + uint64_t(high_count) * sizeof(Vector3);
@@ -448,6 +481,7 @@ Ref<GaussianSplatWorld> bake_to_file(const Ref<GaussianSplatWorld> &p_source, co
 			gs_world_rewrite::build_limits(p_source->get_splat_count(), splat_bytes), tree_sha, reason);
 	if (error != OK) {
 		r_reason = vformat("its HLOD tree could not be built (error %d, %s)", int(error), reason);
+		other_way(true);
 		return none;
 	}
 	ResourceFormatLoaderGaussianSplatWorld loader;
@@ -459,12 +493,7 @@ Ref<GaussianSplatWorld> bake_to_file(const Ref<GaussianSplatWorld> &p_source, co
 	}
 	snapshot.unref();
 	world.unref();
-	if (FileAccess::exists(p_path)) { // it was not there when this began
-		r_reason = vformat("'%s' was written by someone else meanwhile; choose a new file", p_path);
-		return none;
-	}
-	if (_gs_atomic_rename_temp(package, p_path) != OK) {
-		r_reason = vformat("'%s' could not be written", p_path);
+	if (!publish(package, p_path, r_reason)) {
 		return none;
 	}
 	if (report.repaired > 0u) {
@@ -487,9 +516,19 @@ void set_in_memory_payload_bytes_for_test(int64_t p_bytes) {
 }
 #endif
 
-Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Transform3D &p_transform, uint64_t p_ram_budget_bytes, String &r_reason) {
+Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Transform3D &p_transform, uint64_t p_ram_budget_bytes, String &r_reason, bool *r_try_other_way) {
+	const auto other_way = [&](bool p_may_work) {
+		if (r_try_other_way) {
+			*r_try_other_way = p_may_work;
+		}
+	};
+	other_way(false);
 	Map map;
-	if (!admit(p_source, p_transform, map, r_reason) || !fits_in_memory(p_source, p_ram_budget_bytes, r_reason)) {
+	if (!admit(p_source, p_transform, map, r_reason)) {
+		return Ref<GaussianSplatWorld>();
+	}
+	if (!fits_in_memory(p_source, p_ram_budget_bytes, r_reason)) {
+		other_way(true);
 		return Ref<GaussianSplatWorld>();
 	}
 	Ref<GaussianData> data = p_source->get_gaussian_data();
@@ -562,6 +601,7 @@ Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Tran
 	const Error error = world->bake_hlod();
 	if (error != OK || !world->has_hlod_tree()) {
 		r_reason = vformat("its HLOD tree could not be built (error %d, see the message above)", int(error));
+		other_way(true);
 		return Ref<GaussianSplatWorld>();
 	}
 	Ref<GaussianSplatHlodRuntimeData> snapshot;
@@ -569,6 +609,7 @@ Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Tran
 	if (world->capture_hlod_runtime_snapshot(snapshot, snapshot_reason) != OK) {
 		if (snapshot_reason == "hlod_cpu_admission_limit" || snapshot_reason == "hlod_cpu_chunk_limit") {
 			r_reason = over_snapshot_limit(p_source);
+			other_way(true);
 			return Ref<GaussianSplatWorld>();
 		}
 		r_reason = vformat("the HLOD route does not take the result (%s)", snapshot_reason);

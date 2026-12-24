@@ -828,25 +828,24 @@ Ref<GaussianSplatWorld> GaussianSplatWorld3D::create_transformed_world(const Ref
     const uint64_t budget = gs::settings::get_hlod_paged_materialize_ram_budget_bytes(ProjectSettings::get_singleton());
     const bool memory_first = p_path.is_empty() || gs_world_transform_bake::bakes_in_memory(p_world, budget);
     // With a file there are two ways, and one may work where the other does not: in memory no splat may be non-finite, and the
-    // disk may lack the room for the temporary files. If both fail, the first reason counts.
-    for (int way = 0; way < (p_path.is_empty() ? 1 : 2) && baked.is_null(); ++way) {
-        String why;
-        if ((way == 0) == memory_first) {
-            baked = gs_world_transform_bake::bake(p_world, p_transform, budget, why);
-            if (baked.is_valid() && !p_path.is_empty()) {
-                if (FileAccess::exists(p_path)) {
-                    return refuse(vformat("'%s' was written by someone else meanwhile; choose a new file", p_path));
-                }
-                if (baked->save_hlod_paged(p_path) != OK) {
-                    return refuse(vformat("'%s' could not be written, see the message above", p_path));
-                }
-            }
-        } else {
-            baked = gs_world_transform_bake::bake_to_file(p_world, p_transform, p_path, why);
+    // disk may lack the room for the temporary files.
+    bool try_other_way = false;
+    const auto bake = [&](bool p_in_memory, String &r_reason) {
+        if (!p_in_memory) {
+            return gs_world_transform_bake::bake_to_file(p_world, p_transform, p_path, r_reason, &try_other_way);
         }
-        if (way == 0) {
-            reason = why;
-        }
+        const Ref<GaussianSplatWorld> world_in_memory = gs_world_transform_bake::bake(p_world, p_transform, budget, r_reason, &try_other_way);
+        return world_in_memory.is_null() || p_path.is_empty() || gs_world_transform_bake::save_new_file(world_in_memory, p_path, r_reason)
+                ? world_in_memory
+                : Ref<GaussianSplatWorld>();
+    };
+    baked = bake(memory_first, reason);
+    if (baked.is_null() && try_other_way && !p_path.is_empty()) {
+        print_line(vformat("[GaussianSplatWorld3D] The transform could not be baked %s: %s. Trying it %s, which takes its own time.",
+                memory_first ? "in memory" : "on the disk", reason, memory_first ? "on the disk" : "in memory"));
+        String other_reason;
+        baked = bake(!memory_first, other_reason);
+        reason = vformat("%s: %s; %s: %s", memory_first ? "in memory" : "on the disk", reason, memory_first ? "on the disk" : "in memory", other_reason);
     }
     if (baked.is_null()) {
         return refuse(reason);

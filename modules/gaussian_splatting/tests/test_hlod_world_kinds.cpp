@@ -9,6 +9,7 @@ extern "C" int test_hlod_world_kinds_cpp_force_link() { return 0; }
 #include "../core/gaussian_splat_world.h"
 #include "../core/gs_project_settings.h"
 #include "../core/gs_world_transform_bake.h"
+#include "../io/gaussian_splat_world_format.h"
 #include "../io/gaussian_splat_world_io.h"
 #include "../io/gs_world_rewrite.h"
 #include "../lod/hlod_edit.h"
@@ -582,10 +583,12 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: a world too large for the H
 
 // Warnings printed while it lives.
 struct CapturedWarnings : public ErrorHandlerList {
-	String text;
+	String text, errors;
 	static void capture(void *p_userdata, const char *, const char *, int, const char *p_error, const char *p_message, bool, ErrorHandlerType p_type) {
 		if (p_type == ERR_HANDLER_WARNING) {
 			static_cast<CapturedWarnings *>(p_userdata)->text += String::utf8(p_error ? p_error : "") + String::utf8(p_message ? p_message : "") + "\n";
+		} else {
+			static_cast<CapturedWarnings *>(p_userdata)->errors += String::utf8(p_error ? p_error : "") + String::utf8(p_message ? p_message : "") + "\n";
 		}
 	}
 	CapturedWarnings() {
@@ -689,7 +692,8 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: on the disk every kind of w
 	}
 }
 
-// A world that was streamed and then loaded into memory keeps its file source beside the splats, which may be edited.
+// A world that was streamed and then loaded into memory keeps its file source beside the splats, which may be edited. A paged one
+// drops its source when it is loaded, so its half of this case holds that and would not see the bake prefer a file.
 TEST_CASE("[GaussianSplatting][HLOD] transform bake: on the disk it takes the edited splats of a loaded world, not those of its file") {
 	const BakeOnDisk on_disk;
 	RandomPCG rng(7u);
@@ -723,13 +727,20 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: on the disk it takes the ed
 
 struct AppearsMeanwhile {
 	static inline String path;
+	static void change_splat() {
+		const Ref<FileAccess> file = FileAccess::open(path, FileAccess::READ_WRITE);
+		if (file.is_valid()) {
+			file->seek(gs_world_format::kPrefixBytes + 4096 + 12);
+			file->store_float(0.123f);
+		}
+	}
 	static void write() {
 		const Ref<FileAccess> file = FileAccess::open(path, FileAccess::WRITE);
 		if (file.is_valid()) { file->store_string("someone else's"); }
 	}
-	explicit AppearsMeanwhile(const String &p_path) {
+	explicit AppearsMeanwhile(const String &p_path, void (*p_hook)() = &AppearsMeanwhile::write) {
 		path = p_path;
-		gs_world_rewrite::set_scan_done_hook_for_test(&AppearsMeanwhile::write);
+		gs_world_rewrite::set_scan_done_hook_for_test(p_hook);
 	}
 	~AppearsMeanwhile() { gs_world_rewrite::set_scan_done_hook_for_test(nullptr); }
 };
@@ -774,7 +785,41 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: a world that gets a file is
 		CHECK(FileAccess::get_file_as_string(output.path) == "someone else's");
 		CHECK_FALSE(DirAccess::dir_exists_absolute(gs_world_rewrite::StagingDir::path_for(output.path)));
 	}
-	SUBCASE("neither way: the reason names the metadata that the disk would lose") {
+	SUBCASE("the file appears before the world from memory is written there") {
+		const TempFile output("appears_memory");
+		AppearsMeanwhile::path = output.path;
+		AppearsMeanwhile::write();
+		String reason;
+		const Ref<GaussianSplatWorld> baked = gs_world_transform_bake::bake(world, stretch, uint64_t(1) << 31, reason);
+		KIND_NEED(baked.is_valid());
+		CHECK_FALSE(gs_world_transform_bake::save_new_file(baked, output.path, reason));
+		CHECK_MESSAGE(reason.contains("someone else"), reason);
+		CHECK(FileAccess::get_file_as_string(output.path) == "someone else's");
+		CHECK_FALSE(DirAccess::dir_exists_absolute(gs_world_rewrite::StagingDir::path_for(output.path)));
+	}
+	// In memory the file would be read once, and nobody would notice that it holds two states.
+	SUBCASE("a source that changes while it is baked on the disk is not baked in memory instead") {
+		const BakeOnDisk on_disk;
+		const TempFile file("changes"), output("changes_out");
+		const Ref<GaussianSplatWorld> streamed = world_of(data_of(splats, HIGH_3), Kind::STREAMED, file.path);
+		KIND_NEED(streamed.is_valid());
+		const AppearsMeanwhile change(file.path, &AppearsMeanwhile::change_splat);
+		const CapturedWarnings heard;
+		CHECK(GaussianSplatWorld3D::create_transformed_world(streamed, stretch, output.path).is_null());
+		CHECK_MESSAGE((heard.errors.contains("paged_v4_source_changed") && !heard.errors.contains("in memory:")), heard.errors);
+		CHECK_FALSE(FileAccess::exists(output.path));
+	}
+	SUBCASE("both ways fail, and the error has both reasons") {
+		splats[7].g.scale.x = Math::NaN;
+		Dictionary metadata;
+		metadata["note"] = "kept";
+		const TempFile output("both");
+		const CapturedWarnings heard;
+		CHECK(GaussianSplatWorld3D::create_transformed_world(world_of(data_of(splats, HIGH_3), Kind::RESIDENT, String(), metadata), stretch, output.path).is_null());
+		CHECK_MESSAGE((heard.errors.contains("in memory: its HLOD tree could not be built") && heard.errors.contains("on the disk: the build on the disk would drop its metadata (note)")), heard.errors);
+		CHECK_FALSE(FileAccess::exists(output.path));
+	}
+	SUBCASE("the refusal in memory names the metadata that the disk would lose") {
 		Dictionary metadata;
 		metadata["note"] = "kept";
 		String reason;

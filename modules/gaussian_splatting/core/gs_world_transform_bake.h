@@ -47,7 +47,10 @@ bool apply(const Map &p_map, Gaussian &r_gaussian, Vector3 *r_sh_high_order, uin
 // with the reason for the user in r_reason. Two limits: the whole payload is held in memory, at most p_ram_budget_bytes; and the
 // result has to pass the route's fixed limit for a world in memory (GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT).
 // Without these limits, see bake_to_file().
-Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Transform3D &p_transform, uint64_t p_ram_budget_bytes, String &r_reason);
+// r_try_other_way, here and below: set when it failed for a cause of its own, so the other way may work.
+Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Transform3D &p_transform, uint64_t p_ram_budget_bytes, String &r_reason, bool *r_try_other_way = nullptr);
+// Writes the result of bake() to p_path as a V4 package, through a temporary file next to it. Never over a file that is there.
+bool save_new_file(const Ref<GaussianSplatWorld> &p_baked, const String &p_path, String &r_reason);
 
 // The same on the disk, for a world of any size: the splats are read and transformed block by block and written to a temporary
 // plain world, and the out-of-core builder makes a V4 package from that at p_path, which must not exist. Returns the world loaded
@@ -55,7 +58,7 @@ Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Tran
 // source. Peak memory: one block and the builder's reservation (gs_world_rewrite::MAX_RAM_BYTES at most). The temporary files need
 // disk space for a second copy of the splats next to the result. Takes about 40 seconds per million splats of SH degree 3. Refuses metadata
 // that the builder would drop, and worlds whose splats are marked as islands.
-Ref<GaussianSplatWorld> bake_to_file(const Ref<GaussianSplatWorld> &p_source, const Transform3D &p_transform, const String &p_path, String &r_reason);
+Ref<GaussianSplatWorld> bake_to_file(const Ref<GaussianSplatWorld> &p_source, const Transform3D &p_transform, const String &p_path, String &r_reason, bool *r_try_other_way = nullptr);
 
 // Whether a world that gets a file is baked in memory first: a small one, because that is much faster, and one whose metadata only
 // that way keeps. Both only where it fits.
