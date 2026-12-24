@@ -25,6 +25,7 @@ sys.path.insert(0, str(HERE / "flythrough"))
 import dispatch_lane as dispatch
 import world_cache as cache
 import shared_layers_t0 as shared_layers
+import gs_combined_1_gpu_state as gpu_state
 import gs_game_1_verdict as verdict
 
 WORLD = "world.gsplatworld"
@@ -142,10 +143,19 @@ def prepare_world(binary, cache_root, out, prime, leases):
         return directory / "tree" / WORLD, json.loads((directory / "bake.json").read_text(encoding="utf-8")), complete
 
 
+def timed_clocks(run, raw):
+    """The GPU clocks during this arm's timed frames, for a note in the report. No row reads them."""
+    try:
+        return {"mhz": gpu_state.clocks_between(json.loads((run / "gpu_state.json").read_text(encoding="utf-8")), *raw["timed_unix"])}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return {"mhz": [], "reason": f"{type(exc).__name__}: {exc}"}
+
+
 def run_arm(binary, project, plan, output, name):
     run = output / "runs" / name
     run.mkdir(parents=True, exist_ok=True)
     (run / "raw.json").unlink(missing_ok=True)
+    (run / "gpu_state.json").unlink(missing_ok=True)
     save(run / "plan.json", plan | {"output": str(run / "raw.json"), "run": name})
     # External device measurement covers the run, on the contention-checked GPU.
     external = []
@@ -166,10 +176,11 @@ def run_arm(binary, project, plan, output, name):
     sampler = threading.Thread(target=sample_vram, daemon=True)
     sampler.start()
     try:
-        rc = dispatch._run_logged([str(binary), "--path", str(project), "--rendering-method", "forward_plus",
-                                   "--rendering-driver", "vulkan", "--script", str(HERE / "gs_game_1_harness.gd"),
-                                   "--", "--plan", str(run / "plan.json")],
-                                  run / "godot.log", subprocess.run, 1200)
+        with gpu_state.Recorder(run / "gpu_state.json"):
+            rc = dispatch._run_logged([str(binary), "--path", str(project), "--rendering-method", "forward_plus",
+                                       "--rendering-driver", "vulkan", "--script", str(HERE / "gs_game_1_harness.gd"),
+                                       "--", "--plan", str(run / "plan.json")],
+                                      run / "godot.log", subprocess.run, 1200)
     finally:
         stop.set()
         sampler.join(timeout=12)
@@ -183,6 +194,7 @@ def run_arm(binary, project, plan, output, name):
         raw["rows"] = {}
         raw["frames"] = []
         raw["rejection"] = error
+    raw["gpu_clock"] = timed_clocks(run, raw)
     raw["external_vram_samples"] = external
     if external and "M1" in raw.get("rows", {}):
         raw["rows"]["M1"]["external_vram_bytes"] = max(s["bytes"] for s in external)

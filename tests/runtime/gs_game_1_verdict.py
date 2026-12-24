@@ -14,8 +14,12 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import sys
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import gs_combined_1_gpu_state as gpu_state
+
 O6_LABEL = "APPROXIMATION: RTX 3080 with an 8 GB ledger cap; not the mid-range result"
 O1_STATE = "NOT EVALUATED: no triaged tolerance contract (Refs #1520)"
 MEASURED = "MEASURED (no ADR threshold)"
@@ -668,6 +672,21 @@ def verdict(record, expectations=None):
     return result
 
 
+def clock_notes(record):
+    """P1 and P2 with the GPU clock of their timed frames (#1835). For the reader; no state or limit uses it.
+
+    P2 compares runs with each other, so there the clock must hold across all of them."""
+    arms = {"subject": record.get("subject"), "dynamics-off": record.get("dynamics_off"), **(record.get("p2_repeats") or {})}
+    clocks = {name: list(((arms.get(name) or {}).get("gpu_clock") or {}).get("mhz") or []) for name, _ in P2_RUNS}
+    notes = [gpu_state.clock_text("P1", clocks["subject"])]
+    unknown = [name for name, mhz in clocks.items() if len(mhz) < 2]
+    if unknown:
+        return notes + [f"P2, **clock not known** in {', '.join(unknown)}: fewer than 2 clock samples within the timed frames."]
+    each = "; ".join(f"{name} {min(mhz):g} to {max(mhz):g}" for name, mhz in clocks.items())
+    advice = "P2 compares these runs with each other, so a person has to judge its value; the row keeps its state."
+    return notes + [gpu_state.clock_text("P2", [v for mhz in clocks.values() for v in mhz], advice) + f" By run: {each}."]
+
+
 def markdown(result):
     lines = ["# GS-GAME-1 — report-only", "", f"Hardware: {result['hardware']}",
              O6_LABEL, "", "This lane does not establish game alpha.",
@@ -692,6 +711,8 @@ def markdown(result):
             lines.append(f"**P2 ONE RUN STANDS OUT:** {run['run']} differs from the nearer of its two sister runs by "
                          f"{run['versus_nearest_sister_run_ms']:+.3f} ms; the mean dilutes a cost that occurs in one run only. "
                          "Informational, not part of the state.")
+    for note in result.get("clock_notes", []):
+        lines += ["", note]
     finding = result["rows"].get("W1", {}).get("path_dependence")
     if finding:
         lines += ["", "W1 path dependence (finding, never a pass): "
@@ -703,6 +724,10 @@ def write_report(record, out):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     result = verdict(record)
+    try:
+        result["clock_notes"] = clock_notes(record)
+    except (AttributeError, TypeError, ValueError) as exc:  # A note must not cost the report.
+        result["clock_notes"] = [f"P1 and P2, **clock not known**: {type(exc).__name__}: {exc}"]
     (out / "verdict.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     data = markdown(result).encode("utf-8")
     (out / "verdict.md").write_bytes(data)
