@@ -50,6 +50,7 @@ private:
     Error _bake_hlod(bool p_quality_selection, const Dictionary &p_options = Dictionary());
 
 protected:
+    Ref<Resource> _duplicate(const DuplicateParams &p_params) const override;
     static void _bind_methods();
     bool _get(const StringName &p_name, Variant &r_ret) const;
     void _get_property_list(List<PropertyInfo> *p_list) const;

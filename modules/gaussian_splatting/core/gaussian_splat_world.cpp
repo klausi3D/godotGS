@@ -609,6 +609,40 @@ Error GaussianSplatWorld::copy_from(const Ref<Resource> &p_resource) {
     return OK;
 }
 
+Ref<Resource> GaussianSplatWorld::_duplicate(const DuplicateParams &p_params) const {
+    // The base class copies what is a property: gaussian_data, bounds and metadata. The payload source, the tree and the leaf
+    // chunks are none, and setting gaussian_data clears the tree (#1801).
+    const Ref<Resource> copied = Resource::_duplicate(p_params);
+    const Ref<GaussianSplatWorld> copy = copied;
+    if (copy.is_null()) {
+        return copied;
+    }
+    MutexLock lock(render_input_mutex); // Nobody else knows the copy yet.
+    if (copy->gaussian_data.is_valid() != gaussian_data.is_valid()) {
+        return copied; // The splats were not copied, so nothing below would fit.
+    }
+    copy->chunk_payload_source = chunk_payload_source; // Only reads its file; shared like in copy_from().
+    copy->static_chunks = static_chunks;
+    copy->bounds = bounds;
+    copy->splat_count_metadata = splat_count_metadata;
+    copy->sh_degree_metadata = sh_degree_metadata;
+    copy->sh_first_order_count_metadata = sh_first_order_count_metadata;
+    copy->sh_high_order_count_metadata = sh_high_order_count_metadata;
+    copy->is_2d_metadata = is_2d_metadata;
+    copy->antialiased_metadata = antialiased_metadata;
+    copy->hlod_tree = hlod_tree;
+    copy->hlod_paged_source = hlod_paged_source;
+    if (gaussian_data.is_valid() && copy->gaussian_data != gaussian_data) {
+        // A deep copy has splats of its own, the same ones in the same order. The tree fits them if it fits the original's.
+        const bool current = !hlod_tree.is_empty() && hlod_tree.leaf_payload_revision_valid &&
+                hlod_tree.leaf_payload_revision == gaussian_data->get_content_revision();
+        copy->hlod_tree.leaf_payload_revision_valid = current;
+        copy->hlod_tree.leaf_payload_revision = current ? copy->gaussian_data->get_content_revision() : 0u;
+    }
+    ++copy->render_input_epoch;
+    return copied;
+}
+
 Error GaussianSplatWorld::save_to_file(const String &p_path) const {
     ResourceFormatSaverGaussianSplatWorld saver;
     return saver.save(Ref<Resource>(const_cast<GaussianSplatWorld *>(this)), p_path, 0);

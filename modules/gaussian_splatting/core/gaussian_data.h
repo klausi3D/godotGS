@@ -519,6 +519,8 @@ private:
 
 protected:
     static void _bind_methods();
+    // With the splats, which are no property. An animation and a saver belong to the original.
+    Ref<Resource> _duplicate(const DuplicateParams &p_params) const override;
 
 public:
     GaussianData();

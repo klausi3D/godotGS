@@ -939,6 +939,75 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a world with a tr
 	if (owned) { memdelete(owned); }
 }
 
+// #1801. The payload source, the tree and the leaf chunks of a world are no properties, so the engine's copy had none of them.
+TEST_CASE("[GaussianSplatting][HLOD] duplicate() of a splat world has the splats and the tree of the original, and a life of its own") {
+	RandomPCG rng(0x1801u);
+	LocalVector<Splat> splats;
+	for (int i = 0; i < 300; ++i) { splats.push_back(random_splat(rng, 0.5f)); }
+	Dictionary metadata, nested;
+	nested["name"] = "old";
+	metadata["level"] = nested;
+	for (Kind kind : { Kind::RESIDENT, Kind::TREE, Kind::PAGED, Kind::STREAMED }) {
+		for (bool deep : { false, true }) {
+			const int what = int(kind) * 10 + (deep ? 1 : 0);
+			const TempFile file("duplicate");
+			const Ref<GaussianSplatWorld> source = world_of(data_of(splats, HIGH_3), kind, file.path, metadata);
+			KIND_NEED(source.is_valid());
+			const Ref<GaussianSplatWorld> copy = source->duplicate(deep);
+			KIND_NEED(copy.is_valid());
+			CHECK_MESSAGE(copy->get_splat_count() == 300, "world ", what);
+			CHECK_MESSAGE(copy->get_sh_degree() == source->get_sh_degree(), "world ", what);
+			CHECK(copy->get_sh_high_order_count() == HIGH_3);
+			CHECK(copy->has_hlod_tree() == source->has_hlod_tree());
+			CHECK(copy->get_hlod_tree().nodes.size() == source->get_hlod_tree().nodes.size());
+			CHECK(copy->has_hlod_paged_source() == (kind == Kind::PAGED));
+			CHECK(copy->has_chunk_payload_source() == (kind == Kind::STREAMED));
+			CHECK(copy->get_chunk_count() == source->get_chunk_count());
+			CHECK(copy->get_bounds() == source->get_bounds());
+			CHECK(copy->get_path().is_empty());
+			String reason;
+			Ref<GaussianSplatHlodRuntimeData> snapshot, copy_snapshot;
+			const Error route = source->capture_hlod_runtime_snapshot(snapshot, reason);
+			CHECK_MESSAGE(copy->capture_hlod_runtime_snapshot(copy_snapshot, reason) == route, "world ", what, ": ", reason);
+			CHECK((route == OK) == (kind == Kind::TREE || kind == Kind::PAGED));
+			KIND_NEED(snapshot.is_valid() == copy_snapshot.is_valid());
+			if (route == OK) { CHECK(copy_snapshot->is_current()); }
+			// What happens to a deep copy stays there. A shallow one shares its splats, as with every resource.
+			if (kind == Kind::PAGED) {
+				CHECK(copy->materialize_paged_resident(UINT64_MAX, reason) == OK);
+			} else if (kind == Kind::STREAMED) {
+				CHECK(copy->materialize_resident_gaussian_data() == OK);
+			}
+			const Ref<GaussianData> data = copy->get_gaussian_data();
+			KIND_NEED(data.is_valid());
+			KIND_NEED(data->get_count() == 300);
+			if (kind == Kind::PAGED || kind == Kind::STREAMED) { CHECK_FALSE(source->has_resident_gaussian_data()); }
+			if (deep && (kind == Kind::RESIDENT || kind == Kind::TREE)) {
+				KIND_NEED(data != source->get_gaussian_data());
+				CHECK(data->get_gaussian(7).position == source->get_gaussian_data()->get_gaussian(7).position);
+				PackedFloat32Array opacities;
+				opacities.resize(300);
+				opacities.fill(0.25f);
+				data->set_opacities(opacities);
+				if (kind == Kind::TREE) { CHECK(snapshot->is_current()); }
+				CHECK(source->get_gaussian_data()->get_gaussian(7).opacity != 0.25f);
+				opacities.fill(0.75f);
+				source->get_gaussian_data()->set_opacities(opacities);
+				CHECK(data->get_gaussian(7).opacity == 0.25f);
+				if (kind == Kind::TREE) {
+					CHECK_FALSE(copy_snapshot->is_current()); // The tree of the copy knows that its splats changed.
+					CHECK_FALSE(snapshot->is_current()); // Now the original's as well.
+				}
+			}
+			if (deep) {
+				Dictionary level = copy->get_metadata()["level"];
+				level["name"] = "new";
+				CHECK(String(Dictionary(source->get_metadata()["level"])["name"]) == String("old"));
+			}
+		}
+	}
+}
+
 static float legacy_dc(float p_colour) { // 1.5 * sigmoid(x) - 0.25 = p_colour
 	const double s = (double(p_colour) + 0.25) / 1.5;
 	return float(std::log(s / (1.0 - s)));
