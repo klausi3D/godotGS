@@ -4,6 +4,8 @@ extends SceneTree
 # up a slope and against a wall, while tiles are loaded around them and dropped behind them. From the slope on the ground is
 # rough, as in a real capture. Small fast balls cross and hit the borders where it is smooth. The whole scene is turned and moved, as a level may be.
 #
+# Large tiles arrive in several parts, one per physics tick.
+#
 # Counter-checks, each of which must fail loudly: no collision_world at all (the walker falls), a tile file that is gone,
 # collision that was baked from another world, and a node that is stretched or moved against its world.
 #
@@ -178,13 +180,13 @@ func _run() -> void:
 	for i in range(3, baked.tiles.size(), 4):
 		largest_tile = maxi(largest_tile, baked.tiles[i])
 	_metrics["largest_tile"] = largest_tile
-	_check(largest_tile > 1024, "No tile is large enough to be attached in several parts", {"triangles": largest_tile})
 
 	await _test_walk(world, baked)
 	await _test_balls(world, baked)
+	await _test_parts(other)
 	await _test_child_of_world(world, baked)
 	await _test_failures(world, other, baked, directory)
-	_check(_completed == (["walk", "balls", "child", "failures"] as Array[String]), "A part of the test did not reach its end", {"completed": _completed})
+	_check(_completed == (["walk", "balls", "parts", "child", "failures"] as Array[String]), "A part of the test did not reach its end", {"completed": _completed})
 	_finish()
 
 
@@ -205,6 +207,9 @@ func _test_walk(world: GaussianSplatWorld, baked: GaussianSplatCollisionWorld) -
 
 	var to_local := PLACEMENT.affine_inverse()
 	var most_tiles := 0
+	var tiles_before := node.get_loaded_tile_count()
+	var arrived := 0 # Tiles that came while the characters walked, and tiles that went.
+	var gone := 0
 	var largest_height_error := 0.0
 	var slowest := INF # Over a quarter of a second, as a share of the walking speed.
 	var slowest_at := Vector3.ZERO
@@ -221,7 +226,11 @@ func _test_walk(world: GaussianSplatWorld, baked: GaussianSplatCollisionWorld) -
 		_walk(twin, forward)
 		await physics_frame
 		longest_tick = maxi(longest_tick, Time.get_ticks_usec() - before)
-		most_tiles = maxi(most_tiles, node.get_loaded_tile_count())
+		var loaded := node.get_loaded_tile_count()
+		most_tiles = maxi(most_tiles, loaded)
+		arrived += maxi(loaded - tiles_before, 0)
+		gone += maxi(tiles_before - loaded, 0)
+		tiles_before = loaded
 		for lane in LANES:
 			var place := to_local * walkers[lane].position
 			# A capsule on a slope touches it beside its lowest point, so its foot hangs a little above the surface.
@@ -243,10 +252,11 @@ func _test_walk(world: GaussianSplatWorld, baked: GaussianSplatCollisionWorld) -
 		var end := to_local * walkers[lane].position
 		worst_end = maxf(worst_end, absf(end.x - (WALL - WALKER_RADIUS)))
 		worst_drift = maxf(worst_drift, absf(end.z - _lane(lane)))
-	_metrics.merge({"borders": borders, "most_tiles": most_tiles, "height_error": largest_height_error, "slowest_share": slowest,
+	_metrics.merge({"borders": borders, "most_tiles": most_tiles, "tiles_arrived": arrived, "tiles_gone": gone, "height_error": largest_height_error, "slowest_share": slowest,
 			"slowest_at": slowest_at, "distance_to_wall_error": worst_end, "sideways": worst_drift, "longest_physics_frame_msec": longest_tick / 1000.0})
 	_check(borders >= 3, "The walkers crossed too few tile borders", {"borders": borders})
 	_check(most_tiles > 0 and most_tiles < baked.get_tile_count(), "The whole world was loaded, so streaming was not tested", {"loaded": most_tiles, "tiles": baked.get_tile_count()})
+	_check(arrived >= 8 and gone >= 8, "Too few tiles came and went under way", {"arrived": arrived, "gone": gone})
 	_check(largest_height_error < 0.5 * VOXEL, "A walker left the ground", {"height_error": largest_height_error})
 	# Up the slope, move_and_slide() keeps the speed along the surface, so the horizontal part drops to 94 %.
 	_check(slowest > 0.8, "A walker was held up", {"share": slowest, "at": slowest_at})
@@ -334,6 +344,62 @@ func _test_balls(world: GaussianSplatWorld, baked: GaussianSplatCollisionWorld) 
 	node.queue_free()
 	await physics_frame
 	_completed.append("balls")
+
+
+# Large tiles are attached in parts, one per tick, so that no tick gets long. The parts must close up, and all of them must go
+# again. The small world is baked without simplification, which gives it such tiles.
+func _test_parts(world: GaussianSplatWorld) -> void:
+	var directory := "user://splat_world_collision_%d.parts" % OS.get_process_id()
+	var settings := GaussianSplatCollisionSettings.new()
+	settings.voxel_size = VOXEL
+	settings.max_simplify_error = 0.0
+	var result := GaussianSplatCollisionBaker.bake_world(world, directory, settings)
+	if not _check(result.error == OK, "The bake without simplification failed", {"message": result.error_message}):
+		return
+	var expected := 0
+	var most_parts := 0
+	for i in range(3, result.collision_world.tiles.size(), 4):
+		var parts := ceili(result.collision_world.tiles[i] / 4096.0)
+		expected += parts
+		most_parts = maxi(most_parts, parts)
+	_check(most_parts >= 3, "No tile is large enough for several parts", {"parts": most_parts})
+	var node := _add_collision(result.collision_world, world, PLACEMENT)
+	var marker := Node3D.new()
+	marker.position = PLACEMENT * Vector3(1.0, 0.0, 0.0)
+	root.add_child(marker)
+	node.add_follower(marker)
+	var count := 0
+	var most_added := 0
+	var deadline := Time.get_ticks_msec() + DEADLINE_MSEC
+	while count < expected and Time.get_ticks_msec() < deadline:
+		await physics_frame
+		var now := PhysicsServer3D.body_get_shape_count(node.get_rid())
+		most_added = maxi(most_added, now - count)
+		count = now
+	_check(count == expected and most_added == 1, "The parts did not come one by one", {"parts": count, "expected": expected, "most_in_a_tick": most_added})
+	await physics_frame
+	await physics_frame
+	var misses := 0
+	var space := root.get_world_3d().direct_space_state
+	for ix in 180:
+		for iz in 140:
+			var at := Vector3(-3.5 + ix * 0.05, 0.0, -3.5 + iz * 0.05)
+			var ray := PhysicsRayQueryParameters3D.create(PLACEMENT * (at + Vector3.UP), PLACEMENT * (at + Vector3.DOWN))
+			var hit := space.intersect_ray(ray)
+			misses += 0 if hit and absf((PLACEMENT.affine_inverse() * (hit["position"] as Vector3)).y) < 0.5 * VOXEL else 1
+	_check(misses == 0, "There are gaps between the parts of a tile", {"misses": misses})
+	marker.position += Vector3(1000.0, 0.0, 0.0)
+	while PhysicsServer3D.body_get_shape_count(node.get_rid()) > 0 and Time.get_ticks_msec() < deadline:
+		await physics_frame
+	_check(PhysicsServer3D.body_get_shape_count(node.get_rid()) == 0 and node.get_loaded_tile_count() == 0, "Parts were left behind")
+	_metrics["parts"] = expected
+	node.queue_free()
+	marker.queue_free()
+	for file in DirAccess.get_files_at(directory):
+		DirAccess.remove_absolute(directory.path_join(file))
+	DirAccess.remove_absolute(directory)
+	await physics_frame
+	_completed.append("parts")
 
 
 # The setup the guide recommends: a child of the GaussianSplatWorld3D needs no splat_world and stands where the world stands.

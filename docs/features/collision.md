@@ -154,7 +154,7 @@ Examples from a generated world of 64 × 64 m with 640,000 splats, on the same d
 | Rough | 0.1 | 3 s | 2.5 KB | 0.7 KB | 5 ms / 6 ms |
 | Rough | 0.05 | 24 s | 29 KB | 8 KB | 21 ms / 32 ms |
 
-So start with the default of 0.1 for worlds.
+So start with the default of 0.1 for worlds. On rough ground, 0.05 has two prices: 12 times the memory, and ticks that miss 60 per second. On Godot Physics the time goes into `move_and_slide()` on the dense triangles, so it stays as long as a character walks there. On Jolt it goes into adding tiles. If a tile has more than 20,000 triangles, the bake prints a warning. Then increase `voxel_size` or `max_simplify_error`.
 
 !!! note "Exporting"
     Tiles are found by file name. If your export preset does not export all resources, add the collision folder to it.

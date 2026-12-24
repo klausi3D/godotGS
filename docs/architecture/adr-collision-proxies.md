@@ -62,8 +62,8 @@ error with a message, never an empty shape.
   time.
 - **Loading:** a node keeps the tiles around a list of bodies loaded, not those around the
   camera. An enemy behind the player needs a floor too. Files are read, decoded and cut into
-  parts on worker threads. The main thread attaches a limited number of triangles per physics
-  tick.
+  parts of at most 4,096 triangles on worker threads. The main thread attaches one part per
+  physics tick, all of them to one static body; section 4 says why not one body per tile.
 - **Failure:** a missing tile, or tiles baked from another version of the world, are reported
   as an error and by signal. The node can say whether a region is ready, so a game can wait
   before it spawns something there.
@@ -123,6 +123,25 @@ would have to be raised, because older caches would be served without them.
 - **Shapes inside the world pages.** See section 3.
 - **Physics directly on splats.** Would need a shape type of our own in both physics engines,
   which is an engine change, and would cost CPU time per contact.
+- **One body per tile.** Tempting, because Jolt goes through every part of a body when one is
+  added or removed, so on one body the cost grows with what is already loaded. Measured
+  against it, with the same shapes on both sides:
+    - On Jolt, balls jump at the borders between tiles. Jolt removes the ghost contacts at inner
+      edges only within one body.
+
+      | Ball on flat ground, Jolt | Highest above the ground, one body | One body per tile |
+      | --- | --- | --- |
+      | Radius 10 cm, 4 m/s | 1 cm | 6 cm |
+      | Radius 10 cm, 12 m/s | 1 cm | **1.08 m** |
+      | Radius 50 cm, 4 m/s | 1 cm | 2 cm |
+      | Radius 50 cm, 12 m/s | 1 cm | 3 cm |
+
+    - `add_collision_exception_with()` stops working, on both engines. It names the body of the
+      node, and the tiles would have others.
+    - Godot Physics gains nothing. Adding a part costs the same there however much is loaded.
+
+  Characters walk the same way in both variants. Large parts solve the cost on Jolt instead:
+  a quarter of the parts, and one rebuild per tick instead of four.
 - **Hand-made collision only.** Works today and stays documented as the fallback, but does
   not scale to scanned worlds (rejected as C2 in the scope ADR).
 - **Blocks instead of a moved surface.** Simple, but every slope becomes stairs.

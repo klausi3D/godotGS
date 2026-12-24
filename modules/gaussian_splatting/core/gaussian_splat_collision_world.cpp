@@ -23,6 +23,7 @@ constexpr int64_t MAX_TILE_LEAVES = 1 << 22; // Pairs of a tile and a leaf that 
 constexpr uint32_t TILES_PER_BATCH = 16; // Baked in parallel.
 constexpr uint32_t MAX_CACHED_LEAVES = 64; // At most 2.4 MB each. A batch may need more; they go after it.
 constexpr real_t MIN_FACE_AREA = 1e-7; // Twice the area in square meters. Physics cannot use a triangle without one.
+constexpr int MANY_TILE_TRIANGLES = 20000; // About 300 per square meter. Above it, a physics tick can miss 60 per second.
 constexpr uint32_t BAKE_VERSION = 1; // Part of the bake key: raise it when the same input gives different tiles.
 
 struct Leaf {
@@ -370,6 +371,8 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	PackedInt32Array written;
 	uint64_t batch_number = 0;
 	int unsimplified_tiles = 0;
+	int heavy_tiles = 0;
+	int most_triangles = 0;
 	WorkerThreadPool *pool = WorkerThreadPool::get_singleton();
 	for (uint32_t begin = 0; begin < order.size(); begin += TILES_PER_BATCH) {
 		if (p_progress.is_valid()) {
@@ -418,6 +421,9 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 				continue;
 			}
 			unsimplified_tiles += job.kept_all_triangles ? 1 : 0;
+			const int triangles = job.mesh.indices.size() / 3;
+			heavy_tiles += triangles > MANY_TILE_TRIANGLES ? 1 : 0;
+			most_triangles = MAX(most_triangles, triangles);
 			Ref<GaussianSplatCollisionTile> tile;
 			tile.instantiate();
 			tile->set_bake_key(bake_key);
@@ -431,7 +437,7 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 			written.push_back(job.coordinates.x);
 			written.push_back(job.coordinates.y);
 			written.push_back(job.coordinates.z);
-			written.push_back(job.mesh.indices.size() / 3);
+			written.push_back(triangles);
 		}
 		if (bake.loaded.size() > MAX_CACHED_LEAVES) {
 			LocalVector<uint32_t> old;
@@ -452,6 +458,10 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 
 	if (unsimplified_tiles > 0) {
 		WARN_PRINT(vformat("%d collision tiles could not be simplified within max_simplify_error, so they keep all their triangles.", unsimplified_tiles));
+	}
+	if (heavy_tiles > 0) {
+		WARN_PRINT(vformat("%d of %d collision tiles have more than %d triangles, the largest %d. A character near them can make a physics tick longer than 16.7 ms, above all on Godot Physics. Increase voxel_size or max_simplify_error.",
+				heavy_tiles, written.size() / 4, MANY_TILE_TRIANGLES, most_triangles));
 	}
 
 	Ref<GaussianSplatCollisionWorld> collision_world;

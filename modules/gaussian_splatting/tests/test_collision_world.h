@@ -275,6 +275,47 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake is repeatable,
 	CHECK(!FileAccess::exists(table));
 }
 
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake warns about tiles with too many triangles, and only then") {
+	struct Warnings {
+		int count = 0;
+		static void add(void *p_self, const char *, const char *, int, const char *p_error, const char *p_message, bool, ErrorHandlerType) {
+			if ((String::utf8(p_error) + String::utf8(p_message)).contains("collision tiles have more than")) {
+				static_cast<Warnings *>(p_self)->count++;
+			}
+		}
+	};
+	Vector<Gaussian> splats; // A plate of 2 x 2 m inside one tile.
+	for (int i = 0; i < 40; i++) {
+		for (int j = 0; j < 40; j++) {
+			splats.push_back(make_flat_splat(Vector3(3 + i * 0.05, 3, 3 + j * 0.05), Vector3(0, 1, 0), 0.06));
+		}
+	}
+	PagedWorld paged(splats);
+	if (!paged.failure.is_empty()) {
+		FAIL(paged.failure);
+		return;
+	}
+	const Ref<GaussianSplatCollisionSettings> settings = make_settings();
+	settings->set_max_simplify_error(0.0);
+	for (const real_t voxel_size : { 0.1, 0.02 }) {
+		settings->set_voxel_size(voxel_size);
+		Warnings warnings;
+		ErrorHandlerList handler;
+		handler.errfunc = Warnings::add;
+		handler.userdata = &warnings;
+		add_error_handler(&handler);
+		const Ref<GaussianSplatCollisionResult> result = GaussianSplatCollisionBaker::bake_world(paged.world, paged.directory, settings);
+		remove_error_handler(&handler);
+		CHECK_MESSAGE(result->get_error() == OK, result->get_error_message());
+		if (result->get_collision_world().is_null()) {
+			return;
+		}
+		const int64_t triangles = result->get_collision_world()->get_triangle_count();
+		CHECK((triangles > 20000) == (voxel_size < 0.05));
+		CHECK_MESSAGE(warnings.count == (triangles > 20000 ? 1 : 0), vformat("%d triangles", triangles));
+	}
+}
+
 TEST_CASE("[GaussianSplatting][Collision][SceneTree] The collision node warns about a missing setup, and only then") {
 	GaussianSplatWorld3D *world_node = memnew(GaussianSplatWorld3D);
 	GaussianSplatCollision3D *node = memnew(GaussianSplatCollision3D);

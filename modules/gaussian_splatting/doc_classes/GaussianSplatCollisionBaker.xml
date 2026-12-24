@@ -48,6 +48,7 @@
 				Bakes the collision of a paged [param world] into the folder [param directory]: one file per 8 m cell that holds a surface, and [code]collision.res[/code], the [GaussianSplatCollisionWorld] that lists them. Load that file into [member GaussianSplatCollision3D.collision_world].
 				The world has to be paged. The importer writes [code].gsplatworld[/code] files that way by default; [method GaussianSplatWorld.save_hlod_paged] and [method GaussianSplatHlodAutoTree.build] do it from a script. It is read piece by piece, so it may be larger than the memory. Bake again whenever the world changes.
 				An earlier bake in the folder is removed first. If the bake fails or is cancelled, the folder holds no collision.
+				A warning is printed if a cell has more than 20,000 triangles, because physics ticks near it can then take longer than 16.7 ms. A larger [member GaussianSplatCollisionSettings.voxel_size] or [member GaussianSplatCollisionSettings.max_simplify_error] helps.
 				[param progress] is called on the calling thread with the number of finished cells and the number of all cells. Return [code]false[/code] to cancel; any other value, or none, goes on.
 				[codeblock]
 				var result := GaussianSplatCollisionBaker.bake_world(world, "res://level.collision", GaussianSplatCollisionSettings.new(),

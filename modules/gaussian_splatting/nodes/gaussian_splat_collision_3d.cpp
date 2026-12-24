@@ -13,7 +13,7 @@
 #include "scene/main/scene_tree.h"
 #include "scene/resources/3d/concave_polygon_shape_3d.h"
 
-// Halves the triangles along the longest side until each part is small enough.
+// Cuts the triangles along the longest side, again and again, into as few parts of about equal size as MAX_PART_TRIANGLES allows.
 void GaussianSplatCollision3D::_split(Vector<Vector3> p_faces, LocalVector<Vector<Vector3>> &r_parts) {
 	const int count = p_faces.size() / 3;
 	if (count <= MAX_PART_TRIANGLES) {
@@ -29,6 +29,8 @@ void GaussianSplatCollision3D::_split(Vector<Vector3> p_faces, LocalVector<Vecto
 	for (const Vector3 &point : p_faces) {
 		box.expand_to(point);
 	}
+	const int pieces = Math::division_round_up(count, MAX_PART_TRIANGLES);
+	const int first_count = int64_t(count) * (pieces / 2) / pieces;
 	const int axis = box.get_longest_axis_index();
 	LocalVector<Triangle> order;
 	order.reserve(count);
@@ -38,7 +40,7 @@ void GaussianSplatCollision3D::_split(Vector<Vector3> p_faces, LocalVector<Vecto
 	order.sort();
 	for (int half = 0; half < 2; half++) {
 		LocalVector<Vector3> part;
-		for (int i = half ? count / 2 : 0; i < (half ? count : count / 2); i++) {
+		for (int i = half ? first_count : 0; i < (half ? count : first_count); i++) {
 			for (int corner = 0; corner < 3; corner++) {
 				part.push_back(p_faces[order[i].index * 3 + corner]);
 			}
@@ -228,16 +230,14 @@ void GaussianSplatCollision3D::_start_loading(const Vector3i &p_coordinates) {
 	job->task = WorkerThreadPool::get_singleton()->add_native_task(&GaussianSplatCollision3D::_load_tile, job, false, "GaussianSplatCollisionTile");
 }
 
-int GaussianSplatCollision3D::_attach_part(const Vector3i &p_coordinates, Tile &r_tile) {
+void GaussianSplatCollision3D::_attach_part(const Vector3i &p_coordinates, Tile &r_tile) {
 	if (r_tile.attached_parts == 0) {
 		r_tile.shape_owner = create_shape_owner(this);
 		shape_owner_set_transform(r_tile.shape_owner, Transform3D(Basis(), collision_world->tile_origin(p_coordinates)));
 	}
-	const Vector<Vector3> &faces = r_tile.job->parts[r_tile.attached_parts];
-	const int triangles = faces.size() / 3;
 	Ref<ConcavePolygonShape3D> shape;
 	shape.instantiate();
-	shape->set_faces(faces);
+	shape->set_faces(r_tile.job->parts[r_tile.attached_parts]);
 	shape_owner_add_shape(r_tile.shape_owner, shape);
 	r_tile.attached_parts++;
 	if (r_tile.attached_parts == r_tile.job->parts.size()) {
@@ -245,7 +245,6 @@ int GaussianSplatCollision3D::_attach_part(const Vector3i &p_coordinates, Tile &
 		r_tile.job = nullptr;
 		r_tile.state = TILE_ATTACHED;
 	}
-	return triangles;
 }
 
 void GaussianSplatCollision3D::_drop(const Vector3i &p_coordinates) {
@@ -351,7 +350,7 @@ void GaussianSplatCollision3D::_tick() {
 			by_distance.push_back({ item.value, item.key });
 		}
 		by_distance.sort();
-		int triangles = 0; // Attached in this tick.
+		bool attached = false; // One part in each tick.
 		for (const Candidate &candidate : by_distance) {
 			Tile *tile = tiles.getptr(candidate.coordinates);
 			if (!tile) {
@@ -359,14 +358,13 @@ void GaussianSplatCollision3D::_tick() {
 					_start_loading(candidate.coordinates);
 					loading++;
 				}
-			} else {
-				while (tile->state == TILE_LOADED && triangles < MAX_TRIANGLES_PER_TICK) {
-					triangles += _attach_part(candidate.coordinates, *tile);
-				}
+			} else if (tile->state == TILE_LOADED && !attached) {
+				_attach_part(candidate.coordinates, *tile);
+				attached = true;
 			}
 		}
 		// Adding goes before removing. A tile that is only partly attached lets go of its job first.
-		int removals = triangles == 0 ? MAX_REMOVALS_PER_TICK : 0;
+		int removals = attached ? 0 : MAX_REMOVALS_PER_TICK;
 		for (const Vector3i &coordinates : unneeded) {
 			Tile &tile = *tiles.getptr(coordinates);
 			if (tile.attached_parts > 0) {

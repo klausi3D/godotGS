@@ -11,15 +11,18 @@
 
 // The floor and walls of a splat world, as a static body. Holds the collision tiles around the followers (players, enemies,
 // balls), never those around the camera. Tiles are read on worker threads and cut into parts there; the main thread only hands
-// the parts to the physics server, a limited number of triangles per physics tick, because that is what makes a frame long.
+// the parts to the physics server, one per physics tick.
+//
+// All parts hang on this one body. With a body per tile, Jolt would make balls jump at the borders between tiles, and
+// add_collision_exception_with() would not work. The price: Jolt goes through all parts of the body whenever one is added or
+// removed. Hence few, large parts. See docs/architecture/adr-collision-proxies.md.
 //
 // Main thread only, except LoadJob, which one worker task owns until `done` is set.
 class GaussianSplatCollision3D : public StaticBody3D {
 	GDCLASS(GaussianSplatCollision3D, StaticBody3D);
 
 	static constexpr uint32_t MAX_LOADING = 4;
-	static constexpr int MAX_PART_TRIANGLES = 1024;
-	static constexpr int MAX_TRIANGLES_PER_TICK = 4096;
+	static constexpr int MAX_PART_TRIANGLES = 4096;
 	static constexpr int MAX_REMOVALS_PER_TICK = 4; // In parts.
 	static constexpr real_t SUPPORT_MARGIN = 1.0; // How far around a follower the tiles must be there, in meters.
 	static constexpr real_t LOOK_AHEAD = 0.5; // Seconds of a follower's motion for which tiles are loaded.
@@ -83,7 +86,7 @@ class GaussianSplatCollision3D : public StaticBody3D {
 	void _collect_tiles(const AABB &p_box, LocalVector<Vector3i> &r_tiles) const;
 	bool _is_ready(const AABB &p_box, bool *r_failed = nullptr) const;
 	void _start_loading(const Vector3i &p_coordinates);
-	int _attach_part(const Vector3i &p_coordinates, Tile &r_tile); // Returns its number of triangles.
+	void _attach_part(const Vector3i &p_coordinates, Tile &r_tile);
 	void _drop(const Vector3i &p_coordinates);
 	void _clear();
 
