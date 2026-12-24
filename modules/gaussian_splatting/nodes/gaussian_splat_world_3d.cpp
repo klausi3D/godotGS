@@ -826,13 +826,27 @@ Ref<GaussianSplatWorld> GaussianSplatWorld3D::create_transformed_world(const Ref
     String reason;
     Ref<GaussianSplatWorld> baked;
     const uint64_t budget = gs::settings::get_hlod_paged_materialize_ram_budget_bytes(ProjectSettings::get_singleton());
-    if (p_path.is_empty() || gs_world_transform_bake::bakes_in_memory(p_world, budget)) {
-        baked = gs_world_transform_bake::bake(p_world, p_transform, budget, reason);
-        if (baked.is_valid() && !p_path.is_empty() && baked->save_hlod_paged(p_path) != OK) {
-            return refuse(vformat("'%s' could not be written, see the message above", p_path));
+    const bool memory_first = p_path.is_empty() || gs_world_transform_bake::bakes_in_memory(p_world, budget);
+    // With a file there are two ways, and one may work where the other does not: in memory no splat may be non-finite, and the
+    // disk may lack the room for the temporary files. If both fail, the first reason counts.
+    for (int way = 0; way < (p_path.is_empty() ? 1 : 2) && baked.is_null(); ++way) {
+        String why;
+        if ((way == 0) == memory_first) {
+            baked = gs_world_transform_bake::bake(p_world, p_transform, budget, why);
+            if (baked.is_valid() && !p_path.is_empty()) {
+                if (FileAccess::exists(p_path)) {
+                    return refuse(vformat("'%s' was written by someone else meanwhile; choose a new file", p_path));
+                }
+                if (baked->save_hlod_paged(p_path) != OK) {
+                    return refuse(vformat("'%s' could not be written, see the message above", p_path));
+                }
+            }
+        } else {
+            baked = gs_world_transform_bake::bake_to_file(p_world, p_transform, p_path, why);
         }
-    } else {
-        baked = gs_world_transform_bake::bake_to_file(p_world, p_transform, p_path, reason);
+        if (way == 0) {
+            reason = why;
+        }
     }
     if (baked.is_null()) {
         return refuse(reason);

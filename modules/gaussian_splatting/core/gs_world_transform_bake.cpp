@@ -304,10 +304,31 @@ bool admit(const Ref<GaussianSplatWorld> &p_source, const Transform3D &p_transfo
 	return true;
 }
 
-String over_snapshot_limit(uint64_t p_splats) {
+// The metadata keys that the out-of-core builder does not forward (io/gs_auto_tree_source.cpp).
+String metadata_lost_on_disk(const Dictionary &p_metadata) {
+	PackedStringArray lost;
+	for (const Variant &key : p_metadata.keys()) {
+		const String name = key;
+		if (name != "regions" && name != "islands" && name != "gs_ply_semantics") {
+			lost.push_back(name);
+		}
+	}
+	return String(", ").join(lost);
+}
+
+// The end of a refusal in memory.
+String build_on_disk_instead(const Ref<GaussianSplatWorld> &p_source) {
+	const String lost = metadata_lost_on_disk(p_source->get_metadata());
+	return lost.is_empty() ? String("give a file path for the baked world: it is then built on the disk, without this limit")
+						   : vformat("take its metadata keys %s out with GaussianSplatWorld.set_metadata() and give a file path for the baked world: it is then built on the disk, "
+									 "without this limit, but these keys would be lost there",
+									 lost);
+}
+
+String over_snapshot_limit(const Ref<GaussianSplatWorld> &p_source) {
 	return vformat("its %d splats do not fit the HLOD route's limit of %d MiB for a world that is built in memory, which no setting raises. "
-				   "Give a file path for the baked world: it is then built on the disk, without this limit",
-			int64_t(p_splats), int64_t(GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT >> 20));
+				   "Instead, %s",
+			int64_t(p_source->get_splat_count()), int64_t(GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT >> 20), build_on_disk_instead(p_source));
 }
 
 // Whether bake() may start.
@@ -334,7 +355,7 @@ bool fits_in_memory(const Ref<GaussianSplatWorld> &p_source, uint64_t p_ram_budg
 		for (const uint64_t(&charge)[2] : charges) {
 			uint64_t bytes = 0;
 			if (!gs_hlod_runtime::allocation_bytes(charge[0], charge[1], bytes) || bytes > snapshot_limit - sum) {
-				r_reason = over_snapshot_limit(count);
+				r_reason = over_snapshot_limit(p_source);
 				return false;
 			}
 			sum += bytes;
@@ -351,23 +372,11 @@ bool fits_in_memory(const Ref<GaussianSplatWorld> &p_source, uint64_t p_ram_budg
 		needed = MAX(job.reserved + 2u * count * payload, load_peak + count * payload);
 	}
 	if (needed > p_ram_budget_bytes) {
-		r_reason = vformat("%d splats need up to %d MiB of memory, and rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb allows %d MiB. Raise it, or give a file path for the baked world: it is then built on the disk",
-				int64_t(count), int64_t(needed >> 20), int64_t(p_ram_budget_bytes >> 20));
+		r_reason = vformat("%d splats need up to %d MiB of memory, and rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb allows %d MiB. Raise it, or %s",
+				int64_t(count), int64_t(needed >> 20), int64_t(p_ram_budget_bytes >> 20), build_on_disk_instead(p_source));
 		return false;
 	}
 	return true;
-}
-
-// The metadata keys that the out-of-core builder does not forward (io/gs_auto_tree_source.cpp).
-String metadata_lost_on_disk(const Dictionary &p_metadata) {
-	PackedStringArray lost;
-	for (const Variant &key : p_metadata.keys()) {
-		const String name = key;
-		if (name != "regions" && name != "islands" && name != "gs_ply_semantics") {
-			lost.push_back(name);
-		}
-	}
-	return String(", ").join(lost);
 }
 
 #ifdef TESTS_ENABLED
@@ -450,6 +459,10 @@ Ref<GaussianSplatWorld> bake_to_file(const Ref<GaussianSplatWorld> &p_source, co
 	}
 	snapshot.unref();
 	world.unref();
+	if (FileAccess::exists(p_path)) { // it was not there when this began
+		r_reason = vformat("'%s' was written by someone else meanwhile; choose a new file", p_path);
+		return none;
+	}
 	if (_gs_atomic_rename_temp(package, p_path) != OK) {
 		r_reason = vformat("'%s' could not be written", p_path);
 		return none;
@@ -555,7 +568,7 @@ Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Tran
 	String snapshot_reason;
 	if (world->capture_hlod_runtime_snapshot(snapshot, snapshot_reason) != OK) {
 		if (snapshot_reason == "hlod_cpu_admission_limit" || snapshot_reason == "hlod_cpu_chunk_limit") {
-			r_reason = over_snapshot_limit(p_source->get_splat_count());
+			r_reason = over_snapshot_limit(p_source);
 			return Ref<GaussianSplatWorld>();
 		}
 		r_reason = vformat("the HLOD route does not take the result (%s)", snapshot_reason);

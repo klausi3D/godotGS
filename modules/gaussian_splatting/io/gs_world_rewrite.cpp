@@ -47,6 +47,11 @@ public:
 	explicit SplatBlocks(const GaussianSplatWorld &p_world) :
 			streamed(p_world.get_chunk_payload_source()), resident(p_world.get_gaussian_data()), paged(p_world.get_hlod_paged_source()),
 			splats(p_world.get_splat_count()), high(p_world.get_sh_high_order_count()) {
+		if (resident.is_valid()) {
+			// Its splats were loaded from the file, and may have been edited since.
+			streamed.unref();
+			paged.unref();
+		}
 		if (paged.is_valid()) {
 			const Vector<GaussianSplatHlodPagedSource::NodeRecord> &nodes = paged->get_nodes();
 			for (int64_t i = 0; i < nodes.size(); ++i) {

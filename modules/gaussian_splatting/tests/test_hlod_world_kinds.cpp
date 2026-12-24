@@ -612,12 +612,19 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: on the disk every kind of w
 		splats.push_back(random_splat(rng, 0.5f, 0.005f, 0.02f));
 		splats[i].g.position *= 8.0f;
 		splats[i].g.opacity = 0.2f + 0.00003f * float(i); // a splat's identity
+		if (i % 3 == 0) { splats[i].g.render_meta = gaussian_set_dc_encoding(0u, GAUSSIAN_DC_ENCODING_LEGACY_BIAS); }
 	}
+	Dictionary metadata, region;
+	Array regions;
+	region["id"] = 1;
+	region["name"] = "west";
+	regions.push_back(region);
+	metadata["regions"] = regions;
 	const Transform3D transform = transforms()[5].transform;
 	for (Kind kind : { Kind::RESIDENT, Kind::TREE, Kind::PAGED, Kind::STREAMED }) {
 		const int what = int(kind);
 		const TempFile file("disk_source"), output("disk_out");
-		const Ref<GaussianSplatWorld> source = world_of(data_of(splats, HIGH_3), kind, file.path);
+		const Ref<GaussianSplatWorld> source = world_of(data_of(splats, HIGH_3), kind, file.path, metadata);
 		KIND_NEED(source.is_valid());
 		source->set_path_cache(file.path);
 		CHECK_FALSE(gs_world_transform_bake::bakes_in_memory(source, uint64_t(1) << 40)); // or the case shows nothing about the disk
@@ -651,8 +658,13 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: on the disk every kind of w
 		uint32_t first = 0, high = 0;
 		KIND_NEED(data->capture_chunk_snapshot(0, count, gaussians, sh, first, high));
 		KIND_NEED(high == HIGH_3);
+		const Array kept = baked->get_metadata().get("regions", Array());
+		KIND_NEED(kept.size() == 1);
+		CHECK((int(Dictionary(kept[0]).get("id", 0)) == 1 && String(Dictionary(kept[0]).get("name", "")) == "west"));
+		const AABB box = baked->get_bounds().grow(1.0e-4f);
 		double worst = 0.0, worst_sh = 0.0;
-		float worst_position = 0.0f;
+		float worst_position = 0.0f, worst_normal = 0.0f, worst_dc = 0.0f;
+		int outside = 0, wrong_encoding = 0;
 		for (int i = 0; i < count; ++i) {
 			const Gaussian &g = gaussians[i];
 			const int id = int(Math::round((g.opacity - 0.2f) / 0.00003f));
@@ -660,11 +672,116 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: on the disk every kind of w
 			const Splat expected = expected_splat(splats[id], transform, HIGH_3);
 			worst = MAX(worst, difference(covariance(g), covariance(expected.g)));
 			worst_position = MAX(worst_position, g.position.distance_to(expected.g.position));
+			// Across a surface: the inverse transpose, computed here with the engine's own matrices.
+			worst_normal = MAX(worst_normal, g.normal.distance_to(transform.basis.inverse().transposed().xform(splats[id].g.normal).normalized()));
+			worst_dc = MAX(worst_dc, Vector3(g.sh_dc.r, g.sh_dc.g, g.sh_dc.b).distance_to(Vector3(splats[id].g.sh_dc.r, splats[id].g.sh_dc.g, splats[id].g.sh_dc.b)));
+			wrong_encoding += gaussian_get_dc_encoding(g.render_meta) != gaussian_get_dc_encoding(splats[id].g.render_meta) ? 1 : 0;
+			outside += box.has_point(expected.g.position) ? 0 : 1;
 			for (uint32_t k = 0; k < HIGH_3; ++k) { worst_sh = MAX(worst_sh, double(sh[uint32_t(i) * HIGH_3 + k].distance_to(expected.high[k]))); }
 		}
 		CHECK_MESSAGE(worst < 1.0e-5, "kind ", what, ": covariance ", worst);
 		CHECK_MESSAGE(worst_sh < 1.0e-5, "kind ", what, ": spherical harmonics ", worst_sh);
 		CHECK_MESSAGE(worst_position < 1.0e-5f, "kind ", what, ": position ", worst_position);
+		CHECK_MESSAGE(worst_normal < 1.0e-5f, "kind ", what, ": normal ", worst_normal);
+		CHECK_MESSAGE(worst_dc == 0.0f, "kind ", what, ": colour ", worst_dc);
+		CHECK_MESSAGE(wrong_encoding == 0, "kind ", what, ": colour encoding of ", wrong_encoding);
+		CHECK_MESSAGE(outside == 0, "kind ", what, ": outside the bounds ", outside);
+	}
+}
+
+// A world that was streamed and then loaded into memory keeps its file source beside the splats, which may be edited.
+TEST_CASE("[GaussianSplatting][HLOD] transform bake: on the disk it takes the edited splats of a loaded world, not those of its file") {
+	const BakeOnDisk on_disk;
+	RandomPCG rng(7u);
+	LocalVector<Splat> splats;
+	for (int i = 0; i < 2000; ++i) { splats.push_back(random_splat(rng, 0.5f)); }
+	const Transform3D stretch(Basis::from_scale(Vector3(1, 2, 1)), Vector3());
+	for (Kind kind : { Kind::STREAMED, Kind::PAGED }) {
+		const int what = int(kind);
+		const TempFile file("edited_source"), output("edited_out");
+		const Ref<GaussianSplatWorld> source = world_of(data_of(splats, HIGH_3), kind, file.path);
+		KIND_NEED(source.is_valid());
+		String reason;
+		KIND_NEED((kind == Kind::PAGED ? source->materialize_paged_resident(UINT64_MAX, reason) : source->materialize_resident_gaussian_data()) == OK);
+		KIND_NEED(source->get_gaussian_data().is_valid());
+		if (kind == Kind::STREAMED) { CHECK(source->has_chunk_payload_source()); } // or the case shows nothing
+		PackedFloat32Array opacities;
+		opacities.resize(2000);
+		opacities.fill(0.25f); // no source splat has less than 0.5
+		source->get_gaussian_data()->set_opacities(opacities);
+		CHECK_FALSE(source->get_gaussian_data()->has_modifications()); // nothing else tells
+		const Ref<GaussianSplatWorld> baked = gs_world_transform_bake::bake_to_file(source, stretch, output.path, reason);
+		KIND_NEED(baked.is_valid());
+		KIND_NEED(baked->materialize_paged_resident(UINT64_MAX, reason) == OK);
+		const Ref<GaussianData> stored = baked->get_gaussian_data();
+		KIND_NEED(stored->get_count() == 2000);
+		int old = 0;
+		for (int i = 0; i < 2000; ++i) { old += stored->get_gaussian(i).opacity != 0.25f ? 1 : 0; }
+		CHECK_MESSAGE(old == 0, "kind ", what, ": splats without the edit: ", old);
+	}
+}
+
+struct AppearsMeanwhile {
+	static inline String path;
+	static void write() {
+		const Ref<FileAccess> file = FileAccess::open(path, FileAccess::WRITE);
+		if (file.is_valid()) { file->store_string("someone else's"); }
+	}
+	explicit AppearsMeanwhile(const String &p_path) {
+		path = p_path;
+		gs_world_rewrite::set_scan_done_hook_for_test(&AppearsMeanwhile::write);
+	}
+	~AppearsMeanwhile() { gs_world_rewrite::set_scan_done_hook_for_test(nullptr); }
+};
+
+TEST_CASE("[GaussianSplatting][HLOD] transform bake: a world that gets a file is baked in memory or on the disk, whichever works, and never over a new file") {
+	RandomPCG rng(9u);
+	LocalVector<Splat> splats;
+	for (int i = 0; i < 500; ++i) { splats.push_back(random_splat(rng, 0.5f)); }
+	const Transform3D stretch(Basis::from_scale(Vector3(1, 2, 1)), Vector3());
+	const Ref<GaussianSplatWorld> world = world_of(data_of(splats, HIGH_3), Kind::RESIDENT, String());
+	const int64_t payload = 500 * int64_t(sizeof(Gaussian) + HIGH_3 * sizeof(Vector3));
+	{
+		const BakeOnDisk restores;
+		gs_world_transform_bake::set_in_memory_payload_bytes_for_test(payload);
+		CHECK(gs_world_transform_bake::bakes_in_memory(world, uint64_t(1) << 31));
+		gs_world_transform_bake::set_in_memory_payload_bytes_for_test(payload - 1);
+		CHECK_FALSE(gs_world_transform_bake::bakes_in_memory(world, uint64_t(1) << 31));
+	}
+	SUBCASE("too large for the disk, small enough for memory") {
+		const BakeOnDisk on_disk;
+		const TempFile output("disk_full");
+		gs_world_rewrite::set_free_disk_bytes_for_test(1 << 20);
+		const Ref<GaussianSplatWorld> baked = GaussianSplatWorld3D::create_transformed_world(world, stretch, output.path);
+		gs_world_rewrite::set_free_disk_bytes_for_test(-1);
+		CHECK((baked.is_valid() && baked->has_hlod_paged_source() && baked->get_splat_count() == 500));
+	}
+	SUBCASE("a small world with a splat that is not finite") {
+		splats[7].g.scale.x = Math::NaN;
+		const TempFile output("small_broken");
+		ERR_PRINT_OFF; // the bake in memory names the splat
+		const Ref<GaussianSplatWorld> baked = GaussianSplatWorld3D::create_transformed_world(world_of(data_of(splats, HIGH_3), Kind::RESIDENT, String()), stretch, output.path);
+		ERR_PRINT_ON;
+		CHECK((baked.is_valid() && baked->get_splat_count() == 499));
+	}
+	SUBCASE("the file appears while it bakes") {
+		const BakeOnDisk on_disk;
+		const TempFile output("appears");
+		const AppearsMeanwhile other(output.path);
+		ERR_PRINT_OFF;
+		CHECK(GaussianSplatWorld3D::create_transformed_world(world, stretch, output.path).is_null());
+		ERR_PRINT_ON;
+		CHECK(FileAccess::get_file_as_string(output.path) == "someone else's");
+		CHECK_FALSE(DirAccess::dir_exists_absolute(gs_world_rewrite::StagingDir::path_for(output.path)));
+	}
+	SUBCASE("neither way: the reason names the metadata that the disk would lose") {
+		Dictionary metadata;
+		metadata["note"] = "kept";
+		String reason;
+		CHECK(gs_world_transform_bake::bake(world_of(data_of(splats, HIGH_3), Kind::RESIDENT, String(), metadata), stretch, 1024, reason).is_null());
+		CHECK_MESSAGE((reason.contains("keys note out with GaussianSplatWorld.set_metadata()")), reason);
+		CHECK(gs_world_transform_bake::bake(world, stretch, 1024, reason).is_null());
+		CHECK_MESSAGE((reason.contains("give a file path") && !reason.contains("set_metadata")), reason);
 	}
 }
 
