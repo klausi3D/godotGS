@@ -170,7 +170,11 @@ chunk-streamed world) and B (the same content as a V4 paged HLOD world). Pieces:
 - `gs_combined_1_verdict.py` judges the record, fail-closed, and runs the six forcing
   controls on it (unit-tested by `test_gs_combined_1_verdict.py` in `--guard-only`);
 - `gs_combined_1_expectations.json` lists each assertion that is blocked today, with its
-  issue and the exact failure codes the block covers.
+  issue and the exact failure codes the block covers;
+- `gs_combined_1_gpu_state.py` records the machine during each variant in `gpu_state.json`
+  (GPU clocks, temperature, power, throttle reasons, visible GPU processes, CPU steal time;
+  #1835). Samples and frames both carry `unix_time`. It changes no verdict, and a source
+  that gave nothing says `not_recorded`.
 
 Each assertion is `live-pass`, `live-fail` (a failure no block explains), `blocked` (red,
 explained by its issue) or `stale-block` (listed as blocked but passing; the entry must be
