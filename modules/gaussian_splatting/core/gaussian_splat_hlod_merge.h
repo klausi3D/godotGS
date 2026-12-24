@@ -118,11 +118,15 @@ struct CellMergeMoments {
 
 static constexpr double kSatMaxInflation = 1.25;
 static constexpr double kMaxMergedAlpha = 0.99;
+// #1741: inflation limit of the energy-preserving merge; the members' coverage needs up to about 1.47 for a dense,
+// opaque cell at alpha 0.99, so no cell has to be split.
+static constexpr double kEnergyMaxInflation = 1.5;
 
 // `sat` merge of p_members (indices into p_rep) into one splat (ADR §6.3):
 // weights w = alpha x sigma_a x sigma_b; mean and covariance by weighted moment matching (H3DGS);
 // SH (DC, first order, high order) as weighted means; M = sum alpha 2 pi sigma_a sigma_b;
-// the two largest axes inflate by k = clamp(sqrt(M / C), 1, 1.25); alpha = min(1 - exp(-M / C), 0.99).
+// E = the members' coverage seen along the merged normal (pairwise-overlap estimate, #1741); the two largest axes
+// inflate by the smallest k <= kEnergyMaxInflation with alpha = E / (C k^2) <= 0.99.
 // A single member is copied unchanged (identity, ADR §6.3 / §11 decision 8d).
 // Non-geometric fields (normal, painterly data, render_meta) come from the heaviest member (the
 // first one on ties). p_out_sh receives p_rep.sh_high_order_count vectors.

@@ -58,6 +58,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Merged HLOD levels keep the brightness of the leaves they replace** (#1741). An interior splat now carries the
+  coverage of its members seen along its normal (estimated from their pairwise overlap), instead of
+  `1 - exp(-M / C)`, which kept only 0.66 to 0.97 of it per merge, so coarse levels got darker level by level. The
+  two largest axes may now widen up to 1.5x (before 1.25x) before opacity saturates at 0.99; the layer merges for
+  thin sheets keep their 1.10 and 1.0 limits. Worlds must be baked again to see it; the import version bump comes with
+  the tree builder change that follows.
+
 - **A `.gsplatworld` import writes a paged V4 package by default; every world is imported again** (importer version 7 to 8).
   Up to now a normal import wrote a streamable copy that the HLOD route refuses: the world was visible alone and
   disappeared as soon as a `GaussianSplatNode3D` was in the scene. The default now draws on the HLOD route next to objects.

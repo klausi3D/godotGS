@@ -495,9 +495,15 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   Every other cell (or its rule-4 subdivisions below) yields one splat per group by
   **moment matching** (H3DGS) with weights
   `w = alpha x sigma_a x sigma_b`; mean, covariance (`Sigma_i + (mu_i - mu)(mu_i - mu)^T`), DC
-  and SH as `w`-weighted means. Opacity: alpha mass `M = sum alpha_i 2 pi sigma_a sigma_b`
-  against the merged capacity `C = 2 pi Sigma_a Sigma_b`; if `M > C` the two largest axes are
-  inflated by `k = min(sqrt(M / C), 1.25)`, then `alpha = min(0.99, 1 - exp(-M / C))`.
+  and SH as `w`-weighted means. Opacity (energy-preserving, #1741): the merged splat carries the
+  coverage `E` of its members seen along its normal, estimated from their pairwise overlap in the
+  plane of the two largest axes, `E = M (1 - e^-rho) / rho` with alpha mass
+  `M = sum alpha_i 2 pi sigma_a sigma_b` and `rho = 2 sum_{i<j} alpha_i alpha_j int G_i G_j / M`
+  (exact up to 256 members, a scaled stride sample above). Against the merged capacity
+  `C = 2 pi Sigma_a Sigma_b` the two largest axes are inflated by
+  `k = clamp(sqrt(E / (0.99 C)), 1, 1.5)`, then `alpha = min(0.99, E / (k² C))`. The rule before
+  #1741, `k = min(sqrt(M / C), 1.25)` and `alpha = min(0.99, 1 - exp(-M / C))`, kept only 0.66 to
+  0.97 of the members' coverage per merge, and the loss compounded into darker coarse levels.
   **A cell with a single child is copied unchanged (identity).** The prototype measured in the
   first version of §5.2 applied the formula to single-child cells too, which maps a lone
   splat's 0.9 to 0.59; that was a bug, and §5.2 was re-measured with it fixed (S1 implementer
@@ -522,13 +528,15 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
     original count limit, try tangent pitches `eps / (4,2)`, `eps / (2,2)`, `eps / (2,1)`
     and `eps / (1,1)` in order. If none fits, use the original SAT merge at the same
     `eps`. Do not enlarge unrelated cells to accommodate sheets.
-  - For a dense group including leaf data, limit SAT inflation to 1.10. For a group made
+  - For a dense group including leaf data, limit SAT inflation to 1.10 (the energy target above
+    still sets alpha). For a group made
     entirely from child proxies, start with the moment covariance without inflation.
     If `sum w_i |mu_i - mu|² > sum w_i trace(Sigma_i)`, retain that fit. The spread
     comes mostly from the separation of the centres, so redistributing optical depth
     would fill gaps. Otherwise, the integrated optical depth of a Gaussian divided by
     `2 pi` is
-    `sigma_a sigma_b Li2(alpha)`. When the summed input value exceeds the fit, first
+    `sigma_a sigma_b Li2(alpha)`. When the summed input value exceeds the fit (whose alpha
+    starts at the energy target above, so this only ever raises it), first
     increase opacity up to 0.99, then widen the larger in-plane sigma by at most 1.25 and
     the other by at most 1.05. Stop at the input integral or the caps, whichever comes
     first. Preserve the thin sigma and the ordinary colour, SH and semantic fit.
@@ -1036,7 +1044,7 @@ is still not reachable, they report the numbers to the maintainer for an explici
 3. **Bake unit tests (S1a):** deterministic output; **no node over 16,384 splats**, including
    a fixture with 40,000 coincident centres (index-split group); node bounds contain the
    node's own payload at three sigma; moment matching preserves the weighted mean and second
-   moment **before inflation**, and inflation is at most 1.25x per axis; a single-child cell
+   moment **before inflation**, and inflation is at most 1.5x per axis (1.25x before #1741); a single-child cell
    is copied bit-exactly; interior overhead ≤ 35% on the fixtures; the world grid is stable
    (adding one splat changes only the cells on its path); node-relative positions round-trip
    within float32 resolution of the cell; a v2 file round-trips; a v1 file still loads.

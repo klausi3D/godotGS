@@ -452,10 +452,16 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] moment matching preserves the weig
 	for (int k = 0; k < 6; k++) {
 		CHECK(hlod_close(out_cov[k], want_cov[k], 1e-5, 1e-7));
 	}
-	CHECK(hlod_close(out.opacity, MIN(1.0 - std::exp(-moments.alpha_mass / moments.capacity), 0.99), 1e-6));
+	// #1741: alpha carries the members' coverage, alpha C = E; spread-out members barely overlap, so E is nearly M.
+	// (Before: alpha = 1 - exp(-M / C), which kept less than M.)
+	CHECK(double(out.opacity) * moments.capacity <= moments.alpha_mass * (1.0 + 1e-6));
+	CHECK(double(out.opacity) * moments.capacity >= 0.95 * moments.alpha_mass);
+	CHECK(double(out.opacity) > 1.0 - std::exp(-moments.alpha_mass / moments.capacity));
 
-	// Sixteen coincident unit splats at alpha 0.5: M / C = 8, so the two largest axes inflate by
-	// exactly the 1.25 cap per axis, the smallest stays, and alpha saturates at 0.99.
+	// Sixteen coincident unit splats at alpha 0.5. Their exact coverage is 2 pi sum_k C(16, k) (-1)^(k+1) 0.5^k / k
+	// = 16.89 (radially, 1 - (1 - a e^-u)^n integrates term by term). The merge saturates alpha at 0.99 and widens the two
+	// largest axes until it carries its estimate of that coverage, within kEnergyMaxInflation; the smallest axis stays.
+	// Before #1741 the axes stopped at 1.25 and the merged splat carried 9.72, 0.58 of the exact value.
 	LocalVector<Gaussian> stacked;
 	for (uint32_t i = 0; i < 16u; i++) {
 		Gaussian s;
@@ -471,7 +477,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] moment matching preserves the weig
 	Gaussian stacked_out;
 	gs_hlod::CellMergeMoments stacked_moments;
 	gs_hlod::merge_cell_sat(hlod_span(stacked), stacked_members, 16u, stacked_out, nullptr, &stacked_moments);
-	CHECK(stacked_moments.inflation == gs_hlod::kSatMaxInflation);
+	CHECK(stacked_moments.inflation > gs_hlod::kSatMaxInflation);
+	CHECK(stacked_moments.inflation <= gs_hlod::kEnergyMaxInflation);
 	// Before inflation the second moment is the children's (identity covariance).
 	CHECK(hlod_close(stacked_moments.covariance[0], 1.0, 1e-9));
 	CHECK(hlod_close(stacked_moments.covariance[3], 1.0, 1e-9));
@@ -479,9 +486,22 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] moment matching preserves the weig
 	float axes[3] = { stacked_out.scale.x, stacked_out.scale.y, stacked_out.scale.z };
 	std::sort(axes, axes + 3);
 	CHECK(hlod_close(axes[0], 1.0, 1e-6));
-	CHECK(hlod_close(axes[1], 1.25, 1e-6));
-	CHECK(hlod_close(axes[2], 1.25, 1e-6));
+	CHECK(hlod_close(axes[1], stacked_moments.inflation, 1e-6));
+	CHECK(hlod_close(axes[2], stacked_moments.inflation, 1e-6));
 	CHECK(hlod_close(stacked_out.opacity, 0.99, 1e-6));
+	{
+		double exact = 0.0, binomial = 1.0;
+		for (int k = 1; k <= 16; ++k) {
+			binomial = binomial * double(16 - k + 1) / double(k);
+			exact += (k % 2 ? 1.0 : -1.0) * binomial * std::pow(0.5, k) / double(k);
+		}
+		exact *= 2.0 * Math::PI;
+		const double carried = double(stacked_out.opacity) * 2.0 * Math::PI * double(axes[1]) * double(axes[2]);
+		CAPTURE(exact);
+		CAPTURE(carried);
+		CHECK(carried <= exact);
+		CHECK(carried >= 0.75 * exact); // 0.78 today: pairwise overlap undercounts a 16-fold stack
+	}
 	CHECK(stacked_out.position.is_equal_approx(Vector3(1.0f, 2.0f, 3.0f)));
 
 	// A single member is copied bit-exactly (identity), SH included.
@@ -632,14 +652,11 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] Dense layers keep oblique opaque s
 	const Gaussian &unsaturated = result.payload.gaussians[1];
 	CHECK(unsaturated.position.is_equal_approx(center));
 	CHECK(unsaturated.scale.is_equal_approx(Vector3(0.008f, 0.075f, 0.09f)));
-	double integral = 0;
-	double power = 1;
-	for (int i = 1; i <= 256; ++i) {
-		power *= unsaturated.opacity;
-		integral += power / (i * i);
-	}
-	const double pi = std::acos(-1.0);
-	CHECK(hlod_close(integral, pi * pi / 6.0 - std::log(2.0) * std::log(2.0), 1e-6));
+	// #1741: the merge keeps the pair's coverage. Two coincident splats at 0.5 cover 1 - (1 - 0.5 G)^2, which integrates
+	// to (2 x 0.5 - 0.25 / 2) C = 0.875 C, so the one merged splat of the same shape needs alpha 0.875; the pairwise
+	// estimate gives 0.885. (Before: the optical depth was kept, Li2(alpha) = 2 Li2(1/2), alpha 0.848, which covers less.)
+	CAPTURE(unsaturated.opacity);
+	CHECK(hlod_close(unsaturated.opacity, 0.875, 0.02));
 
 	// Two sheets, only one slot. No amount of in-plane subdivision can help.
 	LocalVector<Gaussian> few;
@@ -753,7 +770,12 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] Dense layers respect the tangent a
 		}
 		const bool compact = wide == 0.125f;
 		CHECK(result.used_layer_merge == compact);
-		CHECK(hlod_close(result.payload.gaussians[0].scale.z, wide * (compact ? 1.10 : 1.25), 1e-6));
+		// Eight coincident splats at 0.95. The layer merge keeps its 1.10 limit; the plain merge widens until it carries
+		// the pairwise coverage estimate E = n a C (1 - e^-rho) / rho, rho = (n - 1) a / 2, at alpha 0.99 (#1741; before:
+		// 1.25, the old limit).
+		const double rho = 7.0 * 0.95 / 2.0;
+		const double energy_k = std::sqrt(8.0 * 0.95 * (1.0 - std::exp(-rho)) / rho / 0.99);
+		CHECK(hlod_close(result.payload.gaussians[0].scale.z, wide * (compact ? 1.10 : energy_k), 1e-5));
 	}
 }
 
@@ -790,7 +812,15 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] Dense layers keep gaps when centre
 		const double wide = std::sqrt(0.05 * 0.05 + half_gap * half_gap);
 		CHECK(hlod_close(g.scale.z, wide, 1e-6));
 		CHECK(hlod_close(g.scale.y, 0.04, 1e-6));
-		CHECK(hlod_close(g.opacity, 1.0 - std::exp(-4 * 0.9 * 0.05 / wide), 1e-6));
+		// #1741: alpha C carries the coverage of the two coincident pairs, each (2 x 0.9 - 0.81 / 2) c with c their own
+		// area, a little less where the pairs overlap; never the full mass 4 x 0.9 c, and more than the old
+		// 1 - exp(-M / C).
+		const double c = 0.05 * 0.04, capacity = wide * 0.04;
+		const double carried = double(g.opacity) * capacity;
+		CAPTURE(carried / (2.0 * 1.395 * c));
+		CHECK(carried <= 2.0 * 1.395 * c * 1.01);
+		CHECK(carried >= 2.0 * 1.395 * c * 0.90);
+		CHECK(double(g.opacity) > 1.0 - std::exp(-4 * 0.9 * 0.05 / wide));
 	}
 	CHECK(left == 1);
 }

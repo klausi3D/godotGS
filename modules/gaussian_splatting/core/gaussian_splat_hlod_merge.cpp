@@ -521,6 +521,83 @@ void preserve_optical_mass(double p_mass, double r_variance[3], double &r_alpha)
 }
 
 enum class LayerMerge { NONE, FIRST, REPEATED };
+
+// #1741: the coverage integral( 1 - prod(1 - a_i G_i) ) of the members, seen along the merged splat's normal
+// (p_normal, unit), where G_i is member i projected into the plane. Pairwise overlap stands in for the union:
+// E = M (1 - exp(-rho)) / rho with M = sum a_i 2 pi sqrt(det P_i) and rho = 2 sum_{i<j} a_i a_j integral(G_i G_j) / M,
+// exact for disjoint members and within a few percent of a rasterised union for dense, medium and sparse cells
+// (lane F oracle, 24 Dec). Above kEnergyExactMembers members the pairs of an even stride sample are scaled up.
+static constexpr uint32_t kEnergyExactMembers = 256u;
+
+double members_coverage(const SplatSpan &p_rep, const uint32_t *p_members, uint32_t p_member_count, const double p_u[3],
+		const double p_v[3]) {
+	struct Projected {
+		double x, y, a, b, d, alpha;
+	};
+	const uint32_t sampled = MIN(p_member_count, kEnergyExactMembers);
+	Projected local[64];
+	LocalVector<Projected> heap;
+	Projected *proj = local;
+	if (sampled > 64u) {
+		heap.resize(sampled);
+		proj = heap.ptr();
+	}
+	auto project = [&](const Gaussian &p_g) {
+		double ci[6];
+		splat_covariance(p_g, ci);
+		auto quad = [&](const double *p_a, const double *p_b) {
+			const double t0 = ci[0] * p_b[0] + ci[1] * p_b[1] + ci[2] * p_b[2];
+			const double t1 = ci[1] * p_b[0] + ci[3] * p_b[1] + ci[4] * p_b[2];
+			const double t2 = ci[2] * p_b[0] + ci[4] * p_b[1] + ci[5] * p_b[2];
+			return p_a[0] * t0 + p_a[1] * t1 + p_a[2] * t2;
+		};
+		const double a = MAX(quad(p_u, p_u), kMinEigen), b = quad(p_u, p_v), d = MAX(quad(p_v, p_v), kMinEigen);
+		const double px = double(p_g.position.x), py = double(p_g.position.y), pz = double(p_g.position.z);
+		return Projected{ px * p_u[0] + py * p_u[1] + pz * p_u[2], px * p_v[0] + py * p_v[1] + pz * p_v[2], a, b, d,
+			double(clamp01(p_g.opacity)) };
+	};
+	auto area = [](const Projected &p) { return kTwoPi * std::sqrt(MAX(p.a * p.d - p.b * p.b, 0.0)); };
+	double mass_all = 0.0;
+	for (uint32_t m = 0; m < p_member_count; ++m) {
+		const Projected p = project(p_rep.gaussians[p_members[m]]);
+		mass_all += p.alpha * area(p);
+	}
+	// Even stride over the members: slot i takes member floor(i n / sampled).
+	for (uint32_t i = 0; i < sampled; ++i) {
+		proj[i] = project(p_rep.gaussians[p_members[uint64_t(i) * p_member_count / sampled]]);
+	}
+	if (!(mass_all > 0.0) || sampled < 2u) {
+		return mass_all;
+	}
+	double mass_sampled = 0.0, overlap = 0.0;
+	for (uint32_t i = 0; i < sampled; ++i) {
+		const Projected &pi = proj[i];
+		mass_sampled += pi.alpha * area(pi);
+		for (uint32_t j = i + 1u; j < sampled; ++j) {
+			const Projected &pj = proj[j];
+			const double sa = pi.a + pj.a, sb = pi.b + pj.b, sd = pi.d + pj.d;
+			const double sdet = sa * sd - sb * sb;
+			if (!(sdet > 0.0)) {
+				continue;
+			}
+			const double dx = pi.x - pj.x, dy = pi.y - pj.y;
+			const double q = (sd * dx * dx - 2.0 * sb * dx * dy + sa * dy * dy) / sdet;
+			if (q > 60.0) {
+				continue;
+			}
+			const double di = MAX(pi.a * pi.d - pi.b * pi.b, 0.0), dj = MAX(pj.a * pj.d - pj.b * pj.b, 0.0);
+			overlap += pi.alpha * pj.alpha * kTwoPi * std::sqrt(di * dj / sdet) * std::exp(-0.5 * q);
+		}
+	}
+	if (!(mass_sampled > 0.0)) {
+		return mass_all;
+	}
+	// Scale the sampled pairs to all pairs: pairs grow with n (n - 1), the mass with n.
+	const double scale = sampled == p_member_count ? 1.0 : (double(p_member_count) * double(p_member_count - 1u)) /
+					(double(sampled) * double(sampled - 1u));
+	const double rho = 2.0 * overlap * scale / mass_all;
+	return rho > 1e-9 ? mass_all * (-std::expm1(-rho)) / rho : mass_all;
+}
 } // namespace
 
 void splat_covariance(const Gaussian &p_g, double r_cov[6]) {
@@ -731,7 +808,11 @@ static void merge_cell(const SplatSpan &p_rep, const uint32_t *p_members, uint32
 		cov[k] /= weight_sum;
 	}
 
-	// `sat` opacity: inflate the two largest axes by k <= 1.25, alpha = 1 - exp(-M / C).
+	// Energy-preserving `sat` opacity (#1741): the merged splat covers what its members cover, E (members_coverage),
+	// seen along its normal. alpha = E / (C k^2) with alpha <= kMaxMergedAlpha; the two largest axes inflate by the
+	// smallest k that allows it, k <= kEnergyMaxInflation (layer merges keep their tighter limits, so sheets do not
+	// grow into the gaps between them). The previous rule, alpha = 1 - exp(-M / C) with k <= 1.25, kept 0.66 to 0.97
+	// of the coverage per merge, which compounded level by level into darker coarse levels.
 	double lam[3];
 	double vec[3][3];
 	eigen_symmetric3(cov, lam, vec);
@@ -739,12 +820,15 @@ static void merge_cell(const SplatSpan &p_rep, const uint32_t *p_members, uint32
 		lam[k] = MAX(lam[k], kMinEigen);
 	}
 	double capacity = kTwoPi * std::sqrt(lam[2] * lam[1]);
-	const double maximum = p_layer == LayerMerge::NONE ? kSatMaxInflation : (p_layer == LayerMerge::FIRST ? 1.10 : 1.0);
-	const double k_inflate = CLAMP(std::sqrt(alpha_mass / capacity), 1.0, maximum);
+	const double plane_u[3] = { vec[0][2], vec[1][2], vec[2][2] };
+	const double plane_v[3] = { vec[0][1], vec[1][1], vec[2][1] };
+	const double coverage = members_coverage(p_rep, p_members, p_member_count, plane_u, plane_v);
+	const double maximum = p_layer == LayerMerge::NONE ? kEnergyMaxInflation : (p_layer == LayerMerge::FIRST ? 1.10 : 1.0);
+	const double k_inflate = CLAMP(std::sqrt(coverage / (capacity * kMaxMergedAlpha)), 1.0, maximum);
 	lam[1] *= k_inflate * k_inflate;
 	lam[2] *= k_inflate * k_inflate;
 	capacity *= k_inflate * k_inflate;
-	double alpha = MIN(1.0 - std::exp(-alpha_mass / capacity), kMaxMergedAlpha);
+	double alpha = CLAMP(coverage / capacity, 0.0, kMaxMergedAlpha);
 	// If the centres account for more of the extent than the input ellipsoids,
 	// redistributing optical depth over the fit would fill intervening gaps.
 	if (p_layer == LayerMerge::REPEATED && center_scatter <= intrinsic_trace) {

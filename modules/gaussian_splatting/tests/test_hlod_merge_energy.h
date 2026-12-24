@@ -1,0 +1,173 @@
+#pragma once
+// #1741: merged HLOD levels must keep the coverage (brightness) of what they replace.
+// The oracle rasterises the coverage 1 - prod(1 - alpha_i G_i) of flat splats seen along their normal, for the
+// members of a merge and for its result, and for whole levels against their leaves. It is independent of the
+// merge's own estimate of that coverage.
+
+#include "test_gaussian_splat_hlod.h"
+
+#include <cmath>
+
+namespace TestHlodMergeEnergy {
+
+struct Lcg {
+	uint64_t state;
+	explicit Lcg(uint64_t p_seed) :
+			state(p_seed * 6364136223846793005ull + 1442695040888963407ull) {}
+	double next() { // [0, 1)
+		state = state * 6364136223846793005ull + 1442695040888963407ull;
+		return double(state >> 11) * (1.0 / 9007199254740992.0);
+	}
+	double range(double p_lo, double p_hi) { return p_lo + (p_hi - p_lo) * next(); }
+};
+
+inline Gaussian flat_splat(double p_x, double p_y, double p_sx, double p_sy, double p_alpha) {
+	Gaussian g;
+	g.position = Vector3(real_t(p_x), real_t(p_y), 0.0f);
+	g.scale = Vector3(real_t(p_sx), real_t(p_sy), real_t(1e-4));
+	g.rotation = Quaternion();
+	g.opacity = float(p_alpha);
+	g.sh_dc = Color(0.5f, 0.5f, 0.5f, 1.0f);
+	return g;
+}
+
+// Coverage of p_splats seen along z on [p_lo, p_hi]^2 at p_n x p_n samples.
+inline double raster_coverage(const Gaussian *p_splats, uint32_t p_count, double p_lo, double p_hi, uint32_t p_n) {
+	LocalVector<double> transmittance;
+	transmittance.resize(p_n * p_n);
+	for (uint32_t i = 0; i < p_n * p_n; ++i) {
+		transmittance[i] = 1.0;
+	}
+	const double step = (p_hi - p_lo) / double(p_n);
+	for (uint32_t s = 0; s < p_count; ++s) {
+		const Gaussian &g = p_splats[s];
+		double cov[6];
+		TestGaussianSplatHlod::hlod_covariance(g, cov);
+		const double a = cov[0], b = cov[1], d = cov[3];
+		const double det = a * d - b * b;
+		if (!(det > 0.0)) {
+			continue;
+		}
+		const double ia = d / det, ib = -b / det, id = a / det;
+		const double rx = 4.0 * std::sqrt(a), ry = 4.0 * std::sqrt(d);
+		const double cx = double(g.position.x), cy = double(g.position.y);
+		const int x0 = MAX(0, int(std::floor((cx - rx - p_lo) / step))), x1 = MIN(int(p_n) - 1, int(std::ceil((cx + rx - p_lo) / step)));
+		const int y0 = MAX(0, int(std::floor((cy - ry - p_lo) / step))), y1 = MIN(int(p_n) - 1, int(std::ceil((cy + ry - p_lo) / step)));
+		const double alpha = CLAMP(double(g.opacity), 0.0, 1.0);
+		for (int y = y0; y <= y1; ++y) {
+			const double dy = p_lo + (double(y) + 0.5) * step - cy;
+			for (int x = x0; x <= x1; ++x) {
+				const double dx = p_lo + (double(x) + 0.5) * step - cx;
+				const double q = ia * dx * dx + 2.0 * ib * dx * dy + id * dy * dy;
+				transmittance[uint32_t(y) * p_n + uint32_t(x)] *= 1.0 - alpha * std::exp(-0.5 * q);
+			}
+		}
+	}
+	double covered = 0.0;
+	for (uint32_t i = 0; i < p_n * p_n; ++i) {
+		covered += 1.0 - transmittance[i];
+	}
+	return covered * step * step;
+}
+
+enum class ClusterKind { DENSE_GROUND, MEDIUM, SPARSE, STRIP };
+
+// Members of one merge cell inside the unit square, as the cases of the #1741 measurement.
+inline void make_cluster(ClusterKind p_kind, uint32_t p_count, Lcg &r_rng, LocalVector<Gaussian> &r_out) {
+	r_out.clear();
+	for (uint32_t i = 0; i < p_count; ++i) {
+		const double inv = 1.0 / std::sqrt(double(p_count));
+		switch (p_kind) {
+			case ClusterKind::DENSE_GROUND: {
+				const double s = 0.7 * inv;
+				r_out.push_back(flat_splat(r_rng.next(), r_rng.next(), s, s, r_rng.range(0.8, 0.99)));
+			} break;
+			case ClusterKind::MEDIUM: {
+				const double s = 0.4 * inv;
+				r_out.push_back(flat_splat(r_rng.next(), r_rng.next(), s, s, r_rng.range(0.5, 0.9)));
+			} break;
+			case ClusterKind::SPARSE: {
+				r_out.push_back(flat_splat(r_rng.next(), r_rng.next(), 0.05, 0.05, r_rng.range(0.2, 0.6)));
+			} break;
+			case ClusterKind::STRIP: {
+				r_out.push_back(flat_splat(r_rng.next(), 0.5 + 0.01 * (r_rng.next() - 0.5), 0.04, 0.04, r_rng.range(0.6, 0.95)));
+			} break;
+		}
+	}
+}
+
+} // namespace TestHlodMergeEnergy
+
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a sat merge keeps the coverage of its members (#1741)") {
+	using namespace TestHlodMergeEnergy;
+	// Today's rule alpha = min(1 - exp(-M / C), 0.99) with k <= 1.25 kept 0.66 to 0.97 of it (#1741), which compounds
+	// level by level. The bound leaves room for the estimate, not for a lost share of the light.
+	const ClusterKind kinds[] = { ClusterKind::DENSE_GROUND, ClusterKind::MEDIUM, ClusterKind::SPARSE, ClusterKind::STRIP };
+	const char *names[] = { "dense ground", "medium", "sparse", "strip" };
+	const uint32_t counts[] = { 4u, 16u, 64u };
+	double ratio_sum = 0.0;
+	uint32_t cases = 0u;
+	for (uint32_t k = 0; k < 4u; ++k) {
+		for (uint32_t c = 0; c < 3u; ++c) {
+			for (uint64_t seed = 1; seed <= 3; ++seed) {
+				Lcg rng(seed * 97u + k * 13u + c);
+				LocalVector<Gaussian> members;
+				make_cluster(kinds[k], counts[c], rng, members);
+				LocalVector<uint32_t> index;
+				for (uint32_t i = 0; i < members.size(); ++i) {
+					index.push_back(i);
+				}
+				const gs_hlod::SplatSpan span = TestGaussianSplatHlod::hlod_span(members);
+				Gaussian merged;
+				gs_hlod::merge_cell_sat(span, index.ptr(), index.size(), merged, nullptr, nullptr);
+				const double before = raster_coverage(members.ptr(), members.size(), -1.5, 2.5, 320u);
+				const double after = raster_coverage(&merged, 1u, -1.5, 2.5, 320u);
+				const double ratio = after / before;
+				CAPTURE(names[k]);
+				CAPTURE(counts[c]);
+				CAPTURE(seed);
+				CAPTURE(ratio);
+				CHECK(ratio >= 0.80);
+				CHECK(ratio <= 1.10);
+				ratio_sum += ratio;
+				++cases;
+			}
+		}
+	}
+	const double mean = ratio_sum / double(cases);
+	CAPTURE(mean);
+	CHECK(mean >= 0.95);
+	CHECK(mean <= 1.05);
+}
+
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] coarser merge levels of a ground keep the brightness of its leaves (#1741)") {
+	using namespace TestHlodMergeEnergy;
+	// A dense, opaque ground of 4096 leaves in the unit square; each level merges the previous one at twice the cell
+	// size, as the bake's interior levels do. Seen from above, every level must cover what the leaves cover.
+	Lcg rng(1741u);
+	LocalVector<Gaussian> leaves;
+	for (uint32_t i = 0; i < 4096u; ++i) {
+		const double s = 0.7 / 64.0;
+		leaves.push_back(flat_splat(rng.next(), rng.next(), s, s, rng.range(0.8, 0.99)));
+	}
+	const double reference = raster_coverage(leaves.ptr(), leaves.size(), -0.25, 1.25, 768u);
+	gs_hlod::MergeScratch scratch;
+	gs_hlod::SplatList level;
+	level.gaussians = leaves;
+	double eps = 1.0 / 64.0;
+	for (uint32_t depth = 1; depth <= 4u; ++depth, eps *= 2.0) {
+		gs_hlod::SplatList coarser;
+		const gs_hlod::SplatSpan span = level.span();
+		if (gs_hlod::merge_at_eps(span, Vector3(0, 0, 0), eps, scratch, coarser) != OK || coarser.size() == 0u) {
+			FAIL("merge_at_eps failed at level ", depth);
+			return;
+		}
+		const double covered = raster_coverage(coarser.gaussians.ptr(), coarser.size(), -0.25, 1.25, 768u);
+		CAPTURE(depth);
+		CAPTURE(coarser.size());
+		CAPTURE(covered / reference);
+		CHECK(covered / reference >= 0.90);
+		CHECK(covered / reference <= 1.10);
+		level.gaussians = coarser.gaussians;
+	}
+}
