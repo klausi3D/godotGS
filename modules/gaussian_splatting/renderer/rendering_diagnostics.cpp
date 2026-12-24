@@ -157,9 +157,12 @@ void GaussianRenderingDiagnostics::_emit_report() {
     report["timestamp_usec"] = static_cast<int64_t>(OS::get_singleton()->get_ticks_usec());
     report["renderer_reports"] = renderer_reports;
     Array recent_error_array;
-    recent_error_array.resize(recent_errors.size());
-    for (int i = 0; i < recent_errors.size(); i++) {
-        recent_error_array[i] = recent_errors[i];
+    {
+        MutexLock lock(recent_errors_mutex);
+        recent_error_array.resize(recent_errors.size());
+        for (int i = 0; i < recent_errors.size(); i++) {
+            recent_error_array[i] = recent_errors[i];
+        }
     }
     report["recent_errors"] = recent_error_array;
 
@@ -173,6 +176,7 @@ void GaussianRenderingDiagnostics::_emit_report() {
 }
 
 void GaussianRenderingDiagnostics::_record_error_dictionary(const Dictionary &p_dict) {
+    MutexLock lock(recent_errors_mutex);
     recent_errors.push_back(p_dict);
     const int MAX_ERRORS = 32;
     while (recent_errors.size() > MAX_ERRORS) {

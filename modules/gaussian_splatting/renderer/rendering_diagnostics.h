@@ -36,7 +36,8 @@ private:
 
     // The renderers a report asks. They register and unregister on whichever thread creates and frees them.
     GaussianRendererRegistry<GaussianSplatRenderer> renderers;
-    // Ring buffer of recent error dictionaries we attach to the next report.
+    // Ring buffer of recent error dictionaries we attach to the next report. Errors come from both threads.
+    BinaryMutex recent_errors_mutex;
     Vector<Dictionary> recent_errors;
     // Tracks command-line driven requests and throttle state so we avoid duplicate parsing/emission.
     bool cli_diagnostic_requested = false;
