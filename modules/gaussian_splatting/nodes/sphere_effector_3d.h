@@ -7,6 +7,7 @@
 #define SPHERE_EFFECTOR_3D_H
 
 #include "core/string/node_path.h"
+#include "gaussian_splat_drawn_pose.h"
 #include "scene/3d/node_3d.h"
 
 /**
@@ -40,19 +41,23 @@ private:
     int scope_mode = SCOPE_SUBTREE;
     NodePath scope_root;
     int priority = 0;
+    GaussianSplatDrawnPose drawn_pose; // Where the splats feel the effector.
 
 protected:
     static void _bind_methods();
     void _validate_property(PropertyInfo &p_property) const;
     void _notification(int p_what);
+    virtual void fti_update_servers_xform() override;
 
 private:
     // Push (or refresh) this effector's state into the scene director. Called
-    // on ENTER_TREE, TRANSFORM_CHANGED, and every property setter so the
+    // on ENTER_TREE, every new drawn pose, and every property setter so the
     // director's cached list stays fresh without the render thread ever
     // having to walk the scene tree.
     void _sync_with_director();
     void _unregister_from_director();
+    void _push_drawn_transform(const Transform3D &p_transform);
+    void _on_frame_pre_draw();
 
 public:
     SphereEffector3D();

@@ -43,9 +43,11 @@
         "Moving Nodes On HLOD Route",
         "Splats Follow Physics Interpolation",
         "Splat World Change",
+        "Splat Worlds And Effectors Follow Physics Interpolation",
         "Wind Pushes Splats Into View",
         "Splat Objects At Rest",
-        "Splat Shadows In An Omni Lamp"
+        "Splat Shadows In An Omni Lamp",
+        "Old World Imports Survive An Upgrade"
       ],
       "godot_args": [],
       "fail_on_skip": true,
@@ -77,9 +79,11 @@
         "Moving Nodes On HLOD Route",
         "Splats Follow Physics Interpolation",
         "Splat World Change",
+        "Splat Worlds And Effectors Follow Physics Interpolation",
         "Wind Pushes Splats Into View",
         "Splat Objects At Rest",
-        "Splat Shadows In An Omni Lamp"
+        "Splat Shadows In An Omni Lamp",
+        "Old World Imports Survive An Upgrade"
       ],
       "godot_args": [],
       "gd_timeout": 420,

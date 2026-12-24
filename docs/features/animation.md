@@ -2,11 +2,12 @@
 
 ## Splat objects on physics bodies
 
-A `GaussianSplatNode3D` can be a child of a `RigidBody3D`, `CharacterBody3D` or `AnimatableBody3D`, like a mesh. Bodies move in physics ticks. If frames are drawn more often than that, turn on the project setting `physics/common/physics_interpolation`: Godot then draws every object between its last two ticks, and splat objects follow in the same frame, including their shadow and wind.
+A `GaussianSplatNode3D` can be a child of a `RigidBody3D`, `CharacterBody3D` or `AnimatableBody3D`, like a mesh. Bodies move in physics ticks. If frames are drawn more often than that, turn on the project setting `physics/common/physics_interpolation`: Godot then draws every object between its last two ticks, and splat objects follow in the same frame, including their shadow and wind. A `GaussianSplatWorld3D` (a moving platform) and a `SphereEffector3D` (a player who bends grass) follow in the same way.
 
 - After moving a body in one jump, call `reset_physics_interpolation()` on it. Otherwise it is drawn sliding to the new place.
 - `GaussianSplatSceneDirector.intersect_ray()` uses the pose of the last physics tick, as Godot's own physics queries do. A fast object can be drawn up to one tick behind the place where it is hit.
-- `GaussianSplatWorld3D` and `SphereEffector3D` do not follow physics interpolation.
+- A hidden `SphereEffector3D` still acts, but steps from tick to tick, because Godot does not interpolate hidden nodes.
+- A `GaussianSplatWorld3D` follows its node only on the HLOD route and with a uniform scale; see [large worlds](large-worlds.md).
 
 ## Purpose
 

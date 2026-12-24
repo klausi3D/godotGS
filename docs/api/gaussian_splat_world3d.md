@@ -5,7 +5,9 @@ Use `GaussianSplatWorld3D` to render merged multi-asset Gaussian splat worlds fr
 
 ## Payload Semantics
 
-`GaussianSplatWorld3D` submits the actual payload carried by its `GaussianSplatWorld` resource. A normal uncompressed `.gsplatworld` load is `streamable_uncompressed`: it has a valid chunk payload source and no resident `GaussianData`, so chunks can be read from the file on demand. Compressed `.gsplatworld`, `.gsplatcache`, the C++-only `ResourceFormatLoaderGaussianSplatWorld::load_resident()` (not exposed to GDScript), and direct PLY/SPZ instance imports are `resident_only`.
+`GaussianSplatWorld3D` submits the actual payload carried by its `GaussianSplatWorld` resource. A `.gsplatworld` imported by the editor is a paged package (`paged_hlod`): it takes the HLOD route and reads its nodes from the file on demand. An uncompressed version 3 file loaded without the importer is `streamable_uncompressed`: it has a valid chunk payload source and no resident `GaussianData`, so chunks can be read from the file on demand. Compressed `.gsplatworld`, `.gsplatcache`, the C++-only `ResourceFormatLoaderGaussianSplatWorld::load_resident()` (not exposed to GDScript), and direct PLY/SPZ instance imports are `resident_only`.
+
+The node shows a configuration warning, and prints the same text once, when the HLOD route cannot draw its world: a world in the old streamable format, a streamed world without an HLOD tree, a world in memory that is too large for the automatic tree, or splats with an animation state machine. Such a world is not drawn while a splat object is visible in the scene. See [Large worlds](../features/large-worlds.md#how-a-world-gets-onto-the-hlod-route).
 
 The route policy controls backend selection, not source residency. Check `get_renderer().get_render_stats()` (a `GaussianSplatRenderer` shared by the Gaussian nodes of this `World3D`) for `payload_mode`, `payload_streamable`, `payload_source_active`, `resident_payload_active`, and `payload_resident_only_reason` when debugging whether a world is actually out-of-core streamable.
 
@@ -248,8 +250,13 @@ func switch_level(old: GaussianSplatWorld3D, new: GaussianSplatWorld3D) -> void:
     </tr>
     <tr>
       <td>Non-identity transform warning logged at startup.</td>
-      <td>Place the <code>GaussianSplatWorld3D</code> node at the scene origin. Merged world data is assumed to be in world space.</td>
+      <td>The world is not on the HLOD route, which is the only one that places it by its node. Place the <code>GaussianSplatWorld3D</code> node at the scene origin, or bring the world onto the HLOD route.</td>
       <td><code>GaussianSplatWorld3D::_apply_world_internal</code></td>
+    </tr>
+    <tr>
+      <td>Warning that the node's transform has a non-uniform scale, a shear or a reflection.</td>
+      <td>Select the node and press <strong>Bake Transform Into World...</strong> in the inspector, or call <code>bake_transform("res://new_file.gsplatworld")</code>. Until then the world ignores the transform while it is alone in the scene and disappears next to a visible splat object.</td>
+      <td><code>GaussianSplatWorld3D::bake_transform</code></td>
     </tr>
     <tr>
       <td>A second <code>GaussianSplatWorld3D</code> in the same World3D does not render.</td>

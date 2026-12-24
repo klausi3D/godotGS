@@ -456,8 +456,7 @@ void GaussianSplatNode3D::_notification_enter_tree() {
 }
 
 void GaussianSplatNode3D::_notification_enter_world() {
-    drawn_transform = get_global_transform(); // The registration below runs before the first interpolated update.
-    drawn_with_interpolation = SceneTree::is_fti_enabled();
+    drawn_pose.set(get_global_transform()); // The registration below runs before the first interpolated update.
     _ensure_renderer();
     _update_render_instance();
     _register_shared_renderer();
@@ -2579,11 +2578,7 @@ void GaussianSplatNode3D::_update_deformation_visibility_margin(FrameView *p_vie
     // frame_pre_draw is emitted synchronously on the main thread before RenderingServer queues its scene cull.
     RenderingServer *rs = RS::get_singleton();
     if (!rs || !is_inside_tree() || !render_instance.is_valid()) { return; }
-    if (drawn_with_interpolation != SceneTree::is_fti_enabled()) {
-        // Switched on: a move made before that in the same frame is in no list of SceneTreeFTI. Switched off: the last
-        // drawn pose lies between two ticks, and no notification says that it no longer counts.
-        _push_drawn_transform(get_global_transform());
-    }
+    if (drawn_pose.outdated()) { _push_drawn_transform(get_global_transform()); }
     InstanceDataGPU row = {};
     row.params[2] = _get_instance_wind_intensity();
     row.params[3] = float(_get_instance_wind_mode());
@@ -3332,14 +3327,13 @@ void GaussianSplatNode3D::_on_color_grading_changed() {
 // The one pose behind everything drawn from this node: the scene cull, the bounds, and the director record, from which the
 // instance rows (image, shadow, wind) are made. Not the ray query: like Godot's physics queries it uses the tick's pose.
 Transform3D GaussianSplatNode3D::_get_drawn_transform() const {
-    return SceneTree::is_fti_enabled() ? drawn_transform : get_global_transform();
+    return drawn_pose.get(this);
 }
 
 void GaussianSplatNode3D::_push_drawn_transform(const Transform3D &p_transform) {
-    drawn_transform = p_transform;
-    drawn_with_interpolation = SceneTree::is_fti_enabled();
+    drawn_pose.set(p_transform);
     if (!render_instance.is_valid()) {
-        return; // Still entering the tree: the registration reads drawn_transform.
+        return; // Still entering the tree: the registration reads drawn_pose.
     }
     bounds_dirty = true;
     _update_bounds();
@@ -3360,7 +3354,6 @@ void GaussianSplatNode3D::_on_transform_changed() {
     if (SceneTree::is_fti_enabled()) {
         return; // A tick's pose. fti_update_servers_xform() delivers the one to draw.
     }
-    // Also keeps drawn_transform current for a later switch to interpolation.
     _push_drawn_transform(get_global_transform());
 }
 

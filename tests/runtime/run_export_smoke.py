@@ -121,6 +121,8 @@ PAGED_FIXTURE_RES_PATH = "res://tests/export_paged_world_fixture.gd"
 # here as a smoke-test input that must exist in the tree.
 _PAGED_FIXTURE_OUTPUT = PROJECT_DIR / "tests" / "fixtures" / "export_paged_world.gsplatworld"
 PAGED_FIXTURE_MARKER = "[EXPORT_PAGED_FIXTURE]"
+# What the editor's export preflight prints for a paged world the export would encrypt.
+ENCRYPTED_PREFLIGHT_MARKER = "would be stored encrypted in the PCK"
 ENCRYPTED_REFUSAL_REASON = "v4_encrypted_pack_unsupported"
 PCK_ENCRYPTION_MODES = ("none", "all-but-world", "all")
 DEFAULT_SCRIPT_KEY = "0" * 64
@@ -838,6 +840,20 @@ def exported_directory_error(output_dir: Path, exported: Path) -> Optional[str]:
     return None
 
 
+def export_preflight_error(pck_encryption: str, export_output: str) -> Optional[str]:
+    """None when the editor's export preflight said what it must about the paged world, else what is wrong.
+
+    The preflight (modules/gaussian_splatting/editor/gaussian_world_export_plugin.cpp) reports a paged world that the
+    export would encrypt. The report cannot stop the export, so the refusal in the game is checked separately.
+    """
+    reported = ENCRYPTED_PREFLIGHT_MARKER in export_output
+    if pck_encryption == "all" and not reported:
+        return "the export would encrypt the paged world, and the export preflight did not report it"
+    if pck_encryption != "all" and reported:
+        return "the export preflight reports an encrypted paged world, but this export does not encrypt it"
+    return None
+
+
 def paged_world_verdict(expect: str, returncode: int, metrics: Optional[dict], output: str) -> Optional[str]:
     """None when the paged-world probe run passed for `expect`, else the reason it did not.
 
@@ -1132,6 +1148,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if exported_result.returncode != 0 or not exported.is_file():
             print(_tail(exported_result.stdout + "\n" + exported_result.stderr))
             return _fail(f"Export failed (exit {exported_result.returncode}); no binary at {exported}.")
+        if args.paged_world:
+            preflight_error = export_preflight_error(args.pck_encryption, exported_result.combined_output)
+            if preflight_error is not None:
+                print(_tail(exported_result.combined_output))
+                return _fail(preflight_error)
 
         # Static screen on the produced artifact, mirroring the evidence in #825
         # (`grep -a GaussianSplat <exe>`): a stock-template export lands here

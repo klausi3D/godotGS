@@ -6,7 +6,7 @@
 	<description>
 		GaussianSplatWorld3D renders an entire GaussianSplatWorld resource containing multiple merged splat datasets as a single unified scene. It manages its own GaussianSplatRenderer instance, handles GPU resource lifecycle, and supports quality settings parity with GaussianSplatNode3D. Use [method apply_world] to load and display the world data, or enable [member auto_apply_on_ready] for automatic initialization.
 		A [World3D] draws one GaussianSplatWorld3D at a time. A second one waits, with a warning, and is drawn as soon as the first is hidden, freed, leaves the tree or calls [method clear_world]; several waiting worlds take turns in the order they came. The drawn world keeps its place when it is reparented inside its [World3D], or cleared and set again before the next one is called at the end of the frame. To change the level, free the old world and add the new one, in the same frame if you like. A hidden world makes way for a visible one at the end of the frame and gives back its GPU memory. It is drawn again when it is shown and the other one is hidden. Loading a level hidden therefore saves loading its resource, but not uploading its first splats.
-		GaussianSplatWorld resources are authored in world space, so this node's global transform is expected to stay at identity; it is checked once when the world data is applied, not tracked live. A non-identity transform silently misplaces the rendered splats relative to the node's own bounds and triggers a one-time warning (or, with the project setting [code]rendering/gaussian_splatting/world/strict_identity_transform[/code] enabled, is rejected outright). Removing and re-adding this node to the scene tree (for example when reparenting) automatically restores a previously-applied world; [member auto_apply_on_ready] only governs whether the world is applied automatically the first time the node becomes ready.
+		The HLOD route places the world by this node's global transform, live and with [member ProjectSettings.physics/common/physics_interpolation] also between two physics ticks, as long as that is a rotation, a translation and one positive uniform scale. It cannot place a non-uniform scale, a shear or a reflection: the node then warns, and [method bake_transform] applies the transform to the splats instead. A world that is not on the HLOD route draws at its authored world-space positions, and a non-identity transform triggers a one-time warning there (or, with the project setting [code]rendering/gaussian_splatting/world/strict_identity_transform[/code] enabled, is rejected outright). Removing and re-adding this node to the scene tree (for example when reparenting) automatically restores a previously-applied world; [member auto_apply_on_ready] only governs whether the world is applied automatically the first time the node becomes ready.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -52,6 +52,24 @@
             <description>Hides every region, including explicit overrides, before sort records are allocated, and suppresses its shadows. This is distinct from [member Node3D.visible]: the instance remains registered. Passing false restores the authored per-region opacity and overrides.</description>
         </method>
 
+		<method name="bake_transform">
+			<return type="int" enum="Error" />
+			<param index="0" name="path" type="String" default="&quot;&quot;" />
+			<description>
+				Applies this node's global transform to every splat of its world and gives the node the result: a new world, with a new HLOD tree, and the identity transform. Children keep their place. Use it for a non-uniform scale, a shear or a reflection, which the HLOD route cannot place. The old [GaussianSplatWorld] and its file are not modified.
+				With a [param path] the new world is saved there as a V4 paged package and loaded from it; the path must end in [code].gsplatworld[/code] and must not exist yet. Without one the new world stays in memory. See [method create_transformed_world] for what is transformed and how much memory it takes. Returns [constant FAILED] and prints the reason when the transform cannot be baked; the node is then unchanged.
+			</description>
+		</method>
+		<method name="create_transformed_world" qualifiers="static">
+			<return type="GaussianSplatWorld" />
+			<param index="0" name="world" type="GaussianSplatWorld" />
+			<param index="1" name="transform" type="Transform3D" />
+			<param index="2" name="path" type="String" default="&quot;&quot;" />
+			<description>
+				Returns a new world with [param transform] applied to every splat of [param world], or [code]null[/code] with an error message. Positions, sizes and orientations are exact for any transform that does not flatten the world. View-dependent colour (spherical harmonics) turns with the rotation or reflection part of the transform; a stretch or shear has no exact counterpart there. Splat colour, opacity and semantics stay the same, and the islands of the world move along. Islands are objects of their own, which cannot take a non-uniform scale, a shear or a reflection: a world that has some is refused with such a transform.
+				The whole world is held in memory. A world that would need more than [code]rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb[/code] is refused with the amount it needs. The result also has to pass the fixed limit of 1 GiB that the HLOD route has for a world built in memory, which no setting raises: about 930,000 splats without higher-order spherical harmonics, and fewer than 760,000 of SH degree 3.
+			</description>
+		</method>
 		<method name="create_island_nodes">
 			<return type="Array" />
 			<param index="0" name="parent" type="Node" default="null" />

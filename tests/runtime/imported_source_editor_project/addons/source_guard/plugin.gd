@@ -11,7 +11,7 @@ const WATCHDOG_SEC := 200.0
 
 # res:// path -> what it stands for.
 const FILES := {
-	"res://plain_to_v4.gsplatworld": "world, plain source, imported as V4",
+	"res://plain_to_v4.gsplatworld": "world, plain source, imported as V4 (the default)",
 	"res://v4_to_v4.gsplatworld": "world, V4 source, imported as V4",
 	"res://streamable.gsplatworld": "world, imported as a streamable copy",
 	"res://in_memory.gsplatworld": "world, streamable import loaded into memory",
@@ -20,10 +20,10 @@ const FILES := {
 }
 
 # The import option that chooses the format, and the value of every world that does not take the default.
-const FORMAT_OPTION := "hlod/output_format"
+const FORMAT_OPTION := "hlod/world_format"
 const FORMATS := {
-	"res://plain_to_v4.gsplatworld": 1, # Paged V4 Package
-	"res://v4_to_v4.gsplatworld": 1,
+	"res://streamable.gsplatworld": 0, # Streamable Copy (old chunk route)
+	"res://in_memory.gsplatworld": 0,
 }
 
 # Assets that belong to the project itself: the editor saves a change into them.
