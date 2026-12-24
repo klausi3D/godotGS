@@ -663,6 +663,8 @@ inline bool route_takes(const Ref<GaussianSplatWorld> &p_world) {
 using RouteProblem = gs_hlod_world_route_check::Problem;
 
 inline String world_node_warnings(const Ref<GaussianSplatWorld> &p_world) {
+	// A project loads the file by its path, these cases call the loader. The node also warns about a world without a file.
+	if (p_world.is_valid() && p_world->get_path().is_empty()) { p_world->set_path_cache("res://gs_imported_world.gsplatworld"); }
 	GaussianSplatWorld3D *node = memnew(GaussianSplatWorld3D);
 	node->set_world(p_world);
 	const String text = String("\n").join(node->get_configuration_warnings());
