@@ -2274,10 +2274,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#get_statistics-can-crash-the-engine-when-polled-every-frame-1030" class="md-nav__link">
+  <a href="#get_statistics-waits-for-the-running-frame-with-a-separate-render-thread-1030" class="md-nav__link">
     <span class="md-ellipsis">
       
-        get_statistics() can crash the engine when polled every frame (#1030)
+        get_statistics() waits for the running frame with a separate render thread (#1030)
       
     </span>
   </a>
@@ -5448,10 +5448,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#get_statistics-can-crash-the-engine-when-polled-every-frame-1030" class="md-nav__link">
+  <a href="#get_statistics-waits-for-the-running-frame-with-a-separate-render-thread-1030" class="md-nav__link">
     <span class="md-ellipsis">
       
-        get_statistics() can crash the engine when polled every frame (#1030)
+        get_statistics() waits for the running frame with a separate render thread (#1030)
       
     </span>
   </a>
@@ -5814,7 +5814,7 @@ fixed them.</p>
 <td>Active (by design)</td>
 </tr>
 <tr>
-<td><code>get_statistics()</code> can crash when polled every frame</td>
+<td><code>get_statistics()</code> waits for the running frame with a separate render thread</td>
 <td><a href="https://github.com/klausi3D/godotGS/issues/1030">#1030</a></td>
 <td>Active</td>
 </tr>
@@ -6246,35 +6246,19 @@ longer apply; see <a href="#recently-resolved">Recently resolved</a>.</p>
 <p><strong>Workaround:</strong> none for the effect. To check what a scene gets, read
 <code>painterly_refusal_reason</code> in the render stats.</p>
 <h2 id="scripting-api">Scripting API<a class="headerlink" href="#scripting-api" title="Permanent link">¶</a></h2>
-<h3 id="get_statistics-can-crash-the-engine-when-polled-every-frame-1030"><code>get_statistics()</code> can crash the engine when polled every frame (<a href="https://github.com/klausi3D/godotGS/issues/1030">#1030</a>)<a class="headerlink" href="#get_statistics-can-crash-the-engine-when-polled-every-frame-1030" title="Permanent link">¶</a></h3>
+<h3 id="get_statistics-waits-for-the-running-frame-with-a-separate-render-thread-1030"><code>get_statistics()</code> waits for the running frame with a separate render thread (<a href="https://github.com/klausi3D/godotGS/issues/1030">#1030</a>)<a class="headerlink" href="#get_statistics-waits-for-the-running-frame-with-a-separate-render-thread-1030" title="Permanent link">¶</a></h3>
 <p><strong>Status: Active.</strong></p>
-<p><code>GaussianSplatNode3D.get_statistics()</code> is ClassDB-bound and is the natural call for a
-per-node HUD. Called <strong>once per rendered frame</strong> from GDScript it intermittently takes the
-process down with a <code>CrashHandlerException</code> inside the call. It builds a large <code>Dictionary</code>
-that includes everything <code>GaussianSplatRenderer::get_render_stats()</code> returns, read from live
-metrics structures that the render thread is mutating concurrently under
-<code>rendering/driver/threads/thread_model=2</code> (a separate render thread), which the starter
-template ships. Godot's own default is <code>1</code>.</p>
-<p><strong>Workaround:</strong> poll it at <strong>4 Hz or slower</strong> — roughly every 15th frame, which is the rate
-the starter template's performance overlay refreshes at (<code>update_interval = 0.25</code>). A
-444-frame run at that rate did not crash. The starter template itself does not keep to that
-rate everywhere. Its <code>_focus_camera()</code> calls <code>get_statistics()</code> once per frame until the
-splat bounds arrive, for at most 5 seconds after the scene starts.</p>
-<p><strong>Evidence:</strong> <strong>reproduced, not diagnosed</strong> — 2 crashes in 5 runs on an optimized editor
-build; the C++ backtrace was unsymbolized, so the faulting function is not named and no
-root cause is established. 2-of-5 is a rate, not a mechanism.</p>
-<p><strong>And the rate itself is suspect.</strong> Those runs were taken on 2026-09-17, inside a window
-when a stray <code>godot.head.exe</code> left over from 2026-09-16 was holding this machine's GPU
-continuously; it was not killed until 2026-09-19. A crash the issue attributes to
-main-thread/render-thread contention is exactly the kind of defect a third process
-competing for the GPU would make <em>more</em> likely, so <strong>2-of-5 is plausibly an overestimate</strong>
-of what a user on a quiet machine would hit.</p>
-<p>The same premise cuts the <em>other</em> way for the workaround: a 444-frame run that stayed clean
-<strong>while the hazard was elevated</strong> is <strong>stronger</strong> evidence that 4 Hz is safe, not weaker.
-(An earlier revision of this entry said "correspondingly weaker", which was simply the wrong
-direction — both figures move the same way from the same premise.)</p>
-<p><strong>The defect is real either way, and both numbers still need retaking on a quiet machine</strong> —
-an overestimate is not a measurement, and one clean run is not a safety proof.</p>
+<p><code>GaussianSplatNode3D.get_statistics()</code> and <code>GaussianSplatRenderer.get_render_stats()</code> read what
+the render thread writes while it draws. With <code>rendering/driver/threads/thread_model</code> set to
+separate, as in the starter template, the call therefore waits until that frame is finished. So a
+script that asks in every frame gives up part of what the separate thread is for. How much has not
+been measured. The other thread models do not wait.</p>
+<p><strong>Workaround:</strong> ask a few times per second, for example from a <code>Timer</code>. The starter template's
+performance overlay asks four times per second.</p>
+<p><strong>Only from the main thread.</strong> A <code>Thread</code> or a task of the <code>WorkerThreadPool</code> that asks does not
+wait, and can still crash the engine as described there.</p>
+<p>This page used to say that such a call can crash the engine; see
+<a href="#recently-resolved">Recently resolved</a>.</p>
 <h3 id="color-grading-cannot-be-baked-on-a-node-that-renders-a-splat_asset-1105">Color grading cannot be baked on a node that renders a <code>splat_asset</code> (<a href="https://github.com/klausi3D/godotGS/issues/1105">#1105</a>)<a class="headerlink" href="#color-grading-cannot-be-baked-on-a-node-that-renders-a-splat_asset-1105" title="Permanent link">¶</a></h3>
 <p><code>GaussianSplatNode3D.bake_color_grading()</code>, <code>bake_color_grading_snapshot()</code> and
 <code>restore_color_grading()</code> work only on data supplied through <code>set_splat_data()</code>. On a node
@@ -6512,6 +6496,14 @@ the "Painterly is refused" entry above).</p>
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><a href="https://github.com/klausi3D/godotGS/issues/1030">#1030</a></td>
+<td><code>get_statistics()</code> can crash the engine when it is polled in every frame.</td>
+<td>The change that added this row</td>
+<td>2026-12-24</td>
+<td>With a separate render thread, the queries of the renderer that return dictionaries, lists or texts wait for the running frame and return copies. 8 of 9 test runs crashed before, 0 of 9 with the wait; the copies were added after those runs.</td>
+<td>The change that added this row</td>
+</tr>
 <tr>
 <td><a href="https://github.com/klausi3D/godotGS/issues/997">#997</a></td>
 <td>The painterly material cannot be assigned from a scene, because <code>GaussianSplatNode3D</code> does not bind <code>painterly/material</code>. The demo scenes' assignment is discarded at load, and no in-repo test exercises the painterly GPU path.</td>

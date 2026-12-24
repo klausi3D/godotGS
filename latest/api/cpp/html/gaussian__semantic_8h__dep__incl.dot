@@ -31,12 +31,12 @@ digraph "gaussian_semantic.h"
   Node12 -> Node7 [id="edge14_Node000012_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node12 -> Node14 [id="edge15_Node000012_Node000014",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node14 [id="Node000014",label="gaussian_splat_node\l_3d.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gaussian__splat__node__3d_8cpp.html",tooltip=" "];
-  Node12 -> Node50 [id="edge16_Node000012_Node000050",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node50 [id="Node000050",label="gaussian_splat_renderer.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__renderer_8h.html",tooltip="Core rendering implementation for Gaussian Splatting."];
-  Node50 -> Node14 [id="edge17_Node000050_Node000014",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node50 -> Node31 [id="edge18_Node000050_Node000031",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node12 -> Node51 [id="edge16_Node000012_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node51 [id="Node000051",label="gaussian_splat_renderer.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__renderer_8h.html",tooltip="Core rendering implementation for Gaussian Splatting."];
+  Node51 -> Node14 [id="edge17_Node000051_Node000014",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node51 -> Node31 [id="edge18_Node000051_Node000031",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node31 [id="Node000031",label="gpu_sorting_pipeline.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gpu__sorting__pipeline_8cpp.html",tooltip=" "];
-  Node50 -> Node21 [id="edge19_Node000050_Node000021",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node51 -> Node21 [id="edge19_Node000051_Node000021",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node21 [id="Node000021",label="register_types.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$register__types_8cpp.html",tooltip=" "];
   Node12 -> Node28 [id="edge20_Node000012_Node000028",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node28 [id="Node000028",label="gaussian_splat_scene\l_director.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__scene__director_8h.html",tooltip=" "];
@@ -50,7 +50,7 @@ digraph "gaussian_semantic.h"
   Node12 -> Node31 [id="edge26_Node000012_Node000031",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node12 -> Node134 [id="edge27_Node000012_Node000134",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node134 [id="Node000134",label="render_state_types.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$render__state__types_8h.html",tooltip="Shared renderer state type definitions for orchestrators."];
-  Node134 -> Node50 [id="edge28_Node000134_Node000050",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node134 -> Node51 [id="edge28_Node000134_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node2 -> Node154 [id="edge29_Node000002_Node000154",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node154 [id="Node000154",label="gaussian_importance.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gaussian__importance_8h.html",tooltip=" "];
   Node154 -> Node3 [id="edge30_Node000154_Node000003",dir="back",color="steelblue1",style="solid",tooltip=" "];
@@ -75,7 +75,7 @@ digraph "gaussian_semantic.h"
   Node185 [id="Node000185",label="gaussian_splat_world\l_io.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gaussian__splat__world__io_8cpp.html",tooltip=" "];
   Node2 -> Node187 [id="edge42_Node000002_Node000187",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node187 [id="Node000187",label="gaussian_splat_hlod\l_runtime_data.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__hlod__runtime__data_8h.html",tooltip=" "];
-  Node187 -> Node50 [id="edge43_Node000187_Node000050",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node187 -> Node51 [id="edge43_Node000187_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node187 -> Node28 [id="edge44_Node000187_Node000028",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node187 -> Node191 [id="edge45_Node000187_Node000191",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node191 [id="Node000191",label="gaussian_splat_world.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__world_8h.html",tooltip=" "];
@@ -91,7 +91,7 @@ digraph "gaussian_semantic.h"
   Node191 -> Node21 [id="edge51_Node000191_Node000021",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node187 -> Node139 [id="edge52_Node000187_Node000139",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node139 [id="Node000139",label="gaussian_splat_world\l_submission_contract.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__world__submission__contract_8h.html",tooltip=" "];
-  Node139 -> Node50 [id="edge53_Node000139_Node000050",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node139 -> Node51 [id="edge53_Node000139_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node2 -> Node207 [id="edge54_Node000002_Node000207",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node207 [id="Node000207",label="gaussian_splat_hlod\l_tree.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__hlod__tree_8h.html",tooltip=" "];
   Node207 -> Node187 [id="edge55_Node000207_Node000187",dir="back",color="steelblue1",style="solid",tooltip=" "];
@@ -108,10 +108,10 @@ digraph "gaussian_semantic.h"
   Node213 [id="Node000213",label="gaussian_splat_manager.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__manager_8h.html",tooltip="Global singleton manager for Gaussian Splatting resources and configuration."];
   Node213 -> Node22 [id="edge65_Node000213_Node000022",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node213 -> Node14 [id="edge66_Node000213_Node000014",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node213 -> Node50 [id="edge67_Node000213_Node000050",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node213 -> Node51 [id="edge67_Node000213_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node213 -> Node138 [id="edge68_Node000213_Node000138",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node138 [id="Node000138",label="gaussian_streaming.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__streaming_8h.html",tooltip=" "];
-  Node138 -> Node50 [id="edge69_Node000138_Node000050",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node138 -> Node51 [id="edge69_Node000138_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node138 -> Node139 [id="edge70_Node000138_Node000139",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node138 -> Node21 [id="edge71_Node000138_Node000021",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node138 -> Node134 [id="edge72_Node000138_Node000134",dir="back",color="steelblue1",style="solid",tooltip=" "];
@@ -125,7 +125,7 @@ digraph "gaussian_semantic.h"
   Node2 -> Node219 [id="edge79_Node000002_Node000219",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node219 [id="Node000219",label="gaussian_splat_ray\l_query.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__ray__query_8h.html",tooltip=" "];
   Node219 -> Node21 [id="edge80_Node000219_Node000021",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node2 -> Node50 [id="edge81_Node000002_Node000050",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node2 -> Node51 [id="edge81_Node000002_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node2 -> Node28 [id="edge82_Node000002_Node000028",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node2 -> Node191 [id="edge83_Node000002_Node000191",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node2 -> Node185 [id="edge84_Node000002_Node000185",dir="back",color="steelblue1",style="solid",tooltip=" "];
@@ -150,7 +150,7 @@ digraph "gaussian_semantic.h"
   Node226 -> Node224 [id="edge99_Node000226_Node000224",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node2 -> Node234 [id="edge100_Node000002_Node000234",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node234 [id="Node000234",label="hierarchical_splat\l_structure.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$hierarchical__splat__structure_8h.html",tooltip=" "];
-  Node234 -> Node50 [id="edge101_Node000234_Node000050",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node234 -> Node51 [id="edge101_Node000234_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node2 -> Node175 [id="edge102_Node000002_Node000175",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node2 -> Node195 [id="edge103_Node000002_Node000195",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node2 -> Node161 [id="edge104_Node000002_Node000161",dir="back",color="steelblue1",style="solid",tooltip=" "];

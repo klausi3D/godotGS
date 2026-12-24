@@ -35,12 +35,12 @@ digraph "keyframe_interpolator.h"
   Node14 -> Node9 [id="edge16_Node000014_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node14 -> Node16 [id="edge17_Node000014_Node000016",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node16 [id="Node000016",label="gaussian_splat_node\l_3d.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gaussian__splat__node__3d_8cpp.html",tooltip=" "];
-  Node14 -> Node52 [id="edge18_Node000014_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node52 [id="Node000052",label="gaussian_splat_renderer.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__renderer_8h.html",tooltip="Core rendering implementation for Gaussian Splatting."];
-  Node52 -> Node16 [id="edge19_Node000052_Node000016",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node52 -> Node33 [id="edge20_Node000052_Node000033",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 -> Node53 [id="edge18_Node000014_Node000053",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node53 [id="Node000053",label="gaussian_splat_renderer.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__renderer_8h.html",tooltip="Core rendering implementation for Gaussian Splatting."];
+  Node53 -> Node16 [id="edge19_Node000053_Node000016",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node53 -> Node33 [id="edge20_Node000053_Node000033",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node33 [id="Node000033",label="gpu_sorting_pipeline.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gpu__sorting__pipeline_8cpp.html",tooltip=" "];
-  Node52 -> Node23 [id="edge21_Node000052_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node53 -> Node23 [id="edge21_Node000053_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node23 [id="Node000023",label="register_types.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$register__types_8cpp.html",tooltip=" "];
   Node14 -> Node30 [id="edge22_Node000014_Node000030",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node30 [id="Node000030",label="gaussian_splat_scene\l_director.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__scene__director_8h.html",tooltip=" "];
@@ -54,7 +54,7 @@ digraph "keyframe_interpolator.h"
   Node14 -> Node33 [id="edge28_Node000014_Node000033",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node14 -> Node136 [id="edge29_Node000014_Node000136",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node136 [id="Node000136",label="render_state_types.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$render__state__types_8h.html",tooltip="Shared renderer state type definitions for orchestrators."];
-  Node136 -> Node52 [id="edge30_Node000136_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node136 -> Node53 [id="edge30_Node000136_Node000053",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node4 -> Node156 [id="edge31_Node000004_Node000156",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node156 [id="Node000156",label="gaussian_importance.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__importance_8h.html",tooltip=" "];
   Node156 -> Node5 [id="edge32_Node000156_Node000005",dir="back",color="steelblue1",style="solid",tooltip=" "];
@@ -77,7 +77,7 @@ digraph "keyframe_interpolator.h"
   Node187 [id="Node000187",label="gaussian_splat_world\l_io.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gaussian__splat__world__io_8cpp.html",tooltip=" "];
   Node4 -> Node189 [id="edge43_Node000004_Node000189",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node189 [id="Node000189",label="gaussian_splat_hlod\l_runtime_data.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__hlod__runtime__data_8h.html",tooltip=" "];
-  Node189 -> Node52 [id="edge44_Node000189_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node189 -> Node53 [id="edge44_Node000189_Node000053",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node189 -> Node30 [id="edge45_Node000189_Node000030",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node189 -> Node193 [id="edge46_Node000189_Node000193",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node193 [id="Node000193",label="gaussian_splat_world.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__world_8h.html",tooltip=" "];
@@ -93,7 +93,7 @@ digraph "keyframe_interpolator.h"
   Node193 -> Node23 [id="edge52_Node000193_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node189 -> Node141 [id="edge53_Node000189_Node000141",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node141 [id="Node000141",label="gaussian_splat_world\l_submission_contract.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__world__submission__contract_8h.html",tooltip=" "];
-  Node141 -> Node52 [id="edge54_Node000141_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node141 -> Node53 [id="edge54_Node000141_Node000053",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node4 -> Node209 [id="edge55_Node000004_Node000209",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node209 [id="Node000209",label="gaussian_splat_hlod\l_tree.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__hlod__tree_8h.html",tooltip=" "];
   Node209 -> Node189 [id="edge56_Node000209_Node000189",dir="back",color="steelblue1",style="solid",tooltip=" "];
@@ -110,10 +110,10 @@ digraph "keyframe_interpolator.h"
   Node215 [id="Node000215",label="gaussian_splat_manager.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__manager_8h.html",tooltip="Global singleton manager for Gaussian Splatting resources and configuration."];
   Node215 -> Node24 [id="edge66_Node000215_Node000024",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node215 -> Node16 [id="edge67_Node000215_Node000016",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node215 -> Node52 [id="edge68_Node000215_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node215 -> Node53 [id="edge68_Node000215_Node000053",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node215 -> Node140 [id="edge69_Node000215_Node000140",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node140 [id="Node000140",label="gaussian_streaming.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__streaming_8h.html",tooltip=" "];
-  Node140 -> Node52 [id="edge70_Node000140_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node140 -> Node53 [id="edge70_Node000140_Node000053",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node140 -> Node141 [id="edge71_Node000140_Node000141",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node140 -> Node23 [id="edge72_Node000140_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node140 -> Node136 [id="edge73_Node000140_Node000136",dir="back",color="steelblue1",style="solid",tooltip=" "];
@@ -127,7 +127,7 @@ digraph "keyframe_interpolator.h"
   Node4 -> Node221 [id="edge80_Node000004_Node000221",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node221 [id="Node000221",label="gaussian_splat_ray\l_query.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__ray__query_8h.html",tooltip=" "];
   Node221 -> Node23 [id="edge81_Node000221_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node4 -> Node52 [id="edge82_Node000004_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node4 -> Node53 [id="edge82_Node000004_Node000053",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node4 -> Node30 [id="edge83_Node000004_Node000030",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node4 -> Node193 [id="edge84_Node000004_Node000193",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node4 -> Node187 [id="edge85_Node000004_Node000187",dir="back",color="steelblue1",style="solid",tooltip=" "];
@@ -152,7 +152,7 @@ digraph "keyframe_interpolator.h"
   Node228 -> Node226 [id="edge100_Node000228_Node000226",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node4 -> Node236 [id="edge101_Node000004_Node000236",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node236 [id="Node000236",label="hierarchical_splat\l_structure.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$hierarchical__splat__structure_8h.html",tooltip=" "];
-  Node236 -> Node52 [id="edge102_Node000236_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node236 -> Node53 [id="edge102_Node000236_Node000053",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node4 -> Node177 [id="edge103_Node000004_Node000177",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node4 -> Node197 [id="edge104_Node000004_Node000197",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node4 -> Node163 [id="edge105_Node000004_Node000163",dir="back",color="steelblue1",style="solid",tooltip=" "];
