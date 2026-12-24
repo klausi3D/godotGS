@@ -35,6 +35,7 @@
 #include "core/templates/local_vector.h"
 #include "servers/rendering/rendering_device.h"
 #include "gpu_pass_timing.h"
+#include "gpu_radix_block_sort.h"
 #include "gpu_sorting_constants.h"
 #include <atomic>
 #include <chrono>
@@ -97,6 +98,10 @@ struct SortingMetrics {
     uint32_t last_pass_count = 0;
     bool last_sort_indirect = false;
     bool last_sort_async = false;
+    // RadixSort: the last sort ran the block path (gpu_radix_block_sort.h), whose digits last_radix_bits/last_pass_count report.
+    bool last_sort_block_path = false;
+    // RadixSort: the last sort ran the legacy kernels because the block path's scatter layout probe had not answered yet.
+    bool last_sort_block_probe_pending = false;
 };
 
 enum class SortPreflightError : uint8_t {
@@ -129,6 +134,8 @@ public:
             uint32_t key_bits = 0, uint32_t radix_bits = 0, uint32_t pass_count = 0,
             bool indirect = false, bool element_count_known = true);
     void record_fallback(const String &reason);
+    void set_last_sort_block_path(bool p_block) { metrics.last_sort_block_path = p_block; }
+    void set_last_sort_block_probe_pending(bool p_pending) { metrics.last_sort_block_probe_pending = p_pending; }
     SortingMetrics get_metrics() const { return metrics; }
     float last_sort_time_ms() const { return metrics.last_sort_time_ms; }
     uint32_t total_sorts() const { return metrics.total_sorts; }
@@ -408,6 +415,34 @@ private:
     RID indirect_dispatch_shader;
     RID indirect_dispatch_pipeline;
 
+    // Block path for 64-bit keys (gpu_radix_block_sort.h); invalid pipelines = legacy kernels only.
+    gs_radix_block_sort::Pipelines block_sort;
+    String block_sort_unavailable_reason;
+    bool last_sort_used_block_path = false;
+    // The scatter pipeline's probed layout (0: not probed). The probe is read asynchronously, once per device and scatter
+    // source (review of #1814): until its answer is there the sorter runs the legacy kernels and reports the probe pending.
+    // Mutable: has_block_path() and the sort pick the answer up from the device entry when it lands.
+    mutable uint32_t block_probe_subgroups = 0;
+    mutable uint32_t block_probe_subgroup_size = 0;
+    mutable bool block_probe_pending = false;
+    mutable String block_probe_pending_reason;
+    uint64_t block_probe_device_id = 0;
+    uint32_t block_probe_source_hash = 0;
+    String _probe_block_scatter_layout(RenderingDevice *p_rd, bool p_force_serial_scatter);
+    void _poll_block_probe(bool p_from_sort = false) const;
+    bool _block_path_ready() const;
+    struct BlockSortSets {
+        RID clear;
+        RID digit_histogram;
+        RID digit_scan;
+        RID count_even;
+        RID count_odd;
+        RID block_scan;
+        RID scatter_even;
+        RID scatter_odd;
+    };
+    Error _create_block_sort_sets(RenderingDevice *p_rd, RID p_keys, RID p_values, RID p_count, BlockSortSets &r_sets);
+
     // GPU timestamp range covering the most recent sort_indirect_async dispatch.
     // Captured on the device that ran the sort; stays invalid on early-exit paths.
     LastSortGpuTimestamp last_sort_gpu_timestamp;
@@ -475,7 +510,70 @@ public:
         ScopedDeviceLimitsForTesting &operator=(const ScopedDeviceLimitsForTesting &) = delete;
     };
     uint32_t get_effective_workgroup_size_for_testing() const { return workgroup_size; }
+    // Sorts with the legacy kernels while alive (the block path's bit-identity oracle).
+    class ScopedLegacyKernelsForTesting {
+        bool previous;
+    public:
+        ScopedLegacyKernelsForTesting();
+        ~ScopedLegacyKernelsForTesting();
+        ScopedLegacyKernelsForTesting(const ScopedLegacyKernelsForTesting &) = delete;
+        ScopedLegacyKernelsForTesting &operator=(const ScopedLegacyKernelsForTesting &) = delete;
+    };
+    // Builds the block scatter with FORCE_SERIAL_SCATTER (its partial-subgroup branch) while alive.
+    class ScopedSerialScatterForTesting {
+        bool previous;
+    public:
+        ScopedSerialScatterForTesting();
+        ~ScopedSerialScatterForTesting();
+        ScopedSerialScatterForTesting(const ScopedSerialScatterForTesting &) = delete;
+        ScopedSerialScatterForTesting &operator=(const ScopedSerialScatterForTesting &) = delete;
+    };
+    // Replaces the scatter layout probe's answer while alive (no dispatch, no cache).
+    class ScopedBlockProbeResultForTesting {
+        bool previous_override;
+        uint32_t previous_subgroups;
+        uint32_t previous_subgroup_size;
+    public:
+        ScopedBlockProbeResultForTesting(uint32_t p_num_subgroups, uint32_t p_subgroup_size);
+        ~ScopedBlockProbeResultForTesting();
+        ScopedBlockProbeResultForTesting(const ScopedBlockProbeResultForTesting &) = delete;
+        ScopedBlockProbeResultForTesting &operator=(const ScopedBlockProbeResultForTesting &) = delete;
+    };
+    // Real probe dispatches so far (process-wide): once per device and scatter source.
+    static uint32_t get_block_probe_dispatches_for_testing();
+    // Forgets every probe answer and pending probe (process-wide), so the next build on a device probes again.
+    static void reset_block_probe_cache_for_testing();
+    // The probe entry for this device and the default scatter source: -1 none, 0 pending, 1 answered, 2 failed.
+    static int get_block_probe_state_for_testing(RenderingDevice *p_rd);
+    // Drops every probe answer while alive, as if the readback never came back.
+    class ScopedBlockProbeDropAnswerForTesting {
+        bool previous;
+    public:
+        ScopedBlockProbeDropAnswerForTesting();
+        ~ScopedBlockProbeDropAnswerForTesting();
+        ScopedBlockProbeDropAnswerForTesting(const ScopedBlockProbeDropAnswerForTesting &) = delete;
+        ScopedBlockProbeDropAnswerForTesting &operator=(const ScopedBlockProbeDropAnswerForTesting &) = delete;
+    };
+    // Replaces the probe's answer deadline (milliseconds, and sorts that waited for it) while alive.
+    class ScopedBlockProbeDeadlineForTesting {
+        uint32_t previous;
+        uint32_t previous_sorts;
+    public:
+        ScopedBlockProbeDeadlineForTesting(uint32_t p_deadline_ms, uint32_t p_deadline_sorts);
+        ~ScopedBlockProbeDeadlineForTesting();
+        ScopedBlockProbeDeadlineForTesting(const ScopedBlockProbeDeadlineForTesting &) = delete;
+        ScopedBlockProbeDeadlineForTesting &operator=(const ScopedBlockProbeDeadlineForTesting &) = delete;
+    };
 #endif
+    // Whether this sorter's block path is ready (kernels built and the probe answered), why not, and whether the last
+    // indirect sort used it. While the probe is pending the reason says so and the sorter runs the legacy kernels.
+    bool has_block_path() const;
+    bool is_block_probe_pending() const;
+    String get_block_path_unavailable_reason() const;
+    // The block scatter pipeline's probed gl_NumSubgroups and gl_SubgroupSize (0 when not probed).
+    uint32_t get_block_probe_subgroups() const { return block_probe_subgroups; }
+    uint32_t get_block_probe_subgroup_size() const { return block_probe_subgroup_size; }
+    bool get_last_sort_used_block_path() const { return last_sort_used_block_path; }
 
     // Static capability probe - check if algorithm is supported without instantiation
     static bool is_supported(RenderingDevice *p_rd);

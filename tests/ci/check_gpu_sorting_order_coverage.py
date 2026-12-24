@@ -82,6 +82,12 @@ REQUIRED_ORDER_ORACLES: dict[str, str] = {
     # Exact key order against a CPU-sorted reference at every workgroup size (8-bit radix).
     "Radix sort 8-bit is correct at all workgroup sizes":
         r"sorted_keys\[\s*i\s*\]\s*==\s*expected_keys\[\s*i\s*\]",
+    # The 64-bit block path (and its serial scatter) bit-identical to the legacy kernels and to a stable CPU order.
+    "Radix block path sorts 64-bit keys bit-identically to the legacy kernels":
+        r"sorted_keys\[\s*i\s*\]\s*!=\s*keys\[\s*order\[\s*i\s*\]\s*\]",
+    # Devices without room for the block path (or with partial scatter subgroups) sort with the legacy kernels.
+    "Radix sort without room for the block path sorts with the legacy kernels":
+        r"sorted_keys\[\s*i\s*\]\s*!=\s*keys\[\s*order\[\s*i\s*\]\s*\]",
 }
 
 _CASE_RE = re.compile(r'TEST_CASE\(\s*"((?:[^"\\]|\\.)*)"\s*\)\s*\{')
