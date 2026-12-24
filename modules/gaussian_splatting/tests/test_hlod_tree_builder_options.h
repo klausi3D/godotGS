@@ -7,6 +7,7 @@
 
 #ifdef TOOLS_ENABLED
 
+#include "../core/gs_project_settings.h"
 #include "test_world_import_out_of_core.h"
 
 namespace TestHlodTreeBuilderOptions {
@@ -122,7 +123,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Tree builder takes over the me
 		Dictionary wind;
 		wind["kind"] = "wind";
 		wind["path"] = "Root/Wind";
-		wind["wind_weight"] = 0.5;
+		wind[gs::settings::WIND_WEIGHT_PROPERTY] = 0.5;
 		wind["size"] = Array{ 40, 40, 40 };
 		options["volumes"] = Array{ wind };
 	}
