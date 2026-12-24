@@ -60,7 +60,7 @@
 		<method name="get_shader_define_strings">
 			<return type="PackedStringArray" />
 			<description>
-				Returns shader preprocessor define strings reflecting the current material configuration, for use by the rendering pipeline.
+				Returns one name for each painterly feature that is switched on: [code]PAINTERLY_ENABLE_PALETTE[/code], [code]PAINTERLY_ENABLE_BRUSH[/code] and [code]PAINTERLY_ENABLE_LIGHTING[/code]. The renderer does not use them.
 			</description>
 		</method>
 		<method name="has_required_resources">

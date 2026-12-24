@@ -5178,23 +5178,19 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] Clearing canonical asset source 
         return;
     }
 
-    LocalVector<InstanceDataGPU> instance_buffer;
-    director->build_instance_buffer(instance_buffer);
-    const int baseline_count = instance_buffer.size();
+    const uint32_t baseline_count = director->get_submission_counts().instance_submissions;
 
     GaussianSplatNode3D *node = memnew(GaussianSplatNode3D);
     node->set_splat_asset(make_single_splat_asset(5.0f));
     root->add_child(node);
     tree->process(0.0);
 
-    director->build_instance_buffer(instance_buffer);
-    CHECK(instance_buffer.size() > baseline_count);
+    CHECK(director->get_submission_counts().instance_submissions == baseline_count + 1);
 
     node->set_splat_asset(Ref<GaussianSplatAsset>());
     tree->process(0.0);
 
-    director->build_instance_buffer(instance_buffer);
-    CHECK_EQ(instance_buffer.size(), baseline_count);
+    CHECK(director->get_submission_counts().instance_submissions == baseline_count);
 
     root->remove_child(node);
     memdelete(node);

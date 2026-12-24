@@ -48,7 +48,6 @@
 #include "test_data_authority_hardening.h"
 #include "test_gpu_streaming.h"
 #include "test_gpu_sorting.h"
-#include "test_asset_dependency_manager.h"
 #include "test_render_device_manager_ownership.h"
 #include "test_compute_infrastructure.h"
 #include "test_gpu_sorting_pipeline_readback.h"
@@ -144,8 +143,6 @@
 	// is allow-listed instead - that exclusion is an OPEN QUESTION awaiting
 	// maintainer disposition, not a demonstrated defect; see the entry in
 	// check_test_linkage.py and #622.
-	extern "C" int test_asset_dependency_manager_cpp_force_link();
-	static const volatile int test_asset_dependency_manager_cpp_force_link_anchor = test_asset_dependency_manager_cpp_force_link();
 	extern "C" int test_gaussian_splatting_cpp_force_link();
 	static const volatile int test_gaussian_splatting_cpp_force_link_anchor = test_gaussian_splatting_cpp_force_link();
 	extern "C" int test_hlod_runtime_gpu_identity_cpp_force_link();

@@ -24,10 +24,9 @@
       ]
     },
     "streaming-lod": {
-      "description": "Level-of-detail and asset streaming OUTSIDE core/ (lod/, asset_management/). Streaming code physically under core/ is owned by core-data-io to keep these domains machine-disjoint; risk class for those files is R2 (policy.json).",
+      "description": "Level-of-detail and asset streaming OUTSIDE core/ (lod/). Streaming code physically under core/ is owned by core-data-io to keep these domains machine-disjoint; risk class for those files is R2 (policy.json).",
       "paths": [
-        "modules/gaussian_splatting/lod/**",
-        "modules/gaussian_splatting/asset_management/**"
+        "modules/gaussian_splatting/lod/**"
       ]
     },
     "editor-import": {

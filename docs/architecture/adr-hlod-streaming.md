@@ -9,7 +9,8 @@
   disposition in §15 was accepted by the maintainer on 2026-10-25**: only explicitly selected
   offline prepared-content jobs replace the relative ≤2× bake-cost requirement with a
   predeclared, finite and enforced resource/deadline/publication contract. This design
-  approval alone does not accept S1b or advance packages B–G.
+  approval alone does not accept S1b or advance packages B–G. **Amended 2026-12-24** (§14.5.2):
+  coarse levels may show the state before a runtime edit for some seconds.
 - **Risk class:** this file is R0 (`docs/**`). It is the **R3 design record** that
   `docs/governance/agentic-engineering.md` requires before implementation, because the
   decision changes an on-disk format (`.gsplatworld`), importer format versions, the renderer
@@ -1560,15 +1561,13 @@ invalid, across all admitted views, not just splats geometrically inside the too
 If the active area or any reserve is unavailable, defer or reject explicitly before commit;
 never partially apply the edit to fit memory.
 
-Each accepted edit creates immutable new leaf versions. At the atomic publication boundary,
-the replacement cut is complete and ready, and every ancestor representing an old affected
-child version becomes ineligible for new draws and fallback. Old GPU submissions may finish
-and retire normally; no submission after the confirmed edit may redisplay the old content.
-Retain an eligible complete cut until bottom-up rebuilding produces new parents from the
-exact child versions and passes the same bake/quality validation. A failed or superseded
-parent job preserves that cut and its reservation; it does not revive the stale parent.
+Each accepted edit creates immutable new leaf versions. They are published atomically: from
+that frame on, no submission may draw an old version of an edited leaf. Old GPU submissions
+may finish and retire normally. The ancestors of an edited leaf still show the old state
+until bottom-up rebuilding produces new ones from the exact child versions, with the same
+bake rule and the same quality validation; §14.5.2 says what they may do until then.
 Subsequent edits require fresh admission, so persistent rebuild failure cannot grow memory
-without bound. The latency to prepare/commit and the time until coarsening is restored are
+without bound. The latency to prepare/commit and the time until the coarse levels follow are
 separate measurements, with no promise of an unmeasured instant rebuild.
 
 Persistence uses an append-only, versioned journal keyed by stable world/node/splat identity,
@@ -1582,7 +1581,9 @@ parent payloads are replaceable derived data and must match the recovered childr
 #### 14.5.1 Package F1: implemented slice (edited leaves, stale-ancestor exclusion, overlay over immutable files)
 
 F1 is the smallest slice in which an edit of a region of a baked (v3) or paged (V4) world is correctly reflected. It
-implements the render-side rule of §14.5 and leaves the durable side (journal, crash recovery, rebuild) to F2/F3.
+implements the render-side rule that §14.5 had until 2026-12-24 (an ancestor of an edited leaf is never drawn) and leaves
+the durable side (journal, crash recovery, rebuild) to F2/F3. **§14.5.2 replaces that rule. The code described here still
+follows the old one** until the packages that §14.5.2 names are merged.
 
 What is drawn until a rebake (the ADR rule, as implemented). The edited leaves are drawn from their **new** versions.
 Every ancestor of an edited leaf is **stale**: its baked payload no longer represents its children, so it is never
@@ -1685,6 +1686,59 @@ splats between leaves; an edit/commit API on the world and the node (the §14.6 
 review; the renderer hook is internal and driven by tests and the probe only); the 5 m region front end that turns a
 tool into leaf edits.
 
+#### 14.5.2 Amendment: coarse levels may lag behind an edit (maintainer, 2026-12-24)
+
+**Decision.** After an edit, the ancestors of the edited leaves may show the old state for some seconds, until they are
+rebuilt. They stay loadable and drawable. Before, §14.5 and §14.8 forbade every draw of an ancestor with old content.
+
+**Why.** The old rule has no coarse picture of an edited world, not even the root. Every view has to draw a cut below all
+affected ancestors. When that cut does not fit the splat budget or the page pool, the view draws **nothing** of the world
+(§14.5.1, `hlod_edit_replacement_not_admitted`). A wall that is whole again for a moment, seen from far away, is the
+smaller defect.
+
+An ancestor with old content is called **outdated** here. *Stale* keeps its meaning from §14.5.1: never drawn.
+
+**What a game may rely on**
+
+| Subject | Contract |
+| --- | --- |
+| Edited leaves | Never outdated. From the frame of the publication on, every view that draws the leaf draws the new version. |
+| One node | Never half old and half new. All views and light views of a frame read the same published version. |
+| Views that draw a coarser level | Show the old state there, shadows included, until the rebuild. An edit alone never makes them draw nothing. |
+| Views near the edit | Refine outdated nodes before others, within the same caps, so that a player sees his own edit. A cap can still keep a coarser, outdated level; this is a preference, not a guarantee. |
+| Rebuilt path | Published in one step: all ancestors of the edited leaves up to the root, with their bounds and errors. A coarser level never shows a newer state than the finer ones below it. |
+| Queries | Rays against splats use the new leaf versions as soon as they are published, whatever level is drawn. Collision shapes do not follow edits in v1.0; after an edit they have to be baked again (maintainer, 2026-12-24). |
+
+**How long**
+
+- **Target: at most 10 seconds** from the publication of the leaves to the publication of their rebuilt path, for one
+  transaction of up to 64 leaves on the reference machine. The maintainer accepted this number on 2026-12-24; it
+  **is not measured**. The package that builds the rebuild measures it first, and either meets
+  it or asks the maintainer for another one.
+- **Under continuous edits the coarse levels lag, but never stop following.** One job runs at a time. An edit that arrives
+  during a job is in the next one, so it waits for the rest of one job and for its own. A running job is not restarted by
+  a newer edit, and its result is published when it is newer than what is drawn.
+- **A rebuild that fails or takes longer than the target is reported**: a counter, one warning, and the state below. The
+  outdated levels stay drawable and the leaves stay new. It is tried again with the next edit or on request; the world is
+  never taken away for it.
+
+**How a game waits for the finished state.** An edit returns an id. For that id the world reports two events that a script
+can wait for: the leaves are published, and the coarse levels follow. It also reports how many nodes are outdated now, and a
+failed rebuild instead of the second event, so that no wait is endless. A game that cuts to a distant view right after an
+explosion waits for the second one. The names of these calls belong to the API review (§14.6).
+
+**What this does not change.** The leaves are still admitted and published as a whole or not at all. Hidden edits, silent
+fallbacks to an unedited world and unbounded queues stay forbidden (§14.8). An edited world is never drawn from its unedited
+file: after a restart of the route the outdated ancestors are used only together with the edited leaves.
+
+**Rebuilding with the same rule.** A rebuilt ancestor must equal the one that a full bake of the edited world would give.
+So the job has to know the merge rule that baked the world. A change of the merge rule needs a value of its own in
+`bake_rule_version`; without it, one path of an old world would be merged by the new rule and its neighbours not.
+
+**Implementation.** Small worlds without a tree of their own get a new tree in the background; baked worlds get the edit
+API and the outdated state first and the path rebuild after it. Until the rebuild is merged, coarse levels never follow, so
+the edit API stays experimental until then.
+
 ### 14.6 Public integration contracts
 
 The implementation will bind a small API only after its R3 compatibility review. These are
@@ -1696,6 +1750,7 @@ required operations/results, not currently available method names:
 | Views and budgets | Stable view/instance identity, precise frame and configured budgets; admitted state, per-view cut counts and global allocated/reserved/retired bytes. |
 | Edit admission | Region, stable operation/target IDs and expected revisions; accepted reservation token, deferred reason or rejection with no changes. |
 | Edit commit/cancel | Single-use transaction identity; durable committed revision or no commit; cancellation cannot undo an acknowledged commit. |
+| Edit completion | Per edit: leaves published, coarse levels rebuilt, or rebuild failed; number of outdated nodes (§14.5.2). |
 | World-change hooks | Committed transaction, affected global bounds and new revisions for gameplay/collision consumers; origin-revision notification without rewriting stable content IDs. |
 
 Hook delivery must distinguish durable commit from GPU presentation and background parent
@@ -1723,7 +1778,7 @@ Packages B–G also retain their applicable runtime gates.
 | **C — precise frame** | Precise placement, origin revision and per-draw node-local renderer contract; follows B and maps to S2b. | Far-origin/multi-view/origin-shift tests plus host/shader and runtime/GPU review; preserve SH0–4, ties and geometry. |
 | **D — hierarchical residency** | Feed selected node demand into the existing allocator/upload path; whole transitions, cancellation, protection, eviction and compaction; follows C. Start with strict existing files. | S3 tests 5–7 and mandatory test 11, including old/new GPU lifetime controls; report loading, ready and failure separately. |
 | **E — large prepared packages** | V4 paged index/payloads, early coarse startup and bounded preparation, including leaf ranges; follows D. | Legacy compatibility, corrupt-page/overflow controls, bounded I/O/RAM, real physical files and first complete-frame captures; physical preparation scaling under §15.3 step 3. All S1b quality gates and the applicable preparation-cost contract (§8 test 12 and §15) still apply. |
-| **F — editable regions** | Reserved 5 m edits, immutable revisions, stale-parent exclusion, bottom-up rebuild and durable stable-ID journal; follows E. | Budget exhaustion/rejection, superseded/failed rebuild, crash recovery, multi-view and edit→unload→reload controls, including actual rendered changed regions. |
+| **F — editable regions** | Reserved 5 m edits, immutable revisions, outdated ancestors with a bounded lag (§14.5.2), bottom-up rebuild and durable stable-ID journal; follows E. | Budget exhaustion/rejection, superseded/failed rebuild, crash recovery, multi-view and edit→unload→reload controls, including actual rendered changed regions. |
 | **G — integrated capacity and performance** | Complete file→coarse→detail→edit→new coarse→unload→reload run; follows B–F and their gates. | Physical 100 km / 200M SH3 acceptance and matched full-frame/RAM/VRAM/quality measurements (§14.8), completing §15.3 step 3; no unmeasured performance claim. |
 
 S1a → S1b → S2a → S2b remains sequential. S5's resident-route and stable-tie requirements
@@ -1750,10 +1805,13 @@ Measure cold startup, moving views, steady state and the entire edit/reload cycl
   committed edits and subsequent reload. Both views must meet their readiness and coverage
   contracts under the shared residency budget.
 
-Stop advancement on holes, stale edited content in new submissions after edit publication,
+Stop advancement on holes, an old version of an edited leaf in new submissions after edit
+publication, an ancestor that stays outdated beyond the bounds of §14.5.2 or without a report,
 record loss, unbounded memory or queues, silent whole-world materialization, or a
 nondiscriminating test. Already submitted frames may still present after durable edit
-acknowledgement (§14.5); that is distinct from publishing a new draw with stale content.
+acknowledgement (§14.5); that is distinct from publishing a new draw with an old leaf. An
+outdated ancestor within the bounds of §14.5.2 is allowed (maintainer, 2026-12-24); report how
+long it lasted.
 Preserve failing results. If a gate fails, improve the implementation or seek the maintainer's
 explicit disposition under §8. Section 15 records only the accepted offline cost substitution;
 it waives no quality or runtime gate. A capacity success is not a speedup, and a fast

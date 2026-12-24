@@ -8,7 +8,6 @@
 #include "gpu_sorting_config.h"
 #include "../interfaces/interactive_state_manager.h"
 #include "../logger/gs_logger.h"
-#include "../shaders/gaussian_splat.glsl.gen.h"
 #include <cstring>
 
 RenderResourceOrchestrator::RenderResourceOrchestrator(const Dependencies &p_dependencies) :
@@ -37,76 +36,6 @@ RenderResourceOrchestrator::RenderResourceOrchestrator(const Dependencies &p_dep
 	ERR_FAIL_COND_MSG(!runtime_ports.free_owned_resource, "RenderResourceOrchestrator requires free_owned_resource runtime port.");
 	resource_state.gpu_resources_initialized = false;
 	resource_state.gpu_initialization_pending = false;
-}
-
-void RenderResourceOrchestrator::initialize_shaders() {
-	// Skip shader initialization if no RenderingDevice (headless mode)
-	if (!(renderer->*runtime_ports.ensure_rendering_device)("_initialize_shaders")) {
-		// This is OK in headless mode or when using fallback rendering
-		return;
-	}
-
-	if (pipeline_state.gaussian_shader_source == nullptr) {
-		pipeline_state.gaussian_shader_source = memnew(GaussianSplatShaderRD);
-	}
-	ERR_FAIL_NULL_MSG(pipeline_state.gaussian_shader_source, "[Hello Splat] Gaussian shader source is not initialized");
-
-	PackedStringArray painterly_defines;
-	// PR-11b-2: the material is stored on the renderer (the screen-space pass that used to hold it is deleted).
-	const Ref<PainterlyMaterial> painterly_material = subsystem_state->painterly_material;
-	if (painterly_material.is_valid()) {
-		painterly_defines = painterly_material->get_shader_define_strings();
-	}
-
-	// Initialize state shaders for interactive system
-	if (subsystem_state->interactive_state_manager.is_valid()) {
-		subsystem_state->interactive_state_manager->initialize_renderer_state_shaders(renderer);
-	}
-
-	// Always build a baseline variant along with an optional painterly override so we can
-	// select the correct embedded shader at runtime without touching the filesystem.
-	Vector<String> shader_variants;
-	shader_variants.push_back("");
-
-	int active_variant = 0;
-	if (!painterly_defines.is_empty()) {
-		String define_block;
-		const int defines_count = painterly_defines.size();
-		for (int i = 0; i < defines_count; i++) {
-			define_block += "\n#define ";
-			define_block += painterly_defines[i];
-			define_block += "\n";
-		}
-		shader_variants.push_back(define_block);
-		active_variant = shader_variants.size() - 1;
-	}
-
-	pipeline_state.gaussian_shader_source->initialize(shader_variants);
-	pipeline_state.gaussian_shader_initialized = true;
-
-	if (pipeline_state.gaussian_shader_version.is_valid()) {
-		pipeline_state.gaussian_shader_source->version_free(pipeline_state.gaussian_shader_version);
-		pipeline_state.gaussian_shader_version = RID();
-	}
-
-	pipeline_state.gaussian_shader_version = pipeline_state.gaussian_shader_source->version_create();
-	if (!pipeline_state.gaussian_shader_version.is_valid()) {
-		GS_LOG_WARN_DEFAULT("[Hello Splat] Failed to create Gaussian splat shader version");
-		return;
-	}
-
-	pipeline_state.gaussian_shader = pipeline_state.gaussian_shader_source->version_get_shader(
-			pipeline_state.gaussian_shader_version, active_variant);
-	if (!pipeline_state.gaussian_shader.is_valid()) {
-		pipeline_state.gaussian_shader_source->version_free(pipeline_state.gaussian_shader_version);
-		pipeline_state.gaussian_shader_version = RID();
-		GS_LOG_WARN_DEFAULT("[Hello Splat] Failed to retrieve Gaussian splat shader");
-		return;
-	}
-
-	if (subsystem_state->interactive_state_manager.is_valid()) {
-		subsystem_state->interactive_state_manager->ensure_renderer_state_shader_cache(renderer);
-	}
 }
 
 void RenderResourceOrchestrator::create_gpu_resources_safe() {
@@ -139,10 +68,9 @@ void RenderResourceOrchestrator::create_gpu_resources_safe() {
 
 	(renderer->*runtime_ports.get_submission_device)();
 
-	// Initialize shaders and GPU sorter infrastructure. The sort keys and indices are the sorting pipeline's own pair on
+	// GPU sorter infrastructure. The sort keys and indices are the sorting pipeline's own pair on
 	// every route (#1697): sized by the sorter, counted as SORT in the route ledger and priced by the admission. A sorter
 	// that fails to build retries through refresh_gpu_sorter()'s own backoff.
-	initialize_shaders();
 	(renderer->*runtime_ports.refresh_gpu_sorter)("create_gpu_resources_safe");
 
 	// Create vertex buffer for test splats
@@ -493,10 +421,6 @@ void RenderResourceOrchestrator::update_gpu_pass_metrics_from_tile_renderer() {
 
 	float utilization = tile_renderer_state->gpu_performance_monitor.get_gpu_utilization_async();
 	metrics.gpu_utilization = utilization * 100.0f;
-}
-
-void GaussianSplatRenderer::_initialize_shaders() {
-	resource_orchestrator->initialize_shaders();
 }
 
 void GaussianSplatRenderer::_create_gpu_resources_safe() {

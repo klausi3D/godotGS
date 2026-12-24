@@ -2864,6 +2864,8 @@ class SizeIndexBaselineIntegrity(unittest.TestCase):
         PR-Q2 (#906) fixed one more straight-line site with a failure-and-return
         bounds guard: sorted_indices[0] in the camera-stable forced re-sort case of
         test_renderer_pipeline.h -> 47 = 40 straight-line + 7 other-bound.
+        tests/test_projection_math.cpp went with its straight-line site; its cases were never in the test binary (#1064)
+        -> 46 = 39 straight-line + 7 other-bound.
         """
         found, errors = GUARD.scan_all_size_index()
         self.assertEqual(errors, [])
@@ -2871,12 +2873,12 @@ class SizeIndexBaselineIntegrity(unittest.TestCase):
         straight = [s for s in sites if s[6] == GUARD._CLASS_STRAIGHT_LINE]
         other = [s for s in sites if s[6] == GUARD._CLASS_OTHER_BOUND]
         under = [s for s in sites if s[6] == GUARD._CLASS_UNDER_BOUND]
-        self.assertEqual(len(straight), 40)
+        self.assertEqual(len(straight), 39)
         self.assertEqual(len(other), 7)
         # Round 6's population is EMPTY on this corpus, and pinned at zero so that
         # a site whose guard proves too small a bound cannot appear unremarked.
         self.assertEqual(len(under), 0)
-        self.assertEqual(len(sites), 47)
+        self.assertEqual(len(sites), 46)
 
     def test_the_named_concentrations_in_issue_844_reconcile_exactly(self):
         """#844 names three files by count. All three match the straight-line

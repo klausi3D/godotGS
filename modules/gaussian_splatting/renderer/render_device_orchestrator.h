@@ -12,7 +12,7 @@ public:
 	using EmitRuntimeDiagnosticsFn = std::function<void()>;
 
 	RenderDeviceOrchestrator(GaussianSplatRenderer *p_renderer, RenderDeviceManager *p_device_manager,
-			GPUSortingPipeline *p_sorting_pipeline, RecordCrossDeviceOperationFn p_record_cross_device_operation,
+			RecordCrossDeviceOperationFn p_record_cross_device_operation,
 			RecordRenderingErrorFn p_record_rendering_error, EmitRuntimeDiagnosticsFn p_emit_runtime_diagnostics);
 
 	GaussianSplatRenderer::DeviceState &get_device_state() { return device_state; }
@@ -49,7 +49,6 @@ private:
 	GaussianSplatRenderer::DeviceState device_state;
 	GaussianSplatRenderer *renderer = nullptr;
 	RenderDeviceManager *device_manager = nullptr;
-	GPUSortingPipeline *sorting_pipeline = nullptr;
 	RecordCrossDeviceOperationFn record_cross_device_operation;
 	RecordRenderingErrorFn record_rendering_error;
 	EmitRuntimeDiagnosticsFn emit_runtime_diagnostics;

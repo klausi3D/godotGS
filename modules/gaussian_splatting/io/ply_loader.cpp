@@ -1275,9 +1275,9 @@ int PLYLoader::assemble_sh_coefficients(Gaussian &r_gaussian,
     //
     // The loader does NOT negate or transform any coefficients; it passes
     // them through as stored in the PLY (channel-major -> coeff-major
-    // repack only).  The GPU shader (gaussian_splat_common_inc.glsl,
-    // tile_binning.glsl) evaluates the SH basis with the same CS-phase
-    // sign convention, so the two are consistent.
+    // repack only).  The GPU shader (includes/gs_sh_binning.glsl) evaluates
+    // the SH basis with the same CS-phase sign convention, so the two are
+    // consistent.
     //
     // If importing from a source that omits the CS phase, a sign flip on
     // odd-m coefficients would be needed here.

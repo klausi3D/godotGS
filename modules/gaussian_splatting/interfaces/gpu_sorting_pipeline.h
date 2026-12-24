@@ -150,8 +150,6 @@ public:
     void ensure_depth_resources(RenderingDevice *p_device) override;
     RID get_depth_compute_shader() const override { return depth_compute_shader; }
     RID get_depth_compute_pipeline() const override { return depth_compute_pipeline; }
-    void queue_depth_submission(RenderingDevice *p_device, bool p_requires_wait) override;
-    RenderingDevice *get_depth_submission_device() const override { return depth_submission_device; }
     RenderingDevice *get_sort_resource_device() const override { return sort_resource_device ? sort_resource_device : rd; }
     bool sort_gaussians_gpu(const Transform3D &p_cam_transform, const SortFrameContext &p_context);
 
@@ -271,11 +269,8 @@ private:
     RID instance_chunk_dispatch_shader = RID();
     RID instance_chunk_dispatch_pipeline = RID();
     RID instance_chunk_dispatch_uniform_set = RID();
-    RenderingDevice *depth_submission_device = nullptr;
     RenderingDevice *instance_count_resource_device = nullptr;
     RenderingDevice *instance_chunk_dispatch_resource_device = nullptr;
-    bool depth_submission_needs_submit = false;
-    bool depth_submission_requires_wait = false;
     bool depth_quantization_enabled = false;
     bool depth_hlod_relative_enabled = false;
 #ifdef TESTS_ENABLED
@@ -286,14 +281,7 @@ private:
     RID instance_param_buffer = RID();
     RenderingDevice *instance_resource_device = nullptr;
 
-    RID gather_positions_shader = RID();
-    RID gather_positions_pipeline = RID();
-    RID gather_uniform_set = RID();
 
-    RID remap_compute_shader = RID();
-    RID remap_compute_pipeline = RID();
-    RID remap_uniform_set = RID();
-    RenderingDevice *remap_resource_device = nullptr;
 
     // CPU-side buffers
     Vector<uint8_t> sort_key_bytes;
@@ -370,8 +358,6 @@ private:
     void _track_resource(const RID &p_rid, RenderingDevice *p_device, bool p_owned = true, const char *p_label = nullptr);
     void _forget_resource(const RID &p_rid);
     void _free_owned_resource(RenderingDevice *p_fallback_device, RID &p_rid, bool p_is_auto_free = false);
-    void ensure_remap_resources(RenderingDevice *p_device);
-    void ensure_gather_resources(RenderingDevice *p_device);
     bool _publish_sorted_results(const Vector<uint8_t> &p_sorted_index_bytes);
     // C4b (G4): count + WARN an instance-count overflow at most once per production frame,
     // regardless of whether the sample came from the sync path or the async callback.

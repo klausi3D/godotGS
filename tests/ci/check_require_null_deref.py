@@ -329,21 +329,20 @@ index `container[...]` that nothing between them bounds.
    find it. The other three #843 sites (`:1288`, `:1323`, `:1424`) ARE found at
    the shipped window, verified the same way.
 
-   Measured on the CURRENT corpus, raising the window to 30 adds exactly **three**
+   Measured on the CURRENT corpus, raising the window to 30 adds exactly **two**
    sites, all real, and no false positive:
 
        test_gaussian_splat_asset_prune.h:77  out_scales   -> :92   (literal-bounded loop)
        test_gaussian_splat_asset_prune.h:78  out_colors   -> :93   (literal-bounded loop)
-       test_projection_math.cpp:69           gpu_results  -> :88   (cross-container)
 
-   A fourth would appear without the short-circuit handling above -
+   A third would appear without the short-circuit handling above -
    `test_gaussian_splat_world_io.h:364`, `chunks.size() >= 2 && ...chunks[i]` -
    and is correctly suppressed.
 
    #849's round-2 and round-6 fixes did NOT change this delta: the window-30 scan
-   is site-for-site the same three additions before and after them, so widening is
+   is site-for-site the same additions before and after them, so widening is
    neither made safe nor unsafe by them and remains follow-up under #844. It
-   changes the baseline (+3) and needs its own delta review. **This blind spot is
+   changes the baseline (+2) and needs its own delta review. **This blind spot is
    open, not covered.**
 2. **Indexes through an alias** (`const T &e = v[0]` then `e`), through
    `.ptr()[i]` or `.get(i)`. Neither of the latter two occurs in the corpus.

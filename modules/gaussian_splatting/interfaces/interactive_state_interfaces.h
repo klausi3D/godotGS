@@ -22,22 +22,6 @@ enum class SelectionOp {
     TOGGLE    // Toggle selection state
 };
 
-// Selection parameters for GPU-based picking
-struct PickParams {
-    Vector2 screen_position = Vector2();
-    float pick_radius = 5.0f;  // In pixels
-    bool depth_test = true;
-    uint32_t layer_mask = 0xFFFFFFFF;
-};
-
-// Result of a pick operation
-struct PickResult {
-    int32_t gaussian_index = -1;
-    float depth = INFINITY;
-    float distance_to_cursor = INFINITY;
-    bool hit = false;
-};
-
 // Selection state for a group of gaussians
 struct SelectionState {
     LocalVector<uint32_t> selected_indices;
@@ -93,9 +77,6 @@ public:
     // Primary selection (for multi-select operations)
     virtual void set_primary_selection(uint32_t p_index) = 0;
     virtual uint32_t get_primary_selection() const = 0;
-
-    // GPU picking
-    virtual PickResult pick(const PickParams &p_params, RID p_depth_texture) = 0;
 
     // GPU uniform access
     virtual RID get_uniform_set() const = 0;
