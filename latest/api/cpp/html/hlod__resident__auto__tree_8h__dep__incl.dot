@@ -20,5 +20,7 @@ digraph "hlod_resident_auto_tree.h"
   Node1 -> Node8 [id="edge7_Node000001_Node000008",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node8 [id="Node000008",label="hlod_resident_auto\l_tree.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__resident__auto__tree_8cpp.html",tooltip=" "];
   Node1 -> Node9 [id="edge8_Node000001_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node9 [id="Node000009",label="render_diagnostics\l_orchestrator.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$render__diagnostics__orchestrator_8cpp.html",tooltip=" "];
+  Node9 [id="Node000009",label="hlod_world_route_check.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__world__route__check_8cpp.html",tooltip=" "];
+  Node1 -> Node10 [id="edge9_Node000001_Node000010",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node10 [id="Node000010",label="render_diagnostics\l_orchestrator.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$render__diagnostics__orchestrator_8cpp.html",tooltip=" "];
 }

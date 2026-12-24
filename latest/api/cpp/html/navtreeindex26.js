@@ -1,11 +1,17 @@
 var NAVTREEINDEX26 =
 {
-"namespaceResidentInstanceContractPublisher.html":[0,0,64],
-"namespaceResidentInstanceContractPublisher.html#a3046dd9730c099a2f93a6e1d1a8f6d6d":[0,0,64,0],
-"namespaceStreamingChunkBakeIO.html":[0,0,66],
-"namespaceStreamingChunkBakeIO.html#ac3cd9450bf585c09d79b89cef1a809f0":[0,0,66,1],
-"namespaceStreamingChunkBakeIO.html#adde21ea893f9521d12dfaa7ba67b5f15":[0,0,66,0],
-"namespaceTileShaderCompilation.html":[0,0,67],
+"namespaceResidentAtlasBudget.html#ad0750e28216f6a1b3884121950b49467":[0,0,64,15],
+"namespaceResidentAtlasBudget.html#ad3a88f1f891d1c388758cab52828ab24":[0,0,64,12],
+"namespaceResidentAtlasBudget.html#adebd7eec3ba52b1d7ed475b38a062045":[0,0,64,4],
+"namespaceResidentAtlasBudget.html#adffcd47010aa6f0a4a5559e7eb0af949":[0,0,64,14],
+"namespaceResidentAtlasBudget.html#ae64d38527c62d7dfe72bd8e114e76c53":[0,0,64,13],
+"namespaceResidentAtlasBudget.html#af7123abf6b7bd6a83e49ae34dfa23194":[0,0,64,19],
+"namespaceResidentInstanceContractPublisher.html":[0,0,65],
+"namespaceResidentInstanceContractPublisher.html#a3046dd9730c099a2f93a6e1d1a8f6d6d":[0,0,65,0],
+"namespaceStreamingChunkBakeIO.html":[0,0,67],
+"namespaceStreamingChunkBakeIO.html#ac3cd9450bf585c09d79b89cef1a809f0":[0,0,67,1],
+"namespaceStreamingChunkBakeIO.html#adde21ea893f9521d12dfaa7ba67b5f15":[0,0,67,0],
+"namespaceTileShaderCompilation.html":[0,0,68],
 "namespacegs.html":[0,0,16],
 "namespacegs.html#a147c4abef635062ae7e33c4589146056":[0,0,16,6],
 "namespacegs.html#a4456ceaba1a43debe20b4039e126762b":[0,0,16,5],
@@ -243,11 +249,5 @@ var NAVTREEINDEX26 =
 "namespacegs__hlod__bundle.html#aad55d73c0176cdecd261f962d09e0bd1a0a49f947dd3c7130f1a5b1127f5c1a43":[0,0,26,11,0],
 "namespacegs__hlod__bundle.html#aad55d73c0176cdecd261f962d09e0bd1a5576fa3be705a1c3bc7108ede7077f44":[0,0,26,11,1],
 "namespacegs__hlod__bundle.html#aad55d73c0176cdecd261f962d09e0bd1aeb53875742efdfa97535090442db6799":[0,0,26,11,2],
-"namespacegs__hlod__bundle.html#ab1f9ce99200efa51902112a2346a1ffa":[0,0,26,37],
-"namespacegs__hlod__bundle.html#ab585accee3b21dfe52aad13977cbd634":[0,0,26,53],
-"namespacegs__hlod__bundle.html#ab696adeaf274924c8f0a36bc6ef65bf6":[0,0,26,66],
-"namespacegs__hlod__bundle.html#ab7e774d2969508c17424a72706b0b557":[0,0,26,39],
-"namespacegs__hlod__bundle.html#abc876149ccec3f3cdfbe78967b9dfad1":[0,0,26,64],
-"namespacegs__hlod__bundle.html#ac0f506feec3593adc65f3b8f7a324e6b":[0,0,26,23],
-"namespacegs__hlod__bundle.html#ac12c9dcf8bad844866d0e79a1277306b":[0,0,26,21]
+"namespacegs__hlod__bundle.html#ab1f9ce99200efa51902112a2346a1ffa":[0,0,26,37]
 };
