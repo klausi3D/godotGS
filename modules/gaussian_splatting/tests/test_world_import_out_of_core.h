@@ -1399,6 +1399,20 @@ struct DiskFullAfterCheck {
 	}
 };
 
+// A build that waits after its first tile, with the builder's only slot taken.
+struct HeldBuild {
+	Semaphore reached, go_on;
+	std::atomic<bool> holds{ false };
+	Dictionary result;
+	static void hold(void *p_self) {
+		HeldBuild *self = static_cast<HeldBuild *>(p_self);
+		if (!self->holds.exchange(true)) {
+			self->reached.post();
+			self->go_on.wait();
+		}
+	}
+};
+
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD] an import that cannot finish the way over a rewritten source keeps the old format and names what to do") {
 	Dir dir;
 	IMPORT_NEED(dir.make());
@@ -1446,21 +1460,28 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] an import that cannot finish the w
 	SUBCASE("another build is running") {
 		const String other = dir.scratch.path_join("other.gsplatworld");
 		IMPORT_NEED(write_plain(make_splats(70000, false), other, false, regions_only()));
-		std::atomic<bool> running{ true };
+		HeldBuild held;
 		std::thread build([&]() {
 			Dictionary options = dir.options(1);
 			options["max_tile_splats"] = 65536;
-			GaussianSplatHlodAutoTree::build(other, dir.scratch.path_join("other_out.gsplatworld"), options);
-			running.store(false);
+			gs_hlod::TiledBakeTestHooks tiled;
+			tiled.tile_completed = &HeldBuild::hold;
+			tiled.userdata = &held;
+			GaussianSplatHlodAutoTree::TestHooks hooks;
+			hooks.tiled = &tiled;
+			held.result = GaussianSplatHlodAutoTree::build_streamed_for_test(other, dir.scratch.path_join("other_out.gsplatworld"), options, hooks);
+			held.reached.post(); // also when it never got to a tile
 		});
-		OS::get_singleton()->delay_usec(300000);
+		held.reached.wait();
+		CHECK(held.holds.load());
 		{
 			ImportWarnings heard;
 			CHECK(import_paged(dir.input, output, &md) == OK);
 			warnings = heard.all;
 		}
-		CHECK_MESSAGE(running.load(), "the other build was over too early, so the case shows nothing");
+		held.go_on.post();
 		build.join();
+		CHECK_MESSAGE(int(held.result.get("error", -1)) == OK, String(held.result.get("reason", "")));
 		CHECK_MESSAGE((warnings.contains("auto_tree_busy") && warnings.contains("Import again when it is done")), warnings);
 	}
 	ResourceImporterGSplatWorld::set_in_memory_admission_bytes_for_test(-1);
