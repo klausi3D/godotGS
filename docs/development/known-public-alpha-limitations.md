@@ -36,7 +36,7 @@ fixed them.
 | Splat shadows have gaps in some setups | [#1095](https://github.com/klausi3D/godotGS/issues/1095) | Active |
 | Transparent viewports are opaque under TAA or FSR2 | [#989](https://github.com/klausi3D/godotGS/issues/989) | Engine limitation |
 | Painterly is refused: the screen-space pass was removed | [#997](https://github.com/klausi3D/godotGS/issues/997) (closed) | Active (by design) |
-| `get_statistics()` can crash when polled every frame | [#1030](https://github.com/klausi3D/godotGS/issues/1030) | Active |
+| `get_statistics()` waits for the running frame with a separate render thread | [#1030](https://github.com/klausi3D/godotGS/issues/1030) | Active |
 | A world and a `GaussianSplatNode3D` in one scene: one of them renders nothing | [#788](https://github.com/klausi3D/godotGS/issues/788) | Active |
 | A world payload change costs a full resubmit | [#1008](https://github.com/klausi3D/godotGS/issues/1008) | Active |
 | Editing a world's metadata in place does not reach the renderer | [#1002](https://github.com/klausi3D/godotGS/issues/1002) | Mitigated |
@@ -437,42 +437,24 @@ longer apply; see [Recently resolved](#recently-resolved).
 
 ## Scripting API
 
-### `get_statistics()` can crash the engine when polled every frame ([#1030](https://github.com/klausi3D/godotGS/issues/1030))
+### `get_statistics()` waits for the running frame with a separate render thread ([#1030](https://github.com/klausi3D/godotGS/issues/1030))
 
 **Status: Active.**
 
-`GaussianSplatNode3D.get_statistics()` is ClassDB-bound and is the natural call for a
-per-node HUD. Called **once per rendered frame** from GDScript it intermittently takes the
-process down with a `CrashHandlerException` inside the call. It builds a large `Dictionary`
-that includes everything `GaussianSplatRenderer::get_render_stats()` returns, read from live
-metrics structures that the render thread is mutating concurrently under
-`rendering/driver/threads/thread_model=2` (a separate render thread), which the starter
-template ships. Godot's own default is `1`.
+`GaussianSplatNode3D.get_statistics()` and `GaussianSplatRenderer.get_render_stats()` read what
+the render thread writes while it draws. With `rendering/driver/threads/thread_model` set to
+separate, as in the starter template, the call therefore waits until that frame is finished. So a
+script that asks in every frame gives up part of what the separate thread is for. How much has not
+been measured. The other thread models do not wait.
 
-**Workaround:** poll it at **4 Hz or slower** — roughly every 15th frame, which is the rate
-the starter template's performance overlay refreshes at (`update_interval = 0.25`). A
-444-frame run at that rate did not crash. The starter template itself does not keep to that
-rate everywhere. Its `_focus_camera()` calls `get_statistics()` once per frame until the
-splat bounds arrive, for at most 5 seconds after the scene starts.
+**Workaround:** ask a few times per second, for example from a `Timer`. The starter template's
+performance overlay asks four times per second.
 
-**Evidence:** **reproduced, not diagnosed** — 2 crashes in 5 runs on an optimized editor
-build; the C++ backtrace was unsymbolized, so the faulting function is not named and no
-root cause is established. 2-of-5 is a rate, not a mechanism.
+**Only from the main thread.** A `Thread` or a task of the `WorkerThreadPool` that asks does not
+wait, and can still crash the engine as described there.
 
-**And the rate itself is suspect.** Those runs were taken on 2026-09-17, inside a window
-when a stray `godot.head.exe` left over from 2026-09-16 was holding this machine's GPU
-continuously; it was not killed until 2026-09-19. A crash the issue attributes to
-main-thread/render-thread contention is exactly the kind of defect a third process
-competing for the GPU would make *more* likely, so **2-of-5 is plausibly an overestimate**
-of what a user on a quiet machine would hit.
-
-The same premise cuts the *other* way for the workaround: a 444-frame run that stayed clean
-**while the hazard was elevated** is **stronger** evidence that 4 Hz is safe, not weaker.
-(An earlier revision of this entry said "correspondingly weaker", which was simply the wrong
-direction — both figures move the same way from the same premise.)
-
-**The defect is real either way, and both numbers still need retaking on a quiet machine** —
-an overestimate is not a measurement, and one clean run is not a safety proof.
+This page used to say that such a call can crash the engine; see
+[Recently resolved](#recently-resolved).
 
 ### Color grading cannot be baked on a node that renders a `splat_asset` ([#1105](https://github.com/klausi3D/godotGS/issues/1105))
 
@@ -781,6 +763,7 @@ the "Painterly is refused" entry above).
 
 | Issue | What this page used to say | Fixed by | Date | Now | Checked at |
 | --- | --- | --- | --- | --- | --- |
+| [#1030](https://github.com/klausi3D/godotGS/issues/1030) | `get_statistics()` can crash the engine when it is polled in every frame. | The change that added this row | 2026-12-24 | With a separate render thread, the queries of the renderer that return dictionaries, lists or texts wait for the running frame and return copies. 8 of 9 test runs crashed before, 0 of 9 with the wait; the copies were added after those runs. | The change that added this row |
 | [#997](https://github.com/klausi3D/godotGS/issues/997) | The painterly material cannot be assigned from a scene, because `GaussianSplatNode3D` does not bind `painterly/material`. The demo scenes' assignment is discarded at load, and no in-repo test exercises the painterly GPU path. | [#1028](https://github.com/klausi3D/godotGS/pull/1028) | 2026-09-20 | `GaussianSplatNode3D` binds `painterly/material` and pushes it to the renderer. The `Painterly Material Render` runtime scenario fails when painterly does not run. What is still open is listed under Rendering as **Mitigated**. Issue closed 2026-10-01. | `eff00db450c` |
 | [#1018](https://github.com/klausi3D/godotGS/issues/1018) | Per-node wind freezes mid-sway under painterly, because `wind_time_seconds` is never advanced. | [#1033](https://github.com/klausi3D/godotGS/pull/1033) | 2026-09-20 | `PainterlyRenderer::populate_painterly_gbuffer` calls `apply_wind_to_render_params`, and `tests/ci/check_render_param_family_producers.py` fails if a producer stops doing so. Issue closed 2026-10-01. | `eff00db450c` |
 | [#833](https://github.com/klausi3D/godotGS/issues/833) | Named in the note above as a §11 alpha blocker: the starter template's performance overlay never updates. | [#1027](https://github.com/klausi3D/godotGS/pull/1027), [#1031](https://github.com/klausi3D/godotGS/pull/1031), [#1032](https://github.com/klausi3D/godotGS/pull/1032) | merged 2026-09-20; issue closed 2026-09-27 | Issue closed. Struck from the bar's §11 list (item 9) on 2026-09-30. | `eff00db450c` |

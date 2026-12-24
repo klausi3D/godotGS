@@ -312,6 +312,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `GaussianData.get_aabb()` could read splats that another thread was replacing.
 - An intact world could be refused as damaged (`v4_reopen_stored_body_digest`) when a coordinate of a splat was exactly -0.0 and
   the package was built out of core without GSQ. The import then kept the old format, which is not drawn next to splat objects.
+- **`get_statistics()` no longer crashes the engine with a separate render thread**. With `rendering/driver/threads/thread_model`
+  set to separate, as in the starter template, a script that asked in every frame crashed the engine within seconds: the render
+  thread was replacing the values while they were copied. `GaussianSplatNode3D.get_statistics()`,
+  `GaussianSplatRenderer.get_render_stats()` and eight other queries now wait for the frame that is being drawn. So ask a few
+  times per second, not in every frame, and only from the main thread. The starter template asked in every frame while it
+  waited for the bounds of the splats; it now asks ten times per second. The other thread models were not affected.
 - **The `overlap_sort_*` render stats describe the overlap sort**. They could describe the depth pre-sort (32-bit
   keys) instead, and stayed stale in frames without the pre-sort. They now come from the tile renderer's overlap sorter first.
 - The HLOD cut honours `max_render_distance`: its far plane moves in to the limit along the view direction, so nodes entirely beyond it are no longer selected, streamed, charged to the overlap budget and drawn. Orthographic views and shadow views have no limit; nodes cross the limit whole, without a fade, so a coarse node that reaches inside the limit is drawn completely. The depth pass no longer also culls the world's splats by distance; that second limit divided by `lod_bias` and also cut orthographic views. Placed objects in the same view keep their per-splat distance limit.
