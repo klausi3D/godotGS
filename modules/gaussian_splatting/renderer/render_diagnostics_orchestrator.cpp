@@ -1,5 +1,6 @@
 #include "render_diagnostics_orchestrator.h"
 
+#include "../core/gaussian_splat_scene_director.h"
 #include "../core/effective_config_snapshot.h"
 #include "../core/gs_project_settings.h"
 #include "render_route_labels.h"
@@ -1321,7 +1322,7 @@ Dictionary RenderDiagnosticsOrchestrator::serialize_error_statistics() const {
 	dict["last_error_time_usec"] = static_cast<int64_t>(diagnostics_state.runtime_error_statistics.last_error_time_usec);
 	dict["last_recovery_time_usec"] = static_cast<int64_t>(diagnostics_state.runtime_error_statistics.last_recovery_time_usec);
 	dict["last_error"] = diagnostics_state.runtime_error_statistics.last_error.to_dictionary();
-	dict["last_error_context"] = diagnostics_state.runtime_error_statistics.last_error_context;
+	dict["last_error_context"] = diagnostics_state.runtime_error_statistics.last_error_context.duplicate(true);
 
 	Dictionary error_counts;
 	for (const KeyValue<int, uint64_t> &kv : diagnostics_state.runtime_error_statistics.error_code_counts) {
@@ -1382,8 +1383,11 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 	if (overlay_system && debug_state.hud_dirty) {
 		overlay_system->rebuild_renderer_performance_hud_lines(overlay_query, overlay_command);
 	}
-	if (!diagnostics_state.last_telemetry_snapshot.is_empty()) {
-		_merge_dictionary(stats, diagnostics_state.last_telemetry_snapshot);
+	// Copies, down to the last level: a frame that is skipped writes into these very dictionaries later
+	// (overlay_skipped_frame_stage_results()), while a script may still hold what it got here (#1030).
+	const Dictionary telemetry = diagnostics_state.last_telemetry_snapshot.duplicate(true);
+	if (!telemetry.is_empty()) {
+		_merge_dictionary(stats, telemetry);
 	} else {
 		stats["visible_splats"] = frame_state.visible_splat_count.load(std::memory_order_acquire);
 		stats["total_splats"] = scene_state.gaussian_data.is_valid() ? scene_state.gaussian_data->get_count() : scene_state.payload_source_splat_count;
@@ -2436,11 +2440,11 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 	}
 	stats["performance_hud_lines"] = hud_lines_array;
 	stats["debug_preview_mode"] = debug_state.preview_mode;
-	stats["telemetry"] = diagnostics_state.last_telemetry_snapshot;
-	stats["production_metrics"] = diagnostics_state.last_production_metrics;
-	stats["production_metrics_validation"] = diagnostics_state.last_production_metrics_validation;
+	stats["telemetry"] = telemetry;
+	stats["production_metrics"] = diagnostics_state.last_production_metrics.duplicate(true);
+	stats["production_metrics_validation"] = diagnostics_state.last_production_metrics_validation.duplicate(true);
 	stats["production_metrics_invalid_count"] = static_cast<int64_t>(diagnostics_state.production_metrics_invalid_count);
-	stats["perf_gate"] = diagnostics_state.last_perf_gate_result;
+	stats["perf_gate"] = diagnostics_state.last_perf_gate_result.duplicate(true);
 	return stats;
 }
 
@@ -2687,15 +2691,16 @@ Dictionary RenderDiagnosticsOrchestrator::get_runtime_diagnostic_snapshot() cons
 	snapshot["frame_timing_analysis"] = serialize_frame_timing();
 	snapshot["error_statistics"] = serialize_error_statistics();
 	snapshot["production_metrics_contract"] = _production_metrics_contract();
-	snapshot["production_metrics"] = diagnostics_state.last_production_metrics;
-	snapshot["production_metrics_validation"] = diagnostics_state.last_production_metrics_validation;
+	// Copies, as in build_render_stats().
+	snapshot["production_metrics"] = diagnostics_state.last_production_metrics.duplicate(true);
+	snapshot["production_metrics_validation"] = diagnostics_state.last_production_metrics_validation.duplicate(true);
 	snapshot["production_metrics_invalid_count"] = static_cast<int64_t>(diagnostics_state.production_metrics_invalid_count);
-	snapshot["perf_gate"] = diagnostics_state.last_perf_gate_result;
-	snapshot["telemetry"] = diagnostics_state.last_telemetry_snapshot;
+	snapshot["perf_gate"] = diagnostics_state.last_perf_gate_result.duplicate(true);
+	snapshot["telemetry"] = diagnostics_state.last_telemetry_snapshot.duplicate(true);
 
 	Array summaries;
 	for (const Dictionary &summary : diagnostics_state.production_metrics_summaries) {
-		summaries.push_back(summary);
+		summaries.push_back(summary.duplicate(true));
 	}
 	snapshot["production_metrics_summaries"] = summaries;
 
@@ -2763,6 +2768,7 @@ Dictionary RenderDiagnosticsOrchestrator::get_runtime_diagnostic_snapshot() cons
 }
 
 Dictionary GaussianSplatRenderer::get_render_stats() const {
+	GaussianSplatSceneDirector::rest_render_thread(); // A frame that is being drawn writes what this reads (#1030).
 	ERR_FAIL_NULL_V(diagnostics_orchestrator, Dictionary());
 	return diagnostics_orchestrator->build_render_stats();
 }
@@ -2778,11 +2784,13 @@ float GaussianSplatRenderer::get_render_time_ms() const {
 }
 
 Dictionary GaussianSplatRenderer::get_last_sort_metrics() const {
+	GaussianSplatSceneDirector::rest_render_thread(); // A frame that is being drawn writes what this reads (#1030).
 	ERR_FAIL_NULL_V(diagnostics_orchestrator, Dictionary());
 	return diagnostics_orchestrator->get_last_sort_metrics_internal();
 }
 
 Array GaussianSplatRenderer::get_sort_metrics_history() const {
+	GaussianSplatSceneDirector::rest_render_thread(); // A frame that is being drawn writes what this reads (#1030).
 	ERR_FAIL_NULL_V(diagnostics_orchestrator, Array());
 	return diagnostics_orchestrator->get_sort_metrics_history_internal();
 }
@@ -2793,10 +2801,12 @@ void GaussianSplatRenderer::record_sort_sample(const SortFrameMetrics &p_sample)
 }
 
 Dictionary GaussianSplatRenderer::get_runtime_diagnostic_snapshot() const {
+	GaussianSplatSceneDirector::rest_render_thread(); // A frame that is being drawn writes what this reads (#1030).
 	return diagnostics_orchestrator->get_runtime_diagnostic_snapshot();
 }
 
 GaussianSplatRenderer::MonitorStreamingSnapshot GaussianSplatRenderer::get_monitor_streaming_snapshot() const {
+	GaussianSplatSceneDirector::rest_render_thread(); // A frame that is being drawn writes what this reads (#1030).
 	MonitorStreamingSnapshot snapshot;
 	FrameStateProvider state_provider(static_cast<const GaussianSplatRenderer *>(this));
 	const IFrameStateView &state_view = state_provider;
