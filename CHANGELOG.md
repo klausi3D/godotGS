@@ -51,8 +51,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The overlap sort uses a block radix sort for 64-bit keys**. One upfront histogram for all eight 8-bit digits,
   then per digit a count, a parallel scan over 4096-key blocks and a stable scatter (16 keys per thread), in place of
   sixteen 4-bit passes with a serial workgroup prefix and one key per thread. The sorted keys and values are
-  bit-identical to the previous kernels. Devices without compute subgroup ballots, a subgroup size of at least 16,
-  256-thread workgroups or 16 KiB of shared memory keep the previous kernels.
+  bit-identical to the previous kernels. The instance depth pre-sort uses the same path when it sorts 64-bit keys.
+  Devices without compute subgroup ballots, a subgroup size of at least 16, 256-thread workgroups, 16 KiB of shared
+  memory or the dispatch width for the sorter's capacity keep the previous kernels, as does a device whose scatter
+  pipeline does not fill 256 threads with whole subgroups (probed once per device; the reason is logged). With
+  `subgroup_prefix_mode` set to force_off the previous kernels run. The render stats report the path as
+  `overlap_sort_block_path`, and `overlap_sort_radix_bits`/`overlap_sort_pass_count` report 8 and 8 for it. An empty
+  sort still dispatches one workgroup per kernel. The sort's VRAM estimate includes the path's 16 KiB of digit buffers.
 - **Deprecated: `GaussianSplatRenderer.set_gaussian_data()` and the property `GaussianSplatRenderer.gaussian_data`**. They
   still work and log one warning per run; removal follows one release later at the earliest. Use a `GaussianSplatNode3D`
   (`splat_asset` or `set_splat_data()`) or a `GaussianSplatWorld3D`. `GaussianSplatWorld.set_gaussian_data()` stays.
@@ -221,7 +226,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`ResourceSaver.save()` no longer writes an empty world and reports success**. A `.tres` or `.res` of a
   `GaussianSplatWorld` never held its splats. The save now fails with a message that names what works. The same holds for a
   `.gsplatworld` of a paged world. Scenes and resources that refer to a world file are saved as before. A world that has no
-  file and is stored inside a scene still loses its splats; save it as a `.gsplatworld` file first.
+  file and is stored inside a scene is covered by the next entry.
+- **Saving a scene no longer loses splats without a word** (#1795). A `GaussianSplatWorld` or `GaussianData` that has no file
+  of its own was stored in the scene without its splats. A `GaussianSplatWorld3D` with such a world now shows a configuration
+  warning, and "Save World as File" in its inspector writes it to a `.gsplatworld` file next to the scene. Every save of a scene
+  or resource, by the editor, a script or a game, prints an error that names the nodes and what is lost. `GaussianSplatAsset`
+  was never affected.
 - Changing `rendering/gaussian_splatting/lod/max_distance` (or the quality tier behind it) while the game runs had no effect on renderers without a streaming system. The culler now takes the new value on its next frame. `GaussianSplatWorld3D` and splat nodes set their own draw distance and are not affected.
 - A hidden `GaussianSplatWorld3D` (its own `visible`, or a hidden parent) was still drawn when visible splat nodes shared its renderer. On the HLOD route it now draws and casts nothing while hidden, and shows again without rebuilding its bundle. Render stats `hlod_world_hidden` and `hlod_world_hidden_frames` report it. While hidden, the world keeps its bundle, its atlas pages and its splat reserve in VRAM. A streamed world stops streaming, and staged edits wait until the world is shown again (#1719).
 - Splats vanished when the camera's view angle was below 28 degrees on either axis (zoom, scopes, narrow portrait windows). They are drawn now, and a perspective view that is refused for its focal length says so once (#1745).

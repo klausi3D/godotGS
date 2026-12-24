@@ -28,6 +28,19 @@ String unsupported_reason(const DeviceSupport &p_device, bool p_64bit_keys) {
 	if (p_device.shared_memory_bytes < kSharedBytes) {
 		return "less than 16 KiB of shared memory";
 	}
+	// Dispatches: kRadix workgroups for the block scan, one per block for count and scatter.
+	const uint64_t blocks = (p_device.max_elements + kBlockKeys - 1u) / kBlockKeys;
+	if (p_device.workgroup_count_x < MAX(uint64_t(kRadix), blocks)) {
+		return vformat("dispatch X limit %d below %d workgroups", int64_t(p_device.workgroup_count_x), int64_t(MAX(uint64_t(kRadix), blocks)));
+	}
+	return String();
+}
+
+String subgroup_layout_reason(uint32_t p_num_subgroups, uint32_t p_subgroup_size) {
+	if (p_num_subgroups == 0u || p_subgroup_size == 0u || p_num_subgroups > kBlockThreads / kMinSubgroupSize ||
+			uint64_t(p_num_subgroups) * p_subgroup_size != kBlockThreads) {
+		return vformat("scatter subgroups %d x %d do not fill 256 threads in at most 16 subgroups", p_num_subgroups, p_subgroup_size);
+	}
 	return String();
 }
 
@@ -257,6 +270,14 @@ shared uint rows[MAX_SUBGROUPS * RADIX];
 
 void main() {
 	uint t = gl_LocalInvocationID.x;
+	if (params.pad0 != 0u) {
+		// Layout probe (RadixSort::_probe_block_scatter_layout): this pipeline's subgroups, read back once per device.
+		if (t == 0u) {
+			block_offsets.offsets[0] = gl_NumSubgroups;
+			block_offsets.offsets[1] = gl_SubgroupSize;
+		}
+		return;
+	}
 	uint blocks = block_count();
 	uint block = gl_WorkGroupID.x;
 	if (block >= blocks) {
@@ -265,9 +286,14 @@ void main() {
 	uint n = key_count();
 	uint base = block * BLOCK_KEYS;
 	uint subgroups = gl_NumSubgroups;
+#if defined(FORCE_SERIAL_SCATTER)
+	bool full = false; // test build: the serial branch below
+#else
 	bool full = subgroups * gl_SubgroupSize == BLOCK_THREADS && subgroups <= MAX_SUBGROUPS;
+#endif
 	if (!full) {
-		// Partial subgroups: rank the block serially in input order (stable, slow, never expected).
+		// Partial subgroups: rank the block serially in input order (stable, slow). RadixSort probes the layout once
+		// per device and keeps the legacy kernels where it is not full, so only FORCE_SERIAL_SCATTER reaches this.
 		rows[t] = block_offsets.offsets[t * blocks + block];
 		barrier();
 		if (t == 0u) {
@@ -335,11 +361,11 @@ void main() {
 #endif
 )";
 
-String kernel_source(Kernel p_kernel) {
+String kernel_source(Kernel p_kernel, bool p_force_serial_scatter) {
 	static const char *names[KERNEL_MAX] = { "KERNEL_CLEAR", "KERNEL_DIGIT_HISTOGRAM", "KERNEL_DIGIT_SCAN", "KERNEL_COUNT",
 		"KERNEL_BLOCK_SCAN", "KERNEL_SCATTER" };
 	ERR_FAIL_INDEX_V(int(p_kernel), int(KERNEL_MAX), String());
-	return String("#version 450\n#define ") + names[p_kernel] + "\n" + kCommon;
+	return String("#version 450\n#define ") + names[p_kernel] + "\n" + (p_force_serial_scatter ? "#define FORCE_SERIAL_SCATTER\n" : "") + kCommon;
 }
 
 bool Pipelines::is_valid() const {
@@ -351,7 +377,7 @@ bool Pipelines::is_valid() const {
 	return digit_histogram.is_valid() && digit_offsets.is_valid();
 }
 
-Error Pipelines::create(RenderingDevice *p_rd) {
+Error Pipelines::create(RenderingDevice *p_rd, bool p_force_serial_scatter) {
 	ERR_FAIL_NULL_V(p_rd, ERR_CANT_CREATE);
 	digit_histogram = p_rd->storage_buffer_create(kDigits * kRadix * sizeof(uint32_t));
 	digit_offsets = p_rd->storage_buffer_create(kDigits * kRadix * sizeof(uint32_t));
@@ -364,7 +390,7 @@ Error Pipelines::create(RenderingDevice *p_rd) {
 	for (int i = 0; i < KERNEL_MAX; ++i) {
 		String error;
 		const Vector<uint8_t> spirv = p_rd->shader_compile_spirv_from_source(RD::SHADER_STAGE_COMPUTE,
-				kernel_source(Kernel(i)), RenderingDevice::SHADER_LANGUAGE_GLSL, &error);
+				kernel_source(Kernel(i), p_force_serial_scatter), RenderingDevice::SHADER_LANGUAGE_GLSL, &error);
 		if (spirv.is_empty()) {
 			ERR_PRINT(vformat("RadixSort block path: kernel %d failed to compile: %s", i, error));
 			free(p_rd);

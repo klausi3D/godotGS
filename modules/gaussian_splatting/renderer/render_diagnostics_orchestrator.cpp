@@ -1562,12 +1562,17 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 	// that the gpu_overlap_sort_ms timestamp belongs to. Pick by non-zero
 	// pass_count — the unused sorter leaves zeros. Consumers should read
 	// these instead of trying to guess between sorting_pipeline_sorter_* and
-	// gpu_sorter_last_*.
+	// gpu_sorter_last_*. The tile renderer's own overlap sorter (TileGlobalSortResources, the HLOD route's) is
+	// the next source: it reported zeros here before (#1814 review).
 	{
 		const bool pipeline_ran = sorting_pipeline && pipeline_metrics_for_overlap.last_pass_count > 0;
+		const Ref<TileRenderer> overlap_tile = renderer->get_tile_renderer();
+		const SortingMetrics tile_metrics = overlap_tile.is_valid() ? overlap_tile->get_sorter_metrics() : SortingMetrics();
 		SortingMetrics overlap_metrics;
 		if (pipeline_ran) {
 			overlap_metrics = pipeline_metrics_for_overlap;
+		} else if (tile_metrics.last_pass_count > 0) {
+			overlap_metrics = tile_metrics;
 		} else if (has_gpu_sorter) {
 			overlap_metrics = sorting_state.gpu_sorter->get_metrics();
 		}
@@ -1578,6 +1583,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 		stats["overlap_sort_pass_count"] = (int64_t)overlap_metrics.last_pass_count;
 		stats["overlap_sort_indirect"] = overlap_metrics.last_sort_indirect;
 		stats["overlap_sort_async"] = overlap_metrics.last_sort_async;
+		stats["overlap_sort_block_path"] = overlap_metrics.last_sort_block_path;
 	}
 
 	if (!resource_state.gpu_resources_initialized) {

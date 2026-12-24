@@ -20,7 +20,9 @@
 //
 // Requirements (otherwise RadixSort keeps its legacy kernels): 64-bit keys, subgroup
 // basic + ballot in compute, a subgroup size of at least 16, a 256-thread workgroup and 16 KiB of shared
-// memory. A dispatch whose subgroups are not full (driver choice) ranks the block serially, still stable.
+// memory, and a scatter pipeline whose 256 threads fill whole subgroups (probed once per device:
+// subgroup_layout_reason). The scatter's serial branch (stable, slow) stays for partial subgroups; tests reach it
+// with FORCE_SERIAL_SCATTER.
 
 #include "core/string/ustring.h"
 #include "servers/rendering/rendering_device.h"
@@ -30,7 +32,8 @@ namespace gs_radix_block_sort {
 static constexpr uint32_t kBlockThreads = 256u;
 static constexpr uint32_t kKeysPerThread = 16u;
 static constexpr uint32_t kBlockKeys = kBlockThreads * kKeysPerThread; // 4096
-static constexpr uint32_t kRadix = 256u;
+static constexpr uint32_t kRadixBits = 8u;
+static constexpr uint32_t kRadix = 1u << kRadixBits; // 256
 static constexpr uint32_t kDigits = 8u;
 static constexpr uint32_t kMinSubgroupSize = 16u; // 256 / 16 = 16 subgroups = the scatter's shared rows
 static constexpr uint32_t kSharedBytes = 16u * kRadix * 4u;
@@ -40,6 +43,8 @@ struct DeviceSupport {
 	uint64_t workgroup_size_x = 0;
 	uint64_t workgroup_invocations = 0;
 	uint64_t shared_memory_bytes = 0;
+	uint64_t workgroup_count_x = 0; // dispatch X limit
+	uint64_t max_elements = 0; // the sorter's capacity: one count/scatter workgroup per 4096 keys
 	uint64_t subgroup_ops = 0;
 	uint64_t subgroup_stages = 0;
 	uint64_t subgroup_size = 0;
@@ -49,6 +54,10 @@ struct DeviceSupport {
 
 // Empty when supported, else the reason the legacy kernels stay.
 String unsupported_reason(const DeviceSupport &p_device, bool p_64bit_keys);
+
+// Empty when the scatter pipeline's probed layout (gl_NumSubgroups x gl_SubgroupSize) fills its 256 threads with at
+// most 16 subgroups, else the reason the legacy kernels stay.
+String subgroup_layout_reason(uint32_t p_num_subgroups, uint32_t p_subgroup_size);
 
 enum Kernel {
 	KERNEL_CLEAR,
@@ -61,7 +70,7 @@ enum Kernel {
 };
 
 // GLSL of one kernel (exposed for the shader-compile test).
-String kernel_source(Kernel p_kernel);
+String kernel_source(Kernel p_kernel, bool p_force_serial_scatter = false);
 
 struct Pipelines {
 	RID shader[KERNEL_MAX];
@@ -69,7 +78,7 @@ struct Pipelines {
 	RID digit_histogram; // kDigits x kRadix words
 	RID digit_offsets; // kDigits x kRadix words
 	bool is_valid() const;
-	Error create(RenderingDevice *p_rd);
+	Error create(RenderingDevice *p_rd, bool p_force_serial_scatter = false);
 	void free(RenderingDevice *p_rd);
 };
 

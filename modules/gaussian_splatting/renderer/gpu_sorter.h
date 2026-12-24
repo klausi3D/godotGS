@@ -98,6 +98,8 @@ struct SortingMetrics {
     uint32_t last_pass_count = 0;
     bool last_sort_indirect = false;
     bool last_sort_async = false;
+    // RadixSort: the last sort ran the block path (gpu_radix_block_sort.h), whose digits last_radix_bits/last_pass_count report.
+    bool last_sort_block_path = false;
 };
 
 enum class SortPreflightError : uint8_t {
@@ -130,6 +132,7 @@ public:
             uint32_t key_bits = 0, uint32_t radix_bits = 0, uint32_t pass_count = 0,
             bool indirect = false, bool element_count_known = true);
     void record_fallback(const String &reason);
+    void set_last_sort_block_path(bool p_block) { metrics.last_sort_block_path = p_block; }
     SortingMetrics get_metrics() const { return metrics; }
     float last_sort_time_ms() const { return metrics.last_sort_time_ms; }
     uint32_t total_sorts() const { return metrics.total_sorts; }
@@ -413,6 +416,9 @@ private:
     gs_radix_block_sort::Pipelines block_sort;
     String block_sort_unavailable_reason;
     bool last_sort_used_block_path = false;
+    uint32_t block_probe_subgroups = 0; // the scatter pipeline's probed layout (0: not probed)
+    uint32_t block_probe_subgroup_size = 0;
+    String _probe_block_scatter_layout(RenderingDevice *p_rd, bool p_force_serial_scatter);
     struct BlockSortSets {
         RID clear;
         RID digit_histogram;
@@ -501,10 +507,35 @@ public:
         ScopedLegacyKernelsForTesting(const ScopedLegacyKernelsForTesting &) = delete;
         ScopedLegacyKernelsForTesting &operator=(const ScopedLegacyKernelsForTesting &) = delete;
     };
+    // Builds the block scatter with FORCE_SERIAL_SCATTER (its partial-subgroup branch) while alive.
+    class ScopedSerialScatterForTesting {
+        bool previous;
+    public:
+        ScopedSerialScatterForTesting();
+        ~ScopedSerialScatterForTesting();
+        ScopedSerialScatterForTesting(const ScopedSerialScatterForTesting &) = delete;
+        ScopedSerialScatterForTesting &operator=(const ScopedSerialScatterForTesting &) = delete;
+    };
+    // Replaces the scatter layout probe's answer while alive (no dispatch, no cache).
+    class ScopedBlockProbeResultForTesting {
+        bool previous_override;
+        uint32_t previous_subgroups;
+        uint32_t previous_subgroup_size;
+    public:
+        ScopedBlockProbeResultForTesting(uint32_t p_num_subgroups, uint32_t p_subgroup_size);
+        ~ScopedBlockProbeResultForTesting();
+        ScopedBlockProbeResultForTesting(const ScopedBlockProbeResultForTesting &) = delete;
+        ScopedBlockProbeResultForTesting &operator=(const ScopedBlockProbeResultForTesting &) = delete;
+    };
+    // Real probe dispatches so far (process-wide): once per device and scatter source.
+    static uint32_t get_block_probe_dispatches_for_testing();
 #endif
     // Whether this sorter built the block path, why not, and whether the last indirect sort used it.
     bool has_block_path() const { return block_sort.is_valid(); }
     String get_block_path_unavailable_reason() const { return block_sort_unavailable_reason; }
+    // The block scatter pipeline's probed gl_NumSubgroups and gl_SubgroupSize (0 when not probed).
+    uint32_t get_block_probe_subgroups() const { return block_probe_subgroups; }
+    uint32_t get_block_probe_subgroup_size() const { return block_probe_subgroup_size; }
     bool get_last_sort_used_block_path() const { return last_sort_used_block_path; }
 
     // Static capability probe - check if algorithm is supported without instantiation
