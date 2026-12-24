@@ -117,7 +117,7 @@ func _run() -> void:
 		push_error(result.error_message)
 ```
 
-The folder then holds one small file per 8 m cell and `collision.res`, which lists them. Keep the folder together, and bake again whenever the world changes.
+The folder then holds one small file per 8 m cell and `collision.res`, which lists them. Keep the folder together, and bake again whenever the world changes. The earlier bake stays until the new one is complete. Your own files in the folder are not touched.
 
 In the scene:
 

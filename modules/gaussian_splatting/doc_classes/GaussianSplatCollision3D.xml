@@ -25,6 +25,7 @@
 		[/codeblock]
 		[b]Failures are never silent.[/b] If a file is missing, or the collision was baked from another version of the world, the node prints an error and emits [signal load_failed]. A follower without a floor is reported by [signal follower_unsupported], so the game can stop it before it falls.
 		[b]Transform:[/b] Leave the node's own transform at zero, so that it stands where the splats are. The [GaussianSplatWorld3D] may be moved, turned and scaled uniformly. After [method GaussianSplatWorld3D.bake_transform], reset the transform of this node and bake the collision of the new world.
+		[b]The collision shows the world as it was baked.[/b] Wind, effectors, animation, region overrides and changes made while the game runs move or hide splats, not the collision. If the world is baked again while this node uses it, the node loads the new tiles; until then followers have no ground.
 		[b]Note:[/b] Nothing is loaded in the editor.
 	</description>
 	<tutorials>
@@ -58,10 +59,11 @@
 				- [constant OK]: everything is loaded.
 				- [constant ERR_BUSY]: still loading.
 				- [constant ERR_FILE_CANT_READ]: a tile is missing or damaged. The node tries again every five seconds.
-				- [constant ERR_INVALID_DATA]: the collision was not baked from this world, the world is not paged, or the node is stretched or moved against its world.
-				- [constant ERR_UNCONFIGURED]: [member collision_world] or the splat world is not set.
-				- [constant ERR_FILE_CORRUPT]: [member collision_world] lists no tiles.
+				- [constant ERR_INVALID_DATA]: the collision was not baked from this world, or the node is stretched or moved against its world. A world in the old format has no collision either.
+				- [constant ERR_UNCONFIGURED]: [member collision_world] or the splat world is not set, or [member collision_world] is a copy without a file.
+				- [constant ERR_FILE_CORRUPT]: [member collision_world] lists no tiles, is damaged, or comes from another version of the module.
 				The region stays loaded until the next call names another one.
+				[b]Note:[/b] Tiles are loaded in physics ticks. While the game is paused this node stands still, and the method keeps returning [constant ERR_BUSY]. To load during a pause, set [member Node.process_mode] to [constant Node.PROCESS_MODE_ALWAYS].
 			</description>
 		</method>
 		<method name="remove_follower">

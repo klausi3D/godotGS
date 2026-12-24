@@ -13,6 +13,7 @@ class GaussianSplatWorld;
 class GaussianSplatCollisionTile : public Resource {
 	GDCLASS(GaussianSplatCollisionTile, Resource);
 
+	int format_version = 0; // Zero in a file that does not say.
 	int64_t bake_key = 0; // Equal in all files of one bake.
 	Vector3i coordinates;
 	PackedVector3Array vertices;
@@ -22,6 +23,10 @@ protected:
 	static void _bind_methods();
 
 public:
+	static constexpr int FORMAT_VERSION = 1; // Of tiles and table of contents. Raise it when older files must not be read.
+
+	void set_format_version(int p_version) { format_version = p_version; }
+	int get_format_version() const { return format_version; }
 	void set_bake_key(int64_t p_key) { bake_key = p_key; }
 	int64_t get_bake_key() const { return bake_key; }
 	void set_coordinates(const Vector3i &p_coordinates) { coordinates = p_coordinates; }
@@ -40,6 +45,7 @@ public:
 class GaussianSplatCollisionWorld : public Resource {
 	GDCLASS(GaussianSplatCollisionWorld, Resource);
 
+	int format_version = 0;
 	int64_t content_generation = 0; // Of the V4 package.
 	int64_t bake_key = 0;
 	real_t voxel_size = 0.0;
@@ -53,7 +59,10 @@ protected:
 public:
 	static constexpr const char *FILE_NAME = "collision.res";
 	static String tile_file_name(const Vector3i &p_coordinates);
+	static bool is_tile_file_name(const String &p_name); // Exactly what tile_file_name() makes, nothing like it.
 
+	void set_format_version(int p_version) { format_version = p_version; }
+	int get_format_version() const { return format_version; }
 	void set_content_generation(int64_t p_generation) { content_generation = p_generation; }
 	int64_t get_content_generation() const { return content_generation; }
 	void set_bake_key(int64_t p_key) { bake_key = p_key; }
@@ -65,6 +74,8 @@ public:
 	void set_tiles(const PackedInt32Array &p_tiles);
 	PackedInt32Array get_tiles() const { return tiles; }
 
+	// Whether the numbers make sense. The file may be damaged or made by hand.
+	bool is_usable() const;
 	const HashMap<Vector3i, int> &get_triangle_counts() const { return triangle_counts; }
 	bool has_tile(const Vector3i &p_coordinates) const { return triangle_counts.has(p_coordinates); }
 	int get_tile_count() const { return triangle_counts.size(); }
@@ -73,7 +84,8 @@ public:
 	Vector3 tile_origin(const Vector3i &p_coordinates) const { return Vector3(p_coordinates) * tile_size; }
 	String get_tile_path(const Vector3i &p_coordinates) const;
 
-	// Whether the tiles were baked from exactly this content of the world.
+	// Whether the tiles were baked from exactly this content of the world. For a world that was loaded into memory this reads
+	// the index of its file, so do not call it in every frame.
 	bool matches(const Ref<GaussianSplatWorld> &p_world) const;
 };
 

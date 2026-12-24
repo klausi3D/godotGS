@@ -3,10 +3,15 @@
 #include "gaussian_splat_collision_baker.h"
 #include "gaussian_splat_collision_voxels.h"
 
+#include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
+#include "core/io/file_access.h"
+#include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/object/class_db.h"
 #include "core/object/worker_thread_pool.h"
+#include "core/os/thread.h"
+#include "core/templates/hash_set.h"
 
 #include <cmath>
 
@@ -22,6 +27,8 @@ constexpr int64_t MAX_TILES = 1 << 18;
 constexpr int64_t MAX_TILE_LEAVES = 1 << 22; // Pairs of a tile and a leaf that touches it.
 constexpr uint32_t TILES_PER_BATCH = 16; // Baked in parallel.
 constexpr uint32_t MAX_CACHED_LEAVES = 64; // At most 2.4 MB each. A batch may need more; they go after it.
+constexpr double MIN_TILE_SIZE = 1.0; // Of a file that is read. The bake makes tiles of about 8 m, or of 8 voxels if those are larger.
+constexpr double MAX_TILE_SIZE = 1e6;
 constexpr real_t MIN_FACE_AREA = 1e-7; // Twice the area in square meters. Physics cannot use a triangle without one.
 constexpr int MANY_TILE_TRIANGLES = 20000; // About 300 per square meter. Above it, a physics tick can miss 60 per second.
 constexpr uint32_t BAKE_VERSION = 1; // Part of the bake key: raise it when the same input gives different tiles.
@@ -80,10 +87,15 @@ struct WorldBake {
 		const VoxelBox region = { tile.begin - border, tile.end + border };
 		VoxelGrid grid;
 		Footprint footprint;
+		double visits = 0.0;
 		for (const uint32_t leaf : *job.leaves) {
 			const Vector<Gaussian> &gaussians = loaded.getptr(leaves[leaf].node)->gaussians;
 			for (const Gaussian &gaussian : gaussians) {
-				if (footprint.setup({ gaussian.position, gaussian.scale, gaussian.rotation, gaussian.opacity }, voxel_size) && footprint.in_range() && !footprint.add_to(grid, &region)) {
+				if (!footprint.setup({ gaussian.position, gaussian.scale, gaussian.rotation, gaussian.opacity }, voxel_size) || !footprint.in_range()) {
+					continue;
+				}
+				visits += footprint.count_visits(&region);
+				if (visits > MAX_VOXEL_VISITS || !footprint.add_to(grid, &region)) {
 					job.error = ERR_OUT_OF_MEMORY;
 					return;
 				}
@@ -131,24 +143,96 @@ int64_t make_bake_key(uint64_t p_generation, const WorldBake &p_bake) {
 	return int64_t(key);
 }
 
-// Removes the files of an earlier bake, the table of contents first: a folder with one is always complete.
-Error remove_old_files(const Ref<DirAccess> &p_dir) {
-	const String file = GaussianSplatCollisionWorld::FILE_NAME;
-	if (p_dir->file_exists(file)) {
-		const Error error = p_dir->remove(file);
-		if (error != OK) {
-			return error;
+const char *STAGING = ".bake"; // New files wait here, inside the target folder. The editor ignores folders that start with a dot.
+
+// Lists the tile files of an earlier bake. Refuses a folder with files that look like ours but belong to nobody: they are not
+// ours to overwrite or remove.
+Error find_old_files(const Ref<DirAccess> &p_dir, const String &p_directory, LocalVector<String> &r_tiles, String &r_message) {
+	const String table_path = p_directory.path_join(GaussianSplatCollisionWorld::FILE_NAME);
+	HashSet<String> listed;
+	if (p_dir->file_exists(GaussianSplatCollisionWorld::FILE_NAME)) {
+		const Ref<GaussianSplatCollisionWorld> old = ResourceLoader::load(table_path, "", ResourceFormatLoader::CACHE_MODE_IGNORE);
+		if (old.is_null()) {
+			r_message = vformat("%s is damaged or not the table of an earlier bake. Remove it, or choose another folder.", table_path);
+			return ERR_ALREADY_EXISTS;
+		}
+		for (const KeyValue<Vector3i, int> &tile : old->get_triangle_counts()) {
+			listed.insert(GaussianSplatCollisionWorld::tile_file_name(tile.key));
 		}
 	}
 	for (const String &name : p_dir->get_files()) {
-		if (name.begins_with("tile_") && name.ends_with(".res")) {
-			const Error error = p_dir->remove(name);
-			if (error != OK) {
-				return error;
-			}
+		if (!GaussianSplatCollisionWorld::is_tile_file_name(name)) {
+			continue;
 		}
+		if (!listed.has(name)) {
+			r_message = vformat("%s is not listed by an earlier bake in this folder. Remove it, or choose another folder.", p_directory.path_join(name));
+			return ERR_ALREADY_EXISTS;
+		}
+		r_tiles.push_back(name);
 	}
 	return OK;
+}
+
+void remove_staging(const Ref<DirAccess> &p_dir) {
+	const Ref<DirAccess> staging = DirAccess::open(p_dir->get_current_dir().path_join(STAGING));
+	if (staging.is_null()) {
+		return;
+	}
+	for (const String &name : staging->get_files()) {
+		if (GaussianSplatCollisionWorld::is_tile_file_name(name)) {
+			staging->remove(name);
+		}
+	}
+	p_dir->remove(STAGING); // Fails if something else is in it, which then stays.
+}
+
+void update_in_place(const Ref<GaussianSplatCollisionWorld> &p_target, const Ref<GaussianSplatCollisionWorld> &p_source) {
+	p_target->copy_from(p_source);
+}
+
+// The number that identifies the content of a world, or 0. A paged world has it at hand. A world that was loaded into memory,
+// because the HLOD route could not draw it, has lost it; then the file it came from is asked, if it still holds the same tree.
+int64_t find_content_generation(const Ref<GaussianSplatWorld> &p_world) {
+	if (p_world.is_null()) {
+		return 0;
+	}
+	const Ref<GaussianSplatHlodPagedSource> source = p_world->get_hlod_paged_source();
+	if (source.is_valid()) {
+		return int64_t(source->get_info().content_generation);
+	}
+	const GaussianSplatHlodTree &tree = p_world->get_hlod_tree();
+	if (tree.is_empty() || p_world->get_path().is_empty() || p_world->get_path().contains("::")) {
+		return 0;
+	}
+	const String path = ResourceLoader::import_remap(ResourceLoader::path_remap(p_world->get_path()));
+	if (!FileAccess::exists(path)) {
+		return 0;
+	}
+	Ref<GaussianSplatHlodPagedSource> file;
+	file.instantiate();
+	GaussianSplatHlodTree file_tree;
+	Dictionary metadata;
+	String reason;
+	if (file->open(path, file_tree, metadata, reason) != OK) {
+		return 0; // Not a paged package.
+	}
+	if (file_tree.nodes.size() != tree.nodes.size() || file_tree.leaf_splat_count != tree.leaf_splat_count || file_tree.interior_splat_count != tree.interior_splat_count) {
+		return 0;
+	}
+	for (int axis = 0; axis < 3; axis++) {
+		if (file_tree.origin[axis] != tree.origin[axis]) {
+			return 0;
+		}
+	}
+	for (uint32_t i = 0; i < tree.nodes.size(); i++) {
+		const GaussianSplatHlodNode &a = tree.nodes[i];
+		const GaussianSplatHlodNode &b = file_tree.nodes[i];
+		if (a.aabb_min != b.aabb_min || a.aabb_max != b.aabb_max || a.radius != b.radius || a.geometric_error != b.geometric_error ||
+				a.payload_first != b.payload_first || a.payload_count != b.payload_count || a.first_child != b.first_child) {
+			return 0;
+		}
+	}
+	return int64_t(file->get_info().content_generation);
 }
 
 } // namespace
@@ -184,6 +268,8 @@ bool GaussianSplatCollisionTile::make_faces(Vector<Vector3> &r_faces) const {
 }
 
 void GaussianSplatCollisionTile::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("set_format_version", "version"), &GaussianSplatCollisionTile::set_format_version);
+	ClassDB::bind_method(D_METHOD("get_format_version"), &GaussianSplatCollisionTile::get_format_version);
 	ClassDB::bind_method(D_METHOD("set_bake_key", "key"), &GaussianSplatCollisionTile::set_bake_key);
 	ClassDB::bind_method(D_METHOD("get_bake_key"), &GaussianSplatCollisionTile::get_bake_key);
 	ClassDB::bind_method(D_METHOD("set_coordinates", "coordinates"), &GaussianSplatCollisionTile::set_coordinates);
@@ -194,6 +280,7 @@ void GaussianSplatCollisionTile::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_indices"), &GaussianSplatCollisionTile::get_indices);
 
 	const uint32_t usage = PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_READ_ONLY;
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "format_version", PROPERTY_HINT_NONE, "", usage), "set_format_version", "get_format_version");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "bake_key", PROPERTY_HINT_NONE, "", usage), "set_bake_key", "get_bake_key");
 	ADD_PROPERTY(PropertyInfo(Variant::VECTOR3I, "coordinates", PROPERTY_HINT_NONE, "", usage), "set_coordinates", "get_coordinates");
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_VECTOR3_ARRAY, "vertices", PROPERTY_HINT_NONE, "", usage), "set_vertices", "get_vertices");
@@ -202,6 +289,16 @@ void GaussianSplatCollisionTile::_bind_methods() {
 
 String GaussianSplatCollisionWorld::tile_file_name(const Vector3i &p_coordinates) {
 	return vformat("tile_%d_%d_%d.res", p_coordinates.x, p_coordinates.y, p_coordinates.z);
+}
+
+bool GaussianSplatCollisionWorld::is_tile_file_name(const String &p_name) {
+	const Vector<String> numbers = p_name.trim_prefix("tile_").trim_suffix(".res").split("_");
+	return numbers.size() == 3 && numbers[0].is_valid_int() && numbers[1].is_valid_int() && numbers[2].is_valid_int() &&
+			tile_file_name(Vector3i(numbers[0].to_int(), numbers[1].to_int(), numbers[2].to_int())) == p_name;
+}
+
+bool GaussianSplatCollisionWorld::is_usable() const {
+	return !triangle_counts.is_empty() && Math::is_finite(tile_size) && tile_size >= MIN_TILE_SIZE && tile_size <= MAX_TILE_SIZE;
 }
 
 String GaussianSplatCollisionWorld::get_tile_path(const Vector3i &p_coordinates) const {
@@ -226,11 +323,13 @@ int64_t GaussianSplatCollisionWorld::get_triangle_count() const {
 }
 
 bool GaussianSplatCollisionWorld::matches(const Ref<GaussianSplatWorld> &p_world) const {
-	const Ref<GaussianSplatHlodPagedSource> source = p_world.is_valid() ? p_world->get_hlod_paged_source() : Ref<GaussianSplatHlodPagedSource>();
-	return source.is_valid() && int64_t(source->get_info().content_generation) == content_generation;
+	const int64_t generation = find_content_generation(p_world);
+	return generation != 0 && generation == content_generation;
 }
 
 void GaussianSplatCollisionWorld::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("set_format_version", "version"), &GaussianSplatCollisionWorld::set_format_version);
+	ClassDB::bind_method(D_METHOD("get_format_version"), &GaussianSplatCollisionWorld::get_format_version);
 	ClassDB::bind_method(D_METHOD("set_content_generation", "generation"), &GaussianSplatCollisionWorld::set_content_generation);
 	ClassDB::bind_method(D_METHOD("get_content_generation"), &GaussianSplatCollisionWorld::get_content_generation);
 	ClassDB::bind_method(D_METHOD("set_bake_key", "key"), &GaussianSplatCollisionWorld::set_bake_key);
@@ -246,6 +345,7 @@ void GaussianSplatCollisionWorld::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("matches", "world"), &GaussianSplatCollisionWorld::matches);
 
 	const uint32_t usage = PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_READ_ONLY;
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "format_version", PROPERTY_HINT_NONE, "", usage), "set_format_version", "get_format_version");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "content_generation", PROPERTY_HINT_NONE, "", usage), "set_content_generation", "get_content_generation");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "bake_key", PROPERTY_HINT_NONE, "", usage), "set_bake_key", "get_bake_key");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "voxel_size", PROPERTY_HINT_NONE, "suffix:m", usage), "set_voxel_size", "get_voxel_size");
@@ -358,12 +458,19 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	if (dir.is_null() || (!dir->dir_exists(p_directory) && dir->make_dir_recursive(p_directory) != OK) || dir->change_dir(p_directory) != OK) {
 		return fail(ERR_CANT_CREATE, vformat("The folder %s could not be created.", p_directory));
 	}
-	error = remove_old_files(dir);
+	LocalVector<String> old_files;
+	String problem;
+	error = find_old_files(dir, p_directory, old_files, problem);
 	if (error != OK) {
-		return fail(error, vformat("The earlier bake in %s could not be removed.", p_directory));
+		return fail(error, problem);
 	}
+	remove_staging(dir); // Left over if the editor was closed during a bake.
+	if (dir->make_dir(STAGING) != OK) {
+		return fail(ERR_CANT_CREATE, vformat("The folder %s could not be created.", p_directory.path_join(STAGING)));
+	}
+	// Until the new bake is complete, the earlier one stays as it is.
 	const auto give_up = [&](Error p_error, const String &p_message) {
-		remove_old_files(dir);
+		remove_staging(dir);
 		return fail(p_error, p_message);
 	};
 
@@ -415,21 +522,26 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 		pool->wait_for_group_task_completion(pool->add_template_group_task(&bake, &WorldBake::bake_tile_task, nullptr, bake.jobs.size(), -1, true, "GaussianSplatCollisionBake"));
 		for (const TileJob &job : bake.jobs) {
 			if (job.error != OK) {
-				return give_up(job.error, vformat("Tile %s needs too much memory. Increase voxel_size.", job.coordinates));
+				return give_up(job.error, vformat("The splats around tile %s cover too many voxels. Increase voxel_size, or remove very large splats.", job.coordinates));
 			}
 			if (job.mesh.indices.is_empty()) {
 				continue;
+			}
+			Ref<GaussianSplatCollisionTile> tile;
+			tile.instantiate();
+			tile->set_format_version(GaussianSplatCollisionTile::FORMAT_VERSION);
+			tile->set_bake_key(bake_key);
+			tile->set_coordinates(job.coordinates);
+			fill_tile(job.mesh, bake.voxel_size, tile);
+			Vector<Vector3> faces;
+			if (!tile->make_faces(faces) || faces.is_empty()) {
+				continue; // Only slivers that physics cannot use. A listed tile has to hold a surface.
 			}
 			unsimplified_tiles += job.kept_all_triangles ? 1 : 0;
 			const int triangles = job.mesh.indices.size() / 3;
 			heavy_tiles += triangles > MANY_TILE_TRIANGLES ? 1 : 0;
 			most_triangles = MAX(most_triangles, triangles);
-			Ref<GaussianSplatCollisionTile> tile;
-			tile.instantiate();
-			tile->set_bake_key(bake_key);
-			tile->set_coordinates(job.coordinates);
-			fill_tile(job.mesh, bake.voxel_size, tile);
-			const String path = p_directory.path_join(GaussianSplatCollisionWorld::tile_file_name(job.coordinates));
+			const String path = p_directory.path_join(STAGING).path_join(GaussianSplatCollisionWorld::tile_file_name(job.coordinates));
 			error = ResourceSaver::save(tile, path, ResourceSaver::FLAG_COMPRESS);
 			if (error != OK) {
 				return give_up(error, vformat("%s could not be written.", path));
@@ -466,18 +578,58 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 
 	Ref<GaussianSplatCollisionWorld> collision_world;
 	collision_world.instantiate();
+	collision_world->set_format_version(GaussianSplatCollisionTile::FORMAT_VERSION);
 	collision_world->set_content_generation(int64_t(bake.source->get_info().content_generation));
 	collision_world->set_bake_key(bake_key);
 	collision_world->set_voxel_size(bake.voxel_size);
 	collision_world->set_tile_size(bake.voxel_size * bake.tile_voxels);
 	collision_world->set_tiles(written);
-	// Last, so that a folder with a table of contents is complete.
+
+	// Replace the earlier bake. The table of contents goes first and comes last: a folder with one is always complete.
 	const String path = p_directory.path_join(GaussianSplatCollisionWorld::FILE_NAME);
-	error = ResourceSaver::save(collision_world, path);
-	if (error != OK) {
-		return give_up(error, vformat("%s could not be written.", path));
+	if (dir->file_exists(GaussianSplatCollisionWorld::FILE_NAME) && dir->remove(GaussianSplatCollisionWorld::FILE_NAME) != OK) {
+		return give_up(ERR_FILE_CANT_WRITE, vformat("%s could not be replaced. The earlier bake is unchanged.", path));
 	}
-	collision_world->set_path(path, true); // The tiles are found next to it.
+	for (const String &name : old_files) {
+		if (error == OK) {
+			error = dir->remove(name);
+		}
+	}
+	for (int i = 0; i < written.size() && error == OK; i += 4) {
+		const String name = GaussianSplatCollisionWorld::tile_file_name(Vector3i(written[i], written[i + 1], written[i + 2]));
+		error = dir->rename(String(STAGING).path_join(name), name);
+	}
+	if (error == OK) {
+		error = ResourceSaver::save(collision_world, path);
+	}
+	if (error != OK) {
+		// What is left of either bake is of no use, and would be in the way of the next one.
+		for (int i = 0; i < written.size(); i += 4) {
+			old_files.push_back(GaussianSplatCollisionWorld::tile_file_name(Vector3i(written[i], written[i + 1], written[i + 2])));
+		}
+		old_files.push_back(GaussianSplatCollisionWorld::FILE_NAME);
+		for (const String &name : old_files) {
+			if (dir->file_exists(name)) {
+				dir->remove(name);
+			}
+		}
+		return give_up(error, vformat("The files in %s could not be replaced. The folder now holds no collision. Bake again.", p_directory));
+	}
+	remove_staging(dir);
+
+	// Scenes and nodes may hold the earlier table. It must stay the resource of this path, or the next save would write a copy
+	// of it into the scene. So it takes over the new content.
+	const String local_path = ProjectSettings::get_singleton()->localize_path(path);
+	const Ref<GaussianSplatCollisionWorld> cached = ResourceCache::get_ref(local_path);
+	if (cached.is_null()) {
+		collision_world->set_path(local_path, true);
+	} else if (Thread::is_main_thread()) {
+		update_in_place(cached, collision_world);
+		collision_world = cached;
+	} else {
+		collision_world->set_path_cache(local_path); // The tiles are found next to it.
+		callable_mp_static(&update_in_place).call_deferred(cached, collision_world);
+	}
 	if (p_progress.is_valid()) {
 		p_progress.call(int(order.size()), int(order.size()));
 	}

@@ -15,7 +15,7 @@
 			The result of [method GaussianSplatCollisionBaker.bake_world]. [code]null[/code] after an object bake, or if the bake failed.
 		</member>
 		<member name="error" type="int" setter="" getter="get_error">
-			[constant OK] if the bake succeeded. Otherwise [constant ERR_INVALID_PARAMETER] for a missing argument, [constant ERR_INVALID_DATA] if the splats form nothing solid, [constant ERR_PARAMETER_RANGE_ERROR] if a splat is too many voxels away from the origin, or [constant ERR_OUT_OF_MEMORY] if the splats cover too many voxels or their surface has too many triangles. A world bake can also return [constant ERR_UNAVAILABLE] for a world that is not paged, [constant ERR_SKIP] if it was cancelled, and file errors. A result that was not returned by the baker has [constant ERR_UNCONFIGURED].
+			[constant OK] if the bake succeeded. Otherwise [constant ERR_INVALID_PARAMETER] for a missing argument, [constant ERR_INVALID_DATA] if the splats form nothing solid, [constant ERR_PARAMETER_RANGE_ERROR] if a splat is too many voxels away from the origin, or [constant ERR_OUT_OF_MEMORY] if the splats cover too many voxels or their surface has too many triangles. A world bake can also return [constant ERR_UNAVAILABLE] for a world that is not paged, [constant ERR_SKIP] if it was cancelled, [constant ERR_ALREADY_EXISTS] if the folder holds foreign files with the names of tiles, and file errors. A result that was not returned by the baker has [constant ERR_UNCONFIGURED].
 		</member>
 		<member name="error_message" type="String" setter="" getter="get_error_message">
 			What went wrong and which setting to change. Empty if the bake succeeded.

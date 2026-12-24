@@ -30,6 +30,7 @@ const SPEED := 5.0
 const WALKER_RADIUS := 0.35
 const WALKER_HEIGHT := 1.6
 const LOAD_RADIUS := 10.0
+const BACKLOG_STEP := 0.5 # Meters per tick, more than parts can be added for.
 const DEADLINE_MSEC := 60_000
 const PLACEMENT := Transform3D(Basis(Vector3.UP, 0.7), Vector3(130.0, -20.0, 45.0))
 
@@ -37,6 +38,7 @@ var _report := GsRuntimeReport.new(_scenario())
 var _failed := false
 var _metrics := {}
 var _paths: Array[String] = []
+var _directories: Array[String] = []
 var _completed: Array[String] = [] # A script error ends a function early without failing anything, so each part signs off.
 
 
@@ -109,6 +111,11 @@ func _make_world(end: float) -> GaussianSplatWorld:
 	return ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE) as GaussianSplatWorld
 
 
+func _new_directory(suffix: String) -> String:
+	_directories.append("user://splat_world_collision_%d.%s" % [OS.get_process_id(), suffix])
+	return _directories[-1]
+
+
 func _add_collision(collision_world: GaussianSplatCollisionWorld, world: GaussianSplatWorld, at: Transform3D) -> GaussianSplatCollision3D:
 	var node := GaussianSplatCollision3D.new()
 	node.collision_world = collision_world
@@ -160,7 +167,7 @@ func _run() -> void:
 	if not _check(world != null and other != null, "The paged worlds could not be made"):
 		_finish()
 		return
-	var directory := "user://splat_world_collision_%d.collision" % OS.get_process_id()
+	var directory := _new_directory("collision")
 	var settings := GaussianSplatCollisionSettings.new()
 	settings.voxel_size = VOXEL
 	var started := Time.get_ticks_msec()
@@ -183,10 +190,13 @@ func _run() -> void:
 
 	await _test_walk(world, baked)
 	await _test_balls(world, baked)
-	await _test_parts(other)
+	await _test_parts(world, other)
+	await _test_far_apart(world, baked)
+	await _test_second_bake(other)
+	await _test_world_in_memory()
 	await _test_child_of_world(world, baked)
 	await _test_failures(world, other, baked, directory)
-	_check(_completed == (["walk", "balls", "parts", "child", "failures"] as Array[String]), "A part of the test did not reach its end", {"completed": _completed})
+	_check(_completed == (["walk", "balls", "parts", "backlog", "far", "second bake", "memory", "child", "failures"] as Array[String]), "A part of the test did not reach its end", {"completed": _completed})
 	_finish()
 
 
@@ -348,8 +358,8 @@ func _test_balls(world: GaussianSplatWorld, baked: GaussianSplatCollisionWorld) 
 
 # Large tiles are attached in parts, one per tick, so that no tick gets long. The parts must close up, and all of them must go
 # again. The small world is baked without simplification, which gives it such tiles.
-func _test_parts(world: GaussianSplatWorld) -> void:
-	var directory := "user://splat_world_collision_%d.parts" % OS.get_process_id()
+func _test_parts(long_world: GaussianSplatWorld, world: GaussianSplatWorld) -> void:
+	var directory := _new_directory("parts")
 	var settings := GaussianSplatCollisionSettings.new()
 	settings.voxel_size = 0.6 * VOXEL
 	settings.max_simplify_error = 0.0
@@ -390,18 +400,166 @@ func _test_parts(world: GaussianSplatWorld) -> void:
 			var height: float = (PLACEMENT.affine_inverse() * (hit["position"] as Vector3)).y if hit else -INF
 			misses += 0 if height > 0.0 and height < 0.5 * VOXEL else 1 # Below zero is the underside, seen through a hole.
 	_check(misses == 0, "There are gaps between the parts of a tile", {"misses": misses})
-	marker.position += Vector3(1000.0, 0.0, 0.0)
+	# Out of range for one tick, for example a teleport and back: nothing may be lost.
+	var home := marker.position
+	var away := home + Vector3(1000.0, 0.0, 0.0)
+	marker.position = away
+	await physics_frame
+	await physics_frame
+	marker.position = home
+	var fewest := expected
+	for tick in 10:
+		await physics_frame
+		fewest = mini(fewest, PhysicsServer3D.body_get_shape_count(node.get_rid()))
+	_check(fewest == expected and node.get_loaded_tile_count() == result.collision_world.get_tile_count(), "A short trip took tiles apart", {"parts": fewest, "expected": expected, "tiles": node.get_loaded_tile_count()})
+	# Away until the first tiles are being taken apart, then back. Whole tiles count at once, and only the lost ones are loaded again.
+	marker.position = away
+	while PhysicsServer3D.body_get_shape_count(node.get_rid()) == expected and Time.get_ticks_msec() < deadline:
+		await physics_frame
+	marker.position = home
+	fewest = expected
+	while (PhysicsServer3D.body_get_shape_count(node.get_rid()) < expected or fewest == expected) and Time.get_ticks_msec() < deadline:
+		fewest = mini(fewest, PhysicsServer3D.body_get_shape_count(node.get_rid()))
+		await physics_frame
+	_check(fewest >= expected - 12 and PhysicsServer3D.body_get_shape_count(node.get_rid()) == expected, "Coming back cost more than the tiles that were already being taken apart", {"parts": fewest, "expected": expected})
+	marker.position = away
 	while PhysicsServer3D.body_get_shape_count(node.get_rid()) > 0 and Time.get_ticks_msec() < deadline:
 		await physics_frame
 	_check(PhysicsServer3D.body_get_shape_count(node.get_rid()) == 0 and node.get_loaded_tile_count() == 0, "Parts were left behind")
 	_metrics["parts"] = expected
 	node.queue_free()
 	marker.queue_free()
-	for file in DirAccess.get_files_at(directory):
-		DirAccess.remove_absolute(directory.path_join(file))
-	DirAccess.remove_absolute(directory)
 	await physics_frame
 	_completed.append("parts")
+
+	# A body as fast as the parts can be added: in every tick one comes. What lies behind must go all the same.
+	result = GaussianSplatCollisionBaker.bake_world(long_world, _new_directory("backlog"), settings)
+	if not _check(result.error == OK, "The bake without simplification failed", {"message": result.error_message}):
+		return
+	var total := 0
+	for i in range(3, result.collision_world.tiles.size(), 4):
+		total += ceili(result.collision_world.tiles[i] / 4096.0)
+	node = _add_collision(result.collision_world, long_world, PLACEMENT)
+	marker = Node3D.new()
+	marker.position = PLACEMENT * Vector3(0.0, 0.0, 0.0)
+	root.add_child(marker)
+	node.add_follower(marker)
+	var most := 0
+	var ticks := 0
+	while ticks * BACKLOG_STEP < WORLD_END:
+		await physics_frame
+		ticks += 1
+		marker.position = PLACEMENT * Vector3(ticks * BACKLOG_STEP, 0.0, 0.0)
+		most = maxi(most, PhysicsServer3D.body_get_shape_count(node.get_rid()))
+	_metrics.merge({"backlog_total_parts": total, "backlog_ticks": ticks, "backlog_most_parts": most})
+	_check(most < 0.4 * total, "Tiles pile up behind a fast body", {"most": most, "total": total})
+	node.queue_free()
+	marker.queue_free()
+	await physics_frame
+	_completed.append("backlog")
+
+
+# Two bodies at both ends of the world: both have ground, and nothing is loaded between them. Then the node goes away while its
+# tiles are on their way, which must not crash.
+func _test_far_apart(world: GaussianSplatWorld, baked: GaussianSplatCollisionWorld) -> void:
+	var node := _add_collision(baked, world, PLACEMENT)
+	var walkers: Array[CharacterBody3D] = []
+	for x: float in [0.0, 85.0]:
+		var walker := _add_walker(PLACEMENT * Transform3D(Basis(), Vector3(x, _ground(x) + 0.1, 0.0)))
+		node.add_follower(walker)
+		walkers.append(walker)
+	var deadline := Time.get_ticks_msec() + DEADLINE_MSEC
+	await physics_frame
+	await physics_frame
+	while not (node.is_follower_supported(walkers[0]) and node.is_follower_supported(walkers[1])) and Time.get_ticks_msec() < deadline:
+		await physics_frame
+	for tick in 60:
+		await physics_frame
+		for walker in walkers:
+			_walk(walker, Vector3.ZERO)
+	_check(walkers[0].is_on_floor() and walkers[1].is_on_floor(), "One of two bodies far apart has no ground")
+	var space := root.get_world_3d().direct_space_state
+	var middle := PLACEMENT * Vector3(48.0, _ground(48.0), 0.0)
+	_check(space.intersect_ray(PhysicsRayQueryParameters3D.create(middle + Vector3.UP * 3.0, middle + Vector3.DOWN * 3.0)).is_empty(), "Tiles are loaded where nobody is")
+	node.queue_free()
+	await physics_frame
+	for i in 20:
+		node = _add_collision(baked, world, PLACEMENT)
+		node.add_follower(walkers[i % 2])
+		for tick in i % 4:
+			await physics_frame
+		node.free()
+	for walker in walkers:
+		walker.queue_free()
+	await physics_frame
+	_completed.append("far")
+
+
+# Baking again while a scene uses the first bake, on the main thread and on another one. The node must go on with the new tiles.
+func _test_second_bake(world: GaussianSplatWorld) -> void:
+	var directory := _new_directory("again")
+	var settings := GaussianSplatCollisionSettings.new()
+	_check(GaussianSplatCollisionBaker.bake_world(world, directory, settings).error == OK, "The first bake failed")
+	var held: GaussianSplatCollisionWorld = load(directory.path_join("collision.res"))
+	var node := _add_collision(held, world, PLACEMENT)
+	var messages: Array[String] = []
+	node.load_failed.connect(func(_error: Error, message: String) -> void: messages.append(message))
+	var region := PLACEMENT * AABB(Vector3(0.0, -1.0, -2.0), Vector3(4.0, 2.0, 4.0))
+	_check(await _wait_for_region(node, region) == OK, "The first bake was not loaded")
+	var walker := _add_walker(PLACEMENT * Transform3D(Basis(), Vector3(2.0, 0.1, 0.0)))
+	node.add_follower(walker)
+	for voxel: float in [0.08, 0.12]:
+		var key := held.bake_key
+		settings.voxel_size = voxel
+		if voxel == 0.08:
+			_check(GaussianSplatCollisionBaker.bake_world(world, directory, settings).error == OK, "The second bake failed")
+		else:
+			var thread := Thread.new()
+			thread.start(func() -> int: return GaussianSplatCollisionBaker.bake_world(world, directory, settings).error)
+			while thread.is_alive():
+				await physics_frame
+			_check(thread.wait_to_finish() == OK, "The bake on a thread failed")
+			await process_frame
+			await physics_frame
+		_check(held.resource_path == directory.path_join("collision.res") and held.bake_key != key and is_equal_approx(held.voxel_size, voxel), "The table in use was not updated in place", {"path": held.resource_path, "voxel": held.voxel_size})
+		await physics_frame
+		_check(await _wait_for_region(node, region) == OK, "The new tiles were not loaded")
+		walker.position = PLACEMENT * Vector3(2.0, 0.1, 0.0)
+		walker.velocity = Vector3.ZERO
+		for tick in 60:
+			await physics_frame
+			_walk(walker, Vector3.ZERO)
+		_check(walker.is_on_floor(), "No ground after baking again", {"voxel": voxel})
+	_check(messages.size() <= 1, "Baking again was reported as a failure more than once", {"messages": messages})
+	node.queue_free()
+	walker.queue_free()
+	await physics_frame
+	_completed.append("second bake")
+
+
+# With the HLOD route switched off, GaussianSplatWorld3D loads a paged world into memory. The collision still belongs to it.
+func _test_world_in_memory() -> void:
+	const SETTING := "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled"
+	var before: Variant = ProjectSettings.get_setting(SETTING, true)
+	var world: GaussianSplatWorld = ResourceLoader.load(_paths[1], "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
+	var result := GaussianSplatCollisionBaker.bake_world(world, _new_directory("memory"), GaussianSplatCollisionSettings.new())
+	_check(result.error == OK, "The bake failed", {"message": result.error_message})
+	ProjectSettings.set_setting(SETTING, false)
+	var splats := GaussianSplatWorld3D.new()
+	splats.world = world
+	splats.transform = PLACEMENT
+	root.add_child(splats)
+	for tick in 5:
+		await physics_frame
+	_check(not world.has_hlod_paged_source(), "The world was not loaded into memory, so nothing is tested")
+	var node := GaussianSplatCollision3D.new() # Added late: it never saw the paged world.
+	node.collision_world = result.collision_world
+	splats.add_child(node)
+	_check(await _wait_for_region(node, PLACEMENT * AABB(Vector3(0.0, -1.0, -2.0), Vector3(4.0, 2.0, 4.0))) == OK, "The collision was refused for a world in memory")
+	ProjectSettings.set_setting(SETTING, before)
+	splats.queue_free()
+	await physics_frame
+	_completed.append("memory")
 
 
 # The setup the guide recommends: a child of the GaussianSplatWorld3D needs no splat_world and stands where the world stands.
@@ -453,13 +611,33 @@ func _test_failures(world: GaussianSplatWorld, other: GaussianSplatWorld, baked:
 		{"name": "another world", "collision": baked, "world": other, "error": ERR_INVALID_DATA},
 		{"name": "a stretched node", "collision": baked, "world": world, "error": ERR_INVALID_DATA, "transform": PLACEMENT.scaled_local(Vector3(1.0, 1.0, 1.5))},
 		{"name": "a node beside its world", "collision": baked, "world": null, "parent_world": world, "error": ERR_INVALID_DATA, "transform": Transform3D(Basis(), Vector3(0.0, -1.5, 0.0))},
+		{"name": "a copy without a file", "collision": baked.duplicate(), "world": world, "error": ERR_UNCONFIGURED},
+		{"name": "a table with a tiny tile size", "collision": _damaged_table(directory, "tile_size", 1e-30), "world": world, "error": ERR_FILE_CORRUPT},
+		{"name": "a table of another format", "collision": _damaged_table(directory, "format_version", 99), "world": world, "error": ERR_FILE_CORRUPT},
+		{"name": "a tile of another bake", "collision": baked, "world": world, "error": ERR_FILE_CANT_READ, "tile": {"bake_key": 1}},
+		{"name": "a tile of another format", "collision": baked, "world": world, "error": ERR_FILE_CANT_READ, "tile": {"format_version": 99}},
+		{"name": "a tile with bad indices", "collision": baked, "world": world, "error": ERR_FILE_CANT_READ, "tile": {"indices": PackedInt32Array([0, 1, 1 << 30])}},
+		{"name": "a tile cut in half", "collision": baked, "world": world, "error": ERR_FILE_CANT_READ, "tile": {}},
 		{"name": "a missing tile", "collision": baked, "world": world, "error": ERR_FILE_CANT_READ},
 	]
+	var tile_paths: Array[String] = []
+	for file in DirAccess.get_files_at(directory):
+		if file.begins_with("tile_-1_"):
+			tile_paths.append(directory.path_join(file))
+	_check(not tile_paths.is_empty(), "There is no tile to damage")
 	for case: Dictionary in cases:
-		if case["name"] == "a missing tile":
-			for file in DirAccess.get_files_at(directory):
-				if file.begins_with("tile_-1_"):
-					DirAccess.remove_absolute(directory.path_join(file))
+		var originals: Array[PackedByteArray] = []
+		for path in tile_paths:
+			originals.append(FileAccess.get_file_as_bytes(path))
+			if case["name"] == "a missing tile":
+				DirAccess.remove_absolute(path)
+			elif case["name"] == "a tile cut in half":
+				FileAccess.open(path, FileAccess.WRITE).store_buffer(originals[-1].slice(0, originals[-1].size() / 2))
+			elif case.has("tile"):
+				var tile := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+				for property: String in case["tile"]:
+					tile.set(property, case["tile"][property])
+				ResourceSaver.save(tile, path)
 		var node := _add_collision(case["collision"], case["world"], case.get("transform", PLACEMENT))
 		var parent := GaussianSplatWorld3D.new()
 		parent.transform = PLACEMENT
@@ -481,20 +659,37 @@ func _test_failures(world: GaussianSplatWorld, other: GaussianSplatWorld, baked:
 		_check(not messages.is_empty() and not messages[0].is_empty(), "The failure was silent", {"case": case["name"]})
 		_check(unsupported.size() == 1 and unsupported[0] == walker and not node.is_follower_supported(walker), "The walker was not reported as unsupported", {"case": case["name"], "count": unsupported.size()})
 		_check((PLACEMENT.affine_inverse() * walker.position).y < -1.0, "Counter-check: the walker stands on something", {"case": case["name"]})
+		if case["name"] == "another world":
+			# A second wrong world is a second failure, with the same words.
+			var count := messages.size()
+			node.splat_world = _make_world(5.0)
+			await physics_frame
+			await physics_frame
+			_check(messages.size() == count + 1, "A second wrong world was not reported", {"messages": messages.size(), "before": count})
 		node.queue_free()
 		parent.queue_free()
 		walker.queue_free()
 		await physics_frame
+		for i in tile_paths.size():
+			FileAccess.open(tile_paths[i], FileAccess.WRITE).store_buffer(originals[i])
 	_completed.append("failures")
+
+
+func _damaged_table(directory: String, property: String, value: Variant) -> GaussianSplatCollisionWorld:
+	var table: GaussianSplatCollisionWorld = ResourceLoader.load(directory.path_join("collision.res"), "", ResourceLoader.CACHE_MODE_IGNORE)
+	table.set(property, value)
+	var path := directory.path_join("damaged_%s.res" % property)
+	ResourceSaver.save(table, path)
+	return ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
 
 
 func _finish() -> void:
 	for path in _paths:
 		DirAccess.remove_absolute(path)
-	var directory := "user://splat_world_collision_%d.collision" % OS.get_process_id()
-	for file in DirAccess.get_files_at(directory) if DirAccess.dir_exists_absolute(directory) else PackedStringArray():
-		DirAccess.remove_absolute(directory.path_join(file))
-	DirAccess.remove_absolute(directory)
+	for directory in _directories:
+		for file in DirAccess.get_files_at(directory) if DirAccess.dir_exists_absolute(directory) else PackedStringArray():
+			DirAccess.remove_absolute(directory.path_join(file))
+		DirAccess.remove_absolute(directory)
 	_metrics["physics_engine"] = str(ProjectSettings.get_setting("physics/3d/physics_engine"))
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify(_metrics)])
 	if _failed:

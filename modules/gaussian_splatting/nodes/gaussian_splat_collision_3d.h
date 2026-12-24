@@ -23,7 +23,8 @@ class GaussianSplatCollision3D : public StaticBody3D {
 
 	static constexpr uint32_t MAX_LOADING = 4;
 	static constexpr int MAX_PART_TRIANGLES = 4096;
-	static constexpr int MAX_REMOVALS_PER_TICK = 4; // In parts.
+	static constexpr int MAX_REMOVALS_PER_TICK = 4; // In parts. Only one in a tick that also adds a part.
+	static constexpr real_t KEEP_SECONDS = 0.5; // A tile out of range stays this long, so a body that comes back finds it.
 	static constexpr real_t SUPPORT_MARGIN = 1.0; // How far around a follower the tiles must be there, in meters.
 	static constexpr real_t LOOK_AHEAD = 0.5; // Seconds of a follower's motion for which tiles are loaded.
 	static constexpr uint64_t RETRY_MSEC = 5000;
@@ -41,7 +42,7 @@ class GaussianSplatCollision3D : public StaticBody3D {
 		TILE_LOADING,
 		TILE_LOADED, // Some parts are not attached yet.
 		TILE_ATTACHED,
-		TILE_REMOVING, // Loses its parts. If it is needed again meanwhile, it is loaded anew afterwards.
+		TILE_REMOVING, // Has lost a part. If it is needed again meanwhile, it is loaded anew afterwards.
 		TILE_FAILED,
 	};
 	struct Tile {
@@ -50,6 +51,7 @@ class GaussianSplatCollision3D : public StaticBody3D {
 		uint32_t attached_parts = 0;
 		uint32_t shape_owner = 0; // Once a part is attached.
 		uint64_t failed_msec = 0;
+		int idle_ticks = 0; // Since the last tick in which it was in range.
 	};
 	struct Follower {
 		Vector3 position; // In this node's space.
@@ -68,8 +70,20 @@ class GaussianSplatCollision3D : public StaticBody3D {
 	HashMap<Vector3i, Tile> tiles;
 	AABB region; // Of prepare_region(), in this node's space.
 	bool has_region = false;
-	ObjectID verified_source; // The package the collision world was found to match.
-	ObjectID verified_world;
+	// What _check_source() compared last, and the answer. A comparison may read a file, so it is made once per combination.
+	struct Comparison {
+		ObjectID world;
+		ObjectID source; // Null for a world in memory.
+		ObjectID collision_world;
+		int64_t bake_key = 0;
+		bool operator==(const Comparison &p_other) const {
+			return world == p_other.world && source == p_other.source && collision_world == p_other.collision_world && bake_key == p_other.bake_key;
+		}
+	};
+	Comparison compared;
+	bool is_match = false;
+	Comparison reported; // The combination that `source_message` was about.
+	int64_t tiles_key = 0; // The bake the loaded tiles come from.
 	Error source_error = OK;
 	String source_message;
 

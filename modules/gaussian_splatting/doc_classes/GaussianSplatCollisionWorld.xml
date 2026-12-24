@@ -25,7 +25,7 @@
 			<return type="bool" />
 			<param index="0" name="world" type="GaussianSplatWorld" />
 			<description>
-				Returns [code]true[/code] if the collision was baked from exactly this content of [param world]. After the world was changed or built again, it no longer matches and has to be baked again.
+				Returns [code]true[/code] if the collision was baked from exactly this content of [param world]. After the world was changed or built again, it no longer matches and has to be baked again. For a world that was loaded into memory because the HLOD route cannot draw it, this reads the index of its file.
 			</description>
 		</method>
 	</methods>
@@ -35,6 +35,9 @@
 		</member>
 		<member name="content_generation" type="int" setter="set_content_generation" getter="get_content_generation" default="0">
 			Identifies the content of the world that was baked.
+		</member>
+		<member name="format_version" type="int" setter="set_format_version" getter="get_format_version" default="0">
+			The version of the file format. A file with another version than the module expects is refused, and the collision has to be baked again.
 		</member>
 		<member name="tile_size" type="float" setter="set_tile_size" getter="get_tile_size" default="0.0">
 			The edge length of a cell in meters: 8 m, rounded to a whole number of voxels.

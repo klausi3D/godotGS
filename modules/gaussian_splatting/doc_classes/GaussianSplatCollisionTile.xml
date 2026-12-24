@@ -17,6 +17,9 @@
 		<member name="coordinates" type="Vector3i" setter="set_coordinates" getter="get_coordinates" default="Vector3i(0, 0, 0)">
 			The place of the cell in the grid.
 		</member>
+		<member name="format_version" type="int" setter="set_format_version" getter="get_format_version" default="0">
+			The version of the file format. A file with another version than the module expects is refused, and the collision has to be baked again.
+		</member>
 		<member name="indices" type="PackedInt32Array" setter="set_indices" getter="get_indices" default="PackedInt32Array()">
 			Three entries of [member vertices] per triangle.
 		</member>

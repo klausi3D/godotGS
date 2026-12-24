@@ -63,7 +63,7 @@ struct PagedWorld {
 		}
 	}
 	void remove_directory() {
-		const Ref<DirAccess> dir = DirAccess::open(directory);
+		const Ref<DirAccess> dir = DirAccess::dir_exists_absolute(directory) ? DirAccess::open(directory) : Ref<DirAccess>();
 		if (dir.is_valid()) {
 			for (const String &file : dir->get_files()) {
 				dir->remove(file);
@@ -204,7 +204,7 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] World tiles fit together wi
 	CHECK(largest <= 0.201 * VOXEL);
 }
 
-TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake is repeatable, replaces the old one and reports every failure") {
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake is repeatable, keeps the old one when it fails, and reports every failure") {
 	Vector<Gaussian> splats;
 	for (int i = -100; i < 100; i++) {
 		for (int j = -30; j < 30; j++) {
@@ -236,7 +236,6 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake is repeatable,
 	}
 	const HashMap<String, PackedByteArray> first = read_all();
 	CHECK(first.size() >= 5);
-	FileAccess::open(paged.directory.path_join("tile_99_0_0.res"), FileAccess::WRITE)->store_8(1); // Left over from a larger world.
 	bake(paged, 0.1);
 	const HashMap<String, PackedByteArray> second = read_all();
 	CHECK(second.size() == first.size());
@@ -262,8 +261,16 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake is repeatable,
 
 	settings->set_min_component_size(1);
 	expect(paged.world, settings, ERR_SKIP, callable_mp_static(+[](int p_done, int p_total) -> bool { return false; }));
-	CHECK(!FileAccess::exists(table));
-	CHECK(read_all().is_empty());
+	const auto unchanged = [&]() {
+		const HashMap<String, PackedByteArray> now = read_all();
+		bool same = now.size() == second.size() && !DirAccess::dir_exists_absolute(paged.directory.path_join(".bake"));
+		for (const KeyValue<String, PackedByteArray> &file : second) {
+			const PackedByteArray *found = now.getptr(file.key);
+			same = same && found && *found == file.value;
+		}
+		return same;
+	};
+	CHECK(unchanged());
 
 	settings->set_min_component_size(64);
 	settings->set_alpha_threshold(0.99);
@@ -272,7 +279,169 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake is repeatable,
 	}
 	PagedWorld haze(splats);
 	expect(haze.world, settings, ERR_INVALID_DATA);
-	CHECK(!FileAccess::exists(table));
+	CHECK(unchanged());
+}
+
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake leaves the files of others alone") {
+	Vector<Gaussian> splats;
+	for (int i = 0; i < 40; i++) {
+		for (int j = 0; j < 40; j++) {
+			splats.push_back(make_flat_splat(Vector3(1 + i * 0.06, 3, 1 + j * 0.06), Vector3(0, 1, 0), 0.06));
+		}
+	}
+	PagedWorld paged(splats);
+	if (!paged.failure.is_empty()) {
+		FAIL(paged.failure);
+		return;
+	}
+	const auto write = [&paged](const String &p_name) {
+		FileAccess::open(paged.directory.path_join(p_name), FileAccess::WRITE)->store_string("mine");
+	};
+	const auto is_mine = [&paged](const String &p_name) {
+		return FileAccess::get_file_as_string(paged.directory.path_join(p_name)) == "mine";
+	};
+	const auto try_bake = [&paged](real_t p_voxel_size) {
+		const Ref<GaussianSplatCollisionSettings> settings = make_settings();
+		settings->set_voxel_size(p_voxel_size);
+		return GaussianSplatCollisionBaker::bake_world(paged.world, paged.directory, settings);
+	};
+	CHECK(GaussianSplatCollisionWorld::is_tile_file_name("tile_-1_0_12.res"));
+	for (const char *name : { "tile_set.res", "tile_1_2.res", "tile_1_2_3_4.res", "tile_01_2_3.res", "tile_1_2_3.tres", "Tile_1_2_3.res", "1_2_3.res" }) {
+		CHECK_MESSAGE(!GaussianSplatCollisionWorld::is_tile_file_name(name), name);
+	}
+
+	// Files with names that only look similar: they stay, whatever the bake does.
+	DirAccess::make_dir_recursive_absolute(paged.directory);
+	const char *similar[] = { "tile_set.res", "tile_grass_1_2.res", "notes.txt" };
+	for (const char *name : similar) {
+		write(name);
+	}
+	CHECK(try_bake(0.1)->get_error() == OK);
+	CHECK(try_bake(0.05)->get_error() == OK);
+	const Ref<GaussianSplatCollisionSettings> settings = make_settings();
+	CHECK(GaussianSplatCollisionBaker::bake_world(paged.world, paged.directory, settings, callable_mp_static(+[](int, int) -> bool { return false; }))->get_error() == ERR_SKIP);
+	for (const char *name : similar) {
+		CHECK_MESSAGE(is_mine(name), name);
+	}
+
+	// A foreign file with the name of a tile, or of the table: refused before anything is written.
+	write("tile_99_0_0.res");
+	Ref<GaussianSplatCollisionResult> result = try_bake(0.1);
+	CHECK(result->get_error() == ERR_ALREADY_EXISTS);
+	CHECK(result->get_error_message().contains("tile_99_0_0.res"));
+	CHECK(is_mine("tile_99_0_0.res"));
+	paged.remove_directory();
+	DirAccess::make_dir_recursive_absolute(paged.directory);
+	write(GaussianSplatCollisionWorld::FILE_NAME);
+	ERR_PRINT_OFF;
+	result = try_bake(0.1);
+	ERR_PRINT_ON;
+	CHECK(result->get_error() == ERR_ALREADY_EXISTS);
+	CHECK(is_mine(GaussianSplatCollisionWorld::FILE_NAME));
+}
+
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] A second world bake updates the table that a scene holds") {
+	Vector<Gaussian> splats;
+	for (int i = 0; i < 40; i++) {
+		for (int j = 0; j < 40; j++) {
+			splats.push_back(make_flat_splat(Vector3(1 + i * 0.06, 3, 1 + j * 0.06), Vector3(0, 1, 0), 0.06));
+		}
+	}
+	PagedWorld paged(splats);
+	if (!paged.failure.is_empty()) {
+		FAIL(paged.failure);
+		return;
+	}
+	const String table = paged.directory.path_join(GaussianSplatCollisionWorld::FILE_NAME);
+	if (bake(paged, 0.1).is_null()) {
+		return;
+	}
+	const Ref<GaussianSplatCollisionWorld> held = ResourceLoader::load(table);
+	CHECK(held.is_valid());
+	if (held.is_null()) {
+		return;
+	}
+	const int64_t first_key = held->get_bake_key();
+	CHECK(first_key != 0);
+	const Ref<GaussianSplatCollisionSettings> settings = make_settings();
+	settings->set_voxel_size(0.05);
+	const Ref<GaussianSplatCollisionResult> result = GaussianSplatCollisionBaker::bake_world(paged.world, paged.directory, settings);
+	CHECK_MESSAGE(result->get_error() == OK, result->get_error_message());
+	// Without its path, the next save would write the old table into the scene.
+	CHECK(held->get_path() == table);
+	CHECK(held->get_bake_key() != first_key);
+	CHECK(Math::is_equal_approx(held->get_voxel_size(), real_t(0.05)));
+	CHECK(result->get_collision_world() == held);
+	const Ref<GaussianSplatCollisionWorld> on_disk = ResourceLoader::load(table, "", ResourceFormatLoader::CACHE_MODE_IGNORE);
+	CHECK(on_disk.is_valid());
+	if (on_disk.is_valid()) {
+		CHECK(on_disk->get_bake_key() == held->get_bake_key());
+		CHECK(on_disk->get_tiles() == held->get_tiles());
+	}
+	CHECK(held->is_usable());
+}
+
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] Collision still matches a world that was loaded into memory") {
+	Vector<Gaussian> splats;
+	for (int i = 0; i < 40; i++) {
+		for (int j = 0; j < 40; j++) {
+			splats.push_back(make_flat_splat(Vector3(1 + i * 0.06, 3, 1 + j * 0.06), Vector3(0, 1, 0), 0.06));
+		}
+	}
+	PagedWorld paged(splats);
+	splats.resize(splats.size() - 40);
+	PagedWorld other(splats);
+	if (!paged.failure.is_empty() || !other.failure.is_empty()) {
+		FAIL((paged.failure + other.failure));
+		return;
+	}
+	const Ref<GaussianSplatCollisionWorld> baked = bake(paged, 0.1);
+	if (baked.is_null()) {
+		return;
+	}
+	CHECK(baked->matches(paged.world));
+	CHECK(!baked->matches(other.world));
+	paged.world->set_path_cache(paged.path); // As ResourceLoader does.
+	String reason;
+	CHECK(paged.world->materialize_paged_resident(uint64_t(1) << 32, reason) == OK);
+	CHECK(!paged.world->has_hlod_paged_source());
+	CHECK(baked->matches(paged.world)); // What GaussianSplatWorld3D does when lod/hlod_runtime_cut_enabled is off.
+
+	// The file was replaced by another world, or the world got other content: no match.
+	CHECK(DirAccess::copy_absolute(other.path, paged.path) == OK);
+	CHECK(!baked->matches(paged.world));
+	CHECK(!baked->matches(Ref<GaussianSplatWorld>()));
+	paged.world->set_path_cache(String());
+	CHECK(!baked->matches(paged.world));
+}
+
+TEST_CASE("[GaussianSplatting][Collision] Damaged collision files are recognised") {
+	Ref<GaussianSplatCollisionTile> tile;
+	tile.instantiate();
+	Vector<Vector3> faces;
+	const PackedVector3Array corners = { Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(0, 0, 1) };
+	tile->set_vertices(corners);
+	tile->set_indices({ 0, 1, 2 });
+	CHECK(tile->make_faces(faces));
+	CHECK(faces.size() == 3);
+	for (const PackedInt32Array &indices : { PackedInt32Array({ 0, 1, 3 }), PackedInt32Array({ 0, -1, 2 }), PackedInt32Array({ 0, 1 }), PackedInt32Array() }) {
+		tile->set_indices(indices);
+		CHECK(!tile->make_faces(faces));
+	}
+	tile->set_indices({ 0, 1, 2 });
+	tile->set_vertices({ Vector3(0, 0, 0), Vector3(NAN, 0, 0), Vector3(0, 0, 1) });
+	CHECK(!tile->make_faces(faces));
+
+	Ref<GaussianSplatCollisionWorld> table;
+	table.instantiate();
+	table->set_tile_size(8.0);
+	CHECK(!table->is_usable()); // No tiles.
+	table->set_tiles({ 0, 0, 0, 12 });
+	CHECK(table->is_usable());
+	for (const double size : { 0.0, -8.0, 1e-30, 1e30, double(INFINITY), double(NAN) }) {
+		table->set_tile_size(size);
+		CHECK_MESSAGE(!table->is_usable(), size);
+	}
 }
 
 TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake warns about tiles with too many triangles, and only then") {

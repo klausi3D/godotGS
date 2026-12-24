@@ -58,6 +58,8 @@ void GaussianSplatCollision3D::_load_tile(void *p_job) {
 			: Ref<Resource>();
 	if (tile.is_null()) {
 		job->message = vformat("The collision tile %s is missing or cannot be read. Bodies fall through the world there. Bake the world's collision again.", job->path);
+	} else if (tile->get_format_version() != GaussianSplatCollisionTile::FORMAT_VERSION) {
+		job->message = vformat("The collision tile %s has a format this version of the module does not know. Bake the world's collision again.", job->path);
 	} else if (tile->get_bake_key() != job->bake_key || tile->get_coordinates() != job->coordinates) {
 		job->message = vformat("The collision tile %s comes from another bake. Bake the world's collision again.", job->path);
 	} else {
@@ -102,12 +104,27 @@ bool GaussianSplatCollision3D::_check_source() {
 	String message;
 	const Ref<GaussianSplatWorld> world = _find_splat_world();
 	const Ref<GaussianSplatHlodPagedSource> source = world.is_valid() ? world->get_hlod_paged_source() : Ref<GaussianSplatHlodPagedSource>();
+	Comparison current;
+	current.world = world.is_valid() ? world->get_instance_id() : ObjectID();
+	current.source = source.is_valid() ? source->get_instance_id() : ObjectID();
+	current.collision_world = collision_world.is_valid() ? collision_world->get_instance_id() : ObjectID();
+	current.bake_key = collision_world.is_valid() ? collision_world->get_bake_key() : 0;
+	if (current.bake_key != tiles_key) {
+		_clear(); // Baked again while the node was running.
+		tiles_key = current.bake_key;
+	}
 	if (collision_world.is_null()) {
 		error = ERR_UNCONFIGURED;
 		message = "No collision_world is set, so bodies fall through the splat world.";
-	} else if (collision_world->get_tile_count() == 0 || !(collision_world->get_tile_size() > 0.0)) {
+	} else if (collision_world->get_path().is_empty() || collision_world->get_path().contains("::")) {
+		error = ERR_UNCONFIGURED;
+		message = "The collision_world is a copy without a file, so its tiles cannot be found. Load the collision.res that the bake wrote.";
+	} else if (collision_world->get_format_version() != GaussianSplatCollisionTile::FORMAT_VERSION) {
 		error = ERR_FILE_CORRUPT;
-		message = "The collision_world lists no tiles. Bake the world's collision again.";
+		message = "The collision_world has a format this version of the module does not know. Bake the world's collision again.";
+	} else if (!collision_world->is_usable()) {
+		error = ERR_FILE_CORRUPT;
+		message = "The collision_world lists no tiles, or its numbers make no sense. Bake the world's collision again.";
 	} else if (!gs_hlod_world_placement::transform_supported(get_global_transform())) {
 		error = ERR_INVALID_DATA;
 		message = "The node is stretched, sheared or mirrored, so no collision is loaded. Only a uniform scale works, as for the splat world itself. Use GaussianSplatWorld3D.bake_transform(), save the new world and bake its collision again.";
@@ -117,22 +134,23 @@ bool GaussianSplatCollision3D::_check_source() {
 	} else if (world.is_null()) {
 		error = ERR_UNCONFIGURED;
 		message = "There is no splat world to compare the collision with. Make this node a child of the GaussianSplatWorld3D, or set splat_world.";
-	} else if (source.is_null()) {
-		// A paged world that was checked before may since have been loaded into memory as a whole. Its content is the same.
-		if (verified_world != world->get_instance_id()) {
-			error = ERR_INVALID_DATA;
-			message = "The splat world is not paged, so it cannot be compared with the collision, and none is loaded. Either it was imported in the old format, or it was loaded into memory because the HLOD route cannot draw it; the log says why.";
+	} else {
+		if (!(current == compared)) {
+			// A paged world that was found to match may since have been loaded into memory as a whole. Its content is the same.
+			const bool loaded_into_memory = is_match && source.is_null() && compared.source.is_valid() && current.world == compared.world &&
+					current.collision_world == compared.collision_world && current.bake_key == compared.bake_key;
+			is_match = loaded_into_memory || collision_world->matches(world);
+			compared = current;
 		}
-	} else if (verified_source != source->get_instance_id()) {
-		if (collision_world->matches(world)) {
-			verified_source = source->get_instance_id();
-			verified_world = world->get_instance_id();
-		} else {
+		if (!is_match) {
 			error = ERR_INVALID_DATA;
-			message = "The collision was baked from another version of the splat world. No collision is loaded, and bodies fall through. Bake the world's collision again.";
+			message = source.is_valid()
+					? "The collision was baked from another version of the splat world. No collision is loaded, and bodies fall through. Bake the world's collision again."
+					: "The splat world is in memory and does not belong to a paged file this collision was baked from, so none is loaded. Either it was imported in the old format, or its file has changed.";
 		}
 	}
-	if (error != OK && message != source_message) {
+	if (error != OK && (message != source_message || !(current == reported))) {
+		reported = current;
 		_clear();
 		source_error = error;
 		source_message = message;
@@ -180,10 +198,25 @@ void GaussianSplatCollision3D::_update_followers() {
 
 // The listed tiles that touch the box.
 void GaussianSplatCollision3D::_collect_tiles(const AABB &p_box, LocalVector<Vector3i> &r_tiles) const {
-	const Vector3i first = collision_world->tile_at(p_box.position);
-	const Vector3i last = collision_world->tile_at(p_box.get_end());
-	const int64_t cells = int64_t(last.x - first.x + 1) * (last.y - first.y + 1) * (last.z - first.z + 1);
-	if (cells > collision_world->get_tile_count()) {
+	// In double and as numbers of cells: a body may be anywhere, and a cell far away has no int.
+	constexpr double LIMIT = 1 << 30;
+	const double tile_size = collision_world->get_tile_size();
+	double low[3];
+	double high[3];
+	double cells = 1.0;
+	for (int axis = 0; axis < 3; axis++) {
+		low[axis] = Math::floor(double(p_box.position[axis]) / tile_size);
+		high[axis] = Math::floor((double(p_box.position[axis]) + double(p_box.size[axis])) / tile_size);
+		if (!(low[axis] <= LIMIT && high[axis] >= -LIMIT)) {
+			return; // Nothing is that far away. Not a number ends here too.
+		}
+		low[axis] = MAX(low[axis], -LIMIT);
+		high[axis] = MIN(high[axis], LIMIT);
+		cells *= high[axis] - low[axis] + 1.0;
+	}
+	const Vector3i first = Vector3i(int(low[0]), int(low[1]), int(low[2]));
+	const Vector3i last = Vector3i(int(high[0]), int(high[1]), int(high[2]));
+	if (!(cells <= collision_world->get_tile_count())) {
 		for (const KeyValue<Vector3i, int> &tile : collision_world->get_triangle_counts()) {
 			const Vector3i &c = tile.key;
 			if (c.x >= first.x && c.y >= first.y && c.z >= first.z && c.x <= last.x && c.y <= last.y && c.z <= last.z) {
@@ -269,8 +302,6 @@ void GaussianSplatCollision3D::_clear() {
 	for (const Vector3i &coordinates : all) {
 		_drop(coordinates);
 	}
-	verified_source = ObjectID();
-	verified_world = ObjectID();
 }
 
 void GaussianSplatCollision3D::_tick() {
@@ -313,7 +344,8 @@ void GaussianSplatCollision3D::_tick() {
 
 		// Collect what the workers finished, and let go of what nobody needs.
 		uint32_t loading = 0;
-		LocalVector<Vector3i> unneeded;
+		LocalVector<Vector3i> unneeded[3]; // Those that have lost a part go first, before all if they are needed again.
+		const int keep_ticks = int(KEEP_SECONDS * Engine::get_singleton()->get_physics_ticks_per_second());
 		const uint64_t now = OS::get_singleton()->get_ticks_msec();
 		for (KeyValue<Vector3i, Tile> &item : tiles) {
 			Tile &tile = item.value;
@@ -334,8 +366,11 @@ void GaussianSplatCollision3D::_tick() {
 					tile.failed_msec = now;
 				}
 			}
-			if (tile.state == TILE_REMOVING || !kept.has(item.key) || (tile.state == TILE_FAILED && now - tile.failed_msec >= RETRY_MSEC)) {
-				unneeded.push_back(item.key);
+			tile.idle_ticks = kept.has(item.key) ? 0 : tile.idle_ticks + 1;
+			if (tile.state == TILE_REMOVING) {
+				unneeded[wanted.has(item.key) ? 0 : 1].push_back(item.key);
+			} else if (tile.idle_ticks > keep_ticks || (tile.state == TILE_FAILED && now - tile.failed_msec >= RETRY_MSEC)) {
+				unneeded[2].push_back(item.key);
 			}
 		}
 		struct Candidate {
@@ -363,27 +398,33 @@ void GaussianSplatCollision3D::_tick() {
 				attached = true;
 			}
 		}
-		// Adding goes before removing. A tile that is only partly attached lets go of its job first.
-		int removals = attached ? 0 : MAX_REMOVALS_PER_TICK;
-		for (const Vector3i &coordinates : unneeded) {
-			Tile &tile = *tiles.getptr(coordinates);
-			if (tile.attached_parts > 0) {
-				tile.state = TILE_REMOVING;
-				if (tile.job) {
-					memdelete(tile.job);
-					tile.job = nullptr;
-				}
-				while (tile.attached_parts > 0 && removals > 0) {
-					tile.attached_parts--;
-					removals--;
-					shape_owner_remove_shape(tile.shape_owner, tile.attached_parts);
-				}
+		// One tile after the other loses its parts, so that the others stay whole and can come back at once. Something goes in
+		// every tick, or tiles would pile up behind a body that moves as fast as they can be added.
+		int removals = attached ? 1 : MAX_REMOVALS_PER_TICK;
+		for (const LocalVector<Vector3i> &group : unneeded) {
+			for (const Vector3i &coordinates : group) {
+				Tile &tile = *tiles.getptr(coordinates);
 				if (tile.attached_parts > 0) {
-					continue;
+					if (removals == 0) {
+						continue;
+					}
+					tile.state = TILE_REMOVING;
+					if (tile.job) {
+						memdelete(tile.job);
+						tile.job = nullptr;
+					}
+					while (tile.attached_parts > 0 && removals > 0) {
+						tile.attached_parts--;
+						removals--;
+						shape_owner_remove_shape(tile.shape_owner, tile.attached_parts);
+					}
+					if (tile.attached_parts > 0) {
+						continue;
+					}
+					remove_shape_owner(tile.shape_owner);
 				}
-				remove_shape_owner(tile.shape_owner);
+				_drop(coordinates);
 			}
-			_drop(coordinates);
 		}
 	}
 
@@ -518,6 +559,10 @@ PackedStringArray GaussianSplatCollision3D::get_configuration_warnings() const {
 	}
 	if (splat_world.is_null() && !Object::cast_to<GaussianSplatWorld3D>(get_parent())) {
 		warnings.push_back("Make this node a child of the GaussianSplatWorld3D, or set splat_world. Without it, no collision is loaded.");
+	}
+	const Ref<GaussianSplatWorld> world = _find_splat_world();
+	if (collision_world.is_valid() && world.is_valid() && !collision_world->matches(world)) {
+		warnings.push_back("The collision was not baked from this version of the splat world, so none is loaded. Bake the world's collision again.");
 	}
 	if (_is_beside_world()) {
 		warnings.push_back("This node is moved against its GaussianSplatWorld3D. Reset its transform, or no collision is loaded.");
