@@ -103,6 +103,56 @@ bool digest_string(const String &p_value) {
 	return true;
 }
 
+// "codec_params": the GSQ parameters that differ from the default ones. The manifest's codec block has all of them, and so has
+// tree_sha.
+Error parse_codec_params(const Dictionary &p_params, gs_world_writer::CodecParams &r_codec, String &r_reason) {
+	if (!gs_world_writer::is_gsq_codec(r_codec.codec_id)) {
+		return refuse(r_reason, "codec_params_without_gsq");
+	}
+	const auto whole = [](const Variant &p_value, int64_t p_max, int64_t &r_value) {
+		r_value = p_value.get_type() == Variant::INT ? int64_t(p_value) : -1;
+		return r_value >= 0 && r_value <= p_max;
+	};
+	for (const Variant &key : p_params.keys()) {
+		if (key.get_type() != Variant::STRING) {
+			return refuse(r_reason, "unknown_codec_param");
+		}
+		const String name = key;
+		const Variant value = p_params[key];
+		int64_t number = 0;
+		if (name == "sh_bits") {
+			const Array bits = value.is_array() ? Array(value) : Array();
+			bool ok = bits.size() == 3;
+			for (int band = 0; band < 3 && ok; ++band) {
+				ok = whole(bits[band], UINT8_MAX, number);
+				r_codec.sh_bits[band] = uint8_t(number);
+			}
+			if (!ok) {
+				return refuse(r_reason, "codec_param_type: sh_bits");
+			}
+		} else if (name == "opacity_bits") {
+			if (!whole(value, UINT8_MAX, number)) {
+				return refuse(r_reason, "codec_param_type: opacity_bits");
+			}
+			r_codec.opacity_bits = uint8_t(number);
+		} else if (name == "zstd_level") {
+			if (!whole(value, INT32_MAX, number)) {
+				return refuse(r_reason, "codec_param_type: zstd_level");
+			}
+			r_codec.zstd_level = int(number);
+		} else if (name == "pos_step_m") {
+			if (value.get_type() != Variant::FLOAT) {
+				return refuse(r_reason, "codec_param_type: pos_step_m");
+			}
+			r_codec.pos_step_m = float(double(value));
+		} else {
+			return refuse(r_reason, "unknown_codec_param: " + name);
+		}
+	}
+	gs_gsq::EncodeParams checked; // the codec's own limits
+	return gs_world_writer::gsq_encode_params(r_codec, checked, r_reason);
+}
+
 Error parse_options(const Dictionary &p_options, uint64_t p_started, Options &r_options, String &r_reason) {
 	for (const Variant &key : p_options.keys()) {
 		if (key.get_type() != Variant::STRING) {
@@ -114,7 +164,7 @@ Error parse_options(const Dictionary &p_options, uint64_t p_started, Options &r_
 			type = Variant::STRING;
 		} else if (name == "worker_count" || name == "max_tile_splats") {
 			type = Variant::INT;
-		} else if (name == "limits") {
+		} else if (name == "limits" || name == "codec_params") {
 			type = Variant::DICTIONARY;
 		} else if (name == "volumes") {
 			type = Variant::ARRAY;
@@ -132,6 +182,12 @@ Error parse_options(const Dictionary &p_options, uint64_t p_started, Options &r_
 		r_options.codec = gs_world_writer::gsq_v2_codec_params();
 	} else if (codec != "none") {
 		return refuse(r_reason, "codec_invalid");
+	}
+	if (p_options.has("codec_params")) {
+		const Error error = parse_codec_params(p_options["codec_params"], r_options.codec, r_reason);
+		if (error != OK) {
+			return error;
+		}
 	}
 	if (!p_options.has("source_fingerprint")) {
 		return refuse(r_reason, "source_fingerprint_required");

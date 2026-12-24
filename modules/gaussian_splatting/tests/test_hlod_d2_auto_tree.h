@@ -1215,8 +1215,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Bound GSQ auto-tree output rec
 			CHECK(sha != none_sha);
 		}
 	}
-	// The bound API currently exposes only the codec name, not individual
-	// CodecParams overrides. No hypothetical option names are added here.
 	CHECK(directory_empty(fixture.scratch));
 }
 
@@ -1433,6 +1431,43 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Bound auto-tree API refuses in
 		CHECK_FALSE(FileAccess::exists(output));
 		CHECK_FALSE(FileAccess::exists(gs_world_generator::manifest_path_for(output)));
 		CHECK(directory_empty(fixture.scratch));
+	}
+	// The parameters of the codec: strict as well, and only for the codec that has them.
+	const auto params = [](const char *p_name, const Variant &p_value) {
+		Dictionary out;
+		out[p_name] = p_value;
+		return out;
+	};
+	const Array two_bits = { 8, 8 }, text_bits = { 8, 8, "8" }, many_bits = { 8, 8, 300 }, high_bits = { 8, 8, 9 };
+	const struct {
+		const char *codec;
+		Variant value;
+		const char *reason;
+	} codec_cases[] = {
+		{ "none", params("opacity_bits", 16), "codec_params_without_gsq" },
+		{ "gsq", 8, "option_type: codec_params" },
+		{ "gsq", params("sh_bit", 8), "unknown_codec_param: sh_bit" },
+		{ "gsq", params("codec_id", 2), "unknown_codec_param: codec_id" },
+		{ "gsq", params("sh_bits", 8), "codec_param_type: sh_bits" },
+		{ "gsq", params("sh_bits", two_bits), "codec_param_type: sh_bits" },
+		{ "gsq", params("sh_bits", text_bits), "codec_param_type: sh_bits" },
+		{ "gsq", params("sh_bits", many_bits), "codec_param_type: sh_bits" },
+		{ "gsq", params("sh_bits", high_bits), "gsq_invalid_params" },
+		{ "gsq", params("opacity_bits", 16.0), "codec_param_type: opacity_bits" },
+		{ "gsq", params("opacity_bits", 7), "gsq_invalid_params" },
+		{ "gsq", params("zstd_level", -1), "codec_param_type: zstd_level" },
+		{ "gsq", params("zstd_level", 23), "gsq_invalid_params" },
+		{ "gsq", params("pos_step_m", 1), "codec_param_type: pos_step_m" },
+		{ "gsq", params("pos_step_m", 0.0), "gsq_invalid_params" },
+	};
+	for (const auto &bad : codec_cases) {
+		Dictionary options = fixture.options();
+		options["codec"] = bad.codec;
+		options["codec_params"] = bad.value;
+		const Dictionary report = bound_build(fixture.input, output, options);
+		CHECK(int(report.get("error", OK)) == ERR_INVALID_PARAMETER);
+		CHECK_MESSAGE(String(report.get("reason", "")).begins_with(bad.reason), String(report.get("reason", "")), ", expected ", bad.reason);
+		CHECK_FALSE(FileAccess::exists(output));
 	}
 	// Required limit members, nested unknown keys and numeric types are strict too.
 	for (const char *key : { "max_ram_bytes", "max_scratch_bytes", "max_output_bytes", "deadline_sec", "typo_limit" }) {
