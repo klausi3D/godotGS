@@ -105,6 +105,7 @@ void SphereEffector3D::_notification(int p_what) {
             if (RenderingServer *rs = RenderingServer::get_singleton()) {
                 const Callable callback = callable_mp(this, &SphereEffector3D::_on_frame_pre_draw);
                 if (!rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->connect(SNAME("frame_pre_draw"), callback); }
+                GaussianSplatSceneDirector::keep_publication_last();
             }
             _push_drawn_transform(get_global_transform());
         } break;

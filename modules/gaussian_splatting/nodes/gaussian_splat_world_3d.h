@@ -10,6 +10,7 @@
 #include "../core/gs_low_pass_compensation.h"
 #include "../lod/hlod_resident_auto_tree.h"
 #include "../lod/hlod_world_route_check.h"
+#include "gaussian_splat_render_instance.h"
 
 // #862: the coalescing latch below is armed from whichever thread emitted
 // `changed` and cleared from the main thread, so it must be atomic.
@@ -33,6 +34,7 @@ private:
     RID render_instance;
     real_t deformation_visibility_margin = -1.0;
     RID gaussian_base;
+    GaussianSplatSlotShadow slot_shadow;
 
     // Scenario RID cached at the moment we first resolve a valid World3D
     // (in _ensure_renderer / _apply_world_internal). NOTIFICATION_PREDELETE

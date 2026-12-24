@@ -505,13 +505,22 @@ test project uses `1`. One CI case runs with a separate render thread: the
 `Render-Thread Dispatch Characterization` case in `tests/ci/run_baseline_qa.py`
 (`render_thread: "separate"`, in the self-hosted `baseline_qa.yml` lane). It drives
 `GaussianSplatRenderer` test hooks directly and creates no `GaussianSplatNode3D`. A nightly,
-non-blocking step runs the scene `Splat World Change` in this mode, with splat worlds and splat
-objects. No CI lane runs the starter template. The characterization case is judged by its
+non-blocking step runs three scenes with splat worlds, splat objects and effectors in this mode:
+`Splat World Change` and the two physics interpolation scenes. No CI lane runs the starter template. The characterization case is judged by its
 verdict markers, not its exit code, because its own comment records that shutdown in this
 mode is unstable.
 
-Moving splats can be drawn one frame ahead of the meshes beside them in this mode
-([#1811](https://github.com/klausi3D/godotGS/issues/1811)).
+The splats of a frame show the same instant as its meshes in this mode, too
+([#1811](https://github.com/klausi3D/godotGS/issues/1811)). These cases remain:
+
+- When the last splat node that is in view is freed or leaves the tree, the splats can disappear one frame before the meshes
+  that go with it.
+- What a script sets directly on a `GaussianSplatRenderer` instead of on a node can take effect one frame early, and so can a
+  project setting.
+- A lamp can decide one frame early, by the new bounds of a splat node, whether it draws its shadow again.
+- While a script edits the content of a `GaussianData`, a frame can show a part of the edit.
+- A script that connects to `RenderingServer.frame_pre_draw` in a receiver of that signal and moves splats there is one frame
+  late the first time. `await` on the signal in a loop or in `_process()` is in step.
 
 The per-frame render-thread syncs that #1092 reported are fixed by #1094 (see
 [Recently resolved](#recently-resolved)).
