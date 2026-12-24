@@ -129,7 +129,7 @@ inline Dictionary region_metadata() {
 	}
 	Dictionary metadata;
 	metadata["regions"] = regions;
-	metadata["not_forwarded"] = 7;
+	metadata["own_key"] = 7;
 	return metadata;
 }
 
@@ -194,9 +194,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 source returns the resi
 	CHECK(info.sh_first_order_count == 3);
 	CHECK(source.get_sh_degree() == 3);
 	CHECK_FALSE(source.is_2d());
-	// Regions are forwarded, unrelated metadata is not (the GSQ source's rule).
+	// All metadata of the world is forwarded, as by the GSQ source.
 	CHECK(Array(source.get_metadata().get("regions", Array())).size() == 2);
-	CHECK_FALSE(source.get_metadata().has("not_forwarded"));
+	CHECK(source.get_metadata().has("own_key"));
 	uint64_t cursor = 0;
 	for (uint32_t c = 0; c < info.chunk_count; ++c) {
 		gs_hlod::TiledBakeChunkInfo desc;
