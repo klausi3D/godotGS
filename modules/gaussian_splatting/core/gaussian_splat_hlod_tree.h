@@ -128,7 +128,8 @@ struct GaussianSplatHlodNode {
 	float radius = 0.0f;
 	// World-space size of the merge cell (`eps`, §6.3). 0 for leaves; monotone up the tree.
 	float geometric_error = 0.0f;
-	// Rule 2/3 full-SH 22-view proxy errors (§6.3; rule 3 = floored geometric mean over tau); leaves/legacy rule 1 use 0.
+	// Quality-rule full-SH 22-view proxy errors (§6.3): rule 2 a single tau, rules 3 and 7 the floored geometric mean
+	// over tau. Leaves and merge-only rules (1, 4, 5, 6) use 0.
 	// MERGED wins a 1% preference, so chosen may be slightly greater than rejected.
 	float error_chosen = 0.0f;
 	float error_rejected = 0.0f;

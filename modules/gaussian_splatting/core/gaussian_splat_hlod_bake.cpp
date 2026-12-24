@@ -52,7 +52,8 @@ struct BuildNode {
 	uint32_t flags = 0u;
 	uint32_t parent = kNoParent; // build index
 	LocalVector<uint32_t> children; // build indices, in octant order
-	// #1741: the node sits beside an overfull sibling, so it splits down to a quarter leaf (see the octant loop).
+	// #1741: the node sits beside an overfull sibling, so it splits once if it holds more than a quarter leaf in at
+	// least two octants; its children are leaves (see the octant loop).
 	bool beside = false;
 };
 
@@ -564,9 +565,21 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 		// #1741 parent rule: beside an overfull octant, which becomes a deep subtree, a leaf of up to leaf_max splats
 		// would keep its full detail as soon as the parent refines, however far away (the selector refines a node
 		// while its largest child is resolvable). So beside an overfull octant every octant over a quarter leaf is
-		// subdivided too, with the same rule, and the rest is grouped up to a quarter leaf: such a sibling gets merged
-		// levels of its own and stays merged while the deep sibling refines. tiled_bake.cpp Planner::split applies
-		// the same rule.
+		// split once more: such a sibling gets a merged level of its own and stays merged while the deep sibling
+		// refines. The split goes one level only: the children of a beside node are leaves (grouped up to a quarter
+		// leaf, a larger octant a leaf of its own), so a beside node merges only leaf splats and its 4:1 target is at
+		// least a quarter of its splats, more than leaf_max / 16. A beside node whose splats all lie in one octant
+		// stays a leaf: one child gains nothing, and a chain of single children would shrink the target 4:1 per link
+		// until two semantic regions are refused. tiled_bake.cpp Planner::split applies the same rule.
+		if (beside) {
+			uint32_t occupied = 0u;
+			for (uint32_t o = 0; o < 8u; o++) {
+				occupied += bucket_count[o] > 0u ? 1u : 0u;
+			}
+			if (occupied < 2u) {
+				continue; // a leaf; the stable partition left its order as it was
+			}
+		}
 		bool overfull = beside;
 		for (uint32_t o = 0; o < 8u; o++) {
 			overfull = overfull || bucket_count[o] > leaf_max;
@@ -596,7 +609,7 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 				const GaussianSplatHlodCell child_cell = octant_cell(build[id], o);
 				const uint32_t child = add_child(id, child_cell, begin + bucket_start[o], begin + bucket_start[o + 1u], 0u);
 				if (!node_limit_hit) {
-					build[child].beside = overfull && c <= leaf_max;
+					build[child].beside = overfull && !beside && c <= leaf_max; // one level: a beside node's children are leaves
 				}
 				stack.push_back(child);
 				continue;

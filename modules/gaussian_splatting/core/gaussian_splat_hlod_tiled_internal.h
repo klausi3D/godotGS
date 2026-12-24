@@ -83,17 +83,25 @@ struct Context : public TiledBakeBudget {
 };
 
 // Theoretical tree-size validator and each tile's OfflineJob bound. Resident
-// metadata is charged by actual node count, not this conservative bound. Large
-// interiors have > leaf_max descendants, so at any depth there are at most
-// floor(N/(leaf_max+1)). Index splitting can additionally emit a small unary
-// interior over one chunk. There is at most one such interior per index chunk;
-// disjoint index roots have at most 2*ceil(N/leaf_max) chunks in total. Every
-// interior has at most eight children; height is bounded by kMaxHeight.
+// metadata is charged by actual node count, not this conservative bound.
+// Derivation (L = leaf_max = 16,384, Q = L / 4, #1741 parent rule included):
+// - An ordinary interior has more than L splats below it. Those at one depth are
+//   disjoint, so at most floor(N / (L + 1)) of them per depth, and at most
+//   floor(N / (L + 1)) * kMaxHeight in all.
+// - A beside interior (#1741) has more than Q splats and only leaf children, so no
+//   beside interior lies inside another: they are disjoint across all depths, at
+//   most floor(N / (Q + 1)) in all.
+// - Index splitting can additionally emit a small unary interior over one chunk.
+//   There is at most one such interior per index chunk, and disjoint index roots
+//   have at most 2 * ceil(N / L) chunks in total. A beside cell never index-splits.
+// - Every interior has at most eight children, and the root is one more node.
+// The beside term adds N / 4,097 interiors to about N / 128 for the others, so the
+// bound grows by about 3 %.
 inline uint64_t node_bound(uint32_t p_count) {
 	if (p_count <= kMaxNodeSplats) {
 		return 1u;
 	}
-	const uint64_t large = uint64_t(p_count / (kMaxNodeSplats + 1u)) * kMaxHeight;
+	const uint64_t large = uint64_t(p_count / (kMaxNodeSplats + 1u)) * kMaxHeight + p_count / (kMaxNodeSplats / 4u + 1u);
 	const uint64_t small = 2u * ((uint64_t(p_count) + kMaxNodeSplats - 1u) / kMaxNodeSplats);
 	return 1u + (large + small) * kMaxChildren;
 }

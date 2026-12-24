@@ -112,7 +112,7 @@ struct CellMergeMoments {
 	double covariance[6] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
 	double alpha_mass = 0.0; // M = sum alpha_i 2 pi sigma_a,i sigma_b,i
 	double capacity = 0.0; // C = 2 pi sigma_a sigma_b of the merged covariance, after inflation
-	double inflation = 1.0; // k in [1, kSatMaxInflation], applied to the two largest axes
+	double inflation = 1.0; // k in [1, kEnergyMaxInflation] (1.10 / 1.0 for the layer merges), on the two largest axes
 	double alpha = 0.0;
 };
 

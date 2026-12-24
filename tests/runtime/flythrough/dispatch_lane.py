@@ -1590,12 +1590,13 @@ def auto_tree_ram_estimate() -> dict:
     hlod_job.h OfflineJob::reserve, and auto_tree.cpp payload_reserved.
     """
     leaves, payload = 201_326_592, 144 + 12 * 12
-    node_bound = 1 + 8 * ((leaves // 16385) * 128 + 2 * ((leaves + 16383) // 16384))
+    # #1741: plus one disjoint beside interior per quarter leaf + 1 (leaves // 4097).
+    node_bound = 1 + 8 * ((leaves // 16385) * 128 + leaves // 4097 + 2 * ((leaves + 16383) // 16384))
     interiors = (leaves + 2) // 3 + node_bound
     permanent = 4 * (leaves + interiors) * payload + node_bound * 4096 + leaves * 64
-    # At tile=1M, OfflineJob max(bake,reload)=1,977,835,936 B; workers.cpp
+    # At tile=1M, OfflineJob max(bake,reload)=1,983,520,160 B (1,977,835,936 before #1741); workers.cpp
     # adds 3*65536*288 decoded bytes + 12*1M index bytes + 8 MiB stack.
-    worker = 1_977_835_936 + 3 * 65536 * payload + 12 * 1_000_000 + 8 * (1 << 20)
+    worker = 1_983_520_160 + 3 * 65536 * payload + 12 * 1_000_000 + 8 * (1 << 20)
     # Source adapter charges 16 MiB plus largest stored page for EACH worker.
     minimum = (128 << 20) + permanent + 16 * (16 << 20)
     limit = auto_tree_job("A")["limits"]["max_ram_bytes"]

@@ -6,7 +6,7 @@
 #   w_i = a_i s_max s_mid; mean and second moment weighted by w; lam = eig(cov), floored at 1e-14;
 #   C = 2 pi sqrt(lam1 lam2); E = members' coverage seen along the normal of the two largest axes:
 #   M = sum a_i 2 pi sqrt(det P_i), rho = 2 sum_{i<j} a_i a_j int(P_i P_j) / M, E = M (1 - e^-rho) / rho
-#   (above 256 members an even stride sample, pairs scaled by n (n-1) / (m (m-1)));
+#   over all pairs (--sampled: the engine's sample above 256 members, see members_coverage in hlod_merge.cpp);
 #   k = clamp(sqrt(E / (0.99 C)), 1, 1.5); lam1, lam2 *= k^2; alpha = clamp(E / (C k^2), 0, 0.99).
 # Single-member cells and pass-through splats (2 s_max >= eps) are copied unchanged.
 import sys
@@ -14,6 +14,7 @@ import sys
 import numpy as np
 
 OLD = "--old" in sys.argv
+SAMPLED = "--sampled" in sys.argv
 
 f32 = np.float32
 
@@ -92,28 +93,43 @@ def sigmas(s):
 
 
 def coverage(cov3, pos, alpha, u, v):
+    # Exact over all pairs (the engine samples above 256 members; --sampled mirrors that sample instead).
     n = len(alpha)
-    m = min(n, 256)
     a = np.maximum(np.einsum("i,nij,j->n", u, cov3, u), 1e-14)
     b = np.einsum("i,nij,j->n", u, cov3, v)
     d = np.maximum(np.einsum("i,nij,j->n", v, cov3, v), 1e-14)
     x, y = pos @ u, pos @ v
+    al = np.asarray(alpha, dtype=float)
+    if SAMPLED:
+        # the engine's canonical order: world x, y, z, then a, d, alpha, b
+        order = np.lexsort((b, al, d, a, pos[:, 2], pos[:, 1], pos[:, 0]))
+        a, b, d, x, y, al = a[order], b[order], d[order], x[order], y[order], al[order]
     det = np.maximum(a * d - b * b, 0)
-    mass_all = float(np.sum(alpha * 2 * np.pi * np.sqrt(det)))
-    pick = (np.arange(m, dtype=np.int64) * n) // m
+    mass_all = float(np.sum(al * 2 * np.pi * np.sqrt(det)))
+    m = min(n, 256) if SAMPLED else n
     if not mass_all > 0 or m < 2:
         return mass_all
-    a, b, d, x, y, al, de = a[pick], b[pick], d[pick], x[pick], y[pick], alpha[pick], det[pick]
-    sa, sb, sd = a[:, None] + a[None], b[:, None] + b[None], d[:, None] + d[None]
-    sdet = sa * sd - sb * sb
-    dx, dy = x[:, None] - x[None], y[:, None] - y[None]
-    with np.errstate(divide="ignore", invalid="ignore"):
-        q = (sd * dx * dx - 2 * sb * dx * dy + sa * dy * dy) / sdet
-        term = al[:, None] * al[None] * 2 * np.pi * np.sqrt(de[:, None] * de[None] / sdet) * np.exp(-0.5 * q)
-    ok = np.triu(np.ones((m, m), bool), 1) & (sdet > 0) & (q <= 60)
-    overlap = float(np.sum(term[ok]))
-    scale = 1.0 if m == n else (n * (n - 1)) / (m * (m - 1))
-    rho = 2 * overlap * scale / mass_all
+    pick = (np.arange(m, dtype=np.int64) * n) // m
+    a, b, d, x, y, al, de = a[pick], b[pick], d[pick], x[pick], y[pick], al[pick], det[pick]
+    overlap = 0.0
+    for lo in range(0, m, 512):  # rows in blocks: the full m x m arrays need too much memory for large cells
+        hi = min(m, lo + 512)
+        sa, sb, sd = a[lo:hi, None] + a[None], b[lo:hi, None] + b[None], d[lo:hi, None] + d[None]
+        sdet = sa * sd - sb * sb
+        dx, dy = x[lo:hi, None] - x[None], y[lo:hi, None] - y[None]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            q = (sd * dx * dx - 2 * sb * dx * dy + sa * dy * dy) / sdet
+            term = (
+                al[lo:hi, None] * al[None] * 2 * np.pi * np.sqrt(de[lo:hi, None] * de[None] / sdet) * np.exp(-0.5 * q)
+            )
+        upper = np.arange(lo, hi)[:, None] < np.arange(m)[None]
+        ok = upper & (sdet > 0) & (q <= 60)
+        overlap += float(np.sum(term[ok]))
+    if m == n:
+        rho = 2 * overlap / mass_all
+    else:
+        mass_sampled = float(np.sum(al * 2 * np.pi * np.sqrt(de)))
+        rho = 2 * overlap / mass_sampled * (n - 1) / (m - 1)
     return mass_all * (-np.expm1(-rho)) / rho if rho > 1e-9 else mass_all
 
 

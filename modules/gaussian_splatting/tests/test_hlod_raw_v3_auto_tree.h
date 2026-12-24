@@ -286,18 +286,10 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 tiled bake equals the i
 	CHECK(other % source.get_payload_bytes() == 0);
 	CHECK(other / source.get_payload_bytes() <= 4u);
 	CHECK(expected.tree.interior_splat_count > 0);
-	// #1741 parent rule in the tiled tree too: no leaf beside a subtree holds more than a quarter leaf.
-	uint32_t dense_beside = 0u;
-	for (const GaussianSplatHlodNode &n : actual.tree.nodes) {
-		bool subtree = false;
-		for (uint32_t c = n.first_child; c < n.first_child + n.child_count; ++c) {
-			subtree = subtree || !actual.tree.nodes[c].is_leaf();
-		}
-		for (uint32_t c = n.first_child; subtree && c < n.first_child + n.child_count; ++c) {
-			dense_beside += actual.tree.nodes[c].is_leaf() && actual.tree.nodes[c].payload_count > gs_hlod::kMaxNodeSplats / 4u ? 1u : 0u;
-		}
-	}
-	CHECK(dense_beside == 0u);
+	// No #1741 parent-rule check here: these uniform splats never put a leaf beside a subtree (a check counted 0 such
+	// parents), so it would pass without looking. The rule is checked where it occurs, in both bakers with equal bytes
+	// (test_hlod_d2_tiled_bake.h: region limit, node bound worst case, compact prop); same_content below makes this tiled
+	// tree the in-core one.
 	// Node records, positions, opacity, SH, semantic words and source indices.
 	TestHlodD2TiledBake::same_content(expected, actual);
 	// And against the input itself, independently of both bakes.

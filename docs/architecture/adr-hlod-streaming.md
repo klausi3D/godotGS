@@ -401,21 +401,31 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   leaf, consecutively in octant order; the grouping depends only on the content of that
   parent, so it stays local to the branch. A **grouped leaf is addressed by its parent cell**
   (flag `grouped_leaf`) and its positions are relative to that parent cell's centre.
-- **Beside an overfull octant (parent rule, #1741).** If a cell has an octant over 16,384 splats, or
-  is itself *beside* one, every octant over a quarter leaf (4,096) is subdivided too. The rest is
-  grouped up to a quarter leaf. An octant subdivided this way that holds at most 16,384 is beside,
-  and applies the same rule to its own octants. A beside cell whose centres are bit-identical, or
-  which has reached the minimum edge, stays a leaf. Without the rule, a full leaf beside a deep
-  subtree keeps its full detail as soon as the parent refines, however far away the leaf is (the
-  selector refines a node while its largest child is resolvable). With the rule, such a sibling
-  gets merged levels of its own. Both bakers apply it: in-core `bake_world`, and the tiled
-  planner's `Planner::split` together with its level counts.
-  **Lower limit:** an interior node can now hold as few as 4,097 splats (16,385 before). The
-  region/DC purity refusal (§6.3, `hlod_region_encoding_merge_target_exceeded`) keeps its density:
-  at most one distinct region / DC encoding group per four splats of the node. But it now reaches
-  nodes of that size: such a node refuses at 1,025 groups, where the smallest interior node before
-  refused only at 4,097. A test pins both sides of that limit at the real leaf size. Keeping such a
-  node a leaf, instead of refusing the world, is #1837 (not built).
+- **Beside an overfull octant (parent rule, #1741).** If a cell has an octant over 16,384 splats,
+  every other octant over a quarter leaf (4,096) is subdivided too; the rest is grouped up to a
+  quarter leaf. Such an octant with at most 16,384 splats is *beside*. A beside cell is split **once**:
+  its occupied octants become leaves (grouped up to a quarter leaf, an octant over that a leaf of its
+  own), and the beside cell is one merged level above them. A beside cell whose splats lie in a single
+  octant, whose centres are bit-identical, or which has reached the minimum edge stays a leaf.
+  Without the rule, a full leaf beside a deep subtree keeps its full detail as soon as the parent
+  refines, however far away the leaf is (the selector refines a node while its largest child is
+  resolvable). With the rule, such a sibling gets one merged level of its own. Both bakers apply it:
+  in-core `bake_world`, and the tiled planner's `Planner::split` together with its level counts.
+  The first version applied the rule again inside a beside cell, which built chains of ever smaller
+  interiors around a compact cluster (4,097 > 1,025 > ... > 1) and refused a 0.5 m prop with two
+  regions at the seventh node; one level ends that.
+  **Lower limit:** a beside interior holds 4,097 to 16,384 splats, all of them leaf splats in at
+  least two octants. The region/DC purity refusal (§6.3, `hlod_region_encoding_merge_target_exceeded`)
+  keeps its density, at most one distinct region / DC encoding group per four splats of the node, so
+  such a node refuses at 1,025 groups, where the smallest interior node before refused only at 4,097.
+  A compact cluster in one octant stays a leaf and is never refused. Tests pin both sides of the limit
+  at the real leaf size, and a two- and a twenty-region prop beside dense ground. Keeping a refused
+  node a leaf instead of refusing the world is #1837 (not built).
+  **Node bound** (`node_bound`, both bakers' reservations): ordinary interiors hold more than a leaf,
+  at most `N / 16,385` per depth over the height limit; beside interiors hold more than a quarter leaf
+  and have only leaf children, so they are disjoint across all depths, at most `N / 4,097`. With the
+  grouped index chunks the bound is about 3 % above the one before #1741 (1M splats: 65,409 nodes
+  instead of 63,457).
 - **Coincident centres.** Subdivision stops at a minimum cell edge of `2^-16` m (about
   15 µm, an absolute lattice level), or when all centres in a cell are bit-identical. A cell that still holds more than 16,384
   centres is emitted as an **index-split group**: its splats, ordered by
@@ -514,11 +524,21 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   coverage `E` of its members seen along its normal, estimated from their pairwise overlap in the
   plane of the two largest axes, `E = M (1 - e^-rho) / rho` with alpha mass
   `M = sum alpha_i 2 pi sigma_a sigma_b` and `rho = 2 sum_{i<j} alpha_i alpha_j int G_i G_j / M`
-  (exact up to 256 members, a scaled stride sample above). Against the merged capacity
+  (exact up to 256 members; above, an even stride sample over the members in a canonical order, with
+  `rho` the sample's overlap over the sample's own mass times `(n - 1) / (m - 1)`, so the result does
+  not depend on the order of the members). Against the merged capacity
   `C = 2 pi Sigma_a Sigma_b` the two largest axes are inflated by
   `k = clamp(sqrt(E / (0.99 C)), 1, 1.5)`, then `alpha = min(0.99, E / (k² C))`. The rule before
   #1741, `k = min(sqrt(M / C), 1.25)` and `alpha = min(0.99, 1 - exp(-M / C))`, kept only 0.66 to
   0.97 of the members' coverage per merge, and the loss compounded into darker coarse levels.
+  **What the rule does not fix:** `E` is the members' own coverage, but the merged splat's tails
+  reach into neighbouring cells that are covered already. A dense, opaque ground merged six levels
+  deep (4,096 leaves, cell size doubling per level) keeps 1.00 / 0.98 / 0.95 / 0.90 / 0.87 / 0.84 of
+  its leaves' coverage at depth 1 to 6 seen over the whole area with its border, and 1.00 / 0.97 /
+  0.93 / 0.88 / 0.82 / 0.77 over the interior only; a model of the rule before gives 0.48 at depth 4.
+  The coverage estimate itself is within a few percent of a rasterised union for members of
+  similar size; with widely spread sizes it overestimates the union (0.71 of the estimate at 512
+  members).
   **A cell with a single child is copied unchanged (identity).** The prototype measured in the
   first version of §5.2 applied the formula to single-child cells too, which maps a lone
   splat's 0.9 to 0.59; that was a bug, and §5.2 was re-measured with it fixed (S1 implementer
