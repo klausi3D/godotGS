@@ -132,6 +132,7 @@ static bool _commit_debug_overlay_union(GaussianSplatRenderer *p_renderer, const
     if (authored == p_request) {
         return false;
     }
+    GaussianSplatSceneDirector::rest_render_thread();
 
     bool wrote_any = false;
     if (p_request.show_tile_grid != authored.show_tile_grid) {
@@ -1268,10 +1269,13 @@ void GaussianSplatNodeDebugHelper::apply_renderer_debug_settings() {
     }
 
     owner.renderer->set_debug_overlay_opacity(owner.debug_overlay_opacity);
-    owner.renderer->set_debug_preview_mode(_node_debug_draw_to_renderer_preview_mode(owner.debug_draw_mode));
+    // One write, in every frame the same: a render thread that is still drawing must not see the restored mode in between.
+    const GaussianSplatRenderer::DebugPreviewMode preview_mode = _node_debug_draw_to_renderer_preview_mode(owner.debug_draw_mode);
     if (owner.runtime_preview_enabled) {
-        owner.runtime_preview_restore_mode = owner.renderer->get_debug_preview_mode();
+        owner.runtime_preview_restore_mode = preview_mode;
         owner.renderer->set_debug_preview_mode(GaussianSplatRenderer::DEBUG_PREVIEW_RUNTIME_MODIFICATIONS);
+    } else {
+        owner.renderer->set_debug_preview_mode(preview_mode);
     }
 
     owner._update_debug_hud_visibility();
@@ -1343,6 +1347,7 @@ void GaussianSplatNodeDebugHelper::set_debug_overlay_opacity(float p_opacity) {
         return;
     }
 
+    GaussianSplatSceneDirector::rest_render_thread();
     owner.debug_overlay_opacity = clamped;
 
     if (owner.renderer.is_valid() && owner.renderer_helper.can_apply_renderer_settings()) {
@@ -1356,6 +1361,7 @@ void GaussianSplatNodeDebugHelper::set_debug_draw_mode(int p_mode) {
         return;
     }
 
+    GaussianSplatSceneDirector::rest_render_thread();
     owner.debug_draw_mode = mode;
 
     if (owner.renderer.is_valid() && owner.renderer_helper.can_apply_renderer_settings()) {
@@ -1375,6 +1381,7 @@ void GaussianSplatNodeDebugHelper::set_runtime_preview_enabled(bool p_enabled) {
         return;
     }
 
+    GaussianSplatSceneDirector::rest_render_thread();
     owner.runtime_preview_enabled = p_enabled;
 
     if (owner.renderer.is_valid() && owner.renderer_helper.can_apply_renderer_settings()) {
@@ -1990,6 +1997,7 @@ bool GaussianSplatNodeRendererHelper::can_apply_renderer_settings() const {
 }
 
 void GaussianSplatNodeRendererHelper::release_renderer_settings_ownership() {
+    settings_written = 0; // Another node or a world may write them from here on.
     if (!owner.renderer.is_valid()) {
         return;
     }
@@ -2045,11 +2053,30 @@ void GaussianSplatNodeRendererHelper::ensure_renderer() {
     owner._sync_gaussian_storage();
 }
 
+uint64_t GaussianSplatNodeRendererHelper::_settings_key(bool p_renderer_shared, bool p_painterly_shared) const {
+    const auto &lod = owner.lod_config;
+    const auto &streaming = owner.streaming_config;
+    const float reals[] = { owner.lod_bias, owner.max_render_distance, owner.edge_threshold, owner.stroke_opacity, owner.stroke_width,
+        owner.temporal_blend, owner.debug_overlay_opacity, streaming.load_ahead_distance, lod.lod0_distance, lod.cull_distance };
+    const uint32_t flags = uint32_t(p_renderer_shared) | uint32_t(p_painterly_shared) << 1 | uint32_t(owner.asset_lod_enabled) << 2 |
+            uint32_t(owner.use_frustum_culling) << 3 | uint32_t(owner.asset_optimize_for_gpu) << 4 | uint32_t(owner.enable_painterly) << 5 |
+            uint32_t(owner.runtime_preview_enabled) << 6 | uint32_t(streaming.enable_predictive_loading) << 7 |
+            uint32_t(streaming.enable_adaptive_quality) << 8 | uint32_t(!p_painterly_shared && owner.painterly_material_push_pending) << 9;
+    uint64_t key = hash_djb2_one_64(uint64_t(owner.renderer->get_instance_id()));
+    for (const float real : reals) { key = hash_djb2_one_64(hash_murmur3_one_float(real), key); }
+    key = hash_djb2_one_64(uint64_t(owner.max_splat_count), key);
+    key = hash_djb2_one_64(uint64_t(owner.debug_draw_mode), key);
+    key = hash_djb2_one_64(streaming.max_gpu_memory, key);
+    key = hash_djb2_one_64(streaming.num_lod_levels, key);
+    return hash_djb2_one_64(flags, key);
+}
+
 void GaussianSplatNodeRendererHelper::apply_renderer_settings() {
     if (!owner.renderer.is_valid()) {
         return;
     }
     if (!can_apply_renderer_settings()) {
+        settings_written = 0; // Another node or a world writes them now.
         return;
     }
 
@@ -2067,6 +2094,16 @@ void GaussianSplatNodeRendererHelper::apply_renderer_settings() {
     }
 
     const bool renderer_shared = renderer_splat_count > 0 && renderer_splat_count != local_splat_count;
+    // This runs in every frame, while a separate render thread draws. The same values again change nothing; new ones have to
+    // wait until the frame before is drawn. Compared with what this node wrote last, not with what the renderer holds: a
+    // value that it refuses (max_splats on the HLOD route) would differ for ever, and the two threads would take turns.
+    const bool painterly_shared = _is_renderer_shared_with_other_content(owner);
+    const uint64_t settings = _settings_key(renderer_shared, painterly_shared);
+    if (settings != settings_written) {
+        GaussianSplatSceneDirector::rest_render_thread();
+        owner.renderer->invalidate_cached_render(); // Again: a frame that ended after the setter's call has filled the cache.
+        settings_written = settings;
+    }
     if (renderer_shared) {
         WARN_PRINT_ONCE("[GaussianSplatNode3D] max_splat_count is renderer-wide and was ignored on a non-owner peer of a shared GaussianSplatRenderer. The first node to claim the renderer owns max_splat_count for the renderer's lifetime.");
     } else {
@@ -2096,7 +2133,6 @@ void GaussianSplatNodeRendererHelper::apply_renderer_settings() {
     // recording the user's choice while shared (the node still reports
     // is_painterly_enabled() == true), and the peer-set convergence hook
     // re-applies it when the node is alone again.
-    const bool painterly_shared = _is_renderer_shared_with_other_content(owner);
     owner.renderer->set_painterly_enabled(painterly_shared ? false : owner.enable_painterly);
     if (!painterly_shared) {
         owner.renderer->set_painterly_edge_threshold(owner.edge_threshold);

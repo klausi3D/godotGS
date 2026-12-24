@@ -2947,9 +2947,14 @@ class BaselineQaJobScopeTests(unittest.TestCase):
         self.assertIs(job["strategy"]["fail-fast"], False)
         matrix = job["strategy"]["matrix"]
         self.assertEqual(set(matrix), {"lane_set"})
+        self.assertEqual(len(matrix["lane_set"]), len(set(matrix["lane_set"])))
+        self.assertEqual(set(matrix["lane_set"]), set(self.runner.LANE_SETS) - {"all"})
         runs = [(name, [], strict) for name, _inc, _exc, strict in self.runner.MODULE_TEST_FILTERS]
         selected = [run for lane_set in matrix["lane_set"] for run in self.runner._select_lane_set(runs, lane_set)]
+        # sorted lists, not sets: a lane that ran twice or in no job would differ.
         self.assertEqual(sorted(selected), sorted(runs))
+        for lane_set, lane in self.runner.SINGLE_LANE_SETS.items():
+            self.assertEqual([run[0] for run in self.runner._select_lane_set(runs, lane_set)], [lane])
         steps = [s for s in job["steps"] if "run_module_tests.py" in str(s.get("run", ""))]
         self.assertEqual(len(steps), 1)
         self.assertIn('--lane-set "$LANE_SET"', steps[0]["run"])
@@ -2958,12 +2963,27 @@ class BaselineQaJobScopeTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", steps[0])
         self.assertNotIn("continue-on-error", job)
 
-    def test_a_vanished_bake_lane_is_an_error_not_an_empty_job(self):
+    def test_a_vanished_slow_lane_is_an_error_not_an_empty_job(self):
         runs = [(name, [], strict) for name, _inc, _exc, strict in self.runner.MODULE_TEST_FILTERS]
-        without = [run for run in runs if run[0] != self.runner.BAKE_LANES[0]]
-        for lane_set in ("bakes", "rest"):
-            with self.subTest(lane_set=lane_set), self.assertRaises(ValueError):
-                self.runner._select_lane_set(without, lane_set)
+        for lane in self.runner.SINGLE_LANE_SETS.values():
+            without = [run for run in runs if run[0] != lane]
+            for lane_set in set(self.runner.LANE_SETS) - {"all"}:
+                with self.subTest(lane=lane, lane_set=lane_set), self.assertRaises(ValueError):
+                    self.runner._select_lane_set(without, lane_set)
+
+    def test_only_the_rest_job_skips_nothing_but_slow_lanes(self):
+        """A step limited to one lane set must run in `rest`, or no job runs it."""
+        for step in self.jobs["cpu-tests"]["steps"]:
+            condition = str(step.get("if", ""))
+            if "matrix." in condition:
+                with self.subTest(step=step["name"]):
+                    self.assertIn("matrix.lane_set == 'rest'", condition)
+        checkout = self.jobs["cpu-tests"]["steps"][0]["with"]["fetch-depth"]
+        self.assertEqual(
+            checkout,
+            "${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '1' || '0' }}",
+            "the nightly guard phase compares with the history",
+        )
 
     def _decide(self, event, files, *, api_error=False, draft=False, payload_draft=None,
                 action="synchronize", pr_error=False):

@@ -1,9 +1,11 @@
 extern "C" int test_hlod_world_instances_cpp_force_link() { return 0; }
 #include "test_macros.h"
+#include "gs_test_threaded_rendering_server.h"
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gs_project_settings.h"
+#include "../nodes/sphere_effector_3d.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/hlod_world_instances.h"
 #include "../renderer/hlod_objects_only.h"
@@ -18,6 +20,7 @@ extern "C" int test_hlod_world_instances_cpp_force_link() { return 0; }
 #include "scene/main/window.h"
 #include "scene/resources/3d/world_3d.h"
 
+#include <atomic>
 #include <cmath>
 #include <cstring>
 
@@ -1827,6 +1830,303 @@ TEST_CASE("[GaussianSplatting][HLOD] objects-only capacities: the world floor ap
 	// A world keeps its PR1b arithmetic exactly.
 	region.row_splats = 900;
 	CHECK(relative_capacity(400u, 1000, cap, region) == relative_capacity(400u, 1000, cap, region, true));
+}
+
+// #1811: what the render thread draws from is the scene at its frame_pre_draw. The scripts of the next frame change the scene
+// while it draws; nothing of that may show before the next publication, whatever kind of change it is. And a publication
+// copies what changed, not everything.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] the drawn state stands still until it is published again, and a publication copies only what changed (#1811)") {
+	DirectorScene scene;
+	GS_NEED(scene.init());
+	const Ref<GaussianSplatAsset> asset = blob_asset(7);
+	LocalVector<Ref<GSRegionOverrideState>> regions;
+	HashMap<uint64_t, Ref<GSRegionOverrideState>> regions_of;
+	const auto place = [](float p_x) {
+		Transform3D t;
+		t.origin = Vector3(p_x, 0.0f, -4.0f);
+		return t;
+	};
+	const auto add = [&](float p_x) {
+		Node3D *node = scene.add_node();
+		scene.director->register_instance(node->get_instance_id(), asset, place(p_x), 1.0f, 0.0f, 0u, false, 1.0f,
+				GaussianSplatSceneDirector::INSTANCE_WIND_INHERIT, Vector3(), 1.0f, /*visible=*/true);
+		Ref<GSRegionOverrideState> state;
+		state.instantiate();
+		scene.director->update_region_overrides(node->get_instance_id(), state);
+		regions.push_back(state);
+		regions_of[uint64_t(node->get_instance_id())] = state;
+		return node->get_instance_id();
+	};
+	LocalVector<ObjectID> ids;
+	for (int i = 0; i < 20; ++i) { ids.push_back(add(float(i))); }
+	CHECK_MESSAGE(scene.director->test_changes_noted(scene.scenario) == 0u, "without a drawn state nobody empties the list of changes");
+	Node3D *root = scene.add_node(); // Of the effector's scope, and not an object.
+	Node3D *effector = scene.add_node(); // The director takes an effector only from the tree.
+	const auto effect = [&](float p_x) {
+		scene.director->register_sphere_effector(effector->get_instance_id(), place(p_x), 2.0f, 1.0f, 2.0f, 2.0f, true, true, false, 1.0f, 0.0f, 1u,
+				GaussianSplatSceneDirector::SPHERE_EFFECTOR_SCOPE_SUBTREE, root->get_instance_id());
+	};
+	effect(1.0f);
+	Ref<ColorGradingResource> grading;
+	grading.instantiate();
+	grading->set_enabled(true);
+	grading->set_exposure(1.0f);
+	scene.director->update_instance_color_grading(ids[2], grading);
+
+	struct State {
+		LocalVector<InstanceDataGPU> rows;
+		LocalVector<InstanceGradingGPU> grading;
+		LocalVector<uint64_t> keys;
+		LocalVector<GaussianSplatSceneDirector::SphereEffectorSelection> effectors;
+		LocalVector<RegionOverrideGPU> regions;
+		uint64_t copied = 0;
+		bool operator==(const State &p_other) const {
+			const auto same = [](const auto &a, const auto &b) { return a.size() == b.size() && (a.is_empty() || memcmp(a.ptr(), b.ptr(), a.size() * sizeof(a[0])) == 0); };
+			bool same_effectors = effectors.size() == p_other.effectors.size();
+			for (uint32_t i = 0; same_effectors && i < effectors.size(); ++i) { same_effectors = effectors[i].transform == p_other.effectors[i].transform; }
+			return same(rows, p_other.rows) && same(grading, p_other.grading) && same(keys, p_other.keys) && same(regions, p_other.regions) && same_effectors;
+		}
+	};
+	const auto drawn = [&]() {
+		State state;
+		state.copied = scene.director->test_build_drawn_rows(scene.scenario, state.rows, state.grading, state.keys, state.effectors, state.regions);
+		return state;
+	};
+	scene.director->test_publish_drawn_world(scene.scenario);
+	State before = drawn();
+	if (before.rows.size() != 21 || before.effectors.size() != 1 || before.regions.size() != 20) {
+		FAIL("premise: ", before.rows.size(), " rows, ", before.effectors.size(), " effectors, ", before.regions.size(), " regions");
+		scene.director->unregister_sphere_effector(effector->get_instance_id());
+		return;
+	}
+	scene.director->test_publish_drawn_world(scene.scenario);
+	CHECK_MESSAGE(drawn().copied == before.copied, "a scene at rest was copied");
+
+	const auto changes = [&](const char *p_what, uint64_t p_most, const auto &p_change) {
+		p_change();
+		CHECK_MESSAGE(drawn() == before, p_what, ": the frame that is drawn changed");
+		scene.director->test_publish_drawn_world(scene.scenario);
+		const State after = drawn();
+		CHECK_MESSAGE(!(after == before), p_what, ": the next frame does not show it");
+		CHECK_MESSAGE(after.copied - before.copied <= p_most, p_what, ": ", after.copied - before.copied, " objects copied");
+		before = after;
+	};
+	changes("a move", 1, [&]() { scene.director->update_instance_transform(ids[3], place(50.0f)); });
+	changes("a colour", 1, [&]() {
+		grading->set_exposure(2.0f); // The same resource with another value.
+		scene.director->update_instance_color_grading(ids[2], grading, true);
+	});
+	changes("a hidden region", 0, [&]() { regions[4]->set_hidden(true); });
+	changes("an effector", 0, [&]() { effect(2.0f); });
+	changes("the end of the effector's scope", 0, [&]() {
+		scene.nodes.erase(root);
+		scene.root->remove_child(root);
+		memdelete(root);
+	});
+	const Ref<GaussianSplatAsset> other = blob_asset(5);
+	changes("another asset", 1, [&]() { scene.director->register_instance(ids[6], other, place(6.0f), 1.0f, 0.0f, 0u); });
+	CHECK(scene.director->test_get_drawn_asset(scene.scenario, uint64_t(other->get_instance_id())).is_valid());
+	// The world itself: not in the rows compared above.
+	using Submission = GaussianSplatSceneDirector::WorldSubmission;
+	Submission world;
+	const ObjectID owner = scene.owner->get_instance_id();
+	scene.director->update_world_submission_transform(owner, place(9.0f));
+	scene.director->set_world_submission_casts_shadow(owner, false);
+	CHECK(scene.director->test_get_drawn_world(scene.scenario, &world));
+	CHECK(world.transform == Transform3D());
+	CHECK(world.casts_shadow);
+	scene.director->test_publish_drawn_world(scene.scenario);
+	CHECK(scene.director->test_get_drawn_world(scene.scenario, &world));
+	CHECK(world.transform == place(9.0f));
+	CHECK_FALSE(world.casts_shadow);
+	changes("a hidden object", 21, [&]() {
+		scene.director->update_instance_params(ids[8], 1.0f, 0.0f, 0u, false, 1.0f, GaussianSplatSceneDirector::INSTANCE_WIND_INHERIT, Vector3(), 1.0f, /*visible=*/false);
+	});
+	changes("a new object", 21, [&]() { ids.push_back(add(30.0f)); }); // The sort tags of all objects change with their number.
+	changes("an object less", 21, [&]() { scene.director->unregister_instance(ids[0]); });
+
+	scene.director->unregister_sphere_effector(effector->get_instance_id());
+	// Moved, removed and added in any order: the drawn state is the scene's in the end.
+	uint32_t seed = 7;
+	for (int round = 0; round < 40; ++round) {
+		for (int i = 0; i < 6; ++i) {
+			seed = seed * 1664525u + 1013904223u;
+			const uint32_t pick = 1u + (seed >> 8) % (ids.size() - 1u);
+			if ((seed >> 28) < 3 && ids.size() > 8) {
+				scene.director->unregister_instance(ids[pick]);
+				ids.remove_at_unordered(pick);
+			} else if ((seed >> 28) < 6) {
+				ids.push_back(add(float(round)));
+			} else {
+				scene.director->update_instance_transform(ids[pick], place(float(seed % 97u)));
+				Ref<ColorGradingResource> own;
+				own.instantiate();
+				own->set_enabled(true);
+				own->set_exposure(float(seed % 13u) * 0.1f);
+				scene.director->update_instance_color_grading(ids[pick], own);
+				regions_of[uint64_t(ids[pick])]->whole_asset()->set_tint(Color(float(seed % 11u) * 0.1f, 0.2f, 0.3f));
+				regions_of[uint64_t(ids[pick])]->whole_asset()->set_tint_strength(0.5f);
+			}
+		}
+		scene.director->test_publish_drawn_world(scene.scenario);
+		Rows live;
+		LocalVector<uint64_t> live_keys;
+		scene.director->test_build_hlod_instance_rows_for_scenario(scene.scenario, live.instances, live.grading, live.asset_ids, live_keys, true);
+		const State state = drawn();
+		const bool same = live.instances.size() == state.rows.size() && memcmp(live.instances.ptr(), state.rows.ptr(), state.rows.size() * sizeof(InstanceDataGPU)) == 0 &&
+				memcmp(live_keys.ptr(), state.keys.ptr(), live_keys.size() * sizeof(uint64_t)) == 0;
+		const bool same_colours = live.grading.size() == state.grading.size() &&
+				memcmp(live.grading.ptr(), state.grading.ptr(), state.grading.size() * sizeof(InstanceGradingGPU)) == 0;
+		CHECK_MESSAGE(same_colours, "round ", round, ": the colours belong to other objects");
+		LocalVector<RegionOverrideGPU> live_regions;
+		scene.director->test_collect_live_regions(scene.scenario, live_regions);
+		const bool same_regions = live_regions.size() == state.regions.size() && !live_regions.is_empty() &&
+				memcmp(live_regions.ptr(), state.regions.ptr(), live_regions.size() * sizeof(RegionOverrideGPU)) == 0;
+		CHECK_MESSAGE(same_regions, "round ", round, ": the regions belong to other objects");
+		CHECK_MESSAGE(same, "round ", round, ": ", live.instances.size(), " rows in the scene, ", state.rows.size(), " drawn");
+		if (!same) { break; }
+	}
+}
+
+// The last splat node goes and another one comes between two frames: a new world for the same scenario, and its renderer can
+// have the address of the old one. The old drawn state must not pass for the new world's.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a new world does not take over the drawn state of the one before it (#1811)") {
+	DirectorScene scene;
+	GS_NEED(scene.init());
+	const auto place = [](float p_x) { return Transform3D(Basis(), Vector3(p_x, 0.0f, -4.0f)); };
+	const Ref<GaussianSplatAsset> asset = blob_asset(3), other = blob_asset(4);
+	for (int i = 0; i < 3; ++i) { scene.director->register_instance(scene.add_node()->get_instance_id(), asset, place(float(i)), 1.0f, 0.0f, 0u); }
+	scene.director->test_publish_drawn_world(scene.scenario);
+	scene.director->teardown_world_for_scenario(scene.scenario);
+	const ObjectID id = scene.add_node()->get_instance_id();
+	scene.director->register_instance(id, other, place(7.0f), 1.0f, 0.0f, 0u);
+	const auto drawn_x = [&]() {
+		LocalVector<InstanceDataGPU> rows;
+		LocalVector<InstanceGradingGPU> grading;
+		LocalVector<uint64_t> keys;
+		LocalVector<GaussianSplatSceneDirector::SphereEffectorSelection> effectors;
+		LocalVector<RegionOverrideGPU> regions;
+		scene.director->test_publish_drawn_world(scene.scenario);
+		scene.director->test_build_drawn_rows(scene.scenario, rows, grading, keys, effectors, regions);
+		return rows.size() == 2 && keys[1] == uint64_t(id) ? rows[1].translation_scale[0] : -1.0f;
+	};
+	CHECK(drawn_x() == 7.0f);
+	CHECK(scene.director->test_get_drawn_asset(scene.scenario, uint64_t(other->get_instance_id())).is_valid());
+	scene.director->update_instance_transform(id, place(8.0f));
+	CHECK(drawn_x() == 8.0f); // And its changes are noted from now on.
+}
+
+// Spawning and despawning for hours, with the default thread model or in a window that draws nothing.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] the list of changes for the drawn state does not grow without a frame (#1811)") {
+	for (const bool with_drawn_state : { false, true }) {
+		DirectorScene scene;
+		GS_NEED(scene.init());
+		const Ref<GaussianSplatAsset> asset = blob_asset(3);
+		for (int i = 0; i < 4; ++i) { scene.director->register_instance(scene.add_node()->get_instance_id(), asset, Transform3D(), 1.0f, 0.0f, 0u); }
+		if (with_drawn_state) { scene.director->test_publish_drawn_world(scene.scenario); }
+		Node3D *guest = scene.add_node();
+		uint32_t most = 0;
+		for (int i = 0; i < 2000; ++i) {
+			scene.director->register_instance(guest->get_instance_id(), asset, Transform3D(), 1.0f, 0.0f, 0u);
+			scene.director->unregister_instance(guest->get_instance_id());
+			most = MAX(most, scene.director->test_changes_noted(scene.scenario));
+		}
+		CHECK_MESSAGE(most <= (with_drawn_state ? 100u : 0u), most, " changes noted, drawn state: ", with_drawn_state);
+	}
+}
+
+// The next two run on a RenderingServer with a thread of its own, as a game does with the separate thread model.
+struct DrawReceiver : public Object {
+	uint32_t calls = 0;
+	bool rests = false;
+	void connect_once() { RenderingServer::get_singleton()->connect(SNAME("frame_pre_draw"), callable_mp(this, &DrawReceiver::on_pre_draw), CONNECT_ONE_SHOT); }
+	void on_pre_draw() { // `while true: await RenderingServer.frame_pre_draw`
+		++calls;
+		connect_once();
+		if (rests) { GaussianSplatSceneDirector::rest_render_thread(); }
+	}
+};
+static bool publication_is_last(const GaussianSplatSceneDirector *p_director) {
+	List<Object::Connection> receivers;
+	RenderingServer::get_singleton()->get_signal_connection_list(SNAME("frame_pre_draw"), &receivers);
+	return !receivers.is_empty() && receivers.back()->get().callable.get_object() == p_director;
+}
+struct OwnDirector {
+	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+	bool owns = director == nullptr;
+	OwnDirector() {
+		if (owns) { director = memnew(GaussianSplatSceneDirector); }
+		GaussianSplatSceneDirector::keep_publication_last(); // The director may be older than this server.
+	}
+	~OwnDirector() {
+		if (owns) { memdelete(director); }
+	}
+};
+static void be_busy_at(uint64_t p_done) {
+	OS::get_singleton()->delay_usec(60000);
+	reinterpret_cast<std::atomic<bool> *>(p_done)->store(true);
+}
+static void render_thread_is_busy(std::atomic<bool> &r_done) {
+	r_done = false;
+	RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&be_busy_at).bind(uint64_t(&r_done)));
+}
+
+TEST_CASE("[GaussianSplatting][RenderThread] a wait for the render thread is a wait, also after a late receiver of frame_pre_draw has waited (#1811)") {
+	TestGaussianSplatting::GsTestThreadedRenderingServer server;
+	if (!server.is_valid()) { FAIL("no threaded RenderingServer: ", server.get_failure()); return; }
+	OwnDirector own;
+	DrawReceiver late;
+	late.rests = true;
+	late.connect_once(); // After the publication: its wait comes when the frame is about to be queued.
+	std::atomic<bool> done{ false };
+	render_thread_is_busy(done);
+	GaussianSplatSceneDirector::rest_render_thread();
+	CHECK_MESSAGE(done.load(), "before any frame");
+	for (int frame = 0; frame < 3; ++frame) {
+		// The publication waits itself: force_draw() comes without the main loop's sync().
+		render_thread_is_busy(done);
+		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+		CHECK_MESSAGE(done.load(), "the publication, frame ", frame);
+		render_thread_is_busy(done); // The frame that draw() queues now.
+		GaussianSplatSceneDirector::rest_render_thread();
+		CHECK_MESSAGE(done.load(), "while the frame is drawn, frame ", frame);
+	}
+	CHECK(late.calls == 3u);
+	RenderingServer::get_singleton()->sync();
+}
+
+TEST_CASE("[GaussianSplatting][RenderThread] a receiver that connects again during every emission does not stay behind the publication (#1811)") {
+	TestGaussianSplatting::GsTestThreadedRenderingServer server;
+	if (!server.is_valid()) { FAIL("no threaded RenderingServer: ", server.get_failure()); return; }
+	OwnDirector own;
+	DrawReceiver loop;
+	loop.connect_once();
+	CHECK_FALSE(publication_is_last(own.director)); // The first time it is late.
+	for (int frame = 0; frame < 4; ++frame) {
+		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+		GaussianSplatSceneDirector::on_scene_processed(); // As at the end of SceneTree::process().
+		CHECK_MESSAGE(publication_is_last(own.director), "before frame ", frame + 1);
+	}
+	CHECK(loop.calls == 4u);
+}
+
+// Receivers of a signal are called in the order in which they connected, and nodes write their poses in frame_pre_draw.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] the drawn state is published after a node that connected later has written (#1811)") {
+	DirectorScene scene;
+	GS_NEED(scene.init());
+	RenderingServer *rs = RenderingServer::get_singleton();
+	GS_NEED(rs != nullptr);
+	SphereEffector3D *effector = memnew(SphereEffector3D);
+	scene.root->add_child(effector);
+	List<Object::Connection> receivers;
+	rs->get_signal_connection_list(SNAME("frame_pre_draw"), &receivers);
+	const Object *last = receivers.is_empty() ? nullptr : receivers.back()->get().callable.get_object();
+	bool connected = false;
+	for (const Object::Connection &receiver : receivers) { connected = connected || receiver.callable.get_object() == effector; }
+	scene.root->remove_child(effector);
+	memdelete(effector);
+	CHECK(connected);
+	CHECK(last == scene.director);
 }
 
 // G1-3: the director's P0-absent rows. Row 0 is an empty identity row (asset 0, key 0, no wind, no effectors) with or

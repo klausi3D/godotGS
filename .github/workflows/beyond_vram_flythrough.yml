@@ -2,7 +2,7 @@ name: Beyond-VRAM Fly-through
 
 # BV-06b of docs/architecture/adr-beyond-vram-worlds.md (sections 9.1, 9.2 and
 # D-14): the full beyond-VRAM fly-through workflow, grown from BV-06a's minimal
-# dispatch probe. A weekly scheduled run at night (Saturday 22:00 UTC, after the
+# dispatch probe. A weekly scheduled run of the HLOD route at night (Saturday 22:00 UTC, after the
 # day and before the nightly lanes at 00:15/00:30 UTC), a dispatch with an
 # optional world-cache prime, a persistent world cache on the RTX 3080 runner
 # (section 9.2) with quarantine on a V2 digest mismatch, the D-14 cold-cache
@@ -57,7 +57,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "flythrough (the lane), flythrough_hlod (Tier A physical run, not acceptance), auto_tree (prime HLOD), real_scan (identity/codec), shared_layers_t0 (paired synthetic diagnostic), or watchdog"
+        description: "flythrough (the lane), flythrough_hlod (Tier A on the HLOD route), auto_tree (prime HLOD), real_scan (identity/codec), shared_layers_t0 (paired synthetic diagnostic), or watchdog"
         required: false
         default: "flythrough"
         type: choice
@@ -128,7 +128,7 @@ on:
         default: false
         type: boolean
 
-run-name: ${{ (github.event.schedule == '0 6 * * 1' || inputs.mode == 'watchdog') && 'Beyond-VRAM liveness watchdog' || inputs.mode == 'flythrough_hlod' && 'Beyond-VRAM HLOD Tier A physical run' || inputs.mode == 'auto_tree' && 'Beyond-VRAM auto tree A-v4_gsq_auto' || inputs.mode == 'real_scan' && 'D2 real-scan identity and codec probe' || inputs.mode == 'shared_layers_t0' && format('D3-6 paired T0 diagnostic ({0}{1})', inputs.shared_layers_variant == 'pressure' && 'pressure, ' || '', inputs.shared_layers_control || 'none') || format('Beyond-VRAM fly-through {0} {1}', inputs.tier || 'A', inputs.encoding || 'plain_v3_gsq') }}
+run-name: ${{ (github.event.schedule == '0 6 * * 1' || inputs.mode == 'watchdog') && 'Beyond-VRAM liveness watchdog' || (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') && 'Beyond-VRAM HLOD Tier A physical run' || inputs.mode == 'auto_tree' && 'Beyond-VRAM auto tree A-v4_gsq_auto' || inputs.mode == 'real_scan' && 'D2 real-scan identity and codec probe' || inputs.mode == 'shared_layers_t0' && format('D3-6 paired T0 diagnostic ({0}{1})', inputs.shared_layers_variant == 'pressure' && 'pressure, ' || '', inputs.shared_layers_control || 'none') || format('Beyond-VRAM fly-through {0} {1}', inputs.tier || 'A', inputs.encoding || 'plain_v3_gsq') }}
 
 permissions:
   contents: read
@@ -235,8 +235,9 @@ jobs:
       # arguments with no spaces inside any one of them.
       - name: Build optimized Godot editor with tests
         run: |
+          tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
           # shellcheck disable=SC2086
-          python -m SCons $BVW_SCONS_ARGS
+          python -m SCons $BVW_SCONS_ARGS cppdefines="GS_THIRDPARTY_TREE=$tree"
 
       # Only the optimized name: a dev_build binary would be godot.*.dev.x86_64
       # and is not what this lane measures.
@@ -258,6 +259,7 @@ jobs:
 
       - name: Upload binary for the GPU job
         uses: actions/upload-artifact@v4
+        timeout-minutes: 10
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build/
@@ -335,6 +337,7 @@ jobs:
 
       - name: Download candidate binary built for this commit
         uses: actions/download-artifact@v4
+        timeout-minutes: 5
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build
@@ -376,6 +379,7 @@ jobs:
       - name: Upload synthetic diagnostic reports and screenshots only
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: shared-layers-t0-${{ inputs.shared_layers_variant == 'pressure' && 'pressure-' || '' }}${{ inputs.shared_layers_control || 'none' }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -458,6 +462,7 @@ jobs:
 
       - name: Download binary built for this commit
         uses: actions/download-artifact@v4
+        timeout-minutes: 5
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build
@@ -494,6 +499,7 @@ jobs:
       - name: Upload prime outputs
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: beyond-vram-prime-${{ inputs.tier }}-${{ inputs.encoding || 'plain_v3_gsq' }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/bvw-prime-out/
@@ -568,6 +574,7 @@ jobs:
 
       - name: Download binary built for this commit
         uses: actions/download-artifact@v4
+        timeout-minutes: 5
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build
@@ -620,6 +627,7 @@ jobs:
       - name: Upload auto-tree reports only
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: beyond-vram-auto-tree-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -633,8 +641,9 @@ jobs:
         if: always()
         run: python3 tests/ci/runner_disk_hygiene.py finish
 
-  # ADR section 9.1 job 2. Runs on the schedule and on every lane dispatch, after
-  # the prime when one was requested. Pinned to the RTX 3080 runner (`rtx3080`):
+  # ADR section 9.1 job 2. The schedule flies the HLOD route on the cached V4 tree of Tier A;
+  # a dispatch with mode flythrough still flies the chunk route until that route is removed
+  # (one-route PR-13). Runs after the prime when one was requested. Pinned to the RTX 3080 runner (`rtx3080`):
   # the world cache it reads lives on that runner's disk.
   flythrough:
     name: Beyond-VRAM fly-through (report-only)
@@ -737,6 +746,7 @@ jobs:
       - name: Download binary built for this commit
         if: ${{ !cancelled() && steps.disk_preflight.outcome == 'success' }}
         uses: actions/download-artifact@v4
+        timeout-minutes: 5
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build
@@ -784,16 +794,16 @@ jobs:
       # fdatasync + POSIX_FADV_DONTNEED on every world file.
       - name: World cache check (verify, quarantine, fadvise)
         id: cache_check
-        if: ${{ !cancelled() && steps.disk_preflight.outcome == 'success' && inputs.mode != 'flythrough_hlod' }}
+        if: ${{ !cancelled() && steps.disk_preflight.outcome == 'success' && inputs.mode != 'flythrough_hlod' && github.event_name != 'schedule' }}
         timeout-minutes: 30
         run: |
           python3 tests/runtime/flythrough/dispatch_lane.py cache-check --tier "$BVW_TIER" --encoding "$BVW_ENCODING" --cache-root "$BVW_CACHE_ROOT" --out "$BVW_OUT"
 
-      # BV-07 probe lane on the cached worlds. D-14 item 2 first: mincore above
+      # BV-07 probe lane on the cached worlds (chunk route, dispatch only). D-14 item 2 first: mincore above
       # 1 % is INVALID cache_warm and the probe does not start. The probe's exit
       # code (0 OK, 1 FAIL, 2 INVALID, 3 NOT_RUN) is passed on.
       - name: Probe (BV-07 probe lane, cold)
-        if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.cache_check.outcome == 'success' && inputs.mode != 'flythrough_hlod' && !inputs.controls_only }}
+        if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.cache_check.outcome == 'success' && inputs.mode != 'flythrough_hlod' && github.event_name != 'schedule' && !inputs.controls_only }}
         timeout-minutes: 105
         run: |
           python3 tests/runtime/flythrough/dispatch_lane.py probe --tier "$BVW_TIER" --godot-binary "${{ steps.godot_bin.outputs.path }}" --world-root "$BVW_WORLD_ROOT" --cache-worlds "$BVW_OUT/cache_worlds.json" --out "$BVW_OUT"
@@ -801,22 +811,30 @@ jobs:
       # Read-only admission. No priming, generation, codec probe or cache maintenance.
       - name: HLOD tree admission (verify both keys, publish this attempt)
         id: hlod_cache_check
-        if: ${{ !cancelled() && steps.disk_preflight.outcome == 'success' && inputs.mode == 'flythrough_hlod' }}
+        if: ${{ !cancelled() && steps.disk_preflight.outcome == 'success' && (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') }}
         timeout-minutes: 30
         run: |
           python3 tests/runtime/flythrough/dispatch_lane.py cache-check --tier A --auto-tree --publish-hlod-worlds --admission-id "${{ github.run_id }}:${{ github.run_attempt }}" --cache-root "$BVW_CACHE_ROOT" --out "$BVW_OUT"
 
-      - name: HLOD probe (Tier A physical run, not acceptance)
-        if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.hlod_cache_check.outcome == 'success' && inputs.mode == 'flythrough_hlod' }}
+      - name: HLOD probe (Tier A)
+        if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.hlod_cache_check.outcome == 'success' && (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') }}
         timeout-minutes: 105
         run: |
           python3 tests/runtime/flythrough/dispatch_lane.py probe --tier A --arm hlod --admission-id "${{ github.run_id }}:${{ github.run_attempt }}" --godot-binary "${{ steps.godot_bin.outputs.path }}" --world-root "$BVW_WORLD_ROOT" --cache-worlds "$BVW_OUT/cache_worlds.json" --out "$BVW_OUT"
+
+      # The route draws nothing, detail stays missing, nothing is evicted: each must turn its entry red
+      # (flythrough_controls.HLOD_CONTROLS), or the lane is INVALID. After the cold probe, one repetition each.
+      - name: HLOD controls (after the cold probe)
+        if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.hlod_cache_check.outcome == 'success' && (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') }}
+        timeout-minutes: 60
+        run: |
+          python3 tests/runtime/flythrough/dispatch_lane.py controls --admission-id "${{ github.run_id }}:${{ github.run_attempt }}" --godot-binary "${{ steps.godot_bin.outputs.path }}" --cache-worlds "$BVW_OUT/cache_worlds.json" --out "$BVW_OUT"
 
       # BV-13a: the ADR 8.5 forcing controls on the cached T0, each asserting its
       # (gate, verdict, reason) tuple; a differing tuple makes the lane INVALID.
       # After the cold probe, because a control warms T0's pages (D-14 item 2).
       - name: Controls (ADR 8.5, after the cold probe)
-        if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.cache_check.outcome == 'success' && inputs.mode != 'flythrough_hlod' }}
+        if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.cache_check.outcome == 'success' && inputs.mode != 'flythrough_hlod' && github.event_name != 'schedule' }}
         timeout-minutes: 40
         run: |
           python3 tests/runtime/flythrough/dispatch_lane.py controls --godot-binary "${{ steps.godot_bin.outputs.path }}" --cache-worlds "$BVW_OUT/cache_worlds.json" --out "$BVW_OUT"
@@ -834,12 +852,12 @@ jobs:
       # the two (job_verdict), so a gate verdict that is not PASS fails the job.
       # The uploads below still run (if: always()).
       - name: Lane verdict (every step, MISSING when it wrote no record)
-        if: ${{ always() && inputs.mode != 'flythrough_hlod' }}
+        if: ${{ always() && inputs.mode != 'flythrough_hlod' && github.event_name != 'schedule' }}
         run: |
           python3 tests/runtime/flythrough/dispatch_lane.py summarize --out "$BVW_OUT" --tier "$BVW_TIER" --contention-outcome "${{ steps.postflight.outcome }}" --mode "${{ inputs.controls_only && 'controls_only' || 'full' }}"
 
-      - name: HLOD verdict (availability and measured failures)
-        if: ${{ always() && inputs.mode == 'flythrough_hlod' }}
+      - name: HLOD verdict (gate verdict of the HLOD arm)
+        if: ${{ always() && (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') }}
         run: |
           python3 tests/runtime/flythrough/dispatch_lane.py summarize --out "$BVW_OUT" --tier A --contention-outcome "${{ steps.postflight.outcome }}" --mode hlod
 
@@ -849,8 +867,9 @@ jobs:
       - name: Upload fly-through outputs
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
-          name: beyond-vram-flythrough-${{ inputs.tier || 'A' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: beyond-vram-flythrough-${{ env.BVW_TIER }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/bvw-out/
             !${{ runner.temp }}/bvw-out/**/screenshots/**
@@ -866,8 +885,9 @@ jobs:
       - name: Upload probe screenshots
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
-          name: beyond-vram-screenshots-${{ inputs.tier || 'A' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: beyond-vram-screenshots-${{ env.BVW_TIER }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/bvw-out/**/screenshots/
           if-no-files-found: warn
           retention-days: 30
@@ -877,6 +897,7 @@ jobs:
       - name: Upload lane verdict (read by the liveness watchdog)
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: bvw-verdict-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/bvw-out/verdict.json
@@ -950,6 +971,7 @@ jobs:
 
       - name: Download binary built for this commit
         uses: actions/download-artifact@v4
+        timeout-minutes: 5
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build
@@ -975,6 +997,7 @@ jobs:
       - name: Upload real-scan identity reports only
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: d2-real-scan-identity-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -1039,6 +1062,7 @@ jobs:
 
       - name: Download binary built for this commit
         uses: actions/download-artifact@v4
+        timeout-minutes: 5
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build
@@ -1076,6 +1100,7 @@ jobs:
       - name: Upload codec probe report
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: gsq-codec-probe-${{ github.run_id }}-${{ github.run_attempt }}
           path: |

@@ -364,6 +364,9 @@ lane are **R3** (gate machinery and workflow) and land as their own PR; this sec
     fork code never runs on the persistent self-hosted runner (`docs/governance/review-policy.md:59-66`,
     the same guard as `.github/workflows/release_ci_runtime.yml:43`). A fork PR is validated only
     after a maintainer moves it to a same-repository branch.
+    Since 2026-12-23 a second job with the same guard compiles the editor on a runner without the
+    `gpu` label and hands it over pinned to commit, run id and SHA-256. The execution job compiles
+    nothing. The status job needs both and passes only if both succeeded.
   - **The required status job** runs on a hosted runner. It `needs:` the execution job and has
     the job-level condition **`if: ${{ always() }}`** and no other. A job with `needs:` is skipped
     when its dependency is skipped or fails, unless its job-level condition overrides that, and a
@@ -675,7 +678,8 @@ program on the chunk route with a gate repair and one frozen reference run.
     - a **drawn-fraction / coverage** measure is added. It is report-only, like the other
       beyond-VRAM gates, until it is hardened.
 2. **Frozen chunk-route reference.** One Tier A run on the chunk route with the repaired gates;
-   its run id and gate values are recorded in the BV ADR. This replaces the full M2 program on the
+   its run id and gate values are recorded in the BV ADR ([§10, M3](adr-beyond-vram-worlds.md):
+   three runs, 2026-12-16). This replaces the full M2 program on the
    chunk route: BV-13b, BV-C6 and BV-14 are no longer done in full there, and only their
    route-neutral parts carry over (gates and the settle oracle; the GSQ codec work). After the
    run, only fixes the reference needs land on chunk-only code.
@@ -1519,9 +1523,9 @@ A superseded rule stays in force in the code until the PR that builds its replac
 | N7 | A world whose payload carries a `GaussianAnimationStateMachine` warns and is drawn without it. This holds only while animated **nodes** are proven on the route (14.6) |
 | N8 | `set_gaussian_data` is deprecated first and removed one release later at the earliest |
 | N9 | GC1 variant A moves to V4 before the opt-out goes, after A4 and A5 are triaged |
-| N10 | Each report-only flythrough threshold is enforced, kept as a report, or removed before the chunk route is unwired. **The choice per threshold is open** |
+| N10 | Each report-only flythrough threshold is enforced, kept as a report, or removed before the chunk route is unwired. Decided on 2026-12-24: all 17 are judged on the HLOD route and stay reports; two are weaker (`adr-beyond-vram-worlds.md`, "The entries on the HLOD route") |
 | N11 | A read throughput target in MB/s for reef and teleport. **The value is open** |
-| N12 | HLOD node load and evict telemetry replaces `open_world_proof` in the release gate |
+| N12 | HLOD node load and evict telemetry replaces `open_world_proof` in the release gate. Decided on 2026-12-24: the Tier A fly-through is the release proof for large worlds, and `streaming_corridor` and `city_flyover` claim no streaming |
 | N13 | `streaming_chunk_bake` stays as asset chunking and is renamed; no format change |
 | N14 | The floor is a bundle of its own (variant F), measured at a 1 GiB budget |
 | N15 | A frozen reference of the chunk route: at least three runs with spread, the shared-layers T0 arm included |
