@@ -119,9 +119,22 @@ world.set_meta("_skip_save_", true)
   `paged_v4_builder` is `out_of_core` or `in_memory`, with `paged_v4_in_memory_reason`.
 - **Values.** An uncompressed source keeps opacity, colour, spherical harmonics, region and wind of every splat exactly. A
   position may move by one rounding step, about a ten-millionth of the size of the splat's tree cell.
-  A GSQ source stays GSQ: region and wind are kept exactly, and the other values are rounded once more, within the same
-  step sizes that GSQ used before. The package is about as large as its source (`paged_v4_codec` in the import metadata
-  is `gsq` or `none`).
+  A GSQ source of up to about 2.8 million splats of SH degree 3 is stored exactly as well, because its package stays under
+  1 GiB. So is one of any size that was written with finer parameters than the GSQ default.
+- **Large GSQ sources lose some colour.** An exact package is 5 to 8 times as large as a GSQ one, so a larger GSQ source
+  stays GSQ and its values are rounded a second time. Region and wind stay exact. The importer prints one warning per world.
+  How much the colour of one splat changes, seen from its worst direction:
+
+    | Test data (70,000 splats, SH degree 3) | Median | 99th percentile | Maximum |
+    | --- | --- | --- | --- |
+    | Synthetic, even values | 0.04 of 255 | 0.1 | 0.1 |
+    | Synthetic, like a scan: surfaces with different detail, colour and gloss | 0.3 to 6 of 255 | 6 to 29 | 8 to 39 |
+
+    A real capture was not measured. To keep every value, build the package with `GaussianSplatHlodAutoTree.build()` and
+    the option `codec = "none"`, or import the world as **Streamable Copy**, which keeps the source bit for bit but draws
+    only while no splat object is visible.
+
+  `paged_v4_codec` in the import metadata is `gsq` or `none`, and `paged_v4_codec_reason` says why.
 - **Failed imports.** A full disk or a file that another program holds open makes the import fail. The error output has the
   cause and what to do. Until an import succeeds, **the world does not load**, also if it was imported before: Godot treats a
   failed import as invalid, and does not repeat it by itself. Remove the cause, select the file in the FileSystem dock, open
@@ -147,7 +160,7 @@ world.set_meta("_skip_save_", true)
 | 300,000 | uncompressed, if it were built out of core | out of core | 10.9 s | 107 MB | 189 MB |
 | 1,000,000 | uncompressed, spatial order | out of core | 30.3 s | 272 MB | 349 MB |
 | 1,000,000 | uncompressed, random order | out of core | 33.6 s | 312 MB | 618 MB |
-| 1,000,000 | GSQ, random order, 49 MB (package 58 MB) | out of core | 37 s | 312 MB | 350 MB |
+| 1,000,000 | GSQ, random order, 49 MB, packed as GSQ again (package 58 MB); a source of this size is stored exactly now | out of core | 37 s | 312 MB | 350 MB |
 
 ### Example: write a paged package with a script
 

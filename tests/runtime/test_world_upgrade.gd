@@ -6,8 +6,9 @@ extends SceneTree
 # imports every world again when the project is opened. Some sources cannot become a package. Such a world has to stay in the
 # project, load in its scenes and draw.
 #
-# The scenario writes worlds, starts this binary as an editor that imports them in the old format, gives their .import files
-# the content that version 7 wrote, opens the project with another editor start, and then draws every imported world here.
+# tests/fixtures/world_upgrade_v7/ holds a project that a version 7 editor made and imported, with its file cache and its file
+# times (capture_world_upgrade.py). The scenario unpacks it, opens it with this binary as an editor and then draws every
+# imported world here. No file has changed since the old import, so the new version alone must start the reimport.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const ThrowawayProject := preload("throwaway_project.gd")
@@ -16,8 +17,8 @@ const EDITOR_MARK := "[WORLD_UPGRADE]"
 const FORMAT_OPTION := "hlod/world_format"
 const AUTOMATIC := 2
 const VIEW := Vector2i(256, 256)
-const SPLATS := 1500
-const RADIUS := 0.5
+const FIXTURE := "../fixtures/world_upgrade_v7/project.tar.gz"
+const SPLATS := 300
 const WAIT_MSEC := 20_000
 # What the new version does with a world, the reason it has to name, and the colour the world draws in.
 const WORLDS := {
@@ -43,39 +44,20 @@ func _check(ok: bool, what: String) -> bool:
 	return ok
 
 
-func _write_world(name: String, color: int) -> bool:
-	var positions := PackedVector3Array()
-	var scales := PackedVector3Array()
-	var rotations: Array[Quaternion] = []
-	var opacities := PackedFloat32Array()
-	var sh := PackedFloat32Array()
-	for i in range(SPLATS):
-		var h := 1.0 - (2.0 * i + 1.0) / SPLATS
-		var a := i * PI * (3.0 - sqrt(5.0))
-		var q := sqrt(1.0 - h * h)
-		positions.append((Vector3(q * cos(a), h, q * sin(a)) * RADIUS * 256.0).round() / 256.0)
-		scales.append(Vector3.ONE * RADIUS * 0.08)
-		rotations.append(Quaternion())
-		opacities.append(0.98)
-		for channel in range(3):
-			sh.append(1.4 if channel == color else -1.4)
-	if name == "not_finite.gsplatworld":
-		scales[7] = Vector3(NAN, 0.01, 0.01)
-	var data := GaussianData.new()
-	data.resize(SPLATS)
-	data.set_positions(positions)
-	data.set_scales(scales)
-	data.set_rotations(rotations)
-	data.set_opacities(opacities)
-	data.set_spherical_harmonics(sh)
-	var world := GaussianSplatWorld.new()
-	world.gaussian_data = data
-	if name == "islands.gsplatworld":
-		var ids: Array[int] = []
-		ids.resize(SPLATS)
-		ids[7] = 1
-		world.metadata = {"gs_ply_semantics": {"fields": 4, "island_ids": ids}}
-	return world.save_to_file(_project.path_join(name)) == OK
+# tar restores the file times, which ZIPReader does not. Windows has its own tar; the one of Git takes C: for a host name.
+func _unpack(archive: String) -> bool:
+	var tar := OS.get_environment("SystemRoot").path_join("System32/tar.exe") if OS.get_name() == "Windows" else "tar"
+	var output := []
+	return _check(OS.execute(tar, ["-xzf", archive, "-C", _project], output, true) == 0, "the old project could not be unpacked: %s" % [output])
+
+
+# The times that the old editor recorded for a file and for its .import file.
+func _cached_times(name: String) -> Array:
+	for line in FileAccess.get_file_as_string(_project.path_join(".godot/editor/filesystem_cache10")).split("\n"):
+		if line.begins_with(name + "::"):
+			var fields := line.split("::")
+			return [int(fields[3]), int(fields[4])]
+	return []
 
 
 # One editor start on the project. Returns what the plugin saw, and puts everything the editor printed into r_text.
@@ -101,18 +83,6 @@ func _import_file(name: String) -> ConfigFile:
 
 func _imported_path(name: String) -> String:
 	return _project.path_join(str(_import_file(name).get_value("remap", "path", "")).trim_prefix("res://"))
-
-
-# What version 7 wrote: its number, its option with its default, and no version in the metadata.
-func _make_import_file_old(name: String) -> void:
-	var config := _import_file(name)
-	config.set_value("remap", "importer_version", 7)
-	var metadata: Dictionary = config.get_value("remap", "metadata", {})
-	metadata.erase("importer_format_version")
-	config.set_value("remap", "metadata", metadata)
-	config.erase_section_key("params", FORMAT_OPTION)
-	config.set_value("params", "hlod/output_format", 0)
-	config.save(_project.path_join(name + ".import"))
 
 
 func _add_view() -> void:
@@ -143,11 +113,12 @@ func _draws(name: String, color: int) -> void:
 	var limit := Time.get_ticks_msec() + WAIT_MSEC
 	var pixel := Color.BLACK
 	var steady := 0
-	while steady < 5 and Time.get_ticks_msec() < limit:
+	while steady < 5 and Time.get_ticks_msec() <= limit:
 		await GsRuntimeReport.frame_drawn()
 		pixel = get_root().get_texture().get_image().get_pixel(get_root().size.x / 2, get_root().size.y / 2)
 		steady = steady + 1 if pixel[color] > 0.3 and pixel[color] > 2.0 * maxf(pixel[(color + 1) % 3], pixel[(color + 2) % 3]) else 0
-	_check(steady == 5, "%s is not in the image after the upgrade (middle pixel %s)" % [name, pixel])
+	# The time of the last frame counts, too: five good frames that end after the limit are not in time.
+	_check(steady == 5 and Time.get_ticks_msec() <= limit, "%s is not in the image within %d ms after the upgrade (middle pixel %s, %d good frames)" % [name, WAIT_MSEC, pixel, steady])
 	node.queue_free()
 	for i in range(4):
 		await GsRuntimeReport.frame_drawn()
@@ -156,7 +127,8 @@ func _draws(name: String, color: int) -> void:
 func _run() -> void:
 	var template: String = get_script().resource_path.get_base_dir().path_join("world_upgrade_editor_project")
 	_project = OS.get_user_data_dir().path_join("world_upgrade_%d" % OS.get_process_id())
-	if _check(ThrowawayProject.copy(ProjectSettings.globalize_path(template), _project), "the editor project could not be copied"):
+	if _check(ThrowawayProject.copy(ProjectSettings.globalize_path(template), _project), "the editor project could not be copied") \
+			and _unpack(ProjectSettings.globalize_path(get_script().resource_path.get_base_dir().path_join(FIXTURE).simplify_path())):
 		await _upgrade()
 	ThrowawayProject.remove(_project)
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify({"failed": Array(_failures), "passed": _report.assertions})])
@@ -169,18 +141,18 @@ func _run() -> void:
 
 
 func _upgrade() -> void:
-	for name in WORLDS:
-		if not _check(_write_world(name, WORLDS[name]["color"]), "%s could not be written" % name):
-			return
 	var text := []
-	var before := _editor("old", text)
 	var old_files := {}
 	for name in WORLDS:
-		var fact: Dictionary = before.get(name, {})
-		if not _check(fact.get("in_scene", false) and fact["splats"] == SPLATS and not fact["paged"], "premise: %s is in the project in the old format (%s)" % [name, fact]):
-			return
+		var config := _import_file(name)
+		_check(config.get_value("remap", "importer_version", 0) == 7 and config.get_value("params", "hlod/output_format", -1) == 0, "premise: version 7 imported %s, with its default" % name)
+		_check(not config.has_section_key("params", FORMAT_OPTION), "premise: version 7 does not know %s" % FORMAT_OPTION)
+		var on_disk := [FileAccess.get_modified_time(_project.path_join(name)), FileAccess.get_modified_time(_project.path_join(name + ".import"))]
+		_check(_cached_times(name) == on_disk, "premise: %s has not changed since the old import (%s in the cache, %s on disk)" % [name, _cached_times(name), on_disk])
 		old_files[name] = FileAccess.get_file_as_bytes(_imported_path(name))
-		_make_import_file_old(name)
+		_check(not old_files[name].is_empty(), "premise: version 7 left an imported file for %s" % name)
+	if not _failures.is_empty():
+		return
 
 	var after := _editor("open", text)
 	var imported := {}

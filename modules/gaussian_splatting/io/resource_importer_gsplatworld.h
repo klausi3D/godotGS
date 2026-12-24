@@ -81,6 +81,10 @@ public:
 	// The payload size up to which an uncompressed source is built in memory, and above which imports that hold their source in
 	// memory run one at a time. 0 sends every source out of core, a negative value restores the constant.
 	static void set_in_memory_payload_bytes_for_test(int64_t p_bytes);
+	// The estimated size up to which a GSQ source gets an exact package: 0 packs every one as GSQ again, a negative value
+	// restores the constant.
+	static void set_lossless_gsq_bytes_for_test(int64_t p_bytes);
+	static int64_t get_lossless_gsq_bytes();
 #endif
 };
 

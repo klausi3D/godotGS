@@ -84,6 +84,12 @@ struct OutOfCoreOnly {
 	~OutOfCoreOnly() { ResourceImporterGSplatWorld::set_in_memory_payload_bytes_for_test(-1); }
 };
 
+// Packs GSQ sources of every size as GSQ again, as only large ones are.
+struct GsqStaysGsq {
+	GsqStaysGsq() { ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(0); }
+	~GsqStaysGsq() { ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(-1); }
+};
+
 inline Dictionary regions_only() {
 	Dictionary metadata;
 	metadata["regions"] = TestHlodRawV3AutoTree::region_metadata()["regions"];
@@ -91,7 +97,8 @@ inline Dictionary regions_only() {
 }
 
 // Writes the splats in file order in chunks of 4096, uncompressed or as GSQ v2 pages, without a resident world.
-inline bool write_plain(const Splats &p_splats, const String &p_path, bool p_gsq, const Dictionary &p_metadata, bool p_2d = false) {
+inline bool write_plain(const Splats &p_splats, const String &p_path, bool p_gsq, const Dictionary &p_metadata, bool p_2d = false,
+		const gs_world_writer::CodecParams &p_gsq_codec = gs_world_writer::gsq_v2_codec_params()) {
 	AABB bounds(p_splats.gaussians[0].position, Vector3());
 	for (const Gaussian &g : p_splats.gaussians) {
 		bounds.expand_to(g.position);
@@ -109,7 +116,7 @@ inline bool write_plain(const Splats &p_splats, const String &p_path, bool p_gsq
 	spec.write_chunk_table = true;
 	spec.metadata = p_metadata;
 	gs_world_writer::Writer writer;
-	Error error = writer.begin_plain(p_path, spec, p_gsq ? gs_world_writer::gsq_v2_codec_params() : gs_world_writer::CodecParams(),
+	Error error = writer.begin_plain(p_path, spec, p_gsq ? p_gsq_codec : gs_world_writer::CodecParams(),
 			gs_world_writer::SourceMode::REITERABLE, gs_world_writer::Limits::unbounded());
 	while (error == OK && writer.current_pass() != gs_world_writer::Writer::kNoPass) {
 		for (uint32_t first = 0; first < count && error == OK; first += 4096u) {
@@ -326,19 +333,36 @@ inline bool leaf_payloads(const String &p_path, LocalVector<Gaussian> &r_gaussia
 	return true;
 }
 
-// A GSQ source stays GSQ. The builder's uncompressed package of the same source, which holds the decoded source splats
+// A large GSQ source stays GSQ, unless it has finer parameters than the builder's: those are stored exactly at any size. The builder's uncompressed package of the same source, which holds the decoded source splats
 // (checked against the source here), has the same tree and leaf order, so the two compare splat by splat.
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import keeps a GSQ source GSQ, within one more rounding of its splats") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import keeps a large GSQ source GSQ, within one more rounding of its splats, and one with finer parameters exact") {
+	const GsqStaysGsq gsq_stays_gsq;
+	gs_world_writer::CodecParams codec = gs_world_writer::gsq_v2_codec_params(); // the source's
+	bool finer = true;
+	SUBCASE("default parameters") { finer = false; }
+	SUBCASE("coarser parameters") {
+		finer = false;
+		codec.sh_bits[0] = codec.sh_bits[1] = codec.sh_bits[2] = 4;
+		codec.opacity_bits = 8;
+		codec.pos_step_m = 0.001f;
+	}
+	SUBCASE("finer spherical harmonics") { codec.sh_bits[0] = codec.sh_bits[1] = codec.sh_bits[2] = 8; }
+	SUBCASE("finer spherical harmonics, only the last band") { codec.sh_bits[2] = 6; }
+	SUBCASE("finer positions") { codec.pos_step_m = 0.00001f; }
 	Dir dir;
 	IMPORT_NEED(dir.make());
-	IMPORT_NEED(write_plain(make_splats(70000, false), dir.input, true, regions_only()));
+	IMPORT_NEED(write_plain(make_splats(70000, false), dir.input, true, regions_only(), false, codec));
 	const String output = dir.dir.path_join("out.gsplatworld"), exact = dir.dir.path_join("exact.gsplatworld");
 	Dictionary md;
 	const Error error = import_paged(dir.input, output, &md);
 	CHECK(error == OK);
 	IMPORT_NEED(error == OK);
 	CHECK(String(md.get("paged_v4_builder", "")) == "out_of_core"); // small, but only the builder reads GSQ
-	CHECK(String(md.get("paged_v4_codec", "")) == "gsq");
+	CHECK(String(md.get("paged_v4_codec", "")) == (finer ? "none" : "gsq"));
+	CHECK(String(md.get("paged_v4_codec_reason", "missing")) == (finer ? "source_finer_than_gsq_defaults" : "gsq_source_over_lossless_limit"));
+	if (!finer) {
+		codec = gs_world_writer::gsq_v2_codec_params(); // what the package was rounded with, at least as fine as the source
+	}
 	Dictionary options = dir.options(2);
 	options["max_tile_splats"] = 65536;
 	options["limits"] = md.get("paged_v4_limits", Dictionary());
@@ -361,9 +385,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import keeps a GSQ source
 	uint32_t a_codec = 99, b_codec = 99;
 	IMPORT_NEED((leaf_payloads(exact, a, a_sh, a_counts, a_codec) && leaf_payloads(output, b, b_sh, b_counts, b_codec)));
 	CHECK(a_codec == 0);
-	CHECK(b_codec != 0);
+	CHECK((b_codec == 0) == finer);
 	IMPORT_NEED((a.size() == 70000 && b.size() == a.size() && a_sh.size() == a.size() * 12 && b_sh.size() == a_sh.size() && a_counts.size() == b_counts.size()));
-	const gs_world_writer::CodecParams codec = gs_world_writer::gsq_v2_codec_params();
 	uint32_t first = 0, outside = 0, exact_fields = 0, rounded = 0;
 	double worst = 0.0;
 	for (uint32_t leaf = 0; leaf < a_counts.size(); ++leaf) {
@@ -381,8 +404,48 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import keeps a GSQ source
 	}
 	CHECK(exact_fields == 0); // region, wind weight, render meta
 	CHECK_MESSAGE(outside == 0, outside, " splats past the codec's tolerance, worst ", worst);
-	CHECK(rounded > 0); // the comparison sees the codec at all
-	CHECK(FileAccess::get_file_as_bytes(output).size() * 3 < FileAccess::get_file_as_bytes(exact).size());
+	CHECK((rounded > 0) == !finer); // the comparison sees the codec at all
+	CHECK((FileAccess::get_file_as_bytes(output).size() * 3 < FileAccess::get_file_as_bytes(exact).size()) == !finer);
+}
+
+// Rounding a GSQ source a second time can change its colours visibly, so it happens only where an exact package would be too
+// large, and never without a warning. The size is estimated from the header: every splat, and a third more for the tree.
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import stores a GSQ source exactly up to the size limit, and warns above it") {
+	Dir dir;
+	IMPORT_NEED(dir.make());
+	IMPORT_NEED(write_plain(make_splats(20000, false), dir.input, true, regions_only()));
+	const String output = dir.dir.path_join("out.gsplatworld");
+	const int64_t estimate = 20000 * int64_t(sizeof(Gaussian) + 12 * sizeof(Vector3)) / 3 * 4;
+	std::vector<Record> source;
+	IMPORT_NEED(source_records(dir.input, source));
+	for (const bool over : { false, true }) {
+		CAPTURE(over);
+		ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(over ? estimate - 1 : estimate);
+		ImportWarnings warnings;
+		Dictionary md;
+		const Error error = import_paged(dir.input, output, &md);
+		ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(-1);
+		CHECK(error == OK);
+		IMPORT_NEED(error == OK);
+		CHECK(String(md.get("paged_v4_codec", "")) == (over ? "gsq" : "none"));
+		CHECK(String(md.get("paged_v4_codec_reason", "")) == (over ? "gsq_source_over_lossless_limit" : "gsq_source_within_lossless_limit"));
+		CHECK_MESSAGE(warnings.all.count("rounded a second time") == (over ? 1 : 0), warnings.all);
+		CHECK((warnings.all.contains(dir.input) && warnings.all.contains("Streamable Copy") && warnings.all.contains("GaussianSplatHlodAutoTree.build()")) == over);
+		std::vector<Record> stored;
+		GaussianSplatHlodPagedSource::Info info;
+		Dictionary metadata;
+		IMPORT_NEED((package_records(output, stored, info, metadata) && stored.size() == source.size()));
+		uint32_t changed = 0;
+		for (size_t i = 0; i < source.size(); ++i) {
+			changed += source[i].rest != stored[i].rest ? 1 : 0;
+		}
+		CHECK((changed == 0) == !over);
+		if (!over) {
+			CHECK(int64_t(FileAccess::get_file_as_bytes(output).size()) <= estimate); // so the limit is one on the real size
+		}
+	}
+	// The limit itself: 1 GiB, 2,796,202 splats of SH degree 3.
+	CHECK(ResourceImporterGSplatWorld::get_lossless_gsq_bytes() == int64_t(1) << 30);
 }
 
 // The importer builds a small uncompressed source in memory, because it is faster there. That choice shows nowhere in the

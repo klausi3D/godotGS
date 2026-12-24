@@ -19,6 +19,7 @@
 #include "gaussian_splat_world_format.h"
 #include "gaussian_splat_world_paged.h"
 #include "gs_atomic_file_writer.h"
+#include "gs_world_writer.h"
 #include <cstdint>
 
 #ifdef WINDOWS_ENABLED
@@ -58,7 +59,22 @@ struct GSplatWorldHeaderInfo {
 	uint32_t sh_high_order = 0;
 	uint64_t metadata_offset = 0;
 	uint64_t metadata_size = 0; // 0 without the metadata flag
+	bool finer_than_gsq_defaults = false; // paged_chunks only, see _reads_finer_gsq_parameters()
 };
+
+// Whether a GSQ source was encoded with finer parameters than the builder uses, which are always the defaults. The file states
+// them in its extension, after the codec id. SH bits, opacity bits and the position step are all the parameters the codec has;
+// it stores scale, rotation and colour with a fixed number of bits.
+static bool _reads_finer_gsq_parameters(const Ref<FileAccess> &p_file, uint64_t p_extension_offset) {
+	const gs_world_writer::CodecParams defaults = gs_world_writer::gsq_v2_codec_params();
+	p_file->seek(p_extension_offset + sizeof(uint32_t));
+	bool finer = false;
+	for (const uint8_t bits : defaults.sh_bits) {
+		finer = p_file->get_8() > bits || finer;
+	}
+	finer = p_file->get_8() > defaults.opacity_bits || finer;
+	return !(p_file->get_float() >= defaults.pos_step_m) || finer;
+}
 
 static Error _validate_gsplatworld_header(const String &p_source_file, GSplatWorldHeaderInfo *r_info = nullptr) {
 	constexpr uint32_t world_magic = 0x57505347u; // 'GSPW' little-endian.
@@ -169,6 +185,7 @@ static Error _validate_gsplatworld_header(const String &p_source_file, GSplatWor
 			r_info->version = version;
 			r_info->has_hlod = header.has_hlod;
 			r_info->paged_chunks = header.has_paged_chunks;
+			r_info->finer_than_gsq_defaults = header.has_paged_chunks && _reads_finer_gsq_parameters(file, header.prefix_bytes);
 			r_info->compressed = (flags & flag_compressed) != 0u;
 			r_info->resident_payload = (flags & flag_resident_payload) != 0u;
 			r_info->splat_count = splat_count;
@@ -392,9 +409,8 @@ struct PagedBuild {
 	String lost_keys; // source metadata the out-of-core builder would drop
 	String tree_sha;
 	Dictionary limits;
-	// A GSQ source stays GSQ: the package is about as large as the source, and its splats are rounded once more, to the same
-	// steps. Every other source is stored exactly.
-	bool gsq = false;
+	bool gsq = false; // the package is GSQ, not exact
+	String codec_reason; // of a GSQ source: why it is stored exactly, or why it is not
 };
 
 // The staging directory of one destination, deleted with everything in it on every exit. The name depends only on the
@@ -485,8 +501,26 @@ public:
 	~LargeImportTurn() { end(); }
 };
 
+// A GSQ source is stored exactly while its package is at most this large. Packing it as GSQ again rounds every value a second
+// time, and a tree node has a wider range of values than a source page, so its steps are coarser. Measured on synthetic data like
+// a scan, 70,000 splats: the colour of a splat changes by 0.3 to 6 of 255 (median), up to 29 (99th percentile) and 39 (maximum),
+// in its worst view direction. Exact packages are five to eight times as large. 1 GiB is 2.8 million splats of SH degree 3: a world of that size may cost that much disk and export
+// size, and a larger one usually is GSQ because of its size. It stays GSQ, with a warning.
+constexpr uint64_t kPagedLosslessGsqBytes = uint64_t(1) << 30;
+#ifdef TESTS_ENABLED
+static uint64_t paged_lossless_gsq_bytes = kPagedLosslessGsqBytes;
+#else
+constexpr uint64_t paged_lossless_gsq_bytes = kPagedLosslessGsqBytes;
+#endif
+
 static uint64_t _source_splat_bytes(const GSplatWorldHeaderInfo &p_info) {
 	return sizeof(Gaussian) + uint64_t(p_info.sh_high_order) * sizeof(Vector3);
+}
+
+// Upper estimate of an exact package, from the header: every splat, and a third more in the interior nodes, which is the bound
+// the builder reserves (order_pass_rest_bound). Measured with 70,000 splats: a tenth more.
+static uint64_t _exact_package_bytes(const GSplatWorldHeaderInfo &p_info) {
+	return uint64_t(p_info.splat_count) * _source_splat_bytes(p_info) / 3u * 4u;
 }
 
 static Dictionary _paged_build_limits(const GSplatWorldHeaderInfo &p_info) {
@@ -602,7 +636,13 @@ static Error _plan_paged_build(const String &p_source_file, const GSplatWorldHea
 		r_build.limits.clear();
 		return OK;
 	}
-	r_build.gsq = p_info.paged_chunks;
+	if (p_info.paged_chunks) {
+		// The builder always uses the default parameters, so a source with finer ones is stored exactly at any size.
+		r_build.gsq = !p_info.finer_than_gsq_defaults && _exact_package_bytes(p_info) > paged_lossless_gsq_bytes;
+		r_build.codec_reason = p_info.finer_than_gsq_defaults ? "source_finer_than_gsq_defaults"
+				: r_build.gsq                             ? "gsq_source_over_lossless_limit"
+														  : "gsq_source_within_lossless_limit";
+	}
 	r_build.out_of_core = true;
 	return OK;
 }
@@ -972,6 +1012,14 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 						   "reimport; the HLOD route does not draw such a world.",
 				p_source_file));
 	}
+	if (write_paged && paged_build.gsq) {
+		WARN_PRINT(vformat("GaussianSplatWorld importer: %s is a GSQ world whose exact package could need more than %d MiB, so its splats were "
+						   "rounded a second time. Colours can change visibly: in a test with synthetic data by up to 39 of 255 for single "
+						   "splats seen from their worst direction. To keep every value, build the package with "
+						   "GaussianSplatHlodAutoTree.build() and the option codec = \"none\", or set 'Hlod > World Format' to Streamable Copy, "
+						   "which draws only while no splat object is visible.",
+				p_source_file, int64_t(paged_lossless_gsq_bytes >> 20)));
+	}
 	// A paged-GSQ source (bit 7) is copied unchanged: baking would re-save it uncompressed.
 	const bool bake = !paged_output && !header_info.has_hlod && !header_info.paged_chunks && header_info.splat_count > 0u && !in_place;
 	Error err = OK;
@@ -1065,6 +1113,7 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 			import_metadata[StringName("paged_v4_builder")] = paged_build.out_of_core ? String("out_of_core") : String("in_memory");
 			import_metadata[StringName("paged_v4_in_memory_reason")] = paged_build.in_core_reason;
 			import_metadata[StringName("paged_v4_codec")] = paged_build.gsq ? String("gsq") : String("none");
+			import_metadata[StringName("paged_v4_codec_reason")] = paged_build.codec_reason;
 			import_metadata[StringName("paged_v4_limits")] = paged_build.limits; // empty in memory: the 1 GiB snapshot limit applies
 			import_metadata[StringName("paged_v4_tree_sha")] = paged_build.tree_sha;
 		}
@@ -1099,6 +1148,14 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 #ifdef TESTS_ENABLED
 String ResourceImporterGSplatWorld::paged_staging_dir_for_test(const String &p_dest_file) {
 	return PagedStagingDir::path_for(p_dest_file);
+}
+
+void ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(int64_t p_bytes) {
+	paged_lossless_gsq_bytes = p_bytes < 0 ? kPagedLosslessGsqBytes : uint64_t(p_bytes);
+}
+
+int64_t ResourceImporterGSplatWorld::get_lossless_gsq_bytes() {
+	return int64_t(paged_lossless_gsq_bytes);
 }
 
 void ResourceImporterGSplatWorld::set_in_memory_payload_bytes_for_test(int64_t p_bytes) {
