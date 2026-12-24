@@ -69,7 +69,7 @@ struct PagedWorld {
 			for (const String &file : dir->get_files()) {
 				dir->remove(file);
 			}
-			for (const char *folder : { ".bake", ".bake_old" }) {
+			for (const char *folder : { ".bake", ".bake_old", ".bake_old2" }) {
 				const String path = directory.path_join(folder);
 				for (const String &file : DirAccess::dir_exists_absolute(path) ? DirAccess::get_files_at(path) : PackedStringArray()) {
 					DirAccess::remove_absolute(path.path_join(file));
@@ -388,11 +388,8 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake that cannot re
 		return;
 	}
 	struct Lock { // For the length of a scope: another program holds the file.
-		Lock(const String &p_name, int p_moves) {
-			GaussianSplatCollisionBaker::test_locked_file = p_name;
-			GaussianSplatCollisionBaker::test_locked_moves = p_moves;
-		}
-		~Lock() { GaussianSplatCollisionBaker::test_locked_moves = 0; }
+		Lock(const String &p_name, int p_moves, int p_free_moves = 0) { GaussianSplatCollisionBaker::test_locks[p_name] = { p_free_moves, p_moves }; }
+		~Lock() { GaussianSplatCollisionBaker::test_locks.clear(); }
 	};
 	static int progress_calls;
 	const auto bake_with = [&paged](real_t p_voxel_size) {
@@ -472,9 +469,69 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake that cannot re
 	{
 		Lock lock(GaussianSplatCollisionWorld::FILE_NAME, 3);
 		CHECK(bake_with(0.1)->get_error() == OK);
-		CHECK(GaussianSplatCollisionBaker::test_locked_moves == 0);
+		CHECK(GaussianSplatCollisionBaker::test_locks[GaussianSplatCollisionWorld::FILE_NAME].locked == 0);
 	}
 	CHECK(is_complete(0.1));
+
+	// The worst case: one new tile cannot be placed, and another one is locked right after it was placed, so its old one cannot
+	// come back. The folder must not show a table then: it would list a tile of the other bake.
+	const Ref<GaussianSplatCollisionWorld> before = ResourceLoader::load(paged.directory.path_join(GaussianSplatCollisionWorld::FILE_NAME), "", ResourceFormatLoader::CACHE_MODE_IGNORE);
+	CHECK(before.is_valid());
+	if (before.is_null()) {
+		return;
+	}
+	LocalVector<Vector3i> coordinates;
+	for (const KeyValue<Vector3i, int> &item : before->get_triangle_counts()) {
+		coordinates.push_back(item.key);
+	}
+	coordinates.sort();
+	const HashMap<String, PackedByteArray> earlier = read_all();
+	const auto read_folder = [](const String &p_path) {
+		HashMap<String, PackedByteArray> files;
+		for (const String &file : DirAccess::dir_exists_absolute(p_path) ? DirAccess::get_files_at(p_path) : PackedStringArray()) {
+			files[file] = FileAccess::get_file_as_bytes(p_path.path_join(file));
+		}
+		return files;
+	};
+	{
+		// Put aside, placed, then locked.
+		Lock stuck(GaussianSplatCollisionWorld::tile_file_name(coordinates[0]), -1, 2);
+		Lock refused(GaussianSplatCollisionWorld::tile_file_name(coordinates[coordinates.size() - 1]), -1, 1);
+		const uint64_t begin = OS::get_singleton()->get_ticks_msec();
+		const Ref<GaussianSplatCollisionResult> result = bake_with(0.08);
+		CHECK(OS::get_singleton()->get_ticks_msec() - begin < 6000); // One deadline for the way back, not one for each file.
+		CHECK(result->get_error() == ERR_FILE_CANT_WRITE);
+		CHECK_MESSAGE(result->get_error_message().contains("no collision"), result->get_error_message());
+		CHECK(result->get_error_message().contains(".bake_old"));
+		CHECK(!FileAccess::exists(paged.directory.path_join(GaussianSplatCollisionWorld::FILE_NAME)));
+		CHECK(is_same(earlier, read_folder(aside))); // The earlier bake is whole there.
+	}
+	// The next bake fails as well. The earlier one is still not lost.
+	{
+		Lock stuck(GaussianSplatCollisionWorld::tile_file_name(coordinates[0]), -1);
+		CHECK(bake_with(0.08)->get_error() == ERR_FILE_CANT_WRITE);
+		CHECK(is_same(earlier, read_folder(aside)));
+	}
+	CHECK(bake_with(0.08)->get_error() == OK);
+	CHECK(is_complete(0.08));
+	CHECK(!DirAccess::dir_exists_absolute(aside));
+	CHECK(!DirAccess::dir_exists_absolute(aside + "2"));
+	CHECK(!DirAccess::dir_exists_absolute(staging));
+
+	// Folders of the user that happen to have the names of ours: what is in them stays.
+	DirAccess::make_dir_absolute(aside);
+	const String kept = aside.path_join("tile_1_2_3.res");
+	FileAccess::open(kept, FileAccess::WRITE)->store_string("mine");
+	CHECK(bake_with(0.1)->get_error() == OK);
+	CHECK(is_complete(0.1));
+	CHECK(FileAccess::get_file_as_string(kept) == "mine");
+	DirAccess::remove_absolute(kept);
+	DirAccess::make_dir_absolute(staging);
+	const String waiting = staging.path_join(GaussianSplatCollisionWorld::tile_file_name(coordinates[0]));
+	FileAccess::open(waiting, FileAccess::WRITE)->store_string("mine");
+	CHECK(bake_with(0.08)->get_error() == ERR_ALREADY_EXISTS);
+	CHECK(FileAccess::get_file_as_string(waiting) == "mine");
+	DirAccess::remove_absolute(waiting);
 
 	// The process ended while the files were replaced: tiles without a table. They are ours.
 	CHECK(DirAccess::remove_absolute(paged.directory.path_join(GaussianSplatCollisionWorld::FILE_NAME)) == OK);

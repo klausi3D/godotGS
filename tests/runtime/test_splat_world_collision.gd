@@ -587,6 +587,23 @@ func _test_disturbed_replacement(world: GaussianSplatWorld) -> void:
 	_metrics["case_ignored"] = FileAccess.file_exists(directory.path_join("t" + mine.get_file().substr(1)))
 	_check(FileAccess.get_file_as_string(mine) == "mine", "A file of the user was replaced by a tile", {"file": mine.get_file(), "error": error})
 	_check(error == ERR_ALREADY_EXISTS, "Wrong answer for a file that differs only in case", {"error": error})
+
+	# A foreign collision.res must be refused by its type, before it is loaded: loading would run its script.
+	directory = _new_directory("script")
+	DirAccess.make_dir_recursive_absolute(directory)
+	var trace := directory.path_join("ran.txt")
+	var script := GDScript.new()
+	script.source_code = "extends Resource\nfunc _init() -> void:\n\tvar file := FileAccess.open(\"%s\", FileAccess.WRITE)\n\tfile.store_string(\"ran\")\n\tfile.close()\n" % trace
+	script.reload()
+	var foreign := Resource.new()
+	foreign.set_script(script)
+	ResourceSaver.save(foreign, directory.path_join("collision.res"))
+	DirAccess.remove_absolute(trace)
+	ResourceLoader.load(directory.path_join("collision.res"), "", ResourceLoader.CACHE_MODE_IGNORE)
+	_check(FileAccess.file_exists(trace), "Loading the file does not run its script, so nothing is tested")
+	DirAccess.remove_absolute(trace)
+	error = GaussianSplatCollisionBaker.bake_world(world, directory, settings).error
+	_check(error == ERR_ALREADY_EXISTS and not FileAccess.file_exists(trace), "The bake ran the script of a foreign file", {"error": error})
 	_completed.append("disturbed")
 
 

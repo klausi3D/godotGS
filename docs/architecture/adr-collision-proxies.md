@@ -106,8 +106,8 @@ settings:
 | Rough hills (1 cm noise), 10 cm voxels | 18.4 KB per m2 | 2.5 KB per m2 | none set |
 | Room of 8 x 8 x 3 m, 5 cm voxels | 12.3 MB | 0.8 MB | none set |
 | Surface against the splats | - | 0.1 voxels outside, then moved by at most 0.1 | met |
-| Longest physics tick, 10 cm voxels | - | 5 ms (Jolt), 7 ms (Godot Physics) | met |
-| Longest physics tick, rough hills at 5 cm | - | 12 ms (Jolt), 29 ms (Godot Physics) | **missed** on Godot Physics |
+| Longest physics tick, 10 cm voxels | - | 3 ms (Jolt), 6 ms (Godot Physics) | met |
+| Longest physics tick, rough hills at 5 cm | - | 8 ms (Jolt), 30 ms (Godot Physics) | **missed** on Godot Physics |
 
 Real captures have not been measured.
 
