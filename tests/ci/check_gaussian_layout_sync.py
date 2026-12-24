@@ -681,6 +681,9 @@ INDIRECT_DISPATCH_SHADER_MIRRORS: tuple[tuple[Path, str, int, int], ...] = (
     (ROOT / "modules" / "gaussian_splatting" / "renderer" / "gpu_sorter.cpp", "IndirectCount", 0, 3),
     (ROOT / "modules" / "gaussian_splatting" / "renderer" / "gpu_sorter.cpp", "IndirectCount", 0, 6),
     (ROOT / "modules" / "gaussian_splatting" / "renderer" / "gpu_sorter.cpp", "IndirectCount", 0, 0),
+    # The block radix sort's shared GLSL prefix (one declaration, prepended to all six kernels) is a
+    # prefix view of the same count buffer, bound at 0 by RadixSort::_create_block_sort_sets().
+    (ROOT / "modules" / "gaussian_splatting" / "renderer" / "gpu_radix_block_sort.cpp", "IndirectCount", 0, 0),
 )
 
 # Host-side binding wiring: (cpp_path, buffer_expression_substring, expected_binding,
