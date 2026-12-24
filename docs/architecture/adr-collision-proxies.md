@@ -38,8 +38,9 @@ splats at run time. The work comes in three packages.
 
 - **Simplification:** meshoptimizer, which the engine already ships, with an error limit in the
   settings. Its own error does not see everything: the edge of a thin wall can shrink within
-  the wall's plane at no cost. So the result is measured against the full surface, and where a
-  point moved too far, that area stays as it was.
+  the wall's plane at no cost. So the result is measured against the full surface, in both
+  directions, or a doorway could get narrower. Where a point moved too far, that area stays as
+  it was. If that does not suffice, the whole surface keeps its triangles, with a warning.
 - **Two layers:** a thin floor has a layer of triangles on each side. Both stand outside the
   splats by the error limit and at least 0.1 voxels, 1 cm at the default settings. Without
   that, simplification lets the underside poke through the top, and on Godot Physics
@@ -101,12 +102,12 @@ settings:
 
 | | Before simplification | After | Budget |
 | --- | --- | --- | --- |
-| Flat floor, 10 cm voxels | 14.6 KB per m2 | 77 bytes per m2 | met |
+| Flat floor, 10 cm voxels | 14.6 KB per m2 | 79 bytes per m2 | met |
 | Rough hills (1 cm noise), 10 cm voxels | 18.4 KB per m2 | 2.5 KB per m2 | none set |
-| Room of 8 x 8 x 3 m, 5 cm voxels | 12.3 MB | 0.55 MB | none set |
+| Room of 8 x 8 x 3 m, 5 cm voxels | 12.3 MB | 0.8 MB | none set |
 | Surface against the splats | - | 0.1 voxels outside, then moved by at most 0.1 | met |
 | Longest physics tick, 10 cm voxels | - | 5 ms (Jolt), 6 ms (Godot Physics) | met |
-| Longest physics tick, rough hills at 5 cm | - | 11 ms (Jolt), 27 ms (Godot Physics) | **missed on Godot Physics** |
+| Longest physics tick, rough hills at 5 cm | - | 21 ms (Jolt), 32 ms (Godot Physics) | **missed** |
 
 Real captures have not been measured.
 

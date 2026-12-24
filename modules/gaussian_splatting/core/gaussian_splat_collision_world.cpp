@@ -40,6 +40,7 @@ struct TileJob {
 	Vector3i coordinates;
 	const LocalVector<uint32_t> *leaves = nullptr; // Ascending, so that both sides of a border add up in the same order.
 	SurfaceMesh mesh;
+	bool kept_all_triangles = false;
 	Error error = OK;
 };
 
@@ -96,7 +97,7 @@ struct WorldBake {
 		}
 		job.mesh.origin = tile.begin;
 		make_surface(grid, solid, &tile, max_simplify_error, job.mesh);
-		simplify_surface(job.mesh, max_simplify_error);
+		job.kept_all_triangles = !simplify_surface(job.mesh, max_simplify_error);
 	}
 };
 
@@ -368,6 +369,7 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	const int64_t bake_key = make_bake_key(bake.source->get_info().content_generation, bake);
 	PackedInt32Array written;
 	uint64_t batch_number = 0;
+	int unsimplified_tiles = 0;
 	WorkerThreadPool *pool = WorkerThreadPool::get_singleton();
 	for (uint32_t begin = 0; begin < order.size(); begin += TILES_PER_BATCH) {
 		if (p_progress.is_valid()) {
@@ -415,6 +417,7 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 			if (job.mesh.indices.is_empty()) {
 				continue;
 			}
+			unsimplified_tiles += job.kept_all_triangles ? 1 : 0;
 			Ref<GaussianSplatCollisionTile> tile;
 			tile.instantiate();
 			tile->set_bake_key(bake_key);
@@ -445,6 +448,10 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	if (written.is_empty()) {
 		return give_up(ERR_INVALID_DATA, vformat("Nothing in the world is solid at alpha_threshold %s and voxel_size %s m. Lower the first or increase the second.",
 				String::num(bake.alpha_threshold), String::num(bake.voxel_size)));
+	}
+
+	if (unsimplified_tiles > 0) {
+		WARN_PRINT(vformat("%d collision tiles could not be simplified within max_simplify_error, so they keep all their triangles.", unsimplified_tiles));
 	}
 
 	Ref<GaussianSplatCollisionWorld> collision_world;

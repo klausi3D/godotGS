@@ -12,7 +12,7 @@ There are two ways to use it:
 
 !!! warning "Scope and limitations"
     - **From script only.** There is no import option and no editor button.
-    - **The shape does not follow the splats.** Wind, effectors, animation and region overrides move or hide splats, not the shape.
+    - **The shape does not follow the splats.** It shows them as they were at the bake. Wind, effectors, animation, region overrides and changes to the splats while the game runs move or hide splats, not the shape. Today the only way to follow such a change is to bake again.
 
     Where you need exact control, model a simple mesh by hand and use it as the collision shape of a `StaticBody3D`.
 
@@ -77,7 +77,7 @@ The result is one hull around all splats. Hollows are filled: a chair becomes a 
 
 ## Save the shape
 
-`bake_asset()` returns when the shape is ready, so it stops the game for that time: usually for less than three seconds, but for a minute or more with very many splats or very small voxels. It cannot be cancelled. You can call it on a worker thread, for example with `WorkerThreadPool.add_task()`. Better still, bake once and save the result:
+`bake_asset()` returns when the shape is ready, so it stops the game for that time. That is a few seconds for the objects below. The largest surface it accepts, about four million triangles before simplification, took 72 seconds and 0.9 GB of memory in a test, and 4 seconds with `max_simplify_error` at `0`. It cannot be cancelled. You can call it on a worker thread, for example with `WorkerThreadPool.add_task()`. Better still, bake once and save the result:
 
 ```gdscript
 extends Node
@@ -93,11 +93,11 @@ Examples with generated objects, measured in an optimized editor build on one Wi
 
 | Object | Splats | `voxel_size` | Trimesh bake | Triangles | Saved `.res` | Convex bake |
 | --- | --- | --- | --- | --- | --- | --- |
-| Statue, 2 m | 100,000 | 0.1 | 0.17 s | 5,900 | 0.2 MB | 0.24 s |
-| Statue, 2 m | 500,000 | 0.05 | 0.8 s | 18,000 | 0.6 MB | 1.2 s |
-| Statue, 2 m | 500,000 | 0.02 | 1.5 s | 101,000 | 3.5 MB | 1.3 s |
-| Room, 8 × 8 × 3 m | 100,000 | 0.1 | 0.4 s | 3,100 | 0.1 MB | 0.33 s |
-| Room, 8 × 8 × 3 m | 500,000 | 0.05 | 2.3 s | 15,600 | 0.5 MB | 1.7 s |
+| Statue, 2 m | 100,000 | 0.1 | 0.13 s | 5,900 | 0.2 MB | 0.18 s |
+| Statue, 2 m | 500,000 | 0.05 | 0.7 s | 18,000 | 0.6 MB | 0.9 s |
+| Statue, 2 m | 500,000 | 0.02 | 3.3 s | 112,000 | 3.8 MB | 1.1 s |
+| Room, 8 × 8 × 3 m | 100,000 | 0.1 | 0.8 s | 7,800 | 0.3 MB | 0.3 s |
+| Room, 8 × 8 × 3 m | 500,000 | 0.05 | 3.2 s | 22,500 | 0.8 MB | 1.7 s |
 
 `ResourceSaver.FLAG_COMPRESS` makes the trimesh files 45 to 65 % smaller. A convex shape takes 2 KB or less.
 
@@ -150,9 +150,9 @@ Examples from a generated world of 64 × 64 m with 640,000 splats, on the same d
 
 | Ground | `voxel_size` | Bake | In memory per m² | On disk per m² | Longest tick, Jolt / Godot Physics |
 | --- | --- | --- | --- | --- | --- |
-| Flat | 0.1 | 1.5 s | 77 bytes | 40 bytes | 1 ms / 2 ms |
-| Rough | 0.1 | 1.8 s | 2.5 KB | 0.7 KB | 5 ms / 6 ms |
-| Rough | 0.05 | 6.5 s | 23 KB | 6.5 KB | 11 ms / 27 ms |
+| Flat | 0.1 | 2 s | 79 bytes | 40 bytes | 2 ms / 4 ms |
+| Rough | 0.1 | 3 s | 2.5 KB | 0.7 KB | 5 ms / 6 ms |
+| Rough | 0.05 | 24 s | 29 KB | 8 KB | 21 ms / 32 ms |
 
 So start with the default of 0.1 for worlds.
 

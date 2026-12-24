@@ -232,7 +232,11 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_asset(const 
 		return fail(ERR_INVALID_DATA, "The asset's splats could not be read.");
 	}
 
+	// Once, at the start: another thread may change the settings during the bake.
 	const real_t voxel_size = p_settings->get_voxel_size();
+	const real_t alpha_threshold = p_settings->get_alpha_threshold();
+	const int min_component_size = p_settings->get_min_component_size();
+	const real_t max_simplify_error = p_settings->get_max_simplify_error();
 	const String advice = vformat(" Increase voxel_size (%s m) or remove stray splats that are very large or far away.", String::num(voxel_size));
 	const int count = splats.count();
 	uint32_t drawn = 0;
@@ -262,15 +266,15 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_asset(const 
 	}
 
 	LocalVector<Vector3i> solid;
-	find_solid_voxels(grid, p_settings->get_alpha_threshold(), solid);
+	find_solid_voxels(grid, alpha_threshold, solid);
 	if (solid.is_empty()) {
 		return fail(ERR_INVALID_DATA, vformat("No voxel reaches alpha_threshold (%s). Lower it, or increase voxel_size.",
-				String::num(p_settings->get_alpha_threshold())));
+				String::num(alpha_threshold)));
 	}
-	remove_small_components(grid, uint32_t(p_settings->get_min_component_size()), solid);
+	remove_small_components(grid, uint32_t(min_component_size), solid);
 	if (solid.is_empty()) {
 		return fail(ERR_INVALID_DATA, vformat("Every connected part has fewer voxels than min_component_size (%d). Lower it, or decrease voxel_size.",
-				p_settings->get_min_component_size()));
+				min_component_size));
 	}
 
 	if (p_kind == KIND_TRIMESH) {
@@ -282,8 +286,10 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_asset(const 
 			return fail(ERR_OUT_OF_MEMORY, "The surface has too many triangles." + advice);
 		}
 		SurfaceMesh mesh;
-		make_surface(grid, solid, nullptr, p_settings->get_max_simplify_error(), mesh);
-		simplify_surface(mesh, p_settings->get_max_simplify_error());
+		make_surface(grid, solid, nullptr, max_simplify_error, mesh);
+		if (!simplify_surface(mesh, max_simplify_error)) {
+			WARN_PRINT("The collision surface could not be simplified within max_simplify_error, so it keeps all its triangles.");
+		}
 		const Vector<Vector3> faces = surface_to_faces(mesh, voxel_size);
 		if (faces.is_empty()) {
 			return fail(ERR_INVALID_DATA, "The splats form no surface at this voxel_size. Decrease it, or bake a convex shape.");
