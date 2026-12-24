@@ -219,8 +219,9 @@ inline std::vector<uint8_t> subtree_bytes(const BakeResult &p_result, uint32_t p
 }
 
 inline void check_rule_one(const BakeResult &p_result) {
-	CHECK(kBakeRuleVersion == 1u);
-	CHECK(p_result.tree.bake_rule_version == 1u);
+	// The merge-only rule family (#1741: the energy merge and the count parent rule carry number 5; 1 was the previous one).
+	CHECK(kBakeRuleVersion == 5u);
+	CHECK(p_result.tree.bake_rule_version == kBakeRuleVersion);
 	uint32_t interiors = 0;
 	for (const auto &n : p_result.tree.nodes) {
 		CHECK(n.error_chosen == 0.0f);

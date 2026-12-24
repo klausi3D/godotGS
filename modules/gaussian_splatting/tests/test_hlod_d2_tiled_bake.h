@@ -166,7 +166,7 @@ inline bool complete(const BakeResult &p_result, const Input &p_input) {
 		FAIL("Incomplete/invalid tiled bake: ", error.utf8().get_data());
 		return false;
 	}
-	CHECK(t.bake_rule_version == 1u);
+	CHECK(t.bake_rule_version == gs_hlod::kBakeRuleVersion); // #1741: 5, the energy merge and count parent rule
 	CHECK(t.top_level_nodes.is_empty());
 	CHECK(t.instances.is_empty());
 	uint32_t next_child = 1;
