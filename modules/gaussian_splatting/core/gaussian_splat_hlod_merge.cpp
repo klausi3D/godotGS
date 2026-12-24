@@ -535,8 +535,10 @@ enum class LayerMerge { NONE, FIRST, REPEATED };
 // against among the m sampled. The canonical order is a fixed hash of the position bits first (positions relative to
 // the node), then position, projected shape and opacity. So the result does not depend on the order of the members,
 // and the sample is spread evenly at random: a stride over a spatial order never paired near neighbours, which left
-// a line or a lattice at 0.25 to 1.9 of the exact value (#1741 review). With 512 sampled, lines and lattices of 1,024
-// and 4,096 members lie within 0.95 to 1.05 of the exact value (256 gave 0.87 to 1.17).
+// a line or a lattice at 0.25 to 1.9 of the exact value (#1741 review). With 512 sampled, the estimate is typically
+// within 5 % of the exact value (one sigma at most 4 %) at 1,024 and 4,096 members of similar size, about 8 % at 16,384;
+// more for widely mixed sizes (0.7 to 1.3 at spread 1). Members at the same position share a hash and are under-paired,
+// which makes the estimate too high (every splat twice: 1.03 to 1.33) in cells above 512 members.
 static constexpr uint32_t kEnergyExactMembers = 512u;
 
 // splitmix64's finaliser (golden_merge_energy.py: mix64).
