@@ -254,6 +254,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The `overlap_sort_*` render stats describe the overlap sort**. They could describe the depth pre-sort (32-bit
+  keys) instead, and stayed stale in frames without the pre-sort. They now come from the tile renderer's overlap sorter first.
 - The HLOD cut honours `max_render_distance` (lod_max_distance / lod_bias): its far plane moves in to the limit along the view direction, so nodes entirely beyond it are no longer selected, streamed, charged to the overlap budget and drawn.
 - **A level change no longer loses the new splat world**. A `GaussianSplatWorld3D` added while another one still existed was
   never drawn, not even after the other one was gone. That hit the usual `old.queue_free()` and `add_child(new)` in one

@@ -58,7 +58,24 @@ struct RunResult {
 	int frames_rendered = 0;
 	int frames_differing = 0; // informational: frames whose pixels differ from frame 0
 	Dictionary stats; // get_render_stats() after the run
+	SortingMetrics tile_sort; // the tile renderer's overlap sorter after the run
+	SortingMetrics pipeline_sort; // the sorting pipeline's sorter (depth pre-sort) after the run
 };
+
+// The overlap_sort_* render stats, and the same fields of a sorter's metrics, as one comparable string.
+static String _overlap_sort_stats(const Dictionary &p_stats) {
+	return vformat("key %d radix %d passes %d block %s indirect %s count %d known %s", int64_t(p_stats.get("overlap_sort_key_bits", -1)),
+			int64_t(p_stats.get("overlap_sort_radix_bits", -1)), int64_t(p_stats.get("overlap_sort_pass_count", -1)),
+			String(p_stats.get("overlap_sort_block_path", "absent")), String(p_stats.get("overlap_sort_indirect", "absent")),
+			int64_t(p_stats.get("overlap_sort_element_count", -1)), String(p_stats.get("overlap_sort_element_count_known", "absent")));
+}
+
+static String _sorter_metrics(const SortingMetrics &p_metrics) {
+	return vformat("key %d radix %d passes %d block %s indirect %s count %d known %s", int64_t(p_metrics.last_key_bits),
+			int64_t(p_metrics.last_radix_bits), int64_t(p_metrics.last_pass_count), String(Variant(p_metrics.last_sort_block_path)),
+			String(Variant(p_metrics.last_sort_indirect)), int64_t(p_metrics.last_element_count),
+			String(Variant(p_metrics.last_element_count_known)));
+}
 
 // Renders FRAMES static-camera frames of the #1570 fixture under the current GSSortOrderTestControl
 // settings and returns the counter deltas over those frames.
@@ -136,6 +153,8 @@ static RunResult _run(RenderingDevice *p_rd, const String &p_label, bool p_preso
 		result.depth_not_stable_sorts = depth_after.not_stable_sorts - depth_before.not_stable_sorts;
 		result.overlap_sorts = overlap_after.sorts - overlap_before.sorts;
 		result.overlap_not_stable_sorts = overlap_after.not_stable_sorts - overlap_before.not_stable_sorts;
+		result.tile_sort = tile->get_sorter_metrics();
+		result.pipeline_sort = pipeline->get_metrics();
 		result.stats = renderer->get_render_stats();
 		result.ok = true;
 	}
@@ -276,6 +295,26 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Sort order contract: prod
 	CHECK_FALSE(bool(omitted.stats.get("instanced_sort_not_stable", true)));
 	CHECK(int64_t(omitted.stats.get("withheld_order_contract", -1)) == 0);
 	CHECK(int64_t(omitted.stats.get("tile_order_pass_missing_frames", -1)) == 0);
+	// #1814 review, A: overlap_sort_* describe the tile renderer's overlap sort (64-bit keys here), whose digits match its
+	// path: 8 bits / 8 passes on the block path, else the legacy digits over the 64-bit key.
+	auto check_overlap_sort_stats = [](const Dictionary &p_stats) {
+		const int64_t radix = int64_t(p_stats.get("overlap_sort_radix_bits", -1));
+		const int64_t passes = int64_t(p_stats.get("overlap_sort_pass_count", -1));
+		const bool block = bool(p_stats.get("overlap_sort_block_path", false));
+		CHECK(int64_t(p_stats.get("overlap_sort_key_bits", -1)) == 64);
+		if (block) {
+			CHECK(radix == 8);
+			CHECK(passes == 8);
+		} else {
+			CHECK(radix > 0);
+			CHECK(passes == (radix > 0 ? 64 / radix : -1));
+		}
+	};
+	MESSAGE("pre-sort omitted: overlap_sort ", _overlap_sort_stats(omitted.stats), "; tile sorter ", _sorter_metrics(omitted.tile_sort),
+			"; pipeline sorter ", _sorter_metrics(omitted.pipeline_sort));
+	check_overlap_sort_stats(omitted.stats);
+	CHECK(omitted.tile_sort.last_pass_count > 0u);
+	CHECK(_overlap_sort_stats(omitted.stats) == _sorter_metrics(omitted.tile_sort));
 
 	// The stage itself, forced on.
 	const RunResult run = _run(rd, "pre-sort forced on");
@@ -284,6 +323,18 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Sort order contract: prod
 		FAIL("pre-sort forced on: ", run.why);
 		return;
 	}
+	// The depth pre-sort ran in these frames; overlap_sort_* still describe the overlap sort, not the pre-sort.
+	MESSAGE("pre-sort forced on: overlap_sort ", _overlap_sort_stats(run.stats), "; tile sorter ", _sorter_metrics(run.tile_sort),
+			"; pipeline sorter ", _sorter_metrics(run.pipeline_sort));
+	CHECK(run.depth_sorts > 0u);
+	check_overlap_sort_stats(run.stats);
+	CHECK(run.tile_sort.last_pass_count > 0u);
+	CHECK(_overlap_sort_stats(run.stats) == _sorter_metrics(run.tile_sort));
+	// Premise: the pre-sort's sorter reports something the overlap sort does not, so the check above can tell the sources
+	// apart (asking the pipeline first fails it).
+	CHECK(run.pipeline_sort.last_pass_count > 0u);
+	CHECK_MESSAGE(_sorter_metrics(run.pipeline_sort) != _sorter_metrics(run.tile_sort),
+			"premise: the depth pre-sort and the overlap sort report the same metrics, so this run cannot tell them apart");
 	const Verdict v = _production_verdict(run);
 	CHECK_MESSAGE(v.sorts_ran, v.why);
 	CHECK_MESSAGE(v.every_depth_sort_audited, v.why);
