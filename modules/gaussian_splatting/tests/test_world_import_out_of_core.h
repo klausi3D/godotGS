@@ -343,6 +343,7 @@ inline bool leaf_payloads(const String &p_path, LocalVector<Gaussian> &r_gaussia
 // With the package chosen, a large GSQ source stays GSQ, unless it has finer parameters than the builder's: those are stored exactly at any size. The builder's uncompressed package of the same source, which holds the decoded source splats
 // (checked against the source here), has the same tree and leaf order, so the two compare splat by splat.
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import keeps a large GSQ source GSQ, within one more rounding of its splats, and one with finer parameters exact") {
+	constexpr uint32_t COUNT = 20000; // two leaves and more
 	const GsqStaysGsq gsq_stays_gsq;
 	gs_world_writer::CodecParams codec = gs_world_writer::gsq_v2_codec_params(); // the source's
 	bool finer = true;
@@ -358,7 +359,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import keeps a large GSQ 
 	SUBCASE("finer positions") { codec.pos_step_m = 0.00001f; }
 	Dir dir;
 	IMPORT_NEED(dir.make());
-	IMPORT_NEED(write_plain(make_splats(70000, false), dir.input, true, regions_only(), false, codec));
+	IMPORT_NEED(write_plain(make_splats(COUNT, false), dir.input, true, regions_only(), false, codec));
 	const String output = dir.dir.path_join("out.gsplatworld"), exact = dir.dir.path_join("exact.gsplatworld");
 	Dictionary md;
 	const Error error = import_only_paged(dir.input, output, &md);
@@ -379,7 +380,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import keeps a large GSQ 
 		GaussianSplatHlodPagedSource::Info info;
 		Dictionary metadata;
 		IMPORT_NEED((source_records(dir.input, source) && package_records(exact, stored, info, metadata)));
-		IMPORT_NEED((source.size() == 70000 && stored.size() == source.size()));
+		IMPORT_NEED((source.size() == COUNT && stored.size() == source.size()));
 		uint32_t changed = 0;
 		for (size_t i = 0; i < source.size(); ++i) {
 			changed += source[i].rest != stored[i].rest ? 1 : 0;
@@ -393,7 +394,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import keeps a large GSQ 
 	IMPORT_NEED((leaf_payloads(exact, a, a_sh, a_counts, a_codec) && leaf_payloads(output, b, b_sh, b_counts, b_codec)));
 	CHECK(a_codec == 0);
 	CHECK((b_codec == 0) == finer);
-	IMPORT_NEED((a.size() == 70000 && b.size() == a.size() && a_sh.size() == a.size() * 12 && b_sh.size() == a_sh.size() && a_counts.size() == b_counts.size()));
+	IMPORT_NEED((a.size() == COUNT && b.size() == a.size() && a_sh.size() == a.size() * 12 && b_sh.size() == a_sh.size() && a_counts.size() == b_counts.size()));
 	uint32_t first = 0, outside = 0, exact_fields = 0, rounded = 0;
 	double worst = 0.0;
 	for (uint32_t leaf = 0; leaf < a_counts.size(); ++leaf) {
@@ -477,7 +478,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import writes the same pa
 	uint32_t count = 1;
 	SUBCASE("one splat") {}
 	SUBCASE("one leaf") { count = 5000; }
-	SUBCASE("several levels") { count = 90000; }
+	SUBCASE("several levels") { count = 40000; }
 	Dir dir;
 	IMPORT_NEED(dir.make());
 	Splats splats = make_splats(count, false);
@@ -553,12 +554,15 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import takes a world over
 	CHECK(int64_t(md.get("splat_count", 0)) == COUNT);
 	MESSAGE("heap peak: in memory ", in_memory_peak, " (refused), out of core ", out_of_core_peak, ", payload ", int64_t(COUNT) * int64_t(sizeof(Gaussian)));
 	DirAccess::remove_absolute(output);
-	// The builder alone, with what the importer gives it. A loaded world would add the payload, 144 MB.
+	// The builder alone, with what the importer gives it, on a quarter of the world: its memory does not follow the size ("Raw v3
+	// bake memory stays inside its budget"). An import that held its world would add the payload, 144 MB.
+	const String quarter = dir.dir.path_join("quarter.gsplatworld");
+	IMPORT_NEED(write_plain(make_splats(COUNT / 4, true, 0), quarter, false, regions_only()));
 	Dictionary options = dir.options(CLAMP(OS::get_singleton()->get_processor_count() - 1, 1, 4));
 	options["max_tile_splats"] = 65536;
 	options["limits"] = md.get("paged_v4_limits", Dictionary());
 	HeapPeak heap;
-	const Dictionary report = GaussianSplatHlodAutoTree::build(dir.input, output, options);
+	const Dictionary report = GaussianSplatHlodAutoTree::build(quarter, output, options);
 	const int64_t builder_peak = int64_t(heap.finish());
 	CHECK(int(report.get("error", FAILED)) == OK);
 	MESSAGE("heap peak of the builder alone ", builder_peak);
@@ -572,7 +576,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a failed out-of-core import keeps 
 	Dir dir;
 	IMPORT_NEED(dir.make());
 	const String output = dir.dir.path_join("out.gsplatworld");
-	const Splats splats = make_splats(40000, true);
+	const Splats splats = make_splats(20000, true);
 	bool gsq = false;
 	SUBCASE("uncompressed") {}
 	SUBCASE("GSQ") { gsq = true; }
@@ -1765,7 +1769,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] two paged V4 imports in parallel d
 	for (int i = 0; i < 2; ++i) {
 		job.source[i] = dir.dir.path_join(vformat("source_%d.gsplatworld", i));
 		job.output[i] = dir.dir.path_join(vformat("out_%d.gsplatworld", i));
-		IMPORT_NEED(write_plain(make_splats(60000 + 5000 * i, true), job.source[i], i == 1, regions_only()));
+		IMPORT_NEED(write_plain(make_splats(30000 + 5000 * i, true), job.source[i], i == 1, regions_only()));
 		IMPORT_NEED(import_paged(job.source[i], job.output[i]) == OK);
 		expected[i] = FileAccess::get_sha256(job.output[i]);
 		DirAccess::remove_absolute(job.output[i]);

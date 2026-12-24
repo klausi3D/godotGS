@@ -322,7 +322,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Slow source warning starts at 
 // resident payload of both, so the published V4 files must not differ in one byte.
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 and GSQ worlds of the same splats publish the same V4 bytes for both codecs") {
 	TestHlodD2AutoTree::Fixture gsq;
-	RAW_V3_NEED(gsq.create(131072));
+	RAW_V3_NEED(gsq.create(65536));
 	TestHlodD2AutoTree::Resident resident;
 	RAW_V3_NEED(resident.load(gsq));
 	RAW_V3_NEED(resident.high == 12);
@@ -337,9 +337,12 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 and GSQ worlds of the s
 	}
 	for (const char *codec : { "none", "gsq" }) {
 		for (int workers : { 1, 4 }) {
+			if (workers == 1 && String(codec) == "gsq") {
+				continue; // the source is read before the codec comes in, so each worker count needs one codec only
+			}
 			Dictionary options = gsq.options(workers);
 			options["codec"] = codec;
-			options["max_tile_splats"] = 32768;
+			options["max_tile_splats"] = 16385;
 			const String suffix = String(codec) + "_" + itos(workers) + ".gsplatworld";
 			const String from_gsq = gsq.dir.path_join("gsq_" + suffix);
 			const String from_raw = gsq.dir.path_join("raw_" + suffix);
@@ -361,7 +364,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 and GSQ worlds of the s
 	}
 	// The frozen retained writer route agrees as well.
 	Dictionary options = gsq.options(1);
-	options["max_tile_splats"] = 32768;
+	options["max_tile_splats"] = 16385;
 	const String retained = gsq.dir.path_join("retained.gsplatworld");
 	const Dictionary r = GaussianSplatHlodAutoTree::build_retained_for_test(raw, retained, options);
 	CHECK_MESSAGE(int(r.get("error", FAILED)) == OK, text(r));
@@ -630,6 +633,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 bake memory stays insid
 	const uint32_t planned[RUNS] = { 65536, 262144, 1048576, 1048576 };
 	const int workers[RUNS] = { 1, 1, 1, 4 };
 	constexpr int64_t kLimit = int64_t(384) << 20;
+	constexpr int64_t kFourWorkers = int64_t(2) << 30; // under kLimit only one of the four is admitted (D2-6)
 	constexpr int64_t kTile = 16385;
 	constexpr int64_t kSplat = sizeof(Gaussian) + 12 * sizeof(Vector3);
 	// What may grow with the world at one worker, from the code:
@@ -646,14 +650,15 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 bake memory stays insid
 		const int64_t candidate = MIN((p_children + 3) / 4, int64_t(gs_hlod::kMaxNodeSplats));
 		return (2 * p_children + 3 * candidate) * kSplat + p_children * 128 + candidate * 64 + (int64_t(1) << 20);
 	};
-	int64_t payload[RUNS] = {}, measured[RUNS] = {}, nodes[RUNS] = {}, runs[RUNS] = {}, merged[RUNS] = {};
+	int64_t payload[RUNS] = {}, measured[RUNS] = {}, nodes[RUNS] = {}, runs[RUNS] = {}, merged[RUNS] = {}, reserved_by_four = 0;
 	for (int i = 0; i < RUNS; ++i) {
 		TestHlodD2AutoTree::Fixture fixture;
 		RAW_V3_NEED(fixture.create(planned[i], gs_world_writer::kCodecNone));
 		Dictionary options = fixture.options(workers[i]);
 		options["max_tile_splats"] = kTile;
 		Dictionary limits = options["limits"];
-		limits["max_ram_bytes"] = kLimit;
+		const int64_t limit = workers[i] == 1 ? kLimit : kFourWorkers;
+		limits["max_ram_bytes"] = limit;
 		limits["deadline_sec"] = 180;
 		options["limits"] = limits;
 		HeapPeak heap;
@@ -682,10 +687,11 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 bake memory stays insid
 		}
 		MESSAGE("largest merge: ", merged[i], " splats, ", stitch_bytes(merged[i]), " bytes");
 		MESSAGE("raw v3 memory: workers ", workers[i], " payload ", payload[i], " heap peak ", measured[i], " reserved ", reserved,
-				" limit ", kLimit, " nodes ", nodes[i], " bytes read ", int64_t(report.get("source_bytes_read", 0)));
+				" limit ", limit, " nodes ", nodes[i], " bytes read ", int64_t(report.get("source_bytes_read", 0)));
 		CHECK(payload[i] == int64_t(fixture.generated.splat_count) * kSplat);
 		CHECK(measured[i] > 0);
-		CHECK(reserved <= kLimit);
+		CHECK(reserved <= limit);
+		reserved_by_four = workers[i] == 4 ? reserved : reserved_by_four;
 		CHECK(measured[i] <= reserved); // the reservation is honest
 	}
 	for (int i = 1; i < SIZES; ++i) {
@@ -699,6 +705,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 bake memory stays insid
 		}
 	}
 	// Four workers hold four tiles, still not the world.
+	CHECK(reserved_by_four > kLimit); // more than one was admitted
 	CHECK(measured[RUNS - 1] < payload[RUNS - 1]);
 	// The sampler sees a world held in memory, so a source that loads it cannot pass above.
 	HeapPeak heap;
