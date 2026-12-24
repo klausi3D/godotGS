@@ -176,6 +176,9 @@ func _low_processor() -> bool:
 	_subject.position = Vector3(0.0, 1.0, 1.5)
 	if (await _settle("the ball alone", func(seen: Dictionary) -> bool: return seen["red"] > 50)).is_empty():
 		return false
+	# So that "no splats in view" below is an answer, and not a render stat that is missing or stands still.
+	if not _check((await _turns())["splats_in_view"], "the ball is in the image, but hlod_instance_view_frame does not count its views"):
+		return false
 	_subject.position = Vector3(0.0, 3.0, 1.5)
 	if (await _settle("the ball outside the image, alone", func(seen: Dictionary) -> bool: return seen["red"] == 0 and seen["shadow"] > 50)).is_empty():
 		return false
