@@ -109,6 +109,7 @@ class HeldViewport extends SubViewport:
 	var active := false # Only while no scene is set up: there a node asks the render thread for the viewport's target, and waits.
 
 	func _init() -> void:
+		OS.set_environment("GODOTGS_TEST_VERIFY_DRAWN_STATE", "1") # Read at the first frame.
 		size = Vector2i(8, 8)
 		own_world_3d = true
 		render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -118,6 +119,16 @@ class HeldViewport extends SubViewport:
 		add_child(camera)
 		RenderingServer.frame_pre_draw.connect(_order)
 		(Engine.get_main_loop() as SceneTree).process_frame.connect(_release)
+
+	# Empty when every frame was held and what the renderer read was the scene of that frame, in every one.
+	func problem() -> String:
+		if hold.held <= 100 or hold.missed != 0:
+			return "the render thread was not held: %d frames, %d missed" % [hold.held, hold.missed]
+		var compared := int(OS.get_environment("GODOTGS_TEST_DRAWN_STATE_COMPARED"))
+		if compared <= 100: # A test build compares the drawn state with the scene at every publication.
+			return "the drawn state was compared with the scene only %d times" % compared
+		var differs := OS.get_environment("GODOTGS_TEST_DRAWN_STATE_DIFFERS")
+		return "" if differs.is_empty() else "the drawn state differs from the scene: " + differs
 
 	func _order() -> void:
 		RenderingServer.call_on_render_thread(hold.begin.bind(hold.released, active))

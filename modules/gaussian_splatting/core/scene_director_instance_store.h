@@ -206,11 +206,12 @@ public:
             InstanceRecord &drawn = r_drawn.instances[index];
             // The render thread's LOD walk keeps its state in the drawn record.
             const bool same_node = drawn.node_id == instances[index].node_id;
+            const bool same_asset = same_node && drawn.asset_id == instances[index].asset_id;
             const uint32_t last_lod = drawn.last_lod;
             const bool same_regions = same_node && drawn.region_overrides == instances[index].region_overrides;
             LocalVector<RegionOverrideGPU> regions = std::move(drawn.drawn_regions);
             drawn = instances[index];
-            if (same_node) { drawn.last_lod = last_lod; }
+            if (same_asset) { drawn.last_lod = last_lod; } // Another asset starts over.
             if (same_regions) { drawn.drawn_regions = std::move(regions); }
             p_freeze(drawn, same_regions);
             ++r_drawn.records_published;
@@ -228,18 +229,26 @@ public:
         r_drawn.instance_canonical_asset_generation = instance_canonical_asset_generation;
         r_drawn.drawn = true;
     }
-    void note_all() { // For a drawn state that starts empty.
+    void note_all() { // For a drawn state that starts empty. From here on changes are noted.
+        has_drawn_state = true;
         for (uint32_t i = 0; i < instances.size(); ++i) { _note_change(i); }
         assets_changed = true;
     }
+    uint32_t get_changes_noted() const { return changed.size(); }
     uint64_t get_records_published() const { return records_published; } // Of a drawn store: the work so far.
 
 private:
     void _note_change(uint32_t p_index) {
-        if (!instances[p_index].unpublished) {
-            instances[p_index].unpublished = true;
-            changed.push_back(p_index);
+        if (!has_drawn_state || instances[p_index].unpublished) { return; } // The main thread draws: nobody would empty the list.
+        instances[p_index].unpublished = true;
+        if (changed.size() > 2 * instances.size() + 64) { // Many came and went without a frame, as in a minimised window.
+            changed.clear();
+            for (uint32_t i = 0; i < instances.size(); ++i) {
+                if (instances[i].unpublished) { changed.push_back(i); }
+            }
+            return;
         }
+        changed.push_back(p_index);
     }
     static bool _populate_gaussian_data_from_asset(const Ref<GaussianSplatAsset> &p_asset, Ref<GaussianData> &r_data);
     // #798 review round 4: drop a record's cached payload after a FAILED rebuild,
@@ -248,7 +257,8 @@ private:
     void _evict_asset_data(AssetRecord &r_record);
 
     LocalVector<InstanceRecord> instances;
-    LocalVector<uint32_t> changed; // Indices of the records with `unpublished`, at most once each.
+    LocalVector<uint32_t> changed; // Has the index of every record with `unpublished`, and old ones that publish_to() skips.
+    bool has_drawn_state = false;
     bool assets_changed = true;
     bool drawn = false; // This is a drawn state, filled by publish_to().
     uint64_t drawn_bumps = 0;

@@ -8,8 +8,8 @@ extends SceneTree
 # them. The mesh is the reference: it runs through the same judge, so the judge is known to be right about the pose.
 #
 # Phases: interpolation off, on, wind on the splats, teleport with reset_physics_interpolation(), rest, a body that
-# moves while the splats are hidden, and interpolation switched on and off while the scene runs. Control: the pose of the last tick, which is where a node that ignores
-# interpolation draws, must be red in the judge.
+# moves while the splats are hidden, their shadow switched off, and interpolation switched on and off while the scene runs.
+# Control: the pose of the last tick, which is where a node that ignores interpolation draws, must be red in the judge.
 #
 # The runner starts this script with --fixed-fps 60 (run_runtime_validation.py): 6 frames are exactly one tick.
 # GODOTGS_PHYSICS_INTERPOLATION_IMAGES=<dir> writes images for a person to look at.
@@ -50,6 +50,8 @@ var _camera: Camera3D
 var _body: AnimatableBody3D
 var _drawn_own: Transform3D # _note_pose()
 var _drawn_between: Transform3D
+var _drawn_casts := true
+var _drop_shadow := false
 var _held: GsRuntimeReport.HeldViewport # With a render thread every frame is drawn late, see there.
 var _mesh: MeshInstance3D
 var _splats: GaussianSplatNode3D
@@ -178,6 +180,8 @@ func _tick() -> void:
 	if _moving:
 		_body.position.x += SPEED / TICKS
 		_body.rotation.y = 0.25 * sin(TURN * TAU * (_body.position.x - START_X) / SPEED)
+	if _drop_shadow:
+		_splats.set_cast_shadow(false)
 
 
 # The same phase between frames and ticks in every run.
@@ -192,6 +196,7 @@ func _note_pose() -> void:
 	if is_instance_valid(_body) and _body.is_inside_tree():
 		_drawn_own = _body.get_global_transform()
 		_drawn_between = _body.get_global_transform_interpolated()
+		_drawn_casts = _splats.get_cast_shadow()
 
 
 func _frame() -> Image:
@@ -424,6 +429,27 @@ func _run_hidden() -> bool:
 	return true
 
 
+# The only splat object with a shadow gives it up in a physics tick. The frame that a render thread is drawing at that moment
+# still has the shadow, and the next one does not.
+func _run_shadow_off() -> bool:
+	await _next_tick()
+	_drop_shadow = true
+	var without := 0
+	for i in range(2 * FRAMES_PER_TICK):
+		var codes := _codes(_judge(await _frame(), _drawn_own))
+		var expected := [] if _drawn_casts else ["splats_shadow_missing"]
+		without += int(not _drawn_casts)
+		if not _check(codes == expected, "shadow switched off, frame %d: %s, expected %s" % [i, codes, expected]):
+			return false
+	_drop_shadow = false
+	if not _check(without >= FRAMES_PER_TICK and without < 2 * FRAMES_PER_TICK, "shadow switched off: %d frames without it" % without):
+		return false
+	_splats.set_cast_shadow(true)
+	for i in range(3):
+		await _frame()
+	return true
+
+
 # Interpolation is switched in the middle of a game. The splats must be at the body's own pose from the next frame on. The
 # mesh is no reference here: Godot leaves it at the pose drawn last until it moves again.
 func _judge_switch(label: String) -> bool:
@@ -492,11 +518,13 @@ func _run() -> void:
 		return
 	if not await _run_hidden():
 		return
+	if not await _run_shadow_off():
+		return
 	if not await _run_switch():
 		return
 	if _held != null:
 		_metrics["frames_held"] = _held.hold.held
-		if not _check(_held.hold.held > 100 and _held.hold.missed == 0, "the render thread was not held: %d frames, %d missed" % [_held.hold.held, _held.hold.missed]):
+		if not _check(_held.problem().is_empty(), _held.problem()):
 			return
 	_metrics["physics_interpolation_status"] = "passed"
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify(_metrics)])

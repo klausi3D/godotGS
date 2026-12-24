@@ -652,7 +652,7 @@ func _run() -> void:
 		return
 	if _held != null:
 		_metrics["frames_held"] = _held.hold.held
-		if not _check(_held.hold.held > 100 and _held.hold.missed == 0, "the render thread was not held: %d frames, %d missed" % [_held.hold.held, _held.hold.missed]):
+		if not _check(_held.problem().is_empty(), _held.problem()):
 			return
 	_metrics["world_effector_interpolation_status"] = "passed"
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify(_metrics)])

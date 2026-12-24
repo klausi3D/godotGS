@@ -2075,6 +2075,7 @@ void GaussianSplatNodeRendererHelper::apply_renderer_settings() {
         return;
     }
     if (!can_apply_renderer_settings()) {
+        settings_written = 0; // Another node or a world writes them now.
         return;
     }
 

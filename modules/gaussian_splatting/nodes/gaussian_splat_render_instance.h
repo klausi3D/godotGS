@@ -1,7 +1,9 @@
 #ifndef GAUSSIAN_SPLAT_RENDER_INSTANCE_H
 #define GAUSSIAN_SPLAT_RENDER_INSTANCE_H
 
+#include "core/object/callable_method_pointer.h"
 #include "core/object/object_id.h"
+#include "servers/rendering/renderer_rd/storage_rd/gaussian_splat_storage.h"
 #include "servers/rendering_server.h"
 #include <atomic>
 
@@ -95,6 +97,33 @@ public:
     }
     void set_extra_visibility_margin(real_t p_margin) {
         if (_differs(EXTRA_MARGIN, extra_margin, p_margin)) { RenderingServer::get_singleton()->instance_set_extra_visibility_margin(rid, extra_margin); }
+    }
+};
+
+// Whether a node's storage slot casts shadows. The render thread reads it while it draws, so a change goes through the server's
+// queue, behind the frame that is being drawn, like the change of the instance. Not for a slot that no instance uses yet.
+class GaussianSplatSlotShadow {
+    bool sent = false;
+
+    static void _apply(RID p_slot, bool p_casts_shadow) {
+        if (RendererRD::GaussianSplatStorage *storage = RendererRD::GaussianSplatStorage::get_singleton()) {
+            storage->gaussian_set_casts_shadow(p_slot, p_casts_shadow);
+        }
+    }
+
+public:
+    void init(RID p_new_slot, bool p_casts_shadow) {
+        sent = p_casts_shadow;
+        _apply(p_new_slot, p_casts_shadow);
+    }
+    void set(RID p_slot, bool p_casts_shadow) {
+        if (sent == p_casts_shadow) { return; }
+        sent = p_casts_shadow;
+        if (RenderingServer *rs = RenderingServer::get_singleton()) {
+            rs->call_on_render_thread(callable_mp_static(&GaussianSplatSlotShadow::_apply).bind(p_slot, p_casts_shadow));
+        } else {
+            _apply(p_slot, p_casts_shadow);
+        }
     }
 };
 

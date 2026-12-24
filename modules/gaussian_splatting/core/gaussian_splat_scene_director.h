@@ -451,6 +451,10 @@ public:
     // The drawn state without a render thread: publish the world of a scenario, and build what the renderer would from it.
     // Returns how many object records were ever copied into it.
     void test_publish_drawn_world(const RID &p_scenario);
+    bool test_get_drawn_world(const RID &p_scenario, WorldSubmission *r_submission) const; // The world as the render thread has it.
+    Ref<GaussianData> test_get_drawn_asset(const RID &p_scenario, uint64_t p_asset_id) const;
+    void test_collect_live_regions(const RID &p_scenario, LocalVector<RegionOverrideGPU> &r_regions) const; // Of all objects, in the order of the store.
+    uint32_t test_changes_noted(const RID &p_scenario) const; // By the store of the objects, for the next publication.
     uint64_t test_build_drawn_rows(const RID &p_scenario, LocalVector<InstanceDataGPU> &r_rows, LocalVector<InstanceGradingGPU> &r_grading,
             LocalVector<uint64_t> &r_keys, LocalVector<SphereEffectorSelection> &r_effectors, LocalVector<RegionOverrideGPU> &r_regions);
 #endif
@@ -498,12 +502,13 @@ public:
 #endif
     // The main thread calls this before it writes into a renderer itself: the contract of a world, and the settings of a node
     // (LOD, painterly, debug). With a separate render thread it waits until the frame before is drawn, so the change belongs
-    // to the next one, whole. It costs nothing while the thread rests already, and nothing without one. Not for what changes
+    // to the next one, whole. It costs nothing the second time in a frame, and nothing without such a thread. Not for what changes
     // in every frame: that goes through the director's stores, or the two threads would take turns.
     static void rest_render_thread();
     // To be called after a connection to RenderingServer.frame_pre_draw whose receiver writes into the director. Receivers are
     // called in the order in which they connected, and the publication of the drawn state has to be the last. It also moves
-    // itself to the end after every frame, so a receiver that did not call this is at most late once, in its first frame.
+    // itself to the end after every frame and when the message queue is flushed next, so a receiver that did not call this is
+    // late once at most, in its first frame, even one that connects again in every frame (`await` in a loop).
     static void keep_publication_last();
     bool get_world_submission(ObjectID p_owner_id, WorldSubmission *r_submission = nullptr) const;
     bool get_world_submission_for_scenario(const RID &p_scenario, WorldSubmission *r_submission) const;

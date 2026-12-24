@@ -471,15 +471,19 @@ bool GaussianSplatSceneDirector::_is_drawing_thread() {
     return rs && !Thread::is_main_thread() && const_cast<RenderingServer *>(rs)->is_on_render_thread();
 }
 
-static bool render_thread_rests = false; // Main thread. Until draw() queues a frame.
+// Main thread. In which process frame the render thread was last known to rest, and in which one a drawn state was last
+// published. draw() queues its frame after that publication, and nothing tells when: from then on, until the next process
+// frame, the thread may be drawing, whoever asks. A receiver of frame_pre_draw that runs after the publication asks, too.
+static uint64_t rested_in_frame = UINT64_MAX;
+static uint64_t published_in_frame = UINT64_MAX;
 #ifdef TESTS_ENABLED
 // How often, and how long, the main thread waited for the frame before because a renderer's own state changed. Not the
 // publication: the main loop has just waited there itself (Main::iteration() calls sync() before draw()).
 static uint64_t change_waits = 0;
 static uint64_t change_wait_usec = 0;
-static uint64_t publications = 0; // And what the publications cost, without the wait before them.
+static uint64_t publications = 0; // And what the publications cost, and the wait before each of them.
 static uint64_t publication_usec = 0;
-static bool publishing = false;
+static uint64_t publication_wait_usec = 0;
 static const String &drawn_state_test() { // "1" compares at every publication; that and "count" print the waits at the end.
     static const String test = OS::get_singleton()->get_environment("GODOTGS_TEST_VERIFY_DRAWN_STATE");
     return test;
@@ -489,17 +493,17 @@ static const String &drawn_state_test() { // "1" compares at every publication; 
 void GaussianSplatSceneDirector::rest_render_thread() {
     if (singleton) { singleton->_report_renderer_contract_lock_violation("rest_render_thread"); } // Counted in every mode.
     RenderingServer *rs = RenderingServer::get_singleton();
-    if (render_thread_rests || !rs || !Thread::is_main_thread() || rs->is_on_render_thread()) { return; }
+    if (!rs || !Thread::is_main_thread() || rs->is_on_render_thread()) { return; }
+    const uint64_t frame = Engine::get_singleton()->get_process_frames();
+    if (rested_in_frame == frame && published_in_frame != frame) { return; }
 #ifdef TESTS_ENABLED
     const uint64_t begin = OS::get_singleton()->get_ticks_usec();
 #endif
     RenderingServer::get_singleton()->sync();
-    render_thread_rests = true;
+    rested_in_frame = frame;
 #ifdef TESTS_ENABLED
-    if (!publishing) {
-        ++change_waits;
-        change_wait_usec += OS::get_singleton()->get_ticks_usec() - begin;
-    }
+    ++change_waits;
+    change_wait_usec += OS::get_singleton()->get_ticks_usec() - begin;
 #endif
 }
 
@@ -509,6 +513,7 @@ void GaussianSplatSceneDirector::keep_publication_last() {
 
 void GaussianSplatSceneDirector::_connect_publish_last() {
     RenderingServer *rs = RenderingServer::get_singleton();
+    if (!rs) { return; } // Deferred calls can come late.
     const Callable callback = callable_mp(this, &GaussianSplatSceneDirector::_publish_drawn_state);
     if (rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->disconnect(SNAME("frame_pre_draw"), callback); }
     rs->connect(SNAME("frame_pre_draw"), callback); // Receivers are called in the order in which they connected.
@@ -559,9 +564,13 @@ void GaussianSplatSceneDirector::_verify_drawn_state(const SharedWorld &p_world,
     if (record.active != drawn_record.active || record.owner_id != drawn_record.owner_id || record.transform != drawn_record.transform ||
             record.visible != drawn_record.visible || record.casts_shadow != drawn_record.casts_shadow ||
             record.hlod_snapshot != drawn_record.hlod_snapshot || record.wind_intensity != drawn_record.wind_intensity) { what = "world"; }
-    if (!what.is_empty()) { ERR_PRINT("[DRAWN_STATE] differs from the scene: " + what); }
+    if (!what.is_empty()) {
+        ERR_PRINT("[DRAWN_STATE] differs from the scene: " + what);
+        OS::get_singleton()->set_environment("GODOTGS_TEST_DRAWN_STATE_DIFFERS", what); // For a scene to check.
+    }
     static uint64_t frames = 0;
-    if (++frames == 100) { print_line(vformat("[DRAWN_STATE] verified: %d publications, %d objects", frames, compared)); }
+    OS::get_singleton()->set_environment("GODOTGS_TEST_DRAWN_STATE_COMPARED", String::num_uint64(++frames));
+    if (frames == 100) { print_line(vformat("[DRAWN_STATE] verified: %d publications, %d objects", frames, compared)); }
 }
 #endif
 
@@ -610,6 +619,35 @@ void GaussianSplatSceneDirector::test_publish_drawn_world(const RID &p_scenario)
     drawn_region_changes = region_changes;
 }
 
+bool GaussianSplatSceneDirector::test_get_drawn_world(const RID &p_scenario, WorldSubmission *r_submission) const {
+    GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+    const SharedWorld *drawn = drawn_worlds.find(p_scenario);
+    if (!drawn || !drawn->submission_store.is_active()) { return false; }
+    _copy_world_submission_record(*drawn, drawn->submission_store.get_record(), r_submission);
+    return true;
+}
+Ref<GaussianData> GaussianSplatSceneDirector::test_get_drawn_asset(const RID &p_scenario, uint64_t p_asset_id) const {
+    GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+    const SharedWorld *drawn = drawn_worlds.find(p_scenario);
+    const AssetRecord *asset = drawn ? drawn->instance_store.find_asset(p_asset_id) : nullptr;
+    return asset ? asset->data : Ref<GaussianData>();
+}
+void GaussianSplatSceneDirector::test_collect_live_regions(const RID &p_scenario, LocalVector<RegionOverrideGPU> &r_regions) const {
+    GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+    r_regions.clear();
+    const SharedWorld *world = world_registry.find(p_scenario);
+    if (!world) { return; }
+    for (const InstanceRecord &record : world->instance_store.records()) {
+        LocalVector<RegionOverrideGPU> own;
+        if (record.region_overrides.is_valid()) { record.region_overrides->snapshot(own); }
+        for (const RegionOverrideGPU &entry : own) { r_regions.push_back(entry); }
+    }
+}
+uint32_t GaussianSplatSceneDirector::test_changes_noted(const RID &p_scenario) const {
+    GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+    const SharedWorld *world = world_registry.find(p_scenario);
+    return world ? world->instance_store.get_changes_noted() : 0;
+}
 uint64_t GaussianSplatSceneDirector::test_build_drawn_rows(const RID &p_scenario, LocalVector<InstanceDataGPU> &r_rows, LocalVector<InstanceGradingGPU> &r_grading,
         LocalVector<uint64_t> &r_keys, LocalVector<SphereEffectorSelection> &r_effectors, LocalVector<RegionOverrideGPU> &r_regions) {
     GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
@@ -630,11 +668,13 @@ void GaussianSplatSceneDirector::_publish_drawn_state() {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (!rs || rs->is_on_render_thread()) { return; } // The main thread draws: it reads the registry itself.
 #ifdef TESTS_ENABLED
-    publishing = true;
+    const uint64_t wait_begin = OS::get_singleton()->get_ticks_usec();
 #endif
-    rest_render_thread();
+    // Always: force_draw() and the editor's previews come here without the main loop's sync().
+    RenderingServer::get_singleton()->sync();
 #ifdef TESTS_ENABLED
     const uint64_t begin = OS::get_singleton()->get_ticks_usec();
+    publication_wait_usec += begin - wait_begin;
 #endif
     {
         GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
@@ -669,9 +709,11 @@ void GaussianSplatSceneDirector::_publish_drawn_state() {
         drawn_origin_valid = true;
     }
     _connect_publish_last();
-    render_thread_rests = false; // draw() queues the frame when this returns.
+    // Once more when the message queue is flushed: `await RenderingServer.frame_pre_draw` in a loop connects again during
+    // every emission, after this.
+    callable_mp(this, &GaussianSplatSceneDirector::_connect_publish_last).call_deferred();
+    published_in_frame = Engine::get_singleton()->get_process_frames();
 #ifdef TESTS_ENABLED
-    publishing = false;
     ++publications;
     publication_usec += OS::get_singleton()->get_ticks_usec() - begin;
 #endif
@@ -679,7 +721,7 @@ void GaussianSplatSceneDirector::_publish_drawn_state() {
 
 GaussianSplatSceneDirector::~GaussianSplatSceneDirector() {
 #ifdef TESTS_ENABLED
-    if (!drawn_state_test().is_empty()) { print_line(vformat("[DRAWN_STATE] waits for a changed setting: %d, %d us; publications: %d, %d us", change_waits, change_wait_usec, publications, publication_usec)); }
+    if (!drawn_state_test().is_empty()) { print_line(vformat("[DRAWN_STATE] waits for a changed setting: %d, %d us; publications: %d, %d us, and %d us of waiting before them", change_waits, change_wait_usec, publications, publication_usec, publication_wait_usec)); }
 #endif
     rest_render_thread();
     if (RenderingServer *rs = RenderingServer::get_singleton()) {
