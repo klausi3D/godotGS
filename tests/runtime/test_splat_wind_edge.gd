@@ -154,7 +154,7 @@ func _frame() -> Array[Image]:
 	_clock += 1
 	for i in range(MOVERS):
 		_movers[i].position.y = sin(_clock * 0.07 + i)
-	await RenderingServer.frame_post_draw
+	await GsRuntimeReport.frame_drawn()
 	return [get_root().get_texture().get_image(), _twin_view.get_texture().get_image()]
 
 
@@ -219,6 +219,9 @@ func _run() -> void:
 		if seen:
 			break
 	_metrics["first_seen_msec"] = Time.get_ticks_msec() - started
+	# The renderer counts from 0, which is also what a renderer says that has drawn nothing. So look at its second frame.
+	_metrics["renderer_frame"] = {"culled": drawn_at, "first_seen": _drawn_view_frame()}
+	await _frame()
 	if not _check(_drawn_view_frame() > drawn_at, "the counter that said the ball was culled does not move when it is drawn"):
 		return
 	var shown := 0

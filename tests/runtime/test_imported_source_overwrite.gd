@@ -10,6 +10,7 @@ extends SceneTree
 # copy and reads the checks the plugin there prints (addons/source_guard/plugin.gd). No GPU.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
+const ThrowawayProject := preload("throwaway_project.gd")
 const SCENARIO := "Imported Splat Sources Survive Scene Save"
 const MARK := "[SOURCE_GUARD]"
 const MIN_CHECKS := 100 # A plugin that stops early must not pass; the exact number is compared with the plugin's own count.
@@ -26,40 +27,15 @@ func _fail(reason: String) -> void:
 	quit(1)
 
 
-func _copy(from: String, to: String) -> bool:
-	if DirAccess.make_dir_recursive_absolute(to) != OK:
-		return false
-	for name in DirAccess.get_directories_at(from):
-		if not name.begins_with(".") and not _copy(from.path_join(name), to.path_join(name)):
-			return false
-	for name in DirAccess.get_files_at(from):
-		if DirAccess.copy_absolute(from.path_join(name), to.path_join(name)) != OK:
-			return false
-	return true
-
-
-func _remove(path: String) -> void:
-	for name in DirAccess.get_directories_at(path):
-		_remove(path.path_join(name))
-	var directory := DirAccess.open(path)
-	if directory != null:
-		directory.include_hidden = true
-		for name in directory.get_directories():
-			_remove(path.path_join(name))
-		for name in directory.get_files():
-			directory.remove(name)
-	DirAccess.remove_absolute(path)
-
-
 func _run() -> void:
 	var template: String = get_script().resource_path.get_base_dir().path_join("imported_source_editor_project")
 	var project := OS.get_user_data_dir().path_join("imported_source_guard_%d" % OS.get_process_id())
-	if not _copy(ProjectSettings.globalize_path(template), project):
+	if not ThrowawayProject.copy(ProjectSettings.globalize_path(template), project):
 		_fail("the editor project could not be copied from %s to %s" % [template, project])
 		return
 	var output := []
 	var code := OS.execute(OS.get_executable_path(), ["--headless", "--editor", "--path", project], output, true)
-	_remove(project)
+	ThrowawayProject.remove(project)
 	var text: String = "" if output.is_empty() else output[0]
 	var passed := 0
 	var failed: PackedStringArray = []

@@ -35,7 +35,8 @@ struct WorldInputs {
 	bool paged = false; // GaussianSplatWorld::has_hlod_paged_source(), after the paged fallback load (if any) ran
 	// The world node's global transform is one the HLOD route places the world by: rigid with a positive uniform scale
 	// (gs_hlod_world_placement::transform_supported(), renderer/hlod_world_placement.h; one-route PR-8, CLN-RT03-1).
-	// Non-uniform scale, shear and reflections are refused with hlod_world_transform_unsupported.
+	// Non-uniform scale, shear and reflections are refused with hlod_world_transform_unsupported; the node names the remedy
+	// (GaussianSplatWorld3D.bake_transform(), core/gs_world_transform_bake.h).
 	bool rigid_transform = true;
 	bool route_policy_streaming = true; // route_policy == streaming (the project default)
 	// A setup of this world that the HLOD route never serves, known at submission (nullptr, or one of the keys of
@@ -110,8 +111,10 @@ inline bool residency_hint_resident(bool p_route_policy_streaming, bool p_snapsh
 	return p_snapshot_captured || !p_route_policy_streaming;
 }
 
-// Sticky demotion. Some refusals only appear once the world is on the route: quantization over a tree with mixed DC
-// encodings. (Painterly, a domain that started after the submission, demoted here until PR-11b; OD-4a refuses it
+// Sticky demotion. Some refusals only appear once the world is on the route. Quantization over a tree with mixed DC
+// encodings was the last one that occurs; since decision N5 such a tree packs quantized (renderer/hlod_node_pack.h,
+// admit_mixed_dc()) and the publisher's refusal is not reached any more; it goes with the capture's flag at the next world
+// rebuild. (Painterly, a domain that started after the submission, demoted here until PR-11b; OD-4a refuses it
 // renderer-wide and it never moves a world off the route.) Where the world has a canonical copy
 // that serves the frame (a whole-tree resident bundle) the publisher's own fallback draws it. Where it has none (a
 // streamed or paged world), or where that copy is a resident one the atlas budget thins (a world too large for its whole
@@ -150,7 +153,7 @@ inline const char *demotion_cause(const RefusalInputs &p_in) {
 	}
 	const String reason = p_in.reason;
 	if (reason == "hlod_quantized_mixed_dc_node") {
-		// The quantized route refuses the tree outright: the canonical copy is the resident one, which a paged world does
+		// Only for a snapshot that did not pass admit_mixed_dc(): the canonical copy is the resident one, which a paged world does
 		// not have and a large world gets thinned. master quantizes it on the chunk route or loads it into memory.
 		return p_in.stage == RefusalStage::PUBLISH ? "quantized_mixed_dc_node" : nullptr;
 	}

@@ -1115,7 +1115,7 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the world impor
 	}
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
-	CHECK(importer->get_format_version() == 7);
+	CHECK(importer->get_format_version() == 8);
 	const String save_base = temp_path("import_out").get_basename();
 	const String imported_path = save_base + ".gsplatworld";
 	HashMap<StringName, Variant> options;
@@ -1184,15 +1184,16 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the world impor
 	DirAccess::remove_absolute(fx.path);
 }
 
-// N1b (#1549): the importer's paged V4 output option, on the same plain streamable source as the default import. The default
-// is unchanged (a streamable v3 HLOD copy, whose tree is file-backed); the option writes a paged package with the same tree
-// rule, deterministically (a reimport, as after an editor restart, writes the same bytes). An in-place import with the
-// option is refused, and no temp file is left behind.
+// N1b (#1549), N1: the importer's two outputs of the same plain streamable source. The default is a paged package (since format
+// version 8); Streamable Copy is a v3 HLOD copy whose tree is file-backed. Both have the same tree rule, and the package is
+// deterministic (a reimport, as after an editor restart, writes the same bytes). An in-place paged import is refused, and no
+// temp file is left behind.
 static String import_with(const Ref<ResourceImporterGSplatWorld> &p_importer, const String &p_source, const String &p_base, bool p_paged,
-		Error &r_err, Dictionary *r_metadata = nullptr) {
+		Error &r_err, Dictionary *r_metadata = nullptr, bool p_must_be_paged = false) {
 	HashMap<StringName, Variant> options;
-	if (p_paged) {
-		options[StringName(ResourceImporterGSplatWorld::OPTION_OUTPUT_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_PAGED_V4);
+	if (!p_paged || p_must_be_paged) { // without the option the import is automatic: paged if the source allows it
+		options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] =
+				int(p_paged ? ResourceImporterGSplatWorld::OUTPUT_FORMAT_PAGED_V4 : ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE);
 	}
 	Variant metadata;
 	r_err = p_importer->import(ResourceUID::INVALID_ID, p_source, p_base, options, nullptr, nullptr, &metadata);
@@ -1202,39 +1203,39 @@ static String import_with(const Ref<ResourceImporterGSplatWorld> &p_importer, co
 	return p_base + ".gsplatworld";
 }
 
-TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the paged V4 import option writes a paged package from a plain source; the default import of the same source is unchanged (N1b)") {
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the default import writes a paged package from a plain source; Streamable Copy still writes the old output (N1b)") {
 	Ref<GaussianSplatWorld> plain = make_world(20000, 12);
 	const String source = temp_path("option_source");
 	GS_NEED(ResourceSaver::save(plain, source) == OK);
 	const Vector<uint8_t> source_bytes = read_all(source);
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
-	// The option is offered, and its default is the streamable copy.
+	// The option is offered, and its default is the paged package if the source allows it.
 	List<ResourceImporter::ImportOption> import_options;
 	importer->get_import_options(source, &import_options, 0);
 	bool offered = false;
 	for (const ResourceImporter::ImportOption &option : import_options) {
-		if (option.option.name == ResourceImporterGSplatWorld::OPTION_OUTPUT_FORMAT) {
+		if (option.option.name == ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT) {
 			offered = true;
-			CHECK(int(option.default_value) == int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE));
+			CHECK(int(option.default_value) == int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_AUTOMATIC));
 		}
 	}
 	CHECK(offered);
-	CHECK(importer->get_format_version() == 7); // The option needs no format-version bump: its default is version 7's import.
+	CHECK(importer->get_format_version() == 8); // The new default needs the bump: existing imports run again.
 	ResourceFormatLoaderGaussianSplatWorld loader;
 
 	Error err = ERR_BUG;
-	Dictionary default_md;
-	const String default_out = import_with(importer, source, temp_path("option_default").get_basename(), false, err, &default_md);
+	Dictionary old_md;
+	const String old_out = import_with(importer, source, temp_path("option_old").get_basename(), false, err, &old_md);
 	GS_NEED(err == OK);
-	Ref<GaussianSplatWorld> streamable = loader.load(default_out, "", &err);
+	Ref<GaussianSplatWorld> streamable = loader.load(old_out, "", &err);
 	GS_NEED(err == OK && streamable.is_valid());
 	CHECK(streamable->has_hlod_tree());
 	CHECK_FALSE(streamable->has_hlod_paged_source());
 	CHECK_FALSE(streamable->has_resident_gaussian_data()); // the file-backed tree the route refuses
-	CHECK(String(default_md.get("output_format", String())) == String("streamable"));
-	CHECK(String(default_md.get("payload_mode", String())) == String("streamable_uncompressed"));
-	const int64_t default_nodes = int64_t(streamable->get_hlod_tree().nodes.size());
+	CHECK(String(old_md.get("output_format", String())) == String("streamable"));
+	CHECK(String(old_md.get("payload_mode", String())) == String("streamable_uncompressed"));
+	const int64_t old_nodes = int64_t(streamable->get_hlod_tree().nodes.size());
 	streamable.unref();
 
 	const String paged_base = temp_path("option_paged").get_basename();
@@ -1249,7 +1250,7 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the paged V4 im
 		Ref<GaussianSplatWorld> paged = loader.load(paged_out, "", &err);
 		GS_NEED(err == OK && paged.is_valid());
 		CHECK(paged->has_hlod_paged_source());
-		CHECK(int64_t(paged->get_hlod_tree().nodes.size()) == default_nodes); // the same bake rule as the default import
+		CHECK(int64_t(paged->get_hlod_tree().nodes.size()) == old_nodes); // the same bake rule as the streamable copy
 		Ref<GaussianSplatHlodRuntimeData> snapshot;
 		String reason;
 		CHECK_MESSAGE(paged->capture_hlod_runtime_snapshot(snapshot, reason) == OK, "snapshot: ", reason.utf8().get_data());
@@ -1279,7 +1280,7 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the paged V4 im
 	CHECK(err == ERR_INVALID_PARAMETER);
 	CHECK(read_all(source) == source_bytes);
 
-	DirAccess::remove_absolute(default_out);
+	DirAccess::remove_absolute(old_out);
 	DirAccess::remove_absolute(paged_base + ".gsplatworld");
 	DirAccess::remove_absolute(source);
 }
@@ -1334,17 +1335,25 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the paged V4 im
 	const String base = temp_path("instanced_out").get_basename();
 	Error err = ERR_BUG;
 	ScopedImportErrors errors;
-	const String out = import_with(importer, source, base, true, err);
+	const String out = import_with(importer, source, base, true, err, nullptr, true);
 	CHECK(err == ERR_UNAVAILABLE);
 	CHECK_FALSE(FileAccess::exists(out));
 	CHECK_FALSE(FileAccess::exists(out + ".v4tmp"));
-	CHECK_MESSAGE(errors.any_contains("previous import is unchanged", "paged_v4_instanced_tree_unsupported"), "no error names the refusal");
+	CHECK_MESSAGE(errors.any_contains("does not load until an import succeeds", "paged_v4_instanced_tree_unsupported"), "no error names the refusal");
+	// Without an explicit choice the world stays usable: the copy that version 7 wrote, with its instances.
+	Dictionary metadata;
+	const String automatic = import_with(importer, source, base, true, err, &metadata);
+	CHECK(err == OK);
+	CHECK(read_all(automatic) == read_all(source));
+	CHECK(String(metadata.get("paged_v4_refusal", "")) == "paged_v4_instanced_tree_unsupported");
+	DirAccess::remove_absolute(automatic);
 	DirAccess::remove_absolute(source);
 }
 
-// N1b: a bake, a snapshot or a package write that fails part way leaves the last valid import byte-identical and no temp
-// file, and says so at error level with the cause. The failures are the real allocation sites, forced.
-TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] an aborted paged V4 import keeps the last valid import and says why (N1b)") {
+// N1b: a bake, a snapshot or a package write that fails part way leaves the last file byte-identical and no temp file. The
+// error names the cause and says that the world does not load now, because Godot marks the import as failed. The failures are
+// the real allocation sites, forced.
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] an aborted paged V4 import keeps the last file and says why (N1b)") {
 	Ref<GaussianSplatWorld> plain = make_world(20000, 0);
 	const String source = temp_path("abort_source");
 	GS_NEED(ResourceSaver::save(plain, source) == OK);
@@ -1370,14 +1379,14 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] an aborted page
 		ScopedImportErrors errors;
 		gs_vector_alloc_force_failure_at(site.site);
 		// Not ERR_PRINT_OFF: it would also silence the handler that checks the message (the errors print, by design).
-		const String again = import_with(importer, source, base, true, err);
+		const String again = import_with(importer, source, base, true, err, nullptr, true);
 		const bool fired = !gs_vector_alloc_forced_failure_is_armed();
 		gs_vector_alloc_clear_forced_failure();
 		CHECK_MESSAGE(fired, "the forced failure never fired");
 		CHECK(err != OK);
-		CHECK(read_all(again) == good); // the last valid import
+		CHECK(read_all(again) == good); // the last file
 		CHECK_FALSE(FileAccess::exists(again + ".v4tmp"));
-		CHECK_MESSAGE(errors.any_contains("previous import is unchanged", site.reason), "no error-level message names ", site.reason);
+		CHECK_MESSAGE(errors.any_contains("does not load until an import succeeds", site.reason), "no error-level message names ", site.reason);
 	}
 	DirAccess::remove_absolute(out);
 	DirAccess::remove_absolute(source);
@@ -1423,9 +1432,9 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] env-driven page
 	const int64_t package_bytes = pkg.is_valid() ? int64_t(pkg->get_length()) : -1;
 	pkg.unref();
 	print_line(vformat("N1B_MEASURE result=%d splats=%d source_bytes=%d package_bytes=%d alloc_before=%d alloc_peak=%d "
-					   "alloc_peak_above_before=%d peak_before_import=%d wall_ms=%d",
+					   "alloc_peak_above_before=%d peak_before_import=%d wall_ms=%d builder=%s",
 			int(err), int64_t(md.get("splat_count", int64_t(-1))), source_bytes, package_bytes, int64_t(before), int64_t(peak),
-			int64_t(peak - before), int64_t(peak_before), int64_t(wall / 1000)));
+			int64_t(peak - before), int64_t(peak_before), int64_t(wall / 1000), String(md.get("paged_v4_builder", "none"))));
 	CHECK(peak >= before);
 }
 #endif // TOOLS_ENABLED

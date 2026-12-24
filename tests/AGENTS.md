@@ -42,6 +42,13 @@ Full command reference: `docs/reference/build-test-ci.md`.
   no passing run's verdict, whereas a frame budget makes the verdict depend on how
   fast the machine is. A fixed *lower* bound is fine; a fixed *upper* bound is the
   defect.
+- **Read an image after `await GsRuntimeReport.frame_drawn()`, not after
+  `RenderingServer.frame_post_draw`** (`tests/runtime/gs_runtime_report.gd`). With a
+  separate render thread, `frame_post_draw` gives a random choice of this frame's image
+  and the one before, with plain meshes too: a property of the engine. Do not answer it
+  with a tolerance of one frame, which would hide a real one-frame error (#1811). At the
+  next `process_frame` the image is exact, and the helper waits for that in this mode. Take
+  a pose to compare with at `frame_pre_draw`: the next tick may come before the image.
 - **`REQUIRE` does not abort in this build.** `disable_exceptions` defaults to
   `True`, so both `tests/SCsub` and `modules/gaussian_splatting/SCsub` define
   `DOCTEST_CONFIG_NO_EXCEPTIONS_BUT_WITH_ALL_ASSERTS`; doctest's abort path

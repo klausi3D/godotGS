@@ -252,9 +252,24 @@ void GaussianEditorPlugin::_notification(int p_what) {
                 add_inspector_plugin(node_inspector_plugin);
             }
 
+            if (world_file_plugin.is_null()) {
+                world_file_plugin.instantiate();
+                add_inspector_plugin(world_file_plugin);
+            }
+
             if (gizmo_plugin.is_null()) {
                 gizmo_plugin.instantiate();
                 add_node_3d_gizmo_plugin(gizmo_plugin);
+            }
+
+            if (world_transform_plugin.is_null()) {
+                world_transform_plugin.instantiate();
+                add_inspector_plugin(world_transform_plugin);
+            }
+
+            if (world_export_plugin.is_null()) {
+                world_export_plugin.instantiate();
+                add_export_plugin(world_export_plugin);
             }
 
             if (EditorFileSystem *file_system = EditorFileSystem::get_singleton()) {
@@ -270,6 +285,16 @@ void GaussianEditorPlugin::_notification(int p_what) {
             set_process(true);
         } break;
         case NOTIFICATION_EXIT_TREE: {
+            if (world_transform_plugin.is_valid()) {
+                remove_inspector_plugin(world_transform_plugin);
+                world_transform_plugin.unref();
+            }
+
+            if (world_export_plugin.is_valid()) {
+                remove_export_plugin(world_export_plugin);
+                world_export_plugin.unref();
+            }
+
             if (EditorFileSystem *file_system = EditorFileSystem::get_singleton()) {
                 file_system->disconnect("resources_reimporting", callable_mp(this, &GaussianEditorPlugin::_on_resources_reloading));
                 file_system->disconnect("resources_reimported", callable_mp(this, &GaussianEditorPlugin::_on_resources_reloaded));
@@ -280,6 +305,11 @@ void GaussianEditorPlugin::_notification(int p_what) {
             if (gizmo_plugin.is_valid()) {
                 remove_node_3d_gizmo_plugin(gizmo_plugin);
                 gizmo_plugin.unref();
+            }
+
+            if (world_file_plugin.is_valid()) {
+                remove_inspector_plugin(world_file_plugin);
+                world_file_plugin.unref();
             }
 
             if (node_inspector_plugin.is_valid()) {
