@@ -1,6 +1,9 @@
 #include "gs_world_transform_bake.h"
 
+#include "../renderer/gaussian_gpu_layout.h"
+#include "../renderer/hlod_world_placement.h"
 #include "gaussian_splat_hlod_job.h"
+#include "gaussian_splat_hlod_runtime_data.h"
 #include "gaussian_splat_hlod_tiled_internal.h" // node_bound()
 #include "gaussian_splat_world.h"
 
@@ -287,10 +290,31 @@ Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Tran
 		return Ref<GaussianSplatWorld>();
 	}
 
+	{
+		const Variant islands = p_source->get_metadata().get("islands", Variant());
+		if (islands.get_type() == Variant::ARRAY && !Array(islands).is_empty() && !gs_hlod_world_placement::transform_supported(p_transform)) {
+			r_reason = "the world has islands, which are objects of their own and cannot take a non-uniform scale, a shear or a reflection";
+			return Ref<GaussianSplatWorld>();
+		}
+	}
+
 	// Everything is held in memory. The bake's own reservation (gs_hlod::OfflineJob) is the largest part; beside it live the
 	// splats read here and their copy in the new world.
 	const uint64_t count = p_source->get_splat_count(), high = p_source->get_sh_high_order_count();
 	const uint64_t payload = sizeof(Gaussian) + high * sizeof(Vector3);
+	// The result is a world in memory, and the HLOD route takes one only up to a fixed size: its snapshot holds every splat twice
+	// and room to pack it (GaussianSplatWorld::capture_hlod_runtime_snapshot()). What is certain to exceed that is refused before
+	// the work; the finished world is asked again below. The new tree is taken to be as large as the old one, if there is one.
+	const uint64_t snapshot_limit = GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT;
+	const auto over_snapshot_limit = [&]() {
+		r_reason = vformat("its %d splats do not fit the HLOD route's limit of %d MiB for a world that is built in memory, which no setting raises. "
+						   "Apply the transform to the source data instead",
+				int64_t(count), int64_t(snapshot_limit >> 20));
+		return Ref<GaussianSplatWorld>();
+	};
+	if ((count + p_source->get_hlod_tree().interior_splat_count) * 2u * (payload + MAX(sizeof(PackedGaussian), sizeof(PackedGaussianQuantized))) > snapshot_limit) {
+		return over_snapshot_limit();
+	}
 	gs_hlod::OfflineJob job;
 	job.input = count;
 	job.nodes = gs_hlod::tiled_bake::node_bound(uint32_t(count));
@@ -375,6 +399,15 @@ Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Tran
 	const Error error = world->bake_hlod();
 	if (error != OK || !world->has_hlod_tree()) {
 		r_reason = vformat("its HLOD tree could not be built (error %d, see the message above)", int(error));
+		return Ref<GaussianSplatWorld>();
+	}
+	Ref<GaussianSplatHlodRuntimeData> snapshot;
+	String snapshot_reason;
+	if (world->capture_hlod_runtime_snapshot(snapshot, snapshot_reason) != OK) {
+		if (snapshot_reason == "hlod_cpu_admission_limit" || snapshot_reason == "hlod_cpu_chunk_limit") {
+			return over_snapshot_limit();
+		}
+		r_reason = vformat("the HLOD route does not take the result (%s)", snapshot_reason);
 		return Ref<GaussianSplatWorld>();
 	}
 	return world;

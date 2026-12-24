@@ -43,8 +43,9 @@ bool make_map(const Transform3D &p_transform, Map &r_map, String &r_reason);
 bool apply(const Map &p_map, Gaussian &r_gaussian, Vector3 *r_sh_high_order, uint32_t p_first_count, uint32_t p_high_count);
 
 // A new resident world: p_source with p_transform applied to every splat, with a new HLOD tree. p_source may be resident,
-// streamed or a V4 paged package and is not modified. Null when refused, with the reason for the user in r_reason:
-// the whole payload is held in memory, at most p_ram_budget_bytes.
+// streamed or a V4 paged package and is not modified. A world that is returned is one the HLOD route takes. Null when refused,
+// with the reason for the user in r_reason. Two limits: the whole payload is held in memory, at most p_ram_budget_bytes; and the
+// result has to pass the route's fixed limit for a world in memory (GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT).
 Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Transform3D &p_transform, uint64_t p_ram_budget_bytes, String &r_reason);
 
 } // namespace gs_world_transform_bake

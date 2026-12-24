@@ -566,6 +566,8 @@ void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
     // long as this resource is the assigned one.
     if (world != p_world) {
         _set_world_resource_changed_connection(world, false);
+        hlod_transform_warned = false;
+        paged_fallback_warned_reason = String();
     }
     world = p_world;
     _set_world_resource_changed_connection(world, true);
@@ -861,6 +863,11 @@ Error GaussianSplatWorld3D::bake_transform(const String &p_path) {
     for (uint32_t i = 0; i < children.size(); ++i) {
         children[i]->set_transform(placements[i]);
     }
+    // The jump is no motion: with physics interpolation the node would otherwise glide from its old transform to the identity,
+    // and the baked splats with it.
+    if (in_tree) {
+        reset_physics_interpolation();
+    }
     // After the transform, so the new world is submitted once and in its place.
     set_world(baked);
     return OK;
@@ -1055,12 +1062,16 @@ String GaussianSplatWorld3D::_paged_memory_problem() const {
     if (!world->get_paged_materialize_peak_bytes(needed) || needed <= budget) {
         return String();
     }
+    // Only what works. Raising the limit makes such a world visible, but without its transform. A Streamable Copy ignores the
+    // transform as well, and next to a splat object it is not drawn at all.
     return vformat("This paged world draws nothing: %s, and without that route all its splats have to fit into memory. They need %d MiB, and "
-                   "rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb allows %d MiB. %s, raise the limit, or import the "
-                   "world with 'Hlod > World Format' set to Streamable Copy, which streams it on the old route and ignores the node's transform.",
+                   "rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb allows %d MiB. %s",
             placed ? "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled is off"
                    : "the HLOD route cannot place the non-uniform scale, shear or reflection of this node's transform",
-            int64_t(needed >> 20), int64_t(budget >> 20), placed ? "Turn the setting on" : "Remove it from the transform");
+            int64_t(needed >> 20), int64_t(budget >> 20),
+            placed ? "Turn the setting on. A world imported as Streamable Copy would draw, but it disappears next to a visible splat object."
+                   : "Remove it from the transform, or apply it to the source data of the world and import that. A world imported as Streamable "
+                     "Copy would draw, but without the transform, and it disappears next to a visible splat object.");
 }
 
 const char *GaussianSplatWorld3D::_hlod_auto_route_refusal() const {
@@ -1409,7 +1420,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
                 submission.hlod_reason.is_empty() ? String("hlod_world_transform_unsupported") : submission.hlod_reason,
                 paged_fallback_refused ? _paged_memory_problem() : gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::TRANSFORM)));
     }
-    hlod_transform_warned = transform_problem;
+    hlod_transform_warned = hlod_transform_warned || transform_problem; // Once per world: an animation may pass through such transforms.
     // A world the automatic route concerns but that does not take it says so once per cause (the paged fallback above
     // printed its own warning; an auto-tree refusal warned in _refuse_hlod_auto_tree()). The reason is also the render
     // stat hlod_reason.

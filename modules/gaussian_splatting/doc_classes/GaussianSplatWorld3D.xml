@@ -66,8 +66,8 @@
 			<param index="1" name="transform" type="Transform3D" />
 			<param index="2" name="path" type="String" default="&quot;&quot;" />
 			<description>
-				Returns a new world with [param transform] applied to every splat of [param world], or [code]null[/code] with an error message. Positions, sizes and orientations are exact for any transform that does not flatten the world. View-dependent colour (spherical harmonics) turns with the rotation or reflection part of the transform; a stretch or shear has no exact counterpart there. Splat colour, opacity and semantics stay the same, and the islands of the world move along.
-				The whole world is held in memory. A world that would need more than [code]rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb[/code] is refused with the amount it needs.
+				Returns a new world with [param transform] applied to every splat of [param world], or [code]null[/code] with an error message. Positions, sizes and orientations are exact for any transform that does not flatten the world. View-dependent colour (spherical harmonics) turns with the rotation or reflection part of the transform; a stretch or shear has no exact counterpart there. Splat colour, opacity and semantics stay the same, and the islands of the world move along. Islands are objects of their own, which cannot take a non-uniform scale, a shear or a reflection: a world that has some is refused with such a transform.
+				The whole world is held in memory. A world that would need more than [code]rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb[/code] is refused with the amount it needs. The result also has to pass the fixed limit of 1 GiB that the HLOD route has for a world built in memory, which no setting raises: a world of 750,000 splats without higher-order spherical harmonics passed, one of 1,000,000 did not.
 			</description>
 		</method>
 		<method name="create_island_nodes">

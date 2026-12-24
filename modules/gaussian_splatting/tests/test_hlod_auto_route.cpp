@@ -784,6 +784,8 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 			// The scene tree says so, once, with the ways out. Baking the transform is none: it needs the same memory.
 			CHECK_MESSAGE((r.configuration_warnings.count("draws nothing") == 1 && r.configuration_warnings.contains("Streamable Copy")), n.what, ": ", r.configuration_warnings);
 			CHECK_FALSE(r.configuration_warnings.contains("Bake"));
+			CHECK(r.configuration_warnings.contains("source data"));
+			CHECK_FALSE(r.configuration_warnings.contains("raise the limit")); // it would draw the world without its transform
 		} else {
 			// A late refusal: the demotion is refused, the world keeps its HLOD route (the refused frames draw nothing,
 			// with their own reason) instead of being demoted to a route that draws nothing for good.

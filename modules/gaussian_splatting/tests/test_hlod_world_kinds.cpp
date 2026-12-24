@@ -10,6 +10,7 @@ extern "C" int test_hlod_world_kinds_cpp_force_link() { return 0; }
 #include "../core/gs_project_settings.h"
 #include "../core/gs_world_transform_bake.h"
 #include "../io/gaussian_splat_world_io.h"
+#include "../lod/hlod_edit.h"
 #include "../lod/lod_config.h"
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
@@ -406,7 +407,11 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: every kind of world gives a
 		splats.push_back(random_splat(rng, 0.5f));
 		splats[i].g.opacity = 0.5f + 0.001f * float(i); // a splat's identity: the HLOD bake reorders the splats
 	}
-	const Transform3D transform = transforms()[5].transform;
+	// Islands are objects of their own: they move along with a transform an object can take, and are not there with another one.
+	bool with_islands = false;
+	SUBCASE("mirrored, sheared and stretched") {}
+	SUBCASE("rotation and uniform scale, with islands") { with_islands = true; }
+	const Transform3D transform = transforms()[with_islands ? 0 : 5].transform;
 	Dictionary island, bounds, metadata;
 	bounds["position"] = Vector3();
 	bounds["size"] = Vector3(1, 1, 1);
@@ -418,7 +423,7 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: every kind of world gives a
 	island["rest_transform"] = rest;
 	Array islands;
 	islands.push_back(island);
-	metadata["islands"] = islands;
+	if (with_islands) { metadata["islands"] = islands; }
 	metadata["note"] = "kept";
 	for (Kind kind : { Kind::RESIDENT, Kind::TREE, Kind::PAGED, Kind::STREAMED }) {
 		const int what = int(kind);
@@ -435,8 +440,8 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: every kind of world gives a
 		CHECK(source->has_hlod_paged_source() == (kind == Kind::PAGED));
 		CHECK(source->has_resident_gaussian_data() == (kind == Kind::RESIDENT || kind == Kind::TREE));
 		const Array source_islands = source->get_metadata().get("islands", Array());
-		KIND_NEED(source_islands.size() == 1);
-		CHECK(String(Dictionary(source_islands[0])["asset_path"]) == String("islands/rock.gsplatworld"));
+		KIND_NEED(source_islands.size() == (with_islands ? 1 : 0));
+		if (with_islands) { CHECK(String(Dictionary(source_islands[0])["asset_path"]) == String("islands/rock.gsplatworld")); }
 		Ref<GaussianSplatHlodRuntimeData> snapshot;
 		CHECK_MESSAGE(baked->capture_hlod_runtime_snapshot(snapshot, reason) == OK, "kind ", what, ": ", reason);
 		const Ref<GaussianData> data = baked->get_gaussian_data();
@@ -461,7 +466,8 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: every kind of world gives a
 		const Dictionary kept = baked->get_metadata();
 		CHECK(String(kept["note"]) == String("kept"));
 		const Array kept_islands = kept.get("islands", Array());
-		KIND_NEED(kept_islands.size() == 1);
+		KIND_NEED(kept_islands.size() == (with_islands ? 1 : 0));
+		if (!with_islands) { continue; }
 		const Dictionary moved = kept_islands[0];
 		CHECK(String(moved["asset_path"]) == file.path.get_base_dir().path_join("islands/rock.gsplatworld").simplify_path());
 		const Array placed = moved["rest_transform"];
@@ -495,6 +501,17 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: what cannot be baked is ref
 	CHECK(reason_of(partial, Transform3D(turn * stretch.basis, Vector3()), budget).contains("incomplete spherical harmonics band"));
 	String reason;
 	CHECK(gs_world_transform_bake::bake(world, stretch, budget, reason).is_valid());
+	{
+		// An island node takes one scale only, so a stretched island would be drawn wrong.
+		Array islands;
+		islands.push_back(Dictionary());
+		Dictionary metadata;
+		metadata["islands"] = islands;
+		const Ref<GaussianSplatWorld> with_island = world_of(data_of(splats, HIGH_3), Kind::RESIDENT, String(), metadata);
+		CHECK(reason_of(with_island, stretch, budget).contains("islands"));
+		CHECK(reason_of(with_island, Transform3D(Basis::from_scale(Vector3(-1, 1, 1)), Vector3()), budget).contains("islands"));
+		CHECK(gs_world_transform_bake::bake(with_island, transforms()[0].transform, budget, reason).is_valid());
+	}
 
 	const TempFile file("existing");
 	KIND_NEED(world_of(data_of(splats, HIGH_3), Kind::PAGED, file.path).is_valid());
@@ -509,6 +526,50 @@ TEST_CASE("[GaussianSplatting][HLOD] transform bake: what cannot be baked is ref
 	CHECK(GaussianWorldTransformInspectorPlugin::proposed_path("res://level.tscn::GaussianSplatWorld_1") == String("res://world_baked.gsplatworld"));
 	CHECK(GaussianWorldTransformInspectorPlugin::proposed_path(file.path) == String("res://world_baked.gsplatworld"));
 #endif
+}
+
+// The baked world is one in memory, and the HLOD route takes such a world only up to a fixed size. A larger one must not be handed
+// out: the node would give up its transform for a world that still disappears next to an object.
+TEST_CASE("[GaussianSplatting][HLOD] transform bake: a world too large for the HLOD route's limit in memory is refused, and no budget is named for it") {
+	const Transform3D stretch(Basis::from_scale(Vector3(1, 2, 1)), Vector3());
+	const auto bake = [&](uint32_t p_count, uint64_t p_budget, String &r_reason) {
+		RandomPCG rng(11u);
+		LocalVector<Gaussian> gaussians;
+		gaussians.resize(p_count);
+		for (uint32_t i = 0; i < p_count; ++i) {
+			Gaussian g;
+			g.position = Vector3(rng.randf() * 256.0f, rng.randf() * 3.0f, rng.randf() * 48.0f);
+			g.scale = Vector3(0.02f, 0.02f, 0.01f);
+			g.opacity = 0.9f;
+			g.sh_dc = Color(rng.randf(), rng.randf(), rng.randf(), 1.0f);
+			g.render_meta = gaussian_set_dc_encoding(0u, GAUSSIAN_DC_ENCODING_LINEAR_RGB);
+			gaussians[i] = g;
+		}
+		Ref<GaussianData> data;
+		data.instantiate();
+		data->set_gaussian_payload(gaussians, LocalVector<Vector3>(), 0, 0, false, false);
+		gaussians.reset();
+		Ref<GaussianSplatWorld> world;
+		world.instantiate();
+		world->set_gaussian_data(data);
+		data.unref();
+		return gs_world_transform_bake::bake(world, stretch, p_budget, r_reason);
+	};
+	const uint64_t no_budget = uint64_t(1) << 40;
+	String reason;
+	{
+		const Ref<GaussianSplatWorld> fits = bake(600000, no_budget, reason);
+		CHECK_MESSAGE(fits.is_valid(), reason);
+		Ref<GaussianSplatHlodRuntimeData> snapshot;
+		CHECK((fits.is_valid() && fits->capture_hlod_runtime_snapshot(snapshot, reason) == OK));
+	}
+	reason = String();
+	CHECK(bake(1000000, no_budget, reason).is_null()); // only the finished tree shows that it is too large
+	CHECK_MESSAGE((reason.contains("limit of 1024 MiB") && reason.contains("no setting raises") && reason.contains("source data")), reason);
+	// Certain before the work: the budget of nothing at all is not reached.
+	reason = String();
+	CHECK(bake(1700000, 0, reason).is_null());
+	CHECK_MESSAGE((reason.contains("limit of 1024 MiB") && !reason.contains("Raise it")), reason);
 }
 
 // Warnings printed while it lives.
@@ -560,6 +621,11 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a world with a tr
 		{
 			CapturedWarnings warnings;
 			node->apply_world();
+			node->apply_world();
+			// An animation passes through such a transform again and again.
+			parent->set_scale(Vector3(1.0f, 1.0f, 1.0f));
+			node->apply_world();
+			parent->set_scale(Vector3(1.0f, 2.0f, 1.0f));
 			node->apply_world();
 			CHECK_MESSAGE(warnings.text.count("GaussianSplatWorld3D.bake_transform()") == 1, "kind ", what, ": ", warnings.text);
 		}
@@ -617,11 +683,10 @@ TEST_CASE("[GaussianSplatting][HLOD] mixed DC: a quantized node that mixes encod
 	String reason;
 	KIND_NEED(world->capture_hlod_runtime_snapshot(snapshot, reason) == OK);
 	CHECK_FALSE(snapshot->quantized_eligible); // The capture still says so; once this fails, admit_mixed_dc() can go.
-	int mixed_leaves = 0, mixed_parents = 0;
 	double worst = 0.0;
-	for (int n = 0; n < snapshot->nodes.size(); ++n) {
-		const GaussianSplatHlodRuntimeData::Node &node = snapshot->nodes[n];
-		const uint32_t count = node.topology.payload_count;
+	// Packs a node of p_snapshot quantized and compares the colours it shows with those of p_gaussians.
+	const auto pack = [&](const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_node, const Gaussian *p_gaussians) {
+		const uint32_t count = p_snapshot->nodes[p_node].topology.payload_count;
 		LocalVector<PackedGaussianQuantized> records;
 		records.resize(count);
 		ChunkMetaGPU meta;
@@ -636,11 +701,12 @@ TEST_CASE("[GaussianSplatting][HLOD] mixed DC: a quantized node that mixes encod
 		out.meta = &meta;
 		out.quant = &quant;
 		out.metrics = &metrics;
-		KIND_NEED(gs_hlod_pack::pack_node(*snapshot.ptr(), uint32_t(n), params, 0, out));
+		if (!gs_hlod_pack::pack_node(*p_snapshot.ptr(), uint32_t(p_node), params, 0, out)) {
+			return false;
+		}
 		const bool chunk_linear = (meta.flags & gs_pack_asset_gpu_flags(false, GAUSSIAN_DC_ENCODING_LINEAR_RGB)) != 0u;
-		if (!node.homogeneous_dc) { ++(node.topology.payload_first < snapshot->leaf_count ? mixed_leaves : mixed_parents); }
 		for (uint32_t i = 0; i < count; ++i) {
-			const Gaussian &g = snapshot->gaussian(node.topology.payload_first + i);
+			const Gaussian &g = p_gaussians ? p_gaussians[i] : p_snapshot->gaussian(p_snapshot->nodes[p_node].topology.payload_first + i);
 			for (int c = 0; c < 3; ++c) {
 				const auto colour = [](double p_dc, bool p_linear) { return p_linear ? p_dc + 0.5 : 1.5 / (1.0 + std::exp(-p_dc)) - 0.25; }; // the shader's decode
 				const double shown = colour(records[i].sh_dc[c], chunk_linear);
@@ -648,10 +714,40 @@ TEST_CASE("[GaussianSplatting][HLOD] mixed DC: a quantized node that mixes encod
 				worst = MAX(worst, std::abs(shown - meant));
 			}
 		}
+		return true;
+	};
+	int mixed_leaves = 0, mixed_parents = 0;
+	for (int n = 0; n < snapshot->nodes.size(); ++n) {
+		const GaussianSplatHlodRuntimeData::Node &node = snapshot->nodes[n];
+		if (!node.homogeneous_dc) { ++(node.topology.payload_first < snapshot->leaf_count ? mixed_leaves : mixed_parents); }
+		KIND_NEED(pack(snapshot, n, nullptr));
 	}
 	MESSAGE("mixed leaves ", mixed_leaves, ", mixed parents ", mixed_parents, ", largest colour error ", worst);
 	CHECK(mixed_leaves > 0);
 	CHECK(mixed_parents > 0);
+	CHECK(worst < 1.0e-6);
+
+	// An edit can mix a leaf of a world that did not mix before.
+	for (uint32_t i = 0; i < splats.size(); ++i) { set_colour(splats[i], random_colour(rng), false); }
+	const Ref<GaussianSplatWorld> plain = world_of(data_of(splats, 0), Kind::TREE, String());
+	KIND_NEED(plain.is_valid());
+	KIND_NEED(plain->capture_hlod_runtime_snapshot(snapshot, reason) == OK);
+	CHECK(snapshot->quantized_eligible);
+	gs_hlod_runtime::LeafEdit edit;
+	while (snapshot->nodes[edit.node].topology.child_count != 0u) { ++edit.node; }
+	CHECK(snapshot->nodes[edit.node].homogeneous_dc);
+	for (uint32_t i = 0; i < snapshot->nodes[edit.node].topology.payload_count; ++i) {
+		Splat splat;
+		splat.g = snapshot->gaussian(snapshot->nodes[edit.node].topology.payload_first + i);
+		if (i % 2 == 1) { set_colour(splat, random_colour(rng), true); }
+		edit.gaussians.push_back(splat.g);
+	}
+	Ref<GaussianSplatHlodRuntimeData> edited;
+	KIND_NEED(gs_hlod_runtime::make_edited_snapshot(snapshot, 0, &edit, 1, edited, reason) == gs_hlod_runtime::EditStatus::OK);
+	CHECK_FALSE(edited->nodes[edit.node].homogeneous_dc);
+	CHECK(edited->quantized_eligible); // the world stays on the route
+	worst = 0.0;
+	KIND_NEED(pack(edited, int(edit.node), edit.gaussians.ptr()));
 	CHECK(worst < 1.0e-6);
 }
 
