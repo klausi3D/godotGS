@@ -139,6 +139,31 @@ def at(minute: str) -> str:
     return f"2026-12-24T13:{minute}Z"
 
 
+class ClockNoteTest(unittest.TestCase):
+    def note(self, *samples, p1=2.0472):
+        state = {"sources": {"gpu": {"samples": [{"unix_time": t, "graphics_mhz": mhz} for t, mhz in samples]}}}
+        return STATE.clock_note(state, {"frames": [{"unix_time": 10.0}, {"unix_time": 14.0}]}, p1)
+
+    def test_a_clock_that_falls_is_named(self) -> None:
+        """The clocks of variant A in run 51623463667."""
+        text = self.note((10.6, 1965.0), (11.6, 1965.0), (12.7, 1620.0), (13.7, 1575.0))
+        self.assertIn("P1 2.05 ms at 1575 to 1965 MHz (4 samples within the timed frames): **clock not stable**, it varied by 20 %", text)
+
+    def test_the_limit(self) -> None:
+        self.assertNotIn("not stable", self.note((10.0, 2000.0), (14.0, 1940.0)))
+        self.assertIn("not stable", self.note((10.0, 2000.0), (14.0, 1939.0)))
+
+    def test_only_samples_within_the_timed_frames_count(self) -> None:
+        self.assertNotIn("not stable", self.note((9.9, 210.0), (10.6, 1950.0), (12.0, 1950.0), (14.1, 975.0)))
+
+    def test_too_few_samples_are_not_a_stable_clock(self) -> None:
+        for samples in ((), ((9.0, 1950.0), (15.0, 1950.0)), ((11.0, 1950.0),), ((11.0, None), (12.0, 1950.0))):
+            text = self.note(*samples)
+            self.assertIn("**clock not known**", text)
+            self.assertNotIn("no change", text)
+        self.assertIn("P1 (no value)", self.note(p1=None))
+
+
 class NeighboursTest(unittest.TestCase):
     """Measured 13:21:26 to 13:22:55, the first attempt of run 51591163542."""
 
@@ -230,7 +255,11 @@ class WiringTest(unittest.TestCase):
                     stale.write_text("{}", encoding="utf-8")
                     self.assertEqual(runtime._run_gs_combined_1(name, ["godot"], timeout=9), "the result")
                     self.assertEqual(json.loads(stale.read_text(encoding="utf-8"))["schema"], STATE.SCHEMA)
-                    self.assertIn("Machine state during this variant", runtime._gs_combined_1_machine_state(stale.parent))
+                    (stale.parent / "record.json").write_text('{"frames": [{"unix_time": 1.0}]}', encoding="utf-8")
+                    (stale.parent / "verdict.json").write_text('{"assertions": {"P1": {"detail": {"measured_ms": 1.5}}}}', encoding="utf-8")
+                    text = runtime._gs_combined_1_machine_state(stale.parent)
+                    self.assertIn("P1 1.50 ms, **clock not known**", text)
+                    self.assertIn("Machine state during this variant", text)
             self.assertEqual(seen, [(name, 9) for name in runtime.GS_COMBINED_1_SCENARIOS])
             self.assertIn("**not recorded**", runtime._gs_combined_1_machine_state(Path(folder) / "missing"))
 
