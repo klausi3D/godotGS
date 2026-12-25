@@ -58,23 +58,16 @@ The renderer tests resident preference first. Only its **No** branch continues t
 3. `RenderPipelineStages` runs the same stage sequence on both routes: cull (`execute_cull_stage`), sort (`execute_sort_stage`), then raster/composite (`render_sorted_splats_with_context`). The resident route drives it per instance pass from `RenderInstancingOrchestrator::render_instanced`. The streaming route drives it once from `execute_frame_entry`.
 4. Output and diagnostics are finalized.
 
-## Backend Route Policy (Resident vs Streaming)
+## Backend (resident)
 
-`GaussianSplatRenderer::render_scene_instance` picks a resident or a streaming
-backend for the frame via `build_frame_backend_plan`. The requested policy comes
-from the project setting `rendering/gaussian_splatting/streaming/route_policy`
-(`GS_ROUTE_RESIDENT` or `GS_ROUTE_STREAMING`, default streaming), refined by
-`should_prefer_resident_backend` using the active world submission's residency
-hint; `GaussianSplatNode3D` (direct per-instance content) always publishes a
-resident hint regardless of `route_policy`. A `single_route_per_frame` invariant
-means there is no same-frame fallback between backends: if the resident backend
-is preferred but not feasible, the frame is skipped rather than retried on the
-streaming backend. There is no separate "single-pass vs serial" execution-mode
-toggle — that control surface was removed by #326 (b153169114a, 2026-05-12).
+There is one route, and no project setting chooses it. `GaussianSplatRenderer::render_scene_instance` builds the frame's plan with
+`build_frame_backend_plan`; worlds and `GaussianSplatNode3D` both publish a resident hint. If the backend is not feasible, the
+frame is skipped with a typed reason and nothing else is tried in the same frame (`single_route_per_frame`). The code of the
+older chunk-streaming route is still in the tree, but nothing starts it; it goes in a later change.
 
 Related sources:
 
-- [../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp](../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp) (`build_frame_backend_plan`, `should_prefer_resident_backend`)
+- [../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp](../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp) (`build_frame_backend_plan`)
 - [../../modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp](../../modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp)
 
 ## Stage Contracts

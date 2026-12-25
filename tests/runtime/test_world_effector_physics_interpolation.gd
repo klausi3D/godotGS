@@ -724,7 +724,6 @@ func _run() -> void:
 		return
 	Engine.physics_ticks_per_second = TICKS
 	Engine.physics_jitter_fix = 0.0
-	ProjectSettings.set_setting("rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", true)
 	ProjectSettings.set_setting("rendering/gaussian_splatting/animation/wind_enabled", false)
 	ProjectSettings.emit_signal("settings_changed")
 	get_root().size = VIEW

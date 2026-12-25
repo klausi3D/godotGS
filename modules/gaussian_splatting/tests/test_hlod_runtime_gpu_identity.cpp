@@ -426,29 +426,25 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] resident Wor
     if (!root) { FAIL("SceneTree root required"); return; }
     struct SettingsGuard {
         ProjectSettings *settings;
-        const String keys[4] = {
-            "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled",
-            "rendering/gaussian_splatting/streaming/route_policy",
+        const String keys[2] = {
             "rendering/gaussian_splatting/instance_pipeline/enabled",
             "rendering/gaussian_splatting/sorting/force_cpu_sort"
         };
-        Variant previous[4];
-        bool existed[4] = {};
+        Variant previous[2];
+        bool existed[2] = {};
         QuantizationConfig quantization = g_quantization_config;
         explicit SettingsGuard(ProjectSettings *p_settings) : settings(p_settings) {
-            for (uint32_t i = 0; i < 4; ++i) {
+            for (uint32_t i = 0; i < 2; ++i) {
                 existed[i] = settings->has_setting(keys[i]);
                 if (existed[i]) { previous[i] = settings->get_setting(keys[i]); }
             }
             settings->set_setting(keys[0], true);
-            settings->set_setting(keys[1], int64_t(gs::settings::GS_ROUTE_RESIDENT));
-            settings->set_setting(keys[2], true);
-            settings->set_setting(keys[3], false);
+            settings->set_setting(keys[1], false);
             settings->emit_signal("settings_changed");
             g_quantization_config.per_chunk_quantization = false;
         }
         ~SettingsGuard() {
-            for (uint32_t i = 0; i < 4; ++i) {
+            for (uint32_t i = 0; i < 2; ++i) {
                 if (existed[i]) { settings->set_setting(keys[i], previous[i]); } else { settings->clear(keys[i]); }
             }
             settings->emit_signal("settings_changed");
@@ -531,7 +527,6 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] resident Wor
         const uint64_t refused_before = renderer->get_resource_state().hlod_view_no_render_target_frames;
         renderer->render_scene_instance(&render);
         const auto &state = renderer->get_resource_state();
-        CHECK(bool(ps->get_setting("rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled")));
         if (state.hlod_snapshot.is_null()) { FAIL("current World3D HLOD input snapshot missing"); return; }
         CHECK(state.hlod_snapshot->is_current());
         CHECK(state.hlod_reason == String("hlod_view_no_render_target"));
@@ -709,11 +704,9 @@ struct PagedWorldHarness {
     GaussianSplatSceneDirector *owned_director = nullptr;
     Ref<GaussianSplatWorld> world;
     ProjectSettings *ps = nullptr;
-    Variant previous[3];
-    bool existed[3] = {};
-    const String keys[3] = {
-        "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled",
-        "rendering/gaussian_splatting/streaming/route_policy",
+    Variant previous[1];
+    bool existed[1] = {};
+    const String keys[1] = {
         "rendering/gaussian_splatting/instance_pipeline/enabled"
     };
     ~PagedWorldHarness() {
@@ -724,7 +717,7 @@ struct PagedWorldHarness {
         }
         if (owned_director) { memdelete(owned_director); }
         if (owned_manager) { memdelete(owned_manager); }
-        for (uint32_t i = 0; i < 3 && ps; ++i) {
+        for (uint32_t i = 0; i < 1 && ps; ++i) {
             if (existed[i]) { ps->set_setting(keys[i], previous[i]); } else { ps->clear(keys[i]); }
         }
         if (ps) { ps->emit_signal("settings_changed"); }
@@ -736,13 +729,11 @@ struct PagedWorldHarness {
     String world_path;
     void configure(ProjectSettings *p_ps) {
         ps = p_ps;
-        for (uint32_t i = 0; i < 3; ++i) {
+        for (uint32_t i = 0; i < 1; ++i) {
             existed[i] = ps->has_setting(keys[i]);
             if (existed[i]) { previous[i] = ps->get_setting(keys[i]); }
         }
         ps->set_setting(keys[0], true);
-        ps->set_setting(keys[1], int64_t(gs::settings::GS_ROUTE_RESIDENT));
-        ps->set_setting(keys[2], true);
         ps->emit_signal("settings_changed");
     }
 };

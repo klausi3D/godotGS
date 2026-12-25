@@ -57,19 +57,13 @@ snapshot. No project setting needs to change.
     [Exporting a project](#exporting-a-project-with-a-paged-world)). For a world whose import failed, all three
     name the reason, and node and export report it as an error.
 
-The project setting `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` (on by default)
-is the opt-out.
+There is no setting that turns the route off.
 
-!!! warning "Two cases where a paged world has to fit into memory"
-    A paged world draws on the HLOD route only. Where the route cannot take it, all its splats are loaded into memory, within
-    `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb` (2 GiB, about 1.86 million splats of SH degree 3).
-    A larger world draws nothing; the node says so in the scene tree and in the log. This happens when
-
-    - the node has a non-uniform scale, a shear or a reflection. Bake the transform into the world instead (see
-      [Limits](#limits)), which works at any size;
-    - `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` is off.
-
-    There is no other route for such a large world.
+!!! warning "One case where a paged world has to fit into memory"
+    The HLOD route cannot place a world whose node has a non-uniform scale, a shear or a reflection. All its splats are then loaded
+    into memory, within `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb` (2 GiB, about 1.86 million splats
+    of SH degree 3). A larger world draws nothing; the node says so in the scene tree and in the log. Bake the transform into the
+    world instead (see [Limits](#limits)), which works at any size.
 
 ### Import a world
 

@@ -26,7 +26,7 @@ enum class Problem {
 };
 
 Problem find(const GaussianSplatWorld &p_world);
-// There are no splats, or only in a file that no route reads: not drawn whatever lod/hlod_runtime_cut_enabled says.
+// There are no splats, or only in a file that no route reads: never drawn.
 inline bool never_drawn(Problem p_problem) {
 	return p_problem == Problem::IMPORT_FAILED || p_problem == Problem::FILE_BACKED_TREE || p_problem == Problem::FILE_BACKED_NO_TREE;
 }

@@ -626,15 +626,6 @@ Error GaussianSplatRenderer::_restore_world_submission_runtime_state(const World
 }
 
 Error GaussianSplatRenderer::_apply_world_submission_contract(const WorldSubmissionContract &p_contract) {
-	// World submissions are built from a synchronous read of the project
-	// route policy in the world node (see gaussian_splat_world_3d.cpp).
-	// The renderer's cached route policy is otherwise refreshed lazily via
-	// the ProjectSettings settings_changed signal, which dispatches one
-	// frame later. Invalidate the cache eagerly here so that any same-turn
-	// build_frame_backend_plan() observes the same route policy the
-	// submission was constructed with, instead of a stale prior value.
-	_mark_streaming_route_policy_dirty();
-	_refresh_streaming_route_policy_cache();
     // PR-11a-3c2 (plan section 2.2, K5): the contract's max_splats and LOD mode are checked against its world's real cut as
     // one pair BEFORE anything of it is installed (install_snapshot below); a pair the coarsest cut cannot hold changes
     // nothing and the submission is refused (the director rolls it back), keyed in max_splats_last_refusal.
