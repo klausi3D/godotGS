@@ -7679,7 +7679,7 @@ no owner decision.</p>
 <li><code>W = G - O - margin - F</code>, or 0 when that does not fit. Sums saturate.</li>
 </ul>
 <p><code>F</code> prices <strong>one</strong> tile grid at the size the route renders (decision 12 as revised 2026-12-11): the
-  tile renderer's provisioned grid, which every view resizes, so this is what the route holds. Before
+  tile renderer's provisioned grid, which every larger view resizes, so this is what the route holds. Before
   any view was drawn (no grid) the main window's size stands in for it, or the project's window size
   when no window is reported (headless). The screen's size is not read. The bytes per pixel are
   <code>min(48, measured)</code> from the live grid and compositor scratch, or 48 B/px before a grid exists. A
@@ -7739,10 +7739,26 @@ no owner decision.</p>
 <p>The admission basis (<code>get_hlod_owned_byte_upper_bound</code>) is now these route-owned bytes, not the
   device-wide reading. The route's peak, the foreign bytes beside the peak and the sample count are
   render stats.
+- <strong>A view may be smaller than its grid (#1844).</strong> <code>ViewExtent</code> holds two sizes. <code>drawn</code> is what the view rasters, selects its detail
+  for and composites. <code>allocated</code> is what its grid has, and the only one that is priced, compared or remembered.
+  - A view that fits in both directions into the grid the last view was given draws into a part of it. Nothing is allocated, no pool
+    is built, and the picture is the one of a grid of its own, pixel by pixel (64-bit sort keys, up to 65,536 tiles).
+  - <code>provision_hlod_route_frame()</code> alone decides this. A larger grid is given back at once when the coarsest pool fits only without
+    it. Ten seconds after the last view that filled it, it goes if the smaller one fits beside it or the view lacks pages. It stays
+    while a view of this frame or the last one fills it.
+  - A lowered budget is not refused because of a grid the present view does not fill. The smaller grid is allocated under the old
+    budget first, and the view stays lit. Where it finds no room, the pool gives way first. <strong>Known gap (#1870):</strong> where that is
+    not enough either, the larger grid goes before the smaller one is there, and two frames are dark (measured: 2560 x 1440, then
+    1280 x 720, budget 380 to 360 MiB within ten seconds). Several views or a shadow-casting splat light can add a few.
+  - The price, measured at 80 % of 3840 x 2160 with 994,778 splats: 87 MiB for the grid's textures and the compositor's copy, until
+    the grid goes. Another 162 MiB of tile buffers that grew at the larger size stay, with or without this rule (#1727).
+  - <strong>Unchanged:</strong> a view that grows beyond the grid it has takes the way of 13.5, with the coarsest pool for a moment. A change of
+    size alone does not admit a refused world again.
+  - <strong>Known gap (#1866):</strong> two views of different size with a shadow light keep the small pool the larger one's opening left.
 - <strong>Device guard.</strong> When the device-wide reading exceeds <code>L</code>:
   - optional growth is 0;
   - a larger view grid is still resized, priced against <code>G</code> like any view (review round 1, K-m1:
-    the grid must equal the view, so holding it left the view empty);
+    the grid must hold the view, so keeping a smaller one left the view empty);
     <code>hlod_device_guard_grid_resizes</code> counts these;
   - <code>hlod_device_guard_frames</code> counts the frames, with one warning.</p>
 <p>It never refuses the world or the objects.
@@ -8261,7 +8277,7 @@ result. <code>route_policy</code> goes only together with the chunk route. Chang
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-24
+    Source updated: 2026-12-25
   </span>
 
     

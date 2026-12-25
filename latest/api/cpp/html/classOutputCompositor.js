@@ -26,6 +26,7 @@ var classOutputCompositor =
     [ "get_hlod_scratch_bytes_for_extent", "classOutputCompositor.html#a7920c951d98cd558bcd8b9cb6b69671c", null ],
     [ "get_hlod_scratch_freed_bytes", "classOutputCompositor.html#a9b6b958eeb8159b6a81ed75ae25c5b24", null ],
     [ "get_hlod_scratch_live_bytes_unreconciled", "classOutputCompositor.html#a6fc70e8d90781ccaa0d835cf987118a7", null ],
+    [ "get_internal_render_size", "classOutputCompositor.html#ac33e7295e35bd597486d1e8299f645fe", null ],
     [ "get_last_composite_stats", "classOutputCompositor.html#a8ab5036cc23fbfb1b25b6d7c4f87fc2b", null ],
     [ "get_last_copy_dest_size", "classOutputCompositor.html#ae4dbd1667b9ed6dfac421ac7f851dd60", null ],
     [ "get_last_copy_source_size", "classOutputCompositor.html#a472ac14ea8231aa04ad86a922a9cda83", null ],

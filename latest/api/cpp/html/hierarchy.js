@@ -918,6 +918,7 @@ var hierarchy =
     [ "gs_world_writer::V4SpillRecord", "structgs__world__writer_1_1V4SpillRecord.html", null ],
     [ "gs_shadow_face_cull::View", "structgs__shadow__face__cull_1_1View.html", null ],
     [ "gs_hlod_sources::ViewCounters", "structgs__hlod__sources_1_1ViewCounters.html", null ],
+    [ "gs_hlod_budget::ViewExtent", "structgs__hlod__budget_1_1ViewExtent.html", null ],
     [ "gs_hlod_budget::ViewExtentState", "structgs__hlod__budget_1_1ViewExtentState.html", null ],
     [ "gs_hlod_runtime::ViewSet::ViewResult", "structgs__hlod__runtime_1_1ViewSet_1_1ViewResult.html", null ],
     [ "gs_hlod_runtime::ViewSet", "classgs__hlod__runtime_1_1ViewSet.html", null ],

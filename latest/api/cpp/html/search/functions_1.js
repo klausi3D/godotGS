@@ -54,7 +54,7 @@ var searchData=
   ['add_5fworld_5forigin_5fhook_51',['add_world_origin_hook',['../classGaussianSplatSceneDirector.html#a4b4e7a8b2d39d3069d32091f1c749734',1,'GaussianSplatSceneDirector']]],
   ['admission_5fworkspace_5fbytes_52',['admission_workspace_bytes',['../classHlodNodeStreamer.html#a586533a9995ffa40db179e1c6d823897',1,'HlodNodeStreamer']]],
   ['admit_5fdevice_5fbytes_53',['admit_device_bytes',['../classDeviceVramLedger.html#ae959c064081bc19a0fc3afb5e540cfd4',1,'DeviceVramLedger']]],
-  ['admit_5fhlod_5fworld_54',['admit_hlod_world',['../classGaussianSplatRenderer.html#a2888e2badd4015310e194c3a05abbffb',1,'GaussianSplatRenderer']]],
+  ['admit_5fhlod_5fworld_54',['admit_hlod_world',['../classGaussianSplatRenderer.html#ac520856694f5ec9c76b2a2109f111c02',1,'GaussianSplatRenderer']]],
   ['admit_5fmixed_5fdc_55',['admit_mixed_dc',['../namespacegs__hlod__pack.html#a82579bf0bcfb6e9c4cb653f464772f3f',1,'gs_hlod_pack']]],
   ['admit_5fobjects_56',['admit_objects',['../namespacegs__hlod__bundle.html#a050885f762c72dc642f28e6d3e032984',1,'gs_hlod_bundle']]],
   ['admit_5fregistered_5fobjects_57',['admit_registered_objects',['../namespacegs__hlod__budget.html#a2ce856ed05d82ccff1f5188bd38284c5',1,'gs_hlod_budget']]],

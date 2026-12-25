@@ -1,5 +1,11 @@
 var NAVTREEINDEX31 =
 {
+"render__device__manager_8h_source.html":[2,0,0,0,4,22],
+"render__device__orchestrator_8cpp.html":[2,0,0,0,11,71],
+"render__device__orchestrator_8h.html":[2,0,0,0,11,72],
+"render__device__orchestrator_8h_source.html":[2,0,0,0,11,72],
+"render__diagnostics__orchestrator_8cpp.html":[2,0,0,0,11,73],
+"render__diagnostics__orchestrator_8h.html":[2,0,0,0,11,74],
 "render__diagnostics__orchestrator_8h_source.html":[2,0,0,0,11,74],
 "render__facade__state__types_8h.html":[2,0,0,0,11,0,2],
 "render__facade__state__types_8h_source.html":[2,0,0,0,11,0,2],
@@ -243,11 +249,5 @@ var NAVTREEINDEX31 =
 "streaming__diagnostics__surface_8cpp.html":[2,0,0,0,2,109],
 "streaming__eviction__controller_8cpp.html":[2,0,0,0,2,110],
 "streaming__eviction__controller_8h.html":[2,0,0,0,2,111],
-"streaming__eviction__controller_8h_source.html":[2,0,0,0,2,111],
-"streaming__global__atlas__registry_8cpp.html":[2,0,0,0,2,112],
-"streaming__global__atlas__registry_8h.html":[2,0,0,0,2,113],
-"streaming__global__atlas__registry_8h_source.html":[2,0,0,0,2,113],
-"streaming__gsq__chunk__payload__source_8cpp.html":[2,0,0,0,2,114],
-"streaming__gsq__chunk__payload__source_8h.html":[2,0,0,0,2,115],
-"streaming__gsq__chunk__payload__source_8h_source.html":[2,0,0,0,2,115]
+"streaming__eviction__controller_8h_source.html":[2,0,0,0,2,111]
 };

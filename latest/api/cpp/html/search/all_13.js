@@ -508,7 +508,7 @@ var searchData=
   ['render_5fthread_5fdispatcher_505',['render_thread_dispatcher',['../classGaussianSplatRenderer.html#aba1c4edc4be09ab2f4f4caa35691b61c',1,'GaussianSplatRenderer']]],
   ['render_5fthread_5fdispatcher_2ecpp_506',['render_thread_dispatcher.cpp',['../render__thread__dispatcher_8cpp.html',1,'']]],
   ['render_5fthread_5fdispatcher_2eh_507',['render_thread_dispatcher.h',['../render__thread__dispatcher_8h.html',1,'']]],
-  ['render_5ftile_5ffallback_508',['render_tile_fallback',['../structRenderPipelineStages_1_1RasterStage.html#a3cde8391672a5b06234914689cb09108',1,'RenderPipelineStages::RasterStage']]],
+  ['render_5ftile_5ffallback_508',['render_tile_fallback',['../structRenderPipelineStages_1_1RasterStage.html#af1d5720ce1bbe4d27c3bea321ff56fbc',1,'RenderPipelineStages::RasterStage']]],
   ['render_5ftime_5fms_509',['render_time_ms',['../structRenderFrameContextManager_1_1FrameState.html#a7a407a6a5c7e63658bc5178bc3043734',1,'RenderFrameContextManager::FrameState::render_time_ms'],['../structGaussianRenderPipeline_1_1RasterStageOutput.html#a1f8263ab22b178e322a472733e9363c0',1,'GaussianRenderPipeline::RasterStageOutput::render_time_ms']]],
   ['render_5fwith_5fcontract_510',['render_with_contract',['../classTileRenderer.html#a5af1a69c8446e85ba236ca1a63137260',1,'TileRenderer']]],
   ['renderconfig_511',['RenderConfig',['../structGaussianRenderConfig_1_1RenderConfig.html',1,'GaussianRenderConfig::RenderConfig&lt; RenderModeT &gt;'],['../classGaussianSplatRenderer.html#a718cf2f312ef36ccd2ea19ecc3ac9f4e',1,'GaussianSplatRenderer::RenderConfig']]],

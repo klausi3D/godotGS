@@ -10,6 +10,7 @@ var namespacegs__hlod__budget =
     [ "WorldDecision", "structgs__hlod__budget_1_1WorldDecision.html", "structgs__hlod__budget_1_1WorldDecision" ],
     [ "ViewExtentState", "structgs__hlod__budget_1_1ViewExtentState.html", "structgs__hlod__budget_1_1ViewExtentState" ],
     [ "PoolChange", "structgs__hlod__budget_1_1PoolChange.html", "structgs__hlod__budget_1_1PoolChange" ],
+    [ "ViewExtent", "structgs__hlod__budget_1_1ViewExtent.html", "structgs__hlod__budget_1_1ViewExtent" ],
     [ "ViewTextureLayout", "structgs__hlod__budget_1_1ViewTextureLayout.html", "structgs__hlod__budget_1_1ViewTextureLayout" ],
     [ "ViewTextureCosts", "classgs__hlod__budget_1_1ViewTextureCosts.html", "classgs__hlod__budget_1_1ViewTextureCosts" ],
     [ "BudgetSource", "namespacegs__hlod__budget.html#a9effa6aa770fcb4a23fc1ebb41432211", [
@@ -53,6 +54,7 @@ var namespacegs__hlod__budget =
     [ "first_common_storage", "namespacegs__hlod__budget.html#a120afc2be32b686742ca71890ac28aa1", null ],
     [ "first_object_window", "namespacegs__hlod__budget.html#a08fea8d95393088a38a4149a1ba0be96", null ],
     [ "frame_class_reserve", "namespacegs__hlod__budget.html#aa838f760eb1b7a48efdb977719a0ca0d", null ],
+    [ "gives_grid_back", "namespacegs__hlod__budget.html#aafc248fe522ef79732beb0ff8bd502a3", null ],
     [ "max_splats_refusal_reason", "namespacegs__hlod__budget.html#a0c4fdb519ae825118f87dafbef956804", null ],
     [ "next_view_extent", "namespacegs__hlod__budget.html#a2f6732665b60e3691f8647ae3f63022b", null ],
     [ "object_admission_refusal_reason", "namespacegs__hlod__budget.html#a89537781159cf31e1229cba4db8789ce", null ],
@@ -73,6 +75,7 @@ var namespacegs__hlod__budget =
     [ "sort_rebuild_bytes", "namespacegs__hlod__budget.html#a582f889aed03a2833d71d74c47723acd", null ],
     [ "stream_claim_bound", "namespacegs__hlod__budget.html#a612516e06f470b57beb45170e614b460", null ],
     [ "view_bytes_per_pixel", "namespacegs__hlod__budget.html#ad5d10a6fe4a7cdacf95614ba40c3af09", null ],
+    [ "view_extent", "namespacegs__hlod__budget.html#a2aa5aa33d3a1462b7f80c6e8de2a98ad", null ],
     [ "world_admission_name", "namespacegs__hlod__budget.html#a2105739cd3908987f949b6dc195c4aa2", null ],
     [ "world_refusal_reason", "namespacegs__hlod__budget.html#a1c4db55b83ebf95e8c2d0d9cb2523cf7", null ]
 ];

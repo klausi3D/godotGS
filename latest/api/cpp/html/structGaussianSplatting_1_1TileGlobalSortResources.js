@@ -5,6 +5,7 @@ var structGaussianSplatting_1_1TileGlobalSortResources =
     [ "allocated_sort_bytes", "structGaussianSplatting_1_1TileGlobalSortResources.html#aef57e38f2593fa3935e426d99824770c", null ],
     [ "ensure_resources", "structGaussianSplatting_1_1TileGlobalSortResources.html#ad91f7979d01b170474f5856097a4c02c", null ],
     [ "ensure_tile_counts_ready", "structGaussianSplatting_1_1TileGlobalSortResources.html#a127868afa4730ae7137d749200b15225", null ],
+    [ "forget_tile_counts", "structGaussianSplatting_1_1TileGlobalSortResources.html#ac2ef624f23a3e2f0f0e375d7d50d948a", null ],
     [ "get_previous_tile_counts_buffer", "structGaussianSplatting_1_1TileGlobalSortResources.html#a18ed8836e753befef28a044fcef692d4", null ],
     [ "get_tile_counts_buffer", "structGaussianSplatting_1_1TileGlobalSortResources.html#a8a97d49048624d19b3860d3bc1a4bf3d", null ],
     [ "mark_tile_counts_dirty", "structGaussianSplatting_1_1TileGlobalSortResources.html#a340afc0751f6fc32356f718c81a179f2", null ],

@@ -104,6 +104,7 @@ Classes</h2></td></tr>
 <tr class="memitem:WorldDecision" id="r_WorldDecision"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__budget_1_1WorldDecision.html">WorldDecision</a></td></tr>
 <tr class="memitem:ViewExtentState" id="r_ViewExtentState"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__budget_1_1ViewExtentState.html">ViewExtentState</a></td></tr>
 <tr class="memitem:PoolChange" id="r_PoolChange"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__budget_1_1PoolChange.html">PoolChange</a></td></tr>
+<tr class="memitem:ViewExtent" id="r_ViewExtent"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__budget_1_1ViewExtent.html">ViewExtent</a></td></tr>
 <tr class="memitem:ViewTextureLayout" id="r_ViewTextureLayout"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__budget_1_1ViewTextureLayout.html">ViewTextureLayout</a></td></tr>
 <tr class="memitem:ViewTextureCosts" id="r_ViewTextureCosts"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classgs__hlod__budget_1_1ViewTextureCosts.html">ViewTextureCosts</a></td></tr>
 </table><table class="memberdecls">
@@ -174,6 +175,8 @@ Functions</h2></td></tr>
 <tr class="memitem:ab1900e7273971b7d6d33fd629f93cfe8" id="r_ab1900e7273971b7d6d33fd629f93cfe8"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab1900e7273971b7d6d33fd629f93cfe8">pool_holds_splat_reserve</a> (const <a class="el" href="structgs__hlod__budget_1_1Classes.html">Classes</a> &amp;p_classes, uint64_t p_stride, uint32_t p_page_splats, uint64_t p_page_bookkeeping_bytes, uint64_t p_root_pages, uint32_t p_tail_percent)</td></tr>
 <tr class="memitem:a11ca55fef3d3f916ad7cd5000fc1cfa8" id="r_a11ca55fef3d3f916ad7cd5000fc1cfa8"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a11ca55fef3d3f916ad7cd5000fc1cfa8">pool_growth_credit</a> (uint64_t p_pixels, uint64_t p_grid_textures, uint64_t p_scratch, uint64_t p_extra)</td></tr>
 <tr class="memitem:aa838f760eb1b7a48efdb977719a0ca0d" id="r_aa838f760eb1b7a48efdb977719a0ca0d"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa838f760eb1b7a48efdb977719a0ca0d">frame_class_reserve</a> (const <a class="el" href="structgs__hlod__budget_1_1Classes.html">Classes</a> &amp;p_classes, uint64_t p_region_atlas_bytes, uint64_t p_stride, uint32_t p_page_splats, uint64_t p_page_bookkeeping_bytes, uint64_t p_growth_target, uint64_t p_root_pages)</td></tr>
+<tr class="memitem:a2aa5aa33d3a1462b7f80c6e8de2a98ad" id="r_a2aa5aa33d3a1462b7f80c6e8de2a98ad"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__budget_1_1ViewExtent.html">ViewExtent</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2aa5aa33d3a1462b7f80c6e8de2a98ad">view_extent</a> (const Vector2i &amp;p_requested, const Vector2i &amp;p_held, bool p_give_back)</td></tr>
+<tr class="memitem:aafc248fe522ef79732beb0ff8bd502a3" id="r_aafc248fe522ef79732beb0ff8bd502a3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aafc248fe522ef79732beb0ff8bd502a3">gives_grid_back</a> (bool p_filled_lately, uint64_t p_unfilled_usec, bool p_worth_it, bool p_in_the_way)</td></tr>
 </table>
 <a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Enumeration Type Documentation</h2>
 <a id="a9effa6aa770fcb4a23fc1ebb41432211" name="a9effa6aa770fcb4a23fc1ebb41432211"></a>
@@ -720,6 +723,45 @@ template&lt;typename Fits&gt; </div>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_root_pages</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aafc248fe522ef79732beb0ff8bd502a3" name="aafc248fe522ef79732beb0ff8bd502a3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aafc248fe522ef79732beb0ff8bd502a3">&#9670;&#160;</a></span>gives_grid_back()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod_budget::gives_grid_back </td>
+          <td>(</td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_filled_lately</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_unfilled_usec</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_worth_it</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_in_the_way</em></span>&#160;)</td>
         </tr>
       </table>
   </td>
@@ -1384,6 +1426,40 @@ template&lt;typename Fits&gt; </div>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_priced_pixels</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a2aa5aa33d3a1462b7f80c6e8de2a98ad" name="a2aa5aa33d3a1462b7f80c6e8de2a98ad"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2aa5aa33d3a1462b7f80c6e8de2a98ad">&#9670;&#160;</a></span>view_extent()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structgs__hlod__budget_1_1ViewExtent.html">ViewExtent</a> gs_hlod_budget::view_extent </td>
+          <td>(</td>
+          <td class="paramtype">const Vector2i &amp;</td>          <td class="paramname"><span class="paramname"><em>p_requested</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const Vector2i &amp;</td>          <td class="paramname"><span class="paramname"><em>p_held</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_give_back</em></span>&#160;)</td>
         </tr>
       </table>
   </td>

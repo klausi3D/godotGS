@@ -4,6 +4,7 @@ var structGaussianSplatRenderer_1_1RasterStageInput =
     [ "content_generation", "structGaussianSplatRenderer_1_1RasterStageInput.html#aa254664ad8dc237d418883eb8c82f9dd", null ],
     [ "cull_config_signature", "structGaussianSplatRenderer_1_1RasterStageInput.html#ad83a50143bc78147e47e8c694d53ff2f", null ],
     [ "frame_id", "structGaussianSplatRenderer_1_1RasterStageInput.html#ad73b425f8952f9373cefffa2afe57f87", null ],
+    [ "grid_size", "structGaussianSplatRenderer_1_1RasterStageInput.html#af8986be1944f6a38e265d0910931402b", null ],
     [ "lighting_signature", "structGaussianSplatRenderer_1_1RasterStageInput.html#a6aa84964e545a331cab335bd751f3b66", null ],
     [ "metrics", "structGaussianSplatRenderer_1_1RasterStageInput.html#adc034b3cc94cead35b29a677a20adc35", null ],
     [ "mutation_access", "structGaussianSplatRenderer_1_1RasterStageInput.html#a8880874bbf69b185fd48e1a399cbf62f", null ],

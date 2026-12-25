@@ -1,5 +1,11 @@
 var NAVTREEINDEX32 =
 {
+"streaming__global__atlas__registry_8cpp.html":[2,0,0,0,2,112],
+"streaming__global__atlas__registry_8h.html":[2,0,0,0,2,113],
+"streaming__global__atlas__registry_8h_source.html":[2,0,0,0,2,113],
+"streaming__gsq__chunk__payload__source_8cpp.html":[2,0,0,0,2,114],
+"streaming__gsq__chunk__payload__source_8h.html":[2,0,0,0,2,115],
+"streaming__gsq__chunk__payload__source_8h_source.html":[2,0,0,0,2,115],
 "streaming__latency__histogram_8h.html":[2,0,0,0,2,116],
 "streaming__latency__histogram_8h_source.html":[2,0,0,0,2,116],
 "streaming__layout__hint_8cpp.html":[2,0,0,0,2,117],
@@ -243,11 +249,5 @@ var NAVTREEINDEX32 =
 "structDrawnNodeGPU.html":[1,0,82],
 "structDrawnNodeGPU.html#a30b1ebc78929a2e5800af9a7b2721bfb":[1,0,82,2],
 "structDrawnNodeGPU.html#ad3a7df88c1f97c530a9bb770b25f6b92":[1,0,82,1],
-"structDrawnNodeGPU.html#ad3f498133ae685fa8a93ba763f1f9504":[1,0,82,3],
-"structDrawnNodeGPU.html#ad4b09c10224e8d5bda65efbf00bf2c5f":[1,0,82,4],
-"structDrawnNodeGPU.html#aee4af8e6e1df5ad6d1a7cd548c017fed":[1,0,82,0],
-"structFloat16Utils_1_1Float16ConversionStats.html":[0,0,0,1],
-"structFloat16Utils_1_1Float16ConversionStats.html":[1,0,0,1],
-"structFloat16Utils_1_1Float16ConversionStats.html#a12ff77e42158b25d8b56c0078c499a8d":[0,0,0,1,0],
-"structFloat16Utils_1_1Float16ConversionStats.html#a12ff77e42158b25d8b56c0078c499a8d":[1,0,0,1,0]
+"structDrawnNodeGPU.html#ad3f498133ae685fa8a93ba763f1f9504":[1,0,82,3]
 };

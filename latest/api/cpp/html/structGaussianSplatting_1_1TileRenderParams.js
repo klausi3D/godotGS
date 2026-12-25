@@ -44,6 +44,7 @@ var structGaussianSplatting_1_1TileRenderParams =
     [ "force_solid_coverage", "structGaussianSplatting_1_1TileRenderParams.html#ab45c8f43da24b1f69e2f0a5d4d41f764", null ],
     [ "frame_serial", "structGaussianSplatting_1_1TileRenderParams.html#a470993013d8bc997459f3415386fe2c8", null ],
     [ "gaussian_buffer", "structGaussianSplatting_1_1TileRenderParams.html#ab3a841acdf1a1a81db3027124e3e8596", null ],
+    [ "grid_size", "structGaussianSplatting_1_1TileRenderParams.html#a411fe758c7a362ad49212af2f2611af0", null ],
     [ "hlod_content_generation", "structGaussianSplatting_1_1TileRenderParams.html#a5674e3978d0b7c9d0a44a415c20157dd", null ],
     [ "hlod_draw_entry_buffer", "structGaussianSplatting_1_1TileRenderParams.html#a172a0023e19272d207479dc28db998f8", null ],
     [ "hlod_draw_list_buffer", "structGaussianSplatting_1_1TileRenderParams.html#a78107f1326a44bef8c147b6a6c88e935", null ],

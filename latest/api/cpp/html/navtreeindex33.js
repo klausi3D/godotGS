@@ -1,5 +1,11 @@
 var NAVTREEINDEX33 =
 {
+"structDrawnNodeGPU.html#ad4b09c10224e8d5bda65efbf00bf2c5f":[1,0,82,4],
+"structDrawnNodeGPU.html#aee4af8e6e1df5ad6d1a7cd548c017fed":[1,0,82,0],
+"structFloat16Utils_1_1Float16ConversionStats.html":[0,0,0,1],
+"structFloat16Utils_1_1Float16ConversionStats.html":[1,0,0,1],
+"structFloat16Utils_1_1Float16ConversionStats.html#a12ff77e42158b25d8b56c0078c499a8d":[0,0,0,1,0],
+"structFloat16Utils_1_1Float16ConversionStats.html#a12ff77e42158b25d8b56c0078c499a8d":[1,0,0,1,0],
 "structFloat16Utils_1_1Float16ConversionStats.html#a39ef90134a70725329799d3e14f93ad3":[0,0,0,1,5],
 "structFloat16Utils_1_1Float16ConversionStats.html#a39ef90134a70725329799d3e14f93ad3":[1,0,0,1,5],
 "structFloat16Utils_1_1Float16ConversionStats.html#a437f8d56ea0ca0432a82f9a02488045b":[0,0,0,1,1],
@@ -21,11 +27,12 @@ var NAVTREEINDEX33 =
 "structFloat16Utils_1_1QuantizationChunk.html#af0567445cc3d13b9762ed7d652a3ff99":[0,0,0,0,1],
 "structFloat16Utils_1_1QuantizationChunk.html#af0567445cc3d13b9762ed7d652a3ff99":[1,0,0,0,1],
 "structFramebufferCopyParams.html":[1,0,83],
-"structFramebufferCopyParams.html#a238b10a2815e836b284dabefe4278a75":[1,0,83,3],
+"structFramebufferCopyParams.html#a238b10a2815e836b284dabefe4278a75":[1,0,83,4],
 "structFramebufferCopyParams.html#a3161062bd6b1ba7f2954f487d2fc4dbd":[1,0,83,2],
-"structFramebufferCopyParams.html#a51f42a9882c03dfa2ea282f7f884ecf5":[1,0,83,5],
+"structFramebufferCopyParams.html#a51f42a9882c03dfa2ea282f7f884ecf5":[1,0,83,6],
 "structFramebufferCopyParams.html#a6e886765374b69f60b04e95fdb82c74f":[1,0,83,1],
-"structFramebufferCopyParams.html#ad647a9f991ce27472f03a4f6c3871cbf":[1,0,83,4],
+"structFramebufferCopyParams.html#aa8f4b21a67b122d48fded2f13be681bc":[1,0,83,3],
+"structFramebufferCopyParams.html#ad647a9f991ce27472f03a4f6c3871cbf":[1,0,83,5],
 "structFramebufferCopyParams.html#af215529a1edac9297abc23dd778cd6e6":[1,0,83,0],
 "structFrustumCullParamsGPU.html":[1,0,85],
 "structFrustumCullParamsGPU.html#a0be88b7d3d30a4e42874b1b67b7d35c3":[1,0,85,7],
@@ -242,12 +249,5 @@ var NAVTREEINDEX33 =
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#a86c6ea6e4ee47ae7d82840e849eba558":[1,0,156,0,4],
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#a8f822b520e7817531b806ee6b468b269":[1,0,156,0,14],
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#a97969fd1be7b7f7674dfab55c9230d16":[1,0,156,0,6],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#a9875ec51b2d1ce4a21a501ae993cad99":[1,0,156,0,7],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#a9dbbe4edb5fa7d5de69709931c37d373":[1,0,156,0,27],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#aa54d36449a89f61e322439491c5ead8c":[1,0,156,0,0],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#ab0e913f2e74c7acb3d388cfe03627545":[1,0,156,0,25],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#ab3a1cb8f2127e269e96d94eb29c4618f":[1,0,156,0,21],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#abbea455c9c58ce82f30a2bf59b531852":[1,0,156,0,15],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#abc80a1b3250f8e6f4f48619ae801d722":[1,0,156,0,1],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#ac66a19e4e9f5179f98228d09d0daf46f":[1,0,156,0,17]
+"structGPUSortingPipeline_1_1InstancePipelineInputs.html#a9875ec51b2d1ce4a21a501ae993cad99":[1,0,156,0,7]
 };
