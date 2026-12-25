@@ -99,7 +99,7 @@ $(function(){initNavTree('gaussian__world__export__plugin_8h_source.html','','')
 <div class="line"><a id="l00006" name="l00006"></a><span class="lineno">    6</span> </div>
 <div class="line"><a id="l00007" name="l00007"></a><span class="lineno">    7</span><span class="comment">// Export preflight (plan 2.3): reports every GaussianSplatWorld file of an export that the HLOD route cannot draw in the</span></div>
 <div class="line"><a id="l00008" name="l00008"></a><span class="lineno">    8</span><span class="comment">// exported game, with what to do about it. An export plugin cannot stop an export, so each finding is an error message of</span></div>
-<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment">// the export: the dialog then says &quot;Failed&quot;, and a command line export prints it.</span></div>
+<div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment">// the export: the dialog then says &quot;Failed&quot;, and a command line export prints it and ends with exit code 1.</span></div>
 <div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="keyword">class </span>GaussianWorldExportPlugin : <span class="keyword">public</span> EditorExportPlugin {</div>
 <div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span>    GDCLASS(GaussianWorldExportPlugin, EditorExportPlugin);</div>
 <div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span> </div>
@@ -113,9 +113,13 @@ $(function(){initNavTree('gaussian__world__export__plugin_8h_source.html','','')
 <div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span>    <span class="keyword">static</span> <span class="keywordtype">bool</span> is_encrypted(<span class="keyword">const</span> String &amp;p_path, <span class="keywordtype">bool</span> p_encrypt_pck, <span class="keyword">const</span> String &amp;p_include, <span class="keyword">const</span> String &amp;p_exclude);</div>
 <div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span>    <span class="comment">// The finding for one world file of the project, empty when the route draws it.</span></div>
 <div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span>    <span class="keyword">static</span> String check_world(<span class="keyword">const</span> String &amp;p_path, <span class="keywordtype">bool</span> p_encrypt_pck, <span class="keyword">const</span> String &amp;p_include, <span class="keyword">const</span> String &amp;p_exclude);</div>
-<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span>};</div>
-<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span> </div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="preprocessor">#endif </span><span class="comment">// TOOLS_ENABLED</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span>    <span class="comment">// For the module&#39;s shutdown. EditorNode ends a command line export with 0 unless the platform itself failed, whatever</span></div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span>    <span class="comment">// error messages there are, and sets that code when it quits. The process returns it only after the modules are down, so</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span>    <span class="comment">// this is the one place where a build script can still be told. Leaves a code other than 0 alone.</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span>    <span class="keyword">static</span> <span class="keywordtype">void</span> fail_command_line_export();</div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span>};</div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span> </div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span><span class="preprocessor">#endif </span><span class="comment">// TOOLS_ENABLED</span></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 </div><!-- container -->
