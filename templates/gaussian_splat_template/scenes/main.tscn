@@ -58,7 +58,8 @@ near = 0.05
 ; already contains the light of the captured scene, and the engine adds every
 ; visible light on top of it, so a visible DirectionalLight3D re-lights the
 ; capture: on an 8M-splat scan it brightened the image by 40-58 % and cut
-; PSNR against a reference 3DGS render from 25-30 dB to about 16 dB. Make it
+; PSNR against a reference 3DGS render from 25-30 dB to about 16 dB. That was
+; measured before #1861; lights now brighten splats less than then. Make it
 ; visible to see the engine's per-splat lighting. Keep the node rather than
 ; deleting it: the editor keeps its preview sun off only while the scene
 ; contains a DirectionalLight3D, hidden or not. Delete this node and the editor

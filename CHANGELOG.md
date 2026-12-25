@@ -287,6 +287,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Lights brighten splats as they brighten meshes**. The light of a lamp or sun was added to the display-encoded colour of a splat,
+  so splats turned white at normal energies: a light grey of 0.8 at energy 0.5, a medium grey of 0.5 at energy 2 (#1861). Light,
+  ambient light, shadows and region emission now work in linear light, as on a mesh. Those two greys reach white at 1.3 and 7.3,
+  twice the energy adds twice the light, and lamps fall off as on the mesh beside them. **Lit scenes with splats change:** they
+  are less bright and washed out, and shadows that remove only a part of the captured colour are lighter. If you had lowered
+  `direct_light_scale` or your lights against the white, raise them again. The emission of `set_emissive()` is now a colour like
+  the emission of a mesh material and adds less on bright splats. Scenes without lights, shadows and emission keep every pixel.
+  Splats still get no brighter than white, so they do not glow like a mesh in strong light.
+  [How light is added](docs/architecture/lighting-system.md#light-in-linear-space).
 - **A dim or switched-off light no longer leaves black shadows on splats**. The shadow of a light took the captured colour of a
   splat away without regard to the light's energy: a sun all of it, a lamp as much as its distance allows. So a lamp dimmed to
   0 still left a dark spot (#1860). The shadow now removes only the share that the light's energy and colour give: for a white

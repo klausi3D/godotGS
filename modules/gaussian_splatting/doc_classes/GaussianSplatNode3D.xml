@@ -42,7 +42,7 @@
         <method name="set_emissive">
             <return type="void" />
             <param index="0" name="color" type="Color" />
-            <description>Sets the whole-asset default emission, added after lighting. Components are clamped to 0 to 65504 during GPU upload. Explicit region overrides replace this default.</description>
+            <description>Sets the whole-asset default emission, added after lighting in linear light, like the emission color of a [StandardMaterial3D]. Components are clamped to 0 to 65504 during GPU upload. Explicit region overrides replace this default.</description>
         </method>
         <method name="set_hidden">
             <return type="void" />

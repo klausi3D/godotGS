@@ -44,6 +44,7 @@
 #include "includes/gs_lighting_bridge.glsl"
 #include "includes/gs_directional_shadow.glsl"
 #include "includes/gs_lighting_common.glsl"
+#include "includes/gs_srgb.glsl"
 
 #ifndef GS_SORT_KEY_BITS
 #define GS_SORT_KEY_BITS 64
@@ -951,6 +952,16 @@ bool gs_receiver_grid(vec3 scale, vec4 rotation, vec3 point, vec3 normal, float 
 }
 #endif
 
+// Light on a splat, in linear light like on a mesh (#1861). p_captured is the splat's own colour, sRGB-encoded; p_removed is
+// the share of it that shadows remove; p_light is all light that the scene adds, in linear light. Returns the encoded colour
+// for blending. A splat without light and shadow keeps its colour bit by bit.
+vec3 gs_light_splat(vec3 p_captured, float p_removed, vec3 p_light) {
+    if (p_removed == 0.0 && p_light == vec3(0.0)) { return p_captured; }
+    // Hand NaN and Inf on to the caller's check (#1168); the curve would hide them.
+    if (!gs_color_is_finite(p_captured) || !gs_color_is_finite(p_light)) { return p_captured + p_light; }
+    return gs_linear_to_splat(gs_splat_to_linear(p_captured) * (1.0 - p_removed) + p_light);
+}
+
 // Compute entry point for the active tile binning pass.
 void main() {
     uint global_idx = gl_GlobalInvocationID.x;
@@ -1668,7 +1679,10 @@ void main() {
     if (params.debug_overlay_flags.w > 0.5) {
         sh_color = vec3(0.7);
     }
-    vec3 sh_albedo = clamp(sh_color, vec3(0.0), vec3(1.0));
+    // Light needs a reflectance, and the only colour a splat has is the one it was captured with, the light of the capture
+    // included. Taken as albedo it is too dark where the capture was dark. Grading and tint come first, so they act on the
+    // encoded colour and lights shine on the graded one.
+    vec3 sh_albedo = gs_splat_to_linear(clamp(sh_color, vec3(0.0), vec3(1.0)));
 
     vec3 view_pos_scene = (scene_data_block.data.view_matrix * vec4(g.position, GS_POSITION_FRAME_W)).xyz;
     vec3 view_dir_scene = normalize(-view_pos_scene);
@@ -1702,7 +1716,13 @@ void main() {
     uint lighting_mode = params.lighting_mode.x;
     float sh_base_scale = (lighting_mode == 0u) ? 1.0 : params.lighting_config.y;
     // Per-splat direct lighting (Option A): add real-time lights before rasterization.
-    vec3 final_color = sh_color * sh_base_scale;
+    vec3 final_color = sh_color * sh_base_scale; // Encoded; gs_light_splat() below adds the light.
+    // Region emission does not depend on lights. Its colour is encoded like that of a mesh material.
+    vec3 emission = gs_splat_to_linear(region_emissive_opacity.rgb);
+    vec3 added_light = emission; // Linear.
+    // Fraction of the captured colour that engine shadows remove from this splat. sh_occlusion already carries the share of
+    // each light (gs_captured_light_share), so a dim light removes little (#1860).
+    float shadow_weight = 0.0;
     float shadow_strength = clamp(params.shadow_strength.x, 0.0, 1.0);
     bool shadow_sampling_enabled = shadow_strength > 0.0;
     float sh_occlusion = 0.0;
@@ -1797,8 +1817,8 @@ void main() {
             if (sample_grid &&
                     gs_receiver_grid(g.scale, world_rotation, view_pos, normal_view, receiver_bias, grid_conic, ellipse_sigma2,
                             selected.level == 0u, 1.0 - shadow_occlusion, grid_samples)) {
-                // Exactly one directional source. Form two radiance endpoints with identical
-                // local lights and emissive colour. Here sh_occlusion is that of the lamps alone.
+                // Exactly one directional source. Form two endpoints in linear light with identical
+                // local lights and emissive colour; the raster encodes their mix. Here sh_occlusion is that of the lamps alone.
                 hvec3 full_diffuse = hvec3(0.0), full_specular = hvec3(0.0);
                 float unused = 0.0, unused_share = 0.0;
                 gs_accumulate_directional_lights(view_pos, normal_view, receiver_bias, false,
@@ -1810,30 +1830,28 @@ void main() {
                 vec3 ambient = bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT)
                         ? scene_data_block.data.ambient_light_color_energy.rgb * vec3(h_albedo) : vec3(0.0);
                 float indirect = clamp(params.lighting_config.y, 0.0, 1.0);
-                vec3 base = other + region_emissive_opacity.rgb;
+                vec3 base = other + emission;
+                vec3 captured = gs_splat_to_linear(final_color);
                 // What the shadows remove without and with a full shadow of the sun: the same weight as below.
                 float sun_share = gs_captured_light_share(directional_lights.data[0].color * directional_lights.data[0].energy);
                 float lit_weight = shadow_strength * clamp(sh_occlusion, 0.0, 1.0);
                 float dark_weight = max(lit_weight, shadow_strength * sun_share);
-                grid_dark = base + final_color * (1.0 - dark_weight) + ambient * ((1.0 - indirect) + indirect * dark_weight);
-                grid_lit = base + final_color * (1.0 - lit_weight) + direct_open + ambient * ((1.0 - indirect) + indirect * lit_weight);
-                grid_ready = gs_shadow_grid_endpoints(grid_dark, grid_lit);
+                grid_dark = base + captured * (1.0 - dark_weight) + ambient * ((1.0 - indirect) + indirect * dark_weight);
+                grid_lit = base + captured * (1.0 - lit_weight) + direct_open + ambient * ((1.0 - indirect) + indirect * lit_weight);
+                // Equal ends (a sun of energy 0) need no grid: the centre colour keeps its bits.
+                grid_ready = gs_shadow_grid_endpoints(grid_dark, grid_lit) && grid_dark != grid_lit;
             }
             sh_occlusion = max(sh_occlusion, directional_occ);
 #endif
-            // Fraction of the baked SH radiance that engine shadows remove from this splat. sh_occlusion already
-            // carries the share of each light (gs_captured_light_share), so a dim light removes little (#1860).
-            float shadow_weight = 0.0;
             if (shadow_strength > 0.0 && sh_occlusion > 0.0) {
                 shadow_weight = shadow_strength * clamp(sh_occlusion, 0.0, 1.0);
-                final_color *= 1.0 - shadow_weight;
             }
 
             // Match Godot's forward path: diffuse light is multiplied by albedo at the end.
             diffuse_light *= h_albedo;
             diffuse_light *= (half(1.0) - metallic);
             vec3 direct = vec3(diffuse_light + specular_light) * params.lighting_config.x;
-            final_color += direct;
+            added_light += direct;
 
             // Blend engine ambient out as SH indirect approaches full strength to avoid
             // double-counting baked indirect from the SH DC term.
@@ -1845,8 +1863,7 @@ void main() {
             // available here. With sky-sourced ambient the engine leaves that colour at
             // its (default black) value and meshes sample the sky cubemap instead, which
             // this pass does not bind, so a shadowed splat under sky ambient still goes
-            // dark. Like the pre-existing ambient term, the product mixes the splat's
-            // display-encoded colour with linear ambient. The weight clamps k to [0, 1]
+            // dark. The weight clamps k to [0, 1]
             // on purpose: ambient is not scaled by the SH gain when k > 1.
             SceneData scene_data = scene_data_block.data;
             if (bool(scene_data.flags & SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT)) {
@@ -1854,13 +1871,13 @@ void main() {
                 float ambient_blend = (1.0 - sh_indirect) + sh_indirect * shadow_weight;
                 if (ambient_blend > 0.0) {
                     vec3 ambient = scene_data.ambient_light_color_energy.rgb;
-                    final_color += ambient * vec3(h_albedo) * ambient_blend;
+                    added_light += ambient * vec3(h_albedo) * ambient_blend;
                 }
             }
         }
     }
 
-    final_color += region_emissive_opacity.rgb; // Emission is independent of direct and ambient lighting.
+    final_color = gs_light_splat(final_color, shadow_weight, added_light);
 #if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
     grid_ready = grid_ready && gs_color_is_finite(final_color);
 #endif

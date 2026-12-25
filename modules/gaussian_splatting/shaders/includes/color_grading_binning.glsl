@@ -26,7 +26,7 @@ vec3 hsv_to_rgb(vec3 c) {
 }
 
 // Apply color grading to splat color (binning stage)
-// Operates in linear color space, before R11G11B10 packing.
+// Operates on the splat's own sRGB-encoded colour, before any light of the scene, so lights shine on the graded colour.
 // The grading parameters are fetched per-instance from instance_grading_buffer,
 // which the binning shader binds alongside instance_buffer at binding 20.
 vec3 apply_color_grading_binning(vec3 color, uint instance_id) {

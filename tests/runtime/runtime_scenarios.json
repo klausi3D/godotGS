@@ -49,6 +49,7 @@
         "Splat Objects At Rest",
         "Splat Shadows In An Omni Lamp",
         "Splat Shadows Follow Light Energy",
+        "Splat Light Matches Meshes",
         "Old World Imports Survive An Upgrade"
       ],
       "godot_args": [],
@@ -86,6 +87,7 @@
         "Splat Objects At Rest",
         "Splat Shadows In An Omni Lamp",
         "Splat Shadows Follow Light Energy",
+        "Splat Light Matches Meshes",
         "Old World Imports Survive An Upgrade"
       ],
       "godot_args": [],

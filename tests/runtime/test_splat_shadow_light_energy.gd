@@ -9,6 +9,7 @@ extends SceneTree
 #   - the share that a shadow removes is never larger than the energy divided by REFERENCE, so nothing jumps near 0;
 #   - more energy never gives a brighter shadow, and from REFERENCE on the shadow stays as it is;
 #   - from REFERENCE on, a full shadow of a sun removes the captured colour completely, as it always did;
+#   - shares are shares of linear light, as for the light on a mesh (#1861): half of 0.7 on the screen is 0.51;
 #   - a lamp that fades out beside a sun changes no pixel by more than its own light: the sun's shadow does not jump.
 # The same for a sun, an omni lamp and a spot lamp, on a splat object with small splats and on a splat world with splats so
 # large that the renderer takes the sun's shadow per pixel instead of per splat (the receiver grid in tile_binning.glsl).
@@ -26,6 +27,7 @@ const REFERENCE := 0.5 # GS_CAPTURED_LIGHT_REFERENCE_ENERGY in gs_lighting_commo
 const ENERGIES := [0.0, 0.0005, 0.005, 0.05, 0.125, 0.25, 0.375, REFERENCE, 1.0, 4.0]
 const SHADOW_AT := Vector2(0.0, 0.0) # On the wall, behind the box.
 const LIT_AT := Vector2(-1.7, 0.0)
+const SEEN := COLOR_STEP # A light that changes LIT_AT by more than rounding is on. The spot lamp adds 0.018 there at energy 1.
 
 var _report := GsRuntimeReport.new(SCENARIO)
 var _metrics := {"shadow_energy_status": "not_started", "curves": {}}
@@ -208,13 +210,19 @@ func _measure(label: String) -> Array:
 	return [_brightness(img, SHADOW_AT), _brightness(img, LIT_AT), img]
 
 
-# How far the darkest pixel of `img` lies below `keep` times the same pixel of the wall without a light. Over the whole view,
-# so the edge of the shadow counts, too: there the large splats take the shadow per pixel.
+# What is left on the screen of a brightness when its linear light is multiplied by `keep`.
+func _kept(brightness: float, keep: float) -> float:
+	return Color(0.0, Color(0.0, brightness, 0.0).srgb_to_linear().g * keep, 0.0).linear_to_srgb().g
+
+
+# How far the darkest pixel of `img` lies below `keep` times the light of the same pixel of the wall without a light. Over the
+# whole view, so the edge of the shadow counts, too: there the large splats take the shadow per pixel.
 func _below(img: Image, plain: Image, keep: float) -> float:
+	var kept := range(256).map(func(step): return _kept(step / 255.0, keep))
 	var worst := 0.0
 	for y in range(0, VIEW.y, 2):
 		for x in range(0, VIEW.x, 2):
-			worst = maxf(worst, keep * plain.get_pixel(x, y).g - img.get_pixel(x, y).g)
+			worst = maxf(worst, kept[plain.get_pixel(x, y).g8] - img.get_pixel(x, y).g)
 	return worst
 
 
@@ -243,13 +251,14 @@ func _run_light(receiver: String, kind: String, plain: Array) -> bool:
 			return false
 	# The light is on and its shadow is there, or the checks above would pass without either.
 	var full: float = curve[ENERGIES.find(REFERENCE)][0]
-	if not _check(curve[ENERGIES.find(1.0)][1] > plain[1] + 0.03, "%s: the light does not light the wall" % what):
+	if not _check(curve[ENERGIES.find(1.0)][1] > plain[1] + SEEN, "%s: the light does not light the wall" % what):
 		return false
 	if kind == "sun" and not _check(full < STEP, "%s: at the reference energy a full shadow leaves %.3f of %.3f" % [what, full, baked]):
 		return false
+	var left := Color(0.0, full, 0.0).srgb_to_linear().g / Color(0.0, baked, 0.0).srgb_to_linear().g
 	if not _check(full < 0.8 * baked, "%s: at the reference energy the shadow leaves %.3f of %.3f" % [what, full, baked]):
 		return false
-	if not _check(absf(curve[ENERGIES.find(0.5 * REFERENCE)][0] - 0.5 * (baked + full)) < COLOR_STEP, "%s: half the energy does not remove half as much: %s" % [what, _metrics["curves"][what]]):
+	if not _check(absf(curve[ENERGIES.find(0.5 * REFERENCE)][0] - _kept(baked, 0.5 + 0.5 * left)) < COLOR_STEP, "%s: half the energy does not remove half as much: %s" % [what, _metrics["curves"][what]]):
 		return false
 	if not _check(absf(curve[-1][0] - full) < STEP, "%s: above the reference energy the shadow changes: %s" % [what, _metrics["curves"][what]]):
 		return false
@@ -267,13 +276,13 @@ func _run_light(receiver: String, kind: String, plain: Array) -> bool:
 	light.light_color = Color.WHITE
 	light.shadow_opacity = 0.5
 	var pale := await _measure("%s_%s_opacity" % [receiver, kind])
-	if pale.is_empty() or not _check(pale[0] > full + 0.1 * baked and pale[1] > plain[1] + 0.03, "%s: shadow opacity 0.5 gives %s, opacity 1 gives %.3f" % [what, pale.slice(0, 2), full]):
+	if pale.is_empty() or not _check(pale[0] > full + 0.1 * baked and pale[1] > plain[1] + SEEN, "%s: shadow opacity 0.5 gives %s, opacity 1 gives %.3f" % [what, pale.slice(0, 2), full]):
 		return false
 	light.shadow_opacity = 1.0
 	# A negative light takes light away where it shines. In its shadow the wall keeps its own colour, as a mesh would.
 	light.light_negative = true
 	var negative := await _measure("%s_%s_negative" % [receiver, kind])
-	if negative.is_empty() or not _check(absf(negative[0] - baked) < STEP and negative[1] < plain[1] - 0.03, "%s: negative light: %s, without a light %s" % [what, negative.slice(0, 2), plain.slice(0, 2)]):
+	if negative.is_empty() or not _check(absf(negative[0] - baked) < STEP and negative[1] < plain[1] - SEEN, "%s: negative light: %s, without a light %s" % [what, negative.slice(0, 2), plain.slice(0, 2)]):
 		return false
 	light.free()
 	return true
@@ -319,7 +328,7 @@ func _run_several(receiver: String, plain: Array) -> bool:
 	if one.is_empty() or three.is_empty() or strong.is_empty():
 		return false
 	_metrics["curves"][receiver + ", several"] = [one, three, strong].map(func(seen): return snappedf(seen[0], 0.0001))
-	return (_check(absf(one[0] - 0.5 * plain[0]) < COLOR_STEP, "%s: a sun of half the reference energy beside dark lights leaves %s of %s" % [receiver, one.slice(0, 2), plain.slice(0, 2)])
+	return (_check(absf(one[0] - _kept(plain[0], 0.5)) < COLOR_STEP, "%s: a sun of half the reference energy beside dark lights leaves %s of %s" % [receiver, one.slice(0, 2), plain.slice(0, 2)])
 			and _check(absf(three[0] - one[0]) < STEP, "%s: weaker lights change the shadow from %s to %s" % [receiver, one.slice(0, 2), three.slice(0, 2)])
 			and _check(strong[0] < STEP, "%s: the stronger sun leaves %s in its shadow" % [receiver, strong.slice(0, 2)]))
 
