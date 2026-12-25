@@ -2,7 +2,7 @@
 
 What a player sees: splats that are missing, wrong in colour, or wrongly lit and moved.
 
-Read [the list of open work](README.md) first. `gs/` stands for `modules/gaussian_splatting/`. Paths and lines are from master `b1b97fc8ce`; search for the symbol if a line has moved.
+Read [the list of open work](README.md) first. `gs/` stands for `modules/gaussian_splatting/`. Paths and lines are from master `04db8f396e`; search for the symbol if a line has moved.
 
 ## PIC-01 Close walls become see-through
 
@@ -169,7 +169,7 @@ P2, size M. Needs: real GPU. Issues: #1095.
 ### A light cannot be told to leave splats alone
 
 - **You notice:** A lamp that is meant only for the player's character also lights every splat around it.
-- **Where:** `gs/renderer/render_pipeline_stages.cpp:256`, `gs/shaders/includes/gs_lighting_common.glsl:73`, `gs/shaders/includes/gs_lighting_common.glsl:117`, `gs/nodes/gaussian_splat_node_3d.h:84`
+- **Where:** `gs/renderer/render_pipeline_stages.cpp:256`, `gs/shaders/includes/gs_lighting_common.glsl:73`, `gs/shaders/includes/gs_lighting_common.glsl:117`, `gs/nodes/gaussian_splat_node_3d.h:83`
 - **Today:** The shader tests light_cull_mask against the visible layers of the camera, while meshes are tested against their own layers. The splat nodes have no render layers property, so a user cannot exclude them. Measured with a software renderer: with light_cull_mask on layer 2, a mesh on layer 1 went dark and the splat stayed lit.
 - **Do:** Add a render layers property to both splat nodes (default layer 1), carry it in the per-object row (InstanceDataGPU and gs_instance_layout.glsl, kept in step by tests/ci/check_gaussian_layout_sync.py), and test the light mask against it. Lighting per pixel in tile_resolve.glsl does not know the object, but no drawing path uses it today. Until then, add the limit to the known-limitations page.
 - **Done when:** A picture test with a light whose light_cull_mask excludes layer 1 shows a splat object on layer 1 as dark as a mesh on layer 1; today it stays lit.
@@ -248,7 +248,7 @@ P2, size M. Needs: real GPU. Issues: none.
 **A splat object is hidden or shown for all views by what one camera sees.**
 
 - **You notice:** In split screen, on a minimap or on a security camera, splat objects can be missing when the main camera is far away or looks elsewhere.
-- **Where:** `gs/nodes/gaussian_splat_node_3d.cpp:2362`, `gs/nodes/gaussian_splat_node_3d.cpp:2382`, `gs/nodes/gaussian_splat_node_3d.cpp:3030`, `gs/core/gaussian_splat_scene_director.cpp:2718`, `gs/doc_classes/GaussianSplatNode3D.xml:657`
+- **Where:** `gs/nodes/gaussian_splat_node_3d.cpp:2362`, `gs/nodes/gaussian_splat_node_3d.cpp:2382`, `gs/nodes/gaussian_splat_node_3d.cpp:3024`, `gs/core/gaussian_splat_scene_director.cpp:2718`, `gs/doc_classes/GaussianSplatNode3D.xml:657`
 - **Today:** _update_visibility() tests distance and view frustum only against the camera of the node's own viewport and hides the shared render instance for every view. In the shared object list the HLOD route ignores the frustum result, but it drops objects past max_render_distance (default 1000 m) for all views. The class docs do not say this. Read from code, not run with two views.
 - **Do:** First write the limit into the class docs of quality/max_render_distance and rendering/frustum_culling. The real fix is to decide distance and frustum per view when the renderer builds the list for that view, and to keep the visibility of the node only for its signal.
 - **Done when:** A render test with a second camera in a SubViewport that shares the World3D shows an object that only this camera can see; by reading the code it is missing today, so write the test first.
@@ -384,7 +384,7 @@ P3, size S. Needs: nothing special. Issues: #1124, #1129.
 **Baking the colour grading changes the picture, even with neutral settings.**
 
 - **You notice:** A developer bakes a colour grade that looked right, and all dark splats turn lighter.
-- **Where:** `gs/core/gaussian_data_color_grading.cpp:35`, `gs/core/gaussian_data_color_grading.cpp:103`, `gs/nodes/gaussian_splat_node_3d.cpp:3529`
+- **Where:** `gs/core/gaussian_data_color_grading.cpp:35`, `gs/core/gaussian_data_color_grading.cpp:103`, `gs/nodes/gaussian_splat_node_3d.cpp:3523`
 - **Today:** The bake grades the stored colour value, which is centred on 0, so in splats with the linear encoding every colour below mid-grey is negative. apply_color_grading_cpu() cuts negatives off and turns the contrast around 0.5, while the live grade works on the shown colour. Only nodes filled with set_splat_data() can bake; nodes with only a splat_asset refuse it.
 - **Do:** Convert the stored value to the shown colour, grade it, and convert it back. Handle both colour encodings, or refuse the bake for the one that is not handled. Document that only the base colour is baked, not the view-dependent part.
 - **Done when:** A unit test with a stored value of -0.3 in the linear encoding and an enabled but neutral grade leaves the value unchanged; today it becomes 0.
@@ -418,7 +418,7 @@ P3, size S. Needs: real GPU. Issues: #1646.
 ### A published error counter is always zero because nothing ever counts
 
 - **You notice:** A developer reads raster_reject_gaussian_idx_oob = 0 as no bad index, but it means not checked.
-- **Where:** `gs/shaders/includes/tile_raster_common.glsl:899`, `gs/shaders/includes/tile_raster_common.glsl:322`, `gs/renderer/render_diagnostics_orchestrator.cpp:760`, `gs/tests/tile_renderer_regression_test.cpp:518`, `tests/examples/godot/test_project/scripts/benchmark_metrics.gd:90`
+- **Where:** `gs/shaders/includes/tile_raster_common.glsl:899`, `gs/shaders/includes/tile_raster_common.glsl:322`, `gs/renderer/render_diagnostics_orchestrator.cpp:760`, `gs/tests/tile_renderer_regression_test.cpp:518`, `tests/examples/godot/test_project/scripts/benchmark_metrics.gd:88`
 - **Today:** The shaders only add a local count that no line increases. The value is still published in the render statistics, and a regression test checks that it is 0, which cannot fail.
 - **Do:** Remove the counter from the statistics, the tests and the benchmark script; if the layout of the shader block should stay, rename the field to unused. The other choice is to restore the bound check in the statistics build. Write the choice into #1646.
 - **Done when:** The key is gone from the render statistics, or a test that feeds a bad index sees the counter rise; neither is true today.
@@ -443,7 +443,7 @@ P3, size S. Needs: real GPU. Issues: #827.
 ### An unused shadow path for lamps is still in Godot's renderer file
 
 - **You notice:** Nobody notices this in a game; it makes merging new Godot versions harder and misleads readers of the shadow code.
-- **Where:** `servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp:1811`, `servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp:233`, `servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp:214`, `gs/renderer/gaussian_splat_renderer.cpp:2549`, `gs/renderer/gaussian_splat_renderer.cpp:1736`
+- **Where:** `servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp:1811`, `servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp:233`, `servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp:214`, `gs/renderer/gaussian_splat_renderer.cpp:2505`, `gs/renderer/gaussian_splat_renderer.cpp:1693`
 - **Today:** The block at line 1811 calls only renderers off the HLOD route, and for those render_shadow_depth_map() writes nothing outside a test switch. _gaussian_shadow_finalize_omni_cube() has this block as its only caller. _blit_shadow_depth() is called only from that test switch but is in every build.
 - **Do:** Remove the block, the CANONICAL value and the finalize function, and check that refused cube lamps are still counted in shadow_route_not_hlod_passes. Put the body of the blit under TESTS_ENABLED or remove it with its test in tests/test_shadow_pass_isolation.h. Do not put class members in gaussian_splat_renderer.h behind TESTS_ENABLED, because files in servers/ see that header with another setting (#827).
 - **Done when:** A search for CANONICAL in render_forward_clustered.cpp finds nothing (today it finds two places), and tests/runtime/test_splat_omni_shadow_faces.gd still passes on a GPU.

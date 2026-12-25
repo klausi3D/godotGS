@@ -2,7 +2,7 @@
 
 Checks that miss defects, tests that never run, and numbers that are missing or wrong.
 
-Read [the list of open work](README.md) first. `gs/` stands for `modules/gaussian_splatting/`. Paths and lines are from master `b1b97fc8ce`; search for the symbol if a line has moved.
+Read [the list of open work](README.md) first. `gs/` stands for `modules/gaussian_splatting/`. Paths and lines are from master `04db8f396e`; search for the symbol if a line has moved.
 
 ## TST-01 Test groups that cannot turn CI red
 
@@ -89,7 +89,7 @@ P1, size M. Needs: decision of the owner, real GPU. Issues: #1424, #1703, #788, 
 ### Rule for S1: a lamp shadow that Godot kept
 
 - **You notice:** Nobody sees it directly; the combined scene check cannot go green.
-- **Where:** `tests/runtime/gs_combined_1_verdict.py:645`, `tests/runtime/gs_combined_1_harness.gd:1272`, `docs/architecture/adr-one-route-many-producers.md:415`
+- **Where:** `tests/runtime/gs_combined_1_verdict.py:645`, `tests/runtime/gs_combined_1_harness.gd:1264`, `docs/architecture/adr-one-route-many-producers.md:415`
 - **Today:** S1 asks for shadow casters of every light in every frame, but Godot redraws a lamp shadow only when something near the lamp changes. In a nightly run on an RTX 3080 only 2 of 600 frames had a lamp shadow pass. The splats do reach lamp shadows: with a software renderer all four lamps cast.
 - **Do:** Ask the owner. Proposal: judge a lamp with a kept shadow by its latest shadow drawing since start, not by the first one, which has no casters yet; a lamp that never drew a shadow stays red. The harness has to record this drawing.
 - **Done when:** The rule is in section 9.3 of the ADR, S1 passes on the unchanged renderer, and a run with splat casting switched off turns S1 red for the lamps.
@@ -180,7 +180,7 @@ P2, size M. Needs: decision of the owner, real GPU. Issues: #1864.
 ### The picture tests have no absolute reference picture
 
 - **You notice:** An error that hits both compared pictures the same way is not seen.
-- **Where:** `tests/ci/run_baseline_qa.py:1116`, `tests/examples/godot/test_project/scripts/qa_test_base.gd:325`, `tests/examples/godot/test_project/scripts/qa_route_capture_base.gd:260`
+- **Where:** `tests/ci/run_baseline_qa.py:1116`, `tests/examples/godot/test_project/scripts/qa_test_base.gd:325`, `tests/examples/godot/test_project/scripts/qa_route_capture_base.gd:259`
 - **Today:** The QA scenes compare two pictures of the same run. PR #1886 makes this score see colour, depth order and brightness, but it adds no fixed reference picture. No check compares the brightness of the pictures with an earlier run either.
 - **Do:** Render one public asset with an independent reference renderer, commit that picture with its source and settings, and compare against it. The owner accepts the picture and the tolerance.
 - **Done when:** A change that makes every scene 20 percent darker turns the lane red; today it passes.
@@ -259,7 +259,7 @@ P2, size M. Needs: real GPU. Issues: #842, #790.
 ### Benchmark scenes outside the main suite still accept test files that are too small
 
 - **You notice:** A developer who runs one of these scenes by hand can get a frame rate for far fewer splats than its name suggests.
-- **Where:** `tests/examples/godot/test_project/scenes/benchmark_suite/benchmark_suite_lane.gd:896`, `tests/examples/godot/test_project/scenes/synthetic_showcase.gd:137`, `tests/examples/godot/test_project/scenes/benchmark_unified.gd:184`, `tests/examples/godot/test_project/scenes/benchmark_small_baseline.gd:125`, `tests/examples/godot/test_project_deck/tests/fixtures/benchmark_asset_manifest.json:1`
+- **Where:** `tests/examples/godot/test_project/scenes/benchmark_suite/benchmark_suite_lane.gd:891`, `tests/examples/godot/test_project/scenes/synthetic_showcase.gd:137`, `tests/examples/godot/test_project/scenes/benchmark_unified.gd:183`, `tests/examples/godot/test_project/scenes/benchmark_small_baseline.gd:124`, `tests/examples/godot/test_project_deck/tests/fixtures/benchmark_asset_manifest.json:1`
 - **Today:** Mostly fixed: imports use full quality, and the weekly job demands the large files. Only benchmark_suite_lane.gd compares the loaded splat count with the minimum; the three other scenes do not. The minimum of several synthetic files is the small fallback size, and the manifest of the deck project has no minimum at all.
 - **Do:** Move the count check of benchmark_suite_lane.gd into benchmark_scene_contract.gd and call it from the other scenes in both projects. Print which asset was chosen. Then the owner can close the issue.
 - **Done when:** Opening synthetic_showcase or benchmark_unified with a splat file below its minimum ends with an error instead of a result, and the deck manifest has minimum counts.
@@ -280,7 +280,7 @@ P2, size M. Needs: real GPU. Issues: none.
 ### Benchmark P99 frame times come from a smoothed value and hide stutter
 
 - **You notice:** The published worst-case frame times can look better than what a player feels when the game hitches.
-- **Where:** `tests/examples/godot/test_project/scenes/benchmark_suite/benchmark_suite_lane.gd:1069`, `tests/examples/godot/test_project/scenes/benchmark_small_baseline.gd:176`, `tests/examples/godot/test_project/scenes/benchmark_unified.gd:321`, `main/main_timer_sync.cpp:415`, `docs/performance/index.md:88`
+- **Where:** `tests/examples/godot/test_project/scenes/benchmark_suite/benchmark_suite_lane.gd:1064`, `tests/examples/godot/test_project/scenes/benchmark_small_baseline.gd:175`, `tests/examples/godot/test_project/scenes/benchmark_unified.gd:320`, `main/main_timer_sync.cpp:415`, `docs/performance/index.md:88`
 - **Today:** The scenes record delta * 1000 from _process, and Godot clamps that delta to the physics step. The performance page calls the number wall-clock time. Three published P99 values (8.33, 15.15 and 31.82 ms) are exact fractions or multiples of the 60 Hz physics step.
 - **Do:** Measure the time between two RenderingServer.frame_post_draw signals with Time.get_ticks_usec(), as tests/runtime/gs_game_1_harness.gd does, here and in qa_performance_budget.gd. Add a note to the P99 column of the performance page that the old values are not reliable. Averages are not affected.
 - **Done when:** A test scene that blocks the main thread for 14 ms in 3 of 100 frames of about 7 ms gives a P99 near 14 ms; a calculation from the engine code gives about 9 ms with today's value, not measured in a run.
@@ -320,7 +320,7 @@ P2, size M. Needs: real GPU. Issues: #1441, #530, #899.
 ### The performance display always shows 0 MB of GPU memory, and other reported numbers are never written
 
 - **You notice:** A developer who switches on the performance display reads 'GPU Memory: 0.00 MB' in every scene.
-- **Where:** `gs/interfaces/debug_overlay_system.cpp:621`, `gs/renderer/render_diagnostics_orchestrator.cpp:503`, `gs/renderer/render_types/render_performance_types.h:53`, `gs/renderer/render_data_orchestrator.cpp:97`, `tests/ci/check_metric_reset_parity.py:126`
+- **Where:** `gs/interfaces/debug_overlay_system.cpp:618`, `gs/renderer/render_diagnostics_orchestrator.cpp:503`, `gs/renderer/render_types/render_performance_types.h:53`, `gs/renderer/render_data_orchestrator.cpp:97`, `tests/ci/check_metric_reset_parity.py:126`
 - **Today:** Outside tests, no line assigns gpu_memory_usage_mb or buffer_upload_time_ms, uploaded_splat_count is only ever set to 0, and three sort fallback counters are never increased. All six are exported as statistics. The guard excuses them with reasons such as 'set by resource accounting each frame', which is not true.
 - **Do:** Fill the memory value from the device ledger that render_diagnostics_orchestrator.cpp already reads at line 1627. Remove the five others from the statistics, or write them where the work happens. Let the guard require at least one real assignment for each excused field.
 - **Done when:** With a loaded splat scene the display shows more than 0 MB and the value matches the ledger, and the guard fails when the only assignment of an excused field is removed.
@@ -329,7 +329,7 @@ P2, size M. Needs: real GPU. Issues: #1441, #530, #899.
 ### The value named GPU utilization is not GPU load, and the stall time adds the same waiting again on every check
 
 - **You notice:** A developer who reads these numbers draws wrong conclusions about how busy the graphics card is.
-- **Where:** `gs/renderer/gpu_performance_monitor.cpp:88`, `gs/renderer/gpu_performance_monitor.cpp:156`, `gs/renderer/render_resource_orchestrator.cpp:422`, `gs/renderer/render_diagnostics_orchestrator.cpp:541`, `gs/renderer/render_diagnostics_orchestrator.cpp:2728`
+- **Where:** `gs/renderer/gpu_performance_monitor.cpp:88`, `gs/renderer/gpu_performance_monitor.cpp:156`, `gs/renderer/render_resource_orchestrator.cpp:422`, `gs/renderer/render_diagnostics_orchestrator.cpp:541`, `gs/renderer/render_diagnostics_orchestrator.cpp:2721`
 - **Today:** get_cached_completion_rate() divides finished frame records by all frame records, and the result is published as gpu_utilization_percent. detect_pipeline_stalls() adds the whole time since submission, less 16 ms, on every poll, so one long frame is counted many times. run_benchmark.py prints the stall count.
 - **Do:** Rename the first value to what it is (share of frames finished) or drop it, at both places in render_diagnostics_orchestrator.cpp. Add only the time since the last poll to the stall total, or store the longest wait per frame. Update the key lists in the benchmark scripts of the test project.
 - **Done when:** A module test that polls one unfinished frame ten times, up to 100 ms after submission, gets a stall total of at most 100 ms; today it gets several times that.
@@ -359,7 +359,7 @@ P2, size M. Needs: nothing special. Issues: #527.
 **Some data blocks shared by C++ and shaders are not checked against each other.**
 
 - **You notice:** Nobody sees it directly; if one side is changed alone, splats can turn up wrong or not at all without a build error.
-- **Where:** `tests/ci/check_gaussian_layout_sync.py:47`, `tests/ci/check_gaussian_layout_sync.py:1463`, `gs/interfaces/output_compositor.cpp:1330`, `gs/renderer/gaussian_splat_renderer.cpp:1771`, `gs/renderer/gs_shadow_caster.cpp:21`
+- **Where:** `tests/ci/check_gaussian_layout_sync.py:47`, `tests/ci/check_gaussian_layout_sync.py:1463`, `gs/interfaces/output_compositor.cpp:1330`, `gs/renderer/gaussian_splat_renderer.cpp:1728`, `gs/renderer/gs_shadow_caster.cpp:21`
 - **Today:** The guard's own comments name what is missing: AssetMetaGPU and the blocks of viewport_blit.glsl and gs_shadow_blit.glsl. The shadow caster block has only a size check on the C++ side. The push block of the radix block sort is also written by hand on both sides (gpu_radix_block_sort.h and .cpp).
 - **Do:** Move ViewportBlitPushConstant and ShadowBlitPushConstant to file level with a size check, teach the guard to accept float[N] against vecN, and add them and ShadowCasterPushConstant to its lists. Add the push block of the radix block sort (modules/gaussian_splatting/renderer/gpu_radix_block_sort.h:84) as well. AssetMetaGPU needs support for an array of structs.
 - **Done when:** Swapping two fields in viewport_blit.glsl, gs_shadow_blit.glsl, gs_shadow_caster.glsl, in the push block of the radix block sort or in AssetMetaGPU in gs_instance_layout.glsl makes check_gaussian_layout_sync.py fail; today it passes.

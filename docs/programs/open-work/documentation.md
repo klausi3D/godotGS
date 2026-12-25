@@ -2,7 +2,7 @@
 
 Pages that say something the code does not do. One PR per task; no engine code changes.
 
-Read [the list of open work](README.md) first. `gs/` stands for `modules/gaussian_splatting/`. Paths and lines are from master `b1b97fc8ce`; search for the symbol if a line has moved.
+Read [the list of open work](README.md) first. `gs/` stands for `modules/gaussian_splatting/`. Paths and lines are from master `04db8f396e`; search for the symbol if a line has moved.
 
 ## DOC-01 Pages for users
 
@@ -136,7 +136,7 @@ P3, size S. Needs: nothing special. Issues: #530.
 
 - **You notice:** Nobody playing notices this; a new contributor debugs the wrong part of the renderer.
 - **Where:** `docs/architecture/render-pipeline.md:62`, `docs/architecture/culling-and-hierarchy.md:13`, `docs/architecture/overview.md:67`, `gs/renderer/render_pipeline_stages.cpp:1547`
-- **Today:** The three pages do not contain the word HLOD. render-pipeline.md describes a choice between resident and streaming, with streaming as the default, but since PR #1875 the streaming route draws nothing and the setting route_policy has no effect. culling-and-hierarchy.md says that both routes share a GPU cull, while the code labels the cull of the HLOD route as done on the CPU.
+- **Today:** The three pages do not contain the word HLOD. PR #1897 corrected the backend section of render-pipeline.md, but the page still starts with a choice between resident and streaming (its first figure and steps 1 to 3), and nothing starts the streaming route any more. culling-and-hierarchy.md says that both routes share a GPU cull, while the code labels the cull of the HLOD route as done on the CPU.
 - **Do:** Describe the HLOD route in render-pipeline.md, mark the chunk-streaming route as no longer drawing, and link the section from the overview. In culling-and-hierarchy.md say that on the HLOD route the CPU chooses nodes and objects.
 - **Done when:** All three pages name the HLOD route as the default, and none says that the chunk-streaming route draws; a search for hlod finds nothing in them today.
 
@@ -169,7 +169,7 @@ P3, size S. Needs: nothing special. Issues: #530.
 ### The docs do not say how the pixel error setting measures distance
 
 - **You notice:** A developer who tunes hlod_tau_px may see slightly less detail at the edge of a wide view than the setting suggests.
-- **Where:** `gs/lod/hlod_runtime_selection.cpp:101`, `gs/doc_classes/GaussianSplatWorld3D.xml:313`, `docs/features/large-worlds.md:335`
+- **Where:** `gs/lod/hlod_runtime_selection.cpp:101`, `gs/doc_classes/GaussianSplatWorld3D.xml:313`, `docs/features/large-worlds.md:329`
 - **Today:** refinement_error_pixels() uses the straight-line distance from the camera to the node and has no term for the viewing angle. Neither text for users mentions it. The visible effect was not measured.
 - **Do:** Add one sentence to both texts.
 - **Done when:** Both texts say that the error uses the straight-line distance, so it is an estimate towards the edges of the view.

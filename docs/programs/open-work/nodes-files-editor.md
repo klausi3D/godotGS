@@ -2,7 +2,7 @@
 
 What a developer meets in the inspector, in scripts and when saving or importing.
 
-Read [the list of open work](README.md) first. `gs/` stands for `modules/gaussian_splatting/`. Paths and lines are from master `b1b97fc8ce`; search for the symbol if a line has moved.
+Read [the list of open work](README.md) first. `gs/` stands for `modules/gaussian_splatting/`. Paths and lines are from master `04db8f396e`; search for the symbol if a line has moved.
 
 ## NOD-01 Edit file applied to the wrong scene
 
@@ -76,7 +76,7 @@ P2, size S. Needs: nothing special. Issues: none.
 **lod_bias is documented the wrong way round.**
 
 - **You notice:** A developer who raises lod_bias to get more detail, as the docs say, gets a coarser world, and things vanish earlier.
-- **Where:** `gs/doc_classes/GaussianSplatNode3D.xml:114`, `gs/doc_classes/GaussianSplatWorld3D.xml:186`, `docs/api/gaussian_splat_renderer.md:142`, `gs/renderer/resident_instance_contract_publisher.cpp:7295`, `gs/lod/hierarchical_splat_structure.cpp:503`
+- **Where:** `gs/doc_classes/GaussianSplatNode3D.xml:114`, `gs/doc_classes/GaussianSplatWorld3D.xml:186`, `docs/api/gaussian_splat_renderer.md:142`, `gs/renderer/resident_instance_contract_publisher.cpp:7289`, `gs/lod/hierarchical_splat_structure.cpp:503`
 - **Today:** The class docs of the node, the world node and the renderer and the API page of the renderer say that higher values keep more splats. In the code the allowed pixel error is multiplied by lod_bias, and the draw distance of the culler is divided by it; the Performance preset uses 2.0 and the Quality preset 0.75. Only the octree query on the CPU treats a higher value as more detail.
 - **Do:** Correct all these pages to: higher is coarser and faster, lower is finer and slower. In a commit of its own, give the octree query the same direction or drop the factor there; that can change which splats are drawn on the CPU culling path.
 - **Done when:** All pages state the direction the code has, and a test shows that raising lod_bias never selects a finer set in the octree query; today it does.
@@ -168,7 +168,7 @@ P2, size S. Needs: decision of the owner. Issues: #1615, #1079, #997.
 ### Painterly controls do nothing, and it is not written down whether the first release needs the look
 
 - **You notice:** Every painterly control in the inspector can be changed and the picture stays the same.
-- **Where:** `gs/renderer/painterly_refusal.h:4`, `gs/nodes/gaussian_splat_node_3d.h:182`, `gs/nodes/gaussian_splat_node_3d.h:687`, `gs/nodes/gaussian_splat_node_helpers.cpp:2144`, `docs/architecture/adr-painterly-direction.md:127`
+- **Where:** `gs/renderer/painterly_refusal.h:4`, `gs/nodes/gaussian_splat_node_3d.h:181`, `gs/nodes/gaussian_splat_node_3d.h:686`, `gs/nodes/gaussian_splat_node_helpers.cpp:2144`, `docs/architecture/adr-painterly-direction.md:127`
 - **Today:** The old painterly pass was removed; painterly_refusal.h, the README and a warning on enabling say that the settings change nothing. Three code comments still describe a painterly raster path with a fallback named PAINTERLY_MATERIAL_UNAVAILABLE, a name that exists nowhere else in the module. The accepted design document plans a look per splat instead.
 - **Do:** Small PR now: correct the three comments. Ask the owner whether the first release needs the painterly look; if not, hide the controls or say in the inspector that they have no effect. Then close or rewrite #1079, whose pass was deleted; its last comment about the light cluster edge is still worth a check.
 - **Done when:** A search for PAINTERLY_MATERIAL_UNAVAILABLE in the module finds nothing, and an issue records the owner's decision for the release.
@@ -328,7 +328,7 @@ P3, size M. Needs: nothing special. Issues: #529, #356.
 **The plan of a frame is handed on as a pointer to a local variable that nothing checks.**
 
 - **You notice:** Nobody notices today; it is a trap for whoever later runs a render step after its function has returned.
-- **Where:** `gs/renderer/render_pipeline_stages.cpp:1327`, `gs/renderer/render_instancing_orchestrator.cpp:224`, `gs/renderer/gaussian_splat_renderer.cpp:3091`, `gs/renderer/gaussian_splat_renderer.h:388`, `docs/architecture/adr-decompose-renderer-facade.md:404`
+- **Where:** `gs/renderer/render_pipeline_stages.cpp:1327`, `gs/renderer/render_instancing_orchestrator.cpp:224`, `gs/renderer/gaussian_splat_renderer.cpp:3043`, `gs/renderer/gaussian_splat_renderer.h:388`, `docs/architecture/adr-decompose-renderer-facade.md:404`
 - **Today:** Three places store the address of a local RenderFramePlan in frame_context.deps, and validate() leaves it out on purpose with a comment. As far as read, all users run inside the same call, so there is no fault now.
 - **Do:** Follow section 2.1 of adr-decompose-renderer-facade.md: give the plan a named owner outside the context and forbid copying the context. Do it only together with other work on these files.
 - **Done when:** RenderFrameContext can no longer be copied (a compile check), all three places use the new owner, and the pictures do not change.
@@ -341,8 +341,8 @@ P3, size M. Needs: real GPU. Issues: #223, #356, #591.
 **One function that prepares splat data in memory for drawing is about 1,080 lines long.**
 
 - **You notice:** Nobody notices; it slows down and endangers later changes.
-- **Where:** `gs/renderer/resident_instance_contract_publisher.cpp:421`, `gs/renderer/resident_instance_contract_publisher.cpp:592`, `gs/renderer/resident_instance_contract_publisher.cpp:118`, `gs/renderer/resident_instance_contract_publisher.cpp:6509`
-- **Today:** publish_resident_direct_data_contract() runs from line 421 to 1503; prepare_hlod_frame() in the same file has about 1,375 lines. The direct drawing part after line 592 is entered only when the HLOD route did not publish the frame and the world is not a paged package. The upload helper that #223 asks for already exists at line 118.
+- **Where:** `gs/renderer/resident_instance_contract_publisher.cpp:421`, `gs/renderer/resident_instance_contract_publisher.cpp:591`, `gs/renderer/resident_instance_contract_publisher.cpp:118`, `gs/renderer/resident_instance_contract_publisher.cpp:6503`
+- **Today:** publish_resident_direct_data_contract() runs from line 421 on for about 1,080 lines; prepare_hlod_frame() in the same file has about 1,375 lines. The direct drawing part after line 591 is entered only when the HLOD route did not publish the frame and the world is not a paged package. The upload helper that #223 asks for already exists at line 118.
 - **Do:** Wait for the removal of the direct drawing path, which should delete most of this function. Then split what is left into building the atlas, uploading and checking.
 - **Done when:** The function is either deleted or split so that the atlas building can be tested without a GPU, and all existing GPU tests give the same results.
 - **Mind:** Follows the entry on removing the second way of drawing worlds from memory.

@@ -1,7 +1,8 @@
 # Open work
 
 A work list for agents and people who start without any history. It holds 108 tasks: open defects, gaps in the tests, wrong
-documentation and missing features. Each task was checked by reading the code of master `b1b97fc8ce` (2026-12-25). Most were
+documentation and missing features. Each task was checked by reading the code of master `b1b97fc8ce` (2026-12-25);
+PR #1897, merged later that day, is worked in. Most were
 **not** reproduced in a run; the text says where something was measured.
 
 **This is a snapshot, not a status page.** The live status is in GitHub Issues. If an issue and this list differ, the issue

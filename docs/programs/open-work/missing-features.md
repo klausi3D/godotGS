@@ -2,7 +2,7 @@
 
 What a finished renderer would have and this one does not. Most entries need a decision of the owner first, and at most one large project (size L) is open at a time.
 
-Read [the list of open work](README.md) first. `gs/` stands for `modules/gaussian_splatting/`. Paths and lines are from master `b1b97fc8ce`; search for the symbol if a line has moved.
+Read [the list of open work](README.md) first. `gs/` stands for `modules/gaussian_splatting/`. Paths and lines are from master `04db8f396e`; search for the symbol if a line has moved.
 
 ## BIG-01 Painterly look per splat
 
@@ -140,7 +140,7 @@ P3, size L. Needs: decision of the owner, real GPU. Issues: none.
 **Splats behind walls are processed, too.**
 
 - **You notice:** A house of splats may cost as much as all its rooms, not as much as the room you see.
-- **Where:** `gs/lod/hlod_view_set.cpp:102`, `gs/compute/frustum_cull.glsl:1`, `gs/shaders/includes/tile_raster_common.glsl:64`, `gs/nodes/gaussian_splat_node_3d.h:206`
+- **Where:** `gs/lod/hlod_view_set.cpp:102`, `gs/compute/frustum_cull.glsl:1`, `gs/shaders/includes/tile_raster_common.glsl:64`, `gs/nodes/gaussian_splat_node_3d.h:205`
 - **Today:** No test against the depth of the scene or against other splats was found in the choice of detail, the cull shaders or the binning. Splats behind a mesh are cut only per pixel in the last raster step. The node has a setter for occlusion culling, but it is kept for old files only and has no effect. The cost was not measured.
 - **Do:** Measure first how much a house of rooms would gain. Then test tree nodes against the depth of the last frame, with a safe answer after a camera cut.
 - **Done when:** In a scene with a solid wall in front of a dense room the GPU time falls by a stated amount, and no picture of a moving camera loses splats.
