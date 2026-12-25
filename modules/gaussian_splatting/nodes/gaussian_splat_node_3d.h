@@ -87,7 +87,6 @@ class GaussianSplatNode3D : public Node3D {
     void _sync_region_overrides();
     bool _write_region_field(const StringName &p_region, const StringName &p_field, const Variant &p_value);
     Variant _read_whole_field(const StringName &p_field) const;
-    PackedStringArray _get_inherited_region_values() const;
 
 public:
     /**
