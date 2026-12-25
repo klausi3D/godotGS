@@ -7748,8 +7748,9 @@ evaluable (not INVALID). A harness stub that always exits 2 must yield run INVAL
 </tr>
 </tbody>
 </table></div>
-<p><strong>The HLOD route's controls (added 2026-12-23).</strong> The controls above force the chunk route. The weekly run flies three of its
-own on the Tier A tree, after the cold probe, one repetition each. A control that does not end with its tuple makes the run
+<p><strong>The HLOD route's controls (added 2026-12-23).</strong> The controls above force the chunk route. C-starve,
+C-off, C-settings and C-warm left the lane on 2026-12-25 with that route's fly-through; H-starve, H-coarse, H-settings
+and H-warm make the same statements. The weekly run flies its five controls on the Tier A tree, after the cold probe, one repetition each. A control that does not end with its tuple makes the run
 INVALID, and so does one whose own readings do not show that the forcing was active.</p>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
 <thead>
@@ -7775,6 +7776,16 @@ INVALID, and so does one whose own readings do not show that the forcing was act
 <td>an error limit no node reaches, so the coarsest level serves every view</td>
 <td><code>V9h INVALID not_streaming</code></td>
 </tr>
+<tr>
+<td>H-settings</td>
+<td>node pool changed while C3 holds</td>
+<td><code>V7h INVALID settings_drifted</code></td>
+</tr>
+<tr>
+<td>H-warm</td>
+<td>the tree is read through the page cache before the probe</td>
+<td><code>V10h INVALID cache_warm</code></td>
+</tr>
 </tbody>
 </table></div>
 <hr>
@@ -7785,8 +7796,9 @@ INVALID, and so does one whose own readings do not show that the forcing was act
   during the day; BV-06b moved it from Sunday 09:00 UTC), <code>schedule "0 6 * * 1"</code> (the watchdog)
   and <code>workflow_dispatch</code> (<code>mode</code>, <code>tier</code>, <code>prime_world_cache</code>; <code>arm</code> and <code>controls_only</code> land
   with the arms and controls they select, BV-13a/BV-C6). No PR or push triggers.<ul>
-<li><em>Amended 2026-12-23: the weekly run flies the HLOD route (<code>mode=flythrough_hlod</code>). The chunk
-  route flies on dispatch only, until it is removed; its frozen reference is in section 10, M3.</em></li>
+<li><em>Amended 2026-12-23: the weekly run flies the HLOD route (<code>mode=flythrough_hlod</code>).</em></li>
+<li><em>Amended 2026-12-25: the chunk route's fly-through and <code>controls_only</code> are gone; <code>prime_world_cache</code> is a mode.
+  The frozen reference of the chunk route is in section 10, M3.</em></li>
 </ul>
 </li>
 <li><strong>Permissions:</strong> <code>contents: read</code>, with <code>actions: read</code> <strong>on the watchdog job only</strong>. Fork
@@ -9450,7 +9462,7 @@ benchmark density, system-zstd linking, and template binaries loading absolute-p
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-24
+    Source updated: 2026-12-25
   </span>
 
     
