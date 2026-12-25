@@ -2791,9 +2791,11 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
             with mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(runtime_validation, "run_command", side_effect=AssertionError("must not launch")), \
                     mock.patch.object(runtime_validation.subprocess, "run", side_effect=AssertionError("must not launch")), \
+                    mock.patch.object(runtime_validation, "_source_commit", return_value=None), \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(runtime_validation.main(), 1)
             result = json.loads(report.read_text(encoding="utf-8"))
+            self.assertIsNone(result["godot_version"], "no scenario used the binary")
             self.assertTrue(any(row["name"] == "Required HLOD Main View Execution" and row["status"] == "failed" for row in result["tests"]))
             self.assertTrue(any(row["name"] == "Required HLOD Live Output Execution" and row["status"] == "failed" for row in result["tests"]))
 

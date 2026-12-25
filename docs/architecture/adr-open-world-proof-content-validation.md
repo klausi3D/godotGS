@@ -214,3 +214,25 @@ refinement. The run of 2026-12-16 (49744007910,
 
 The corridor handler and its tests stay until the chunk route is deleted. The limits are the maintainer's to
 change; `tests/ci/test_renderer_release_gates.py` keeps them from falling below the chunk proof's.
+
+## 8. Amendment 2026-12-25: the runtime report and the evidence summary are read too (#1863)
+
+**Proposed.** Section 3 gave `open_world_proof` a content validator and left the other groups hashed only. A runtime
+report in which every scenario had failed and an evidence summary with every readiness flag false were accepted.
+
+- `runtime_validation_report` and `production_evidence_summary` get validators. What each demands is in the manifest and
+  in [the acceptance bar](../governance/release-acceptance-bar.md), section 9.1.
+- The GPU harness and benchmark reports were read through one path of the bundle and hashed through another. Both must
+  now name the same file.
+- Every required group is read, or is listed in `artifact_requirements.integrity_only_groups` with a reason. The groups that
+  must be read are fixed in the checker, so trading a validator for a reason fails contract mode.
+- `run_runtime_validation.py` writes `schema`, `commit` and `godot_version`, additional fields only. The runtime report
+  named no commit before, so nothing could compare it with the candidate.
+
+**Consequence.** No candidate passes today: `871_ready` and `902_ready` are false on master (#1241). They must become true,
+or the owner waives them in `waived_flags`. This change waives nothing.
+
+**Not covered.** The GPU harness report names no commit. A waiver has no expiry. The commit in both reports is that of the
+checkout; only the runtime report also names the commit of the binary. Local changes in the checkout are not recorded.
+
+**Rollback.** Revert the change. No stored format depends on it.

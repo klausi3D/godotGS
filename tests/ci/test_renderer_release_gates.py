@@ -3,15 +3,22 @@
 
 from __future__ import annotations
 
+import contextlib
+import copy
 import hashlib
 import importlib.util
+import io
 import json
+import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -205,6 +212,10 @@ def _base_manifest(root: Path) -> dict[str, Any]:
         "artifact_requirements": {
             "required_groups": ["linux_release_archive", "known_limitations_page"],
             "each_artifact_requires": ["path", "sha256", "godot_binary_commit", "godot_binary_mtime_utc"],
+            "integrity_only_groups": {
+                "linux_release_archive": "a binary archive",
+                "known_limitations_page": "prose without a verdict",
+            },
         },
         "lifetime_accounting_proof": {
             "stdout_marker": "[GS-LIFETIME] ",
@@ -4395,6 +4406,290 @@ class CandidateStreamingEvidenceSemanticsTests(unittest.TestCase):
             self.PROOF_LANE, {"proof_status": "not_applicable"}, [], {}, None
         )
         self.assertTrue(any("proof_status" in f and "not_applicable" in f for f in failures))
+
+
+class CandidateReportContentTests(unittest.TestCase):
+    """The runtime report and the evidence summary must say that the run passed (#1863).
+
+    Both were only hashed: a runtime report with 0 of 15 scenarios passed and a summary with every
+    readiness flag false were accepted. The reports here come from their producers. The runtime
+    report is written by `run_runtime_validation.main()`; only the Godot scenario runs are replaced.
+    The summary is the file of baseline_qa run 51696040481 on master (GPU runner), and with
+    PowerShell a second one is written by the collector itself. The shipped manifest decides.
+    """
+
+    SUMMARY = ROOT / "tests" / "ci" / "fixtures" / "production_evidence_summary.json"
+    COLLECTOR = ROOT / "tests" / "ci" / "collect_production_evidence.ps1"
+    PROOF_SCENARIO = "Canonical Node Asset Render"
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.manifest = checker._load_json(checker.DEFAULT_MANIFEST)
+        self.requirements = self.manifest["artifact_requirements"]
+        self.head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+                                   capture_output=True, text=True, check=True).stdout.strip()
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        script = ROOT / "tests" / "runtime" / "run_runtime_validation.py"
+        runner_spec = importlib.util.spec_from_file_location("run_runtime_validation_under_gate_test", script)
+        cls.runner = importlib.util.module_from_spec(runner_spec)
+        sys.modules[runner_spec.name] = cls.runner
+        runner_spec.loader.exec_module(cls.runner)
+
+    def stub_godot(self, version_commit: str, body: str = "") -> Path:
+        """A stand-in for the engine binary that answers --version as Godot does."""
+        path = self.root / "godot"
+        _write(path, f'#!/bin/sh\nif [ "$1" = "--version" ]; then echo "4.5.rc.custom_build.{version_commit[:9]}"; exit 0; fi\n{body}\n')
+        path.chmod(0o755)
+        return path
+
+    def runtime_report(self, *arguments: str, statuses: dict[str, str] | None = None,
+                       binary_commit: str | None = None) -> dict[str, Any]:
+        """What the real runner writes when each selected scenario ends with the given status."""
+        def run(_config: Any, _scripts: Any, selected: list[str], **_kwargs: Any) -> list[Any]:
+            results = []
+            for name in selected:
+                status = (statuses or {}).get(name, (statuses or {}).get("*", "passed"))
+                proof = {"renderer_proof_kind": "canonical_node_asset", "renderer_proof_status": status}
+                results.append(self.runner.TestResult(
+                    name=name, command=["godot", "--script", name], duration=1.0, exit_code=int(status == "failed"),
+                    stdout="output\n", stderr="", status=status, reasons=[] if status == "passed" else [status],
+                    metrics=proof if name == self.PROOF_SCENARIO else {}))
+            return results
+
+        self.commit = self.head
+        out = self.root / "runtime.json"
+        argv = ["run", "--profile", "release-ci", "--skip-cpp", "--report-path", str(out),
+                "--godot-binary", str(self.stub_godot(binary_commit or self.commit)), *arguments]
+        with mock.patch.object(self.runner, "run_gd_tests", run), \
+                mock.patch.object(self.runner, "ensure_synthetic_assets"), \
+                mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
+            self.runner.main()
+        return json.loads(out.read_text(encoding="utf-8"))
+
+    def captured_summary(self, **flags: Any) -> dict[str, Any]:
+        summary = json.loads(self.SUMMARY.read_text(encoding="utf-8"))
+        self.commit = summary["commit"]
+        summary["issues"].update(flags)
+        return summary
+
+    def failures(self, group: str, body: Any) -> list[str]:
+        """The candidate artifact check for one group, with a digest, commit and time that are right."""
+        text = body if isinstance(body, str) else json.dumps(body)
+        _write(self.root / f"{group}.json", text)
+        evidence = {"commit": self.commit, "commit_time_utc": "2026-05-19T10:00:00Z", "artifacts": {group: {
+            "path": f"{group}.json", "sha256": _sha256(self.root / f"{group}.json"),
+            "godot_binary_commit": self.commit, "godot_binary_mtime_utc": "2026-05-19T10:01:00Z"}}}
+        found = checker._validate_candidate_artifacts(self.root, self.manifest, evidence)
+        return [item for item in found if group in item]
+
+    def assert_refused(self, group: str, body: Any, *words: str) -> None:
+        found = self.failures(group, body)
+        for word in words:
+            self.assertTrue(any(word in item for item in found), f"{word!r} not in {found}")
+
+    # --- runtime_validation_report ---
+
+    def test_a_full_passing_runtime_report_is_accepted(self) -> None:
+        self.assertEqual(self.failures("runtime_validation_report", self.runtime_report()), [])
+
+    def test_a_runtime_report_without_passes_is_refused(self) -> None:
+        group = "runtime_validation_report"
+        for status in ("failed", "skipped", self.runner.NO_COMPLETION_MARKER_STATUS):
+            with self.subTest(all_scenarios=status):
+                self.assert_refused(group, self.runtime_report(statuses={"*": status}), "passed=0", f"is '{status}'", "renderer proof")
+            with self.subTest(one_scenario=status):
+                report = self.runtime_report(statuses={"World Streaming Gate": status})
+                self.assert_refused(group, report, "every scenario must pass", f"'World Streaming Gate' is '{status}'")
+        nothing = self.runtime_report("--profile", "smoke", "--skip-gd")
+        self.assertEqual((nothing["total"], nothing["failed"], nothing["schema_valid"]), (0, 0, True))
+        self.assert_refused(group, nothing, "nothing was run")
+
+    def test_a_partial_or_foreign_runtime_report_is_refused(self) -> None:
+        group = "runtime_validation_report"
+        partial = self.runtime_report("--gd-test", self.PROOF_SCENARIO)
+        self.assertEqual((partial["total"], partial["passed"], partial["renderer_proof"]["status"]), (1, 1, "passed"))
+        self.assert_refused(group, partial, "holds scenario 'World Streaming Gate' 0 times")
+        self.assert_refused(group, self.runtime_report("--profile", "streaming-gpu-ci"), "is of profile 'streaming-gpu-ci'")
+
+    def test_a_runtime_report_of_another_commit_or_binary_is_refused(self) -> None:
+        group = "runtime_validation_report"
+        report = self.runtime_report()
+        self.assertEqual(report["commit"], self.commit)
+        for value in ("f" * 40, None, "", 7):
+            with self.subTest(commit=value):
+                self.assert_refused(group, {**report, "commit": value}, "commit")
+        self.assert_refused(group, self.runtime_report(binary_commit="f" * 40), "not a build of commit")
+        self.assert_refused(group, {**report, "godot_version": None}, "not a build of commit")
+
+    def test_a_runtime_report_that_disagrees_with_itself_is_refused(self) -> None:
+        group = "runtime_validation_report"
+        report = self.runtime_report(statuses={"World Streaming Gate": "failed"})
+        report.update(passed=report["total"], failed=0)
+        self.assert_refused(group, report, "'World Streaming Gate' is 'failed'")
+        report = self.runtime_report()
+        report.update(passed=0, failed=report["total"])
+        self.assert_refused(group, report, "every scenario must pass")
+
+    def test_an_unreadable_or_unknown_file_is_refused_for_both_groups(self) -> None:
+        self.runtime_report()
+        for group, own in (("runtime_validation_report", "has schema"), ("production_evidence_summary", "not a summary")):
+            for name, body, word in (("empty", "", "not readable as JSON"), ("readme", "# GodotGS\n", "not readable as JSON"),
+                                     ("list", "[]", "must be a JSON object"), ("empty object", "{}", own)):
+                with self.subTest(group=group, file=name):
+                    self.assert_refused(group, body, word)
+        self.assert_refused("production_evidence_summary", self.runtime_report(), "not a summary")
+        self.assert_refused("runtime_validation_report", self.captured_summary(), "has schema")
+        report = self.runtime_report()
+        self.assert_refused("runtime_validation_report", {**report, "schema": "godotgs-runtime-validation/2"}, "has schema")
+        self.assert_refused("runtime_validation_report", {**report, "schema_valid": False}, "shape its runner writes")
+        del report["tests"][0]["status"]
+        self.assert_refused("runtime_validation_report", report, "shape its runner writes")
+
+    def test_a_missing_report_is_refused(self) -> None:
+        for group in ("runtime_validation_report", "production_evidence_summary"):
+            found = checker._validate_candidate_artifacts(self.root, self.manifest, {"commit": "abc", "artifacts": {}})
+            self.assertIn(f"candidate artifact group missing: {group}", found)
+
+    # --- production_evidence_summary ---
+
+    def test_the_captured_summary_is_refused_for_its_two_false_flags_only(self) -> None:
+        found = self.failures("production_evidence_summary", self.captured_summary())
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("871_ready is False", found[0])
+        self.assertIn("902_ready is False", found[1])
+
+    def test_a_summary_with_every_flag_true_is_accepted(self) -> None:
+        ready = self.captured_summary(**{"871_ready": True, "902_ready": True})
+        self.assertEqual(self.failures("production_evidence_summary", ready), [])
+
+    def test_each_flag_and_each_command_of_the_summary_is_checked(self) -> None:
+        group = "production_evidence_summary"
+        ready = {"871_ready": True, "902_ready": True}
+        for flag in self.captured_summary()["issues"]:
+            for value in (False, None, "true", 1):
+                with self.subTest(flag=flag, value=value):
+                    self.assert_refused(group, self.captured_summary(**{**ready, flag: value}), f"readiness flag {flag} is {value!r}")
+            summary = self.captured_summary(**ready)
+            del summary["issues"][flag]
+            self.assert_refused(group, summary, f"readiness flag {flag} is None")
+        self.assert_refused(group, self.captured_summary(**ready, new_ready=True), "'new_ready', which the manifest does not know")
+        for index, result in enumerate(self.captured_summary()["results"]):
+            with self.subTest(command=result["name"]):
+                summary = self.captured_summary(**ready)
+                summary["results"][index]["passed"] = False
+                self.assert_refused(group, summary, f"command {result['name']!r} did not pass")
+        self.assert_refused(group, {**self.captured_summary(**ready), "results": []}, "nothing was run")
+        self.assert_refused(group, {**self.captured_summary(**ready), "commit": "UNKNOWN"}, "was produced from commit 'UNKNOWN'")
+
+    def test_a_waiver_excuses_a_false_flag_and_nothing_else(self) -> None:
+        group = "production_evidence_summary"
+        validator = self.requirements["content_validators"][group]
+        self.assertEqual(validator["waived_flags"], {}, "a waiver is an owner's decision, recorded with an issue")
+        waiver = {"issue": 1241, "reason": "test"}
+        validator["waived_flags"] = {"871_ready": waiver, "902_ready": waiver}
+        self.assertEqual(checker._validate_content_validation_coverage(self.manifest), [])
+        self.assertEqual(self.failures(group, self.captured_summary()), [])
+        summary = self.captured_summary()
+        del summary["issues"]["871_ready"]
+        self.assert_refused(group, summary, "readiness flag 871_ready is None")
+        self.assert_refused(group, self.captured_summary(**{"900_ready": False}), "readiness flag 900_ready is False")
+        for broken in ({}, None, {"issue": 1241}, {"issue": 0, "reason": "x"}, {"issue": True, "reason": "x"}, {"issue": 5, "reason": " "}):
+            with self.subTest(waiver=broken):
+                validator["waived_flags"] = {"871_ready": broken, "902_ready": waiver}
+                self.assert_refused(group, self.captured_summary(), "needs an issue number and a reason")
+                self.assertTrue(checker._validate_content_validation_coverage(self.manifest))
+
+    def test_the_manifest_names_the_flags_that_the_collector_writes(self) -> None:
+        table = re.search(r"\bissues\s*=\s*\[ordered\]@\{(.*?)\n\s*\}", self.COLLECTOR.read_text(encoding="utf-8"), re.DOTALL)
+        self.assertIsNotNone(table)
+        written = re.findall(r'"([^"]+)"\s*=', table.group(1))
+        self.assertEqual(self.requirements["content_validators"]["production_evidence_summary"]["required_flags"], written)
+        self.assertEqual(list(self.captured_summary()["issues"]), written)
+
+    @unittest.skipUnless(shutil.which("pwsh"), "running the evidence collector requires pwsh")
+    def test_a_summary_written_by_the_collector_is_read(self) -> None:
+        """The collector runs whole, with a stub engine that passes: only what did not run is refused."""
+        def collect(marker: str) -> dict[str, Any]:
+            out = self.root / marker
+            subprocess.run([shutil.which("pwsh"), "-NoProfile", "-File", str(self.COLLECTOR), "-Root", str(ROOT),
+                            "-GodotBinary", str(self.stub_godot(self.head, f'echo "[RUNTIME_{marker}] stub"')), "-OutputRoot", str(out),
+                            "-RuntimeLoops", "1", "-SkipQA", "-SkipPainterly", "-PainterlyRefusalReport", str(self.root / "none.json")],
+                           capture_output=True, text=True, timeout=120, check=False)
+            return json.loads(next(out.glob("*/summary.json")).read_text(encoding="utf-8"))
+
+        summary = collect("PASS")
+        self.commit = self.head
+        found = self.failures("production_evidence_summary", summary)
+        not_ready = ["943_ready", "871_ready", "815_ready", "902_ready"]
+        self.assertEqual([item.split(" is ")[0].split()[-1] for item in found], not_ready, found)
+        self.assert_refused("production_evidence_summary", collect("SKIP"), "897_907_ready is False",
+                            "command 'runtime_interactive_state' did not pass")
+
+    # --- the other groups ---
+
+    def test_the_hashed_report_must_be_the_report_that_is_read(self) -> None:
+        """The digest of one file used to vouch for the content of another."""
+        manifest = _base_manifest(self.root)
+        manifest["artifact_requirements"]["required_groups"] += ["gpu_harness_report", "benchmark_suite_report"]
+        evidence = _valid_candidate_evidence(self.root)
+        fields = {"gpu_harness_report": "gpu_harness_report", "benchmark_suite_report": "benchmark_report"}
+        for group, field in fields.items():
+            evidence["artifacts"][group] = {**evidence["artifacts"]["linux_release_archive"],
+                "path": "./" + evidence[field], "sha256": _sha256(self.root / evidence[field])}
+        self.assertEqual(checker.validate_candidate(self.root, manifest, evidence, _base_issue_snapshot()), [])
+        for group in fields:
+            with self.subTest(group):
+                bad = copy.deepcopy(evidence)
+                bad["artifacts"][group] = bad["artifacts"]["linux_release_archive"]
+                found = checker.validate_candidate(self.root, manifest, bad, _base_issue_snapshot())
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(f"candidate artifact {group} is ", found[0])
+                self.assertIn("must name the same file", found[0])
+
+    def test_contract_fails_for_a_required_group_that_nothing_reads(self) -> None:
+        def contract(change: Any) -> list[str]:
+            manifest = copy.deepcopy(self.manifest)
+            change(manifest["artifact_requirements"])
+            return checker._validate_content_validation_coverage(manifest)
+
+        self.assertEqual(contract(lambda requirements: None), [])
+        del self.manifest["artifact_requirements"]["integrity_only_groups"]["known_limitations_page"]
+        found = checker.validate_contract(ROOT, self.manifest)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("nothing reads the content of 'known_limitations_page'", found[0])
+        self.manifest = checker._load_json(checker.DEFAULT_MANIFEST)
+        self.requirements = self.manifest["artifact_requirements"]
+        for group in self.requirements["required_groups"]:
+            if group in self.requirements["content_validators"]:
+                with self.subTest(validator_deleted=group):
+                    found = contract(lambda r: r["content_validators"].pop(group))
+                    self.assertTrue(any("nothing reads" in item and group in item for item in found), found)
+                with self.subTest(validator_traded_for_a_reason=group):
+                    def trade(r: dict[str, Any]) -> None:
+                        del r["content_validators"][group]
+                        r["integrity_only_groups"][group] = "it is fine"
+                    found = contract(trade)
+                    self.assertTrue(any("its content must be read" in item and group in item for item in found), found)
+            elif group in self.requirements["integrity_only_groups"]:
+                with self.subTest(reason_deleted=group):
+                    found = contract(lambda r: r["integrity_only_groups"].pop(group))
+                    self.assertTrue(any("nothing reads" in item and group in item for item in found), found)
+                with self.subTest(reason_blank=group):
+                    self.assertTrue(contract(lambda r: r["integrity_only_groups"].update({group: " "})))
+            else:
+                self.assertIn(group, checker._CANDIDATE_REPORT_FIELDS)
+        self.assertTrue(contract(lambda r: r["required_groups"].append("a_new_report")))
+        self.assertTrue(contract(lambda r: r["integrity_only_groups"].update(gone="a group that is not required")))
+        self.assertTrue(contract(lambda r: r["content_validators"]["runtime_validation_report"].update(required_profile="typo")))
+        self.assertTrue(contract(lambda r: r["content_validators"]["production_evidence_summary"].update(required_flags=[])))
+
+    def test_the_shipped_manifest_requires_both_reports_for_the_release_profile(self) -> None:
+        self.assertLessEqual({"runtime_validation_report", "production_evidence_summary"}, set(self.requirements["required_groups"]))
+        self.assertEqual(self.requirements["content_validators"]["runtime_validation_report"]["required_profile"], "release-ci")
 
 
 if __name__ == "__main__":
