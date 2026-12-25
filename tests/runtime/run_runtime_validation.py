@@ -234,6 +234,7 @@ GDS_TESTS: Dict[str, Path] = {
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "Splat Collision": RUNTIME_DIR / "test_splat_collision.gd",
     "Imported Splat Sources Survive Scene Save": RUNTIME_DIR / "test_imported_source_overwrite.gd",
+    "World Export Fails Loudly": RUNTIME_DIR / "test_world_export_exit_code.gd",
     "Old World Imports Survive An Upgrade": RUNTIME_DIR / "test_world_upgrade.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
     "GS-COMBINED-1 Variant B": RUNTIME_DIR / "test_gs_combined_1_variant_b.gd",
@@ -370,6 +371,10 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     # Its editor project (imported_source_editor_project/) writes every source file from fixed seeds.
     "GDScript: Imported Splat Sources Survive Scene Save": ScenarioFixtureContract(
         GDS_TESTS["Imported Splat Sources Survive Scene Save"], ()
+    ),
+    # Writes its worlds itself; its project is world_export_project/.
+    "GDScript: World Export Fails Loudly": ScenarioFixtureContract(
+        GDS_TESTS["World Export Fails Loudly"], ()
     ),
     # Writes its worlds itself; its editor project is world_upgrade_editor_project/.
     "GDScript: Old World Imports Survive An Upgrade": ScenarioFixtureContract(

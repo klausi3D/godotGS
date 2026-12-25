@@ -1,0 +1,10 @@
+; Template of the throwaway project of test_world_export_exit_code.gd, which copies it before use.
+config_version=5
+
+[application]
+
+config/name="GodotGS World Export"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/export_inside/plugin.cfg")

@@ -129,7 +129,7 @@ inline Dictionary region_metadata() {
 	}
 	Dictionary metadata;
 	metadata["regions"] = regions;
-	metadata["not_forwarded"] = 7;
+	metadata["own_key"] = 7;
 	return metadata;
 }
 
@@ -194,9 +194,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 source returns the resi
 	CHECK(info.sh_first_order_count == 3);
 	CHECK(source.get_sh_degree() == 3);
 	CHECK_FALSE(source.is_2d());
-	// Regions are forwarded, unrelated metadata is not (the GSQ source's rule).
+	// All metadata of the world is forwarded, as by the GSQ source.
 	CHECK(Array(source.get_metadata().get("regions", Array())).size() == 2);
-	CHECK_FALSE(source.get_metadata().has("not_forwarded"));
+	CHECK(source.get_metadata().has("own_key"));
 	uint64_t cursor = 0;
 	for (uint32_t c = 0; c < info.chunk_count; ++c) {
 		gs_hlod::TiledBakeChunkInfo desc;
@@ -286,6 +286,10 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 tiled bake equals the i
 	CHECK(other % source.get_payload_bytes() == 0);
 	CHECK(other / source.get_payload_bytes() <= 4u);
 	CHECK(expected.tree.interior_splat_count > 0);
+	// No #1741 parent-rule check here: these uniform splats never put a leaf beside a subtree (a check counted 0 such
+	// parents), so it would pass without looking. The rule is checked where it occurs, in both bakers with equal bytes
+	// (test_hlod_d2_tiled_bake.h: region limit, node bound worst case, compact prop); same_content below makes this tiled
+	// tree the in-core one.
 	// Node records, positions, opacity, SH, semantic words and source indices.
 	TestHlodD2TiledBake::same_content(expected, actual);
 	// And against the input itself, independently of both bakes.
