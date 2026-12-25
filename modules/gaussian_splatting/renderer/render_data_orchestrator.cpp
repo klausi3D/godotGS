@@ -620,6 +620,22 @@ GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot GaussianSplatRenderer
 }
 
 Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldSubmissionRuntimeStateSnapshot &p_snapshot) {
+	// Never refused: a node that leaves takes its world away with this, and nobody would ask again.
+	return _run_contract_on_render_thread([this, snapshot = p_snapshot]() { return _restore_world_submission_runtime_state(snapshot); }, false);
+}
+
+Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissionContract &p_contract) {
+	return _run_contract_on_render_thread([this, contract = p_contract]() {
+		const Error err = _apply_world_submission_contract(contract);
+		return err == ERR_BUSY ? FAILED : err; // To the caller, ERR_BUSY says that nothing of it has run.
+	}, true);
+}
+
+void GaussianSplatRenderer::clear_world_submission_contract() {
+	_run_contract_on_render_thread([this]() { _clear_world_submission_contract(); return OK; }, false);
+}
+
+Error GaussianSplatRenderer::_restore_world_submission_runtime_state(const WorldSubmissionRuntimeStateSnapshot &p_snapshot) {
 	if (!p_snapshot.valid) {
 		return ERR_INVALID_PARAMETER;
 	}
@@ -754,7 +770,7 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
 	return OK;
 }
 
-Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissionContract &p_contract) {
+Error GaussianSplatRenderer::_apply_world_submission_contract(const WorldSubmissionContract &p_contract) {
 	// World submissions are built from a synchronous read of the project
 	// route policy in the world node (see gaussian_splat_world_3d.cpp).
 	// The renderer's cached route policy is otherwise refreshed lazily via
@@ -920,7 +936,7 @@ void GaussianSplatRenderer::apply_world_submission_settings(const GaussianSplatW
 	}
 }
 
-void GaussianSplatRenderer::clear_world_submission_contract() {
+void GaussianSplatRenderer::_clear_world_submission_contract() {
     release_hlod_resources();
     release_hlod_committed_edit(); // The edited snapshot keeps the world, its leaves and a V4 package alive.
     unsaved_hlod_edits.store(false, std::memory_order_release); // The streamer went with the resources.

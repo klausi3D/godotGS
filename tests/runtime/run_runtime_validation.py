@@ -132,6 +132,9 @@ DEFAULT_SCENARIO_CONFIG = RUNTIME_DIR / "runtime_scenarios.json"
 # #787: how many trailing output lines a non-passing scenario contributes to the summary.
 # Fatal engine traps print their diagnostic last, so the tail is the load-bearing part.
 OUTPUT_TAIL_LINES = 40
+# What the engine prints when GPU memory is given back on the wrong thread, or never (#1858). The report counts these lines in
+# the whole output of a scene, whatever its status; the nightly step for the separate render thread fails for them.
+GPU_RELEASE_ERRORS = re.compile(r"can only be called from the render thread|\bRIDs? of type .* (?:was|were) leaked")
 
 # #787: exit codes the harness synthesizes itself when the child never reported one -- a
 # timeout (124) or a failure to launch (127). Those results legitimately carry a reason with
@@ -158,6 +161,10 @@ class TestResult:
     @property
     def success(self) -> bool:
         return self.status == "passed"
+
+    def gpu_release_errors(self) -> List[str]:
+        return [line.strip() for line in f"{self.stdout}\n{self.stderr}".splitlines()
+                if GPU_RELEASE_ERRORS.search(line)]
 
     def output_tail(self, max_lines: int = OUTPUT_TAIL_LINES) -> List[str]:
         """Last lines of the scenario's combined output, for non-passing runs.
@@ -2678,6 +2685,7 @@ def summarise(results: List[TestResult]) -> Dict[str, object]:
                 # #787: always present so the key is uniformly validatable; populated only for
                 # non-passing scenarios, where it is the only record of why the run died.
                 "output_tail": r.output_tail(),
+                "gpu_release_errors": {"count": len(r.gpu_release_errors()), "first": r.gpu_release_errors()[:3]},
             }
             for r in results
         ],
