@@ -449,7 +449,7 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     </tr>
     <tr>
       <td><pre><code>gs_captured_light_share(vec3 p_light_color)</code></pre></td>
-      <td>The largest share of a splat's captured colour that the shadow of this light may remove, 0 to 1 (#1860). p_light_color is the light's linear colour times its energy, as Godot hands it to the shaders: with exposure, distance fade and, without physical light units, a factor of PI. Divided by PI it is the brightness of a white surface that faces the light, before distance attenuation. The strongest channel counts, so a tinted sun is still a full sun. The captured light of a scan has an unknown share from each light, so this is a model and not a measurement: see "Shadows on the captured colour" in docs/architecture/lighting-system.md. A negative light brings no light and gets no share.</td>
+      <td>The largest share of a splat's captured colour that the shadow of this light may remove, 0 to 1 (#1860). p_light_color is the light's linear colour times its energy, as Godot hands it to the shaders: with exposure, distance fade and, without physical light units, a factor of PI. Divided by PI it is the brightness of a white surface that faces the light, before distance attenuation. The strongest channel counts, so a tint with one channel at 1 changes nothing. The captured light of a scan has an unknown share from each light, so this is a model and not a measurement: see "Shadows on the captured colour" in docs/architecture/lighting-system.md. A negative light brings no light and gets no share.</td>
     </tr>
   </tbody>
 </table>

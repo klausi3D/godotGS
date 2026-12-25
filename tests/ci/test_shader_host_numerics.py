@@ -12,6 +12,7 @@ Run by `run_module_tests.py --guard-only` (lane: shader host-numerics tests).
 from __future__ import annotations
 
 import importlib.util
+import itertools
 import math
 import re
 import struct
@@ -613,11 +614,39 @@ class CapturedLightShareNumerics(unittest.TestCase):
             assigned = re.findall(r"\bsh_occlusion = ([^;]+);", source)
             self.assertEqual([value for value in assigned if value != "0.0"], ["max(sh_occlusion, %s)" % part for part in joins], name)
         binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
-        # The per-pixel shadow of large splats has its own dark end, and samples the plain shadow.
-        self.assertRegex(binning, r"float dark_weight = shadow_strength \*\s+gs_captured_light_share\("
-                r"directional_lights\.data\[0\]\.color \* directional_lights\.data\[0\]\.energy\);")
-        self.assertIn("grid_dark = base + final_color * (1.0 - dark_weight)", binning)
+        # The per-pixel shadow of large splats has its own two ends, and samples the plain shadow. A lamp must not decide
+        # whether it is used, or a lamp that fades to 0 switches the sun's shadow edge.
+        self.assertIn("float sun_share = gs_captured_light_share(directional_lights.data[0].color * directional_lights.data[0].energy);", binning)
+        self.assertRegex(binning, r"if \(sample_grid &&\s+gs_receiver_grid\(")
         self.assertIn("selected.level == 0u, 1.0 - shadow_occlusion, grid_samples)", binning)
+
+    def test_per_pixel_shadow_joins_sun_and_lamps_like_the_whole_splat(self):
+        """The two ends of the per-pixel sun shadow, run from the production statements, against the rule for a whole splat."""
+        binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        ends = re.search(r"float lit_weight = [^;]+;\s*float dark_weight = [^;]+;\s*grid_dark = [^;]+;\s*grid_lit = [^;]+;", binning)
+        self.assertIsNotNone(ends, "production end colours missing")
+        signature = "(float shadow_strength, float sh_occlusion, float sun_share, float indirect, vec3 base, vec3 final_color, vec3 direct_open, vec3 ambient)"
+        body = "{ vec3 grid_dark; vec3 grid_lit; " + ends.group(0)
+        program = glsl.GlslProgram("vec3 dark_end%s %s return grid_dark; }\nvec3 lit_end%s %s return grid_lit; }\n"
+                % (signature, body, signature, body))
+        dark_end, lit_end, vec3 = program.fn("dark_end"), program.fn("lit_end"), program.namespace["vec3"]
+        base, baked, direct, ambient = 0.1, 0.7, 0.4, 0.2
+
+        def whole_splat(removed, indirect, light):
+            return base + baked * (1.0 - removed) + light + ambient * ((1.0 - indirect) + indirect * removed)
+
+        for strength, share, indirect in itertools.product((0.0, 0.5, 1.0), (0.0, 0.3, 1.0), (0.0, 0.5, 1.0)):
+            last = None
+            for lamps in (0.0, 1e-6, 0.2, 0.3, 0.6, 1.0):
+                args = (strength, lamps, share, indirect, vec3(base), vec3(baked), vec3(direct), vec3(ambient))
+                dark, lit = float(dark_end(*args).x), float(lit_end(*args).x)
+                with self.subTest(strength=strength, share=share, indirect=indirect, lamps=lamps):
+                    self.assertAlmostEqual(dark, whole_splat(strength * max(lamps, share), indirect, 0.0), places=6)
+                    self.assertAlmostEqual(lit, whole_splat(strength * lamps, indirect, direct), places=6)
+                    if lamps == 1e-6:
+                        self.assertAlmostEqual(dark, last[0], places=5)
+                        self.assertAlmostEqual(lit, last[1], places=5)
+                last = (dark, lit)
 
 
 COMPUTE_DIR = ROOT / "modules" / "gaussian_splatting" / "compute"

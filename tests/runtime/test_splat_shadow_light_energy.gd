@@ -8,7 +8,8 @@ extends SceneTree
 #   - a light with energy 0, or with a black colour, changes nothing: the wall looks as if there were no light;
 #   - the share that a shadow removes is never larger than the energy divided by REFERENCE, so nothing jumps near 0;
 #   - more energy never gives a brighter shadow, and from REFERENCE on the shadow stays as it is;
-#   - from REFERENCE on, a full shadow of a sun removes the captured colour completely, as it always did.
+#   - from REFERENCE on, a full shadow of a sun removes the captured colour completely, as it always did;
+#   - a lamp that fades out beside a sun changes no pixel by more than its own light: the sun's shadow does not jump.
 # The same for a sun, an omni lamp and a spot lamp, on a splat object with small splats and on a splat world with splats so
 # large that the renderer takes the sun's shadow per pixel instead of per splat (the receiver grid in tile_binning.glsl).
 #
@@ -293,7 +294,7 @@ func _check_shadow_per_pixel() -> bool:
 	dark.free()
 	if one.is_empty() or two.is_empty():
 		return false
-	var change := maxf(_below(one[2], two[2], 1.0), _below(two[2], one[2], 1.0))
+	var change := _difference(one[2], two[2])
 	_metrics["per_pixel_edge_change"] = change
 	return _check(change > 2.0 * COLOR_STEP, "world: the sun's shadow is not taken per pixel (edge change %.3f)" % change)
 
@@ -323,6 +324,43 @@ func _run_several(receiver: String, plain: Array) -> bool:
 			and _check(strong[0] < STEP, "%s: the stronger sun leaves %s in its shadow" % [receiver, strong.slice(0, 2)]))
 
 
+# How far two pictures differ at most.
+func _difference(a: Image, b: Image) -> float:
+	return maxf(_below(a, b, 1.0), _below(b, a, 1.0))
+
+
+# A lamp that fades out beside a full sun, both with the shadow of the box. The last bit of the lamp must not change more
+# than its own light: neither the shadow of the lamp nor the edge of the sun's shadow may jump when the lamp reaches 0.
+func _run_lamp_beside_sun(receiver: String) -> bool:
+	var sun := _light("sun")
+	sun.rotation = Vector3(-0.35, 0.45, 0.0)
+	_scene.add_child(sun)
+	var alone := await _measure("%s_lamp_none" % receiver)
+	if alone.is_empty():
+		return false
+	for kind in ["omni", "spot"]:
+		var lamp := _light(kind)
+		lamp.position = Vector3(-0.8, 0.5, 2.0)
+		lamp.rotation = Vector3(-0.2, -0.35, 0.0)
+		_scene.add_child(lamp)
+		var changes := []
+		for energy in [0.0, 0.0001, 0.01, REFERENCE]:
+			lamp.light_energy = energy
+			var seen := await _measure("%s_lamp_%s_%s" % [receiver, kind, energy])
+			if seen.is_empty():
+				return false
+			changes.append(_difference(seen[2], alone[2]))
+		lamp.free()
+		_metrics["curves"]["%s, %s beside a sun" % [receiver, kind]] = changes.map(func(change): return snappedf(change, 0.0001))
+		if not (_check(changes[0] < STEP, "%s: a %s lamp with energy 0 beside a sun changes the picture by %.3f" % [receiver, kind, changes[0]])
+				and _check(changes[1] < COLOR_STEP, "%s: a %s lamp with energy 0.0001 beside a sun changes the picture by %.3f" % [receiver, kind, changes[1]])
+				and _check(changes[2] < 0.01 / REFERENCE + COLOR_STEP, "%s: a %s lamp with energy 0.01 beside a sun changes the picture by %.3f" % [receiver, kind, changes[2]])
+				and _check(changes[3] > 0.1, "%s: the %s lamp beside the sun does nothing (%.3f)" % [receiver, kind, changes[3]])):
+			return false
+	sun.free()
+	return true
+
+
 func _run_receiver(receiver: String, wall: Node3D) -> bool:
 	if not _check(wall != null, "%s: the wall could not be built" % receiver):
 		return false
@@ -341,6 +379,8 @@ func _run_receiver(receiver: String, wall: Node3D) -> bool:
 		if not await _run_light(receiver, kind, plain):
 			return false
 	if not await _run_several(receiver, plain):
+		return false
+	if not await _run_lamp_beside_sun(receiver):
 		return false
 	if wall is GaussianSplatWorld3D and not await _check_shadow_per_pixel():
 		return false

@@ -1745,7 +1745,8 @@ void main() {
                     energy_compensation, diffuse_light, specular_light, shadow_occlusion, sh_occlusion);
 #if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
             // Separate directional and local occlusion only for plausible receivers.
-            // Their ordinary combined occlusion is still the maximum.
+            // Their ordinary combined occlusion is still the maximum. Lamps must not decide whether the grid is used:
+            // a lamp that fades to 0 would then switch the sun's shadow edge (#1860).
             float directional_occ = sh_occlusion;
             bool sample_grid = grid_capacity > 0u && shadow_sampling_enabled && splat_ref.instance_id == 0u &&
                     selected.level != GS_DRAWN_NODE_LEVEL_NONE && normal_mode != 1u && params.debug_hlod_level_tint == 0u &&
@@ -1793,11 +1794,11 @@ void main() {
             // Use the very same rounded cross term the raster will invert.
             grid_conic.y = unpackHalf2x16(gs_pack_conic_y_and_index(conic.y, 0u)).x;
 #endif
-            if (sample_grid && sh_occlusion == 0.0 &&
+            if (sample_grid &&
                     gs_receiver_grid(g.scale, world_rotation, view_pos, normal_view, receiver_bias, grid_conic, ellipse_sigma2,
                             selected.level == 0u, 1.0 - shadow_occlusion, grid_samples)) {
-                // Exactly one directional source, no local SH occlusion. Form two
-                // radiance endpoints with identical local lights and emissive colour.
+                // Exactly one directional source. Form two radiance endpoints with identical
+                // local lights and emissive colour. Here sh_occlusion is that of the lamps alone.
                 hvec3 full_diffuse = hvec3(0.0), full_specular = hvec3(0.0);
                 float unused = 0.0, unused_share = 0.0;
                 gs_accumulate_directional_lights(view_pos, normal_view, receiver_bias, false,
@@ -1810,11 +1811,12 @@ void main() {
                         ? scene_data_block.data.ambient_light_color_energy.rgb * vec3(h_albedo) : vec3(0.0);
                 float indirect = clamp(params.lighting_config.y, 0.0, 1.0);
                 vec3 base = other + region_emissive_opacity.rgb;
-                // What a full shadow of this light removes: the same weight as below, at an occlusion of 1.
-                float dark_weight = shadow_strength *
-                        gs_captured_light_share(directional_lights.data[0].color * directional_lights.data[0].energy);
+                // What the shadows remove without and with a full shadow of the sun: the same weight as below.
+                float sun_share = gs_captured_light_share(directional_lights.data[0].color * directional_lights.data[0].energy);
+                float lit_weight = shadow_strength * clamp(sh_occlusion, 0.0, 1.0);
+                float dark_weight = max(lit_weight, shadow_strength * sun_share);
                 grid_dark = base + final_color * (1.0 - dark_weight) + ambient * ((1.0 - indirect) + indirect * dark_weight);
-                grid_lit = base + final_color + direct_open + ambient * (1.0 - indirect);
+                grid_lit = base + final_color * (1.0 - lit_weight) + direct_open + ambient * ((1.0 - indirect) + indirect * lit_weight);
                 grid_ready = gs_shadow_grid_endpoints(grid_dark, grid_lit);
             }
             sh_occlusion = max(sh_occlusion, directional_occ);

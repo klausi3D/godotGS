@@ -97,7 +97,7 @@ part is, nobody knows: a scan does not say how much of its light came from the s
 ([#1860](https://github.com/klausi3D/godotGS/issues/1860)):
 
 ```text
-light share   = clamp(strongest channel of (light colour * energy) / 0.5, 0, 1)
+light share   = clamp(strongest channel of (linear light colour * energy) / 0.5, 0, 1)
 removed       = shadow_strength * max over all lights of (shadow * attenuation * light share)
 captured part = captured colour * (1 - removed)
 ```
@@ -105,15 +105,18 @@ captured part = captured colour * (1 - removed)
 `light share` is `gs_captured_light_share()`, and `shadow` is 0 in the light and 1 in full shadow, times the light's shadow
 opacity. In words:
 
-- **Energy 0.5 is the reference** (`GS_CAPTURED_LIGHT_REFERENCE_ENERGY`). From there on, a full shadow of a sun removes all
-  captured colour. Below it, the shadow gets lighter in proportion: half at energy 0.25, a fifth at 0.1, nothing at 0. There
+- **Energy 0.5 is the reference** (`GS_CAPTURED_LIGHT_REFERENCE_ENERGY`). From there on, a full shadow of a white sun removes
+  all captured colour. Below it, the shadow gets lighter in proportion: half at energy 0.25, a fifth at 0.1, nothing at 0. There
   is no step. The number is a choice and not a measurement: 0.5 is the weakest sun that the project's own shadow tests are
   set up with. The quick-start scene has Godot's default of 1 and the starter template 2, so all of them look as they did
   before this rule.
 - **Energy means brightness on screen.** The value is the light's colour times its energy as Godot hands it to the shaders:
   after the camera's exposure and the light's distance fade. With physical light units it is the exposed brightness of a white
   surface that faces the light. Godot's default sun of 100,000 lux has 1.04 there with the default physical camera.
-- **Colour counts by its strongest channel,** so a warm sun is still a full sun. A black light removes nothing.
+- **Colour counts by its strongest channel, in linear light.** A warm sun with one channel at 1 counts like a white one. A
+  darker colour counts like less energy, and by more than its value in the inspector suggests: grey 0.8 counts as 0.6 and grey
+  0.5 as 0.21. A sun of energy 0.5 and grey 0.8 therefore removes 60 %, and one of energy 1 still removes everything. A black
+  light removes nothing.
 - **Lamps** also lose their share with distance, and spot lights towards their rim. Above the reference their reach does not
   grow.
 - **Several lights do not add up.** The light that would remove the most decides. A weaker light in the same place changes
@@ -126,7 +129,9 @@ opacity. In words:
 What a shadow removes of the captured colour is replaced by the environment's flat ambient colour, with the same weight
 ([#1055](https://github.com/klausi3D/godotGS/issues/1055); sky ambient is open in
 [#1061](https://github.com/klausi3D/godotGS/issues/1061)). Large splats take the shadow of a single sun per pixel, between a
-lit and a dark colour; the dark one follows the same rule. The removal works on the display-encoded colour, as before.
+lit and a dark colour. Both follow the same rule: the lit one with the lamps alone, the dark one with the full shadow of the
+sun as well. So a lamp never switches the per-pixel shadow on or off, and the edge of the sun's shadow does not jump when a
+lamp beside it fades to 0. The removal works on the display-encoded colour, as before.
 
 The numbers of this rule are tested on the shader source in `tests/ci/test_shader_host_numerics.py`, and the image in
 `tests/runtime/test_splat_shadow_light_energy.gd`.
