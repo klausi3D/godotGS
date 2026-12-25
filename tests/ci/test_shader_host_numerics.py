@@ -51,7 +51,12 @@ class LowPassCompensationNumerics(unittest.TestCase):
 
     def test_row_flag_alone_enables_the_compensation(self):
         self.assertIn("bool compensate_low_pass = (instance_flags & GS_INSTANCE_FLAG_ANTIALIASED) != 0u;", self.binning)
-        self.assertIn("project_gaussian_2d(g, compensate_low_pass,", self.binning)
+        # #1851: the rescale is always computed; without the flag only the sub-pixel ramp applies it (weight 0 from
+        # edge + 0.7 px on), so a row without the flag draws its ordinary splats as trained.
+        self.assertIn("project_gaussian_2d(g, true,", self.binning)
+        self.assertIn("    if (!compensate_low_pass) {\n        alpha_rescale_proj = 1.0;\n    }\n", self.binning)
+        self.assertIn("    if (!compensate_low_pass) {\n        alpha_rescale_proj = mix(1.0, low_pass_rescale, subpixel_weight);\n    }\n",
+                      self.binning)
         caster = (SHADERS_DIR / "gs_shadow_caster.glsl").read_text(encoding="utf-8")
         self.assertNotIn("GS_INSTANCE_FLAG_ANTIALIASED", caster, "shadows are excluded from the compensation (#1737)")
 

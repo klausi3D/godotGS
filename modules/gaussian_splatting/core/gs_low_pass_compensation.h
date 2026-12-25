@@ -4,7 +4,8 @@
 // Who gets the opacity compensation for the screen-space low-pass (#1173, #1737). Binning adds 0.3 px² to every projected
 // covariance. Compensation scales the opacity by sqrt(det(cov) / det(cov + low_pass)), so a splat far below one pixel does
 // not cover more than it should. The host decides once per instance row and sets GS_INSTANCE_FLAG_ANTIALIASED; the shaders
-// hold no policy. Shadow casters do not read the flag: an occluder there is one splat whose own alpha reaches 0.5, so
+// hold no policy, except that the binner compensates every row's sub-pixel splats, fully below its sub-pixel edge and fading
+// out 0.7 px above it, because it thins instead of dropping them (#1851). Shadow casters do not read the flag: an occluder there is one splat whose own alpha reaches 0.5, so
 // compensation would remove the shadows of finely splatted scans.
 
 #include "gaussian_splat_hlod_tree.h"
