@@ -292,11 +292,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   script made without normals got (0, 1, 0). A real-time light then lit all of them as if they faced the same way, also in
   worlds that were baked from them. They now have a zero normal, which means "none", and the renderer takes the thinnest
   axis of each splat, as it always did for imported files.
-  - *What to do:* nothing for `.ply` and `.spz` files; an old `.gsplatcache` is read again from its source. A `.gsplatworld`
-    or `.res` file that was made from such a file keeps the wrong normals, because they look like real ones. Bake or save it
-    again from its source. That also holds for a node that `set_splat_data()` filled and that is stored in a scene. A look
-    that was tuned to the old light can change. Round splats have no thinnest axis, and the renderer takes their X axis: a
-    script that makes round splats should set normals.
+  - *Files that you must make again:* a `.gsplatworld` or `.res` file that was made from such a source keeps the wrong
+    normals, because they look like real ones. The same holds for a node that `set_splat_data()` filled and that is stored in
+    a scene. Bake or save it again from its source. **On a rotated node such a file can look worse than before this update**:
+    the error in the next entry often hid the wrong normals there, and now the light on it is flat.
+  - *Round splats* have no thinnest axis. Without a normal they now take their Y axis; the renderer took X before, so a sun
+    from above did not light round splats in imported files. Splats that a script made without scales or rotations look the
+    same as before. Set normals if round splats should be lit from the side.
+  - `.ply` and `.spz` files need nothing: an old `.gsplatcache` is read again from its source. A look that was tuned to the
+    old light can change.
 - **Stored normals turn with their node only** (#1862). As soon as a `GaussianSplatNode3D` or a world was rotated, each stored
   normal was also turned by the rotation of its own splat, so the light on it became noise.
 - The Normals style of the asset thumbnail is no longer empty for splats without normals (#1862). A picture that is in the

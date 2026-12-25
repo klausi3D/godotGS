@@ -134,7 +134,7 @@
 			<return type="void" />
 			<param index="0" name="normals" type="PackedVector3Array" />
 			<description>
-				Sets the surface normal vectors for all splats. Normals are stored per splat and used as shading normals; they do not change the projected splat footprint. They are in object space and turn with the node. A zero normal, which is the default, means that the splat has none: real-time lights then use its thinnest axis.
+				Sets the surface normal vectors for all splats. Normals are stored per splat and used as shading normals; they do not change the projected splat footprint. They are in object space and turn with the node. A zero normal, which is the default, means that the splat has none: real-time lights then use its thinnest axis, or its Y axis if all three scales are equal.
 			</description>
 		</method>
 		<method name="load_from_file">

@@ -447,7 +447,7 @@ See also: [Sphere Effector Workflow](sphere_effector_workflow.md).
     </tr>
     <tr>
       <td><code>set_splat_data(...)</code></td>
-      <td>Builds a runtime asset from arrays after validating all optional array lengths.</td>
+      <td>Builds a runtime asset from arrays after validating all optional array lengths. <code>normals</code> only matter for real-time lights. Without them a light uses the thinnest axis of each splat. A round splat (equal scales, the default) has none and uses its Y axis: a light from above reaches it, a light from the side does not.</td>
       <td><code>GaussianSplatNode3D::set_splat_data</code></td>
     </tr>
     <tr>

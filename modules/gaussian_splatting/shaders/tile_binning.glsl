@@ -1685,12 +1685,14 @@ void main() {
         } else {
             // Fallback: derive a stable normal from the thinnest Gaussian axis
             // to avoid view-dependent lighting when normals are missing.
-            vec3 scale_abs = abs(g.scale);
+            // A round splat has no thinnest axis and takes Y, so that light from above reaches it (#1862). The 2 percent
+            // are for compressed scales: each axis is rounded in its own range, so three equal scales come back unequal.
+            vec3 scale_abs = abs(g.scale) * vec3(1.0, 0.98, 1.0);
             vec3 axis = vec3(0.0, 0.0, 1.0);
-            if (scale_abs.x <= scale_abs.y && scale_abs.x <= scale_abs.z) {
-                axis = vec3(1.0, 0.0, 0.0);
-            } else if (scale_abs.y <= scale_abs.z) {
+            if (scale_abs.y <= scale_abs.x && scale_abs.y <= scale_abs.z) {
                 axis = vec3(0.0, 1.0, 0.0);
+            } else if (scale_abs.x <= scale_abs.z) {
+                axis = vec3(1.0, 0.0, 0.0);
             }
             vec3 normal_world = gs_quat_rotate(world_rotation, axis);
             normal_view = normalize(mat3(scene_data_block.data.view_matrix) * normal_world);

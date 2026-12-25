@@ -51,7 +51,8 @@ at its own position, using scene data, light buffers, shadow helpers and a radiu
 bias. The result is baked into the splat colour before resolve.
 
 The shading normal of a splat is its stored normal, in object space, turned by the instance only. A zero normal means that
-the source has none; the pass then takes the splat's thinnest axis, turned by the splat and the instance. Loaders must
+the source has none; the pass then takes the splat's thinnest axis, turned by the splat and the instance. A round splat has
+no thinnest axis and takes Y, so a light from above reaches it and a light from the side does not. Loaders must
 store zero, never a constant direction, for a source without normals (#1862).
 
 `lighting_mode.x` (`direct_lighting_mode`) selects which pass adds direct light. The two passes

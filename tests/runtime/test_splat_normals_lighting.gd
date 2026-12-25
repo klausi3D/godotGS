@@ -11,6 +11,9 @@ extends SceneTree
 # A stored normal must turn with the node, and with nothing else: the turned ball with normals must look like the turned ball
 # without them, and like the same ball that was turned in its data.
 #
+# A second ball has round splats, which have no thinnest axis: without normals they take their Y axis, and a sun that is only
+# pitched, the usual one, must light them like splats with that normal.
+#
 # GODOTGS_NORMALS_IMAGES=<dir> writes images for a person to look at.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
@@ -18,6 +21,8 @@ const SCENARIO := "Splat Normals In Sunlight"
 const VIEW := Vector2i(256, 256)
 const COUNT := 3000
 const FLAT := Vector3(0.06, 0.06, 0.006) # Sigma in metres; the ball has a radius of 1 m. The thin axis is z.
+const ROUND := Vector3(0.06, 0.06, 0.06) # The largest one.
+const PITCH := Vector3(-60.0, 0.0, 0.0) # Degrees, for the round splats. Y gets 0.87 of the light, Z 0.5 and X none.
 const STARTUP_MSEC := 60_000
 const TIMEOUT_MSEC := 240_000
 const TURN := Vector3(0.45, 0.8, 0.3) # Euler angles of the turned node.
@@ -35,6 +40,7 @@ var _paths: Array[String] = []
 var _positions := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _rotations: Array[Quaternion] = []
+var _scales := PackedVector3Array()
 
 
 func _init() -> void:
@@ -69,7 +75,21 @@ func _make_ball() -> void:
 		# On a 1/256 m grid: save_hlod_paged() needs centres that survive float reconstruction exactly (#1314).
 		_positions.append((normal * 256.0).round() / 256.0)
 		_normals.append(normal)
+		_scales.append(FLAT)
 		_rotations.append((Quaternion(Vector3.BACK, normal) * Quaternion(Vector3.BACK, i * 0.7)).normalized())
+
+
+# The same ball with round splats of several sizes. A few thin ones hide inside it, because the pages of a baked world store each axis of the
+# scale in its own range: only in such a mix does a compressed world read three unequal scales for a round splat.
+func _make_round() -> void:
+	for i in COUNT:
+		if i % 8 == 0:
+			_positions[i] = (_positions[i] * 128.0).round() / 256.0
+			_scales[i] = Vector3(0.05, 0.02, 0.003)
+		else:
+			_normals[i] = Vector3.UP
+			_rotations[i] = Quaternion.IDENTITY
+			_scales[i] = ROUND * (0.8 + 0.2 * fposmod(i * 0.618, 1.0))
 
 
 func _path(extension: String) -> String:
@@ -94,7 +114,7 @@ func _asset(with_normals: bool, turn := Quaternion.IDENTITY) -> GaussianSplatAss
 		var r := (turn * _rotations[i]).normalized()
 		positions.append_array([p.x, p.y, p.z])
 		normals.append_array([n.x, n.y, n.z])
-		scales.append_array([FLAT.x, FLAT.y, FLAT.z])
+		scales.append_array([_scales[i].x, _scales[i].y, _scales[i].z])
 		rotations.append_array([r.w, r.x, r.y, r.z])
 		opacities.append(3.0)
 		colors.append_array([0.0, 0.0, 0.0])
@@ -124,7 +144,7 @@ func _write_ply(with_normals: bool) -> String:
 		var n := _normals[i]
 		var r := _rotations[i]
 		var values := [p.x, p.y, p.z] + ([n.x, n.y, n.z] if with_normals else [])
-		values += [0.0, 0.0, 0.0, 3.0, log(FLAT.x), log(FLAT.y), log(FLAT.z), r.w, r.x, r.y, r.z]
+		values += [0.0, 0.0, 0.0, 3.0, log(_scales[i].x), log(_scales[i].y), log(_scales[i].z), r.w, r.x, r.y, r.z]
 		for value in values:
 			file.store_float(value)
 	file.close()
@@ -141,7 +161,7 @@ func _write_spz() -> String:
 		for axis in 3:
 			var fixed := roundi(_positions[i][axis] * 4096.0)
 			at.append_array([fixed & 0xff, (fixed >> 8) & 0xff, (fixed >> 16) & 0xff])
-			scales.append(roundi((log(FLAT[axis]) + 10.0) * 16.0))
+			scales.append(roundi((log(_scales[i][axis]) + 10.0) * 16.0))
 		var r := _rotations[i] if _rotations[i].w >= 0.0 else -_rotations[i]
 		for value in [r.x, r.y, r.z]:
 			turns.append(clampi(roundi(value * 127.5 + 127.5), 0, 255))
@@ -180,30 +200,40 @@ func _file_asset(path: String) -> GaussianSplatAsset:
 
 func _script_node() -> GaussianSplatNode3D:
 	var colors := PackedColorArray()
-	var scales := PackedVector3Array()
 	var opacities := PackedFloat32Array()
 	var sh := PackedFloat32Array()
 	for i in COUNT:
-		scales.append(FLAT)
 		opacities.append(0.9526)
 		sh.append_array([0.0, 0.0, 0.0])
 	var node := GaussianSplatNode3D.new()
 	_scene.add_child(node)
-	node.set_splat_data(_positions, colors, scales, opacities, _rotations, sh)
+	node.set_splat_data(_positions, colors, _scales, opacities, _rotations, sh)
 	return node
 
 
 # What scripts/bake_gsplatworld.gd does with a file, and then the paged world that the HLOD route draws.
-func _world(path: String) -> GaussianSplatWorld3D:
+# `compressed` is the way of a large world: a plain file, and its package from the out-of-core builder with the GSQ codec.
+func _world(path: String, compressed := false) -> GaussianSplatWorld3D:
 	var container := GaussianSplatContainer.new()
 	container.add_child(_node(_file_asset(path)))
 	container.merge_children()
 	var world := container.export_world_resource()
 	container.free()
-	if world == null or world.bake_hlod() != OK:
+	if world == null:
 		return null
 	var out := _path("gsplatworld")
-	if world.save_hlod_paged(out) != OK:
+	if compressed:
+		var plain := _path("gsplatworld")
+		if world.save_to_file(plain) != OK:
+			return null
+		var report := GaussianSplatHlodAutoTree.build(plain, out, {
+			"scratch_dir": ProjectSettings.globalize_path("user://"), "source_fingerprint": "0".repeat(64), "worker_count": 2,
+			"codec": "gsq", "limits": {"max_ram_bytes": 1 << 30, "max_scratch_bytes": 1 << 30, "max_output_bytes": 1 << 30,
+				"deadline_sec": 60.0}})
+		if int(report.get("error", FAILED)) != OK:
+			print("The tree builder failed: %s" % report)
+			return null
+	elif world.bake_hlod() != OK or world.save_hlod_paged(out) != OK:
 		return null
 	var node := GaussianSplatWorld3D.new()
 	node.set_auto_apply_on_ready(false)
@@ -351,6 +381,40 @@ func _run() -> void:
 		_metrics["cases"][label] = {"difference": difference, "gradient": gradient}
 		if difference > SAME_LIMIT or gradient < SIDES_OVER_MIDDLE:
 			wrong.append("%s (difference %.3f, sides over middle %.3f)" % [label, difference, gradient])
+		else:
+			_report.ok()
+
+	# The round splats. No gradient here: they all have the same normal.
+	_make_round()
+	_sun.rotation_degrees = PITCH
+	_sun.visible = false
+	var round_dark := await _shoot("round_no_sun", _node(_asset(true)))
+	if round_dark == null:
+		return
+	_sun.visible = true
+	var round_exact := await _shoot("round_exact", _node(_asset(true)))
+	if round_exact == null:
+		return
+	_metrics["round_sun"] = _difference(round_dark, round_exact)
+	if not _check(_metrics["round_sun"] > 0.05, "the sun does not light the round splats: %f" % _metrics["round_sun"]):
+		return
+	var round_ply := _write_ply(false)
+	for label in ["round_asset", "round_ply", "round_spz", "round_script", "round_world", "round_world_gsq"]:
+		var node: Node3D
+		match label:
+			"round_asset": node = _node(_asset(false))
+			"round_ply": node = _node(_file_asset(round_ply))
+			"round_spz": node = _node(_file_asset(_write_spz()))
+			"round_script": node = _script_node()
+			"round_world": node = _world(round_ply)
+			"round_world_gsq": node = _world(round_ply, true)
+		var img := await _shoot(label, node)
+		if img == null:
+			return
+		var difference := _difference(img, round_exact)
+		_metrics["cases"][label] = {"difference": difference}
+		if difference > SAME_LIMIT:
+			wrong.append("%s (difference %.3f)" % [label, difference])
 		else:
 			_report.ok()
 

@@ -206,7 +206,7 @@ Use `GaussianData` to store, manipulate, and query Gaussian splat point-cloud da
     </tr>
     <tr>
       <td><code>set_normals(normals: PackedVector3Array)</code></td>
-      <td>Sets per-splat surface normals (shading normals in object space; they do not change the projected footprint). A zero normal, the default, means "none": real-time lights then use the splat's thinnest axis. Array size must match <code>get_count()</code>.</td>
+      <td>Sets per-splat surface normals (shading normals in object space; they do not change the projected footprint). A zero normal, the default, means "none": real-time lights then use the splat's thinnest axis, or its Y axis if the splat is round. Array size must match <code>get_count()</code>.</td>
       <td><code>GaussianData::set_normals</code></td>
     </tr>
   </tbody>
