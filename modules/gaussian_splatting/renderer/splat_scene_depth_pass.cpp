@@ -12,7 +12,9 @@ GsSplatSceneDepthPass::~GsSplatSceneDepthPass() {
 }
 
 void GsSplatSceneDepthPass::clear() {
-    pipeline_cache.clear();
+    for (PipelineCacheRD &pipelines : pipeline_cache) {
+        pipelines.clear();
+    }
     if (shader_version.is_valid()) {
         shader_source->version_free(shader_version);
         shader_version = RID();
@@ -20,41 +22,57 @@ void GsSplatSceneDepthPass::clear() {
     shader_source.reset();
 }
 
-bool GsSplatSceneDepthPass::draw(RID p_splat_color, RID p_splat_normal_depth, RID p_framebuffer, const GsSplatSceneDepthPush &p_push) {
+bool GsSplatSceneDepthPass::draw(Mode p_mode, RID p_framebuffer, RID p_splat_color, RID p_splat_depth, RID p_scene_depth, const GsSplatSceneDepthPush &p_push) {
     RenderingDevice *rd = RenderingDevice::get_singleton();
     UniformSetCacheRD *uniform_set_cache = UniformSetCacheRD::get_singleton();
     RendererRD::MaterialStorage *material_storage = RendererRD::MaterialStorage::get_singleton();
+    const bool gate = p_mode == MODE_GATE || p_mode == MODE_GATE_MSAA;
     if (!rd || !uniform_set_cache || !material_storage || !rd->texture_is_valid(p_splat_color) ||
-            !rd->texture_is_valid(p_splat_normal_depth) || !rd->framebuffer_is_valid(p_framebuffer)) {
+            !rd->texture_is_valid(p_splat_depth) || (gate && !rd->texture_is_valid(p_scene_depth)) ||
+            !rd->framebuffer_is_valid(p_framebuffer)) {
         return false;
     }
 
     if (!shader_source) {
         shader_source = std::make_unique<GsSplatSceneDepthShaderRD>();
-        Vector<String> variants;
-        variants.push_back(String());
+        Vector<String> variants; // In the order of Mode.
+        variants.push_back("\n#define MODE_SPLATS\n");
+        variants.push_back("\n#define MODE_GATE\n");
+        variants.push_back("\n#define MODE_GATE\n#define SCENE_DEPTH_MSAA\n");
+        variants.push_back("\n#define MODE_DEPTH_TEXTURE\n");
         shader_source->initialize(variants);
         shader_version = shader_source->version_create();
-        RD::PipelineRasterizationState raster_state;
-        raster_state.cull_mode = RD::POLYGON_CULL_DISABLED;
-        RD::PipelineDepthStencilState depth_state;
-        depth_state.enable_depth_test = true;
-        depth_state.enable_depth_write = true;
-        depth_state.depth_compare_operator = RD::COMPARE_OP_GREATER_OR_EQUAL; // Reversed depth: the nearer one stays.
-        pipeline_cache.setup(shader_source->version_get_shader(shader_version, 0), RD::RENDER_PRIMITIVE_TRIANGLES, raster_state,
-                RD::PipelineMultisampleState(), depth_state, RD::PipelineColorBlendState::create_disabled(0), 0);
+        for (int i = 0; i < MODE_MAX; i++) {
+            RD::PipelineRasterizationState raster_state;
+            raster_state.cull_mode = RD::POLYGON_CULL_DISABLED;
+            RD::PipelineDepthStencilState depth_state;
+            depth_state.enable_depth_test = i != MODE_DEPTH_TEXTURE;
+            depth_state.enable_depth_write = i != MODE_DEPTH_TEXTURE;
+            // Reversed depth: of several renderers, the nearer one stays.
+            depth_state.depth_compare_operator = i == MODE_SPLATS ? RD::COMPARE_OP_GREATER_OR_EQUAL : RD::COMPARE_OP_ALWAYS;
+            pipeline_cache[i].setup(shader_source->version_get_shader(shader_version, i), RD::RENDER_PRIMITIVE_TRIANGLES, raster_state,
+                    RD::PipelineMultisampleState(), depth_state, RD::PipelineColorBlendState::create_disabled(i == MODE_DEPTH_TEXTURE ? 1 : 0), 0);
+        }
     }
-    const RID shader = shader_source->version_get_shader(shader_version, 0);
+    const RID shader = shader_source->version_get_shader(shader_version, p_mode);
     ERR_FAIL_COND_V(shader.is_null(), false);
 
     const RID sampler = material_storage->sampler_rd_get_default(RS::CANVAS_ITEM_TEXTURE_FILTER_NEAREST, RS::CANVAS_ITEM_TEXTURE_REPEAT_DISABLED);
     const RD::Uniform u_color(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 0, Vector<RID>({ sampler, p_splat_color }));
-    const RD::Uniform u_normal_depth(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 1, Vector<RID>({ sampler, p_splat_normal_depth }));
+    const RD::Uniform u_depth(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 1, Vector<RID>({ sampler, p_splat_depth }));
+    RID uniform_set;
+    if (gate) {
+        const RD::Uniform u_scene(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, Vector<RID>({ sampler, p_scene_depth }));
+        uniform_set = uniform_set_cache->get_cache(shader, 0, u_color, u_depth, u_scene);
+    } else {
+        uniform_set = uniform_set_cache->get_cache(shader, 0, u_color, u_depth);
+    }
 
     rd->draw_command_begin_label("Gaussian Splat Depth");
-    RD::DrawListID draw_list = rd->draw_list_begin(p_framebuffer);
-    rd->draw_list_bind_render_pipeline(draw_list, pipeline_cache.get_render_pipeline(RD::INVALID_ID, rd->framebuffer_get_format(p_framebuffer)));
-    rd->draw_list_bind_uniform_set(draw_list, uniform_set_cache->get_cache(shader, 0, u_color, u_normal_depth), 0);
+    // The gate covers every pixel; the clear is for the stencil, which nothing has written there yet.
+    RD::DrawListID draw_list = gate ? rd->draw_list_begin(p_framebuffer, RD::DRAW_CLEAR_ALL, Vector<Color>(), 1.0f, 0) : rd->draw_list_begin(p_framebuffer);
+    rd->draw_list_bind_render_pipeline(draw_list, pipeline_cache[p_mode].get_render_pipeline(RD::INVALID_ID, rd->framebuffer_get_format(p_framebuffer)));
+    rd->draw_list_bind_uniform_set(draw_list, uniform_set, 0);
     rd->draw_list_bind_index_array(draw_list, material_storage->get_quad_index_array());
     rd->draw_list_set_push_constant(draw_list, &p_push, sizeof(GsSplatSceneDepthPush));
     rd->draw_list_draw(draw_list, true);

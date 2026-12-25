@@ -20,11 +20,13 @@ This checker asserts the source-level invariants that keep the fix alive:
      analysis a static text guard cannot do faithfully, so a NEW consumer added
      upstream must be added here in the same change (Codex #924 review thread,
      MetalFX finding).
-     Since #1859 the render+commit pair is in a helper that `_render_scene` calls
-     at one of two places, so the order is checked at the calls: with transparent
-     objects in view before the screen texture copy and the transparent pass (a
-     transparent object in front of splats must blend over them), otherwise after
-     that pass. Both must precede every consumer.
+     Since #1859 the render+commit pair is in a helper with two callers, so the
+     order is checked at the calls. With a transparent object in view that is not
+     wholly behind the splats, `_render_transparents_around_gaussian_splats` takes
+     the place of the transparent pass and composites between its draws; it must
+     keep the splat depth out of the scene depth, which later consumers read.
+     Otherwise `_render_scene` composites after that pass. Both must precede every
+     consumer.
   B. renderer_scene_render_rd.cpp keeps the legacy post-scene hook gated on
      `!render_data.gaussian_composite_pre_upscale` (mobile/multiview/probe
      fallback stays, but never double-composites).
@@ -94,6 +96,27 @@ def _find(text: str, anchor: str, label: str, path: Path, failures: list[str]) -
     return pos
 
 
+def _ordered_anchors(text: str, function: str, anchors: tuple, failures: list[str]) -> list[tuple[str, int]]:
+    """Positions of the anchors in the body of `function`, which must hold all of them in this order; empty on failure."""
+    rel = _rel(FORWARD_CLUSTERED)
+    start = _find(text, function, "A: function", FORWARD_CLUSTERED, failures)
+    if start < 0:
+        return []
+    end = text.find("\n}\n", start)
+    body = text[start:end if end >= 0 else len(text)]
+    order = []
+    for anchor, label in anchors:
+        pos = body.find(anchor)
+        if pos < 0:
+            failures.append(f"{rel}: missing anchor in {function} [{label}]: {anchor!r}")
+            return []
+        order.append((label, start + pos))
+    for (first, first_pos), (second, second_pos) in zip(order, order[1:]):
+        if not first_pos < second_pos:
+            failures.append(f"{rel}: [{first}] (@{first_pos}) must come before [{second}] (@{second_pos}) in {function} (#1859)")
+    return order
+
+
 def check_forward_clustered(failures: list[str]) -> None:
     text = _read(FORWARD_CLUSTERED, failures)
     if text is None:
@@ -108,25 +131,23 @@ def check_forward_clustered(failures: list[str]) -> None:
     if min(pos_flag, pos_render, pos_commit, pos_fsr2, pos_mfx, pos_taa, pos_tonemap) < 0:
         return
     rel = _rel(FORWARD_CLUSTERED)
-    # The pair above is in a helper in front of _render_scene, so only the calls inside _render_scene say when it runs.
-    pos_scene = _find(text, "void RenderForwardClustered::_render_scene(", "A: _render_scene", FORWARD_CLUSTERED, failures)
-    if pos_scene < 0:
-        return
-    scene_order = []
-    for anchor, label in (
-        ("_composite_gaussian_splats_before_transparents(p_render_data);", "A: composite before the transparent pass (#1859)"),
-        ('RENDER_TIMESTAMP("Copy Screen Texture");', "A: screen texture copy"),
+    # The pair above is in a helper in front of _render_scene, so only the calls say when it runs.
+    split_order = _ordered_anchors(text, "bool RenderForwardClustered::_render_transparents_around_gaussian_splats(", (
+        ("draw(0, mixed_end, p_framebuffer);", "A: transparent objects behind the splats"),
+        ("p_render_data->gaussian_splat_depth_framebuffer = FramebufferCacheRD::get_singleton()->get_cache(splat_depth);", "A: splat depth in a buffer of its own"),
+        ("_composite_gaussian_splats_in_scene(p_render_data);", "A: composite between transparent objects (#1859)"),
+        ("draw(from, mixed_end, gate_framebuffer);", "A: transparent objects around the splats, sorted per pixel"),
+        ("draw(mixed_end, count, p_framebuffer);", "A: transparent objects in front of the splats"),
+    ), failures)
+    scene_order = _ordered_anchors(text, "void RenderForwardClustered::_render_scene(", (
         ('RENDER_TIMESTAMP("Render 3D Transparent Pass");', "A: transparent pass"),
-        ("_composite_gaussian_splats_in_scene(p_render_data);", "A: composite without transparent objects"),
-    ):
-        pos = text.find(anchor, pos_scene)
-        if pos < 0:
-            failures.append(f"{rel}: missing anchor in _render_scene [{label}]: {anchor!r}")
-            return
-        scene_order.append((label, pos))
-    for (first, first_pos), (second, second_pos) in zip(scene_order, scene_order[1:]):
-        if not first_pos < second_pos:
-            failures.append(f"{rel}: [{first}] (@{first_pos}) must come before [{second}] (@{second_pos}) in _render_scene (#1859)")
+        ("if (!_render_transparents_around_gaussian_splats(p_render_data, render_list_params, alpha_framebuffer))\n#endif\n"
+         "\t\t\t_render_list_with_draw_list(&render_list_params, alpha_framebuffer,", "A: the split pass replaces the plain one (#1859)"),
+        ('draw_command_begin_label("Resolve");', "A: resolve after the transparent pass"),
+        ("_composite_gaussian_splats_in_scene(p_render_data);", "A: composite after all transparent objects"),
+    ), failures)
+    if not split_order or not scene_order:
+        return
     pos_last_composite = scene_order[-1][1]
     if not (pos_flag < pos_render < pos_commit):
         failures.append(
@@ -343,8 +364,9 @@ def self_test() -> int:
     render_call = "render_gaussian_splats_forward(*p_render_data);"
     commit_call = "commit_gaussian_splats(*p_render_data);"
     scene_call = "_composite_gaussian_splats_in_scene(p_render_data);"
-    early_call = "_composite_gaussian_splats_before_transparents(p_render_data);"
-    resolve_label = 'draw_command_begin_label("Resolve");'
+    split_call = "if (!_render_transparents_around_gaussian_splats(p_render_data, render_list_params, alpha_framebuffer))"
+    front_draw = "draw(mixed_end, count, p_framebuffer);"
+    own_depth = "gaussian_splat_depth_framebuffer = FramebufferCacheRD::get_singleton()->get_cache(splat_depth);"
     mutations = (
         # A1: pre-upscale hook flag removed entirely.
         ("A: hook flag removed", "FORWARD_CLUSTERED",
@@ -365,16 +387,22 @@ def self_test() -> int:
                 check_forward_clustered),
         # A4: the late call moved behind the consumers.
         ("A4: late composite call after consumers", "FORWARD_CLUSTERED",
-                lambda t: t.replace("\t\t" + scene_call, "", 1) + "\n\t\t" + scene_call + "\n",
+                lambda t: t.replace("\t\t" + scene_call + "\n\t}\n#endif", "\t}\n#endif", 1)
+                        .replace('RENDER_TIMESTAMP("Tonemap");', 'RENDER_TIMESTAMP("Tonemap");\n' + scene_call, 1)
+                        .replace("_render_buffers_post_process_and_tonemap(p_render_data);",
+                                "_render_buffers_post_process_and_tonemap(p_render_data);\n" + scene_call, 1),
                 check_forward_clustered),
         # A5: #1859 restored: splats composited after the transparent pass only.
-        ("A5: early composite call removed", "FORWARD_CLUSTERED",
-                lambda t: t.replace("= " + early_call, "= false;", 1),
+        ("A5: split transparent pass not called", "FORWARD_CLUSTERED",
+                lambda t: t.replace(split_call, "", 1),
                 check_forward_clustered),
-        # A6: the early call moved behind the transparent pass.
-        ("A6: early composite call after the transparent pass", "FORWARD_CLUSTERED",
-                lambda t: t.replace("= " + early_call, "= false;", 1)
-                        .replace(resolve_label, resolve_label + "\n\t" + early_call, 1),
+        # A6: the objects in front of the splats drawn before the composite.
+        ("A6: objects in front drawn before the composite", "FORWARD_CLUSTERED",
+                lambda t: t.replace(front_draw, "", 1).replace("\t" + scene_call, "\t" + front_draw + "\n\t" + scene_call, 1),
+                check_forward_clustered),
+        # A7: the splat depth written into the scene depth, where TAA, FSR2 and depth of field find it.
+        ("A7: splat depth in the scene depth", "FORWARD_CLUSTERED",
+                lambda t: t.replace(own_depth, "gaussian_splat_depth_framebuffer = p_framebuffer;", 1),
                 check_forward_clustered),
         # B: legacy post-scene hook loses its phase gate (double composite).
         ("B: legacy gate dropped", "SCENE_RENDER_RD",

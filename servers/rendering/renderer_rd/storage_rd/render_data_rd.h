@@ -84,10 +84,14 @@ public:
 	// pre-upscale seam (forward mobile), for multiview, and for reflection
 	// probes — those keep the legacy post-scene composite path.
 	bool gaussian_composite_pre_upscale = false;
-	// #1859: the depth-only framebuffer of the transparent pass that follows the splat composite. When it is valid,
-	// GaussianSplatRenderer::commit_to_render_buffers() writes the depth of the splats into it, so that transparent objects
-	// behind the splats stay hidden. Invalid when the splats are composited after the transparent pass.
+	// #1859: set when the splats are composited between transparent objects. The module composites into
+	// gaussian_composite_target instead of the internal scene buffer, tests against gaussian_scene_depth (if it is valid)
+	// instead of the scene depth buffer, writes the depth of the splats into gaussian_splat_depth_framebuffer, and sets
+	// gaussian_splats_composited when a renderer drew something.
+	RID gaussian_composite_target;
+	RID gaussian_scene_depth;
 	RID gaussian_splat_depth_framebuffer;
+	bool gaussian_splats_composited = false;
 #endif
 	RID environment;
 	RID camera_attributes;

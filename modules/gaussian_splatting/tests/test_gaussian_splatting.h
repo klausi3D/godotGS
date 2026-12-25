@@ -220,6 +220,8 @@
 	static const volatile int test_hlod_world_kinds_cpp_force_link_anchor = test_hlod_world_kinds_cpp_force_link();
 	extern "C" int test_deformation_margin_cpp_force_link();
 	static const volatile int test_deformation_margin_cpp_force_link_anchor = test_deformation_margin_cpp_force_link();
+	extern "C" int test_transparent_order_cpp_force_link();
+	static const volatile int test_transparent_order_cpp_force_link_anchor = test_transparent_order_cpp_force_link();
 	extern "C" int test_hlod_auto_route_cpp_force_link();
 	static const volatile int test_hlod_auto_route_cpp_force_link_anchor = test_hlod_auto_route_cpp_force_link();
 	extern "C" int test_integration_cpp_force_link();

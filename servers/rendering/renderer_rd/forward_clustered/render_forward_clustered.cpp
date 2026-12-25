@@ -41,6 +41,9 @@
 #include "servers/rendering/rendering_server_default.h"
 #ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
 #include "modules/gaussian_splatting/renderer/gaussian_splat_renderer.h"
+#include "modules/gaussian_splatting/renderer/splat_scene_depth_pass.h"
+#include "modules/gaussian_splatting/renderer/transparent_order.h"
+#include "servers/rendering/renderer_rd/storage_rd/gaussian_splat_storage.h"
 #endif
 
 using namespace RendererSceneRenderImplementation;
@@ -1959,56 +1962,154 @@ void RenderForwardClustered::_composite_gaussian_splats_in_scene(RenderDataRD *p
 	RD::get_singleton()->draw_command_end_label();
 }
 
-// #1859: with transparent objects in view, the splats go into the scene before the transparent pass, so that a transparent
-// object in front blends over them. The splats also write their depth into the depth buffer of that pass, so that a
-// transparent object behind them stays hidden. Everything after the transparent pass (TAA, FSR2, depth of field) must see the
-// scene depth without splats, as in a frame without transparent objects; the caller restores it. Returns false when the
-// splats still have to be composited after the transparent pass.
-bool RenderForwardClustered::_composite_gaussian_splats_before_transparents(RenderDataRD *p_render_data) {
-	if (render_list[RENDER_LIST_ALPHA].elements.is_empty() || !_can_composite_gaussian_splats_in_scene(p_render_data)) {
+// #1859: draws the transparent objects and the splats of a view in depth order. Objects wholly behind the splats come first,
+// then the splats, then the objects wholly in front. What is neither (water with a tree in it, smoke, glass in a scanned
+// room) is drawn before the splats and once more after them, through a depth buffer that passes only what is in front of
+// solid splats: right everywhere except that, where the splats are half transparent, such an object in front counts twice.
+// The scene depth never contains splats, so TAA, FSR2 and depth of field see what they see without this pass.
+// Returns false, having drawn nothing, when the splats can be composited after all transparent objects.
+bool RenderForwardClustered::_render_transparents_around_gaussian_splats(RenderDataRD *p_render_data, const RenderListParameters &p_params, RID p_framebuffer) {
+	RenderList &list = render_list[RENDER_LIST_ALPHA];
+	const uint32_t count = list.elements.size();
+	RendererRD::GaussianSplatStorage *storage = RendererRD::GaussianSplatStorage::get_singleton();
+	if (count == 0 || !storage || !_can_composite_gaussian_splats_in_scene(p_render_data) || get_debug_draw_mode() == RS::VIEWPORT_DEBUG_DRAW_OVERDRAW) {
 		return false;
 	}
 
-	Ref<RenderSceneBuffersRD> rb = p_render_data->render_buffers;
-	Ref<RenderBufferDataForwardClustered> rb_data = rb->get_custom_data(RB_SCOPE_FORWARD_CLUSTERED);
-	const Size2i size = rb->get_internal_size();
-	const RS::ViewportMSAA msaa = rb->get_msaa_3d();
-	const bool use_msaa = msaa != RS::VIEWPORT_MSAA_DISABLED;
-
-	if (use_msaa) {
-		// The splats composite onto resolved color and are tested against resolved depth.
-		RD::get_singleton()->texture_resolve_multisample(rb->get_color_msaa(0), rb->get_internal_texture(0));
-		resolve_effects->resolve_depth(rb->get_depth_msaa(0), rb->get_depth_texture(0), size, 1 << int(msaa));
-	} else {
-		const RID depth = rb->get_depth_texture();
-		const RD::TextureFormat format = RD::get_singleton()->texture_get_format(depth);
-		const uint32_t copy_bits = RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT;
-		if ((format.usage_bits & copy_bits) != copy_bits) {
-			WARN_PRINT_ONCE("The depth buffer of this viewport cannot be copied (an external one?). Gaussian splats are drawn over the transparent objects in front of them.");
-			return false;
-		}
-		rb->create_texture(RB_SCOPE_FORWARD_CLUSTERED, RB_TEX_SCENE_DEPTH_BACKUP, format.format, format.usage_bits);
-		RD::get_singleton()->texture_copy(depth, rb->get_texture(RB_SCOPE_FORWARD_CLUSTERED, RB_TEX_SCENE_DEPTH_BACKUP), Vector3(), Vector3(), Vector3(size.x, size.y, 1), 0, 0, 0, 0);
+	const gs_transparent_order::View view(p_render_data->scene_data->cam_transform, p_render_data->scene_data->cam_orthogonal);
+	gs_transparent_order::SplatBounds splats;
+	for (uint64_t i = 0; i < p_render_data->gaussian_splats->size(); i++) {
+		splats.add(storage->gaussian_get_world_aabb((*p_render_data->gaussian_splats)[i]));
+	}
+	// The list is sorted by priority, then back to front: only its ends are split off, so its order stays.
+	const auto ignores_depth = [](const GeometryInstanceSurfaceDataCache *p_surf) {
+		return p_surf->shader->depth_test != SceneShaderForwardClustered::ShaderData::DEPTH_TEST_ENABLED;
+	};
+	uint32_t mixed_begin = 0;
+	while (mixed_begin < count && !ignores_depth(list.elements[mixed_begin]) && splats.are_all_in_front_of(list.elements[mixed_begin]->owner->transformed_aabb, view)) {
+		mixed_begin++;
+	}
+	if (mixed_begin == count) {
+		return false;
+	}
+	uint32_t mixed_end = count;
+	while (mixed_end > mixed_begin && (ignores_depth(list.elements[mixed_end - 1]) || splats.are_all_behind(list.elements[mixed_end - 1]->owner->transformed_aabb, view))) {
+		mixed_end--;
 	}
 
-	p_render_data->gaussian_splat_depth_framebuffer = rb_data->get_depth_fb();
+	const auto draw = [&](uint32_t p_from, uint32_t p_to, RID p_target) {
+		if (p_from == p_to) {
+			return;
+		}
+		// Equal neighbors are drawn instanced: no such run may cross the end of a range.
+		for (uint32_t i = p_to; i-- > p_from && list.element_info[i].repeat > p_to - i;) {
+			list.element_info[i].repeat = p_to - i;
+		}
+		RenderListParameters params = p_params;
+		params.elements += p_from;
+		params.element_info += p_from;
+		params.element_offset += p_from;
+		params.element_count = p_to - p_from;
+		_render_list_with_draw_list(&params, p_target, RD::DRAW_DEFAULT_ALL, Vector<Color>(), 0.0f, 0u, p_render_data->render_region);
+	};
+
+	Ref<RenderSceneBuffersRD> rb = p_render_data->render_buffers;
+	const Rect2i rect(Point2i(), rb->get_internal_size());
+	const bool use_msaa = rb->get_msaa_3d() != RS::VIEWPORT_MSAA_DISABLED;
+	const bool storage_bit = rb->get_can_be_storage();
+	const RID color = use_msaa ? rb->get_color_msaa(0) : rb->get_internal_texture(0);
+	const RID depth = use_msaa ? rb->get_depth_msaa(0) : rb->get_depth_texture(0);
+
+	bool writes_depth = false;
+	bool reads_color = false;
+	bool reads_depth = false;
+	for (uint32_t i = 0; i < count; i++) {
+		const GeometryInstanceSurfaceDataCache *surf = list.elements[i];
+		writes_depth = writes_depth || (i < mixed_end && surf->shader->depth_draw == SceneShaderForwardClustered::ShaderData::DEPTH_DRAW_ALWAYS);
+		reads_color = reads_color || (i >= mixed_begin && (surf->flags & GeometryInstanceSurfaceDataCache::FLAG_USES_SCREEN_TEXTURE));
+		reads_depth = reads_depth || (i >= mixed_begin && (surf->flags & GeometryInstanceSurfaceDataCache::FLAG_USES_DEPTH_TEXTURE));
+	}
+
+	// The splats are tested against the opaque scene, also when a transparent object writes depth.
+	if (use_msaa) {
+		resolve_effects->resolve_depth(depth, rb->get_depth_texture(0), rect.size, 1 << int(rb->get_msaa_3d()));
+	} else if (writes_depth) {
+		_render_buffers_ensure_depth_texture(p_render_data);
+		_render_buffers_copy_depth_texture(p_render_data);
+		p_render_data->gaussian_scene_depth = rb->get_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_DEPTH);
+	}
+	// Materials that read the screen see the opaque scene and the splats, but no transparent object.
+	RID screen;
+	if (reads_color) {
+		screen = rb->create_texture(RB_SCOPE_FORWARD_CLUSTERED, RB_TEX_GAUSSIAN_SCREEN, rb->get_base_data_format(), RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT);
+		if (use_msaa) {
+			RD::get_singleton()->texture_resolve_multisample(color, rb->get_internal_texture(0));
+		}
+		copy_effects->copy_to_fb_rect(rb->get_internal_texture(0), FramebufferCacheRD::get_singleton()->get_cache(screen), rect);
+	}
+
+	draw(0, mixed_end, p_framebuffer);
+
+	// The splats get a layer of their own, premultiplied, so that each sample of a multisampled scene is blended with them.
+	// With MSAA, the resolved color is free until the final resolve.
+	RID layer = rb->get_internal_texture(0);
+	if (!use_msaa) {
+		const uint32_t usage = RenderSceneBuffersRD::get_color_usage_bits(false, false, storage_bit) | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT;
+		layer = rb->create_texture(RB_SCOPE_FORWARD_CLUSTERED, RB_TEX_GAUSSIAN_LAYER, rb->get_base_data_format(), usage);
+	}
+	RD::get_singleton()->texture_clear(layer, Color(0, 0, 0, 0), 0, 1, 0, 1);
+	const RID splat_depth = rb->create_texture(RB_SCOPE_FORWARD_CLUSTERED, RB_TEX_GAUSSIAN_DEPTH, RenderSceneBuffersRD::get_depth_format(false, false, storage_bit), RenderSceneBuffersRD::get_depth_usage_bits(false, false, storage_bit));
+	p_render_data->gaussian_composite_target = layer;
+	p_render_data->gaussian_splat_depth_framebuffer = FramebufferCacheRD::get_singleton()->get_cache(splat_depth);
+	RD::get_singleton()->draw_list_begin(p_render_data->gaussian_splat_depth_framebuffer, RD::DRAW_CLEAR_ALL, Vector<Color>(), 0.0f, 0);
+	RD::get_singleton()->draw_list_end();
+
 	_composite_gaussian_splats_in_scene(p_render_data);
 
-	if (use_msaa) {
-		// Every sample gets the resolved color. Resolved again, it is the same picture.
-		copy_effects->copy_to_fb_rect(rb->get_internal_texture(), rb_data->get_color_only_fb(), Rect2i(Point2i(), size));
-	}
-	return true;
-}
+	if (p_render_data->gaussian_splats_composited) { // Not if all splat objects are hidden, for example.
+		const auto blend_layer = [&](RID p_target) {
+			copy_effects->copy_to_fb_rect(layer, p_target, rect, false, false, false, false, RID(), false, false, false, false, Rect2(), true, true);
+		};
+		blend_layer(FramebufferCacheRD::get_singleton()->get_cache(color));
+		if (reads_color) {
+			blend_layer(FramebufferCacheRD::get_singleton()->get_cache(screen));
+			_render_buffers_copy_screen_texture(p_render_data, screen);
+		}
 
-// A transparent material with "depth_draw_always" writes the depth that later effects read.
-bool RenderForwardClustered::_transparents_write_depth() const {
-	for (const GeometryInstanceSurfaceDataCache *surf : render_list[RENDER_LIST_ALPHA].elements) {
-		if (surf->shader->depth_draw == SceneShaderForwardClustered::ShaderData::DEPTH_DRAW_ALWAYS) {
-			return true;
+		GsSplatSceneDepthPush push = {};
+		push.min_coverage = GsSplatSceneDepthPass::MIN_COVERAGE;
+		if (!gaussian_depth_pass) {
+			gaussian_depth_pass = memnew(GsSplatSceneDepthPass);
+		}
+		RID gate;
+		if (mixed_begin < mixed_end) {
+			gate = rb->create_texture(RB_SCOPE_FORWARD_CLUSTERED, RB_TEX_GAUSSIAN_GATE, RenderSceneBuffersRD::get_depth_format(false, use_msaa, storage_bit), RenderSceneBuffersRD::get_depth_usage_bits(false, use_msaa, storage_bit), rb->get_texture_samples());
+			const RID scene_depth = p_render_data->gaussian_scene_depth.is_valid() ? p_render_data->gaussian_scene_depth : depth;
+			if (!gaussian_depth_pass->draw(use_msaa ? GsSplatSceneDepthPass::MODE_GATE_MSAA : GsSplatSceneDepthPass::MODE_GATE, FramebufferCacheRD::get_singleton()->get_cache(gate), layer, splat_depth, scene_depth, push)) {
+				WARN_PRINT_ONCE("Gaussian splats are drawn over the transparent objects they surround: the depth pass for them failed.");
+				gate = RID();
+			}
+		}
+		if (reads_depth) { // After the gate, which can read the same texture.
+			gaussian_depth_pass->draw(GsSplatSceneDepthPass::MODE_DEPTH_TEXTURE, FramebufferCacheRD::get_singleton()->get_cache(rb->get_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_DEPTH)), layer, splat_depth, RID(), push);
+		}
+		if (gate.is_valid()) {
+			const bool has_vrs = rb->has_texture(RB_SCOPE_VRS, RB_TEXTURE);
+			const RID gate_framebuffer = has_vrs ? FramebufferCacheRD::get_singleton()->get_cache(color, gate, rb->get_texture(RB_SCOPE_VRS, RB_TEXTURE)) : FramebufferCacheRD::get_singleton()->get_cache(color, gate);
+			uint32_t from = mixed_begin;
+			for (uint32_t i = mixed_begin; i < mixed_end; i++) {
+				// The gate has the stencil of nothing, and an object that ignores depth would pass it everywhere.
+				if (ignores_depth(list.elements[i]) || (list.elements[i]->flags & GeometryInstanceSurfaceDataCache::FLAG_USES_STENCIL)) {
+					draw(from, i, gate_framebuffer);
+					from = i + 1;
+				}
+			}
+			draw(from, mixed_end, gate_framebuffer);
 		}
 	}
-	return false;
+
+	draw(mixed_end, count, p_framebuffer);
+	return true;
 }
 #endif
 
@@ -2670,10 +2771,6 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		rb->ensure_upscaled();
 	}
 
-#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
-	const bool gaussian_splats_before_transparents = _composite_gaussian_splats_before_transparents(p_render_data);
-#endif
-
 	if (scene_state.used_screen_texture || global_surface_data.screen_texture_used) {
 		RENDER_TIMESTAMP("Copy Screen Texture");
 
@@ -2693,12 +2790,6 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		if (scene_state.used_depth_texture) {
 			// Copy depth texture to backbuffer so we can read from it
 			_render_buffers_copy_depth_texture(p_render_data);
-#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
-			if (gaussian_splats_before_transparents && use_msaa) {
-				// With MSAA the splat depth is in the multisampled buffer only.
-				resolve_effects->resolve_depth(rb->get_depth_msaa(0), rb->get_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_DEPTH), rb->get_internal_size(), texture_multisamples[msaa]);
-			}
-#endif
 		}
 	}
 
@@ -2740,7 +2831,10 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 
 		RID alpha_framebuffer = rb_data.is_valid() ? rb_data->get_color_pass_fb(transparent_color_pass_flags) : color_only_framebuffer;
 		RenderListParameters render_list_params(render_list[RENDER_LIST_ALPHA].elements.ptr(), render_list[RENDER_LIST_ALPHA].element_info.ptr(), render_list[RENDER_LIST_ALPHA].elements.size(), reverse_cull, PASS_MODE_COLOR, transparent_color_pass_flags, rb_data.is_null(), p_render_data->directional_light_soft_shadows, rp_uniform_set, get_debug_draw_mode() == RS::VIEWPORT_DEBUG_DRAW_WIREFRAME, Vector2(), p_render_data->scene_data->lod_distance_multiplier, p_render_data->scene_data->screen_mesh_lod_threshold, p_render_data->scene_data->view_count, 0, base_specialization);
-		_render_list_with_draw_list(&render_list_params, alpha_framebuffer, RD::DRAW_DEFAULT_ALL, Vector<Color>(), 0.0f, 0u, p_render_data->render_region);
+#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
+		if (!_render_transparents_around_gaussian_splats(p_render_data, render_list_params, alpha_framebuffer))
+#endif
+			_render_list_with_draw_list(&render_list_params, alpha_framebuffer, RD::DRAW_DEFAULT_ALL, Vector<Color>(), 0.0f, 0u, p_render_data->render_region);
 	}
 
 	RD::get_singleton()->draw_command_end_label();
@@ -2749,22 +2843,11 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 
 	RD::get_singleton()->draw_command_begin_label("Resolve");
 
-#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
-	const bool restore_scene_depth = gaussian_splats_before_transparents && !_transparents_write_depth();
-	if (restore_scene_depth && !use_msaa) {
-		const Size2i size = rb->get_internal_size();
-		RD::get_singleton()->texture_copy(rb->get_texture(RB_SCOPE_FORWARD_CLUSTERED, RB_TEX_SCENE_DEPTH_BACKUP), rb->get_depth_texture(), Vector3(), Vector3(), Vector3(size.x, size.y, 1), 0, 0, 0, 0);
-	}
-#endif
-
 	if (rb_data.is_valid() && use_msaa) {
 		bool resolve_velocity_buffer = (using_taa || using_upscaling || ce_needs_motion_vectors) && rb->has_velocity_buffer(true);
 		for (uint32_t v = 0; v < rb->get_view_count(); v++) {
 			RD::get_singleton()->texture_resolve_multisample(rb->get_color_msaa(v), rb->get_internal_texture(v));
-#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
-			if (!restore_scene_depth) // The resolved depth is still the one from before the splats.
-#endif
-				resolve_effects->resolve_depth(rb->get_depth_msaa(v), rb->get_depth_texture(v), rb->get_internal_size(), texture_multisamples[msaa]);
+			resolve_effects->resolve_depth(rb->get_depth_msaa(v), rb->get_depth_texture(v), rb->get_internal_size(), texture_multisamples[msaa]);
 
 			if (resolve_velocity_buffer) {
 				RD::get_singleton()->texture_resolve_multisample(rb->get_velocity_buffer(true, v), rb->get_velocity_buffer(false, v));
@@ -2787,8 +2870,9 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	RD::get_singleton()->draw_command_end_label();
 
 #ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
-	// Without a transparent object in view, the splats are composited here: after the MSAA resolve and the SSIL copy.
-	if (!gaussian_splats_before_transparents && _can_composite_gaussian_splats_in_scene(p_render_data)) {
+	// The splats that no transparent object can be in front of: after the MSAA resolve and the SSIL copy. A composite between
+	// the transparent objects has emptied the renderer list.
+	if (_can_composite_gaussian_splats_in_scene(p_render_data)) {
 		_composite_gaussian_splats_in_scene(p_render_data);
 	}
 #endif
@@ -5457,6 +5541,13 @@ RenderForwardClustered::RenderForwardClustered() {
 }
 
 RenderForwardClustered::~RenderForwardClustered() {
+#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
+	if (gaussian_depth_pass) {
+		memdelete(gaussian_depth_pass);
+		gaussian_depth_pass = nullptr;
+	}
+#endif
+
 	if (ss_effects != nullptr) {
 		memdelete(ss_effects);
 		ss_effects = nullptr;

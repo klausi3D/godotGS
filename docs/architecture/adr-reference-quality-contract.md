@@ -238,23 +238,42 @@ behaviour is the documented state, not a contract.
 **PROPOSED, not decided (#1859).** The code implements this proposal in Forward+; the owner
 accepts, changes or rejects it.
 
-> A transparent Godot object is ordered against the splats as a whole, per pixel. In front of
-> the splats it blends over them. Behind them it is hidden where the splats cover at least half
-> of the pixel, and drawn over them where they cover less. "In front" compares with the
-> coverage-weighted mean depth of the splats in that pixel. Without a transparent object in
-> view, the picture is the one from before this rule.
+> Godot sorts transparent objects by object; the splats of a view join that order. An object
+> wholly behind all splats, judged by its bounds and the camera, is drawn before them, and one
+> wholly in front is drawn after them. Both are exact, soft edges included. An object that is
+> neither is ordered per pixel: where the splats cover at least half of the pixel, it blends over
+> them if it is in front of the depth at which their front-to-back coverage reaches one half;
+> everywhere else it is behind them. Without a transparent object that is not wholly behind the
+> splats, the picture is the one from before this rule.
+
+The objects of the third kind are common: water with a tree standing in it, smoke around a
+statue, glass in a scanned room, an object between two splat objects. What is wrong there:
+
+- Splats that cover less than half of a pixel are drawn over such an object also where it is in
+  front of them. This is what all transparent objects got before, but it now stops at a visible
+  line where the coverage passes one half.
+- Where the splats cover half to all of a pixel, an object in front of them has been drawn into
+  the part of the scene that shows through as well. At 50 % coverage it counts one and a half
+  times there; the error is zero at full coverage.
+- Together, glass that cuts through a soft bush looks like this: over the core of the bush the glass
+  is right, along the line of half coverage it is a little too dense, and outside that line the
+  leaves are drawn over the glass.
+- A pixel has one depth. An object between a front layer and splats behind it is hidden by a front
+  layer of at least half coverage, also in the part that shows through, which is lost under the
+  splats behind it.
 
 Options compared:
 
 | Option | In front of splats | Behind splats | Cost |
 | --- | --- | --- | --- |
-| Splats after the transparent pass (before #1859) | Wrong: painted over | Right for solid splats | None |
+| Splats after the transparent pass (before #1859) | Wrong: painted over | Right | None |
 | Splats before it, without depth | Right | Wrong: a window behind a bush shows in front of it | None |
-| **Splats before it, with one depth per pixel (proposed)** | Right | Right for solid splats; a hard step at half coverage | One depth pass and two depth copies, only with a transparent object in view |
-| Transparent pass split in two, behind and in front | Right | Right, soft edges too | Every transparent object is drawn twice; screen texture readers and MSAA need two resolves |
+| Splats before it, with one depth per pixel | Right | Right for solid splats; soft splats in front of water or glass get halos and hard cut-outs | One depth pass and two depth copies |
+| Transparent pass split by object only | Right if wholly in front | Right if wholly behind | One more render pass; an object that is neither is wrong as a whole |
+| **Split by object, per pixel only for the rest (proposed)** | Right if wholly in front, else as listed above | Right | One layer to blend and one depth pass; objects that are neither are drawn twice |
 
-The last row is the only one that is right for soft splat edges. It is the way to go if the
-step at half coverage turns out to be visible in games.
+A rule without these limits needs the transparent objects inside the splat raster (their depth and
+colour as input to the blend loop of each pixel), which is another project.
 
 ## Out of scope
 
@@ -269,7 +288,7 @@ step at half coverage turns out to be visible in games.
    ([Tolerance, reference versions and scenes](#tolerance-reference-versions-and-scenes)). A CLN-D04 requirement; blocks CLN-EV03 and the tasks after it.
 2. The transparency ordering contract with Godot transparents
    ([Transparency ordering with Godot transparents](#transparency-ordering-with-godot-transparents), CLN-LT10). A CLN-D04 requirement.
-   That section has a proposed text (#1859): accept it, and with it the limit of half coverage?
+   That section has a proposed text (#1859): accept it, and with it the limits for objects that are neither in front nor behind?
 3. The capacity limits the chain keeps at default settings: the 65536 raster cap, the
    over-budget drop and the viewport-cover radius clamp
    ([Capacity limits the chain keeps](#capacity-limits-the-chain-keeps)). Is parity measured within them, or must they

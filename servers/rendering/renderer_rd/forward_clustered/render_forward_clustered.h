@@ -53,7 +53,15 @@
 #define RB_TEX_NORMAL_ROUGHNESS_MSAA SNAME("normal_roughness_msaa")
 #define RB_TEX_VOXEL_GI SNAME("voxel_gi")
 #define RB_TEX_VOXEL_GI_MSAA SNAME("voxel_gi_msaa")
-#define RB_TEX_SCENE_DEPTH_BACKUP SNAME("scene_depth_backup") // GodotGS: the depth without splats (#1859).
+// GodotGS: splats between transparent objects (#1859).
+#define RB_TEX_GAUSSIAN_LAYER SNAME("gaussian_layer")
+#define RB_TEX_GAUSSIAN_DEPTH SNAME("gaussian_depth")
+#define RB_TEX_GAUSSIAN_GATE SNAME("gaussian_gate")
+#define RB_TEX_GAUSSIAN_SCREEN SNAME("gaussian_screen")
+
+#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
+class GsSplatSceneDepthPass;
+#endif
 
 namespace RendererSceneRenderImplementation {
 
@@ -778,8 +786,8 @@ protected:
 #ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
 	bool _can_composite_gaussian_splats_in_scene(const RenderDataRD *p_render_data) const;
 	void _composite_gaussian_splats_in_scene(RenderDataRD *p_render_data);
-	bool _composite_gaussian_splats_before_transparents(RenderDataRD *p_render_data);
-	bool _transparents_write_depth() const;
+	bool _render_transparents_around_gaussian_splats(RenderDataRD *p_render_data, const RenderListParameters &p_params, RID p_framebuffer);
+	GsSplatSceneDepthPass *gaussian_depth_pass = nullptr;
 #endif
 	virtual void _render_buffers_debug_draw(const RenderDataRD *p_render_data) override;
 

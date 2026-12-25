@@ -117,34 +117,42 @@ those consumers, so splats were absent on every scaled/temporal viewport at the
 shipped default `composite/depth_test=true`).
 
 **Transparent objects (#1859).** The block above runs after Godot's transparent pass, so on
-its own it paints splats over every transparent object in front of them. When the view has at
-least one transparent object, the same render+composite therefore runs earlier: after opaque
-objects, sky, subsurface scattering and screen-space reflections, and before the screen and
-depth texture copies and the transparent pass
-(`RenderForwardClustered::_composite_gaussian_splats_before_transparents`). Without a
-transparent object in view nothing changes: same place, same picture, no extra work.
+its own it paints splats over every transparent object in front of them. When a view has a
+transparent object that is not wholly behind its splats,
+`RenderForwardClustered::_render_transparents_around_gaussian_splats` takes the place of the
+transparent pass. It keeps the order of Godot's list and cuts it in three:
 
-The transparent pass tests against depth, so the splats also write theirs
-(`GsSplatSceneDepthPass`, called from `commit_to_render_buffers()` after the composite):
+1. Objects behind the splats, then the objects that are neither behind nor in front, are drawn as
+   always. `gs_transparent_order::SplatBounds` decides that from world-space bounds: one box is
+   behind another if a plane separates them and the camera is on the side of the other. Bounds that
+   say nothing (smoke around a statue, water with a tree in it) count as neither.
+2. The splats are composited into a layer of their own, and the layer is blended over the scene.
+   With MSAA it is blended into every sample, so the samples of a mesh edge keep their colors.
+3. The objects that are neither are drawn once more through a depth buffer of their own
+   (`GsSplatSceneDepthPass`). It passes a fragment only where the splats cover at least half of the
+   pixel and the fragment is in front of their depth. That depth is where the front-to-back
+   coverage reaches one half (the alpha of the raster's normal texture): a faint splat floating in
+   front does not count, nor do splats far behind a nearly solid surface.
+4. The objects in front of the splats are drawn as always.
 
-- Only pixels that the splats cover by at least 0.5 are written. The depth is the
-  coverage-weighted mean depth of the pixel (the alpha of the raster's normal texture), not the
-  depth of the nearest splat: a faint splat floating in front would otherwise hide a window
-  behind it.
-- One depth per pixel is a decision, not a blend. Where splats cover less than half of a pixel,
-  a transparent object behind them is drawn over them. From half coverage on, it is hidden
-  completely, also in the part of the pixel that shows through. A transparent object inside a
-  splat volume is cut at the mean depth.
-- `hint_screen_texture` and `hint_depth_texture` of transparent materials see the splats. The
-  normal-roughness texture does not.
-- After the transparent pass, the depth buffer gets the scene depth without splats back, so TAA,
-  FSR2 and depth of field see what they see without a transparent object. The exception is a view
-  with a `depth_draw_always` material: its depth has to reach those effects, and the splat depth
-  stays in the buffer with it.
-- With MSAA, color and depth are resolved once more before the composite. The composite then goes
-  into every sample, so a transparent object is blended over resolved edges.
-- Compositor effects of the pre-transparent stage run after the composite and see the splats.
-  SSIL reads the last frame, which then contains splats.
+What follows from that:
+
+- An object behind or in front is exact at any coverage. One that is neither is an approximation
+  where the splats are half transparent; the
+  [proposed contract](adr-reference-quality-contract.md#transparency-ordering-with-godot-transparents)
+  lists the errors.
+- An object with `depth_test_disabled` or an inverted depth test counts as in front. One with a
+  stencil or without a depth test in the middle of the list is drawn before the splats only.
+- `hint_screen_texture` and `hint_depth_texture` see the splats in materials of objects that are not
+  behind them. The normal-roughness texture does not have them.
+- The scene depth buffer never contains splats, so TAA, FSR2 and depth of field see what they see
+  without a transparent object.
+- The composite and the clip of the splats use the opaque depth, also if a transparent object
+  writes depth.
+- Without a composite (all splat objects hidden, nothing loaded) the transparent objects are drawn
+  as always, and nothing is blended.
+- An object whose mesh is moved outside its bounds by a shader can be taken for behind or in front;
+  `custom_aabb` corrects that.
 
 Multiview, reflection probes and Forward Mobile composite after the scene (below) and still
 paint splats over transparent objects.
@@ -296,7 +304,7 @@ Splats supply **colour only**.
 
 - **Residual risk (named, not covered by the six-config oracle).** Splats publish
   no motion vectors and no depth write-back (`viewport_blit.glsl` writes colour and
-  coverage-alpha only; the depth of #1859 is taken out again before these stages). Measured on a real scan with a moving camera (#1025):
+  coverage-alpha only; the depth of #1859 is in a buffer of its own). Measured on a real scan with a moving camera (#1025):
   **under FSR2 this costs nothing** — 0.000 frames of staleness at scale 1.0 on
   both a 15°/s and a 56°/s pan, because FSR2 detects the `(-1,-1)` velocity
   sentinel and derives a camera motion vector from depth, and because the reactive

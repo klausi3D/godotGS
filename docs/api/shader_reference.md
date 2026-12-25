@@ -193,11 +193,11 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
   <tbody>
     <tr>
       <td><pre><code>main()</code></pre></td>
-      <td>Vertex entry point for the full-screen quad that writes the splat depth.</td>
+      <td>Vertex entry point for the full-screen quad of the splat depth passes.</td>
     </tr>
     <tr>
       <td><pre><code>main()</code></pre></td>
-      <td>Fragment entry point: the depth of the splats as a raw scene depth, where they cover enough of the pixel to hide what is behind them.</td>
+      <td>Fragment entry point: writes a raw (reversed) depth where the splats cover enough of the pixel.</td>
     </tr>
   </tbody>
 </table>

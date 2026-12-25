@@ -69,10 +69,8 @@ bool RenderOutputOrchestrator::copy_final_texture_to_target(RID p_render_target,
 void RenderOutputOrchestrator::commit_to_render_buffers(RenderDataRD *p_render_data) {
 	// Viewport compositing is handled in OutputCompositor::integrate_final_output().
 	// That stage resolves the actual presented render target and performs the
-	// final composite itself. This function clears the pending state flags and, when Godot's
-	// transparent pass comes after the splats, writes their depth for it. That happens here
-	// and not at the composite, because the composites of all renderers are tested against the
-	// scene depth without splats.
+	// final composite itself. This function clears the pending state flags, tells the engine
+	// whether there was a composite, and writes the depth of the splats where the engine asks for it.
 
 	GaussianSplatRenderer::FrameStateProvider frame_provider(renderer);
 	const GaussianSplatRenderer::IFrameStateView &state_view = frame_provider;
@@ -82,8 +80,12 @@ void RenderOutputOrchestrator::commit_to_render_buffers(RenderDataRD *p_render_d
 		output_cache.render_buffers_commit_pending = false;
 		output_cache.pending_render_buffers_size = Size2i();
 		const auto &rasterizer = state_view.get_subsystem_state_view().rasterizer;
-		local_output_compositor->write_splat_scene_depth(rasterizer.is_valid() ? rasterizer->get_normal_depth_texture() : RID(),
+		const bool composited = local_output_compositor->write_splat_scene_depth(
+				rasterizer.is_valid() ? rasterizer->get_normal_depth_texture() : RID(),
 				p_render_data ? p_render_data->gaussian_splat_depth_framebuffer : RID());
+		if (p_render_data && composited) {
+			p_render_data->gaussian_splats_composited = true;
+		}
 	}
 }
 

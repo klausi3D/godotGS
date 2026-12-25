@@ -288,10 +288,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **Glass, water and particles in front of splats are no longer painted over.** In Forward+, a transparent object in front of
-  splats now blends over them, and a refraction shader sees them. A transparent object behind solid splats stays hidden.
-  Pictures without a transparent object do not change. At soft splat edges, where splats cover less than half of a pixel, a
-  transparent object behind them is now drawn over them. The Mobile renderer still paints splats over transparent objects.
-  See [Known limitations](docs/development/known-public-alpha-limitations.md). (#1859)
+  splats now blends over them, and a refraction shader sees them. Splats in front of a transparent object look as before, soft
+  edges included, and so do all pictures without a transparent object. One limit remains: where an object reaches both in front
+  of and behind splats that are half transparent, the picture is an approximation. The Mobile renderer still paints splats over
+  transparent objects. See [Known limitations](docs/development/known-public-alpha-limitations.md). (#1859)
 - **`get_statistics()` no longer crashes the engine with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, a script that asked in every frame crashed the engine within seconds: the render
   thread was replacing the values while they were copied. `GaussianSplatNode3D.get_statistics()`,

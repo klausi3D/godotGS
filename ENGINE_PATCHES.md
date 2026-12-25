@@ -77,6 +77,10 @@ the pre-upscale seam (forward mobile), multiview, and reflection probes; the
 forward-clustered single-view path composites pre-upscale instead (see
 `render_forward_clustered.cpp` below).
 
+#1859: `_render_buffers_copy_screen_texture()` has an optional source texture. Materials
+in front of the splats read the opaque scene with the splats, which is in no engine
+texture. Without the argument the function does what upstream does.
+
 ### `servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp` (+253 / −~5)
 ~200+ lines of Gaussian shadow rendering infrastructure: shadow atlas helpers,
 directional/omni/spot shadow dispatch structs. This is the largest single change.
@@ -93,20 +97,21 @@ buffer and before tonemap. Single-view, non-probe only; sets
 `docs/architecture/render-pipeline.md` ("Composite Binding Contract"); ordering
 guarded by `tests/ci/check_gs_pre_upscale_hook.py`.
 
-Transparent objects over splats (#1859, about +100 lines, all inside
+Transparent objects over splats (#1859, about +190 lines, all inside
 `#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED`): the block is now in the helper
-`_composite_gaussian_splats_in_scene()`. When the alpha render list is not empty,
-`_composite_gaussian_splats_before_transparents()` calls it before the screen texture
-copy and the transparent pass, and the module writes the splat depth into the depth
-buffer of that pass. The depth without splats is kept in the custom texture
-`RB_TEX_SCENE_DEPTH_BACKUP` (with MSAA: in the resolved depth) and restored after the
-pass. The fix has to be here: the order of these passes is fixed inside
-`_render_scene()`, and a `CompositorEffect` can run before the transparent pass but
-cannot hand the splats to the module's composite. With no transparent object in view,
-or without splats, the engine's passes are unchanged.
+`_composite_gaussian_splats_in_scene()`, and the transparent pass first asks
+`_render_transparents_around_gaussian_splats()`, which draws the alpha render list in
+ranges (behind the splats, around them, in front of them) with the composite in between.
+It returns false, and the engine's own call draws the list as before, when there is no
+splat or no transparent object that is not wholly behind the splats. The scene depth
+buffer never gets the depth of a splat. The fix has to be here: only the renderer can
+draw a part of its alpha list, and a `CompositorEffect` cannot run between two
+transparent objects. The geometry (`renderer/transparent_order.h`) and the full-screen
+passes (`renderer/splat_scene_depth_pass.h`) are in the module.
 
-### `servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h` (+7)
-#1859: the name of the depth backup texture and the declarations of the four helpers.
+### `servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h` (+15)
+#1859: the names of four textures, the declarations of the three helpers and the pointer
+to the full-screen passes. The textures exist only in a viewport that needed them.
 
 **Mobile parity delta (named, not yet implemented):** the equivalent pre-tonemap
 hook in `servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp`
@@ -134,14 +139,10 @@ Also carries `bool gaussian_composite_pre_upscale` (GPU-001 Option B, refs
 hook gate and by the module's `OutputCompositor` phase/target/encoding
 selection.
 
-#1859: `RID gaussian_splat_depth_framebuffer`, the depth framebuffer of the transparent
-pass that follows the composite. Invalid when no such pass follows.
-
-### `servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp` (+2 / -1)
-#1859: the depth buffer without MSAA gets the usage bits `CAN_COPY_FROM` and
-`CAN_COPY_TO`, so that the depth without splats can be backed up and restored. A copy
-is the only way that keeps the stencil buffer, which later passes may read. The bits
-apply to every viewport of the engine, with or without splats.
+#1859: `gaussian_composite_target`, `gaussian_scene_depth` and
+`gaussian_splat_depth_framebuffer`, where the module composites to, which depth it tests
+against and where it writes the depth of the splats when they go between transparent
+objects; `gaussian_splats_composited`, its answer whether it drew anything.
 
 ### `servers/rendering/renderer_rd/storage_rd/utilities.cpp` (+25 / −~5)
 Added `INSTANCE_GAUSSIAN_SPLAT` case to `get_base_type()` and `free()` methods

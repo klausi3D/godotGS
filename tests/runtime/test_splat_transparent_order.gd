@@ -4,8 +4,13 @@ extends SceneTree
 # behind solid splats stays hidden.
 #
 # The oracle is an ordinary opaque mesh wall with the colour of the splat wall, in the same place: Godot itself draws the
-# transparent object over it or hides it. The splat wall must give the same colour. Every case also runs with MSAA, TAA and
-# FSR2, because the splats join the scene in a different buffer there.
+# transparent object over it or hides it. The splat wall must give the same colour. For an object behind the splats the oracle
+# is an opaque quad in its place with the colour that it has over the background: the splat raster stops at 99.5 % coverage,
+# so a little of what is behind solid splats always shines through, and soft splats show much of it. Every case also runs with
+# MSAA, TAA and FSR2, because the splats join the scene in a different buffer there.
+#
+# An object whose bounds do not tell on which side of the splats it is ("loose") is sorted per pixel, which goes through other
+# code; so is an object between two splat walls.
 #
 # A picture with a transparent object somewhere beside the splats must have exactly the same splats, meshes in front of
 # them and meshes behind them as a picture without one: the renderer composites the splats at another moment then, and that
@@ -23,6 +28,7 @@ const SETTLE_FRAMES := 6 # A lower bound: the picture must also stand still.
 const TEMPORAL_FRAMES := 24 # TAA and FSR2 keep a history of earlier frames.
 const SAME := 0.02 # The limit of #1859, per channel.
 const CENTER := Vector2i(128, 128)
+const BESIDE := 48 # The transparent object beside the splats covers columns left of this one only.
 const PATCH := 4 # Half size in pixels: the average takes the dither of the splat raster out.
 
 var _report := GsRuntimeReport.new(SCENARIO)
@@ -33,6 +39,7 @@ var _temporal := false
 var _scene: Node3D
 var _viewport: Viewport
 var _camera: Camera3D
+var _environment: Environment
 var _splats: GaussianSplatNode3D
 var _wall: MeshInstance3D
 var _extras: Array[Node] = []
@@ -121,6 +128,12 @@ func _glass(z: float, always_depth := false) -> MeshInstance3D:
 	return _quad(material, Vector3(0.0, 0.0, z), Vector2(1.0, 1.0))
 
 
+# The same object with bounds that reach through the splats.
+func _loose(node: GeometryInstance3D) -> GeometryInstance3D:
+	node.custom_aabb = AABB(Vector3(-3, -3, -3), Vector3(6, 6, 6))
+	return node
+
+
 # One particle that stands still.
 func _particles(z: float) -> GPUParticles3D:
 	var node := GPUParticles3D.new()
@@ -207,6 +220,23 @@ func _like_mesh(label: String, make_extras: Callable) -> void:
 	_check(_apart(splat, mesh) <= SAME, "%s: %s with splats, %s with a mesh" % [label, _text(splat), _text(mesh)])
 
 
+# A 50 % green quad over the black background as an opaque one. The scene is blended in linear light.
+func _opaque_glass(z: float) -> MeshInstance3D:
+	return _quad(_unshaded(Color(0, 0.5, 0).linear_to_srgb()), Vector3(0, 0, z), Vector2(1, 1))
+
+
+# A green object at `z`, behind the splat wall: the picture is the one with an opaque quad there.
+func _like_opaque(label: String, z: float, make_extras: Callable) -> void:
+	_show(true, false, make_extras.call())
+	var image := await _picture()
+	_show(true, false, [_opaque_glass(z)])
+	var expected := _color(await _picture())
+	_save(image, label + "_splats")
+	var color := _color(image)
+	_metrics["colors"][label] = {"transparent": _text(color), "opaque": _text(expected)}
+	_check(_apart(color, expected) <= SAME, "%s: %s with a transparent object, %s with an opaque one" % [label, _text(color), _text(expected)])
+
+
 func _wait_for_splats(viewport_label: String) -> bool:
 	var limit := mini(_deadline, Time.get_ticks_msec() + STARTUP_MSEC)
 	_show(true, false, [])
@@ -233,11 +263,13 @@ func _run_mode(mode: String) -> void:
 	_wall.material_override = _unshaded(wall_color)
 
 	await _like_mesh(mode + "_glass_in_front", func() -> Array: return [_glass(1.0)])
-	await _like_mesh(mode + "_glass_behind", func() -> Array: return [_glass(-1.0)])
-	await _like_mesh(mode + "_glass_just_behind", func() -> Array: return [_glass(-0.05)])
+	await _like_opaque(mode + "_glass_behind", -1.0, func() -> Array: return [_glass(-1.0)])
+	await _like_opaque(mode + "_glass_just_behind", -0.05, func() -> Array: return [_glass(-0.05)])
 	await _like_mesh(mode + "_glass_on_both_sides", func() -> Array: return [_glass(1.0), _glass(-1.0)])
+	await _like_mesh(mode + "_loose_glass_in_front", func() -> Array: return [_loose(_glass(1.0))])
+	await _like_opaque(mode + "_loose_glass_behind", -1.0, func() -> Array: return [_loose(_glass(-1.0))])
 	await _like_mesh(mode + "_particles_in_front", func() -> Array: return [_particles(1.0)])
-	await _like_mesh(mode + "_particles_behind", func() -> Array: return [_particles(-1.0)])
+	await _like_opaque(mode + "_particles_behind", -1.0, func() -> Array: return [_particles(-1.0)])
 	await _like_mesh(mode + "_screen_texture_in_front", func() -> Array: return [_quad(_shader("""
 uniform sampler2D screen : hint_screen_texture, filter_nearest;
 void fragment() { ALBEDO = texture(screen, SCREEN_UV).brg; }"""), Vector3(0, 0, 1), Vector2(1, 1))])
@@ -248,7 +280,7 @@ void fragment() {
 	ALBEDO = vec3(clamp(-view.z / view.w / 10.0, 0.0, 1.0));
 }"""), Vector3(0, 0, 1), Vector2(1, 1))])
 	await _like_mesh(mode + "_depth_writing_glass_in_front", func() -> Array: return [_glass(1.0, true)])
-	await _like_mesh(mode + "_depth_writing_glass_behind", func() -> Array: return [_glass(-1.0, true)])
+	await _like_opaque(mode + "_depth_writing_glass_behind", -1.0, func() -> Array: return [_glass(-1.0, true)])
 
 
 # Meshes in front of the splats and behind them, with and without a transparent object beside them. The depth of field blurs
@@ -262,33 +294,117 @@ func _run_untouched(mode: String) -> void:
 	blur.dof_blur_far_transition = 1.0
 	_camera.attributes = blur
 	await _run_beside(mode + "_blurred")
+	await _run_beside(mode + "_blurred_depth_writing", true)
 	_check((await _picture()).get_data() != sharp.get_data(), "%s: the depth of field does nothing" % mode)
 	_camera.attributes = null
 
 
-func _run_beside(mode: String) -> void:
+func _run_beside(mode: String, writes_depth := false) -> void:
 	var meshes := func() -> Array:
 		return [
 			_quad(_unshaded(Color(0.1, 0.2, 0.9)), Vector3(-0.5, 0.3, 0.5), Vector2(0.6, 0.6)),
 			_quad(_unshaded(Color(0.9, 0.8, 0.1)), Vector3(0.9, -0.6, -0.5), Vector2(1.6, 0.6))]
 	_show(true, false, meshes.call())
 	var without := await _picture()
-	# Left of the splat wall; it covers the columns below 40 only.
-	_show(true, false, meshes.call() + [_quad(_unshaded(Color(0.0, 1.0, 0.0, 0.5)), Vector3(-1.9, 0.0, 0.0), Vector2(0.5, 1.0))])
+	var glass := _glass(0.0, writes_depth)
+	glass.mesh.size = Vector2(0.5, 1.0)
+	glass.position.x = -1.9
+	_show(true, false, meshes.call() + [glass])
 	var with := await _picture()
 	_save(with, mode + "_beside")
-	var changed := 0
-	var glass := 0
-	for y in range(VIEW.y):
-		for x in range(VIEW.x):
-			var apart := _apart(without.get_pixel(x, y), with.get_pixel(x, y))
-			if x < 48:
-				glass += 1 if apart > 0.1 else 0
-			elif apart > 0.0:
-				changed += 1
-	_metrics["%s_beside" % mode] = {"glass_pixels": glass, "changed_pixels": changed}
-	_check(glass > 500, "%s: the glass beside the splats is not in the picture" % mode)
+	# An object that writes depth is itself sharp, and the blur of its neighbours stops at it.
+	var changed := _count_apart(without, with, 0.0, BESIDE + 24 if writes_depth else BESIDE)
+	var seen := _count_apart(without, with, 0.1) - _count_apart(without, with, 0.1, BESIDE)
+	_metrics["%s_beside" % mode] = {"glass_pixels": seen, "changed_pixels": changed}
+	_check(seen > 500, "%s: the glass beside the splats is not in the picture" % mode)
 	_check(changed == 0, "%s: a transparent object beside the splats changes %d other pixels" % [mode, changed])
+
+
+# Pixels right of `from_column` that differ by more than `limit`.
+func _count_apart(a: Image, b: Image, limit: float, from_column := 0) -> int:
+	var count := 0
+	for y in range(VIEW.y):
+		for x in range(from_column, VIEW.x):
+			count += 1 if _apart(a.get_pixel(x, y), b.get_pixel(x, y)) > limit else 0
+	return count
+
+
+# With MSAA, a mesh edge in front of a nearly opaque transparent object has samples of both. Splats elsewhere in the picture,
+# or a hidden splat object, must not change them.
+func _run_mesh_edges(mode: String) -> void:
+	_environment.background_color = Color(1, 1, 1)
+	var objects := func() -> Array:
+		var pillar := _quad(_unshaded(Color(0.1, 0.1, 0.1)), Vector3(-1.85, 0.0, 0.5), Vector2(0.15, 1.6))
+		pillar.rotation_degrees.z = 4.0
+		return [pillar, _quad(_unshaded(Color(0.05, 0.05, 0.05, 0.95)), Vector3(-1.9, 0.0, 0.0), Vector2(0.5, 1.6))]
+	_show(true, false, objects.call())
+	var with := await _picture()
+	_show(false, false, objects.call())
+	var hidden := await _picture()
+	_scene.remove_child(_splats)
+	_show(false, false, objects.call())
+	var without := await _picture()
+	_scene.add_child(_splats)
+	_save(with, mode + "_edges")
+	_save(without, mode + "_edges_without_splats")
+	# The tails of the outermost splats reach a little left of BESIDE, which only a white background shows.
+	var beside := _count_apart(with, without, 0.0) - _count_apart(with, without, 0.0, BESIDE - 6)
+	var by_hidden := _count_apart(hidden, without, 0.0)
+	_metrics["%s_edges" % mode] = {"changed_by_splats": beside, "changed_by_hidden_splats": by_hidden}
+	_check(_count_apart(with, without, 0.1, BESIDE) > 1000, "%s: the splats are not in the picture" % mode)
+	_check(beside == 0, "%s: splats elsewhere change %d pixels of mesh edges" % [mode, beside])
+	_check(by_hidden == 0, "%s: a hidden splat object changes %d pixels" % [mode, by_hidden])
+	_environment.background_color = Color.BLACK
+
+
+# Soft splats in front of glass: the glass shines through them as an opaque quad of the same colour does, in every pixel.
+func _run_soft_splats(mode: String) -> void:
+	var solid := _splats.splat_asset
+	_splats.splat_asset = _splat_wall(0.8, 0.12, 0.1)
+	_show(true, false, [_opaque_glass(-1.0)])
+	var expected := await _picture()
+	_show(true, false, [])
+	var plain := await _picture()
+	var covered := _color(plain)
+	var behind := _color(expected)
+	_metrics["colors"][mode + "_soft_splats"] = {"plain": _text(covered), "in_front_of_green": _text(behind)}
+	_check(covered.r > 0.5 and behind.g > covered.g + 0.15, "%s: the soft splats are not half transparent: %s, %s" % [mode, _text(covered), _text(behind)])
+	for loose: bool in [false, true]:
+		_show(true, false, [_loose(_glass(-1.0)) if loose else _glass(-1.0)])
+		var img := await _picture()
+		var label := mode + ("_loose" if loose else "") + "_glass_behind_soft_splats"
+		_save(img, label)
+		var changed := _count_apart(img, expected, SAME)
+		_metrics[label] = {"changed_pixels": changed}
+		_check(changed == 0, "%s: %d pixels differ from an opaque quad of the same colour" % [label, changed])
+	_splats.splat_asset = solid
+
+
+# Glass between a nearly solid splat wall and splats far behind it: the far splats, which add a few percent to each pixel,
+# must not pull the depth of the wall behind the glass.
+func _run_far_backdrop(mode: String) -> void:
+	var solid := _splats.splat_asset
+	_splats.splat_asset = _splat_wall(1.2, 0.3, 0.08)
+	for distance: float in [10.0, 40.0, 300.0]:
+		var backdrop := func() -> GaussianSplatNode3D:
+			var node := GaussianSplatNode3D.new()
+			node.splat_asset = _splat_wall(1.2, 0.98, 0.08)
+			node.position.z = -distance
+			node.scale = Vector3.ONE * (5.0 + distance) / 4.0
+			return node
+		_show(true, false, [backdrop.call()])
+		var without := _color(await _picture())
+		_show(true, false, [backdrop.call(), _glass(-1.0)])
+		var behind := await _picture()
+		_show(true, false, [backdrop.call(), _glass(1.0)])
+		var front := await _picture()
+		var label := "%s_backdrop_at_%d_m" % [mode, int(distance)]
+		_save(behind, label + "_glass_between")
+		_metrics["colors"][label] = {"without_glass": _text(without), "glass_between": _text(_color(behind)), "glass_in_front": _text(_color(front))}
+		# What the glass adds through the last percent of the wall is lost under the backdrop; the picture may show it or not.
+		_check(_apart(_color(behind), without) <= 0.1, "%s: glass behind the front splats shows in front: %s, %s without" % [label, _text(_color(behind)), _text(without)])
+		_check(_apart(_color(front), without) > 0.2, "%s: glass in front of all splats is missing: %s" % [label, _text(_color(front))])
+	_splats.splat_asset = solid
 
 
 # A faint splat in front of the glass must not hide the glass: its own coverage counts, not that it is the nearest.
@@ -312,14 +428,15 @@ func _run_orthogonal() -> void:
 	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_camera.size = 4.6
 	await _like_mesh("orthogonal_glass_in_front", func() -> Array: return [_glass(0.05)])
-	await _like_mesh("orthogonal_glass_behind", func() -> Array: return [_glass(-0.05)])
+	await _like_opaque("orthogonal_glass_behind", -0.05, func() -> Array: return [_glass(-0.05)])
 	_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 
 
 func _build(parent: Node) -> void:
 	_scene = Node3D.new()
 	parent.add_child(_scene)
-	var environment := Environment.new()
+	_environment = Environment.new()
+	var environment := _environment
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color.BLACK
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
@@ -355,12 +472,18 @@ func _run() -> void:
 	if only in ["", "plain"]:
 		await _run_mode("plain")
 		await _run_untouched("plain")
+		await _run_mesh_edges("plain")
+		await _run_soft_splats("plain")
+		await _run_far_backdrop("plain")
 		await _run_faint_splat()
 		await _run_orthogonal()
 	if only in ["", "msaa"]:
 		get_root().msaa_3d = Viewport.MSAA_4X
 		await _run_mode("msaa")
 		await _run_untouched("msaa")
+		await _run_mesh_edges("msaa")
+		await _run_soft_splats("msaa")
+		await _run_far_backdrop("msaa")
 		get_root().msaa_3d = Viewport.MSAA_DISABLED
 	_temporal = true
 	if only in ["", "taa"]:
