@@ -597,6 +597,7 @@ var hierarchy =
     [ "gs_hlod_auto_route::RefusalInputs", "structgs__hlod__auto__route_1_1RefusalInputs.html", null ],
     [ "RegionOverrideGPU", "structRegionOverrideGPU.html", null ],
     [ "GaussianSplatSceneDirector::RegionOverrideSource", "structGaussianSplatSceneDirector_1_1RegionOverrideSource.html", null ],
+    [ "GSRegionOverrideState::RegionProperties", "structGSRegionOverrideState_1_1RegionProperties.html", null ],
     [ "RenderBufferCustomDataRD", null, [
       [ "GaussianHlodViewLifetime", "classGaussianHlodViewLifetime.html", null ]
     ] ],

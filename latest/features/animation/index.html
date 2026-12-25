@@ -1177,6 +1177,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
+  <a href="#animate-colour-glow-and-regions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Animate colour, glow and regions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#splat-objects-on-physics-bodies" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1188,10 +1199,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#purpose" class="md-nav__link">
+  <a href="#per-splat-keyframes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Purpose
+        Per-splat keyframes
       
     </span>
   </a>
@@ -5100,6 +5111,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
+  <a href="#animate-colour-glow-and-regions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Animate colour, glow and regions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#splat-objects-on-physics-bodies" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5111,10 +5133,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#purpose" class="md-nav__link">
+  <a href="#per-splat-keyframes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Purpose
+        Per-splat keyframes
       
     </span>
   </a>
@@ -5344,6 +5366,80 @@
 
 
 <h1 id="animation">Animation<a class="headerlink" href="#animation" title="Permanent link">¶</a></h1>
+<p>Animate splats with Godot's own <code>AnimationPlayer</code>. It is the only way that is drawn, and the only one that gets new features.</p>
+<p>This page covers:</p>
+<ul>
+<li><a href="#animate-colour-glow-and-regions">Animate colour, glow and regions</a> of a splat object with Godot's own <code>AnimationPlayer</code>. This is drawn, and it is what a game normally wants. Moving, turning and scaling a whole <code>GaussianSplatNode3D</code> works with the usual transform tracks.</li>
+<li><a href="#per-splat-keyframes">Per-splat keyframes</a> with <code>GaussianAnimationStateMachine</code>. <strong>Deprecated:</strong> it only returns sampled values to a script and is never drawn.</li>
+</ul>
+<h2 id="animate-colour-glow-and-regions">Animate colour, glow and regions<a class="headerlink" href="#animate-colour-glow-and-regions" title="Permanent link">¶</a></h2>
+<p><code>GaussianSplatNode3D</code> has three properties for the whole object and one set of properties per region. All of them can be keyed in the <code>AnimationPlayer</code>, changed by a <code>Tween</code>, edited in the inspector (group <strong>Recolor</strong>, section <strong>Regions</strong>) and are saved with the scene.</p>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tint</code>, <code>tint_strength</code></td>
+<td><code>Color</code>, <code>float</code></td>
+<td>Replaces the object's colour, <code>0</code> not at all, <code>1</code> completely.</td>
+</tr>
+<tr>
+<td><code>emission</code></td>
+<td><code>Color</code></td>
+<td>Light added after lighting. Values above <code>1</code> are allowed.</td>
+</tr>
+<tr>
+<td><code>regions/&lt;name&gt;/tint</code>, <code>/tint_strength</code>, <code>/emission</code></td>
+<td>as above</td>
+<td>The same for one region.</td>
+</tr>
+<tr>
+<td><code>regions/&lt;name&gt;/opacity</code></td>
+<td><code>float</code></td>
+<td><code>0</code> removes the region and its shadow.</td>
+</tr>
+<tr>
+<td><code>regions/&lt;name&gt;/wind_enabled</code>, <code>/cast_shadow</code>, <code>/highlight</code></td>
+<td><code>bool</code></td>
+<td>See <code>GaussianSplatRegionOverride</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<p>In the editor, select the node, open the animation and press the key icon next to the value. From a script:</p>
+<div class="highlight"><pre><span></span><code><span class="k">extends</span><span class="w"> </span><span class="n">Node3D</span>
+
+<span class="c1"># Needs a GaussianSplatNode3D "Lamp" whose asset has a region "red", and an AnimationPlayer.</span>
+<span class="k">func</span><span class="w"> </span><span class="n">_ready</span><span class="p">()</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="nb nb-Type">void</span><span class="p">:</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="n">animation</span><span class="w"> </span><span class="p">:</span><span class="o">=</span><span class="w"> </span><span class="n">Animation</span><span class="o">.</span><span class="n">new</span><span class="p">()</span>
+<span class="w">    </span><span class="n">animation</span><span class="o">.</span><span class="n">length</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.0</span>
+<span class="w">    </span><span class="n">animation</span><span class="o">.</span><span class="n">loop_mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Animation</span><span class="o">.</span><span class="n">LOOP_PINGPONG</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="n">track</span><span class="w"> </span><span class="p">:</span><span class="o">=</span><span class="w"> </span><span class="n">animation</span><span class="o">.</span><span class="n">add_track</span><span class="p">(</span><span class="n">Animation</span><span class="o">.</span><span class="n">TYPE_VALUE</span><span class="p">)</span>
+<span class="w">    </span><span class="n">animation</span><span class="o">.</span><span class="n">track_set_path</span><span class="p">(</span><span class="n">track</span><span class="p">,</span><span class="w"> </span><span class="o">^</span><span class="s2">"Lamp:regions/red/emission"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">animation</span><span class="o">.</span><span class="n">track_insert_key</span><span class="p">(</span><span class="n">track</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="nb nb-Type">Color</span><span class="o">.</span><span class="n">BLACK</span><span class="p">)</span>
+<span class="w">    </span><span class="n">animation</span><span class="o">.</span><span class="n">track_insert_key</span><span class="p">(</span><span class="n">track</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="nb nb-Type">Color</span><span class="p">(</span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="mf">0.5</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">))</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="n">library</span><span class="w"> </span><span class="p">:</span><span class="o">=</span><span class="w"> </span><span class="n">AnimationLibrary</span><span class="o">.</span><span class="n">new</span><span class="p">()</span>
+<span class="w">    </span><span class="n">library</span><span class="o">.</span><span class="n">add_animation</span><span class="p">(</span><span class="s2">"glow"</span><span class="p">,</span><span class="w"> </span><span class="n">animation</span><span class="p">)</span>
+<span class="w">    </span><span class="o">$</span><span class="n">AnimationPlayer</span><span class="o">.</span><span class="n">add_animation_library</span><span class="p">(</span><span class="s2">"signals"</span><span class="p">,</span><span class="w"> </span><span class="n">library</span><span class="p">)</span>
+<span class="w">    </span><span class="o">$</span><span class="n">AnimationPlayer</span><span class="o">.</span><span class="n">play</span><span class="p">(</span><span class="s2">"signals/glow"</span><span class="p">)</span>
+</code></pre></div>
+<p>Rules worth knowing:</p>
+<ul>
+<li><strong>A region follows the object until you set a value.</strong> After <code>regions/red/emission</code> is set, the region <code>red</code> keeps its own glow and still takes <code>tint</code> from the object. Reverting the value in the inspector, or <code>set("regions/red/emission", null)</code>, makes it follow the object again. The same holds for a track and for a <code>RESET</code> key: once one has written a value, the region owns it until you set <code>null</code>.</li>
+<li><strong>Instances.</strong> An instance or an inherited scene can give back a value that its base scene sets; that is saved with it.</li>
+<li><strong>The methods and the properties are the same values.</strong> <code>set_tint()</code> and <code>set_region_override()</code> keep working. One difference: <code>set_region_override()</code> hands over a whole resource, so that region then follows the object in nothing.</li>
+<li><strong>Names, not numbers.</strong> <code>get_region_names()</code> lists the names the asset's manifest has. A value keeps its name when a new bake gives the region another ID. If the asset has no region of that name, the value is kept, has no effect, and the node shows a configuration warning.</li>
+<li><strong>Regions without a name.</strong> A PLY file can give its splats a <code>region_id</code> column, but no names. Such a region is addressed by its number, for example <code>regions/3/tint</code>, and appears in the inspector once a value is set.</li>
+<li><strong>Hiding.</strong> Key <code>visible</code> of the node, as for every <code>Node3D</code>; it also hides the child nodes. A script that wants to hide only the splats calls <code>set_hidden()</code>. A region goes with <code>opacity</code> at <code>0</code>.</li>
+<li><strong>Two names for the glow.</strong> The properties are called <code>emission</code>, as in Godot's materials. The method <code>set_emissive()</code> and the property <code>emissive</code> of <code>GaussianSplatRegionOverride</code> are older and keep their name.</li>
+<li><strong>Colons.</strong> An animation path separates its parts with <code>:</code>. A region whose name contains one can be set from a script, but not by a track.</li>
+<li><strong>Cost.</strong> A changed value updates 32 bytes per region in an existing table. An object without overrides has no extra work.</li>
+<li><code>GaussianSplatWorld3D</code> has the methods, but not these properties.</li>
+</ul>
 <h2 id="splat-objects-on-physics-bodies">Splat objects on physics bodies<a class="headerlink" href="#splat-objects-on-physics-bodies" title="Permanent link">¶</a></h2>
 <p>A <code>GaussianSplatNode3D</code> can be a child of a <code>RigidBody3D</code>, <code>CharacterBody3D</code> or <code>AnimatableBody3D</code>, like a mesh. Bodies move in physics ticks. If frames are drawn more often than that, turn on the project setting <code>physics/common/physics_interpolation</code>: Godot then draws every object between its last two ticks, and splat objects follow in the same frame, including their shadow and wind. A <code>GaussianSplatWorld3D</code> (a moving platform) and a <code>SphereEffector3D</code> (a player who bends grass) follow in the same way.</p>
 <ul>
@@ -5352,14 +5448,18 @@
 <li>A hidden <code>SphereEffector3D</code> still acts, but steps from tick to tick, because Godot does not interpolate hidden nodes.</li>
 <li>A <code>GaussianSplatWorld3D</code> follows its node only on the HLOD route and with a uniform scale; see <a href="../large-worlds/">large worlds</a>.</li>
 </ul>
-<h2 id="purpose">Purpose<a class="headerlink" href="#purpose" title="Permanent link">¶</a></h2>
+<h2 id="per-splat-keyframes">Per-splat keyframes<a class="headerlink" href="#per-splat-keyframes" title="Permanent link">¶</a></h2>
+<div class="admonition warning">
+<p class="admonition-title">Deprecated</p>
+<p><code>GaussianAnimationStateMachine</code> is deprecated. Existing projects and files that contain one still load, and nothing is removed, but no renderer will read it and it gets no new features. Use <code>AnimationPlayer</code> with the properties above. See <a href="../../architecture/adr-v1-animation-collision-scope/#animation-revised-d-6a-2026-12-24">the decision</a>.</p>
+</div>
 <p>Describe per-splat property values (position, color, opacity, scale, rotation) over time with <code>GaussianAnimationStateMachine</code>. The class provides clips, keyframe interpolation, and playback control, and returns sampled values to your script.</p>
 <div class="admonition warning">
 <p class="admonition-title">Scope and limitations</p>
 <ul>
 <li><strong>Opt-in.</strong> <code>GaussianAnimationStateMachine</code> is a <code>Resource</code> that the engine never creates for you. Animation exists only when your project creates one and attaches it with <code>GaussianData.set_animation_state_machine()</code>. By default <code>GaussianData.get_animation_state_machine()</code> returns <code>null</code> and <code>GaussianData.has_animation()</code> returns <code>false</code>. (<code>animation_state_machine</code> is not a property; use the getter and setter.)</li>
 <li><strong>CPU sampling only; nothing renders it.</strong> No part of the renderer, the nodes, or the shaders reads the state machine. Its only consumers are <code>GaussianData</code>'s <code>get_animated_*()</code> accessors and the scene serializer. Sampling returns values to your script; attaching an animation to the <code>GaussianData</code> shown by a <code>GaussianSplatNode3D</code> does not make the splats move on screen.</li>
-<li><strong>No <code>AnimationPlayer</code> integration.</strong> The state machine exposes no animatable properties and has no tracks in Godot's animation system. Advance it by calling <code>update(delta)</code> yourself.</li>
+<li><strong>No <code>AnimationPlayer</code> integration.</strong> This is about the state machine, not about the node properties above. It exposes no animatable properties and has no tracks in Godot's animation system. Advance it by calling <code>update(delta)</code> yourself.</li>
 <li><strong>No cross-fade.</strong> Clip switching is a delayed hard cut (see <a href="#switching-between-clips">Switching between clips</a>).</li>
 </ul>
 </div>
@@ -5849,7 +5949,7 @@ weighted cross-fade sampling is tracked as a follow-up (godotGS issue #614).</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-24
+    Source updated: 2026-12-25
   </span>
 
     

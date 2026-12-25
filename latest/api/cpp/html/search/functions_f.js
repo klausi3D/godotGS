@@ -64,9 +64,10 @@ var searchData=
   ['overlap_5fsort_5ftotal_5fbytes_61',['overlap_sort_total_bytes',['../namespaceGPUSortingConstants.html#a275b1787bebeb947be42da11d9fcf2b6',1,'GPUSortingConstants']]],
   ['overlap_5fstorage_5fbytes_62',['overlap_storage_bytes',['../namespacegs__hlod__budget.html#aefb8ed81a0bb63cf3540e5b5db574961',1,'gs_hlod_budget']]],
   ['overlay_5fskipped_5fframe_5fstage_5fresults_63',['overlay_skipped_frame_stage_results',['../classRenderDiagnosticsOrchestrator.html#aa2c42a2a3589c382485aa8368e55f3f8',1,'RenderDiagnosticsOrchestrator']]],
-  ['owned_5fbuffer_5fbytes_5fupper_5fbound_64',['owned_buffer_bytes_upper_bound',['../classGsSplatShadowCaster.html#a705d642dfcdb2a3d7b3027ee21963a40',1,'GsSplatShadowCaster']]],
-  ['owner_5fcount_65',['owner_count',['../classgs__hlod__runtime_1_1NodeResidency.html#a56b1181116e5e3f52f69dfa4c327f810',1,'gs_hlod_runtime::NodeResidency::owner_count()'],['../classNodeResidency.html#a56b1181116e5e3f52f69dfa4c327f810',1,'NodeResidency::owner_count()']]],
-  ['owner_5fid_66',['owner_id',['../classGaussianSplatSceneDirector_1_1SubmissionStore.html#a00e293951b32b99d16380b1de1481fc3',1,'GaussianSplatSceneDirector::SubmissionStore']]],
-  ['owner_5fslot_5fbytes_67',['owner_slot_bytes',['../classgs__hlod__runtime_1_1NodeResidency.html#a6d83c6c5211a8f016d5c05b2c2154cfa',1,'gs_hlod_runtime::NodeResidency::owner_slot_bytes()'],['../classNodeResidency.html#a6d83c6c5211a8f016d5c05b2c2154cfa',1,'NodeResidency::owner_slot_bytes()']]],
-  ['owner_5fstats_68',['owner_stats',['../classgs__hlod__runtime_1_1NodeResidency.html#a666888d4222eabd80ad50efbf2376f09',1,'gs_hlod_runtime::NodeResidency::owner_stats()'],['../classNodeResidency.html#a666888d4222eabd80ad50efbf2376f09',1,'NodeResidency::owner_stats()']]]
+  ['own_5ffields_64',['own_fields',['../classGSRegionOverrideState.html#af5bbacb7a9d0d8c479b4ec9c1a44a56c',1,'GSRegionOverrideState']]],
+  ['owned_5fbuffer_5fbytes_5fupper_5fbound_65',['owned_buffer_bytes_upper_bound',['../classGsSplatShadowCaster.html#a705d642dfcdb2a3d7b3027ee21963a40',1,'GsSplatShadowCaster']]],
+  ['owner_5fcount_66',['owner_count',['../classgs__hlod__runtime_1_1NodeResidency.html#a56b1181116e5e3f52f69dfa4c327f810',1,'gs_hlod_runtime::NodeResidency::owner_count()'],['../classNodeResidency.html#a56b1181116e5e3f52f69dfa4c327f810',1,'NodeResidency::owner_count()']]],
+  ['owner_5fid_67',['owner_id',['../classGaussianSplatSceneDirector_1_1SubmissionStore.html#a00e293951b32b99d16380b1de1481fc3',1,'GaussianSplatSceneDirector::SubmissionStore']]],
+  ['owner_5fslot_5fbytes_68',['owner_slot_bytes',['../classgs__hlod__runtime_1_1NodeResidency.html#a6d83c6c5211a8f016d5c05b2c2154cfa',1,'gs_hlod_runtime::NodeResidency::owner_slot_bytes()'],['../classNodeResidency.html#a6d83c6c5211a8f016d5c05b2c2154cfa',1,'NodeResidency::owner_slot_bytes()']]],
+  ['owner_5fstats_69',['owner_stats',['../classgs__hlod__runtime_1_1NodeResidency.html#a666888d4222eabd80ad50efbf2376f09',1,'gs_hlod_runtime::NodeResidency::owner_stats()'],['../classNodeResidency.html#a666888d4222eabd80ad50efbf2376f09',1,'NodeResidency::owner_stats()']]]
 ];

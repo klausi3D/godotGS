@@ -1,5 +1,15 @@
 var classGaussianSplatRegionOverride =
 [
+    [ "Field", "classGaussianSplatRegionOverride.html#a18f13e2468badef5c2a06da97f3024df", [
+      [ "FIELD_TINT", "classGaussianSplatRegionOverride.html#a18f13e2468badef5c2a06da97f3024dfa983b7e1461dd72f73b3ea07a73ada0b1", null ],
+      [ "FIELD_TINT_STRENGTH", "classGaussianSplatRegionOverride.html#a18f13e2468badef5c2a06da97f3024dfafaf8df43fa71e38ee70cd8d3d6300171", null ],
+      [ "FIELD_EMISSIVE", "classGaussianSplatRegionOverride.html#a18f13e2468badef5c2a06da97f3024dfa1fea4aef79bbe614a27a872207e9fe52", null ],
+      [ "FIELD_OPACITY", "classGaussianSplatRegionOverride.html#a18f13e2468badef5c2a06da97f3024dfac84300a661b84e6d113f9218b8dc540d", null ],
+      [ "FIELD_WIND_ENABLED", "classGaussianSplatRegionOverride.html#a18f13e2468badef5c2a06da97f3024dfaf763e1a626be0895827512956372a71b", null ],
+      [ "FIELD_CAST_SHADOW", "classGaussianSplatRegionOverride.html#a18f13e2468badef5c2a06da97f3024dfa822b3a4037716e383adf033d12bc841a", null ],
+      [ "FIELD_HIGHLIGHT", "classGaussianSplatRegionOverride.html#a18f13e2468badef5c2a06da97f3024dfa6427381ef2c3f51c9ade61feeb571186", null ],
+      [ "FIELD_ALL", "classGaussianSplatRegionOverride.html#a18f13e2468badef5c2a06da97f3024dfa7e1ce1ee0941fded2d5d592eb6ed51f9", null ]
+    ] ],
     [ "get_cast_shadow", "classGaussianSplatRegionOverride.html#a52cc81a57ce32282316a7c0867227c9a", null ],
     [ "get_emissive", "classGaussianSplatRegionOverride.html#ac758e960c5f85ed5c63413b29b8f51be", null ],
     [ "get_highlight", "classGaussianSplatRegionOverride.html#a99744475190da92a64359c0d5b26a07b", null ],

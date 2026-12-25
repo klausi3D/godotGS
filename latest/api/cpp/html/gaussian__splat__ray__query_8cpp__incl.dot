@@ -47,8 +47,8 @@ digraph "gaussian_splat_ray_query.cpp"
   Node50 [id="Node000050",label="../resources/gaussian\l_splat_region_override.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__region__override_8h.html",tooltip=" "];
   Node50 -> Node12 [id="edge24_Node000050_Node000012",color="steelblue1",style="solid",tooltip=" "];
   Node50 -> Node5 [id="edge25_Node000050_Node000005",color="steelblue1",style="solid",tooltip=" "];
-  Node49 -> Node53 [id="edge26_Node000049_Node000053",color="steelblue1",style="solid",tooltip=" "];
-  Node53 [id="Node000053",label="core/object/object_id.h",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
+  Node49 -> Node54 [id="edge26_Node000049_Node000054",color="steelblue1",style="solid",tooltip=" "];
+  Node54 [id="Node000054",label="core/object/object_id.h",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
   Node49 -> Node12 [id="edge27_Node000049_Node000012",color="steelblue1",style="solid",tooltip=" "];
   Node49 -> Node5 [id="edge28_Node000049_Node000005",color="steelblue1",style="solid",tooltip=" "];
   Node49 -> Node6 [id="edge29_Node000049_Node000006",color="steelblue1",style="solid",tooltip=" "];
@@ -95,7 +95,7 @@ digraph "gaussian_splat_ray_query.cpp"
   Node110 -> Node109 [id="edge59_Node000110_Node000109",color="steelblue1",style="solid",tooltip=" "];
   Node108 -> Node112 [id="edge60_Node000108_Node000112",color="steelblue1",style="solid",tooltip=" "];
   Node112 [id="Node000112",label="gaussian_splat_render\l_instance.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__render__instance_8h.html",tooltip=" "];
-  Node112 -> Node53 [id="edge61_Node000112_Node000053",color="steelblue1",style="solid",tooltip=" "];
+  Node112 -> Node54 [id="edge61_Node000112_Node000054",color="steelblue1",style="solid",tooltip=" "];
   Node108 -> Node50 [id="edge62_Node000108_Node000050",color="steelblue1",style="solid",tooltip=" "];
   Node108 -> Node56 [id="edge63_Node000108_Node000056",color="steelblue1",style="solid",tooltip=" "];
   Node108 -> Node115 [id="edge64_Node000108_Node000115",color="steelblue1",style="solid",tooltip=" "];
@@ -113,7 +113,7 @@ digraph "gaussian_splat_ray_query.cpp"
   Node108 -> Node21 [id="edge72_Node000108_Node000021",color="steelblue1",style="solid",tooltip=" "];
   Node108 -> Node70 [id="edge73_Node000108_Node000070",color="steelblue1",style="solid",tooltip=" "];
   Node70 [id="Node000070",label="core/math/vector2i.h",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
-  Node108 -> Node53 [id="edge74_Node000108_Node000053",color="steelblue1",style="solid",tooltip=" "];
+  Node108 -> Node54 [id="edge74_Node000108_Node000054",color="steelblue1",style="solid",tooltip=" "];
   Node108 -> Node119 [id="edge75_Node000108_Node000119",color="steelblue1",style="solid",tooltip=" "];
   Node119 [id="Node000119",label="core/string/node_path.h",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
   Node108 -> Node98 [id="edge76_Node000108_Node000098",color="steelblue1",style="solid",tooltip=" "];
@@ -153,7 +153,7 @@ digraph "gaussian_splat_ray_query.cpp"
   Node126 -> Node56 [id="edge104_Node000126_Node000056",color="steelblue1",style="solid",tooltip=" "];
   Node126 -> Node60 [id="edge105_Node000126_Node000060",color="steelblue1",style="solid",tooltip=" "];
   Node126 -> Node117 [id="edge106_Node000126_Node000117",color="steelblue1",style="solid",tooltip=" "];
-  Node126 -> Node53 [id="edge107_Node000126_Node000053",color="steelblue1",style="solid",tooltip=" "];
+  Node126 -> Node54 [id="edge107_Node000126_Node000054",color="steelblue1",style="solid",tooltip=" "];
   Node126 -> Node31 [id="edge108_Node000126_Node000031",color="steelblue1",style="solid",tooltip=" "];
   Node31 [id="Node000031",label="core/os/thread.h",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
   Node126 -> Node28 [id="edge109_Node000126_Node000028",color="steelblue1",style="solid",tooltip=" "];

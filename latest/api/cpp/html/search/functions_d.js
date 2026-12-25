@@ -47,9 +47,10 @@ var searchData=
   ['merge_5fchildren_5fto_5fnode_44',['merge_children_to_node',['../classGaussianSplatContainer.html#a359dd9bdf0b3e89bbda8d53be6f02924',1,'GaussianSplatContainer']]],
   ['merge_5fincremental_5ffiles_45',['merge_incremental_files',['../classGaussianSplatting_1_1GaussianIncrementalSaver.html#a621edfe9eacfd33a7c1198e910410991',1,'GaussianSplatting::GaussianIncrementalSaver']]],
   ['merge_5fonly_5fjob_46',['merge_only_job',['../namespacegs__hlod_1_1bake__admission.html#a144760b61664dfe0692de87e6b13b561',1,'gs_hlod::bake_admission']]],
-  ['merged_5fcount_5fat_5feps_47',['merged_count_at_eps',['../namespacegs__hlod.html#a5febf4bb4df59dc14cc51315d8749c30',1,'gs_hlod']]],
-  ['miss_5fdemanded_48',['miss_demanded',['../namespacegs__hlod__lod__off.html#a3b0883c795a6fcebee7978c6fd019d4c',1,'gs_hlod_lod_off']]],
-  ['mode_5fname_49',['mode_name',['../namespacegs__sort__policy.html#a20ac2f4740864fb94f1631ddeb8640fc',1,'gs_sort_policy']]],
-  ['mutable_5frecord_50',['mutable_record',['../classGaussianSplatSceneDirector_1_1SubmissionStore.html#a19e59063f565ff11ccfa17346c0c82b7',1,'GaussianSplatSceneDirector::SubmissionStore']]],
-  ['mutable_5frecords_51',['mutable_records',['../classGaussianSplatSceneDirector_1_1InstanceStore.html#a6a2b813e939fff857ed5dce6d9d59f05',1,'GaussianSplatSceneDirector::InstanceStore']]]
+  ['merge_5fpacked_47',['merge_packed',['../classGaussianSplatRegionOverride.html#a15de6f284c5ba710228e1b941e906193',1,'GaussianSplatRegionOverride']]],
+  ['merged_5fcount_5fat_5feps_48',['merged_count_at_eps',['../namespacegs__hlod.html#a5febf4bb4df59dc14cc51315d8749c30',1,'gs_hlod']]],
+  ['miss_5fdemanded_49',['miss_demanded',['../namespacegs__hlod__lod__off.html#a3b0883c795a6fcebee7978c6fd019d4c',1,'gs_hlod_lod_off']]],
+  ['mode_5fname_50',['mode_name',['../namespacegs__sort__policy.html#a20ac2f4740864fb94f1631ddeb8640fc',1,'gs_sort_policy']]],
+  ['mutable_5frecord_51',['mutable_record',['../classGaussianSplatSceneDirector_1_1SubmissionStore.html#a19e59063f565ff11ccfa17346c0c82b7',1,'GaussianSplatSceneDirector::SubmissionStore']]],
+  ['mutable_5frecords_52',['mutable_records',['../classGaussianSplatSceneDirector_1_1InstanceStore.html#a6a2b813e939fff857ed5dce6d9d59f05',1,'GaussianSplatSceneDirector::InstanceStore']]]
 ];

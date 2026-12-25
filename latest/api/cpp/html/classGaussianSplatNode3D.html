@@ -236,6 +236,11 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a3eb17d6a26ea69cbf46c4ecbf4b55c5d" id="r_a3eb17d6a26ea69cbf46c4ecbf4b55c5d"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3eb17d6a26ea69cbf46c4ecbf4b55c5d">set_tint</a> (const Color &amp;p_color, float p_strength)</td></tr>
 <tr class="memitem:a4cfc928bcfac20a0b089f5ea1b9e8cc6" id="r_a4cfc928bcfac20a0b089f5ea1b9e8cc6"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4cfc928bcfac20a0b089f5ea1b9e8cc6">set_emissive</a> (const Color &amp;p_color)</td></tr>
 <tr class="memitem:ae83815482045ec58394ab6ce65df181b" id="r_ae83815482045ec58394ab6ce65df181b"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae83815482045ec58394ab6ce65df181b">set_hidden</a> (bool p_hidden)</td></tr>
+<tr class="memitem:ae7b8401b9c756f976271e78831975a56" id="r_ae7b8401b9c756f976271e78831975a56"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae7b8401b9c756f976271e78831975a56">set_tint_color</a> (const Color &amp;p_color)</td></tr>
+<tr class="memitem:a51a5346af26d22706b91f1b89fda5459" id="r_a51a5346af26d22706b91f1b89fda5459"><td class="memItemLeft" align="right" valign="top">Color&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a51a5346af26d22706b91f1b89fda5459">get_tint_color</a> () const</td></tr>
+<tr class="memitem:ad59a70bc5799122c264b5e16ae382a5d" id="r_ad59a70bc5799122c264b5e16ae382a5d"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad59a70bc5799122c264b5e16ae382a5d">set_tint_strength</a> (float p_strength)</td></tr>
+<tr class="memitem:a9728cd0771655cc1c2c5826c0fb1ba15" id="r_a9728cd0771655cc1c2c5826c0fb1ba15"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9728cd0771655cc1c2c5826c0fb1ba15">get_tint_strength</a> () const</td></tr>
+<tr class="memitem:a813f06af1243330e0bb7893e83585fb8" id="r_a813f06af1243330e0bb7893e83585fb8"><td class="memItemLeft" align="right" valign="top">Color&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a813f06af1243330e0bb7893e83585fb8">get_emissive</a> () const</td></tr>
 <tr class="memitem:a364fa866641657afe274ea322d68dca3" id="r_a364fa866641657afe274ea322d68dca3"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a364fa866641657afe274ea322d68dca3">set_opacity</a> (float p_opacity)</td></tr>
 <tr class="memitem:a0cf88f42557722f2f291d2c42db54ee8" id="r_a0cf88f42557722f2f291d2c42db54ee8"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0cf88f42557722f2f291d2c42db54ee8">get_opacity</a> () const</td></tr>
 <tr class="memitem:a38557512bc5fdc50aece46637bfaa080" id="r_a38557512bc5fdc50aece46637bfaa080"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a38557512bc5fdc50aece46637bfaa080">set_effect_position_scale</a> (float p_scale)</td></tr>
@@ -378,6 +383,8 @@ Protected Member Functions</h2></td></tr>
 <tr class="memitem:a33cc4d1bfc299df18bfbd7ed40cb62c5" id="r_a33cc4d1bfc299df18bfbd7ed40cb62c5"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a33cc4d1bfc299df18bfbd7ed40cb62c5">_get_property_list</a> (List&lt; PropertyInfo &gt; *p_list) const</td></tr>
 <tr class="memitem:ac2856a2e156bddfe7fd26b12fef87d68" id="r_ac2856a2e156bddfe7fd26b12fef87d68"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac2856a2e156bddfe7fd26b12fef87d68">_validate_property</a> (PropertyInfo &amp;p_property) const</td></tr>
 <tr class="memitem:a57f03377f9dd66c42c4063839f1d141f" id="r_a57f03377f9dd66c42c4063839f1d141f"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a57f03377f9dd66c42c4063839f1d141f">fti_update_servers_xform</a> () override</td></tr>
+<tr class="memitem:a7805e910208eaafd1ab65eafad766a0d" id="r_a7805e910208eaafd1ab65eafad766a0d"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7805e910208eaafd1ab65eafad766a0d">_property_can_revert</a> (const StringName &amp;p_name) const</td></tr>
+<tr class="memitem:a3913fe04648d187b7720d1ff8aadf695" id="r_a3913fe04648d187b7720d1ff8aadf695"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3913fe04648d187b7720d1ff8aadf695">_property_get_revert</a> (const StringName &amp;p_name, Variant &amp;r_property) const</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pro-static-methods" class="groupheader"><a id="pro-static-methods" name="pro-static-methods"></a>
 Static Protected Member Functions</h2></td></tr>
@@ -433,8 +440,8 @@ Basic Usage</h2>
 <div class="line">splat_node.splat_asset = load(<span class="stringliteral">&quot;res://my_scan.ply&quot;</span>)</div>
 <div class="line">splat_node.quality_preset = <a class="code hl_function" href="#ac4c63f6f9297817d0131e6be600ea910">GaussianSplatNode3D</a>.<a class="code hl_enumvalue" href="#a324efef8204dc33e146c3c457ed614b2a103a64cee03f112351adf5e973a43e33">QUALITY_BALANCED</a></div>
 <div class="line">add_child(splat_node)</div>
-<div class="ttc" id="aclassGaussianSplatNode3D_html_a324efef8204dc33e146c3c457ed614b2a103a64cee03f112351adf5e973a43e33"><div class="ttname"><a href="#a324efef8204dc33e146c3c457ed614b2a103a64cee03f112351adf5e973a43e33">GaussianSplatNode3D::QUALITY_BALANCED</a></div><div class="ttdeci">@ QUALITY_BALANCED</div><div class="ttdef"><b>Definition</b> gaussian_splat_node_3d.h:96</div></div>
-<div class="ttc" id="aclassGaussianSplatNode3D_html_ac4c63f6f9297817d0131e6be600ea910"><div class="ttname"><a href="#ac4c63f6f9297817d0131e6be600ea910">GaussianSplatNode3D::GaussianSplatNode3D</a></div><div class="ttdeci">GaussianSplatNode3D()</div><div class="ttdef"><b>Definition</b> gaussian_splat_node_3d.cpp:362</div></div>
+<div class="ttc" id="aclassGaussianSplatNode3D_html_a324efef8204dc33e146c3c457ed614b2a103a64cee03f112351adf5e973a43e33"><div class="ttname"><a href="#a324efef8204dc33e146c3c457ed614b2a103a64cee03f112351adf5e973a43e33">GaussianSplatNode3D::QUALITY_BALANCED</a></div><div class="ttdeci">@ QUALITY_BALANCED</div><div class="ttdef"><b>Definition</b> gaussian_splat_node_3d.h:99</div></div>
+<div class="ttc" id="aclassGaussianSplatNode3D_html_ac4c63f6f9297817d0131e6be600ea910"><div class="ttname"><a href="#ac4c63f6f9297817d0131e6be600ea910">GaussianSplatNode3D::GaussianSplatNode3D</a></div><div class="ttdeci">GaussianSplatNode3D()</div><div class="ttdef"><b>Definition</b> gaussian_splat_node_3d.cpp:394</div></div>
 </div><!-- fragment --><dl class="section user"><dt>Note: Use <span class="tt">splat_asset</span> (imported or raw PLY/SPZ resource) or</dt><dd><span class="tt"><a class="el" href="#acc3d654ab0aae9335bf66dd9c17d20c0" title="Sets splat data directly from arrays (procedural generation).">set_splat_data()</a></span> (procedural) instead. This node and <a class="el" href="classGaussianSplatWorld3D.html">GaussianSplatWorld3D</a> are the two canonical public scene surfaces for <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> splatting content. </dd></dl>
 <dl class="section user"><dt>Note: This node participates in the shared scene renderer registry and does not</dt><dd>own a dedicated <a class="el" href="classGaussianSplatRenderer.html" title="GPU rendering backend for Gaussian Splatting.">GaussianSplatRenderer</a> instance. It always registers as a resident instance submission; the project-wide streaming/route_policy applies to <a class="el" href="classGaussianSplatWorld3D.html">GaussianSplatWorld3D</a> only. </dd></dl>
 </div><a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Member Enumeration Documentation</h2>
@@ -707,6 +714,60 @@ Basic Usage</h2>
   </td>
   <td class="mlabels-right">
 <span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a7805e910208eaafd1ab65eafad766a0d" name="a7805e910208eaafd1ab65eafad766a0d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7805e910208eaafd1ab65eafad766a0d">&#9670;&#160;</a></span>_property_can_revert()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatNode3D::_property_can_revert </td>
+          <td>(</td>
+          <td class="paramtype">const StringName &amp;</td>          <td class="paramname"><span class="paramname"><em>p_name</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel protected">protected</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a3913fe04648d187b7720d1ff8aadf695" name="a3913fe04648d187b7720d1ff8aadf695"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3913fe04648d187b7720d1ff8aadf695">&#9670;&#160;</a></span>_property_get_revert()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatNode3D::_property_get_revert </td>
+          <td>(</td>
+          <td class="paramtype">const StringName &amp;</td>          <td class="paramname"><span class="paramname"><em>p_name</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">Variant &amp;</td>          <td class="paramname"><span class="paramname"><em>r_property</em></span>&#160;) const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel protected">protected</span></span>  </td>
   </tr>
 </table>
 </div><div class="memdoc">
@@ -1245,6 +1306,23 @@ Basic Usage</h2>
 </div><div class="memdoc">
 
 <p>Returns the latest read-only effective configuration snapshot. </p>
+
+</div>
+</div>
+<a id="a813f06af1243330e0bb7893e83585fb8" name="a813f06af1243330e0bb7893e83585fb8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a813f06af1243330e0bb7893e83585fb8">&#9670;&#160;</a></span>get_emissive()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">Color GaussianSplatNode3D::get_emissive </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
 
 </div>
 </div>
@@ -1899,6 +1977,40 @@ Basic Usage</h2>
 </div><div class="memdoc">
 
 <p>Returns the temporal blend factor. </p>
+
+</div>
+</div>
+<a id="a51a5346af26d22706b91f1b89fda5459" name="a51a5346af26d22706b91f1b89fda5459"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a51a5346af26d22706b91f1b89fda5459">&#9670;&#160;</a></span>get_tint_color()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">Color GaussianSplatNode3D::get_tint_color </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a9728cd0771655cc1c2c5826c0fb1ba15" name="a9728cd0771655cc1c2c5826c0fb1ba15"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9728cd0771655cc1c2c5826c0fb1ba15">&#9670;&#160;</a></span>get_tint_strength()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">float GaussianSplatNode3D::get_tint_strength </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
 
 </div>
 </div>
@@ -3619,6 +3731,40 @@ Basic Usage</h2>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">float</td>          <td class="paramname"><span class="paramname"><em>p_strength</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ae7b8401b9c756f976271e78831975a56" name="ae7b8401b9c756f976271e78831975a56"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae7b8401b9c756f976271e78831975a56">&#9670;&#160;</a></span>set_tint_color()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatNode3D::set_tint_color </td>
+          <td>(</td>
+          <td class="paramtype">const Color &amp;</td>          <td class="paramname"><span class="paramname"><em>p_color</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ad59a70bc5799122c264b5e16ae382a5d" name="ad59a70bc5799122c264b5e16ae382a5d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad59a70bc5799122c264b5e16ae382a5d">&#9670;&#160;</a></span>set_tint_strength()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatNode3D::set_tint_strength </td>
+          <td>(</td>
+          <td class="paramtype">float</td>          <td class="paramname"><span class="paramname"><em>p_strength</em></span></td><td>)</td>
+          <td></td>
         </tr>
       </table>
 </div><div class="memdoc">
