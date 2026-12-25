@@ -188,7 +188,6 @@
     "modules/gaussian_splatting/tests/test_node_surface_cleanup.h": [
       "node|!= nullptr|91fbf116d5",
       "node|!= nullptr|b0e9cd5fcc",
-      "ps|!= nullptr|978e6669f0",
       "ps|!= nullptr|f685146fd4"
     ],
     "modules/gaussian_splatting/tests/test_output_compositor_composite_hazard.h": [

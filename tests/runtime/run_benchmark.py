@@ -253,7 +253,7 @@ LANES: list[LaneDefinition] = [
     LaneDefinition(
         lane_id="deck_static_baseline",
         scene="res://scenes/deck_static_baseline.tscn",
-        description="Deck 800p resident-path baseline (route_policy=0)",
+        description="Deck 800p resident-path baseline",
         durations={"steam-deck": 15.0},
         weights={"steam-deck": 15.0},
     ),

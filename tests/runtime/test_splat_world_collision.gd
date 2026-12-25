@@ -713,26 +713,25 @@ static func _is_complete_bake(directory: String) -> bool:
 	return true
 
 
-# With the HLOD route switched off, GaussianSplatWorld3D loads a paged world into memory. The collision still belongs to it.
+# For a transform that the HLOD route cannot place, GaussianSplatWorld3D loads a paged world into memory. The collision still belongs
+# to it when the node stands straight again.
 func _test_world_in_memory() -> void:
-	const SETTING := "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled"
-	var before: Variant = ProjectSettings.get_setting(SETTING, true)
 	var world: GaussianSplatWorld = ResourceLoader.load(_paths[1], "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
 	var result := GaussianSplatCollisionBaker.bake_world(world, _new_directory("memory"), GaussianSplatCollisionSettings.new())
 	_check(result.error == OK, "The bake failed", {"message": result.error_message})
-	ProjectSettings.set_setting(SETTING, false)
 	var splats := GaussianSplatWorld3D.new()
 	splats.world = world
-	splats.transform = PLACEMENT
+	splats.transform = PLACEMENT.scaled_local(Vector3(1.0, 1.5, 1.0))
 	root.add_child(splats)
 	for tick in 5:
 		await physics_frame
+	splats.transform = PLACEMENT
+	await physics_frame
 	_check(not world.has_hlod_paged_source(), "The world was not loaded into memory, so nothing is tested")
 	var node := GaussianSplatCollision3D.new() # Added late: it never saw the paged world.
 	node.collision_world = result.collision_world
 	splats.add_child(node)
 	_check(await _wait_for_region(node, PLACEMENT * AABB(Vector3(0.0, -1.0, -2.0), Vector3(4.0, 2.0, 4.0))) == OK, "The collision was refused for a world in memory")
-	ProjectSettings.set_setting(SETTING, before)
 	splats.queue_free()
 	await physics_frame
 	_completed.append("memory")

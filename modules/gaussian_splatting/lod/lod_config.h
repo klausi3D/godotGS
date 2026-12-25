@@ -27,7 +27,6 @@
 
 // Project settings paths for LOD configuration
 #define LOD_CONFIG_SECTION "rendering/gaussian_splatting/lod/"
-#define LOD_CONFIG_HLOD_RUNTIME_ENABLED_PATH LOD_CONFIG_SECTION "hlod_runtime_cut_enabled"
 #define LOD_CONFIG_HLOD_TAU_PATH LOD_CONFIG_SECTION "hlod_tau_px"
 #define LOD_CONFIG_HLOD_CROSSFADE_PATH LOD_CONFIG_SECTION "hlod_crossfade_enabled"
 #define LOD_CONFIG_HLOD_PAGED_MATERIALIZE_RAM_BUDGET_PATH LOD_CONFIG_SECTION "hlod_paged_materialize_ram_budget_mb"

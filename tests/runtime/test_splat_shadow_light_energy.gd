@@ -405,7 +405,6 @@ func _run() -> void:
 	get_root().size = VIEW
 	get_root().use_taa = false
 	get_root().msaa_3d = Viewport.MSAA_DISABLED
-	ProjectSettings.set_setting("rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", true)
 	ProjectSettings.set_setting("rendering/gaussian_splatting/animation/wind_enabled", false)
 	ProjectSettings.emit_signal("settings_changed")
 	_build_scene()

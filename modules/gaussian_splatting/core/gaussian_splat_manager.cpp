@@ -1017,11 +1017,6 @@ void GaussianSplatManager::initialize_module() {
 	GLOBAL_DEF("rendering/gaussian_splatting/composite/per_splat_depth_clip", true);
     // Scene composite depth policy: 0=strict (skip frame if depth contract is missing), 1=relaxed (allow no-depth blend fallback).
     GLOBAL_DEF("rendering/gaussian_splatting/composite/scene_depth_policy", 0);
-    // Streaming route policy: 0=resident (no streaming overhead), 1=streaming (current default).
-    // Scope: GaussianSplatWorld3D submissions only. GaussianSplatNode3D direct
-    // instances always register as resident regardless of this setting. A world
-    // that takes the automatic HLOD route (lod/hlod_auto_route.h) is resident too.
-    GLOBAL_DEF("rendering/gaussian_splatting/streaming/route_policy", 1);
     // When true, GaussianSplatWorld3D rejects (ERR_PRINT + no submission) any
     // non-identity global transform instead of warning once and continuing.
     // World assets are authored in world space; this gate makes the authoring
@@ -1176,9 +1171,6 @@ void GaussianSplatManager::initialize_module() {
 	GLOBAL_DEF("rendering/gaussian_splatting/quality/tier_apply_streaming_budgets", true);
 	// NOTE: Render-quality seeding (SH bands, LOD distances, quantization) is
 	// handled by sentinel-based logic in each config's load_from_project_settings().
-	// route_policy is intentionally NOT auto-seeded: its code default (1=streaming)
-	// is a valid deliberate choice, so projects wanting resident should pin
-	// route_policy=0 in project.godot (the Deck benchmark project already does this).
 
     // Pipeline feature + GPU sorting settings now register in their owning config managers.
 
