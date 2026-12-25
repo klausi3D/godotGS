@@ -42,11 +42,6 @@
       "check": "wall_close",
       "issue": "#1554",
       "seen": "From 0.3 m, 11 % of what is behind the plaster shines through."
-    },
-    {
-      "check": "level_memory",
-      "issue": "#1858",
-      "seen": "About 13 MiB of video memory stay behind for every return trip."
     }
   ]
 }
