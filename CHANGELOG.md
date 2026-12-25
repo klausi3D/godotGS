@@ -99,8 +99,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
     Bake once, in the editor, and save the scene: the file must not exist yet, and `res://` cannot be written in an exported game.
     Rotation, translation and one positive scale for all three axes need nothing of this and may change every frame.
-  - `hlod_reason` is `hlod_world_transform_unsupported` for every world, also a paged one (`hlod_paged_non_rigid_world_transform`
-    is gone).
+  - `hlod_reason` is `hlod_world_transform_unsupported`, now for a paged world too; `hlod_paged_non_rigid_world_transform` is gone. A
+    world that is not on the HLOD route for another reason keeps that reason: one in an old file, one whose import failed, or one
+    that left the route (`hlod_auto_route_demoted:<cause>`).
+  - A ray query (`GaussianSplatSceneDirector.intersect_ray()`) ignores such a world and does not report `partial` for it.
 - **Two project settings are removed**: `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` and
   `rendering/gaussian_splatting/streaming/route_policy`. They chose between two routes, and there is one. A project that still sets
   one gets a warning at startup. With the first one set to `false`, a world was drawn from memory; now it takes the HLOD route.

@@ -2,6 +2,7 @@ extern "C" int test_hlod_auto_route_cpp_force_link() { return 0; }
 #include "test_macros.h"
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_asset.h"
+#include "../core/gaussian_splat_ray_query.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_world.h"
 #include "../core/gaussian_splat_hlod_bake.h"
@@ -1715,11 +1716,25 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensa
 		SceneTree::get_singleton()->flush_transform_notifications(); // As the next frame does.
 		scene.flush();
 	};
+	// A ray through the wall: true if the world leaves the answer open.
+	auto open = [&]() {
+		Ref<GaussianSplatRayQueryParameters3D> ray;
+		ray.instantiate();
+		ray->set_from(Vector3(0.125f, 0.125f, 2.0f));
+		ray->set_to(Vector3(0.125f, 0.125f, -10.0f));
+		Ref<GaussianSplatRayQueryResult3D> result;
+		result.instantiate();
+		scene.director->intersect_ray(scene.root->get_world_3d(), ray, result);
+		return result->is_partial();
+	};
 	// So does a stretch the route cannot place, there and back; applied while stretched, the world is decided anew. While
 	// stretched it is not drawn: no row of its own, and the scan beside it stays.
 	scene.node->apply_world();
 	scale(Vector3(1, 2, 1));
 	expect("merged world, stretched", false, true, false);
+	CHECK_FALSE_MESSAGE(open(), "a script that waits for the complete answer of a ray would wait for ever for a world that is not drawn");
+	scene.node->set_scale(Vector3(1, 1, 1));
+	CHECK_MESSAGE(open(), "the world comes back with the next frame");
 	scale(Vector3(1, 1, 1));
 	expect("merged world, placed again", true, true);
 	scale(Vector3(1, 2, 1));
