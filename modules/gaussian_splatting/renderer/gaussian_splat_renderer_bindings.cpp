@@ -883,6 +883,8 @@ void GaussianSplatRenderer::_bind_methods() {
     ClassDB::bind_method(D_METHOD("test_set_hlod_publication_failure", "failure", "one_shot"), &GaussianSplatRenderer::test_set_hlod_publication_failure, DEFVAL(false));
     ClassDB::bind_method(D_METHOD("test_get_hlod_publication_failure_hits"), &GaussianSplatRenderer::test_get_hlod_publication_failure_hits);
     ClassDB::bind_method(D_METHOD("test_set_hlod_route_limit_override", "bytes"), &GaussianSplatRenderer::test_set_hlod_route_limit_override);
+    ClassDB::bind_method(D_METHOD("test_set_hlod_own_view_grids", "enabled"), &GaussianSplatRenderer::test_set_hlod_own_view_grids);
+    ClassDB::bind_method(D_METHOD("test_get_hlod_view_grid"), &GaussianSplatRenderer::test_get_hlod_view_grid);
     ClassDB::bind_method(D_METHOD("test_set_hlod_foreign_device_bytes", "bytes"), &GaussianSplatRenderer::test_set_hlod_foreign_device_bytes);
     ClassDB::bind_method(D_METHOD("test_reset_hlod_route_peak"), &GaussianSplatRenderer::test_reset_hlod_route_peak);
     ClassDB::bind_method(D_METHOD("test_get_hlod_budget_classes"), &GaussianSplatRenderer::test_get_hlod_budget_classes);

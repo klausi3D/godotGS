@@ -1238,9 +1238,8 @@ no owner decision.
     budget first, and the view stays lit. Where it finds no room, the pool gives way first. **Known gap (#1870):** where that is
     not enough either, the larger grid goes before the smaller one is there, and two frames are dark (measured: 2560 x 1440, then
     1280 x 720, budget 380 to 360 MiB within ten seconds). Several views or a shadow-casting splat light can add a few.
-  - The price, measured at 80 % of 3840 x 2160 with 994,778 splats: 249 MiB more than a view that never was larger. The grid's
-    textures and the compositor's copy are 87 MiB of it and go back with the grid. The other 162 MiB are tile buffers that had grown
-    at the larger size; they stay, as buffers of this kind do (#1727).
+  - The price, measured at 80 % of 3840 x 2160 with 994,778 splats: 87 MiB for the grid's textures and the compositor's copy, until
+    the grid goes. Another 162 MiB of tile buffers that grew at the larger size stay, with or without this rule (#1727).
   - **Unchanged:** a view that grows beyond the grid it has takes the way of 13.5, with the coarsest pool for a moment. A change of
     size alone does not admit a refused world again.
   - **Known gap (#1866):** two views of different size with a shadow light keep the small pool the larger one's opening left.

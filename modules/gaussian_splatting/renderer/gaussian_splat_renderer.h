@@ -2464,6 +2464,8 @@ public:
     // payload does not pack (rows_refusal).
     void test_set_hlod_publication_failure(int p_failure, bool p_one_shot = false);
     void test_set_hlod_route_limit_override(int64_t p_bytes);
+    void test_set_hlod_own_view_grids(bool p_enabled); // ResourceState::hlod_test_own_view_grids.
+    Vector2i test_get_hlod_view_grid() const; // The size of the grid that is allocated now.
     void test_fill_instance_sort_cache(); // As after a sorted frame, with sort/static_cache_enabled.
     bool test_has_instance_sort_cache() const;
     // PR-11a-3c3 (plan section 3): adds `p_bytes` to the device-wide measurement only (0 = off): foreign bytes the route does

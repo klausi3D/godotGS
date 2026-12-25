@@ -4221,9 +4221,13 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
         };
         const auto &cut = state.hlod_cut_telemetry;
         const bool lacks_pages = state.hlod_streaming && cut.valid && cut.page_report.page_refused_groups != 0;
-        const auto extent = gs_hlod_budget::view_extent(requested, held, gs_hlod_budget::gives_grid_back(filled_lately, unfilled_usec,
+        bool give_back = gs_hlod_budget::gives_grid_back(filled_lately, unfilled_usec,
                 !filled_lately && unfilled_usec > gs_hlod_budget::GRID_KEEP_USEC && (lacks_pages || fits_beside()),
-                !filled_lately && hlod_grid_in_the_way(requested)));
+                !filled_lately && hlod_grid_in_the_way(requested));
+#ifdef TESTS_ENABLED
+        give_back = give_back || state.hlod_test_own_view_grids.load(std::memory_order_acquire);
+#endif
+        const auto extent = gs_hlod_budget::view_extent(requested, held, give_back);
         if (server_frame.is_set() && server_frame != state.hlod_requested_view_server_frame) {
             // With the last light disabled, prepare_hlod_light_views no longer
             // runs. Retire only bindings idle across the full grace period.
@@ -7979,6 +7983,14 @@ void GaussianSplatRenderer::test_set_hlod_object_admission_limit_override(int64_
 
 void GaussianSplatRenderer::test_set_hlod_route_limit_override(int64_t p_bytes) {
     get_resource_state().hlod_test_route_limit_override.store(p_bytes > 0 ? uint64_t(p_bytes) : 0u, std::memory_order_release);
+}
+
+void GaussianSplatRenderer::test_set_hlod_own_view_grids(bool p_enabled) {
+    get_resource_state().hlod_test_own_view_grids.store(p_enabled, std::memory_order_release);
+}
+
+Vector2i GaussianSplatRenderer::test_get_hlod_view_grid() const {
+    return tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_provisioned_viewport() : Vector2i();
 }
 
 void GaussianSplatRenderer::test_set_hlod_foreign_device_bytes(int64_t p_bytes) {

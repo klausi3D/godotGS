@@ -823,6 +823,7 @@ struct ResourceState {
     uint64_t hlod_test_stale_bundle_bind_refusals = 0;
     // Lowers the HLOD route's device-ledger limit (0 = off) so a runtime scenario can force a memory refusal. Never raises it.
     std::atomic<uint64_t> hlod_test_route_limit_override{ 0 };
+    std::atomic<bool> hlod_test_own_view_grids{ false }; // Every view gets a grid of its own size at once: none is kept for a smaller one (#1844).
     // Owner decision 16: replaces the objects-only margin (5 % of G) when not UINT64_MAX, so a test can price objects over it.
     uint64_t hlod_test_objects_only_margin_override = UINT64_MAX;
     // Review K-M4 (N-c3-5): the route limit each pricing caller last priced with (0 = not yet): publication, in-place region
