@@ -1183,6 +1183,7 @@ def main(argv: Sequence[str]) -> int:
                 summary["problems"].append(f"{tier}: {integrity['reason']}")
             if args.arm == "hlod":
                 ws["flythrough"] = summarise_path(trace, run, path, gt, args.passes, None)
+                ws["flythrough"]["first_visible_ms"] = ps.first_visible(trace, res.get("start_usec"))
                 route_status = ws["hlod"]["route_evidence"]["status"]
                 ws["hlod"] = hlod_summary(res, trace, run)
                 if route_status != ps.OK:
@@ -1193,6 +1194,7 @@ def main(argv: Sequence[str]) -> int:
                     p["hlod_coverage"] = ps.hlod_coverage(
                         trace, ps.rows_where(trace, phase=0, pass_index=p["pass_index"], state=ps.STATE_MOVING),
                         ps.measured_rows(trace, p["pass_index"]))
+                    p["no_progress_frames"] = ps.no_progress(trace, ps.measured_rows(trace, p["pass_index"]))
                     p["hlod_turnover"] = ps.hlod_turnover(trace, ps.measured_rows(trace, p["pass_index"]))
                     for cp in p["checkpoints"]:
                         if cp.get("settled") is not True:

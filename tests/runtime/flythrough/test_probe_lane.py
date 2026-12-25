@@ -716,7 +716,7 @@ class CapturedTrace(unittest.TestCase):
         no_numbers(compared)
         table = compare.render_markdown({"metrics": {"hlod": metrics}})
         gpu_line = next(line for line in table.splitlines() if line.startswith("| performance / frame_coherent_gpu |"))
-        table_cull = json.loads(gpu_line.split("|")[3].strip())["passes"]["cull"]
+        table_cull = json.loads(gpu_line.split("|")[2].strip())["passes"]["cull"]
         self.assertEqual(table_cull, cull)
         no_numbers(table_cull)
         verdict = _load("flythrough_verdict")

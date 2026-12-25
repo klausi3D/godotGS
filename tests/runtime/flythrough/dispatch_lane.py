@@ -1147,7 +1147,7 @@ def controls(
                 rep = fc.run_hlod_controls(
                     [sys.executable, str(entry), "--godot-binary", str(godot_binary), "--arm", "hlod", "--no-sweep",
                      "--world", f"A={mapping['worlds']['A']}", "--world-manifest", f"A={mapping['source_manifests']['A']}"],
-                    out / "controls", base, runner=runner, only=only)
+                    Path(mapping["worlds"]["A"]), out / "controls", base, runner=runner, only=only)
         else:
             dirs, cache_root = _cached_worlds(fc.CONTROL_WORLD, cache_worlds)
             with lock(cache_root, False):  # type: ignore[operator]
@@ -2155,7 +2155,7 @@ def prepare_auto_tree_t0(
 ) -> dict:
     """D2's synthetic T0 producer, retained for its caller's bounded lifetime.
 
-    This deliberately knows nothing about GS_TESTDATA. The paired diagnostic
+    This deliberately knows nothing about GS_TESTDATA. The T0 diagnostic
     calls the very same generation/build/verification path as auto-tree-t0.
     """
     source = scratch / "plain"

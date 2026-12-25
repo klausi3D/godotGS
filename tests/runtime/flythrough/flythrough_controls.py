@@ -36,9 +36,9 @@ defines it; `run_probe.py` reads it. Controls whose gate or forcing prerequisite
 has not landed are listed in `ABSENT` with the package that brings them; they
 are never faked (ADR 8.1: a gate without its prerequisite is absent).
 
-**HLOD arm** (`HLOD_CONTROLS`, decision N10): three controls on the admitted Tier A tree, after the cold
+**HLOD arm** (`HLOD_CONTROLS`, decision N10): five controls on the admitted Tier A tree, after the cold
 probe, one repetition each. They force what the weekly run has to notice: the route draws nothing, detail
-stays missing, nothing is evicted. T0 is not used, because no HLOD tree of it is admitted in this lane.
+stays missing, nothing is evicted, a setting changes during the run, the tree was not cold. T0 is not used, because no HLOD tree of it is admitted in this lane.
 
 Pure except `run_controls()` and `run_hlod_controls()`, which runs the probe per control through an
 injectable runner. Standard library only.
@@ -119,11 +119,21 @@ HLOD_CONTROLS: Dict[str, Dict[str, Any]] = {
         "node": {"hlod_tau_px": 1000000.0},
         "expected": ("V9h-evictions", fv.INVALID, "not_streaming"),
     },
+    "H-settings": {
+        "how": "node pool set to 1024 MB while C3 holds: the settings of the run change between two measured frames",
+        "inject": {"pass_index": 0, "checkpoint": "C3", "hold_s": 2.0, "project_settings": {POOL_KEY: 1024}},
+        "expected": ("V7h-settings", fv.INVALID, "settings_drifted"),
+    },
+    "H-warm": {
+        "how": "the tree is read through the page cache right before the probe and not dropped",
+        "warm_cache": True,
+        "expected": ("V10h-cold", fv.INVALID, fv.CACHE_WARM),
+    },
 }
 #: Measured on the RTX 3080: 242 to 326 s per control. The probe ends its Godot process first; a control that is only
-#: killed from outside would leave Godot on the GPU. All three stay inside the workflow step's 60 minutes.
-HLOD_GODOT_TIMEOUT_S = 900
-HLOD_CONTROL_TIMEOUT_S = 1080
+#: killed from outside would leave Godot on the GPU. All five stay inside the workflow step's 60 minutes.
+HLOD_GODOT_TIMEOUT_S = 420
+HLOD_CONTROL_TIMEOUT_S = 540
 #: V10h is judged on the cold main probe only; the controls run on a warm tree.
 HLOD_EXEMPT = (*EXEMPT_FROM_EVALUABLE, "V10h-cold")
 
@@ -230,16 +240,21 @@ def definition(control_id: str) -> Dict[str, Any]:
     return CONTROLS.get(control_id) or HLOD_CONTROLS[control_id]
 
 
-def forcing_problem(control_id: str, summary: dict, thresholds: dict) -> Optional[str]:
+def forcing_problem(control_id: str, summary: dict, thresholds: dict, cache: Optional[dict] = None) -> Optional[str]:
     """Why the values that the run itself measured do not show the forcing, or None. A control that ends as
     expected without it would prove nothing about the gate."""
     spec = HLOD_CONTROLS[control_id]
 
     try:
+        if "warm_cache" in spec:
+            # The gate also says cache_warm for a flight that read nothing. Only pages that were measured in the cache prove
+            # the forcing: a mincore that reports none would otherwise pass on the warm tree it failed to see.
+            resident, limit = cache["residency"]["resident_fraction"], thresholds["validity"]["V10h-cold"]["tiers"][THRESHOLDS_TIER]
+            return None if resident > limit else f"{resident:.2%} of the tree's pages were resident after reading it, a warm tree has over {limit:.0%}"
         world = summary["worlds"][THRESHOLDS_TIER]
         driver = world["driver"]
         if "inject" in spec:
-            want = {k: spec["inject"][k] for k in ("checkpoint", "pass_index")}
+            want = {k: spec["inject"][k] for k in ("checkpoint", "pass_index", "project_settings")}
             done = {k: (driver.get("injected") or {}).get(k) for k in want}
             return None if done == want else f"injected {done}, wanted {want}"
         if "node" in spec:
@@ -387,8 +402,10 @@ def run_controls(
     return rep
 
 
-def run_hlod_controls(probe_cmd: Sequence[str], out: Path, base_inputs: dict, runner: Runner = subprocess.run,
-                      only: Optional[Sequence[str]] = None, thresholds: Any = None) -> Dict[str, Any]:
+def run_hlod_controls(probe_cmd: Sequence[str], tree: Path, out: Path, base_inputs: dict, runner: Runner = subprocess.run,
+                      only: Optional[Sequence[str]] = None, thresholds: Any = None,
+                      residency_probe: Optional[Callable[[Path], Tuple[int, int]]] = None,
+                      warm: Callable[[Sequence[Path]], int] = wc.warm_page_cache) -> Dict[str, Any]:
     """Every HLOD control on the admitted tree; `probe_cmd` is the main probe's command without `--out`."""
     thresholds = fv.load_thresholds() if thresholds is None else thresholds
     records = []
@@ -398,6 +415,17 @@ def run_hlod_controls(probe_cmd: Sequence[str], out: Path, base_inputs: dict, ru
         cmd = [*probe_cmd, "--passes", str(CONTROL_PASSES), "--control", cid, "--out", str(probe_out),
                "--timeout-s", str(HLOD_GODOT_TIMEOUT_S)]
         rc, harness = None, None
+        inputs = dict(base_inputs)
+        cache = None
+        if HLOD_CONTROLS[cid].get("warm_cache"):
+            # Judged on its own record, never on the main probe's. Without a measurement V10h is missing: INVALID.
+            try:
+                files = wc.world_files(tree)
+                warm(files)
+                cache = {"residency": wc.residency(files, residency_probe), "host_cache": _host_cache(base_inputs)}
+            except (OSError, wc.CacheError) as exc:
+                harness = f"harness failure: residency unmeasured: {type(exc).__name__}: {exc}"
+            inputs["cold_cache"] = cache
         try:
             with (out / cid / "probe.log").open("w", encoding="utf-8") as log:
                 rc = runner(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=HLOD_CONTROL_TIMEOUT_S, check=False).returncode
@@ -410,11 +438,13 @@ def run_hlod_controls(probe_cmd: Sequence[str], out: Path, base_inputs: dict, ru
             harness = f"harness failure: {summary_error}"
         if harness is None and ((summary.get("control") or {}).get("id") != cid or summary.get("arm") != "hlod"):
             harness = "harness failure: the summary does not belong to this control"
-        result = fv.evaluate(thresholds, THRESHOLDS_TIER, "hlod", dict(base_inputs, summary=summary, summary_error=summary_error))
+        if cache is not None:
+            cache["cold_read_bytes"], cache["read_source"] = wc.cold_pass_read_bytes(summary, [THRESHOLDS_TIER])
+        result = fv.evaluate(thresholds, THRESHOLDS_TIER, "hlod", dict(inputs, summary=summary, summary_error=summary_error))
         (out / cid / fv.GATE_VERDICT_FILE).write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         if harness is None and [r.get("status") for r in result["entries"] if r.get("id") == "G1"] != [fv.PASS]:
             harness = "harness failure: the Godot process did not end cleanly (G1)"
-        unforced = None if harness else forcing_problem(cid, summary, thresholds)
+        unforced = None if harness else forcing_problem(cid, summary, thresholds, cache)
         if unforced:
             harness = f"the forcing was not active: {unforced}"
         records.append(dict(judge(cid, result, harness), probe_exit_code=rc, forced=harness is None))

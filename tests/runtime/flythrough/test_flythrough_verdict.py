@@ -955,6 +955,44 @@ class HlodArm(unittest.TestCase):
             self.assertEqual(self.row(gid)["status"], status, gid)
             self.assertNotEqual(self.verdict()["verdict"], fv.PASS, gid)
 
+    def test_the_reported_values_never_touch_the_verdict(self) -> None:
+        """The captured run predates them; the values are constructed."""
+        def reported() -> dict:
+            return {r["id"]: r["status"] for r in self.verdict()["reported"]}
+        names = [name for name, _ in fv.HLOD_REPORTED]
+        self.assertEqual(reported(), dict.fromkeys(names, "MISSING"))
+        for first, stalled, p95, mean, status in ((3500.0, 6, 90.0, 45.0, fv.OK), (3500.1, 7, 95.1, 40.0, "EXCEEDED")):
+            self.a["flythrough"]["first_visible_ms"] = ps.metric(first, unit="ms")
+            for p in self.passes:
+                p["no_progress_frames"] = ps.metric(0)
+                p["moving_frame_breakdown"] = {"wall_frame": {"p95_frames": ps.metric(1.0), "mean": ps.metric(1.0)}}
+            self.passes[1]["moving_frame_breakdown"]["wall_frame"] = {"p95_frames": ps.metric(p95), "mean": ps.metric(mean)}
+            self.passes[1]["no_progress_frames"] = ps.metric(stalled)
+            self.assertEqual(reported(), dict.fromkeys(names, status))
+            self.assertEqual(self.verdict()["verdict"], fv.PASS)
+            self.assertIn(f"| `first_visible_ms` | {first} | <= 3500.0 | {status} |", fv.markdown(self.verdict()))
+        self.passes[0].pop("moving_frame_breakdown")
+        self.assertEqual(reported()["frame_p95_ms"], "MISSING")
+
+    def test_the_first_visible_frame_is_timed_from_before_the_load(self) -> None:
+        def trace(drawn) -> ps.Trace:
+            return ps.Trace(["t_usec", "hlod_active", "hlod_stream_drawn_nodes"], "qqq",
+                            [(3_000_000 + 500_000 * i, active, n) for i, (active, n) in enumerate(drawn)], 0)
+        seen = trace(((1, 0), (0, 4), (1, 3), (1, 5)))
+        self.assertEqual(ps.first_visible(seen, 1_000_000)["value"], 3000.0)
+        for record in (ps.first_visible(trace(((1, 0), (0, 4))), 1_000_000), ps.first_visible(seen, None),
+                       ps.first_visible(ps.Trace(["t_usec"], "q", [(1,)], 0), 0)):
+            self.assertNotEqual(record["status"], ps.OK)
+
+    def test_waiting_without_progress_counts_from_half_a_second(self) -> None:
+        def frames(stalls, step=100_000) -> dict:
+            trace = ps.Trace(["t_usec", "hlod_stream_stall_frames"], "qq", [(i * step, n) for i, n in enumerate(stalls)], 0)
+            return ps.no_progress(trace, range(len(stalls)))
+        self.assertEqual(frames([0, 1, 2, 3, 4, 5, 0, 1])["value"], 0)  # 0.4 s, then progress.
+        self.assertEqual(frames([0, 1, 2, 3, 4, 5, 6, 7, 0, 1])["value"], 2)
+        for record in (frames([0, -1]), ps.no_progress(ps.Trace(["t_usec"], "q", [(1,)], 0), [0])):
+            self.assertNotEqual(record["status"], ps.OK)
+
     def test_an_absent_signal_is_invalid_never_a_pass(self) -> None:
         cases = {
             "V0h-route": lambda: self.a["hlod"].pop("route_evidence"),

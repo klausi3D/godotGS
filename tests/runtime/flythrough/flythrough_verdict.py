@@ -937,6 +937,37 @@ def hlod_view(entry: dict, limit: Any, ctx: Ctx) -> Result:
     return PASS, observed, detail
 
 
+#: Compared and reported, never counted in a verdict: what the weekly corridor lane compared (first visible frame, waiting
+#: without progress, frame time), with its limits. That lane drove the chunk route. A blocking limit needs measured values first.
+HLOD_REPORTED = (
+    ("first_visible_ms", 3500.0),
+    ("no_progress_frames", 6.0),
+    ("frame_p95_ms", 95.0),
+    ("frame_p95_to_avg_ratio", 2.25),
+)
+
+
+def hlod_reported(ctx: Ctx) -> List[dict]:
+    """One row per value: OK, EXCEEDED or MISSING. The worst repetition counts; one without its value is MISSING."""
+    def wall(key: str) -> List[float]:
+        return [_metric(_get(p, f"moving_frame_breakdown.wall_frame.{key}"), key) for p in ctx.passes()]
+
+    read: Dict[str, Callable[[], float]] = {
+        "first_visible_ms": lambda: _metric(_get(ctx.world(), "flythrough.first_visible_ms"), "first_visible_ms"),
+        "no_progress_frames": lambda: max(_metric(p.get("no_progress_frames"), "no_progress_frames") for p in ctx.passes()),
+        "frame_p95_ms": lambda: max(wall("p95_frames")),
+        "frame_p95_to_avg_ratio": lambda: max(p95 / avg for p95, avg in zip(wall("p95_frames"), wall("mean"))),
+    }
+    rows = []
+    for name, limit in HLOD_REPORTED:
+        try:
+            value = read[name]()
+            rows.append({"id": name, "observed": value, "limit": limit, "status": OK if value <= limit else "EXCEEDED"})
+        except (Missing, ZeroDivisionError) as exc:
+            rows.append({"id": name, "observed": None, "limit": limit, "status": "MISSING", "reason": str(exc)})
+    return rows
+
+
 #: Entry -> evaluator on the HLOD arm. Entries of arm `both` read the counterpart signal at the same value.
 HLOD_EVALUATORS: Dict[str, Evaluator] = {
     "V1": v1_contention, "V2": hlod_v2_digests, "V3": hlod_v3_vram_ratio, "V5": v5_path_coverage, "V8": v8_binary,
@@ -1099,7 +1130,7 @@ def evaluate(thresholds: Any, tier: str, arm: str, inputs: dict) -> dict:
         by_id = {r["id"]: r["status"] for r in rows}
         controls = ctx.step_status("controls") or NOT_RUN
         out.update(render_status=inputs["summary"].get("status", NOT_RUN), diagnostics=hlod.get("diagnostics", {}),
-                   checkpoint_draws=hlod.get("checkpoints", []),
+                   checkpoint_draws=hlod.get("checkpoints", []), reported=hlod_reported(ctx),
                    availability={"route_proof": by_id.get("V0h-route", NOT_RUN), "checkpoint_settle": by_id.get("M1h-settle", NOT_RUN),
                                  "controls": PASS if controls == OK else controls})
     return out
@@ -1162,6 +1193,8 @@ def markdown(result: dict) -> str:
             f"{observed} | {r.get('op', '')} {r.get('limit', '')} | {str(r.get('reason', '')).replace('|', '/')} |"
         )
     if result.get("arm") == "hlod":
+        lines += ["", "Reported only, never part of the verdict:", "", "| Value | Observed | Limit | Status |", "| --- | --- | --- | --- |"]
+        lines += [f"| `{r['id']}` | {r['observed']} | <= {r['limit']} | {r['status']} |" for r in result.get("reported", [])]
         lines += ["", "Diagnostics:", "", json.dumps(result.get("diagnostics", {}), sort_keys=True),
                   "", "Checkpoint drawn splats/nodes (offline comparison):", "",
                   json.dumps(result.get("checkpoint_draws", []), sort_keys=True)]

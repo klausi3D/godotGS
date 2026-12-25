@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 from typing import Any, Optional, Tuple
 
@@ -532,15 +533,22 @@ class Wiring(unittest.TestCase):
 
 
 def _hlod_run(control: Optional[str]) -> dict:
-    """What the control's own probe wrote in run 51450846529, or the main flight's summary for None."""
-    if control is None:
-        return copy.deepcopy(_hlod_inputs()["summary"])
+    """What the control's own probe wrote in run 51450846529, or the main flight's summary for None.
+
+    H-settings and H-warm are younger than that run: the main flight, with the one signal changed that the control forces."""
+    if control in (None, "H-settings", "H-warm"):
+        summary = copy.deepcopy(_hlod_inputs()["summary"])
+        if control == "H-settings":
+            world, spec = summary["worlds"]["A"], fc.HLOD_CONTROLS[control]["inject"]
+            world["driver"]["injected"] = {k: spec[k] for k in ("checkpoint", "pass_index", "project_settings")}
+            world["flythrough"]["passes"][0]["hlod_coverage"]["page_budget"].update(min=5957)
+        return summary
     with gzip.open(HERE / "fixtures" / f"b1_hlod_{control[2:]}" / "summary.json.gz", "rt", encoding="utf-8") as handle:
         return json.load(handle)
 
 
 class HlodControls(unittest.TestCase):
-    def run_all(self, summary_for, code: int = 0) -> dict:
+    def run_all(self, summary_for, code: int = 0, resident: int = 100, warmed: Optional[list] = None) -> dict:
         def runner(cmd, **_kw):
             cid = cmd[cmd.index("--control") + 1]
             summary = summary_for(cid)
@@ -549,13 +557,39 @@ class HlodControls(unittest.TestCase):
                 (Path(cmd[cmd.index("--out") + 1]) / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
             return subprocess.CompletedProcess(cmd, code)
         with tempfile.TemporaryDirectory() as tmp:
-            return fc.run_hlod_controls(["probe"], Path(tmp), _hlod_inputs(), runner=runner)
+            tree = Path(tmp) / "tree"
+            tree.mkdir()
+            (tree / "world.gsplatworld").write_bytes(b"x")
+            return fc.run_hlod_controls(["probe"], tree, Path(tmp) / "out", _hlod_inputs(), runner=runner,
+                                        residency_probe=lambda path: (resident, 100),
+                                        warm=lambda files: (warmed if warmed is not None else []).append([p.name for p in files]) or 1)
 
     def test_each_control_fires_its_tuple(self) -> None:
         rep = self.run_all(_hlod_run)
         self.assertEqual(rep["verdict"], "PASS", rep["reason"])
-        self.assertEqual([r["control"] for r in rep["controls"]], ["H-dark", "H-starve", "H-coarse"])
+        self.assertEqual([r["control"] for r in rep["controls"]], ["H-dark", "H-starve", "H-coarse", "H-settings", "H-warm"])
         self.assertTrue(all(r["forced"] is True for r in rep["controls"]))
+
+    def test_only_h_warm_reads_the_tree_and_a_cold_or_unmeasured_tree_makes_it_invalid(self) -> None:
+        warmed: list = []
+        self.assertEqual(self.run_all(_hlod_run, warmed=warmed)["verdict"], "PASS")
+        self.assertEqual(warmed, [["world.gsplatworld"]])
+        cold = {r["control"]: r for r in self.run_all(_hlod_run, resident=1)["controls"]}
+        self.assertEqual({c for c, r in cold.items() if r["status"] != "PASS"}, {"H-warm"})
+        # A broken measurement: no page resident although the tree was read, and a flight that then read nothing from the disk.
+        # The gate ends with the expected cache_warm; the control must not.
+        def nothing_read(cid: str) -> dict:
+            summary = _hlod_run(cid)
+            summary["worlds"]["A"]["cold_pass_io"] = {"cold_read_bytes": 0}
+            return summary
+        broken = {r["control"]: r for r in self.run_all(nothing_read, resident=0)["controls"]}["H-warm"]
+        self.assertEqual(broken["observed"], ["V10h-cold", fv.INVALID, fv.CACHE_WARM])
+        self.assertEqual((broken["status"], broken["forced"]), (fv.INVALID, False))
+        self.assertIn("the forcing was not active", broken["reason"])
+        with mock.patch.object(fc.wc, "residency", side_effect=fc.wc.CacheError("no mincore")):
+            blind = {r["control"]: r for r in self.run_all(_hlod_run)["controls"]}
+        self.assertEqual({c for c, r in blind.items() if r["status"] != "PASS"}, {"H-warm"})
+        self.assertIn("residency unmeasured", blind["H-warm"]["reason"])
 
     def test_the_starved_run_is_short_of_detail_at_every_stop(self) -> None:
         """A limit that ends the walk leaves a demand or a miss at one stop only (C2); the refused node names all eight."""
@@ -576,8 +610,11 @@ class HlodControls(unittest.TestCase):
                          lambda w: w["flythrough"]["passes"][0]["hlod_coverage"].pop("page_budget")),
             "H-coarse": (lambda w: w["driver"]["node_readback"].update(hlod_tau_px=0.0),
                          lambda w: w["driver"]["node_readback"].pop("hlod_tau_px")),
+            "H-settings": (lambda w: w["driver"].pop("injected"),
+                           lambda w: w["driver"]["injected"].update(project_settings={})),
         }
-        self.assertEqual(set(cases), set(fc.HLOD_CONTROLS))
+        # H-warm's forcing is the measured residency: the test above.
+        self.assertEqual({*cases, "H-warm"}, set(fc.HLOD_CONTROLS))
         for cid, mutations in cases.items():
             for index, mutate in enumerate(mutations):
                 def summary_for(control: str) -> dict:
@@ -597,27 +634,27 @@ class HlodControls(unittest.TestCase):
             seen.append((float(cmd[cmd.index("--timeout-s") + 1]), kw["timeout"]))
             return subprocess.CompletedProcess(cmd, 2)
         with tempfile.TemporaryDirectory() as tmp:
-            fc.run_hlod_controls(["probe"], Path(tmp), _hlod_inputs(), runner=runner)
+            fc.run_hlod_controls(["probe"], Path(tmp) / "tree", Path(tmp), _hlod_inputs(), runner=runner)
         text = (ROOT / ".github" / "workflows" / "beyond_vram_flythrough.yml").read_text(encoding="utf-8")
         step = text.split("- name: HLOD controls (after the cold probe)", 1)[1].split("- name:", 1)[0]
         minutes = int(step.split("timeout-minutes:", 1)[1].split()[0])
-        self.assertEqual(len(seen), 3)
+        self.assertEqual(len(seen), 5)
         self.assertTrue(all(inner + 120 <= outer for inner, outer in seen), seen)  # Room to end Godot and write the summary.
         self.assertLess(sum(outer for _, outer in seen), minutes * 60)
 
     def test_a_route_that_does_not_react_makes_every_control_invalid(self) -> None:
-        rep = self.run_all(lambda cid: _hlod_run(None))
-        self.assertEqual([r["status"] for r in rep["controls"]], [fv.INVALID] * 3)
+        rep = self.run_all(lambda cid: _hlod_run(None), resident=0)
+        self.assertEqual([r["status"] for r in rep["controls"]], [fv.INVALID] * 5)
 
     def test_a_crash_a_stub_or_a_foreign_summary_is_invalid(self) -> None:
         def crashed(cid: str) -> dict:
             summary = _hlod_run(cid)
             summary["worlds"]["A"]["process"]["exit_code"] = 1
             return summary
-        self.assertEqual([r["status"] for r in self.run_all(crashed, code=1)["controls"]], [fv.INVALID] * 3)
-        self.assertEqual([r["status"] for r in self.run_all(_hlod_run, code=3)["controls"]], [fv.INVALID] * 3)
+        self.assertEqual([r["status"] for r in self.run_all(crashed, code=1)["controls"]], [fv.INVALID] * 5)
+        self.assertEqual([r["status"] for r in self.run_all(_hlod_run, code=3)["controls"]], [fv.INVALID] * 5)
         self.assertEqual(self.run_all(_hlod_run, code=1)["verdict"], "PASS")  # A missed settle ends the probe with 1.
-        self.assertEqual([r["status"] for r in self.run_all(lambda cid: None, code=2)["controls"]], [fv.INVALID] * 3)
+        self.assertEqual([r["status"] for r in self.run_all(lambda cid: None, code=2)["controls"]], [fv.INVALID] * 5)
         rep = self.run_all(lambda cid: dict(_hlod_run(cid), arm="flat"))
         self.assertTrue(all("does not belong" in r["reason"] for r in rep["controls"]))
 
@@ -634,6 +671,8 @@ class HlodControls(unittest.TestCase):
         self.assertIs(plan["H-dark"]["inject"]["hide_world"], True)
         self.assertEqual(plan["H-starve"]["project_settings"][fc.POOL_KEY], 256)
         self.assertEqual(plan["H-coarse"]["node"]["hlod_tau_px"], 1000000.0)
+        self.assertEqual(plan["H-settings"]["inject"]["project_settings"], {fc.POOL_KEY: 1024})
+        self.assertNotIn(fc.POOL_KEY, plan["H-settings"]["project_settings"])
         self.assertNotIn("hlod_tau_px", rp.path_plan(Path("w"), path, 1, arm="hlod")["node"])
         self.assertIn('if bool(inj.get("hide_world", false)):', (HERE / "probe_world.gd").read_text(encoding="utf-8"))
 

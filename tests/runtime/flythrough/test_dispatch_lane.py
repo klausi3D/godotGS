@@ -2975,11 +2975,16 @@ class OpenWorldProof(_TempCase):
     @classmethod
     @functools.lru_cache(maxsize=None)
     def controls_report(cls) -> dict:
-        """The controls record that `run_hlod_controls` writes for the captured control flights."""
+        """The controls record that `run_hlod_controls` writes for the captured control flights.
+
+        H-settings and H-warm are younger than that run: see test_flythrough_controls._hlod_run."""
+        import test_flythrough_controls  # noqa: PLC0415
+
         def runner(cmd, **_kw):
             cid, out = cmd[cmd.index("--control") + 1], Path(cmd[cmd.index("--out") + 1])
-            with gzip.open(HERE / "fixtures" / f"b1_hlod_{cid[2:]}" / "summary.json.gz", "rb") as handle:
-                (out / "summary.json").write_bytes(handle.read())
+            summary = test_flythrough_controls._hlod_run(cid)  # noqa: SLF001
+            summary["control"] = {"id": cid}
+            (out / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
             return subprocess.CompletedProcess(cmd, 0)
         with gzip.open(cls.FIXTURE / "summary.json.gz", "rt", encoding="utf-8") as handle:
             inputs = {"summary": json.load(handle), "steps": {
@@ -2987,7 +2992,11 @@ class OpenWorldProof(_TempCase):
                 "build_info": json.loads((cls.FIXTURE / "build_info.json").read_text(encoding="utf-8"))}
         inputs["sha"] = inputs["build_info"]["provenance"]["commit"]
         with tempfile.TemporaryDirectory() as tmp:
-            return flythrough_controls.run_hlod_controls(["probe"], Path(tmp), inputs, runner=runner)
+            tree = Path(tmp) / "tree"
+            tree.mkdir()
+            (tree / "world.gsplatworld").write_bytes(b"x")
+            return flythrough_controls.run_hlod_controls(["probe"], tree, Path(tmp) / "out", inputs, runner=runner,
+                                                         residency_probe=lambda path: (100, 100))
 
     def build(self) -> dict:
         return open_world_proof.build(self.summary, self.build_info, self.steps, "A", self.lane, self.controls)

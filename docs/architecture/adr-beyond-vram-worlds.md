@@ -1268,6 +1268,8 @@ INVALID, and so does one whose own readings do not show that the forcing was act
 | H-dark | the world is hidden at C5 | `G16h FAIL incomplete_view` |
 | H-starve | node pool of 256 MB | `M1h INVALID detail_missing` |
 | H-coarse | an error limit no node reaches, so the coarsest level serves every view | `V9h INVALID not_streaming` |
+| H-settings | node pool changed while C3 holds | `V7h INVALID settings_drifted` |
+| H-warm | the tree is read through the page cache before the probe | `V10h INVALID cache_warm` |
 
 ---
 
