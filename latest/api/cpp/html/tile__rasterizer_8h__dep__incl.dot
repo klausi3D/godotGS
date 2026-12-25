@@ -134,14 +134,13 @@ digraph "tile_rasterizer.h"
   Node3 -> Node49 [id="edge82_Node000003_Node000049",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node49 [id="Node000049",label="render_streaming_orchestrator.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$render__streaming__orchestrator_8h.html",tooltip=" "];
   Node49 -> Node2 [id="edge83_Node000049_Node000002",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node49 -> Node22 [id="edge84_Node000049_Node000022",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node49 -> Node23 [id="edge85_Node000049_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node3 -> Node50 [id="edge86_Node000003_Node000050",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node49 -> Node23 [id="edge84_Node000049_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node3 -> Node50 [id="edge85_Node000003_Node000050",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node50 [id="Node000050",label="rendering_diagnostics.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$rendering__diagnostics_8cpp.html",tooltip=" "];
-  Node3 -> Node24 [id="edge87_Node000003_Node000024",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node3 -> Node51 [id="edge88_Node000003_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node3 -> Node24 [id="edge86_Node000003_Node000024",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node3 -> Node51 [id="edge87_Node000003_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node51 [id="Node000051",label="scene_director_sphere\l_effectors.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$scene__director__sphere__effectors_8cpp.html",tooltip="Sphere-effector coordination for GaussianSplatSceneDirector."];
-  Node1 -> Node9 [id="edge89_Node000001_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node52 [id="edge90_Node000001_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node9 [id="edge88_Node000001_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node52 [id="edge89_Node000001_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node52 [id="Node000052",label="tile_rasterizer.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$tile__rasterizer_8cpp.html",tooltip=" "];
 }

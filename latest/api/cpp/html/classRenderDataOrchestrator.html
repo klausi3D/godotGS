@@ -102,7 +102,6 @@ Classes</h2></td></tr>
 <tr class="heading"><td colspan="2"><h2 id="header-pub-types" class="groupheader"><a id="pub-types" name="pub-types"></a>
 Public Types</h2></td></tr>
 <tr class="memitem:a93576943818f99e5fdb7d38ad8a725ca" id="r_a93576943818f99e5fdb7d38ad8a725ca"><td class="memItemLeft" align="right" valign="top">using&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a93576943818f99e5fdb7d38ad8a725ca">ReleaseSharedDynamicAssetFn</a> = std::function&lt;void()&gt;</td></tr>
-<tr class="memitem:a52a5f85227225614b30f73226f2e446c" id="r_a52a5f85227225614b30f73226f2e446c"><td class="memItemLeft" align="right" valign="top">using&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a52a5f85227225614b30f73226f2e446c">AcquireRenderingDeviceFn</a> = std::function&lt;RenderingDevice *()&gt;</td></tr>
 <tr class="memitem:a327bfafe723454f6cbce5976c5024c21" id="r_a327bfafe723454f6cbce5976c5024c21"><td class="memItemLeft" align="right" valign="top">using&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a327bfafe723454f6cbce5976c5024c21">InvalidateStaticChunkCachesFn</a> = std::function&lt;void(bool)&gt;</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
@@ -111,7 +110,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:aa7f96ffd450e456f685562701cba6027" id="r_aa7f96ffd450e456f685562701cba6027"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa7f96ffd450e456f685562701cba6027">set_gaussian_data</a> (const Ref&lt;<a class="el" href="classGaussianData.html">::GaussianData</a> &gt; &amp;p_data)</td></tr>
 <tr class="memitem:a688609adf4c6ada0eda5f85f8825194c" id="r_a688609adf4c6ada0eda5f85f8825194c"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a688609adf4c6ada0eda5f85f8825194c">set_file_backed_payload_source</a> (const Ref&lt; <a class="el" href="classChunkPayloadSource.html">ChunkPayloadSource</a> &gt; &amp;p_source)</td></tr>
 <tr class="memitem:a6adddc89a1a83c3bdba05b73b2e44241" id="r_a6adddc89a1a83c3bdba05b73b2e44241"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6adddc89a1a83c3bdba05b73b2e44241">set_gaussian_asset</a> (const Ref&lt; <a class="el" href="classGaussianSplatAsset.html">GaussianSplatAsset</a> &gt; &amp;p_asset)</td></tr>
-<tr class="memitem:ac36f530d09602af241e52b3f258aaf2a" id="r_ac36f530d09602af241e52b3f258aaf2a"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac36f530d09602af241e52b3f258aaf2a">update_gpu_buffers_with_real_data</a> ()</td></tr>
+<tr class="memitem:a28e11682bb24a6c4b5b9d6d0c74eb459" id="r_a28e11682bb24a6c4b5b9d6d0c74eb459"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a28e11682bb24a6c4b5b9d6d0c74eb459">reset_buffers_for_new_data</a> ()</td></tr>
 <tr class="memitem:a7452d46b4fa483dbe0690756f5d0cc15" id="r_a7452d46b4fa483dbe0690756f5d0cc15"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7452d46b4fa483dbe0690756f5d0cc15">set_static_chunks</a> (const Vector&lt; <a class="el" href="structStaticChunk.html">StaticChunk</a> &gt; &amp;p_chunks)</td></tr>
 <tr class="memitem:ac9b520b39bdde41e13a6169ee4dc7a38" id="r_ac9b520b39bdde41e13a6169ee4dc7a38"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac9b520b39bdde41e13a6169ee4dc7a38">clear_static_chunks</a> ()</td></tr>
 <tr class="memitem:a31f9707363d2e827a6f3c9a1c30a6dea" id="r_a31f9707363d2e827a6f3c9a1c30a6dea"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a31f9707363d2e827a6f3c9a1c30a6dea">set_streaming_config_overrides</a> (const <a class="el" href="classGaussianStreamingSystem.html#a88ab617b6312a13613cf8d99202ead4a">GaussianStreamingSystem::ConfigOverrides</a> &amp;p_overrides)</td></tr>
@@ -120,23 +119,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a4142808e82f742b09293414d9e170aba" id="r_a4142808e82f742b09293414d9e170aba"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="structGaussianRenderState_1_1StreamingState.html">GaussianRenderState::StreamingState</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4142808e82f742b09293414d9e170aba">get_streaming_state</a> () const</td></tr>
 <tr class="memitem:ab8c0280f1e9d2d9c5160c861e58cab60" id="r_ab8c0280f1e9d2d9c5160c861e58cab60"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianRenderState_1_1StreamingState.html">GaussianRenderState::StreamingState</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab8c0280f1e9d2d9c5160c861e58cab60">access_streaming_state_mutable</a> ()</td></tr>
 <tr class="memitem:a9732c6ca0c633e934adffd048a83c6f6" id="r_a9732c6ca0c633e934adffd048a83c6f6"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="classGaussianStreamingSystem.html#a88ab617b6312a13613cf8d99202ead4a">GaussianStreamingSystem::ConfigOverrides</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9732c6ca0c633e934adffd048a83c6f6">get_streaming_config_overrides</a> () const</td></tr>
-<tr class="memitem:a32fd6e4566d4a4e11445a334d87d5cc0" id="r_a32fd6e4566d4a4e11445a334d87d5cc0"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a32fd6e4566d4a4e11445a334d87d5cc0">test_clear_culling_config</a> ()</td></tr>
 </table>
 <a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Member Typedef Documentation</h2>
-<a id="a52a5f85227225614b30f73226f2e446c" name="a52a5f85227225614b30f73226f2e446c"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a52a5f85227225614b30f73226f2e446c">&#9670;&#160;</a></span>AcquireRenderingDeviceFn</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">using <a class="el" href="#a52a5f85227225614b30f73226f2e446c">RenderDataOrchestrator::AcquireRenderingDeviceFn</a> = std::function&lt;RenderingDevice *()&gt;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="a327bfafe723454f6cbce5976c5024c21" name="a327bfafe723454f6cbce5976c5024c21"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a327bfafe723454f6cbce5976c5024c21">&#9670;&#160;</a></span>InvalidateStaticChunkCachesFn</h2>
 
@@ -334,6 +318,23 @@ Public Member Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="a28e11682bb24a6c4b5b9d6d0c74eb459" name="a28e11682bb24a6c4b5b9d6d0c74eb459"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a28e11682bb24a6c4b5b9d6d0c74eb459">&#9670;&#160;</a></span>reset_buffers_for_new_data()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void RenderDataOrchestrator::reset_buffers_for_new_data </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a688609adf4c6ada0eda5f85f8825194c" name="a688609adf4c6ada0eda5f85f8825194c"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a688609adf4c6ada0eda5f85f8825194c">&#9670;&#160;</a></span>set_file_backed_payload_source()</h2>
 
@@ -412,48 +413,6 @@ Public Member Functions</h2></td></tr>
           <td class="memname">void RenderDataOrchestrator::set_streaming_config_overrides </td>
           <td>(</td>
           <td class="paramtype">const <a class="el" href="classGaussianStreamingSystem.html#a88ab617b6312a13613cf8d99202ead4a">GaussianStreamingSystem::ConfigOverrides</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_overrides</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a32fd6e4566d4a4e11445a334d87d5cc0" name="a32fd6e4566d4a4e11445a334d87d5cc0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a32fd6e4566d4a4e11445a334d87d5cc0">&#9670;&#160;</a></span>test_clear_culling_config()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">void RenderDataOrchestrator::test_clear_culling_config </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="ac36f530d09602af241e52b3f258aaf2a" name="ac36f530d09602af241e52b3f258aaf2a"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac36f530d09602af241e52b3f258aaf2a">&#9670;&#160;</a></span>update_gpu_buffers_with_real_data()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">Error RenderDataOrchestrator::update_gpu_buffers_with_real_data </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>

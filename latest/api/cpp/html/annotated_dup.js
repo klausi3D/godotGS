@@ -358,6 +358,7 @@ var annotated_dup =
       [ "SplatCompositeCounter", "classgs__hlod__sources_1_1SplatCompositeCounter.html", "classgs__hlod__sources_1_1SplatCompositeCounter" ]
     ] ],
     [ "gs_hlod_world_route_check", "namespacegs__hlod__world__route__check.html", [
+      [ "ImportFailure", "structgs__hlod__world__route__check_1_1ImportFailure.html", "structgs__hlod__world__route__check_1_1ImportFailure" ],
       [ "ImportNote", "structgs__hlod__world__route__check_1_1ImportNote.html", "structgs__hlod__world__route__check_1_1ImportNote" ]
     ] ],
     [ "gs_layout_hint", "namespacegs__layout__hint.html", [

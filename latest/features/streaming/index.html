@@ -5299,12 +5299,12 @@
 
 <h1 id="streaming">Streaming<a class="headerlink" href="#streaming" title="Permanent link">¶</a></h1>
 <div class="admonition warning">
-<p class="admonition-title">This page describes the older chunk-streaming route</p>
-<p>For a large world, use the HLOD route instead: put the <code>.gsplatworld</code> into the project, and the
-importer writes a paged package that is read from disk on demand. See
-<a href="../large-worlds/">Large Worlds (HLOD)</a>. The chunk route below serves worlds imported as
-<strong>Streamable Copy</strong> and files that a script loads without the importer. A world on it is not
-drawn next to splat objects, and the route is scheduled for removal (<a href="../../architecture/adr-one-route-many-producers/">one-route decision</a>, §12.7).</p>
+<p class="admonition-title">This route no longer draws anything</p>
+<p>Large worlds are streamed by the HLOD route; see <a href="../large-worlds/">Large Worlds (HLOD)</a>.
+The renderer does not use the chunk route described below any more. Its code and its
+settings are still in the engine and go next
+(<a href="../../architecture/adr-one-route-many-producers/">one-route decision</a>, §12.7).
+A world streamed from an old file is not drawn: import the file again.</p>
 </div>
 <h2 id="purpose">Purpose<a class="headerlink" href="#purpose" title="Permanent link">¶</a></h2>
 <p>Load and evict Gaussian splat chunks on demand so that datasets larger than available VRAM can be rendered without running out of memory. <code>GaussianStreamingSystem</code> manages an atlas of fixed-size GPU chunk slots, performing frustum culling, predictive prefetch, and distance-based LOD to keep the visible portion of a scene resident. The renderer creates and drives this system internally for <code>GaussianSplatWorld3D</code> submissions; scripts observe it through diagnostics (see <a href="#monitoring-streaming-performance">Monitoring</a>).</p>
@@ -5348,7 +5348,7 @@ drawn next to splat objects, and the route is scheduled for removal (<a href="..
 </thead>
 <tbody>
 <tr>
-<td>Uncompressed <code>.gsplatworld</code>, imported as Streamable Copy or loaded without the importer</td>
+<td>Uncompressed <code>.gsplatworld</code>, loaded without the importer</td>
 <td>Metadata plus file-backed <code>StagedFileChunkPayloadSource</code> by default</td>
 <td>Loaded on demand from the source file</td>
 <td>Only format that supports file-backed streaming reads without resident <code>GaussianData</code>. Explicit resident loads/materialization are compatibility paths.</td>
@@ -5409,48 +5409,11 @@ drawn next to splat objects, and the route is scheduled for removal (<a href="..
 </table></div>
 <p>Pending uploads keep their atlas slots reserved until retirement or failure rollback. Diagnostics expose <code>pending_upload_reserved_bytes</code>, <code>pending_upload_reserved_slots</code>, <code>pending_upload_retirement_tickets</code>, <code>retired_upload_*_this_frame</code>, <code>failed_upload_retirements</code>, and <code>last_upload_completion_mode</code> so benchmark evidence cannot silently omit upload lifetime state.</p>
 <h2 id="enabling-streaming">Enabling streaming<a class="headerlink" href="#enabling-streaming" title="Permanent link">¶</a></h2>
-<p>There is <strong>no</strong> <code>streaming/enabled</code> project setting. An earlier revision of this page told
-you to confirm one was <code>true</code>; no such key exists anywhere in the module, so the
-instruction could not be followed.</p>
-<p><strong>Streaming is opt-in through <code>GaussianSplatWorld3D</code>, and only through it.</strong> A direct
-<code>GaussianSplatNode3D</code> is resident by contract: it always pins
-<code>SUBMISSION_RESIDENCY_HINT_RESIDENT</code> and <strong>deliberately ignores</strong> <code>route_policy</code>
-(<code>GaussianSplatNode3D::_register_instance_in_director</code>). So
-<code>rendering/gaussian_splatting/streaming/route_policy</code> selects the backend for <strong>world
-submissions only</strong>, and then only when the payload is actually streamable — see the
-residency table above.</p>
-<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
-<thead>
-<tr>
-<th>Step</th>
-<th>Action</th>
-<th>Implementation reference</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>1</td>
-<td>Use a <code>GaussianSplatWorld3D</code>. A bare <code>GaussianSplatNode3D</code> never streams, whatever the policy says.</td>
-<td><code>GaussianSplatNode3D::_register_instance_in_director</code></td>
-</tr>
-<tr>
-<td>2</td>
-<td>Leave <code>rendering/gaussian_splatting/streaming/route_policy</code> at its default <code>1</code> (streaming); <code>0</code> forces the resident route.</td>
-<td><code>GaussianSplatManager::initialize_module</code>, <code>GaussianSplatWorld3D::_register_shared_renderer</code></td>
-</tr>
-<tr>
-<td>3</td>
-<td>Import an uncompressed <code>.gsplatworld</code> with <strong>Hlod &gt; World Format</strong> set to <strong>Streamable Copy (old chunk route)</strong>; the default import takes the HLOD route. Assign it (<code>GaussianSplatWorld</code>) to the node's <code>world</code> property. With <code>auto_apply_on_ready</code> (default <code>true</code>) the world is submitted when the node becomes ready; otherwise call <code>apply_world()</code>.</td>
-<td><code>GaussianSplatWorld3D::set_world</code>, <code>GaussianSplatWorld3D::apply_world</code></td>
-</tr>
-<tr>
-<td>4</td>
-<td>Confirm the route at runtime: <code>get_renderer().get_render_stats()["payload_mode"]</code> and the <code>gaussian_splatting/streaming_*</code> Performance monitors (see below).</td>
-<td><code>GaussianSplatRenderer::get_render_stats</code></td>
-</tr>
-</tbody>
-</table></div>
-<p>You do not call <code>GaussianStreamingSystem.initialize()</code> or <code>update_streaming()</code> yourself: the renderer owns and drives the streaming system for world submissions. Those methods are bound, but a <code>GaussianStreamingSystem</code> you create with <code>.new()</code> is not connected to any renderer and draws nothing.</p>
+<p>Nothing has to be enabled, and this route cannot be turned on any more. Put the <code>.gsplatworld</code> into the project and assign it to
+the <code>world</code> of a <code>GaussianSplatWorld3D</code>: the HLOD route reads it from the disk on demand. The memory limit of that route is
+<code>rendering/gaussian_splatting/hlod/route_vram_budget_mb</code>. <code>rendering/gaussian_splatting/streaming/route_policy</code> and the other
+<code>streaming/</code> settings have no effect; a project that changed one gets a warning at startup.</p>
+<p>A bare <code>GaussianSplatNode3D</code> never streams.</p>
 <h2 id="vram-budget-configuration">VRAM budget configuration<a class="headerlink" href="#vram-budget-configuration" title="Permanent link">¶</a></h2>
 <p>The streaming system keeps resident chunks in one GPU atlas buffer, allocated in pages of <code>ATLAS_PAGE_SPLATS</code> (1 024) splats. Each resident chunk owns one contiguous run of <code>ceil(count / 1024)</code> pages, so atlas memory follows the resident splats rather than the chunk count (a chunk holds at most <code>CHUNK_SIZE</code>, 65 536, splats). The atlas buffer, including its growth, is clamped to <code>rendering/gaussian_splatting/streaming/vram_budget_mb</code> in bytes. <code>max_chunks_in_vram</code> stays a resident-chunk-count backstop. When no free run fits an incoming chunk, admission evicts least-recently-used chunks until one does, at most <code>max_evictions_per_frame</code> per frame; a chunk that is on screen is only evicted when that eviction alone makes the incoming chunk fit. The VRAM regulator steers atlas occupancy to the atlas ceiling minus one full-size chunk of headroom, so the budget can actually be filled (#1088). Budget limits can be configured globally or per quality tier.</p>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
@@ -5495,7 +5458,7 @@ residency table above.</p>
 </tr>
 </tbody>
 </table></div>
-<p>Quality tier presets (<code>rendering/gaussian_splatting/quality/tier_preset</code>) override streaming budgets when <code>tier_apply_streaming_budgets</code> is enabled. See <a href="https://github.com/klausi3D/godotGS/blob/ac9cddaf7bac0d511add18dc929c55aaca90f572/modules/gaussian_splatting/core/quality_tier_config.h">quality_tier_config.h</a> for tier-specific values.</p>
+<p>Quality tier presets (<code>rendering/gaussian_splatting/quality/tier_preset</code>) override streaming budgets when <code>tier_apply_streaming_budgets</code> is enabled. See <a href="https://github.com/klausi3D/godotGS/blob/c6dc8579ade4ca54de7dc5ea35d1467dae18beab/modules/gaussian_splatting/core/quality_tier_config.h">quality_tier_config.h</a> for tier-specific values.</p>
 <h2 id="chunk-lod-behavior">Chunk LOD behavior<a class="headerlink" href="#chunk-lod-behavior" title="Permanent link">¶</a></h2>
 <p>Chunks transition between LOD levels based on distance from the camera. The system uses an Octree-GS-inspired approach that reduces the SH band level and raises the splat skip factor as distance grows. What the GPU draw path actually honours is listed per parameter below.</p>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
@@ -5829,7 +5792,7 @@ slice, never per splat, and none reads anything back from the GPU.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-24
+    Source updated: 2026-12-25
   </span>
 
     

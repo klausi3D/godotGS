@@ -134,13 +134,12 @@ digraph "hlod_light_view_cut.h"
   Node5 -> Node50 [id="edge82_Node000005_Node000050",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node50 [id="Node000050",label="render_streaming_orchestrator.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$render__streaming__orchestrator_8h.html",tooltip=" "];
   Node50 -> Node2 [id="edge83_Node000050_Node000002",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node50 -> Node23 [id="edge84_Node000050_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node50 -> Node24 [id="edge85_Node000050_Node000024",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node5 -> Node51 [id="edge86_Node000005_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node50 -> Node24 [id="edge84_Node000050_Node000024",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node5 -> Node51 [id="edge85_Node000005_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node51 [id="Node000051",label="rendering_diagnostics.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$rendering__diagnostics_8cpp.html",tooltip=" "];
-  Node5 -> Node25 [id="edge87_Node000005_Node000025",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node5 -> Node52 [id="edge88_Node000005_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node5 -> Node25 [id="edge86_Node000005_Node000025",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node5 -> Node52 [id="edge87_Node000005_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node52 [id="Node000052",label="scene_director_sphere\l_effectors.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$scene__director__sphere__effectors_8cpp.html",tooltip="Sphere-effector coordination for GaussianSplatSceneDirector."];
-  Node1 -> Node53 [id="edge89_Node000001_Node000053",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node53 [id="edge88_Node000001_Node000053",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node53 [id="Node000053",label="render_frame_context\l_manager.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$render__frame__context__manager_8cpp.html",tooltip=" "];
 }

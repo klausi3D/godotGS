@@ -91,7 +91,8 @@ $(function(){initNavTree('hlod__world__route__check_8h.html','',''); });
   <div class="headertitle"><div class="title">hlod_world_route_check.h File Reference</div></div>
 </div><!--header-->
 <div class="contents">
-<div class="textblock"><code>#include &quot;core/string/ustring.h&quot;</code><br />
+<div class="textblock"><code>#include &quot;core/object/ref_counted.h&quot;</code><br />
+<code>#include &quot;core/string/ustring.h&quot;</code><br />
 </div><div class="textblock"><div class="dynheader">
 Include dependency graph for hlod_world_route_check.h:</div>
 <div class="dyncontent">
@@ -107,6 +108,7 @@ This graph shows which files directly or indirectly include this file:</div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
+<tr class="memitem:gs_5Fhlod_5Fworld_5Froute_5Fcheck_3A_3AImportFailure" id="r_gs_5Fhlod_5Fworld_5Froute_5Fcheck_3A_3AImportFailure"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__world__route__check_1_1ImportFailure.html">gs_hlod_world_route_check::ImportFailure</a></td></tr>
 <tr class="memitem:gs_5Fhlod_5Fworld_5Froute_5Fcheck_3A_3AImportNote" id="r_gs_5Fhlod_5Fworld_5Froute_5Fcheck_3A_3AImportNote"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__world__route__check_1_1ImportNote.html">gs_hlod_world_route_check::ImportNote</a></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-namespaces" class="groupheader"><a id="namespaces" name="namespaces"></a>
@@ -117,11 +119,12 @@ Namespaces</h2></td></tr>
 Enumerations</h2></td></tr>
 <tr class="memitem:a48adf360bd2b358246adcd3bf1526a2c" id="r_a48adf360bd2b358246adcd3bf1526a2c"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2c">gs_hlod_world_route_check::Problem</a> { <br />
 &#160;&#160;<a class="el" href="namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2cab50339a10e1de285ac99d4c3990b8693">gs_hlod_world_route_check::NONE</a>
+, <a class="el" href="namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2cab638e29a26ee65ab75fcd1204577a723">gs_hlod_world_route_check::IMPORT_FAILED</a>
 , <a class="el" href="namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2ca23f8787af19df3be4db806373ed927d0">gs_hlod_world_route_check::FILE_BACKED_TREE</a>
 , <a class="el" href="namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2ca7eecf2a1c17b14a6c6b2f98781546278">gs_hlod_world_route_check::FILE_BACKED_NO_TREE</a>
-, <a class="el" href="namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2cadda83395d9e76be7fe999e0229676e62">gs_hlod_world_route_check::ANIMATED_PAYLOAD</a>
 , <br />
-&#160;&#160;<a class="el" href="namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2ca9fe9f4fb4c2a568acbe0fd36148b7aa7">gs_hlod_world_route_check::SEMANTIC_NO_TREE</a>
+&#160;&#160;<a class="el" href="namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2cadda83395d9e76be7fe999e0229676e62">gs_hlod_world_route_check::ANIMATED_PAYLOAD</a>
+, <a class="el" href="namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2ca9fe9f4fb4c2a568acbe0fd36148b7aa7">gs_hlod_world_route_check::SEMANTIC_NO_TREE</a>
 , <a class="el" href="namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2caa9e40fdf9dee6b46a396faa4fa806c8a">gs_hlod_world_route_check::LARGE_NO_TREE</a>
 , <a class="el" href="namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2cadceae9409e3ff24c6c0af99860ba44ac">gs_hlod_world_route_check::TRANSFORM</a>
 <br />
@@ -130,6 +133,9 @@ Enumerations</h2></td></tr>
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
 <tr class="memitem:a5731e7048df2d1e2d1cca367e20269e5" id="r_a5731e7048df2d1e2d1cca367e20269e5"><td class="memItemLeft" align="right" valign="top"><a class="el" href="namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2c">Problem</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__hlod__world__route__check.html#a5731e7048df2d1e2d1cca367e20269e5">gs_hlod_world_route_check::find</a> (const <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &amp;p_world)</td></tr>
+<tr class="memitem:a4521067ab20911ee84ddeb6459ac074e" id="r_a4521067ab20911ee84ddeb6459ac074e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__hlod__world__route__check.html#a4521067ab20911ee84ddeb6459ac074e">gs_hlod_world_route_check::never_drawn</a> (<a class="el" href="namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2c">Problem</a> p_problem)</td></tr>
+<tr class="memitem:a2553920453190e26d6bae6bceb8263d0" id="r_a2553920453190e26d6bae6bceb8263d0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__world__route__check_1_1ImportFailure.html">ImportFailure</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__hlod__world__route__check.html#a2553920453190e26d6bae6bceb8263d0">gs_hlod_world_route_check::import_failure</a> (const <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &amp;p_world)</td></tr>
+<tr class="memitem:ad4317281c26ced2e50dcd802907a6e93" id="r_ad4317281c26ced2e50dcd802907a6e93"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__hlod__world__route__check.html#ad4317281c26ced2e50dcd802907a6e93">gs_hlod_world_route_check::make_failed_import</a> (const <a class="el" href="structgs__hlod__world__route__check_1_1ImportFailure.html">ImportFailure</a> &amp;p_failure)</td></tr>
 <tr class="memitem:a50afe2abeaa3e50355ca5c08884e7059" id="r_a50afe2abeaa3e50355ca5c08884e7059"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__world__route__check_1_1ImportNote.html">ImportNote</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__hlod__world__route__check.html#a50afe2abeaa3e50355ca5c08884e7059">gs_hlod_world_route_check::import_note</a> (const <a class="el" href="classGaussianSplatWorld.html">GaussianSplatWorld</a> &amp;p_world)</td></tr>
 <tr class="memitem:aa040163c71af6070ec9b53b762baf322" id="r_aa040163c71af6070ec9b53b762baf322"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__hlod__world__route__check.html#aa040163c71af6070ec9b53b762baf322">gs_hlod_world_route_check::first_log_of_import_refusal</a> (const String &amp;p_path, const String &amp;p_import_refusal)</td></tr>
 <tr class="memitem:a5e68494eded78c0191976b2ca775d9ab" id="r_a5e68494eded78c0191976b2ca775d9ab"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__hlod__world__route__check.html#a5e68494eded78c0191976b2ca775d9ab">gs_hlod_world_route_check::describe</a> (<a class="el" href="namespacegs__hlod__world__route__check.html#a48adf360bd2b358246adcd3bf1526a2c">Problem</a> p_problem, const <a class="el" href="structgs__hlod__world__route__check_1_1ImportNote.html">ImportNote</a> &amp;p_import)</td></tr>

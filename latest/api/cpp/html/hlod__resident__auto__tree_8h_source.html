@@ -123,8 +123,8 @@ $(function(){initNavTree('hlod__resident__auto__tree_8h_source.html','',''); });
 <div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="comment">// counter refusals() (render stat hlod_auto_tree_refusals_total) counts it, the node warns once per key, and the world</span></div>
 <div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span><span class="comment">// keeps the route it has without a tree. It is never thinned or partially baked.</span></div>
 <div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span><span class="comment">//</span></div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span><span class="comment">// Not this path: a streamed world (file-backed payload) or a plain-GSQ world without a tree (case C2a) stays on the</span></div>
-<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span><span class="comment">// chunk route until the offline auto tree replaces it (one-route PR-13).</span></div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span><span class="comment">// Not this path: a streamed world (file-backed payload) or a plain-GSQ world without a tree (case C2a) is refused by name</span></div>
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span><span class="comment">// (lod/hlod_auto_route.h); the importer turns such a file into a paged package.</span></div>
 <div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span><span class="keyword">namespace </span><a class="code hl_namespace" href="namespacegs__hlod__resident__auto__tree.html">gs_hlod_resident_auto_tree</a> {</div>
 <div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span> </div>
 <div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span><span class="comment">// The bake is synchronous on the main thread at submission, so the splat budget bounds the load hitch: measured on the</span></div>

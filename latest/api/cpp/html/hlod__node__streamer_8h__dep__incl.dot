@@ -134,11 +134,10 @@ digraph "hlod_node_streamer.h"
   Node4 -> Node51 [id="edge81_Node000004_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node51 [id="Node000051",label="render_streaming_orchestrator.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$render__streaming__orchestrator_8h.html",tooltip=" "];
   Node51 -> Node8 [id="edge82_Node000051_Node000008",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node51 -> Node24 [id="edge83_Node000051_Node000024",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node51 -> Node25 [id="edge84_Node000051_Node000025",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node4 -> Node52 [id="edge85_Node000004_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node51 -> Node25 [id="edge83_Node000051_Node000025",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node4 -> Node52 [id="edge84_Node000004_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node52 [id="Node000052",label="rendering_diagnostics.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$rendering__diagnostics_8cpp.html",tooltip=" "];
-  Node4 -> Node26 [id="edge86_Node000004_Node000026",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node4 -> Node53 [id="edge87_Node000004_Node000053",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node4 -> Node26 [id="edge85_Node000004_Node000026",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node4 -> Node53 [id="edge86_Node000004_Node000053",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node53 [id="Node000053",label="scene_director_sphere\l_effectors.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$scene__director__sphere__effectors_8cpp.html",tooltip="Sphere-effector coordination for GaussianSplatSceneDirector."];
 }

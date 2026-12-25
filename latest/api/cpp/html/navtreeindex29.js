@@ -1,9 +1,5 @@
 var NAVTREEINDEX29 =
 {
-"namespacegs__logger.html#af6d0de58a88d02f957c610a1f9cb9584":[0,0,44,12],
-"namespacegs__logger_1_1test.html":[0,0,44,0],
-"namespacegs__logger_1_1test.html#a18bc8b1a91ca2602d82a38f549212841":[0,0,44,0,0],
-"namespacegs__logger_1_1test.html#a61ee5803a21774d422153c243f568b36":[0,0,44,0,3],
 "namespacegs__logger_1_1test.html#aa9442aee00ad51032642c1ab29324e09":[0,0,44,0,1],
 "namespacegs__logger_1_1test.html#ace28493382b3550a24b629002a893a96":[0,0,44,0,2],
 "namespacegs__low__pass.html":[0,0,45],
@@ -40,8 +36,10 @@ var NAVTREEINDEX29 =
 "namespacegs__radix__block__sort.html#ad683510483127c27a469feac31162690":[0,0,47,5],
 "namespacegs__radix__block__sort.html#aed4a12beb4447b42d125e08cc4f557d0":[0,0,47,4],
 "namespacegs__retired__settings.html":[0,0,48],
-"namespacegs__retired__settings.html#a6175b4a687c6232ddcf1d8e324b4115b":[0,0,48,2],
-"namespacegs__retired__settings.html#abf3ae37d164f97303ddfd76b877c1d89":[0,0,48,1],
+"namespacegs__retired__settings.html#a2db6376d391cc93366e7c12670df293b":[0,0,48,3],
+"namespacegs__retired__settings.html#a6175b4a687c6232ddcf1d8e324b4115b":[0,0,48,4],
+"namespacegs__retired__settings.html#abf3ae37d164f97303ddfd76b877c1d89":[0,0,48,2],
+"namespacegs__retired__settings.html#ae13a12e35b45cec5b1332d13e46e844d":[0,0,48,1],
 "namespacegs__shadow__caster.html":[0,0,49],
 "namespacegs__shadow__caster.html#a02074877ccf6387f5fc504c1c3562ef8":[0,0,49,22],
 "namespacegs__shadow__caster.html#a0ddaa997dd7c89d1ae80e1858767ec24":[0,0,49,17],
@@ -249,5 +247,7 @@ var NAVTREEINDEX29 =
 "namespacegs__world__writer.html#adc52b2dcc2862b5bc18113b929072021a2140505f68b32275f7c9d1acf2162d13":[0,0,65,17,0],
 "namespacegs__world__writer.html#adc52b2dcc2862b5bc18113b929072021a5602b71a1f0b65fe46435e2a02ccee33":[0,0,65,17,1],
 "namespacegs__world__writer.html#ae7bc0321423f7c3100461e0453e0ea54":[0,0,65,25],
-"namespacegs__world__writer.html#aee077a8a89b465678153f6c98812cdb3":[0,0,65,18]
+"namespacegs__world__writer.html#aee077a8a89b465678153f6c98812cdb3":[0,0,65,18],
+"namespacegs__world__writer.html#aee077a8a89b465678153f6c98812cdb3a0cf54c36daf17b7cd9938db0de5f62b8":[0,0,65,18,1],
+"namespacegs__world__writer.html#aee077a8a89b465678153f6c98812cdb3aecc316988635a087c91e9999d65b1f46":[0,0,65,18,0]
 };

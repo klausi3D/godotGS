@@ -2324,10 +2324,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#with-a-gaussiansplatworld3d-and-a-gaussiansplatnode3d-in-one-scene-one-of-them-renders-nothing-788" class="md-nav__link">
+  <a href="#a-gaussiansplatworld3d-that-is-not-on-the-hlod-route-disappears-next-to-a-gaussiansplatnode3d-788" class="md-nav__link">
     <span class="md-ellipsis">
       
-        With a GaussianSplatWorld3D and a GaussianSplatNode3D in one scene, one of them renders nothing (#788)
+        A GaussianSplatWorld3D that is not on the HLOD route disappears next to a GaussianSplatNode3D (#788)
       
     </span>
   </a>
@@ -5498,10 +5498,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#with-a-gaussiansplatworld3d-and-a-gaussiansplatnode3d-in-one-scene-one-of-them-renders-nothing-788" class="md-nav__link">
+  <a href="#a-gaussiansplatworld3d-that-is-not-on-the-hlod-route-disappears-next-to-a-gaussiansplatnode3d-788" class="md-nav__link">
     <span class="md-ellipsis">
       
-        With a GaussianSplatWorld3D and a GaussianSplatNode3D in one scene, one of them renders nothing (#788)
+        A GaussianSplatWorld3D that is not on the HLOD route disappears next to a GaussianSplatNode3D (#788)
       
     </span>
   </a>
@@ -6304,32 +6304,14 @@ mode is unstable.</p>
 <p>The per-frame render-thread syncs that #1092 reported are fixed by #1094 (see
 <a href="#recently-resolved">Recently resolved</a>).</p>
 <h2 id="gaussiansplatworld3d">GaussianSplatWorld3D<a class="headerlink" href="#gaussiansplatworld3d" title="Permanent link">¶</a></h2>
-<h3 id="with-a-gaussiansplatworld3d-and-a-gaussiansplatnode3d-in-one-scene-one-of-them-renders-nothing-788">With a <code>GaussianSplatWorld3D</code> and a <code>GaussianSplatNode3D</code> in one scene, one of them renders nothing (<a href="https://github.com/klausi3D/godotGS/issues/788">#788</a>)<a class="headerlink" href="#with-a-gaussiansplatworld3d-and-a-gaussiansplatnode3d-in-one-scene-one-of-them-renders-nothing-788" title="Permanent link">¶</a></h3>
-<p><strong>Status: Active.</strong></p>
-<p>The renderer picks one route per frame for the whole scene. Unless <code>route_policy</code> forces the
-resident route, the route follows a single residency hint, chosen by
-<code>GaussianSplatSceneDirector::get_submission_residency_hint_for_renderer</code>:</p>
-<ul>
-<li>If the world submission is active, has a renderable payload and carries a hint, the
-  <strong>world's</strong> hint wins (source <code>world_submission</code>). The world node derives it from
-  <code>route_policy</code>. In this case the <code>GaussianSplatNode3D</code> content can be the part that is not
-  drawn. #788 reports this direction too: with <code>route_policy</code> set to streaming, the node's
-  capture showed the world's splats instead of its own.</li>
-<li>Otherwise the hint comes from the instance records, and a <code>GaussianSplatNode3D</code> always
-  publishes <code>SUBMISSION_RESIDENCY_HINT_RESIDENT</code> (source <code>instance_submission</code>). The frame
-  goes resident, and if the resident contract then has no instances to publish, the frame is
-  skipped with <code>resident_no_instances</code>. This is the configuration measured on #788: the
-  <strong>world</strong> rendered nothing, with a one-shot warning
-  <code>Resident route rejected (reason=submission_hint_resident:instance_submission_not_feasible:resident_no_instances) ... frame skipped to preserve single-route-per-frame contract</code>.</li>
-</ul>
-<p><strong>Which of the two disappears therefore depends on the world submission's state when the
-route is decided</strong>, and that state is not visible to you. The accepted ADR
-<a href="../../architecture/adr-single-route-per-frame-node-coexistence/">single-route-per-frame node coexistence</a>
-(§3.2) records this precedence and does not establish why the world submission failed its
-gate in the measured case. Hiding either node does not help: the instance-hint scan ignores
-<code>visible</code>, and the route is chosen per frame for the whole renderer. No configuration warning
-is shown on this build.</p>
-<p><strong>Workaround:</strong> run content of only one of the two node types in a scene at a time.</p>
+<h3 id="a-gaussiansplatworld3d-that-is-not-on-the-hlod-route-disappears-next-to-a-gaussiansplatnode3d-788">A <code>GaussianSplatWorld3D</code> that is not on the HLOD route disappears next to a <code>GaussianSplatNode3D</code> (<a href="https://github.com/klausi3D/godotGS/issues/788">#788</a>)<a class="headerlink" href="#a-gaussiansplatworld3d-that-is-not-on-the-hlod-route-disappears-next-to-a-gaussiansplatnode3d-788" title="Permanent link">¶</a></h3>
+<p><strong>Status: Active for worlds off the HLOD route.</strong></p>
+<p>An imported world and the splat objects of a scene are drawn together, on the HLOD route. A world in memory that has no HLOD
+tree and is too large for the automatic one, or whose data has an animation state machine, is drawn from memory only while no
+splat object is visible. A world streamed from an old file is not drawn at all. The world node shows a configuration warning
+with the cause and what to do in each case.</p>
+<p><strong>Workaround:</strong> import the world, or bake a tree with <code>GaussianSplatWorld.bake_hlod()</code>. See
+<a href="../../features/large-worlds/#how-a-world-gets-onto-the-hlod-route">Large worlds</a>.</p>
 <h3 id="any-payload-change-costs-a-full-resubmit-about-21-s-at-1m-splats-1008">Any payload change costs a full resubmit — about 2.1 s at 1M splats (<a href="https://github.com/klausi3D/godotGS/issues/1008">#1008</a>)<a class="headerlink" href="#any-payload-change-costs-a-full-resubmit-about-21-s-at-1m-splats-1008" title="Permanent link">¶</a></h3>
 <p><strong>Status: Active.</strong></p>
 <p>Changing <code>gaussian_data</code>, <code>bounds</code>, <code>metadata</code>, <code>lod_bias</code>, <code>max_render_distance</code> or

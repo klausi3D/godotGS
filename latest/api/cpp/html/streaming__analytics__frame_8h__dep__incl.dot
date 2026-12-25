@@ -130,16 +130,15 @@ digraph "streaming_analytics_frame.h"
   Node3 -> Node50 [id="edge79_Node000003_Node000050",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node50 [id="Node000050",label="render_streaming_orchestrator.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$render__streaming__orchestrator_8h.html",tooltip=" "];
   Node50 -> Node7 [id="edge80_Node000050_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node50 -> Node23 [id="edge81_Node000050_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node50 -> Node24 [id="edge82_Node000050_Node000024",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node3 -> Node51 [id="edge83_Node000003_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node50 -> Node24 [id="edge81_Node000050_Node000024",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node3 -> Node51 [id="edge82_Node000003_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node51 [id="Node000051",label="rendering_diagnostics.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$rendering__diagnostics_8cpp.html",tooltip=" "];
-  Node3 -> Node25 [id="edge84_Node000003_Node000025",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node3 -> Node52 [id="edge85_Node000003_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node3 -> Node25 [id="edge83_Node000003_Node000025",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node3 -> Node52 [id="edge84_Node000003_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node52 [id="Node000052",label="scene_director_sphere\l_effectors.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$scene__director__sphere__effectors_8cpp.html",tooltip="Sphere-effector coordination for GaussianSplatSceneDirector."];
-  Node2 -> Node34 [id="edge86_Node000002_Node000034",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node53 [id="edge87_Node000001_Node000053",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node2 -> Node34 [id="edge85_Node000002_Node000034",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node53 [id="edge86_Node000001_Node000053",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node53 [id="Node000053",label="streaming_analytics\l_frame.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$streaming__analytics__frame_8cpp.html",tooltip=" "];
-  Node1 -> Node54 [id="edge88_Node000001_Node000054",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node54 [id="edge87_Node000001_Node000054",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node54 [id="Node000054",label="streaming_diagnostics\l_surface.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$streaming__diagnostics__surface_8cpp.html",tooltip=" "];
 }

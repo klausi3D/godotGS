@@ -12,6 +12,5 @@ var hlod__auto__route_8h =
     [ "gs_hlod_auto_route::file_backed_tree_refusals", "namespacegs__hlod__auto__route.html#a18d535744ea0402248b78ce01521b825", null ],
     [ "gs_hlod_auto_route::file_backed_world_refusals", "namespacegs__hlod__auto__route.html#a1185229b3a1c4b83fabcb1a2d24cc8b0", null ],
     [ "gs_hlod_auto_route::install_snapshot", "namespacegs__hlod__auto__route.html#a891749955feb7afab6c35b13d2ea5746", null ],
-    [ "gs_hlod_auto_route::plan_world", "namespacegs__hlod__auto__route.html#ad258e99192b3cf6360247aaf4ebbc27a", null ],
-    [ "gs_hlod_auto_route::residency_hint_resident", "namespacegs__hlod__auto__route.html#afd6045fcc283fa97bb187c42ad69b785", null ]
+    [ "gs_hlod_auto_route::plan_world", "namespacegs__hlod__auto__route.html#ad258e99192b3cf6360247aaf4ebbc27a", null ]
 ];

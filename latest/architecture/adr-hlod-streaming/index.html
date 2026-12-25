@@ -7660,10 +7660,10 @@ inconsistency. The #420 importance clamp is retired in the same slice.</p>
     convert; file-backed loads apply a per-leaf frame in the payload source) until S2a draws
     node-relative positions.
   - Importer: v2 sources are fully validated before they can replace a previous import; an
-    in-place import (destination is the source) is copied, not baked; <strong>a failed bake falls
-    back to the plain tree-less copy with an error-level diagnostic</strong> (<code>hlod_skip_reason =
-    "bake_failed"</code>, and the bake's Error code in <code>hlod_bake_error</code>), so a world that imported
-    before the bump still imports, but never silently. While baking, the importer holds
+    in-place import (destination is the source) is copied, not baked; a failed bake fell
+    back to the plain tree-less copy with an error-level diagnostic until C1b. <strong>Since then the importer
+    writes an empty world that says why</strong> (<code>gs_import_failure</code> in its metadata, <code>hlod_skip_reason =
+    "import_failed"</code>), so the scenes keep their world, but never silently. While baking, the importer holds
     three full-sized payload copies (source, snapshot, bake working set), plus merged nodes,
     scratch and allocator overhead, then two full-sized copies while saving. This is copy
     accounting, not a peak-RSS bound. The actual Windows editor importer at <code>50254cdace5</code>

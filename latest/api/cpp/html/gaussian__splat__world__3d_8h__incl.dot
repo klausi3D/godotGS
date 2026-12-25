@@ -166,15 +166,16 @@ digraph "gaussian_splat_world_3d.h"
   Node67 -> Node36 [id="edge114_Node000067_Node000036",color="steelblue1",style="solid",tooltip=" "];
   Node1 -> Node68 [id="edge115_Node000001_Node000068",color="steelblue1",style="solid",tooltip=" "];
   Node68 [id="Node000068",label="../lod/hlod_world_route\l_check.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__world__route__check_8h.html",tooltip=" "];
-  Node68 -> Node33 [id="edge116_Node000068_Node000033",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node69 [id="edge117_Node000001_Node000069",color="steelblue1",style="solid",tooltip=" "];
+  Node68 -> Node50 [id="edge116_Node000068_Node000050",color="steelblue1",style="solid",tooltip=" "];
+  Node68 -> Node33 [id="edge117_Node000068_Node000033",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node69 [id="edge118_Node000001_Node000069",color="steelblue1",style="solid",tooltip=" "];
   Node69 [id="Node000069",label="gaussian_splat_render\l_instance.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gaussian__splat__render__instance_8h.html",tooltip=" "];
-  Node69 -> Node70 [id="edge118_Node000069_Node000070",color="steelblue1",style="solid",tooltip=" "];
+  Node69 -> Node70 [id="edge119_Node000069_Node000070",color="steelblue1",style="solid",tooltip=" "];
   Node70 [id="Node000070",label="core/object/callable\l_method_pointer.h",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
-  Node69 -> Node57 [id="edge119_Node000069_Node000057",color="steelblue1",style="solid",tooltip=" "];
-  Node69 -> Node71 [id="edge120_Node000069_Node000071",color="steelblue1",style="solid",tooltip=" "];
+  Node69 -> Node57 [id="edge120_Node000069_Node000057",color="steelblue1",style="solid",tooltip=" "];
+  Node69 -> Node71 [id="edge121_Node000069_Node000071",color="steelblue1",style="solid",tooltip=" "];
   Node71 [id="Node000071",label="servers/rendering/renderer\l_rd/storage_rd/gaussian\l_splat_storage.h",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
-  Node69 -> Node26 [id="edge121_Node000069_Node000026",color="steelblue1",style="solid",tooltip=" "];
-  Node69 -> Node14 [id="edge122_Node000069_Node000014",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node14 [id="edge123_Node000001_Node000014",color="steelblue1",style="solid",tooltip=" "];
+  Node69 -> Node26 [id="edge122_Node000069_Node000026",color="steelblue1",style="solid",tooltip=" "];
+  Node69 -> Node14 [id="edge123_Node000069_Node000014",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node14 [id="edge124_Node000001_Node000014",color="steelblue1",style="solid",tooltip=" "];
 }

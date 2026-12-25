@@ -138,14 +138,13 @@ digraph "painterly_material.h"
   Node14 -> Node54 [id="edge86_Node000014_Node000054",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node54 [id="Node000054",label="render_streaming_orchestrator.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$render__streaming__orchestrator_8h.html",tooltip=" "];
   Node54 -> Node18 [id="edge87_Node000054_Node000018",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node54 -> Node28 [id="edge88_Node000054_Node000028",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node54 -> Node29 [id="edge89_Node000054_Node000029",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node14 -> Node55 [id="edge90_Node000014_Node000055",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node54 -> Node29 [id="edge88_Node000054_Node000029",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 -> Node55 [id="edge89_Node000014_Node000055",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node55 [id="Node000055",label="rendering_diagnostics.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$rendering__diagnostics_8cpp.html",tooltip=" "];
-  Node14 -> Node30 [id="edge91_Node000014_Node000030",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node14 -> Node56 [id="edge92_Node000014_Node000056",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 -> Node30 [id="edge90_Node000014_Node000030",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 -> Node56 [id="edge91_Node000014_Node000056",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node56 [id="Node000056",label="scene_director_sphere\l_effectors.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$scene__director__sphere__effectors_8cpp.html",tooltip="Sphere-effector coordination for GaussianSplatSceneDirector."];
-  Node1 -> Node57 [id="edge93_Node000001_Node000057",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node57 [id="edge92_Node000001_Node000057",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node57 [id="Node000057",label="painterly_material.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$painterly__material_8cpp.html",tooltip=" "];
-  Node1 -> Node7 [id="edge94_Node000001_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node7 [id="edge93_Node000001_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
 }

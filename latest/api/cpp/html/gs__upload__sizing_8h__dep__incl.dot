@@ -132,14 +132,13 @@ digraph "gs_upload_sizing.h"
   Node6 -> Node53 [id="edge80_Node000006_Node000053",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node53 [id="Node000053",label="render_streaming_orchestrator.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$render__streaming__orchestrator_8h.html",tooltip=" "];
   Node53 -> Node10 [id="edge81_Node000053_Node000010",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node53 -> Node26 [id="edge82_Node000053_Node000026",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node53 -> Node27 [id="edge83_Node000053_Node000027",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node6 -> Node54 [id="edge84_Node000006_Node000054",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node53 -> Node27 [id="edge82_Node000053_Node000027",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node6 -> Node54 [id="edge83_Node000006_Node000054",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node54 [id="Node000054",label="rendering_diagnostics.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$rendering__diagnostics_8cpp.html",tooltip=" "];
-  Node6 -> Node28 [id="edge85_Node000006_Node000028",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node6 -> Node55 [id="edge86_Node000006_Node000055",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node6 -> Node28 [id="edge84_Node000006_Node000028",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node6 -> Node55 [id="edge85_Node000006_Node000055",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node55 [id="Node000055",label="scene_director_sphere\l_effectors.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$scene__director__sphere__effectors_8cpp.html",tooltip="Sphere-effector coordination for GaussianSplatSceneDirector."];
-  Node1 -> Node28 [id="edge87_Node000001_Node000028",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node56 [id="edge88_Node000001_Node000056",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node28 [id="edge86_Node000001_Node000028",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node56 [id="edge87_Node000001_Node000056",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node56 [id="Node000056",label="streaming_upload_pipeline.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$streaming__upload__pipeline_8cpp.html",tooltip=" "];
 }

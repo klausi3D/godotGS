@@ -132,18 +132,17 @@ digraph "interactive_state_interfaces.h"
   Node2 -> Node49 [id="edge80_Node000002_Node000049",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node49 [id="Node000049",label="render_streaming_orchestrator.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$render__streaming__orchestrator_8h.html",tooltip=" "];
   Node49 -> Node6 [id="edge81_Node000049_Node000006",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node49 -> Node22 [id="edge82_Node000049_Node000022",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node49 -> Node23 [id="edge83_Node000049_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node2 -> Node50 [id="edge84_Node000002_Node000050",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node49 -> Node23 [id="edge82_Node000049_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node2 -> Node50 [id="edge83_Node000002_Node000050",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node50 [id="Node000050",label="rendering_diagnostics.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$rendering__diagnostics_8cpp.html",tooltip=" "];
-  Node2 -> Node24 [id="edge85_Node000002_Node000024",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node2 -> Node51 [id="edge86_Node000002_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node2 -> Node24 [id="edge84_Node000002_Node000024",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node2 -> Node51 [id="edge85_Node000002_Node000051",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node51 [id="Node000051",label="scene_director_sphere\l_effectors.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$scene__director__sphere__effectors_8cpp.html",tooltip="Sphere-effector coordination for GaussianSplatSceneDirector."];
-  Node1 -> Node52 [id="edge87_Node000001_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node52 [id="edge86_Node000001_Node000052",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node52 [id="Node000052",label="interactive_state_manager.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$interactive__state__manager_8h.html",tooltip=" "];
-  Node52 -> Node6 [id="edge88_Node000052_Node000006",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node52 -> Node26 [id="edge89_Node000052_Node000026",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node52 -> Node31 [id="edge90_Node000052_Node000031",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node52 -> Node9 [id="edge91_Node000052_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node52 -> Node47 [id="edge92_Node000052_Node000047",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node52 -> Node6 [id="edge87_Node000052_Node000006",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node52 -> Node26 [id="edge88_Node000052_Node000026",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node52 -> Node31 [id="edge89_Node000052_Node000031",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node52 -> Node9 [id="edge90_Node000052_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node52 -> Node47 [id="edge91_Node000052_Node000047",dir="back",color="steelblue1",style="solid",tooltip=" "];
 }
