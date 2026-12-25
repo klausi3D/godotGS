@@ -69,9 +69,7 @@ The Gaussian Splatting module exposes exactly two canonical scene nodes:
    `GaussianSplatAsset` or runtime `set_splat_data()`. Always registers as a
    resident instance submission through `GaussianSplatSceneDirector`.
 2. **`GaussianSplatWorld3D`** — world-space baked/streaming content from a
-   `GaussianSplatWorld` resource. Is the only surface that honors
-   `rendering/gaussian_splatting/streaming/route_policy`; one active submission
-   per scenario.
+   `GaussianSplatWorld` resource; one active submission per scenario.
 
 `GaussianSplatContainer` is an offline/tooling surface only; its output flows
 through one of the two canonical scene nodes.

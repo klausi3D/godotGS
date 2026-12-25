@@ -85,7 +85,7 @@ Generic save/load/save round trips preserve streamable uncompressed worlds. Use 
 | `Unsupported input format: ...` | An `--inputs` entry is not `.ply`, `.spz`, `.tres`, or `.res` | Convert the input or import it first |
 | A real-time light has the same effect on all sides of a world that was baked before #1862. On a rotated node this can start only after the engine update | Its source had no normals, and the old loader gave every splat the same one. The old renderer often hid that on rotated nodes | Bake the world again from its source |
 | Misaligned runtime world | The baked world is applied to a transformed runtime node | Reset `GaussianSplatWorld3D` to identity before applying the world data |
-| Streaming route policy still reports resident-only payload | The world file is compressed or was loaded resident explicitly | Re-export the world as uncompressed and load normally for out-of-core source streaming |
+| The renderer still reports a resident-only payload | The world file is compressed or was loaded resident explicitly | Re-export the world as uncompressed and load normally for out-of-core source streaming |
 
 ## Related Pages
 

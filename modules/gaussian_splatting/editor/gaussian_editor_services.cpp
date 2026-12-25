@@ -133,8 +133,6 @@ String format_gaussian_splat_stats(GaussianSplatNode3D *p_node, const Ref<Gaussi
         const String route_label = dict_get_string(render_stats, "route_label");
         const String sort_route_label = dict_get_string(render_stats, "sort_route_label");
         const String cull_route_label = dict_get_string(render_stats, "cull_route_label");
-        const String requested_route_policy = dict_get_string(render_stats, "requested_route_policy");
-        const String requested_route_policy_source = dict_get_string(render_stats, "requested_route_policy_source");
         const String instance_backend_policy = dict_get_string(render_stats, "instance_backend_policy");
         const String backend_selection_reason = dict_get_string(render_stats, "backend_selection_reason");
         const String backend_selection_reason_label = dict_get_string(render_stats, "backend_selection_reason_label");
@@ -162,12 +160,6 @@ String format_gaussian_splat_stats(GaussianSplatNode3D *p_node, const Ref<Gaussi
             text += "\nCull Route: " + cull_route_label;
             if (!cull_route_uid.is_empty()) {
                 text += " [" + cull_route_uid + "]";
-            }
-        }
-        if (!requested_route_policy.is_empty()) {
-            text += "\nRequested Policy: " + requested_route_policy;
-            if (!requested_route_policy_source.is_empty()) {
-                text += " (" + requested_route_policy_source + ")";
             }
         }
         if (!instance_backend_policy.is_empty()) {

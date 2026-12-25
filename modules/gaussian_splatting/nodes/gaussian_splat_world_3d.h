@@ -158,9 +158,6 @@ private:
 
     void _ensure_renderer();
     Dictionary _build_desired_renderer_overrides() const;
-    // A setup of this world the HLOD route never serves, as far as it is known at submission (nullptr if none); the
-    // domain_refusal input of gs_hlod_auto_route::plan_world().
-    const char *_hlod_auto_route_refusal() const;
     // The renderer's demotion request, delivered deferred on the main thread through the director (callable_mp bound to
     // the submission generation). Dropped unless p_generation is the current submission's.
     void _on_hlod_auto_route_demoted(const String &p_cause, uint64_t p_generation);

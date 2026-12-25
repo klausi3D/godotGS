@@ -67,8 +67,7 @@ String GaussianWorldExportPlugin::check_world(const String &p_path, bool p_encry
 		return String();
 	}
 	const gs_hlod_world_route_check::Problem problem = gs_hlod_world_route_check::find(**world);
-	if (problem == gs_hlod_world_route_check::Problem::NONE || (!gs_hlod_world_route_check::never_drawn(problem) &&
-																	!gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton()))) {
+	if (problem == gs_hlod_world_route_check::Problem::NONE) {
 		return String();
 	}
 	gs_hlod_world_route_check::ImportNote note;

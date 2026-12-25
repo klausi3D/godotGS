@@ -1751,8 +1751,10 @@ class RealTreeTests(IsolatedTestCase):
         # 73 -> 72, 20 -> 19: test_painterly_material.cpp needed a device only to compile gaussian_splat.glsl, which is
         # deleted; its case now checks the define strings without one. No skip was added.
         # 72 -> 68: four route-plan cases (test_renderer_pipeline.h) went with the chunk route's frame plan (one-route PR-13)
-        self.assertEqual(68, sum(len(v) for v in found.values()))
-        self.assertEqual(19, len(found))
+        # 68 -> 65, 19 -> 18: the three cases that read streaming/route_policy (test_renderer_pipeline.h, which leaves the
+        # inventory) went with the setting (one-route PR-13); they are gone, not converted. No skip was added.
+        self.assertEqual(65, sum(len(v) for v in found.values()))
+        self.assertEqual(18, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:
         """The list is derived, not hand-written -- pin what it derives TO."""
