@@ -5373,7 +5373,7 @@
 <li><a href="#per-splat-keyframes">Per-splat keyframes</a> with <code>GaussianAnimationStateMachine</code>. <strong>Deprecated:</strong> it only returns sampled values to a script and is never drawn.</li>
 </ul>
 <h2 id="animate-colour-glow-and-regions">Animate colour, glow and regions<a class="headerlink" href="#animate-colour-glow-and-regions" title="Permanent link">¶</a></h2>
-<p><code>GaussianSplatNode3D</code> has three properties for the whole object and one set of properties per region. All of them can be keyed in the <code>AnimationPlayer</code>, changed by a <code>Tween</code>, edited in the inspector (group <strong>Recolor</strong>, section <strong>Regions</strong>) and are saved with the scene.</p>
+<p><code>GaussianSplatNode3D</code> and <code>GaussianSplatWorld3D</code> have three properties for the whole object and one set of properties per region. All of them can be keyed in the <code>AnimationPlayer</code>, changed by a <code>Tween</code>, edited in the inspector (group <strong>Recolor</strong>, section <strong>Regions</strong>) and are saved with the scene.</p>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
 <thead>
 <tr>
@@ -5438,7 +5438,7 @@
 <li><strong>Two names for the glow.</strong> The properties are called <code>emission</code>, as in Godot's materials. The method <code>set_emissive()</code> and the property <code>emissive</code> of <code>GaussianSplatRegionOverride</code> are older and keep their name.</li>
 <li><strong>Colons.</strong> An animation path separates its parts with <code>:</code>. A region whose name contains one can be set from a script, but not by a track.</li>
 <li><strong>Cost.</strong> A changed value updates 32 bytes per region in an existing table. An object without overrides has no extra work.</li>
-<li><code>GaussianSplatWorld3D</code> has the methods, but not these properties.</li>
+<li><strong>Worlds.</strong> <code>GaussianSplatWorld3D</code> has the same properties. Its regions come from <code>GaussianSplatWorld.metadata</code>, key <code>regions</code>. Islands that were cut out of a world are nodes of their own and do not follow its regions.</li>
 </ul>
 <h2 id="splat-objects-on-physics-bodies">Splat objects on physics bodies<a class="headerlink" href="#splat-objects-on-physics-bodies" title="Permanent link">¶</a></h2>
 <p>A <code>GaussianSplatNode3D</code> can be a child of a <code>RigidBody3D</code>, <code>CharacterBody3D</code> or <code>AnimatableBody3D</code>, like a mesh. Bodies move in physics ticks. If frames are drawn more often than that, turn on the project setting <code>physics/common/physics_interpolation</code>: Godot then draws every object between its last two ticks, and splat objects follow in the same frame, including their shadow and wind. A <code>GaussianSplatWorld3D</code> (a moving platform) and a <code>SphereEffector3D</code> (a player who bends grass) follow in the same way.</p>

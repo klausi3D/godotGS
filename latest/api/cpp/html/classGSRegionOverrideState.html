@@ -120,6 +120,9 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:aac5f7f58081bfbf38d6d0b52d2fb6ad6" id="r_aac5f7f58081bfbf38d6d0b52d2fb6ad6"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aac5f7f58081bfbf38d6d0b52d2fb6ad6">get_field</a> (const StringName &amp;p_region, const StringName &amp;p_field, Variant &amp;r_value) const</td></tr>
 <tr class="memitem:af5bbacb7a9d0d8c479b4ec9c1a44a56c" id="r_af5bbacb7a9d0d8c479b4ec9c1a44a56c"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af5bbacb7a9d0d8c479b4ec9c1a44a56c">own_fields</a> (const StringName &amp;p_region) const</td></tr>
 <tr class="memitem:a409fde2bbb3d7818bd0c32d3d932ee4c" id="r_a409fde2bbb3d7818bd0c32d3d932ee4c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a409fde2bbb3d7818bd0c32d3d932ee4c">list_regions</a> (LocalVector&lt; <a class="el" href="structGSRegionOverrideState_1_1RegionProperties.html">RegionProperties</a> &gt; &amp;r_regions) const</td></tr>
+<tr class="memitem:aceefd91812d19d6d9d0548a24d427a00" id="r_aceefd91812d19d6d9d0548a24d427a00"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aceefd91812d19d6d9d0548a24d427a00">owns_property</a> (const StringName &amp;p_name) const</td></tr>
+<tr class="memitem:af7f2611ded36a9a4c5b28de8452d667d" id="r_af7f2611ded36a9a4c5b28de8452d667d"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af7f2611ded36a9a4c5b28de8452d667d">get_property_list</a> (List&lt; PropertyInfo &gt; *p_list, const Node *p_node) const</td></tr>
+<tr class="memitem:a15d59b02380650a98790d35fc509a203" id="r_a15d59b02380650a98790d35fc509a203"><td class="memItemLeft" align="right" valign="top">PackedStringArray&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a15d59b02380650a98790d35fc509a203">given_back</a> (const Node *p_node) const</td></tr>
 <tr class="memitem:a87ef1bc91ad4b2138cc5fb389524e933" id="r_a87ef1bc91ad4b2138cc5fb389524e933"><td class="memItemLeft" align="right" valign="top">PackedStringArray&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a87ef1bc91ad4b2138cc5fb389524e933">unresolved_regions</a> () const</td></tr>
 <tr class="memitem:ad13b1e537f311a0f6bbd1521ad51bf8c" id="r_ad13b1e537f311a0f6bbd1521ad51bf8c"><td class="memItemLeft" align="right" valign="top">PackedStringArray&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad13b1e537f311a0f6bbd1521ad51bf8c">region_property_names</a> () const</td></tr>
 <tr class="memitem:afe082b97c92109462d72bcbed2cd0da1" id="r_afe082b97c92109462d72bcbed2cd0da1"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afe082b97c92109462d72bcbed2cd0da1">snapshot</a> (LocalVector&lt; <a class="el" href="structRegionOverrideGPU.html">RegionOverrideGPU</a> &gt; &amp;r_entries) const</td></tr>
@@ -131,7 +134,13 @@ Public Member Functions</h2></td></tr>
 Static Public Member Functions</h2></td></tr>
 <tr class="memitem:aed20e3d06ab50a746e235a87218befe5" id="r_aed20e3d06ab50a746e235a87218befe5"><td class="memItemLeft" align="right" valign="top">static int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aed20e3d06ab50a746e235a87218befe5">region_id</a> (const Dictionary &amp;p_metadata, const StringName &amp;p_name)</td></tr>
 <tr class="memitem:acb0cbe208841233f8220e9626cfd49a4" id="r_acb0cbe208841233f8220e9626cfd49a4"><td class="memItemLeft" align="right" valign="top">static PackedStringArray&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acb0cbe208841233f8220e9626cfd49a4">region_names</a> (const Dictionary &amp;p_metadata)</td></tr>
+<tr class="memitem:a3192bf6955fe98ac88e58e4147d13f99" id="r_a3192bf6955fe98ac88e58e4147d13f99"><td class="memItemLeft" align="right" valign="top">static bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3192bf6955fe98ac88e58e4147d13f99">split_property</a> (const StringName &amp;p_name, StringName &amp;r_region, StringName &amp;r_field)</td></tr>
 <tr class="memitem:a8074b7708e433644a9af2b7812eb1b87" id="r_a8074b7708e433644a9af2b7812eb1b87"><td class="memItemLeft" align="right" valign="top">static uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8074b7708e433644a9af2b7812eb1b87">changes</a> ()</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-pub-static-attribs" class="groupheader"><a id="pub-static-attribs" name="pub-static-attribs"></a>
+Static Public Attributes</h2></td></tr>
+<tr class="memitem:a496c7a43d562e937de222ba94c0f88c8" id="r_a496c7a43d562e937de222ba94c0f88c8"><td class="memItemLeft" align="right" valign="top">static constexpr const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a496c7a43d562e937de222ba94c0f88c8">EMISSION_PROPERTY</a> = &quot;emission&quot;</td></tr>
+<tr class="memitem:ac08e59cd78c3863c324e563fe1c205e3" id="r_ac08e59cd78c3863c324e563fe1c205e3"><td class="memItemLeft" align="right" valign="top">static constexpr const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac08e59cd78c3863c324e563fe1c205e3">GIVEN_BACK_PROPERTY</a> = &quot;inherited_region_values&quot;</td></tr>
 </table>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
 <a id="a8074b7708e433644a9af2b7812eb1b87" name="a8074b7708e433644a9af2b7812eb1b87"></a>
@@ -219,6 +228,44 @@ Static Public Member Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="af7f2611ded36a9a4c5b28de8452d667d" name="af7f2611ded36a9a4c5b28de8452d667d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af7f2611ded36a9a4c5b28de8452d667d">&#9670;&#160;</a></span>get_property_list()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GSRegionOverrideState::get_property_list </td>
+          <td>(</td>
+          <td class="paramtype">List&lt; PropertyInfo &gt; *</td>          <td class="paramname"><span class="paramname"><em>p_list</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const Node *</td>          <td class="paramname"><span class="paramname"><em>p_node</em></span>&#160;) const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a15d59b02380650a98790d35fc509a203" name="a15d59b02380650a98790d35fc509a203"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a15d59b02380650a98790d35fc509a203">&#9670;&#160;</a></span>given_back()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">PackedStringArray GSRegionOverrideState::given_back </td>
+          <td>(</td>
+          <td class="paramtype">const Node *</td>          <td class="paramname"><span class="paramname"><em>p_node</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a71fbf96170aa47b994da9adcfdc120a7" name="a71fbf96170aa47b994da9adcfdc120a7"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a71fbf96170aa47b994da9adcfdc120a7">&#9670;&#160;</a></span>has_overrides()</h2>
 
@@ -280,6 +327,23 @@ Static Public Member Functions</h2></td></tr>
           <td class="memname">uint32_t GSRegionOverrideState::own_fields </td>
           <td>(</td>
           <td class="paramtype">const StringName &amp;</td>          <td class="paramname"><span class="paramname"><em>p_region</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aceefd91812d19d6d9d0548a24d427a00" name="aceefd91812d19d6d9d0548a24d427a00"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aceefd91812d19d6d9d0548a24d427a00">&#9670;&#160;</a></span>owns_property()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GSRegionOverrideState::owns_property </td>
+          <td>(</td>
+          <td class="paramtype">const StringName &amp;</td>          <td class="paramname"><span class="paramname"><em>p_name</em></span></td><td>)</td>
           <td> const</td>
         </tr>
       </table>
@@ -478,6 +542,40 @@ Static Public Member Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="a3192bf6955fe98ac88e58e4147d13f99" name="a3192bf6955fe98ac88e58e4147d13f99"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3192bf6955fe98ac88e58e4147d13f99">&#9670;&#160;</a></span>split_property()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GSRegionOverrideState::split_property </td>
+          <td>(</td>
+          <td class="paramtype">const StringName &amp;</td>          <td class="paramname"><span class="paramname"><em>p_name</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">StringName &amp;</td>          <td class="paramname"><span class="paramname"><em>r_region</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">StringName &amp;</td>          <td class="paramname"><span class="paramname"><em>r_field</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a87ef1bc91ad4b2138cc5fb389524e933" name="a87ef1bc91ad4b2138cc5fb389524e933"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a87ef1bc91ad4b2138cc5fb389524e933">&#9670;&#160;</a></span>unresolved_regions()</h2>
 
@@ -508,6 +606,51 @@ Static Public Member Functions</h2></td></tr>
           <td></td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
+<a id="a496c7a43d562e937de222ba94c0f88c8" name="a496c7a43d562e937de222ba94c0f88c8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a496c7a43d562e937de222ba94c0f88c8">&#9670;&#160;</a></span>EMISSION_PROPERTY</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">const char* GSRegionOverrideState::EMISSION_PROPERTY = &quot;emission&quot;</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ac08e59cd78c3863c324e563fe1c205e3" name="ac08e59cd78c3863c324e563fe1c205e3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac08e59cd78c3863c324e563fe1c205e3">&#9670;&#160;</a></span>GIVEN_BACK_PROPERTY</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">const char* GSRegionOverrideState::GIVEN_BACK_PROPERTY = &quot;inherited_region_values&quot;</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>

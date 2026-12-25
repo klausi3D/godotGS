@@ -69,5 +69,6 @@ var searchData=
   ['owner_5fcount_66',['owner_count',['../classgs__hlod__runtime_1_1NodeResidency.html#a56b1181116e5e3f52f69dfa4c327f810',1,'gs_hlod_runtime::NodeResidency::owner_count()'],['../classNodeResidency.html#a56b1181116e5e3f52f69dfa4c327f810',1,'NodeResidency::owner_count()']]],
   ['owner_5fid_67',['owner_id',['../classGaussianSplatSceneDirector_1_1SubmissionStore.html#a00e293951b32b99d16380b1de1481fc3',1,'GaussianSplatSceneDirector::SubmissionStore']]],
   ['owner_5fslot_5fbytes_68',['owner_slot_bytes',['../classgs__hlod__runtime_1_1NodeResidency.html#a6d83c6c5211a8f016d5c05b2c2154cfa',1,'gs_hlod_runtime::NodeResidency::owner_slot_bytes()'],['../classNodeResidency.html#a6d83c6c5211a8f016d5c05b2c2154cfa',1,'NodeResidency::owner_slot_bytes()']]],
-  ['owner_5fstats_69',['owner_stats',['../classgs__hlod__runtime_1_1NodeResidency.html#a666888d4222eabd80ad50efbf2376f09',1,'gs_hlod_runtime::NodeResidency::owner_stats()'],['../classNodeResidency.html#a666888d4222eabd80ad50efbf2376f09',1,'NodeResidency::owner_stats()']]]
+  ['owner_5fstats_69',['owner_stats',['../classgs__hlod__runtime_1_1NodeResidency.html#a666888d4222eabd80ad50efbf2376f09',1,'gs_hlod_runtime::NodeResidency::owner_stats()'],['../classNodeResidency.html#a666888d4222eabd80ad50efbf2376f09',1,'NodeResidency::owner_stats()']]],
+  ['owns_5fproperty_70',['owns_property',['../classGSRegionOverrideState.html#aceefd91812d19d6d9d0548a24d427a00',1,'GSRegionOverrideState']]]
 ];
