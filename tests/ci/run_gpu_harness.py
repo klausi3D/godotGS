@@ -435,6 +435,10 @@ BATCHES: tuple[BatchSpec, ...] = (
     # cases ~31 s, the 53 that stay ~28 s. Required (below), as the cases were in WorldSceneTree. The contract test
     # (test_gpu_harness_deferred_contract.py) pins that each of them runs in this batch and in no other.
     BatchSpec("RouteBudgetSceneTree", ("*[RouteBudget][SceneTree][RequiresGPU]*",), timeout_seconds=180),
+    # The "streamed promise:" cases (test_hlod_streamed_promises.cpp) left WorldSceneTree the same way, with [StreamedPromise]:
+    # its 88 cases took 148 s of the 180 s in CI run 51676824779. The limit was not raised. Measured on an RTX 3090 (Vulkan),
+    # summed case times: these 24 cases ~96 s, the 64 that stay ~84 s. Required (below), and pinned by the same contract test.
+    BatchSpec("StreamedPromiseSceneTree", ("*[StreamedPromise][SceneTree][RequiresGPU]*",), timeout_seconds=180),
     # Two filters, not one, because doctest treats "[" and "]" literally: a case
     # tagged [SceneDirector][WorldSubmission][SceneTree][RequiresGPU] does NOT match
     # "*[SceneDirector][SceneTree][RequiresGPU]*". The world-submission cases in
@@ -587,6 +591,8 @@ REQUIRED_BATCHES: frozenset[str] = frozenset({
     "WorldSceneTree",
     # #1716: moved out of WorldSceneTree (required); the move keeps the empty-batch, hollow-case and RID-leak checks.
     "RouteBudgetSceneTree",
+    # Moved out of WorldSceneTree as well; the same checks stay.
+    "StreamedPromiseSceneTree",
     "SceneDirectorSceneTree",
     "GpuSorting",  # #744: gates the #508 [GPUSortPipeline] overflow-sticky case (see BatchSpec note)
     # HLOD D1 resize fix: the provisioning/ledger cases formerly rode in GpuSorting (required); moving them to their own batch
@@ -609,7 +615,7 @@ REQUIRED_BATCHES: frozenset[str] = frozenset({
 #   python tests/ci/test_gpu_harness_deferred_contract.py --print-summary
 DEFERRED_SCENETREE_NOTE = (
     "The [SceneTree]+[RequiresGPU] corpus runs in the NodeSceneTree / WorldSceneTree / "
-    "RouteBudgetSceneTree / SceneDirectorSceneTree batches. Cases still deferred are exactly the BatchSpec.excludes "
+    "RouteBudgetSceneTree / StreamedPromiseSceneTree / SceneDirectorSceneTree batches. Cases still deferred are exactly the BatchSpec.excludes "
     "entries, each of which must carry a waiver in "
     "docs/reference/renderer_release_gate_manifest.json:deferred_requires_gpu_waivers."
 )

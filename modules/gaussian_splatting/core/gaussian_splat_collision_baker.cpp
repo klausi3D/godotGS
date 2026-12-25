@@ -188,15 +188,18 @@ void GaussianSplatCollisionResult::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_error"), &GaussianSplatCollisionResult::get_error);
 	ClassDB::bind_method(D_METHOD("get_error_message"), &GaussianSplatCollisionResult::get_error_message);
 	ClassDB::bind_method(D_METHOD("get_shape"), &GaussianSplatCollisionResult::get_shape);
+	ClassDB::bind_method(D_METHOD("get_collision_world"), &GaussianSplatCollisionResult::get_collision_world);
 
 	const uint32_t usage = PROPERTY_USAGE_READ_ONLY;
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "error", PROPERTY_HINT_NONE, "", usage), "", "get_error");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "error_message", PROPERTY_HINT_NONE, "", usage), "", "get_error_message");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "shape", PROPERTY_HINT_RESOURCE_TYPE, "Shape3D", usage), "", "get_shape");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "collision_world", PROPERTY_HINT_RESOURCE_TYPE, "GaussianSplatCollisionWorld", usage), "", "get_collision_world");
 }
 
 void GaussianSplatCollisionBaker::_bind_methods() {
 	ClassDB::bind_static_method("GaussianSplatCollisionBaker", D_METHOD("bake_asset", "asset", "settings", "kind"), &GaussianSplatCollisionBaker::bake_asset);
+	ClassDB::bind_static_method("GaussianSplatCollisionBaker", D_METHOD("bake_world", "world", "directory", "settings", "progress"), &GaussianSplatCollisionBaker::bake_world, DEFVAL(Callable()));
 
 	BIND_ENUM_CONSTANT(KIND_TRIMESH);
 	BIND_ENUM_CONSTANT(KIND_CONVEX);

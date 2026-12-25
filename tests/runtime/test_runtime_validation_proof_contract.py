@@ -1978,6 +1978,18 @@ class RuntimeCrashDiagnosticRetentionTests(unittest.TestCase):
             f"schema accepted a failed scenario with no retained output: {errors}",
         )
 
+    def test_a_timeout_keeps_and_prints_the_last_output(self) -> None:
+        """A scene that hangs must say where: in the result and in the log (#1793)."""
+        script = "import sys, time; print('reached part seven', flush=True); print('and an error', file=sys.stderr, flush=True); time.sleep(60)"
+        log = io.StringIO()
+        with contextlib.redirect_stdout(log):
+            result = runtime_validation.run_command("Hanging Scene", [sys.executable, "-c", script], cwd=None, timeout=3)
+        self.assertEqual(result.exit_code, 124)
+        self.assertEqual(result.reasons, ["Timed out after 3s"])
+        for text in ("reached part seven", "and an error"):
+            self.assertTrue(any(text in line for line in result.output_tail()), result.output_tail())
+            self.assertIn(f"[runtime]   {text}", log.getvalue())
+
     def test_schema_accepts_a_silent_timeout_with_no_output(self) -> None:
         """A timeout that produced no output is a valid failure, not a schema violation.
 
@@ -2738,6 +2750,7 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Resident HLOD Main View"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Streamed HLOD Resize Views"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Moving Nodes On HLOD Route"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Animated Splat Regions"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splats Follow Physics Interpolation"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat World Change"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Worlds And Effectors Follow Physics Interpolation"), 1)
@@ -2751,7 +2764,7 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
     def test_profile_wiring_deletions_fail_through_config_loader(self) -> None:
         original = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))
         for scenario in ("Resident HLOD Main View", "Streamed HLOD Resize Views", "Moving Nodes On HLOD Route",
-                "Splats Follow Physics Interpolation", "Splat World Change", "Splat Worlds And Effectors Follow Physics Interpolation", "Wind Pushes Splats Into View", "Splat Objects At Rest",
+                "Animated Splat Regions", "Splats Follow Physics Interpolation", "Splat World Change", "Splat Worlds And Effectors Follow Physics Interpolation", "Wind Pushes Splats Into View", "Splat Objects At Rest",
                 "Splat Shadows In An Omni Lamp", "Splat Shadows Follow Light Energy", "Splat Light Matches Meshes", "Old World Imports Survive An Upgrade"):
             for profile in ("streaming-gpu-ci", "release-ci"):
                 with self.subTest(profile=profile, scenario=scenario), tempfile.TemporaryDirectory() as tmp:
@@ -2845,7 +2858,7 @@ class HlodMainViewProjectWiringTests(unittest.TestCase):
 
     def test_animation_scenarios_run_one_animation_step_per_frame(self) -> None:
         # The late controls are as strong as the change per frame, so the step is fixed by the runner.
-        for scenario in ("Moving Nodes On HLOD Route", "Splats Follow Physics Interpolation", "Splat World Change", "Splat Worlds And Effectors Follow Physics Interpolation",
+        for scenario in ("Moving Nodes On HLOD Route", "Animated Splat Regions", "Splats Follow Physics Interpolation", "Splat World Change", "Splat Worlds And Effectors Follow Physics Interpolation",
                 "Wind Pushes Splats Into View", "Splat Objects At Rest"):
             with self.subTest(scenario=scenario):
                 _, launch = self._run(scenario=scenario)

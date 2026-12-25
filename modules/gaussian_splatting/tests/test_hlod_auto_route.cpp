@@ -1555,6 +1555,26 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a refused value o
 	check("tier preset", 0.75f, 300000.0, 0.0);
 }
 
+// The region tables of the splat objects follow the world's, and each row holds where its table starts.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] more regions in a world's metadata renew the rows of the splat objects beside it") {
+	C2bScene scene(nullptr);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const RID scenario = scene.root->get_world_3d()->get_scenario();
+	GaussianSplatSceneDirector::WorldSubmission submission;
+	if (!scene.submission(submission)) { FAIL("the world is not submitted"); return; }
+	const uint64_t before = scene.director->test_instance_generation_for_scenario(scenario);
+	Dictionary region, metadata = scene.world->get_metadata();
+	region["id"] = 40;
+	region["name"] = "roof";
+	Array regions;
+	regions.push_back(region);
+	metadata["regions"] = regions;
+	scene.world->set_metadata(metadata);
+	scene.flush();
+	CHECK(scene.node->get_region_id("roof") == 40);
+	CHECK(scene.director->test_instance_generation_for_scenario(scenario) != before);
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] only the changed settings of a world are written into the renderer, and those that choose splats drop its cached sort order (#1817)") {
 	using Settings = GaussianSplatWorldSubmissionSettings;
 	Ref<GaussianSplatRenderer> renderer;

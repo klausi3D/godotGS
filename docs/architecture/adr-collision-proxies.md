@@ -62,8 +62,8 @@ error with a message, never an empty shape.
   time.
 - **Loading:** a node keeps the tiles around a list of bodies loaded, not those around the
   camera. An enemy behind the player needs a floor too. Files are read, decoded and cut into
-  parts on worker threads. The main thread attaches a limited number of triangles per physics
-  tick.
+  parts of at most 4,096 triangles on worker threads. The main thread attaches one part per
+  physics tick, all of them to one static body; section 4 says why not one body per tile.
 - **Failure:** a missing tile, or tiles baked from another version of the world, are reported
   as an error and by signal. The node can say whether a region is ready, so a game can wait
   before it spawns something there.
@@ -72,6 +72,10 @@ error with a message, never an empty shape.
 
 An import option for objects, a bake button for worlds, and an export check. The import
 option is off by default until bake time and size have been measured on real captures.
+
+Follow-up: `GaussianSplatWorld3D.bake_transform()` makes a new world, so the collision below that
+node no longer fits. Today the collision node reports this as an error and loads nothing.
+`bake_transform()` could reset that node and rebuild its tiles itself.
 
 ## 3. Storage and size budget
 
@@ -93,6 +97,20 @@ too much for a world. The K2 budget:
 
 K2 has to report the measured values. Missing one of them reopens this section.
 
+Measured on a generated 64 x 64 m world with 640,000 splats, one Windows desktop, at the default
+settings:
+
+| | Before simplification | After | Budget |
+| --- | --- | --- | --- |
+| Flat floor, 10 cm voxels | 14.6 KB per m2 | 79 bytes per m2 | met |
+| Rough hills (1 cm noise), 10 cm voxels | 18.4 KB per m2 | 2.5 KB per m2 | none set |
+| Room of 8 x 8 x 3 m, 5 cm voxels | 12.3 MB | 0.8 MB | none set |
+| Surface against the splats | - | 0.1 voxels outside, then moved by at most 0.1 | met |
+| Longest physics tick, 10 cm voxels | - | 3 ms (Jolt), 6 ms (Godot Physics) | met |
+| Longest physics tick, rough hills at 5 cm | - | 8 ms (Jolt), 30 ms (Godot Physics) | **missed** on Godot Physics |
+
+Real captures have not been measured.
+
 **`PLY_CACHE_VERSION` (`io/ply_loader.cpp`) is not affected** and stays at 6. K1 and K2 neither
 read nor write the PLY import cache, and K3 saves the shape as its own file, so the content of
 a `.gsplatcache` does not change. If K3 stored shapes inside the cache instead, the version
@@ -105,6 +123,26 @@ would have to be raised, because older caches would be served without them.
 - **Shapes inside the world pages.** See section 3.
 - **Physics directly on splats.** Would need a shape type of our own in both physics engines,
   which is an engine change, and would cost CPU time per contact.
+- **One body per tile.** Tempting, because Jolt goes through every part of a body when one is
+  added or removed, so on one body the cost grows with what is already loaded. Measured
+  against it, with the same shapes on both sides:
+    - On Jolt, balls jump at the borders between tiles. Jolt removes the ghost contacts at inner
+      edges only within one body.
+
+      | Ball on flat ground, Jolt | Highest above the ground, one body | One body per tile |
+      | --- | --- | --- |
+      | Radius 10 cm, 4 m/s | 1 cm | 6 cm |
+      | Radius 10 cm, 12 m/s | 1 cm | **1.08 m** |
+      | Radius 50 cm, 4 m/s | 1 cm | 2 cm |
+      | Radius 50 cm, 12 m/s | 1 cm | 3 cm |
+
+    - `add_collision_exception_with()` stops working, on both engines. It names the body of the
+      node, and the tiles would have others.
+    - Godot Physics gains nothing. Adding a part costs the same there however much is loaded.
+
+  Characters walk the same way in both variants. Large parts solve the cost on Jolt instead:
+  a quarter of the parts, and one rebuild per tick instead of four. With 200 dense tiles loaded,
+  a tick that adds a part takes 5 ms instead of 17, and one that removes parts 4 instead of 14.
 - **Hand-made collision only.** Works today and stays documented as the fallback, but does
   not scale to scanned worlds (rejected as C2 in the scope ADR).
 - **Blocks instead of a moved surface.** Simple, but every slope becomes stairs.

@@ -318,6 +318,16 @@ void GaussianSplatWorld3D::_bind_methods() {
             "set_async_upload_enabled", "is_async_upload_enabled");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "rendering/opacity", PROPERTY_HINT_RANGE, "0.0,8.0,0.01"),
             "set_opacity", "get_opacity");
+
+    ADD_GROUP("Recolor", "");
+    ClassDB::bind_method(D_METHOD("set_tint_color", "color"), &GaussianSplatWorld3D::set_tint_color);
+    ClassDB::bind_method(D_METHOD("get_tint_color"), &GaussianSplatWorld3D::get_tint_color);
+    ClassDB::bind_method(D_METHOD("set_tint_strength", "strength"), &GaussianSplatWorld3D::set_tint_strength);
+    ClassDB::bind_method(D_METHOD("get_tint_strength"), &GaussianSplatWorld3D::get_tint_strength);
+    ClassDB::bind_method(D_METHOD("get_emissive"), &GaussianSplatWorld3D::get_emissive);
+    ADD_PROPERTY(PropertyInfo(Variant::COLOR, "tint", PROPERTY_HINT_COLOR_NO_ALPHA), "set_tint_color", "get_tint_color");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tint_strength", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_tint_strength", "get_tint_strength");
+    ADD_PROPERTY(PropertyInfo(Variant::COLOR, GSRegionOverrideState::EMISSION_PROPERTY, PROPERTY_HINT_COLOR_NO_ALPHA), "set_emissive", "get_emissive");
 }
 
 void GaussianSplatWorld3D::_notification(int p_what) {
@@ -580,6 +590,7 @@ void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
     }
     world = p_world;
     _set_world_resource_changed_connection(world, true);
+    _regions_may_have_changed();
     bounds_dirty = true;
     if (is_inside_tree()) {
         apply_world();
@@ -1312,7 +1323,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         return;
     }
 
-    region_overrides->set_manifest(world->get_metadata());
+    _regions_may_have_changed(); // Submitted again after a change of the resource, too.
     GaussianSplatSceneDirector::WorldSubmission submission;
     submission.region_overrides = region_overrides;
     submission.owner_id = get_instance_id();
@@ -1565,6 +1576,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         return;
     }
 
+    _sync_region_overrides(); // More regions move the tables of the splat objects behind the world's: their rows have to follow.
     waiting_for_world_slot = warned_waiting_for_world_slot = false;
     was_world_submission_active = true;
     // A route switch (a rigidity flip, a demotion, the opt-out) moves the culling bounds between the node's placement
@@ -1587,6 +1599,12 @@ PackedStringArray GaussianSplatWorld3D::get_configuration_warnings() const {
         warnings.push_back(vformat(RTR("This world does not fit the HLOD route's memory budget (%s), so only its objects are drawn. "
                                        "Bake it as a paged world, raise rendering/gaussian_splatting/hlod/route_vram_budget_mb, or raise max_splats."),
                 reason));
+    }
+    const PackedStringArray unresolved_regions = region_overrides->unresolved_regions();
+    if (!unresolved_regions.is_empty()) {
+        warnings.push_back(vformat(RTR("Values are set for regions this world does not have, so they have no effect: %s. They are kept and "
+                                       "apply as soon as the world has a region of that name."),
+                String(", ").join(unresolved_regions)));
     }
     const String memory_problem = _paged_memory_problem();
     if (!memory_problem.is_empty()) {
@@ -1888,6 +1906,61 @@ void GaussianSplatWorld3D::set_region_override(int p_region, const Ref<GaussianS
 }
 void GaussianSplatWorld3D::clear_region_override(int p_region) { region_overrides->clear_override(p_region); _sync_region_overrides(); }
 void GaussianSplatWorld3D::clear_all_region_overrides() { region_overrides->clear_all(); _sync_region_overrides(); }
-void GaussianSplatWorld3D::set_tint(const Color &p_color, float p_strength) { auto whole = region_overrides->whole_asset(); whole->set_tint(p_color); whole->set_tint_strength(p_strength); _sync_region_overrides(); }
-void GaussianSplatWorld3D::set_emissive(const Color &p_color) { region_overrides->whole_asset()->set_emissive(p_color); _sync_region_overrides(); }
+void GaussianSplatWorld3D::_regions_may_have_changed() {
+    const PackedStringArray before = region_overrides->region_property_names();
+    region_overrides->set_manifest(world.is_valid() ? world->get_metadata() : Dictionary());
+    if (region_overrides->region_property_names() != before) { notify_property_list_changed(); }
+}
+// As GaussianSplatNode3D::_write_region_field(): a changed value alone is picked up by the next frame.
+bool GaussianSplatWorld3D::_write_region_field(const StringName &p_region, const StringName &p_field, const Variant &p_value) {
+    bool layout_changed = false;
+    if (!region_overrides->set_field(p_region, p_field, p_value, layout_changed)) { return false; }
+    RenderingServerDefault::redraw_request(); // Not a RenderingServer command: the editor would not draw the change.
+    if (!layout_changed) { return true; }
+    _sync_region_overrides();
+    if (p_region != StringName()) {
+        if (world.is_valid() && p_value.get_type() != Variant::NIL && region_overrides->unresolved_regions().has(p_region)) {
+            WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s': the world has no region named '%s'; the value is kept but has no effect.", get_name(), p_region));
+        }
+        update_configuration_warnings();
+    }
+    return true;
+}
+Variant GaussianSplatWorld3D::_read_whole_field(const StringName &p_field) const {
+    Variant value;
+    region_overrides->get_field(StringName(), p_field, value);
+    return value;
+}
+bool GaussianSplatWorld3D::_set(const StringName &p_name, const Variant &p_value) {
+    StringName region, field;
+    if (p_name == StringName(GSRegionOverrideState::GIVEN_BACK_PROPERTY)) {
+        for (const String &name : PackedStringArray(p_value)) {
+            if (GSRegionOverrideState::split_property(name, region, field)) { _write_region_field(region, field, Variant()); }
+        }
+        return true;
+    }
+    return GSRegionOverrideState::split_property(p_name, region, field) && _write_region_field(region, field, p_value);
+}
+bool GaussianSplatWorld3D::_get(const StringName &p_name, Variant &r_ret) const {
+    StringName region, field;
+    if (p_name == StringName(GSRegionOverrideState::GIVEN_BACK_PROPERTY)) {
+        r_ret = region_overrides->given_back(this);
+        return true;
+    }
+    return GSRegionOverrideState::split_property(p_name, region, field) && region_overrides->get_field(region, field, r_ret);
+}
+void GaussianSplatWorld3D::_get_property_list(List<PropertyInfo> *p_list) const { region_overrides->get_property_list(p_list, this); }
+bool GaussianSplatWorld3D::_property_can_revert(const StringName &p_name) const { return region_overrides->owns_property(p_name); }
+bool GaussianSplatWorld3D::_property_get_revert(const StringName &p_name, Variant &r_property) const {
+    if (!_property_can_revert(p_name)) { return false; }
+    r_property = Variant(); // null: the region follows the world again, instead of keeping today's value.
+    return true;
+}
+void GaussianSplatWorld3D::set_tint(const Color &p_color, float p_strength) { set_tint_color(p_color); set_tint_strength(p_strength); }
+void GaussianSplatWorld3D::set_tint_color(const Color &p_color) { _write_region_field(StringName(), SNAME("tint"), p_color); }
+Color GaussianSplatWorld3D::get_tint_color() const { return _read_whole_field(SNAME("tint")); }
+void GaussianSplatWorld3D::set_tint_strength(float p_strength) { _write_region_field(StringName(), SNAME("tint_strength"), p_strength); }
+float GaussianSplatWorld3D::get_tint_strength() const { return _read_whole_field(SNAME("tint_strength")); }
+void GaussianSplatWorld3D::set_emissive(const Color &p_color) { _write_region_field(StringName(), SNAME("emissive"), p_color); }
+Color GaussianSplatWorld3D::get_emissive() const { return _read_whole_field(SNAME("emissive")); }
 void GaussianSplatWorld3D::set_hidden(bool p_hidden) { region_overrides->set_hidden(p_hidden); _sync_region_overrides(); }

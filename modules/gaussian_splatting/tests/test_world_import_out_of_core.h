@@ -17,6 +17,7 @@
 #include "../io/gs_world_writer.h"
 #include "../io/resource_importer_gsplatworld.h"
 #include "../lod/hlod_resident_auto_tree.h"
+#include "../io/gs_world_rewrite.h"
 #include "../lod/hlod_world_route_check.h"
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "gs_realscan_merge.h"
@@ -88,7 +89,7 @@ struct OutOfCoreOnly {
 	~OutOfCoreOnly() { ResourceImporterGSplatWorld::set_in_memory_payload_bytes_for_test(-1); }
 };
 
-// Treats GSQ sources of every size as large ones: an explicit package packs them as GSQ again.
+// Treats GSQ sources of every size as large ones, which are packed as GSQ again.
 struct GsqStaysGsq {
 	GsqStaysGsq() { ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(0); }
 	~GsqStaysGsq() { ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(-1); }
@@ -97,6 +98,13 @@ struct GsqStaysGsq {
 inline Dictionary regions_only() {
 	Dictionary metadata;
 	metadata["regions"] = TestHlodRawV3AutoTree::region_metadata()["regions"];
+	return metadata;
+}
+
+// More than the 16 MiB that a package takes.
+inline Dictionary too_much_metadata() {
+	Dictionary metadata = regions_only();
+	metadata["note"] = String("x").repeat(17 << 20);
 	return metadata;
 }
 
@@ -344,37 +352,51 @@ inline bool leaf_payloads(const String &p_path, LocalVector<Gaussian> &r_gaussia
 	return true;
 }
 
-// With the package chosen, a large GSQ source stays GSQ, unless it has finer parameters than the builder's: those are stored exactly at any size. The builder's uncompressed package of the same source, which holds the decoded source splats
-// (checked against the source here), has the same tree and leaf order, so the two compare splat by splat.
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import keeps a large GSQ source GSQ, within one more rounding of its splats, and one with finer parameters exact") {
+// A large GSQ source stays GSQ, with 8 bits for the spherical harmonics and at least its own position step, whatever it was encoded
+// with. The builder's uncompressed package of the same source, which holds the decoded source splats (checked against the source
+// here), has the same tree and leaf order, so the two compare splat by splat.
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] an import keeps a large GSQ source GSQ, within one rounding with the finest parameters") {
 	constexpr uint32_t COUNT = 20000; // two leaves and more
 	const GsqStaysGsq gsq_stays_gsq;
 	gs_world_writer::CodecParams codec = gs_world_writer::gsq_v2_codec_params(); // the source's
-	bool finer = true;
-	SUBCASE("default parameters") { finer = false; }
+	SUBCASE("default parameters") {}
 	SUBCASE("coarser parameters") {
-		finer = false;
 		codec.sh_bits[0] = codec.sh_bits[1] = codec.sh_bits[2] = 4;
 		codec.opacity_bits = 8;
 		codec.pos_step_m = 0.001f;
 	}
 	SUBCASE("finer spherical harmonics") { codec.sh_bits[0] = codec.sh_bits[1] = codec.sh_bits[2] = 8; }
-	SUBCASE("finer spherical harmonics, only the last band") { codec.sh_bits[2] = 6; }
-	SUBCASE("finer positions") { codec.pos_step_m = 0.00001f; }
+	Splats splats = make_splats(COUNT, false);
+	SUBCASE("finer positions") {
+		codec.pos_step_m = 0.00001f;
+		// The step only chooses between 16 and 21 bits, by the longest side of a page: over 16.4 m with the default step it is
+		// always 21, and over 0.66 m with this one. So the pages have to be between the two for the step to matter.
+		for (Gaussian &gaussian : splats.gaussians) {
+			gaussian.position *= 1.0f / 32.0f;
+		}
+	}
 	Dir dir;
 	IMPORT_NEED(dir.make());
-	IMPORT_NEED(write_plain(make_splats(COUNT, false), dir.input, true, regions_only(), false, codec));
+	IMPORT_NEED(write_plain(splats, dir.input, true, regions_only(), false, codec));
 	const String output = dir.dir.path_join("out.gsplatworld"), exact = dir.dir.path_join("exact.gsplatworld");
 	Dictionary md;
-	const Error error = import_only_paged(dir.input, output, &md);
+	const Error error = import_paged(dir.input, output, &md);
 	CHECK(error == OK);
 	IMPORT_NEED(error == OK);
 	CHECK(String(md.get("paged_v4_builder", "")) == "out_of_core"); // small, but only the builder reads GSQ
-	CHECK(String(md.get("paged_v4_codec", "")) == (finer ? "none" : "gsq"));
-	CHECK(String(md.get("paged_v4_codec_reason", "missing")) == (finer ? "source_finer_than_gsq_defaults" : "gsq_source_over_lossless_limit"));
-	if (!finer) {
-		codec = gs_world_writer::gsq_v2_codec_params(); // what the package was rounded with, at least as fine as the source
+	CHECK(String(md.get("paged_v4_codec", "")) == "gsq");
+	CHECK(String(md.get("paged_v4_codec_reason", "missing")) == "gsq_source_over_lossless_limit");
+	const float step = codec.pos_step_m;
+	codec = gs_world_writer::gsq_v2_codec_params(); // what the package was rounded with, at least as fine as the source
+	codec.sh_bits[0] = codec.sh_bits[1] = codec.sh_bits[2] = 8;
+	const bool finer_positions = step < codec.pos_step_m;
+	codec.pos_step_m = MIN(codec.pos_step_m, step);
+	Dictionary params;
+	params["sh_bits"] = Array{ 8, 8, 8 };
+	if (finer_positions) {
+		params["pos_step_m"] = double(step);
 	}
+	CHECK((Dictionary(md.get("paged_v4_codec_params", Dictionary())) == params));
 	Dictionary options = dir.options(2);
 	options["max_tile_splats"] = 65536;
 	options["limits"] = md.get("paged_v4_limits", Dictionary());
@@ -397,7 +419,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import keeps a large GSQ 
 	uint32_t a_codec = 99, b_codec = 99;
 	IMPORT_NEED((leaf_payloads(exact, a, a_sh, a_counts, a_codec) && leaf_payloads(output, b, b_sh, b_counts, b_codec)));
 	CHECK(a_codec == 0);
-	CHECK((b_codec == 0) == finer);
+	CHECK(b_codec != 0);
 	IMPORT_NEED((a.size() == COUNT && b.size() == a.size() && a_sh.size() == a.size() * 12 && b_sh.size() == a_sh.size() && a_counts.size() == b_counts.size()));
 	uint32_t first = 0, outside = 0, exact_fields = 0, rounded = 0;
 	double worst = 0.0;
@@ -416,14 +438,13 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import keeps a large GSQ 
 	}
 	CHECK(exact_fields == 0); // region, wind weight, render meta
 	CHECK_MESSAGE(outside == 0, outside, " splats past the codec's tolerance, worst ", worst);
-	CHECK((rounded > 0) == !finer); // the comparison sees the codec at all
-	CHECK((FileAccess::get_file_as_bytes(output).size() * 3 < FileAccess::get_file_as_bytes(exact).size()) == !finer);
+	CHECK(rounded > 0); // the comparison sees the codec at all
+	CHECK(FileAccess::get_file_as_bytes(output).size() * 2 < FileAccess::get_file_as_bytes(exact).size());
 }
 
-// Rounding a GSQ source a second time changes its colours visibly, so an automatic import never does it: it writes an exact
-// package, or keeps the source bit for bit where that would be too large. Only a chosen package is packed again, with a warning.
-// The size is estimated from the header: every splat, and a third more for the tree.
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a default import never rounds a GSQ source again, and a chosen package says so when it does") {
+// A GSQ source gets an exact package up to a size, and is packed as GSQ again above it. The size is estimated from the header:
+// every splat, and a third more for the tree. Which format was chosen makes no difference.
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] an import stores a GSQ source exactly up to the size limit, and as GSQ above it") {
 	Dir dir;
 	IMPORT_NEED(dir.make());
 	IMPORT_NEED(write_plain(make_splats(20000, false), dir.input, true, regions_only()));
@@ -448,17 +469,14 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a default import never rounds a GS
 	ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(-1);
 	CHECK(error == OK);
 	IMPORT_NEED(error == OK);
-	CHECK_MESSAGE(warnings.count("rounds every value a second time") == (over ? 1 : 0), warnings);
-	CHECK_MESSAGE((warnings.contains(dir.input) && warnings.contains("Streamable Copy") && warnings.contains("GaussianSplatHlodAutoTree.build()")) == over, warnings);
-	if (over && !chosen) {
-		CHECK(String(md.get("output_format", "")) == "streamable");
-		CHECK(String(md.get("paged_v4_refusal", "")) == "gsq_source_over_lossless_limit");
-		CHECK(warnings.contains("Paged V4 Package"));
-		CHECK(FileAccess::get_sha256(output) == FileAccess::get_sha256(dir.input));
+	CHECK_MESSAGE(warnings.is_empty(), warnings); // There is nothing for the user to do.
+	CHECK(String(md.get("output_format", "")) == "paged_v4");
+	CHECK(String(md.get("paged_v4_refusal", "missing")).is_empty());
+	{
 		const Ref<GaussianSplatWorld> world = load_world(output);
-		CHECK((world.is_valid() && world->get_splat_count() == 20000));
-		return;
+		CHECK((world.is_valid() && world->has_hlod_paged_source() && world->get_splat_count() == 20000));
 	}
+	CHECK(Dictionary(md.get("paged_v4_codec_params", Dictionary())).has("sh_bits") == over);
 	CHECK(String(md.get("paged_v4_codec", "")) == (over ? "gsq" : "none"));
 	CHECK(String(md.get("paged_v4_codec_reason", "")) == (over ? "gsq_source_over_lossless_limit" : "gsq_source_within_lossless_limit"));
 	std::vector<Record> stored;
@@ -521,8 +539,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import writes the same pa
 	ResourceImporterGSplatWorld::set_in_memory_payload_bytes_for_test(-1);
 }
 
-// A world the in-memory builder refuses imports. The control is the same splats with one metadata key that only the
-// in-memory builder can keep. The import holds no copy of the world: its heap peak is the builder's own.
+// A world that the in-memory builder refuses is imported without it, with the metadata of the project. The control sends the same
+// file there first. The import holds no copy of the world: its heap peak is the builder's own.
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import takes a world over the in-memory limit with bounded memory") {
 	if (OS::get_singleton()->get_static_memory_usage() == 0) {
 		FAIL("this build does not track heap use, so the case can prove nothing");
@@ -531,35 +549,21 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import takes a world over
 	constexpr uint32_t COUNT = 1000000;
 	Dir dir;
 	IMPORT_NEED(dir.make());
-	const String control = dir.dir.path_join("control.gsplatworld");
 	const String output = dir.dir.path_join("out.gsplatworld");
-	{
-		const Splats splats = make_splats(COUNT, true, 0);
-		Dictionary extra = regions_only();
-		extra["note"] = "x";
-		IMPORT_NEED(write_plain(splats, control, false, extra));
-		IMPORT_NEED(write_plain(splats, dir.input, false, regions_only()));
-	}
+	Dictionary extra = regions_only();
+	extra["note"] = "x";
+	IMPORT_NEED(write_plain(make_splats(COUNT, true, 0), dir.input, false, extra));
 	int64_t in_memory_peak = 0, out_of_core_peak = 0;
 	{
-		ImportErrors errors;
+		ResourceImporterGSplatWorld::set_in_memory_payload_bytes_for_test(int64_t(1) << 40);
+		Dictionary forced;
 		HeapPeak heap;
-		const Error refused = import_only_paged(control, output);
+		const Error error = import_paged(dir.input, output, &forced);
 		in_memory_peak = int64_t(heap.finish());
-		CHECK(refused == ERR_OUT_OF_MEMORY);
-		CHECK_MESSAGE((errors.all.contains("hlod_cpu_admission_limit") && errors.all.contains("(note)")), errors.all);
+		ResourceImporterGSplatWorld::set_in_memory_payload_bytes_for_test(-1);
+		CHECK(error == OK);
+		CHECK(String(forced.get("paged_v4_refusal", "")).contains("hlod_cpu_admission_limit")); // also after it was written again
 	}
-	CHECK_FALSE(FileAccess::exists(output));
-	{
-		// Without an explicit choice the same world is imported in the old format.
-		Dictionary old_md;
-		CHECK(import_paged(control, output, &old_md) == OK);
-		CHECK(String(old_md.get("output_format", "")) == "streamable");
-		CHECK(String(old_md.get("paged_v4_refusal", "")).contains("hlod_cpu_admission_limit"));
-		const Ref<GaussianSplatWorld> world = load_world(output);
-		CHECK((world.is_valid() && world->get_splat_count() == COUNT));
-	}
-	DirAccess::remove_absolute(control);
 	DirAccess::remove_absolute(output);
 	Dictionary md;
 	{
@@ -568,7 +572,12 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import takes a world over
 		out_of_core_peak = int64_t(heap.finish());
 	}
 	CHECK(String(md.get("paged_v4_builder", "")) == "out_of_core");
+	CHECK(String(md.get("paged_v4_rewritten_reason", "missing")).is_empty());
 	CHECK(int64_t(md.get("splat_count", 0)) == COUNT);
+	{
+		const Ref<GaussianSplatWorld> world = load_world(output);
+		CHECK((world.is_valid() && world->get_splat_count() == COUNT && String(world->get_metadata().get("note", "")) == "x"));
+	}
 	MESSAGE("heap peak: in memory ", in_memory_peak, " (refused), out of core ", out_of_core_peak, ", payload ", int64_t(COUNT) * int64_t(sizeof(Gaussian)));
 	DirAccess::remove_absolute(output);
 	// The builder alone, with what the importer gives it, on a quarter of the world: its memory does not follow the size ("Raw v3
@@ -681,12 +690,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import names every source
 		CHECK(String(md.get("paged_v4_in_memory_reason", "")) == p_reason);
 		CHECK(Dictionary(md.get("paged_v4_limits", Dictionary())).is_empty());
 	};
-	const auto refused = [&](Error p_error, const char *p_reason) {
-		ImportErrors errors;
-		CHECK(import_only_paged(dir.input, output) == p_error);
-		CHECK_MESSAGE((errors.all.contains(p_reason) && errors.all.contains("does not load until an import succeeds")), errors.all);
-		CHECK_FALSE(FileAccess::exists(output));
-	};
 	SUBCASE("small and uncompressed") {
 		IMPORT_NEED(write_plain(splats, dir.input, false, regions_only()));
 		in_memory("small_source");
@@ -727,30 +730,21 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import names every source
 		IMPORT_NEED(TestHlodD2AutoTree::write_bytes(dir.input, v1));
 		in_memory("source_version_1");
 	}
-	SUBCASE("uncompressed with metadata the builder does not forward: kept") {
+	SUBCASE("uncompressed with metadata of the project: kept") {
 		IMPORT_NEED(write_plain(splats, dir.input, false, noted));
-		in_memory("source_metadata: note");
+		in_memory("small_source");
 		std::vector<Record> unused;
 		GaussianSplatHlodPagedSource::Info info;
 		Dictionary metadata;
 		IMPORT_NEED(package_records(output, unused, info, metadata));
 		CHECK(String(metadata.get("note", "")) == "kept");
 	}
-	SUBCASE("GSQ with metadata the builder does not forward: refused") {
-		IMPORT_NEED(write_plain(splats, dir.input, true, noted));
-		refused(ERR_UNAVAILABLE, "paged_v4_metadata_not_carried: note");
-	}
-	SUBCASE("islands in a GSQ source that is too large to be stored exactly: refused") {
-		const GsqStaysGsq gsq_stays_gsq;
-		PackedInt32Array ids;
-		ids.resize_initialized(3000);
-		ids.set(7, 1);
-		Dictionary side, metadata;
-		side["fields"] = 4;
-		side["island_ids"] = ids;
-		metadata["gs_ply_semantics"] = side;
-		IMPORT_NEED(write_plain(splats, dir.input, true, metadata));
-		refused(ERR_UNAVAILABLE, "paged_v4_islands_unsupported");
+	SUBCASE("metadata over the limit of a package: refused, with what to do") {
+		IMPORT_NEED(write_plain(splats, dir.input, true, too_much_metadata()));
+		ImportErrors errors;
+		CHECK(import_only_paged(dir.input, output) != OK);
+		CHECK_MESSAGE((errors.all.contains("v4_metadata_not_representable") && errors.all.contains("16 MiB")), errors.all.left(2000));
+		CHECK_FALSE(FileAccess::exists(output));
 	}
 	SUBCASE("in place: refused") {
 		bool gsq = false;
@@ -799,6 +793,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import matrix: a default import of
 	String builder = "in_memory", reason;
 	int64_t count = 20000;
 	RouteProblem old_problem = RouteProblem::FILE_BACKED_TREE;
+	bool large_gsq = false;
 	const auto resave = [&](bool p_tree, Saver::PayloadSaveMode p_mode) {
 		if (!write_plain(splats, dir.input, false, regions_only())) {
 			return false;
@@ -837,6 +832,14 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import matrix: a default import of
 		builder = "out_of_core";
 		old_problem = RouteProblem::FILE_BACKED_NO_TREE; // the old output copied GSQ files without a tree
 	}
+	SUBCASE("version 3, large GSQ with metadata of the project") {
+		large_gsq = true;
+		Dictionary noted = regions_only();
+		noted["note"] = "kept";
+		IMPORT_NEED(write_plain(splats, dir.input, true, noted));
+		builder = "out_of_core";
+		old_problem = RouteProblem::FILE_BACKED_NO_TREE;
+	}
 	SUBCASE("version 3 with a tree") {
 		IMPORT_NEED(resave(true, Saver::SAVE_PAYLOAD_STREAMABLE_UNCOMPRESSED));
 		reason = "source_has_tree";
@@ -856,7 +859,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import matrix: a default import of
 	}
 	const PackedByteArray source_bytes = FileAccess::get_file_as_bytes(dir.input);
 	Dictionary md;
+	if (large_gsq) { ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(0); }
 	const Error error = import_paged(dir.input, output, &md);
+	ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(-1);
 	const Error old_error = import_streamable(dir.input, old_output);
 	ResourceImporterGSplatWorld::set_in_memory_payload_bytes_for_test(-1);
 	CHECK(error == OK);
@@ -875,6 +880,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import matrix: a default import of
 		CHECK(world->has_hlod_paged_source());
 		CHECK(int64_t(world->get_splat_count()) == count);
 		CHECK(gs_hlod_world_route_check::find(**world) == RouteProblem::NONE);
+		CHECK((String(world->get_metadata().get("note", "")) == "kept") == large_gsq);
 		CHECK(route_takes(world));
 		CHECK_MESSAGE(world_node_warnings(world).is_empty(), world_node_warnings(world));
 	}
@@ -940,25 +946,19 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a source that cannot become a pack
 	Dictionary metadata = regions_only();
 	String reason, remedy;
 	bool gsq = false, bakes = true;
-	std::unique_ptr<GsqStaysGsq> gsq_stays_gsq;
-	SUBCASE("GSQ with metadata the builder does not forward") {
+	SUBCASE("GSQ with more metadata than a package takes") {
 		gsq = true;
-		metadata["note"] = "kept";
-		reason = "paged_v4_metadata_not_carried: note";
-		remedy = "Remove them from the source";
+		metadata = too_much_metadata();
+		reason = "v4_metadata_not_representable";
+		remedy = "16 MiB";
 	}
-	SUBCASE("islands in a GSQ source that is too large to be stored exactly") {
+	SUBCASE("more regions in one place than its tree can keep apart") {
 		gsq = true;
-		gsq_stays_gsq = std::make_unique<GsqStaysGsq>();
-		PackedInt32Array ids;
-		ids.resize_initialized(20000);
-		ids.set(7, 1);
-		Dictionary side;
-		side["fields"] = 4;
-		side["island_ids"] = ids;
-		metadata["gs_ply_semantics"] = side;
-		reason = "paged_v4_islands_unsupported";
-		remedy = "island_output_dir";
+		for (uint32_t i = 0; i < 20000; ++i) {
+			splats.gaussians[i].semantic = gaussian_pack_semantic(1 + i % 9000, 0);
+		}
+		reason = "hlod_region_encoding_merge_target_exceeded";
+		remedy = "Too many different regions";
 	}
 	SUBCASE("a splat too far away for the tree's cells") {
 		splats.gaussians[7].position.x = 1e30f;
@@ -1125,13 +1125,18 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import keeps the splats of islands
 	Dictionary metadata = regions_only(), side;
 	int64_t fields = 4, in_memory_bytes = -1;
 	uint32_t dropped = 0;
-	bool gsq = false, tree = false, compressed = false, note = false;
+	bool gsq = false, large = false, tree = false, compressed = false, note = false;
 	SUBCASE("in memory") {}
 	SUBCASE("out of core") { in_memory_bytes = 0; }
 	SUBCASE("compressed") { compressed = true; }
 	SUBCASE("with a tree") { tree = true; }
 	SUBCASE("GSQ") { gsq = true; }
-	SUBCASE("with metadata that only the build in memory keeps") { note = true; }
+	SUBCASE("large GSQ") { gsq = large = true; }
+	SUBCASE("with metadata of the project") { note = true; }
+	SUBCASE("out of core, with metadata of the project") {
+		note = true;
+		in_memory_bytes = 0;
+	}
 	SUBCASE("with a splat that is not finite") {
 		splats.gaussians[3].scale.x = NAN; // before the marks, so they would move on by one
 		dropped = 1;
@@ -1181,6 +1186,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import keeps the splats of islands
 		std::sort(expected.begin(), expected.end());
 	}
 	ResourceImporterGSplatWorld::set_in_memory_payload_bytes_for_test(in_memory_bytes);
+	ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(large ? 0 : -1);
 	Dictionary md;
 	String warnings;
 	Error error = FAILED;
@@ -1190,21 +1196,26 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import keeps the splats of islands
 		warnings = heard.all;
 	}
 	ResourceImporterGSplatWorld::set_in_memory_payload_bytes_for_test(-1);
+	ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(-1);
 	CHECK(error == OK);
 	IMPORT_NEED(error == OK);
 	CHECK_MESSAGE(String(md.get("output_format", "")) == "paged_v4", warnings);
+	CHECK(String(md.get("paged_v4_codec", "")) == (large ? "gsq" : "none"));
 	CHECK(int64_t(md.get("splat_count", 0)) == 20000 - dropped);
 	CHECK(int64_t(md.get("paged_v4_island_splats", -1)) == 6000);
-	const bool written_again = gsq || in_memory_bytes == 0; // only for the out-of-core builder, which would cut the islands out
-	CHECK(String(md.get("paged_v4_builder", "")) == (in_memory_bytes == 0 ? "out_of_core" : "in_memory"));
-	CHECK((String(md.get("paged_v4_rewritten_reason", "")) == "paged_v4_islands_unsupported") == written_again);
+	CHECK(String(md.get("paged_v4_builder", "")) == (gsq || in_memory_bytes == 0 ? "out_of_core" : "in_memory"));
+	CHECK(String(md.get("paged_v4_rewritten_reason", "")).is_empty() == (dropped == 0)); // no second copy of the splats on the disk
 	CHECK(int64_t(md.get("paged_v4_dropped_splats", -1)) == dropped);
 	CHECK_MESSAGE((warnings.contains("6000 of the 20000 splats") && warnings.contains("marked as islands") && warnings.contains("stay in the source file") && warnings.contains("island_output_dir")), warnings);
 	CHECK_MESSAGE(warnings.contains("export the world as format version 3 first") == (compressed || tree || dropped > 0), warnings); // build() refuses these
 	GaussianSplatHlodPagedSource::Info info;
 	Dictionary kept;
 	IMPORT_NEED(package_records(output, stored, info, kept));
-	CHECK(same_splats(expected, stored));
+	if (large) {
+		CHECK(stored.size() == expected.size()); // rounded; the case above compares the values
+	} else {
+		CHECK(same_splats(expected, stored));
+	}
 	CHECK_FALSE(Dictionary(kept.get("gs_ply_semantics", Dictionary())).has("island_ids"));
 	CHECK(Array(kept.get("regions", Array())).size() == 2);
 	CHECK(kept.has("note") == note);
@@ -1213,7 +1224,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import keeps the splats of islands
 	CHECK(names(dir.dir) == PackedStringArray({ "input.gsplatworld", "out.gsplatworld", "scratch" })); // no island files
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import of an old source too large for memory names the metadata that keeps it there") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import of an old source too large for memory keeps the metadata of the project in the package") {
 	Dir dir;
 	IMPORT_NEED(dir.make());
 	const String output = dir.dir.path_join("out.gsplatworld");
@@ -1228,8 +1239,12 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import of an old source too large 
 		warnings = heard.all;
 	}
 	ResourceImporterGSplatWorld::set_in_memory_admission_bytes_for_test(-1);
-	CHECK(String(md.get("output_format", "")) == "streamable");
-	CHECK_MESSAGE((warnings.contains("would drop its world metadata") && warnings.contains("Remove these keys")), warnings);
+	CHECK_MESSAGE(String(md.get("output_format", "")) == "paged_v4", warnings);
+	CHECK(String(md.get("paged_v4_rewritten_reason", "")).contains("hlod_cpu_admission_limit"));
+	const Ref<GaussianSplatWorld> source = load_world(dir.input), world = load_world(output);
+	IMPORT_NEED((source.is_valid() && world.is_valid()));
+	CHECK_FALSE(source->get_metadata().is_empty());
+	for (const Variant &key : source->get_metadata().keys()) { CHECK_MESSAGE(world->get_metadata().has(key), String(key)); }
 	CHECK(names(dir.dir) == PackedStringArray({ "input.gsplatworld", "out.gsplatworld", "scratch" }));
 }
 
@@ -1598,12 +1613,237 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] the advice for a source that was r
 	for (const char *reason : { "deadline", "limit_ram: x", "limit_scratch: x" }) {
 		CHECK_MESSAGE(advice(ERR_TIMEOUT, reason).begins_with("The import's limits are"), reason, ": ", advice(ERR_TIMEOUT, reason));
 	}
-	CHECK(advice(ERR_UNAVAILABLE, "paged_v4_islands_unsupported").contains("island_output_dir"));
+	CHECK(advice(ERR_INVALID_DATA, "v4_metadata_not_representable").contains("16 MiB"));
+	CHECK(advice(ERR_INVALID_DATA, "hlod_region_encoding_merge_target_exceeded: x").begins_with("Too many different regions"));
 	CHECK(advice(ERR_FILE_CANT_WRITE, "paged_v4_rewrite_failed: x").contains("Free the space"));
 	CHECK(advice(ERR_BUSY, "auto_tree_busy").contains("when it is done"));
 	CHECK(advice(ERR_OUT_OF_MEMORY, "x").contains("free memory"));
 	// Nothing known about the second one: the advice for the first.
 	CHECK(advice(ERR_BUG, "x").contains("CPU snapshot limit"));
+}
+
+// GSQ stores some fields once per page, and a package has one page per tree node. A source has pages of its own for each value.
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a large GSQ source with splats of several palettes, brushes or colour encodings gets an exact package") {
+	const GsqStaysGsq gsq_stays_gsq;
+	Dir dir;
+	IMPORT_NEED(dir.make());
+	const String output = dir.dir.path_join("out.gsplatworld");
+	Splats splats = make_splats(20000, true);
+	bool mixed = true;
+	SUBCASE("one value for all") {
+		mixed = false;
+		for (Gaussian &gaussian : splats.gaussians) {
+			gaussian.painterly_meta = 3;
+			gaussian.stroke_age = 0.5f;
+		}
+	}
+	SUBCASE("palette and brush") {
+		for (uint32_t i = 0; i < 20000; i += 3) {
+			splats.gaussians[i].painterly_meta = 3;
+			splats.gaussians[i].stroke_age = 0.5f;
+		}
+	}
+	SUBCASE("area") { splats.gaussians[19999].area = 0.002f; }
+	SUBCASE("colour encoding") {
+		for (uint32_t i = 10000; i < 20000; ++i) {
+			splats.gaussians[i].render_meta = gaussian_set_dc_encoding(0u, GAUSSIAN_DC_ENCODING_LEGACY_BIAS);
+		}
+	}
+	IMPORT_NEED(write_plain(splats, dir.input, true, regions_only()));
+	Dictionary md;
+	CHECK(import_paged(dir.input, output, &md) == OK);
+	CHECK_MESSAGE(String(md.get("output_format", "")) == "paged_v4", String(md.get("paged_v4_refusal", "")));
+	CHECK(String(md.get("paged_v4_codec", "")) == (mixed ? "none" : "gsq"));
+	CHECK(String(md.get("paged_v4_codec_reason", "")) == (mixed ? "gsq_source_mixed_page_constants" : "gsq_source_over_lossless_limit"));
+	if (mixed) {
+		std::vector<Record> source, stored;
+		GaussianSplatHlodPagedSource::Info info;
+		Dictionary metadata;
+		IMPORT_NEED((source_records(dir.input, source) && package_records(output, stored, info, metadata)));
+		IMPORT_NEED((source.size() == 20000 && stored.size() == source.size()));
+		uint32_t changed = 0;
+		for (size_t i = 0; i < source.size(); ++i) {
+			changed += source[i].rest != stored[i].rest ? 1 : 0;
+		}
+		CHECK(changed == 0);
+	}
+}
+
+struct BuildsOnFullDisk {
+	int builds = 0;
+	BuildsOnFullDisk() { gs_world_rewrite::set_disk_full_for_test(&builds); }
+	~BuildsOnFullDisk() { gs_world_rewrite::set_disk_full_for_test(nullptr); }
+};
+
+struct CopyFails {
+	CopyFails() { ResourceImporterGSplatWorld::set_copy_error_for_test(ERR_FILE_CANT_WRITE); }
+	~CopyFails() { ResourceImporterGSplatWorld::set_copy_error_for_test(OK); }
+};
+
+// A new importer version runs every import again. A failed one takes a working world away.
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] an import on a full disk keeps the world working") {
+	Dir dir;
+	IMPORT_NEED(dir.make());
+	const OutOfCoreOnly out_of_core;
+	const String output = dir.dir.path_join("out.gsplatworld"), digests = output.get_basename() + ".md5";
+	IMPORT_NEED(write_plain(make_splats(3000, true), dir.input, false, regions_only()));
+	const auto write_digests = [&](bool p_succeeded) { // as EditorFileSystem does after an import
+		const Ref<FileAccess> file = FileAccess::open(digests, FileAccess::WRITE);
+		if (file.is_valid()) {
+			file->store_line("source_md5=\"" + FileAccess::get_md5(dir.input) + "\"");
+			if (p_succeeded) {
+				const Vector<String> files = { output };
+				file->store_line("dest_md5=\"" + FileAccess::get_multiple_md5(files) + "\"\n");
+			}
+		}
+	};
+	Dictionary md;
+	SUBCASE("with room for the old format") {
+		{
+			BuildsOnFullDisk disk;
+			ImportErrors errors;
+			CHECK(import_only_paged(dir.input, output) == ERR_FILE_CANT_WRITE);
+			CHECK(disk.builds == 1);
+			ImportWarnings warnings;
+			CHECK(import_paged(dir.input, output, &md) == OK);
+			CHECK_MESSAGE((warnings.all.contains("disk") && warnings.all.contains("Streamable Copy") && warnings.all.contains("import again")), warnings.all);
+		}
+		CHECK(String(md.get("output_format", "")) == "streamable");
+		CHECK(String(md.get("paged_v4_refusal", "")).contains("disk"));
+		CHECK_FALSE(bool(md.get("kept_previous_import", true)));
+		const Ref<GaussianSplatWorld> world = load_world(output);
+		CHECK((world.is_valid() && world->get_splat_count() == 3000));
+		CHECK(import_paged(dir.input, output, &md) == OK); // the next import, with room
+		CHECK(String(md.get("output_format", "")) == "paged_v4");
+	}
+	SUBCASE("a package of the previous import stays, although there is room for the old format") {
+		IMPORT_NEED(import_paged(dir.input, output) == OK);
+		write_digests(true);
+		const String before = FileAccess::get_sha256(output);
+		ImportErrors errors;
+		SUBCASE("the disk is full") {
+			BuildsOnFullDisk disk;
+			CHECK(import_paged(dir.input, output, &md) == OK);
+			CHECK_MESSAGE(errors.all.contains("disk"), errors.all);
+		}
+		SUBCASE("no memory") {
+			gs_vector_alloc_force_failure_at("gs_auto_tree hash_file buffer");
+			CHECK(import_paged(dir.input, output, &md) == OK);
+			gs_vector_alloc_clear_forced_failure();
+			CHECK_MESSAGE(errors.all.contains("limit_ram"), errors.all);
+		}
+		CHECK(FileAccess::get_sha256(output) == before);
+		CHECK_MESSAGE(errors.all.contains("keeps the file of its previous import"), errors.all);
+		CHECK(bool(md.get("kept_previous_import", false)));
+		CHECK(String(md.get("output_format", "")) == "paged_v4");
+		CHECK(String(md.get("payload_mode", "")) == "paged_hlod");
+	}
+#ifdef WINDOWS_ENABLED
+	SUBCASE("a program holds the previous import open") {
+		IMPORT_NEED(import_streamable(dir.input, output) == OK);
+		write_digests(true);
+		const String before = FileAccess::get_sha256(output);
+		Ref<FileAccess> held = FileAccess::open(output, FileAccess::READ); // does not share delete access (#714)
+		IMPORT_NEED(held.is_valid());
+		ImportErrors errors;
+		CHECK(import_only_paged(dir.input, output) != OK);
+		CHECK(import_paged(dir.input, output, &md) == OK);
+		held.unref();
+		CHECK_MESSAGE((errors.all.contains("paged_v4_replace_failed") && errors.all.contains("keeps the file of its previous import")), errors.all);
+		CHECK(String(md.get("output_format", "")) == "streamable");
+		CHECK(FileAccess::get_sha256(output) == before);
+	}
+#endif
+	SUBCASE("without any room") {
+		bool paged = true;
+		SUBCASE("the previous import is a package") {}
+		SUBCASE("the previous import has the old format") { paged = false; }
+		IMPORT_NEED((paged ? import_paged(dir.input, output) : import_streamable(dir.input, output)) == OK);
+		const String before = FileAccess::get_sha256(output);
+		BuildsOnFullDisk disk;
+		const CopyFails copy_fails;
+		ImportErrors errors;
+		CHECK(import_paged(dir.input, output) != OK); // nothing says what the file was made from
+		write_digests(false);
+		CHECK(import_paged(dir.input, output) != OK); // the previous import failed
+		CHECK_FALSE(errors.all.contains("previous import"));
+		write_digests(true);
+		CHECK(import_paged(dir.input, output, &md) == OK);
+		CHECK_MESSAGE((errors.all.contains("keeps the file of its previous import") && errors.all.contains("press Reimport")), errors.all);
+		CHECK(bool(md.get("kept_previous_import", false)));
+		CHECK(String(md.get("output_format", "")) == (paged ? "paged_v4" : "streamable"));
+		CHECK(bool(md.get("paged_v4", !paged)) == paged);
+		CHECK(String(md.get("paged_v4_refusal", "")).is_empty() == paged);
+		CHECK(int64_t(md.get("splat_count", 0)) == 3000);
+		CHECK(import_only_paged(dir.input, output) != OK); // who asks for the package hears that there is none
+		IMPORT_NEED(write_plain(make_splats(2000, true), dir.input, false, regions_only()));
+		CHECK(import_paged(dir.input, output) != OK); // the old file shows another source
+		CHECK(FileAccess::get_sha256(output) == before);
+	}
+}
+
+// Island ids are the only metadata that grows with the splats, and they do not get into the package. Here blanks make the
+// metadata as large as that of a world with many marked splats.
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] island ids do not count for the size of the metadata an import takes") {
+	Dir dir;
+	IMPORT_NEED(dir.make());
+	const OutOfCoreOnly out_of_core;
+	const String output = dir.dir.path_join("out.gsplatworld");
+	bool gsq = false, large_note = false, many_ids = false;
+	int marked = 500;
+	uint64_t padded = uint64_t(33) << 20; // over a 128th of the 4 GiB a build may reserve
+	SUBCASE("uncompressed") {}
+	SUBCASE("GSQ") { gsq = true; }
+	SUBCASE("ids instead of blanks") { many_ids = true; } // the importer takes them out before it measures the rest
+	SUBCASE("all ids are 0") { marked = 0; }
+	SUBCASE("exactly a 128th of the usual limit, which has to hold more than the metadata") { padded = uint64_t(32) << 20; }
+	SUBCASE("other metadata counts") { large_note = true; }
+	Dictionary metadata = regions_only(), side;
+	PackedInt32Array ids;
+	ids.resize_initialized(3000);
+	for (int i = 0; i < marked; ++i) {
+		ids.set(i, 1);
+	}
+	side["fields"] = 4;
+	side["island_ids"] = ids;
+	metadata["gs_ply_semantics"] = side;
+	if (large_note) {
+		metadata["note"] = String("x").repeat(33 << 20);
+	}
+	IMPORT_NEED(write_plain(make_splats(3000, true), dir.input, gsq, metadata));
+	if (!large_note) {
+		PackedByteArray bytes = FileAccess::get_file_as_bytes(dir.input);
+		const uint64_t offset = peek<uint64_t>(bytes, 88), size = peek<uint64_t>(bytes, 96);
+		IMPORT_NEED((size > 2 && offset + size == uint64_t(bytes.size()) && bytes[offset + size - 1] == '}'));
+		if (many_ids) { // "0,0,..." at the front of the array, more than there are splats
+			const String text = String::utf8(reinterpret_cast<const char *>(bytes.ptr() + offset), size);
+			const int at = text.find("[", text.find("island_ids")) + 1;
+			IMPORT_NEED((at > 0 && text.length() == int64_t(size)));
+			padded += (padded - size) % 2;
+			bytes.resize(offset + padded);
+			uint8_t *json = bytes.ptrw() + offset;
+			memmove(json + at + (padded - size), json + at, size - at);
+			for (uint64_t i = 0; i < padded - size; i += 2) {
+				json[at + i] = '0';
+				json[at + i + 1] = ',';
+			}
+		} else {
+			bytes.resize(offset + padded);
+			memset(bytes.ptrw() + offset + size - 1, ' ', padded - size);
+			bytes.set(offset + padded - 1, '}');
+		}
+		poke<uint64_t>(bytes, 96, padded);
+		IMPORT_NEED(TestHlodD2AutoTree::write_bytes(dir.input, bytes));
+	}
+	Dictionary md;
+	CHECK(import_paged(dir.input, output, &md) == OK);
+	if (!large_note) {
+		CHECK_MESSAGE(String(md.get("output_format", "")) == "paged_v4", String(md.get("paged_v4_refusal", "")));
+		CHECK(int64_t(md.get("paged_v4_island_splats", -1)) == marked);
+		CHECK(int64_t(md.get("splat_count", 0)) == 3000);
+	} else {
+		CHECK(String(md.get("paged_v4_refusal", "")) == "limit_ram: paged_v4_source_metadata");
+	}
 }
 
 // Writing the source again needs disk space for a second copy of the splats. Without it the world is imported as before.
@@ -1674,10 +1914,10 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a project imported by version 7 mo
 	IMPORT_NEED(write_plain(make_splats(3000, true), dir.input, false, regions_only()));
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
-	CHECK(importer->get_format_version() == 8); // a .import file of version 7 is older, so the editor imports it again,
+	CHECK(importer->get_format_version() == 9); // a .import file of version 7 is older, so the editor imports it again,
 	// but only if it looks at the file. In a project it knows it does so when the settings string changed (version 7: empty)
 	// and the import's metadata is not valid (version 7 recorded no version). A new import must be valid, or it would repeat.
-	CHECK(importer->get_import_settings_string() == "format_version=8");
+	CHECK(importer->get_import_settings_string() == "format_version=9");
 	CHECK_FALSE(importer->are_import_settings_valid(dir.input, Dictionary()));
 	{
 		Dictionary old_metadata, metadata;
@@ -1729,7 +1969,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] the log names an 
 	IMPORT_NEED(dir.make());
 	const String output = dir.dir.path_join("out.gsplatworld");
 	Dictionary noted = regions_only(), md;
-	noted["note"] = "kept"; // A GSQ world with a foreign key cannot become a package.
+	noted = too_much_metadata(); // It cannot become a package.
 	IMPORT_NEED(write_plain(make_splats(3000, true), dir.input, true, noted));
 	String refusal;
 	{
@@ -1829,7 +2069,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] GaussianSplatWorld3D warns about e
 	SUBCASE("kept in the old format by an automatic import") {
 		const String output = dir.dir.path_join("out.gsplatworld");
 		Dictionary noted = regions_only(), md;
-		noted["note"] = "kept";
+		noted = too_much_metadata();
 		IMPORT_NEED((write_plain(splats, dir.input, true, noted) && import_paged(dir.input, output, &md) == OK));
 		const String refusal = md.get("paged_v4_refusal", "");
 		IMPORT_NEED(!refusal.is_empty());
@@ -1922,7 +2162,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] the export preflight names every w
 	}
 	SUBCASE("kept in the old format by an automatic import") {
 		Dictionary noted = regions_only(), md;
-		noted["note"] = "kept";
+		noted = too_much_metadata();
 		IMPORT_NEED((write_plain(splats, dir.input, true, noted) && import_paged(dir.input, output, &md) == OK));
 		Ref<ConfigFile> config;
 		config.instantiate();
@@ -1931,7 +2171,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] the export preflight names every w
 		config->set_value("remap", "metadata", md);
 		IMPORT_NEED(config->save(dir.input + ".import") == OK);
 		const String finding = check(dir.input);
-		CHECK_MESSAGE((finding.contains(dir.input) && finding.contains("paged_v4_metadata_not_carried: note") && finding.contains("export again")), finding);
+		CHECK_MESSAGE((finding.contains(dir.input) && finding.contains("v4_metadata_not_representable") && finding.contains("export again")), finding);
 		CHECK_FALSE(finding.contains("Automatic"));
 	}
 	SUBCASE("streamed without a tree") {

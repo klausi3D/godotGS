@@ -962,6 +962,7 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 			result.edit_forced = result.edit_forced || cut.edit_forced;
 			result.fade_pairs += cut.fade_pairs;
 			result.fade_refused += cut.fade_refused;
+			result.fade_refused_by_records += cut.fade_refused_by_records;
 			result.fade_groups += cut.fade_groups;
 			result.fade_snapped += cut.fade_snapped;
 			result.fade_extra_splats += cut.fade_extra_splats;

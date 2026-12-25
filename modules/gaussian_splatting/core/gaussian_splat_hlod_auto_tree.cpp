@@ -67,6 +67,7 @@ struct Options {
 	Array volumes;
 	String island_directory;
 	bool measure_region_compression = false;
+	bool ignore_island_marks = false;
 	String scratch;
 	String fingerprint;
 	uint32_t workers = 1;
@@ -103,6 +104,72 @@ bool digest_string(const String &p_value) {
 	return true;
 }
 
+// "codec_params": the GSQ parameters that differ from the default ones. The manifest's codec block has all of them, and so has
+// tree_sha.
+Error parse_codec_params(const Dictionary &p_params, gs_world_writer::CodecParams &r_codec, String &r_reason) {
+	if (!gs_world_writer::is_gsq_codec(r_codec.codec_id)) {
+		return refuse(r_reason, "codec_params_without_gsq");
+	}
+	const auto whole = [](const Variant &p_value, int64_t p_max, int64_t &r_value) {
+		r_value = p_value.get_type() == Variant::INT ? int64_t(p_value) : -1;
+		return r_value >= 0 && r_value <= p_max;
+	};
+	for (const Variant &key : p_params.keys()) {
+		if (key.get_type() != Variant::STRING) {
+			return refuse(r_reason, "unknown_codec_param");
+		}
+		const String name = key;
+		const Variant value = p_params[key];
+		int64_t number = 0;
+		if (name == "sh_bits") {
+			const Array bits = value.is_array() ? Array(value) : Array();
+			bool ok = bits.size() == 3;
+			for (int band = 0; band < 3 && ok; ++band) {
+				ok = whole(bits[band], UINT8_MAX, number);
+				r_codec.sh_bits[band] = uint8_t(number);
+			}
+			if (!ok) {
+				return refuse(r_reason, "codec_param_type: sh_bits");
+			}
+		} else if (name == "opacity_bits") {
+			if (!whole(value, UINT8_MAX, number)) {
+				return refuse(r_reason, "codec_param_type: opacity_bits");
+			}
+			r_codec.opacity_bits = uint8_t(number);
+		} else if (name == "zstd_level") {
+			if (!whole(value, INT32_MAX, number)) {
+				return refuse(r_reason, "codec_param_type: zstd_level");
+			}
+			r_codec.zstd_level = int(number);
+		} else if (name == "pos_step_m") {
+			if (value.get_type() != Variant::FLOAT) {
+				return refuse(r_reason, "codec_param_type: pos_step_m");
+			}
+			r_codec.pos_step_m = float(double(value));
+		} else {
+			return refuse(r_reason, "unknown_codec_param: " + name);
+		}
+	}
+	gs_gsq::EncodeParams checked;
+	const Error error = gs_world_writer::gsq_encode_params(r_codec, checked, r_reason);
+	if (error != OK) {
+		return error;
+	}
+	// The codec has narrower limits and tests them on every page, which for a large world is hours from here. Ask it now.
+	Gaussian splat;
+	splat.position = Vector3();
+	splat.rotation = Quaternion();
+	splat.scale = Vector3(1.0f, 1.0f, 1.0f);
+	splat.normal = Vector3(0.0f, 1.0f, 0.0f);
+	splat.opacity = 1.0f;
+	splat.sh_dc = Color(0.5f, 0.5f, 0.5f, 1.0f);
+	for (Vector3 &coefficient : splat.sh_1) {
+		coefficient = Vector3();
+	}
+	LocalVector<uint8_t> page;
+	return gs_gsq::encode_page(&splat, nullptr, 1u, 0u, checked, page, r_reason) == OK ? OK : ERR_INVALID_PARAMETER;
+}
+
 Error parse_options(const Dictionary &p_options, uint64_t p_started, Options &r_options, String &r_reason) {
 	for (const Variant &key : p_options.keys()) {
 		if (key.get_type() != Variant::STRING) {
@@ -114,11 +181,11 @@ Error parse_options(const Dictionary &p_options, uint64_t p_started, Options &r_
 			type = Variant::STRING;
 		} else if (name == "worker_count" || name == "max_tile_splats") {
 			type = Variant::INT;
-		} else if (name == "limits") {
+		} else if (name == "limits" || name == "codec_params") {
 			type = Variant::DICTIONARY;
 		} else if (name == "volumes") {
 			type = Variant::ARRAY;
-		} else if (name == "measure_region_compression") {
+		} else if (name == "measure_region_compression" || name == "ignore_island_marks") {
 			type = Variant::BOOL;
 		} else {
 			return refuse(r_reason, "unknown_option: " + name);
@@ -132,6 +199,12 @@ Error parse_options(const Dictionary &p_options, uint64_t p_started, Options &r_
 		r_options.codec = gs_world_writer::gsq_v2_codec_params();
 	} else if (codec != "none") {
 		return refuse(r_reason, "codec_invalid");
+	}
+	if (p_options.has("codec_params")) {
+		const Error error = parse_codec_params(p_options["codec_params"], r_options.codec, r_reason);
+		if (error != OK) {
+			return error;
+		}
 	}
 	if (!p_options.has("source_fingerprint")) {
 		return refuse(r_reason, "source_fingerprint_required");
@@ -147,6 +220,7 @@ Error parse_options(const Dictionary &p_options, uint64_t p_started, Options &r_
 	r_options.volumes = p_options.get("volumes", Array());
 	r_options.island_directory = p_options.get("island_output_dir", "");
 	r_options.measure_region_compression = p_options.get("measure_region_compression", false);
+	r_options.ignore_island_marks = p_options.get("ignore_island_marks", false);
 	const int64_t workers = p_options.get("worker_count", 1);
 	const int64_t tile = p_options.get("max_tile_splats", 1000000);
 	if (workers < 1 || workers > 64) {
@@ -485,6 +559,33 @@ Error publish_pair(OwnedDirectory &p_stage, const String &p_output, const String
 		}
 	}
 	return error;
+}
+
+// Takes the island ids out of the PLY side data, so that the marked splats stay in the world. Returns how many there were.
+uint32_t take_island_marks(Dictionary &r_metadata) {
+	constexpr int64_t ISLANDS = 4; // in "fields": 1 region, 2 wind weight, 4 island
+	const Variant value = r_metadata.get("gs_ply_semantics", Variant());
+	const Variant fields = value.get_type() == Variant::DICTIONARY ? Dictionary(value).get("fields", 0) : Variant(0);
+	if ((fields.get_type() != Variant::INT && fields.get_type() != Variant::FLOAT) || (int64_t(fields) & ISLANDS) == 0) {
+		return 0u; // none, or damaged: the semantic pass refuses that by its own name
+	}
+	Dictionary side = Dictionary(value).duplicate();
+	uint32_t marked = 0;
+	const Variant ids = side.get("island_ids", Variant());
+	if (ids.is_array()) {
+		for (const Variant &id : Array(ids)) {
+			marked += int64_t(id) != 0 ? 1u : 0u;
+		}
+	}
+	side.erase("island_ids");
+	side["fields"] = int64_t(fields) & ~ISLANDS;
+	r_metadata = r_metadata.duplicate();
+	if (int64_t(side["fields"]) != 0) {
+		r_metadata["gs_ply_semantics"] = side;
+	} else {
+		r_metadata.erase("gs_ply_semantics");
+	}
+	return marked;
 }
 
 Dictionary build_parameters(const Options &p_options) {
@@ -1061,7 +1162,14 @@ Error prepare_streaming(const String &input, const String &output, const String 
 	}
 	const auto info = source.get_info();
 	auto &spec = r_build.spec;
-	spec.metadata = source.get_metadata(); // Explicit regions[]/islands[] forwarding.
+	spec.metadata = source.get_metadata(); // regions[], islands[] and the world's own keys (io/gs_auto_tree_source.cpp).
+	if (p_options.ignore_island_marks) {
+		r_report["ignored_island_splats"] = int64_t(take_island_marks(spec.metadata));
+	}
+	if (!p_options.volumes.is_empty() && !spec.metadata.has("gs_ply_semantics")) {
+		// Without it the semantic pass takes a world key called "fields" for the side data. It removes this one again.
+		spec.metadata["gs_ply_semantics"] = Dictionary();
+	}
 	const gs_hlod::TiledBakeSource *bake_source = &source;
 	uint64_t semantic_reserved = 0;
 	if (!p_options.volumes.is_empty() || spec.metadata.has("gs_ply_semantics")) {
@@ -1467,6 +1575,11 @@ Error run_build(const String &p_input_path, const String &p_output_path, const O
 		return writer_failure(writer.get_report(), error, r_reason);
 	}
 	scratch_report(prepared, r_report);
+#ifdef TESTS_ENABLED
+	if (GaussianSplatHlodAutoTree::staged_world_hook_for_test) {
+		GaussianSplatHlodAutoTree::staged_world_hook_for_test(staged_world);
+	}
+#endif
 	Ref<GaussianSplatHlodPagedSource> reopened;
 	reopened.instantiate();
 	GaussianSplatHlodTree reopened_tree;
@@ -1499,6 +1612,13 @@ Error run_build(const String &p_input_path, const String &p_output_path, const O
 			info.sh_degree != spec.sh_degree || info.is_2d != spec.is_2d || !header_bounds_match ||
 			std::memcmp(reopened_tree.origin, spec.origin, sizeof(spec.origin)) != 0) {
 		return refuse(r_reason, "v4_reopen_identity", ERR_FILE_CORRUPT);
+	}
+	Ref<FileAccess> stored_file; // codec none, see the last check of a node
+	if (!gsq) {
+		stored_file = FileAccess::open(staged_world, FileAccess::READ);
+		if (stored_file.is_null()) {
+			return refuse(r_reason, "v4_reopen_read", ERR_FILE_CANT_OPEN);
+		}
 	}
 	Array manifest_nodes;
 	manifest_nodes.resize(spec.node_count);
@@ -1550,18 +1670,24 @@ Error run_build(const String &p_input_path, const String &p_output_path, const O
 		entry["stored_sha256"] = String::hex_encode_buffer(record.digest, 32);
 		manifest_nodes[i] = entry;
 		if (!gsq) {
-			// Codec none additionally audits the raw node-relative spill bytes.
-			// GSQ's legacy output_body_digest describes decoded absolute scratch
-			// converted to relative positions, not the separately encoded output.
-			// read_node_payload verified its stored record SHA; above we compared
-			// canonical output against the independently encoded original bake.
-			if (record.is_leaf) {
-				Gaussian *g = gaussians.ptrw();
-				for (uint32_t j = 0; j < spill.splat_count; ++j) {
-					for (uint32_t axis = 0; axis < 3; ++axis) {
-						g[j].position[axis] = float(double(g[j].position[axis]) - record.cell_center[axis]);
-					}
-				}
+			// Codec none additionally compares the bytes of the body in the file with
+			// the ones that were written. GSQ's legacy output_body_digest describes
+			// decoded absolute scratch converted to relative positions, not the
+			// separately encoded output; above we compared canonical output against
+			// the independently encoded original bake.
+			// The bytes are read, not computed from the positions above: a leaf
+			// stores r = float(x - c) and reads back a = float(r + c), and float(a - c)
+			// is not always r. A splat at -0.0 beside a centre at 0 comes back as 0,
+			// and a rounding step at a power of two does the same (#1432).
+			const uint64_t gaussian_bytes = uint64_t(spill.splat_count) * sizeof(Gaussian);
+			const uint64_t sh_bytes = uint64_t(spill.splat_count) * spec.sh_high_order * sizeof(Vector3);
+			if (record.stored_bytes != gs_world_paged::kPayloadRecordHeaderBytes + gaussian_bytes + sh_bytes) {
+				return refuse(r_reason, "v4_reopen_stored_body_size", ERR_FILE_CORRUPT);
+			}
+			stored_file->seek(record.offset + gs_world_paged::kPayloadRecordHeaderBytes);
+			if (stored_file->get_buffer(reinterpret_cast<uint8_t *>(gaussians.ptrw()), gaussian_bytes) != gaussian_bytes ||
+					(sh_bytes && stored_file->get_buffer(reinterpret_cast<uint8_t *>(sh.ptrw()), sh_bytes) != sh_bytes)) {
+				return refuse(r_reason, "v4_reopen_read", ERR_FILE_CANT_READ);
 			}
 			hash_payload(gaussians.ptr(), sh.ptr(), spill.splat_count, spec.sh_high_order, digest);
 			if (std::memcmp(digest, spill.output_body_digest, 32) != 0) {
@@ -1570,6 +1696,7 @@ Error run_build(const String &p_input_path, const String &p_output_path, const O
 		}
 		r_report["nodes_verified"] = i + 1;
 	}
+	stored_file.unref(); // The staged file is renamed below.
 	document["schema"] = "godotgs-auto-tree-manifest/1";
 	if (gsq) {
 		// Record the REOPENED header, not the pre-inflation spec. Integer IEEE754
@@ -1646,6 +1773,7 @@ Error run_build(const String &p_input_path, const String &p_output_path, const O
 	// Semantic authoring changes the bytes, so it participates in tree identity.
 	// Default options retain the legacy key shape.
 	if (!p_options.volumes.is_empty()) { params["volumes"] = p_options.volumes; }
+	if (p_options.ignore_island_marks) { params["ignore_island_marks"] = true; }
 	Dictionary key;
 	key["source_fingerprint"] = p_options.fingerprint;
 	key["build_params"] = params;

@@ -44,11 +44,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Per-phase startup-time trace via `GS_STARTUP_SCOPE` RAII timer and `[StartupTrace]` log lines, gated by `rendering/gaussian_splatting/diagnostics/startup_trace` (default on) (#342)
 - Persistent SPIR-V disk cache (`modules/gaussian_splatting/renderer/spirv_disk_cache.{cpp,h}`) (#343)
 - Pre-created graphics raster pipeline at init to eliminate first-frame stall (#345)
+- **Colour, glow and regions of a splat object can be animated with an `AnimationPlayer`**. `GaussianSplatNode3D` has the
+  new properties `tint`, `tint_strength`, `emission` and, for every region of its asset, `regions/<name>/tint`,
+  `/tint_strength`, `/emission`, `/opacity`, `/wind_enabled`, `/cast_shadow` and `/highlight`. They appear in the inspector,
+  take interpolated value tracks and are saved with the scene. They read and write the same overrides as `set_tint()`,
+  `set_emissive()` and `set_region_override()`, which keep working; overrides that a `@tool` script sets
+  with those methods are therefore now saved with the scene as well. Existing scenes load unchanged. See
+  docs/features/animation.md.
+- **Colour, glow and regions of a splat world can be animated, too**. `GaussianSplatWorld3D` has the same properties `tint`,
+  `tint_strength`, `emission` and `regions/<name>/...` as `GaussianSplatNode3D`. Its regions are those in the world's metadata.
 - **Collision shapes from splats**. `GaussianSplatCollisionBaker.bake_asset()` turns a `GaussianSplatAsset` into a
   `ConcavePolygonShape3D` for static bodies or a `ConvexPolygonShape3D` for moving ones. The shape lies on the splats to
   within about half a voxel, and a bake that finds nothing solid returns an error instead of an empty shape. Flat areas are
   merged into large triangles, within `GaussianSplatCollisionSettings.max_simplify_error`. From script only; there is no
   import option yet. See [Collision](docs/features/collision.md)
+- **Walking on large splat worlds**. `GaussianSplatCollisionBaker.bake_world()` bakes a paged world into collision tiles, and
+  the new node `GaussianSplatCollision3D` loads them around characters and other bodies on worker threads. Missing tiles and
+  tiles from another version of the world are reported by error and signal
 - **Splat objects follow Godot's physics interpolation**. With `physics/common/physics_interpolation` on, a
   `GaussianSplatNode3D` on a physics body is drawn at the body's interpolated pose in every frame, like a mesh, with its
   shadow and its wind. Before, it jumped from tick to tick beside smoothly moving meshes. `reset_physics_interpolation()`
@@ -66,9 +78,55 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Splats no longer darken half a room under an omni lamp**. A splat object or world in front of one face of an omni lamp's
   shadow cube also cast large black areas onto what the neighbouring faces see. A splat now casts only into the views that
   its extent reaches. Spot lights use the same test.
+- `GaussianSplatHlodAutoTree.build()` takes the GSQ parameters as `codec_params` (#1821), for example 8 bits for the spherical
+  harmonics. The default values, and packages built with them, are the same as before.
+- `GaussianSplatHlodAutoTree.build()` leaves splats marked as islands in the world when `ignore_island_marks` is on.
 
 ### Changed
 
+- **`GaussianAnimationStateMachine` is deprecated**. Nothing ever drew it. `AnimationPlayer` is the way to animate splats.
+  Projects and files that contain one still load, and nothing is removed.
+- **A command line export ends with exit code 1 if it packs a world that the exported game cannot draw**: one in the old
+  format, a streamed one without a tree, one without a valid import, or a paged package that the preset would encrypt. Up to
+  now it printed the error and ended with 0, so build scripts passed. They now see the failure. The export's files are
+  written as before. To export without such a world, name it in the preset's exclude filter.
+- **Every `.gsplatworld` is imported again** (importer version 8 to 9), for two reasons:
+  - Merged levels are baked with the new rule (#1741, below), so distant parts of a world are brighter than in a package of version 8.
+    A source that already has an HLOD tree, or is a package itself, keeps its levels: build it again where it comes from.
+  - More sources become packages, which the HLOD route draws next to splat objects: GSQ worlds whose exact package would need more
+    than 1 GiB, GSQ worlds with metadata of the project, large worlds in old formats with such metadata, and large GSQ worlds with
+    marked islands. They stayed in the old format before. Large GSQ worlds are packed as GSQ again, with 8 bits for the spherical
+    harmonics; such a package is 11 to 13 percent larger than with the default bits. If the splats
+    differ in area, alpha, brush values, palette or colour encoding, the package is exact.
+  - GSQ sources over that size with finer parameters than the GSQ default had an exact package in version 8. They are packed as GSQ
+    again now, with 8 bits for the spherical harmonics and the finer position step of the source.
+  - When an automatic import cannot build the package, for example on a full disk, a package from the previous import of the same
+    source stays, and an error says so. Without one the importer writes the old format, also on a full disk, where it failed
+    before. If that fails as well, or a program holds the file open, a previous import in the old format stays.
+  - *What to do:* open the project once, commit the `.import` files if they changed, and export the game again. PLY and SPZ files are
+    not imported again: they have no merged levels.
+  - Still in the old format, with a warning that says why: worlds whose tree has instances, damaged files, worlds with more than 16 MiB
+    of metadata (island ids do not count), with too many different regions in one place, or with a splat extremely far away, and
+    imports that run out of memory, time or disk space.
+- `GaussianSplatHlodAutoTree.build()` keeps the metadata a project stored in a world. It dropped every key but `regions` and
+  `islands`. The only key that stays behind is `gs_generator`, the digests of a generated plain file.
+- **Merged HLOD levels lose much less of the light of the leaves they replace** (#1741). An interior splat now carries
+  the coverage of its members seen along its normal (estimated from their pairwise overlap), instead of
+  `1 - exp(-M / C)`, which kept only 0.66 to 0.97 of it per merge, so coarse levels got darker level by level. The
+  two largest axes may now widen up to 1.5x (before 1.25x) before opacity saturates at 0.99; the layer merges for
+  thin sheets keep their 1.10 and 1.0 limits. Coarse levels of a dense ground still get somewhat darker, because a
+  merged splat also spreads into neighbouring cells that are covered already; the ADR (§6.3) gives the measured
+  numbers per level. Worlds must be baked again to see it; importer version 9 (above) imports them
+  again. New bakes carry bake rule 5 (plain), 6 (layer) or 7 (quality) instead of
+  1, 4 or 3, so old and new worlds can be told apart; worlds with the old numbers still load and draw as before.
+  Beside a cell too full for one leaf, every neighbouring cell over a quarter leaf is now split once into leaves, so it
+  gets one merged level of its own instead of keeping full detail whenever its neighbour refines; a compact cluster
+  whose splats lie in one octant stays a leaf. As a consequence, an interior node can be as small as 4,097 splats. The
+  refusal `hlod_region_encoding_merge_target_exceeded` (more than one distinct semantic region / DC encoding group per
+  four splats of a node) can therefore hit such a node with 1,025 groups, where before it took 4,097. The message now
+  names the node, its groups and the allowed number (#1837 tracks keeping such a node a leaf instead). The parent of
+  beside cells can refuse too, since a beside cell hands it only a quarter of its splats; that needs hundreds of
+  distinct regions in a few thousand splats.
 - **Removed: the class `AssetDependencyManager`**. It was experimental and nothing in the engine used it. A script that creates it
   with `AssetDependencyManager.new()` has to drop it; there is no replacement. Its methods go with it: `register_asset`,
   `unregister_asset`, `get_asset_id_from_path`, `get_asset_path_from_id`, `has_asset`, `add_dependency`, `remove_dependency`,
@@ -93,12 +151,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     stored `Streamable Copy` for every world; the importer prints one warning per world. `Streamable Copy (old chunk route)`
     can still be chosen.
   - A source that cannot become a package is imported in the old format, as version 7 did, with a warning that names the file,
-    the reason and what to do: GSQ worlds with world metadata that the builder does not forward
+    the reason and what to do (version 9, above, takes all of these but instanced trees): GSQ worlds with world
+    metadata that the builder does not forward
     (`paged_v4_metadata_not_carried`), large GSQ sources that mark splats as islands (`paged_v4_islands_unsupported`),
     instanced HLOD trees, and uncompressed worlds with such metadata that are over the snapshot limit. That is the default,
     `Automatic`.
     With `Paged V4 Package` such an import fails instead. A world in the old format draws only while no splat object is visible.
-  - An import that fails, for example because the disk is full, leaves a world that does not load, as any failed import in
+  - An import that fails, for example because another program holds the file open, leaves a world that does not load, as any failed import in
     Godot does. Remove the cause, select the file and press Reimport in the Import dock. `Streamable Copy` needs much less
     temporary disk space.
   - A paged world that the HLOD route cannot take is loaded into memory whole, where version 7 streamed it. Over
@@ -310,6 +369,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   splats get lighter, and with physical light units the exposed brightness counts. The shadow of a negative light removes no
   colour any more. Large splats of a world now keep the sharp, per-pixel edge of the sun's shadow inside the shadow of a lamp,
   too. [The rule](docs/architecture/lighting-system.md#shadows-on-the-captured-colour).
+- `duplicate()` of a `GaussianSplatWorld` gave an empty world, and `duplicate()` of a `GaussianData` one without splats
+  (#1801). The copy now has the splats, the HLOD tree and the file sources. After `duplicate(true)` its splats are its own.
+- Baking a world whose PLY side data has regions or wind, but no islands, no longer reserves 512 bytes per splat for the holes
+  that islands leave. Such worlds were refused from about 8 million splats on.
+- `GaussianData.get_aabb()` could read splats that another thread was replacing.
+- An intact world could be refused as damaged (`v4_reopen_stored_body_digest`) when a coordinate of a splat was exactly -0.0 and
+  the package was built out of core without GSQ. The import then kept the old format, which is not drawn next to splat objects.
 - **`get_statistics()` no longer crashes the engine with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, a script that asked in every frame crashed the engine within seconds: the render
   thread was replacing the values while they were copied. `GaussianSplatNode3D.get_statistics()`,
