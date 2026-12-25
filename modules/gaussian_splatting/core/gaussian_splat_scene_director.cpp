@@ -514,6 +514,21 @@ void GaussianSplatSceneDirector::rest_render_thread() {
 
 #ifdef TESTS_ENABLED
 uint64_t GaussianSplatSceneDirector::test_waits_for_render_thread() { return change_waits; }
+
+void GaussianSplatSceneDirector::test_set_renderer_for_scenario(const RID &p_scenario, const Ref<GaussianSplatRenderer> &p_renderer) {
+    GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+    if (SharedWorld *world = _get_or_create_world_for_scenario(p_scenario, false)) { world->renderer_owner.test_set(p_renderer); }
+}
+
+bool GaussianSplatSceneDirector::test_world_mutex_free_within(uint32_t p_msec) const {
+    const uint64_t limit = OS::get_singleton()->get_ticks_msec() + p_msec;
+    while (!world_mutex.try_lock()) {
+        if (OS::get_singleton()->get_ticks_msec() >= limit) { return false; }
+        OS::get_singleton()->delay_usec(1000);
+    }
+    world_mutex.unlock();
+    return true;
+}
 #endif
 
 void GaussianSplatSceneDirector::on_scene_processed() {
@@ -1598,23 +1613,9 @@ Error GaussianSplatSceneDirector::_apply_world_submission_contract_unlocked(
 	_report_renderer_contract_lock_violation("_apply_world_submission_contract_unlocked");
 	rest_render_thread();
 
-	// Identical error handling to _apply_world_submission_to_renderer, and that is
-	// load-bearing rather than incidental: the two failure behaviours #611 requires
-	// to stay distinct are produced INSIDE apply_world_submission_contract and are
-	// carried out solely by this Error.
-	//
-	//   set_max_splats      -> warns and returns void on dispatch timeout, so the
-	//                          contract still returns OK -> the caller
-	//                          COMMITS and the max_splats change is silently
-	//                          dropped (renderer/render_quality_orchestrator.cpp).
-	//   apply_submission_payload -> returns ERR_BUSY on dispatch timeout, so the
-	//                          contract returns non-OK -> the caller
-	//                          ROLLS BACK and REJECTS the submission
-	//                          (renderer/render_data_orchestrator.cpp).
-	//
-	// Collapsing them — for example by treating any timeout uniformly, or by
-	// returning OK here on error — is a behavioural regression even though it
-	// would still remove the lock inversion.
+	// The contract runs as a whole on the render thread (#1858). ERR_BUSY says that the thread did not get to it in time and
+	// that nothing of it was or will be installed: the caller ROLLS BACK and REJECTS the submission. Any other error comes
+	// from the contract itself and is handled the same way, so never return OK here on an error.
 	const Error err = p_renderer->apply_world_submission_contract(p_contract);
 	if (err != OK) {
 		GS_LOG_RENDERER_ERROR(vformat("[GaussianSplatSceneDirector] Failed to apply world submission contract (err=%d).", err));
@@ -2592,7 +2593,7 @@ bool GaussianSplatSceneDirector::update_world_submission_transform(ObjectID p_ow
 }
 
 bool GaussianSplatSceneDirector::update_world_submission_settings(ObjectID p_owner_id, const WorldSettings &p_settings) {
-	MutexLock submission_lock(world_submission_apply_mutex); // As submit_world_submission(): the renderer gets what the record says.
+	ContractOrderLock submission_lock(world_submission_apply_mutex); // As submit_world_submission(): the renderer gets what the record says.
 	Ref<GaussianSplatRenderer> renderer;
 	GaussianSplatWorldSubmissionSettings settings;
 	uint32_t values = 0;
@@ -3344,6 +3345,20 @@ void GaussianSplatSceneDirector::unregister_sphere_effector(ObjectID p_effector_
 	_prune_world_if_unused(world->scenario, deferred_renderer_work.release_vector());
 }
 
+GaussianSplatSceneDirector::ContractOrderLock::ContractOrderLock(const Mutex &p_mutex) :
+		mutex(p_mutex) {
+	RenderingServer *rs = RenderingServer::get_singleton();
+	if (!rs || !rs->is_on_render_thread() || !Thread::is_main_thread()) { // A render thread of its own cannot wait for itself.
+		mutex.lock();
+		return;
+	}
+	// With the "safe" thread model the main thread is the render thread, and whoever holds the lock can be waiting for it.
+	while (!mutex.try_lock()) {
+		RenderingServer::get_singleton()->sync();
+		OS::get_singleton()->delay_usec(100);
+	}
+}
+
 bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &p_submission) {
 	_ensure_deformation_pre_draw_connected();
 	if (p_submission.owner_id == ObjectID() || !p_submission.scenario.is_valid()) {
@@ -3371,7 +3386,7 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 	// phases, or the committed record could be one whose contract was not the last
 	// applied to the renderer. Declared FIRST so it is released LAST — after the
 	// deferred queue below has flushed.
-	MutexLock submission_lock(world_submission_apply_mutex);
+	ContractOrderLock submission_lock(world_submission_apply_mutex);
 	_make_way_for_visible_world(p_submission);
 
 	// #611: declared before every lock scope below so the apply that
@@ -3390,6 +3405,7 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 	GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot target_previous_renderer_state;
 	GaussianSplatRenderer::WorldSubmissionContract contract;
 	bool needs_apply = false;
+	bool renderer_waits = false; // A contract before this one is not done yet, so the renderer's state is not what this one follows.
 
 	// ---------------- Phase 1: arbitrate, under world_mutex ----------------
 	{
@@ -3425,6 +3441,8 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 			}
 		}
 
+		// Asked before the state is read: from here on only this submission can add a contract.
+		renderer_waits = world->renderer_owner.is_valid() && world->renderer_owner.ref()->has_unfinished_contract();
 		target_previous_renderer_state = world->renderer_owner.is_valid()
 				? world->renderer_owner.ref()->snapshot_world_submission_runtime_state()
 				: GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot();
@@ -3441,7 +3459,7 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 
 		// Mirrors _apply_world_submission_to_renderer's early-out: an inactive
 		// record or a renderer-less world applies nothing and is not a failure.
-		if (candidate_record.active && world->renderer_owner.is_valid()) {
+		if (!renderer_waits && candidate_record.active && world->renderer_owner.is_valid()) {
 			// A strong Ref, so the renderer cannot be freed under phase 2 if this
 			// world is pruned in the gap. See the prune retry at the end of this
 			// function for the reference-count consequence of holding it.
@@ -3456,7 +3474,8 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 	// dispatch now happens with the mutex the render thread needs left free.
 	Error apply_error = needs_apply
 			? _apply_world_submission_contract_unlocked(target_renderer, contract)
-			: OK;
+			: (renderer_waits ? ERR_BUSY : OK);
+	if (apply_error == ERR_BUSY) { target_renderer.unref(); } // It has not begun: there is nothing to roll back.
 #if defined(TESTS_ENABLED) || defined(TOOLS_ENABLED)
 	if (test_next_submission_error != OK) {
 		apply_error = test_next_submission_error;
@@ -3647,6 +3666,7 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 }
 
 void GaussianSplatSceneDirector::release_world_submission(ObjectID p_owner_id) {
+	ContractOrderLock submission_lock(world_submission_apply_mutex); // Until the renderer has let go: no submission comes in between.
 	// #611/#628: declared before the lock so both the queued restore and the
 	// blocking teardown of any renderer the prune below frees dispatch/run only
 	// after world_mutex is released. The single RendererContractWorkQueue owns the
@@ -3785,6 +3805,7 @@ void GaussianSplatSceneDirector::teardown_world_for_scenario(const RID &p_scenar
 	// world_mutex inside a *_for_renderer builder. Move the renderer Ref out of
 	// the map under the lock, then run those blocking calls AFTER releasing the
 	// lock. Declared before the lock so it drops after the MutexLock scope ends.
+	ContractOrderLock submission_lock(world_submission_apply_mutex); // As release_world_submission().
 	Ref<GaussianSplatRenderer> deferred_renderer_release;
 	{
 		GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);

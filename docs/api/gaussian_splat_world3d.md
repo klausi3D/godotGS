@@ -5,11 +5,11 @@ Use `GaussianSplatWorld3D` to render merged multi-asset Gaussian splat worlds fr
 
 ## Payload Semantics
 
-`GaussianSplatWorld3D` submits the actual payload carried by its `GaussianSplatWorld` resource. A `.gsplatworld` imported by the editor is a paged package (`paged_hlod`): it takes the HLOD route and reads its nodes from the file on demand. An uncompressed version 3 file loaded without the importer is `streamable_uncompressed`: it has a valid chunk payload source and no resident `GaussianData`, so chunks can be read from the file on demand. Compressed `.gsplatworld`, `.gsplatcache`, the C++-only `ResourceFormatLoaderGaussianSplatWorld::load_resident()` (not exposed to GDScript), and direct PLY/SPZ instance imports are `resident_only`.
+`GaussianSplatWorld3D` submits the actual payload carried by its `GaussianSplatWorld` resource. A `.gsplatworld` imported by the editor is a paged package (`paged_hlod`): it takes the HLOD route and reads its nodes from the file on demand. An uncompressed version 3 file loaded without the importer is `streamable_uncompressed`: it has a chunk payload source and no resident `GaussianData`. It is not drawn; import the file, or write a package with `GaussianSplatWorld.save_hlod_paged()`. Compressed `.gsplatworld`, `.gsplatcache`, the C++-only `ResourceFormatLoaderGaussianSplatWorld::load_resident()` (not exposed to GDScript), and direct PLY/SPZ instance imports are `resident_only`.
 
-The node shows a configuration warning, and prints the same text once, when the HLOD route cannot draw its world: a world in the old streamable format, a streamed world without an HLOD tree, a world in memory that is too large for the automatic tree, or splats with an animation state machine. Such a world is not drawn while a splat object is visible in the scene. See [Large worlds](../features/large-worlds.md#how-a-world-gets-onto-the-hlod-route).
+The node shows a configuration warning, and prints the same text once, when the HLOD route cannot draw its world: a world in the old streamable format, a streamed world without an HLOD tree, a world in memory that is too large for the automatic tree, or splats with an animation state machine. The first two are not drawn. The other two are drawn from memory, and only while no splat object is visible in the scene. See [Large worlds](../features/large-worlds.md#how-a-world-gets-onto-the-hlod-route).
 
-The route policy controls backend selection, not source residency. Check `get_renderer().get_render_stats()` (a `GaussianSplatRenderer` shared by the Gaussian nodes of this `World3D`) for `payload_mode`, `payload_streamable`, `payload_source_active`, `resident_payload_active`, and `payload_resident_only_reason` when debugging whether a world is actually out-of-core streamable.
+Check `get_renderer().get_render_stats()` (a `GaussianSplatRenderer` shared by the Gaussian nodes of this `World3D`) for `payload_mode`, `payload_streamable`, `payload_source_active`, `resident_payload_active`, and `payload_resident_only_reason` when debugging whether a world is actually out-of-core streamable.
 
 ## Usage
 <table>
@@ -191,7 +191,7 @@ This class does not define any enums.
     </tr>
     <tr>
       <td><code>clear_world()</code></td>
-      <td>Unregisters the shared renderer, resets bounds to empty, and updates the render instance.</td>
+      <td>Unregisters the shared renderer, resets bounds to empty, and updates the render instance. The GPU data of the world is freed. The node's renderer stays and keeps a sorter for up to 5 million splats, about 110 MB; free the node to get that back, too (<a href="https://github.com/klausi3D/godotGS/issues/1876">#1876</a>).</td>
       <td><code>GaussianSplatWorld3D::clear_world</code></td>
     </tr>
     <tr>

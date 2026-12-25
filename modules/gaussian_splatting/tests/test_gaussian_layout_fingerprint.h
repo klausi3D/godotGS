@@ -10,6 +10,7 @@
 // paths, the `.gsplatcache` PLY sidecar, and the GSF GAUSSIAN_DATA chunk header.
 // Authentic plain-v1/HLOD-v2 compatibility lives in test_legacy_world_producer_io.h.
 
+#include "gs_import_outcome.h"
 #include "test_macros.h"
 
 #include "../core/gaussian_data.h"
@@ -238,11 +239,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][MalformedCorpus] gsplatworld refuses uns
 #ifdef TOOLS_ENABLED
 		Ref<ResourceImporterGSplatWorld> importer;
 		importer.instantiate();
-		HashMap<StringName, Variant> options;
 		const String destination = fixture_path("unknown_extension_import", "");
-		CHECK_EQ(importer->import(ResourceUID::INVALID_ID, path, destination, options,
-				nullptr, nullptr, nullptr), ERR_FILE_UNRECOGNIZED);
-		CHECK_FALSE(FileAccess::exists(destination + ".gsplatworld"));
+		CHECK_EQ(TestImportOutcome::import_error(importer, path, destination), ERR_FILE_UNRECOGNIZED);
+		remove_fixture(destination + ".gsplatworld");
 #endif
 	}
 	remove_fixture(path);
@@ -464,10 +463,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][MalformedCorpus] v3 truncated headers an
 #ifdef TOOLS_ENABLED
 			Ref<ResourceImporterGSplatWorld> importer;
 			importer.instantiate();
-			HashMap<StringName, Variant> options;
 			const String destination = fixture_path("world_v3_truncated_import", "");
-			CHECK_EQ(importer->import(ResourceUID::INVALID_ID, path, destination, options, nullptr, nullptr, nullptr), ERR_FILE_CORRUPT);
-			CHECK_FALSE(FileAccess::exists(destination + ".gsplatworld"));
+			CHECK_EQ(TestImportOutcome::import_error(importer, path, destination), ERR_FILE_CORRUPT);
+			remove_fixture(destination + ".gsplatworld");
 #endif
 			remove_fixture(path);
 		}
@@ -503,10 +501,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][MalformedCorpus] v3 truncated headers an
 #ifdef TOOLS_ENABLED
 		Ref<ResourceImporterGSplatWorld> importer;
 		importer.instantiate();
-		HashMap<StringName, Variant> options;
 		const String destination = fixture_path("world_v3_invalid_eof_import", "");
-		CHECK_EQ(importer->import(ResourceUID::INVALID_ID, path, destination, options, nullptr, nullptr, nullptr), ERR_FILE_CORRUPT);
-		CHECK_FALSE(FileAccess::exists(destination + ".gsplatworld"));
+		CHECK_EQ(TestImportOutcome::import_error(importer, path, destination), ERR_FILE_CORRUPT);
+		remove_fixture(destination + ".gsplatworld");
 #endif
 	}
 	remove_fixture(path);
@@ -555,7 +552,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][MalformedCorpus] world v3 schemas reject
 				return;
 			}
 			const String imported_path = import_base + ".gsplatworld";
-			const PackedByteArray previous = FileAccess::get_file_as_bytes(imported_path);
 #endif
 			struct Mutation {
 				uint64_t offset;
@@ -588,8 +584,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][MalformedCorpus] world v3 schemas reject
 					CHECK_EQ(err, mutation.expected);
 				}
 #ifdef TOOLS_ENABLED
-				CHECK_EQ(importer->import(ResourceUID::INVALID_ID, path, import_base, options, nullptr, nullptr, nullptr), mutation.expected);
-				CHECK(FileAccess::get_file_as_bytes(imported_path) == previous);
+				CHECK_EQ(TestImportOutcome::import_error(importer, path, import_base), mutation.expected);
 #endif
 				if (!write_u32_at(path, mutation.offset, original)) {
 					FAIL("restore producer identity");
@@ -605,8 +600,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][MalformedCorpus] world v3 schemas reject
 				}
 				check_world_refused_for_layout(path);
 #ifdef TOOLS_ENABLED
-				CHECK_EQ(importer->import(ResourceUID::INVALID_ID, path, import_base, options, nullptr, nullptr, nullptr), ERR_FILE_UNRECOGNIZED);
-				CHECK(FileAccess::get_file_as_bytes(imported_path) == previous);
+				CHECK_EQ(TestImportOutcome::import_error(importer, path, import_base), ERR_FILE_UNRECOGNIZED);
 #endif
 			}
 #ifdef TOOLS_ENABLED

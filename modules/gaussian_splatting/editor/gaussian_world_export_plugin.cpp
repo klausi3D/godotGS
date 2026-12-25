@@ -31,7 +31,7 @@ bool GaussianWorldExportPlugin::is_encrypted(const String &p_path, bool p_encryp
 String GaussianWorldExportPlugin::check_world(const String &p_path, bool p_encrypt_pck, const String &p_include, const String &p_exclude) {
 	// The file the game reads: the imported one, or the source itself when it is not imported (importer "keep", or no .import).
 	String stored = p_path;
-	String refusal; // why an automatic import kept the old format
+	String refusal; // why an import of an earlier version kept the old format
 	if (FileAccess::exists(p_path + ".import")) {
 		Ref<ConfigFile> config;
 		config.instantiate();
@@ -67,18 +67,14 @@ String GaussianWorldExportPlugin::check_world(const String &p_path, bool p_encry
 		return String();
 	}
 	const gs_hlod_world_route_check::Problem problem = gs_hlod_world_route_check::find(**world);
-	if (problem == gs_hlod_world_route_check::Problem::NONE || !gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())) {
+	if (problem == gs_hlod_world_route_check::Problem::NONE || (!gs_hlod_world_route_check::never_drawn(problem) &&
+																	!gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton()))) {
 		return String();
-	}
-	if (!refusal.is_empty()) {
-		// The usual advice, to import with Automatic, is what led here.
-		return vformat("%s was imported in the old format, because a paged package was not possible or would have been worse (%s). The HLOD "
-					   "route cannot draw it: the world disappears as soon as a splat object is visible in the same scene. Reimport it to "
-					   "read what to do about the reason, and export again.",
-				p_path, refusal);
 	}
 	gs_hlod_world_route_check::ImportNote note;
 	note.imported = stored != p_path;
+	note.refusal = refusal;
+	note.failure = gs_hlod_world_route_check::import_failure(**world);
 	return vformat("%s: %s Then export again.", p_path, gs_hlod_world_route_check::describe(problem, note));
 }
 

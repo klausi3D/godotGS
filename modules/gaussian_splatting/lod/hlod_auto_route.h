@@ -23,6 +23,7 @@
 namespace gs_hlod_auto_route {
 
 struct WorldInputs {
+	bool import_failed = false; // The world is empty because its import failed.
 	bool cut_enabled = true; // lod/hlod_runtime_cut_enabled
 	bool has_hlod_tree = false; // GaussianSplatWorld::has_hlod_tree()
 	// GaussianSplatWorld::has_resident_gaussian_data(). A tree over a file-backed (streamable) payload - what a generic
@@ -58,17 +59,17 @@ struct WorldPlan {
 	String reason;
 };
 
-// Prefix of the reason a world with an HLOD tree reports when the automatic route keeps it on the chunk-streaming route.
+// Prefix of the reason a world with an HLOD tree reports when the automatic route does not take its setup.
 static constexpr const char *AUTO_ROUTE_UNAVAILABLE_PREFIX = "hlod_auto_route_unavailable:";
 // Prefix of the reason of a demoted world (the cause follows).
 static constexpr const char *AUTO_ROUTE_DEMOTED_PREFIX = "hlod_auto_route_demoted:";
-// The reason of a world whose HLOD tree is over a file-backed payload (see WorldInputs::resident_payload). The world draws
-// on the route it has without the tree (route_policy's), never the HLOD route; a V4 paged package of it does
+// The reason of a world whose HLOD tree is over a file-backed payload (see WorldInputs::resident_payload). The world is
+// not drawn; a V4 paged package of it takes the HLOD route
 // (GaussianSplatWorld.save_hlod_paged()). Counted by file_backed_tree_refusals() (render stat
 // hlod_file_backed_tree_refusals_total). Spelled in plan_world() as a literal so the refusal table can derive it.
 static constexpr const char *FILE_BACKED_TREE_REASON = "hlod_file_backed_tree_needs_paged_bake";
 
-// The reason of a file-backed world without an HLOD tree. Only the chunk route draws it, and only alone. The importer turns the source
+// The reason of a file-backed world without an HLOD tree. It is not drawn. The importer turns the source
 // into a V4 paged package; so do bake_hlod() followed by save_hlod_paged(), and GaussianSplatHlodAutoTree.build(). Spelled as a literal in plan_world(), as above.
 static constexpr const char *FILE_BACKED_WORLD_REASON = "hlod_file_backed_world_needs_paged_package";
 
@@ -86,19 +87,29 @@ inline std::atomic<uint64_t> &file_backed_tree_refusals() {
 	return count;
 }
 
+// The reason of the empty world that stands for a failed import (lod/hlod_world_route_check.h). Spelled as a literal in
+// plan_world(), as above.
+static constexpr const char *IMPORT_FAILED_REASON = "hlod_world_import_failed";
+
 inline WorldPlan plan_world(const WorldInputs &p_in) {
 	WorldPlan plan;
-	if (!p_in.cut_enabled) {
+	if (p_in.import_failed) {
+		// IMPORT_FAILED_REASON
+		plan.reason = "hlod_world_import_failed";
 		return plan;
 	}
+	// The splats are only in a file of the old format: nothing draws them, whether the cut runs or not. Loud, never silent.
 	if (p_in.file_backed && !p_in.has_hlod_tree && !p_in.resident_payload && !p_in.paged) {
-		// Reported, not enforced: route_policy still decides what draws this world (FILE_BACKED_WORLD_REASON).
+		// FILE_BACKED_WORLD_REASON
 		plan.reason = "hlod_file_backed_world_needs_paged_package";
 		return plan;
 	}
 	if (p_in.has_hlod_tree && !p_in.resident_payload && !p_in.paged) {
-		// A tree the route cannot snapshot: loud, never silent (FILE_BACKED_TREE_REASON).
+		// FILE_BACKED_TREE_REASON
 		plan.reason = "hlod_file_backed_tree_needs_paged_bake";
+		return plan;
+	}
+	if (!p_in.cut_enabled) {
 		return plan;
 	}
 	if (!(p_in.has_hlod_tree && p_in.resident_payload) && !p_in.paged) {
@@ -111,10 +122,7 @@ inline WorldPlan plan_world(const WorldInputs &p_in) {
 		plan.reason = "hlod_world_transform_unsupported";
 		return plan;
 	}
-	// Under the default streaming policy a world whose setup the HLOD route never serves keeps the chunk route it has
-	// without a snapshot: the HLOD route would fall back to a canonical resident copy, which the atlas budget thins
-	// where the chunk route streams. Under route_policy = resident the world is on the resident backend either way, and
-	// the HLOD publisher serves these setups with its canonical leaves and resumes the cut when they end (unchanged).
+	// No setup is refused here today (domain_refusal). The branch and its route_policy input go with that setting.
 	// A paged world here could not load its payload (its own reason is already set); it has no other route.
 	if (p_in.route_policy_streaming && p_in.domain_refusal != nullptr && !p_in.paged) {
 		plan.reason = String(AUTO_ROUTE_UNAVAILABLE_PREFIX) + p_in.domain_refusal;
@@ -122,12 +130,6 @@ inline WorldPlan plan_world(const WorldInputs &p_in) {
 	}
 	plan.capture_snapshot = true;
 	return plan;
-}
-
-// The submission's residency hint: a captured snapshot takes the HLOD route, which runs on the resident backend;
-// every other world keeps route_policy's hint.
-inline bool residency_hint_resident(bool p_route_policy_streaming, bool p_snapshot_captured) {
-	return p_snapshot_captured || !p_route_policy_streaming;
 }
 
 // Sticky demotion. Some refusals only appear once the world is on the route. Quantization over a tree with mixed DC
@@ -173,7 +175,7 @@ inline const char *demotion_cause(const RefusalInputs &p_in) {
 	const String reason = p_in.reason;
 	if (reason == "hlod_quantized_mixed_dc_node") {
 		// Only for a snapshot that did not pass admit_mixed_dc(): the canonical copy is the resident one, which a paged world does
-		// not have and a large world gets thinned. master quantizes it on the chunk route or loads it into memory.
+		// not have and a large world gets thinned. The demoted world is drawn from memory.
 		return p_in.stage == RefusalStage::PUBLISH ? "quantized_mixed_dc_node" : nullptr;
 	}
 	if (!p_in.no_canonical_copy) {
