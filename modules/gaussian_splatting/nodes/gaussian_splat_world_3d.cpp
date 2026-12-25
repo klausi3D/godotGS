@@ -377,9 +377,6 @@ void GaussianSplatWorld3D::_notification(int p_what) {
                 GS_LOG_RENDERER_DEBUG("[GSWORLD-DBG] About to call _update_render_instance");
             }
             _update_render_instance();
-            if (OS::get_singleton()->has_feature("headless")) {
-                set_process(true);
-            }
             if (log_enabled) {
                 GS_LOG_RENDERER_DEBUG("[GSWORLD-DBG] _update_render_instance returned");
             }
@@ -511,9 +508,6 @@ void GaussianSplatWorld3D::_notification(int p_what) {
             }
             if (waiting_for_world_slot && is_visible_in_tree()) { callable_mp(this, &GaussianSplatWorld3D::_warn_waiting_for_world_slot).call_deferred(); }
         } break;
-        case NOTIFICATION_PROCESS: {
-            _notification_process();
-        } break;
         case NOTIFICATION_INTERNAL_PROCESS: {
             const Ref<GaussianSplatRenderer> current = get_renderer();
             const String reason = current.is_valid() ? current->get_hlod_world_admission_reason() : String();
@@ -525,37 +519,6 @@ void GaussianSplatWorld3D::_notification(int p_what) {
         default:
             break;
     }
-}
-
-void GaussianSplatWorld3D::_notification_process() {
-    if (!OS::get_singleton()->has_feature("headless")) {
-        return;
-    }
-
-    _ensure_renderer();
-    if (!renderer.is_valid()) {
-        return;
-    }
-
-    Viewport *viewport = get_viewport();
-    if (!viewport) {
-        return;
-    }
-
-    Camera3D *camera = viewport->get_camera_3d();
-    Transform3D camera_to_world_transform = camera ? camera->get_camera_transform() : get_global_transform();
-    Projection camera_projection;
-    if (camera) {
-        camera_projection = camera->get_camera_projection();
-    } else {
-        const Size2i viewport_size = viewport->get_visible_rect().size;
-        const float aspect = viewport_size.y > 0 ? viewport_size.x / (float)viewport_size.y : 1.0f;
-        camera_projection.set_perspective(60.0f, aspect, 0.1f, 1000.0f);
-    }
-
-    renderer->set_camera_transform(camera_to_world_transform);
-    renderer->set_camera_projection(camera_projection);
-    renderer->tick_streaming_only(camera_to_world_transform, camera_projection);
 }
 
 void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
@@ -1116,7 +1079,7 @@ String GaussianSplatWorld3D::_paged_memory_problem() const {
             placed ? "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled is off"
                    : "the HLOD route cannot place the non-uniform scale, shear or reflection of this node's transform",
             int64_t(needed >> 20), int64_t(budget >> 20),
-            placed ? "Turn the setting on. A world imported as Streamable Copy would draw, but it disappears next to a visible splat object."
+            placed ? "Turn the setting on."
                    : "Bake the transform into the world: 'Bake Transform Into World...' in the inspector, or GaussianSplatWorld3D.bake_transform() "
                      "with a path for the new file. For a world of this size that takes minutes and disk space, not memory.");
 }
@@ -1419,6 +1382,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     ProjectSettings *route_ps = ProjectSettings::get_singleton();
     const bool route_policy_streaming = gs::settings::get_streaming_route_policy(route_ps) == gs::settings::GS_ROUTE_STREAMING;
     gs_hlod_auto_route::WorldInputs route_inputs;
+    route_inputs.import_failed = gs_hlod_world_route_check::import_failure(**world).failed;
     route_inputs.cut_enabled = gs::settings::get_hlod_runtime_cut_enabled(route_ps);
     route_inputs.has_hlod_tree = route_world->has_hlod_tree();
     route_inputs.resident_payload = route_world->has_resident_gaussian_data();
@@ -1492,7 +1456,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     // printed its own warning; an auto-tree refusal warned in _refuse_hlod_auto_tree()). The reason is also the render
     // stat hlod_reason.
     if (submission.hlod_snapshot.is_null() && !submission.hlod_reason.is_empty() && !submission.hlod_reason.begins_with("hlod_paged_") &&
-            submission.hlod_reason != "hlod_world_transform_unsupported" && !file_backed_without_tree &&
+            submission.hlod_reason != "hlod_world_transform_unsupported" && !file_backed_without_tree && !route_inputs.import_failed &&
             !submission.hlod_reason.begins_with("hlod_auto_tree_") &&
             !submission.hlod_reason.begins_with(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX) &&
             submission.hlod_reason != hlod_auto_route_warned_reason) {
@@ -1501,25 +1465,39 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             // N1 (#1549, #1503): a tree over a file-backed payload is what the importer wrote by default up to format version 7,
             // so a game exported before then has it. Name the way onto the route, not only the refusal.
             if (!import_refusal_logged()) {
-                WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' (%s): %s It draws on the %s route until then; see docs/features/large-worlds.md.",
+                ERR_PRINT(vformat("[GaussianSplatWorld3D] '%s' (%s): %s See docs/features/large-worlds.md.",
                         named(), submission.hlod_reason,
-                        gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::FILE_BACKED_TREE, import_note),
-                        route_policy_streaming ? "chunk-streaming" : "resident"));
+                        gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::FILE_BACKED_TREE, import_note)));
             }
         } else {
-            WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' has an HLOD tree but does not take the HLOD route (%s); it draws on the %s route. "
+            WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' has an HLOD tree but does not take the HLOD route (%s); it is drawn from memory while no splat object is visible, thinned if it does not fit. "
                                "Set rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled = false to silence this.",
-                    String(get_path()), submission.hlod_reason, route_policy_streaming ? "chunk-streaming" : "resident"));
+                    String(get_path()), submission.hlod_reason));
         }
     }
     // The same for a file-backed world without a tree, which the block above leaves to this one, and for an animated payload,
     // which the plan does not name.
-    const gs_hlod_world_route_check::Problem route_problem = route_inputs.cut_enabled && submission.hlod_snapshot.is_null()
+    gs_hlod_world_route_check::Problem route_problem = submission.hlod_snapshot.is_null()
             ? gs_hlod_world_route_check::find(**world)
             : gs_hlod_world_route_check::Problem::NONE;
+    if (!route_inputs.cut_enabled && !gs_hlod_world_route_check::never_drawn(route_problem)) {
+        route_problem = gs_hlod_world_route_check::Problem::NONE;
+    }
     if (route_problem != hlod_route_problem_warned && (route_problem == gs_hlod_world_route_check::Problem::ANIMATED_PAYLOAD ||
             (route_problem == gs_hlod_world_route_check::Problem::FILE_BACKED_NO_TREE && !import_refusal_logged()))) {
-        WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s': %s", named(), gs_hlod_world_route_check::describe(route_problem, import_note)));
+        const String text = vformat("[GaussianSplatWorld3D] '%s': %s", named(), gs_hlod_world_route_check::describe(route_problem, import_note));
+        if (gs_hlod_world_route_check::never_drawn(route_problem)) {
+            ERR_PRINT(text);
+        } else {
+            WARN_PRINT(text);
+        }
+    }
+    if (route_problem != hlod_route_problem_warned && route_problem == gs_hlod_world_route_check::Problem::IMPORT_FAILED) {
+        // An error, as in the import. Once per file: in the editor the import said it already, and several nodes may show one world.
+        import_note = gs_hlod_world_route_check::import_note(**world);
+        if (gs_hlod_world_route_check::first_log_of_import_refusal(import_note.failure.source, import_note.failure.reason)) {
+            ERR_PRINT(vformat("[GaussianSplatWorld3D] '%s' (%s): %s", named(), submission.hlod_reason, gs_hlod_world_route_check::describe(route_problem, import_note)));
+        }
     }
     hlod_route_problem_warned = route_problem;
     const Ref<GaussianData> low_pass_payload = world->get_gaussian_data();
@@ -1529,14 +1507,9 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     if (!world_path.is_empty()) {
         submission.metadata[StringName("world_path")] = world_path;
     }
-    // World submissions carry a residency hint. A captured HLOD snapshot takes the HLOD route, which runs on the
-    // resident backend; every other world defers to the active route policy. When the policy is STREAMING the hint
-    // lets the renderer bootstrap the streaming system; when it is RESIDENT the hint preserves the fully-materialized
-    // resident path.
+    // There is one backend: every world asks for it, with or without a snapshot.
     submission.has_desired_residency_hint = true;
-    submission.desired_residency_hint = gs_hlod_auto_route::residency_hint_resident(route_policy_streaming, submission.hlod_snapshot.is_valid())
-            ? GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT
-            : GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING;
+    submission.desired_residency_hint = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
     submission.desired_renderer_overrides = _build_desired_renderer_overrides();
     asked_lod_enabled = submission.desired_renderer_overrides["lod_enabled"];
     asked_max_splats = submission.desired_renderer_overrides["max_splats"];
@@ -1592,11 +1565,13 @@ PackedStringArray GaussianSplatWorld3D::get_configuration_warnings() const {
     if (!memory_problem.is_empty()) {
         warnings.push_back(memory_problem);
     }
-    if (world.is_valid() && gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())) {
+    const gs_hlod_world_route_check::Problem problem = world.is_valid() ? gs_hlod_world_route_check::find(**world) : gs_hlod_world_route_check::Problem::NONE;
+    if (gs_hlod_world_route_check::never_drawn(problem)) {
+        warnings.push_back(gs_hlod_world_route_check::describe(problem, gs_hlod_world_route_check::import_note(**world)));
+    } else if (world.is_valid() && gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())) {
         if (memory_problem.is_empty() && is_inside_tree() && !gs_hlod_world_placement::transform_supported(get_global_transform())) {
             warnings.push_back(gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::TRANSFORM));
         }
-        const gs_hlod_world_route_check::Problem problem = gs_hlod_world_route_check::find(**world);
         if (problem != gs_hlod_world_route_check::Problem::NONE) {
             warnings.push_back(gs_hlod_world_route_check::describe(problem, gs_hlod_world_route_check::import_note(**world)));
         } else if (hlod_auto_tree_refusal != gs_hlod_resident_auto_tree::Refusal::NONE) {

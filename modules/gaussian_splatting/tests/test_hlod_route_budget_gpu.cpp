@@ -670,14 +670,14 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 // #1697: a renderer holds one sort pair, its sorting pipeline's, on every route. Until then GPUBufferManager allocated two
 // more sets (24 B per max_splats) for every renderer at its first frame; the pipeline read at most one of them, the other
 // was never read, and what the pipeline did not read was in no ledger. The case walks one renderer (in a World3D of its
-// own) through objects only -> HLOD world -> chunk streaming -> HLOD world -> objects only and checks on each route:
+// own) through objects only -> HLOD world -> a refused file-backed world -> HLOD world -> objects only and checks on each route:
 //   - the pair exists, is the pipeline's own, and SORT in the route ledger is the pair's size on the device (a whole-buffer
 //     readback returns the size the buffer was created with, not the capacity the pipeline recorded) plus the sorter's own
 //     buffers and the depth parameters;
 //   - the admission prices that sort at the same device bytes, scaled to the padded capacity: neither without the pair nor
 //     with it twice;
 //   - on the one route, the device bytes the ledger does not account for stay below ONE set of max_splats: a second pair
-//     shows, and so would a buffer chunk streaming leaves behind (the culler's former 64 MiB readback staging, #1707);
+//     shows, and so would a buffer in no ledger (the culler's former 64 MiB readback staging, #1707);
 //   - the route draws, and coming back to a route gives the bytes of its first visit, from the first frame it is active.
 static uint64_t device_buffer_size(RenderingDevice *p_rd, const RID &p_buffer) {
 	return p_buffer.is_valid() && p_rd->buffer_is_valid(p_buffer) ? uint64_t(p_rd->buffer_get_data(p_buffer).size()) : 0u;
@@ -705,7 +705,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	const RouteOwnedLedger &ledger = state.hlod_route_ledger;
 	const uint64_t one_set = uint64_t(renderer->get_max_splats()) * 12u; // 8 B key and 4 B index per splat.
 
-	const auto check_pair = [&](const char *p_route, bool p_one_route) {
+	const auto check_pair = [&](const char *p_route) {
 		uint64_t owned = 0;
 		for (uint32_t i = 0; i <= rd->get_frame_delay() + 1u; ++i) { advance_device_frame(); }
 		if (!renderer->get_hlod_owned_byte_upper_bound(owned)) { FAIL_CHECK(String(p_route), ": the route-owned bytes are not available"); return; }
@@ -714,8 +714,6 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		uint64_t internals = 0;
 		const bool known = sorter->get_sorter().is_valid() && sorter->get_sorter()->get_allocated_buffer_bytes(internals);
 		const int64_t rest = int64_t(ledger.live_bytes(RouteOwnedLedger::SORT)) - int64_t(internals) - int64_t(pair);
-		// Nothing is subtracted: chunk streaming leaves no buffer behind in no ledger. The culler's 64 MiB readback staging
-		// buffer is gone with its dead batched cull (#1707), the upload ring with #1637.
 		const int64_t unnamed = int64_t(device_bytes()) - int64_t(device_before) - int64_t(owned);
 		MESSAGE("#1697 ", String(p_route), ": pair ", pair, " B on the device (capacity ", handles.capacity, "), sorter ", internals, " B, SORT ",
 				ledger.live_bytes(RouteOwnedLedger::SORT), " B, route ", owned, " B, in no ledger ", unnamed, " B, one set of max_splats ", one_set, " B");
@@ -734,11 +732,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		const uint64_t expected_price = capacity > 0 ? (held * padded + capacity - 1u) / capacity : 0u;
 		CHECK_MESSAGE(priced == expected_price, String(p_route), ": the admission prices the sort at ", priced, " B; the device holds ", held, " B for ",
 				capacity, " elements, ", expected_price, " B for the padded ", padded);
-		if (p_one_route) {
-			CHECK_MESSAGE(unnamed >= 0, String(p_route), ": ", unnamed, " B: the device holds less than the route's own bytes");
-			CHECK_MESSAGE(unnamed < int64_t(one_set), String(p_route), ": ", unnamed, " B of this renderer are in no ledger, at least one sort set of max_splats (",
-					one_set, " B)");
-		}
+		CHECK_MESSAGE(unnamed >= 0, String(p_route), ": ", unnamed, " B: the device holds less than the route's own bytes");
+		CHECK_MESSAGE(unnamed < int64_t(one_set), String(p_route), ": ", unnamed, " B of this renderer are in no ledger, at least one sort set of max_splats (",
+				one_set, " B)");
 	};
 	// Renders until the one route is active; with a reference, every frame the route is active must be that image.
 	const auto drive_route = [&](const char *p_route, const Vector<uint8_t> &p_reference, Vector<uint8_t> &r_image) {
@@ -759,16 +755,16 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	if (!drive_route("objects only", Vector<uint8_t>(), objects_image)) { return; }
 	CHECK_MESSAGE(state.hlod_objects_only, "premise: the objects-only bundle");
 	CHECK_MESSAGE(lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) > 0, "objects only: the object is dark");
-	check_pair("objects only", true);
+	check_pair("objects only");
 
 	scene.add_world(tree_world);
 	if (scene.renderer() != renderer) { FAIL("premise: the world does not share the object's renderer"); return; }
 	if (!drive_route("HLOD world and object", Vector<uint8_t>(), both_image)) { return; }
 	CHECK_MESSAGE(!state.hlod_objects_only, "premise: the world's bundle");
 	CHECK_MESSAGE(lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) > 0, "HLOD world: the world is dark");
-	check_pair("HLOD world and object", true);
+	check_pair("HLOD world and object");
 
-	// The world alone: next to an object, a streamed world without a tree is not drawn (#788).
+	// The world alone.
 	scene.parent->remove_child(scene.object);
 	memdelete(scene.object);
 	scene.object = nullptr;
@@ -780,24 +776,23 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		return light.object == 0 && light.world > 0 && state.hlod_frame_active;
 	});
 	CHECK_MESSAGE(alone.ready(), "HLOD world: the removed object is still drawn ", alone.describe());
-	check_pair("HLOD world", true);
+	check_pair("HLOD world");
 
 	scene.world_node->set_world(streamed.world);
 	scene.world_node->apply_world();
-	FrameLight chunk_light;
-	const auto chunks = TestGaussianSplatting::gs_pump_until([&]() {
-		chunk_light = render_frame(scene.tree, renderer, target, view);
-		return String(renderer->get_render_stats().get("selected_route_uid", String())) == String(RenderRouteUID::INSTANCE_STREAMING) &&
-				renderer->has_rendered_content() && chunk_light.world > 0;
+	// Refused by name and dark; the bytes of the bundle it replaces may still be retiring, so the pair is checked on the way back.
+	FrameLight refused_light;
+	const auto refused = TestGaussianSplatting::gs_pump_until([&]() {
+		refused_light = render_frame(scene.tree, renderer, target, view);
+		return state.hlod_reason == String("hlod_file_backed_world_needs_paged_package") && refused_light.world == 0;
 	});
-	CHECK_MESSAGE(chunks.ready(), "chunk streaming: the route never drew the world (route ",
-			String(renderer->get_render_stats().get("selected_route_uid", String())), ", lit ", chunk_light.world, ") ", chunks.describe());
-	check_pair("chunk streaming", false);
+	CHECK_MESSAGE(refused.ready(), "file-backed world: not refused and dark (reason ", state.hlod_reason, ", lit ", refused_light.world, ") ", refused.describe());
+	CHECK(state.chunk_route_entries == 0u);
 
 	scene.world_node->set_world(tree_world);
 	scene.world_node->apply_world();
 	if (!drive_route("back to the HLOD world", world_image, image)) { return; }
-	check_pair("back to the HLOD world", true);
+	check_pair("back to the HLOD world");
 
 	scene.add_object();
 	scene.remove_world();
@@ -808,7 +803,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	});
 	CHECK_MESSAGE(objects_again.ready(), "back to objects only: ", objects_again.describe());
 	if (!drive_route("back to objects only", objects_image, image)) { return; }
-	check_pair("back to objects only", true);
+	check_pair("back to objects only");
 }
 
 // N-c3-5: G reaches every caller. The setting below L is G (source "setting") in the ledger the publication and the object

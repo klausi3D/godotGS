@@ -3935,11 +3935,12 @@ func _run_world_canonical_bounds_proof() -> bool:
 	data.set_rotations(rot)
 	data.set_opacities(op)
 	data.set_spherical_harmonics(sh)
-	# A streamed world without an HLOD tree (case C2a) never takes the HLOD route. A resident one would: since one-route
-	# PR-6 it gets its tree at submission (C2b).
-	var world := _streamed_plain_world(data, "canonical_bounds")
-	if not _check(world != null and not world.has_hlod_tree() and not world.has_resident_gaussian_data(),
-			"canonical bounds: the world is not a streamed world without an HLOD tree"):
+	# In memory, but with an animation state machine: no automatic tree, so it is drawn from memory, off the HLOD route.
+	data.set_animation_state_machine(GaussianAnimationStateMachine.new())
+	var world := GaussianSplatWorld.new()
+	world.gaussian_data = data
+	if not _check(not world.has_hlod_tree() and world.has_resident_gaussian_data(),
+			"canonical bounds: the world is not a resident world without an HLOD tree"):
 		return false
 	var scene := Node3D.new()
 	get_root().add_child(scene)
@@ -3995,7 +3996,7 @@ func _run_world_canonical_bounds_proof() -> bool:
 
 
 # Saves a world without an HLOD tree as the generic ResourceSaver does (a streamable v3 file) and loads it back with a
-# file-backed payload: a streamed world without a tree (one-route case C2a), which keeps the chunk route.
+# file-backed payload: a streamed world without a tree (one-route case C2a), which no route draws.
 func _streamed_plain_world(data: GaussianData, tag: String) -> GaussianSplatWorld:
 	var plain := GaussianSplatWorld.new()
 	plain.gaussian_data = data

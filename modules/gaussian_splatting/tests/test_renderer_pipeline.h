@@ -24,6 +24,7 @@
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_hlod_runtime_data.h"
+#include "../lod/hlod_auto_route.h"
 #include "../core/gaussian_splat_manager.h"
 #include "../core/gaussian_splat_world.h"
 #include "../core/gaussian_streaming.h"
@@ -783,30 +784,6 @@ static bool setup_world_streaming_renderer(const Ref<GaussianData> &p_data,
 	return r_fixture.renderer.is_valid();
 }
 
-static Vector<GaussianSplatRenderer::StaticChunk> make_overlapping_static_chunks(uint32_t p_chunk_size, const AABB &p_bounds) {
-    Vector<GaussianSplatRenderer::StaticChunk> chunks;
-    chunks.resize(2);
-
-    auto make_chunk = [&](uint32_t p_start_index) {
-        GaussianSplatRenderer::StaticChunk chunk;
-        chunk.bounds = p_bounds;
-        chunk.center = p_bounds.get_center();
-        chunk.radius = MAX(MAX(p_bounds.size.x, p_bounds.size.y), p_bounds.size.z) * 0.5f;
-        if (chunk.radius <= 0.0f) {
-            chunk.radius = 1.0f;
-        }
-        chunk.indices.resize(p_chunk_size);
-        for (uint32_t i = 0; i < p_chunk_size; i++) {
-            chunk.indices.write[i] = p_start_index + i;
-        }
-        return chunk;
-    };
-
-    chunks.write[0] = make_chunk(0);
-    chunks.write[1] = make_chunk(p_chunk_size / 2);
-    return chunks;
-}
-
 static Vector<uint32_t> read_renderer_sort_indices(const Ref<GaussianSplatRenderer> &p_renderer, uint32_t p_count) {
     Vector<uint32_t> indices;
     indices.resize(p_count);
@@ -849,7 +826,6 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Global 
         return;
     }
     renderer->initialize();
-    renderer->test_release_current_streaming_system();
 
     Vector<Vector3> positions;
     positions.push_back(Vector3(0.0f, 0.0f, -2.0f));
@@ -1972,243 +1948,6 @@ TEST_CASE("[GaussianSplatting] Active quality tier still fills pipeline keys lef
     g_pipeline_feature_set.load_from_project_settings();
 }
 
-// #690: this case is the module's end-to-end "did we actually draw something"
-// proof - it is one of only four sites that assert has_rendered_content().
-//
-// It previously carried [RequiresGPU] WITHOUT [SceneTree], so the harness never
-// brought up a RenderingServer for it and it self-skipped at the first guard
-// with ZERO assertions executed, which doctest reports as PASSED. It also
-// matched no run_gpu_harness.py batch at all, so it was stranded under the
-// catch-all `*][RequiresGPU]*` quarantine entry rather than merely mis-tagged.
-//
-// The skips below are now FAILs. A case whose own tags declare it needs a GPU
-// and a SceneTree must not silently pass when the harness fails to provide
-// them - that is precisely how this assertion class stayed unverified. REQUIRE
-// does not abort in this build (#656), hence the explicit `FAIL(...); return;`.
-TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] World-backed RenderSceneInstance drives GPU streaming + sorting") {
-    // This case checks the chunk-streaming route. One-route PR-11a-2: the world is on it by its shape, a streamed world
-    // without an HLOD tree (case C2a, route_policy = streaming), no longer by the lod/hlod_runtime_cut_enabled opt-out.
-    RenderingServer *rs = RenderingServer::get_singleton();
-    if (rs == nullptr) {
-        FAIL("RenderingServer unavailable in a [SceneTree][RequiresGPU] case - the harness is "
-             "required to provide one; see #690.");
-        return;
-    }
-
-    SceneTree *tree = SceneTree::get_singleton();
-    if (tree == nullptr || tree->get_root() == nullptr) {
-        FAIL("SceneTree unavailable in a [SceneTree] case - the harness is required to provide "
-             "one; see #690.");
-        return;
-    }
-
-    ProjectSettings *project_settings = ProjectSettings::get_singleton();
-    if (project_settings == nullptr) {
-        FAIL("ProjectSettings unavailable - the engine bootstrap always provides one; see #690.");
-        return;
-    }
-
-    const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-    const String instance_pipeline_setting = "rendering/gaussian_splatting/instance_pipeline/enabled";
-    ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-    ScopedProjectSetting instance_pipeline_guard(project_settings, instance_pipeline_setting);
-    project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_STREAMING));
-    project_settings->set_setting(instance_pipeline_setting, true);
-    project_settings->emit_signal("settings_changed");
-
-    const uint32_t chunk_size = GaussianStreamingSystem::CHUNK_SIZE;
-    const uint32_t total_gaussians = chunk_size * 3;
-
-    LocalVector<Gaussian> gaussians;
-    fill_gaussians(gaussians, total_gaussians);
-
-    Ref<::GaussianData> data;
-    data.instantiate();
-    data->set_gaussians(gaussians);
-
-    ScopedWorldStreamingRenderer fixture;
-    if (!setup_world_streaming_renderer(data, make_single_static_chunk(total_gaussians, data->get_aabb()), fixture, true)) {
-        FAIL("World-backed renderer unavailable under a real RenderingDevice; see #690. ", fixture.failure);
-        return;
-    }
-    Ref<GaussianSplatRenderer> renderer = fixture.renderer;
-    // The warm-up below starts from no streaming system. One-route PR-11a-2: on the streamed world (C2a) this also proves
-    // that the bootstrap re-registers the world's file-backed payload source after a reset
-    // (render_streaming_orchestrator.cpp); before that fix the frames below never saw the world's asset
-    // (instances_without_registered_assets).
-    renderer->test_release_current_streaming_system();
-    // #1087: give the renderer a finite draw distance well past the fixture, so the
-    // wiring check below compares two non-zero values.
-    renderer->set_lod_enabled(true);
-    renderer->set_lod_max_distance(5000.0f);
-
-    // #690: attempt a REAL render target, but do NOT require one.
-    //
-    // Issue #690 proposed create_test_render_buffers() as the fix for the empty
-    // Ref<RenderSceneBuffersRD> this case used to pass. That is not implementable
-    // under this harness: [SceneTree] cases get their RenderingServer from
-    // DisplayServerMock::create_func, which calls RasterizerDummy::make_current()
-    // (tests/display_server_mock.h:59-62) and advertises only the "dummy" driver.
-    // So RendererRD::TextureStorage::get_singleton() is NULL and no render target
-    // can be created, while --gs-gpu-test separately bootstraps a *local*
-    // RenderingDevice that the GS renderer actually draws on. The two are disjoint.
-    //
-    // This does not block the assertion under test. OutputCompositor sets
-    // has_valid_render from the final output RID (output_compositor.cpp:1552),
-    // BEFORE its render_buffers_rd null-check on the next line - render buffers
-    // only gate the viewport blit. So has_rendered_content() is reachable with
-    // null render buffers; what gates it here is the visible-splat count.
-    const Vector2i resolution(512, 512);
-    RID render_target;
-    Ref<RenderSceneBuffersRD> render_buffers;
-    String render_buffers_failure;
-    if (!create_test_render_buffers(resolution, render_target, render_buffers, Vector2i(),
-                RS::VIEWPORT_SCALING_3D_MODE_OFF, &render_buffers_failure)) {
-        gs_free_test_render_target(render_target);
-        render_buffers = Ref<RenderSceneBuffersRD>();
-        MESSAGE("No RD-backed render target available (" << render_buffers_failure
-                << ") - proceeding with null render buffers; see #690.");
-    }
-
-    RenderSceneDataRD scene_data;
-    scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
-    scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-
-    RenderDataRD render_data;
-    render_data.scene_data = &scene_data;
-    render_data.render_buffers = render_buffers;
-
-    // Warm up streaming pipeline: atlas upload -> chunk loading -> instance
-    // buffer creation -> cull -> sort may take many frames without the
-    // resident-fallback path.
-    //
-    // #879: the warm-up is bounded by WALL CLOCK, not by a frame count. Residency
-    // here is produced by the async pack worker threads, so these frames poll the
-    // work rather than perform it; measured, first residency needs ~1.2 s no
-    // matter how many frames pass in it. The previous fixed 16-frame budget was
-    // ~1.2 s under page heap and ~0.2 s without it, so this case failed the moment
-    // the runner stopped being slow (#875). The pump never sleeps - the frames are
-    // what drive the async work forward. See gs_test_pump.h.
-    uint32_t visible_splat_count = 0;
-    const GSPumpOutcome warmup = gs_pump_until([&]() {
-        renderer->render_scene_instance(&render_data);
-        end_pipeline_frame(renderer);
-        visible_splat_count = renderer->get_visible_splat_count();
-        return renderer->has_instance_pipeline_buffers() && renderer->has_rendered_content() &&
-                visible_splat_count > 0;
-    });
-
-    CHECK(renderer->has_rendered_content());
-    CHECK(renderer->get_final_texture().is_valid());
-
-    if (!warmup.ready()) {
-        // #690: the two CHECKs above are unconditional, so this branch cannot make the
-        // case pass vacuously - it only skips the downstream detail assertions once the
-        // headline proof has already failed.
-        // #879: the deadline expiring is itself a FAILURE, not "we waited, moving on" -
-        // say what never became true rather than leaving it to the CHECKs above.
-        FAIL("Instance pipeline never warmed up ", warmup.describe(),
-                " - visible_splat_count=", visible_splat_count,
-                " has_instance_pipeline_buffers=", renderer->has_instance_pipeline_buffers(),
-                " has_rendered_content=", renderer->has_rendered_content());
-        renderer->commit_to_render_buffers(&render_data);
-        gs_free_test_render_target(render_target);
-        return;
-    }
-
-    CHECK(visible_splat_count > 0);
-    CHECK(renderer->is_instance_contract_ready());
-    const GaussianRenderPipeline::InstancePipelineBuffers &streaming_buffers =
-            renderer->get_instance_pipeline_buffers();
-    CHECK(streaming_buffers.instance_buffer.is_valid());
-    CHECK(streaming_buffers.instance_count > 0);
-
-    Dictionary stats = renderer->get_render_stats();
-    // #690: assert the ROUTE on the key that actually carries it.
-    //
-    // This case previously asserted stats["route_uid"] == INSTANCE.STREAMING and
-    // never executed, so nobody saw that it cannot hold once the frame really
-    // renders. Those are two different keys by design:
-    //   * stats["selected_route_uid"] is the route DECISION
-    //     (render_diagnostics_orchestrator.cpp:1505 <- stage_metrics.route_uid,
-    //     set to INSTANCE.STREAMING at render_pipeline_stages.cpp:831), and
-    //   * stats["route_uid"] is debug_state.route_uid
-    //     (render_diagnostics_orchestrator.cpp:1468/545), which the raster stage
-    //     OVERWRITES with the raster path it took
-    //     (render_pipeline_stages.cpp:3095 -> INSTANCE.RASTER.COMPUTE).
-    // The module's own contract tests already encode this split
-    // (test_diagnostics.h:211-215/282, and the plan test at :294-316 above).
-    //
-    // So the old expectation was only satisfiable by a frame that never rastered.
-    // Asserting both keys is strictly stronger than the original single check: it
-    // pins the streaming route AND proves raster actually ran.
-    CHECK(stats.get("selected_route_uid", String()) == String(RenderRouteUID::INSTANCE_STREAMING));
-    const String raster_route_uid = stats.get("route_uid", String());
-    const bool rastered = raster_route_uid == String(RenderRouteUID::INSTANCE_RASTER_COMPUTE) ||
-            raster_route_uid == String(RenderRouteUID::INSTANCE_RASTER_FRAGMENT) ||
-            raster_route_uid == String(RenderRouteUID::INSTANCE_RASTER_CACHED);
-    CHECK_MESSAGE(rastered,
-            vformat("Expected a raster route UID after a frame that reports rendered content, got '%s'",
-                    raster_route_uid));
-    CHECK(stats.get("using_real_data", false));
-    const String data_source = stats.get("data_source", String());
-    const bool valid_data_source = data_source == String("StreamingGPU");
-    CHECK_MESSAGE(valid_data_source, vformat("Unexpected render stats data_source: %s", data_source));
-    CHECK(stats.get("gpu_sorter_ready", false));
-    CHECK(bool(stats.get("instance_contract_ready", false)));
-    // #1087 wiring: the streaming frame must carry the renderer's draw distance into
-    // the streaming system (render_streaming_orchestrator pushes it every frame).
-    {
-        const Dictionary streaming_state = stats.get("streaming_state", Dictionary());
-        const float expected_limit = renderer->get_streaming_load_distance_limit();
-        CHECK(expected_limit > 0.0f);
-        CHECK_MESSAGE(streaming_state.has("load_distance_limit"),
-                "streaming analytics must publish load_distance_limit (#1087)");
-        CHECK(float(double(streaming_state.get("load_distance_limit", -1.0))) == doctest::Approx(expected_limit));
-    }
-    // #1087: a project-settings change must reach the pushed limit in the same frame.
-    // With no per-renderer override the culler follows lod/max_distance (g_lod_config),
-    // which streaming reloads on settings_changed. Pushing before that reload would hand
-    // streaming last frame's limit while the draw pass already uses the new one.
-    {
-        const String lod_max_setting = "rendering/gaussian_splatting/lod/max_distance";
-        {
-            ScopedProjectSetting lod_max_guard(project_settings, lod_max_setting);
-            renderer->test_clear_lod_max_distance_override();
-            project_settings->set_setting(lod_max_setting, 321.0);
-            project_settings->emit_signal("settings_changed");
-            renderer->render_scene_instance(&render_data);
-            end_pipeline_frame(renderer);
-            // Read the limit the frame actually pushed straight from the streaming system:
-            // nothing pushes again until the next frame.
-            const Ref<GaussianStreamingSystem> changed_system = renderer->get_streaming_state().current_streaming_system;
-            const float expected_changed = 321.0f / MAX(renderer->get_lod_bias(), 0.0001f);
-            if (changed_system.is_null()) {
-                FAIL("streaming system unavailable after the settings-change frame");
-            } else {
-                MESSAGE("pushed limit after settings change: ", changed_system->get_load_distance_limit(),
-                        " renderer limit: ", renderer->get_streaming_load_distance_limit());
-                CHECK(changed_system->get_load_distance_limit() == doctest::Approx(expected_changed));
-            }
-            CHECK(renderer->get_streaming_load_distance_limit() == doctest::Approx(expected_changed));
-        }
-        project_settings->emit_signal("settings_changed");
-    }
-    CHECK(stats.get("instance_contract_shape", String()) == String("atlas_emulation"));
-
-    Dictionary sort_metrics = renderer->get_last_sort_metrics();
-    CHECK(sort_metrics.has("elements"));
-    if (sort_metrics.has("elements")) {
-        CHECK(int(sort_metrics["elements"]) > 0);
-    }
-    if (sort_metrics.has("used_gpu")) {
-        CHECK(bool(sort_metrics["used_gpu"]));
-    }
-
-    renderer->commit_to_render_buffers(&render_data);
-    gs_free_test_render_target(render_target);
-}
-
 TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Upload processing rescues stranded async pack work") {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
@@ -2390,472 +2129,10 @@ TEST_CASE("[GaussianSplatting] Upload coalescing planner stops at partial or non
     CHECK(plan.total_bytes == slot_bytes);
 }
 
-TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] World static chunks keep streaming instance buffers ready without SceneDirector instances") {
-    RenderingServer *rs = RenderingServer::get_singleton();
-    if (rs == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    SceneTree *tree = SceneTree::get_singleton();
-    if (tree == nullptr || tree->get_root() == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: SceneTree unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    ProjectSettings *project_settings = ProjectSettings::get_singleton();
-    if (project_settings == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: ProjectSettings unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-    const String instance_pipeline_setting = "rendering/gaussian_splatting/instance_pipeline/enabled";
-    ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-    ScopedProjectSetting instance_pipeline_guard(project_settings, instance_pipeline_setting);
-    project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_STREAMING));
-    project_settings->set_setting(instance_pipeline_setting, true);
-    project_settings->emit_signal("settings_changed");
-
-    const uint32_t total_gaussians = GaussianStreamingSystem::CHUNK_SIZE * 2;
-    LocalVector<Gaussian> gaussians;
-    fill_gaussians(gaussians, total_gaussians);
-
-    Ref<::GaussianData> data;
-    data.instantiate();
-    data->set_gaussians(gaussians);
-
-    // PR-Q5 (#906): the chunk-streaming route by the world's shape, a streamed world without an HLOD tree (case C2a).
-    // The resident world this case used to build is case C2b since one-route PR-6: it gets an in-core HLOD tree at
-    // submission (lod/hlod_resident_auto_tree.h:12-21, :85) and takes the HLOD route, so no streaming system ever came up.
-    ScopedWorldStreamingRenderer fixture;
-    if (!setup_world_streaming_renderer(data, make_single_static_chunk(total_gaussians, data->get_aabb()), fixture, true)) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: streamed world-backed renderer unavailable (the GPU harness provides it; a skip here would be a hollow required case) ", fixture.failure);
-        return;
-    }
-    Ref<GaussianSplatRenderer> renderer = fixture.renderer;
-
-    // Simulate a world/static setup where gaussian data is present but the
-    // streaming system was not bootstrapped yet (e.g. world submission applied
-    // before the renderer had initialized its streaming state).
-    renderer->test_release_current_streaming_system();
-    CHECK_MESSAGE(!renderer->test_has_current_streaming_system(),
-            "Expected precondition: streaming system starts invalid before render bootstrap");
-
-    RenderSceneDataRD scene_data;
-    scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
-    scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-
-    RenderDataRD render_data;
-    render_data.scene_data = &scene_data;
-    render_data.render_buffers = Ref<RenderSceneBuffersRD>();
-
-    bool streaming_system_ready = false;
-    bool instance_buffers_ready = false;
-    // #879: wall-clock-bounded warm-up (see gs_test_pump.h).
-    // PR-Q5: the per-frame warm-up checks this case used to accumulate (no GLOBAL.CULL.CPU frame, no NO_DATA frame, and
-    // on typed STREAMING_NOT_READY frames a typed reason and a skipped cull stage) are removed as unreachable on the
-    // route this case now takes. On the streamed world without an HLOD tree (C2a) the warm-up is ONE frame, and that
-    // frame already reports INSTANCE.CULL.GPU (measured, PR-Q5): no not-ready frame ever reached the two typed checks
-    // (a mutation that corrupted every not-ready cull reason left the case green), and the two route checks only
-    // restated, on the same frame, the post-warm-up assertion cull_route_uid == INSTANCE.CULL.GPU below. The typed
-    // not-ready publication is asserted where it is reachable: "Dynamic handle warmup publishes explicit
-    // streaming-not-ready skips", "Missing renderer data publishes an explicit streaming-not-ready skip" and "Stage
-    // results report the streaming not-ready skip on every stage".
-    const GSPumpOutcome warmup = gs_pump_until([&]() {
-        renderer->render_scene_instance(&render_data);
-        end_pipeline_frame(renderer);
-        streaming_system_ready = streaming_system_ready || renderer->test_has_current_streaming_system();
-        instance_buffers_ready = instance_buffers_ready || renderer->has_instance_pipeline_buffers();
-        return streaming_system_ready && instance_buffers_ready;
-    });
-
-    if (!warmup.ready()) {
-        // #879: the deadline is a failure, not a skip. Nothing about this case is
-        // environment-conditional at this point - the renderer and its device were
-        // already obtained above - so a streaming system that never appears is a
-        // real defect, not a reason to report a hollow pass.
-        //
-        // PR #881 review: gate on the PUMP's verdict, not on `streaming_system_ready`.
-        // Those are not the same question. The flag says "this eventually became
-        // true"; `warmup.ready()` says "this became true INSIDE the deadline". When
-        // the frame that first satisfies both flags ends past the deadline the pump
-        // refuses it, and re-deriving readiness from the flag here would walk
-        // straight past that refusal into the assertions below - discarding the very
-        // timeout the pump exists to report. The flag is still named in the message,
-        // where it is diagnosis rather than a pass condition.
-        FAIL("Streaming warm-up did not complete inside the deadline ", warmup.describe(),
-                " - streaming_system_ready=", streaming_system_ready,
-                " instance_buffers_ready=", instance_buffers_ready,
-                " has_instance_pipeline_buffers=", renderer->has_instance_pipeline_buffers());
-        return;
-    }
-
-    Dictionary stats = renderer->get_render_stats();
-    CHECK_MESSAGE(stats.get("route_uid", String()) == String(RenderRouteUID::INSTANCE_STREAMING),
-            "Expected route UID to report the streaming instance path");
-    CHECK_MESSAGE(stats.get("cull_route_uid", String()) == String(RenderRouteUID::INSTANCE_CULL_GPU),
-            "Expected cull route UID to report the instance pipeline");
-    CHECK_MESSAGE(stats.get("cull_route_reason", String()) == String("instance_pipeline_active"),
-            "Expected cull route reason to report the instance pipeline");
-    CHECK(bool(stats.get("instance_contract_ready", false)));
-
-    CHECK_MESSAGE(instance_buffers_ready,
-            "Expected instance pipeline buffers to become ready for world/static-chunk streaming without SceneDirector instances");
-    const GaussianRenderPipeline::InstancePipelineBuffers &buffers = renderer->get_instance_pipeline_buffers();
-    CHECK_MESSAGE(renderer->is_instance_contract_ready(),
-            "Expected world/static-chunk streaming to publish a ready instance contract");
-    CHECK_MESSAGE(buffers.instance_buffer.is_valid(),
-            "Expected streaming instance buffer upload to complete before readiness validation");
-    CHECK_MESSAGE(buffers.instance_count > 0, "Expected instance pipeline to synthesize at least one instance for world/static-chunk streaming");
-    CHECK_MESSAGE(buffers.max_visible_chunks > 0, "Expected world/static-chunk streaming buffers to expose visible chunk capacity");
-
-    renderer->clear_instance_pipeline_buffers();
-    CHECK_FALSE(renderer->has_instance_pipeline_buffers());
-
-    // #879: republishing the cleared buffers goes back through the same async
-    // streaming path, so bound this by wall clock too rather than by 6 frames.
-    const GSPumpOutcome recovery = gs_pump_until([&]() {
-        renderer->render_scene_instance(&render_data);
-        end_pipeline_frame(renderer);
-        const GaussianRenderPipeline::InstancePipelineBuffers &recovered_buffers =
-                renderer->get_instance_pipeline_buffers();
-        return renderer->has_instance_pipeline_buffers() &&
-                recovered_buffers.instance_buffer.is_valid() &&
-                recovered_buffers.instance_count > 0;
-    });
-
-    CHECK_MESSAGE(recovery.ready(),
-            vformat("Expected streaming instance pipeline to recover a ready contract after clearing only the "
-                    "published buffers - gave up %s",
-                    recovery.describe()));
-
-    renderer.unref();
-}
-
-TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Dynamic handle warmup publishes explicit streaming-not-ready skips") {
-    RenderingServer *rs = RenderingServer::get_singleton();
-    if (rs == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    ScopedGaussianManagerPipeline manager_scope;
-    GaussianSplatManager *manager = manager_scope.get();
-    if (manager == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: GaussianSplatManager unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    ScopedRenderingDeviceLease device_lease;
-    RenderingDevice *primary_rd = device_lease.acquire(rs, manager);
-    if (primary_rd == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering device unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    Ref<GaussianSplatRenderer> renderer;
-    renderer.instantiate(primary_rd);
-    CHECK(renderer.is_valid());
-    if (!renderer.is_valid()) {
-        return;
-    }
-    renderer->initialize();
-    renderer->test_release_current_streaming_system();
-
-    GaussianSplatManager::SharedDynamicAssetHandle handle;
-    handle.asset_rid = RID::from_uint64(0x177u);
-    handle.gaussian_buffer = RID::from_uint64(0x178u);
-    handle.gaussian_count = GaussianStreamingSystem::CHUNK_SIZE;
-    renderer->get_streaming_state().shared_dynamic_asset_handle = handle;
-
-    RenderSceneDataRD scene_data;
-    scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
-    scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-
-    RenderDataRD render_data;
-    render_data.scene_data = &scene_data;
-    render_data.render_buffers = Ref<RenderSceneBuffersRD>();
-
-    renderer->render_scene_instance(&render_data);
-    end_pipeline_frame(renderer);
-
-    const Dictionary stats = renderer->get_render_stats();
-    const String cull_route_uid = stats.get("cull_route_uid", String());
-    CHECK_MESSAGE(cull_route_uid.begins_with("COMMON.SKIP.STREAMING_NOT_READY."),
-            vformat("Expected dynamic-handle warmup to publish a typed streaming-not-ready route, got '%s'", cull_route_uid));
-    CHECK_MESSAGE(cull_route_uid != String(RenderRouteUID::COMMON_SKIP_NO_DATA),
-            "Expected dynamic-handle warmup not to degrade to a no-data skip");
-    CHECK_MESSAGE(cull_route_uid != String(RenderRouteUID::GLOBAL_CULL_CPU),
-            "Expected dynamic-handle warmup not to fall through to the resident/global CPU path");
-    CHECK_MESSAGE(String(stats.get("cull_route_reason", String())).begins_with("streaming_not_ready_"),
-            "Expected dynamic-handle warmup to publish a typed streaming-not-ready reason");
-    CHECK_MESSAGE(stats.get("stage_cull_status", String()) == String("skipped"),
-            "Expected dynamic-handle warmup to publish skipped cull stage metrics");
-    CHECK_MESSAGE(String(stats.get("stage_cull_reason", String())).find("streaming path not ready") != -1,
-            "Expected dynamic-handle warmup to report a streaming-not-ready cull skip reason");
-
-    renderer.unref();
-}
-
-TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Missing renderer data publishes an explicit streaming-not-ready skip") {
-    RenderingServer *rs = RenderingServer::get_singleton();
-    if (rs == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    ScopedGaussianManagerPipeline manager_scope;
-    GaussianSplatManager *manager = manager_scope.get();
-    if (manager == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: GaussianSplatManager unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    ScopedRenderingDeviceLease device_lease;
-    RenderingDevice *primary_rd = device_lease.acquire(rs, manager);
-    if (primary_rd == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering device unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    Ref<GaussianSplatRenderer> renderer;
-    renderer.instantiate(primary_rd);
-    CHECK(renderer.is_valid());
-    if (!renderer.is_valid()) {
-        return;
-    }
-    renderer->initialize();
-    renderer->test_release_current_streaming_system();
-
-    RenderSceneDataRD scene_data;
-    scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
-    scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-
-    RenderDataRD render_data;
-    render_data.scene_data = &scene_data;
-    render_data.render_buffers = Ref<RenderSceneBuffersRD>();
-
-    renderer->render_scene_instance(&render_data);
-    end_pipeline_frame(renderer);
-
-    const Dictionary stats = renderer->get_render_stats();
-    const String cull_route_uid = stats.get("cull_route_uid", String());
-    CHECK_MESSAGE(cull_route_uid.begins_with(String(RenderRouteUID::COMMON_SKIP_STREAMING_NOT_READY)),
-            vformat("Expected missing renderer data to publish a typed streaming-not-ready route, got '%s'", cull_route_uid));
-    CHECK_MESSAGE(String(stats.get("cull_route_reason", String())).begins_with(String("streaming_not_ready_")),
-            "Expected missing renderer data to publish a typed streaming-not-ready reason");
-    CHECK_MESSAGE(stats.get("stage_cull_status", String()) == String("skipped"),
-            "Expected missing renderer data to publish skipped cull stage metrics");
-    CHECK_MESSAGE(String(stats.get("stage_cull_reason", String())).find("streaming path not ready") != -1,
-            "Expected missing renderer data to report a streaming-not-ready cull skip reason");
-
-    renderer.unref();
-}
-
-TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Streaming-requested failure hard-fails without bouncing to resident render") {
-    // When route_policy is STREAMING and the streaming system is unavailable,
-    // render_scene_instance must publish a typed COMMON.SKIP.STREAMING_NOT_READY.*
-    // route and must not silently fall through to INSTANCE.RESIDENT. This is the
-    // terminal streaming -> resident bounce contract.
-    RenderingServer *rs = RenderingServer::get_singleton();
-    if (rs == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    ProjectSettings *project_settings = ProjectSettings::get_singleton();
-    if (project_settings == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: ProjectSettings unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-    ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-    project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_STREAMING));
-
-    ScopedGaussianManagerPipeline manager_scope;
-    GaussianSplatManager *manager = manager_scope.get();
-    if (manager == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: GaussianSplatManager unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    ScopedRenderingDeviceLease device_lease;
-    RenderingDevice *primary_rd = device_lease.acquire(rs, manager);
-    if (primary_rd == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering device unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    Ref<GaussianSplatRenderer> renderer;
-    renderer.instantiate(primary_rd);
-    CHECK(renderer.is_valid());
-    if (!renderer.is_valid()) {
-        return;
-    }
-    renderer->initialize();
-    renderer->test_release_current_streaming_system();
-
-    RenderSceneDataRD scene_data;
-    scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
-    scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-
-    RenderDataRD render_data;
-    render_data.scene_data = &scene_data;
-    render_data.render_buffers = Ref<RenderSceneBuffersRD>();
-
-    renderer->render_scene_instance(&render_data);
-    end_pipeline_frame(renderer);
-
-    const String route_uid = renderer->get_debug_state().route_uid;
-    CHECK_MESSAGE(route_uid.begins_with("COMMON.SKIP.STREAMING_NOT_READY."),
-            vformat("Expected streaming-requested failure to publish a typed streaming-not-ready route, got '%s'", route_uid));
-    CHECK_MESSAGE(route_uid != String(RenderRouteUID::INSTANCE_RESIDENT),
-            "Streaming-requested failure must not bounce to INSTANCE.RESIDENT");
-
-    const Dictionary stats = renderer->get_render_stats();
-    CHECK_MESSAGE(stats.get("route_uid", String()) == route_uid,
-            "Streaming-requested failure must publish the same route UID through render stats");
-    CHECK_MESSAGE(stats.get("requested_route_policy", String()) == String("streaming"),
-            "Streaming-requested failure must preserve requested route policy diagnostics");
-    CHECK_MESSAGE(stats.get("instance_backend_policy", String()) == String("streaming"),
-            "Streaming-requested failure must keep streaming backend diagnostics");
-    CHECK_MESSAGE(String(stats.get("backend_selection_reason", String())).find("streaming") != -1,
-            "Streaming-requested failure must publish a streaming backend reason");
-    const String cull_route_uid = stats.get("cull_route_uid", String());
-    CHECK_MESSAGE(cull_route_uid != String(RenderRouteUID::INSTANCE_RESIDENT),
-            "Streaming-requested failure must not produce a resident cull route");
-
-    renderer.unref();
-}
-
 // PR-Q4 (#906): "[GaussianSplatting][RequiresGPU] Resident-selected failure does not pivot into streaming" is
 // DELETED, not moved. After streaming warm-up it checked that a resident quantized world submission keeps
 // instance_backend_policy "resident" and a route_uid other than COMMON_SKIP_RESIDENT_NOT_FEASIBLE (buffers and contract
 // ready), but only through path (b), the resident direct publisher PR-11a-3 deletes; quarantined, it never ran.
-
-// PR-Q6 (#906): runs in the required RendererPipeline batch on the chunk-streaming route (C2a, below). Before PR-Q6 the
-// orchestrator's PRIMARY layout validation accepted the overlapping chunks' duplicate source indices, the streaming
-// system's validator rejected them (remap_source_index_duplicate), and two of the eleven checks failed. The orchestrator
-// now rejects them itself (_build_primary_static_layout(); that reason is asserted by "[Streaming Pipeline] Orchestrator
-// and streaming system reject the same duplicate primary source index") and never hands the layout to the system. This
-// case asserts the orchestrator's LAST reason, the IO-usage hint rejection (hint_overlapping_ranges / non_contiguous),
-// in the orchestrator's keys and in the system-level layout_hint_last_reason / _category alike. Assertions unchanged.
-TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Static layout fallback publishes typed validator-aligned diagnostics") {
-    RenderingServer *rs = RenderingServer::get_singleton();
-    if (rs == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    SceneTree *tree = SceneTree::get_singleton();
-    if (tree == nullptr || tree->get_root() == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: SceneTree unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    ProjectSettings *project_settings = ProjectSettings::get_singleton();
-    if (project_settings == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: ProjectSettings unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-    const String instance_pipeline_setting = "rendering/gaussian_splatting/instance_pipeline/enabled";
-    ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-    ScopedProjectSetting instance_pipeline_guard(project_settings, instance_pipeline_setting);
-    project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_STREAMING));
-    project_settings->set_setting(instance_pipeline_setting, true);
-    project_settings->emit_signal("settings_changed");
-
-    const uint32_t chunk_size = GaussianStreamingSystem::CHUNK_SIZE;
-    const uint32_t total_gaussians = chunk_size * 2;
-    LocalVector<Gaussian> gaussians;
-    fill_gaussians(gaussians, total_gaussians);
-
-    Ref<::GaussianData> data;
-    data.instantiate();
-    data->set_gaussians(gaussians);
-
-    // PR-Q5 (#906): the overlapping static chunks reach the streaming orchestrator through a streamed world without an
-    // HLOD tree (case C2a), the chunk-streaming route by the world's shape. The bare renderer this case used to build
-    // (set_gaussian_data + set_static_chunks, no submission) is forced resident by build_frame_backend_plan()
-    // ("direct_data_no_submission", gaussian_splat_renderer.cpp:1665-1670), which also suppresses the streaming
-    // bootstrap, so no streaming system ever came up.
-    ScopedWorldStreamingRenderer fixture;
-    if (!setup_world_streaming_renderer(data, make_overlapping_static_chunks(chunk_size, data->get_aabb()), fixture, true)) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: streamed world-backed renderer unavailable (the GPU harness provides it; a skip here would be a hollow required case) ", fixture.failure);
-        return;
-    }
-    Ref<GaussianSplatRenderer> renderer = fixture.renderer;
-    renderer->test_release_current_streaming_system();
-
-    RenderSceneDataRD scene_data;
-    scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
-    scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-
-    RenderDataRD render_data;
-    render_data.scene_data = &scene_data;
-    render_data.render_buffers = Ref<RenderSceneBuffersRD>();
-
-    // #879: wall-clock bound, not a frame budget (see gs_test_pump.h).
-    // PR-Q5: on the world route the frame in which the system becomes current does not publish streaming_state
-    // (measured), so the gate also waits for the frame that does (render_diagnostics_orchestrator.cpp:611-613).
-    const GSPumpOutcome streaming_warmup = gs_pump_until([&]() {
-        renderer->render_scene_instance(&render_data);
-        end_pipeline_frame(renderer);
-        return renderer->test_has_current_streaming_system() && renderer->get_render_stats().has("streaming_state");
-    });
-
-    if (!streaming_warmup.ready()) {
-        // #879: a deadline expiry is a failure, not a skip - without a streaming
-        // system the static-layout fallback diagnostics below are never produced.
-        FAIL("Streaming system never became current ", streaming_warmup.describe(),
-                " - the static-layout fallback diagnostics would be unexercised");
-        renderer.unref();
-        return;
-    }
-
-    Dictionary stats = renderer->get_render_stats();
-    CHECK_MESSAGE(stats.has("streaming_state"), "Expected render stats to expose streaming_state diagnostics");
-    if (!stats.has("streaming_state")) {
-        renderer.unref();
-        return;
-    }
-
-    const Dictionary streaming_state = stats["streaming_state"];
-    const Dictionary layout_hint_validation = streaming_state.get("layout_hint_validation", Dictionary());
-    const int64_t orchestrator_fallback_total =
-            layout_hint_validation.get("orchestrator_fallback_total", int64_t(0));
-    CHECK_MESSAGE(orchestrator_fallback_total > 0,
-            "Expected static-layout fallback to be captured in orchestrator layout-hint diagnostics");
-    CHECK(layout_hint_validation.get("orchestrator_last_usage", String("none")) == String("io"));
-    CHECK(layout_hint_validation.get("orchestrator_last_reason", String("none")) ==
-            String("hint_overlapping_ranges"));
-    CHECK(layout_hint_validation.get("orchestrator_last_reason_category", String("other")) ==
-            String("non_contiguous"));
-
-    const Dictionary orchestrator_reason_counts =
-            layout_hint_validation.get("orchestrator_reason_counts", Dictionary());
-    const int64_t overlap_reason_count =
-            orchestrator_reason_counts.get("hint_overlapping_ranges", int64_t(0));
-    CHECK(overlap_reason_count > 0);
-    const Dictionary orchestrator_category_counts =
-            layout_hint_validation.get("orchestrator_category_counts", Dictionary());
-    const int64_t non_contiguous_category_count =
-            orchestrator_category_counts.get("non_contiguous", int64_t(0));
-    CHECK(non_contiguous_category_count > 0);
-
-    CHECK(streaming_state.get("layout_hint_orchestrator_last_reason", String("none")) ==
-            String("hint_overlapping_ranges"));
-    CHECK(streaming_state.get("layout_hint_orchestrator_last_reason_category", String("other")) ==
-            String("non_contiguous"));
-    CHECK(streaming_state.get("layout_hint_last_reason", String("none")) == String("hint_overlapping_ranges"));
-    CHECK(streaming_state.get("layout_hint_last_reason_category", String("other")) == String("non_contiguous"));
-
-    renderer.unref();
-}
 
 TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Global CPU cull telemetry ignores missing registered legacy buffer state") {
     RenderingServer *rs = RenderingServer::get_singleton();
@@ -3619,90 +2896,6 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Production
     route.check_no_path_b();
 }
 
-TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Streaming tier caps reach the chunk-streaming route (C2a)") {
-    // PR-11a-3a: the streaming caps half of "Production metrics contract and perf gate reporting", on the route those caps
-    // belong to: a streamed world without an HLOD tree (case C2a, route_policy = streaming), which
-    // stays on the chunk-streaming route until PR-13. The one route does not apply the tier's streaming caps (#1613).
-    RenderingServer *rs = RenderingServer::get_singleton();
-    ProjectSettings *project_settings = ProjectSettings::get_singleton();
-    if (rs == nullptr || project_settings == nullptr || SceneTree::get_singleton() == nullptr) {
-        FAIL("the [SceneTree][RequiresGPU] harness (RenderingServer, ProjectSettings, SceneTree) is required");
-        return;
-    }
-    const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-    const String instance_pipeline_setting = "rendering/gaussian_splatting/instance_pipeline/enabled";
-    const String tier_preset_setting = "rendering/gaussian_splatting/quality/tier_preset";
-    const String tier_apply_streaming_setting = "rendering/gaussian_splatting/quality/tier_apply_streaming_budgets";
-    const String upload_frame_cap_setting = "rendering/gaussian_splatting/streaming/max_upload_mb_per_frame";
-    const String vram_budget_setting = "rendering/gaussian_splatting/streaming/vram_budget_mb";
-    ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-    ScopedProjectSetting instance_pipeline_guard(project_settings, instance_pipeline_setting);
-    ScopedProjectSetting tier_preset_guard(project_settings, tier_preset_setting);
-    ScopedProjectSetting tier_apply_streaming_guard(project_settings, tier_apply_streaming_setting);
-    ScopedProjectSetting upload_frame_cap_guard(project_settings, upload_frame_cap_setting);
-    ScopedProjectSetting vram_budget_guard(project_settings, vram_budget_setting);
-    project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_STREAMING));
-    project_settings->set_setting(instance_pipeline_setting, true);
-    project_settings->set_setting(tier_apply_streaming_setting, true);
-    project_settings->set_setting(tier_preset_setting, "low");
-    project_settings->set_setting(upload_frame_cap_setting, 128);
-    project_settings->set_setting(vram_budget_setting, STREAMING_UNKNOWN_CAPACITY_FALLBACK_VRAM_BUDGET_MB);
-    project_settings->emit_signal("settings_changed");
-
-    const uint32_t total_gaussians = GaussianStreamingSystem::CHUNK_SIZE * 2;
-    Ref<::GaussianData> data = route_pipeline_payload(total_gaussians);
-    ScopedWorldStreamingRenderer fixture;
-    if (!setup_world_streaming_renderer(data, make_single_static_chunk(total_gaussians, data->get_aabb()), fixture, true)) {
-        FAIL("World-backed streaming renderer unavailable: ", fixture.failure);
-        return;
-    }
-    Ref<GaussianSplatRenderer> renderer = fixture.renderer;
-    RenderSceneDataRD scene_data;
-    scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
-    scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-    RenderDataRD render_data;
-    render_data.scene_data = &scene_data;
-    const GSPumpOutcome warmup = gs_pump_until([&]() {
-        renderer->render_scene_instance(&render_data);
-        end_pipeline_frame(renderer);
-        return renderer->has_instance_pipeline_buffers() && renderer->has_rendered_content() && renderer->get_visible_splat_count() > 0;
-    });
-    if (!warmup.ready()) {
-        FAIL("the chunk-streaming route never drew ", warmup.describe());
-        return;
-    }
-    Dictionary stats = renderer->get_render_stats();
-    CHECK_MESSAGE(String(stats.get("selected_route_uid", String())) == String(RenderRouteUID::INSTANCE_STREAMING),
-            "C2a premise: the frame must be on the chunk-streaming route, got ", String(stats.get("selected_route_uid", String())));
-    CHECK_MESSAGE(stats.has("streaming_effective_upload_cap_mb_per_frame"), "Expected streaming effective upload cap in render stats");
-    CHECK_MESSAGE(stats.has("streaming_effective_vram_budget_mb"), "Expected streaming effective VRAM budget in render stats");
-    CHECK_MESSAGE(stats.has("streaming_requested_vram_budget_mb"), "Expected streaming requested VRAM budget in render stats");
-    CHECK_MESSAGE(stats.has("streaming_cap_source_upload_mb_per_frame"), "Expected streaming upload cap source in render stats");
-    CHECK_MESSAGE(stats.has("streaming_cap_source_vram_budget_mb"), "Expected streaming VRAM cap source in render stats");
-    CHECK_MESSAGE(stats.has("streaming_requested_cap_source_vram_budget_mb"), "Expected streaming requested VRAM cap source in render stats");
-    CHECK_MESSAGE(stats.has("streaming_vram_budget_capacity_verified"), "Expected streaming VRAM capacity verification flag in render stats");
-    CHECK_MESSAGE(stats.has("streaming_vram_budget_unknown_capacity_fallback"), "Expected streaming unknown-capacity fallback flag in render stats");
-    CHECK_MESSAGE(stats.has("streaming_vram_budget_unverified"), "Expected streaming unverified VRAM budget flag in render stats");
-    CHECK_MESSAGE(stats.has("streaming_upload_frame_cap_hit"), "Expected streaming upload frame cap indicator in render stats");
-    CHECK_MESSAGE(stats.has("streaming_queue_pressure_active"), "Expected streaming queue pressure indicator in render stats");
-
-    const bool capacity_verified = bool(stats.get("streaming_vram_budget_capacity_verified", false));
-    const bool budget_unverified = bool(stats.get("streaming_vram_budget_unverified", true));
-    CHECK_MESSAGE(capacity_verified != budget_unverified,
-            "Tier-selected budget must be exactly one of capacity-verified or unverified, never both/neither");
-    CHECK_MESSAGE(!bool(stats.get("streaming_vram_budget_unknown_capacity_fallback", true)),
-            "Expected tier-selected budget, not unknown-capacity project default fallback");
-    CHECK_MESSAGE(int64_t(stats.get("streaming_effective_upload_cap_mb_per_frame", int64_t(-1))) == 32,
-            "Expected low-tier effective upload frame cap");
-    CHECK_MESSAGE(String(stats.get("streaming_cap_source_upload_mb_per_frame", String())) == String("tier_preset"),
-            "Expected upload cap source to report tier preset");
-    // The VRAM-budget half of the old property (requested 2048 MiB from the low tier, sources tier_preset or
-    // detected_capacity_clamp) does not hold on this route either, measured at 86548eb02a5: every instance-pipeline
-    // streaming bootstrap replaces the tier's VRAM budget with a runtime override built from the project settings
-    // (render_streaming_orchestrator.cpp, the instance_budget override; requested 256 MiB, source runtime_override). The
-    // old case never ran. That half is not asserted; the budget classes of #1613 decide which source holds.
-}
-
 TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Production metrics validation marks diagnostics-disabled mode") {
     ProjectSettings *project_settings = ProjectSettings::get_singleton();
     if (project_settings == nullptr) {
@@ -4134,85 +3327,112 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage r
     route.check_no_path_b();
 }
 
-TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage results report the streaming not-ready skip on every stage") {
-    // PR-Q5 (#906): formerly "Stage results report streaming not-ready instead of painterly fallback". It built a
-    // resident world, which is case C2b since one-route PR-6: an in-core HLOD tree at submission
-    // (lod/hlod_resident_auto_tree.h:12-21, :85) and the HLOD route, whose cull and sort report success. On the
-    // chunk-streaming route by the world's shape (a streamed world without a tree, C2a) the cold state is gone as well:
-    // the frame that bootstraps the released streaming system already publishes INSTANCE.CULL.GPU with cull and sort
-    // success (measured, PR-Q5). So the not-ready state is built explicitly, as the sibling cases do: a streaming-policy
-    // renderer whose streaming system was released and which has no payload. The painterly setter is gone with the
-    // painterly pass (PR-11b-2a). The assertions below are unchanged.
+TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] A renderer without data skips every stage by name and never enters the chunk route") {
     RenderingServer *rs = RenderingServer::get_singleton();
-    if (rs == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    ProjectSettings *project_settings = ProjectSettings::get_singleton();
-    if (project_settings == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: ProjectSettings unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
-    const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-    ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-    project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_STREAMING));
-    project_settings->emit_signal("settings_changed");
-
     ScopedGaussianManagerPipeline manager_scope;
     GaussianSplatManager *manager = manager_scope.get();
-    if (manager == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: GaussianSplatManager unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
-        return;
-    }
-
     ScopedRenderingDeviceLease device_lease;
-    RenderingDevice *primary_rd = device_lease.acquire(rs, manager);
+    RenderingDevice *primary_rd = rs && manager ? device_lease.acquire(rs, manager) : nullptr;
     if (primary_rd == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering device unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
+        FAIL("the [SceneTree][RequiresGPU] harness (RenderingServer, manager, rendering device) is required");
         return;
     }
-
     Ref<GaussianSplatRenderer> renderer;
     renderer.instantiate(primary_rd);
-    if (!renderer.is_valid()) {
+    if (renderer.is_null()) {
         FAIL("GaussianSplatRenderer could not be instantiated on the rendering device");
         return;
     }
     renderer->initialize();
-    renderer->test_release_current_streaming_system();
 
     RenderSceneDataRD scene_data;
     scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
     scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-
     RenderDataRD render_data;
     render_data.scene_data = &scene_data;
     render_data.render_buffers = Ref<RenderSceneBuffersRD>();
-
     renderer->render_scene_instance(&render_data);
     end_pipeline_frame(renderer);
 
-    Dictionary stats = renderer->get_render_stats();
-    const String cull_route_uid = stats.get("cull_route_uid", String());
-    CHECK_MESSAGE(cull_route_uid.begins_with(String(RenderRouteUID::COMMON_SKIP_STREAMING_NOT_READY)),
-            vformat("Expected streaming not-ready route, got '%s'", cull_route_uid));
-    const String cull_route_reason = stats.get("cull_route_reason", String());
-    CHECK_MESSAGE(cull_route_reason.begins_with(String("streaming_not_ready_")),
-            vformat("Expected streaming not-ready reason, got '%s'", cull_route_reason));
-    const String cull_status = stats.get("stage_cull_status", String());
-    CHECK_MESSAGE(cull_status == String("skipped"),
-            vformat("Expected cull stage skipped, got '%s'", cull_status));
-    const String sort_status = stats.get("stage_sort_status", String());
-    CHECK_MESSAGE(sort_status == String("skipped"),
-            vformat("Expected sort stage skipped, got '%s'", sort_status));
-    const String raster_status = stats.get("stage_raster_status", String());
-    CHECK_MESSAGE(raster_status == String("skipped"),
-            vformat("Expected raster stage skipped, got '%s'", raster_status));
-    CHECK_MESSAGE(!bool(stats.get("cull_route_uid_missing", true)),
-            "Expected cull route UID to be present for streaming not-ready skips");
+    const Dictionary stats = renderer->get_render_stats();
+    const String expected = String(RenderRouteUID::COMMON_SKIP_RESIDENT_NOT_FEASIBLE) + ".NO_RENDER_DATA";
+    CHECK_MESSAGE(renderer->get_debug_state().route_uid == expected, "route_uid ", renderer->get_debug_state().route_uid);
+    CHECK_MESSAGE(String(stats.get("cull_route_uid", String())) == expected, "cull_route_uid ", String(stats.get("cull_route_uid", String())));
+    CHECK(String(stats.get("cull_route_reason", String())) == String("resident_not_feasible_no_render_data"));
+    CHECK(String(stats.get("backend_selection_reason", String())) == String("no_submission_not_feasible:no_render_data"));
+    for (const char *stage : { "stage_cull_status", "stage_sort_status", "stage_raster_status" }) {
+        CHECK_MESSAGE(String(stats.get(stage, String())) == String("skipped"), stage, " ", String(stats.get(stage, String())));
+    }
+    renderer->force_sort_for_view(scene_data.cam_transform); // The other former entrance.
+    CHECK(int64_t(renderer->get_render_stats().get("chunk_route_entries", int64_t(-1))) == 0);
+    // The zero above means something only if an entry is counted, at each of the three entrances.
+    for (int entrance = 0; entrance < 3; ++entrance) {
+        CHECK_FALSE(renderer->test_force_chunk_route_entry(entrance));
+        CHECK_MESSAGE(int64_t(renderer->get_render_stats().get("chunk_route_entries", int64_t(-1))) == entrance + 1, "entrance ", entrance);
+    }
+}
 
+TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] A world streamed from its file is refused by name and never enters the chunk route") {
+    LocalVector<Gaussian> gaussians;
+    fill_gaussians(gaussians, 256);
+    Ref<::GaussianData> data;
+    data.instantiate();
+    data->set_gaussians(gaussians);
+    const uint64_t refusals_before = gs_hlod_auto_route::file_backed_world_refusals().load();
+    ScopedWorldStreamingRenderer fixture;
+    if (!setup_world_streaming_renderer(data, make_single_static_chunk(256, data->get_aabb()), fixture, true)) {
+        FAIL("streamed world fixture: ", fixture.failure);
+        return;
+    }
+    const Ref<GaussianSplatRenderer> renderer = fixture.renderer;
+    CHECK(gs_hlod_auto_route::file_backed_world_refusals().load() > refusals_before);
+    RenderSceneDataRD scene_data;
+    scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
+    scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
+    RenderDataRD render_data;
+    render_data.scene_data = &scene_data;
+    render_data.render_buffers = Ref<RenderSceneBuffersRD>();
+    struct SkipWarnings : public ErrorHandlerList {
+        String all;
+        static void record(void *p_user, const char *, const char *, int, const char *p_error, const char *p_message, bool, ErrorHandlerType p_type) {
+            const String text = String::utf8(p_error) + String::utf8(p_message);
+            if (p_type == ERR_HANDLER_WARNING && text.contains("frame skipped")) { static_cast<SkipWarnings *>(p_user)->all += text + "\n"; }
+        }
+        SkipWarnings() { errfunc = record; userdata = this; add_error_handler(this); }
+        ~SkipWarnings() { remove_error_handler(this); }
+    };
+    const auto skipped = [&]() {
+        SkipWarnings warnings;
+        for (int frame = 0; frame < 4; ++frame) {
+            renderer->render_scene_instance(&render_data);
+            end_pipeline_frame(renderer);
+        }
+        return warnings.all;
+    };
+    const String first = skipped();
+    CHECK_MESSAGE(first.count("hlod_file_backed_world_needs_paged_package") == 1, first);
+    const Dictionary stats = renderer->get_render_stats();
+    CHECK(String(stats.get("hlod_reason", String())) == String("hlod_file_backed_world_needs_paged_package"));
+    CHECK_MESSAGE(String(stats.get("route_uid", String())) ==
+                    String(RenderRouteUID::COMMON_SKIP_RESIDENT_NOT_FEASIBLE) + ".HLOD_FILE_BACKED_WORLD_NEEDS_PAGED_PACKAGE",
+            "route_uid ", String(stats.get("route_uid", String())));
+    CHECK_FALSE(renderer->has_rendered_content());
+    CHECK(renderer->get_visible_splat_count() == 0);
+    CHECK(int64_t(stats.get("chunk_route_entries", int64_t(-1))) == 0);
+
+    // Another world that is refused for another reason is named as well, once.
+    GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    GaussianSplatSceneDirector::WorldSubmission submission;
+    if (!director || !director->get_world_submission(fixture.node->get_instance_id(), &submission)) {
+        FAIL("the world's submission");
+        return;
+    }
+    submission.hlod_reason = "hlod_second_reason_for_test";
+    CHECK(director->submit_world_submission(submission));
+    fixture.tree->process(0.0);
+    const String second = skipped();
+    CHECK_MESSAGE(second.count("hlod_second_reason_for_test") == 1, second);
+    CHECK_MESSAGE(!second.contains("hlod_file_backed_world_needs_paged_package"), second);
 }
 
 TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Serial instancing failure injection reports first failed instance and cascades skips") {
@@ -5658,190 +4878,48 @@ TEST_CASE("[GaussianSplatting] runtime fidelity policy preserves source budget f
 	CHECK(runtime_policy.runtime_budget_splats == 32);
 }
 
-TEST_CASE("[GaussianSplatting] runtime fidelity policy centralizes route policy and runtime budget") {
-	ProjectSettings *project_settings = ProjectSettings::get_singleton();
-	if (project_settings == nullptr) {
-		MESSAGE("Skipping test - ProjectSettings unavailable");
-		return;
-	}
-
+TEST_CASE("[GaussianSplatting] the runtime budget is the smaller of the splat count and max_splats, and the backend reason names what asks to be drawn") {
 	ScopedGaussianManagerPipeline manager_guard;
-	const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-	ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-	project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_RESIDENT));
-
 	Ref<GaussianSplatRenderer> renderer;
 	renderer.instantiate();
-	REQUIRE(renderer.is_valid());
-
-	Ref<GaussianData> data;
-	data.instantiate();
-	data->resize(32);
-
-	GaussianSplatRenderer::SceneState &scene_state = renderer->get_scene_state();
-	scene_state.gaussian_data = data;
-	scene_state.active_asset.unref();
+	if (renderer.is_null()) { FAIL("renderer instantiate failed"); return; }
+	renderer->get_scene_state().active_asset.unref();
 	renderer->get_performance_settings().max_splats = 8;
-
-	const GaussianSplatRenderer::RuntimeFidelityPolicy runtime_policy =
-			renderer->build_runtime_fidelity_policy(scene_state, renderer->get_performance_settings());
-	CHECK(runtime_policy.requested_route_policy == gs::settings::GS_ROUTE_RESIDENT);
-	CHECK(runtime_policy.requested_route_policy_source == String("route_policy"));
-	CHECK(runtime_policy.prefer_resident_backend);
-	CHECK(runtime_policy.runtime_budget_splats == 8);
-}
-
-TEST_CASE("[GaussianSplatting] frame backend plan forces resident for direct data with no submission (no synthetic primary fallback)") {
-	ProjectSettings *project_settings = ProjectSettings::get_singleton();
-	if (project_settings == nullptr) {
-		MESSAGE("Skipping test - ProjectSettings unavailable");
-		return;
-	}
-
-	ScopedGaussianManagerPipeline manager_guard;
-	const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-	ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-	project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_STREAMING));
-
-	Ref<GaussianSplatRenderer> renderer;
-	renderer.instantiate();
-	REQUIRE(renderer.is_valid());
+	CHECK(renderer->get_resident_backend_reason() == String("no_submission"));
+	CHECK(renderer->build_runtime_fidelity_policy(renderer->get_scene_state(), renderer->get_performance_settings()).runtime_budget_splats == 0);
 
 	Ref<GaussianData> data;
 	data.instantiate();
 	data->resize(32);
-
-	GaussianSplatRenderer::SceneState &scene_state = renderer->get_scene_state();
-	scene_state.gaussian_data = data;
-
-	// Direct gaussian_data on a standalone renderer (no world submission) has no instance
-	// to populate the streaming instance cache. The synthetic primary-data bootstrap
-	// instance that used to cover this case was pruned (commit de71685b08), so the streaming
-	// backend would now emit zero splats. build_frame_backend_plan() therefore forces resident
-	// for direct-data-without-submission (reason "direct_data_no_submission") and suppresses the
-	// streaming bootstrap, even though the route policy requests streaming. The genuine
-	// streaming-bootstrap path is exercised by the file-backed-payload test below.
-	const GaussianSplatRenderer::FrameBackendPlan backend_plan = renderer->build_frame_backend_plan(false);
-	CHECK(backend_plan.streaming_requested);
-	CHECK(backend_plan.prefer_resident_backend);
-	CHECK_FALSE(backend_plan.streaming_ready);
-	CHECK_FALSE(backend_plan.should_attempt_streaming_bootstrap);
-	CHECK_FALSE(backend_plan.has_active_world_submission);
-	CHECK(backend_plan.resident_backend_reason == String("direct_data_no_submission"));
+	renderer->get_scene_state().gaussian_data = data;
+	CHECK(renderer->get_resident_backend_reason() == String("direct_data_no_submission"));
+	CHECK(renderer->build_runtime_fidelity_policy(renderer->get_scene_state(), renderer->get_performance_settings()).runtime_budget_splats == 8);
+	renderer->get_performance_settings().max_splats = 64;
+	CHECK(renderer->build_runtime_fidelity_policy(renderer->get_scene_state(), renderer->get_performance_settings()).runtime_budget_splats == 32);
 }
 
-TEST_CASE("[GaussianSplatting] frame backend plan preserves resident request semantics") {
-	ProjectSettings *project_settings = ProjectSettings::get_singleton();
-	if (project_settings == nullptr) {
-		MESSAGE("Skipping test - ProjectSettings unavailable");
-		return;
-	}
-
+TEST_CASE("[GaussianSplatting] a file-backed payload is accepted and described, and nothing is prepared to draw it") {
 	ScopedGaussianManagerPipeline manager_guard;
-	const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-	ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-	project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_RESIDENT));
-
 	Ref<GaussianSplatRenderer> renderer;
 	renderer.instantiate();
-	REQUIRE(renderer.is_valid());
-
-	const GaussianSplatRenderer::FrameBackendPlan backend_plan = renderer->build_frame_backend_plan(false);
-	CHECK_FALSE(backend_plan.streaming_requested);
-	CHECK(backend_plan.prefer_resident_backend);
-	CHECK_FALSE(backend_plan.should_attempt_streaming_bootstrap);
-	CHECK_FALSE(backend_plan.has_active_world_submission);
-	CHECK(backend_plan.resident_backend_reason == String("requested_resident_policy"));
-}
-
-TEST_CASE("[GaussianSplatting] file-backed payload forces streaming backend even when resident is requested") {
-	ProjectSettings *project_settings = ProjectSettings::get_singleton();
-	if (project_settings == nullptr) {
-		MESSAGE("Skipping test - ProjectSettings unavailable");
-		return;
-	}
-
-	ScopedGaussianManagerPipeline manager_guard;
-	const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-	ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-	project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_RESIDENT));
-
-	Ref<GaussianSplatRenderer> renderer;
-	renderer.instantiate();
-	REQUIRE(renderer.is_valid());
-
-	GaussianSplatRenderer::SceneState &scene_state = renderer->get_scene_state();
-	scene_state.payload_source_splat_count = 32;
-
-	const GaussianSplatRenderer::FrameBackendPlan backend_plan = renderer->build_frame_backend_plan(false);
-	CHECK(backend_plan.streaming_requested);
-	CHECK_FALSE(backend_plan.prefer_resident_backend);
-	CHECK(backend_plan.should_attempt_streaming_bootstrap);
-	CHECK(backend_plan.streaming_backend_reason == String("file_backed_payload_requires_streaming"));
-
-	Dictionary stats = renderer->get_render_stats();
+	if (renderer.is_null()) { FAIL("renderer instantiate failed"); return; }
+	Ref<::GaussianData> data;
+	data.instantiate();
+	data->resize(32);
+	Ref<InMemoryChunkPayloadSource> source;
+	source.instantiate();
+	source->set_data(data);
+	// OK, not an error: an error would abort the world's submission, and with it the reason the world reports.
+	CHECK(renderer->set_file_backed_payload_source(source) == OK);
+	CHECK(renderer->get_scene_state().gaussian_data.is_null());
+	CHECK(renderer->get_scene_state().payload_source_splat_count == 32);
+	CHECK(renderer->get_streaming_state().current_streaming_system.is_null());
+	const Dictionary stats = renderer->get_render_stats();
 	CHECK(String(stats.get(StringName("payload_mode"), String())) == String("streamable_uncompressed"));
 	CHECK(bool(stats.get(StringName("payload_streamable"), false)));
 	CHECK(bool(stats.get(StringName("payload_source_active"), false)));
 	CHECK_FALSE(bool(stats.get(StringName("resident_payload_active"), true)));
-}
-
-TEST_CASE("[GaussianSplatting][HLOD] chunk-streaming route names why HLOD is not engaged") {
-	ProjectSettings *project_settings = ProjectSettings::get_singleton();
-	if (project_settings == nullptr) {
-		FAIL("ProjectSettings singleton required");
-		return;
-	}
-
-	ScopedGaussianManagerPipeline manager_guard;
-	const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-	ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-	project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_STREAMING));
-
-	Ref<GaussianSplatRenderer> renderer;
-	renderer.instantiate();
-	if (renderer.is_null()) { FAIL("renderer instantiate failed"); return; }
-	// A file-backed payload keeps the streaming backend (no resident override), as a streamed world does.
-	renderer->get_scene_state().payload_source_splat_count = 32;
-	Ref<GaussianSplatHlodRuntimeData> snapshot;
-	snapshot.instantiate();
-	renderer->get_resource_state().hlod_snapshot = snapshot;
-
-	const GaussianSplatRenderer::FrameBackendPlan plan = renderer->build_frame_backend_plan(false);
-	REQUIRE(plan.streaming_requested);
-	REQUIRE_FALSE(plan.prefer_resident_backend);
-	CHECK(plan.hlod_route_reason == String("hlod_route_policy_chunk_streaming"));
-
-	CHECK(String(renderer->get_render_stats().get(StringName("hlod_reason"), String("missing"))).is_empty());
-	// The render entry builds the plan through the wrapper, which publishes the reason.
-	const GaussianSplatRenderer::FrameBackendPlan applied = renderer->build_and_apply_frame_backend_plan(false);
-	CHECK(applied.hlod_route_reason == String("hlod_route_policy_chunk_streaming"));
-	const Dictionary stats = renderer->get_render_stats();
-	CHECK(String(stats.get(StringName("hlod_reason"), String())) == String("hlod_route_policy_chunk_streaming"));
-	CHECK_FALSE(bool(stats.get(StringName("hlod_active"), true)));
-	// The route flips away (the world no longer carries a snapshot): the stale route reason is cleared, not left behind.
-	// One-route PR-11a-2: the flip was the lod/hlod_runtime_cut_enabled opt-out; the snapshot is the flip that outlives it.
-	renderer->get_resource_state().hlod_snapshot.unref();
-	renderer->build_and_apply_frame_backend_plan(false);
-	CHECK(String(renderer->get_render_stats().get(StringName("hlod_reason"), String("missing"))).is_empty());
-	// A reason the HLOD publisher wrote is never touched by a plan without a route reason.
-	renderer->get_resource_state().hlod_reason = "hlod_idle_bundle_unavailable";
-	renderer->build_and_apply_frame_backend_plan(false);
-	CHECK(renderer->get_resource_state().hlod_reason == String("hlod_idle_bundle_unavailable"));
-	renderer->get_resource_state().hlod_reason = String();
-
-	// No reason where HLOD was never going to run: the world carries no snapshot.
-	CHECK(renderer->build_frame_backend_plan(false).hlod_route_reason.is_empty());
-	// The resident route is not the chunk-streaming route: no streaming reason.
-	// (A fresh renderer: the route policy is cached per renderer.)
-	project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_RESIDENT));
-	Ref<GaussianSplatRenderer> resident_renderer;
-	resident_renderer.instantiate();
-	if (resident_renderer.is_null()) { FAIL("renderer instantiate failed"); return; }
-	resident_renderer->get_resource_state().hlod_snapshot = snapshot;
-	const GaussianSplatRenderer::FrameBackendPlan resident_plan = resident_renderer->build_frame_backend_plan(false);
-	CHECK(resident_plan.prefer_resident_backend);
-	CHECK(resident_plan.hlod_route_reason.is_empty());
+	CHECK(int64_t(stats.get(StringName("chunk_route_entries"), int64_t(-1))) == 0);
 }
 
 TEST_CASE("[GaussianSplatting] get_streaming_route_policy defaults to STREAMING when unset") {

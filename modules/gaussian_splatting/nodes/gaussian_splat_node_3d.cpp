@@ -1995,11 +1995,6 @@ void GaussianSplatNode3D::_update_viewport_render_state(RenderingServer *rs, int
         _queue_viewport_bootstrap();
         return;
     }
-
-
-    if (headless) {
-        renderer->tick_streaming_only(camera_to_world_transform, camera_projection);
-    }
 }
 
 void GaussianSplatNode3D::_apply_render_instance_state() {

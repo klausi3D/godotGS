@@ -24,6 +24,11 @@
 > A recorded removal is still a removal, and during the alpha it may happen in any
 > release, with or without a deprecated alias first.
 >
+> **Settings without effect (manual annotation, 2026-12-25).** The older chunk-streaming route draws nothing any more. All
+> `rendering/gaussian_splatting/streaming/*` settings do nothing, and neither do `lod/blend_distance`, `lod/blend_enabled`,
+> `lod/diagnostic_logging`, `lod/hysteresis_zone`, `lod/num_levels`, `lod/opacity_fade_enabled`, `lod/sh_reduction_enabled` and
+> `lod/splat_skip_enabled`. For a memory limit set `hlod/route_vram_budget_mb`. The engine warns at startup if a project changed one.
+>
 > **Culling status (manual annotation, 2026-04-26).** Per-key state of the
 > `rendering/gaussian_splatting/culling/*` settings:
 >

@@ -209,7 +209,6 @@ CPP_TESTS: Dict[str, Path] = {
 
 GDS_TESTS: Dict[str, Path] = {
     "Interactive State": RUNTIME_DIR / "test_interactive_state.gd",
-    "GPU Streaming Stress": RUNTIME_DIR / "test_gpu_streaming_stress.gd",
     "HLOD Streaming Stress": RUNTIME_DIR / "test_hlod_streaming_stress.gd",
     "Engine Capability Sanity": RUNTIME_DIR / "test_engine_capabilities.gd",
     "Scene Effector Runtime Controls": RUNTIME_DIR / "test_scene_effector_runtime_controls.gd",
@@ -237,6 +236,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Splat World Collision Jolt": RUNTIME_DIR / "test_splat_world_collision_jolt.gd",
     "Imported Splat Sources Survive Scene Save": RUNTIME_DIR / "test_imported_source_overwrite.gd",
     "World Export Fails Loudly": RUNTIME_DIR / "test_world_export_exit_code.gd",
+    "World Import Tries Again After A Full Disk": RUNTIME_DIR / "test_world_import_retry.gd",
     "Old World Imports Survive An Upgrade": RUNTIME_DIR / "test_world_upgrade.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
     "GS-COMBINED-1 Variant B": RUNTIME_DIR / "test_gs_combined_1_variant_b.gd",
@@ -294,9 +294,6 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Interactive State": ScenarioFixtureContract(
         GDS_TESTS["Interactive State"], ()
-    ),
-    "GDScript: GPU Streaming Stress": ScenarioFixtureContract(
-        GDS_TESTS["GPU Streaming Stress"], ()
     ),
     "GDScript: HLOD Streaming Stress": ScenarioFixtureContract(
         GDS_TESTS["HLOD Streaming Stress"], ()
@@ -385,6 +382,10 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     # Writes its worlds itself; its project is world_export_project/.
     "GDScript: World Export Fails Loudly": ScenarioFixtureContract(
         GDS_TESTS["World Export Fails Loudly"], ()
+    ),
+    # The same: worlds of its own in a copy of world_export_project/.
+    "GDScript: World Import Tries Again After A Full Disk": ScenarioFixtureContract(
+        GDS_TESTS["World Import Tries Again After A Full Disk"], ()
     ),
     # Writes its worlds itself; its editor project is world_upgrade_editor_project/.
     "GDScript: Old World Imports Survive An Upgrade": ScenarioFixtureContract(

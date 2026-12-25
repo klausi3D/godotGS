@@ -509,10 +509,7 @@ TEST_CASE("[GaussianSplatting][World][SceneTree] World node forwards desired ove
 		CHECK(renderer->get_submission_residency_hint(&renderer_residency_hint, &renderer_residency_source));
 		CHECK(renderer_residency_hint == GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT);
 		CHECK(renderer_residency_source == String("world_submission"));
-		String backend_reason;
-		// The RESIDENT hint makes the renderer prefer the resident backend even when asked for the streaming route.
-		CHECK(renderer->should_prefer_resident_backend(gs::settings::GS_ROUTE_STREAMING, &backend_reason));
-		CHECK(backend_reason == String("submission_hint_resident:world_submission"));
+		CHECK(renderer->get_resident_backend_reason() == String("submission_hint_resident:world_submission"));
 		CHECK(node->submitted_payload_is_for_testing(renderer->get_gaussian_data(), data));
 		CHECK(renderer->get_static_chunks().size() == 1);
 		CHECK_FALSE(renderer->get_lod_enabled());
@@ -755,9 +752,7 @@ TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][Requir
 	CHECK_FALSE(director->get_submission_residency_hint_for_renderer(renderer.ptr(), &director_hint, &director_hint_source));
 	CHECK(director_hint_source == String("none"));
 
-	String backend_reason;
-	CHECK_FALSE(renderer->should_prefer_resident_backend(gs::settings::GS_ROUTE_STREAMING, &backend_reason));
-	CHECK(backend_reason == String("requested_streaming_policy"));
+	CHECK(renderer->get_resident_backend_reason() == String("no_submission"));
 
 	const GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot runtime_state =
 			renderer->snapshot_world_submission_runtime_state();
@@ -770,88 +765,6 @@ TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][Requir
 	root->remove_child(owner);
 	memdelete(owner);
 	tree->process(0.0);
-
-	if (owns_director) {
-		memdelete(director);
-	}
-}
-
-TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][RequiresGPU] Staged world submissions mark streaming path ownership in the backend plan") {
-	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
-	const bool owns_director = (director == nullptr);
-	if (!director) {
-		director = memnew(GaussianSplatSceneDirector);
-	}
-	REQUIRE(director != nullptr);
-
-	SceneTree *tree = SceneTree::get_singleton();
-	REQUIRE_MESSAGE(tree != nullptr, "SceneTree singleton required");
-
-	Window *root = tree->get_root();
-	REQUIRE_MESSAGE(root != nullptr, "SceneTree root window required");
-
-	ProjectSettings *project_settings = ProjectSettings::get_singleton();
-	REQUIRE(project_settings != nullptr);
-	const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-	const bool had_route_policy = project_settings->has_setting(route_policy_setting);
-	const Variant previous_route_policy = had_route_policy ? project_settings->get_setting(route_policy_setting) : Variant();
-	project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_STREAMING));
-	project_settings->emit_signal("settings_changed");
-
-	Ref<World3D> world = root->get_world_3d();
-	REQUIRE(world.is_valid());
-
-	Node *owner = memnew(Node);
-	REQUIRE(owner != nullptr);
-	root->add_child(owner);
-	tree->process(0.0);
-
-	Ref<GaussianSplatRenderer> renderer = director->get_shared_renderer(world.ptr());
-	if (!renderer.is_valid()) {
-		FAIL("Shared renderer unavailable for the staged-world backend-plan test. " 
-				"This case is [RequiresGPU] and executes only under the --gs-gpu-test harness, which brings up a real RenderingDevice. A null shared renderer here means the harness failed to provide one -- that is a harness/product failure, not a reason to skip. (Previously this branch silently returned, so the case reported green having executed almost nothing.)");
-		root->remove_child(owner);
-		memdelete(owner);
-		tree->process(0.0);
-		if (had_route_policy) {
-			project_settings->set_setting(route_policy_setting, previous_route_policy);
-		} else {
-			project_settings->clear(route_policy_setting);
-		}
-		project_settings->emit_signal("settings_changed");
-		if (owns_director) {
-			memdelete(director);
-		}
-		return;
-	}
-
-	GaussianSplatSceneDirector::WorldSubmission submission;
-	submission.owner_id = owner->get_instance_id();
-	submission.scenario = world->get_scenario();
-	submission.gaussian_data = stage1a_make_submission_test_data(32, 16.0f);
-	submission.static_chunks = Vector<GaussianSplatRenderer::StaticChunk>();
-	submission.has_desired_residency_hint = true;
-	submission.desired_residency_hint = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING;
-
-	CHECK(director->submit_world_submission(submission));
-	CHECK(director->has_world_submission_for_renderer(renderer.ptr()));
-
-	const GaussianSplatRenderer::FrameBackendPlan backend_plan = renderer->build_frame_backend_plan(false);
-	CHECK(backend_plan.streaming_requested);
-	CHECK(backend_plan.has_active_world_submission);
-
-	director->release_world_submission(owner->get_instance_id());
-
-	root->remove_child(owner);
-	memdelete(owner);
-	tree->process(0.0);
-
-	if (had_route_policy) {
-		project_settings->set_setting(route_policy_setting, previous_route_policy);
-	} else {
-		project_settings->clear(route_policy_setting);
-	}
-	project_settings->emit_signal("settings_changed");
 
 	if (owns_director) {
 		memdelete(director);
@@ -986,7 +899,6 @@ TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Runtime sorting-co
 		teardown();
 		return;
 	}
-	renderer->test_release_current_streaming_system();
 
 	RenderSceneDataRD scene_data;
 	scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
@@ -1680,8 +1592,8 @@ TEST_CASE("[GaussianSplatting][SceneDirector][SceneTree][RequiresGPU] Mixed inst
 }
 
 TEST_CASE("[GaussianSplatting][SceneDirector][SceneTree][RequiresGPU] Active world residency hint takes precedence over instance hints") {
-	// This case checks the route_policy residency hint of a world off the HLOD route. One-route PR-11a-2: the world is off it
-	// by its shape, a streamed world without an HLOD tree (case C2a), no longer by the lod/hlod_runtime_cut_enabled opt-out.
+	// The world is off the HLOD route by its shape, streamed from its file without an HLOD tree. It asks for the resident
+	// backend like every world; the instance below asks for the other hint, so the answer tells whose it is.
 	SceneTree *tree = SceneTree::get_singleton();
 	REQUIRE_MESSAGE(tree != nullptr, "SceneTree singleton required");
 
@@ -1744,7 +1656,7 @@ TEST_CASE("[GaussianSplatting][SceneDirector][SceneTree][RequiresGPU] Active wor
 	int32_t renderer_hint = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING;
 	String renderer_hint_source;
 	CHECK(director->get_submission_residency_hint_for_renderer(renderer.ptr(), &renderer_hint, &renderer_hint_source));
-	CHECK(renderer_hint == GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING);
+	CHECK(renderer_hint == GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT);
 	CHECK(renderer_hint_source == String("world_submission"));
 
 	director->unregister_instance_submission(instance_node->get_instance_id());
