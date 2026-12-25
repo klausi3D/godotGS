@@ -1,0 +1,396 @@
+extends SceneTree
+
+# Regions of one splat object animated by an ordinary AnimationPlayer, judged on the image.
+#
+# The object is a traffic light: three balls of splats with the regions red, amber and green. Value tracks on
+# "Light:regions/red/emission" and "Light:regions/red/opacity" run in a live scene. Every judged frame must show, in the
+# pixels of that same frame:
+#   - the red ball with the glow the keys give for this frame's animation time, between the keys too,
+#   - the amber and the green ball exactly as before.
+# The expected glow is computed from the authored keys. Its scale (what emission RED_GLOW looks like) is measured once
+# through the older set_region_override() method, so the run also proves that method and property draw the same.
+#
+# Controls, each red in every frame: the glow one frame late, and the tracks disabled (then nothing may change, and the
+# judge of the animation must miss it).
+#
+# The runner starts this script with --fixed-fps 60 (run_runtime_validation.py): a frame is one step of STEP seconds.
+# GODOTGS_REGION_ANIMATION_IMAGES=<dir> writes a contact sheet of four animation times for a person to look at.
+
+const GsRuntimeReport := preload("gs_runtime_report.gd")
+const SCENARIO := "Animated Splat Regions"
+const VIEW := Vector2i(480, 640)
+const STEP := 1.0 / 60.0
+const RAMP := 0.25 # Seconds from dark to full glow: one frame is 1/15 of it, far more than GLOW_LIMIT.
+const JUDGED_FRAMES := 90 # Three times up and down.
+const CONTROL_FRAMES := 30
+const TIMEOUT_MSEC := 180_000
+const STARTUP_MSEC := 60_000
+const SETTLE_FRAMES := 8 # A lower bound on equal frames in a row; STARTUP_MSEC bounds the wait.
+
+const NAMES := ["red", "amber", "green"]
+const COLORS := [Color(0.35, 0.06, 0.05), Color(0.35, 0.22, 0.04), Color(0.05, 0.3, 0.12)]
+const CENTERS := [Vector3(0.0, 1.0, 0.0), Vector3(0.0, 0.0, 0.0), Vector3(0.0, -1.0, 0.0)]
+const RADIUS := 0.36
+const SPLATS_PER_BALL := 3000
+const RED_GLOW := Color(0.55, 0.2, 0.08) # Stays below white on the red ball: a clipped glow could not be judged.
+const GLOW_LIMIT := 0.02 # Fraction of the full glow. One frame late is 0.067.
+const STILL_LIMIT := 1.0 / 255.0 # One step of the 8-bit image.
+const WINDOW := 14 # Half size, in pixels, of the square judged in the middle of a ball.
+
+var _report := GsRuntimeReport.new(SCENARIO)
+var _metrics := {"animated_regions_status": "not_started"}
+var _deadline := 0
+var _failed := false
+var _scene: Node3D
+var _camera: Camera3D
+var _light: GaussianSplatNode3D
+var _player: AnimationPlayer
+var _still: Array[Color] = [] # Colour of each ball without any override.
+var _full_glow := 0.0 # Red that RED_GLOW adds in the image.
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _fail(reason: String) -> void:
+	if _failed:
+		return
+	_failed = true
+	_metrics["animated_regions_status"] = "failed"
+	_metrics["reason"] = reason
+	push_error("%s %s" % [GsRuntimeReport.FAIL_MARKER, reason])
+	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify(_metrics)])
+	quit(1)
+
+
+func _check(condition: bool, reason: String) -> bool:
+	if not condition:
+		_fail(reason)
+		return false
+	_report.ok()
+	return true
+
+
+func _build_asset() -> GaussianSplatAsset:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1712
+	var positions := PackedFloat32Array()
+	var scales := PackedFloat32Array()
+	var rotations := PackedFloat32Array()
+	var colors := PackedFloat32Array()
+	var opacities := PackedFloat32Array()
+	var words := PackedInt32Array()
+	for ball in range(3):
+		var dc: Color = COLORS[ball] - Color(0.5, 0.5, 0.5, 0.0) # The asset stores the scaled SH band 0: colour - 0.5.
+		var count := 0
+		while count < SPLATS_PER_BALL:
+			var v := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))
+			if v.length() > 1.0:
+				continue
+			var p: Vector3 = CENTERS[ball] + v * RADIUS
+			positions.append_array([p.x, p.y, p.z])
+			scales.append_array([0.03, 0.03, 0.03])
+			rotations.append_array([0.0, 0.0, 0.0, 1.0])
+			colors.append_array([dc.r, dc.g, dc.b])
+			opacities.append(6.0)
+			words.append((ball + 1) - 0x80000000) # Region id, and bit 31: the word is valid.
+			count += 1
+	var asset := GaussianSplatAsset.new()
+	asset.set_splat_count(words.size())
+	asset.set_positions(positions)
+	asset.set_scales(scales)
+	asset.set_rotations(rotations)
+	asset.set_sh_dc_coefficients(colors)
+	asset.set_opacity_logits(opacities)
+	# What an import with a region_id column and a region manifest leaves in the asset.
+	var metadata := asset.get_import_metadata()
+	metadata["gs_ply_semantics"] = {"semantic_words": words}
+	metadata["regions"] = [{"id": 1, "name": "red"}, {"id": 2, "name": "amber"}, {"id": 3, "name": "green"}]
+	asset.set_import_metadata(metadata)
+	return asset
+
+
+func _build_scene() -> void:
+	_scene = Node3D.new()
+	get_root().add_child(_scene)
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color.BLACK
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color.WHITE
+	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	var world_environment := WorldEnvironment.new()
+	world_environment.environment = environment
+	_scene.add_child(world_environment)
+	_camera = Camera3D.new()
+	_camera.fov = 45.0
+	_scene.add_child(_camera)
+	_camera.look_at_from_position(Vector3(0.0, 0.0, 4.2), Vector3.ZERO, Vector3.UP)
+	_camera.make_current()
+	_light = GaussianSplatNode3D.new()
+	_light.name = "Light"
+	_light.splat_asset = _build_asset()
+	_scene.add_child(_light)
+
+	var library := AnimationLibrary.new()
+	library.add_animation("glow", _animation("Light:regions/red/emission", Color.BLACK, RED_GLOW))
+	library.add_animation("fade", _animation("Light:regions/red/opacity", 1.0, 0.0))
+	_player = AnimationPlayer.new()
+	_scene.add_child(_player)
+	_player.root_node = _player.get_path_to(_scene)
+	_player.add_animation_library("", library)
+
+
+static func _animation(path: String, from: Variant, to: Variant) -> Animation:
+	var animation := Animation.new()
+	animation.length = 2.0 * RAMP
+	animation.loop_mode = Animation.LOOP_LINEAR
+	var track := animation.add_track(Animation.TYPE_VALUE)
+	animation.track_set_path(track, NodePath(path))
+	animation.track_insert_key(track, 0.0, from)
+	animation.track_insert_key(track, RAMP, to)
+	animation.track_insert_key(track, 2.0 * RAMP, from)
+	return animation
+
+
+# How far between the two keys the animation is at time t.
+static func _fraction(t: float) -> float:
+	var local := fposmod(t, 2.0 * RAMP)
+	return local / RAMP if local <= RAMP else 2.0 - local / RAMP
+
+
+func _frame() -> Image:
+	await GsRuntimeReport.frame_drawn()
+	return get_root().get_texture().get_image()
+
+
+# Mean colour in the middle of each ball, as stored in the image: splat colours and emission add up display-encoded.
+func _balls(img: Image) -> Array[Color]:
+	var result: Array[Color] = []
+	for center in CENTERS:
+		var at := Vector2i(_camera.unproject_position(center))
+		var sum := Color(0, 0, 0, 0)
+		for y in range(at.y - WINDOW, at.y + WINDOW):
+			for x in range(at.x - WINDOW, at.x + WINDOW):
+				sum += img.get_pixel(x, y)
+		result.append(sum / float(4 * WINDOW * WINDOW))
+	return result
+
+
+# Largest change of any 8-bit channel between two images inside one ball's window.
+func _pixel_change(a: Image, b: Image, ball: int) -> float:
+	var at := Vector2i(_camera.unproject_position(CENTERS[ball]))
+	var worst := 0.0
+	for y in range(at.y - WINDOW, at.y + WINDOW):
+		for x in range(at.x - WINDOW, at.x + WINDOW):
+			var d := a.get_pixel(x, y) - b.get_pixel(x, y)
+			worst = maxf(worst, maxf(absf(d.r), maxf(absf(d.g), absf(d.b))))
+	return worst
+
+
+# Frames until the three balls are there and the image stands still.
+func _settle(label: String) -> Image:
+	var limit := mini(_deadline, Time.get_ticks_msec() + STARTUP_MSEC)
+	var previous: Image = null
+	var good := 0
+	while good < SETTLE_FRAMES:
+		var img := await _frame()
+		if Time.get_ticks_msec() >= limit:
+			_save(img, "unsettled")
+			_metrics["unsettled_balls"] = str(_balls(img))
+		if not _check(Time.get_ticks_msec() < limit, "%s: no %d equal frames in a row before the deadline" % [label, SETTLE_FRAMES]):
+			return null
+		var steady := previous != null
+		var balls := _balls(img)
+		for ball in range(3):
+			steady = steady and _pixel_change(img, previous, ball) <= STILL_LIMIT
+			steady = steady and maxf(balls[ball].r, maxf(balls[ball].g, balls[ball].b)) > 0.15
+		good = good + 1 if steady else 0
+		previous = img
+	return previous
+
+
+func _glow_error(img: Image, t: float) -> float:
+	return absf((_balls(img)[0].r - _still[0].r) / _full_glow - _fraction(t))
+
+
+func _row_uploads() -> int:
+	return int(_light.get_renderer().get_render_stats().get("hlod_instance_row_reuploads", -1))
+
+
+func _run() -> void:
+	_deadline = Time.get_ticks_msec() + TIMEOUT_MSEC
+	if not _check(RenderingServer.get_rendering_device() != null and not OS.has_feature("headless"), "Native RD runtime required"):
+		return
+	get_root().size = VIEW
+	get_root().use_taa = false
+	get_root().msaa_3d = Viewport.MSAA_DISABLED
+	_build_scene()
+	var still := await _settle("startup")
+	if still == null:
+		return
+	_still = _balls(still)
+	_metrics["route_hlod_active"] = bool(_light.get_renderer().get_render_stats().get("hlod_active", false))
+	for name in NAMES:
+		if not _check(_light.get_region_id(name) > 0 and "regions/%s/emission" % name in _light, "region %s has no property" % name):
+			return
+
+	# The scale of the judge, through the method that existed before the properties.
+	var override := GaussianSplatRegionOverride.new()
+	override.emissive = RED_GLOW
+	_light.set_region_override(_light.get_region_id("red"), override)
+	var by_method := await _settle("glow by method")
+	if by_method == null:
+		return
+	_full_glow = _balls(by_method)[0].r - _still[0].r
+	if not _check(_full_glow > 0.3, "set_region_override() does not light the red ball: %f" % _full_glow):
+		return
+	_light.clear_region_override(_light.get_region_id("red"))
+	if await _settle("glow cleared") == null:
+		return
+	_light.set("regions/red/emission", RED_GLOW)
+	var by_property := await _settle("glow by property")
+	if by_property == null:
+		return
+	for ball in range(3):
+		if not _check(_pixel_change(by_method, by_property, ball) <= STILL_LIMIT, "method and property draw the %s ball differently" % NAMES[ball]):
+			return
+		if ball > 0 and not _check(_pixel_change(still, by_property, ball) <= STILL_LIMIT, "the red glow reaches the %s ball" % NAMES[ball]):
+			return
+	# The region keeps a value of its own, so giving the glow back changes one value and no entry.
+	_light.set("regions/red/opacity", 1.0)
+	if await _settle("glow and an opacity") == null:
+		return
+	_light.set("regions/red/emission", null)
+	var given_back := await _settle("glow given back")
+	if given_back == null:
+		return
+	if not _check(_pixel_change(still, given_back, 0) <= STILL_LIMIT, "the red ball still glows after its emission was given back"):
+		return
+	_light.clear_region_override(_light.get_region_id("red"))
+	if await _settle("glow property cleared") == null:
+		return
+
+	# The animation.
+	_player.play("glow")
+	await _frame() # The first write creates the region's override; from here on only its value changes.
+	var uploads := _row_uploads()
+	var shots := {}
+	var glow := []
+	var errors := []
+	var neighbour := 0.0
+	var last_t := -1.0
+	for i in range(JUDGED_FRAMES):
+		var img := await _frame()
+		var t := _player.current_animation_position
+		if not _check(Time.get_ticks_msec() < _deadline, "deadline in frame %d" % i):
+			return
+		if last_t >= 0.0 and not _check(absf(fposmod(t - last_t, 2.0 * RAMP) - STEP) < 1e-4, "frame %d is not one step of --fixed-fps 60" % i):
+			return
+		last_t = t
+		errors.append(_glow_error(img, t))
+		glow.append(_fraction(t))
+		for ball in [1, 2]:
+			neighbour = maxf(neighbour, _pixel_change(still, img, ball))
+		if not _check(errors[-1] <= GLOW_LIMIT, "frame %d: the red glow is off by %f of the full glow at t=%f" % [i, errors[-1], t]):
+			return
+		if not _check(neighbour <= STILL_LIMIT, "frame %d: a neighbour region changed by %f" % [i, neighbour]):
+			return
+		for wanted in [0.0, 0.3333, 0.6667, 1.0]:
+			if absf(_fraction(t) - wanted) < 0.034 and not shots.has(wanted):
+				shots[wanted] = img
+	_metrics["judged_frames"] = JUDGED_FRAMES
+	_metrics["glow_error_max"] = errors.max()
+	_metrics["glow_range"] = [glow.min(), glow.max()]
+	_metrics["neighbour_change_max"] = neighbour
+	_metrics["row_uploads_while_animating"] = _row_uploads() - uploads
+	if not _check(glow.max() - glow.min() > 0.9, "the judged frames do not cover the animation: %s" % [_metrics["glow_range"]]):
+		return
+	if not _check(uploads >= 0 and _row_uploads() == uploads, "a changing colour rebuilt the instance rows %d times" % (_row_uploads() - uploads)):
+		return
+	_save_contact_sheet(shots)
+
+	# Control: the same animation one frame late must be red in every frame.
+	_player.pause()
+	var clock := 0.0
+	var late := []
+	for i in range(CONTROL_FRAMES + 1):
+		clock += STEP
+		_player.seek(fposmod(clock - STEP, 2.0 * RAMP), true)
+		var img := await _frame()
+		if i > 0:
+			late.append(_glow_error(img, clock))
+	_metrics["control_late_error_min"] = late.min()
+	if not _check(late.min() > GLOW_LIMIT, "control: a glow one frame late passes the judge: %f" % late.min()):
+		return
+
+	# Opacity: the region leaves the image at its zero key and comes back.
+	_player.stop()
+	_light.set("regions/red/emission", null)
+	_player.play("fade")
+	_player.seek(RAMP, true)
+	_player.pause()
+	var gone := await _faded()
+	if not _check(gone, "regions/red/opacity = 0 does not take the red ball out of the image"):
+		return
+	_player.stop()
+	_light.clear_all_region_overrides()
+	if await _settle("fade cleared") == null:
+		return
+
+	# Control: with the tracks disabled nothing changes, and the judge of the animation sees that it is missing.
+	var animation := _player.get_animation("glow")
+	animation.track_set_enabled(0, false)
+	_player.play("glow")
+	var change := 0.0
+	var missed := 0
+	for i in range(CONTROL_FRAMES):
+		var img := await _frame()
+		for ball in range(3):
+			change = maxf(change, _pixel_change(still, img, ball))
+		var t := _player.current_animation_position
+		if _fraction(t) > 2.0 * GLOW_LIMIT:
+			missed += 1
+			if not _check(_glow_error(img, t) > GLOW_LIMIT, "control: the judge accepts frame %d although the track is disabled" % i):
+				return
+	_metrics["control_disabled_change_max"] = change
+	_metrics["control_disabled_judged"] = missed
+	if not _check(change <= STILL_LIMIT, "control: the image changed by %f although the track is disabled" % change):
+		return
+	if not _check(missed >= CONTROL_FRAMES / 2, "control: only %d frames could tell a disabled track" % missed):
+		return
+
+	_metrics["animated_regions_status"] = "passed"
+	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify(_metrics)])
+	_scene.queue_free()
+	await process_frame
+	_report.emit_pass()
+	quit(0)
+
+
+func _faded() -> bool:
+	var limit := mini(_deadline, Time.get_ticks_msec() + STARTUP_MSEC)
+	while Time.get_ticks_msec() < limit:
+		var balls := _balls(await _frame())
+		if maxf(balls[0].r, maxf(balls[0].g, balls[0].b)) < 0.02 and absf(balls[1].r - _still[1].r) < 0.005:
+			return true
+	return false
+
+
+func _save(img: Image, name: String) -> void:
+	var dir := OS.get_environment("GODOTGS_REGION_ANIMATION_IMAGES")
+	if not dir.is_empty():
+		img.save_png(dir.path_join("splat_region_animation_%s.png" % name))
+
+
+func _save_contact_sheet(shots: Dictionary) -> void:
+	var sheet := Image.create(VIEW.x * shots.size(), VIEW.y, false, Image.FORMAT_RGB8)
+	var keys := shots.keys()
+	keys.sort()
+	for i in range(keys.size()):
+		var img: Image = shots[keys[i]]
+		img.convert(Image.FORMAT_RGB8)
+		sheet.blit_rect(img, Rect2i(Vector2i.ZERO, VIEW), Vector2i(VIEW.x * i, 0))
+	_metrics["contact_sheet_times"] = keys
+	_save(sheet, "contact_sheet")

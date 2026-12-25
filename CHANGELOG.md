@@ -44,6 +44,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Per-phase startup-time trace via `GS_STARTUP_SCOPE` RAII timer and `[StartupTrace]` log lines, gated by `rendering/gaussian_splatting/diagnostics/startup_trace` (default on) (#342)
 - Persistent SPIR-V disk cache (`modules/gaussian_splatting/renderer/spirv_disk_cache.{cpp,h}`) (#343)
 - Pre-created graphics raster pipeline at init to eliminate first-frame stall (#345)
+- **Colour, glow and regions of a splat object can be animated with an `AnimationPlayer`**. `GaussianSplatNode3D` has the
+  new properties `tint`, `tint_strength`, `emission` and, for every region of its asset, `regions/<name>/tint`,
+  `/tint_strength`, `/emission`, `/opacity`, `/wind_enabled`, `/cast_shadow` and `/highlight`. They appear in the inspector,
+  take interpolated value tracks and are saved with the scene. They read and write the same overrides as `set_tint()`,
+  `set_emissive()` and `set_region_override()`, which keep working; overrides that a `@tool` script sets
+  with those methods are therefore now saved with the scene as well. Existing scenes load unchanged. See
+  docs/features/animation.md.
 - **Collision shapes from splats**. `GaussianSplatCollisionBaker.bake_asset()` turns a `GaussianSplatAsset` into a
   `ConcavePolygonShape3D` for static bodies or a `ConvexPolygonShape3D` for moving ones. The shape lies on the splats to
   within about half a voxel, and a bake that finds nothing solid returns an error instead of an empty shape. Flat areas are
@@ -72,6 +79,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **`GaussianAnimationStateMachine` is deprecated**. Nothing ever drew it. `AnimationPlayer` is the way to animate splats.
+  Projects and files that contain one still load, and nothing is removed.
 - **A command line export ends with exit code 1 if it packs a world that the exported game cannot draw**: one in the old
   format, a streamed one without a tree, one without a valid import, or a paged package that the preset would encrypt. Up to
   now it printed the error and ended with 0, so build scripts passed. They now see the failure. The export's files are
