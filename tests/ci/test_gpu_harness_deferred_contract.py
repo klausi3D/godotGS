@@ -533,26 +533,30 @@ def _batch_membership(tests, batches):
     return runs, excluded
 
 
-ROUTE_BUDGET_BATCH = "RouteBudgetSceneTree"
-ROUTE_BUDGET_SUBJECT = "] route budget:"
+# The batches split from WorldSceneTree: name -> (what every case name of it says, its tag).
+SPLIT_WORLD_BATCHES = {
+    "RouteBudgetSceneTree": ("route budget:", "[RouteBudget]"),
+    "StreamedPromiseSceneTree": ("streamed promise:", "[StreamedPromise]"),
+}
 
 
-def route_budget_partition_failures(names, batches, required) -> list[str]:
-    """#1716: every "route budget:" case runs in RouteBudgetSceneTree and nowhere else, and nothing else runs there.
+def split_batch_partition_failures(batch, names, batches, required) -> list[str]:
+    """#1716: every case of a split batch runs in it and nowhere else, and nothing else runs there.
 
-    The batch was split from WorldSceneTree, whose filter still matches a new case written without the [RouteBudget] tag.
+    WorldSceneTree's filter still matches a new case written without the batch's own tag.
     """
+    title = SPLIT_WORLD_BATCHES[batch][0]
     runs, _ = _batch_membership([{"name": n} for n in names], batches)
-    subject = [n for n in names if ROUTE_BUDGET_SUBJECT in n]
-    failures = [] if subject else ['no "route budget:" case found: nothing was checked']
-    if ROUTE_BUDGET_BATCH not in required:
-        failures.append(f"{ROUTE_BUDGET_BATCH} is not a required batch")
+    subject = [n for n in names if f"] {title}" in n]
+    failures = [] if subject else [f'no "{title}" case found: nothing was checked']
+    if batch not in required:
+        failures.append(f"{batch} is not a required batch")
     for name in subject:
-        if runs.get(name, []) != [ROUTE_BUDGET_BATCH]:
-            failures.append(f"runs in {runs.get(name, [])}, not only in {ROUTE_BUDGET_BATCH}: {name}")
+        if runs.get(name, []) != [batch]:
+            failures.append(f"runs in {runs.get(name, [])}, not only in {batch}: {name}")
     for name in names:
-        if ROUTE_BUDGET_BATCH in runs.get(name, []) and ROUTE_BUDGET_SUBJECT not in name:
-            failures.append(f'runs in {ROUTE_BUDGET_BATCH} without "route budget:": {name}')
+        if batch in runs.get(name, []) and name not in subject:
+            failures.append(f'runs in {batch} without "{title}": {name}')
     return failures
 
 
@@ -626,32 +630,33 @@ class GpuHarnessDeferredContractTests(unittest.TestCase):
             "in a batch instead.",
         )
 
-    def test_route_budget_cases_run_in_their_own_batch_only(self):
+    def test_split_batches_run_their_cases_and_no_others(self):
         names = [t["name"] for t in self.tests]
         required = _load("gs_harness_contract_required", HARNESS_PATH).REQUIRED_BATCHES
-        self.assertEqual(route_budget_partition_failures(names, self.batches, required), [])
-        # Red for a case without the tag, for one that two filters match, for a foreign case, and for an empty check.
-        case = next(n for n in names if ROUTE_BUDGET_SUBJECT in n)
-        rest = [n for n in names if n != case]
-        for label, broken, said in (
-            ("tag missing", rest + [case.replace("[RouteBudget]", "")], "runs in ['WorldSceneTree']"),
-            ("matched twice", rest + [case.replace("[HLOD]", "[HLOD][World][SceneTree][RequiresGPU]")],
-             "runs in ['WorldSceneTree', 'RouteBudgetSceneTree']"),
-            ("foreign case", names + [case.replace("route budget:", "other:")], "without \"route budget:\""),
-            ("nothing to check", [n for n in names if ROUTE_BUDGET_SUBJECT not in n], "nothing was checked"),
-        ):
-            with self.subTest(label):
-                failures = route_budget_partition_failures(broken, self.batches, required)
-                self.assertEqual(len(failures), 1, failures)
-                self.assertIn(said, failures[0])
-        not_required = route_budget_partition_failures(names, self.batches, required - {ROUTE_BUDGET_BATCH})
-        self.assertEqual(not_required, [f"{ROUTE_BUDGET_BATCH} is not a required batch"])
+        for batch, (title, tag) in SPLIT_WORLD_BATCHES.items():
+            self.assertEqual(split_batch_partition_failures(batch, names, self.batches, required), [])
+            # Red for a case without the tag, for one that two filters match, for a foreign case, and for an empty check.
+            case = next(n for n in names if f"] {title}" in n)
+            rest = [n for n in names if n != case]
+            for label, broken, said in (
+                ("tag missing", rest + [case.replace(tag, "")], "runs in ['WorldSceneTree']"),
+                ("matched twice", rest + [case.replace("[HLOD]", "[HLOD][World][SceneTree][RequiresGPU]")],
+                 f"runs in ['WorldSceneTree', '{batch}']"),
+                ("foreign case", names + [case.replace(title, "other:")], f'without "{title}"'),
+                ("nothing to check", [n for n in names if f"] {title}" not in n], "nothing was checked"),
+            ):
+                with self.subTest(batch=batch, label=label):
+                    failures = split_batch_partition_failures(batch, broken, self.batches, required)
+                    self.assertEqual(len(failures), 1, failures)
+                    self.assertIn(said, failures[0])
+            not_required = split_batch_partition_failures(batch, names, self.batches, required - {batch})
+            self.assertEqual(not_required, [f"{batch} is not a required batch"])
 
     def test_split_world_batches_cannot_shrink_unnoticed(self):
-        """#1716: the manifest's minimum is the batch's real size, so a lost case fails either of the two batches."""
+        """#1716: the manifest's minimum is the batch's real size, so a lost case fails its batch."""
         minimum = {b["name"]: b["minimum_test_cases"]
                    for b in self.manifest["gpu_harness_policy"]["required_batches"]}
-        for batch in ("WorldSceneTree", ROUTE_BUDGET_BATCH):
+        for batch in ("WorldSceneTree", *SPLIT_WORLD_BATCHES):
             with self.subTest(batch):
                 self.assertEqual(minimum.get(batch), sum(batch in ran for ran in self.runs.values()))
 
