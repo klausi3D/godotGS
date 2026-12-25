@@ -26,6 +26,7 @@ constexpr int64_t ISLAND_FIELD = 4; // in the "fields" of a world's PLY side dat
 
 #ifdef TESTS_ENABLED
 int64_t free_disk_bytes_for_test = -1;
+int *builds_on_full_disk = nullptr;
 void (*scan_done_hook)() = nullptr;
 uint32_t max_dropped_in_a_row = MAX_DROPPED_IN_A_ROW;
 #else
@@ -372,11 +373,24 @@ uint64_t exact_package_bytes(uint64_t p_splats, uint64_t p_splat_bytes) {
 	return p_splats * p_splat_bytes / 3u * 4u;
 }
 
-Error build_package(const String &p_source, const String &p_package, bool p_gsq, const String &p_fingerprint, const Dictionary &p_limits,
-		String &r_tree_sha, String &r_reason) {
+Error build_package(const String &p_source, const String &p_package, const PackageOptions &p_options, const String &p_fingerprint,
+		const Dictionary &p_limits, PackageReport &r_report, String &r_reason) {
+#ifdef TESTS_ENABLED
+	if (builds_on_full_disk != nullptr) {
+		++*builds_on_full_disk;
+		r_reason = "preflight_disk"; // as the package writer reports it
+		return ERR_FILE_CANT_WRITE;
+	}
+#endif
 	Dictionary options;
 	options["scratch_dir"] = p_package.get_base_dir();
-	options["codec"] = p_gsq ? "gsq" : "none";
+	options["codec"] = p_options.gsq ? "gsq" : "none";
+	if (p_options.gsq && !p_options.codec_params.is_empty()) {
+		options["codec_params"] = p_options.codec_params;
+	}
+	if (p_options.ignore_island_marks) {
+		options["ignore_island_marks"] = true;
+	}
 	options["max_tile_splats"] = int64_t(TILE_SPLATS);
 	options["worker_count"] = int64_t(CLAMP(OS::get_singleton()->get_processor_count() - 1, 1, 4));
 	options["source_fingerprint"] = p_fingerprint;
@@ -387,17 +401,22 @@ Error build_package(const String &p_source, const String &p_package, bool p_gsq,
 		report = GaussianSplatHlodAutoTree::build(p_source, p_package, options);
 	}
 	r_reason = report.get("reason", "");
-	r_tree_sha = report.get("tree_sha", "");
+	r_report.tree_sha = report.get("tree_sha", "");
+	r_report.ignored_island_splats = uint32_t(int64_t(report.get("ignored_island_splats", 0)));
 	return Error(int(report.get("error", FAILED)));
 }
 
-static uint32_t count_island_marks(const Dictionary &p_metadata) {
+bool has_island_ids(const Dictionary &p_metadata) {
 	const Variant side = p_metadata.get("gs_ply_semantics", Variant());
-	if (side.get_type() != Variant::DICTIONARY || (int64_t(Dictionary(side).get("fields", 0)) & ISLAND_FIELD) == 0) {
+	return side.get_type() == Variant::DICTIONARY && (int64_t(Dictionary(side).get("fields", 0)) & ISLAND_FIELD) != 0;
+}
+
+static uint32_t count_island_marks(const Dictionary &p_metadata) {
+	if (!has_island_ids(p_metadata)) {
 		return 0u;
 	}
 	uint32_t marked = 0;
-	const Array ids = Dictionary(side).get("island_ids", Array());
+	const Array ids = Dictionary(p_metadata["gs_ply_semantics"]).get("island_ids", Array());
 	for (const Variant &id : ids) {
 		marked += int64_t(id) != 0 ? 1u : 0u;
 	}
@@ -409,10 +428,10 @@ bool has_island_marks(const Dictionary &p_metadata) {
 }
 
 uint32_t remove_island_marks(Dictionary &r_metadata) {
-	const uint32_t marked = count_island_marks(r_metadata);
-	if (marked == 0u) {
+	if (!has_island_ids(r_metadata)) {
 		return 0u;
 	}
+	const uint32_t marked = count_island_marks(r_metadata);
 	Dictionary metadata = r_metadata.duplicate();
 	Dictionary side = Dictionary(metadata["gs_ply_semantics"]).duplicate();
 	const int64_t fields = int64_t(side["fields"]) & ~ISLAND_FIELD;
@@ -430,6 +449,10 @@ uint32_t remove_island_marks(Dictionary &r_metadata) {
 #ifdef TESTS_ENABLED
 void set_free_disk_bytes_for_test(int64_t p_bytes) {
 	free_disk_bytes_for_test = p_bytes;
+}
+
+void set_disk_full_for_test(int *r_builds) {
+	builds_on_full_disk = r_builds;
 }
 
 void set_scan_done_hook_for_test(void (*p_hook)()) {

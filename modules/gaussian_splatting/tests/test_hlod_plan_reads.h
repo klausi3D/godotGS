@@ -56,23 +56,75 @@ inline Splats dense_splats(bool p_ordered) {
 	return splats;
 }
 
-// Independent of the planner: the overfull cells of each level from 8 m down.
+// Independent of the planner: the cells of each level from 8 m down that the planner divides in space, from the rule
+// itself. A cell over the tile size divides. Where one child of a divided cell holds more than a leaf (16,384), every
+// child over a quarter leaf (4,096) is counted too (#1741 parent rule); a child up to a leaf is then beside one, which
+// divides once, into leaves (if its splats lie in two octants or more), so its children are never counted. Walked from the 256 m lattice cells, whose parent
+// (the root) has the overfull slab cells below it.
 inline LocalVector<uint32_t> overfull_cells(const Splats &p_splats) {
-	LocalVector<uint32_t> levels;
-	for (double edge = 8.0;; edge *= 0.5) {
-		std::map<std::tuple<int64_t, int64_t, int64_t>, uint32_t> cells;
-		for (const Gaussian &g : p_splats.gaussians) {
-			++cells[{ int64_t(std::floor(double(g.position.x) / edge)), int64_t(std::floor(double(g.position.y) / edge)), int64_t(std::floor(double(g.position.z) / edge)) }];
-		}
-		uint32_t overfull = 0;
-		for (const auto &cell : cells) {
-			overfull += cell.second > kTile ? 1u : 0u;
-		}
-		if (overfull == 0u) {
-			return levels;
-		}
-		levels.push_back(overfull);
+	using Key = std::tuple<int64_t, int64_t, int64_t>;
+	constexpr uint32_t kLeaf = 16384, kQuarter = 4096;
+	auto key = [](const Vector3 &p_p, double p_edge) {
+		return Key{ int64_t(std::floor(double(p_p.x) / p_edge)), int64_t(std::floor(double(p_p.y) / p_edge)), int64_t(std::floor(double(p_p.z) / p_edge)) };
+	};
+	// Cells to divide at the current edge, with their beside flag.
+	std::map<Key, bool> divide;
+	double edge = 256.0;
+	std::map<Key, uint32_t> counts;
+	for (const Gaussian &g : p_splats.gaussians) {
+		++counts[key(g.position, edge)];
 	}
+	bool spread_root = false;
+	for (const auto &cell : counts) {
+		spread_root = spread_root || cell.second > kLeaf;
+	}
+	for (const auto &cell : counts) {
+		const bool beside = spread_root && cell.second <= kLeaf;
+		if (beside ? cell.second > kQuarter : cell.second > kTile) {
+			divide[cell.first] = beside;
+		}
+	}
+	LocalVector<uint32_t> levels;
+	while (!divide.empty() && edge > std::ldexp(1.0, gs_hlod::kMinCellExponent)) {
+		const double child_edge = edge * 0.5;
+		std::map<Key, uint32_t> child_counts;
+		for (const Gaussian &g : p_splats.gaussians) {
+			const Key parent = key(g.position, edge);
+			if (divide.count(parent)) {
+				++child_counts[key(g.position, child_edge)];
+			}
+		}
+		auto parent_of = [](const Key &p_child) {
+			return Key{ std::get<0>(p_child) >> 1, std::get<1>(p_child) >> 1, std::get<2>(p_child) >> 1 };
+		};
+		// Every such cell is counted, a beside one too: its counts say whether it splits (two octants or more).
+		if (edge <= 8.0) {
+			levels.push_back(uint32_t(divide.size()));
+		}
+		// Only an ordinary divided cell spreads to its children; a beside cell's children are leaves.
+		std::map<Key, bool> spread;
+		for (const auto &child : child_counts) {
+			const auto parent = divide.find(parent_of(child.first));
+			if (parent != divide.end() && !parent->second) {
+				spread[parent->first] = spread[parent->first] || child.second > kLeaf;
+			}
+		}
+		std::map<Key, bool> next;
+		for (const auto &child : child_counts) {
+			const Key parent = parent_of(child.first);
+			const auto divided = divide.find(parent);
+			if (divided == divide.end() || divided->second) {
+				continue;
+			}
+			const bool beside = spread[parent] && child.second <= kLeaf;
+			if (beside ? child.second > kQuarter : child.second > kTile) {
+				next[child.first] = beside;
+			}
+		}
+		divide.swap(next);
+		edge = child_edge;
+	}
+	return levels;
 }
 
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][PlanReads] Plan reads of a dense unordered file grow with the levels, not with the cells") {

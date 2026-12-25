@@ -26,7 +26,7 @@ namespace gs_hlod {
 // no file format is added. The capture never changes the baked tree: it only copies/shares.
 struct CandidateCapture {
 	struct Node {
-		SplatList sat;         // MERGED candidate (rule 1 `sat`), children = the baker's chosen child payloads
+		SplatList sat;         // MERGED candidate (the merge-only `sat`), children = the baker's chosen child payloads
 		QualityPayload area;   // SELECTED candidate (A-area leaf-prefix selection), same count as `sat`
 		bool use_merged = true; // true: the SAT candidate won (S1b choice)
 		bool captured = false;
@@ -42,7 +42,7 @@ struct CandidateCapture {
 
 struct BakeParams {
 	enum Mode { MERGE_ONLY, QUALITY_SELECTION };
-	Mode mode = MERGE_ONLY; // Rule 1, or rule 4 when preserving dense layers.
+	Mode mode = MERGE_ONLY; // Rule 5 (1 before #1741), or rule 6 (4) when preserving dense layers.
 	uint32_t leaf_max_splats = kMaxNodeSplats; // <= kMaxNodeSplats; tests use smaller leaves
 	InteriorBakeParams interior;
 	// Optional ordinary lattice cell, borrowed for this synchronous call. Every
@@ -118,7 +118,7 @@ bool choose_root_cell(const double p_origin[3], const double p_min[3], const dou
 // kMaxChildren child spans are not.
 // Forced-root and offline MERGE_ONLY bakes leave r_result empty on any failure.
 // Offline MERGE_ONLY requires a successful OfflineJob::reserve() for this input
-// and the frozen default leaf/interior parameters; it retains bake rule 1.
+// and the frozen default leaf/interior parameters; it writes bake rule 5 (1 before #1741).
 bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult &r_result, String *r_error,
 		Error *r_code = nullptr);
 

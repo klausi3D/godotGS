@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report-only D3-6 paired T0 evidence validation; no Tier A scoring.
+"""Report-only D3-6 T0 evidence validation of the HLOD route; no Tier A scoring.
 
 Consume native D3-5 telemetry and BV-07 summaries with independent process and
 source receipts. Missing execution is NOT_RUN (3), unusable executed evidence
@@ -27,6 +27,8 @@ import probe_summary as ps
 SCHEMA = "godotgs-shared-layers-t0-comparison/1"
 EXPERIMENT_SCHEMA = "godotgs-shared-layers-t0-experiment/1"
 EXIT_CODES = {"VALID": 0, "UNUSABLE": 2, "NOT_RUN": 3}
+# The chunk route's arm left with that route; every check of the HLOD arm stays.
+ROUTES = ("hlod",)
 
 # Reporting policy: absent optional measurements still occupy a table slot.
 METRICS = {
@@ -52,23 +54,9 @@ SETTINGS = ("camera_path_sha256", "camera_poses", "resolution", "codec", "sh_ban
 FAILURES = ("stale_generation_publications", "nonresident_drawn_nodes", "overflow_events", "drop_events",
             "digest_verification_failures", "hlod_stream_failed_total", "hlod_stream_late_dropped_total")
 BACKPRESSURE = ("reads_refused_busy", "admission_waits")
-# #1466: `admission_waits` is one name for two counters. Reporting policy only: the verdict still
-# requires each route's own count and compares neither against the other.
 ADMISSION_WAIT_SCOPES = {
     "hlod": ("node-streamer ledger refusals: counted whenever the ledger cannot admit the next node load, which "
-             "ends that admission pass (renderer/hlod_node_streamer.cpp); not comparable with chunk"),
-    "chunk": ("upload-pipeline refusals at the pack in-flight cap only (core/streaming_upload_pipeline.cpp); "
-              "the caller's enqueue-headroom pre-gates stop most blocked frames before this counter, so "
-              "back-pressure can be present at 0; not comparable with hlod"),
-}
-ADMISSION_WAIT_COMPARABILITY = {
-    "status": "not_comparable",
-    "reason": ("hlod counts every admission pass its ledger ends by refusing a node load; chunk counts only refusals that reach "
-               "the upload pipeline's pack in-flight check, behind the caller's enqueue-headroom pre-gates "
-               "(core/gaussian_streaming.cpp, core/streaming_visibility_controller.cpp, "
-               "core/streaming_queue_pressure_controller.cpp). A chunk count of 0 is therefore not absence of "
-               "back-pressure, and no comparable chunk counter is exported."),
-    "scopes": ADMISSION_WAIT_SCOPES,
+             "ends that admission pass (renderer/hlod_node_streamer.cpp)"),
 }
 #: Points of an arm's RSS timeline printed in the markdown; the JSON keeps every exported point.
 RSS_TIMELINE_MARKDOWN_POINTS = 12
@@ -77,7 +65,6 @@ SATURATION = ("upload_hold_frames",)
 HLOD_CONFIG = {"configured_read_byte_cap": 8 * 1024 * 1024,
                "configured_max_jobs_in_flight": 16,
                "configured_upload_bytes_per_frame": 32 * 1024 * 1024}
-HLOD_ONLY_FAILURES = ("nonresident_drawn_nodes", "hlod_stream_failed_total", "hlod_stream_late_dropped_total")
 # #1471 pressure variant: comparison-owned policy, never read from the experiment. The
 # unconstrained T0 holds the whole tree, so its eviction/budget checks cannot fail; this
 # variant is usable only with evidence that the HLOD route was actually under pressure.
@@ -133,13 +120,6 @@ def _value(value):
             return None
         return value.get("value")
     return value
-
-
-def _chunk_hlod_inapplicable(value, route, key):
-    """Only HLOD-owned observations can be inapplicable on the chunk route."""
-    return (route == "chunk" and key in HLOD_ONLY_FAILURES and isinstance(value, dict)
-            and value.get("measured") is False and value.get("applicable") is False
-            and value.get("scope") == "chunk" and bool(value.get("reason")))
 
 
 def _queue_escape(queue):
@@ -277,9 +257,9 @@ def _checkpoint_observations(arms, problem):
                     f"{record.get('evidence_verdict')}", arm)
         for exclusion in record.get("evidence_reasons", []):
             if exclusion in ("static_sort_cache_unsupported", "static_sort_cache_state_unavailable"):
-                problem(exclusion, f"checkpoint {record.get('checkpoint')}: actual chunk sort cache state", arm)
+                problem(exclusion, f"checkpoint {record.get('checkpoint')}: actual sort cache state", arm)
 
-    for route in ("chunk", "hlod"):
+    for route in ROUTES:
         arm = _dict(arms.get(route))
         cache = _dict(arm.get("observed")).get("static_sort_cache")
         passes = _dict(arm.get("probe")).get("passes")
@@ -401,11 +381,10 @@ def _route_metrics(arm):
     for key in BACKPRESSURE:
         put("io", key, telemetry.get(key, _dict(obs.get("saturation")).get(key)))
     # #1466: the two routes count different events under this name. The value stays what each
-    # route measured; the scope says what it is, so the row is not read as chunk < hlod.
+    # route measured; the scope says what it is.
     route = telemetry.get("route")
     if out["io"]["admission_waits"]["measured"] and route in ADMISSION_WAIT_SCOPES:
         out["io"]["admission_waits"]["scope"] = ADMISSION_WAIT_SCOPES[route]
-        out["io"]["admission_waits"]["comparable_across_routes"] = False
     for key, source in (("verify_ns", "verify_nsec"), ("decode_span_ns", "decode_nsec"),
                         ("decode_remainder_ns", "decode_remainder_nsec"), ("pack_ns", "pack_nsec"),
                         ("splats", "splats_decoded"), ("pages", "pages_decoded"),
@@ -486,8 +465,7 @@ def _pressure_assessment(exp, arms, problem):
     """#1471: require evidence that the pressure variant put the HLOD route under pressure.
 
     Every requirement has its own reason code, and "not measured" is a different code from
-    "measured zero". The chunk arm is the reference: it gets the same settings, no claim of an
-    equivalent constraint, and no pressure requirement. Nothing here relaxes another check."""
+    "measured zero". Nothing here relaxes another check."""
     request = exp.get("variant")
     low, high = PRESSURE_ATLAS_BAND
     valid_request = (isinstance(request, dict) and request.get("name") == "pressure"
@@ -499,10 +477,10 @@ def _pressure_assessment(exp, arms, problem):
     if not valid_request:
         problem("pressure_variant_invalid", "pressure request is malformed or differs from the comparison policy "
                 f"({low:.0%}-{high:.0%} of the tree pages, {PRESSURE_DRAWN_BUDGET_SPLATS} drawn splats)")
-        return {"hlod": {"requirements": [{"name": "request", "satisfied": False, "observed": None}]}, "chunk": {}}
+        return {"hlod": {"requirements": [{"name": "request", "satisfied": False, "observed": None}]}}
     cap, tree_pages = request["atlas_override_mb"], request["tree_pages"]
     not_applied = []
-    for route in ("chunk", "hlod"):
+    for route in ROUTES:
         arm = _dict(arms.get(route))
         for label, settings in (("requested", _dict(arm.get("requested"))),
                                 ("process readback", _dict(_dict(arm.get("observed")).get("settings")))):
@@ -517,22 +495,17 @@ def _pressure_assessment(exp, arms, problem):
     observed = hlod.get("pressure")
     requirements = [{"name": "settings applied", "satisfied": not not_applied,
                      "observed": not_applied or f"{cap} MiB atlas cap and {PRESSURE_DRAWN_BUDGET_SPLATS} drawn budget, "
-                                                "requested and read back on both routes"}]
+                                                "requested and read back"}]
 
     def require(name, satisfied, value, code, detail):
         requirements.append({"name": name, "satisfied": bool(satisfied), "observed": copy.deepcopy(value)})
         if not satisfied:
             problem(code, detail, "hlod")
 
-    chunk = _dict(_dict(arms.get("chunk")).get("pressure"))
-    chunk_report = {"role": chunk.get("role", "unconstrained_reference"), "constraint": chunk.get("constraint", "not_applied"),
-                    "reason": chunk.get("reason", _dict(request.get("chunk_arm")).get("reason")),
-                    "evicted_chunks": copy.deepcopy(chunk.get("evicted_chunks", not_measured("chunk arm carries no pressure record"))),
-                    "settles": copy.deepcopy(chunk.get("settles", []))}
     if not isinstance(observed, dict) or observed.get("route") != "hlod":
         require("pressure record", False, None, "pressure_evidence_missing",
                 "the HLOD arm carries no pressure observations")
-        return {"hlod": {"requirements": requirements}, "chunk": chunk_report}
+        return {"hlod": {"requirements": requirements}}
     capacity = observed.get("atlas_pages_capacity")
     fraction = capacity / tree_pages if _count(capacity) else None
     if fraction is None:
@@ -581,8 +554,7 @@ def _pressure_assessment(exp, arms, problem):
                         "constraint", "atlas_pages_capacity", "pages_resident_final", "evicted_total",
                         "budget_bound_frames", "payload_reads_total", "rereads", "rereads_scope", "settles")},
                      "atlas_fraction_observed": fraction, "bound_violations": violations,
-                     "read_decode_failures": failures, "requirements": requirements},
-            "chunk": chunk_report}
+                     "read_decode_failures": failures, "requirements": requirements}}
 
 
 def compare(experiment: dict) -> dict:
@@ -616,8 +588,8 @@ def compare(experiment: dict) -> dict:
         if not _known(prepared.get(key)) or not isinstance(prepared.get(key), dict):
             problem("provenance_mismatch", f"prepared {key} is unavailable")
     if _dict(prepared.get("codec")).get("encoding") != "gsq":
-        problem("provenance_mismatch", "both prepared inputs must use GSQ")
-    for route in ("chunk", "hlod"):
+        problem("provenance_mismatch", "the prepared inputs must use GSQ")
+    for route in ROUTES:
         arm = _dict(arms.get(route))
         if not arm or arm.get("execution") != "RAN":
             problem("missing_arm", "required arm did not execute", route, not_run=True)
@@ -630,7 +602,7 @@ def compare(experiment: dict) -> dict:
         for key in ("input_file_sha256", "generator_identity", "codec", "tree_file_sha256", "tree_identity"):
             if not _known(source.get(key)) or source.get(key) != prepared.get(key):
                 problem("provenance_mismatch", f"{key} differs from the one prepared T0", route)
-        loaded = prepared.get("input_file_sha256" if route == "chunk" else "tree_file_sha256")
+        loaded = prepared.get("tree_file_sha256")
         if source.get("loaded_file_sha256") != loaded:
             problem("provenance_mismatch", "actual loaded file is not the prepared route input", route)
         observed = _dict(arm.get("observed"))
@@ -642,9 +614,6 @@ def compare(experiment: dict) -> dict:
                 problem("settings_mismatch", f"missing or different process readback: {key}", route)
         if _dict(observed.get("camera_application")).get("matches") is not True:
             problem("settings_mismatch", "actual trace camera poses do not prove application of the shared path", route)
-        other = _dict(_dict(arms.get("hlod" if route == "chunk" else "chunk")).get("observed"))
-        if _dict(other.get("settings")) and settings != other["settings"]:
-            problem("settings_mismatch", "process settings differ between routes", route)
         if type(observed.get("exit_code")) is not int or observed["exit_code"] != 0 or observed.get("final_marker") is not True:
             problem("process_failure", "nonzero process exit or missing successful final marker", route)
         trace = _dict(arm.get("trace"))
@@ -701,14 +670,10 @@ def compare(experiment: dict) -> dict:
                                 or runtime.get("resident_materialized_fallback") is not False):
             problem("resident_fallback", "paged HLOD page-store streaming was not observed", route)
         drawn = runtime.get("gpu_resident_drawn_nodes")
-        drawn_splats = runtime.get("gpu_resident_drawn_splats")
-        chunk_draw_proof = route == "chunk" and _count(drawn_splats) and drawn_splats > 0
-        if not chunk_draw_proof and (not _count(drawn) or drawn <= 0):
+        if not _count(drawn) or drawn <= 0:
             problem("no_gpu_residency", "no GPU-resident drawn data was observed", route)
         for key in FAILURES:
             value = _dict(observed.get("failures")).get(key)
-            if _chunk_hlod_inapplicable(value, route, key):
-                continue
             if not _count(value):
                 problem("missing_metric", f"required failure observation not measured: {key}", route)
             elif value != 0:
@@ -748,12 +713,6 @@ def compare(experiment: dict) -> dict:
                         problem("queue_saturation", "oversized reservation is not the sole live owner", route)
         for key in BACKPRESSURE + SATURATION:
             value = _dict(observed.get("saturation")).get(key)
-            # Upload holds are a HLOD-only test seam. Chunk has no such owner;
-            # its real service/ready-window bounds remain mandatory below.
-            if (key == "upload_hold_frames" and route == "chunk" and isinstance(value, dict)
-                    and value.get("measured") is False and value.get("applicable") is False
-                    and value.get("scope") == "chunk" and value.get("reason")):
-                continue
             if not _count(value):
                 problem("missing_metric", f"required saturation observation not measured: {key}", route)
             elif scoped_queues is not None and telemetry.get(key) != value:
@@ -802,9 +761,6 @@ def compare(experiment: dict) -> dict:
         cache = _dict(arm.get("cache"))
         if cache.get("label") != "cold" or cache.get("independently_prepared") is not True or cache.get("repeat_label") != "repeat":
             problem("cache_unproven", "independent cold preparation and repeat labels are required", route)
-    content_identity["cross_arm"] = {"status": "NOT_COMPARABLE",
-        "reason": "HLOD repartitions/reorders and re-quantizes node-relative source content; chunk pages and HLOD nodes have no exact digest correspondence",
-        "scope": "each route's decoded demand matches its own independent preparation reference"}
     # #1471: only an experiment that records a variant is assessed; the unconstrained report is unchanged.
     pressure = _pressure_assessment(exp, arms, problem) if "variant" in exp else None
     control = exp.get("control", "none")
@@ -862,8 +818,8 @@ def compare(experiment: dict) -> dict:
             "control_receipt": copy.deepcopy(receipt),
             "artifact_digests": _artifact_digests({**arms, **({"control": receipt["arm"]} if "arm" in receipt else {})}),
             "passes": {route: copy.deepcopy(_dict(_dict(arms.get(route)).get("probe")).get("passes", []))
-                       for route in ("chunk", "hlod")},
-            "forward_progress": {route: _progress_summary(arms.get(route), route) for route in ("chunk", "hlod")},
+                       for route in ROUTES},
+            "forward_progress": {route: _progress_summary(arms.get(route), route) for route in ROUTES},
             "measurement_scopes": {"decode_pack": "worker_cpu_sum except node_load_ns (elapsed sum including IO wait); not zstd wall time",
                                    "io_latency": "reader_wall_sum and read queue sum",
                                    "frame_intervals": "time-weighted nearest rank, cold and repeat reported separately",
@@ -871,11 +827,10 @@ def compare(experiment: dict) -> dict:
             "frame_time": _frame_time(arms),
             "overlap_drop_report": _overlap_drop_report(arms),
             "host_rss": _host_rss(arms),
-            "route_comparability": {"admission_waits": copy.deepcopy(ADMISSION_WAIT_COMPARABILITY)},
-            "metrics": {route: _route_metrics(arms.get(route)) for route in ("chunk", "hlod")}}
+            "metrics": {route: _route_metrics(arms.get(route)) for route in ROUTES}}
 
 
-FRAME_TIME_ARMS = ("chunk", "hlod")
+FRAME_TIME_ARMS = ROUTES
 FRAME_TIME_ROWS = (("moving", "moving_frame_breakdown"),
                    ("moving + checkpoint settle/hold", "measured_frame_breakdown"))
 FRAME_TIME_SCOPE = ("wall = interval between trace rows, the probe's own work included (unchanged metric); "
@@ -893,7 +848,7 @@ def _overlap_drop_report(arms):
     Report-only: the verdict keeps reading `drop_events` (correctness), which counts drops in the
     settle window and at the settled pose alike. An absent block is not measured, never zero."""
     out = {}
-    for route in ("chunk", "hlod"):
+    for route in ROUTES:
         arm = _dict(arms.get(route))
         optional = _dict(arm.get("optional_measurements"))
         whole = _dict(_dict(arm.get("probe")).get("overlap_drops_whole_run"))
@@ -932,7 +887,7 @@ def _overlap_drop_lines(report):
              "records in the sampled frames (a lower bound; each lost record once). " + ps.CHECKPOINT_DROP_SPLIT_SCOPE, "",
              "| arm, pass | whole run | checkpoint settle window | checkpoint settled pose |", "| --- | --- | --- | --- |"]
     report = _dict(report)
-    for route in ("chunk", "hlod"):
+    for route in ROUTES:
         entry = _dict(report.get(route))
         whole, split = window(entry.get("whole_run")), _dict(entry.get("checkpoint_drop_split"))
         passes = split.get("passes") if split.get("status") == ps.OK else None
@@ -950,7 +905,7 @@ def _overlap_drop_lines(report):
               "record allocation | attempted minus allocation |",
               "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     summary = []
-    for route in ("chunk", "hlod"):
+    for route in ROUTES:
         frames = _dict(_dict(report.get(route)).get("drop_frames"))
         if frames.get("status") != ps.OK:
             lines.append(f"| {route} | " + " | ".join(
@@ -984,7 +939,7 @@ def _overlap_drop_lines(report):
 def _host_rss(arms):
     """#1466: each arm's RSS peak, where it sits and the timeline. Report-only; absent stays not measured."""
     out = {}
-    for route in ("chunk", "hlod"):
+    for route in ROUTES:
         optional = _dict(_dict(arms.get(route)).get("optional_measurements"))
         timeline = optional.get("os_rss_timeline")
         out[route] = {
@@ -1008,7 +963,7 @@ def _host_rss_lines(host_rss):
              "The peak is the OS high-water mark of the probe process. Its window is the pair of 0.2 s samples "
              "between which that mark reached its final value, mapped onto the trace through one wall-clock "
              "reading per process. Timeline points are the largest polled RSS per bucket. Report-only, no threshold.", ""]
-    for route in ("chunk", "hlod"):
+    for route in ROUTES:
         record = _dict(_dict(host_rss).get(route))
         peak, location, timeline = (_dict(record.get(key)) for key in ("peak_bytes", "peak_location", "timeline"))
         lines.append(f"- {route}: peak " + (gib(peak.get("value")) + f" ({peak.get('value')} B)" if peak.get("measured") is True
@@ -1039,19 +994,10 @@ def _host_rss_lines(host_rss):
     return lines
 
 
-def _admission_wait_lines(comparability):
-    record = _dict(_dict(comparability).get("admission_waits"))
-    if not record:
-        return []
-    return ["", "## Admission waits across routes (#1466)", "",
-            f"`io / admission_waits` is {str(record.get('status', 'not measured')).replace('_', ' ')} between chunk and "
-            f"hlod: {record.get('reason', 'no reason recorded')}", ""]
-
-
 def _frame_time(arms):
     """#1445: each arm's wall-clock and game-relevant frame time, side by side. Report-only:
     nothing here feeds the verdict, and an absent block stays absent (rendered as not measured)."""
-    return {route: ps.frame_time_passes(_dict(arms.get(route)).get("probe")) for route in ("chunk", "hlod")}
+    return {route: ps.frame_time_passes(_dict(arms.get(route)).get("probe")) for route in ROUTES}
 
 
 def _frame_time_lines(frame_time):
@@ -1133,7 +1079,7 @@ def _frame_time_lines(frame_time):
 def _hlod_pressure_report(arms):
     """#1483 diagnostics are copied after acceptance is decided; never call problem()."""
     report = {}
-    for route in ("chunk", "hlod"):
+    for route in ROUTES:
         probe = _dict(_dict(arms.get(route)).get("probe"))
         observation = probe.get("hlod_pressure")
         checkpoints = [checkpoint for measured_pass in probe.get("passes", []) if isinstance(measured_pass, dict)
@@ -1156,7 +1102,7 @@ def _hlod_pressure_lines(report):
     def clean(value):
         return "not measured" if value is None else str(value).replace("|", "/").replace("\n", " ")
 
-    for route in ("chunk", "hlod"):
+    for route in ROUTES:
         rows = _dict(report.get(route)).get("checkpoints")
         rows = rows if isinstance(rows, list) else []
         if not rows:
@@ -1207,7 +1153,7 @@ def _pressure_lines(report):
             return "not measured"
         return (json.dumps(value, sort_keys=True) if isinstance(value, (dict, list)) else str(value)).replace("|", "/")
 
-    hlod, chunk = _dict(pressure.get("hlod")), _dict(pressure.get("chunk"))
+    hlod = _dict(pressure.get("hlod"))
     fraction = hlod.get("atlas_fraction_observed")
     lines = ["", "## Pressure variant (#1471)", "",
              f"Requested: `{request.get('atlas_setting')}` = {clean(request.get('atlas_override_mb'))} MiB "
@@ -1215,11 +1161,8 @@ def _pressure_lines(report):
              f"drawn budget of {clean(request.get('drawn_budget_splats'))} splats, for every arm. "
              "A request is not evidence: each row below is a process observation, and a missing or zero one "
              "makes the run UNUSABLE with its own reason.", "",
-             f"Chunk arm: {str(chunk.get('role', 'unconstrained_reference')).replace('_', ' ')}, constraint "
-             f"{str(chunk.get('constraint', 'not_applied')).replace('_', ' ')}. {clean(chunk.get('reason'))} "
-             f"Chunk evictions observed: {clean(chunk.get('evicted_chunks'))}.", "",
              "| HLOD pressure evidence | observed | required | satisfied |", "| --- | --- | --- | --- |"]
-    needs = {"settings applied": "requested and read back on both routes", "atlas cap": "native capacity within 20-25 % of the tree pages", "evictions": "> 0",
+    needs = {"settings applied": "requested and read back", "atlas cap": "native capacity within 20-25 % of the tree pages", "evictions": "> 0",
              "budget-bound frames": "> 0", "teleport settle": "every teleport settles, at least one with streaming work",
              "bound violations measured": "measured (nonzero fails as queue_saturation)",
              "read/decode failures measured": "measured (nonzero fails as payload_failure)"}
@@ -1233,7 +1176,7 @@ def _pressure_lines(report):
               f"re-reads {clean(hlod.get('rereads'))} ({clean(hlod.get('rereads_scope'))}).", "",
               "| arm | settle window | settled | frames | settle ms | streaming work in the window | drawn splats / nodes |",
               "| --- | --- | --- | --- | --- | --- | --- |"]
-    for route, entry in (("chunk", chunk), ("hlod", hlod)):
+    for route, entry in (("hlod", hlod),):
         rows = entry.get("settles") if isinstance(entry.get("settles"), list) else []
         if not rows:
             lines.append(f"| {route} | " + " | ".join(["not measured: no settle receipts"] * 6) + " |")
@@ -1273,7 +1216,7 @@ def render_markdown(report: dict) -> str:
                   f"{record.get('pose_first_frame')} / {record.get('rendered_splat_count_source_frame')} / "
                   f"{record.get('render_frame_counter')}", f"{cache.get('enabled')} / {cache.get('applicable')}")
         lines.append("| " + " | ".join(str(value).replace("|", "/").replace("\n", " ") for value in values) + " |")
-    lines += ["", "| Area / metric | chunk | hlod |", "| --- | --- | --- |"]
+    lines += ["", "| Area / metric | hlod |", "| --- | --- |"]
 
     def cell(rec):
         rec = _dict(rec)
@@ -1286,8 +1229,8 @@ def render_markdown(report: dict) -> str:
 
     for area, keys in METRICS.items():
         for key in keys:
-            columns = [cell(_dict(_dict(_dict(report.get("metrics")).get(route)).get(area)).get(key)) for route in ("chunk", "hlod")]
-            lines.append(f"| {area} / {key} | {columns[0]} | {columns[1]} |")
+            value = cell(_dict(_dict(_dict(report.get("metrics")).get("hlod")).get(area)).get(key))
+            lines.append(f"| {area} / {key} | {value} |")
     for route, passes in _dict(report.get("passes")).items():
         for index, record in enumerate(passes):
             intervals = _dict(_dict(record).get("moving_frame_interval"))
@@ -1298,7 +1241,6 @@ def render_markdown(report: dict) -> str:
     if "pressure" in report:
         lines += _pressure_lines(report)
     lines += _hlod_pressure_lines(report.get("hlod_pressure_report"))
-    lines += _admission_wait_lines(report.get("route_comparability"))
     lines += _host_rss_lines(report.get("host_rss"))
     lines += _frame_time_lines(report.get("frame_time"))
     lines += _overlap_drop_lines(report.get("overlap_drop_report"))
@@ -1363,7 +1305,7 @@ def _require_report(path, run_id, control, variant="unconstrained"):
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         print(f"UNUSABLE: {exc}", file=sys.stderr)
         return EXIT_CODES["UNUSABLE"]
-    print(f"VALID: current report-only paired T0 evidence; control {report.get('control_verdict', 'NOT_REQUESTED')}")
+    print(f"VALID: current report-only T0 evidence; control {report.get('control_verdict', 'NOT_REQUESTED')}")
     return 0
 
 

@@ -1,6 +1,6 @@
 # Large Worlds (HLOD)
 
-_Last verified: 2026-12-24, against `6c8c0205ea2` with the paged import default (importer version 8)._
+_Last verified: 2026-12-25, against `ea93c1ebf1e` plus the change that makes the importer version 9._
 
 !!! info "Scope"
     For users who want to render splat worlds that are too large to draw in full every frame,
@@ -75,28 +75,38 @@ is the opt-out.
 Put the `.gsplatworld` into the project. The importer builds the HLOD tree and writes a paged package, so the world takes
 the HLOD route, alone and next to splat objects. Nothing has to be set.
 
-**Existing projects.** The importer version went from 7 to 8, so the editor imports every `.gsplatworld` again when it
-opens the project. Plan for the times and the disk space below. Earlier versions stored **Hlod > Output Format =
-Streamable Copy** in every `.import` file, whether somebody had chosen it or not. That stored value is ignored, and the
-importer prints one warning per world. Commit the changed `.import` files, and export the game again: a game exported
-before still holds the old files. Then look at worlds whose node is moved, turned or scaled: an upgraded world follows its
+**Existing projects.** The importer version is 9, so the editor imports every `.gsplatworld` again when it opens a project of an
+earlier version. Plan for the times and the disk space below. What changes:
+
+- From version 8: distant parts of a world are brighter than before, because merged levels keep more of the light of their splats.
+  A source that already has an HLOD tree, or is a package itself, keeps its levels: build it again where it comes from.
+  Large GSQ worlds, GSQ worlds with metadata of their own and those with marked islands move from the old format to the package.
+- From version 7: every world moves to the package, and the rest of this section applies.
+
+Versions up to 7 stored **Hlod > Output Format = Streamable Copy** in every `.import` file, whether somebody had
+chosen it or not. That stored value is ignored, and the importer prints one warning per world. Commit the
+changed `.import` files, and export the game again: a game exported before still holds the old files. Then look at worlds whose node is moved, turned or scaled: an upgraded world follows its
 node, and version 7 drew it at the positions in the file, whatever the transform of the node was.
 
 **Sources that cannot become a package.** With **Hlod > World Format** at its default, **Automatic**, the importer writes such
 a world in the old format, as version 7 did. A warning names the file, the reason and what to do, and the import metadata
-keeps the reason in `paged_v4_refusal`. The same happens when a build runs out of memory or time; importing again may then
-give the package. Set to **Paged V4 Package**, the same import fails with an error.
+keeps the reason in `paged_v4_refusal`. The same happens when a build runs out of memory, time or disk space; importing again may then
+give the package. Set to **Paged V4 Package**, the same import fails with an error. Besides the cases in the table below, these
+sources cannot become a package:
+
+- worlds with too many different regions in one place (`hlod_region_encoding_merge_target_exceeded`): a tree node needs at least
+  four splats for each region, and for each colour encoding in it;
+- worlds with a splat extremely far away, for example at 1e30.
 
 **The old format.** In the Import dock, **Hlod > World Format** set to **Streamable Copy (old chunk route)** writes what
-version 7 wrote. Use it only for a world that shows no splat objects, or in one of the two cases above.
+version 7 wrote. Use it only for a world that shows no splat objects, or for a source that cannot become a package.
 
 | Source | How it is built |
 | --- | --- |
 | Format version 3 without a tree, uncompressed or GSQ (large GSQ worlds: see **Values** below) | Out of core, with bounded memory at any size. An uncompressed payload of up to 96 MiB (349,000 splats of SH degree 3) is built in memory, which is faster and writes the same bytes. |
-| Uncompressed version 3 with world metadata other than `regions`, `islands` and `gs_ply_semantics` | In memory, because the out-of-core builder would drop those keys. |
+| With metadata of your own | As without it. The package keeps every key, except `gs_generator`, the digests of a generated file. As JSON it may have up to 16 MiB, not counting island ids of a PLY file. With them, a source may have up to 128 MiB. |
 | With an HLOD tree, compressed, or version 1 or 2 | In memory. If the source is too large for that (see **Size limit in memory** below), the importer first writes it again as a plain version 3 file and builds that out of core. The old tree is not kept then. |
-| GSQ with such other metadata keys | Not possible: `paged_v4_metadata_not_carried` and the keys. |
-| With splats that PLY side data marks as islands | The package has these splats like all others, but not the marks: they stay in the source file, and a warning says so (`paged_v4_island_splats` in the import metadata). `GaussianSplatHlodAutoTree.build()` with `island_output_dir` cuts the islands out of the source into files of their own. It takes only format version 3, uncompressed or GSQ, without an HLOD tree and with finite values only: export the world in that form first if it is not. A source that is built out of core is first written again without the marks (see **Writing a source again** below). Not possible for a GSQ source that is too large to be stored exactly: `paged_v4_islands_unsupported`. |
+| With splats that PLY side data marks as islands | The package has these splats like all others, but not the marks: they stay in the source file, and a warning says so (`paged_v4_island_splats` in the import metadata). `GaussianSplatHlodAutoTree.build()` with `island_output_dir` cuts the islands out of the source into files of their own. It takes only format version 3, uncompressed or GSQ, without an HLOD tree and with finite values only: export the world in that form first if it is not. |
 | With splats that are not finite numbers | Those splats are left out, with a warning that has their number and the first indices. More than one in 1000 (and more than 16), or more than 1024 in a row, mean that the file is damaged: not possible then. A splat of which only the normal, area or a brush value is not finite stays, with zero there. |
 | With an HLOD tree that has instances | Not possible. |
 | Without splats | Copied unchanged; there is nothing to draw. |
@@ -122,24 +132,33 @@ world.set_meta("_skip_save_", true)
 - **Values.** An uncompressed source keeps opacity, colour, spherical harmonics, region and wind of every splat exactly. A
   position may move by one rounding step, about a ten-millionth of the size of the splat's tree cell.
   A GSQ source of up to about 2.8 million splats of SH degree 3 is stored exactly as well, because its package stays under
-  1 GiB. So is one of any size that was written with finer parameters than the GSQ default.
-- **Large GSQ sources stay in the old format** with **Automatic**, bit for bit, and the importer says so. An exact package is
-  5 to 8 times as large as a GSQ one, and packing GSQ again would make the world worse. With **Paged V4 Package** the importer
-  does pack it again, and warns: every value is rounded a second time, except region and wind. How much the colour of one
-  splat changes, of 255, seen from its worst direction (SH degree 3, GSQ with default parameters):
+  1 GiB. So is one of any size whose splats differ in area, alpha, brush values, palette or colour encoding, because a GSQ package
+  cannot store that.
+- **Larger GSQ sources are packed as GSQ again**, because an exact package is 5 to 8 times as large. Every value is rounded a second
+  time, except region and wind. With the bits that GSQ uses by default for spherical harmonics (6, 5 and 5), the second rounding is
+  about as large as the first. How much the colour of one splat changes, of 255, seen from its worst direction (SH degree 3):
 
-    | Data | Splats | First rounding, to GSQ: median, p99 | Second rounding, in the package: median, p99, maximum |
-    | --- | --- | --- | --- |
-    | Real capture 1 | 1,200,000 | 6.6, 11.4 | 4.1, 11.2, 21.8 |
-    | Real capture 2 | 1,000,000 | 8.6, 15.0 | 6.4, 14.9, 27.8 |
-    | Real capture 3 | 2,000,000 | 5.7, 10.0 | 3.9, 9.8, 18.6 |
-    | Real capture 4 | 300,000 | 8.0, 12.1 | 5.4, 11.3, 16.7 |
+    | Data | Splats | First rounding, to GSQ: median, p99 | Second rounding, 8 bits (the importer): median, p99, maximum | Second rounding, 6, 5 and 5 bits: median, p99, maximum |
+    | --- | --- | --- | --- | --- |
+    | Real capture 1 | 1,200,000 | 6.6, 11.4 | 0.8, 1.4, 3.4 | 3.8, 10.3, 17.9 |
+    | Real capture 2 | 1,000,000 | 8.6, 15.0 | 1.0, 2.0, 3.2 | 5.5, 14.1, 25.5 |
+    | Real capture 3 | 2,000,000 | 5.7, 10.0 | 0.7, 1.3, 2.6 | 3.6, 8.9, 18.6 |
+    | Real capture 4 | 300,000 | 8.0, 12.1 | 1.0, 1.6, 2.5 | 5.2, 11.2, 16.7 |
 
-    These are single splats. The finished picture, where many splats overlap, was not measured. A package that is on the HLOD
-    route and keeps every value comes from `GaussianSplatHlodAutoTree.build()` with the option `codec = "none"`.
+    The importer therefore uses 8 bits for the package. It is 11 to 13 percent larger than with 6, 5 and 5 bits.
 
-  `paged_v4_codec` in the import metadata is `gsq` or `none`, and `paged_v4_codec_reason` says why.
-- **Failed imports.** A full disk or a file that another program holds open makes the import fail. The error output has the
+    These are single splats. The finished picture, where many splats overlap, was not measured. A package that keeps every value
+    comes from `GaussianSplatHlodAutoTree.build()` with the option `codec = "none"`.
+
+  `paged_v4_codec` in the import metadata is `gsq` or `none`, `paged_v4_codec_reason` says why, and `paged_v4_codec_params` has the
+  parameters that differ from the default ones.
+- **When a world cannot be imported again.** With **Automatic**, a package from the previous import stays, if it was made from the
+  same source, and an error says why there is no new one (`kept_previous_import` in the import metadata). Without such a package
+  the importer writes the old format and warns, also on a full disk, because that needs much less space. If that does not work
+  either, or a program holds the file open, a previous import in the old format stays in the same way. Remove the cause and press
+  **Reimport** as below.
+- **Failed imports.** Without a previous import of the same source, a file that another program holds open, for example, makes the
+  import fail. The error output has the
   cause and what to do. Until an import succeeds, **the world does not load**, also if it was imported before: Godot treats a
   failed import as invalid, and does not repeat it by itself. Remove the cause, select the file in the FileSystem dock, open
   the Import dock and press **Reimport**. If the drive is too small for the temporary files, **Streamable Copy** needs much
@@ -149,13 +168,14 @@ world.set_meta("_skip_save_", true)
   and output that follow from the splat count. The free disk space is what really limits an import;
   the build stops while 64 MiB are still free. An import that runs into a limit names it; build
   such a world with `GaussianSplatHlodAutoTree.build()` and your own limits.
+  Metadata with island ids raises the first limit by 128 times its size. That is only an allowance: with 128 MiB of them, 67 million
+  ids, the import of a small world needed 4 GiB of memory at its peak.
 - **Duration.** The editor offers no way to cancel an import and shows no progress inside one file.
   Several worlds in one batch are built one after another, out of core as well as in memory above 96 MiB of splats.
 - **Size limit in memory.** A source that is built in memory for another reason than its size needs its HLOD snapshot to fit the
   route's CPU limit of 1 GiB. On a dev build, a synthetic world without higher-order SH imported at
   750,000 splats and was refused at 1,000,000 (`hlod_cpu_admission_limit`). Spherical harmonics
-  lower the limit. Over it the importer writes the source again as described above. Uncompressed worlds with other metadata
-  keys are the exception, because the out-of-core builder would drop the keys: remove them, or keep the old format.
+  lower the limit. Over it the importer writes the source again as described above.
 - **Writing a source again** needs disk space next to the package for a second copy of the splats (288 bytes per splat with SH
   degree 3), and for a third one while the builder sorts a source without a tree. The importer checks that first. Without the
   space it keeps the old format, and says how much is missing. The copies are temporary, and the source file is never changed.
@@ -272,7 +292,8 @@ be copied next to the game.
 **Preflight.** The export checks every world file it packs. It reports an error for a world in the old format, a streamed
 world without a tree, a world with no valid import, and a paged package that the preset would encrypt, each with what to
 do: usually reimport and export again. Godot offers no way to stop the export at this point, so the files are written
-anyway; the export dialog shows the export as failed, and a command line export prints the errors but still exits with 0.
+anyway; the export dialog shows the export as failed, and a command line export prints the errors and ends with exit code 1.
+To export without such a world, name it in the preset's exclude filter.
 Worlds saved inside a scene file are not checked.
 
 Use a plain PCK. It is the supported mode for the first game slice; PCK encryption with the package excluded also works (second row below).

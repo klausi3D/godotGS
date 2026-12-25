@@ -529,6 +529,32 @@
       "exclusions": "settle, hold, teleport and load rows (M1h-settle judges those)",
       "percentile_method": "none (share of frames)",
       "note": "Replaces G16 on the HLOD arm. A coarser node stands in while a finer one loads, so a missing chunk has no counterpart. WEAKER in one point: G16 also needs half of the full-detail splats drawn, which a level-of-detail route does not aim at. Measured: 0 of 36,523 frames for both shares; 51.6 % of them still waited for a finer node, which is reported only."
+    },
+    "G17h-first-visible": {
+      "class": "correctness",
+      "mode": "report_only",
+      "arm": "hlod",
+      "op": "<=",
+      "tiers": {"A": 3500.0},
+      "unit": "ms",
+      "source_field": "probe/summary.json worlds.<gate_world>.flythrough.first_visible_ms",
+      "window": "from the driver's start, right before it loads the world, to the first frame that drew nodes of it",
+      "exclusions": "none",
+      "percentile_method": "none (one value per run)",
+      "note": "The corridor lane's first_visible_ms at the same limit; that lane drove the chunk route. Measured: 1,735 ms (run 51779591857), 865 to 1,659 ms in its control flights."
+    },
+    "G18h-no-progress": {
+      "class": "correctness",
+      "mode": "report_only",
+      "arm": "hlod",
+      "op": "<=",
+      "tiers": {"A": 6},
+      "unit": "frames",
+      "source_field": "probe/summary.json worlds.<gate_world>.flythrough.passes[].no_progress_frames",
+      "window": "measured rows of each repetition; the worst repetition counts",
+      "exclusions": "the load interval",
+      "percentile_method": "none (count)",
+      "note": "The corridor lane's no_progress_frames at the same limit: frames in which nodes were wanted, nothing was in flight and nothing could be placed for over 0.5 s. Measured: 0 (run 51779591857 and its control flights)."
     }
   }
 }

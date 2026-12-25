@@ -114,7 +114,7 @@ TEST_CASE("[GaussianSplatting][WorldIO] released plain v1 and HLOD v2 producer f
 #ifdef TOOLS_ENABLED
 			Ref<ResourceImporterGSplatWorld> importer;
 			importer.instantiate();
-			CHECK_EQ(importer->get_format_version(), 8); // 8: the default output is a paged V4 package (N1).
+			CHECK_EQ(importer->get_format_version(), 9); // 9: new merge rule (#1741).
 			const String destination = fixture_path("authentic_legacy_import", "");
 			HashMap<StringName, Variant> options;
 			options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output

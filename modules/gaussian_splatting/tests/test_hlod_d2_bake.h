@@ -219,8 +219,9 @@ inline std::vector<uint8_t> subtree_bytes(const BakeResult &p_result, uint32_t p
 }
 
 inline void check_rule_one(const BakeResult &p_result) {
-	CHECK(kBakeRuleVersion == 1u);
-	CHECK(p_result.tree.bake_rule_version == 1u);
+	// The merge-only rule family (#1741: the energy merge and the count parent rule carry number 5; 1 was the previous one).
+	CHECK(kBakeRuleVersion == 5u);
+	CHECK(p_result.tree.bake_rule_version == kBakeRuleVersion);
 	uint32_t interiors = 0;
 	for (const auto &n : p_result.tree.nodes) {
 		CHECK(n.error_chosen == 0.0f);
@@ -535,7 +536,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] MERGE_ONLY offline admission p
 }
 
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] MERGE_ONLY offline parameters are frozen") {
-	// Fails if any non-default leaf/merge parameter is admitted under the frozen rule-1 job contract.
+	// Fails if any non-default leaf/merge parameter is admitted under the frozen merge-only job contract.
 	const Input input = synthetic(32768u);
 	CancelFile cancel;
 	D2_NEED(!FileAccess::exists(cancel.path));
@@ -581,13 +582,16 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] offline interiors use SAT rath
 	const Gaussian &merged = result.tree.interior_gaussians[root.payload_first - result.tree.leaf_splat_count];
 	CHECK(merged.opacity == doctest::Approx(0.99f));
 	CHECK(merged.opacity != identical.opacity);
-	// Coincident identical covariances: SAT multiplies the two largest axes by
-	// 1.25; the huge alpha mass saturates at 0.99. Compare covariance, since the
-	// eigensolver may permute axes/quaternion representations without changing it.
+	// Coincident identical covariances: alpha saturates at 0.99 and the two largest axes widen until the merged splat
+	// carries the pairwise coverage estimate (#1741), which for n coincident splats tends to 2 C n / (n - 1): k =
+	// sqrt(2 n / ((n - 1) 0.99)), about 1.4213 (before: the old 1.25 limit). Compare covariance, since the eigensolver
+	// may permute axes/quaternion representations without changing it.
+	const double n = double(kMaxNodeSplats + 1u);
+	const double k = std::sqrt(2.0 * n / ((n - 1.0) * 0.99));
 	double covariance[6];
 	splat_covariance(merged, covariance);
-	CHECK(covariance[0] == doctest::Approx(std::pow(0.03125 * 1.25, 2)));
-	CHECK(covariance[3] == doctest::Approx(std::pow(0.015625 * 1.25, 2)));
+	CHECK(covariance[0] == doctest::Approx(std::pow(0.03125 * k, 2)));
+	CHECK(covariance[3] == doctest::Approx(std::pow(0.015625 * k, 2)));
 	CHECK(covariance[5] == doctest::Approx(std::pow(0.0078125, 2)));
 }
 

@@ -213,8 +213,8 @@ def ensure_format(root: Path, create: bool) -> None:
     if not marker.is_file():
         if not create:
             raise CacheError(
-                f"NOT_RUN: cache absent -- {marker} does not exist; dispatch this workflow "
-                "with prime_world_cache=true",
+                f"NOT_RUN: cache absent -- {marker} does not exist; prime the world "
+                "cache first (prime_world_cache)",
                 EXIT_NOT_RUN,
                 "cache_absent",
             )

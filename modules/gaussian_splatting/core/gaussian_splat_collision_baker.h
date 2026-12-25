@@ -4,6 +4,8 @@
 #include "core/io/resource.h"
 #include "core/object/ref_counted.h"
 #include "gaussian_splat_asset.h"
+#include "gaussian_splat_collision_world.h"
+#include "gaussian_splat_world.h"
 #include "scene/resources/3d/shape_3d.h"
 
 // Input of GaussianSplatCollisionBaker. A Resource, so a project can save one and reuse it.
@@ -34,7 +36,8 @@ public:
 	real_t get_max_simplify_error() const { return max_simplify_error; }
 };
 
-// Output of GaussianSplatCollisionBaker. The shape is null exactly when the error is not OK.
+// Output of GaussianSplatCollisionBaker. An object bake fills `shape`, a world bake `collision_world`; both are null when the
+// error is not OK.
 class GaussianSplatCollisionResult : public RefCounted {
 	GDCLASS(GaussianSplatCollisionResult, RefCounted);
 	friend class GaussianSplatCollisionBaker;
@@ -42,6 +45,7 @@ class GaussianSplatCollisionResult : public RefCounted {
 	Error error = ERR_UNCONFIGURED;
 	String error_message;
 	Ref<Shape3D> shape;
+	Ref<GaussianSplatCollisionWorld> collision_world;
 
 protected:
 	static void _bind_methods();
@@ -50,6 +54,7 @@ public:
 	Error get_error() const { return error; }
 	String get_error_message() const { return error_message; }
 	Ref<Shape3D> get_shape() const { return shape; }
+	Ref<GaussianSplatCollisionWorld> get_collision_world() const { return collision_world; }
 };
 
 // Turns the splats of an asset into a physics shape, in the asset's own space. CPU only, no RenderingDevice.
@@ -69,10 +74,19 @@ public:
 	static constexpr int MAX_CONVEX_POINTS = 128;
 #ifdef TESTS_ENABLED
 	static uint64_t test_max_surface_faces; // Replaces gs_collision::MAX_SURFACE_FACES when it is not 0.
+	// Another program holds a file: moving one of this name works `free` times, then fails `locked` times, for ever if negative.
+	struct TestLock {
+		int free = 0;
+		int locked = 0;
+	};
+	static HashMap<String, TestLock> test_locks;
 #endif
 
 	static Ref<GaussianSplatCollisionResult> bake_asset(const Ref<GaussianSplatAsset> &p_asset,
 			const Ref<GaussianSplatCollisionSettings> &p_settings, Kind p_kind);
+	// Writes one file per tile and a GaussianSplatCollisionWorld into p_directory. In gaussian_splat_collision_world.cpp.
+	static Ref<GaussianSplatCollisionResult> bake_world(const Ref<GaussianSplatWorld> &p_world, const String &p_directory,
+			const Ref<GaussianSplatCollisionSettings> &p_settings, const Callable &p_progress = Callable());
 };
 
 VARIANT_ENUM_CAST(GaussianSplatCollisionBaker::Kind);

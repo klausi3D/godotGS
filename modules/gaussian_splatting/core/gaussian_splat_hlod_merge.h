@@ -62,7 +62,8 @@ template <typename T>
 // scales with the world. So these are not "small constant" allocations: each one goes through
 // fallible_resize() and a failure surfaces as ERR_OUT_OF_MEMORY. Excluded: merge_cell_sat()'s
 // SH accumulator, which allocates only above 16 SH coefficients (SH degree > 3) and then
-// sh_high_order_count x 24 B per cell.
+// sh_high_order_count x 24 B per cell; and members_coverage()'s projected copy of a cell's members above 64 members,
+// 80 B per member (at most 131,072 members = 10 MiB per cell, freed before the next cell), plain LocalVector::resize.
 
 // A borrowed list of splats and their high-order SH (`count * sh_high_order_count` vectors,
 // splat-major; may be null when sh_high_order_count is 0).
@@ -104,6 +105,11 @@ bool importance_order(const SplatSpan &p_span, LocalVector<uint32_t> &r_order);
 // Packed symmetric covariance (xx, xy, xz, yy, yz, zz) of a splat, Sigma = R diag(s^2) R^T.
 void splat_covariance(const Gaussian &p_g, double r_cov[6]);
 
+// #1741: the members' coverage seen in the plane of the unit vectors p_u and p_v, the E of the energy merge (see
+// gaussian_splat_hlod_merge.cpp; exact up to 512 members, a hash-order sample above). Exposed for tests.
+double members_coverage(const SplatSpan &p_rep, const uint32_t *p_members, uint32_t p_member_count, const double p_u[3],
+		const double p_v[3]);
+
 // Moments of one merged cell, before and after the `sat` inflation (test hook).
 struct CellMergeMoments {
 	double weight_sum = 0.0; // sum of w_i = alpha_i sigma_a,i sigma_b,i (+1e-20 each)
@@ -112,17 +118,21 @@ struct CellMergeMoments {
 	double covariance[6] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
 	double alpha_mass = 0.0; // M = sum alpha_i 2 pi sigma_a,i sigma_b,i
 	double capacity = 0.0; // C = 2 pi sigma_a sigma_b of the merged covariance, after inflation
-	double inflation = 1.0; // k in [1, kSatMaxInflation], applied to the two largest axes
+	double inflation = 1.0; // k in [1, kEnergyMaxInflation] (1.10 / 1.0 for the layer merges), on the two largest axes
 	double alpha = 0.0;
 };
 
 static constexpr double kSatMaxInflation = 1.25;
 static constexpr double kMaxMergedAlpha = 0.99;
+// #1741: inflation limit of the energy-preserving merge; the members' coverage needs up to about 1.47 for a dense,
+// opaque cell at alpha 0.99, so no cell has to be split.
+static constexpr double kEnergyMaxInflation = 1.5;
 
 // `sat` merge of p_members (indices into p_rep) into one splat (ADR §6.3):
 // weights w = alpha x sigma_a x sigma_b; mean and covariance by weighted moment matching (H3DGS);
 // SH (DC, first order, high order) as weighted means; M = sum alpha 2 pi sigma_a sigma_b;
-// the two largest axes inflate by k = clamp(sqrt(M / C), 1, 1.25); alpha = min(1 - exp(-M / C), 0.99).
+// E = the members' coverage seen along the merged normal (pairwise-overlap estimate, #1741); the two largest axes
+// inflate by the smallest k <= kEnergyMaxInflation with alpha = E / (C k^2) <= 0.99.
 // A single member is copied unchanged (identity, ADR §6.3 / §11 decision 8d).
 // Non-geometric fields (normal, painterly data, render_meta) come from the heaviest member (the
 // first one on ties). p_out_sh receives p_rep.sh_high_order_count vectors.

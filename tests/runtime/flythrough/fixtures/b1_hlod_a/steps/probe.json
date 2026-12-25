@@ -4,31 +4,31 @@
       "arm": "hlod",
       "encoding": "v4_gsq_auto",
       "gen_sha": "ebc556e1381bd504054133f7892d6ea45f4c6b520f412ddd337929c9b9bc2d8a",
-      "id": "51450846529:1",
+      "id": "51779591857:1",
       "input_file_sha256": "dd01936269780b8887de2c921a91a6ac2deb7ba07cd84c40cbd3d2cd5065de76",
       "source_fingerprint": "0a2adad0ea4da6079e27793e053233e379117c62ed64cfd35915d74dce5e9fd6",
-      "tree_sha": "3be0163eb2a6f7d421f77e4f22ff9fbc01522b028c967647228015e89f0cee61",
-      "tree_source_fingerprint": "334f0ee6a210f345f0c594de38a8070a0aa2523e1532bb5a4c104eae1e27a0dc"
+      "tree_sha": "a94d9d46b044cb14a07c56ed0e5e80ded94497e10765e0a7ec260d9fd89bb06d",
+      "tree_source_fingerprint": "18e4b42f86ee05fe8c4654e28cdac3192f54e43dcd690706773b5e2fdc79f2ac"
     },
     "arm": "hlod",
     "cache": {
       "cold_proven": false,
-      "cold_read_bytes": 2900017152,
+      "cold_read_bytes": 2845257728,
       "host_cache": "present",
-      "process_read_bytes_incl_end_digest": 9885712384,
+      "process_read_bytes_incl_end_digest": 9944064000,
       "process_read_bytes_note": "Whole probe process tree, including cold/repeat passes and probe_world.gd's end-of-run loaded-file SHA256; not streaming-only reads. cold_read_bytes is recorded separately.",
       "read_source": "first-pass /proc/self/io read_bytes of A",
       "residency": {
         "cold": true,
         "max_fraction": 0.01,
-        "pages": 2410067,
+        "pages": 2426957,
         "per_file": {
-          "/opt/actions-runner/godotgs-world-cache/A-v4_gsq_auto/ebc556e1381b-3be0163eb2a6/world.gsplatworld": {
-            "pages": 2409064,
+          "/opt/actions-runner/godotgs-world-cache/A-v4_gsq_auto/ebc556e1381b-a94d9d46b044/world.gsplatworld": {
+            "pages": 2425840,
             "resident_pages": 0
           },
-          "/opt/actions-runner/godotgs-world-cache/A-v4_gsq_auto/ebc556e1381b-3be0163eb2a6/world.manifest.json": {
-            "pages": 1003,
+          "/opt/actions-runner/godotgs-world-cache/A-v4_gsq_auto/ebc556e1381b-a94d9d46b044/world.manifest.json": {
+            "pages": 1117,
             "resident_pages": 0
           }
         },
