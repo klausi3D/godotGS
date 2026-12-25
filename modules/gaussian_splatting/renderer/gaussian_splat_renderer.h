@@ -547,6 +547,7 @@ public:
         Projection projection;
         Projection render_projection;
         Size2i viewport_size;
+        Size2i grid_size; // TileRenderParams::grid_size.
         RD::DataFormat viewport_format = RD::DATA_FORMAT_MAX;
         uint32_t sorted_splat_count = 0;
         uint64_t content_generation = 0;
@@ -876,6 +877,7 @@ public:
         Dictionary result;
         Array absent_nodes;
         Transform3D pose;
+        Size2i texture_size; // Of the texture that is read back; the picture is its first `width` x `height` pixels.
         static void readback(const Vector<uint8_t> &p_bytes, const Ref<GameImageObservation> &p_box);
         static void sh_readback(const Vector<uint8_t> &p_bytes, const Ref<GameImageObservation> &p_box);
     };
@@ -964,7 +966,8 @@ public:
     // the classes O, F and W and the world's kind (whole, stream) or the refusal. Reads the heap, G, the registered objects
     // and the view sizes only; changes nothing. Without a RenderingDevice the kind is UNKNOWN (hlod_budget_no_device).
     // p_setting_mb: the G setting to admit under (PR-11a-3c4, a run-time change); -1 reads the project setting.
-    gs_hlod_budget::WorldDecision admit_hlod_world(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats, int64_t p_setting_mb = -1);
+    gs_hlod_budget::WorldDecision admit_hlod_world(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats, int64_t p_setting_mb = -1,
+            const Vector2i &p_view = Vector2i()); // `p_view`: priced for a grid of this size instead of the held one.
     // PR-11a-3c4 (plan section 2.4): a changed G setting re-admits the installed world; refused, G_old stays (keyed).
     void readmit_hlod_world_for_budget_change();
     // Review P-m6 (plan section 2.3, R_F = max(seed, measured)): an overlap demand above R_F re-admits the installed world
@@ -1022,7 +1025,10 @@ public:
     void settle_hlod_view_sources(RenderPassKind p_pass_kind);
     bool hlod_shadow_rows_latched() const;
     bool hlod_repriced_refinement_due() const;
-    bool hlod_root_fits_beside(uint64_t p_view_bytes) const;
+    bool hlod_root_fits_beside(uint64_t p_view_bytes, uint64_t p_released_bytes = 0) const;
+    bool hlod_root_fits_without_grid(const Vector2i &p_drawn) const;
+    bool hlod_grid_in_the_way(const Vector2i &p_drawn) const { return !hlod_root_fits_beside(0) && hlod_root_fits_without_grid(p_drawn); }
+    void hlod_leave_view_grid();
     // The live compositor's frame number (RendererCompositor::begin_frame advances it once per server frame), or 0 where no
     // RenderingServer runs. #1313 (A2): the frame identity of the splat composites the render stats count.
     static uint64_t live_server_frame();

@@ -344,6 +344,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A changing resolution no longer makes a streamed splat world dark or coarse** (#1844). With dynamic resolution or a changing
+  `scaling_3d_scale` under a tight memory budget the page pool was built anew at every change: at 1920 x 1080 with 500 MiB, 202 of
+  300 pictures showed no splats. A view that fits into the memory it had at a larger size now draws into a part of it, and nothing
+  is built. The larger textures are given back ten seconds after the last view that needed them, or at once when the world needs the
+  room.
 - `duplicate()` of a `GaussianSplatWorld` gave an empty world, and `duplicate()` of a `GaussianData` one without splats
   (#1801). The copy now has the splats, the HLOD tree and the file sources. After `duplicate(true)` its splats are its own.
 - Baking a world whose PLY side data has regions or wind, but no islands, no longer reserves 512 bytes per splat for the holes

@@ -1992,7 +1992,7 @@ void GaussianSplatRenderer::note_hlod_shadow_rows_contract_refusal(const String 
     // #1714: what made the publication change the contract can be known to the publication alone (the grid a larger view
     // needs). The next latch would pass over it again and the world stayed dark for good.
     state.hlod_shadow_rows_give_way = true;
-    state.hlod_shadow_rows_give_way_view = state.hlod_requested_view_size;
+    state.hlod_shadow_rows_give_way_view = state.hlod_view_extent.allocated;
     state.hlod_shadow_rows_give_way_frame = UINT64_MAX;
     String detail = p_site;
     if (!state.has_hlod_prepared_bundle()) {

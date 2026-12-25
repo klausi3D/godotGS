@@ -81,6 +81,7 @@
         "Resident HLOD Main View",
         "Streamed HLOD Resize Views",
         "Streamed HLOD Live Output",
+        "Streamed HLOD Changing Resolution",
         "Moving Nodes On HLOD Route",
         "Animated Splat Regions",
         "Splats Follow Physics Interpolation",

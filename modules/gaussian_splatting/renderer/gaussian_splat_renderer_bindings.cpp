@@ -157,8 +157,16 @@ void GaussianSplatRenderer::GameImageObservation::readback(const Vector<uint8_t>
     if (p_box.is_null()) { return; }
     MutexLock lock(p_box->mutex);
     if (p_box->cancelled) { return; }
-    p_box->result["bytes"] = p_bytes;
-    p_box->result["complete"] = !p_bytes.is_empty();
+    // The whole texture arrives; a view in a larger grid is its first rows and columns.
+    const Size2i texture = p_box->texture_size, picture(int(p_box->result.get("width", 0)), int(p_box->result.get("height", 0)));
+    Vector<uint8_t> bytes = p_bytes;
+    if (texture != picture && picture.x > 0 && picture.y > 0 && picture.x <= texture.x && picture.y <= texture.y && !p_bytes.is_empty()) {
+        const int64_t pixel = p_bytes.size() / (int64_t(texture.x) * texture.y), row = pixel * picture.x;
+        if (bytes.resize(row * picture.y) != OK) { p_box->result["error"] = "image_allocation_failed"; return; }
+        for (int y = 0; y < picture.y; ++y) { memcpy(bytes.ptrw() + y * row, p_bytes.ptr() + int64_t(y) * texture.x * pixel, size_t(row)); }
+    }
+    p_box->result["bytes"] = bytes;
+    p_box->result["complete"] = !bytes.is_empty();
 }
 
 void GaussianSplatRenderer::GameImageObservation::sh_readback(const Vector<uint8_t> &p_bytes, const Ref<GameImageObservation> &p_box) {
@@ -388,6 +396,7 @@ void GaussianSplatRenderer::_test_gs_game_1_publish_image(const RasterStageOutpu
         box->result["width"] = p_output.internal_size.x;
         box->result["height"] = p_output.internal_size.y;
         box->result["format"] = int(rd->texture_get_format(p_output.color).format);
+        box->texture_size = rd->texture_size(p_output.color);
     }
     const Error error = rd->texture_get_data_async(p_output.color, 0,
             callable_mp_static(&GameImageObservation::readback).bind(box));

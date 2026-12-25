@@ -1796,7 +1796,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		}
 		MESSAGE(arm, ": ", drawn, " frames drawn, the first at ", first_drawn, ", ", different, " unlike the fresh start (first ", first_different, "), projection buffer ", held_bytes, " bytes");
 		CHECK_MESSAGE(drawn >= SETTLE_FRAMES, arm, ": the world drew only ", drawn, " frames after the resize");
-		CHECK_MESSAGE(tile->get_provisioned_viewport() == Vector2i(sizes[to]), arm, ": forcing premise: the grid did not take the new size");
+		// A grown view gets a grid of the new size, beside the kept buffer. A shrunk one stays in the grid it finds (#1844).
+		CHECK_MESSAGE(tile->get_provisioned_viewport() == Vector2i(to == 1 ? sizes[to] : sizes[1 - to]), arm, ": forcing premise: the grid ", to == 1 ? "did not take the new size" : "was not kept");
 		CHECK_MESSAGE(tile->_test_projection_buffer() == held, arm, ": the resize replaced the projection buffer");
 		CHECK_MESSAGE(tile->get_hlod_projection_live_bytes() == held_bytes, arm, ": projection bytes ", held_bytes, " -> ", tile->get_hlod_projection_live_bytes());
 		CHECK_MESSAGE(different == 0, arm, ": ", different, " frames differ from the fresh start, the first at ", first_different);
@@ -2083,7 +2084,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		String name;
 		int growth;
 		bool light;
-		int drag; // Frames in which the view changes between both sizes, so that a replaced grid retires all the time.
+		int drag; // Frames in which the view changes between wide and high, so that a replaced grid retires all the time: neither fits into the other.
 	} arms[] = { { "no resize", 0, false, 0 }, { "resize", 64, false, 0 }, { "resize with light", 64, true, 0 }, { "drag", 64, false, 24 } };
 	for (const auto &arm : arms) {
 		Scene scene(false);
@@ -2157,8 +2158,18 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		int last_dark = -1;
 		String trace, dark_reasons;
 		uint64_t last_pool = small_pool;
+		const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+		int replaced = 0, drawn_anew = 0;
 		for (int i = 0; i < FRAMES; ++i) {
-			if (!frame(i >= arm.drag || i % 2 == 0)) {
+			const RID grid = tile->get_output_texture();
+			const Size2i size = i >= arm.drag ? Size2i(WIDE + arm.growth, WIDE + arm.growth) : i % 2 == 0 ? Size2i(WIDE + arm.growth, WIDE) : Size2i(WIDE, WIDE + arm.growth);
+			if (after.get_size() != size && !after.resize(size)) { FAIL(arm.name, ": ", after.get_failure()); return; }
+			const bool drawn = frame(true);
+			// One frame gets its grid, the next finds no room beside the retiring ones (dark, allowed below while the view drags), and the
+			// one after that has the size of the first again. A drawn frame has a grid of its own size: none draws into the other's.
+			replaced += i < arm.drag && (!drawn || tile->get_provisioned_viewport() == Vector2i(size)) ? 1 : 0;
+			drawn_anew += i < arm.drag && drawn && tile->get_output_texture() != grid ? 1 : 0;
+			if (!drawn) {
 				++dark;
 				last_dark = i;
 				if (!dark_reasons.contains(state.hlod_reason)) { dark_reasons += " " + state.hlod_reason; }
@@ -2174,6 +2185,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		const uint64_t waits = state.hlod_repriced_refines_postponed - postponed, gave_way = state.hlod_shadow_rows_gave_way_frames - gave_way_before;
 		MESSAGE(arm.name, ": pool ", small_pool, " -> ", last_pool, " (smallest ", smallest, "; ", trace, "), refines +", state.hlod_repriced_refines - refines, ", postponed ", waits, ", gave way ", gave_way, ", dark ", dark, " (last ", last_dark, dark_reasons, ")",
 				", without light view ", shadowless, " (longest ", longest_shadowless, "), route peak ", int64_t(state.hlod_route_ledger.peak_bytes()) - int64_t(g), " against G, reason ", state.hlod_reason);
+		CHECK_MESSAGE(drawn_anew * 3 >= arm.drag, arm.name, ": forcing premise: only ", drawn_anew, " of ", arm.drag, " frames drew into a new grid");
+		CHECK_MESSAGE(replaced == arm.drag, arm.name, ": forcing premise: a frame was drawn into a grid of another size: ", arm.drag - replaced, " of ", arm.drag, " frames");
 		CHECK_MESSAGE(state.hlod_view_growth_repriced_frames == repriced, arm.name, ": forcing premise: the larger view did not fit beside the small pool");
 		// While the view drags, the larger grid may find no room beside the retiring ones: dark then, refinement or not.
 		CHECK_MESSAGE((dark == 0 || (last_dark < arm.drag && dark_reasons == " hlod_view_size_memory_limit")), arm.name, ": the world was dark in ", dark, " frames, last in ", last_dark, ":", dark_reasons);
