@@ -33,8 +33,14 @@
 		<member name="bake_key" type="int" setter="set_bake_key" getter="get_bake_key" default="0">
 			Marks the bake. Every tile carries the same value.
 		</member>
+		<member name="checksum" type="int" setter="set_checksum" getter="get_checksum" default="0">
+			Of the other values. A table that was damaged or changed by hand is not used.
+		</member>
 		<member name="content_generation" type="int" setter="set_content_generation" getter="get_content_generation" default="0">
 			Identifies the content of the world that was baked.
+		</member>
+		<member name="file_checksums" type="PackedInt64Array" setter="set_file_checksums" getter="get_file_checksums" default="PackedInt64Array()">
+			One number per cell, in the order of [member tiles]. A tile file with other content is damaged or from another bake, and is not loaded.
 		</member>
 		<member name="format_version" type="int" setter="set_format_version" getter="get_format_version" default="0">
 			The version of the file format. A file with another version than the module expects is refused, and the collision has to be baked again.

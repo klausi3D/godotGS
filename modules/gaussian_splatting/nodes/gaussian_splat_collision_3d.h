@@ -32,6 +32,7 @@ class GaussianSplatCollision3D : public StaticBody3D {
 	struct LoadJob {
 		String path;
 		int64_t bake_key = 0;
+		int64_t file_checksum = 0;
 		Vector3i coordinates;
 		LocalVector<Vector<Vector3>> parts; // Three points per triangle.
 		String message; // Empty when it worked.

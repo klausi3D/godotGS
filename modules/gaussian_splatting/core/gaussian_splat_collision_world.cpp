@@ -153,6 +153,39 @@ const char *STAGING = ".bake"; // New files wait here. With a table of contents 
 const char *ASIDE = ".bake_old"; // The earlier bake, while the new one takes its place. With a number if there is one already.
 constexpr uint64_t MOVE_PATIENCE_USEC = 1000000; // A game may be reading a tile right now. On Windows it cannot be moved then.
 
+// Whether the end of a compressed resource is missing, as after a power loss while it was written. Such a file must not be opened
+// as a resource. The layout is that of FileAccessCompressed. An empty file counts as well.
+bool is_cut_short(const String &p_path) {
+	const Ref<FileAccess> file = FileAccess::open(p_path, FileAccess::READ);
+	if (file.is_null()) {
+		return false;
+	}
+	const uint64_t length = file->get_length();
+	uint8_t magic[4] = {};
+	if (file->get_buffer(magic, 4) != 4 || memcmp(magic, "RSCC", 4) != 0) {
+		return length == 0;
+	}
+	file->get_32(); // Compression mode.
+	const uint64_t block_size = file->get_32();
+	const uint64_t total = file->get_32();
+	if (length < 16 || block_size == 0) {
+		return true;
+	}
+	const uint64_t blocks = total / block_size + 1;
+	uint64_t expected = 16 + blocks * 4 + 4;
+	for (uint64_t i = 0; i < blocks && expected <= length; i++) {
+		expected += file->get_32();
+	}
+	return expected != length;
+}
+
+// Against damage, not against forgery. Never 0.
+int64_t hash_bytes(const void *p_bytes, int64_t p_size, int64_t p_seed) {
+	const uint64_t low = hash_murmur3_buffer(p_bytes, p_size, uint32_t(p_seed));
+	const uint64_t high = hash_murmur3_buffer(p_bytes, p_size, uint32_t(uint64_t(p_seed) >> 32) ^ 0x9e3779b9u);
+	return int64_t((high << 32) | low | 1);
+}
+
 // Asks for the type first: loading a foreign resource could run its script.
 Ref<GaussianSplatCollisionWorld> load_table(const String &p_path) {
 	if (ResourceLoader::get_resource_type(p_path) != GaussianSplatCollisionWorld::get_class_static()) {
@@ -193,8 +226,9 @@ Error find_old_files(const Ref<DirAccess> &p_dir, const String &p_directory, Loc
 		if (is_ours && !listed.has(name)) {
 			// No table names it, as after a crash during the replacement. What it holds says whether it is ours.
 			const String path = p_directory.path_join(name);
-			is_ours = ResourceLoader::get_resource_type(path) == GaussianSplatCollisionTile::get_class_static();
-			if (is_ours) {
+			const bool is_debris = is_cut_short(path);
+			is_ours = is_debris || ResourceLoader::get_resource_type(path) == GaussianSplatCollisionTile::get_class_static();
+			if (is_ours && !is_debris) {
 				const Ref<GaussianSplatCollisionTile> tile = ResourceLoader::load(path, "", ResourceFormatLoader::CACHE_MODE_IGNORE);
 				is_ours = tile.is_valid() && tile->get_format_version() > 0;
 			}
@@ -227,10 +261,9 @@ void remove_folder(const Ref<DirAccess> &p_dir, const String &p_name) {
 		if (!is_table && !GaussianSplatCollisionWorld::is_tile_file_name(name)) {
 			continue;
 		}
-		// By name and type: the user may have a folder of this name. An empty file is what a crash leaves.
+		// By name and type: the user may have a folder of this name. Half a file or an empty one is what a crash leaves.
 		const String file = path.path_join(name);
-		const String type = ResourceLoader::get_resource_type(file);
-		if (type == (is_table ? GaussianSplatCollisionWorld::get_class_static() : GaussianSplatCollisionTile::get_class_static()) || FileAccess::get_size(file) == 0) {
+		if (is_cut_short(file) || ResourceLoader::get_resource_type(file) == (is_table ? GaussianSplatCollisionWorld::get_class_static() : GaussianSplatCollisionTile::get_class_static())) {
 			folder->remove(name);
 		}
 	}
@@ -341,7 +374,8 @@ Ref<GaussianSplatCollisionWorld> find_finished_bake(const Ref<DirAccess> &p_dir,
 		return Ref<GaussianSplatCollisionWorld>();
 	}
 	for (const KeyValue<Vector3i, int> &tile : table->get_triangle_counts()) {
-		if (!p_dir->file_exists(staging.path_join(GaussianSplatCollisionWorld::tile_file_name(tile.key)))) {
+		const String path = p_directory.path_join(staging).path_join(GaussianSplatCollisionWorld::tile_file_name(tile.key));
+		if (!FileAccess::exists(path) || GaussianSplatCollisionWorld::make_file_checksum(path) != table->get_file_checksum(tile.key)) {
 			return Ref<GaussianSplatCollisionWorld>();
 		}
 	}
@@ -459,8 +493,28 @@ bool GaussianSplatCollisionWorld::is_tile_file_name(const String &p_name) {
 			tile_file_name(Vector3i(numbers[0].to_int(), numbers[1].to_int(), numbers[2].to_int())) == p_name;
 }
 
+int64_t GaussianSplatCollisionWorld::make_file_checksum(const String &p_path) {
+	Error error = OK;
+	const Vector<uint8_t> bytes = FileAccess::get_file_as_bytes(ResourceLoader::path_remap(p_path), &error);
+	return error == OK && !bytes.is_empty() ? hash_bytes(bytes.ptr(), bytes.size(), 0) : 0;
+}
+
+int64_t GaussianSplatCollisionWorld::get_file_checksum(const Vector3i &p_coordinates) const {
+	const int *place = places.getptr(p_coordinates);
+	return place && *place < file_checksums.size() ? file_checksums[*place] : 0;
+}
+
+int64_t GaussianSplatCollisionWorld::_make_checksum() const {
+	const double sizes[2] = { double(float(voxel_size)), double(float(tile_size)) }; // The same in single and double precision builds.
+	const int64_t numbers[3] = { format_version, content_generation, bake_key };
+	int64_t hash = hash_bytes(numbers, sizeof(numbers), 1);
+	hash = hash_bytes(sizes, sizeof(sizes), hash);
+	hash = hash_bytes(tiles.ptr(), tiles.size() * sizeof(int32_t), hash);
+	return hash_bytes(file_checksums.ptr(), file_checksums.size() * sizeof(int64_t), hash);
+}
+
 bool GaussianSplatCollisionWorld::is_usable() const {
-	return !triangle_counts.is_empty() && Math::is_finite(tile_size) && tile_size >= MIN_TILE_SIZE && tile_size <= MAX_TILE_SIZE;
+	return file_checksums.size() * 4 == tiles.size() && checksum == _make_checksum() && !triangle_counts.is_empty() && Math::is_finite(tile_size) && tile_size >= MIN_TILE_SIZE && tile_size <= MAX_TILE_SIZE;
 }
 
 String GaussianSplatCollisionWorld::get_tile_path(const Vector3i &p_coordinates) const {
@@ -471,8 +525,10 @@ void GaussianSplatCollisionWorld::set_tiles(const PackedInt32Array &p_tiles) {
 	ERR_FAIL_COND_MSG(p_tiles.size() % 4 != 0, "The list of collision tiles is damaged. Bake the world's collision again.");
 	tiles = p_tiles;
 	triangle_counts.clear();
+	places.clear();
 	for (int i = 0; i < tiles.size(); i += 4) {
 		triangle_counts.insert(Vector3i(tiles[i], tiles[i + 1], tiles[i + 2]), tiles[i + 3]);
+		places.insert(Vector3i(tiles[i], tiles[i + 1], tiles[i + 2]), i / 4);
 	}
 }
 
@@ -502,6 +558,10 @@ void GaussianSplatCollisionWorld::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_tile_size"), &GaussianSplatCollisionWorld::get_tile_size);
 	ClassDB::bind_method(D_METHOD("set_tiles", "tiles"), &GaussianSplatCollisionWorld::set_tiles);
 	ClassDB::bind_method(D_METHOD("get_tiles"), &GaussianSplatCollisionWorld::get_tiles);
+	ClassDB::bind_method(D_METHOD("set_file_checksums", "checksums"), &GaussianSplatCollisionWorld::set_file_checksums);
+	ClassDB::bind_method(D_METHOD("get_file_checksums"), &GaussianSplatCollisionWorld::get_file_checksums);
+	ClassDB::bind_method(D_METHOD("set_checksum", "checksum"), &GaussianSplatCollisionWorld::set_checksum);
+	ClassDB::bind_method(D_METHOD("get_checksum"), &GaussianSplatCollisionWorld::get_checksum);
 	ClassDB::bind_method(D_METHOD("get_tile_count"), &GaussianSplatCollisionWorld::get_tile_count);
 	ClassDB::bind_method(D_METHOD("get_triangle_count"), &GaussianSplatCollisionWorld::get_triangle_count);
 	ClassDB::bind_method(D_METHOD("matches", "world"), &GaussianSplatCollisionWorld::matches);
@@ -513,6 +573,8 @@ void GaussianSplatCollisionWorld::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "voxel_size", PROPERTY_HINT_NONE, "suffix:m", usage), "set_voxel_size", "get_voxel_size");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tile_size", PROPERTY_HINT_NONE, "suffix:m", usage), "set_tile_size", "get_tile_size");
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "tiles", PROPERTY_HINT_NONE, "", usage), "set_tiles", "get_tiles");
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT64_ARRAY, "file_checksums", PROPERTY_HINT_NONE, "", usage), "set_file_checksums", "get_file_checksums");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "checksum", PROPERTY_HINT_NONE, "", usage), "set_checksum", "get_checksum");
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -651,6 +713,7 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	};
 
 	PackedInt32Array written = finished.is_valid() ? finished->get_tiles() : PackedInt32Array();
+	PackedInt64Array file_checksums = finished.is_valid() ? finished->get_file_checksums() : PackedInt64Array();
 	uint64_t batch_number = 0;
 	int unsimplified_tiles = 0;
 	int heavy_tiles = 0;
@@ -725,6 +788,10 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 			written.push_back(job.coordinates.y);
 			written.push_back(job.coordinates.z);
 			written.push_back(triangles);
+			file_checksums.push_back(GaussianSplatCollisionWorld::make_file_checksum(path));
+			if (file_checksums[file_checksums.size() - 1] == 0) {
+				return give_up(ERR_FILE_CANT_READ, vformat("%s could not be read back.", path));
+			}
 		}
 		if (bake.loaded.size() > MAX_CACHED_LEAVES) {
 			LocalVector<uint32_t> old;
@@ -759,9 +826,12 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	collision_world->set_voxel_size(bake.voxel_size);
 	collision_world->set_tile_size(bake.voxel_size * bake.tile_voxels);
 	collision_world->set_tiles(written);
+	collision_world->set_file_checksums(file_checksums);
+	collision_world->seal();
 
 	const String path = p_directory.path_join(GaussianSplatCollisionWorld::FILE_NAME);
 	if (finished.is_null()) {
+		// Never compressed: Godot refuses half of an uncompressed table, or finds no tiles in it.
 		error = ResourceSaver::save(collision_world, p_directory.path_join(STAGING).path_join(GaussianSplatCollisionWorld::FILE_NAME));
 		if (error != OK) {
 			return give_up(error, vformat("%s could not be written.", path));

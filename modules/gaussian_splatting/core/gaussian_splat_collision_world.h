@@ -23,7 +23,7 @@ protected:
 	static void _bind_methods();
 
 public:
-	static constexpr int FORMAT_VERSION = 1; // Of tiles and table of contents. Raise it when older files must not be read.
+	static constexpr int FORMAT_VERSION = 2; // Of tiles and table of contents. Raise it when older files must not be read.
 
 	void set_format_version(int p_version) { format_version = p_version; }
 	int get_format_version() const { return format_version; }
@@ -51,7 +51,12 @@ class GaussianSplatCollisionWorld : public Resource {
 	real_t voxel_size = 0.0;
 	real_t tile_size = 0.0; // A whole number of voxels.
 	PackedInt32Array tiles; // x, y, z, triangle count per tile.
+	PackedInt64Array file_checksums; // Of the tile files, in the order of `tiles`.
+	int64_t checksum = 0; // Of everything above.
 	HashMap<Vector3i, int> triangle_counts; // From `tiles`.
+	HashMap<Vector3i, int> places; // In `file_checksums`, from `tiles`.
+
+	int64_t _make_checksum() const;
 
 protected:
 	static void _bind_methods();
@@ -73,6 +78,16 @@ public:
 	real_t get_tile_size() const { return tile_size; }
 	void set_tiles(const PackedInt32Array &p_tiles);
 	PackedInt32Array get_tiles() const { return tiles; }
+	void set_file_checksums(const PackedInt64Array &p_checksums) { file_checksums = p_checksums; }
+	PackedInt64Array get_file_checksums() const { return file_checksums; }
+	void set_checksum(int64_t p_checksum) { checksum = p_checksum; }
+	int64_t get_checksum() const { return checksum; }
+	void seal() { checksum = _make_checksum(); } // After the last change of a table that is made here.
+
+	// Godot loads a compressed file whose end is missing without noticing, and may crash on what it finds in memory instead. So
+	// the bytes of a tile are compared before it is loaded. 0 if the file cannot be read.
+	static int64_t make_file_checksum(const String &p_path);
+	int64_t get_file_checksum(const Vector3i &p_coordinates) const;
 
 	// Whether the numbers make sense. The file may be damaged or made by hand.
 	bool is_usable() const;

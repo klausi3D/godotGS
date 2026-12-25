@@ -594,6 +594,25 @@ func _test_disturbed_replacement(world: GaussianSplatWorld) -> void:
 	var error := GaussianSplatCollisionBaker.bake_world(world, directory, settings).error
 	_check(error == OK and _is_complete_bake(directory), "A folder with our own tiles but no table was refused", {"error": error})
 
+	# The power failed while a tile was written: half of it is there. It must not be loaded, since Godot does not notice the missing
+	# half and may read whatever lies in memory. Once in the folder itself, once in a finished bake that waits.
+	directory = _new_directory("cut")
+	settings.voxel_size = 0.1
+	_check(GaussianSplatCollisionBaker.bake_world(world, directory, settings).error == OK, "The bake failed")
+	DirAccess.make_dir_absolute(directory.path_join(".bake"))
+	for file in DirAccess.get_files_at(directory):
+		DirAccess.rename_absolute(directory.path_join(file), directory.path_join(".bake").path_join(file))
+	_cut(directory.path_join(".bake").path_join(tile_name))
+	var calls := [0]
+	error = GaussianSplatCollisionBaker.bake_world(world, directory, settings, func(_done: int, _total: int) -> void: calls[0] += 1).error
+	_check(calls[0] > 1, "A waiting bake with a damaged tile was put in place", {"calls": calls[0]})
+	if calls[0] > 1:
+		_check(error == OK and _is_complete_bake(directory), "The bake after a damaged one failed", {"error": error})
+		DirAccess.remove_absolute(directory.path_join("collision.res"))
+		_cut(directory.path_join(tile_name))
+		error = GaussianSplatCollisionBaker.bake_world(world, directory, settings).error
+		_check(error == OK and _is_complete_bake(directory), "Half a tile without a table was not replaced", {"error": error})
+
 	# A file of the user whose name differs from a tile only in case. Windows and most Macs take both for the same file.
 	directory = _new_directory("case")
 	DirAccess.make_dir_recursive_absolute(directory)
@@ -774,6 +793,8 @@ func _test_failures(world: GaussianSplatWorld, other: GaussianSplatWorld, baked:
 		{"name": "a tile of another bake", "collision": baked, "world": world, "error": ERR_FILE_CANT_READ, "tile": {"bake_key": 1}},
 		{"name": "a tile of another format", "collision": baked, "world": world, "error": ERR_FILE_CANT_READ, "tile": {"format_version": 99}},
 		{"name": "a tile with bad indices", "collision": baked, "world": world, "error": ERR_FILE_CANT_READ, "tile": {"indices": PackedInt32Array([0, 1, 1 << 30])}},
+		{"name": "a tile with other points", "collision": baked, "world": world, "error": ERR_FILE_CANT_READ, "tile": {"vertices": Vector3(0.0, 0.3, 0.0)}},
+		{"name": "a table with other contents", "collision": _damaged_table(directory, "voxel_size", 0.5), "world": world, "error": ERR_FILE_CORRUPT},
 		{"name": "a tile cut in half", "collision": baked, "world": world, "error": ERR_FILE_CANT_READ, "tile": {}},
 		{"name": "a missing tile", "collision": baked, "world": world, "error": ERR_FILE_CANT_READ},
 	]
@@ -794,7 +815,13 @@ func _test_failures(world: GaussianSplatWorld, other: GaussianSplatWorld, baked:
 			elif case.has("tile"):
 				var tile := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
 				for property: String in case["tile"]:
-					tile.set(property, case["tile"][property])
+					if property == "vertices": # Valid in itself, but not what was baked.
+						var moved: PackedVector3Array = tile.vertices
+						for i in moved.size():
+							moved[i] += case["tile"][property]
+						tile.vertices = moved
+					else:
+						tile.set(property, case["tile"][property])
 				ResourceSaver.save(tile, path)
 		var node := _add_collision(case["collision"], case["world"], case.get("transform", PLACEMENT))
 		var parent := GaussianSplatWorld3D.new()
@@ -838,6 +865,11 @@ func _write(path: String, bytes: PackedByteArray) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_buffer(bytes)
 	file.close()
+
+
+func _cut(path: String) -> void:
+	var bytes := FileAccess.get_file_as_bytes(path)
+	_write(path, bytes.slice(0, bytes.size() / 2))
 
 
 func _damaged_table(directory: String, property: String, value: Variant) -> GaussianSplatCollisionWorld:

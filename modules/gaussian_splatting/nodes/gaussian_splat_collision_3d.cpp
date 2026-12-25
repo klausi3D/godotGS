@@ -53,10 +53,14 @@ void GaussianSplatCollision3D::_split(Vector<Vector3> p_faces, LocalVector<Vecto
 void GaussianSplatCollision3D::_load_tile(void *p_job) {
 	LoadJob *job = static_cast<LoadJob *>(p_job);
 	Error error = OK;
-	const Ref<GaussianSplatCollisionTile> tile = ResourceLoader::exists(job->path)
+	const bool exists = ResourceLoader::exists(job->path);
+	const bool is_whole = exists && GaussianSplatCollisionWorld::make_file_checksum(job->path) == job->file_checksum;
+	const Ref<GaussianSplatCollisionTile> tile = is_whole
 			? ResourceLoader::load(job->path, "GaussianSplatCollisionTile", ResourceFormatLoader::CACHE_MODE_IGNORE, &error)
 			: Ref<Resource>();
-	if (tile.is_null()) {
+	if (exists && !is_whole) {
+		job->message = vformat("The collision tile %s is damaged or comes from another bake. Bodies fall through the world there. Bake the world's collision again.", job->path);
+	} else if (tile.is_null()) {
 		job->message = vformat("The collision tile %s is missing or cannot be read. Bodies fall through the world there. Bake the world's collision again.", job->path);
 	} else if (tile->get_format_version() != GaussianSplatCollisionTile::FORMAT_VERSION) {
 		job->message = vformat("The collision tile %s has a format this version of the module does not know. Bake the world's collision again.", job->path);
@@ -256,6 +260,7 @@ void GaussianSplatCollision3D::_start_loading(const Vector3i &p_coordinates) {
 	LoadJob *job = memnew(LoadJob);
 	job->path = collision_world->get_tile_path(p_coordinates);
 	job->bake_key = collision_world->get_bake_key();
+	job->file_checksum = collision_world->get_file_checksum(p_coordinates);
 	job->coordinates = p_coordinates;
 	Tile tile;
 	tile.job = job;

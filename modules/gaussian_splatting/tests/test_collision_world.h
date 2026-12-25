@@ -648,9 +648,15 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] Damaged collision files are
 	table->set_tile_size(8.0);
 	CHECK(!table->is_usable()); // No tiles.
 	table->set_tiles({ 0, 0, 0, 12 });
+	table->seal();
+	CHECK(!table->is_usable()); // No checksum for the file of the tile.
+	table->set_file_checksums({ 1 });
+	CHECK(!table->is_usable()); // Changed without a new checksum of its own.
+	table->seal();
 	CHECK(table->is_usable());
 	for (const double size : { 0.0, -8.0, 1e-30, 1e30, double(INFINITY), double(NAN) }) {
 		table->set_tile_size(size);
+		table->seal();
 		CHECK_MESSAGE(!table->is_usable(), size);
 	}
 }
