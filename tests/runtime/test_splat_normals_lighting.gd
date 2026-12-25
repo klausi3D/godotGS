@@ -332,6 +332,9 @@ func _run() -> void:
 	get_root().msaa_3d = Viewport.MSAA_DISABLED
 	ProjectSettings.set_setting("rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", true)
 	ProjectSettings.set_setting("rendering/gaussian_splatting/animation/wind_enabled", false)
+	# All of the sun and half of the captured colour: the light side is then far brighter than the dark one, however light is added.
+	ProjectSettings.set_setting("rendering/gaussian_splatting/lighting/direct_light_scale", 1.0)
+	ProjectSettings.set_setting("rendering/gaussian_splatting/lighting/indirect_sh_scale", 0.5)
 	ProjectSettings.emit_signal("settings_changed")
 	_make_ball()
 	_build_scene()
