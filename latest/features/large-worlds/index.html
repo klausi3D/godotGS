@@ -5309,19 +5309,13 @@ prints the same warning when the world is submitted. An export reports it too (s
 <a href="#exporting-a-project-with-a-paged-world">Exporting a project</a>). For a world whose import failed, all three
 name the reason, and node and export report it as an error.</p>
 </div>
-<p>The project setting <code>rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled</code> (on by default)
-is the opt-out.</p>
+<p>There is no setting that turns the route off.</p>
 <div class="admonition warning">
-<p class="admonition-title">Two cases where a paged world has to fit into memory</p>
-<p>A paged world draws on the HLOD route only. Where the route cannot take it, all its splats are loaded into memory, within
-<code>rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb</code> (2 GiB, about 1.86 million splats of SH degree 3).
-A larger world draws nothing; the node says so in the scene tree and in the log. This happens when</p>
-<ul>
-<li>the node has a non-uniform scale, a shear or a reflection. Bake the transform into the world instead (see
-  <a href="#limits">Limits</a>), which works at any size;</li>
-<li><code>rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled</code> is off.</li>
-</ul>
-<p>There is no other route for such a large world.</p>
+<p class="admonition-title">One case where a paged world has to fit into memory</p>
+<p>The HLOD route cannot place a world whose node has a non-uniform scale, a shear or a reflection. All its splats are then loaded
+into memory, within <code>rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb</code> (2 GiB, about 1.86 million splats
+of SH degree 3). A larger world draws nothing; the node says so in the scene tree and in the log. Bake the transform into the
+world instead (see <a href="#limits">Limits</a>), which works at any size.</p>
 </div>
 <h3 id="import-a-world">Import a world<a class="headerlink" href="#import-a-world" title="Permanent link">¶</a></h3>
 <p>Put the <code>.gsplatworld</code> into the project. The importer builds the HLOD tree and writes a paged package, so the world takes

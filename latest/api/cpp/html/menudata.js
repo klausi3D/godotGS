@@ -121,7 +121,6 @@ var menudata={children:[
 {text:"a",url:"namespacemembers_eval.html#index_a"},
 {text:"c",url:"namespacemembers_eval.html#index_c"},
 {text:"f",url:"namespacemembers_eval.html#index_f"},
-{text:"g",url:"namespacemembers_eval.html#index_g"},
 {text:"k",url:"namespacemembers_eval.html#index_k"},
 {text:"m",url:"namespacemembers_eval.html#index_m"},
 {text:"n",url:"namespacemembers_eval.html#index_n"},

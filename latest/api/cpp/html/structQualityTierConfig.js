@@ -12,7 +12,6 @@ var structQualityTierConfig =
     [ "max_splats", "structQualityTierConfig.html#a1b13ac59b0407fa830c7880d859ac3c7", null ],
     [ "name", "structQualityTierConfig.html#a28336f088bbb36fe0ef550a597b9d0eb", null ],
     [ "quantization_enabled", "structQualityTierConfig.html#a65255271fda7ca88a9457470243ade3d", null ],
-    [ "route_policy", "structQualityTierConfig.html#a25d73436646a93a82ec28ecb031aef23", null ],
     [ "sh_amortization_divisor", "structQualityTierConfig.html#a7fe918e0769bb2601b71c1a047f6b40e", null ],
     [ "sh_bands", "structQualityTierConfig.html#a71e2a5204692487e5ec95906bec497c2", null ],
     [ "stream_budget_ms", "structQualityTierConfig.html#aa2dfc221563b5fcdedf6775859258a06", null ],

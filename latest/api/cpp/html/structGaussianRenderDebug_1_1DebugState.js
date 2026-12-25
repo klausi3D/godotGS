@@ -24,8 +24,6 @@ var structGaussianRenderDebug_1_1DebugState =
     [ "pipeline_events_valid", "structGaussianRenderDebug_1_1DebugState.html#a9855ca6d088f4384779ced0318a1c9d1", null ],
     [ "pipeline_trace_generation", "structGaussianRenderDebug_1_1DebugState.html#a76dd37e09bebf88350f90bdedd9d485f", null ],
     [ "preview_mode", "structGaussianRenderDebug_1_1DebugState.html#a3cd3f41ae052095b220387e269e64975", null ],
-    [ "requested_route_policy", "structGaussianRenderDebug_1_1DebugState.html#a44b3f55567be48a61993ea8e7ad5e426", null ],
-    [ "requested_route_policy_source", "structGaussianRenderDebug_1_1DebugState.html#a683605bec446f4e754841134d355e995", null ],
     [ "resident_payload_active", "structGaussianRenderDebug_1_1DebugState.html#a733ba4c3fa7828bf5dcec5ac1bca5232", null ],
     [ "route_uid", "structGaussianRenderDebug_1_1DebugState.html#ab9d1a2224748e97cdd76873273ae9b43", null ],
     [ "show_density_heatmap", "structGaussianRenderDebug_1_1DebugState.html#af01039150a313eb989490cfd547e302a", null ],

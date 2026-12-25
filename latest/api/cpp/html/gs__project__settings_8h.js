@@ -4,10 +4,6 @@ var gs__project__settings_8h =
     [ "gs::settings::GSWindSettings", "structgs_1_1settings_1_1GSWindSettings.html", "structgs_1_1settings_1_1GSWindSettings" ],
     [ "gs::settings::GSLightingSettings", "structgs_1_1settings_1_1GSLightingSettings.html", "structgs_1_1settings_1_1GSLightingSettings" ],
     [ "GS_LOD_BIAS_HINT_RANGE", "gs__project__settings_8h.html#aa24702d6e3a1d0e99ca1980dfdbdbc16", null ],
-    [ "gs::settings::GSStreamingRoutePolicy", "namespacegs_1_1settings.html#aa27837ccd5814217365e11a518ac303e", [
-      [ "gs::settings::GS_ROUTE_RESIDENT", "namespacegs_1_1settings.html#aa27837ccd5814217365e11a518ac303eabf314684d6b75e1f14d6de1328bbf999", null ],
-      [ "gs::settings::GS_ROUTE_STREAMING", "namespacegs_1_1settings.html#aa27837ccd5814217365e11a518ac303ea47f0b30e8efe0c1a29c1ece5abd0f07f", null ]
-    ] ],
     [ "gs_low_pass::Mode", "namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528", [
       [ "gs_low_pass::MODE_AUTOMATIC", "namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528aaab16bdf77ca03f8c2539e34816f21fb", null ],
       [ "gs_low_pass::MODE_ALWAYS", "namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528ab6061fb21a4ed27f598d977e232a73b5", null ],
@@ -15,7 +11,6 @@ var gs__project__settings_8h =
     ] ],
     [ "gs::settings::get_hlod_crossfade_enabled", "namespacegs_1_1settings.html#a49537021caf262dac86e938e8421bb60", null ],
     [ "gs::settings::get_hlod_paged_materialize_ram_budget_bytes", "namespacegs_1_1settings.html#a993e26cd69fc9a0f65caa01a73895b0f", null ],
-    [ "gs::settings::get_hlod_runtime_cut_enabled", "namespacegs_1_1settings.html#ab80a8a2f092f535a0e426647d13b93f2", null ],
     [ "gs::settings::get_hlod_tau_px", "namespacegs_1_1settings.html#ab92300a72b06e29f307ccf3df62781d0", null ],
     [ "gs::settings::REGION_WIND_ENABLED_PROPERTY", "namespacegs_1_1settings.html#a4f906fcb1a752c90c5d062aa4a756215", null ],
     [ "gs::settings::WIND_ENABLED_PATH", "namespacegs_1_1settings.html#aa88dc1e7b4b78333bebd3786020f8f7f", null ],

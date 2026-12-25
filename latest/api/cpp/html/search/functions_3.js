@@ -140,7 +140,7 @@ var searchData=
   ['compile_5fraster_5fshaders_137',['compile_raster_shaders',['../classShaderCompilationManager.html#a5456314c323f108916d481c6e073d64a',1,'ShaderCompilationManager']]],
   ['compile_5fshader_5fon_5fdevice_138',['compile_shader_on_device',['../classShaderCompilationHelper.html#a2a01fb0281a6195bd3187bc598700698',1,'ShaderCompilationHelper']]],
   ['complete_5frecord_139',['complete_record',['../namespacegs__shadow__caster.html#ab074dbdded9cab471cfe99f80bffa99e',1,'gs_shadow_caster']]],
-  ['compose_5fhlod_5fedit_5fblank_5freason_140',['compose_hlod_edit_blank_reason',['../classGaussianSplatRenderer.html#a55eb56222d135134c54f41fa8d8146a6',1,'GaussianSplatRenderer']]],
+  ['compose_5fhlod_5fedit_5fblank_5freason_140',['compose_hlod_edit_blank_reason',['../classGaussianSplatRenderer.html#a8c48d82565bafbd77ded1dc91634a61b',1,'GaussianSplatRenderer']]],
   ['compositestage_141',['CompositeStage',['../structRenderPipelineStages_1_1CompositeStage.html#abf7c4e82e0bfff72bf58b4a73d0da610',1,'RenderPipelineStages::CompositeStage']]],
   ['compressgzipped_142',['compressGzipped',['../namespacespz.html#aa16f1bb87fdb64d0e9e7313fc319da34',1,'spz']]],
   ['compute_5faabb_143',['compute_aabb',['../classGaussianData.html#a2bdd3d2c4b5f0194bd403e1568222fcb',1,'GaussianData']]],
