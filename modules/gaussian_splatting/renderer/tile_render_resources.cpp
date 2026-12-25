@@ -1658,9 +1658,10 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 			// Global composite sort requires indirect support for GPU-driven element count.
 			//
 			// Allocation-free PREFLIGHTS come first (#586 PR 2). create_sorter() compiles
-			// the four radix kernels through glslang and builds their pipelines BEFORE it
-			// allocates a single buffer (RadixSort::initialize -> create_variant), so any
-			// refusal it can only report afterwards costs a full compile. The two failure
+			// the radix kernels through glslang and builds their pipelines BEFORE it
+			// allocates a single buffer (RadixSort::initialize -> create_variant), unless a
+			// live sorter of the same key shares them, so any refusal it can only report
+			// afterwards may cost a full compile. The two failure
 			// classes a limits query can predict -- capability (workgroup size, storage
 			// buffers per set, shared memory) and the RenderingDevice 32-bit buffer-size
 			// limit at this capacity -- are decided here from the same single-source
