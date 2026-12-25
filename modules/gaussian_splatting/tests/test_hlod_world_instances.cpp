@@ -1990,6 +1990,52 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] the drawn state s
 	}
 }
 
+// With a separate render thread a frame reads the regions from the drawn state, and GSRegionOverrideState::changes() says when to
+// copy them. A node's property writes single values, and most writes tell the director nothing else.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] every single value of a region reaches the drawn state, also one that is given back") {
+	DirectorScene scene;
+	GS_NEED(scene.init());
+	Ref<GSRegionOverrideState> state;
+	state.instantiate();
+	Dictionary region, metadata;
+	region["id"] = 1;
+	region["name"] = "red";
+	Array regions;
+	regions.push_back(region);
+	metadata["regions"] = regions;
+	state->set_manifest(metadata);
+	const ObjectID id = scene.add_node()->get_instance_id();
+	scene.director->register_instance(id, blob_asset(3), Transform3D(), 1.0f, 0.0f, 0u);
+	bool layout_changed = false;
+	CHECK(state->set_field("red", "opacity", 0.5f, layout_changed)); // The region's entry: from here on only its values change.
+	scene.director->update_region_overrides(id, state);
+	const struct {
+		const char *name;
+		const char *field;
+		Variant value;
+	} writes[] = {
+		{ "a first value", "emissive", Color(4, 0, 0) },
+		{ "another value", "emissive", Color(2, 0, 0) },
+		{ "a value given back", "emissive", Variant() },
+	};
+	for (const auto &write : writes) {
+		const String what = write.name;
+		scene.director->test_publish_drawn_world(scene.scenario);
+		CHECK(state->set_field("red", write.field, write.value, layout_changed));
+		CHECK_FALSE_MESSAGE(layout_changed, what, ": the director would be told anyway");
+		scene.director->test_publish_drawn_world(scene.scenario);
+		LocalVector<InstanceDataGPU> rows;
+		LocalVector<InstanceGradingGPU> grading;
+		LocalVector<uint64_t> keys;
+		LocalVector<GaussianSplatSceneDirector::SphereEffectorSelection> effectors;
+		LocalVector<RegionOverrideGPU> drawn, live;
+		scene.director->test_build_drawn_rows(scene.scenario, rows, grading, keys, effectors, drawn);
+		scene.director->test_collect_live_regions(scene.scenario, live);
+		if (live.is_empty() || drawn.size() != live.size()) { FAIL(what, ": ", drawn.size(), " region rows drawn, ", live.size(), " in the scene"); return; }
+		CHECK_MESSAGE(memcmp(drawn.ptr(), live.ptr(), live.size() * sizeof(RegionOverrideGPU)) == 0, what, ": the next frame does not show it");
+	}
+}
+
 // The last splat node goes and another one comes between two frames: a new world for the same scenario, and its renderer can
 // have the address of the old one. The old drawn state must not pass for the new world's.
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a new world does not take over the drawn state of the one before it (#1811)") {

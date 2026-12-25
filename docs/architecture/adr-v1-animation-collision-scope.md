@@ -1,6 +1,8 @@
 # ADR: v1.0 scope for splat animation and collision (decision D-6)
 
 - **Status:** Accepted — decided by the owner on 2026-11-10. The owner's confirming comment on the PR that adds this ADR and its merge confirm that the recorded text matches the decision (see **Confirmation** under each decision below).
+  **The animation part (D-6a) was replaced by the owner on 2026-12-24**, see
+  [Animation, revised](#animation-revised-d-6a-2026-12-24). The collision part (D-6b) is unchanged.
 - **Date:** 2026-11-10.
 - **Risk:** this document is R0 (`docs/**`). It changes no code. The work it schedules is R3:
   animation in the render path touches the instance buffer, sort input, HLOD and
@@ -111,6 +113,20 @@ house.
 - **Follow-up:** CLN-SH06 (epic). CLN-SH06-1 writes the animation render ADR first, then
   CLN-SH06-2 to CLN-SH06-5 implement it.
 
+### Animation, revised (D-6a, 2026-12-24)
+
+- **Option chosen:** **`AnimationPlayer` is the only way to animate splats.** It animates the
+  properties of the nodes: the transform, and with #1782 colour, glow and the regions of a
+  `GaussianSplatNode3D`. This replaces A1, and it is not A2 either: nothing is removed.
+- **`GaussianAnimationStateMachine` is deprecated.** The class, its `GaussianData` bindings and
+  the `ANIMATION_DATA` chunk stay, so projects and files that contain one still load. No renderer
+  will read it, and it gets no new features.
+- **Decided by:** the owner, 2026-12-24, in the coordination session of that day.
+- **Reason:** `AnimationPlayer` has an editor, blending and method tracks, and animates splats
+  together with everything else in the scene. Keyframes for each splat would need a second path
+  through the instance buffer, the sort input, HLOD and persistence.
+- **Given up:** keyframed (4D) motion of single splats in v1.0.
+
 ### Collision (D-6b)
 
 - **Option chosen:** **C1, bake collision proxies at import.**
@@ -138,9 +154,9 @@ house.
 ### 3.1 For the codebase
 
 - `GaussianAnimationStateMachine`, its `GaussianData` bindings and the `ANIMATION_DATA`
-  persistence chunk stay. Nothing is deprecated or removed under this decision.
-- Every HLOD refusal of animated sources becomes a work item of the animation track
-  (CLN-SH06), not a permanent limit: the runtime cut (`lod/hlod_runtime_cut.cpp`) and the
+  persistence chunk stay loadable. Since 2026-12-24 they are deprecated; nothing is removed.
+- The HLOD refusals of sources with such an animation stay (until 2026-12-24 they were work
+  items of the animation track, CLN-SH06): the runtime cut (`lod/hlod_runtime_cut.cpp`) and the
   world's HLOD snapshot capture (`core/gaussian_splat_world.cpp`).
 - Collision proxies become an import output. If the proxies are stored in, or produced by,
   the PLY import cache path, `PLY_CACHE_VERSION` (`io/ply_loader.cpp`) must be bumped, so
@@ -154,10 +170,10 @@ house.
 
 | Task | Effect |
 | --- | --- |
-| CLN-SH06 and children | Confirmed. |
+| CLN-SH06 and children | Confirmed on 2026-11-10. Since 2026-12-24 only the animation of node properties; rendering the state machine is dropped. |
 | CLN-SH04 and children | Confirmed. |
-| CLN-AR09-6, CLN-AR09-7, CLN-AR09-8 (animation removal) | Void. |
-| Finding I-13 | Moves from CLN-AR09 to CLN-SH06: it is closed by rendering the animation, not by removing it. |
+| CLN-AR09-6, CLN-AR09-7, CLN-AR09-8 (animation removal) | Void. Deprecated is not removed; a removal needs its own owner decision. |
+| Finding I-13 | Moves from CLN-AR09 to CLN-SH06: since 2026-12-24 it is closed by the deprecation: the class is documented as not rendered. |
 
 ## 4. Out of scope
 

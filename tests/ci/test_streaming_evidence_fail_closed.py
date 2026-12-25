@@ -45,6 +45,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -330,20 +331,16 @@ class StreamingEvidenceFailClosedTests(unittest.TestCase):
 
 
 class OpenWorldProofSurfaceReachabilityTests(unittest.TestCase):
-    """The lane that produces the open-world proof must be reachable without a human.
+    """The weekly benchmark lanes must run without a human, and a run without their result must be red.
 
-    #1045: `open_world_corridor_proof` is the only lane in the repository that drives a
-    chunked `GaussianSplatWorld3D`, and the only step that runs it was gated on
-    `workflow_dispatch` plus an opt-in input. Every `workflow_dispatch` run of that
-    workflow is from March 2026, so the lane had never executed once -- inside a job
-    named "Open-World Proof Evidence" that runs weekly on a schedule.
-
-    An evidence surface nothing can trigger produces no evidence. This pins the trigger,
-    because the regression is invisible: the job stays green either way.
+    #1045: the lane this job was named after ran for the first time six months after it was
+    written, then timed out every week, and the run said "success" each time because the job
+    carried `continue-on-error`. The corridor lane is gone from the job with the chunk route;
+    the weekly flight on the HLOD route has its own tests (test_dispatch_lane.py HlodWorkflow).
     """
 
     WORKFLOW = ROOT / ".github/workflows/gaussian_production_gates.yml"
-    PROOF_LANE = "open_world_corridor_proof"
+    WEEKLY_LANES = ("city_flyover", "long_soak")
 
     # Text matching, not a YAML parse, and deliberately so: no workflow in this
     # repository pip-installs PyYAML and `actions/setup-python@v5` provisions a bare
@@ -354,9 +351,8 @@ class OpenWorldProofSurfaceReachabilityTests(unittest.TestCase):
     STEP_HEADER_PREFIX = "      - name:"
     STEP_KEY_PREFIX = "        "
 
-    def _proof_steps(self, lane: str | None = None) -> list[tuple[str, list[str]]]:
-        """Return (step name, step lines) for steps whose body runs `lane` (default: the proof lane)."""
-        lane = lane or self.PROOF_LANE
+    def _proof_steps(self, lane: str) -> list[tuple[str, list[str]]]:
+        """Return (step name, step lines) for steps whose body runs `lane`."""
         text = self.WORKFLOW.read_text(encoding="utf-8")
         blocks: list[tuple[str, list[str]]] = []
         current: list[str] | None = None
@@ -387,31 +383,19 @@ class OpenWorldProofSurfaceReachabilityTests(unittest.TestCase):
     def _condition(lines: list[str]) -> str:
         return " ".join(line.strip() for line in lines if line.strip().startswith("if:"))
 
-    def test_a_step_actually_runs_the_corridor_proof_lane(self) -> None:
-        steps = self._proof_steps()
-        self.assertTrue(
-            steps,
-            f"no workflow step invokes --lane {self.PROOF_LANE}; the open_world_proof "
-            "artifact would have no producer at all",
-        )
+    def test_every_weekly_lane_runs_on_the_schedule(self) -> None:
+        """Matched as `github.event_name == 'schedule'`, not as the bare word: a condition can
+        mention `schedule` inside a clause that is never true for a scheduled event."""
+        for lane in self.WEEKLY_LANES:
+            with self.subTest(lane=lane):
+                steps = self._proof_steps(lane)
+                self.assertEqual(len(steps), 1, f"expected exactly one step for {lane}, got {steps}")
+                self.assertIn("github.event_name == 'schedule'", self._condition(steps[0][1]))
 
-    def test_the_corridor_proof_lane_is_reachable_from_a_schedule(self) -> None:
-        """Not merely present -- reachable without somebody clicking a button.
-
-        The condition is matched as `github.event_name == 'schedule'`, not as the bare
-        word "schedule": a substring test would accept a condition that mentions
-        `schedule` inside a clause that can never be true for a scheduled event.
-        """
-        needle = "github.event_name == 'schedule'"
-        unreachable = [
-            name for name, lines in self._proof_steps() if needle not in self._condition(lines)
-        ]
-        self.assertFalse(
-            unreachable,
-            "these steps run the corridor proof lane but cannot be triggered by a "
-            f"scheduled run, so the lane only executes if a human dispatches it: {unreachable}. "
-            "That is how the lane went from March 2026 to September 2026 without running once.",
-        )
+    def test_a_run_without_a_result_cannot_be_green(self) -> None:
+        """#1045: no job or step may turn a failed or missing surface into a success."""
+        lines = self.WORKFLOW.read_text(encoding="utf-8").splitlines()
+        self.assertEqual([l for l in lines if re.match(r"\s*(- )?continue-on-error\s*:", l)], [])
 
     def test_the_weekly_surface_does_not_depend_on_the_dev_surface(self) -> None:
         """Codex P2 on #1046 c21490c: the schedule now runs the dev surface first.

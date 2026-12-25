@@ -15,7 +15,10 @@
         "Monitor Lifecycle Hardening",
         "GS Combined Occluder Geometry",
         "Splat Collision",
-        "Imported Splat Sources Survive Scene Save"
+        "Splat World Collision",
+        "Splat World Collision Jolt",
+        "Imported Splat Sources Survive Scene Save",
+        "World Export Fails Loudly"
       ],
       "godot_args": [],
       "fail_on_skip": true
@@ -42,6 +45,7 @@
         "Resident HLOD Main View",
         "Streamed HLOD Resize Views",
         "Moving Nodes On HLOD Route",
+        "Animated Splat Regions",
         "Splats Follow Physics Interpolation",
         "Splat World Change",
         "Splat Worlds And Effectors Follow Physics Interpolation",
@@ -79,6 +83,7 @@
         "Streamed HLOD Resize Views",
         "Streamed HLOD Live Output",
         "Moving Nodes On HLOD Route",
+        "Animated Splat Regions",
         "Splats Follow Physics Interpolation",
         "Splat World Change",
         "Splat Worlds And Effectors Follow Physics Interpolation",

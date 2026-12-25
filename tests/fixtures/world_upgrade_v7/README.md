@@ -11,5 +11,5 @@ it; nothing was edited afterwards.
   `fe673218874b0770a230667d4a8f19e93b2c646de0261d053bddbd129148d6ab`.
 - **Archive SHA-256:** `82bf067fb805c41550c675ec44b58177f5dcf21b110930a9310c8cc2cd3f5f5c`.
 
-How it was made: `python tests/runtime/capture_world_upgrade.py --godot <that binary>`. A new capture has other times and UIDs,
+How it was made: `python tests/runtime/capture_world_upgrade.py --importer-version 7 --godot <that binary>`. A new capture has other times and UIDs,
 so other bytes.

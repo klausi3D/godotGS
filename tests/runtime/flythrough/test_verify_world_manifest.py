@@ -566,6 +566,49 @@ class VerifyAutoTreeV4Test(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     vwm.compute_tree_sha(broken)
 
+    def test_tree_key_includes_codec_parameters_and_kept_islands(self) -> None:
+        # The key fields of a sidecar that the producer wrote with codec_params and ignore_island_marks.
+        captured = {
+            "source_fingerprint": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "build_params": {
+                "ignore_island_marks": True,
+                "interior": {
+                    "eps_growth": 1.25,
+                    "max_eps_steps": 1024,
+                    "merge_grid": 64,
+                    "node_max_splats": 16384,
+                    "reduction": 4.0
+                },
+                "leaf_max": 16384,
+                "max_tile_splats": 65536,
+                "worker_count": 1
+            },
+            "codec": {
+                "codec": "gsq",
+                "codec_id": 2,
+                "opacity_bits": 16,
+                "sh_bits": [
+                    8,
+                    8,
+                    8
+                ],
+                "zstd_level": 3,
+                "pos_step_m": 0.0002500000118743628
+            },
+            "input_file_sha256": "37d66fadc6371a571dfdcd8a9bbed00ad3215d60684fabb83c2a64c0db157081",
+            "tree_sha": "0616d05b76641b800f4e5bef20540f6f3f3a0b1216ff12bdaff86a6c8ce61724"
+        }
+        self.assertEqual(vwm.compute_tree_sha(captured), captured["tree_sha"])
+        usual = json.loads(json.dumps(captured))
+        del usual["build_params"]["ignore_island_marks"]
+        self.assertNotEqual(vwm.compute_tree_sha(usual), captured["tree_sha"])
+        for bad in (False, 1, "true", []):  # The producer writes the option only when it is on.
+            with self.subTest(ignore_island_marks=bad):
+                broken = json.loads(json.dumps(captured))
+                broken["build_params"]["ignore_island_marks"] = bad
+                with self.assertRaises(ValueError):
+                    vwm.compute_tree_sha(broken)
+
     def test_v4_header_digest_and_aggregate_index_digest_fail_independently(self) -> None:
         original = self.world.read_bytes()
         blob = bytearray(original)

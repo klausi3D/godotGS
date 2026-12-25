@@ -10,6 +10,7 @@
 #include "core/io/config_file.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
+#include "core/os/os.h"
 
 bool GaussianWorldExportPlugin::is_encrypted(const String &p_path, bool p_encrypt_pck, const String &p_include, const String &p_exclude) {
 	if (!p_encrypt_pck) {
@@ -81,6 +82,28 @@ String GaussianWorldExportPlugin::check_world(const String &p_path, bool p_encry
 	return vformat("%s: %s Then export again.", p_path, gs_hlod_world_route_check::describe(problem, note));
 }
 
+// World files that a command line export of this process reported. The editor exports on the main thread.
+static int refused_worlds = 0;
+
+static bool is_command_line_export() {
+	for (const String &argument : OS::get_singleton()->get_cmdline_args()) {
+		if (argument == "--export-release" || argument == "--export-debug" || argument == "--export-pack" || argument == "--export-patch") {
+			return true;
+		}
+	}
+	return false;
+}
+
+void GaussianWorldExportPlugin::fail_command_line_export() {
+	if (refused_worlds == 0 || OS::get_singleton()->get_exit_code() != EXIT_SUCCESS) {
+		return;
+	}
+	ERR_PRINT(vformat("Gaussian Splat World: the export ends with exit code 1, because %d world file(s) cannot be drawn in the exported game. "
+					  "The messages above name them. The export's files were written all the same.",
+			refused_worlds));
+	OS::get_singleton()->set_exit_code(EXIT_FAILURE);
+}
+
 void GaussianWorldExportPlugin::_export_file(const String &p_path, const String &p_type, const HashSet<String> &p_features) {
 	(void)p_features;
 	if (p_type != "GaussianSplatWorld" && p_path.get_extension().to_lower() != "gsplatworld") {
@@ -93,6 +116,9 @@ void GaussianWorldExportPlugin::_export_file(const String &p_path, const String 
 	const Ref<EditorExportPlatform> platform = get_export_platform();
 	if (finding.is_empty()) {
 		return;
+	}
+	if (is_command_line_export()) { // Asked here, because Main::cleanup() clears the command line before the modules shut down.
+		++refused_worlds;
 	}
 	if (platform.is_valid()) {
 		platform->add_message(EditorExportPlatform::EXPORT_MESSAGE_ERROR, "Gaussian Splat World", finding);
