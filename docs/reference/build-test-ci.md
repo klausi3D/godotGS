@@ -44,6 +44,8 @@ scons platform=<platform> target=editor dev_build=yes tests=yes -j<jobs>
     On `pull_request` that workflow is path-filtered, so a PR outside the filtered paths reports no `GS-COMBINED-1`
     status at all. Before the check is made required, replace the path filter with in-job change detection (a job that
     always runs and reports), or unrelated PRs block on a check that never reports.
+  - GS-ROOM-1, the playable room (GPU): `python3 tests/runtime/gs_room_1.py play|capture|compare|check`. Nightly on a real scan
+    through `.github/workflows/gs_room_1.yml`, report-only; see `tests/runtime/README.md`.
 - Benchmark suite:
   - `python3 tests/runtime/run_benchmark.py --godot-binary <module-built-binary> --profile everything`
 - GPU test harness (visual gate):

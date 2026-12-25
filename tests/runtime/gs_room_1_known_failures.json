@@ -1,0 +1,52 @@
+{
+  "about": "The checks of GS-ROOM-1 that fail on master, each with an open issue, and the limit of every check. A known failure is shown as KNOWN FAILURE, never as passed. Take an entry out in the change that fixes it. A new entry needs owner_ok: when and where the owner agreed. A higher limit needs the same in limits_owner_ok, under the name of the check.",
+  "limits": {
+    "exhibit": 0.9,
+    "glass_in_front": 0.02,
+    "particles_in_front": 0.02,
+    "glass_behind": 0.02,
+    "lamp_off": 0.04,
+    "lamp_like_mesh": 0.05,
+    "wall_close": 0.02,
+    "character_front": 0.03,
+    "character_inside": 0.03,
+    "character_behind": 0.03,
+    "character_shadow": 0.5,
+    "stands_still": 0.002,
+    "level_picture": 0.002,
+    "level_memory": 1.0
+  },
+  "limits_owner_ok": {},
+  "known_failures": [
+    {
+      "check": "glass_in_front",
+      "issue": "#1859",
+      "seen": "The glass is gone wherever splats are behind it."
+    },
+    {
+      "check": "particles_in_front",
+      "issue": "#1859",
+      "seen": "The particles are gone wherever splats are behind them."
+    },
+    {
+      "check": "lamp_off",
+      "issue": "#1860",
+      "seen": "The dark shadows of the lamps stay on the floor and the plant."
+    },
+    {
+      "check": "lamp_like_mesh",
+      "issue": "#1861",
+      "seen": "Near a lamp the splat wall is brighter than a mesh wall."
+    },
+    {
+      "check": "wall_close",
+      "issue": "#1554",
+      "seen": "From 0.3 m, 11 % of what is behind the plaster shines through."
+    },
+    {
+      "check": "level_memory",
+      "issue": "#1858",
+      "seen": "About 13 MiB of video memory stay behind for every return trip."
+    }
+  ]
+}

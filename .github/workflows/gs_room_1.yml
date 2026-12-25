@@ -1,0 +1,216 @@
+name: GS-ROOM-1 (report-only)
+
+# The playable room as a picture test: tests/runtime/README.md, section GS-ROOM-1.
+# Every night and by hand, on a real scan. Report-only: it is not a required check.
+# Red means a failure that no open issue explains, a known failure that is gone, or NOT RUN (no scan, no GPU, no binary).
+on:
+  schedule:
+    # 05:00 UTC, before release_ci_runtime (06:00) and gs_combined_1 (07:30), so that one job at a time wants the GPU runner.
+    - cron: "0 5 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  # Per branch: a pull request needs a run of its branch and one of master, and GitHub keeps only one waiting run per group.
+  group: gs-room-1-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  # The same optimized tests=yes editor and object cache as gs_game_1.yml. No pull request starts this workflow.
+  GS_ROOM_SCONS_ARGS: "platform=linuxbsd target=editor optimize=speed_trace dev_build=no tests=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache-opt cache_limit=15 -j16"
+
+jobs:
+  build-linux-editor:
+    name: Build optimized editor for GS-ROOM-1 (self-hosted CPU)
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: [self-hosted, Linux, X64, cpu]
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: repo
+        shell: bash
+    steps:
+      - name: Configure Git safe.directory for self-hosted workspace
+        working-directory: ${{ github.workspace }}
+        run: git config --global --get-all safe.directory | grep -qxF '*' || git config --global --add safe.directory '*'
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+          fetch-depth: 0
+          submodules: recursive
+          set-safe-directory: false
+      # Runner disk hygiene: rationale in tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
+      - name: Check Linux build toolchain
+        run: bash tests/ci/linux_gpu_runner.sh check-tools --build-only
+      - name: Install SCons
+        run: bash tests/ci/linux_gpu_runner.sh venv
+      - name: Build optimized tests-enabled editor
+        run: |
+          tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
+          # shellcheck disable=SC2086
+          python -m SCons $GS_ROOM_SCONS_ARGS cppdefines="GS_THIRDPARTY_TREE=$tree"
+      - name: Stage binary with commit provenance
+        run: bash tests/ci/linux_gpu_runner.sh stage-binary bin/godot.linuxbsd.editor.x86_64 "$RUNNER_TEMP/godot-build"
+      - name: Upload pinned binary
+        uses: actions/upload-artifact@v4
+        timeout-minutes: 10
+        with:
+          name: godot-linuxbsd-editor-tests-${{ github.sha }}
+          path: ${{ runner.temp }}/godot-build/
+          if-no-files-found: error
+          retention-days: 7
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
+
+  gs-room-1-gpu:
+    name: GS-ROOM-1 on the GPU runner with a real scan
+    needs: build-linux-editor
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    # rtx3080: only that runner has the scans (GS_TESTDATA).
+    runs-on: [self-hosted, Linux, X64, gpu, rtx3080]
+    timeout-minutes: 45
+    # #875: keep third-party Vulkan implicit layers out of this job's GPU processes.
+    env:
+      VK_LOADER_LAYERS_DISABLE: '~implicit~'
+      DISABLE_VULKAN_OBS_CAPTURE: '1'
+      DISABLE_VULKAN_OW_OBS_CAPTURE: '1'
+      DISABLE_VULKAN_OW_OVERLAY_LAYER: '1'
+      NODEVICE_SELECT: '1'
+    defaults:
+      run:
+        working-directory: repo
+        shell: bash
+    steps:
+      - name: Configure Git safe.directory for self-hosted workspace
+        working-directory: ${{ github.workspace }}
+        run: git config --global --get-all safe.directory | grep -qxF '*' || git config --global --add safe.directory '*'
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+          fetch-depth: 1
+          set-safe-directory: false
+      # Runner disk hygiene: rationale in tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
+      - name: Check Linux GPU toolchain
+        run: bash tests/ci/linux_gpu_runner.sh check-tools
+      - name: Install numpy
+        run: bash tests/ci/linux_gpu_runner.sh venv --with-test-data
+      - name: Preflight - GPU contention
+        run: python3 tests/ci/runner_gpu_contention.py preflight
+      - name: Preflight - runner GPU environment
+        run: python3 tests/ci/preflight_runner_gpu_environment.py
+      - name: Download binary for this commit
+        uses: actions/download-artifact@v4
+        timeout-minutes: 5
+        with:
+          name: godot-linuxbsd-editor-tests-${{ github.sha }}
+          path: ${{ runner.temp }}/godot-build
+      - name: Verify and install commit-pinned binary
+        id: binary
+        run: bash tests/ci/linux_gpu_runner.sh install-binary "$RUNNER_TEMP/godot-build"
+      # The scan stays on the runner and is only read. Without it the tool says NOT RUN and ends with 3.
+      - name: Check the room with the real scan
+        id: check
+        run: |
+          if [ -z "${GS_ROOM_SCAN:-}" ] && [ -n "${GS_TESTDATA:-}" ]; then
+            export GS_ROOM_SCAN="$GS_TESTDATA/3dgs-szenen/bicycle-30k.ply"
+          fi
+          python3 tests/runtime/gs_room_1.py check --binary bin/godot.linuxbsd.editor.x86_64 --out "$RUNNER_TEMP/gs-room-1/scan" --require-scan
+      # Pictures that show no scan and can always be uploaded. They are the ones a pull request compares with.
+      - name: Take the pictures of the generated room
+        id: capture
+        if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        run: GS_ROOM_SCAN= python3 tests/runtime/gs_room_1.py capture --binary bin/godot.linuxbsd.editor.x86_64 --out "$RUNNER_TEMP/gs-room-1/generated"
+      - name: Write the verdict to the job summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/gs-room-1/scan/verdict.md" ]; then
+            cat "$RUNNER_TEMP/gs-room-1/scan/verdict.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## GS-ROOM-1: NOT RUN (the job stopped before the check)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload verdict and pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        timeout-minutes: 3
+        with:
+          name: gs-room-1-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/gs-room-1/generated/
+            ${{ runner.temp }}/gs-room-1/scan/verdict.json
+            ${{ runner.temp }}/gs-room-1/scan/verdict.md
+            ${{ runner.temp }}/gs-room-1/scan/record.json
+            ${{ runner.temp }}/gs-room-1/scan/gpu_state.json
+            ${{ runner.temp }}/gs-room-1/scan/godot.log
+          if-no-files-found: warn
+          retention-days: 30
+      # Pictures of a scan leave the runner only when the owner has set this repository variable for that scan.
+      - name: Upload the pictures of the scan
+        if: ${{ always() && vars.GS_ROOM_UPLOAD_SCAN_PICTURES == 'true' }}
+        uses: actions/upload-artifact@v4
+        timeout-minutes: 3
+        with:
+          name: gs-room-1-scan-pictures-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/gs-room-1/scan/pictures/
+            ${{ runner.temp }}/gs-room-1/scan/references/
+          if-no-files-found: warn
+          retention-days: 30
+      # #875: a contended run is void, not passed. Exits 75 when void.
+      - name: Postflight - GPU contention verdict
+        if: always()
+        run: python3 tests/ci/runner_gpu_contention.py postflight
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
+
+  gs-room-1:
+    name: GS-ROOM-1
+    needs: [build-linux-editor, gs-room-1-gpu]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tests/runtime/gs_room_1_known_failures.json
+          sparse-checkout-cone-mode: false
+      - name: Every known failure needs an open issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bad=0
+          # On its own line, so that an unreadable list ends the step.
+          issues="$(jq -r '.known_failures[].issue | ltrimstr("#")' tests/runtime/gs_room_1_known_failures.json)"
+          for issue in $issues; do
+            state="$(gh api "repos/$GITHUB_REPOSITORY/issues/$issue" --jq .state)"
+            if [ "$state" != "open" ]; then
+              echo "::error::The list of known failures names #$issue, and its state is '$state'."
+              bad=1
+            fi
+          done
+          exit "$bad"
+      - name: Say what the run was worth
+        if: always()
+        env:
+          BUILD_RESULT: ${{ needs.build-linux-editor.result }}
+          GPU_RESULT: ${{ needs.gs-room-1-gpu.result }}
+        run: |
+          case "$GPU_RESULT" in
+            success) echo "No new failure. The summary lists the known ones." ;;
+            failure) echo "::error::A new failure, a known failure that is gone, NOT RUN or a void run. The summary says which."; exit 1 ;;
+            *) echo "::error::GS-ROOM-1: NOT RUN (build: $BUILD_RESULT, GPU job: $GPU_RESULT)."; exit 1 ;;
+          esac
