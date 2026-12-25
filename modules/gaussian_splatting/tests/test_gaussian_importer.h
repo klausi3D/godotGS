@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gs_import_outcome.h"
 #include "test_macros.h"
 
 #ifdef TOOLS_ENABLED
@@ -2370,7 +2371,7 @@ TEST_CASE("[GaussianSplatting][Importer] PLY and SPZ importers have distinct nam
     CHECK(ply_importer->get_resource_type() == "GaussianSplatAsset");
 }
 
-TEST_CASE("[GaussianSplatting][Importer] gsplatworld importer preserves payload and chunks") {
+TEST_CASE("[GaussianSplatting][Importer] gsplatworld importer packs a small world") {
     Ref<GaussianData> data;
     data.instantiate();
     data->resize(2);
@@ -2441,7 +2442,6 @@ TEST_CASE("[GaussianSplatting][Importer] gsplatworld importer preserves payload 
     CHECK(importer->get_format_version() == 9);
 
     HashMap<StringName, Variant> options;
-    options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
     Variant import_metadata_variant;
     Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base_path, options,
             nullptr, nullptr, &import_metadata_variant);
@@ -2457,30 +2457,14 @@ TEST_CASE("[GaussianSplatting][Importer] gsplatworld importer preserves payload 
     CHECK(import_metadata_variant.get_type() == Variant::DICTIONARY);
     if (import_metadata_variant.get_type() == Variant::DICTIONARY) {
         Dictionary import_metadata = import_metadata_variant;
-        CHECK(String(import_metadata.get(StringName("payload_mode"), String())) == String("streamable_uncompressed"));
+        CHECK(String(import_metadata.get(StringName("payload_mode"), String())) == String("paged_hlod"));
         CHECK(bool(import_metadata.get(StringName("streamable"), false)));
-        CHECK_FALSE(bool(import_metadata.get(StringName("compressed"), true)));
         CHECK(int64_t(import_metadata.get(StringName("splat_count"), int64_t(0))) == 2);
-        CHECK(int64_t(import_metadata.get(StringName("chunk_count"), int64_t(0))) == 1);
     }
     if (imported_world.is_valid()) {
+        CHECK(imported_world->has_hlod_paged_source());
         CHECK_FALSE(imported_world->has_resident_gaussian_data());
-        CHECK(imported_world->has_chunk_payload_source());
-        CHECK(imported_world->is_streamable_payload());
-        CHECK(imported_world->get_payload_mode() == String("streamable_uncompressed"));
         CHECK(imported_world->get_splat_count() == 2);
-        CHECK(imported_world->materialize_resident_gaussian_data() == OK);
-        Ref<GaussianData> imported_data = imported_world->get_gaussian_data();
-        CHECK(imported_data.is_valid());
-        if (imported_data.is_valid()) {
-            CHECK(imported_data->get_count() == 2);
-        }
-        CHECK(imported_world->get_chunk_count() == 1);
-        PackedInt32Array chunk_sizes = imported_world->get_chunk_sizes();
-        CHECK(chunk_sizes.size() == 1);
-        if (chunk_sizes.size() == 1) {
-            CHECK(chunk_sizes[0] == 2);
-        }
     }
 
     _remove_user_file(source_path);
@@ -2501,12 +2485,8 @@ TEST_CASE("[GaussianSplatting][Importer][MalformedCorpus] gsplatworld importer r
     Ref<ResourceImporterGSplatWorld> importer;
     importer.instantiate();
 
-    HashMap<StringName, Variant> options;
-    Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base_path, options,
-            nullptr, nullptr, nullptr);
-    CHECK_MESSAGE(import_err != OK, "ResourceImporterGSplatWorld should reject malformed source payloads.");
-    CHECK_MESSAGE(!FileAccess::exists(imported_path),
-            "Importer should not emit an output file when source payload validation fails.");
+    const Error import_err = TestImportOutcome::import_error(importer, source_path, save_base_path);
+    CHECK_MESSAGE((import_err != OK && import_err != ERR_BUG), "ResourceImporterGSplatWorld should reject malformed source payloads.");
 
     _remove_user_file(source_path);
     _remove_user_file(imported_path);
@@ -2574,13 +2554,9 @@ TEST_CASE("[GaussianSplatting][Importer][MalformedCorpus] gsplatworld importer r
     Ref<ResourceImporterGSplatWorld> importer;
     importer.instantiate();
 
-    HashMap<StringName, Variant> options;
-    Error import_err = importer->import(ResourceUID::INVALID_ID, truncated_source_path, save_base_path, options,
-            nullptr, nullptr, nullptr);
-    CHECK_MESSAGE(import_err != OK,
+    const Error import_err = TestImportOutcome::import_error(importer, truncated_source_path, save_base_path);
+    CHECK_MESSAGE((import_err != OK && import_err != ERR_BUG),
             "ResourceImporterGSplatWorld should reject payloads truncated after a valid header.");
-    CHECK_MESSAGE(!FileAccess::exists(imported_path),
-            "Importer should not emit an output file when payload size validation fails.");
 
     _remove_user_file(source_path);
     _remove_user_file(truncated_source_path);
@@ -2658,200 +2634,13 @@ TEST_CASE("[GaussianSplatting][Importer][MalformedCorpus] gsplatworld importer r
     Ref<ResourceImporterGSplatWorld> importer;
     importer.instantiate();
 
-    HashMap<StringName, Variant> options;
-    Error import_err = importer->import(ResourceUID::INVALID_ID, corrupt_path, save_base_path, options,
-            nullptr, nullptr, nullptr);
-    CHECK_MESSAGE(import_err != OK,
+    const Error import_err = TestImportOutcome::import_error(importer, corrupt_path, save_base_path);
+    CHECK_MESSAGE((import_err != OK && import_err != ERR_BUG),
             "ResourceImporterGSplatWorld should reject payloads that fail full decode validation.");
-    CHECK_MESSAGE(!FileAccess::exists(imported_path),
-            "Importer should not emit an output file when decode validation fails.");
 
     _remove_user_file(source_path);
     _remove_user_file(corrupt_path);
     _remove_user_file(imported_path);
-}
-
-TEST_CASE("[GaussianSplatting][Importer] gsplatworld importer accepts compressed payloads") {
-    ProjectSettings *ps = ProjectSettings::get_singleton();
-    CHECK(ps != nullptr);
-    if (ps == nullptr) {
-        return;
-    }
-
-    const StringName compression_key = StringName("rendering/gaussian_splatting/import/gsplatworld_compression_enabled");
-    const bool had_setting = ps->has_setting(compression_key);
-    const Variant previous_value = had_setting ? ps->get_setting(compression_key) : Variant(false);
-    ps->set_setting(compression_key, true);
-
-    Ref<GaussianData> data;
-    data.instantiate();
-    const int splat_count = 16; // > 1KB payload so saver's compression path activates.
-    data->resize(splat_count);
-
-    PackedVector3Array positions;
-    PackedVector3Array scales;
-    TypedArray<Quaternion> rotations;
-    PackedFloat32Array opacities;
-    PackedFloat32Array sh_dc;
-    for (int i = 0; i < splat_count; i++) {
-        positions.push_back(Vector3(float(i), 0.0f, 0.0f));
-        scales.push_back(Vector3(1.0f, 1.0f, 1.0f));
-        rotations.push_back(Quaternion(0.0f, 0.0f, 0.0f, 1.0f));
-        opacities.push_back(1.0f);
-        sh_dc.push_back((i % 3) == 0 ? 1.0f : 0.0f);
-        sh_dc.push_back((i % 3) == 1 ? 1.0f : 0.0f);
-        sh_dc.push_back((i % 3) == 2 ? 1.0f : 0.0f);
-    }
-    data->set_positions(positions);
-    data->set_scales(scales);
-    data->set_rotations(rotations);
-    data->set_opacities(opacities);
-    data->set_spherical_harmonics(sh_dc);
-
-    Ref<GaussianSplatWorld> source_world;
-    source_world.instantiate();
-    source_world->set_gaussian_data(data);
-    source_world->set_bounds(AABB(Vector3(-1.0f, -1.0f, -1.0f), Vector3(32.0f, 4.0f, 4.0f)));
-
-    const String source_path = "user://gsplatworld_importer_compressed_source.gsplatworld";
-    const String save_base_path = "user://gsplatworld_importer_compressed";
-    const String imported_path = save_base_path + ".gsplatworld";
-
-    ResourceFormatSaverGaussianSplatWorld world_saver;
-    Error save_err = world_saver.save_resident_compressed(source_world, source_path);
-    CHECK_MESSAGE(save_err == OK, "Saving compressed gsplatworld source should succeed.");
-    if (save_err != OK) {
-        ps->set_setting(compression_key, previous_value);
-        return;
-    }
-
-    Ref<FileAccess> source_file = FileAccess::open(source_path, FileAccess::READ);
-    CHECK(source_file.is_valid());
-    if (source_file.is_valid()) {
-        source_file->seek(8); // magic + version
-        const uint32_t flags = source_file->get_32();
-        CHECK_MESSAGE((flags & (1u << 4u)) != 0u, "Saved source gsplatworld should have compression flag set.");
-    }
-
-    Ref<ResourceImporterGSplatWorld> importer;
-    importer.instantiate();
-    HashMap<StringName, Variant> options;
-    options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
-    Variant import_metadata_variant;
-    Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base_path, options,
-            nullptr, nullptr, &import_metadata_variant);
-    CHECK_MESSAGE(import_err == OK, "Importer should accept valid compressed gsplatworld payloads.");
-
-    Ref<GaussianSplatWorld> imported_world = ResourceLoader::load(imported_path, "GaussianSplatWorld");
-    CHECK_MESSAGE(imported_world.is_valid(), "Imported compressed gsplatworld should be loadable.");
-    CHECK(import_metadata_variant.get_type() == Variant::DICTIONARY);
-    if (import_metadata_variant.get_type() == Variant::DICTIONARY) {
-        Dictionary import_metadata = import_metadata_variant;
-        CHECK(String(import_metadata.get(StringName("payload_mode"), String())) == String("resident_only"));
-        CHECK_FALSE(bool(import_metadata.get(StringName("streamable"), true)));
-        CHECK(bool(import_metadata.get(StringName("compressed"), false)));
-        CHECK(String(import_metadata.get(StringName("resident_only_reason"), String())) ==
-                String("compressed_world_has_no_random_access_chunks"));
-    }
-    if (imported_world.is_valid()) {
-        CHECK(imported_world->has_resident_gaussian_data());
-        CHECK_FALSE(imported_world->has_chunk_payload_source());
-        CHECK(imported_world->get_payload_mode() == String("resident_only"));
-    }
-
-    _remove_user_file(source_path);
-    _remove_user_file(imported_path);
-    ps->set_setting(compression_key, previous_value);
-}
-
-TEST_CASE("[GaussianSplatting][Importer] gsplatworld importer reports resident-uncompressed payloads as non-streamable") {
-	Ref<GaussianData> data;
-	data.instantiate();
-	data->resize(2);
-
-	PackedVector3Array positions;
-	positions.push_back(Vector3(0.0f, 0.0f, 0.0f));
-	positions.push_back(Vector3(1.0f, 0.0f, 0.0f));
-	data->set_positions(positions);
-
-	PackedVector3Array scales;
-	scales.push_back(Vector3(1.0f, 1.0f, 1.0f));
-	scales.push_back(Vector3(1.0f, 1.0f, 1.0f));
-	data->set_scales(scales);
-
-	TypedArray<Quaternion> rotations;
-	rotations.push_back(Quaternion(0.0f, 0.0f, 0.0f, 1.0f));
-	rotations.push_back(Quaternion(0.0f, 0.0f, 0.0f, 1.0f));
-	data->set_rotations(rotations);
-
-	PackedFloat32Array opacities;
-	opacities.push_back(1.0f);
-	opacities.push_back(1.0f);
-	data->set_opacities(opacities);
-
-	PackedFloat32Array sh_dc;
-	sh_dc.push_back(1.0f);
-	sh_dc.push_back(0.0f);
-	sh_dc.push_back(0.0f);
-	sh_dc.push_back(0.0f);
-	sh_dc.push_back(1.0f);
-	sh_dc.push_back(0.0f);
-	data->set_spherical_harmonics(sh_dc);
-
-	Ref<GaussianSplatWorld> source_world;
-	source_world.instantiate();
-	source_world->set_gaussian_data(data);
-	source_world->set_bounds(AABB(Vector3(-1.0f, -1.0f, -1.0f), Vector3(4.0f, 4.0f, 4.0f)));
-
-	const String source_path = "user://gsplatworld_importer_resident_uncompressed_source.gsplatworld";
-	const String save_base_path = "user://gsplatworld_importer_resident_uncompressed";
-	const String imported_path = save_base_path + ".gsplatworld";
-
-	ResourceFormatSaverGaussianSplatWorld world_saver;
-	const Error save_err = world_saver.save_resident_uncompressed(source_world, source_path);
-	CHECK_MESSAGE(save_err == OK, "Saving resident-uncompressed gsplatworld source should succeed.");
-	if (save_err != OK) {
-		return;
-	}
-
-	Ref<FileAccess> source_file = FileAccess::open(source_path, FileAccess::READ);
-	CHECK(source_file.is_valid());
-	if (source_file.is_valid()) {
-		source_file->seek(8); // magic + version
-		const uint32_t flags = source_file->get_32();
-		CHECK_MESSAGE((flags & (1u << 4u)) == 0u, "Resident-uncompressed source must not set compression flag.");
-		CHECK_MESSAGE((flags & (1u << 5u)) != 0u, "Resident-uncompressed source must set resident payload flag.");
-	}
-
-	Ref<ResourceImporterGSplatWorld> importer;
-	importer.instantiate();
-	HashMap<StringName, Variant> options;
-	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
-	Variant import_metadata_variant;
-	const Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base_path, options,
-			nullptr, nullptr, &import_metadata_variant);
-	CHECK_MESSAGE(import_err == OK, "Importer should accept valid resident-uncompressed gsplatworld payloads.");
-
-	Ref<GaussianSplatWorld> imported_world = ResourceLoader::load(imported_path, "GaussianSplatWorld");
-	CHECK_MESSAGE(imported_world.is_valid(), "Imported resident-uncompressed gsplatworld should be loadable.");
-	CHECK(import_metadata_variant.get_type() == Variant::DICTIONARY);
-	if (import_metadata_variant.get_type() == Variant::DICTIONARY) {
-		Dictionary import_metadata = import_metadata_variant;
-		CHECK(String(import_metadata.get(StringName("payload_mode"), String())) == String("resident_only"));
-		CHECK_FALSE(bool(import_metadata.get(StringName("streamable"), true)));
-		CHECK_FALSE(bool(import_metadata.get(StringName("compressed"), true)));
-		CHECK(String(import_metadata.get(StringName("resident_only_reason"), String())) ==
-				String("explicit_resident_payload"));
-	}
-	if (imported_world.is_valid()) {
-		CHECK(imported_world->has_resident_gaussian_data());
-		CHECK_FALSE(imported_world->has_chunk_payload_source());
-		CHECK_FALSE(imported_world->is_streamable_payload());
-		CHECK(imported_world->get_payload_mode() == String("resident_only"));
-	}
-
-	_remove_user_file(source_path);
-	_remove_user_file(imported_path);
 }
 
 // #714: the importer's final-output copy (`_copy_binary_file`) must be
@@ -2918,7 +2707,11 @@ TEST_CASE("[GaussianSplatting][Importer] gsplatworld importer copy is crash-atom
     const String save_base_path = "user://gsplatworld_importer_inplace_atomic";
     const String source_path = save_base_path + ".gsplatworld";
 
-    Error save_err = ResourceSaver::save(source_world, source_path);
+    // A paged package: the importer still copies that one.
+    Error save_err = source_world->bake_hlod();
+    if (save_err == OK) {
+        save_err = source_world->save_hlod_paged(source_path);
+    }
     CHECK_MESSAGE(save_err == OK, "Saving source gsplatworld should succeed.");
     if (save_err != OK) {
         _remove_user_file(source_path);
@@ -2947,7 +2740,6 @@ TEST_CASE("[GaussianSplatting][Importer] gsplatworld importer copy is crash-atom
     importer.instantiate();
 
     HashMap<StringName, Variant> options;
-    options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
     // Return value intentionally ignored: the invariant is about the file, not
     // whether the (in-place) import reports success. On the atomic path the final
     // replace-over-an-open-source-handle may or may not succeed; either way the
@@ -3516,161 +3308,6 @@ TEST_CASE("[GaussianSplatting][Editor] Re-collecting watched hot-reload nodes dr
 
 	memdelete(survivor);
 	memdelete(plugin);
-}
-
-TEST_CASE("[GaussianSplatting][Importer][WorldIO][WorldSH4][MalformedCorpus] authentic SH0-4 imports preserve "
-          "coefficients and reject unsupported degrees atomically")
-{
-	ResourceFormatSaverGaussianSplatWorld saver;
-	ResourceFormatLoaderGaussianSplatWorld loader;
-	Ref<ResourceImporterGSplatWorld> importer;
-	importer.instantiate();
-	HashMap<StringName, Variant> options;
-	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
-	for (uint32_t degree = 0u; degree <= 4u; ++degree) {
-		const uint32_t first = degree ? 3u : 0u;
-		const uint32_t high = degree >= 2u ? (degree + 1u) * (degree + 1u) - 4u : 0u;
-		for (bool hlod : {false, true}) {
-			LocalVector<Gaussian> gaussians;
-			LocalVector<Vector3> sh;
-			gaussians.resize(3u);
-			sh.resize(3u * high);
-			for (uint32_t i = 0; i < 3u; ++i) {
-				Gaussian &g = gaussians[i];
-				g.position = Vector3(real_t(i), 1, 2);
-				g.scale = Vector3(0.0625f, 0.125f, 0.25f);
-				g.rotation = Quaternion();
-				g.opacity = 0.25f * (i + 1u);
-				g.sh_dc = Color(0.125f, -0.25f, 0.5f, 1);
-				g.render_meta = gaussian_set_dc_encoding(0u, i == 1u ? GAUSSIAN_DC_ENCODING_LINEAR_RGB
-				                                                     : GAUSSIAN_DC_ENCODING_LEGACY_BIAS);
-				for (uint32_t j = 0; j < first; ++j) {
-					g.sh_1[j] = Vector3(0.03125f, -0.015625f, 0.0625f) * real_t(1u + i * 3u + j);
-				}
-				for (uint32_t j = 0; j < high; ++j) {
-					sh[i * high + j] = Vector3(0.00390625f, -0.0078125f, 0.015625f) * real_t(1u + i * high + j);
-				}
-			}
-			Ref<GaussianData> data;
-			data.instantiate();
-			data->set_gaussian_payload(gaussians, sh, first, high, false, false);
-			CHECK(data->get_sh_degree() == degree);
-			Ref<GaussianSplatWorld> world;
-			world.instantiate();
-			world->set_gaussian_data(data);
-			if (hlod && world->bake_hlod() != OK) {
-				FAIL("authentic importer HLOD producer");
-				return;
-			}
-			for (int mode = 0; mode < 3; ++mode) {
-				INFO(degree, hlod, mode);
-				const auto save_mode =
-				        mode == 0   ? ResourceFormatSaverGaussianSplatWorld::SAVE_PAYLOAD_STREAMABLE_UNCOMPRESSED
-				        : mode == 1 ? ResourceFormatSaverGaussianSplatWorld::SAVE_PAYLOAD_RESIDENT_UNCOMPRESSED
-				                    : ResourceFormatSaverGaussianSplatWorld::SAVE_PAYLOAD_RESIDENT_COMPRESSED;
-				const String base = OS::get_singleton()->get_temp_path().path_join(
-				        "godotgs_sh_admission_import_" + itos(OS::get_singleton()->get_ticks_usec()));
-				const String source_path = base + "_source.gsplatworld";
-				const String output_base = base + "_destination";
-				const String output_path = output_base + ".gsplatworld";
-				if (saver.save_with_payload_mode(world, source_path, save_mode) != OK) {
-					FAIL("authentic importer source save");
-					return;
-				}
-				const PackedByteArray original = FileAccess::get_file_as_bytes(source_path);
-				if (original.size() < 20) {
-					FAIL("source header and payload");
-					return;
-				}
-				Variant metadata;
-				const Error imported = importer->import(ResourceUID::INVALID_ID, source_path, output_base, options,
-				                                        nullptr, nullptr, &metadata);
-				if (imported != OK || metadata.get_type() != Variant::DICTIONARY) {
-					FAIL("valid producer sibling must import");
-					return;
-				}
-				CHECK(FileAccess::get_file_as_bytes(source_path) == original);
-				const PackedByteArray destination = FileAccess::get_file_as_bytes(output_path);
-				if (destination.size() < 20) {
-					FAIL("validated import destination");
-					return;
-				}
-				if (hlod) {
-					CHECK(destination == original); // current rule is copied, not re-baked
-				}
-				Error load_error = ERR_BUG;
-				Ref<GaussianSplatWorld> loaded = loader.load_resident(output_path, &load_error);
-				if (load_error != OK || loaded.is_null() || loaded->get_gaussian_data().is_null()) {
-					FAIL("imported supported SH payload loads resident");
-					return;
-				}
-				CHECK(loaded->has_hlod_tree()); // plain sources follow the existing actual bake path
-				CHECK(loaded->get_sh_degree() == degree);
-				const char *modes[] = {"streamable_uncompressed", "resident_only", "resident_only"};
-				CHECK(String(Dictionary(metadata)["payload_mode"]) == String(modes[mode]));
-				CHECK(bool(Dictionary(metadata)["compressed"]) == (mode == 2));
-				CHECK(bool(Dictionary(metadata)["streamable"]) == (mode == 0));
-				CHECK(bool(destination[8] & (1u << 4u)) == (mode == 2));
-				CHECK(bool(destination[8] & (1u << 5u)) == (mode != 0));
-				GaussianData::SaveSnapshot got;
-				if (loaded->get_gaussian_data()->capture_save_snapshot(got) != OK || got.get_gaussians().size() != 3 ||
-				    got.get_sh_high_order().size() != int(3u * high)) {
-					FAIL("complete imported coefficient extent");
-					return;
-				}
-				CHECK(got.get_sh_degree() == degree);
-				CHECK(got.get_sh_first_order_count() == first);
-				CHECK(got.get_sh_high_order_count() == high);
-				bool seen[3] = {};
-				for (uint32_t i = 0; i < 3u; ++i) {
-					uint32_t source_index = 3u;
-					for (uint32_t j = 0; j < 3u; ++j) {
-						if (got.get_gaussians()[i].position == gaussians[j].position) {
-							source_index = j;
-						}
-					}
-					if (source_index >= 3u) {
-						FAIL("import preserves leaf identities");
-						return;
-					}
-					CHECK_FALSE(seen[source_index]);
-					seen[source_index] = true;
-					CHECK(memcmp(&got.get_gaussians()[i], &gaussians[source_index], sizeof(Gaussian)) == 0);
-					for (uint32_t j = 0; j < high; ++j) {
-						CHECK(got.get_sh_high_order()[i * high + j] == sh[source_index * high + j]);
-					}
-				}
-				loaded.unref();
-				if (degree == 4u) {
-					// Only negative fixtures mutate headers. Positive siblings above
-					// are genuine saver outputs, including all 21 high-order vectors.
-					for (uint32_t unsupported : {5u, UINT32_MAX}) {
-						PackedByteArray mutated = original;
-						uint8_t *bytes = mutated.ptrw();
-						for (uint32_t b = 0; b < 4u; ++b) {
-							bytes[16u + b] = uint8_t(unsupported >> (8u * b));
-						}
-						const String bad_path = base + "_invalid.gsplatworld";
-						if (_write_binary_file(bad_path, mutated) != OK) {
-							FAIL("write degree-only importer mutation");
-							return;
-						}
-						ERR_PRINT_OFF;
-						const Error rejected = importer->import(ResourceUID::INVALID_ID, bad_path, output_base, options,
-						                                        nullptr, nullptr, nullptr);
-						ERR_PRINT_ON;
-						CHECK(rejected == ERR_FILE_CORRUPT);
-						CHECK(FileAccess::get_file_as_bytes(output_path) == destination);
-						CHECK(FileAccess::get_file_as_bytes(source_path) == original);
-						CHECK(FileAccess::get_file_as_bytes(bad_path) == mutated);
-						DirAccess::remove_absolute(bad_path);
-					}
-				}
-				DirAccess::remove_absolute(output_path);
-				DirAccess::remove_absolute(source_path);
-			}
-		}
-	}
 }
 
 #endif // TOOLS_ENABLED

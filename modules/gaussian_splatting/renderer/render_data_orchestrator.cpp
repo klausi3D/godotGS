@@ -20,18 +20,12 @@ static bool _is_data_orchestrator_log_enabled(const GaussianSplatRenderer::Debug
 RenderDataOrchestrator::RenderDataOrchestrator(const Dependencies &p_dependencies) :
 		renderer(p_dependencies.renderer),
 		debug_config(p_dependencies.debug_config),
-		performance_settings(p_dependencies.performance_settings),
-		culling_config(p_dependencies.culling_config),
 		release_shared_dynamic_asset(p_dependencies.release_shared_dynamic_asset),
-		acquire_rendering_device(p_dependencies.acquire_rendering_device),
 		invalidate_static_chunk_caches(p_dependencies.invalidate_static_chunk_caches),
 		runtime_ports(p_dependencies.runtime_ports) {
 	ERR_FAIL_NULL(renderer);
 	ERR_FAIL_NULL(debug_config);
-	ERR_FAIL_NULL(performance_settings);
-	ERR_FAIL_NULL(culling_config);
 	ERR_FAIL_COND_MSG(!release_shared_dynamic_asset, "RenderDataOrchestrator requires release callback.");
-	ERR_FAIL_COND_MSG(!acquire_rendering_device, "RenderDataOrchestrator requires device acquisition callback.");
 	ERR_FAIL_COND_MSG(!invalidate_static_chunk_caches, "RenderDataOrchestrator requires cache invalidation callback.");
 	ERR_FAIL_COND_MSG(!runtime_ports.invalidate_cached_render, "RenderDataOrchestrator requires invalidate_cached_render runtime port.");
 }
@@ -109,7 +103,6 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 		scene_state.payload_source_bounds = AABB();
 		// Clearing data resets streaming state and metrics.
 		streaming_state.pending_payload_source.unref();
-		streaming_state.current_streaming_system.unref();
 		sorting_state.sorted_splat_count = 0;
 		frame_state.visible_splat_count.store(0, std::memory_order_release);
 		clear_static_chunks();
@@ -120,26 +113,9 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 	performance_state.metrics.data_source_error = String();
 	performance_state.metrics.raster_path = "unknown";
 
-	Error status = OK;
+	reset_buffers_for_new_data();
 
-	if (log_enabled) {
-		GS_LOG_RENDERER_DEBUG("[RenderDataOrch] status before update_gpu_buffers: " + itos(status));
-	}
-	if (status == OK) {
-		Error init_err = update_gpu_buffers_with_real_data();
-		if (log_enabled) {
-			GS_LOG_RENDERER_DEBUG(vformat("[SET-DATA-DBG] update_gpu_buffers_with_real_data returned init_err=%d", init_err));
-		}
-		if (init_err != OK) {
-			performance_state.metrics.using_real_data = false;
-			status = init_err;
-		}
-	}
-	if (log_enabled) {
-		GS_LOG_RENDERER_DEBUG(vformat("[SET-DATA-DBG] After update, status=%d", status));
-	}
-
-	if (status == OK && scene_state.gaussian_data.is_valid()) {
+	if (scene_state.gaussian_data.is_valid()) {
 		if (log_enabled) {
 			GS_LOG_RENDERER_DEBUG("[SET-DATA-DBG] Entering shared dynamic asset handling");
 		}
@@ -193,18 +169,13 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 				}
 			}
 		}
-	} else {
-		release_shared_dynamic_asset();
-		streaming_state.current_streaming_system.unref();
 	}
 
-	if (status != OK) {
-		GS_LOG_ERROR_DEFAULT(vformat("[Hello Splat] Failed to activate gaussian data on GPU: %d", status));
-	}
-
-	return status;
+	return OK;
 }
 
+// Accepted, not drawn: no route reads a chunk source. The submission has to succeed, so that the world's other state and its
+// refusal (hlod_reason, lod/hlod_auto_route.h) are installed; the counts and bounds describe the world for diagnostics.
 Error RenderDataOrchestrator::set_file_backed_payload_source(const Ref<ChunkPayloadSource> &p_source) {
 	ERR_FAIL_COND_V_MSG(p_source.is_null() || !p_source->is_valid(), ERR_INVALID_PARAMETER,
 			"File-backed world submissions require a valid ChunkPayloadSource.");
@@ -212,8 +183,6 @@ Error RenderDataOrchestrator::set_file_backed_payload_source(const Ref<ChunkPayl
 	GaussianSplatRenderer::FrameStateProvider state_provider(renderer);
 	GaussianSplatRenderer::IFrameMutationAccess &state_mut = state_provider;
 	GaussianSplatRenderer::PerformanceState &performance_state = state_mut.get_performance_state_mut();
-	GaussianSplatRenderer::SortingState &sorting_state = state_mut.get_sorting_state_mut();
-	GaussianSplatRenderer::FrameState &frame_state = state_mut.get_frame_state_mut();
 
 	release_shared_dynamic_asset();
 	scene_state.gaussian_data.unref();
@@ -224,129 +193,22 @@ Error RenderDataOrchestrator::set_file_backed_payload_source(const Ref<ChunkPayl
 
 	(renderer->*runtime_ports.invalidate_cached_render)();
 
-	performance_state.metrics.data_source = GaussianSplatRenderer::SplatDataSource::kSourceCpuData;
+	performance_state.metrics.data_source = GaussianSplatRenderer::SplatDataSource::kSourceNone;
 	performance_state.metrics.using_real_data = false;
 	performance_state.metrics.data_source_error = String();
 	performance_state.metrics.uploaded_splat_count = 0;
 	performance_state.metrics.raster_path = "unknown";
 
-	sorting_state.sorted_splat_count = 0;
-	frame_state.visible_splat_count.store(0, std::memory_order_release);
-
-	const Error err = update_gpu_buffers_with_real_data();
-	if (err != OK) {
-		scene_state.payload_source_splat_count = 0;
-		scene_state.payload_source_sh_degree = 0;
-		scene_state.payload_source_bounds = AABB();
-		streaming_state.pending_payload_source.unref();
-		streaming_state.current_streaming_system.unref();
-	}
-	return err;
+	reset_buffers_for_new_data();
+	return OK;
 }
 
-Error RenderDataOrchestrator::update_gpu_buffers_with_real_data() {
-	const bool log_enabled = _is_data_orchestrator_log_enabled(debug_config);
+void RenderDataOrchestrator::reset_buffers_for_new_data() {
 	GaussianSplatRenderer::FrameStateProvider state_provider(renderer);
 	GaussianSplatRenderer::IFrameMutationAccess &state_mut = state_provider;
-	GaussianSplatRenderer::FrameState &frame_state = state_mut.get_frame_state_mut();
-	GaussianSplatRenderer::SortingState &sorting_state = state_mut.get_sorting_state_mut();
-	if (log_enabled) {
-		GS_LOG_STREAMING_DEBUG("[STREAM-INIT] update_gpu_buffers_with_real_data CALLED");
-		GS_LOG_STREAMING_DEBUG("[RenderDataOrch] update_gpu_buffers_with_real_data ENTERED");
-	}
-	const bool has_resident_data = scene_state.gaussian_data.is_valid();
-	const bool has_file_backed_payload = !has_resident_data &&
-			streaming_state.pending_payload_source.is_valid() &&
-			streaming_state.pending_payload_source->is_valid();
-	ERR_FAIL_COND_V_MSG(!has_resident_data && !has_file_backed_payload, ERR_INVALID_PARAMETER,
-			"Gaussian data or a file-backed chunk payload source must be valid before uploading");
-
-	const int real_count = has_resident_data ? scene_state.gaussian_data->get_count() :
-			int(streaming_state.pending_payload_source->get_count());
-	if (log_enabled) {
-		GS_LOG_STREAMING_DEBUG(vformat("[RenderDataOrch] real_count=%d", real_count));
-	}
-	if (real_count == 0) {
-		if (log_enabled) {
-			GS_LOG_STREAMING_DEBUG("[RenderDataOrch] early return: real_count==0");
-		}
-		frame_state.visible_splat_count.store(0, std::memory_order_release);
-		streaming_state.current_streaming_system.unref();
-		sorting_state.sorted_splat_count = 0;
-		return OK;
-	}
-
-	const GaussianSplatRenderer::RuntimeFidelityPolicy runtime_policy =
-			renderer->build_runtime_fidelity_policy(scene_state, *performance_settings);
-	if (runtime_policy.prefer_resident_backend && has_file_backed_payload) {
-		GS_LOG_WARN_DEFAULT("[GPU Streaming] File-backed world submission cannot use the resident backend without explicit materialization; using streaming backend.");
-	}
-	if (runtime_policy.prefer_resident_backend && !has_file_backed_payload) {
-		streaming_state.current_streaming_system.unref();
-		sorting_state.sorted_splat_count = 0;
-		renderer->clear_instance_pipeline_buffers();
-		frame_state.visible_splat_count.store(0, std::memory_order_release);
-		return OK;
-	}
-
-	RenderingDevice *rd_ptr = acquire_rendering_device();
-	if (log_enabled) {
-		GS_LOG_STREAMING_DEBUG(vformat("[RenderDataOrch] rd_ptr=%s", rd_ptr ? "valid" : "null"));
-	}
-	if (!rd_ptr) {
-		GS_LOG_WARN_DEFAULT("[GPU Streaming] RenderingDevice unavailable; skipping real data upload");
-		streaming_state.current_streaming_system.unref();
-		return ERR_UNCONFIGURED;
-	}
-
-	// Reset existing streaming resources before re-initializing.
-	streaming_state.current_streaming_system.unref();
-	sorting_state.sorted_splat_count = 0;
-
-	const uint32_t max_streamed = runtime_policy.runtime_budget_splats;
-	if (max_streamed == 0) {
-		GS_LOG_WARN_DEFAULT("[GPU Streaming] Max splat budget is zero; skipping real data upload");
-		return ERR_PARAMETER_RANGE_ERROR;
-	}
-
-	Ref<GaussianStreamingSystem> streaming_system;
-	streaming_system.instantiate();
-	streaming_system->set_config_overrides(streaming_config_overrides);
-	streaming_system->set_chunk_radius_multiplier(
-			culling_config->cull_radius_multiplier * culling_config->cull_frustum_plane_slack);
-	if (streaming_state.pending_payload_source.is_valid()) {
-		if (has_file_backed_payload) {
-			streaming_system->initialize_empty(rd_ptr);
-		} else {
-			streaming_system->initialize_with_device(scene_state.gaussian_data, rd_ptr);
-		}
-		streaming_system->set_chunk_payload_source(0 /* PRIMARY_ASSET_ID */,
-				streaming_state.pending_payload_source);
-		// NOTE: detach_source_data deferred — needed for visibility and
-		// per-frame chunk source index resolution in streaming pipelines.
-		// streaming_system->detach_source_data(0 /* PRIMARY_ASSET_ID */);
-	} else {
-		streaming_system->initialize_with_device(scene_state.gaussian_data, rd_ptr);
-	}
-	if (log_enabled) {
-		GS_LOG_STREAMING_DEBUG(vformat("[RenderDataOrch] streaming_system after initialize: chunks=%d",
-				streaming_state.current_streaming_system.is_valid() ? 0 : -1));
-	}
-	streaming_state.current_streaming_system = streaming_system;
-	if (log_enabled) {
-		GS_LOG_STREAMING_DEBUG(vformat("[STREAM-INIT] Streaming system CREATED valid=%s",
-				streaming_state.current_streaming_system.is_valid() ? "yes" : "no"));
-		GS_LOG_STREAMING_DEBUG("[STREAM-INIT] Resetting visible_splat_count to 0 until first streaming visibility pass.");
-	}
-	frame_state.visible_splat_count.store(0, std::memory_order_release);
-	if (log_enabled) {
-		GS_LOG_STREAMING_DEBUG(vformat("[RenderDataOrch] Streaming system created, max_streamed=%d", max_streamed));
-	}
-
-	if (log_enabled) {
-		GS_LOG_STREAMING_DEBUG("[STREAM-INIT] update_gpu_buffers_with_real_data returning OK");
-	}
-	return OK;
+	state_mut.get_sorting_state_mut().sorted_splat_count = 0;
+	renderer->clear_instance_pipeline_buffers();
+	state_mut.get_frame_state_mut().visible_splat_count.store(0, std::memory_order_release);
 }
 
 void RenderDataOrchestrator::set_static_chunks(const Vector<StaticChunk> &p_chunks) {
@@ -391,9 +253,6 @@ void RenderDataOrchestrator::clear_static_chunks() {
 void RenderDataOrchestrator::set_streaming_config_overrides(
 		const GaussianStreamingSystem::ConfigOverrides &p_overrides) {
 	streaming_config_overrides = p_overrides;
-	if (streaming_state.current_streaming_system.is_valid()) {
-		streaming_state.current_streaming_system->set_config_overrides(streaming_config_overrides);
-	}
 }
 
 namespace {
@@ -558,10 +417,6 @@ void GaussianSplatRenderer::_set_file_backed_payload_source_on_render_thread(uin
 		render_thread_dispatcher->set_latest_data_result(set_data_result);
 	}
 	_notify_render_thread_dispatch_completed(p_request_id);
-}
-
-Error GaussianSplatRenderer::_update_gpu_buffers_with_real_data() {
-	return data_orchestrator->update_gpu_buffers_with_real_data();
 }
 
 void GaussianSplatRenderer::set_static_chunks(const Vector<StaticChunk> &p_chunks) {
@@ -897,9 +752,10 @@ Error GaussianSplatRenderer::_apply_world_submission_contract(const WorldSubmiss
 		world_submission_contract_active = false;
 		world_submission_has_residency_hint = false;
 		world_submission_residency_hint = 0;
-		if (p_contract.debug_label.is_empty()) {
+		get_resource_state().hlod_reason = p_contract.hlod_reason; // Of the empty world of a failed import, which has reported itself.
+		if (p_contract.hlod_reason.is_empty() && p_contract.debug_label.is_empty()) {
 			WARN_PRINT("[GaussianSplatRenderer] World submission has zero splats; renderer will stay disconnected.");
-		} else {
+		} else if (p_contract.hlod_reason.is_empty()) {
 			WARN_PRINT(vformat("[GaussianSplatRenderer] World submission '%s' has zero splats; renderer will stay disconnected.",
 					p_contract.debug_label));
 		}

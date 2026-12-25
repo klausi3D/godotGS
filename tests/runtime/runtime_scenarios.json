@@ -18,7 +18,8 @@
         "Splat World Collision",
         "Splat World Collision Jolt",
         "Imported Splat Sources Survive Scene Save",
-        "World Export Fails Loudly"
+        "World Export Fails Loudly",
+        "World Import Tries Again After A Full Disk"
       ],
       "godot_args": [],
       "fail_on_skip": true
@@ -32,7 +33,6 @@
       ],
       "gd_tests": [
         "Interactive State",
-        "GPU Streaming Stress",
         "HLOD Streaming Stress",
         "Engine Capability Sanity",
         "Scene Effector Runtime Controls",
@@ -74,7 +74,6 @@
       "gd_mode": "gpu-vulkan",
       "cpp_tests": [],
       "gd_tests": [
-        "GPU Streaming Stress",
         "HLOD Streaming Stress",
         "World Streaming Gate",
         "Streaming Residency API",
@@ -113,7 +112,6 @@
       "gd_mode": "non-headless",
       "cpp_tests": [],
       "gd_tests": [
-        "GPU Streaming Stress",
         "HLOD Streaming Stress",
         "World Streaming Gate",
         "Streaming Residency API"

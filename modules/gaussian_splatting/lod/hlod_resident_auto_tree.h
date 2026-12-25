@@ -30,8 +30,8 @@ class GaussianSplatWorld;
 // counter refusals() (render stat hlod_auto_tree_refusals_total) counts it, the node warns once per key, and the world
 // keeps the route it has without a tree. It is never thinned or partially baked.
 //
-// Not this path: a streamed world (file-backed payload) or a plain-GSQ world without a tree (case C2a) stays on the
-// chunk route until the offline auto tree replaces it (one-route PR-13).
+// Not this path: a streamed world (file-backed payload) or a plain-GSQ world without a tree (case C2a) is refused by name
+// (lod/hlod_auto_route.h); the importer turns such a file into a paged package.
 namespace gs_hlod_resident_auto_tree {
 
 // The bake is synchronous on the main thread at submission, so the splat budget bounds the load hitch: measured on the
