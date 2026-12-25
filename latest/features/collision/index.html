@@ -1255,6 +1255,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#walk-on-a-large-world" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Walk on a large world
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#settings" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5050,6 +5061,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#walk-on-a-large-world" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Walk on a large world
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#settings" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5145,6 +5167,11 @@
 
 <h1 id="collision">Collision<a class="headerlink" href="#collision" title="Permanent link">¶</a></h1>
 <p>Splats have no surface that physics could touch. <code>GaussianSplatCollisionBaker</code> finds the surface the splats form and turns it into ordinary Godot shapes. Characters then walk on a scanned floor, balls bounce off a scanned wall, and a scanned crate falls over.</p>
+<p>There are two ways to use it:</p>
+<ul>
+<li><strong>Objects:</strong> bake a <code>GaussianSplatAsset</code> into one shape.</li>
+<li><strong>Large worlds:</strong> bake a paged <code>.gsplatworld</code> into tiles, and let <code>GaussianSplatCollision3D</code> load them around your characters.</li>
+</ul>
 <div class="admonition tip">
 <p class="admonition-title">Use Jolt Physics</p>
 <p>Set the project setting <code>physics/3d/physics_engine</code> to <code>Jolt Physics</code>. Characters walk well on both engines. But Godot Physics 3D lets rigid bodies shiver, and small balls hop, on every detailed trimesh, not only on baked ones.</p>
@@ -5152,7 +5179,6 @@
 <div class="admonition warning">
 <p class="admonition-title">Scope and limitations</p>
 <ul>
-<li><strong>One object at a time.</strong> The baker takes a <code>GaussianSplatAsset</code>. A streamed <code>.gsplatworld</code> cannot be baked.</li>
 <li><strong>From script only.</strong> There is no import option and no editor button.</li>
 <li><strong>The shape does not follow the splats.</strong> It shows them as they were at the bake. Wind, effectors, animation, region overrides and changes to the splats while the game runs move or hide splats, not the shape. Today the only way to follow such a change is to bake again.</li>
 </ul>
@@ -5275,6 +5301,86 @@
 </tbody>
 </table></div>
 <p><code>ResourceSaver.FLAG_COMPRESS</code> makes the trimesh files 45 to 65 % smaller. A convex shape takes 2 KB or less.</p>
+<h2 id="walk-on-a-large-world">Walk on a large world<a class="headerlink" href="#walk-on-a-large-world" title="Permanent link">¶</a></h2>
+<p>Bake once, for example from an editor script. The world has to be a paged one, which is what the editor makes of a <code>.gsplatworld</code> by default; see <a href="../large-worlds/">Large worlds</a>.</p>
+<div class="highlight"><pre><span></span><code><span class="err">@</span><span class="k">tool</span>
+<span class="k">extends</span><span class="w"> </span><span class="n">EditorScript</span>
+
+<span class="k">func</span><span class="w"> </span><span class="n">_run</span><span class="p">()</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="nb nb-Type">void</span><span class="p">:</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="n">world</span><span class="p">:</span><span class="w"> </span><span class="n">GaussianSplatWorld</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">load</span><span class="p">(</span><span class="s2">"res://level.gsplatworld"</span><span class="p">)</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="n">settings</span><span class="w"> </span><span class="p">:</span><span class="o">=</span><span class="w"> </span><span class="n">GaussianSplatCollisionSettings</span><span class="o">.</span><span class="n">new</span><span class="p">()</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="n">result</span><span class="w"> </span><span class="p">:</span><span class="o">=</span><span class="w"> </span><span class="n">GaussianSplatCollisionBaker</span><span class="o">.</span><span class="n">bake_world</span><span class="p">(</span><span class="n">world</span><span class="p">,</span><span class="w"> </span><span class="s2">"res://level.collision"</span><span class="p">,</span><span class="w"> </span><span class="n">settings</span><span class="p">)</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="n">result</span><span class="o">.</span><span class="n">error</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">OK</span><span class="p">:</span>
+<span class="w">        </span><span class="n">push_error</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">error_message</span><span class="p">)</span>
+</code></pre></div>
+<p>The folder then holds one small file per 8 m cell and <code>collision.res</code>, which lists them. Keep the folder together, and bake again whenever the world changes. The earlier bake stays until the new one is complete. Your own files in the folder are not touched.</p>
+<p>In the scene:</p>
+<ol>
+<li>Add a <code>GaussianSplatCollision3D</code> as a child of the <code>GaussianSplatWorld3D</code>, and leave its transform at zero. It then has the right place and knows which world it belongs to. The world itself may be moved, turned and scaled uniformly.</li>
+<li>Set <code>collision_world</code> to <code>res://level.collision/collision.res</code>.</li>
+<li>Add the player and other bodies to <code>followers</code>. Tiles are loaded around these bodies, not around the camera.</li>
+</ol>
+<p>For bodies that a script spawns, wait until their ground is there:</p>
+<div class="highlight"><pre><span></span><code><span class="k">extends</span><span class="w"> </span><span class="n">CharacterBody3D</span>
+
+<span class="err">@</span><span class="k">export</span><span class="w"> </span><span class="k">var</span><span class="w"> </span><span class="n">ground</span><span class="p">:</span><span class="w"> </span><span class="n">GaussianSplatCollision3D</span>
+
+<span class="k">func</span><span class="w"> </span><span class="n">spawn_at</span><span class="p">(</span><span class="n">point</span><span class="p">:</span><span class="w"> </span><span class="nb nb-Type">Vector3</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="nb nb-Type">void</span><span class="p">:</span>
+<span class="w">    </span><span class="n">set_physics_process</span><span class="p">(</span><span class="bp">false</span><span class="p">)</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="n">region</span><span class="w"> </span><span class="p">:</span><span class="o">=</span><span class="w"> </span><span class="n">AABB</span><span class="p">(</span><span class="n">point</span><span class="p">,</span><span class="w"> </span><span class="nb nb-Type">Vector3</span><span class="o">.</span><span class="n">ZERO</span><span class="p">)</span><span class="o">.</span><span class="n">grow</span><span class="p">(</span><span class="mf">4.0</span><span class="p">)</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="n">error</span><span class="w"> </span><span class="p">:</span><span class="o">=</span><span class="w"> </span><span class="n">ground</span><span class="o">.</span><span class="n">prepare_region</span><span class="p">(</span><span class="n">region</span><span class="p">)</span>
+<span class="w">    </span><span class="k">while</span><span class="w"> </span><span class="n">error</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">ERR_BUSY</span><span class="p">:</span>
+<span class="w">        </span><span class="n">await</span><span class="w"> </span><span class="n">get_tree</span><span class="p">()</span><span class="o">.</span><span class="n">physics_frame</span>
+<span class="w">        </span><span class="n">error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ground</span><span class="o">.</span><span class="n">prepare_region</span><span class="p">(</span><span class="n">region</span><span class="p">)</span>
+<span class="w">    </span><span class="n">global_position</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">point</span>
+<span class="w">    </span><span class="n">ground</span><span class="o">.</span><span class="n">add_follower</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+<span class="w">    </span><span class="n">set_physics_process</span><span class="p">(</span><span class="n">error</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">OK</span><span class="p">)</span>
+</code></pre></div>
+<p>If a body gets ahead of the loading, or its tile cannot be loaded, the node emits <code>follower_unsupported</code>. Stop the body there, and let it go on at <code>follower_supported</code>. Missing files and collision from another version of the world are also printed as errors and sent as <code>load_failed</code>.</p>
+<p>Examples from a generated world of 64 × 64 m with 640,000 splats, on the same desktop. "Rough" means hills with 1 cm of noise. The last column is the longest physics tick while a character walks through at 8 m/s and tiles come and go; a frame at 60 FPS has 16.7 ms.</p>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>Ground</th>
+<th><code>voxel_size</code></th>
+<th>Bake</th>
+<th>In memory per m²</th>
+<th>On disk per m²</th>
+<th>Longest tick, Jolt / Godot Physics</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Flat</td>
+<td>0.1</td>
+<td>2 s</td>
+<td>79 bytes</td>
+<td>40 bytes</td>
+<td>2 ms / 4 ms</td>
+</tr>
+<tr>
+<td>Rough</td>
+<td>0.1</td>
+<td>3 s</td>
+<td>2.5 KB</td>
+<td>0.7 KB</td>
+<td>3 ms / 6 ms</td>
+</tr>
+<tr>
+<td>Rough</td>
+<td>0.05</td>
+<td>24 s</td>
+<td>29 KB</td>
+<td>8 KB</td>
+<td>8 ms / 30 ms</td>
+</tr>
+</tbody>
+</table></div>
+<p>So start with the default of 0.1 for worlds. On rough ground, 0.05 takes 12 times the memory, and the ticks get longer. On Godot Physics some of them miss 60 per second. The time goes into <code>move_and_slide()</code> on the dense triangles, so loading fewer tiles does not help. On Jolt it goes into adding tiles, and every tick stayed below 16.7 ms. Loading also takes longer: a character at 8 m/s always had its ground in time, but at 15 m/s the node reported <code>follower_unsupported</code>. If a tile has more than 20,000 triangles, the bake prints a warning. Then increase <code>voxel_size</code> or <code>max_simplify_error</code>.</p>
+<div class="admonition note">
+<p class="admonition-title">Exporting</p>
+<p>Tiles are found by file name. If your export preset does not export all resources, add the collision folder to it.</p>
+</div>
 <h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">¶</a></h2>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
 <thead>
@@ -5322,6 +5428,22 @@
 <td>Raise <code>voxel_size</code>, or lower <code>alpha_threshold</code>. Close large gaps in the scan with a box shape.</td>
 </tr>
 <tr>
+<td><code>ERR_UNAVAILABLE</code> from <code>bake_world()</code></td>
+<td>The world was imported in the old format. The import log says why; see <a href="../large-worlds/">Large worlds</a>.</td>
+</tr>
+<tr>
+<td>No collision after <code>GaussianSplatWorld3D.bake_transform()</code></td>
+<td>The splats have changed. Bake the collision of the new world, and reset the transform of the collision node.</td>
+</tr>
+<tr>
+<td>A body falls through a large world</td>
+<td>It is not in <code>followers</code>, or the output shows an error from <code>GaussianSplatCollision3D</code>.</td>
+</tr>
+<tr>
+<td>The game stutters while walking through a large world</td>
+<td>The tiles have too many triangles. Raise <code>voxel_size</code> or <code>max_simplify_error</code> and bake again.</td>
+</tr>
+<tr>
 <td>Bodies shiver slightly and never sleep</td>
 <td>Godot Physics 3D does this on every fine trimesh. Set the project setting <code>physics/3d/physics_engine</code> to <code>Jolt Physics</code>.</td>
 </tr>
@@ -5364,7 +5486,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-24
+    Source updated: 2026-12-25
   </span>
 
     

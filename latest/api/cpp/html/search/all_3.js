@@ -23,7 +23,7 @@ var searchData=
   ['bake_5fto_5ffile_20',['bake_to_file',['../namespacegs__world__transform__bake.html#af7370a58d60788907319e962fba42165',1,'gs_world_transform_bake']]],
   ['bake_5ftransform_21',['bake_transform',['../classGaussianSplatWorld3D.html#ae0123d2ff535674e4aa29dd07e9196a3',1,'GaussianSplatWorld3D']]],
   ['bake_5fwork_22',['bake_work',['../structgs__hlod_1_1QualityResourceLimits.html#aa7aa0470fd4611633855e2ab6b1fe638',1,'gs_hlod::QualityResourceLimits']]],
-  ['bake_5fworld_23',['bake_world',['../namespacegs__hlod.html#adff2e145a6fd60d91ca6ee4a9b0160e7',1,'gs_hlod']]],
+  ['bake_5fworld_23',['bake_world',['../classGaussianSplatCollisionBaker.html#a6b9cdc4efde9cb6a2c935e96648f28bb',1,'GaussianSplatCollisionBaker::bake_world()'],['../namespacegs__hlod.html#adff2e145a6fd60d91ca6ee4a9b0160e7',1,'gs_hlod::bake_world(const BakeInput &amp;p_input, const BakeParams &amp;p_params, BakeResult &amp;r_result, String *r_error, Error *r_code)']]],
   ['bakeinput_24',['BakeInput',['../structgs__hlod_1_1BakeInput.html',1,'gs_hlod']]],
   ['bakeparams_25',['BakeParams',['../structgs__hlod_1_1BakeParams.html',1,'gs_hlod']]],
   ['bakeresult_26',['BakeResult',['../structgs__hlod_1_1BakeResult.html',1,'gs_hlod']]],

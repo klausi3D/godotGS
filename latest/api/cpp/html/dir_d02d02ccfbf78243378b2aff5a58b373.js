@@ -22,6 +22,8 @@ var dir_d02d02ccfbf78243378b2aff5a58b373 =
     [ "gaussian_splat_collision_baker.h", "gaussian__splat__collision__baker_8h.html", "gaussian__splat__collision__baker_8h" ],
     [ "gaussian_splat_collision_voxels.cpp", "gaussian__splat__collision__voxels_8cpp.html", "gaussian__splat__collision__voxels_8cpp" ],
     [ "gaussian_splat_collision_voxels.h", "gaussian__splat__collision__voxels_8h.html", "gaussian__splat__collision__voxels_8h" ],
+    [ "gaussian_splat_collision_world.cpp", "gaussian__splat__collision__world_8cpp.html", null ],
+    [ "gaussian_splat_collision_world.h", "gaussian__splat__collision__world_8h.html", "gaussian__splat__collision__world_8h" ],
     [ "gaussian_splat_config_registry.cpp", "gaussian__splat__config__registry_8cpp.html", null ],
     [ "gaussian_splat_config_registry.h", "gaussian__splat__config__registry_8h.html", "gaussian__splat__config__registry_8h" ],
     [ "gaussian_splat_hlod_auto_tree.cpp", "gaussian__splat__hlod__auto__tree_8cpp.html", "gaussian__splat__hlod__auto__tree_8cpp" ],

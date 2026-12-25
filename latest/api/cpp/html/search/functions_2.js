@@ -12,7 +12,7 @@ var searchData=
   ['bake_5ftiles_9',['bake_tiles',['../namespacegs__hlod_1_1tiled__bake.html#ab3421686c365b700a21867a7fd6526d4',1,'gs_hlod::tiled_bake']]],
   ['bake_5fto_5ffile_10',['bake_to_file',['../namespacegs__world__transform__bake.html#af7370a58d60788907319e962fba42165',1,'gs_world_transform_bake']]],
   ['bake_5ftransform_11',['bake_transform',['../classGaussianSplatWorld3D.html#ae0123d2ff535674e4aa29dd07e9196a3',1,'GaussianSplatWorld3D']]],
-  ['bake_5fworld_12',['bake_world',['../namespacegs__hlod.html#adff2e145a6fd60d91ca6ee4a9b0160e7',1,'gs_hlod']]],
+  ['bake_5fworld_12',['bake_world',['../classGaussianSplatCollisionBaker.html#a6b9cdc4efde9cb6a2c935e96648f28bb',1,'GaussianSplatCollisionBaker::bake_world()'],['../namespacegs__hlod.html#adff2e145a6fd60d91ca6ee4a9b0160e7',1,'gs_hlod::bake_world()']]],
   ['bakes_5fin_5fmemory_13',['bakes_in_memory',['../namespacegs__world__transform__bake.html#a727bf176e34603e6105bc8914b9b4adb',1,'gs_world_transform_bake']]],
   ['base_5ffailed_14',['base_failed',['../classHlodNodeStreamer.html#a61333f97b509f4ac95cbbf82768e0373',1,'HlodNodeStreamer']]],
   ['begin_15',['begin',['../classGaussianSplatRayWorldCache.html#ab7a4ed828a94c44395550513a4c10ae9',1,'GaussianSplatRayWorldCache::begin()'],['../classGSAtomicFileTransaction.html#a8d6f2b2d075cecaf6349e7a6f31d841b',1,'GSAtomicFileTransaction::begin()'],['../structgs__hlod__sources_1_1ViewCounters.html#a61838ace16023a943528543a86a19e6e',1,'gs_hlod_sources::ViewCounters::begin()']]],

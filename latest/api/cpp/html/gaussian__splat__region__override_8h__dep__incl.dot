@@ -96,11 +96,13 @@ digraph "gaussian_splat_region_override.h"
   Node36 [id="Node000036",label="sphere_effector_3d.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$sphere__effector__3d_8cpp.html",tooltip=" "];
   Node1 -> Node37 [id="edge55_Node000001_Node000037",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node37 [id="Node000037",label="gaussian_splat_world_3d.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gaussian__splat__world__3d_8h.html",tooltip=" "];
-  Node37 -> Node3 [id="edge56_Node000037_Node000003",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node37 -> Node11 [id="edge57_Node000037_Node000011",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node37 -> Node12 [id="edge58_Node000037_Node000012",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node37 -> Node13 [id="edge59_Node000037_Node000013",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node37 -> Node7 [id="edge60_Node000037_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node7 [id="edge61_Node000001_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node30 [id="edge62_Node000001_Node000030",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node37 -> Node38 [id="edge56_Node000037_Node000038",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node38 [id="Node000038",label="gaussian_splat_collision\l_3d.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gaussian__splat__collision__3d_8cpp.html",tooltip=" "];
+  Node37 -> Node3 [id="edge57_Node000037_Node000003",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node37 -> Node11 [id="edge58_Node000037_Node000011",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node37 -> Node12 [id="edge59_Node000037_Node000012",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node37 -> Node13 [id="edge60_Node000037_Node000013",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node37 -> Node7 [id="edge61_Node000037_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node7 [id="edge62_Node000001_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node30 [id="edge63_Node000001_Node000030",dir="back",color="steelblue1",style="solid",tooltip=" "];
 }

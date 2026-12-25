@@ -32,14 +32,16 @@ digraph "gaussian_splat_drawn_pose.h"
   Node2 -> Node7 [id="edge13_Node000002_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node1 -> Node14 [id="edge14_Node000001_Node000014",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node14 [id="Node000014",label="gaussian_splat_world_3d.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gaussian__splat__world__3d_8h.html",tooltip=" "];
-  Node14 -> Node3 [id="edge15_Node000014_Node000003",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node14 -> Node11 [id="edge16_Node000014_Node000011",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node14 -> Node12 [id="edge17_Node000014_Node000012",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node14 -> Node13 [id="edge18_Node000014_Node000013",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node14 -> Node7 [id="edge19_Node000014_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node15 [id="edge20_Node000001_Node000015",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node15 [id="Node000015",label="sphere_effector_3d.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$sphere__effector__3d_8h.html",tooltip="Scene-driven sphere effector node for Gaussian splat deformation."];
-  Node15 -> Node7 [id="edge21_Node000015_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node15 -> Node16 [id="edge22_Node000015_Node000016",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node16 [id="Node000016",label="sphere_effector_3d.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$sphere__effector__3d_8cpp.html",tooltip=" "];
+  Node14 -> Node15 [id="edge15_Node000014_Node000015",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node15 [id="Node000015",label="gaussian_splat_collision\l_3d.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gaussian__splat__collision__3d_8cpp.html",tooltip=" "];
+  Node14 -> Node3 [id="edge16_Node000014_Node000003",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 -> Node11 [id="edge17_Node000014_Node000011",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 -> Node12 [id="edge18_Node000014_Node000012",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 -> Node13 [id="edge19_Node000014_Node000013",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 -> Node7 [id="edge20_Node000014_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node16 [id="edge21_Node000001_Node000016",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node16 [id="Node000016",label="sphere_effector_3d.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$sphere__effector__3d_8h.html",tooltip="Scene-driven sphere effector node for Gaussian splat deformation."];
+  Node16 -> Node7 [id="edge22_Node000016_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node16 -> Node17 [id="edge23_Node000016_Node000017",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node17 [id="Node000017",label="sphere_effector_3d.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$sphere__effector__3d_8cpp.html",tooltip=" "];
 }

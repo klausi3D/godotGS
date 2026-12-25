@@ -5299,8 +5299,8 @@ error with a message, never an empty shape.</p>
   time.</li>
 <li><strong>Loading:</strong> a node keeps the tiles around a list of bodies loaded, not those around the
   camera. An enemy behind the player needs a floor too. Files are read, decoded and cut into
-  parts on worker threads. The main thread attaches a limited number of triangles per physics
-  tick.</li>
+  parts of at most 4,096 triangles on worker threads. The main thread attaches one part per
+  physics tick, all of them to one static body; section 4 says why not one body per tile.</li>
 <li><strong>Failure:</strong> a missing tile, or tiles baked from another version of the world, are reported
   as an error and by signal. The node can say whether a region is ready, so a game can wait
   before it spawns something there.</li>
@@ -5308,6 +5308,9 @@ error with a message, never an empty shape.</p>
 <h3 id="k3-editor-and-import">K3: editor and import<a class="headerlink" href="#k3-editor-and-import" title="Permanent link">¶</a></h3>
 <p>An import option for objects, a bake button for worlds, and an export check. The import
 option is off by default until bake time and size have been measured on real captures.</p>
+<p>Follow-up: <code>GaussianSplatWorld3D.bake_transform()</code> makes a new world, so the collision below that
+node no longer fits. Today the collision node reports this as an error and loads nothing.
+<code>bake_transform()</code> could reset that node and rebuild its tiles itself.</p>
 <h2 id="3-storage-and-size-budget">3. Storage and size budget<a class="headerlink" href="#3-storage-and-size-budget" title="Permanent link">¶</a></h2>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
 <thead>
@@ -5341,6 +5344,57 @@ too much for a world. The K2 budget:</p>
 <li>no frame longer than 16.7 ms because a tile is attached.</li>
 </ul>
 <p>K2 has to report the measured values. Missing one of them reopens this section.</p>
+<p>Measured on a generated 64 x 64 m world with 640,000 splats, one Windows desktop, at the default
+settings:</p>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th></th>
+<th>Before simplification</th>
+<th>After</th>
+<th>Budget</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Flat floor, 10 cm voxels</td>
+<td>14.6 KB per m2</td>
+<td>79 bytes per m2</td>
+<td>met</td>
+</tr>
+<tr>
+<td>Rough hills (1 cm noise), 10 cm voxels</td>
+<td>18.4 KB per m2</td>
+<td>2.5 KB per m2</td>
+<td>none set</td>
+</tr>
+<tr>
+<td>Room of 8 x 8 x 3 m, 5 cm voxels</td>
+<td>12.3 MB</td>
+<td>0.8 MB</td>
+<td>none set</td>
+</tr>
+<tr>
+<td>Surface against the splats</td>
+<td>-</td>
+<td>0.1 voxels outside, then moved by at most 0.1</td>
+<td>met</td>
+</tr>
+<tr>
+<td>Longest physics tick, 10 cm voxels</td>
+<td>-</td>
+<td>3 ms (Jolt), 6 ms (Godot Physics)</td>
+<td>met</td>
+</tr>
+<tr>
+<td>Longest physics tick, rough hills at 5 cm</td>
+<td>-</td>
+<td>8 ms (Jolt), 30 ms (Godot Physics)</td>
+<td><strong>missed</strong> on Godot Physics</td>
+</tr>
+</tbody>
+</table></div>
+<p>Real captures have not been measured.</p>
 <p><strong><code>PLY_CACHE_VERSION</code> (<code>io/ply_loader.cpp</code>) is not affected</strong> and stays at 6. K1 and K2 neither
 read nor write the PLY import cache, and K3 saves the shape as its own file, so the content of
 a <code>.gsplatcache</code> does not change. If K3 stored shapes inside the cache instead, the version
@@ -5352,10 +5406,58 @@ would have to be raised, because older caches would be served without them.</p>
 <li><strong>Shapes inside the world pages.</strong> See section 3.</li>
 <li><strong>Physics directly on splats.</strong> Would need a shape type of our own in both physics engines,
   which is an engine change, and would cost CPU time per contact.</li>
-<li><strong>Hand-made collision only.</strong> Works today and stays documented as the fallback, but does
-  not scale to scanned worlds (rejected as C2 in the scope ADR).</li>
-<li><strong>Blocks instead of a moved surface.</strong> Simple, but every slope becomes stairs.</li>
+<li>
+<p><strong>One body per tile.</strong> Tempting, because Jolt goes through every part of a body when one is
+  added or removed, so on one body the cost grows with what is already loaded. Measured
+  against it, with the same shapes on both sides:</p>
+<ul>
+<li>On Jolt, balls jump at the borders between tiles. Jolt removes the ghost contacts at inner
+  edges only within one body.</li>
 </ul>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>Ball on flat ground, Jolt</th>
+<th>Highest above the ground, one body</th>
+<th>One body per tile</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Radius 10 cm, 4 m/s</td>
+<td>1 cm</td>
+<td>6 cm</td>
+</tr>
+<tr>
+<td>Radius 10 cm, 12 m/s</td>
+<td>1 cm</td>
+<td><strong>1.08 m</strong></td>
+</tr>
+<tr>
+<td>Radius 50 cm, 4 m/s</td>
+<td>1 cm</td>
+<td>2 cm</td>
+</tr>
+<tr>
+<td>Radius 50 cm, 12 m/s</td>
+<td>1 cm</td>
+<td>3 cm</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>add_collision_exception_with()</code> stops working, on both engines. It names the body of the
+  node, and the tiles would have others.</li>
+<li>Godot Physics gains nothing. Adding a part costs the same there however much is loaded.</li>
+</ul>
+</li>
+</ul>
+<p>Characters walk the same way in both variants. Large parts solve the cost on Jolt instead:
+  a quarter of the parts, and one rebuild per tick instead of four. With 200 dense tiles loaded,
+  a tick that adds a part takes 5 ms instead of 17, and one that removes parts 4 instead of 14.
+- <strong>Hand-made collision only.</strong> Works today and stays documented as the fallback, but does
+  not scale to scanned worlds (rejected as C2 in the scope ADR).
+- <strong>Blocks instead of a moved surface.</strong> Simple, but every slope becomes stairs.</p>
 <h2 id="5-limits-in-v10">5. Limits in v1.0<a class="headerlink" href="#5-limits-in-v10" title="Permanent link">¶</a></h2>
 <p>Shapes do not follow wind, effectors, region overrides or run-time edits. There are no soft
 bodies and no automatic surface materials. Large gaps in a scan stay open and must be closed
@@ -5392,7 +5494,7 @@ can be deleted.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-24
+    Source updated: 2026-12-25
   </span>
 
     

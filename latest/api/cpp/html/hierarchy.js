@@ -642,6 +642,8 @@ var hierarchy =
       [ "GaussianData", "classGaussianData.html", null ],
       [ "GaussianSplatAsset", "classGaussianSplatAsset.html", null ],
       [ "GaussianSplatCollisionSettings", "classGaussianSplatCollisionSettings.html", null ],
+      [ "GaussianSplatCollisionTile", "classGaussianSplatCollisionTile.html", null ],
+      [ "GaussianSplatCollisionWorld", "classGaussianSplatCollisionWorld.html", null ],
       [ "GaussianSplatRegionOverride", "classGaussianSplatRegionOverride.html", null ],
       [ "GaussianSplatWorld", "classGaussianSplatWorld.html", null ],
       [ "GaussianSplatting::GaussianAnimationStateMachine", "classGaussianSplatting_1_1GaussianAnimationStateMachine.html", null ],
@@ -782,6 +784,9 @@ var hierarchy =
     [ "gs_world_rewrite::StagingDir", "structgs__world__rewrite_1_1StagingDir.html", null ],
     [ "gs_hlod::SemanticBakeSource::State", "structgs__hlod_1_1SemanticBakeSource_1_1State.html", null ],
     [ "GaussianRenderConfig::StateUniformData", "structGaussianRenderConfig_1_1StateUniformData.html", null ],
+    [ "StaticBody3D", null, [
+      [ "GaussianSplatCollision3D", "classGaussianSplatCollision3D.html", null ]
+    ] ],
     [ "StaticChunk", "structStaticChunk.html", null ],
     [ "StaticLayoutFallbackSnapshot", "structStaticLayoutFallbackSnapshot.html", null ],
     [ "AutoTreeSource::Stats", "structAutoTreeSource_1_1Stats.html", null ],

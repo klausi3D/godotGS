@@ -189,7 +189,7 @@ var searchData=
   ['count_186',['count',['../classGaussianSplatSceneDirector_1_1SphereEffectorStore.html#a28c415e9d6a53235e3b563dfc5c4fb3d',1,'GaussianSplatSceneDirector::SphereEffectorStore::count()'],['../structgs__hlod__bundle_1_1Rows.html#a09cd6e29d53d41754a904bc6ed2a7bab',1,'gs_hlod_bundle::Rows::count()'],['../classgs__hlod__sources_1_1SplatCompositeCounter.html#a26bc4c3710748b6eaceeba54daaade3c',1,'gs_hlod_sources::SplatCompositeCounter::count()']]],
   ['count_5fobject_5fdrawn_5fsplats_187',['count_object_drawn_splats',['../namespacegs__hlod__sources.html#aeb6677636cfa513baff04cbfc16a7191',1,'gs_hlod_sources']]],
   ['count_5fsurface_5ffaces_188',['count_surface_faces',['../namespacegs__collision.html#a80f97e44ec1bf8c9a61397c9491f9dfc',1,'gs_collision']]],
-  ['count_5fvisits_189',['count_visits',['../structgs__collision_1_1Footprint.html#a712f99de5dc20e263b3c451a60223196',1,'gs_collision::Footprint']]],
+  ['count_5fvisits_189',['count_visits',['../structgs__collision_1_1Footprint.html#a3e56b2a6f99996fafef7eae03f8aa32c',1,'gs_collision::Footprint']]],
   ['coverage_5fexcess_190',['coverage_excess',['../namespacegs__light__view__cut.html#a978c2bbd488fa580a0627bbac678bdf3',1,'gs_light_view_cut']]],
   ['coverage_5ftolerance_191',['coverage_tolerance',['../namespacegs__light__view__cut.html#aa4e57d5d1de05d2092b8f998cee2ab73',1,'gs_light_view_cut']]],
   ['covers_192',['covers',['../namespacegs__light__view__cut.html#a032303e17c06dea9b2f002122093bb05',1,'gs_light_view_cut']]],

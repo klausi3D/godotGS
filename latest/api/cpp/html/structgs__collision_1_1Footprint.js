@@ -1,7 +1,7 @@
 var structgs__collision_1_1Footprint =
 [
     [ "add_to", "structgs__collision_1_1Footprint.html#ade74a9606dc48fbc1c8c95d55020223b", null ],
-    [ "count_visits", "structgs__collision_1_1Footprint.html#a712f99de5dc20e263b3c451a60223196", null ],
+    [ "count_visits", "structgs__collision_1_1Footprint.html#a3e56b2a6f99996fafef7eae03f8aa32c", null ],
     [ "in_range", "structgs__collision_1_1Footprint.html#a88a604ac1660a64a227fc23b91265c1b", null ],
     [ "setup", "structgs__collision_1_1Footprint.html#a11fd509361521a27952c3c1738187b9e", null ],
     [ "axes", "structgs__collision_1_1Footprint.html#a002265f58affcd2a3d8d7eaa713fcccd", null ],
