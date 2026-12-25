@@ -2357,11 +2357,8 @@ TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Instance depth Stage-B a
         FAIL("ProjectSettings unavailable");
         return;
     }
-    const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
     const String instance_pipeline_setting = "rendering/gaussian_splatting/instance_pipeline/enabled";
-    ScopedProjectSettingRestore route_guard(project_settings, route_policy_setting);
     ScopedProjectSettingRestore instance_pipeline_guard(project_settings, instance_pipeline_setting);
-    project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_RESIDENT));
     project_settings->set_setting(instance_pipeline_setting, true);
     project_settings->emit_signal("settings_changed");
 

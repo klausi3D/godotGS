@@ -1608,8 +1608,6 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 	stats["route_label"] = GaussianRenderRouteLabels::describe_route_uid(normalized_route_uid);
 	stats["sort_route_label"] = GaussianRenderRouteLabels::describe_sort_route_uid(normalized_sort_route_uid);
 	stats["cull_route_label"] = GaussianRenderRouteLabels::describe_cull_route_uid(normalized_cull_route_uid);
-	stats["requested_route_policy"] = debug_state.requested_route_policy;
-	stats["requested_route_policy_source"] = debug_state.requested_route_policy_source;
 	const bool resident_payload_active = scene_state.gaussian_data.is_valid() && scene_state.gaussian_data->get_count() > 0;
 	const bool payload_source_active = !resident_payload_active && scene_state.payload_source_splat_count > 0;
 	const String payload_mode = payload_source_active ? String("streamable_uncompressed")
@@ -1966,7 +1964,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_auto_tree_refusals_total"] = int64_t(gs_hlod_resident_auto_tree::refusals().load(std::memory_order_relaxed));
     stats["hlod_auto_tree_last_build_usec"] = int64_t(gs_hlod_resident_auto_tree::last_build_usec().load(std::memory_order_relaxed));
     // N1 (#1549): world submissions whose HLOD tree is over a file-backed payload (hlod_file_backed_tree_needs_paged_bake;
-    // they draw on route_policy's route until saved as a V4 paged package). Process-wide, all worlds.
+    // they are not drawn until saved as a V4 paged package). Process-wide, all worlds.
     stats["hlod_file_backed_tree_refusals_total"] = int64_t(gs_hlod_auto_route::file_backed_tree_refusals().load(std::memory_order_relaxed));
     // The same for a file-backed world without a tree (hlod_file_backed_world_needs_paged_package).
     stats["hlod_file_backed_world_refusals_total"] = int64_t(gs_hlod_auto_route::file_backed_world_refusals().load(std::memory_order_relaxed));
@@ -2373,11 +2371,6 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 	}
 	Dictionary effective_config_snapshot = g_sh_config.get_effective_config_snapshot();
 	GaussianEffectiveConfig::merge_into(effective_config_snapshot, g_pipeline_feature_set.get_effective_config_snapshot());
-	GaussianEffectiveConfig::set_entry(effective_config_snapshot,
-			StringName("requested_route_policy"),
-			debug_state.requested_route_policy,
-			debug_state.requested_route_policy_source,
-			GaussianEffectiveConfig::describe_route_policy_source(debug_state.requested_route_policy_source));
 	GaussianEffectiveConfig::set_entry(effective_config_snapshot,
 			StringName("instance_backend_policy"),
 			debug_state.instance_backend_policy,

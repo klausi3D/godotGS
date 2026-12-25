@@ -1299,25 +1299,9 @@ struct Stage {
 };
 
 struct RouteDefaults {
-	ProjectSettings *ps = ProjectSettings::get_singleton();
-	const char *keys[2] = { LOD_CONFIG_HLOD_RUNTIME_ENABLED_PATH, "rendering/gaussian_splatting/streaming/route_policy" };
-	bool had[2] = {};
-	Variant before[2];
 	bool quantized = g_quantization_config.per_chunk_quantization;
-	RouteDefaults() {
-		for (int i = 0; i < 2; ++i) {
-			had[i] = ps->has_setting(keys[i]);
-			before[i] = had[i] ? ps->get_setting(keys[i]) : Variant();
-			ps->set_setting(keys[i], ps->property_get_revert(keys[i]));
-		}
-		g_quantization_config.per_chunk_quantization = false;
-	}
-	~RouteDefaults() {
-		for (int i = 0; i < 2; ++i) {
-			if (had[i]) { ps->set_setting(keys[i], before[i]); } else { ps->clear(keys[i]); }
-		}
-		g_quantization_config.per_chunk_quantization = quantized;
-	}
+	RouteDefaults() { g_quantization_config.per_chunk_quantization = false; }
+	~RouteDefaults() { g_quantization_config.per_chunk_quantization = quantized; }
 };
 
 static bool gpu_ready() {

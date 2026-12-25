@@ -3,13 +3,16 @@ extends SceneTree
 # S1b matched-arm render (one arm, one process).
 #
 # Renders ONE .gsplatworld (the full-detail reference or a materialized cut arm)
-# at a frozen view through the canonical resident route, and writes a PNG plus a
+# at a frozen view through the HLOD route at full detail, and writes a PNG plus a
 # telemetry JSON. tests/runtime/hlod_s1b_quality/s1b_quality.py launches this once
 # per arm with an identical job so every arm gets a fresh process, identical
 # settings and identical camera; it then scores the PNGs.
 #
 # Usage (non-headless; needs a real RenderingDevice):
 #   godot --path tests/runtime/hlod_s1b_quality --script s1b_render_arm.gd -- --job=<job.json>
+#
+# An arm with more than 300,000 splats must carry an HLOD tree already (bake it first): above that number the world
+# node bakes none itself (MAX_SPLATS in lod/hlod_resident_auto_tree.h), and the arm would not take the HLOD route.
 #
 # This script never decides pass/fail on image quality. It fails closed only on the
 # conditions that make an image meaningless: wrong/missing/thinned fixture, no
@@ -40,7 +43,7 @@ const RECORDED_STAT_KEYS := [
 	"stage_composite_status", "raster_overflow_tiles", "raster_overflow_ratio", "raster_overlap_records",
 	"raster_overlap_record_budget_effective", "raster_overlap_thinning_keep_ratio",
 	"raster_max_splats_per_tile", "raster_max_raster_splats_per_tile", "raster_tile_splat_capacity",
-	"raster_path", "hlod_active", "hlod_reason", "hlod_selected_splats", "cull_route_uid", "sort_route_uid",
+	"raster_path", "hlod_active", "hlod_reason", "hlod_selected_parents", "hlod_selected_splats", "cull_route_uid", "sort_route_uid",
 	"selected_route_uid", "render_mode",
 ]
 
@@ -230,10 +233,7 @@ func _run() -> void:
 		_fail("splat count %d/%d != expected %d (zero-splat or thinned fixture)" % [world.get_splat_count(), data.get_count(), expected_count])
 		return
 
-	# This process owns these settings; nothing is saved. Canonical resident route:
-	# arms are materialized cuts, so the HLOD runtime cut is off for every arm.
-	ProjectSettings.set_setting(SETTINGS_PREFIX + "lod/hlod_runtime_cut_enabled", false)
-	ProjectSettings.set_setting(SETTINGS_PREFIX + "streaming/route_policy", 0)
+	# This process owns these settings; nothing is saved. Every arm is a materialized cut: LOD off below draws all its splats.
 	ProjectSettings.set_setting(SETTINGS_PREFIX + "instance_pipeline/enabled", true)
 	ProjectSettings.set_setting(SETTINGS_PREFIX + "sorting/force_cpu_sort", false)
 	ProjectSettings.set_setting(SETTINGS_PREFIX + "compression/per_chunk_quantization", 0)
@@ -289,6 +289,7 @@ func _run() -> void:
 		return
 
 	_node = GaussianSplatWorld3D.new()
+	_node.set("quality/lod_enabled", false)
 	_node.set_auto_apply_on_ready(false)
 	_node.world = world
 	_scene.add_child(_node)
@@ -359,8 +360,13 @@ func _run() -> void:
 				_fail("loss counter %s = %d (cap/drop/overflow observed)" % [key, int(s["live_" + key])])
 				return
 	for s in window:
-		if s.get("hlod_active") != false:
-			_fail("hlod_active is not false: arm is not on the canonical route (%s)" % str(s.get("hlod_reason")))
+		# An arm is a cut that was already chosen: the route has to draw exactly its splats, no merged ones. It bakes a tree for the
+		# arm, so a drawn parent node would mean that the picture shows a second cut.
+		if s.get("hlod_active") != true:
+			_fail("hlod_active is not true: the arm is not on the HLOD route (%s)" % str(s.get("hlod_reason")))
+			return
+		if typeof(s.get("hlod_selected_parents")) != TYPE_INT or int(s["hlod_selected_parents"]) != 0:
+			_fail("the route drew %s merged nodes: the arm is not at full detail" % str(s.get("hlod_selected_parents")))
 			return
 		for key in ["visible_splats", "sorted_splats", "total_splats"]:
 			if s.get(key) != final_sample.get(key):

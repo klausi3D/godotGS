@@ -11,8 +11,6 @@
 // ViewSet, and no world floor. Pure, so the routing matrix is a CPU doctest; the publisher reads the inputs and applies
 // the plan (GaussianSplatRenderer::try_publish_hlod_resident_contract()).
 //
-// - Owner decision OD-2 (2026-11-27): the opt-out rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled = false does
-//   not keep an objects-only bundle off the route. It only names the cause of a dropped world.
 // - A world submission without a snapshot next to node instances is dropped explicitly: the canonical routes never drew
 //   it next to a node either (the world row is emitted only without node instances, director build_instance_buffer_for_renderer;
 //   measured on a GPU before PR-1). The plan names why (`world_reason`); the renderer reports it as the render stat
@@ -22,7 +20,6 @@ namespace gs_hlod_objects_only {
 
 static constexpr const char *WORLD_WITHOUT_SNAPSHOT_PREFIX = "hlod_world_without_snapshot:";
 // Causes when the world submission names none (the automatic route reports no reason for a world it does not concern).
-static constexpr const char *CAUSE_RUNTIME_CUT_DISABLED = "runtime_cut_disabled";
 static constexpr const char *CAUSE_NO_RUNTIME_TREE = "no_runtime_tree";
 static constexpr const char *CAUSE_SUBMISSION_NOT_OWNED = "world_submission_not_owned";
 static constexpr const char *CAUSE_NO_RENDERABLE_PAYLOAD = "world_without_renderable_payload";
@@ -31,7 +28,7 @@ static constexpr const char *CAUSE_NO_RENDERABLE_PAYLOAD = "world_without_render
 static constexpr const char *WORLD_OMITTED_THIS_FRAME = "hlod_world_omitted_this_frame";
 
 struct Inputs {
-	// The world path is available: a current snapshot, the cut enabled and the world submission owned by this renderer's
+	// The world path is available: a current snapshot and the world submission owned by this renderer's
 	// owner key. The world path decides the frame then (it may still refuse; that is unchanged).
 	bool world_route = false;
 	// Visible node instances with asset data for this renderer (rows 1..N of the bundle).
@@ -42,7 +39,6 @@ struct Inputs {
 	bool world_renderable = true;
 	// The renderer holds a snapshot (only used to name the cause).
 	bool snapshot = false;
-	bool cut_enabled = true;
 	// The submission's hlod_reason (the automatic route's reason; empty when it names none).
 	String submission_reason;
 	// PR-11a-3b-2: the open world route cannot serve this frame (F-2 or the emergency brake); the nodes draw without it.
@@ -72,8 +68,6 @@ inline Plan plan(const Inputs &p_in) {
 	if (cause.is_empty()) {
 		if (!p_in.world_renderable) {
 			cause = CAUSE_NO_RENDERABLE_PAYLOAD;
-		} else if (!p_in.cut_enabled) {
-			cause = CAUSE_RUNTIME_CUT_DISABLED;
 		} else if (p_in.snapshot) {
 			cause = CAUSE_SUBMISSION_NOT_OWNED;
 		} else {
