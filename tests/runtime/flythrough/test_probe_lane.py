@@ -2876,7 +2876,9 @@ class HlodProbe(unittest.TestCase):
                       "result": admissible_checkpoint_policy(result), "rss": {"peak_rss_bytes": ps.metric(123)}}
             summaries = []
             for module in (old, rp):
-                with mock.patch.object(module, "run_godot", return_value=replay):
+                # The base read the chunk controls, which are gone; this replay requests none.
+                with mock.patch.object(module, "run_godot", return_value=replay), \
+                        mock.patch.object(module.fc, "CONTROLS", {}, create=True):
                     self.assertEqual(module.main(["--godot-binary", str(binary), "--world", f"T-smoke={world}",
                                                   "--out", str(tmp / "out"), "--passes", "1", "--no-sweep"]), 0)
                 summary = json.loads((tmp / "out" / rp.SUMMARY_NAME).read_text())

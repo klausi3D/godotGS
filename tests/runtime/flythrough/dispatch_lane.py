@@ -43,27 +43,16 @@ cold-cache method; the cache helpers live in ``world_cache.py``:
   ``cache_stale``, verifies every digest (V2 against the world's own manifest;
   a mismatch moves the key to ``quarantine/`` and is INVALID), then drops the
   world from the page cache again.
-* ``probe --cache-worlds`` measures ``mincore`` residency first: above 1 % the
-  run is INVALID ``cache_warm`` and the probe does not start. It runs the probe
-  under a shared cache lock, records the probe tree's block-read bytes, the path
-  oracle's expected unique stored bytes of every probed world (BV-13a-2b, #1376
-  item 1) and the ``host_cache`` label of the disk step: the D-14 record that
-  the gate verdict's V10 entry judges.
-* ``summarize`` maps the step records to one lane verdict (VOID > FAIL >
-  INVALID > NOT_RUN > PASS; a missing record is NOT_RUN, never PASS), writes
-  ``verdict.json`` for the liveness watchdog and exits with the section 9.1
-  code. This is the lane's liveness verdict, report-only. It then runs BV-09's
-  gate verdict (``flythrough_verdict.py``) against the frozen thresholds,
-  writes ``gate_verdict.json`` and copies its verdict into ``verdict.json``
-  under ``gate_verdict``. In a ``full`` run the gate verdict is required: the
-  step exits with the code of ``job_verdict``, the worse of the lane verdict
-  and the gate verdict, so a gate verdict of FAIL, INVALID or NOT_RUN (no probe
-  summary) fails the job even when every step was OK (run 46195118362: lane
-  PASS, gate INVALID, job green). ``verdict`` stays the liveness verdict the
-  watchdog reads. ``controls_only`` does not require it (the probe is skipped
-  on purpose); ``hlod`` already folds its gate verdict into ``verdict``. The
-  gate's ``enforced_verdict`` (hard entries only, NOT_RUN until BV-14) is
-  reported unchanged; no threshold or entry mode changes here.
+* ``probe`` flies the Tier A tree that ``cache-check`` admitted in this attempt. It
+  measures ``mincore`` residency first: above 1 % the run is INVALID ``cache_warm``
+  and the probe does not start. It runs under a shared cache lock and records the
+  first repetition's disk reads and the ``host_cache`` label of the disk step, which
+  the gate verdict's V10h entry judges.
+* ``summarize`` maps the step records and the gate verdict (``flythrough_verdict.py``
+  against the frozen thresholds) to one lane verdict (VOID > FAIL > INVALID >
+  NOT_RUN > PASS; a missing record is NOT_RUN, never PASS), writes ``verdict.json``
+  for the liveness watchdog and exits with its section 9.1 code. The gate's
+  ``enforced_verdict`` (hard entries only, NOT_RUN until BV-14) is reported beside it.
 
 Entry-point contract of the generator and the probe (a change to either must
 change this file and its tests in the same PR):
@@ -199,21 +188,6 @@ STEP_NAMES = (
     "controls",
     "contention",
 )
-
-#: Run modes of the fly-through job (#1390). `controls_only` (workflow input) runs the
-#: ADR 8.5 controls without the main fly-through: the probe step is skipped on purpose.
-#: Only the steps a mode lists are EXCLUDED when they wrote no record; any other step
-#: without a record stays MISSING, and a normal run excludes nothing.
-RUN_MODES: Dict[str, Tuple[str, ...]] = {
-    "full": (),
-    "controls_only": ("probe",),
-    "hlod": (),
-}
-EXCLUDED = "EXCLUDED"
-#: Policy, not coverage: the run modes whose job fails unless the BV-09 gate verdict is
-#: PASS. controls_only skips the probe on purpose (no summary to judge); hlod folds its
-#: own gate verdict into the lane verdict.
-GATE_REQUIRED_MODES: Tuple[str, ...] = ("full",)
 
 #: Section 9.1 exit mapping and the lane verdict's precedence (first wins).
 VERDICT_EXIT = {"PASS": 0, "FAIL": 1, "INVALID": 2, "NOT_RUN": 3, "VOID": 75}
@@ -924,121 +898,6 @@ def _host_cache_from_disk_step(out: Path) -> str:
         return wc.host_cache_label(None)
 
 
-def _cached_worlds(tier: str, cache_worlds: Path) -> Tuple[Dict[str, Path], Path]:
-    try:
-        mapping = json.loads(cache_worlds.read_text(encoding="utf-8"))
-        worlds = {k: Path(v) for k, v in mapping["worlds"].items()}
-        root = Path(mapping["cache_root"])
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise LaneError(
-            f"NOT_RUN: no usable {cache_worlds.name} ({exc}); cache-check did not admit a world",
-            EXIT_NOT_RUN,
-        ) from exc
-    for world in TIER_WORLDS[tier]:
-        if world not in worlds or not (worlds[world] / MANIFEST_NAME).is_file():
-            raise LaneError(
-                f"NOT_RUN: cache-check admitted no world {world}; there is nothing to probe",
-                EXIT_NOT_RUN,
-            )
-    return worlds, root
-
-
-def probe(
-    repo: Path,
-    godot_binary: Path,
-    tier: str,
-    world_root: Path,
-    out: Path,
-    runner: Runner = subprocess.run,
-    cache_worlds: Optional[Path] = None,
-    residency_probe: Optional[Callable[[Path], Tuple[int, int]]] = None,
-    lock: Callable[..., object] = wc.cache_lock,
-    read_bytes: Callable[[], Optional[int]] = _children_read_bytes,
-) -> int:
-    """Run the BV-07 probe. With `cache_worlds` (BV-06b): on the cached worlds, cold.
-
-    D-14 item 2 is checked first: above the residency limit the run is INVALID
-    `cache_warm` and the probe does not start.
-    """
-    step = "probe"
-    data: Dict[str, object] = {"tier": tier}
-    try:
-        if tier not in TIER_WORLDS:
-            raise LaneError(f"unknown tier {tier!r}")
-        entry = _entry_point(repo, PROBE_ENTRY, PROBE_PACKAGE, "probe")
-        cache_root: Optional[Path] = None
-        if cache_worlds is not None:
-            dirs, cache_root = _cached_worlds(tier, cache_worlds)
-            dirs = {w: dirs[w] for w in TIER_WORLDS[tier]}
-            files = [f for d in dirs.values() for f in wc.world_files(d)]
-            host_cache = _host_cache_from_disk_step(out)
-            cache: Dict[str, object] = {"host_cache": host_cache, "cold_proven": False}
-            data["cache"] = cache
-            res = wc.residency(files, residency_probe)
-            cache["residency"] = {k: v for k, v in res.items() if k != "per_file"}
-            if not res["cold"]:
-                cache["invalid_reason"] = "cache_warm"
-                raise LaneError(
-                    f"INVALID: cache_warm -- {res['resident_fraction']:.2%} of the world pages are "
-                    f"resident before the cold pass, limit {wc.RESIDENCY_MAX_FRACTION:.0%} (ADR D-14 "
-                    "item 2); the probe did not start",
-                    EXIT_INVALID,
-                )
-        else:
-            _require_world_root(world_root)
-            dirs = {}
-            for world in TIER_WORLDS[tier]:
-                if not (world_root / world / MANIFEST_NAME).is_file():
-                    raise LaneError(
-                        f"NOT_RUN: world {world} was not generated (no {MANIFEST_NAME} under "
-                        f"{world_root / world}); there is nothing to probe",
-                        EXIT_NOT_RUN,
-                    )
-                dirs[world] = world_root / world
-        worlds: List[str] = []
-        for world, directory in dirs.items():
-            worlds += ["--world", f"{world}={directory}"]
-        probe_out = out / "probe"
-        probe_out.mkdir(parents=True, exist_ok=True)
-        cmd = [sys.executable, str(entry), "--godot-binary", str(godot_binary), *worlds, "--out", str(probe_out)]
-        if cache_root is not None:
-            with lock(cache_root, False):  # type: ignore[operator]
-                before = read_bytes()
-                rc = _run_logged(cmd, out / "logs" / "probe.log", runner, None)
-                after = read_bytes()
-            delta = after - before if before is not None and after is not None else None
-            # BV-13a-2b (#1376 item 1): the path oracle's expected unique stored bytes
-            # (ADR 6.4, published per world in the summary) over every probed world. A
-            # summary without them leaves V10 NOT_EVALUATED, never OK.
-            summary_doc, _ = fv._read_json(probe_out / PROBE_SUMMARY_NAME)  # noqa: SLF001
-            # #1403 (D-14: account cold segments only): V10 judges the reads of each world's
-            # FIRST path pass, sampled by that process before its repeat pass; the sweep runs
-            # later. `delta` spans the whole probe tree (repeat pass, F/k sweep incl. the
-            # whole-world T0 overview) and is kept as warm evidence only, never judged.
-            cold_read, read_source = wc.cold_pass_read_bytes(summary_doc, list(dirs))
-            data["cache"] = cache = wc.cold_cache_record(res, cold_read, summary_doc, list(dirs), host_cache,
-                                                         read_source=read_source, tree_read_bytes=delta)
-        else:
-            rc = _run_logged(cmd, out / "logs" / "probe.log", runner, None)
-        data["probe_exit_code"] = rc
-        summary = probe_out / PROBE_SUMMARY_NAME
-        data["summary_written"] = summary.is_file()
-        if rc != 0:
-            # The probe's own verdict code (ADR section 9.1 mapping) is passed on.
-            raise LaneError(f"probe exited {rc}", rc if 0 < rc < 256 else EXIT_FAIL)
-        if not summary.is_file():
-            raise LaneError(f"probe exited 0 but wrote no {PROBE_SUMMARY_NAME}; a silent probe is not a pass")
-        reason = f"probe finished; summary at {summary.relative_to(out).as_posix()}"
-        code = EXIT_OK
-    except (LaneError, wc.CacheError) as exc:
-        reason, code = str(exc), exc.code
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        reason, code = f"probe could not run: {exc}", EXIT_FAIL
-    write_record(out, step, code, reason, data)
-    _announce(code, reason)
-    return code
-
-
 def probe_hlod(
     repo: Path, godot_binary: Path, tier: str, out: Path, cache_worlds: Optional[Path],
     admission_id: Optional[str], runner: Runner = subprocess.run,
@@ -1117,18 +976,16 @@ def controls(
     godot_binary: Path,
     out: Path,
     cache_worlds: Path,
+    admission_id: str,
     runner: Runner = subprocess.run,
     only: Optional[Sequence[str]] = None,
     lock: Callable[..., object] = wc.cache_lock,
     sha: Optional[str] = None,
-    admission_id: Optional[str] = None,
 ) -> int:
-    """BV-13a: the ADR 8.5 forcing controls on the cached T0, after the cold probe.
-
-    With `admission_id` the HLOD arm's controls (`fc.HLOD_CONTROLS`) on the Tier A tree this attempt admitted.
+    """The ADR 8.5 forcing controls on the Tier A tree this attempt admitted, after the cold probe.
 
     They run after the main probe, not before it as ADR 7.3 lists them: a control
-    reads T0 and would warm its pages, and D-14 item 2 then refuses the cold pass.
+    reads the tree and would warm its pages, and D-14 item 2 then refuses the cold pass.
     The order changes nothing in the verdict: any control whose tuple differs makes
     the lane INVALID. Exit: 0 every control fired as expected, 2 INVALID, 3 NOT_RUN.
     """
@@ -1137,28 +994,20 @@ def controls(
     try:
         entry = _entry_point(repo, PROBE_ENTRY, PROBE_PACKAGE, "probe")
         base = fv.load_inputs(out, sha)
-        if admission_id is not None:
-            mapping = _read_auto_json(cache_worlds)
-            admission = mapping.get("admission") or {}
-            if admission.get("id") != admission_id or admission.get("arm") != "hlod":
-                raise LaneError("NOT_RUN: the HLOD controls need the tree this attempt admitted", EXIT_NOT_RUN)
-            root = Path(mapping["cache_root"])
-            with lock(root, False), lock(root / ".auto-tree-lock", False):  # type: ignore[operator]
-                rep = fc.run_hlod_controls(
-                    [sys.executable, str(entry), "--godot-binary", str(godot_binary), "--arm", "hlod", "--no-sweep",
-                     "--world", f"A={mapping['worlds']['A']}", "--world-manifest", f"A={mapping['source_manifests']['A']}"],
-                    Path(mapping["worlds"]["A"]), out / "controls", base, runner=runner, only=only)
-        else:
-            dirs, cache_root = _cached_worlds(fc.CONTROL_WORLD, cache_worlds)
-            with lock(cache_root, False):  # type: ignore[operator]
-                rep = fc.run_controls(entry, godot_binary, dirs[fc.CONTROL_WORLD], out / "controls", base,
-                                      runner=runner, only=only)
+        mapping = _read_auto_json(cache_worlds)
+        admission = mapping.get("admission") or {}
+        if admission.get("id") != admission_id or admission.get("arm") != "hlod":
+            raise LaneError("NOT_RUN: the HLOD controls need the tree this attempt admitted", EXIT_NOT_RUN)
+        root = Path(mapping["cache_root"])
+        with lock(root, False), lock(root / ".auto-tree-lock", False):  # type: ignore[operator]
+            rep = fc.run_hlod_controls(
+                [sys.executable, str(entry), "--godot-binary", str(godot_binary), "--arm", "hlod", "--no-sweep",
+                 "--world", f"A={mapping['worlds']['A']}", "--world-manifest", f"A={mapping['source_manifests']['A']}"],
+                Path(mapping["worlds"]["A"]), out / "controls", base, runner=runner, only=only)
         data = {
             "verdict": rep["verdict"],
             "controls": [{k: r.get(k) for k in ("control", "expected", "observed", "status", "reason")}
                          for r in rep["controls"]],
-            "absent": sorted(rep["absent"]),
-            "doctest": sorted(rep["doctest"]),
             "file": f"controls/{fc.CONTROLS_FILE}",
         }
         reason = f"controls {rep['verdict']}: {rep['reason']}"
@@ -1400,7 +1249,7 @@ def cache_check(
                 if not keys:
                     raise wc.CacheError(
                         f"NOT_RUN: cache absent -- no complete key for {wid}; dispatch this "
-                        "workflow with prime_world_cache=true",
+                        "workflow with mode=prime_world_cache",
                         EXIT_NOT_RUN,
                         "cache_absent",
                     )
@@ -1414,14 +1263,14 @@ def cache_check(
                 if meta.get("encoding") != enc:
                     raise wc.CacheError(
                         f"NOT_RUN: cache_stale -- {wid}/{key.name} records encoding "
-                        f"{meta.get('encoding')!r}, not {enc}; dispatch with prime_world_cache=true",
+                        f"{meta.get('encoding')!r}, not {enc}; dispatch with mode=prime_world_cache",
                         EXIT_NOT_RUN,
                         "cache_stale",
                     )
                 if meta.get("source_fingerprint") != fingerprint:
                     raise wc.CacheError(
                         f"NOT_RUN: cache_stale -- {wid}/{key.name} was generated from other "
-                        "generator sources than this checkout; dispatch with prime_world_cache=true",
+                        "generator sources than this checkout; dispatch with mode=prime_world_cache",
                         EXIT_NOT_RUN,
                         "cache_stale",
                     )
@@ -2227,18 +2076,17 @@ def lane_verdict(statuses: Sequence[str]) -> str:
     return "PASS"
 
 
-def gate_verdict(out: Path, tier: Optional[str], sha: Optional[str], arm: str = "flat") -> dict:
+def gate_verdict(out: Path, tier: Optional[str], sha: Optional[str]) -> dict:
     """BV-09's gate verdict for this run; a crash or a missing tier is a verdict, never a pass."""
     if not tier:
         result: dict = {"verdict": "NOT_RUN", "reason": "summarize got no --tier", "enforced_verdict": "NOT_RUN"}
     else:
         try:
-            return fv.evaluate_out_dir(out, tier, arm, sha)
+            return fv.evaluate_out_dir(out, tier, "hlod", sha)
         except Exception as exc:  # noqa: BLE001 -- the lane verdict must still be written
             result = {"verdict": "INVALID", "reason": f"gate verdict crashed: {type(exc).__name__}: {exc}",
                       "enforced_verdict": "INVALID"}
-    if arm == "hlod":
-        result.update(arm="hlod")
+    result.update(arm="hlod")
     (out / fv.GATE_VERDICT_FILE).write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return result
 
@@ -2248,7 +2096,6 @@ def summarize(
     step_summary: Optional[Path] = None,
     contention_outcome: Optional[str] = None,
     meta: Optional[Dict[str, str]] = None,
-    mode: str = "full",
 ) -> int:
     """Collect every step record into one lane verdict. A step without one is MISSING, never OK.
 
@@ -2257,16 +2104,9 @@ def summarize(
     success -> OK, failure -> VOID, anything else (skipped, cancelled, absent)
     -> no record -> MISSING.
 
-    `mode` (#1390, `RUN_MODES`): a step the mode skips on purpose and that wrote no
-    record is EXCLUDED, not MISSING, and does not count toward the verdict. A record
-    it did write is judged as usual. At least one counted step must remain.
-
-    Returns the code of `job_verdict`: in a `GATE_REQUIRED_MODES` run the worse of the
-    lane verdict and the BV-09 gate verdict, otherwise the lane verdict.
+    The gate verdict is folded into the lane verdict, and the step exits with that
+    verdict's code: a gate verdict that is not PASS fails the job.
     """
-    if mode not in RUN_MODES:
-        raise ValueError(f"unknown run mode {mode!r}")
-    excluded_steps = RUN_MODES[mode]
     if contention_outcome == "success":
         write_record(out, "contention", EXIT_OK, "contention postflight CLEAN")
     elif contention_outcome == "failure":
@@ -2275,11 +2115,6 @@ def summarize(
     cache: object = None
     for step in STEP_NAMES:
         path = out / "steps" / f"{step}.json"
-        if step in excluded_steps and not os.path.lexists(path):
-            # Only a genuinely absent record is excluded. A record the step did write is
-            # judged; an unreadable or truncated one stays MISSING (Codex on #1391).
-            rows.append((step, EXCLUDED, f"skipped on purpose by run mode {mode}"))
-            continue
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
             rows.append((step, str(record.get("status", "UNREADABLE")), str(record.get("reason", ""))))
@@ -2287,74 +2122,61 @@ def summarize(
                 cache = record["data"].get("cache")
         except (OSError, ValueError):
             rows.append((step, "MISSING", "the step wrote no record (skipped, cancelled or crashed)"))
-    counted = [status for _, status, _ in rows if status != EXCLUDED]
-    verdict = lane_verdict(counted)
-    complete = bool(counted) and all(status == "OK" for status in counted)
-    hlod_gates = gate_verdict(out, (meta or {}).get("tier"), (meta or {}).get("sha"), "hlod") if mode == "hlod" else None
-    if hlod_gates is not None:
-        verdict = lane_verdict([verdict, hlod_gates["verdict"]])
+    statuses = [status for _, status, _ in rows]
+    complete = all(status == "OK" for status in statuses)
+    gates = gate_verdict(out, (meta or {}).get("tier"), (meta or {}).get("sha"))
+    # A gate verdict that is absent or of an unknown value maps to FAIL in lane_verdict, never PASS.
+    verdict = lane_verdict([*statuses, str(gates.get("verdict"))])
     summary = {
         "schema": "godotgs-beyond-vram-dispatch/2",
         "report_only": True,
-        "mode": mode,
+        "mode": "hlod",
         "overall": "COMPLETE" if complete else "INCOMPLETE",
         "verdict": verdict,
         "steps": [{"step": s, "status": st, "reason": r} for s, st, r in rows],
     }
-    if hlod_gates is not None:
-        summary.update(render_status="OK" if complete else "INCOMPLETE",
-                       reason=hlod_gates["reason"], diagnostics=hlod_gates.get("diagnostics", {}),
-                       availability=hlod_gates.get("availability", {}))
+    summary.update(render_status="OK" if complete else "INCOMPLETE", reason=gates["reason"],
+                   diagnostics=gates.get("diagnostics", {}), availability=gates.get("availability", {}))
     out.mkdir(parents=True, exist_ok=True)
     (out / "dispatch_summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     verdict_record = {
         "schema": VERDICT_SCHEMA,
         "verdict": verdict,
         "report_only": True,
-        "mode": mode,
+        "mode": "hlod",
         "cache": cache,
         "steps": summary["steps"],
     }
     verdict_record.update(meta or {})
-    if hlod_gates is not None:
-        verdict_record.update({k: summary[k] for k in ("reason", "diagnostics", "render_status")})
-        # The liveness watchdog's evidence that the world was really flown on the HLOD route.
-        # A flight that ended red counts; whether every other step ran is `render_status`.
-        flown = any(s == "probe" and st in ("OK", "FAIL") for s, st, _ in rows)
-        verdict_record["measured"] = flown and (summary["availability"] or {}).get("route_proof") == "PASS"
-    gates = hlod_gates if hlod_gates is not None else gate_verdict(out, (meta or {}).get("tier"), (meta or {}).get("sha"))
-    gate_required = mode in GATE_REQUIRED_MODES
-    # A gate verdict that is absent or of an unknown value maps to FAIL in lane_verdict, never PASS.
-    job_verdict = lane_verdict([verdict, str(gates.get("verdict"))]) if gate_required else verdict
-    verdict_record["job_verdict"] = job_verdict
-    verdict_record["exit_code"] = VERDICT_EXIT[job_verdict]
+    verdict_record.update({k: summary[k] for k in ("reason", "diagnostics", "render_status")})
+    # The liveness watchdog's evidence that the world was really flown on the HLOD route.
+    # A flight that ended red counts; whether every other step ran is `render_status`.
+    flown = any(s == "probe" and st in ("OK", "FAIL") for s, st, _ in rows)
+    verdict_record["measured"] = flown and (summary["availability"] or {}).get("route_proof") == "PASS"
+    verdict_record["job_verdict"] = verdict
+    verdict_record["exit_code"] = VERDICT_EXIT[verdict]
     verdict_record["gate_verdict"] = {
         "verdict": gates.get("verdict"),
         "reason": gates.get("reason"),
         "enforced_verdict": gates.get("enforced_verdict"),
-        "report_only": not gate_required,
-        "required": gate_required,
+        "report_only": False,
+        "required": True,
         "file": fv.GATE_VERDICT_FILE,
     }
     (out / VERDICT_FILE).write_text(json.dumps(verdict_record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    if mode == "hlod":
-        open_world_proof.write(out, str((meta or {}).get("tier") or "A"), meta)
+    open_world_proof.write(out, str((meta or {}).get("tier") or "A"), meta)
     lines = [
         "## Beyond-VRAM fly-through (BV-06b, not a merge gate)",
         "",
-        f"Lane verdict: **{verdict}** (overall {summary['overall']}, mode {mode})",
+        f"Lane verdict: **{verdict}** (overall {summary['overall']}, gate verdict {gates.get('verdict')} included; "
+        f"exit {VERDICT_EXIT[verdict]})",
         "",
-        (f"Job verdict: **{job_verdict}** (worse of lane {verdict} and the required gate verdict "
-         f"{gates.get('verdict')}; exit {VERDICT_EXIT[job_verdict]})" if gate_required else
-         f"Job verdict: **{job_verdict}** (mode {mode} does not require the separate gate verdict; "
-         f"exit {VERDICT_EXIT[job_verdict]})"),
+        str(gates["reason"]),
         "",
         "| Step | Status | Detail |",
         "| --- | --- | --- |",
     ]
     lines += [f"| `{s}` | {st} | {r.replace('|', '/')} |" for s, st, r in rows]
-    if hlod_gates is not None:
-        lines[4:4] = [hlod_gates["reason"], ""]
     text = "\n".join(lines) + "\n"
     if "entries" in gates:
         text += "\n" + fv.markdown(gates)
@@ -2364,7 +2186,7 @@ def summarize(
     if step_summary is not None:
         with step_summary.open("a", encoding="utf-8") as handle:
             handle.write(text)
-    return VERDICT_EXIT[job_verdict]
+    return VERDICT_EXIT[verdict]
 
 
 def cleanup(world_root: Path) -> int:
@@ -2402,7 +2224,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--repo", required=True)
     p.add_argument("--sha", required=True)
     p.add_argument("--event", required=True)
-    p.add_argument("--mode", default="flythrough")
+    p.add_argument("--mode", default="flythrough_hlod")
 
     def common(p: argparse.ArgumentParser, world: bool = True, out: bool = True) -> None:
         if world:
@@ -2440,19 +2262,18 @@ def _parser() -> argparse.ArgumentParser:
         if name == "generate":
             p.add_argument("--encoding", choices=ENCODINGS, default=ENCODING, help="Tier A's encoding (T0 stays flat)")
         if name == "probe":
-            p.add_argument("--arm", choices=("flat", "hlod"), default="flat")
-            p.add_argument("--admission-id")
-            p.add_argument("--cache-worlds", type=Path,
-                           help=f"the {CACHE_WORLDS_FILE} cache-check wrote: probe the cached worlds, cold")
+            p.add_argument("--admission-id", required=True)
+            p.add_argument("--cache-worlds", type=Path, required=True,
+                           help=f"the {CACHE_WORLDS_FILE} cache-check published: probe its tree, cold")
 
     p = sub.add_parser("controls")
     common(p, world=False)
     p.add_argument("--godot-binary", type=Path, required=True)
     p.add_argument("--cache-worlds", type=Path, required=True,
-                   help=f"the {CACHE_WORLDS_FILE} cache-check wrote; the controls run on its T0")
+                   help=f"the {CACHE_WORLDS_FILE} cache-check published; the controls run on its tree")
     p.add_argument("--repo", type=Path, default=ROOT)
-    p.add_argument("--admission-id", default=None, help="run the HLOD arm's controls on the tree this attempt admitted")
-    p.add_argument("--only", action="append", choices=sorted({**fc.CONTROLS, **fc.HLOD_CONTROLS}), default=None,
+    p.add_argument("--admission-id", required=True, help="the attempt that admitted the tree")
+    p.add_argument("--only", action="append", choices=sorted(fc.HLOD_CONTROLS), default=None,
                    help="run only this control (repeatable; default: every control)")
 
     p = sub.add_parser("doctest-proofs")
@@ -2516,8 +2337,6 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--contention-outcome", default=None,
                    help="outcome of the contention postflight step (success, failure, ...)")
     p.add_argument("--tier", default=None)
-    p.add_argument("--mode", choices=sorted(RUN_MODES), default="full",
-                   help="run mode: controls_only skips the probe on purpose (EXCLUDED, not MISSING)")
 
     p = sub.add_parser("cleanup")
     common(p, out=False)
@@ -2574,13 +2393,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.command == "generate":
         return generate(args.repo, args.godot_binary, args.tier, args.world_root, args.out, encoding=args.encoding)
     if args.command == "probe":
-        if args.arm == "hlod":
-            return probe_hlod(args.repo, args.godot_binary, args.tier, args.out, args.cache_worlds, args.admission_id)
-        return probe(args.repo, args.godot_binary, args.tier, args.world_root, args.out,
-                     cache_worlds=args.cache_worlds)
+        return probe_hlod(args.repo, args.godot_binary, args.tier, args.out, args.cache_worlds, args.admission_id)
     if args.command == "controls":
-        return controls(args.repo, args.godot_binary, args.out, args.cache_worlds, only=args.only,
-                        sha=os.environ.get("GITHUB_SHA"), admission_id=args.admission_id)
+        return controls(args.repo, args.godot_binary, args.out, args.cache_worlds, args.admission_id, only=args.only,
+                        sha=os.environ.get("GITHUB_SHA"))
     if args.command == "doctest-proofs":
         return doctest_proofs(args.godot_binary, args.out)
     if args.command == "summarize":
@@ -2595,7 +2411,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         }
         if args.tier:
             meta["tier"] = args.tier
-        return summarize(args.out, Path(env) if env else None, args.contention_outcome, meta, mode=args.mode)
+        return summarize(args.out, Path(env) if env else None, args.contention_outcome, meta)
     if args.command == "cleanup":
         return cleanup(args.world_root)
     raise AssertionError(args.command)

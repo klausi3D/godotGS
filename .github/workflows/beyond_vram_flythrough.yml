@@ -56,13 +56,13 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "flythrough (the lane), flythrough_hlod (Tier A on the HLOD route), auto_tree (prime HLOD), real_scan (identity/codec), shared_layers_t0 (synthetic HLOD diagnostic), or watchdog"
+        description: "flythrough_hlod (Tier A on the HLOD route, what the schedule flies), prime_world_cache (generate the plain worlds that auto_tree reads), auto_tree (prime HLOD), real_scan (identity/codec), shared_layers_t0 (synthetic HLOD diagnostic), or watchdog"
         required: false
-        default: "flythrough"
+        default: "flythrough_hlod"
         type: choice
         options:
-          - "flythrough"
           - "flythrough_hlod"
+          - "prime_world_cache"
           - "auto_tree"
           - "real_scan"
           - "shared_layers_t0"
@@ -86,20 +86,15 @@ on:
           - "unconstrained"
           - "pressure"
       tier:
-        description: "World tier: T0 (4.19M splats, smoke) or A (201M splats; also uses T0). The weekly schedule runs A."
+        description: "prime_world_cache only: the tier to generate, T0 (4.19M splats) or A (201M splats; also T0)."
         required: true
         default: "T0"
         type: choice
         options:
           - "T0"
           - "A"
-      prime_world_cache:
-        description: "Regenerate this tier's worlds into the runner's world cache first (delete-first; job prime-world-cache)"
-        required: false
-        default: false
-        type: boolean
       encoding:
-        description: "Tier A encoding: plain_v3_gsq (BV-C7, M1c on; priming it deletes the uncompressed M1 world) or plain_v3_uncompressed (the M1 probe). T0 stays uncompressed. The schedule uses plain_v3_gsq."
+        description: "prime_world_cache only: Tier A encoding, plain_v3_gsq (what auto_tree reads; priming it deletes the uncompressed world) or plain_v3_uncompressed. T0 stays uncompressed."
         required: false
         default: "plain_v3_gsq"
         type: choice
@@ -121,13 +116,8 @@ on:
         required: false
         default: false
         type: boolean
-      controls_only:
-        description: "Run only the ADR 8.5 forcing controls on T0 (BV-13a), not the main fly-through. The schedule runs both."
-        required: false
-        default: false
-        type: boolean
 
-run-name: ${{ (github.event.schedule == '0 6 * * 1' || inputs.mode == 'watchdog') && 'Beyond-VRAM liveness watchdog' || (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') && 'Beyond-VRAM HLOD Tier A physical run' || inputs.mode == 'auto_tree' && 'Beyond-VRAM auto tree A-v4_gsq_auto' || inputs.mode == 'real_scan' && 'D2 real-scan identity and codec probe' || inputs.mode == 'shared_layers_t0' && format('D3-6 T0 diagnostic ({0}{1})', inputs.shared_layers_variant == 'pressure' && 'pressure, ' || '', inputs.shared_layers_control || 'none') || format('Beyond-VRAM fly-through {0} {1}', inputs.tier || 'A', inputs.encoding || 'plain_v3_gsq') }}
+run-name: ${{ (github.event.schedule == '0 6 * * 1' || inputs.mode == 'watchdog') && 'Beyond-VRAM liveness watchdog' || (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') && 'Beyond-VRAM HLOD Tier A physical run' || inputs.mode == 'auto_tree' && 'Beyond-VRAM auto tree A-v4_gsq_auto' || inputs.mode == 'real_scan' && 'D2 real-scan identity and codec probe' || inputs.mode == 'shared_layers_t0' && format('D3-6 T0 diagnostic ({0}{1})', inputs.shared_layers_variant == 'pressure' && 'pressure, ' || '', inputs.shared_layers_control || 'none') || format('Beyond-VRAM world cache prime {0} {1}', inputs.tier, inputs.encoding) }}
 
 permissions:
   contents: read
@@ -143,7 +133,7 @@ permissions:
 # mincore check right before each probe turns any warming by the other run into
 # INVALID cache_warm, never into a cold result.
 concurrency:
-  group: bvw-${{ github.event_name }}-${{ (github.event.schedule == '0 6 * * 1' || inputs.mode == 'watchdog') && 'watchdog' || inputs.mode == 'flythrough_hlod' && 'hlod' || inputs.mode == 'auto_tree' && 'auto-tree' || inputs.mode == 'real_scan' && 'real-scan' || inputs.mode == 'shared_layers_t0' && 'shared-layers-t0' || 'lane' }}
+  group: bvw-${{ github.event_name }}-${{ (github.event.schedule == '0 6 * * 1' || inputs.mode == 'watchdog') && 'watchdog' || inputs.mode == 'flythrough_hlod' && 'hlod' || inputs.mode == 'auto_tree' && 'auto-tree' || inputs.mode == 'real_scan' && 'real-scan' || inputs.mode == 'shared_layers_t0' && 'shared-layers-t0' || 'prime' }}
   cancel-in-progress: false
 
 env:
@@ -394,12 +384,12 @@ jobs:
         if: always()
         run: python3 tests/ci/runner_disk_hygiene.py finish
 
-  # ADR section 9.1 job 1 (dispatch only): sweep orphans, clear the quarantine,
+  # ADR section 9.1 job 1 (mode prime_world_cache): sweep orphans, clear the quarantine,
   # delete the old key, generate, fdatasync + fadvise, write `.complete`. Pinned
   # to the RTX 3080 runner (`rtx3080`), because the cache lives on its disk.
   prime-world-cache:
     name: Prime world cache (RTX 3080 runner)
-    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.event_name == 'workflow_dispatch' && inputs.mode != 'watchdog' && inputs.mode != 'auto_tree' && inputs.mode != 'real_scan' && inputs.mode != 'shared_layers_t0' && inputs.mode != 'flythrough_hlod' && inputs.prime_world_cache }}
+    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.event_name == 'workflow_dispatch' && inputs.mode == 'prime_world_cache' }}
     runs-on: [self-hosted, Linux, X64, gpu, rtx3080]
     needs: build-linux-editor
     timeout-minutes: 240
@@ -640,15 +630,13 @@ jobs:
         if: always()
         run: python3 tests/ci/runner_disk_hygiene.py finish
 
-  # ADR section 9.1 job 2. The schedule flies the HLOD route on the cached V4 tree of Tier A;
-  # a dispatch with mode flythrough still flies the chunk route until that route is removed
-  # (one-route PR-13). Runs after the prime when one was requested. Pinned to the RTX 3080 runner (`rtx3080`):
-  # the world cache it reads lives on that runner's disk.
+  # ADR section 9.1 job 2: the HLOD route on the cached V4 tree of Tier A, weekly and with mode flythrough_hlod.
+  # Pinned to the RTX 3080 runner (`rtx3080`): the world cache it reads lives on that runner's disk.
   flythrough:
     name: Beyond-VRAM fly-through (report-only)
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.event.schedule != '0 6 * * 1' && inputs.mode != 'watchdog' && inputs.mode != 'auto_tree' && inputs.mode != 'real_scan' && inputs.mode != 'shared_layers_t0' && needs.build-linux-editor.result == 'success' && (needs.prime-world-cache.result == 'success' || needs.prime-world-cache.result == 'skipped') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.event.schedule != '0 6 * * 1' && (github.event_name == 'schedule' || inputs.mode == 'flythrough_hlod') && needs.build-linux-editor.result == 'success' }}
     runs-on: [self-hosted, Linux, X64, gpu, rtx3080]
-    needs: [build-linux-editor, prime-world-cache]
+    needs: build-linux-editor
     # ADR section 9.1: 150 min, per-step timeouts below. Generation is the prime
     # job's, so this job no longer holds the runner for it.
     timeout-minutes: 150
@@ -665,10 +653,7 @@ jobs:
       DISABLE_VULKAN_OW_OVERLAY_LAYER: '1'
       # VK_LAYER_MESA_device_select (Linux; the ICD is pinned to NVIDIA by the runner .env)
       NODEVICE_SELECT: '1'
-      # The schedule has no inputs: it runs Tier A, compressed (ADR D-13: every
-      # gated run from M1c on is compressed), with the default probe size.
-      BVW_TIER: ${{ inputs.mode == 'flythrough_hlod' && 'A' || inputs.tier || 'A' }}
-      BVW_ENCODING: ${{ inputs.encoding || 'plain_v3_gsq' }}
+      BVW_TIER: A
       BVW_DISK_PROBE_GIB: ${{ inputs.disk_probe_gib || '8' }}
     defaults:
       run:
@@ -780,7 +765,7 @@ jobs:
 
       # BV-13a-2b: the ADR 8.5 doctest proofs on this release-tests binary (D-10,
       # dev_build=no tests=yes), each case by exact name. Runs whenever the disk
-      # preflight passed, also in controls_only; without a binary (an empty path)
+      # preflight passed; without a binary (an empty path)
       # it records NOT_RUN, never PASS. Report-only like the whole lane.
       - name: Doctest proofs (ADR 8.5, release-tests binary)
         if: ${{ !cancelled() && steps.disk_preflight.outcome == 'success' }}
@@ -788,55 +773,27 @@ jobs:
         run: |
           python3 tests/runtime/flythrough/dispatch_lane.py doctest-proofs --godot-binary "${{ steps.godot_bin.outputs.path }}" --out "$BVW_OUT"
 
-      # ADR section 9.2 + V2 + D-14 item 1: NOT_RUN cache absent / cache_stale,
-      # verify every digest (a mismatch quarantines the key: INVALID), then
-      # fdatasync + POSIX_FADV_DONTNEED on every world file.
-      - name: World cache check (verify, quarantine, fadvise)
-        id: cache_check
-        if: ${{ !cancelled() && steps.disk_preflight.outcome == 'success' && inputs.mode != 'flythrough_hlod' && github.event_name != 'schedule' }}
-        timeout-minutes: 30
-        run: |
-          python3 tests/runtime/flythrough/dispatch_lane.py cache-check --tier "$BVW_TIER" --encoding "$BVW_ENCODING" --cache-root "$BVW_CACHE_ROOT" --out "$BVW_OUT"
-
-      # BV-07 probe lane on the cached worlds (chunk route, dispatch only). D-14 item 2 first: mincore above
-      # 1 % is INVALID cache_warm and the probe does not start. The probe's exit
-      # code (0 OK, 1 FAIL, 2 INVALID, 3 NOT_RUN) is passed on.
-      - name: Probe (BV-07 probe lane, cold)
-        if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.cache_check.outcome == 'success' && inputs.mode != 'flythrough_hlod' && github.event_name != 'schedule' && !inputs.controls_only }}
-        timeout-minutes: 105
-        run: |
-          python3 tests/runtime/flythrough/dispatch_lane.py probe --tier "$BVW_TIER" --godot-binary "${{ steps.godot_bin.outputs.path }}" --world-root "$BVW_WORLD_ROOT" --cache-worlds "$BVW_OUT/cache_worlds.json" --out "$BVW_OUT"
-
       # Read-only admission. No priming, generation, codec probe or cache maintenance.
       - name: HLOD tree admission (verify both keys, publish this attempt)
         id: hlod_cache_check
-        if: ${{ !cancelled() && steps.disk_preflight.outcome == 'success' && (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') }}
+        if: ${{ !cancelled() && steps.disk_preflight.outcome == 'success' }}
         timeout-minutes: 30
         run: |
           python3 tests/runtime/flythrough/dispatch_lane.py cache-check --tier A --auto-tree --publish-hlod-worlds --admission-id "${{ github.run_id }}:${{ github.run_attempt }}" --cache-root "$BVW_CACHE_ROOT" --out "$BVW_OUT"
 
       - name: HLOD probe (Tier A)
-        if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.hlod_cache_check.outcome == 'success' && (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') }}
+        if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.hlod_cache_check.outcome == 'success' }}
         timeout-minutes: 105
         run: |
-          python3 tests/runtime/flythrough/dispatch_lane.py probe --tier A --arm hlod --admission-id "${{ github.run_id }}:${{ github.run_attempt }}" --godot-binary "${{ steps.godot_bin.outputs.path }}" --world-root "$BVW_WORLD_ROOT" --cache-worlds "$BVW_OUT/cache_worlds.json" --out "$BVW_OUT"
+          python3 tests/runtime/flythrough/dispatch_lane.py probe --tier A --admission-id "${{ github.run_id }}:${{ github.run_attempt }}" --godot-binary "${{ steps.godot_bin.outputs.path }}" --world-root "$BVW_WORLD_ROOT" --cache-worlds "$BVW_OUT/cache_worlds.json" --out "$BVW_OUT"
 
       # The route draws nothing, detail stays missing, nothing is evicted, a setting changes, the tree is warm: each must turn its entry red
       # (flythrough_controls.HLOD_CONTROLS), or the lane is INVALID. After the cold probe, one repetition each.
       - name: HLOD controls (after the cold probe)
-        if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.hlod_cache_check.outcome == 'success' && (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') }}
+        if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.hlod_cache_check.outcome == 'success' }}
         timeout-minutes: 60
         run: |
           python3 tests/runtime/flythrough/dispatch_lane.py controls --admission-id "${{ github.run_id }}:${{ github.run_attempt }}" --godot-binary "${{ steps.godot_bin.outputs.path }}" --cache-worlds "$BVW_OUT/cache_worlds.json" --out "$BVW_OUT"
-
-      # BV-13a: the ADR 8.5 forcing controls on the cached T0, each asserting its
-      # (gate, verdict, reason) tuple; a differing tuple makes the lane INVALID.
-      # After the cold probe, because a control warms T0's pages (D-14 item 2).
-      - name: Controls (ADR 8.5, after the cold probe)
-        if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.cache_check.outcome == 'success' && inputs.mode != 'flythrough_hlod' && github.event_name != 'schedule' }}
-        timeout-minutes: 40
-        run: |
-          python3 tests/runtime/flythrough/dispatch_lane.py controls --godot-binary "${{ steps.godot_bin.outputs.path }}" --cache-worlds "$BVW_OUT/cache_worlds.json" --out "$BVW_OUT"
 
       # #875 -- exits 75 (not 1) when the run is void. Its outcome feeds the
       # lane verdict below (failure -> VOID).
@@ -850,15 +807,10 @@ jobs:
       # also requires the BV-09 gate verdict: the step exits with the worse of
       # the two (job_verdict), so a gate verdict that is not PASS fails the job.
       # The uploads below still run (if: always()).
-      - name: Lane verdict (every step, MISSING when it wrote no record)
-        if: ${{ always() && inputs.mode != 'flythrough_hlod' && github.event_name != 'schedule' }}
-        run: |
-          python3 tests/runtime/flythrough/dispatch_lane.py summarize --out "$BVW_OUT" --tier "$BVW_TIER" --contention-outcome "${{ steps.postflight.outcome }}" --mode "${{ inputs.controls_only && 'controls_only' || 'full' }}"
-
       - name: HLOD verdict (gate verdict of the HLOD arm)
-        if: ${{ always() && (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') }}
+        if: always()
         run: |
-          python3 tests/runtime/flythrough/dispatch_lane.py summarize --out "$BVW_OUT" --tier A --contention-outcome "${{ steps.postflight.outcome }}" --mode hlod
+          python3 tests/runtime/flythrough/dispatch_lane.py summarize --out "$BVW_OUT" --tier A --contention-outcome "${{ steps.postflight.outcome }}"
 
       # Reports, logs, driver limits, disk measurements, build_info and the
       # verdict. The world data itself is never uploaded. The probe's viewport
@@ -1014,14 +966,14 @@ jobs:
   # BV-C2 (ADR section 10 row BV-C2, sections 5.3/5.4, risks K3/K9): GSQ codec
   # ratio and single-core decode/pack throughput of the optimized producer
   # binary, on generator subsets and on the real scans in `scan_dir`. Its work
-  # is CPU-only, but only the GPU runner has the read-only scan mount. Dispatch
-  # only (including real_scan): the weekly lane does not repeat it.
+  # is CPU-only, but only the GPU runner has the read-only scan mount. Mode
+  # real_scan only: the weekly lane does not repeat it.
   # Report-only: tests/runtime/flythrough/run_codec_probe.py exits 0 with
   # verdict PARTIAL when real scans are MISSING, 1 on a failed or crashed case,
   # 3 when no report was written.
   codec-probe:
     name: BV-C2 GSQ codec probe (RTX 3080 runner, report-only)
-    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.event_name == 'workflow_dispatch' && inputs.mode != 'watchdog' && inputs.mode != 'auto_tree' && inputs.mode != 'shared_layers_t0' && inputs.mode != 'flythrough_hlod' }}
+    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.event_name == 'workflow_dispatch' && inputs.mode == 'real_scan' }}
     runs-on: [self-hosted, Linux, X64, gpu, rtx3080]
     needs: build-linux-editor
     timeout-minutes: 60

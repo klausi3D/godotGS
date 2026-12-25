@@ -21,7 +21,6 @@ import io
 import json
 import math
 import re
-import shutil
 import sys
 import tempfile
 import unittest
@@ -786,30 +785,6 @@ class Reprime(_Case):
 class Wiring(unittest.TestCase):
     """Deleting a wire must turn something red (tests/AGENTS.md, evidence integrity practice 3)."""
 
-    def test_summarize_writes_the_gate_verdict(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp)
-            (out / "probe").mkdir()
-            with gzip.open(FIXTURE / "summary.json.gz", "rb") as src, (out / "probe" / "summary.json").open("wb") as dst:
-                shutil.copyfileobj(src, dst)
-            shutil.copy(FIXTURE / "build_info.json", out / "build_info.json")
-            shutil.copytree(FIXTURE / "steps", out / "steps")
-            with contextlib.redirect_stdout(io.StringIO()):
-                code = lane.summarize(out, contention_outcome="success", meta={"tier": "A", "sha": COMMIT})
-            verdict = json.loads((out / lane.VERDICT_FILE).read_text(encoding="utf-8"))
-            gates = json.loads((out / fv.GATE_VERDICT_FILE).read_text(encoding="utf-8"))
-        # The captured summary predates `settings_measured` (BV-13a), so V7 makes it INVALID.
-        self.assertEqual(gates["verdict"], fv.INVALID)
-        self.assertEqual(verdict["gate_verdict"]["verdict"], fv.INVALID)
-        v7 = [r for r in gates["entries"] if r["id"] == "V7"][0]
-        self.assertIn("settings_measured: absent", v7["reason"])
-        # A full run requires the gate verdict: INVALID fails the job (run 46195118362 was green).
-        self.assertTrue(verdict["gate_verdict"]["required"])
-        self.assertFalse(verdict["gate_verdict"]["report_only"])
-        self.assertEqual(verdict["job_verdict"], fv.INVALID)
-        self.assertEqual((code, verdict["exit_code"]), (fv.VERDICT_EXIT[fv.INVALID],) * 2)
-        self.assertEqual(gates["thresholds_source_run"], "42512864344")
-
     def test_summarize_without_tier_reports_not_run(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with contextlib.redirect_stdout(io.StringIO()):
@@ -826,7 +801,7 @@ class Wiring(unittest.TestCase):
 
     def test_the_workflow_passes_the_tier_to_summarize(self) -> None:
         text = (ROOT / ".github" / "workflows" / "beyond_vram_flythrough.yml").read_text(encoding="utf-8")
-        self.assertIn('dispatch_lane.py summarize --out "$BVW_OUT" --tier "$BVW_TIER"', text)
+        self.assertIn('dispatch_lane.py summarize --out "$BVW_OUT" --tier A ', text)
 
 
 class HlodCoverageRecord(unittest.TestCase):
@@ -874,7 +849,7 @@ class HlodCoverageRecord(unittest.TestCase):
 
 
 HLOD_FIXTURE = HERE / "fixtures" / "b1_hlod_a"
-HLOD_COMMIT = "90ef4140441d43dcb10d6e90efc6377605943b6d"
+HLOD_COMMIT = "561705505cecc18d80506010e3005f7818b51aff"
 
 
 def _hlod_inputs() -> dict:
@@ -886,7 +861,7 @@ def _hlod_inputs() -> dict:
 
 
 class HlodArm(unittest.TestCase):
-    """N10: the HLOD arm judged on the captured Tier A run 51450846529, one mutation per signal."""
+    """N10: the HLOD arm judged on the captured Tier A run 51779591857, one mutation per signal."""
 
     def setUp(self) -> None:
         self.th = copy.deepcopy(_THRESHOLDS)
@@ -948,6 +923,8 @@ class HlodArm(unittest.TestCase):
             ("G10", lambda: self.passes[0].update(overlap_drops_checkpoints=drop_window(1)), fv.FAIL),
             ("G16h-view", lambda: self.passes[0]["hlod_coverage"].update(frames_without_world=1), fv.FAIL),
             ("G16h-view", lambda: self.passes[1]["hlod_coverage"]["drawn_without_data"].update(frames_gt0=1), fv.FAIL),
+            ("G17h-first-visible", lambda: self.a["flythrough"]["first_visible_ms"].update(value=3500.1), fv.FAIL),
+            ("G18h-no-progress", lambda: self.passes[1]["no_progress_frames"].update(value=7), fv.FAIL),
         )
         for gid, mutate, status in cases:
             self.setUp()
@@ -956,23 +933,17 @@ class HlodArm(unittest.TestCase):
             self.assertNotEqual(self.verdict()["verdict"], fv.PASS, gid)
 
     def test_the_reported_values_never_touch_the_verdict(self) -> None:
-        """The captured run predates them; the values are constructed."""
         def reported() -> dict:
             return {r["id"]: r["status"] for r in self.verdict()["reported"]}
         names = [name for name, _ in fv.HLOD_REPORTED]
-        self.assertEqual(reported(), dict.fromkeys(names, "MISSING"))
-        for first, stalled, p95, mean, status in ((3500.0, 6, 90.0, 45.0, fv.OK), (3500.1, 7, 95.1, 40.0, "EXCEEDED")):
-            self.a["flythrough"]["first_visible_ms"] = ps.metric(first, unit="ms")
-            for p in self.passes:
-                p["no_progress_frames"] = ps.metric(0)
-                p["moving_frame_breakdown"] = {"wall_frame": {"p95_frames": ps.metric(1.0), "mean": ps.metric(1.0)}}
-            self.passes[1]["moving_frame_breakdown"]["wall_frame"] = {"p95_frames": ps.metric(p95), "mean": ps.metric(mean)}
-            self.passes[1]["no_progress_frames"] = ps.metric(stalled)
-            self.assertEqual(reported(), dict.fromkeys(names, status))
-            self.assertEqual(self.verdict()["verdict"], fv.PASS)
-            self.assertIn(f"| `first_visible_ms` | {first} | <= 3500.0 | {status} |", fv.markdown(self.verdict()))
+        self.assertEqual(reported(), dict.fromkeys(names, fv.OK))  # As captured.
+        self.passes[1]["moving_frame_breakdown"]["wall_frame"].update(p95_frames=ps.metric(95.1), mean=ps.metric(40.0))
+        self.assertEqual(reported(), dict.fromkeys(names, "EXCEEDED"))
+        self.assertEqual(self.verdict()["verdict"], fv.PASS)
+        self.assertIn("| `frame_p95_ms` | 95.1 | <= 95.0 | EXCEEDED |", fv.markdown(self.verdict()))
         self.passes[0].pop("moving_frame_breakdown")
         self.assertEqual(reported()["frame_p95_ms"], "MISSING")
+        self.assertEqual(self.verdict()["verdict"], fv.PASS)
 
     def test_the_first_visible_frame_is_timed_from_before_the_load(self) -> None:
         def trace(drawn) -> ps.Trace:
@@ -996,6 +967,8 @@ class HlodArm(unittest.TestCase):
     def test_an_absent_signal_is_invalid_never_a_pass(self) -> None:
         cases = {
             "V0h-route": lambda: self.a["hlod"].pop("route_evidence"),
+            "G17h-first-visible": lambda: self.a["flythrough"].pop("first_visible_ms"),
+            "G18h-no-progress": lambda: self.passes[1].pop("no_progress_frames"),
             "V2": lambda: self.a.pop("source_identity"),
             "V7h-settings": lambda: self.a["driver"]["node_readback"].pop("hlod_tau_px"),
             "V9h-evictions": lambda: self.a["hlod"]["counters"].pop("hlod_stream_evicted_total"),
@@ -1029,12 +1002,15 @@ class HlodArm(unittest.TestCase):
 
             def summarize() -> dict:
                 (out / "probe" / rp.SUMMARY_NAME).write_text(json.dumps(self.inputs["summary"]))
-                code = lane.summarize(out, meta={"tier": "A", "sha": HLOD_COMMIT}, mode="hlod")
+                code = lane.summarize(out, meta={"tier": "A", "sha": HLOD_COMMIT})
                 record = json.loads((out / lane.VERDICT_FILE).read_text())
                 self.assertEqual(code, record["exit_code"])
                 return record
             record = summarize()
             self.assertEqual((record["verdict"], record["measured"]), ("PASS", True), record["reason"])
+            gates = json.loads((out / fv.GATE_VERDICT_FILE).read_text())
+            self.assertEqual((gates["arm"], gates["verdict"], record["gate_verdict"]["verdict"]), ("hlod", "PASS", "PASS"))
+            self.assertEqual((record["gate_verdict"]["required"], record["gate_verdict"]["report_only"]), (True, False))
             # A control that did not turn red, or controls that did not run: no PASS, whatever the main flight says.
             lane.write_record(out, "controls", lane.EXIT_INVALID, "H-dark: observed PASS")
             record = summarize()

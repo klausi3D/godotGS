@@ -387,7 +387,7 @@ def trace_integrity(run: Dict[str, object]) -> Tuple[Optional[ps.Trace], Dict[st
 
 
 def control_settings(control: Optional[str]) -> Dict[str, object]:
-    """The tuned settings with a BV-13a control's overrides (flythrough_controls.CONTROLS)."""
+    """The tuned settings with a BV-13a control's overrides (flythrough_controls.HLOD_CONTROLS)."""
     if control is None:
         return dict(TUNED_SETTINGS)
     return dict(TUNED_SETTINGS, **fc.definition(control).get("project_settings", {}))
@@ -1041,7 +1041,7 @@ def main(argv: Sequence[str]) -> int:
     ap.add_argument("--measure-s", type=float, default=3.0, help="sweep measurement window per view")
     ap.add_argument("--timeout-s", type=float, default=2400.0, help="per Godot process")
     ap.add_argument("--keep-sweep-worlds", action="store_true")
-    ap.add_argument("--control", choices=sorted({**fc.CONTROLS, **fc.HLOD_CONTROLS}), default=None,
+    ap.add_argument("--control", choices=sorted(fc.HLOD_CONTROLS), default=None,
                     help="run one BV-13a forcing control (ADR 8.5, flythrough_controls.py) instead of the "
                          "tuned fly-through; the summary records it and the settings it changed")
     ap.add_argument("--max-fps", type=int, default=0,
@@ -1080,10 +1080,9 @@ def main(argv: Sequence[str]) -> int:
         source_manifests = parse_worlds(args.world_manifest)
         if args.arm == "hlod":
             summary["arm"] = "hlod"
-            if set(worlds) != {"A"} or set(source_manifests) != {"A"} or not args.no_sweep or args.no_path or (
-                    args.control in fc.CONTROLS):
-                raise ProbeError("NOT_RUN: HLOD requires A-only source/render maps, --no-sweep, path and no chunk control", EXIT_NOT_RUN)
-        elif source_manifests or args.control in fc.HLOD_CONTROLS:
+            if set(worlds) != {"A"} or set(source_manifests) != {"A"} or not args.no_sweep or args.no_path:
+                raise ProbeError("NOT_RUN: HLOD requires A-only source/render maps, --no-sweep and the path", EXIT_NOT_RUN)
+        elif source_manifests or args.control is not None:
             raise ProbeError("NOT_RUN: --world-manifest and the HLOD controls require --arm hlod", EXIT_NOT_RUN)
         if not worlds:
             raise ProbeError("NOT_RUN: no --world given; there is nothing to probe", EXIT_NOT_RUN)
