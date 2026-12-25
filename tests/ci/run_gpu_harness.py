@@ -230,16 +230,12 @@ BATCHES: tuple[BatchSpec, ...] = (
     # literally, so the extra tag keeps these out of that batch while [SceneTree] still gets
     # them a RenderingServer from the test listener.
     #
-    # The separate "Stage results report streaming not-ready" case stays EXCLUDED: it depends
-    # on a SceneTree (via ScopedWorldStreamingRenderer) but is not [SceneTree]-tagged, so the
-    # test listener (tests/test_main.cpp) never gives it a SceneTree and it early-returns —
-    # which doctest counts as a PASS, not a skip. Counting it would let this required batch be
-    # satisfied without exercising the streaming cascade (Codex #418). Its stage-status
-    # assertions remain host/contract coverage until it is given a SceneTree-free fixture.
     BatchSpec("RendererPipeline", (
             "*Cull route publishes GPU-culler-unavailable*",
             "*Stage results report raster*",
-            "*Streaming-requested failure hard-fails*",
+            # One-route PR-13: the two ways a frame ends without a picture now that the chunk route is unwired.
+            "*A renderer without data skips every stage by name and never enters the chunk route*",
+            "*A world streamed from its file is refused by name and never enters the chunk route*",
             "*Serial instancing failure injection*",
             # #722 slice 2: the post-teardown terminal-state contract for the culler-backed
             # inline getters. Bracket-free phrase so fnmatch and doctest agree (see note above).
@@ -267,20 +263,10 @@ BATCHES: tuple[BatchSpec, ...] = (
             "*CPU fallback publishes unsorted cull order when positions are unavailable and strict sort is disabled*",
             "*Camera-stable instance path never publishes identity fallback*",
             "*Cached render reuse requires cached depth when depth validation is requested*",
-            # #906 (quarantine expiry, PR-Q5): six of the eight [GaussianSplatting][RequiresGPU] catch-all cases.
-            # Retagged [RendererPipeline][SceneTree]; precondition skips are FAILs. Two moved off routes they no longer
-            # reach: the world static-chunks case onto a streamed world without an HLOD tree (C2a), the stage-results
-            # case onto an explicit streaming-not-ready renderer (renamed; painterly setter removed). Bracket-free
-            # exact phrases.
+            # #906 (quarantine expiry, PR-Q5): the two of the former [GaussianSplatting][RequiresGPU] catch-all cases that
+            # do not test the chunk route. Bracket-free exact phrases.
             "*Clearing a resident instance contract frees tracked resident atlas buffers*",
-            "*World static chunks keep streaming instance buffers ready without SceneDirector instances*",
-            "*Dynamic handle warmup publishes explicit streaming-not-ready skips*",
-            "*Missing renderer data publishes an explicit streaming-not-ready skip*",
-            "*Stage results report the streaming not-ready skip on every stage*",
             "*Renderer teardown reaches zero owned GPU resources before device manager shutdown*",
-            # #906 (PR-Q6): the last catch-all case, on a streamed world without an HLOD tree (C2a), once the
-            # orchestrator's PRIMARY layout validation rejects duplicate source indices as the streaming system does.
-            "*Static layout fallback publishes typed validator-aligned diagnostics*",
             # #1667 item 1: force_cpu_sort is refused only where the instance pipeline sorts (has_sort_buffers), not on
             # every published contract. Bracket-free exact phrase.
             "*Forced CPU sort runs when a published instance contract cannot sort*",
@@ -468,20 +454,10 @@ BATCHES: tuple[BatchSpec, ...] = (
             "*[SceneDirector][SceneTree][RequiresGPU]*",
             "*[SceneDirector][WorldSubmission][SceneTree][RequiresGPU]*",
     ), timeout_seconds=180),
-    # #690: the module's end-to-end "did we actually draw something" proof.
-    #
-    # "World-backed RenderSceneInstance drives GPU streaming + sorting" is the
-    # ONLY case that proves has_rendered_content() TRUE on a real device. It
-    # previously carried [RequiresGPU] without [SceneTree], so it matched no
-    # batch here and no module lane -- it was stranded under the catch-all
-    # `*][RequiresGPU]*` quarantine entry and self-skipped with zero assertions,
-    # which doctest reports as PASSED. Retagged [SceneTree][RequiresGPU], it
-    # needs a batch or it stays just as invisible as before.
-    #
     # The filter is deliberately narrow: only cases carrying exactly
     # [GaussianSplatting][SceneTree][RequiresGPU] join it, and a new case joining
     # that tag triple is a deliberate opt-in to this batch rather than an
-    # accident. Members: the world-streaming case above, (#1054/#1063) the
+    # accident. Members: (#1054/#1063) the
     # band-1 SH reference readback in test_sh_encoding.h (moved to
     # RouteSHSceneTree with #1618), (#1089/#1095) the
     # shadow-atlas fail-closed readback in test_shadow_pass_isolation.h, and (#1084)

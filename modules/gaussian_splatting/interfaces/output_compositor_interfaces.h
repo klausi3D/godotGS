@@ -18,6 +18,7 @@ struct OutputCopyParams {
     RID destination_texture;
     RID destination_depth;
     Size2i viewport_size;
+    Size2i source_drawn; // The part of the source, from its first pixel, that holds the picture. Zero: all of it.
     bool composite_with_destination = false;
     bool source_is_premultiplied = false;
     // GPU-001 Option B source-encoding contract: the GS raster output (RGBA8,
@@ -90,6 +91,7 @@ struct FramebufferCopyParams {
     RID framebuffer;
     RID destination_texture;
     Size2i viewport_size;
+    Size2i source_drawn; // As in OutputCopyParams.
     bool composite_with_destination = false;
     bool source_is_premultiplied = false;
 };

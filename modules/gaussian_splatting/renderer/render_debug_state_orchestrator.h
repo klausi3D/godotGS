@@ -146,11 +146,9 @@ private:
 		uint32_t visible_count = 0;
 		uint32_t static_visible_chunks = 0;
 		uint32_t static_chunk_total = 0;
-		uint32_t streaming_visible = 0;
 		uint32_t gpu_visible = 0;
 		uint32_t cpu_visible = 0;
 		uint32_t frame_id = 0;
-		bool streaming_active = false;
 		bool valid = false;
 	};
 	static constexpr uint32_t kCullGuardrailSamples = 64;

@@ -208,15 +208,11 @@
       "owner": "gaussian-splatting-module",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/595",
       "conversion_slice": "GS-595-B",
-      "count": 7,
+      "count": 3,
       "sites": [
-        "message|2fdc85c6d5|1ddb7c7ec4",
         "message|2fdc85c6d5|2e1e76eda5",
         "message|2fdc85c6d5|7f5ae069b6",
-        "message|2fdc85c6d5|95e8df5811",
-        "message|2fdc85c6d5|afac59d927",
-        "message|2fdc85c6d5|b986e23cad",
-        "message|2fdc85c6d5|cc39a79e8a"
+        "message|2fdc85c6d5|afac59d927"
       ]
     },
     "modules/gaussian_splatting/tests/test_scene_director_submission_scaffolding.h": {
