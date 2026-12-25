@@ -84,11 +84,13 @@ public:
     }
 
     bool are_all_in_front_of(const AABB &p_object, const View &p_view) const {
-        return _all([&](const AABB &p_box) { return is_behind(p_object, p_box, p_view); });
+        const auto test = [&](const AABB &p_box) { return is_behind(p_object, p_box, p_view); };
+        return _all(test);
     }
 
     bool are_all_behind(const AABB &p_object, const View &p_view) const {
-        return _all([&](const AABB &p_box) { return is_behind(p_box, p_object, p_view); });
+        const auto test = [&](const AABB &p_box) { return is_behind(p_box, p_object, p_view); };
+        return _all(test);
     }
 };
 
