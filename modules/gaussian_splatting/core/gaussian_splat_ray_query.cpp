@@ -3,6 +3,7 @@
 #include "gaussian_splat_ray_world_cache.h"
 #include "scene_director_world_registry.h"
 
+#include "../lod/hlod_auto_route.h"
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "../renderer/gaussian_splat_renderer.h" // SharedWorld holds a Ref to it.
@@ -674,7 +675,8 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 		}
 		if (world->submission_store.is_active()) {
 			const WorldSubmissionRecord &record = world->submission_store.get_record();
-			world_active = true;
+			// A world that is only in an old file is never drawn, so nothing of it is still to come.
+			world_active = record.hlod_reason != gs_hlod_auto_route::FILE_BACKED_TREE_REASON && record.hlod_reason != gs_hlod_auto_route::FILE_BACKED_WORLD_REASON;
 			world_owner = record.owner_id;
 			world_transform = record.transform;
 			world_bounds = record.bounds;

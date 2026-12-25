@@ -735,6 +735,7 @@ void GPUSortingPipeline::rebuild_sorter(uint32_t p_capacity) {
 
     uint32_t capacity = MAX(p_capacity, (uint32_t)1);
 
+    const RadixSort::KernelHold kernels(gpu_sorter); // The old buffers go first, the compiled kernels serve the new sorter.
     if (gpu_sorter.is_valid()) {
         gpu_sorter->shutdown();
         gpu_sorter.unref();

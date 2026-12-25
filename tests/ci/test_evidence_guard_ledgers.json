@@ -123,12 +123,6 @@
       "statement": "ProjectSettings.set_setting(SETTINGS_PREFIX + \"lod/hlod_runtime_cut_enabled\", false)",
       "count": 1,
       "reason": "S1b quality arms are materialized cuts drawn on the resident route; the runtime cut is off for every arm (audit A4-2 pin)."
-    },
-    {
-      "path": "tests/runtime/test_gpu_streaming_stress.gd",
-      "statement": "ProjectSettings.set_setting(\"rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled\", false)",
-      "count": 1,
-      "reason": "The GPU streaming stress scenario exercises the chunk-streaming route, which the runtime cut would bypass."
     }
   ],
   "settings_activation_allowlist": [

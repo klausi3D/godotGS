@@ -313,6 +313,7 @@ struct TileGlobalSortResources {
 	void mark_tile_counts_dirty();
 	bool ensure_tile_counts_ready(RenderingDevice *p_device);
 	void prepare_next_tile_counts_buffer(RenderingDevice *p_device);
+	void forget_tile_counts(RenderingDevice *p_device); // Both buffers read zero, as after an allocation.
 };
 
 struct TileUniformBuffers {

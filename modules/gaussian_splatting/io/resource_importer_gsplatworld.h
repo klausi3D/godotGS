@@ -12,26 +12,15 @@ protected:
 	static void _bind_methods() {}
 
 public:
-	// What the import writes (plan 2.2b, decision N1).
-	// OUTPUT_FORMAT_PAGED_V4 writes a paged V4 package, which the HLOD route draws together with the scene's objects. Plain v3
-	// sources are built out of core with bounded memory, small uncompressed ones and those the out-of-core builder cannot read in
-	// memory. If that fails, the import fails.
-	// OUTPUT_FORMAT_STREAMABLE is the output of format version 7: a streamable v3 copy with a file-backed tree, which the HLOD
-	// route refuses (hlod_file_backed_tree_needs_paged_bake). It draws on the chunk route only, and goes when that route goes.
-	// OUTPUT_FORMAT_AUTOMATIC, the default since format version 8, writes the package. A source that cannot become one is written
-	// as OUTPUT_FORMAT_STREAMABLE, as version 7 did, with a warning: a failed import leaves a world that does not load, and
-	// opening an old project must not cost a world. The same happens when the build runs out of memory or time or cannot read the
-	// source to its end, and for a GSQ source that the package would have to round a second time. A full disk or a busy file is an error in every format.
-	// It is a value of its own because Godot stores every option, so a stored PAGED_V4 would not say who chose it.
+	// What the import writes (plan 2.2b, decision N1): a paged V4 package, which the HLOD route draws together with the scene's
+	// objects. Plain v3 sources are built out of core with bounded memory, small uncompressed ones and those the out-of-core
+	// builder cannot read in memory. When that does not work out, the package of the previous import stays, if it was made from
+	// the same source. Without one the import writes an empty world with the reason (lod/hlod_world_route_check.h,
+	// ImportFailure), so that no scene loses its world; for a damaged source, too. An in-place import fails.
+	// The option of format versions 8 and 9, with 0 for the old format that nothing draws any more. A stored 0 is ignored, with a
+	// warning, and the reimport drops the key.
 	static constexpr const char *OPTION_WORLD_FORMAT = "hlod/world_format";
-	enum OutputFormat {
-		OUTPUT_FORMAT_STREAMABLE = 0,
-		OUTPUT_FORMAT_PAGED_V4 = 1,
-		OUTPUT_FORMAT_AUTOMATIC = 2,
-	};
-	// The option's name at format version 7. Its default was "streamable" (0), and Godot stores every option of an import, so a
-	// stored 0 does not say that somebody chose it. The value is therefore ignored: an existing project gets the new default when
-	// version 8 imports it again, with one warning per world, and the reimport drops the key from the .import file.
+	// The option's name at format version 7, which stored 0, its default, for every world.
 	static constexpr const char *LEGACY_OPTION_OUTPUT_FORMAT = "hlod/output_format";
 
 	virtual String get_importer_name() const override;
@@ -57,14 +46,19 @@ public:
 	//    import failed at 6 imports again.
 	// 8: the default output is a paged V4 package (N1); every existing import runs again and moves onto the HLOD route, unless
 	//    its source cannot become a package.
-	static constexpr int FORMAT_VERSION = 8;
+	// 9: merged levels keep more of the light of their leaves, and leaves beside a full cell get a level of their own (#1741,
+	//    bake rules 5 to 7): packages baked at 8 are darker from far away, so every world imports again. GSQ sources whose exact
+	//    package is over 1 GiB, those with metadata of a project, and those with marked islands become packages now.
+	static constexpr int FORMAT_VERSION = 9;
 	int get_format_version() const override { return FORMAT_VERSION; }
 	// A higher format version alone does not reach a project that the editor has open before: with unchanged file times the
 	// editor trusts its file cache (EditorFileSystem::_is_test_for_reimport_needed) and never compares versions. It does ask
 	// every importer again when the import settings string changes, so the version is part of that string, and an import whose
 	// metadata does not record this version is not valid. The version comparison then imports the file again.
-	virtual String get_import_settings_string() const override { return "format_version=" + itos(FORMAT_VERSION); }
+	virtual String get_import_settings_string() const override;
 	virtual bool are_import_settings_valid(const String &p_path, const Dictionary &p_meta) const override;
+	// Whether the next start of the editor imports the source again, because a full disk or a busy file stopped the last import.
+	static bool is_retry_due(const String &p_path);
 	virtual int get_preset_count() const override;
 	virtual String get_preset_name(int p_idx) const override;
 	virtual void get_import_options(const String &p_path, List<ImportOption> *r_options, int p_preset) const override;
@@ -85,6 +79,8 @@ public:
 	// value restores the constant.
 	static void set_lossless_gsq_bytes_for_test(int64_t p_bytes);
 	static int64_t get_lossless_gsq_bytes();
+	// What every copy of a source and every empty world of a failed import returns, instead of writing. OK writes.
+	static void set_copy_error_for_test(Error p_error);
 	// The size of an in-memory snapshot above which the header alone refuses a source. A negative value restores the 1 GiB.
 	static void set_in_memory_admission_bytes_for_test(int64_t p_bytes);
 	// The free disk space that the importer sees before it writes a source again. A negative value asks the drive.

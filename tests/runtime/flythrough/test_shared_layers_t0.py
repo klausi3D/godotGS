@@ -595,7 +595,7 @@ class RunnerPlumbing(unittest.TestCase):
         self.assertEqual(run.call_args.args[-2:], ("unit-orchestration", "skip_compare"))
         self.assertEqual(run.call_args.args[1:3], (self.tmp / "candidate", self.tmp / "cache"))
 
-    def test_both_clean_arms_finish_before_corrupt_control_and_clean_v4_is_reused(self):
+    def test_the_clean_arm_finishes_before_corrupt_control_and_clean_v4_is_reused(self):
         # The arm records are constructed controller-policy preconditions, not
         # fabricated native probe output. Native-format parsers are tested with
         # real captures elsewhere in this file and in phase-1 comparison tests.
@@ -610,7 +610,7 @@ class RunnerPlumbing(unittest.TestCase):
                     "trace": {"file": str(out / "trace.bin")}, "cache": {}, "native": {"process_failure": None},
                     "probe": {"payload_telemetry": None}}
         def corrupt(source, target):
-            self.assertEqual([call[0] for call in calls], ["chunk", "hlod"])
+            self.assertEqual([call[0] for call in calls], ["hlod"])
             self.assertEqual(source, tree)
             return {"status": "FORCED"}
         with mock.patch.object(shared.subprocess, "run", return_value=mock.Mock(stdout="a" * 40 + "\n")), mock.patch.object(
@@ -622,11 +622,11 @@ class RunnerPlumbing(unittest.TestCase):
             rc = shared.run(self.tmp, self.tmp / "candidate",
                             self.tmp / "cache", self.tmp / "out", "unit-orchestration", "corrupt")
         self.assertEqual(rc, 0)
-        self.assertEqual([call[0] for call in calls], ["chunk", "hlod", "corrupt"])
-        self.assertEqual([call[2] for call in calls[:2]], [plain, tree])
-        self.assertEqual([call[1].name for call in calls], ["candidate"] * 3)
+        self.assertEqual([call[0] for call in calls], ["hlod", "corrupt"])
+        self.assertEqual(calls[0][2], tree)
+        self.assertEqual([call[1].name for call in calls], ["candidate"] * 2)
 
-    def test_saturation_control_runs_a_third_arm_after_all_clean_measurements(self):
+    def test_saturation_control_runs_a_second_arm_after_the_clean_measurements(self):
         import dispatch_lane as lane
         manifest = self.captured("bv07/tsmoke.manifest.json")
         plain, tree = self.tmp / "plain/world.gsplatworld", self.tmp / "tree/world.gsplatworld"
@@ -647,7 +647,7 @@ class RunnerPlumbing(unittest.TestCase):
             rc = shared.run(self.tmp, self.tmp / "candidate",
                             self.tmp / "cache", self.tmp / "out", "unit-orchestration", "saturate")
         self.assertEqual(rc, 0)
-        self.assertEqual([call[0] for call in calls], ["chunk", "hlod", "saturate"])
+        self.assertEqual([call[0] for call in calls], ["hlod", "saturate"])
         self.assertEqual(calls[-1][1:], (tree, "hlod", "saturate"))
         receipt = json.loads((self.tmp / "out/experiment.json").read_text())["control_receipt"]
         self.assertEqual(receipt["status"], "FORCED")
@@ -821,8 +821,6 @@ class PressureVariant(unittest.TestCase):
         self.assertEqual(request["requested_atlas_pages"], (request["atlas_override_mb"] << 20) // page_bytes)
         fraction = request["requested_atlas_pages"] / request["tree_pages"]
         self.assertTrue(0.20 <= fraction <= 0.25, fraction)
-        self.assertEqual(request["chunk_arm"]["role"], "unconstrained_reference")
-        self.assertTrue(request["chunk_arm"]["reason"])
 
     def test_request_refuses_a_tree_the_whole_mib_setting_cannot_cap_in_band(self):
         for pages in (0, 1, 10):
@@ -846,9 +844,9 @@ class PressureVariant(unittest.TestCase):
                                  prepare_cold=lambda world: {}, **extra)
         return arm, plans[0]
 
-    def test_only_the_pressure_variant_changes_the_plan_and_both_routes_get_the_same_policy(self):
+    def test_only_the_pressure_variant_changes_the_plan(self):
         request = self.request()
-        for route in ("chunk", "hlod"):
+        for route in ("hlod",):
             with self.subTest(route=route):
                 arm, plan = self.run_arm(route, None)
                 self.assertNotIn(shared.PRESSURE_ATLAS_SETTING, plan["project_settings"])
@@ -875,13 +873,12 @@ class PressureVariant(unittest.TestCase):
         for variant in ("pressure", "unconstrained"):
             rc, calls, experiment = self.orchestrate(variant)
             self.assertEqual(rc, 0)
-            self.assertEqual([name for name, _ in calls], ["chunk", "hlod"])
+            self.assertEqual([name for name, _ in calls], ["hlod"])
             if variant == "pressure":
                 self.assertEqual(experiment["variant"], request)
             for name, extra in calls:
                 with self.subTest(variant=variant, arm=name):
-                    route = "chunk" if name == "chunk" else "hlod"
-                    _, plan = self.run_arm(route, extra.get("pressure"))
+                    _, plan = self.run_arm("hlod", extra.get("pressure"))
                     if variant == "pressure":
                         self.assertEqual(plan["project_settings"][setting], 0)
                     else:
@@ -895,11 +892,6 @@ class PressureVariant(unittest.TestCase):
             self.assertTrue(observed[key].get("reason"), key)
         self.assertEqual(observed["constraint"], "applied")
         self.assertEqual(observed["settles"], [])
-        chunk = shared.pressure_observations({}, None, "chunk", request)
-        self.assertEqual(chunk["constraint"], "not_applied")
-        self.assertEqual(chunk["role"], "unconstrained_reference")
-        self.assertIs(chunk["evicted_chunks"].get("measured"), False)
-        self.assertNotIn("evicted_total", chunk)
 
     def test_pressure_observations_copy_native_counters_and_teleport_settle_receipts(self):
         # Constructed counters around the documented result shape; the settle receipts are the
@@ -950,10 +942,10 @@ class PressureVariant(unittest.TestCase):
                             self.tmp / "cache", self.tmp / "out", "unit-orchestration", control, variant=variant)
         return rc, calls, json.loads((self.tmp / "out/experiment.json").read_text(encoding="utf-8"))
 
-    def test_run_gives_both_arms_the_same_pressure_request_and_records_it(self):
+    def test_run_gives_the_arm_the_pressure_request_and_records_it(self):
         rc, calls, experiment = self.orchestrate("pressure")
         self.assertEqual(rc, 0)
-        self.assertEqual([name for name, _ in calls], ["chunk", "hlod"])
+        self.assertEqual([name for name, _ in calls], ["hlod"])
         request = self.request()
         for name, extra in calls:
             self.assertEqual(extra.get("pressure"), request, name)

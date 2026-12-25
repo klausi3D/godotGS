@@ -6,6 +6,29 @@
 
 namespace gs_hlod_budget {
 
+// The two sizes of a view. What is allocated, priced, compared with the grid or remembered for a retry goes by `allocated`; `drawn` is what
+// the view rasters, selects its detail for and composites. Both are set by view_extent() alone, once for each provisioned view.
+struct ViewExtent {
+	Vector2i drawn;
+	Vector2i allocated; // In neither direction smaller than `drawn`.
+	// The grid for a frame of `p_drawn` pixels. A frame this extent was not made for gets a grid of its own size.
+	Vector2i grid_for(const Vector2i &p_drawn) const { return p_drawn == drawn ? allocated : p_drawn; }
+};
+// A view that fits in both directions into the grid that is held draws into a part of it: nothing is allocated, and nothing that is priced
+// by the size changes. So a resolution that goes down and up again costs no memory and no pool. `p_give_back`: a grid of its own instead.
+inline ViewExtent view_extent(const Vector2i &p_requested, const Vector2i &p_held, bool p_give_back) {
+	const bool fits = p_requested.x > 0 && p_requested.y > 0 && p_held.x >= p_requested.x && p_held.y >= p_requested.y;
+	return { p_requested, fits && !p_give_back ? p_held : p_requested };
+}
+// How long a grid outlasts the last view that filled it.
+static constexpr uint64_t GRID_KEEP_USEC = 10000000;
+// Never while a view of this frame or the last one fills it. At once when the world has room only without it. Otherwise after a while, if
+// it is worth it: the smaller grid fits beside it, or the view lacks pages, which only the larger grid's room can give it. Then the picture
+// is coarse for a moment and finer after it. Without a need tidying up is not worth that.
+inline bool gives_grid_back(bool p_filled_lately, uint64_t p_unfilled_usec, bool p_worth_it, bool p_in_the_way) {
+	return !p_filled_lately && (p_in_the_way || (p_unfilled_usec > GRID_KEEP_USEC && p_worth_it));
+}
+
 // One local grid always creates the same five render targets for an output format.
 // The compositor normalizes its destination to a 2D scratch texture. Keep the two
 // remaining image flags in the key too. No entry owns GPU resources.

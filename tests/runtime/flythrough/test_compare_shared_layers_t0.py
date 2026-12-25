@@ -156,7 +156,6 @@ class ComparisonContract(unittest.TestCase):
         cls.hlod_world_capture = _captured("d3_6/run43602195987_migration.json")["arms"]["candidate"]
         cls.manifest = _captured("bv07/tsmoke.manifest.json")
         cls.hlod_capture = _captured("d3_5/d3_5_hlod_test_results.json")
-        cls.chunk_capture = _captured("d3_5/d3_5_chunk_test_results.json")["skipped"]
         cls.content_capture = _captured("d3_6/run43629131401_content.json")
         cls.path = rp.probe_path.resolve_path(cls.manifest)
         cls.truth = rp.probe_groundtruth.build_groundtruth(
@@ -173,19 +172,18 @@ class ComparisonContract(unittest.TestCase):
         directory.mkdir()
         trace_path = directory / "trace.bin"
         trace_path.write_bytes(self.trace_bytes)
-        record = (self.chunk_capture if route == "chunk" else {
+        record = {
             "source_generation": self.hlod_capture["source_generation"],
             "payload_telemetry": self.hlod_capture["completed"]["payload_telemetry"],
-        })
-        # Native telemetry is unchanged real producer output. The two source
-        # generation IDs deliberately differ; equality is required WITHIN a run.
+        }
+        # Native telemetry is unchanged real producer output.
         generation = record["source_generation"]
         result = {**copy.deepcopy(self.result), "route": route, "source_generation": generation,
                   "payload_telemetry": copy.deepcopy(record["payload_telemetry"])}
         # Constructed admissibility for this comparison-owned policy envelope,
         # not a claim about the legacy producer. Frame scalars are the modern
         # run43717101341 candidate C2 receipt also used by checkpoint_policy_1454.
-        result["static_sort_cache"] = {"enabled": False, "applicable": route == "chunk"}
+        result["static_sort_cache"] = {"enabled": False, "applicable": False}
         for checkpoint in result["checkpoints"]:
             checkpoint.update(actual_route=route, pose_first_frame=6966,
                               rendered_splat_count_source_frame=6971, render_frame_counter=6973)
@@ -244,7 +242,7 @@ class ComparisonContract(unittest.TestCase):
         }
         source = {k: copy.deepcopy(prepared[k]) for k in (
             "input_file_sha256", "generator_identity", "codec", "tree_file_sha256", "tree_identity")}
-        source["loaded_file_sha256"] = prepared["input_file_sha256" if route == "chunk" else "tree_file_sha256"]
+        source["loaded_file_sha256"] = prepared["tree_file_sha256"]
         return {"execution": "RAN", "source": source, "requested": settings, "observed": observed,
                 "probe": probe, "trace": {"file": str(trace_path), "integrity": integrity},
                 "artifact_root": str(directory),
@@ -267,12 +265,12 @@ class ComparisonContract(unittest.TestCase):
             "tree_identity": {"tree_sha": _sha("tree"), "source_fingerprint": _sha("tree sources")},
             "w13": {"available": True, "passed": True, "node_count": 1, "nodes_verified": 1},
         }
-        arms = {route: self.make_arm(route, prepared) for route in ("chunk", "hlod")}
+        arms = {route: self.make_arm(route, prepared) for route in driver.ROUTES}
         # Constructed comparison-owned content contract, NOT native producer
         # telemetry or a captured digest fixture. Real captures remain untouched.
         prepared["content_references"] = {
             route: {"0": _sha(f"{route} decoded node zero"), "1": _sha(f"{route} decoded node one")}
-            for route in ("chunk", "hlod")}
+            for route in driver.ROUTES}
         for route, arm in arms.items():
             arm["content_digests"] = copy.deepcopy(prepared["content_references"][route])
         return {"schema": "godotgs-shared-layers-t0-experiment/1", "run_id": "unit-policy-scenario",
@@ -300,10 +298,10 @@ class ComparisonContract(unittest.TestCase):
             self.assertIn(reason, [item.get("code") for item in report.get("reasons", [])], report.get("reasons"))
         return report
 
-    def test_valid_paired_policy_scenario_is_report_only(self):
+    def test_valid_policy_scenario_is_report_only(self):
         report = self.assert_verdict("VALID")
         self.assertEqual(report["reasons"], [])
-        self.assertEqual({row["arm"] for row in report["checkpoint_evidence"]["checkpoints"]}, {"chunk", "hlod"})
+        self.assertEqual({row["arm"] for row in report["checkpoint_evidence"]["checkpoints"]}, {"hlod"})
         text = driver.render_markdown(report)
         self.assertIn("report-only", text.lower())
         self.assertNotIn("Tier A PASS", text)
@@ -311,7 +309,7 @@ class ComparisonContract(unittest.TestCase):
 
     def test_a_leftover_migration_block_is_neither_required_nor_judged(self):
         """#1461: the pre-D3 arm is retired. An older experiment that still carries it is judged on the
-        chunk and HLOD arms alone: the block can neither fail nor rescue the comparison."""
+        HLOD arm alone: the block can neither fail nor rescue the report."""
         for drops in (0, 5):
             with self.scenario(drops=drops):
                 self.arm("hlod")["observed"]["failures"]["drop_events"] = drops
@@ -321,7 +319,7 @@ class ComparisonContract(unittest.TestCase):
                     "base": {"execution": "NOT_RUN"}, "candidate": {"execution": "RAN", "exit_code": 1}}}
                 self.assertEqual(driver.compare(self.experiment), before)
 
-    def test_every_planned_checkpoint_is_required_in_both_passes_of_both_arms(self):
+    def test_every_planned_checkpoint_is_required_in_both_passes(self):
         self.assertEqual(self.assert_verdict("VALID")["reasons"], [])
 
         def rows(arm, index):
@@ -338,7 +336,7 @@ class ComparisonContract(unittest.TestCase):
             "draw count missing": lambda a: rows(a, 1)[2].pop("drawn_splats"),
             "pass index missing": lambda a: a["probe"]["passes"][1].pop("pass_index"),
         }
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             for name, mutate in mutations.items():
                 with self.scenario(route=route, mutation=name):
                     mutate(self.arm(route))
@@ -353,7 +351,7 @@ class ComparisonContract(unittest.TestCase):
         }.items():
             with self.scenario(mutation=name):
                 # The same plan everywhere, so that no settings mismatch can be the reason.
-                for route in ("chunk", "hlod"):
+                for route in driver.ROUTES:
                     mutate(self.arm(route)["requested"])
                     self.arm(route)["observed"]["settings"] = copy.deepcopy(self.arm(route)["requested"])
                 report = self.assert_verdict("UNUSABLE", "checkpoint_coverage")
@@ -401,20 +399,17 @@ class ComparisonContract(unittest.TestCase):
         and settings validators build the comparison-owned observation records;
         C++ doctests separately exercise the native exports and their wiring.
         """
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             arm = self.arm(route)
             queues = {}
             for owner in ("retained", "ready"):
-                queues[owner] = {"owner": ("hlod_shared_reservation_ledger" if route == "hlod" else
-                                          "payload_read_service" if owner == "retained" else "chunk_upload_window"),
+                queues[owner] = {"owner": "hlod_shared_reservation_ledger",
                                  "bytes": 0, "peak_bytes": 1024, "byte_bound": 8192,
                                  "jobs": 0, "peak_jobs": 1, "job_bound": 16}
-                absent = "job_bound" if route == "hlod" or owner == "retained" else "byte_bound"
-                queues[owner][absent] = None
-                queues[owner][absent + "_reason"] = "no independent limit at this native owner"
-                if route == "hlod":
-                    queues[owner].update(byte_bound=driver.HLOD_CONFIG["configured_read_byte_cap"],
-                        peak_byte_bound=driver.HLOD_CONFIG["configured_read_byte_cap"], bound_violations=0)
+                queues[owner]["job_bound"] = None
+                queues[owner]["job_bound_reason"] = "no independent limit at this native owner"
+                queues[owner].update(byte_bound=driver.HLOD_CONFIG["configured_read_byte_cap"],
+                    peak_byte_bound=driver.HLOD_CONFIG["configured_read_byte_cap"], bound_violations=0)
             validated = ps.queue_observations_summary(queues, route=route)
             self.assertEqual(validated["status"], ps.OK)
             arm["observed"]["queues"] = {key: validated[key] for key in ("retained", "ready")}
@@ -422,30 +417,22 @@ class ComparisonContract(unittest.TestCase):
             raw.update(queue_observations=queues, stale_generation_publications=0,
                        digest_verification_failures=0, reads_refused_busy=0, admission_waits=0)
             saturation = {"reads_refused_busy": 0, "admission_waits": 0, "upload_hold_frames": 0}
-            if route == "hlod":
-                raw["upload_hold_frames"] = 0
-                raw.update(driver.HLOD_CONFIG)
-                base = driver.HLOD_CONFIG["configured_read_byte_cap"]
-                raw.update(normal_retained_concurrency=1, normal_retained_job_charge=base // 2,
-                           normal_retained_output_charge=base // 2, normal_retained_byte_bound=base,
-                           oversized_reservation_bytes=0, live_reservations=0)
-            else:
-                saturation["upload_hold_frames"] = {"measured": False, "applicable": False,
-                    "scope": "chunk", "reason": "no HLOD upload hold on this route"}
-                for key in driver.HLOD_ONLY_FAILURES:
-                    arm["observed"]["failures"][key] = {"measured": False, "applicable": False,
-                        "scope": "chunk", "reason": "no HLOD residency owner on this route"}
+            raw["upload_hold_frames"] = 0
+            raw.update(driver.HLOD_CONFIG)
+            base = driver.HLOD_CONFIG["configured_read_byte_cap"]
+            raw.update(normal_retained_concurrency=1, normal_retained_job_charge=base // 2,
+                       normal_retained_output_charge=base // 2, normal_retained_byte_bound=base,
+                       oversized_reservation_bytes=0, live_reservations=0)
             arm["observed"]["saturation"] = saturation
             arm["native"] = {"payload_telemetry": raw}
             arm["requested"]["camera"] = copy.deepcopy(rp.CAMERA)
             arm["observed"]["settings"]["camera"] = copy.deepcopy(rp.CAMERA)
-            if route == "hlod":
-                settings = arm["observed"]["settings"]
-                trace = ps.read_trace(Path(arm["trace"]["file"]))
-                arm["native"]["shared_layers_settings_samples"] = [
-                    {"row": index, **{key: copy.deepcopy(settings[key]) for key in (
-                        "project_settings_readback", "node_readback", "camera", "resolution",
-                        "sh_bands", "visible_splats", "drawn_splats")}} for index in range(len(trace.rows))]
+            settings = arm["observed"]["settings"]
+            trace = ps.read_trace(Path(arm["trace"]["file"]))
+            arm["native"]["shared_layers_settings_samples"] = [
+                {"row": index, **{key: copy.deepcopy(settings[key]) for key in (
+                    "project_settings_readback", "node_readback", "camera", "resolution",
+                    "sh_bands", "visible_splats", "drawn_splats")}} for index in range(len(trace.rows))]
 
     def test_native_scoped_limits_and_hlod_row_settings_have_a_valid_path(self):
         self.use_scoped_observation_policy()
@@ -470,46 +457,28 @@ class ComparisonContract(unittest.TestCase):
         report = self.assert_verdict("VALID")
         self.assertEqual(report["metrics"]["hlod"]["io"]["admission_waits"]["value"], 1)
 
-    def test_admission_waits_are_reported_as_not_comparable_across_routes(self):
-        # #1466: hlod counts ledger refusals, chunk only what passes its callers' pre-gates.
+    def test_admission_waits_are_reported_with_their_scope(self):
+        # #1466: a count of ledger refusals, never a failure by itself.
         self.use_scoped_observation_policy()
         self.arm()["native"]["payload_telemetry"]["admission_waits"] = 2860
         self.arm()["observed"]["saturation"]["admission_waits"] = 2860
         report = self.assert_verdict("VALID")
         self.assertEqual(report["reasons"], [])
-        rows = {route: report["metrics"][route]["io"]["admission_waits"] for route in ("chunk", "hlod")}
-        self.assertEqual((rows["chunk"]["value"], rows["hlod"]["value"]), (0, 2860))
-        for route, row in rows.items():
-            self.assertIs(row["measured"], True)
-            self.assertIs(row["comparable_across_routes"], False)
-            self.assertEqual(row["scope"], driver.ADMISSION_WAIT_SCOPES[route])
-        self.assertNotEqual(rows["chunk"]["scope"], rows["hlod"]["scope"])
-        comparability = report["route_comparability"]["admission_waits"]
-        self.assertEqual(comparability["status"], "not_comparable")
-        self.assertIn("pre-gates", comparability["reason"])
-        text = driver.render_markdown(report)
-        self.assertIn("## Admission waits across routes (#1466)", text)
-        self.assertIn("`io / admission_waits` is not comparable between chunk and hlod:", text)
-        line = next(l for l in text.splitlines() if l.startswith("| io / admission_waits |"))
-        self.assertIn("| 0 (upload-pipeline refusals at the pack in-flight cap only", line)
+        row = report["metrics"]["hlod"]["io"]["admission_waits"]
+        self.assertEqual((row["measured"], row["value"], row["scope"]), (True, 2860, driver.ADMISSION_WAIT_SCOPES["hlod"]))
+        line = next(l for l in driver.render_markdown(report).splitlines() if l.startswith("| io / admission_waits |"))
         self.assertIn("| 2860 (node-streamer ledger refusals", line)
-        self.assertEqual(line.count("not comparable with"), 2)
-        # The other back-pressure row keeps one meaning on both routes and is not annotated.
-        self.assertNotIn("comparable_across_routes", report["metrics"]["hlod"]["io"]["reads_refused_busy"])
 
     def test_an_unmeasured_admission_wait_stays_not_measured_and_unusable(self):
         self.use_scoped_observation_policy()
-        self.arm("chunk")["native"]["payload_telemetry"].pop("admission_waits")
-        self.arm("chunk")["observed"]["saturation"].pop("admission_waits")
+        self.arm("hlod")["native"]["payload_telemetry"].pop("admission_waits")
+        self.arm("hlod")["observed"]["saturation"].pop("admission_waits")
         report = self.assert_verdict("UNUSABLE", "missing_metric")
-        row = report["metrics"]["chunk"]["io"]["admission_waits"]
+        row = report["metrics"]["hlod"]["io"]["admission_waits"]
         self.assertIs(row["measured"], False)
         self.assertIsNone(row["value"])
-        self.assertNotIn("comparable_across_routes", row)
         line = next(l for l in driver.render_markdown(report).splitlines() if l.startswith("| io / admission_waits |"))
         self.assertIn("| not measured: ", line)
-        # The cross-route statement does not depend on either value.
-        self.assertEqual(report["route_comparability"]["admission_waits"]["status"], "not_comparable")
 
     def test_host_rss_peak_location_and_timeline_are_reported_without_a_verdict(self):
         # #1466. Sampler rows and the placement go through the producer-side helpers; the values are constructed.
@@ -525,22 +494,27 @@ class ComparisonContract(unittest.TestCase):
         optional["os_rss_peak_location"] = ps.rss_peak_location(rss, result, trace)
         report = self.assert_verdict("VALID")
         self.assertEqual(report["reasons"], [])
-        hlod, chunk = report["host_rss"]["hlod"], report["host_rss"]["chunk"]
+        hlod = report["host_rss"]["hlod"]
         self.assertEqual(hlod["peak_bytes"]["value"], 4 * gib)
         self.assertEqual(hlod["peak_location"]["value"]["rows"]["first"]["row"], 0)
         self.assertEqual(hlod["timeline"]["points"], [[0.2, gib], [0.4, 2 * gib], [0.6, 2 * gib]])
-        # The chunk arm of this scenario exported none of the three: not measured, each with a reason.
-        for key in ("peak_bytes", "peak_location", "timeline"):
-            self.assertIs(chunk[key]["measured"], False, key)
-            self.assertIsNone(chunk[key]["value"], key)
-            self.assertTrue(chunk[key]["reason"], key)
         text = driver.render_markdown(report)
         section = text[text.index("## Host RSS: peak, where it sits, timeline (#1466)"):text.index("## Frame time")]
         self.assertIn(f"- hlod: peak 4.00 GiB ({4 * gib} B).", section)
         self.assertIn("  - peak reached [0.2, 0.4] s after process start ([0.1, 0.3] s after apply_world;", section)
         self.assertIn("within_trace, trace rows 0..1 (phase 0, pass 0, segment 1, moving); source os_high_water_mark.", section)
         self.assertIn("0.2 s 1.00 GiB, 0.4 s 2.00 GiB, 0.6 s 2.00 GiB.", section)
-        self.assertIn("- chunk: peak not measured: not sampled in this unit-test replay.", section)
+        # Without the exports: not measured, each with a reason.
+        optional["os_peak_rss_bytes"] = ps.missing("not sampled in this unit-test replay")
+        for key in ("os_rss_timeline", "os_rss_peak_location"):
+            optional.pop(key)
+        absent = driver.compare(self.experiment)
+        for key in ("peak_bytes", "peak_location", "timeline"):
+            row = absent["host_rss"]["hlod"][key]
+            self.assertEqual((row["measured"], row["value"]), (False, None), key)
+            self.assertTrue(row["reason"], key)
+        section = driver.render_markdown(absent)
+        self.assertIn("- hlod: peak not measured: not sampled in this unit-test replay.", section)
         self.assertIn("  - peak location not measured: the arm exported no RSS peak location.", section)
         self.assertIn("  - timeline not measured: the arm exported no RSS timeline.", section)
         # A report written before the block existed renders as not measured, never as zeros.
@@ -686,7 +660,7 @@ class ComparisonContract(unittest.TestCase):
 
     def progress_policy(self):
         """Constructed progress policy over the real producer's existing deadline."""
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             for settings in (self.arm(route)["requested"], self.arm(route)["observed"]["settings"]):
                 settings["timing_windows"]["settle"] = copy.deepcopy(rp.SETTLE)
         deadline = rp.SETTLE["stop_deadline_s"]
@@ -747,8 +721,8 @@ class ComparisonContract(unittest.TestCase):
 
     def test_required_metric_table_has_every_route_and_area(self):
         report = driver.compare(self.experiment)
-        self.assertEqual(set(report.get("metrics", {})), {"chunk", "hlod"})
-        for route in ("chunk", "hlod"):
+        self.assertEqual(set(report.get("metrics", {})), {"hlod"})
+        for route in driver.ROUTES:
             for area, keys in METRICS.items():
                 for key in keys:
                     with self.subTest(route=route, area=area, metric=key):
@@ -761,7 +735,7 @@ class ComparisonContract(unittest.TestCase):
     def test_metric_values_come_from_real_route_producer_and_time_weighted_helper(self):
         report = driver.compare(self.experiment)
         self.assertIn("hlod", report.get("metrics", {}))
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             native = self.arm(route)["probe"]
             metrics = report["metrics"][route]
             self.assertEqual(metrics["io"]["stored_bytes"]["value"], native["payload_telemetry"]["stored_bytes_read"])
@@ -785,14 +759,13 @@ class ComparisonContract(unittest.TestCase):
             if scope:
                 self.assertEqual(record.get("scope"), payload[scope])
         text = driver.render_markdown(report)
-        self.assertIn("| decode_pack / record_verify_ns | not measured: ", text)
         self.assertIn("12345 (" + payload["record_verify_scope"] + ")", text)
         self.assertIn("67890 (" + payload["node_load_scope"] + ")", text)
-        self.assertIn("| decode_pack / nodes_loaded | not measured: nodes_loaded not exported by this route or probe | 2 |", text)
+        self.assertIn("| decode_pack / nodes_loaded | 2 |", text)
 
     def test_absent_runtime_node_work_is_not_measured_in_json_and_markdown(self):
         report = driver.compare(self.experiment)
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             for key in ("record_verify_ns", "node_load_ns", "nodes_loaded"):
                 record = report["metrics"][route]["decode_pack"].get(key, {})
                 self.assertIs(record.get("measured"), False, record)
@@ -801,10 +774,10 @@ class ComparisonContract(unittest.TestCase):
         lines = driver.render_markdown(report).splitlines()
         for key in ("record_verify_ns", "node_load_ns", "nodes_loaded"):
             row = next((line for line in lines if line.startswith(f"| decode_pack / {key} |")), "")
-            self.assertEqual(row.count("not measured: "), 2, row)
+            self.assertEqual(row.count("not measured: "), 1, row)
 
     def test_missing_arm_is_not_run_and_never_valid(self):
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             with self.scenario(route=route):
                 self.experiment["arms"].pop(route)
                 self.assert_verdict("NOT_RUN", "missing_arm")
@@ -815,14 +788,14 @@ class ComparisonContract(unittest.TestCase):
 
     def test_source_provenance_mismatches_are_unusable(self):
         for key in ("input_file_sha256", "generator_identity", "codec", "tree_file_sha256", "tree_identity", "loaded_file_sha256"):
-            for route in ("chunk", "hlod"):
+            for route in driver.ROUTES:
                 with self.scenario(route=route, key=key):
                     source = self.arm(route)["source"]
                     source[key] = "different"
                     self.assert_verdict("UNUSABLE", "provenance_mismatch")
 
     def test_matching_wrong_provenance_is_checked_against_the_prepared_input(self):
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             self.arm(route)["source"]["input_file_sha256"] = _sha("same wrong input in both arms")
         self.assert_verdict("UNUSABLE", "provenance_mismatch")
 
@@ -858,7 +831,7 @@ class ComparisonContract(unittest.TestCase):
                     self.assert_verdict("UNUSABLE", "settings_mismatch")
 
     def test_matching_readbacks_cannot_override_the_frozen_request(self):
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             self.arm(route)["observed"]["settings"]["drawn_splats"] = 1_000_000
         self.assert_verdict("UNUSABLE", "settings_mismatch")
 
@@ -868,7 +841,7 @@ class ComparisonContract(unittest.TestCase):
         self.assert_verdict("UNUSABLE", "settings_mismatch")
 
     def test_requested_route_does_not_override_actual_route(self):
-        for route, wrong in (("chunk", "hlod"), ("hlod", "chunk")):
+        for route, wrong in (("hlod", "chunk"),):
             with self.scenario(route=route):
                 self.arm(route)["probe"]["payload_telemetry"]["route"] = wrong
                 self.assert_verdict("UNUSABLE", "wrong_route")
@@ -905,14 +878,14 @@ class ComparisonContract(unittest.TestCase):
         self.assert_verdict("UNUSABLE", "invalid_trace")
 
     def test_missing_telemetry_is_unusable(self):
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             with self.scenario(route=route):
                 self.arm(route)["probe"].pop("payload_telemetry")
                 self.assert_verdict("UNUSABLE", "missing_telemetry")
 
     def test_required_metric_removal_cannot_trust_cached_ok_status(self):
-        for route, keys in (("chunk", ("read_requests", "decode_nsec", "captures_on_worker_threads")),
-                            ("hlod", ("stored_bytes_read", "pack_nsec", "ready_bytes_peak", "upload_slices"))):
+        for route, keys in (("hlod", ("read_requests", "decode_nsec", "captures_on_worker_threads", "stored_bytes_read",
+                                      "pack_nsec", "ready_bytes_peak", "upload_slices")),):
             for key in keys:
                 with self.scenario(route=route, key=key):
                     block = self.arm(route)["probe"]["payload_telemetry"]
@@ -921,7 +894,7 @@ class ComparisonContract(unittest.TestCase):
                     self.assert_verdict("UNUSABLE", "missing_metric")
 
     def test_stale_epoch_and_source_generation_are_unusable(self):
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             for key in ("collection_epoch", "source_generation"):
                 with self.scenario(route=route, key=key):
                     block = self.arm(route)["probe"]["payload_telemetry"]
@@ -933,7 +906,7 @@ class ComparisonContract(unittest.TestCase):
         self.assert_verdict("UNUSABLE", "stale_generation")
 
     def test_nonzero_read_decode_and_capture_failures_are_unusable(self):
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             for key in ("read_failures", "page_failures", "captures_failed"):
                 with self.scenario(route=route, key=key):
                     block = self.arm(route)["probe"]["payload_telemetry"]
@@ -941,7 +914,7 @@ class ComparisonContract(unittest.TestCase):
                     self.assert_verdict("UNUSABLE", "payload_failure")
 
     def test_nonzero_publication_nonresident_overflow_and_drop_counters_are_unusable(self):
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             for key in tuple(self.arm(route)["observed"]["failures"]):
                 with self.scenario(route=route, key=key):
                     failures = self.arm(route)["observed"]["failures"]
@@ -1050,7 +1023,7 @@ class ComparisonContract(unittest.TestCase):
     def test_unmeasured_values_and_zero_vram_are_never_measured_zero(self):
         report = driver.compare(self.experiment)
         self.assertIn("hlod", report.get("metrics", {}))
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             for area, key in (("performance", "device_ledger_vram_bytes"), ("performance", "external_vram_bytes"),
                               ("cpu_memory", "os_peak_rss_bytes"), ("decode_pack", "digest_ns")):
                 rec = report["metrics"][route][area][key]
@@ -1063,7 +1036,7 @@ class ComparisonContract(unittest.TestCase):
         # purporting to come from an existing producer).
         report = {"verdict": "VALID", "report_only": True, "reasons": [], "metrics": {
             route: {area: {key: {"measured": False, "reason": "measurement unavailable"} for key in keys}
-                    for area, keys in METRICS.items()} for route in ("chunk", "hlod")}}
+                    for area, keys in METRICS.items()} for route in driver.ROUTES}}
         text = driver.render_markdown(report)
         self.assertIn("not measured", text.lower())
         self.assertIn("measurement unavailable", text)
@@ -1126,7 +1099,7 @@ class ComparisonContract(unittest.TestCase):
     def test_runtime_content_contract_requires_independent_per_node_match(self):
         # Synthetic contract coverage complements the complete captured-map
         # regression below; these values are not claimed as producer output.
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             with self.scenario(route=route):
                 digests = self.arm(route)["content_digests"]
                 digests["0"], digests["1"] = digests["1"], digests["0"]
@@ -1136,7 +1109,7 @@ class ComparisonContract(unittest.TestCase):
         """Only digest observations are real here; other preconditions stay synthetic."""
         capture = self.content_capture
         self.experiment["prepared"].update(copy.deepcopy(capture["prepared"]))
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             arm = self.arm(route)
             arm["content_digests"] = copy.deepcopy(capture["arms"][route]["content_digests"])
             # Keep the existing synthetic-envelope telemetry preconditions, and
@@ -1150,13 +1123,13 @@ class ComparisonContract(unittest.TestCase):
     def test_captured_runtime_content_digests_match_preparation(self):
         self.use_captured_content_digests()
         report = self.assert_verdict("VALID")
-        for route, count in (("chunk", 1284), ("hlod", 614)):
+        for route, count in (("hlod", 614),):
             identity = report["content_identity"][route]
             self.assertEqual(identity["status"], "MATCHED")
             self.assertEqual(identity["nodes_checked"], count)
             self.assertEqual(identity["reference_nodes"], count)
 
-        for route, swap in (("hlod", True), ("chunk", False)):
+        for route, swap in (("hlod", True), ("hlod", False)):
             with self.scenario(route=route, swap=swap):
                 digests = self.arm(route)["content_digests"]
                 first = next(iter(digests))
@@ -1176,7 +1149,7 @@ class ComparisonContract(unittest.TestCase):
                 self.assertEqual(bad["content_identity"][route]["mismatched_nodes"], sorted(replacement))
 
     def test_content_evidence_absence_or_malformed_cannot_pass(self):
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             for value in (None, {}, [], {"0": "not a digest"}, {"unknown": _sha("bytes")}):
                 with self.scenario(route=route, value=value):
                     self.arm(route)["content_digests"] = value
@@ -1209,9 +1182,7 @@ class ComparisonContract(unittest.TestCase):
                        "hlod_cut_budget_bound": True, "hlod_cut_first_cap_refused_node": 7,
                        "hlod_cut_residency_missed": [2], "hlod_cut_residency_missed_demanded": [False]}
         self.paired_checkpoint_1454("hlod").update(diagnostics, hlod_drawn_node_ids=[1, 2])
-        row = self.paired_checkpoint_1454("chunk")
-        for key in (*diagnostics, "hlod_drawn_node_ids"):
-            row[key] = None
+        row = self.paired_checkpoint_1454("hlod")
         after = driver.compare(self.experiment)
         for key in ("verdict", "exit_code", "reasons"):
             self.assertEqual(after[key], before[key], key)
@@ -1219,9 +1190,7 @@ class ComparisonContract(unittest.TestCase):
                     if record["pass_index"] == 0 and record["checkpoint"] == row["checkpoint"]}
         for key, value in diagnostics.items():
             self.assertEqual(receipts["hlod"][key], value)
-            self.assertIsNone(receipts["chunk"][key])
         self.assertEqual(receipts["hlod"]["hlod_drawn_node_ids"], [1, 2])
-        self.assertIsNone(receipts["chunk"]["hlod_drawn_node_ids"])
 
     def paired_checkpoint_1454(self, route):
         return self.arm(route)["probe"]["passes"][0]["checkpoints"][2]
@@ -1244,7 +1213,7 @@ class ComparisonContract(unittest.TestCase):
             "evidence_verdict": "VALID",
         }
         for route, arm in self.experiment["arms"].items():
-            state = {"enabled": False, "applicable": route == "chunk"}
+            state = {"enabled": False, "applicable": False}
             arm["observed"]["static_sort_cache"] = copy.deepcopy(state)
             for measured_pass in arm["probe"]["passes"]:
                 for row in measured_pass["checkpoints"]:
@@ -1268,7 +1237,7 @@ class ComparisonContract(unittest.TestCase):
                     ("rendered_splat_count_source_frame", 6974),
                     ("rendered_splat_count_source_frame", -1),
                     ("pose_first_frame", -1), ("rendered_splat_count_source_frame", "6971")]
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             for key, value in changes:
                 with self.scenario(route=route, key=key, value=value):
                     self.checkpoint_policy_1454()
@@ -1279,8 +1248,8 @@ class ComparisonContract(unittest.TestCase):
                         row[key] = value
                     self.assert_verdict("UNUSABLE", "checkpoint_unsettled")
 
-    def test_1454_paired_chunk_and_hlod_checkpoints_require_admissibility(self):
-        for route in ("chunk", "hlod"):
+    def test_1454_checkpoints_require_admissibility(self):
+        for route in driver.ROUTES:
             for mutation in ("unsettled", "missing_settle", "missing_settled", "missing_source",
                              "missing_pose_first", "missing_render_frame", "stale_source", "future_source"):
                 with self.scenario(route=route, mutation=mutation):
@@ -1311,7 +1280,7 @@ class ComparisonContract(unittest.TestCase):
         self.assertEqual(evidence.get("verdict"), "VALID", evidence)
         rows = evidence.get("checkpoints", [])
         self.assertEqual({row.get("arm") for row in rows},
-                         {"chunk", "hlod"})
+                         {"hlod"})
         for row in rows:
             self.assertEqual(row.get("evidence_verdict"), "VALID", row)
             for key in ("checkpoint", "pass_index", "settle", "rendered_splat_count_source_frame",
@@ -1326,19 +1295,15 @@ class ComparisonContract(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, text)
 
-    def test_1454_static_cache_policy_is_checked_for_each_paired_route(self):
-        for route in ("chunk", "hlod"):
-            for enabled in (True, False, None):
-                with self.scenario(route=route, enabled=enabled):
-                    self.checkpoint_policy_1454()
-                    state = {"enabled": enabled, "applicable": route == "chunk"}
-                    self.arm(route)["observed"]["static_sort_cache"] = state
-                    for row in self.arm(route)["probe"]["passes"][0]["checkpoints"]:
-                        row["static_sort_cache"] = copy.deepcopy(state)
-                    verdict = "UNUSABLE" if route == "chunk" and enabled is not False else "VALID"
-                    reason = ("static_sort_cache_unsupported" if enabled is True else "static_sort_cache_state_unavailable")
-                    report = self.assert_verdict(verdict, reason if verdict == "UNUSABLE" else None)
-                    self.assertEqual(report.get("checkpoint_evidence", {}).get("verdict"), verdict)
+    def test_1454_the_static_sort_cache_state_does_not_judge_the_hlod_arm(self):
+        for enabled in (True, False, None):
+            with self.scenario(enabled=enabled):
+                self.checkpoint_policy_1454()
+                state = {"enabled": enabled, "applicable": False}
+                self.arm()["observed"]["static_sort_cache"] = state
+                for row in self.arm()["probe"]["passes"][0]["checkpoints"]:
+                    row["static_sort_cache"] = copy.deepcopy(state)
+                self.assertEqual(self.assert_verdict("VALID").get("checkpoint_evidence", {}).get("verdict"), "VALID")
 
     def test_1454_cli_unsettled_checkpoint_exits_two_and_keeps_diagnostics(self):
         self.checkpoint_policy_1454()
@@ -1412,7 +1377,7 @@ class ComparisonContract(unittest.TestCase):
                                                 "--control", control]), 0)
                 self.assertNotEqual(driver.main(["--require-report", str(path), "--run-id", self.experiment["run_id"],
                                                 "--control", "saturate" if control == "corrupt" else "corrupt"]), 0)
-                self.arm("chunk")["content_digests"] = {}
+                self.arm("hlod")["content_digests"] = {}
                 self.assert_verdict("UNUSABLE", "content_unproven")
 
     def test_control_crash_missing_trace_and_unobserved_cannot_succeed(self):
@@ -1448,13 +1413,14 @@ class ComparisonContract(unittest.TestCase):
         for control in ("corrupt", "saturate"):
             with self.scenario(control=control):
                 self.set_detected_control(control)
-                self.arm("chunk")["observed"]["failures"]["drop_events"] = 1
+                self.arm("hlod")["observed"]["failures"]["drop_events"] = 1
                 report = self.assert_verdict("UNUSABLE", "correctness_failure")
                 self.assertEqual(report["control_verdict"], "DETECTED")
 
-    def test_real_overlap_record_loss_keeps_each_route_unusable(self):
+    def test_real_overlap_record_loss_keeps_the_arm_unusable(self):
         capture = _captured("d3_6/run43602195987_drops.json")
-        for route, data in capture["arms"].items():
+        for route in driver.ROUTES:
+            data = capture["arms"][route]
             with self.scenario(route=route):
                 self.arm(route)["observed"]["failures"]["drop_events"] = data["whole_run"]["drop_events"]
                 report = self.assert_verdict("UNUSABLE", "correctness_failure")
@@ -1539,7 +1505,7 @@ class ComparisonContract(unittest.TestCase):
 
     def use_frame_breakdown(self, hitch=False):
         block = self.frame_breakdown_block(hitch)
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             for record in self.arm(route)["probe"]["passes"]:
                 record["moving_frame_breakdown"] = copy.deepcopy(block)
                 record["measured_frame_breakdown"] = copy.deepcopy(block)
@@ -1548,7 +1514,7 @@ class ComparisonContract(unittest.TestCase):
     def test_frame_time_reports_wall_clock_and_game_relevant_side_by_side(self):
         block = self.use_frame_breakdown()
         report = self.assert_verdict("VALID")
-        self.assertEqual(set(report["frame_time"]), {"chunk", "hlod"})
+        self.assertEqual(set(report["frame_time"]), {"hlod"})
         for arm, passes in report["frame_time"].items():
             self.assertEqual(len(passes), 2, arm)
             for index, record in enumerate(passes):
@@ -1558,7 +1524,7 @@ class ComparisonContract(unittest.TestCase):
                                  self.arm(arm)["probe"]["passes"][index]["moving_frame_interval"])
         self.assertIn("game-relevant", report["measurement_scopes"]["frame_time"])
         text = driver.render_markdown(report)
-        for arm in ("chunk", "hlod"):
+        for arm in driver.ROUTES:
             # frames | wall p50/p95/p99 | game p50/p95/p99 | harness | shares | GPU | slow frames.
             # Time-weighted: the one capture frame holds over half the wall time, so it is the
             # wall-clock median too, while the engine needed 3.6 ms for every frame.
@@ -1567,7 +1533,7 @@ class ComparisonContract(unittest.TestCase):
                                    r"2\.1 / 5\.4 / 0\.2 / 91\.7 / 0\.6 \| not measured / not measured \| 1 / 1 / 0 \(0\) \|")
             self.assertIn(f"{arm} cold: 0 game-relevant frame(s) over 50 ms", text)
         # The existing wall-clock line stays, now saying what it contains.
-        self.assertRegex(text, r"chunk cold: moving frame p95/p99 ms = \S+ / \S+ \(wall clock, probe work included")
+        self.assertRegex(text, r"hlod cold: moving frame p95/p99 ms = \S+ / \S+ \(wall clock, probe work included")
 
     def test_a_game_relevant_hitch_is_named_with_its_row_and_changes_no_verdict(self):
         self.use_frame_breakdown(hitch=True)
@@ -1584,17 +1550,17 @@ class ComparisonContract(unittest.TestCase):
         # The captured trace has no breakdown columns (a driver older than #1445).
         report = self.assert_verdict("VALID")
         self.assertEqual(report["reasons"], [])
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             record = report["frame_time"][route][0]
             self.assertEqual(record["moving_frame_breakdown"]["status"], ps.MISSING)
             self.assertNotIn("game_frame", record["moving_frame_breakdown"])
             self.assertEqual(record["moving_frame_interval"]["p95_time_weighted"]["status"], ps.OK)
         text = driver.render_markdown(report)
         table = text[text.index("## Frame time: wall clock and game-relevant"):]
-        self.assertIn("| chunk, cold, moving | not measured: the trace has no frame breakdown columns", table)
+        self.assertIn("| hlod, cold, moving | not measured: the trace has no frame breakdown columns", table)
         self.assertIn("(driver older than #1445)", table)
         # Wall clock is still reported for the moving rows; nothing unmeasured reads as a number.
-        wall = report["frame_time"]["chunk"][0]["moving_frame_interval"]
+        wall = report["frame_time"]["hlod"][0]["moving_frame_interval"]
         self.assertIn(f"| not measured / {wall['p95_time_weighted']['value']:.2f} / "
                       f"{wall['p99_time_weighted']['value']:.2f} |", table)
         self.assertNotRegex(table, r"\|\s*0(?:\.0+)?\s*\|")
@@ -1604,8 +1570,7 @@ class ComparisonContract(unittest.TestCase):
 
     def use_overlap_drop_blocks(self, settle_drops=0, settled_drops=0):
         """Constructed #1457/#1461 inputs (the reporting is the point), built by the producer-side
-        helpers: the hlod arm with one raster-cap dropping frame, the chunk arm with checkpoint
-        drops in the named window. NOT captured: the captured BV-07 trace predates this telemetry."""
+        helpers: one raster-cap dropping frame, and checkpoint drops in the named window. NOT captured: the captured BV-07 trace predates this telemetry."""
         def window(drops):
             fields = ["row", "pass_index", "segment", "view", "state", "s_m", *ps.DROP_COUNTERS]
             totals, rows = dict.fromkeys(ps.DROP_COUNTERS, 0), []
@@ -1625,11 +1590,9 @@ class ComparisonContract(unittest.TestCase):
                  "observed_segment": 4, "observed_state": ps.STATE_MOVING, "frame": frame}
         self.arm("hlod")["optional_measurements"]["overlap_drop_frames"] = ps.drop_frame_summary(
             {"count": 1, "events": [event], "events_not_recorded": 0})
-        self.arm("chunk")["optional_measurements"]["overlap_drop_frames"] = ps.drop_frame_summary(
-            {"count": 0, "events": [], "events_not_recorded": 0})
         passes = [{"pass_index": 0, "overlap_drops_checkpoints_settle_window": window(settle_drops),
                    "overlap_drops_checkpoints_settled_pose": window(settled_drops)}]
-        self.arm("chunk")["optional_measurements"]["checkpoint_drop_split"] = ps.checkpoint_drop_split(passes)
+        self.arm("hlod")["optional_measurements"]["checkpoint_drop_split"] = ps.checkpoint_drop_split(passes)
 
     def test_overlap_drop_report_carries_the_tile_maximum_and_changes_no_verdict(self):
         self.use_overlap_drop_blocks()
@@ -1644,11 +1607,14 @@ class ComparisonContract(unittest.TestCase):
                       "250000 | 400000 | -150000 |", table)
         self.assertIn("hlod: 1 sampled dropping frames (0 not described, 0 more in the JSON); raster-cap frames 1, "
                       "their largest per-tile record count 18000.", table)
-        self.assertIn("| chunk | no sampled frame lost records (0 drop frames) |", table)
-        self.assertIn("| chunk, cold | ", table)
+        self.assertIn("| hlod, cold | ", table)
         self.assertIn(" | 0 / 0 | 0 / 0 |", table)
-        # The hlod arm carries no split here: not measured, never a zero.
-        self.assertIn("| hlod | ", table)
+        # No dropping frame is a measured zero; an absent split is not measured, never a zero.
+        optional = self.arm("hlod")["optional_measurements"]
+        optional["overlap_drop_frames"] = ps.drop_frame_summary({"count": 0, "events": [], "events_not_recorded": 0})
+        optional.pop("checkpoint_drop_split")
+        table = driver.render_markdown(driver.compare(self.experiment))
+        self.assertIn("| hlod | no sampled frame lost records (0 drop frames) |", table)
         self.assertRegex(table, r"\| hlod \| [^|]+ \| not measured: [^|]+ \| not measured: [^|]+ \|")
 
     def test_settle_window_and_settled_pose_drops_are_both_failures(self):
@@ -1656,9 +1622,9 @@ class ComparisonContract(unittest.TestCase):
         for settle, settled in ((1, 0), (0, 1)):
             with self.scenario(settle=settle, settled=settled):
                 self.use_overlap_drop_blocks(settle_drops=settle, settled_drops=settled)
-                self.arm("chunk")["observed"]["failures"]["drop_events"] = 1
+                self.arm("hlod")["observed"]["failures"]["drop_events"] = 1
                 report = self.assert_verdict("UNUSABLE", "correctness_failure")
-                split = report["overlap_drop_report"]["chunk"]["checkpoint_drop_split"]["passes"][0]
+                split = report["overlap_drop_report"]["hlod"]["checkpoint_drop_split"]["passes"][0]
                 self.assertEqual((split["settle_window"]["drop_events"], split["settled_pose"]["drop_events"]),
                                  (settle, settled))
                 table = driver.render_markdown(report)
@@ -1667,14 +1633,14 @@ class ComparisonContract(unittest.TestCase):
     def test_overlap_drop_report_without_telemetry_is_not_measured(self):
         # The captured arms predate the telemetry: no drop columns, no drop-frame block.
         report = self.assert_verdict("VALID")
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             entry = report["overlap_drop_report"][route]
             self.assertEqual(entry["drop_frames"]["status"], ps.NOT_MEASURED, entry)
             self.assertEqual(entry["whole_run"]["status"], ps.NOT_MEASURED, entry)
             self.assertNotIn("frames", entry["drop_frames"])
         text = driver.render_markdown(report)
         table = text[text.index("## Overlap drops: where and how large (#1457, #1461)"):]
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             self.assertRegex(table, rf"\| {route} \| not measured: [^|]+(\| not measured: [^|]+){{9}}\|")
         self.assertNotRegex(table, r"\|\s*0(?:\.0+)?\s*\|")
         # A report written before the block existed renders the same way.
@@ -1710,7 +1676,7 @@ class ComparisonContract(unittest.TestCase):
             settings["node_readback"]["max_splat_count"] = 250_000
             settings.update(visible_splats=250_000, drawn_splats=250_000)
         self.use_scoped_observation_policy()
-        for route in ("chunk", "hlod"):
+        for route in driver.ROUTES:
             result = copy.deepcopy(self.result)
             result["final_render_stats"] = {"hlod_stream_pages_capacity": request["requested_atlas_pages"],
                                             "hlod_stream_pages_resident": 1100, "hlod_stream_evicted_total": 41,
@@ -1734,10 +1700,8 @@ class ComparisonContract(unittest.TestCase):
         self.assertEqual(hlod["atlas_pages_capacity"], request["requested_atlas_pages"])
         self.assertTrue(0.20 <= hlod["atlas_fraction_observed"] <= 0.25)
         self.assertTrue(all(item["satisfied"] for item in hlod["requirements"]), hlod["requirements"])
-        self.assertEqual(report["pressure"]["chunk"]["role"], "unconstrained_reference")
         text = driver.render_markdown(report)
         self.assertIn("## Pressure variant (#1471)", text)
-        self.assertIn("unconstrained reference", text)
         self.assertRegex(text, r"\| hlod \| teleport [^|]*\| [^|]*\| \d+ \| [0-9.]+ \|")
 
     def test_unconstrained_report_carries_no_pressure_block_and_requires_none(self):
@@ -1926,8 +1890,8 @@ class ComparisonContract(unittest.TestCase):
             self.experiment["variant"] = "pressure"
             self.assert_verdict("UNUSABLE", "pressure_variant_invalid")
 
-    def test_pressure_drawn_budget_must_be_requested_and_read_back_on_both_routes(self):
-        for route in ("chunk", "hlod"):
+    def test_pressure_drawn_budget_must_be_requested_and_read_back(self):
+        for route in driver.ROUTES:
             for budget in (1_000_000, 4_000_000):
                 with self.scenario(route=route, budget=budget):
                     self.use_pressure_policy()
@@ -1995,7 +1959,7 @@ class ScreenshotCadence(unittest.TestCase):
         class PlanCaptured(Exception):
             pass
 
-        for route, control in (("chunk", "none"), ("hlod", "none"), ("hlod", "saturate")):
+        for route, control in (("hlod", "none"), ("hlod", "saturate")):
             with self.subTest(route=route, control=control), tempfile.TemporaryDirectory() as directory:
                 with mock.patch.object(shared.rp, "path_plan", side_effect=PlanCaptured) as make_plan:
                     with self.assertRaises(PlanCaptured):
@@ -2063,7 +2027,7 @@ class WorkflowContract(unittest.TestCase):
         evaluator = workflow_pins.D25AutoTreeWorkflow()
         self.assertTrue(evaluator.enabled(condition, mode="shared_layers_t0"))
         self.assertFalse(evaluator.enabled(condition, mode="shared_layers_t0", fork=True))
-        for mode in ("flythrough", "auto_tree", "real_scan", "watchdog"):
+        for mode in ("flythrough_hlod", "prime_world_cache", "auto_tree", "real_scan", "watchdog"):
             self.assertFalse(evaluator.enabled(condition, mode=mode), mode)
         self.assertIn("    runs-on: [self-hosted, Linux, X64, gpu, rtx3080]", job)
         text = "\n".join(job)

@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GaussianSplatCollision3D" inherits="StaticBody3D" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Lets bodies walk on a large splat world.
+	</brief_description>
+	<description>
+		A static body for a [GaussianSplatWorld3D]. It loads the baked collision around its [member followers], such as the player and enemies, and drops it behind them. The camera plays no part, so an enemy out of sight keeps its floor.
+		Bake the collision once with [method GaussianSplatCollisionBaker.bake_world], add this node as a child of the [GaussianSplatWorld3D], set [member collision_world] and list the followers. Layers, physics material and signals work as in every [StaticBody3D].
+		[b]Loading takes time.[/b] Tiles are read in the background and join the body bit by bit, so that no frame takes long. Before you place a body somewhere new, wait for [method prepare_region]:
+		[codeblock]
+		extends CharacterBody3D
+
+		@export var ground: GaussianSplatCollision3D
+
+		func spawn_at(point: Vector3) -&gt; void:
+		    set_physics_process(false)
+		    var region := AABB(point, Vector3.ZERO).grow(4.0)
+		    var error := ground.prepare_region(region)
+		    while error == ERR_BUSY:
+		        await get_tree().physics_frame
+		        error = ground.prepare_region(region)
+		    global_position = point
+		    ground.add_follower(self)
+		    set_physics_process(error == OK)
+		[/codeblock]
+		[b]Failures are never silent.[/b] If a file is missing, or the collision was baked from another version of the world, the node prints an error and emits [signal load_failed]. A follower without a floor is reported by [signal follower_unsupported], so the game can stop it before it falls.
+		[b]Transform:[/b] Leave the node's own transform at zero, so that it stands where the splats are. The [GaussianSplatWorld3D] may be moved, turned and scaled uniformly. After [method GaussianSplatWorld3D.bake_transform], reset the transform of this node and bake the collision of the new world.
+		[b]The collision shows the world as it was baked.[/b] Wind, effectors, animation, region overrides and changes made while the game runs move or hide splats, not the collision. To bring an edit into the collision, save the changed world first, then bake the collision of that file. If the world is baked again while this node uses it, the node loads the new tiles; until then followers have no ground.
+		[b]Note:[/b] Nothing is loaded in the editor.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_follower">
+			<return type="void" />
+			<param index="0" name="node" type="Node3D" />
+			<description>
+				Also loads the tiles around [param node], for example a body that was spawned by a script. Freed nodes leave the list by themselves.
+			</description>
+		</method>
+		<method name="get_loaded_tile_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of tiles that bodies can touch right now.
+			</description>
+		</method>
+		<method name="is_follower_supported" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="node" type="Node3D" />
+			<description>
+				Returns [code]true[/code] if all tiles within a meter of [param node] were loaded in the last physics tick. Places where the world has no surface count as loaded. Returns [code]false[/code] for a node that is not a follower.
+			</description>
+		</method>
+		<method name="prepare_region">
+			<return type="int" enum="Error" />
+			<param index="0" name="region" type="AABB" />
+			<description>
+				Loads the tiles in [param region] (in global coordinates), for example around a spawn point. Call the method once per physics tick until it no longer returns [constant ERR_BUSY]:
+				- [constant OK]: everything is loaded.
+				- [constant ERR_BUSY]: still loading.
+				- [constant ERR_FILE_CANT_READ]: a tile is missing or damaged. The node tries again every five seconds.
+				- [constant ERR_INVALID_DATA]: the collision was not baked from this world, or the node is stretched or moved against its world. A world in the old format has no collision either.
+				- [constant ERR_UNCONFIGURED]: [member collision_world] or the splat world is not set, or [member collision_world] is a copy without a file.
+				- [constant ERR_FILE_CORRUPT]: [member collision_world] lists no tiles, is damaged, or comes from another version of the module.
+				The region stays loaded until the next call names another one.
+				[b]Note:[/b] Tiles are loaded in physics ticks. While the game is paused this node stands still, and the method keeps returning [constant ERR_BUSY]. To load during a pause, set [member Node.process_mode] to [constant Node.PROCESS_MODE_ALWAYS].
+			</description>
+		</method>
+		<method name="remove_follower">
+			<return type="void" />
+			<param index="0" name="node" type="Node3D" />
+			<description>
+				Undoes [method add_follower]. Nodes listed in [member followers] stay.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="collision_world" type="GaussianSplatCollisionWorld" setter="set_collision_world" getter="get_collision_world">
+			The baked collision: the [code]collision.res[/code] in the folder that [method GaussianSplatCollisionBaker.bake_world] wrote.
+		</member>
+		<member name="followers" type="NodePath[]" setter="set_followers" getter="get_followers" default="Array[NodePath]([])">
+			The bodies around which tiles are loaded. A body that is not listed here, or added with [method add_follower], falls through wherever no follower is near.
+		</member>
+		<member name="load_radius" type="float" setter="set_load_radius" getter="get_load_radius" default="16.0">
+			Tiles are loaded up to this distance from each follower, in meters whatever the scale of the world, and further in the direction it moves. Raise it for fast vehicles. At least [code]1[/code].
+		</member>
+		<member name="splat_world" type="GaussianSplatWorld" setter="set_splat_world" getter="get_splat_world">
+			The world the collision has to belong to. Not needed if this node is a child of the [GaussianSplatWorld3D]; its world is used then.
+		</member>
+	</members>
+	<signals>
+		<signal name="follower_supported">
+			<param index="0" name="node" type="Node3D" />
+			<description>
+				Emitted when the tiles around a follower are there again after [signal follower_unsupported].
+			</description>
+		</signal>
+		<signal name="follower_unsupported">
+			<param index="0" name="node" type="Node3D" />
+			<description>
+				Emitted when a follower comes within a meter of a tile that is not loaded: it was faster than the loading, or the tile cannot be loaded. Unless the game stops it, it may fall through the world.
+			</description>
+		</signal>
+		<signal name="load_failed">
+			<param index="0" name="error" type="int" />
+			<param index="1" name="message" type="String" />
+			<description>
+				Emitted when collision cannot be loaded, with the same message that is printed as an error. The values of [param error] are those of [method prepare_region].
+			</description>
+		</signal>
+	</signals>
+</class>

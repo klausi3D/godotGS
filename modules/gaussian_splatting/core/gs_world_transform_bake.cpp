@@ -465,7 +465,8 @@ Ref<GaussianSplatWorld> bake_to_file(const Ref<GaussianSplatWorld> &p_source, co
 	const String plain = staging.path.path_join("s.gsplatworld"), package = staging.path.path_join("w.gsplatworld");
 	GS_LOG_INFO_DEFAULT(vformat("The transform is baked into %d splats on the disk. This can take minutes and cannot be cancelled.", int64_t(p_source->get_splat_count())));
 	gs_world_rewrite::Report report;
-	String reason, tree_sha;
+	String reason;
+	gs_world_rewrite::PackageReport built;
 	Error error = gs_world_rewrite::write_plain(p_source, plain, options, report, reason);
 	if (!rotatable) {
 		r_reason = vformat("its splats have an incomplete spherical harmonics band (%d + %d terms), which cannot be rotated", int64_t(first_count), int64_t(high_count));
@@ -477,8 +478,8 @@ Ref<GaussianSplatWorld> bake_to_file(const Ref<GaussianSplatWorld> &p_source, co
 		return none;
 	}
 	const uint64_t splat_bytes = sizeof(Gaussian) + uint64_t(high_count) * sizeof(Vector3);
-	error = gs_world_rewrite::build_package(plain, package, false, String("godotgs world transform bake").sha256_text(),
-			gs_world_rewrite::build_limits(p_source->get_splat_count(), splat_bytes), tree_sha, reason);
+	error = gs_world_rewrite::build_package(plain, package, gs_world_rewrite::PackageOptions(), String("godotgs world transform bake").sha256_text(),
+			gs_world_rewrite::build_limits(p_source->get_splat_count(), splat_bytes), built, reason);
 	if (error != OK) {
 		r_reason = vformat("its HLOD tree could not be built (error %d, %s)", int(error), reason);
 		other_way(true);

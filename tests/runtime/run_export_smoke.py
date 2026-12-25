@@ -840,6 +840,11 @@ def exported_directory_error(output_dir: Path, exported: Path) -> Optional[str]:
     return None
 
 
+def expected_export_returncode(paged_world: bool, pck_encryption: str) -> int:
+    """1 when the export packs a world that the preflight reports: it writes all files and then fails the command line."""
+    return 1 if paged_world and pck_encryption == "all" else 0
+
+
 def export_preflight_error(pck_encryption: str, export_output: str) -> Optional[str]:
     """None when the editor's export preflight said what it must about the paged world, else what is wrong.
 
@@ -1145,9 +1150,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 extra_markers=(target.export_template_name,),
             )
 
-        if exported_result.returncode != 0 or not exported.is_file():
+        expected_returncode = expected_export_returncode(args.paged_world, args.pck_encryption)
+        if exported_result.returncode != expected_returncode or not exported.is_file():
             print(_tail(exported_result.stdout + "\n" + exported_result.stderr))
-            return _fail(f"Export failed (exit {exported_result.returncode}); no binary at {exported}.")
+            return _fail(
+                f"Export ended with exit {exported_result.returncode}, expected {expected_returncode}; "
+                f"binary at {exported}: {exported.is_file()}."
+            )
         if args.paged_world:
             preflight_error = export_preflight_error(args.pck_encryption, exported_result.combined_output)
             if preflight_error is not None:

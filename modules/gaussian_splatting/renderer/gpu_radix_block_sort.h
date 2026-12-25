@@ -75,8 +75,6 @@ String kernel_source(Kernel p_kernel, bool p_force_serial_scatter = false);
 struct Pipelines {
 	RID shader[KERNEL_MAX];
 	RID pipeline[KERNEL_MAX];
-	RID digit_histogram; // kDigits x kRadix words
-	RID digit_offsets; // kDigits x kRadix words
 	bool is_valid() const;
 	Error create(RenderingDevice *p_rd, bool p_force_serial_scatter = false);
 	void free(RenderingDevice *p_rd);

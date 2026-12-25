@@ -8,12 +8,15 @@
 // loaded again. The savers (gaussian_import_source_guard.cpp) search what they write and report it; the inspector of a
 // GaussianSplatWorld3D offers the way out (editor/gaussian_world_file_plugin.h). GaussianSplatAsset stores its arrays and loses
 // nothing.
+// A copy of the empty world of a failed import (lod/hlod_world_route_check.h) loses no splats, but its reference to the file: it
+// stays empty when the import works again. The search finds it, too.
 namespace gs_embedded_splats {
 
 struct Place {
 	Ref<Resource> holder; // the world or the GaussianData
 	String where; // node and property, or property
 	uint64_t splats = 0;
+	String failed_source; // for a copy of the empty world of a failed import: the file it stands for
 };
 
 struct Search {

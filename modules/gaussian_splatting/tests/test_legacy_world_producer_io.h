@@ -2,6 +2,7 @@
 
 // Captured legacy producer files and exact identities live under
 // tests/fixtures/legacy_world_producer/. Missing inputs are a failure.
+#include "gs_import_outcome.h"
 #include "test_gaussian_layout_fingerprint.h"
 
 namespace TestAuthenticLegacyWorld {
@@ -114,10 +115,9 @@ TEST_CASE("[GaussianSplatting][WorldIO] released plain v1 and HLOD v2 producer f
 #ifdef TOOLS_ENABLED
 			Ref<ResourceImporterGSplatWorld> importer;
 			importer.instantiate();
-			CHECK_EQ(importer->get_format_version(), 8); // 8: the default output is a paged V4 package (N1).
+			CHECK_EQ(importer->get_format_version(), 9); // 9: new merge rule (#1741).
 			const String destination = fixture_path("authentic_legacy_import", "");
 			HashMap<StringName, Variant> options;
-			options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 			Variant metadata;
 			if (importer->import(ResourceUID::INVALID_ID, path, destination, options, nullptr, nullptr, &metadata) != OK) {
 				FAIL("actual importer must consume the authentic legacy producer file");
@@ -125,17 +125,10 @@ TEST_CASE("[GaussianSplatting][WorldIO] released plain v1 and HLOD v2 producer f
 			}
 			const String output = destination + ".gsplatworld";
 			CHECK(FileAccess::get_file_as_bytes(path) == source_bytes);
-			if (hlod) {
-				CHECK_EQ(String(Dictionary(metadata)["hlod_skip_reason"]), String("source_already_hlod"));
-				CHECK(FileAccess::get_file_as_bytes(output) == source_bytes);
-			} else {
-				CHECK_EQ(read_u32_at(output, 4u), 3u);
-				CHECK_EQ(read_u32_at(output, 104u), GAUSSIAN_STRUCT_LAYOUT_VERSION);
-				CHECK_EQ(read_u64_at(output, 56u), 192u);
-			}
-			Ref<GaussianSplatWorld> imported = loader.load_resident(output, &err);
-			if (err != OK || !check_loaded_world(imported, true, false)) {
-				FAIL("actual imported output must retain the two authentic leaves");
+			CHECK_EQ(String(Dictionary(metadata)["output_format"]), String("paged_v4"));
+			Ref<GaussianSplatWorld> imported = loader.load(output, "", &err);
+			if (err != OK || imported.is_null() || !imported->has_hlod_paged_source() || imported->get_splat_count() != 2u) {
+				FAIL("the package must have the two authentic leaves");
 				return;
 			}
 			imported.unref();
@@ -168,7 +161,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][MalformedCorpus] captured legacy world i
 			FAIL("establish prior good import from actual producer capture");
 			return;
 		}
-		const PackedByteArray previous = FileAccess::get_file_as_bytes(destination + ".gsplatworld");
 #endif
 		struct Mutation {
 			uint64_t offset;
@@ -210,8 +202,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][MalformedCorpus] captured legacy world i
 			}
 			check_world_refused(malformed, expected);
 #ifdef TOOLS_ENABLED
-			CHECK_EQ(importer->import(ResourceUID::INVALID_ID, malformed, destination, options, nullptr, nullptr, nullptr), expected);
-			CHECK(FileAccess::get_file_as_bytes(destination + ".gsplatworld") == previous);
+			CHECK_EQ(TestImportOutcome::import_error(importer, malformed, destination), expected);
 #endif
 		}
 		remove_fixture(malformed);

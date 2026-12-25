@@ -143,100 +143,6 @@ public:
     GaussianSplatManager *get() const { return manager; }
 };
 
-struct WorldBackedRendererHarness {
-    SceneTree *tree = nullptr;
-    Window *root = nullptr;
-    Node3D *scene_root = nullptr;
-    GaussianSplatWorld3D *world_node = nullptr;
-    Ref<GaussianSplatRenderer> renderer;
-    // One-route PR-11a-2: set by setup(..., p_streamed = true); owns the file of the streamed world (case C2a).
-    GsTestStreamedWorld *streamed = nullptr;
-    String failure;
-
-    ~WorldBackedRendererHarness() {
-        teardown();
-    }
-
-    bool setup(const Ref<GaussianData> &data, bool include_static_chunk = false,
-            const Vector<GaussianSplatRenderer::StaticChunk> &static_chunks = Vector<GaussianSplatRenderer::StaticChunk>(),
-            bool p_streamed = false, int p_max_splats = 0) {
-        tree = SceneTree::get_singleton();
-        if (tree == nullptr) {
-            return false;
-        }
-        root = tree->get_root();
-        if (root == nullptr) {
-            return false;
-        }
-
-        scene_root = memnew(Node3D);
-        root->add_child(scene_root);
-
-        world_node = memnew(GaussianSplatWorld3D);
-        scene_root->add_child(world_node);
-
-        world_node->set_auto_apply_on_ready(false);
-        Ref<GaussianSplatWorld> world = make_world_resource(data, include_static_chunk);
-        if (!static_chunks.is_empty()) {
-            world->set_static_chunks(static_chunks);
-        }
-        if (p_streamed) {
-            // The chunk-streaming route by the world's shape (case C2a), not by an opt-out (gs_test_streamed_world.h).
-            streamed = memnew(GsTestStreamedWorld(world));
-            if (!streamed->failure.is_empty()) {
-                failure = streamed->failure;
-                teardown();
-                return false;
-            }
-            world = streamed->world;
-        }
-        if (p_max_splats > 0) {
-            world_node->set_max_splat_count(p_max_splats);
-        }
-        world_node->set_world(world);
-        world_node->apply_world();
-        tree->process(0.0);
-
-        renderer = world_node->get_renderer();
-        if (!renderer.is_valid()) {
-            teardown();
-            return false;
-        }
-        return true;
-    }
-
-    void teardown() {
-        if (scene_root == nullptr && world_node == nullptr) {
-            renderer.unref();
-            tree = nullptr;
-            root = nullptr;
-            return;
-        }
-
-        if (scene_root != nullptr && root != nullptr) {
-            if (world_node != nullptr) {
-                scene_root->remove_child(world_node);
-            }
-            root->remove_child(scene_root);
-        }
-        if (world_node != nullptr) {
-            memdelete(world_node);
-            world_node = nullptr;
-        }
-        if (scene_root != nullptr) {
-            memdelete(scene_root);
-            scene_root = nullptr;
-        }
-        renderer.unref();
-        tree = nullptr;
-        root = nullptr;
-        if (streamed != nullptr) {
-            memdelete(streamed); // After the node: the world is no longer read when its file is removed.
-            streamed = nullptr;
-        }
-    }
-};
-
 namespace {
 
 bool _prepare_async_chunk_load(GaussianStreamingSystem &p_system, uint32_t p_asset_id) {
@@ -2427,164 +2333,6 @@ TEST_CASE("[Streaming Pipeline] Non-primary eviction scans resident chunks and p
     CHECK(system->_test_get_non_primary_eviction_candidate_count() == 3);
 }
 
-TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streamed non-zero chunk") {
-    // This case checks the chunk-streaming route. One-route PR-11a-2: the world is on it by its shape, a streamed world
-    // without an HLOD tree (case C2a, route_policy = streaming), no longer by the lod/hlod_runtime_cut_enabled opt-out.
-    RenderingServer *rs = RenderingServer::get_singleton();
-    if (rs == nullptr) {
-        FAIL("Rendering server unavailable");
-        return;
-    }
-
-    ScopedStreamingManagerDevice manager_scope(RenderingDevice::get_singleton());
-    GaussianSplatManager *manager = manager_scope.get();
-    CHECK(manager != nullptr);
-    if (manager == nullptr) {
-        return;
-    }
-
-    RenderingDevice *primary_device = manager->get_primary_rendering_device();
-    if (primary_device == nullptr) {
-        FAIL("Primary rendering device unavailable");
-        return;
-    }
-
-    const uint32_t chunk_size = GaussianStreamingSystem::CHUNK_SIZE;
-    const uint32_t total_gaussians = chunk_size * 2; // Ensure at least one non-zero chunk
-
-    LocalVector<Gaussian> gaussians;
-    gaussians.resize(total_gaussians);
-
-    for (uint32_t i = 0; i < total_gaussians; i++) {
-        Gaussian &g = gaussians[i];
-        g = Gaussian{};
-        const bool in_first_chunk = i < chunk_size;
-        const float base_x = in_first_chunk ? 0.0f : 1000.0f;
-        const uint32_t local_index = in_first_chunk ? i : (i - chunk_size);
-        g.position = Vector3(base_x + float(local_index % 16) * 0.01f,
-                float((local_index / 16) % 16) * 0.01f,
-                -10.0f + float(local_index / 256) * 0.001f);
-        g.scale = Vector3(0.1f, 0.1f, 0.1f);
-        g.rotation = Quaternion();
-        g.opacity = 1.0f;
-        g.sh_dc = Color(1.0f, 1.0f, 1.0f, 1.0f);
-        g.normal = Vector3(0, 1, 0);
-        g.area = 0.01f;
-        g.brush_axes = Vector2(1.0f, 0.0f);
-        g.painterly_meta = gaussian_pack_painterly_meta(0);
-    }
-
-    Ref<::GaussianData> data;
-    data.instantiate();
-    data->set_gaussians(gaussians);
-    Vector<GaussianSplatRenderer::StaticChunk> static_chunks;
-    for (uint32_t band = 0; band < 2; band++) {
-        const uint32_t first_index = band * chunk_size;
-        AABB bounds(gaussians[first_index].position, Vector3());
-        for (uint32_t i = 1; i < chunk_size; i++) {
-            bounds.expand_to(gaussians[first_index + i].position);
-        }
-        GaussianSplatRenderer::StaticChunk chunk = make_test_static_chunk(chunk_size, bounds);
-        for (uint32_t i = 0; i < chunk_size; i++) {
-            chunk.indices.write[i] = first_index + i;
-        }
-        static_chunks.push_back(chunk);
-    }
-    if (static_chunks.size() != 2) {
-        FAIL("Non-zero chunk fixture requires two static chunks");
-        return;
-    }
-    if (static_chunks[1].indices.is_empty()) {
-        FAIL("Non-zero chunk fixture requires a populated second chunk");
-        return;
-    }
-    CHECK(static_chunks[1].indices[0] == chunk_size);
-    CHECK(static_chunks[0].bounds.get_end().x < static_chunks[1].bounds.position.x);
-    WorldBackedRendererHarness harness;
-    if (!harness.setup(data, false, static_chunks, true, chunk_size)) {
-        FAIL("World-backed renderer unavailable: ", harness.failure);
-        return;
-    }
-    Ref<GaussianSplatRenderer> renderer = harness.renderer;
-    CHECK(renderer.is_valid());
-    if (!renderer.is_valid()) {
-        harness.teardown();
-        return;
-    }
-
-    const auto initial_plan = renderer->build_frame_backend_plan(true);
-    CHECK_FALSE(initial_plan.prefer_resident_backend);
-    CHECK_FALSE(initial_plan.runtime_policy.preserve_source_fidelity);
-    CHECK(initial_plan.runtime_policy.runtime_budget_splats == chunk_size);
-
-    // Keep this regression deterministic by disabling Stage-B filters for the baseline.
-    renderer->set_frustum_culling(false);
-    renderer->set_lod_enabled(false);
-    renderer->set_lod_min_screen_size(0.0f);
-    renderer->set_lod_max_distance(0.0f);
-    renderer->set_tiny_splat_screen_radius(0.0f);
-
-    Transform3D camera_to_world;
-    camera_to_world.origin = Vector3(1000.0f, 0.0f, 0.0f);
-    Projection projection;
-    projection.set_perspective(60.0f, 1.0f, 0.1f, 5000.0f);
-
-    CHECK_FALSE(renderer->has_rendered_content());
-
-    // One-route PR-11a-2: the frames go through the scene entry (render_scene_instance), as a GaussianSplatWorld3D's are.
-    // render_for_view() draws only a renderer holding resident gaussian_data, which a streamed world (C2a) does not.
-    renderer->get_view_state().manual_viewport_override = Size2i(512, 512);
-    RenderSceneDataRD scene_data;
-    scene_data.cam_transform = camera_to_world;
-    scene_data.cam_projection = projection;
-    RenderDataRD render_data;
-    render_data.scene_data = &scene_data;
-    render_data.render_buffers = Ref<RenderSceneBuffersRD>();
-    const auto streamed_content = TestGaussianSplatting::gs_pump_until([&]() {
-        renderer->render_scene_instance(&render_data);
-        const bool rendered = renderer->has_rendered_content() && renderer->get_visible_splat_count() == chunk_size;
-        return TestGaussianSplatting::gs_end_real_frame(primary_device) && rendered;
-    });
-    if (!streamed_content.ready()) {
-        FAIL("The non-zero streaming chunk did not become visible ", streamed_content.describe(),
-                " visible_splat_count=", renderer->get_visible_splat_count());
-        return;
-    }
-
-    CHECK(renderer->has_rendered_content());
-    CHECK(renderer->get_visible_splat_count() == chunk_size);
-
-    // Raising the draw budget must not discard the real streaming runtime or
-    // its resident atlas merely because a diagnostics proxy had a smaller cap.
-    const Ref<GaussianStreamingSystem> retained_system = renderer->get_streaming_state().current_streaming_system;
-    if (retained_system.is_null()) {
-        FAIL("Rendered chunk has no owning streaming system");
-        return;
-    }
-    const RID retained_atlas = renderer->get_instance_pipeline_buffers().atlas_gaussian_buffer;
-    CHECK(retained_atlas.is_valid());
-    const auto before_growth = renderer->get_monitor_streaming_snapshot();
-    CHECK(int64_t(before_growth.streaming_analytics.get("upload_bytes_total", int64_t(-1))) > 0);
-    renderer->set_max_splats(total_gaussians);
-    const auto grown_plan = renderer->build_frame_backend_plan(true);
-    CHECK(grown_plan.runtime_policy.runtime_budget_splats == total_gaussians);
-    const auto grown = TestGaussianSplatting::gs_pump_until([&]() {
-        renderer->render_scene_instance(&render_data);
-        const bool ready = renderer->has_rendered_content() &&
-                renderer->get_instance_pipeline_buffers().max_visible_splats == total_gaussians;
-        return TestGaussianSplatting::gs_end_real_frame(primary_device) && ready;
-    });
-    if (!grown.ready()) {
-        FAIL("Streaming draw budget did not grow ", grown.describe());
-        return;
-    }
-    CHECK(renderer->get_streaming_state().current_streaming_system == retained_system);
-    CHECK(renderer->get_instance_pipeline_buffers().atlas_gaussian_buffer == retained_atlas);
-    CHECK(renderer->get_visible_splat_count() == chunk_size);
-
-    harness.teardown();
-}
-
 TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Instance depth Stage-B applies frustum/screen/distance culling") {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
@@ -2879,7 +2627,7 @@ TEST_CASE("[Streaming Pipeline][RequiresGPU] Reported streaming VRAM total folds
         CHECK(reported > 0u);
     }
 
-    SUBCASE("Renderer data initialization allocates no diagnostics triple buffer") {
+    SUBCASE("Installing a file-backed payload in a renderer allocates nothing") {
         const Ref<GaussianData> data = create_test_gaussian_data(GaussianStreamingSystem::CHUNK_SIZE);
         const Ref<GaussianSplatWorld> world = make_world_resource(data, true);
         GsTestStreamedWorld streamed(world);
@@ -2899,11 +2647,7 @@ TEST_CASE("[Streaming Pipeline][RequiresGPU] Reported streaming VRAM total folds
         const Error accepted = renderer->set_file_backed_payload_source(streamed.world->get_chunk_payload_source());
         CHECK(accepted == OK);
         const auto snapshot = renderer->get_monitor_streaming_snapshot();
-        CHECK(snapshot.has_streaming_system);
-        CHECK(snapshot.runtime_ready);
-        CHECK(snapshot.buffer_capacity_splats > 0);
-        // The actual atlas belongs to GaussianStreamingSystem. The old renderer
-        // path added three GMS-owned buffers to this manager at set-data time.
+        CHECK_FALSE(snapshot.has_streaming_system); // No route reads the source, so no streaming system is built.
         CHECK(owner->get_tracked_owned_resource_count() == owned_before);
         renderer->set_async_upload_enabled(false);
         CHECK_FALSE(renderer->get_async_upload_enabled());

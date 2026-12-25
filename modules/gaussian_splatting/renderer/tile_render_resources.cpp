@@ -1264,7 +1264,7 @@ bool TileGlobalSortResources::ensure_tile_counts_ready(RenderingDevice *p_device
 		return false;
 	}
 	if (!tile_counts_ready[tile_counts_index]) {
-		p_device->buffer_clear(buffer, 0, tile_counts_bytes);
+		p_device->buffer_clear(buffer, 0, MIN(tile_counts_bytes, uint32_t(owner.grid_state.total_tiles * sizeof(uint32_t)))); // The drawn tiles only.
 		// The clear command is ordered before subsequent COUNT/EMIT dispatches on
 		// this device. Avoid forcing submit+sync here because this path is hit
 		// every frame and would introduce a hard CPU/GPU stall loop on local RDs.
@@ -1281,6 +1281,13 @@ void TileGlobalSortResources::prepare_next_tile_counts_buffer(RenderingDevice *p
 	// Do not mark pre-cleared buffers as ready across frames/devices.
 	// Always force an explicit clear on the active submission path before COUNT/EMIT.
 	tile_counts_ready[next_index] = false;
+}
+
+void TileGlobalSortResources::forget_tile_counts(RenderingDevice *p_device) {
+	for (uint32_t i = 0; i < 2u; ++i) {
+		if (p_device && tile_counts_bytes != 0 && tile_counts_buffers[i].is_valid()) { p_device->buffer_clear(tile_counts_buffers[i], 0, tile_counts_bytes); }
+		tile_counts_ready[i] = false;
+	}
 }
 
 uint64_t TileGlobalSortResources::allocated_sort_bytes() const {
@@ -1658,9 +1665,10 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 			// Global composite sort requires indirect support for GPU-driven element count.
 			//
 			// Allocation-free PREFLIGHTS come first (#586 PR 2). create_sorter() compiles
-			// the four radix kernels through glslang and builds their pipelines BEFORE it
-			// allocates a single buffer (RadixSort::initialize -> create_variant), so any
-			// refusal it can only report afterwards costs a full compile. The two failure
+			// the radix kernels through glslang and builds their pipelines BEFORE it
+			// allocates a single buffer (RadixSort::initialize -> create_variant), unless a
+			// live sorter of the same key shares them, so any refusal it can only report
+			// afterwards may cost a full compile. The two failure
 			// classes a limits query can predict -- capability (workgroup size, storage
 			// buffers per set, shared memory) and the RenderingDevice 32-bit buffer-size
 			// limit at this capacity -- are decided here from the same single-source
@@ -1829,7 +1837,7 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 			return;
 		}
 
-		if (tile_buffer_tiles != owner.grid_state.total_tiles || !buffer_owner.matches(device) ||
+		if (tile_buffer_tiles != owner.grid_state.allocated_tiles || !buffer_owner.matches(device) ||
 				!tile_counts_buffers[0].is_valid() || !tile_counts_buffers[1].is_valid() ||
 				!tile_ranges_buffer.is_valid() || !prefix_total_buffer.is_valid() ||
 				!indirect_dispatch_buffer.is_valid() || !wg_sums_buffer.is_valid() || !wg_offsets_buffer.is_valid()) {
@@ -1855,8 +1863,8 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 				safe_free_buffer_rid(free_device, wg_offsets_buffer);
 			}
 
-			const uint64_t counts_bytes64 = uint64_t(owner.grid_state.total_tiles) * sizeof(uint32_t);
-			const uint64_t ranges_bytes64 = uint64_t(owner.grid_state.total_tiles) * sizeof(uint32_t) * 2u;
+			const uint64_t counts_bytes64 = uint64_t(owner.grid_state.allocated_tiles) * sizeof(uint32_t);
+			const uint64_t ranges_bytes64 = uint64_t(owner.grid_state.allocated_tiles) * sizeof(uint32_t) * 2u;
 			if (counts_bytes64 > UINT32_MAX || ranges_bytes64 > UINT32_MAX) {
 				GS_LOG_ERROR_DEFAULT(vformat("[TileRenderer] Global tile buffers exceed RD limits (counts=%s bytes, ranges=%s bytes)",
 						String::num_uint64(counts_bytes64),
@@ -1876,7 +1884,7 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 			// Indirect dispatch buffer layout matches IndirectDispatchLayout.
 			indirect_dispatch_buffer = device->storage_buffer_create(sizeof(GaussianSplatting::IndirectDispatchLayout),
 					Vector<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
-			uint32_t wg_count = (owner.grid_state.total_tiles + TileRenderer::BINNING_GROUP_SIZE - 1) / TileRenderer::BINNING_GROUP_SIZE;
+			uint32_t wg_count = (owner.grid_state.allocated_tiles + TileRenderer::BINNING_GROUP_SIZE - 1) / TileRenderer::BINNING_GROUP_SIZE;
 			uint32_t wg_bytes = MAX<uint32_t>(wg_count, 1u) * sizeof(uint32_t);
 			wg_sums_buffer = device->storage_buffer_create(wg_bytes);
 			wg_offsets_buffer = device->storage_buffer_create(wg_bytes);
@@ -1915,7 +1923,7 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 				device->buffer_clear(tile_counts_buffers[1], 0, counts_bytes);
 			}
 
-			tile_buffer_tiles = owner.grid_state.total_tiles;
+			tile_buffer_tiles = owner.grid_state.allocated_tiles;
 			tile_counts_bytes = counts_bytes;
 			tile_counts_index = 0;
 			tile_counts_ready[0] = false;

@@ -318,6 +318,16 @@ void GaussianSplatWorld3D::_bind_methods() {
             "set_async_upload_enabled", "is_async_upload_enabled");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "rendering/opacity", PROPERTY_HINT_RANGE, "0.0,8.0,0.01"),
             "set_opacity", "get_opacity");
+
+    ADD_GROUP("Recolor", "");
+    ClassDB::bind_method(D_METHOD("set_tint_color", "color"), &GaussianSplatWorld3D::set_tint_color);
+    ClassDB::bind_method(D_METHOD("get_tint_color"), &GaussianSplatWorld3D::get_tint_color);
+    ClassDB::bind_method(D_METHOD("set_tint_strength", "strength"), &GaussianSplatWorld3D::set_tint_strength);
+    ClassDB::bind_method(D_METHOD("get_tint_strength"), &GaussianSplatWorld3D::get_tint_strength);
+    ClassDB::bind_method(D_METHOD("get_emissive"), &GaussianSplatWorld3D::get_emissive);
+    ADD_PROPERTY(PropertyInfo(Variant::COLOR, "tint", PROPERTY_HINT_COLOR_NO_ALPHA), "set_tint_color", "get_tint_color");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tint_strength", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_tint_strength", "get_tint_strength");
+    ADD_PROPERTY(PropertyInfo(Variant::COLOR, GSRegionOverrideState::EMISSION_PROPERTY, PROPERTY_HINT_COLOR_NO_ALPHA), "set_emissive", "get_emissive");
 }
 
 void GaussianSplatWorld3D::_notification(int p_what) {
@@ -377,9 +387,6 @@ void GaussianSplatWorld3D::_notification(int p_what) {
                 GS_LOG_RENDERER_DEBUG("[GSWORLD-DBG] About to call _update_render_instance");
             }
             _update_render_instance();
-            if (OS::get_singleton()->has_feature("headless")) {
-                set_process(true);
-            }
             if (log_enabled) {
                 GS_LOG_RENDERER_DEBUG("[GSWORLD-DBG] _update_render_instance returned");
             }
@@ -511,9 +518,6 @@ void GaussianSplatWorld3D::_notification(int p_what) {
             }
             if (waiting_for_world_slot && is_visible_in_tree()) { callable_mp(this, &GaussianSplatWorld3D::_warn_waiting_for_world_slot).call_deferred(); }
         } break;
-        case NOTIFICATION_PROCESS: {
-            _notification_process();
-        } break;
         case NOTIFICATION_INTERNAL_PROCESS: {
             const Ref<GaussianSplatRenderer> current = get_renderer();
             const String reason = current.is_valid() ? current->get_hlod_world_admission_reason() : String();
@@ -525,37 +529,6 @@ void GaussianSplatWorld3D::_notification(int p_what) {
         default:
             break;
     }
-}
-
-void GaussianSplatWorld3D::_notification_process() {
-    if (!OS::get_singleton()->has_feature("headless")) {
-        return;
-    }
-
-    _ensure_renderer();
-    if (!renderer.is_valid()) {
-        return;
-    }
-
-    Viewport *viewport = get_viewport();
-    if (!viewport) {
-        return;
-    }
-
-    Camera3D *camera = viewport->get_camera_3d();
-    Transform3D camera_to_world_transform = camera ? camera->get_camera_transform() : get_global_transform();
-    Projection camera_projection;
-    if (camera) {
-        camera_projection = camera->get_camera_projection();
-    } else {
-        const Size2i viewport_size = viewport->get_visible_rect().size;
-        const float aspect = viewport_size.y > 0 ? viewport_size.x / (float)viewport_size.y : 1.0f;
-        camera_projection.set_perspective(60.0f, aspect, 0.1f, 1000.0f);
-    }
-
-    renderer->set_camera_transform(camera_to_world_transform);
-    renderer->set_camera_projection(camera_projection);
-    renderer->tick_streaming_only(camera_to_world_transform, camera_projection);
 }
 
 void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
@@ -580,6 +553,7 @@ void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
     }
     world = p_world;
     _set_world_resource_changed_connection(world, true);
+    _regions_may_have_changed();
     bounds_dirty = true;
     if (is_inside_tree()) {
         apply_world();
@@ -1116,7 +1090,7 @@ String GaussianSplatWorld3D::_paged_memory_problem() const {
             placed ? "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled is off"
                    : "the HLOD route cannot place the non-uniform scale, shear or reflection of this node's transform",
             int64_t(needed >> 20), int64_t(budget >> 20),
-            placed ? "Turn the setting on. A world imported as Streamable Copy would draw, but it disappears next to a visible splat object."
+            placed ? "Turn the setting on."
                    : "Bake the transform into the world: 'Bake Transform Into World...' in the inspector, or GaussianSplatWorld3D.bake_transform() "
                      "with a path for the new file. For a world of this size that takes minutes and disk space, not memory.");
 }
@@ -1312,7 +1286,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         return;
     }
 
-    region_overrides->set_manifest(world->get_metadata());
+    _regions_may_have_changed(); // Submitted again after a change of the resource, too.
     GaussianSplatSceneDirector::WorldSubmission submission;
     submission.region_overrides = region_overrides;
     submission.owner_id = get_instance_id();
@@ -1419,6 +1393,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     ProjectSettings *route_ps = ProjectSettings::get_singleton();
     const bool route_policy_streaming = gs::settings::get_streaming_route_policy(route_ps) == gs::settings::GS_ROUTE_STREAMING;
     gs_hlod_auto_route::WorldInputs route_inputs;
+    route_inputs.import_failed = gs_hlod_world_route_check::import_failure(**world).failed;
     route_inputs.cut_enabled = gs::settings::get_hlod_runtime_cut_enabled(route_ps);
     route_inputs.has_hlod_tree = route_world->has_hlod_tree();
     route_inputs.resident_payload = route_world->has_resident_gaussian_data();
@@ -1492,7 +1467,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     // printed its own warning; an auto-tree refusal warned in _refuse_hlod_auto_tree()). The reason is also the render
     // stat hlod_reason.
     if (submission.hlod_snapshot.is_null() && !submission.hlod_reason.is_empty() && !submission.hlod_reason.begins_with("hlod_paged_") &&
-            submission.hlod_reason != "hlod_world_transform_unsupported" && !file_backed_without_tree &&
+            submission.hlod_reason != "hlod_world_transform_unsupported" && !file_backed_without_tree && !route_inputs.import_failed &&
             !submission.hlod_reason.begins_with("hlod_auto_tree_") &&
             !submission.hlod_reason.begins_with(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX) &&
             submission.hlod_reason != hlod_auto_route_warned_reason) {
@@ -1501,25 +1476,39 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             // N1 (#1549, #1503): a tree over a file-backed payload is what the importer wrote by default up to format version 7,
             // so a game exported before then has it. Name the way onto the route, not only the refusal.
             if (!import_refusal_logged()) {
-                WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' (%s): %s It draws on the %s route until then; see docs/features/large-worlds.md.",
+                ERR_PRINT(vformat("[GaussianSplatWorld3D] '%s' (%s): %s See docs/features/large-worlds.md.",
                         named(), submission.hlod_reason,
-                        gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::FILE_BACKED_TREE, import_note),
-                        route_policy_streaming ? "chunk-streaming" : "resident"));
+                        gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::FILE_BACKED_TREE, import_note)));
             }
         } else {
-            WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' has an HLOD tree but does not take the HLOD route (%s); it draws on the %s route. "
+            WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' has an HLOD tree but does not take the HLOD route (%s); it is drawn from memory while no splat object is visible, thinned if it does not fit. "
                                "Set rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled = false to silence this.",
-                    String(get_path()), submission.hlod_reason, route_policy_streaming ? "chunk-streaming" : "resident"));
+                    String(get_path()), submission.hlod_reason));
         }
     }
     // The same for a file-backed world without a tree, which the block above leaves to this one, and for an animated payload,
     // which the plan does not name.
-    const gs_hlod_world_route_check::Problem route_problem = route_inputs.cut_enabled && submission.hlod_snapshot.is_null()
+    gs_hlod_world_route_check::Problem route_problem = submission.hlod_snapshot.is_null()
             ? gs_hlod_world_route_check::find(**world)
             : gs_hlod_world_route_check::Problem::NONE;
+    if (!route_inputs.cut_enabled && !gs_hlod_world_route_check::never_drawn(route_problem)) {
+        route_problem = gs_hlod_world_route_check::Problem::NONE;
+    }
     if (route_problem != hlod_route_problem_warned && (route_problem == gs_hlod_world_route_check::Problem::ANIMATED_PAYLOAD ||
             (route_problem == gs_hlod_world_route_check::Problem::FILE_BACKED_NO_TREE && !import_refusal_logged()))) {
-        WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s': %s", named(), gs_hlod_world_route_check::describe(route_problem, import_note)));
+        const String text = vformat("[GaussianSplatWorld3D] '%s': %s", named(), gs_hlod_world_route_check::describe(route_problem, import_note));
+        if (gs_hlod_world_route_check::never_drawn(route_problem)) {
+            ERR_PRINT(text);
+        } else {
+            WARN_PRINT(text);
+        }
+    }
+    if (route_problem != hlod_route_problem_warned && route_problem == gs_hlod_world_route_check::Problem::IMPORT_FAILED) {
+        // An error, as in the import. Once per file: in the editor the import said it already, and several nodes may show one world.
+        import_note = gs_hlod_world_route_check::import_note(**world);
+        if (gs_hlod_world_route_check::first_log_of_import_refusal(import_note.failure.source, import_note.failure.reason)) {
+            ERR_PRINT(vformat("[GaussianSplatWorld3D] '%s' (%s): %s", named(), submission.hlod_reason, gs_hlod_world_route_check::describe(route_problem, import_note)));
+        }
     }
     hlod_route_problem_warned = route_problem;
     const Ref<GaussianData> low_pass_payload = world->get_gaussian_data();
@@ -1529,14 +1518,9 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     if (!world_path.is_empty()) {
         submission.metadata[StringName("world_path")] = world_path;
     }
-    // World submissions carry a residency hint. A captured HLOD snapshot takes the HLOD route, which runs on the
-    // resident backend; every other world defers to the active route policy. When the policy is STREAMING the hint
-    // lets the renderer bootstrap the streaming system; when it is RESIDENT the hint preserves the fully-materialized
-    // resident path.
+    // There is one backend: every world asks for it, with or without a snapshot.
     submission.has_desired_residency_hint = true;
-    submission.desired_residency_hint = gs_hlod_auto_route::residency_hint_resident(route_policy_streaming, submission.hlod_snapshot.is_valid())
-            ? GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT
-            : GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING;
+    submission.desired_residency_hint = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
     submission.desired_renderer_overrides = _build_desired_renderer_overrides();
     asked_lod_enabled = submission.desired_renderer_overrides["lod_enabled"];
     asked_max_splats = submission.desired_renderer_overrides["max_splats"];
@@ -1565,6 +1549,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         return;
     }
 
+    _sync_region_overrides(); // More regions move the tables of the splat objects behind the world's: their rows have to follow.
     waiting_for_world_slot = warned_waiting_for_world_slot = false;
     was_world_submission_active = true;
     // A route switch (a rigidity flip, a demotion, the opt-out) moves the culling bounds between the node's placement
@@ -1588,15 +1573,23 @@ PackedStringArray GaussianSplatWorld3D::get_configuration_warnings() const {
                                        "Bake it as a paged world, raise rendering/gaussian_splatting/hlod/route_vram_budget_mb, or raise max_splats."),
                 reason));
     }
+    const PackedStringArray unresolved_regions = region_overrides->unresolved_regions();
+    if (!unresolved_regions.is_empty()) {
+        warnings.push_back(vformat(RTR("Values are set for regions this world does not have, so they have no effect: %s. They are kept and "
+                                       "apply as soon as the world has a region of that name."),
+                String(", ").join(unresolved_regions)));
+    }
     const String memory_problem = _paged_memory_problem();
     if (!memory_problem.is_empty()) {
         warnings.push_back(memory_problem);
     }
-    if (world.is_valid() && gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())) {
+    const gs_hlod_world_route_check::Problem problem = world.is_valid() ? gs_hlod_world_route_check::find(**world) : gs_hlod_world_route_check::Problem::NONE;
+    if (gs_hlod_world_route_check::never_drawn(problem)) {
+        warnings.push_back(gs_hlod_world_route_check::describe(problem, gs_hlod_world_route_check::import_note(**world)));
+    } else if (world.is_valid() && gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())) {
         if (memory_problem.is_empty() && is_inside_tree() && !gs_hlod_world_placement::transform_supported(get_global_transform())) {
             warnings.push_back(gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::TRANSFORM));
         }
-        const gs_hlod_world_route_check::Problem problem = gs_hlod_world_route_check::find(**world);
         if (problem != gs_hlod_world_route_check::Problem::NONE) {
             warnings.push_back(gs_hlod_world_route_check::describe(problem, gs_hlod_world_route_check::import_note(**world)));
         } else if (hlod_auto_tree_refusal != gs_hlod_resident_auto_tree::Refusal::NONE) {
@@ -1888,6 +1881,61 @@ void GaussianSplatWorld3D::set_region_override(int p_region, const Ref<GaussianS
 }
 void GaussianSplatWorld3D::clear_region_override(int p_region) { region_overrides->clear_override(p_region); _sync_region_overrides(); }
 void GaussianSplatWorld3D::clear_all_region_overrides() { region_overrides->clear_all(); _sync_region_overrides(); }
-void GaussianSplatWorld3D::set_tint(const Color &p_color, float p_strength) { auto whole = region_overrides->whole_asset(); whole->set_tint(p_color); whole->set_tint_strength(p_strength); _sync_region_overrides(); }
-void GaussianSplatWorld3D::set_emissive(const Color &p_color) { region_overrides->whole_asset()->set_emissive(p_color); _sync_region_overrides(); }
+void GaussianSplatWorld3D::_regions_may_have_changed() {
+    const PackedStringArray before = region_overrides->region_property_names();
+    region_overrides->set_manifest(world.is_valid() ? world->get_metadata() : Dictionary());
+    if (region_overrides->region_property_names() != before) { notify_property_list_changed(); }
+}
+// As GaussianSplatNode3D::_write_region_field(): a changed value alone is picked up by the next frame.
+bool GaussianSplatWorld3D::_write_region_field(const StringName &p_region, const StringName &p_field, const Variant &p_value) {
+    bool layout_changed = false;
+    if (!region_overrides->set_field(p_region, p_field, p_value, layout_changed)) { return false; }
+    RenderingServerDefault::redraw_request(); // Not a RenderingServer command: the editor would not draw the change.
+    if (!layout_changed) { return true; }
+    _sync_region_overrides();
+    if (p_region != StringName()) {
+        if (world.is_valid() && p_value.get_type() != Variant::NIL && region_overrides->unresolved_regions().has(p_region)) {
+            WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s': the world has no region named '%s'; the value is kept but has no effect.", get_name(), p_region));
+        }
+        update_configuration_warnings();
+    }
+    return true;
+}
+Variant GaussianSplatWorld3D::_read_whole_field(const StringName &p_field) const {
+    Variant value;
+    region_overrides->get_field(StringName(), p_field, value);
+    return value;
+}
+bool GaussianSplatWorld3D::_set(const StringName &p_name, const Variant &p_value) {
+    StringName region, field;
+    if (p_name == StringName(GSRegionOverrideState::GIVEN_BACK_PROPERTY)) {
+        for (const String &name : PackedStringArray(p_value)) {
+            if (GSRegionOverrideState::split_property(name, region, field)) { _write_region_field(region, field, Variant()); }
+        }
+        return true;
+    }
+    return GSRegionOverrideState::split_property(p_name, region, field) && _write_region_field(region, field, p_value);
+}
+bool GaussianSplatWorld3D::_get(const StringName &p_name, Variant &r_ret) const {
+    StringName region, field;
+    if (p_name == StringName(GSRegionOverrideState::GIVEN_BACK_PROPERTY)) {
+        r_ret = region_overrides->given_back(this);
+        return true;
+    }
+    return GSRegionOverrideState::split_property(p_name, region, field) && region_overrides->get_field(region, field, r_ret);
+}
+void GaussianSplatWorld3D::_get_property_list(List<PropertyInfo> *p_list) const { region_overrides->get_property_list(p_list, this); }
+bool GaussianSplatWorld3D::_property_can_revert(const StringName &p_name) const { return region_overrides->owns_property(p_name); }
+bool GaussianSplatWorld3D::_property_get_revert(const StringName &p_name, Variant &r_property) const {
+    if (!_property_can_revert(p_name)) { return false; }
+    r_property = Variant(); // null: the region follows the world again, instead of keeping today's value.
+    return true;
+}
+void GaussianSplatWorld3D::set_tint(const Color &p_color, float p_strength) { set_tint_color(p_color); set_tint_strength(p_strength); }
+void GaussianSplatWorld3D::set_tint_color(const Color &p_color) { _write_region_field(StringName(), SNAME("tint"), p_color); }
+Color GaussianSplatWorld3D::get_tint_color() const { return _read_whole_field(SNAME("tint")); }
+void GaussianSplatWorld3D::set_tint_strength(float p_strength) { _write_region_field(StringName(), SNAME("tint_strength"), p_strength); }
+float GaussianSplatWorld3D::get_tint_strength() const { return _read_whole_field(SNAME("tint_strength")); }
+void GaussianSplatWorld3D::set_emissive(const Color &p_color) { _write_region_field(StringName(), SNAME("emissive"), p_color); }
+Color GaussianSplatWorld3D::get_emissive() const { return _read_whole_field(SNAME("emissive")); }
 void GaussianSplatWorld3D::set_hidden(bool p_hidden) { region_overrides->set_hidden(p_hidden); _sync_region_overrides(); }

@@ -144,9 +144,16 @@ static const char *_sort_preflight_error_name(SortPreflightError p_error) {
     }
 }
 
+#ifdef TESTS_ENABLED
+static std::atomic<uint32_t> radix_kernel_compiles{ 0 };
+#endif
+
 // Static helper function for creating compute shaders with new API
 static RID create_compute_shader_from_spirv(RenderingDevice *rd, const String &source) {
     ERR_FAIL_NULL_V(rd, RID());
+#ifdef TESTS_ENABLED
+    radix_kernel_compiles.fetch_add(1u);
+#endif
 
     String compile_error;
     Vector<uint8_t> spirv_data = rd->shader_compile_spirv_from_source(
@@ -1613,16 +1620,16 @@ String RadixSort::_probe_block_scatter_layout(RenderingDevice *p_rd, bool p_forc
     // the legacy kernels and is not cached (the next build probes again). compute_list_begin refuses an open list and a
     // foreign thread.
     const uint32_t sentinel[2] = { kRadixBlockProbeUnwritten, kRadixBlockProbeUnwritten };
-    if (p_rd->buffer_update(block_sort.digit_offsets, 0, sizeof(sentinel), sentinel) != OK) {
+    if (p_rd->buffer_update(block_digit_offsets, 0, sizeof(sentinel), sentinel) != OK) {
         return "scatter layout probe: sentinel write failed";
     }
     Vector<RD::Uniform> uniforms;
     const std::pair<int, RID> bindings[] = { { 0, bin_counts_buffer }, { 1, temp_keys_buffer }, { 2, histogram_buffer },
-        { 3, temp_values_buffer }, { 4, bin_prefix_buffer }, { 8, block_sort.digit_offsets } };
+        { 3, temp_values_buffer }, { 4, bin_prefix_buffer }, { 8, block_digit_offsets } };
     for (const std::pair<int, RID> &binding : bindings) {
         uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, binding.first, binding.second));
     }
-    const RID set = p_rd->uniform_set_create(uniforms, block_sort.shader[KERNEL_SCATTER], 0);
+    const RID set = p_rd->uniform_set_create(uniforms, kernels->block.shader[KERNEL_SCATTER], 0);
     if (!set.is_valid()) {
         return "scatter layout probe: uniform set failed";
     }
@@ -1633,14 +1640,14 @@ String RadixSort::_probe_block_scatter_layout(RenderingDevice *p_rd, bool p_forc
     }
     PushConstants push;
     push.pad0 = 1u; // probe mode
-    p_rd->compute_list_bind_compute_pipeline(list, block_sort.pipeline[KERNEL_SCATTER]);
+    p_rd->compute_list_bind_compute_pipeline(list, kernels->block.pipeline[KERNEL_SCATTER]);
     p_rd->compute_list_bind_uniform_set(list, set, 0);
     p_rd->compute_list_set_push_constant(list, &push, sizeof(push));
     p_rd->compute_list_dispatch(list, 1, 1, 1);
     p_rd->compute_list_end();
     // The copy is recorded behind the dispatch; RenderingDevice keeps the buffers it reads until the frame retires,
     // so freeing this sorter (or its set) before the answer lands is safe.
-    const Error readback = p_rd->buffer_get_data_async(block_sort.digit_offsets,
+    const Error readback = p_rd->buffer_get_data_async(block_digit_offsets,
             callable_mp_static(&_radix_block_probe_answer).bind(device_id, source_hash), 0, sizeof(sentinel));
     p_rd->free(set);
 #ifdef TESTS_ENABLED
@@ -1708,13 +1715,13 @@ void RadixSort::_poll_block_probe(bool p_from_sort) const {
 
 bool RadixSort::_block_path_ready() const {
     _poll_block_probe(true); // called once per sort
-    return block_sort.is_valid() && !block_probe_pending && block_sort_unavailable_reason.is_empty() &&
+    return _has_block_kernels() && !block_probe_pending && block_sort_unavailable_reason.is_empty() &&
             block_probe_pending_reason.is_empty();
 }
 
 bool RadixSort::has_block_path() const {
     _poll_block_probe();
-    return block_sort.is_valid() && !block_probe_pending && block_sort_unavailable_reason.is_empty() &&
+    return _has_block_kernels() && !block_probe_pending && block_sort_unavailable_reason.is_empty() &&
             block_probe_pending_reason.is_empty();
 }
 
@@ -1725,7 +1732,7 @@ bool RadixSort::is_block_probe_pending() const {
 
 String RadixSort::get_block_path_unavailable_reason() const {
     _poll_block_probe();
-    if (!block_sort.is_valid() || !block_sort_unavailable_reason.is_empty()) {
+    if (!_has_block_kernels() || !block_sort_unavailable_reason.is_empty()) {
         return block_sort_unavailable_reason;
     }
     return block_probe_pending_reason;
@@ -1742,19 +1749,19 @@ Error RadixSort::_create_block_sort_sets(RenderingDevice *p_rd, RID p_keys, RID 
         for (const std::pair<int, RID> &binding : p_bindings) {
             uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, binding.first, binding.second));
         }
-        r_set = p_rd->uniform_set_create(uniforms, block_sort.shader[p_kernel], 0);
+        r_set = p_rd->uniform_set_create(uniforms, kernels->block.shader[p_kernel], 0);
         if (!r_set.is_valid()) {
             return false;
         }
         uniform_sets.push_back(r_set);
         return true;
     };
-    const bool ok = make(KERNEL_CLEAR, { { 5, block_sort.digit_histogram } }, r_sets.clear) &&
-            make(KERNEL_DIGIT_HISTOGRAM, { { 0, p_count }, { 1, p_keys }, { 5, block_sort.digit_histogram } }, r_sets.digit_histogram) &&
-            make(KERNEL_DIGIT_SCAN, { { 5, block_sort.digit_histogram }, { 6, block_sort.digit_offsets } }, r_sets.digit_scan) &&
+    const bool ok = make(KERNEL_CLEAR, { { 5, block_digit_histogram } }, r_sets.clear) &&
+            make(KERNEL_DIGIT_HISTOGRAM, { { 0, p_count }, { 1, p_keys }, { 5, block_digit_histogram } }, r_sets.digit_histogram) &&
+            make(KERNEL_DIGIT_SCAN, { { 5, block_digit_histogram }, { 6, block_digit_offsets } }, r_sets.digit_scan) &&
             make(KERNEL_COUNT, { { 0, p_count }, { 1, p_keys }, { 7, histogram_buffer } }, r_sets.count_even) &&
             make(KERNEL_COUNT, { { 0, p_count }, { 1, temp_keys_buffer }, { 7, histogram_buffer } }, r_sets.count_odd) &&
-            make(KERNEL_BLOCK_SCAN, { { 0, p_count }, { 6, block_sort.digit_offsets }, { 7, histogram_buffer }, { 8, wg_prefix_buffer } }, r_sets.block_scan) &&
+            make(KERNEL_BLOCK_SCAN, { { 0, p_count }, { 6, block_digit_offsets }, { 7, histogram_buffer }, { 8, wg_prefix_buffer } }, r_sets.block_scan) &&
             make(KERNEL_SCATTER, { { 0, p_count }, { 1, p_keys }, { 2, temp_keys_buffer }, { 3, p_values }, { 4, temp_values_buffer }, { 8, wg_prefix_buffer } }, r_sets.scatter_even) &&
             make(KERNEL_SCATTER, { { 0, p_count }, { 1, temp_keys_buffer }, { 2, p_keys }, { 3, temp_values_buffer }, { 4, p_values }, { 8, wg_prefix_buffer } }, r_sets.scatter_odd);
     if (!ok) {
@@ -2090,6 +2097,122 @@ uint64_t RadixSort::_sort_async_internal(RID keys_buffer, RID values_buffer, uin
     return current_sort_value;
 }
 
+// Every kernel set in use. Guards the counts and the building: two sorters of one key never build it twice.
+static Mutex radix_kernels_mutex;
+
+LocalVector<RadixSort::Kernels *> &RadixSort::_kernel_sets() {
+    static LocalVector<Kernels *> sets;
+    return sets;
+}
+
+Error RadixSort::_acquire_kernels(RenderingDevice *p_rd, const KernelKey &p_key) {
+    MutexLock lock(radix_kernels_mutex);
+    ERR_FAIL_COND_V(kernels != nullptr, ERR_ALREADY_IN_USE);
+    for (Kernels *set : _kernel_sets()) {
+        if (set->key == p_key) {
+            kernels = set;
+            break;
+        }
+    }
+    if (!kernels) {
+        kernels = memnew(Kernels);
+        kernels->key = p_key;
+        _kernel_sets().push_back(kernels);
+    }
+    ++kernels->users;
+    // Where the build fails, the caller's cleanup gives its count back. A later sorter builds what is missing.
+    const Error err = create_variant(p_rd, p_key.radix_bits);
+    if (err != OK) {
+        return err;
+    }
+    return kernels->indirect_dispatch_pipeline.is_valid() ? OK : _build_indirect_dispatch(p_rd, *kernels);
+}
+
+bool RadixSort::_ensure_block_kernels(RenderingDevice *p_rd) {
+    MutexLock lock(radix_kernels_mutex);
+    ERR_FAIL_NULL_V(kernels, false);
+    if (kernels->block.is_valid()) {
+        return true;
+    }
+#ifdef TESTS_ENABLED
+    radix_kernel_compiles.fetch_add(uint32_t(gs_radix_block_sort::KERNEL_MAX));
+#endif
+    return kernels->block.create(p_rd, kernels->key.serial_scatter) == OK;
+}
+
+void RadixSort::_release_kernels(Kernels *&r_kernels, RenderingDevice *p_rd) {
+    MutexLock lock(radix_kernels_mutex);
+    Kernels *set = r_kernels;
+    r_kernels = nullptr;
+    if (!set || --set->users != 0) {
+        return;
+    }
+    _kernel_sets().erase(set);
+    if (p_rd) {
+        const auto free_pair = [&](RID p_pipeline, RID p_shader) {
+            if (p_pipeline.is_valid() && p_rd->compute_pipeline_is_valid(p_pipeline)) {
+                p_rd->free(p_pipeline);
+            }
+            if (p_shader.is_valid()) {
+                p_rd->free(p_shader);
+            }
+        };
+        set->block.free(p_rd);
+        free_pair(set->indirect_dispatch_pipeline, set->indirect_dispatch_shader);
+        for (const RadixVariant &variant : set->variants) {
+            free_pair(variant.scatter_pipeline, variant.scatter_shader);
+            free_pair(variant.wg_prefix_pipeline, variant.wg_prefix_shader);
+            free_pair(variant.bin_prefix_pipeline, variant.bin_prefix_shader);
+            free_pair(variant.histogram_pipeline, variant.histogram_shader);
+        }
+    }
+    memdelete(set);
+}
+
+bool RadixSort::_has_block_kernels() const {
+    return kernels && kernels->block.is_valid() && block_digit_histogram.is_valid() && block_digit_offsets.is_valid();
+}
+
+void RadixSort::_free_block_buffers(RenderingDevice *p_rd) {
+    for (RID *buffer : { &block_digit_histogram, &block_digit_offsets }) {
+        if (p_rd && buffer->is_valid()) {
+            p_rd->free(*buffer);
+        }
+        *buffer = RID();
+    }
+}
+
+RadixSort::KernelHold::KernelHold(const Ref<IGPUSorter> &p_sorter) {
+    const RadixSort *sorter = Object::cast_to<RadixSort>(p_sorter.ptr());
+    if (!sorter) {
+        return;
+    }
+    MutexLock lock(radix_kernels_mutex);
+    if (sorter->kernels) {
+        held = sorter->kernels;
+        device = sorter->resource_device;
+        ++held->users;
+    }
+}
+
+RadixSort::KernelHold::~KernelHold() {
+    if (held) {
+        const bool alive = _device_is_active(device) && ResourceOwnerMismatchContract::is_device_generation_valid(device, held->key.device_id);
+        _release_kernels(held, alive ? device : nullptr);
+    }
+}
+
+#ifdef TESTS_ENABLED
+uint32_t RadixSort::get_kernel_compiles_for_testing() {
+    return radix_kernel_compiles.load();
+}
+
+uint32_t RadixSort::get_kernel_sets_for_testing() {
+    MutexLock lock(radix_kernels_mutex);
+    return _kernel_sets().size();
+}
+#endif
+
 Error RadixSort::create_variant(RenderingDevice *device, uint32_t radix_bits) {
     GS_STARTUP_SCOPE("sorter_create_variant");
     if (!device) {
@@ -2106,7 +2229,7 @@ Error RadixSort::create_variant(RenderingDevice *device, uint32_t radix_bits) {
         return ERR_INVALID_PARAMETER;
     }
 
-    for (const RadixVariant &existing : variants) {
+    for (const RadixVariant &existing : kernels->variants) {
         if (existing.radix_bits == radix_bits) {
             return OK;
         }
@@ -2597,12 +2720,15 @@ void main() {
         return ERR_CANT_CREATE;
     }
 
-    variants.push_back(variant);
+    kernels->variants.push_back(variant);
     return OK;
 }
 
 const RadixSort::RadixVariant *RadixSort::get_variant(uint32_t radix_bits) const {
-    for (const RadixVariant &variant : variants) {
+    if (!kernels) {
+        return nullptr;
+    }
+    for (const RadixVariant &variant : kernels->variants) {
         if (variant.radix_bits == radix_bits) {
             return &variant;
         }
@@ -2617,14 +2743,67 @@ const RadixSort::RadixVariant *RadixSort::select_variant(uint32_t element_count)
     }
 
     const RadixVariant *variant = get_variant(desired_bits);
-    if (!variant && !variants.is_empty()) {
-        variant = &variants[0];
+    if (!variant && kernels && !kernels->variants.is_empty()) {
+        variant = &kernels->variants[0];
     }
     return variant;
 }
 
 uint32_t RadixSort::get_workgroup_count(uint32_t element_count) const {
     return MAX<uint32_t>(1, (element_count + workgroup_size - 1) / workgroup_size);
+}
+
+Error RadixSort::_build_indirect_dispatch(RenderingDevice *p_rd, Kernels &r_kernels) {
+    String dispatch_source = R"(
+#version 450
+
+layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+
+layout(set = 0, binding = 0, std430) readonly buffer IndirectCount {
+    uint dispatch_xyz[3];
+    uint element_count;
+    uint overflow_flag;
+    uint unclamped_total;
+} indirect_in;
+
+layout(set = 0, binding = 1, std430) buffer DispatchArgs {
+    uint dispatch_xyz[3];
+    uint pad0;
+} indirect_out;
+
+layout(push_constant) uniform PushConstants {
+    uint workgroup_size;
+    uint pad0;
+    uint pad1;
+    uint pad2;
+} params;
+
+void main() {
+    uint count = indirect_in.element_count;
+    uint groups = (count + params.workgroup_size - 1u) / params.workgroup_size;
+    if (groups == 0u) {
+        groups = 1u;
+    }
+    indirect_out.dispatch_xyz[0] = groups;
+    indirect_out.dispatch_xyz[1] = 1u;
+    indirect_out.dispatch_xyz[2] = 1u;
+}
+)";
+
+    const RID shader = create_compute_shader_from_spirv(p_rd, dispatch_source);
+    if (!shader.is_valid()) {
+        GS_LOG_ERROR_DEFAULT("RadixSort: Failed to create indirect dispatch compute shader");
+        return ERR_CANT_CREATE;
+    }
+    const RID pipeline = p_rd->compute_pipeline_create(shader);
+    if (!pipeline.is_valid()) {
+        GS_LOG_ERROR_DEFAULT("RadixSort: Failed to create indirect dispatch compute pipeline");
+        p_rd->free(shader);
+        return ERR_CANT_CREATE;
+    }
+    r_kernels.indirect_dispatch_shader = shader;
+    r_kernels.indirect_dispatch_pipeline = pipeline;
+    return OK;
 }
 
 Error RadixSort::initialize(RenderingDevice *p_rd, uint32_t p_max_elements) {
@@ -2709,28 +2888,22 @@ Error RadixSort::initialize(RenderingDevice *p_rd, uint32_t p_max_elements) {
     key_stride_words = use_64bit_keys ? 2u : 1u;
     key_stride_bytes = key_stride_words * sizeof(uint32_t);
 
-    variants.clear();
-    Error err = create_variant(resource_rd, primary_radix_bits);
-    if (err != OK) {
+    KernelKey kernel_key;
+    kernel_key.device_id = resource_device_generation;
+    kernel_key.radix_bits = primary_radix_bits;
+    kernel_key.key_bits = key_config.key_bits;
+    kernel_key.workgroup_size = workgroup_size;
+    kernel_key.subgroups = subgroups_available;
+    kernel_key.serial_scatter = _radix_force_serial_scatter();
+    const Error kernel_err = _acquire_kernels(resource_rd, kernel_key);
+    if (kernel_err != OK) {
         _cleanup_partial_init(resource_rd);
-        return err;
-    }
-    if (secondary_radix_bits != 0) {
-        err = create_variant(resource_rd, secondary_radix_bits);
-        if (err != OK) {
-        _cleanup_partial_init(resource_rd);
-            return err;
-        }
-    }
-
-    if (variants.is_empty()) {
-        _cleanup_partial_init(resource_rd);
-        ERR_FAIL_V_MSG(ERR_CANT_CREATE, "RadixSort: No shader variants created");
+        return kernel_err;
     }
 
     max_radix_size = 0;
     max_num_passes = 0;
-    for (const RadixVariant &variant : variants) {
+    for (const RadixVariant &variant : kernels->variants) {
         max_radix_size = MAX(max_radix_size, variant.radix_size);
         max_num_passes = MAX(max_num_passes, variant.num_passes);
     }
@@ -2805,55 +2978,6 @@ Error RadixSort::initialize(RenderingDevice *p_rd, uint32_t p_max_elements) {
     }
     resource_rd->set_resource_name(indirect_dispatch_args_buffer, "GS_RadixSortIndirectDispatchArgs");
 
-    String dispatch_source = R"(
-#version 450
-
-layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
-
-layout(set = 0, binding = 0, std430) readonly buffer IndirectCount {
-    uint dispatch_xyz[3];
-    uint element_count;
-    uint overflow_flag;
-    uint unclamped_total;
-} indirect_in;
-
-layout(set = 0, binding = 1, std430) buffer DispatchArgs {
-    uint dispatch_xyz[3];
-    uint pad0;
-} indirect_out;
-
-layout(push_constant) uniform PushConstants {
-    uint workgroup_size;
-    uint pad0;
-    uint pad1;
-    uint pad2;
-} params;
-
-void main() {
-    uint count = indirect_in.element_count;
-    uint groups = (count + params.workgroup_size - 1u) / params.workgroup_size;
-    if (groups == 0u) {
-        groups = 1u;
-    }
-    indirect_out.dispatch_xyz[0] = groups;
-    indirect_out.dispatch_xyz[1] = 1u;
-    indirect_out.dispatch_xyz[2] = 1u;
-}
-)";
-
-    indirect_dispatch_shader = create_compute_shader_from_spirv(resource_rd, dispatch_source);
-    if (!indirect_dispatch_shader.is_valid()) {
-        GS_LOG_ERROR_DEFAULT("RadixSort: Failed to create indirect dispatch compute shader");
-        _cleanup_partial_init(resource_rd);
-        return ERR_CANT_CREATE;
-    }
-    indirect_dispatch_pipeline = resource_rd->compute_pipeline_create(indirect_dispatch_shader);
-    if (!indirect_dispatch_pipeline.is_valid()) {
-        GS_LOG_ERROR_DEFAULT("RadixSort: Failed to create indirect dispatch compute pipeline");
-        _cleanup_partial_init(resource_rd);
-        return ERR_CANT_CREATE;
-    }
-
 #undef RADIX_CREATE_BUFFER
 
     uniform_sets.clear();
@@ -2872,26 +2996,32 @@ void main() {
         device.subgroup_min_size = command_rd->limit_get(RenderingDevice::LIMIT_SUBGROUP_MIN_SIZE);
         device.subgroups_allowed = !_subgroup_prefix_forced_off();
         block_sort_unavailable_reason = gs_radix_block_sort::unsupported_reason(device, use_64bit_keys);
-        const bool force_serial_scatter = _radix_force_serial_scatter();
         block_probe_subgroups = 0;
         block_probe_subgroup_size = 0;
         block_probe_pending = false;
         block_probe_pending_reason = String();
         if (block_sort_unavailable_reason.is_empty()) {
             GS_STARTUP_SCOPE("sorter_block_kernels");
-            if (block_sort.create(resource_rd, force_serial_scatter) != OK) {
+            const uint32_t digit_bytes = gs_radix_block_sort::kDigits * gs_radix_block_sort::kRadix * sizeof(uint32_t);
+            block_digit_histogram = resource_rd->storage_buffer_create(digit_bytes);
+            block_digit_offsets = resource_rd->storage_buffer_create(digit_bytes);
+            if (block_digit_histogram.is_valid() && block_digit_offsets.is_valid() && _ensure_block_kernels(resource_rd)) {
+                resource_rd->set_resource_name(block_digit_histogram, "GS_RadixBlockSortDigitHistogram");
+                resource_rd->set_resource_name(block_digit_offsets, "GS_RadixBlockSortDigitOffsets");
+            } else {
                 block_sort_unavailable_reason = "block kernels failed to build";
+                _free_block_buffers(resource_rd);
             }
         }
         if (block_sort_unavailable_reason.is_empty()) {
             GS_STARTUP_SCOPE("sorter_block_probe");
-            block_sort_unavailable_reason = _probe_block_scatter_layout(resource_rd, force_serial_scatter);
+            block_sort_unavailable_reason = _probe_block_scatter_layout(resource_rd, kernels->key.serial_scatter);
             if (!block_sort_unavailable_reason.is_empty()) {
-                block_sort.free(resource_rd);
+                _free_block_buffers(resource_rd); // The kernels stay with their set: another sorter may hold them.
             }
         }
         if (use_64bit_keys) {
-            GS_LOG_INFO_DEFAULT(!block_sort.is_valid() ? vformat("RadixSort: legacy kernels for 64-bit keys (%s)", block_sort_unavailable_reason)
+            GS_LOG_INFO_DEFAULT(!_has_block_kernels() ? vformat("RadixSort: legacy kernels for 64-bit keys (%s)", block_sort_unavailable_reason)
                     : block_probe_pending ? String("RadixSort: legacy kernels for 64-bit keys until the scatter layout probe answers")
                     : String("RadixSort: block path for 64-bit keys"));
         }
@@ -2934,63 +3064,8 @@ void RadixSort::_cleanup_partial_init(RenderingDevice *p_rd) {
 
 #undef SAFE_FREE
 
-    block_sort.free(p_rd);
-
-    if (indirect_dispatch_pipeline.is_valid()) {
-        if (p_rd->compute_pipeline_is_valid(indirect_dispatch_pipeline)) {
-            p_rd->free(indirect_dispatch_pipeline);
-        }
-        indirect_dispatch_pipeline = RID();
-    }
-    if (indirect_dispatch_shader.is_valid()) {
-        p_rd->free(indirect_dispatch_shader);
-        indirect_dispatch_shader = RID();
-    }
-
-    // Clean up shader variants
-    for (RadixVariant &variant : variants) {
-        if (variant.scatter_pipeline.is_valid()) {
-            if (p_rd->compute_pipeline_is_valid(variant.scatter_pipeline)) {
-                p_rd->free(variant.scatter_pipeline);
-            }
-            variant.scatter_pipeline = RID();
-        }
-        if (variant.wg_prefix_pipeline.is_valid()) {
-            if (p_rd->compute_pipeline_is_valid(variant.wg_prefix_pipeline)) {
-                p_rd->free(variant.wg_prefix_pipeline);
-            }
-            variant.wg_prefix_pipeline = RID();
-        }
-        if (variant.bin_prefix_pipeline.is_valid()) {
-            if (p_rd->compute_pipeline_is_valid(variant.bin_prefix_pipeline)) {
-                p_rd->free(variant.bin_prefix_pipeline);
-            }
-            variant.bin_prefix_pipeline = RID();
-        }
-        if (variant.histogram_pipeline.is_valid()) {
-            if (p_rd->compute_pipeline_is_valid(variant.histogram_pipeline)) {
-                p_rd->free(variant.histogram_pipeline);
-            }
-            variant.histogram_pipeline = RID();
-        }
-        if (variant.scatter_shader.is_valid()) {
-            p_rd->free(variant.scatter_shader);
-            variant.scatter_shader = RID();
-        }
-        if (variant.wg_prefix_shader.is_valid()) {
-            p_rd->free(variant.wg_prefix_shader);
-            variant.wg_prefix_shader = RID();
-        }
-        if (variant.bin_prefix_shader.is_valid()) {
-            p_rd->free(variant.bin_prefix_shader);
-            variant.bin_prefix_shader = RID();
-        }
-        if (variant.histogram_shader.is_valid()) {
-            p_rd->free(variant.histogram_shader);
-            variant.histogram_shader = RID();
-        }
-    }
-    variants.clear();
+    _free_block_buffers(p_rd);
+    _release_kernels(kernels, p_rd);
 
     // Clear device pointers and generations
     uniform_sets.clear();
@@ -3026,17 +3101,7 @@ void RadixSort::shutdown() {
     } else {
         // Device may be gone or different - just invalidate RIDs without freeing
         // Resources will be cleaned up when the owning device is destroyed
-        for (RadixVariant &variant : variants) {
-            variant.scatter_pipeline = RID();
-            variant.wg_prefix_pipeline = RID();
-            variant.bin_prefix_pipeline = RID();
-            variant.histogram_pipeline = RID();
-            variant.scatter_shader = RID();
-            variant.wg_prefix_shader = RID();
-            variant.bin_prefix_shader = RID();
-            variant.histogram_shader = RID();
-        }
-        variants.clear();
+        _release_kernels(kernels, nullptr);
         uniform_sets.clear();
         uniform_owner = nullptr;
         uniform_owner_generation = 0;
@@ -3048,9 +3113,7 @@ void RadixSort::shutdown() {
         temp_values_buffer = RID();
         indirect_count_buffer = RID();
         indirect_dispatch_args_buffer = RID();
-        indirect_dispatch_shader = RID();
-        indirect_dispatch_pipeline = RID();
-        block_sort = gs_radix_block_sort::Pipelines();
+        _free_block_buffers(nullptr);
         resource_device = nullptr;
         resource_device_generation = 0;
         local_rd = nullptr;
@@ -3187,11 +3250,11 @@ uint64_t RadixSort::_sort_indirect_internal(RID keys_buffer, RID values_buffer, 
     RID dispatch_uniform_set;
     RID dispatch_args_buffer = indirect_dispatch_args_buffer;
     bool use_indirect_dispatch = false;
-    if (indirect_dispatch_shader.is_valid() && indirect_dispatch_pipeline.is_valid() && dispatch_args_buffer.is_valid()) {
+    if (kernels->indirect_dispatch_pipeline.is_valid() && dispatch_args_buffer.is_valid()) {
         Vector<RD::Uniform> dispatch_uniforms;
         dispatch_uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 0, count_buffer));
         dispatch_uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, dispatch_args_buffer));
-        dispatch_uniform_set = resource_rd->uniform_set_create(dispatch_uniforms, indirect_dispatch_shader, 0);
+        dispatch_uniform_set = resource_rd->uniform_set_create(dispatch_uniforms, kernels->indirect_dispatch_shader, 0);
         if (dispatch_uniform_set.is_valid()) {
             resource_rd->set_resource_name(dispatch_uniform_set, "GS_RadixSort_IndirectDispatchSet");
             uniform_sets.push_back(dispatch_uniform_set);
@@ -3224,7 +3287,7 @@ uint64_t RadixSort::_sort_indirect_internal(RID keys_buffer, RID values_buffer, 
         ScopedGpuMarkerEx dispatch_marker(compute_rd, "GS_RadixSort_IndirectArgs", PassColors::SORTING);
         ComputeListID dispatch_list = compute_rd->compute_list_begin();
         if (dispatch_list != RD::INVALID_ID) {
-            compute_rd->compute_list_bind_compute_pipeline(dispatch_list, indirect_dispatch_pipeline);
+            compute_rd->compute_list_bind_compute_pipeline(dispatch_list, kernels->indirect_dispatch_pipeline);
             compute_rd->compute_list_bind_uniform_set(dispatch_list, dispatch_uniform_set, 0);
             struct DispatchParams {
                 uint32_t workgroup_size;
@@ -3332,7 +3395,7 @@ uint64_t RadixSort::_sort_indirect_internal(RID keys_buffer, RID values_buffer, 
         PushConstants push;
         push.capacity = max_elements;
         auto run = [&](Kernel p_kernel, RID p_set, bool p_indirect, uint32_t p_groups, uint32_t p_pass) {
-            command_rd->compute_list_bind_compute_pipeline(compute_list, block_sort.pipeline[p_kernel]);
+            command_rd->compute_list_bind_compute_pipeline(compute_list, kernels->block.pipeline[p_kernel]);
             command_rd->compute_list_bind_uniform_set(compute_list, p_set, 0);
             push.pass = p_pass;
             command_rd->compute_list_set_push_constant(compute_list, &push, sizeof(push));
@@ -4326,7 +4389,7 @@ bool RadixSort::get_allocated_buffer_bytes(uint64_t &r_bytes) const {
     r_bytes = 0;
     const RID ids[] = { histogram_buffer, wg_prefix_buffer, bin_counts_buffer, bin_prefix_buffer,
         temp_keys_buffer, temp_values_buffer, indirect_count_buffer, indirect_dispatch_args_buffer,
-        block_sort.digit_histogram, block_sort.digit_offsets };
+        block_digit_histogram, block_digit_offsets };
     const uint64_t block_digit_bytes = uint64_t(gs_radix_block_sort::kDigits) * gs_radix_block_sort::kRadix * 4u;
     static_assert(2u * uint64_t(gs_radix_block_sort::kDigits) * gs_radix_block_sort::kRadix * 4u ==
                     GPUSortingConstants::RADIX_BLOCK_DIGIT_BUFFER_BYTES,

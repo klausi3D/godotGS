@@ -1684,10 +1684,6 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             DeviceVramLedger::StreamedAtlasBound(resource_state.hlod_stream_atlas_limit_bound)));
     stats["hlod_stream_page_store_active"] = resource_state.hlod_streaming &&resource_state.hlod_streamer.is_valid() &&
             resource_state.hlod_streamer->uses_page_store(resource_state.hlod_page_store.get());
-    const auto &payload_streaming_state = state_view.get_streaming_state();
-    if (!resource_state.hlod_streaming && payload_streaming_state.current_streaming_system.is_valid()) {
-        stats["payload_telemetry"] = payload_streaming_state.current_streaming_system->get_payload_telemetry();
-    }
     if (resource_state.hlod_streaming && resource_state.hlod_streamer.is_valid()) {
         stats["payload_telemetry"] = resource_state.hlod_streamer->get_payload_telemetry();
         const HlodNodeStreamer::Telemetry &t = resource_state.hlod_streamer->get_telemetry();
@@ -1808,7 +1804,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_edit_event"] = resource_state.hlod_edit_event;
     stats["hlod_edit_probe"] = resource_state.hlod_edit_probe_result;
     stats["hlod_edit_forced_frames"] = int64_t(resource_state.hlod_edit_forced_frames);
-    stats["hlod_edit_legacy_bootstrap_attempts"] = int64_t(resource_state.hlod_edit_legacy_bootstrap_attempts);
+    stats["chunk_route_entries"] = int64_t(resource_state.chunk_route_entries);
     stats["hlod_edit_rebuilds"] = int64_t(resource_state.hlod_edit_rebuilds);
     stats["hlod_edit_blank_frames"] = int64_t(resource_state.hlod_edit_blank_frames);
     stats["hlod_edit_committed_revision"] = resource_state.hlod_committed_edit.is_valid() ? int64_t(resource_state.hlod_committed_edit->edit_revision) : int64_t(0);
@@ -2263,8 +2259,8 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_owned_byte_upper_bound"] = int64_t(ledger_snapshot.admitted_device_bytes);
     stats["hlod_selected_nodes"] = resource_state.hlod_selected_nodes;
     const auto &resize = resource_state.hlod_resize;
-    stats["hlod_resize_target"] = resource_state.hlod_requested_view_size;
-    stats["hlod_resize_raster"] = resize.raster == Vector2i() ? resource_state.hlod_requested_view_size : resize.raster;
+    stats["hlod_resize_target"] = resource_state.hlod_view_extent.drawn;
+    stats["hlod_resize_raster"] = resize.raster == Vector2i() ? resource_state.hlod_view_extent.drawn : resize.raster;
     stats["hlod_resize_scaled"] = resize.raster != Vector2i();
     stats["hlod_resize_composited"] = resize.composite;
     stats["hlod_resize_scaled_frames"] = int64_t(resize.scaled_frames);
@@ -2836,36 +2832,6 @@ GaussianSplatRenderer::MonitorStreamingSnapshot GaussianSplatRenderer::get_monit
 			scene_state.payload_source_splat_count > 0 ||
 			scene_state.active_asset.is_valid();
 
-	const StreamingState &streaming_state = state_view.get_streaming_state();
-	if (!streaming_state.current_streaming_system.is_valid()) {
-		return snapshot;
-	}
-
-	Ref<GaussianStreamingSystem> streaming_system = streaming_state.current_streaming_system;
-	snapshot.has_streaming_system = true;
-	snapshot.runtime_ready = streaming_system->is_runtime_ready();
-	snapshot.streaming_analytics = streaming_system->get_streaming_analytics();
-	snapshot.vram_debug_stats = streaming_system->get_vram_debug_stats();
-	snapshot.chunk_culling_stats = streaming_system->get_chunk_culling_stats();
-	snapshot.lod_debug_stats = streaming_system->get_lod_debug_stats();
-	snapshot.vram_usage_bytes = streaming_system->get_vram_usage();
-	snapshot.chunks_loaded_this_frame = streaming_system->get_chunks_loaded_this_frame();
-	snapshot.chunks_evicted_this_frame = streaming_system->get_chunks_evicted_this_frame();
-	snapshot.visible_splat_count = streaming_system->get_visible_count();
-	snapshot.buffer_capacity_splats = streaming_system->get_buffer_capacity_splats();
-	snapshot.effective_splat_count = streaming_system->get_effective_splat_count();
-	snapshot.visible_chunk_change_ratio = streaming_system->get_visible_chunk_change_ratio();
-	snapshot.global_lod_blend_factor = streaming_system->get_global_lod_blend_factor();
-	snapshot.global_sh_band_level = streaming_system->get_global_sh_band_level();
-	snapshot.lod_hysteresis_zone = streaming_system->get_lod_hysteresis_zone();
-	snapshot.lod_blend_distance = streaming_system->get_lod_blend_distance();
-	snapshot.sh_compression_metrics_valid = true;
-	snapshot.sh_compression_metrics = streaming_system->get_total_sh_metrics();
-
-	Ref<VRAMBudgetRegulator> regulator = streaming_system->get_vram_regulator();
-	if (regulator.is_valid()) {
-		snapshot.lod_distance_multiplier = regulator->get_lod_distance_multiplier();
-	}
-
+	// has_streaming_system stays false: the chunk route does not run. Its monitors read zero until they go with it.
 	return snapshot;
 }

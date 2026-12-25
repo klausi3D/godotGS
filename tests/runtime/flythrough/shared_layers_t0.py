@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runner orchestration for the report-only D3-6 paired synthetic T0 experiment.
+"""Runner orchestration for the report-only D3-6 synthetic T0 experiment on the HLOD route.
 
 No C++ observation is inferred from a requested setting or a missing key. Native
 route-labelled diagnostics supply the bounded owners and publication counters;
@@ -525,12 +525,7 @@ def pressure_request(tree: Path) -> dict:
                 "from the streamed world; 0 keeps the atlas cap comparable with earlier pressure runs. "
                 "The unconstrained variant keeps the shipped default."),
             "page_splats": PRESSURE_PAGE_SPLATS, "record_bytes": PRESSURE_RECORD_BYTES,
-            "tree_pages_source": "V4 node directory of the prepared tree, read before any arm runs",
-            "chunk_arm": {"role": "unconstrained_reference", "reason": (
-                "every arm gets the same settings and the same 250k node cap, but the atlas override is read "
-                "only by the resident/HLOD publisher: the chunk streaming system has its own VRAM regulator "
-                "and no page cap that corresponds to a fraction of an HLOD tree, so no equivalent chunk "
-                "constraint is claimed and no pressure evidence is required of the chunk arm")}}
+            "tree_pages_source": "V4 node directory of the prepared tree, read before any arm runs"}
 
 
 def pressure_observations(result: dict, trace, route: str, pressure: dict) -> dict:
@@ -566,13 +561,6 @@ def pressure_observations(result: dict, trace, route: str, pressure: dict) -> di
         settles.append(row)
     out = {"route": route, "settles": settles,
            "scope": "final native counters and each stop/teleport checkpoint's settle receipt; report inputs only"}
-    if route != "hlod":
-        out.update(constraint="not_applied", role=pressure["chunk_arm"]["role"], reason=pressure["chunk_arm"]["reason"])
-        evicted = (trace.col("chunks_evicted_this_frame")
-                   if trace is not None and "chunks_evicted_this_frame" in trace.index else None)
-        out["evicted_chunks"] = (sum(evicted) if evicted and all(value >= 0 for value in evicted)
-                                 else missing("no complete per-frame chunk eviction column in the trace"))
-        return out
     reads, digests = stats.get("hlod_stream_payload_reads_total"), payload.get("content_digests")
     out.update(constraint="applied", atlas_pages_capacity=stat("hlod_stream_pages_capacity"),
                pages_resident_final=stat("hlod_stream_pages_resident"),
@@ -621,7 +609,7 @@ def run_arm(binary: Path, world: Path, route: str, prepared: dict, path: dict, t
     settings_samples = float32_values(result.get("shared_layers_settings_samples"))
     if route == "hlod" and settings_samples is not None and trace is not None:
         # HLOD has no chunk VRAM regulator revision. Preserve that raw absence,
-        # then use actual per-row node/camera/project readbacks for this paired
+        # then use actual per-row node/camera/project readbacks for this
         # diagnostic's settings invariance instead.
         for measured_pass in probe.get("passes", []):
             measured_pass["chunk_settings_measured"] = measured_pass.get("settings_measured")
@@ -632,13 +620,6 @@ def run_arm(binary: Path, world: Path, route: str, prepared: dict, path: dict, t
     observed["actual_checkpoint_poses"] = [{"pass_index": cp.get("pass_index"), "checkpoint": cp.get("checkpoint"),
                                             "pose": cp.get("pose")} for cp in result.get("checkpoints", [])]
     observed["settings_scope"] = result.get("shared_layers_settings_scope", {})
-    if route == "chunk" and trace is not None:
-        resident_rows = [row for row in trace.rows if trace.get(row, "render_ready") == 1
-                         and trace.get(row, "needed_not_resident_chunks") == 0
-                         and trace.get(row, "needed_chunks") > 0 and trace.get(row, "drawn_splats") > 0]
-        observed["runtime"]["gpu_resident_drawn_splats"] = (max(trace.get(row, "drawn_splats") for row in resident_rows)
-            if resident_rows else missing("no drawn trace row with render readiness and all needed chunks GPU resident"))
-        observed["runtime"]["gpu_residency_scope"] = "drawn_splats in actual trace rows with render_ready=1 and needed_not_resident_chunks=0"
     runtime_hash = result.get("engine_version", {}).get("hash")
     if expected_commit is not None and runtime_hash != expected_commit:
         # The build-info digest proves the artifact; the process's own engine
@@ -798,10 +779,9 @@ def run(repo: Path, binary: Path, cache_root: Path, out: Path, run_id: str,
             truth = rp.probe_groundtruth.build_groundtruth(manifest, path, rp.probe_path.checkpoints(path), rp.CAMERA, rp.ASPECT)
             write_json(out / "path.resolved.json", path)
             write_json(out / "world.groundtruth.json", truth)
-            for route, world in (("chunk", plain), ("hlod", tree)):
-                experiment["arms"][route] = capture_arm(binary, world, route, prepared, path, truth, manifest, out / route,
-                                                         expected_commit=candidate_commit, **extra)
-                write_json(out / "experiment.json", experiment)
+            experiment["arms"]["hlod"] = capture_arm(binary, tree, "hlod", prepared, path, truth, manifest, out / "hlod",
+                                                      expected_commit=candidate_commit, **extra)
+            write_json(out / "experiment.json", experiment)
             # Negative controls execute only AFTER every independently prepared
             # cold measurement; all measured source receipts remain clean.
             if control == "corrupt":

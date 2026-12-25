@@ -29,6 +29,9 @@
         void on_overflow_flag_readback(const Vector<uint8_t> &p_data, uint64_t p_request_frame_serial);
         void on_tile_counts_readback(const Vector<uint8_t> &p_data, uint64_t p_request_frame_serial);
 
+        // The tiles have changed: a readback on its way still has the old ones and is ignored when it arrives.
+        void forget_tile_counts() { tile_counts_state = AsyncTileCountsState(); }
+
         TileRenderer &owner;
         AsyncOverflowState overflow_state;
         AsyncTileCountsState tile_counts_state;

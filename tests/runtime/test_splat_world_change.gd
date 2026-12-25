@@ -18,6 +18,10 @@ extends SceneTree
 # A level that is only hidden makes way for a visible one, and comes back when it is shown again. Two levels shown in turns in
 # every frame do not change places every time.
 #
+# The GPU memory of a level goes with it (#1858): with each new level the buffers are as large as with the one before. Without
+# that, with a separate render thread, every change left the old level's buffers behind. A node whose world was cleared keeps a
+# sorter for max_splats, so that state has a fixed limit of its own. The program ends with a world still there.
+#
 # Every case runs with a world in memory and with a paged one, which loads its first splats from a file while it is drawn.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
@@ -31,6 +35,10 @@ const WAIT_MSEC := 20_000
 const TIMEOUT_MSEC := 240_000
 const BUDGET_MB := 144 # Of the full level: the big world fits it alone, but not beside the objects that fit.
 const BIG_WORLD := 400_000 # Splats.
+const MEMORY_WORLD := 60_000 # Splats, about 13 MB of buffers that stayed behind.
+const MEMORY_LIMIT_MB := 1.0
+const MEMORY_ROUNDS := 5
+const CLEARED_LIMIT_MB := 160.0 # Above the drawn level: the sorter for 5 million splats, and what the last frame used.
 const OBJECT_SPLATS := 100_000 # About 14 MB each.
 
 var _report := GsRuntimeReport.new(SCENARIO)
@@ -522,6 +530,65 @@ func _run_scene_change() -> bool:
 	return true
 
 
+func _buffers_mb() -> float:
+	return RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) / 1048576.0
+
+
+# A level is freed, cleared, cleared by a thread, or replaced on the same node, and the next one comes.
+func _run_memory() -> bool:
+	var worlds: Array[GaussianSplatWorld] = [_resource(COLORS[0], MEMORY_WORLD), _resource(COLORS[1], MEMORY_WORLD)]
+	if not _check(not worlds.has(null), "a world could not be built"):
+		return false
+	for change in ["freed", "cleared", "cleared by a thread", "replaced"]:
+		var label: String = "memory, %s%s" % [change, ", paged" if _paged else ""]
+		var kept: GaussianSplatWorld3D = null
+		var drawn: Array[float] = [] # While a level is drawn.
+		var gone: Array[float] = [] # After it was taken away.
+		for round in range(MEMORY_ROUNDS):
+			var node := kept if kept != null else GaussianSplatWorld3D.new()
+			node.world = worlds[round % 2]
+			node.set_meta("color", round % 2)
+			if node.is_inside_tree():
+				node.apply_world()
+			else:
+				_stage.add_child(node)
+			if not await _shown("", node):
+				return false
+			for i in range(10):
+				await GsRuntimeReport.frame_drawn()
+			drawn.append(snappedf(_buffers_mb(), 0.01))
+			kept = null if change == "freed" else node
+			if change == "freed":
+				node.queue_free()
+			elif change == "cleared":
+				node.clear_world()
+			elif change == "cleared by a thread":
+				var thread := Thread.new()
+				thread.start(func() -> void:
+					Thread.set_thread_safety_checks_enabled(false)
+					node.clear_world())
+				while thread.is_alive():
+					await process_frame
+				thread.wait_to_finish()
+			for i in range(10):
+				await GsRuntimeReport.frame_drawn()
+			gone.append(snappedf(_buffers_mb(), 0.01))
+		_metrics[label] = {"drawn_mb": drawn, "gone_mb": gone}
+		if kept != null:
+			kept.queue_free()
+		for i in range(4):
+			await GsRuntimeReport.frame_drawn()
+		# The first level of a new node takes more than the next ones, so the second one is the measure.
+		for round in range(2, MEMORY_ROUNDS):
+			if not _check(drawn[1] > 0.0 and absf(drawn[round] - drawn[1]) <= MEMORY_LIMIT_MB, "%s: the buffers grow with each level, %s MB" % [label, drawn]):
+				return false
+			if change == "freed" and not _check(absf(gone[round] - gone[1]) <= MEMORY_LIMIT_MB, "%s: a freed level leaves buffers behind, %s MB" % [label, gone]):
+				return false
+		if not _check(gone.max() <= drawn[1] + CLEARED_LIMIT_MB, "%s: too much is left without a level, %s MB beside %s MB" % [label, gone, drawn]):
+			return false
+	return true
+
+
 func _run() -> void:
 	_deadline = Time.get_ticks_msec() + TIMEOUT_MSEC
 	if not _check(RenderingServer.get_rendering_device() != null and not OS.has_feature("headless"), "Native RD runtime required"):
@@ -560,6 +627,8 @@ func _run() -> void:
 			return
 		if not await _run_switching():
 			return
+		if not await _run_memory():
+			return
 		if paged and not (await _run_full_level(false) and await _run_full_level(true)):
 			return
 		if not await _run_scene_change():
@@ -573,6 +642,19 @@ func _run() -> void:
 			_paths.pop_back()
 	if not _check(_paths.is_empty(), "a paged world file was not released"):
 		return
+	# The program ends in the frame in which one world is freed, and with another one still in the tree.
+	_paged = false
+	_stage = Node3D.new()
+	get_root().add_child(_stage)
+	_add_view(_stage)
+	var last := await _first("")
+	if last == null:
+		return
+	var waiting := _world()
+	if waiting == null:
+		return
+	_stage.add_child(waiting)
+	last.queue_free()
 	_metrics["world_change_status"] = "passed"
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify(_metrics)])
 	_report.emit_pass()

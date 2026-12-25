@@ -43,6 +43,15 @@ public:
 		owner_id.set(Thread::get_caller_id());
 	}
 
+	_ALWAYS_INLINE_ bool try_lock() const {
+		if (!mutex.try_lock()) {
+			return false;
+		}
+		recursion_depth++;
+		owner_id.set(Thread::get_caller_id());
+		return true;
+	}
+
 	_ALWAYS_INLINE_ void unlock() const {
 		if (recursion_depth > 0) {
 			recursion_depth--;

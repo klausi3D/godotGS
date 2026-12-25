@@ -228,8 +228,8 @@ not be treated as a second streaming gate.
 | Surface | Runner command | Scope | Fails its workflow? |
 | --- | --- | --- | --- |
 | `streaming-gpu-ci` | `python3 tests/runtime/run_runtime_validation.py --profile streaming-gpu-ci` | Runtime validation for residency and world-streaming regressions | Yes (not a required check) |
-| `openworld-proof-dev` | `python3 tests/runtime/run_benchmark.py --profile performance --lane open_world_corridor_proof --lane city_flyover` | `20M corridor` candidate + boundary-crossing smoke support | No |
-| `openworld-proof-weekly` | `python3 tests/runtime/run_benchmark.py --profile performance --lane long_soak` | City-roam soak smoke support | No |
+| `openworld-proof-dev` | `python3 tests/runtime/run_benchmark.py --profile performance --lane city_flyover` | Boundary-crossing smoke support | Yes (gates no merge) |
+| `openworld-proof-weekly` | `python3 tests/runtime/run_benchmark.py --profile performance --lane long_soak` | City-roam soak smoke support | Yes (gates no merge) |
 
 ## Proof Ladder
 
@@ -248,7 +248,7 @@ at the declared 20M total-splat scale.
 | --- | --- | --- | --- |
 | `proof_corridor_return_bootstrap` | `open_world_corridor_proof` | Fail when the dedicated world-consuming 20M corridor surface cannot consume the staged contract and produce a runnable large-world chunked path. | `chunked_open_world_candidate` |
 | `proof_support_city_roam_soak_smoke` | `long_soak` | Catch revisit / soak regressions on the current smoke surface before the city-scale chunked lane is validated. | `lightweight_smoke` |
-| `runtime_corridor_return_gate` | `tests/runtime/test_world_streaming_gate.gd` | Fail when a paged V4 world larger than its page pool shows an empty frame on the walk out and back on the HLOD route, or when its evicted detail does not return as the same image; until the chunk route is deleted, also when a streamed file without an HLOD tree does not load, or its drawn splats do not follow the camera. | Runtime gate |
+| `runtime_corridor_return_gate` | `tests/runtime/test_world_streaming_gate.gd` | Fail when a paged V4 world larger than its page pool shows an empty frame on the walk out and back on the HLOD route, or when its evicted detail does not return as the same image; also when a streamed file without an HLOD tree draws anything or does not name its refusal. | Runtime gate |
 | `runtime_large_tier_stress` | `tests/runtime/test_hlod_streaming_stress.gd` | Fail when a paged 1M-splat world three times its pool shows a frame without the world or a drawn node without data, does not evict and read again, does not settle in full detail at a stop, or does not say that the page limit cut the detail short where the whole world is in view. Frame time and first appearance are reported against the `tier_1m` limits. | Runtime stress |
 
 Mixed-residency and multi-asset hub scenarios remain evidence-only and are intentionally outside
@@ -256,9 +256,9 @@ the blocking proof ladder for `Phase 4C.1`.
 
 The benchmark lanes above compose the evidence surfaces as follows:
 
-- `openworld-proof-dev` = `open_world_corridor_proof` + `city_flyover`
+- `openworld-proof-dev` = `city_flyover`
 - `openworld-proof-weekly` = `long_soak`
-- the release proof for large worlds is the Tier A fly-through on the HLOD route (`open_world_proof`, decision N12), not a benchmark lane; `open_world_corridor_proof` measures the chunk route until that route is deleted, `city_flyover` and `long_soak` are smoke surfaces
+- the release proof for large worlds is the Tier A fly-through on the HLOD route (`open_world_proof`, decision N12), not a benchmark lane; `open_world_corridor_proof` measures the chunk route, runs in no workflow and goes with that route, `city_flyover` and `long_soak` are smoke surfaces
 - both surfaces are benchmark evidence only, while `streaming-gpu-ci` remains the only streaming gate (advisory at the merge boundary)
 
 ## Large-World Proof Contract

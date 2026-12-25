@@ -498,6 +498,9 @@ public:
     // max_splats is `p_renderer_max_splats` (the clamp to the data count and the pre-clamp view cap, PR1b).
     static GaussianSplatWorldSubmissionContract test_build_world_contract(const WorldSubmission &p_submission,
             int p_renderer_max_splats);
+    // Test-only: gives the world of a scenario a renderer without a device.
+    void test_set_renderer_for_scenario(const RID &p_scenario, const Ref<GaussianSplatRenderer> &p_renderer);
+    bool test_world_mutex_free_within(uint32_t p_msec) const; // For the calling thread.
     static uint64_t test_waits_for_render_thread(); // How often rest_render_thread() has waited in this process.
 #endif
     // The main thread calls this before it writes into a renderer itself: the contract of a world, and the settings of a node
@@ -637,6 +640,11 @@ private:
     // records its owner; lock it with `ThreadOwnedMutexLock`, never with Godot's
     // `MutexLock` (which binds the underlying std::mutex directly and would
     // bypass the ownership record).
+    // Lock order: world_submission_apply_mutex, then world_mutex, then the locks of a renderer. The render thread takes
+    // world_mutex while it draws, so nobody may wait for that thread with it held: every contract of a world is applied,
+    // restored or cleared after world_mutex was released (RendererContractWorkQueue, submit_world_submission()).
+    // world_submission_apply_mutex may be held then: a render thread of its own never takes it. With the "safe" thread model
+    // the main thread is the render thread and does take it, and then serves the queue while it waits (ContractOrderLock).
     mutable GaussianSplatting::ThreadOwnedMutex world_mutex;
     // Cache invalidation sequence, advanced by the main-thread pre-draw signal; protected by world_mutex.
     uint64_t deformation_pre_draw_epoch = 1;
@@ -655,14 +663,11 @@ private:
     // arbitrate-under-lock -> apply-unlocked -> commit-under-lock sequence.
     //
     // LOCK ORDER: always acquired BEFORE `world_mutex`, and never while holding
-    // it. It is taken in exactly one function (submit_world_submission), so that
-    // ordering is trivially consistent.
+    // it: submit_world_submission, update_world_submission_settings,
+    // release_world_submission and teardown_world_for_scenario take it first.
     //
-    // THE RENDER THREAD NEVER ACQUIRES THIS MUTEX. That is the property which
-    // keeps it out of the inversion: the render thread blocks only on
-    // `world_mutex` (inside the `*_for_renderer` builders), so a main thread
-    // holding this one and waiting on a render-thread dispatch cannot be waiting
-    // on a thread that is waiting on it.
+    // NO FRAME ACQUIRES THIS MUTEX, so a caller that holds it and waits for the
+    // render thread does not wait for a thread that waits for it.
     //
     // WHY IT IS NEEDED AT ALL: with the apply moved outside `world_mutex`, two
     // concurrent submissions could interleave arbitrate/apply/commit and commit a
@@ -675,6 +680,15 @@ private:
     // submit_world_submission on one thread would break the phase logic, but it
     // must not self-deadlock while doing so.
     mutable Mutex world_submission_apply_mutex;
+    class ContractOrderLock {
+        const Mutex &mutex;
+
+    public:
+        explicit ContractOrderLock(const Mutex &p_mutex);
+        ~ContractOrderLock() { mutex.unlock(); }
+        ContractOrderLock(const ContractOrderLock &) = delete;
+        ContractOrderLock &operator=(const ContractOrderLock &) = delete;
+    };
     // #611: counts entries into _apply_world_submission_to_renderer /
     // _restore_world_submission_renderer made while the calling thread holds
     // world_mutex. Non-zero means a blocking render-thread dispatch was issued

@@ -72,6 +72,9 @@ public:
     // into a release vector / assigned to a local declared before the lock) --
     // dropping the last Ref under the lock is the #628 indefinite hang.
     Ref<GaussianSplatRenderer> release();
+#ifdef TESTS_ENABLED
+    void test_set(const Ref<GaussianSplatRenderer> &p_renderer) { renderer = p_renderer; }
+#endif
 
 private:
     Ref<GaussianSplatRenderer> renderer;

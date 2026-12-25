@@ -374,19 +374,11 @@ bool Pipelines::is_valid() const {
 			return false;
 		}
 	}
-	return digit_histogram.is_valid() && digit_offsets.is_valid();
+	return true;
 }
 
 Error Pipelines::create(RenderingDevice *p_rd, bool p_force_serial_scatter) {
 	ERR_FAIL_NULL_V(p_rd, ERR_CANT_CREATE);
-	digit_histogram = p_rd->storage_buffer_create(kDigits * kRadix * sizeof(uint32_t));
-	digit_offsets = p_rd->storage_buffer_create(kDigits * kRadix * sizeof(uint32_t));
-	if (!digit_histogram.is_valid() || !digit_offsets.is_valid()) {
-		free(p_rd);
-		return ERR_CANT_CREATE;
-	}
-	p_rd->set_resource_name(digit_histogram, "GS_RadixBlockSortDigitHistogram");
-	p_rd->set_resource_name(digit_offsets, "GS_RadixBlockSortDigitOffsets");
 	for (int i = 0; i < KERNEL_MAX; ++i) {
 		String error;
 		const Vector<uint8_t> spirv = p_rd->shader_compile_spirv_from_source(RD::SHADER_STAGE_COMPUTE,
@@ -414,14 +406,6 @@ Error Pipelines::create(RenderingDevice *p_rd, bool p_force_serial_scatter) {
 }
 
 void Pipelines::free(RenderingDevice *p_rd) {
-	if (p_rd && digit_histogram.is_valid()) {
-		p_rd->free(digit_histogram);
-	}
-	if (p_rd && digit_offsets.is_valid()) {
-		p_rd->free(digit_offsets);
-	}
-	digit_histogram = RID();
-	digit_offsets = RID();
 	for (int i = 0; i < KERNEL_MAX; ++i) {
 		if (p_rd && pipeline[i].is_valid() && p_rd->compute_pipeline_is_valid(pipeline[i])) {
 			p_rd->free(pipeline[i]);

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <class name="GaussianSplatCollisionBaker" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
 	<brief_description>
-		Turns the splats of a [GaussianSplatAsset] into a physics shape.
+		Turns the splats of an object or a world into physics shapes.
 	</brief_description>
 	<description>
 		Splats have no surface that physics could touch. This class finds the surface they form and returns it as a [Shape3D] for a [CollisionShape3D].
@@ -22,6 +22,7 @@
 		    add_child(collision)
 		[/codeblock]
 		The shape is in the asset's own space, like the splats of a [GaussianSplatNode3D]. Give the [CollisionShape3D] and the splat node the same position and rotation. If the splat node is scaled, scale the points of the shape instead of its node.
+		For a large streamed world, use [method bake_world] and [GaussianSplatCollision3D].
 		The bake runs on the CPU. The same splats and settings give the same shape every time.
 	</description>
 	<tutorials>
@@ -35,6 +36,27 @@
 			<description>
 				Bakes [param asset] and returns when the shape is ready. This usually takes a few seconds, but can take more than a minute with very many splats or a very small [member GaussianSplatCollisionSettings.voxel_size]. It cannot be cancelled. The method may be called on a worker thread. Bake in the editor or while a level loads, and save the shape with [method ResourceSaver.save] if you need it again.
 				The shape shows the splats that the asset holds when the bake starts. Wind, effectors, animation and region overrides are not included, and the shape does not follow later changes.
+			</description>
+		</method>
+		<method name="bake_world" qualifiers="static">
+			<return type="GaussianSplatCollisionResult" />
+			<param index="0" name="world" type="GaussianSplatWorld" />
+			<param index="1" name="directory" type="String" />
+			<param index="2" name="settings" type="GaussianSplatCollisionSettings" />
+			<param index="3" name="progress" type="Callable" default="Callable()" />
+			<description>
+				Bakes the collision of a paged [param world] into the folder [param directory]: one file per 8 m cell that holds a surface, and [code]collision.res[/code], the [GaussianSplatCollisionWorld] that lists them. Load that file into [member GaussianSplatCollision3D.collision_world].
+				The world has to be paged. The importer writes [code].gsplatworld[/code] files that way by default; [method GaussianSplatWorld.save_hlod_paged] and [method GaussianSplatHlodAutoTree.build] do it from a script. It is read piece by piece, so it may be larger than the memory. Bake again whenever the world changes.
+				An earlier bake in the folder stays until the new one is complete, also if the new one fails or is cancelled. Then its files are replaced, all or none. If one of them cannot be replaced, for example because a running game reads it, the earlier bake stays in use and the method returns [constant ERR_FILE_CANT_WRITE]. The new bake then waits in the subfolder [code].bake[/code], and the next call with the same world and settings only puts it in place. If files are read even while they are put back, the folder can end up without [code]collision.res[/code], and so without collision. The error message then says where both bakes are, and the next bake repairs the folder. Other files in the folder are never touched: if one of them has the name of a tile or of [code]collision.res[/code], in upper or lower case, but was not written by a bake, the bake refuses the folder with [constant ERR_ALREADY_EXISTS].
+				The bake may run on a [Thread], but not in a task of the [WorkerThreadPool], because it waits for tasks of its own there. In such a task it returns [constant ERR_UNAVAILABLE] at once. If the table of the earlier bake is in use, it takes over the new content, at the latest in the next frame.
+				A warning is printed if a cell has more than 20,000 triangles, because physics ticks near it can then take longer than 16.7 ms. A larger [member GaussianSplatCollisionSettings.voxel_size] or [member GaussianSplatCollisionSettings.max_simplify_error] helps.
+				[param progress] is called on the calling thread with the number of finished cells and the number of all cells. Return [code]false[/code] to cancel; any other value, or none, goes on.
+				[codeblock]
+				var result := GaussianSplatCollisionBaker.bake_world(world, "res://level.collision", GaussianSplatCollisionSettings.new(),
+				        func(done: int, total: int) -&gt; void: print("%d of %d" % [done, total]))
+				if result.error != OK:
+				    push_error(result.error_message)
+				[/codeblock]
 			</description>
 		</method>
 	</methods>

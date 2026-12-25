@@ -319,7 +319,7 @@ bool TileRenderer::TilePrefixScanStage::update_global_tile_ranges(const RID &p_g
 			!owner.global_sort_resources.wg_sums_buffer.is_valid() || !owner.global_sort_resources.wg_offsets_buffer.is_valid()) {
 		return false;
 	}
-	if (owner.global_sort_resources.tile_buffer_tiles != owner.grid_state.total_tiles) {
+	if (owner.global_sort_resources.tile_buffer_tiles != owner.grid_state.allocated_tiles) {
 		return false;
 	}
 

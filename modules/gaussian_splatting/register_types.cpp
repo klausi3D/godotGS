@@ -11,6 +11,7 @@
 #include "core/gaussian_splat_ray_query.h"
 #include "core/gaussian_splat_scene_director.h"
 #include "core/gaussian_splat_config_registry.h"
+#include "core/gs_retired_settings.h"
 #include "core/gaussian_streaming.h"
 #include "core/module_string_names.h"
 #include "core/streaming_chunk_payload_source.h"
@@ -41,6 +42,7 @@
 #include "nodes/gaussian_splat_dynamic_instance_3d.h"
 #include "nodes/gaussian_splat_world_3d.h"
 #include "nodes/gaussian_splat_bake_volume_3d.h"
+#include "nodes/gaussian_splat_collision_3d.h"
 #include "nodes/sphere_effector_3d.h"
 
 // Animation and Persistence (v0.6.0)
@@ -141,6 +143,9 @@ void initialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
             GDREGISTER_CLASS(GaussianSplatCollisionSettings);
             GDREGISTER_CLASS(GaussianSplatCollisionResult);
             GDREGISTER_ABSTRACT_CLASS(GaussianSplatCollisionBaker);
+            GDREGISTER_CLASS(GaussianSplatCollisionTile);
+            GDREGISTER_CLASS(GaussianSplatCollisionWorld);
+            GDREGISTER_CLASS(GaussianSplatCollision3D);
             GDREGISTER_CLASS(ColorGradingResource);
             GDREGISTER_CLASS(GaussianSplatRegionOverride);
 
@@ -156,6 +161,7 @@ void initialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
             if (!gaussian_splat_manager_singleton) {
                 gaussian_splat_manager_singleton = memnew(GaussianSplatManager);
                 gaussian_splat_manager_singleton->initialize_module();
+                gs_retired_settings::warn_if_chunk_route_set(ProjectSettings::get_singleton());
 
                 Engine::Singleton singleton_info;
                 singleton_info.name = "GaussianSplatManager";
@@ -266,6 +272,9 @@ void uninitialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
             // teardown below must not fan a notification out into nodes that are
             // themselves being freed.
             GaussianSplatSceneDirector::set_renderer_debug_hud_sources_changed_callback(nullptr);
+#ifdef TOOLS_ENABLED
+            GaussianWorldExportPlugin::fail_command_line_export();
+#endif
             if (gaussian_format_loader.is_valid()) {
                 ResourceLoader::remove_resource_format_loader(gaussian_format_loader);
                 gaussian_format_loader.unref();

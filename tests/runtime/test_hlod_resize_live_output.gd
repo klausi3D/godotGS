@@ -11,6 +11,8 @@ const LIMIT := BUDGET_MB * 1024 * 1024
 const MARKER_SPLATS := 1024
 const MARKER_Z := -1.6
 const COVERED := Vector3(0, -0.72, 0)
+# A smaller view stays in the larger grid until no view has filled it for 10 s (GRID_KEEP_USEC, #1844). Then it gets the pool of a fresh one.
+const GRID_KEPT_MSEC := 10_000
 const BUSY_KEYS := [
 	"hlod_stream_loading_nodes", "hlod_stream_desired_nodes", "hlod_stream_pages_in_flight",
 	"hlod_stream_pages_retiring", "hlod_stream_requested_this_frame", "hlod_stream_uploaded_this_frame",
@@ -120,6 +122,7 @@ func _cut(stats: Dictionary, row: Dictionary, casting: bool) -> Dictionary:
 func _observe(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2i, casting: bool, label: String, startup: bool) -> bool:
 	var previous := view.size
 	view.size = size
+	var settled_from := Time.get_ticks_msec() + (GRID_KEPT_MSEC if previous == WIDE and size == SIDE else 0)
 	if startup and (await _settle_shadow(view, node, size, label)).is_empty():
 		return false
 	var renderer := node.get_renderer()
@@ -134,6 +137,8 @@ func _observe(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2i, cas
 	var frame := int(before.get("frame_count", -1))
 	var prior_transfers := int(before.get("hlod_resize_shadow_transfers", -1))
 	var first := frame
+	# The pool of the larger view is not the one a smaller view ends with.
+	var kept_pages := int(before.get("hlod_stream_pages_capacity", -1)) if previous == WIDE and size == SIDE else -1
 	var last_cut := {}
 	var idle := 0
 	var scaled := 0
@@ -142,6 +147,7 @@ func _observe(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2i, cas
 	var atlas := {}
 	while idle < 10:
 		var row := await _shadow_frame(view, node)
+		var kept := Time.get_ticks_msec() < settled_from
 		var stats := renderer.get_render_stats()
 		var at := "%s, frame %d" % [label, frame + 1]
 		var in_time := Time.get_ticks_msec() < _deadline
@@ -182,7 +188,7 @@ func _observe(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2i, cas
 		if not _check(prior_transfers >= 0 and transferred >= 0, "%s: missing shadow transfer count" % at):
 			return false
 		_waiting_for = "native raster" if held else "unchanged camera and cascade cuts"
-		var cut := {} if held else _cut(stats, row, casting)
+		var cut := {} if held or kept or stats.get("hlod_stream_pages_capacity") == kept_pages else _cut(stats, row, casting)
 		idle = idle + 1 if not cut.is_empty() and cut == last_cut else 0
 		last_cut = cut
 		atlas = {"resident": stats.get("hlod_stream_pages_resident"), "free": stats.get("hlod_stream_pages_free")}
@@ -297,6 +303,21 @@ func _object_resize(world: GaussianSplatWorld, start: Vector2i) -> bool:
 	var targets := [WIDE, SIDE] if start == SIDE else [SIDE, WIDE]
 	for target in targets:
 		var before := renderer.get_render_stats()
+		var prior := view.size
+		view.size = target
+		if prior == WIDE:
+			# The larger grid is kept for a while. The frames counted below start shortly before it goes, so that the object and the
+			# camera move across the change of the pool, as they do for a growing view.
+			var until := Time.get_ticks_msec() + GRID_KEPT_MSEC - 500
+			while Time.get_ticks_msec() < until:
+				var row := await _shadow_frame(view, node)
+				if not _check(row["drawn"] and _shadowed(row), "object %s in the larger grid: %s" % [target, row]):
+					return false
+			var kept := renderer.get_render_stats()
+			if not _check(kept.get("hlod_stream_pages_capacity") == before.get("hlod_stream_pages_capacity")
+					and kept.get("hlod_resize_shadow_transfers") == before.get("hlod_resize_shadow_transfers"), "object %s: the pool changed early" % target):
+				return false
+			before = kept
 		var frame := int(before.get("frame_count", -1))
 		var initial := frame
 		var scaled := 0
@@ -304,18 +325,19 @@ func _object_resize(world: GaussianSplatWorld, start: Vector2i) -> bool:
 		var peak := 0
 		var last_cut := {}
 		var transfers := 0
-		var prior := view.size
+		var moving := true
 		var low := 25
 		var object_splats := 0
 		var moving_transfers := 0
 		var last_light_frame := int(before.get("hlod_light_view_frame", -1))
-		view.size = target
 		while stable < 10:
 			var step := frame - initial
 			var sign_x := 1.0 if step % 2 == 0 else -1.0
 			var prior_camera := camera.position
 			var prior_object := marker.position
-			if step < 12:
+			# Ends on the side the camera started on: after an odd step.
+			moving = step < 12 or (moving and prior == WIDE and (transfers == 0 or step % 2 == 1))
+			if moving:
 				camera.position.x = sign_x * 0.16
 				marker.position.y = 0.5 + sign_x * 0.18
 				camera.force_update_transform()
@@ -364,8 +386,8 @@ func _object_resize(world: GaussianSplatWorld, start: Vector2i) -> bool:
 			var hidden := _blue_at(img, camera.unproject_position(marker.position + COVERED))
 			# Stationary camera or stale object rows would put the marker at
 			# a different X or Y. Check the opposite positions separately.
-			var dx := camera.position - prior_camera if step < 12 else Vector3(camera.position.x * 2.0, 0, 0)
-			var dy := prior_object - marker.position if step < 12 else Vector3(0, 1.0 - marker.position.y * 2.0, 0)
+			var dx := camera.position - prior_camera if moving else Vector3(camera.position.x * 2.0, 0, 0)
+			var dy := prior_object - marker.position if moving else Vector3(0, 1.0 - marker.position.y * 2.0, 0)
 			var old_camera := _blue_at(img, camera.unproject_position(marker.position + dx))
 			var old_row := _blue_at(img, camera.unproject_position(marker.position + dy))
 			var old_frame := _blue_at(img, camera.unproject_position(marker.position + dx + dy))
@@ -376,9 +398,9 @@ func _object_resize(world: GaussianSplatWorld, start: Vector2i) -> bool:
 			if held:
 				scaled += 1
 			transfers = int(stats.get("hlod_resize_shadow_transfers", -1)) - int(before.get("hlod_resize_shadow_transfers", -1))
-			if step < 12:
+			if moving:
 				moving_transfers = transfers
-			var cut := {} if held or step < 12 else _cut(stats, row, true)
+			var cut := {} if held or moving else _cut(stats, row, true)
 			stable = stable + 1 if not cut.is_empty() and cut == last_cut else 0
 			last_cut = cut
 		if not _check(int(before.get("hlod_resize_shadow_transfers", -1)) >= 0 and moving_transfers > 0

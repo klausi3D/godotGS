@@ -1161,7 +1161,7 @@ no owner decision.
   - `W = G - O - margin - F`, or 0 when that does not fit. Sums saturate.
 
   `F` prices **one** tile grid at the size the route renders (decision 12 as revised 2026-12-11): the
-  tile renderer's provisioned grid, which every view resizes, so this is what the route holds. Before
+  tile renderer's provisioned grid, which every larger view resizes, so this is what the route holds. Before
   any view was drawn (no grid) the main window's size stands in for it, or the project's window size
   when no window is reported (headless). The screen's size is not read. The bytes per pixel are
   `min(48, measured)` from the live grid and compositor scratch, or 48 B/px before a grid exists. A
@@ -1227,10 +1227,26 @@ no owner decision.
   The admission basis (`get_hlod_owned_byte_upper_bound`) is now these route-owned bytes, not the
   device-wide reading. The route's peak, the foreign bytes beside the peak and the sample count are
   render stats.
+- **A view may be smaller than its grid (#1844).** `ViewExtent` holds two sizes. `drawn` is what the view rasters, selects its detail
+  for and composites. `allocated` is what its grid has, and the only one that is priced, compared or remembered.
+  - A view that fits in both directions into the grid the last view was given draws into a part of it. Nothing is allocated, no pool
+    is built, and the picture is the one of a grid of its own, pixel by pixel (64-bit sort keys, up to 65,536 tiles).
+  - `provision_hlod_route_frame()` alone decides this. A larger grid is given back at once when the coarsest pool fits only without
+    it. Ten seconds after the last view that filled it, it goes if the smaller one fits beside it or the view lacks pages. It stays
+    while a view of this frame or the last one fills it.
+  - A lowered budget is not refused because of a grid the present view does not fill. The smaller grid is allocated under the old
+    budget first, and the view stays lit. Where it finds no room, the pool gives way first. **Known gap (#1870):** where that is
+    not enough either, the larger grid goes before the smaller one is there, and two frames are dark (measured: 2560 x 1440, then
+    1280 x 720, budget 380 to 360 MiB within ten seconds). Several views or a shadow-casting splat light can add a few.
+  - The price, measured at 80 % of 3840 x 2160 with 994,778 splats: 87 MiB for the grid's textures and the compositor's copy, until
+    the grid goes. Another 162 MiB of tile buffers that grew at the larger size stay, with or without this rule (#1727).
+  - **Unchanged:** a view that grows beyond the grid it has takes the way of 13.5, with the coarsest pool for a moment. A change of
+    size alone does not admit a refused world again.
+  - **Known gap (#1866):** two views of different size with a shadow light keep the small pool the larger one's opening left.
 - **Device guard.** When the device-wide reading exceeds `L`:
   - optional growth is 0;
   - a larger view grid is still resized, priced against `G` like any view (review round 1, K-m1:
-    the grid must equal the view, so holding it left the view empty);
+    the grid must hold the view, so keeping a smaller one left the view empty);
     `hlod_device_guard_grid_resizes` counts these;
   - `hlod_device_guard_frames` counts the frames, with one warning.
 

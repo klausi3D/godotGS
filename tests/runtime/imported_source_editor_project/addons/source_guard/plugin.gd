@@ -7,23 +7,16 @@ extends EditorPlugin
 
 const MARK := "[SOURCE_GUARD]"
 const REFUSAL := "is imported from this file"
+const REFUSED := "res://refused.gsplatworld"
 const WATCHDOG_SEC := 200.0
 
 # res:// path -> what it stands for.
 const FILES := {
 	"res://plain_to_v4.gsplatworld": "world, plain source, imported as V4 (the default)",
 	"res://v4_to_v4.gsplatworld": "world, V4 source, imported as V4",
-	"res://streamable.gsplatworld": "world, imported as a streamable copy",
-	"res://in_memory.gsplatworld": "world, streamable import loaded into memory",
+	"res://refused.gsplatworld": "world whose import fails",
 	"res://cloud.ply": "PLY asset",
 	"res://cloud.spz": "SPZ asset",
-}
-
-# The import option that chooses the format, and the value of every world that does not take the default.
-const FORMAT_OPTION := "hlod/world_format"
-const FORMATS := {
-	"res://streamable.gsplatworld": 0, # Streamable Copy (old chunk route)
-	"res://in_memory.gsplatworld": 0,
 }
 
 # Assets that belong to the project itself: the editor saves a change into them.
@@ -78,7 +71,8 @@ func _wait(frames: int) -> void:
 		await get_tree().process_frame
 
 
-func _data(seed_value: int) -> GaussianData:
+# With a splat too far away for a tree no package can be made of the data.
+func _data(seed_value: int, too_far := false) -> GaussianData:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var data := GaussianData.new()
@@ -94,6 +88,8 @@ func _data(seed_value: int) -> GaussianData:
 		r.append(Quaternion(Vector3(0, 0, 1), i * 0.1))
 		o.append(0.9)
 		sh.append_array([rng.randf(), rng.randf(), rng.randf()])
+	if too_far:
+		p[0] = Vector3(1e30, 0, 0)
 	data.set_positions(p)
 	data.set_scales(s)
 	data.set_rotations(r)
@@ -102,9 +98,9 @@ func _data(seed_value: int) -> GaussianData:
 	return data
 
 
-func _world(seed_value: int, tree: bool) -> GaussianSplatWorld:
+func _world(seed_value: int, tree: bool, too_far := false) -> GaussianSplatWorld:
 	var world := GaussianSplatWorld.new()
-	world.gaussian_data = _data(seed_value)
+	world.gaussian_data = _data(seed_value, too_far)
 	if tree:
 		world.bake_hlod()
 	return world
@@ -200,6 +196,33 @@ func _own_files() -> void:
 		await _wait(5)
 		var saved := _changed_by(ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE))
 		_check(saved == "the user", "%s: the scene save writes the user's change after a reload that failed (%s, %d bytes)" % [path, saved, _read(path).size()])
+
+
+# The empty world of a failed import: nothing writes it, and the repaired source shows in the open scene without another step.
+func _repair() -> void:
+	var node: GaussianSplatWorld3D = EditorInterface.get_edited_scene_root().get_node("refused_gsplatworld")
+	var world := node.world
+	_check(world.get_splat_count() == 0 and world.metadata.has("gs_import_failure"), "the node shows the empty world")
+	for target in [REFUSED, "res://copy_of_refused.gsplatworld"]:
+		var before := _read(target) if FileAccess.file_exists(target) else PackedByteArray()
+		_check(world.save_to_file(target) != OK and world.save_hlod_paged(target) != OK and ResourceSaver.save(world, target) != OK, "the empty world is not written to %s" % target)
+		_check((_read(target) if FileAccess.file_exists(target) else PackedByteArray()) == before, "%s is as before" % target)
+	for target in ["res://copy_of_refused.tres", "res://copy_of_refused.res"]:
+		_check(ResourceSaver.save(world, target) != OK and not FileAccess.file_exists(target), "the empty world is not written to %s" % target)
+
+	var scene := _read("res://level.tscn")
+	var broken: PackedByteArray = _bytes[REFUSED]
+	OS.delay_msec(1100) # the file system compares whole seconds
+	_world(14, false).save_to_file(REFUSED)
+	_bytes[REFUSED] = _read(REFUSED)
+	await _import([REFUSED], EditorInterface.get_resource_filesystem().scan)
+	_check(node.world == world and world.get_splat_count() == 400 and world.has_hlod_paged_source(), "the repaired world is in the open scene (%d splats)" % world.get_splat_count())
+	_check(_read("res://level.tscn") == scene, "the scene file is untouched")
+	await _save("after the repair")
+	OS.delay_msec(1100)
+	_write(REFUSED, broken)
+	await _import([REFUSED], EditorInterface.get_resource_filesystem().scan)
+	_check(world.get_splat_count() == 0, "the world is empty again")
 
 
 # A splat world without a file in a scene: every save reports the loss, and one click in the inspector ends it.
@@ -303,8 +326,7 @@ func _save(what: String, refused: Array = []) -> void:
 func _write_sources() -> void:
 	_world(1, false).save_to_file("res://plain_to_v4.gsplatworld")
 	_world(2, true).save_hlod_paged("res://v4_to_v4.gsplatworld")
-	_world(3, false).save_to_file("res://streamable.gsplatworld")
-	_world(4, false).save_to_file("res://in_memory.gsplatworld")
+	_world(3, false, true).save_to_file("res://refused.gsplatworld")
 	_data(5).save_to_file("res://cloud.ply")
 	_write_spz("res://cloud.spz", 100)
 
@@ -316,13 +338,6 @@ func _run() -> void:
 		await _wait(1)
 	_write_sources()
 	await _import(FILES.keys(), file_system.scan)
-	for path in FORMATS:
-		var config := ConfigFile.new()
-		config.load(path + ".import")
-		_check(config.has_section_key("params", FORMAT_OPTION), "%s has the import option %s" % [path, FORMAT_OPTION])
-		config.set_value("params", FORMAT_OPTION, FORMATS[path])
-		config.save(path + ".import")
-		await _import([path], file_system.reimport_files.bind(PackedStringArray([path])))
 
 	var root := Node3D.new()
 	root.name = "Level"
@@ -348,14 +363,11 @@ func _run() -> void:
 	EditorInterface.open_scene_from_path("res://level.tscn")
 	await _wait(20)
 	_check(EditorInterface.get_edited_scene_root() != null and EditorInterface.get_edited_scene_root().get_child_count() == FILES.size(), "the scene shows every kind")
-	var memory: GaussianSplatWorld = load("res://in_memory.gsplatworld")
-	_check(memory.materialize_resident_gaussian_data() == OK and memory.has_resident_gaussian_data(), "one world is in memory")
 	_check(load("res://plain_to_v4.gsplatworld").has_hlod_paged_source() and load("res://v4_to_v4.gsplatworld").has_hlod_paged_source(), "two worlds are paged")
-	_check(load("res://streamable.gsplatworld").has_chunk_payload_source(), "one world is streamed from its file")
+	_check(load(REFUSED).get_splat_count() == 0 and load(REFUSED).metadata.has("gs_import_failure"), "one world is empty and says why")
 	for path in FILES:
 		_bytes[path] = _read(path)
-	# Loading a payload into memory by a script counts as a change of that world, so its message is expected here.
-	await _save("the first save", ["res://in_memory.gsplatworld"])
+	await _save("the first save")
 	await _save("no change")
 
 	await _import(FILES.keys(), file_system.reimport_files.bind(PackedStringArray(FILES.keys())))
@@ -368,14 +380,16 @@ func _run() -> void:
 	# What a user does: export the world again from another tool while the scene is open.
 	OS.delay_msec(1100) # the file system compares whole seconds
 	_world(11, false).save_to_file("res://plain_to_v4.gsplatworld")
-	_world(13, false).save_to_file("res://streamable.gsplatworld")
+	_world(13, false, true).save_to_file(REFUSED)
 	_data(15).save_to_file("res://cloud.ply")
-	var exported := ["res://plain_to_v4.gsplatworld", "res://streamable.gsplatworld", "res://cloud.ply"]
+	var exported := ["res://plain_to_v4.gsplatworld", REFUSED, "res://cloud.ply"]
 	for path in exported:
 		_check(_read(path) != _bytes[path], "%s was exported again" % FILES[path])
 		_bytes[path] = _read(path)
 	await _import(exported, file_system.scan)
 	await _save("after the source changed on disk")
+
+	await _repair()
 
 	# A file that was loaded before its first import, as a tool script that writes a world and shows it does.
 	var late := "res://late.gsplatworld"
@@ -403,16 +417,17 @@ func _run() -> void:
 		load(path).set_metadata({"changed_by": "a script again"})
 	await _save("after a script called a setter", worlds)
 
-	# A reimport that fails reloads nothing, so a change made before it is still there and still reported.
+	# The large files are not there yet, only their Git LFS pointers. The open scene keeps its world, and the real file brings it back.
 	var broken := "res://plain_to_v4.gsplatworld"
 	var intact: PackedByteArray = _bytes[broken]
-	load(broken).metadata = {"changed_by": "a script before a failed reimport"}
-	_write(broken, "not a world".to_utf8_buffer())
+	var in_scene: GaussianSplatWorld = EditorInterface.get_edited_scene_root().get_node("plain_to_v4_gsplatworld").world
+	_write(broken, "version https://git-lfs.github.com/spec/v1\noid sha256:0\nsize 1\n".to_utf8_buffer())
 	await _import([broken], file_system.reimport_files.bind(PackedStringArray([broken])))
-	_check(load(broken).metadata.has("changed_by"), "a failed reimport leaves the loaded world as it was")
-	await _save("after a failed reimport", [broken])
+	_check(in_scene.get_splat_count() == 0 and "LFS" in str(in_scene.metadata.get("gs_import_failure", {})), "a Git LFS pointer gives an empty world that says so")
+	await _save("while the source is a Git LFS pointer")
 	_write(broken, intact)
 	await _import([broken], file_system.reimport_files.bind(PackedStringArray([broken])))
+	_check(in_scene.get_splat_count() == 400 and load(broken) == in_scene, "the fetched file brings the world back")
 	await _save("after the reimport works again")
 	await _own_files()
 	await _embedded_worlds()

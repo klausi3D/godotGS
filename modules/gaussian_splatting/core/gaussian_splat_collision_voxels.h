@@ -163,7 +163,7 @@ struct Footprint {
 	// False when the renderer would not draw the splat either.
 	bool setup(const Splat &p_splat, double p_voxel_size);
 	bool in_range() const;
-	double count_visits() const;
+	double count_visits(const VoxelBox *p_clip = nullptr) const;
 	// Only fills voxels in p_clip, if there is one. False when the grid is full.
 	bool add_to(VoxelGrid &r_grid, const VoxelBox *p_clip = nullptr) const;
 };

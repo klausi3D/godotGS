@@ -377,7 +377,36 @@ private:
         RID scatter_odd;
     };
 
-    LocalVector<RadixVariant> variants;
+    // The compiled kernels. Their source depends on this key and never on the capacity, so all sorters of one key share them: a sorter
+    // built to replace another (a grown record storage) compiles nothing. Counted under one mutex. The last user frees them, on the
+    // thread it shuts down on, as every sorter freed its own before. Buffers and uniform sets stay each sorter's own.
+    struct KernelKey {
+        uint64_t device_id = 0; // Never reused by another device.
+        uint32_t radix_bits = 0;
+        uint32_t key_bits = 0;
+        uint32_t workgroup_size = 0;
+        bool subgroups = false;
+        bool serial_scatter = false; // Tests only.
+        bool operator==(const KernelKey &p_other) const {
+            return device_id == p_other.device_id && radix_bits == p_other.radix_bits && key_bits == p_other.key_bits &&
+                    workgroup_size == p_other.workgroup_size && subgroups == p_other.subgroups && serial_scatter == p_other.serial_scatter;
+        }
+    };
+    struct Kernels {
+        KernelKey key;
+        uint32_t users = 0;
+        LocalVector<RadixVariant> variants;
+        RID indirect_dispatch_shader;
+        RID indirect_dispatch_pipeline;
+        gs_radix_block_sort::Pipelines block; // 64-bit keys only, built by the first sorter that may use it.
+    };
+    Kernels *kernels = nullptr;
+    static LocalVector<Kernels *> &_kernel_sets();
+    Error _acquire_kernels(RenderingDevice *p_rd, const KernelKey &p_key);
+    bool _ensure_block_kernels(RenderingDevice *p_rd);
+    static void _release_kernels(Kernels *&r_kernels, RenderingDevice *p_rd); // `p_rd` null: the device is gone, and its RIDs with it.
+    static Error _build_indirect_dispatch(RenderingDevice *p_rd, Kernels &r_kernels);
+    bool _has_block_kernels() const;
 
     // Intermediate buffers
     RID histogram_buffer;
@@ -416,11 +445,11 @@ private:
     // GPU-driven indirect buffer for sort_indirect (stores element count per IndirectDispatchLayout)
     RID indirect_count_buffer;
     RID indirect_dispatch_args_buffer;
-    RID indirect_dispatch_shader;
-    RID indirect_dispatch_pipeline;
 
-    // Block path for 64-bit keys (gpu_radix_block_sort.h); invalid pipelines = legacy kernels only.
-    gs_radix_block_sort::Pipelines block_sort;
+    // Block path for 64-bit keys (gpu_radix_block_sort.h): this sorter's digit buffers, kDigits x kRadix words each. Invalid without the path.
+    RID block_digit_histogram;
+    RID block_digit_offsets;
+    void _free_block_buffers(RenderingDevice *p_rd);
     String block_sort_unavailable_reason;
     bool last_sort_used_block_path = false;
     // The scatter pipeline's probed layout (0: not probed). The probe is read asynchronously, once per device and scatter
@@ -498,7 +527,21 @@ public:
 
     void set_key_config(const SortKeyConfig &p_cfg) { key_config = p_cfg; }
 
+    // Keeps a sorter's kernels while it is shut down before its replacement exists.
+    class KernelHold {
+        Kernels *held = nullptr;
+        RenderingDevice *device = nullptr;
+    public:
+        explicit KernelHold(const Ref<IGPUSorter> &p_sorter);
+        ~KernelHold();
+        KernelHold(const KernelHold &) = delete;
+        KernelHold &operator=(const KernelHold &) = delete;
+    };
+
 #ifdef TESTS_ENABLED
+    // Compute shaders this file and the block path compiled so far, and kernel sets alive now (both process-wide).
+    static uint32_t get_kernel_compiles_for_testing();
+    static uint32_t get_kernel_sets_for_testing();
     // Serial GPU tests can lower admission limits on a real device. These ceilings
     // never raise a hardware capability; the scoped fixture restores prior values.
     class ScopedDeviceLimitsForTesting {

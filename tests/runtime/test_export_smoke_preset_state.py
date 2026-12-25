@@ -1132,6 +1132,11 @@ class ExportPreflightTests(unittest.TestCase):
             self.assertIsNone(smoke.export_preflight_error(mode, "savepack: end"))
             self.assertIsNotNone(smoke.export_preflight_error(mode, self.REPORT))
 
+    def test_only_a_reported_world_fails_the_export(self) -> None:
+        self.assertEqual(smoke.expected_export_returncode(True, "all"), 1)
+        for paged_world, mode in ((True, "none"), (True, "all-but-world"), (False, "none"), (False, "all")):
+            self.assertEqual(smoke.expected_export_returncode(paged_world, mode), 0)
+
 
 class PagedWorldExportDirectoryTests(unittest.TestCase):
     """The game starts from a directory holding only the binary and its PCK (#1632)."""

@@ -11,7 +11,7 @@ name: Gaussian Production Gates
 #     readiness enforcement) moved into baseline_qa.yml: the CPU-only lanes to its
 #     hosted `cpu-tests` job, the GPU lanes to its single `gpu-tests` job, which
 #     builds once instead of downloading a second build's artifact.
-# What remains is the non-blocking open-world proof surface, weekly and on demand.
+# What remains is the open-world proof surface, weekly and on demand. It gates no merge.
 
 on:
   workflow_dispatch:
@@ -142,15 +142,14 @@ jobs:
         run: python3 tests/ci/runner_disk_hygiene.py finish
 
   openworld-proof-evidence:
-    name: Open-World Proof Evidence (non-blocking)
+    name: Open-World Proof Evidence
     # Requires the build explicitly; `!cancelled()` keeps a cancelled run from
     # starting it.
     if: ${{ !cancelled() && needs.build-linux-editor.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.run_openworld_proof_dev == true || inputs.run_openworld_proof_weekly == true))) }}
-    continue-on-error: true
+    # #1045: no continue-on-error. The job gates no merge, and a surface that failed
+    # or measured nothing must turn the run red, not green.
     runs-on: [self-hosted, Linux, X64, gpu]
-    # Tests the binary build-linux-editor compiled for this exact commit. That
-    # job does NOT carry continue-on-error, so a compile failure on these events
-    # now shows as a red run instead of being absorbed by this evidence job.
+    # Tests the binary build-linux-editor compiled for this exact commit.
     needs: build-linux-editor
     timeout-minutes: 120
     # #875 -- see the "Self-hosted GPU runner environment" section of
@@ -273,19 +272,13 @@ jobs:
       # #790: `continue-on-error: true` used to sit on this step. The fixture
       # floor guard in run_benchmark.py preflight is fail-closed and was failing
       # exactly as designed -- exit 2, no numbers produced -- and this line made a
-      # working guard invisible. It is gone. The JOB still carries
-      # continue-on-error (this evidence surface is non-blocking by design), so a
-      # failure here shows as a red job with a named cause instead of a green one
-      # that measured nothing.
-      # #1045: this step is the ONLY thing in the repository that runs
-      # `open_world_corridor_proof`, the lane that actually drives a chunked
-      # GaussianSplatWorld3D, and until now it was reachable only from a
-      # workflow_dispatch with an opt-in input. Every workflow_dispatch run of this
-      # workflow is from March 2026, so the lane had never executed -- inside a job
-      # named "Open-World Proof Evidence" that runs weekly. `schedule` is added here
-      # so the scheduled run exercises the surface the job is named after. The
-      # `if` deliberately mirrors the weekly step below rather than inventing a
-      # third trigger shape.
+      # working guard invisible. It is gone, on the step and on the job (#1045).
+      # The chunk route's corridor lane left this step. Of its ten limits, the weekly
+      # HLOD flight (beyond_vram_flythrough.yml) reports first_visible_ms,
+      # no_progress_frames, frame_p95_ms and frame_p95_to_avg_ratio, and judges
+      # residency_ratio by M1h-settle and vram_cap_hit_frames by G2a. Gone with the old
+      # route's queue: queue_pressure_frames, scan_starved_frames, and the p95 of chunk
+      # loads and evictions per frame.
       - name: Run openworld-proof-dev evidence surface
         id: openworld_proof_dev
         if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_openworld_proof_dev == true) }}
@@ -296,7 +289,6 @@ jobs:
             --godot-binary "$GODOT_BINARY" \
             --project-path tests/examples/godot/test_project \
             --profile performance \
-            --lane open_world_corridor_proof \
             --lane city_flyover \
             --require-asset-variant cpp_rich \
             --no-dashboard \
@@ -309,11 +301,7 @@ jobs:
         run: |
           surface_name="openworld-proof-dev"
           summary_path="tests/output/benchmark_evidence/openworld-proof-dev/benchmark_suite_summary.md"
-          # #1045: three outcomes must not share an encoding. This job carries
-          # continue-on-error, so a failure here never reaches the RUN conclusion --
-          # the 2026-09-21 nightly failed and `gh run list` showed green. Until the
-          # blocking question on #1045 is decided, the least this surface can do is
-          # say which of the three states it is in, in words, at the top.
+          # #1045: three outcomes must not share an encoding.
           case "$SURFACE_OUTCOME" in
             success)   verdict="RAN AND PASSED" ;;
             failure)   verdict="RAN AND FAILED - this is NOT 'nothing to report'" ;;
@@ -326,7 +314,7 @@ jobs:
             echo "## $surface_name (non-blocking evidence)"
             echo ""
             echo "- **Status: $verdict** (raw outcome: \`$SURFACE_OUTCOME\`)"
-            echo "- Lane under test: \`open_world_corridor_proof\` (the only lane that drives a chunked GaussianSplatWorld3D)"
+            echo "- Lane under test: \`city_flyover\`"
             echo ""
             if [ -f "$summary_path" ]; then
               cat "$summary_path"

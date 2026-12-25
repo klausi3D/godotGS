@@ -2767,6 +2767,133 @@ TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix layout probe answers 
 	third->shutdown();
 }
 
+TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix sorters of one key share their compiled kernels") {
+	struct ConfigRestore {
+		GPUSortingConfig previous = g_gpu_sorting_config;
+		~ConfigRestore() { g_gpu_sorting_config = previous; }
+	} config_restore;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd) {
+		FAIL("shared kernels test requires the GPU harness RenderingDevice");
+		return;
+	}
+	ScopedGpuSortManagerDevice manager_device(rd);
+	g_gpu_sorting_config.reset_to_defaults();
+	const uint32_t sets = RadixSort::get_kernel_sets_for_testing();
+	// Builds a sorter and says how many shaders that compiled.
+	const auto build = [&](Ref<RadixSort> &r_sorter, uint32_t p_capacity, uint32_t p_key_bits) {
+		const uint32_t before = RadixSort::get_kernel_compiles_for_testing();
+		SortKeyConfig key_config = _gs_probe_key_config();
+		if (p_key_bits == 32u) {
+			key_config.key_bits = 32;
+			key_config.tile_bits = 16;
+			key_config.depth_bits = 16;
+		}
+		r_sorter.instantiate();
+		r_sorter->set_key_config(key_config);
+		CHECK_MESSAGE(r_sorter->initialize(rd, p_capacity) == OK, "no sorter for ", p_capacity, " elements");
+		return RadixSort::get_kernel_compiles_for_testing() - before;
+	};
+	const auto sorts = [&](const Ref<RadixSort> &p_sorter, uint32_t p_count, uint32_t p_seed) {
+		bool block = false, pending = false;
+		return _gs_probe_sort_matches(rd, p_sorter, p_count, p_seed, block, pending);
+	};
+
+	// What each key costs alone: built, freed, built again.
+	Ref<RadixSort> sorter;
+	uint32_t alone[3] = {};
+	const uint32_t key_bits[3] = { 64u, 32u, 64u };
+	const uint32_t radix_bits[3] = { 4u, 4u, 8u };
+	for (int i = 0; i < 3; ++i) {
+		g_gpu_sorting_config.radix_bits = radix_bits[i];
+		alone[i] = build(sorter, 60000u, key_bits[i]);
+		CHECK_MESSAGE(alone[i] >= 5u, "forcing premise: key ", i, " compiled ", alone[i], " shaders");
+		CHECK(RadixSort::get_kernel_sets_for_testing() == sets + 1u);
+		sorter->shutdown();
+		CHECK_MESSAGE(RadixSort::get_kernel_sets_for_testing() == sets, "the last sorter left its kernels behind");
+		CHECK_MESSAGE(build(sorter, 60000u, key_bits[i]) == alone[i], "kernels outlived their last sorter");
+		sorter->shutdown();
+	}
+
+	// Growing: the larger sorter is built beside the one it replaces.
+	g_gpu_sorting_config.radix_bits = 4u;
+	Ref<RadixSort> small, large, other;
+	CHECK(build(small, 60000u, 64u) == alone[0]);
+	const String probe = _gs_await_block_probe(rd, small);
+	CHECK_MESSAGE(probe.is_empty(), std::string(probe.utf8().get_data()));
+	CHECK_MESSAGE(build(large, 300000u, 64u) == 0u, "a larger sorter of the same key compiled its kernels again");
+	CHECK(RadixSort::get_kernel_sets_for_testing() == sets + 1u);
+	CHECK(large->has_block_path() == small->has_block_path());
+	CHECK(sorts(large, 250000u, 0x5a4e1u));
+	CHECK(sorts(small, 50000u, 0x5a4e2u));
+	small->shutdown(); // The one that compiled them goes first.
+	CHECK_MESSAGE(sorts(large, 250000u, 0x5a4e3u), "the kernels went with the sorter that compiled them");
+
+	// Another key shares nothing, and each set is freed on its own.
+	CHECK_MESSAGE(build(other, 60000u, 32u) == alone[1], "32-bit keys took the kernels of 64-bit keys");
+	CHECK(RadixSort::get_kernel_sets_for_testing() == sets + 2u);
+	other->shutdown();
+	g_gpu_sorting_config.radix_bits = 8u;
+	CHECK_MESSAGE(build(other, 60000u, 64u) == alone[2], "8-bit digits took the kernels of 4-bit digits");
+	CHECK(sorts(other, 50000u, 0x5a4e4u));
+	other->shutdown();
+	CHECK(RadixSort::get_kernel_sets_for_testing() == sets + 1u);
+
+	// A sorter that is refused after it took its kernels gives back its own count only. These capacities need a buffer of more than
+	// 4 GiB: ERR_INVALID_PARAMETER is that check, ERR_UNAVAILABLE would be the earlier one of the dispatch limit.
+	const auto refuse = [&](uint32_t p_capacity, uint32_t p_key_bits) {
+		SortKeyConfig key_config = _gs_probe_key_config();
+		if (p_key_bits == 32u) {
+			key_config.key_bits = 32;
+			key_config.tile_bits = 16;
+			key_config.depth_bits = 16;
+		}
+		const uint32_t before = RadixSort::get_kernel_compiles_for_testing();
+		Ref<RadixSort> refused;
+		refused.instantiate();
+		refused->set_key_config(key_config);
+		ERR_PRINT_OFF
+		const Error err = refused->initialize(rd, p_capacity);
+		ERR_PRINT_ON
+		CHECK_MESSAGE(err == ERR_INVALID_PARAMETER, "forcing premise: refused by another check, error ", int(err));
+		CHECK(RadixSort::get_kernel_sets_for_testing() == sets + 1u);
+		return RadixSort::get_kernel_compiles_for_testing() - before;
+	};
+	g_gpu_sorting_config.radix_bits = 4u;
+	CHECK(refuse(600000000u, 64u) == 0u);
+	CHECK(sorts(large, 250000u, 0x5a4e5u));
+	CHECK_MESSAGE(refuse(1200000000u, 32u) >= 5u, "forcing premise: refused before it built kernels of its own");
+
+	// The old sorter shut down before the new one exists: the hold carries the kernels over.
+	{
+		const RadixSort::KernelHold hold(large);
+		large->shutdown();
+		CHECK_MESSAGE(build(small, 60000u, 64u) == 0u, "the kernels did not outlast the gap");
+	}
+	CHECK(sorts(small, 50000u, 0x5a4e6u));
+	{
+		const RadixSort::KernelHold hold(small);
+		small->shutdown();
+		CHECK(RadixSort::get_kernel_sets_for_testing() == sets + 1u);
+	}
+	CHECK_MESSAGE(RadixSort::get_kernel_sets_for_testing() == sets, "a hold without a new sorter left the kernels behind");
+
+	// The pipeline frees its sorter before it builds the larger one.
+	Ref<GPUSortingPipeline> pipeline;
+	pipeline.instantiate();
+	pipeline->set_manage_buffers(false); // Only its sorter.
+	pipeline->set_forced_sort_algorithm(GPUSorterFactory::ALGORITHM_RADIX);
+	CHECK(pipeline->initialize(rd, 60000u) == OK);
+	CHECK(RadixSort::get_kernel_sets_for_testing() == sets + 1u);
+	const uint32_t before_growth = RadixSort::get_kernel_compiles_for_testing();
+	pipeline->rebuild_sorter(300000u);
+	CHECK(pipeline->get_sorter_rebuild_count() == 2u);
+	CHECK(pipeline->get_max_elements() >= 300000u);
+	CHECK_MESSAGE(RadixSort::get_kernel_compiles_for_testing() == before_growth, "the pipeline compiled its kernels again to grow");
+	pipeline->shutdown();
+	CHECK(RadixSort::get_kernel_sets_for_testing() == sets);
+}
+
 TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix layout probe without an answer keeps the legacy kernels") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
 	if (!rd) {

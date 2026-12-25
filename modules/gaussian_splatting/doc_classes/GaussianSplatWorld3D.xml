@@ -7,6 +7,7 @@
 		GaussianSplatWorld3D renders an entire GaussianSplatWorld resource containing multiple merged splat datasets as a single unified scene. It manages its own GaussianSplatRenderer instance, handles GPU resource lifecycle, and supports quality settings parity with GaussianSplatNode3D. Use [method apply_world] to load and display the world data, or enable [member auto_apply_on_ready] for automatic initialization.
 		A [World3D] draws one GaussianSplatWorld3D at a time. A second one waits, with a warning, and is drawn as soon as the first is hidden, freed, leaves the tree or calls [method clear_world]; several waiting worlds take turns in the order they came. The drawn world keeps its place when it is reparented inside its [World3D], or cleared and set again before the next one is called at the end of the frame. To change the level, free the old world and add the new one, in the same frame if you like. A hidden world makes way for a visible one at the end of the frame and gives back its GPU memory. It is drawn again when it is shown and the other one is hidden. Loading a level hidden therefore saves loading its resource, but not uploading its first splats.
 		The HLOD route places the world by this node's global transform, live and with [member ProjectSettings.physics/common/physics_interpolation] also between two physics ticks, as long as that is a rotation, a translation and one positive uniform scale. It cannot place a non-uniform scale, a shear or a reflection: the node then warns, and [method bake_transform] applies the transform to the splats instead. A world that is not on the HLOD route draws at its authored world-space positions, and a non-identity transform triggers a one-time warning there (or, with the project setting [code]rendering/gaussian_splatting/world/strict_identity_transform[/code] enabled, is rejected outright). Removing and re-adding this node to the scene tree (for example when reparenting) automatically restores a previously-applied world; [member auto_apply_on_ready] only governs whether the world is applied automatically the first time the node becomes ready.
+		[b]Regions.[/b] A world whose splats carry region IDs can be recoloured, lit up and hidden region by region. Every region named in [member GaussianSplatWorld.metadata] ([method get_region_names]) appears in the inspector as a set of properties [code]regions/&lt;name&gt;/&lt;value&gt;[/code] with the values of [GaussianSplatRegionOverride]: [code]tint[/code], [code]tint_strength[/code], [code]emission[/code] (there called [code]emissive[/code]), [code]opacity[/code], [code]wind_enabled[/code], [code]cast_shadow[/code] and [code]highlight[/code]. They can be animated with an [AnimationPlayer] or a [Tween] and are saved with the scene. A region follows the world for every value that is not set on it; setting a value to [code]null[/code] makes it follow the world again.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -29,7 +30,7 @@
         <method name="clear_region_override">
             <return type="void" />
             <param index="0" name="region" type="int" />
-            <description>Clears this region's explicit override. It inherits the whole-asset default again.</description>
+            <description>Clears this region's explicit override, whether this class's methods or its [code]regions/[/code] properties set it. It inherits the whole-asset default again.</description>
         </method>
         <method name="clear_all_region_overrides">
             <return type="void" />
@@ -39,17 +40,12 @@
             <return type="void" />
             <param index="0" name="color" type="Color" />
             <param index="1" name="strength" type="float" />
-            <description>Sets the whole-asset default tint and strength (clamped to 0 to 1). Strength 1 replaces the SH color with [param color]. Tint is applied after the SH cache and before lighting. Explicit region overrides replace this default.</description>
-        </method>
-        <method name="set_emissive">
-            <return type="void" />
-            <param index="0" name="color" type="Color" />
-            <description>Sets the whole-asset default emission, added after lighting. Components are clamped to 0 to 65504 during GPU upload. Explicit region overrides replace this default.</description>
+            <description>Sets [member tint] and [member tint_strength] together: the whole-asset default tint and strength (clamped to 0 to 1). Strength 1 replaces the SH color with [param color]. Tint is applied after the SH cache and before lighting. Explicit region overrides replace this default.</description>
         </method>
         <method name="set_hidden">
             <return type="void" />
             <param index="0" name="hidden" type="bool" />
-            <description>Hides every region, including explicit overrides, before sort records are allocated, and suppresses its shadows. This is distinct from [member Node3D.visible]: the instance remains registered. Passing false restores the authored per-region opacity and overrides.</description>
+            <description>Hides the splats of this world and their shadow, whatever its regions are set to. Unlike [member Node3D.visible], it leaves the node itself visible, so its child nodes stay in the picture, and the world keeps its place in the [World3D]. [code]false[/code] restores the authored values. The state is not saved with the scene and is no property: to hide the whole node, in an animation too, use [member Node3D.visible].</description>
         </method>
 
 		<method name="bake_transform">
@@ -301,6 +297,15 @@
 		</member>
 		<member name="effectors_enabled" type="bool" setter="set_effectors_enabled" getter="is_effectors_enabled" default="false">
 			Opts this world's row into position and opacity effects from world-scope scene sphere effectors, or the project sphere-effector fallback when no scene payload exists. Independent of [member wind_mode]. Disabled by default for legacy worlds without baked semantics. Instance rows retain their own effector masks and scope filters.
+		</member>
+		<member name="tint" type="Color" setter="set_tint_color" getter="get_tint_color" default="Color(1, 1, 1, 1)">
+			The colour the whole world is tinted with, before lighting. Has no effect while [member tint_strength] is [code]0[/code]. Regions follow it unless they have a tint of their own.
+		</member>
+		<member name="tint_strength" type="float" setter="set_tint_strength" getter="get_tint_strength" default="0.0">
+			How far the world's own colour is replaced by [member tint], from [code]0[/code] (not at all) to [code]1[/code] (completely).
+		</member>
+		<member name="emission" type="Color" setter="set_emissive" getter="get_emissive" default="Color(0, 0, 0, 1)">
+			Light the whole world gives off, added after lighting. Components above [code]1[/code] glow brighter; they are clamped to 0 to 65504 on GPU upload. Regions follow it unless they have an emission of their own.
 		</member>
 		<member name="quality/lod_enabled" type="bool" setter="set_lod_enabled" getter="is_lod_enabled" default="true">
 			Enables level-of-detail culling. With it off, a world on the HLOD route stays on that route and draws its leaves only, at full detail. If those leaves do not fit the view's caps, the view draws no world splats (its node instances still draw) and reports [code]hlod_reason[/code] [code]hlod_lod_off_leaves_not_admitted[/code] and the render stat [code]hlod_lod_off_not_admitted_frames[/code]; it never draws a thinner cut.

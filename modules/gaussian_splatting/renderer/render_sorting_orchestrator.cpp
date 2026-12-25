@@ -20,7 +20,6 @@
 #include "gpu_sorting_config.h"
 #include "gpu_sorter.h"
 #include "instance_pipeline_contract.h"
-#include "render_streaming_orchestrator.h"
 #include "sort_benchmark_metrics.h"
 #include "sort_fallback_policy.h"
 #include "sorting_config.h"
@@ -94,9 +93,6 @@ static void _set_instance_sort_inputs(const GaussianSplatRenderer::InstancePipel
 	instance_inputs.max_visible_splats = p_buffers.max_visible_splats;
 	instance_inputs.max_chunk_splats = p_buffers.max_chunk_splats;
 	instance_inputs.world_submission_active = p_buffers.world_submission_active;
-	if (p_renderer && p_renderer->get_streaming_state().current_streaming_system.is_valid()) {
-		instance_inputs.sh_lod_policy = p_renderer->get_streaming_state().current_streaming_system->get_instance_sh_policy();
-	}
 	instance_inputs.owner_renderer = p_renderer;
 	instance_inputs.device = p_render_device;
 	p_sorting_pipeline->set_instance_pipeline_inputs(instance_inputs);
@@ -960,12 +956,6 @@ GaussianRenderState::SortStageSummary RenderSortingOrchestrator::sort_gaussians_
 	if (instance_pipeline_buffers_valid) {
 		if (!renderer->sync_region_overrides()) { return build_summary(); }
 		instance_content_generation = _mix_sort_buffer_generation(renderer->get_instance_pipeline_content_generation(), renderer->get_region_override_revision());
-		// The depth pass writes the instance SH policy into every splat ref, so a policy
-		// change (SH setting or LOD reduction) must miss the static instance sort cache.
-		if (renderer->get_streaming_state().current_streaming_system.is_valid()) {
-			instance_content_generation = _mix_sort_buffer_generation(instance_content_generation,
-					renderer->get_streaming_state().current_streaming_system->get_instance_sh_policy());
-		}
 		// The HLOD draw list holds camera-relative offsets for one origin revision; cached sort order is in that frame.
 		// Camera motion WITHIN one revision is not part of this key: it moves the records' camera offsets, so the content
 		// generation publish_hlod_bundle() derives from the uploaded list moves with it (#1630; it no longer bumps per
@@ -1581,11 +1571,8 @@ void RenderSortingOrchestrator::force_sort_for_view(const Transform3D &p_world_t
 	}
 
 	// #351: force_sort_for_view runs OUTSIDE render_scene_instance and never produces a
-	// per-frame route decision. Its streaming path reaches build_frame_plan via
-	// render_streaming_frame -> execute_frame_entry, which consumes the renderer's
-	// authoritative decision. Reset it here (as the shadow pass does) so that decision is
-	// derived fresh from the current backend policy for this sort, never inherited stale
-	// from a prior resident/streaming/skip frame.
+	// per-frame route decision. Reset it here (as the shadow pass does) so that no later
+	// consumer inherits a stale one from a prior frame.
 	renderer->reset_authoritative_route_decision();
 
 	Transform3D view_transform = p_world_to_camera_transform.affine_inverse();
@@ -1600,35 +1587,6 @@ void RenderSortingOrchestrator::force_sort_for_view(const Transform3D &p_world_t
 	Size2i viewport_size = view_state.manual_viewport_override;
 	if (viewport_size.x <= 0 || viewport_size.y <= 0) {
 		viewport_size = Size2i(1280, 720);
-	}
-
-	// Runtime validation invokes force_sort_for_view outside render_scene_instance().
-	// Route through streaming orchestration first so instance cull/sort buffers are
-	// built and GPU radix has valid inputs.
-	GaussianSplatRenderer::FrameBackendPlan backend_plan =
-			renderer->build_frame_backend_plan(renderer->get_streaming_state().current_streaming_system.is_valid());
-	if (renderer->streaming_orchestrator) {
-		if (backend_plan.should_attempt_streaming_bootstrap &&
-				renderer->streaming_orchestrator->ensure_instance_streaming_system(backend_plan)) {
-			backend_plan.streaming_ready = renderer->get_streaming_state().current_streaming_system.is_valid();
-		}
-		auto &streaming_state = renderer->get_streaming_state();
-		if (!backend_plan.prefer_resident_backend &&
-				backend_plan.streaming_requested && backend_plan.streaming_ready &&
-				streaming_state.current_streaming_system.is_valid()) {
-			const bool stream_rendered = renderer->streaming_orchestrator->render_streaming_frame(
-					nullptr,
-					p_world_to_camera_transform,
-					view_transform,
-					projection,
-					projection,
-					nullptr,
-					backend_plan);
-			if (stream_rendered) {
-				return;
-			}
-			WARN_PRINT_ONCE("[GaussianSplatRenderer] force_sort_for_view streaming path not ready; using cull+sort fallback.");
-		}
 	}
 
 	GaussianRenderState::CullStageOutput cull_output = cull_for_view(view_transform, projection, viewport_size);

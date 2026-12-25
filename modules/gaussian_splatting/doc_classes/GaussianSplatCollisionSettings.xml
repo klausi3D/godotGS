@@ -18,10 +18,10 @@
 			How far simplification may move the surface of a trimesh at most, in voxels. If that cannot be kept, the shape keeps all its triangles and a warning is printed. Flat areas become a few large triangles, which makes the shape much smaller and physics steadier. The surface also stands outside the splats by this much, and by at least 0.1 voxels, so that thin parts keep a thickness and the two sides of a wall never cross: 1 cm at the default settings. [code]0[/code] keeps every triangle, [code]0.5[/code] is the maximum. Convex shapes are not affected.
 		</member>
 		<member name="min_component_size" type="int" setter="set_min_component_size" getter="get_min_component_size" default="8">
-			Connected parts with fewer solid voxels than this are left out. This removes stray splats that float around a capture. [code]1[/code] keeps everything.
+			Connected parts with fewer solid voxels than this are left out. This removes stray splats that float around a capture. [code]1[/code] keeps everything. A world bake accepts at most [code]64[/code].
 		</member>
 		<member name="voxel_size" type="float" setter="set_voxel_size" getter="get_voxel_size" default="0.1">
-			The edge length of a voxel, in the units of the asset. The shape follows the splats to within about half a voxel, and a trimesh rounds sharp edges by up to a voxel; gaps smaller than a voxel close, and parts thinner than a voxel are kept but may come out thinner. Halving it makes a rough trimesh about four times as large. At least [code]0.001[/code].
+			The edge length of a voxel, in the units of the asset. The shape follows the splats to within about half a voxel, and a trimesh rounds sharp edges by up to a voxel; gaps smaller than a voxel close, and parts thinner than a voxel are kept but may come out thinner. Halving it makes a rough trimesh about four times as large. At least [code]0.001[/code], for a world bake about [code]0.016[/code].
 		</member>
 	</members>
 </class>

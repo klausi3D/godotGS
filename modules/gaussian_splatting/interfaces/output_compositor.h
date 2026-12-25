@@ -91,6 +91,7 @@ public:
 
     // Set internal render size (the raster's internal size)
     void set_internal_render_size(const Size2i &p_size) { internal_render_size = p_size; }
+    Size2i get_internal_render_size() const { return internal_render_size; } // The part of the final texture, from its first pixel, that is drawn.
 
     // Cached framebuffer entry. `last_access_id` is bumped on every hit/insert
     // and consumed by the LRU eviction in get_cached_framebuffer().
@@ -343,6 +344,8 @@ private:
     RID _ensure_viewport_blit_sampler(RenderingDevice *p_device);
     // Returns (or reuses) a scratch texture matching p_format/p_extent. r_reused tells
     // the caller whether this was a pool hit (true) or a fresh allocation (false).
+    // The held scratch a composite of `p_extent` pixels reads its destination from: of that size or, without one, the smallest larger one.
+    RID _find_viewport_blit_scratch(RenderingDevice *p_device, const RD::TextureFormat &p_format, const Size2i &p_extent);
     RID _ensure_viewport_blit_scratch(RenderingDevice *p_device, const RD::TextureFormat &p_format,
             const Size2i &p_extent, bool *r_reused);
     static bool _determine_viewport_blit_format(RD::DataFormat p_format, ViewportBlitFormat &r_format);

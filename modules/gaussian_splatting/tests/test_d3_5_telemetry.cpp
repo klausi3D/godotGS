@@ -748,20 +748,10 @@ TEST_CASE("[GaussianSplatting][HLOD][WorldIO][D3Telemetry] D3-5 real chunk expor
 		auto *asset = streaming->_test_get_asset_state(asset_id);
 		if (!asset) { FAIL("D3-6 actual chunk primary asset is absent"); return; }
 		asset->payload_source = run.source;
-		Ref<GaussianSplatRenderer> renderer;
-		renderer.instantiate();
-		if (renderer.is_null() || !renderer->debug_state_orchestrator) {
-			FAIL("D3-6 actual renderer diagnostics are absent"); return;
-		}
-		renderer->get_streaming_state().current_streaming_system = streaming;
-		RenderDiagnosticsOrchestrator::Dependencies deps;
-		deps.renderer = renderer.ptr();
-		deps.debug_state_orchestrator = renderer->debug_state_orchestrator.get();
-		deps.build_device_capability_report = []() { return Dictionary(); };
-		RenderDiagnosticsOrchestrator diagnostics(deps);
-		Dictionary block, queues, retained, ready;
-		if (!dictionary(diagnostics.build_render_stats(), "payload_telemetry", block) ||
-				!dictionary(block, "queue_observations", queues) || !dictionary(queues, "retained", retained) ||
+		// The renderer no longer runs a streaming system, so the block is read from its owner.
+		const Dictionary block = streaming->get_payload_telemetry();
+		Dictionary queues, retained, ready;
+		if (!dictionary(block, "queue_observations", queues) || !dictionary(queues, "retained", retained) ||
 				!dictionary(queues, "ready", ready)) { return; }
 		CHECK(String(block.get("route", "")) == "chunk");
 		CHECK(number(block, "source_generation") == int64_t(uint64_t(run.source->get_instance_id())));

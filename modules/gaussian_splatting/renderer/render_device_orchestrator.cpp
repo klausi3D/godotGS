@@ -519,10 +519,6 @@ RenderingDevice *GaussianSplatRenderer::_peek_submission_device() const {
 	return device_orchestrator->peek_submission_device();
 }
 
-RenderingDevice *GaussianSplatRenderer::_acquire_rendering_device() {
-	return device_orchestrator->acquire_rendering_device();
-}
-
 RenderingDevice *GaussianSplatRenderer::_get_main_rendering_device() const {
 	return device_orchestrator->get_main_rendering_device();
 }

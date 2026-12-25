@@ -358,7 +358,7 @@ jobs:
                 `GPU CI: ${gpuState}`,
                 `GPU harness + visual gate: ${runHarness}`,
                 `production evidence collector: ${runEvidence}`,
-                `slow streaming scenarios (Resident HLOD Main View, GPU Streaming Stress): ${runStreamingHeavy}`,
+                `slow streaming scenario (Resident HLOD Main View): ${runStreamingHeavy}`,
               ])
               .write();
 
@@ -1033,10 +1033,10 @@ jobs:
 
     # --- Streaming GPU runtime gate (formerly in Production Gates module-validation) ---
     # Canonical blocking profile. Nightly and on PRs that can affect streaming, HLOD
-    # or the renderer it runs every scenario of the profile. Other PRs skip the two
-    # slow scenarios (Resident HLOD Main View ~89 s, GPU Streaming Stress ~61 s);
+    # or the renderer it runs every scenario of the profile. Other PRs skip the
+    # slow scenario (Resident HLOD Main View ~89 s);
     # the remaining scenarios are DERIVED from the profile, so a scenario added
-    # later runs on every PR by default, and the step fails if either slow
+    # later runs on every PR by default, and the step fails if a slow
     # scenario disappears from the profile (the skip list would then be stale).
     - name: Run streaming GPU runtime gate (canonical blocking profile, gpu-vulkan)
       id: streaming
@@ -1048,7 +1048,7 @@ jobs:
         if [ "$RUN_STREAMING_HEAVY" != "true" ]; then
           mapfile -t light < <(python3 - <<'PY'
         import json
-        heavy = {"Resident HLOD Main View", "GPU Streaming Stress"}
+        heavy = {"Resident HLOD Main View"}
         with open("tests/runtime/runtime_scenarios.json", encoding="utf-8") as handle:
             tests = json.load(handle)["profiles"]["streaming-gpu-ci"]["gd_tests"]
         missing = sorted(heavy - set(tests))
@@ -1134,6 +1134,49 @@ jobs:
             summary.write(f"## Splat scenes, separate render thread (advisory)\n{verdict}\n")
         if verdict != "passed":
             print(f"::warning::Splat scenes with a separate render thread (advisory): {verdict}")
+            sys.exit(1)
+        PY
+
+    # Not advisory (#1858): GPU memory that is given back on the wrong thread, or never. Reads the report of the step above
+    # and fails for these two messages, for memory that grows with each level, and when it could not look: no report, a scene that
+    # is missing, crashed, or ran without a separate render thread, or "Splat World Change" without all its rounds of memory.
+    - name: Splat scenes with a separate render thread give their GPU memory back (nightly)
+      if: ${{ !cancelled() && steps.godot_binary.outcome == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+      run: |
+        python3 - tests/runtime/runtime_validation_report_render_thread.json <<'PY'
+        import json, os, sys
+        try:
+            with open(sys.argv[1], encoding="utf-8") as handle:
+                tests = json.load(handle)["tests"]
+            found = [(t["name"], t["gpu_release_errors"]) for t in tests]
+            # A scene that fails prints its metrics and ends with 1. Anything else ended before the leaks were counted.
+            rounds, grown, missing = {}, [], []
+            for t in tests:
+                if t["name"] == "Splat World Change":
+                    rounds = t["metrics"]
+            for change in ("freed", "cleared", "cleared by a thread", "replaced"):
+                for paged in ("", ", paged"):
+                    row = rounds.get(f"memory, {change}{paged}") or {}
+                    drawn, gone = row.get("drawn_mb", []), row.get("gone_mb", [])
+                    if len(drawn) != 5 or len(gone) != 5 or min(drawn) <= 0:
+                        missing.append(f"{change}{paged}")
+                    elif max(abs(mb - drawn[1]) for mb in drawn[2:]) > 1.0 or change == "freed" and max(abs(mb - gone[1]) for mb in gone[2:]) > 1.0:
+                        grown.append(f"{change}{paged}: drawn {drawn} MB, without {gone} MB") # As in the scene: the first level takes more.
+            blind = [t["name"] for t in tests if t["exit_code"] not in (0, 1) or not str(t["metrics"].get("render_thread", "")).startswith("separate")]
+        except (OSError, ValueError, KeyError, AttributeError) as error:
+            verdict = f"NOT CHECKED: no report ({error!r})"
+        else:
+            bad = [f"{name}: {e['count']} x, first {e['first'][0]}" for name, e in found if e["count"]]
+            if bad or grown:
+                verdict = f"FAILED: {'; '.join(bad + grown)}"
+            elif len(found) != 3 or blind or missing:
+                verdict = f"NOT CHECKED: {len(found)} of 3 scenes in the report; crashed or in another mode: {blind}; memory not measured: {missing}"
+            else:
+                verdict = "passed"
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            summary.write(f"## GPU memory given back, separate render thread\n{verdict}\n")
+        if verdict != "passed":
+            print(f"::error::GPU memory, separate render thread: {verdict}")
             sys.exit(1)
         PY
 
