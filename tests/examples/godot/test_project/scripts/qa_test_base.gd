@@ -59,6 +59,15 @@ const SSIM_MIN_SIMILARITY := 0.9975
 ## scores only when both sides name the same scorer. Change this text whenever a
 ## change to calculate_ssim() moves its numbers.
 const SIMILARITY_SCORER := "rgb-min-content-box4-v2"
+## Size of every scored capture. The score depends on it, because SSIM_HALVINGS is
+## fixed: SSIM_MIN_SIMILARITY was measured at this size, and in a window of
+## 816x1549 a shift by 2 pixels passes. The desktop of a runner can clamp a window,
+## so the window size alone does not decide the capture.
+const SCORED_CAPTURE_SIZE := Vector2i(1920, 1080)
+## Set by the scenes that call calculate_ssim(), before the test starts. The root
+## viewport then renders at SCORED_CAPTURE_SIZE in any window until the test ends.
+var scores_similarity := false
+var _window_scaling_before: Array = []
 var _ssim_kernel: PackedFloat32Array
 
 func _ready():
@@ -80,6 +89,8 @@ func start_test():
 	_test_result = false
 	_test_message = ""
 	result_metrics.clear()
+	if scores_similarity:
+		_pin_capture_size()
 	print("[QA:%s] Starting warmup (%d frames)..." % [test_name, warmup_frames])
 	set_process(true)
 
@@ -117,12 +128,32 @@ func _finish_test():
 		return
 	phase = TestPhase.COMPLETE
 	_on_test_complete()
+	_unpin_capture_size()
 	print("[QA:%s] %s: %s" % [test_name, "PASS" if _test_result else "FAIL", _test_message])
 	emit_signal("test_completed", _test_result, _test_message)
 
 	if quit_on_complete:
 		await get_tree().create_timer(2.0).timeout
 		get_tree().quit(0 if _test_result else 1)
+
+## Stretching the viewport to the window keeps the render size apart from the window size.
+func _pin_capture_size() -> void:
+	var window := get_window()
+	_window_scaling_before = [window.content_scale_mode, window.content_scale_aspect, window.content_scale_size]
+	window.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+	window.content_scale_size = SCORED_CAPTURE_SIZE
+
+## At the end of the test, not in _exit_tree(): the runner adds the next scene before
+## the finished one leaves the tree.
+func _unpin_capture_size() -> void:
+	if _window_scaling_before.is_empty():
+		return
+	var window := get_window()
+	window.content_scale_mode = _window_scaling_before[0]
+	window.content_scale_aspect = _window_scaling_before[1]
+	window.content_scale_size = _window_scaling_before[2]
+	_window_scaling_before = []
 
 ## Override in subclass - called when test phase starts
 func _on_test_start():
@@ -305,9 +336,9 @@ func describe_blank_capture(img: Image, label: String = "capture") -> String:
 
 ## Helper: why a pair of captures must not be scored, or "" when it may be.
 ##
-## Combines the two ways a similarity score can be meaningless: the images are
-## not comparable (null / mismatched size), or either one is blank so the score
-## measures nothing. Call this before calculate_ssim() and fail the scene on a
+## Combines the ways a similarity score can be meaningless: the images are not
+## comparable (null / mismatched size), either one is blank so the score measures
+## nothing, or they have a size for which SSIM_MIN_SIMILARITY was not measured. Call this before calculate_ssim() and fail the scene on a
 ## non-empty result — never turn it into a number.
 func describe_unscorable_pair(img_a: Image, img_b: Image, label_a: String = "A", label_b: String = "B") -> String:
 	var blank_a := describe_blank_capture(img_a, label_a)
@@ -318,6 +349,8 @@ func describe_unscorable_pair(img_a: Image, img_b: Image, label_a: String = "A",
 		return blank_b
 	if img_a.get_size() != img_b.get_size():
 		return describe_capture_failure(img_a, img_b, label_a, label_b)
+	if img_a.get_size() != SCORED_CAPTURE_SIZE:
+		return "captures are %s, but the similarity threshold holds only for %s" % [img_a.get_size(), SCORED_CAPTURE_SIZE]
 	return ""
 
 ## Helper: why two captures cannot be compared at all, or "" when they can.
@@ -344,9 +377,11 @@ func describe_capture_failure(img_a: Image, img_b: Image, label_a: String = "A",
 ## whole frame. The empty background then made up most of the score: swapped
 ## colours, a reversed depth order and 30 percent less light all passed (#1864).
 ##
-## The backdrop is the corner pixel of `img_a`, used for both images. A wrong
-## guess cannot hide a difference: a pixel is left out only when BOTH images are
-## within SSIM_CONTENT_THRESHOLD of that one colour in every channel.
+## The backdrop is the corner pixel of `img_a`, used for both images. A pixel is
+## left out only when BOTH images are within SSIM_CONTENT_THRESHOLD of that one
+## colour in every channel. So a difference of up to twice the threshold (20 steps
+## of 255) is not seen where one image is slightly darker and the other slightly
+## brighter than the backdrop.
 ##
 ## Returns NAN — never a number — when the inputs are not comparable at all
 ## (a capture returned null, the two images disagree on size, they are smaller

@@ -144,7 +144,7 @@ SERIALIZED_NUMERIC_TUPLE_RE = re.compile(r"^\(\s*-?\d+(\.\d+)?(\s*,\s*-?\d+(\.\d
 SIMILARITY_SCORER_METRIC = "similarity_scorer"
 SCORER_MISMATCH_MESSAGE = (
     "SIMILARITY NOT COMPARED: {count} QA scene(s) have baseline scores of another scorer than "
-    "this run: {scenes}. This is not a rendering regression, and it is not a pass. Missing: a "
+    "this run: {scenes}. This says nothing about the rendering, and it is not a pass. Missing: a "
     "recapture of these scenes on the project's GPU runner. No workflow writes this baseline. "
     "`gh workflow run baseline_qa.yml --ref <branch>` measures it; copy the `ssim_*` metrics and "
     f"`{SIMILARITY_SCORER_METRIC}` of these scenes from `tests/ci/qa_results.json` in its artifact "
@@ -1362,7 +1362,13 @@ class BaselineQARunner:
 
             baseline_scorer = baseline_metrics.get(SIMILARITY_SCORER_METRIC)
             current_scorer = current_metrics.get(SIMILARITY_SCORER_METRIC)
-            scorer_changed = baseline_scorer != current_scorer
+            # A scene that failed before it scored (a blank picture, no capture) names no
+            # scorer and has no score. That is not a missing recapture: its lost metrics
+            # are reported as regressions below.
+            current_has_score = current_scorer is not None or any(
+                "ssim" in name.lower() and not name.lower().endswith("_threshold") for name in current_metrics
+            )
+            scorer_changed = current_has_score and baseline_scorer != current_scorer
             if scorer_changed:
                 comparison["scorer_mismatches"].append(
                     {

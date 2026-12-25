@@ -290,8 +290,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The visual QA check sees colour, depth order and brightness**. The similarity score of the QA scenes compared brightness
   only, on a small copy, averaged with the empty background: swapped colours, a reversed depth order or 30 percent less light
   passed. It now scores red, green and blue over the drawn part only, and a scene needs 0.9975 instead of 0.95 or 0.98. The new
-  score found that the QA world file was about 1.5 times as bright as the same splats on a node; the file is baked again. The
-  stored QA scores are from the old check, so the GPU lane fails with `SIMILARITY NOT COMPARED` until they are recaptured. See
+  score found that the QA world file was about 1.5 times as bright as the same splats on a node; the file is baked again.
+  The sample scene `public_evaluator.tscn` draws the same file and is darker now, too. The scenes that score now render at
+  1920x1080 in any window. The stored QA scores are from the old check, so the GPU lane fails with
+  `SIMILARITY NOT COMPARED` until they are recaptured. See
   [How the QA scenes score similarity](docs/testing/setup-guide.md#how-the-qa-scenes-score-similarity) (#1864)
 - **`get_statistics()` no longer crashes the engine with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, a script that asked in every frame crashed the engine within seconds: the render

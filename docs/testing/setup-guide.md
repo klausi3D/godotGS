@@ -71,14 +71,25 @@ repeated on a real GPU. Two values are the two sides.
 | Red and blue swapped | 0.8189, 0.8015 | fail |
 | Depth order reversed | 0.7965, 0.8079 | fail |
 
-0.9975 is the middle between the worst noise and the smallest damage, on a logarithmic scale. The score
-does not see less than about 5 percent of brightness or a shift of 1 pixel. It also does not see an error
-that both captures share, because it compares two renders of the same run.
+0.9975 is the middle between the worst noise and the smallest damage, on a logarithmic scale.
+
+The table and the threshold hold for captures of 1920x1080 only: at 816x1549 the shift by 2 pixels scores 0.9976
+and would pass. The scenes that score therefore render at `SCORED_CAPTURE_SIZE` in any window, and refuse to
+score a capture of another size.
+
+The score does not see:
+
+- **Less than about 5 percent of brightness, or a shift of 1 pixel.**
+- **Lost sharpness.** The splats of the test cloud are soft. A capture reduced to half, a quarter or an eighth of its
+  resolution and scaled up again scores 0.9992, 0.9986 and 0.9976, so it passes.
+- **A small difference around the backdrop.** Where both pictures are within 0.04 of the corner colour, nothing is
+  scored, so they can differ by up to 0.08 (20 of 255 steps) there.
+- **An error that both captures share,** because it compares two renders of the same run.
 
 For the two rows of missing splats and the reversed order, the splats were changed and rendered again. For the
 reversed order, each splat was moved along its view ray and scaled with the distance, so it covers the same
 pixels in the opposite order. The other rows change the captured picture. This command repeats them for any
-capture, and draws its own cloud for the splat rows:
+capture of that size, and draws its own cloud for the splat rows:
 
 ```bash
 godot --headless --path tests/examples/godot/test_project --script res://tests/test_qa_scorer.gd -- --capture=<file.png>
@@ -96,12 +107,23 @@ recapture:
    scenes on the GPU runner. No workflow writes this baseline, and `baseline_mode=update` refreshes only the
    golden images of the GPU harness.
 2. Check in the artifact `baseline-qa-gpu-results` that the three scenes pass and look at what else differs.
-   Look at `capture_luma_range_*` of the node scenes in particular, because no check compares it. The committed
-   baseline holds 0.567 for `qa_visual_diff_instance`, as bright as the old world file. The same scene gives 0.408
-   on llvmpipe now, before and after the change of the scorer. When and why the node scenes became darker is not
-   known. If the GPU runner shows it too, find the cause before you accept the new scores.
-3. Copy the `ssim_*` metrics and `similarity_scorer` of these scenes from its `tests/ci/qa_results.json` into
-   `tests/ci/baselines/qa_results.json`, name the run under `provenance`, and commit it for review.
+   `capture_luma_range_00` of the four `qa_visual_diff_*` and `qa_sh_rotation_*` scenes must be about 0.408, not
+   the 0.567 of the committed baseline. That drop is explained below. Another value is not: find its cause before you
+   accept the new scores.
+3. Copy from its `tests/ci/qa_results.json` into `tests/ci/baselines/qa_results.json`: the `ssim_*` metrics and
+   `similarity_scorer` of the three scenes, and the `capture_*` metrics of the four scenes in step 2. No check compares
+   the `capture_*` values, but the old ones describe a brighter picture. Name the run under `provenance`, replace the
+   statement there that nothing pins the capture size, and commit it for review.
+
+**Why the pictures are darker than the baseline.** This is a change of the test, not of the renderer. The PLY file has
+no normals. Loaded directly, every splat gets the normal (0, 0, 1). Imported by the editor, it gets a zero normal, and
+the renderer derives one from the splat's shape. Until 10 October 2026 the QA suite did not import its project, so the
+node scenes loaded the PLY directly, and the world file was baked from the same direct load. Since
+[#1149](https://github.com/klausi3D/godotGS/pull/1149) the suite imports first. In every GPU result that is still stored
+(since 25 November 2026) the node scenes give 0.408 and the old world file gives 0.569; the first scorer passed that
+pair with 0.987. With the world file baked from the imported asset, all four scenes draw the darker picture, as a game
+does with an imported file. A direct load is still brighter (0.714 today, measured with llvmpipe):
+[#1862](https://github.com/klausi3D/godotGS/issues/1862).
 
 ## API
 

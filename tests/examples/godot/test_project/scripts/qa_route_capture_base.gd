@@ -84,6 +84,7 @@ var _viewport_size := Vector2i.ZERO
 
 
 func _ready() -> void:
+	scores_similarity = true
 	super._ready()
 	content_node = get_node_or_null(content_node_path) as Node3D
 	camera_node = get_node_or_null("Camera3D") as Camera3D

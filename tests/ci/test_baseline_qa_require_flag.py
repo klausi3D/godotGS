@@ -1962,6 +1962,21 @@ class SimilarityScorerTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(len(comparison["scorer_mismatches"]), 1)
 
+    def test_a_scene_that_never_scored_is_a_regression_not_a_missing_recapture(self):
+        """A blank picture stops a scene before it scores, so it reports no score and no scorer."""
+        baseline = {"ssim_min": 1.0, "ssim_threshold": 0.9975, "similarity_scorer": "new"}
+        # qa_sort_tie_breaker writes its threshold before it scores, the route scenes after.
+        for current in ({"route_label": "instance"}, {"ssim_threshold": 0.9975}):
+            with self.subTest(current=current):
+                ok, comparison = self._compare(baseline, current)
+                self.assertFalse(ok)
+                self.assertEqual(comparison["scorer_mismatches"], [])
+                self.assertEqual(comparison["notes"], [])
+                self.assertEqual(
+                    [entry["metric"] for entry in comparison["regressions"]],
+                    sorted(set(baseline) - set(current)),
+                )
+
     def test_the_committed_baseline_is_green_only_for_scores_of_todays_scorer(self):
         """A run that repeats every committed value still has to name a recaptured scorer.
 
@@ -2004,6 +2019,9 @@ class SimilarityScorerTest(unittest.TestCase):
             ["res://scenes/qa/qa_sort_tie_breaker.gd", ROUTE_CAPTURE_SCRIPT],
             "a scene that scores similarity must take its threshold from qa_test_base.gd",
         )
+        for source in uses:
+            # The value holds for one capture size only, so the scene must also render at that size.
+            self.assertIn("scores_similarity = true", qa_texts[source], source)
         lowered = [
             f"{source}: {name} = {value}"
             for source, text in sorted(qa_texts.items())

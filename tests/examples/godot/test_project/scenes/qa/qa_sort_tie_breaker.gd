@@ -41,6 +41,7 @@ func _ready():
 	test_name = "Sort Tie-Breaker"
 	test_duration = 6.0
 	warmup_frames = 5
+	scores_similarity = true
 	super._ready()
 
 	splat_node = get_node_or_null("SplatNode")

@@ -38,6 +38,7 @@ const RENDER_CHECKS: Array[String] = [
 ]
 const EMPTY_FRAME_CHECK := "empty frame around the cloud changes nothing"
 const REFUSAL_CHECKS: Array[String] = ["no image", "other size", "no content", "too small"]
+const CAPTURE_SIZE_CHECK := "a capture of a size without a measured threshold is refused"
 
 var _scorer: Node
 var _checked: Array[String] = []
@@ -72,6 +73,10 @@ func _run() -> void:
 		var capture := Image.load_from_file(path)
 		for check in IMAGE_CHECKS:
 			expected.append("%s: %s" % [path.get_file(), check])
+		if capture != null and capture.get_size() != QATestBase.SCORED_CAPTURE_SIZE:
+			_failures.append("%s is %s, but the limits hold only for %s" % [
+				path.get_file(), capture.get_size(), QATestBase.SCORED_CAPTURE_SIZE
+			])
 		if capture != null:
 			capture.convert(Image.FORMAT_RGB8)
 			_check_image_damage(path.get_file(), capture)
@@ -81,6 +86,8 @@ func _run() -> void:
 	_check_refusals(_draw(splats, BLACK))
 	for check in REFUSAL_CHECKS:
 		expected.append("refused: " + check)
+	_check_capture_size(_draw(splats, BLACK))
+	expected.append(CAPTURE_SIZE_CHECK)
 	_scorer.free()
 
 	for name in expected:
@@ -149,6 +156,23 @@ func _check_refusals(picture: Image) -> void:
 		_checked.append("refused: " + name)
 		if not is_nan(score):
 			_failures.append("refused: %s scored %.4f instead of NAN" % [name, score])
+
+
+## The scenes ask describe_unscorable_pair() before they score a pair.
+func _check_capture_size(picture: Image) -> void:
+	var pinned := Image.create_empty(
+		QATestBase.SCORED_CAPTURE_SIZE.x, QATestBase.SCORED_CAPTURE_SIZE.y, false, Image.FORMAT_RGB8
+	)
+	pinned.blit_rect(picture, Rect2i(Vector2i.ZERO, IMAGE_SIZE), (QATestBase.SCORED_CAPTURE_SIZE - IMAGE_SIZE) / 2)
+	var tall := Image.create_empty(816, 1549, false, Image.FORMAT_RGB8)
+	tall.blit_rect(picture, Rect2i(Vector2i.ZERO, IMAGE_SIZE), Vector2i(168, 594))
+	var pinned_reason: String = _scorer.describe_unscorable_pair(pinned, pinned)
+	var tall_reason: String = _scorer.describe_unscorable_pair(tall, tall)
+	_checked.append(CAPTURE_SIZE_CHECK)
+	if not pinned_reason.is_empty():
+		_failures.append("a capture of %v was refused: %s" % [pinned.get_size(), pinned_reason])
+	if not tall_reason.contains("threshold holds only for"):
+		_failures.append("a capture of %v was accepted (%s)" % [tall.get_size(), tall_reason])
 
 
 func _expect_pass(label: String, check: String, picture: Image, other: Image) -> void:
