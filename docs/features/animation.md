@@ -9,7 +9,7 @@ This page covers:
 
 ## Animate colour, glow and regions
 
-`GaussianSplatNode3D` has three properties for the whole object and one set of properties per region. All of them can be keyed in the `AnimationPlayer`, changed by a `Tween`, edited in the inspector (group **Recolor**, section **Regions**) and are saved with the scene.
+`GaussianSplatNode3D` and `GaussianSplatWorld3D` have three properties for the whole object and one set of properties per region. All of them can be keyed in the `AnimationPlayer`, changed by a `Tween`, edited in the inspector (group **Recolor**, section **Regions**) and are saved with the scene.
 
 | Property | Type | Effect |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Rules worth knowing:
 - **Two names for the glow.** The properties are called `emission`, as in Godot's materials. The method `set_emissive()` and the property `emissive` of `GaussianSplatRegionOverride` are older and keep their name.
 - **Colons.** An animation path separates its parts with `:`. A region whose name contains one can be set from a script, but not by a track.
 - **Cost.** A changed value updates 32 bytes per region in an existing table. An object without overrides has no extra work.
-- `GaussianSplatWorld3D` has the methods, but not these properties.
+- **Worlds.** `GaussianSplatWorld3D` has the same properties. Its regions come from `GaussianSplatWorld.metadata`, key `regions`. Islands that were cut out of a world are nodes of their own and do not follow its regions.
 
 ## Splat objects on physics bodies
 

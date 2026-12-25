@@ -1,6 +1,9 @@
 extends SceneTree
 
-# Regions of one splat object animated by an ordinary AnimationPlayer, judged on the image.
+# Regions animated by an ordinary AnimationPlayer, judged on the image: first of a splat object (GaussianSplatNode3D), then of a
+# splat world (GaussianSplatWorld3D) with the same splats, then of a streamed, paged world with several levels. That one is
+# judged twice with the same settings: near, where its finest level is drawn, and from FAR_AWAY times as far, where a merged
+# level is. The colours and the glow must be the same on both.
 #
 # The object is a traffic light: three balls of splats with the regions red, amber and green. Value tracks on
 # "Light:regions/red/emission" and "Light:regions/red/opacity" run in a live scene. Every judged frame must show, in the
@@ -32,6 +35,10 @@ const COLORS := [Color(0.35, 0.06, 0.05), Color(0.35, 0.22, 0.04), Color(0.05, 0
 const CENTERS := [Vector3(0.0, 1.0, 0.0), Vector3(0.0, 0.0, 0.0), Vector3(0.0, -1.0, 0.0)]
 const RADIUS := 0.36
 const SPLATS_PER_BALL := 3000
+const PAGED_SPLATS_PER_BALL := 12000 # A leaf holds 16,384 splats at most, so three balls of these have merged levels.
+const NEAR := 4.2 # Metres to the camera.
+const FAR_AWAY := 3.0
+const LEVEL_LIMIT := 0.05 # Of the colour range: how far the picture of a merged level may be off the finest one.
 const RED_GLOW := Color(0.55, 0.2, 0.08) # Stays below white on the red ball: a clipped glow could not be judged.
 const GLOW_LIMIT := 0.02 # Fraction of the full glow. One frame late is 0.067.
 const STILL_LIMIT := 1.0 / 255.0 # One step of the 8-bit image.
@@ -39,11 +46,14 @@ const WINDOW := 14 # Half size, in pixels, of the square judged in the middle of
 
 var _report := GsRuntimeReport.new(SCENARIO)
 var _metrics := {"animated_regions_status": "not_started"}
+var _found := {} # The metrics of the object or the world that is being judged.
 var _deadline := 0
 var _failed := false
 var _scene: Node3D
 var _camera: Camera3D
-var _light: GaussianSplatNode3D
+var _light: Node3D # A GaussianSplatNode3D or a GaussianSplatWorld3D.
+var _ply := "" # The world's source.
+var _package := "" # The paged world.
 var _player: AnimationPlayer
 var _still: Array[Color] = [] # Colour of each ball without any override.
 var _full_glow := 0.0 # Red that RED_GLOW adds in the image.
@@ -59,6 +69,7 @@ func _fail(reason: String) -> void:
 	_failed = true
 	_metrics["animated_regions_status"] = "failed"
 	_metrics["reason"] = reason
+	_metrics["judged_last"] = _found
 	push_error("%s %s" % [GsRuntimeReport.FAIL_MARKER, reason])
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify(_metrics)])
 	quit(1)
@@ -72,7 +83,7 @@ func _check(condition: bool, reason: String) -> bool:
 	return true
 
 
-func _build_asset() -> GaussianSplatAsset:
+func _build_asset(splats_per_ball: int) -> GaussianSplatAsset:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1712
 	var positions := PackedFloat32Array()
@@ -84,7 +95,7 @@ func _build_asset() -> GaussianSplatAsset:
 	for ball in range(3):
 		var dc: Color = COLORS[ball] - Color(0.5, 0.5, 0.5, 0.0) # The asset stores the scaled SH band 0: colour - 0.5.
 		var count := 0
-		while count < SPLATS_PER_BALL:
+		while count < splats_per_ball:
 			var v := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))
 			if v.length() > 1.0:
 				continue
@@ -111,7 +122,53 @@ func _build_asset() -> GaussianSplatAsset:
 	return asset
 
 
-func _build_scene() -> void:
+# The same splats as a world. A script gives splats their regions through a PLY file with a column region_id.
+func _build_world(asset: GaussianSplatAsset, paged: bool) -> GaussianSplatWorld:
+	var words: PackedInt32Array = asset.get_import_metadata()["gs_ply_semantics"]["semantic_words"]
+	var count := words.size()
+	var positions := asset.get_positions()
+	var scales := asset.get_scales()
+	var colors := asset.get_sh_dc_coefficients()
+	var opacities := asset.get_opacity_logits()
+	var header := "ply\nformat binary_little_endian 1.0\nelement vertex %d\n" % count
+	for name in ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2", "opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"]:
+		header += "property float %s\n" % name
+	header += "property int region_id\nend_header\n"
+	_ply = "user://region_animation_%d.ply" % OS.get_process_id()
+	var file := FileAccess.open(_ply, FileAccess.WRITE)
+	if file == null:
+		return null
+	file.store_buffer(header.to_ascii_buffer())
+	const SH_C0 := 0.28209479177387814 # A PLY stores the coefficient, the asset the coefficient times this.
+	for i in range(count):
+		for k in range(3):
+			file.store_float(positions[3 * i + k])
+		for k in range(3):
+			file.store_float(colors[3 * i + k] / SH_C0)
+		file.store_float(opacities[i])
+		for k in range(3):
+			file.store_float(log(scales[3 * i + k]))
+		for value in [1.0, 0.0, 0.0, 0.0]:
+			file.store_float(value)
+		file.store_32((words[i] + 0x80000000) & 0xffff)
+	file.close()
+	var loader := PLYLoader.new()
+	if loader.load_file(_ply) != OK:
+		return null
+	var world := GaussianSplatWorld.new()
+	world.gaussian_data = loader.get_gaussian_data()
+	var metadata := world.get_metadata()
+	metadata["regions"] = asset.get_import_metadata()["regions"]
+	world.set_metadata(metadata)
+	if world.bake_hlod() != OK or not paged:
+		return world if world.has_hlod_tree() else null
+	_package = "user://region_animation_%d.gsplatworld" % OS.get_process_id()
+	if world.save_hlod_paged(_package) != OK:
+		return null
+	return ResourceLoader.load(_package, "", ResourceLoader.CACHE_MODE_IGNORE)
+
+
+func _build_scene(kind: String) -> bool:
 	_scene = Node3D.new()
 	get_root().add_child(_scene)
 	var environment := Environment.new()
@@ -126,11 +183,20 @@ func _build_scene() -> void:
 	_camera = Camera3D.new()
 	_camera.fov = 45.0
 	_scene.add_child(_camera)
-	_camera.look_at_from_position(Vector3(0.0, 0.0, 4.2), Vector3.ZERO, Vector3.UP)
+	_camera.look_at_from_position(Vector3(0.0, 0.0, NEAR), Vector3.ZERO, Vector3.UP)
 	_camera.make_current()
-	_light = GaussianSplatNode3D.new()
+	var paged := kind == "paged world"
+	var asset := _build_asset(PAGED_SPLATS_PER_BALL if paged else SPLATS_PER_BALL)
+	if kind != "object":
+		var world := _build_world(asset, paged)
+		if world == null:
+			return false
+		_light = GaussianSplatWorld3D.new()
+		_light.world = world
+	else:
+		_light = GaussianSplatNode3D.new()
+		_light.splat_asset = asset
 	_light.name = "Light"
-	_light.splat_asset = _build_asset()
 	_scene.add_child(_light)
 
 	var library := AnimationLibrary.new()
@@ -140,6 +206,7 @@ func _build_scene() -> void:
 	_scene.add_child(_player)
 	_player.root_node = _player.get_path_to(_scene)
 	_player.add_animation_library("", library)
+	return true
 
 
 static func _animation(path: String, from: Variant, to: Variant) -> Animation:
@@ -198,7 +265,7 @@ func _settle(label: String) -> Image:
 		var img := await _frame()
 		if Time.get_ticks_msec() >= limit:
 			_save(img, "unsettled")
-			_metrics["unsettled_balls"] = str(_balls(img))
+			_found["unsettled_balls"] = str(_balls(img))
 		if not _check(Time.get_ticks_msec() < limit, "%s: no %d equal frames in a row before the deadline" % [label, SETTLE_FRAMES]):
 			return null
 		var steady := previous != null
@@ -226,15 +293,96 @@ func _run() -> void:
 	get_root().size = VIEW
 	get_root().use_taa = false
 	get_root().msaa_3d = Viewport.MSAA_DISABLED
-	_build_scene()
+	ProjectSettings.set_setting("rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb", 16) # The paged world streams.
+	for kind in ["object", "world", "paged world"]:
+		if not _check(_build_scene(kind), "the scene with a splat %s cannot be built" % kind):
+			return
+		_found = {}
+		var passed := await _judge_levels() if kind == "paged world" else await _judge_kind(kind)
+		_metrics[kind] = _found
+		if not passed:
+			return
+		_scene.queue_free()
+		_light = null
+		for i in range(3): # The renderer of the object is gone before the world takes its place.
+			await process_frame
+	for path in [_package, _ply, _ply + ".gsplatcache", _ply.get_basename() + ".gsplatcache"]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	_metrics["animated_regions_status"] = "passed"
+	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify(_metrics)])
+	_report.emit_pass()
+	quit(0)
+
+
+func _stat(name: String) -> int:
+	return int(_light.get_renderer().get_render_stats().get(name, -1))
+
+
+func _look_from(distance: float) -> void:
+	_camera.look_at_from_position(Vector3(0.0, 0.0, distance), Vector3.ZERO, Vector3.UP)
+
+
+# The paged world, near and far. hlod_tau_px is the smallest power of two for which the far view takes a merged level: the
+# error is three times as large near by, so the near view still takes the finest one.
+func _judge_levels() -> bool:
+	var total := 3 * PAGED_SPLATS_PER_BALL
+	_look_from(NEAR * FAR_AWAY)
+	var tau := 0.03125
+	while tau < 64.0:
+		_light.set("quality/hlod_tau_px", tau)
+		if await _settle("far, tau %s" % tau) == null:
+			return false
+		if _stat("hlod_selected_parents") > 0:
+			break
+		tau *= 2.0
+	var levels := {}
+	for view in ["near", "far"]:
+		_look_from(NEAR if view == "near" else NEAR * FAR_AWAY)
+		_found = {}
+		var passed := await _judge_kind("paged world")
+		_found["selected_splats"] = _stat("hlod_selected_splats")
+		_found["selected_parents"] = _stat("hlod_selected_parents")
+		_found["colours"] = [_still[0], _still[1], _still[2], _full_glow]
+		levels[view] = _found
+		if not passed:
+			_found = levels
+			return false
+	_found = levels
+	_found["tau_px"] = tau
+	var stats: Dictionary = _light.get_renderer().get_render_stats()
+	if not _check(bool(stats.get("hlod_streaming", false)) and bool(stats.get("hlod_stream_paged", false)), "the paged world does not stream"):
+		return false
+	var near: Dictionary = levels["near"]
+	var far: Dictionary = levels["far"]
+	if not _check(near["selected_splats"] == total and near["selected_parents"] == 0 and far["selected_splats"] < total and far["selected_parents"] > 0,
+			"near %d splats and %d merged nodes, far %d and %d, of %d splats" % [near["selected_splats"], near["selected_parents"], far["selected_splats"], far["selected_parents"], total]):
+		return false
+	for ball in range(3):
+		var a: Color = near["colours"][ball]
+		var b: Color = far["colours"][ball]
+		var off := maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b)))
+		_found["%s_off" % NAMES[ball]] = off
+		if not _check(off <= LEVEL_LIMIT, "the %s ball is off by %f on the merged level" % [NAMES[ball], off]):
+			return false
+	_found["glow_off"] = absf(near["colours"][3] - far["colours"][3])
+	return _check(_found["glow_off"] <= LEVEL_LIMIT, "the full glow of the red ball is off by %f on the merged level" % _found["glow_off"])
+
+
+func _judge_kind(kind: String) -> bool:
 	var still := await _settle("startup")
 	if still == null:
-		return
+		return false
 	_still = _balls(still)
-	_metrics["route_hlod_active"] = bool(_light.get_renderer().get_render_stats().get("hlod_active", false))
+	_found["class"] = _light.get_class()
+	_found["world_draw_records"] = int(_light.get_renderer().get_render_stats().get("hlod_world_draw_records", -1))
+	if not _check(_found["class"] == ("GaussianSplatNode3D" if kind == "object" else "GaussianSplatWorld3D") and (int(_found["world_draw_records"]) > 0) == (kind != "object"),
+			"this is no splat %s: %s with %d records of a world" % [kind, _found["class"], _found["world_draw_records"]]):
+		return false
+	_found["route_hlod_active"] = bool(_light.get_renderer().get_render_stats().get("hlod_active", false))
 	for name in NAMES:
 		if not _check(_light.get_region_id(name) > 0 and "regions/%s/emission" % name in _light, "region %s has no property" % name):
-			return
+			return false
 
 	# The scale of the judge, through the method that existed before the properties.
 	var override := GaussianSplatRegionOverride.new()
@@ -242,35 +390,35 @@ func _run() -> void:
 	_light.set_region_override(_light.get_region_id("red"), override)
 	var by_method := await _settle("glow by method")
 	if by_method == null:
-		return
+		return false
 	_full_glow = _balls(by_method)[0].r - _still[0].r
 	if not _check(_full_glow > 0.3, "set_region_override() does not light the red ball: %f" % _full_glow):
-		return
+		return false
 	_light.clear_region_override(_light.get_region_id("red"))
 	if await _settle("glow cleared") == null:
-		return
+		return false
 	_light.set("regions/red/emission", RED_GLOW)
 	var by_property := await _settle("glow by property")
 	if by_property == null:
-		return
+		return false
 	for ball in range(3):
 		if not _check(_pixel_change(by_method, by_property, ball) <= STILL_LIMIT, "method and property draw the %s ball differently" % NAMES[ball]):
-			return
+			return false
 		if ball > 0 and not _check(_pixel_change(still, by_property, ball) <= STILL_LIMIT, "the red glow reaches the %s ball" % NAMES[ball]):
-			return
+			return false
 	# The region keeps a value of its own, so giving the glow back changes one value and no entry.
 	_light.set("regions/red/opacity", 1.0)
 	if await _settle("glow and an opacity") == null:
-		return
+		return false
 	_light.set("regions/red/emission", null)
 	var given_back := await _settle("glow given back")
 	if given_back == null:
-		return
+		return false
 	if not _check(_pixel_change(still, given_back, 0) <= STILL_LIMIT, "the red ball still glows after its emission was given back"):
-		return
+		return false
 	_light.clear_region_override(_light.get_region_id("red"))
 	if await _settle("glow property cleared") == null:
-		return
+		return false
 
 	# The animation.
 	_player.play("glow")
@@ -285,31 +433,31 @@ func _run() -> void:
 		var img := await _frame()
 		var t := _player.current_animation_position
 		if not _check(Time.get_ticks_msec() < _deadline, "deadline in frame %d" % i):
-			return
+			return false
 		if last_t >= 0.0 and not _check(absf(fposmod(t - last_t, 2.0 * RAMP) - STEP) < 1e-4, "frame %d is not one step of --fixed-fps 60" % i):
-			return
+			return false
 		last_t = t
 		errors.append(_glow_error(img, t))
 		glow.append(_fraction(t))
 		for ball in [1, 2]:
 			neighbour = maxf(neighbour, _pixel_change(still, img, ball))
 		if not _check(errors[-1] <= GLOW_LIMIT, "frame %d: the red glow is off by %f of the full glow at t=%f" % [i, errors[-1], t]):
-			return
+			return false
 		if not _check(neighbour <= STILL_LIMIT, "frame %d: a neighbour region changed by %f" % [i, neighbour]):
-			return
+			return false
 		for wanted in [0.0, 0.3333, 0.6667, 1.0]:
 			if absf(_fraction(t) - wanted) < 0.034 and not shots.has(wanted):
 				shots[wanted] = img
-	_metrics["judged_frames"] = JUDGED_FRAMES
-	_metrics["glow_error_max"] = errors.max()
-	_metrics["glow_range"] = [glow.min(), glow.max()]
-	_metrics["neighbour_change_max"] = neighbour
-	_metrics["row_uploads_while_animating"] = _row_uploads() - uploads
-	if not _check(glow.max() - glow.min() > 0.9, "the judged frames do not cover the animation: %s" % [_metrics["glow_range"]]):
-		return
+	_found["judged_frames"] = JUDGED_FRAMES
+	_found["glow_error_max"] = errors.max()
+	_found["glow_range"] = [glow.min(), glow.max()]
+	_found["neighbour_change_max"] = neighbour
+	_found["row_uploads_while_animating"] = _row_uploads() - uploads
+	if not _check(glow.max() - glow.min() > 0.9, "the judged frames do not cover the animation: %s" % [_found["glow_range"]]):
+		return false
 	if not _check(uploads >= 0 and _row_uploads() == uploads, "a changing colour rebuilt the instance rows %d times" % (_row_uploads() - uploads)):
-		return
-	_save_contact_sheet(shots)
+		return false
+	_save_contact_sheet(shots, "%s_%d" % [kind.replace(" ", "_"), roundi(_camera.position.z)])
 
 	# Control: the same animation one frame late must be red in every frame.
 	_player.pause()
@@ -321,9 +469,9 @@ func _run() -> void:
 		var img := await _frame()
 		if i > 0:
 			late.append(_glow_error(img, clock))
-	_metrics["control_late_error_min"] = late.min()
+	_found["control_late_error_min"] = late.min()
 	if not _check(late.min() > GLOW_LIMIT, "control: a glow one frame late passes the judge: %f" % late.min()):
-		return
+		return false
 
 	# Opacity: the region leaves the image at its zero key and comes back.
 	_player.stop()
@@ -333,11 +481,11 @@ func _run() -> void:
 	_player.pause()
 	var gone := await _faded()
 	if not _check(gone, "regions/red/opacity = 0 does not take the red ball out of the image"):
-		return
+		return false
 	_player.stop()
 	_light.clear_all_region_overrides()
 	if await _settle("fade cleared") == null:
-		return
+		return false
 
 	# Control: with the tracks disabled nothing changes, and the judge of the animation sees that it is missing.
 	var animation := _player.get_animation("glow")
@@ -353,20 +501,16 @@ func _run() -> void:
 		if _fraction(t) > 2.0 * GLOW_LIMIT:
 			missed += 1
 			if not _check(_glow_error(img, t) > GLOW_LIMIT, "control: the judge accepts frame %d although the track is disabled" % i):
-				return
-	_metrics["control_disabled_change_max"] = change
-	_metrics["control_disabled_judged"] = missed
+				return false
+	_found["control_disabled_change_max"] = change
+	_found["control_disabled_judged"] = missed
 	if not _check(change <= STILL_LIMIT, "control: the image changed by %f although the track is disabled" % change):
-		return
+		return false
 	if not _check(missed >= CONTROL_FRAMES / 2, "control: only %d frames could tell a disabled track" % missed):
-		return
-
-	_metrics["animated_regions_status"] = "passed"
-	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify(_metrics)])
-	_scene.queue_free()
-	await process_frame
-	_report.emit_pass()
-	quit(0)
+		return false
+	_player.stop()
+	animation.track_set_enabled(0, true) # The paged world is judged again from farther away.
+	return true
 
 
 func _faded() -> bool:
@@ -384,7 +528,7 @@ func _save(img: Image, name: String) -> void:
 		img.save_png(dir.path_join("splat_region_animation_%s.png" % name))
 
 
-func _save_contact_sheet(shots: Dictionary) -> void:
+func _save_contact_sheet(shots: Dictionary, kind: String) -> void:
 	var sheet := Image.create(VIEW.x * shots.size(), VIEW.y, false, Image.FORMAT_RGB8)
 	var keys := shots.keys()
 	keys.sort()
@@ -392,5 +536,5 @@ func _save_contact_sheet(shots: Dictionary) -> void:
 		var img: Image = shots[keys[i]]
 		img.convert(Image.FORMAT_RGB8)
 		sheet.blit_rect(img, Rect2i(Vector2i.ZERO, VIEW), Vector2i(VIEW.x * i, 0))
-	_metrics["contact_sheet_times"] = keys
-	_save(sheet, "contact_sheet")
+	_found["contact_sheet_times"] = keys
+	_save(sheet, "contact_sheet_" + kind)

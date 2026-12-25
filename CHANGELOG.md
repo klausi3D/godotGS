@@ -51,6 +51,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `set_emissive()` and `set_region_override()`, which keep working; overrides that a `@tool` script sets
   with those methods are therefore now saved with the scene as well. Existing scenes load unchanged. See
   docs/features/animation.md.
+- **Colour, glow and regions of a splat world can be animated, too**. `GaussianSplatWorld3D` has the same properties `tint`,
+  `tint_strength`, `emission` and `regions/<name>/...` as `GaussianSplatNode3D`. Its regions are those in the world's metadata.
 - **Collision shapes from splats**. `GaussianSplatCollisionBaker.bake_asset()` turns a `GaussianSplatAsset` into a
   `ConcavePolygonShape3D` for static bodies or a `ConvexPolygonShape3D` for moving ones. The shape lies on the splats to
   within about half a voxel, and a bake that finds nothing solid returns an error instead of an empty shape. Flat areas are
@@ -82,6 +84,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The chunk-streaming route no longer draws anything**. The HLOD route draws every world it can; the renderer does not
+  start the older route any more. Its files and settings are still there and go in a later change.
+  - A world streamed from an old file (version 3 loaded without the importer, or an import made before version 8) is **not
+    drawn**. The node and the export say so; `hlod_reason` is `hlod_file_backed_world_needs_paged_package` or
+    `hlod_file_backed_tree_needs_paged_bake`. Open the project once so that the editor imports the file again, or write a
+    package with `GaussianSplatWorld.bake_hlod()` and then `save_hlod_paged()`.
+  - A world in memory without a tree and with more than 300,000 splats is drawn directly from memory, thinned with a warning
+    if it does not fit the budget. Save it as a `.gsplatworld` and import it, or call `bake_hlod()`.
+  - **Settings of that route have no effect any more, also explicit limits.** A project with
+    `streaming/vram_budget_mb = 1024` is no longer held to 1 GiB. Set `rendering/gaussian_splatting/hlod/route_vram_budget_mb`
+    instead (0, the default, is the limit of the graphics card). No value is carried over; one warning at startup lists those that a
+    project changed. All below `rendering/gaussian_splatting/`:
+    - `streaming/`: `async_pack_enabled`, `auto_regulate_enabled`, `chunk_frustum_culling_enabled`, `chunk_frustum_padding`, `eviction_hysteresis_frames`, `max_chunk_loads_per_frame`, `max_chunks_in_vram`, `max_evictions_per_frame`, `max_pack_jobs_in_flight`, `max_prefetch_chunk_scan_per_frame`, `max_prefetch_loads_per_frame`, `max_sync_fallback_loads_per_frame`, `max_sync_fallback_queue_size`, `max_upload_mb_per_frame`, `max_upload_mb_per_second`, `max_upload_mb_per_slice`, `max_visible_chunk_scan_per_frame`, `min_chunks_in_vram`, `pack_worker_threads`, `predictive_prefetch_enabled`, `prefetch_lookahead_distance`, `queue_pressure_candidate_scan_throttle_enabled`, `queue_pressure_candidate_scan_throttle_min_queue_depth`, `queue_pressure_prefetch_scan_cap`, `queue_pressure_visible_scan_cap`, `regulation_step_percent`, `route_policy`, `validate_upload_payload_checksums`, `vram_budget_mb`, `vram_warning_threshold_percent`, `zero_visible_recovery_cooldown_frames`, `zero_visible_recovery_log_interval_frames`, `zero_visible_recovery_mode`, `zero_visible_recovery_trigger_frames`
+    - `lod/`: `blend_distance`, `blend_enabled`, `diagnostic_logging`, `hysteresis_zone`, `num_levels`, `opacity_fade_enabled`, `sh_reduction_enabled`, `splat_skip_enabled`
+    - The property `rendering/async_upload_enabled` of `GaussianSplatWorld3D` has no effect either.
+  - A frame without anything to draw reports `COMMON.SKIP.RESIDENT_NOT_FEASIBLE.*` instead of `COMMON.SKIP.STREAMING_NOT_READY.*`.
+  - The `streaming_*`, `chunk_*`, `vram_*` (without `vram_device_*`) and `lod_*` performance monitors of that route read zero;
+    `lod_splat_skip_factor` and `lod_opacity_multiplier` read 1.
+  - A ray query past a world that is only in an old file no longer reports `partial`, because nothing of that world is still to come.
+- **A world whose import fails is empty, and says why**. The importer wrote the old format for such a source, which nothing draws any
+  more. Now the import reports an error and writes a world without splats, so scenes keep their reference. `GaussianSplatWorld3D` and
+  the export name the reason, `hlod_reason` is `hlod_world_import_failed`, and a script finds it in
+  `GaussianSplatWorld.metadata["gs_import_failure"]`. Saving a scene, `ResourceSaver`,
+  `save_hlod_paged()` and `save_to_file()` refuse to write the empty world, so they leave the source alone. One gap is left: a script
+  that first gives the world new data (`world.gaussian_data = GaussianData.new()`) and then calls `save_to_file()` with the path of
+  the source replaces it (#1874).
+  - Damaged files and Git LFS pointers whose file was not fetched are handled the same way. Their import failed before, and a scene
+    that was saved then lost its world.
+  - Repair the source and import it again: the world appears without a change to the scenes. After a full disk or a busy file the next
+    three starts of the editor import it again by themselves.
+  - The import option `hlod/world_format` is gone, because a package is the only output. A stored `Streamable Copy` is ignored, with a
+    warning for each world.
 - **`GaussianAnimationStateMachine` is deprecated**. Nothing ever drew it. `AnimationPlayer` is the way to animate splats.
   Projects and files that contain one still load, and nothing is removed.
 - **A command line export ends with exit code 1 if it packs a world that the exported game cannot draw**: one in the old
@@ -99,11 +133,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - GSQ sources over that size with finer parameters than the GSQ default had an exact package in version 8. They are packed as GSQ
     again now, with 8 bits for the spherical harmonics and the finer position step of the source.
   - When an automatic import cannot build the package, for example on a full disk, a package from the previous import of the same
-    source stays, and an error says so. Without one the importer writes the old format, also on a full disk, where it failed
-    before. If that fails as well, or a program holds the file open, a previous import in the old format stays.
+    source stays, and an error says so. Without one the importer writes the empty world described above.
   - *What to do:* open the project once, commit the `.import` files if they changed, and export the game again. PLY and SPZ files are
     not imported again: they have no merged levels.
-  - Still in the old format, with a warning that says why: worlds whose tree has instances, damaged files, worlds with more than 16 MiB
+  - Still no package, but an empty world and an error that says why: worlds whose tree has instances, damaged files, worlds with more than 16 MiB
     of metadata (island ids do not count), with too many different regions in one place, or with a splat extremely far away, and
     imports that run out of memory, time or disk space.
 - `GaussianSplatHlodAutoTree.build()` keeps the metadata a project stored in a world. It dropped every key but `regions` and
@@ -134,8 +167,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   it as set** (#1815). On the HLOD route the value had no effect until now; a default of 1,000 m would have cut every open
   world larger than that. Who is affected: a scene that set a value now sees nodes beyond it disappear on the HLOD route,
   and that value is no longer divided by `lod_bias` there (the bias acts through the pixel error). `0` is the way back to
-  no limit. The chunk route keeps 1,000 m for its load distance and prefetch when the value is `0`, including an explicit
-  `0`, until that route goes (C1b). Placed objects drawn next to a world use the world's value for their per-splat
+  no limit. Placed objects drawn next to a world use the world's value for their per-splat
   limit (radial, divided by `lod_bias`, as before). With the new default they are no longer dropped beyond 1,000 m:
   an object 1,200 m away is now drawn unless the scene sets a limit.
 - **A `.gsplatworld` import writes a paged V4 package by default; every world is imported again** (importer version 7 to 8).
@@ -146,23 +178,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     Check worlds whose node is moved, turned or scaled: an upgraded world follows its node's transform, version 7 drew it at
     the positions in the file.
   - The import option is now `hlod/world_format`. Values stored under `hlod/output_format` are ignored, because version 7
-    stored `Streamable Copy` for every world; the importer prints one warning per world. `Streamable Copy (old chunk route)`
-    can still be chosen.
-  - A source that cannot become a package is imported in the old format, as version 7 did, with a warning that names the file,
-    the reason and what to do (version 9, above, takes all of these but instanced trees): GSQ worlds with world
-    metadata that the builder does not forward
-    (`paged_v4_metadata_not_carried`), large GSQ sources that mark splats as islands (`paged_v4_islands_unsupported`),
-    instanced HLOD trees, and uncompressed worlds with such metadata that are over the snapshot limit. That is the default,
-    `Automatic`.
-    With `Paged V4 Package` such an import fails instead. A world in the old format draws only while no splat object is visible.
+    stored `Streamable Copy` for every world; the importer prints one warning per world. The option is gone by now, see above.
+  - A source that cannot become a package gave a world in the old format in version 8. Now it gives an empty world, see above.
   - An import that fails, for example because another program holds the file open, leaves a world that does not load, as any failed import in
-    Godot does. Remove the cause, select the file and press Reimport in the Import dock. `Streamable Copy` needs much less
-    temporary disk space.
+    Godot does. Remove the cause, select the file and press Reimport in the Import dock.
   - A paged world that the HLOD route cannot take is loaded into memory whole, where version 7 streamed it. Over
     `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb` (2 GiB, about 1.86 million splats of SH degree 3)
     it draws nothing, and the node says so in the scene tree and in the log. The two cases are a node with a non-uniform scale,
     a shear or a reflection, and `lod/hlod_runtime_cut_enabled = false`. For the first, bake the transform into the world. For
-    the second, the way out is `Streamable Copy` for that world.
+    the second there is no way out but the setting.
   - Plain v3 sources, uncompressed or GSQ, are built out of core with bounded memory, so the 1 GiB snapshot limit does not
     apply to them. Uncompressed ones of up to 96 MiB of splats are built in memory, which is faster and writes the same bytes.
     Sources with a tree, compressed ones, version 1 and uncompressed worlds with world metadata that the out-of-core builder
@@ -171,8 +195,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Splats that PLY side data marks as islands are in the package like all others. The marks stay in the source file, and a
     warning says so. A world that an earlier build of version 8 kept in the old format for its islands needs a Reimport.
   - Splats that are not finite numbers are left out of the package, with a warning that has their number and the first indices.
-    More than one in 1000 (and more than 16), or more than 1024 in a row, mean a damaged file: `Automatic` keeps it in the old
-    format, with a warning, and `Paged V4 Package` fails. Splats of which only the normal, area or a brush value is not finite
+    More than one in 1000 (and more than 16), or more than 1024 in a row, mean a damaged file, which
+    gives the empty world. Splats of which only the normal, area or a brush value is not finite
     stay, with zero there.
   - A GSQ source is stored exactly, in a package 5 to 8 times as large, if that is estimated at 1 GiB or less (about 2.8
     million splats of SH degree 3) or if it has finer parameters than the GSQ default. A larger one stays in the old format bit
@@ -344,6 +368,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A changing resolution no longer makes a streamed splat world dark or coarse** (#1844). With dynamic resolution or a changing
+  `scaling_3d_scale` under a tight memory budget the page pool was built anew at every change: at 1920 x 1080 with 500 MiB, 202 of
+  300 pictures showed no splats. A view that fits into the memory it had at a larger size now draws into a part of it, and nothing
+  is built. The larger textures are given back ten seconds after the last view that needed them, or at once when the world needs the
+  room.
 - `duplicate()` of a `GaussianSplatWorld` gave an empty world, and `duplicate()` of a `GaussianData` one without splats
   (#1801). The copy now has the splats, the HLOD tree and the file sources. After `duplicate(true)` its splats are its own.
 - Baking a world whose PLY side data has regions or wind, but no islands, no longer reserves 512 bytes per splat for the holes
@@ -351,6 +380,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `GaussianData.get_aabb()` could read splats that another thread was replacing.
 - An intact world could be refused as damaged (`v4_reopen_stored_body_digest`) when a coordinate of a splat was exactly -0.0 and
   the package was built out of core without GSQ. The import then kept the old format, which is not drawn next to splat objects.
+- **A splat world gives its GPU memory back with a separate render thread**. With `rendering/driver/threads/thread_model`
+  set to separate, as in the starter template, every level that was freed, cleared or replaced left its buffers behind, about
+  230 bytes for each splat. ([#1858](https://github.com/klausi3D/godotGS/issues/1858))
 - **`get_statistics()` no longer crashes the engine with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, a script that asked in every frame crashed the engine within seconds: the render
   thread was replacing the values while they were copied. `GaussianSplatNode3D.get_statistics()`,
@@ -394,6 +426,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Changing `rendering/gaussian_splatting/lod/max_distance` (or the quality tier behind it) while the game runs had no effect on renderers without a streaming system. The culler now takes the new value on its next frame. `GaussianSplatWorld3D` and splat nodes set their own draw distance and are not affected.
 - A hidden `GaussianSplatWorld3D` (its own `visible`, or a hidden parent) was still drawn when visible splat nodes shared its renderer. On the HLOD route it now draws and casts nothing while hidden, and shows again without rebuilding its bundle. Render stats `hlod_world_hidden` and `hlod_world_hidden_frames` report it. While hidden, the world keeps its bundle, its atlas pages and its splat reserve in VRAM. A streamed world stops streaming, and staged edits wait until the world is shown again (#1719).
 - Splats vanished when the camera's view angle was below 28 degrees on either axis (zoom, scopes, narrow portrait windows). They are drawn now, and a perspective view that is refused for its focal length says so once (#1745).
+- **A growing sort storage no longer stalls a frame on shader compilation.** Every new radix sorter compiled its compute shaders from
+  source again, also when only its capacity had changed. Sorters with the same device, digit width, key width, workgroup size and
+  subgroup use now share them. Growing from 113 to 451 MiB at 4K took 16 to 24 ms in the frame it happened in, now 4 to 6 ms (RTX 3090).
 - Duplicated mike version/alias in docs deploy workflow
 - GDScript const compatibility in benchmark scripts
 - Missing `ColorGradingResource` include and `batches_completed` getter

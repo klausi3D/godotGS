@@ -686,7 +686,7 @@ private:
 		}
 
 		requested_tile_size = params.tile_size > 0 ? params.tile_size : renderer.config_state.tile_size;
-		if (renderer._ensure_resources(target_viewport, requested_tile_size, renderer.config_state.desired_output_format) != OK) {
+		if (renderer._ensure_resources(target_viewport, requested_tile_size, renderer.config_state.desired_output_format, params.grid_size) != OK) {
 			GS_LOG_ERROR_DEFAULT("[TileRenderer] Failed to prepare GPU resources for rendering");
 			return false;
 		}
@@ -925,8 +925,11 @@ private:
 						// old layout it would receive keys written in the new one.
 						const SortKeyConfig desired = renderer._get_effective_sort_key_config();
 						const SortKeyConfig &held = renderer.global_sort_resources.key_config;
+						// The same for the tile buffers (16 bytes a tile): a frame that replaced the grid without them would otherwise be
+						// followed by refused ones for as long as the size stays (#1844).
 						if (desired.key_bits != held.key_bits || desired.tile_bits != held.tile_bits || desired.depth_bits != held.depth_bits ||
-								desired.enable_tie_breaker != held.enable_tie_breaker) {
+								desired.enable_tie_breaker != held.enable_tie_breaker ||
+								renderer.global_sort_resources.tile_buffer_tiles != renderer.grid_state.allocated_tiles) {
 							renderer._ensure_global_sort_resources(renderer.global_sort_resources.capacity);
 						}
 					}
@@ -1883,10 +1886,7 @@ Error TileRenderer::initialize(RenderingDevice *p_rendering_device, const Vector
             return err;
         }
     } else {
-        grid_state.viewport_size = Vector2i();
-        grid_state.tiles_x = 0;
-        grid_state.tiles_y = 0;
-        grid_state.total_tiles = 0;
+        grid_state = GaussianSplatting::TileGridState();
     }
 
     // Eager graphics raster pipeline pre-create (Phase 4): runs AFTER _ensure_resources()
@@ -2141,7 +2141,7 @@ void TileRenderer::set_output_format(RD::DataFormat p_format) {
 
     RenderingDevice *device = _get_resource_device();
     if (device && grid_state.viewport_size.x > 0 && grid_state.viewport_size.y > 0) {
-        _ensure_resources(grid_state.viewport_size, config_state.tile_size, config_state.desired_output_format);
+        _ensure_resources(grid_state.viewport_size, config_state.tile_size, config_state.desired_output_format, grid_state.allocated_size);
     }
 }
 
@@ -2171,7 +2171,7 @@ void TileRenderer::clear_adaptive_overlap_budget_runtime_state() {
 	adaptive_overlap_budget_runtime_state_initialized = false;
 }
 
-Error TileRenderer::_ensure_resources(const Vector2i &p_size, int p_tile_size, RD::DataFormat p_format) {
+Error TileRenderer::_ensure_resources(const Vector2i &p_size, int p_tile_size, RD::DataFormat p_format, const Vector2i &p_allocated) {
     RenderingDevice *device = _get_resource_device();
     ERR_FAIL_NULL_V(device, ERR_UNCONFIGURED);
 
@@ -2179,9 +2179,10 @@ Error TileRenderer::_ensure_resources(const Vector2i &p_size, int p_tile_size, R
         return ERR_INVALID_PARAMETER;
     }
 
+    const Vector2i allocated(MAX(p_size.x, p_allocated.x), MAX(p_size.y, p_allocated.y));
     const AdaptiveSettings &settings = adaptive_controller.get_settings();
     int requested_tile_size = p_tile_size > 0 ? p_tile_size : config_state.tile_size;
-    int adaptive_tile_size = _compute_adaptive_tile_size(requested_tile_size, p_size);
+    int adaptive_tile_size = _compute_adaptive_tile_size(requested_tile_size, allocated); // Another tile size is another grid.
     adaptive_tile_size = CLAMP(adaptive_tile_size, settings.min_tile_size, settings.max_tile_size);
     if (settings.clamp_to_power_of_two && adaptive_tile_size > 0) {
         int lower = 1;
@@ -2224,7 +2225,7 @@ Error TileRenderer::_ensure_resources(const Vector2i &p_size, int p_tile_size, R
     bool format_changed = requested_format != config_state.output_format || !render_targets.output_texture.is_valid();
 
     // Check if viewport size actually changed (not just initial difference)
-    bool size_changed = grid_state.viewport_size.x > 0 && grid_state.viewport_size.y > 0 && grid_state.viewport_size != p_size;
+    bool size_changed = grid_state.allocated_size.x > 0 && grid_state.allocated_size.y > 0 && grid_state.allocated_size != allocated;
 
     Error err = _compile_tile_shaders();
     if (err != OK) {
@@ -2247,12 +2248,12 @@ Error TileRenderer::_ensure_resources(const Vector2i &p_size, int p_tile_size, R
 		_destroy_output_textures();
 		render_targets.depth_texture_copy_compatible = false;
 
-        _update_tile_dimensions(p_size);
+        _update_tile_dimensions(p_size, allocated);
         if (!_validate_tile_grid("ensure_resources")) {
             return ERR_INVALID_PARAMETER;
         }
         _create_aux_buffers();
-        _create_output_texture(p_size, config_state.desired_output_format);
+        _create_output_texture(allocated, config_state.desired_output_format);
 
 		bool allocation_failed = !render_targets.output_texture.is_valid() || !debug_stats.debug_counter_buffer.is_valid() ||
                 !debug_stats.overflow_statistics_buffer.is_valid() || !debug_stats.debug_splat_audit_buffer.is_valid() ||
@@ -2261,12 +2262,12 @@ Error TileRenderer::_ensure_resources(const Vector2i &p_size, int p_tile_size, R
             GS_LOG_WARN_DEFAULT("[TileRenderer] Adaptive tile size allocation failed, reverting to previous tile size");
             config_state.tile_size = previous_tile_size;
             adaptive_controller.on_allocation_failure(config_state.tile_size);
-            _update_tile_dimensions(p_size);
+            _update_tile_dimensions(p_size, allocated);
             if (!_validate_tile_grid("ensure_resources_fallback")) {
                 return ERR_INVALID_PARAMETER;
             }
             _create_aux_buffers();
-            _create_output_texture(p_size, config_state.desired_output_format);
+            _create_output_texture(allocated, config_state.desired_output_format);
         }
 
         // #643: fail-closed. A partially-initialised TileRenderer must NOT be reported as ready --
@@ -2299,6 +2300,14 @@ Error TileRenderer::_ensure_resources(const Vector2i &p_size, int p_tile_size, R
             config_state.output_format = RD::DATA_FORMAT_MAX;
             return ERR_CANT_CREATE;
         }
+    } else if (grid_state.viewport_size != p_size) {
+        // Another view in the same grid: other tiles under the same numbers, so nothing that was counted per tile still holds.
+        _update_tile_dimensions(p_size, allocated);
+        if (!_validate_tile_grid("ensure_resources_drawn")) {
+            return ERR_INVALID_PARAMETER;
+        }
+        global_sort_resources.forget_tile_counts(device);
+        async_readback.forget_tile_counts();
     }
 
     return OK;
@@ -2328,9 +2337,11 @@ int TileRenderer::_compute_adaptive_tile_size(int p_requested_tile_size, const V
     return adaptive_controller.compute_tile_size(p_requested_tile_size, p_size);
 }
 
-void TileRenderer::_update_tile_dimensions(const Vector2i &p_size) {
+void TileRenderer::_update_tile_dimensions(const Vector2i &p_size, const Vector2i &p_allocated) {
     grid_state.viewport_size = p_size;
+    grid_state.allocated_size = p_allocated;
     if (config_state.tile_size <= 0) {
+        grid_state.allocated_tiles = 0;
         grid_state.tiles_x = 0;
         grid_state.tiles_y = 0;
         grid_state.total_tiles = 0;
@@ -2340,8 +2351,11 @@ void TileRenderer::_update_tile_dimensions(const Vector2i &p_size) {
     }
     grid_state.tiles_x = (grid_state.viewport_size.x + config_state.tile_size - 1) / config_state.tile_size;
     grid_state.tiles_y = (grid_state.viewport_size.y + config_state.tile_size - 1) / config_state.tile_size;
+    const uint64_t allocated_tiles = uint64_t((p_allocated.x + config_state.tile_size - 1) / config_state.tile_size) *
+            uint64_t((p_allocated.y + config_state.tile_size - 1) / config_state.tile_size);
+    grid_state.allocated_tiles = uint32_t(MIN<uint64_t>(allocated_tiles, UINT32_MAX));
     grid_state.total_tiles_wide = uint64_t(grid_state.tiles_x) * uint64_t(grid_state.tiles_y);
-    grid_state.tile_grid_overflow = grid_state.total_tiles_wide > UINT32_MAX;
+    grid_state.tile_grid_overflow = allocated_tiles > UINT32_MAX;
     grid_state.total_tiles = grid_state.tile_grid_overflow ? UINT32_MAX : static_cast<uint32_t>(grid_state.total_tiles_wide);
 }
 
@@ -2552,7 +2566,7 @@ SortKeyConfig TileRenderer::_get_effective_sort_key_config() const {
     }
 
 	if (cfg.key_bits == 32) {
-		uint32_t required_tile_bits = _required_tile_bits(grid_state.total_tiles);
+		uint32_t required_tile_bits = _required_tile_bits(grid_state.allocated_tiles); // As allocated: the sorter and the shaders are built for it.
 		if (cfg.tile_bits + cfg.depth_bits > cfg.key_bits) {
 			WARN_PRINT_ONCE(vformat("[TileRenderer] 32-bit sort keys require tile_bits + depth_bits <= 32 (got %d + %d); falling back to 64-bit keys",
 					cfg.tile_bits, cfg.depth_bits));
@@ -2568,7 +2582,7 @@ SortKeyConfig TileRenderer::_get_effective_sort_key_config() const {
 			cfg.enable_tie_breaker = true;
 		} else if (required_tile_bits > cfg.tile_bits) {
 			WARN_PRINT_ONCE(vformat("[TileRenderer] 32-bit sort keys require tile_bits>=%d (tile_count=%d); falling back to 64-bit keys",
-					required_tile_bits, grid_state.total_tiles));
+					required_tile_bits, grid_state.allocated_tiles));
 			cfg.key_bits = 64;
 			cfg.tile_bits = 32;
 			cfg.depth_bits = 32;
@@ -2592,7 +2606,7 @@ SortKeyConfig TileRenderer::_get_effective_sort_key_config() const {
 
 uint32_t TileRenderer::_get_sort_tie_bits() const {
 	const SortKeyConfig key_config = _get_effective_sort_key_config();
-	return GaussianSplatting::tile_order_tie_bits(key_config.key_bits, _required_tile_bits(grid_state.total_tiles));
+	return GaussianSplatting::tile_order_tie_bits(key_config.key_bits, _required_tile_bits(grid_state.allocated_tiles));
 }
 
 Vector<String> TileRenderer::_build_binning_shader_defines() const {
@@ -3897,7 +3911,7 @@ void TileRenderer::_collect_render_statistics() {
 
 	if (render_settings.global_sort_enabled) {
 		if (!global_sort_resources.get_tile_counts_buffer().is_valid() ||
-				global_sort_resources.tile_buffer_tiles != grid_state.total_tiles) {
+				global_sort_resources.tile_buffer_tiles != grid_state.allocated_tiles) {
 			diagnostics.last_render_stats = RenderStats();
 			diagnostics.last_render_stats.total_tiles = grid_state.total_tiles;
 			apply_raster_usage(diagnostics.last_render_stats);
@@ -4161,7 +4175,7 @@ bool TileRenderer::get_hlod_texture_byte_upper_bound(uint64_t &r_bytes) const {
 uint64_t TileRenderer::get_hlod_grid_texture_bytes(RenderingDevice *p_device, const Vector2i &p_size) const {
     if (!p_device || p_device != get_active_device() || p_device != RenderingDevice::get_singleton() ||
             config_state.output_format != config_state.desired_output_format || !hlod_texture_ledger_valid ||
-            hlod_texture_device != p_device->get_device_instance_id() || grid_state.viewport_size != p_size) { return 0; }
+            hlod_texture_device != p_device->get_device_instance_id() || grid_state.allocated_size != p_size) { return 0; }
     uint64_t bytes = 0;
     for (RID rid : { render_targets.output_texture, render_targets.depth_texture, render_targets.normal_texture,
                  render_targets.resolved_texture, render_targets.resolved_depth_texture }) {
@@ -4221,7 +4235,7 @@ uint32_t TileRenderer::get_hlod_overlap_sort_key_bits() const {
 uint64_t TileRenderer::estimate_hlod_texture_bytes_for_viewport(const Vector2i &p_viewport) const {
     uint64_t live = 0;
     get_hlod_texture_byte_upper_bound(live);
-    const Vector2i current = grid_state.viewport_size;
+    const Vector2i current = grid_state.allocated_size;
     if (current.x <= 0 || current.y <= 0 || p_viewport.x <= 0 || p_viewport.y <= 0) { return live; }
     return ResidentAtlasBudget::hlod_scale_texture_bytes_for_pixels(live, uint64_t(current.x) * uint64_t(current.y),
             uint64_t(p_viewport.x) * uint64_t(p_viewport.y));
@@ -4400,7 +4414,7 @@ bool TileRenderer::prepare_hlod_scratch(const RenderParams &p_params, uint64_t p
     // Output targets and overlap storage must already be warm on the canonical
     // path. Resizes return there instead of allocating textures after admission.
     if (!planned ||
-            grid_state.viewport_size != p_params.viewport_size || !render_targets.output_texture.is_valid() ||
+            grid_state.allocated_size != p_params.viewport_size || !render_targets.output_texture.is_valid() ||
             !render_targets.resolved_texture.is_valid() || !render_targets.normal_texture.is_valid() ||
             !render_settings.global_sort_enabled || get_allocated_overlap_capacity() == 0 ||
             !global_sort_resources.sorter.is_valid()) { return false; }

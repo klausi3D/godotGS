@@ -22,6 +22,9 @@ class GaussianSplatWorld3D : public Node3D {
     GDCLASS(GaussianSplatWorld3D, Node3D);
     Ref<GSRegionOverrideState> region_overrides;
     void _sync_region_overrides();
+    bool _write_region_field(const StringName &p_region, const StringName &p_field, const Variant &p_value);
+    Variant _read_whole_field(const StringName &p_field) const;
+    void _regions_may_have_changed(); // Another world, or its metadata: the names decide which regions/ properties exist.
 
 public:
     enum WindMode { WIND_MODE_AUTO, WIND_MODE_ON, WIND_MODE_OFF };
@@ -221,10 +224,14 @@ private:
     void _sync_gaussian_storage();
     void _set_instance_base(const RID &p_base);
 
-    void _notification_process();
 protected:
     virtual void fti_update_servers_xform() override;
     static void _bind_methods();
+    bool _set(const StringName &p_name, const Variant &p_value);
+    bool _get(const StringName &p_name, Variant &r_ret) const;
+    void _get_property_list(List<PropertyInfo> *p_list) const;
+    bool _property_can_revert(const StringName &p_name) const;
+    bool _property_get_revert(const StringName &p_name, Variant &r_property) const;
     void _notification(int p_what);
 
 public:
@@ -287,6 +294,12 @@ public:
     void set_region_override(int p_region, const Ref<GaussianSplatRegionOverride> &p_override);
     void clear_region_override(int p_region);
     void clear_all_region_overrides();
+    // The same values as single properties. Named regions follow as regions/<name>/<field> through _set()/_get().
+    void set_tint_color(const Color &p_color);
+    Color get_tint_color() const;
+    void set_tint_strength(float p_strength);
+    float get_tint_strength() const;
+    Color get_emissive() const;
     void set_tint(const Color &p_color, float p_strength);
     void set_emissive(const Color &p_color);
     void set_hidden(bool p_hidden);
@@ -313,6 +326,7 @@ public:
 
 #ifdef TESTS_ENABLED
     // See world_resource_resubmit_run_count above. Test-only.
+    Ref<GSRegionOverrideState> test_region_overrides() const { return region_overrides; }
     uint64_t get_world_resource_resubmit_run_count_for_testing() const {
         return world_resource_resubmit_run_count;
     }

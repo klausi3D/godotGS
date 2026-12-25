@@ -46,6 +46,7 @@ func _emit_metrics() -> void:
 func _cleanup() -> bool:
 	if _renderer != null:
 		_renderer.test_set_hlod_route_limit_override(0)
+		_renderer.test_set_hlod_own_view_grids(false)
 	if _node != null:
 		_node.clear_world()
 	_renderer = null
@@ -144,6 +145,7 @@ func _frame() -> Dictionary:
 		"lit": _lit(get_root().get_texture().get_image()),
 		"sub_lit": 0,
 		"win": get_root().size,
+		"grid": _renderer.test_get_hlod_view_grid(),
 	}
 	if _subvp != null:
 		sample["sub_lit"] = _lit(_subvp.get_texture().get_image())
@@ -194,7 +196,23 @@ func _all_drawn(rows: Array, label: String) -> bool:
 			return false
 		if not _check(bool(row["active"]) and int(row["lit"]) > 0, "%s: frame not active+lit at %s (reason %s, lit %d)" % [label, row["win"], row["reason"], row["lit"]]):
 			return false
+	# Every size change of this scenario must replace the tile grid (_own_grids). Two views of different sizes take turns in it.
+	return _subvp != null or _check_own_grid(rows[-1]["grid"], rows[-1]["win"], label)
+
+
+# This scenario is about grids that are replaced: views that grow, shrink and grow again. The route keeps a larger grid for a smaller view
+# (#1844), and nothing would be replaced here. So each renderer is told to give every view a grid of its own size.
+# What ships, the kept grid, is covered by "Streamed HLOD Live Output", "Streamed HLOD Changing Resolution" and the RouteBudget cases.
+func _own_grids(renderer: GaussianSplatRenderer, enabled: bool) -> bool:
+	if not _check(renderer != null and renderer.has_method("test_set_hlod_own_view_grids"), "forcing premise: no test_set_hlod_own_view_grids"):
+		return false
+	renderer.test_set_hlod_own_view_grids(enabled)
 	return true
+
+
+# After a size change that settled: the grid has the size of the view. The one before had the size of the view before, so it was replaced.
+func _check_own_grid(grid: Vector2i, size: Vector2i, label: String) -> bool:
+	return _check(grid == size, "%s: forcing premise: the view of %s is drawn into a grid of %s" % [label, size, grid])
 
 
 func _build_world(count := SPLATS) -> GaussianSplatWorld:
@@ -393,6 +411,7 @@ func _shadow_frame(view: SubViewport, node: GaussianSplatWorld3D) -> Dictionary:
 		"repriced": int(stats.get("hlod_view_growth_repriced_frames", -1)),
 		"peak": int(stats.get("hlod_route_peak_bytes", -1)),
 		"splats": int(stats.get("hlod_selected_splats", -1)),
+		"grid": renderer.test_get_hlod_view_grid() if renderer != null else Vector2i(),
 	}
 
 
@@ -407,6 +426,14 @@ func _settle_shadow(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2
 			return {}
 		drawn = drawn + 1 if bool(row["drawn"]) else 0
 	return row
+
+
+# The same in a scene of this scenario, where the view must have got a grid of its own. The scenarios that extend this script keep theirs.
+func _settle_own_grid(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2i, label: String) -> Dictionary:
+	if not _own_grids(node.get_renderer(), true):
+		return {}
+	var row := await _settle_shadow(view, node, size, label)
+	return row if not row.is_empty() and _check_own_grid(row["grid"], size, label) else {}
 
 
 # #1714: a larger view whose grid needs half of the pool's bytes, while a shadow light latches the world's shadow rows before
@@ -484,10 +511,10 @@ func _growth_step(view: SubViewport, world: GaussianSplatWorld, casting: bool, a
 	const LARGE := Vector2i(960, 540)
 	const STABLE_FRAMES := 8
 	var node := _growth_scene(view, world, casting)
-	var wide := await _settle_shadow(view, node, LARGE, arm + ", larger view without a limit")
+	var wide := await _settle_own_grid(view, node, LARGE, arm + ", larger view without a limit")
 	if wide.is_empty():
 		return {}
-	var small := await _settle_shadow(view, node, SMALL, arm + ", small view without a limit")
+	var small := await _settle_own_grid(view, node, SMALL, arm + ", small view without a limit")
 	if small.is_empty():
 		return {}
 	if not _check(bool(small["streaming"]), "%s: forcing premise: the world does not stream" % arm):
@@ -535,6 +562,9 @@ func _growth_step(view: SubViewport, world: GaussianSplatWorld, casting: bool, a
 			shadow_frames += 1
 		frames += 1
 	renderer.test_set_hlod_route_limit_override(0)
+	_own_grids(renderer, false)
+	if not _check_own_grid(row["grid"], LARGE, arm + ", after the growth"):
+		return {}
 	if not _check(last_dark < frames - STABLE_FRAMES, "%s: the world was back and went dark again (dark %d of %d, last %d, reason %s)" % [arm, dark, frames, last_dark, row["reason"]]):
 		return {}
 	if not _check(int(row["pages"]) > 0 and int(row["pages"]) < int(small["pages"]), "%s: the pool did not shrink: %d -> %d pages" % [arm, small["pages"], row["pages"]]):
@@ -582,7 +612,7 @@ func _fresh_cut(world: GaussianSplatWorld, casting: bool, size: Vector2i, arm: S
 	view.size = size
 	get_root().add_child(view)
 	var node := _growth_scene(view, world, casting)
-	var row := await _settle_shadow(view, node, size, arm + ", fresh start at the larger size")
+	var row := await _settle_own_grid(view, node, size, arm + ", fresh start at the larger size")
 	if row.is_empty():
 		return -1
 	var splats := await _settled_cut(view, node, arm + ", fresh start at the larger size")
@@ -628,11 +658,11 @@ func _run_growth_sequence(world: GaussianSplatWorld, page_bytes: int, budget_mb:
 			if fresh_splats < 0:
 				return false
 		if budget_mb == 0:
-			var wide := await _settle_shadow(view, node, LARGE, arm + ", larger view without a limit")
+			var wide := await _settle_own_grid(view, node, LARGE, arm + ", larger view without a limit")
 			if wide.is_empty():
 				return false
 			wide_owned = int(wide["owned"])
-		var small := await _settle_shadow(view, node, SMALL, arm + ", small view")
+		var small := await _settle_own_grid(view, node, SMALL, arm + ", small view")
 		if small.is_empty():
 			return false
 		if not _check(bool(small["streaming"]), "%s: forcing premise: the world does not stream" % arm):
@@ -679,6 +709,8 @@ func _run_growth_sequence(world: GaussianSplatWorld, page_bytes: int, budget_mb:
 				return false
 			if not _check(last_dark < RETURN_FRAMES + int(casting), "%s, %s: the world did not return (dark %d of %d, last %d, reason %s)" % [arm, step, dark, STEP_FRAMES, last_dark, row["reason"]]):
 				return false
+			if not _check_own_grid(row["grid"], view.size, "%s, %s" % [arm, step]):
+				return false
 			if not _check(repriced <= 1 + int(casting), "%s, %s: %d re-pricings after the last size change" % [arm, step, repriced]):
 				return false
 			if not _check(int(row["peak"]) > 0 and over <= 0, "%s, %s: route peak %d over the limit %d" % [arm, step, row["peak"], limit]):
@@ -718,6 +750,7 @@ func _run_growth_sequence(world: GaussianSplatWorld, page_bytes: int, budget_mb:
 		if budget_mb > 0 and not _check(int(steps[0]["pages"]) > int(steps[0]["first_pages"]), "%s: the pool built beside the retiring one was never refined (%d pages)" % [arm, steps[0]["pages"]]):
 			return false
 		renderer.test_set_hlod_route_limit_override(0)
+		_own_grids(renderer, false)
 		view.queue_free()
 		await process_frame
 	return true
@@ -808,6 +841,8 @@ func _run() -> void:
 	if not _check(not startup_expired, "Startup deadline (%d ms) expired while awaiting the readiness sample (%d lit samples counted)" % [startup_msec, drawn]):
 		return
 	if not _check(drawn >= 5, "Streamed route did not draw at the startup size (last reason %s)" % _metrics.get("startup_reason", "")):
+		return
+	if not _own_grids(_renderer, true):
 		return
 	var rows: Array = await _run_frames(8, 0)
 	if not _all_drawn(rows, "startup"):

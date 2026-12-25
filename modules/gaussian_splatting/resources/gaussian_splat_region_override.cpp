@@ -1,6 +1,8 @@
 #include "gaussian_splat_region_override.h"
 #include "../core/gs_project_settings.h"
 #include "core/object/class_db.h"
+#include "scene/main/node.h"
+#include "scene/resources/packed_scene.h"
 #include "core/templates/safe_refcount.h"
 
 static SafeNumeric<uint64_t> region_changes{ 1 };
@@ -250,6 +252,65 @@ void GSRegionOverrideState::list_regions(LocalVector<RegionProperties> &r_region
         if (item.key > 0 && !listed.has(item.key)) { r_regions.push_back({ StringName(itos(item.key)), item.value.fields }); }
     }
     for (const auto &item : unresolved) { r_regions.push_back({ item.key, item.value.fields }); }
+}
+static const char *EMISSION_FIELD = "emissive";
+bool GSRegionOverrideState::split_property(const StringName &p_name, StringName &r_region, StringName &r_field) {
+    const String name = p_name;
+    if (!name.begins_with("regions/")) { return false; }
+    const int region_start = 8;
+    const int field_slash = name.rfind_char('/'); // A region name may itself contain slashes: the field is what follows the last one.
+    if (field_slash <= region_start) { return false; }
+    r_region = name.substr(region_start, field_slash - region_start);
+    const String field = name.substr(field_slash + 1);
+    r_field = field == EMISSION_PROPERTY ? String(EMISSION_FIELD) : field;
+    return field != EMISSION_FIELD && GaussianSplatRegionOverride::field_bit(r_field) != 0;
+}
+bool GSRegionOverrideState::owns_property(const StringName &p_name) const {
+    StringName region, field;
+    return split_property(p_name, region, field) && (own_fields(region) & GaussianSplatRegionOverride::field_bit(field)) != 0;
+}
+// A scene stores only what a region owns: an inherited value keeps following the object, and a scene without overrides stores
+// nothing.
+void GSRegionOverrideState::get_property_list(List<PropertyInfo> *p_list, const Node *p_node) const {
+    if (!given_back(p_node).is_empty()) {
+        p_list->push_back(PropertyInfo(Variant::PACKED_STRING_ARRAY, GIVEN_BACK_PROPERTY, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE));
+    }
+    LocalVector<RegionProperties> regions;
+    list_regions(regions);
+    if (regions.is_empty()) { return; }
+    List<PropertyInfo> fields;
+    ClassDB::get_property_list(GaussianSplatRegionOverride::get_class_static(), &fields, true);
+    for (const RegionProperties &region : regions) {
+        for (const PropertyInfo &field : fields) {
+            const uint32_t bit = GaussianSplatRegionOverride::field_bit(field.name);
+            if (bit == 0) { continue; }
+            PropertyInfo property = field;
+            property.name = "regions/" + String(region.region) + "/" + (field.name == EMISSION_FIELD ? String(EMISSION_PROPERTY) : field.name);
+            property.usage = PROPERTY_USAGE_EDITOR | ((region.own_fields & bit) ? PROPERTY_USAGE_STORAGE : PROPERTY_USAGE_NONE);
+            p_list->push_back(property);
+        }
+    }
+}
+// The regions/ values that a scene below this one sets and p_node gave back: an instance or an inherited scene has to store that
+// they are gone, or loading brings them back. The property itself cannot say it: read, it gives the value in effect.
+PackedStringArray GSRegionOverrideState::given_back(const Node *p_node) const {
+    PackedStringArray names;
+    for (const Node *node = p_node; node; node = node->get_owner()) {
+        // As PropertyUtils::get_node_states_stack(): the root of the scene that is saved has its own old state as the instance state.
+        Ref<SceneState> state = node->get_owner() ? node->get_scene_instance_state() : node->get_scene_inherited_state();
+        for (; state.is_valid(); state = state->get_base_scene_state()) {
+            const int index = state->find_node_by_path(node->get_path_to(p_node));
+            if (index < 0 || index >= state->get_node_count()) { continue; }
+            for (int i = 0; i < state->get_node_property_count(index); ++i) {
+                const String name = state->get_node_property_name(index, i);
+                StringName region, field;
+                if (split_property(name, region, field) && !names.has(name) && !owns_property(name)) {
+                    names.push_back(name);
+                }
+            }
+        }
+    }
+    return names;
 }
 PackedStringArray GSRegionOverrideState::region_property_names() const {
     LocalVector<RegionProperties> regions;

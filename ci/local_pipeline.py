@@ -38,7 +38,7 @@ except ImportError:
 VALIDATION_MODE_ENV = "GS_CI_VALIDATION_MODE"
 # Optional override for the Godot memory-stress validation script.
 MEMORY_VALIDATION_SCRIPT_ENV = "GS_CI_MEMORY_VALIDATION_SCRIPT"
-DEFAULT_MEMORY_VALIDATION_SCRIPT = Path("tests/runtime/test_gpu_streaming_stress.gd")
+DEFAULT_MEMORY_VALIDATION_SCRIPT = Path("tests/runtime/test_hlod_streaming_stress.gd")
 
 
 def resolve_validation_mode() -> str:

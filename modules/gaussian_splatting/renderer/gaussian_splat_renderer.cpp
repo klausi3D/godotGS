@@ -338,20 +338,6 @@ static bool _should_log_frame(uint64_t p_frame) {
     return p_frame == 0 || (p_frame % static_cast<uint64_t>(freq) == 0);
 }
 
-static void _trace_render_path(bool p_enabled, uint64_t p_frame, bool p_streaming_enabled, bool p_streaming_ready) {
-    if (!p_enabled) {
-        return;
-    }
-    const char *mode = (p_streaming_enabled && p_streaming_ready) ? "streaming" : "resident";
-    GS_LOG_RENDERER_DEBUG(vformat("[RENDER-PATH] frame=%s mode=%s streaming_enabled=%s streaming_ready=%s",
-            String::num_uint64(p_frame),
-            mode, p_streaming_enabled ? "yes" : "no", p_streaming_ready ? "yes" : "no"));
-}
-
-static String _streaming_not_ready_route_uid(const char *p_state_token) {
-    return String("COMMON.SKIP.STREAMING_NOT_READY.") + String(p_state_token ? p_state_token : "UNKNOWN");
-}
-
 static String _resident_not_feasible_route_uid(const String &p_reason) {
     String suffix = p_reason.strip_edges();
     if (suffix.is_empty()) {
@@ -359,22 +345,6 @@ static String _resident_not_feasible_route_uid(const String &p_reason) {
     }
     suffix = suffix.to_upper().replace(" ", "_").replace(":", "_");
     return String("COMMON.SKIP.RESIDENT_NOT_FEASIBLE.") + suffix;
-}
-
-static bool _is_typed_streaming_not_ready_route(const String &p_route_uid) {
-    return p_route_uid.begins_with("COMMON.SKIP.STREAMING_NOT_READY.");
-}
-
-static String _streaming_not_ready_reason_code(const String &p_route_uid) {
-    static const String prefix = "COMMON.SKIP.STREAMING_NOT_READY.";
-    if (!p_route_uid.begins_with(prefix)) {
-        return "streaming_not_ready_unknown";
-    }
-    const String suffix = p_route_uid.substr(prefix.length()).to_lower();
-    if (suffix.is_empty()) {
-        return "streaming_not_ready_unknown";
-    }
-    return String("streaming_not_ready_") + suffix;
 }
 
 static bool _has_primary_resident_render_data(const GaussianSplatRenderer &p_renderer) {
@@ -461,9 +431,7 @@ Error GaussianSplatRenderer::get_active_data_source(const SceneState &p_scene_st
     (void)p_scene_state;
     (void)p_resource_state;
 
-    if (p_instance_buffers != nullptr &&
-            (p_instance_backend_policy == InstanceBackendPolicy::RESIDENT ||
-                    p_instance_backend_policy == InstanceBackendPolicy::STREAMING)) {
+    if (p_instance_buffers != nullptr && p_instance_backend_policy == InstanceBackendPolicy::RESIDENT) {
         if (!p_instance_buffers->atlas_gaussian_buffer.is_valid()) {
             r_error = "Instance atlas buffer unavailable";
             return ERR_UNAVAILABLE;
@@ -479,9 +447,7 @@ Error GaussianSplatRenderer::get_active_data_source(const SceneState &p_scene_st
             return ERR_UNAVAILABLE;
         }
 
-        r_source.source_name = p_instance_backend_policy == InstanceBackendPolicy::RESIDENT
-                ? SplatDataSource::kSourceResidentInstance
-                : SplatDataSource::kSourceStreaming;
+        r_source.source_name = SplatDataSource::kSourceResidentInstance;
         r_source.gaussian_buffer = p_instance_buffers->atlas_gaussian_buffer;
         r_source.sorted_indices = sort_indices;
         r_source.splat_count = p_sorting_state.sorted_splat_count;
@@ -492,40 +458,8 @@ Error GaussianSplatRenderer::get_active_data_source(const SceneState &p_scene_st
         return OK;
     }
 
-    if (!p_streaming_state.current_streaming_system.is_valid()) {
-        r_error = "Streaming system unavailable";
-        return ERR_UNCONFIGURED;
-    }
-
-    const GlobalAtlasState &atlas_state = p_streaming_state.current_streaming_system->get_global_atlas_state();
-    if (!atlas_state.atlas_gaussian_buffer.is_valid()) {
-        r_error = "Instance atlas buffer unavailable";
-        return ERR_UNAVAILABLE;
-    }
-    if (!p_subsystem_state.sorting_pipeline.is_valid()) {
-        r_error = "Sorting pipeline unavailable";
-        return ERR_UNAVAILABLE;
-    }
-
-    RID sort_indices = p_subsystem_state.sorting_pipeline->get_sort_indices_buffer();
-    if (!sort_indices.is_valid()) {
-        r_error = "Sorted indices buffer unavailable";
-        return ERR_UNAVAILABLE;
-    }
-
-    r_source.source_name = SplatDataSource::kSourceStreaming;
-    r_source.gaussian_buffer = atlas_state.atlas_gaussian_buffer;
-    r_source.sorted_indices = sort_indices;
-    r_source.splat_count = p_sorting_state.sorted_splat_count;
-    if (r_source.splat_count == 0) {
-        r_source.splat_count = p_streaming_state.current_streaming_system->get_visible_count();
-    }
-    r_source.total_gaussians = atlas_state.atlas_gaussian_count;
-    if (r_source.total_gaussians == 0 && r_source.splat_count > 0) {
-        r_source.total_gaussians = r_source.splat_count;
-    }
-
-    return OK;
+    r_error = "No instance contract is published";
+    return ERR_UNAVAILABLE;
 }
 
 GaussianSplatRenderer::DataSourcePlan GaussianSplatRenderer::build_data_source_plan(const SceneState &p_scene_state,
@@ -1087,10 +1021,7 @@ GaussianSplatRenderer::GaussianSplatRenderer(RenderingDevice *p_device) {
     RenderDataOrchestrator::Dependencies data_dependencies;
     data_dependencies.renderer = this;
     data_dependencies.debug_config = &get_debug_config();
-    data_dependencies.performance_settings = &get_performance_settings();
-    data_dependencies.culling_config = &get_subsystem_state().gpu_culler->get_config();
     data_dependencies.release_shared_dynamic_asset = [this]() { _release_shared_dynamic_asset(); };
-    data_dependencies.acquire_rendering_device = [this]() { return _acquire_rendering_device(); };
     data_dependencies.invalidate_static_chunk_caches = [this](bool p_free_rids) { _invalidate_static_chunk_caches(p_free_rids); };
     data_dependencies.runtime_ports.invalidate_cached_render = &GaussianSplatRenderer::invalidate_cached_render;
     data_orchestrator = std::make_unique<RenderDataOrchestrator>(data_dependencies);
@@ -1354,11 +1285,6 @@ void GaussianSplatRenderer::_teardown_resources() {
     // Clean up mesh instances (disabled - scene classes not available in modules)
     test_data_state.mesh_instances.clear();
 
-    // Clean up streaming system
-    if (streaming_state_ref.current_streaming_system.is_valid()) {
-        streaming_state_ref.current_streaming_system.unref();
-    }
-
     _invalidate_static_chunk_caches(true);
 
     // Clean up modular interface subsystems
@@ -1532,13 +1458,6 @@ void GaussianSplatRenderer::_snapshot_streaming_route_policy(int &r_policy, Stri
 GaussianSplatRenderer::RuntimeFidelityPolicy GaussianSplatRenderer::build_runtime_fidelity_policy(
         const SceneState &p_scene_state, const PerformanceSettings &p_performance_settings) const {
     RuntimeFidelityPolicy policy;
-    int route_policy = gs::settings::GS_ROUTE_STREAMING;
-    String route_source;
-    const_cast<GaussianSplatRenderer *>(this)->_snapshot_streaming_route_policy(route_policy, route_source);
-    policy.requested_route_policy = route_policy;
-    policy.requested_route_policy_source = route_source;
-    policy.prefer_resident_backend =
-            should_prefer_resident_backend(policy.requested_route_policy, &policy.backend_preference_reason);
     policy.preserve_source_fidelity =
             _renderer_requests_conservative_full_fidelity_runtime(this, p_scene_state.active_asset);
 
@@ -1561,99 +1480,20 @@ GaussianSplatRenderer::RuntimeFidelityPolicy GaussianSplatRenderer::build_runtim
     return policy;
 }
 
-GaussianSplatRenderer::FrameBackendPlan GaussianSplatRenderer::build_frame_backend_plan(bool p_streaming_ready) const {
-	FrameBackendPlan plan;
-	plan.runtime_policy = build_runtime_fidelity_policy(get_scene_state(), get_performance_settings());
-	const SceneState &scene_state = get_scene_state();
-	const bool has_file_backed_payload =
-			!scene_state.gaussian_data.is_valid() &&
-			scene_state.payload_source_splat_count > 0;
-	plan.streaming_requested = (plan.runtime_policy.requested_route_policy == gs::settings::GS_ROUTE_STREAMING) ||
-			has_file_backed_payload;
-	plan.prefer_resident_backend = plan.runtime_policy.prefer_resident_backend;
-	plan.resident_backend_reason = plan.runtime_policy.backend_preference_reason;
-	plan.streaming_backend_reason = plan.runtime_policy.backend_preference_reason;
-	if (has_file_backed_payload && plan.prefer_resident_backend) {
-		plan.prefer_resident_backend = false;
-		plan.streaming_backend_reason = "file_backed_payload_requires_streaming";
-		plan.resident_backend_reason = "file_backed_payload_requires_streaming";
-	}
-	plan.streaming_ready = p_streaming_ready;
-	plan.should_attempt_streaming_bootstrap =
-			plan.streaming_requested && !plan.prefer_resident_backend && !plan.streaming_ready;
-	// World submissions (gsplatworld) own the streaming cull/sort/raster
-	// contract directly. Carry that ownership bit in the backend plan so
-	// the streaming path can reject empty-instance bootstrap instead of
-	// inventing a synthetic primary-data instance on the fly. The
-	// contract-active flag comes from apply_world_submission_contract(),
-	// and the director-side probe catches the case where the contract has
-	// not yet been observed by this renderer but a submission is already
-	// published.
-	const bool world_submission_active = world_submission_contract_active;
-	bool director_has_submission = false;
-	if (!world_submission_active) {
-		if (const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton()) {
-			director_has_submission = director->has_world_submission_for_renderer(this);
-		}
-	}
-	const bool any_world_submission = world_submission_active || director_has_submission;
-	plan.has_active_world_submission = any_world_submission;
-
-	// Direct-data callers (the deprecated `set_gaussian_data()` on a standalone
-	// renderer without any SceneDirector / world submission) have no instance to populate
-	// `instance_pipeline_instance_cache`. Under the default streaming route
-	// policy the streaming backend would then run with an empty instance
-	// cache and emit zero splats — the fallback bootstrap instance that
-	// used to cover this case was removed when the synthetic-instance shim
-	// was pruned (commit de71685b08). Force resident here when we observe
-	// direct data on the renderer with no submission, so callers don't
-	// need to manually pin `route_policy=resident`.
-    if (!plan.prefer_resident_backend && !any_world_submission) {
-        const Ref<::GaussianData> &direct_data = get_scene_state().gaussian_data;
-        if (direct_data.is_valid() && direct_data->get_count() > 0) {
-            plan.prefer_resident_backend = true;
-            plan.resident_backend_reason = "direct_data_no_submission";
-            plan.should_attempt_streaming_bootstrap = false;
-        }
+String GaussianSplatRenderer::get_resident_backend_reason() const {
+    int32_t hint = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
+    String source;
+    if (get_submission_residency_hint(&hint, &source)) {
+        return source.is_empty() ? String("submission_hint_resident") : vformat("submission_hint_resident:%s", source);
     }
-    // The HLOD cut only runs on the resident route. A world that carries a snapshot but takes the chunk-streaming
-    // route never reaches it: say so instead of reporting hlod_active=false with no reason. Since the automatic route
-    // a world submission with a snapshot asks for the resident backend itself (lod/hlod_auto_route.h), so this is the
-    // case of a backend the plan forces to streaming (a file-backed payload) or a submission hint not yet observed.
-    if (!plan.prefer_resident_backend && plan.streaming_requested && get_resource_state().hlod_snapshot.is_valid() &&
-            gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())) {
-        plan.hlod_route_reason = "hlod_route_policy_chunk_streaming";
+    if (get_scene_state().gaussian_data.is_valid() && get_scene_state().gaussian_data->get_count() > 0) {
+        return "direct_data_no_submission";
     }
-    // ADR one-route section 12.7 (PR-1): node instances without a world cut take the HLOD route as an objects-only bundle,
-    // which runs on the resident backend. A world without a snapshot next to them was never drawn by the chunk route either
-    // (its row exists only without node instances); the objects-only bundle reports it (hlod_world_producer_reason).
-    // Owner decision OD-2: the cut opt-out does not keep them off the route.
-    if (!plan.prefer_resident_backend && !hlod_world_route_available()) {
-        if (const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton()) {
-            if (director->get_instance_count_for_renderer(this) > 0) {
-                plan.prefer_resident_backend = true;
-                plan.resident_backend_reason = "hlod_objects_only_bundle";
-                plan.should_attempt_streaming_bootstrap = false;
-            }
-        }
+    const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    if (director && director->get_instance_count_for_renderer(this) > 0) {
+        return "hlod_objects_only_bundle";
     }
-    return plan;
-}
-
-void GaussianSplatRenderer::apply_hlod_route_reason(const FrameBackendPlan &p_plan) {
-    static const String route_reason = "hlod_route_policy_chunk_streaming";
-    String &reason = get_resource_state().hlod_reason;
-    if (!p_plan.hlod_route_reason.is_empty()) {
-        reason = p_plan.hlod_route_reason;
-    } else if (reason == route_reason) {
-        reason = String(); // The route no longer is chunk-streaming: do not leave a stale reason behind.
-    }
-}
-
-GaussianSplatRenderer::FrameBackendPlan GaussianSplatRenderer::build_and_apply_frame_backend_plan(bool p_streaming_ready) {
-    FrameBackendPlan plan = build_frame_backend_plan(p_streaming_ready);
-    apply_hlod_route_reason(plan);
-    return plan;
+    return "no_submission";
 }
 
 void GaussianSplatRenderer::initialize() {
@@ -1691,14 +1531,9 @@ void GaussianSplatRenderer::initialize() {
             : 0;
     if (get_scene_state().gaussian_data.is_valid()) {
         const uint64_t bootstrap_start_usec = OS::get_singleton() ? OS::get_singleton()->get_ticks_usec() : init_start_usec;
-        Error data_err = _update_gpu_buffers_with_real_data();
+        data_orchestrator->reset_buffers_for_new_data();
         bootstrap_ms = double((OS::get_singleton() ? OS::get_singleton()->get_ticks_usec() : bootstrap_start_usec) - bootstrap_start_usec) / 1000.0;
-        if (data_err == OK) {
-            get_frame_state().visible_splat_count.store(get_scene_state().gaussian_data->get_count(), std::memory_order_release);
-        } else {
-            get_frame_state().visible_splat_count.store(0, std::memory_order_release);
-            GS_LOG_ERROR_DEFAULT(vformat("[Hello Splat] Failed to activate gaussian data during initialization: %d", data_err));
-        }
+        get_frame_state().visible_splat_count.store(get_scene_state().gaussian_data->get_count(), std::memory_order_release);
     } else {
         get_frame_state().visible_splat_count.store(0, std::memory_order_release);
     }
@@ -1711,6 +1546,66 @@ void GaussianSplatRenderer::initialize() {
             sorting_ms,
             bootstrap_ms,
             total_init_ms));
+}
+
+Error GaussianSplatRenderer::_run_contract_on_render_thread(std::function<Error()> p_work, bool p_may_refuse) {
+    std::shared_ptr<ContractCall> call = std::make_shared<ContractCall>();
+    call->work = std::move(p_work);
+    {
+        MutexLock lock(contract_calls_mutex);
+        contract_calls.push_back(call);
+    }
+    RenderingServer *rs = RenderingServer::get_singleton();
+    if (!rs || rs->is_on_render_thread()) {
+        _run_contracts();
+        return call->result;
+    }
+    rs->call_on_render_thread(callable_mp(this, &GaussianSplatRenderer::_run_contracts));
+    const uint64_t set_limit = render_thread_dispatcher ? render_thread_dispatcher->get_timeout_usec() : 0;
+    const uint64_t begin = OS::get_singleton()->get_ticks_usec();
+    bool may_leave = true;
+    while (!call->done.load(std::memory_order_acquire)) {
+        if (may_leave && OS::get_singleton()->get_ticks_usec() - begin >= (set_limit > 0 ? set_limit : 15000000)) {
+            MutexLock lock(contract_calls_mutex);
+            if (contract_calls.has(call)) { // Not begun.
+                if (p_may_refuse) { contract_calls.erase(call); }
+                GS_LOG_RENDERER_ERROR(vformat("[GaussianSplatRenderer] The render thread did not get to a change of the world in time; %s",
+                        p_may_refuse ? "it is refused" : "it comes later"));
+                return p_may_refuse ? ERR_BUSY : OK;
+            }
+            may_leave = false;
+        }
+        OS::get_singleton()->delay_usec(1000);
+    }
+    return call->result;
+}
+
+void GaussianSplatRenderer::_run_contracts() {
+    while (true) {
+        std::shared_ptr<ContractCall> call;
+        {
+            MutexLock lock(contract_calls_mutex);
+            if (contract_calls.is_empty()) { return; }
+            call = contract_calls[0];
+            contract_calls.remove_at(0);
+            ++contracts_running;
+        }
+#ifdef TESTS_ENABLED
+        if (test_during_contract) { test_during_contract(); }
+#endif
+        call->result = call->work();
+        call->work = nullptr;
+        {
+            MutexLock lock(contract_calls_mutex);
+            --contracts_running;
+        }
+        call->done.store(true, std::memory_order_release);
+    }
+}
+
+bool GaussianSplatRenderer::has_unfinished_contract() const {
+    MutexLock lock(contract_calls_mutex);
+    return contracts_running > 0 || !contract_calls.is_empty();
 }
 
 void GaussianSplatRenderer::_initialize_on_render_thread(uint64_t p_request_id) {
@@ -1992,7 +1887,7 @@ void GaussianSplatRenderer::note_hlod_shadow_rows_contract_refusal(const String 
     // #1714: what made the publication change the contract can be known to the publication alone (the grid a larger view
     // needs). The next latch would pass over it again and the world stayed dark for good.
     state.hlod_shadow_rows_give_way = true;
-    state.hlod_shadow_rows_give_way_view = state.hlod_requested_view_size;
+    state.hlod_shadow_rows_give_way_view = state.hlod_view_extent.allocated;
     state.hlod_shadow_rows_give_way_frame = UINT64_MAX;
     String detail = p_site;
     if (!state.has_hlod_prepared_bundle()) {
@@ -2830,7 +2725,9 @@ bool GaussianSplatRenderer::_try_render_resident_frame(RenderDataRD *p_render_da
         // nothing registered for this renderer.
         if (!has_director_instances) {
             if (r_reason) {
-                *r_reason = "no_render_data";
+                // A world whose splats are only in a file of the old format has no route: say so, not just "no data".
+                const String &world_reason = get_resource_state().hlod_reason;
+                *r_reason = world_reason.begins_with("hlod_file_backed_") ? world_reason : String("no_render_data");
             }
             return false;
         }
@@ -2921,9 +2818,6 @@ void GaussianSplatRenderer::_finish_skipped_scene_instance_frame(const StageMetr
     pipeline_stages->reset_render_state_for_frame();
     if (debug_state_orchestrator) {
         debug_state_orchestrator->store_stage_metrics(p_stage_metrics);
-    }
-    if (get_streaming_state().current_streaming_system.is_valid()) {
-        get_streaming_state().current_streaming_system->end_frame();
     }
 }
 
@@ -3101,204 +2995,62 @@ void GaussianSplatRenderer::render_scene_instance(RenderDataRD *p_render_data) {
         get_subsystem_state().interactive_state_manager->update_renderer_state_uniforms(this);
     }
 
-    // Update streaming system if active.
-    FrameBackendPlan backend_plan =
-            build_and_apply_frame_backend_plan(get_streaming_state().current_streaming_system.is_valid());
-    _set_route_policy_diagnostics(backend_plan.runtime_policy.requested_route_policy,
-            backend_plan.runtime_policy.requested_route_policy_source.utf8().get_data());
-    static uint64_t render_debug_count = 0;
-    const auto &debug_config = get_debug_config();
-    const bool trace_enabled = GaussianSplatting::debug_trace_is_enabled();
-    const bool render_log_enabled = debug_config.enable_frame_logging ||
-            debug_config.enable_data_logging ||
-            debug_config.enable_all_debug;
-    if (render_log_enabled && (++render_debug_count % 300) == 1) {
-        GS_LOG_RENDERER_DEBUG(vformat("[RENDER-DBG] streaming_requested=%s streaming_ready=%s",
-                backend_plan.streaming_requested ? "yes" : "no",
-                backend_plan.streaming_ready ? "yes" : "no"));
-    }
-#if defined(DEBUG_ENABLED) || kLogFrameDebug
-    if (should_log_frame) {
-        _trace_render_path(true, log_frame,
-                backend_plan.streaming_requested && !backend_plan.prefer_resident_backend,
-                backend_plan.streaming_ready);
-    }
-#endif
-    // Package F1: an edited world has exactly one route (the resident/HLOD one, which draws the edit or nothing): never the
-    // legacy streaming backend, which would draw the unedited data, even while the HLOD streamer is alive.
-    apply_hlod_edit_backend_override(hlod_edit_committed_here(), backend_plan);
-    if (backend_plan.should_attempt_streaming_bootstrap && streaming_orchestrator) {
-        if (hlod_edit_committed_here()) { ++get_resource_state().hlod_edit_legacy_bootstrap_attempts; }
-        if (streaming_orchestrator->ensure_instance_streaming_system(backend_plan)) {
-            backend_plan.streaming_ready = get_streaming_state().current_streaming_system.is_valid();
-        }
-        backend_plan.should_attempt_streaming_bootstrap = false;
-    }
-    // DEBUG: Track why render_streaming_frame might not be called
-    static int render_gate_counter = 0;
-    if (trace_enabled && ++render_gate_counter % 60 == 1) {
-        GaussianSplatting::debug_trace_record_event("render_gate",
-                vformat("streaming_requested=%s streaming_ready=%s",
-                        backend_plan.streaming_requested ? "YES" : "no",
-                        backend_plan.streaming_ready ? "YES" : "no"),
-                false);
-    }
-    if (backend_plan.prefer_resident_backend) {
-        String resident_attempt_reason;
-        if (_try_render_resident_frame(p_render_data, view_transform, cam_projection, render_projection,
-                    render_buffers_rd, &resident_attempt_reason)) {
-            _set_instance_backend_diagnostics(InstanceBackendPolicy::RESIDENT,
-                    backend_plan.resident_backend_reason,
-                    is_instance_contract_ready(),
-                    get_instance_contract_shape());
-            return;
-        }
-
-        const String resident_rejection_reason =
-                vformat("%s_not_feasible:%s", backend_plan.resident_backend_reason, resident_attempt_reason);
-        const String resident_rejection_route_uid = _resident_not_feasible_route_uid(resident_attempt_reason);
-        // #351 (option B): the single-route / no-alternate-fallback invariants are
-        // now carried on the route decision and READ here instead of being enforced
-        // by the WARN string alone. The skip decision keeps the struct defaults
-        // (single_route_per_frame = true, alternate_backend_fallback_forbidden = true).
-        RenderRouteDecision resident_skip_decision;
-        resident_skip_decision.valid = true;
-        resident_skip_decision.selected_backend = RenderRouteBackend::NONE;
-        resident_skip_decision.selected_backend_name =
-                GaussianRenderPipeline::render_route_backend_to_string(RenderRouteBackend::NONE);
-        resident_skip_decision.route_uid = resident_rejection_route_uid;
-        resident_skip_decision.reason = resident_rejection_reason;
-        resident_skip_decision.has_render_data = false;
-        set_authoritative_route_decision(resident_skip_decision);
-        if (debug_state_orchestrator) {
-            get_debug_state().route_uid = resident_rejection_route_uid;
-        }
-        publish_route_skip_stage_metrics(resident_rejection_route_uid, InstanceBackendPolicy::RESIDENT,
-                String("resident_not_feasible_") + resident_attempt_reason,
-                "Cull skipped: resident route not feasible",
-                RenderFallbackReason::DATA_UNAVAILABLE);
+    int requested_route_policy = gs::settings::GS_ROUTE_STREAMING;
+    String requested_route_policy_source;
+    _snapshot_streaming_route_policy(requested_route_policy, requested_route_policy_source);
+    _set_route_policy_diagnostics(requested_route_policy, requested_route_policy_source.utf8().get_data());
+    // One route: the HLOD route or, for a payload in memory that it does not take, the resident direct publication (path (b)).
+    // The chunk route is not reachable any more; its files go with one-route PR-13.
+    const String resident_backend_reason = get_resident_backend_reason();
+    String resident_attempt_reason;
+    if (_try_render_resident_frame(p_render_data, view_transform, cam_projection, render_projection,
+                render_buffers_rd, &resident_attempt_reason)) {
         _set_instance_backend_diagnostics(InstanceBackendPolicy::RESIDENT,
-                resident_rejection_reason,
-                false,
-                "atlas_emulation");
-        // The invariant flags drive the hard skip: with single_route_per_frame /
-        // alternate_backend_fallback_forbidden set we never fall through to an
-        // alternate backend on the same frame. Reading them here makes the flags
-        // load-bearing while preserving the existing skip+warn behavior.
-        const bool enforce_single_route = resident_skip_decision.single_route_per_frame ||
-                resident_skip_decision.alternate_backend_fallback_forbidden;
-        if (enforce_single_route) {
-            WARN_PRINT_ONCE(vformat("[GaussianSplatRenderer] Resident route rejected (reason=%s); frame skipped to preserve single-route-per-frame contract.",
-                    resident_rejection_reason));
-        }
-        // The single-route invariant always holds (flag defaults true); skip the frame
-        // rather than attempting an alternate backend.
-        return;
-    }
-    if (backend_plan.streaming_requested && backend_plan.streaming_ready) {
-        _set_instance_backend_diagnostics(InstanceBackendPolicy::STREAMING,
-                backend_plan.streaming_backend_reason, has_instance_pipeline_buffers(), "atlas_emulation");
-        // #351: streaming is the committed route for this frame. Produce the
-        // authoritative decision ONCE here via the single producer and derive the
-        // debug route_uid from it; the streaming render path's downstream
-        // build_frame_plan consumes this same decision instead of re-deriving it.
-        const RenderRouteDecision streaming_decision = RenderPipelineStages::build_route_decision(
-                InstanceBackendPolicy::STREAMING, DataSourcePlan(), true, String());
-        set_authoritative_route_decision(streaming_decision);
-        if (debug_state_orchestrator) {
-            get_debug_state().route_uid = streaming_decision.route_uid;
-        }
-        const bool streaming_frame_rendered = streaming_orchestrator &&
-                streaming_orchestrator->render_streaming_frame(
-                        p_render_data, cam_transform, view_transform, cam_projection, render_projection, render_buffers_rd,
-                        backend_plan);
-        if (streaming_frame_rendered) {
-            _set_instance_backend_diagnostics(InstanceBackendPolicy::STREAMING,
-                    backend_plan.streaming_contract_ready_reason,
-                    is_instance_contract_ready(),
-                    get_instance_contract_shape());
-            return;
-        }
-    }
-    // Streaming was requested. Either bootstrap failed, ready state was false, or
-    // render_streaming_frame() rejected the frame. Hard-fail with the typed skip
-    // route rather than silently falling through to the resident render path —
-    // that bounce is exactly the fallback-for-fallback sprawl we are retiring.
-    if (backend_plan.streaming_requested) {
-        String fallback_route_uid;
-        if (debug_state_orchestrator) {
-            DebugState &debug_state = get_debug_state();
-            const bool prior_is_typed = !debug_state.route_uid.is_empty() &&
-                    _is_typed_streaming_not_ready_route(debug_state.route_uid) &&
-                    debug_state.route_uid != RenderRouteUID::COMMON_SKIP_STREAMING_NOT_READY;
-            if (!prior_is_typed) {
-                const char *state_token = backend_plan.streaming_ready ? "UNKNOWN" : "MISSING_STREAMING_SYSTEM";
-                debug_state.route_uid = _streaming_not_ready_route_uid(state_token);
-            }
-            fallback_route_uid = debug_state.route_uid;
-        }
-        if (fallback_route_uid.is_empty()) {
-            const char *state_token = backend_plan.streaming_ready ? "UNKNOWN" : "MISSING_STREAMING_SYSTEM";
-            fallback_route_uid = _streaming_not_ready_route_uid(state_token);
-        }
-        const String &reason = backend_plan.streaming_ready
-                ? backend_plan.streaming_not_ready_fallback_reason
-                : backend_plan.streaming_unavailable_fallback_reason;
-        // #351 (option B): record the skip as the authoritative decision (overriding
-        // any streaming decision committed above when render_streaming_frame rejected
-        // the frame) and read the single-route / no-alternate-fallback invariants from
-        // it. Defaults stay true, so the hard skip+warn behavior is preserved.
-        RenderRouteDecision streaming_skip_decision;
-        streaming_skip_decision.valid = true;
-        streaming_skip_decision.selected_backend = RenderRouteBackend::NONE;
-        streaming_skip_decision.selected_backend_name =
-                GaussianRenderPipeline::render_route_backend_to_string(RenderRouteBackend::NONE);
-        streaming_skip_decision.route_uid = fallback_route_uid;
-        streaming_skip_decision.reason = reason;
-        streaming_skip_decision.has_render_data = false;
-        set_authoritative_route_decision(streaming_skip_decision);
-        publish_route_skip_stage_metrics(fallback_route_uid, InstanceBackendPolicy::STREAMING,
-                _streaming_not_ready_reason_code(fallback_route_uid),
-                "Cull skipped: streaming path not ready",
-                RenderFallbackReason::STREAMING_DATA_UNAVAILABLE);
-        _set_instance_backend_diagnostics(InstanceBackendPolicy::STREAMING, reason,
-                has_instance_pipeline_buffers(), "atlas_emulation");
-        // The invariant flags drive the hard skip: never fall through to the resident
-        // render path on the same frame once streaming was requested. Reading them
-        // here makes the flags load-bearing while preserving the existing skip+warn.
-        const bool enforce_single_route = streaming_skip_decision.single_route_per_frame ||
-                streaming_skip_decision.alternate_backend_fallback_forbidden;
-        if (enforce_single_route) {
-            WARN_PRINT_ONCE(vformat("[GaussianSplatRenderer] Streaming requested but not ready (route=%s); frame skipped to preserve single-route-per-frame contract.",
-                    fallback_route_uid));
-        }
-        // The single-route invariant always holds (flag defaults true); skip the frame
-        // rather than bouncing to the resident path.
-        return;
-    }
-    // Streaming was not requested at all (explicit resident policy). Run the
-    // resident render path normally; this is not a bounce.
-    _render_resident_frame(p_render_data, view_transform, cam_projection, render_projection, render_buffers_rd);
-}
-
-void GaussianSplatRenderer::tick_streaming_only(const Transform3D &p_camera_to_world_transform, const Projection &p_projection) {
-    // When route policy is resident, skip streaming tick entirely — don't create
-    // or update the streaming system.  This eliminates all per-frame streaming
-    // overhead (visibility scan, prefetch, eviction, worker threads).
-    const FrameBackendPlan backend_plan =
-            build_frame_backend_plan(get_streaming_state().current_streaming_system.is_valid());
-    if (backend_plan.prefer_resident_backend || !backend_plan.streaming_requested) {
-        return;
-    }
-    if (!streaming_orchestrator) {
+                resident_backend_reason,
+                is_instance_contract_ready(),
+                get_instance_contract_shape());
         return;
     }
 
-    get_view_state().last_camera_to_world_transform = p_camera_to_world_transform;
-    get_view_state().last_camera_render_frame = -1; // Streaming-only tick, no rendered pose.
-    get_view_state().last_camera_projection = p_projection;
-
-    streaming_orchestrator->tick_streaming_only(p_camera_to_world_transform, p_projection, backend_plan);
+    const String resident_rejection_reason =
+            vformat("%s_not_feasible:%s", resident_backend_reason, resident_attempt_reason);
+    const String resident_rejection_route_uid = _resident_not_feasible_route_uid(resident_attempt_reason);
+    // #351 (option B): the single-route / no-alternate-fallback invariants are
+    // now carried on the route decision and READ here instead of being enforced
+    // by the WARN string alone. The skip decision keeps the struct defaults
+    // (single_route_per_frame = true, alternate_backend_fallback_forbidden = true).
+    RenderRouteDecision resident_skip_decision;
+    resident_skip_decision.valid = true;
+    resident_skip_decision.selected_backend = RenderRouteBackend::NONE;
+    resident_skip_decision.selected_backend_name =
+            GaussianRenderPipeline::render_route_backend_to_string(RenderRouteBackend::NONE);
+    resident_skip_decision.route_uid = resident_rejection_route_uid;
+    resident_skip_decision.reason = resident_rejection_reason;
+    resident_skip_decision.has_render_data = false;
+    set_authoritative_route_decision(resident_skip_decision);
+    if (debug_state_orchestrator) {
+        get_debug_state().route_uid = resident_rejection_route_uid;
+    }
+    publish_route_skip_stage_metrics(resident_rejection_route_uid, InstanceBackendPolicy::RESIDENT,
+            String("resident_not_feasible_") + resident_attempt_reason,
+            "Cull skipped: resident route not feasible",
+            RenderFallbackReason::DATA_UNAVAILABLE);
+    _set_instance_backend_diagnostics(InstanceBackendPolicy::RESIDENT,
+            resident_rejection_reason,
+            false,
+            "atlas_emulation");
+    // The invariant flags drive the hard skip: with single_route_per_frame /
+    // alternate_backend_fallback_forbidden set we never fall through to an
+    // alternate backend on the same frame. Reading them here makes the flags
+    // load-bearing while preserving the existing skip+warn behavior.
+    const bool enforce_single_route = resident_skip_decision.single_route_per_frame ||
+            resident_skip_decision.alternate_backend_fallback_forbidden;
+    // Once for each reason: a second world that is refused for another one must not stay black in silence.
+    if (enforce_single_route && !reported_frame_skips.has(resident_rejection_reason)) {
+        reported_frame_skips.insert(resident_rejection_reason);
+        WARN_PRINT(vformat("[GaussianSplatRenderer] Resident route rejected (reason=%s); frame skipped to preserve single-route-per-frame contract.",
+                resident_rejection_reason));
+    }
 }
 
 void GaussianSplatRenderer::render_gaussians(RenderDataRD *p_render_data, const PagedArray<RID> &p_instances) {
@@ -3530,41 +3282,6 @@ bool GaussianSplatRenderer::get_submission_residency_hint(int32_t *r_hint, Strin
     }
 
     return director->get_submission_residency_hint_for_renderer(this, r_hint, r_source);
-}
-
-bool GaussianSplatRenderer::should_prefer_resident_backend(int p_requested_route_policy, String *r_reason) const {
-    if (r_reason) {
-        *r_reason = "requested_streaming_policy";
-    }
-
-    if (p_requested_route_policy == gs::settings::GS_ROUTE_RESIDENT) {
-        if (r_reason) {
-            *r_reason = "requested_resident_policy";
-        }
-        return true;
-    }
-
-    int32_t submission_hint = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
-    String submission_hint_source;
-    if (!get_submission_residency_hint(&submission_hint, &submission_hint_source)) {
-        return false;
-    }
-
-    if (submission_hint == GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT) {
-        if (r_reason) {
-            *r_reason = submission_hint_source.is_empty()
-                    ? String("submission_hint_resident")
-                    : vformat("submission_hint_resident:%s", submission_hint_source);
-        }
-        return true;
-    }
-
-    if (r_reason) {
-        *r_reason = submission_hint_source.is_empty()
-                ? String("submission_hint_streaming")
-                : vformat("submission_hint_streaming:%s", submission_hint_source);
-    }
-    return false;
 }
 
 void GaussianSplatRenderer::_set_route_policy_diagnostics(int p_requested_route_policy, const char *p_policy_source) {
@@ -3828,24 +3545,20 @@ void GaussianSplatRenderer::_test_dispatch_noop_callback(uint64_t p_request_id) 
 }
 
 void GaussianSplatRenderer::test_force_disable_streaming() {
-    StreamingState &streaming_state = get_streaming_state();
     get_sorting_state().sorted_splat_count = 0;
-    if (streaming_state.current_streaming_system.is_valid()) {
-        streaming_state.current_streaming_system->end_frame();
-        streaming_state.current_streaming_system.unref();
-    }
 }
 
-void GaussianSplatRenderer::test_release_current_streaming_system() {
-    StreamingState &streaming_state = get_streaming_state();
-    if (streaming_state.current_streaming_system.is_valid()) {
-        streaming_state.current_streaming_system->end_frame();
-        streaming_state.current_streaming_system.unref();
+bool GaussianSplatRenderer::test_force_chunk_route_entry(int p_entrance) {
+    const FrameBackendPlan plan; // Requests nothing, so every entrance returns at once.
+    switch (p_entrance) {
+        case 0:
+            return streaming_orchestrator->ensure_instance_streaming_system(plan);
+        case 1:
+            return streaming_orchestrator->render_streaming_frame(nullptr, Transform3D(), Transform3D(), Projection(), Projection(), nullptr, plan);
+        default:
+            streaming_orchestrator->tick_streaming_only(Transform3D(), Projection(), plan);
+            return false;
     }
-}
-
-bool GaussianSplatRenderer::test_has_current_streaming_system() const {
-    return get_streaming_state().current_streaming_system.is_valid();
 }
 
 bool GaussianSplatRenderer::test_has_output_compositor() const {
@@ -3928,9 +3641,9 @@ GaussianSplatRenderer::SortStageSummary GaussianSplatRenderer::test_sort_for_vie
 }
 
 void GaussianSplatRenderer::test_disable_gpu_culler() {
-    // Releasing the owning Ref destroys the GPUCuller, but four orchestrators cached RAW
-    // pointers into it at construction time (see initialize(): quality/sorting/output
-    // .gpu_culler and data .culling_config = &gpu_culler->get_config()). Left alone those
+    // Releasing the owning Ref destroys the GPUCuller, but three orchestrators cached RAW
+    // pointers to it at construction time (see initialize(): quality/sorting/output
+    // .gpu_culler). Left alone those
     // dangle while staying non-null, so every `if (!gpu_culler)` unavailable-cascade guard
     // is bypassed and the freed object is dereferenced instead -- the 0xC0000005 this hook
     // produced under a real RenderingServer. Clear the caches FIRST, then drop the Ref, so
@@ -3943,9 +3656,6 @@ void GaussianSplatRenderer::test_disable_gpu_culler() {
     }
     if (output_orchestrator) {
         output_orchestrator->test_clear_gpu_culler();
-    }
-    if (data_orchestrator) {
-        data_orchestrator->test_clear_culling_config();
     }
     subsystem_state.gpu_culler.unref();
 }
@@ -4012,7 +3722,9 @@ bool GaussianSplatRenderer::sync_region_overrides() {
         const LocalVector<RegionOverrideGPU> &segment = source.entries;
         if (uint64_t(entries.size()) + segment.size() > UINT32_MAX / sizeof(RegionOverrideGPU)) { return false; }
         segments[source.placement] = uint64_t(entries.size()) | (uint64_t(segment.size()) << 32);
-        digests[source.placement] = gs_shadow_refresh::hash_bytes(gs_shadow_refresh::HASH_SEED, segment.ptr(), uint64_t(segment.size()) * sizeof(RegionOverrideGPU));
+        uint64_t digest = gs_shadow_refresh::HASH_SEED;
+        for (const auto &entry : segment) { digest = gs_shadow_refresh::hash_value(digest, GaussianSplatRegionOverride::shadow_word(entry)); }
+        digests[source.placement] = digest;
         for (const auto &entry : segment) { entries.push_back(entry); }
     }
     if (entries.is_empty()) { entries.push_back(GSRegionOverrideBuffer::neutral()); }

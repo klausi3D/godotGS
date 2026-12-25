@@ -697,7 +697,11 @@ struct TileConfigState {
 	RD::DataFormat resolve_target_format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
 };
 
+// The tiles of the frame that is drawn. Its textures and tile buffers may belong to a larger view (`allocated_*`, in neither direction
+// smaller): the drawn tiles are then numbered from their start, in rows as long as the drawn view.
 struct TileGridState {
+	Vector2i allocated_size;
+	uint32_t allocated_tiles = 0;
 	Vector2i viewport_size;
 	uint32_t tiles_x = 0;
 	uint32_t tiles_y = 0;
@@ -756,6 +760,7 @@ struct TileRenderParams {
 	// own internal_scale, so its pixels must be mapped into this grid (#1078).
 	Vector2i cluster_viewport_size;
 	Vector2i viewport_size;
+	Vector2i grid_size; // The size the tile grid is allocated for. Zero = same as viewport_size.
 	Transform3D world_to_camera_transform;
 	bool track_camera_cuts = true;
 	uint64_t camera_cut_hint_generation = 0;

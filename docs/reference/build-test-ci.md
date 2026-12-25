@@ -278,7 +278,7 @@ master push, 26-90 min PR wall time.
 | `gpu-tests` on draft PRs | `gpu-tests` when the PR is marked ready for review (`ready_for_review` starts the full run). `beyond_vram_flythrough.yml` and `gs_game_1.yml` accept a Baseline QA run only if its GPU job succeeded, so a draft's green run is no GPU evidence |
 | Production Gates `module-validation`: pipeline smoke (`--category pipeline`) | `cpu-tests` (`--categories ply,pipeline,runtime`) |
 | Production Gates `module-validation`: headless-ci runtime profile | `cpu-tests` (same command, own report artifact `runtime-validation-report-headless-ci`) |
-| Production Gates `module-validation`: streaming-gpu-ci | `baseline_qa.yml` `gpu-tests`; the two slow scenarios (Resident HLOD Main View, GPU Streaming Stress) only on PRs touching streaming/HLOD/renderer paths, always nightly and in `release_ci_runtime.yml` |
+| Production Gates `module-validation`: streaming-gpu-ci | `baseline_qa.yml` `gpu-tests`; the slow scenario (Resident HLOD Main View) only on PRs touching streaming/HLOD/renderer paths, always nightly and in `release_ci_runtime.yml` |
 | Production Gates evidence collector + readiness enforcement | `gpu-tests` (same render/streaming path filter, nightly unfiltered) |
 | Production Gates and Baseline QA `build-linux-editor` (2 builds, 2 uploads, 2-3 downloads per PR) | one in-job build in `gpu-tests` from the persistent scons cache |
 | Baseline QA `gpu-harness` | `gpu-tests` (same path filter and baseline modes) |

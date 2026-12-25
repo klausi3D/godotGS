@@ -30,7 +30,6 @@
 #include "scene/main/canvas_layer.h"
 #include "scene/main/viewport.h"
 #include "scene/resources/3d/world_3d.h"
-#include "scene/resources/packed_scene.h"
 #include "servers/rendering/renderer_scene_cull.h"
 #include "servers/rendering/renderer_rd/storage_rd/gaussian_splat_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
@@ -71,27 +70,6 @@ static void _collect_scene_tree_ancestor_ids(const Node *p_node, LocalVector<Obj
         r_ids.push_back(cursor->get_instance_id());
         cursor = cursor->get_parent();
     }
-}
-
-// The properties are named as users of BaseMaterial3D expect; GaussianSplatRegionOverride and set_emissive() had their name before.
-static const char *EMISSION_PROPERTY = "emission";
-static const char *EMISSION_FIELD = "emissive";
-
-// "regions/<region>/<field>". A region name may itself contain slashes, so the field is what follows the last one.
-static bool _split_region_property(const StringName &p_name, StringName &r_region, StringName &r_field) {
-    const String name = p_name;
-    if (!name.begins_with("regions/")) {
-        return false;
-    }
-    const int region_start = 8;
-    const int field_slash = name.rfind_char('/');
-    if (field_slash <= region_start) {
-        return false;
-    }
-    r_region = name.substr(region_start, field_slash - region_start);
-    const String field = name.substr(field_slash + 1);
-    r_field = field == EMISSION_PROPERTY ? String(EMISSION_FIELD) : field;
-    return field != EMISSION_FIELD && GaussianSplatRegionOverride::field_bit(r_field) != 0;
 }
 } // namespace
 
@@ -292,7 +270,7 @@ void GaussianSplatNode3D::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_emissive"), &GaussianSplatNode3D::get_emissive);
     ADD_PROPERTY(PropertyInfo(Variant::COLOR, "tint", PROPERTY_HINT_COLOR_NO_ALPHA), "set_tint_color", "get_tint_color");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tint_strength", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_tint_strength", "get_tint_strength");
-    ADD_PROPERTY(PropertyInfo(Variant::COLOR, EMISSION_PROPERTY, PROPERTY_HINT_COLOR_NO_ALPHA), "set_emissive", "get_emissive");
+    ADD_PROPERTY(PropertyInfo(Variant::COLOR, GSRegionOverrideState::EMISSION_PROPERTY, PROPERTY_HINT_COLOR_NO_ALPHA), "set_emissive", "get_emissive");
 
     ADD_GROUP("Picking", "");
     ClassDB::bind_method(D_METHOD("set_pick_layer", "layer"), &GaussianSplatNode3D::set_pick_layer);
@@ -744,12 +722,12 @@ bool GaussianSplatNode3D::_set(const StringName &p_name, const Variant &p_value)
         return true;
     }
     StringName region, region_field;
-    if (_split_region_property(p_name, region, region_field)) {
+    if (GSRegionOverrideState::split_property(p_name, region, region_field)) {
         return _write_region_field(region, region_field, p_value);
     }
-    if (p_name == SNAME("inherited_region_values")) {
+    if (p_name == StringName(GSRegionOverrideState::GIVEN_BACK_PROPERTY)) {
         for (const String &name : PackedStringArray(p_value)) {
-            if (_split_region_property(name, region, region_field)) { _write_region_field(region, region_field, Variant()); }
+            if (GSRegionOverrideState::split_property(name, region, region_field)) { _write_region_field(region, region_field, Variant()); }
         }
         return true;
     }
@@ -789,33 +767,8 @@ bool GaussianSplatNode3D::_set(const StringName &p_name, const Variant &p_value)
     return false;
 }
 
-// The regions/ values that a scene below this one sets and this node gave back: an instance or an inherited scene has to store that
-// they are gone, or loading brings them back. The property itself cannot say it: read, it gives the value in effect.
-PackedStringArray GaussianSplatNode3D::_get_inherited_region_values() const {
-    PackedStringArray names;
-    for (const Node *node = this; node; node = node->get_owner()) {
-        // As PropertyUtils::get_node_states_stack(): the root of the scene that is saved has its own old state as the instance state.
-        Ref<SceneState> state = node->get_owner() ? node->get_scene_instance_state() : node->get_scene_inherited_state();
-        for (; state.is_valid(); state = state->get_base_scene_state()) {
-            const int index = state->find_node_by_path(node->get_path_to(this));
-            if (index < 0 || index >= state->get_node_count()) { continue; }
-            for (int i = 0; i < state->get_node_property_count(index); ++i) {
-                const String name = state->get_node_property_name(index, i);
-                StringName region, field;
-                if (_split_region_property(name, region, field) && !names.has(name) &&
-                        !(region_overrides->own_fields(region) & GaussianSplatRegionOverride::field_bit(field))) {
-                    names.push_back(name);
-                }
-            }
-        }
-    }
-    return names;
-}
-
 bool GaussianSplatNode3D::_property_can_revert(const StringName &p_name) const {
-    StringName region, region_field;
-    return _split_region_property(p_name, region, region_field) &&
-            (region_overrides->own_fields(region) & GaussianSplatRegionOverride::field_bit(region_field)) != 0;
+    return region_overrides->owns_property(p_name);
 }
 
 bool GaussianSplatNode3D::_property_get_revert(const StringName &p_name, Variant &r_property) const {
@@ -837,11 +790,11 @@ bool GaussianSplatNode3D::_get(const StringName &p_name, Variant &r_ret) const {
         return true;
     }
     StringName region, region_field;
-    if (_split_region_property(p_name, region, region_field)) {
+    if (GSRegionOverrideState::split_property(p_name, region, region_field)) {
         return region_overrides->get_field(region, region_field, r_ret);
     }
-    if (p_name == SNAME("inherited_region_values")) {
-        r_ret = _get_inherited_region_values();
+    if (p_name == StringName(GSRegionOverrideState::GIVEN_BACK_PROPERTY)) {
+        r_ret = region_overrides->given_back(this);
         return true;
     }
     if (p_name == StringName("stats/visible_splats")) {
@@ -885,30 +838,7 @@ bool GaussianSplatNode3D::_get(const StringName &p_name, Variant &r_ret) const {
 }
 
 void GaussianSplatNode3D::_get_property_list(List<PropertyInfo> *p_list) const {
-    // regions/<name>/<field>. A scene stores only what a region owns: an inherited value keeps following the object, and
-    // a scene without overrides stores nothing.
-    LocalVector<GSRegionOverrideState::RegionProperties> regions;
-    region_overrides->list_regions(regions);
-    if (!regions.is_empty()) {
-        List<PropertyInfo> fields;
-        ClassDB::get_property_list(GaussianSplatRegionOverride::get_class_static(), &fields, true);
-        for (const GSRegionOverrideState::RegionProperties &region : regions) {
-            for (const PropertyInfo &field : fields) {
-                const uint32_t bit = GaussianSplatRegionOverride::field_bit(field.name);
-                if (bit == 0) {
-                    continue;
-                }
-                PropertyInfo property = field;
-                property.name = "regions/" + String(region.region) + "/" + (field.name == EMISSION_FIELD ? String(EMISSION_PROPERTY) : field.name);
-                property.usage = PROPERTY_USAGE_EDITOR | ((region.own_fields & bit) ? PROPERTY_USAGE_STORAGE : PROPERTY_USAGE_NONE);
-                p_list->push_back(property);
-            }
-        }
-    }
-
-    if (!_get_inherited_region_values().is_empty()) {
-        p_list->push_back(PropertyInfo(Variant::PACKED_STRING_ARRAY, "inherited_region_values", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE));
-    }
+    region_overrides->get_property_list(p_list, this);
 
     // Add performance statistics as read-only properties
     if (show_statistics) {
@@ -1994,11 +1924,6 @@ void GaussianSplatNode3D::_update_viewport_render_state(RenderingServer *rs, int
 #endif
         _queue_viewport_bootstrap();
         return;
-    }
-
-
-    if (headless) {
-        renderer->tick_streaming_only(camera_to_world_transform, camera_projection);
     }
 }
 
