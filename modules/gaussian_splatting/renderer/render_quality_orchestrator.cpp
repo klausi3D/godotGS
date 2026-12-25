@@ -1,5 +1,6 @@
 #include "render_quality_orchestrator.h"
 
+#include "../interfaces/gpu_sorting_pipeline.h"
 #include "../interfaces/gs_raster_thresholds.h"
 #include "../logger/gs_logger.h"
 #include "core/error/error_macros.h"
@@ -291,7 +292,11 @@ void RenderQualityOrchestrator::set_overflow_autotune_enabled(bool p_enabled) {
 
 void RenderQualityOrchestrator::set_max_splats(int p_count) {
 	ERR_FAIL_COND(p_count < 1);
-	if (p_count == performance_settings.max_splats) {
+	// #1876: only a contract has a limit for the sorter. With an HLOD world, the sorter may be larger than it although
+	// max_splats stays the same.
+	auto &resource_state = renderer->get_resource_state();
+	const uint32_t sorter_limit = resource_state.hlod_budget_applying_contract ? resource_state.contract_sorter_limit : 0u;
+	if (p_count == performance_settings.max_splats && (sorter_limit == 0 || sorter_limit == uint32_t(p_count))) {
 		return;
 	}
 	// PR-11a-3c2 (plan section 2.2, K3/K5): checked before it is set. A value the world's coarsest cut cannot hold, or one
@@ -317,6 +322,18 @@ void RenderQualityOrchestrator::set_max_splats(int p_count) {
 	performance_settings.max_splats = p_count;
 	GaussianSplatRenderer::FrameStateProvider state_provider(renderer);
 	GaussianSplatRenderer::IFrameMutationAccess &state_mut = state_provider;
+	resource_state.contract_sorter_limit = sorter_limit;
+	if (sorter_limit > 0) {
+		// #1876: clear_world() gives the old max_splats back, 5 million by default. The sorter for that took 17 ms and 114 MB,
+		// for nothing. The one that is there stays, unless it is larger than the limit.
+		// The pipeline is asked, not gpu_sorter: the publisher makes the sorter bigger without telling the sorting state.
+		const Ref<GPUSortingPipeline> &pipeline = renderer->get_subsystem_state().sorting_pipeline;
+		const uint32_t held = pipeline.is_valid() ? pipeline->get_max_elements() : 0u;
+		if (held > 0 && held <= sorter_limit) {
+			state_mut.get_sorting_state_mut().gpu_sorter = pipeline->get_sorter();
+			return;
+		}
+	}
 	state_mut.get_sorting_state_mut().sorter_needs_rebuild = true;
 	(renderer->*runtime_ports.refresh_gpu_sorter)("set_max_splats");
 }
@@ -570,9 +587,21 @@ void GaussianSplatRenderer::set_overflow_autotune_enabled(bool p_enabled) {
 	quality_orchestrator->set_overflow_autotune_enabled(p_enabled);
 }
 
+// #1876: see ResourceState::contract_sorter_limit. Called after the admission of the contract's world was applied.
+uint32_t GaussianSplatRenderer::_contract_sorter_limit(const Ref<GaussianSplatHlodRuntimeData> &p_world, int p_max_splats,
+		bool p_nothing_to_draw) {
+	if (p_world.is_null()) { return p_nothing_to_draw ? uint32_t(p_max_splats) : 0u; }
+	uint64_t priced = get_resource_state().hlod_budget_classes.inputs.splat_reserve;
+	// The first contract of a new renderer comes before its device, so the first frame admits the world. Only K is taken here.
+	if (priced == 0 && ensure_rendering_device("world contract")) {
+		priced = admit_hlod_world(p_world, p_max_splats).classes.inputs.splat_reserve;
+	}
+	return priced > 0 ? uint32_t(priced) : uint32_t(p_max_splats);
+}
+
 void GaussianSplatRenderer::set_max_splats(int p_count) {
 	// Unchanged value: a no-op. RenderQualityOrchestrator::set_max_splats tests
-	// the same condition first, so returning here changes nothing except that it
+	// the same condition first (a contract calls it directly, #1876), so returning here changes nothing except that it
 	// skips a blocking render-thread round trip. That matters because
 	// GaussianSplatNode3D re-applies max_splat_count every frame
 	// (gaussian_splat_node_helpers.cpp, apply_renderer_settings). The value

@@ -602,6 +602,10 @@ struct ResourceState {
     // Contract installs (render_data_orchestrator.cpp) validate their max_splats and LOD mode as one pair before anything is
     // installed; the setters they call afterwards do not validate the half pair again.
     bool hlod_budget_applying_contract = false;
+    // #1876: the most splats the sorter may be for after the last contract. An HLOD world: K, what the admission priced for
+    // it. Nothing to draw: its max_splats. 0: the contract brings data without a tree, and set_max_splats() sizes the sorter.
+    // Whoever publishes a bundle makes a sorter that is too small bigger.
+    uint32_t contract_sorter_limit = 0;
     uint64_t hlod_bundle_builds = 0; // Prepared bundle (re)builds (cumulative).
     // PR-11a-3b-1: publications whose bundle identity or readiness changed under them and that rebuilt once in the same
     // frame instead of leaving the frame to the resident direct publisher (cumulative; render stat hlod_same_frame_rebuilds).
