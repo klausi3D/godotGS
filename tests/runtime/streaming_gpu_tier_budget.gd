@@ -1,9 +1,9 @@
 extends RefCounted
 
-# Shared runtime budget contract for the streaming GPU stress gate.
-# Sort-evidence checks intentionally stay in test_gpu_streaming_stress.gd's
-# GPU-backed _validate_sort_metrics() path; this helper only owns the tier
-# budget and telemetry invariants evaluated from already-collected metrics.
+# Runtime budget contract for streamed worlds. test_hlod_streaming_stress.gd takes
+# its tier_1m limits from here. The rest was written for the chunk route's stress
+# test (test_gpu_streaming_stress.gd, removed with that route); its rules are still
+# proven by test_streaming_gpu_tier_budget_contract.gd.
 #
 # ---------------------------------------------------------------------------
 # Deterministic frame-scaling protocol (#630)

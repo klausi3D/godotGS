@@ -2,6 +2,7 @@
 
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_world.h"
+#include "../lod/hlod_world_route_check.h"
 
 #include "core/io/image.h"
 #include "core/io/resource_saver.h"
@@ -94,7 +95,8 @@ struct Walker {
 		const GaussianSplatWorld *world = Object::cast_to<GaussianSplatWorld>(*p_resource);
 		const GaussianData *data = Object::cast_to<GaussianData>(*p_resource);
 		const uint64_t splats = world ? uint64_t(world->get_splat_count()) : data && !reported_with_world.has(data) ? uint64_t(data->get_count()) : 0u;
-		if (splats > 0) { found.places.push_back({ p_resource, where(), splats }); }
+		const gs_hlod_world_route_check::ImportFailure failure = world ? gs_hlod_world_route_check::import_failure(*world) : gs_hlod_world_route_check::ImportFailure();
+		if (splats > 0 || failure.failed) { found.places.push_back({ p_resource, where(), splats, failure.source }); }
 		if (world) { reported_with_world.insert(*world->get_gaussian_data()); } // One loss, not two. The rest of the world is searched like any resource.
 		if (Object::cast_to<Script>(*p_resource)) { return; }
 		const PackedScene *scene = Object::cast_to<PackedScene>(*p_resource);
@@ -165,17 +167,32 @@ void report(const Search &p_search, const String &p_path) {
 		return;
 	}
 	constexpr int LISTED = 10;
-	String list;
-	for (int i = 0; i < MIN(p_search.places.size(), LISTED); ++i) {
-		const Place &place = p_search.places[i];
-		list += vformat("%s%s (%s, %d splats)", i > 0 ? "; " : "", place.where, place.holder->get_class(), place.splats);
+	String lost, copies;
+	int lost_count = 0, copy_count = 0;
+	for (const Place &place : p_search.places) {
+		const bool copy = place.splats == 0;
+		int &count = copy ? copy_count : lost_count;
+		if (++count <= LISTED) {
+			String &list = copy ? copies : lost;
+			list += (list.is_empty() ? "" : "; ") + (copy ? vformat("%s (for %s)", place.where, place.failed_source)
+														   : vformat("%s (%s, %d splats)", place.where, place.holder->get_class(), place.splats));
+		}
 	}
-	if (p_search.places.size() > LISTED) { list += vformat("; and %d more", p_search.places.size() - LISTED); }
-	ERR_PRINT_ED(vformat("'%s' was saved without splats that have no file of their own, and they are lost when it is loaded again: %s. A scene or "
-						 "resource file cannot hold them. Write a GaussianSplatWorld with save_to_file() to a .gsplatworld file, a GaussianData to "
-						 "a .ply file, and use the loaded file instead. In the editor, 'Save World as File' in the inspector of a "
-						 "GaussianSplatWorld3D does that.%s",
-			p_path, list, p_search.complete ? "" : " The search stopped at its limit, so there may be more."));
+	if (lost_count > LISTED) { lost += vformat("; and %d more", lost_count - LISTED); }
+	if (copy_count > LISTED) { copies += vformat("; and %d more", copy_count - LISTED); }
+	const char *stopped = p_search.complete ? "" : " The search stopped at its limit, so there may be more.";
+	if (lost_count > 0) {
+		ERR_PRINT_ED(vformat("'%s' was saved without splats that have no file of their own, and they are lost when it is loaded again: %s. A scene or "
+							 "resource file cannot hold them. Write a GaussianSplatWorld with save_to_file() to a .gsplatworld file, a GaussianData to "
+							 "a .ply file, and use the loaded file instead. In the editor, 'Save World as File' in the inspector of a "
+							 "GaussianSplatWorld3D does that.%s",
+				p_path, lost, stopped));
+	}
+	if (copy_count > 0) {
+		ERR_PRINT_ED(vformat("'%s' was saved with a copy of the empty world of a failed import in place of the file: %s. The copy stays empty when the "
+							 "import works again. Assign the file itself again.%s",
+				p_path, copies, stopped));
+	}
 }
 
 } // namespace gs_embedded_splats

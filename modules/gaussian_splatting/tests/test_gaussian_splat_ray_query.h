@@ -4,6 +4,7 @@
 
 #include "test_macros.h"
 
+#include "../lod/hlod_auto_route.h"
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_ray_query.h"
@@ -496,7 +497,7 @@ TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] partial is set only by a wor
 	scene.root->add_child(owner);
 	scene.nodes.push_back(owner->get_instance_id());
 
-	const auto submit = [&](const Vector3 &p_chunk_center) {
+	const auto submit = [&](const Vector3 &p_chunk_center, const String &p_refusal = String()) {
 		StaticChunk chunk;
 		chunk.bounds = AABB(p_chunk_center - Vector3(1, 1, 1), Vector3(2, 2, 2));
 		chunk.center = p_chunk_center;
@@ -509,6 +510,7 @@ TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] partial is set only by a wor
 		submission.static_chunks.push_back(chunk);
 		// The whole world spans the ray; only its chunks may decide.
 		submission.bounds = AABB(Vector3(-50, -50, -50), Vector3(100, 100, 100));
+		submission.hlod_reason = p_refusal;
 		return scene.director->submit_world_submission(submission);
 	};
 
@@ -529,7 +531,14 @@ TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] partial is set only by a wor
 	CHECK(scene.pick_z());
 	CHECK_FALSE(scene.result->is_partial());
 
-	// A world that is not drawn leaves nothing open.
+	// A world that is not drawn leaves nothing open. One in an old file never is, so a script that waits for the complete answer
+	// must not wait for it.
+	for (const char *refusal : { gs_hlod_auto_route::FILE_BACKED_TREE_REASON, gs_hlod_auto_route::FILE_BACKED_WORLD_REASON }) {
+		CAPTURE(String(refusal));
+		CHECK(submit(Vector3(0, 0, 5), refusal));
+		CHECK(scene.pick_z());
+		CHECK_FALSE(scene.result->is_partial());
+	}
 	CHECK(submit(Vector3(0, 0, 5)));
 	owner->set_visible(false);
 	CHECK(scene.pick_z());

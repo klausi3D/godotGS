@@ -378,9 +378,9 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort total order:
 		FAIL("fixture allocation failed");
 		return;
 	}
-	// A new size makes _ensure_resources() recreate its buffers; the hook refuses this one. Declared before the route
+	// A larger size makes _ensure_resources() recreate its buffers (a smaller one stays in the grid, #1844); the hook refuses this one. Declared before the route
 	// helper, so it outlives the renderer.
-	const Vector2i resized(RESOLUTION.x - 64, RESOLUTION.y - 32);
+	const Vector2i resized(RESOLUTION.x + 64, RESOLUTION.y + 32);
 	TestGaussianSplatting::GsTestPresentTarget resized_target(resized);
 	if (!resized_target.is_valid()) {
 		FAIL("resized present target: ", resized_target.get_failure());
