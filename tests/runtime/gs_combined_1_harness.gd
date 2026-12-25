@@ -137,20 +137,12 @@ func _fail(reason: String) -> void:
 
 
 func _pin_settings() -> Dictionary:
-	# The project file (tests/runtime/gs_combined_1_project/project.godot) pins the rest;
-	# these are the per-variant route settings. Variant A takes the ones a new project has and records them.
-	const ROUTE_SETTINGS := ["rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", "rendering/gaussian_splatting/streaming/route_policy"]
+	# The project file (tests/runtime/gs_combined_1_project/project.godot) pins the rest.
 	var pinned := {
 		"rendering/gaussian_splatting/instance_pipeline/enabled": true,
 		"rendering/gaussian_splatting/sorting/force_cpu_sort": false,
 		"rendering/gaussian_splatting/compression/per_chunk_quantization": 0,
 	}
-	if _variant_id == "B":
-		pinned["rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled"] = true
-		pinned["rendering/gaussian_splatting/streaming/route_policy"] = 0
-	else:
-		for key: String in ROUTE_SETTINGS:
-			pinned[key] = ProjectSettings.get_setting(key)
 	for key in pinned:
 		ProjectSettings.set_setting(key, pinned[key])
 	ProjectSettings.emit_signal("settings_changed")
@@ -1345,7 +1337,7 @@ func _run() -> void:
 		"build_optimized_source": "env:GS_COMBINED_1_BUILD_OPTIMIZED",
 		"engine_version": Engine.get_version_info(),
 		"pinned_settings": pinned,
-		"route_note": "B pins hlod_runtime_cut_enabled=true and route_policy=0" if _variant_id == "B" else "A takes the route settings of a new project",
+		"route_note": "there is one route, and no setting chooses it",
 		"world": {"kind": world["kind"], "streamed": world["streamed"], "chunk_count": world["chunk_count"],
 				"payload_mode": world["payload_mode"], "resident_only_reason": world["resident_only_reason"],
 				"sh_degree": world["sh_degree"], "splats": world_info["splats"], "counts": world_info["counts"],

@@ -10,6 +10,7 @@
 //   - the world origin shift (hlod_world_origin_shifted);
 //   - the multi-transform instance domain of render_instanced (unsupported_instance_transform_domain).
 #include "test_macros.h"
+#include "../lod/hlod_resident_auto_tree.h"
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_manager.h"
@@ -52,8 +53,6 @@
 
 namespace TestHlodPresentTarget {
 
-static const char *CUT_KEY = LOD_CONFIG_HLOD_RUNTIME_ENABLED_PATH;
-static const char *ROUTE_KEY = "rendering/gaussian_splatting/streaming/route_policy";
 static const Size2i VIEW_SIZE(64, 64);
 
 class ScopedSortDevice {
@@ -76,27 +75,11 @@ public:
 	}
 };
 
-// The cut and route settings at their registered defaults (the route a project gets), restored afterwards; per-chunk
-// quantization off, as the other GPU route cases run it.
+// Per-chunk quantization off, as the other GPU route cases run it.
 struct DefaultRouteSettings {
-	ProjectSettings *ps = ProjectSettings::get_singleton();
-	bool had_cut = false, had_route = false;
-	Variant prev_cut, prev_route;
 	bool quantized_before = g_quantization_config.per_chunk_quantization;
-	DefaultRouteSettings() {
-		had_cut = ps->has_setting(CUT_KEY);
-		had_route = ps->has_setting(ROUTE_KEY);
-		prev_cut = had_cut ? ps->get_setting(CUT_KEY) : Variant();
-		prev_route = had_route ? ps->get_setting(ROUTE_KEY) : Variant();
-		ps->set_setting(CUT_KEY, ps->property_get_revert(CUT_KEY));
-		ps->set_setting(ROUTE_KEY, ps->property_get_revert(ROUTE_KEY));
-		g_quantization_config.per_chunk_quantization = false;
-	}
-	~DefaultRouteSettings() {
-		if (had_cut) { ps->set_setting(CUT_KEY, prev_cut); } else { ps->clear(CUT_KEY); }
-		if (had_route) { ps->set_setting(ROUTE_KEY, prev_route); } else { ps->clear(ROUTE_KEY); }
-		g_quantization_config.per_chunk_quantization = quantized_before;
-	}
+	DefaultRouteSettings() { g_quantization_config.per_chunk_quantization = false; }
+	~DefaultRouteSettings() { g_quantization_config.per_chunk_quantization = quantized_before; }
 };
 
 // Five splats in a row, 4 m in front of the default camera.
@@ -513,7 +496,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 	check_frame_zero_drawn_by_route(scene, target, true, 4u, "C1 frame 0");
 }
 
-// GS-COMBINED-1 variant A on PR-11a-3b-1: a world without an HLOD snapshot (runtime cut disabled) next to node instances,
+// GS-COMBINED-1 variant A on PR-11a-3b-1: a world without an HLOD snapshot next to node instances,
 // on a view of the tile renderer's initial size (render_resource_orchestrator.cpp creates it at 1280x720, the size of the
 // gate's window). The grid from initialize() matches the view and the objects' overlap growth creates the storage, so the
 // per-view provisioner keeps both and never calls provision_hlod_route(); before the fix nothing set the route's sort mode
@@ -527,7 +510,14 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 	TestGaussianSplatting::GsTestPresentTarget target(TILE_INITIAL_VIEW_SIZE);
 	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
 	DefaultRouteSettings settings;
-	ProjectSettings::get_singleton()->set_setting(CUT_KEY, false); // Restored by DefaultRouteSettings.
+	struct NoAutoTree { // The only world in memory without a snapshot is one without a tree, over the automatic tree's budget.
+		gs_hlod_resident_auto_tree::Budget none;
+		NoAutoTree() {
+			none.max_splats = 0;
+			gs_hlod_resident_auto_tree::set_budget_override_for_test(&none);
+		}
+		~NoAutoTree() { gs_hlod_resident_auto_tree::set_budget_override_for_test(nullptr); }
+	} no_auto_tree;
 	ScopedSortDevice manager_device(rd);
 	Scene scene(true, true);
 	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }

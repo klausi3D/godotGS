@@ -9,8 +9,8 @@
 // - A frame the route owns (a world with a snapshot and its world route, or node instances, which take the route as an
 //   objects-only bundle) is drawn by the route or ends loudly: a key in hlod_reason, a counter, a warning. It never enters
 //   the resident direct publisher (path (b)); resident_direct_entries counts every entry that still happens.
-// - Only a frame the route does not own (a bare renderer, a world without a snapshot and without node instances, the
-//   opt-out) still enters path (b), until PR-11a-3d/e deletes it.
+// - Only a frame the route does not own (a bare renderer, a world without a snapshot and without node
+//   instances) still enters path (b), until PR-11a-3d/e deletes it.
 // - The emergency brake (hlod_emergency_brake) is the exit of a route-owned frame whose publication was refused by a
 //   resource (a sort, atlas or candidate allocation, a memory limit, the byte ledger) or failed twice in the same frame.
 //   It keeps hlod_reason at the concrete cause, reports BRAKE_REASON_PREFIX + brake_cause_name(cause), and then holds a
