@@ -233,6 +233,8 @@ GDS_TESTS: Dict[str, Path] = {
     "Splat Shadows In An Omni Lamp": RUNTIME_DIR / "test_splat_omni_shadow_faces.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "Splat Collision": RUNTIME_DIR / "test_splat_collision.gd",
+    "Splat World Collision": RUNTIME_DIR / "test_splat_world_collision.gd",
+    "Splat World Collision Jolt": RUNTIME_DIR / "test_splat_world_collision_jolt.gd",
     "Imported Splat Sources Survive Scene Save": RUNTIME_DIR / "test_imported_source_overwrite.gd",
     "World Export Fails Loudly": RUNTIME_DIR / "test_world_export_exit_code.gd",
     "Old World Imports Survive An Upgrade": RUNTIME_DIR / "test_world_upgrade.gd",
@@ -261,6 +263,8 @@ HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
 # scenarios always use their own, because its settings (the physics engine) are part of what they test.
 PHYSICS_SCENARIO_PROJECTS: Dict[str, Path] = {
     "Splat Collision": RUNTIME_DIR / "splat_collision_project",
+    "Splat World Collision": RUNTIME_DIR / "splat_collision_project",
+    "Splat World Collision Jolt": RUNTIME_DIR / "splat_collision_jolt_project",
 }
 
 # GS-COMBINED-1 hard gate (docs/architecture/adr-one-route-many-producers.md section 9).
@@ -343,6 +347,12 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Splat Collision": ScenarioFixtureContract(
         GDS_TESTS["Splat Collision"], ()
+    ),
+    "GDScript: Splat World Collision": ScenarioFixtureContract(
+        GDS_TESTS["Splat World Collision"], ()
+    ),
+    "GDScript: Splat World Collision Jolt": ScenarioFixtureContract(
+        GDS_TESTS["Splat World Collision Jolt"], ()
     ),
     "GDScript: Moving Nodes On HLOD Route": ScenarioFixtureContract(
         GDS_TESTS["Moving Nodes On HLOD Route"], ()
@@ -1665,7 +1675,7 @@ def run_command(name: str, command: List[str], *, cwd: Optional[Path], timeout: 
         stdout = _coerce_text(exc.stdout)
         stderr = _coerce_text(exc.stderr)
         print(f"[runtime] [FAIL] {name} timed out after {timeout}s")
-        return TestResult(
+        result = TestResult(
             name=name,
             command=command,
             duration=duration,
@@ -1675,6 +1685,12 @@ def run_command(name: str, command: List[str], *, cwd: Optional[Path], timeout: 
             status="failed",
             reasons=[f"Timed out after {timeout}s"],
         )
+        # What it said last is the only trace of where it hung, and the log is what a CI run always keeps (#1793).
+        tail = result.output_tail()
+        print(f"[runtime] Last output of {name}:" if tail else f"[runtime] {name} printed nothing before the timeout.")
+        for line in tail:
+            print(f"[runtime]   {line}")
+        return result
     except (OSError, PermissionError) as exc:
         duration = time.time() - start
         print(f"[runtime] [FAIL] {name} failed to launch: {type(exc).__name__}: {exc}")

@@ -56,6 +56,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   within about half a voxel, and a bake that finds nothing solid returns an error instead of an empty shape. Flat areas are
   merged into large triangles, within `GaussianSplatCollisionSettings.max_simplify_error`. From script only; there is no
   import option yet. See [Collision](docs/features/collision.md)
+- **Walking on large splat worlds**. `GaussianSplatCollisionBaker.bake_world()` bakes a paged world into collision tiles, and
+  the new node `GaussianSplatCollision3D` loads them around characters and other bodies on worker threads. Missing tiles and
+  tiles from another version of the world are reported by error and signal
 - **Splat objects follow Godot's physics interpolation**. With `physics/common/physics_interpolation` on, a
   `GaussianSplatNode3D` on a physics body is drawn at the body's interpolated pose in every frame, like a mesh, with its
   shadow and its wind. Before, it jumped from tick to tick beside smoothly moving meshes. `reset_physics_interpolation()`

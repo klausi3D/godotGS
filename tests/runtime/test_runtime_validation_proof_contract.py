@@ -1978,6 +1978,18 @@ class RuntimeCrashDiagnosticRetentionTests(unittest.TestCase):
             f"schema accepted a failed scenario with no retained output: {errors}",
         )
 
+    def test_a_timeout_keeps_and_prints_the_last_output(self) -> None:
+        """A scene that hangs must say where: in the result and in the log (#1793)."""
+        script = "import sys, time; print('reached part seven', flush=True); print('and an error', file=sys.stderr, flush=True); time.sleep(60)"
+        log = io.StringIO()
+        with contextlib.redirect_stdout(log):
+            result = runtime_validation.run_command("Hanging Scene", [sys.executable, "-c", script], cwd=None, timeout=3)
+        self.assertEqual(result.exit_code, 124)
+        self.assertEqual(result.reasons, ["Timed out after 3s"])
+        for text in ("reached part seven", "and an error"):
+            self.assertTrue(any(text in line for line in result.output_tail()), result.output_tail())
+            self.assertIn(f"[runtime]   {text}", log.getvalue())
+
     def test_schema_accepts_a_silent_timeout_with_no_output(self) -> None:
         """A timeout that produced no output is a valid failure, not a schema violation.
 

@@ -2,11 +2,15 @@
 
 Splats have no surface that physics could touch. `GaussianSplatCollisionBaker` finds the surface the splats form and turns it into ordinary Godot shapes. Characters then walk on a scanned floor, balls bounce off a scanned wall, and a scanned crate falls over.
 
+There are two ways to use it:
+
+- **Objects:** bake a `GaussianSplatAsset` into one shape.
+- **Large worlds:** bake a paged `.gsplatworld` into tiles, and let `GaussianSplatCollision3D` load them around your characters.
+
 !!! tip "Use Jolt Physics"
     Set the project setting `physics/3d/physics_engine` to `Jolt Physics`. Characters walk well on both engines. But Godot Physics 3D lets rigid bodies shiver, and small balls hop, on every detailed trimesh, not only on baked ones.
 
 !!! warning "Scope and limitations"
-    - **One object at a time.** The baker takes a `GaussianSplatAsset`. A streamed `.gsplatworld` cannot be baked.
     - **From script only.** There is no import option and no editor button.
     - **The shape does not follow the splats.** It shows them as they were at the bake. Wind, effectors, animation, region overrides and changes to the splats while the game runs move or hide splats, not the shape. Today the only way to follow such a change is to bake again.
 
@@ -97,6 +101,64 @@ Examples with generated objects, measured in an optimized editor build on one Wi
 
 `ResourceSaver.FLAG_COMPRESS` makes the trimesh files 45 to 65 % smaller. A convex shape takes 2 KB or less.
 
+## Walk on a large world
+
+Bake once, for example from an editor script. The world has to be a paged one, which is what the editor makes of a `.gsplatworld` by default; see [Large worlds](large-worlds.md).
+
+```gdscript
+@tool
+extends EditorScript
+
+func _run() -> void:
+	var world: GaussianSplatWorld = load("res://level.gsplatworld")
+	var settings := GaussianSplatCollisionSettings.new()
+	var result := GaussianSplatCollisionBaker.bake_world(world, "res://level.collision", settings)
+	if result.error != OK:
+		push_error(result.error_message)
+```
+
+The folder then holds one small file per 8 m cell and `collision.res`, which lists them. Keep the folder together, and bake again whenever the world changes. The earlier bake stays until the new one is complete. Your own files in the folder are not touched.
+
+In the scene:
+
+1. Add a `GaussianSplatCollision3D` as a child of the `GaussianSplatWorld3D`, and leave its transform at zero. It then has the right place and knows which world it belongs to. The world itself may be moved, turned and scaled uniformly.
+2. Set `collision_world` to `res://level.collision/collision.res`.
+3. Add the player and other bodies to `followers`. Tiles are loaded around these bodies, not around the camera.
+
+For bodies that a script spawns, wait until their ground is there:
+
+```gdscript
+extends CharacterBody3D
+
+@export var ground: GaussianSplatCollision3D
+
+func spawn_at(point: Vector3) -> void:
+	set_physics_process(false)
+	var region := AABB(point, Vector3.ZERO).grow(4.0)
+	var error := ground.prepare_region(region)
+	while error == ERR_BUSY:
+		await get_tree().physics_frame
+		error = ground.prepare_region(region)
+	global_position = point
+	ground.add_follower(self)
+	set_physics_process(error == OK)
+```
+
+If a body gets ahead of the loading, or its tile cannot be loaded, the node emits `follower_unsupported`. Stop the body there, and let it go on at `follower_supported`. Missing files and collision from another version of the world are also printed as errors and sent as `load_failed`.
+
+Examples from a generated world of 64 × 64 m with 640,000 splats, on the same desktop. "Rough" means hills with 1 cm of noise. The last column is the longest physics tick while a character walks through at 8 m/s and tiles come and go; a frame at 60 FPS has 16.7 ms.
+
+| Ground | `voxel_size` | Bake | In memory per m² | On disk per m² | Longest tick, Jolt / Godot Physics |
+| --- | --- | --- | --- | --- | --- |
+| Flat | 0.1 | 2 s | 79 bytes | 40 bytes | 2 ms / 4 ms |
+| Rough | 0.1 | 3 s | 2.5 KB | 0.7 KB | 3 ms / 6 ms |
+| Rough | 0.05 | 24 s | 29 KB | 8 KB | 8 ms / 30 ms |
+
+So start with the default of 0.1 for worlds. On rough ground, 0.05 takes 12 times the memory, and the ticks get longer. On Godot Physics some of them miss 60 per second. The time goes into `move_and_slide()` on the dense triangles, so loading fewer tiles does not help. On Jolt it goes into adding tiles, and every tick stayed below 16.7 ms. Loading also takes longer: a character at 8 m/s always had its ground in time, but at 15 m/s the node reported `follower_unsupported`. If a tile has more than 20,000 triangles, the bake prints a warning. Then increase `voxel_size` or `max_simplify_error`.
+
+!!! note "Exporting"
+    Tiles are found by file name. If your export preset does not export all resources, add the collision folder to it.
+
 ## Settings
 
 | Property of `GaussianSplatCollisionSettings` | Default | Meaning |
@@ -113,6 +175,10 @@ Examples with generated objects, measured in an optimized editor build on one Wi
 | Symptom | Fix |
 | --- | --- |
 | Bodies fall through holes in the floor | Raise `voxel_size`, or lower `alpha_threshold`. Close large gaps in the scan with a box shape. |
+| `ERR_UNAVAILABLE` from `bake_world()` | The world was imported in the old format. The import log says why; see [Large worlds](large-worlds.md). |
+| No collision after `GaussianSplatWorld3D.bake_transform()` | The splats have changed. Bake the collision of the new world, and reset the transform of the collision node. |
+| A body falls through a large world | It is not in `followers`, or the output shows an error from `GaussianSplatCollision3D`. |
+| The game stutters while walking through a large world | The tiles have too many triangles. Raise `voxel_size` or `max_simplify_error` and bake again. |
 | Bodies shiver slightly and never sleep | Godot Physics 3D does this on every fine trimesh. Set the project setting `physics/3d/physics_engine` to `Jolt Physics`. |
 | There is an invisible obstacle in the air | Raise `min_component_size` or `alpha_threshold`. |
 | A small or fast body passes through a wall | A trimesh has no inside. Turn on `continuous_cd` on the body. |
