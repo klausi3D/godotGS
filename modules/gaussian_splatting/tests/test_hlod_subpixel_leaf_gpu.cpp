@@ -29,6 +29,8 @@
 
 #include <cmath>
 
+extern "C" int test_hlod_subpixel_leaf_gpu_cpp_force_link() { return 0; }
+
 namespace TestHlodSubpixelLeaf {
 
 static const Size2i VIEW(64, 64);
