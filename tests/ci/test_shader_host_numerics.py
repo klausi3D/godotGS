@@ -1618,7 +1618,7 @@ class StableSplatIdentityTests(unittest.TestCase):
                               if line.startswith("const uint GS_INSTANCE_SORT_"))
         source = shared + culling + constants + "\n" + salt.group(0) + f"\nuint tie({signature}) {{ uint splat_index_in_chunk = local;\n"
         source += depth[begin:end_tie] + "return tie_break; }\n"
-        source += f"uvec2 history({signature}) {{ {helper} uint gaussian_idx = atlas_index;\n"
+        source += f"uvec2 subpixel_key_of({signature}) {{ {helper} uint gaussian_idx = atlas_index;\n"
         source += binning[start:end] + "return uvec2(gaussian_idx, subpixel_key); }\n"
         defines = {} if canonical else {"GS_HLOD_RELATIVE_PAYLOAD": "1"}
         if tests_enabled:
@@ -1634,8 +1634,8 @@ class StableSplatIdentityTests(unittest.TestCase):
         program.namespace["splat_ref"] = SimpleNamespace(instance_id=glsl.U32(row))
         args = (glsl.U32(node), glsl.U32(local), program.namespace["uvec2"](placement & 0xffffffff, placement >> 32),
                 glsl.U32(atlas), glsl.U32(prefix), glsl.U32(bits), single)
-        history = program.fn("history")(*args)
-        return int(program.fn("tie")(*args)), int(history.x), int(history.y)
+        key = program.fn("subpixel_key_of")(*args)
+        return int(program.fn("tie")(*args)), int(key.x), int(key.y)
 
     def test_single_chunk_resident_key_equals_global_index_bit_for_bit(self):
         for prefix in (0, 0x80004000):
@@ -1782,7 +1782,11 @@ class StableSplatIdentityTests(unittest.TestCase):
         # memory is left, so a still camera and a reload draw the same splats.
         # StableSplatIdentityTests executes the key; this pins that the keep test reads it.
         self.assertIn("    uint subpixel_identity = identity_hash;\n", binning)
-        self.assertIn("if (float(subpixel_key >> 8u) * (1.0 / 16777216.0) >= keep) {", binning)
+        self.assertIn("if (!kept_by_count && float(subpixel_key >> 8u) * (1.0 / 16777216.0) >= keep) {", binning)
+        # #1393: EMIT never drops what COUNT counted at the sub-pixel drops.
+        self.assertIn("#ifdef GS_TILE_GLOBAL_SORT_EMIT_PASS\n"
+                      "    const bool kept_by_count = subpixel_visibility.visible[global_idx] == GS_BINNING_FOOTPRINT_STORED;\n", binning)
+        self.assertIn("if (!kept_by_count && min(shaded_peak + GS_RASTER_ALPHA_THRESHOLD * 0.5, 1.0)", binning)
         self.assertNotIn("subpixel_history.entries[", binning)
         layout = (INCLUDES_DIR / "gs_instance_layout.glsl").read_text()
         self.assertRegex(layout, r"GS_INSTANCE_DATA_GPU_SIZE\s*=\s*128u;")

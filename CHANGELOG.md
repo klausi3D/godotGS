@@ -370,10 +370,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Areas of very small splats are no longer black** (#1851). The HLOD cut can draw a node whose splats are all far below a
   pixel, next to a sibling the view still resolves. The tile binner dropped every splat under 0.3 px, so such areas showed
-  black cells in a world. Now it thins them instead: it draws a share chosen by each splat's stable identity, with its
-  opacity scaled so the area keeps its brightness, and corrects the energy of splats up to about 1 px. The frame costs the
-  same as before. Such areas show a fine grain and some shimmer while the camera moves; the real fix is in the HLOD tree
-  (#1883). `cull/tiny_splat_screen_radius` is now the edge of the thinning; values below 0.1 turn the thinning off.
+  black cells in a world. Now it thins small splats instead, up to a radius of about 0.9 px: it draws a share of at least a
+  quarter, chosen by each splat's stable identity, with its opacity scaled so the area keeps its brightness, and corrects the
+  energy of splats up to 1 px. The frame costs about the same as before. Such areas show a fine grain and some shimmer while
+  the camera moves; the real fix is in the HLOD tree (#1883). `cull/tiny_splat_screen_radius` is now the edge of the
+  thinning (a standard deviation; a radius of about three times the value); values below 0.1 turn the thinning off.
 - **A changing resolution no longer makes a streamed splat world dark or coarse** (#1844). With dynamic resolution or a changing
   `scaling_3d_scale` under a tight memory budget the page pool was built anew at every change: at 1920 x 1080 with 500 MiB, 202 of
   300 pictures showed no splats. A view that fits into the memory it had at a larger size now draws into a part of it, and nothing

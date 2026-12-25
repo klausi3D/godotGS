@@ -1484,26 +1484,16 @@ void main() {
 
     float ellipse_sigma2 = effective_sigma * effective_sigma;
 
-    // Item 8 (cut raw_total_records at COUNT/EMIT time). effective_sigma is derived from
-    // BASE opacity (pre-fade) for radius-consistency, so it OVER-bounds splats the raster
-    // fades down: the rendered peak alpha (base_opacity below, :~1147) folds in
-    // size/aspect/lens fades + the Mip-Splatting rescale. Tighten ellipse_sigma2 to the
-    // true rendered-peak contour so fewer (tile,splat) pairs enter the global sort (which
-    // is the #1 GPU cost). Finalized HERE in common code, strictly BEFORE the COUNT/EMIT
-    // #ifdef split, so both passes derive a bit-identical ellipse_sigma2 -> no emit-cursor
-    // mismatch (same invariant as the NaN-conic hoist above). Strict superset of the
-    // raster: raster_peak uses max(g.opacity, deformation.opacity) >= the rendered
-    // deformation.opacity, plus a +0.5/255 unorm8 requantization half-step, so no tile the
-    // raster shades >= threshold is ever dropped. All thresholds derive from
-    // GS_RASTER_ALPHA_THRESHOLD (no new magic number). Gated on opacity-aware culling so
-    // the max-conservative / fidelity-override path is an exact no-op.
     // Sub-pixel thinning and rim (#1851), see the ramp above.
     // - Thinning: a splat whose geometric-mean sigma g (undilated footprint, px) is under the edge s is drawn only when a
     //   hash of its stable identity is under p = clamp((g / s)^2, GS_SUBPIXEL_MIN_KEEP, 1), and a drawn splat carries 1/p
-    //   of the mass. g^2 is the splat's screen area in units of a splat of the edge's size, so the drawn splats cover a
-    //   pixel about as often as splats of size s would. p is 1 at the edge, so every splat the old cull kept is still
-    //   drawn. p is raised until the drawn opacity stays at most GS_SUBPIXEL_MAX_THINNED_OPACITY, so an opaque small splat
-    //   is never thinned (it could not carry 1/p).
+    //   of the mass. g^2 is the splat's screen area in units of a splat of sigma s, so the drawn splats cover a pixel about
+    //   as often as splats of sigma s would. Units: the ramp compares s with the raw minor RADIUS (minor sigma x
+    //   effective_sigma, about 3), the thinning with a SIGMA. So the thinning reaches splats of a radius up to about 3 s:
+    //   at the default 0.3 px a round splat at the edge (radius 0.3 px, g about 0.1 px) has (g / s)^2 = 1/9 and is kept
+    //   with p = 1/4, and p reaches 1 near a radius of 0.9 px. That includes splats the old cull kept (radius 0.3 to
+    //   0.9 px); the measurements of #1851 were taken with exactly this rule. p is raised until the drawn opacity stays at
+    //   most GS_SUBPIXEL_MAX_THINNED_OPACITY, so an opaque small splat is never thinned (it could not carry 1/p).
     // - Rim: the raster shades no pixel under GS_RASTER_ALPHA_THRESHOLD T. A Gaussian of peak a shades the mass
     //   2 pi sigma^2 (a - T) above that floor, so the peak a r / p + T keeps its energy; T is added with the weight w, so a
     //   splat above the ramp is drawn as trained.
@@ -1517,6 +1507,13 @@ void main() {
     uint subpixel_identity = identity_hash;
 #endif
     uint subpixel_key = gs_hash_u32(subpixel_identity ^ GS_SUBPIXEL_THINNING_SALT);
+    // #1393: EMIT keeps every splat COUNT counted, whatever its own arithmetic gives at the two drops below, so no reserved
+    // record stays empty. A splat COUNT dropped reserved nothing and emits nothing (counted, at the EMIT footprint load).
+#ifdef GS_TILE_GLOBAL_SORT_EMIT_PASS
+    const bool kept_by_count = subpixel_visibility.visible[global_idx] == GS_BINNING_FOOTPRINT_STORED;
+#else
+    const bool kept_by_count = false;
+#endif
     if (subpixel_weight > 0.0) {
         const float full_opacity = clamp(deformation.opacity * region_emissive_opacity.w * instance.params.x * params.opacity_multiplier *
                 size_fade * aspect_fade * lens_fade, 0.0, 1.0);
@@ -1529,7 +1526,7 @@ void main() {
             const float keep = thinning ? clamp(max(clamp(sigma_ratio * sigma_ratio, GS_SUBPIXEL_MIN_KEEP, 1.0),
                     drawn_opacity / GS_SUBPIXEL_MAX_THINNED_OPACITY), 0.0, 1.0) : 1.0;
             if (keep < 1.0) {
-                if (float(subpixel_key >> 8u) * (1.0 / 16777216.0) >= keep) {
+                if (!kept_by_count && float(subpixel_key >> 8u) * (1.0 / 16777216.0) >= keep) {
                     GS_DEBUG_INCREMENT(radius_reject);
                     return;
                 }
@@ -1548,11 +1545,25 @@ void main() {
 #else
         const float fast_exp_guard = 1.0;
 #endif
-        if (min(shaded_peak + GS_RASTER_ALPHA_THRESHOLD * 0.5, 1.0) <= GS_RASTER_ALPHA_THRESHOLD / fast_exp_guard) {
+        if (!kept_by_count && min(shaded_peak + GS_RASTER_ALPHA_THRESHOLD * 0.5, 1.0) <= GS_RASTER_ALPHA_THRESHOLD / fast_exp_guard) {
             GS_DEBUG_INCREMENT(radius_reject);
             return;
         }
     }
+
+    // Item 8 (cut raw_total_records at COUNT/EMIT time). effective_sigma is derived from
+    // BASE opacity (pre-fade) for radius-consistency, so it OVER-bounds splats the raster
+    // fades down: the rendered peak alpha (base_opacity below, :~1147) folds in
+    // size/aspect/lens fades + the Mip-Splatting rescale. Tighten ellipse_sigma2 to the
+    // true rendered-peak contour so fewer (tile,splat) pairs enter the global sort (which
+    // is the #1 GPU cost). Finalized HERE in common code, strictly BEFORE the COUNT/EMIT
+    // #ifdef split, so both passes derive a bit-identical ellipse_sigma2 -> no emit-cursor
+    // mismatch (same invariant as the NaN-conic hoist above). Strict superset of the
+    // raster: raster_peak uses max(g.opacity, deformation.opacity) >= the rendered
+    // deformation.opacity, plus a +0.5/255 unorm8 requantization half-step, so no tile the
+    // raster shades >= threshold is ever dropped. All thresholds derive from
+    // GS_RASTER_ALPHA_THRESHOLD (no new magic number). Gated on opacity-aware culling so
+    // the max-conservative / fidelity-override path is an exact no-op.
     if (gs_is_opacity_aware_culling_enabled()) {
         float raster_peak_opacity = clamp(max(g.opacity, deformation.opacity) * region_emissive_opacity.w * instance.params.x *
                 params.opacity_multiplier * size_fade * aspect_fade * lens_fade * alpha_rescale_proj, 0.0, 1.0);
