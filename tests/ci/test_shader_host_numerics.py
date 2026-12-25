@@ -565,6 +565,61 @@ class HlodReceiverGrid(unittest.TestCase):
                         self.assertFalse(eligible(vec3(*values), ordinary))
 
 
+class CapturedLightShareNumerics(unittest.TestCase):
+    """#1860: how much captured colour the shadow of a light may remove, run from the production shader.
+
+    The image is measured in tests/runtime/test_splat_shadow_light_energy.gd.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.source = (INCLUDES_DIR / "gs_lighting_common.glsl").read_text(encoding="utf-8")
+        function = re.search(r"^const float GS_CAPTURED_LIGHT_REFERENCE_ENERGY = [^;]+;\n.*?^float gs_captured_light_share\(vec3 p_light_color\) \{\n.*?^\}\n", cls.source, re.M | re.S)
+        pi = re.search(r"^#define M_PI (\S+)$", (INCLUDES_DIR / "gs_lighting_bridge.glsl").read_text(encoding="utf-8"), re.M)
+        if function is None or pi is None:
+            raise AssertionError("production light share missing")
+        program = glsl.GlslProgram(function.group(0).replace("M_PI", pi.group(1)))
+        share, vec3 = program.fn("gs_captured_light_share"), program.namespace["vec3"]
+        # Godot hands the shaders colour * energy * PI without physical light units (light_storage.cpp).
+        cls.share = staticmethod(lambda energy, colour=(1.0, 1.0, 1.0): float(share(vec3(*(c * energy * math.pi for c in colour)))))
+
+    def test_share_is_the_energy_up_to_the_reference_sun(self):
+        for energy in (0.0, 1e-6, 0.001, 0.1, 0.25, 0.4999):
+            self.assertAlmostEqual(self.share(energy), energy / 0.5, places=6)
+        # The weakest sun of the shadow tests, Godot's default, the starter template, the brightest test lamps.
+        for energy in (0.5, 1.0, 2.0, 25.0, 1e6):
+            self.assertAlmostEqual(self.share(energy), 1.0, places=6)
+
+    def test_share_never_falls_with_energy(self):
+        shares = [self.share(i / 64.0) for i in range(-64, 257)]
+        self.assertEqual(shares, sorted(shares))
+        self.assertLess(max(b - a for a, b in zip(shares, shares[1:])), 2.01 / 64.0)
+
+    def test_colour_counts_by_its_strongest_channel_and_negative_light_removes_nothing(self):
+        self.assertEqual(self.share(1.0, (0.0, 0.0, 0.0)), 0.0)
+        self.assertAlmostEqual(self.share(0.5, (1.0, 0.6, 0.3)), 1.0, places=6)
+        self.assertAlmostEqual(self.share(0.5, (0.02, 0.02, 0.1)), 0.1, places=6)
+        self.assertEqual(self.share(-1.0), 0.0)
+
+    def test_every_occlusion_of_the_captured_colour_carries_the_share_of_its_own_light(self):
+        # Directional, and omni and spot with and without clusters.
+        sites = re.findall(r"sh_occlusion = max\(sh_occlusion,(.*?);", self.source, re.S)
+        lights = [re.findall(r"gs_captured_light_share\(([^)]*)\)", site) for site in sites]
+        self.assertEqual(lights, [["light.color * light.energy"], ["omni_lights.data[omni_index].color"],
+                ["spot_lights.data[spot_index].color"], ["omni_lights.data[i].color"], ["spot_lights.data[i].color"]])
+        # The two passes that remove colour take the occlusion only from there. The binning pass joins its own two parts.
+        for name, joins in (("tile_binning.glsl", ["directional_occ"]), ("tile_resolve.glsl", [])):
+            source = (SHADERS_DIR / name).read_text(encoding="utf-8")
+            assigned = re.findall(r"\bsh_occlusion = ([^;]+);", source)
+            self.assertEqual([value for value in assigned if value != "0.0"], ["max(sh_occlusion, %s)" % part for part in joins], name)
+        binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        # The per-pixel shadow of large splats has its own dark end, and samples the plain shadow.
+        self.assertRegex(binning, r"float dark_weight = shadow_strength \*\s+gs_captured_light_share\("
+                r"directional_lights\.data\[0\]\.color \* directional_lights\.data\[0\]\.energy\);")
+        self.assertIn("grid_dark = base + final_color * (1.0 - dark_weight)", binning)
+        self.assertIn("selected.level == 0u, 1.0 - shadow_occlusion, grid_samples)", binning)
+
+
 COMPUTE_DIR = ROOT / "modules" / "gaussian_splatting" / "compute"
 CAMERA_RELATIVE = INCLUDES_DIR / "gs_camera_relative.glsl"
 INSTANCE_LAYOUT = INCLUDES_DIR / "gs_instance_layout.glsl"

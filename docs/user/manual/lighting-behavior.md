@@ -8,12 +8,15 @@ This page describes what lighting usually looks like on splats and which control
 - Shadowed areas should read clearly, with strength controlled by project lighting settings.
 - Scene readability depends on both direct lighting and indirect/environment contribution.
 - Lighting changes should be visible after adjusting light intensity, direction, or shadow strength.
+- A scan already contains the light of its capture. A shadow takes that captured colour away as far as the light that casts it
+  is bright: all of it for a sun with energy 0.5 or more, half at energy 0.25, nothing for a light that is off. So a lamp can
+  be dimmed to 0 without leaving a dark spot. [How it is calculated](../../architecture/lighting-system.md#shadows-on-the-captured-colour).
 
 ## Common Confusion Points
 
 - "Everything looks flat": usually too little direct light or no meaningful light direction.
 - "Shadows are too harsh": shadow strength is likely too high for the scene style.
-- "Shadows seem missing": the light may not cast shadows, or receiver settings are too weak.
+- "Shadows seem missing": the light may not cast shadows, its energy may be low, or receiver settings are too weak.
 - "One level looks correct, another does not": each scene can have different environment and post-processing setup.
 
 ## Which Setting Knobs Are Safe to Tweak First

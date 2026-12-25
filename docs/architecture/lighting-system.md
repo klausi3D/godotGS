@@ -89,6 +89,48 @@ Shadow factors are computed per light type in [../../modules/gaussian_splatting/
 - omni: `gs_omni_shadow_factor`
 - spot: `gs_spot_shadow_factor`
 
+### Shadows on the captured colour
+
+A splat already carries the light of its capture in its colour. A shadow in the scene therefore has to do two things: hold
+back the light that Godot adds, and take away the part of the captured colour that stands for the same light. How large that
+part is, nobody knows: a scan does not say how much of its light came from the sun. The shader uses this model
+([#1860](https://github.com/klausi3D/godotGS/issues/1860)):
+
+```text
+light share   = clamp(strongest channel of (light colour * energy) / 0.5, 0, 1)
+removed       = shadow_strength * max over all lights of (shadow * attenuation * light share)
+captured part = captured colour * (1 - removed)
+```
+
+`light share` is `gs_captured_light_share()`, and `shadow` is 0 in the light and 1 in full shadow, times the light's shadow
+opacity. In words:
+
+- **Energy 0.5 is the reference** (`GS_CAPTURED_LIGHT_REFERENCE_ENERGY`). From there on, a full shadow of a sun removes all
+  captured colour. Below it, the shadow gets lighter in proportion: half at energy 0.25, a fifth at 0.1, nothing at 0. There
+  is no step. The number is a choice and not a measurement: 0.5 is the weakest sun that the project's own shadow tests are
+  set up with. The quick-start scene has Godot's default of 1 and the starter template 2, so all of them look as they did
+  before this rule.
+- **Energy means brightness on screen.** The value is the light's colour times its energy as Godot hands it to the shaders:
+  after the camera's exposure and the light's distance fade. With physical light units it is the exposed brightness of a white
+  surface that faces the light. Godot's default sun of 100,000 lux has 1.04 there with the default physical camera.
+- **Colour counts by its strongest channel,** so a warm sun is still a full sun. A black light removes nothing.
+- **Lamps** also lose their share with distance, and spot lights towards their rim. Above the reference their reach does not
+  grow.
+- **Several lights do not add up.** The light that would remove the most decides. A weaker light in the same place changes
+  nothing, and no combination removes more than the captured colour. Two lights of energy 0.25 in the same place remove
+  half, not everything.
+- **A negative light** was not in the capture. It darkens where it shines, and its shadow removes nothing.
+- `direct_light_scale` scales only the light that Godot adds, not the share. With `direct_light_scale` at 0 a sun
+  still puts shadows on a scan, without lighting it a second time.
+
+What a shadow removes of the captured colour is replaced by the environment's flat ambient colour, with the same weight
+([#1055](https://github.com/klausi3D/godotGS/issues/1055); sky ambient is open in
+[#1061](https://github.com/klausi3D/godotGS/issues/1061)). Large splats take the shadow of a single sun per pixel, between a
+lit and a dark colour; the dark one follows the same rule. The removal works on the display-encoded colour, as before.
+
+The numbers of this rule are tested on the shader source in `tests/ci/test_shader_host_numerics.py`, and the image in
+`tests/runtime/test_splat_shadow_light_energy.gd`.
+
 ### Directional Shadow Atlas Path
 
 Every splat shadow pass enters `GaussianSplatRenderer::render_shadow_depth_map`. A renderer that owns an HLOD

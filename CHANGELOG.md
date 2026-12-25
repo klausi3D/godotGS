@@ -287,6 +287,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A dim or switched-off light no longer leaves black shadows on splats**. A light with shadows took the captured colour of a
+  splat away completely in its shadow, whatever its energy, so a lamp dimmed to 0 left a black spot (#1860). The shadow now
+  removes only the share that the light's energy and colour give: all of it from energy 0.5 on, half at energy 0.25, nothing
+  at 0. Scenes whose shadow lights have energy 0.5 or more and a bright colour look as before; with weaker lights the shadows
+  on splats get lighter, and with physical light units the exposed brightness counts. The shadow of a negative light removes
+  no colour any more. [The rule](docs/architecture/lighting-system.md#shadows-on-the-captured-colour).
 - **`get_statistics()` no longer crashes the engine with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, a script that asked in every frame crashed the engine within seconds: the render
   thread was replacing the values while they were copied. `GaussianSplatNode3D.get_statistics()`,

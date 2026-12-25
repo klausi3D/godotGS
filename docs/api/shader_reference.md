@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `160` documented functions, `43` undocumented functions, `72` documented uniform fields, `94` undocumented uniform fields.
+Coverage summary: `161` documented functions, `43` undocumented functions, `72` documented uniform fields, `94` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -446,6 +446,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>gs_compute_receiver_bias(float representative_radius)</code></pre></td>
       <td>Computes the canonical receiver bias for shadow sampling. Per the contract documented in gs_render_params.glsl:77-80 and gaussian_gpu_layout.h:456-459: shadow_bias_config.x is the scale-by-radius multiplier, .y is the minimum bias, .z is the optional maximum clamp (>0.0 enables it). Pass representative_radius = max(g.scale.x, g.scale.y, g.scale.z) from the per-splat path. Pass 0.0 from paths without a radius source — the result collapses to the .y minimum, clamped by .z.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_captured_light_share(vec3 p_light_color)</code></pre></td>
+      <td>The largest share of a splat's captured colour that the shadow of this light may remove, 0 to 1 (#1860). p_light_color is the light's linear colour times its energy, as Godot hands it to the shaders: with exposure, distance fade and, without physical light units, a factor of PI. Divided by PI it is the brightness of a white surface that faces the light, before distance attenuation. The strongest channel counts, so a tinted sun is still a full sun. The captured light of a scan has an unknown share from each light, so this is a model and not a measurement: see "Shadows on the captured colour" in docs/architecture/lighting-system.md. A negative light brings no light and gets no share.</td>
     </tr>
   </tbody>
 </table>

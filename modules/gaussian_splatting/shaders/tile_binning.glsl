@@ -1739,9 +1739,10 @@ void main() {
             hvec3 energy_compensation = hvec3(1.0);
 
             uint light_mask = params.light_counts.w;
+            float shadow_occlusion = 0.0;
             gs_accumulate_directional_lights(view_pos_scene, normal_view, receiver_bias, shadow_sampling_enabled,
                     light_mask, h_normal_base, h_view, h_albedo, roughness, metallic, f0, alpha, uv,
-                    energy_compensation, diffuse_light, specular_light, sh_occlusion);
+                    energy_compensation, diffuse_light, specular_light, shadow_occlusion, sh_occlusion);
 #if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
             // Separate directional and local occlusion only for plausible receivers.
             // Their ordinary combined occlusion is still the maximum.
@@ -1794,14 +1795,14 @@ void main() {
 #endif
             if (sample_grid && sh_occlusion == 0.0 &&
                     gs_receiver_grid(g.scale, world_rotation, view_pos, normal_view, receiver_bias, grid_conic, ellipse_sigma2,
-                            selected.level == 0u, 1.0 - directional_occ, grid_samples)) {
+                            selected.level == 0u, 1.0 - shadow_occlusion, grid_samples)) {
                 // Exactly one directional source, no local SH occlusion. Form two
                 // radiance endpoints with identical local lights and emissive colour.
                 hvec3 full_diffuse = hvec3(0.0), full_specular = hvec3(0.0);
-                float unused = 0.0;
+                float unused = 0.0, unused_share = 0.0;
                 gs_accumulate_directional_lights(view_pos, normal_view, receiver_bias, false,
                         light_mask, h_normal_base, h_view, h_albedo, roughness, metallic, f0, alpha, uv,
-                        energy_compensation, full_diffuse, full_specular, unused);
+                        energy_compensation, full_diffuse, full_specular, unused, unused_share);
                 vec3 other = vec3((diffuse_light - directional_diffuse) * h_albedo +
                         (specular_light - directional_specular)) * params.lighting_config.x;
                 vec3 direct_open = vec3(full_diffuse * h_albedo + full_specular) * params.lighting_config.x;
@@ -1809,13 +1810,17 @@ void main() {
                         ? scene_data_block.data.ambient_light_color_energy.rgb * vec3(h_albedo) : vec3(0.0);
                 float indirect = clamp(params.lighting_config.y, 0.0, 1.0);
                 vec3 base = other + region_emissive_opacity.rgb;
-                grid_dark = base + final_color * (1.0 - shadow_strength) + ambient * ((1.0 - indirect) + indirect * shadow_strength);
+                // What a full shadow of this light removes: the same weight as below, at an occlusion of 1.
+                float dark_weight = shadow_strength *
+                        gs_captured_light_share(directional_lights.data[0].color * directional_lights.data[0].energy);
+                grid_dark = base + final_color * (1.0 - dark_weight) + ambient * ((1.0 - indirect) + indirect * dark_weight);
                 grid_lit = base + final_color + direct_open + ambient * (1.0 - indirect);
                 grid_ready = gs_shadow_grid_endpoints(grid_dark, grid_lit);
             }
             sh_occlusion = max(sh_occlusion, directional_occ);
 #endif
-            // Fraction of the baked SH radiance that engine shadows remove from this splat.
+            // Fraction of the baked SH radiance that engine shadows remove from this splat. sh_occlusion already
+            // carries the share of each light (gs_captured_light_share), so a dim light removes little (#1860).
             float shadow_weight = 0.0;
             if (shadow_strength > 0.0 && sh_occlusion > 0.0) {
                 shadow_weight = shadow_strength * clamp(sh_occlusion, 0.0, 1.0);
