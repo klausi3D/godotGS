@@ -1939,6 +1939,79 @@ void RenderForwardClustered::_process_sss(Ref<RenderSceneBuffersRD> p_render_buf
 	}
 }
 
+#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
+// GPU-001, Option B (pre-tonemap/pre-upscale composite contract): the splats are rendered and composited into the internal
+// scene color buffer, before every consumer of that buffer: FSR2, MetalFX, TAA and tonemap. A composite after _render_scene()
+// is absent from every scaled or temporal viewport.
+// Single view only: the composite's sampler2D/image2D bindings cannot address the multiview 2D-array color, so multiview
+// keeps the post-scene path (documented fallback). Reflection probes have no rb_data and never post-process.
+bool RenderForwardClustered::_can_composite_gaussian_splats_in_scene(const RenderDataRD *p_render_data) const {
+	const Ref<RenderSceneBuffersRD> &rb = p_render_data->render_buffers;
+	return rb.is_valid() && rb->has_custom_data(RB_SCOPE_FORWARD_CLUSTERED) && p_render_data->reflection_probe.is_null() && rb->get_view_count() == 1 && !p_render_data->gaussian_splat_renderers.is_empty();
+}
+
+void RenderForwardClustered::_composite_gaussian_splats_in_scene(RenderDataRD *p_render_data) {
+	RENDER_TIMESTAMP("Gaussian Splats (Pre-Upscale)");
+	RD::get_singleton()->draw_command_begin_label("Gaussian Splats Pre-Upscale");
+	p_render_data->gaussian_composite_pre_upscale = true;
+	render_gaussian_splats_forward(*p_render_data);
+	commit_gaussian_splats(*p_render_data);
+	RD::get_singleton()->draw_command_end_label();
+}
+
+// #1859: with transparent objects in view, the splats go into the scene before the transparent pass, so that a transparent
+// object in front blends over them. The splats also write their depth into the depth buffer of that pass, so that a
+// transparent object behind them stays hidden. Everything after the transparent pass (TAA, FSR2, depth of field) must see the
+// scene depth without splats, as in a frame without transparent objects; the caller restores it. Returns false when the
+// splats still have to be composited after the transparent pass.
+bool RenderForwardClustered::_composite_gaussian_splats_before_transparents(RenderDataRD *p_render_data) {
+	if (render_list[RENDER_LIST_ALPHA].elements.is_empty() || !_can_composite_gaussian_splats_in_scene(p_render_data)) {
+		return false;
+	}
+
+	Ref<RenderSceneBuffersRD> rb = p_render_data->render_buffers;
+	Ref<RenderBufferDataForwardClustered> rb_data = rb->get_custom_data(RB_SCOPE_FORWARD_CLUSTERED);
+	const Size2i size = rb->get_internal_size();
+	const RS::ViewportMSAA msaa = rb->get_msaa_3d();
+	const bool use_msaa = msaa != RS::VIEWPORT_MSAA_DISABLED;
+
+	if (use_msaa) {
+		// The splats composite onto resolved color and are tested against resolved depth.
+		RD::get_singleton()->texture_resolve_multisample(rb->get_color_msaa(0), rb->get_internal_texture(0));
+		resolve_effects->resolve_depth(rb->get_depth_msaa(0), rb->get_depth_texture(0), size, 1 << int(msaa));
+	} else {
+		const RID depth = rb->get_depth_texture();
+		const RD::TextureFormat format = RD::get_singleton()->texture_get_format(depth);
+		const uint32_t copy_bits = RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT;
+		if ((format.usage_bits & copy_bits) != copy_bits) {
+			WARN_PRINT_ONCE("The depth buffer of this viewport cannot be copied (an external one?). Gaussian splats are drawn over the transparent objects in front of them.");
+			return false;
+		}
+		rb->create_texture(RB_SCOPE_FORWARD_CLUSTERED, RB_TEX_SCENE_DEPTH_BACKUP, format.format, format.usage_bits);
+		RD::get_singleton()->texture_copy(depth, rb->get_texture(RB_SCOPE_FORWARD_CLUSTERED, RB_TEX_SCENE_DEPTH_BACKUP), Vector3(), Vector3(), Vector3(size.x, size.y, 1), 0, 0, 0, 0);
+	}
+
+	p_render_data->gaussian_splat_depth_framebuffer = rb_data->get_depth_fb();
+	_composite_gaussian_splats_in_scene(p_render_data);
+
+	if (use_msaa) {
+		// Every sample gets the resolved color. Resolved again, it is the same picture.
+		copy_effects->copy_to_fb_rect(rb->get_internal_texture(), rb_data->get_color_only_fb(), Rect2i(Point2i(), size));
+	}
+	return true;
+}
+
+// A transparent material with "depth_draw_always" writes the depth that later effects read.
+bool RenderForwardClustered::_transparents_write_depth() const {
+	for (const GeometryInstanceSurfaceDataCache *surf : render_list[RENDER_LIST_ALPHA].elements) {
+		if (surf->shader->depth_draw == SceneShaderForwardClustered::ShaderData::DEPTH_DRAW_ALWAYS) {
+			return true;
+		}
+	}
+	return false;
+}
+#endif
+
 void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Color &p_default_bg_color) {
 	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
 
@@ -2597,6 +2670,10 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		rb->ensure_upscaled();
 	}
 
+#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
+	const bool gaussian_splats_before_transparents = _composite_gaussian_splats_before_transparents(p_render_data);
+#endif
+
 	if (scene_state.used_screen_texture || global_surface_data.screen_texture_used) {
 		RENDER_TIMESTAMP("Copy Screen Texture");
 
@@ -2616,6 +2693,12 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		if (scene_state.used_depth_texture) {
 			// Copy depth texture to backbuffer so we can read from it
 			_render_buffers_copy_depth_texture(p_render_data);
+#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
+			if (gaussian_splats_before_transparents && use_msaa) {
+				// With MSAA the splat depth is in the multisampled buffer only.
+				resolve_effects->resolve_depth(rb->get_depth_msaa(0), rb->get_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_DEPTH), rb->get_internal_size(), texture_multisamples[msaa]);
+			}
+#endif
 		}
 	}
 
@@ -2666,11 +2749,22 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 
 	RD::get_singleton()->draw_command_begin_label("Resolve");
 
+#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
+	const bool restore_scene_depth = gaussian_splats_before_transparents && !_transparents_write_depth();
+	if (restore_scene_depth && !use_msaa) {
+		const Size2i size = rb->get_internal_size();
+		RD::get_singleton()->texture_copy(rb->get_texture(RB_SCOPE_FORWARD_CLUSTERED, RB_TEX_SCENE_DEPTH_BACKUP), rb->get_depth_texture(), Vector3(), Vector3(), Vector3(size.x, size.y, 1), 0, 0, 0, 0);
+	}
+#endif
+
 	if (rb_data.is_valid() && use_msaa) {
 		bool resolve_velocity_buffer = (using_taa || using_upscaling || ce_needs_motion_vectors) && rb->has_velocity_buffer(true);
 		for (uint32_t v = 0; v < rb->get_view_count(); v++) {
 			RD::get_singleton()->texture_resolve_multisample(rb->get_color_msaa(v), rb->get_internal_texture(v));
-			resolve_effects->resolve_depth(rb->get_depth_msaa(v), rb->get_depth_texture(v), rb->get_internal_size(), texture_multisamples[msaa]);
+#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
+			if (!restore_scene_depth) // The resolved depth is still the one from before the splats.
+#endif
+				resolve_effects->resolve_depth(rb->get_depth_msaa(v), rb->get_depth_texture(v), rb->get_internal_size(), texture_multisamples[msaa]);
 
 			if (resolve_velocity_buffer) {
 				RD::get_singleton()->texture_resolve_multisample(rb->get_velocity_buffer(true, v), rb->get_velocity_buffer(false, v));
@@ -2693,27 +2787,9 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	RD::get_singleton()->draw_command_end_label();
 
 #ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
-	// GPU-001 fix, Option B (pre-tonemap/pre-upscale composite contract): run the
-	// Gaussian-splat render+composite HERE, into the internal scene color buffer,
-	// before every downstream consumer of that buffer — FSR2 reads it at the
-	// upscale block below, MetalFX-temporal/TAA likewise, and tonemap consumes it
-	// last in _render_buffers_post_process_and_tonemap(). The legacy hook after
-	// _render_scene() returned wrote the internal texture AFTER those consumers,
-	// so splats were silently absent for every scaled/temporal viewport
-	// (audit GS-AUDIT-GPU-001, runtime-confirmed).
-	// Placed after the MSAA resolve (splats composite onto resolved color/depth)
-	// and after the SSIL framebuffer copy (splats never fed SSIL on the legacy
-	// path either). Single-view only: the compute composite's sampler2D/image2D
-	// bindings cannot address the multiview 2D-array internal color, so
-	// multiview keeps the legacy post-scene path (documented fallback).
-	// Reflection probes have no valid rb_data and never post-process.
-	if (rb_data.is_valid() && p_render_data->reflection_probe.is_null() && rb->get_view_count() == 1 && !p_render_data->gaussian_splat_renderers.is_empty()) {
-		RENDER_TIMESTAMP("Gaussian Splats (Pre-Upscale)");
-		RD::get_singleton()->draw_command_begin_label("Gaussian Splats Pre-Upscale");
-		p_render_data->gaussian_composite_pre_upscale = true;
-		render_gaussian_splats_forward(*p_render_data);
-		commit_gaussian_splats(*p_render_data);
-		RD::get_singleton()->draw_command_end_label();
+	// Without a transparent object in view, the splats are composited here: after the MSAA resolve and the SSIL copy.
+	if (!gaussian_splats_before_transparents && _can_composite_gaussian_splats_in_scene(p_render_data)) {
+		_composite_gaussian_splats_in_scene(p_render_data);
 	}
 #endif
 

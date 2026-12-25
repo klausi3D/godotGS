@@ -53,6 +53,7 @@
 #define RB_TEX_NORMAL_ROUGHNESS_MSAA SNAME("normal_roughness_msaa")
 #define RB_TEX_VOXEL_GI SNAME("voxel_gi")
 #define RB_TEX_VOXEL_GI_MSAA SNAME("voxel_gi_msaa")
+#define RB_TEX_SCENE_DEPTH_BACKUP SNAME("scene_depth_backup") // GodotGS: the depth without splats (#1859).
 
 namespace RendererSceneRenderImplementation {
 
@@ -774,6 +775,12 @@ protected:
 	/* Rendering */
 
 	virtual void _render_scene(RenderDataRD *p_render_data, const Color &p_default_bg_color) override;
+#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
+	bool _can_composite_gaussian_splats_in_scene(const RenderDataRD *p_render_data) const;
+	void _composite_gaussian_splats_in_scene(RenderDataRD *p_render_data);
+	bool _composite_gaussian_splats_before_transparents(RenderDataRD *p_render_data);
+	bool _transparents_write_depth() const;
+#endif
 	virtual void _render_buffers_debug_draw(const RenderDataRD *p_render_data) override;
 
 	virtual void _render_material(const Transform3D &p_cam_transform, const Projection &p_cam_projection, bool p_cam_orthogonal, const PagedArray<RenderGeometryInstance *> &p_instances, RID p_framebuffer, const Rect2i &p_region, float p_exposure_normalization) override;

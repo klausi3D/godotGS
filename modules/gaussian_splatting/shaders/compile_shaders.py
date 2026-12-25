@@ -668,6 +668,13 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
         variants=(Variant("default", (), ("#1267",)),),
     ),
     ShaderMatrixEntry(
+        key="gs_splat_scene_depth",
+        source=SHADERS_DIR / "gs_splat_scene_depth.glsl",
+        stages=("vertex", "fragment"),
+        issue_ids=("#1859",),
+        variants=(Variant("default", (), ("#1859",)),),
+    ),
+    ShaderMatrixEntry(
         key="gs_shadow_caster",
         source=SHADERS_DIR / "gs_shadow_caster.glsl",
         stages=("vertex", "fragment"),

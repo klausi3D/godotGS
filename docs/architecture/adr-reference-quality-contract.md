@@ -235,6 +235,27 @@ The CLN-D04 contract requires the ordering contract, so that criterion is unmet
 contract as its own ADR and tests it. Until the owner decides it, the current single-layer
 behaviour is the documented state, not a contract.
 
+**PROPOSED, not decided (#1859).** The code implements this proposal in Forward+; the owner
+accepts, changes or rejects it.
+
+> A transparent Godot object is ordered against the splats as a whole, per pixel. In front of
+> the splats it blends over them. Behind them it is hidden where the splats cover at least half
+> of the pixel, and drawn over them where they cover less. "In front" compares with the
+> coverage-weighted mean depth of the splats in that pixel. Without a transparent object in
+> view, the picture is the one from before this rule.
+
+Options compared:
+
+| Option | In front of splats | Behind splats | Cost |
+| --- | --- | --- | --- |
+| Splats after the transparent pass (before #1859) | Wrong: painted over | Right for solid splats | None |
+| Splats before it, without depth | Right | Wrong: a window behind a bush shows in front of it | None |
+| **Splats before it, with one depth per pixel (proposed)** | Right | Right for solid splats; a hard step at half coverage | One depth pass and two depth copies, only with a transparent object in view |
+| Transparent pass split in two, behind and in front | Right | Right, soft edges too | Every transparent object is drawn twice; screen texture readers and MSAA need two resolves |
+
+The last row is the only one that is right for soft splat edges. It is the way to go if the
+step at half coverage turns out to be visible in games.
+
 ## Out of scope
 
 - Any code, shader, setting or workflow change; each task in [Consequences](#consequences) cites this record.
@@ -248,6 +269,7 @@ behaviour is the documented state, not a contract.
    ([Tolerance, reference versions and scenes](#tolerance-reference-versions-and-scenes)). A CLN-D04 requirement; blocks CLN-EV03 and the tasks after it.
 2. The transparency ordering contract with Godot transparents
    ([Transparency ordering with Godot transparents](#transparency-ordering-with-godot-transparents), CLN-LT10). A CLN-D04 requirement.
+   That section has a proposed text (#1859): accept it, and with it the limit of half coverage?
 3. The capacity limits the chain keeps at default settings: the 65536 raster cap, the
    over-budget drop and the viewport-cover radius clamp
    ([Capacity limits the chain keeps](#capacity-limits-the-chain-keeps)). Is parity measured within them, or must they

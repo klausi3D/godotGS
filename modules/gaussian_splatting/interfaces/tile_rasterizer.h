@@ -32,6 +32,7 @@ public:
 
     RID get_output_texture() const override;
     RID get_depth_texture() const override;
+    RID get_normal_depth_texture() const override;
     RenderingDevice *get_output_texture_owner() const override;
     RenderingDevice *get_depth_texture_owner() const override;
     bool has_depth_output() const override;

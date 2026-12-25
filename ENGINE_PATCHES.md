@@ -85,13 +85,28 @@ reports whether any renderer wrote splat depth, and the omni-cube finalize re-co
 shared cubemap into a light's atlas rect only when a splat was written for that light.
 
 Additionally (GPU-001 Option B fix, refs #921): the "Gaussian Splats
-Pre-Upscale" block inside `_render_scene` runs the splat render+composite into
+Pre-Upscale" block called from `_render_scene` runs the splat render+composite into
 the internal scene color buffer at the pre-upscale seam — after MSAA resolve
 and the SSIL framebuffer copy, before FSR2/MetalFX-temporal/TAA consume that
 buffer and before tonemap. Single-view, non-probe only; sets
 `RenderDataRD::gaussian_composite_pre_upscale`. Contract documented in
 `docs/architecture/render-pipeline.md` ("Composite Binding Contract"); ordering
 guarded by `tests/ci/check_gs_pre_upscale_hook.py`.
+
+Transparent objects over splats (#1859, about +100 lines, all inside
+`#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED`): the block is now in the helper
+`_composite_gaussian_splats_in_scene()`. When the alpha render list is not empty,
+`_composite_gaussian_splats_before_transparents()` calls it before the screen texture
+copy and the transparent pass, and the module writes the splat depth into the depth
+buffer of that pass. The depth without splats is kept in the custom texture
+`RB_TEX_SCENE_DEPTH_BACKUP` (with MSAA: in the resolved depth) and restored after the
+pass. The fix has to be here: the order of these passes is fixed inside
+`_render_scene()`, and a `CompositorEffect` can run before the transparent pass but
+cannot hand the splats to the module's composite. With no transparent object in view,
+or without splats, the engine's passes are unchanged.
+
+### `servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h` (+7)
+#1859: the name of the depth backup texture and the declarations of the four helpers.
 
 **Mobile parity delta (named, not yet implemented):** the equivalent pre-tonemap
 hook in `servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp`
@@ -118,6 +133,15 @@ Also carries `bool gaussian_composite_pre_upscale` (GPU-001 Option B, refs
 #921): set by the forward-clustered pre-upscale hook, consumed by the legacy
 hook gate and by the module's `OutputCompositor` phase/target/encoding
 selection.
+
+#1859: `RID gaussian_splat_depth_framebuffer`, the depth framebuffer of the transparent
+pass that follows the composite. Invalid when no such pass follows.
+
+### `servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp` (+2 / -1)
+#1859: the depth buffer without MSAA gets the usage bits `CAN_COPY_FROM` and
+`CAN_COPY_TO`, so that the depth without splats can be backed up and restored. A copy
+is the only way that keeps the stencil buffer, which later passes may read. The bits
+apply to every viewport of the engine, with or without splats.
 
 ### `servers/rendering/renderer_rd/storage_rd/utilities.cpp` (+25 / −~5)
 Added `INSTANCE_GAUSSIAN_SPLAT` case to `get_base_type()` and `free()` methods

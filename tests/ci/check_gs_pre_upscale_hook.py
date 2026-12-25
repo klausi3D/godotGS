@@ -20,6 +20,11 @@ This checker asserts the source-level invariants that keep the fix alive:
      analysis a static text guard cannot do faithfully, so a NEW consumer added
      upstream must be added here in the same change (Codex #924 review thread,
      MetalFX finding).
+     Since #1859 the render+commit pair is in a helper that `_render_scene` calls
+     at one of two places, so the order is checked at the calls: with transparent
+     objects in view before the screen texture copy and the transparent pass (a
+     transparent object in front of splats must blend over them), otherwise after
+     that pass. Both must precede every consumer.
   B. renderer_scene_render_rd.cpp keeps the legacy post-scene hook gated on
      `!render_data.gaussian_composite_pre_upscale` (mobile/multiview/probe
      fallback stays, but never double-composites).
@@ -103,6 +108,26 @@ def check_forward_clustered(failures: list[str]) -> None:
     if min(pos_flag, pos_render, pos_commit, pos_fsr2, pos_mfx, pos_taa, pos_tonemap) < 0:
         return
     rel = _rel(FORWARD_CLUSTERED)
+    # The pair above is in a helper in front of _render_scene, so only the calls inside _render_scene say when it runs.
+    pos_scene = _find(text, "void RenderForwardClustered::_render_scene(", "A: _render_scene", FORWARD_CLUSTERED, failures)
+    if pos_scene < 0:
+        return
+    scene_order = []
+    for anchor, label in (
+        ("_composite_gaussian_splats_before_transparents(p_render_data);", "A: composite before the transparent pass (#1859)"),
+        ('RENDER_TIMESTAMP("Copy Screen Texture");', "A: screen texture copy"),
+        ('RENDER_TIMESTAMP("Render 3D Transparent Pass");', "A: transparent pass"),
+        ("_composite_gaussian_splats_in_scene(p_render_data);", "A: composite without transparent objects"),
+    ):
+        pos = text.find(anchor, pos_scene)
+        if pos < 0:
+            failures.append(f"{rel}: missing anchor in _render_scene [{label}]: {anchor!r}")
+            return
+        scene_order.append((label, pos))
+    for (first, first_pos), (second, second_pos) in zip(scene_order, scene_order[1:]):
+        if not first_pos < second_pos:
+            failures.append(f"{rel}: [{first}] (@{first_pos}) must come before [{second}] (@{second_pos}) in _render_scene (#1859)")
+    pos_last_composite = scene_order[-1][1]
     if not (pos_flag < pos_render < pos_commit):
         failures.append(
             f"{rel}: pre-upscale hook must set gaussian_composite_pre_upscale BEFORE "
@@ -110,9 +135,9 @@ def check_forward_clustered(failures: list[str]) -> None:
             f"(flag@{pos_flag}, render@{pos_render}, commit@{pos_commit})"
         )
     for consumer_label, consumer_pos in (("fsr2_effect->upscale", pos_fsr2), ("mfx_temporal_effect->process", pos_mfx), ("taa->process", pos_taa), ("tonemap", pos_tonemap)):
-        if not pos_commit < consumer_pos:
+        if not max(pos_commit, pos_last_composite) < consumer_pos:
             failures.append(
-                f"{rel}: Gaussian pre-upscale composite (@{pos_commit}) must precede "
+                f"{rel}: Gaussian pre-upscale composite (@{max(pos_commit, pos_last_composite)}) must precede "
                 f"internal-buffer consumer {consumer_label} (@{consumer_pos}) — "
                 "compositing after a consumer writes an already-consumed buffer (GPU-001)"
             )
@@ -317,6 +342,9 @@ def self_test() -> int:
 
     render_call = "render_gaussian_splats_forward(*p_render_data);"
     commit_call = "commit_gaussian_splats(*p_render_data);"
+    scene_call = "_composite_gaussian_splats_in_scene(p_render_data);"
+    early_call = "_composite_gaussian_splats_before_transparents(p_render_data);"
+    resolve_label = 'draw_command_begin_label("Resolve");'
     mutations = (
         # A1: pre-upscale hook flag removed entirely.
         ("A: hook flag removed", "FORWARD_CLUSTERED",
@@ -334,6 +362,19 @@ def self_test() -> int:
         # same ordering loop as the proven FSR2/TAA/tonemap terms.
         ("A3: MetalFX consumer anchor removed", "FORWARD_CLUSTERED",
                 lambda t: t.replace("mfx_temporal_effect->process(", "mfx_temporal_effect_renamed(", 1),
+                check_forward_clustered),
+        # A4: the late call moved behind the consumers.
+        ("A4: late composite call after consumers", "FORWARD_CLUSTERED",
+                lambda t: t.replace("\t\t" + scene_call, "", 1) + "\n\t\t" + scene_call + "\n",
+                check_forward_clustered),
+        # A5: #1859 restored: splats composited after the transparent pass only.
+        ("A5: early composite call removed", "FORWARD_CLUSTERED",
+                lambda t: t.replace("= " + early_call, "= false;", 1),
+                check_forward_clustered),
+        # A6: the early call moved behind the transparent pass.
+        ("A6: early composite call after the transparent pass", "FORWARD_CLUSTERED",
+                lambda t: t.replace("= " + early_call, "= false;", 1)
+                        .replace(resolve_label, resolve_label + "\n\t" + early_call, 1),
                 check_forward_clustered),
         # B: legacy post-scene hook loses its phase gate (double composite).
         ("B: legacy gate dropped", "SCENE_RENDER_RD",

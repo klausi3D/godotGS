@@ -272,6 +272,9 @@ public:
     // Output access
     virtual RID get_output_texture() const = 0;
     virtual RID get_depth_texture() const = 0;
+    // Same size as the output. Its alpha is the coverage-weighted mean of the normalized linear depth of a pixel, where
+    // get_depth_texture() has the depth of the nearest splat.
+    virtual RID get_normal_depth_texture() const = 0;
     virtual RenderingDevice *get_output_texture_owner() const = 0;
     virtual RenderingDevice *get_depth_texture_owner() const = 0;
     virtual bool has_depth_output() const = 0;

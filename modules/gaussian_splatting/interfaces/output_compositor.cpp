@@ -895,6 +895,7 @@ void OutputCompositor::clear_viewport_blit_resources() {
     viewport_blit_variants.clear();
     viewport_blit_samplers.clear();
     viewport_blit_scratch.clear();
+    splat_scene_depth_pass.clear();
 }
 
 RID OutputCompositor::get_cached_framebuffer(RenderingDevice *p_device, const RID &p_texture) {
@@ -1728,6 +1729,7 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
     }
     (void)p_defer_commit;
 
+    splat_scene_depth_pending = false;
     final_render_texture = p_final_output;
     output_cache.has_valid_render = p_final_output.is_valid();
     output_cache.last_output_copy_attempted = false;
@@ -1919,6 +1921,11 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
                 const bool live_copy = pre_upscale_phase && depth_test_enabled && copy_result.success &&
                         copy_result.depth_test_honored && copy_result.source_decode_honored &&
                         output_cache.last_viewport_copy_success && copy_result.dest_size == viewport_size;
+                if (pre_upscale_phase && copy_result.success && copy_result.dest_size == viewport_size) {
+                    splat_scene_depth_push = { params.z_near, params.z_far, params.depth_linearize_mul, params.depth_linearize_add,
+                        params.depth_is_orthogonal ? 1 : 0, GsSplatSceneDepthPass::MIN_COVERAGE, 0.0f, 0.0f };
+                    splat_scene_depth_pending = true;
+                }
                 if (scaled && live_copy) {
                     resize.composite = true;
                     ++resize.scaled_frames;
@@ -1988,4 +1995,15 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
     }
 
     output_cache.render_buffers_commit_pending = false;
+}
+
+void OutputCompositor::write_splat_scene_depth(const RID &p_normal_depth_texture, const RID &p_depth_framebuffer) {
+    const bool pending = splat_scene_depth_pending;
+    splat_scene_depth_pending = false; // One composite, one write: a frame without splats must not write the depth of an old one.
+    if (!pending || !p_depth_framebuffer.is_valid()) {
+        return;
+    }
+    if (!splat_scene_depth_pass.draw(final_render_texture, p_normal_depth_texture, p_depth_framebuffer, splat_scene_depth_push)) {
+        WARN_PRINT_ONCE("[OutputCompositor] The depth of the splats could not be written; transparent objects behind them are drawn over them.");
+    }
 }

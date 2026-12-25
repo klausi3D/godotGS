@@ -4,6 +4,7 @@
 #include "output_compositor_interfaces.h"
 #include "render_device_manager.h"
 #include "../renderer/hlod_route_clock.h"
+#include "../renderer/splat_scene_depth_pass.h"
 #include "core/object/ref_counted.h"
 #include "core/math/projection.h"
 #include "core/math/transform_3d.h"
@@ -190,6 +191,10 @@ public:
             const RID &p_final_output, RID &r_render_target, const Size2i &p_viewport_size, bool p_defer_commit,
             const RID &p_cached_depth);
 
+    // #1859: writes the depth of the splats that the last integrate_final_output() put into the scene into
+    // p_depth_framebuffer (see GsSplatSceneDepthPass). Without a framebuffer it only forgets that composite.
+    void write_splat_scene_depth(const RID &p_normal_depth_texture, const RID &p_depth_framebuffer);
+
     // Statistics
     uint32_t get_cached_framebuffer_count() const { return output_cache.cached_framebuffers.size(); }
     uint32_t get_blit_variant_count() const { return viewport_blit_variants.size(); }
@@ -325,6 +330,11 @@ private:
     ViewportBlitShaderRD *viewport_blit_shader_source = nullptr;
     bool viewport_blit_shader_source_initialized = false;
     LastCompositeStats last_composite_stats;
+
+    // The composite that write_splat_scene_depth() writes the depth of.
+    GsSplatSceneDepthPass splat_scene_depth_pass;
+    GsSplatSceneDepthPush splat_scene_depth_push = {};
+    bool splat_scene_depth_pending = false;
 
     // Final render state
     RID final_render_texture;

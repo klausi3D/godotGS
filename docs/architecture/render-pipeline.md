@@ -116,6 +116,39 @@ GS-AUDIT-GPU-001 (the legacy post-scene hook wrote the internal texture after
 those consumers, so splats were absent on every scaled/temporal viewport at the
 shipped default `composite/depth_test=true`).
 
+**Transparent objects (#1859).** The block above runs after Godot's transparent pass, so on
+its own it paints splats over every transparent object in front of them. When the view has at
+least one transparent object, the same render+composite therefore runs earlier: after opaque
+objects, sky, subsurface scattering and screen-space reflections, and before the screen and
+depth texture copies and the transparent pass
+(`RenderForwardClustered::_composite_gaussian_splats_before_transparents`). Without a
+transparent object in view nothing changes: same place, same picture, no extra work.
+
+The transparent pass tests against depth, so the splats also write theirs
+(`GsSplatSceneDepthPass`, called from `commit_to_render_buffers()` after the composite):
+
+- Only pixels that the splats cover by at least 0.5 are written. The depth is the
+  coverage-weighted mean depth of the pixel (the alpha of the raster's normal texture), not the
+  depth of the nearest splat: a faint splat floating in front would otherwise hide a window
+  behind it.
+- One depth per pixel is a decision, not a blend. Where splats cover less than half of a pixel,
+  a transparent object behind them is drawn over them. From half coverage on, it is hidden
+  completely, also in the part of the pixel that shows through. A transparent object inside a
+  splat volume is cut at the mean depth.
+- `hint_screen_texture` and `hint_depth_texture` of transparent materials see the splats. The
+  normal-roughness texture does not.
+- After the transparent pass, the depth buffer gets the scene depth without splats back, so TAA,
+  FSR2 and depth of field see what they see without a transparent object. The exception is a view
+  with a `depth_draw_always` material: its depth has to reach those effects, and the splat depth
+  stays in the buffer with it.
+- With MSAA, color and depth are resolved once more before the composite. The composite then goes
+  into every sample, so a transparent object is blended over resolved edges.
+- Compositor effects of the pre-transparent stage run after the composite and see the splats.
+  SSIL reads the last frame, which then contains splats.
+
+Multiview, reflection probes and Forward Mobile composite after the scene (below) and still
+paint splats over transparent objects.
+
 **Target.** In the pre-upscale phase the composite destination is pinned to the
 internal scene color buffer; the historical present-target redirect and the
 present-framebuffer graphics blend are disabled for this phase
@@ -173,7 +206,9 @@ rather than by the six-config visual matrix.
   `skip_cause_stage = "view_count"`), no splats, meshes unaffected. Per-eye
   rendering is #1160 step 2.
 - **Forward mobile** has no pre-upscale hook yet; it keeps the legacy
-  post-scene path (mobile-parity delta tracked as follow-up work on #921).
+  post-scene path (mobile-parity delta tracked as follow-up work on #921). It draws opaque
+  objects, sky and transparent objects in one render pass, so the order of #1859 would need
+  that pass to be split.
 - **Reflection probes** never run post-process and keep the legacy path.
 - The legacy hook in `RendererSceneRenderRD::render_scene` is gated on
   `render_data.gaussian_composite_pre_upscale` so the two phases can never
@@ -261,7 +296,7 @@ Splats supply **colour only**.
 
 - **Residual risk (named, not covered by the six-config oracle).** Splats publish
   no motion vectors and no depth write-back (`viewport_blit.glsl` writes colour and
-  coverage-alpha only). Measured on a real scan with a moving camera (#1025):
+  coverage-alpha only; the depth of #1859 is taken out again before these stages). Measured on a real scan with a moving camera (#1025):
   **under FSR2 this costs nothing** — 0.000 frames of staleness at scale 1.0 on
   both a 15°/s and a 56°/s pan, because FSR2 detects the `(-1,-1)` velocity
   sentinel and derives a camera motion vector from depth, and because the reactive
