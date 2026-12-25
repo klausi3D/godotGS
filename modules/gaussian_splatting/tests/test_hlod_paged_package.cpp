@@ -1115,7 +1115,7 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the world impor
 	}
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
-	CHECK(importer->get_format_version() == 8);
+	CHECK(importer->get_format_version() == 9);
 	const String save_base = temp_path("import_out").get_basename();
 	const String imported_path = save_base + ".gsplatworld";
 	HashMap<StringName, Variant> options;
@@ -1221,7 +1221,7 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the default imp
 		}
 	}
 	CHECK(offered);
-	CHECK(importer->get_format_version() == 8); // The new default needs the bump: existing imports run again.
+	CHECK(importer->get_format_version() == 9); // The new default needs the bump: existing imports run again.
 	ResourceFormatLoaderGaussianSplatWorld loader;
 
 	Error err = ERR_BUG;

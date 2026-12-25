@@ -394,6 +394,7 @@ class GaussianData : public Resource {
 
 private:
     friend class GaussianSplatWorld;
+    AABB _get_aabb_locked() const; // The caller holds data_rwlock.
     LocalVector<Gaussian> gaussians;
     std::atomic<uint64_t> content_revision{0};
     uint32_t sh_degree = 0;
@@ -518,6 +519,8 @@ private:
 
 protected:
     static void _bind_methods();
+    // With the splats, which are no property. An animation and a saver belong to the original.
+    Ref<Resource> _duplicate(const DuplicateParams &p_params) const override;
 
 public:
     GaussianData();

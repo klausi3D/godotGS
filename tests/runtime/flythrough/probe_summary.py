@@ -385,6 +385,41 @@ def linear_fit(xs: Sequence[float], ys: Sequence[float]) -> Optional[Dict[str, f
 # --------------------------------------------------------------------------
 
 
+def first_visible(trace: Trace, start_usec: object) -> Dict[str, object]:
+    """Time from the driver's start, right before it loads the world, to the first frame in which the HLOD route drew nodes of it."""
+    if type(start_usec) is not int:
+        return missing("the driver recorded no start", "ms")
+    if any(c not in trace.index for c in ("hlod_active", "hlod_stream_drawn_nodes")):
+        return missing("the trace has no drawn-node column", "ms")
+    for row in trace.rows:
+        if trace.get(row, "hlod_active") == 1 and trace.get(row, "hlod_stream_drawn_nodes") > 0:
+            return metric((trace.get(row, "t_usec") - start_usec) / 1000.0, unit="ms")
+    return missing("no frame drew the world", "ms")
+
+
+#: The chunk route's NEEDED_SET_STALL_THRESHOLD_SECONDS: a wait shorter than this is no stall.
+NO_PROGRESS_S = 0.5
+
+
+def no_progress(trace: Trace, measured: Sequence[int]) -> Dict[str, object]:
+    """Frames in which the HLOD route wanted nodes and got none for over half a second.
+
+    `hlod_stream_stall_frames` counts up while there is demand, nothing is in flight and nothing can be placed."""
+    if "hlod_stream_stall_frames" not in trace.index or not measured:
+        return missing("no hlod_stream_stall_frames column or no measured row", "frames")
+    since: Optional[float] = None
+    frames = 0
+    for i in measured:
+        row = trace.rows[i]
+        stalled = trace.get(row, "hlod_stream_stall_frames")
+        if stalled < 0:
+            return missing(f"row {i} has no stall signal", "frames")
+        now = trace.get(row, "t_usec") / 1e6
+        since = None if stalled == 0 else now if since is None else since
+        frames += 1 if since is not None and now - since >= NO_PROGRESS_S else 0
+    return metric(frames, unit="frames")
+
+
 def frame_intervals(trace: Trace, rows: Sequence[int]) -> List[float]:
     """Wall-clock interval (ms) ending at each selected row; the first row of the trace has none."""
     t = trace.col("t_usec")

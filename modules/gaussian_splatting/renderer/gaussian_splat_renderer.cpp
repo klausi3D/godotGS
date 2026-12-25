@@ -4012,7 +4012,9 @@ bool GaussianSplatRenderer::sync_region_overrides() {
         const LocalVector<RegionOverrideGPU> &segment = source.entries;
         if (uint64_t(entries.size()) + segment.size() > UINT32_MAX / sizeof(RegionOverrideGPU)) { return false; }
         segments[source.placement] = uint64_t(entries.size()) | (uint64_t(segment.size()) << 32);
-        digests[source.placement] = gs_shadow_refresh::hash_bytes(gs_shadow_refresh::HASH_SEED, segment.ptr(), uint64_t(segment.size()) * sizeof(RegionOverrideGPU));
+        uint64_t digest = gs_shadow_refresh::HASH_SEED;
+        for (const auto &entry : segment) { digest = gs_shadow_refresh::hash_value(digest, GaussianSplatRegionOverride::shadow_word(entry)); }
+        digests[source.placement] = digest;
         for (const auto &entry : segment) { entries.push_back(entry); }
     }
     if (entries.is_empty()) { entries.push_back(GSRegionOverrideBuffer::neutral()); }

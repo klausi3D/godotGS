@@ -187,40 +187,40 @@
 				Returns the estimated CPU memory usage of the stored Gaussian data in bytes.
 			</description>
 		</method>
-		<method name="set_animation_state_machine">
+		<method name="set_animation_state_machine" deprecated="Belongs to [GaussianAnimationStateMachine], which no renderer reads. Animate with [AnimationPlayer].">
 			<return type="void" />
 			<param index="0" name="animation" type="GaussianAnimationStateMachine" />
 			<description>
 				Assigns an animation state machine resource that drives per-splat animation of position, color, opacity, scale, and rotation over time. [b]Opt-in:[/b] [GaussianAnimationStateMachine] is a scripted resource and is never auto-instantiated by the engine runtime. Construct one explicitly (typically from GDScript) and assign it here to activate animation. See the [code]docs/features/animation.md[/code] guide for a worked example.
 			</description>
 		</method>
-		<method name="get_animation_state_machine">
+		<method name="get_animation_state_machine" deprecated="Belongs to [GaussianAnimationStateMachine], which no renderer reads. Animate with [AnimationPlayer].">
 			<return type="GaussianAnimationStateMachine" />
 			<description>
 				Returns the animation state machine resource, or [code]null[/code] if none is assigned. The default is [code]null[/code]; the engine never creates one implicitly.
 			</description>
 		</method>
-		<method name="has_animation">
+		<method name="has_animation" deprecated="Belongs to [GaussianAnimationStateMachine], which no renderer reads. Animate with [AnimationPlayer].">
 			<return type="bool" />
 			<description>
 				Returns [code]true[/code] if an animation state machine resource has been explicitly assigned (via [method set_animation_state_machine]) and is valid.
 			</description>
 		</method>
-		<method name="update_animation">
+		<method name="update_animation" deprecated="Belongs to [GaussianAnimationStateMachine], which no renderer reads. Animate with [AnimationPlayer].">
 			<return type="void" />
 			<param index="0" name="delta" type="float" />
 			<description>
 				Advances the animation by [param delta] seconds and updates the internal animation cache. Call this each frame for smooth playback.
 			</description>
 		</method>
-		<method name="set_animation_enabled">
+		<method name="set_animation_enabled" deprecated="Belongs to [GaussianAnimationStateMachine], which no renderer reads. Animate with [AnimationPlayer].">
 			<return type="void" />
 			<param index="0" name="enabled" type="bool" />
 			<description>
 				Enables or disables animation playback. When disabled, animated property queries return the base (non-animated) values.
 			</description>
 		</method>
-		<method name="is_animation_enabled">
+		<method name="is_animation_enabled" deprecated="Belongs to [GaussianAnimationStateMachine], which no renderer reads. Animate with [AnimationPlayer].">
 			<return type="bool" />
 			<description>
 				Returns [code]true[/code] if animation playback is enabled.
@@ -239,7 +239,7 @@
 				Returns the assigned incremental saver resource, or [code]null[/code] if none is set.
 			</description>
 		</method>
-		<method name="get_animated_position">
+		<method name="get_animated_position" deprecated="Belongs to [GaussianAnimationStateMachine], which no renderer reads. Animate with [AnimationPlayer].">
 			<return type="Vector3" />
 			<param index="0" name="index" type="int" />
 			<param index="1" name="time" type="float" default="-1.0" />
@@ -247,7 +247,7 @@
 				Returns the animated position of the splat at [param index]. If [param time] is negative, uses the last cached animation time.
 			</description>
 		</method>
-		<method name="get_animated_color">
+		<method name="get_animated_color" deprecated="Belongs to [GaussianAnimationStateMachine], which no renderer reads. Animate with [AnimationPlayer].">
 			<return type="Color" />
 			<param index="0" name="index" type="int" />
 			<param index="1" name="time" type="float" default="-1.0" />
@@ -255,7 +255,7 @@
 				Returns the animated color of the splat at [param index]. If [param time] is negative, uses the last cached animation time.
 			</description>
 		</method>
-		<method name="get_animated_opacity">
+		<method name="get_animated_opacity" deprecated="Belongs to [GaussianAnimationStateMachine], which no renderer reads. Animate with [AnimationPlayer].">
 			<return type="float" />
 			<param index="0" name="index" type="int" />
 			<param index="1" name="time" type="float" default="-1.0" />
@@ -263,7 +263,7 @@
 				Returns the animated opacity of the splat at [param index]. If [param time] is negative, uses the last cached animation time.
 			</description>
 		</method>
-		<method name="get_animated_scale">
+		<method name="get_animated_scale" deprecated="Belongs to [GaussianAnimationStateMachine], which no renderer reads. Animate with [AnimationPlayer].">
 			<return type="Vector3" />
 			<param index="0" name="index" type="int" />
 			<param index="1" name="time" type="float" default="-1.0" />
@@ -271,7 +271,7 @@
 				Returns the animated scale of the splat at [param index]. If [param time] is negative, uses the last cached animation time.
 			</description>
 		</method>
-		<method name="get_animated_rotation">
+		<method name="get_animated_rotation" deprecated="Belongs to [GaussianAnimationStateMachine], which no renderer reads. Animate with [AnimationPlayer].">
 			<return type="Quaternion" />
 			<param index="0" name="index" type="int" />
 			<param index="1" name="time" type="float" default="-1.0" />

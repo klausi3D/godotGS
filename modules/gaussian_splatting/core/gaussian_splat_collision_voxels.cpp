@@ -71,12 +71,15 @@ bool Footprint::in_range() const {
 	return true;
 }
 
-double Footprint::count_visits() const {
-	double visits = 1.0 + MIN(2.0 * column_reach, high[column] - low[column]);
+double Footprint::count_visits(const VoxelBox *p_clip) const {
+	double visits = 1.0;
 	for (int i = 0; i < 3; i++) {
-		if (i != column) {
-			visits *= 1.0 + high[i] - low[i];
+		const double from = p_clip ? MAX(low[i], double(p_clip->begin[i])) : low[i];
+		const double to = p_clip ? MIN(high[i], double(p_clip->end[i])) : high[i];
+		if (to < from) {
+			return 0.0;
 		}
+		visits *= 1.0 + (i == column ? MIN(2.0 * column_reach, to - from) : to - from);
 	}
 	return visits;
 }

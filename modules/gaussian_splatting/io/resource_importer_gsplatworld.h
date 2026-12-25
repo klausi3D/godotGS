@@ -21,7 +21,8 @@ public:
 	// OUTPUT_FORMAT_AUTOMATIC, the default since format version 8, writes the package. A source that cannot become one is written
 	// as OUTPUT_FORMAT_STREAMABLE, as version 7 did, with a warning: a failed import leaves a world that does not load, and
 	// opening an old project must not cost a world. The same happens when the build runs out of memory or time or cannot read the
-	// source to its end, and for a GSQ source that the package would have to round a second time. A full disk or a busy file is an error in every format.
+	// source to its end, and when the disk is full. The file of the previous import stays instead, provided that it was made from the
+	// same source, if it is a package, or if the import would fail. Without such a file a busy file is an error in every format.
 	// It is a value of its own because Godot stores every option, so a stored PAGED_V4 would not say who chose it.
 	static constexpr const char *OPTION_WORLD_FORMAT = "hlod/world_format";
 	enum OutputFormat {
@@ -57,7 +58,10 @@ public:
 	//    import failed at 6 imports again.
 	// 8: the default output is a paged V4 package (N1); every existing import runs again and moves onto the HLOD route, unless
 	//    its source cannot become a package.
-	static constexpr int FORMAT_VERSION = 8;
+	// 9: merged levels keep more of the light of their leaves, and leaves beside a full cell get a level of their own (#1741,
+	//    bake rules 5 to 7): packages baked at 8 are darker from far away, so every world imports again. GSQ sources whose exact
+	//    package is over 1 GiB, those with metadata of a project, and those with marked islands become packages now.
+	static constexpr int FORMAT_VERSION = 9;
 	int get_format_version() const override { return FORMAT_VERSION; }
 	// A higher format version alone does not reach a project that the editor has open before: with unchanged file times the
 	// editor trusts its file cache (EditorFileSystem::_is_test_for_reimport_needed) and never compares versions. It does ask
@@ -85,6 +89,8 @@ public:
 	// value restores the constant.
 	static void set_lossless_gsq_bytes_for_test(int64_t p_bytes);
 	static int64_t get_lossless_gsq_bytes();
+	// What every write of an imported file in the old format returns, instead of writing. OK writes.
+	static void set_copy_error_for_test(Error p_error);
 	// The size of an in-memory snapshot above which the header alone refuses a source. A negative value restores the 1 GiB.
 	static void set_in_memory_admission_bytes_for_test(int64_t p_bytes);
 	// The free disk space that the importer sees before it writes a source again. A negative value asks the drive.

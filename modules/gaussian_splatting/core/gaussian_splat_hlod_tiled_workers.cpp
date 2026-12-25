@@ -446,10 +446,13 @@ Error bake_tile(Worker &p_worker) {
 		params.forced_root = &node.record.cell;
 	}
 	Error code = OK;
+	String tile_error;
 	{
 		WorkerJobScope scope(p_worker.job);
-		if (!bake_world(input, params, node.tile, nullptr, &code)) {
-			return context.fail(code == OK ? ERR_INVALID_DATA : code);
+		if (!bake_world(input, params, node.tile, &tile_error, &code)) {
+			// The reason reaches build()'s message (#1741), e.g. the region/DC refusal with its counts.
+			return context.fail(code == OK ? ERR_INVALID_DATA : code,
+					tile_error.is_empty() ? String() : vformat("tile of plan node %d: %s", p_worker.node, tile_error));
 		}
 	}
 	if (node.tile.tree.nodes.is_empty() || node.tile.leaf_source_index.size() != node.input_count) {
