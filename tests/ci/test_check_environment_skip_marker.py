@@ -1680,78 +1680,43 @@ class RealTreeTests(IsolatedTestCase):
                 f"{name} leaked into the test environment",
             )
 
-    def test_committed_inventory_is_the_declared_number(self) -> None:
+    def test_no_test_source_drops_out_of_the_scan(self) -> None:
+        """The committed baseline cannot see this: it is regenerated from the same scan, and
+        shrinking is always allowed. So walk the disk here without the guard's own file list.
+        """
         real = _load_guard()
-        found = real.scan_all()
-        # 383 -> 382 (#831): one environment skip in test_gaussian_splat_node.h
-        # became a FAIL, which is the direction this ratchet is allowed to move.
-        # 382 -> 377 (#879): five environment skips in test_renderer_pipeline.h
-        # became FAILs. Each was reached only by a fixed-iteration warm-up loop
-        # running out, i.e. by a wall-clock race rather than by anything the
-        # machine failed to supply -- so they were never environment skips, and a
-        # deadline that ends in a silent "skip" is indistinguishable from the bug.
-        # 377 -> 375 (#1118): the renamed resident-quantization case in
-        # test_scene_director_submission_scaffolding.h is [SceneTree][RequiresGPU]
-        # and runs in the WorldSceneTree batch; its two skips became FAILs.
-        # 375 -> 374 (#1115): the tier-streaming-budget case in the same file
-        # became [SceneTree][RequiresGPU] and runs in the WorldSceneTree batch;
-        # its renderer-unavailable skip became a FAIL.
-        # #1195: 374 -> 261. Streaming Pipeline device/runtime preconditions
-        # now fail; the device-dependent cases receive a real GPU batch route.
-        # 261 -> 260 (#1123): the legacy ImageTexture thumbnail case in
-        # test_gaussian_importer.h is [Importer][SceneTree]; its REQUIRE_GPU_DEVICE()
-        # skip became a FAIL on a missing RenderingServer.
-        # 260 -> 257, 27 -> 25 (PR-11b-2): test_painterly_pipeline.h (2 sites) and
-        # test_painterly_viewport_copy.cpp (1 site) were deleted with the screen-space
-        # painterly pass; their cases are gone, not converted.
-        # 257 -> 249 (one-route PR-11a-2): the path (b)-only cases deleted from
-        # test_renderer_pipeline.h ("Direct gaussian data publishes a resident
-        # atlas-shaped instance contract", 4 sites) and
-        # test_scene_director_submission_scaffolding.h (the resident-route and
-        # resident-rejection cases, 4 sites); their cases are gone, not converted.
-        # 249 -> 241, 25 -> 23 (2026-12-30 quarantine-expiry PR-Q1): eight skips became
-        # FAILs as their cases were given a device and a lane -- the former [Streaming VRAM]
-        # case (3, test_gpu_streaming.cpp), Memory stream buffer cycling (1,
-        # test_integration.cpp), GPU memory leak detection with renderer lifecycle (1),
-        # Phase 1 Integration (1, test_phase1_integration.h) and the two OutputCompositor
-        # cases now in the required OutputCompositor batch (2, REQUIRE_GPU_DEVICE ->
-        # REQUIRE_RENDERING_DEVICE_SINGLETON).
-        # 241 -> 181 (2026-12-30 quarantine-expiry PR-Q2): sixty skips became FAILs. The twelve
-        # test_renderer_pipeline.h cases moved into the required RendererPipeline batch and the five
-        # #694 cases already there (57 "Skipping test - ..." MESSAGE sites and the cached-render-reuse
-        # REQUIRE_GPU_DEVICE, 58), where a skip is a hollow required case; and the two [Integration] cases
-        # that now draw through the one route (2).
-        # 181 -> 166 (PR-Q3): the five render-thread dispatch cases (3 skips each) build a RenderingServer
-        # with its own render thread (gs_test_threaded_rendering_server.h) and FAIL without it.
-        # 166 -> 162 (PR-Q4): the path (b)-only case "Resident-selected failure does not pivot into
-        # streaming" is deleted (4 sites); its case is gone, not converted.
-        # 162 -> 138 (PR-Q5): seven test_renderer_pipeline.h cases FAIL instead of skipping on a missing
-        # precondition (24 sites): the six now in the required RendererPipeline batch and the static-layout
-        # fallback case, which moved onto a streamed world (C2a) but stays declared unlaned.
-        # 138 -> 132 (PR-Q5, owner decisions of 2026-12-06): "Streaming indices validate against buffer
-        # capacity" (test_renderer_pipeline.h) and "GPU Sorting Performance" (test_gpu_sorting.h) are
-        # deleted with their skip sites; their cases are gone, not converted.
-        # 132 -> 85, 23 -> 22 (one-route PR-11a-3a, on the tree merged with origin/master
-        # 5dd86d348ec): the ten path (b) cases of test_renderer_pipeline.h (9) and
-        # test_render_validation.h (1) that returned on "Skipping test - ..." without a
-        # RenderingServer now draw through the one route and FAIL without their harness (47 skip
-        # sites gone, test_render_validation.h leaves the inventory); no skip was added.
-        # 85 -> 82 (#1763): "GPU Memory Streaming" and "GPU Memory Streaming Performance"
-        # (test_gpu_streaming.h, 3 sites) are deleted with the GaussianMemoryStream class they
-        # exercised; their cases are gone, not converted. No skip was added.
-        # 82 -> 81 (#1298): "Advanced import settings reimport refreshes inspector, preview, and
-        # stats" (test_gaussian_importer.h) no longer returns when EditorNode is absent; it runs in
-        # the headless [Editor] lane against a recording inspector seam. No skip was added.
-        # 81 -> 79, 22 -> 21: test_batched_async_readback.h (2 sites) is deleted with the
-        # BatchedAsyncReadback class, which nothing used; its cases are gone, not converted. No skip was added.
-        # 79 -> 74 (deletion plan 2026-12-23, A3): three lifetime scenarios (test_renderer_lifetime_proof.h, 5 sites)
-        # draw on the one route and FAIL without a device or worker pool. No skip was added.
-        # 74 -> 73, 21 -> 20: "Initialize without device emits at most one ERR_PRINT" (test_gaussian_streaming_lifecycle.cpp)
-        # runs in the strict [Streaming Pipeline] lane and FAILS where a device exists. No skip was added.
-        # 73 -> 72, 20 -> 19: test_painterly_material.cpp needed a device only to compile gaussian_splat.glsl, which is
-        # deleted; its case now checks the define strings without one. No skip was added.
-        self.assertEqual(72, sum(len(v) for v in found.values()))
-        self.assertEqual(19, len(found))
+        root = GUARD_PATH.parents[2]
+        module_tests = root / "modules" / "gaussian_splatting" / "tests"
+        on_disk = [
+            Path(folder) / name for folder, _, names in os.walk(module_tests) for name in names
+        ]
+        on_disk += [root / "tests" / n for n in os.listdir(root / "tests") if n.startswith("test_")]
+        expected = {
+            path.relative_to(root).as_posix(): path
+            for path in on_disk
+            if path.name.endswith((".h", ".hpp", ".cpp", ".cc", ".inc"))
+            and path.name != "test_macros.h"
+        }
+        self.assertIn("modules/gaussian_splatting/tests/test_gpu_sorting.h", expected)
+        self.assertEqual(
+            sorted(expected),
+            sorted(path.relative_to(root).as_posix() for path in real.test_sources()),
+        )
+
+        # Listing a file is not enough: a scan that stops halfway loses its sites. The plain
+        # spellings, found line by line, must all be in the inventory at their line.
+        macros = tuple(f"{name}(" for name in real.skip_macro_names()[0])
+        plain = {
+            (key, number)
+            for key, path in expected.items()
+            for number, line in enumerate(
+                real.strip_comments(path.read_text(encoding="utf-8", errors="replace")).split("\n"), 1
+            )
+            if line.lstrip().startswith((*macros, 'MESSAGE("Skip'))
+        }
+        inventory = {(key, site[0]) for key, sites in real.scan_all().items() for site in sites}
+        self.assertTrue(plain, "found no skip line at all; this check would prove nothing")
+        self.assertEqual(set(), plain - inventory)
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:
         """The list is derived, not hand-written -- pin what it derives TO."""
