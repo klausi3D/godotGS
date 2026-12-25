@@ -735,15 +735,6 @@ static uint64_t _compute_cull_config_signature(const GaussianSplatRenderer &p_re
 	seed = _hash_float_bits(config.distance_cull_max_rate, seed);
 	seed = _hash_float_bits(state.tiny_splat_screen_radius_px, seed);
 	seed = _hash_u64(static_cast<uint64_t>(MAX(0, p_renderer.get_performance_settings().max_splats)), seed);
-	// Regulator-driven capacity changes do not change a fitting frame's output.
-	// Only an engaged admission plan adds its effective capacity to this signature.
-	const Ref<GaussianStreamingSystem> &streaming_system = p_state_view.get_streaming_state().current_streaming_system;
-	const bool admission_engaged = p_renderer.get_instance_backend_policy() == GaussianSplatRenderer::InstanceBackendPolicy::STREAMING &&
-			streaming_system.is_valid() && streaming_system->is_drawn_splat_admission_engaged();
-	seed = _hash_bool(admission_engaged, seed);
-	if (admission_engaged) {
-		seed = _hash_u64(streaming_system->get_engaged_drawn_splat_cap(), seed);
-	}
 	// Per-splat scene-depth clip (slice D): toggling either setting changes the raster
 	// output under a static camera, so it must invalidate the compositor's cached
 	// render (cull-signature-cache rule: every new knob joins the signature).
@@ -1834,9 +1825,6 @@ struct RenderPipelineStages::SortStage {
 					instance_inputs.max_visible_splats = buffers.max_visible_splats;
 					instance_inputs.max_chunk_splats = buffers.max_chunk_splats;
 					instance_inputs.world_submission_active = buffers.world_submission_active;
-					if (renderer && renderer->get_streaming_state().current_streaming_system.is_valid()) {
-						instance_inputs.sh_lod_policy = renderer->get_streaming_state().current_streaming_system->get_instance_sh_policy();
-					}
 					instance_inputs.owner_renderer = renderer;
 					instance_inputs.device = state_view.get_rendering_device();
 					sorting_pipeline->set_instance_pipeline_inputs(instance_inputs);
@@ -1944,7 +1932,7 @@ struct RenderPipelineStages::RasterStage {
 			renderer(p_renderer) {
 	}
 
-		Error render_tile_fallback(const Size2i &p_viewport_size, RD::DataFormat p_target_format,
+		Error render_tile_fallback(const Size2i &p_viewport_size, const Size2i &p_grid_size, RD::DataFormat p_target_format,
 				const Transform3D &p_world_to_camera_transform, const Projection &p_projection, const Projection &p_render_projection,
 				RenderDataRD *p_render_data, uint32_t p_sorted_splat_count, GaussianSplatRenderer::IndexDomain p_sorted_index_domain,
 				const GaussianSplatRenderer::IFrameStateView &p_state_view,
@@ -2002,9 +1990,16 @@ struct RenderPipelineStages::RasterCompositeStage {
 		raster_input.projection = p_context.projection;
 		raster_input.render_projection = p_context.render_projection;
 		const auto &resource = renderer->get_resource_state();
-		const bool scaled = p_context.pass_kind == GaussianSplatRenderer::RenderPassKind::MAIN_VIEW &&
-				resource.hlod_frame_active && resource.hlod_resize.raster != Vector2i();
+		// Also while the world is refused: its objects are drawn into the held grid then, not into one that nobody priced.
+		const Ref<TileRenderer> grid = renderer->get_tile_renderer();
+		const bool scaled = p_context.pass_kind == GaussianSplatRenderer::RenderPassKind::MAIN_VIEW && resource.hlod_resize.raster != Vector2i() &&
+				(resource.hlod_frame_active || (grid.is_valid() && grid->get_provisioned_viewport() == resource.hlod_resize.raster));
 		raster_input.viewport_size = scaled ? resource.hlod_resize.raster : p_context.viewport_size;
+		// Also while the world is refused or still loading: its objects draw into the same grid, and nobody would price another one.
+		if (p_context.pass_kind == GaussianSplatRenderer::RenderPassKind::MAIN_VIEW && !scaled) {
+			const Vector2i held = grid.is_valid() ? grid->get_provisioned_viewport() : Vector2i();
+			if (held == resource.hlod_view_extent.grid_for(p_context.viewport_size)) { raster_input.grid_size = held; } // Reused, never allocated for it.
+		}
 		raster_input.viewport_format = p_context.viewport_format;
 		RenderPipelineStages::resolve_raster_sort_input(p_context, raster_input);
 		raster_input.content_generation = renderer->get_instance_pipeline_content_generation();
@@ -2262,7 +2257,7 @@ void RenderPipelineStages::reset_render_state_for_frame(const GaussianSplatRende
 	metrics.reset_gpu_timeline_metrics();
 }
 
-Error RenderPipelineStages::RasterStage::render_tile_fallback(const Size2i &p_viewport_size, RD::DataFormat p_target_format,
+Error RenderPipelineStages::RasterStage::render_tile_fallback(const Size2i &p_viewport_size, const Size2i &p_grid_size, RD::DataFormat p_target_format,
 		const Transform3D &p_world_to_camera_transform, const Projection &p_projection, const Projection &p_render_projection,
 		RenderDataRD *p_render_data, uint32_t p_sorted_splat_count, GaussianSplatRenderer::IndexDomain p_sorted_index_domain,
 		const GaussianSplatRenderer::IFrameStateView &p_state_view,
@@ -2372,6 +2367,7 @@ Error RenderPipelineStages::RasterStage::render_tile_fallback(const Size2i &p_vi
 	// the tile renderer then allocates its own).
 	render_params.frame_serial = GaussianSplatting::GpuPassTiming::current_frame_serial();
 	render_params.viewport_size = Vector2i(width, height);
+	render_params.grid_size = p_grid_size;
 	render_params.world_to_camera_transform = p_world_to_camera_transform;
 	render_params.track_camera_cuts = true;
 	render_params.camera_cut_hint_generation = renderer->get_camera_cut_hint_generation();
@@ -2754,7 +2750,7 @@ RenderPipelineStages::StageResult RenderPipelineStages::RasterStage::render_base
 	GaussianSplatRenderer::ResourceState &resource_state = state_mut.get_resource_state_mut();
 	OutputCompositor *output_compositor = state_view.get_output_compositor();
 	uint64_t fallback_start = OS::get_singleton()->get_ticks_usec();
-	Error fallback_err = render_tile_fallback(p_input.viewport_size, p_input.viewport_format,
+	Error fallback_err = render_tile_fallback(p_input.viewport_size, p_input.grid_size, p_input.viewport_format,
 			p_input.world_to_camera_transform, p_input.projection, p_input.render_projection,
 			p_input.render_data, p_input.sorted_splat_count, p_input.sorted_index_domain,
 			state_view, state_mut, r_output.color, r_output.depth, r_output.rastered_splat_count);

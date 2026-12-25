@@ -41,19 +41,21 @@ snapshot. No project setting needs to change.
 | A world with an HLOD tree over a payload in memory | Takes the HLOD route. Bake the tree with `GaussianSplatWorld.bake_hlod()`. |
 | A **paged** world (version 4 package) | Takes the HLOD route and reads node payloads from the file on demand, so the world does not have to fit in memory. This is what the editor writes when it imports a `.gsplatworld` (see below). `GaussianSplatWorld.save_hlod_paged()` writes one from a script. |
 | A world in memory **without** a tree | Gets an automatic tree when it is submitted, if it fits a fixed budget (300,000 source splats, 1 GiB of bake memory, 5 s). Over the budget, the world keeps its old route and reports why. Bake larger worlds offline. |
-| A world with an HLOD tree over a **file-backed** payload | Does **not** take the HLOD route. The importer wrote this up to version 7, and still does with **World Format** set to **Streamable Copy** or for a source that cannot become a package. `hlod_reason` is `hlod_file_backed_tree_needs_paged_bake`, and the render stat `hlod_file_backed_tree_refusals_total` counts it. |
-| A streamed world **without** a tree: a version 3 file read from disk without the importer, or one that the importer kept in the old format | Does **not** take the HLOD route. `hlod_reason` is `hlod_file_backed_world_needs_paged_package`, and the render stat `hlod_file_backed_world_refusals_total` counts it. A file that was not imported: import it, or write a package from a script with `bake_hlod()` (loads all splats into memory) and then `save_hlod_paged()`. An imported one: `paged_v4_refusal` in the import metadata names the cause, and importing again with the same settings changes nothing. For a large GSQ world, see **Large GSQ sources** under [Import a world](#import-a-world); the other causes are under **Sources that cannot become a package** there. |
+| A world with an HLOD tree over a **file-backed** payload | **Not drawn.** The importer wrote this up to version 7. Import the source again. `hlod_reason` is `hlod_file_backed_tree_needs_paged_bake`, and the render stat `hlod_file_backed_tree_refusals_total` counts it. |
+| A streamed world **without** a tree: a version 3 file read from disk without the importer | **Not drawn.** `hlod_reason` is `hlod_file_backed_world_needs_paged_package`, and the render stat `hlod_file_backed_world_refusals_total` counts it. A file that was not imported: import it, or write a package from a script with `bake_hlod()` (loads all splats into memory) and then `save_hlod_paged()`. |
+| A world whose import failed | **Empty.** `hlod_reason` is `hlod_world_import_failed`. The world itself says why, see **Sources that cannot become a package** under [Import a world](#import-a-world). |
 | A world whose `GaussianData` has an animation state machine | Does **not** take the HLOD route. |
 
 !!! warning "A world off the route disappears next to splat objects"
-    A world of the last three kinds draws on the older [chunk-streaming route](streaming.md), and only while it is
-    alone. As soon as a `GaussianSplatNode3D` is visible in the same scene, the objects take the HLOD route and the
-    world is not drawn. The chunk-streaming route is scheduled for removal.
+    A world whose splats are in memory but that does not take the HLOD route (no tree and too large for the automatic one,
+    or an animation state machine) is drawn directly from memory, and only while it is alone. If it does not fit the
+    graphics memory budget it is thinned, with a warning. As soon as a `GaussianSplatNode3D` is visible in the same scene,
+    the objects take the HLOD route and the world is not drawn. A world streamed from an old file is not drawn at all.
 
     `GaussianSplatWorld3D` shows a warning icon in the scene tree for such a world, with the cause and what to do, and
     prints the same warning when the world is submitted. An export reports it too (see
-    [Exporting a project](#exporting-a-project-with-a-paged-world)). For a world that an import kept in the old format, all three
-    name the import's reason (`paged_v4_refusal`).
+    [Exporting a project](#exporting-a-project-with-a-paged-world)). For a world whose import failed, all three
+    name the reason, and node and export report it as an error.
 
 The project setting `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` (on by default)
 is the opt-out.
@@ -67,8 +69,7 @@ is the opt-out.
       [Limits](#limits)), which works at any size;
     - `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` is off.
 
-    If the setting has to stay off, set **Hlod > World Format** of a large world to **Streamable Copy**: it streams on the old
-    route. There it ignores the transform of its node, and it is not drawn next to splat objects.
+    There is no other route for such a large world.
 
 ### Import a world
 
@@ -83,23 +84,40 @@ earlier version. Plan for the times and the disk space below. What changes:
   Large GSQ worlds, GSQ worlds with metadata of their own and those with marked islands move from the old format to the package.
 - From version 7: every world moves to the package, and the rest of this section applies.
 
-Versions up to 7 stored **Hlod > Output Format = Streamable Copy** in every `.import` file, whether somebody had
-chosen it or not. That stored value is ignored, and the importer prints one warning per world. Commit the
+There is no import option any more. Versions up to 7 stored `hlod/output_format = 0`, the old format, in every `.import` file, whether
+somebody had chosen it or not. That value is ignored, as is a 0 in `hlod/world_format`, and the importer prints one warning per world. Commit the
 changed `.import` files, and export the game again: a game exported before still holds the old files. Then look at worlds whose node is moved, turned or scaled: an upgraded world follows its
 node, and version 7 drew it at the positions in the file, whatever the transform of the node was.
 
-**Sources that cannot become a package.** With **Hlod > World Format** at its default, **Automatic**, the importer writes such
-a world in the old format, as version 7 did. A warning names the file, the reason and what to do, and the import metadata
-keeps the reason in `paged_v4_refusal`. The same happens when a build runs out of memory, time or disk space; importing again may then
-give the package. Set to **Paged V4 Package**, the same import fails with an error. Besides the cases in the table below, these
-sources cannot become a package:
+**Sources that cannot become a package.** The importer then writes an **empty world** and an error that names the file, the reason and
+what to do. Scenes keep their reference to it and show nothing in its place. Repair the source and import it again: the world
+appears, and no scene has to change. Until then:
+
+- `GaussianSplatWorld3D` shows the reason in the scene tree, and a running game prints it once per world as an error.
+- An export reports the world and ends with exit code 1, unless the file is excluded from it.
+- Saving the scene, `ResourceSaver`, `save_hlod_paged()` and `save_to_file()` refuse to write the empty world over the source. Do
+  not give it new data in a script (`world.gaussian_data = ...`) and save it to that path: this is not refused yet
+  ([#1874](https://github.com/klausi3D/godotGS/issues/1874)).
+- A script finds the reason in the world itself, also in an exported game:
+
+```gdscript
+var failure: Dictionary = world.metadata.get("gs_import_failure", {})
+if not failure.is_empty():
+    print(failure.source, ": ", failure.reason, " ", failure.remedy)
+```
+
+If the disk was full or a file was busy (`failure.temporary`), the next starts of the editor import the world again by themselves,
+three times at most. A game that is running shows the repaired world after a restart, and an exported game after a new export.
+
+If somebody makes the empty world unique in the inspector, the scene gets a copy that no import reaches. The node and the scene save
+say so: assign the file again.
+
+The same happens to a file that is damaged or not a world yet, for example a Git LFS pointer whose file was not fetched
+(`source_is_git_lfs_pointer`). Besides the cases in the table below, these sources cannot become a package:
 
 - worlds with too many different regions in one place (`hlod_region_encoding_merge_target_exceeded`): a tree node needs at least
   four splats for each region, and for each colour encoding in it;
 - worlds with a splat extremely far away, for example at 1e30.
-
-**The old format.** In the Import dock, **Hlod > World Format** set to **Streamable Copy (old chunk route)** writes what
-version 7 wrote. Use it only for a world that shows no splat objects, or for a source that cannot become a package.
 
 | Source | How it is built |
 | --- | --- |
@@ -152,17 +170,15 @@ world.set_meta("_skip_save_", true)
 
   `paged_v4_codec` in the import metadata is `gsq` or `none`, `paged_v4_codec_reason` says why, and `paged_v4_codec_params` has the
   parameters that differ from the default ones.
-- **When a world cannot be imported again.** With **Automatic**, a package from the previous import stays, if it was made from the
-  same source, and an error says why there is no new one (`kept_previous_import` in the import metadata). Without such a package
-  the importer writes the old format and warns, also on a full disk, because that needs much less space. If that does not work
-  either, or a program holds the file open, a previous import in the old format stays in the same way. Remove the cause and press
-  **Reimport** as below.
-- **Failed imports.** Without a previous import of the same source, a file that another program holds open, for example, makes the
-  import fail. The error output has the
+- **When a world cannot be imported again.** A package from the previous import stays, if it was made from the same source, and an
+  error says why there is no new one (`kept_previous_import` in the import metadata). Without such a package the importer writes the
+  empty world. If even that cannot be written, because a program holds the imported file open, a file of the previous import in the old
+  format stays. Nothing draws that one, and the error says so.
+- **Failed imports.** An imported file that cannot be written, because a program holds it open or the drive is full, makes the import fail if there is none
+  from before. The error output has the
   cause and what to do. Until an import succeeds, **the world does not load**, also if it was imported before: Godot treats a
   failed import as invalid, and does not repeat it by itself. Remove the cause, select the file in the FileSystem dock, open
-  the Import dock and press **Reimport**. If the drive is too small for the temporary files, **Streamable Copy** needs much
-  less space. The importer never writes the source and leaves no half-written files.
+  the Import dock and press **Reimport**. The importer never writes the source and leaves no half-written files.
 - **Limits out of core.** `paged_v4_limits` in the import metadata states them: 4 GiB of reserved
   memory, a deadline of 30 minutes plus 400 microseconds per splat, and upper bounds for scratch
   and output that follow from the splat count. The free disk space is what really limits an import;
@@ -178,7 +194,7 @@ world.set_meta("_skip_save_", true)
   lower the limit. Over it the importer writes the source again as described above.
 - **Writing a source again** needs disk space next to the package for a second copy of the splats (288 bytes per splat with SH
   degree 3), and for a third one while the builder sorts a source without a tree. The importer checks that first. Without the
-  space it keeps the old format, and says how much is missing. The copies are temporary, and the source file is never changed.
+  space it writes the empty world, and says how much is missing. The copies are temporary, and the source file is never changed.
   Memory stays small, except for a compressed source, which is loaded whole. `paged_v4_rewritten_reason`,
   `paged_v4_dropped_splats`, `paged_v4_first_dropped_splats` and `paged_v4_repaired_splats` in the import metadata tell what
   happened.
@@ -289,7 +305,7 @@ The export ships the imported package (`res://.godot/imported/<name>.gsplatworld
 in the PCK unchanged, and the exported game streams node payloads from the pack. Nothing has to
 be copied next to the game.
 
-**Preflight.** The export checks every world file it packs. It reports an error for a world in the old format, a streamed
+**Preflight.** The export checks every world file it packs. It reports an error for the empty world of a failed import, a world in the old format, a streamed
 world without a tree, a world with no valid import, and a paged package that the preset would encrypt, each with what to
 do: usually reimport and export again. Godot offers no way to stop the export at this point, so the files are written
 anyway; the export dialog shows the export as failed, and a command line export prints the errors and ends with exit code 1.
