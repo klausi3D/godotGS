@@ -107,7 +107,7 @@ Collaboration diagram for gs_hlod::tiled_bake::Context:</div>
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
 <tr class="memitem:a0415e0877cd38e401d0c09e3f0802665" id="r_a0415e0877cd38e401d0c09e3f0802665"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0415e0877cd38e401d0c09e3f0802665">Context</a> (const <a class="el" href="classgs__hlod_1_1TiledBakeSource.html">TiledBakeSource</a> &amp;p_source, const <a class="el" href="structgs__hlod_1_1TiledBakeParams.html">TiledBakeParams</a> &amp;p_params, <a class="el" href="structgs__hlod_1_1TiledBakeReport.html">TiledBakeReport</a> &amp;r_report, <a class="el" href="classgs__hlod_1_1TiledBakeSink.html">TiledBakeSink</a> &amp;p_sink)</td></tr>
-<tr class="memitem:a3da3df6de9f00f85a16378ec95db15d0" id="r_a3da3df6de9f00f85a16378ec95db15d0"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3da3df6de9f00f85a16378ec95db15d0">fail</a> (Error p_code)</td></tr>
+<tr class="memitem:ab8d7bd1a5934a8d3c1b0b06fbba5d2fe" id="r_ab8d7bd1a5934a8d3c1b0b06fbba5d2fe"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab8d7bd1a5934a8d3c1b0b06fbba5d2fe">fail</a> (Error p_code, const String &amp;p_reason=String())</td></tr>
 <tr class="memitem:a7004b969f43b1943ac5fd4634e011b6b" id="r_a7004b969f43b1943ac5fd4634e011b6b"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7004b969f43b1943ac5fd4634e011b6b">check</a> ()</td></tr>
 <tr class="memitem:a5f1e1b3dbf6d80d1bcd63b3f239166c2" id="r_a5f1e1b3dbf6d80d1bcd63b3f239166c2"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5f1e1b3dbf6d80d1bcd63b3f239166c2">reserve</a> (uint64_t p_bytes) override</td></tr>
 <tr class="memitem:a95a5a21a56b9a2962f0815314cfcfce9" id="r_a95a5a21a56b9a2962f0815314cfcfce9"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a95a5a21a56b9a2962f0815314cfcfce9">end_order</a> ()</td></tr>
@@ -145,6 +145,8 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a0901c4ece389bc45de8394df06bf9a01" id="r_a0901c4ece389bc45de8394df06bf9a01"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; bool &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0901c4ece389bc45de8394df06bf9a01">order_corrupt</a> { false }</td></tr>
 <tr class="memitem:a840ef1c320bb28bc66b8ac583f2463c3" id="r_a840ef1c320bb28bc66b8ac583f2463c3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a840ef1c320bb28bc66b8ac583f2463c3">used_layer_merge</a> = false</td></tr>
 <tr class="memitem:aa4a1ae6e9903f890d14e6dd4d4169dc6" id="r_aa4a1ae6e9903f890d14e6dd4d4169dc6"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; int &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa4a1ae6e9903f890d14e6dd4d4169dc6">failure</a> { OK }</td></tr>
+<tr class="memitem:aaf85fdb6ec6423a28535868dcc79c35e" id="r_aaf85fdb6ec6423a28535868dcc79c35e"><td class="memItemLeft" align="right" valign="top">Mutex&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaf85fdb6ec6423a28535868dcc79c35e">failure_reason_mutex</a></td></tr>
+<tr class="memitem:ab0c5568e488cb848b7911d85e37e7ac5" id="r_ab0c5568e488cb848b7911d85e37e7ac5"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab0c5568e488cb848b7911d85e37e7ac5">failure_reason</a></td></tr>
 </table>
 <a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="a0415e0877cd38e401d0c09e3f0802665" name="a0415e0877cd38e401d0c09e3f0802665"></a>
@@ -246,8 +248,8 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="a3da3df6de9f00f85a16378ec95db15d0" name="a3da3df6de9f00f85a16378ec95db15d0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a3da3df6de9f00f85a16378ec95db15d0">&#9670;&#160;</a></span>fail()</h2>
+<a id="ab8d7bd1a5934a8d3c1b0b06fbba5d2fe" name="ab8d7bd1a5934a8d3c1b0b06fbba5d2fe"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab8d7bd1a5934a8d3c1b0b06fbba5d2fe">&#9670;&#160;</a></span>fail()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -255,8 +257,12 @@ Public Attributes</h2></td></tr>
         <tr>
           <td class="memname">Error gs_hlod::tiled_bake::Context::fail </td>
           <td>(</td>
-          <td class="paramtype">Error</td>          <td class="paramname"><span class="paramname"><em>p_code</em></span></td><td>)</td>
+          <td class="paramtype">Error</td>          <td class="paramname"><span class="paramname"><em>p_code</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_reason</em></span><span class="paramdefsep"> = </span><span class="paramdefval">String()</span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -409,6 +415,34 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">std::atomic&lt;int&gt; gs_hlod::tiled_bake::Context::failure { OK }</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ab0c5568e488cb848b7911d85e37e7ac5" name="ab0c5568e488cb848b7911d85e37e7ac5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab0c5568e488cb848b7911d85e37e7ac5">&#9670;&#160;</a></span>failure_reason</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">String gs_hlod::tiled_bake::Context::failure_reason</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aaf85fdb6ec6423a28535868dcc79c35e" name="aaf85fdb6ec6423a28535868dcc79c35e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aaf85fdb6ec6423a28535868dcc79c35e">&#9670;&#160;</a></span>failure_reason_mutex</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">Mutex gs_hlod::tiled_bake::Context::failure_reason_mutex</td>
         </tr>
       </table>
 </div><div class="memdoc">

@@ -12,6 +12,7 @@ var structgs__hlod__runtime_1_1ViewSet_1_1ViewResult =
     [ "fade_groups", "structgs__hlod__runtime_1_1ViewSet_1_1ViewResult.html#aec58b2b64586e468b2262e68a4ea64f1", null ],
     [ "fade_pairs", "structgs__hlod__runtime_1_1ViewSet_1_1ViewResult.html#a843a8a9d9d6d8ebe82fc40a9529cd27e", null ],
     [ "fade_refused", "structgs__hlod__runtime_1_1ViewSet_1_1ViewResult.html#a950ad441de116e024222a047e92fd035", null ],
+    [ "fade_refused_by_records", "structgs__hlod__runtime_1_1ViewSet_1_1ViewResult.html#aee18d9f7f17640bdfab3ec5eb119cba7", null ],
     [ "fade_snapped", "structgs__hlod__runtime_1_1ViewSet_1_1ViewResult.html#a6a8a4dfcb1c5375fc627715ce8bdfa5d", null ],
     [ "funded_records", "structgs__hlod__runtime_1_1ViewSet_1_1ViewResult.html#a8c0c816bec72babae5ff2afe61fa44da", null ],
     [ "origin_changed", "structgs__hlod__runtime_1_1ViewSet_1_1ViewResult.html#a6231b254c3b2c2bb40099171ec2cf215", null ],

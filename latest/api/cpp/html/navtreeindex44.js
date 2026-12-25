@@ -1,5 +1,10 @@
 var NAVTREEINDEX44 =
 {
+"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#a52dfc7bbda6444cc93cd257734e3667b":[1,0,133,12,29],
+"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#a5ef96e98311ff525dcae2f040055c4dd":[1,0,133,12,26],
+"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#a681e86cfbac540da2bb886f39a62548b":[1,0,133,12,4],
+"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#a6991c8cb7fe58239f3ddea0c250a7098":[1,0,133,12,30],
+"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#a72153031174afda64345b3c96ca94bd4":[1,0,133,12,2],
 "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#a73902c286c4f0632070cd5d363d627a0":[1,0,133,12,7],
 "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#a73a39d59e5a07274e715bae1ecc7db2b":[1,0,133,12,5],
 "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#a77c0f292caa72cf838e7bfd0f501ec26":[1,0,133,12,14],
@@ -244,10 +249,5 @@ var NAVTREEINDEX44 =
 "structGaussianSplatSceneDirector_1_1WorldSettings.html#a97a9d9927cddb98edcbbbad91464a90b":[1,0,135,5,1],
 "structGaussianSplatSceneDirector_1_1WorldSettings.html#ac5f000f93c4c2a774358d9ff1e56eb60":[1,0,135,5,4],
 "structGaussianSplatSceneDirector_1_1WorldSubmission.html":[1,0,135,1],
-"structGaussianSplatSceneDirector_1_1WorldSubmission.html#a084c09e562cd6b2609d6ea1b45eccca8":[1,0,135,1,9],
-"structGaussianSplatSceneDirector_1_1WorldSubmission.html#a0c9bdf1571b29484e33b30588ed82c26":[1,0,135,1,3],
-"structGaussianSplatSceneDirector_1_1WorldSubmission.html#a120735b5d7be62cdeb1733b1e69f5a74":[1,0,135,1,23],
-"structGaussianSplatSceneDirector_1_1WorldSubmission.html#a2b1a53a7b20578cb38d92ad99a54eb1c":[1,0,135,1,21],
-"structGaussianSplatSceneDirector_1_1WorldSubmission.html#a3083ed6d266c029646cf8d2ed8d7bc65":[1,0,135,1,14],
-"structGaussianSplatSceneDirector_1_1WorldSubmission.html#a3659d6c42f3236ecb0856a35cecc8ac3":[1,0,135,1,11]
+"structGaussianSplatSceneDirector_1_1WorldSubmission.html#a084c09e562cd6b2609d6ea1b45eccca8":[1,0,135,1,9]
 };

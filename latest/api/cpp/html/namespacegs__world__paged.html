@@ -103,6 +103,7 @@ Functions</h2></td></tr>
 <tr class="memitem:abf2418f1c60cd1f97e53edf2998efd1a" id="r_abf2418f1c60cd1f97e53edf2998efd1a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abf2418f1c60cd1f97e53edf2998efd1a">reconstruct_leaf_positions</a> (<a class="el" href="structGaussian.html">Gaussian</a> *p_gaussians, uint32_t p_count, const double p_cell_center[3])</td></tr>
 <tr class="memitem:a4b8bc6d09ac180e0400a84cd72a85623" id="r_a4b8bc6d09ac180e0400a84cd72a85623"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4b8bc6d09ac180e0400a84cd72a85623">compute_node_metrics</a> (const <a class="el" href="structGaussian.html">Gaussian</a> *p_gaussians, uint32_t p_count, const double p_cell_center[3], bool p_is_leaf, <a class="el" href="structgs__world__paged_1_1NodeMetrics.html">NodeMetrics</a> &amp;r_metrics, String &amp;r_reason)</td></tr>
 <tr class="memitem:a514b1bf0330c6bb71357077163b18b93" id="r_a514b1bf0330c6bb71357077163b18b93"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a514b1bf0330c6bb71357077163b18b93">validate_node_payload</a> (const double p_cell_center[3], uint32_t p_sh_high_order_count, const <a class="el" href="structGaussianSplatHlodNode.html">GaussianSplatHlodNode</a> &amp;p_node, const <a class="el" href="structGaussian.html">Gaussian</a> *p_gaussians, const Vector3 *p_sh, String &amp;r_reason)</td></tr>
+<tr class="memitem:a680e2af3c964de51bf309380c9fedb9a" id="r_a680e2af3c964de51bf309380c9fedb9a"><td class="memItemLeft" align="right" valign="top">Dictionary&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a680e2af3c964de51bf309380c9fedb9a">package_metadata</a> (const Dictionary &amp;p_world)</td></tr>
 <tr class="memitem:ad5638848190f9097b8bfc59427ce16e2" id="r_ad5638848190f9097b8bfc59427ce16e2"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad5638848190f9097b8bfc59427ce16e2">align_up_page</a> (uint64_t p_value)</td></tr>
 <tr class="memitem:a1bfdc04101c698c330dde546e0cac63c" id="r_a1bfdc04101c698c330dde546e0cac63c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1bfdc04101c698c330dde546e0cac63c">write_header</a> (uint8_t *p_page, const <a class="el" href="structgs__world__paged_1_1HeaderFields.html">HeaderFields</a> &amp;p_header)</td></tr>
 <tr class="memitem:ab276007b3fb571ce4956668b3bf3c63d" id="r_ab276007b3fb571ce4956668b3bf3c63d"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab276007b3fb571ce4956668b3bf3c63d">gsq_record_stored_bytes_limit</a> (uint32_t p_count, uint32_t p_sh_degree)</td></tr>
@@ -209,6 +210,23 @@ Functions</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_sh_degree</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a680e2af3c964de51bf309380c9fedb9a" name="a680e2af3c964de51bf309380c9fedb9a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a680e2af3c964de51bf309380c9fedb9a">&#9670;&#160;</a></span>package_metadata()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">Dictionary gs_world_paged::package_metadata </td>
+          <td>(</td>
+          <td class="paramtype">const Dictionary &amp;</td>          <td class="paramname"><span class="paramname"><em>p_world</em></span></td><td>)</td>
+          <td></td>
         </tr>
       </table>
 </div><div class="memdoc">

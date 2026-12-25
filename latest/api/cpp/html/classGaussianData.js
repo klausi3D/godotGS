@@ -4,6 +4,7 @@ var classGaussianData =
     [ "ChunkSnapshotMetadata", "structGaussianData_1_1ChunkSnapshotMetadata.html", "structGaussianData_1_1ChunkSnapshotMetadata" ],
     [ "GaussianData", "classGaussianData.html#ac8420d56586c93ffba97a98ff458bafb", null ],
     [ "~GaussianData", "classGaussianData.html#ab06af58eeeb7980227ee2639d6aabc11", null ],
+    [ "_duplicate", "classGaussianData.html#a2c73b9b5e0b3069449a0630fc419ca59", null ],
     [ "all_render_fields_finite", "classGaussianData.html#a69b1c0bb4dfec56fb8c7bc9ee6163689", null ],
     [ "apply_brush_stroke", "classGaussianData.html#a5840614c7bd55aedf446272c36adc305", null ],
     [ "apply_color_range", "classGaussianData.html#a6751d8b96433b8820f54946d6b2c0a05", null ],

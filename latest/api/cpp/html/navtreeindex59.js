@@ -1,5 +1,10 @@
 var NAVTREEINDEX59 =
 {
+"structQualityTierConfig.html#a5b2b4ab0207bb24a027c27a9692ed3f7":[1,0,222,23],
+"structQualityTierConfig.html#a62fbd4ec208b77092e6e1cdbb45e6bc1":[1,0,222,21],
+"structQualityTierConfig.html#a631605141e286198ba1e5a750f8bd64a":[1,0,222,2],
+"structQualityTierConfig.html#a65255271fda7ca88a9457470243ade3d":[1,0,222,11],
+"structQualityTierConfig.html#a66790be8db44058dc55d65d693066feb":[1,0,222,6],
 "structQualityTierConfig.html#a6cc2fb933c684b1337390cb38f6550f9":[1,0,222,5],
 "structQualityTierConfig.html#a71e2a5204692487e5ec95906bec497c2":[1,0,222,14],
 "structQualityTierConfig.html#a7fe918e0769bb2601b71c1a047f6b40e":[1,0,222,13],
@@ -244,10 +249,5 @@ var NAVTREEINDEX59 =
 "structRenderDeviceManager_1_1CrossDeviceOperation.html#a205bb76d71c9e15e4bb3d3c00b004f93":[1,0,239,1,1],
 "structRenderDeviceManager_1_1CrossDeviceOperation.html#a79d440130ec72f05fdd671f411ac2608":[1,0,239,1,0],
 "structRenderDeviceManager_1_1CrossDeviceOperation.html#acb83115ca1a13280f29aae0215493f62":[1,0,239,1,2],
-"structRenderDeviceManager_1_1CrossDeviceOperation.html#add73a45939871f925f6fd5aecf620d31":[1,0,239,1,3],
-"structRenderDeviceManager_1_1TextureTraceEntry.html":[1,0,239,0],
-"structRenderDeviceManager_1_1TextureTraceEntry.html#a245309b025316bbf7e0556d62ccbe423":[1,0,239,0,1],
-"structRenderDeviceManager_1_1TextureTraceEntry.html#a412146e361dc3b9b22e9c9619dc4089d":[1,0,239,0,0],
-"structRenderDeviceManager_1_1TextureTraceEntry.html#ad84b5d6d907a374842c31f3dcda7c977":[1,0,239,0,2],
-"structRenderDeviceManager_1_1TextureTraceEntry.html#af971d43449f8baee85db325c67f8758b":[1,0,239,0,3]
+"structRenderDeviceManager_1_1CrossDeviceOperation.html#add73a45939871f925f6fd5aecf620d31":[1,0,239,1,3]
 };

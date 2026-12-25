@@ -1,5 +1,10 @@
 var NAVTREEINDEX47 =
 {
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#add751689064ccf4fa8747f9edca212d0":[1,0,9,1,7,10],
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#af7fa79b5f9c753dfa654fc81f75e1386":[0,0,12,2,7,1],
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#af7fa79b5f9c753dfa654fc81f75e1386":[1,0,9,1,7,1],
+"structGaussianSplatting_1_1GpuPassTiming_1_1StageTimes.html":[0,0,12,2,4],
+"structGaussianSplatting_1_1GpuPassTiming_1_1StageTimes.html":[1,0,9,1,4],
 "structGaussianSplatting_1_1GpuPassTiming_1_1StageTimes.html#a250683ca1fa43ac35b9b4a5e7684f1ec":[0,0,12,2,4,0],
 "structGaussianSplatting_1_1GpuPassTiming_1_1StageTimes.html#a250683ca1fa43ac35b9b4a5e7684f1ec":[1,0,9,1,4,0],
 "structGaussianSplatting_1_1GpuPassTiming_1_1StageTimes.html#a5261cb735fe015a51da0186ce1005b5c":[0,0,12,2,4,1],
@@ -244,10 +249,5 @@ var NAVTREEINDEX47 =
 "structGaussianSplatting_1_1PainterlyRefusalState.html#a051009ffde21ffeb8405547b0efc9597":[1,0,9,36,0],
 "structGaussianSplatting_1_1PainterlyRefusalState.html#a6638eeec8b65e4d1da6e81f94ad672cb":[0,0,12,37,2],
 "structGaussianSplatting_1_1PainterlyRefusalState.html#a6638eeec8b65e4d1da6e81f94ad672cb":[1,0,9,36,2],
-"structGaussianSplatting_1_1PainterlyRefusalState.html#ae6a2c5f0af7584e3ade440aa05355d95":[0,0,12,37,1],
-"structGaussianSplatting_1_1PainterlyRefusalState.html#ae6a2c5f0af7584e3ade440aa05355d95":[1,0,9,36,1],
-"structGaussianSplatting_1_1PassColors.html":[0,0,12,30],
-"structGaussianSplatting_1_1PassColors.html":[1,0,9,29],
-"structGaussianSplatting_1_1SceneHeader.html":[0,0,12,21],
-"structGaussianSplatting_1_1SceneHeader.html":[1,0,9,20]
+"structGaussianSplatting_1_1PainterlyRefusalState.html#ae6a2c5f0af7584e3ade440aa05355d95":[0,0,12,37,1]
 };

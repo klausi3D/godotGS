@@ -1,5 +1,7 @@
 var NAVTREEINDEX24 =
 {
+"hlod__page__pool_8h_source.html":[2,0,0,0,6,9],
+"hlod__pool__resize_8h.html":[2,0,0,0,11,43],
 "hlod__pool__resize_8h_source.html":[2,0,0,0,11,43],
 "hlod__resident__auto__tree_8cpp.html":[2,0,0,0,6,10],
 "hlod__resident__auto__tree_8h.html":[2,0,0,0,6,11],
@@ -247,7 +249,5 @@ var NAVTREEINDEX24 =
 "namespaceGaussianSplatting.html#a4a21b91aba7f28d1c2ca7cc01cb7cc11":[0,0,12,105],
 "namespaceGaussianSplatting.html#a4a21b91aba7f28d1c2ca7cc01cb7cc11a27fa0f22f1734c39b6d85bd314b42df0":[0,0,12,105,0],
 "namespaceGaussianSplatting.html#a4a21b91aba7f28d1c2ca7cc01cb7cc11ac2639ac22e2d44ac5862b79199f6bd7c":[0,0,12,105,1],
-"namespaceGaussianSplatting.html#a4da9145f34a054fc10a9369700af7ba4":[0,0,12,101],
-"namespaceGaussianSplatting.html#a4da9145f34a054fc10a9369700af7ba4a2a5aad1664f828448481ee7377612724":[0,0,12,101,0],
-"namespaceGaussianSplatting.html#a4da9145f34a054fc10a9369700af7ba4a428af33fbb46f752e4eb36f9391d9062":[0,0,12,101,2]
+"namespaceGaussianSplatting.html#a4da9145f34a054fc10a9369700af7ba4":[0,0,12,101]
 };

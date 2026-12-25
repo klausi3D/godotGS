@@ -1,5 +1,10 @@
 var NAVTREEINDEX45 =
 {
+"structGaussianSplatSceneDirector_1_1WorldSubmission.html#a0c9bdf1571b29484e33b30588ed82c26":[1,0,135,1,3],
+"structGaussianSplatSceneDirector_1_1WorldSubmission.html#a120735b5d7be62cdeb1733b1e69f5a74":[1,0,135,1,23],
+"structGaussianSplatSceneDirector_1_1WorldSubmission.html#a2b1a53a7b20578cb38d92ad99a54eb1c":[1,0,135,1,21],
+"structGaussianSplatSceneDirector_1_1WorldSubmission.html#a3083ed6d266c029646cf8d2ed8d7bc65":[1,0,135,1,14],
+"structGaussianSplatSceneDirector_1_1WorldSubmission.html#a3659d6c42f3236ecb0856a35cecc8ac3":[1,0,135,1,11],
 "structGaussianSplatSceneDirector_1_1WorldSubmission.html#a40d0d5eb7a9d2274d87f07129b357a68":[1,0,135,1,7],
 "structGaussianSplatSceneDirector_1_1WorldSubmission.html#a411e00c0ffb4b859107e238b210ac596":[1,0,135,1,5],
 "structGaussianSplatSceneDirector_1_1WorldSubmission.html#a41a995b97308ee00cf9ca740372e5846":[1,0,135,1,6],
@@ -244,10 +249,5 @@ var NAVTREEINDEX45 =
 "structGaussianSplatting_1_1ChunkLODSelection.html#ab8961e01eb10dec82cbda1ea39ab0afd":[1,0,9,8,2],
 "structGaussianSplatting_1_1ChunkLODSelection.html#afcced0da1b33a1aab8c5120f1a41ea77":[0,0,12,9,0],
 "structGaussianSplatting_1_1ChunkLODSelection.html#afcced0da1b33a1aab8c5120f1a41ea77":[1,0,9,8,0],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html":[0,0,12,0,1],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html":[1,0,9,0,1],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#a29babc699c20e582de628cc419055fc8":[0,0,12,0,1,1],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#a29babc699c20e582de628cc419055fc8":[1,0,9,0,1,1],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#ab0448fdea11c866d9de5f1f801e40756":[0,0,12,0,1,0],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#ab0448fdea11c866d9de5f1f801e40756":[1,0,9,0,1,0]
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html":[0,0,12,0,1]
 };

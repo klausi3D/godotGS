@@ -1,5 +1,10 @@
 var NAVTREEINDEX38 =
 {
+"structGaussianRenderFacadeState_1_1ResourceState.html#afdb82a3fae7c50afb0087d6e1e009942":[1,0,3,2,163],
+"structGaussianRenderFacadeState_1_1ResourceState.html#afe3b752df6157d1dc3f67f6f4177ac77":[0,0,4,2,243],
+"structGaussianRenderFacadeState_1_1ResourceState.html#afe3b752df6157d1dc3f67f6f4177ac77":[1,0,3,2,243],
+"structGaussianRenderFacadeState_1_1ResourceState.html#afef537d13d07fdda9d66d380218acdf7":[0,0,4,2,236],
+"structGaussianRenderFacadeState_1_1ResourceState.html#afef537d13d07fdda9d66d380218acdf7":[1,0,3,2,236],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html":[0,0,4,2,4],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html":[1,0,3,2,4],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a009155cefd84bee5c8e92e18d570f99c":[0,0,4,2,4,23],
@@ -244,10 +249,5 @@ var NAVTREEINDEX38 =
 "structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html":[1,0,3,2,6],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html#a014a3dd6ff95ccd852c3a048afa90d6d":[0,0,4,2,6,5],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html#a014a3dd6ff95ccd852c3a048afa90d6d":[1,0,3,2,6,5],
-"structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html#a3006c457a908742045f505867cbe3786":[0,0,4,2,6,2],
-"structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html#a3006c457a908742045f505867cbe3786":[1,0,3,2,6,2],
-"structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html#a335f726b8843fe84c2199bbd856d2033":[0,0,4,2,6,7],
-"structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html#a335f726b8843fe84c2199bbd856d2033":[1,0,3,2,6,7],
-"structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html#a3fdacb16a8cf28ac9b3df507af396afa":[0,0,4,2,6,0],
-"structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html#a3fdacb16a8cf28ac9b3df507af396afa":[1,0,3,2,6,0]
+"structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html#a3006c457a908742045f505867cbe3786":[0,0,4,2,6,2]
 };

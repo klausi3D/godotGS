@@ -1,5 +1,18 @@
 var NAVTREEINDEX78 =
 {
+"structspz_1_1CoordinateConverter.html#a41faac2b00c5de20b3dc2ba422e0b88b":[0,0,71,9,3],
+"structspz_1_1CoordinateConverter.html#a41faac2b00c5de20b3dc2ba422e0b88b":[1,0,51,9,3],
+"structspz_1_1CoordinateConverter.html#a70e1e911eddb207863fc42055bd5f728":[0,0,71,9,4],
+"structspz_1_1CoordinateConverter.html#a70e1e911eddb207863fc42055bd5f728":[1,0,51,9,4],
+"structspz_1_1CoordinateConverter.html#a73aab8022046454a7371a4a67748bac6":[0,0,71,9,5],
+"structspz_1_1CoordinateConverter.html#a73aab8022046454a7371a4a67748bac6":[1,0,51,9,5],
+"structspz_1_1CoordinateConverter.html#a9b9c47f64b52cd28bbc33d377081f96b":[0,0,71,9,1],
+"structspz_1_1CoordinateConverter.html#a9b9c47f64b52cd28bbc33d377081f96b":[1,0,51,9,1],
+"structspz_1_1CoordinateConverter.html#ad3c2ae29dd795cc59421508edef8c0fd":[0,0,71,9,2],
+"structspz_1_1CoordinateConverter.html#ad3c2ae29dd795cc59421508edef8c0fd":[1,0,51,9,2],
+"structspz_1_1GaussianCloud.html":[0,0,71,10],
+"structspz_1_1GaussianCloud.html":[1,0,51,10],
+"structspz_1_1GaussianCloud.html#a06976ef86dcaa0d22155ce852f976fc6":[0,0,71,10,9],
 "structspz_1_1GaussianCloud.html#a06976ef86dcaa0d22155ce852f976fc6":[1,0,51,10,9],
 "structspz_1_1GaussianCloud.html#a152b18fde22010a361da083658a2fe5a":[0,0,71,10,1],
 "structspz_1_1GaussianCloud.html#a152b18fde22010a361da083658a2fe5a":[1,0,51,10,1],

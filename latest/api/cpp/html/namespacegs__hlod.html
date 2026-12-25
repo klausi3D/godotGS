@@ -155,6 +155,7 @@ Functions</h2></td></tr>
 <tr class="memitem:adff2e145a6fd60d91ca6ee4a9b0160e7" id="r_adff2e145a6fd60d91ca6ee4a9b0160e7"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adff2e145a6fd60d91ca6ee4a9b0160e7">bake_world</a> (const <a class="el" href="structgs__hlod_1_1BakeInput.html">BakeInput</a> &amp;p_input, const <a class="el" href="structgs__hlod_1_1BakeParams.html">BakeParams</a> &amp;p_params, <a class="el" href="structgs__hlod_1_1BakeResult.html">BakeResult</a> &amp;r_result, String *r_error, Error *r_code)</td></tr>
 <tr class="memitem:a09411da063f05a8f69f9255e873c6b89" id="r_a09411da063f05a8f69f9255e873c6b89"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a09411da063f05a8f69f9255e873c6b89">offline_job_check</a> ()</td></tr>
 <tr class="memitem:a3a67ec2ebdfe3e2a24abf9f1c0dbd8f3" id="r_a3a67ec2ebdfe3e2a24abf9f1c0dbd8f3"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3a67ec2ebdfe3e2a24abf9f1c0dbd8f3">set_node_payload_semantics</a> (<a class="el" href="structGaussianSplatHlodNode.html">GaussianSplatHlodNode</a> &amp;r_node, const <a class="el" href="structgs__hlod_1_1SplatSpan.html">SplatSpan</a> &amp;p_payload)</td></tr>
+<tr class="memitem:a2c3ebe3ec0f382ce31676f29a6d49add" id="r_a2c3ebe3ec0f382ce31676f29a6d49add"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2c3ebe3ec0f382ce31676f29a6d49add">members_coverage</a> (const <a class="el" href="structgs__hlod_1_1SplatSpan.html">SplatSpan</a> &amp;p_rep, const uint32_t *p_members, uint32_t p_member_count, const double p_u[3], const double p_v[3])</td></tr>
 <tr class="memitem:a6c4c941c850c5b77a1a807b2c051e39a" id="r_a6c4c941c850c5b77a1a807b2c051e39a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6c4c941c850c5b77a1a807b2c051e39a">splat_covariance</a> (const <a class="el" href="structGaussian.html">Gaussian</a> &amp;p_g, double r_cov[6])</td></tr>
 <tr class="memitem:a79595189b962484e5dbc9ff49c99960e" id="r_a79595189b962484e5dbc9ff49c99960e"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a79595189b962484e5dbc9ff49c99960e">importance_area</a> (const <a class="el" href="structGaussian.html">Gaussian</a> &amp;p_g)</td></tr>
 <tr class="memitem:aa665bd835f8b57e1bd2fb28617e93901" id="r_aa665bd835f8b57e1bd2fb28617e93901"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa665bd835f8b57e1bd2fb28617e93901">importance_order</a> (const <a class="el" href="structgs__hlod_1_1SplatSpan.html">SplatSpan</a> &amp;p_span, LocalVector&lt; uint32_t &gt; &amp;r_order)</td></tr>
@@ -180,6 +181,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a3626cee853726b9649306ca3be75f1c6" id="r_a3626cee853726b9649306ca3be75f1c6"><td class="memTemplParams" colspan="2">template&lt;typename T&gt; </td></tr>
 <tr class="memitem:a3626cee853726b9649306ca3be75f1c6 template"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3626cee853726b9649306ca3be75f1c6">quality_resize_or_fail</a> (Vector&lt; T &gt; &amp;p_vector, uint64_t p_count, const char *p_where)</td></tr>
 <tr class="memitem:ad52b97774cf1b7ad67b0a9879778d5da" id="r_ad52b97774cf1b7ad67b0a9879778d5da"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad52b97774cf1b7ad67b0a9879778d5da">slow_source_warning</a> (const <a class="el" href="structgs__hlod_1_1TiledBakeReport.html">TiledBakeReport</a> &amp;p_report, uint32_t p_splat_count, uint64_t p_splat_bytes, uint32_t p_workers, uint32_t p_max_tile_splats, uint32_t p_slow_passes=<a class="el" href="#a4b7d0ec8c3f94796a47864c101d5ac1f">kSlowSourcePasses</a>)</td></tr>
+<tr class="memitem:a67e2833da80e1b770fcda45a186e5ec1" id="r_a67e2833da80e1b770fcda45a186e5ec1"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a67e2833da80e1b770fcda45a186e5ec1">is_merge_only_bake_rule</a> (uint32_t p_rule)</td></tr>
 <tr class="memitem:ab63febeec458b478ff0c8f6b1801165a" id="r_ab63febeec458b478ff0c8f6b1801165a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab63febeec458b478ff0c8f6b1801165a">add_payload_bounds</a> (const <a class="el" href="structgs__hlod_1_1SplatSpan.html">SplatSpan</a> &amp;p_span, const double p_shift[3], <a class="el" href="structgs__hlod_1_1BoundsAccumulator.html">BoundsAccumulator</a> &amp;r_bounds)</td></tr>
 <tr class="memitem:a46965cd2f920f2abd745c394775b1e3a" id="r_a46965cd2f920f2abd745c394775b1e3a"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a46965cd2f920f2abd745c394775b1e3a">payload_radius</a> (const <a class="el" href="structgs__hlod_1_1SplatSpan.html">SplatSpan</a> &amp;p_span, const double p_shift[3], const double p_mid[3])</td></tr>
 <tr class="memitem:a2a3fbb9e9f9bb7e22ee362e8a9fc30f0" id="r_a2a3fbb9e9f9bb7e22ee362e8a9fc30f0"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2a3fbb9e9f9bb7e22ee362e8a9fc30f0">round_down_offset</a> (double p_center, double p_target)</td></tr>
@@ -471,6 +473,31 @@ template&lt;typename T&gt; </div>
 
 </div>
 </div>
+<a id="a67e2833da80e1b770fcda45a186e5ec1" name="a67e2833da80e1b770fcda45a186e5ec1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a67e2833da80e1b770fcda45a186e5ec1">&#9670;&#160;</a></span>is_merge_only_bake_rule()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod::is_merge_only_bake_rule </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_rule</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a41c1d454fb3f70f9b7941ee813173dcb" name="a41c1d454fb3f70f9b7941ee813173dcb"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a41c1d454fb3f70f9b7941ee813173dcb">&#9670;&#160;</a></span>leaf_axis_exact()</h2>
 
@@ -486,6 +513,42 @@ template&lt;typename T&gt; </div>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_cell_center</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a2c3ebe3ec0f382ce31676f29a6d49add" name="a2c3ebe3ec0f382ce31676f29a6d49add"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2c3ebe3ec0f382ce31676f29a6d49add">&#9670;&#160;</a></span>members_coverage()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">double gs_hlod::members_coverage </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod_1_1SplatSpan.html">SplatSpan</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_rep</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const uint32_t *</td>          <td class="paramname"><span class="paramname"><em>p_members</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_member_count</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const double</td>          <td class="paramname"><span class="paramname"><em>p_u</em></span>[3], </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const double</td>          <td class="paramname"><span class="paramname"><em>p_v</em></span>[3]&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

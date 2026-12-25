@@ -1,5 +1,7 @@
 var NAVTREEINDEX21 =
 {
+"compute__infrastructure_8h_source.html":[2,0,0,0,1,1],
+"coordinate-system-adobe_8h.html":[2,0,0,0,13,0,0],
 "coordinate-system-adobe_8h_source.html":[2,0,0,0,13,0,0],
 "culler__interfaces_8h.html":[2,0,0,0,4,0],
 "culler__interfaces_8h_source.html":[2,0,0,0,4,0],
@@ -247,7 +249,5 @@ var NAVTREEINDEX21 =
 "gaussian__gpu__layout_8h.html#afdce846213d95df791d219ac465cc808":[2,0,0,0,11,8,29],
 "gaussian__gpu__layout_8h_source.html":[2,0,0,0,11,8],
 "gaussian__import__dialog_8cpp.html":[2,0,0,0,3,8],
-"gaussian__import__dialog_8h.html":[2,0,0,0,3,9],
-"gaussian__import__dialog_8h_source.html":[2,0,0,0,3,9],
-"gaussian__import__preset_8cpp.html":[2,0,0,0,5,3]
+"gaussian__import__dialog_8h.html":[2,0,0,0,3,9]
 };

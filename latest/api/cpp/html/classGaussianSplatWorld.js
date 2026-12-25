@@ -1,6 +1,7 @@
 var classGaussianSplatWorld =
 [
     [ "HlodBakeCentreSnap", "structGaussianSplatWorld_1_1HlodBakeCentreSnap.html", "structGaussianSplatWorld_1_1HlodBakeCentreSnap" ],
+    [ "_duplicate", "classGaussianSplatWorld.html#afbdd782f2afccd214cf19b0f0176d72a", null ],
     [ "_get", "classGaussianSplatWorld.html#a713349167f77ca11ad95c070c36811d2", null ],
     [ "_get_property_list", "classGaussianSplatWorld.html#a6f147b2db0492ae56af3966df1784d7f", null ],
     [ "bake_hlod", "classGaussianSplatWorld.html#ae937401ba22e07aca568f0b231e9831c", null ],

@@ -1,5 +1,10 @@
 var NAVTREEINDEX46 =
 {
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html":[1,0,9,0,1],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#a29babc699c20e582de628cc419055fc8":[0,0,12,0,1,1],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#a29babc699c20e582de628cc419055fc8":[1,0,9,0,1,1],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#ab0448fdea11c866d9de5f1f801e40756":[0,0,12,0,1,0],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#ab0448fdea11c866d9de5f1f801e40756":[1,0,9,0,1,0],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html":[0,0,12,0,2],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html":[1,0,9,0,2],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a7af55cb22c1812e5228ce217d418d6af":[0,0,12,0,2,1],
@@ -244,10 +249,5 @@ var NAVTREEINDEX46 =
 "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#ac8a45e5edd7716033b5da6ff0f70e08a":[1,0,9,1,7,4],
 "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#acdcde538dc55fba8bda86a2f3f57fd7e":[0,0,12,2,7,5],
 "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#acdcde538dc55fba8bda86a2f3f57fd7e":[1,0,9,1,7,5],
-"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#add751689064ccf4fa8747f9edca212d0":[0,0,12,2,7,10],
-"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#add751689064ccf4fa8747f9edca212d0":[1,0,9,1,7,10],
-"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#af7fa79b5f9c753dfa654fc81f75e1386":[0,0,12,2,7,1],
-"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#af7fa79b5f9c753dfa654fc81f75e1386":[1,0,9,1,7,1],
-"structGaussianSplatting_1_1GpuPassTiming_1_1StageTimes.html":[0,0,12,2,4],
-"structGaussianSplatting_1_1GpuPassTiming_1_1StageTimes.html":[1,0,9,1,4]
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#add751689064ccf4fa8747f9edca212d0":[0,0,12,2,7,10]
 };

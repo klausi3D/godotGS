@@ -1,5 +1,10 @@
 var NAVTREEINDEX40 =
 {
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a1f64a371eabd2ef63d771785d4771632":[1,0,5,2,62],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a217a50c3464d0b40d7ff5b5f7808e6cb":[0,0,6,2,4],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a217a50c3464d0b40d7ff5b5f7808e6cb":[1,0,5,2,4],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a225bab0ea9a808f6d78da603d1537bce":[0,0,6,2,104],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a225bab0ea9a808f6d78da603d1537bce":[1,0,5,2,104],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a246ba1f105435a01d339c7be53b60fae":[0,0,6,2,47],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a246ba1f105435a01d339c7be53b60fae":[1,0,5,2,47],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a2d3def62620d2463f1b18a7a6c7ff446":[0,0,6,2,52],
@@ -244,10 +249,5 @@ var NAVTREEINDEX40 =
 "structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a10e83882aa4cfae94e6cce6245c2c9a9":[1,0,6,7,32],
 "structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a12f3c5f01821b9d2de09a26dde715e67":[0,0,7,7,19],
 "structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a12f3c5f01821b9d2de09a26dde715e67":[1,0,6,7,19],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a165a549031d6c0bc8574f87141071371":[0,0,7,7,8],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a165a549031d6c0bc8574f87141071371":[1,0,6,7,8],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a1c48e70a66ed7da34e8d3506e195a0f8":[0,0,7,7,11],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a1c48e70a66ed7da34e8d3506e195a0f8":[1,0,6,7,11],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a1e082a5dc95855376b0db49a865bf7b5":[0,0,7,7,24],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a1e082a5dc95855376b0db49a865bf7b5":[1,0,6,7,24]
+"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a165a549031d6c0bc8574f87141071371":[0,0,7,7,8]
 };

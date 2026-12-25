@@ -290,6 +290,10 @@ Static Public Member Functions</h2></td></tr>
 <tr class="memitem:a87fc3097f46e55ca368bab090970fee7" id="r_a87fc3097f46e55ca368bab090970fee7"><td class="memItemLeft" align="right" valign="top">static RenderingDevice *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a87fc3097f46e55ca368bab090970fee7">get_rendering_device</a> ()</td></tr>
 <tr class="memdesc:a87fc3097f46e55ca368bab090970fee7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns a cached RenderingDevice singleton.  <br /></td></tr>
 </table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-pro-methods" class="groupheader"><a id="pro-methods" name="pro-methods"></a>
+Protected Member Functions</h2></td></tr>
+<tr class="memitem:a2c73b9b5e0b3069449a0630fc419ca59" id="r_a2c73b9b5e0b3069449a0630fc419ca59"><td class="memItemLeft" align="right" valign="top">Ref&lt; Resource &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2c73b9b5e0b3069449a0630fc419ca59">_duplicate</a> (const DuplicateParams &amp;p_params) const override</td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pro-static-methods" class="groupheader"><a id="pro-static-methods" name="pro-static-methods"></a>
 Static Protected Member Functions</h2></td></tr>
 <tr class="memitem:aa479c7b3aa99287a4ed7ff5fcb2fb40e" id="r_aa479c7b3aa99287a4ed7ff5fcb2fb40e"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa479c7b3aa99287a4ed7ff5fcb2fb40e">_bind_methods</a> ()</td></tr>
@@ -414,6 +418,31 @@ Spatial Queries</h2></td></tr>
 
 <p>Debug-only diagnostic for raw storage accessors. </p>
 <p>Fires once per process (in DEV_ENABLED builds) when the caller is off-main-thread. Intended to surface long-tail worker-thread readers that should be migrated to <a class="el" href="#a69c889321e57cc38a5c3d3a1451712a3" title="Captures a coherent chunk snapshot for async pack jobs.">capture_chunk_snapshot()</a>. In release builds this compiles to a no-op. </p>
+
+</div>
+</div>
+<a id="a2c73b9b5e0b3069449a0630fc419ca59" name="a2c73b9b5e0b3069449a0630fc419ca59"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2c73b9b5e0b3069449a0630fc419ca59">&#9670;&#160;</a></span>_duplicate()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">Ref&lt; Resource &gt; GaussianData::_duplicate </td>
+          <td>(</td>
+          <td class="paramtype">const DuplicateParams &amp;</td>          <td class="paramname"><span class="paramname"><em>p_params</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel override">override</span><span class="mlabel protected">protected</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
 
 </div>
 </div>

@@ -1,5 +1,10 @@
 var NAVTREEINDEX63 =
 {
+"structTileRasterizerStage.html#a818f50051890522955c5538ae474c58c":[1,0,307,17],
+"structTileRasterizerStage.html#a8e9ff85bf276524ffdb4ef985680bfd3":[1,0,307,4],
+"structTileRasterizerStage.html#a90c41b0b404434b31bb183f4700eb303":[1,0,307,37],
+"structTileRasterizerStage.html#a91522d92dff4f606ac1e21875c161d88":[1,0,307,32],
+"structTileRasterizerStage.html#a922c2f4691a13b8b899ea6b4a049ff05":[1,0,307,2],
 "structTileRasterizerStage.html#a93beb5bab84d453f1cfb33aecee036a5":[1,0,307,24],
 "structTileRasterizerStage.html#aa21bbf03a366d0b20e76ac5d9e5bae0d":[1,0,307,40],
 "structTileRasterizerStage.html#aa5178f519b16445fdc2f864e887bd46e":[1,0,307,13],
@@ -244,10 +249,5 @@ var NAVTREEINDEX63 =
 "structVRAMDebugStats.html#a3bf911272ffcf4bd88aa87513b5096e2":[1,0,316,13],
 "structVRAMDebugStats.html#a46da5450ac83b086319fdd86c07e9a2a":[1,0,316,16],
 "structVRAMDebugStats.html#a4dc8021682c203b949114a8710926cfd":[1,0,316,19],
-"structVRAMDebugStats.html#a5a667d3ee422c5b73b8e453abd8097c1":[1,0,316,15],
-"structVRAMDebugStats.html#a5d8f388586c2499728e8849af3ced097":[1,0,316,5],
-"structVRAMDebugStats.html#a672aeb6d789a88d58b7544893556c6a3":[1,0,316,1],
-"structVRAMDebugStats.html#a67bb6a4bcda68adc9e713a867241e006":[1,0,316,20],
-"structVRAMDebugStats.html#a99a5b1ab40969f5d5250604843bb64db":[1,0,316,12],
-"structVRAMDebugStats.html#aa0df1d901a615301e2e5729e5e191a91":[1,0,316,11]
+"structVRAMDebugStats.html#a5a667d3ee422c5b73b8e453abd8097c1":[1,0,316,15]
 };
