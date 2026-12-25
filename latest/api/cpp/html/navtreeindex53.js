@@ -1,5 +1,6 @@
 var NAVTREEINDEX53 =
 {
+"structGaussianSplatting_1_1TileResourceController.html#a113687f02bdb5970c51fcfbad46e1da3":[1,0,9,58,13],
 "structGaussianSplatting_1_1TileResourceController.html#a1cffc9ce33f16c39242038d8298f5d21":[0,0,12,59,7],
 "structGaussianSplatting_1_1TileResourceController.html#a1cffc9ce33f16c39242038d8298f5d21":[1,0,9,58,7],
 "structGaussianSplatting_1_1TileResourceController.html#a224721631d2f7084a61473550c73f29b":[0,0,12,59,8],
@@ -248,6 +249,5 @@ var NAVTREEINDEX53 =
 "structGaussianSplatting_1_1TileTimestampRange.html#a91f0a843538c2b2ab8baf3bac4f5be2a":[1,0,9,77,1],
 "structGaussianSplatting_1_1TileTimestampRange.html#a9c78181b7721090a29d01945821a4863":[0,0,12,78,3],
 "structGaussianSplatting_1_1TileTimestampRange.html#a9c78181b7721090a29d01945821a4863":[1,0,9,77,3],
-"structGaussianSplatting_1_1TileTimestampRange.html#aa0b0fcc5d583ea9231f79116990769f6":[0,0,12,78,5],
-"structGaussianSplatting_1_1TileTimestampRange.html#aa0b0fcc5d583ea9231f79116990769f6":[1,0,9,77,5]
+"structGaussianSplatting_1_1TileTimestampRange.html#aa0b0fcc5d583ea9231f79116990769f6":[0,0,12,78,5]
 };

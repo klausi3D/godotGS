@@ -1,5 +1,6 @@
 var NAVTREEINDEX33 =
 {
+"structFrustumCullParamsGPU.html":[1,0,85],
 "structFrustumCullParamsGPU.html#a0be88b7d3d30a4e42874b1b67b7d35c3":[1,0,85,7],
 "structFrustumCullParamsGPU.html#a1a284e8a2873374d6f30113b1713c186":[1,0,85,11],
 "structFrustumCullParamsGPU.html#a1bd01525894b711f4c8bf4c4ad7cdf0a":[1,0,85,10],
@@ -248,6 +249,5 @@ var NAVTREEINDEX33 =
 "structGaussian.html":[1,0,86],
 "structGaussian.html#a188ec6841b6fbac05fe7420dbdd33157":[1,0,86,2],
 "structGaussian.html#a289d33d9a7ec2038dc8c66038d93a7dc":[1,0,86,6],
-"structGaussian.html#a4572a3bdd045f048d01e9b27814e1c91":[1,0,86,4],
-"structGaussian.html#a66aa515b3549ef8892dbc9f2fa6b19ca":[1,0,86,3]
+"structGaussian.html#a4572a3bdd045f048d01e9b27814e1c91":[1,0,86,4]
 };

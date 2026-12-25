@@ -1,5 +1,6 @@
 var NAVTREEINDEX59 =
 {
+"structPayloadPageStore_1_1Stats.html#a828e49d7a74978b169ad1253c3834005":[1,0,220,6,38],
 "structPayloadPageStore_1_1Stats.html#a84026be129c6f149a9bacbe4c6a03c02":[1,0,220,6,33],
 "structPayloadPageStore_1_1Stats.html#a8667e7f89fd843018ee13354f17344c1":[1,0,220,6,11],
 "structPayloadPageStore_1_1Stats.html#a8d9a7f6e38b8e451d7a65b21ec7b7931":[1,0,220,6,43],
@@ -248,6 +249,5 @@ var NAVTREEINDEX59 =
 "structRasterPerformance.html#a7de10f0c3942a793e6ab972e36a8225e":[1,0,234,10],
 "structRasterPerformance.html#a888c6b678b6fa02811debd26864739b4":[1,0,234,0],
 "structRasterPerformance.html#a9ee09adae1485e68816d1a5966172a73":[1,0,234,2],
-"structRasterPerformance.html#aac051518008534851c7ea6184915a898":[1,0,234,9],
-"structRasterPerformance.html#ab2b65dfafefd103caa19091d23803e9e":[1,0,234,12]
+"structRasterPerformance.html#aac051518008534851c7ea6184915a898":[1,0,234,9]
 };

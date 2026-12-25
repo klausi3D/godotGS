@@ -1,5 +1,6 @@
 var NAVTREEINDEX65 =
 {
+"structgs__collision_1_1VoxelBox.html":[0,0,19,3],
 "structgs__collision_1_1VoxelBox.html":[1,0,12,3],
 "structgs__collision_1_1VoxelBox.html#a1e531a9772770e188c7273f1c2f1fa94":[0,0,19,3,2],
 "structgs__collision_1_1VoxelBox.html#a1e531a9772770e188c7273f1c2f1fa94":[1,0,12,3,2],
@@ -248,6 +249,5 @@ var NAVTREEINDEX65 =
 "structgs__hlod_1_1InteriorBakeScratch.html#ac1d2722d729f197d268629f511478c9b":[0,0,24,15,1],
 "structgs__hlod_1_1InteriorBakeScratch.html#ac1d2722d729f197d268629f511478c9b":[1,0,16,15,1],
 "structgs__hlod_1_1InteriorBakeScratch.html#ad4fd212d83a33a2ea38429c42f785a13":[0,0,24,15,0],
-"structgs__hlod_1_1InteriorBakeScratch.html#ad4fd212d83a33a2ea38429c42f785a13":[1,0,16,15,0],
-"structgs__hlod_1_1MergeCellEntry.html":[0,0,24,12]
+"structgs__hlod_1_1InteriorBakeScratch.html#ad4fd212d83a33a2ea38429c42f785a13":[1,0,16,15,0]
 };

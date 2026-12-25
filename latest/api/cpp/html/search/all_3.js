@@ -224,7 +224,7 @@ var searchData=
   ['build_5finstance_5fgrading_5fbuffer_5ffor_5frenderer_221',['build_instance_grading_buffer_for_renderer',['../classGaussianSplatSceneDirector.html#adaac4ff4973dcd2469561ca0c169e916',1,'GaussianSplatSceneDirector']]],
   ['build_5flimits_222',['build_limits',['../namespacegs__world__rewrite.html#a726b7a23ba7ede895e2eff74d1a1a591',1,'gs_world_rewrite']]],
   ['build_5foctree_223',['build_octree',['../classGaussianData.html#a0bd6570d08f4c7fd897b3a5633de4274',1,'GaussianData']]],
-  ['build_5fpackage_224',['build_package',['../namespacegs__world__rewrite.html#ab77a00535c4b415eee453c61e8e183f6',1,'gs_world_rewrite']]],
+  ['build_5fpackage_224',['build_package',['../namespacegs__world__rewrite.html#a8ea2106c2fd0426ae1c657b6092aed2e',1,'gs_world_rewrite']]],
   ['build_5fparams_225',['build_params',['../structTileRenderParamsBuilder.html#a1f6d783d9fe8dced40f4f97d08479813',1,'TileRenderParamsBuilder']]],
   ['build_5fplan_226',['build_plan',['../namespacegs__world__generator.html#ab5fb426d8757e42bede7f0e388a90726',1,'gs_world_generator']]],
   ['build_5fprefix_5fparams_227',['build_prefix_params',['../structTilePrefixScanStage.html#a74e7b09cefa031dcc61a9d6bcdb3e5ef',1,'TilePrefixScanStage']]],

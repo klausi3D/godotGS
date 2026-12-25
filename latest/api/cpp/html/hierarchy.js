@@ -455,6 +455,8 @@ var hierarchy =
     [ "OwnerMismatchRemediationResult", "structOwnerMismatchRemediationResult.html", null ],
     [ "gs_hlod_runtime::NodeResidency::OwnerStats", "structgs__hlod__runtime_1_1NodeResidency_1_1OwnerStats.html", null ],
     [ "NodeResidency::OwnerStats", "structNodeResidency_1_1OwnerStats.html", null ],
+    [ "gs_world_rewrite::PackageOptions", "structgs__world__rewrite_1_1PackageOptions.html", null ],
+    [ "gs_world_rewrite::PackageReport", "structgs__world__rewrite_1_1PackageReport.html", null ],
     [ "PackedGaussian", "structPackedGaussian.html", null ],
     [ "spz::PackedGaussian", "structspz_1_1PackedGaussian.html", null ],
     [ "PackedGaussianQuantized", "structPackedGaussianQuantized.html", null ],

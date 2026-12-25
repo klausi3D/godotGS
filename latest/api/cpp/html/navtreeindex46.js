@@ -1,5 +1,6 @@
 var NAVTREEINDEX46 =
 {
+"structGaussianSplatting_1_1AnimationTrack.html#ab6e1e0c9c5344760905c2776a5c31af9":[1,0,9,3,1],
 "structGaussianSplatting_1_1AssetReference.html":[0,0,12,22],
 "structGaussianSplatting_1_1AssetReference.html":[1,0,9,21],
 "structGaussianSplatting_1_1AssetReference.html#a0ca5c5dbe11da5b16557721e3a06eddc":[0,0,12,22,3],
@@ -248,6 +249,5 @@ var NAVTREEINDEX46 =
 "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a4f801088e433667d145840caac00ef62":[1,0,9,14,17],
 "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a5c0538cd6afb6d506d13a0537af6d3f2":[0,0,12,15,12],
 "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a5c0538cd6afb6d506d13a0537af6d3f2":[1,0,9,14,12],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a6cc9d1c0cbd1af368623b5802aafb825":[0,0,12,15,4],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a6cc9d1c0cbd1af368623b5802aafb825":[1,0,9,14,4]
+"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a6cc9d1c0cbd1af368623b5802aafb825":[0,0,12,15,4]
 };

@@ -1,5 +1,6 @@
 var NAVTREEINDEX63 =
 {
+"structTileBinningStage.html#a319e56c8103806932b2113f52e2094c0":[1,0,306,3],
 "structTileBinningStage.html#a36c007bb8940ae5b9cc627c7a8a5741f":[1,0,306,12],
 "structTileBinningStage.html#a494f9afa3bc274c441477c2d0dc72abd":[1,0,306,5],
 "structTileBinningStage.html#a55cd848054fa4ec798dc188b8b3cd2f8":[1,0,306,16],
@@ -248,6 +249,5 @@ var NAVTREEINDEX63 =
 "structTileRenderer_1_1RenderResult.html#a9708554e9b6ca40124799f00f04e3385":[1,0,311,1,3],
 "structTileRenderer_1_1RenderResult.html#abf0a1bc4f7686a3ec9a355301242b47d":[1,0,311,1,6],
 "structTileResolveStage.html":[1,0,315],
-"structTileResolveStage.html#a0d67774aab6f3d976d7f8be5e6d98f5b":[1,0,315,28],
-"structTileResolveStage.html#a0db8fbb840d17b7f82250d5ac6528df1":[1,0,315,23]
+"structTileResolveStage.html#a0d67774aab6f3d976d7f8be5e6d98f5b":[1,0,315,28]
 };

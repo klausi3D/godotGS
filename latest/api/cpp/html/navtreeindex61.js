@@ -1,5 +1,6 @@
 var NAVTREEINDEX61 =
 {
+"structResidencyBudgetController_1_1AdmissionContext.html#a1c6ce2f2f3049792b40b52058309188f":[1,0,257,2,2],
 "structResidencyBudgetController_1_1AdmissionContext.html#a3905cf88fafab94cad6822ad036ec2c7":[1,0,257,2,7],
 "structResidencyBudgetController_1_1AdmissionContext.html#a6b332713f74ce466e23ee0caf21e05a4":[1,0,257,2,0],
 "structResidencyBudgetController_1_1AdmissionContext.html#ab27b8eddb1a2223d42059818ab37b1c4":[1,0,257,2,5],
@@ -248,6 +249,5 @@ var NAVTREEINDEX61 =
 "structStreamingLatencyHistogram.html#ab2c9b55b37fcd3da94e3783972713785":[1,0,299,4],
 "structStreamingLatencyHistogram.html#afb86cfc102d90cbdfbe7f39ce8566537":[1,0,299,3],
 "structStreamingLatencyHistogram_1_1Snapshot.html":[1,0,299,0],
-"structStreamingLatencyHistogram_1_1Snapshot.html#a2550e9ebd810955b652c54d4d4b9108e":[1,0,299,0,1],
-"structStreamingLatencyHistogram_1_1Snapshot.html#a57bef248ddf3d4f4384e9dc18eeea026":[1,0,299,0,2]
+"structStreamingLatencyHistogram_1_1Snapshot.html#a2550e9ebd810955b652c54d4d4b9108e":[1,0,299,0,1]
 };

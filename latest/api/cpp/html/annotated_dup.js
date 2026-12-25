@@ -455,7 +455,9 @@ var annotated_dup =
     [ "gs_world_rewrite", "namespacegs__world__rewrite.html", [
       [ "StagingDir", "structgs__world__rewrite_1_1StagingDir.html", "structgs__world__rewrite_1_1StagingDir" ],
       [ "Options", "structgs__world__rewrite_1_1Options.html", "structgs__world__rewrite_1_1Options" ],
-      [ "Report", "structgs__world__rewrite_1_1Report.html", "structgs__world__rewrite_1_1Report" ]
+      [ "Report", "structgs__world__rewrite_1_1Report.html", "structgs__world__rewrite_1_1Report" ],
+      [ "PackageOptions", "structgs__world__rewrite_1_1PackageOptions.html", "structgs__world__rewrite_1_1PackageOptions" ],
+      [ "PackageReport", "structgs__world__rewrite_1_1PackageReport.html", "structgs__world__rewrite_1_1PackageReport" ]
     ] ],
     [ "gs_world_transform_bake", "namespacegs__world__transform__bake.html", [
       [ "Map", "structgs__world__transform__bake_1_1Map.html", "structgs__world__transform__bake_1_1Map" ]

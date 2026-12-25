@@ -1,5 +1,6 @@
 var NAVTREEINDEX64 =
 {
+"structTileResolveStage.html#a0db8fbb840d17b7f82250d5ac6528df1":[1,0,315,23],
 "structTileResolveStage.html#a0f8a80301cc6892b245fca51faa7c090":[1,0,315,22],
 "structTileResolveStage.html#a2145a9ab9e2791973fb510da83efca51":[1,0,315,10],
 "structTileResolveStage.html#a23b24bf25d0c7474e580aa9862083735":[1,0,315,2],
@@ -248,6 +249,5 @@ var NAVTREEINDEX64 =
 "structgs__collision_1_1Voxel.html#a0c181a59ff7388a9f9e1e8c3096c5c32":[0,0,19,0,1],
 "structgs__collision_1_1Voxel.html#a0c181a59ff7388a9f9e1e8c3096c5c32":[1,0,12,0,1],
 "structgs__collision_1_1Voxel.html#a3004e4e83a470e774754e7460139423f":[0,0,19,0,0],
-"structgs__collision_1_1Voxel.html#a3004e4e83a470e774754e7460139423f":[1,0,12,0,0],
-"structgs__collision_1_1VoxelBox.html":[0,0,19,3]
+"structgs__collision_1_1Voxel.html#a3004e4e83a470e774754e7460139423f":[1,0,12,0,0]
 };

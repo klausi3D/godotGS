@@ -1,5 +1,6 @@
 var NAVTREEINDEX60 =
 {
+"structRasterPerformance.html#ab2b65dfafefd103caa19091d23803e9e":[1,0,234,12],
 "structRasterPerformance.html#ab8a79c1c07bed5736298e4b2a0e10208":[1,0,234,11],
 "structRasterPerformance.html#abc7ca2beff2f89debd9625b6a343b9b3":[1,0,234,26],
 "structRasterPerformance.html#abc91e86c011a98193a3c0e82424dfea5":[1,0,234,7],
@@ -248,6 +249,5 @@ var NAVTREEINDEX60 =
 "structRenderingError_1_1Code.html#ab78a8289314fba35fa9181606e52fa89":[1,0,246,0,1],
 "structRenderingError_1_1Code.html#abf2b704edbe59e91387f20352fd4bbbb":[1,0,246,0,0],
 "structResidencyBudgetController_1_1AdmissionContext.html":[1,0,257,2],
-"structResidencyBudgetController_1_1AdmissionContext.html#a13892d5777e9f697b20d37d47a744816":[1,0,257,2,8],
-"structResidencyBudgetController_1_1AdmissionContext.html#a1c6ce2f2f3049792b40b52058309188f":[1,0,257,2,2]
+"structResidencyBudgetController_1_1AdmissionContext.html#a13892d5777e9f697b20d37d47a744816":[1,0,257,2,8]
 };

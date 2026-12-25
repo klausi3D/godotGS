@@ -1,5 +1,6 @@
 var NAVTREEINDEX57 =
 {
+"structHlodNodeStreamer_1_1Telemetry.html#a1f32b0e30e7d4be6445b90c873aaa98d":[1,0,171,2,6],
 "structHlodNodeStreamer_1_1Telemetry.html#a2029a474b6cda5e10cce9b908e2e89a7":[1,0,171,2,34],
 "structHlodNodeStreamer_1_1Telemetry.html#a2831ef82a2cb6774a19b351cb77f8a77":[1,0,171,2,57],
 "structHlodNodeStreamer_1_1Telemetry.html#a2dfeb8508bbbc376dfd229861d1305e2":[1,0,171,2,91],
@@ -248,6 +249,5 @@ var NAVTREEINDEX57 =
 "structNodeResidency_1_1RequestResult.html#aee8dcd54ccf07567120e17f9b8d4dbd2":[1,0,207,7,6],
 "structNodeResidency_1_1Stats.html":[1,0,207,3],
 "structNodeResidency_1_1Stats.html#a010c5a77034c1e9ea941260d0b1420fb":[1,0,207,3,7],
-"structNodeResidency_1_1Stats.html#a08f582ae272f300ccfd510e5f29df19e":[1,0,207,3,31],
-"structNodeResidency_1_1Stats.html#a1761d7b69e53e47080cb84d787f05ae9":[1,0,207,3,49]
+"structNodeResidency_1_1Stats.html#a08f582ae272f300ccfd510e5f29df19e":[1,0,207,3,31]
 };

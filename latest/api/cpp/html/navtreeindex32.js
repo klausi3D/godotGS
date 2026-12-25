@@ -1,5 +1,6 @@
 var NAVTREEINDEX32 =
 {
+"streaming__vram__regulator_8cpp.html":[2,0,0,0,2,133],
 "streaming__vram__regulator_8h.html":[2,0,0,0,2,134],
 "streaming__vram__regulator_8h_source.html":[2,0,0,0,2,134],
 "structAlgorithmProbe.html":[1,0,54],
@@ -248,6 +249,5 @@ var NAVTREEINDEX32 =
 "structFramebufferCopyParams.html#a51f42a9882c03dfa2ea282f7f884ecf5":[1,0,83,5],
 "structFramebufferCopyParams.html#a6e886765374b69f60b04e95fdb82c74f":[1,0,83,1],
 "structFramebufferCopyParams.html#ad647a9f991ce27472f03a4f6c3871cbf":[1,0,83,4],
-"structFramebufferCopyParams.html#af215529a1edac9297abc23dd778cd6e6":[1,0,83,0],
-"structFrustumCullParamsGPU.html":[1,0,85]
+"structFramebufferCopyParams.html#af215529a1edac9297abc23dd778cd6e6":[1,0,83,0]
 };
