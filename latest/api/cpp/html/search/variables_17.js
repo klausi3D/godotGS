@@ -46,7 +46,7 @@ var searchData=
   ['window_5fstart_5fframes_43',['window_start_frames',['../structGaussianSplatPerformanceOverlay_1_1FrameClock.html#a8f75f34a9143274d43034d77f770cb9d',1,'GaussianSplatPerformanceOverlay::FrameClock']]],
   ['window_5fstart_5fus_44',['window_start_us',['../structGaussianSplatPerformanceOverlay_1_1FrameClock.html#ac21a7a95b1a7c6420a82177d86875842',1,'GaussianSplatPerformanceOverlay::FrameClock']]],
   ['withheld_5forder_5fcontract_45',['withheld_order_contract',['../structGaussianSplatting_1_1SortOrderContractVerdict.html#a6293d77196762b97d8ed416ce7a8305a',1,'GaussianSplatting::SortOrderContractVerdict']]],
-  ['work_46',['work',['../structgs__hlod_1_1tiled__bake_1_1PlanNode.html#a9a3bcd48b69cb3683852c009be5f79e6',1,'gs_hlod::tiled_bake::PlanNode']]],
+  ['work_46',['work',['../structgs__hlod_1_1tiled__bake_1_1PlanNode.html#a9a3bcd48b69cb3683852c009be5f79e6',1,'gs_hlod::tiled_bake::PlanNode::work'],['../structGaussianSplatRenderer_1_1ContractCall.html#a3a6b6d00845b18170152ff0a8568fc04',1,'GaussianSplatRenderer::ContractCall::work']]],
   ['work_5funits_47',['work_units',['../structgs__hlod_1_1QualityViewResult.html#a585d00e9f54af70aa3574b50c5e39cdd',1,'gs_hlod::QualityViewResult']]],
   ['worker_5fcount_48',['worker_count',['../structgs__hlod_1_1TiledBakeParams.html#aa4aa88b162d39893d641e3033e26cd3c',1,'gs_hlod::TiledBakeParams']]],
   ['workgroup_5fcount_49',['workgroup_count',['../structTilePrefixScanStage_1_1PrefixDispatchContext.html#a7ad0db83795e6771c4c0f678facb7c76',1,'TilePrefixScanStage::PrefixDispatchContext::workgroup_count'],['../structTileRenderer_1_1TilePrefixScanStage_1_1PrefixDispatchContext.html#a23df07676f4c48beb5bd845a8c249298',1,'TileRenderer::TilePrefixScanStage::PrefixDispatchContext::workgroup_count']]],

@@ -1,5 +1,16 @@
 var NAVTREEINDEX17 =
 {
+"classStagedFileChunkPayloadSource.html#afa8ac443ce0e3483b018010518408b7d":[1,0,292,9],
+"classStagedFileChunkPayloadSource_1_1PooledFileLease.html":[1,0,292,2],
+"classStagedFileChunkPayloadSource_1_1PooledFileLease.html#a0406bc0af02a6130ffcbad172934bace":[1,0,292,2,1],
+"classStagedFileChunkPayloadSource_1_1PooledFileLease.html#a2f12430079bf9d3d17367c510e0990ea":[1,0,292,2,0],
+"classStagedFileChunkPayloadSource_1_1PooledFileLease.html#a357086d8f65efcc152ad5576e92579fe":[1,0,292,2,4],
+"classStagedFileChunkPayloadSource_1_1PooledFileLease.html#a92124ef018929c12f1bccf1ece24e8ef":[1,0,292,2,3],
+"classStagedFileChunkPayloadSource_1_1PooledFileLease.html#abd2083f254efa627b1c55c57df6181c5":[1,0,292,2,2],
+"classStagedFileChunkPayloadSource_1_1ScopedReaderSuspend.html":[1,0,292,3],
+"classStagedFileChunkPayloadSource_1_1ScopedReaderSuspend.html#a50b043b0857b7668e7c36ddd4953e8fc":[1,0,292,3,5],
+"classStagedFileChunkPayloadSource_1_1ScopedReaderSuspend.html#a6366b8fdcc3582722a854d2d35f951c0":[1,0,292,3,2],
+"classStagedFileChunkPayloadSource_1_1ScopedReaderSuspend.html#a71257931b2d095966f3ea150df805400":[1,0,292,3,3],
 "classStagedFileChunkPayloadSource_1_1ScopedReaderSuspend.html#a865a2f03121b3b1123ff81cde9614cb0":[1,0,292,3,4],
 "classStagedFileChunkPayloadSource_1_1ScopedReaderSuspend.html#aaa9aeec1e87b05881944b11a15fbaa0a":[1,0,292,3,1],
 "classStagedFileChunkPayloadSource_1_1ScopedReaderSuspend.html#aff56e7783d5d189e233eb637ddc3cbf6":[1,0,292,3,0],
@@ -238,16 +249,5 @@ var NAVTREEINDEX17 =
 "classTileRenderer.html#a14604aa112b7463f8c290a39a3ec5f8f":[1,0,311,160],
 "classTileRenderer.html#a1469aaa3360306fc7c2b071f09792281":[1,0,311,41],
 "classTileRenderer.html#a1544a1aeac7f8ba223125372cbb07680":[1,0,311,205],
-"classTileRenderer.html#a16296462741210def3e628583f9268c8":[1,0,311,190],
-"classTileRenderer.html#a164bac6c5b4428f6b8b7f29b6685a00a":[1,0,311,168],
-"classTileRenderer.html#a16b0229f6d91821c1613039250a25a36":[1,0,311,182],
-"classTileRenderer.html#a19e173ad40213e53c808c9f90024f2f0":[1,0,311,69],
-"classTileRenderer.html#a1b2b508c225a8743eac0b5e75d0be7b6":[1,0,311,83],
-"classTileRenderer.html#a1d3d985793f817c14961374c9aa7a889":[1,0,311,84],
-"classTileRenderer.html#a1f7f21427c329c9e859c5f888643f082":[1,0,311,82],
-"classTileRenderer.html#a1fa399ffa9779000d4684d0f1f1c8fee":[1,0,311,122],
-"classTileRenderer.html#a1ffae647d7440c60219e4802f57163f8":[1,0,311,28],
-"classTileRenderer.html#a202c7e11468c57ad112cd58f3ed0fed5":[1,0,311,81],
-"classTileRenderer.html#a25bfa090936c8f5e75837ff13d695f42":[1,0,311,150],
-"classTileRenderer.html#a27e5ca896d27fe8b29e5aa38cfd39296":[1,0,311,117]
+"classTileRenderer.html#a16296462741210def3e628583f9268c8":[1,0,311,190]
 };

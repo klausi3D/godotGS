@@ -1,5 +1,16 @@
 var NAVTREEINDEX33 =
 {
+"structFloat16Utils_1_1Float16ConversionStats.html#a437f8d56ea0ca0432a82f9a02488045b":[1,0,0,1,1],
+"structFloat16Utils_1_1Float16ConversionStats.html#a4c887abcf432b263992384be02857640":[0,0,0,1,2],
+"structFloat16Utils_1_1Float16ConversionStats.html#a4c887abcf432b263992384be02857640":[1,0,0,1,2],
+"structFloat16Utils_1_1Float16ConversionStats.html#a637be65c4c03091bf3ce7c154e321065":[0,0,0,1,3],
+"structFloat16Utils_1_1Float16ConversionStats.html#a637be65c4c03091bf3ce7c154e321065":[1,0,0,1,3],
+"structFloat16Utils_1_1Float16ConversionStats.html#ae1777331f48264149ae2eaa0359df2be":[0,0,0,1,4],
+"structFloat16Utils_1_1Float16ConversionStats.html#ae1777331f48264149ae2eaa0359df2be":[1,0,0,1,4],
+"structFloat16Utils_1_1QuantizationChunk.html":[0,0,0,0],
+"structFloat16Utils_1_1QuantizationChunk.html":[1,0,0,0],
+"structFloat16Utils_1_1QuantizationChunk.html#a6fa413ba5ec5c598224d5432b5e359a5":[0,0,0,0,0],
+"structFloat16Utils_1_1QuantizationChunk.html#a6fa413ba5ec5c598224d5432b5e359a5":[1,0,0,0,0],
 "structFloat16Utils_1_1QuantizationChunk.html#a96550803efa5f0119e1fc078231728d6":[0,0,0,0,2],
 "structFloat16Utils_1_1QuantizationChunk.html#a96550803efa5f0119e1fc078231728d6":[1,0,0,0,2],
 "structFloat16Utils_1_1QuantizationChunk.html#aaabb18c195aa41dfb306a0fd0a48cf22":[0,0,0,0,3],
@@ -238,16 +249,5 @@ var NAVTREEINDEX33 =
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#ac66a19e4e9f5179f98228d09d0daf46f":[1,0,156,0,17],
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#acaed9a7e318a0027ebcc66a22f51eff0":[1,0,156,0,10],
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#ad3d5a627ded76d76bead2ac83b90a8da":[1,0,156,0,5],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#ae9512d7610d0d12c73aeeff31de3e43b":[1,0,156,0,12],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#aec9c6c7de9a9436f843d2595e99918ba":[1,0,156,0,13],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#aef856798318d52906479e9557fa37869":[1,0,156,0,24],
-"structGSRegionOverrideState_1_1RegionProperties.html":[1,0,162,0],
-"structGSRegionOverrideState_1_1RegionProperties.html#a75fcd9abcf7ff10a04707fbe184739bd":[1,0,162,0,0],
-"structGSRegionOverrideState_1_1RegionProperties.html#aa73cef4e25cd18ff8a3a0bc12d43e29f":[1,0,162,0,1],
-"structGSSceneDepthLinearize.html":[1,0,163],
-"structGSSceneDepthLinearize.html#adbd4ae8a662c0982cd4a10201b995c5c":[1,0,163,1],
-"structGSSceneDepthLinearize.html#af57183a8378a4d332fec0ab90d8a870a":[1,0,163,0],
-"structGSStartupTraceSnapshot.html":[1,0,167],
-"structGSStartupTraceSnapshot.html#a7b97ad5c2faa77a4e7bec8b09306e250":[1,0,167,0],
-"structGSStartupTraceSnapshot.html#ab448a1eadb8a1f41be799c131714fa3f":[1,0,167,1]
+"structGPUSortingPipeline_1_1InstancePipelineInputs.html#ae9512d7610d0d12c73aeeff31de3e43b":[1,0,156,0,12]
 };

@@ -103,6 +103,7 @@ var hierarchy =
     [ "GaussianStreamingTypes::ConfigOverrides", "structGaussianStreamingTypes_1_1ConfigOverrides.html", null ],
     [ "gs_shadow_light_view::Content", "structgs__shadow__light__view_1_1Content.html", null ],
     [ "gs_shadow_refresh::ContentIndex", "structgs__shadow__refresh_1_1ContentIndex.html", null ],
+    [ "GaussianSplatRenderer::ContractCall", "structGaussianSplatRenderer_1_1ContractCall.html", null ],
     [ "gs_hlod_bundle::ContractChange", "structgs__hlod__bundle_1_1ContractChange.html", null ],
     [ "gs_hlod_bundle::ContractChangeDecision", "structgs__hlod__bundle_1_1ContractChangeDecision.html", null ],
     [ "Control", null, [

@@ -1,5 +1,16 @@
 var NAVTREEINDEX32 =
 {
+"streaming__layout__hint_8h.html":[2,0,0,0,2,118],
+"streaming__layout__hint_8h_source.html":[2,0,0,0,2,118],
+"streaming__lod__policy_8cpp.html":[2,0,0,0,2,119],
+"streaming__pool__growth__policy_8h.html":[2,0,0,0,2,120],
+"streaming__pool__growth__policy_8h_source.html":[2,0,0,0,2,120],
+"streaming__quantization_8cpp.html":[2,0,0,0,2,121],
+"streaming__quantization_8h.html":[2,0,0,0,2,122],
+"streaming__quantization_8h_source.html":[2,0,0,0,2,122],
+"streaming__queue__pressure__controller_8cpp.html":[2,0,0,0,2,123],
+"streaming__queue__pressure__controller_8h.html":[2,0,0,0,2,124],
+"streaming__queue__pressure__controller_8h_source.html":[2,0,0,0,2,124],
 "streaming__runtime__state_8h.html":[2,0,0,0,2,125],
 "streaming__runtime__state_8h_source.html":[2,0,0,0,2,125],
 "streaming__telemetry__adapter_8cpp.html":[2,0,0,0,2,126],
@@ -238,16 +249,5 @@ var NAVTREEINDEX32 =
 "structFloat16Utils_1_1Float16ConversionStats.html#a12ff77e42158b25d8b56c0078c499a8d":[1,0,0,1,0],
 "structFloat16Utils_1_1Float16ConversionStats.html#a39ef90134a70725329799d3e14f93ad3":[0,0,0,1,5],
 "structFloat16Utils_1_1Float16ConversionStats.html#a39ef90134a70725329799d3e14f93ad3":[1,0,0,1,5],
-"structFloat16Utils_1_1Float16ConversionStats.html#a437f8d56ea0ca0432a82f9a02488045b":[0,0,0,1,1],
-"structFloat16Utils_1_1Float16ConversionStats.html#a437f8d56ea0ca0432a82f9a02488045b":[1,0,0,1,1],
-"structFloat16Utils_1_1Float16ConversionStats.html#a4c887abcf432b263992384be02857640":[0,0,0,1,2],
-"structFloat16Utils_1_1Float16ConversionStats.html#a4c887abcf432b263992384be02857640":[1,0,0,1,2],
-"structFloat16Utils_1_1Float16ConversionStats.html#a637be65c4c03091bf3ce7c154e321065":[0,0,0,1,3],
-"structFloat16Utils_1_1Float16ConversionStats.html#a637be65c4c03091bf3ce7c154e321065":[1,0,0,1,3],
-"structFloat16Utils_1_1Float16ConversionStats.html#ae1777331f48264149ae2eaa0359df2be":[0,0,0,1,4],
-"structFloat16Utils_1_1Float16ConversionStats.html#ae1777331f48264149ae2eaa0359df2be":[1,0,0,1,4],
-"structFloat16Utils_1_1QuantizationChunk.html":[0,0,0,0],
-"structFloat16Utils_1_1QuantizationChunk.html":[1,0,0,0],
-"structFloat16Utils_1_1QuantizationChunk.html#a6fa413ba5ec5c598224d5432b5e359a5":[0,0,0,0,0],
-"structFloat16Utils_1_1QuantizationChunk.html#a6fa413ba5ec5c598224d5432b5e359a5":[1,0,0,0,0]
+"structFloat16Utils_1_1Float16ConversionStats.html#a437f8d56ea0ca0432a82f9a02488045b":[0,0,0,1,1]
 };

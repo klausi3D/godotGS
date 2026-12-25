@@ -149,4 +149,5 @@ digraph "render_device_manager.cpp"
   Node54 -> Node41 [id="edge94_Node000054_Node000041",color="steelblue1",style="solid",tooltip=" "];
   Node54 -> Node56 [id="edge95_Node000054_Node000056",color="steelblue1",style="solid",tooltip=" "];
   Node56 [id="Node000056",label="functional",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
+  Node1 -> Node8 [id="edge96_Node000001_Node000008",color="steelblue1",style="solid",tooltip=" "];
 }

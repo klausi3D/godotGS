@@ -1,5 +1,14 @@
 var NAVTREEINDEX8 =
 {
+"classGaussianSplatSceneDirector.html#a9a366b86aa622c06cebcc57f25e87bca":[1,0,138,38],
+"classGaussianSplatSceneDirector.html#a9c4b5e092cdba5843760940b9d7fe742":[1,0,138,54],
+"classGaussianSplatSceneDirector.html#ab94dbca3a5b1a21ac98fc4dae5d30ed7":[1,0,138,78],
+"classGaussianSplatSceneDirector.html#ab9523a184ece1053eb3d72d25acb476a":[1,0,138,44],
+"classGaussianSplatSceneDirector.html#abbfc402e3617303c6c9008818c0ee0b2":[1,0,138,57],
+"classGaussianSplatSceneDirector.html#abd7e4d162e826052ce91a74e33c150f7":[1,0,138,59],
+"classGaussianSplatSceneDirector.html#abdb30e54199af0c0072a586045921dff":[1,0,138,66],
+"classGaussianSplatSceneDirector.html#abfc74390fa1d11740fc34a6e3ec20a00":[1,0,138,46],
+"classGaussianSplatSceneDirector.html#ac3a963ecc4ab509a8648b4337aa5d76f":[1,0,138,82],
 "classGaussianSplatSceneDirector.html#ac83e6134b9753fb5be0d692e1a937340":[1,0,138,61],
 "classGaussianSplatSceneDirector.html#ad59796412c3554ffb65ab4b63c49e17e":[1,0,138,94],
 "classGaussianSplatSceneDirector.html#ad7227bfadaad50b23a859c3dd0dc7a7c":[1,0,138,36],
@@ -240,14 +249,5 @@ var NAVTREEINDEX8 =
 "classGaussianSplatWorld3D.html#ac265cb099bfccb3f6fff3ce31b8ffdda":[1,0,144,48],
 "classGaussianSplatWorld3D.html#acae013dc95502534289610a5747c79e3":[1,0,144,35],
 "classGaussianSplatWorld3D.html#ad09cf2a53803c5f7460a6fbdfd56f989":[1,0,144,11],
-"classGaussianSplatWorld3D.html#ad70f79460fd806b74e2419307f1a489d":[1,0,144,51],
-"classGaussianSplatWorld3D.html#adba4de1a8da3d16283fceeb672d1f578":[1,0,144,30],
-"classGaussianSplatWorld3D.html#adfe7f0e9f6c3afa7868d27571222e4db":[1,0,144,47],
-"classGaussianSplatWorld3D.html#ae0123d2ff535674e4aa29dd07e9196a3":[1,0,144,10],
-"classGaussianSplatWorld3D.html#ae0c357607ba48f66f96119096b0d0070":[1,0,144,59],
-"classGaussianSplatWorld3D.html#ae56f4d6799f43c4880ad66624205868a":[1,0,144,53],
-"classGaussianSplatWorld3D.html#ae71f5784eee20e95e2a0006296da7d67":[1,0,144,6],
-"classGaussianSplatWorld3D.html#aeb39e58c8024514ecb42a7ad6102673b":[1,0,144,20],
-"classGaussianSplatWorld3D.html#af3d2088d8abbd5caa504f56cf248ee29":[1,0,144,54],
-"classGaussianSplatWorld3D.html#aff12847a9ad58147a08a95756d600a2f":[1,0,144,33]
+"classGaussianSplatWorld3D.html#ad70f79460fd806b74e2419307f1a489d":[1,0,144,51]
 };
