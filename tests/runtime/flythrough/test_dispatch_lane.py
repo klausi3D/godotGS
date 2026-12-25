@@ -1011,7 +1011,7 @@ class BaselineQaGate(unittest.TestCase):
         self.assertIn("baseline_qa_gate=timeout", self.message)
 
     def test_schedule_and_watchdog_need_no_api_and_are_labelled(self):
-        for event, mode, label in (("schedule", "flythrough", "schedule"),
+        for event, mode, label in (("schedule", "flythrough_hlod", "schedule"),
                                    ("workflow_dispatch", "watchdog", "watchdog")):
             with self.subTest(event=event, mode=mode):
                 self.assertEqual(self.run_gate([], event=event, mode=mode), 0)
@@ -1178,7 +1178,7 @@ class WorkflowContract(unittest.TestCase):
         self.assertIn("\npermissions:\n  contents: read\n\n", self.text)
         self.assertIn(
             "  group: bvw-${{ github.event_name }}-${{ (github.event.schedule == '0 6 * * 1' || "
-            "inputs.mode == 'watchdog') && 'watchdog' || inputs.mode == 'flythrough_hlod' && 'hlod' || inputs.mode == 'auto_tree' && 'auto-tree' || "
+            "inputs.mode == 'watchdog') && 'watchdog' || (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') && 'hlod' || inputs.mode == 'auto_tree' && 'auto-tree' || "
             "inputs.mode == 'real_scan' && 'real-scan' || inputs.mode == 'shared_layers_t0' && "
             "'shared-layers-t0' || 'prime' }}\n  cancel-in-progress: false\n",
             self.text,

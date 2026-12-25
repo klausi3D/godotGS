@@ -3,8 +3,8 @@ name: Beyond-VRAM Fly-through
 # BV-06b of docs/architecture/adr-beyond-vram-worlds.md (sections 9.1, 9.2 and
 # D-14): the full beyond-VRAM fly-through workflow, grown from BV-06a's minimal
 # dispatch probe. A weekly scheduled run of the HLOD route at night (Saturday 22:00 UTC, after the
-# day and before the nightly lanes at 00:15/00:30 UTC), a dispatch with an
-# optional world-cache prime, a persistent world cache on the RTX 3080 runner
+# day and before the nightly lanes at 00:15/00:30 UTC), a mode that primes the
+# world cache, a persistent world cache on the RTX 3080 runner
 # (section 9.2) with quarantine on a V2 digest mismatch, the D-14 cold-cache
 # method (fdatasync + POSIX_FADV_DONTNEED after generation and after every
 # per-run verify; mincore <= 1 % before the cold pass, else INVALID cache_warm;
@@ -35,7 +35,8 @@ name: Beyond-VRAM Fly-through
 # gate verdict and the thresholds file are BV-09; hard correctness gates are
 # BV-14. Still, no step turns an absent signal into a pass: a step with no
 # signal is NOT_RUN (exit 3), a missing step record is NOT_RUN, and the lane
-# verdict is PASS only when every step of the fly-through job is OK.
+# verdict is PASS only when every step of the fly-through job is OK and the gate
+# verdict is PASS.
 #
 # The steps' logic lives in tests/runtime/flythrough/dispatch_lane.py,
 # world_cache.py and lane_watchdog.py, unit-tested by test_dispatch_lane.py,
@@ -133,7 +134,7 @@ permissions:
 # mincore check right before each probe turns any warming by the other run into
 # INVALID cache_warm, never into a cold result.
 concurrency:
-  group: bvw-${{ github.event_name }}-${{ (github.event.schedule == '0 6 * * 1' || inputs.mode == 'watchdog') && 'watchdog' || inputs.mode == 'flythrough_hlod' && 'hlod' || inputs.mode == 'auto_tree' && 'auto-tree' || inputs.mode == 'real_scan' && 'real-scan' || inputs.mode == 'shared_layers_t0' && 'shared-layers-t0' || 'prime' }}
+  group: bvw-${{ github.event_name }}-${{ (github.event.schedule == '0 6 * * 1' || inputs.mode == 'watchdog') && 'watchdog' || (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') && 'hlod' || inputs.mode == 'auto_tree' && 'auto-tree' || inputs.mode == 'real_scan' && 'real-scan' || inputs.mode == 'shared_layers_t0' && 'shared-layers-t0' || 'prime' }}
   cancel-in-progress: false
 
 env:
@@ -802,10 +803,9 @@ jobs:
         if: always()
         run: python3 tests/ci/runner_gpu_contention.py postflight
 
-      # Every step's record -> one lane verdict, verdict.json, the section 9.1
-      # exit code (PASS 0, FAIL 1, INVALID 2, NOT_RUN 3, VOID 75). A full run
-      # also requires the BV-09 gate verdict: the step exits with the worse of
-      # the two (job_verdict), so a gate verdict that is not PASS fails the job.
+      # Every step's record and the gate verdict -> one lane verdict, verdict.json,
+      # the section 9.1 exit code (PASS 0, FAIL 1, INVALID 2, NOT_RUN 3, VOID 75).
+      # A gate verdict that is not PASS fails the job.
       # The uploads below still run (if: always()).
       - name: HLOD verdict (gate verdict of the HLOD arm)
         if: always()

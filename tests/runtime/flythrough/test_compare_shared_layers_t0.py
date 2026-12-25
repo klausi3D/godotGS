@@ -2027,7 +2027,7 @@ class WorkflowContract(unittest.TestCase):
         evaluator = workflow_pins.D25AutoTreeWorkflow()
         self.assertTrue(evaluator.enabled(condition, mode="shared_layers_t0"))
         self.assertFalse(evaluator.enabled(condition, mode="shared_layers_t0", fork=True))
-        for mode in ("flythrough", "auto_tree", "real_scan", "watchdog"):
+        for mode in ("flythrough_hlod", "prime_world_cache", "auto_tree", "real_scan", "watchdog"):
             self.assertFalse(evaluator.enabled(condition, mode=mode), mode)
         self.assertIn("    runs-on: [self-hosted, Linux, X64, gpu, rtx3080]", job)
         text = "\n".join(job)
