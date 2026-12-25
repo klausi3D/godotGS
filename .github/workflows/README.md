@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-This directory contains 13 active workflow files.
+This directory contains 14 active workflow files.
 
 GitHub's Actions tab can also show historical workflow names from past runs, disabled files, or workflow files that are no longer present in this directory. This README tracks the workflow files currently checked into `.github/workflows/`.
 
@@ -16,7 +16,7 @@ names where its coverage runs now (PR body of the CI-diet PR, and the table in
 | --- | --- | --- |
 | Every PR / merge-queue entry | `agentic-pr-gate` (required; the **only** run of the guard phase, `run_module_tests.py --guard-only --guard-self-tests auto`), `docs-build` (required), `baseline_qa.yml` (`changes`, hosted `cpu-tests` as four matrix jobs `rest`, `worldio`, `orderpass` and `planreads`, and one self-hosted `gpu-tests` job that builds once from the persistent scons cache), `gaussian_shader_validation.yml` (path-filtered) | `gpu-tests` only, and only when the PR touches code or CI inputs that this job executes (guards, Python unit tests and `run_module_tests.py` alone start no GPU job); draft PRs not until they are marked ready for review; fork PRs never |
 | Push to `master` | `docs_pages.yml` deploy; `build_cache.yml` (hosted, code changes only) | none |
-| Nightly on `master` HEAD | `gaussian_shader_validation.yml` 00:15, `baseline_qa.yml` 00:30 (every path filter off, full guard phase incl. every guard self-test, all doctest lanes, all GPU lanes, evidence collector, harness baselines in compare mode), `release_builds.yml` 02:30 (Linux + Windows, export templates, finite-math guard, export smoke, publish, prune), `release_ci_runtime.yml` 06:00 | staggered so no two nightlies share the runner |
+| Nightly on `master` HEAD | `gaussian_shader_validation.yml` 00:15, `baseline_qa.yml` 00:30 (every path filter off, full guard phase incl. every guard self-test, all doctest lanes, all GPU lanes, evidence collector, harness baselines in compare mode), `release_builds.yml` 02:30 (Linux + Windows, export templates, finite-math guard, export smoke, publish, prune), `gs_room_1.yml` 05:00 (report-only), `release_ci_runtime.yml` 06:00, `gs_combined_1.yml` 07:30 (report-only) | staggered so no two nightlies share the runner |
 | Weekly | `gaussian_production_gates.yml` open-world proof (Mon 03:30), `codeql.yml` (Sun 04:00, hosted), `beyond_vram_flythrough.yml` fly-through lane (Sat 22:00, report-only) and its liveness watchdog (Mon 06:00, hosted) | open-world proof; beyond-VRAM `flythrough` (RTX 3080) |
 
 **Accepted risk (maintainer approval 2026-11-07):** per-merge release builds and
@@ -25,7 +25,7 @@ on master accepted. A regression that only appears when two individually green P
 combine, a release-packaging or export-smoke regression, and a guard self-test that
 a PR's path gate skipped are caught by the next nightly instead of on the merge. The
 same record is in `.github/workflows/AGENTS.md` and
-`docs/governance/review-policy.md`.
+`docs/governance/recorded-relaxations.md`.
 
 ## Active Workflows
 
@@ -451,7 +451,7 @@ if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.re
 - `baseline_qa.yml` — `gpu-tests` (form above, ANDed with "`changes` found a change this job executes, and the PR is not a draft"). `changes` and `cpu-tests` are GitHub-hosted and run for fork PRs too.
 - `gaussian_production_gates.yml` — `build-linux-editor` (form above, ANDed with "schedule, or a dispatch asking for an openworld surface"), and `openworld-proof-evidence`, which carries a *narrower* guard: `if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && ...)`, so it never runs on a pull request at all, fork or same-repo. The workflow has no `pull_request` trigger since the CI diet; the guard is kept fail-closed.
 - `beyond_vram_flythrough.yml` — `build-linux-editor`, `shared-layers-t0`, `prime-world-cache`, `prime-auto-tree`, `flythrough`, `real-scan-identity`, `codec-probe` (form above). `schedule` and `workflow_dispatch` only, so the guard is trivially satisfied; it is carried explicitly to keep the self-hosted jobs fail-closed if a `pull_request` trigger is ever added. `shared-layers-t0` additionally requires dispatch `mode=shared_layers_t0` and has explicit `contents: read` job permissions. The build requires a successful GitHub-hosted `baseline-qa-gate`; every self-hosted job depends on that build. Dispatches wait for green Baseline QA on their SHA, or run ungated with an explicit absent notice after five minutes without a run. The weekly schedule proceeds with a not-applicable summary. GitHub-hosted `liveness-watchdog` has no dependency on this gate.
-- `cpu_batch.yml` — `cpu-batch` (form above). `workflow_dispatch` only, so the guard is trivially satisfied. The trust boundary is write access to this repository: only a user who can dispatch can start it, and anyone who can push a branch can make that branch's code run on the persistent CPU runner. The hosted `resolve` job only narrows this to code of this repository (it refuses `refs/pull/*` and any commit no branch reaches, such as a fork-only commit); it is not itself the boundary. Recorded in `docs/governance/review-policy.md`.
+- `cpu_batch.yml` — `cpu-batch` (form above). `workflow_dispatch` only, so the guard is trivially satisfied. The trust boundary is write access to this repository: only a user who can dispatch can start it, and anyone who can push a branch can make that branch's code run on the persistent CPU runner. The hosted `resolve` job only narrows this to code of this repository (it refuses `refs/pull/*` and any commit no branch reaches, such as a fork-only commit); it is not itself the boundary. Recorded in `docs/governance/recorded-relaxations.md`.
 - `gaussian_shader_validation.yml` — `shader-validation` (form above).
 - `release_ci_runtime.yml` — `build-linux-editor`, `runtime-release-ci` (form above). This workflow has no `pull_request` trigger (schedule + `workflow_dispatch` only), so the guard is trivially satisfied; it is carried explicitly to keep the self-hosted job fail-closed if a `pull_request` trigger is ever added.
 - `gs_game_1.yml` — `build-linux-editor` and `gs-game-1-gpu` carry the standard fork guard. Dispatch only; every skipped dependency makes the always-running hosted `report` job fail. The GPU job has the layer opt-outs, environment/contention preflight and contention postflight. The optimized `tests=yes` producer uses the same pinned binary handoff as beyond-VRAM.

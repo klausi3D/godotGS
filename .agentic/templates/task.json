@@ -14,7 +14,7 @@
     "modules/gaussian_splatting/persistence/**"
   ],
   "dependencies": [],
-  "problem_statement": "What is wrong or missing today, stated concretely and verifiably.",
+  "problem_statement": "What a player or a game developer will notice, or why this is needed although nobody will. Then what is wrong or missing today, stated concretely and verifiably.",
   "non_goals": [
     "Explicitly list what this task will NOT do, to keep scope fixed."
   ],
@@ -29,7 +29,8 @@
     "python -m unittest discover -s tests/agentic"
   ],
   "evidence_requirements": [
-    "Executed test commands and their results recorded in the PR."
+    "Executed test commands and their results recorded in the PR.",
+    "The R2 pictures and the GPU review as well, when the change can alter what is drawn (for example in nodes/, interfaces/ or the scene director)."
   ],
   "rollback_plan": "How to revert safely if this change regresses (e.g. revert the single commit; no migration needed)."
 }

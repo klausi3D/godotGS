@@ -1,83 +1,49 @@
-<!--
-  See AGENTS.md and docs/governance/review-policy.md. Keep the change small and
-  reviewable. Fill in every section; delete a section only if it is genuinely N/A
-  and say why.
--->
+<!-- Rules: AGENTS.md and docs/governance/review-policy.md. Keep the change small. Fill in every
+     section; delete one only if it does not apply, and say why. -->
 
 ## Summary
 
-<!-- What changed and why, in a few sentences. -->
+<!-- What changed and why, in a few sentences. Link the issue. -->
 
-## Linked task / issue
+## What a player or game developer will notice
 
-<!-- Task contract id and/or GitHub issue, e.g. GS-298 / #298. -->
+<!-- In plain words. If nobody will notice anything: why is this needed? -->
 
-## Risk class
+## Pictures
 
-<!-- R0 / R1 / R2 / R3 (see docs/governance/agentic-engineering.md).
-     The Agentic PR Gate re-derives the risk class from this PR's diff
-     (classify_change) and publishes it to the job summary; the class never
-     fails the check. Your declared class is not read by CI, and path scope
-     (owned/forbidden paths) is not enforced: check_pr_contract runs only
-     against the shipped fixture. A higher computed class is review pushback. -->
+<!-- If rendering changes: links to the before run and the after run of gs_room_1.yml with their
+     commits, and in your own words what is different after you looked at the pictures. How:
+     docs/governance/review-policy.md, "Pictures". No pictures of a private scan.
+     Otherwise: why no picture can change. Missing pictures are a high review finding. -->
 
-- Declared risk class:
+## Risk class, base and scope
 
-## Base / head
+<!-- The gate derives the class from the diff and publishes it; it never reads yours. -->
 
+- Risk class (R0 to R3):
 - Base SHA:
-- Head SHA:
-- Stacked on (if applicable): base PR #___ at base SHA ___
-
-## Scope
-
-- Owned paths touched:
-- Explicit non-goals (what this PR does NOT do):
-
-## Invariants
-
-<!-- Properties that must remain true (e.g. no resource leak on failure paths,
-     host/shader layout in sync). -->
-
-## User-visible behavior
-
-<!-- Any change a user/developer would observe, or "none". -->
-
-## Godot upstream delta
-
-<!-- Does this touch servers/scene/core/editor/platform? If yes, justify. -->
+- Stacked on (PR and base SHA), if so:
+- What this PR does NOT do:
+- Changes to upstream Godot (servers/scene/core/editor/platform), with the reason:
 
 ## Validation
 
-<!-- Exact commands and their results. Mark unavailable hardware as "not run". -->
+<!-- Exact commands and their results. Missing hardware is "not run", never "passed".
+     R2 and up: runtime or GPU evidence against the base; frame times and VRAM for every claim
+     about speed or memory; real scans for changes of the rendering math.
+     A new guard script: the issue of the real defect it would have caught. -->
 
 ```text
 
 ```
 
-## GPU / performance evidence (R2+)
+## Blind spots and way back
 
-<!-- Runtime/GPU harness or benchmark evidence vs the immutable base; VRAM and
-     frame-time numbers for perf/memory claims; real-scan visual validation for
-     rendering-math changes. "N/A" for non-R2 changes. -->
-
-## Review artifacts
-
-<!-- Links to review results (correctness / GPU-performance), if produced. -->
-
-## Known blind spots
-
-<!-- What you could not verify (e.g. no AMD/Intel GPU evidence). -->
-
-## Rollback plan
-
-<!-- How to revert safely if this regresses. -->
+<!-- What you could not verify (for example no AMD or Intel GPU), what must stay true, and how
+     to revert safely. -->
 
 ## Checklist
 
-- [ ] Scope is focused and justified; no unrelated changes.
-- [ ] No secrets or tokens added.
-- [ ] No generated artifacts, transcripts, or session IDs committed.
-- [ ] No baseline/threshold/gate weakened to make a check pass.
-- [ ] Validation commands and results included above.
-- [ ] Canonical docs updated if behavior changed.
+- [ ] No unrelated changes, secrets, generated files, transcripts or session IDs.
+- [ ] No baseline, threshold or gate weakened to make a check pass.
+- [ ] Docs updated if behavior changed.

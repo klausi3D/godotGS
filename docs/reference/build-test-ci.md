@@ -259,7 +259,7 @@ Fork-PR safety gate: the self-hosted `gpu-tests` job in `baseline_qa.yml` guards
 
 Maintainer approval 2026-11-07: per-merge release builds and duplicate gate runs moved to
 nightly; up to one-day detection window for regressions on master accepted (recorded in
-[review policy](../governance/review-policy.md)). Per PR there is one self-hosted Godot build
+[recorded relaxations](../governance/recorded-relaxations.md)). Per PR there is one self-hosted Godot build
 and one self-hosted GPU job; a push to `master` runs nothing self-hosted; the nightly runs the
 union of everything with no path filter. Measured before (medians of the last 5 successful
 runs, audit of 2026-11-07): 26-33 self-hosted runner-minutes per PR iteration, about 34 per

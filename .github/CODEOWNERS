@@ -7,9 +7,8 @@
 # sensitive surfaces below (CI/security, agent governance, the GPU render path,
 # on-disk formats, the Godot engine delta, and tests) need maintainer review:
 # .agentic/policy.json requires human approval for every risk class and, for R3,
-# two independent reviews plus CODEOWNER approval (see
-# docs/governance/agentic-engineering.md). That rule stands; GitHub does not
-# enforce it.
+# independent agent reviews and the owner's OK (see
+# docs/governance/agentic-engineering.md). GitHub does not enforce it.
 #
 # See docs/governance/github-settings.md for the live settings and for the
 # setting that would make CODEOWNER review enforceable.

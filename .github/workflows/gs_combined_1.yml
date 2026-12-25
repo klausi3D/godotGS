@@ -28,7 +28,7 @@ name: GS-COMBINED-1 Gate
 # live (picking, splat shadow casters, per-source counters, frame-coherent timing, ...);
 # tests/runtime/gs_combined_1_expectations.json lists each blocked assertion with its
 # issue. Making `GS-COMBINED-1` (the job's name, not its id) a required check is the maintainer's decision, once the
-# expectations file blocks nothing (docs/governance/review-policy.md).
+# conditions in docs/governance/github-settings.md are met.
 on:
   # Runner cost (maintainer decision 2026-11-05): on pull_request the gate runs only when
   # a path it exercises changes. The schedule and dispatch stay unfiltered. No push trigger:

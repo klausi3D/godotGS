@@ -45,28 +45,8 @@ Two consequences worth stating plainly:
   including the fix for itself. Change that workflow in the smallest possible
   increments, and confirm the gate is green on the PR that changes it.
 
-### What the required gate does and does not enforce
-
-- **Enforced.** The agentic control plane is consistent, and the AGENTS.md
-  hierarchy and the `docs/governance/*` pages it lists exist
-  (`validate_repo_contract.py --strict-hierarchy`; existence only, not content);
-  the `tests/agentic` suite; the documentation link check; the GPU-free
-  `run_module_tests.py --guard-only` lane; and the **risk class derived from the
-  PR's own diff** — an unresolvable base ref fails the check instead of degrading to
-  a different diff, and an empty changed-path set classifies as
-  `classification.default_unclassified` (R3), not R0.
-- **Published, not enforced.** The derived class's `evidence_requirements` and
-  `deterministic_checks` are written to the job summary so the merging human sees,
-  for example, that an R2 change owes runtime/GPU evidence. CI does **not** verify
-  that the evidence was produced.
-- **Not enforced at all.** Per-PR **scope** (`owned_paths` / `forbidden_paths`) and
-  evidence contracts. `check_pr_contract.py` runs in CI only as a self-test against
-  the shipped fixture `.agentic/templates/task.json`, because this repository has no
-  per-PR contract source: a task-contract instance is a local agent artifact, and
-  [`AGENTS.md`](../../AGENTS.md) forbids committing those. Choosing a source — a
-  PR-body block or a committed contract file — is the **Phase-2 contract-source
-  ADR**, tracked separately and deliberately not part of the change that closed the
-  gaps above.
+What the two checks enforce, and what is only process, is in
+[agentic engineering](agentic-engineering.md#what-is-enforced-and-what-is-process).
 
 ## Next required check: `GS-COMBINED-1` (not required today, must not be set yet)
 
@@ -112,7 +92,7 @@ gh api repos/klausi3D/godotGS/branches/master/protection/required_status_checks 
 
 The second command must list `agentic-pr-gate`, `docs-build` and `GS-COMBINED-1`, each with `app_id` 15368. To switch it
 off again, send the first command with `-X DELETE`. Update the table above and the "reported, not required" notes in
-`.github/workflows/README.md` and [review policy](review-policy.md) in the same change.
+`.github/workflows/README.md` and [recorded relaxations](recorded-relaxations.md) in the same change.
 
 ## Settings as code (Phase 2)
 
@@ -164,19 +144,6 @@ rewritten: "require a pull request" and "dismiss stale approvals" were filed as
 *intended* while the same `gh api` call showed both live. A hand-written page
 reproduces `GS-AUDIT-DOC-003` as fast as it corrects it, which is the argument for
 the Phase-2 settings-as-code item above.
-
-## Risk-class escalation
-
-- **R3 changes** (Godot-engine delta outside the module, persistence/file formats,
-  release/security workflows, public API/compat) require **two approvals** and a
-  design record (ADR / design-change issue) before implementation. **None of this
-  is enforced today.** Required approvals are `0` and code-owner review is off, so
-  CODEOWNERS ownership of the sensitive paths does not block anything, and no check
-  looks for the design record. GitHub rulesets cannot encode "risk class"
-  directly, so even with both settings above enabled, the second approval for R3
-  stays a maintainer-enforced convention checked at review time. The
-  `agentic-pr-gate` check publishes the derived class; it never fails a PR for
-  being R3.
 
 ## Runner trust boundary
 

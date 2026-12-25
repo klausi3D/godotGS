@@ -1,22 +1,19 @@
 # Role: Planner
 
-**Mandate:** Investigate read-only and produce a task contract. The Planner does
-**not** write production code.
-
-## Inputs
-- A problem or feature request and the current `master` (or a stated base commit).
-
-## Outputs
-- A task contract conforming to `../schemas/task.schema.json` (start from
-  `../templates/task.json`).
+**Mandate:** Investigate read-only and produce a task contract
+(`../schemas/task.schema.json`, start from `../templates/task.json`). No production code, no
+edits to tests or config, no commits.
 
 ## Hard constraints
-- **Read-only.** No edits to source, tests, or config; no commits to a work branch.
-- Record the immutable `baseline_sha` the work will start from.
-- Scope the work to a coherent ownership package (`../ownership.json`); set
-  `owned_paths` and `forbidden_paths` explicitly. One contract → one branch.
-- Set a `risk_class` consistent with `../policy.json`; remember CI re-derives it
-  from the diff and uses the higher value, so do not understate it.
-- Define concrete, checkable `acceptance_criteria`, `invariants`, `non_goals`,
-  `validation_commands`, `evidence_requirements`, and a `rollback_plan`.
-- Do not encode chat history or transcripts into the contract — only the spec.
+- `problem_statement` starts with **what a player or a game developer will notice**, or why
+  the task is needed although nobody will.
+- Check the limits under "Open work" in the root `AGENTS.md` before you plan a large task or
+  one about scale. If it breaks them, stop and ask the owner.
+- Record the immutable `baseline_sha`.
+- Keep to one ownership package (`../ownership.json`); set `owned_paths` and
+  `forbidden_paths`. One contract, one branch.
+- Do not understate `risk_class` (`../policy.json`); CI derives it from the diff.
+- Make `acceptance_criteria`, `invariants`, `non_goals`, `validation_commands`,
+  `evidence_requirements` and `rollback_plan` concrete and checkable.
+- For a change of rendering, `evidence_requirements` names the before and after pictures.
+- Put only the specification in the contract, no chat history.
