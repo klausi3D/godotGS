@@ -49,6 +49,10 @@ public:
         FIELD_ALL = (1u << 7) - 1u,
     };
     static uint32_t field_bit(const StringName &p_property); // 0 when the name is no override property.
+    // What a shadow sees of a row: opacity and flags. A new colour or glow leaves a lamp's remembered shadow as it is.
+    static uint64_t shadow_word(const RegionOverrideGPU &p_row) {
+        return (uint64_t(p_row.emissive_opacity[1] >> 16) << 32) | (p_row.flags & ~GS_REGION_HIGHLIGHT);
+    }
     // The row that takes the fields in p_fields from p_own and every other field from p_inherited.
     static RegionOverrideGPU merge_packed(const RegionOverrideGPU &p_own, const RegionOverrideGPU &p_inherited, uint32_t p_fields);
 };
@@ -61,6 +65,7 @@ public:
 // properties (tint, regions/<name>/emissive, ...) write single values: a region written that way owns only those and
 // inherits the others from region 0. A property write remembers the region's NAME, because ids are not stable across
 // bakes: set_manifest() moves such an entry to the id the name has now, or parks it while the asset lacks that region.
+class Node;
 class GSRegionOverrideState : public RefCounted {
     struct Entry {
         Ref<GaussianSplatRegionOverride> value;
@@ -98,6 +103,15 @@ public:
     bool get_field(const StringName &p_region, const StringName &p_field, Variant &r_value) const;
     uint32_t own_fields(const StringName &p_region) const;
     void list_regions(LocalVector<RegionProperties> &r_regions) const;
+    // The same as properties of a node, regions/<region>/<field>. Named as users of BaseMaterial3D expect: the resource and
+    // set_emissive() had their name before, so the field "emissive" is the property "emission".
+    static constexpr const char *EMISSION_PROPERTY = "emission";
+    static bool split_property(const StringName &p_name, StringName &r_region, StringName &r_field);
+    bool owns_property(const StringName &p_name) const; // Reverting it changes something.
+    void get_property_list(List<PropertyInfo> *p_list, const Node *p_node) const;
+    // Stored with a node whose base scene sets region values that the node gave back, for example ["regions/red/tint"].
+    static constexpr const char *GIVEN_BACK_PROPERTY = "inherited_region_values";
+    PackedStringArray given_back(const Node *p_node) const;
     PackedStringArray unresolved_regions() const;
     PackedStringArray region_property_names() const; // The region part of every regions/<name>/ property, in list order.
     void snapshot(LocalVector<RegionOverrideGPU> &r_entries) const;

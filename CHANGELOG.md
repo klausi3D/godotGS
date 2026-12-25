@@ -51,6 +51,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `set_emissive()` and `set_region_override()`, which keep working; overrides that a `@tool` script sets
   with those methods are therefore now saved with the scene as well. Existing scenes load unchanged. See
   docs/features/animation.md.
+- **Colour, glow and regions of a splat world can be animated, too**. `GaussianSplatWorld3D` has the same properties `tint`,
+  `tint_strength`, `emission` and `regions/<name>/...` as `GaussianSplatNode3D`. Its regions are those in the world's metadata.
 - **Collision shapes from splats**. `GaussianSplatCollisionBaker.bake_asset()` turns a `GaussianSplatAsset` into a
   `ConcavePolygonShape3D` for static bodies or a `ConvexPolygonShape3D` for moving ones. The shape lies on the splats to
   within about half a voxel, and a bake that finds nothing solid returns an error instead of an empty shape. Flat areas are

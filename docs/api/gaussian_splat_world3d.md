@@ -143,6 +143,34 @@ This class does not define any enums.
       <td>Clamped to <code>0.0..1.0</code>.</td>
       <td><code>GaussianSplatWorld3D::set_opacity</code></td>
     </tr>
+    <tr>
+      <td><code>tint</code></td>
+      <td><code>Color</code></td>
+      <td><code>set_tint_color</code>, <code>get_tint_color</code></td>
+      <td>Colour the whole world is tinted with. Default white; no effect while <code>tint_strength</code> is <code>0</code>.</td>
+      <td><code>GaussianSplatWorld3D::set_tint_color</code></td>
+    </tr>
+    <tr>
+      <td><code>tint_strength</code></td>
+      <td><code>float</code></td>
+      <td><code>set_tint_strength</code>, <code>get_tint_strength</code></td>
+      <td>How far <code>tint</code> replaces the world's colour, <code>0</code> to <code>1</code>. <code>set_tint(color, strength)</code> sets both.</td>
+      <td><code>GaussianSplatWorld3D::set_tint_strength</code></td>
+    </tr>
+    <tr>
+      <td><code>emission</code></td>
+      <td><code>Color</code></td>
+      <td><code>set_emissive</code>, <code>get_emissive</code></td>
+      <td>Emission of the whole world, added after lighting. Default black.</td>
+      <td><code>GaussianSplatWorld3D::set_emissive</code></td>
+    </tr>
+    <tr>
+      <td><code>regions/&lt;name&gt;/&lt;value&gt;</code></td>
+      <td><code>Color</code>, <code>float</code> or <code>bool</code></td>
+      <td><code>set()</code>, <code>get()</code></td>
+      <td>One value of one region: <code>tint</code>, <code>tint_strength</code>, <code>emission</code>, <code>opacity</code>, <code>wind_enabled</code>, <code>cast_shadow</code>, <code>highlight</code>. See <a href="../features/animation.md#animate-colour-glow-and-regions">Animate colour, glow and regions</a>.</td>
+      <td><code>GaussianSplatWorld3D::_set</code></td>
+    </tr>
   </tbody>
 </table>
 
