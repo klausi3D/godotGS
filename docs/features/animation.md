@@ -50,7 +50,7 @@ Rules worth knowing:
 - **Two names for the glow.** The properties are called `emission`, as in Godot's materials. The method `set_emissive()` and the property `emissive` of `GaussianSplatRegionOverride` are older and keep their name.
 - **Colons.** An animation path separates its parts with `:`. A region whose name contains one can be set from a script, but not by a track.
 - **Cost.** A changed value updates 32 bytes per region in an existing table. An object without overrides has no extra work.
-- **Worlds.** `GaussianSplatWorld3D` has the same properties. Its regions come from `GaussianSplatWorld.metadata`, key `regions`.
+- **Worlds.** `GaussianSplatWorld3D` has the same properties. Its regions come from `GaussianSplatWorld.metadata`, key `regions`. Islands that were cut out of a world are nodes of their own and do not follow its regions.
 
 ## Splat objects on physics bodies
 

@@ -49,6 +49,10 @@ public:
         FIELD_ALL = (1u << 7) - 1u,
     };
     static uint32_t field_bit(const StringName &p_property); // 0 when the name is no override property.
+    // What a shadow sees of a row: opacity and flags. A new colour or glow leaves a lamp's remembered shadow as it is.
+    static uint64_t shadow_word(const RegionOverrideGPU &p_row) {
+        return (uint64_t(p_row.emissive_opacity[1] >> 16) << 32) | (p_row.flags & ~GS_REGION_HIGHLIGHT);
+    }
     // The row that takes the fields in p_fields from p_own and every other field from p_inherited.
     static RegionOverrideGPU merge_packed(const RegionOverrideGPU &p_own, const RegionOverrideGPU &p_inherited, uint32_t p_fields);
 };

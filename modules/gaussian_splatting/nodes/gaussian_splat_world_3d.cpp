@@ -1576,6 +1576,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         return;
     }
 
+    _sync_region_overrides(); // More regions move the tables of the splat objects behind the world's: their rows have to follow.
     waiting_for_world_slot = warned_waiting_for_world_slot = false;
     was_world_submission_active = true;
     // A route switch (a rigidity flip, a demotion, the opt-out) moves the culling bounds between the node's placement

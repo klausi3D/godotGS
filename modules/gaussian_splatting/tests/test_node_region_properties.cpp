@@ -455,6 +455,30 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] region properties of a splat wor
     memdelete(node);
 }
 
+TEST_CASE("[GaussianSplatting][Node] a lamp's shadow depends on opacity and flags of a region, not on its colour or glow") {
+    Lamp lamp;
+    CHECK(write(lamp.node, "regions/red/opacity", 1.0));
+    const auto word = [&]() {
+        const Rows rows = rows_of(lamp.node);
+        return rows.size() > 1 ? GaussianSplatRegionOverride::shadow_word(rows[1]) : 0u;
+    };
+    const uint64_t before = word();
+    CHECK(before != 0u);
+    for (const char *property : { "regions/red/tint", "regions/red/emission" }) {
+        CHECK(write(lamp.node, property, Color(0.25, 2, 3)));
+        CHECK_MESSAGE(word() == before, String(property));
+    }
+    CHECK(write(lamp.node, "regions/red/tint_strength", 1.0));
+    CHECK(write(lamp.node, "regions/red/highlight", true));
+    CHECK(word() == before);
+    CHECK(write(lamp.node, "regions/red/opacity", 0.5));
+    CHECK(word() != before);
+    CHECK(write(lamp.node, "regions/red/opacity", 1.0));
+    CHECK(word() == before);
+    CHECK(write(lamp.node, "regions/red/cast_shadow", false));
+    CHECK(word() != before);
+}
+
 // p_lamp: a node with the regions red and green, which is freed here.
 template <typename T>
 static void check_given_back(T *p_lamp, const String &p_file) {
