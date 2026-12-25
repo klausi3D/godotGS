@@ -1750,7 +1750,8 @@ class RealTreeTests(IsolatedTestCase):
         # runs in the strict [Streaming Pipeline] lane and FAILS where a device exists. No skip was added.
         # 73 -> 72, 20 -> 19: test_painterly_material.cpp needed a device only to compile gaussian_splat.glsl, which is
         # deleted; its case now checks the define strings without one. No skip was added.
-        self.assertEqual(72, sum(len(v) for v in found.values()))
+        # 72 -> 68: four route-plan cases (test_renderer_pipeline.h) went with the chunk route's frame plan (one-route PR-13)
+        self.assertEqual(68, sum(len(v) for v in found.values()))
         self.assertEqual(19, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:

@@ -10,6 +10,7 @@
 #include "core/io/config_file.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
+#include "core/os/os.h"
 
 bool GaussianWorldExportPlugin::is_encrypted(const String &p_path, bool p_encrypt_pck, const String &p_include, const String &p_exclude) {
 	if (!p_encrypt_pck) {
@@ -30,7 +31,7 @@ bool GaussianWorldExportPlugin::is_encrypted(const String &p_path, bool p_encryp
 String GaussianWorldExportPlugin::check_world(const String &p_path, bool p_encrypt_pck, const String &p_include, const String &p_exclude) {
 	// The file the game reads: the imported one, or the source itself when it is not imported (importer "keep", or no .import).
 	String stored = p_path;
-	String refusal; // why an automatic import kept the old format
+	String refusal; // why an import of an earlier version kept the old format
 	if (FileAccess::exists(p_path + ".import")) {
 		Ref<ConfigFile> config;
 		config.instantiate();
@@ -66,19 +67,37 @@ String GaussianWorldExportPlugin::check_world(const String &p_path, bool p_encry
 		return String();
 	}
 	const gs_hlod_world_route_check::Problem problem = gs_hlod_world_route_check::find(**world);
-	if (problem == gs_hlod_world_route_check::Problem::NONE || !gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())) {
+	if (problem == gs_hlod_world_route_check::Problem::NONE || (!gs_hlod_world_route_check::never_drawn(problem) &&
+																	!gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton()))) {
 		return String();
-	}
-	if (!refusal.is_empty()) {
-		// The usual advice, to import with Automatic, is what led here.
-		return vformat("%s was imported in the old format, because a paged package was not possible or would have been worse (%s). The HLOD "
-					   "route cannot draw it: the world disappears as soon as a splat object is visible in the same scene. Reimport it to "
-					   "read what to do about the reason, and export again.",
-				p_path, refusal);
 	}
 	gs_hlod_world_route_check::ImportNote note;
 	note.imported = stored != p_path;
+	note.refusal = refusal;
+	note.failure = gs_hlod_world_route_check::import_failure(**world);
 	return vformat("%s: %s Then export again.", p_path, gs_hlod_world_route_check::describe(problem, note));
+}
+
+// World files that a command line export of this process reported. The editor exports on the main thread.
+static int refused_worlds = 0;
+
+static bool is_command_line_export() {
+	for (const String &argument : OS::get_singleton()->get_cmdline_args()) {
+		if (argument == "--export-release" || argument == "--export-debug" || argument == "--export-pack" || argument == "--export-patch") {
+			return true;
+		}
+	}
+	return false;
+}
+
+void GaussianWorldExportPlugin::fail_command_line_export() {
+	if (refused_worlds == 0 || OS::get_singleton()->get_exit_code() != EXIT_SUCCESS) {
+		return;
+	}
+	ERR_PRINT(vformat("Gaussian Splat World: the export ends with exit code 1, because %d world file(s) cannot be drawn in the exported game. "
+					  "The messages above name them. The export's files were written all the same.",
+			refused_worlds));
+	OS::get_singleton()->set_exit_code(EXIT_FAILURE);
 }
 
 void GaussianWorldExportPlugin::_export_file(const String &p_path, const String &p_type, const HashSet<String> &p_features) {
@@ -93,6 +112,9 @@ void GaussianWorldExportPlugin::_export_file(const String &p_path, const String 
 	const Ref<EditorExportPlatform> platform = get_export_platform();
 	if (finding.is_empty()) {
 		return;
+	}
+	if (is_command_line_export()) { // Asked here, because Main::cleanup() clears the command line before the modules shut down.
+		++refused_worlds;
 	}
 	if (platform.is_valid()) {
 		platform->add_message(EditorExportPlatform::EXPORT_MESSAGE_ERROR, "Gaussian Splat World", finding);

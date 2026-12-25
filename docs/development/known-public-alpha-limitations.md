@@ -512,7 +512,8 @@ test project uses `1`. One CI case runs with a separate render thread: the
 (`render_thread: "separate"`, in the self-hosted `baseline_qa.yml` lane). It drives
 `GaussianSplatRenderer` test hooks directly and creates no `GaussianSplatNode3D`. A nightly,
 non-blocking step runs three scenes with splat worlds, splat objects and effectors in this mode:
-`Splat World Change` and the two physics interpolation scenes. No CI lane runs the starter template. The characterization case is judged by its
+`Splat World Change` and the two physics interpolation scenes. The nightly does fail when one of them gives GPU memory back on
+the wrong thread or not at all ([#1858](https://github.com/klausi3D/godotGS/issues/1858)). No CI lane runs the starter template. The characterization case is judged by its
 verdict markers, not its exit code, because its own comment records that shutdown in this
 mode is unstable.
 
@@ -533,35 +534,17 @@ The per-frame render-thread syncs that #1092 reported are fixed by #1094 (see
 
 ## GaussianSplatWorld3D
 
-### With a `GaussianSplatWorld3D` and a `GaussianSplatNode3D` in one scene, one of them renders nothing ([#788](https://github.com/klausi3D/godotGS/issues/788))
+### A `GaussianSplatWorld3D` that is not on the HLOD route disappears next to a `GaussianSplatNode3D` ([#788](https://github.com/klausi3D/godotGS/issues/788))
 
-**Status: Active.**
+**Status: Active for worlds off the HLOD route.**
 
-The renderer picks one route per frame for the whole scene. Unless `route_policy` forces the
-resident route, the route follows a single residency hint, chosen by
-`GaussianSplatSceneDirector::get_submission_residency_hint_for_renderer`:
+An imported world and the splat objects of a scene are drawn together, on the HLOD route. A world in memory that has no HLOD
+tree and is too large for the automatic one, or whose data has an animation state machine, is drawn from memory only while no
+splat object is visible. A world streamed from an old file is not drawn at all. The world node shows a configuration warning
+with the cause and what to do in each case.
 
-- If the world submission is active, has a renderable payload and carries a hint, the
-  **world's** hint wins (source `world_submission`). The world node derives it from
-  `route_policy`. In this case the `GaussianSplatNode3D` content can be the part that is not
-  drawn. #788 reports this direction too: with `route_policy` set to streaming, the node's
-  capture showed the world's splats instead of its own.
-- Otherwise the hint comes from the instance records, and a `GaussianSplatNode3D` always
-  publishes `SUBMISSION_RESIDENCY_HINT_RESIDENT` (source `instance_submission`). The frame
-  goes resident, and if the resident contract then has no instances to publish, the frame is
-  skipped with `resident_no_instances`. This is the configuration measured on #788: the
-  **world** rendered nothing, with a one-shot warning
-  `Resident route rejected (reason=submission_hint_resident:instance_submission_not_feasible:resident_no_instances) ... frame skipped to preserve single-route-per-frame contract`.
-
-**Which of the two disappears therefore depends on the world submission's state when the
-route is decided**, and that state is not visible to you. The accepted ADR
-[single-route-per-frame node coexistence](../architecture/adr-single-route-per-frame-node-coexistence.md)
-(§3.2) records this precedence and does not establish why the world submission failed its
-gate in the measured case. Hiding either node does not help: the instance-hint scan ignores
-`visible`, and the route is chosen per frame for the whole renderer. No configuration warning
-is shown on this build.
-
-**Workaround:** run content of only one of the two node types in a scene at a time.
+**Workaround:** import the world, or bake a tree with `GaussianSplatWorld.bake_hlod()`. See
+[Large worlds](../features/large-worlds.md#how-a-world-gets-onto-the-hlod-route).
 
 ### Any payload change costs a full resubmit — about 2.1 s at 1M splats ([#1008](https://github.com/klausi3D/godotGS/issues/1008))
 

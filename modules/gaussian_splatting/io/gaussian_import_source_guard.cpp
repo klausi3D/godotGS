@@ -2,6 +2,7 @@
 
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_world.h"
+#include "../lod/hlod_world_route_check.h"
 #include "gaussian_splat_world_io.h"
 #include "gs_embedded_splats.h"
 
@@ -27,6 +28,9 @@ bool is_splat_resource(const Ref<Resource> &p_resource) {
 
 String refusal(const Ref<Resource> &p_resource, const String &p_path) {
 	const GaussianSplatWorld *world = Object::cast_to<GaussianSplatWorld>(*p_resource);
+	if (world && gs_hlod_world_route_check::import_failure(*world).failed) {
+		return vformat("'%s' was not saved: this world is empty, because its import failed. Repair the source and import it again.", p_path);
+	}
 	if (protects(p_resource, p_path)) {
 		const char *keep = !world ? "To keep it, save the asset as a new .res file; or change the source"
 				: world->has_hlod_paged_source() ? "To keep it, change the source"
@@ -191,6 +195,9 @@ bool protects(const Ref<Resource> &p_resource, const String &p_path) {
 
 bool loses_splats(const Ref<Resource> &p_resource, const String &p_path) {
 	const GaussianSplatWorld *world = Object::cast_to<GaussianSplatWorld>(*p_resource);
+	if (world && gs_hlod_world_route_check::import_failure(*world).failed) {
+		return true; // It has none itself, but the file it would replace may.
+	}
 	if (!world || world->get_splat_count() == 0u) {
 		return false;
 	}

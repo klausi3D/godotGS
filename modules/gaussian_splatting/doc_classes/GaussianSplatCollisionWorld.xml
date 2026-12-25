@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GaussianSplatCollisionWorld" inherits="Resource" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		The baked collision of a splat world.
+	</brief_description>
+	<description>
+		Lists the cells of a world that hold a surface. The cells themselves are [GaussianSplatCollisionTile] files in the same folder; move the folder as a whole. Made by [method GaussianSplatCollisionBaker.bake_world] and used by [GaussianSplatCollision3D].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_tile_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of cells that hold a surface.
+			</description>
+		</method>
+		<method name="get_triangle_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of triangles in all cells together.
+			</description>
+		</method>
+		<method name="matches" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="world" type="GaussianSplatWorld" />
+			<description>
+				Returns [code]true[/code] if the collision was baked from exactly this content of [param world]. After the world was changed or built again, it no longer matches and has to be baked again. For a world that was loaded into memory because the HLOD route cannot draw it, this reads the index of its file.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="bake_key" type="int" setter="set_bake_key" getter="get_bake_key" default="0">
+			Marks the bake. Every tile carries the same value.
+		</member>
+		<member name="checksum" type="int" setter="set_checksum" getter="get_checksum" default="0">
+			Of the other values. A table that was damaged or changed by hand is not used.
+		</member>
+		<member name="content_generation" type="int" setter="set_content_generation" getter="get_content_generation" default="0">
+			Identifies the content of the world that was baked.
+		</member>
+		<member name="file_checksums" type="PackedInt64Array" setter="set_file_checksums" getter="get_file_checksums" default="PackedInt64Array()">
+			One number per cell, in the order of [member tiles]. A tile file with other content is damaged or from another bake, and is not loaded. An export plugin must not rewrite the tile files, or the exported game refuses them.
+		</member>
+		<member name="format_version" type="int" setter="set_format_version" getter="get_format_version" default="0">
+			The version of the file format. A file with another version than the module expects is refused, and the collision has to be baked again.
+		</member>
+		<member name="tile_size" type="float" setter="set_tile_size" getter="get_tile_size" default="0.0">
+			The edge length of a cell in meters: 8 m, rounded to a whole number of voxels.
+		</member>
+		<member name="tiles" type="PackedInt32Array" setter="set_tiles" getter="get_tiles" default="PackedInt32Array()">
+			Four numbers per cell: its place in the grid (x, y and z) and its number of triangles.
+		</member>
+		<member name="voxel_size" type="float" setter="set_voxel_size" getter="get_voxel_size" default="0.0">
+			The [member GaussianSplatCollisionSettings.voxel_size] of the bake.
+		</member>
+	</members>
+</class>

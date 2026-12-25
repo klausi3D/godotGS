@@ -2,29 +2,33 @@ extends SceneTree
 
 # Opening a project with a new version of GodotGS must not cost a working world.
 #
-# Up to format version 7 the world importer wrote a streamable copy of every world. Version 8 writes a paged package and
-# imports every world again when the project is opened. Some sources cannot become a package. Such a world has to stay in the
-# project, load in its scenes and draw. All three worlds of this project become packages by now; what happens to one that
-# cannot is checked in test_world_import_out_of_core.h ("a source that cannot become a package keeps the old format").
+# Up to format version 7 the world importer wrote a streamable copy of every world. Since version 8 it writes a paged package.
+# Version 9 bakes brighter distant levels, so a package of version 8 is out of date, too. Every new version imports every world
+# again when the project is opened. Some sources cannot become a package. Such a world has to stay in its
+# scenes, empty and with an error that says why. All three worlds of this project become packages by now; what happens to one that
+# cannot is checked in test_world_import_out_of_core.h ("a source that cannot become a package gives an empty world").
 #
-# tests/fixtures/world_upgrade_v7/ holds a project that a version 7 editor made and imported, with its file cache and its file
-# times (capture_world_upgrade.py). The scenario unpacks it, opens it with this binary as an editor and then draws every
-# imported world here. No file has changed since the old import, so the new version alone must start the reimport.
+# tests/fixtures/world_upgrade_v7/ and _v8/ each hold a project that an editor of that version made and imported, with its file
+# cache and its file times (capture_world_upgrade.py). The scenario unpacks each of them, opens it with this binary as an editor
+# and then draws every imported world here. No file has changed since the old import, so the new version alone must start the reimport.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const ThrowawayProject := preload("throwaway_project.gd")
 const SCENARIO := "Old World Imports Survive An Upgrade"
 const EDITOR_MARK := "[WORLD_UPGRADE]"
+# The import option of version 8 and its default.
 const FORMAT_OPTION := "hlod/world_format"
 const AUTOMATIC := 2
 const VIEW := Vector2i(256, 256)
-const FIXTURE := "../fixtures/world_upgrade_v7/project.tar.gz"
+const FIXTURE := "../fixtures/world_upgrade_v%d/project.tar.gz"
+const OLD_VERSIONS := [7, 8]
+const NEW_VERSION := 9
 const WAIT_MSEC := 20_000
 # What the new version does with a world, what its one message has to say, and the colour the world draws in.
 const WORLDS := {
-	"plain.gsplatworld": {"paged": true, "splats": 300, "says": [], "color": 2},
-	"islands.gsplatworld": {"paged": true, "splats": 300, "says": ["1 of the 300 splats", "marked as islands"], "color": 0},
-	"not_finite.gsplatworld": {"paged": true, "splats": 299, "says": ["1 of the 300 splats", "not finite numbers"], "color": 1},
+	"plain.gsplatworld": {"splats": 300, "says": [], "color": 2},
+	"islands.gsplatworld": {"splats": 300, "says": ["1 of the 300 splats", "marked as islands"], "color": 0},
+	"not_finite.gsplatworld": {"splats": 299, "says": ["1 of the 300 splats", "not finite numbers"], "color": 1},
 }
 
 var _report := GsRuntimeReport.new(SCENARIO)
@@ -126,11 +130,14 @@ func _draws(name: String, color: int) -> void:
 
 func _run() -> void:
 	var template: String = get_script().resource_path.get_base_dir().path_join("world_upgrade_editor_project")
-	_project = OS.get_user_data_dir().path_join("world_upgrade_%d" % OS.get_process_id())
-	if _check(ThrowawayProject.copy(ProjectSettings.globalize_path(template), _project), "the editor project could not be copied") \
-			and _unpack(ProjectSettings.globalize_path(get_script().resource_path.get_base_dir().path_join(FIXTURE).simplify_path())):
-		await _upgrade()
-	ThrowawayProject.remove(_project)
+	if _check(RenderingServer.get_rendering_device() != null, "the scenario draws the worlds, so it needs a rendering device"):
+		_add_view()
+	for version: int in OLD_VERSIONS:
+		_project = OS.get_user_data_dir().path_join("world_upgrade_%d_v%d" % [OS.get_process_id(), version])
+		if _check(ThrowawayProject.copy(ProjectSettings.globalize_path(template), _project), "the editor project could not be copied") \
+				and _unpack(ProjectSettings.globalize_path(get_script().resource_path.get_base_dir().path_join(FIXTURE % version).simplify_path())):
+			await _upgrade(version)
+		ThrowawayProject.remove(_project)
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify({"failed": Array(_failures), "passed": _report.assertions})])
 	if _failures.is_empty():
 		_report.emit_pass()
@@ -140,18 +147,23 @@ func _run() -> void:
 		quit(1)
 
 
-func _upgrade() -> void:
+func _upgrade(version: int) -> void:
+	var failed_before := _failures.size()
 	var text := []
 	var old_files := {}
 	for name in WORLDS:
 		var config := _import_file(name)
-		_check(config.get_value("remap", "importer_version", 0) == 7 and config.get_value("params", "hlod/output_format", -1) == 0, "premise: version 7 imported %s, with its default" % name)
-		_check(not config.has_section_key("params", FORMAT_OPTION), "premise: version 7 does not know %s" % FORMAT_OPTION)
+		_check(config.get_value("remap", "importer_version", 0) == version, "premise: version %d imported %s" % [version, name])
+		if version == 7:
+			_check(config.get_value("params", "hlod/output_format", -1) == 0, "premise: version 7 imported %s with its default" % name)
+			_check(not config.has_section_key("params", FORMAT_OPTION), "premise: version 7 does not know %s" % FORMAT_OPTION)
+		else:
+			_check(config.get_value("params", FORMAT_OPTION, -1) == AUTOMATIC, "premise: version %d imported %s with its default" % [version, name])
 		var on_disk := [FileAccess.get_modified_time(_project.path_join(name)), FileAccess.get_modified_time(_project.path_join(name + ".import"))]
 		_check(_cached_times(name) == on_disk, "premise: %s has not changed since the old import (%s in the cache, %s on disk)" % [name, _cached_times(name), on_disk])
 		old_files[name] = FileAccess.get_file_as_bytes(_imported_path(name))
-		_check(not old_files[name].is_empty(), "premise: version 7 left an imported file for %s" % name)
-	if not _failures.is_empty():
+		_check(not old_files[name].is_empty(), "premise: version %d left an imported file for %s" % [version, name])
+	if _failures.size() > failed_before:
 		return
 
 	var after := _editor("open", text)
@@ -159,16 +171,16 @@ func _upgrade() -> void:
 	for name in WORLDS:
 		var expected: Dictionary = WORLDS[name]
 		var fact: Dictionary = after.get(name, {})
-		_check(fact.get("in_scene", false) and fact["splats"] == expected["splats"], "%s is in its scene after the upgrade (%s)" % [name, fact])
-		_check(fact.get("paged", false) == expected["paged"], "%s is %sa paged package after the upgrade (%s)" % [name, "" if expected["paged"] else "not ", fact])
+		_check(fact.get("in_scene", false) and fact["splats"] == expected["splats"], "%s is in its scene after the upgrade from version %d (%s)" % [name, version, fact])
+		_check(fact.get("paged", false), "%s is a paged package after the upgrade (%s)" % [name, fact])
 		var config := _import_file(name)
-		_check(config.get_value("remap", "valid", true) and config.get_value("remap", "importer_version", 0) == 8, "the import of %s is valid and of version 8" % name)
-		_check(config.get_value("params", FORMAT_OPTION, -1) == AUTOMATIC, "%s has the option value Automatic (%s)" % [name, config.get_value("params", FORMAT_OPTION, -1)])
+		_check(config.get_value("remap", "valid", true) and config.get_value("remap", "importer_version", 0) == NEW_VERSION, "the import of %s by version %d was made again, is valid and of version %d (%s)" % [name, version, NEW_VERSION, config.get_value("remap", "importer_version", 0)])
+		var metadata: Dictionary = config.get_value("remap", "metadata", {})
+		_check(metadata.get("importer_format_version", 0) == NEW_VERSION and not metadata.get("kept_previous_import", true), "%s has a new file, not the one of version %d" % [name, version])
+		_check(not config.has_section("params") or config.get_section_keys("params").is_empty(), "%s has no import option left" % name)
 		if not expected["says"].is_empty():
 			var told := Array(text.back().split("\n")).filter(func(line: String) -> bool: return line.contains(name) and expected["says"].all(func(part: String) -> bool: return line.contains(part)))
 			_check(told.size() == 1, "one message about %s says %s (%d)" % [name, expected["says"], told.size()])
-		if not expected["paged"]:
-			_check(FileAccess.get_file_as_bytes(_imported_path(name)) == old_files[name], "%s has the file that version 7 wrote" % name)
 		imported[name] = FileAccess.get_modified_time(_project.path_join(name + ".import"))
 
 	OS.delay_msec(1100) # the file system compares whole seconds
@@ -177,8 +189,7 @@ func _upgrade() -> void:
 		_check(again.get(name, {}).get("in_scene", false), "%s is in its scene at the next start" % name)
 		_check(FileAccess.get_modified_time(_project.path_join(name + ".import")) == imported[name], "%s is not imported again at the next start" % name)
 
-	if not _check(RenderingServer.get_rendering_device() != null, "the scenario draws the worlds, so it needs a rendering device"):
-		return
-	_add_view()
+	if RenderingServer.get_rendering_device() == null:
+		return # reported by _run()
 	for name in WORLDS:
 		await _draws(name, WORLDS[name]["color"])

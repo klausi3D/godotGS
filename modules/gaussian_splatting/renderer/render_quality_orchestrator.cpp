@@ -176,12 +176,6 @@ void RenderQualityOrchestrator::set_cull_radius_multiplier(float p_multiplier) {
 		gpu_culler->get_config().cull_radius_multiplier = clamped;
 	}
 	gpu_culler->get_config().cull_params_dirty = true;
-
-	GaussianSplatRenderer::StreamingState &streaming_state = (renderer->*runtime_ports.get_streaming_state_mut)();
-	if (streaming_state.current_streaming_system.is_valid()) {
-		streaming_state.current_streaming_system->set_chunk_radius_multiplier(
-				p_multiplier * gpu_culler->get_config().cull_frustum_plane_slack);
-	}
 }
 
 void RenderQualityOrchestrator::set_cull_frustum_plane_slack(float p_slack) {
@@ -190,12 +184,6 @@ void RenderQualityOrchestrator::set_cull_frustum_plane_slack(float p_slack) {
 		gpu_culler->get_config().cull_frustum_plane_slack = clamped;
 	}
 	gpu_culler->get_config().cull_params_dirty = true;
-
-	GaussianSplatRenderer::StreamingState &streaming_state = (renderer->*runtime_ports.get_streaming_state_mut)();
-	if (streaming_state.current_streaming_system.is_valid()) {
-		streaming_state.current_streaming_system->set_chunk_radius_multiplier(
-				gpu_culler->get_config().cull_radius_multiplier * p_slack);
-	}
 }
 
 void RenderQualityOrchestrator::set_cull_near_tolerance(float p_tolerance) {

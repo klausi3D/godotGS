@@ -52,6 +52,9 @@ struct BuildNode {
 	uint32_t flags = 0u;
 	uint32_t parent = kNoParent; // build index
 	LocalVector<uint32_t> children; // build indices, in octant order
+	// #1741: the node sits beside an overfull sibling, so it splits once if it holds more than a quarter leaf in at
+	// least two octants; its children are leaves (see the octant loop).
+	bool beside = false;
 };
 
 inline bool finite_gaussian(const Gaussian &p_g) {
@@ -284,6 +287,7 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 		return fail("HLOD bake input declares SH coefficients but provides none.");
 	}
 	const uint32_t leaf_max = p_params.leaf_max_splats;
+	const uint32_t leaf_quarter = MAX(leaf_max / 4u, 1u);
 	if (active_offline_job && quality_selection &&
 	    (n > active_offline_job->input || leaf_max != kMaxNodeSplats ||
 	     p_params.interior.node_max_splats != kMaxNodeSplats || p_params.interior.reduction != 4.0)) {
@@ -429,7 +433,8 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 		const uint32_t begin = build[id].begin;
 		const uint32_t end = build[id].end;
 		const uint32_t count = end - begin;
-		if (count <= leaf_max) {
+		const bool beside = build[id].beside;
+		if (count <= (beside ? leaf_quarter : leaf_max)) {
 			continue; // leaf
 		}
 		const GaussianSplatHlodCell cell = build[id].cell;
@@ -446,6 +451,9 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 			identical = memcmp(&p_input.gaussians[perm[i]].position, &first, sizeof(Vector3)) == 0;
 		}
 
+		if (beside && (identical || finest)) {
+			continue; // A leaf after all: it fits leaf_max, and its splats cannot be told apart by position.
+		}
 		if (identical || finest) {
 			// Index-split group (§6.1): order by (full-precision Morton code in the cell, source
 			// index), cut into ceil(N / leaf_max) leaves sharing the cell; more than 8 leaves get
@@ -554,6 +562,29 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 		// Children in octant order. Octants over leaf_max are subdivided; consecutive small
 		// octants are grouped into one leaf while they fit (§6.1). The grouping depends only on
 		// this cell's content.
+		// #1741 parent rule: beside an overfull octant, which becomes a deep subtree, a leaf of up to leaf_max splats
+		// would keep its full detail as soon as the parent refines, however far away (the selector refines a node
+		// while its largest child is resolvable). So beside an overfull octant every octant over a quarter leaf is
+		// split once more: such a sibling gets a merged level of its own and stays merged while the deep sibling
+		// refines. The split goes one level only: the children of a beside node are leaves (grouped up to a quarter
+		// leaf, a larger octant a leaf of its own), so a beside node merges only leaf splats and its 4:1 target is at
+		// least a quarter of its splats, more than leaf_max / 16. A beside node whose splats all lie in one octant
+		// stays a leaf: one child gains nothing, and a chain of single children would shrink the target 4:1 per link
+		// until two semantic regions are refused. tiled_bake.cpp Planner::split applies the same rule.
+		if (beside) {
+			uint32_t occupied = 0u;
+			for (uint32_t o = 0; o < 8u; o++) {
+				occupied += bucket_count[o] > 0u ? 1u : 0u;
+			}
+			if (occupied < 2u) {
+				continue; // a leaf; the stable partition left its order as it was
+			}
+		}
+		bool overfull = beside;
+		for (uint32_t o = 0; o < 8u; o++) {
+			overfull = overfull || bucket_count[o] > leaf_max;
+		}
+		const uint32_t part = overfull ? leaf_quarter : leaf_max;
 		uint32_t group_begin = 0u, group_end = 0u, group_octants = 0u, group_octant = 0u;
 		auto flush_group = [&]() {
 			if (group_octants == 0u) {
@@ -573,14 +604,17 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 			if (c == 0u) {
 				continue;
 			}
-			if (c > leaf_max) {
+			if (c > part) {
 				flush_group();
 				const GaussianSplatHlodCell child_cell = octant_cell(build[id], o);
 				const uint32_t child = add_child(id, child_cell, begin + bucket_start[o], begin + bucket_start[o + 1u], 0u);
+				if (!node_limit_hit) {
+					build[child].beside = overfull && !beside && c <= leaf_max; // one level: a beside node's children are leaves
+				}
 				stack.push_back(child);
 				continue;
 			}
-			if (group_octants > 0u && (group_end - group_begin) + c > leaf_max) {
+			if (group_octants > 0u && (group_end - group_begin) + c > part) {
 				flush_group();
 			}
 			if (group_octants == 0u) {

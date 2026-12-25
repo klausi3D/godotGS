@@ -1259,8 +1259,9 @@ evaluable (not INVALID). A harness stub that always exits 2 must yield run INVAL
 | G10h signal (a), renderer overflow on the HLOD arm | the renderer's capacity is forced below an **already-selected** cut, with no change to the selector's budget | release-build doctest mutation proof, as in the next row: `overflowed_splats` increments and the verdict module reports `G10h FAIL overflowed_splats` |
 | G7, G8, G9 (retire/generation/invariant), G3, G2a | not forcible live without hooks in shipping code | **release-build doctest mutation proofs** (`dev_build=no tests=yes`): each counter is shown to increment under its injected fault, and the verdict module is shown to FAIL on a captured report with that counter non-zero. The PR records it. |
 
-**The HLOD route's controls (added 2026-12-23).** The controls above force the chunk route. The weekly run flies three of its
-own on the Tier A tree, after the cold probe, one repetition each. A control that does not end with its tuple makes the run
+**The HLOD route's controls (added 2026-12-23).** The controls above force the chunk route. C-starve,
+C-off, C-settings and C-warm left the lane on 2026-12-25 with that route's fly-through; H-starve, H-coarse, H-settings
+and H-warm make the same statements. The weekly run flies its five controls on the Tier A tree, after the cold probe, one repetition each. A control that does not end with its tuple makes the run
 INVALID, and so does one whose own readings do not show that the forcing was active.
 
 | Control | How forced | Expected |
@@ -1268,6 +1269,8 @@ INVALID, and so does one whose own readings do not show that the forcing was act
 | H-dark | the world is hidden at C5 | `G16h FAIL incomplete_view` |
 | H-starve | node pool of 256 MB | `M1h INVALID detail_missing` |
 | H-coarse | an error limit no node reaches, so the coarsest level serves every view | `V9h INVALID not_streaming` |
+| H-settings | node pool changed while C3 holds | `V7h INVALID settings_drifted` |
+| H-warm | the tree is read through the page cache before the probe | `V10h INVALID cache_warm` |
 
 ---
 
@@ -1279,8 +1282,9 @@ INVALID, and so does one whose own readings do not show that the forcing was act
   during the day; BV-06b moved it from Sunday 09:00 UTC), `schedule "0 6 * * 1"` (the watchdog)
   and `workflow_dispatch` (`mode`, `tier`, `prime_world_cache`; `arm` and `controls_only` land
   with the arms and controls they select, BV-13a/BV-C6). No PR or push triggers.
-    - *Amended 2026-12-23: the weekly run flies the HLOD route (`mode=flythrough_hlod`). The chunk
-      route flies on dispatch only, until it is removed; its frozen reference is in section 10, M3.*
+    - *Amended 2026-12-23: the weekly run flies the HLOD route (`mode=flythrough_hlod`).*
+    - *Amended 2026-12-25: the chunk route's fly-through and `controls_only` are gone; `prime_world_cache` is a mode.
+      The frozen reference of the chunk route is in section 10, M3.*
 - **Permissions:** `contents: read`, with `actions: read` **on the watchdog job only**. Fork
   guard. No `continue-on-error`.
 - **Concurrency:**

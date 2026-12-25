@@ -90,6 +90,7 @@
 #include "test_gs_world_writer_v4_gsq.h"
 #include "test_b1_format.h"
 #include "test_b2_bake.h"
+#include "test_hlod_merge_energy.h"
 #include "test_b3_wind.h"
 #include "test_b3_wind_gpu.h"
 #include "test_c_region_overrides.h"
@@ -121,6 +122,7 @@
 #include "test_gaussian_splat_ray_query.h"
 #include "test_gaussian_splat_ray_query_world.h"
 #include "test_collision_baker.h"
+#include "test_collision_world.h"
 #include "test_scene_director_lod_walk_cache.h"
 #include "test_scene_director_generation_bump.h"
 #include "test_scene_director_renderer_contract_lock.h"
@@ -222,6 +224,8 @@
 	static const volatile int test_deformation_margin_cpp_force_link_anchor = test_deformation_margin_cpp_force_link();
 	extern "C" int test_transparent_order_cpp_force_link();
 	static const volatile int test_transparent_order_cpp_force_link_anchor = test_transparent_order_cpp_force_link();
+	extern "C" int test_node_region_properties_cpp_force_link();
+	static const volatile int test_node_region_properties_cpp_force_link_anchor = test_node_region_properties_cpp_force_link();
 	extern "C" int test_hlod_auto_route_cpp_force_link();
 	static const volatile int test_hlod_auto_route_cpp_force_link_anchor = test_hlod_auto_route_cpp_force_link();
 	extern "C" int test_integration_cpp_force_link();

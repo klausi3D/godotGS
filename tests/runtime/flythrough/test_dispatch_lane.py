@@ -492,61 +492,6 @@ class Generate(_EntryCase):
         self.assertEqual(code, lane.EXIT_FAIL)
 
 
-class Probe(_EntryCase):
-    def world(self, name: str) -> None:
-        (self.world_root / name).mkdir(parents=True, exist_ok=True)
-        (self.world_root / name / lane.MANIFEST_NAME).write_text('{"a": 1}', encoding="utf-8")
-
-    def prober(self, rc: int = 0, summary: bool = True) -> FakeRunner:
-        def run(cmd, **kw):
-            if summary:
-                (Path(self.arg(cmd, "--out")) / lane.PROBE_SUMMARY_NAME).write_text("{}", encoding="utf-8")
-            return _proc(cmd, rc)
-
-        return FakeRunner(**{lane.PROBE_ENTRY.name: run})
-
-    def test_absent_probe_is_not_run_never_ok(self) -> None:
-        self.admit()
-        self.world("T0")
-        code = lane.probe(self.repo, self.binary, "T0", self.world_root, self.out, self.prober())
-        self.assertEqual(code, lane.EXIT_NOT_RUN)
-        self.assertIn("not available yet", self.record("probe")["reason"])
-        self.assertIn(lane.PROBE_PACKAGE, self.record("probe")["reason"])
-
-    def test_probe_without_a_generated_world_is_not_run(self) -> None:
-        self.admit()
-        self.install(lane.PROBE_ENTRY)
-        runner = self.prober()
-        code = lane.probe(self.repo, self.binary, "T0", self.world_root, self.out, runner)
-        self.assertEqual(code, lane.EXIT_NOT_RUN)
-        self.assertEqual(runner.calls, [])
-
-    def test_probe_gets_every_world_of_the_tier(self) -> None:
-        self.admit("A")
-        self.install(lane.PROBE_ENTRY)
-        self.world("T0")
-        self.world("A")
-        runner = self.prober()
-        self.assertEqual(lane.probe(self.repo, self.binary, "A", self.world_root, self.out, runner), lane.EXIT_OK)
-        worlds = [runner.calls[0][i + 1] for i, a in enumerate(runner.calls[0]) if a == "--world"]
-        self.assertEqual([w.split("=", 1)[0] for w in worlds], ["T0", "A"])
-
-    def test_zero_exit_without_summary_fails(self) -> None:
-        self.admit()
-        self.install(lane.PROBE_ENTRY)
-        self.world("T0")
-        code = lane.probe(self.repo, self.binary, "T0", self.world_root, self.out, self.prober(summary=False))
-        self.assertEqual(code, lane.EXIT_FAIL)
-
-    def test_probe_verdict_code_is_passed_on(self) -> None:
-        self.admit()
-        self.install(lane.PROBE_ENTRY)
-        self.world("T0")
-        code = lane.probe(self.repo, self.binary, "T0", self.world_root, self.out, self.prober(rc=2))
-        self.assertEqual(code, lane.EXIT_INVALID)
-        self.assertEqual(self.record("probe")["status"], "INVALID")
-
-
 # --------------------------------------------------------------------------
 # summarize / cleanup
 # --------------------------------------------------------------------------
@@ -839,136 +784,6 @@ class CacheCheck(_CacheCase):
         self.assertEqual(self.check(), lane.EXIT_NOT_RUN)
 
 
-class ProbeCold(_CacheCase):
-    def setUp(self) -> None:
-        super().setUp()
-        self.assertEqual(self.prime(), lane.EXIT_OK)
-        self.assertEqual(self.check(), lane.EXIT_OK)
-        self.install(lane.PROBE_ENTRY)
-        lane.write_record(self.out, "disk_throughput", lane.EXIT_OK, "ok", {"host_cache": "absent"})
-
-    def prober(self, summary: Optional[dict] = None) -> FakeRunner:
-        def run(cmd, **kw):
-            (Path(self.arg(cmd, "--out")) / lane.PROBE_SUMMARY_NAME).write_text(json.dumps(summary or {}),
-                                                                                 encoding="utf-8")
-            return _proc(cmd, 0)
-
-        return FakeRunner(**{lane.PROBE_ENTRY.name: run})
-
-    def run_probe(self, resident: Tuple[int, int], runner: Optional[FakeRunner] = None) -> Tuple[int, FakeRunner]:
-        runner = runner or self.prober()
-        reads = iter([1000, 1000 + 512 * 10])
-        code = lane.probe(
-            self.repo, self.binary, "T0", self.world_root, self.out, runner,
-            cache_worlds=self.out / lane.CACHE_WORLDS_FILE,
-            residency_probe=lambda path: resident,
-            lock=self.lock,
-            read_bytes=lambda: next(reads),
-        )
-        return code, runner
-
-    def test_a_cold_cache_runs_the_probe_under_a_shared_lock(self) -> None:
-        self.lock.calls.clear()
-        code, runner = self.run_probe((1, 100))  # exactly 1 %
-        self.assertEqual(code, lane.EXIT_OK, self.record("probe"))
-        self.assertEqual(self.lock.calls, [(self.cache, False)])
-        self.assertIn(f"T0={self.key()}", runner.calls[0])
-        cache = self.record("probe")["data"]["cache"]
-        self.assertEqual(cache["host_cache"], "absent")
-        self.assertTrue(cache["residency"]["cold"])
-        self.assertEqual(cache["probe_tree_read_bytes"]["value"], 5120, "the whole tree is recorded, as evidence")
-        self.assertIsNone(cache["v10"]["read_bytes"], "a summary without a cold-pass sample is not a measurement")
-        self.assertIn("read_bytes unmeasured", cache["v10"]["why"])
-        self.assertEqual(cache["v10"]["status"], "NOT_EVALUATED")
-        self.assertFalse(cache["cold_proven"], "V10 not evaluated is never proven cold")
-
-    @staticmethod
-    def oracle_summary(stored: int, cold: Optional[int] = 5120, warm: int = 0) -> dict:
-        """The oracle plus the cold-pass record run_probe derives from the driver's pass_io samples."""
-        passes = [{"pass_index": 0, "read_bytes_start": 0 if cold is None else min(cold, 512),
-                   "read_bytes_end": cold}]
-        if cold is not None:
-            passes.append({"pass_index": 1, "read_bytes_start": cold, "read_bytes_end": cold + warm})
-        driver = {"pass_io": {"source": "/proc/self/io", "passes": passes}}
-        return {"worlds": {"T0": {"flythrough": {"expected_unique_upload_flat": {"stored_bytes": stored}},
-                                  "cold_pass_io": rp.cold_pass_io(driver)}}}
-
-    def test_v10_reads_the_path_oracle_of_the_summary(self) -> None:
-        """#1376 item 1: read bytes against the oracle's expected unique stored bytes."""
-        for stored, status in ((5000, "OK"), (5120, "OK"), (5689, "INVALID"), (100000, "INVALID")):
-            code, _ = self.run_probe((0, 100), self.prober(self.oracle_summary(stored)))
-            self.assertEqual(code, lane.EXIT_OK)
-            cache = self.record("probe")["data"]["cache"]
-            self.assertEqual(cache["v10"]["expected_unique_stored_bytes"], stored)
-            self.assertEqual(cache["v10"]["worlds"], ["T0"])
-            self.assertEqual(cache["v10"]["status"], status, (stored, cache))
-            self.assertEqual(cache["cold_proven"], status == "OK")
-            self.assertTrue(cache["residency"]["cold"])
-
-    def test_v10_judges_the_cold_pass_alone_never_the_repeat_pass_or_the_sweep(self) -> None:
-        """#1403 / D-14: cold-pass reads at 0.5 x the oracle stay INVALID however much the rest of the
-        probe read. The probe tree (repeat pass, F/k sweep with its whole-world overview) read 1.0 x
-        here; judging that, as the step did before, certified the run cold."""
-        stored = 5120
-        code, _ = self.run_probe((0, 100), self.prober(self.oracle_summary(stored, cold=stored // 2,
-                                                                              warm=stored // 2)))
-        self.assertEqual(code, lane.EXIT_OK)
-        cache = self.record("probe")["data"]["cache"]
-        self.assertEqual(cache["probe_tree_read_bytes"]["value"], stored, "the tree read >= 0.9 x the oracle")
-        self.assertEqual(cache["v10"]["read_bytes"], stored // 2)
-        self.assertEqual(cache["v10"]["status"], "INVALID", cache)
-        self.assertFalse(cache["cold_proven"])
-
-    def test_a_cold_pass_without_its_samples_is_not_evaluated(self) -> None:
-        for passes in (None, [], [{"pass_index": 0, "read_bytes_start": -1, "read_bytes_end": 9000}],
-                       [{"pass_index": 0, "read_bytes_start": 100}],
-                       [{"pass_index": 0, "read_bytes_start": 9000, "read_bytes_end": 100}],
-                       [{"pass_index": 1, "read_bytes_start": 0, "read_bytes_end": 9000}]):
-            summary = self.oracle_summary(5000)
-            driver = {} if passes is None else {"pass_io": {"source": "/proc/self/io", "passes": passes}}
-            summary["worlds"]["T0"]["cold_pass_io"] = rp.cold_pass_io(driver)
-            self.run_probe((0, 100), self.prober(summary))
-            cache = self.record("probe")["data"]["cache"]
-            self.assertEqual(cache["v10"]["status"], "NOT_EVALUATED", passes)
-            self.assertIsNone(cache["v10"]["read_bytes"], passes)
-            self.assertFalse(cache["cold_proven"])
-
-    def test_v10_never_sums_a_partial_oracle(self) -> None:
-        summary = self.oracle_summary(5000)
-        summary["worlds"]["T0"]["flythrough"]["expected_unique_upload_flat"]["stored_bytes"] = None
-        self.run_probe((0, 100), self.prober(summary))
-        cache = self.record("probe")["data"]["cache"]
-        self.assertEqual(cache["v10"]["status"], "NOT_EVALUATED")
-        self.assertIn("T0", cache["v10"]["expected_source"])
-        self.assertFalse(cache["cold_proven"])
-
-    def test_a_warm_cache_is_invalid_and_the_probe_never_starts(self) -> None:
-        code, runner = self.run_probe((2, 100))  # 2 % > 1 %
-        self.assertEqual(code, lane.EXIT_INVALID)
-        self.assertEqual(runner.calls, [])
-        record = self.record("probe")
-        self.assertIn("cache_warm", record["reason"])
-        self.assertEqual(record["data"]["cache"]["invalid_reason"], "cache_warm")
-
-    def test_without_a_cache_check_there_is_nothing_to_probe(self) -> None:
-        (self.out / lane.CACHE_WORLDS_FILE).unlink()
-        code, runner = self.run_probe((0, 100))
-        self.assertEqual(code, lane.EXIT_NOT_RUN)
-        self.assertEqual(runner.calls, [])
-
-    def test_unmeasurable_residency_is_never_cold(self) -> None:
-        def broken(path: Path) -> Tuple[int, int]:
-            raise wc.CacheError("mincore residency is only implemented for Linux")
-
-        runner = self.prober()
-        code = lane.probe(
-            self.repo, self.binary, "T0", self.world_root, self.out, runner,
-            cache_worlds=self.out / lane.CACHE_WORLDS_FILE, residency_probe=broken, lock=self.lock,
-        )
-        self.assertEqual(code, lane.EXIT_FAIL)
-        self.assertEqual(runner.calls, [])
-
-
 class LaneVerdict(_TempCase):
     def all_ok(self) -> None:
         for step in lane.STEP_NAMES:
@@ -985,114 +800,64 @@ class LaneVerdict(_TempCase):
             result["verdict"] = verdict
         return mock.patch.object(lane.fv, "evaluate_out_dir", return_value=result)
 
-    def summarize_full(self, gate: Optional[str]) -> int:
+    def summarize(self, gate: Optional[str] = "PASS", contention: str = "success") -> int:
         with self.gate(gate), redirect_stdout(io.StringIO()):
-            return lane.summarize(self.out, contention_outcome="success", meta={"run_id": "5", "tier": "A"})
+            return lane.summarize(self.out, contention_outcome=contention, meta={"run_id": "5", "tier": "A"})
 
     def test_pass_only_when_every_step_including_contention_is_ok(self) -> None:
         self.all_ok()
-        self.assertEqual(self.summarize_full("PASS"), 0)
+        self.assertEqual(self.summarize("PASS"), 0)
         self.assertEqual(self.verdict()["verdict"], "PASS")
         self.assertEqual(self.verdict()["job_verdict"], "PASS")
         self.assertEqual(self.verdict()["run_id"], "5")
 
-    def test_a_full_run_fails_unless_the_gate_verdict_passes(self) -> None:
-        """Run 46195118362: every step OK, gate verdict INVALID (G16 FAIL), job green. The gate
-        verdict is required in a full run; the liveness verdict stays PASS for the watchdog."""
+    def test_the_run_fails_unless_the_gate_verdict_passes(self) -> None:
+        """Run 46195118362: every step OK, gate verdict INVALID, job green. Never again."""
         self.all_ok()
-        for gate, code in (("INVALID", lane.EXIT_INVALID), ("FAIL", lane.EXIT_FAIL),
-                           ("NOT_RUN", lane.EXIT_NOT_RUN), ("VOID", lane.EXIT_VOID),
-                           ("BOGUS", lane.EXIT_FAIL), (None, lane.EXIT_FAIL)):
+        for gate, verdict in (("INVALID", "INVALID"), ("FAIL", "FAIL"), ("NOT_RUN", "NOT_RUN"), ("VOID", "VOID"),
+                              ("BOGUS", "FAIL"), (None, "FAIL")):
             with self.subTest(gate=gate):
-                self.assertEqual(self.summarize_full(gate), code)
+                self.assertEqual(self.summarize(gate), lane.VERDICT_EXIT[verdict])
                 record = self.verdict()
-                self.assertEqual(record["verdict"], "PASS")
-                self.assertEqual(record["exit_code"], code)
-                self.assertNotEqual(record["job_verdict"], "PASS")
+                self.assertEqual((record["verdict"], record["job_verdict"]), (verdict, verdict))
+                self.assertEqual(record["exit_code"], lane.VERDICT_EXIT[verdict])
                 self.assertIs(record["gate_verdict"]["required"], True)
 
     def test_without_a_tier_the_gate_verdict_is_not_run_and_the_job_fails(self) -> None:
         self.all_ok()
         with redirect_stdout(io.StringIO()):
             self.assertEqual(lane.summarize(self.out, contention_outcome="success"), lane.EXIT_NOT_RUN)
-        self.assertEqual((self.verdict()["verdict"], self.verdict()["job_verdict"]), ("PASS", "NOT_RUN"))
+        self.assertEqual(self.verdict()["job_verdict"], "NOT_RUN")
 
     def test_a_worse_lane_verdict_still_wins_over_the_gate(self) -> None:
         self.all_ok()
         lane.write_record(self.out, "probe", lane.EXIT_FAIL, "probe exited 1")
-        self.assertEqual(self.summarize_full("INVALID"), lane.EXIT_FAIL)
+        self.assertEqual(self.summarize("INVALID"), lane.EXIT_FAIL)
         self.assertEqual(self.verdict()["job_verdict"], "FAIL")
-
-    def test_controls_only_does_not_require_the_gate_verdict(self) -> None:
-        for step in lane.STEP_NAMES:
-            if step not in ("contention", "probe"):
-                lane.write_record(self.out, step, lane.EXIT_OK, "ok")
-        with self.gate("NOT_RUN"), redirect_stdout(io.StringIO()):
-            code = lane.summarize(self.out, contention_outcome="success", meta={"tier": "A"}, mode="controls_only")
-        self.assertEqual(code, 0)
-        self.assertIs(self.verdict()["gate_verdict"]["required"], False)
-        self.assertEqual(self.verdict()["gate_verdict"]["verdict"], "NOT_RUN")
-
-    def test_only_the_full_mode_requires_the_gate(self) -> None:
-        # Policy enumeration: a new run mode must decide, not inherit (evidence integrity practice 5).
-        self.assertEqual(lane.GATE_REQUIRED_MODES, ("full",))
-        self.assertEqual(set(lane.RUN_MODES), {"full", "controls_only", "hlod"})
 
     def test_a_missing_contention_record_is_not_run(self) -> None:
         self.all_ok()
-        self.assertEqual(lane.summarize(self.out, contention_outcome="skipped"), lane.EXIT_NOT_RUN)
+        self.assertEqual(self.summarize(contention="skipped"), lane.EXIT_NOT_RUN)
         self.assertEqual(self.verdict()["verdict"], "NOT_RUN")
 
     def test_a_failed_postflight_voids_the_run(self) -> None:
         self.all_ok()
         lane.write_record(self.out, "probe", lane.EXIT_FAIL, "probe exited 1")
-        self.assertEqual(lane.summarize(self.out, contention_outcome="failure"), lane.EXIT_VOID)
+        self.assertEqual(self.summarize(contention="failure"), lane.EXIT_VOID)
         self.assertEqual(self.verdict()["verdict"], "VOID")
 
-    def test_controls_only_excludes_the_skipped_probe(self) -> None:
-        """#1390 P2: the probe is skipped on purpose in controls_only; that is EXCLUDED, not MISSING."""
-        for step in lane.STEP_NAMES:
-            if step not in ("contention", "probe"):
-                lane.write_record(self.out, step, lane.EXIT_OK, "ok")
-        self.assertEqual(lane.summarize(self.out, contention_outcome="success", mode="controls_only"), 0)
-        steps = {s["step"]: s["status"] for s in self.verdict()["steps"]}
-        self.assertEqual(steps["probe"], lane.EXCLUDED)
-        self.assertEqual(self.verdict()["mode"], "controls_only")
-        summary = json.loads((self.out / "dispatch_summary.json").read_text(encoding="utf-8"))
-        self.assertEqual(summary["overall"], "COMPLETE")
-
-    def test_a_missing_probe_in_a_full_run_stays_not_run(self) -> None:
-        for step in lane.STEP_NAMES:
-            if step not in ("contention", "probe"):
-                lane.write_record(self.out, step, lane.EXIT_OK, "ok")
-        self.assertEqual(lane.summarize(self.out, contention_outcome="success"), lane.EXIT_NOT_RUN)
-        self.assertEqual({s["step"]: s["status"] for s in self.verdict()["steps"]}["probe"], "MISSING")
-
-    def test_controls_only_excludes_nothing_else(self) -> None:
-        for step in lane.STEP_NAMES:
-            if step not in ("contention", "probe", "controls"):
-                lane.write_record(self.out, step, lane.EXIT_OK, "ok")
-        self.assertEqual(lane.summarize(self.out, contention_outcome="success", mode="controls_only"),
-                         lane.EXIT_NOT_RUN)
-        steps = {s["step"]: s["status"] for s in self.verdict()["steps"]}
-        self.assertEqual(steps["controls"], "MISSING")
-        # A record the excluded step did write is still judged.
-        lane.write_record(self.out, "controls", lane.EXIT_OK, "ok")
-        lane.write_record(self.out, "probe", lane.EXIT_FAIL, "probe exited 1")
-        self.assertEqual(lane.summarize(self.out, contention_outcome="success", mode="controls_only"),
-                         lane.EXIT_FAIL)
-        # A truncated record of the excluded step is not excluded (Codex on #1391).
-        (self.out / "steps" / "probe.json").write_text('{"status": "OK"', encoding="utf-8")
-        self.assertEqual(lane.summarize(self.out, contention_outcome="success", mode="controls_only"),
-                         lane.EXIT_NOT_RUN)
-        self.assertEqual({s["step"]: s["status"] for s in self.verdict()["steps"]}["probe"], "MISSING")
-        with self.assertRaises(ValueError):
-            lane.summarize(self.out, mode="probe_only")
-
-    def test_the_workflow_passes_the_run_mode(self) -> None:
-        text = (ROOT / ".github" / "workflows" / "beyond_vram_flythrough.yml").read_text(encoding="utf-8")
-        line = next(ln for ln in text.splitlines() if "dispatch_lane.py summarize " in ln)
-        self.assertIn("--mode \"${{ inputs.controls_only && 'controls_only' || 'full' }}\"", line)
+    def test_any_step_without_a_readable_record_keeps_the_run_from_passing(self) -> None:
+        """No step may be left out, the controls included; a truncated record is not a record."""
+        for absent in lane.STEP_NAMES:
+            if absent == "contention":
+                continue
+            for truncated in (False, True):
+                with self.subTest(step=absent, truncated=truncated):
+                    self.all_ok()
+                    path = self.out / "steps" / f"{absent}.json"
+                    path.write_text('{"status": "OK"', encoding="utf-8") if truncated else path.unlink()
+                    self.assertEqual(self.summarize(), lane.EXIT_NOT_RUN)
+                    self.assertEqual({s["step"]: s["status"] for s in self.verdict()["steps"]}[absent], "MISSING")
 
     def test_precedence(self) -> None:
         self.assertEqual(lane.lane_verdict(["OK", "NOT_RUN", "INVALID"]), "INVALID")
@@ -1105,14 +870,14 @@ class LaneVerdict(_TempCase):
     def test_the_probe_cache_block_reaches_the_verdict(self) -> None:
         self.all_ok()
         lane.write_record(self.out, "probe", lane.EXIT_OK, "ok", {"cache": {"host_cache": "present"}})
-        lane.summarize(self.out, contention_outcome="success")
+        self.summarize()
         self.assertEqual(self.verdict()["cache"], {"host_cache": "present"})
 
 
 class BaselineQaGate(unittest.TestCase):
     """Constructed API scheduling scenarios; no network or wall-clock waits."""
 
-    def run_gate(self, responses, *, event="workflow_dispatch", mode="flythrough",
+    def run_gate(self, responses, *, event="workflow_dispatch", mode="flythrough_hlod",
                  timeout_s=175 * 60, fetch_seconds=0, gpu="success", jobs=None):
         self.now = 0
         self.calls = []
@@ -1246,7 +1011,7 @@ class BaselineQaGate(unittest.TestCase):
         self.assertIn("baseline_qa_gate=timeout", self.message)
 
     def test_schedule_and_watchdog_need_no_api_and_are_labelled(self):
-        for event, mode, label in (("schedule", "flythrough", "schedule"),
+        for event, mode, label in (("schedule", "flythrough_hlod", "schedule"),
                                    ("workflow_dispatch", "watchdog", "watchdog")):
             with self.subTest(event=event, mode=mode):
                 self.assertEqual(self.run_gate([], event=event, mode=mode), 0)
@@ -1394,14 +1159,16 @@ class WorkflowContract(unittest.TestCase):
         self.assertEqual(set(copies), {WATCHDOG_CRON})
 
     def test_lane_jobs_never_run_for_the_watchdog_and_the_watchdog_only_for_it(self) -> None:
-        exclude = f"github.event.schedule != '{WATCHDOG_CRON}' && inputs.mode != 'watchdog'"
-        for job in (self.build, self.gpu):
-            self.assertIn(exclude, self.job_if(job))
-        for job in (self.prime, self.codec):
+        exclude = f"github.event.schedule != '{WATCHDOG_CRON}' && "
+        self.assertIn(exclude + "inputs.mode != 'watchdog'", self.job_if(self.build))
+        self.assertIn(exclude + "(github.event_name == 'schedule' || inputs.mode == 'flythrough_hlod')", self.job_if(self.gpu))
+        for job, mode in ((self.prime, "prime_world_cache"), (self.codec, "real_scan")):
+            self.assertIn(f"github.event_name == 'workflow_dispatch' && inputs.mode == '{mode}'", self.job_if(job))
+        evaluator = D25AutoTreeWorkflow()
+        for job in (self.build, self.gpu, self.prime, self.codec, self.auto_tree):
             condition = self.job_if(job)
-            self.assertIn("github.event_name == 'workflow_dispatch'", condition)
-            self.assertIn("inputs.mode != 'watchdog'", condition)
-        self.assertIn("inputs.prime_world_cache", self.job_if(self.prime))
+            self.assertFalse(evaluator.enabled(condition, mode="watchdog"))
+            self.assertFalse(evaluator.enabled(condition, mode="", event="schedule", schedule=WATCHDOG_CRON))
         self.assertEqual(
             self.job_if(self.watchdog),
             f"${{{{ github.event.schedule == '{WATCHDOG_CRON}' || inputs.mode == 'watchdog' }}}}",
@@ -1411,9 +1178,9 @@ class WorkflowContract(unittest.TestCase):
         self.assertIn("\npermissions:\n  contents: read\n\n", self.text)
         self.assertIn(
             "  group: bvw-${{ github.event_name }}-${{ (github.event.schedule == '0 6 * * 1' || "
-            "inputs.mode == 'watchdog') && 'watchdog' || inputs.mode == 'flythrough_hlod' && 'hlod' || inputs.mode == 'auto_tree' && 'auto-tree' || "
+            "inputs.mode == 'watchdog') && 'watchdog' || (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') && 'hlod' || inputs.mode == 'auto_tree' && 'auto-tree' || "
             "inputs.mode == 'real_scan' && 'real-scan' || inputs.mode == 'shared_layers_t0' && "
-            "'shared-layers-t0' || 'lane' }}\n  cancel-in-progress: false\n",
+            "'shared-layers-t0' || 'prime' }}\n  cancel-in-progress: false\n",
             self.text,
         )
         # Read-only Actions API access belongs only to the two hosted jobs.
@@ -1449,7 +1216,7 @@ class WorkflowContract(unittest.TestCase):
         self.assertTrue(evaluator.enabled(gate, event="schedule", schedule=LANE_CRON))
         self.assertTrue(evaluator.enabled(build, event="schedule", schedule=LANE_CRON))
         self.assertFalse(evaluator.enabled(gate, event="schedule", schedule=WATCHDOG_CRON))
-        for mode in ("flythrough", "auto_tree", "real_scan", "shared_layers_t0"):
+        for mode in ("flythrough_hlod", "prime_world_cache", "auto_tree", "real_scan", "shared_layers_t0"):
             self.assertTrue(evaluator.enabled(gate, mode=mode), mode)
         self.assertFalse(evaluator.enabled(gate, mode="watchdog"))
         for result in ("failure", "cancelled", "skipped"):
@@ -1495,13 +1262,9 @@ class WorkflowContract(unittest.TestCase):
         for job in (self.prime, self.auto_tree, self.gpu):
             self.assertIn("    runs-on: [self-hosted, Linux, X64, gpu, rtx3080]", job)
         self.assertIn("    runs-on: ubuntu-latest", self.watchdog)
-        self.assertIn("    needs: [build-linux-editor, prime-world-cache]", self.gpu)
+        self.assertIn("    needs: build-linux-editor", self.gpu)
         gpu_if = self.job_if(self.gpu)
         self.assertIn("needs.build-linux-editor.result == 'success'", gpu_if)
-        self.assertIn(
-            "(needs.prime-world-cache.result == 'success' || needs.prime-world-cache.result == 'skipped')",
-            gpu_if,
-        )
 
     def test_real_scan_dispatch_is_cheap_and_uploads_only_reports(self):
         self.assertIn('          - "real_scan"', self.text)
@@ -1641,7 +1404,7 @@ class WorkflowContract(unittest.TestCase):
     def test_the_probe_runs_only_on_a_checked_cache(self) -> None:
         probe = self.index_of("probe")
         self.assertGreater(probe, self.index_of("cache-check"))
-        self.assertTrue(self._reaches(probe, "cache_check"))
+        self.assertTrue(self._reaches(probe, "hlod_cache_check"))
         self.assertTrue(self._reaches(probe, "build_info"))
         self.assertIn(f'--cache-worlds "$BVW_OUT/{lane.CACHE_WORLDS_FILE}"', self.steps[probe]["run"])
 
@@ -1663,9 +1426,7 @@ class WorkflowContract(unittest.TestCase):
         uploads = [i for i, s in enumerate(self.steps) if s.get("uses", "").startswith("actions/upload-artifact")]
         cleanup = self.index_of("cleanup")
         for index in (postflight, summarize, *uploads, cleanup):
-            expected = ("${{ always() && inputs.mode != 'flythrough_hlod' && github.event_name != 'schedule' }}"
-                        if index == summarize else "always()")
-            self.assertEqual(self.steps[index].get("if"), expected)
+            self.assertEqual(self.steps[index].get("if"), "always()")
         self.assertIn("tests/ci/runner_gpu_contention.py postflight", self.steps[postflight]["run"])
         self.assertIn('--contention-outcome "${{ steps.postflight.outcome }}"', self.steps[summarize]["run"])
         # The job verdict's exit code reaches the job (run 46195118362 was green on an INVALID gate):
@@ -1702,22 +1463,21 @@ class WorkflowContract(unittest.TestCase):
         self.assertIn("path: ${{ runner.temp }}/bvw-out/", self.text)
 
     def test_the_schedule_runs_tier_a(self) -> None:
-        self.assertIn("      BVW_TIER: ${{ inputs.mode == 'flythrough_hlod' && 'A' || inputs.tier || 'A' }}", self.gpu)
+        self.assertIn("      BVW_TIER: A", self.gpu)
 
     def test_tier_choices_match_the_lane(self) -> None:
-        tier_block = self.text.split("      tier:\n", 1)[1].split("      prime_world_cache:", 1)[0]
+        tier_block = self.text.split("      tier:\n", 1)[1].split("      encoding:", 1)[0]
         options = re.findall(r'^          - "([^"]+)"$', tier_block, re.M)
         self.assertEqual(sorted(options), sorted(lane.TIER_WORLDS))
 
-    def test_encoding_choices_match_the_lane_and_reach_prime_and_check(self) -> None:
-        # BV-C7: Tier A's encoding; the schedule (no inputs) and the default are compressed (D-13).
+    def test_encoding_choices_match_the_lane_and_reach_the_prime(self) -> None:
+        # BV-C7: Tier A's encoding; the default is compressed (D-13), which is what the auto tree reads.
         block = self.text.split("      encoding:\n", 1)[1].split("      disk_probe_gib:", 1)[0]
         options = re.findall(r'^          - "([^"]+)"$', block, re.M)
         self.assertEqual(sorted(options), sorted(lane.ENCODINGS))
         self.assertIn('        default: "plain_v3_gsq"', block)
-        self.assertEqual(self.text.count("BVW_ENCODING: ${{ inputs.encoding || 'plain_v3_gsq' }}"), 2)
+        self.assertEqual(self.text.count("BVW_ENCODING: ${{ inputs.encoding || 'plain_v3_gsq' }}"), 1)
         self.assertIn('prime-cache --tier "$BVW_TIER" --encoding "$BVW_ENCODING"', self.text)
-        self.assertIn('cache-check --tier "$BVW_TIER" --encoding "$BVW_ENCODING"', self.text)
 
 class D25AutoTreePreflight(_TempCase):
     """Captured /proc/meminfo shape; values are boundary-test substitutions."""
@@ -1749,7 +1509,7 @@ class D25AutoTreePreflight(_TempCase):
         self.assertEqual(record["data"]["reason_code"], "ram_insufficient")
         estimate = record["data"]["builder_ram_estimate"]
         self.assertFalse(estimate["enforced"])
-        self.assertEqual(estimate["tiled_permanent_bytes"], 389_184_099_456)
+        self.assertEqual(estimate["tiled_permanent_bytes"], 391_247_193_216)  # 389_184_099_456 before #1741
         self.assertTrue(estimate["exceeds_job_limit"])
 
     def test_disk_below_two_outputs_plus_scratch_is_not_run(self):
@@ -2053,7 +1813,8 @@ class D25AutoTreeCache(_CacheCase):
         self.assertEqual(wc.complete_keys(self.cache, "A-v4_gsq_auto"), [])
         estimate = self.record("prime_auto_tree")["data"]["builder_ram_estimate"]
         self.assertEqual(estimate["writer_payload_bytes_range"], [69_155_364_864, 78_083_364_864])
-        self.assertEqual(estimate["full_worker_batch_subtotal_bytes"], 422_464_315_008)
+        # #1741: +2,063,093,760 B permanent node bound, +16 x 5,684,224 B per worker; 422_464_315_008 before
+        self.assertEqual(estimate["full_worker_batch_subtotal_bytes"], 424_618_356_352)
         self.assertIn("builder", estimate["reason"])
 
     def test_old_tree_keys_are_deleted_before_build_and_plain_is_preserved(self):
@@ -2314,10 +2075,9 @@ class D25AutoTreeWorkflow(unittest.TestCase):
         values = {"github.event_name": event or ("pull_request" if fork else "workflow_dispatch"),
                   "github.event.schedule": schedule, "github.repository": "owner/repo",
                   "github.event.pull_request.head.repo.full_name": "fork/repo" if fork else "owner/repo",
-                  "inputs.mode": mode, "inputs.prime_world_cache": True,
+                  "inputs.mode": mode,
                   "needs.build-linux-editor.result": "success",
-                  "needs.baseline-qa-gate.result": baseline_result,
-                  "needs.prime-world-cache.result": "skipped"}
+                  "needs.baseline-qa-gate.result": baseline_result}
         expression = condition.removeprefix("${{").removesuffix("}}").strip()
         for key in sorted(values, key=len, reverse=True):
             expression = expression.replace(key, repr(values[key]))
@@ -2352,16 +2112,14 @@ class D25AutoTreeWorkflow(unittest.TestCase):
                 self.assertIn("inputs.mode == 'auto_tree'", condition)
                 self.assertIn("github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository", condition)
                 self.assertFalse(self.enabled(condition, fork=True))
-                self.assertFalse(self.enabled(condition, mode="flythrough"))
+                self.assertFalse(self.enabled(condition, mode="flythrough_hlod"))
                 self.assertFalse(self.enabled(condition, mode="watchdog"))
             elif name in ("baseline-qa-gate", "build-linux-editor"):
                 self.assertNotIn("inputs.mode != 'auto_tree'", condition)
             elif name == "liveness-watchdog":
                 self.assertEqual(condition, f"${{{{ github.event.schedule == '{WATCHDOG_CRON}' || inputs.mode == 'watchdog' }}}}")
-            elif name in ("real-scan-identity", "shared-layers-t0"):
-                self.assertFalse(self.enabled(condition, mode="auto_tree"))
             else:
-                self.assertIn("inputs.mode != 'auto_tree'", condition, name)
+                self.assertFalse(self.enabled(condition, mode="auto_tree"), name)
 
     def test_real_scan_mode_runs_only_build_identity_and_codec_probe(self):
         job_names = re.findall(r"^  ([a-z][a-z0-9-]*):$", self.text.split("\njobs:\n", 1)[1], re.M)
@@ -2691,12 +2449,12 @@ class D36SharedLayersWorkflow(unittest.TestCase):
             "baseline-qa-gate", "build-linux-editor", "shared-layers-t0",
         })
         self.assertEqual(self.enabled_jobs("shared_layers_t0", fork=True), set())
-        for mode in ("flythrough", "auto_tree", "real_scan", "watchdog"):
+        for mode in ("flythrough_hlod", "prime_world_cache", "auto_tree", "real_scan", "watchdog"):
             with self.subTest(mode=mode):
                 self.assertNotIn("shared-layers-t0", self.enabled_jobs(mode))
 
-    def test_mutation_missing_unrelated_mode_exclusion_is_detected(self):
-        mutant = self.text.replace(" && inputs.mode != 'shared_layers_t0'", "", 1)
+    def test_mutation_a_job_of_another_mode_that_also_runs_here_is_detected(self):
+        mutant = self.text.replace("inputs.mode == 'prime_world_cache' }}", "inputs.mode != 'watchdog' }}", 1)
         self.assertNotEqual(mutant, self.text)
         self.assertIn("prime-world-cache", self.enabled_jobs("shared_layers_t0", text=mutant))
 
@@ -2752,7 +2510,7 @@ class HlodAdmission(_CacheCase):
     def launch(self):
         return self.cli("probe", "--godot-binary", str(self.binary), "--world-root", str(self.world_root),
                         "--cache-worlds", str(self.out / lane.CACHE_WORLDS_FILE),
-                        "--arm", "hlod", "--admission-id", "32:1")
+                        "--admission-id", "32:1")
 
     def test_forcing_absent_and_stale_tree_never_probe_prime_or_delete(self):
         plain, tree = self.tree_fixture()
@@ -2856,34 +2614,75 @@ class HlodAdmission(_CacheCase):
                 run.assert_not_called()
 
 
-class HlodChunkPin(_CacheCase):
-    def test_plain_cache_map_and_exact_probe_arguments_match_base(self):
-        import types
-        code = subprocess.check_output(["git", "show", "9faecfb155a:tests/runtime/flythrough/dispatch_lane.py"],
-                                       cwd=ROOT, text=True)
-        old = types.ModuleType("m32_base_lane")
-        old.__file__ = str(HERE / "dispatch_lane.py")
-        exec(compile(code, old.__file__, "exec"), old.__dict__)
-        self.assertEqual(self.prime("A"), 0)
+class HlodProbeStep(_CacheCase):
+    """What the probe step makes of the residency, the probe's exit code and its summary."""
+
+    sources = D25AutoTreeCache.sources
+    ready_plain = D25AutoTreeCache.ready_plain
+    tree_fixture = D25AutoTreeCache.tree_fixture
+    cli, publish, launch = HlodAdmission.cli, HlodAdmission.publish, HlodAdmission.launch
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.tree_fixture()
+        self.assertEqual(self.publish(), 0)
+        lane.write_record(self.out, "disk_throughput", lane.EXIT_OK, "ok", {"host_cache": "absent"})
+        self.started: List[list] = []
+
+    def fly(self, resident: float = 0.01, code: int = 0, summary: Optional[dict] = None, entry: bool = True) -> dict:
+        if entry:
+            self.install(lane.PROBE_ENTRY)
+
+        def run(cmd, *_args):
+            self.started.append(cmd)
+            if summary is not None:
+                (Path(self.arg(cmd, "--out")) / lane.PROBE_SUMMARY_NAME).write_text(json.dumps(summary), encoding="utf-8")
+            return code
+        cold = {"cold": resident <= wc.RESIDENCY_MAX_FRACTION, "resident_fraction": resident}
+        with mock.patch.object(wc, "residency", return_value=cold), mock.patch.object(lane, "_run_logged", side_effect=run), \
+                mock.patch.object(lane, "_verify_world", return_value={"ok": True, "tree_sha": self.tree_sha}):
+            exit_code = self.launch()
+        return dict(self.record("probe"), code=exit_code)
+
+    def test_a_cold_tree_is_flown_and_its_disk_reads_and_host_cache_are_recorded(self) -> None:
+        reads = {"pass_io": {"source": "/proc/self/io", "passes": [{"pass_index": 0, "read_bytes_start": 512, "read_bytes_end": 5120}]}}
+        record = self.fly(summary={"worlds": {"A": {"cold_pass_io": rp.cold_pass_io(reads)}}})  # Exactly 1 % resident.
+        self.assertEqual((record["code"], len(self.started)), (lane.EXIT_OK, 1))
+        self.assertEqual(record["data"]["cache"]["host_cache"], "absent")
+        self.assertEqual(record["data"]["cache"]["cold_read_bytes"], 5120)
+
+    def test_a_first_repetition_without_its_samples_leaves_the_reads_unmeasured(self) -> None:
+        for passes in (None, [], [{"pass_index": 0, "read_bytes_start": -1, "read_bytes_end": 9000}],
+                       [{"pass_index": 0, "read_bytes_start": 9000, "read_bytes_end": 100}],
+                       [{"pass_index": 1, "read_bytes_start": 0, "read_bytes_end": 9000}]):
+            driver = {} if passes is None else {"pass_io": {"source": "/proc/self/io", "passes": passes}}
+            record = self.fly(summary={"worlds": {"A": {"cold_pass_io": rp.cold_pass_io(driver)}}})
+            self.assertIsNone(record["data"]["cache"]["cold_read_bytes"], passes)
+
+    def test_a_warm_tree_is_invalid_and_the_probe_never_starts(self) -> None:
+        record = self.fly(resident=0.02, summary={})
+        self.assertEqual((record["code"], record["status"], self.started), (lane.EXIT_INVALID, "INVALID", []))
+        self.assertEqual(record["data"]["cache"]["invalid_reason"], "cache_warm")
+
+    def test_an_unmeasurable_residency_starts_nothing(self) -> None:
         self.install(lane.PROBE_ENTRY)
-        records = []
-        commands = []
-        for module in (old, lane):
-            self.assertEqual(module.cache_check(self.repo, "A", self.cache, self.out, "32",
-                                                self.fadvise, lambda p: {"ok": True}, self.lock), 0)
-            records.append((self.out / lane.CACHE_WORLDS_FILE).read_bytes())
+        with mock.patch.object(wc, "residency", side_effect=wc.CacheError("no mincore")), \
+                mock.patch.object(lane, "_verify_world", return_value={"ok": True, "tree_sha": self.tree_sha}), \
+                mock.patch.object(lane, "_run_logged") as run:
+            self.assertNotEqual(self.launch(), lane.EXIT_OK)
+            self.assertIn("no mincore", self.record("probe")["reason"])
+            run.assert_not_called()
 
-            def run(cmd, *a, **kw):
-                commands.append(cmd)
-                out = Path(self.arg(cmd, "--out"))
-                out.mkdir(parents=True, exist_ok=True)
-                (out / lane.PROBE_SUMMARY_NAME).write_text('{}')
-                return _proc(cmd, 0)
+    def test_the_probes_exit_code_is_passed_on_and_a_silent_one_fails(self) -> None:
+        self.assertEqual(self.fly(code=2, summary={})["status"], "INVALID")
+        shutil.rmtree(self.out / "probe")
+        self.assertEqual(self.fly(code=0, summary=None)["code"], lane.EXIT_FAIL)
 
-            self.assertEqual(module.probe(self.repo, self.binary, "A", self.world_root, self.out, run,
-                                          self.out / lane.CACHE_WORLDS_FILE, lambda p: (0, 100), self.lock), 0)
-        self.assertEqual(records[0], records[1])
-        self.assertEqual(commands[0], commands[1])
+    def test_an_absent_probe_or_admission_map_is_not_run(self) -> None:
+        record = self.fly(entry=False, summary={})
+        self.assertEqual((record["code"], self.started), (lane.EXIT_NOT_RUN, []))
+        (self.out / lane.CACHE_WORLDS_FILE).unlink()
+        self.assertEqual((self.fly(summary={})["code"], self.started), (lane.EXIT_NOT_RUN, []))
 
 
 class HlodWorkflow(D25AutoTreeWorkflow):
@@ -2899,29 +2698,34 @@ class HlodWorkflow(D25AutoTreeWorkflow):
                 continue
             condition = step.get("if", "true")
             condition = re.sub(r"steps\.[a-z_]+\.outcome", "'success'", condition)
-            condition = condition.replace("always()", "true").replace("inputs.controls_only", "false")
+            condition = condition.replace("always()", "true")
             if self.enabled(condition, mode=mode, event=event, schedule=LANE_CRON if event == "schedule" else ""):
                 result.append((step.get("name"), step.get("run"), step.get("uses")))
         return result
 
-    def test_a_chunk_dispatch_selects_the_steps_of_the_base(self):
-        base = subprocess.check_output(["git", "show", "9faecfb155a:.github/workflows/beyond_vram_flythrough.yml"],
-                                       cwd=ROOT, text=True)
+    def test_the_flight_keeps_the_runner_disk_hygiene(self):
         present = {step.get("run") for step in _steps(_job_block(self.text, "flythrough"))}
         self.assertTrue({"python3 tests/ci/runner_disk_hygiene.py start",
-                         "python3 tests/ci/runner_disk_hygiene.py finish"} <= present,
-                        "the flythrough job lost a runner disk hygiene step")
-        self.assertEqual(self.selected(self.text, mode="flythrough", event="workflow_dispatch"),
-                         self.selected(base, mode="flythrough", event="workflow_dispatch"))
+                         "python3 tests/ci/runner_disk_hygiene.py finish"} <= present)
 
     def test_the_schedule_flies_the_hlod_arm(self):
         weekly = self.selected(self.text, mode="", event="schedule")
         self.assertEqual(weekly, self.selected(self.text, mode="flythrough_hlod", event="workflow_dispatch"))
+        self.assertTrue(self.enabled(WorkflowContract.job_if(_job_block(self.text, "flythrough")), mode="",
+                                     event="schedule", schedule=LANE_CRON))
         runs = "".join(run or "" for _, run, _ in weekly)
-        for needle in ("--publish-hlod-worlds", "probe --tier A --arm hlod", "dispatch_lane.py controls --admission-id", "--mode hlod"):
+        for needle in ("--publish-hlod-worlds", "probe --tier A --admission-id", "dispatch_lane.py controls --admission-id",
+                       "dispatch_lane.py summarize "):
             self.assertEqual(runs.count(needle), 1, needle)
-        for chunk_only in ("dispatch_lane.py controls --godot-binary", '--encoding "$BVW_ENCODING"', '--tier "$BVW_TIER" --godot-binary'):
-            self.assertNotIn(chunk_only, runs)
+
+    def test_no_mode_flies_the_chunk_route(self):
+        options = re.findall(r'^          - "([^"]+)"$', self.text.split("      mode:\n", 1)[1].split("      shared_layers_control:", 1)[0], re.M)
+        self.assertEqual(options, ["flythrough_hlod", "prime_world_cache", "auto_tree", "real_scan", "shared_layers_t0", "watchdog"])
+        self.assertIn('        default: "flythrough_hlod"\n', self.text)
+        jobs = re.findall(r"^  ([a-z][a-z0-9-]*):$", self.text.split("\njobs:\n", 1)[1], re.M)
+        for mode, job in (("flythrough_hlod", "flythrough"), ("prime_world_cache", "prime-world-cache")):
+            enabled = {j for j in jobs if self.enabled(WorkflowContract.job_if(_job_block(self.text, j)), mode=mode)}
+            self.assertEqual(enabled, {"baseline-qa-gate", "build-linux-editor", job}, mode)
 
     def test_hlod_job_conditions_exclude_prime_and_codec_even_when_requested(self):
         jobs = re.findall(r"^  ([a-z][a-z0-9-]*):$", self.text.split("\njobs:\n", 1)[1], re.M)
@@ -2933,7 +2737,7 @@ class HlodWorkflow(D25AutoTreeWorkflow):
             if line.startswith(("run-name:", "  group: bvw-")):
                 self.assertIn("inputs.mode == 'flythrough_hlod'", line)
         steps = _steps(_job_block(self.text, "flythrough"))
-        hlod = [s for s in steps if "--arm hlod" in s.get("run", "")]
+        hlod = [s for s in steps if "dispatch_lane.py probe " in s.get("run", "")]
         self.assertEqual(len(hlod), 1)
         self.assertIn("--admission-id", hlod[0]["run"])
         checks = [s for s in steps if "--publish-hlod-worlds" in s.get("run", "")]
@@ -2941,16 +2745,14 @@ class HlodWorkflow(D25AutoTreeWorkflow):
         self.assertIn("--auto-tree", checks[0]["run"])
         for s in steps:
             run = s.get("run", "")
-            if "dispatch_lane.py controls --godot-binary" in run:  # The chunk route's.
-                self.assertIn("inputs.mode != 'flythrough_hlod' && github.event_name != 'schedule'", s.get("if", ""))
-            elif re.search(r"dispatch_lane.py cleanup\b", run):
+            if re.search(r"dispatch_lane.py cleanup\b", run):
                 self.assertEqual(s.get("if"), "always()")
                 self.assertIn('cleanup --world-root "$BVW_WORLD_ROOT"', run)
                 self.assertNotIn("--cache-root", run)
 
 
 class OpenWorldProof(_TempCase):
-    """N12: the release gate's proof file, from the captured Tier A run 51450846529."""
+    """N12: the release gate's proof file, from the captured Tier A run 51779591857."""
 
     FIXTURE = HERE / "fixtures" / "b1_hlod_a"
     PROOF = ROOT / "tests" / "ci" / "fixtures" / "open_world_proof_hlod.json"
@@ -2975,10 +2777,13 @@ class OpenWorldProof(_TempCase):
     @functools.lru_cache(maxsize=None)
     def controls_report(cls) -> dict:
         """The controls record that `run_hlod_controls` writes for the captured control flights."""
+        import test_flythrough_controls  # noqa: PLC0415
+
         def runner(cmd, **_kw):
             cid, out = cmd[cmd.index("--control") + 1], Path(cmd[cmd.index("--out") + 1])
-            with gzip.open(HERE / "fixtures" / f"b1_hlod_{cid[2:]}" / "summary.json.gz", "rb") as handle:
-                (out / "summary.json").write_bytes(handle.read())
+            summary = test_flythrough_controls._hlod_run(cid)  # noqa: SLF001
+            summary["control"] = {"id": cid}
+            (out / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
             return subprocess.CompletedProcess(cmd, 0)
         with gzip.open(cls.FIXTURE / "summary.json.gz", "rt", encoding="utf-8") as handle:
             inputs = {"summary": json.load(handle), "steps": {
@@ -2986,7 +2791,11 @@ class OpenWorldProof(_TempCase):
                 "build_info": json.loads((cls.FIXTURE / "build_info.json").read_text(encoding="utf-8"))}
         inputs["sha"] = inputs["build_info"]["provenance"]["commit"]
         with tempfile.TemporaryDirectory() as tmp:
-            return flythrough_controls.run_hlod_controls(["probe"], Path(tmp), inputs, runner=runner)
+            tree = Path(tmp) / "tree"
+            tree.mkdir()
+            (tree / "world.gsplatworld").write_bytes(b"x")
+            return flythrough_controls.run_hlod_controls(["probe"], tree, Path(tmp) / "out", inputs, runner=runner,
+                                                         residency_probe=lambda path: (100, 100))
 
     def build(self) -> dict:
         return open_world_proof.build(self.summary, self.build_info, self.steps, "A", self.lane, self.controls)
@@ -3011,7 +2820,7 @@ class OpenWorldProof(_TempCase):
                 lane.write_record(out, "controls", lane.EXIT_INVALID, "a control did not fire")
         with redirect_stdout(io.StringIO()):
             lane.summarize(out, meta={"tier": "A", "sha": self.build_info["provenance"]["commit"],
-                                      "run_id": "51450846529", "run_attempt": "1"}, mode="hlod")
+                                      "run_id": "51779591857", "run_attempt": "1"})
         return json.loads((out / open_world_proof.OPEN_WORLD_PROOF_FILE).read_text(encoding="utf-8"))
 
     def test_the_gate_fixture_is_this_producers_output(self) -> None:
@@ -3092,11 +2901,9 @@ class OpenWorldProof(_TempCase):
             del self.passes[1]["checkpoints"][5][key]
             self.assertIsNone(self.build()["measured"]["checkpoints_not_complete"], key)
 
-    def test_the_lane_writes_it_on_the_hlod_arm_only(self) -> None:
+    def test_the_lane_writes_it_and_proves_nothing_without_a_flight(self) -> None:
         with redirect_stdout(io.StringIO()):
-            lane.summarize(self.tmp, meta={"tier": "A"}, mode="full")
-            self.assertFalse((self.tmp / open_world_proof.OPEN_WORLD_PROOF_FILE).exists())
-            lane.summarize(self.tmp, meta={"tier": "A", "sha": "s", "ref": "r"}, mode="hlod")
+            lane.summarize(self.tmp, meta={"tier": "A", "sha": "s", "ref": "r"})
         proof = json.loads((self.tmp / open_world_proof.OPEN_WORLD_PROOF_FILE).read_text(encoding="utf-8"))
         self.assertEqual((proof["sha"], "ref" in proof), ("s", False))
         self.assertEqual(set(proof["proven"].values()), {False})

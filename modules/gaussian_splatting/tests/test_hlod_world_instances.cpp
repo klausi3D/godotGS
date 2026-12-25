@@ -4,6 +4,7 @@ extern "C" int test_hlod_world_instances_cpp_force_link() { return 0; }
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_scene_director.h"
+#include "../core/gaussian_splat_world.h"
 #include "../core/gs_project_settings.h"
 #include "../nodes/sphere_effector_3d.h"
 #include "../renderer/gpu_sorter.h"
@@ -25,6 +26,8 @@ extern "C" int test_hlod_world_instances_cpp_force_link() { return 0; }
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <functional>
+#include <memory>
 
 // PR1b of "world + movable instances in one frame" (docs/architecture/adr-one-route-many-producers.md): the HLOD route
 // draws the world (row 0) and the visible GaussianSplatNode3D instances (rows 1..N) in one draw list, one depth sort and
@@ -332,6 +335,25 @@ TEST_CASE("[GaussianSplatting][HLOD] a streamed pool prices the requested view i
 				in.g - in.object_region_bytes - 3u * 1024u * 176u);
 		CHECK(pool_classes_for_view(in, grid * 2u, pixels * 2u, seed).w < w);
 	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a view uses a held grid that is large enough in both directions, and gives it back late or when it is in the way") {
+	using namespace gs_hlod_budget;
+	const Vector2i grid(1920, 1080), wide(2000, 500), small(1536, 864);
+	CHECK((view_extent(small, grid, false).drawn == small && view_extent(small, grid, false).allocated == grid));
+	CHECK(view_extent(small, grid, true).allocated == small);
+	CHECK(view_extent(grid, grid, false).allocated == grid);
+	CHECK(view_extent(wide, grid, false).allocated == wide); // Fewer pixels, but wider: it does not fit.
+	CHECK(view_extent(small, Vector2i(), false).allocated == small);
+	CHECK(view_extent(Vector2i(), grid, false).allocated == Vector2i()); // A view without a size asks for nothing.
+	CHECK(view_extent(small, grid, false).grid_for(small) == grid);
+	CHECK(view_extent(small, grid, false).grid_for(wide) == wide); // A frame it was not made for.
+	const uint64_t late = GRID_KEEP_USEC + 1;
+	CHECK_FALSE(gives_grid_back(true, late, true, true)); // A view of this frame or the last one fills it.
+	CHECK(gives_grid_back(false, 0, false, true)); // The world has room only without it.
+	CHECK_FALSE(gives_grid_back(false, GRID_KEEP_USEC, true, false));
+	CHECK(gives_grid_back(false, late, true, false));
+	CHECK_FALSE(gives_grid_back(false, late, false, false)); // Nothing would come of it but a coarser picture.
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] a streamed overlap step protects K and charges the bound grid once") {
@@ -1990,6 +2012,52 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] the drawn state s
 	}
 }
 
+// With a separate render thread a frame reads the regions from the drawn state, and GSRegionOverrideState::changes() says when to
+// copy them. A node's property writes single values, and most writes tell the director nothing else.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] every single value of a region reaches the drawn state, also one that is given back") {
+	DirectorScene scene;
+	GS_NEED(scene.init());
+	Ref<GSRegionOverrideState> state;
+	state.instantiate();
+	Dictionary region, metadata;
+	region["id"] = 1;
+	region["name"] = "red";
+	Array regions;
+	regions.push_back(region);
+	metadata["regions"] = regions;
+	state->set_manifest(metadata);
+	const ObjectID id = scene.add_node()->get_instance_id();
+	scene.director->register_instance(id, blob_asset(3), Transform3D(), 1.0f, 0.0f, 0u);
+	bool layout_changed = false;
+	CHECK(state->set_field("red", "opacity", 0.5f, layout_changed)); // The region's entry: from here on only its values change.
+	scene.director->update_region_overrides(id, state);
+	const struct {
+		const char *name;
+		const char *field;
+		Variant value;
+	} writes[] = {
+		{ "a first value", "emissive", Color(4, 0, 0) },
+		{ "another value", "emissive", Color(2, 0, 0) },
+		{ "a value given back", "emissive", Variant() },
+	};
+	for (const auto &write : writes) {
+		const String what = write.name;
+		scene.director->test_publish_drawn_world(scene.scenario);
+		CHECK(state->set_field("red", write.field, write.value, layout_changed));
+		CHECK_FALSE_MESSAGE(layout_changed, what, ": the director would be told anyway");
+		scene.director->test_publish_drawn_world(scene.scenario);
+		LocalVector<InstanceDataGPU> rows;
+		LocalVector<InstanceGradingGPU> grading;
+		LocalVector<uint64_t> keys;
+		LocalVector<GaussianSplatSceneDirector::SphereEffectorSelection> effectors;
+		LocalVector<RegionOverrideGPU> drawn, live;
+		scene.director->test_build_drawn_rows(scene.scenario, rows, grading, keys, effectors, drawn);
+		scene.director->test_collect_live_regions(scene.scenario, live);
+		if (live.is_empty() || drawn.size() != live.size()) { FAIL(what, ": ", drawn.size(), " region rows drawn, ", live.size(), " in the scene"); return; }
+		CHECK_MESSAGE(memcmp(drawn.ptr(), live.ptr(), live.size() * sizeof(RegionOverrideGPU)) == 0, what, ": the next frame does not show it");
+	}
+}
+
 // The last splat node goes and another one comes between two frames: a new world for the same scenario, and its renderer can
 // have the address of the old one. The old drawn state must not pass for the new world's.
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a new world does not take over the drawn state of the one before it (#1811)") {
@@ -2095,6 +2163,259 @@ TEST_CASE("[GaussianSplatting][RenderThread] a wait for the render thread is a w
 	}
 	CHECK(late.calls == 3u);
 	RenderingServer::get_singleton()->sync();
+}
+
+// The contract of a world runs on the render thread, and whoever changes the world waits for that (#1858). The render thread
+// needs world_mutex to draw, so with that lock held both would wait for ever. Here the render thread asks for the lock while the
+// other one waits, and gives up after two seconds: a wrong order fails by name and hangs nothing.
+struct WorldRelease {
+	static inline std::atomic<int> releases{ 0 }, blocked{ 0 }, elsewhere{ 0 };
+	static void ask() {
+		++releases;
+		if (!RenderingServer::get_singleton()->is_on_render_thread()) { ++elsewhere; }
+		if (!GaussianSplatSceneDirector::get_singleton()->test_world_mutex_free_within(2000)) { ++blocked; }
+	}
+	TestGaussianSplatting::GsTestThreadedRenderingServer server;
+	OwnDirector own;
+	RID scenario;
+	Node *owner = memnew(Node);
+	GaussianSplatSceneDirector::WorldSubmission submission;
+	Ref<GaussianSplatRenderer> renderer;
+	WorldRelease() {
+		if (!server.is_valid()) { return; }
+		scenario = RenderingServer::get_singleton()->scenario_create();
+		submission.owner_id = owner->get_instance_id();
+		submission.scenario = scenario;
+		renderer.instantiate();
+		renderer->test_during_contract = &ask;
+		own.director->test_set_renderer_for_scenario(scenario, renderer);
+		releases = blocked = elsewhere = 0;
+	}
+	~WorldRelease() {
+		if (server.is_valid()) {
+			own.director->release_world_submission(submission.owner_id);
+			own.director->teardown_world_for_scenario(scenario);
+			renderer.unref();
+			RenderingServer::get_singleton()->free(scenario);
+		}
+		memdelete(owner);
+	}
+	bool submit(int p_splats) { // Another world each time.
+		Ref<GaussianSplatWorld> world;
+		world.instantiate();
+		world->set_gaussian_data(world_data(p_splats));
+		String reason;
+		submission.gaussian_data = world->get_gaussian_data();
+		if (world->bake_hlod() != OK || world->capture_hlod_runtime_snapshot(submission.hlod_snapshot, reason) != OK) { return false; }
+		return own.director->submit_world_submission(submission);
+	}
+	void expect(const String &p_step) {
+		CHECK_MESSAGE(releases.load() > 0, p_step, ": nothing ran on the render thread");
+		CHECK_MESSAGE(elsewhere.load() == 0, p_step, ": ran on another thread");
+		CHECK_MESSAGE(blocked.load() == 0, p_step, ": waits for the render thread with world_mutex held");
+		releases = blocked = elsewhere = 0;
+	}
+};
+// Until the test lets go, at most ten seconds or so. The render thread waits for a task of the pool, because only then it lets go
+// of the lock of its command queue. Otherwise the next one who asks the render thread for something hangs in that call.
+static void hold_render_thread(uint64_t p_go_on) {
+	struct Hold {
+		std::atomic<bool> *go_on;
+		std::atomic<bool> taken{ false };
+	} hold{ reinterpret_cast<std::atomic<bool> *>(p_go_on) };
+	const WorkerThreadPool::TaskID task = WorkerThreadPool::get_singleton()->add_native_task([](void *p_hold) {
+		Hold *held = static_cast<Hold *>(p_hold);
+		held->taken = true;
+		const uint64_t end = OS::get_singleton()->get_ticks_msec() + 10000;
+		while (!held->go_on->load() && OS::get_singleton()->get_ticks_msec() < end) { OS::get_singleton()->delay_usec(1000); }
+	}, &hold, true);
+	while (!hold.taken.load()) { OS::get_singleton()->delay_usec(100); } // By another thread: this one would run it itself, with the lock.
+	WorkerThreadPool::get_singleton()->wait_for_task_completion(task);
+}
+struct GameThread { // A thread of the game, or of the loader.
+	std::function<void()> work;
+	std::atomic<bool> done{ false };
+	Thread thread;
+	explicit GameThread(std::function<void()> p_work) :
+			work(std::move(p_work)) {
+		thread.start([](void *p_self) { GameThread *self = static_cast<GameThread *>(p_self); self->work(); self->done = true; }, this);
+	}
+	~GameThread() {
+		if (thread.is_started()) { thread.wait_to_finish(); }
+	}
+};
+static void take_world_away(WorldRelease &r_test) { r_test.own.director->release_world_submission(r_test.submission.owner_id); }
+
+TEST_CASE("[GaussianSplatting][RenderThread] the GPU data of a world goes on the render thread, and nobody waits for that with world_mutex held (#1858)") {
+	WorldRelease test;
+	if (!test.server.is_valid()) { FAIL("no threaded RenderingServer: ", test.server.get_failure()); return; }
+	(void)test.submit(16); // Without a device the renderer refuses every world. It has let go of the old one by then.
+	test.expect("a world is set");
+	(void)test.submit(24);
+	test.expect("another world is set");
+	for (const bool from_a_thread : { false, true }) {
+		// A world that was accepted before its renderer came: only so there is one to take away without a device.
+		test.own.director->test_set_renderer_for_scenario(test.scenario, Ref<GaussianSplatRenderer>());
+		if (!test.submit(16)) { FAIL("a world without a renderer is refused"); return; }
+		test.own.director->test_set_renderer_for_scenario(test.scenario, test.renderer);
+		WorldRelease::releases = 0;
+		if (from_a_thread) {
+			GameThread loader([&]() { take_world_away(test); });
+		} else {
+			take_world_away(test);
+		}
+		test.expect(from_a_thread ? "a thread of the game takes the world away" : "the node leaves");
+	}
+	test.own.director->test_set_renderer_for_scenario(test.scenario, test.renderer);
+	test.own.director->teardown_world_for_scenario(test.scenario);
+	test.expect("the scenario ends");
+}
+
+TEST_CASE("[GaussianSplatting][RenderThread] a new world is refused while the render thread does not release the old one (#1858)") {
+	WorldRelease test;
+	if (!test.server.is_valid()) { FAIL("no threaded RenderingServer: ", test.server.get_failure()); return; }
+	const uint64_t timeout = test.renderer->test_get_render_thread_dispatch_timeout_usec();
+	test.renderer->test_set_render_thread_dispatch_timeout_usec(10000);
+	std::atomic<bool> go_on{ false };
+	RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&hold_render_thread).bind(uint64_t(&go_on)));
+	WorldRelease::releases = 0;
+	// From a thread of the game: the main thread waits for the render thread before it submits, and has no limit there.
+	bool accepted = true;
+	{ GameThread loader([&]() { accepted = test.submit(16); }); }
+	CHECK_FALSE(accepted);
+	CHECK(test.renderer->get_resource_state().hlod_snapshot.is_null());
+	CHECK_MESSAGE(test.renderer->get_resource_state().hlod_world_admissions == 0u, "some of the new world was installed");
+	CHECK_MESSAGE(WorldRelease::releases.load() == 0, "the render thread was not held");
+	go_on = true;
+	RenderingServer::get_singleton()->sync();
+	CHECK_MESSAGE(test.renderer->get_resource_state().hlod_world_admissions == 0u, "a refused world was installed later");
+	CHECK_MESSAGE(WorldRelease::releases.load() == 0, "something of a refused world ran later");
+	test.renderer->test_set_render_thread_dispatch_timeout_usec(timeout);
+}
+
+struct DirectContract { // What the main thread does with the "safe" model: it is on the render thread already.
+	GaussianSplatRenderer *renderer;
+	std::function<Error()> work;
+	std::atomic<bool> go_on{ false };
+	static void hold_then_run(uint64_t p_self) {
+		DirectContract *self = reinterpret_cast<DirectContract *>(p_self);
+		hold_render_thread(uint64_t(&self->go_on));
+		if (self->work) { self->renderer->_run_contract_on_render_thread(self->work, true); }
+	}
+};
+TEST_CASE("[GaussianSplatting][RenderThread] a world contract that comes too late is refused, or runs in its place before the next one (#1858)") {
+	WorldRelease test;
+	if (!test.server.is_valid()) { FAIL("no threaded RenderingServer: ", test.server.get_failure()); return; }
+	const uint64_t timeout = test.renderer->test_get_render_thread_dispatch_timeout_usec();
+	String order;
+	const auto contract = [&](const char *p_name) { return [&order, p_name]() { order += p_name; return OK; }; };
+	for (const bool direct : { false, true }) {
+		order = "";
+		DirectContract next{ test.renderer.ptr(), nullptr };
+		if (direct) { next.work = contract("next "); }
+		RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&DirectContract::hold_then_run).bind(uint64_t(&next)));
+		test.renderer->test_set_render_thread_dispatch_timeout_usec(10000);
+		CHECK(test.renderer->_run_contract_on_render_thread(contract("set "), true) == ERR_BUSY);
+		CHECK(test.renderer->_run_contract_on_render_thread(contract("clear "), false) == OK);
+		CHECK_MESSAGE(order.is_empty(), "the render thread was not held");
+		CHECK(test.renderer->has_unfinished_contract());
+		test.renderer->test_set_render_thread_dispatch_timeout_usec(timeout);
+		next.go_on = true;
+		if (!direct) { CHECK(test.renderer->_run_contract_on_render_thread(contract("next "), true) == OK); }
+		RenderingServer::get_singleton()->sync();
+		CHECK_MESSAGE(order == "clear next ", String(direct ? "on the render thread itself: " : "through the queue: "), order);
+	}
+}
+
+TEST_CASE("[GaussianSplatting][RenderThread] two threads with a contract for one renderer each wait for their own (#1858)") {
+	WorldRelease test;
+	if (!test.server.is_valid()) { FAIL("no threaded RenderingServer: ", test.server.get_failure()); return; }
+	const Error answers[] = { ERR_FILE_EOF, ERR_TIMEOUT };
+	for (int round = 0; round < 5; ++round) {
+		std::atomic<bool> go_on{ false };
+		RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&hold_render_thread).bind(uint64_t(&go_on)));
+		std::atomic<int> wrong{ 0 };
+		const auto ask = [&](Error p_answer) {
+			std::shared_ptr<std::atomic<bool>> ran = std::make_shared<std::atomic<bool>>(false);
+			const Error answer = test.renderer->_run_contract_on_render_thread([ran, p_answer]() {
+				OS::get_singleton()->delay_usec(20000);
+				ran->store(true);
+				return p_answer;
+			}, true);
+			if (answer != p_answer || !ran->load()) { ++wrong; }
+		};
+		{
+			GameThread first([&]() { ask(answers[0]); }), second([&]() { ask(answers[1]); });
+			OS::get_singleton()->delay_usec(10000);
+			go_on = true;
+		}
+		RenderingServer::get_singleton()->sync();
+		CHECK_MESSAGE(wrong.load() == 0, "a caller went on with the answer of another one, round ", round);
+	}
+}
+
+// What a submission would restore later is read from the renderer. While the world before is still to be cleared there, that
+// would be this world, and it would come back.
+TEST_CASE("[GaussianSplatting][RenderThread] a world is not submitted to a renderer that has yet to clear the last one (#1858)") {
+	WorldRelease test;
+	if (!test.server.is_valid()) { FAIL("no threaded RenderingServer: ", test.server.get_failure()); return; }
+	const uint64_t timeout = test.renderer->test_get_render_thread_dispatch_timeout_usec();
+	test.own.director->test_set_renderer_for_scenario(test.scenario, Ref<GaussianSplatRenderer>());
+	if (!test.submit(16)) { FAIL("a world without a renderer is refused"); return; }
+	RenderingServer::get_singleton()->sync();
+	test.own.director->test_set_renderer_for_scenario(test.scenario, test.renderer);
+	std::atomic<bool> go_on{ false };
+	RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&hold_render_thread).bind(uint64_t(&go_on)));
+	test.renderer->test_set_render_thread_dispatch_timeout_usec(10000);
+	WorldRelease::releases = 0;
+	{ GameThread loader([&]() { take_world_away(test); }); }
+	CHECK_MESSAGE(test.renderer->has_unfinished_contract(), "the render thread was not held");
+	test.renderer->test_set_render_thread_dispatch_timeout_usec(timeout);
+	bool accepted = true;
+	{
+		GameThread loader([&]() { accepted = test.submit(24); });
+		for (int i = 0; i < 1000 && !loader.done.load(); ++i) { OS::get_singleton()->delay_usec(1000); }
+		go_on = true;
+	}
+	RenderingServer::get_singleton()->sync();
+	CHECK_FALSE(accepted);
+	CHECK_MESSAGE(test.own.director->is_world_waiting(test.submission.owner_id), "the world does not come back by itself");
+	CHECK_MESSAGE(WorldRelease::releases.load() == 1, "a contract was built on a world that was about to go");
+}
+
+// A thread of the game takes a world away while frames go on. Each stands for a frame here: it must find the world whole or
+// gone, never released on the GPU and still named, because the thread would then drop the world while the frame reads it.
+struct FrameLook {
+	static inline std::atomic<int> after{ 0 }, half_way{ 0 };
+	static void look(uint64_t p_renderer) {
+		if (WorldRelease::releases.load() == 0) { return; }
+		++after;
+		if (reinterpret_cast<GaussianSplatRenderer *>(p_renderer)->get_resource_state().hlod_snapshot.is_valid()) { ++half_way; }
+	}
+};
+TEST_CASE("[GaussianSplatting][RenderThread] no frame begins while a thread of the game takes a world away (#1858)") {
+	WorldRelease test;
+	if (!test.server.is_valid()) { FAIL("no threaded RenderingServer: ", test.server.get_failure()); return; }
+	for (int round = 0; round < 10; ++round) {
+		// As above; and the renderer gets the world by hand, which it refuses without a device.
+		test.own.director->test_set_renderer_for_scenario(test.scenario, Ref<GaussianSplatRenderer>());
+		if (!test.submit(16)) { FAIL("a world without a renderer is refused"); return; }
+		RenderingServer::get_singleton()->sync();
+		test.renderer->get_resource_state().hlod_snapshot = test.submission.hlod_snapshot;
+		test.own.director->test_set_renderer_for_scenario(test.scenario, test.renderer);
+		WorldRelease::releases = FrameLook::after = FrameLook::half_way = 0;
+		{
+			GameThread loader([&]() { take_world_away(test); });
+			while (!loader.done.load()) {
+				RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&FrameLook::look).bind(uint64_t(test.renderer.ptr())));
+				OS::get_singleton()->delay_usec(50);
+			}
+		}
+		RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&FrameLook::look).bind(uint64_t(test.renderer.ptr())));
+		RenderingServer::get_singleton()->sync();
+		CHECK_MESSAGE(FrameLook::after.load() > 0, "no frame came after the contract had begun");
+		CHECK_MESSAGE(FrameLook::half_way.load() == 0, "a frame found a world that was half taken away, round ", round);
+	}
 }
 
 // A frame that is being drawn writes the strings, lists and dictionaries that a query copies: that crashed the engine (#1030).

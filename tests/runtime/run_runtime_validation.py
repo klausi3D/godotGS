@@ -132,6 +132,9 @@ DEFAULT_SCENARIO_CONFIG = RUNTIME_DIR / "runtime_scenarios.json"
 # #787: how many trailing output lines a non-passing scenario contributes to the summary.
 # Fatal engine traps print their diagnostic last, so the tail is the load-bearing part.
 OUTPUT_TAIL_LINES = 40
+# What the engine prints when GPU memory is given back on the wrong thread, or never (#1858). The report counts these lines in
+# the whole output of a scene, whatever its status; the nightly step for the separate render thread fails for them.
+GPU_RELEASE_ERRORS = re.compile(r"can only be called from the render thread|\bRIDs? of type .* (?:was|were) leaked")
 
 # #787: exit codes the harness synthesizes itself when the child never reported one -- a
 # timeout (124) or a failure to launch (127). Those results legitimately carry a reason with
@@ -158,6 +161,10 @@ class TestResult:
     @property
     def success(self) -> bool:
         return self.status == "passed"
+
+    def gpu_release_errors(self) -> List[str]:
+        return [line.strip() for line in f"{self.stdout}\n{self.stderr}".splitlines()
+                if GPU_RELEASE_ERRORS.search(line)]
 
     def output_tail(self, max_lines: int = OUTPUT_TAIL_LINES) -> List[str]:
         """Last lines of the scenario's combined output, for non-passing runs.
@@ -209,7 +216,6 @@ CPP_TESTS: Dict[str, Path] = {
 
 GDS_TESTS: Dict[str, Path] = {
     "Interactive State": RUNTIME_DIR / "test_interactive_state.gd",
-    "GPU Streaming Stress": RUNTIME_DIR / "test_gpu_streaming_stress.gd",
     "HLOD Streaming Stress": RUNTIME_DIR / "test_hlod_streaming_stress.gd",
     "Engine Capability Sanity": RUNTIME_DIR / "test_engine_capabilities.gd",
     "Scene Effector Runtime Controls": RUNTIME_DIR / "test_scene_effector_runtime_controls.gd",
@@ -223,7 +229,9 @@ GDS_TESTS: Dict[str, Path] = {
     "Resident HLOD Main View": RUNTIME_DIR / "test_hlod_resident_main_view.gd",
     "Streamed HLOD Resize Views": RUNTIME_DIR / "test_hlod_streamed_resize_views.gd",
     "Streamed HLOD Live Output": RUNTIME_DIR / "test_hlod_resize_live_output.gd",
+    "Streamed HLOD Changing Resolution": RUNTIME_DIR / "test_hlod_changing_resolution.gd",
     "Moving Nodes On HLOD Route": RUNTIME_DIR / "test_hlod_moving_nodes.gd",
+    "Animated Splat Regions": RUNTIME_DIR / "test_splat_region_animation.gd",
     "Splats Follow Physics Interpolation": RUNTIME_DIR / "test_splat_physics_interpolation.gd",
     "Wind Pushes Splats Into View": RUNTIME_DIR / "test_splat_wind_edge.gd",
     "Splat World Change": RUNTIME_DIR / "test_splat_world_change.gd",
@@ -233,7 +241,11 @@ GDS_TESTS: Dict[str, Path] = {
     "Transparent Objects And Splats": RUNTIME_DIR / "test_splat_transparent_order.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "Splat Collision": RUNTIME_DIR / "test_splat_collision.gd",
+    "Splat World Collision": RUNTIME_DIR / "test_splat_world_collision.gd",
+    "Splat World Collision Jolt": RUNTIME_DIR / "test_splat_world_collision_jolt.gd",
     "Imported Splat Sources Survive Scene Save": RUNTIME_DIR / "test_imported_source_overwrite.gd",
+    "World Export Fails Loudly": RUNTIME_DIR / "test_world_export_exit_code.gd",
+    "World Import Tries Again After A Full Disk": RUNTIME_DIR / "test_world_import_retry.gd",
     "Old World Imports Survive An Upgrade": RUNTIME_DIR / "test_world_upgrade.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
     "GS-COMBINED-1 Variant B": RUNTIME_DIR / "test_gs_combined_1_variant_b.gd",
@@ -244,7 +256,9 @@ GDS_TESTS: Dict[str, Path] = {
 HLOD_MAIN_VIEW_SCENARIO = "Resident HLOD Main View"
 HLOD_RESIZE_VIEWS_SCENARIO = "Streamed HLOD Resize Views"
 HLOD_LIVE_OUTPUT_SCENARIO = "Streamed HLOD Live Output"
+HLOD_CHANGING_RESOLUTION_SCENARIO = "Streamed HLOD Changing Resolution"
 HLOD_MOVING_NODES_SCENARIO = "Moving Nodes On HLOD Route"
+ANIMATED_REGIONS_SCENARIO = "Animated Splat Regions"
 PHYSICS_INTERPOLATION_SCENARIO = "Splats Follow Physics Interpolation"
 WORLD_CHANGE_SCENARIO = "Splat World Change"
 WORLD_EFFECTOR_INTERPOLATION_SCENARIO = "Splat Worlds And Effectors Follow Physics Interpolation"
@@ -260,6 +274,8 @@ HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
 # scenarios always use their own, because its settings (the physics engine) are part of what they test.
 PHYSICS_SCENARIO_PROJECTS: Dict[str, Path] = {
     "Splat Collision": RUNTIME_DIR / "splat_collision_project",
+    "Splat World Collision": RUNTIME_DIR / "splat_collision_project",
+    "Splat World Collision Jolt": RUNTIME_DIR / "splat_collision_jolt_project",
 }
 
 # GS-COMBINED-1 hard gate (docs/architecture/adr-one-route-many-producers.md section 9).
@@ -289,9 +305,6 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Interactive State": ScenarioFixtureContract(
         GDS_TESTS["Interactive State"], ()
-    ),
-    "GDScript: GPU Streaming Stress": ScenarioFixtureContract(
-        GDS_TESTS["GPU Streaming Stress"], ()
     ),
     "GDScript: HLOD Streaming Stress": ScenarioFixtureContract(
         GDS_TESTS["HLOD Streaming Stress"], ()
@@ -337,14 +350,26 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     "GDScript: Streamed HLOD Live Output": ScenarioFixtureContract(
         GDS_TESTS["Streamed HLOD Live Output"], ()
     ),
+    "GDScript: Streamed HLOD Changing Resolution": ScenarioFixtureContract(
+        GDS_TESTS["Streamed HLOD Changing Resolution"], ()
+    ),
     "GDScript: GS Combined Occluder Geometry": ScenarioFixtureContract(
         GDS_TESTS["GS Combined Occluder Geometry"], ()
     ),
     "GDScript: Splat Collision": ScenarioFixtureContract(
         GDS_TESTS["Splat Collision"], ()
     ),
+    "GDScript: Splat World Collision": ScenarioFixtureContract(
+        GDS_TESTS["Splat World Collision"], ()
+    ),
+    "GDScript: Splat World Collision Jolt": ScenarioFixtureContract(
+        GDS_TESTS["Splat World Collision Jolt"], ()
+    ),
     "GDScript: Moving Nodes On HLOD Route": ScenarioFixtureContract(
         GDS_TESTS["Moving Nodes On HLOD Route"], ()
+    ),
+    "GDScript: Animated Splat Regions": ScenarioFixtureContract(
+        GDS_TESTS["Animated Splat Regions"], ()
     ),
     "GDScript: Splats Follow Physics Interpolation": ScenarioFixtureContract(
         GDS_TESTS["Splats Follow Physics Interpolation"], ()
@@ -370,6 +395,14 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     # Its editor project (imported_source_editor_project/) writes every source file from fixed seeds.
     "GDScript: Imported Splat Sources Survive Scene Save": ScenarioFixtureContract(
         GDS_TESTS["Imported Splat Sources Survive Scene Save"], ()
+    ),
+    # Writes its worlds itself; its project is world_export_project/.
+    "GDScript: World Export Fails Loudly": ScenarioFixtureContract(
+        GDS_TESTS["World Export Fails Loudly"], ()
+    ),
+    # The same: worlds of its own in a copy of world_export_project/.
+    "GDScript: World Import Tries Again After A Full Disk": ScenarioFixtureContract(
+        GDS_TESTS["World Import Tries Again After A Full Disk"], ()
     ),
     # Writes its worlds itself; its editor project is world_upgrade_editor_project/.
     "GDScript: Old World Imports Survive An Upgrade": ScenarioFixtureContract(
@@ -1660,7 +1693,7 @@ def run_command(name: str, command: List[str], *, cwd: Optional[Path], timeout: 
         stdout = _coerce_text(exc.stdout)
         stderr = _coerce_text(exc.stderr)
         print(f"[runtime] [FAIL] {name} timed out after {timeout}s")
-        return TestResult(
+        result = TestResult(
             name=name,
             command=command,
             duration=duration,
@@ -1670,6 +1703,12 @@ def run_command(name: str, command: List[str], *, cwd: Optional[Path], timeout: 
             status="failed",
             reasons=[f"Timed out after {timeout}s"],
         )
+        # What it said last is the only trace of where it hung, and the log is what a CI run always keeps (#1793).
+        tail = result.output_tail()
+        print(f"[runtime] Last output of {name}:" if tail else f"[runtime] {name} printed nothing before the timeout.")
+        for line in tail:
+            print(f"[runtime]   {line}")
+        return result
     except (OSError, PermissionError) as exc:
         duration = time.time() - start
         print(f"[runtime] [FAIL] {name} failed to launch: {type(exc).__name__}: {exc}")
@@ -1890,8 +1929,8 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     command = [config.binary, *_resolve_mode_args(config.mode)]
     project_path = config.project_path
     if script in {GDS_TESTS[name] for name in (
-            HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
-            PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
+            HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_CHANGING_RESOLUTION_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
+            ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
             REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, TRANSPARENT_ORDER_SCENARIO, WORLD_UPGRADE_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
@@ -1920,7 +1959,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
             command.extend(["--accessibility", "disabled"])
         if "--audio-driver" not in command:
             command.extend(["--audio-driver", "Dummy"])
-    if script in (GDS_TESTS[HLOD_MOVING_NODES_SCENARIO], GDS_TESTS[PHYSICS_INTERPOLATION_SCENARIO],
+    if script in (GDS_TESTS[HLOD_MOVING_NODES_SCENARIO], GDS_TESTS[ANIMATED_REGIONS_SCENARIO], GDS_TESTS[PHYSICS_INTERPOLATION_SCENARIO],
             GDS_TESTS[WORLD_CHANGE_SCENARIO], GDS_TESTS[WORLD_EFFECTOR_INTERPOLATION_SCENARIO],
             GDS_TESTS[WIND_EDGE_SCENARIO], GDS_TESTS[REST_COST_SCENARIO]):
         # One frame is one animation step; the scenarios refuse any other step.
@@ -2166,7 +2205,9 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (HLOD_MAIN_VIEW_SCENARIO, "test_hlod_resident_main_view.gd"),
             (HLOD_RESIZE_VIEWS_SCENARIO, "test_hlod_streamed_resize_views.gd"),
             (HLOD_LIVE_OUTPUT_SCENARIO, "test_hlod_resize_live_output.gd"),
+            (HLOD_CHANGING_RESOLUTION_SCENARIO, "test_hlod_changing_resolution.gd"),
             (HLOD_MOVING_NODES_SCENARIO, "test_hlod_moving_nodes.gd"),
+            (ANIMATED_REGIONS_SCENARIO, "test_splat_region_animation.gd"),
             (PHYSICS_INTERPOLATION_SCENARIO, "test_splat_physics_interpolation.gd"),
             (WORLD_CHANGE_SCENARIO, "test_splat_world_change.gd"),
             (WORLD_EFFECTOR_INTERPOLATION_SCENARIO, "test_world_effector_physics_interpolation.gd"),
@@ -2184,7 +2225,7 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
         if contract is None or contract.source != source or contract.fixtures != ():
             raise ValueError(f"Required HLOD scenario {scenario} must declare its in-memory fixture producer.")
         profiles = config.get("profiles", {})
-        required = ("streaming-gpu-ci",) if scenario == HLOD_LIVE_OUTPUT_SCENARIO else HLOD_REQUIRED_PROFILES
+        required = ("streaming-gpu-ci",) if scenario in (HLOD_LIVE_OUTPUT_SCENARIO, HLOD_CHANGING_RESOLUTION_SCENARIO) else HLOD_REQUIRED_PROFILES
         for name in required:
             profile = profiles.get(name, {}) if isinstance(profiles, dict) else {}
             if profile.get("gd_tests", []).count(scenario) != 1:
@@ -2657,6 +2698,7 @@ def summarise(results: List[TestResult]) -> Dict[str, object]:
                 # #787: always present so the key is uniformly validatable; populated only for
                 # non-passing scenarios, where it is the only record of why the run died.
                 "output_tail": r.output_tail(),
+                "gpu_release_errors": {"count": len(r.gpu_release_errors()), "first": r.gpu_release_errors()[:3]},
             }
             for r in results
         ],

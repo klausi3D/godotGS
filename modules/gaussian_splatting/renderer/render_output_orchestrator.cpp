@@ -54,6 +54,7 @@ bool RenderOutputOrchestrator::copy_final_texture_to_target(RID p_render_target,
 
 	OutputCopyParams params;
 	params.source_texture = final_texture;
+	params.source_drawn = local_output_compositor->get_internal_render_size();
 	params.destination_texture = p_render_target;
 	params.viewport_size = p_viewport_size;
 	params.composite_with_destination = false;
@@ -193,6 +194,7 @@ bool RenderOutputOrchestrator::render_for_view(const Transform3D &p_world_to_cam
 
 	OutputCopyParams params;
 	params.source_texture = final_texture;
+	params.source_drawn = local_output_compositor->get_internal_render_size();
 	params.destination_texture = destination_texture;
 	params.viewport_size = viewport_size;
 	params.composite_with_destination = false;
