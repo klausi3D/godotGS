@@ -44,21 +44,60 @@ static double pixels_per_metre() { return 0.5 * double(VIEW.y) / std::tan(0.5 * 
 //    leaf (16,384) and stay at most a quarter leaf, so the #1741 parent rule keeps it a leaf too.
 //  - B, the coarse sibling: 136 x 136 splats, 0.25 m wide (sigma, about 2 px across 6 sigma), in the octant x [32, 64).
 //    18,496 splats are more than one leaf, so B is an interior node whose splats the view resolves.
-static constexpr int A_SIDE = 63, B_SIDE = 136;
-static constexpr float A_CENTRE = 16.0f, PLANE_Z = 8.0f;
+//  - C, the yardstick: splats of an ordinary size (sigma 1.5 px, 1 px apart, opacity 0.05) above A, in the octant y [32, 64).
+//    What rasterisation and rounding do to them is the error any picture of this renderer has; A may deviate by no more.
+static constexpr int A_SIDE = 63, B_SIDE = 136, C_COLS = 28, C_ROWS = 20;
+static constexpr float A_CENTRE = 16.0f, PLANE_Z = 8.0f, C_X0 = 4.0f, C_Y0 = 33.0f, C_OPACITY = 0.05f;
+static constexpr double C_SIGMA_PX = 1.5;
 static double a_spacing() { return 0.3 / pixels_per_metre(); }
 static double a_sigma() { return 0.06 / pixels_per_metre(); }
+static double c_spacing() { return 1.0 / pixels_per_metre(); }
+
+// C's true coverage over a block of view pixels: each pixel sampled 8 x 8 times, every splat composited with its own footprint
+// (no low-pass dilation, no alpha floor). One colour, so the order does not matter: coverage = 1 - prod(1 - alpha_i).
+static double c_reference_coverage(int p_x0, int p_x1, int p_y0, int p_y1, bool p_rows_flipped) {
+	const double ppm = pixels_per_metre(), s2 = C_SIGMA_PX * C_SIGMA_PX, reach2 = 25.0 * s2;
+	double sum = 0.0;
+	for (int py = p_y0; py < p_y1; ++py) {
+		for (int px = p_x0; px < p_x1; ++px) {
+			for (int j = 0; j < 8; ++j) {
+				for (int i = 0; i < 8; ++i) {
+					const double sx = px + (i + 0.5) / 8.0, sy = py + (j + 0.5) / 8.0;
+					double transmit = 1.0;
+					for (int r = 0; r < C_ROWS; ++r) {
+						for (int c = 0; c < C_COLS; ++c) {
+							const double u = 0.5 * VIEW.x + (C_X0 + c_spacing() * c - A_CENTRE) * ppm;
+							const double up = (C_Y0 + c_spacing() * r - A_CENTRE) * ppm;
+							const double v = p_rows_flipped ? 0.5 * VIEW.y + up : 0.5 * VIEW.y - up;
+							const double d2 = (sx - u) * (sx - u) + (sy - v) * (sy - v);
+							if (d2 < reach2) { transmit *= 1.0 - C_OPACITY * std::exp(-0.5 * d2 / s2); }
+						}
+					}
+					sum += 1.0 - transmit;
+				}
+			}
+		}
+	}
+	return sum / (64.0 * double((p_x1 - p_x0) * (p_y1 - p_y0)));
+}
 
 static Ref<GaussianSplatWorld> fine_leaf_world(const String &p_path) {
 	Ref<GaussianData> data;
 	data.instantiate();
 	LocalVector<Gaussian> splats;
-	splats.resize(A_SIDE * A_SIDE + B_SIDE * B_SIDE);
+	splats.resize(A_SIDE * A_SIDE + B_SIDE * B_SIDE + C_COLS * C_ROWS);
 	for (uint32_t i = 0; i < splats.size(); ++i) {
 		Gaussian &g = splats[i];
 		g.rotation = Quaternion();
 		g.opacity = 0.9f;
-		if (i < uint32_t(A_SIDE * A_SIDE)) {
+		if (i >= uint32_t(A_SIDE * A_SIDE + B_SIDE * B_SIDE)) {
+			const int j = int(i) - A_SIDE * A_SIDE - B_SIDE * B_SIDE, x = j % C_COLS, y = j / C_COLS;
+			const float s = float(c_spacing());
+			g.position = Vector3(C_X0 + s * float(x), C_Y0 + s * float(y), PLANE_Z);
+			g.scale = Vector3(1.0f, 1.0f, 1.0f) * float(C_SIGMA_PX / pixels_per_metre());
+			g.opacity = C_OPACITY;
+			g.sh_dc = Color(-1.5f, -1.5f, 1.5f, 1.0f); // Blue.
+		} else if (i < uint32_t(A_SIDE * A_SIDE)) {
 			const int x = int(i) % A_SIDE, y = int(i) / A_SIDE;
 			const float s = float(a_spacing());
 			g.position = Vector3(A_CENTRE + s * (float(x) - 0.5f * float(A_SIDE - 1)), A_CENTRE + s * (float(y) - 0.5f * float(A_SIDE - 1)), PLANE_Z);
@@ -214,7 +253,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] a leaf of su
 	int32_t leaf = -1, coarse = -1;
 	for (uint32_t c = root.topology.first_child; c < root.topology.first_child + root.topology.child_count && c < uint32_t(snapshot->nodes.size()); ++c) {
 		const GaussianSplatHlodRuntimeData::Node &child = snapshot->nodes[c];
-		if (child.topology.is_leaf() && child.bounds_center.x < 32.0f) { leaf = int32_t(c); }
+		if (child.topology.is_leaf() && child.bounds_center.x < 32.0f && child.bounds_center.y < 32.0f) { leaf = int32_t(c); }
 		if (!child.topology.is_leaf() && child.bounds_center.x > 32.0f) { coarse = int32_t(c); }
 	}
 	String drawn;
@@ -236,6 +275,63 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] a leaf of su
 	const int64_t a_lit = lit_in(pixels, 26, 38, 26, 38);
 	MESSAGE("fine leaf drawn: ", leaf_drawn, ", its inner pixels lit: ", a_lit, " of 144, coarse plane lit: ", b_lit, ", ", int64_t(state.hlod_selected_nodes), " nodes, ", int64_t(state.hlod_selected_splats), " splats");
 	CHECK_MESSAGE(a_lit == 144, "the fine plane's area is black in ", 144 - a_lit, " of 144 pixels", leaf_drawn ? " although its leaf is drawn" : "");
+	// The leaf itself must draw the plane: a cut that draws the parent instead hides the defect, it does not fix it.
+	CHECK_MESSAGE(leaf_drawn, "the fine leaf is not in the drawn set: the plane is drawn by another level");
+
+	// Brightness. Lit is not enough: a renderer that keeps the sub-pixel splats but dilates them at full alpha paints the plane
+	// several times too bright (the opposite error). The target is the true picture, 1.0 x the true coverage; the allowance
+	// is what this renderer gets wrong anyway on splats of an ordinary size: C's deviation from its own true coverage (8 x 8
+	// samples per pixel, no dilation, no alpha floor) in the same frame, plus the 8-bit rounding of A's own mean.
+	//  - A's splats do not overlap (0.3 px apart, sigma 0.06 px), so its true area-averaged coverage is their summed area over
+	//    the spacing: 2 pi sigma^2 alpha / s^2 = 0.226 (the overlap terms are below 0.3 %).
+	//  - Dropping the splats gives 0; dilating them at full alpha covers the plane (about 1.0, 4.4 x).
+	//  - Dilating with the energy kept (alpha x the area ratio) is predicted at about 0.6 x: each faint dilated footprint (peak
+	//    alpha 0.0107) loses its rim under the raster's 1/255 alpha floor, only the central 1 - 1/(255 x 0.0107) = 0.63 of
+	//    its mass is shaded. That is an error of the picture, not a tolerance, so this check fails it.
+	// Channels are decoded with the target's transfer, read from the coarse plane's minor channel (0.077 at full coverage:
+	// 20 as linear codes, 79 as sRGB codes).
+	const double coverage_true = 2.0 * Math::PI * sigma_px * sigma_px * 0.9 / (0.3 * 0.3);
+	const double dc_major = 0.5 + 0.28209479177387814 * 1.5, dc_minor = 0.5 - 0.28209479177387814 * 1.5;
+	const auto mean_channel = [&](int p_c, int p_x0, int p_x1, int p_y0, int p_y1, const auto &p_decode) {
+		double sum = 0.0;
+		for (int y = p_y0; y < p_y1; ++y) {
+			for (int x = p_x0; x < p_x1; ++x) { sum += p_decode(double(pixels[(int64_t(y) * VIEW.x + x) * 4 + p_c]) / 255.0); }
+		}
+		return sum / double((p_x1 - p_x0) * (p_y1 - p_y0));
+	};
+	const auto raw = [](double p_c) { return p_c; };
+	const auto srgb_to_linear = [](double p_c) { return p_c <= 0.04045 ? p_c / 12.92 : std::pow((p_c + 0.055) / 1.055, 2.4); };
+	const auto linear_to_srgb = [](double p_c) { return p_c <= 0.0031308 ? p_c * 12.92 : 1.055 * std::pow(p_c, 1.0 / 2.4) - 0.055; };
+	CHECK_MESSAGE(pixels.size() == int64_t(VIEW.x) * VIEW.y * 4, "the view's pixels could not be read");
+	if (pixels.size() == int64_t(VIEW.x) * VIEW.y * 4) {
+		const bool srgb = mean_channel(1, b_from, VIEW.x, 16, 48, raw) > 0.5 * (dc_minor + linear_to_srgb(dc_minor)); // midway
+		const auto decode = [&](double p_c) { return srgb ? srgb_to_linear(p_c) : p_c; };
+		const auto rounding = [&](double p_code) { return std::abs(decode(MIN(p_code + 0.5 / 255.0, 1.0)) - decode(p_code)) / MAX(decode(p_code), 1e-6); };
+		const double b_major = mean_channel(0, b_from, VIEW.x, 16, 48, decode);
+		CHECK_MESSAGE(std::abs(b_major / dc_major - 1.0) < 0.1, "control: the coarse plane's red ", b_major, " is not its colour ", dc_major,
+				" at full coverage (", srgb ? "sRGB" : "linear", " target)");
+		// C: inner block 4.5 px (3 sigma) inside its left, right and lower edges; its upper edge is outside the view. Rows are
+		// counted from the top; a target read bottom-up shows C in the mirrored rows instead.
+		const int cx0 = int(std::ceil(0.5 * VIEW.x + (C_X0 - A_CENTRE) * pixels_per_metre() + 3.0 * C_SIGMA_PX));
+		const int cx1 = int(std::floor(0.5 * VIEW.x + (C_X0 + c_spacing() * (C_COLS - 1) - A_CENTRE) * pixels_per_metre() - 3.0 * C_SIGMA_PX));
+		const int cy1 = int(std::floor(0.5 * VIEW.y - (C_Y0 - A_CENTRE) * pixels_per_metre() - 3.0 * C_SIGMA_PX));
+		const bool flipped = mean_channel(2, cx0, cx1, VIEW.y - cy1, VIEW.y, raw) > mean_channel(2, cx0, cx1, 0, cy1, raw);
+		const int ry0 = flipped ? VIEW.y - cy1 : 0, ry1 = flipped ? VIEW.y : cy1;
+		const double c_true = c_reference_coverage(cx0, cx1, 0, cy1, false);
+		const double c_cov = mean_channel(2, cx0, cx1, ry0, ry1, decode) / dc_major;
+		const double c_dev = std::abs(c_cov / c_true - 1.0) + rounding(mean_channel(2, cx0, cx1, ry0, ry1, raw));
+		MESSAGE("yardstick C: coverage ", c_cov, " against the true ", c_true, " over ", (cx1 - cx0) * (ry1 - ry0), " px (", c_cov / c_true, " x)",
+				flipped ? ", rows read bottom-up" : "");
+		CHECK_MESSAGE(cx1 - cx0 >= 8 && cy1 >= 4, "premise: the yardstick block is ", cx1 - cx0, " x ", cy1, " px");
+		CHECK_MESSAGE(c_dev < 0.2, "control: splats of an ordinary size deviate by ", c_dev, " from their true picture");
+		const double a_code = mean_channel(1, 26, 38, 26, 38, raw);
+		const double coverage = mean_channel(1, 26, 38, 26, 38, decode) / dc_major;
+		const double allowed = c_dev + rounding(a_code);
+		MESSAGE("fine plane coverage ", coverage, " against the true ", coverage_true, " (", coverage / coverage_true, " x), allowed +/- ", allowed,
+				", ", srgb ? "sRGB" : "linear", " target");
+		CHECK_MESSAGE(std::abs(coverage / coverage_true - 1.0) <= allowed, "the fine plane's picture is off by ", coverage / coverage_true - 1.0,
+				" (allowed ", allowed, ", what splats of an ordinary size show)");
+	}
 	cleanup();
 }
 
