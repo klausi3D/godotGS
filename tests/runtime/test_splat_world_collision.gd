@@ -32,6 +32,7 @@ const WALKER_HEIGHT := 1.6
 const LOAD_RADIUS := 10.0
 const BACKLOG_STEP := 0.5 # Meters per tick, more than parts can be added for.
 const DEADLINE_MSEC := 60_000
+const WATCHDOG_MSEC := 240_000 # Less than the time limit of the runner, which only knows that the scene hung, not where.
 const PLACEMENT := Transform3D(Basis(Vector3.UP, 0.7), Vector3(130.0, -20.0, 45.0))
 
 var _report := GsRuntimeReport.new(_scenario())
@@ -39,6 +40,9 @@ var _failed := false
 var _metrics := {}
 var _paths: Array[String] = []
 var _directories: Array[String] = []
+var _watchdog := Thread.new()
+var _is_over := false
+var _part := "start"
 var _completed: Array[String] = [] # A script error ends a function early without failing anything, so each part signs off.
 
 
@@ -53,6 +57,20 @@ func _scenario() -> String:
 # What the project setting has to say. "DEFAULT" is Godot Physics 3D in this version of Godot.
 func _engine() -> String:
 	return "DEFAULT"
+
+
+# A thread that waits for ever cannot be stopped, so the process has to end. It names the place first.
+func _stop_hanging(where: String) -> void:
+	printerr("%s The scene hangs in: %s" % [GsRuntimeReport.FAIL_MARKER, where])
+	OS.crash("The scene hangs in: %s" % where)
+
+
+func _watch() -> void:
+	var begin := Time.get_ticks_msec()
+	while not _is_over:
+		OS.delay_msec(100)
+		if Time.get_ticks_msec() - begin > WATCHDOG_MSEC:
+			_stop_hanging(_part)
 
 
 func _check(condition: bool, reason: String, context: Dictionary = {}) -> bool:
@@ -158,6 +176,7 @@ func _wait_for_region(node: GaussianSplatCollision3D, region: AABB) -> Error:
 
 
 func _run() -> void:
+	_watchdog.start(_watch)
 	var engine := str(ProjectSettings.get_setting("physics/3d/physics_engine"))
 	if not _check(engine == _engine(), "The scenario runs on the wrong physics engine", {"engine": engine, "expected": _engine()}):
 		_finish()
@@ -188,14 +207,23 @@ func _run() -> void:
 		largest_tile = maxi(largest_tile, baked.tiles[i])
 	_metrics["largest_tile"] = largest_tile
 
+	_part = "walk"
 	await _test_walk(world, baked)
+	_part = "balls"
 	await _test_balls(world, baked)
+	_part = "parts"
 	await _test_parts(world, other)
+	_part = "far"
 	await _test_far_apart(world, baked)
+	_part = "second bake"
 	await _test_second_bake(other)
+	_part = "disturbed"
 	await _test_disturbed_replacement(other)
+	_part = "memory"
 	await _test_world_in_memory()
+	_part = "child"
 	await _test_child_of_world(world, baked)
+	_part = "failures"
 	await _test_failures(world, other, baked, directory)
 	_check(_completed == (["walk", "balls", "parts", "backlog", "far", "second bake", "disturbed", "memory", "child", "failures"] as Array[String]), "A part of the test did not reach its end", {"completed": _completed})
 	_finish()
@@ -517,7 +545,10 @@ func _test_second_bake(world: GaussianSplatWorld) -> void:
 		else:
 			var thread := Thread.new()
 			thread.start(func() -> int: return GaussianSplatCollisionBaker.bake_world(world, directory, settings).error)
+			var thread_deadline := Time.get_ticks_msec() + DEADLINE_MSEC
 			while thread.is_alive():
+				if Time.get_ticks_msec() > thread_deadline:
+					_stop_hanging("the bake on its own thread")
 				await physics_frame
 			_check(thread.wait_to_finish() == OK, "The bake on a thread failed")
 			await process_frame
@@ -543,39 +574,24 @@ func _test_second_bake(world: GaussianSplatWorld) -> void:
 func _test_disturbed_replacement(world: GaussianSplatWorld) -> void:
 	var settings := GaussianSplatCollisionSettings.new()
 
-	# A tile that cannot be replaced, because a running game reads it. Only Windows refuses that.
-	var directory := _new_directory("locked")
-	_check(GaussianSplatCollisionBaker.bake_world(world, directory, settings).error == OK, "The first bake failed")
-	settings.voxel_size = 0.08
-	var held := FileAccess.open(directory.path_join(_tile_files(directory)[0]), FileAccess.READ)
-	var error := GaussianSplatCollisionBaker.bake_world(world, directory, settings).error
-	_metrics["locked_tile_error"] = error
-	_check(error == OK or (_is_complete_bake(directory) and _is_complete_bake(directory.path_join(".bake"))), "A locked tile cost the old bake or the new one", {"error": error, "tiles_left": _tile_files(directory).size()})
-	held.close()
-	_check(GaussianSplatCollisionBaker.bake_world(world, directory, settings).error == OK and _is_complete_bake(directory), "The bake cannot be finished after the tile is free again")
-
-	# The same for a moment only, as when a game loads the tile: that must not matter at all.
-	directory = _new_directory("busy")
-	_check(GaussianSplatCollisionBaker.bake_world(world, directory, settings).error == OK, "The first bake failed")
-	settings.voxel_size = 0.1
-	held = FileAccess.open(directory.path_join(_tile_files(directory)[0]), FileAccess.READ)
-	var release := Thread.new()
-	release.start(func() -> void:
-		# The old table goes first when the files are replaced. From then on the tile is held a little longer.
-		while FileAccess.file_exists(directory.path_join("collision.res")):
-			OS.delay_msec(1)
-		OS.delay_msec(50)
-		held.close())
-	error = GaussianSplatCollisionBaker.bake_world(world, directory, settings).error
-	release.wait_to_finish()
-	_check(error == OK and _is_complete_bake(directory), "A tile that was read for a moment made the bake fail", {"error": error})
+	# Both cases with a real lock need a system that locks open files. Elsewhere they would be green without proving anything, so
+	# they do not run, and the report says so. The doctest with the simulated lock covers them there.
+	var directory := _new_directory("probe")
+	var locks := _open_files_are_locked(directory)
+	_check(locks or OS.get_name() != "Windows", "Windows did not lock an open file, so the locked cases would test nothing")
+	var not_run := "NOT_RUN: %s does not lock open files" % OS.get_name()
+	_metrics["locked_tile"] = "ran" if locks else not_run
+	_metrics["busy_tile"] = "ran" if locks else not_run
+	if locks:
+		_locked_tile(world)
+		_busy_tile(world)
 
 	# The process ended between removing the old table and writing the new one.
 	directory = _new_directory("crash")
 	_check(GaussianSplatCollisionBaker.bake_world(world, directory, settings).error == OK, "The first bake failed")
 	var tile_name := _tile_files(directory)[0]
 	DirAccess.remove_absolute(directory.path_join("collision.res"))
-	error = GaussianSplatCollisionBaker.bake_world(world, directory, settings).error
+	var error := GaussianSplatCollisionBaker.bake_world(world, directory, settings).error
 	_check(error == OK and _is_complete_bake(directory), "A folder with our own tiles but no table was refused", {"error": error})
 
 	# A file of the user whose name differs from a tile only in case. Windows and most Macs take both for the same file.
@@ -605,6 +621,54 @@ func _test_disturbed_replacement(world: GaussianSplatWorld) -> void:
 	error = GaussianSplatCollisionBaker.bake_world(world, directory, settings).error
 	_check(error == ERR_ALREADY_EXISTS and not FileAccess.file_exists(trace), "The bake ran the script of a foreign file", {"error": error})
 	_completed.append("disturbed")
+
+
+func _open_files_are_locked(directory: String) -> bool:
+	DirAccess.make_dir_recursive_absolute(directory)
+	var path := directory.path_join("tile_0_0_0.res")
+	_write(path, PackedByteArray([1]))
+	var held := FileAccess.open(path, FileAccess.READ)
+	var moved := DirAccess.rename_absolute(path, directory.path_join("tile_1_0_0.res")) == OK
+	held.close()
+	return not moved
+
+
+# A tile that cannot be replaced, because a running game reads it.
+func _locked_tile(world: GaussianSplatWorld) -> void:
+	var settings := GaussianSplatCollisionSettings.new()
+	var directory := _new_directory("locked")
+	_check(GaussianSplatCollisionBaker.bake_world(world, directory, settings).error == OK, "The first bake failed")
+	settings.voxel_size = 0.08
+	var held := FileAccess.open(directory.path_join(_tile_files(directory)[0]), FileAccess.READ)
+	var error := GaussianSplatCollisionBaker.bake_world(world, directory, settings).error
+	_check(error == ERR_FILE_CANT_WRITE and _is_complete_bake(directory) and _is_complete_bake(directory.path_join(".bake")), "A locked tile cost the old bake or the new one", {"error": error, "tiles_left": _tile_files(directory).size()})
+	held.close()
+	_check(GaussianSplatCollisionBaker.bake_world(world, directory, settings).error == OK and _is_complete_bake(directory), "The bake cannot be finished after the tile is free again")
+
+
+# The same for a moment only, as when a game loads the tile: that must not matter at all.
+func _busy_tile(world: GaussianSplatWorld) -> void:
+	var settings := GaussianSplatCollisionSettings.new()
+	settings.voxel_size = 0.08
+	var directory := _new_directory("busy")
+	_check(GaussianSplatCollisionBaker.bake_world(world, directory, settings).error == OK, "The first bake failed")
+	settings.voxel_size = 0.1
+	var held := FileAccess.open(directory.path_join(_tile_files(directory)[0]), FileAccess.READ)
+	var state := {"seen": false, "over": false}
+	var release := Thread.new()
+	release.start(func() -> void:
+		# The old table goes first when the files are replaced. From then on the tile is held a little longer. The table can come
+		# back before this thread looks, so it also stops when the bake is over.
+		while FileAccess.file_exists(directory.path_join("collision.res")) and not state["over"]:
+			OS.delay_msec(1)
+		state["seen"] = not state["over"]
+		OS.delay_msec(50)
+		held.close())
+	var error := GaussianSplatCollisionBaker.bake_world(world, directory, settings).error
+	state["over"] = true
+	release.wait_to_finish()
+	_check(state["seen"], "The tile was not held while the files were replaced, so nothing was tested")
+	_check(error == OK and _is_complete_bake(directory), "A tile that was read for a moment made the bake fail", {"error": error})
 
 
 static func _tile_files(directory: String) -> Array[String]:
@@ -785,6 +849,8 @@ func _damaged_table(directory: String, property: String, value: Variant) -> Gaus
 
 
 func _finish() -> void:
+	_is_over = true
+	_watchdog.wait_to_finish()
 	for path in _paths:
 		DirAccess.remove_absolute(path)
 	for directory in _directories:

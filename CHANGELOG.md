@@ -75,6 +75,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A command line export ends with exit code 1 if it packs a world that the exported game cannot draw**: one in the old
+  format, a streamed one without a tree, one without a valid import, or a paged package that the preset would encrypt. Up to
+  now it printed the error and ended with 0, so build scripts passed. They now see the failure. The export's files are
+  written as before. To export without such a world, name it in the preset's exclude filter.
 - `GaussianSplatHlodAutoTree.build()` keeps the metadata a project stored in a world. It dropped every key but `regions` and
   `islands`. The only key that stays behind is `gs_generator`, the digests of a generated plain file.
 - **Merged HLOD levels lose much less of the light of the leaves they replace** (#1741). An interior splat now carries

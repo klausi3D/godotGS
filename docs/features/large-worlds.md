@@ -272,7 +272,8 @@ be copied next to the game.
 **Preflight.** The export checks every world file it packs. It reports an error for a world in the old format, a streamed
 world without a tree, a world with no valid import, and a paged package that the preset would encrypt, each with what to
 do: usually reimport and export again. Godot offers no way to stop the export at this point, so the files are written
-anyway; the export dialog shows the export as failed, and a command line export prints the errors but still exits with 0.
+anyway; the export dialog shows the export as failed, and a command line export prints the errors and ends with exit code 1.
+To export without such a world, name it in the preset's exclude filter.
 Worlds saved inside a scene file are not checked.
 
 Use a plain PCK. It is the supported mode for the first game slice; PCK encryption with the package excluded also works (second row below).

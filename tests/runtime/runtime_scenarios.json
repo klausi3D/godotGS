@@ -17,7 +17,8 @@
         "Splat Collision",
         "Splat World Collision",
         "Splat World Collision Jolt",
-        "Imported Splat Sources Survive Scene Save"
+        "Imported Splat Sources Survive Scene Save",
+        "World Export Fails Loudly"
       ],
       "godot_args": [],
       "fail_on_skip": true

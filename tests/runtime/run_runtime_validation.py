@@ -235,6 +235,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Splat World Collision": RUNTIME_DIR / "test_splat_world_collision.gd",
     "Splat World Collision Jolt": RUNTIME_DIR / "test_splat_world_collision_jolt.gd",
     "Imported Splat Sources Survive Scene Save": RUNTIME_DIR / "test_imported_source_overwrite.gd",
+    "World Export Fails Loudly": RUNTIME_DIR / "test_world_export_exit_code.gd",
     "Old World Imports Survive An Upgrade": RUNTIME_DIR / "test_world_upgrade.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
     "GS-COMBINED-1 Variant B": RUNTIME_DIR / "test_gs_combined_1_variant_b.gd",
@@ -375,6 +376,10 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     # Its editor project (imported_source_editor_project/) writes every source file from fixed seeds.
     "GDScript: Imported Splat Sources Survive Scene Save": ScenarioFixtureContract(
         GDS_TESTS["Imported Splat Sources Survive Scene Save"], ()
+    ),
+    # Writes its worlds itself; its project is world_export_project/.
+    "GDScript: World Export Fails Loudly": ScenarioFixtureContract(
+        GDS_TESTS["World Export Fails Loudly"], ()
     ),
     # Writes its worlds itself; its editor project is world_upgrade_editor_project/.
     "GDScript: Old World Imports Survive An Upgrade": ScenarioFixtureContract(
@@ -1665,7 +1670,7 @@ def run_command(name: str, command: List[str], *, cwd: Optional[Path], timeout: 
         stdout = _coerce_text(exc.stdout)
         stderr = _coerce_text(exc.stderr)
         print(f"[runtime] [FAIL] {name} timed out after {timeout}s")
-        return TestResult(
+        result = TestResult(
             name=name,
             command=command,
             duration=duration,
@@ -1675,6 +1680,12 @@ def run_command(name: str, command: List[str], *, cwd: Optional[Path], timeout: 
             status="failed",
             reasons=[f"Timed out after {timeout}s"],
         )
+        # What it said last is the only trace of where it hung, and the log is what a CI run always keeps (#1793).
+        tail = result.output_tail()
+        print(f"[runtime] Last output of {name}:" if tail else f"[runtime] {name} printed nothing before the timeout.")
+        for line in tail:
+            print(f"[runtime]   {line}")
+        return result
     except (OSError, PermissionError) as exc:
         duration = time.time() - start
         print(f"[runtime] [FAIL] {name} failed to launch: {type(exc).__name__}: {exc}")
