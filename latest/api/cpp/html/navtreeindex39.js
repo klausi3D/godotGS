@@ -1,5 +1,10 @@
 var NAVTREEINDEX39 =
 {
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a4a425d48403d54622968517cdbe56cbf":[0,0,4,2,0,4],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a4a425d48403d54622968517cdbe56cbf":[1,0,3,2,0,4],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a503837f6b522fba1cbbee5ba24a78aa2":[0,0,4,2,0,41],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a503837f6b522fba1cbbee5ba24a78aa2":[1,0,3,2,0,41],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a523f6b18d8c6eeb1452feb2d2e46befd":[0,0,4,2,0,13],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a523f6b18d8c6eeb1452feb2d2e46befd":[1,0,3,2,0,13],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a550d1b5a8103d3602b5a137c210b2afc":[0,0,4,2,0,25],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a550d1b5a8103d3602b5a137c210b2afc":[1,0,3,2,0,25],
@@ -244,10 +249,5 @@ var NAVTREEINDEX39 =
 "structGaussianRenderFrame_1_1DiagnosticsState.html#a86e39bda68f155b1c4da5825eb10e4b7":[0,0,5,5,26],
 "structGaussianRenderFrame_1_1DiagnosticsState.html#a86e39bda68f155b1c4da5825eb10e4b7":[1,0,4,5,26],
 "structGaussianRenderFrame_1_1DiagnosticsState.html#a8a8672cbc1b1bc6362126ce9253ca1a1":[0,0,5,5,0],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#a8a8672cbc1b1bc6362126ce9253ca1a1":[1,0,4,5,0],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#a9fddf190241b8f523441532d6ef65525":[0,0,5,5,4],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#a9fddf190241b8f523441532d6ef65525":[1,0,4,5,4],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#aa59997381b2ac4f0ea2b77f21bb823fc":[0,0,5,5,8],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#aa59997381b2ac4f0ea2b77f21bb823fc":[1,0,4,5,8],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#aa6a4d215a0356d50c7f75ff3c9524c7a":[0,0,5,5,7]
+"structGaussianRenderFrame_1_1DiagnosticsState.html#a8a8672cbc1b1bc6362126ce9253ca1a1":[1,0,4,5,0]
 };

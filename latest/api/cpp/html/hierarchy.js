@@ -367,6 +367,7 @@ var hierarchy =
       [ "CoarseSyncPolicy", "classCoarseSyncPolicy.html", null ]
     ] ],
     [ "GaussianRenderDebug::JacobianDebugConfig", "structGaussianRenderDebug_1_1JacobianDebugConfig.html", null ],
+    [ "RadixSort::KernelHold", "classRadixSort_1_1KernelHold.html", null ],
     [ "StreamingAnalyticsFrame::KeyedValues&lt; TKey &gt;", "classStreamingAnalyticsFrame_1_1KeyedValues.html", null ],
     [ "GaussianSplatting::Keyframe", "structGaussianSplatting_1_1Keyframe.html", null ],
     [ "GaussianSplatting::KeyframeInterpolator", "classGaussianSplatting_1_1KeyframeInterpolator.html", null ],

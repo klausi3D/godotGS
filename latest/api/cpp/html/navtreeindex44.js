@@ -1,5 +1,10 @@
 var NAVTREEINDEX44 =
 {
+"structGaussianSplatPerformanceOverlay_1_1FrameClock.html#afe919f21242401c40655bf118ae91183":[1,0,127,0,3],
+"structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html":[1,0,127,0,0],
+"structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html#a876ee9964c816809564c767e89f82da4":[1,0,127,0,0,5],
+"structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html#a8a6bcf5ff159cb7bab3edb0bd3531ad7":[1,0,127,0,0,1],
+"structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html#ac207965828ee02e7ffe6a68d4b72ae2f":[1,0,127,0,0,3],
 "structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html#acd01d0b7380c7275a986ba4596a0ec84":[1,0,127,0,0,0],
 "structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html#ae57e5d737b24ae5dce1fa4f09ddce96f":[1,0,127,0,0,2],
 "structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html#af1ea44ec04e6dd56f4b10088dcfe5669":[1,0,127,0,0,4],
@@ -244,10 +249,5 @@ var NAVTREEINDEX44 =
 "structGaussianSplatSceneDirector_1_1InstanceRecord.html#a0a9e6b26c87591007057b9b1e067e3af":[1,0,138,8,5],
 "structGaussianSplatSceneDirector_1_1InstanceRecord.html#a1afa8eb853bae6b763edb55cf1ffe59d":[1,0,138,8,27],
 "structGaussianSplatSceneDirector_1_1InstanceRecord.html#a27d71b167bb65a1af484e19a08909439":[1,0,138,8,10],
-"structGaussianSplatSceneDirector_1_1InstanceRecord.html#a38b7af18c4e76e892abaf4392d0f9600":[1,0,138,8,15],
-"structGaussianSplatSceneDirector_1_1InstanceRecord.html#a4437c7659a41923ff82c884128e1ab1c":[1,0,138,8,30],
-"structGaussianSplatSceneDirector_1_1InstanceRecord.html#a46ef0c6a4e3c160340e9c42383511a83":[1,0,138,8,25],
-"structGaussianSplatSceneDirector_1_1InstanceRecord.html#a51e877eec8599d9e463a19eb04f1165a":[1,0,138,8,13],
-"structGaussianSplatSceneDirector_1_1InstanceRecord.html#a5a376df7b643504e34ad5b6115f41ccb":[1,0,138,8,11],
-"structGaussianSplatSceneDirector_1_1InstanceRecord.html#a6136f6ef8394f0e3b29a3daecc5739d3":[1,0,138,8,4]
+"structGaussianSplatSceneDirector_1_1InstanceRecord.html#a38b7af18c4e76e892abaf4392d0f9600":[1,0,138,8,15]
 };

@@ -1,5 +1,10 @@
 var NAVTREEINDEX64 =
 {
+"structTileRendererDebugStats.html#abe4d73ae64099fd15dcebe2e71d85d42":[1,0,312,37],
+"structTileRendererDebugStats.html#ac308251ee2ddeacd4fb0aff58188f1bb":[1,0,312,4],
+"structTileRendererDebugStats.html#ac372e1d453cdd04f9625e701d1b34aa2":[1,0,312,31],
+"structTileRendererDebugStats.html#ac57319e4a2ef1705d4ca1d54567c084e":[1,0,312,46],
+"structTileRendererDebugStats.html#acdad09d3f4811518924cd87a9fd4fcb1":[1,0,312,33],
 "structTileRendererDebugStats.html#acdbd6ae02061c7037c5108685538376e":[1,0,312,20],
 "structTileRendererDebugStats.html#acee84f5db84832c296ab91ec2e7bd116":[1,0,312,18],
 "structTileRendererDebugStats.html#ad0e334e3ab0dc274af92172175b3896c":[1,0,312,10],
@@ -244,10 +249,5 @@ var NAVTREEINDEX64 =
 "structgs__collision_1_1Splat.html#a5473f4ebf6efddc1e1f24de0467fa6fc":[1,0,12,4,1],
 "structgs__collision_1_1Splat.html#a63403d0c96fa6bc851a0d6a8b7b58556":[0,0,19,4,0],
 "structgs__collision_1_1Splat.html#a63403d0c96fa6bc851a0d6a8b7b58556":[1,0,12,4,0],
-"structgs__collision_1_1Splat.html#ab7d89e81a7faa8dfe8cd376f5de8c302":[0,0,19,4,2],
-"structgs__collision_1_1Splat.html#ab7d89e81a7faa8dfe8cd376f5de8c302":[1,0,12,4,2],
-"structgs__collision_1_1SurfaceMesh.html":[0,0,19,6],
-"structgs__collision_1_1SurfaceMesh.html":[1,0,12,6],
-"structgs__collision_1_1SurfaceMesh.html#a1fda3f34f87adf226ef179d6ab4ca7db":[0,0,19,6,5],
-"structgs__collision_1_1SurfaceMesh.html#a1fda3f34f87adf226ef179d6ab4ca7db":[1,0,12,6,5]
+"structgs__collision_1_1Splat.html#ab7d89e81a7faa8dfe8cd376f5de8c302":[0,0,19,4,2]
 };

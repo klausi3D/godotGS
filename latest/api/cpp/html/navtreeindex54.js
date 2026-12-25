@@ -1,5 +1,10 @@
 var NAVTREEINDEX54 =
 {
+"structGaussianSplatting_1_1TileSubpixelHistoryBuffers.html#abbe5dc685e433f53975bcceb31785d32":[0,0,12,66,4],
+"structGaussianSplatting_1_1TileSubpixelHistoryBuffers.html#abbe5dc685e433f53975bcceb31785d32":[1,0,9,65,4],
+"structGaussianSplatting_1_1TileSubpixelHistoryBuffers.html#afdc6ccde2afae14d9bbc2512cff890ce":[0,0,12,66,8],
+"structGaussianSplatting_1_1TileSubpixelHistoryBuffers.html#afdc6ccde2afae14d9bbc2512cff890ce":[1,0,9,65,8],
+"structGaussianSplatting_1_1TileSubpixelVisibilityBuffers.html":[0,0,12,67],
 "structGaussianSplatting_1_1TileSubpixelVisibilityBuffers.html":[1,0,9,66],
 "structGaussianSplatting_1_1TileSubpixelVisibilityBuffers.html#a53e0ed68b8e230bb7f762555e5076572":[0,0,12,67,5],
 "structGaussianSplatting_1_1TileSubpixelVisibilityBuffers.html#a53e0ed68b8e230bb7f762555e5076572":[1,0,9,66,5],
@@ -244,10 +249,5 @@ var NAVTREEINDEX54 =
 "structGaussianStreamingTypes_1_1BudgetState.html#a6343ea1f7243d03072802851a3bc4b4e":[0,0,14,7,12],
 "structGaussianStreamingTypes_1_1BudgetState.html#a6343ea1f7243d03072802851a3bc4b4e":[1,0,10,7,12],
 "structGaussianStreamingTypes_1_1BudgetState.html#a6c91ee15b8857aa5fd156c4f1290cf5a":[0,0,14,7,19],
-"structGaussianStreamingTypes_1_1BudgetState.html#a6c91ee15b8857aa5fd156c4f1290cf5a":[1,0,10,7,19],
-"structGaussianStreamingTypes_1_1BudgetState.html#a71ce07f906c04d25cfd31125257344bf":[0,0,14,7,16],
-"structGaussianStreamingTypes_1_1BudgetState.html#a71ce07f906c04d25cfd31125257344bf":[1,0,10,7,16],
-"structGaussianStreamingTypes_1_1BudgetState.html#a78ba1c8c492ed282569bd67f2d97bf6e":[0,0,14,7,4],
-"structGaussianStreamingTypes_1_1BudgetState.html#a78ba1c8c492ed282569bd67f2d97bf6e":[1,0,10,7,4],
-"structGaussianStreamingTypes_1_1BudgetState.html#a9148c2c6fccbaf40dc6e1bc7eb06757b":[0,0,14,7,9]
+"structGaussianStreamingTypes_1_1BudgetState.html#a6c91ee15b8857aa5fd156c4f1290cf5a":[1,0,10,7,19]
 };

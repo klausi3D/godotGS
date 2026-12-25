@@ -1,5 +1,10 @@
 var NAVTREEINDEX31 =
 {
+"render__diagnostics__orchestrator_8cpp.html":[2,0,0,0,11,73],
+"render__diagnostics__orchestrator_8h.html":[2,0,0,0,11,74],
+"render__diagnostics__orchestrator_8h_source.html":[2,0,0,0,11,74],
+"render__facade__state__types_8h.html":[2,0,0,0,11,0,2],
+"render__facade__state__types_8h_source.html":[2,0,0,0,11,0,2],
 "render__frame__context__manager_8cpp.html":[2,0,0,0,11,75],
 "render__frame__context__manager_8h.html":[2,0,0,0,11,76],
 "render__frame__context__manager_8h_source.html":[2,0,0,0,11,76],
@@ -244,10 +249,5 @@ var NAVTREEINDEX31 =
 "streaming__global__atlas__registry_8cpp.html":[2,0,0,0,2,112],
 "streaming__global__atlas__registry_8h.html":[2,0,0,0,2,113],
 "streaming__global__atlas__registry_8h_source.html":[2,0,0,0,2,113],
-"streaming__gsq__chunk__payload__source_8cpp.html":[2,0,0,0,2,114],
-"streaming__gsq__chunk__payload__source_8h.html":[2,0,0,0,2,115],
-"streaming__gsq__chunk__payload__source_8h_source.html":[2,0,0,0,2,115],
-"streaming__latency__histogram_8h.html":[2,0,0,0,2,116],
-"streaming__latency__histogram_8h_source.html":[2,0,0,0,2,116],
-"streaming__layout__hint_8cpp.html":[2,0,0,0,2,117]
+"streaming__gsq__chunk__payload__source_8cpp.html":[2,0,0,0,2,114]
 };

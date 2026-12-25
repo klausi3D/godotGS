@@ -9,6 +9,7 @@ var gpu__sorter_8h =
     [ "IGPUSorter", "classIGPUSorter.html", "classIGPUSorter" ],
     [ "BitonicSort", "classBitonicSort.html", "classBitonicSort" ],
     [ "RadixSort", "classRadixSort.html", "classRadixSort" ],
+    [ "RadixSort::KernelHold", "classRadixSort_1_1KernelHold.html", "classRadixSort_1_1KernelHold" ],
     [ "OneSweepSort", "classOneSweepSort.html", "classOneSweepSort" ],
     [ "GPUSorterFactory", "classGPUSorterFactory.html", "classGPUSorterFactory" ],
     [ "GPUSorterFactory::PolicyProbe", "structGPUSorterFactory_1_1PolicyProbe.html", "structGPUSorterFactory_1_1PolicyProbe" ],

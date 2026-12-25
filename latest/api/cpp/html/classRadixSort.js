@@ -1,5 +1,6 @@
 var classRadixSort =
 [
+    [ "KernelHold", "classRadixSort_1_1KernelHold.html", "classRadixSort_1_1KernelHold" ],
     [ "RadixSort", "classRadixSort.html#a92fec8f9bb15493736ca119f92fbaea9", null ],
     [ "~RadixSort", "classRadixSort.html#a39bb0a2b79c12c80271de030705be3f9", null ],
     [ "_cleanup_partial_init", "classRadixSort.html#ad10041aa0626444f830a88e83090629c", null ],

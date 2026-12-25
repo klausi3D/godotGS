@@ -1,5 +1,6 @@
 var NAVTREEINDEX74 =
 {
+"structgs__shadow__caster_1_1PassPlan.html#a4bd86fd50b948991c32984976e2caae8":[1,0,34,2,7],
 "structgs__shadow__caster_1_1PassPlan.html#a4e7ccec89cfb7c19e368953ea0b74274":[0,0,49,2,2],
 "structgs__shadow__caster_1_1PassPlan.html#a4e7ccec89cfb7c19e368953ea0b74274":[1,0,34,2,2],
 "structgs__shadow__caster_1_1PassPlan.html#a52f70728081fb3ddfb3ab3dbe5898012":[0,0,49,2,1],
@@ -248,6 +249,5 @@ var NAVTREEINDEX74 =
 "structgs__shadow__refresh_1_1Geometry.html#ae80418fed038e96212334d2bfe8f443b":[1,0,37,0,3],
 "structgs__shadow__refresh_1_1LightState.html":[0,0,52,6],
 "structgs__shadow__refresh_1_1LightState.html":[1,0,37,6],
-"structgs__shadow__refresh_1_1LightState.html#a64b5ed9a5b8955a43dfb7fcb0cd27a00":[0,0,52,6,1],
-"structgs__shadow__refresh_1_1LightState.html#a64b5ed9a5b8955a43dfb7fcb0cd27a00":[1,0,37,6,1]
+"structgs__shadow__refresh_1_1LightState.html#a64b5ed9a5b8955a43dfb7fcb0cd27a00":[0,0,52,6,1]
 };

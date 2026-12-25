@@ -1,5 +1,6 @@
 var NAVTREEINDEX79 =
 {
+"structspz_1_1SpzExtensionBase.html#a532d04467aba43fd638906d93044f54c":[1,0,51,8,0],
 "structspz_1_1SpzExtensionBase.html#a66fbbd60ff8243d3495f0530f9ac12c7":[0,0,71,8,1],
 "structspz_1_1SpzExtensionBase.html#a66fbbd60ff8243d3495f0530f9ac12c7":[1,0,51,8,1],
 "structspz_1_1SpzExtensionBase.html#a8356a2dbe43644e72043daeb3939f519":[0,0,71,8,6],
