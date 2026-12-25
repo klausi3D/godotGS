@@ -76,19 +76,35 @@ Dictionary build_limits(uint64_t p_splats, uint64_t p_splat_bytes);
 // reserves (order_pass_rest_bound). Measured with 70,000 splats: a tenth more.
 uint64_t exact_package_bytes(uint64_t p_splats, uint64_t p_splat_bytes);
 
+// Of GaussianSplatHlodAutoTree::build(). The default is an exact package.
+struct PackageOptions {
+	bool gsq = false;
+	Dictionary codec_params; // with gsq: what differs from the default ones
+	bool ignore_island_marks = false; // marked splats stay in the world, without the marks
+};
+
+struct PackageReport {
+	String tree_sha;
+	uint32_t ignored_island_splats = 0;
+};
+
 // Builds p_package from the plain v3 file p_source; the scratch files go into the directory of p_package. Waits for another such
 // build in this process. Peak memory: the builder's reservation, at most MAX_RAM_BYTES, whatever the size of the world.
-Error build_package(const String &p_source, const String &p_package, bool p_gsq, const String &p_fingerprint, const Dictionary &p_limits,
-		String &r_tree_sha, String &r_reason);
+Error build_package(const String &p_source, const String &p_package, const PackageOptions &p_options, const String &p_fingerprint,
+		const Dictionary &p_limits, PackageReport &r_report, String &r_reason);
 
 // Island ids in a world's PLY side data make the builder cut those splats out into separate world files.
 bool has_island_marks(const Dictionary &p_metadata);
-// Takes these ids out, so the builder keeps the splats in the world. Returns how many splats were marked.
+// Whether there is a column of ids, even if all of them are 0, which marks nothing.
+bool has_island_ids(const Dictionary &p_metadata);
+// Takes the column out, so the builder keeps the splats in the world. Returns how many splats were marked.
 uint32_t remove_island_marks(Dictionary &r_metadata);
 
 #ifdef TESTS_ENABLED
 // The free disk space that write_plain() sees. A negative value asks the drive.
 void set_free_disk_bytes_for_test(int64_t p_bytes);
+// While this is not null, build_package() fails as on a full disk, and counts how often. The package writer has no seam for that.
+void set_disk_full_for_test(int *r_builds);
 // Called after the first pass over the world. Null: none.
 void set_scan_done_hook_for_test(void (*p_hook)());
 // Replaces MAX_DROPPED_IN_A_ROW, for a world that is too small to reach it. A negative value restores it.
