@@ -76,11 +76,6 @@ def streaming_unsupported_keys():
                              "hlod_streaming_unsupported_reason()")
 
 
-def auto_route_refusal_keys():
-    return returned_literals(source_body(WORLD_3D, "GaussianSplatWorld3D::_hlod_auto_route_refusal("),
-                             "_hlod_auto_route_refusal()")
-
-
 def shadow_route_refusal_keys():
     return returned_literals(source_body(RENDERER, "GaussianSplatRenderer::_hlod_shadow_route_refusal("),
                              "_hlod_shadow_route_refusal()")
@@ -141,7 +136,7 @@ def provision_refusal_keys(code=None):
     return keys
 
 
-def plan_world_keys(domain_keys):
+def plan_world_keys():
     code = source_body(AUTO_ROUTE, "inline WorldPlan plan_world(")
     keys = set()
     assignments = re.findall(r"\bplan\.reason\s*=\s*([^;]*);", code)
@@ -152,11 +147,6 @@ def plan_world_keys(domain_keys):
         literal = re.fullmatch(LITERAL, expr)
         if literal:
             keys.add(literal.group(1))
-        elif expr == "String(AUTO_ROUTE_UNAVAILABLE_PREFIX) + p_in.domain_refusal":
-            prefix = re.search(r'AUTO_ROUTE_UNAVAILABLE_PREFIX\s*=\s*"([^"]+)"', AUTO_ROUTE.read_text(encoding="utf-8"))
-            if not prefix:
-                raise AssertionError("AUTO_ROUTE_UNAVAILABLE_PREFIX is not a string literal")
-            keys.update(prefix.group(1) + domain for domain in domain_keys)
         else:
             raise AssertionError(f"plan_world(): `plan.reason = {expr};` is not a form this test can derive")
     returns = {r.strip() for r in re.findall(r"\breturn\b([^;]*);", code)}
@@ -166,11 +156,9 @@ def plan_world_keys(domain_keys):
 
 
 def derived_rows():
-    domains = auto_route_refusal_keys()
     rows = set()
     rows.update(("hlod_streaming_unsupported_reason", key) for key in streaming_unsupported_keys())
-    rows.update(("hlod_auto_route_refusal", key) for key in domains)
-    rows.update(("plan_world", key) for key in plan_world_keys(domains))
+    rows.update(("plan_world", key) for key in plan_world_keys())
     rows.update(("hlod_shadow_route_refusal", key) for key in shadow_route_refusal_keys())
     rows.update(("hlod_lod_off_refusal", key) for key in lod_off_refusal_keys())
     rows.update(("hlod_resident_auto_tree_refusal", key) for key in resident_auto_tree_keys())
@@ -207,10 +195,7 @@ def load_table():
 class HlodRefusalTable(unittest.TestCase):
     def test_derived_keys_equal_the_owner_table(self):
         derived = derived_rows()
-        # Lower bound: the parsers must still see each source. Every source but one emits at least one key today;
-        # _hlod_auto_route_refusal() emits none since PR-11b (painterly, its last domain, is refused renderer-wide, OD-4a).
-        # Its parser still fails closed (a source with no return, or a non-literal return, raises), and
-        # test_painterly_is_refused_renderer_wide_not_by_the_route pins that it emits nothing.
+        # Lower bound: the parsers must still see each source. Every source emits at least one key.
         for source in ("hlod_streaming_unsupported_reason", "plan_world",
                        "hlod_shadow_route_refusal", "hlod_lod_off_refusal", "hlod_resident_auto_tree_refusal",
                        "hlod_emergency_brake_cause", "hlod_route_provision_refusal", "hlod_object_admission_refusal",
@@ -273,7 +258,6 @@ class HlodRefusalTable(unittest.TestCase):
     def test_painterly_is_refused_renderer_wide_not_by_the_route(self):
         # PR-11b (OD-4a): the screen-space painterly pass is gone. Painterly refuses nothing on the route: no setup source
         # emits a painterly key, no demotion or paged mapping names one, and the world node does not read the setting.
-        self.assertEqual(auto_route_refusal_keys(), set(), "_hlod_auto_route_refusal() emits a key again")
         for source, key in derived_rows():
             self.assertNotIn("painterly", key, f"{source} emits {key}")
         for path in (PUBLISHER, WORLD_3D, AUTO_ROUTE):
