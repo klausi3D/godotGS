@@ -4,7 +4,7 @@ extends "res://scripts/qa_test_base.gd"
 @export var capture_delay_frames: int = 8
 @export var capture_interval_frames: int = 4
 @export var capture_samples: int = 5
-@export var ssim_stability_threshold: float = 0.98
+@export var ssim_stability_threshold: float = SSIM_MIN_SIMILARITY
 
 const EXPECTED_TIE_BREAK_WINNER := "red"
 const OPAQUE_LOGIT := 8.0

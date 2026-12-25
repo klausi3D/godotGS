@@ -32,7 +32,33 @@ const SSIM_WINDOW_SIZE := 11
 const SSIM_SIGMA := 1.5
 const SSIM_K1 := 0.01
 const SSIM_K2 := 0.03
+## Longest side of the copy measure_capture_content() samples. The similarity
+## score does not use it: it works on SSIM_HALVINGS, see calculate_ssim().
 const SSIM_MAX_DIM := 256
+## Times a capture is halved (2x2 box average) before it is scored. Two halvings
+## average every pixel into a 4x4 block: one-step rounding noise mostly cancels,
+## and a wrong colour, a wrong order or a 2 pixel shift stays visible. At full
+## resolution the 11x11 window sees mostly flat colour in a splat, and the noise
+## this project accepts scores worse than a 5 percent brightness loss.
+const SSIM_HALVINGS := 2
+## Distance between two window centres on the halved image. The 11x11 windows
+## overlap, so every content pixel is still scored.
+const SSIM_WINDOW_STEP := 2
+## Difference to the backdrop, in any channel, that makes a pixel content. Ten
+## 8-bit steps: in the fainter rim of a splat one step of rounding weighs as much
+## as a real defect does elsewhere.
+const SSIM_CONTENT_THRESHOLD := 0.04
+## Lowest similarity a scene may accept. Derived from injected defects (#1864),
+## not from a passing run: on captures of the QA fixture the noise the project
+## accepts scores 0.9987 or more, and the smallest defect that must fail (a shift
+## by 2 pixels) scores 0.9957 or less. This is the middle on a logarithmic scale.
+## The numbers and the command that measures them are in
+## docs/testing/setup-guide.md, "How the QA scenes score similarity".
+const SSIM_MIN_SIMILARITY := 0.9975
+## Which scorer produced the ssim_* metrics. run_baseline_qa.py compares two
+## scores only when both sides name the same scorer. Change this text whenever a
+## change to calculate_ssim() moves its numbers.
+const SIMILARITY_SCORER := "rgb-min-content-box4-v2"
 var _ssim_kernel: PackedFloat32Array
 
 func _ready():
@@ -308,85 +334,120 @@ func describe_capture_failure(img_a: Image, img_b: Image, label_a: String = "A",
 		return "%s capture failed (produced no image)" % label_b
 	if img_a.get_size() != img_b.get_size():
 		return "capture size mismatch (%s=%v vs %s=%v)" % [label_a, img_a.get_size(), label_b, img_b.get_size()]
-	return "captures were too small for the %dx%d SSIM window" % [SSIM_WINDOW_SIZE, SSIM_WINDOW_SIZE]
+	return "captures were too small for the %dx%d SSIM window, or hold no content" % [SSIM_WINDOW_SIZE, SSIM_WINDOW_SIZE]
 
-## Helper: Calculate SSIM between two images (real SSIM with gaussian window)
+## Helper: Calculate the similarity of two captures (SSIM with gaussian window).
+##
+## The score is the LOWEST of the red, green and blue SSIM, averaged only over
+## the content: the pixels where either image differs from the backdrop. The
+## earlier scorer compared brightness only, on a 256 pixel copy, averaged over the
+## whole frame. The empty background then made up most of the score: swapped
+## colours, a reversed depth order and 30 percent less light all passed (#1864).
+##
+## The backdrop is the corner pixel of `img_a`, used for both images. A wrong
+## guess cannot hide a difference: a pixel is left out only when BOTH images are
+## within SSIM_CONTENT_THRESHOLD of that one colour in every channel.
 ##
 ## Returns NAN — never a number — when the inputs are not comparable at all
-## (a capture returned null, the two images disagree on size, or they are
-## smaller than the SSIM window). This used to return 0.0, which made "the
-## capture failed" indistinguishable from "the two renders share nothing".
+## (a capture returned null, the two images disagree on size, they are smaller
+## than the SSIM window, or neither holds content). This used to return 0.0, which
+## made "the capture failed" indistinguishable from "the two renders share nothing".
 ## That conflation is dangerous in both directions: it reports a rendering
 ## regression when the real fault is a missing RenderingDevice, and — worse —
 ## a 0.0 recorded into a committed baseline can never fail the
 ## `current >= baseline - 0.02` comparison again, silently disarming the gate
 ## forever. Callers must test with is_nan() and report a capture failure
-## rather than a score; see ssim_or_capture_failure().
+## rather than a score; see describe_capture_failure().
 func calculate_ssim(img_a: Image, img_b: Image) -> float:
 	if img_a == null or img_b == null:
 		return NAN
-	var a = _prepare_ssim_image(img_a)
-	var b = _prepare_ssim_image(img_b)
-	if a == null or b == null:
+	if img_a.get_size() != img_b.get_size():
 		return NAN
-	if a.get_size() != b.get_size():
-		return NAN
-
-	var width = a.get_width()
-	var height = a.get_height()
+	var a := _halve_for_ssim(img_a)
+	var b := _halve_for_ssim(img_b)
+	var width := a.get_width()
+	var height := a.get_height()
 	if width < SSIM_WINDOW_SIZE or height < SSIM_WINDOW_SIZE:
 		return NAN
+	var rgb_a := a.get_data().to_float32_array()
+	var rgb_b := b.get_data().to_float32_array()
 
-	var luma_a = _compute_luma_buffer(a)
-	var luma_b = _compute_luma_buffer(b)
-	var kernel = _get_ssim_kernel()
-	var radius = int(SSIM_WINDOW_SIZE / 2)
+	var kernel := _get_ssim_kernel()
+	var radius := int(SSIM_WINDOW_SIZE / 2)
+	var c1 := pow(SSIM_K1, 2)
+	var c2 := pow(SSIM_K2, 2)
+	var ssim_sum := [0.0, 0.0, 0.0]
+	var count := 0
 
-	var c1 = pow(SSIM_K1, 2)
-	var c2 = pow(SSIM_K2, 2)
-
-	var ssim_sum: float = 0.0
-	var count: int = 0
-
-	for y in range(radius, height - radius):
-		for x in range(radius, width - radius):
-			var mean_a = 0.0
-			var mean_b = 0.0
-			var k_idx = 0
-			for wy in range(-radius, radius + 1):
-				var row = (y + wy) * width
-				for wx in range(-radius, radius + 1):
-					var w = kernel[k_idx]
-					k_idx += 1
-					var idx = row + x + wx
-					mean_a += w * luma_a[idx]
-					mean_b += w * luma_b[idx]
-
-			var var_a = 0.0
-			var var_b = 0.0
-			var cov = 0.0
-			k_idx = 0
-			for wy in range(-radius, radius + 1):
-				var row = (y + wy) * width
-				for wx in range(-radius, radius + 1):
-					var w = kernel[k_idx]
-					k_idx += 1
-					var idx = row + x + wx
-					var da = luma_a[idx] - mean_a
-					var db = luma_b[idx] - mean_b
-					var_a += w * da * da
-					var_b += w * db * db
-					cov += w * da * db
-
-			var numerator = (2.0 * mean_a * mean_b + c1) * (2.0 * cov + c2)
-			var denominator = (mean_a * mean_a + mean_b * mean_b + c1) * (var_a + var_b + c2)
-			if denominator > 0.0:
-				ssim_sum += numerator / denominator
-				count += 1
+	for cell_y in range(0, height, SSIM_WINDOW_STEP):
+		for cell_x in range(0, width, SSIM_WINDOW_STEP):
+			if not _cell_has_content(rgb_a, rgb_b, cell_x, cell_y, width, height):
+				continue
+			count += 1
+			# At the border the window moves inwards, so content there counts too.
+			var left := clampi(cell_x - radius, 0, width - SSIM_WINDOW_SIZE)
+			var top := clampi(cell_y - radius, 0, height - SSIM_WINDOW_SIZE)
+			for channel in 3:
+				var mean_a := 0.0
+				var mean_b := 0.0
+				var square_a := 0.0
+				var square_b := 0.0
+				var product := 0.0
+				var k_idx := 0
+				for wy in SSIM_WINDOW_SIZE:
+					var idx := ((top + wy) * width + left) * 3 + channel
+					for wx in SSIM_WINDOW_SIZE:
+						var w := kernel[k_idx]
+						var va := rgb_a[idx]
+						var vb := rgb_b[idx]
+						var wa := w * va
+						var wb := w * vb
+						mean_a += wa
+						mean_b += wb
+						square_a += wa * va
+						square_b += wb * vb
+						product += wa * vb
+						k_idx += 1
+						idx += 3
+				var mean_product := mean_a * mean_b
+				var mean_squares := mean_a * mean_a + mean_b * mean_b
+				ssim_sum[channel] += (
+					(2.0 * mean_product + c1) * (2.0 * (product - mean_product) + c2)
+					/ ((mean_squares + c1) * (square_a + square_b - mean_squares + c2))
+				)
 
 	if count == 0:
-		return 0.0
-	return ssim_sum / float(count)
+		return NAN
+	# Recorded here, so that no scene can report a score without its scorer.
+	result_metrics["similarity_scorer"] = SIMILARITY_SCORER
+	return minf(ssim_sum[0], minf(ssim_sum[1], ssim_sum[2])) / float(count)
+
+## True when any pixel of the window step at (x0, y0) is content in either image.
+func _cell_has_content(
+	rgb_a: PackedFloat32Array, rgb_b: PackedFloat32Array, x0: int, y0: int, width: int, height: int
+) -> bool:
+	for y in range(y0, mini(y0 + SSIM_WINDOW_STEP, height)):
+		for x in range(x0, mini(x0 + SSIM_WINDOW_STEP, width)):
+			var idx := (y * width + x) * 3
+			for channel in 3:
+				var backdrop := rgb_a[channel]
+				if (
+					absf(rgb_a[idx + channel] - backdrop) > SSIM_CONTENT_THRESHOLD
+					or absf(rgb_b[idx + channel] - backdrop) > SSIM_CONTENT_THRESHOLD
+				):
+					return true
+	return false
+
+## Float RGB copy, halved SSIM_HALVINGS times. Float, so that averaging does not
+## round and a small difference is not lost.
+func _halve_for_ssim(img: Image) -> Image:
+	var halved: Image = img.duplicate()
+	halved.clear_mipmaps()
+	halved.convert(Image.FORMAT_RGBF)
+	for i in SSIM_HALVINGS:
+		if mini(halved.get_width(), halved.get_height()) > 1:
+			halved.shrink_x2()
+	return halved
 
 func _prepare_ssim_image(img: Image) -> Image:
 	var prepared = img.duplicate()
@@ -402,19 +463,6 @@ func _prepare_ssim_image(img: Image) -> Image:
 		prepared.resize(new_w, new_h, Image.INTERPOLATE_BILINEAR)
 	prepared.convert(Image.FORMAT_RGB8)
 	return prepared
-
-func _compute_luma_buffer(img: Image) -> PackedFloat32Array:
-	var width = img.get_width()
-	var height = img.get_height()
-	var out = PackedFloat32Array()
-	out.resize(width * height)
-	var idx = 0
-	for y in range(height):
-		for x in range(width):
-			var c = img.get_pixel(x, y)
-			out[idx] = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
-			idx += 1
-	return out
 
 func _get_ssim_kernel() -> PackedFloat32Array:
 	if _ssim_kernel.size() == SSIM_WINDOW_SIZE * SSIM_WINDOW_SIZE:

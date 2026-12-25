@@ -69,27 +69,36 @@ when `test_splats.ply` was a 918-byte, 10-vertex file (its embedded metadata
 still pinned `cache_source_size: 918`). Nothing detected the mismatch, because
 the comparison it fed was structurally incapable of failing.
 
-Rebake it from the fixture the QA scenes actually load:
+Rebake it from the imported asset, which is what the QA scenes actually load:
 
 ```sh
 python tests/runtime/prepare_synthetic_assets.py
 bin/godot.windows.editor.dev.x86_64.console.exe --headless \
+    --path tests/examples/godot/test_project --import
+bin/godot.windows.editor.dev.x86_64.console.exe --headless \
     --path tests/examples/godot/test_project \
     --script res://scripts/bake_gsplatworld.gd -- \
-    --inputs=res://tests/fixtures/qa_splats_1024.ply \
+    --inputs=res://.godot/imported/qa_splats_1024.ply-0af7180df4f6d43bf61e1e10bbb09658.res \
     --output=res://tests/fixtures/test_splats.gsplatworld
 cp tests/examples/godot/test_project/tests/fixtures/test_splats.gsplatworld \
    tests/fixtures/test_splats.gsplatworld
 ```
 
-The bake prints `splats=1024, chunks=1`; both copies must be byte-identical.
+The bake prints `splats=1024, chunks=1`; both copies must be byte-identical. Two bakes
+give the same bytes.
+
+Do not bake from the `.ply` path. The file has no normals: the importer stores a zero normal
+and the renderer derives one from the splat's shape, but a direct load of the file still stores the
+normal (0, 0, 1) for every splat. In the light of the QA scenes such a world is about 1.7
+times as bright as the node scene. The bake before #1864 had that normal and untagged
+colours, and was about 1.5 times as bright; the first similarity score did not see it.
 The output is uncompressed, which is what makes it a *streamable* world — the
 QA world scenes measure `data_source = StreamingGPU` against the instance
 scenes' `data_source = ResidentInstanceAtlas`, and a compressed export would
 collapse that distinction into a resident-only load
 (`docs/workflows/GSPLATWORLD_BAKE.md`).
 
-**You do not have to remember to do this.** Two checks hold the pairing:
+**You do not have to remember to do this.** These checks hold the pairing:
 
 * At run time, the QA route scenes record their source splat count in the
   reference manifest and refuse to score when the two routes disagree
@@ -98,4 +107,5 @@ collapse that distinction into a resident-only load
 * Statically, in the guard lane, `QaCorpusIsPinnedTest`
   (`tests/ci/test_baseline_qa_require_flag.py`) fails when a QA scene loads a
   floor-governed or C++-produced PLY, or when a route pair's PLY spec count,
-  world header count and committed baseline count disagree.
+  world header count and committed baseline count disagree, or when the world's normals or
+  colour tag differ from what the importer stores.

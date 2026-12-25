@@ -34,7 +34,7 @@ renderer proof, which needs a GPU and a display. `headless-ci` is the profile ba
 | Baseline category | Executed target | Reference |
 | --- | --- | --- |
 | `ply` | `tests/ci/test_ply_loader_ci.gd` (headless) | `BaselineQARunner._build_test_table()` |
-| `pipeline` | `tests/ci/test_ply_pipeline_ci.gd` (headless) | `BaselineQARunner._build_test_table()` |
+| `pipeline` | `tests/ci/test_ply_pipeline_ci.gd`, and `res://tests/test_qa_scorer.gd` inside `tests/examples/godot/test_project`, which proves that the QA similarity score sees damaged pictures (both headless) | `BaselineQARunner._build_test_table()` |
 | `sorting` | `tests/ci/test_gpu_sorting_ci.gd`, launched on the real display (`--display-driver windows --rendering-driver vulkan --render-thread safe`) because the entry sets `requires_gpu` | `BaselineQARunner._build_test_table()`, `gpu_display_args()` |
 | `runtime` | `python3 tests/runtime/run_runtime_validation.py --profile headless-ci --godot-binary <binary>` | `BaselineQARunner._build_test_table()` |
 | `module` | `python3 tests/ci/run_module_tests.py --godot-binary <binary>` | `BaselineQARunner._build_test_table()` |
@@ -44,6 +44,64 @@ renderer proof, which needs a GPU and a display. `headless-ci` is the profile ba
 The table also holds an `Importer Zero-Init Tests` entry (`tests/ci/test_importer_zero_init_ci.gd`,
 category `import`). `import` is not a `--category` choice, so that entry runs only when no category
 is selected (the full suite, or `--category all`).
+
+### How the QA scenes score similarity
+
+`calculate_ssim()` in `tests/examples/godot/test_project/scripts/qa_test_base.gd` compares two captures.
+It averages each 4x4 pixel block, computes SSIM for red, green and blue, and reports the lowest of the
+three. Only the content counts: a pixel is left out when both pictures are within 0.04 of the corner
+colour there. A scene passes at `SSIM_MIN_SIMILARITY` = 0.9975 or more. No scene may set a lower value.
+
+The value comes from damaged pictures, not from a passing run. The pictures are captures of
+`qa_splats_1024.ply` at 1920x1080 from two sides, rendered with software Vulkan (llvmpipe). They were not
+repeated on a real GPU. Two values are the two sides.
+
+| Difference between the two pictures | Score | Must |
+| --- | --- | --- |
+| Next frames, or the same file loaded again | 1.0000 | pass |
+| Noise of one 8-bit step in every channel | 0.9996 | pass |
+| Every channel one step brighter | 0.9991, 0.9992 | pass |
+| Noise of 45 dB PSNR (the tolerance of the golden images) | 0.9987 | pass |
+| Shifted by 2 pixels | 0.9947 to 0.9957 | fail |
+| Every 10th splat missing | 0.9651, 0.9690 | fail |
+| Every 4th splat missing | 0.9308, 0.9375 | fail |
+| 25 percent darker | 0.9460, 0.9452 | fail |
+| 30 percent darker | 0.9183, 0.9173 | fail |
+| Colour removed | 0.8489, 0.8341 | fail |
+| Red and blue swapped | 0.8189, 0.8015 | fail |
+| Depth order reversed | 0.7965, 0.8079 | fail |
+
+0.9975 is the middle between the worst noise and the smallest damage, on a logarithmic scale. The score
+does not see less than about 5 percent of brightness or a shift of 1 pixel. It also does not see an error
+that both captures share, because it compares two renders of the same run.
+
+For the two rows of missing splats and the reversed order, the splats were changed and rendered again. For the
+reversed order, each splat was moved along its view ray and scaled with the distance, so it covers the same
+pixels in the opposite order. The other rows change the captured picture. This command repeats them for any
+capture, and draws its own cloud for the splat rows:
+
+```bash
+godot --headless --path tests/examples/godot/test_project --script res://tests/test_qa_scorer.gd -- --capture=<file.png>
+```
+
+The route scenes leave their captures in `user://qa_route_captures`.
+
+**When the scorer changes,** change `SIMILARITY_SCORER` in the same script. The scenes write that name next to
+their scores, and the baseline comparison fails with `SIMILARITY NOT COMPARED` until the baseline holds
+scores of the same scorer. That is the state of the committed baseline now: its scores of 1.0 come from the
+first scorer, which did not see colour ([#1864](https://github.com/klausi3D/godotGS/issues/1864)). To
+recapture:
+
+1. Dispatch `baseline_qa.yml` on the branch: `gh workflow run baseline_qa.yml --ref <branch>`. It measures the
+   scenes on the GPU runner. No workflow writes this baseline, and `baseline_mode=update` refreshes only the
+   golden images of the GPU harness.
+2. Check in the artifact `baseline-qa-gpu-results` that the three scenes pass and look at what else differs.
+   Look at `capture_luma_range_*` of the node scenes in particular, because no check compares it. The committed
+   baseline holds 0.567 for `qa_visual_diff_instance`, as bright as the old world file. The same scene gives 0.408
+   on llvmpipe now, before and after the change of the scorer. When and why the node scenes became darker is not
+   known. If the GPU runner shows it too, find the cause before you accept the new scores.
+3. Copy the `ssim_*` metrics and `similarity_scorer` of these scenes from its `tests/ci/qa_results.json` into
+   `tests/ci/baselines/qa_results.json`, name the run under `provenance`, and commit it for review.
 
 ## API
 

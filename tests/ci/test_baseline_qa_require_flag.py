@@ -1892,6 +1892,143 @@ class DisappearingAndUnruledMetricTest(PathIdentityComparisonTest):
         )
 
 
+QA_TEST_BASE_SCRIPT = "res://scripts/qa_test_base.gd"
+QA_SCORER_TEST_SCRIPT = "res://tests/test_qa_scorer.gd"
+SSIM_THRESHOLD_LITERAL_RE = re.compile(r"^(?:@export\s+var\s+)?(\w*ssim\w*threshold)\b[^=]*=\s*([\d.]+)", re.MULTILINE)
+
+
+def _qa_test_base_const(name):
+    """The literal value of a constant in qa_test_base.gd, as text."""
+    text = (QA_PROJECT_ROOT / QA_TEST_BASE_SCRIPT[len("res://"):]).read_text(encoding="utf-8")
+    match = re.search(rf"^const {name} := (.+)$", text, re.MULTILINE)
+    if match is None:
+        raise AssertionError(f"qa_test_base.gd no longer defines {name}")
+    return match.group(1).strip().strip('"')
+
+
+class SimilarityScorerTest(unittest.TestCase):
+    """A score counts only against a baseline of the same scorer (#1864).
+
+    The first scorer did not see colour, depth order or 30 percent less light, and
+    the committed baseline holds its scores of 1.0. A new scorer that also reports
+    1.0 would satisfy `current >= baseline - 0.02` without anything having been
+    compared. So a changed scorer fails the lane until the scores are recaptured,
+    and the failure says that this is a missing capture, not a regression.
+    """
+
+    _compare = PathIdentityComparisonTest._compare
+
+    def test_a_perfect_score_does_not_pass_against_another_scorers_baseline(self):
+        ok, comparison = self._compare(
+            {"route_uid": "A", "ssim_min": 1.0, "ssim_threshold": 0.95},
+            {"route_uid": "A", "ssim_min": 1.0, "ssim_threshold": 0.9975, "similarity_scorer": "new"},
+        )
+        self.assertFalse(ok, "scores of two different scorers were accepted as a comparison")
+        self.assertEqual(comparison["status"], "failed")
+        self.assertEqual(comparison["regressions"], [], "a missing capture must not read as a regression")
+        self.assertEqual(comparison["metrics_checked"], 1, "the uncompared scores were counted as checked")
+        [mismatch] = comparison["scorer_mismatches"]
+        self.assertIsNone(mismatch["baseline_scorer"])
+        self.assertEqual(
+            mismatch["current_metrics"],
+            {"similarity_scorer": "new", "ssim_min": 1.0, "ssim_threshold": 0.9975},
+        )
+        [note] = comparison["notes"]
+        for needed in (mismatch["scene"], "NOT COMPARED", "gh workflow run baseline_qa.yml", "baseline-qa-gpu-results"):
+            self.assertIn(needed, note)
+        markdown = run_baseline_qa.BaselineQARunner("unused")._build_baseline_summary_markdown(comparison)
+        self.assertIn("[FAIL]", markdown)
+        self.assertIn("Similarity Not Compared", markdown)
+
+    def test_everything_else_is_still_compared(self):
+        ok, comparison = self._compare(
+            {"route_uid": "A", "ssim_min": 1.0, "ssim_avg": 1.0},
+            {"route_uid": "B", "ssim_min": 1.0, "similarity_scorer": "new"},
+        )
+        self.assertFalse(ok)
+        self.assertEqual([entry["metric"] for entry in comparison["regressions"]], ["route_uid", "ssim_avg"])
+
+    def test_the_same_scorer_is_compared(self):
+        baseline = {"ssim_min": 1.0, "similarity_scorer": "new"}
+        ok, comparison = self._compare(baseline, dict(baseline))
+        self.assertTrue(ok, comparison)
+        self.assertEqual(comparison["metrics_checked"], 2)
+        ok, comparison = self._compare(baseline, {**baseline, "ssim_min": 0.9})
+        self.assertFalse(ok)
+        self.assertEqual(len(comparison["regressions"]), 1)
+
+    def test_a_scene_that_stops_naming_its_scorer_fails(self):
+        ok, comparison = self._compare({"ssim_min": 1.0, "similarity_scorer": "new"}, {"ssim_min": 1.0})
+        self.assertFalse(ok)
+        self.assertEqual(len(comparison["scorer_mismatches"]), 1)
+
+    def test_the_committed_baseline_is_green_only_for_scores_of_todays_scorer(self):
+        """A run that repeats every committed value still has to name a recaptured scorer.
+
+        Holds before and after the recapture: the scenes that must fail are derived
+        from what the committed entries name.
+        """
+        scorer = _qa_test_base_const("SIMILARITY_SCORER")
+        baseline = json.loads(QA_BASELINE.read_text(encoding="utf-8"))
+        current = json.loads(json.dumps(baseline))
+        scored = []
+        for entry in current["results"]:
+            if any("ssim" in name for name in entry["metrics"]):
+                scored.append(entry)
+                entry["metrics"]["similarity_scorer"] = scorer
+        self.assertEqual(len(scored), 3, "the scenes that score similarity changed; check this test")
+        stale = sorted(
+            entry["scene"]
+            for entry in baseline["results"]
+            if any("ssim" in name for name in entry["metrics"])
+            and entry["metrics"].get("similarity_scorer") != scorer
+        )
+        with tempfile.TemporaryDirectory() as raw_td:
+            results = Path(raw_td) / "qa_results.json"
+            results.write_text(json.dumps(current), encoding="utf-8")
+            runner = run_baseline_qa.BaselineQARunner(godot_binary="unused")
+            ok = runner.compare_qa_baseline(
+                qa_results_path=results, baseline_path=QA_BASELINE, require_baseline=True
+            )
+        comparison = runner.test_results["summary"]["qa_baseline"]
+        self.assertEqual([entry["scene"] for entry in comparison["scorer_mismatches"]], stale)
+        self.assertEqual(ok, not stale, comparison["regressions"])
+
+    def test_no_qa_scene_accepts_less_than_the_derived_similarity(self):
+        floor = float(_qa_test_base_const("SSIM_MIN_SIMILARITY"))
+        self.assertGreaterEqual(floor, 0.98, "the requirement of the first scorer was lowered")
+        qa_texts = _qa_reference_closure(QA_PROJECT_ROOT, _qa_closure_roots(QA_PROJECT_ROOT))
+        uses = [source for source, text in qa_texts.items() if "= SSIM_MIN_SIMILARITY" in text]
+        self.assertEqual(
+            sorted(uses),
+            ["res://scenes/qa/qa_sort_tie_breaker.gd", ROUTE_CAPTURE_SCRIPT],
+            "a scene that scores similarity must take its threshold from qa_test_base.gd",
+        )
+        lowered = [
+            f"{source}: {name} = {value}"
+            for source, text in sorted(qa_texts.items())
+            for name, value in SSIM_THRESHOLD_LITERAL_RE.findall(text)
+            if float(value) < floor
+        ]
+        self.assertEqual(lowered, [], f"a QA scene accepts a similarity below {floor}")
+        self.assertTrue(SSIM_THRESHOLD_LITERAL_RE.findall("ssim_threshold = 0.95\n"), "the scan sees nothing")
+
+    def test_the_scorer_test_runs_in_a_hosted_lane(self):
+        """A correct test that no lane starts is the usual way a guard dies."""
+        table = run_baseline_qa.BaselineQARunner(godot_binary="godot")._build_test_table()
+        [entry] = [test for test in table if test.get("script") == QA_SCORER_TEST_SCRIPT]
+        self.assertFalse(entry.get("requires_gpu", False))
+        self.assertIn("SCRIPT ERROR", entry["fail_markers"])
+        script = (ROOT / entry["project_path"] / QA_SCORER_TEST_SCRIPT[len("res://"):]).read_text(encoding="utf-8")
+        self.assertIn(entry["pass_marker"], script)
+        selected = [
+            selector
+            for _location, selector in _extract_baseline_qa_invocations()
+            if selector is not None and entry["category"] in selector and "ply" in selector
+        ]
+        self.assertTrue(selected, f"no hosted lane selects the category {entry['category']!r}")
+
+
 class MetricValueFormattingTest(unittest.TestCase):
     """The red path must be able to report red (#522).
 
@@ -1984,6 +2121,10 @@ WORLD_HEADER_BYTES = 104
 WORLD_GAUSSIAN_OFFSET_FIELD = 56
 WORLD_FLAG_COMPRESSED = 1 << 4
 GAUSSIAN_STRUCT_BYTES = 144
+# GS_PIN_GAUSSIAN_FIELD pins both offsets in core/gaussian_data.h. Bit 0 of render_meta is
+# the colour encoding, 1 = linear.
+GAUSSIAN_NORMAL_OFFSET = 100
+GAUSSIAN_RENDER_META_OFFSET = 132
 # A position the generator writes and the bake stores is the same float32; the
 # tolerance only absorbs a libm that rounds a sin/cos differently. A 1% change of
 # the spec's scale already moves positions by ~0.03.
@@ -2677,6 +2818,28 @@ class QaCorpusIsPinnedTest(unittest.TestCase):
         self.assertLessEqual(
             max(abs(a - b) for g, s in zip(generated, stored) for a, b in zip(g, s)), POSITION_TOLERANCE
         )
+
+    def test_the_bake_holds_what_the_importer_stores(self):
+        """The two routes can only agree when both fixtures carry the same shading data (#1864).
+
+        The importer tags the colours as linear and stores a zero normal for a PLY without
+        normals. A bake from the raw .ply file stores the normal (0, 0, 1) instead, and an old
+        bake has untagged colours. Each one is lit differently from the node scene: positions
+        and counts, all this class compared before, stay equal while the pictures do not.
+        """
+        copies = [
+            (QA_PROJECT_ROOT / world[len("res://"):]).read_bytes() for world in self.inputs[7]
+        ]
+        self.assertTrue(copies, "no world bake was read")
+        for data in copies:
+            _magic, _version, _flags, count = struct.unpack_from("<IIII", data, 0)
+            offset = struct.unpack_from("<Q", data, WORLD_GAUSSIAN_OFFSET_FIELD)[0]
+            for index in range(count):
+                splat = offset + index * GAUSSIAN_STRUCT_BYTES
+                normal = struct.unpack_from("<3f", data, splat + GAUSSIAN_NORMAL_OFFSET)
+                [render_meta] = struct.unpack_from("<I", data, splat + GAUSSIAN_RENDER_META_OFFSET)
+                self.assertEqual((normal, render_meta & 1), ((0.0, 0.0, 0.0), 1), f"splat {index}")
+            self.assertEqual(data, (ROOT / "tests" / "fixtures" / "test_splats.gsplatworld").read_bytes())
 
     def test_a_qa_spec_that_generates_other_splats_than_the_bake_fails(self):
         """#991 review: same count, different seed/pattern/scale, must not stay green."""

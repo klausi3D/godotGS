@@ -135,6 +135,24 @@ NON_DETERMINISTIC_BASELINE_METRIC_MARKERS = ("fps", "frame_time", "_ms")
 SERIALIZED_NUMERIC_TUPLE_RE = re.compile(r"^\(\s*-?\d+(\.\d+)?(\s*,\s*-?\d+(\.\d+)?)+\s*\)$")
 
 
+# The QA scenes write the name of their scorer next to every ssim_* metric
+# (SIMILARITY_SCORER in scripts/qa_test_base.gd). A score is a number on its
+# scorer's own scale, so two scores are comparable only when both sides name the
+# same one. The committed baseline predates the name: its scores of 1.0 came from
+# a scorer that did not see colour (#1864). Comparing them with today's scores
+# would pass without meaning anything, so it fails and says what is missing.
+SIMILARITY_SCORER_METRIC = "similarity_scorer"
+SCORER_MISMATCH_MESSAGE = (
+    "SIMILARITY NOT COMPARED: {count} QA scene(s) have baseline scores of another scorer than "
+    "this run: {scenes}. This is not a rendering regression, and it is not a pass. Missing: a "
+    "recapture of these scenes on the project's GPU runner. No workflow writes this baseline. "
+    "`gh workflow run baseline_qa.yml --ref <branch>` measures it; copy the `ssim_*` metrics and "
+    f"`{SIMILARITY_SCORER_METRIC}` of these scenes from `tests/ci/qa_results.json` in its artifact "
+    "`baseline-qa-gpu-results` into `tests/ci/baselines/qa_results.json` for review. "
+    "See docs/testing/setup-guide.md, \"How the QA scenes score similarity\"."
+)
+
+
 REQUIRE_QA_BASELINE_INERT_MESSAGE = (
     "--require-qa-baseline/"
     f"{REQUIRE_QA_BASELINE_ENV} was requested, but this invocation does not run "
@@ -942,6 +960,19 @@ class BaselineQARunner:
                 "category": "module",
             },
             {
+                # The QA scenes judge pictures by this score, so prove on every PR that it
+                # sees wrong ones. Headless: the script draws its own pictures.
+                "name": "QA Scorer Tests",
+                "type": "godot",
+                "script": "res://tests/test_qa_scorer.gd",
+                "project_path": "tests/examples/godot/test_project",
+                "category": "pipeline",
+                "classify_by_marker": True,
+                "pass_marker": "[QA-SCORER] RESULT: PASS",
+                "fail_markers": ["[RUNTIME_FAIL]", "SCRIPT ERROR"],
+                "timeout": 300,
+            },
+            {
                 "name": "QA Scene Suite",
                 "type": "command",
                 # --headless cannot create a RenderingDevice, so every
@@ -1044,6 +1075,7 @@ class BaselineQARunner:
             f"- Scenes checked: `{comparison.get('scenes_checked', 0)}`",
             f"- Metrics checked: `{comparison.get('metrics_checked', 0)}`",
             f"- Regressions: `{len(comparison.get('regressions', []))}`",
+            f"- Scenes with similarity not compared: `{len(comparison.get('scorer_mismatches', []))}`",
             "",
         ]
 
@@ -1052,6 +1084,16 @@ class BaselineQARunner:
             lines.append("## Missing Scenes")
             for scene in missing_scenes:
                 lines.append(f"- `{scene}`")
+            lines.append("")
+
+        scorer_mismatches = comparison.get("scorer_mismatches", [])
+        if scorer_mismatches:
+            lines.append("## Similarity Not Compared (baseline is from another scorer)")
+            for entry in scorer_mismatches:
+                lines.append(
+                    f"- `{entry['scene']}`: baseline `{entry['baseline_scorer']}`, this run "
+                    f"`{entry['current_scorer']}`, measured now `{json.dumps(entry['current_metrics'])}`"
+                )
             lines.append("")
 
         regressions = comparison.get("regressions", [])
@@ -1140,6 +1182,7 @@ class BaselineQARunner:
             "metrics_checked": 0,
             "missing_scenes": [],
             "new_scenes": [],
+            "scorer_mismatches": [],
             "regressions": [],
             "notes": [],
             "timestamp_unix": time.time(),
@@ -1317,7 +1360,31 @@ class BaselineQARunner:
             if not isinstance(baseline_metrics, dict) or not isinstance(current_metrics, dict):
                 continue
 
+            baseline_scorer = baseline_metrics.get(SIMILARITY_SCORER_METRIC)
+            current_scorer = current_metrics.get(SIMILARITY_SCORER_METRIC)
+            scorer_changed = baseline_scorer != current_scorer
+            if scorer_changed:
+                comparison["scorer_mismatches"].append(
+                    {
+                        "scene": scene_name,
+                        "baseline_scorer": baseline_scorer,
+                        "current_scorer": current_scorer,
+                        "current_metrics": {
+                            name: value
+                            for name, value in sorted(current_metrics.items())
+                            if "ssim" in name.lower() or name == SIMILARITY_SCORER_METRIC
+                        },
+                    }
+                )
+
             for metric_name in sorted(baseline_metrics.keys()):
+                # Only what the new scorer still reports is excused from the
+                # comparison. A metric that vanished stays a regression below.
+                if scorer_changed and (
+                    metric_name == SIMILARITY_SCORER_METRIC
+                    or ("ssim" in metric_name.lower() and metric_name in current_metrics)
+                ):
+                    continue
                 baseline_value = baseline_metrics.get(metric_name)
                 current_value = current_metrics.get(metric_name)
 
@@ -1468,13 +1535,23 @@ class BaselineQARunner:
             bool(comparison["regressions"])
             or bool(comparison["missing_scenes"])
             or bool(comparison["new_scenes"])
+            or bool(comparison["scorer_mismatches"])
         )
+        if comparison["scorer_mismatches"]:
+            comparison["notes"].append(
+                SCORER_MISMATCH_MESSAGE.format(
+                    count=len(comparison["scorer_mismatches"]),
+                    scenes=", ".join(entry["scene"] for entry in comparison["scorer_mismatches"]),
+                )
+            )
         comparison["status"] = "failed" if has_regressions else "passed"
         self.test_results["summary"]["qa_baseline"] = comparison
         self._write_baseline_artifacts(comparison, report_path, summary_path)
 
         if has_regressions:
-            print("\n[FAIL] QA baseline regression detected:")
+            print("\n[FAIL] QA baseline comparison failed:")
+            for note in comparison["notes"]:
+                print(f"   {note}")
             for scene_name in comparison["missing_scenes"]:
                 print(f"   Missing current results for {scene_name}")
             for scene_name in comparison["new_scenes"]:

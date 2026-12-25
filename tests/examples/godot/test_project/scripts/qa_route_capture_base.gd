@@ -50,7 +50,9 @@ const CAPTURE_DIR := "user://qa_route_captures"
 ## Human-readable name of the render route this scene exercises ("world",
 ## "instance"). Only used in messages and metrics.
 @export var route_label: String = "route"
-@export var ssim_threshold: float = 0.95
+## One value for all scenes, set in qa_test_base.gd from injected defects. A scene
+## must not lower it; test_baseline_qa_require_flag.py checks that.
+@export var ssim_threshold: float = SSIM_MIN_SIMILARITY
 @export var capture_delay_frames: int = 10
 @export var rotation_angles: Array = [0.0]
 ## The single content node this scene renders. Exactly one route per scene is
@@ -300,11 +302,11 @@ func _complete_capture_sequence() -> void:
 	result_metrics["ssim_avg"] = sum / float(_ssim_values.size())
 
 	if min_ssim >= ssim_threshold:
-		_finish_ok("SSIM min=%.4f avg=%.4f over %d angle(s) (threshold %.2f)" % [
+		_finish_ok("SSIM min=%.4f avg=%.4f over %d angle(s) (threshold %.4f)" % [
 			min_ssim, result_metrics["ssim_avg"], _ssim_values.size(), ssim_threshold
 		])
 	else:
-		_finish_fail("SSIM min=%.4f avg=%.4f over %d angle(s) below threshold %.2f" % [
+		_finish_fail("SSIM min=%.4f avg=%.4f over %d angle(s) below threshold %.4f" % [
 			min_ssim, result_metrics["ssim_avg"], _ssim_values.size(), ssim_threshold
 		])
 
