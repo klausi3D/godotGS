@@ -258,7 +258,7 @@ Error bucket_cells(const SplatSpan &p_rep, const Vector3 &p_origin, double p_eps
 	return OK;
 }
 
-// Rule 4 works only inside an already accepted rule-1 cell. The three old cell
+// Rule 4 (now 6) works only inside an already accepted merge-only cell. The three old cell
 // coordinates are dead once the DC/region/grid keys have been made. Reuse those
 // 24 bytes per input, including in the bounded-memory tiled stitch.
 struct LayerGrid {
@@ -521,7 +521,120 @@ void preserve_optical_mass(double p_mass, double r_variance[3], double &r_alpha)
 }
 
 enum class LayerMerge { NONE, FIRST, REPEATED };
+
 } // namespace
+
+// #1741: the coverage integral( 1 - prod(1 - a_i G_i) ) of the members, seen along the merged splat's normal
+// (the plane spanned by the unit vectors p_u and p_v), where G_i is member i projected into that plane. Pairwise overlap
+// stands in for the union: E = M (1 - exp(-rho)) / rho with M = sum a_i 2 pi sqrt(det P_i) and
+// rho = 2 sum_{i<j} a_i a_j integral(G_i G_j) / M. It is exact for disjoint members. Against a rasterised union (lane F
+// oracle, 24 Dec) it is within a few percent for members of similar size, dense, medium or sparse; with sizes spread
+// widely it underestimates the union (the estimate is 0.71 of the union for 512 members of widely mixed sizes).
+// Above kEnergyExactMembers members, an even stride over the members in a canonical order gives rho as a ratio: the
+// sample's own overlap over the sample's own mass, times (n - 1) / (m - 1), the pairs each member has among all n
+// against among the m sampled. The canonical order is a fixed hash of the position bits first (positions relative to
+// the node), then position, projected shape and opacity. So the result does not depend on the order of the members,
+// and the sample is spread evenly at random: a stride over a spatial order never paired near neighbours, which left
+// a line or a lattice at 0.25 to 1.9 of the exact value (#1741 review). With 512 sampled, the estimate is typically
+// within 5 % of the exact value (one sigma at most 4 %) at 1,024 and 4,096 members of similar size, about 8 % at 16,384;
+// more for widely mixed sizes (0.7 to 1.3 at spread 1). Members at the same position share a hash and are under-paired,
+// which makes the estimate too high (every splat twice: 1.03 to 1.33) in cells above 512 members.
+static constexpr uint32_t kEnergyExactMembers = 512u;
+
+// splitmix64's finaliser (golden_merge_energy.py: mix64).
+static uint64_t coverage_mix64(uint64_t p_z) {
+	p_z += 0x9e3779b97f4a7c15ull;
+	p_z = (p_z ^ (p_z >> 30)) * 0xbf58476d1ce4e5b9ull;
+	p_z = (p_z ^ (p_z >> 27)) * 0x94d049bb133111ebull;
+	return p_z ^ (p_z >> 31);
+}
+
+double members_coverage(const SplatSpan &p_rep, const uint32_t *p_members, uint32_t p_member_count, const double p_u[3],
+		const double p_v[3]) {
+	struct Projected {
+		double x, y, a, b, d, alpha;
+		double wx, wy, wz; // position relative to the node: the order does not depend on the signs of p_u and p_v
+		uint64_t hash; // of the position bits, the first key of the canonical order
+		bool operator<(const Projected &p_o) const {
+			if (hash != p_o.hash) {
+				return hash < p_o.hash;
+			}
+			const double l[7] = { wx, wy, wz, a, d, alpha, b };
+			const double r[7] = { p_o.wx, p_o.wy, p_o.wz, p_o.a, p_o.d, p_o.alpha, p_o.b };
+			return std::lexicographical_compare(l, l + 7, r, r + 7);
+		}
+	};
+	Projected local[64];
+	LocalVector<Projected> heap;
+	Projected *proj = local;
+	if (p_member_count > 64u) {
+		heap.resize(p_member_count);
+		proj = heap.ptr();
+	}
+	auto project = [&](const Gaussian &p_g) {
+		double ci[6];
+		splat_covariance(p_g, ci);
+		auto quad = [&](const double *p_a, const double *p_b) {
+			const double t0 = ci[0] * p_b[0] + ci[1] * p_b[1] + ci[2] * p_b[2];
+			const double t1 = ci[1] * p_b[0] + ci[3] * p_b[1] + ci[4] * p_b[2];
+			const double t2 = ci[2] * p_b[0] + ci[4] * p_b[1] + ci[5] * p_b[2];
+			return p_a[0] * t0 + p_a[1] * t1 + p_a[2] * t2;
+		};
+		const double a = MAX(quad(p_u, p_u), kMinEigen), b = quad(p_u, p_v), d = MAX(quad(p_v, p_v), kMinEigen);
+		const double px = double(p_g.position.x), py = double(p_g.position.y), pz = double(p_g.position.z);
+		uint32_t bits[3];
+		std::memcpy(bits, &p_g.position, sizeof(bits));
+		const uint64_t hash = coverage_mix64(coverage_mix64(uint64_t(bits[0]) | (uint64_t(bits[1]) << 32)) ^ uint64_t(bits[2]));
+		return Projected{ px * p_u[0] + py * p_u[1] + pz * p_u[2], px * p_v[0] + py * p_v[1] + pz * p_v[2], a, b, d,
+			double(clamp01(p_g.opacity)), px, py, pz, hash };
+	};
+	auto area = [](const Projected &p) { return kTwoPi * std::sqrt(MAX(p.a * p.d - p.b * p.b, 0.0)); };
+	for (uint32_t m = 0; m < p_member_count; ++m) {
+		proj[m] = project(p_rep.gaussians[p_members[m]]);
+	}
+	std::sort(proj, proj + p_member_count); // the canonical order: sums and the sample no longer follow the input order
+	double mass_all = 0.0;
+	for (uint32_t m = 0; m < p_member_count; ++m) {
+		mass_all += proj[m].alpha * area(proj[m]);
+	}
+	const uint32_t sampled = MIN(p_member_count, kEnergyExactMembers);
+	if (!(mass_all > 0.0) || sampled < 2u) {
+		return mass_all;
+	}
+	// Even stride over the canonical order: sample slot i is member floor(i n / sampled), in place (slot i <= member i).
+	if (sampled < p_member_count) {
+		for (uint32_t i = 0; i < sampled; ++i) {
+			proj[i] = proj[uint64_t(i) * p_member_count / sampled];
+		}
+	}
+	double mass_sampled = 0.0, overlap = 0.0;
+	for (uint32_t i = 0; i < sampled; ++i) {
+		const Projected &pi = proj[i];
+		mass_sampled += pi.alpha * area(pi);
+		for (uint32_t j = i + 1u; j < sampled; ++j) {
+			const Projected &pj = proj[j];
+			const double sa = pi.a + pj.a, sb = pi.b + pj.b, sd = pi.d + pj.d;
+			const double sdet = sa * sd - sb * sb;
+			if (!(sdet > 0.0)) {
+				continue;
+			}
+			const double dx = pi.x - pj.x, dy = pi.y - pj.y;
+			const double q = (sd * dx * dx - 2.0 * sb * dx * dy + sa * dy * dy) / sdet;
+			if (q > 60.0) {
+				continue;
+			}
+			const double di = MAX(pi.a * pi.d - pi.b * pi.b, 0.0), dj = MAX(pj.a * pj.d - pj.b * pj.b, 0.0);
+			overlap += pi.alpha * pj.alpha * kTwoPi * std::sqrt(di * dj / sdet) * std::exp(-0.5 * q);
+		}
+	}
+	if (!(mass_sampled > 0.0)) {
+		return mass_all;
+	}
+	// rho of the sample, its pairs scaled from m - 1 to n - 1 partners per member.
+	const double rho = sampled == p_member_count ? 2.0 * overlap / mass_all :
+			2.0 * overlap / mass_sampled * (double(p_member_count) - 1.0) / (double(sampled) - 1.0);
+	return rho > 1e-9 ? mass_all * (-std::expm1(-rho)) / rho : mass_all;
+}
 
 void splat_covariance(const Gaussian &p_g, double r_cov[6]) {
 	double m[3][3];
@@ -731,7 +844,14 @@ static void merge_cell(const SplatSpan &p_rep, const uint32_t *p_members, uint32
 		cov[k] /= weight_sum;
 	}
 
-	// `sat` opacity: inflate the two largest axes by k <= 1.25, alpha = 1 - exp(-M / C).
+	// Energy-preserving `sat` opacity (#1741): the merged splat covers what its members cover, E (members_coverage),
+	// seen along its normal. alpha = E / (C k^2) with alpha <= kMaxMergedAlpha; the two largest axes inflate by the
+	// smallest k that allows it, k <= kEnergyMaxInflation (layer merges keep their tighter limits, so sheets do not
+	// grow into the gaps between them). The previous rule, alpha = 1 - exp(-M / C) with k <= 1.25, kept 0.66 to 0.97
+	// of the coverage per merge, which compounded level by level into darker coarse levels. What is left: E is the
+	// members' own coverage, but the merged splat's tails reach into neighbouring cells that are covered already, so a
+	// dense ground still darkens over the levels, to 0.90 of its leaves at depth 4 and 0.84 at depth 6, inside the
+	// area 0.88 and 0.77 (test_hlod_merge_energy.h).
 	double lam[3];
 	double vec[3][3];
 	eigen_symmetric3(cov, lam, vec);
@@ -739,12 +859,15 @@ static void merge_cell(const SplatSpan &p_rep, const uint32_t *p_members, uint32
 		lam[k] = MAX(lam[k], kMinEigen);
 	}
 	double capacity = kTwoPi * std::sqrt(lam[2] * lam[1]);
-	const double maximum = p_layer == LayerMerge::NONE ? kSatMaxInflation : (p_layer == LayerMerge::FIRST ? 1.10 : 1.0);
-	const double k_inflate = CLAMP(std::sqrt(alpha_mass / capacity), 1.0, maximum);
+	const double plane_u[3] = { vec[0][2], vec[1][2], vec[2][2] };
+	const double plane_v[3] = { vec[0][1], vec[1][1], vec[2][1] };
+	const double coverage = members_coverage(p_rep, p_members, p_member_count, plane_u, plane_v);
+	const double maximum = p_layer == LayerMerge::NONE ? kEnergyMaxInflation : (p_layer == LayerMerge::FIRST ? 1.10 : 1.0);
+	const double k_inflate = CLAMP(std::sqrt(coverage / (capacity * kMaxMergedAlpha)), 1.0, maximum);
 	lam[1] *= k_inflate * k_inflate;
 	lam[2] *= k_inflate * k_inflate;
 	capacity *= k_inflate * k_inflate;
-	double alpha = MIN(1.0 - std::exp(-alpha_mass / capacity), kMaxMergedAlpha);
+	double alpha = CLAMP(coverage / capacity, 0.0, kMaxMergedAlpha);
 	// If the centres account for more of the extent than the input ellipsoids,
 	// redistributing optical depth over the fit would fill intervening gaps.
 	if (p_layer == LayerMerge::REPEATED && center_scatter <= intrinsic_trace) {
@@ -961,7 +1084,16 @@ bool bake_interior_node(const SplatSpan *p_children, uint32_t p_child_count,
 		if ((region_encodings[region] & encoding) == 0) { region_encodings[region] |= encoding; ++region_floor; }
 	}
 	if (region_floor > target) {
-		if (r_error) { *r_error = "hlod_region_encoding_merge_target_exceeded"; }
+		if (r_error) {
+			// Say what was refused and what to do: the target is a quarter of the node's splats (capped at
+			// node_max_splats), so a node needs at most one region/DC-encoding group per four splats. Since #1741 a
+			// node beside an overfull one can be as small as a quarter leaf plus one splat (4,097 at the default leaf),
+			// split once into leaves in at least two octants; a compact cluster in one octant stays a leaf (#1837).
+			*r_error = vformat("hlod_region_encoding_merge_target_exceeded: the node's %d splats hold %d distinct "
+					"semantic region / DC encoding groups, but its frozen reduction target allows at most %d. Use fewer "
+					"distinct regions (or one DC encoding) in this part of the world: at most one group per %d splats.",
+					rep_span.count, region_floor, target, int(std::ceil(p_params.reduction)));
+		}
 		if (r_code) { *r_code = ERR_INVALID_DATA; }
 		return false;
 	}

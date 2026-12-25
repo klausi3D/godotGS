@@ -39,11 +39,13 @@ struct Fixture {
 	ArmMeta meta;
 };
 
-// 24 flat + 8 volumetric splats (or the alpha control: one visible source among transparent ones, which
-// makes SELECTED exact where SAT changes alpha), mixed DC encodings, full compact SH.
+// 96 flat + 32 volumetric splats (or the alpha control: one visible source among 255 transparent ones, which
+// makes SELECTED exact where SAT changes alpha), mixed DC encodings, full compact SH. #1741: four times the splats of
+// before at four times the leaf (16, was 4), so the trees keep their shape while the smallest interior node beside an
+// overfull one (a quarter leaf plus one) holds 5 splats, enough for the two DC encodings under the 4:1 target.
 inline void make_fixture(Fixture &r_f, uint32_t p_first, uint32_t p_high, bool p_alpha_control) {
 	if (p_alpha_control) {
-		r_f.g.resize(64u);
+		r_f.g.resize(256u);
 		for (uint32_t i = 0; i < r_f.g.size(); ++i) {
 			Gaussian g;
 			g.position = Vector3(1, 1, 1);
@@ -55,7 +57,7 @@ inline void make_fixture(Fixture &r_f, uint32_t p_first, uint32_t p_high, bool p
 			r_f.g[i] = g;
 		}
 	} else {
-		TestGaussianSplatHlod::hlod_make_fixture(24u, 8u, r_f.g);
+		TestGaussianSplatHlod::hlod_make_fixture(96u, 32u, r_f.g);
 	}
 	r_f.sh.resize(uint64_t(r_f.g.size()) * p_high);
 	for (uint32_t i = 0; i < r_f.g.size(); ++i) {
@@ -88,7 +90,7 @@ inline void make_fixture(Fixture &r_f, uint32_t p_first, uint32_t p_high, bool p
 inline BakeParams quality_params(CandidateCapture *p_capture) {
 	BakeParams params;
 	params.mode = BakeParams::QUALITY_SELECTION;
-	params.leaf_max_splats = 4u;
+	params.leaf_max_splats = 16u;
 	params.capture = p_capture;
 	return params;
 }

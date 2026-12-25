@@ -1,7 +1,7 @@
 #ifndef GAUSSIAN_SPLAT_HLOD_BAKE_ADMISSION_H
 #define GAUSSIAN_SPLAT_HLOD_BAKE_ADMISSION_H
 
-// D2-1 admission and failure cleanup, kept separate from the rule-1 bake math.
+// D2-1 admission and failure cleanup, kept separate from the merge-only bake math.
 #include "core/error/error_list.h"
 
 class String;
@@ -21,7 +21,7 @@ namespace bake_admission {
 bool forced_root_contains(const GaussianSplatHlodCell &p_cell, const double p_origin[3],
 		const double p_min[3], const double p_max[3]);
 
-// Called only for MERGE_ONLY under an active job. Requires frozen rule-1 params
+// Called only for MERGE_ONLY under an active job. Requires frozen merge-only params
 // and a successful reservation matching this input, before any bake allocation.
 Error merge_only_job(const BakeInput &p_input, const BakeParams &p_params,
 		const OfflineJob &p_job, String *r_error);

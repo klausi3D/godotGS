@@ -145,12 +145,17 @@ struct HlodMergeGolden {
 	double sum_dc[3];
 };
 
-// golden_merge.py on hlod_make_fixture(6000, 4000): prototype merge_rep(..., 'sat') (with the
-// single-child identity) at three cell sizes, anchored at the fixture's centre bbox min.
+// tests/golden_merge_energy.py on hlod_make_fixture(6000, 4000): the energy merge of #1741 (with the single-child
+// identity) at three cell sizes, anchored at the fixture's centre bbox min. The script's --old reproduces the previous
+// table, the rule 1 - exp(-M / C) of the earlier prototype that was not kept, digit for digit (1615.26034 / 76.5241084 /
+// 4.91692078 sum_alpha), which checks the script itself. The rows are the script's --sampled mode, the engine's sample
+// of the members above 512 (hash order, ratio estimate; the 16 m and 4 m rows changed with the #1741 review fixes).
+// Without --sampled the script sums all pairs: the 4 m row then gives sum_alpha 5.170896709 (0.1 % below; per cell over
+// 512 members the sampled alpha is within -0.2 % to +1.2 % of the exact one).
 static const HlodMergeGolden kHlodMergeGolden[] = {
-	{ 64.0, 3708, 1615.26034, 21.9672624, { 0.573375376, 0.16238762, 0.386470452 }, 126.971684, { -9.44053141, -19.2536744, 247.353317 } },
-	{ 16.0, 267, 76.5241084, 23.3560311, { 0.506205876, 0.136166493, 0.269724941 }, 175.419129, { -2.46409815, -0.609870235, 44.5649421 } },
-	{ 4.0, 17, 4.91692078, 23.7466024, { 0.477552169, 0.135863025, 0.265426655 }, 181.354352, { -0.0131785873, 0.657041627, 3.10474995 } },
+	{ 64.0, 3708, 1886.705091, 26.28274558, { 0.4622095347, 0.1221398603, 0.273926905 }, 126.3223398, { -9.440530914, -19.25367507, 247.353317 } },
+	{ 16.0, 267, 83.43181562, 25.30635686, { 0.3374933186, 0.1120328928, 0.1464258872 }, 175.4191288, { -2.464098134, -0.6098703043, 44.56494222 } },
+	{ 4.0, 17, 5.176972687, 25.13780448, { 0.3389355656, 0.1296364164, 0.1436936882 }, 181.354352, { -0.01317858661, 0.6570416284, 3.104749963 } },
 };
 
 inline bool hlod_bake(const LocalVector<Gaussian> &p_g, uint32_t p_leaf_max, gs_hlod::BakeResult &r_result, String *r_error = nullptr) {
@@ -335,7 +340,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] sat merge matches the ADR prototyp
 	CHECK(hlod_close(m0.position.x, -15.9293487, 1e-6));
 	CHECK(hlod_close(m0.position.y, -4.751232668e-03, 1e-5));
 	CHECK(hlod_close(m0.position.z, -15.7893009, 1e-6));
-	CHECK(hlod_close(m0.opacity, 0.559557923, 1e-6));
+	CHECK(hlod_close(m0.opacity, 0.7543362379, 1e-6)); // #1741 (golden_merge_energy.py); 0.559557923 before
 	double cov0[6];
 	hlod_covariance(m0, cov0);
 	const double want0[6] = { 0.0124825005, 0.000189462875, -0.000553487887, 5.44239143e-05, -0.000114415145, 0.0068942961 };
@@ -452,10 +457,56 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] moment matching preserves the weig
 	for (int k = 0; k < 6; k++) {
 		CHECK(hlod_close(out_cov[k], want_cov[k], 1e-5, 1e-7));
 	}
-	CHECK(hlod_close(out.opacity, MIN(1.0 - std::exp(-moments.alpha_mass / moments.capacity), 0.99), 1e-6));
+	// #1741: alpha carries the members' coverage seen along the merged normal, alpha C = E. Bounded here independently
+	// of the estimator: with P the members projected into the plane of the two largest merged axes, Mp = sum a_i 2 pi
+	// sqrt(det P_i) and O = sum_{i<j} a_i a_j integral(P_i P_j) (closed form), the union satisfies Mp - O <= E <= Mp
+	// (inclusion-exclusion), and so does M (1 - e^-rho) / rho >= M (1 - rho / 2). Tilted members project to less than
+	// their own largest cross-section, so Mp < M: the previous rule, alpha = 1 - exp(-M / C), counted the unprojected
+	// sum and carried about M here, above the union.
+	{
+		const Basis axes(out.rotation.normalized());
+		int order[3] = { 0, 1, 2 };
+		const double sc[3] = { Math::abs(double(out.scale.x)), Math::abs(double(out.scale.y)), Math::abs(double(out.scale.z)) };
+		std::sort(order, order + 3, [&](int p_a, int p_b) { return sc[p_a] > sc[p_b]; });
+		const Vector3 u = axes.get_column(order[0]);
+		const Vector3 v = axes.get_column(order[1]);
+		struct P2 {
+			double x, y, a, b, d, alpha;
+		};
+		LocalVector<P2> p2;
+		double mp = 0.0;
+		for (uint32_t i = 0; i < g.size(); i++) {
+			double c[6];
+			hlod_covariance(g[i], c);
+			auto quad = [&](const Vector3 &p_l, const Vector3 &p_r) {
+				return double(p_l.x) * (c[0] * p_r.x + c[1] * p_r.y + c[2] * p_r.z) + double(p_l.y) * (c[1] * p_r.x + c[3] * p_r.y + c[4] * p_r.z) +
+						double(p_l.z) * (c[2] * p_r.x + c[4] * p_r.y + c[5] * p_r.z);
+			};
+			const P2 p{ double(g[i].position.dot(u)), double(g[i].position.dot(v)), quad(u, u), quad(u, v), quad(v, v), double(g[i].opacity) };
+			mp += p.alpha * 2.0 * Math::PI * std::sqrt(p.a * p.d - p.b * p.b);
+			p2.push_back(p);
+		}
+		double overlap = 0.0;
+		for (uint32_t i = 0; i < p2.size(); i++) {
+			for (uint32_t j = i + 1; j < p2.size(); j++) {
+				const double sa = p2[i].a + p2[j].a, sb = p2[i].b + p2[j].b, sd = p2[i].d + p2[j].d, det = sa * sd - sb * sb;
+				const double dx = p2[i].x - p2[j].x, dy = p2[i].y - p2[j].y;
+				const double di = p2[i].a * p2[i].d - p2[i].b * p2[i].b, dj = p2[j].a * p2[j].d - p2[j].b * p2[j].b;
+				overlap += p2[i].alpha * p2[j].alpha * 2.0 * Math::PI * std::sqrt(di * dj / det) *
+						std::exp(-0.5 * (sd * dx * dx - 2.0 * sb * dx * dy + sa * dy * dy) / det);
+			}
+		}
+		const double carried = double(out.opacity) * moments.capacity;
+		CHECK(mp < moments.alpha_mass);
+		CHECK(carried <= mp * (1.0 + 1e-5));
+		CHECK(carried >= (mp - overlap) * (1.0 - 1e-5));
+		CHECK(overlap < 0.05 * mp); // spread out: the bracket is tight
+	}
 
-	// Sixteen coincident unit splats at alpha 0.5: M / C = 8, so the two largest axes inflate by
-	// exactly the 1.25 cap per axis, the smallest stays, and alpha saturates at 0.99.
+	// Sixteen coincident unit splats at alpha 0.5. Their exact coverage is 2 pi sum_k C(16, k) (-1)^(k+1) 0.5^k / k
+	// = 16.89 (radially, 1 - (1 - a e^-u)^n integrates term by term). The merge saturates alpha at 0.99 and widens the two
+	// largest axes until it carries its estimate of that coverage, within kEnergyMaxInflation; the smallest axis stays.
+	// Before #1741 the axes stopped at 1.25 and the merged splat carried 9.72, 0.58 of the exact value.
 	LocalVector<Gaussian> stacked;
 	for (uint32_t i = 0; i < 16u; i++) {
 		Gaussian s;
@@ -471,7 +522,11 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] moment matching preserves the weig
 	Gaussian stacked_out;
 	gs_hlod::CellMergeMoments stacked_moments;
 	gs_hlod::merge_cell_sat(hlod_span(stacked), stacked_members, 16u, stacked_out, nullptr, &stacked_moments);
-	CHECK(stacked_moments.inflation == gs_hlod::kSatMaxInflation);
+	// k = sqrt(E / (0.99 C)) with E = M (1 - e^-rho) / rho, M = 16 x 0.5 x 2 pi, rho = 2 x 120 pairs x 0.25 x pi / M = 3.75.
+	const double stacked_rho = 3.75;
+	const double stacked_k = std::sqrt(16.0 * 0.5 * (1.0 - std::exp(-stacked_rho)) / stacked_rho / 0.99);
+	CHECK(hlod_close(stacked_moments.inflation, stacked_k, 1e-9)); // 1.4506
+	CHECK(stacked_moments.inflation <= gs_hlod::kEnergyMaxInflation);
 	// Before inflation the second moment is the children's (identity covariance).
 	CHECK(hlod_close(stacked_moments.covariance[0], 1.0, 1e-9));
 	CHECK(hlod_close(stacked_moments.covariance[3], 1.0, 1e-9));
@@ -479,9 +534,22 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] moment matching preserves the weig
 	float axes[3] = { stacked_out.scale.x, stacked_out.scale.y, stacked_out.scale.z };
 	std::sort(axes, axes + 3);
 	CHECK(hlod_close(axes[0], 1.0, 1e-6));
-	CHECK(hlod_close(axes[1], 1.25, 1e-6));
-	CHECK(hlod_close(axes[2], 1.25, 1e-6));
+	CHECK(hlod_close(axes[1], stacked_moments.inflation, 1e-6));
+	CHECK(hlod_close(axes[2], stacked_moments.inflation, 1e-6));
 	CHECK(hlod_close(stacked_out.opacity, 0.99, 1e-6));
+	{
+		double exact = 0.0, binomial = 1.0;
+		for (int k = 1; k <= 16; ++k) {
+			binomial = binomial * double(16 - k + 1) / double(k);
+			exact += (k % 2 ? 1.0 : -1.0) * binomial * std::pow(0.5, k) / double(k);
+		}
+		exact *= 2.0 * Math::PI;
+		const double carried = double(stacked_out.opacity) * 2.0 * Math::PI * double(axes[1]) * double(axes[2]);
+		CAPTURE(exact);
+		CAPTURE(carried);
+		CHECK(carried <= exact);
+		CHECK(carried >= 0.75 * exact); // 0.78 today: pairwise overlap undercounts a 16-fold stack
+	}
 	CHECK(stacked_out.position.is_equal_approx(Vector3(1.0f, 2.0f, 3.0f)));
 
 	// A single member is copied bit-exactly (identity), SH included.
@@ -632,14 +700,11 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] Dense layers keep oblique opaque s
 	const Gaussian &unsaturated = result.payload.gaussians[1];
 	CHECK(unsaturated.position.is_equal_approx(center));
 	CHECK(unsaturated.scale.is_equal_approx(Vector3(0.008f, 0.075f, 0.09f)));
-	double integral = 0;
-	double power = 1;
-	for (int i = 1; i <= 256; ++i) {
-		power *= unsaturated.opacity;
-		integral += power / (i * i);
-	}
-	const double pi = std::acos(-1.0);
-	CHECK(hlod_close(integral, pi * pi / 6.0 - std::log(2.0) * std::log(2.0), 1e-6));
+	// #1741: the merge keeps the pair's coverage. Two coincident splats at 0.5 cover 1 - (1 - 0.5 G)^2, which integrates
+	// to (2 x 0.5 - 0.25 / 2) C = 0.875 C. The pairwise estimate gives alpha = (1 - e^-rho) / rho with rho = 2 x 0.25 x
+	// (C / 2) / (2 x 0.5 C) = 1/4, 0.88480; its optical depth Li2(0.8848) = 1.262 already exceeds the pair's
+	// 2 Li2(1/2) = 1.164, so the layer rule does not raise it. (Before: alpha 0.848 from Li2(alpha) = 2 Li2(1/2).)
+	CHECK(hlod_close(unsaturated.opacity, (1.0 - std::exp(-0.25)) / 0.25, 1e-6));
 
 	// Two sheets, only one slot. No amount of in-plane subdivision can help.
 	LocalVector<Gaussian> few;
@@ -753,7 +818,12 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] Dense layers respect the tangent a
 		}
 		const bool compact = wide == 0.125f;
 		CHECK(result.used_layer_merge == compact);
-		CHECK(hlod_close(result.payload.gaussians[0].scale.z, wide * (compact ? 1.10 : 1.25), 1e-6));
+		// Eight coincident splats at 0.95. The layer merge keeps its 1.10 limit; the plain merge widens until it carries
+		// the pairwise coverage estimate E = n a C (1 - e^-rho) / rho, rho = (n - 1) a / 2, at alpha 0.99 (#1741; before:
+		// 1.25, the old limit).
+		const double rho = 7.0 * 0.95 / 2.0;
+		const double energy_k = std::sqrt(8.0 * 0.95 * (1.0 - std::exp(-rho)) / rho / 0.99);
+		CHECK(hlod_close(result.payload.gaussians[0].scale.z, wide * (compact ? 1.10 : energy_k), 1e-5));
 	}
 }
 
@@ -788,9 +858,21 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] Dense layers keep gaps when centre
 		left += g.position.x < 0.5f;
 		const double half_gap = g.position.x < 0.5f ? 0.085 : 0.115;
 		const double wide = std::sqrt(0.05 * 0.05 + half_gap * half_gap);
+		// k == 1: the two fit axes are the plain moment fit (sqrt(0.05^2 + half_gap^2) and 0.04), not inflated. This is
+		// what keeps the gap here: a fit widened into the gap fails these two lines. Since #1741 the opacity line below
+		// no longer tells a kept gap from a filled one (alpha saturates at 0.99 either way; the true coverage at the gap
+		// centre is 0.615 left and 0.232 right).
 		CHECK(hlod_close(g.scale.z, wide, 1e-6));
 		CHECK(hlod_close(g.scale.y, 0.04, 1e-6));
-		CHECK(hlod_close(g.opacity, 1.0 - std::exp(-4 * 0.9 * 0.05 / wide), 1e-6));
+		// #1741: alpha = min(E / C, 0.99) with the pairwise coverage estimate E = M (1 - e^-rho) / rho of the two
+		// coincident pairs, M = 4 x 0.9 x 2 pi 0.05 x 0.04, rho = 0.9 (1/2 + exp(-d^2 / (4 x 0.05^2))) for the pair
+		// distance d = 2 half_gap. The fit keeps k = 1 (a repeated layer merge), so E / C = 1.44 (left) and 1.15 (right)
+		// exceed the capacity C = 2 pi wide 0.04 and alpha saturates. (Before: 1 - exp(-M / C), 0.839 and 0.762.)
+		const double d = 2.0 * half_gap;
+		const double rho = 0.9 * (0.5 + std::exp(-d * d / (4.0 * 0.05 * 0.05)));
+		const double energy_alpha = 4.0 * 0.9 * 0.05 / wide * (1.0 - std::exp(-rho)) / rho;
+		CHECK(energy_alpha > 1.0);
+		CHECK(hlod_close(g.opacity, MIN(energy_alpha, 0.99), 1e-6));
 	}
 	CHECK(left == 1);
 }
@@ -1426,7 +1508,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][MalformedCorpus] node-table valida
 	// One encoding per tree: a shared-cell child of an origin-centred root must carry the flag
 	// (it names the root's cube), and a shared-cell child of a lattice cell must not.
 	LocalVector<Gaussian> g;
-	hlod_make_fixture(24000u, 16000u, g);
+	// #1741: the crown octant (16,000 crown + about 1,000 ground splats) is overfull, so the root groups only octants up
+	// to a quarter leaf; 8,000 ground splats keep the other seven octants at about 1,000 each, and they still group.
+	hlod_make_fixture(8000u, 16000u, g);
 	gs_hlod::BakeResult baked;
 	if (!hlod_bake(g, gs_hlod::kMaxNodeSplats, baked)) { // default leaves: small root octants group at the root
 		FAIL("bake for the canonical-flag check");
@@ -4667,7 +4751,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLODCut] Dense layers admit a merge-only
 		FAIL("Expected an interior merge from four dense groups");
 		return;
 	}
-	CHECK(baked.tree.bake_rule_version == 4u);
+	CHECK(baked.tree.bake_rule_version == gs_hlod::kLayerBakeRuleVersion); // 6 since #1741, 4 before
 	Ref<GaussianData> data;
 	data.instantiate();
 	data->set_gaussian_payload(baked.leaf_gaussians, baked.leaf_sh_high_order, 0, 0, false, false);
@@ -4681,10 +4765,41 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLODCut] Dense layers admit a merge-only
 	CHECK(result.status == Status::COMPLETE);
 	CHECK(result.coverage_complete);
 	CHECK(result.world.is_valid());
-	GaussianSplatHlodTree invalid = world->get_hlod_tree();
-	invalid.bake_rule_version = UINT32_MAX;
-	world->set_hlod_tree(std::move(invalid));
-	CHECK(build_cut(world, request).status == Status::UNSUPPORTED);
+	// #1741: worlds baked before keep their numbers (plain 1, layer 4) and must still work; the quality numbers (3, 7)
+	// stay refused as before, and so do the retired 2 and numbers never used.
+	const GaussianSplatHlodTree baked_tree = world->get_hlod_tree();
+	for (uint32_t rule : { gs_hlod::kLegacyBakeRuleVersion, gs_hlod::kLegacyLayerBakeRuleVersion, gs_hlod::kBakeRuleVersion,
+				 gs_hlod::kLayerBakeRuleVersion }) {
+		CAPTURE(rule);
+		GaussianSplatHlodTree tree = baked_tree;
+		tree.bake_rule_version = rule;
+		world->set_hlod_tree(std::move(tree));
+		const Result accepted = build_cut(world, request);
+		CHECK(accepted.status == Status::COMPLETE);
+		CHECK(accepted.world.is_valid());
+		// And from a file: the number survives a save and a strict load, and the loaded world is cut the same way.
+		ResourceFormatSaverGaussianSplatWorld saver;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		const String path = hlod_temp_path("bake_rule_reload");
+		CHECK(saver.save_with_payload_mode(world, path, ResourceFormatSaverGaussianSplatWorld::SAVE_PAYLOAD_RESIDENT_UNCOMPRESSED) == OK);
+		Error load_error = FAILED;
+		const Ref<GaussianSplatWorld> loaded = loader.load_resident(path, &load_error);
+		CHECK(load_error == OK);
+		if (loaded.is_valid() && loaded->has_hlod_tree()) {
+			CHECK(loaded->get_hlod_tree().bake_rule_version == rule);
+			CHECK(build_cut(loaded, hlod_cut_request(loaded)).status == Status::COMPLETE);
+		} else {
+			FAIL_CHECK("reload of a world with bake rule ", rule);
+		}
+		DirAccess::remove_absolute(path);
+	}
+	for (uint32_t rule : { 2u, gs_hlod::kLegacyQualityBakeRuleVersion, gs_hlod::kQualityBakeRuleVersion, 8u, UINT32_MAX }) {
+		CAPTURE(rule);
+		GaussianSplatHlodTree invalid = baked_tree;
+		invalid.bake_rule_version = rule;
+		world->set_hlod_tree(std::move(invalid));
+		CHECK(build_cut(world, request).status == Status::UNSUPPORTED);
+	}
 }
 
 TEST_CASE("[GaussianSplatting][WorldIO][HLODCut] actual bake SH0-4 materializes exact leaves and interior blocks")
@@ -5057,7 +5172,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLODCut] invalid stale unsupported and b
 		source->set_hlod_tree(std::move(restore));
 	};
 	GaussianSplatHlodTree bad = original;
-	bad.bake_rule_version++;
+	// A number never used (#1741 made 5 and 6 the merge-only rules, so original + 1 may be one of them).
+	bad.bake_rule_version = 8u;
 	bad_tree(std::move(bad), Status::UNSUPPORTED);
 	bad = original;
 	bad.instances.push_back(GaussianSplatHlodInstance());
@@ -6134,7 +6250,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][HLODQuality] rule 3 scores every t
 	CHECK(kQualityTau[0] == 1.0);
 	CHECK(kQualityTau[1] == 2.0);
 	CHECK(kQualityTau[2] == 4.0);
-	CHECK(kQualityBakeRuleVersion == 3u);
+	CHECK(kQualityBakeRuleVersion == 7u); // #1741: 7 (3 before; numbers are never reused)
 	Gaussian a = hlod_quality_gaussian();
 	Gaussian b = hlod_quality_gaussian();
 	b.position += Vector3(1.0f, 0.5f, 0);
@@ -6418,7 +6534,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][HLODQuality] mixed outlier actual 
 		FAIL("canonical import retains a complete baked world despite quality-only rejection");
 		return;
 	}
-	CHECK(loaded->get_hlod_tree().bake_rule_version == 1u);
+	CHECK(loaded->get_hlod_tree().bake_rule_version == gs_hlod::kBakeRuleVersion);
 	if (loaded->get_gaussian_data()->get_count() != int(source.size())) {
 		FAIL("canonical import retains every source leaf");
 		return;
@@ -6503,7 +6619,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][HLODCanonicalBake] quality admissi
 				FAIL(reason.utf8().get_data());
 				return;
 			}
-			CHECK(result.tree.bake_rule_version == 1);
+			CHECK(result.tree.bake_rule_version == gs_hlod::kBakeRuleVersion);
 			CHECK(result.tree.interior_splat_count > 0);
 			for (const auto &node : result.tree.nodes) {
 				CHECK((node.flags & kNodeFlagKindMask) == (node.child_count ? NODE_KIND_MERGED : NODE_KIND_LEAF));
@@ -6516,13 +6632,13 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][HLODCanonicalBake] quality admissi
 				FAIL("public canonical bake entered quality admission");
 				return;
 			}
-			CHECK(world->get_hlod_tree().bake_rule_version == 1);
+			CHECK(world->get_hlod_tree().bake_rule_version == gs_hlod::kBakeRuleVersion);
 			const Ref<GaussianData> canonical = world->get_gaussian_data();
 			ERR_PRINT_OFF;
 			CHECK(world->test_bake_hlod_quality() == ERR_OUT_OF_MEMORY);
 			ERR_PRINT_ON;
 			CHECK(world->get_gaussian_data() == canonical);
-			CHECK(world->get_hlod_tree().bake_rule_version == 1);
+			CHECK(world->get_hlod_tree().bake_rule_version == gs_hlod::kBakeRuleVersion);
 		}
 	}
 }

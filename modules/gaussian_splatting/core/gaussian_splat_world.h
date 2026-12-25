@@ -50,11 +50,17 @@ private:
     Error _bake_hlod(bool p_quality_selection, const Dictionary &p_options = Dictionary());
 
 protected:
+    Ref<Resource> _duplicate(const DuplicateParams &p_params) const override;
     static void _bind_methods();
     bool _get(const StringName &p_name, Variant &r_ret) const;
     void _get_property_list(List<PropertyInfo> *p_list) const;
 
 public:
+#ifdef TESTS_ENABLED
+    // Called by _duplicate() after it copied the properties, before it looks at the tree.
+    static void (*duplicate_hook_for_test)(void *);
+    static void *duplicate_hook_userdata_for_test;
+#endif
     // GSPW is owned by the custom loader/saver, not Godot's RSRC/RSCC loader.
     // RES_BASE_EXTENSION would also register it for generic binary UID/dependency probes.
     String get_base_extension() const override { return "gsplatworld"; }

@@ -238,6 +238,7 @@ public:
 		bool edit_forced = false; // Package F1: a stale ancestor of an edited leaf was replaced by its children in this cut.
 		uint32_t fade_pairs = 0; // Summed CutHistory::Result::fade_pairs (ADR 6.7).
 		uint32_t fade_refused = 0; // Summed CutHistory::Result::fade_refused.
+		uint32_t fade_refused_by_records = 0; // Summed CutHistory::Result::fade_refused_by_records.
 		uint32_t fade_groups = 0; // Summed CutHistory::Result::fade_groups (S6b).
 		uint32_t fade_snapped = 0; // Summed CutHistory::Result::fade_snapped.
 		uint64_t fade_extra_splats = 0; // Summed CutHistory::Result::fade_extra_splats.

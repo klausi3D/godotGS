@@ -277,6 +277,7 @@ public:
 		uint32_t page_refused_groups = 0; // Ready or missing child groups whose page-cap predicate failed (root included).
 		uint32_t fade_pairs = 0; // Cross-fade: parents drawn together with their fading children (ADR 6.7).
 		uint32_t fade_refused = 0; // Cross-fade: resident band groups a cap refused, each counted; drawn as their coarse node.
+		uint32_t fade_refused_by_records = 0; // Those of them that only the record cap refused: more records would admit them.
 		uint32_t fade_groups = 0; // S6b: regions blending this selection.
 		uint32_t fade_snapped = 0; // S6b: regions switched at once (cap headroom or bookkeeping bound).
 		uint64_t fade_extra_splats = 0; // S6b: splats of old-configuration nodes drawn on top of the cut (in selected_splats).

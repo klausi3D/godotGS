@@ -39,13 +39,13 @@ Error merge_only_job(const BakeInput &p_input, const BakeParams &p_params,
 		}
 		return p_code;
 	};
-	// Freeze the complete rule-1 parameter set, not just the reduction used in
+	// Freeze the complete merge-only parameter set (bake rule 5, 1 before #1741), not just the reduction used in
 	// the reservation bound. QUALITY_SELECTION keeps its existing admission.
 	const InteriorBakeParams &interior = p_params.interior;
 	if (p_params.leaf_max_splats != kMaxNodeSplats || interior.node_max_splats != kMaxNodeSplats ||
 			interior.reduction != 4.0 || interior.merge_grid != 64u ||
 			interior.eps_growth != 1.25 || interior.max_eps_steps != 1024u) {
-		return fail("Offline MERGE_ONLY job requires the frozen rule-1 bake parameters.", ERR_INVALID_DATA);
+		return fail("Offline MERGE_ONLY job requires the frozen merge-only bake parameters.", ERR_INVALID_DATA);
 	}
 	if (p_input.sh_first_order_count > 3u || p_input.sh_high_order_count > 21u) {
 		return fail("Offline MERGE_ONLY job supports compact SH0 through SH4 only.", ERR_INVALID_DATA);

@@ -155,12 +155,18 @@ def compute_tree_sha(sidecar: dict) -> str:
     # B2: the producer keys non-empty semantic volumes as received; without them
     # the legacy key shape is unchanged.
     volumes = params.pop("volumes", None)
+    # Only there when the option is on.
+    ignores_islands = params.pop("ignore_island_marks", None)
+    if ignores_islands is not None and ignores_islands is not True:
+        raise ValueError("tree_key_build_params_invalid")
     if set(params) != {"leaf_max", "max_tile_splats", "interior"}:
         raise ValueError("tree_key_build_params_invalid")
     if volumes is not None:
         if type(volumes) is not list or not volumes or any(type(v) is not dict for v in volumes):
             raise ValueError("tree_key_volumes_invalid")
         params["volumes"] = [_tree_volume_value(v) for v in volumes]
+    if ignores_islands:
+        params["ignore_island_marks"] = True
     interior = dict(params["interior"])
     integer_fields = {"merge_grid", "node_max_splats", "max_eps_steps"}
     if set(interior) != integer_fields | {"reduction", "eps_growth"}:

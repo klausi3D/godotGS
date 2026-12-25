@@ -244,7 +244,7 @@ void GaussianSplatWorld::_assign_gaussian_data_locked(const Ref<GaussianData> &p
         is_2d_metadata = gaussian_data->get_2d_mode();
         antialiased_metadata = gaussian_data->is_antialiased;
         if (!bounds.has_volume()) {
-            bounds = gaussian_data->get_aabb();
+            bounds = gaussian_data->_get_aabb_locked();
         }
     }
 }
@@ -607,6 +607,92 @@ Error GaussianSplatWorld::copy_from(const Ref<Resource> &p_resource) {
     emit_changed();
     _unblock_emit_changed();
     return OK;
+}
+
+#ifdef TESTS_ENABLED
+void (*GaussianSplatWorld::duplicate_hook_for_test)(void *) = nullptr;
+void *GaussianSplatWorld::duplicate_hook_userdata_for_test = nullptr;
+#endif
+
+// Dictionary::duplicate(true) must not run inside Resource::duplicate(): it frees the engine's table of copied resources, which
+// is on the stack there (core/io/resource.cpp, _teardown_duplicate_from_variant()).
+static Variant copy_containers(const Variant &p_value) {
+    if (p_value.get_type() == Variant::DICTIONARY) {
+        Dictionary copy = Dictionary(p_value).duplicate(false);
+        for (const Variant &key : copy.keys()) {
+            copy[key] = copy_containers(copy[key]);
+        }
+        return copy;
+    }
+    if (p_value.get_type() == Variant::ARRAY) {
+        Array copy = Array(p_value).duplicate(false);
+        for (int i = 0; i < copy.size(); ++i) {
+            copy[i] = copy_containers(copy[i]);
+        }
+        return copy;
+    }
+    return p_value;
+}
+
+Ref<Resource> GaussianSplatWorld::_duplicate(const DuplicateParams &p_params) const {
+    // The base class copies what is a property: gaussian_data, bounds and metadata. The payload source, the tree and the leaf
+    // chunks are none, and setting gaussian_data clears the tree (#1801).
+    // A bake on another thread may publish other splats and their tree meanwhile. Copying the splats takes too long for the lock,
+    // so everything is read again under it, and if the world changed, the splats of that state are copied instead.
+    uint64_t epoch = 0;
+    {
+        MutexLock lock(render_input_mutex);
+        epoch = render_input_epoch;
+    }
+    const Ref<Resource> copied = Resource::_duplicate(p_params);
+    const Ref<GaussianSplatWorld> copy = copied;
+    if (copy.is_null()) {
+        return copied;
+    }
+#ifdef TESTS_ENABLED
+    if (duplicate_hook_for_test) {
+        duplicate_hook_for_test(duplicate_hook_userdata_for_test);
+    }
+#endif
+    Ref<GaussianData> source_data;
+    Dictionary source_metadata;
+    uint64_t revision = 0;
+    {
+        MutexLock lock(render_input_mutex); // Nobody else knows the copy yet.
+        source_data = gaussian_data;
+        revision = source_data.is_valid() ? source_data->get_content_revision() : 0u;
+        epoch = render_input_epoch - epoch;
+        if (epoch != 0) {
+            source_metadata = copy_containers(metadata); // For a shallow copy too, like set_metadata().
+        }
+        copy->chunk_payload_source = chunk_payload_source; // Only reads its file; shared like in copy_from().
+        copy->static_chunks = static_chunks;
+        copy->bounds = bounds;
+        copy->splat_count_metadata = splat_count_metadata;
+        copy->sh_degree_metadata = sh_degree_metadata;
+        copy->sh_first_order_count_metadata = sh_first_order_count_metadata;
+        copy->sh_high_order_count_metadata = sh_high_order_count_metadata;
+        copy->is_2d_metadata = is_2d_metadata;
+        copy->antialiased_metadata = antialiased_metadata;
+        copy->hlod_tree = hlod_tree;
+        copy->hlod_paged_source = hlod_paged_source;
+    }
+    if (epoch != 0) {
+        const bool own = p_params.deep && source_data.is_valid() &&
+                (p_params.local_scene ? source_data->is_local_to_scene() : p_params.subres_mode == RESOURCE_DEEP_DUPLICATE_ALL ||
+                        (p_params.subres_mode == RESOURCE_DEEP_DUPLICATE_INTERNAL && source_data->is_built_in()));
+        copy->gaussian_data = own ? Ref<GaussianData>(source_data->duplicate(true)) : source_data;
+        copy->metadata = source_metadata;
+    }
+    if (source_data.is_valid() && copy->gaussian_data != source_data) {
+        // A deep copy has splats of its own, the same ones in the same order. The tree fits them if it fits the original's.
+        const bool current = copy->gaussian_data.is_valid() && !copy->hlod_tree.is_empty() && copy->hlod_tree.leaf_payload_revision_valid &&
+                copy->hlod_tree.leaf_payload_revision == revision && source_data->get_content_revision() == revision;
+        copy->hlod_tree.leaf_payload_revision_valid = current;
+        copy->hlod_tree.leaf_payload_revision = current ? copy->gaussian_data->get_content_revision() : 0u;
+    }
+    ++copy->render_input_epoch;
+    return copied;
 }
 
 Error GaussianSplatWorld::save_to_file(const String &p_path) const {
@@ -1156,6 +1242,9 @@ Error GaussianSplatWorld::_bake_hlod(bool p_quality_selection, const Dictionary 
         }
         gs_hlod::SplatList semantic_world;
         if (!volumes.is_empty() || source_metadata.has("gs_ply_semantics")) {
+            if (!source_metadata.has("gs_ply_semantics")) {
+                source_metadata["gs_ply_semantics"] = Dictionary(); // Else a world key called "fields" is taken for the side data.
+            }
             const Array old_islands = source_metadata.get("islands", Array());
             String semantic_reason;
             const Error semantic_error = gs_hlod::prepare_semantic_bake(input, volumes, source_metadata,

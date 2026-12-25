@@ -1,5 +1,7 @@
 extern "C" int test_hlod_world_kinds_cpp_force_link() { return 0; }
 #include "test_macros.h"
+
+#include <thread>
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_hlod_runtime_data.h"
@@ -937,6 +939,130 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a world with a tr
 		world.unref();
 	}
 	if (owned) { memdelete(owned); }
+}
+
+// A bake on another thread publishes new splats and their tree while a copy is made: exactly between the two halves of it.
+TEST_CASE("[GaussianSplatting][HLOD] duplicate() of a splat world never pairs the splats of one bake with the tree of another") {
+	struct Meanwhile {
+		Ref<GaussianSplatWorld> world;
+		int calls = 0;
+		Error baked = FAILED;
+		void bake() {
+			const Ref<GaussianData> data = world->get_gaussian_data();
+			PackedVector3Array positions;
+			for (int i = 0; i < data->get_count(); ++i) { positions.push_back(data->get_gaussian(i).position * -1.0f + Vector3(8.0f, 0.0f, 0.0f)); }
+			data->set_positions(positions);
+			Dictionary metadata, level;
+			level["name"] = "new";
+			metadata["level"] = Array{ level };
+			world->set_metadata(metadata);
+			baked = world->bake_hlod();
+		}
+		static void run(void *p_self) {
+			Meanwhile *self = static_cast<Meanwhile *>(p_self);
+			++self->calls;
+			std::thread([self]() { self->bake(); }).join();
+		}
+	};
+	RandomPCG rng(0x1801u);
+	LocalVector<Splat> splats;
+	for (int i = 0; i < 300; ++i) { splats.push_back(random_splat(rng, 0.5f)); }
+	const TempFile file("duplicate_race");
+	for (bool deep : { false, true }) {
+		Meanwhile meanwhile;
+		meanwhile.world = world_of(data_of(splats, HIGH_3), Kind::TREE, file.path, Dictionary());
+		KIND_NEED(meanwhile.world.is_valid());
+		GaussianSplatWorld::duplicate_hook_userdata_for_test = &meanwhile;
+		GaussianSplatWorld::duplicate_hook_for_test = &Meanwhile::run;
+		const Ref<GaussianSplatWorld> copy = meanwhile.world->duplicate(deep);
+		GaussianSplatWorld::duplicate_hook_for_test = nullptr;
+		CHECK((meanwhile.calls == 1 && meanwhile.baked == OK));
+		KIND_NEED(copy.is_valid());
+		KIND_NEED((copy->get_splat_count() == 300 && meanwhile.world->get_splat_count() == 300));
+		uint32_t other = 0;
+		for (int i = 0; i < 300; ++i) {
+			other += copy->get_gaussian_data()->get_gaussian(i).position != meanwhile.world->get_gaussian_data()->get_gaussian(i).position ? 1u : 0u;
+		}
+		CHECK_MESSAGE(other == 0, other, " splats are not those of the tree, deep ", deep);
+		String reason;
+		Ref<GaussianSplatHlodRuntimeData> snapshot;
+		CHECK_MESSAGE(copy->capture_hlod_runtime_snapshot(snapshot, reason) == OK, reason);
+		CHECK((copy->get_gaussian_data() == meanwhile.world->get_gaussian_data()) != deep);
+		Dictionary level = Array(copy->get_metadata().get("level", Array{ Dictionary() }))[0];
+		CHECK(String(level.get("name", "")) == "new");
+		level["name"] = "mine";
+		const Dictionary original = Array(meanwhile.world->get_metadata()["level"])[0];
+		CHECK(String(original["name"]) == "new");
+	}
+}
+
+// #1801. The payload source, the tree and the leaf chunks of a world are no properties, so the engine's copy had none of them.
+TEST_CASE("[GaussianSplatting][HLOD] duplicate() of a splat world has the splats and the tree of the original, and a life of its own") {
+	RandomPCG rng(0x1801u);
+	LocalVector<Splat> splats;
+	for (int i = 0; i < 300; ++i) { splats.push_back(random_splat(rng, 0.5f)); }
+	Dictionary metadata, nested;
+	nested["name"] = "old";
+	metadata["level"] = nested;
+	for (Kind kind : { Kind::RESIDENT, Kind::TREE, Kind::PAGED, Kind::STREAMED }) {
+		for (bool deep : { false, true }) {
+			const int what = int(kind) * 10 + (deep ? 1 : 0);
+			const TempFile file("duplicate");
+			const Ref<GaussianSplatWorld> source = world_of(data_of(splats, HIGH_3), kind, file.path, metadata);
+			KIND_NEED(source.is_valid());
+			const Ref<GaussianSplatWorld> copy = source->duplicate(deep);
+			KIND_NEED(copy.is_valid());
+			CHECK_MESSAGE(copy->get_splat_count() == 300, "world ", what);
+			CHECK_MESSAGE(copy->get_sh_degree() == source->get_sh_degree(), "world ", what);
+			CHECK(copy->get_sh_high_order_count() == HIGH_3);
+			CHECK(copy->has_hlod_tree() == source->has_hlod_tree());
+			CHECK(copy->get_hlod_tree().nodes.size() == source->get_hlod_tree().nodes.size());
+			CHECK(copy->has_hlod_paged_source() == (kind == Kind::PAGED));
+			CHECK(copy->has_chunk_payload_source() == (kind == Kind::STREAMED));
+			CHECK(copy->get_chunk_count() == source->get_chunk_count());
+			CHECK(copy->get_bounds() == source->get_bounds());
+			CHECK(copy->get_path().is_empty());
+			String reason;
+			Ref<GaussianSplatHlodRuntimeData> snapshot, copy_snapshot;
+			const Error route = source->capture_hlod_runtime_snapshot(snapshot, reason);
+			CHECK_MESSAGE(copy->capture_hlod_runtime_snapshot(copy_snapshot, reason) == route, "world ", what, ": ", reason);
+			CHECK((route == OK) == (kind == Kind::TREE || kind == Kind::PAGED));
+			KIND_NEED(snapshot.is_valid() == copy_snapshot.is_valid());
+			if (route == OK) { CHECK(copy_snapshot->is_current()); }
+			// What happens to a deep copy stays there. A shallow one shares its splats, as with every resource.
+			if (kind == Kind::PAGED) {
+				CHECK(copy->materialize_paged_resident(UINT64_MAX, reason) == OK);
+			} else if (kind == Kind::STREAMED) {
+				CHECK(copy->materialize_resident_gaussian_data() == OK);
+			}
+			const Ref<GaussianData> data = copy->get_gaussian_data();
+			KIND_NEED(data.is_valid());
+			KIND_NEED(data->get_count() == 300);
+			if (kind == Kind::PAGED || kind == Kind::STREAMED) { CHECK_FALSE(source->has_resident_gaussian_data()); }
+			if (deep && (kind == Kind::RESIDENT || kind == Kind::TREE)) {
+				KIND_NEED(data != source->get_gaussian_data());
+				CHECK(data->get_gaussian(7).position == source->get_gaussian_data()->get_gaussian(7).position);
+				PackedFloat32Array opacities;
+				opacities.resize(300);
+				opacities.fill(0.25f);
+				data->set_opacities(opacities);
+				if (kind == Kind::TREE) { CHECK(snapshot->is_current()); }
+				CHECK(source->get_gaussian_data()->get_gaussian(7).opacity != 0.25f);
+				opacities.fill(0.75f);
+				source->get_gaussian_data()->set_opacities(opacities);
+				CHECK(data->get_gaussian(7).opacity == 0.25f);
+				if (kind == Kind::TREE) {
+					CHECK_FALSE(copy_snapshot->is_current()); // The tree of the copy knows that its splats changed.
+					CHECK_FALSE(snapshot->is_current()); // Now the original's as well.
+				}
+			}
+			if (deep) {
+				Dictionary level = copy->get_metadata()["level"];
+				level["name"] = "new";
+				CHECK(String(Dictionary(source->get_metadata()["level"])["name"]) == String("old"));
+			}
+		}
+	}
 }
 
 static float legacy_dc(float p_colour) { // 1.5 * sigmoid(x) - 0.25 = p_colour

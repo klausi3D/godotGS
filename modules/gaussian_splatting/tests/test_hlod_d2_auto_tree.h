@@ -143,7 +143,7 @@ inline String tree_sha(const Dictionary &p_manifest) {
 		interior[field] = double(interior.get(field, 0));
 	}
 	params["interior"] = interior;
-	Dictionary key;
+	Dictionary key; // "ignore_island_marks" is a bool and needs no type restored.
 	key["source_fingerprint"] = p_manifest.get("source_fingerprint", "");
 	key["build_params"] = params;
 	Dictionary codec = Dictionary(p_manifest.get("codec", Dictionary())).duplicate(true);
@@ -357,7 +357,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Dense layers propagate the act
 	Ref<FileAccess> header = FileAccess::open(output, FileAccess::READ);
 	D2_AUTO_NEED(header.is_valid());
 	header->seek(14 * sizeof(uint32_t));
-	CHECK(header->get_32() == 4u);
+	CHECK(header->get_32() == gs_hlod::kLayerBakeRuleVersion); // #1741: 6 (4 before)
 	header.unref();
 	GaussianSplatHlodTree tree;
 	Dictionary metadata;
@@ -365,8 +365,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Dense layers propagate the act
 	GaussianSplatHlodPagedSource paged;
 	D2_AUTO_NEED(paged.open(output, tree, metadata, reason) == OK);
 	D2_AUTO_NEED(tree.nodes.size() > 1);
-	CHECK(paged.get_info().bake_rule_version == 4u);
-	CHECK(tree.bake_rule_version == 4u);
+	CHECK(paged.get_info().bake_rule_version == gs_hlod::kLayerBakeRuleVersion);
+	CHECK(tree.bake_rule_version == gs_hlod::kLayerBakeRuleVersion);
 	Vector<Gaussian> actual;
 	Vector<Vector3> sh;
 	D2_AUTO_NEED(paged.read_node_payload(0, actual, sh, reason) == OK);
@@ -385,7 +385,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Dense layers propagate the act
 	D2_AUTO_NEED(resident.high == spec.sh_high_order);
 	gs_hlod::BakeResult oracle;
 	D2_AUTO_NEED(gs_hlod::bake_world(resident.view(), gs_hlod::BakeParams(), oracle, &reason, &error));
-	D2_AUTO_NEED(error == OK && oracle.tree.bake_rule_version == 4u);
+	D2_AUTO_NEED(error == OK && oracle.tree.bake_rule_version == gs_hlod::kLayerBakeRuleVersion);
 	D2_AUTO_NEED(tree.nodes.size() == oracle.tree.nodes.size());
 	for (uint32_t i = 0; i < tree.nodes.size(); ++i) {
 		const auto &expected = oracle.tree.nodes[i];
@@ -565,7 +565,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] GSQ to codec-none V4 equals in
 	CHECK(tree.leaf_splat_count == oracle.tree.leaf_splat_count);
 	CHECK(tree.interior_splat_count == oracle.tree.interior_splat_count);
 	CHECK(tree.sh_high_order_count == oracle.tree.sh_high_order_count);
-	CHECK(tree.bake_rule_version == 1);
+	CHECK(tree.bake_rule_version == gs_hlod::kBakeRuleVersion);
 	CHECK(std::memcmp(tree.origin, oracle.tree.origin, sizeof(tree.origin)) == 0);
 	CHECK(String(manifest.get("content_generation", "")) == String::num_uint64(paged->get_info().content_generation));
 	const Array nodes = manifest.get("nodes", Array());
@@ -1215,8 +1215,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Bound GSQ auto-tree output rec
 			CHECK(sha != none_sha);
 		}
 	}
-	// The bound API currently exposes only the codec name, not individual
-	// CodecParams overrides. No hypothetical option names are added here.
 	CHECK(directory_empty(fixture.scratch));
 }
 
@@ -1265,7 +1263,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] GSQ auto-tree canonical node d
 	D2_AUTO_NEED(paged->open(output, tree, metadata, reason) == OK);
 	D2_AUTO_NEED(tree.nodes.size() == oracle.tree.nodes.size());
 	D2_AUTO_NEED(paged->get_nodes().size() == int(tree.nodes.size()));
-	CHECK(tree.bake_rule_version == 1);
+	CHECK(tree.bake_rule_version == gs_hlod::kBakeRuleVersion);
 	CHECK(tree.leaf_splat_count == oracle.tree.leaf_splat_count);
 	CHECK(tree.interior_splat_count == oracle.tree.interior_splat_count);
 	CHECK(tree.sh_high_order_count == resident.high);
@@ -1433,6 +1431,46 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Bound auto-tree API refuses in
 		CHECK_FALSE(FileAccess::exists(output));
 		CHECK_FALSE(FileAccess::exists(gs_world_generator::manifest_path_for(output)));
 		CHECK(directory_empty(fixture.scratch));
+	}
+	// The parameters of the codec: strict as well, and only for the codec that has them.
+	const auto params = [](const char *p_name, const Variant &p_value) {
+		Dictionary out;
+		out[p_name] = p_value;
+		return out;
+	};
+	const Array two_bits = { 8, 8 }, text_bits = { 8, 8, "8" }, many_bits = { 8, 8, 300 }, high_bits = { 8, 8, 9 };
+	const struct {
+		const char *codec;
+		Variant value;
+		const char *reason;
+	} codec_cases[] = {
+		{ "none", params("opacity_bits", 16), "codec_params_without_gsq" },
+		{ "gsq", 8, "option_type: codec_params" },
+		{ "gsq", params("sh_bit", 8), "unknown_codec_param: sh_bit" },
+		{ "gsq", params("codec_id", 2), "unknown_codec_param: codec_id" },
+		{ "gsq", params("sh_bits", 8), "codec_param_type: sh_bits" },
+		{ "gsq", params("sh_bits", two_bits), "codec_param_type: sh_bits" },
+		{ "gsq", params("sh_bits", text_bits), "codec_param_type: sh_bits" },
+		{ "gsq", params("sh_bits", many_bits), "codec_param_type: sh_bits" },
+		{ "gsq", params("sh_bits", high_bits), "gsq_invalid_params" },
+		{ "gsq", params("opacity_bits", 16.0), "codec_param_type: opacity_bits" },
+		{ "gsq", params("opacity_bits", 7), "gsq_invalid_params" },
+		{ "gsq", params("zstd_level", -1), "codec_param_type: zstd_level" },
+		{ "gsq", params("zstd_level", 23), "gsq_invalid_params" },
+		{ "gsq", params("pos_step_m", 1), "codec_param_type: pos_step_m" },
+		{ "gsq", params("pos_step_m", 0.0), "gsq_invalid_params" },
+		{ "gsq", params("pos_step_m", 1e-9), "gsq_invalid_params" }, // Too small and too large for the codec's own numbers.
+		{ "gsq", params("pos_step_m", 1e30), "gsq_invalid_params" },
+		{ "gsq", params("pos_step_m", Math::INF), "gsq_invalid_params" },
+	};
+	for (const auto &bad : codec_cases) {
+		Dictionary options = fixture.options();
+		options["codec"] = bad.codec;
+		options["codec_params"] = bad.value;
+		const Dictionary report = bound_build(fixture.input, output, options);
+		CHECK(int(report.get("error", OK)) == ERR_INVALID_PARAMETER);
+		CHECK_MESSAGE(String(report.get("reason", "")).begins_with(bad.reason), String(report.get("reason", "")), ", expected ", bad.reason);
+		CHECK_FALSE(FileAccess::exists(output));
 	}
 	// Required limit members, nested unknown keys and numeric types are strict too.
 	for (const char *key : { "max_ram_bytes", "max_scratch_bytes", "max_output_bytes", "deadline_sec", "typo_limit" }) {

@@ -1228,7 +1228,37 @@ void GaussianData::set_normals(const PackedVector3Array &p_normals) {
 }
 
 
+Ref<Resource> GaussianData::_duplicate(const DuplicateParams &p_params) const {
+    const Ref<Resource> copied = Resource::_duplicate(p_params);
+    const Ref<GaussianData> copy = copied;
+    if (copy.is_null()) {
+        return copied;
+    }
+    // Nobody else knows the copy yet, so its own lock is not needed. Written straight into it: a large world is in memory twice,
+    // not three times.
+    RWLockRead lock(data_rwlock);
+    if (gaussians.is_empty() || !_capture_chunk_snapshot_locked(0, gaussians.size(), copy->gaussians, copy->sh_high_order_coefficients,
+                                        copy->sh_first_order_count, copy->sh_high_order_count, nullptr)) {
+        copy->gaussians.clear();
+        copy->sh_high_order_coefficients.clear();
+        return copied;
+    }
+    copy->sh_high_order_capacity = copy->sh_high_order_count;
+    copy->sh_degree = sh_degree;
+    copy->is_2d_mode = is_2d_mode;
+    copy->is_antialiased = is_antialiased;
+    copy->_bump_content_revision();
+    copy->edit_state = edit_state; // Uncommitted edits and brush strokes.
+    copy->bake_info = bake_info; // So a baked colour grading can be taken back in the copy as well.
+    return copied;
+}
+
 AABB GaussianData::get_aabb() const {
+    RWLockRead read_lock(data_rwlock);
+    return _get_aabb_locked();
+}
+
+AABB GaussianData::_get_aabb_locked() const {
     if (gaussians.is_empty()) {
         return AABB();
     }

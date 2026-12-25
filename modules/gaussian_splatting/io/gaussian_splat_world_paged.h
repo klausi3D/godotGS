@@ -70,6 +70,11 @@ static constexpr uint32_t kNodeHomogeneousDc = 1u << 0u;
 static constexpr uint32_t kNodeCenterExact = 1u << 1u;
 static constexpr uint32_t kNodeKnownFlags = kNodeHomogeneousDc | kNodeCenterExact;
 static constexpr uint64_t kMaxMetadataBytes = 16u * 1024u * 1024u;
+// What a package takes over of a world's metadata: everything a world says about itself. One named exception:
+//   gs_generator  the identity of a generated plain world file (io/gs_world_generator.cpp): digests of its parameters and of its
+//                 content. In a package, which has other bytes and more splats, they would be wrong. Only the check of the plain
+//                 file reads it (tests/runtime/flythrough/verify_world_manifest.py); the package's manifest names its input.
+Dictionary package_metadata(const Dictionary &p_world);
 
 inline uint64_t align_up_page(uint64_t p_value) {
 	return (p_value + (kPageBytes - 1u)) & ~(kPageBytes - 1u);

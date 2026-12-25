@@ -1749,7 +1749,7 @@ class D25AutoTreePreflight(_TempCase):
         self.assertEqual(record["data"]["reason_code"], "ram_insufficient")
         estimate = record["data"]["builder_ram_estimate"]
         self.assertFalse(estimate["enforced"])
-        self.assertEqual(estimate["tiled_permanent_bytes"], 389_184_099_456)
+        self.assertEqual(estimate["tiled_permanent_bytes"], 391_247_193_216)  # 389_184_099_456 before #1741
         self.assertTrue(estimate["exceeds_job_limit"])
 
     def test_disk_below_two_outputs_plus_scratch_is_not_run(self):
@@ -2053,7 +2053,8 @@ class D25AutoTreeCache(_CacheCase):
         self.assertEqual(wc.complete_keys(self.cache, "A-v4_gsq_auto"), [])
         estimate = self.record("prime_auto_tree")["data"]["builder_ram_estimate"]
         self.assertEqual(estimate["writer_payload_bytes_range"], [69_155_364_864, 78_083_364_864])
-        self.assertEqual(estimate["full_worker_batch_subtotal_bytes"], 422_464_315_008)
+        # #1741: +2,063,093,760 B permanent node bound, +16 x 5,684,224 B per worker; 422_464_315_008 before
+        self.assertEqual(estimate["full_worker_batch_subtotal_bytes"], 424_618_356_352)
         self.assertIn("builder", estimate["reason"])
 
     def test_old_tree_keys_are_deleted_before_build_and_plain_is_preserved(self):

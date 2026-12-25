@@ -732,6 +732,9 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 					// As the former post-walk pass: a cap refusal of the drawn cut is budget-bound; no record demand is named.
 					out.budget_bound |= !pair_selection_fits;
 					++out.fade_refused; // Drawn as its coarse node.
+					if (pair_pages_fit && pair_splats <= int64_t(p_request.splat_budget) && pair_count <= int64_t(p_request.node_budget)) {
+						++out.fade_refused_by_records;
+					}
 				} else {
 					// #1472, unchanged for a missing band group: the record demand is the one of the ordinary demand path
 					// (the children replacing the parent), named only where that path's record cap alone refused it.

@@ -2717,6 +2717,7 @@ TEST_CASE("[GaussianSplatting][HLOD] a band group is admitted as a pair at the p
 	auto both = history.select(*data.ptr(), r);
 	CHECK(both.fade_pairs == 1);
 	CHECK(both.fade_refused == 1);
+	CHECK(both.fade_refused_by_records == 0); // The pages did.
 	CHECK(both.selected_count == 4);
 	CHECK(history.demand_count() == 0);
 	bool drew_first_pair = false;

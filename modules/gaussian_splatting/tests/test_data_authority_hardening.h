@@ -438,6 +438,105 @@ TEST_CASE("[GaussianSplatting][DataAuthority] Animation sampling is non-destruct
             "GaussianData::apply_animation_at_time() must stay removed -- animation is a non-destructive view.");
 }
 
+TEST_CASE("[GaussianSplatting][DataAuthority] duplicate() of splat data has the splats, and edits of the copy stay there") {
+    LocalVector<Gaussian> splats;
+    splats.resize(8);
+    LocalVector<Vector3> high_order;
+    high_order.resize(8 * 5);
+    for (uint32_t i = 0; i < 8; i++) {
+        splats[i] = _make_authority_test_splat(Vector3(float(i), 1.0f, 2.0f), Color(0.5f, 0.25f, 0.75f, 0.8f), Vector3(1.0f, 1.0f, 1.0f));
+        for (uint32_t k = 0; k < 5; k++) {
+            high_order[i * 5 + k] = Vector3(float(i), float(k), 0.5f);
+        }
+    }
+    Ref<::GaussianData> data;
+    data.instantiate();
+    data->set_gaussian_payload(splats, high_order, 3, 5, true, true);
+    data->set_meta("project", 7);
+    data->set_runtime_position(2, Vector3(9.0f, 9.0f, 9.0f)); // not committed
+    for (bool deep : { false, true }) {
+        const Ref<::GaussianData> copy = data->duplicate(deep);
+        if (copy.is_null() || copy->get_count() != 8) {
+            FAIL("the copy has no splats, deep ", deep);
+            continue;
+        }
+        LocalVector<Gaussian> copied;
+        LocalVector<Vector3> copied_high;
+        uint32_t first = 0, high = 0;
+        CHECK(copy->capture_chunk_snapshot(0, 8, copied, copied_high, first, high));
+        CHECK((first == 3 && high == 5 && copied_high.size() == high_order.size()));
+        CHECK(std::memcmp(copied.ptr(), splats.ptr(), 8 * sizeof(Gaussian)) == 0);
+        CHECK(std::memcmp(copied_high.ptr(), high_order.ptr(), high_order.size() * sizeof(Vector3)) == 0);
+        CHECK(copy->get_sh_degree() == data->get_sh_degree());
+        CHECK((copy->get_2d_mode() && copy->get_antialiased()));
+        CHECK(int(copy->get_meta("project", 0)) == 7);
+        CHECK(copy->has_modifications());
+        copy->commit_runtime_changes();
+        CHECK(copy->get_gaussian(2).position == Vector3(9.0f, 9.0f, 9.0f));
+        CHECK(data->get_gaussian(2).position == Vector3(2.0f, 1.0f, 2.0f));
+        CHECK(data->has_modifications());
+        // The other way round, and the other arrays.
+        PackedFloat32Array opacities;
+        opacities.resize(8);
+        opacities.fill(0.25f);
+        data->set_opacities(opacities);
+        CHECK(copy->get_gaussian(5).opacity == splats[5].opacity);
+        CHECK(splats[5].opacity != 0.25f);
+        data->set_gaussian_payload(splats, high_order, 3, 5, true, true);
+        data->set_runtime_position(2, Vector3(9.0f, 9.0f, 9.0f));
+        copy->resize(3);
+        CHECK(data->get_count() == 8);
+        CHECK(copy->capture_chunk_snapshot(0, 3, copied, copied_high, first, high));
+        CHECK(data->capture_chunk_snapshot(0, 8, copied, copied_high, first, high));
+        CHECK(std::memcmp(copied_high.ptr(), high_order.ptr(), high_order.size() * sizeof(Vector3)) == 0);
+    }
+}
+
+#ifdef THREADS_ENABLED
+TEST_CASE("[GaussianSplatting][DataAuthority] The bounding box is that of one state while another thread moves the splats") {
+    constexpr uint32_t splat_count = 200000; // so that a box takes longer to compute than a write waits
+    LocalVector<Gaussian> splats;
+    splats.resize(splat_count);
+    for (uint32_t i = 0; i < splat_count; i++) {
+        splats[i] = _make_authority_test_splat(Vector3(), Color(0.5f, 0.25f, 0.75f, 0.8f), Vector3(1.0f, 1.0f, 1.0f));
+    }
+    Ref<::GaussianData> data;
+    data.instantiate();
+    data->set_gaussians(splats);
+    PackedVector3Array near_positions, far_positions;
+    near_positions.resize_initialized(splat_count);
+    far_positions.resize_initialized(splat_count);
+    for (uint32_t i = 0; i < splat_count; i++) {
+        far_positions.set(int(i), Vector3(1000.0f, 0.0f, 0.0f));
+    }
+    data->set_positions(far_positions);
+    const AABB far_box = data->get_aabb();
+    data->set_positions(near_positions);
+    const AABB near_box = data->get_aabb();
+    CHECK(near_box != far_box);
+    std::atomic<bool> stop{ false };
+    std::atomic<uint32_t> writes{ 0 };
+    std::thread writer([&]() {
+        for (bool far_next = true; !stop.load(); far_next = !far_next) {
+            data->set_positions(far_next ? far_positions : near_positions);
+            ++writes;
+        }
+    });
+    uint32_t mixed = 0, seen_near = 0, seen_far = 0;
+    for (int i = 0; i < 400 || (writes.load() < 50 && i < 20000); i++) {
+        const AABB box = data->get_aabb();
+        seen_near += box == near_box ? 1 : 0;
+        seen_far += box == far_box ? 1 : 0;
+        mixed += box != near_box && box != far_box ? 1 : 0;
+    }
+    stop.store(true);
+    writer.join();
+    CHECK(writes.load() >= 50); // or nothing was written meanwhile
+    CHECK((seen_near > 0 && seen_far > 0));
+    CHECK_MESSAGE(mixed == 0, mixed, " boxes span both states");
+}
+#endif
+
 TEST_CASE("[GaussianSplatting][DataAuthority] Animated accessors tolerate concurrent payload mutation") {
 #ifndef THREADS_ENABLED
     MESSAGE("Skipping - THREADS_ENABLED is not enabled in this build");

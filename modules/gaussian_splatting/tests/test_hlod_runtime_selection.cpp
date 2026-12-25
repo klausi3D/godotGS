@@ -2088,6 +2088,7 @@ TEST_CASE("[GaussianSplatting][HLOD] cross-fade pairs need complete children and
 	CHECK(refused.status == gs_hlod_runtime::CutHistory::COMPLETE);
 	CHECK(refused.fade_pairs == 0);
 	CHECK(refused.fade_refused == 1);
+	CHECK(refused.fade_refused_by_records == 0); // The splat budget did.
 	CHECK(refused.budget_bound);
 	CHECK(refused.selected_count == 1);
 	CHECK(history.selected_fade(0) == 1.0f);
@@ -2096,6 +2097,20 @@ TEST_CASE("[GaussianSplatting][HLOD] cross-fade pairs need complete children and
 	CHECK(fits.fade_pairs == 1);
 	CHECK(fits.selected_splats == 6);
 	CHECK(fits.selected_count == 3);
+	CHECK(fits.fade_refused_by_records == 0);
+	{
+		auto short_of_records = r;
+		short_of_records.record_budget = 0.99 * fits.estimated_records / gs_hlod_runtime::kRecordAdmissionFactor;
+		auto by_records = history.select(data, short_of_records);
+		CHECK(by_records.fade_pairs == 0);
+		CHECK(by_records.fade_refused == 1);
+		CHECK(by_records.fade_refused_by_records == 1); // Only the records are missing: more of them would admit the pair.
+		short_of_records.splat_budget = 5;
+		auto by_both = history.select(data, short_of_records);
+		CHECK(by_both.fade_refused == 1);
+		CHECK(by_both.fade_refused_by_records == 0); // More records alone would not.
+		history.select(data, r);
+	}
 	// Without the cross-fade the same pose keeps the threshold hysteresis: a cold history draws the root alone.
 	gs_hlod_runtime::CutHistory hard;
 	if (!hard.reserve(7)) { FAIL("cut workspace unavailable"); return; }
