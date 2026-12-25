@@ -287,6 +287,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Splats from a file without normals are lit by their own shape again** (#1862). A `.spz` file, or a `.ply` file without
+  `nx`, `ny` and `nz`, that was loaded with `load_from_file()` gave every splat the normal (0, 0, 1), and splats that a
+  script made without normals got (0, 1, 0). A real-time light then lit all of them as if they faced the same way, also in
+  worlds that were baked from them. They now have a zero normal, which means "none", and the renderer takes the thinnest
+  axis of each splat, as it always did for imported files.
+  - *What to do:* nothing for `.ply` and `.spz` files; an old `.gsplatcache` is read again from its source. A `.gsplatworld`
+    or `.res` file that was made from such a file keeps the wrong normals, because they look like real ones. Bake or save it
+    again from its source. That also holds for a node that `set_splat_data()` filled and that is stored in a scene. A look
+    that was tuned to the old light can change. Round splats have no thinnest axis, and the renderer takes their X axis: a
+    script that makes round splats should set normals.
+- **Stored normals turn with their node only** (#1862). As soon as a `GaussianSplatNode3D` or a world was rotated, each stored
+  normal was also turned by the rotation of its own splat, so the light on it became noise.
+- The Normals style of the asset thumbnail is no longer empty for splats without normals (#1862). A picture that is in the
+  thumbnail cache already stays until the cache is cleared.
 - **`get_statistics()` no longer crashes the engine with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, a script that asked in every frame crashed the engine within seconds: the render
   thread was replacing the values while they were copied. `GaussianSplatNode3D.get_statistics()`,

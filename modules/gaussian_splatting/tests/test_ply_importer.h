@@ -1717,6 +1717,115 @@ TEST_CASE("[GaussianSplatting][PLY] stale v3 cache of untagged splats is rejecte
     DirAccess::remove_absolute(cache_path);
 }
 
+TEST_CASE("[GaussianSplatting][PLY] a PLY without normals loads a zero normal, a stored one is kept (#1862)") {
+    // Zero means "no normal": the renderer then lights a splat by its thinnest axis. The loader used to store (0, 0, 1),
+    // which lit all splats as if they faced one way.
+    LocalVector<Gaussian> splats;
+    splats.resize(2);
+    for (int i = 0; i < 2; i++) {
+        Gaussian g;
+        g.position = Vector3(float(i), 0.0f, 0.0f);
+        g.scale = Vector3(1.0f, 1.0f, 0.1f);
+        g.rotation = Quaternion();
+        g.opacity = 0.9f;
+        g.normal = i == 0 ? Vector3(0.0f, 0.0f, 1.0f) : Vector3(1.0f, 0.0f, 0.0f);
+        splats[i] = g;
+    }
+    auto expect = [&](const PLYLoader &p_loader, bool p_normals, const String &p_when) {
+        const Ref<GaussianData> data = p_loader.get_gaussian_data();
+        if (data.is_null() || data->get_count() != 2) {
+            FAIL("the loader must produce the two fixture splats: ", p_when);
+            return;
+        }
+        for (int i = 0; i < 2; i++) {
+            const Vector3 want = p_normals ? splats[i].normal : Vector3();
+            CHECK_MESSAGE(data->get_gaussian(i).normal == want,
+                    vformat("%s: splat %d has the normal %s, expected %s", p_when, i, data->get_gaussian(i).normal, want));
+        }
+    };
+
+    for (const bool with_normals : { false, true }) {
+        const String path = _make_ply_fixture_path(with_normals ? "with_normals" : "without_normals");
+        const String cache_path = path.get_basename() + ".gsplatcache";
+        REQUIRE(TestGaussianSplatting::write_gaussian_ply(path, splats, false, with_normals));
+        {
+            PLYLoader loader;
+            CHECK(loader.load_file(path) == OK);
+            expect(loader, with_normals, "binary");
+        }
+        if (!FileAccess::exists(cache_path)) {
+            FAIL("the first load must write a .gsplatcache");
+            _remove_ply_fixture(path);
+            return;
+        }
+        {
+            PLYLoader loader;
+            CHECK(loader.load_file(path) == OK);
+            CHECK(bool(loader.get_load_statistics().get("cache_hit", false)));
+            expect(loader, with_normals, "cache");
+        }
+        {
+            // A cache of the previous version holds the constant for a file without normals.
+            ResourceFormatLoaderGaussianSplatWorld format_loader;
+            Error load_err = OK;
+            Ref<GaussianSplatWorld> world = format_loader.load_resident(cache_path, &load_err);
+            Ref<GaussianData> cached = world.is_valid() ? world->get_gaussian_data() : Ref<GaussianData>();
+            if (cached.is_null()) {
+                FAIL("the .gsplatcache must be a readable world");
+                _remove_ply_fixture(path);
+                DirAccess::remove_absolute(cache_path);
+                return;
+            }
+            PackedVector3Array constant;
+            constant.push_back(Vector3(0, 0, 1));
+            constant.push_back(Vector3(0, 0, 1));
+            cached->set_normals(constant);
+            Dictionary metadata = world->get_metadata();
+            metadata[StringName("cache_version")] = 6;
+            world->set_metadata(metadata);
+            ResourceFormatSaverGaussianSplatWorld format_saver;
+            CHECK(format_saver.save(world, cache_path) == OK);
+            PLYLoader loader;
+            CHECK(loader.load_file(path) == OK);
+            CHECK_FALSE(bool(loader.get_load_statistics().get("cache_hit", true)));
+            expect(loader, with_normals, "stale cache");
+        }
+        _remove_ply_fixture(path);
+        DirAccess::remove_absolute(cache_path);
+    }
+
+    // The text parser: no column, one of three columns (that is no normal), and all three.
+    struct TextCase {
+        const char *columns;
+        const char *values;
+        Vector3 want;
+    };
+    const TextCase text_cases[] = {
+        { "", "", Vector3() },
+        { "property float nx\n", "0.6 ", Vector3() },
+        { "property float nx\nproperty float ny\nproperty float nz\n", "0 0 2 ", Vector3(0, 0, 1) },
+    };
+    for (const TextCase &text_case : text_cases) {
+        const String path = _make_ply_fixture_path("text_normals");
+        const String text = String("ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\n") +
+                text_case.columns +
+                "property float scale_0\nproperty float scale_1\nproperty float scale_2\n"
+                "property float rot_0\nproperty float rot_1\nproperty float rot_2\nproperty float rot_3\n"
+                "property float opacity\nproperty float f_dc_0\nproperty float f_dc_1\nproperty float f_dc_2\nend_header\n"
+                "0.5 0.5 0.5 " +
+                text_case.values + "1 1 1 1 0 0 0 0.8 0.5 0.5 0.5\n";
+        Ref<GaussianData> data;
+        if (_load_ply_text(path, text, data)) {
+            CHECK_MESSAGE(data->get_gaussian(0).normal == text_case.want,
+                    vformat("text '%s': the normal is %s, expected %s", text_case.values, data->get_gaussian(0).normal, text_case.want));
+        } else {
+            FAIL("the text PLY must load one splat");
+        }
+        _remove_ply_fixture(path);
+        DirAccess::remove_absolute(path.get_basename() + ".gsplatcache");
+    }
+}
+
 TEST_CASE("[GaussianSplatting][PLY] opacity survives import - logit round-trip (regression: all-0.5 bug)") {
     // Regression guard for the pre-2026-05-03 importer bug where PLY imports
     // never wrote opacity_logits, so every splat read back as sigmoid(0)=0.5.

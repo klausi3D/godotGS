@@ -1676,9 +1676,11 @@ void main() {
     vec3 normal_view = view_dir_scene;
     if (normal_mode != 1u) {
         if (dot(g.normal, g.normal) > 1e-6) {
+            // A stored normal is in object space, like the position: only the instance turns it. world_rotation also
+            // has the splat's own rotation, which belongs to the axis below and not to a stored normal (#1862).
             vec3 normal_world = (instance_flags & GS_INSTANCE_FLAG_ROTATION_IDENTITY) != 0u
                     ? g.normal
-                    : gs_quat_rotate(world_rotation, g.normal);
+                    : gs_quat_rotate(instance.rotation, g.normal);
             normal_view = normalize(mat3(scene_data_block.data.view_matrix) * normal_world);
         } else {
             // Fallback: derive a stable normal from the thinnest Gaussian axis

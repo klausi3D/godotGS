@@ -48,6 +48,7 @@
         "Wind Pushes Splats Into View",
         "Splat Objects At Rest",
         "Splat Shadows In An Omni Lamp",
+        "Splat Normals In Sunlight",
         "Old World Imports Survive An Upgrade"
       ],
       "godot_args": [],
@@ -84,6 +85,7 @@
         "Wind Pushes Splats Into View",
         "Splat Objects At Rest",
         "Splat Shadows In An Omni Lamp",
+        "Splat Normals In Sunlight",
         "Old World Imports Survive An Upgrade"
       ],
       "godot_args": [],

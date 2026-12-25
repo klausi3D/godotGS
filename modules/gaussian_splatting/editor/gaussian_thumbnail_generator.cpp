@@ -459,11 +459,10 @@ Ref<Image> GaussianThumbnailGenerator::_generate_normals_thumbnail(const Gaussia
         Vector3 normal;
         if (has_normals) {
             normal = Vector3(normals_array[s * 3 + 0], normals_array[s * 3 + 1], normals_array[s * 3 + 2]);
-        } else if (rot_base + 3 < rot_size) {
+        }
+        if (normal.is_zero_approx()) { // Zero means "none", the same as no array (#1862).
             Quaternion q(rotations[rot_base + 1], rotations[rot_base + 2], rotations[rot_base + 3], rotations[rot_base + 0]);
             normal = q.xform(Vector3(0, 0, 1));
-        } else {
-            normal = Vector3(0, 0, 1);
         }
         normal.normalize();
 

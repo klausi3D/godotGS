@@ -952,7 +952,7 @@ TEST_CASE("[GaussianSplatting][DataAuthority] Raw storage accessors compile-surv
 namespace {
 
 // Distinct from _make_authority_test_splat(): the normal is (1,0,0), NOT the
-// (0,1,0) that gaussian_splat_merge_sources() substitutes when a source's
+// (0,0,0) that gaussian_splat_merge_sources() substitutes when a source's
 // normal lane is short. That difference is the whole point -- it is what makes
 // "the merge silently defaulted this lane" observable instead of invisible.
 LocalVector<Gaussian> _make_failure_contract_cloud(int p_count) {
@@ -1193,13 +1193,13 @@ TEST_CASE("[GaussianSplatting][DataAuthority] Merge either preserves every sourc
         }
         CHECK_MESSAGE(normals_preserved,
                 "A merge reporting success must carry each source's normals through, "
-                "not substitute the (0,1,0) default for a lane whose allocation failed.");
+                "not substitute the (0,0,0) default for a lane whose allocation failed.");
     }
 
     SUBCASE("a source whose normals getter OOMs is refused, not defaulted") {
         // normals is the discriminating lane: the pre-round-2 guard checked only
         // positions and scales, so this exact input produced a "successful" merge
-        // whose every splat carried the (0,1,0) fallback instead of (1,0,0).
+        // whose every splat carried the (0,0,0) fallback instead of (1,0,0).
         source_assets.write[0]->_test_force_next_getter_failure(GaussianSplatAsset::TEST_GETTER_FAILURE_NORMALS);
 
         GaussianSplatMergeResult out;
@@ -1217,6 +1217,61 @@ TEST_CASE("[GaussianSplatting][DataAuthority] Merge either preserves every sourc
         CHECK_MESSAGE((out.data.is_null() || out.data->get_count() == 0),
                 "A refused merge must not hand back partially-defaulted geometry.");
     }
+}
+
+TEST_CASE("[GaussianSplatting][DataAuthority] A splat without a normal has a zero one in GaussianData, the asset and a merge (#1862)") {
+    // Zero is what the renderer takes for "no normal". Any other default lights all splats as if they faced one way.
+    Ref<::GaussianData> data;
+    data.instantiate();
+    data->resize(2);
+    CHECK(data->get_gaussian(0).normal == Vector3());
+
+    // An asset whose normals are shorter than its splats.
+    Ref<GaussianSplatAsset> short_asset;
+    short_asset.instantiate();
+    short_asset->set_splat_count(2);
+    PackedFloat32Array one_normal;
+    one_normal.push_back(1.0f);
+    one_normal.push_back(0.0f);
+    one_normal.push_back(0.0f);
+    short_asset->set_normals(one_normal);
+    const PackedVector3Array padded = short_asset->get_normal_vectors();
+    if (padded.size() == 2) {
+        CHECK(padded[0] == Vector3(1, 0, 0));
+        CHECK(padded[1] == Vector3());
+    } else {
+        FAIL("get_normal_vectors() must return one normal per splat");
+    }
+
+    // A merge turns and normalizes the normals. A zero one must stay exactly zero, the one beside it must turn.
+    PackedVector3Array normals;
+    normals.push_back(Vector3());
+    normals.push_back(Vector3(1, 0, 0));
+    data->set_normals(normals);
+    Ref<GaussianSplatAsset> asset;
+    asset.instantiate();
+    if (asset->populate_from_gaussian_data(data) != OK) {
+        FAIL("populate_from_gaussian_data() must succeed");
+        return;
+    }
+    GaussianSplatMergeSource source;
+    source.asset = asset;
+    source.transform = Transform3D(Basis(Vector3(0, 1, 0), Math::PI / 2).scaled(Vector3(2, 3, 4)), Vector3(1, 2, 3));
+    Vector<GaussianSplatMergeSource> sources;
+    sources.push_back(source);
+    GaussianSplatMergeResult out;
+    if (!gaussian_splat_merge_sources(sources, 10.0f, out) || out.data.is_null() || out.data->get_count() != 2) {
+        FAIL("the merge must produce two splats");
+        return;
+    }
+    int zeros = 0;
+    for (int i = 0; i < 2; i++) { // The merge may order the splats anew.
+        const Vector3 normal = out.data->get_gaussian(i).normal;
+        CHECK(normal.is_finite());
+        zeros += normal == Vector3() ? 1 : 0;
+        CHECK_MESSAGE((normal == Vector3() || normal.is_equal_approx(Vector3(0, 0, -1))), vformat("merged normal %s", normal));
+    }
+    CHECK_EQ(zeros, 1);
 }
 
 TEST_CASE("[GaussianSplatting][DataAuthority] A failed lane SHRINK that leaves the lane oversized fails closed") {

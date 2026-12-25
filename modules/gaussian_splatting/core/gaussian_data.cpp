@@ -556,7 +556,7 @@ void GaussianData::resize(int p_count) {
         g.rotation = Quaternion();
         g.opacity = 1.0f;
         g.sh_dc = Color(1, 1, 1, 1);
-        g.normal = Vector3(0, 1, 0);
+        g.normal = Vector3(); // None, until set_normals() (#1862).
         g.area = 1.0f;
         g.brush_axes = Vector2(1.0f, 1.0f);
         g.stroke_age = 0.0f;
