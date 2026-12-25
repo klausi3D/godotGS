@@ -210,7 +210,7 @@ Error stitch_node(Context &p_context, uint32_t id) {
 	String reason;
 	if (!bake_interior_node(spans, node.child_count, origin, edge, max_child_error,
 			params, scratch, result, &reason, &code)) {
-		return p_context.fail(code == ERR_OUT_OF_MEMORY ? code : ERR_INVALID_DATA);
+		return p_context.fail(code == ERR_OUT_OF_MEMORY ? code : ERR_INVALID_DATA, vformat("HLOD node %d: %s", id, reason));
 	}
 	if (p_context.check() != OK) {
 		return p_context.check();

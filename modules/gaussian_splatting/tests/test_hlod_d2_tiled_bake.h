@@ -8,7 +8,9 @@
 
 #include "test_macros.h"
 
+#include "../core/gaussian_semantic.h"
 #include "../core/gaussian_splat_hlod_tiled_bake.h"
+#include "../core/gaussian_splat_hlod_tiled_internal.h"
 #include "core/os/os.h"
 
 #include <algorithm>
@@ -166,7 +168,7 @@ inline bool complete(const BakeResult &p_result, const Input &p_input) {
 		FAIL("Incomplete/invalid tiled bake: ", error.utf8().get_data());
 		return false;
 	}
-	CHECK(t.bake_rule_version == 1u);
+	CHECK(t.bake_rule_version == gs_hlod::kBakeRuleVersion); // #1741: 5, the energy merge and count parent rule
 	CHECK(t.top_level_nodes.is_empty());
 	CHECK(t.instances.is_empty());
 	uint32_t next_child = 1;
@@ -577,6 +579,252 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] bounded Morton rank cuts prese
 		}
 		CHECK(indexed);
 		same_content(expected, actual);
+	}
+}
+
+// #1741 lower limit, at the real leaf size. The region/DC refusal allows one distinct semantic region / DC encoding
+// group per four splats of a node. The parent rule makes a node beside an overfull octant as small as a quarter leaf
+// plus one splat: 4,097 at leaf 16,384, so 1,025 groups bake and 1,026 are refused, by both bakers, with a message
+// that names the counts.
+inline TiledBakeParams small_tiles() {
+	TiledBakeParams p = params();
+	p.max_tile_splats = kMaxNodeSplats + 1u; // the planner, not a tile's in-core bake, splits the beside cells
+	return p;
+}
+
+inline Input region_limit_input(uint32_t p_groups) {
+	Input input;
+	uint32_t random = 0x17410001u;
+	auto unit = [&]() { return float(next_random(random) & 0xffffu) / 65536.0f; };
+	auto add = [&](float p_x0, uint32_t p_count, uint32_t p_groups_here) {
+		for (uint32_t i = 0; i < p_count; ++i) {
+			Gaussian g;
+			// Inside the 16 m lattice cell [0, 16)^3: x in [p_x0 + 0.5, p_x0 + 7.5], y and z in [0.5, 7.5].
+			const float x = unit(); // named: the order of evaluation of arguments is unspecified
+			const float y = unit();
+			const float z = unit();
+			g.position = Vector3(p_x0 + 0.5f + 7.0f * x, 0.5f + 7.0f * y, 0.5f + 7.0f * z);
+			g.scale = Vector3(0.03125f, 0.03125f, 0.03125f);
+			g.rotation = Quaternion();
+			g.opacity = 0.5f;
+			g.sh_dc = Color(0.25f, 0.5f, 0.75f, 1.0f);
+			g.semantic = gaussian_pack_semantic(uint16_t(p_groups_here > 1u ? 1u + i % p_groups_here : 0u), 0u);
+			input.gaussians.push_back(g);
+		}
+	};
+	add(0.0f, kMaxNodeSplats + 1u, 1u); // overfull octant [0, 8): one region
+	add(8.0f, kMaxNodeSplats / 4u + 1u, p_groups); // the octant beside it [8, 16): a quarter leaf plus one
+	return input;
+}
+
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] the region/DC limit of a node beside an overfull octant (#1741)") {
+	const uint32_t beside = kMaxNodeSplats / 4u + 1u; // 4,097
+	const uint32_t target = (beside + 3u) / 4u; // 1,025: ceil(4,097 / 4)
+	{
+		const Input fits = region_limit_input(target);
+		BakeResult baked;
+		D2_TILED_NEED(in_core(fits, baked));
+		// The fixture reaches the limit: an interior node over exactly the beside octant's splats, merged to its target
+		// with one splat per group.
+		bool found = false;
+		for (const GaussianSplatHlodNode &node : baked.tree.nodes) {
+			if (node.child_count == 0u) {
+				continue;
+			}
+			uint64_t children = 0u;
+			for (uint32_t c = 0; c < node.child_count; ++c) {
+				const GaussianSplatHlodNode &child = baked.tree.nodes[node.first_child + c];
+				children += child.child_count == 0u ? child.payload_count : 0u;
+			}
+			if (children == beside) {
+				found = true;
+				CHECK(node.payload_count == target);
+			}
+		}
+		CHECK(found);
+		for (const TiledBakeParams &tile_params : { params(), small_tiles() }) {
+			CAPTURE(tile_params.max_tile_splats);
+			const Source source(fits, false);
+			BakeResult tiled_result;
+			TiledBakeReport report;
+			D2_TILED_NEED(tiled(source, fits, tile_params, tiled_result, report));
+			same_content(baked, tiled_result);
+		}
+	}
+	const Input over = region_limit_input(target + 1u);
+	const String expected = vformat("hlod_region_encoding_merge_target_exceeded: the node's %d splats hold %d distinct "
+			"semantic region / DC encoding groups, but its frozen reduction target allows at most %d.", beside, target + 1u, target);
+	String error;
+	Error code = OK;
+	BakeResult refused;
+	CHECK_FALSE(bake_world(over.view(), BakeParams(), refused, &error, &code));
+	CHECK(code == ERR_INVALID_DATA);
+	CAPTURE(error);
+	CHECK(error.begins_with("HLOD node "));
+	CHECK(error.contains(expected));
+	CHECK(error.contains("at most one group per 4 splats"));
+	for (const TiledBakeParams &tile_params : { params(), small_tiles() }) {
+		CAPTURE(tile_params.max_tile_splats); // small tiles: the refusal comes from stitch_node, not a tile's bake
+		const Source source(over, false);
+		BakeResult tiled_refused;
+		TiledBakeReport report;
+		String tiled_error;
+		CHECK(TiledAutoTree::build(source, tile_params, tiled_refused, report, &tiled_error) == ERR_INVALID_DATA);
+		CAPTURE(tiled_error);
+		CHECK(tiled_error.contains(expected));
+	}
+}
+
+// #1741 structure of beside cells, which node_bound's derivation assumes (the bound itself is proven by that
+// derivation, not by this test): every split has one overfull octant (octant 0, recursing) and seven octants beside
+// it of a quarter leaf plus one splat each, spread over their octant so each becomes a beside interior. Three such
+// levels sit above a last overfull cube. The old bound's premise, at most floor(N / (leaf_max + 1)) interiors per
+// depth, fails here. Checked: beside interiors have only leaf children (so they are disjoint across all depths, at
+// most floor(N / (leaf_max / 4 + 1))), and both bakers stay within node_bound on this input, also with tiles of
+// leaf_max + 1 splats, so the planner splits the beside cells itself.
+inline Input beside_structure_input() {
+	Input input;
+	uint32_t random = 0x17410002u;
+	auto unit = [&]() { return float(next_random(random) & 0xffffu) / 65536.0f; };
+	auto cube = [&](const Vector3 &p_min, float p_edge, uint32_t p_count) {
+		for (uint32_t i = 0; i < p_count; ++i) {
+			Gaussian g;
+			const float x = unit();
+			const float y = unit();
+			const float z = unit();
+			g.position = p_min + Vector3(x, y, z) * p_edge;
+			g.scale = Vector3(0.001953125f, 0.001953125f, 0.001953125f);
+			g.rotation = Quaternion();
+			g.opacity = 0.5f;
+			g.sh_dc = Color(0.25f, 0.5f, 0.75f, 1.0f);
+			input.gaussians.push_back(g);
+		}
+	};
+	float edge = 64.0f; // the lattice cell [0, 64)^3, then [0, 32)^3, [0, 16)^3; the last overfull cube is [0, 8)^3
+	for (int level = 0; level < 3; ++level) {
+		const float half = 0.5f * edge;
+		for (uint32_t o = 1; o < 8u; ++o) {
+			const Vector3 octant(o & 1u ? half : 0.0f, o & 2u ? half : 0.0f, o & 4u ? half : 0.0f);
+			cube(octant + Vector3(0.03125f, 0.03125f, 0.03125f) * half, 0.9375f * half, kMaxNodeSplats / 4u + 1u);
+		}
+		edge = half;
+	}
+	cube(Vector3(0.25f, 0.25f, 0.25f), 7.5f, kMaxNodeSplats + 1u);
+	return input;
+}
+
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] beside cells over a quarter leaf hold only leaves, as the node bound assumes, in both bakers (#1741)") {
+	const Input input = beside_structure_input();
+	const uint32_t n = input.gaussians.size(); // 3 x 7 x 4,097 + 16,385 = 102,422
+	BakeResult baked;
+	D2_TILED_NEED(in_core(input, baked));
+	const GaussianSplatHlodTree &tree = baked.tree;
+	// Splats below each node (children follow their parent) and interiors per depth.
+	LocalVector<uint64_t> below;
+	LocalVector<uint32_t> depth;
+	below.resize(tree.nodes.size());
+	depth.resize(tree.nodes.size());
+	depth[0] = 0u;
+	for (uint32_t i = 0; i < tree.nodes.size(); ++i) {
+		for (uint32_t c = 0; c < tree.nodes[i].child_count; ++c) {
+			depth[tree.nodes[i].first_child + c] = depth[i] + 1u;
+		}
+	}
+	for (uint32_t i = tree.nodes.size(); i-- > 0u;) {
+		const GaussianSplatHlodNode &node = tree.nodes[i];
+		below[i] = node.child_count == 0u ? node.payload_count : 0u;
+		for (uint32_t c = 0; c < node.child_count; ++c) {
+			below[i] += below[node.first_child + c];
+		}
+	}
+	CHECK(below[0] == n);
+	LocalVector<uint32_t> per_depth;
+	uint32_t beside_interiors = 0u;
+	for (uint32_t i = 0; i < tree.nodes.size(); ++i) {
+		const GaussianSplatHlodNode &node = tree.nodes[i];
+		if (node.child_count == 0u) {
+			continue;
+		}
+		if (depth[i] >= per_depth.size()) {
+			per_depth.resize(depth[i] + 1u);
+		}
+		++per_depth[depth[i]];
+		if (below[i] <= kMaxNodeSplats) {
+			++beside_interiors;
+			CHECK(below[i] > kMaxNodeSplats / 4u);
+			for (uint32_t c = 0; c < node.child_count; ++c) {
+				CHECK(tree.nodes[node.first_child + c].child_count == 0u); // one level: only leaf children
+			}
+		}
+	}
+	uint32_t widest = 0u;
+	for (uint32_t count : per_depth) {
+		widest = MAX(widest, count);
+	}
+	CAPTURE(tree.nodes.size());
+	CAPTURE(widest);
+	CAPTURE(beside_interiors);
+	CHECK(beside_interiors == 21u); // the case exists: every beside octant got its merged level
+	CHECK(widest > n / (kMaxNodeSplats + 1u)); // the old premise fails at one depth
+	CHECK(beside_interiors <= n / (kMaxNodeSplats / 4u + 1u)); // the new term holds
+	CHECK(tree.nodes.size() <= tiled_bake::node_bound(n));
+	MESSAGE("#1741 beside structure: ", n, " splats, ", tree.nodes.size(), " nodes, widest depth ", widest,
+			" interiors, node_bound ", tiled_bake::node_bound(n));
+	for (const TiledBakeParams &tile_params : { params(), small_tiles() }) {
+		CAPTURE(tile_params.max_tile_splats);
+		const Source source(input, false);
+		BakeResult tiled_result;
+		TiledBakeReport report;
+		D2_TILED_NEED(tiled(source, input, tile_params, tiled_result, report));
+		same_content(baked, tiled_result);
+		CHECK(tiled_result.tree.nodes.size() <= tiled_bake::node_bound(n));
+	}
+}
+
+// #1741 review: a compact prop beside dense ground. Its octant holds more than a quarter leaf, all in one sub-octant.
+// A chain of beside nodes with one child each would shrink the 4:1 target per link (4,097 -> 1,025 -> 257 -> ... -> 1)
+// until its two semantic regions were refused, and the whole world with them; before #1741 the prop was one leaf. The
+// rule keeps it one leaf, in both bakers with the same bytes.
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] a compact prop of 2 or 20 regions beside dense ground stays one leaf in both bakers (#1741)") {
+	for (uint32_t regions : { 2u, 20u }) {
+		CAPTURE(regions);
+		Input input;
+		uint32_t random = 0x17410003u;
+		auto unit = [&]() { return float(next_random(random) & 0xffffu) / 65536.0f; };
+		auto add = [&](const Vector3 &p_min, const Vector3 &p_size, uint32_t p_count, uint32_t p_regions) {
+			for (uint32_t i = 0; i < p_count; ++i) {
+				Gaussian g;
+				const float x = unit();
+				const float y = unit();
+				const float z = unit();
+				g.position = p_min + Vector3(x, y, z) * p_size;
+				g.scale = Vector3(0.0078125f, 0.0078125f, 0.0078125f);
+				g.rotation = Quaternion();
+				g.opacity = 0.5f;
+				g.sh_dc = Color(0.25f, 0.5f, 0.75f, 1.0f);
+				g.semantic = gaussian_pack_semantic(uint16_t(p_regions > 1u ? 1u + i % p_regions : 0u), 0u);
+				input.gaussians.push_back(g);
+			}
+		};
+		// The lattice cell [0, 128)^3: dense ground in the octant [0, 64)^3, a 0.5 m prop of 6,000 splats with 2 or 20
+		// regions in the octant beside it, [64, 128) x [0, 64) x [0, 64). No chain, so no target refuses either.
+		add(Vector3(0.5f, 0.0f, 0.5f), Vector3(63.0f, 0.25f, 63.0f), 3u * kMaxNodeSplats, 1u);
+		add(Vector3(80.3f, 0.5f, 20.3f), Vector3(0.5f, 0.5f, 0.5f), 6000u, regions);
+		BakeResult baked;
+		D2_TILED_NEED(in_core(input, baked));
+		bool prop_leaf = false;
+		for (const GaussianSplatHlodNode &node : baked.tree.nodes) {
+			prop_leaf = prop_leaf || (node.child_count == 0u && node.payload_count == 6000u);
+		}
+		CHECK(prop_leaf);
+		for (const TiledBakeParams &tile_params : { params(), small_tiles() }) {
+			CAPTURE(tile_params.max_tile_splats);
+			const Source source(input, false);
+			BakeResult tiled_result;
+			TiledBakeReport report;
+			D2_TILED_NEED(tiled(source, input, tile_params, tiled_result, report));
+			same_content(baked, tiled_result);
+		}
 	}
 }
 

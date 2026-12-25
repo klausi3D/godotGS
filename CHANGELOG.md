@@ -69,9 +69,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Splats no longer darken half a room under an omni lamp**. A splat object or world in front of one face of an omni lamp's
   shadow cube also cast large black areas onto what the neighbouring faces see. A splat now casts only into the views that
   its extent reaches. Spot lights use the same test.
+- `GaussianSplatHlodAutoTree.build()` takes the GSQ parameters as `codec_params` (#1821), for example 8 bits for the spherical
+  harmonics. The default values, and packages built with them, are the same as before.
+- `GaussianSplatHlodAutoTree.build()` leaves splats marked as islands in the world when `ignore_island_marks` is on.
 
 ### Changed
 
+- `GaussianSplatHlodAutoTree.build()` keeps the metadata a project stored in a world. It dropped every key but `regions` and
+  `islands`. The only key that stays behind is `gs_generator`, the digests of a generated plain file.
+- **Merged HLOD levels lose much less of the light of the leaves they replace** (#1741). An interior splat now carries
+  the coverage of its members seen along its normal (estimated from their pairwise overlap), instead of
+  `1 - exp(-M / C)`, which kept only 0.66 to 0.97 of it per merge, so coarse levels got darker level by level. The
+  two largest axes may now widen up to 1.5x (before 1.25x) before opacity saturates at 0.99; the layer merges for
+  thin sheets keep their 1.10 and 1.0 limits. Coarse levels of a dense ground still get somewhat darker, because a
+  merged splat also spreads into neighbouring cells that are covered already; the ADR (§6.3) gives the measured
+  numbers per level. Worlds must be baked again to see it; the importer version goes to 9 with the tree builder change
+  that follows (the last PR of this stack), not with this one. New bakes carry bake rule 5 (plain), 6 (layer) or 7 (quality) instead of
+  1, 4 or 3, so old and new worlds can be told apart; worlds with the old numbers still load and draw as before.
+  Beside a cell too full for one leaf, every neighbouring cell over a quarter leaf is now split once into leaves, so it
+  gets one merged level of its own instead of keeping full detail whenever its neighbour refines; a compact cluster
+  whose splats lie in one octant stays a leaf. As a consequence, an interior node can be as small as 4,097 splats. The
+  refusal `hlod_region_encoding_merge_target_exceeded` (more than one distinct semantic region / DC encoding group per
+  four splats of a node) can therefore hit such a node with 1,025 groups, where before it took 4,097. The message now
+  names the node, its groups and the allowed number (#1837 tracks keeping such a node a leaf instead). The parent of
+  beside cells can refuse too, since a beside cell hands it only a quarter of its splats; that needs hundreds of
+  distinct regions in a few thousand splats.
 - **Removed: the class `AssetDependencyManager`**. It was experimental and nothing in the engine used it. A script that creates it
   with `AssetDependencyManager.new()` has to drop it; there is no replacement. Its methods go with it: `register_asset`,
   `unregister_asset`, `get_asset_id_from_path`, `get_asset_path_from_id`, `has_asset`, `add_dependency`, `remove_dependency`,
@@ -290,6 +312,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `duplicate()` of a `GaussianSplatWorld` gave an empty world, and `duplicate()` of a `GaussianData` one without splats
+  (#1801). The copy now has the splats, the HLOD tree and the file sources. After `duplicate(true)` its splats are its own.
+- Baking a world whose PLY side data has regions or wind, but no islands, no longer reserves 512 bytes per splat for the holes
+  that islands leave. Such worlds were refused from about 8 million splats on.
+- `GaussianData.get_aabb()` could read splats that another thread was replacing.
+- An intact world could be refused as damaged (`v4_reopen_stored_body_digest`) when a coordinate of a splat was exactly -0.0 and
+  the package was built out of core without GSQ. The import then kept the old format, which is not drawn next to splat objects.
 - **`get_statistics()` no longer crashes the engine with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, a script that asked in every frame crashed the engine within seconds: the render
   thread was replacing the values while they were copied. `GaussianSplatNode3D.get_statistics()`,
