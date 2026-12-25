@@ -91,6 +91,8 @@ public:
 		bool fail_after_frontier = false; // exercise reporting/cleanup after actual writes
 		const gs_hlod::TiledBakeTestHooks *tiled = nullptr; // borrowed through the build
 	};
+	// Called with the staged world after it was written, before it is read back. Null: none.
+	static inline void (*staged_world_hook_for_test)(const String &p_staged_world) = nullptr;
 	static Dictionary build_streamed_for_test(const String &p_input_path, const String &p_output_path, const Dictionary &p_options, const TestHooks &p_hooks);
 	// Unbound C++ identity oracle: old retained BakeResult -> BFS/bucket-0 writer
 	// route. Its payloads come from the same in-memory sink exercised by D2-2's

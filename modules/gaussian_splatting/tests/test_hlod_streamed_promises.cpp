@@ -241,8 +241,8 @@ struct Stage {
 	int object_splats = 4;
 	bool casting_light = false; // A light view latches the shadow rows before each publication, as a casting world does.
 
-	// One more instance of the one object asset, on the bare background above the wall.
-	void add_object(float p_x) {
+	// One more instance of the one object asset, on the bare background above the wall, in its plane unless p_z says otherwise.
+	void add_object(float p_x, float p_z = -4.0f) {
 		if (object_asset.is_null()) {
 			object_asset.instantiate();
 			object_asset->set_splat_count(object_splats);
@@ -262,7 +262,7 @@ struct Stage {
 		}
 		GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
 		object->set_splat_asset(object_asset);
-		object->set_position(Vector3(p_x, 12.3f, -4.0f));
+		object->set_position(Vector3(p_x, 12.3f, p_z));
 		tree->get_root()->add_child(object);
 		objects.push_back(object);
 	}
@@ -1112,6 +1112,10 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] streamed pro
 // With amortized colours, a splat's colour is kept from frame to frame by its place in the atlas. The new pool puts other splats
 // there: the object's colours must be its own from the first frame of the new pool on.
 // Not a proof of the clearing at the commit: without it this case stays green (the splats seen here are never cached ones yet).
+// The object stands in front of the wall and only its own opaque pixels are compared. The coarsest level, drawn while the new
+// pool holds the root's page alone, is one node of the whole wall whose merged splats light the whole view above the wall's edge
+// (#1852: with bake rule 5 they keep the leaves' coverage). In the wall's plane they blend over the object in either order, and
+// no row next to the object is dark at that level.
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] streamed promise: with amortized colours an object keeps its colours through a pool change") {
 	struct Features {
 		PipelineFeatureSet before = g_pipeline_feature_set;
@@ -1123,7 +1127,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] streamed pro
 	Stage stage;
 	if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
 	stage.object_splats = 15500; // 16 pages, side by side in the image: in the root's pool they lie where the old pool had the wall.
-	stage.add_object(11.8f);
+	stage.add_object(11.8f, -3.8f); // 0.2 m in front of the wall: every splat of it is nearer than every splat of the wall.
 	auto &state = stage.state();
 	String failure;
 	Watch start;
@@ -1133,31 +1137,116 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] streamed pro
 	budget.ps->set_setting(budget.key, int64_t(state.hlod_route_ledger.total() >> 20) + 4);
 	Watch tight;
 	if (!watch_until_steady(stage, tight, failure, [&]() { return state.hlod_selected_parents == 0 && state.hlod_instance_draw_records == 1; })) { FAIL("no steady view under the tight budget: ", failure); return; }
-	// The object's rows alone: beyond the wall's edge, which side of the picture that is.
+	// The object's rows: beyond the wall's edge, which side of the picture that is. Its own pixels there: those in its own
+	// colour in the settled view (the leaves light none of these rows), which its opaque splats cover completely.
 	const auto lit_in = [&](int p_from) { return lit_pixels(start.pixels.slice(VIEW_SIZE.x * 4 * p_from, VIEW_SIZE.x * 4 * (p_from + 10))); };
 	const int first_row = lit_in(0) > 0 ? 0 : VIEW_SIZE.y - 10;
 	const auto object_rows = [&](const Vector<uint8_t> &p_pixels) { return p_pixels.slice(VIEW_SIZE.x * 4 * first_row, VIEW_SIZE.x * 4 * (first_row + 10)); };
 	const Vector<uint8_t> object = object_rows(start.pixels);
-	if (lit_pixels(object) < 20) { FAIL("forcing premise: the object lights ", lit_pixels(object), " pixels of its rows"); return; }
-	for (const bool quantized : { true, false }) {
-		const uint64_t builds = state.hlod_bundle_builds;
-		g_quantization_config.per_chunk_quantization = quantized;
-		int wrong = 0, worst = 0, after = 0;
-		uint32_t smallest = UINT32_MAX;
-		const auto changed_pool = TestGaussianSplatting::gs_pump_until([&]() {
-			const Vector<uint8_t> now = stage.frame();
-			after += state.hlod_bundle_builds > builds ? 1 : 0;
-			smallest = MIN(smallest, state.hlod_stream_atlas_records);
-			int largest = 0;
-			differing_pixels(object, object_rows(now), &largest);
-			worst = MAX(worst, largest);
-			wrong += largest > 24 ? 1 : 0; // The two layouts round differently; another splat's colour is far off.
-			return after >= 24;
-		});
-		if (!changed_pool.ready()) { FAIL("the pool was never replaced: ", changed_pool.describe()); return; }
-		if (smallest > 1024) { FAIL("forcing premise: no pool of the root alone, the smallest held ", smallest, " records"); return; }
-		CHECK_MESSAGE(wrong == 0, "quantized ", quantized, ": the object had wrong colours in ", wrong, " frames (largest difference ", worst, ")");
+	const auto colour_at = [](const Vector<uint8_t> &p_pixels, int64_t p_i) { return uint32_t(p_pixels[p_i]) | uint32_t(p_pixels[p_i + 1]) << 8 | uint32_t(p_pixels[p_i + 2]) << 16; };
+	LocalVector<uint32_t> colours, counts; // The lit colours of the object's rows and how often each occurs.
+	uint32_t own_colour = 0, own_count = 0;
+	for (int64_t i = 0; i + 3 < object.size(); i += 4) {
+		const uint32_t c = colour_at(object, i);
+		if (c == 0) { continue; }
+		int64_t k = colours.find(c);
+		if (k < 0) {
+			colours.push_back(c);
+			counts.push_back(0);
+			k = colours.size() - 1;
+		}
+		if (++counts[k] > own_count) {
+			own_count = counts[k];
+			own_colour = c;
+		}
 	}
+	LocalVector<int64_t> own; // Byte offsets of the object's own pixels in its rows.
+	for (int64_t i = 0; own_colour != 0 && i + 3 < object.size(); i += 4) {
+		if (colour_at(object, i) == own_colour) { own.push_back(i); }
+	}
+	if (own.size() < 20) { FAIL("forcing premise: the object shows its own colour in ", int64_t(own.size()), " pixels of its rows"); return; }
+	// The largest difference of one channel at the object's own pixels.
+	const auto own_difference = [&](const Vector<uint8_t> &p_pixels) {
+		const Vector<uint8_t> rows = object_rows(p_pixels);
+		if (rows.size() != object.size()) { return 255; } // An unreadable frame is no proof of the right colours.
+		int largest = 0;
+		for (const int64_t i : own) {
+			for (int c = 0; c < 3; ++c) { largest = MAX(largest, Math::abs(int(object[i + c]) - int(rows[i + c]))); }
+		}
+		return largest;
+	};
+	// Both quantization changes, every frame until 24 frames after the new pool. p_frame sees each frame.
+	const auto change_pools = [&](const char *p_what, uint32_t &r_smallest, const std::function<void(const Vector<uint8_t> &, bool)> &p_frame) {
+		r_smallest = UINT32_MAX;
+		for (const bool quantized : { true, false }) {
+			const uint64_t builds = state.hlod_bundle_builds;
+			g_quantization_config.per_chunk_quantization = quantized;
+			int after = 0;
+			uint32_t smallest = UINT32_MAX;
+			const auto changed_pool = TestGaussianSplatting::gs_pump_until([&]() {
+				p_frame(stage.frame(), quantized);
+				after += state.hlod_bundle_builds > builds ? 1 : 0;
+				smallest = MIN(smallest, state.hlod_stream_atlas_records);
+				return after >= 24;
+			});
+			if (!changed_pool.ready()) { FAIL(String(p_what), ": the pool was never replaced: ", changed_pool.describe()); return false; }
+			if (smallest > 1024) { FAIL(String(p_what), ": forcing premise: no pool of the root alone, the smallest held ", smallest, " records"); return false; }
+			r_smallest = MIN(r_smallest, smallest);
+		}
+		return true;
+	};
+	int wrong[2] = {}, worst[2] = {}, frames[2] = {};
+	uint32_t smallest = 0;
+	if (!change_pools("with the object", smallest, [&](const Vector<uint8_t> &p_now, bool p_quantized) {
+			const int largest = own_difference(p_now);
+			worst[p_quantized] = MAX(worst[p_quantized], largest);
+			wrong[p_quantized] += largest > 24 ? 1 : 0; // The two layouts round differently; another splat's colour is far off.
+			++frames[p_quantized];
+		})) { return; }
+	for (const bool quantized : { true, false }) {
+		CHECK_MESSAGE(wrong[quantized] == 0, "quantized ", quantized, ": the object had wrong colours in ", wrong[quantized], " of ", frames[quantized], " frames (largest difference ", worst[quantized], ")");
+	}
+	// The same sequence without the object, as tight: the wall's coarsest level must light the object's own pixels, or this case
+	// does not look where the root's light falls. The smallest margin of 1, 2, 4 and 8 MiB whose pool holds the root's page alone.
+	stage.remove_object(0);
+	Watch leaves;
+	if (!watch_until_steady(stage, leaves, failure, [&]() { return state.hlod_selected_parents == 0 && state.hlod_instance_draw_records == 0; })) { FAIL("no steady view of the wall alone: ", failure); return; }
+	const int64_t held = int64_t(state.hlod_route_ledger.total() >> 20);
+	LocalVector<uint8_t> reached;
+	reached.resize(own.size());
+	bool root_pool = false;
+	for (const int64_t margin : { 1, 2, 4, 8 }) {
+		budget.ps->set_setting(budget.key, held + margin);
+		Watch alone;
+		if (!watch_until_steady(stage, alone, failure, [&]() { return state.hlod_selected_parents == 0; })) { continue; }
+		for (uint8_t &r : reached) { r = 0; }
+		bool changed = true;
+		uint32_t alone_smallest = UINT32_MAX;
+		for (const bool quantized : { true, false }) {
+			const uint64_t builds = state.hlod_bundle_builds;
+			g_quantization_config.per_chunk_quantization = quantized;
+			int after = 0;
+			const auto changed_pool = TestGaussianSplatting::gs_pump_until([&]() {
+				const Vector<uint8_t> rows = object_rows(stage.frame());
+				for (uint32_t k = 0; rows.size() == object.size() && k < own.size(); ++k) {
+					reached[k] |= rows[own[k]] != 0 || rows[own[k] + 1] != 0 || rows[own[k] + 2] != 0 ? 1 : 0;
+				}
+				after += state.hlod_bundle_builds > builds ? 1 : 0;
+				alone_smallest = MIN(alone_smallest, state.hlod_stream_atlas_records);
+				return after >= 24;
+			});
+			changed = changed && changed_pool.ready();
+		}
+		if (changed && alone_smallest <= 1024) {
+			root_pool = true;
+			break;
+		}
+	}
+	if (!root_pool) { FAIL("the wall alone: forcing premise: no pool of the root alone at a margin of 1, 2, 4 or 8 MiB"); return; }
+	int64_t lit = 0;
+	for (const uint8_t r : reached) { lit += r; }
+	MESSAGE("the object's own pixels: ", int64_t(own.size()), ", of them lit by the wall alone in its pool changes: ", lit);
+	CHECK_MESSAGE(lit >= 20, "forcing premise: the wall's coarsest level lights ", lit, " of the object's ", int64_t(own.size()), " own pixels");
 }
 
 // ---- The record limit of a streamed view follows from max_splats, its size and the budget alone (gs_hlod_bundle::view_overlap_limit).
