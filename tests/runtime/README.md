@@ -181,8 +181,8 @@ Each assertion is `live-pass`, `live-fail` (a failure no block explains), `block
 explained by its issue) or `stale-block` (listed as blocked but passing; the entry must be
 removed). A scenario passes only when every assertion is `live-pass` and nothing is
 blocked. Records, verdicts and screenshots land in `tests/runtime/build/gs_combined_1/`.
-The lane is `.github/workflows/gs_combined_1.yml`: reported on every PR, not required
-until the expectations file blocks nothing.
+The lane is `.github/workflows/gs_combined_1.yml`: reported on every PR that touches its
+paths, not required yet (what is missing: `docs/governance/github-settings.md`).
 
 ```bash
 python tests/runtime/run_runtime_validation.py --godot-binary <binary> \

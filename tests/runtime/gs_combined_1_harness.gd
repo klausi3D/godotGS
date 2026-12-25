@@ -213,7 +213,8 @@ func _box_arrays(lo: Vector3, hi: Vector3, bone: int) -> Array:
 	]
 	for face in faces:
 		var q: Array = face[1]
-		for idx in [0, 1, 2, 0, 2, 3]:
+		# The corners go round counter-clockwise seen from outside; Godot draws the side that is clockwise (#1310).
+		for idx in [0, 2, 1, 0, 3, 2]:
 			verts.append(q[idx])
 			normals.append(face[0])
 			bones.append_array(PackedInt32Array([bone, 0, 0, 0]))
@@ -853,13 +854,18 @@ func _footprint(caster: Vector3, receiver_y: float) -> Vector3:
 	return caster + d * ((receiver_y - caster.y) / d.y)
 
 
-func _measure_shadows(img: Image) -> Dictionary:
-	var setups := {
+# Where S2 to S4 look for the shadow. The lit control is SHADOW_CONTROL_OFFSET beside it.
+func _shadow_points() -> Dictionary:
+	return {
 		# Ring casters: the ROI sits under the tube (+0.4 m in x), not under the hole.
 		"mesh_floor_under_splat_object": _footprint(Content.S2_CASTER + Vector3(0.4, 0, 0), Content.S2_FLOOR_CENTER.y),
 		"splat_ground_under_mesh": _footprint(Content.S3_MESH_CENTER, 0.0),
 		"splat_object_over_splat_world": _footprint(Content.S4_CASTER + Vector3(0.4, 0, 0), 0.0),
 	}
+
+
+func _measure_shadows(img: Image) -> Dictionary:
+	var setups := _shadow_points()
 	var out := {}
 	for name in setups:
 		var p: Vector3 = setups[name]

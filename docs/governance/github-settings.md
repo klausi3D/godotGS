@@ -68,6 +68,52 @@ Two consequences worth stating plainly:
   ADR**, tracked separately and deliberately not part of the change that closed the
   gaps above.
 
+## Next required check: `GS-COMBINED-1` (not required today, must not be set yet)
+
+`GS-COMBINED-1 Gate` (`.github/workflows/gs_combined_1.yml`) renders the game scene and judges it. It has never
+passed (661 runs up to 2026-12-25). This section says what has to be true before it may block merges, and how to switch
+it on then.
+
+**The name to require is `GS-COMBINED-1`**, with app GitHub Actions (`app_id` 15368). It is the `name:` of the status
+job. The job's id, `gs-combined-1`, is not a check: requiring it blocks every merge, because nothing ever reports it.
+The jobs `GS-COMBINED-1 GPU execution (self-hosted Linux GPU)` and `Build optimized editor for GS-COMBINED-1
+(self-hosted CPU)` must not be required either: GitHub counts a skipped job as passed.
+
+All of this must be true first:
+
+1. The owner has decided the three rows that cannot become green by themselves (2026-12-25; the reasons are in
+   `tests/runtime/gs_combined_1_expectations.json`):
+   - S1 asks for a lamp shadow drawing in every frame, but Godot keeps a lamp's shadow. Without a new rule it stays red.
+   - A6 compares colours in pixels that show two surfaces. Without a new rule it stays red.
+   - V1 (split screen) has no job. It must be built, or taken out of the required version.
+2. The gate is met in both variants on `master` in five nightly runs in a row (proposed number): `gate_met` is `true` and
+   the expectations file blocks nothing. No limit and no rule was changed without the owner's written decision; the
+   decisions of point 1 are such decisions.
+3. The path filter under `on: pull_request` is gone. Today a PR outside those paths gets no status at all and would wait
+   forever. A hosted job in the same workflow decides instead whether the gate must run. If that decision fails, the gate
+   runs.
+4. That job does not take over today's path list, because the list misses code that the gate runs: for example
+   `interfaces/` and `compute/` of the module, the shadow code in `servers/rendering/` and
+   `tests/runtime/gs_runtime_report.gd`. It lists the paths that cannot change the picture instead (such as `docs/`). The
+   status passes with "not applicable" only if every changed file is on that list; any other file runs the gate.
+5. The owner accepts what else it blocks. A draft PR and a PR from a fork are red by design. If the build runner or the
+   GPU runner is off, no PR that needs the gate can merge, not even one that repairs the runner, because
+   `enforce_admins` is `true`.
+
+Then the owner changes one setting: **Settings -> Branches -> `master` -> Edit -> Require status checks to pass before
+merging -> search `GS-COMBINED-1` -> source GitHub Actions -> Save changes**. Or on the command line, which adds the check
+and keeps the two others:
+
+```bash
+gh api -X POST repos/klausi3D/godotGS/branches/master/protection/required_status_checks/contexts \
+  -f 'contexts[]=GS-COMBINED-1'
+gh api repos/klausi3D/godotGS/branches/master/protection/required_status_checks --jq .checks
+```
+
+The second command must list `agentic-pr-gate`, `docs-build` and `GS-COMBINED-1`, each with `app_id` 15368. To switch it
+off again, send the first command with `-X DELETE`. Update the table above and the "reported, not required" notes in
+`.github/workflows/README.md` and [review policy](review-policy.md) in the same change.
+
 ## Settings as code (Phase 2)
 
 This page is hand-written, which is exactly how `GS-AUDIT-DOC-003` happened: the

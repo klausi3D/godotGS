@@ -61,7 +61,11 @@ const CHARACTER_COLOR := Color(1.0, 0.0, 1.0)
 const S2_FLOOR_CENTER := Vector3(-8.0, 0.03, -6.0)
 const S2_FLOOR_SIZE := Vector2(4.0, 4.0)
 const S2_CASTER := Vector3(-8.0, 1.2, -6.0)
-const S3_MESH_CENTER := Vector3(-12.0, 1.2, -16.0)
+# On the ground that S4 measures too, and clear of every other object, so that both patches S3 measures show only the ground.
+# At its first place, 18 m away, ring 1 covered the control patch in most frames and the shadow was about as high as the
+# patch (#1848). Not right of the middle (x > 0): there variant B still drew a coarser ground in frame 0 of 7 of 12 recorded
+# RTX 3080 runs, and a small shadow can get lost on a coarse ground (probably because each splat is lit only once).
+const S3_MESH_CENTER := Vector3(-2.8, 1.2, -6.5)
 const S4_CASTER := Vector3(-3.5, 1.0, -5.0)
 const SHADOW_CONTROL_OFFSET := Vector3(1.6, 0.0, 0.0)
 
