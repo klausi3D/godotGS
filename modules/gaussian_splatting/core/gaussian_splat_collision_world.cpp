@@ -774,7 +774,7 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 				problem, p_directory.path_join(STAGING), dir->file_exists(GaussianSplatCollisionWorld::FILE_NAME) ? "the earlier files stay in use" : "there is no collision in the folder"));
 	}
 	if (replaced == BROKEN) {
-		return fail(ERR_FILE_CANT_WRITE, vformat("%s cannot be replaced, and other files could not be put back, for example because a running game reads them. There is now no collision in %s. The earlier files are in %s, the new ones in %s. Close the game and bake again.",
+		return fail(ERR_FILE_CANT_WRITE, vformat("%s cannot be replaced, and other files could not be put back, for example because a running game reads them. There is now no collision in %s. The earlier files are in %s, and some may be back in the folder itself. The new ones are in %s. Close the game and bake again.",
 				problem, p_directory, aside, p_directory.path_join(STAGING)));
 	}
 
