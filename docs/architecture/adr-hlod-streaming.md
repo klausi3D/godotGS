@@ -402,6 +402,35 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   leaf, consecutively in octant order; the grouping depends only on the content of that
   parent, so it stays local to the branch. A **grouped leaf is addressed by its parent cell**
   (flag `grouped_leaf`) and its positions are relative to that parent cell's centre.
+- **Beside an overfull octant (parent rule, #1741).** If a cell has an octant over 16,384 splats,
+  every other octant over a quarter leaf (4,096) is subdivided too; the rest is grouped up to a
+  quarter leaf. Such an octant with at most 16,384 splats is *beside*. A beside cell is split **once**:
+  its occupied octants become leaves (grouped up to a quarter leaf, an octant over that a leaf of its
+  own), and the beside cell is one merged level above them. A beside cell whose splats lie in a single
+  octant, whose centres are bit-identical, or which has reached the minimum edge stays a leaf.
+  Without the rule, a full leaf beside a deep subtree keeps its full detail as soon as the parent
+  refines, however far away the leaf is (the selector refines a node while its largest child is
+  resolvable). With the rule, such a sibling gets one merged level of its own. Both bakers apply it:
+  in-core `bake_world`, and the tiled planner's `Planner::split` together with its level counts.
+  The first version applied the rule again inside a beside cell, which built chains of ever smaller
+  interiors around a compact cluster (4,097 > 1,025 > ... > 1) and refused a 0.5 m prop with two
+  regions at the seventh node; one level ends that.
+  **Lower limit:** a beside interior holds 4,097 to 16,384 splats, all of them leaf splats in at
+  least two octants. The region/DC purity refusal (§6.3, `hlod_region_encoding_merge_target_exceeded`)
+  keeps its density, at most one distinct region / DC encoding group per four splats of the node, so
+  such a node refuses at 1,025 groups, where the smallest interior node before refused only at 4,097.
+  A compact cluster in one octant stays a leaf, so its own cell is never refused. Its parent can be:
+  a beside node hands its parent only a quarter of its splats, so the parent's target shrinks with
+  it. Example: one cell of 16,385 splats and three beside cells of 4,097, each with 650 distinct
+  groups, give the parent 1,951 groups against a target of 1,793. That is rare (hundreds of distinct
+  regions in a few thousand splats). Tests pin both sides of the limit at the real leaf size, and a
+  two- and a twenty-region prop beside dense ground. Keeping a refused node a leaf instead of
+  refusing the world is #1837 (not built).
+  **Node bound** (`node_bound`, both bakers' reservations): ordinary interiors hold more than a leaf,
+  at most `N / 16,385` per depth over the height limit; beside interiors hold more than a quarter leaf
+  and have only leaf children, so they are disjoint across all depths, at most `N / 4,097`. With the
+  grouped index chunks the bound is about 3 % above the one before #1741 (1M splats: 65,409 nodes
+  instead of 63,457).
 - **Coincident centres.** Subdivision stops at a minimum cell edge of `2^-16` m (about
   15 µm, an absolute lattice level), or when all centres in a cell are bit-identical. A cell that still holds more than 16,384
   centres is emitted as an **index-split group**: its splats, ordered by
@@ -496,9 +525,29 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   Every other cell (or its rule-4 subdivisions below) yields one splat per group by
   **moment matching** (H3DGS) with weights
   `w = alpha x sigma_a x sigma_b`; mean, covariance (`Sigma_i + (mu_i - mu)(mu_i - mu)^T`), DC
-  and SH as `w`-weighted means. Opacity: alpha mass `M = sum alpha_i 2 pi sigma_a sigma_b`
-  against the merged capacity `C = 2 pi Sigma_a Sigma_b`; if `M > C` the two largest axes are
-  inflated by `k = min(sqrt(M / C), 1.25)`, then `alpha = min(0.99, 1 - exp(-M / C))`.
+  and SH as `w`-weighted means. Opacity (energy-preserving, #1741): the merged splat carries the
+  coverage `E` of its members seen along its normal, estimated from their pairwise overlap in the
+  plane of the two largest axes, `E = M (1 - e^-rho) / rho` with alpha mass
+  `M = sum alpha_i 2 pi sigma_a sigma_b` and `rho = 2 sum_{i<j} alpha_i alpha_j int G_i G_j / M`
+  (exact up to 512 members; above, an even stride of 512 over the members in a canonical order, a
+  fixed hash of the position bits first, with `rho` the sample's overlap over the sample's own mass
+  times `(n - 1) / (m - 1)`; the result does not depend on the order of the members. For
+  members of similar size it is typically within 5 % of the exact value (one sigma at most 4 %) at 1,024 and
+  4,096 members, about 8 % at 16,384; more for widely mixed sizes (0.7 to 1.3 at spread 1). Members at the same
+  position share a hash and are under-paired, which makes the estimate too high (every splat twice: 1.03 to 1.33)
+  in cells above 512 members). Against the merged capacity
+  `C = 2 pi Sigma_a Sigma_b` the two largest axes are inflated by
+  `k = clamp(sqrt(E / (0.99 C)), 1, 1.5)`, then `alpha = min(0.99, E / (k² C))`. The rule before
+  #1741, `k = min(sqrt(M / C), 1.25)` and `alpha = min(0.99, 1 - exp(-M / C))`, kept only 0.66 to
+  0.97 of the members' coverage per merge, and the loss compounded into darker coarse levels.
+  **What the rule does not fix:** `E` is the members' own coverage, but the merged splat's tails
+  reach into neighbouring cells that are covered already. A dense, opaque ground merged six levels
+  deep (4,096 leaves, cell size doubling per level) keeps 1.00 / 0.98 / 0.95 / 0.90 / 0.87 / 0.84 of
+  its leaves' coverage at depth 1 to 6 seen over the whole area with its border, and 1.00 / 0.97 /
+  0.93 / 0.88 / 0.82 / 0.77 over the interior only; a model of the rule before gives 0.48 at depth 4.
+  The coverage estimate itself is within a few percent of a rasterised union for members of
+  similar size; with widely spread sizes it underestimates the union (the estimate is 0.71 of the union at 512
+  members).
   **A cell with a single child is copied unchanged (identity).** The prototype measured in the
   first version of §5.2 applied the formula to single-child cells too, which maps a lone
   splat's 0.9 to 0.59; that was a bug, and §5.2 was re-measured with it fixed (S1 implementer
@@ -523,18 +572,22 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
     original count limit, try tangent pitches `eps / (4,2)`, `eps / (2,2)`, `eps / (2,1)`
     and `eps / (1,1)` in order. If none fits, use the original SAT merge at the same
     `eps`. Do not enlarge unrelated cells to accommodate sheets.
-  - For a dense group including leaf data, limit SAT inflation to 1.10. For a group made
+  - For a dense group including leaf data, limit SAT inflation to 1.10 (the energy target above
+    still sets alpha). For a group made
     entirely from child proxies, start with the moment covariance without inflation.
     If `sum w_i |mu_i - mu|² > sum w_i trace(Sigma_i)`, retain that fit. The spread
     comes mostly from the separation of the centres, so redistributing optical depth
     would fill gaps. Otherwise, the integrated optical depth of a Gaussian divided by
     `2 pi` is
-    `sigma_a sigma_b Li2(alpha)`. When the summed input value exceeds the fit, first
+    `sigma_a sigma_b Li2(alpha)`. When the summed input value exceeds the fit (whose alpha
+    starts at the energy target above, so this only ever raises it), first
     increase opacity up to 0.99, then widen the larger in-plane sigma by at most 1.25 and
     the other by at most 1.05. Stop at the input integral or the caps, whichever comes
     first. Preserve the thin sigma and the ordinary colour, SH and semantic fit.
   - Record rule 4 if any node used the subdivision, including nodes baked in streamed
-    tiles before stitching. Other merge-only trees retain rule 1. Both use the same
+    tiles before stitching. Other merge-only trees retain rule 1. Since #1741 (energy-preserving
+    merge and parent rule) the same two rules are numbered 6 and 5, and the quality rule 7
+    instead of 3; worlds with 1, 3 or 4 still load and draw unchanged, numbers are never reused. Both use the same
     payload format and remain readable. Rule 3 retains its original SAT candidate and
     quality comparison.
 - **Candidate `selected`.** Importance selection **from the full-detail leaves**, which is
@@ -1037,7 +1090,7 @@ is still not reachable, they report the numbers to the maintainer for an explici
 3. **Bake unit tests (S1a):** deterministic output; **no node over 16,384 splats**, including
    a fixture with 40,000 coincident centres (index-split group); node bounds contain the
    node's own payload at three sigma; moment matching preserves the weighted mean and second
-   moment **before inflation**, and inflation is at most 1.25x per axis; a single-child cell
+   moment **before inflation**, and inflation is at most 1.5x per axis (1.25x before #1741); a single-child cell
    is copied bit-exactly; interior overhead ≤ 35% on the fixtures; the world grid is stable
    (adding one splat changes only the cells on its path); node-relative positions round-trip
    within float32 resolution of the cell; a v2 file round-trips; a v1 file still loads.

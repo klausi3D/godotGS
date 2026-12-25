@@ -4114,7 +4114,7 @@ class OpenWorldProofContentValidationTests(unittest.TestCase):
 
 
 class OpenWorldHlodProofTests(unittest.TestCase):
-    """The shipped manifest's limits against the captured proof of run 51450846529 (decision N12).
+    """The shipped manifest's limits against the captured proof of run 51779591857 (decision N12).
 
     The file is `open_world_proof.py`'s output for that run's artifact, not hand-written."""
 

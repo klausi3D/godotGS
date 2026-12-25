@@ -2,11 +2,11 @@
   "binary_kind": "editor_tests",
   "provenance": {
     "binary": "godot.linuxbsd.editor.x86_64",
-    "commit": "90ef4140441d43dcb10d6e90efc6377605943b6d",
-    "run_id": "51450846529",
-    "sha256": "578eebd275434f0eebef53c0a4251ebe8d3c3c9f3cba696628f50f81f9e0b031"
+    "commit": "561705505cecc18d80506010e3005f7818b51aff",
+    "run_id": "51779591857",
+    "sha256": "a661938caa710cd8c10004d43d98bd5059894b114c23808055702a891b47c562"
   },
   "scons_args": "platform=linuxbsd target=editor optimize=speed_trace dev_build=no tests=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache-opt cache_limit=15 -j16",
-  "sha256": "578eebd275434f0eebef53c0a4251ebe8d3c3c9f3cba696628f50f81f9e0b031",
-  "version": "4.5.rc.custom_build.90ef41404"
+  "sha256": "a661938caa710cd8c10004d43d98bd5059894b114c23808055702a891b47c562",
+  "version": "4.5.rc.custom_build.561705505"
 }

@@ -3,7 +3,7 @@
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_hlod_bake.h"
 #include "../core/gaussian_splat_hlod_job.h"
-// node_bound(): the D2 tile bound of a rule-1 tree's node count, reused for the in-core job.
+// node_bound(): the D2 tile bound of a tree's node count (parent rule of #1741 included), reused for the in-core job.
 #include "../core/gaussian_splat_hlod_tiled_internal.h"
 #include "../core/gaussian_splat_world.h"
 

@@ -2437,7 +2437,8 @@ TEST_CASE("[GaussianSplatting][Importer] gsplatworld importer preserves payload 
     // 6: the bake snaps leaf centres to the HLOD route's exact form (#1582).
     // 7: V4 paged packages import (#1549).
     // 8: the default output is a paged V4 package (N1).
-    CHECK(importer->get_format_version() == 8);
+    // 9: new merge rule (#1741).
+    CHECK(importer->get_format_version() == 9);
 
     HashMap<StringName, Variant> options;
     options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
