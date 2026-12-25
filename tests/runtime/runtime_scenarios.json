@@ -15,7 +15,8 @@
         "Monitor Lifecycle Hardening",
         "GS Combined Occluder Geometry",
         "Splat Collision",
-        "Imported Splat Sources Survive Scene Save"
+        "Imported Splat Sources Survive Scene Save",
+        "World Export Fails Loudly"
       ],
       "godot_args": [],
       "fail_on_skip": true
