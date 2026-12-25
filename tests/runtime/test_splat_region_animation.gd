@@ -161,7 +161,7 @@ static func _fraction(t: float) -> float:
 
 
 func _frame() -> Image:
-	await RenderingServer.frame_post_draw
+	await GsRuntimeReport.frame_drawn()
 	return get_root().get_texture().get_image()
 
 

@@ -41,7 +41,8 @@ func _ready() -> void:
 
 Rules worth knowing:
 
-- **A region follows the object until you set a value.** After `regions/red/emission` is set, the region `red` keeps its own glow and still takes `tint` from the object. Reverting the value in the inspector, or `set("regions/red/emission", null)`, makes it follow the object again.
+- **A region follows the object until you set a value.** After `regions/red/emission` is set, the region `red` keeps its own glow and still takes `tint` from the object. Reverting the value in the inspector, or `set("regions/red/emission", null)`, makes it follow the object again. The same holds for a track and for a `RESET` key: once one has written a value, the region owns it until you set `null`.
+- **Instances.** An instance or an inherited scene can give back a value that its base scene sets; that is saved with it.
 - **The methods and the properties are the same values.** `set_tint()` and `set_region_override()` keep working. One difference: `set_region_override()` hands over a whole resource, so that region then follows the object in nothing.
 - **Names, not numbers.** `get_region_names()` lists the names the asset's manifest has. A value keeps its name when a new bake gives the region another ID. If the asset has no region of that name, the value is kept, has no effect, and the node shows a configuration warning.
 - **Regions without a name.** A PLY file can give its splats a `region_id` column, but no names. Such a region is addressed by its number, for example `regions/3/tint`, and appears in the inspector once a value is set.

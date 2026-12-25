@@ -30,6 +30,7 @@
 #include "scene/main/canvas_layer.h"
 #include "scene/main/viewport.h"
 #include "scene/resources/3d/world_3d.h"
+#include "scene/resources/packed_scene.h"
 #include "servers/rendering/renderer_scene_cull.h"
 #include "servers/rendering/renderer_rd/storage_rd/gaussian_splat_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
@@ -746,6 +747,12 @@ bool GaussianSplatNode3D::_set(const StringName &p_name, const Variant &p_value)
     if (_split_region_property(p_name, region, region_field)) {
         return _write_region_field(region, region_field, p_value);
     }
+    if (p_name == SNAME("inherited_region_values")) {
+        for (const String &name : PackedStringArray(p_value)) {
+            if (_split_region_property(name, region, region_field)) { _write_region_field(region, region_field, Variant()); }
+        }
+        return true;
+    }
 #ifndef DISABLE_DEPRECATED
     // One-release compatibility for the removed `ply_file_path` property
     // (commit "remove node raw file path surface"). Old `.tscn` files still
@@ -782,6 +789,29 @@ bool GaussianSplatNode3D::_set(const StringName &p_name, const Variant &p_value)
     return false;
 }
 
+// The regions/ values that a scene below this one sets and this node gave back: an instance or an inherited scene has to store that
+// they are gone, or loading brings them back. The property itself cannot say it: read, it gives the value in effect.
+PackedStringArray GaussianSplatNode3D::_get_inherited_region_values() const {
+    PackedStringArray names;
+    for (const Node *node = this; node; node = node->get_owner()) {
+        // As PropertyUtils::get_node_states_stack(): the root of the scene that is saved has its own old state as the instance state.
+        Ref<SceneState> state = node->get_owner() ? node->get_scene_instance_state() : node->get_scene_inherited_state();
+        for (; state.is_valid(); state = state->get_base_scene_state()) {
+            const int index = state->find_node_by_path(node->get_path_to(this));
+            if (index < 0 || index >= state->get_node_count()) { continue; }
+            for (int i = 0; i < state->get_node_property_count(index); ++i) {
+                const String name = state->get_node_property_name(index, i);
+                StringName region, field;
+                if (_split_region_property(name, region, field) && !names.has(name) &&
+                        !(region_overrides->own_fields(region) & GaussianSplatRegionOverride::field_bit(field))) {
+                    names.push_back(name);
+                }
+            }
+        }
+    }
+    return names;
+}
+
 bool GaussianSplatNode3D::_property_can_revert(const StringName &p_name) const {
     StringName region, region_field;
     return _split_region_property(p_name, region, region_field) &&
@@ -809,6 +839,10 @@ bool GaussianSplatNode3D::_get(const StringName &p_name, Variant &r_ret) const {
     StringName region, region_field;
     if (_split_region_property(p_name, region, region_field)) {
         return region_overrides->get_field(region, region_field, r_ret);
+    }
+    if (p_name == SNAME("inherited_region_values")) {
+        r_ret = _get_inherited_region_values();
+        return true;
     }
     if (p_name == StringName("stats/visible_splats")) {
         r_ret = (int64_t)visible_splat_count;
@@ -870,6 +904,10 @@ void GaussianSplatNode3D::_get_property_list(List<PropertyInfo> *p_list) const {
                 p_list->push_back(property);
             }
         }
+    }
+
+    if (!_get_inherited_region_values().is_empty()) {
+        p_list->push_back(PropertyInfo(Variant::PACKED_STRING_ARRAY, "inherited_region_values", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE));
     }
 
     // Add performance statistics as read-only properties

@@ -191,13 +191,21 @@ bool GSRegionOverrideState::set_field(const StringName &p_region, const StringNa
     }
     const bool created = value.is_null();
     if (created) { value.instantiate(); }
+    // As the resource will hold it: a track gives 64-bit floats, a script may give an integer, and neither equals the stored value.
+    const Variant current = value->get(p_field);
+    Variant wanted = p_value;
+    if (current.get_type() == Variant::FLOAT && p_value.is_num()) {
+        wanted = double(float(p_value));
+    } else if (current.get_type() == Variant::BOOL && p_value.is_num()) {
+        wanted = bool(p_value);
+    }
     if ((fields & bit) || (created && whole)) {
         // Nothing to do: no signal, no entry, and for a node at its defaults no table row beyond the neutral one.
-        if (value->get(p_field) == p_value) { return true; }
+        if (current == wanted) { return true; }
     }
     // Outside the lock: the Resource has its own, and it emits `changed`. The field counts as own only afterwards.
     bool valid = false;
-    value->set(p_field, p_value, &valid);
+    value->set(p_field, wanted, &valid);
     if (!valid) { return false; }
     MutexLock lock(mutex);
     const int id = whole ? 0 : _resolve(p_region);

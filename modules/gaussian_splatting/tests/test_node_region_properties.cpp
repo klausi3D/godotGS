@@ -328,4 +328,91 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] region properties survive a scen
     if (root) { memdelete(root); }
 }
 
+static Ref<PackedScene> save_and_load(Node *p_root, const String &p_name) {
+    const String path = TestUtils::get_temp_path(p_name);
+    Ref<PackedScene> scene;
+    scene.instantiate();
+    if (scene->pack(p_root) != OK || ResourceSaver::save(scene, path) != OK) { return Ref<PackedScene>(); }
+    return ResourceLoader::load(path, "PackedScene", ResourceFormatLoader::CACHE_MODE_REPLACE);
+}
+
+TEST_CASE("[GaussianSplatting][Node][SceneTree] an instance that gives back a region value of its scene keeps it given back") {
+    Ref<PackedScene> lamp_scene;
+    {
+        Lamp lamp;
+        CHECK(write(lamp.node, "regions/red/tint", Color(1, 0, 0)));
+        CHECK(write(lamp.node, "regions/red/emission", Color(2, 0, 0)));
+        CHECK(write(lamp.node, "regions/green/emission", Color(0, 3, 0)));
+        lamp_scene = save_and_load(lamp.node, "region_lamp.tscn");
+    }
+    if (lamp_scene.is_null()) { FAIL("the lamp's scene must save and load"); return; }
+    const auto stores = [](const GaussianSplatNode3D *p_node) {
+        List<PropertyInfo> properties;
+        p_node->get_property_list(&properties);
+        for (const PropertyInfo &property : properties) { if (property.name == "inherited_region_values") { return true; } }
+        return false;
+    };
+    {
+        // The lamp's own scene, opened to be edited: there the value is just gone.
+        Node *root = lamp_scene->instantiate(PackedScene::GEN_EDIT_STATE_MAIN);
+        GaussianSplatNode3D *lamp = Object::cast_to<GaussianSplatNode3D>(root);
+        if (!lamp) { FAIL("no lamp"); memdelete(root); return; }
+        CHECK(write(lamp, "regions/red/tint", Variant()));
+        CHECK_FALSE_MESSAGE(stores(lamp), "the scene itself has no base that sets a value");
+        memdelete(root);
+    }
+    // A level with the lamp in it, as an instance and as the root of an inherited scene.
+    for (const bool inherited : { false, true }) {
+        const String what = inherited ? "inherited scene" : "instance";
+        Node *root = inherited ? lamp_scene->instantiate(PackedScene::GEN_EDIT_STATE_MAIN_INHERITED) : memnew(Node3D);
+        if (inherited) { // As EditorNode does for "New Inherited Scene".
+            root->set_scene_inherited_state(lamp_scene->get_state());
+            root->set_scene_file_path(String());
+        } else {
+            root->set_name("Level");
+            Node *instance = lamp_scene->instantiate(PackedScene::GEN_EDIT_STATE_INSTANCE);
+            root->add_child(instance);
+            instance->set_owner(root);
+        }
+        GaussianSplatNode3D *lamp = Object::cast_to<GaussianSplatNode3D>(inherited ? root : root->get_child(0));
+        if (!lamp) { FAIL(what, ": no lamp"); memdelete(root); return; }
+        CHECK_FALSE_MESSAGE(stores(lamp), what, " without a change of its own stores a list");
+        CHECK(write(lamp, "regions/red/tint", Variant())); // One value of the region ...
+        CHECK(write(lamp, "regions/green/emission", Variant())); // ... and the only one.
+        CHECK(write(lamp, "tint", Color(0, 0, 1)));
+        const Rows expected = rows_of(lamp);
+        const Ref<PackedScene> level = save_and_load(root, inherited ? "region_inherited.tscn" : "region_level.tscn");
+        memdelete(root);
+        if (level.is_null()) { FAIL(what, ": must save and load"); return; }
+        const bool has_base = inherited ? level->get_state()->get_base_scene_state().is_valid() : level->get_state()->get_node_instance(1).is_valid();
+        CHECK_MESSAGE(has_base, what, ": saved as a copy, so there is no base to come back from");
+        root = level->instantiate();
+        lamp = Object::cast_to<GaussianSplatNode3D>(inherited ? root : root->get_child(0));
+        if (!lamp) { FAIL(what, ": no lamp after loading"); memdelete(root); return; }
+        CHECK_MESSAGE(same(expected, rows_of(lamp)), what, ": the scene's value is back");
+        CHECK_MESSAGE(Color(lamp->get("regions/red/tint")) == Color(0, 0, 1), what);
+        CHECK_MESSAGE(Color(lamp->get("regions/red/emission")) == Color(2, 0, 0), what);
+        CHECK_MESSAGE(lamp->test_region_overrides()->own_fields("green") == 0u, what);
+        memdelete(root);
+    }
+}
+
+TEST_CASE("[GaussianSplatting][Node] writing the same value again is no change, whatever number type it comes as") {
+    Lamp lamp;
+    const auto changes = [&](const char *p_property, const Variant &p_value) {
+        const uint64_t before = GSRegionOverrideState::changes();
+        CHECK(write(lamp.node, p_property, p_value));
+        return GSRegionOverrideState::changes() - before;
+    };
+    CHECK(changes("regions/red/opacity", 0.3) > 0u);
+    CHECK(changes("regions/red/opacity", 0.3) == 0u); // A track writes 64-bit floats, the resource holds 32 bits.
+    CHECK(changes("regions/red/opacity", 1) > 0u);
+    CHECK(changes("regions/red/opacity", 1) == 0u);
+    CHECK(changes("regions/red/opacity", 1.0) == 0u);
+    CHECK(changes("regions/red/highlight", true) > 0u);
+    CHECK(changes("regions/red/highlight", 1) == 0u);
+    CHECK(changes("tint_strength", 0) == 0u); // The default: no override.
+    CHECK(lamp.node->test_region_overrides()->own_fields("") == 0u);
+}
+
 } // namespace TestNodeRegionProperties
