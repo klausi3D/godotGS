@@ -1011,14 +1011,21 @@ def _validate_content_validation_coverage(manifest: dict[str, Any]) -> list[str]
         # does not require open_world_proof at all has nothing to content-validate; that
         # the SHIPPED manifest requires it is asserted separately, against the real file,
         # in tests/ci/test_renderer_release_gates.py.
-        if group not in required_groups:
-            continue
-        validator = validators.get(group)
-        if not isinstance(validator, dict):
+        if group in required_groups and group not in validators:
             failures.append(
                 f"artifact_requirements.content_validators is missing a validator for "
                 f"{group!r}; without it that group is integrity-checked only and any file "
                 "with a matching digest satisfies it"
+            )
+
+    # Every entry, not only the groups above: an entry counts as "somebody reads this group", so
+    # a null, a string or a mistyped kind must not wait for the release to be noticed (#1863).
+    for group, validator in sorted(validators.items()):
+        if group in _CONTENT_VALIDATOR_METADATA_KEYS:
+            continue
+        if not isinstance(validator, dict):
+            failures.append(
+                f"artifact_requirements.content_validators.{group} must be a JSON object, got {validator!r}"
             )
             continue
         kind = validator.get("kind")
@@ -1307,6 +1314,10 @@ def _candidate_commit_metadata_failures(evidence: dict[str, Any]) -> list[str]:
     return failures
 
 
+# "The manifest has no entry for this group". A null entry is not that: it is a broken validator.
+_NO_CONTENT_VALIDATOR = object()
+
+
 def _validate_candidate_artifact_group(
     root: Path,
     group: Any,
@@ -1314,7 +1325,7 @@ def _validate_candidate_artifact_group(
     required_fields: Iterable[Any],
     commit: Any,
     commit_time: _dt.datetime | None,
-    content_validator: Any = None,
+    content_validator: Any = _NO_CONTENT_VALIDATOR,
 ) -> list[str]:
     failures: list[str] = []
     if not isinstance(artifact, dict):
@@ -1328,7 +1339,7 @@ def _validate_candidate_artifact_group(
     # whose digest did not match would report a second, confusing failure for one cause.
     # A group with a declared validator and NO integrity failure is always content-checked,
     # so "the file could not be read" can never be the reason a proof group goes unchecked.
-    if content_validator is not None and not integrity_failures:
+    if content_validator is not _NO_CONTENT_VALIDATOR and not integrity_failures:
         failures.extend(_validate_candidate_artifact_content(root, group, artifact, content_validator))
     return failures
 
@@ -1446,8 +1457,10 @@ def _validate_candidate_artifact_content(
         return path_failures
     if artifact_path is None:
         return [f"candidate artifact {group} path missing: {raw_path}"]
+    # Windows PowerShell 5.1 starts the evidence summary with a byte order mark.
+    encoding = "utf-8-sig" if kind == "production_evidence_summary" else "utf-8"
     try:
-        document = json.loads(artifact_path.read_text(encoding="utf-8"))
+        document = json.loads(artifact_path.read_text(encoding=encoding))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return [
             f"candidate artifact {group} is not readable as JSON, so it cannot be the "
@@ -1482,6 +1495,12 @@ def _content_commit_failures(group: Any, document: dict[str, Any], declared: Any
     if _normalize_sha(commit) != _normalize_sha(declared):
         return [f"candidate artifact {group} was produced from commit {commit!r}, but the bundle declares {declared!r}"]
     return []
+
+
+def _is_build_of(version: Any, commit: Any) -> bool:
+    """Whether `version`, what a Godot binary prints for --version, ends with the short form of `commit`."""
+    build = re.search(r"\.([0-9a-f]{7,40})$", version) if isinstance(version, str) else None
+    return build is not None and _normalize_sha(commit).startswith(build.group(1))
 
 
 def _content_validator_spec_failures(group: Any, validator: dict[str, Any]) -> list[str]:
@@ -1583,8 +1602,9 @@ def _runtime_validation_report_content_failures(
 ) -> list[str]:
     """The report of `tests/runtime/run_runtime_validation.py`: the whole profile ran and passed.
 
-    Stricter than the runner's exit code in one point: a scenario that ended without its
-    completion marker is only advisory there. It proved nothing, so it is refused here.
+    Stricter than the runner's exit code: a scenario that ended without its completion marker is
+    only advisory there, and one with zero assertions passes when it is on an allowlist. Both
+    proved nothing, so they are refused here.
     """
     scenarios, failures = _runtime_report_required_scenarios(group, validator)
     if failures:
@@ -1605,11 +1625,15 @@ def _runtime_validation_report_content_failures(
         failures.append(
             f"candidate artifact {group} is of profile {document.get('profile')!r}, not {validator['required_profile']!r}"
         )
-    version = document.get("godot_version")
-    build = re.search(r"\.([0-9a-f]{7,40})$", version) if isinstance(version, str) else None
-    if build is None or not _normalize_sha(document.get("commit")).startswith(build.group(1)):
+    # The profile is only the repository's if its rules came from the repository's file.
+    config = document.get("scenario_config")
+    expected_config = runner.DEFAULT_SCENARIO_CONFIG.relative_to(runner.ROOT).as_posix()
+    if not isinstance(config, str) or config.replace("\\", "/") != expected_config:
+        failures.append(f"candidate artifact {group} was run with scenario config {config!r}, not {expected_config!r}")
+    if not _is_build_of(document.get("godot_version"), document.get("commit")):
         failures.append(
-            f"candidate artifact {group} was run with Godot {version!r}, which is not a build of commit {document.get('commit')!r}"
+            f"candidate artifact {group} was run with Godot {document.get('godot_version')!r}, "
+            f"which is not a build of commit {document.get('commit')!r}"
         )
 
     tests = document["tests"]
@@ -1624,6 +1648,12 @@ def _runtime_validation_report_content_failures(
     for test in tests:
         if test["status"] != "passed":
             failures.append(f"candidate artifact {group} scenario {test['name']!r} is {test['status']!r}, not 'passed'")
+        elif test["name"] in scenarios:
+            assertions = test["completion"].get("assertions")
+            if type(assertions) is not int or assertions <= 0:
+                failures.append(
+                    f"candidate artifact {group} scenario {test['name']!r} passed with assertions={assertions!r}; it checked nothing"
+                )
     names = [test["name"] for test in tests]
     for scenario in scenarios:
         if names.count(scenario) != 1:
@@ -1642,9 +1672,11 @@ def _runtime_validation_report_content_failures(
 
 
 def _production_evidence_spec_failures(group: Any, validator: dict[str, Any]) -> list[str]:
-    flags = validator.get("required_flags")
-    if not isinstance(flags, list) or not flags or not all(isinstance(flag, str) and flag for flag in flags):
-        return [f"candidate artifact {group} content validator key 'required_flags' must be a non-empty list of flag names, got {flags!r}"]
+    for key in ("required_flags", "required_commands"):
+        names = validator.get(key)
+        if not isinstance(names, list) or not names or not all(isinstance(name, str) and name for name in names):
+            return [f"candidate artifact {group} content validator key {key!r} must be a non-empty list of names, got {names!r}"]
+    flags = validator["required_flags"]
     waived = validator.get("waived_flags", {})
     if not isinstance(waived, dict):
         return [f"candidate artifact {group} content validator key 'waived_flags' must be an object, got {waived!r}"]
@@ -1667,7 +1699,8 @@ def _production_evidence_summary_content_failures(
     """The `summary.json` of `tests/ci/collect_production_evidence.ps1`: ready on every flag.
 
     A flag that the manifest does not name is refused as well: then the collector has moved on
-    and somebody has to decide about the new flag.
+    and somebody has to decide about the new flag. A waiver excuses the verdict of a flag. It does
+    not excuse a run that did not take place, so the commands are required by name.
     """
     failures = _production_evidence_spec_failures(group, validator)
     if failures:
@@ -1686,10 +1719,34 @@ def _production_evidence_summary_content_failures(
             failures.append(f"candidate artifact {group} readiness flag {flag} is {ready!r}, not true")
     for flag in sorted(set(flags) - set(validator["required_flags"])):
         failures.append(f"candidate artifact {group} has readiness flag {flag!r}, which the manifest does not know")
-    if not results:
-        failures.append(f"candidate artifact {group} records no command: nothing was run")
+    results = [result if isinstance(result, dict) else {} for result in results]
+    names = [result.get("name") for result in results]
+    for command in validator["required_commands"]:
+        if command not in names:
+            failures.append(f"candidate artifact {group} does not record command {command!r}: it was not run")
+    qa_failures = document.get("qa_failures_excluding_streaming_visual")
+    if type(qa_failures) is not int or qa_failures != 0:
+        failures.append(
+            f"candidate artifact {group} reports {qa_failures!r} failed QA scenes besides the streaming one, not 0 "
+            "(null: QA left no results)"
+        )
+    if not _is_build_of(document.get("godot_version"), document.get("commit")):
+        failures.append(
+            f"candidate artifact {group} was collected with Godot {document.get('godot_version')!r}, "
+            f"which is not a build of commit {document.get('commit')!r}"
+        )
+    # 815_ready comes from a runtime report that an earlier run may have left in the checkout.
+    if flags.get("815_ready") is True:
+        proof = document.get("painterly_refusal_evidence")
+        proof = proof if isinstance(proof, dict) else {}
+        if _normalize_sha(proof.get("commit")) != _normalize_sha(document.get("commit")) or not _is_build_of(
+            proof.get("godot_version"), document.get("commit")
+        ):
+            failures.append(
+                f"candidate artifact {group} takes 815_ready from a runtime report of commit {proof.get('commit')!r} "
+                f"and Godot {proof.get('godot_version')!r}, not of commit {document.get('commit')!r}"
+            )
     for index, result in enumerate(results):
-        result = result if isinstance(result, dict) else {}
         if result.get("passed") is not True:
             failures.append(
                 f"candidate artifact {group} command {result.get('name', index)!r} did not pass "
@@ -1978,7 +2035,7 @@ def _validate_candidate_artifacts(root: Path, manifest: dict[str, Any], evidence
                 required_fields,
                 commit,
                 commit_time,
-                content_validator=content_validators.get(group),
+                content_validator=content_validators.get(group, _NO_CONTENT_VALIDATOR),
             )
         )
         if group in _CANDIDATE_REPORT_FIELDS:

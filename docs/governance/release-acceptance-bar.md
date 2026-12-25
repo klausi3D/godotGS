@@ -341,12 +341,17 @@ via `--artifact-sha`.
 >   `run_runtime_validation.py --profile release-ci` from the candidate commit, run with a
 >   binary of that commit. Every GDScript scenario of the profile must be in it once, and
 >   every scenario in it must have passed: not failed, not skipped, not without a completion
->   marker. The renderer proof must have passed. The runner writes `schema`, `commit` and
+>   marker, and not without an assertion. The rules must be those of
+>   `tests/runtime/runtime_scenarios.json`, not of another `--scenario-config`. The renderer proof must have passed. The runner writes `schema`, `commit` and
 >   `godot_version` for this check, so a report from before #1863 is refused.
 > * **`production_evidence_summary`** must be the `summary.json` of
 >   `collect_production_evidence.ps1` from the candidate commit, with every readiness flag
->   true and every recorded command passed. A flag may be waived only in the manifest
->   (`waived_flags`), with an issue number and a reason. No flag is waived today, and
+>   true and every recorded command passed. The binary, and the runtime report behind
+>   `815_ready`, must be of that commit too. The runtime scenarios and the QA run must be
+>   recorded (`required_commands`). A flag may be waived only in the manifest
+>   (`waived_flags`), with an issue number and a reason. A waiver excuses a flag that is
+>   false, not a run with `-SkipQA`: QA must have run and nothing but the streaming scene
+>   may be missing. No flag is waived today, and
 >   `871_ready` and `902_ready` are still false on master (#1241), so no candidate can pass
 >   until they are true or an owner waives them.
 >

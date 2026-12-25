@@ -4414,8 +4414,9 @@ class CandidateReportContentTests(unittest.TestCase):
     Both were only hashed: a runtime report with 0 of 15 scenarios passed and a summary with every
     readiness flag false were accepted. The reports here come from their producers. The runtime
     report is written by `run_runtime_validation.main()`; only the Godot scenario runs are replaced.
-    The summary is the file of baseline_qa run 51696040481 on master (GPU runner), and with
-    PowerShell a second one is written by the collector itself. The shipped manifest decides.
+    The summary is the file of baseline_qa run 51696040481 on master (GPU runner). It is older than
+    the fields that name the binary and the runtime report behind 815_ready, so `captured_summary`
+    adds them; with PowerShell a second summary is written whole by the collector itself. The shipped manifest decides.
     """
 
     SUMMARY = ROOT / "tests" / "ci" / "fixtures" / "production_evidence_summary.json"
@@ -4457,7 +4458,8 @@ class CandidateReportContentTests(unittest.TestCase):
                 results.append(self.runner.TestResult(
                     name=name, command=["godot", "--script", name], duration=1.0, exit_code=int(status == "failed"),
                     stdout="output\n", stderr="", status=status, reasons=[] if status == "passed" else [status],
-                    metrics=proof if name == self.PROOF_SCENARIO else {}))
+                    metrics=proof if name == self.PROOF_SCENARIO else {},
+                    completion={"marker_present": True, "assertions": 3}))
             return results
 
         self.commit = self.head
@@ -4473,6 +4475,9 @@ class CandidateReportContentTests(unittest.TestCase):
     def captured_summary(self, **flags: Any) -> dict[str, Any]:
         summary = json.loads(self.SUMMARY.read_text(encoding="utf-8"))
         self.commit = summary["commit"]
+        origin = {"commit": self.commit, "godot_version": f"4.5.rc.custom_build.{self.commit[:9]}"}
+        summary["godot_version"] = origin["godot_version"]
+        summary["painterly_refusal_evidence"].update(origin)
         summary["issues"].update(flags)
         return summary
 
@@ -4534,6 +4539,27 @@ class CandidateReportContentTests(unittest.TestCase):
         report.update(passed=0, failed=report["total"])
         self.assert_refused(group, report, "every scenario must pass")
 
+    def test_a_runtime_report_with_other_rules_is_refused(self) -> None:
+        """Another scenario config can hold the same names and excuse every one of them."""
+        group = "runtime_validation_report"
+        other = self.root / "scenarios.json"
+        shutil.copyfile(self.runner.DEFAULT_SCENARIO_CONFIG, other)
+        self.assert_refused(group, self.runtime_report("--scenario-config", str(other)), "was run with scenario config")
+        report = self.runtime_report("--scenario-config", "tests/runtime/runtime_scenarios.json")
+        self.assertEqual(self.failures(group, report), [])
+        self.assertEqual(self.failures(group, {**report, "scenario_config": "tests\\runtime\\runtime_scenarios.json"}), [])
+        self.assert_refused(group, {**report, "scenario_config": None}, "was run with scenario config None")
+
+    def test_a_scenario_that_asserted_nothing_is_refused(self) -> None:
+        group = "runtime_validation_report"
+        for value in (0, None, True, "3"):
+            with self.subTest(assertions=value):
+                report = self.runtime_report()
+                report["tests"][0]["completion"]["assertions"] = value
+                self.assert_refused(group, report, f"{report['tests'][0]['name']!r} passed with assertions={value!r}")
+        report["tests"][0]["completion"] = {}
+        self.assert_refused(group, report, "passed with assertions=None")
+
     def test_an_unreadable_or_unknown_file_is_refused_for_both_groups(self) -> None:
         self.runtime_report()
         for group, own in (("runtime_validation_report", "has schema"), ("production_evidence_summary", "not a summary")):
@@ -4582,8 +4608,46 @@ class CandidateReportContentTests(unittest.TestCase):
                 summary = self.captured_summary(**ready)
                 summary["results"][index]["passed"] = False
                 self.assert_refused(group, summary, f"command {result['name']!r} did not pass")
-        self.assert_refused(group, {**self.captured_summary(**ready), "results": []}, "nothing was run")
+        self.assert_refused(group, {**self.captured_summary(**ready), "results": []}, "'qa_runner': it was not run")
+        for command in self.requirements["content_validators"][group]["required_commands"]:
+            with self.subTest(command_missing=command):
+                summary = self.captured_summary(**ready)
+                summary["results"] = [row for row in summary["results"] if row["name"] != command]
+                self.assert_refused(group, summary, f"does not record command {command!r}")
         self.assert_refused(group, {**self.captured_summary(**ready), "commit": "UNKNOWN"}, "was produced from commit 'UNKNOWN'")
+
+    def test_a_summary_with_a_byte_order_mark_is_read(self) -> None:
+        """`Set-Content -Encoding UTF8` writes one in Windows PowerShell 5.1."""
+        ready = self.captured_summary(**{"871_ready": True, "902_ready": True})
+        self.assertEqual(self.failures("production_evidence_summary", "\ufeff" + json.dumps(ready)), [])
+
+    def test_a_summary_with_a_binary_or_a_proof_of_another_commit_is_refused(self) -> None:
+        group = "production_evidence_summary"
+        ready = {"871_ready": True, "902_ready": True}
+        foreign = "4.5.rc.custom_build.fffffffff"
+        for version in (foreign, None, "", 7):
+            with self.subTest(binary=version):
+                self.assert_refused(group, {**self.captured_summary(**ready), "godot_version": version}, "was collected with Godot")
+        for field, value in (("commit", "f" * 40), ("commit", None), ("godot_version", foreign), ("godot_version", None)):
+            with self.subTest(proof=field, value=value):
+                summary = self.captured_summary(**ready)
+                summary["painterly_refusal_evidence"][field] = value
+                self.assert_refused(group, summary, "takes 815_ready from a runtime report of commit")
+        summary = self.captured_summary(**ready)
+        del summary["painterly_refusal_evidence"]
+        self.assert_refused(group, summary, "takes 815_ready from a runtime report of commit None")
+
+    def test_a_waiver_does_not_excuse_qa_that_did_not_run(self) -> None:
+        group = "production_evidence_summary"
+        waiver = {"issue": 1241, "reason": "test"}
+        self.requirements["content_validators"][group]["waived_flags"] = {"871_ready": waiver, "902_ready": waiver}
+        skipped = self.captured_summary()
+        skipped["results"] = [row for row in skipped["results"] if not row["name"].startswith("qa_")]
+        self.assert_refused(group, skipped, "does not record command 'qa_runner'")
+        for count in (None, 1, False):
+            with self.subTest(qa_failures=count):
+                summary = {**self.captured_summary(), "qa_failures_excluding_streaming_visual": count}
+                self.assert_refused(group, summary, f"reports {count!r} failed QA scenes")
 
     def test_a_waiver_excuses_a_false_flag_and_nothing_else(self) -> None:
         group = "production_evidence_summary"
@@ -4613,11 +4677,11 @@ class CandidateReportContentTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("pwsh"), "running the evidence collector requires pwsh")
     def test_a_summary_written_by_the_collector_is_read(self) -> None:
         """The collector runs whole, with a stub engine that passes: only what did not run is refused."""
-        def collect(marker: str) -> dict[str, Any]:
-            out = self.root / marker
+        def collect(marker: str, binary_commit: str = self.head) -> dict[str, Any]:
+            out = self.root / f"{marker}_{binary_commit[:9]}"  # one folder per run, so that only one summary matches
             subprocess.run([shutil.which("pwsh"), "-NoProfile", "-File", str(self.COLLECTOR), "-Root", str(ROOT),
-                            "-GodotBinary", str(self.stub_godot(self.head, f'echo "[RUNTIME_{marker}] stub"')), "-OutputRoot", str(out),
-                            "-RuntimeLoops", "1", "-SkipQA", "-SkipPainterly", "-PainterlyRefusalReport", str(self.root / "none.json")],
+                            "-GodotBinary", str(self.stub_godot(binary_commit, f'echo "[RUNTIME_{marker}] stub"')), "-OutputRoot", str(out),
+                            "-RuntimeLoops", "1", "-SkipQA", "-SkipPainterly", "-PainterlyRefusalReport", str(self.root / "painterly.json")],
                            capture_output=True, text=True, timeout=120, check=False)
             return json.loads(next(out.glob("*/summary.json")).read_text(encoding="utf-8"))
 
@@ -4625,7 +4689,17 @@ class CandidateReportContentTests(unittest.TestCase):
         self.commit = self.head
         found = self.failures("production_evidence_summary", summary)
         not_ready = ["943_ready", "871_ready", "815_ready", "902_ready"]
-        self.assertEqual([item.split(" is ")[0].split()[-1] for item in found], not_ready, found)
+        self.assertEqual([item.split(" is ")[0].split()[-1] for item in found if "readiness flag" in item], not_ready, found)
+        others = [item for item in found if "readiness flag" not in item]
+        self.assertEqual(len(others), 4, others)
+        self.assertEqual(sum("'qa_" in item and "it was not run" in item for item in others), 3, others)
+        self.assertIn("reports None failed QA scenes", others[3])
+        # The runtime report of an earlier commit still lies there.
+        _write(self.root / "painterly.json", json.dumps({"commit": "e" * 40, "godot_version": "old", "tests": []}))
+        stale = collect("PASS", binary_commit="f" * 40)
+        proof = stale["painterly_refusal_evidence"]
+        self.assertEqual((proof["commit"], proof["godot_version"]), ("e" * 40, "old"))
+        self.assert_refused("production_evidence_summary", stale, "was collected with Godot '4.5.rc.custom_build.fffffffff'")
         self.assert_refused("production_evidence_summary", collect("SKIP"), "897_907_ready is False",
                             "command 'runtime_interactive_state' did not pass")
 
@@ -4686,6 +4760,20 @@ class CandidateReportContentTests(unittest.TestCase):
         self.assertTrue(contract(lambda r: r["integrity_only_groups"].update(gone="a group that is not required")))
         self.assertTrue(contract(lambda r: r["content_validators"]["runtime_validation_report"].update(required_profile="typo")))
         self.assertTrue(contract(lambda r: r["content_validators"]["production_evidence_summary"].update(required_flags=[])))
+        self.assertTrue(contract(lambda r: r["content_validators"]["production_evidence_summary"].update(required_commands=[])))
+
+    def test_a_validator_entry_that_checks_nothing_is_refused_in_both_modes(self) -> None:
+        """An entry for a group counts as "somebody reads it", so it has to be a real validator."""
+        group = "docs_release_acceptance_report"
+        self.commit = self.head
+        del self.requirements["integrity_only_groups"][group]
+        for broken in (None, {}, "todo", {"kind": "typo"}):
+            with self.subTest(validator=broken):
+                self.requirements["content_validators"][group] = broken
+                found = checker._validate_content_validation_coverage(self.manifest)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(f"content_validators.{group}", found[0])
+                self.assert_refused(group, "# readme", "content validator")
 
     def test_the_shipped_manifest_requires_both_reports_for_the_release_profile(self) -> None:
         self.assertLessEqual({"runtime_validation_report", "production_evidence_summary"}, set(self.requirements["required_groups"]))

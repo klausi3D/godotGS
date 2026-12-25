@@ -288,10 +288,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **The release candidate gate reads the runtime report and the production evidence summary** (#1863). It only compared their
-  file hashes, so a release could pass with a runtime report in which every test had failed. Now every scenario of the
-  `release-ci` profile must have passed on the release commit, every readiness flag must be true, and the GPU and benchmark
+  file hashes, so a release could pass with a runtime report in which every test had failed. Now every GDScript scenario
+  of the `release-ci` profile must have passed on the release commit, every readiness flag must be true, and the GPU and benchmark
   reports that are hashed must be the ones that are read. `run_runtime_validation.py` writes `schema`, `commit` and
-  `godot_version` into its report for this. For those who prepare a release: older runtime reports are refused.
+  `godot_version` into its report for this, and `collect_production_evidence.ps1` writes `godot_version` and the commit of the
+  runtime report it used. For those who prepare a release: older runtime reports and evidence summaries are refused.
 - **`get_statistics()` no longer crashes the engine with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, a script that asked in every frame crashed the engine within seconds: the render
   thread was replacing the values while they were copied. `GaussianSplatNode3D.get_statistics()`,
