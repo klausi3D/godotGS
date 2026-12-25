@@ -169,7 +169,8 @@ layout(set = 0, binding = 15, std430) readonly buffer InstanceIndirectDispatch {
     uint unclamped_total;
 } instance_indirect;
 
-// Subpixel hysteresis history (packed key + visible flag).
+// Former sub-pixel hysteresis history: no longer read or written since the sub-pixel cull became thinning (#1851). The
+// host still binds it; the buffer goes in a follow-up.
 layout(set = 0, binding = 16, std430) buffer SubpixelHistory {
     uint entries[];
 } subpixel_history;
@@ -317,8 +318,15 @@ layout(set = 0, binding = 7, std430) buffer ProjectionBuffer {
 // 42856296220, and all of G10's 53 checkpoint intervals). COUNT now stores the exact footprint it counted with, and
 // EMIT bins from those bits, so EMIT can only emit into tiles COUNT reserved, by construction.
 // subpixel_visibility.visible[] values (the buffer is cleared to 0 before COUNT):
-const uint GS_BINNING_SUBPIXEL_VISIBLE = 1u; // passed the subpixel test (also the hysteresis input)
 const uint GS_BINNING_FOOTPRINT_STORED = 2u; // visible AND counted: the footprint below is this frame's
+
+// Sub-pixel splats (#1851): the ramp, thinning and rim in main(), derived there. Measured on the synthetic T0 worlds of
+// #1851 against keeping every splat: a 1/4 floor kept the frame cost within 1.03x of the old cull, 1/8 thinned holes
+// visibly coarser; the ramp width puts the full rescale at the edge and none at 1 px for the default edge 0.3 px.
+const float GS_SUBPIXEL_RAMP_WIDTH_PX = 0.7;
+const float GS_SUBPIXEL_MIN_KEEP = 0.25;
+const float GS_SUBPIXEL_MAX_THINNED_OPACITY = 0.5;
+const uint GS_SUBPIXEL_THINNING_SALT = 0x5bd1e995u; // decorrelates the keep test from other hashes of the same identity
 
 // Footprint words reuse the first nine words of the splat's ProjectedGaussian slot (9 or 10 words),
 // so the handshake costs no VRAM. EMIT reads them before it overwrites the slot with the payload,
@@ -1078,8 +1086,9 @@ void main() {
     // of the record. It scales the opacity every colour consumer sees (alpha clip, opacity-aware bounds, raster), so
     // COUNT and EMIT see the same value, but never the positional deformation: the legacy wind weight depends on the
     // stored opacity, and depth (sort) and the shadow caster deform with it, so the fade is applied after the deformation
-    // (below). It depends on the record only, never on the atlas address (D1). Subpixel history is keyed by the identity
-    // hash and decided from the radius, so a fade never changes it. A non-finite or out-of-range value is clamped.
+    // (below). It depends on the record only, never on the atlas address (D1). The sub-pixel thinning is keyed by the
+    // identity hash and decided from the footprint, so a fade never changes which splats it draws. A non-finite or
+    // out-of-range value is clamped.
     hlod_record_fade = clamp(selected.fade, 0.0, 1.0);
 #endif
 
@@ -1167,10 +1176,15 @@ void main() {
     vec2 screen_pos;
     mat2 cov2d;
     float linear_depth;
-    float raw_min_radius_proj;  // Pre-low-pass-filter minor radius for subpixel culling (#797)
+    float raw_min_radius_proj;  // Pre-low-pass-filter minor radius for the sub-pixel test (#797, #1851)
     float alpha_rescale_proj;   // Mip-Splatting α-rescale companion to the cov2d low-pass.
     bool compensate_low_pass = (instance_flags & GS_INSTANCE_FLAG_ANTIALIASED) != 0u;
-    vec3 conic = project_gaussian_2d(g, compensate_low_pass, screen_pos, cov2d, linear_depth, raw_min_radius_proj, alpha_rescale_proj);
+    // The rescale is always computed: without the flag an instance uses it only for its sub-pixel splats (#1851, below).
+    vec3 conic = project_gaussian_2d(g, true, screen_pos, cov2d, linear_depth, raw_min_radius_proj, alpha_rescale_proj);
+    const float low_pass_rescale = alpha_rescale_proj;
+    if (!compensate_low_pass) {
+        alpha_rescale_proj = 1.0;
+    }
     if (conic == vec3(0.0)) {
         // Counter already incremented in project_gaussian_2d
         return;
@@ -1312,18 +1326,18 @@ void main() {
     float max_radius = max(eigen.radius0, eigen.radius1) * effective_sigma;
     float min_radius = min(eigen.radius0, eigen.radius1) * effective_sigma;
 
-    // Use RAW min radius (pre-aspect-clamp) for subpixel culling (#797)
+    // Use RAW min radius (pre-aspect-clamp) for the sub-pixel test (#797, #1851)
     // The aspect-clamped min_radius is artificially inflated (e.g., 1.8px minimum),
     // preventing effective culling of truly subpixel splats at distance.
-    // Use RAW minor radius from projection (computed BEFORE low-pass filter) for subpixel culling (#797)
-    // The low-pass floor inflates projected radii for anti-aliasing, so raw radius is the stable cull signal.
+    // Use RAW minor radius from projection (computed BEFORE low-pass filter) for the sub-pixel test (#797, #1851)
+    // The low-pass floor inflates projected radii for anti-aliasing, so raw radius is the stable sub-pixel signal.
     // raw_min_radius_proj is the true screen-space minor radius before any anti-aliasing.
     float raw_min_radius_px = raw_min_radius_proj * effective_sigma;
 
     const float MIN_SPLAT_RADIUS = 0.1;
     float min_allowed_radius = max(MIN_SPLAT_RADIUS, params.tiny_splat_screen_radius);
 
-    // Debug: capture subpixel culling inputs (Q8.8 fixed-point)
+    // Debug: capture sub-pixel inputs (Q8.8 fixed-point)
     uint tiny_param_q8 = uint(clamp(params.tiny_splat_screen_radius * 256.0, 0.0, 4294967295.0));
     uint min_allowed_q8 = uint(clamp(min_allowed_radius * 256.0, 0.0, 4294967295.0));
     uint raw_min_q8 = uint(clamp(raw_min_radius_px * 256.0, 0.0, 4294967295.0));
@@ -1331,64 +1345,16 @@ void main() {
     GS_DEBUG_MAX(min_allowed_radius_q8, min_allowed_q8);
     GS_DEBUG_MAX(min_radius_min_q8_inv, 0xFFFFFFFFu - raw_min_q8);
 
-    // Hysteresis for subpixel culling to prevent flicker at the boundary.
-    // Visible splats stay visible until they drop below a lower threshold.
-    // Wide gap (1/3 ratio) handles view-dependent radius oscillation during camera rotation.
-    float enter_threshold = min_allowed_radius;
-    float exit_threshold = max(MIN_SPLAT_RADIUS, min_allowed_radius * (1.0 / 3.0));
-    uint history_size = min(params.total_gaussians, uint(subpixel_history.entries.length()));
-    if (history_size == 0u || gaussian_idx >= history_size) {
-        GS_DEBUG_INCREMENT(index_mismatch_count);
-        return;
-    }
-    uint history_idx = gaussian_idx;
-#if defined(GS_HLOD_RELATIVE_PAYLOAD)
-    uint history_key = identity_hash & 0x7FFFFFFFu;
-#else
-    uint history_key = gs_hash_u32(gaussian_idx) & 0x7FFFFFFFu;
-#endif
-#ifdef GS_ADDRESS_HISTORY
-    history_key = gs_hash_u32(gaussian_idx) & 0x7FFFFFFFu;
-    if (splat_ref.instance_id != 0u) {
-        history_key = gs_hash_u32(gaussian_idx ^ (splat_ref.instance_id * 0x85ebca6bu)) & 0x7FFFFFFFu;
-    }
-#endif
-    uint history_packed = 0u;
-#ifndef GS_TILE_GLOBAL_SORT_EMIT_PASS
-    history_packed = subpixel_history.entries[history_idx];
-#endif
-    bool was_visible = ((history_packed & 1u) != 0u) && ((history_packed >> 1u) == history_key);
-    float threshold = was_visible ? exit_threshold : enter_threshold;
-
-    bool is_visible;
-#ifdef GS_TILE_GLOBAL_SORT_COUNT_PASS
-    // COUNT computes visibility once and writes it for EMIT to consume.
-    is_visible = raw_min_radius_px >= threshold;
-    // GS_BINNING_FOOTPRINT_STORED replaces this just before the count loop (#1393).
-    subpixel_visibility.visible[global_idx] = is_visible ? GS_BINNING_SUBPIXEL_VISIBLE : 0u;
-#elif defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
-    // EMIT consumes COUNT's decision to avoid COUNT/EMIT divergence. Both non-zero states are
-    // subpixel-visible, so the hysteresis history below keeps its meaning.
-    is_visible = subpixel_visibility.visible[global_idx] != 0u;
-#else
-    // Non-global sort path: compute visibility directly.
-    is_visible = raw_min_radius_px >= threshold;
-#endif
-    // Only EMIT pass writes to history buffer to prevent COUNT/EMIT visibility mismatch.
-    // If both passes write, EMIT sees COUNT's writes and may make different decisions.
-#ifdef GS_TILE_GLOBAL_SORT_EMIT_PASS
-    // Atlas-indexed slots are collision-free for distinct atlas records, so
-    // scheduling cannot choose another record's key as a last writer. The stable
-    // tag rejects a new tenant, and reassignment clears the range before COUNT.
-    // Shared-asset instance histories remain the separate ADR #1245 limitation.
-    // EMIT uses COUNT's visibility and deliberately does not read this history.
-    atomicExchange(subpixel_history.entries[history_idx], (history_key << 1u) | (is_visible ? 1u : 0u));
-#endif
-
-    // Reject truly subpixel splats using pre-low-pass-filter minor radius (#797).
-    if (!is_visible) {
-        GS_DEBUG_INCREMENT(radius_reject);
-        return;
+    // Sub-pixel splats are thinned, not dropped (#1851). Dropping every splat under the edge s (tiny_splat_screen_radius,
+    // raw minor radius) left a leaf of sub-pixel splats black wherever the HLOD cut draws it beside a sibling the view
+    // still resolves (#1883). From s up to s + GS_SUBPIXEL_RAMP_WIDTH_PX the Mip-Splatting rescale (the share of the
+    // dilated footprint's mass the splat really has) is blended in with the weight w, fully below s: the dilation widens
+    // such a splat, and without the rescale it would gain that mass. An antialiased instance keeps its full rescale.
+    // The thinning and the rim follow below, once the fades are known. Nothing here depends on an earlier frame.
+    const float subpixel_weight = clamp((min_allowed_radius + GS_SUBPIXEL_RAMP_WIDTH_PX - raw_min_radius_px) /
+            GS_SUBPIXEL_RAMP_WIDTH_PX, 0.0, 1.0);
+    if (!compensate_low_pass) {
+        alpha_rescale_proj = mix(1.0, low_pass_rescale, subpixel_weight);
     }
 
     // Soft fade for very large splats: reduces blocky close-up artifacts without dropping tiles entirely.
@@ -1531,6 +1497,62 @@ void main() {
     // raster shades >= threshold is ever dropped. All thresholds derive from
     // GS_RASTER_ALPHA_THRESHOLD (no new magic number). Gated on opacity-aware culling so
     // the max-conservative / fidelity-override path is an exact no-op.
+    // Sub-pixel thinning and rim (#1851), see the ramp above.
+    // - Thinning: a splat whose geometric-mean sigma g (undilated footprint, px) is under the edge s is drawn only when a
+    //   hash of its stable identity is under p = clamp((g / s)^2, GS_SUBPIXEL_MIN_KEEP, 1), and a drawn splat carries 1/p
+    //   of the mass. g^2 is the splat's screen area in units of a splat of the edge's size, so the drawn splats cover a
+    //   pixel about as often as splats of size s would. p is 1 at the edge, so every splat the old cull kept is still
+    //   drawn. p is raised until the drawn opacity stays at most GS_SUBPIXEL_MAX_THINNED_OPACITY, so an opaque small splat
+    //   is never thinned (it could not carry 1/p).
+    // - Rim: the raster shades no pixel under GS_RASTER_ALPHA_THRESHOLD T. A Gaussian of peak a shades the mass
+    //   2 pi sigma^2 (a - T) above that floor, so the peak a r / p + T keeps its energy; T is added with the weight w, so a
+    //   splat above the ramp is drawn as trained.
+    // The key is the stable identity on the HLOD route (node, slot in the node, placement), so a still camera and a reload
+    // draw the same splats for the same cut. Off the route it is the atlas address and instance: the same splats while the
+    // asset stays resident, another equally dense subset after it is uploaded to another address. GS_ADDRESS_HISTORY (off
+    // the route, or the test-only address control) selects the address.
+#ifdef GS_ADDRESS_HISTORY
+    uint subpixel_identity = gaussian_idx ^ (splat_ref.instance_id * 0x9e3779b9u);
+#else
+    uint subpixel_identity = identity_hash;
+#endif
+    uint subpixel_key = gs_hash_u32(subpixel_identity ^ GS_SUBPIXEL_THINNING_SALT);
+    if (subpixel_weight > 0.0) {
+        const float full_opacity = clamp(deformation.opacity * region_emissive_opacity.w * instance.params.x * params.opacity_multiplier *
+                size_fade * aspect_fade * lens_fade, 0.0, 1.0);
+        if (full_opacity > 0.0) {
+            const float sigma_ratio = sqrt(max(low_pass_rescale, 0.0) * sqrt(1.0 / max(conic.x * conic.z - conic.y * conic.y, 1e-12))) /
+                    min_allowed_radius;
+            const float drawn_opacity = full_opacity * alpha_rescale_proj;
+            // An edge under MIN_SPLAT_RADIUS (0 included) turns the thinning off: every splat is drawn, energy-corrected.
+            const bool thinning = params.tiny_splat_screen_radius >= MIN_SPLAT_RADIUS;
+            const float keep = thinning ? clamp(max(clamp(sigma_ratio * sigma_ratio, GS_SUBPIXEL_MIN_KEEP, 1.0),
+                    drawn_opacity / GS_SUBPIXEL_MAX_THINNED_OPACITY), 0.0, 1.0) : 1.0;
+            if (keep < 1.0) {
+                if (float(subpixel_key >> 8u) * (1.0 / 16777216.0) >= keep) {
+                    GS_DEBUG_INCREMENT(radius_reject);
+                    return;
+                }
+            }
+            alpha_rescale_proj = min((drawn_opacity / keep + subpixel_weight * GS_RASTER_ALPHA_THRESHOLD) / full_opacity,
+                    1.0 / full_opacity);
+        }
+    }
+    // A splat whose brightest pixel stays under the raster's threshold is not binned: the raster would shade none of its
+    // pixels (same peak, unorm8 half-step and fast-exp guard as the opacity-aware bound below), so the picture is unchanged.
+    {
+        const float shaded_peak = clamp(max(g.opacity, deformation.opacity) * region_emissive_opacity.w * instance.params.x *
+                params.opacity_multiplier * size_fade * aspect_fade * lens_fade * alpha_rescale_proj, 0.0, 1.0);
+#if GS_FAST_EXP
+        const float fast_exp_guard = 1.0625;
+#else
+        const float fast_exp_guard = 1.0;
+#endif
+        if (min(shaded_peak + GS_RASTER_ALPHA_THRESHOLD * 0.5, 1.0) <= GS_RASTER_ALPHA_THRESHOLD / fast_exp_guard) {
+            GS_DEBUG_INCREMENT(radius_reject);
+            return;
+        }
+    }
     if (gs_is_opacity_aware_culling_enabled()) {
         float raster_peak_opacity = clamp(max(g.opacity, deformation.opacity) * region_emissive_opacity.w * instance.params.x *
                 params.opacity_multiplier * size_fade * aspect_fade * lens_fade * alpha_rescale_proj, 0.0, 1.0);

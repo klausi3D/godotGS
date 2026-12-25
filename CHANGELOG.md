@@ -309,6 +309,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Areas of very small splats are no longer black** (#1851). The HLOD cut can draw a node whose splats are all far below a
+  pixel, next to a sibling the view still resolves. The tile binner dropped every splat under 0.3 px, so such areas showed
+  black cells in a world. Now it thins them instead: it draws a share chosen by each splat's stable identity, with its
+  opacity scaled so the area keeps its brightness, and corrects the energy of splats up to about 1 px. The frame costs the
+  same as before. Such areas show a fine grain and some shimmer while the camera moves; the real fix is in the HLOD tree
+  (#1883). `cull/tiny_splat_screen_radius` is now the edge of the thinning; values below 0.1 turn the thinning off.
 - `duplicate()` of a `GaussianSplatWorld` gave an empty world, and `duplicate()` of a `GaussianData` one without splats
   (#1801). The copy now has the splats, the HLOD tree and the file sources. After `duplicate(true)` its splats are its own.
 - Baking a world whose PLY side data has regions or wind, but no islands, no longer reserves 512 bytes per splat for the holes
