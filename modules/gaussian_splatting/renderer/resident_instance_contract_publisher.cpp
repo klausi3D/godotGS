@@ -339,7 +339,7 @@ void hlod_reconcile_streamed_reserve(GaussianSplatRenderer *p_renderer, const Re
     if (state.hlod_world_admission != gs_hlod_budget::WorldAdmission::STREAM || !hlod_matching_admission(state, p_limit) ||
             p_input != state.hlod_snapshot || p_input.is_null()) { return; }
     const auto &terms = state.hlod_budget_classes.inputs;
-    const auto &view = state.hlod_requested_view_size;
+    const auto &view = state.hlod_view_extent.allocated;
     const uint32_t seed = gs_hlod_bundle::world_overlap_seed_records(p_input->leaf_count, int(MIN(p_capacity, uint32_t(INT32_MAX))));
     const bool new_extent = hlod_pregrow_overlap(seed) && view.x > 0 && view.y > 0 &&
             (terms.view_pixels != uint64_t(view.x) * uint64_t(view.y) || state.hlod_budget_classes.streamed_world_target == 0u);
@@ -2246,7 +2246,7 @@ bool GaussianSplatRenderer::hlod_repriced_refinement_due() const {
 // Whether the smallest pool fits G next to a view that still allocates `p_view_bytes`, once the present pool is gone and its
 // bytes are freed: the price a re-pricing for that view ends at. Asked only while two view sizes share the route: no, and the
 // pool is not given up for the view, nor is the other view's pool priced for it. Unknown (no attempt yet): yes.
-bool GaussianSplatRenderer::hlod_root_fits_beside(uint64_t p_view_bytes) const {
+bool GaussianSplatRenderer::hlod_root_fits_beside(uint64_t p_view_bytes, uint64_t p_released_bytes) const { // `p_released_bytes`: live now, gone by then.
     const auto &state = get_resource_state();
     RenderingDevice *rd = get_device_state().rd;
     const Ref<TileRenderer> &tile = tile_renderer_state.renderer;
@@ -2254,7 +2254,7 @@ bool GaussianSplatRenderer::hlod_root_fits_beside(uint64_t p_view_bytes) const {
     if (!rd || tile.is_null() || input.is_null() || state.hlod_root_pool_world != uint64_t(input->get_instance_id())) { return true; }
     using gs_hlod_budget::sat_add;
     const uint64_t limit = hlod_route_limit_of(state, rd);
-    const uint64_t live = state.hlod_route_ledger.live_bytes();
+    const uint64_t held = state.hlod_route_ledger.live_bytes(), live = held - MIN(held, p_released_bytes);
     const uint64_t others = sat_add(live - MIN(live, state.hlod_route_ledger.live_bytes(RouteOwnedLedger::BUNDLE)), p_view_bytes);
     const uint64_t outstanding = hlod_outstanding_frame_class(state, limit);
     const uint64_t scratch = tile->get_hlod_scratch_fixed_growth_bytes(state.hlod_root_pool_capacity,
@@ -3221,8 +3221,8 @@ static constexpr uint64_t HLOD_VIEW_BYTES_PER_PIXEL_ESTIMATE = gs_hlod_budget::V
 static uint64_t hlod_view_bytes_for_size(const Ref<TileRenderer> &p_tile, const OutputCompositor *p_compositor, RenderingDevice *p_rd,
         const Vector2i &p_size, uint64_t &r_pixels);
 static uint64_t hlod_admission_view_bytes(const Ref<TileRenderer> &p_tile, const OutputCompositor *p_compositor, RenderingDevice *p_rd,
-        uint64_t &r_pixels) {
-    Vector2i size = p_tile.is_valid() ? p_tile->get_provisioned_viewport() : Vector2i();
+        const Vector2i &p_view, uint64_t &r_pixels) {
+    Vector2i size = p_view.x > 0 && p_view.y > 0 ? p_view : p_tile.is_valid() ? p_tile->get_provisioned_viewport() : Vector2i();
     if (size.x <= 0 || size.y <= 0) {
         size = Vector2i();
         if (DisplayServer *ds = DisplayServer::get_singleton()) {
@@ -3317,6 +3317,29 @@ static uint64_t hlod_view_need(const GaussianRenderFacadeState::ResourceState &p
     return sat_add(sat_add(textures, hlod_grid_buffer_bytes(p_size, CLAMP(smallest, 1, 16))), TEXTURE_ALIGNMENT_SLACK_BYTES);
 }
 
+// Whether the smallest pool fits beside a grid of `p_drawn` pixels once the held, larger one is gone: that one is not kept at the price of
+// the world. By calculation, before anything is released.
+bool GaussianSplatRenderer::hlod_root_fits_without_grid(const Vector2i &p_drawn) const {
+    const auto &state = get_resource_state();
+    const Ref<TileRenderer> &tile = tile_renderer_state.renderer;
+    RenderingDevice *rd = get_device_state().rd;
+    const Vector2i grid = tile.is_valid() ? tile->get_provisioned_viewport() : Vector2i();
+    if (!rd || grid == Vector2i() || grid == p_drawn || p_drawn.x <= 0 || p_drawn.y <= 0) { return false; }
+    const OutputCompositor *compositor = subsystem_state.output_compositor.ptr();
+    auto layout = state.hlod_requested_layout;
+    layout.extent = grid;
+    const uint64_t released = gs_hlod_budget::sat_add(gs_hlod_budget::sat_add(tile->get_hlod_grid_texture_bytes(rd, grid),
+            hlod_grid_buffer_bytes(grid, MAX(1, tile->get_tile_size()))), hlod_held_scratch(compositor, rd, layout));
+    return hlod_root_fits_beside(hlod_view_need(state, tile, compositor, rd, p_drawn), released);
+}
+
+// From here on the view of this frame has a grid of its own size: whatever is priced, now or in the next frame, must not name the larger one.
+void GaussianSplatRenderer::hlod_leave_view_grid() {
+    auto &state = get_resource_state();
+    state.hlod_view_extent.allocated = state.hlod_requested_layout.extent = state.hlod_largest_view_size = state.hlod_largest_view_size_before =
+            state.hlod_view_extent.drawn;
+}
+
 // Whether the route streams this world under `p_g`, its pool released or not.
 static bool hlod_route_streams(const GaussianRenderFacadeState::ResourceState &p_state, uint64_t p_g) {
     return p_state.hlod_snapshot.is_valid() && (p_state.hlod_streaming || p_state.hlod_snapshot->is_paged() ||
@@ -3324,7 +3347,7 @@ static bool hlod_route_streams(const GaussianRenderFacadeState::ResourceState &p
 }
 
 gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats,
-        int64_t p_setting_mb) {
+        int64_t p_setting_mb, const Vector2i &p_view) {
     using namespace gs_hlod_budget;
     auto &state = get_resource_state();
     WorldDecision out;
@@ -3401,7 +3424,7 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     const uint32_t views = MAX<uint32_t>(frame_context_manager.get_hlod_view_set().view_count(), 1u);
     const uint64_t histories = hlod_view_reservation_bytes(uint32_t(MIN<int64_t>(data.nodes.size(), UINT32_MAX)), views, false, 0u);
     in.cpu_view_bytes = histories == UINT64_MAX ? UINT64_MAX : hlod_mandatory_cpu_reservation_bytes(histories, 0u);
-    in.view_bytes = hlod_admission_view_bytes(priced_tile, subsystem_state.output_compositor.ptr(), rd, in.view_pixels);
+    in.view_bytes = hlod_admission_view_bytes(priced_tile, subsystem_state.output_compositor.ptr(), rd, p_view, in.view_pixels);
     in.splat_reserve = k;
     // Lane G (audit A1-2): R_F is priced at what its sort allocates, at the configuration that sorts it (64-bit keys before
     // a tile renderer exists: the wider, never the cheaper, key), at the workgroup size the device selects (Codex review of
@@ -3462,7 +3485,7 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
             // window nor the last provisioned grid can price the next
             // atlas. Reconcile against the request before allocation.
             RenderingServer *rs = RenderingServer::get_singleton();
-            const Vector2i view = rs && rs->is_on_render_thread() ? state.hlod_requested_view_size : Vector2i();
+            const Vector2i view = rs && rs->is_on_render_thread() ? state.hlod_view_extent.allocated : Vector2i();
             if (view.x > 0 && view.y > 0 && target > growth) {
                 ClassInputs trial = out.classes.inputs;
                 trial.view_bytes = hlod_view_bytes_for_size(Ref<TileRenderer>(), nullptr, nullptr, view, trial.view_pixels);
@@ -3541,6 +3564,12 @@ void GaussianSplatRenderer::apply_hlod_world_admission(const Ref<GaussianSplatHl
     }
 }
 
+// A view of this frame or the one before it filled the grid: a second, smaller view of the same frame does not take it away.
+static bool hlod_grid_filled_lately(const GaussianRenderFacadeState::ResourceState &p_state) {
+    return p_state.hlod_grid_filled_frame.is_set() && p_state.hlod_requested_view_server_frame.is_set() &&
+            p_state.hlod_requested_view_server_frame.since(p_state.hlod_grid_filled_frame) <= 1u;
+}
+
 void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
     using namespace gs_hlod_budget;
     auto &state = get_resource_state();
@@ -3562,7 +3591,10 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
             (state.has_hlod_prepared_bundle() && state.hlod_instance_asset_generation == hlod_admitted_asset_generation(director)));
     const bool pricing_changed = refused && region_current && hlod_admission_pricing_key(this) != state.hlod_world_admission_refused_pricing;
     if (!g_changed && !pricing_changed) { return; }
-    WorldDecision decision = admit_hlod_world(snapshot, get_max_splats(), setting);
+    // The grid of an earlier, larger view is no reason to refuse a world or a budget the view of now fits in.
+    const Vector2i drawn = state.hlod_view_extent.drawn;
+    const bool spare_grid = state.hlod_view_extent.allocated != drawn && drawn.x > 0 && drawn.y > 0 && !hlod_grid_filled_lately(state);
+    WorldDecision decision = admit_hlod_world(snapshot, get_max_splats(), setting, refused && spare_grid ? drawn : Vector2i());
     if (refused) {
         // Review M3 (PR #1677 round 1): a world refused at its admission is admitted again under the changed G; nothing of it is
         // installed on the route, so there is no G_old to keep: the decision applies either way (a world that fits now draws,
@@ -3581,6 +3613,12 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
         SWAP(state.hlod_budget_g_source, decision.g_source);
         hlod_route_ledger(state, rd);
     };
+    bool grid_goes = false;
+    if (spare_grid && decision.kind == WorldAdmission::REFUSED) {
+        const WorldDecision own = admit_hlod_world(snapshot, get_max_splats(), setting, drawn);
+        grid_goes = own.kind == WorldAdmission::WHOLE || own.kind == WorldAdmission::STREAM;
+        if (grid_goes) { decision = own; }
+    }
     if (decision.kind == WorldAdmission::WHOLE || decision.kind == WorldAdmission::STREAM) {
         exchange();
         // The classes price a fresh route. This one also holds storage that never shrinks (the overlap records): a budget the
@@ -3589,7 +3627,28 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
         if (lowered && state.hlod_committed_edit.is_valid()) { // What the views need of an edited world moves with them.
             hlod_note_root_pool(state, *snapshot.ptr(), state.hlod_relative.quantized, state.hlod_relative_capacity, state.hlod_instance_rows, state.hlod_instance_region);
         }
-        if (lowered && !hlod_root_fits_beside(0u)) {
+        grid_goes = grid_goes ? hlod_root_fits_without_grid(drawn) : lowered && spare_grid && hlod_grid_in_the_way(drawn);
+        if (grid_goes) {
+            // Under the old budget first, where the view's own grid fits beside the larger one: this frame allocates it, the next one
+            // asks for the new budget again, and nothing is dark. Only a view that draws gets there.
+            exchange();
+            const uint64_t need = hlod_view_need(state, tile_renderer_state.renderer, subsystem_state.output_compositor.ptr(), rd, drawn);
+            const bool draws = state.hlod_world_draw_records > 0;
+            const bool beside = draws && gs_hlod_budget::sat_add(state.hlod_route_ledger.total(), need) <= hlod_route_limit_bytes(state, rd);
+            // No room beside it: the pool gives way first, to its coarsest one, while the view draws on in the larger grid. The room it
+            // leaves is there once its bytes have retired. A pool that cannot give way says so (release_first).
+            if (draws && !beside && state.hlod_streaming && state.hlod_resize.release_first != state.hlod_view_extent.allocated) {
+                state.hlod_resize.shrink_pool = !state.hlod_pending_candidate.active && state.hlod_route_ledger.retiring_bytes() == 0;
+                return;
+            }
+            hlod_leave_view_grid();
+            if (beside) { return; }
+            // Otherwise the larger grid goes first. Its bytes retire with the frames after this one; until then the view waits.
+            exchange();
+            tile_renderer_state.renderer->release_hlod_route_grid(true);
+            uint64_t owned = 0;
+            get_hlod_owned_byte_upper_bound(owned); // The ledger sees the release.
+        } else if (lowered && !hlod_root_fits_beside(0u)) {
             exchange();
             decision.kind = WorldAdmission::REFUSED;
             decision.refusal = WorldRefusal::COARSEST_CUT_EXCEEDS_WORLD_CLASS;
@@ -4126,7 +4185,6 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
     state.hlod_requested_layout = {};
     // Review P-H2: the view size this frame asks for, a key of the backoff latch (try_publish_hlod_resident_contract).
     if (p_render_buffers) {
-        const Vector2i requested = p_render_buffers->get_internal_size();
         // Review H2 (PR #1677 round 1, scope): F prices one route view (hlod_budget_classes.h). A second route view of another
         // size in the same frame is not priced: counted and warned by name, never silent. Multi-view pricing is a follow-up.
         // The frame is the RenderingServer frame: the compositor's frame number, advanced once per RenderingServer draw
@@ -4140,6 +4198,36 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
         const gs_hlod_route_clock::ServerFrame server_frame = frame_compositor
                 ? gs_hlod_route_clock::ServerFrame(frame_compositor->get_frame_number()) : gs_hlod_route_clock::ServerFrame();
         finish_hlod_resize(server_frame);
+        // The one place that decides which grid a view gets, and when a larger one is given back (gives_grid_back).
+        const Vector2i requested = p_render_buffers->get_internal_size();
+        // Only a grid that the last view was given counts as held. The tile renderer starts with one that no view asked for, and a grid
+        // that the last view has left is on its way out: neither is kept for a smaller view.
+        const Vector2i grid = tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_provisioned_viewport() : Vector2i();
+        const Vector2i held = grid == state.hlod_view_extent.allocated ? grid : Vector2i();
+        // One view fills a grid in both directions. Of several, each may need another one of them.
+        const bool one_view = server_frame != state.hlod_requested_view_server_frame && state.hlod_single_view_this_frame;
+        const bool wide = requested.x >= held.x, high = requested.y >= held.y;
+        const gs_hlod_route_clock::WallTime now(OS::get_singleton()->get_ticks_usec());
+        if (!state.hlod_grid_filled_frame.is_set() || (one_view ? wide && high : wide || high)) {
+            state.hlod_grid_filled_frame = server_frame;
+            state.hlod_grid_filled_time = now;
+        }
+        const bool filled_lately = !server_frame.is_set() || server_frame.since(state.hlod_grid_filled_frame) <= 1u;
+        const uint64_t unfilled_usec = now.since(state.hlod_grid_filled_time);
+        const auto fits_beside = [&]() {
+            RenderingDevice *device = get_device_state().rd;
+            return device && gs_hlod_budget::sat_add(state.hlod_route_ledger.total(), hlod_view_need(state, tile_renderer_state.renderer,
+                    subsystem_state.output_compositor.ptr(), device, requested)) <= hlod_route_limit_bytes(state, device);
+        };
+        const auto &cut = state.hlod_cut_telemetry;
+        const bool lacks_pages = state.hlod_streaming && cut.valid && cut.page_report.page_refused_groups != 0;
+        bool give_back = gs_hlod_budget::gives_grid_back(filled_lately, unfilled_usec,
+                !filled_lately && unfilled_usec > gs_hlod_budget::GRID_KEEP_USEC && (lacks_pages || fits_beside()),
+                !filled_lately && hlod_grid_in_the_way(requested));
+#ifdef TESTS_ENABLED
+        give_back = give_back || state.hlod_test_own_view_grids.load(std::memory_order_acquire);
+#endif
+        const auto extent = gs_hlod_budget::view_extent(requested, held, give_back);
         if (server_frame.is_set() && server_frame != state.hlod_requested_view_server_frame) {
             // With the last light disabled, prepare_hlod_light_views no longer
             // runs. Retire only bindings idle across the full grace period.
@@ -4155,9 +4243,12 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
                 for (uint64_t key : retired) { state.hlod_streamer->unregister_view(key); }
             }
         }
-        if (server_frame.is_set() && server_frame == state.hlod_requested_view_server_frame && requested != state.hlod_requested_view_size) {
+        const bool second = server_frame.is_set() && server_frame == state.hlod_requested_view_server_frame;
+        // Two views that share the larger one's grid take no memory from each other.
+        if (second && extent.allocated != state.hlod_view_extent.allocated) { state.hlod_two_view_sizes_frame = server_frame; }
+        if (second && requested != state.hlod_view_extent.drawn) {
             ++state.hlod_route_multi_view_frames;
-            state.hlod_two_view_sizes_frame = server_frame;
+            state.hlod_views_differ_frame = server_frame;
             WARN_PRINT_ONCE("[GaussianSplatRenderer] hlod_route_multi_view_unpriced: a second HLOD route view of another size draws in the same "
                             "frame. The route budget G prices one view (multi-view pricing is a follow-up); the views share one tile grid and "
                             "may hold or re-price each other. See the render stat hlod_route_multi_view_frames.");
@@ -4165,7 +4256,7 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
         const auto larger = [](const Vector2i &p_a, const Vector2i &p_b) { return int64_t(p_a.x) * p_a.y > int64_t(p_b.x) * p_b.y ? p_a : p_b; };
         if (server_frame.is_set() && server_frame == state.hlod_requested_view_server_frame) {
             state.hlod_single_view_this_frame = false;
-            state.hlod_largest_view_size = larger(state.hlod_largest_view_size, requested);
+            state.hlod_largest_view_size = larger(state.hlod_largest_view_size, extent.allocated);
         } else {
             const bool next = server_frame.is_set() && state.hlod_requested_view_server_frame.is_set() && server_frame.since(state.hlod_requested_view_server_frame) == 1u;
             // The previous view is priced beside this one during a resize.
@@ -4175,10 +4266,12 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
                     ? previous_layout : gs_hlod_budget::ViewTextureLayout();
             state.hlod_single_view_this_frame = server_frame.is_set();
             state.hlod_largest_view_size_before = next ? state.hlod_largest_view_size : Vector2i();
-            state.hlod_largest_view_size = requested;
+            state.hlod_largest_view_size = extent.allocated;
         }
         state.hlod_requested_view_server_frame = server_frame;
-        state.hlod_requested_view_size = requested;
+        state.hlod_view_extent = extent;
+    } else {
+        state.hlod_view_extent.drawn = Vector2i(); // No frame may take the grid of an older one; the latch key stays.
     }
     const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_snapshot;
     // PR-11a-3b-1: every frame the route can own is provisioned before its publication, not only a paged world's (E1):
@@ -4204,7 +4297,7 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
     if (!rd || !compositor || !p_render_buffers) {
         return refuse("hlod_paged_provisioning_needs_render_target", "hlod_provisioning_needs_render_target");
     }
-    const Size2i size = p_render_buffers->get_internal_size();
+    const Size2i size = state.hlod_view_extent.allocated; // Provisioning allocates and prices; nothing here is drawn.
     const RID color = p_render_buffers->get_internal_texture();
     if (size.x <= 0 || size.y <= 0 || !color.is_valid()) {
         return refuse("hlod_paged_provisioning_needs_render_target", "hlod_provisioning_needs_render_target");
@@ -4269,7 +4362,9 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
             }
         }
     }
-    if (!compositor->ensure_hlod_scratch(rd, destination, size, state.hlod_requested_view_server_frame)) {
+    // A copy of the destination that was lost is not allocated anew for the larger size, which nobody priced.
+    const Size2i copy_size = hlod_held_scratch(compositor, rd, state.hlod_requested_layout) ? size : Size2i(state.hlod_view_extent.drawn);
+    if (!compositor->ensure_hlod_scratch(rd, destination, copy_size, state.hlod_requested_view_server_frame)) {
         return refuse("hlod_paged_compositor_scratch_failed", "hlod_compositor_scratch_failed");
     }
     // The view has its own scratch now: the one kept above for the ledger goes too.
@@ -4367,7 +4462,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     }
     // The publication that asked for unlatched rows can change the contract now. Another view's leaves the request standing.
     if (!hlod_shadow_rows_latched() && (state.hlod_shadow_rows_give_way_view == Vector2i() ||
-                                               state.hlod_shadow_rows_give_way_view == state.hlod_requested_view_size)) {
+                                               state.hlod_shadow_rows_give_way_view == state.hlod_view_extent.allocated)) {
         state.hlod_shadow_rows_give_way = false;
     }
     // A world with committed edits states the CURRENT cause on every blank frame: start from a generic one, so a return that
@@ -4414,7 +4509,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // Lane G (audit A2-1): the object set is its asset generation only. The row generation (hlod_row_generation) moves with
     // every transform update, frustum flip and sphere effector, none of which changes what the attempt prices: a moving object
     // released the latch in every attempt and a standing brake rebuilt its candidate every frame.
-    const Vector2i requested_view = state.hlod_requested_view_size;
+    const Vector2i requested_view = state.hlod_view_extent.allocated;
     gs_hlod_route_policy::Fingerprint price;
     price.world = input.is_valid() ? uint64_t(input->get_instance_id()) : 0u;
     price.limit = hlod_route_limit_clamp(state);
@@ -4484,12 +4579,13 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         const bool empty_brake = state.hlod_emergency_brake_action == String(gs_hlod_route_exit::brake_action_name(gs_hlod_route_exit::BrakeAction::EMPTY));
         // A grid already released (0, 0) is not released, nor counted, again.
         const Vector2i grid = tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_provisioned_viewport() : Vector2i();
-        if (state.hlod_frame_over_budget_repricing && grid != Vector2i() && (empty_brake || grid != state.hlod_requested_view_size)) {
+        if (state.hlod_frame_over_budget_repricing && grid != Vector2i() && (empty_brake || grid != state.hlod_view_extent.drawn)) {
             // Only a matching admission can refine a provisional pool after the old grid retires.
             // Otherwise release the projection too, so the first pool gets the full grid budget.
             const bool admitted = hlod_matching_admission(state, g);
-            tile_renderer_state.renderer->release_hlod_route_grid(admitted && grid != state.hlod_requested_view_size &&
+            tile_renderer_state.renderer->release_hlod_route_grid(admitted && grid != state.hlod_view_extent.drawn &&
                     !pipeline_features_effective.enable_packed_stage_data);
+            hlod_leave_view_grid(); // A larger grid is only ever reused, never allocated.
             ++state.hlod_repriced_grid_releases;
         }
         state.hlod_brake_retry.refused(price, uint32_t(state.hlod_last_brake_cause), attempt_now, gs_hlod_route_policy::BRAKE_BACKOFF);
@@ -4516,7 +4612,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // is refused by calculation below.
         uint64_t all = 0, fitting = 0;
         bool any_fits = false;
-        const Vector2i sizes[] = { state.hlod_requested_view_size, state.hlod_largest_view_size, state.hlod_largest_view_size_before };
+        const Vector2i sizes[] = { state.hlod_view_extent.allocated, state.hlod_largest_view_size, state.hlod_largest_view_size_before };
         for (int i = 0; i < 3; ++i) {
             const Vector2i size = sizes[i];
             const uint64_t need = hlod_view_need(state, tile_renderer_state.renderer, subsystem_state.output_compositor.ptr(),
@@ -4760,7 +4856,7 @@ void GaussianSplatRenderer::finish_hlod_resize(gs_hlod_route_clock::ServerFrame 
         return true;
     };
     if (!prepare()) {
-        state.hlod_resize.release_first = state.hlod_requested_view_size;
+        state.hlod_resize.release_first = state.hlod_view_extent.allocated;
         ++state.hlod_resize.cancelled;
         hlod_drop_pending_candidate(this, false);
         return;
@@ -4982,7 +5078,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             rebuild_reason = gs_hlod_bundle::ContractChangeReason::RESOURCES_CHANGED;
             state.hlod_pending_rebuild_reason = "resize_root";
         } else if (refinement_due && rows_latched && !state.hlod_resize.eligible) {
-            request_unlatched_rows(); // The pool draws this frame; the next one can replace it.
+            // The pool draws this frame; the next one can replace it. That frame has no splat shadows: one view keeps them otherwise
+            // (finish_hlod_resize), and two views of different size keep the small pool until a frame leaves the rows unlatched anyway.
+            const bool views_differ = state.hlod_views_differ_frame.is_set() && state.hlod_requested_view_server_frame.is_set() &&
+                    state.hlod_requested_view_server_frame.since(state.hlod_views_differ_frame) <= 1u;
+            if (!views_differ) { request_unlatched_rows(); }
         } else if (refinement_due) {
             refining = rebuild_beside = true;
             rebuild_reason = gs_hlod_bundle::ContractChangeReason::RESOURCES_CHANGED;
@@ -5403,7 +5503,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 if (!resize.retry.is_set() && state.hlod_route_ledger.retiring_bytes() != 0) {
                     resize.retry = gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame());
                 } else {
-                    resize.release_first = state.hlod_requested_view_size;
+                    resize.release_first = state.hlod_view_extent.allocated;
                 }
             }
             state.hlod_repriced_reserve_bytes = reserve_before;
@@ -5432,7 +5532,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             const uint64_t root_pages_min = hlod_coarsest_pages(state, *input.ptr(), &world_pages);
             if (admitted) {
                 gs_hlod_budget::price_packed_objects(pool_classes.inputs, region.records, record_stride, row_count, sizeof(InstanceDataGPU));
-                const Vector2i view = state.hlod_requested_view_size;
+                const Vector2i view = state.hlod_view_extent.allocated;
                 if (view.x > 0 && view.y > 0) {
                     // F prices the requested extent at its full unmeasured rate. The
                     // physical resize separately retains the alignment slack in hlod_view_need.
@@ -6740,8 +6840,11 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     const PipelineFeatureSet *features = p_context.deps.pipeline_features;
     if (!features) { return fallback("current_pipeline_features_unavailable"); }
     TileRenderer::RenderParams scratch_params;
-    const Vector2i raster_size = state.hlod_resize.raster != Vector2i() ? state.hlod_resize.raster : p_context.viewport_size;
-    scratch_params.viewport_size = raster_size;
+    // hlod_resize.raster: the view is drawn into the whole of the grid it finds, whatever that one's size, and scaled.
+    const bool scaled = state.hlod_resize.raster != Vector2i();
+    const Vector2i drawn_size = scaled ? state.hlod_resize.raster : p_context.viewport_size;
+    const Vector2i grid_size = scaled ? state.hlod_resize.raster : state.hlod_view_extent.grid_for(p_context.viewport_size);
+    scratch_params.viewport_size = grid_size; // Compared with the grid only (prepare_hlod_scratch).
     scratch_params.total_gaussians = total;
     scratch_params.max_visible_splats = state.hlod_relative.buffers.max_visible_splats;
     scratch_params.request_packed_stage_data = features->enable_packed_stage_data;
@@ -6766,11 +6869,11 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             const uint32_t seed = overlap_now == 0 ? world_overlap_seed : 0u;
             pending_seed_bytes = uint64_t(seed) * tile->get_hlod_overlap_bytes_per_record();
             // Review H1 (K2): a resized grid is a full new allocation next to the retiring old one.
-            grid_bytes = ResidentAtlasBudget::hlod_view_grid_outstanding_bytes(grid.x, grid.y, raster_size.x, raster_size.y,
+            grid_bytes = ResidentAtlasBudget::hlod_view_grid_outstanding_bytes(grid.x, grid.y, grid_size.x, grid_size.y,
                     overlap_now, 0u,
                     gs_hlod_budget::sat_add(hlod_route_streams(state, route_limit)
-                                    ? hlod_view_need(state, tile, subsystem_state.output_compositor.ptr(), get_device_state().rd, raster_size)
-                                    : tile->estimate_hlod_texture_bytes_for_viewport(raster_size),
+                                    ? hlod_view_need(state, tile, subsystem_state.output_compositor.ptr(), get_device_state().rd, grid_size)
+                                    : tile->estimate_hlod_texture_bytes_for_viewport(grid_size),
                             pending_seed_bytes));
         }
         // Each admitted view (and this one, if it is new) is charged its history and draw records against the same
@@ -6795,14 +6898,14 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         const auto &layout = state.hlod_requested_layout;
         RenderingDevice *rd = get_device_state().rd;
         if (pending_seed_bytes && state.hlod_streaming && world_present && state.hlod_instance_region.records &&
-                hlod_matching_admission(state, route_limit) && layout.valid() && layout.extent == raster_size && rd &&
+                hlod_matching_admission(state, route_limit) && layout.valid() && layout.extent == grid_size && rd &&
                 layout.device == rd->get_device_instance_id() && layout.output == tile->get_hlod_grid_format() &&
                 tile->get_active_device() == rd && hlod_held_scratch(subsystem_state.output_compositor.ptr(), rd, layout) &&
                 grid_bytes <= state.device_vram_ledger.headroom() && optional_headroom(mandatory_bytes)) {
             const uint64_t window = uint64_t(world_overlap_seed) + world_overlap_seed / 10u;
             if (window <= UINT32_MAX && tile->get_hlod_overlap_storage_bytes(uint32_t(window)) >
                             optional_headroom(mandatory_bytes - pending_seed_bytes)) {
-                if (tile->resize(raster_size) != OK || tile->get_provisioned_viewport() != raster_size) {
+                if (tile->resize(grid_size) != OK || tile->get_provisioned_viewport() != grid_size) {
                     return fallback("hlod_view_provisioning_failed");
                 }
                 if (!get_hlod_owned_byte_upper_bound(route_bytes)) { return fallback("resource_ledger_unavailable"); }
@@ -6812,9 +6915,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 // Keep the remaining grid buffers, alignment, frame scratch,
                 // CPU views and the seed itself outstanding. No credit for
                 // a partial layout or a change of device.
-                const bool complete = tile->get_hlod_grid_texture_bytes(rd, raster_size) && layout.output == tile->get_hlod_grid_format() &&
+                const bool complete = tile->get_hlod_grid_texture_bytes(rd, grid_size) && layout.output == tile->get_hlod_grid_format() &&
                         hlod_held_scratch(subsystem_state.output_compositor.ptr(), rd, layout);
-                prepared_grid_buffers = complete ? gs_hlod_budget::sat_add(hlod_grid_buffer_bytes(raster_size, MAX(1, tile->get_tile_size())),
+                prepared_grid_buffers = complete ? gs_hlod_budget::sat_add(hlod_grid_buffer_bytes(grid_size, MAX(1, tile->get_tile_size())),
                         gs_hlod_budget::TEXTURE_ALIGNMENT_SLACK_BYTES) : grid_bytes - pending_seed_bytes;
                 mandatory_bytes = ResidentAtlasBudget::hlod_mandatory_outstanding_bytes(
                         gs_hlod_budget::sat_add(pending_seed_bytes, prepared_grid_buffers),
@@ -6874,7 +6977,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 gs_hlod_budget::overlap_cap_records(state.hlod_budget_classes.g, state.hlod_budget_classes.inputs.overlap_sort))));
         if (hlod_pregrow_overlap(seed)) {
             view_limit = gs_hlod_bundle::view_overlap_limit(gs_hlod_bundle::world_overlap_target(gs_hlod_bundle::world_demand_overlap_growth(seed + 1u)),
-                    uint64_t(raster_size.x) * uint64_t(raster_size.y), overlap_cap);
+                    uint64_t(drawn_size.x) * uint64_t(drawn_size.y), overlap_cap);
         }
     }
     // Whether the storage may hold p_records for a complete cut. R_F follows it, but only while a pool priced with the rest of W
@@ -6980,7 +7083,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         for (uint32_t i = 0; i < 6; ++i) {
             view_frustum[i] = view_to_world.xform(p_context.cull_projection.get_projection_plane(Projection::Planes(i)));
         }
-        const double view_focal = std::abs(double(p_context.cull_projection.columns[1][1])) * raster_size.y * 0.5;
+        const double view_focal = std::abs(double(p_context.cull_projection.columns[1][1])) * drawn_size.y * 0.5;
         const double view_tile_area = double(tile->get_tile_size()) * tile->get_tile_size();
         double demand_records = 0.0;
         for (uint32_t row = 1; row < rows.count(); ++row) {
@@ -7122,7 +7225,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // route limit refusal: a smaller view must be able to shrink a grid an earlier, larger view pushed over the limit,
         // or the route would stay refused for good. #1619: a grid whose allocation was refused reports (0,0), so the next
         // frame resizes again (one priced attempt per view and frame) instead of keeping a grid it cannot draw with.
-        const Vector2i view_size = raster_size;
+        const Vector2i view_size = grid_size;
         const Vector2i grid = tile->get_provisioned_viewport();
         uint64_t live_textures = 0;
         if (!tile->get_hlod_texture_byte_upper_bound(live_textures)) { return fallback("resource_ledger_unavailable"); }
@@ -7220,7 +7323,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             spec.camera, double(get_hlod_view_distance_limit()), p_context.cull_projection.is_orthogonal());
     // Perspective: the focal length in pixels. Orthographic (PR-9): the same expression is the pixels per metre,
     // columns[1][1] = 2 / (top - bottom), so f = height_px / (top - bottom).
-    spec.focal_pixels = std::abs(double(p_context.cull_projection.columns[1][1])) * raster_size.y * 0.5;
+    spec.focal_pixels = std::abs(double(p_context.cull_projection.columns[1][1])) * drawn_size.y * 0.5;
     spec.orthographic = p_context.cull_projection.is_orthogonal();
     spec.tau_pixels = tau;
     spec.resolvable_pixels = gs_hlod_runtime::kResolvableSplatPixels;
@@ -7470,7 +7573,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         if (shared_root) { snapshot.assets.write[0].resident = state.hlod_pending_candidate.streamer->resident_mask(); }
         HlodViewOutcome outcome = frame_context_manager.select_hlod_view(identity, input->get_instance_id(), snapshot, spec);
         if (shared_root && (!outcome.active() || outcome.record_count != 1 || outcome.records[0].node != 0)) {
-            state.hlod_resize.release_first = state.hlod_requested_view_size;
+            state.hlod_resize.release_first = state.hlod_view_extent.allocated;
             ++state.hlod_resize.cancelled;
             hlod_drop_pending_candidate(this, false);
             snapshot.assets.write[0].resident = state.hlod_streamer->resident_mask();
@@ -7880,6 +7983,14 @@ void GaussianSplatRenderer::test_set_hlod_object_admission_limit_override(int64_
 
 void GaussianSplatRenderer::test_set_hlod_route_limit_override(int64_t p_bytes) {
     get_resource_state().hlod_test_route_limit_override.store(p_bytes > 0 ? uint64_t(p_bytes) : 0u, std::memory_order_release);
+}
+
+void GaussianSplatRenderer::test_set_hlod_own_view_grids(bool p_enabled) {
+    get_resource_state().hlod_test_own_view_grids.store(p_enabled, std::memory_order_release);
+}
+
+Vector2i GaussianSplatRenderer::test_get_hlod_view_grid() const {
+    return tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_provisioned_viewport() : Vector2i();
 }
 
 void GaussianSplatRenderer::test_set_hlod_foreign_device_bytes(int64_t p_bytes) {

@@ -29,16 +29,12 @@ public:
 	};
 
 	using ReleaseSharedDynamicAssetFn = std::function<void()>;
-	using AcquireRenderingDeviceFn = std::function<RenderingDevice *()>;
 	using InvalidateStaticChunkCachesFn = std::function<void(bool)>;
 
 	struct Dependencies {
 		GaussianSplatRenderer *renderer = nullptr;
 		const GaussianRenderDebug::DebugConfig *debug_config = nullptr;
-		const GaussianRenderPerformance::PerformanceSettings *performance_settings = nullptr;
-		const GPUCuller::CullingConfig *culling_config = nullptr;
 		ReleaseSharedDynamicAssetFn release_shared_dynamic_asset;
-		AcquireRenderingDeviceFn acquire_rendering_device;
 		InvalidateStaticChunkCachesFn invalidate_static_chunk_caches;
 		RuntimePorts runtime_ports;
 	};
@@ -48,7 +44,8 @@ public:
 	Error set_gaussian_data(const Ref<::GaussianData> &p_data);
 	Error set_file_backed_payload_source(const Ref<ChunkPayloadSource> &p_source);
 	void set_gaussian_asset(const Ref<GaussianSplatAsset> &p_asset);
-	Error update_gpu_buffers_with_real_data();
+	// Drops what was published for the previous data. The next frame publishes the new data.
+	void reset_buffers_for_new_data();
 	void set_static_chunks(const Vector<StaticChunk> &p_chunks);
 	void clear_static_chunks();
 	void set_streaming_config_overrides(const GaussianStreamingSystem::ConfigOverrides &p_overrides);
@@ -58,21 +55,13 @@ public:
 	GaussianRenderState::StreamingState &access_streaming_state_mutable() { return streaming_state; }
 	const GaussianStreamingSystem::ConfigOverrides &get_streaming_config_overrides() const { return streaming_config_overrides; }
 
-	// Test-only: drop the cached CullingConfig pointer. It is captured at construction as
-	// `&gpu_culler->get_config()` -- a reference INTO the culler object -- so releasing the
-	// owning Ref leaves it dangling exactly like the raw GPUCuller pointers. (#694)
-	void test_clear_culling_config() { culling_config = nullptr; }
-
 private:
 	GaussianSplatRenderer *renderer = nullptr;
 	const GaussianRenderDebug::DebugConfig *debug_config = nullptr;
-	const GaussianRenderPerformance::PerformanceSettings *performance_settings = nullptr;
-	const GPUCuller::CullingConfig *culling_config = nullptr;
 	GaussianRenderState::SceneState scene_state;
 	GaussianRenderState::StreamingState streaming_state;
 	GaussianStreamingSystem::ConfigOverrides streaming_config_overrides;
 	ReleaseSharedDynamicAssetFn release_shared_dynamic_asset;
-	AcquireRenderingDeviceFn acquire_rendering_device;
 	InvalidateStaticChunkCachesFn invalidate_static_chunk_caches;
 	RuntimePorts runtime_ports;
 };

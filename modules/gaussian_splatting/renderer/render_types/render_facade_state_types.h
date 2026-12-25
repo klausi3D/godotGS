@@ -304,7 +304,7 @@ struct ResourceState {
     uint64_t hlod_edit_world_key = 0;
     int hlod_edit_probe_phase = 0;
     uint64_t hlod_edit_rebuilds = 0; // Streamer (re)builds that served a committed edit (diagnostics).
-    uint64_t hlod_edit_legacy_bootstrap_attempts = 0; // Must stay 0: the legacy streaming system built for an edited world.
+    uint64_t chunk_route_entries = 0; // Must stay 0: entries into the chunk route, which no frame reaches any more.
     uint64_t hlod_edit_forced_frames = 0; // Frames whose cut replaced a stale ancestor.
     uint64_t hlod_edit_blank_frames = 0; // Frames that drew nothing because the edited world could not be served.
     // PR-11a-3b-2 (F-2): blank frames of an edited world whose other instances the objects-only bundle drew (cumulative).
@@ -477,19 +477,22 @@ struct ResourceState {
     gs_hlod_budget::ViewTextureLayout hlod_previous_single_view_layout;
     bool hlod_single_view_this_frame = false;
     gs_hlod_budget::ViewTextureCosts hlod_view_texture_costs;
-    Vector2i hlod_requested_view_size; // Review P-H2: the size the last provisioned frame asked for (a backoff latch key).
+    gs_hlod_budget::ViewExtent hlod_view_extent; // Of the last provisioned frame. Review P-H2: `allocated` is a backoff latch key.
+    gs_hlod_route_clock::ServerFrame hlod_grid_filled_frame; // The last server frame in which a view filled the grid,
+    gs_hlod_route_clock::WallTime hlod_grid_filled_time; // and when that was.
     // Review H2 (PR #1677 round 1, scope): F prices one route view. A second view of another size provisioned in the same
     // RenderingServer frame (the compositor's frame number) is counted (render stats hlod_route_multi_view_frames) and warned once
     // by name; multi-view pricing is a follow-up.
     gs_hlod_route_clock::ServerFrame hlod_requested_view_server_frame;
     uint64_t hlod_route_multi_view_frames = 0;
+    gs_hlod_route_clock::ServerFrame hlod_views_differ_frame; // The last server frame with views of two drawn sizes, in one grid or not.
     gs_hlod_route_clock::ServerFrame hlod_two_view_sizes_frame; // The last server frame that asked for two sizes.
     // The smallest pool of this world (the root's pages) with the objects it holds now, without the fixed scratch, and the
     // splat capacity it was priced for (hlod_note_root_pool): whether a view fits next to it is then known before a pool is given up for the view.
     uint64_t hlod_root_pool_world = 0, hlod_root_pool_bytes = 0, hlod_root_pool_atlas_bytes = 0;
     uint32_t hlod_root_pool_capacity = 0;
     uint64_t hlod_view_growth_refused_frames = 0; // Growths not re-priced for: the root does not fit next to that view.
-    // #1716: the largest view asked for in that server frame and in the one before it (zero: none). A pool is priced for it too,
+    // #1716: the largest view asked for (its allocated size) in that server frame and in the one before it (zero: none). A pool is priced for it too,
     // so that a second, smaller view of the same frame does not spend the larger one's room.
     Vector2i hlod_largest_view_size, hlod_largest_view_size_before;
     // #1716: attempts that refused the view by calculation alone (hlod_view_size_memory_limit): the root fits G, the root next to
@@ -820,6 +823,7 @@ struct ResourceState {
     uint64_t hlod_test_stale_bundle_bind_refusals = 0;
     // Lowers the HLOD route's device-ledger limit (0 = off) so a runtime scenario can force a memory refusal. Never raises it.
     std::atomic<uint64_t> hlod_test_route_limit_override{ 0 };
+    std::atomic<bool> hlod_test_own_view_grids{ false }; // Every view gets a grid of its own size at once: none is kept for a smaller one (#1844).
     // Owner decision 16: replaces the objects-only margin (5 % of G) when not UINT64_MAX, so a test can price objects over it.
     uint64_t hlod_test_objects_only_margin_override = UINT64_MAX;
     // Review K-M4 (N-c3-5): the route limit each pricing caller last priced with (0 = not yet): publication, in-place region

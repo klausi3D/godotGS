@@ -82,7 +82,7 @@ Override profile selection with explicit tests:
 ```bash
 python3 tests/runtime/run_runtime_validation.py \
   --profile release-ci \
-  --gd-test "GPU Streaming Stress" \
+  --gd-test "HLOD Streaming Stress" \
   --cpp-test "Runtime Modifications"
 ```
 
@@ -90,7 +90,7 @@ Use explicit script paths instead of named GDS tests (mutually exclusive with `-
 
 ```bash
 python3 tests/runtime/run_runtime_validation.py \
-  --gd-script tests/runtime/test_gpu_streaming_stress.gd
+  --gd-script tests/runtime/test_hlod_streaming_stress.gd
 ```
 
 ## C++ Harness Link Modes

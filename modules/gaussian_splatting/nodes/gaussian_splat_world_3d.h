@@ -224,7 +224,6 @@ private:
     void _sync_gaussian_storage();
     void _set_instance_base(const RID &p_base);
 
-    void _notification_process();
 protected:
     virtual void fti_update_servers_xform() override;
     static void _bind_methods();

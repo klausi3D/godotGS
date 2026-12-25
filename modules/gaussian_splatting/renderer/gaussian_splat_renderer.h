@@ -230,31 +230,16 @@ public:
     using PerformanceState = GaussianRenderPerformance::PerformanceState;
 
     struct RuntimeFidelityPolicy {
-        int requested_route_policy = gs::settings::GS_ROUTE_STREAMING;
-        String requested_route_policy_source = "default_fallback";
-        bool prefer_resident_backend = false;
-        String backend_preference_reason = "requested_streaming_policy";
         bool preserve_source_fidelity = false;
         uint32_t runtime_budget_splats = 0;
     };
 
+    // Only the unreachable chunk orchestrator still takes this; it goes with that file (one-route PR-13).
     struct FrameBackendPlan {
         RuntimeFidelityPolicy runtime_policy;
         bool streaming_requested = false;
         bool prefer_resident_backend = false;
-        bool streaming_ready = false;
         bool should_attempt_streaming_bootstrap = false;
-        // True when an active gsplatworld submission owns this renderer's
-        // streaming path.
-        bool has_active_world_submission = false;
-        // Non-empty when the world carries an HLOD snapshot and the runtime cut is enabled but this frame's route is
-        // the chunk-streaming backend, which never runs the HLOD publisher. Surfaced as hlod_reason.
-        String hlod_route_reason;
-        String resident_backend_reason = "requested_streaming_policy";
-        String streaming_backend_reason = "requested_streaming_policy";
-        String streaming_contract_ready_reason = "streaming_contract_published";
-        String streaming_not_ready_fallback_reason = "streaming_frame_not_ready_fallback";
-        String streaming_unavailable_fallback_reason = "streaming_unavailable_fallback";
     };
 
     // Defined in core/ so the scene director's headers can name them without this header.
@@ -547,6 +532,7 @@ public:
         Projection projection;
         Projection render_projection;
         Size2i viewport_size;
+        Size2i grid_size; // TileRenderParams::grid_size.
         RD::DataFormat viewport_format = RD::DATA_FORMAT_MAX;
         uint32_t sorted_splat_count = 0;
         uint64_t content_generation = 0;
@@ -631,6 +617,7 @@ public:
     bool world_submission_contract_active = false;
     bool world_submission_has_residency_hint = false;
     int32_t world_submission_residency_hint = 0;
+    HashSet<String> reported_frame_skips; // the reasons for a skipped frame that the log has named
     int cached_streaming_route_policy = gs::settings::GS_ROUTE_STREAMING;
     String cached_streaming_route_policy_source = "default_fallback";
     bool cached_streaming_route_policy_dirty = true;
@@ -653,7 +640,6 @@ public:
     // Phase 15: _copy_final_output_compute removed (dead code)
 
     // Removed: _generate_test_splats (dead code)
-    Error _update_gpu_buffers_with_real_data(); // Replace test data with real PLY data
     void _create_gpu_resources_safe();
     RenderingDevice *_get_submission_device();
     RenderingDevice *_peek_submission_device() const;
@@ -663,6 +649,27 @@ public:
     void _initialize_on_render_thread(uint64_t p_request_id);
     void _teardown_resources();
     void _teardown_on_render_thread(uint64_t p_request_id);
+    // The contract of a world is applied, restored and cleared as a whole on the render thread, whoever asks: the device frees
+    // nothing for another thread, and no frame begins in the middle (#1858). One queue for each renderer, and only
+    // _run_contracts() takes from it, on the render thread and in the order of the calls. Whoever is on that thread already
+    // runs what waits first, then its own. Everybody else waits for its own call and may hold no lock that the render thread
+    // needs: see the lock order at GaussianSplatSceneDirector::world_mutex. When the time limit passes before the call has
+    // begun, p_may_refuse takes it back and returns ERR_BUSY; otherwise it comes later, in its place. So p_work must own
+    // what it uses.
+    Error _run_contract_on_render_thread(std::function<Error()> p_work, bool p_may_refuse);
+    void _run_contracts();
+    bool has_unfinished_contract() const; // One that its caller did not wait for is still to come, or runs just now.
+    struct ContractCall {
+        std::function<Error()> work;
+        Error result = OK;
+        std::atomic<bool> done{ false };
+    };
+    mutable Mutex contract_calls_mutex;
+    LocalVector<std::shared_ptr<ContractCall>> contract_calls;
+    int contracts_running = 0; // Protected by contract_calls_mutex, like the calls.
+    Error _restore_world_submission_runtime_state(const WorldSubmissionRuntimeStateSnapshot &p_snapshot);
+    Error _apply_world_submission_contract(const WorldSubmissionContract &p_contract);
+    void _clear_world_submission_contract();
     void _release_resident_contract_buffers();
 #ifdef TESTS_ENABLED
     void _test_dispatch_noop_callback(uint64_t p_request_id);
@@ -707,7 +714,6 @@ public:
     void _set_gaussian_data_on_render_thread(uint64_t p_request_id, const Ref<::GaussianData> &p_data);
     void _set_file_backed_payload_source_on_render_thread(uint64_t p_request_id, const Ref<ChunkPayloadSource> &p_source);
     void _force_sort_for_view_on_render_thread(uint64_t p_request_id, const Transform3D &p_world_to_camera_transform);
-    RenderingDevice *_acquire_rendering_device();
     RenderingDevice *_get_main_rendering_device() const;
     bool _ensure_rendering_device(const char *p_context);
     bool _ensure_submission_device(const char *p_context);
@@ -876,6 +882,7 @@ public:
         Dictionary result;
         Array absent_nodes;
         Transform3D pose;
+        Size2i texture_size; // Of the texture that is read back; the picture is its first `width` x `height` pixels.
         static void readback(const Vector<uint8_t> &p_bytes, const Ref<GameImageObservation> &p_box);
         static void sh_readback(const Vector<uint8_t> &p_bytes, const Ref<GameImageObservation> &p_box);
     };
@@ -964,7 +971,8 @@ public:
     // the classes O, F and W and the world's kind (whole, stream) or the refusal. Reads the heap, G, the registered objects
     // and the view sizes only; changes nothing. Without a RenderingDevice the kind is UNKNOWN (hlod_budget_no_device).
     // p_setting_mb: the G setting to admit under (PR-11a-3c4, a run-time change); -1 reads the project setting.
-    gs_hlod_budget::WorldDecision admit_hlod_world(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats, int64_t p_setting_mb = -1);
+    gs_hlod_budget::WorldDecision admit_hlod_world(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats, int64_t p_setting_mb = -1,
+            const Vector2i &p_view = Vector2i()); // `p_view`: priced for a grid of this size instead of the held one.
     // PR-11a-3c4 (plan section 2.4): a changed G setting re-admits the installed world; refused, G_old stays (keyed).
     void readmit_hlod_world_for_budget_change();
     // Review P-m6 (plan section 2.3, R_F = max(seed, measured)): an overlap demand above R_F re-admits the installed world
@@ -1022,7 +1030,10 @@ public:
     void settle_hlod_view_sources(RenderPassKind p_pass_kind);
     bool hlod_shadow_rows_latched() const;
     bool hlod_repriced_refinement_due() const;
-    bool hlod_root_fits_beside(uint64_t p_view_bytes) const;
+    bool hlod_root_fits_beside(uint64_t p_view_bytes, uint64_t p_released_bytes = 0) const;
+    bool hlod_root_fits_without_grid(const Vector2i &p_drawn) const;
+    bool hlod_grid_in_the_way(const Vector2i &p_drawn) const { return !hlod_root_fits_beside(0) && hlod_root_fits_without_grid(p_drawn); }
+    void hlod_leave_view_grid();
     // The live compositor's frame number (RendererCompositor::begin_frame advances it once per server frame), or 0 where no
     // RenderingServer runs. #1313 (A2): the frame identity of the splat composites the render stats count.
     static uint64_t live_server_frame();
@@ -1239,16 +1250,10 @@ public:
     const String &get_instance_contract_shape() const { return instance_contract_shape; }
     bool is_instance_contract_ready() const { return instance_pipeline_buffers_valid; }
     bool get_submission_residency_hint(int32_t *r_hint, String *r_source = nullptr) const;
-    bool should_prefer_resident_backend(int p_requested_route_policy, String *r_reason = nullptr) const;
+    // Why this renderer has something to draw, for diagnostics. There is one backend; this chooses nothing.
+    String get_resident_backend_reason() const;
     RuntimeFidelityPolicy build_runtime_fidelity_policy(const SceneState &p_scene_state,
             const PerformanceSettings &p_performance_settings) const;
-    FrameBackendPlan build_frame_backend_plan(bool p_streaming_ready) const;
-    // Publishes the plan's HLOD route reason as hlod_reason (no-op when the plan has none).
-    // Sets hlod_reason from the plan, and clears a route reason this function set once the plan no longer has one.
-    void apply_hlod_route_reason(const FrameBackendPlan &p_plan);
-    // build_frame_backend_plan + apply_hlod_route_reason. The render entry uses this. force_sort_for_view and
-    // tick_streaming_only still use the plain const builder, so they do not publish the reason (follow-up).
-    FrameBackendPlan build_and_apply_frame_backend_plan(bool p_streaming_ready);
     WorldSubmissionRuntimeStateSnapshot snapshot_world_submission_runtime_state() const;
     Error restore_world_submission_runtime_state(const WorldSubmissionRuntimeStateSnapshot &p_snapshot);
     Error apply_world_submission_contract(const WorldSubmissionContract &p_contract);
@@ -2225,13 +2230,6 @@ public:
     void set_camera_projection(const Projection &p_projection) override { get_view_state().last_camera_projection = p_projection; }
 
     /**
-     * @brief Updates the streaming system without rendering.
-     * @param p_camera_to_world_transform Camera world transform.
-     * @param p_projection Camera projection matrix.
-     */
-    void tick_streaming_only(const Transform3D &p_camera_to_world_transform, const Projection &p_projection);
-
-    /**
      * @brief Applies the engine's clip-space Y flip to a projection (#1159).
      *
      * Returns `correction * p_projection` with
@@ -2458,6 +2456,8 @@ public:
     // payload does not pack (rows_refusal).
     void test_set_hlod_publication_failure(int p_failure, bool p_one_shot = false);
     void test_set_hlod_route_limit_override(int64_t p_bytes);
+    void test_set_hlod_own_view_grids(bool p_enabled); // ResourceState::hlod_test_own_view_grids.
+    Vector2i test_get_hlod_view_grid() const; // The size of the grid that is allocated now.
     void test_fill_instance_sort_cache(); // As after a sorted frame, with sort/static_cache_enabled.
     bool test_has_instance_sort_cache() const;
     // PR-11a-3c3 (plan section 3): adds `p_bytes` to the device-wide measurement only (0 = off): foreign bytes the route does
@@ -2507,8 +2507,7 @@ public:
     void test_disable_rasterizer();
     bool test_copy_final_output(RID p_source, RID p_destination, const Size2i &p_viewport_size);
     void test_force_disable_streaming();
-    void test_release_current_streaming_system();
-    bool test_has_current_streaming_system() const;
+    bool test_force_chunk_route_entry(int p_entrance); // Proves that chunk_route_entries counts; 0 bootstrap, 1 frame, 2 tick.
     bool test_has_output_compositor() const;
     RID test_get_cached_render_depth() const;
     uint32_t test_get_output_blit_variant_count() const;
@@ -2541,6 +2540,7 @@ public:
     // (Codex PR #386 review, P1.)
     bool test_is_render_thread_dispatch_path_active() const;
     void test_notify_render_thread_dispatch_completed(uint64_t p_request_id);
+    void (*test_during_contract)() = nullptr; // Runs on the render thread, while the caller of a world contract waits for it.
     uint64_t test_get_render_thread_dispatch_completed_request_id() const;
     // Installs p_dispatcher as this renderer's render-thread dispatcher and
     // returns the previous one. The caller must swap the original back before
