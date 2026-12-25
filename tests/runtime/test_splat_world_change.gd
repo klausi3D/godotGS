@@ -37,8 +37,11 @@ const BUDGET_MB := 144 # Of the full level: the big world fits it alone, but not
 const BIG_WORLD := 400_000 # Splats.
 const MEMORY_WORLD := 60_000 # Splats, about 13 MB of buffers that stayed behind.
 const MEMORY_LIMIT_MB := 1.0
+const GIVEN_BACK_MB := 10.0 # At least this much of the 13 MB must be gone without a level.
 const MEMORY_ROUNDS := 5
-const CLEARED_LIMIT_MB := 160.0 # Above the drawn level: the sorter for 5 million splats, and what the last frame used.
+const THREAD_CLEARED_LIMIT_MB := 45.0 # A frame without a level makes the smallest pool of the chunk streaming, 44 MB (#1876).
+const ROUTE_POLICY := "rendering/gaussian_splatting/streaming/route_policy"
+const TREELESS_WORLD := 320_000 # Splats: up to 300,000 the node builds a tree by itself, and the small sorter holds fewer.
 const OBJECT_SPLATS := 100_000 # About 14 MB each.
 
 var _report := GsRuntimeReport.new(SCENARIO)
@@ -76,7 +79,7 @@ func _check(condition: bool, reason: String) -> bool:
 
 
 # A ball of one colour at the origin, in memory or as a paged file.
-func _resource(color: Color, count := 1500) -> GaussianSplatWorld:
+func _resource(color: Color, count := 1500, tree := true) -> GaussianSplatWorld:
 	var positions := PackedVector3Array()
 	var scales := PackedVector3Array()
 	var rotations: Array[Quaternion] = []
@@ -102,6 +105,8 @@ func _resource(color: Color, count := 1500) -> GaussianSplatWorld:
 	data.set_spherical_harmonics(sh)
 	var world := GaussianSplatWorld.new()
 	world.gaussian_data = data
+	if not tree:
+		return world
 	if world.bake_hlod() != OK:
 		return null
 	if not _paged:
@@ -557,6 +562,12 @@ func _run_memory() -> bool:
 			for i in range(10):
 				await GsRuntimeReport.frame_drawn()
 			drawn.append(snappedf(_buffers_mb(), 0.01))
+			var stats: Dictionary = node.get_renderer().get_render_stats()
+			var level_limit: int = node.get_renderer().get_max_splats()
+			var sorter := int(stats.get("gpu_sorter_max_elements", 0))
+			var priced := int(stats.get("hlod_route_splat_reserve", 0))
+			if not _check(sorter > 0 and sorter <= priced, "%s: a sorter for %d splats, the budget counts %d" % [label, sorter, priced]):
+				return false
 			kept = null if change == "freed" else node
 			if change == "freed":
 				node.queue_free()
@@ -573,6 +584,8 @@ func _run_memory() -> bool:
 			for i in range(10):
 				await GsRuntimeReport.frame_drawn()
 			gone.append(snappedf(_buffers_mb(), 0.01))
+			if change == "cleared" and round == MEMORY_ROUNDS - 2: # The next level brings the same limit: its sorter must shrink, too.
+				node.get_renderer().set_max_splats(level_limit)
 		_metrics[label] = {"drawn_mb": drawn, "gone_mb": gone}
 		if kept != null:
 			kept.queue_free()
@@ -584,8 +597,92 @@ func _run_memory() -> bool:
 				return false
 			if change == "freed" and not _check(absf(gone[round] - gone[1]) <= MEMORY_LIMIT_MB, "%s: a freed level leaves buffers behind, %s MB" % [label, gone]):
 				return false
-		if not _check(gone.max() <= drawn[1] + CLEARED_LIMIT_MB, "%s: too much is left without a level, %s MB beside %s MB" % [label, gone, drawn]):
+		# Not for "replaced": the node is never without a level there, so "gone" is the level that is drawn, the larger first one
+		# too. That nothing grows from one level to the next was checked above, for every change.
+		var limit: float = drawn[1] - GIVEN_BACK_MB + (THREAD_CLEARED_LIMIT_MB if change == "cleared by a thread" else 0.0)
+		if change != "replaced" and not _check(gone.max() <= limit, "%s: too much is left without a level, %s MB beside %s MB" % [label, gone, drawn]):
 			return false
+	return true
+
+
+func _sorter(node: GaussianSplatWorld3D) -> int:
+	return int(node.get_renderer().get_render_stats().get("gpu_sorter_max_elements", 0))
+
+
+# The sorter follows the world on the same node: a big one, a small one, and then data without a tree (#1876).
+func _run_sorter_sizes() -> bool:
+	var big := _resource(COLORS[0], BIG_WORLD)
+	var small := _resource(COLORS[1], MEMORY_WORLD)
+	var treeless := _resource(COLORS[2], TREELESS_WORLD, false)
+	if not _check(big != null and small != null and treeless != null, "a world could not be built"):
+		return false
+	var node := GaussianSplatWorld3D.new()
+	var sorters: Array[int] = []
+	for step in [[big, 0], [small, 1]]:
+		node.world = step[0]
+		node.set_meta("color", step[1])
+		if node.is_inside_tree():
+			node.apply_world()
+		else:
+			_stage.add_child(node)
+		if not await _shown("", node):
+			return false
+		var priced := int(node.get_renderer().get_render_stats().get("hlod_route_splat_reserve", 0))
+		sorters.append(_sorter(node))
+		if not _check(sorters[-1] > 0 and sorters[-1] <= priced, "a big and a small world: a sorter for %d splats, the budget counts %d" % [sorters[-1], priced]):
+			return false
+	_metrics["sorter_big_small"] = sorters
+	if not _check(sorters[1] < sorters[0], "a small world after a big one keeps its sorter, %s" % [sorters]):
+		return false
+	node.queue_free()
+	for i in range(4):
+		await GsRuntimeReport.frame_drawn()
+	for policy in [0, 1]: # The resident route, and the chunk one.
+		var label: String = "data without a tree after clear_world(), route %d" % policy
+		ProjectSettings.set_setting(ROUTE_POLICY, policy)
+		ProjectSettings.emit_signal("settings_changed")
+		var drawn: Array[int] = [] # On a new node, then on a cleared one.
+		for cleared in [false, true]:
+			node = GaussianSplatWorld3D.new()
+			node.world = small if cleared else treeless
+			node.set_meta("color", 1 if cleared else 2)
+			_stage.add_child(node)
+			if cleared: # Twice: the second clear_world() leaves the small sorter and the limit that the data bring, too.
+				if not await _shown("", node):
+					return false
+				node.clear_world()
+				await GsRuntimeReport.frame_drawn()
+				var renderer: GaussianSplatRenderer = node.get_renderer()
+				renderer.set_max_splats(TREELESS_WORLD)
+				node.world = small
+				node.apply_world()
+				if not await _shown("", node):
+					return false
+				node.clear_world()
+				await GsRuntimeReport.frame_drawn()
+				if not _check(renderer.get_max_splats() == TREELESS_WORLD and _sorter(node) < TREELESS_WORLD, "%s: not the case that is meant, limit %d, sorter %d" % [label, renderer.get_max_splats(), _sorter(node)]):
+					return false
+				node.world = treeless
+				node.set_meta("color", 2)
+				node.apply_world()
+			if not await _shown("", node):
+				return false
+			for i in range(20):
+				await GsRuntimeReport.frame_drawn()
+			if not _check(node.get_renderer().get_max_splats() == TREELESS_WORLD, "%s: the limit is %d" % [label, node.get_renderer().get_max_splats()]):
+				return false
+			var stats: Dictionary = node.get_renderer().get_render_stats()
+			if not _check(stats.get("hlod_active") == false, "%s: the data got a tree" % label):
+				return false
+			drawn.append(int(stats.get("visible_splats", 0)))
+			node.queue_free()
+			for i in range(4):
+				await GsRuntimeReport.frame_drawn()
+		_metrics[label] = drawn
+		if not _check(drawn[0] > sorters[1] and drawn[1] == drawn[0], "%s: %d splats are drawn, on a new node %d" % [label, drawn[1], drawn[0]]):
+			return false
+	ProjectSettings.set_setting(ROUTE_POLICY, null)
+	ProjectSettings.emit_signal("settings_changed")
 	return true
 
 
@@ -628,6 +725,8 @@ func _run() -> void:
 		if not await _run_switching():
 			return
 		if not await _run_memory():
+			return
+		if paged and not await _run_sorter_sizes():
 			return
 		if paged and not (await _run_full_level(false) and await _run_full_level(true)):
 			return

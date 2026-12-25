@@ -191,7 +191,7 @@ This class does not define any enums.
     </tr>
     <tr>
       <td><code>clear_world()</code></td>
-      <td>Unregisters the shared renderer, resets bounds to empty, and updates the render instance. The GPU data of the world is freed. The node's renderer stays and keeps a sorter for up to 5 million splats, about 110 MB; free the node to get that back, too (<a href="https://github.com/klausi3D/godotGS/issues/1876">#1876</a>).</td>
+      <td>Unregisters the shared renderer, resets bounds to empty, and updates the render instance. The GPU data of the world is freed. The node's renderer stays and keeps the buffers it sorts with for the next world; free the node to get those back, too.</td>
       <td><code>GaussianSplatWorld3D::clear_world</code></td>
     </tr>
     <tr>

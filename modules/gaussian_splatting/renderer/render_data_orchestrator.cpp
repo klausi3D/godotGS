@@ -1,5 +1,6 @@
 #include "render_data_orchestrator.h"
 
+#include "render_quality_orchestrator.h"
 #include "gaussian_splat_renderer.h"
 #include "core/error/error_macros.h"
 #include "core/math/math_defs.h"
@@ -703,7 +704,9 @@ Error GaussianSplatRenderer::_restore_world_submission_runtime_state(const World
 	get_resource_state().hlod_budget_applying_contract = true; // Validated above as a pair: the setters do not re-check.
 	set_lod_enabled(p_snapshot.lod_enabled);
 	apply_world_submission_settings(p_snapshot, GaussianSplatWorldSubmissionSettings::ALL_VALUES);
-	set_max_splats(MAX(1, p_snapshot.max_splats));
+	get_resource_state().contract_sorter_limit = _contract_sorter_limit(p_snapshot.hlod_snapshot, MAX(1, p_snapshot.max_splats),
+			p_snapshot.gaussian_data.is_null() && p_snapshot.payload_source.is_null());
+	quality_orchestrator->set_max_splats(MAX(1, p_snapshot.max_splats)); // Not the outer one: it returns when the value stays the same.
 	get_resource_state().hlod_budget_applying_contract = false;
 
 	const bool has_resident_data =
@@ -846,7 +849,9 @@ Error GaussianSplatRenderer::_apply_world_submission_contract(const WorldSubmiss
 	get_resource_state().hlod_budget_applying_contract = true; // Validated above as a pair: the setters do not re-check.
 	set_lod_enabled(p_contract.lod_enabled);
 	apply_world_submission_settings(p_contract, GaussianSplatWorldSubmissionSettings::ALL_VALUES);
-	set_max_splats(MAX(1, p_contract.max_splats));
+	get_resource_state().contract_sorter_limit = _contract_sorter_limit(p_contract.hlod_snapshot, MAX(1, p_contract.max_splats),
+			p_contract.gaussian_data.is_null() && p_contract.payload_source.is_null());
+	quality_orchestrator->set_max_splats(MAX(1, p_contract.max_splats)); // Not the outer one: it returns when the value stays the same.
 	get_resource_state().hlod_budget_applying_contract = false;
 
 	const bool has_resident_data =

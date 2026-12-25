@@ -986,6 +986,7 @@ public:
     // and the view sizes only; changes nothing. Without a RenderingDevice the kind is UNKNOWN (hlod_budget_no_device).
     // p_setting_mb: the G setting to admit under (PR-11a-3c4, a run-time change); -1 reads the project setting.
     gs_hlod_budget::WorldDecision admit_hlod_world(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats, int64_t p_setting_mb = -1);
+    uint32_t _contract_sorter_limit(const Ref<GaussianSplatHlodRuntimeData> &p_world, int p_max_splats, bool p_nothing_to_draw); // #1876
     // PR-11a-3c4 (plan section 2.4): a changed G setting re-admits the installed world; refused, G_old stays (keyed).
     void readmit_hlod_world_for_budget_change();
     // Review P-m6 (plan section 2.3, R_F = max(seed, measured)): an overlap demand above R_F re-admits the installed world

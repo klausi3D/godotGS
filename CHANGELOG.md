@@ -356,6 +356,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A splat world gives its GPU memory back with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, every level that was freed, cleared or replaced left its buffers behind, about
   230 bytes for each splat. ([#1858](https://github.com/klausi3D/godotGS/issues/1858))
+- **`GaussianSplatWorld3D.clear_world()` lowers the GPU memory and no longer stops the picture**. It built a sorter for 5 million splats
+  that nothing used: about 17 ms and 114 MB. The next world on the same node comes faster, too.
+  ([#1876](https://github.com/klausi3D/godotGS/issues/1876))
 - **`get_statistics()` no longer crashes the engine with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, a script that asked in every frame crashed the engine within seconds: the render
   thread was replacing the values while they were copied. `GaussianSplatNode3D.get_statistics()`,

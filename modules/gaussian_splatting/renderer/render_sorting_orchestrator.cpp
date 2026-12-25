@@ -398,7 +398,10 @@ void RenderSortingOrchestrator::refresh_gpu_sorter(const char *p_context) {
 	// PR-11a-3c2 (plan section 2.2, P-M3): on the HLOD route the sort is sized from the route's splat reserve K_res, not from
 	// max_splats, so a cap change inside the reserve never reaches a rebuild through this funnel. Off the route, unchanged.
 	const uint32_t route_reserve = renderer ? renderer->hlod_route_splat_reserve() : 0u;
-	uint32_t capacity = MAX<uint32_t>(route_reserve > 0 ? route_reserve : uint32_t(MAX(0, local_performance_settings.max_splats)),
+	// #1876: a world that is not published yet has no reserve, but its contract has said how large it will be.
+	const uint32_t reserve = route_reserve > 0 || !renderer || renderer->get_resource_state().hlod_snapshot.is_null()
+			? route_reserve : renderer->get_resource_state().contract_sorter_limit;
+	uint32_t capacity = MAX<uint32_t>(reserve > 0 ? reserve : uint32_t(MAX(0, local_performance_settings.max_splats)),
 			local_test_data_state.positions.size());
 	// #984 review: the instance route's capacity is the PUBLISHED requirement (instances x
 	// dispatch chunks x max chunk splats, resident_instance_contract_publisher.cpp), which the
