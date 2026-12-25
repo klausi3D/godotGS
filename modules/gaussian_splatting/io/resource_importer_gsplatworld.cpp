@@ -22,7 +22,9 @@
 #include "gs_atomic_file_writer.h"
 #include "gs_world_rewrite.h"
 #include "gs_world_writer.h"
+#include "gsq/gsq_codec.h"
 #include <cstdint>
+#include <cstring>
 
 #ifdef WINDOWS_ENABLED
 #define WIN32_LEAN_AND_MEAN
@@ -61,21 +63,53 @@ struct GSplatWorldHeaderInfo {
 	uint32_t sh_high_order = 0;
 	uint64_t metadata_offset = 0;
 	uint64_t metadata_size = 0; // 0 without the metadata flag
-	bool finer_than_gsq_defaults = false; // paged_chunks only, see _reads_finer_gsq_parameters()
+	float gsq_position_step = 0.0f; // paged_chunks only: the parameter the source was encoded with
 };
 
-// Whether a GSQ source was encoded with finer parameters than the builder uses, which are always the defaults. The file states
-// them in its extension, after the codec id. SH bits, opacity bits and the position step are all the parameters the codec has;
-// it stores scale, rotation and colour with a fixed number of bits.
-static bool _reads_finer_gsq_parameters(const Ref<FileAccess> &p_file, uint64_t p_extension_offset) {
-	const gs_world_writer::CodecParams defaults = gs_world_writer::gsq_v2_codec_params();
-	p_file->seek(p_extension_offset + sizeof(uint32_t));
-	bool finer = false;
-	for (const uint8_t bits : defaults.sh_bits) {
-		finer = p_file->get_8() > bits || finer;
+static bool _same_page_constants(const Gaussian &p_a, const Gaussian &p_b) { // constants_match() in io/gsq/gsq_codec.cpp
+	const auto same = [](float p_x, float p_y) { return memcmp(&p_x, &p_y, sizeof(float)) == 0; };
+	return same(p_a.area, p_b.area) && same(p_a.sh_dc.a, p_b.sh_dc.a) && same(p_a.stroke_age, p_b.stroke_age) && same(p_a.brush_axes.x, p_b.brush_axes.x) &&
+			same(p_a.brush_axes.y, p_b.brush_axes.y) && p_a.painterly_meta == p_b.painterly_meta && p_a.render_meta == p_b.render_meta;
+}
+
+// Whether all pages of a GSQ source have the same constants: area, alpha, brush values, palette and colour encoding are stored once
+// per page. A plain world is cut into pages where they change. A package has one page per tree node, so there they must not
+// change at all, or the codec refuses the node after a long build (gsq_heterogeneous_field). Reads the page headers only. A page
+// that cannot be read is left to the builder, which says what is wrong with it.
+static bool _gsq_constants_are_uniform(const String &p_source_file) {
+	const Ref<FileAccess> file = FileAccess::open(p_source_file, FileAccess::READ);
+	if (file.is_null()) {
+		return true;
 	}
-	finer = p_file->get_8() > defaults.opacity_bits || finer;
-	return !(p_file->get_float() >= defaults.pos_step_m) || finer;
+	file->seek(gs_world_format::kPrefixBytes + 16u);
+	const uint32_t page_count = file->get_32();
+	file->get_32(); // alignment
+	const uint64_t table = file->get_64();
+	gs_gsq::PageInfo first;
+	for (uint32_t i = 0; i < page_count; ++i) {
+		file->seek(table + uint64_t(i) * gs_world_format::kPagedPageRecordBytes);
+		const uint64_t offset = file->get_64();
+		const uint32_t stored = file->get_32();
+		uint8_t header[gs_gsq::kPageHeaderBytes];
+		file->seek(offset);
+		gs_gsq::PageInfo page;
+		String reason;
+		if (file->get_buffer(header, sizeof(header)) != sizeof(header) || gs_gsq::parse_page_header(header, stored, page, reason) != OK) {
+			return true;
+		}
+		if (i == 0u) {
+			first = page;
+		} else if (!_same_page_constants(first.constants, page.constants)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// The extension of a GSQ source has the parameters it was encoded with: the codec id, three SH bits, the opacity bits, and this.
+static float _read_gsq_position_step(const Ref<FileAccess> &p_file, uint64_t p_extension_offset) {
+	p_file->seek(p_extension_offset + sizeof(uint32_t) + 4u);
+	return p_file->get_float();
 }
 
 static Error _validate_gsplatworld_header(const String &p_source_file, GSplatWorldHeaderInfo *r_info = nullptr) {
@@ -187,7 +221,7 @@ static Error _validate_gsplatworld_header(const String &p_source_file, GSplatWor
 			r_info->version = version;
 			r_info->has_hlod = header.has_hlod;
 			r_info->paged_chunks = header.has_paged_chunks;
-			r_info->finer_than_gsq_defaults = header.has_paged_chunks && _reads_finer_gsq_parameters(file, header.prefix_bytes);
+			r_info->gsq_position_step = header.has_paged_chunks ? _read_gsq_position_step(file, header.prefix_bytes) : 0.0f;
 			r_info->compressed = (flags & flag_compressed) != 0u;
 			r_info->resident_payload = (flags & flag_resident_payload) != 0u;
 			r_info->splat_count = splat_count;
@@ -276,7 +310,16 @@ static Error _validate_gsplatworld_header(const String &p_source_file, GSplatWor
 	return OK;
 }
 
+#ifdef TESTS_ENABLED
+static Error copy_error_for_test = OK;
+#endif
+
 static Error _copy_binary_file(const String &p_source_file, const String &p_dest_file) {
+#ifdef TESTS_ENABLED
+	if (copy_error_for_test != OK) {
+		return copy_error_for_test;
+	}
+#endif
 	Error read_err = OK;
 	Ref<FileAccess> src = FileAccess::open(p_source_file, FileAccess::READ, &read_err);
 	if (src.is_null()) {
@@ -397,8 +440,8 @@ static Error _bake_world_copy(const String &p_source_file, const String &p_dest_
 // Two builders. Out of core: GaussianSplatHlodAutoTree::build() reads the source in runs or pages with a fixed RAM limit; it
 // takes every plain v3 source, uncompressed or GSQ. In memory: the source is loaded and baked whole, which the route's
 // 1 GiB CPU snapshot limit bounds (hlod_cpu_admission_limit); it takes what the out-of-core builder cannot read (a source
-// with a tree, a compressed one, version 1) or cannot keep whole (metadata keys it does not forward, see below), and small
-// uncompressed sources (kPagedInMemoryPayloadBytes): both builders write the same bytes, and there it is several times faster.
+// with a tree, a compressed one, version 1) and small uncompressed sources (kPagedInMemoryPayloadBytes): both builders write
+// the same bytes, and there it is several times faster.
 //
 // Both write into a private directory next to the destination. The package there is read back with the strict V4 reader
 // before it replaces the destination in one rename (#714), so a failure - including a crash - leaves no half-written file.
@@ -411,12 +454,11 @@ static const char *const REWRITE_DID_NOT_HELP = "; writing it again as a plain w
 struct PagedBuild {
 	bool out_of_core = false;
 	String in_core_reason; // why the in-memory builder was chosen
-	String lost_keys; // source metadata the out-of-core builder would drop
 	uint32_t island_splats = 0; // marked as islands; they are in the package, without the marks
 	Error rewritten_error = OK; // of a source that was written again without success; the reason has its cause in brackets
 	String tree_sha;
 	Dictionary limits;
-	bool gsq = false; // the package is GSQ, not exact
+	gs_world_rewrite::PackageOptions package; // out of core
 	String codec_reason; // of a GSQ source: why it is stored exactly, or why it is not
 };
 
@@ -454,11 +496,9 @@ public:
 	~LargeImportTurn() { end(); }
 };
 
-// A GSQ source is stored exactly while its package is at most this large. Packing it as GSQ again rounds every value a second
-// time, and a tree node has a wider range of values than a source page, so its steps are coarser (GSQ_AGAIN_EFFECT below has the
-// measurement). Exact packages are five to eight times as large. 1 GiB is 2.8 million splats of SH degree 3: a world of that size
-// may cost that much disk and export size. A larger one usually is GSQ because of its size, so an automatic import keeps it in
-// the old format, bit for bit, and only an explicit choice of the package packs it again.
+// A GSQ source is stored exactly while its package is at most this large. Exact packages are five to eight times as large as GSQ
+// ones. 1 GiB is 2.8 million splats of SH degree 3: a world of that size may cost that much disk and export size. A larger one
+// usually is GSQ because of its size, and is packed as GSQ again (_gsq_again_parameters()).
 constexpr uint64_t kPagedLosslessGsqBytes = uint64_t(1) << 30;
 #ifdef TESTS_ENABLED
 static uint64_t paged_lossless_gsq_bytes = kPagedLosslessGsqBytes;
@@ -470,13 +510,19 @@ static uint64_t _source_splat_bytes(const GSplatWorldHeaderInfo &p_info) {
 	return sizeof(Gaussian) + uint64_t(p_info.sh_high_order) * sizeof(Vector3);
 }
 
+// The builder reserves 128 bytes for every byte of metadata in its source, for the parsed JSON.
+constexpr uint64_t kSourceMetadataBytes = gs_world_rewrite::MAX_RAM_BYTES / 128u;
+// With island ids, which are the only metadata that grows with the splats: more than 40 million marked splats. Parsed they need
+// less than the 4 GiB a build may reserve.
+constexpr uint64_t kMarkedSourceMetadataBytes = uint64_t(128) << 20;
+
 // The world metadata of a plain v3 source, read without loading the world.
 static Error _read_source_metadata(const String &p_source_file, const GSplatWorldHeaderInfo &p_info, Dictionary &r_metadata, String &r_reason) {
 	if (p_info.metadata_size == 0u) {
 		return OK;
 	}
-	// The allowance for parsed JSON the builder's sources use.
-	if (p_info.metadata_size > gs_world_rewrite::MAX_RAM_BYTES / 128u) {
+	const bool over = p_info.metadata_size > kSourceMetadataBytes;
+	if (p_info.metadata_size > kMarkedSourceMetadataBytes) {
 		r_reason = "limit_ram: paged_v4_source_metadata";
 		return ERR_OUT_OF_MEMORY;
 	}
@@ -491,6 +537,14 @@ static Error _read_source_metadata(const String &p_source_file, const GSplatWorl
 		const Variant parsed = JSON::parse_string(String::utf8(reinterpret_cast<const char *>(bytes.ptr()), bytes.size()));
 		if (parsed.get_type() == Variant::DICTIONARY) {
 			r_metadata = parsed;
+			if (over) { // Island ids, one per splat, do not get into the package. They do not count.
+				Dictionary rest = r_metadata;
+				gs_world_rewrite::remove_island_marks(rest);
+				if (uint64_t(JSON::stringify(rest).utf8().length()) > kSourceMetadataBytes) {
+					r_reason = "limit_ram: paged_v4_source_metadata";
+					return ERR_OUT_OF_MEMORY;
+				}
+			}
 			return OK;
 		}
 	}
@@ -514,9 +568,17 @@ static Error _admit_in_memory(const GSplatWorldHeaderInfo &p_info, String &r_rea
 	return OK;
 }
 
-// Whether a GSQ source is stored exactly. The builder always uses the default parameters, so one with finer ones is, at any size.
-static bool _gsq_stored_exactly(const GSplatWorldHeaderInfo &p_info) {
-	return p_info.finer_than_gsq_defaults || gs_world_rewrite::exact_package_bytes(p_info.splat_count, _source_splat_bytes(p_info)) <= paged_lossless_gsq_bytes;
+// Packing a GSQ source as GSQ again rounds every value a second time, and a tree node has a wider range of values than a page of
+// the source, so its steps are coarser. With the default bits of the spherical harmonics that was visible (docs/features/
+// large-worlds.md). So they get the most bits the codec has, whatever the source had; the opacity has them by default. Positions
+// keep the step of a source that asked for a finer one. The codec stores colour, scale and rotation with a fixed number of bits.
+static Dictionary _gsq_again_parameters(const GSplatWorldHeaderInfo &p_info) {
+	Dictionary params;
+	params["sh_bits"] = Array{ 8, 8, 8 };
+	if (p_info.gsq_position_step > 0.0f && p_info.gsq_position_step < gs_world_writer::gsq_v2_codec_params().pos_step_m) {
+		params["pos_step_m"] = double(p_info.gsq_position_step);
+	}
+	return params;
 }
 
 // Chooses the builder. An error means that neither can write this source, or not without losing something.
@@ -539,38 +601,26 @@ static Error _plan_paged_build(const String &p_source_file, const GSplatWorldHea
 	if (err != OK) {
 		return err;
 	}
-	// The keys both builder sources forward (io/gs_auto_tree_source.cpp).
-	PackedStringArray lost;
-	for (const Variant &key : metadata.keys()) {
-		const String name = key;
-		if (name != "regions" && name != "islands" && name != "gs_ply_semantics") {
-			lost.push_back(name);
-		}
-	}
-	if (!lost.is_empty()) {
-		r_build.lost_keys = String(", ").join(lost);
-		if (p_info.paged_chunks) {
-			r_reason = "paged_v4_metadata_not_carried: " + r_build.lost_keys;
-			return ERR_UNAVAILABLE;
-		}
-		r_build.in_core_reason = "source_metadata: " + r_build.lost_keys;
-		r_build.limits.clear();
-		return _admit_in_memory(p_info, r_reason);
-	}
 	if (!p_info.paged_chunks && uint64_t(p_info.splat_count) * _source_splat_bytes(p_info) <= paged_in_memory_payload_bytes) {
 		r_build.in_core_reason = "small_source";
 		r_build.limits.clear();
 		return OK;
 	}
-	if (gs_world_rewrite::has_island_marks(metadata)) { // The builder would cut them out into files. An import has one output.
-		r_reason = "paged_v4_islands_unsupported";
-		return ERR_UNAVAILABLE;
+	r_build.package.ignore_island_marks = gs_world_rewrite::has_island_ids(metadata); // An import has one output.
+	if (r_build.package.ignore_island_marks) {
+		// What the builder reserves for the island ids comes on top, so the build itself has the same limit as any other.
+		r_build.limits["max_ram_bytes"] = int64_t(gs_world_rewrite::MAX_RAM_BYTES + p_info.metadata_size * 128u);
 	}
 	if (p_info.paged_chunks) {
-		r_build.gsq = !_gsq_stored_exactly(p_info);
-		r_build.codec_reason = p_info.finer_than_gsq_defaults ? "source_finer_than_gsq_defaults"
-				: r_build.gsq                             ? "gsq_source_over_lossless_limit"
-														  : "gsq_source_within_lossless_limit";
+		r_build.package.gsq = gs_world_rewrite::exact_package_bytes(p_info.splat_count, _source_splat_bytes(p_info)) > paged_lossless_gsq_bytes;
+		r_build.codec_reason = r_build.package.gsq ? "gsq_source_over_lossless_limit" : "gsq_source_within_lossless_limit";
+		if (r_build.package.gsq && !_gsq_constants_are_uniform(p_source_file)) {
+			r_build.package.gsq = false;
+			r_build.codec_reason = "gsq_source_mixed_page_constants";
+		}
+		if (r_build.package.gsq) {
+			r_build.package.codec_params = _gsq_again_parameters(p_info);
+		}
 	}
 	r_build.out_of_core = true;
 	return OK;
@@ -582,9 +632,13 @@ static Error _build_paged_out_of_core(const String &p_source_file, const String 
 								"and cannot be cancelled.",
 			p_source_file));
 	// The fingerprint tells who built the tree; the builder adds the source's own SHA-256.
-	return gs_world_rewrite::build_package(p_source_file, p_staged_file, r_build.gsq,
+	gs_world_rewrite::PackageReport report;
+	const Error err = gs_world_rewrite::build_package(p_source_file, p_staged_file, r_build.package,
 			vformat("godotgs gsplatworld importer, format version %d", ResourceImporterGSplatWorld::FORMAT_VERSION).sha256_text(), r_build.limits,
-			r_build.tree_sha, r_reason);
+			report, r_reason);
+	r_build.tree_sha = report.tree_sha;
+	r_build.island_splats = report.ignored_island_splats;
+	return err;
 }
 
 // Peak memory: the bake path's (the source payload resident, three full-sized copies while the bake runs), then the
@@ -742,21 +796,13 @@ static Error _rewrite_source_as_read(const String &p_source_file, const String &
 }
 
 // Whether writing the source again may give a package after p_reason. p_needs_change: only if a splat is not finite.
-static bool _rewrite_may_help(const GSplatWorldHeaderInfo &p_info, const PagedBuild &p_build, Error p_error, const String &p_reason,
-		bool &r_needs_change) {
+static bool _rewrite_may_help(const GSplatWorldHeaderInfo &p_info, Error p_error, const String &p_reason, bool &r_needs_change) {
 	if (p_info.paged_chunks) {
-		// GSQ holds finite values only, and the builder reads it at any size. Its islands are left: written again, the source is a
-		// plain one, whose package is exact.
-		r_needs_change = false;
-		return p_reason == "paged_v4_islands_unsupported" && _gsq_stored_exactly(p_info);
-	}
-	if (p_reason == "paged_v4_islands_unsupported") {
-		r_needs_change = false;
-		return true;
+		return false; // GSQ holds finite values only, and the builder reads it at any size.
 	}
 	if (p_reason.contains("hlod_cpu_admission_limit") || p_reason.contains("hlod_cpu_chunk_limit")) {
 		r_needs_change = false;
-		return p_build.lost_keys.is_empty(); // Metadata that the out-of-core builder drops keeps a source in memory.
+		return true;
 	}
 	r_needs_change = true;
 	return p_error == ERR_INVALID_DATA || p_error == ERR_FILE_CORRUPT;
@@ -819,7 +865,6 @@ static void _build_from_rewritten_source(const String &p_source_file, const Stri
 		r_reason += REWRITE_DID_NOT_HELP + reason + ")";
 		// For the remedy.
 		r_build.rewritten_error = err;
-		r_build.lost_keys = build.lost_keys;
 		r_build.limits = build.limits;
 		return;
 	}
@@ -830,7 +875,8 @@ static void _build_from_rewritten_source(const String &p_source_file, const Stri
 }
 
 // Whether the build failed because files could not be opened, written or replaced, the source changed meanwhile, or another
-// build was running. That is an error in every format, and the user has to act. After every other failure an automatic import
+// build was running. That is an error in every format, and the user has to act, except that an automatic import on a full disk tries
+// the old format (_paged_failure_is_disk()). After every other failure an automatic import
 // writes the old format. Most of those causes come back each time. A lack of memory, the deadline and a source that was not
 // read to its end may not, but a world in the old format is better than none, and the warning says how to try again.
 static bool _paged_failure_passes(Error p_error, const String &p_reason) {
@@ -849,10 +895,32 @@ static bool _paged_failure_passes(Error p_error, const String &p_reason) {
 	}
 }
 
-// Four real captures of 0.3 to 2 million splats, SH degree 3, spatial order, GSQ with default parameters; the 99th percentile of
-// the largest colour change over 256 view directions. The first rounding, capture to GSQ, is as large.
-static const char *const GSQ_AGAIN_EFFECT = "Packing a GSQ world again rounds every value a second time. In four real captures that "
-											"changed the colour of one splat in a hundred by more than 10 to 15 of 255, seen from its worst direction.";
+// Of those, the ones for which an automatic import still tries the old format, because it needs much less disk space.
+static bool _paged_failure_is_disk(Error p_error, const String &p_reason) {
+	if (p_reason == "paged_v4_replace_failed" || p_reason.begins_with("publish_") || p_reason.contains("changed")) {
+		return false;
+	}
+	return p_error == ERR_FILE_CANT_WRITE || p_error == ERR_CANT_CREATE || p_reason == "paged_v4_staging_create" || p_reason.contains("disk");
+}
+
+// Whether p_dest_file is what the last import made of this very source. The editor writes both digests next to the file after an
+// import, and only that of the source after a failed one.
+static bool _previous_import_is_current(const String &p_source_file, const String &p_save_path, const String &p_dest_file) {
+	if (!FileAccess::exists(p_dest_file) || !FileAccess::exists(p_save_path + ".md5")) {
+		return false;
+	}
+	const String digests = FileAccess::get_file_as_string(p_save_path + ".md5");
+	const Vector<String> files = { p_dest_file };
+	return digests.contains("source_md5=\"" + FileAccess::get_md5(p_source_file) + "\"") &&
+			digests.contains("dest_md5=\"" + FileAccess::get_multiple_md5(files) + "\"");
+}
+
+static bool _is_paged_package(const String &p_file) {
+	ResourceFormatLoaderGaussianSplatWorld loader;
+	Error error = OK;
+	const Ref<GaussianSplatWorld> world = loader.load(p_file, "", &error);
+	return error == OK && world.is_valid() && world->has_hlod_paged_source();
+}
 
 // What the user can do about a failed paged import. Never empty.
 // Empty: nothing better than the general advice of _paged_failure_remedy().
@@ -869,30 +937,20 @@ static String _remedy_for(const PagedBuild &p_build, Error p_error, const String
 		return "Another GaussianSplatHlodAutoTree build is running in this editor. Import again when it is done.";
 	}
 	if (p_reason.contains("hlod_cpu_admission_limit") || p_reason.contains("hlod_cpu_chunk_limit")) {
-		return String("This source is packaged in memory, and it is over the HLOD route's CPU snapshot limit of 1 GiB there "
-					  "(measured: under 1,000,000 splats of SH degree 0). ") +
-				(p_build.lost_keys.is_empty()
-								? String("An uncompressed or GSQ world of format version 3 without an HLOD tree has no such limit: export the "
-										 "world in that form and import it.")
-								: vformat("The importer keeps it in memory because the out-of-core builder would drop its world metadata "
-										  "(%s). Remove these keys and import again.",
-										  p_build.lost_keys));
+		return "This source is packaged in memory, and it is over the HLOD route's CPU snapshot limit of 1 GiB there "
+			   "(measured: under 1,000,000 splats of SH degree 0). An uncompressed or GSQ world of format version 3 without an HLOD tree "
+			   "has no such limit: export the world in that form and import it.";
 	}
-	if (p_reason.begins_with("paged_v4_metadata_not_carried")) {
-		return "The out-of-core builder would drop these world metadata keys, and a GSQ world has no other way. Remove them from the source and import again.";
+	if (p_reason.contains("v4_metadata_not_representable") || p_reason.contains("paged_v4_source_metadata")) {
+		return "The metadata of the world cannot be read or is too large. As JSON a package takes up to 16 MiB of it, not counting island ids of a "
+			   "PLY file. With them a source may have up to 128 MiB. Keep large tables in a file of their own, export the world again and import it.";
 	}
-	if (p_reason == "paged_v4_islands_unsupported") {
-		return String("The source marks splats as islands, which become separate files. Build it with GaussianSplatHlodAutoTree.build() and its "
-					  "island_output_dir option.") +
-				(p_rewritten ? " It takes only an uncompressed or GSQ source without a tree: export the world in that form first." : "");
+	if (p_reason.contains("hlod_region_encoding_merge_target_exceeded")) {
+		return "Too many different regions, or regions with different colour encodings, lie in one place of the world. A tree node needs at least "
+			   "four splats for each. Use fewer regions there, export the world again and import it.";
 	}
 	if (p_reason == "paged_v4_instanced_tree_unsupported") {
 		return "The source's HLOD tree has instances or top-level nodes, which a package cannot hold. Export the world without its tree; the import builds a new one.";
-	}
-	if (p_reason == "gsq_source_over_lossless_limit") {
-		return vformat("An exact package of this GSQ world could need more than %d MiB. %s To accept that, set 'Hlod > World Format' to Paged V4 "
-					   "Package. To keep every value, build the package with GaussianSplatHlodAutoTree.build() and the option codec = \"none\".",
-				int64_t(paged_lossless_gsq_bytes >> 20), GSQ_AGAIN_EFFECT);
 	}
 	if (p_reason == "paged_v4_destination_is_source") {
 		return "The import would overwrite its own source. Save the package to another path.";
@@ -931,8 +989,9 @@ static String _paged_failure_remedy(const PagedBuild &p_build, Error p_error, co
 	if (remedy.is_empty()) {
 		remedy = _remedy_for(p_build, p_error, first, false);
 	}
-	return !remedy.is_empty() ? remedy : String("The source holds values that an HLOD tree cannot be built from, for example a splat that is not finite, or the file is "
-												"damaged. Remove such splats, export the world again and import it.");
+	return !remedy.is_empty() ? remedy : String("No HLOD tree can be built from the source. It may have a splat that is not finite or extremely far away, or too many "
+												"different regions in one place, or the file is damaged. The errors before this message may name the "
+												"cause. Correct it, export the world again and import it.");
 }
 
 // Godot marks a failed import as invalid. The world then does not load, whatever file is left from before, and the editor does
@@ -1030,6 +1089,19 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 	PagedBuild paged_build;
 	RewrittenSource rewritten;
 	String paged_refusal;
+	bool kept_previous = false;
+	// A new importer version runs every import again. When that does not work out, the file from before may still show this very
+	// source. To report a failure would take the world away: the editor marks it as invalid, whatever file is there.
+	const auto keep_previous = [&](const String &p_reason, Error p_error, const String &p_remedy) {
+		ERR_PRINT(vformat("GaussianSplatWorld importer could not import %s again (%s, error %d). The world keeps the file of its previous import, so "
+						  "it still loads as before. %s Then select the file in the FileSystem dock, open the Import dock and press Reimport.",
+				p_source_file, p_reason, p_error, p_remedy));
+		kept_previous = true;
+		write_paged = false;
+	};
+	const auto may_keep_previous = [&]() {
+		return output_format == OUTPUT_FORMAT_AUTOMATIC && !in_place && _previous_import_is_current(p_source_file, p_save_path, save_path);
+	};
 	LargeImportTurn turn;
 	const uint64_t payload_bytes = uint64_t(header_info.splat_count) * _source_splat_bytes(header_info);
 	// Loads a source once before anything is written from it: a valid-looking v1 header can still fail the loader's SH checks. The out-of-core builder checks every byte of its source itself, and this load would hold
@@ -1053,11 +1125,6 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 			paged_refusal = "paged_v4_destination_is_source";
 		} else {
 			paged_err = _plan_paged_build(p_source_file, header_info, paged_build, paged_refusal);
-			if (paged_err == OK && paged_build.gsq && output_format == OUTPUT_FORMAT_AUTOMATIC) {
-				// Possible, but it would make the world worse, and that takes a choice.
-				paged_refusal = paged_build.codec_reason;
-				paged_err = ERR_UNAVAILABLE;
-			}
 			if (paged_err == OK && !paged_build.out_of_core) {
 				const Error source_err = validate_source();
 				if (source_err != OK) {
@@ -1068,15 +1135,18 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 				paged_err = _write_paged_world_copy(p_source_file, save_path, header_info, paged_build, paged_refusal);
 			}
 			bool needs_change = false;
-			if (paged_err != OK && _rewrite_may_help(header_info, paged_build, paged_err, paged_refusal, needs_change)) {
+			if (paged_err != OK && _rewrite_may_help(header_info, paged_err, paged_refusal, needs_change)) {
 				turn.take(payload_bytes);
 				_build_from_rewritten_source(p_source_file, save_path, needs_change, header_info.has_hlod, turn, paged_build, rewritten, paged_err, paged_refusal);
 			}
 		}
 		if (paged_err != OK) {
 			const String remedy = _paged_failure_remedy(paged_build, paged_err, paged_refusal);
-			const bool passes = _paged_failure_passes(paged_err, paged_refusal);
-			if (output_format != OUTPUT_FORMAT_AUTOMATIC || in_place || passes) {
+			const bool passes = _paged_failure_passes(paged_err, paged_refusal) && !_paged_failure_is_disk(paged_err, paged_refusal);
+			// A package from before is better than the old format, and any file from before is better than none.
+			if (may_keep_previous() && (passes || _is_paged_package(save_path))) {
+				keep_previous(paged_refusal, paged_err, remedy);
+			} else if (output_format != OUTPUT_FORMAT_AUTOMATIC || in_place || passes) {
 				// Loud and specific, at error level through the engine channel (MF-2).
 				ERR_PRINT(vformat("GaussianSplatWorld importer could not write %s as a paged V4 package (%s, error %d). %s %s%s",
 						p_source_file, paged_refusal, paged_err, IMPORT_FAILED_EFFECT, remedy,
@@ -1084,18 +1154,19 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 								 : String(" Until then, 'Hlod > World Format' set to Streamable Copy imports it in the old format. That needs "
 										  "much less disk space, and such a world draws only while no splat object is visible.")));
 				return paged_err;
+			} else {
+				const Error source_err = validate_source();
+				if (source_err != OK) {
+					return source_err;
+				}
+				WARN_PRINT(vformat("GaussianSplatWorld importer: %s was not built as a paged V4 package (%s, error %d). It is imported as a "
+								   "Streamable Copy, the old format, so the world still loads. It draws on the old chunk route, and only while no "
+								   "splat object is visible. %s",
+						p_source_file, paged_refusal, paged_err, remedy));
+				gs_hlod_world_route_check::first_log_of_import_refusal(p_source_file, paged_refusal);
+				paged_output = false;
+				write_paged = false;
 			}
-			const Error source_err = validate_source();
-			if (source_err != OK) {
-				return source_err;
-			}
-			WARN_PRINT(vformat("GaussianSplatWorld importer: %s was not built as a paged V4 package (%s, error %d). It is imported as a "
-							   "Streamable Copy, the old format, so the world still loads. It draws on the old chunk route, and only while no "
-							   "splat object is visible. %s",
-					p_source_file, paged_refusal, paged_err, remedy));
-			gs_hlod_world_route_check::first_log_of_import_refusal(p_source_file, paged_refusal);
-			paged_output = false;
-			write_paged = false;
 		}
 	} else {
 		const Error source_err = validate_source();
@@ -1133,18 +1204,25 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 						   "world has zero there, as the renderer takes it. The source file is unchanged.",
 				rewritten.report.repaired, p_source_file));
 	}
-	if (write_paged && paged_build.gsq) {
-		WARN_PRINT(vformat("GaussianSplatWorld importer: %s is packed as GSQ again, because its exact package could need more than %d MiB. %s To "
-						   "keep every value, build the package with GaussianSplatHlodAutoTree.build() and the option codec = \"none\", or set "
-						   "'Hlod > World Format' to Streamable Copy, which draws only while no splat object is visible.",
-				p_source_file, int64_t(paged_lossless_gsq_bytes >> 20), GSQ_AGAIN_EFFECT));
+	if (write_paged && paged_build.package.gsq) {
+		GS_LOG_INFO_DEFAULT(vformat("GaussianSplatWorld importer: %s is packed as GSQ again, because its exact package could need more than %d MiB. That "
+									"rounds every value a second time, the spherical harmonics with 8 bits. To keep every value, build the package "
+									"with GaussianSplatHlodAutoTree.build() and the option codec = \"none\".",
+				p_source_file, int64_t(paged_lossless_gsq_bytes >> 20)));
+	}
+	if (write_paged && paged_build.codec_reason == "gsq_source_mixed_page_constants") {
+		GS_LOG_INFO_DEFAULT(vformat("GaussianSplatWorld importer: the splats of %s differ in area, alpha, brush values, palette or colour encoding. A GSQ "
+									"package cannot store that, so this one is exact, and five to eight times as large as the source.",
+				p_source_file));
 	}
 	// A paged-GSQ source (bit 7) is copied unchanged: baking would re-save it uncompressed.
 	const bool bake = !paged_output && !header_info.has_hlod && !header_info.paged_chunks && header_info.splat_count > 0u && !in_place;
 	Error err = OK;
 	String hlod_skip_reason;
 	Error hlod_bake_error = OK;
-	if (write_paged) {
+	if (kept_previous) {
+		hlod_skip_reason = "previous_import_kept";
+	} else if (write_paged) {
 		hlod_skip_reason = "paged_v4_written";
 	} else if (bake) {
 		bool bake_failed = false;
@@ -1171,6 +1249,13 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 				: in_place                          ? String("destination_is_source")
 													: String("empty_world");
 		err = _copy_binary_file(p_source_file, save_path);
+	}
+	if (err != OK && may_keep_previous()) {
+		keep_previous("the imported file could not be written", err,
+				err == ERR_BUSY ? "Close the scenes and programs that read the imported file."
+								: "Check that the project's .godot folder can be written and free disk space on its drive.");
+		hlod_skip_reason = "previous_import_kept";
+		err = OK;
 	}
 	if (err == ERR_BUSY) {
 		// #714: the copy itself succeeded; the atomic replace was refused because a
@@ -1201,7 +1286,13 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 		}
 		return final_err;
 	}
-	if (header_info.paged_v4 || write_paged) {
+	bool paged_file = header_info.paged_v4 || write_paged;
+	if (kept_previous) {
+		const Ref<GaussianSplatWorld> kept = imported_world;
+		paged_file = kept.is_valid() && kept->has_hlod_paged_source();
+		paged_output = paged_file;
+	}
+	if (paged_file) {
 		const Ref<GaussianSplatWorld> imported_paged = imported_world;
 		if (imported_paged.is_null() || !imported_paged->has_hlod_paged_source()) {
 			GS_LOG_ERROR_DEFAULT(vformat("GaussianSplatWorld importer: the V4 paged package %s did not load back as a paged world from %s",
@@ -1214,7 +1305,7 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 		// Paged GSQ chunks (bit 7) stream: the pack workers read and decode their pages (BV-C5b).
 		const Ref<GaussianSplatWorld> imported = imported_world;
 		// About the imported file: a paged package streams, whatever its source was.
-		const bool resident_only = !write_paged && (header_info.compressed || header_info.resident_payload);
+		const bool resident_only = !paged_file && (header_info.compressed || header_info.resident_payload);
 		const String resident_only_reason = !resident_only ? String()
 				: header_info.compressed                   ? String("compressed_world_has_no_random_access_chunks")
 														   : String("explicit_resident_payload");
@@ -1224,14 +1315,16 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 		import_metadata[StringName("resource_path")] = save_path;
 		import_metadata[StringName("compressed")] = header_info.compressed;
 		import_metadata[StringName("paged_gsq_chunks")] = header_info.paged_chunks;
-		import_metadata[StringName("paged_v4")] = header_info.paged_v4 || write_paged;
+		import_metadata[StringName("paged_v4")] = paged_file;
+		import_metadata[StringName("kept_previous_import")] = kept_previous; // the new one could not be made
 		import_metadata[StringName("output_format")] = paged_output ? String("paged_v4") : String("streamable");
 		// Why an automatic import wrote the old format; empty when it did not.
 		import_metadata[StringName("paged_v4_refusal")] = paged_output ? String() : paged_refusal;
 		if (write_paged) {
 			import_metadata[StringName("paged_v4_builder")] = paged_build.out_of_core ? String("out_of_core") : String("in_memory");
 			import_metadata[StringName("paged_v4_in_memory_reason")] = paged_build.in_core_reason;
-			import_metadata[StringName("paged_v4_codec")] = paged_build.gsq ? String("gsq") : String("none");
+			import_metadata[StringName("paged_v4_codec")] = paged_build.package.gsq ? String("gsq") : String("none");
+			import_metadata[StringName("paged_v4_codec_params")] = paged_build.package.codec_params; // what differs from the default ones
 			import_metadata[StringName("paged_v4_codec_reason")] = paged_build.codec_reason;
 			import_metadata[StringName("paged_v4_limits")] = paged_build.limits; // empty in memory: the 1 GiB snapshot limit applies
 			import_metadata[StringName("paged_v4_tree_sha")] = paged_build.tree_sha;
@@ -1243,13 +1336,13 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 			import_metadata[StringName("paged_v4_first_dropped_splats")] = rewritten.report.first_dropped;
 		}
 		// A V4 package reads its node payloads from the file on demand (#1549).
-		import_metadata[StringName("payload_mode")] = (header_info.paged_v4 || write_paged) ? String("paged_hlod")
+		import_metadata[StringName("payload_mode")] = paged_file ? String("paged_hlod")
 				: resident_only                                            ? String("resident_only")
 																		   : String("streamable_uncompressed");
 		import_metadata[StringName("streamable")] = !resident_only;
 		import_metadata[StringName("resident_only_reason")] = resident_only_reason;
 		// The V4 header is not read here (its counts are in the package's own layout): take them from the loaded world.
-		const bool from_world = (header_info.paged_v4 || write_paged) && imported.is_valid();
+		const bool from_world = paged_file && imported.is_valid();
 		import_metadata[StringName("splat_count")] = from_world ? static_cast<int64_t>(imported->get_splat_count())
 																: static_cast<int64_t>(header_info.splat_count);
 		import_metadata[StringName("chunk_count")] = imported.is_valid() ? static_cast<int64_t>(imported->get_chunk_count())
@@ -1296,6 +1389,10 @@ String ResourceImporterGSplatWorld::paged_failure_remedy_for_test(const String &
 
 void ResourceImporterGSplatWorld::set_free_disk_bytes_for_test(int64_t p_bytes) {
 	gs_world_rewrite::set_free_disk_bytes_for_test(p_bytes);
+}
+
+void ResourceImporterGSplatWorld::set_copy_error_for_test(Error p_error) {
+	copy_error_for_test = p_error;
 }
 
 void ResourceImporterGSplatWorld::set_lossless_gsq_bytes_for_test(int64_t p_bytes) {

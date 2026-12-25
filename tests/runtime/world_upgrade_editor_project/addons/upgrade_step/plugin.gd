@@ -3,7 +3,7 @@ extends EditorPlugin
 
 # The editor half of tests/runtime/test_world_upgrade.gd. One editor start is one step, named by the command line:
 #   -- make   write the worlds, let this editor import them and save a scene with all of them. Only capture_world_upgrade.py
-#             runs this, with an editor of importer version 7.
+#             runs this, with an editor of an old importer version.
 #   -- open   only open the project and that scene, as a user does
 # Then it prints one line of JSON with what a user of the project has now, and the editor quits.
 

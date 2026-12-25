@@ -88,6 +88,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   format, a streamed one without a tree, one without a valid import, or a paged package that the preset would encrypt. Up to
   now it printed the error and ended with 0, so build scripts passed. They now see the failure. The export's files are
   written as before. To export without such a world, name it in the preset's exclude filter.
+- **Every `.gsplatworld` is imported again** (importer version 8 to 9), for two reasons:
+  - Merged levels are baked with the new rule (#1741, below), so distant parts of a world are brighter than in a package of version 8.
+    A source that already has an HLOD tree, or is a package itself, keeps its levels: build it again where it comes from.
+  - More sources become packages, which the HLOD route draws next to splat objects: GSQ worlds whose exact package would need more
+    than 1 GiB, GSQ worlds with metadata of the project, large worlds in old formats with such metadata, and large GSQ worlds with
+    marked islands. They stayed in the old format before. Large GSQ worlds are packed as GSQ again, with 8 bits for the spherical
+    harmonics; such a package is 11 to 13 percent larger than with the default bits. If the splats
+    differ in area, alpha, brush values, palette or colour encoding, the package is exact.
+  - GSQ sources over that size with finer parameters than the GSQ default had an exact package in version 8. They are packed as GSQ
+    again now, with 8 bits for the spherical harmonics and the finer position step of the source.
+  - When an automatic import cannot build the package, for example on a full disk, a package from the previous import of the same
+    source stays, and an error says so. Without one the importer writes the old format, also on a full disk, where it failed
+    before. If that fails as well, or a program holds the file open, a previous import in the old format stays.
+  - *What to do:* open the project once, commit the `.import` files if they changed, and export the game again. PLY and SPZ files are
+    not imported again: they have no merged levels.
+  - Still in the old format, with a warning that says why: worlds whose tree has instances, damaged files, worlds with more than 16 MiB
+    of metadata (island ids do not count), with too many different regions in one place, or with a splat extremely far away, and
+    imports that run out of memory, time or disk space.
 - `GaussianSplatHlodAutoTree.build()` keeps the metadata a project stored in a world. It dropped every key but `regions` and
   `islands`. The only key that stays behind is `gs_generator`, the digests of a generated plain file.
 - **Merged HLOD levels lose much less of the light of the leaves they replace** (#1741). An interior splat now carries
@@ -96,8 +114,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   two largest axes may now widen up to 1.5x (before 1.25x) before opacity saturates at 0.99; the layer merges for
   thin sheets keep their 1.10 and 1.0 limits. Coarse levels of a dense ground still get somewhat darker, because a
   merged splat also spreads into neighbouring cells that are covered already; the ADR (§6.3) gives the measured
-  numbers per level. Worlds must be baked again to see it; the importer version goes to 9 with the tree builder change
-  that follows (the last PR of this stack), not with this one. New bakes carry bake rule 5 (plain), 6 (layer) or 7 (quality) instead of
+  numbers per level. Worlds must be baked again to see it; importer version 9 (above) imports them
+  again. New bakes carry bake rule 5 (plain), 6 (layer) or 7 (quality) instead of
   1, 4 or 3, so old and new worlds can be told apart; worlds with the old numbers still load and draw as before.
   Beside a cell too full for one leaf, every neighbouring cell over a quarter leaf is now split once into leaves, so it
   gets one merged level of its own instead of keeping full detail whenever its neighbour refines; a compact cluster
@@ -131,12 +149,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     stored `Streamable Copy` for every world; the importer prints one warning per world. `Streamable Copy (old chunk route)`
     can still be chosen.
   - A source that cannot become a package is imported in the old format, as version 7 did, with a warning that names the file,
-    the reason and what to do: GSQ worlds with world metadata that the builder does not forward
+    the reason and what to do (version 9, above, takes all of these but instanced trees): GSQ worlds with world
+    metadata that the builder does not forward
     (`paged_v4_metadata_not_carried`), large GSQ sources that mark splats as islands (`paged_v4_islands_unsupported`),
     instanced HLOD trees, and uncompressed worlds with such metadata that are over the snapshot limit. That is the default,
     `Automatic`.
     With `Paged V4 Package` such an import fails instead. A world in the old format draws only while no splat object is visible.
-  - An import that fails, for example because the disk is full, leaves a world that does not load, as any failed import in
+  - An import that fails, for example because another program holds the file open, leaves a world that does not load, as any failed import in
     Godot does. Remove the cause, select the file and press Reimport in the Import dock. `Streamable Copy` needs much less
     temporary disk space.
   - A paged world that the HLOD route cannot take is loaded into memory whole, where version 7 streamed it. Over
