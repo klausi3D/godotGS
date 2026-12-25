@@ -3427,11 +3427,11 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] A world
         FAIL("the world's submission");
         return;
     }
-    submission.hlod_reason = "hlod_second_reason_for_test";
+    submission.hlod_reason = "hlod_file_backed_second_reason_for_test";
     CHECK(director->submit_world_submission(submission));
     fixture.tree->process(0.0);
     const String second = skipped();
-    CHECK_MESSAGE(second.count("hlod_second_reason_for_test") == 1, second);
+    CHECK_MESSAGE(second.count("hlod_file_backed_second_reason_for_test") == 1, second);
     CHECK_MESSAGE(!second.contains("hlod_file_backed_world_needs_paged_package"), second);
 }
 
