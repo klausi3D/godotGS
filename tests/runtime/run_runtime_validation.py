@@ -229,6 +229,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Resident HLOD Main View": RUNTIME_DIR / "test_hlod_resident_main_view.gd",
     "Streamed HLOD Resize Views": RUNTIME_DIR / "test_hlod_streamed_resize_views.gd",
     "Streamed HLOD Live Output": RUNTIME_DIR / "test_hlod_resize_live_output.gd",
+    "Streamed HLOD Changing Resolution": RUNTIME_DIR / "test_hlod_changing_resolution.gd",
     "Moving Nodes On HLOD Route": RUNTIME_DIR / "test_hlod_moving_nodes.gd",
     "Animated Splat Regions": RUNTIME_DIR / "test_splat_region_animation.gd",
     "Splats Follow Physics Interpolation": RUNTIME_DIR / "test_splat_physics_interpolation.gd",
@@ -254,6 +255,7 @@ GDS_TESTS: Dict[str, Path] = {
 HLOD_MAIN_VIEW_SCENARIO = "Resident HLOD Main View"
 HLOD_RESIZE_VIEWS_SCENARIO = "Streamed HLOD Resize Views"
 HLOD_LIVE_OUTPUT_SCENARIO = "Streamed HLOD Live Output"
+HLOD_CHANGING_RESOLUTION_SCENARIO = "Streamed HLOD Changing Resolution"
 HLOD_MOVING_NODES_SCENARIO = "Moving Nodes On HLOD Route"
 ANIMATED_REGIONS_SCENARIO = "Animated Splat Regions"
 PHYSICS_INTERPOLATION_SCENARIO = "Splats Follow Physics Interpolation"
@@ -345,6 +347,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Streamed HLOD Live Output": ScenarioFixtureContract(
         GDS_TESTS["Streamed HLOD Live Output"], ()
+    ),
+    "GDScript: Streamed HLOD Changing Resolution": ScenarioFixtureContract(
+        GDS_TESTS["Streamed HLOD Changing Resolution"], ()
     ),
     "GDScript: GS Combined Occluder Geometry": ScenarioFixtureContract(
         GDS_TESTS["GS Combined Occluder Geometry"], ()
@@ -1919,7 +1924,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     command = [config.binary, *_resolve_mode_args(config.mode)]
     project_path = config.project_path
     if script in {GDS_TESTS[name] for name in (
-            HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
+            HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_CHANGING_RESOLUTION_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
             ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
             REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, WORLD_UPGRADE_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
@@ -2195,6 +2200,7 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (HLOD_MAIN_VIEW_SCENARIO, "test_hlod_resident_main_view.gd"),
             (HLOD_RESIZE_VIEWS_SCENARIO, "test_hlod_streamed_resize_views.gd"),
             (HLOD_LIVE_OUTPUT_SCENARIO, "test_hlod_resize_live_output.gd"),
+            (HLOD_CHANGING_RESOLUTION_SCENARIO, "test_hlod_changing_resolution.gd"),
             (HLOD_MOVING_NODES_SCENARIO, "test_hlod_moving_nodes.gd"),
             (ANIMATED_REGIONS_SCENARIO, "test_splat_region_animation.gd"),
             (PHYSICS_INTERPOLATION_SCENARIO, "test_splat_physics_interpolation.gd"),
@@ -2213,7 +2219,7 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
         if contract is None or contract.source != source or contract.fixtures != ():
             raise ValueError(f"Required HLOD scenario {scenario} must declare its in-memory fixture producer.")
         profiles = config.get("profiles", {})
-        required = ("streaming-gpu-ci",) if scenario == HLOD_LIVE_OUTPUT_SCENARIO else HLOD_REQUIRED_PROFILES
+        required = ("streaming-gpu-ci",) if scenario in (HLOD_LIVE_OUTPUT_SCENARIO, HLOD_CHANGING_RESOLUTION_SCENARIO) else HLOD_REQUIRED_PROFILES
         for name in required:
             profile = profiles.get(name, {}) if isinstance(profiles, dict) else {}
             if profile.get("gd_tests", []).count(scenario) != 1:

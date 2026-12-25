@@ -2259,8 +2259,8 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_owned_byte_upper_bound"] = int64_t(ledger_snapshot.admitted_device_bytes);
     stats["hlod_selected_nodes"] = resource_state.hlod_selected_nodes;
     const auto &resize = resource_state.hlod_resize;
-    stats["hlod_resize_target"] = resource_state.hlod_requested_view_size;
-    stats["hlod_resize_raster"] = resize.raster == Vector2i() ? resource_state.hlod_requested_view_size : resize.raster;
+    stats["hlod_resize_target"] = resource_state.hlod_view_extent.drawn;
+    stats["hlod_resize_raster"] = resize.raster == Vector2i() ? resource_state.hlod_view_extent.drawn : resize.raster;
     stats["hlod_resize_scaled"] = resize.raster != Vector2i();
     stats["hlod_resize_composited"] = resize.composite;
     stats["hlod_resize_scaled_frames"] = int64_t(resize.scaled_frames);

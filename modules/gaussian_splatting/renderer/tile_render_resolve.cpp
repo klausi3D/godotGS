@@ -1079,7 +1079,8 @@ TileRenderer::TileResolveStage::ResolvePushConstants TileRenderer::TileResolveSt
     push_constants.last_tile_height = compute_last_extent(push_constants.viewport_height, push_constants.tile_size_pixels,
             push_constants.tiles_y);
     push_constants.debug_visualize_tiles = owner.diagnostics.resolve_debug_visualize_tiles ? 1 : 0;
-    push_constants.use_texel_fetch_sampling = owner.diagnostics.resolve_use_texel_fetch_sampling ? 1 : 0;
+    // The filtered lookup divides by the drawn size: only right in a texture of that size.
+    push_constants.use_texel_fetch_sampling = owner.diagnostics.resolve_use_texel_fetch_sampling || owner.grid_state.allocated_size != p_viewport ? 1 : 0;
     push_constants.output_is_premultiplied = p_output_is_premultiplied ? 1 : 0;
     return push_constants;
 }
@@ -1123,7 +1124,7 @@ void TileRenderer::TileResolveStage::dispatch_tile_resolve(const Vector2i &p_vie
             WARN_PRINT_ONCE(vformat("[TileRenderer] resolve_drift format fallback: requested=%d resolved=%d reason=drift from configured resolve format %d",
                     int(texture_format), int(resolved_storage_format), int(configured_format)));
         }
-        ensure_resolve_resources(p_viewport, texture_format);
+        ensure_resolve_resources(owner.grid_state.allocated_size, texture_format);
     }
 
     ensure_resolve_pipeline(resource_device, owner.config_state.resolve_target_format);

@@ -337,6 +337,25 @@ TEST_CASE("[GaussianSplatting][HLOD] a streamed pool prices the requested view i
 	}
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] a view uses a held grid that is large enough in both directions, and gives it back late or when it is in the way") {
+	using namespace gs_hlod_budget;
+	const Vector2i grid(1920, 1080), wide(2000, 500), small(1536, 864);
+	CHECK((view_extent(small, grid, false).drawn == small && view_extent(small, grid, false).allocated == grid));
+	CHECK(view_extent(small, grid, true).allocated == small);
+	CHECK(view_extent(grid, grid, false).allocated == grid);
+	CHECK(view_extent(wide, grid, false).allocated == wide); // Fewer pixels, but wider: it does not fit.
+	CHECK(view_extent(small, Vector2i(), false).allocated == small);
+	CHECK(view_extent(Vector2i(), grid, false).allocated == Vector2i()); // A view without a size asks for nothing.
+	CHECK(view_extent(small, grid, false).grid_for(small) == grid);
+	CHECK(view_extent(small, grid, false).grid_for(wide) == wide); // A frame it was not made for.
+	const uint64_t late = GRID_KEEP_USEC + 1;
+	CHECK_FALSE(gives_grid_back(true, late, true, true)); // A view of this frame or the last one fills it.
+	CHECK(gives_grid_back(false, 0, false, true)); // The world has room only without it.
+	CHECK_FALSE(gives_grid_back(false, GRID_KEEP_USEC, true, false));
+	CHECK(gives_grid_back(false, late, true, false));
+	CHECK_FALSE(gives_grid_back(false, late, false, false)); // Nothing would come of it but a coarser picture.
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] a streamed overlap step protects K and charges the bound grid once") {
 	using namespace gs_hlod_budget;
 	ClassInputs in;
