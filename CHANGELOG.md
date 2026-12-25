@@ -353,6 +353,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `GaussianData.get_aabb()` could read splats that another thread was replacing.
 - An intact world could be refused as damaged (`v4_reopen_stored_body_digest`) when a coordinate of a splat was exactly -0.0 and
   the package was built out of core without GSQ. The import then kept the old format, which is not drawn next to splat objects.
+- **A splat world gives its GPU memory back with a separate render thread**. With `rendering/driver/threads/thread_model`
+  set to separate, as in the starter template, every level that was freed, cleared or replaced left its buffers behind, about
+  230 bytes for each splat. ([#1858](https://github.com/klausi3D/godotGS/issues/1858))
 - **`get_statistics()` no longer crashes the engine with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, a script that asked in every frame crashed the engine within seconds: the render
   thread was replacing the values while they were copied. `GaussianSplatNode3D.get_statistics()`,

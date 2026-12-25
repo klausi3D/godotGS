@@ -1713,6 +1713,66 @@ void GaussianSplatRenderer::initialize() {
             total_init_ms));
 }
 
+Error GaussianSplatRenderer::_run_contract_on_render_thread(std::function<Error()> p_work, bool p_may_refuse) {
+    std::shared_ptr<ContractCall> call = std::make_shared<ContractCall>();
+    call->work = std::move(p_work);
+    {
+        MutexLock lock(contract_calls_mutex);
+        contract_calls.push_back(call);
+    }
+    RenderingServer *rs = RenderingServer::get_singleton();
+    if (!rs || rs->is_on_render_thread()) {
+        _run_contracts();
+        return call->result;
+    }
+    rs->call_on_render_thread(callable_mp(this, &GaussianSplatRenderer::_run_contracts));
+    const uint64_t set_limit = render_thread_dispatcher ? render_thread_dispatcher->get_timeout_usec() : 0;
+    const uint64_t begin = OS::get_singleton()->get_ticks_usec();
+    bool may_leave = true;
+    while (!call->done.load(std::memory_order_acquire)) {
+        if (may_leave && OS::get_singleton()->get_ticks_usec() - begin >= (set_limit > 0 ? set_limit : 15000000)) {
+            MutexLock lock(contract_calls_mutex);
+            if (contract_calls.has(call)) { // Not begun.
+                if (p_may_refuse) { contract_calls.erase(call); }
+                GS_LOG_RENDERER_ERROR(vformat("[GaussianSplatRenderer] The render thread did not get to a change of the world in time; %s",
+                        p_may_refuse ? "it is refused" : "it comes later"));
+                return p_may_refuse ? ERR_BUSY : OK;
+            }
+            may_leave = false;
+        }
+        OS::get_singleton()->delay_usec(1000);
+    }
+    return call->result;
+}
+
+void GaussianSplatRenderer::_run_contracts() {
+    while (true) {
+        std::shared_ptr<ContractCall> call;
+        {
+            MutexLock lock(contract_calls_mutex);
+            if (contract_calls.is_empty()) { return; }
+            call = contract_calls[0];
+            contract_calls.remove_at(0);
+            ++contracts_running;
+        }
+#ifdef TESTS_ENABLED
+        if (test_during_contract) { test_during_contract(); }
+#endif
+        call->result = call->work();
+        call->work = nullptr;
+        {
+            MutexLock lock(contract_calls_mutex);
+            --contracts_running;
+        }
+        call->done.store(true, std::memory_order_release);
+    }
+}
+
+bool GaussianSplatRenderer::has_unfinished_contract() const {
+    MutexLock lock(contract_calls_mutex);
+    return contracts_running > 0 || !contract_calls.is_empty();
+}
+
 void GaussianSplatRenderer::_initialize_on_render_thread(uint64_t p_request_id) {
     initialize();
     _notify_render_thread_dispatch_completed(p_request_id);

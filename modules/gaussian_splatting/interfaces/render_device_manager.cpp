@@ -6,6 +6,8 @@
 #include "../interfaces/sync_policy.h"
 #include "../logger/gs_logger.h"
 
+#include <atomic>
+
 // Helper functions (static - no class scope needed)
 static bool _is_main_rendering_device(RenderingDevice *p_device) {
 	if (!p_device) {
@@ -414,6 +416,28 @@ void RenderDeviceManager::forget_resource(const RID &p_rid) {
 	texture_owner_map.erase(rid_id);
 }
 
+// The main device frees nothing for another thread than its own: it prints an error and returns, and the RID was forgotten
+// here all the same, so nobody could free it later (#1858). Such a RID goes to the render thread, in the order of the calls.
+// At the end of the program RenderingServerDefault::finish() puts its own end behind everything that is queued and waits for it,
+// so all of that is still freed, and the device lives longer than the thread. From then on the main thread counts as the render
+// thread and frees directly. Only what yet another thread sends after that stays in the queue: the device then reports it as
+// leaked, frees it itself when it is destroyed, and the nightly run is red.
+
+static bool _device_refuses_this_thread(RenderingDevice *p_device) {
+	RenderingServer *rs = RenderingServer::get_singleton();
+	return rs && !rs->is_on_render_thread() && _is_main_rendering_device(p_device);
+}
+
+static void _free_on_render_thread(RID p_rid, uint64_t p_device_instance_id, bool p_can_be_checked) {
+	RenderingDevice *device = RenderingServer::get_singleton()->get_rendering_device();
+	if (device && device->get_device_instance_id() == p_device_instance_id && // Otherwise the RID went with its device.
+			(!p_can_be_checked || // A shader or a sampler: free_owned_resource() does not ask for them either.
+					device->buffer_is_valid(p_rid) || device->texture_is_valid(p_rid) || device->framebuffer_is_valid(p_rid) ||
+					device->uniform_set_is_valid(p_rid) || device->compute_pipeline_is_valid(p_rid) || device->render_pipeline_is_valid(p_rid))) {
+		device->free(p_rid);
+	}
+}
+
 void RenderDeviceManager::free_owned_resource(RenderingDevice *p_fallback_device, RID &p_rid) {
 	if (!p_rid.is_valid()) {
 		return;
@@ -487,6 +511,17 @@ void RenderDeviceManager::free_owned_resource(RenderingDevice *p_fallback_device
 	}
 
 	RenderingDevice *device = tracked_owner;
+
+	if (_device_refuses_this_thread(device)) {
+		// Loud: the caller belongs on the render thread. The nightly run looks for these words.
+		ERR_PRINT(vformat("[RenderDeviceManager] RID %s%s was given back on another thread, but free can only be called from the render thread. It is freed there instead.",
+				String::num_uint64(rid_id), label.is_empty() ? String() : vformat(" (%s)", label)));
+		RenderingServer::get_singleton()->call_on_render_thread(
+				callable_mp_static(&_free_on_render_thread).bind(p_rid, device->get_device_instance_id(), is_tracked_texture || type_flags != RESOURCE_TYPE_NONE));
+		forget_resource(p_rid);
+		p_rid = RID();
+		return;
+	}
 
 	GaussianSplatManager::ScopedSubmissionLock submission_lock;
 	if (GaussianSplatManager *manager = GaussianSplatManager::get_singleton()) {

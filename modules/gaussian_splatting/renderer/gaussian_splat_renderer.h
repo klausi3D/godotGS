@@ -663,6 +663,27 @@ public:
     void _initialize_on_render_thread(uint64_t p_request_id);
     void _teardown_resources();
     void _teardown_on_render_thread(uint64_t p_request_id);
+    // The contract of a world is applied, restored and cleared as a whole on the render thread, whoever asks: the device frees
+    // nothing for another thread, and no frame begins in the middle (#1858). One queue for each renderer, and only
+    // _run_contracts() takes from it, on the render thread and in the order of the calls. Whoever is on that thread already
+    // runs what waits first, then its own. Everybody else waits for its own call and may hold no lock that the render thread
+    // needs: see the lock order at GaussianSplatSceneDirector::world_mutex. When the time limit passes before the call has
+    // begun, p_may_refuse takes it back and returns ERR_BUSY; otherwise it comes later, in its place. So p_work must own
+    // what it uses.
+    Error _run_contract_on_render_thread(std::function<Error()> p_work, bool p_may_refuse);
+    void _run_contracts();
+    bool has_unfinished_contract() const; // One that its caller did not wait for is still to come, or runs just now.
+    struct ContractCall {
+        std::function<Error()> work;
+        Error result = OK;
+        std::atomic<bool> done{ false };
+    };
+    mutable Mutex contract_calls_mutex;
+    LocalVector<std::shared_ptr<ContractCall>> contract_calls;
+    int contracts_running = 0; // Protected by contract_calls_mutex, like the calls.
+    Error _restore_world_submission_runtime_state(const WorldSubmissionRuntimeStateSnapshot &p_snapshot);
+    Error _apply_world_submission_contract(const WorldSubmissionContract &p_contract);
+    void _clear_world_submission_contract();
     void _release_resident_contract_buffers();
 #ifdef TESTS_ENABLED
     void _test_dispatch_noop_callback(uint64_t p_request_id);
@@ -2541,6 +2562,7 @@ public:
     // (Codex PR #386 review, P1.)
     bool test_is_render_thread_dispatch_path_active() const;
     void test_notify_render_thread_dispatch_completed(uint64_t p_request_id);
+    void (*test_during_contract)() = nullptr; // Runs on the render thread, while the caller of a world contract waits for it.
     uint64_t test_get_render_thread_dispatch_completed_request_id() const;
     // Installs p_dispatcher as this renderer's render-thread dispatcher and
     // returns the previous one. The caller must swap the original back before

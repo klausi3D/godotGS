@@ -488,7 +488,8 @@ test project uses `1`. One CI case runs with a separate render thread: the
 (`render_thread: "separate"`, in the self-hosted `baseline_qa.yml` lane). It drives
 `GaussianSplatRenderer` test hooks directly and creates no `GaussianSplatNode3D`. A nightly,
 non-blocking step runs three scenes with splat worlds, splat objects and effectors in this mode:
-`Splat World Change` and the two physics interpolation scenes. No CI lane runs the starter template. The characterization case is judged by its
+`Splat World Change` and the two physics interpolation scenes. The nightly does fail when one of them gives GPU memory back on
+the wrong thread or not at all ([#1858](https://github.com/klausi3D/godotGS/issues/1858)). No CI lane runs the starter template. The characterization case is judged by its
 verdict markers, not its exit code, because its own comment records that shutdown in this
 mode is unstable.
 
