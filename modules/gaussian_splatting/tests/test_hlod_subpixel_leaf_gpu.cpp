@@ -322,7 +322,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] a leaf of su
 		const double c_dev = std::abs(c_cov / c_true - 1.0) + rounding(mean_channel(2, cx0, cx1, ry0, ry1, raw));
 		MESSAGE("yardstick C: coverage ", c_cov, " against the true ", c_true, " over ", (cx1 - cx0) * (ry1 - ry0), " px (", c_cov / c_true, " x)",
 				flipped ? ", rows read bottom-up" : "");
-		CHECK_MESSAGE(cx1 - cx0 >= 8 && cy1 >= 4, "premise: the yardstick block is ", cx1 - cx0, " x ", cy1, " px");
+		CHECK_MESSAGE((cx1 - cx0 >= 8 && cy1 >= 4), "premise: the yardstick block is ", cx1 - cx0, " x ", cy1, " px");
 		CHECK_MESSAGE(c_dev < 0.2, "control: splats of an ordinary size deviate by ", c_dev, " from their true picture");
 		const double a_code = mean_channel(1, 26, 38, 26, 38, raw);
 		const double coverage = mean_channel(1, 26, 38, 26, 38, decode) / dc_major;
