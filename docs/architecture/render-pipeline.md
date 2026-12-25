@@ -130,8 +130,10 @@ RGBA8 UNORM by `_resolve_compute_friendly_raster_format`
 ([`render_pipeline_stages.cpp`](../../modules/gaussian_splatting/renderer/render_pipeline_stages.cpp)).
 Ground truth for that definition is the shipped legacy composite: it wrote the
 raster bytes *unconverted* into the presented target (whose content is
-sRGB-encoded), and the raster/resolve shaders perform no color-space
-conversion, so the definition holds uniformly for every asset source (PLY
+sRGB-encoded). The binning and raster shaders decode only to add light and
+always write encoded colors
+([#1861](https://github.com/klausi3D/godotGS/issues/1861)), so the
+definition holds uniformly for every asset source (PLY
 SH-DC and SPZ direct color alike) — whatever appearance a source had under the
 legacy present-target composite is exactly the appearance the decode preserves.
 The pre-upscale destination is the *linear* pre-tonemap scene buffer, so the

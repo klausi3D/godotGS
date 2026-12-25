@@ -89,7 +89,7 @@
         "reason": "as in variant B: on the two frames where the ball enters and leaves the cursor (234 and 366) the pixel mixes the ball's dark rim with the fence behind it, and its colour is nearer to the fence. The query is right; why the rim is dark there is open (#1703)."
       },
       "S3": {
-        "reason": "1 of 600 frames (398) at ratio 0.601 (limit 0.6); median 0.29. The cause is not known (#1848)."
+        "reason": "1 of 600 frames (398) at ratio 0.601 (limit 0.6); median 0.29. The cause is not known (#1848). Measured before lights were added in linear light (#1861). That makes the lit ground darker and the ratio about 0.04 higher: on software Vulkan (not a GPU) frame 398 goes from 0.601 to 0.641 in variant B, and frames that passed go over the limit, too. So more red frames are expected; not yet measured on a GPU."
       }
     },
     "B": {
@@ -97,7 +97,7 @@
         "reason": "intermittent: while the world still streams, a coarser node of it is drawn and the card behind the fence shows through. Red are only frames 0 and 1, and only in runs where the finer node arrives after frame 0 (2 of 3 runs, local RTX 3090, 2026-12-15)."
       },
       "S3": {
-        "reason": "needs triage (renderer vs reference): 1 of 600 frames at ratio 0.601 (limit 0.6); median 0.29."
+        "reason": "needs triage (renderer vs reference): 1 of 600 frames at ratio 0.601 (limit 0.6); median 0.29. Measured before lights were added in linear light (#1861). That makes the lit ground darker and the ratio about 0.04 higher: on software Vulkan (not a GPU) frame 398 goes from 0.601 to 0.641 in variant B, and frames that passed go over the limit, too. So more red frames are expected; not yet measured on a GPU."
       },
       "B1": {
         "reason": "intermittent: for up to two consecutive frames among the first eight the device holds 191.8 MB that are in no ledger; where that moment falls before frame 0, B1 passes. In those frames device 410.5 MB less Godot's measured baseline 18.5 MB is 392.0 MB, the ledger holds 200.2 MB. The other frames are complete: device 218.7 MB less the baseline is 200.2 MB, within 3 kB of the ledger since #1697 (local RTX 3090, 2026-12-15)."

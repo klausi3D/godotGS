@@ -290,10 +290,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Lights brighten splats as they brighten meshes**. The light of a lamp or sun was added to the display-encoded colour of a splat,
   so splats turned white at normal energies: a light grey of 0.8 at energy 0.5, a medium grey of 0.5 at energy 2 (#1861). Light,
   ambient light, shadows and region emission now work in linear light, as on a mesh. Those two greys reach white at 1.3 and 7.3,
-  twice the energy adds twice the light, and lamps fall off as on the mesh beside them. **Lit scenes with splats change:** they
-  are less bright and washed out, and shadows that remove only a part of the captured colour are lighter. If you had lowered
-  `direct_light_scale` or your lights against the white, raise them again. The emission of `set_emissive()` is now a colour like
-  the emission of a mesh material and adds less on bright splats. Scenes without lights, shadows and emission keep every pixel.
+  twice the energy adds twice the light, and lamps fall off as on the mesh beside them. **Lit scenes with splats change:**
+  - With the captured colour on (`indirect_sh_scale` 1, the default) lights add less and wash out less. If you had lowered
+    `direct_light_scale` or your lights against the white, raise them again.
+  - With `indirect_sh_scale` 0 or little more, dim light and ambient light get **brighter**: at `direct_light_scale` 1 a sun of
+    energy 0.25 shows the light grey as 0.42 and no longer as 0.20. Light stronger than a sun of energy 1 gets less bright there.
+    If you had raised your lights until splats matched the meshes, lower them again.
+  - Shadows get lighter, full ones too, wherever ambient light, a dim lamp or a part of the captured colour is left in them.
+  - The emission of `set_emissive()` is now a colour like the emission of a mesh material and adds less on bright splats.
+
+  Scenes without lights, shadows and emission keep every pixel, except for ambient light with `indirect_sh_scale` below 1.
   Splats still get no brighter than white, so they do not glow like a mesh in strong light.
   [How light is added](docs/architecture/lighting-system.md#light-in-linear-space).
 - **A dim or switched-off light no longer leaves black shadows on splats**. The shadow of a light took the captured colour of a
