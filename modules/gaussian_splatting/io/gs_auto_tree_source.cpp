@@ -114,11 +114,7 @@ Error GsqAutoTreeSource::open(const String &p_path, String *r_error, uint64_t p_
 	source_info.sh_high_order_count = world->get_sh_high_order_count();
 	const AABB source_bounds = world->get_bounds();
 	const bool source_2d = world->get_2d_mode();
-	// Explicitly retain the semantic manifests and source-only PLY island lane.
-	const Dictionary source_metadata = world->get_metadata();
-	for (const char *key : { "regions", "islands", "gs_ply_semantics" }) {
-		if (source_metadata.has(key)) { metadata[key] = source_metadata[key]; }
-	}
+	metadata = gs_world_paged::package_metadata(world->get_metadata()); // The semantic pass takes the PLY side data out again.
 	// Drop the loader's temporary directory before allocating our own.
 	validated_source.unref();
 	world.unref();
@@ -498,13 +494,7 @@ Error RawV3AutoTreeSource::open(const String &p_path, String *r_error, uint64_t 
 			// world's regions for good, so it refuses instead.
 			return fail(ERR_FILE_CORRUPT, "v3_metadata_invalid", r_error);
 		}
-		const Dictionary source_metadata = parsed;
-		// The same keys GsqAutoTreeSource forwards.
-		for (const char *key : { "regions", "islands", "gs_ply_semantics" }) {
-			if (source_metadata.has(key)) {
-				kept[key] = source_metadata[key];
-			}
-		}
+		kept = gs_world_paged::package_metadata(parsed);
 	}
 	file.unref();
 

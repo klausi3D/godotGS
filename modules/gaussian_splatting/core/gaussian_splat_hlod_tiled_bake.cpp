@@ -12,9 +12,12 @@
 namespace gs_hlod {
 namespace tiled_bake {
 
-Error Context::fail(Error p_code) {
+Error Context::fail(Error p_code, const String &p_reason) {
 	int expected = OK;
-	failure.compare_exchange_strong(expected, int(p_code));
+	if (failure.compare_exchange_strong(expected, int(p_code)) && !p_reason.is_empty()) {
+		MutexLock lock(failure_reason_mutex);
+		failure_reason = p_reason;
+	}
 	return Error(failure.load());
 }
 
@@ -428,6 +431,7 @@ class LevelCounts {
 		uint32_t counts[kMaxChildren] = {};
 		uint8_t identical = 0; // one bit per octant
 		bool counted = false;
+		bool beside = false; // split as a node beside an overfull sibling (#1741 parent rule)
 		bool operator<(const Cell &p_other) const {
 			return std::lexicographical_compare(index, index + 3, p_other.index, p_other.index + 3);
 		}
@@ -448,9 +452,82 @@ class LevelCounts {
 		const uint64_t limit = context.params.limits.max_ram_bytes;
 		return limit > context.live_reserved ? limit - context.live_reserved : 0u;
 	}
+	static constexpr uint32_t kQuarter = kMaxNodeSplats / 4u;
 	// The planner divides such a cell in space, whatever its ancestors are.
 	bool overfull(uint32_t p_count, bool p_identical) const {
 		return p_count > MAX(kMaxNodeSplats, context.params.max_tile_splats) && !p_identical;
+	}
+	// #1741: the children of a split cell that the planner splits again, as Planner::split decides it. A cell with an
+	// overfull child splits every child over a quarter leaf; the children up to a leaf are then beside nodes, which
+	// split once (into leaves). Others split only when overfull. A beside cell's children are never split.
+	template <typename Visit>
+	void each_split_child(const Cell &p_parent, int32_t p_child_exponent, Visit p_visit) const {
+		if (p_parent.beside) {
+			return;
+		}
+		bool spread = false;
+		for (uint32_t c = 0; c < kMaxChildren; ++c) {
+			spread = spread || p_parent.counts[c] > kMaxNodeSplats;
+		}
+		Cell cell;
+		for (uint32_t c = 0; c < kMaxChildren; ++c) {
+			const uint32_t count = p_parent.counts[c];
+			const bool identical = (p_parent.identical >> c) & 1u;
+			const bool beside = spread && count > kQuarter && count <= kMaxNodeSplats;
+			if (!(beside ? count > kQuarter && !identical && p_child_exponent > kMinCellExponent : overfull(count, identical))) {
+				continue;
+			}
+			for (uint32_t a = 0; a < 3u; ++a) {
+				cell.index[a] = p_parent.index[a] * 2 + int64_t((c >> a) & 1u);
+			}
+			cell.total = count;
+			cell.beside = beside;
+			p_visit(cell);
+		}
+	}
+	// The cells at the finest histogram exponent that the planner splits, found by its own walk over the histogram
+	// from the root (the counts above that exponent are all in the histogram).
+	template <typename Visit>
+	void walk(const GaussianSplatHlodNode &p_record, const Counts &p_counts, bool p_beside, Visit &p_visit) const {
+		const bool root = (p_record.flags & kNodeFlagOriginCentredRoot) != 0u;
+		if (p_counts.count <= (p_beside ? kQuarter : kMaxNodeSplats) ||
+				(!p_beside && p_counts.count <= context.params.max_tile_splats && !root)) {
+			return;
+		}
+		if (p_counts.identical || (!root && p_record.cell.e <= kMinCellExponent)) {
+			return;
+		}
+		if (p_record.cell.e == fine && !root) {
+			Cell cell;
+			cell.index[0] = p_record.cell.ix;
+			cell.index[1] = p_record.cell.iy;
+			cell.index[2] = p_record.cell.iz;
+			cell.total = p_counts.count;
+			cell.beside = p_beside;
+			p_visit(cell);
+			return;
+		}
+		if (child_cell(p_record, 0).e < fine) {
+			return; // the planner reads such a cell alone
+		}
+		if (p_beside) {
+			return; // a beside cell splits into leaves only
+		}
+		Counts counts[kMaxChildren];
+		bool spread = false;
+		for (uint32_t c = 0; c < kMaxChildren; ++c) {
+			if (const Counts *found = histogram->find(child_cell(p_record, c))) {
+				counts[c] = *found;
+			}
+			spread = spread || counts[c].count > kMaxNodeSplats;
+		}
+		for (uint32_t c = 0; c < kMaxChildren; ++c) {
+			if (counts[c].count > (spread ? kQuarter : kMaxNodeSplats)) {
+				GaussianSplatHlodNode child;
+				child.cell = child_cell(p_record, c);
+				walk(child, counts[c], spread && counts[c].count <= kMaxNodeSplats, p_visit);
+			}
+		}
 	}
 	static void find_batch(const LocalVector<Cell> &p_cells, uint32_t p_from, uint32_t p_to, const GaussianSplatHlodCell &p_cell, uint32_t &r_found) {
 		Cell key;
@@ -522,42 +599,34 @@ class LevelCounts {
 	}
 
 	template <typename Visit>
-	void each_overfull(const Histogram &p_histogram, uint32_t p_level, Visit p_visit) const {
-		Cell cell;
+	void each_overfull(uint32_t p_level, Visit p_visit) const {
 		if (p_level == 0u) {
-			for (const Bin &bin : p_histogram.bins) {
-				if (bin.cell.e == fine && overfull(bin.counts.count, bin.counts.identical)) {
-					cell.index[0] = bin.cell.ix;
-					cell.index[1] = bin.cell.iy;
-					cell.index[2] = bin.cell.iz;
-					cell.total = bin.counts.count;
-					p_visit(cell);
-				}
-			}
+			walk(root, root_total, false, p_visit);
 			return;
 		}
 		for (const Cell &parent : levels[p_level - 1u]) {
-			for (uint32_t c = 0; parent.counted && c < kMaxChildren; ++c) {
-				if (overfull(parent.counts[c], (parent.identical >> c) & 1u)) {
-					for (uint32_t a = 0; a < 3u; ++a) {
-						cell.index[a] = parent.index[a] * 2 + int64_t((c >> a) & 1u);
-					}
-					cell.total = parent.counts[c];
-					p_visit(cell);
-				}
+			if (parent.counted) {
+				each_split_child(parent, fine - int32_t(p_level), p_visit);
 			}
 		}
 	}
+	// Level 0 comes from walk() over the histogram from the root.
+	const Histogram *histogram = nullptr;
+	GaussianSplatHlodNode root;
+	Counts root_total;
 
 public:
 	explicit LevelCounts(Context &p_context) : context(p_context), memory(p_context) {}
 
-	Error build(const Histogram &p_histogram, int32_t p_fine) {
+	Error build(const Histogram &p_histogram, int32_t p_fine, const GaussianSplatHlodNode &p_root, const Counts &p_total) {
 		fine = p_fine;
 		const uint64_t before = context.live_reserved;
+		histogram = &p_histogram;
+		root = p_root;
+		root_total = p_total;
 		for (uint32_t level = 0; level < kLevels && fine - int32_t(level) > kMinCellExponent; ++level) {
 			uint64_t found = 0;
-			each_overfull(p_histogram, level, [&found](const Cell &) { ++found; });
+			each_overfull(level, [&found](const Cell &) { ++found; });
 			const uint64_t kept = 2u * MAX(found, uint64_t(2)) * sizeof(Cell); // twice: the allocation probe
 			if (found == 0u || kept > kKeptBytes - memory.bytes || kept > room()) {
 				break;
@@ -570,7 +639,7 @@ public:
 				return context.fail(ERR_OUT_OF_MEMORY);
 			}
 			uint32_t next = 0;
-			each_overfull(p_histogram, level, [&](const Cell &p_cell) { cells[next++] = p_cell; });
+			each_overfull(level, [&](const Cell &p_cell) { cells[next++] = p_cell; });
 			std::sort(cells.ptr(), cells.ptr() + cells.size());
 			for (uint32_t from = 0; from < cells.size();) {
 				uint64_t available = room();
@@ -806,23 +875,46 @@ public:
 	Planner(Context &p_context, Histogram &p_histogram, const LevelCounts &p_levels, int32_t p_fine_exponent) :
 			context(p_context), histogram(p_histogram), levels(p_levels), fine_exponent(p_fine_exponent) {}
 
-	Error split(uint32_t p_node, const Counts &p_counts) {
+	// p_beside: the node sits beside an overfull sibling. It splits once, into leaves, if it holds more than a quarter
+	// leaf in at least two octants, and stays a leaf otherwise (#1741 parent rule, the same as bake_world's octant loop
+	// in gaussian_splat_hlod_bake.cpp, so a tiled bake keeps the in-core tree).
+	Error split(uint32_t p_node, const Counts &p_counts, bool p_beside = false) {
 		if (context.check() != OK) {
 			return context.check();
 		}
+		static constexpr uint32_t kQuarter = kMaxNodeSplats / 4u;
 		const GaussianSplatHlodNode record = context.plan[p_node].record;
-		if (p_counts.count <= kMaxNodeSplats ||
-				(p_counts.count <= context.params.max_tile_splats && !(record.flags & kNodeFlagOriginCentredRoot))) {
+		if (p_counts.count <= (p_beside ? kQuarter : kMaxNodeSplats) ||
+				(!p_beside && p_counts.count <= context.params.max_tile_splats && !(record.flags & kNodeFlagOriginCentredRoot))) {
 			context.plan[p_node].work = true;
 			return OK;
 		}
 		if (p_counts.identical || (!(record.flags & kNodeFlagOriginCentredRoot) && record.cell.e <= kMinCellExponent)) {
+			if (p_beside) {
+				context.plan[p_node].work = true; // A leaf after all, as in bake_world.
+				return OK;
+			}
 			return split_by_index(p_node);
 		}
 		Counts counts[kMaxChildren];
 		if (child_counts(p_node, counts) != OK) {
 			return context.check();
 		}
+		if (p_beside) {
+			uint32_t occupied = 0u;
+			for (uint32_t c = 0; c < kMaxChildren; ++c) {
+				occupied += counts[c].count > 0u ? 1u : 0u;
+			}
+			if (occupied < 2u) {
+				context.plan[p_node].work = true; // one child gains nothing: a leaf, as in bake_world
+				return OK;
+			}
+		}
+		bool overfull = p_beside;
+		for (uint32_t c = 0; c < kMaxChildren; ++c) {
+			overfull = overfull || counts[c].count > kMaxNodeSplats;
+		}
+		const uint32_t part = overfull ? kQuarter : kMaxNodeSplats;
 		uint32_t group_count = 0, group_octants = 0, single_octant = 0;
 		uint8_t mask = 0;
 		auto flush = [&]() -> Error {
@@ -846,16 +938,16 @@ public:
 			if (count == 0u) {
 				continue;
 			}
-			if (count > kMaxNodeSplats) {
+			if (count > part) {
 				if (flush() != OK) {
 					return context.check();
 				}
 				const uint32_t id = add_child(p_node, child_cell(record, c), count, 0u);
-				if (id == kNoParent || split(id, counts[c]) != OK) {
+				if (id == kNoParent || split(id, counts[c], overfull && !p_beside && count <= kMaxNodeSplats) != OK) {
 					return context.check();
 				}
 			} else {
-				if (group_count + count > kMaxNodeSplats && flush() != OK) {
+				if (group_count + count > part && flush() != OK) {
 					return context.check();
 				}
 				group_count += count;
@@ -1009,7 +1101,7 @@ Error histogram_and_plan_attempt(Context &p_context, int32_t p_fine, int32_t p_c
 	ctx.plan[0].record.flags = origin_centred ? kNodeFlagOriginCentredRoot : 0u;
 	ctx.plan[0].input_count = total.count;
 	LevelCounts levels(ctx);
-	if (ctx.plan[0].record.cell.e >= p_fine && levels.build(histogram, p_fine) != OK) {
+	if (ctx.plan[0].record.cell.e >= p_fine && levels.build(histogram, p_fine, ctx.plan[0].record, total) != OK) {
 		return ctx.check();
 	}
 	Planner planner(ctx, histogram, levels, p_fine);
@@ -1063,7 +1155,10 @@ Error TiledAutoTree::build_streamed(const TiledBakeSource &p_source, const Tiled
 	auto fail = [&](Error p_code) {
 		context.fail(p_code);
 		if (r_error) {
-			*r_error = vformat("Tiled HLOD build failed closed (error %d).", int(context.check()));
+			MutexLock lock(context.failure_reason_mutex);
+			*r_error = context.failure_reason.is_empty()
+					? vformat("Tiled HLOD build failed closed (error %d).", int(context.check()))
+					: vformat("Tiled HLOD build failed closed (error %d): %s", int(context.check()), context.failure_reason);
 		}
 		return context.check();
 	};
