@@ -198,13 +198,7 @@ void main() {
     vec4 raster_color;
     float raster_depth;
     vec4 raster_normal;
-    // Scene-depth clip limit (slice D): one fetch + conversion per pixel. Where the pixel has no mesh, the splats are not tested.
-    float scene_clip_limit = gs_scene_clip_limit(frag_coord);
-    if (scene_clip_limit < GS_SCENE_CLIP_DISABLED) {
-        gs_rasterize_pixel(true, scene_clip_limit, frag_coord, range_start, splat_count, original_splat_count, raster_color, raster_depth, raster_normal);
-    } else {
-        gs_rasterize_pixel(false, GS_SCENE_CLIP_DISABLED, frag_coord, range_start, splat_count, original_splat_count, raster_color, raster_depth, raster_normal);
-    }
+    gs_rasterize_pixel(frag_coord, range_start, splat_count, original_splat_count, raster_color, raster_depth, raster_normal);
 
     out_color = raster_color;
     out_depth = vec4(raster_depth, 0.0, 0.0, 0.0);

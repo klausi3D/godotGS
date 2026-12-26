@@ -14,7 +14,6 @@ from __future__ import annotations
 import importlib.util
 import itertools
 import math
-import random
 import re
 import struct
 import sys
@@ -505,34 +504,6 @@ class DepthAtThePixel(unittest.TestCase):
                             self.assertFalse(exceeds(offset, centre, offset * 1.001, True))
                             compared += 1
         self.assertGreater(compared, 10)
-
-    def test_the_bound_never_skips_a_splat_that_the_depth_test_drops(self) -> None:
-        skipped = dropped = 0
-        rng = random.Random(1922)
-        for label, defines, _ in PAYLOAD_LAYOUTS:
-            program = glsl.load(TILE_PROJECTION_COMMON, defines)
-            vec2, word = program.namespace["vec2"], int(program.macros["GS_PG_OPACITY_WORD"])
-            slope_of, may = program.fn("gs_projected_gaussian_depth_slope"), program.fn("gs_depth_offset_may_exceed")
-            exceeds = program.fn("gs_depth_offset_exceeds")
-            for case in range(1500):
-                size, delta = 2.0 ** rng.uniform(-22.0, 13.0), (rng.uniform(-40.0, 40.0), rng.uniform(-40.0, 40.0))
-                slope = (rng.choice((-1.0, 1.0, rng.uniform(-1.0, 1.0))) * size, rng.choice((-1.0, 1.0, rng.uniform(-1.0, 1.0))) * size)
-                if case % 3 == 0:  # the whole slope along the way to the pixel, just below a power of two: the tightest case
-                    size = 2.0 ** rng.randint(-19, 11) * 0.99999
-                    slope = (math.copysign(size, delta[0]), math.copysign(size, delta[1]))
-                payload = self._packed(program, slope, opacity=rng.random())
-                got = slope_of(payload)
-                offset = got.x * delta[0] + got.y * delta[1]
-                centre = 2.0 ** rng.uniform(-4.0, 7.0)
-                for room in (0.0, abs(offset) * 0.5, abs(offset) * 1.9999, abs(offset) * 2.1, abs(offset) * 8.0, 1.0):
-                    for orthographic in (False, True):
-                        behind = exceeds(offset, centre, room, orthographic)
-                        possible = may(payload.data[word], vec2(*delta), room)
-                        dropped += behind
-                        skipped += not possible
-                        self.assertFalse(behind and not possible, (label, slope, delta, centre, room, orthographic))
-        self.assertGreater(dropped, 1000)
-        self.assertGreater(skipped, 1000)  # otherwise the bound saves nothing and this test proves nothing
 
     def test_the_depth_given_to_glass_is_the_depth_the_mesh_is_compared_with(self) -> None:
         # #1859 sorts glass against the depth of the splat surface. A second formula for it would sort a pane and a mesh in the

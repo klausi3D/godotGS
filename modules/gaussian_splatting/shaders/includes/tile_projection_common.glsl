@@ -331,14 +331,6 @@ bool gs_depth_offset_exceeds(float offset, float centre, float room, bool orthog
     return offset * centre > room * remaining;
 }
 
-// A bound for gs_depth_offset_exceeds() from the opacity word alone, which the raster has read already: false means that no slope with
-// this exponent reaches `room` at `delta` pixels from the centre. No component of the slope is larger than 2^(e - 19), and the depth
-// at the pixel lies at most twice the offset behind the centre; the rest of the factor is for rounding.
-bool gs_depth_offset_may_exceed(uint opacity_word, vec2 delta, float room) {
-    float largest_slope = uintBitsToFloat(((opacity_word >> 27u) + 108u) << 23u);
-    return 2.001 * largest_slope * (abs(delta.x) + abs(delta.y)) > room;
-}
-
 // How far the splat lies behind the depth of its centre at that pixel, in world units; negative in front of it. The same offset and
 // the same limits as in gs_depth_offset_exceeds().
 float gs_depth_behind_centre(float offset, float centre, bool orthographic) {
