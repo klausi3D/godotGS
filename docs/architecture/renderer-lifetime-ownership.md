@@ -55,7 +55,6 @@ Paths are relative to `modules/gaussian_splatting/`.
 ```
 GaussianSplatManager (singleton)                    core/gaussian_splat_manager.h
 ├── primary_local_device / shared_submission_device (std::atomic<RenderingDevice *>)
-├── gaussian_buffers (HashMap<ObjectID, BufferEntry>), buffer_lookup, gaussian_buffer_owner_devices
 ├── dynamic_asset_cache, dynamic_asset_owner_devices
 ├── active_nodes (HashSet<ObjectID>)
 └── submission_mutex (static SafeBinaryMutex)
@@ -86,7 +85,7 @@ GaussianSplatRenderer                               renderer/gaussian_splat_rend
 ├── data orchestrator (RenderDataOrchestrator)
 │   └── streaming_state (StreamingState)            renderer/render_types/render_state_types.h
 │       ├── Ref<GaussianStreamingSystem> current_streaming_system
-│       └── registered_gaussian_buffer (handed back to the manager on teardown)
+│       └── shared_dynamic_asset_handle (handed back to the manager on teardown)
 └── sorting orchestrator (RenderSortingOrchestrator)
     └── sorting_state (SortingState)                ── Ref<IGPUSorter> gpu_sorter
 
@@ -117,8 +116,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
    singleton (`GaussianSplatManager::singleton`). The constructor fails if a singleton already
    exists.
 2. **What it owns:** `primary_local_device` and `shared_submission_device`
-   (`std::atomic<RenderingDevice *>`). The buffer registry `gaussian_buffers`, with
-   `buffer_lookup` and `gaussian_buffer_owner_devices`. `dynamic_asset_cache` and
+   (`std::atomic<RenderingDevice *>`). `dynamic_asset_cache` and
    `dynamic_asset_owner_devices`. `active_nodes`. The static `submission_mutex`. The deferred
    device-destroy dispatcher `local_device_destroy_dispatcher` and its pending device pointers.
 3. **Created where:**
@@ -256,7 +254,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      `resident_asset_meta_buffer`, `resident_asset_chunk_index_buffer`,
      `resident_chunk_meta_buffer`, `resident_quantization_buffer`).
    - In `RenderDataOrchestrator`: `StreamingState` (`memory_stream`, `current_streaming_system`,
-     `registered_gaussian_buffer`).
+     `shared_dynamic_asset_handle`).
    - In `RenderSortingOrchestrator`: `SortingState` (`gpu_sorter`).
 3. **Created where:**
    - The constructor `GaussianSplatRenderer(RenderingDevice *)`, under
@@ -283,24 +281,22 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      3. Primary `output_compositor`: `clear_cached_framebuffers()`,
         `clear_viewport_blit_resources()`, `shutdown()`, `unref()`.
      4. `shadow_blit_state.clear(rd)`.
-     5. `registered_gaussian_buffer`: forget its owner, then
-        `GaussianSplatManager::unregister_gaussian_buffer()`, then reset it.
-     6. TileRenderer: `_forget_tile_renderer_outputs()`, `cleanup()`, `unref()`.
-     7. `test_data_state.mesh_instances.clear()`.
-     8. `current_streaming_system.unref()`.
-     9. `memory_stream->shutdown()`, then `unref()`.
-     10. `_invalidate_static_chunk_caches(true)`.
-     11. `gpu_culler`, `interactive_state_manager`, `debug_overlay_system`: `shutdown()` then
+     5. TileRenderer: `_forget_tile_renderer_outputs()`, `cleanup()`, `unref()`.
+     6. `test_data_state.mesh_instances.clear()`.
+     7. `current_streaming_system.unref()`.
+     8. `memory_stream->shutdown()`, then `unref()`.
+     9. `_invalidate_static_chunk_caches(true)`.
+     10. `gpu_culler`, `interactive_state_manager`, `debug_overlay_system`: `shutdown()` then
          `unref()` each, in that order.
-     12. `sorting_pipeline`: rebind sink and host context, `release_sort_buffers()`,
+     11. `sorting_pipeline`: rebind sink and host context, `release_sort_buffers()`,
          `shutdown()`, `unref()`.
-     13. `gpu_sorter->shutdown()`, then `unref()`.
-     14. `_release_resident_contract_buffers()`: frees the five resident contract buffers
+     12. `gpu_sorter->shutdown()`, then `unref()`.
+     13. `_release_resident_contract_buffers()`: frees the five resident contract buffers
          through their recorded owner (an RID with no owner is just nulled), then zeroes the
          atlas counters.
-     15. Only if the device is non-null: `_free_owned_resource()` on the eight
+     14. Only if the device is non-null: `_free_owned_resource()` on the eight
          instance-pipeline buffers and then the five TestData buffers.
-     16. `device_manager->shutdown()`, snapshot its counts for the lifetime fixture, then
+     15. `device_manager->shutdown()`, snapshot its counts for the lifetime fixture, then
          `unref()`. The device manager is released last.
 
      `painterly_material`, `overflow_auto_tuner`, `rasterizer` and the orchestrators are

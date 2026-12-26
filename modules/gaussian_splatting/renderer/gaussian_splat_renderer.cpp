@@ -1234,8 +1234,6 @@ void GaussianSplatRenderer::_teardown_resources() {
     _release_shared_dynamic_asset();
     get_resource_state().deletion_queue.flush_all();
 
-    StreamingState &streaming_state_ref = get_streaming_state();
-
     if (subsystem_state.output_compositor.is_valid()) {
         subsystem_state.output_compositor->clear_cached_framebuffers();
         subsystem_state.output_compositor->clear_viewport_blit_resources();
@@ -1251,16 +1249,6 @@ void GaussianSplatRenderer::_teardown_resources() {
         splat_shadow_caster->clear(); // Frees the caster shader through the device that compiled it.
     }
     // Phase 8: frustum cull resources now managed by GPUCuller interface
-
-    if (streaming_state_ref.registered_gaussian_buffer.is_valid()) {
-        forget_resource_owner(streaming_state_ref.registered_gaussian_buffer);
-        GaussianSplatManager *manager = GaussianSplatManager::get_singleton();
-        if (manager) {
-            manager->unregister_gaussian_buffer(streaming_state_ref.registered_gaussian_buffer);
-        }
-        streaming_state_ref.registered_gaussian_buffer = RID();
-        streaming_state_ref.registered_gaussian_data_id = ObjectID();
-    }
 
     // Clean up tile renderer
     if (tile_renderer_state.renderer.is_valid()) {

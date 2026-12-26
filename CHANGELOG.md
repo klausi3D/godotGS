@@ -83,6 +83,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Loading a splat world no longer uploads its splats twice.** The renderer packed every world in memory into a second GPU
+  buffer that nothing read. It cost loading time on the main thread and 176 bytes of GPU memory per splat.
+  - `total_gaussians`, `total_memory_mb` and `buffer_count` of `GaussianSplatManager.get_global_stats()` counted that buffer. Now
+    they count the GPU buffers that dynamic assets share and nothing else, so they are 0 for a scene with splat worlds only.
+    `get_render_stats()` of the renderer has the splats that are drawn. Both debug displays name the line "Dynamic asset buffers".
+  - The error that names the first invalid splat (for example `Gaussian[17] has invalid scale`) comes when a world without an
+    HLOD tree gets its tree. A world in memory that already has a tree, from `bake_hlod()`, no longer prints it when it is shown.
 - **A `GaussianSplatWorld3D` with a non-uniform scale, a shear or a reflection is not drawn.** The HLOD route cannot place such a
   world. It was drawn as if the node had no transform, so it stood in the wrong place, and it disappeared next to a splat object. A
   paged world was also loaded into memory whole. Now it is never drawn wrong: the node prints an error once and shows a warning in the scene tree.
