@@ -103,8 +103,8 @@ $(function(){initNavTree('hlod__world__route__check_8h_source.html','',''); });
 <div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="comment">// in memory; streamed from its file it is not drawn. Next to a visible splat object it is not drawn at all, because the objects</span></div>
 <div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="comment">// take the HLOD route. GaussianSplatWorld3D&#39;s configuration</span></div>
 <div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="comment">// and runtime warnings and the export preflight share this check, so they cannot disagree.</span></div>
-<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment">// A paged world has no problem of its own. What keeps it off the route is the node&#39;s transform (TRANSFORM) or a setting. It then</span></div>
-<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment">// has to fit into memory, and where it does not the node says that instead (GaussianSplatWorld3D::_paged_memory_problem()).</span></div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="comment">// A paged world has no problem of its own. A node transform that the route cannot place (TRANSFORM) keeps any world off it, and</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment">// such a world is not drawn at all: from memory it would stand in the wrong place.</span></div>
 <div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="keyword">namespace </span><a class="code hl_namespace" href="namespacegs__hlod__world__route__check.html">gs_hlod_world_route_check</a> {</div>
 <div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span> </div>
 <div class="foldopen" id="foldopen00017" data-start="{" data-end="};">
