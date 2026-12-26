@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `169` documented functions, `44` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
+Coverage summary: `170` documented functions, `44` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -1271,6 +1271,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>gs_depth_offset_exceeds(float offset, float centre, float room, bool orthographic)</code></pre></td>
       <td>#1922: is the depth of a splat at a pixel more than `room` behind the depth of its centre? `offset` is the depth slope of the payload times the distance of the pixel from the centre: the conditional mean of the projected Gaussian. Under perspective 1 / depth, not depth, is linear on a plane, so a flat splat is offset * centre / (centre - offset) behind its centre. The offset is bounded by the depth extent of the splat, so that factor differs from 1 only for a splat that is large for its distance; there it is held at 2. Written without the division.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_depth_offset_may_exceed(uint opacity_word, vec2 delta, float room)</code></pre></td>
+      <td>A bound for gs_depth_offset_exceeds() from the opacity word alone, which the raster has read already: false means that no slope with this exponent reaches `room` at `delta` pixels from the centre. No component of the slope is larger than 2^(e - 19), and the depth at the pixel lies at most twice the offset behind the centre; the rest of the factor is for rounding.</td>
     </tr>
     <tr>
       <td><pre><code>gs_depth_behind_centre(float offset, float centre, bool orthographic)</code></pre></td>

@@ -283,15 +283,27 @@ void main() {
 
         // Per-pixel: rasterize this batch from shared memory
         if (in_viewport && !pixel_saturated) {
-            pixel_saturated = gs_rasterize_splat_batch(
-                    pixel_center, batch_size, scene_clip_limit, lod_blend, pixel_dither,
-                    highlight_strength, outline_width, render_state,
-                    final_color, final_depth, weighted_depth, half_depth, final_normal, has_depth
+            if (scene_clip_limit < GS_SCENE_CLIP_DISABLED) {
+                pixel_saturated = gs_rasterize_splat_batch(
+                        true, pixel_center, batch_size, scene_clip_limit, lod_blend, pixel_dither,
+                        highlight_strength, outline_width, render_state,
+                        final_color, final_depth, weighted_depth, half_depth, final_normal, has_depth
 #ifdef GS_COLLECT_RASTER_STATS
-                    ,
-                    sample_raster_stats, raster_stats
+                        ,
+                        sample_raster_stats, raster_stats
 #endif
-                    );
+                        );
+            } else {
+                pixel_saturated = gs_rasterize_splat_batch(
+                        false, pixel_center, batch_size, GS_SCENE_CLIP_DISABLED, lod_blend, pixel_dither,
+                        highlight_strength, outline_width, render_state,
+                        final_color, final_depth, weighted_depth, half_depth, final_normal, has_depth
+#ifdef GS_COLLECT_RASTER_STATS
+                        ,
+                        sample_raster_stats, raster_stats
+#endif
+                        );
+            }
             if (!pixel_saturated) {
                 atomicAnd(gs_shared_all_saturated, 0u);
             }

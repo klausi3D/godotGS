@@ -92,13 +92,13 @@ float gs_scene_clip_limit(vec2 pixel_center) {
 // #1922: is the splat behind the scene depth at this pixel, `delta` pixels from its centre? Only for splats whose centre passed
 // the clip limit, so this never draws a splat that the centre test drops, and the sorted early exit of that test stays valid.
 bool gs_splat_behind_scene(ProjectedGaussian payload, vec2 delta, float linear_depth, float scene_clip_limit) {
-    if (scene_clip_limit >= GS_SCENE_CLIP_DISABLED) {
-        return false; // no mesh at this pixel
+    float near_far_range = max(params.far_plane - params.near_plane, 1e-4);
+    float room = (scene_clip_limit - linear_depth) * near_far_range;
+    if (!gs_depth_offset_may_exceed(payload.data[GS_PG_OPACITY_WORD], delta, room)) {
+        return false; // The centre is too far in front of the mesh.
     }
     float offset = dot(gs_projected_gaussian_depth_slope(payload), delta);
-    float near_far_range = max(params.far_plane - params.near_plane, 1e-4);
     float centre = params.near_plane + linear_depth * near_far_range;
-    float room = (scene_clip_limit - linear_depth) * near_far_range;
     return gs_depth_offset_exceeds(offset, centre, room, abs(params.projection_matrix[2][3]) < 0.5);
 }
 
@@ -374,7 +374,11 @@ void gs_flush_raster_stats(bool sample_raster_stats, GSRasterStatsCounters stats
 //
 // This function contains the core blending loop extracted from gs_rasterize_pixel.
 // It omits debug audit tracking; raster stats are supported in perf-capture builds.
+//
+// test_scene_depth is a constant at both calls: false where the pixel has no mesh, so that the loop of most pixels is compiled
+// without the depth test (#1922).
 bool gs_rasterize_splat_batch(
+        bool test_scene_depth,
         vec2 pixel_center,
         uint batch_size,
         float scene_clip_limit,
@@ -500,7 +504,7 @@ bool gs_rasterize_splat_batch(
 
         // #1922: the clip above compares the centre of the splat. Seen at an angle, the splat can lie behind the mesh at this
         // pixel although its centre is nearer. Last of the rejections, so only a splat that would be drawn here pays for it.
-        if (gs_splat_behind_scene(payload, diff, linear_depth, scene_clip_limit)) {
+        if (test_scene_depth && gs_splat_behind_scene(payload, diff, linear_depth, scene_clip_limit)) {
             continue;
         }
 
@@ -591,8 +595,8 @@ bool gs_rasterize_splat_batch(
 
 #endif // GS_TILE_RASTER_USE_SHARED
 
-// Rasterize one tile pixel, optionally emitting debug overlays and stats.
-void gs_rasterize_pixel(vec2 frag_coord, uint range_start, uint splat_count, uint original_splat_count,
+// Rasterize one tile pixel, optionally emitting debug overlays and stats. test_scene_depth: see gs_rasterize_splat_batch.
+void gs_rasterize_pixel(bool test_scene_depth, float scene_clip_limit, vec2 frag_coord, uint range_start, uint splat_count, uint original_splat_count,
         out vec4 out_color, out float out_depth, out vec4 out_normal) {
     vec2 pixel_pos = frag_coord - vec2(0.5);
     vec2 viewport_size = max(params.viewport_size, vec2(1.0));
@@ -675,8 +679,6 @@ void gs_rasterize_pixel(vec2 frag_coord, uint range_start, uint splat_count, uin
     float lod_blend = gs_get_lod_blend_factor();
     // Dither noise depends only on pixel position, compute once per pixel
     vec3 pixel_dither = gs_dither_noise_rgb(pixel_center) * GS_DITHER_AMPLITUDE;
-    // Scene-depth clip limit (slice D): one fetch + conversion per pixel.
-    float scene_clip_limit = gs_scene_clip_limit(pixel_center);
 
     for (uint i = 0u; i < splat_count; ++i) {
 #ifdef GS_COLLECT_RASTER_STATS
@@ -825,7 +827,7 @@ void gs_rasterize_pixel(vec2 frag_coord, uint range_start, uint splat_count, uin
 
         // #1922: the clip above compares the centre of the splat. Seen at an angle, the splat can lie behind the mesh at this
         // pixel although its centre is nearer. Last of the rejections, so only a splat that would be drawn here pays for it.
-        if (gs_splat_behind_scene(payload, diff, linear_depth, scene_clip_limit)) {
+        if (test_scene_depth && gs_splat_behind_scene(payload, diff, linear_depth, scene_clip_limit)) {
             continue;
         }
 
