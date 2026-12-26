@@ -15,6 +15,7 @@
             uint32_t count_cpu_draw_domain_count = 0;
             uint32_t requested_cpu_draw_domain_count = 0;
             uint32_t sampled_records = 0;
+            uint64_t sampled_frame_serial = 0; // The frame they were counted in.
             uint32_t sampled_cpu_draw_domain_count = 0;
         };
 

@@ -1093,6 +1093,11 @@ jobs:
           # shellcheck disable=SC2086
           python3 tests/runtime/flythrough/lane_watchdog.py --repo "$GITHUB_REPOSITORY" --workflow beyond_vram_flythrough.yml --mode "$BVW_WATCHDOG_MODE" --out "$RUNNER_TEMP/bvw-watchdog" $BVW_WATCHDOG_EVENTS
 
+      # A nightly that never starts reports nothing itself.
+      - name: Does the GS-ROOM-1 nightly start
+        if: always()
+        run: python3 tests/runtime/flythrough/lane_watchdog.py --repo "$GITHUB_REPOSITORY" --nightly gs_room_1.yml
+
       - name: Upload watchdog report
         if: always()
         uses: actions/upload-artifact@v4

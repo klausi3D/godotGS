@@ -2017,6 +2017,8 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     }
     stats["hlod_world_overlap_growths"] = int64_t(resource_state.hlod_world_overlap_growths);
     stats["hlod_overlap_growth_failures"] = int64_t(resource_state.hlod_overlap_growth_failures);
+    stats["hlod_overlap_shrinks"] = int64_t(resource_state.hlod_record_shrink.count);
+    stats["hlod_overlap_shrink_failures"] = int64_t(resource_state.hlod_record_shrink.failures);
     stats["hlod_bundle_builds"] = int64_t(resource_state.hlod_bundle_builds);
     // PR-11a-3c2 (plan section 2.2): the route's splat reserve K_res (0 off the route), how it was fixed, the max_splats
     // values refused (and the last key), and what the validation against the world's real cut cost.
