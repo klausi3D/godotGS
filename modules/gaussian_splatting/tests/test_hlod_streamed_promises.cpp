@@ -2384,9 +2384,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RecordStorage][SceneTree][RequiresGP
 	CHECK_MESSAGE(stage.state().hlod_record_shrink.count == exchanges, "forcing premise: the control exchanged its storage");
 	CHECK_MESSAGE(unexchanged > own, "forcing premise: the storage is in the way of no budget: ", unexchanged, " MiB without the exchange, ", own, " on a route that was never larger");
 	MESSAGE("lowest accepted budget: ", own, " MiB on a route that was never larger, ", after_larger, " MiB right after a larger view, ", stood, " once the view has stood (", own_dark, ", ", larger_dark, " and ", stood_dark, " dark frames)");
-	// Once the view has stood, the route takes at least what it takes without the exchange. It does not get as low as one that was never
-	// larger: something else of the larger view stays (#1905).
-	CHECK_MESSAGE((stood <= stood_unexchanged && own_dark == 0 && stood_dark == 0), "in steps, once the view has stood: ", stood, " MiB, ", stood_dark, " dark frames; without the exchange ", stood_unexchanged, " MiB, ", stood_unexchanged_dark, "; never larger ", own, " MiB, ", own_dark);
+	// Once the view has stood, the route takes a budget that it refuses without the exchange. How far it stays above one that was never
+	// larger is not checked in steps this wide: something else of the larger view is left (#1905), see the one step below.
+	CHECK_MESSAGE((stood < stood_unexchanged && own_dark == 0 && stood_dark == 0), "in steps, once the view has stood: ", stood, " MiB, ", stood_dark, " dark frames; without the exchange ", stood_unexchanged, " MiB, ", stood_unexchanged_dark, "; never larger ", own, " MiB, ", own_dark);
 	// Right after the larger view there may be no time or no room for the exchange: then it is as without it, never worse.
 	CHECK_MESSAGE((after_larger <= unexchanged && larger_dark <= unexchanged_dark), "right after it: ", after_larger, " MiB, ", larger_dark, " dark frames; without the exchange ", unexchanged, " MiB, ", unexchanged_dark);
 	if (with_exchange.size() < without.size()) { FAIL("fewer steps than without the exchange: ", with_exchange.size(), ", ", without.size()); return; }
