@@ -154,6 +154,28 @@ inline bool pool_holds_splat_reserve(const Classes &p_classes, uint64_t p_stride
 	return gs_hlod_bundle::place_object_tail(UINT64_MAX, pages, p_tail_percent).world_pages >= sat_add(need, p_root_pages);
 }
 
+// The overlap records of a streamed view under a budget that does not hold both: every page of the world and all records the view may
+// ask for (`p_wished.overlap_records`, within the overlap cap). The records first, as long as the pages of max_splats (K, the complete
+// root and the object tail) fit beside them; else both wishes are cut in the same proportion. UINT64_MAX: both fit. 0: no room at all.
+// p_fixed_bytes: what the bundle holds besides its pages. The share follows from the budget, the view's size, max_splats and the
+// objects, never from the camera: a scene that moves builds nothing.
+inline uint64_t shared_overlap_records(const ClassInputs &p_wished, uint64_t p_stride, uint32_t p_page_splats, uint64_t p_page_bookkeeping_bytes,
+		uint64_t p_root_pages, uint64_t p_world_pages, uint32_t p_tail_percent, uint64_t p_fixed_bytes) {
+	const Classes wished = budget_classes(p_wished);
+	ClassInputs none = p_wished;
+	none.overlap_records = 0;
+	const Classes bare = budget_classes(none);
+	if (!p_page_splats || !bare.frame_fits) { return 0u; }
+	const uint64_t cost = sat_add(sat_mul(p_page_splats, sat_add(p_stride, p_wished.scratch_bytes_per_record)), p_page_bookkeeping_bytes);
+	const uint64_t room = bare.w - MIN(bare.w, p_fixed_bytes), records = wished.overlap;
+	if (sat_add(records, sat_mul(p_world_pages, cost)) <= room) { return UINT64_MAX; }
+	const uint64_t drawn = sat_add(p_wished.splat_reserve / p_page_splats + uint64_t(p_wished.splat_reserve % p_page_splats != 0u), p_root_pages);
+	const uint32_t rest = 100u - MIN(p_tail_percent, 90u);
+	const uint64_t pages = sat_mul(MIN(p_world_pages, sat_mul(drawn, 100u) / rest + 1u), cost);
+	if (sat_add(records, pages) <= room) { return wished.overlap_records; }
+	return overlap_records_within(uint64_t(double(room) * (double(records) / (double(records) + double(pages)))), p_wished.overlap_sort);
+}
+
 static constexpr uint64_t TEXTURE_ALIGNMENT_SLACK_BYTES = 8u * 65536u;
 
 // Grid buffers remain priced separately. A measured saving can fund only
