@@ -2960,12 +2960,6 @@ void GaussianSplatNode3D::_register_instance_in_director() {
     if (resolved_world.is_valid()) {
         last_known_scenario = resolved_world->get_scenario();
     }
-    // Direct single-asset nodes are resident-only by contract. The streaming
-    // backend is opt-in via GaussianSplatWorld3D, which is the only surface
-    // that honors `rendering/gaussian_splatting/streaming/route_policy` when
-    // publishing its WorldSubmission residency hint. Direct-node instances
-    // always pin SUBMISSION_RESIDENCY_HINT_RESIDENT; route_policy is
-    // deliberately ignored here to keep backend selection world-scoped.
     director->register_instance(get_instance_id(), asset, _get_drawn_transform(),
             opacity, lod_bias, _get_instance_flags(), cast_shadow,
             _get_instance_wind_intensity(), _get_instance_wind_mode(),

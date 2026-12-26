@@ -2,11 +2,6 @@
 
 // Wave 3 node-surface cleanup pins:
 //   - GaussianSplatNode3D no longer exposes ply_file_path / auto_load.
-//   - rendering/gaussian_splatting/streaming/route_policy is world-only. The
-//     settings accessor still returns the configured value; the node-side
-//     invariance contract (direct GaussianSplatNode3D always pins
-//     SUBMISSION_RESIDENCY_HINT_RESIDENT) is already pinned in
-//     test_scene_director_submission_scaffolding.h.
 //   - A strict identity-transform gate (project setting
 //     rendering/gaussian_splatting/world/strict_identity_transform) is
 //     registered and round-trips through gs::settings::get_bool.
@@ -169,39 +164,6 @@ TEST_CASE("[GaussianSplatting][NodeSurface][Cleanup] ply_file_path deprecation s
 	memdelete(node);
 }
 #endif // DISABLE_DEPRECATED
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 2) streaming/route_policy is a real ProjectSettings key and its accessor
-//    returns the configured enum. The direct-node invariance contract is
-//    pinned in test_scene_director_submission_scaffolding.h's explicit
-//    instance submission round-trip; here we only validate the settings
-//    surface so the world-only scope statement in gs_project_settings.h does
-//    not drift.
-// ─────────────────────────────────────────────────────────────────────────────
-TEST_CASE("[GaussianSplatting][NodeSurface][RoutePolicy] streaming/route_policy settings accessor round-trips world-only enum") {
-	ProjectSettings *ps = ProjectSettings::get_singleton();
-	REQUIRE(ps != nullptr);
-	ProjectSettingGuard guard(ps, "rendering/gaussian_splatting/streaming/route_policy");
-
-	ps->set_setting("rendering/gaussian_splatting/streaming/route_policy",
-			(int)gs::settings::GS_ROUTE_RESIDENT);
-	CHECK_EQ(gs::settings::get_streaming_route_policy(ps), (int)gs::settings::GS_ROUTE_RESIDENT);
-
-	ps->set_setting("rendering/gaussian_splatting/streaming/route_policy",
-			(int)gs::settings::GS_ROUTE_STREAMING);
-	CHECK_EQ(gs::settings::get_streaming_route_policy(ps), (int)gs::settings::GS_ROUTE_STREAMING);
-
-	// Token and source strings are part of the diagnostics contract that the
-	// world path consumes when publishing its submission hint.
-	CHECK_EQ(String(gs::settings::get_streaming_route_policy_token(
-						 (int)gs::settings::GS_ROUTE_RESIDENT)),
-			String("resident"));
-	CHECK_EQ(String(gs::settings::get_streaming_route_policy_token(
-						 (int)gs::settings::GS_ROUTE_STREAMING)),
-			String("streaming"));
-	CHECK_EQ(String(gs::settings::get_streaming_route_policy_source(ps)),
-			String("route_policy"));
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 3) The strict identity-transform gate is registered as a ProjectSettings key

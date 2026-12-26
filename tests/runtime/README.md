@@ -126,6 +126,11 @@ The runner validates the generated summary payload structure before exit.
 
 This makes report-shape regressions fail in CI instead of silently passing.
 
+The report also says what was tested: `schema` (the report format), `commit` (of the checkout)
+and `godot_version` (what the tested binary prints for `--version`). A value that could not be
+read is null, and so is `godot_version` with `--skip-gd`. The release candidate gate refuses a report whose `commit` or binary is not the
+candidate's. When you change the report format, change `REPORT_SCHEMA` too.
+
 ## CI Integration
 
 Headless CI entrypoints (`make test-runtime`, `tests/ci/run_baseline_qa.py`, and the
@@ -181,8 +186,8 @@ Each assertion is `live-pass`, `live-fail` (a failure no block explains), `block
 explained by its issue) or `stale-block` (listed as blocked but passing; the entry must be
 removed). A scenario passes only when every assertion is `live-pass` and nothing is
 blocked. Records, verdicts and screenshots land in `tests/runtime/build/gs_combined_1/`.
-The lane is `.github/workflows/gs_combined_1.yml`: reported on every PR, not required
-until the expectations file blocks nothing.
+The lane is `.github/workflows/gs_combined_1.yml`: reported on every PR that touches its
+paths, not required yet (what is missing: `docs/governance/github-settings.md`).
 
 ```bash
 python tests/runtime/run_runtime_validation.py --godot-binary <binary> \
@@ -207,6 +212,97 @@ boundary-crossing smoke support, and
 `openworld-proof-weekly` is still city-roam soak smoke support rather than
 `100M city` proof. The benchmark surfaces above are evidence-only and do not
 create a second blocking streaming gate.
+
+## GS-ROOM-1
+
+A small room to walk through, with 14 checks of its pictures. It holds splat walls, two lamps with shadows, a pane of
+glass in front of splats and one behind a splat curtain, particles, a walking character and a door to a second splat level.
+Like the starter template it uses the separate render thread and MSAA. Needs numpy and a display. Written for
+Linux and Windows; not yet tried on Windows.
+
+```bash
+python3 tests/runtime/gs_room_1.py play    --binary <binary>
+python3 tests/runtime/gs_room_1.py capture --binary <binary> --out <folder>
+python3 tests/runtime/gs_room_1.py compare --before <folder> --after <folder> --out <folder>
+python3 tests/runtime/gs_room_1.py check   --binary <binary> --out <folder>
+# On Linux without a display and without a graphics card (Mesa llvmpipe):
+VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json xvfb-run -a -s "-screen 0 1280x1024x24" \
+  python3 tests/runtime/gs_room_1.py check --binary <binary> --out <folder> --frames 10 --walk-size 960 540
+```
+
+`play`: WASD and mouse walk, E opens the door to the other level, 1 and 2 switch the lamps, the mouse wheel dims them, C
+stops the character, P saves a picture (in `tests/output/gs_room_1_play/`, or in `--out`), Esc quits. `capture` takes 12
+fixed pictures. `compare` writes before, after and difference side by side, and a table; it gives no verdict. `check` judges
+and writes `verdict.md`.
+`capture` and `check` need a new or empty `--out` folder, or one of an earlier run, whose results they replace. Every report
+names the commit and the digest of the binary, and `compare` warns when both sides come from the same build.
+
+**The splats.** Without a scan the room holds a generated plant, and every report says "generated room (not a scan)". With
+`--scan <file.ply>` or `GS_ROOM_SCAN` a real scan stands in its place; the nightly run needs one and says NOT RUN without
+it, also when the file is one that `gs_room_1_content.py` made. The scan is only read. Where it stands comes from
+`<file.ply>.room.json` next to it, if there is one, with the keys `up`, `ground`, `yaw_deg` and `half_extent` of a
+[realscan](realscan/README.md) source. A scan needs a `tests=yes` binary.
+Never commit a scan or a picture of one. The nightly run uploads pictures of the scan only when the repository variable
+`GS_ROOM_UPLOAD_SCAN_PICTURES` is `true`; set it only for a scan whose licence allows that. Without it the reports of `check`
+and `capture` say only "real scan": no file name, no path and no output of the bake, neither in the files nor in the log. To
+see them on your own machine, set the environment variable of the same name to `true`. If `play` cannot open a scan, it always
+prints the full reason.
+A PLY without the columns `nx`, `ny` and `nz` (#1862) is not covered: the generated files have them, all zero.
+
+**What is judged.** 14 defects, not "the picture is right". A defect that no check looks for stays green, so a person still has to
+look at the pictures. The second level (`yard`) is photographed, but **no check judges it**: it could be black and the lane would
+stay green. What it leaves in memory, and the first room after the way back, are judged. No check compares with an old picture of ours. Each reference is made by Godot in the same run:
+
+| Check | Compared with |
+| --- | --- |
+| `exhibit` | the room without the scan or the plant. It only proves that something of it is drawn, not that it looks right |
+| `glass_in_front`, `particles_in_front` | the same thing in front of a mesh that shows the same splat picture |
+| `glass_behind` | the same view without the pane |
+| `lamp_off` | the room without lamps |
+| `lamp_like_mesh` | a mesh wall of the same colour under the same lamp |
+| `wall_close` | the same wall with black and with white behind it: what differs shines through |
+| `character_front`, `_inside`, `_behind`, `character_shadow` | the same pose with a mesh board, walls and floor in place of the splats |
+| `stands_still`, `level_picture` | the first picture of the same view |
+| `level_memory` | the memory after the first two level changes |
+
+**The limits** were measured on 2026-12-25 with the generated room on llvmpipe: once on master `ff2278f3d18`, and once with
+the fix of each defect. Each limit lies between the two.
+
+| Check | Without the defect | With it | Limit |
+| --- | --- | --- | --- |
+| `exhibit` | 0.80 with the plant | 1.0 with a file of invisible splats | 0.9 |
+| `glass_in_front` | 0.004 | 0.429 | 0.02 |
+| `particles_in_front` | 0.001 | 0.272 | 0.02 |
+| `lamp_off` | 0.012 | 0.161 | 0.04 |
+| `level_memory` (MiB) | 0.0 | 52.6 | 1.0 |
+| `lamp_like_mesh` | no fix yet; 0.007 in weak light | 0.082 | 0.05 |
+| `wall_close` | 0.005 from 2 m | 0.110 | 0.02 |
+| `glass_behind` | 0.000 to 0.008 | not seen | 0.02 |
+| `character_front`, `_inside`, `_behind` | 0.000 | not seen; 1.0 if he is missing in front | 0.03 |
+| `character_shadow` | 0.29, soft splat edges | not seen; 1.0 without a shadow | 0.5 |
+| `stands_still`, `level_picture` | 0.0003 and 0.0 | not seen | 0.002 |
+
+Values are 0 to 1 colour differences or shares of a surface. They still have to be confirmed on the graphics card and with a
+real scan. Change a limit only with new measurements, and write them here. The limits are in
+`gs_room_1_known_failures.json`. A higher one needs the owner's OK (`limits_owner_ok`).
+
+Frame times are reported and not judged. A check that cannot see its subject, for example glass that is not in the
+reference either, is NOT RUN and never passes. Exit codes: 0 no new failure, 1 failure, 2 wrong use, 3 not run.
+
+**Known failures** are in `gs_room_1_known_failures.json`, each with an open issue. They are shown as KNOWN FAILURE with their
+value, which can get worse without turning the lane red. Any other failure is red. A listed check that passes is red too,
+until the fix takes its entry out. A new entry needs the owner's OK (`owner_ok`).
+
+With the short walk of the command above, a software renderer needs 2 to 4 minutes for `check`. The default walk of 630
+frames at 1920x1080 alone takes about 7 minutes more on four idle cores, and on a busy machine longer than the default
+`--timeout` of 1500 seconds; the run is then NOT RUN. The lane is `.github/workflows/gs_room_1.yml`: nightly and by hand,
+reported, not required.
+
+**The nightly** starts at 05:00 UTC, except on Sundays: the weekly flight (`beyond_vram_flythrough.yml`, Saturday 22:00 UTC) may
+still have jobs then. Nothing checks that the flight is really over: if it hangs in the queue until Monday morning, or if
+somebody starts the room or the flight by hand, their jobs can alternate on the GPU runner. A nightly that never starts turns
+nothing red by itself, so the watchdog of the flight reports it on Mondays, when the schedule started no run in the last 3 days.
+Nobody watches the watchdog.
 
 ## Synthetic Asset Prep
 

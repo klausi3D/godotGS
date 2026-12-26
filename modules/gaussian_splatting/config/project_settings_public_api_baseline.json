@@ -218,6 +218,14 @@
       "replacement": null
     },
     {
+      "key": "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "every world with an HLOD tree takes the HLOD route; there is no other route to opt out to",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
       "key": "rendering/gaussian_splatting/max_gpu_buffer_count",
       "status": "removed",
       "removed_in": "1.0",
@@ -279,6 +287,14 @@
       "removed_in": "1.0",
       "reason": "registered but never read; no runtime effect",
       "migration": "none - setting had no effect; remove any project.godot entry",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/route_policy",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "the chunk-streaming route it selected draws nothing any more",
+      "migration": "none - delete the setting",
       "replacement": null
     },
     {

@@ -310,8 +310,8 @@ its own blocker set".
 | `release_channel` | `public-alpha` — **or** a matching `release_tag`; the selector accepts *either* (`_candidate_selector_matches`, `:900-910`), it does not require both. Set both anyway. |
 | `release_tag` | matches `v*-alpha*` |
 | `artifacts` | object keyed by the ten group names below |
-| `gpu_harness_report` | repo-relative path to the GPU report JSON |
-| `benchmark_report` | repo-relative path to the benchmark report JSON |
+| `gpu_harness_report` | repo-relative path to the GPU report JSON; the same file as the artifact group `gpu_harness_report` |
+| `benchmark_report` | repo-relative path to the benchmark report JSON; the same file as the artifact group `benchmark_suite_report` |
 | `issue_classifications` | object; classifies each open P0/P1/release-blocker |
 | `resolved_manifest_issues` | proof rows for manifest-tracked blockers that are now closed |
 
@@ -329,13 +329,43 @@ silently rather than failing. Emit ISO-8601 and do not rely on the gate to catch
 malformed one. The workflow binds an eleventh group, `windows_export_template_archive`,
 via `--artifact-sha`.
 
-> **Artifact groups are integrity-checked; `open_world_proof` is also content-checked
-> (#1016, PR #1046).** `_validate_candidate_artifact_group`
-> (`tests/ci/check_renderer_release_gates.py:1100`) runs the required-field, hash, commit
+> **Artifact groups are integrity-checked; the five that carry a verdict are also
+> content-checked (#1016, PR #1046; #1863).** `_validate_candidate_artifact_group`
+> (`tests/ci/check_renderer_release_gates.py`) runs the required-field, hash, commit
 > and mtime checks for every group. For a group listed under
 > `artifact_requirements.content_validators` in the manifest, it then also runs
-> `_validate_candidate_artifact_content` (`:1206`). Today that list holds only
-> `open_world_proof`. Before this validator existed, a bundle pointing
+> `_validate_candidate_artifact_content`. That list holds `runtime_validation_report`,
+> `production_evidence_summary` and `open_world_proof`:
+>
+> * **`runtime_validation_report`** must be the report of
+>   `run_runtime_validation.py --profile release-ci` from the candidate commit, run with a
+>   binary of that commit. Every GDScript scenario of the profile must be in it once, and
+>   every scenario in it must have passed: not failed, not skipped, not without a completion
+>   marker, and not without an assertion. The rules must be those of
+>   `tests/runtime/runtime_scenarios.json`, not of another `--scenario-config`. The renderer
+>   proof must have passed. The report must not contradict itself: a passed scenario has exit
+>   code 0, no reason and its completion marker, the proof is the one its scenarios give, and
+>   the run was not headless. The runner writes `schema`, `commit` and `godot_version` for
+>   this check, so a report from before #1863 is refused.
+> * **`production_evidence_summary`** must be the `summary.json` of
+>   `collect_production_evidence.ps1` from the candidate commit, with every readiness flag
+>   true and every recorded command passed. The binary, and the runtime report behind
+>   `815_ready`, must be of that commit too. A true flag or a passed command next to a field that
+>   makes it false (an exit code, a marker count, the painterly status, no streaming QA scene)
+>   is refused. The runtime scenarios and the QA run must be recorded (`required_commands`). A flag may be waived only in the manifest
+>   (`waived_flags`), with an issue number and a reason. A waiver excuses a flag that is
+>   false, not a run with `-SkipQA`: QA must have run and nothing but the streaming scene
+>   may be missing. No flag is waived today, and
+>   `871_ready` and `902_ready` are still false on master (#1241), so no candidate can pass
+>   until they are true or an owner waives them.
+>
+> `gpu_harness_report` and `benchmark_suite_report` are read through the top-level
+> `gpu_harness_report` and `benchmark_report` paths (below). Each group must name the same
+> file as its path. The other five groups are listed in
+> `artifact_requirements.integrity_only_groups` with the reason why nothing reads them; a
+> person has to. `--mode contract` fails for a required group that is in none of these places.
+>
+> Before the `open_world_proof` validator existed, a bundle pointing
 > `open_world_proof` at the repository's `README.md` with a correct digest exited 0 with
 > no failures; it now fails. Since decision N12 the artifact must be the
 > `open_world_proof.json` that the Tier A fly-through on the HLOD route writes
@@ -362,8 +392,8 @@ via `--artifact-sha`.
 > its checks and what replaces each are in
 > [the ADR](../architecture/adr-open-world-proof-content-validation.md), section 7.
 >
-> `--mode contract` also fails if the `open_world_proof` validator is removed from the
-> manifest (`_validate_content_validation_coverage`, `:828`). What the gate still does
+> `--mode contract` also fails if one of the three validators is removed from the
+> manifest (`_validate_content_validation_coverage`). What the gate still does
 > **not** do is run the lane itself. It validates a supplied report. The gate refuses
 > **proof that says the wrong thing**. Producing the proof on the release commit is
 > still a #961 and human-signer obligation. `workflow_blocking_behavior_machine_enforced:

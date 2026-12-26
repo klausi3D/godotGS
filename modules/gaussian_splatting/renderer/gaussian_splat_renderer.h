@@ -618,14 +618,6 @@ public:
     bool world_submission_has_residency_hint = false;
     int32_t world_submission_residency_hint = 0;
     HashSet<String> reported_frame_skips; // the reasons for a skipped frame that the log has named
-    int cached_streaming_route_policy = gs::settings::GS_ROUTE_STREAMING;
-    String cached_streaming_route_policy_source = "default_fallback";
-    bool cached_streaming_route_policy_dirty = true;
-    // Guards the route-policy cache fields above: settings_changed marks them dirty on
-    // the main thread while the render/stats paths refresh + read them, so every access
-    // (mark / refresh / snapshot) goes through this mutex. The String must be copied out
-    // under the lock — never returned by reference across threads.
-    mutable Mutex route_policy_cache_mutex;
     PipelineFeatureSet pipeline_features_effective;
     String pipeline_features_warning_cache;
 
@@ -744,11 +736,6 @@ public:
             bool p_has_render_data, const String &p_cull_skip_reason, const String &p_sort_skip_reason,
             RenderFallbackReason p_cull_skip_reason_code, RenderFallbackReason p_sort_skip_reason_code,
             bool p_set_skip_metrics, bool p_clear_cull_state_on_skip);
-    void _set_route_policy_diagnostics(int p_requested_route_policy, const char *p_policy_source);
-    void _mark_streaming_route_policy_dirty();
-    void _refresh_streaming_route_policy_cache();
-    void _refresh_streaming_route_policy_cache_locked(); // assumes route_policy_cache_mutex is held
-    void _snapshot_streaming_route_policy(int &r_policy, String &r_source);
     void _set_instance_backend_diagnostics(InstanceBackendPolicy p_backend_policy, const String &p_reason,
             bool p_contract_ready, const String &p_contract_shape = "atlas_emulation");
     bool _publish_resident_direct_data_contract(String *r_reason = nullptr);
@@ -1212,7 +1199,7 @@ public:
     };
     // The reason of a blanked frame from the CURRENT cause: an hlod_edit_* reason stays as it is, a missing or generic cause
     // ("active" is last frame's) is replaced by the disabled cut when that is the cause.
-    static String compose_hlod_edit_blank_reason(const String &p_cause, bool p_cut_enabled);
+    static String compose_hlod_edit_blank_reason(const String &p_cause);
     static HlodEditFrame decide_hlod_edit_frame(bool p_committed_here, bool p_blanks_frame, int p_hlod_result, bool p_has_other_instances);
 #ifdef TESTS_ENABLED
     // GS_HLOD_EDIT_BOX="minx,miny,minz,maxx,maxy,maxz": once the view is ready, deletes the splats inside the box from the

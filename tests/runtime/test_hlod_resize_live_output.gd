@@ -429,8 +429,6 @@ func _run() -> void:
 	_deadline = Time.get_ticks_msec() + TIMEOUT_MSEC
 	if not _check(RenderingServer.get_rendering_device() != null and not OS.has_feature("headless"), "Native RenderingDevice required"):
 		return
-	ProjectSettings.set_setting("rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", true)
-	ProjectSettings.set_setting("rendering/gaussian_splatting/streaming/route_policy", 0)
 	ProjectSettings.set_setting("rendering/gaussian_splatting/instance_pipeline/enabled", true)
 	ProjectSettings.set_setting("rendering/gaussian_splatting/sorting/force_cpu_sort", false)
 	ProjectSettings.set_setting("rendering/gaussian_splatting/compression/per_chunk_quantization", 0)

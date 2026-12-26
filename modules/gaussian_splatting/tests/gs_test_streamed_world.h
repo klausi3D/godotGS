@@ -7,10 +7,8 @@
 #include "core/io/resource_saver.h"
 #include "core/os/os.h"
 
-// One-route PR-11a-2: a test whose property is the chunk-streaming route takes a world that is on that route by its
-// shape, not by an opt-out. A streamed (file-backed) world without an HLOD tree is case C2a of the one-route ADR (§12.7.2):
-// it keeps the chunk route with route_policy = streaming (lod/hlod_auto_route.h) until CLN-RT07 (PR-13). A resident world
-// without a tree (case C2b) gets an in-core tree at submission and takes the HLOD route instead.
+// A world that is only in a file of the old format and has no HLOD tree (case C2a of the one-route ADR, §12.7.2): nothing draws
+// it, and it is refused by name. A world in memory without a tree (case C2b) gets an in-core tree and takes the HLOD route.
 //
 // The world is the plain v3 file a generic ResourceSaver::save() writes, loaded as ResourceLoader loads it (a file-backed
 // payload, as test_hlod_auto_route.cpp Tree::NONE). Static chunks survive the round trip. The destructor releases the world

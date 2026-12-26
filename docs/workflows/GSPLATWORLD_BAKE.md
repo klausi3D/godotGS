@@ -84,7 +84,7 @@ Generic save/load/save round trips preserve streamable uncompressed worlds. Use 
 | `Bake aborted: one or more GaussianSplatNode3D children are missing splat_asset.` | A splat node in the container has no `splat_asset` | Assign an asset to every `GaussianSplatNode3D` child, or remove the empty node |
 | `Unsupported input format: ...` | An `--inputs` entry is not `.ply`, `.spz`, `.tres`, or `.res` | Convert the input or import it first |
 | Misaligned runtime world | The baked world is applied to a transformed runtime node | Reset `GaussianSplatWorld3D` to identity before applying the world data |
-| Streaming route policy still reports resident-only payload | The world file is compressed or was loaded resident explicitly | Re-export the world as uncompressed and load normally for out-of-core source streaming |
+| The renderer still reports a resident-only payload | The world file is compressed or was loaded resident explicitly | Re-export the world as uncompressed and load normally for out-of-core source streaming |
 
 ## Related Pages
 

@@ -105,26 +105,7 @@
       "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     }
   ],
-  "hlod_cut_opt_out_writes": [
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_present_target_gpu.cpp",
-      "statement": "ProjectSettings::get_singleton()->set_setting(CUT_KEY, false);",
-      "count": 1,
-      "reason": "GS-COMBINED-1 variant A on PR-11a-3b-1: objects next to a world without an HLOD snapshot; the opt-out is the forcing premise of a snapshot-less world (restored by DefaultRouteSettings)."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_scene_director_submission_scaffolding.h",
-      "statement": "project_settings->set_setting(\"rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled\", false);",
-      "count": 2,
-      "reason": "Pins of the opt-out route (audit A4-2: the opt-out is still live in production at hlod_auto_route.h:76, world_3d.cpp, renderer.cpp); removed with the opt-out."
-    },
-    {
-      "path": "tests/runtime/hlod_s1b_quality/s1b_render_arm.gd",
-      "statement": "ProjectSettings.set_setting(SETTINGS_PREFIX + \"lod/hlod_runtime_cut_enabled\", false)",
-      "count": 1,
-      "reason": "S1b quality arms are materialized cuts drawn on the resident route; the runtime cut is off for every arm (audit A4-2 pin)."
-    }
-  ],
+  "hlod_cut_opt_out_writes": [],
   "settings_activation_allowlist": [
     {
       "path": "tests/runtime/hlod_s1b_quality/s1b_render_arm.gd",

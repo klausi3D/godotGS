@@ -11,20 +11,13 @@
 // project setting changed. Pure, so the routing matrix is a CPU doctest; GaussianSplatWorld3D::_register_shared_renderer()
 // reads the inputs and applies the plan.
 //
-// - rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled (default true) is the explicit opt-out. false restores
-//   the routing of a WORLD from before the automatic route: no snapshot is captured, route_policy decides the backend and
-//   a V4 paged world loads its payload into memory and takes the resident route (hlod_paged_requires_runtime_cut).
-//   Since PR-1 of ADR one-route section 12.7 (owner decision OD-2) it no longer keeps node instances without a world cut
-//   off the HLOD route: they take it as an objects-only bundle (renderer/hlod_objects_only.h).
-// - rendering/gaussian_splatting/streaming/route_policy is not an opt-out. Its default is streaming, and a value set
-//   equal to a default is indistinguishable from an unset one (docs/architecture/gaussian-project-settings-contract.md),
-//   so "streaming" cannot mean "no HLOD". It keeps deciding the backend of every world that does not take the HLOD route.
+// There is no opt-out (one-route PR-13, C1c). A world that does not take the route is in memory without a tree, and drawn from
+// there while no node instance is visible, or it is refused by name below.
 // - Node instances do not change the decision: since PR1b they are rows of the world's HLOD bundle.
 namespace gs_hlod_auto_route {
 
 struct WorldInputs {
 	bool import_failed = false; // The world is empty because its import failed.
-	bool cut_enabled = true; // lod/hlod_runtime_cut_enabled
 	bool has_hlod_tree = false; // GaussianSplatWorld::has_hlod_tree()
 	// GaussianSplatWorld::has_resident_gaussian_data(). A tree over a file-backed (streamable) payload - what a generic
 	// ResourceSaver::save() and the world importer write for a streamable source - cannot be snapshotted (the runtime
@@ -42,11 +35,6 @@ struct WorldInputs {
 	// Non-uniform scale, shear and reflections are refused with hlod_world_transform_unsupported; the node names the remedy
 	// (GaussianSplatWorld3D.bake_transform(), core/gs_world_transform_bake.h).
 	bool rigid_transform = true;
-	bool route_policy_streaming = true; // route_policy == streaming (the project default)
-	// A setup of this world that the HLOD route never serves, known at submission (nullptr, or one of the keys of
-	// GaussianSplatWorld3D::_hlod_auto_route_refusal(); owners in docs/reference/hlod_refusal_owners.json). None today:
-	// painterly was the last one and is refused renderer-wide since PR-11b (OD-4a), never by the route.
-	const char *domain_refusal = nullptr;
 	// The node was demoted (see "Sticky demotion" below): it keeps the route it had without the automatic route until
 	// it is applied again. The cause is the caller's; the plan only needs to know.
 	bool demoted = false;
@@ -54,13 +42,11 @@ struct WorldInputs {
 
 struct WorldPlan {
 	bool capture_snapshot = false;
-	// The submission's hlod_reason when no snapshot is captured. Empty for a world the HLOD route does not concern (the opt-out
-	// set, or a payload in memory without a tree): such a world reports exactly what it reported before the automatic route.
+	// The submission's hlod_reason when no snapshot is captured. Empty for a world the HLOD route does not concern (a payload
+	// in memory without a tree): such a world reports exactly what it reported before the automatic route.
 	String reason;
 };
 
-// Prefix of the reason a world with an HLOD tree reports when the automatic route does not take its setup.
-static constexpr const char *AUTO_ROUTE_UNAVAILABLE_PREFIX = "hlod_auto_route_unavailable:";
 // Prefix of the reason of a demoted world (the cause follows).
 static constexpr const char *AUTO_ROUTE_DEMOTED_PREFIX = "hlod_auto_route_demoted:";
 // The reason of a world whose HLOD tree is over a file-backed payload (see WorldInputs::resident_payload). The world is
@@ -109,9 +95,6 @@ inline WorldPlan plan_world(const WorldInputs &p_in) {
 		plan.reason = "hlod_file_backed_tree_needs_paged_bake";
 		return plan;
 	}
-	if (!p_in.cut_enabled) {
-		return plan;
-	}
 	if (!(p_in.has_hlod_tree && p_in.resident_payload) && !p_in.paged) {
 		return plan;
 	}
@@ -120,12 +103,6 @@ inline WorldPlan plan_world(const WorldInputs &p_in) {
 	}
 	if (!p_in.rigid_transform) {
 		plan.reason = "hlod_world_transform_unsupported";
-		return plan;
-	}
-	// No setup is refused here today (domain_refusal). The branch and its route_policy input go with that setting.
-	// A paged world here could not load its payload (its own reason is already set); it has no other route.
-	if (p_in.route_policy_streaming && p_in.domain_refusal != nullptr && !p_in.paged) {
-		plan.reason = String(AUTO_ROUTE_UNAVAILABLE_PREFIX) + p_in.domain_refusal;
 		return plan;
 	}
 	plan.capture_snapshot = true;

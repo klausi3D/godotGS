@@ -3,6 +3,7 @@
 #include "test_macros.h"
 #include "gs_test_route_render.h"
 #include "gs_test_setting_guard.h"
+#include "../lod/hlod_resident_auto_tree.h"
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_scene_director.h"
@@ -771,6 +772,16 @@ TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][Requir
 	}
 }
 
+// A world in memory without a tree takes the HLOD route with an automatic one. Without it the world stays off the route.
+struct Stage1aNoAutoTree {
+	Stage1aNoAutoTree() {
+		static gs_hlod_resident_auto_tree::Budget none;
+		none.max_splats = 0;
+		gs_hlod_resident_auto_tree::set_budget_override_for_test(&none);
+	}
+	~Stage1aNoAutoTree() { gs_hlod_resident_auto_tree::set_budget_override_for_test(nullptr); }
+};
+
 // #980 -- a runtime sorting-config reload (or any other sorter rebuild) must keep the resident
 // instance route rendering, and the published instance contract must be told about it.
 //
@@ -835,18 +846,14 @@ TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Runtime sorting-co
 		FAIL("ProjectSettings unavailable - the engine bootstrap always provides one");
 		return;
 	}
-	ProjectSettingGuard route_guard(project_settings, "rendering/gaussian_splatting/streaming/route_policy");
 	ProjectSettingGuard instance_guard(project_settings, "rendering/gaussian_splatting/instance_pipeline/enabled");
-	project_settings->set_setting("rendering/gaussian_splatting/streaming/route_policy",
-			int64_t(gs::settings::GS_ROUTE_RESIDENT));
 	project_settings->set_setting("rendering/gaussian_splatting/instance_pipeline/enabled", true);
 	// PR-11a-3b-2 (owner decision 9): this case pins the resident direct publisher (path (b)): its sort-buffer contract,
 	// republished by the sorter reload, with no render target. A frame the HLOD route owns is refused without a render target
-	// now (hlod_view_no_render_target) and never enters path (b), so the world opts out of the runtime cut: a world without
-	// the cut and without node instances is not route-owned and still takes path (b) until PR-11a-3d/e deletes it (and this
+	// now (hlod_view_no_render_target) and never enters path (b), so the world gets no automatic tree: a world without
+	// a tree and without node instances is not route-owned and still takes path (b) until PR-11a-3d/e deletes it (and this
 	// case with it). The route's own sort buffers are pinned on a present target (test_hlod_present_target_gpu.cpp).
-	ProjectSettingGuard cut_guard(project_settings, "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled");
-	project_settings->set_setting("rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", false);
+	const Stage1aNoAutoTree no_auto_tree;
 	project_settings->emit_signal("settings_changed");
 
 	// Same fixture as the quantization case above: it is the resident configuration proven to
@@ -1143,18 +1150,14 @@ TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Local-device insta
 		return;
 	}
 
-	ProjectSettingGuard route_guard(project_settings, "rendering/gaussian_splatting/streaming/route_policy");
 	ProjectSettingGuard instance_guard(project_settings, "rendering/gaussian_splatting/instance_pipeline/enabled");
-	project_settings->set_setting("rendering/gaussian_splatting/streaming/route_policy",
-			int64_t(gs::settings::GS_ROUTE_RESIDENT));
 	project_settings->set_setting("rendering/gaussian_splatting/instance_pipeline/enabled", true);
 	// PR-11a-3b-2 (owner decision 9): this case pins the GPU instance cull (INSTANCE.CULL.GPU), which only the resident
 	// direct publisher (path (b)) runs, with no render target. A frame the HLOD route owns is refused without a render target
-	// now (hlod_view_no_render_target) and never enters path (b), so the world opts out of the runtime cut: a world without
-	// the cut and without node instances is not route-owned and still takes path (b) until PR-11a-3d/e deletes it (and this
+	// now (hlod_view_no_render_target) and never enters path (b), so the world gets no automatic tree: a world without
+	// a tree and without node instances is not route-owned and still takes path (b) until PR-11a-3d/e deletes it (and this
 	// case with it). The route culls on the CPU (INSTANCE.CULL.HLOD_CPU, runtime scenario Resident HLOD Main View).
-	ProjectSettingGuard cut_guard(project_settings, "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled");
-	project_settings->set_setting("rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", false);
+	const Stage1aNoAutoTree no_auto_tree;
 	project_settings->emit_signal("settings_changed");
 
 	Ref<GaussianSplatWorld> world_resource;

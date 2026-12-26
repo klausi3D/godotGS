@@ -4,7 +4,6 @@
 
 [node name="deck_static_baseline" type="Node3D"]
 script = ExtResource("script")
-route_policy_override = 0
 duration = 15.0
 camera_mode = "orbit"
 orbit_radius = 10.0

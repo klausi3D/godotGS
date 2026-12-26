@@ -77,9 +77,8 @@ class GaussianSplatDebugHUD;
  *       GaussianSplatWorld3D are the two canonical public scene surfaces for
  *       Gaussian splatting content.
  * @note This node participates in the shared scene renderer registry and does not
- *       own a dedicated GaussianSplatRenderer instance. It always registers as
- *       a resident instance submission; the project-wide streaming/route_policy
- *       applies to GaussianSplatWorld3D only.
+ *       own a dedicated GaussianSplatRenderer instance. Its splats are
+ *       always in memory.
  */
 class GaussianSplatNode3D : public Node3D {
     GDCLASS(GaussianSplatNode3D, Node3D);

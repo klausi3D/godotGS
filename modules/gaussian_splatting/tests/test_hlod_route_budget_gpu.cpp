@@ -48,8 +48,6 @@
 
 namespace TestHlodRouteBudget {
 
-static const char *CUT_KEY = LOD_CONFIG_HLOD_RUNTIME_ENABLED_PATH;
-static const char *ROUTE_KEY = "rendering/gaussian_splatting/streaming/route_policy";
 static const char *BUDGET_KEY = gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING;
 static const Size2i VIEW_SIZE(64, 64);
 // The target's rows run bottom-up; the wall at y = 0.125 lights rows 28..37, an object at y = -1.5 rows 12..17
@@ -95,11 +93,9 @@ struct ScopedSetting {
 	}
 };
 
-// The route a project gets (the cut and route settings at their defaults), G at its default (0 = L), per-chunk quantization off.
+// The route a project gets: G at its default (0 = L), per-chunk quantization off.
 struct DefaultRouteSettings {
 	ProjectSettings *ps = ProjectSettings::get_singleton();
-	ScopedSetting cut{ CUT_KEY, ps->property_get_revert(CUT_KEY) };
-	ScopedSetting route{ ROUTE_KEY, ps->property_get_revert(ROUTE_KEY) };
 	ScopedSetting budget{ BUDGET_KEY, 0 };
 	bool quantized_before = g_quantization_config.per_chunk_quantization;
 	DefaultRouteSettings() { g_quantization_config.per_chunk_quantization = false; }

@@ -111,7 +111,10 @@ func _cleanup() -> void:
 # Copies of the fixture at the given places, merged by a container and exported as a world, as a user does it.
 func _export_world(places: Array[Vector3], chunk_size := 0.0) -> GaussianSplatWorld:
 	var asset := GaussianSplatAsset.new()
-	if not _check(asset.load_from_file(ASSET_PATH) == OK, "the fixture %s could not be loaded" % ASSET_PATH):
+	# The runner starts this script in a small project of its own, so the fixture is found beside the script, not under res://.
+	var tests_dir: String = get_script().resource_path.get_base_dir().get_base_dir()
+	var fixture := tests_dir.path_join(ASSET_PATH.trim_prefix("res://tests/"))
+	if not _check(asset.load_from_file(fixture) == OK, "the fixture %s could not be loaded" % fixture):
 		return null
 	var container := GaussianSplatContainer.new()
 	container.set_merge_on_ready(false)
@@ -242,6 +245,9 @@ func _new_scene() -> void:
 
 
 func _run_gate() -> void:
+	# Without a project an editor binary opens the project manager, and its window covers the picture this gate reads.
+	if not _check(FileAccess.file_exists("res://project.godot"), "no project: the project manager is on the screen"):
+		return
 	_new_scene()
 	_look_from(WALK_FROM)
 	var world := _build_world()

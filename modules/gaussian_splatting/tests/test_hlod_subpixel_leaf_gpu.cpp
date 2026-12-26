@@ -200,8 +200,6 @@ static void subpixel_leaf_case(bool p_antialiased) {
 	SceneTree *tree = SceneTree::get_singleton();
 	TestGaussianSplatting::GsTestPresentTarget target{ VIEW };
 	if (!tree || !tree->get_root() || !target.is_valid()) { FAIL("WorldSceneTree GPU harness required: ", target.get_failure()); return; }
-	ScopedDefault cut(LOD_CONFIG_HLOD_RUNTIME_ENABLED_PATH);
-	ScopedDefault route("rendering/gaussian_splatting/streaming/route_policy");
 	const bool quantized_before = g_quantization_config.per_chunk_quantization;
 	g_quantization_config.per_chunk_quantization = false;
 	GaussianSplatManager *manager = GaussianSplatManager::get_singleton();

@@ -6,15 +6,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        One task → one branch → one worktree. See `docs/governance/agentic-engineering.md`.
-        The Agentic PR Gate re-derives the risk class from the diff and reports it;
-        reviewers/CODEOWNERS use that to catch under-declaration (and `check_pr_contract`
-        takes the higher of declared vs computed when a task contract is checked).
-  - type: input
-    id: task_id
+        One task, one branch, one worktree. See `docs/governance/agentic-engineering.md`.
+        The task ID is GS- and the number of this issue.
+  - type: textarea
+    id: player_effect
     attributes:
-      label: Task ID
-      description: Stable identifier, e.g. GS-298.
+      label: What a player or game developer will notice
+      description: In plain words. If nobody will notice anything, say why the task is needed.
     validations:
       required: true
   - type: input
@@ -84,7 +82,7 @@ body:
     id: evidence_requirements
     attributes:
       label: Evidence requirements
-      description: For R2+, the runtime/GPU/benchmark evidence required.
+      description: For R2+, the pictures of the room and the runtime, GPU or benchmark evidence required.
   - type: input
     id: dependencies
     attributes:

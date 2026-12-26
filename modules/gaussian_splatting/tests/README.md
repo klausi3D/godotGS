@@ -113,7 +113,7 @@ The Python supervisor drives `--gs-gpu-test` in **per-batch subprocesses** so a 
 | `CompositorHazard` | `*HazardRepro*` | Active, **required** (canonical regression) |
 | `OutputCompositor` | `*OutputCompositor*][RequiresGPU]*` | Active, **required** (promoted #724) |
 | `TileRenderer` | `*TileRenderer*][RequiresGPU]*` | Active (3 cases, #641) |
-| `GpuSorting` | `*Sort*][RequiresGPU]*` | Active, **required** (promoted #744) — gates the #508 `[GPUSortPipeline]` overflow-sticky case AND the three `[GpuSort]` sort-order oracles retagged in #622 (Bitonic + 32-bit/8-bit Radix); `check_gpu_sorting_order_coverage.py` pins that coverage. The `.cpp` order tests remain linker-dropped (#622/#631); the former `GPU Sorting Performance` timing benchmark is deleted (PR-Q5, #906) |
+| `GpuSorting` | `*Sort*][RequiresGPU]*` | Active, **required** (promoted #744) — gates the #508 `[GPUSortPipeline]` overflow-sticky case AND the three `[GpuSort]` sort-order oracles retagged in #622 (Bitonic + 32-bit/8-bit Radix); `check_gpu_harness_proofs.py` pins that coverage. The `.cpp` order tests remain linker-dropped (#622/#631); the former `GPU Sorting Performance` timing benchmark is deleted (PR-Q5, #906) |
 | `Streaming` | `*[Streaming][RequiresGPU]*` | Active, advisory — selects `Stage-B instance depth culling toggles`, the one case left of the three retagged `[Streaming]` in #908; the other two, the `MemoryStream` batch and the #917 waiver went with `GaussianMemoryStream` (#1763) |
 | `Integration` | `*Integration*][RequiresGPU]*` | Active (1 of 2 cases, #641) |
 | `RendererPipeline` | *(named cases)* | Active, **required** |

@@ -38,6 +38,8 @@ Module-only targets are in `modules/gaussian_splatting/docs/BUILD_AND_TEST.md`.
   batch with `python tests/ci/run_gpu_harness.py --batch <Batch> --godot <bin>`
 - Single Python test module:
   `python -m unittest tests.ci.test_<name>`
+- The room GS-ROOM-1: `python tests/runtime/gs_room_1.py play --binary <bin>` to look at it,
+  `check` for its checks, `capture` and `compare` for before and after pictures.
 - Runtime validation: always pass `--profile`. Without it, the runner falls back to the
   GPU-and-display `release-ci` profile.
 
@@ -50,20 +52,18 @@ Module-only targets are in `modules/gaussian_splatting/docs/BUILD_AND_TEST.md`.
   - Claude Code: `.claude/settings.json`. Codex: `.codex/hooks.json` (trust it once
     via `/hooks`).
   - For raw output in Claude Code, prefix the command with `GS_RAW_OUTPUT=1`. In
-    Codex, set `GS_RAW_OUTPUT=1` in the environment Codex starts in.
+    Codex, set it in the environment Codex starts in.
   - Commands that already pipe, redirect or chain are not rewritten.
 - Without the hook, call the condenser directly. Any shell:
   `python scripts/agentic/condense_output.py run --kind runner --hex <hex of the command>`.
   Bash:
   `( set -o pipefail; <cmd> 2>&1 | python scripts/agentic/condense_output.py filter --kind runner )`.
   Use `--kind scons` for builds.
-- To dig into a full log, search it for the failing case name. Do not read it whole.
 - For long multi-lane runs, delegate to the verifier subagent (`gs-verifier` in
   Claude Code, `gs_verifier` in Codex). It returns a short verdict with evidence.
 
 ## Report honestly
 
-- Report the exact commands and their exit codes.
+- Report the exact commands and their exit codes. Only the exit status is the verdict; a
+  condensed view with no matched lines is not success.
 - If a lane could not run (no GPU, no binary), write "not run", never "passed".
-- A condensed view with no matched lines is not success. Only the exit status is the
-  verdict.

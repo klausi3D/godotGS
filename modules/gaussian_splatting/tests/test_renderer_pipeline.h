@@ -4815,40 +4815,6 @@ TEST_CASE("[GaussianSplatting][RenderThread] Render-thread dispatch teardown rem
     CHECK(elapsed_usec < 5000000);
 }
 
-TEST_CASE("[GaussianSplatting] get_streaming_route_policy returns RESIDENT when route_policy=0") {
-	ProjectSettings *project_settings = ProjectSettings::get_singleton();
-	if (project_settings == nullptr) {
-		MESSAGE("Skipping test - ProjectSettings unavailable");
-		return;
-	}
-
-	const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-	ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-
-	project_settings->set_setting(route_policy_setting, 0);
-	CHECK(gs::settings::get_streaming_route_policy(project_settings) == gs::settings::GS_ROUTE_RESIDENT);
-
-	project_settings->set_setting(route_policy_setting, 1);
-	CHECK(gs::settings::get_streaming_route_policy(project_settings) == gs::settings::GS_ROUTE_STREAMING);
-}
-
-TEST_CASE("[GaussianSplatting] route policy source reports explicit route policy when authored") {
-	ProjectSettings *project_settings = ProjectSettings::get_singleton();
-	if (project_settings == nullptr) {
-		MESSAGE("Skipping test - ProjectSettings unavailable");
-		return;
-	}
-
-	const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-	ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-
-	project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_RESIDENT));
-	const int explicit_resident_policy = gs::settings::get_streaming_route_policy(project_settings);
-	CHECK(explicit_resident_policy == gs::settings::GS_ROUTE_RESIDENT);
-	CHECK(String(gs::settings::get_streaming_route_policy_token(explicit_resident_policy)) == String("resident"));
-	CHECK(String(gs::settings::get_streaming_route_policy_source(project_settings)) == String("route_policy"));
-}
-
 TEST_CASE("[GaussianSplatting] runtime fidelity policy preserves source budget for full-fidelity asset metadata") {
 	ScopedGaussianManagerPipeline manager_guard;
 
@@ -4920,22 +4886,6 @@ TEST_CASE("[GaussianSplatting] a file-backed payload is accepted and described, 
 	CHECK(bool(stats.get(StringName("payload_source_active"), false)));
 	CHECK_FALSE(bool(stats.get(StringName("resident_payload_active"), true)));
 	CHECK(int64_t(stats.get(StringName("chunk_route_entries"), int64_t(-1))) == 0);
-}
-
-TEST_CASE("[GaussianSplatting] get_streaming_route_policy defaults to STREAMING when unset") {
-	ProjectSettings *project_settings = ProjectSettings::get_singleton();
-	if (project_settings == nullptr) {
-		MESSAGE("Skipping test - ProjectSettings unavailable");
-		return;
-	}
-
-	const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-	ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-
-	// Clear route_policy so it falls through to default.
-	project_settings->clear(route_policy_setting);
-	CHECK(gs::settings::get_streaming_route_policy(project_settings) == gs::settings::GS_ROUTE_STREAMING);
-	CHECK(String(gs::settings::get_streaming_route_policy_source(project_settings)) == String("default_fallback"));
 }
 
 TEST_CASE("[GaussianSplatting][Pipeline] InstancePipelineBuffers propagates world_submission_active flag") {

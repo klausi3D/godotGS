@@ -6,8 +6,7 @@ extends "res://scripts/qa_test_base.gd"
 ## qa_visual_diff.tscn and qa_sh_rotation.tscn used to put a GaussianSplatWorld3D
 ## and a GaussianSplatNode3D in ONE scene and toggle `visible` between captures.
 ## That can never work: GaussianSplatNode3D always publishes
-## SUBMISSION_RESIDENCY_HINT_RESIDENT (core/gs_project_settings.h, the doc block
-## on get_streaming_route_policy()), a world submission contributes zero resident
+## SUBMISSION_RESIDENCY_HINT_RESIDENT, a world submission contributes zero resident
 ## instances, so resident_instance_contract_publisher.cpp:400 returns
 ## `resident_no_instances` and gaussian_splat_renderer.cpp skips the frame to
 ## preserve the single-route-per-frame contract. The world capture was therefore

@@ -1,37 +1,35 @@
 #!/usr/bin/env python3
-"""Guard (#54): the overlap-record drop proof cannot vanish from the GPU harness.
+"""Guard: two proofs cannot drop out of the GPU harness unnoticed (#622, #54).
 
-## The defect this guards against
+A `[RequiresGPU]` case only runs when a batch in `tests/ci/run_gpu_harness.py` selects it by
+name. A retag, a narrower filter or a new exclude takes it out without anything going red, and
+a case that lost its discriminating assertion stays green. This guard pins both, for the sort
+ORDER oracles and for the overlap-record DROP proof. It reads source only: no GPU, no binary.
 
-`test_overflow_drop_telemetry`
-(`modules/gaussian_splatting/tests/tile_renderer_regression_test.cpp`) is the module's ONLY
-on-GPU proof that a real binning overlap-record drop raises the always-on C4b drop telemetry
--- and that it does NOT fire without a drop. It reaches the harness through exactly one path:
-the case name
+## 1. Sort order (#622)
 
-    [GaussianSplatting][TileRenderer][RequiresGPU] Overflow-record drop raises the C4b
-    telemetry counter
+The batch `GpuSorting` was REQUIRED, but its filter `*Sort*][RequiresGPU]*` matched no case that
+checks the order of a GPU sort: those cases said "sort" only after `][RequiresGPU]`. Checked:
 
-is matched by the `TileRenderer` batch filter `*TileRenderer*][RequiresGPU]*` in
-`tests/ci/run_gpu_harness.py`.
+  1. `GpuSorting` exists and is in `REQUIRED_BATCHES`, so a failing order oracle reds CI.
+  2. Every oracle in `REQUIRED_ORDER_ORACLES` exists exactly once in `test_gpu_sorting.h`,
+     carries `[RequiresGPU]`, and is SELECTED by that batch.
+  3. Every oracle still contains its order assertion (GPU output against an ascending or a
+     CPU-reference order). Without it a wrong sort would pass (#690/#692 shape).
 
-Nothing pinned that path. `TileRenderer` is an ADVISORY batch (it is not in
-`REQUIRED_BATCHES`; promotion is gated on ADR §5.5 runner evidence), and for advisory batches the
-harness deliberately treats `0 tests matched` as SUCCESS. So a retag of the case, a narrowing
-of the batch filter, a new `excludes` entry, or the batch's removal would leave the gate green
-with the overflow proof silently gone -- the exact "a check invoked by no lane" shape catalogued
-in `docs/governance/evidence-integrity.md`.
+## 2. Overlap-record drop (#54)
 
-## What is pinned
+`test_overflow_drop_telemetry` (`modules/gaussian_splatting/tests/tile_renderer_regression_test.cpp`)
+is the module's ONLY on-GPU proof that a real binning overlap-record drop raises the always-on
+C4b drop telemetry, and that it does NOT fire without a drop. Its batch `TileRenderer` is
+ADVISORY, and there `0 tests matched` counts as success. Checked:
 
   1. The batch that is this case's home EXISTS in `run_gpu_harness.py`.
   2. The case exists exactly ONCE, found by its human-readable name suffix (so the guard
      survives a tag change it is meant to catch, rather than failing to find the case at all).
   3. The case still carries `[RequiresGPU]`, without which the harness never runs it.
   4. The case is SELECTED by that batch: matched by one of its filters AND not subtracted by
-     any of its `excludes`. Selection is evaluated with doctest's own `wildcmp` semantics
-     (case-insensitive, `[`/`]` literal), not `fnmatch`, which would read `[...]` as a
-     character class.
+     any of its `excludes`.
   5. The case's body actually CALLS the drop-telemetry method -- a case that kept the name but
      stopped invoking the real test would be hollow. The call's return is bound to `result`,
      followed by a bare `CHECK(result.passed);` (or REQUIRE), and the case never writes
@@ -50,22 +48,21 @@ in `docs/governance/evidence-integrity.md`.
      both frame counts are literals >= 1. Readback latency (how many frames are ENOUGH) is not
      modelled -- that limit is declared, not closed.
 
-## Residual this guard does NOT close
-
 `TileRenderer` is advisory. This guard makes the proof impossible to lose SILENTLY -- a
 de-selected or hollowed case now reds the guard lane, which is required. It does not make a
 FAILING case red the GPU gate; that needs the batch promoted to `REQUIRED_BATCHES`, which ADR
-`docs/architecture/adr-phase1-guard-hardening.md` §5.5 gates on promotion evidence recorded on
+`docs/architecture/adr-phase1-guard-hardening.md` section 5.5 gates on promotion evidence recorded on
 the runner (the #643 exclusion that also blocked it was retired by #1165). Stated
 here rather than left implicit.
 
-## Fail-closed posture
+## Selection and failure
 
-A missing source file, a suffix matching zero or more than one case, a missing `[RequiresGPU]`
-tag, a case selected by no batch filter, a case swallowed by an exclude, a case that does not
-call the method, a missing method, or any missing discriminating assertion all FAIL. The guard
-also runs its own `--self-test` discrimination cases, so a parser regression that made it
-vacuous is caught even when the real tree is clean.
+Selection uses the port of doctest's own `wildcmp` from check_test_lane_coverage.py
+(case-insensitive, `[`/`]` literal), not `fnmatch`, which would read `[...]` as a character
+class. Comments are blanked first, so a commented-out call or assertion is not live code.
+Anything missing, renamed or found twice FAILS; it is never skipped. `--self-test` runs the
+guard's own discrimination cases, so a parser regression that made it vacuous is caught even
+when the tree is clean.
 """
 
 from __future__ import annotations
@@ -76,15 +73,49 @@ import re
 import sys
 from pathlib import Path
 
+from check_test_lane_coverage import _doctest_wildcmp as doctest_wildcmp
+
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS_PATH = ROOT / "tests" / "ci" / "run_gpu_harness.py"
 PROOF_SOURCE = (
     ROOT / "modules" / "gaussian_splatting" / "tests" / "tile_renderer_regression_test.cpp"
 )
+ORACLE_SOURCE = ROOT / "modules" / "gaussian_splatting" / "tests" / "test_gpu_sorting.h"
 
-# The batch that is this case's home. Pinned by name: if the case migrates to another batch
-# that is a deliberate decision to record here, not a drift to tolerate silently.
-BATCH_NAME = "TileRenderer"
+# The batch that must gate sort-order correctness. It must exist AND be required.
+SORT_BATCH_NAME = "GpuSorting"
+
+# The sort-ORDER oracles that must run in the GpuSorting batch, keyed by the
+# case-name SUFFIX (the human phrase after the tag block, unchanged by the
+# [GpuSort] retag). The value is a regex that MUST appear inside that case's
+# body: its discriminating order/reference assertion. If a wrong sort could not
+# fail this assertion, the oracle is not an oracle -- so the guard requires it.
+REQUIRED_ORDER_ORACLES: dict[str, str] = {
+    # #539: real probe/factory/init under reduced device limits, with 64-bit order proof.
+    "Radix device adaptation preserves indirect64 sorting (#539)":
+        r"actual\[\s*i\s*\]\s*==\s*expected\[\s*i\s*\]",
+    # Actual count-X boundary admission plus complete direct/indirect64 output.
+    "Radix capacity respects dispatch X after device adaptation (#539)":
+        r"actual\s*==\s*expected\[\s*i\s*\]",
+    # Ascending order of the sorted depth buffer (BitonicSort).
+    "GPU Bitonic Sorting": r"depth_ptr\[\s*i\s*\]\s*>=\s*depth_ptr\[\s*i\s*-\s*1\s*\]",
+    # Exact key order against a hand-computed reference (32-bit radix).
+    "Radix sort factory honors 32-bit key layout":
+        r"sorted_keys\[\s*i\s*\]\s*==\s*expected_keys\[\s*i\s*\]",
+    # Exact key order against a CPU-sorted reference at every workgroup size (8-bit radix).
+    "Radix sort 8-bit is correct at all workgroup sizes":
+        r"sorted_keys\[\s*i\s*\]\s*==\s*expected_keys\[\s*i\s*\]",
+    # The 64-bit block path (and its serial scatter) bit-identical to the legacy kernels and to a stable CPU order.
+    "Radix block path sorts 64-bit keys bit-identically to the legacy kernels":
+        r"sorted_keys\[\s*i\s*\]\s*!=\s*keys\[\s*order\[\s*i\s*\]\s*\]",
+    # Devices without room for the block path (or with partial scatter subgroups) sort with the legacy kernels.
+    "Radix sort without room for the block path sorts with the legacy kernels":
+        r"sorted_keys\[\s*i\s*\]\s*!=\s*keys\[\s*order\[\s*i\s*\]\s*\]",
+}
+
+# The batch that is the overflow-drop case's home. Pinned by name: if the case migrates to
+# another batch that is a deliberate decision to record here, not a drift to tolerate silently.
+DROP_BATCH_NAME = "TileRenderer"
 
 # The case is located by its human-readable suffix (everything after the tag block), because
 # the TAG is exactly what may drift and what this guard must catch. Keying on the full name
@@ -374,58 +405,13 @@ def _braced_block_after(text: str, index: int) -> str | None:
 
 
 def _load_harness():
-    spec = importlib.util.spec_from_file_location("gs_gpu_harness_overflow_cov", HARNESS_PATH)
+    spec = importlib.util.spec_from_file_location("gs_gpu_harness_proofs", HARNESS_PATH)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"cannot import {HARNESS_PATH}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
-
-def doctest_wildcmp(text: str, pattern: str, case_sensitive: bool = False) -> bool:
-    """Port of doctest's `wildcmp` (thirdparty/doctest/doctest.h).
-
-    Only `*` and `?` are special; `[` and `]` are literal. doctest's `case_sensitive` option
-    defaults to false and run_gpu_harness.py passes `--test-case=` without `--case-sensitive`,
-    so lane matching is case-INSENSITIVE. Kept byte-identical in behaviour to the port in
-    check_gpu_sorting_order_coverage.py rather than using fnmatch, which would read `[...]`
-    as a character class and silently mis-model every tag.
-    """
-    if not case_sensitive:
-        text = text.lower()
-        pattern = pattern.lower()
-
-    n_text, n_pat = len(text), len(pattern)
-    ti = pi = 0
-    star_pat = star_text = 0
-
-    while ti < n_text and (pi >= n_pat or pattern[pi] != "*"):
-        if pi >= n_pat:
-            return False
-        if pattern[pi] != text[ti] and pattern[pi] != "?":
-            return False
-        pi += 1
-        ti += 1
-
-    while ti < n_text:
-        if pi < n_pat and pattern[pi] == "*":
-            pi += 1
-            if pi >= n_pat:
-                return True
-            star_pat = pi
-            star_text = ti + 1
-        elif pi < n_pat and (pattern[pi] == text[ti] or pattern[pi] == "?"):
-            pi += 1
-            ti += 1
-        else:
-            pi = star_pat
-            ti = star_text
-            star_text += 1
-
-    while pi < n_pat and pattern[pi] == "*":
-        pi += 1
-    return pi >= n_pat
 
 
 def _iter_cases(text: str) -> list[tuple[str, str]]:
@@ -468,9 +454,9 @@ def _extract_method_body(text: str, method_name: str) -> str | None:
     return text[open_brace + 1 : i]
 
 
-def _selection(harness, case_name: str) -> tuple[bool, list[str], list[str]]:
-    """Return (batch_exists, matching_filters, swallowing_excludes) for BATCH_NAME."""
-    spec = next((b for b in harness.BATCHES if b.name == BATCH_NAME), None)
+def _selection(harness, batch_name: str, case_name: str) -> tuple[bool, list[str], list[str]]:
+    """Return (batch_exists, matching_filters, swallowing_excludes) for `batch_name`."""
+    spec = next((b for b in harness.BATCHES if b.name == batch_name), None)
     if spec is None:
         return False, [], []
     matched = [f for f in spec.filters if doctest_wildcmp(case_name, f)]
@@ -478,13 +464,63 @@ def _selection(harness, case_name: str) -> tuple[bool, list[str], list[str]]:
     return True, matched, swallowed
 
 
-def analyze() -> list[str]:
+def analyze_sort_order(harness) -> list[str]:
+    """Section 1: the required GpuSorting batch really checks the order of a GPU sort."""
+    if not ORACLE_SOURCE.is_file():
+        return [f"missing sort-order oracle source: {ORACLE_SOURCE.relative_to(ROOT)}"]
+
+    problems: list[str] = []
+    if SORT_BATCH_NAME not in {b.name for b in harness.BATCHES}:
+        return [
+            f"run_gpu_harness.py has no batch named {SORT_BATCH_NAME!r}; the sort-order oracles "
+            "have no required home."
+        ]
+    if SORT_BATCH_NAME not in set(harness.REQUIRED_BATCHES):
+        problems.append(
+            f"batch {SORT_BATCH_NAME!r} is not in REQUIRED_BATCHES. Sort-order oracles that only "
+            "run in an advisory batch cannot fail CI. Keep GpuSorting required."
+        )
+
+    text = _blank_comments(ORACLE_SOURCE.read_text(encoding="utf-8", errors="replace"))
+    cases = _iter_cases(text)
+    for suffix, assertion_re in REQUIRED_ORDER_ORACLES.items():
+        matches = [(name, body) for (name, body) in cases if name.endswith(suffix)]
+        if len(matches) != 1:
+            problems.append(
+                f"sort-order oracle suffix {suffix!r} matched {len(matches)} TEST_CASE(s) in "
+                f"{ORACLE_SOURCE.name} (expected exactly 1). A renamed or duplicated oracle must "
+                "be reconciled, not silently tolerated."
+            )
+            continue
+        name, body = matches[0]
+        if "[RequiresGPU]" not in name:
+            problems.append(
+                f"oracle {name!r} lost its [RequiresGPU] tag; the GPU harness would never run it."
+            )
+        _, matched_filters, swallowing_excludes = _selection(harness, SORT_BATCH_NAME, name)
+        if not matched_filters or swallowing_excludes:
+            problems.append(
+                f"oracle {name!r} is NOT selected by the {SORT_BATCH_NAME} batch (filters matched: "
+                f"{matched_filters}, excludes matched: {swallowing_excludes}), so no required batch "
+                "checks the sort order. Give it a Sort-bearing tag before [RequiresGPU] (e.g. "
+                "[GpuSort]). This is the #622 defect."
+            )
+        if re.search(assertion_re, body) is None:
+            problems.append(
+                f"oracle {name!r} no longer contains its discriminating order assertion "
+                f"(/{assertion_re}/). Without it a wrong sort would not turn the batch RED "
+                "(#690/#692 shape)."
+            )
+    return problems
+
+
+def analyze_overflow_drop(harness) -> list[str]:
+    """Section 2: the overlap-record drop proof still runs and still discriminates."""
     problems: list[str] = []
 
     if not PROOF_SOURCE.is_file():
         return [f"missing overflow-drop proof source: {PROOF_SOURCE.relative_to(ROOT)}"]
 
-    harness = _load_harness()
     # Comments blanked before any parsing: a commented-out call or assertion must not be
     # credited as live code (see _blank_comments).
     text = _blank_comments(PROOF_SOURCE.read_text(encoding="utf-8", errors="replace"))
@@ -504,25 +540,25 @@ def analyze() -> list[str]:
             f"case {case_name!r} lost its [RequiresGPU] tag; the GPU harness would never run it."
         )
 
-    batch_exists, matched_filters, swallowing_excludes = _selection(harness, case_name)
+    batch_exists, matched_filters, swallowing_excludes = _selection(harness, DROP_BATCH_NAME, case_name)
     if not batch_exists:
         problems.append(
-            f"run_gpu_harness.py has no batch named {BATCH_NAME!r}. The overflow-drop proof has "
+            f"run_gpu_harness.py has no batch named {DROP_BATCH_NAME!r}. The overflow-drop proof has "
             "no home batch, and an advisory batch that matches nothing is reported as SUCCESS, "
             "so the proof would be gone with the gate still green."
         )
     else:
         if not matched_filters:
             problems.append(
-                f"case {case_name!r} is NOT selected by any {BATCH_NAME} batch filter. It "
+                f"case {case_name!r} is NOT selected by any {DROP_BATCH_NAME} batch filter. It "
                 "therefore executes in NO harness batch, and because that batch is advisory the "
                 "harness counts `0 tests matched` as success -- the overflow-drop proof would "
                 "vanish with nothing going red. Restore a tag the filter matches, or move the "
-                "case to a batch and update BATCH_NAME here."
+                "case to a batch and update DROP_BATCH_NAME here."
             )
         if swallowing_excludes:
             problems.append(
-                f"case {case_name!r} is subtracted from the {BATCH_NAME} batch by "
+                f"case {case_name!r} is subtracted from the {DROP_BATCH_NAME} batch by "
                 f"exclude(s) {swallowing_excludes}. An exclude may only carve out a case with a "
                 "declared waiver in docs/reference/renderer_release_gate_manifest.json; it must "
                 "not be used to drop the module's only on-GPU overlap-record drop proof."
@@ -618,8 +654,49 @@ def analyze() -> list[str]:
     return problems
 
 
-def _self_test() -> list[str]:
-    """Pin the discrimination the guard depends on, independent of the real tree."""
+def _self_test_sort_order() -> list[str]:
+    """Pin the discrimination section 1 depends on, independent of the real tree."""
+    problems: list[str] = []
+    order_filter = "*Sort*][RequiresGPU]*"
+
+    # (a) A base-style name (no Sort-bearing tag) must NOT be selected -- this is
+    #     exactly the pre-#622 state the guard must fail on.
+    base_name = "[GaussianSplatting][RequiresGPU] GPU Bitonic Sorting"
+    if doctest_wildcmp(base_name, order_filter):
+        problems.append(
+            "self-test: base-tagged oracle unexpectedly matched the GpuSorting filter; "
+            "the guard could not discriminate the #622 defect."
+        )
+
+    # (b) The retagged name MUST be selected.
+    fixed_name = "[GaussianSplatting][GpuSort][RequiresGPU] GPU Bitonic Sorting"
+    if not doctest_wildcmp(fixed_name, order_filter):
+        problems.append(
+            "self-test: [GpuSort]-retagged oracle failed to match the GpuSorting filter; "
+            "the fix would not actually select it."
+        )
+
+    # (c) The pipeline sticky-overflow case must also still match (regression fence).
+    sticky = ("[GaussianSplatting][GPUSortPipeline][RequiresGPU] Instance-count "
+              "overflow_flag is sticky across a skipped async readback (C4b/G4 miss-fix)")
+    if not doctest_wildcmp(sticky, order_filter):
+        problems.append("self-test: the #508 sticky-overflow case no longer matches the filter.")
+
+    # (d) The order-assertion detector must REJECT a body missing the assertion and
+    #     ACCEPT one containing it, or check (4) would be vacuous.
+    have = "for (uint32_t i = 1; i < count; i++) { CHECK(depth_ptr[i] >= depth_ptr[i - 1]); }"
+    missing = "for (uint32_t i = 1; i < count; i++) { CHECK(err == OK); }"
+    rx = REQUIRED_ORDER_ORACLES["GPU Bitonic Sorting"]
+    if re.search(rx, have) is None:
+        problems.append("self-test: order-assertion detector rejected a body that DOES assert order.")
+    if re.search(rx, missing) is not None:
+        problems.append("self-test: order-assertion detector accepted a body with NO order assertion.")
+
+    return problems
+
+
+def _self_test_overflow_drop() -> list[str]:
+    """Pin the discrimination section 2 depends on, independent of the real tree."""
     problems: list[str] = []
     tile_filter = "*TileRenderer*][RequiresGPU]*"
     real_name = (
@@ -679,16 +756,14 @@ def _self_test() -> list[str]:
             problems.append(f"self-test: detector for {label!r} accepted a body that LACKS it.")
 
     # (f) The brace-matched extractors must isolate bodies so one case's or method's content is
-    #     not credited to another.
+    #     not credited to another. The case BEFORE the call is the one that sees a body running on.
     sample = (
-        'TEST_CASE("[X] a") { regression_test->test_overflow_drop_telemetry(rd); }\n'
-        'TEST_CASE("[X] b") { CHECK(true); }\n'
+        'TEST_CASE("[X] before") { CHECK(true); }\n'
+        'TEST_CASE("[X] call") { regression_test->test_overflow_drop_telemetry(rd); }\n'
+        'TEST_CASE("[X] after") { CHECK(true); }\n'
     )
-    extracted = dict(_iter_cases(sample))
-    if (
-        "test_overflow_drop_telemetry" in extracted.get("[X] b", "")
-        or "test_overflow_drop_telemetry" not in extracted.get("[X] a", "")
-    ):
+    holders = [name for name, body in _iter_cases(sample) if "test_overflow_drop_telemetry" in body]
+    if holders != ["[X] call"]:
         problems.append("self-test: case-body extractor leaked content across TEST_CASE boundaries.")
 
     method_sample = (
@@ -954,26 +1029,27 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.self_test:
-        problems = _self_test()
+        problems = _self_test_sort_order() + _self_test_overflow_drop()
         label = "self-test"
     else:
-        problems = analyze()
+        harness = _load_harness()
+        problems = analyze_sort_order(harness) + analyze_overflow_drop(harness)
         label = "guard"
 
     if problems:
-        print(f"[overflow-drop-coverage] FAIL ({label}) {len(problems)} problem(s):")
+        print(f"[gpu-harness-proofs] FAIL ({label}) {len(problems)} problem(s):")
         for problem in problems:
             print(f"  - {problem}")
         return 1
 
     if args.self_test:
-        print("[overflow-drop-coverage] PASSED self-test discrimination cases.")
+        print("[gpu-harness-proofs] PASSED self-test discrimination cases.")
     else:
         print(
-            f"[overflow-drop-coverage] PASSED - the {BATCH_NAME} batch selects the overflow-drop "
-            f"proof ({CASE_SUFFIX!r}), it carries [RequiresGPU], calls {PROOF_METHOD}(), and that "
-            f"method still holds all {len(REQUIRED_METHOD_CONTENT)} discriminating elements "
-            "(forced-low budget, control assertion, overflow assertion)."
+            f"[gpu-harness-proofs] PASSED - the required {SORT_BATCH_NAME} batch selects "
+            f"{len(REQUIRED_ORDER_ORACLES)} sort-order oracle(s) with their order assertions; the "
+            f"{DROP_BATCH_NAME} batch selects the overflow-drop proof, which still calls "
+            f"{PROOF_METHOD}() with all {len(REQUIRED_METHOD_CONTENT)} discriminating elements."
         )
     return 0
 

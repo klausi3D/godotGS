@@ -22,6 +22,9 @@ and is true ONLY when all of these hold:
   route demotions, the route stayed `active`, and the content was drawn (the
   wall for the two world scenes, the object for `no_world`).
 
+The verdict also repeats the `commit` and `godot_version` of the report, null when it has none.
+They do not decide `ready`: the release candidate gate compares them with the candidate (#1863).
+
 Anything missing or malformed is NOT a pass: the verdict is false, and `ran` says
 whether the proof was found at all, so "did not run" and "ran and failed" stay
 distinguishable. There is no default to true.
@@ -51,7 +54,8 @@ def _int(value: Any) -> int | None:
 def evaluate(report_path: Path) -> Dict[str, Any]:
     """Return {"ready": bool, "ran": bool, "reasons": [...]} for the report at report_path."""
     reasons: List[str] = []
-    verdict: Dict[str, Any] = {"ready": False, "ran": False, "report": str(report_path), "reasons": reasons}
+    verdict: Dict[str, Any] = {"ready": False, "ran": False, "report": str(report_path), "reasons": reasons,
+                               "commit": None, "godot_version": None}
     if not report_path.is_file():
         reasons.append(f"not run: runtime report missing ({report_path})")
         return verdict
@@ -60,6 +64,8 @@ def evaluate(report_path: Path) -> Dict[str, Any]:
     except (OSError, ValueError) as exc:
         reasons.append(f"not run: runtime report unreadable ({exc})")
         return verdict
+    if isinstance(report, dict):
+        verdict.update(commit=report.get("commit"), godot_version=report.get("godot_version"))
     tests = report.get("tests") if isinstance(report, dict) else None
     matches = [t for t in tests or [] if isinstance(t, dict) and t.get("name") == SCENARIO]
     if len(matches) != 1:

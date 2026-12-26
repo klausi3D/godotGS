@@ -72,8 +72,7 @@ SHIPPED_PROJECT_SCRIPTS_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_check_shippe
 UNCHECKED_RESIZE_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_unchecked_resize.py"
 TEST_LANE_COVERAGE_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_test_lane_coverage.py"
 TEST_LANE_COVERAGE_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_check_test_lane_coverage.py"
-GPU_SORTING_ORDER_COVERAGE_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_gpu_sorting_order_coverage.py"
-OVERFLOW_DROP_COVERAGE_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_overflow_drop_coverage.py"
+GPU_HARNESS_PROOFS_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_gpu_harness_proofs.py"
 RENDERER_RELEASE_GATE_SCRIPT = ROOT / "tests" / "ci" / "check_renderer_release_gates.py"
 RENDERER_CONTRACT_BOUNDARY_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_renderer_contract_boundary.py"
 DEVICE_SUBMISSION_CONTRACT_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_device_submission_contract.py"
@@ -3053,65 +3052,23 @@ def _run_runtime_validation_contract_guard(
     return True, [f"Runtime validation contract guard passed ({mode})."]
 
 
-def _run_gpu_sorting_order_coverage_guard() -> tuple[bool, list[str]]:
-    """Guard (#622): the required GpuSorting batch actually gates sort-ORDER.
+def _run_gpu_harness_proofs_guard() -> tuple[bool, list[str]]:
+    """Guard (#622, #54): two proofs stay selected by the GPU harness and stay discriminating.
 
-    Static, headless, no GPU: it imports run_gpu_harness.py's BATCHES /
-    REQUIRED_BATCHES and confirms the Bitonic/Radix sort-order oracles in
-    test_gpu_sorting.h are SELECTED by the GpuSorting batch filter and still
-    carry their discriminating order assertion. Runs its own --self-test
-    discrimination cases first (like its sibling guards) so a parser regression
-    that made it vacuous is caught even when the tree is clean.
+    Static, no GPU: the sort-ORDER oracles in the required GpuSorting batch, and the only
+    on-GPU overlap-record drop proof in the advisory TileRenderer batch, where a case that
+    matches nothing counts as success. Runs its own --self-test discrimination cases first.
     """
     for label, args in (
-        ("GPU sorting order-coverage guard self-test", ["--self-test"]),
-        ("GPU sorting order-coverage guard", []),
+        ("GPU harness proofs guard self-test", ["--self-test"]),
+        ("GPU harness proofs guard", []),
     ):
-        if not GPU_SORTING_ORDER_COVERAGE_GUARD_SCRIPT.is_file():
-            return False, [
-                f"Missing {label} script: "
-                f"{GPU_SORTING_ORDER_COVERAGE_GUARD_SCRIPT.relative_to(ROOT)}"
-            ]
-        code, out, err = _run_command(
-            [sys.executable, str(GPU_SORTING_ORDER_COVERAGE_GUARD_SCRIPT), *args]
-        )
+        if not GPU_HARNESS_PROOFS_GUARD_SCRIPT.is_file():
+            return False, [f"Missing {label} script: {GPU_HARNESS_PROOFS_GUARD_SCRIPT.relative_to(ROOT)}"]
+        code, out, err = _run_command([sys.executable, str(GPU_HARNESS_PROOFS_GUARD_SCRIPT), *args])
         output_lines = [line for line in (out + err).splitlines() if line.strip()]
         if code != 0:
-            if not output_lines:
-                output_lines = [f"{label} failed with exit code {code}."]
-            return False, output_lines
-    return True, output_lines
-
-
-def _run_overflow_drop_coverage_guard() -> tuple[bool, list[str]]:
-    """Guard (#54): the module's only on-GPU overlap-record drop proof stays wired.
-
-    Static, headless, no GPU: it imports run_gpu_harness.py's BATCHES and confirms the
-    `Overflow-record drop raises the C4b telemetry counter` case is still SELECTED by the
-    TileRenderer batch (matched by a filter, not subtracted by an exclude), still carries
-    [RequiresGPU], still calls test_overflow_drop_telemetry(), and that the method still holds
-    its forced-low overlap budget plus BOTH the control and overflow assertions. TileRenderer
-    is an advisory batch and the harness counts `0 tests matched` as success there, so without
-    this the proof could be retagged out of existence with the gate still green. Runs its own
-    --self-test discrimination cases first, like its sibling guards.
-    """
-    for label, args in (
-        ("Overflow-drop coverage guard self-test", ["--self-test"]),
-        ("Overflow-drop coverage guard", []),
-    ):
-        if not OVERFLOW_DROP_COVERAGE_GUARD_SCRIPT.is_file():
-            return False, [
-                f"Missing {label} script: "
-                f"{OVERFLOW_DROP_COVERAGE_GUARD_SCRIPT.relative_to(ROOT)}"
-            ]
-        code, out, err = _run_command(
-            [sys.executable, str(OVERFLOW_DROP_COVERAGE_GUARD_SCRIPT), *args]
-        )
-        output_lines = [line for line in (out + err).splitlines() if line.strip()]
-        if code != 0:
-            if not output_lines:
-                output_lines = [f"{label} failed with exit code {code}."]
-            return False, output_lines
+            return False, output_lines or [f"{label} failed with exit code {code}."]
     return True, output_lines
 
 
@@ -4937,15 +4894,9 @@ def _run_optional_message_guards(cli_args: argparse.Namespace) -> int | None:
         ),
         (
             True,
-            _run_gpu_sorting_order_coverage_guard,
-            "GPU sorting order-coverage guard failed.",
-            "GPU sorting order-coverage guard passed.",
-        ),
-        (
-            True,
-            _run_overflow_drop_coverage_guard,
-            "Overflow-drop coverage guard failed.",
-            "Overflow-drop coverage guard passed.",
+            _run_gpu_harness_proofs_guard,
+            "GPU harness proofs guard failed.",
+            "GPU harness proofs guard passed.",
         ),
         (
             True,

@@ -152,9 +152,6 @@ struct ScopedSetting {
 // The cut and route settings at their registered defaults and the renderer's device; restored afterwards.
 struct RouteEnvironment {
 	ProjectSettings *ps = ProjectSettings::get_singleton();
-	ScopedSetting cut{ LOD_CONFIG_HLOD_RUNTIME_ENABLED_PATH, ps->property_get_revert(LOD_CONFIG_HLOD_RUNTIME_ENABLED_PATH) };
-	ScopedSetting route{ "rendering/gaussian_splatting/streaming/route_policy",
-		ps->property_get_revert("rendering/gaussian_splatting/streaming/route_policy") };
 	bool quantized_before = g_quantization_config.per_chunk_quantization;
 	GaussianSplatManager *manager = GaussianSplatManager::get_singleton();
 	GaussianSplatManager *owned_manager = nullptr;

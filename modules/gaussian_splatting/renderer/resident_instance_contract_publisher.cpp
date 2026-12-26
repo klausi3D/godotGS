@@ -506,8 +506,7 @@ bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, St
                 edit_director != nullptr && edit_director->get_instance_count_for_renderer(p_renderer) != 0);
         if (edit_frame != GaussianSplatRenderer::HlodEditFrame::PUBLISH) {
             if (edit_blank_reason.is_empty()) {
-                edit_blank_reason = GaussianSplatRenderer::compose_hlod_edit_blank_reason(p_renderer->get_resource_state().hlod_reason,
-                        gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton()));
+                edit_blank_reason = GaussianSplatRenderer::compose_hlod_edit_blank_reason(p_renderer->get_resource_state().hlod_reason);
             }
             ++p_renderer->get_resource_state().hlod_edit_blank_frames;
             // A blanked frame never reaches the tile stage: it is not active (a stale active flag of the last frame would make
@@ -2301,7 +2300,6 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
         }
     } else if (input.is_null() || input != state.hlod_snapshot || !input->is_current() ||
             input->source_data != get_scene_state().gaussian_data || !rd || !director ||
-            !gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton()) ||
             !director->has_hlod_world_submission(this, state.hlod_owner_key) ||
             state.hlod_prepared_owner_key != state.hlod_owner_key) {
         branch("world_device_or_source");
@@ -3963,7 +3961,7 @@ bool GaussianSplatRenderer::hlod_validate_splat_budget(uint64_t p_splats, bool p
 bool GaussianSplatRenderer::hlod_validate_contract_splat_budget(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats,
         bool p_lod_enabled, String &r_reason) {
     r_reason = String();
-    if (p_snapshot.is_null() || !gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())) { return true; }
+    if (p_snapshot.is_null()) { return true; }
     const auto &state = get_resource_state();
     if (p_snapshot == state.hlod_snapshot && MAX(1, p_max_splats) == get_performance_settings().max_splats && p_lod_enabled == get_lod_enabled()) {
         return true; // The installed pair again (a resubmission): it was validated when it was installed or set.
@@ -5109,7 +5107,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         if (state.hlod_prepared_snapshot.is_valid()) { release_hlod_resources(); }
         rebuild_beside = false; // Released above (it was a prepared world bundle), or there was none to keep.
         // ADR one-route section 12.7 (PR-1): node instances without a world cut take the HLOD route as an objects-only
-        // bundle (P0 absent), whatever the opt-out says (owner decision OD-2). Without node instances nothing changes.
+        // bundle (P0 absent). Without node instances nothing changes.
         HlodObjectsOnlyRequest request;
         request.retry_allowed = p_retry_allowed;
         const int objects_only_result = try_publish_hlod_objects_only_contract(r_reason, request);
@@ -5127,10 +5125,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // Say why the route is not taken (a paged world has no other route; the others keep drawing canonically). Node
         // instances never refuse the route (PR1b): only a missing or foreign world submission does.
         if (input.is_valid()) {
-            const bool paged = input->is_paged();
-            state.hlod_reason = !gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())
-                    ? (paged ? "hlod_paged_requires_runtime_cut" : "hlod_runtime_cut_disabled")
-                    : (paged ? "hlod_paged_world_submission_inactive" : "hlod_world_submission_inactive");
+            state.hlod_reason = input->is_paged() ? "hlod_paged_world_submission_inactive" : "hlod_world_submission_inactive";
         }
         return Outcome::NOT_ROUTE_OWNED;
     }
@@ -6171,7 +6166,7 @@ bool GaussianSplatRenderer::hlod_world_route_available() const {
     // caller): the error state of a first load, loud at load, until the snapshot, G, max_splats or the objects change.
     if (state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED && state.hlod_snapshot.is_valid() &&
             state.hlod_world_admission_refused_snapshot == uint64_t(state.hlod_snapshot->get_instance_id())) { return false; }
-    return state.hlod_snapshot.is_valid() && director && gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton()) &&
+    return state.hlod_snapshot.is_valid() && director &&
             director->has_hlod_world_submission(this, state.hlod_owner_key);
 }
 
@@ -6307,7 +6302,6 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     inputs.world_submission = director->get_world_submission_hlod_reason_for_renderer(this, inputs.submission_reason,
             &inputs.world_renderable);
     inputs.snapshot = state.hlod_snapshot.is_valid();
-    inputs.cut_enabled = gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton());
     const gs_hlod_objects_only::Plan plan = gs_hlod_objects_only::plan(inputs);
     if (!plan.objects_only) {
         if (state.hlod_objects_only) { release_hlod_resources(); }
@@ -8509,15 +8503,11 @@ GaussianSplatRenderer::HlodEditFrame GaussianSplatRenderer::decide_hlod_edit_fra
     return p_has_other_instances ? HlodEditFrame::PUBLISH_WITHOUT_EDITED_WORLD : HlodEditFrame::SKIP_FRAME;
 }
 
-String GaussianSplatRenderer::compose_hlod_edit_blank_reason(const String &p_cause, bool p_cut_enabled) {
+String GaussianSplatRenderer::compose_hlod_edit_blank_reason(const String &p_cause) {
     if (p_cause.begins_with("hlod_edit_")) {
         return p_cause;
     }
-    String cause = p_cause;
-    if (cause.is_empty() || cause == "active") {
-        cause = p_cut_enabled ? String() : String("hlod_runtime_cut_disabled");
-    }
-    return cause.is_empty() ? String("hlod_edit_route_unavailable") : String("hlod_edit_route_unavailable:") + cause;
+    return p_cause.is_empty() || p_cause == "active" ? String("hlod_edit_route_unavailable") : String("hlod_edit_route_unavailable:") + p_cause;
 }
 
 bool GaussianSplatRenderer::hlod_committed_edit_applies_to(const Ref<GaussianSplatHlodRuntimeData> &p_capture) const {
@@ -8710,8 +8700,8 @@ bool GaussianSplatRenderer::hlod_edit_blanks_frame(String &r_reason) const {
     }
     const auto &state = get_resource_state();
     // The cause is the route's own reason; an hlod_edit_* reason (this one, from the last frame) is not a cause, so it is
-    // never wrapped again. A disabled cut has no snapshot and so no reason of its own: name it.
-    r_reason = compose_hlod_edit_blank_reason(state.hlod_reason, gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton()));
+    // never wrapped again.
+    r_reason = compose_hlod_edit_blank_reason(state.hlod_reason);
     return true;
 }
 

@@ -57,19 +57,12 @@ snapshot. No project setting needs to change.
     [Exporting a project](#exporting-a-project-with-a-paged-world)). For a world whose import failed, all three
     name the reason, and node and export report it as an error.
 
-The project setting `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` (on by default)
-is the opt-out.
+There is no setting that turns the route off.
 
-!!! warning "Two cases where a paged world has to fit into memory"
-    A paged world draws on the HLOD route only. Where the route cannot take it, all its splats are loaded into memory, within
-    `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb` (2 GiB, about 1.86 million splats of SH degree 3).
-    A larger world draws nothing; the node says so in the scene tree and in the log. This happens when
-
-    - the node has a non-uniform scale, a shear or a reflection. Bake the transform into the world instead (see
-      [Limits](#limits)), which works at any size;
-    - `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` is off.
-
-    There is no other route for such a large world.
+!!! warning "One case where a world is not drawn"
+    The HLOD route cannot place a world whose node has a non-uniform scale, a shear or a reflection. Such a world draws nothing; the
+    node says so in the scene tree and in the log. Bake the transform into the world instead (see [Limits](#limits)), which works
+    at any size.
 
 ### Import a world
 
@@ -384,8 +377,8 @@ splatted scans would get holes or vanish.
   not a guaranteed large-world capacity. A view the route refuses draws no world splats and
   reports its reason; there is no fallback copy.
 - **Transforms:** a world is placed only by a rigid transform with a positive uniform scale.
-  Non-uniform scale, shear and reflections are refused (`hlod_world_transform_unsupported`), with
-  a warning on the node. Bake such a transform into the world: select the `GaussianSplatWorld3D`,
+  Non-uniform scale, shear and reflections are refused (`hlod_world_transform_unsupported`): the world is
+  not drawn, with an error and a warning on the node. Bake such a transform into the world: select the `GaussianSplatWorld3D`,
   press **Bake Transform Into World...** in the inspector and choose a new `.gsplatworld` file, or
   call `GaussianSplatWorld3D.bake_transform("res://new_file.gsplatworld")`. The original file is
   kept.

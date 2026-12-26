@@ -19,6 +19,7 @@ inline constexpr Entry LIST[] = {
 	{ "compression/max_chunk_size", nullptr },
 	{ "compression/min_chunk_size", nullptr },
 	{ "debug/enable_mainloop_probes", nullptr },
+	{ "lod/hlod_runtime_cut_enabled", nullptr },
 	{ "max_gpu_buffer_count", nullptr },
 	{ "pipeline/enable_two_stage_sort", nullptr },
 	{ "pipeline/sh_amortization_disable_on_visibility_change", nullptr },
@@ -27,6 +28,7 @@ inline constexpr Entry LIST[] = {
 	{ "sorting/hybrid_trigger_elements", nullptr },
 	{ "sorting/onesweep_max_elements", nullptr },
 	{ "streaming/async_io_enabled", nullptr },
+	{ "streaming/route_policy", nullptr },
 	{ "streaming/sh_progressive_load", nullptr },
 };
 
@@ -68,7 +70,6 @@ inline constexpr Entry CHUNK_ROUTE_LIST[] = {
 	{ "streaming/queue_pressure_prefetch_scan_cap", nullptr },
 	{ "streaming/queue_pressure_visible_scan_cap", nullptr },
 	{ "streaming/regulation_step_percent", nullptr },
-	{ "streaming/route_policy", nullptr },
 	{ "streaming/validate_upload_payload_checksums", nullptr },
 	{ "streaming/vram_budget_mb", "hlod/route_vram_budget_mb" },
 	{ "streaming/vram_warning_threshold_percent", nullptr },

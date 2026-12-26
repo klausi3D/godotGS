@@ -19,7 +19,8 @@
     "python tests/ci/run_module_tests.py --guard-only"
   ],
   "evidence_reviewed": [
-    "No GPU evidence was attached to the PR."
+    "No before and after pictures were attached to the PR, so none were looked at.",
+    "No GPU timing evidence was attached to the PR."
   ],
   "blind_spots": [
     "No AMD/Intel GPU evidence was available; cross-vendor behavior unverified."
