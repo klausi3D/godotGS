@@ -354,7 +354,8 @@ func _mesh_in_front() -> void:
 	for view in ["rug", "rug_orthographic"]:
 		if view == "rug_orthographic":
 			_room.camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-			_room.camera.size = 2.5
+			_room.camera.size = 1.8
+			_look(Vector3(0.6, 1.0, 3.2), 0.0, -35.0) # Its lowest rays start behind it, and must not start behind the front wall.
 		_room.world.visible = true
 		_stand_in([[Vector3(0.6, 0.01, 2.0), Vector3(0.9, 0.02, 0.9), Color(0.75, 0.15, 0.5)]])
 		await _save("references", view + "_with_splats")
