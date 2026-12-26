@@ -59,6 +59,7 @@
 #define RB_TEX_GAUSSIAN_DEPTH SNAME("gaussian_depth")
 #define RB_TEX_GAUSSIAN_GATE SNAME("gaussian_gate")
 #define RB_TEX_GAUSSIAN_SCREEN SNAME("gaussian_screen")
+#define RB_TEX_GAUSSIAN_SCENE_DEPTH SNAME("gaussian_scene_depth")
 
 #ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
 #include "modules/gaussian_splatting/renderer/transparent_order_stats.h"

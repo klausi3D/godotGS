@@ -43,6 +43,7 @@ const CENTER := Vector2i(128, 128)
 const ON_GLASS: Array[Vector2i] = [Vector2i(128, 128), Vector2i(104, 104), Vector2i(152, 104), Vector2i(104, 152), Vector2i(152, 152)]
 const SMALL_VIEW := Vector2i(160, 160)
 const BESIDE := 48 # The transparent object beside the splats covers columns left of this one only.
+const RETRY_MSEC := 60_000 # RetryHold::HOLD_MSEC: a view without a texture tries again after this time.
 const PATCH := 4 # Half size in pixels: the average takes the dither of the splat raster out.
 
 var _report := GsRuntimeReport.new(SCENARIO)
@@ -399,7 +400,7 @@ func _fail_texture(texture: int) -> void: # Called by name: a program without te
 
 
 # One texture that cannot be made, in a new view. No picture may show anything but the old order, from the first one on.
-func _run_texture_failure(label: String, texture: int, msaa: Viewport.MSAA, make_extras: Callable, old_extras := []) -> void:
+func _run_texture_failure(label: String, texture: int, msaa: Viewport.MSAA, make_extras: Callable, make_old := Callable(), right := {}) -> void:
 	var sub := SubViewport.new()
 	sub.size = VIEW
 	sub.own_world_3d = true
@@ -409,8 +410,7 @@ func _run_texture_failure(label: String, texture: int, msaa: Viewport.MSAA, make
 	_viewport = sub
 	_build(sub)
 	if await _wait_for_splats(label):
-		# Solid splats hide what is under them, so the splats alone are the old order with glass, too.
-		_show(true, false, old_extras)
+		_show(true, false, make_old.call() if make_old.is_valid() else [])
 		var old_order := await _picture()
 		var tries := int(_order.get("transparent_order_texture_failures_total", -1))
 		var before := _by_reason("texture_not_created")
@@ -430,6 +430,8 @@ func _run_texture_failure(label: String, texture: int, msaa: Viewport.MSAA, make
 		_check(failed == 1, "%s: %d tries to make the texture, not one" % [label, failed])
 		_check(counted >= 12, "%s: the reason was counted %d times in at least 12 pictures" % [label, counted])
 		_forced_fallbacks += counted
+		if not right.is_empty():
+			await _check_new_try(label, old_order, tries + 1, right)
 		# With memory again, a view of another size has the right order.
 		_fail_texture(-1)
 		sub.size = VIEW + Vector2i(32, 32)
@@ -445,21 +447,72 @@ func _run_texture_failure(label: String, texture: int, msaa: Viewport.MSAA, make
 
 func _run_texture_failures() -> void:
 	var glass := func() -> Array: return [_loose(_glass(1.0))]
-	var writes_depth := func() -> Array: return [_glass(1.0, true)]
+	var writes_depth := func() -> Array: return [_loose(_glass(1.0, true))]
 	var reads_screen := func() -> Array: return [_quad(_shader("""
 uniform sampler2D screen : hint_screen_texture, filter_nearest;
 void fragment() { ALBEDO = texture(screen, SCREEN_UV).brg; }"""), Vector3(0, 0, 1), Vector2(1, 1))]
-	# In the order of gs_transparent_order::OrderTexture. Glass that writes depth hides the splats behind it in the old order.
-	await _run_texture_failure("failure_layer", 0, Viewport.MSAA_DISABLED, glass)
-	await _run_texture_failure("failure_splat_depth", 1, Viewport.MSAA_DISABLED, glass)
-	await _run_texture_failure("failure_gate", 2, Viewport.MSAA_DISABLED, glass)
+	# In the old order the splats lie over the glass, and a little of it shines through them: like an opaque pane behind them that
+	# covers the same pixels. Glass that writes depth hides the splats behind it.
+	var under := func() -> Array: return [_opaque_glass(-1.0, 1.5)]
+	# In the order of gs_transparent_order::OrderTexture.
+	await _run_texture_failure("failure_layer", 0, Viewport.MSAA_DISABLED, glass, under)
+	await _run_texture_failure("failure_splat_depth", 1, Viewport.MSAA_DISABLED, glass, under)
+	await _run_texture_failure("failure_gate", 2, Viewport.MSAA_DISABLED, glass, under)
 	await _run_texture_failure("failure_screen", 3, Viewport.MSAA_DISABLED, reads_screen)
-	await _run_texture_failure("failure_depth_copy", 4, Viewport.MSAA_DISABLED, writes_depth, [_opaque_glass(1.0)])
-	await _run_texture_failure("failure_gate_msaa", 2, Viewport.MSAA_4X, glass)
+	var right := {}
+	if await _makes_depth_copy(glass, writes_depth, right):
+		await _run_texture_failure("failure_depth_copy", 4, Viewport.MSAA_DISABLED, writes_depth, func() -> Array: return [_opaque_glass(1.0)], right)
+	await _run_texture_failure("failure_gate_msaa", 2, Viewport.MSAA_4X, glass, under)
 
 
-func _opaque_glass(z: float) -> MeshInstance3D:
-	return _quad(_unshaded(Color(0, 0.5, 0).linear_to_srgb()), Vector3(0, 0, z), Vector2(1, 1))
+# The memory is there again, and the view keeps its size: the old order for the rest of the minute, then the right one, with all
+# textures that a view without a failure has.
+func _check_new_try(label: String, old_order: Image, failures: int, right: Dictionary) -> void:
+	var start := Time.get_ticks_msec() # After the failure: the minute is over at the latest RETRY_MSEC from here.
+	_fail_texture(-1)
+	var before := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)
+	var held := _count_apart(await _picture(), old_order, SAME)
+	_check(held == 0, "%s: %d pixels are not the old order before the minute is over" % [label, held])
+	while Time.get_ticks_msec() < start + RETRY_MSEC + 1000:
+		await GsRuntimeReport.frame_drawn()
+	var again := await _picture()
+	_save(again, label + "_after_a_minute")
+	var bytes := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) - before
+	var apart := _count_apart(again, right["picture"], SAME)
+	_metrics[label + "_after_a_minute"] = {"bytes": bytes, "bytes_without_failure": right["bytes"], "pixels_apart": apart}
+	_check(apart == 0, "%s: after a minute, %d pixels are not as without a failure" % [label, apart])
+	_check(bytes >= right["bytes"], "%s: after a minute, %d bytes of textures, %d without a failure" % [label, bytes, right["bytes"]])
+	_check(int(_order.get("transparent_order_texture_failures_total", -1)) == failures, "%s: the new try failed" % label)
+
+
+# The copy of the depth cannot fail where nobody asks for it: without a failure, glass that writes depth costs one more texture.
+func _makes_depth_copy(glass: Callable, writes_depth: Callable, right: Dictionary) -> bool:
+	var sub := SubViewport.new()
+	sub.size = VIEW
+	sub.own_world_3d = true
+	sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	get_root().add_child(sub)
+	_viewport = sub
+	_build(sub)
+	var more := -1
+	if await _wait_for_splats("failure_depth_copy_premise"):
+		var without := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)
+		_show(true, false, glass.call())
+		await _picture()
+		var before := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)
+		_show(true, false, writes_depth.call())
+		right["picture"] = await _picture()
+		right["bytes"] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) - without
+		more = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) - before
+	_show(false, false, [])
+	sub.queue_free()
+	await process_frame
+	_metrics["failure_depth_copy_premise_bytes"] = more
+	return _check(more >= VIEW.x * VIEW.y * 4, "failure_depth_copy: not checked, no copy of the depth was made: %d bytes" % more)
+
+
+func _opaque_glass(z: float, size := 1.0) -> MeshInstance3D:
+	return _quad(_unshaded(Color(0, 0.5, 0).linear_to_srgb()), Vector3(0, 0, z), Vector2(size, size))
 
 
 # A green object at `z`, behind the splat wall: the picture is the one with an opaque quad there.

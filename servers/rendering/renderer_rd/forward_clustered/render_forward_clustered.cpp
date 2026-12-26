@@ -2082,12 +2082,12 @@ bool RenderForwardClustered::_render_transparents_around_gaussian_splats(RenderD
 	if (reads_color) {
 		screen = create(gs_transparent_order::TEXTURE_SCREEN, RB_TEX_GAUSSIAN_SCREEN, rb->get_base_data_format(), RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT);
 	}
-	if (has_textures && writes_depth && !use_msaa) {
-		if (test_size(gs_transparent_order::TEXTURE_DEPTH_COPY) != Size2i()) { // In a test. The name is taken then, without a texture.
-			rb->create_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_DEPTH, RD::DATA_FORMAT_R32_SFLOAT, RD::TEXTURE_USAGE_SAMPLING_BIT, RD::TEXTURE_SAMPLES_1, test_size(gs_transparent_order::TEXTURE_DEPTH_COPY));
-		}
-		_render_buffers_ensure_depth_texture(p_render_data);
-		has_textures = rb->get_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_DEPTH).is_valid();
+	// The opaque depth, if a transparent object overwrites it. The copy for hint_depth_texture serves if the scene has one. It must
+	// not be made here: if that failed, its name would stay taken, and no material could be drawn any more.
+	RID scene_depth_copy;
+	const bool has_depth_texture = rb->has_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_DEPTH) && rb->get_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_DEPTH).is_valid();
+	if (writes_depth && !use_msaa && !has_depth_texture) {
+		scene_depth_copy = create(gs_transparent_order::TEXTURE_DEPTH_COPY, RB_TEX_GAUSSIAN_SCENE_DEPTH, RD::DATA_FORMAT_R32_SFLOAT, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT);
 	}
 	if (!has_textures) {
 		rb->clear_context(RB_SCOPE_GAUSSIAN_ORDER); // Those that were made do not help, and the memory is short.
@@ -2102,8 +2102,13 @@ bool RenderForwardClustered::_render_transparents_around_gaussian_splats(RenderD
 	if (use_msaa) {
 		resolve_effects->resolve_depth(depth, rb->get_depth_texture(0), rect.size, 1 << int(rb->get_msaa_3d()));
 	} else if (writes_depth) {
-		_render_buffers_copy_depth_texture(p_render_data);
-		p_render_data->gaussian_scene_depth = rb->get_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_DEPTH);
+		if (scene_depth_copy.is_valid()) {
+			copy_effects->copy_to_fb_rect(depth, FramebufferCacheRD::get_singleton()->get_cache(scene_depth_copy), rect);
+		} else {
+			_render_buffers_copy_depth_texture(p_render_data);
+			scene_depth_copy = rb->get_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_DEPTH);
+		}
+		p_render_data->gaussian_scene_depth = scene_depth_copy;
 	}
 	// Materials that read the screen see the opaque scene and the splats, but no transparent object.
 	if (reads_color) {

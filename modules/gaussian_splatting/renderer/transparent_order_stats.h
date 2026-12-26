@@ -46,7 +46,7 @@ enum OrderTexture : int32_t {
 	TEXTURE_SPLAT_DEPTH,
 	TEXTURE_GATE, // The depth buffer for the objects around the splats.
 	TEXTURE_SCREEN, // For materials that read the screen.
-	TEXTURE_DEPTH_COPY, // The opaque depth, if a transparent object writes depth. Godot's own texture for hint_depth_texture.
+	TEXTURE_DEPTH_COPY, // The opaque depth, if a transparent object writes depth and no material reads the depth texture.
 	TEXTURE_COUNT,
 };
 
