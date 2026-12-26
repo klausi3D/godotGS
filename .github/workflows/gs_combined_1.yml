@@ -27,17 +27,17 @@ name: GS-COMBINED-1 Gate
 # Status (2026-11-04): REPORTED, NOT REQUIRED (and path-filtered on pull_request, see `on:`). The gate is red until every assertion is
 # live (picking, splat shadow casters, per-source counters, frame-coherent timing, ...);
 # tests/runtime/gs_combined_1_expectations.json lists each blocked assertion with its
-# issue. Making `gs-combined-1` a required check is the maintainer's decision, once the
-# expectations file blocks nothing (docs/governance/review-policy.md).
+# issue. Making `GS-COMBINED-1` (the job's name, not its id) a required check is the maintainer's decision, once the
+# conditions in docs/governance/github-settings.md are met.
 on:
   # Runner cost (maintainer decision 2026-11-05): on pull_request the gate runs only when
   # a path it exercises changes. The schedule and dispatch stay unfiltered. No push trigger:
   # nothing self-hosted runs on a push to master (CI diet, .github/workflows/AGENTS.md); the
   # nightly schedule covers master.
   # A workflow-level path filter skips the WHOLE workflow -- the hosted status job too --
-  # so a filtered PR gets no `gs-combined-1` status at all. That is acceptable only while
+  # so a filtered PR gets no `GS-COMBINED-1` status at all. That is acceptable only while
   # the check is not required (.github/workflows/AGENTS.md: a required gate must always
-  # report a terminal status). Before `gs-combined-1` is made required, replace this
+  # report a terminal status). Before `GS-COMBINED-1` is made required, replace this
   # filter with in-job change detection: a job that always runs and reports.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
