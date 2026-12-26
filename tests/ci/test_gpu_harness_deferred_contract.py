@@ -1042,6 +1042,130 @@ class GpuHarnessTimeoutReportingTests(unittest.TestCase):
         )
 
 
+class GpuHarnessCrashedBatchTests(unittest.TestCase):
+    """A crash is reported as a crash, with its trace, also when the batch is at its time limit (#1921).
+
+    The Linux crash handler prints one line, then runs addr2line for minutes, then prints the frames. The batch in #1920
+    was ended in between and reported as TIMEOUT. A child process stands in for the engine here, so the pipes, the limit
+    and the extra time are the real ones.
+    """
+
+    CRASH = (
+        "import sys, time\n"
+        "e = sys.stderr\n"
+        "print('x' * 20000 + '\\nlast line before', file=e)\n"
+        "print('handle_crash: Program crashed with signal 11', file=e, flush=True)\n"
+    )
+
+    def _run(self, script: str, limit: int = 1, extra: float = 30):
+        import contextlib
+        import io
+        import types
+
+        harness = _load("gs_harness_crash", HARNESS_PATH)
+        harness.CRASH_TRACE_SECONDS = extra
+        real = harness.subprocess
+
+        def popen(args, **kwargs):
+            return real.Popen([sys.executable, "-c", script], **kwargs)
+
+        harness.subprocess = types.SimpleNamespace(Popen=popen, PIPE=real.PIPE, TimeoutExpired=real.TimeoutExpired)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            result = harness._run_batch(Path("godot"), "SomeBatch", ("*",), (), limit, [])
+        return harness, result, out.getvalue()
+
+    def test_a_crash_at_the_limit_gets_time_for_its_trace(self):
+        script = self.CRASH + (
+            "time.sleep(12)\n"
+            "[print(f'[{i}] frame (file.cpp:{i})', file=e) for i in range(1, 300)]\n"
+            "print('-- END OF C++ BACKTRACE --', file=e, flush=True)\n"
+            "sys.exit(3)\n"
+        )
+        _, result, out = self._run(script, limit=10)  # The child has to reach the crash line within the limit.
+        self.assertEqual((result.status, result.crash_signal, result.timed_out, result.rc), ("CRASH", 11, True, 124))
+        for text in ("last line before", "[1] frame (file.cpp:1)", "[299] frame", "END OF C++ BACKTRACE"):
+            self.assertIn(text, result.crash_trace)
+        self.assertNotIn("[1] frame", result.stderr_tail, "premise: the 4 KiB tail alone loses the first frames")
+        self.assertIn("[1] frame (file.cpp:1)", out)
+        self.assertEqual(result.to_dict()["crash_trace"], result.crash_trace)
+
+    def test_a_handler_that_hangs_is_ended(self):
+        _, result, _ = self._run(self.CRASH + "time.sleep(60)\n", limit=10, extra=1)
+        self.assertEqual((result.status, result.timed_out, result.rc), ("CRASH", True, 124))
+        self.assertLess(result.wall_seconds, 40)
+
+    def test_a_crash_is_red_whatever_the_exit_code_says(self):
+        _, result, _ = self._run(self.CRASH + "print('[doctest] Status: SUCCESS!')\n", limit=30)
+        self.assertEqual((result.status, result.timed_out), ("CRASH", False))
+        self.assertNotEqual(result.rc, 0)
+
+    def test_a_timeout_without_a_crash_stays_a_timeout(self):
+        _, result, _ = self._run("import time\ntime.sleep(60)\n")
+        self.assertEqual((result.status, result.crash_trace, result.crash_signal, result.rc), ("TIMEOUT", "", None, 124))
+        self.assertLess(result.wall_seconds, 25, "no extra time without a crash")
+
+    def test_the_crash_line_counts_only_in_stderr_at_the_start_of_a_line(self):
+        _, result, _ = self._run(
+            "import sys, time\n"
+            "print('handle_crash: Program crashed with signal 11', flush=True)\n"
+            "print('a test says handle_crash: Program crashed with signal 11', file=sys.stderr)\n"
+            "print('Program crashed with signal 11', file=sys.stderr, flush=True)\n"
+            "time.sleep(60)\n",
+            limit=10,
+        )
+        self.assertIn("a test says", result.stderr_tail, "premise: the child got that far")
+        self.assertEqual((result.status, result.crash_trace, result.rc), ("TIMEOUT", "", 124))
+        self.assertLess(result.wall_seconds, 35, "no extra time without a crash")
+
+    def test_the_job_outlasts_a_crash_in_every_batch(self):
+        harness = _load("gs_harness_crash_budget", HARNESS_PATH)
+        workflow = (ROOT / ".github" / "workflows" / "baseline_qa.yml").read_text(encoding="utf-8")
+        job = workflow[workflow.index("\n  gpu-tests:\n") :]
+        minutes = int(re.search(r"^    timeout-minutes: (\d+)$", job, re.MULTILINE).group(1))
+        worst = sum((spec.timeout_seconds or harness.DEFAULT_TIMEOUT_SECONDS) + harness.CRASH_TRACE_SECONDS + 10 for spec in harness.BATCHES)
+        self.assertLessEqual(worst / 60, minutes - 30, "30 minutes are for the build and the other steps")
+
+    def test_the_crash_line_is_found_across_chunks(self):
+        harness = _load("gs_harness_crash_chunks", HARNESS_PATH)
+        data = b"a" * 9000 + b"\nhandle_crash: Program crashed with signal 11\n[1] first\n" + b"b" * (2 * harness.BUFFER_BYTES_MAX)
+        for size in (1, 7, 4096):
+            crash = harness.CrashTrace()
+            for i in range(0, 9200, size):
+                crash.feed(data[i : min(i + size, 9200)])
+            crash.feed(data[9200:])
+            text = crash.finish()
+            self.assertEqual(crash.signal, 11, size)
+            self.assertIn("[1] first", text)
+            self.assertLessEqual(len(text), harness.BUFFER_BYTES_MAX)
+
+    def test_the_run_names_a_crash_not_a_slow_batch(self):
+        import contextlib
+        import io
+        import tempfile
+
+        harness = _load("gs_harness_crash_main", HARNESS_PATH)
+        name = harness.BATCHES[0].name
+
+        def batch(godot, name, filters, excludes, timeout_sec, extra_args):
+            return harness.BatchResult(name=name, filters=filters, excludes=excludes, rc=124, timed_out=True, status="CRASH", crash_trace="x")
+
+        harness._run_batch = batch
+        old_argv, out = sys.argv, io.StringIO()
+        with tempfile.TemporaryDirectory() as td:
+            report_path = Path(td) / "report.json"
+            sys.argv = ["run_gpu_harness.py", "--godot", str(HARNESS_PATH), "--batch", name, "--report", str(report_path)]
+            try:
+                with contextlib.redirect_stdout(out):
+                    rc = harness.main()
+            finally:
+                sys.argv = old_argv
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual((rc, report["timed_out_batches"], report["totals_authoritative"]), (124, [name], False))
+        self.assertIn(f"batch '{name}' CRASHED", out.getvalue())
+        self.assertNotIn("merely slow", out.getvalue())
+
+
 class GpuHarnessZeroAssertionRequiredBatchTests(unittest.TestCase):
     """Guard: a REQUIRED batch that evaluates zero assertions fails the gate (#692).
 
