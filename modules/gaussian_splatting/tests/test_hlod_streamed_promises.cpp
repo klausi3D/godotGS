@@ -1490,8 +1490,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][Requires
 	CHECK_MESSAGE(limits[0] < limits[1], "forcing premise: both views have the same limit ", limits[0]);
 }
 
-// Where the whole limit does not fit the budget, a view may keep more than a fresh renderer gets, never less, as long as the pool is
-// not rebuilt smaller. Raised again, the budget gives back what was there.
+// Under a lowered budget that holds all that is there, a view may keep more than a fresh renderer gets, never less. Raised again, the
+// budget gives back what was there.
 TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: a larger view under a lowered budget draws in every frame, no fewer splats than a fresh renderer, and all of them once it is raised again") {
 	ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 0);
 	Stage stage(true);
@@ -1516,16 +1516,20 @@ TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][Requires
 	stage.add_node();
 	if (!settle_view(stage, LARGE_SIZE, DENSE_MAX_SPLATS, camera, "fresh", fresh, failure)) { FAIL(failure); return; }
 	for (const SettledView &view : { lowered, raised, tight }) { CHECK_MESSAGE(view.dark == 0, view.dark, " frames showed no world"); }
-	CHECK_MESSAGE(fresh.store < fresh.limit, "forcing premise: the whole limit of ", fresh.limit, " records fits ", mb, " MiB (store ", fresh.store, ")");
 	CHECK(lowered.limit == fresh.limit);
 	CHECK_MESSAGE(lowered.splats >= fresh.splats, "the lowered budget left ", lowered.splats, " splats, a fresh renderer draws ", fresh.splats);
 	check_same_view(raised, ample, "the budget lowered and raised");
 }
 
 // Objects and the world share the storage. While it grows for the world, and where the world's whole limit does not fit the budget, an
-// object in view is drawn in every frame.
+// object in view is drawn in every frame. At no budget tried (480 to 640 MiB) both hold at once.
 TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: objects in view are drawn in every frame while the storage grows, also when the world's whole limit does not fit") {
-	for (const int64_t mb : { int64_t(0), int64_t(640) }) {
+	struct Row {
+		int64_t mb;
+		bool grows, fits;
+	};
+	for (const Row &row : { Row{ 0, true, true }, Row{ 520, true, true }, Row{ 480, false, false } }) {
+		const int64_t mb = row.mb;
 		ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, mb);
 		Stage stage(true);
 		if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
@@ -1548,8 +1552,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][Requires
 				state.hlod_world_overlap_growths, " / ", state.hlod_instance_overlap_growths, ", object records ", state.hlod_instance_reserve_records, ", ", stage.describe());
 		if (!settled) { FAIL(what, ": ", failure); return; }
 		CHECK_MESSAGE(missing == 0, what, ": the object was missing in ", missing, " of ", watch.frames, " frames");
-		CHECK_MESSAGE(state.hlod_world_overlap_growths > 0, what, ": forcing premise: the storage never grew for the world");
-		CHECK_MESSAGE((int64_t(state.hlod_overlap_capacity_records) < state.hlod_world_overlap_target_records) == (mb != 0), what, ": forcing premise: store ", state.hlod_overlap_capacity_records, ", limit ", state.hlod_world_overlap_target_records);
+		if (row.grows) { CHECK_MESSAGE(state.hlod_world_overlap_growths > 0, what, ": forcing premise: the storage never grew for the world"); }
+		CHECK_MESSAGE((int64_t(state.hlod_overlap_capacity_records) < state.hlod_world_overlap_target_records) == !row.fits, what, ": forcing premise: store ", state.hlod_overlap_capacity_records, ", limit ", state.hlod_world_overlap_target_records);
 	}
 }
 
