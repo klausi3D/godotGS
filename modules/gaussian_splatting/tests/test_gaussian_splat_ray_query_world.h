@@ -432,10 +432,10 @@ TEST_CASE("[GaussianSplatting][RayQuery][World][SceneTree] A moved, turned and s
 	CHECK(scene.cache->get_stats().leaves == 0);
 	CHECK(scene.load(AABB(Vector3(0.5, 3.5, 2.5), Vector3(1, 1, 1))) == OK);
 	CHECK(scene.cache->get_stats().leaves == 1);
-	// A transform the HLOD route cannot draw: the world goes to another route, so its splats are not tested.
+	// A transform the HLOD route cannot draw: the world is not drawn, so it is not hit and nothing of it is still to come.
 	scene.owner->set_transform(Transform3D(Basis::from_scale(Vector3(1, 1, 3)), Vector3()));
 	CHECK_FALSE(scene.pick_z(2.3, 0));
-	CHECK(scene.result->is_partial());
+	CHECK_FALSE(scene.result->is_partial());
 	CHECK(scene.director->prepare_ray_query_region(scene.world, AABB(Vector3(), Vector3(1, 1, 1))) == ERR_UNAVAILABLE);
 }
 
