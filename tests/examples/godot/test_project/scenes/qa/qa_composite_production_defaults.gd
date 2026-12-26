@@ -150,16 +150,23 @@ const DEPTH_TEST_SETTING := "rendering/gaussian_splatting/composite/depth_test"
 ## WHY VARIANCE AND NOT THE NON-BACKGROUND SAMPLE COUNT. The obvious oracle --
 ## "how many pixels are brighter than the background" -- is VACUOUS here, and
 ## that was measured, not assumed. Under this project's default environment the
-## sky already exceeds `CAPTURE_BACKGROUND_LUMA_THRESHOLD`, so the ratio pins at
-## exactly 1.0000 for every configuration. An early version of this scene using
-## that oracle passed all three configurations WITH THE SPLAT ASSET NEVER
-## ASSIGNED. Variance separates cleanly on the same frames: ~0.008 when splats
-## reach the presented image, exactly 0.000000 when they do not.
+## background already exceeds `CAPTURE_BACKGROUND_LUMA_THRESHOLD`, so the ratio
+## pins at exactly 1.0000 for every configuration. An early version of this scene
+## using that oracle passed all three configurations WITH THE SPLAT ASSET NEVER
+## ASSIGNED.
 ##
-## The floor sits roughly an order of magnitude under the healthy value, so an
-## exposure or framing change does not read as a disappearance, while the ABSENT
-## case fails by the entire margin.
+## The variance depends on the window format, because a narrow window shows less
+## background. Measured in an 828x1080 window: 0.0030 to 0.0045 with splats, which
+## is only 3 to 4.5 times the floor, and exactly 0.000000 without them. Calculated
+## for 1920x1080: about 0.015.
 const MIN_PRESENT_LUMA_VARIANCE := 0.001
+
+## The scene brings its own environment: a black background, and as ambient light
+## the grey that the project's default environment gives. With that default the
+## background has the same grey as the ambient light. Splats of a light colour are
+## then as bright as the background, as a mesh of that colour is, and the variance
+## is about 0.000007 although they are drawn.
+const AMBIENT_GREY := Color(0.3, 0.3, 0.3)
 
 ## Opacity is set through the logit lane, not Color.a. `set_splat_count()`
 ## allocates a zero-filled logit lane that decodes to 0.5 and takes precedence,
@@ -318,6 +325,7 @@ func _on_test_start():
 		_prev_scaling_mode = viewport.scaling_3d_mode
 		_prev_scaling_scale = viewport.scaling_3d_scale
 
+	add_child(_build_environment())
 	if splat_node != null:
 		splat_node.splat_asset = _build_cluster()
 
@@ -325,6 +333,17 @@ func _on_test_start():
 	_frames_in_config = 0
 	_measurements.clear()
 	_applied = false
+
+
+func _build_environment() -> WorldEnvironment:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color.BLACK
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = AMBIENT_GREY
+	var node := WorldEnvironment.new()
+	node.environment = env
+	return node
 
 
 ## A compact wall of opaque splats squarely in front of the camera.
@@ -628,6 +647,7 @@ func _swim_build_rig() -> void:
 	_swim_view.transparent_bg = false
 	_swim_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_swim_view)
+	_swim_view.add_child(_build_environment()) # Its own world, so its own environment.
 
 	_swim_camera = Camera3D.new()
 	_swim_camera.current = true

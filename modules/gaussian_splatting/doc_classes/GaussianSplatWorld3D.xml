@@ -305,7 +305,7 @@
 			How far the world's own colour is replaced by [member tint], from [code]0[/code] (not at all) to [code]1[/code] (completely).
 		</member>
 		<member name="emission" type="Color" setter="set_emissive" getter="get_emissive" default="Color(0, 0, 0, 1)">
-			Light the whole world gives off, added after lighting. Components above [code]1[/code] glow brighter; they are clamped to 0 to 65504 on GPU upload. Regions follow it unless they have an emission of their own.
+			Light the whole world gives off, added after lighting in linear light, like the emission color of a [StandardMaterial3D]. Components above [code]1[/code] glow brighter; they are clamped to 0 to 65504 on GPU upload. Regions follow it unless they have an emission of their own.
 		</member>
 		<member name="quality/lod_enabled" type="bool" setter="set_lod_enabled" getter="is_lod_enabled" default="true">
 			Enables level-of-detail culling. With it off, a world on the HLOD route stays on that route and draws its leaves only, at full detail. If those leaves do not fit the view's caps, the view draws no world splats (its node instances still draw) and reports [code]hlod_reason[/code] [code]hlod_lod_off_leaves_not_admitted[/code] and the render stat [code]hlod_lod_off_not_admitted_frames[/code]; it never draws a thinner cut.

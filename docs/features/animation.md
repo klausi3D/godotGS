@@ -14,7 +14,7 @@ This page covers:
 | Property | Type | Effect |
 | --- | --- | --- |
 | `tint`, `tint_strength` | `Color`, `float` | Replaces the object's colour, `0` not at all, `1` completely. |
-| `emission` | `Color` | Light added after lighting. Values above `1` are allowed. |
+| `emission` | `Color` | Light added after lighting, in linear light as with a mesh material. Values above `1` are allowed. |
 | `regions/<name>/tint`, `/tint_strength`, `/emission` | as above | The same for one region. |
 | `regions/<name>/opacity` | `float` | `0` removes the region and its shadow. |
 | `regions/<name>/wind_enabled`, `/cast_shadow`, `/highlight` | `bool` | See `GaussianSplatRegionOverride`. |
