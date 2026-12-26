@@ -3645,8 +3645,8 @@ void GaussianSplatRenderer::apply_hlod_world_admission(const Ref<GaussianSplatHl
         state.hlod_world_admission_last_refusal = state.hlod_world_admission_reason;
         if (previously_refused == state.hlod_world_admission_refused_snapshot) { return; } // Counted and warned once per world.
         ++state.hlod_world_admission_refusals;
-        // K5: loud at load. The objects draw (objects-only bundle); the world does not until the snapshot, G, max_splats or
-        // the object set changes (readmit_hlod_world_for_budget_change, Lane G). GaussianSplatWorld3D shows the reason as a configuration warning.
+        // K5: loud at load. The objects draw (objects-only bundle); the world does not until the snapshot, G, max_splats, the
+        // object set or the size of its view changes (readmit_hlod_world_for_budget_change, Lane G). GaussianSplatWorld3D shows the reason as a configuration warning.
         WARN_PRINT(vformat("[GaussianSplatRenderer] The HLOD world does not fit the route budget (%s; G %d MiB, objects %d MiB, frame %d MiB). "
                            "Bake it as a paged world, raise rendering/gaussian_splatting/hlod/route_vram_budget_mb, or raise max_splats.",
                 state.hlod_world_admission_reason, int64_t(p_decision.classes.g >> 20), int64_t(p_decision.classes.o >> 20),
@@ -3680,11 +3680,21 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
     const bool region_current = director && (director->get_instance_count_for_renderer(this) == 0 ||
             (state.has_hlod_prepared_bundle() && state.hlod_instance_asset_generation == hlod_admitted_asset_generation(director)));
     const bool pricing_changed = refused && region_current && hlod_admission_pricing_key(this) != state.hlod_world_admission_refused_pricing;
-    if (!g_changed && !pricing_changed) { return; }
     // The grid of an earlier, larger view is no reason to refuse a world or a budget the view of now fits in.
     const Vector2i drawn = state.hlod_view_extent.drawn;
     const bool spare_grid = state.hlod_view_extent.allocated != drawn && drawn.x > 0 && drawn.y > 0 && !hlod_grid_filled_lately(state);
-    WorldDecision decision = admit_hlod_world(snapshot, get_max_splats(), setting, refused && spare_grid ? drawn : Vector2i());
+    // A world installed before its view is known is priced for the window. Refused, it is admitted again for the view that asks for it,
+    // the largest one of this frame and the last, and then only when that size changes (#1934).
+    Vector2i asking = spare_grid ? drawn : state.hlod_view_extent.allocated;
+    if (!spare_grid) {
+        for (const Vector2i &size : { state.hlod_largest_view_size, state.hlod_largest_view_size_before }) {
+            if (int64_t(size.x) * size.y > int64_t(asking.x) * asking.y) { asking = size; }
+        }
+    }
+    const bool view_changed = refused && region_current && asking.x > 0 && asking.y > 0 &&
+            uint64_t(quantize_view_extent(asking.x)) * uint64_t(quantize_view_extent(asking.y)) != state.hlod_budget_classes.inputs.view_pixels;
+    if (!g_changed && !pricing_changed && !view_changed) { return; }
+    WorldDecision decision = admit_hlod_world(snapshot, get_max_splats(), setting, refused ? asking : Vector2i());
     if (decision.drops_transparent_order) {
         // The textures go first, with the next publication; the one after it takes the budget.
         hlod_give_up_transparent_order();
@@ -4833,7 +4843,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         const bool empty_brake = state.hlod_emergency_brake_action == String(gs_hlod_route_exit::brake_action_name(gs_hlod_route_exit::BrakeAction::EMPTY));
         // A grid already released (0, 0) is not released, nor counted, again.
         const Vector2i grid = tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_provisioned_viewport() : Vector2i();
-        if (state.hlod_frame_over_budget_repricing && grid != Vector2i() && (empty_brake || grid != state.hlod_view_extent.drawn)) {
+        // Not the grid of the one view that is drawn, when the coarsest level fits beside it: the budget was taken for that, and a
+        // released grid and its scratch are priced higher than they were, so nothing would fit any more (#1928).
+        const bool keeps_grid = empty_brake && !two_view_sizes && grid == state.hlod_view_extent.drawn && grid == state.hlod_view_extent.allocated &&
+                state.hlod_frame_over_budget_growth_bytes == 0 && hlod_matching_admission(state, g) && hlod_root_fits_beside(0u);
+        if (state.hlod_frame_over_budget_repricing && grid != Vector2i() && !keeps_grid && (empty_brake || grid != state.hlod_view_extent.drawn)) {
             // Only a matching admission can refine a provisional pool after the old grid retires.
             // Otherwise release the projection too, so the first pool gets the full grid budget.
             const bool admitted = hlod_matching_admission(state, g);
