@@ -548,7 +548,6 @@ void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
         hlod_transform_warned = false;
         hlod_auto_route_warned_reason = String();
         hlod_route_problem_warned = gs_hlod_world_route_check::Problem::NONE;
-        paged_fallback_warned_reason = String();
         paged_fallback_failed_reason = String();
     }
     world = p_world;
@@ -1070,29 +1069,6 @@ void GaussianSplatWorld3D::_apply_world_internal() {
     }
 }
 
-String GaussianSplatWorld3D::_paged_memory_problem() const {
-    if (world.is_null() || !world->has_hlod_paged_source()) {
-        return String(); // A paged world that was loaded into memory is not paged any more.
-    }
-    ProjectSettings *ps = ProjectSettings::get_singleton();
-    const bool placed = !is_inside_tree() || gs_hlod_world_placement::transform_supported(get_global_transform());
-    if (placed) {
-        return String();
-    }
-    uint64_t needed = 0;
-    const uint64_t budget = gs::settings::get_hlod_paged_materialize_ram_budget_bytes(ps);
-    if (!world->get_paged_materialize_peak_bytes(needed) || needed <= budget) {
-        return String();
-    }
-    // Only what works. Raising the limit would show such a world, but without its transform.
-    return vformat("This paged world draws nothing: the HLOD route cannot place the non-uniform scale, shear or reflection of this node's transform, "
-                   "and without that route all its splats have to fit into memory. They need %d MiB, and "
-                   "rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb allows %d MiB. Bake the transform into the world: "
-                   "'Bake Transform Into World...' in the inspector, or GaussianSplatWorld3D.bake_transform() with a path for the new file. For a "
-                   "world of this size that takes minutes and disk space, not memory.",
-            int64_t(needed >> 20), int64_t(budget >> 20));
-}
-
 bool GaussianSplatWorld3D::_mark_hlod_auto_route_demoted(const String &p_cause) {
     if (!hlod_auto_route_demoted_cause.is_empty() || p_cause.is_empty() || !is_inside_tree() || world.is_null()) {
         return false;
@@ -1291,28 +1267,13 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     }
     bool paged_fallback_refused = false; // MF-1: the paged fallback below was refused over the RAM budget.
     if (world->has_hlod_paged_source()) {
-        // Package E1 fallback: the HLOD runtime route is the only one a V4 paged world can use. Where that route can never
-        // serve this setup (and the node can see it now), load the payload into memory - the memory of a v3 load of the
-        // same world, within lod/hlod_paged_materialize_ram_budget_mb - and take the ordinary resident route. Per-view
-        // limits (orthographic, XR) are not a reason: the route is usable and those frames draw nothing, with a reason key
-        // (the renderer never demotes for them either, lod/hlod_auto_route.h).
-        String fallback_reason;
+        // Package E1 fallback: a demoted world (lod/hlod_auto_route.h) loads its payload into memory, within
+        // lod/hlod_paged_materialize_ram_budget_mb, and takes the ordinary resident route. Per-view limits (orthographic, XR)
+        // are not a reason: the route is usable and those frames draw nothing, with a reason key (the renderer never demotes
+        // for them either). Nor is a transform the route cannot place: such a world is not drawn, see below.
         ProjectSettings *ps = ProjectSettings::get_singleton();
-        const bool demoted = !hlod_auto_route_demoted_cause.is_empty();
-        if (demoted) {
-            fallback_reason = String(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX) + hlod_auto_route_demoted_cause;
-        } else if (!gs_hlod_world_placement::transform_supported(get_global_transform())) {
-            // One-route PR-8: a rigid transform with a positive uniform scale places the world on the HLOD route.
-            fallback_reason = "hlod_paged_non_rigid_world_transform";
-            ++gs_hlod_world_placement::transform_refusals();
-        }
-        if (!fallback_reason.is_empty()) {
-            if (!demoted && fallback_reason != paged_fallback_warned_reason) { // A demotion printed its own warning; a transform has a second one below, with the remedy.
-                paged_fallback_warned_reason = fallback_reason;
-                WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s': this V4 paged world cannot use the HLOD route (%s), so all its splats are "
-                                   "loaded into memory.",
-                        String(get_path()), fallback_reason));
-            }
+        if (!hlod_auto_route_demoted_cause.is_empty()) {
+            const String fallback_reason = String(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX) + hlod_auto_route_demoted_cause;
             String materialize_reason;
             // MF-1 (ADR beyond-VRAM I-8): never beyond the explicit RAM budget. Over it the world stays paged and draws no
             // world splats here, with the reason; the HLOD route cannot serve this setup either, so no snapshot is taken.
@@ -1334,7 +1295,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
                     paged_fallback_failed_reason = materialize_reason;
                     ERR_PRINT(vformat("[GaussianSplatWorld3D] '%s': Paged-world fallback failed (%s): %s%s", String(get_path()), fallback_reason, materialize_reason,
                             over_budget ? vformat(" (peak %d MiB, rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb %d MiB); the "
-                                                  "world draws no splats. The node's warning in the scene tree says what to do",
+                                                  "world draws no splats",
                                                   int64_t(peak >> 20), int64_t(budget >> 20))
                                         : String()));
                 }
@@ -1364,14 +1325,18 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     } else {
         hlod_auto_tree_world.unref(); // Kept key: returning to C2b with the same source bakes again.
     }
-    // A small world without a tree that would get one if its transform could be placed: plan_world() below sees no tree and
-    // names nothing.
-    const bool transform_keeps_tree_off = !rigid_transform && _hlod_auto_tree_wanted(true);
     if (auto_tree_refusal != gs_hlod_resident_auto_tree::Refusal::NONE && submission.hlod_reason.is_empty()) {
         submission.hlod_reason = gs_hlod_resident_auto_tree::refusal_reason(auto_tree_refusal);
     }
     const uint64_t source_epoch = route_world->capture_render_input(submission.gaussian_data, submission.payload_source,
             submission.static_chunks, submission.bounds, submission.metadata);
+    if (!rigid_transform) {
+        // Nothing can place the world, and drawn at its authored positions it would stand in the wrong place. It keeps its
+        // World3D's slot without splats, and the node says what to do.
+        submission.gaussian_data.unref();
+        submission.payload_source.unref();
+        submission.static_chunks.clear();
+    }
     submission.hlod_tau_px = hlod_tau_px;
     submission.hlod_world_key = uint64_t(route_world->get_instance_id());
     // The automatic HLOD route (lod/hlod_auto_route.h, ADR one-route-many-producers 4.7): a world that can carry an HLOD
@@ -1386,7 +1351,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     submission.transform = _get_drawn_transform();
     route_inputs.demoted = !hlod_auto_route_demoted_cause.is_empty();
     gs_hlod_auto_route::WorldPlan route_plan = gs_hlod_auto_route::plan_world(route_inputs);
-    if (transform_keeps_tree_off) {
+    if (!rigid_transform && route_plan.reason.is_empty()) { // A world without a tree: the plan names no transform for it.
         route_plan.reason = "hlod_world_transform_unsupported";
     }
     if (route_plan.reason == "hlod_world_transform_unsupported") {
@@ -1428,9 +1393,8 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     // The transform is the one cause the user removes on this node, so it has a text of its own, for every kind of world.
     const bool transform_problem = !rigid_transform;
     if (transform_problem && !hlod_transform_warned) {
-        WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' (%s): %s", String(get_path()),
-                paged_fallback_refused ? submission.hlod_reason : String("hlod_world_transform_unsupported"),
-                paged_fallback_refused ? _paged_memory_problem() : gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::TRANSFORM)));
+        ERR_PRINT(vformat("[GaussianSplatWorld3D] '%s' (hlod_world_transform_unsupported): %s", String(get_path()),
+                gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::TRANSFORM)));
     }
     hlod_transform_warned = hlod_transform_warned || transform_problem; // Once per world: an animation may pass through such transforms.
     // The node and the file: a node may get another world, and several nodes may show one.
@@ -1556,15 +1520,11 @@ PackedStringArray GaussianSplatWorld3D::get_configuration_warnings() const {
                                        "apply as soon as the world has a region of that name."),
                 String(", ").join(unresolved_regions)));
     }
-    const String memory_problem = _paged_memory_problem();
-    if (!memory_problem.is_empty()) {
-        warnings.push_back(memory_problem);
-    }
     const gs_hlod_world_route_check::Problem problem = world.is_valid() ? gs_hlod_world_route_check::find(**world) : gs_hlod_world_route_check::Problem::NONE;
     if (gs_hlod_world_route_check::never_drawn(problem)) {
         warnings.push_back(gs_hlod_world_route_check::describe(problem, gs_hlod_world_route_check::import_note(**world)));
     } else if (world.is_valid()) {
-        if (memory_problem.is_empty() && is_inside_tree() && !gs_hlod_world_placement::transform_supported(get_global_transform())) {
+        if (is_inside_tree() && !gs_hlod_world_placement::transform_supported(get_global_transform())) {
             warnings.push_back(gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::TRANSFORM));
         }
         if (problem != gs_hlod_world_route_check::Problem::NONE) {
