@@ -380,11 +380,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The visual QA check sees colour, depth order and brightness**. The similarity score of the QA scenes compared brightness
+  only, on a small copy, averaged with the empty background: swapped colours, a reversed depth order or 30 percent less light
+  passed. It now scores red, green and blue over the drawn part only, and a scene needs 0.9975 instead of 0.95 or 0.98. The new
+  score found that the QA world file was about 1.5 times as bright as the same splats on a node; the file is baked again.
+  The sample scene `public_evaluator.tscn` draws the same file and is darker now, too. The scenes that score now render at
+  1920x1080 in any window. The stored QA scores are measured again with the new check. See
+  [How the QA scenes score similarity](docs/testing/setup-guide.md#how-the-qa-scenes-score-similarity) (#1864)
 - **A changing resolution no longer makes a streamed splat world dark or coarse** (#1844). With dynamic resolution or a changing
   `scaling_3d_scale` under a tight memory budget the page pool was built anew at every change: at 1920 x 1080 with 500 MiB, 202 of
   300 pictures showed no splats. A view that fits into the memory it had at a larger size now draws into a part of it, and nothing
   is built. The larger textures are given back ten seconds after the last view that needed them, or at once when the world needs the
   room.
+- **A large streamed splat world gives sorting memory back after a larger view** (#1727). The buffers that sort the splats only
+  ever grew: a short look from close by, or a time at a higher resolution, kept its memory for as long as the world was drawn.
+  Once the view has settled, they are exchanged for smaller ones, if both fit beside each other. A view that keeps growing and
+  shrinking does so less and less often. This covers streamed worlds that may draw about 700,000 splats or more (`max_splats` and
+  the world's own size). Smaller worlds, worlds loaded as a whole and scenes with splat objects only keep their buffers as before.
 - `duplicate()` of a `GaussianSplatWorld` gave an empty world, and `duplicate()` of a `GaussianData` one without splats
   (#1801). The copy now has the splats, the HLOD tree and the file sources. After `duplicate(true)` its splats are its own.
 - Baking a world whose PLY side data has regions or wind, but no islands, no longer reserves 512 bytes per splat for the holes

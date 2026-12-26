@@ -655,6 +655,18 @@ struct ResourceState {
     // Codex F3: overlap growths (world demand or objects' estimate) that were attempted and refused by the allocator
     // (pre-flight, sorter build, buffers, grow backoff); the storage stayed as it was. Cumulative. Render thread only.
     uint64_t hlod_overlap_growth_failures = 0;
+    // #1727: the record storage is replaced by a smaller one (GaussianSplatRenderer::shrink_hlod_record_storage).
+    struct RecordStorageShrink {
+        gs_hlod_route_clock::WallTime spare_since; // Unset: the storage has the size its view needs, or the view is not settled.
+        gs_hlod_route_clock::WallTime pool_waits_since; // A larger pool waits for the exchange, however often it was put off.
+        uint64_t since_serial = 0; // The tile renderer's frame then: older measurements are of another view.
+        bool drew_nothing = false; // The last main view had neither world nor objects to draw: 0 records, though no count was made.
+        uint32_t target = 0; // What the last main view needs, whatever its storage holds. 0: unknown.
+        uint32_t left_records = UINT32_MAX; // Its size after the last exchange, until it grows again.
+        gs_hlod_route_clock::WallTime exchanged; // The last exchange.
+        uint64_t spare_usec = gs_hlod_bundle::RECORD_STORAGE_SPARE_USEC; // How long it has to be spare: gs_hlod_bundle::record_storage_next_wait().
+        uint64_t count = 0, failures = 0;
+    } hlod_record_shrink;
     gs_hlod_route_clock::RendererFrame hlod_instance_view_frame{ 0 }; // Renderer frame counter of the view these counters describe.
     LocalVector<DrawnNodeGPU> hlod_instance_draws; // Scratch: this view's instance records (also drawn by an idle bundle).
     // Splat shadow casters (#1095, #1163; renderer/hlod_shadow_caster_plan.h). The record names the draw list the last

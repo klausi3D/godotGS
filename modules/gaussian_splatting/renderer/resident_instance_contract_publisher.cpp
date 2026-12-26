@@ -2150,6 +2150,12 @@ void GaussianSplatRenderer::release_hlod_resources(bool p_renderer_teardown) {
     }
     release_hlod_bundle(state.hlod_relative);
     state.device_vram_ledger.clear_hlod_reports();
+    // The record storage outlives the bundle. What the last view needed of it does not count for the next one. The wait after an
+    // exchange that did not last stays: a rebuild must not end it.
+    auto &shrink = state.hlod_record_shrink;
+    shrink.spare_since = shrink.pool_waits_since = {};
+    shrink.target = 0;
+    shrink.since_serial = tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_frame_serial() + 1u : 0u;
     state.hlod_streaming = false;
     state.hlod_stream_atlas_records = 0;
     state.hlod_stream_atlas_limit_bytes = 0;
@@ -2225,6 +2231,10 @@ bool GaussianSplatRenderer::hlod_repriced_refinement_due() const {
     if (!rd || input.is_null() || !state.hlod_streaming || state.hlod_objects_only || state.hlod_streamer.is_null() ||
             !state.hlod_prepared_snapshot.is_valid() || !state.hlod_repriced_refine_frame.is_set() || state.hlod_repriced_reserve_bytes == UINT64_MAX) { return false; }
     const uint64_t limit = hlod_route_limit_of(state, rd);
+    // A record storage that is about to become smaller goes first: the pool would take the room both sizes need for a moment (#1727).
+    const auto &shrink = state.hlod_record_shrink;
+    if (shrink.spare_since.is_set() && shrink.spare_usec == gs_hlod_bundle::RECORD_STORAGE_SPARE_USEC && hlod_record_exchange_fits(hlod_record_storage_wanted()) && (!shrink.pool_waits_since.is_set() ||
+                gs_hlod_route_clock::WallTime(OS::get_singleton()->get_ticks_usec()).since(shrink.pool_waits_since) < gs_hlod_bundle::RECORD_STORAGE_WAIT_USEC)) { return false; }
     if (state.hlod_repriced_reserve_g != limit || !RouteOwnedLedger::retire_expired(state.hlod_repriced_refine_frame,
                 gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame()), MAX(rd->get_frame_delay() + 1u, state.hlod_repriced_refine_wait))) { return false; }
     const uint64_t total = state.hlod_route_ledger.total();
@@ -3331,6 +3341,62 @@ bool GaussianSplatRenderer::hlod_root_fits_without_grid(const Vector2i &p_drawn)
     return hlod_root_fits_beside(hlod_view_need(state, tile, compositor, rd, p_drawn), released);
 }
 
+// #1727: the size of the record storage the last main view needs under the budget classes of now, if it holds more. Else 0.
+uint32_t GaussianSplatRenderer::hlod_record_storage_wanted() const {
+    const auto &state = get_resource_state();
+    const Ref<TileRenderer> &tile = tile_renderer_state.renderer;
+    if (tile.is_null() || state.hlod_record_shrink.target == 0) { return 0u; }
+    const uint32_t cap = tile->clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(UINT32_MAX,
+            gs_hlod_budget::overlap_cap_records(state.hlod_budget_classes.g, state.hlod_budget_classes.inputs.overlap_sort))));
+    const uint32_t target = MIN(state.hlod_record_shrink.target, cap);
+    return tile->get_allocated_overlap_capacity() > target ? target : 0u;
+}
+
+// Whether a storage of `p_records` fits beside the present one. If not, nothing waits for an exchange that cannot come.
+bool GaussianSplatRenderer::hlod_record_exchange_fits(uint32_t p_records) const {
+    const auto &state = get_resource_state();
+    RenderingDevice *rd = get_device_state().rd;
+    const Ref<TileRenderer> &tile = tile_renderer_state.renderer;
+    if (!rd || tile.is_null() || p_records == 0) { return false; }
+    return gs_hlod_budget::sat_add(state.hlod_route_ledger.live_bytes(), tile->get_hlod_overlap_storage_bytes(p_records)) <= hlod_route_limit_of(state, rd);
+}
+
+// The storage is smaller now: what was measured or asked for with the larger one no longer counts.
+void GaussianSplatRenderer::finish_hlod_record_shrink(uint32_t p_world_records) {
+    auto &state = get_resource_state();
+    const Ref<TileRenderer> &tile = tile_renderer_state.renderer;
+    auto &shrink = state.hlod_record_shrink;
+    ++shrink.count;
+    shrink.spare_since = {};
+    shrink.exchanged = gs_hlod_route_clock::WallTime(OS::get_singleton()->get_ticks_usec());
+    shrink.left_records = tile->get_allocated_overlap_capacity();
+    state.hlod_overlap_world_need.storage_records = tile->get_allocated_overlap_capacity();
+    state.hlod_overlap_world_need.world_records = MIN(p_world_records, tile->get_allocated_overlap_capacity());
+    state.hlod_world_overlap_demand_records = state.hlod_world_overlap_wish_records = 0;
+    state.hlod_overlap_demand_peak_records = 0;
+    state.hlod_overlap_readmit_snapshot = 0;
+    state.hlod_overlap_readmit_peak_records = 0;
+    state.hlod_overlap_readmit_refused = false;
+    // The pool is priced with the record share of the admission, which had followed the larger storage.
+    const gs_hlod_budget::WorldDecision decision = admit_hlod_world(state.hlod_snapshot, get_max_splats(), state.hlod_budget_g_setting_mb);
+    if (decision.kind == state.hlod_world_admission && decision.classes.g == state.hlod_budget_classes.g) {
+        state.hlod_budget_classes = decision.classes;
+        state.hlod_budget_pool_stride_bytes = decision.pool_stride_bytes;
+        state.hlod_budget_pool_scratch_bytes_per_record = decision.pool_scratch_bytes_per_record;
+    }
+    // A view that lacks pages gets them from the room: the pool is priced again once the old storage has retired.
+    const auto &cut = state.hlod_cut_telemetry;
+    if (state.hlod_streaming && cut.valid && cut.page_report.page_refused_groups != 0 && !state.hlod_repriced_refine_frame.is_set() &&
+            state.hlod_pool_reserve_g == state.hlod_budget_classes.g && state.hlod_pool_reserve_bytes != UINT64_MAX) {
+        if (state.hlod_repriced_reserve_g != state.hlod_pool_reserve_g) {
+            state.hlod_repriced_reserve_g = state.hlod_pool_reserve_g;
+            state.hlod_repriced_reserve_bytes = state.hlod_pool_reserve_bytes;
+        }
+        state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame(get_device_state().rd->get_captured_timestamps_frame());
+        state.hlod_repriced_refine_wait = 0;
+    }
+}
+
 // From here on the view of this frame has a grid of its own size: whatever is priced, now or in the next frame, must not name the larger one.
 void GaussianSplatRenderer::hlod_leave_view_grid() {
     auto &state = get_resource_state();
@@ -3619,8 +3685,8 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
     }
     if (decision.kind == WorldAdmission::WHOLE || decision.kind == WorldAdmission::STREAM) {
         exchange();
-        // The classes price a fresh route. This one also holds storage that never shrinks (the overlap records): a budget the
-        // root does not fit beside it would release the pool and never draw the world again.
+        // The classes price a fresh route. This one also holds the record storage of its past: a budget the root does not fit
+        // beside it would release the pool and never draw the world again.
         const bool lowered = state.hlod_budget_classes.g < decision.classes.g && state.hlod_world_admission == WorldAdmission::STREAM && state.hlod_streaming;
         if (lowered && state.hlod_committed_edit.is_valid()) { // What the views need of an edited world moves with them.
             hlod_note_root_pool(state, *snapshot.ptr(), state.hlod_relative.quantized, state.hlod_relative_capacity, state.hlod_instance_rows, state.hlod_instance_region);
@@ -4711,7 +4777,11 @@ void GaussianSplatRenderer::commit_hlod_candidate(ResourceState::HlodPendingCand
     hlod_invalidate_content_range(this, 0, state.hlod_relative.buffers.atlas_gaussian_count);
     if (p_candidate.edited) { ++state.hlod_edit_rebuilds; }
     state.hlod_prepared_snapshot = p_candidate.snapshot;
-    if (p_candidate.snapshot.is_valid()) { state.hlod_committed_world = uint64_t(p_candidate.snapshot->get_instance_id()); }
+    if (p_candidate.snapshot.is_valid()) {
+        const uint64_t world = uint64_t(p_candidate.snapshot->get_instance_id());
+        if (state.hlod_committed_world != world) { state.hlod_record_shrink.left_records = UINT32_MAX; } // Its first growth undoes no exchange.
+        state.hlod_committed_world = world;
+    }
     state.hlod_instance_generation = p_candidate.instance_generation;
     state.hlod_instance_asset_generation = p_candidate.instance_asset_generation;
     state.hlod_instance_rows = p_candidate.rows;
@@ -7079,7 +7149,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         }
         const double view_focal = std::abs(double(p_context.cull_projection.columns[1][1])) * drawn_size.y * 0.5;
         const double view_tile_area = double(tile->get_tile_size()) * tile->get_tile_size();
-        double demand_records = 0.0;
+        double demand_records = 0.0, loaded_records = 0.0; // Of the objects in the view; of all, wherever the camera looks.
         for (uint32_t row = 1; row < rows.count(); ++row) {
             const int asset_index = region.find(rows.asset_ids[row]);
             if (asset_index < 0) { return fallback("hlod_instance_rows_inconsistent"); }
@@ -7090,11 +7160,16 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             const Quaternion rotation(r.rotation[0], r.rotation[1], r.rotation[2], r.rotation[3]);
             const Vector3 center = rotation.xform(asset.bounds_center * scale) + translation;
             gs_hlod_bundle::ObjectDemand demand;
+            const double margin = row_displaced(r) ? wind_d_max : 0.0;
+            const bool orthographic = p_context.cull_projection.is_orthogonal();
+            if (view_limit && gs_hlod_bundle::object_view_demand(asset, center, scale, view_frustum, false, view_to_world.origin, view_focal,
+                                      view_tile_area, demand.importance, demand.records, margin, orthographic) && std::isfinite(demand.records)) {
+                loaded_records += demand.records;
+            }
             // One-route PR-4: the frustum test is the main view's own, independent of the renderer's GPU-culler setting.
             // Off-screen nodes now keep their rows (they cast into light views); the main view must still not draw them.
             if (!gs_hlod_bundle::object_view_demand(asset, center, scale, view_frustum, true, view_to_world.origin,
-                        view_focal, view_tile_area, demand.importance, demand.records, row_displaced(r) ? wind_d_max : 0.0,
-                        p_context.cull_projection.is_orthogonal())) {
+                        view_focal, view_tile_area, demand.importance, demand.records, margin, orthographic)) {
                 continue; // Outside this view: it reserves nothing and is not refused.
             }
             demand.instance_key = state.hlod_instance_row_keys[row];
@@ -7146,7 +7221,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // The request: the world's plan (measured overflow, then the world's demand) and the objects' own request.
         const uint32_t exact = MAX(world_plan.exact, objects_exact);
         const uint32_t padded = MAX(exact, MAX(world_plan.padded, objects_padded));
+        bool grows = false;
         if (exact != 0 && tile->clamp_hlod_overlap_records(exact) > tile->get_allocated_overlap_capacity()) {
+            grows = true;
             // When the first common allocation includes the outstanding
             // seed it pays that mandatory item itself, once. Never credit
             // storage that is already bound (including a paged world's).
@@ -7209,6 +7286,54 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // given (Codex P2 on #1766).
         world_record_need = double(tracked_need);
         state.hlod_overlap_world_need.storage_records = tile->get_allocated_overlap_capacity();
+        // #1727: the storage grew for what the view was: a larger one, near objects. Once it is spare for a while it is exchanged for the
+        // size this view needs; its content is written anew in every frame. Not while two views of different size share it, not while a
+        // smaller view draws into a larger grid (it may grow again), and only where both sizes fit beside each other.
+        if (p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
+            auto &shrink = state.hlod_record_shrink;
+            const bool drew_nothing = shrink.drew_nothing;
+            shrink.drew_nothing = false; // Until this frame gets as far as to know it.
+            shrink.target = !view_limit ? 0u : MAX(target_records, gs_hlod_bundle::record_storage_target(view_limit, loaded_records,
+                    tile->get_hlod_overlap_measured_records(shrink.since_serial), overlap_cap));
+            const uint32_t wanted_records = shrink.target;
+            const uint32_t held = tile->get_allocated_overlap_capacity();
+            const bool views_differ = state.hlod_views_differ_frame.is_set() && state.hlod_requested_view_server_frame.is_set() &&
+                    state.hlod_requested_view_server_frame.since(state.hlod_views_differ_frame) <= 1u;
+            const bool settled = !scaled && !views_differ && !grows &&
+                    grid_size == p_context.viewport_size && tile->get_provisioned_viewport() == grid_size;
+            const bool spare = settled && gs_hlod_bundle::record_storage_is_spare(held, wanted_records);
+            const gs_hlod_route_clock::WallTime now(OS::get_singleton()->get_ticks_usec());
+            if (held > shrink.left_records) {
+                shrink.left_records = UINT32_MAX;
+                shrink.spare_usec = gs_hlod_bundle::record_storage_next_wait(shrink.spare_usec, now.since(shrink.exchanged));
+            }
+            const bool pool_waits = shrink.pool_waits_since.is_set() && shrink.spare_usec == gs_hlod_bundle::RECORD_STORAGE_SPARE_USEC;
+            if (!state.hlod_repriced_refine_frame.is_set()) {
+                shrink.pool_waits_since = {};
+            } else if (!shrink.pool_waits_since.is_set()) {
+                shrink.pool_waits_since = now;
+            }
+            if (!spare) {
+                shrink.spare_since = {};
+            } else if (!shrink.spare_since.is_set()) {
+                shrink.spare_since = now;
+                shrink.since_serial = tile->get_frame_serial() + 1u; // Only frames from here on say what this view uses.
+            } else if ((pool_waits || now.since(shrink.spare_since) >= shrink.spare_usec) &&
+                    (drew_nothing || tile->has_hlod_overlap_measurement(shrink.since_serial)) && !state.hlod_pending_candidate.active &&
+                    state.hlod_route_ledger.retiring_bytes() == 0 && tile->get_hlod_overlap_storage_bytes(wanted_records) <= overlap_headroom) {
+                const uint32_t failures = tile->get_hlod_overlap_shrink_failures();
+                if (tile->shrink_hlod_overlap_storage(wanted_records)) {
+                    finish_hlod_record_shrink(view_limit);
+                    rf_records = rf_records_of();
+                    fund_view_records(MIN(tile->get_allocated_overlap_capacity(), overlap_cap));
+                    world_record_need = double(state.hlod_overlap_world_need.world_records);
+                } else if (tile->get_hlod_overlap_shrink_failures() != failures) { // Else it waits after an earlier failure.
+                    ++shrink.failures;
+                }
+                if (!get_hlod_owned_byte_upper_bound(route_bytes)) { return fallback("resource_ledger_unavailable"); }
+                state.device_vram_ledger.admit_device_bytes(route_bytes);
+            }
+        }
     }
     {
         // The one tile-grid provisioner, for every world kind: streamed (D1), V4 paged (E1) and, since PR-11a-1 deleted the
@@ -7858,6 +7983,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     state.hlod_drawn_nodes_contiguous_total += state.hlod_drawn_nodes_contiguous;
     state.hlod_frame_active = true;
     state.hlod_reason = lod_off_refusal ? lod_off_refusal : "active";
+    if (p_context.pass_kind == RenderPassKind::MAIN_VIEW) { state.hlod_record_shrink.drew_nothing = draw_count == 0 && !lod_off_refusal; }
     if (p_context.pass_kind == RenderPassKind::MAIN_VIEW && instance_casters_ready) {
         // The next frame's shadow passes draw exactly this list (renderer/hlod_shadow_caster_plan.h): its offsets were
         // formed against spec.camera, its objects are the admitted ones.
