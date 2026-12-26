@@ -608,6 +608,69 @@ func _run_memory() -> bool:
 	return true
 
 
+# What stays or follows must not suffer when a world goes: an object beside it, and the next world on the same node.
+func _run_neighbours() -> bool:
+	var worlds: Array[GaussianSplatWorld] = [_resource(COLORS[0], MEMORY_WORLD), _resource(COLORS[1], MEMORY_WORLD)]
+	if not _check(not worlds.has(null), "a world could not be built"):
+		return false
+	for change in ["object, world cleared", "object, world cleared by a thread", "world replaced", "world cleared and set in one frame"]:
+		var label: String = change + (", paged" if _paged else "")
+		var node := GaussianSplatWorld3D.new()
+		node.world = worlds[0]
+		node.set_meta("color", 0)
+		_stage.add_child(node)
+		if not await _shown("", node):
+			return false
+		var object: GaussianSplatNode3D = null
+		if change.begins_with("object"):
+			object = _object()
+			var blue := PackedFloat32Array()
+			for i in range(OBJECT_SPLATS):
+				blue.append_array([-1.7, -1.7, 1.7])
+			object.splat_asset.set_sh_dc_coefficients(blue)
+			object.position = Vector3(0.0, 0.0, 1.0) # Between the camera and the world.
+			_stage.add_child(object)
+			var limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
+			while _seen(get_root()) != 2:
+				await GsRuntimeReport.frame_drawn()
+				if not _check(Time.get_ticks_msec() < limit, "%s: the object is not in the image" % label):
+					return false
+		for i in range(10):
+			await GsRuntimeReport.frame_drawn()
+		var builds := _bundle_builds(node)
+		if change.ends_with("by a thread"):
+			var thread := Thread.new()
+			thread.start(func() -> void:
+				Thread.set_thread_safety_checks_enabled(false)
+				node.clear_world())
+			while thread.is_alive():
+				await process_frame
+			thread.wait_to_finish()
+		elif change != "world replaced":
+			node.clear_world()
+		if object == null:
+			node.world = worlds[1]
+			node.apply_world()
+		var dark := 0
+		var seen := -1
+		for i in range(30):
+			await GsRuntimeReport.frame_drawn()
+			seen = _seen(get_root())
+			dark += 1 if seen == -1 else 0
+		_metrics[label] = {"dark_frames": dark, "builds": _bundle_builds(node) - builds, "seen": seen}
+		if not _check(seen == (1 if object == null else 2), "%s: colour %d is in the image" % [label, seen]):
+			return false
+		# The next world from a file is not in the image until its first splats are loaded.
+		if not _check(dark == 0 or (_paged and object == null), "%s: %d dark frames" % [label, dark]):
+			return false
+		node.queue_free()
+		if object != null:
+			object.queue_free()
+		for i in range(4):
+			await GsRuntimeReport.frame_drawn()
+	return true
+
+
 func _sorter(node: GaussianSplatWorld3D) -> int:
 	return int(node.get_renderer().get_render_stats().get("gpu_sorter_max_elements", 0))
 
@@ -722,6 +785,8 @@ func _run() -> void:
 		if not await _run_switching():
 			return
 		if not await _run_memory():
+			return
+		if not await _run_neighbours():
 			return
 		if paged and not await _run_sorter_sizes():
 			return

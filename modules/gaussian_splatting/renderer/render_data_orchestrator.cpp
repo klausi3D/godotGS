@@ -583,7 +583,11 @@ Error GaussianSplatRenderer::_restore_world_submission_runtime_state(const World
 	}
 
 	ResourceState &resource_state = get_resource_state();
-	if (!has_active_world_submission) { release_hlod_resources(); }
+	if (!has_active_world_submission) {
+		release_hlod_resources();
+		// #1876: a frame between the end of the submission and this restore may have packed the splats as data without a tree.
+		clear_instance_pipeline_buffers();
+	}
 	resource_state.hlod_snapshot = has_active_world_submission ? p_snapshot.hlod_snapshot : Ref<GaussianSplatHlodRuntimeData>();
 	resource_state.hlod_reason = p_snapshot.hlod_reason;
 	resource_state.hlod_owner_key = p_snapshot.hlod_owner_key;
@@ -772,4 +776,5 @@ void GaussianSplatRenderer::_clear_world_submission_contract() {
 	data_orchestrator->access_streaming_state_mutable().pending_payload_source.unref();
 	apply_submission_payload(Ref<GaussianData>());
 	clear_static_chunks();
+	clear_instance_pipeline_buffers(); // As in the restore above (#1876).
 }
