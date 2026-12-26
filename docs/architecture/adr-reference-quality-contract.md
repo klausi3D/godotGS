@@ -3,7 +3,8 @@
 - **Status:** Accepted on 2026-11-10, when the owner decided it; the owner's confirming comment on the PR that adds this record and its merge confirm the recorded text (see [Owner decision](#owner-decision)).
 - **Date:** 2026-11-10.
 - **Task state:** the decision above is accepted. CLN-D04 is not complete: its tolerance and
-  transparency-ordering criteria are unmet and the task stays open after this record merges
+  transparency-ordering criteria were unmet when this record merged; the ordering was decided on 2026-12-26 for
+  Forward+, the tolerance is still open, and so is the task
   ([What CLN-D04 still requires](#what-cln-d04-still-requires)).
 - **Decision:** D-4 of the 2026-11 cleanup audit. Task CLN-D04. Bundled with
   [v1.0 platform and graphics-API targets](adr-v1-platform-targets.md) (D-3); the two
@@ -164,8 +165,10 @@ question 3); no task is created for it until the owner answers.
 
 The CLN-D04 contract requires this record to state, with numbers, the tolerance metric and
 threshold, the reference renderers with versions, and the scene list. It also requires the
-transparency-ordering contract against Godot transparents. The owner's answer gives none
-of these, and this record does not invent them. Those CLN-D04 criteria are **unmet**. They
+transparency-ordering contract against Godot transparents. The owner's first answer gave none
+of these, and this record does not invent them. The ordering was decided on 2026-12-26 for Forward+
+([Transparency ordering with Godot transparents](#transparency-ordering-with-godot-transparents)).
+The other CLN-D04 criteria are **unmet**. They
 are kept as blocked requirements, not out of scope. CLN-D04 stays open after this record
 merges. It is complete only when the owner approves the values in an amendment to this
 record, or approves an amendment to the CLN-D04 contract.
@@ -226,17 +229,28 @@ record adds nothing to it.
 
 ## Transparency ordering with Godot transparents
 
-The audit's capability matrix records the current state: the splat composite is a single
-layer and does not interleave with Godot's transparent objects. The audit listed the ordering
+The audit's capability matrix recorded the state then: the splat composite was a single
+layer and did not interleave with Godot's transparent objects. The audit listed the ordering
 contract as part of D-4. The owner's answer does not state it, and the reference renderers
-draw splats alone, so parity does not settle it either. This record does not decide it.
-The CLN-D04 contract requires the ordering contract, so that criterion is unmet
-([What CLN-D04 still requires](#what-cln-d04-still-requires)). CLN-LT10 writes the ordering
-contract as its own ADR and tests it. Until the owner decides it, the current single-layer
-behaviour is the documented state, not a contract.
+draw splats alone, so parity does not settle it either. The owner decided it later, for
+Forward+ (#1859); Forward Mobile, XR and reflection probes keep the single layer after the
+transparent objects.
 
-**PROPOSED, not decided (#1859).** The code implements this proposal in Forward+; the owner
-accepts, changes or rejects it.
+**ACCEPTED by the owner on 2026-12-26 (#1859), as the default in Forward+.** The decision was made with
+the frame times here (RTX 3090, 480,290 drawn splats) and with the limits below. Memory and first pictures were
+measured on the final code of #1859:
+
+| Measured, before and after this rule | 1080p | 2160p |
+| --- | --- | --- |
+| GPU time of a frame, one pane of glass | 7.01 to 7.07 ms | 11.43 to 11.86 ms |
+| The same, refracting smoke | 7.06 to 7.26 ms | 11.60 to 12.62 ms |
+| The same, smoke with MSAA 4x | 7.05 to 7.32 ms | 11.55 to 12.73 ms |
+| Additional texture memory, one pane of glass, 20 bytes per pixel | 40 MB (calculated) | 159 MB |
+| First picture with a pane of glass, after a start without a shader cache | not measured | 54.8 to 48.3 ms (within the spread) |
+
+The shaders are made while splats are drawn without such an object, which takes about 3 ms, once. The cache of
+the graphics driver was not emptied for the first pictures. Smoke in leaves has hard edges, and
+splats behind dense smoke keep an outline (#1924).
 
 > Godot sorts transparent objects by object; the splats of a view join that order. An object
 > wholly behind all splats, judged by its bounds and the camera, is drawn before them, and one
@@ -270,7 +284,7 @@ Options compared:
 | Splats before it, without depth | Right | Wrong: a window behind a bush shows in front of it | None |
 | Splats before it, with one depth per pixel | Right | Right for solid splats; soft splats in front of water or glass get halos and hard cut-outs | One depth pass and two depth copies |
 | Transparent pass split by object only | Right if wholly in front | Right if wholly behind | One more render pass; an object that is neither is wrong as a whole |
-| **Split by object, per pixel only for the rest (proposed)** | Right if wholly in front, else as listed above | Right | One layer to blend and one depth pass; objects that are neither are drawn twice |
+| **Split by object, per pixel only for the rest (accepted)** | Right if wholly in front, else as listed above | Right | One layer to blend and one depth pass; objects that are neither are drawn twice |
 
 A rule without these limits needs the transparent objects inside the splat raster (their depth and
 colour as input to the blend loop of each pixel), which is another project.
@@ -288,7 +302,7 @@ colour as input to the blend loop of each pixel), which is another project.
    ([Tolerance, reference versions and scenes](#tolerance-reference-versions-and-scenes)). A CLN-D04 requirement; blocks CLN-EV03 and the tasks after it.
 2. The transparency ordering contract with Godot transparents
    ([Transparency ordering with Godot transparents](#transparency-ordering-with-godot-transparents), CLN-LT10). A CLN-D04 requirement.
-   That section has a proposed text (#1859): accept it, and with it the limits for objects that are neither in front nor behind?
+   Answered on 2026-12-26 for Forward+: the rule in that section is accepted, with its limits (#1859).
 3. The capacity limits the chain keeps at default settings: the 65536 raster cap, the
    over-budget drop and the viewport-cover radius clamp
    ([Capacity limits the chain keeps](#capacity-limits-the-chain-keeps)). Is parity measured within them, or must they

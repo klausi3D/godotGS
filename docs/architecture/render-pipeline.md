@@ -132,7 +132,7 @@ What follows from that:
 
 - An object behind or in front is exact at any coverage. One that is neither is an approximation
   where the splats are half transparent; the
-  [proposed contract](adr-reference-quality-contract.md#transparency-ordering-with-godot-transparents)
+  [accepted contract](adr-reference-quality-contract.md#transparency-ordering-with-godot-transparents)
   lists the errors.
 - An object with `depth_test_disabled` or an inverted depth test counts as in front. One with a
   stencil or without a depth test in the middle of the list is drawn before the splats only.
@@ -161,6 +161,11 @@ If the per-pixel sorting cannot run, the splats are drawn over the objects aroun
 `transparent_order_last_fallback_reason`. That is also so, from the same picture on, if one of the textures for the
 sorting cannot be created (`texture_not_created`): the view keeps none of them and tries again after a minute, or when
 its buffers are made anew. `transparent_order_texture_failures_total` counts the tries.
+
+The textures take 20 bytes per pixel of the view without MSAA, and more if a material reads the screen or a transparent object
+writes depth. A view makes them for the first object that needs them and keeps them until its buffers are made anew, for example
+at another size, or until the memory budget needs the room. The shaders and pipelines are made before, in the first two
+pictures with splats.
 
 The textures belong to the memory budget of the splats (`rendering/gaussian_splatting/hlod/route_vram_budget_mb`): they are
 the source `transparent_order` in `hlod_route_live_bytes_by_source` and a term of the frame class. The world, the views and
