@@ -226,12 +226,6 @@ static inline bool is_any_debug_log_enabled() {
 	return is_frame_log_enabled() || is_data_log_enabled();
 }
 
-// Streaming route policy constants.
-enum GSStreamingRoutePolicy {
-	GS_ROUTE_RESIDENT = 0,
-	GS_ROUTE_STREAMING = 1,
-};
-
 struct GSSphereEffectorSettings {
 	int max_effectors = 1;
 	bool enabled = false;
@@ -338,50 +332,6 @@ static inline GSLightingSettings get_lighting_settings(ProjectSettings *p_ps) {
 	return settings;
 }
 
-static inline const char *get_streaming_route_policy_token(int p_policy) {
-	switch (p_policy) {
-		case GS_ROUTE_RESIDENT:
-			return "resident";
-		case GS_ROUTE_STREAMING:
-			return "streaming";
-		default:
-			return "unknown";
-	}
-}
-
-static inline const char *get_streaming_route_policy_source(ProjectSettings *p_ps) {
-	if (!p_ps) {
-		return "default_fallback";
-	}
-	if (!p_ps->has_setting("rendering/gaussian_splatting/streaming/route_policy")) {
-		return "default_fallback";
-	}
-	return "route_policy";
-}
-
-/**
- * @brief Resolve the effective streaming route policy.
- *
- * Scope: **world submissions only.** Consumed by GaussianSplatWorld3D when it
- * builds its WorldSubmission's residency hint (streaming vs resident backend).
- *
- * GaussianSplatNode3D (direct per-instance content) always publishes
- * SUBMISSION_RESIDENCY_HINT_RESIDENT regardless of this setting; do not treat
- * route_policy as a project-wide backend knob. If per-node backend steering is
- * ever needed, introduce a narrow per-world-group setting rather than
- * broadening this one.
- *
- * A world that takes the automatic HLOD route (lod/hlod_auto_route.h) gets
- * the resident hint whatever this says; route_policy decides every other world.
- */
-static inline int get_streaming_route_policy(ProjectSettings *p_ps) {
-	if (!p_ps) {
-		return GS_ROUTE_STREAMING; // safe fallback: preserve existing behavior
-	}
-	return (int)get_uint(p_ps, "rendering/gaussian_splatting/streaming/route_policy",
-			(uint32_t)GS_ROUTE_STREAMING);
-}
-
 static inline GSSphereEffectorSettings get_sphere_effector_settings(ProjectSettings *p_ps, bool p_warn_on_clamp = false) {
 	GSSphereEffectorSettings settings;
 	if (!p_ps) {
@@ -413,12 +363,6 @@ static inline GSSphereEffectorSettings get_sphere_effector_settings(ProjectSetti
 			0.0f, 1.0f);
 	settings.enabled = settings.enabled && settings.max_effectors > 0;
 	return settings;
-}
-
-// The automatic HLOD route (lod/hlod_auto_route.h): on unless the project opts out. The fallback matches the
-// registration in lod/lod_config.cpp.
-inline bool get_hlod_runtime_cut_enabled(ProjectSettings *p_ps) {
-    return get_bool(p_ps, "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", true);
 }
 
 // S6 cross-fade of HLOD transitions (ADR 6.7); the fallback matches the registration in lod/lod_config.cpp.

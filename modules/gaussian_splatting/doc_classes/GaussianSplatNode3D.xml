@@ -732,7 +732,7 @@
 			Shows the per-tile density heatmap.
 		</member>
 		<member name="debug/show_performance_hud" type="bool" setter="set_show_performance_hud" getter="is_showing_performance_hud" default="false">
-			Requests the internal Route &amp; residency HUD ([GaussianSplatDebugHUD]): render, sort and cull route, requested policy, backend and residency lines. It shows no frame or GPU timings; those live in [GaussianSplatPerformanceOverlay].
+			Requests the internal Route &amp; residency HUD ([GaussianSplatDebugHUD]): render, sort and cull route, backend and residency lines. It shows no frame or GPU timings; those live in [GaussianSplatPerformanceOverlay].
 		</member>
 		<member name="debug/show_lod_spheres" type="bool" setter="set_show_lod_spheres" getter="is_showing_lod_spheres" default="true">
 			Shows LOD transition sphere visualization.

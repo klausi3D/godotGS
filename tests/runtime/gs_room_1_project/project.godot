@@ -1,0 +1,18 @@
+; GS-ROOM-1, the playable room. Start it with tests/runtime/gs_room_1.py, which also makes the splat worlds.
+; Like templates/gaussian_splat_template it uses a separate render thread and MSAA. The template asks for 2x MSAA; this uses 4x,
+; which every Vulkan device has. Where 2x is missing (llvmpipe), Godot resolves the depth wrongly and splats cover the meshes in front.
+config_version=5
+
+[application]
+config/name="GodotGS GS-ROOM-1"
+run/main_scene="res://room.tscn"
+
+[display]
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/vsync/vsync_mode=0
+
+[rendering]
+renderer/rendering_method="forward_plus"
+driver/threads/thread_model=2
+anti_aliasing/quality/msaa_3d=2

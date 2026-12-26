@@ -472,10 +472,19 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] import source gua
 			break;
 		}
 		GaussianSplatWorld3D *other = add_node(file.world, Vector3(1, 1, 1));
-		GaussianSplatWorld3D *loading = add_node(file.world, Vector3(1, 2, 1)); // the HLOD route cannot place this one
+		GaussianSplatWorld3D *loading = add_node(file.world, Vector3(1, 1, 1));
 		file.world->set_edited(edited_before);
 		const SilencedErrors silenced;
 		loading->apply_world();
+		{ // The renderer moves this node off the HLOD route, so it loads the payload.
+			GaussianSplatSceneDirector::WorldSubmission submission;
+			if (!GaussianSplatSceneDirector::get_singleton()->get_world_submission(loading->get_instance_id(), &submission) ||
+					!submission.hlod_demotion_callback.is_valid()) {
+				FAIL("the paged world did not take the HLOD route");
+			} else {
+				submission.hlod_demotion_callback.call("unsupported_view_or_material");
+			}
+		}
 		CHECK_MESSAGE(file.world->has_resident_gaussian_data(), "the node did not load the payload");
 		CHECK_MESSAGE(file.world->is_edited() == edited_before, "edited before ", edited_before);
 		free_node(loading);

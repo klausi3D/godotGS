@@ -2,6 +2,7 @@ extern "C" int test_hlod_auto_route_cpp_force_link() { return 0; }
 #include "test_macros.h"
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_asset.h"
+#include "../core/gaussian_splat_ray_query.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_world.h"
 #include "../core/gaussian_splat_hlod_bake.h"
@@ -35,7 +36,7 @@ extern "C" int test_hlod_auto_route_cpp_force_link() { return 0; }
 #include <functional>
 
 // The automatic HLOD route (docs/architecture/adr-one-route-many-producers.md §4.7, decision 5): a world with an HLOD
-// tree takes the HLOD route with no project setting changed; lod/hlod_runtime_cut_enabled = false is the opt-out; a world
+// tree takes the HLOD route with no project setting changed; there is no opt-out; a world
 // without a tree is unchanged. CPU only: the pure plan (lod/hlod_auto_route.h) and the real GaussianSplatWorld3D
 // submission it drives, read back from the director (no RenderingDevice, so no renderer is created).
 namespace TestHlodAutoRoute {
@@ -51,85 +52,45 @@ using gs_hlod_auto_route::plan_world;
 		} \
 	} while (0)
 
-static const char *CUT_KEY = LOD_CONFIG_HLOD_RUNTIME_ENABLED_PATH;
-static const char *ROUTE_KEY = "rendering/gaussian_splatting/streaming/route_policy";
 // Spelled out (not the header constant) so that the red half of the budget case compiles on a base without the setting.
 static const char *MATERIALIZE_BUDGET_KEY = "rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb";
 
-TEST_CASE("[GaussianSplatting][HLOD] automatic route: the plan over tree x payload x paged x route policy x transform x domain") {
-	// LOD off is no domain refusal since one-route PR-7 (OD-3): the world takes the route and draws its leaves cut.
-	// Painterly is none since PR-11b (OD-4a): no source emits a domain refusal today, so the plan's generic domain path
-	// is driven with a probe key.
-	const char *domains[] = { nullptr, "probe_domain_refusal" };
-	// One-route PR-11a-2: the lod/hlod_runtime_cut_enabled opt-out (cut_enabled = false) is no longer a plan input this
-	// case drives; it goes away in PR-11a-3. Every plan here is the one a project gets with no setting changed.
+TEST_CASE("[GaussianSplatting][HLOD] automatic route: the plan over tree x payload x paged x transform") {
+	// LOD off and painterly are no refusal of the route (one-route PR-7, PR-11b). There is no opt-out and no policy (PR-13).
 	for (int kind = 0; kind < 4; ++kind) { // 0 no tree, 1 tree over a resident payload, 2 paged package, 3 tree over a file-backed payload
-		for (bool streaming : { true, false }) {
-			for (bool rigid : { true, false }) {
-				for (const char *domain : domains) {
-					WorldInputs in;
-					in.has_hlod_tree = kind == 1 || kind == 3;
-					in.resident_payload = kind != 3;
-					in.paged = kind == 2;
-					in.rigid_transform = rigid;
-					in.route_policy_streaming = streaming;
-					in.domain_refusal = domain;
-					const WorldPlan plan = plan_world(in);
-					const String what = vformat("kind=%d streaming=%d rigid=%d domain=%s", kind, int(streaming), int(rigid), domain ? domain : "none");
-					if (kind == 0) {
-						// No tree, splats in memory: no snapshot and no reason.
-						CHECK_MESSAGE(!plan.capture_snapshot, what);
-						CHECK_MESSAGE(plan.reason.is_empty(), what);
-					} else if (kind == 3) {
-						// N1 (#1549): a file-backed tree cannot be snapshotted, so it is not an HLOD-route world, but it says
-						// so whatever the transform, domain and policy, with the paged-bake reason.
-						CHECK_MESSAGE(!plan.capture_snapshot, what);
-						CHECK_MESSAGE(plan.reason == String("hlod_file_backed_tree_needs_paged_bake"), what);
-						CHECK_MESSAGE(plan.reason == String(gs_hlod_auto_route::FILE_BACKED_TREE_REASON), what);
-					} else if (!rigid) {
-						CHECK_MESSAGE(!plan.capture_snapshot, what);
-						CHECK_MESSAGE(plan.reason == String("hlod_world_transform_unsupported"), what);
-					} else if (domain && streaming && kind == 1) {
-						// A setup the route never serves gets no snapshot, with a distinct visible reason.
-						CHECK_MESSAGE(!plan.capture_snapshot, what);
-						CHECK_MESSAGE(plan.reason == String("hlod_auto_route_unavailable:") + domain, what);
-					} else {
-						// The automatic route: a snapshot, whatever route_policy says.
-						CHECK_MESSAGE(plan.capture_snapshot, what);
-						CHECK_MESSAGE(plan.reason.is_empty(), what);
-					}
-				}
-			}
+		for (bool rigid : { true, false }) {
+			WorldInputs in;
+			in.has_hlod_tree = kind == 1 || kind == 3;
+			in.resident_payload = kind != 3;
+			in.paged = kind == 2;
+			in.rigid_transform = rigid;
+			const WorldPlan plan = plan_world(in);
+			const String what = vformat("kind=%d rigid=%d", kind, int(rigid));
+			// No tree, splats in memory: no snapshot and no reason. A file-backed tree cannot be snapshotted and says so whatever
+			// the transform (N1, #1549).
+			const String reason = kind == 0 ? String() : kind == 3 ? String("hlod_file_backed_tree_needs_paged_bake")
+					: rigid                                        ? String()
+																   : String("hlod_world_transform_unsupported");
+			CHECK_MESSAGE(plan.reason == reason, what, ": ", plan.reason);
+			CHECK_MESSAGE(plan.capture_snapshot == (rigid && (kind == 1 || kind == 2)), what);
 		}
 	}
-	// A file-backed world without a tree names itself whatever the policy; also with the opt-out set, because nothing draws it.
-	for (bool streaming : { true, false }) {
-		WorldInputs in;
-		in.file_backed = true;
-		in.route_policy_streaming = streaming;
-		CHECK(plan_world(in).reason == String("hlod_file_backed_world_needs_paged_package"));
-		CHECK(plan_world(in).reason == String(gs_hlod_auto_route::FILE_BACKED_WORLD_REASON));
-		CHECK_FALSE(plan_world(in).capture_snapshot);
-		in.cut_enabled = false;
-		CHECK(plan_world(in).reason == String(gs_hlod_auto_route::FILE_BACKED_WORLD_REASON));
-		in.has_hlod_tree = true;
-		CHECK(plan_world(in).reason == String(gs_hlod_auto_route::FILE_BACKED_TREE_REASON));
-		in.has_hlod_tree = false;
-		in.cut_enabled = true;
-		in.paged = true; // A V4 package has a file too, and its own route.
-		CHECK(plan_world(in).reason.is_empty());
-	}
-}
-
-// [Config]: the strict Config lane. In the advisory [untagged] lane this case failed from #1309 on and CI stayed green (#1371).
-// One-route PR-11a-2: the half of this case that pinned the lod/hlod_runtime_cut_enabled opt-out (its default and its
-// getter) is gone with the opt-out's tests; the setting itself goes away in PR-11a-3.
-TEST_CASE("[GaussianSplatting][HLOD][Config] automatic route: route_policy defaults to streaming") {
-	ProjectSettings *ps = ProjectSettings::get_singleton();
-	if (!ps) { FAIL("ProjectSettings singleton required"); return; }
-	// route_policy keeps its default: streaming. It decides only worlds that do not take the HLOD route.
-	if (!ps->has_setting(ROUTE_KEY)) { FAIL("streaming/route_policy is not registered"); return; }
-	CHECK(int(ps->property_get_revert(ROUTE_KEY)) == int(gs::settings::GS_ROUTE_STREAMING));
+	CHECK(String("hlod_file_backed_tree_needs_paged_bake") == String(gs_hlod_auto_route::FILE_BACKED_TREE_REASON));
+	// A file-backed world without a tree names itself, and so does the empty world of a failed import, whatever else is true of it.
+	WorldInputs in;
+	in.file_backed = true;
+	CHECK(plan_world(in).reason == String("hlod_file_backed_world_needs_paged_package"));
+	CHECK(plan_world(in).reason == String(gs_hlod_auto_route::FILE_BACKED_WORLD_REASON));
+	CHECK_FALSE(plan_world(in).capture_snapshot);
+	in.has_hlod_tree = true; // With a tree, the tree's reason: its remedy is another one.
+	CHECK(plan_world(in).reason == String(gs_hlod_auto_route::FILE_BACKED_TREE_REASON));
+	in.has_hlod_tree = false;
+	in.import_failed = true;
+	CHECK(plan_world(in).reason == String(gs_hlod_auto_route::IMPORT_FAILED_REASON));
+	CHECK_FALSE(plan_world(in).capture_snapshot);
+	in.import_failed = false;
+	in.paged = true; // A V4 package has a file too, and its own route.
+	CHECK(plan_world(in).reason.is_empty());
 }
 
 static Ref<GaussianSplatAsset> node_asset() {
@@ -211,7 +172,6 @@ static Ref<GaussianSplatWorld> load_world(Tree p_tree, String &r_path, bool p_mi
 struct RouteCase {
 	Tree tree = Tree::NONE;
 	uint32_t nodes = 0;
-	bool route_policy_resident = false; // false: route_policy left at its default (streaming)
 	bool lod_disabled = false; // quality/lod_enabled = false: a leaves cut on the HLOD route (one-route PR-7, OD-3)
 	bool moved = false; // a rigid, non-identity world transform (translation + rotation + uniform scale; one-route PR-8)
 	bool non_rigid = false; // a world transform with a non-uniform scale
@@ -252,7 +212,7 @@ struct RouteResult {
 	int file_backed_warnings = 0;
 	int fallback_errors = 0; // errors that a paged world could not be loaded into memory, over the case
 	int import_refusal_warnings = 0; // warnings that name the import's refusal, over the case
-	int transform_warnings = 0; // warnings that name the node's transform, over the case
+	int transform_errors = 0; // errors that name the node's transform, over the case
 	int tree_less_warnings = 0; // warnings that a streamed world has no tree, over the case
 };
 
@@ -270,7 +230,7 @@ struct ScopedFileBackedWarnings : public ErrorHandlerList {
 			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->fallback_errors;
 		}
 		if (p_type != ERR_HANDLER_WARNING && p_type != ERR_HANDLER_ERROR) { return; } // An old file is an error: nothing draws it.
-		if (p_type == ERR_HANDLER_WARNING && text.contains("(hlod_world_transform_unsupported): This node's transform")) {
+		if (p_type == ERR_HANDLER_ERROR && text.contains("(hlod_world_transform_unsupported): This node's transform")) {
 			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->transform;
 		}
 		if (text.contains("streamed from its file and has no HLOD tree")) {
@@ -301,11 +261,6 @@ static RouteResult run_case(const RouteCase &p_case) {
 	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
 	const bool owns_director = director == nullptr;
 	if (owns_director) { director = memnew(GaussianSplatSceneDirector); }
-	// No flag set: both keys at their registered defaults, the policy only where the case says so.
-	const bool had_cut = ps->has_setting(CUT_KEY), had_route = ps->has_setting(ROUTE_KEY);
-	const Variant prev_cut = had_cut ? ps->get_setting(CUT_KEY) : Variant(), prev_route = had_route ? ps->get_setting(ROUTE_KEY) : Variant();
-	ps->set_setting(CUT_KEY, ps->property_get_revert(CUT_KEY));
-	ps->set_setting(ROUTE_KEY, p_case.route_policy_resident ? Variant(int64_t(gs::settings::GS_ROUTE_RESIDENT)) : ps->property_get_revert(ROUTE_KEY));
 	const char *wind_key = gs::settings::WIND_ENABLED_PATH;
 	const char *effectors_key = "rendering/gaussian_splatting/effects/sphere_effector_enabled";
 	const Variant prev_wind = ps->get_setting(wind_key), prev_effectors = ps->get_setting(effectors_key);
@@ -401,8 +356,6 @@ static RouteResult run_case(const RouteCase &p_case) {
 	tree->process(0.0);
 	if (owns_director) { memdelete(director); }
 	g_quantization_config.per_chunk_quantization = previous_quantized;
-	if (had_cut) { ps->set_setting(CUT_KEY, prev_cut); } else { ps->clear(CUT_KEY); }
-	if (had_route) { ps->set_setting(ROUTE_KEY, prev_route); } else { ps->clear(ROUTE_KEY); }
 	ps->set_setting(wind_key, prev_wind);
 	ps->set_setting(effectors_key, prev_effectors);
 	if (had_budget) { ps->set_setting(MATERIALIZE_BUDGET_KEY, prev_budget); } else { ps->clear(MATERIALIZE_BUDGET_KEY); }
@@ -421,7 +374,7 @@ static RouteResult run_case(const RouteCase &p_case) {
 	if (!path.is_empty()) { DirAccess::remove_absolute(path); }
 	if (!p_case.import_refusal.is_empty()) { DirAccess::remove_absolute(path + ".import"); }
 	result.import_refusal_warnings = file_backed_warnings.import_refusal;
-	result.transform_warnings = file_backed_warnings.transform;
+	result.transform_errors = file_backed_warnings.transform;
 	return result;
 }
 
@@ -448,7 +401,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a world the impor
 	const RouteResult r = run_case(c);
 	if (!r.ok) { FAIL("non-rigid: ", r.failure); return; }
 	CHECK(r.submission.hlod_reason == String("hlod_file_backed_world_needs_paged_package"));
-	CHECK(r.transform_warnings == 1);
+	CHECK(r.transform_errors == 1);
 	CHECK(r.tree_less_warnings == 1);
 }
 
@@ -590,10 +543,10 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 	}
 }
 
-TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: route_policy, a refused domain and a non-rigid world keep their routes; a rigid one takes the HLOD route") {
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: LOD off and a rigid transform take the HLOD route, a non-rigid one is refused") {
 	const int32_t RESIDENT = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
 	{
-		// One-route PR-7 (OD-3): LOD off under the default policy takes the HLOD route (a leaves cut there), with the node
+		// One-route PR-7 (OD-3): LOD off takes the HLOD route (a leaves cut there), with the node
 		// instances as rows of the same bundle. It no longer keeps the chunk route (hlod_auto_route_unavailable:lod_disabled).
 		RouteCase c;
 		c.tree = Tree::RESIDENT;
@@ -603,18 +556,6 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		if (!r.ok) { FAIL("lod off: ", r.failure); return; }
 		CHECK(r.has_snapshot);
 		CHECK(r.hlod_world_submission);
-		CHECK(r.submission.hlod_reason.is_empty());
-		CHECK(r.submission.desired_residency_hint == RESIDENT);
-	}
-	{
-		// The same under route_policy = resident.
-		RouteCase c;
-		c.tree = Tree::RESIDENT;
-		c.lod_disabled = true;
-		c.route_policy_resident = true;
-		const RouteResult r = run_case(c);
-		if (!r.ok) { FAIL("lod off resident: ", r.failure); return; }
-		CHECK(r.has_snapshot);
 		CHECK(r.submission.hlod_reason.is_empty());
 		CHECK(r.submission.desired_residency_hint == RESIDENT);
 	}
@@ -646,18 +587,29 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		CHECK(r.submission.transform.origin.is_equal_approx(Vector3(1.0f, 0.0f, 0.0f)));
 		CHECK(r.submission.transform.basis.get_scale().is_equal_approx(Vector3(1.5f, 1.5f, 1.5f)));
 	}
-	{
-		// A non-uniform scale cannot be placed: no snapshot, the transform reason, and it is counted.
+	// A non-uniform scale cannot be placed: the world keeps its place without splats, and says why once. It is never drawn at its
+	// authored positions, and a paged one is never loaded into memory for it, however much it might.
+	for (Tree kind : { Tree::RESIDENT, Tree::PAGED }) {
 		const uint64_t refusals_before = gs_hlod_world_placement::transform_refusals().load();
 		RouteCase c;
-		c.tree = Tree::RESIDENT;
+		c.tree = kind;
 		c.non_rigid = true;
+		c.apply_again = 2;
+		c.materialize_budget_mb = 2048;
 		const RouteResult r = run_case(c);
 		if (!r.ok) { FAIL("non-rigid: ", r.failure); return; }
+		CAPTURE(int(kind));
 		CHECK_FALSE(r.has_snapshot);
+		CHECK(r.submission.gaussian_data.is_null());
+		CHECK(r.submission.payload_source.is_null());
+		CHECK(r.submission.static_chunks.is_empty());
+		CHECK(r.still_paged == (kind == Tree::PAGED));
 		CHECK(r.submission.hlod_reason == String("hlod_world_transform_unsupported"));
 		CHECK(r.submission.desired_residency_hint == RESIDENT);
-		CHECK(gs_hlod_world_placement::transform_refusals().load() == refusals_before + 1);
+		CHECK(gs_hlod_world_placement::transform_refusals().load() == refusals_before + 3); // one for each of the three submissions
+		CHECK(r.transform_errors == 1);
+		CHECK(r.configuration_warnings.count("It is not drawn.") == 1);
+		CHECK(r.configuration_warnings.contains("Bake Transform Into World"));
 	}
 }
 
@@ -749,26 +701,23 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic route: the demotion state machine
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: a demoted world resubmits on the route it has without the automatic route and stays there") {
 	const int32_t RESIDENT = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
 	for (Tree tree : { Tree::RESIDENT, Tree::PAGED }) {
-		for (bool resident_policy : { false, true }) {
-			// The node takes any cause the renderer asks for (since PR-11b only quantized_mixed_dc_node does; a view never
-			// asks, MF-1); this one is the gate's key, kept as a generic cause.
-			RouteCase c;
-			c.tree = tree;
-			c.nodes = 2;
-			c.route_policy_resident = resident_policy;
-			c.demote_cause = "unsupported_view_or_material";
-			const RouteResult r = run_case(c);
-			const String what = vformat("tree=%d resident_policy=%d", int(tree), resident_policy);
-			if (!r.ok) { FAIL(what, ": ", r.failure); return; }
-			CHECK_MESSAGE(r.before_had_snapshot, what);
-			CHECK_MESSAGE(!r.has_snapshot, what);
-			CHECK_MESSAGE(r.submission.hlod_reason == String("hlod_auto_route_demoted:unsupported_view_or_material"), what);
-			CHECK_MESSAGE(!r.submission.hlod_demotion_callback.is_valid(), what); // nothing left to demote
-			// Drawn from memory whatever route_policy says; a paged world loaded its payload into memory.
-			CHECK_MESSAGE(r.submission.desired_residency_hint == RESIDENT, what);
-			CHECK_MESSAGE(!r.still_paged, what);
-			CHECK_MESSAGE(r.world_count > 0, what);
-		}
+		// The node takes any cause the renderer asks for (since PR-11b only quantized_mixed_dc_node does; a view never
+		// asks, MF-1); this one is the gate's key, kept as a generic cause.
+		RouteCase c;
+		c.tree = tree;
+		c.nodes = 2;
+		c.demote_cause = "unsupported_view_or_material";
+		const RouteResult r = run_case(c);
+		const String what = vformat("tree=%d", int(tree));
+		if (!r.ok) { FAIL(what, ": ", r.failure); return; }
+		CHECK_MESSAGE(r.before_had_snapshot, what);
+		CHECK_MESSAGE(!r.has_snapshot, what);
+		CHECK_MESSAGE(r.submission.hlod_reason == String("hlod_auto_route_demoted:unsupported_view_or_material"), what);
+		CHECK_MESSAGE(!r.submission.hlod_demotion_callback.is_valid(), what); // nothing left to demote
+		// Drawn from memory; a paged world loaded its payload into memory.
+		CHECK_MESSAGE(r.submission.desired_residency_hint == RESIDENT, what);
+		CHECK_MESSAGE(!r.still_paged, what);
+		CHECK_MESSAGE(r.world_count > 0, what);
 	}
 	{
 		// Decision N5: a quantized tree that mixes DC encodings takes the route like any other; a paged package stays paged.
@@ -817,59 +766,30 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 	}
 }
 
-// MF-1 (production review 2026-11-25, ADR beyond-VRAM I-8): every route by which the node loads a V4 paged world into
-// memory (a setup the HLOD route never serves, a demotion) is held to
-// lod/hlod_paged_materialize_ram_budget_mb. Over the budget the world stays paged and says so; it never loads. On a base
+// MF-1 (production review 2026-11-25, ADR beyond-VRAM I-8): the one way by which the node loads a V4 paged world into
+// memory (a demotion) is held to lod/hlod_paged_materialize_ram_budget_mb. Over the budget the world stays paged and says so; it never loads. On a base
 // without the budget every case below loads the payload (still_paged false): red by assertion.
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: a paged world never loads into memory beyond the RAM budget") {
-	const String OVER = "hlod_paged_materialize_over_ram_budget";
-	struct Named {
-		const char *what;
+	{
 		RouteCase c;
-	};
-	LocalVector<Named> cases;
-	{
-		// Known at submission. The mixed-DC case that stood here loads nothing any more (N5, checked above); a transform the
-		// route cannot place is the other setup that is known then and leaves the route.
-		Named n{ "non-rigid transform", RouteCase() };
-		n.c.non_rigid = true;
-		cases.push_back(n);
-	}
-	{
-		Named n{ "demotion quantized_mixed_dc_node", RouteCase() };
-		n.c.demote_cause = "quantized_mixed_dc_node";
-		cases.push_back(n);
-	}
-	for (Named &n : cases) {
-		n.c.tree = Tree::PAGED;
-		// 1. Budget 0 (never load): the world stays paged, loads nothing, and the reason says why.
-		RouteCase over = n.c;
+		c.tree = Tree::PAGED;
+		c.demote_cause = "quantized_mixed_dc_node";
+		// 1. Budget 0 (never load): the demotion is refused, the world keeps its HLOD route (the refused frames draw nothing, with
+		// their own reason) instead of being demoted to a route that draws nothing for good.
+		RouteCase over = c;
 		over.materialize_budget_mb = 0;
 		over.apply_again = 2;
 		const RouteResult r = run_case(over);
-		if (!r.ok) { FAIL(n.what, ": ", r.failure); continue; }
-		CHECK_MESSAGE(r.still_paged, String(String(n.what) + ": a paged world loaded its payload into memory beyond the RAM budget"));
-		CHECK_MESSAGE(r.world_count == 0, n.what);
-		if (n.c.demote_cause.is_empty()) {
-			// Known at submission: no snapshot route to stay on, so nothing draws, with the reason.
-			CHECK_MESSAGE(!r.has_snapshot, n.what);
-			CHECK_MESSAGE(r.submission.hlod_reason == OVER, String(String(n.what) + ": reason " + r.submission.hlod_reason));
-			// The scene tree says so, once, with the way out: into a file the transform bakes at any size.
-			CHECK_MESSAGE((r.configuration_warnings.count("draws nothing") == 1 && r.configuration_warnings.contains("Bake Transform Into World") && !r.configuration_warnings.contains("Streamable Copy")), n.what, ": ", r.configuration_warnings);
-			CHECK_MESSAGE(r.fallback_errors == 1, n.what, ": printed ", r.fallback_errors, " times for three submissions");
-			CHECK_FALSE(r.configuration_warnings.contains("raise the limit")); // it would draw the world without its transform
-		} else {
-			// A late refusal: the demotion is refused, the world keeps its HLOD route (the refused frames draw nothing,
-			// with their own reason) instead of being demoted to a route that draws nothing for good.
-			CHECK_MESSAGE(r.has_snapshot, n.what);
-			CHECK_MESSAGE(!r.submission.hlod_reason.begins_with(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX), String(String(n.what) + ": reason " + r.submission.hlod_reason));
-		}
-		// 2. The legal route (discrimination): the same case at the default budget loads the small fixture as before.
-		const RouteResult d = run_case(n.c);
-		if (!d.ok) { FAIL(n.what, " (default budget): ", d.failure); continue; }
-		CHECK_FALSE(d.configuration_warnings.contains("draws nothing"));
-		CHECK_MESSAGE(!d.still_paged, String(String(n.what) + ": the default budget refused a fixture of a few splats"));
-		CHECK_MESSAGE(d.world_count > 0, n.what);
+		if (!r.ok) { FAIL("over the budget: ", r.failure); return; }
+		CHECK_MESSAGE(r.still_paged, "a paged world loaded its payload into memory beyond the RAM budget");
+		CHECK(r.world_count == 0);
+		CHECK(r.has_snapshot);
+		CHECK_MESSAGE(!r.submission.hlod_reason.begins_with(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX), r.submission.hlod_reason);
+		// 2. The legal route (discrimination): the same case at the default budget loads the small fixture.
+		const RouteResult d = run_case(c);
+		if (!d.ok) { FAIL("default budget: ", d.failure); return; }
+		CHECK_MESSAGE(!d.still_paged, "the default budget refused a fixture of a few splats");
+		CHECK(d.world_count > 0);
 	}
 	{
 		// The budget concerns loading only: a resident world with a tree demotes as before at budget 0 (nothing to load).
@@ -932,10 +852,6 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
 	const bool owns_director = director == nullptr;
 	if (owns_director) { director = memnew(GaussianSplatSceneDirector); }
-	const bool had_cut = ps->has_setting(CUT_KEY), had_route = ps->has_setting(ROUTE_KEY);
-	const Variant prev_cut = had_cut ? ps->get_setting(CUT_KEY) : Variant(), prev_route = had_route ? ps->get_setting(ROUTE_KEY) : Variant();
-	ps->set_setting(CUT_KEY, ps->property_get_revert(CUT_KEY));
-	ps->set_setting(ROUTE_KEY, ps->property_get_revert(ROUTE_KEY));
 	const String CAUSE = "unsupported_view_or_material";
 	const String DEMOTED = String("hlod_auto_route_demoted:") + CAUSE;
 	const RID scenario = root->get_world_3d()->get_scenario();
@@ -1013,8 +929,6 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		if (!replacement_path.is_empty()) { DirAccess::remove_absolute(replacement_path); }
 	}
 	if (owns_director) { memdelete(director); }
-	if (had_cut) { ps->set_setting(CUT_KEY, prev_cut); } else { ps->clear(CUT_KEY); }
-	if (had_route) { ps->set_setting(ROUTE_KEY, prev_route); } else { ps->clear(ROUTE_KEY); }
 }
 
 } // namespace TestHlodAutoRoute
@@ -1162,8 +1076,6 @@ TEST_CASE("[GaussianSplatting][HLOD] world placement (one-route PR-8): a moved w
 // the success and refusal expectations below fail; the determinism case does not depend on the switch.
 namespace TestHlodResidentAutoTree {
 namespace art = gs_hlod_resident_auto_tree;
-using TestHlodAutoRoute::CUT_KEY;
-using TestHlodAutoRoute::ROUTE_KEY;
 using TestHlodAutoRoute::RouteCase;
 using TestHlodAutoRoute::RouteResult;
 using TestHlodAutoRoute::Tree;
@@ -1315,8 +1227,6 @@ struct C2bScene {
 	ProjectSettings *ps = nullptr;
 	GaussianSplatSceneDirector *director = nullptr;
 	bool owns_director = false;
-	bool had_cut = false, had_route = false;
-	Variant prev_cut, prev_route;
 	Ref<GaussianSplatWorld> world;
 	GaussianSplatWorld3D *node = nullptr;
 	String failure;
@@ -1329,12 +1239,6 @@ struct C2bScene {
 		director = GaussianSplatSceneDirector::get_singleton();
 		owns_director = director == nullptr;
 		if (owns_director) { director = memnew(GaussianSplatSceneDirector); }
-		had_cut = ps->has_setting(CUT_KEY);
-		had_route = ps->has_setting(ROUTE_KEY);
-		prev_cut = had_cut ? ps->get_setting(CUT_KEY) : Variant();
-		prev_route = had_route ? ps->get_setting(ROUTE_KEY) : Variant();
-		ps->set_setting(CUT_KEY, ps->property_get_revert(CUT_KEY));
-		ps->set_setting(ROUTE_KEY, ps->property_get_revert(ROUTE_KEY));
 		art::set_budget_override_for_test(p_budget);
 		world.instantiate();
 		world->set_gaussian_data(wall_data(p_splats));
@@ -1362,16 +1266,12 @@ struct C2bScene {
 		art::set_budget_override_for_test(nullptr);
 		if (owns_director) { memdelete(director); }
 		if (ps) {
-			if (had_cut) { ps->set_setting(CUT_KEY, prev_cut); } else { ps->clear(CUT_KEY); }
-			if (had_route) { ps->set_setting(ROUTE_KEY, prev_route); } else { ps->clear(ROUTE_KEY); }
 		}
 	}
 };
 
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tree (one-route PR-6): a resident world without a tree takes the HLOD route; a streamed one is refused by name") {
 	const int32_t RESIDENT = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
-	// One-route PR-11a-2: the opt-out half of this case (lod/hlod_runtime_cut_enabled = false kept the routing from before)
-	// is gone with the opt-out's tests.
 	for (uint32_t nodes : { 0u, 2u }) {
 		const uint64_t builds_before = art::builds().load();
 		const uint64_t refusals_before = art::refusals().load();
@@ -1763,22 +1663,25 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensa
 	scene.director->register_instance(scan->get_instance_id(), TestHlodAutoRoute::node_asset(), Transform3D(Basis(), Vector3(0, 0, -6)), 1.0f, 0.0f,
 			GS_INSTANCE_FLAG_ANTIALIASED);
 	GaussianSplatSceneDirector::WorldSubmission s;
-	// The flag of the world's row and of the scan's, from the rows the HLOD route uploads. -1: not two rows.
+	// The flag of the world's row and of the scan's, from the rows the HLOD route uploads. -1: no such row.
 	auto flags = [&](int &r_world, int &r_scan) {
 		LocalVector<InstanceDataGPU> rows;
 		LocalVector<InstanceGradingGPU> grading;
 		LocalVector<uint64_t> asset_ids, keys;
 		scene.director->test_build_hlod_instance_rows_for_scenario(scenario, rows, grading, asset_ids, keys);
 		r_world = rows.size() == 2 ? int((rows[0].ids[1] & GS_INSTANCE_FLAG_ANTIALIASED) != 0u) : -1;
+		if (rows.is_empty()) { // A world that is not drawn: the route draws the objects alone, behind an empty first row.
+			scene.director->test_build_hlod_instance_rows_for_scenario(scenario, rows, grading, asset_ids, keys, true);
+		}
 		r_scan = rows.size() == 2 ? int((rows[1].ids[1] & GS_INSTANCE_FLAG_ANTIALIASED) != 0u) : -1;
 	};
-	auto expect = [&](const String &p_what, bool p_snapshot, bool p_merged) {
+	auto expect = [&](const String &p_what, bool p_snapshot, bool p_merged, bool p_drawn = true) {
 		int world_flag = -1, scan_flag = -1;
 		if (!scene.submission(s)) { FAIL(p_what, ": no submission"); return; }
 		CHECK_MESSAGE(s.hlod_snapshot.is_valid() == p_snapshot, p_what);
 		CHECK_MESSAGE(s.has_merged_levels == p_merged, p_what);
 		flags(world_flag, scan_flag);
-		CHECK_MESSAGE(world_flag == int(!p_merged), p_what);
+		CHECK_MESSAGE(world_flag == (p_drawn ? int(!p_merged) : -1), p_what);
 		CHECK_MESSAGE(scan_flag == 1, p_what);
 	};
 	expect("merged world", true, true);
@@ -1813,22 +1716,37 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensa
 		SceneTree::get_singleton()->flush_transform_notifications(); // As the next frame does.
 		scene.flush();
 	};
-	// So does a stretch the route cannot place, there and back; applied while stretched, the world is decided anew.
+	// A ray through the wall: true if the world leaves the answer open.
+	auto open = [&]() {
+		Ref<GaussianSplatRayQueryParameters3D> ray;
+		ray.instantiate();
+		ray->set_from(Vector3(0.125f, 0.125f, 2.0f));
+		ray->set_to(Vector3(0.125f, 0.125f, -10.0f));
+		Ref<GaussianSplatRayQueryResult3D> result;
+		result.instantiate();
+		scene.director->intersect_ray(scene.root->get_world_3d(), ray, result);
+		return result->is_partial();
+	};
+	// So does a stretch the route cannot place, there and back; applied while stretched, the world is decided anew. While
+	// stretched it is not drawn: no row of its own, and the scan beside it stays.
 	scene.node->apply_world();
 	scale(Vector3(1, 2, 1));
-	expect("merged world, stretched", false, true);
+	expect("merged world, stretched", false, true, false);
+	CHECK_FALSE_MESSAGE(open(), "a script that waits for the complete answer of a ray would wait for ever for a world that is not drawn");
+	scene.node->set_scale(Vector3(1, 1, 1));
+	CHECK_MESSAGE(open(), "the world comes back with the next frame");
 	scale(Vector3(1, 1, 1));
 	expect("merged world, placed again", true, true);
 	scale(Vector3(1, 2, 1));
 	scene.node->apply_world();
-	expect("merged world, applied while stretched", false, false);
+	expect("merged world, applied while stretched", false, false, false);
 	scale(Vector3(1, 1, 1));
 	expect("merged world, applied and placed again", true, true);
 	// A payload replaced while stretched is not the one the kept answer was about.
 	scale(Vector3(1, 2, 1));
 	scene.world->set_gaussian_data(TestHlodAutoRoute::wall_data(large));
 	scene.flush();
-	expect("merged world, replaced while stretched", false, false);
+	expect("merged world, replaced while stretched", false, false, false);
 	scale(Vector3(1, 1, 1));
 	// Nor is one replaced while demoted, whether the new one has merged levels or not.
 	scene.node->apply_world();

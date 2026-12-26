@@ -10,8 +10,8 @@ class GaussianSplatWorld;
 // in memory; streamed from its file it is not drawn. Next to a visible splat object it is not drawn at all, because the objects
 // take the HLOD route. GaussianSplatWorld3D's configuration
 // and runtime warnings and the export preflight share this check, so they cannot disagree.
-// A paged world has no problem of its own. What keeps it off the route is the node's transform (TRANSFORM) or a setting. It then
-// has to fit into memory, and where it does not the node says that instead (GaussianSplatWorld3D::_paged_memory_problem()).
+// A paged world has no problem of its own. A node transform that the route cannot place (TRANSFORM) keeps any world off it, and
+// such a world is not drawn at all: from memory it would stand in the wrong place.
 namespace gs_hlod_world_route_check {
 
 enum class Problem {
@@ -26,7 +26,7 @@ enum class Problem {
 };
 
 Problem find(const GaussianSplatWorld &p_world);
-// There are no splats, or only in a file that no route reads: not drawn whatever lod/hlod_runtime_cut_enabled says.
+// There are no splats, or only in a file that no route reads: never drawn.
 inline bool never_drawn(Problem p_problem) {
 	return p_problem == Problem::IMPORT_FAILED || p_problem == Problem::FILE_BACKED_TREE || p_problem == Problem::FILE_BACKED_NO_TREE;
 }

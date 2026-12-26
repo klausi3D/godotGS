@@ -204,17 +204,6 @@
         "macro|REQUIRE_GPU_DEVICE|62eb67f2ce"
       ]
     },
-    "modules/gaussian_splatting/tests/test_renderer_pipeline.h": {
-      "owner": "gaussian-splatting-module",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/595",
-      "conversion_slice": "GS-595-B",
-      "count": 3,
-      "sites": [
-        "message|2fdc85c6d5|2e1e76eda5",
-        "message|2fdc85c6d5|7f5ae069b6",
-        "message|2fdc85c6d5|afac59d927"
-      ]
-    },
     "modules/gaussian_splatting/tests/test_scene_director_submission_scaffolding.h": {
       "owner": "gaussian-splatting-module",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/595",

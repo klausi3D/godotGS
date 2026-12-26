@@ -137,20 +137,12 @@ func _fail(reason: String) -> void:
 
 
 func _pin_settings() -> Dictionary:
-	# The project file (tests/runtime/gs_combined_1_project/project.godot) pins the rest;
-	# these are the per-variant route settings. Variant A takes the ones a new project has and records them.
-	const ROUTE_SETTINGS := ["rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", "rendering/gaussian_splatting/streaming/route_policy"]
+	# The project file (tests/runtime/gs_combined_1_project/project.godot) pins the rest.
 	var pinned := {
 		"rendering/gaussian_splatting/instance_pipeline/enabled": true,
 		"rendering/gaussian_splatting/sorting/force_cpu_sort": false,
 		"rendering/gaussian_splatting/compression/per_chunk_quantization": 0,
 	}
-	if _variant_id == "B":
-		pinned["rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled"] = true
-		pinned["rendering/gaussian_splatting/streaming/route_policy"] = 0
-	else:
-		for key: String in ROUTE_SETTINGS:
-			pinned[key] = ProjectSettings.get_setting(key)
 	for key in pinned:
 		ProjectSettings.set_setting(key, pinned[key])
 	ProjectSettings.emit_signal("settings_changed")
@@ -213,7 +205,8 @@ func _box_arrays(lo: Vector3, hi: Vector3, bone: int) -> Array:
 	]
 	for face in faces:
 		var q: Array = face[1]
-		for idx in [0, 1, 2, 0, 2, 3]:
+		# The corners go round counter-clockwise seen from outside; Godot draws the side that is clockwise (#1310).
+		for idx in [0, 2, 1, 0, 3, 2]:
 			verts.append(q[idx])
 			normals.append(face[0])
 			bones.append_array(PackedInt32Array([bone, 0, 0, 0]))
@@ -853,13 +846,18 @@ func _footprint(caster: Vector3, receiver_y: float) -> Vector3:
 	return caster + d * ((receiver_y - caster.y) / d.y)
 
 
-func _measure_shadows(img: Image) -> Dictionary:
-	var setups := {
+# Where S2 to S4 look for the shadow. The lit control is SHADOW_CONTROL_OFFSET beside it.
+func _shadow_points() -> Dictionary:
+	return {
 		# Ring casters: the ROI sits under the tube (+0.4 m in x), not under the hole.
 		"mesh_floor_under_splat_object": _footprint(Content.S2_CASTER + Vector3(0.4, 0, 0), Content.S2_FLOOR_CENTER.y),
 		"splat_ground_under_mesh": _footprint(Content.S3_MESH_CENTER, 0.0),
 		"splat_object_over_splat_world": _footprint(Content.S4_CASTER + Vector3(0.4, 0, 0), 0.0),
 	}
+
+
+func _measure_shadows(img: Image) -> Dictionary:
+	var setups := _shadow_points()
 	var out := {}
 	for name in setups:
 		var p: Vector3 = setups[name]
@@ -1339,7 +1337,7 @@ func _run() -> void:
 		"build_optimized_source": "env:GS_COMBINED_1_BUILD_OPTIMIZED",
 		"engine_version": Engine.get_version_info(),
 		"pinned_settings": pinned,
-		"route_note": "B pins hlod_runtime_cut_enabled=true and route_policy=0" if _variant_id == "B" else "A takes the route settings of a new project",
+		"route_note": "there is one route, and no setting chooses it",
 		"world": {"kind": world["kind"], "streamed": world["streamed"], "chunk_count": world["chunk_count"],
 				"payload_mode": world["payload_mode"], "resident_only_reason": world["resident_only_reason"],
 				"sh_degree": world["sh_degree"], "splats": world_info["splats"], "counts": world_info["counts"],
