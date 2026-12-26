@@ -47,14 +47,15 @@ layout(push_constant, std430) uniform SplatSceneDepthParams {
     float depth_linearize_add;
     int depth_is_orthogonal;
     float min_coverage;
-    float pad0;
-    float pad1;
+    int drawn_width;
+    int drawn_height;
 } params;
 
 // Fragment entry point: writes a raw (reversed) depth where the splats cover enough of the pixel.
 void main() {
-    // A depth must not be filtered, and the splat images can be smaller than the scene.
-    ivec2 size = textureSize(splat_color, 0);
+    // A depth must not be filtered, and the splat images can have fewer pixels than the scene. Only the drawn part of them holds
+    // the picture: a smaller view is rastered into a larger grid, from its first pixel (#1873).
+    ivec2 size = clamp(ivec2(params.drawn_width, params.drawn_height), ivec2(1), textureSize(splat_color, 0));
     ivec2 texel = clamp(ivec2(uv_interp * vec2(size)), ivec2(0), size - 1);
     bool solid = texelFetch(splat_color, texel, 0).a >= params.min_coverage;
 

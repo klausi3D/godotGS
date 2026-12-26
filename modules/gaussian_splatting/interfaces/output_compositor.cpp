@@ -1960,7 +1960,7 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
                 splat_composite_pending = pre_upscale_phase && copy_result.success;
                 if (splat_composite_pending && copy_result.dest_size == viewport_size) {
                     splat_scene_depth_push = { params.z_near, params.z_far, params.depth_linearize_mul, params.depth_linearize_add,
-                        params.depth_is_orthogonal ? 1 : 0, GsSplatSceneDepthPass::MIN_COVERAGE, 0.0f, 0.0f };
+                        params.depth_is_orthogonal ? 1 : 0, GsSplatSceneDepthPass::MIN_COVERAGE, copy_result.source_size.x, copy_result.source_size.y };
                     splat_scene_depth_pending = true;
                 }
                 if (scaled && live_copy) {

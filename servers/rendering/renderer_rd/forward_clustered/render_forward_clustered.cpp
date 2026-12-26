@@ -2088,6 +2088,8 @@ bool RenderForwardClustered::_render_transparents_around_gaussian_splats(RenderD
 
 		GsSplatSceneDepthPush push = {};
 		push.min_coverage = GsSplatSceneDepthPass::MIN_COVERAGE;
+		push.drawn_width = rect.size.x; // The layer has the size of the view.
+		push.drawn_height = rect.size.y;
 		if (!gaussian_depth_pass) {
 			gaussian_depth_pass = memnew(GsSplatSceneDepthPass);
 		}

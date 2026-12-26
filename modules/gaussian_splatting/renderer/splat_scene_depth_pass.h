@@ -9,7 +9,7 @@
 class GsSplatSceneDepthShaderRD;
 
 // Push constants of gs_splat_scene_depth.glsl. The depth fields are those of the viewport composite (OutputCopyParams);
-// only MODE_SPLATS reads them.
+// only MODE_SPLATS reads them. The drawn size is the part of the splat images, from their first pixel, that holds the picture.
 struct GsSplatSceneDepthPush {
     float z_near;
     float z_far;
@@ -17,8 +17,8 @@ struct GsSplatSceneDepthPush {
     float depth_linearize_add;
     int32_t depth_is_orthogonal;
     float min_coverage;
-    float pad0;
-    float pad1;
+    int32_t drawn_width;
+    int32_t drawn_height;
 };
 static_assert(sizeof(GsSplatSceneDepthPush) == 32, "GsSplatSceneDepthPush must match SplatSceneDepthParams in gs_splat_scene_depth.glsl.");
 

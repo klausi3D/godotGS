@@ -29,7 +29,7 @@ bool GsSplatSceneDepthPass::draw(Mode p_mode, RID p_framebuffer, RID p_splat_col
     const bool gate = p_mode == MODE_GATE || p_mode == MODE_GATE_MSAA;
     if (!rd || !uniform_set_cache || !material_storage || !rd->texture_is_valid(p_splat_color) ||
             !rd->texture_is_valid(p_splat_depth) || (gate && !rd->texture_is_valid(p_scene_depth)) ||
-            !rd->framebuffer_is_valid(p_framebuffer)) {
+            !rd->framebuffer_is_valid(p_framebuffer) || p_push.drawn_width <= 0 || p_push.drawn_height <= 0) {
         return false;
     }
 
