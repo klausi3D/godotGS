@@ -10,7 +10,7 @@
         <link rel="canonical" href="https://klausi3d.github.io/godotGS/latest/governance/evidence-integrity/">
       
       
-        <link rel="prev" href="../review-policy/">
+        <link rel="prev" href="../recorded-relaxations/">
       
       
         <link rel="next" href="../release-acceptance-bar/">
@@ -2746,6 +2746,8 @@
       
         
       
+        
+      
     
     
     
@@ -2891,6 +2893,34 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../recorded-relaxations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recorded Relaxations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -2954,6 +2984,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
+  <a href="#before-you-add-a-guard" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Before you add a guard
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-rule" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2991,17 +3032,6 @@
     <span class="md-ellipsis">
       
         Required practices
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#why-this-page-exists" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Why this page exists
       
     </span>
   </a>
@@ -4992,6 +5022,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
+  <a href="#before-you-add-a-guard" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Before you add a guard
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-rule" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5029,17 +5070,6 @@
     <span class="md-ellipsis">
       
         Required practices
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#why-this-page-exists" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Why this page exists
       
     </span>
   </a>
@@ -5119,14 +5149,19 @@
 
 
 <h1 id="evidence-integrity">Evidence Integrity<a class="headerlink" href="#evidence-integrity" title="Permanent link">¶</a></h1>
-<p>How this repository distinguishes <em>"this was checked and passed"</em> from <em>"this was
-not checked"</em>. It is the single most common defect class found in the module's
-guards, tests and CI — not because the work was careless, but because the two
-states are easy to encode identically and almost impossible to tell apart
-afterwards.</p>
-<p>This page is normative for guards, tests, CI configuration and any artifact
-presented as evidence. See also <a href="../contribution-standards/">contribution standards</a>,
-<a href="../review-policy/">review policy</a> and <a href="https://github.com/klausi3D/godotGS/blob/6512d1be9a31c772f931d3f50670ddb83c647dcd/tests/AGENTS.md"><code>tests/AGENTS.md</code></a>.</p>
+<p>How this repository keeps <em>"this was checked and passed"</em> apart from <em>"this was
+not checked"</em>. Confusing the two is the most common defect in its guards, tests
+and CI. This page is binding for guards, tests, CI configuration and anything
+presented as evidence; <a href="https://github.com/klausi3D/godotGS/blob/869d601c20636a57ebd3f44dd6087c5db24deba6/tests/AGENTS.md"><code>tests/AGENTS.md</code></a> adds the rules
+for the test folder.</p>
+<h2 id="before-you-add-a-guard">Before you add a guard<a class="headerlink" href="#before-you-add-a-guard" title="Permanent link">¶</a></h2>
+<ul>
+<li>Write a new guard script only if it would have caught a defect that really
+  happened. The PR names the issue.</li>
+<li>Extend an existing guard first. A new script is the last choice.</li>
+<li>A guard that has never caught anything and overlaps another is a candidate for
+  removal. Propose it; the owner decides.</li>
+</ul>
 <h2 id="the-rule">The rule<a class="headerlink" href="#the-rule" title="Permanent link">¶</a></h2>
 <blockquote>
 <p><strong>Absence of a signal is never a passing signal.</strong></p>
@@ -5140,11 +5175,9 @@ is a defect even when the collapsed value happens to be correct today.</p>
 <p>If the answer is <em>"it couldn't"</em>, the check is not evidence yet — regardless
 of whether it passed.</p>
 </blockquote>
-<p>Applied honestly this catches the whole class before review does. Every example
-below was green at the moment it was found.</p>
+<p>Every example below was green when it was found.</p>
 <h2 id="recurring-shapes">Recurring shapes<a class="headerlink" href="#recurring-shapes" title="Permanent link">¶</a></h2>
-<p>Each row is a real defect found in this repository. The point is not the
-individual bugs — it is that they are one bug wearing different clothes.</p>
+<p>Each row is a real defect found in this repository.</p>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
 <thead>
 <tr>
@@ -5157,7 +5190,7 @@ individual bugs — it is that they are one bug wearing different clothes.</p>
 <tr>
 <td><strong>Fail-open on absence</strong></td>
 <td>An empty, missing or unreadable input yields the <em>most permissive</em> result.</td>
-<td><code>classify_change.py</code> returned <code>R0</code> — the lowest risk class — for an empty changed-path set, while <code>policy.json</code> declares <code>default_unclassified: R3</code> (#812). The row was written before the code was changed: at the time it read as past tense, the defect was still live and its unit test asserted the <code>R0</code> value, so the suite defended it (<code>GS-AUDIT-TEST-002</code>). It now falls back to <code>default_unclassified</code>, and an unresolvable base ref is an error rather than a degraded diff. A skipped guard emitted <code>passed: true</code> with a <code>fail_reason</code> nobody reads (#811).</td>
+<td><code>classify_change.py</code> returned <code>R0</code> — the lowest risk class — for an empty changed-path set, while <code>policy.json</code> declares <code>default_unclassified: R3</code> (#812). Its unit test asserted the <code>R0</code> value, so the suite defended the defect (<code>GS-AUDIT-TEST-002</code>). A skipped guard emitted <code>passed: true</code> with a <code>fail_reason</code> nobody reads (#811).</td>
 </tr>
 <tr>
 <td><strong>Skip encoded as pass</strong></td>
@@ -5277,13 +5310,6 @@ individual bugs — it is that they are one bug wearing different clothes.</p>
    proof is not.</p>
 </li>
 </ol>
-<h2 id="why-this-page-exists">Why this page exists<a class="headerlink" href="#why-this-page-exists" title="Permanent link">¶</a></h2>
-<p>Twenty-two distinct instances of the shapes above were found in a single
-review pass across the test harness, CI guards and release-evidence layer. Every
-one was green. None were caught by the checks that existed, because in each case
-the check could not observe the thing it claimed to rule out.</p>
-<p>The individual fixes are in the git history. The rule is here so the next one is
-recognised as a member of a known family rather than rediscovered as a novelty.</p>
 
 
 
@@ -5304,7 +5330,7 @@ recognised as a member of a known family rather than rediscovered as a novelty.<
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-10-21
+    Source updated: 2026-12-26
   </span>
 
     
@@ -5342,7 +5368,7 @@ recognised as a member of a known family rather than rediscovered as a novelty.<
       <nav class="md-footer__inner md-grid" aria-label="Footer">
         
           
-          <a href="../review-policy/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Review Policy">
+          <a href="../recorded-relaxations/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Recorded Relaxations">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
@@ -5352,7 +5378,7 @@ recognised as a member of a known family rather than rediscovered as a novelty.<
                 Previous
               </span>
               <div class="md-ellipsis">
-                Review Policy
+                Recorded Relaxations
               </div>
             </div>
           </a>

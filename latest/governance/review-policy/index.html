@@ -13,7 +13,7 @@
         <link rel="prev" href="../agentic-engineering/">
       
       
-        <link rel="next" href="../evidence-integrity/">
+        <link rel="next" href="../recorded-relaxations/">
       
       
         
@@ -2746,6 +2746,8 @@
       
         
       
+        
+      
     
     
     
@@ -2937,6 +2939,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#pictures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pictures
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#findings" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2973,6 +2986,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recorded-relaxations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recorded Relaxations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -4992,6 +5033,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#pictures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pictures
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#findings" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5097,38 +5149,60 @@
 
 
 <h1 id="review-policy">Review Policy<a class="headerlink" href="#review-policy" title="Permanent link">¶</a></h1>
-<p>How changes are reviewed before a human merges them. Reviews layer four signals;
-a change advances only when each required layer is satisfied. See
-<a href="../agentic-engineering/">agentic engineering</a> for roles and risk classes.</p>
+<p>How a change is reviewed before it is merged. Roles and risk classes:
+<a href="../agentic-engineering/">agentic engineering</a>.</p>
 <h2 id="the-four-layers">The four layers<a class="headerlink" href="#the-four-layers" title="Permanent link">¶</a></h2>
 <ol>
-<li><strong>Deterministic review.</strong> Compiler/build, guards, targeted tests, contract
-   checks, runtime harness, and (for R2+) GPU evidence / benchmarks. These are the
-   non-negotiable, reproducible gates — see <code>docs/reference/build-test-ci.md</code>.</li>
-<li><strong>Independent correctness review.</strong> A reviewer with a fresh context evaluates
-   the immutable <code>base..head</code> diff for correctness, threading/locking, resource
-   lifetime, error/abort paths, back-compat, test quality, and scope creep. The
-   reviewer changes no code.</li>
-<li><strong>Domain review (R2+).</strong> For renderer/shader/streaming/performance changes, a
-   GPU/performance reviewer additionally checks host↔shader contracts, buffer
-   bounds and zero paths, device-generation/resource ownership, synchronization
-   and async readback, timing honesty, VRAM, and benchmark methodology.</li>
-<li><strong>Human disposition.</strong> A human maintainer decides the merge, resolves
-   conflicting findings, and is the only party that can waive a blocker — with a
-   written reason recorded on the PR.</li>
+<li><strong>Deterministic checks.</strong> Build, guards, targeted tests, runtime harness and, for R2 and
+   up, GPU evidence. Commands: <code>docs/reference/build-test-ci.md</code>.</li>
+<li><strong>Correctness review.</strong> A reviewer with a fresh context judges the fixed <code>base..head</code>
+   diff. What to check: <code>.agentic/roles/correctness-reviewer.md</code>.</li>
+<li><strong>GPU and picture review (R2 and up, and every change of rendering).</strong> A second reviewer
+   looks at the pictures first, if there are any, then at the GPU side of the diff. What to check:
+   <code>.agentic/roles/gpu-performance-reviewer.md</code>.</li>
+<li><strong>The owner decides.</strong> Only a human can waive a blocker, with a written reason on the PR.</li>
 </ol>
-<p>As practised, an agent authors the change, independent agent reviewers (Claude and Codex)
-review it, the repository owner merges it or delegates the merge once CI is fully green, R2
-and R3 changes need the owner's OK, and no second human review is required until a second
-human maintainer joins; see the
-<a href="../../architecture/adr-review-merge-policy/">review and merge policy ADR</a>.</p>
+<p>In practice an agent writes the change, independent agent reviewers (Claude and Codex)
+review it, and the owner merges it or delegates the merge. A delegated merge needs all required
+checks green, and GS-COMBINED-1 equal to its known state on <code>master</code> if it ran: that gate is red
+by design today, so compare it row by row and per variant. A row that is worse than on <code>master</code>
+stops the merge. R2 and R3 changes need the owner's OK. No second human review is required
+until a second human maintainer joins (<a href="../../architecture/adr-review-merge-policy/">ADR</a>).</p>
+<h2 id="pictures">Pictures<a class="headerlink" href="#pictures" title="Permanent link">¶</a></h2>
+<p>A PR shows the room GS-ROOM-1 before and after when the picture can change in one of the room's
+exhibits (splat walls and curtain, lamps and shadows, glass, particles, character, level change),
+whatever its risk class, or when the coordinator asks for it. Any other rendering PR says why
+these exhibits stay the same and brings the evidence of its risk class.</p>
+<p><strong>A run costs up to 45 minutes of the only GPU runner</strong>, so take the pictures locally if you have
+a GPU, and start the workflow once, on the final commit. <code>gs_room_1.yml</code> keeps the pictures for
+30 days, so nobody has to upload or commit one:</p>
+<div class="highlight"><pre><span></span><code>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>gs_room_1.yml<span class="w"> </span>--ref<span class="w"> </span>&lt;branch&gt;
+gh<span class="w"> </span>run<span class="w"> </span>list<span class="w"> </span>--workflow<span class="w"> </span>gs_room_1.yml<span class="w"> </span>--branch<span class="w"> </span>&lt;branch&gt;<span class="w"> </span>--json<span class="w"> </span>databaseId,headSha,url<span class="w">   </span><span class="c1"># after</span>
+gh<span class="w"> </span>run<span class="w"> </span>list<span class="w"> </span>--workflow<span class="w"> </span>gs_room_1.yml<span class="w"> </span>--branch<span class="w"> </span>master<span class="w"> </span>--json<span class="w"> </span>databaseId,headSha,url<span class="w">     </span><span class="c1"># before</span>
+gh<span class="w"> </span>run<span class="w"> </span>download<span class="w"> </span>&lt;run&gt;<span class="w"> </span>--name<span class="w"> </span>gs-room-1-&lt;run&gt;-1<span class="w"> </span>--dir<span class="w"> </span>&lt;before<span class="w"> </span>or<span class="w"> </span>after&gt;
+python<span class="w"> </span>tests/runtime/gs_room_1.py<span class="w"> </span>compare<span class="w"> </span>--before<span class="w"> </span>&lt;before&gt;/generated<span class="w"> </span>--after<span class="w"> </span>&lt;after&gt;/generated<span class="w"> </span>--out<span class="w"> </span>&lt;result&gt;
+</code></pre></div>
+<ul>
+<li>"Before" is a run of <code>master</code> (nightly, or started with <code>--ref master</code>). If rendering changed
+  on <code>master</code> between that run and your base, rebase or start a new run. A red run can still
+  have the pictures; a run without them is "not run".</li>
+<li>The author looks at the pictures, links both runs in the PR and says in plain words what is
+  different, or that nothing is.</li>
+<li>The GPU reviewer looks at the pictures <strong>before</strong> the diff and the author's text, and writes
+  down what looks wrong. So whoever starts the review hands over only the branch and both
+  commits; the commands above need no PR text. The reviewer reads that text last.</li>
+<li>With a GPU at hand, <code>gs_room_1.py capture --binary &lt;godot&gt; --out &lt;dir&gt;</code> makes the same
+  pictures locally: both sets on one machine. Give the reviewer the two folders and drag the
+  result into a PR comment in the browser. Say which GPU or software renderer drew them.</li>
+<li><strong>This repository is public.</strong> Show only the generated room (<code>GS_ROOM_SCAN</code> empty, as in the
+  workflow). Pictures of a real scan need the owner's OK for that scan.</li>
+<li><strong>Missing pictures are a <code>high</code> finding when an exhibit can change.</strong> This is process: no CI
+  check looks for the pictures or knows whether anyone looked at them.</li>
+</ul>
 <h2 id="findings">Findings<a class="headerlink" href="#findings" title="Permanent link">¶</a></h2>
-<p>Reviews are emitted as structured findings (<code>.agentic/schemas/review.schema.json</code>,
-validated by <code>scripts/agentic/validate_review.py</code>). CI runs that validator only
-against the shipped fixture <code>.agentic/templates/review.json</code>; no PR is required to
-carry a review file, so the format is a convention. Every review records the
-<code>base_sha</code>/<code>head_sha</code> it judged, the tests/evidence it reviewed, and its <strong>blind
-spots</strong>. Each finding has a severity:</p>
+<p>A review records the <code>base_sha</code> and <code>head_sha</code> it judged, the evidence it looked at and its
+<strong>blind spots</strong>. Findings follow <code>.agentic/schemas/review.schema.json</code>; the format is a
+convention, no PR has to carry a review file.</p>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
 <thead>
 <tr>
@@ -5139,15 +5213,15 @@ spots</strong>. Each finding has a severity:</p>
 <tbody>
 <tr>
 <td><code>blocker</code></td>
-<td>Must be fixed (or waived by a human) before merge.</td>
+<td>Must be fixed, or waived by a human, before merge.</td>
 </tr>
 <tr>
 <td><code>high</code></td>
-<td>Strongly expected to be fixed; needs an explicit decision.</td>
+<td>Expected to be fixed; needs an explicit decision.</td>
 </tr>
 <tr>
 <td><code>medium</code> / <code>low</code></td>
-<td>Should be addressed or consciously deferred.</td>
+<td>Fix it or defer it on purpose.</td>
 </tr>
 <tr>
 <td><code>note</code></td>
@@ -5155,127 +5229,27 @@ spots</strong>. Each finding has a severity:</p>
 </tr>
 </tbody>
 </table></div>
-<p><code>blocker</code> and <code>high</code> findings must carry a concrete <code>required_action</code>.</p>
+<p><code>blocker</code> and <code>high</code> findings carry a concrete <code>required_action</code>.</p>
 <h2 id="rules">Rules<a class="headerlink" href="#rules" title="Permanent link">¶</a></h2>
 <ul>
-<li><strong>No voting.</strong> Reviewers do not outvote each other. A well-founded blocker stays
-  open until it is fixed or a human waives it; a second approval does not clear it.</li>
-<li><strong>Reviewers do not implement</strong>, and verifiers do not fix — they report.</li>
-<li>A <strong>reconciler</strong> (human or agent) may deduplicate or merge overlapping findings
-  but may <strong>not</strong> silently drop or downgrade a blocker.</li>
-<li>The risk class that sets the required review layers is <strong>derived from the diff</strong>
-  by <code>scripts/agentic/classify_change.py</code>, which the required <code>agentic-pr-gate</code>
-  check runs -- as the <strong>immutable base</strong> copy of the script (#1167) -- against the
-  PR's own changed paths and the base copy of <code>.agentic/policy.json</code>. An author's self-declared class is <strong>not consumed by CI</strong>:
-  the higher-of-the-two cross-check exists in <code>check_pr_contract.py</code>, but that
-  script only runs against the shipped fixture, because the repository has no
-  per-PR contract source (Phase-2 contract-source ADR). Treat a declared class as a
-  review-time convention and the derived class as the enforced one — see
-  <a href="../agentic-engineering/">agentic engineering</a> and <code>.github/workflows/README.md</code>
-  for the same statement of the limit.</li>
-<li><strong>Untrusted fork code</strong> must never be validated on persistent self-hosted runners;
-  GPU/Windows validation happens only after a maintainer moves the change onto a
-  same-repo branch. As of 2026-10-01, every self-hosted job either carries the per-job fork guard or
-  does not run on <code>pull_request</code> events at all (see <code>.github/workflows/README.md</code>).
-  <code>tests/ci/test_release_builds_runner_trust.py</code> (run by <code>--guard-only</code>) enforces
-  this for <code>release_builds.yml</code> and <code>gs_combined_1.yml</code>; for the other workflows, check
-  a new or changed self-hosted job at review time. <code>gs_combined_1.yml</code> also has the
-  shape a future required GPU status needs: a hosted status job that <code>needs:</code> the guarded
-  build and GPU jobs with <code>if: ${{ always() }}</code> as its only condition and fails closed
-  (<code>gs_combined_requires_trusted_branch</code> for a fork PR, <code>gs_combined_not_run_no_binary</code>
-  when the build delivered nothing), so a skipped GPU job can never satisfy the check. It is reported, not required, until every GS-COMBINED-1 assertion
-  is live; making it required is a maintainer decision. Any change that relaxes a gate or the runner trust
-  boundary must be documented and human-approved. Recorded relaxation: Production
-  Gates readiness enforcement (#1164) enforces <code>897_907_ready</code>, <code>900_ready</code> and
-  <code>815_ready</code>; <code>943_ready</code>, <code>871_ready</code> and <code>902_ready</code> are reported, not enforced,
-  until #1241 (maintainer decision 2026-10-13; the report-only set may only shrink).
-  Recorded relaxation (user decision 2026-11-01, owner: repository owner @klausi3D): the shipped
-  <strong>Windows archives are not executed by any gating lane</strong>. The Windows editor zip and the
-  Windows export template zip are built on GitHub-hosted <code>windows-latest</code> and attested, and
-  <code>release_candidate_gate</code> / <code>publish_release</code> wait for and require both builds, but the only
-  lane that runs the Windows exe, <code>export_smoke_windows</code>, needs a Windows GPU runner that no
-  longer exists. It is <strong>skipped unless the repository variable <code>GODOTGS_WINDOWS_GPU_RUNNER</code>
-  is <code>true</code></strong> and is in no <code>needs:</code> list and no gate <code>if:</code>. The gating export smoke is
-  <code>export_smoke_linux</code> (the Linux template, executed on the RTX 3080 runner). The release text
-  and the <code>publish_release</code> job summary say so: the Windows export smoke is <strong>NOT_RUN</strong> with its
-  reason (no runner configured) or <strong>NOT_AWAITED</strong> (runner configured, but no gate waits for it),
-  never passed, so no release reads as Windows-tested (<code>tests/ci/release_publish.py notes</code>,
-  pinned by <code>tests/ci/test_release_publish.py</code>). Retirement path:
-  register a Windows GPU runner labelled <code>self-hosted, Windows, X64, gpu, d3d12</code>, set
-  <code>GODOTGS_WINDOWS_GPU_RUNNER=true</code>, then add <code>export_smoke_windows</code> to the <code>needs:</code> and <code>if:</code> of
-  both gates in the same change and remove this exception; the Windows contract (same script,
-  <code>--target windows</code>, same negative control) is kept intact for that day.
-  Recorded relaxation (maintainer approval 2026-11-07, owner: repository owner @klausi3D,
-  "CI diet"): <strong>per-merge release builds and duplicate gate runs moved to nightly; up to
-  one-day detection window for regressions on master accepted.</strong> Concretely: no workflow runs
-  self-hosted work on a push to <code>master</code>; <code>release_builds.yml</code> lost its <code>pull_request</code> and
-  branch-<code>push</code> triggers (it runs nightly on master HEAD, on <code>v*</code> tags and on dispatch); the
-  duplicate Production Gates <code>guards</code> job and the guard phase inside the GPU job are gone (the
-  guard phase runs once per PR in the required <code>agentic-pr-gate</code>, and in full nightly); the
-  path-gated guard self-tests (<code>run_module_tests.py --guard-self-tests auto</code>) are skipped on
-  PRs whose diff cannot affect them; the GPU job is skipped on PRs that change no code, and the
-  two slow streaming scenarios are skipped on PRs that cannot affect streaming, HLOD or the
-  renderer. Every one of these runs, unfiltered, in the nightly <code>baseline_qa.yml</code> /
-  <code>release_builds.yml</code> / <code>gaussian_shader_validation.yml</code> runs on master HEAD; no threshold,
-  baseline or gate predicate changed. What the window costs: a regression that only appears
-  when two individually green PRs combine, a release-packaging or export-smoke regression, or
-  a guard self-test failure that a PR's path gate skipped is reported by the next nightly
-  instead of on the merge. Retirement path: turn on <code>strict</code> required checks or the merge
-  queue (every workflow already wires <code>merge_group</code>), or put a lane back on <code>push</code>, in a
-  change that updates this record. Layout and the coverage-move table:
-  <code>.github/workflows/README.md</code> ("CI layout") and <code>docs/reference/build-test-ci.md</code>.
-  Recorded change (2026-12-23, takes effect with the maintainer's merge of the pull request
-  that adds this record): <strong><code>gpu-tests</code> no longer repeats work that another step of the same
-  commit does.</strong> The module doctest lanes run only in the hosted <code>cpu-tests</code> jobs. On PRs the
-  evidence collector skips its second QA scene run and repeats its runtime scripts once
-  instead of three times. <code>gpu-tests</code> does not start for a PR that changes only guards, Python
-  unit tests or <code>run_module_tests.py</code>, nor for a draft PR; marking the PR ready for review
-  starts it. The world lanes that wait for Baseline QA now also require that run's GPU job to
-  have succeeded. <code>gpu-tests</code> builds with <code>-O2</code> and <code>DEV_ENABLED</code> instead of <code>-O0</code>.
-  No threshold, baseline or enforced readiness key changed. What it costs: a nondeterministic
-  failure that needs the third or later repeat, or a defect that shows only in a GPU lane at
-  <code>-O0</code>, is no longer sampled on PRs; the nightly keeps the three repeats and the
-  collector's QA run. Retirement path: <code>RUNTIME_LOOPS</code>, <code>SKIP_QA</code>, <code>isHostedOnly</code>,
-  the draft check and <code>optimize=</code> in <code>baseline_qa.yml</code>.
-  Recorded trust-boundary use (user decision 2026-12-10, needs explicit maintainer OK on
-  the introducing PR): <strong><code>cpu_batch.yml</code> runs the code of any branch of this repository on
-  the persistent CPU runner</strong> (<code>ci-cpu-1</code>, label <code>cpu</code>) on <code>workflow_dispatch</code>, without a
-  PR or review. The boundary is write access: only a user who can dispatch starts it, and
-  anyone who can push a branch decides what it runs. Its hosted <code>resolve</code> job narrows the
-  ref to this repository's code (it refuses <code>refs/pull/*</code> and commits no branch reaches,
-  such as fork-only commits) but is not the boundary itself. Fork PRs cannot reach it (no
-  <code>pull_request</code> trigger; the standard fork guard is carried anyway). Retirement path:
-  delete the workflow, or restrict <code>resolve</code> to protected branches, in a change that
-  updates this record.
-  Recorded change (2026-12-23, takes effect with the maintainer's merge of the pull request
-  that adds this record): <strong>the GS-COMBINED-1 editor is built off the GPU runner.</strong> Code of a
-  non-draft pull request from a branch of this repository now also builds on <code>ci-cpu-1</code>; before,
-  this gate built it on the GPU runner. The fork guard and the draft exclusion are the same on
-  both jobs. The binary is accepted only from the same commit and run and with a matching
-  SHA-256. A pull-request build uses the object cache that pull requests already wrote
-  (<code>godotgs-scons-cache</code>), never the one the world lanes build from
-  (<code>godotgs-scons-cache-opt</code>). No check was dropped. Retirement path: move the SCons step back
-  into <code>gs-combined-1-gpu</code>, in a change that updates this record.</li>
+<li><strong>No voting.</strong> A well-founded blocker stays open until it is fixed or a human waives it; a
+  second approval does not clear it.</li>
+<li><strong>Reviewers do not implement, and verifiers do not fix.</strong> They report.</li>
+<li>Whoever merges overlapping findings may not drop or downgrade a blocker.</li>
+<li>The review layers follow the risk class <strong>derived from the diff</strong>, not the class the
+  author declares (<a href="../agentic-engineering/#risk-classes">details</a>).</li>
+<li><strong>Untrusted fork code never runs on a persistent self-hosted runner.</strong> A maintainer first
+  moves the change to a branch of this repository. <code>tests/ci/test_release_builds_runner_trust.py</code>
+  checks the fork guard only in <code>release_builds.yml</code> and <code>gs_combined_1.yml</code>; for any other
+  workflow, check a new or changed self-hosted job in review.</li>
+<li><strong>Relaxing a gate or the runner trust boundary</strong> needs a human's approval and an entry in
+  <a href="../recorded-relaxations/">recorded relaxations</a>, with its cost and its way back.</li>
 </ul>
 <h2 id="repository-enforcement">Repository enforcement<a class="headerlink" href="#repository-enforcement" title="Permanent link">¶</a></h2>
-<p>The branch-protection and required-check settings that back this policy are listed
-in <a href="../github-settings/">GitHub settings</a>; they are applied manually by a
-maintainer. They enforce less than this page asks for. Branch protection requires
-the <code>agentic-pr-gate</code> and <code>docs-build</code> checks and resolved conversations, but <strong>0 approving reviews</strong>
-and <strong>no code-owner review</strong>. Layers 2 to 4 above, the owner's OK for R2 and R3, and
-the blocker and waiver rules are therefore upheld by reviewers and the merging human,
-not by GitHub. The full split is in
-<a href="../agentic-engineering/#what-is-enforced-and-what-is-process">agentic engineering</a>.
-Two mechanical backstops remain. Required conversation resolution: an open review
-thread blocks the merge until someone resolves it. Anyone with write access,
-including the PR's author, can resolve a thread, so this proves that someone
-dispositioned the thread, not that a reviewer agreed. And because
-<code>required_pull_request_reviews</code> is enabled, an outstanding "Request changes"
-review from someone with write access holds the PR until that reviewer approves
-or the review is dismissed, even with 0 required approvals; resolving its threads
-does not clear it. The repository owner is today the only collaborator and cannot
-request changes on a PR they authored, so on owner-authored PRs this second
-backstop cannot be triggered.</p>
+<p>GitHub enforces less than this page asks for: 0 approving reviews and no code-owner review.
+Layers 2 to 4, the owner's OK, the pictures and the blocker rules are upheld by reviewers and
+by whoever merges. See
+<a href="../agentic-engineering/#what-is-enforced-and-what-is-process">what is enforced and what is process</a>.</p>
 
 
 
@@ -5296,7 +5270,7 @@ backstop cannot be triggered.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-24
+    Source updated: 2026-12-26
   </span>
 
     
@@ -5351,13 +5325,13 @@ backstop cannot be triggered.</p>
         
         
           
-          <a href="../evidence-integrity/" class="md-footer__link md-footer__link--next" aria-label="Next: Evidence Integrity">
+          <a href="../recorded-relaxations/" class="md-footer__link md-footer__link--next" aria-label="Next: Recorded Relaxations">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Evidence Integrity
+                Recorded Relaxations
               </div>
             </div>
             <div class="md-footer__button md-icon">

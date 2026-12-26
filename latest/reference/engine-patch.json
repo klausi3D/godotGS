@@ -895,8 +895,8 @@
     {
       "deletion_commit": null,
       "display_path": ".github/CODEOWNERS",
-      "last_touch_commit": "ff2278f3d18e093bcf075ec8c4b36204f985f388",
-      "lines_added": 64,
+      "last_touch_commit": "869d601c20636a57ebd3f44dd6087c5db24deba6",
+      "lines_added": 63,
       "lines_deleted": 259,
       "new_path": ".github/CODEOWNERS",
       "old_path": ".github/CODEOWNERS",
@@ -908,9 +908,9 @@
     {
       "deletion_commit": null,
       "display_path": ".github/PULL_REQUEST_TEMPLATE.md",
-      "last_touch_commit": "29c1ead94fe96ba1716b3c9e926d8df290356ece",
-      "lines_added": 80,
-      "lines_deleted": 5,
+      "last_touch_commit": "869d601c20636a57ebd3f44dd6087c5db24deba6",
+      "lines_added": 47,
+      "lines_deleted": 6,
       "new_path": ".github/PULL_REQUEST_TEMPLATE.md",
       "old_path": ".github/PULL_REQUEST_TEMPLATE.md",
       "pre_deletion_commit": null,
@@ -2638,7 +2638,7 @@
       ]
     },
     "fork_base_commit": "876b290332ec6f2e6d173d08162a02aa7e6ca46d",
-    "head_commit": "6512d1be9a31c772f931d3f50670ddb83c647dcd",
+    "head_commit": "869d601c20636a57ebd3f44dd6087c5db24deba6",
     "head_ref": "HEAD",
     "label": "Godot 4.5 stable fork-point commit",
     "rename_threshold": "70%",

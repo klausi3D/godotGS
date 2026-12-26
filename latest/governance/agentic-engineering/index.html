@@ -2746,6 +2746,8 @@
       
         
       
+        
+      
     
     
     
@@ -2898,17 +2900,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
-  <a href="#principles" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Principles
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#roles" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2931,39 +2922,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#milestone-programs-and-codex-goals" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Milestone programs and Codex goals
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#worktree-isolation-and-parallel-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Worktree isolation and parallel work
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#stacked-prs" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Stacked PRs
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#risk-classes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2979,17 +2937,6 @@
     <span class="md-ellipsis">
       
         What is enforced and what is process
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#legacy-coordination-data" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Legacy coordination data
       
     </span>
   </a>
@@ -3020,6 +2967,34 @@
     
   
     Review Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recorded-relaxations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recorded Relaxations
   
 
     
@@ -5036,17 +5011,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
-  <a href="#principles" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Principles
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#roles" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5069,39 +5033,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#milestone-programs-and-codex-goals" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Milestone programs and Codex goals
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#worktree-isolation-and-parallel-work" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Worktree isolation and parallel work
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#stacked-prs" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Stacked PRs
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#risk-classes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5117,17 +5048,6 @@
     <span class="md-ellipsis">
       
         What is enforced and what is process
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#legacy-coordination-data" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Legacy coordination data
       
     </span>
   </a>
@@ -5207,32 +5127,13 @@
 
 
 <h1 id="agentic-engineering">Agentic Engineering<a class="headerlink" href="#agentic-engineering" title="Permanent link">¶</a></h1>
-<p>How AI coding agents work in this repository. The goal is <strong>specification-driven</strong>,
-not chat-driven, development: one agent plans, one implements, deterministic
-systems plus independent reviewers verify, and a human decides the merge.</p>
-<p>This page is the human-readable source of truth for roles and risk classes. A
-machine-readable mirror lives under <code>.agentic/</code> (<code>policy.json</code>, <code>ownership.json</code>,
-schemas, templates, roles), validated by <code>scripts/agentic/</code>. Most of what this
-page describes is process, not tooling: see
-<a href="#what-is-enforced-and-what-is-process">What is enforced and what is process</a>. See
-also <a href="https://github.com/klausi3D/godotGS/blob/6512d1be9a31c772f931d3f50670ddb83c647dcd/AGENTS.md"><code>AGENTS.md</code></a>, <a href="../contribution-standards/">contribution standards</a>,
-and the <a href="../review-policy/">review policy</a>.</p>
-<h2 id="principles">Principles<a class="headerlink" href="#principles" title="Permanent link">¶</a></h2>
-<ul>
-<li><strong>Specs over chat.</strong> Work starts from a task contract (a small, explicit
-  specification), not from a conversation transcript. The contract — not the chat
-  history — is what gets reviewed and reproduced.</li>
-<li><strong>Immutable base.</strong> Every task records the base commit SHA. Implementation,
-  evidence, and review are all evaluated against the fixed <code>base..head</code> diff.</li>
-<li><strong>Reproducible evidence.</strong> Claims (tests pass, perf improved, leak fixed) are
-  backed by commands anyone can re-run. Missing hardware is reported as "not run",
-  never silently as "passed".</li>
-<li><strong>No ephemeral state in git.</strong> Session IDs, transcripts, scratch notes, and
-  dirty-worktree dumps are never committed (see <a href="../contribution-standards/">contribution standards</a>).</li>
-</ul>
+<p>How AI coding agents work here: one agent plans, one implements, deterministic checks and
+independent reviewers verify, and the owner decides the merge. The goal and the working
+rules are in <a href="https://github.com/klausi3D/godotGS/blob/869d601c20636a57ebd3f44dd6087c5db24deba6/AGENTS.md"><code>AGENTS.md</code></a>. The machine-readable mirror of this page is
+<code>.agentic/</code> (<code>policy.json</code>, <code>ownership.json</code>, schemas, templates, roles), validated by
+<code>scripts/agentic/</code>.</p>
 <h2 id="roles">Roles<a class="headerlink" href="#roles" title="Permanent link">¶</a></h2>
-<p>Each role is a separate context with a narrow mandate; full prompts live in
-<code>.agentic/roles/</code>.</p>
+<p>Each role is a separate context. The full prompts are in <code>.agentic/roles/</code>.</p>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
 <thead>
 <tr>
@@ -5244,150 +5145,57 @@ and the <a href="../review-policy/">review policy</a>.</p>
 <tbody>
 <tr>
 <td><strong>Planner</strong></td>
-<td>Read-only investigation; writes the task contract.</td>
+<td>Investigates read-only and writes the task contract.</td>
 <td>No</td>
 </tr>
 <tr>
 <td><strong>Implementer</strong></td>
-<td>Implements exactly one task in its own worktree, within scope.</td>
+<td>Implements one task in its own worktree, within scope.</td>
 <td>Yes, in scope only</td>
 </tr>
 <tr>
 <td><strong>Verifier</strong></td>
-<td>Runs guards/tests/harness/benchmarks and reports results, incl. skips.</td>
+<td>Runs checks and reports results, skips included.</td>
 <td>No</td>
 </tr>
 <tr>
 <td><strong>Correctness reviewer</strong></td>
-<td>Independent review of the immutable diff for correctness.</td>
+<td>Judges the fixed diff for correctness.</td>
 <td>No</td>
 </tr>
 <tr>
 <td><strong>GPU/performance reviewer</strong></td>
-<td>Adds host↔shader/sync/lifetime/bounds/timing/VRAM/benchmark-method review.</td>
+<td>Judges the pictures first, then the GPU side of the diff.</td>
 <td>No</td>
 </tr>
 </tbody>
 </table></div>
-<ul>
-<li>The <strong>implementer may not weaken</strong> acceptance criteria, baselines, thresholds,
-  or gates to pass.</li>
-<li>A <strong>reviewer never implements</strong>, gets a fresh context, sees the fixed
-  <code>base..head</code> diff (and ideally not the implementer's log), and reports
-  uncertainty and missing evidence as findings.</li>
-<li>A <strong>human owns the merge</strong> and is the only one who can waive a blocker, with a
-  written reason.</li>
-</ul>
 <h2 id="task-contracts">Task contracts<a class="headerlink" href="#task-contracts" title="Permanent link">¶</a></h2>
-<p>A task contract (<code>.agentic/templates/task.json</code>, schema
-<code>.agentic/schemas/task.schema.json</code>) captures: the problem, base SHA, risk class,
-owned and forbidden paths, dependencies, non-goals, invariants, acceptance
-criteria, validation commands, evidence requirements, and a rollback plan. One
-contract → one branch → one worktree.</p>
-<h2 id="milestone-programs-and-codex-goals">Milestone programs and Codex goals<a class="headerlink" href="#milestone-programs-and-codex-goals" title="Permanent link">¶</a></h2>
-<p>A milestone program (<code>.agentic/schemas/program.schema.json</code>) groups existing
-GitHub issues and pull requests into a dependency-ordered execution program. Each
-milestone has one concrete <code>objective</code>, agent-achievable completion criteria, and
-explicit human gates. Use that objective as the goal text for a dedicated Codex
-session. Do not set a token budget unless the human owner explicitly supplies one.</p>
-<p>The program manifest is not a status tracker and does not replace task contracts:</p>
-<ul>
-<li>GitHub Issues and pull requests remain the live status authority.</li>
-<li>The coordinator re-queries issue, PR, check, review, and base state before each
-  dispatch.</li>
-<li>The implementer creates a fresh task contract with the immutable dispatch base.</li>
-<li>A milestone goal ends at human-disposition readiness; it never authorizes an
-  agent to merge, waive a blocker, change product semantics, or publish a release.</li>
-<li>Planner, implementer, verifier, and reviewer roles remain separate for every
-  child task, even when one coordinator owns the milestone goal.</li>
-</ul>
-<p>Validate a program with:</p>
-<div class="highlight"><pre><span></span><code>python<span class="w"> </span>scripts/agentic/validate_program.py<span class="w"> </span>--program<span class="w"> </span>.agentic/programs/&lt;program&gt;.json
-</code></pre></div>
-<h2 id="worktree-isolation-and-parallel-work">Worktree isolation and parallel work<a class="headerlink" href="#worktree-isolation-and-parallel-work" title="Permanent link">¶</a></h2>
-<ul>
-<li>Each implementer works in its <strong>own git worktree</strong> so concurrent work never
-  collides and no agent disturbs another's (or the user's) uncommitted changes.</li>
-<li>Parallel work is allowed <strong>only across non-overlapping ownership packages</strong>
-  (see <code>.agentic/ownership.json</code>, which binds domains to real paths). Two agents
-  must not edit the same paths on the same branch.</li>
-</ul>
-<h2 id="stacked-prs">Stacked PRs<a class="headerlink" href="#stacked-prs" title="Permanent link">¶</a></h2>
-<p>Stacking is allowed but must be explicit: a stacked PR states its <strong>base PR and
-base SHA</strong> so a reviewer never grades a moving base or only the top-of-stack diff.</p>
+<p>Work starts from a task contract, not from a chat transcript. It says what a player or a
+game developer will notice, or why the task is needed although nobody will, and names the
+problem, base SHA, risk class, owned and forbidden paths, non-goals, invariants, acceptance
+criteria, validation commands, evidence and a way back. Template:
+<code>.agentic/templates/task.json</code>; schema: <code>.agentic/schemas/task.schema.json</code>. A filled-in
+contract is a local file and is never committed; the issue form "Agent Task" has the same
+fields.</p>
+<p>Parallel work needs its own worktree per implementer and paths that do not overlap
+(<code>.agentic/ownership.json</code>).</p>
+<p>A milestone program (<code>.agentic/programs/</code>, schema <code>program.schema.json</code>, checked by
+<code>scripts/agentic/validate_program.py</code>) orders issues by dependency. It is no status tracker
+and authorizes no merge. No program is active: the one in the folder is closed.</p>
 <h2 id="risk-classes">Risk classes<a class="headerlink" href="#risk-classes" title="Permanent link">¶</a></h2>
-<p>Risk drives required roles, checks, and evidence. The machine-readable definition
-is <code>.agentic/policy.json</code>; <code>scripts/agentic/classify_change.py</code> derives the class
-from the changed paths:</p>
+<p><code>scripts/agentic/classify_change.py</code> derives the class from the changed paths with the rules
+in <code>.agentic/policy.json</code>:</p>
 <ul>
-<li>Each path takes the highest class among the <code>classification.rules</code> globs it
-  matches, and the PR takes the highest class among its paths.</li>
-<li><strong>Any path that matches no rule is R3</strong> (<code>classification.default_unclassified</code>).
-  This covers every unlisted path, not only sensitive ones: for example
-  <code>scripts/docs/check_links.py</code>, any other <code>scripts/**/*.py</code> outside
-  <code>scripts/agentic/</code> and the docs-site tooling below,
-  <code>.gitignore</code> and <code>LICENSE.txt</code> all classify as R3.</li>
-<li><strong>Docs-site build and publish tooling is R1</strong> (maintainer decision,
-  <a href="https://github.com/klausi3D/godotGS/issues/1212">#1212</a>). It
-  is not R0, because it decides what the public site builds and publishes. It is
-  not R3, because a required check covers each entry, or the entry cannot change
-  what is published:<ul>
-<li><code>docs-build</code>, a required check on <code>master</code> since 2026-10-08, builds with
-  <code>mkdocs.yml</code> and <code>overrides/**</code>. It fails on a broken strict MkDocs build.</li>
-<li><code>overrides/**</code> may not contain script.
-  <code>tests/ci/check_overrides_no_inline_script.py</code> fails on any <code>&lt;script</code> tag
-  (any case), any inline event-handler attribute (<code>on*=</code>), any <code>javascript:</code>
-  URL, any <code>&lt;iframe</code>, <code>&lt;frame</code>, <code>&lt;object</code> or <code>&lt;embed</code> element, any <code>srcdoc</code>
-  attribute, any <code>&lt;meta http-equiv="refresh"&gt;</code> that carries a URL, and any
-  file that is not <code>.html</code> or <code>.css</code> under <code>overrides/</code>. The tag, handler,
-  element, <code>srcdoc</code> and refresh checks run on the raw source and again after
-  HTML entity decoding, so an entity-encoded payload in an attribute is
-  caught too. It runs
-  in the <code>--guard-only</code> lane of the required <code>agentic-pr-gate</code>, and the guard
-  script itself is R3 machinery. Script for the site lives in
-  <code>docs/assets/javascripts/</code> (R3, below), loaded through <code>extra_javascript</code>.</li>
-<li>No workflow runs <code>scripts/build_docs_site.py</code>, a local wrapper.
-  <code>scripts/docs/release_acceptance.py</code> is report-only in <code>docs-build</code>, and
-  <code>deploy</code> does not run it. Neither can change what is published.</li>
-<li><code>docs/requirements*.txt</code> (the docs toolchain inputs) are raised from R0
-  (<code>docs/**</code>).</li>
-<li>Code the <code>deploy</code> job executes, and <code>docs/assets/javascripts/**</code>, are R3 by
-  their own rule, so neither <code>docs/**</code> (R0), <code>modules/gaussian_splatting/**</code>
-  (R1) nor a later broader glob can lower them. <code>deploy</code> checks out with the
-  default persisted credential and <code>contents: write</code>, then runs
-  <code>scripts/stage_public_docs.py</code> on every deploy,
-  <code>scripts/docs/redirect_cpp_api_to_latest.py</code> on <code>v*</code> tags, and
-  <code>modules/gaussian_splatting/tests/check_project_settings_manifest.py</code>, which
-  <code>scripts/generate_project_settings_reference.py</code> loads with <code>exec_module</code>.
-  <code>mkdocs.yml</code> loads the JavaScript into readers' browsers.
-  <code>tests/agentic/test_stage_public_docs.py</code> and
-  <code>tests/agentic/test_cpp_api_redirect.py</code> check the scripts' output, and the
-  strict MkDocs build neither runs nor inspects the JavaScript, so no check
-  can catch an added side effect, such as a use of the write token.</li>
-<li><code>docs/requirements-lock.txt</code> is R3, by its own rule. <code>docs-build</code> and
-  <code>deploy</code> install it, and <code>deploy</code> installs it with a write token in git
-  config. The hashes only authenticate what the lock selects, and a green
-  <code>docs-build</code> only proves that the install succeeded. No CI job installs
-  <code>docs/requirements.txt</code> or <code>docs/requirements-site.txt</code> directly. They are
-  the inputs the lock is compiled from.</li>
-<li><code>scripts/check_docs_media_budget.py</code> stays R3. <code>deploy</code> runs it right before
-  publishing, and no test checks the budget script itself.</li>
-<li><code>scripts/build_documentation.py</code> and <code>scripts/docs/check_doxygen_output.py</code>
-  stay R3. <code>docs-build</code> runs the PR's own copies, so a change that skips a
-  generator (its committed output then stays unchanged and the freshness diff
-  passes) or that accepts an empty Doxygen shell still passes, and no test
-  checks either script.</li>
+<li>Each path takes the highest class among the rules it matches, and the PR the highest class
+  among its paths.</li>
+<li><strong>A path that matches no rule is R3</strong>, for example <code>.gitignore</code> or an unlisted script. So
+  is an empty set of changed paths. A rename counts as its old and its new path.</li>
+<li>A diff that touches <code>.agentic/policy.json</code> or <code>classify_change.py</code> is always R3; the rest
+  of <code>.agentic/</code> and <code>scripts/agentic/</code> is R0.</li>
+<li>Tools of the docs site have their own rules, explained in
+  <a href="../../development/docs-site/#risk-class-of-the-docs-site-tools">docs site</a>.</li>
 </ul>
-</li>
-<li><strong>A diff that touches <code>.agentic/policy.json</code> is forced to the top class</strong>, R3
-  (<code>SELF_REFERENTIAL_PATHS</code> in the classifier), although the rules list
-  <code>.agentic/**</code> as R0. The rest of <code>.agentic/</code> stays R0.</li>
-<li>An empty changed-path set is R3, and renames are reported as both the deleted
-  source and the added destination (<code>--no-renames</code>).</li>
-</ul>
-<p>The "Required process" column is policy. Only the class derivation is enforced
-by tooling; see
-<a href="#what-is-enforced-and-what-is-process">What is enforced and what is process</a>.</p>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
 <thead>
 <tr>
@@ -5400,100 +5208,62 @@ by tooling; see
 <tr>
 <td><strong>R0</strong></td>
 <td>Docs and agentic governance only.</td>
-<td>Deterministic checks + one review.</td>
+<td>Deterministic checks and one review.</td>
 </tr>
 <tr>
 <td><strong>R1</strong></td>
-<td>Local module/test changes with no GPU/persistence/engine risk.</td>
-<td>Guards + targeted tests + correctness review.</td>
+<td>Local module or test change with no GPU, persistence or engine risk.</td>
+<td>Guards, targeted tests, correctness review; <a href="../review-policy/#pictures">pictures</a> and GPU review too if the picture can change.</td>
 </tr>
 <tr>
 <td><strong>R2</strong></td>
 <td>Renderer, shaders, compute, GPU sort, streaming, performance, VRAM.</td>
-<td>R1 + GPU/performance review + runtime/GPU evidence + the owner's OK.</td>
+<td>R1, plus runtime or GPU evidence, GPU review and the owner's OK.</td>
 </tr>
 <tr>
 <td><strong>R3</strong></td>
-<td>Godot-engine delta outside the module; persistence/file formats; release/security workflows; public API/compat; any unclassified path.</td>
-<td>ADR before implementation + independent agent reviews (Claude and Codex) + the owner's OK; no second human review until a second human maintainer joins (<a href="../../architecture/adr-review-merge-policy/">review and merge policy ADR</a>). None of these is enforced by branch protection (0 required approvals, code-owner review off).</td>
+<td>Engine delta outside the module; persistence and file formats; release and security workflows; public API and compatibility; any unclassified path.</td>
+<td>ADR before implementation, independent agent reviews (Claude and Codex) and the owner's OK; no second human review until a second human maintainer joins (<a href="../../architecture/adr-review-merge-policy/">ADR</a>).</td>
 </tr>
 </tbody>
 </table></div>
-<p><strong>What CI actually does with the risk class.</strong> The required <code>agentic-pr-gate</code> check
-derives the class from the PR's own diff (<code>classify_change.py --base-ref &lt;PR base&gt;</code>)
-and publishes it, together with that class's <code>evidence_requirements</code> and
-<code>deterministic_checks</code>, to the job summary. The derivation fails closed: an
-unresolvable base ref fails the check, an unreadable base copy of
-<code>.agentic/policy.json</code> or of <code>classify_change.py</code> itself fails the check (the gate
-classifies with the base copies of both, never the PR's own; #1167), and an empty
-changed-path set is classified as
-<code>classification.default_unclassified</code> (R3), not R0. The class itself is <strong>not</strong> a
-failure condition: an R3 PR passes the gate exactly as an R0 PR does, and nothing
-checks that the class's evidence or reviews were produced.</p>
-<p>An author's <strong>self-declared</strong> class is <em>not consumed by CI today</em>. The
-higher-of-the-two rule is implemented in <code>check_pr_contract.py</code>, but that script only
-runs against the shipped fixture <code>.agentic/templates/task.json</code>, because the
-repository has no per-PR contract source (a task-contract instance is a local agent
-artifact and <a href="https://github.com/klausi3D/godotGS/blob/6512d1be9a31c772f931d3f50670ddb83c647dcd/AGENTS.md"><code>AGENTS.md</code></a> forbids committing those). So a declared
-class is a review-time convention, not an enforced one, and per-PR scope
-(<code>owned_paths</code> / <code>forbidden_paths</code>) and evidence contracts are not enforced at all.
-Wiring a contract source is the Phase-2 contract-source ADR; the limit is recorded in
-<a href="../github-settings/">GitHub settings</a> and in <code>.github/workflows/README.md</code>
-(<code>GS-AUDIT-TEST-001</code>).</p>
+<p>The "Required process" column is policy. CI enforces only that the class can be derived.</p>
 <h2 id="what-is-enforced-and-what-is-process">What is enforced and what is process<a class="headerlink" href="#what-is-enforced-and-what-is-process" title="Permanent link">¶</a></h2>
-<p>Live branch protection for <code>master</code>, read with
-<code>gh api repos/klausi3D/godotGS/branches/master/protection</code> on 2026-10-08: two
-required checks (<code>agentic-pr-gate</code>, <code>docs-build</code>), <code>enforce_admins: true</code>, conversation resolution
-required, <code>required_approving_review_count: 0</code>, <code>require_code_owner_reviews: false</code>,
-no rulesets. <a href="../github-settings/">GitHub settings</a> has the full table. That API,
-not this page, is the source of truth.</p>
+<p>The live settings of <code>master</code> are the source of truth
+(<code>gh api repos/klausi3D/godotGS/branches/master/protection</code>);
+<a href="../github-settings/">GitHub settings</a> has the last reading.</p>
 <p><strong>Enforced by tooling</strong> (a PR cannot merge while these fail):</p>
 <ul>
-<li>A pull request is required, every review conversation must be resolved, and
-  force pushes and branch deletion are refused (branch protection).</li>
-<li>The <code>agentic-pr-gate</code> check passes. It runs the automation-validator tests and
-  the workflow contract check, <code>validate_repo_contract.py --strict-hierarchy</code> (the
-  control plane is consistent, and the AGENTS.md files and the
-  <code>docs/governance/</code> pages it lists exist), the <code>tests/agentic</code> suite, the
-  documentation link check, and <code>run_module_tests.py --guard-only</code>.</li>
-<li>The <code>docs-build</code> check passes (<code>docs_pages.yml</code>). It regenerates the docs
-  artifacts and fails when a committed generator output is stale, link-checks the
-  docs including generated output, stages the public tree, checks the media budget
-  and runs <code>mkdocs build --strict</code>. Its release-acceptance step is report-only.</li>
-<li>The risk class is derived from the PR's own diff against the base policy, and
-  the derivation fails closed (above). The class is published, not acted on.</li>
+<li>A pull request, resolved conversations, no force push, no deletion of the branch.</li>
+<li><code>agentic-pr-gate</code>: the automation-validator tests and the workflow contract check,
+  <code>validate_repo_contract.py --strict-hierarchy</code>, the <code>tests/agentic</code> suite, the link check
+  and <code>run_module_tests.py --guard-only</code>. It derives the risk class from the PR's own diff
+  with the <strong>base</strong> copies of the classifier and the policy (#1167) and fails if it cannot. It
+  publishes the class and the evidence it asks for in the job summary, but never fails a PR
+  for its class.</li>
+<li><code>docs-build</code>: fails on stale generated docs, broken links, the media budget or a strict
+  MkDocs error. Its release-acceptance step only reports.</li>
 </ul>
-<p><strong>Process only</strong> (no setting or check enforces it; reviewers and the merging
-human uphold it):</p>
+<p><strong>Process only</strong> (reviewers and whoever merges uphold it):</p>
 <ul>
-<li>Every review requirement in the risk-class table: one review for R0, the
-  correctness review, the GPU/performance review for R2+, the agent reviews for
-  R3, and the owner's OK for R2 and R3. With 0 required approvals and
-  code-owner review off, a PR with no approval merges once the gate is green, its
-  conversations are resolved, and no "Request changes" review is outstanding.
-  <code>required_pull_request_reviews</code> is enabled, so such a review from someone with
-  write access holds the PR until that reviewer approves or the review is
-  dismissed, and resolving its threads does not clear it. Today the only
-  collaborator is the repository owner, who cannot request changes on a PR they
-  authored, so on owner-authored PRs no one can place this hold.
-  <code>.github/CODEOWNERS</code> names owners but does not block.</li>
-<li>The R3 design record (ADR or design-change issue) before implementation, and the
-  evidence each class lists (<code>evidence_requirements</code>). <code>adr_required</code> and the
-  rollback plan are checked by <code>check_pr_contract.py</code>, which runs only against the
-  shipped fixture.</li>
-<li>The declared risk class, per-PR scope (<code>owned_paths</code> / <code>forbidden_paths</code>), and
-  task and review contracts.</li>
-<li>Role separation (planner, implementer, verifier, reviewers), one task per branch
-  and worktree, recorded base SHAs, and the stacked-PR base statement.</li>
-<li>"A human owns the merge": nothing stops an account with write access, including
-  an agent using one, from merging a PR whose gate is green.</li>
-<li>Not weakening guards, baselines or thresholds. Some individual guards are
-  shrink-only ratchets, but no general check exists.</li>
+<li>Every review, the owner's OK, design records, pictures and other evidence. With 0 required
+  approvals a PR without any review merges once the two checks are green, its conversations
+  are resolved and no "Request changes" review is open. Such a review holds the PR until the
+  reviewer approves or it is dismissed, but the owner is the only collaborator and cannot
+  request changes on a PR from their own account. Anyone with write access can resolve a
+  thread, so a resolved thread does not prove that the reviewer agreed. <code>.github/CODEOWNERS</code>
+  names owners and blocks nothing.</li>
+<li>The class an author declares, path scope, and task and review contracts.
+  <code>check_pr_contract.py</code> and <code>validate_review.py</code> run in CI only against the shipped
+  templates, because no PR carries a contract (<code>GS-AUDIT-TEST-001</code>). Where a contract could
+  come from is left to a later ADR.</li>
+<li>The goal, the playtest (an offer to the owner) and the rule for new guards.</li>
+<li>Separate roles, one task per branch, recorded base SHAs, stated stacks.</li>
+<li>The merge itself: nothing stops an account with write access, or an agent that uses one,
+  from merging a green PR.</li>
+<li>Not weakening guards, baselines or thresholds. Some guards may only shrink their
+  exceptions, but no general check exists.</li>
 </ul>
-<h2 id="legacy-coordination-data">Legacy coordination data<a class="headerlink" href="#legacy-coordination-data" title="Permanent link">¶</a></h2>
-<p><code>docs/agent_memory/</code> is a frozen legacy system and is <strong>not</strong> current status.
-Active issues live in GitHub Issues; the board migrates there incrementally and
-its history remains in git.</p>
 
 
 
@@ -5514,7 +5284,7 @@ its history remains in git.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-11-10
+    Source updated: 2026-12-26
   </span>
 
     
