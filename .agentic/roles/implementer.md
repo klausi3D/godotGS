@@ -10,9 +10,9 @@ updated tests and recorded evidence.
 - Do not touch uncommitted work of others.
 - Keep the invariants of the contract (for example: free every resource on every failure
   path; keep host and shader layouts in sync).
-- **If rendering changes, make the before and after pictures, look at them yourself** and say
-  in plain words what is different (`docs/governance/review-policy.md`, "Pictures").
-  Otherwise say why no picture can change.
+- **If the picture can change in one of the exhibits of GS-ROOM-1, make the before and after
+  pictures, look at them yourself** and say in plain words what is different
+  (`docs/governance/review-policy.md`, "Pictures"). Otherwise say why the exhibits stay the same.
 - No new guard script without the issue of the real defect it would have caught.
 - Run the `validation_commands` and record the results. Missing hardware is "not run", never
   "passed".

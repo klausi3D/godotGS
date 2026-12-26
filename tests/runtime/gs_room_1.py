@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GS-ROOM-1: a small room to walk through, and the main picture test. See README.md, section GS-ROOM-1.
+"""GS-ROOM-1: a small room to walk through, and 14 checks of its pictures. See README.md, section GS-ROOM-1.
 
   play     opens the room for a person
   capture  takes the fixed pictures
@@ -42,7 +42,11 @@ PLAY_PICTURES = HERE.parent / "output" / "gs_room_1_play"  # Git ignores it: a p
 
 
 class NotRun(Exception):
-    """The room could not be shown. Never a pass."""
+    """The room could not be shown. Never a pass. `public` says why without the name of the scan, its path or tool output."""
+
+    def __init__(self, text: str, public: str = ""):
+        super().__init__(text)
+        self.public = public
 
 
 class ForeignFolder(Exception):
@@ -375,6 +379,11 @@ def numbers(record: dict) -> list:
 # ---- Running the room ----
 
 
+def may_name_the_scan() -> bool:
+    """The reports go to a public repository. The owner's switch for pictures of the scan also covers its name and path."""
+    return os.environ.get("GS_ROOM_UPLOAD_SCAN_PICTURES") == "true"
+
+
 def scan_path(args) -> str:
     return args.scan or os.environ.get("GS_ROOM_SCAN", "")
 
@@ -391,11 +400,12 @@ def make_worlds(binary: str, work: Path, scan: str):
         return [room, yard, shell], GENERATED
     path = Path(scan).resolve()
     if not path.is_file():
-        raise NotRun(f"NOT RUN: the scan {path} does not exist on this machine")
+        raise NotRun(f"NOT RUN: the scan {path} does not exist on this machine", "NOT RUN: the real scan does not exist on this machine")
     names, count, offset = content.read_header(path)
     with open(path, "rb") as stream:
         if content.NO_SCAN.encode("ascii") in stream.read(offset):
-            raise NotRun(f"NOT RUN: {path} was made by {content.__name__}.py and is not a scan")
+            made = f"was made by {content.__name__}.py and is not a scan"
+            raise NotRun(f"NOT RUN: {path} {made}", f"NOT RUN: the file {made}")
     # How the scan stands is in <scan>.room.json, if there is one: up, ground, yaw_deg and half_extent as in realscan/README.md.
     beside = path.with_name(path.name + ".room.json")
     place = {"up": [0, -1, 0], "yaw_deg": 0, "half_extent": content.EXHIBIT_HALF}
@@ -409,12 +419,14 @@ def make_worlds(binary: str, work: Path, scan: str):
     done = subprocess.run([sys.executable, str(HERE / "realscan" / "realscan_world.py"), "--godot-binary", binary, "--job", str(work / "job.json")],
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     if done.returncode != 0:
-        raise NotRun("NOT RUN: the scan could not be made into a world:\n" + done.stdout[-3000:])
+        reason = f"NOT RUN: the scan could not be made into a world (exit code {done.returncode})"
+        raise NotRun(f"{reason}:\n{done.stdout[-3000:]}", reason)
     kept = json.loads((work / "scan" / "summary.json").read_text(encoding="utf-8"))["compose"]["kept_splats"]
     kept -= len(content.room())
     if kept <= 1000:
-        raise NotRun(f"NOT RUN: only {kept} of {count} splats of the scan are in the room; see {beside.name} in README.md")
-    return [work / "scan" / "room.gsplatworld", yard, shell], f"real scan {path.name}, {kept} of {count} splats, in the generated room"
+        reason = f"NOT RUN: only {kept} of {count} splats of the scan are in the room"
+        raise NotRun(f"{reason}; see {beside.name} in README.md", f"{reason}; see <file.ply>.room.json in README.md")
+    return [work / "scan" / "room.gsplatworld", yard, shell], f"real scan{' ' + path.name if may_name_the_scan() else ''}, {kept} of {count} splats, in the generated room"
 
 
 def godot(binary: str, work: Path, *arguments: str) -> list:
@@ -449,7 +461,10 @@ def show(args, check: bool):
         try:
             worlds, splats = make_worlds(args.binary, work, scan_path(args))
         except (NotRun, OSError, ValueError, KeyError) as error:
-            return {}, splats, str(error)
+            if not scan_path(args) or may_name_the_scan():
+                return {}, splats, str(error)
+            public = getattr(error, "public", "") or f"NOT RUN: the real scan cannot be used ({type(error).__name__})"
+            return {}, splats, public + ". Set GS_ROOM_UPLOAD_SCAN_PICTURES to true to see the details; they can name the scan."
         plan = {"out": str(out), "worlds": [str(w) for w in worlds[:2]], "shell": str(worlds[2]), "check": check, "changes": 10 if check else 1,
                 "frames": args.frames if check else 0, "walk_size": args.walk_size if check else [0, 0]}
         (work / "plan.json").write_text(json.dumps(plan), encoding="utf-8")

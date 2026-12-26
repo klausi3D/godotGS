@@ -1704,7 +1704,8 @@ class RealTreeTests(IsolatedTestCase):
         )
 
         # Listing a file is not enough: a scan that stops halfway loses its sites. The plain
-        # spellings, found line by line, must all be in the inventory at their line.
+        # spellings, found line by line, must be exactly the inventory. If a site is spelled in
+        # a way that this search does not know, add the spelling here.
         macros = tuple(f"{name}(" for name in real.skip_macro_names()[0])
         plain = {
             (key, number)
@@ -1712,11 +1713,11 @@ class RealTreeTests(IsolatedTestCase):
             for number, line in enumerate(
                 real.strip_comments(path.read_text(encoding="utf-8", errors="replace")).split("\n"), 1
             )
-            if line.lstrip().startswith((*macros, 'MESSAGE("Skip'))
+            if line.lstrip().startswith((*macros, 'MESSAGE("Skip', 'MESSAGE(vformat("Skip'))
         }
         inventory = {(key, site[0]) for key, sites in real.scan_all().items() for site in sites}
         self.assertTrue(plain, "found no skip line at all; this check would prove nothing")
-        self.assertEqual(set(), plain - inventory)
+        self.assertEqual(sorted(plain), sorted(inventory))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:
         """The list is derived, not hand-written -- pin what it derives TO."""

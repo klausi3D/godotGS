@@ -52,7 +52,7 @@ in `.agentic/policy.json`:
 | Class | Scope | Required process |
 | --- | --- | --- |
 | **R0** | Docs and agentic governance only. | Deterministic checks and one review. |
-| **R1** | Local module or test change with no GPU, persistence or engine risk. | Guards, targeted tests, correctness review; [pictures](review-policy.md#pictures) and GPU review too if rendering changes. |
+| **R1** | Local module or test change with no GPU, persistence or engine risk. | Guards, targeted tests, correctness review; [pictures](review-policy.md#pictures) and GPU review too if the picture can change. |
 | **R2** | Renderer, shaders, compute, GPU sort, streaming, performance, VRAM. | R1, plus runtime or GPU evidence, GPU review and the owner's OK. |
 | **R3** | Engine delta outside the module; persistence and file formats; release and security workflows; public API and compatibility; any unclassified path. | ADR before implementation, independent agent reviews (Claude and Codex) and the owner's OK; no second human review until a second human maintainer joins ([ADR](../architecture/adr-review-merge-policy.md)). |
 
@@ -89,7 +89,7 @@ The live settings of `master` are the source of truth
   `check_pr_contract.py` and `validate_review.py` run in CI only against the shipped
   templates, because no PR carries a contract (`GS-AUDIT-TEST-001`). Where a contract could
   come from is left to a later ADR.
-- The goal, the weekly playtest, the limit on open work and the rule for new guards.
+- The goal, the playtest (an offer to the owner) and the rule for new guards.
 - Separate roles, one task per branch, recorded base SHAs, stated stacks.
 - The merge itself: nothing stops an account with write access, or an agent that uses one,
   from merging a green PR.

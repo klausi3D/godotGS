@@ -1455,6 +1455,8 @@ class WorkflowContract(unittest.TestCase):
         self.assertIn("--workflow beyond_vram_flythrough.yml", runs)
         self.assertIn("      BVW_WATCHDOG_MODE: pre-m2", self.watchdog)
         self.assertIn("      GH_TOKEN: ${{ github.token }}", self.watchdog)
+        nightly = [s for s in _steps(self.watchdog) if "--nightly gs_room_1.yml" in s.get("run", "")]
+        self.assertEqual([s.get("if") for s in nightly], ["always()"])
 
     def test_the_scratch_root_and_outputs_are_job_temp_paths(self) -> None:
         runs = "".join(s.get("run", "") for s in self.steps)

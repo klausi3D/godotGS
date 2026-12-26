@@ -1,12 +1,12 @@
 name: Playtest
-description: The owner's weekly ten minutes in the room. The list sets next week's work.
+description: The owner played the room and notes what looked wrong. An offer, not a duty.
 title: "[playtest] "
 labels: ["playtest"]
 body:
   - type: markdown
     attributes:
       value: |
-        Play the room for ten minutes: `python tests/runtime/gs_room_1.py play --binary <godot>`,
+        Play the room for as long as you like, ten minutes are plenty: `python tests/runtime/gs_room_1.py play --binary <godot>`,
         with your real scan (`--scan <file.ply>`) if you have it at hand. It needs Python with
         numpy (`pip install numpy`). A scan also needs a build made with `tests=yes`; the published
         Windows nightly is made without.
@@ -38,5 +38,5 @@ body:
     attributes:
       label: Played
       options:
-        - label: I am the owner and I played the room myself for about ten minutes.
+        - label: I am the owner and I played the room myself.
           required: true

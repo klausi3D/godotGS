@@ -210,7 +210,7 @@ create a second blocking streaming gate.
 
 ## GS-ROOM-1
 
-A small room to walk through, which is also the main picture test. It holds splat walls, two lamps with shadows, a pane of
+A small room to walk through, with 14 checks of its pictures. It holds splat walls, two lamps with shadows, a pane of
 glass in front of splats and one behind a splat curtain, particles, a walking character and a door to a second splat level.
 Like the starter template it uses the separate render thread and MSAA. Needs numpy and a display. Written for
 Linux and Windows; not yet tried on Windows.
@@ -238,10 +238,15 @@ it, also when the file is one that `gs_room_1_content.py` made. The scan is only
 `<file.ply>.room.json` next to it, if there is one, with the keys `up`, `ground`, `yaw_deg` and `half_extent` of a
 [realscan](realscan/README.md) source. A scan needs a `tests=yes` binary.
 Never commit a scan or a picture of one. The nightly run uploads pictures of the scan only when the repository variable
-`GS_ROOM_UPLOAD_SCAN_PICTURES` is `true`; set it only for a scan whose licence allows that.
+`GS_ROOM_UPLOAD_SCAN_PICTURES` is `true`; set it only for a scan whose licence allows that. Without it the reports of `check`
+and `capture` say only "real scan": no file name, no path and no output of the bake, neither in the files nor in the log. To
+see them on your own machine, set the environment variable of the same name to `true`. If `play` cannot open a scan, it always
+prints the full reason.
 A PLY without the columns `nx`, `ny` and `nz` (#1862) is not covered: the generated files have them, all zero.
 
-**What is judged.** No check compares with an old picture of ours. Each reference is made by Godot in the same run:
+**What is judged.** 14 defects, not "the picture is right". A defect that no check looks for stays green, so a person still has to
+look at the pictures. The second level (`yard`) is photographed, but **no check judges it**: it could be black and the lane would
+stay green. What it leaves in memory, and the first room after the way back, are judged. No check compares with an old picture of ours. Each reference is made by Godot in the same run:
 
 | Check | Compared with |
 | --- | --- |
@@ -287,6 +292,12 @@ With the short walk of the command above, a software renderer needs 2 to 4 minut
 frames at 1920x1080 alone takes about 7 minutes more on four idle cores, and on a busy machine longer than the default
 `--timeout` of 1500 seconds; the run is then NOT RUN. The lane is `.github/workflows/gs_room_1.yml`: nightly and by hand,
 reported, not required.
+
+**The nightly** starts at 05:00 UTC, except on Sundays: the weekly flight (`beyond_vram_flythrough.yml`, Saturday 22:00 UTC) may
+still have jobs then. Nothing checks that the flight is really over: if it hangs in the queue until Monday morning, or if
+somebody starts the room or the flight by hand, their jobs can alternate on the GPU runner. A nightly that never starts turns
+nothing red by itself, so the watchdog of the flight reports it on Mondays, when the schedule started no run in the last 3 days.
+Nobody watches the watchdog.
 
 ## Synthetic Asset Prep
 

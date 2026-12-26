@@ -1,12 +1,13 @@
 name: GS-ROOM-1 (report-only)
 
 # The playable room as a picture test: tests/runtime/README.md, section GS-ROOM-1.
-# Every night and by hand, on a real scan. Report-only: it is not a required check.
+# Nightly except Sundays, and by hand, on a real scan. Report-only: it is not a required check.
 # Red means a failure that no open issue explains, a known failure that is gone, or NOT RUN (no scan, no GPU, no binary).
 on:
   schedule:
-    # 05:00 UTC, before release_ci_runtime (06:00) and gs_combined_1 (07:30), so that one job at a time wants the GPU runner.
-    - cron: "0 5 * * *"
+    # 05:00 UTC, before release_ci_runtime (06:00) and gs_combined_1 (07:30). Not on Sundays: the weekly flight of
+    # beyond_vram_flythrough.yml starts on Saturday at 22:00 and may still have jobs then.
+    - cron: "0 5 * * 1-6"
   workflow_dispatch: {}
 
 permissions:
@@ -19,8 +20,11 @@ concurrency:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-  # The same optimized tests=yes editor and object cache as gs_game_1.yml. No pull request starts this workflow.
-  GS_ROOM_SCONS_ARGS: "platform=linuxbsd target=editor optimize=speed_trace dev_build=no tests=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache-opt cache_limit=15 -j16"
+  # The same optimized tests=yes editor as gs_game_1.yml.
+  GS_ROOM_SCONS_ARGS: "platform=linuxbsd target=editor optimize=speed_trace dev_build=no tests=yes gs_native_arch=no -j16"
+  # Object cache. Only master writes the one that the world lanes build from. A dispatch of another ref, for example the
+  # branch of a pull request, only reads it: no new object, and no cache_limit, because pruning deletes objects.
+  GS_ROOM_SCONS_CACHE: "${{ github.ref == 'refs/heads/master' && 'cache_path=/opt/actions-runner/godotgs-scons-cache-opt cache_limit=15' || '--cache-readonly cache_path=/opt/actions-runner/godotgs-scons-cache-opt' }}"
 
 jobs:
   build-linux-editor:
@@ -53,7 +57,7 @@ jobs:
         run: |
           tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
           # shellcheck disable=SC2086
-          python -m SCons $GS_ROOM_SCONS_ARGS cppdefines="GS_THIRDPARTY_TREE=$tree"
+          python -m SCons $GS_ROOM_SCONS_ARGS $GS_ROOM_SCONS_CACHE cppdefines="GS_THIRDPARTY_TREE=$tree"
       - name: Stage binary with commit provenance
         run: bash tests/ci/linux_gpu_runner.sh stage-binary bin/godot.linuxbsd.editor.x86_64 "$RUNNER_TEMP/godot-build"
       - name: Upload pinned binary
@@ -116,9 +120,12 @@ jobs:
       - name: Verify and install commit-pinned binary
         id: binary
         run: bash tests/ci/linux_gpu_runner.sh install-binary "$RUNNER_TEMP/godot-build"
-      # The scan stays on the runner and is only read. Without it the tool says NOT RUN and ends with 3.
+      # The scan stays on the runner and is only read. Without it the tool says NOT RUN and ends with 3. Its name and path
+      # are in the log, the summary and the artifacts only with the owner's switch for the pictures.
       - name: Check the room with the real scan
         id: check
+        env:
+          GS_ROOM_UPLOAD_SCAN_PICTURES: ${{ vars.GS_ROOM_UPLOAD_SCAN_PICTURES }}
         run: |
           if [ -z "${GS_ROOM_SCAN:-}" ] && [ -n "${GS_TESTDATA:-}" ]; then
             export GS_ROOM_SCAN="$GS_TESTDATA/3dgs-szenen/bicycle-30k.ply"

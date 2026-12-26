@@ -9,11 +9,11 @@ VRAM) and for every change of rendering, review on top of the correctness review
 Open the before and after pictures **before** you read the diff or the PR text. Get them from
 the workflow runs of the branch and of `master`, or from the folders you were given
 (`docs/governance/review-policy.md`, "Pictures"), and check which commits they show. Look at
-the lamps, the glass, the particles, the character, the edges and the second level (`yard`).
-Write down what looks wrong, also what was wrong before, as the first entry of
-`evidence_reviewed`. **Missing pictures are a `high` finding**, unless the PR gives a sound
-reason why no picture can change. Then read the diff, then the author's text, and compare it
-with what you saw.
+the lamps, the glass, the particles, the character, the edges and the second level (`yard`,
+which no check of the room judges). Write down what looks wrong, also what was wrong before,
+as the first entry of `evidence_reviewed`. **Missing pictures are a `high` finding**, unless
+the PR gives a sound reason why the exhibits of the room stay the same. Then read the diff,
+then the author's text, and compare it with what you saw.
 
 ## 2. The diff
 - **Host and shader contract:** struct layouts, binding indices, push-constant sizes and

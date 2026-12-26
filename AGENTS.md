@@ -16,33 +16,17 @@ numpy). Green checks do not count as progress if the room looks wrong.
 
 - **Every task says what a player or a game developer will notice**, or why it is needed
   although nobody will.
-- **A PR that changes rendering shows before and after pictures of the room**, or says
-  why no picture can change. The author looks at them and says in plain words what is
-  different. How: [review policy](docs/governance/review-policy.md#pictures).
-- **Once a week the owner plays the room for ten minutes** and files the "Playtest"
-  issue form. That list sets the next week's work, before new features. Agents never fill
-  the form in; a week without a form means "not played", not "nothing wrong".
+- **The game comes first.** Between two tasks, prefer the one that makes the game look or
+  play better. This is an aim, not a gate: the owner sets the order of work.
+- **A PR that can change the picture of one of the room's exhibits shows before and after
+  pictures of the room.** Any other rendering PR says why these exhibits stay the same. The
+  author looks at the pictures and says in plain words what is different.
+  How: [review policy](docs/governance/review-policy.md#pictures).
+- **The owner is welcome to play the room at any time** and to note what looks wrong in the
+  "Playtest" issue form. It is an offer, not a duty, and nothing waits for it. Agents never
+  fill the form in; no form means "not played", not "nothing wrong".
 
-No CI check enforces these three points.
-
-## Open work
-
-Pick work in this order:
-
-1. Bugs labelled `priority:P0`, and what looked wrong in the last playtest.
-2. Half-done work: finish or close it. The current one is the removal of the chunk route, with
-   every step it needs, scale steps included
-   ([ADR](docs/architecture/adr-one-route-many-producers.md), section 12.6.4).
-3. Everything else.
-
-Limits:
-
-- At most one large project at a time. Large means: more than three PRs, or replacing the
-  route or the file format of splats. A bug fix is never a large project.
-- Outside step 2, nothing new on scale (bigger worlds, more splats) while a `priority:P0` bug
-  or an issue labelled `release blocker` is open.
-- Only the owner can override this, in writing. Where an accepted ADR schedules work
-  differently, ask the owner before the next large step.
+No CI check enforces these points.
 
 ## Repository map
 
@@ -95,8 +79,9 @@ not run); open blockers and questions. Drop file contents and logs that can be r
 - **Anchor to a base.** Record the base SHA; review and evidence are judged on the fixed
   `base..head` diff. A stacked PR states its base PR and base SHA.
 - **Reviewers and verifiers change no code.**
-- **The owner owns the merge.** Agents merge only when the owner has delegated it and CI is
-  fully green ([ADR](docs/architecture/adr-review-merge-policy.md)). They never dismiss a
+- **The owner owns the merge.** Agents merge only when the owner has delegated it
+  ([ADR](docs/architecture/adr-review-merge-policy.md)), all required checks are green, and
+  GS-COMBINED-1, if it ran, equals its known state on `master`. They never dismiss a
   review blocker; it stays open until it is fixed or a human waives it with a reason.
 - **Never weaken a guard, baseline, threshold or gate to make a check pass.**
 - **Absence of a signal is never a passing signal.** "Did not run", "could not run",

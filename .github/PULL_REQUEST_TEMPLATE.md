@@ -11,10 +11,10 @@
 
 ## Pictures
 
-<!-- If rendering changes: links to the before run and the after run of gs_room_1.yml with their
-     commits, and in your own words what is different after you looked at the pictures. How:
-     docs/governance/review-policy.md, "Pictures". No pictures of a private scan.
-     Otherwise: why no picture can change. Missing pictures are a high review finding. -->
+<!-- If the picture can change in one of the exhibits of GS-ROOM-1: links to the before run and the
+     after run of gs_room_1.yml with their commits (or your local pictures), and in your own words
+     what is different after you looked at them. How: docs/governance/review-policy.md, "Pictures".
+     No pictures of a private scan. Otherwise: why the exhibits stay the same. -->
 
 ## Risk class, base and scope
 

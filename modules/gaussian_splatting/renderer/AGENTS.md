@@ -1,12 +1,13 @@
 # AGENTS.md - `modules/gaussian_splatting/renderer`
 
 Refines [`../AGENTS.md`](../AGENTS.md) for GPU resources and the render pipeline. Changes
-here are **R2** (R3 if they cross into engine or persistence): they need pictures, runtime
-or GPU evidence, and an independent GPU review.
+here are **R2** (R3 if they cross into engine or persistence): they need runtime or GPU
+evidence and an independent GPU review.
 
 ## Pictures and evidence
 
-- Show before and after pictures of the room, or say why no picture can change
+- Show before and after pictures of the room GS-ROOM-1 when the picture can change in one of its
+  exhibits, or say why they stay the same
   ([review policy](../../../docs/governance/review-policy.md#pictures)).
 - Add runtime or GPU evidence (runtime harness, GPU harness or benchmark). A claim about
   speed or memory needs frame times and VRAM measured against the base commit.

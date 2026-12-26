@@ -49,7 +49,7 @@
         "python tests/runtime/run_runtime_validation.py --profile streaming-gpu-ci --skip-cpp --fail-on-skip"
       ],
       "evidence_requirements": [
-        "Before and after pictures of the room GS-ROOM-1 (tests/runtime/gs_room_1.py capture and compare) with the author's words on what is different, or the reason why no picture can change.",
+        "Before and after pictures of the room GS-ROOM-1 (tests/runtime/gs_room_1.py capture and compare) with the author's words on what is different, when the picture can change in one of the room's exhibits; otherwise the reason why these exhibits stay the same.",
         "Runtime/GPU harness or benchmark evidence against the immutable base.",
         "VRAM and frame-time numbers for any change that claims a performance or memory effect.",
         "Real-scan visual validation for rendering-math changes."

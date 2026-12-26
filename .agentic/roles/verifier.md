@@ -14,5 +14,5 @@ on the given `base_sha` and `head_sha`. List each command with its outcome.
   `_is_ci()`). That is a finding, not a pass; see
   [evidence integrity](../../docs/governance/evidence-integrity.md).
 - **State the scope of every result**: environment, event and commit range.
-- For a change of rendering, say whether before and after pictures exist and which commits
-  and which GPU made them.
+- When the pictures of GS-ROOM-1 are needed, say whether before and after pictures exist and
+  which commits and which GPU made them.

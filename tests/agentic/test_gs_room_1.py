@@ -34,6 +34,8 @@ def load(path: Path):
 
 room = load(ROOT / "tests" / "runtime" / "gs_room_1.py")
 base = load(ROOT / "tests" / "ci" / "check_environment_skip_marker.py")
+actions = load(ROOT / "tests" / "ci" / "test_production_readiness_enforcement.py")
+BASH = load(ROOT / "tests" / "agentic" / "test_condense_output.py")._bash()  # Not WSL on Windows.
 WORKFLOW = ROOT / ".github" / "workflows" / "gs_room_1.yml"
 _, LIMITS = room.read_known()
 #: The list and the limits as they were reviewed with the lane. They count where the base does not have the file: when the
@@ -41,7 +43,7 @@ _, LIMITS = room.read_known()
 FIRST = {
     "known_failures": [{"check": check, "issue": issue} for check, issue in (
         ("glass_in_front", "#1859"), ("particles_in_front", "#1859"), ("lamp_off", "#1860"), ("lamp_like_mesh", "#1861"),
-        ("wall_close", "#1554"), ("level_memory", "#1858"))],
+        ("wall_close", "#1554"))],
     "limits": {
         "exhibit": 0.9, "glass_in_front": 0.02, "particles_in_front": 0.02, "glass_behind": 0.02, "lamp_off": 0.04,
         "lamp_like_mesh": 0.05, "wall_close": 0.02, "character_front": 0.03, "character_inside": 0.03, "character_behind": 0.03,
@@ -244,6 +246,50 @@ class Verdict(unittest.TestCase):
                 self.assertIn("## GS-ROOM-1: NOT RUN", (Path(folder) / "verdict.md").read_text(encoding="utf-8"))
 
 
+class PrivateScan(unittest.TestCase):
+    """What the nightly run prints and uploads is public. The scan's name, its path and the output of the bake are not."""
+
+    NAME = "secret-place"
+
+    def published(self, allowed, scan="scan", bake=0, kept=0):
+        """Everything of one `check` that the workflow prints or uploads. The whole tool runs; only its child processes do not."""
+        with tempfile.TemporaryDirectory(prefix=self.NAME) as private, tempfile.TemporaryDirectory() as folder, \
+                redirect_stdout(StringIO()) as printed, redirect_stderr(printed):
+            path, out = Path(private) / f"{self.NAME}.ply", Path(folder) / "out"
+            if scan == "broken":
+                path.write_text("hello", encoding="utf-8")
+            elif scan != "missing":
+                room.content.write_ply(path, room.content.plant())
+                if scan == "scan":
+                    path.write_bytes(path.read_bytes().replace(room.content.NO_SCAN.encode(), b"comment test"))
+
+            def child(command, **options):
+                if "--job" not in command:  # Godot
+                    record = {"schema": room.SCHEMA, "adapter": "test", "problem": "", "complete": True, "render_thread": True}
+                    (out / "record.json").write_text(json.dumps(record), encoding="utf-8")
+                    return mock.Mock(returncode=0)
+                job = json.loads(Path(command[-1]).read_text(encoding="utf-8"))
+                self.assertIn(self.NAME, job["sources"][1]["ply"])
+                Path(job["out_dir"]).mkdir()
+                summary = {"compose": {"kept_splats": len(room.content.room()) + kept}}
+                (Path(job["out_dir"]) / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+                return mock.Mock(returncode=bake, stdout=f"cannot read {path}")
+
+            environment = {"GS_ROOM_SCAN": str(path), "GS_ROOM_UPLOAD_SCAN_PICTURES": allowed}
+            with mock.patch.dict(os.environ, environment), mock.patch.object(room.subprocess, "run", child):
+                room.main(["check", "--binary", sys.executable, "--out", str(out), "--require-scan"])
+            files = [out / name for name in ("verdict.json", "verdict.md", "record.json", "godot.log") if (out / name).is_file()]
+            self.assertIn("real scan" if scan == "scan" and not bake and kept > 1000 else "NOT RUN", printed.getvalue())
+            return printed.getvalue() + "".join(f.read_text(encoding="utf-8") for f in files)
+
+    def test_the_scan_is_named_only_with_the_owners_switch(self):
+        for case in ({"scan": "missing"}, {"scan": "broken"}, {"scan": "generated"}, {"bake": 1}, {"kept": 1}, {"kept": 5000}):
+            with self.subTest(case):
+                self.assertNotIn(self.NAME, self.published("", **case))
+                self.assertIn(self.NAME, self.published("true", **case))
+        self.assertNotIn(self.NAME, self.published("false"))
+
+
 class KnownFailures(unittest.TestCase):
     def problems(self, now, before):
         """New entries and higher limits without the owner's word, against the file as it was before this change."""
@@ -283,6 +329,8 @@ class KnownFailures(unittest.TestCase):
         self.assertEqual(self.problems(file(limit=0.05, ok="2027-01-05, PR"), file()), [])
         self.assertEqual(self.problems(file(limit=0.06, ok="2027-01-05, PR"), file(limit=0.05, ok="2027-01-05, PR")), ["limit of lamp_off"])
         self.assertEqual(self.problems(file(one, two, limit=0.05), base.ABSENT_AT_BASE), ["glass_behind", "limit of lamp_off"])
+        # Fixed before the lane came to master (#1880), so it is not on the first list and cannot come back without a word.
+        self.assertEqual(self.problems(file(one, {"check": "level_memory", "issue": "#1858"}), base.ABSENT_AT_BASE), ["level_memory"])
 
 
 class Tool(unittest.TestCase):
@@ -378,6 +426,15 @@ class Workflow(unittest.TestCase):
         self.assertRegex(runs, r"(?m)gs_room_1\.py check [^\n]*--require-scan$")  # No "|| true".
         self.assertNotIn("continue-on-error", self.text)
 
+    def test_it_does_not_start_on_the_morning_after_the_weekly_flight(self):
+        flight = yaml.safe_load((WORKFLOW.parent / "beyond_vram_flythrough.yml").read_text(encoding="utf-8"))
+        self.assertIn("0 22 * * 6", [entry["cron"] for entry in flight[True]["schedule"]])  # Saturday, 22:00
+        self.assertEqual([entry["cron"].split()[2:] for entry in self.workflow[True]["schedule"]], [["*", "*", "1-6"]])
+
+    def test_the_check_step_knows_the_owners_switch(self):
+        step, = [s for s in self.workflow["jobs"]["gs-room-1-gpu"]["steps"] if s.get("id") == "check"]
+        self.assertEqual(step["env"], {"GS_ROOM_UPLOAD_SCAN_PICTURES": "${{ vars.GS_ROOM_UPLOAD_SCAN_PICTURES }}"})
+
     def test_the_status_cannot_be_skipped_and_fails_closed(self):
         job = self.workflow["jobs"]["gs-room-1"]
         self.assertEqual(job["if"], "${{ always() }}")
@@ -389,10 +446,14 @@ class Workflow(unittest.TestCase):
                 self.assertEqual(self.bash(status["run"], GPU_RESULT=result, BUILD_RESULT="success"), code)
 
     def bash(self, script, **environment):
-        done = subprocess.run(["bash", "-e", "-c", script], cwd=ROOT, env={**os.environ, **environment}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if BASH is None:
+            self.skipTest("bash not available: the step was NOT checked")
+        done = subprocess.run([BASH, "-e", "-c", script], cwd=ROOT, env={**os.environ, **environment}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return done.returncode
 
     def test_a_known_failure_without_an_open_issue_is_red(self):
+        if self.bash("command -v jq"):
+            self.skipTest("jq not available: the step was NOT checked")
         step = self.workflow["jobs"]["gs-room-1"]["steps"][1]
         for gh, red in (("echo open", False), ("echo closed", True), ("exit 1", True), ("[[ $2 == */1554 ]] && echo closed || echo open", True)):
             with self.subTest(gh):
@@ -410,7 +471,22 @@ class Workflow(unittest.TestCase):
 
     def test_the_editor_is_built_like_the_other_lanes(self):
         other = yaml.safe_load((WORKFLOW.parent / "gs_game_1.yml").read_text(encoding="utf-8"))
-        self.assertEqual(self.workflow["env"]["GS_ROOM_SCONS_ARGS"], other["env"]["GS_GAME_SCONS_ARGS"])
+        theirs = [a for a in other["env"]["GS_GAME_SCONS_ARGS"].split() if not a.startswith("cache_")]
+        self.assertEqual(self.workflow["env"]["GS_ROOM_SCONS_ARGS"].split(), theirs)
+
+    def test_only_master_writes_the_cache_of_the_world_lanes(self):
+        def cache(ref):
+            return str(actions.evaluate(self.workflow["env"]["GS_ROOM_SCONS_CACHE"], {"github.ref": ref})).split()
+
+        folder = "cache_path=/opt/actions-runner/godotgs-scons-cache-opt"
+        self.assertEqual(cache("refs/heads/master"), [folder, "cache_limit=15"])
+        # cache_limit would delete objects of the cache (methods.py, clean_cache).
+        for ref in ("refs/heads/a-branch", "refs/tags/v1", "refs/heads/master2"):
+            self.assertEqual(cache(ref), ["--cache-readonly", folder])
+        build = [s["run"] for s in self.workflow["jobs"]["build-linux-editor"]["steps"] if "SCons $" in s.get("run", "")]
+        self.assertEqual(len(build), 1)
+        self.assertIn(" $GS_ROOM_SCONS_ARGS $GS_ROOM_SCONS_CACHE ", build[0])
+        self.assertEqual(self.text.count("cache_path="), 2)
 
 
 if __name__ == "__main__":

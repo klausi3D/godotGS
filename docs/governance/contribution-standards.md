@@ -25,5 +25,6 @@ These standards are mandatory for all merged changes.
 - At minimum, run guard checks for code changes:
   - `python3 tests/ci/run_module_tests.py --guard-only`
 - Run category-specific validation for affected subsystems.
-- Show before and after [pictures](review-policy.md#pictures) when rendering changes.
+- Show before and after [pictures](review-policy.md#pictures) when the picture can change in one
+  of the exhibits of GS-ROOM-1.
 - Include executed commands and outcomes in PR notes.

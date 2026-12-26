@@ -12,9 +12,10 @@ description: Prepare a GodotGS change for review. Covers deriving the risk class
 3. **Run the class's `deterministic_checks`** from `.agentic/policy.json` (lanes and output
    control: `gs-build-test` skill) and collect its `evidence_requirements`. R3 also needs a
    design record before implementation.
-4. **Pictures.** If rendering can change, get the before and after pictures of the room with
-   the commands in `docs/governance/review-policy.md`, "Pictures". Look at them and write down
-   in plain words what is different. Otherwise write why no picture can change.
+4. **Pictures.** If the picture can change in one of the exhibits of GS-ROOM-1, or if the
+   coordinator asks, get the before and after pictures of the room with the commands in
+   `docs/governance/review-policy.md`, "Pictures". Look at them and write down in plain words
+   what is different. Otherwise write why the exhibits stay the same.
 5. **Prove that each new check can fail.** Revert the fix and show RED, restore it and show
    GREEN. Delete the check's wiring once and show RED. Before you write, extend or
    review a guard, read "Before you add a guard", "The question to ask" and "Required
