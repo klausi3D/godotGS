@@ -4190,7 +4190,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] world public metadata probes prese
 			FAIL("capture the actual producer payload");
 			return;
 		}
-		CHECK(world->get_base_extension() == String("gsplatworld"));
+		CHECK(world->get_base_extension() == String("res")); // The engine's binary saver takes that one, and must not write a world.
 		List<String> load_extensions;
 		ResourceLoader::get_recognized_extensions_for_type("GaussianSplatWorld", &load_extensions);
 		CHECK(hlod_has_world_extension(load_extensions));
@@ -4247,8 +4247,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] world public metadata probes prese
 				CHECK(got.sh_dc == want.sh_dc);
 				CHECK(got.render_meta == want.render_meta);
 			}
-			// Generic ResourceSaver must still route to the registered custom saver,
-			// even though get_base_extension also advertises its preferred suffix.
+			// Generic ResourceSaver must still route to the registered custom saver.
 			if (ResourceSaver::save(loaded, resaved.path) != OK) {
 				FAIL("public ResourceSaver must retain custom GSPW output");
 				return;

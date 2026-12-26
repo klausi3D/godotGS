@@ -173,9 +173,9 @@ TEST_CASE("[GaussianSplatting][WorldIO] import source guard: unregistering gives
 	CHECK(ResourceFormatSaverBinary::singleton != nullptr);
 	CHECK(ResourceFormatSaverBinary::singleton != ours);
 	binary_works("unregistered");
-	// The engine's saver is in the list again and does what it did before this module changed it: it empties the file.
-	CHECK(ResourceSaver::save(file.world, file.path) == OK);
-	CHECK_FALSE(file.unchanged());
+	// The engine's saver is in the list again. It takes no world, because GaussianSplatWorld does not offer it its extension.
+	CHECK(ResourceSaver::save(file.world, file.path) == ERR_FILE_UNRECOGNIZED);
+	CHECK(file.unchanged());
 
 	gs_import_source_guard::install();
 	binary_works("registered again");

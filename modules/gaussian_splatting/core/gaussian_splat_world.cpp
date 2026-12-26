@@ -939,6 +939,12 @@ Error GaussianSplatWorld::save_hlod_paged(const String &p_path) const {
     String reason;
     const Error err = GaussianSplatHlodPagedSource::write_package(*this, p_path, reason);
     if (err != OK) {
+        if (reason.contains("hlod_cpu_admission_limit") || reason.contains("hlod_cpu_chunk_limit")) {
+            reason += vformat(". The world has %d splats, and with its tree they do not fit the limit of %d MiB for a package that is made from "
+                              "memory, which no setting raises. Give gaussian_data and metadata to a new GaussianSplatWorld without a tree, write "
+                              "that with save_to_file(), and make the package from this file with GaussianSplatHlodAutoTree.build()",
+                    int64_t(get_splat_count()), int64_t(GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT >> 20));
+        }
         ERR_PRINT(vformat("GaussianSplatWorld.save_hlod_paged(%s) failed: %s", p_path, reason));
     }
     return err;

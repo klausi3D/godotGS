@@ -192,6 +192,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   subtracted 0.5 to make up for it must pass the color itself. Splats with the legacy encoding can only show values between -0.25
   and 1.25; others become the nearest one.
   - Undoing a brush stroke (`restore_brush_stroke()`) before a commit gives back the exact splats and leaves no edit behind.
+- `GaussianSplatWorld.save_hlod_paged()` says what to do when a world is over the 1 GiB limit in memory, not only its key
+  (`hlod_cpu_admission_limit`).
 - `GaussianSplatHlodAutoTree.build()` keeps the metadata a project stored in a world. It dropped every key but `regions` and
   `islands`. The only key that stays behind is `gs_generator`, the digests of a generated plain file.
 - **Merged HLOD levels lose much less of the light of the leaves they replace** (#1741). An interior splat now carries
