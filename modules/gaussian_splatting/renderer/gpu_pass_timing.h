@@ -51,6 +51,10 @@ enum Pass : uint32_t {
 	PASS_RESOLVE, // tile resolve
 	PASS_COMPOSITE, // output composite into the engine frame (compute path)
 	PASS_TOTAL, // GaussianSplat_ frame bracket (flush-discarded on most frames; not summed)
+	// Extra passes (#1859): they run only when a transparent object is not wholly behind the splats, partly in the engine's own
+	// pass. In no mask or sum of the pipeline, so those keep their meaning. The frame total (FrameTotalGate) has them.
+	PASS_SPLAT_DEPTH, // depth of one renderer's splats, after its composite
+	PASS_TRANSPARENT_ORDER, // blend of the splat layer, depth gate, depth texture, second draw of the objects around the splats
 	PASS_COUNT,
 };
 
@@ -91,6 +95,10 @@ inline const char *label_prefix(Pass p_pass) {
 			return "GSComposite_";
 		case PASS_TOTAL:
 			return "GaussianSplat_";
+		case PASS_SPLAT_DEPTH:
+			return "GSSplatDepth_";
+		case PASS_TRANSPARENT_ORDER:
+			return "GSTransparentOrder_";
 		default:
 			return "";
 	}
@@ -121,6 +129,10 @@ inline const char *pass_name(Pass p_pass) {
 			return "composite";
 		case PASS_TOTAL:
 			return "total";
+		case PASS_SPLAT_DEPTH:
+			return "splat_depth";
+		case PASS_TRANSPARENT_ORDER:
+			return "transparent_order";
 		default:
 			return "";
 	}
@@ -182,6 +194,7 @@ struct FrameDispatchRecord {
 	FrameRoute route = ROUTE_UNKNOWN;
 	uint32_t dispatched_pass_mask = 0;
 	uint32_t omitted_pass_mask = 0; // explicit applicability receipt, independent of timestamps
+	uint32_t extra_pass_mask = 0; // The extra passes that were submitted (bit = Pass).
 
 	bool is_coherent(uint64_t p_serial, uint32_t p_measured_mask) const {
 		const uint32_t required = required_pass_mask(route) |
@@ -226,12 +239,12 @@ public:
 		entry.record.route = p_route;
 	}
 	void record_dispatch(uint64_t p_serial, Pass p_pass, uint64_t p_device_id = 0) {
-		if (p_serial == 0 || p_pass >= PASS_TOTAL) {
+		if (p_serial == 0 || p_pass == PASS_TOTAL || p_pass >= PASS_COUNT) {
 			return;
 		}
 		Entry &entry = entries[p_serial % CAPACITY];
 		if (entry.record.serial == p_serial && entry.device_id == p_device_id) {
-			entry.record.dispatched_pass_mask |= 1u << p_pass;
+			(p_pass < PASS_TOTAL ? entry.record.dispatched_pass_mask : entry.record.extra_pass_mask) |= 1u << p_pass;
 		}
 	}
 	FrameDispatchRecord get(uint64_t p_serial, uint64_t p_device_id = 0) const {
@@ -407,6 +420,20 @@ struct FrameDurations {
 		}
 		return mask;
 	}
+	uint32_t extra_mask() const {
+		uint32_t mask = 0;
+		for (uint32_t i = PASS_TOTAL + 1; i < PASS_COUNT; i++) {
+			mask |= valid[i] ? 1u << i : 0u;
+		}
+		return mask;
+	}
+	double extra_sum_ms() const {
+		double sum = 0.0;
+		for (uint32_t i = PASS_TOTAL + 1; i < PASS_COUNT; i++) {
+			sum += valid[i] ? ms[i] : 0.0;
+		}
+		return sum;
+	}
 	double pipeline_sum_ms() const {
 		double sum = 0.0;
 		for (uint32_t i = 0; i < PIPELINE_PASS_COUNT; i++) {
@@ -422,7 +449,8 @@ struct FrameDurations {
 // gpu_tile_* fields keep selecting their frame among these only, exactly as before BV-04b.
 static constexpr uint32_t TILE_PASSES_MASK = (1u << PASS_OVERLAP_COUNT) | (1u << PASS_PREFIX) | (1u << PASS_BINNING) |
 		(1u << PASS_OVERLAP_SORT) | (1u << PASS_RASTER) | (1u << PASS_RESOLVE) | (1u << PASS_TOTAL);
-static constexpr uint32_t ANY_PASS_MASK = (1u << PASS_COUNT) - 1u;
+// Not the extra passes: a frame of which only they were captured must not replace one with a breakdown.
+static constexpr uint32_t ANY_PASS_MASK = (1u << (PASS_TOTAL + 1u)) - 1u;
 
 // p_select_mask: a frame qualifies only if at least one pass in the mask was measured in it.
 inline FrameDurations latest_frame(const HashMap<uint64_t, FrameStages> &p_frames, uint32_t p_select_mask = ANY_PASS_MASK) {
@@ -461,10 +489,11 @@ inline FrameDurations latest_frame(const HashMap<uint64_t, FrameStages> &p_frame
 // same frame serial, and their sum. A consumer that needs a same-frame breakdown (the fixed cost F)
 // reads the coherent fields, or compares the per-pass serials; it never adds sticky values blindly.
 struct PassTimingSnapshot {
-	float ms[PIPELINE_PASS_COUNT] = {};
-	bool valid[PIPELINE_PASS_COUNT] = {};
+	// The pipeline passes, then PASS_TOTAL (never set here), then the extra passes.
+	float ms[PASS_COUNT] = {};
+	bool valid[PASS_COUNT] = {};
 	// Frame serial the published value was measured in. 0 while the pass is invalid.
-	uint64_t frame_serial[PIPELINE_PASS_COUNT] = {};
+	uint64_t frame_serial[PASS_COUNT] = {};
 	// Newest frame with at least one measured pass. 0 = none (or aged out).
 	uint64_t coherent_frame_serial = 0;
 	// Bit i set = pass i was measured in coherent_frame_serial.
@@ -472,6 +501,9 @@ struct PassTimingSnapshot {
 	FrameDispatchRecord coherent_dispatch;
 	// Sum of the passes in coherent_pass_mask, all from coherent_frame_serial.
 	float coherent_total_ms = 0.0f;
+	// The extra passes measured in coherent_frame_serial, and their sum. coherent_total_ms does not have them.
+	uint32_t coherent_extra_mask = 0;
+	float coherent_extra_ms = 0.0f;
 	// Resolves since the coherent frame was last refreshed (0 = refreshed by the latest resolve).
 	uint64_t coherent_age_resolves = 0;
 	// Monotonic resolve counter (every resolve call, data or not).
@@ -484,6 +516,7 @@ struct PassTimingSnapshot {
 	uint64_t coherent_resolve_usec = 0;
 
 	bool all_bv04b_passes_coherent() const { return (coherent_pass_mask & BV04B_PASSES_MASK) == BV04B_PASSES_MASK; }
+	bool all_extra_passes_coherent() const { return coherent_dispatch.extra_pass_mask == coherent_extra_mask; }
 	bool all_route_passes_coherent() const { return coherent_dispatch.is_coherent(coherent_frame_serial, coherent_pass_mask); }
 };
 
@@ -493,13 +526,13 @@ public:
 
 private:
 	PassTimingSnapshot snapshot;
-	uint64_t resolved_at[PIPELINE_PASS_COUNT] = {};
+	uint64_t resolved_at[PASS_COUNT] = {};
 	uint64_t coherent_resolved_at = 0;
 
 public:
 	void reset() {
 		snapshot = PassTimingSnapshot();
-		for (uint32_t i = 0; i < PIPELINE_PASS_COUNT; i++) {
+		for (uint32_t i = 0; i < PASS_COUNT; i++) {
 			resolved_at[i] = 0;
 		}
 		coherent_resolved_at = 0;
@@ -510,7 +543,10 @@ public:
 			const FrameDispatchRecord &p_dispatch = FrameDispatchRecord()) {
 		const uint64_t now = ++snapshot.resolve_count;
 		snapshot.last_resolve_usec = p_now_usec;
-		for (uint32_t i = 0; i < PIPELINE_PASS_COUNT; i++) {
+		for (uint32_t i = 0; i < PASS_COUNT; i++) {
+			if (i == PASS_TOTAL) {
+				continue;
+			}
 			if (p_durations.has_data && p_durations.valid[i]) {
 				snapshot.ms[i] = float(p_durations.ms[i]);
 				snapshot.valid[i] = true;
@@ -527,6 +563,8 @@ public:
 			snapshot.coherent_pass_mask = p_durations.pipeline_mask();
 			snapshot.coherent_dispatch = p_dispatch.serial == p_durations.serial ? p_dispatch : FrameDispatchRecord();
 			snapshot.coherent_total_ms = float(p_durations.pipeline_sum_ms());
+			snapshot.coherent_extra_mask = p_durations.extra_mask();
+			snapshot.coherent_extra_ms = float(p_durations.extra_sum_ms());
 			snapshot.coherent_resolve_usec = p_now_usec;
 			coherent_resolved_at = now;
 		} else if (snapshot.coherent_pass_mask != 0u && now - coherent_resolved_at > STALE_RESOLVES) {
@@ -534,6 +572,8 @@ public:
 			snapshot.coherent_pass_mask = 0;
 			snapshot.coherent_dispatch = FrameDispatchRecord();
 			snapshot.coherent_total_ms = 0.0f;
+			snapshot.coherent_extra_mask = 0;
+			snapshot.coherent_extra_ms = 0.0f;
 			snapshot.coherent_resolve_usec = 0;
 		}
 		snapshot.coherent_age_resolves = snapshot.coherent_pass_mask != 0u ? now - coherent_resolved_at : 0u;
@@ -549,7 +589,7 @@ public:
 // time may still be shown, but never as valid, so a consumer cannot take a frame-coherent sample from it.
 inline bool frame_total_reportable(const PassTimingSnapshot &p_snapshot, uint64_t p_resolved_serial, uint64_t p_last_valid_serial) {
 	return p_resolved_serial != 0 && p_snapshot.coherent_age_resolves == 0 && p_snapshot.coherent_frame_serial == p_resolved_serial &&
-			p_snapshot.all_route_passes_coherent() && p_resolved_serial > p_last_valid_serial;
+			p_snapshot.all_route_passes_coherent() && p_snapshot.all_extra_passes_coherent() && p_resolved_serial > p_last_valid_serial;
 }
 
 // #530: the frame total's validity per ENGINE frame. The metrics are refreshed more than once per engine frame (after the
@@ -564,7 +604,7 @@ struct FrameTotalGate {
 	bool update(const PassTimingSnapshot &p_snapshot, uint64_t p_resolved_serial, uint64_t p_engine_frame) {
 		if (frame_total_reportable(p_snapshot, p_resolved_serial, serial)) {
 			serial = p_resolved_serial;
-			total_ms = p_snapshot.coherent_total_ms;
+			total_ms = p_snapshot.coherent_total_ms + p_snapshot.coherent_extra_ms;
 			reported_in_engine_frame = p_engine_frame;
 			return true;
 		}
@@ -577,6 +617,7 @@ struct FrameTotalGate {
 // Telemetry surface (render stats and streaming_state). Flat keys for the four BV-04b passes, and a
 // nested "gpu_pass_timing" dictionary with every pass:
 //   passes.<name> = { time_ms, valid, frame_serial }
+//   extra_passes.<name> = the same for the passes of #1859, which are not in the coherent mask and total
 //   coherent_frame_serial, coherent_passes (names), coherent_pass_mask, coherent_total_ms,
 //   coherent_age_resolves, coherent_has_all_bv04b_passes, resolve_count,
 //   last_resolve_usec, coherent_resolve_usec
@@ -606,7 +647,21 @@ inline void append_to_dictionary(Dictionary &r_metrics, const PassTimingSnapshot
 			coherent_passes.push_back(pass_name(Pass(i)));
 		}
 	}
+	Dictionary extra_passes;
+	Array coherent_extra_passes;
+	for (uint32_t i = PASS_TOTAL + 1; i < PASS_COUNT; i++) {
+		Dictionary entry;
+		entry["time_ms"] = p_snapshot.ms[i];
+		entry["valid"] = p_snapshot.valid[i];
+		entry["state"] = p_snapshot.valid[i] ? "measured" : "not_measured";
+		entry["frame_serial"] = static_cast<int64_t>(p_snapshot.frame_serial[i]);
+		extra_passes[pass_name(Pass(i))] = entry;
+		if ((p_snapshot.coherent_dispatch.extra_pass_mask >> i) & 1u) {
+			coherent_extra_passes.push_back(pass_name(Pass(i)));
+		}
+	}
 	timing["passes"] = passes;
+	timing["extra_passes"] = extra_passes;
 	timing["coherent_frame_serial"] = static_cast<int64_t>(p_snapshot.coherent_frame_serial);
 	timing["coherent_passes"] = coherent_passes;
 	timing["coherent_pass_mask"] = static_cast<int64_t>(p_snapshot.coherent_pass_mask);
@@ -616,6 +671,10 @@ inline void append_to_dictionary(Dictionary &r_metrics, const PassTimingSnapshot
 	timing["coherent_omitted_pass_mask"] = static_cast<int64_t>(p_snapshot.coherent_dispatch.omitted_pass_mask);
 	timing["coherent_has_all_route_passes"] = p_snapshot.all_route_passes_coherent();
 	timing["coherent_total_ms"] = p_snapshot.coherent_total_ms;
+	// coherent_total_ms is the sum of the passes in coherent_pass_mask only. With the passes of #1859:
+	timing["coherent_total_excludes_passes"] = coherent_extra_passes; // Submitted in that frame, but not in coherent_total_ms.
+	timing["coherent_total_with_extra_passes_ms"] = p_snapshot.coherent_total_ms + p_snapshot.coherent_extra_ms;
+	timing["coherent_has_all_extra_passes"] = p_snapshot.all_extra_passes_coherent();
 	timing["coherent_age_resolves"] = static_cast<int64_t>(p_snapshot.coherent_age_resolves);
 	timing["coherent_has_all_bv04b_passes"] = p_snapshot.all_bv04b_passes_coherent();
 	timing["resolve_count"] = static_cast<int64_t>(p_snapshot.resolve_count);

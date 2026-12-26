@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `165` documented functions, `43` undocumented functions, `72` documented uniform fields, `94` undocumented uniform fields.
+Coverage summary: `167` documented functions, `43` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -172,6 +172,32 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td><pre><code>stride</code></pre></td>
       <td><pre><code>uint</code></pre></td>
       <td>Slot stride (the caster's counts.y, max_chunk_splats).</td>
+    </tr>
+  </tbody>
+</table>
+
+
+## gs_splat_scene_depth.glsl
+
+`modules/gaussian_splatting/shaders/gs_splat_scene_depth.glsl`
+
+### Functions
+
+<table>
+  <thead>
+    <tr>
+      <th>Function</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><pre><code>main()</code></pre></td>
+      <td>Vertex entry point for the full-screen quad of the splat depth passes.</td>
+    </tr>
+    <tr>
+      <td><pre><code>main()</code></pre></td>
+      <td>Fragment entry point: writes a raw (reversed) depth where the splats cover enough of the pixel.</td>
     </tr>
   </tbody>
 </table>

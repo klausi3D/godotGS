@@ -59,6 +59,7 @@
 
 #include "tests/test_macros.h"
 
+#include "core/config/project_settings.h"
 #include "core/math/geometry_3d.h"
 #include "core/math/projection.h"
 #include "scene/main/scene_tree.h"
@@ -70,6 +71,7 @@
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_world.h"
+#include "../core/gs_project_settings.h"
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "test_gaussian_storage_render_thread_routing.h"
@@ -466,6 +468,82 @@ TEST_CASE("[GaussianSplatting][SceneCull][SceneTree] GaussianSplatWorld3D off th
 
 TEST_CASE("[GaussianSplatting][SceneCull][SceneTree] GaussianSplatWorld3D on the HLOD route: bounds are transformed once by the scene cull") {
 	run_world_scenario(Transform3D(Basis(Vector3(0, 1, 0), 0.5f), Vector3(10, 0, 0)), true, WorldRoute::HLOD);
+}
+
+// #1859: transparent objects are sorted against the bounds of the splats as drawn. Wind and effectors move splats out of the bounds
+// at rest, so the box for the sorting has the margin that the visibility box has.
+TEST_CASE("[GaussianSplatting][SceneCull][TransparentOrder][SceneTree] The box that transparent objects are sorted against has the wind margin") {
+	SceneTree *tree = SceneTree::get_singleton();
+	if (!tree || !tree->get_root()) {
+		FAIL("SceneTree with a root window required (provided by the [SceneTree] tag)");
+		return;
+	}
+	StorageRoutingFixture fixture;
+	const String install_error = fixture.install();
+	if (!install_error.is_empty()) {
+		FAIL(install_error.utf8().get_data());
+		return;
+	}
+	ProjectSettings *settings = ProjectSettings::get_singleton();
+	const Variant kept_enabled = settings->get_setting(gs::settings::WIND_ENABLED_PATH);
+	const Variant kept_strength = settings->get_setting(gs::settings::WIND_STRENGTH_PATH);
+	settings->set_setting(gs::settings::WIND_ENABLED_PATH, true);
+	settings->set_setting(gs::settings::WIND_STRENGTH_PATH, 1.5);
+	const Transform3D xform(Basis().scaled(Vector3(2, 2, 2)), Vector3(10, 0, 0));
+
+	GaussianSplatNode3D *node = memnew(GaussianSplatNode3D);
+	node->set_transform(xform);
+	tree->get_root()->add_child(node);
+	GaussianSplatWorld3D *world_node = memnew(GaussianSplatWorld3D);
+	world_node->set_auto_apply_on_ready(false);
+	tree->get_root()->add_child(world_node);
+	const Ref<GaussianSplatWorld> world = make_world(AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2)), WorldRoute::HLOD);
+	if (world.is_null()) {
+		FAIL("the HLOD world fixture did not bake a tree");
+	} else {
+		ERR_PRINT_OFF;
+		world_node->set_world(world);
+		world_node->apply_world();
+		ERR_PRINT_ON;
+	}
+	tree->process(0.0);
+	RendererSceneCull *scene = static_cast<RendererSceneCull *>(RSG::scene);
+	const ObjectID owners[] = { node->get_instance_id(), world_node->get_instance_id() };
+	for (const bool windy : { true, false }) {
+		settings->set_setting(gs::settings::WIND_ENABLED_PATH, windy);
+		RS::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+		tree->process(0.0);
+		scene->update_dirty_instances();
+		for (int i = 0; i < 2; i++) {
+			CAPTURE(windy);
+			CAPTURE(i); // 0 = the node, 1 = the world.
+			RendererSceneCull::Instance *instance = find_gaussian_instance(owners[i]);
+			if (!instance) {
+				FAIL("no Gaussian render instance is attached");
+				continue;
+			}
+			CHECK((instance->extra_margin > 0.0) == windy); // Without it the case proves nothing.
+			const AABB rest = fixture.storage->gaussian_get_world_aabb(instance->base);
+			const AABB drawn = fixture.storage->gaussian_get_drawn_world_aabb(instance->base);
+			CHECK(rest.has_surface());
+			// The scene cull grows the local box and transforms it: a uniform scale makes both the same box.
+			CHECK(drawn.position.is_equal_approx(instance->transformed_aabb.position));
+			CHECK(drawn.size.is_equal_approx(instance->transformed_aabb.size));
+			CHECK((drawn.size.x > rest.size.x) == windy);
+		}
+	}
+	settings->set_setting(gs::settings::WIND_ENABLED_PATH, kept_enabled);
+	settings->set_setting(gs::settings::WIND_STRENGTH_PATH, kept_strength);
+	tree->get_root()->remove_child(world_node);
+	memdelete(world_node);
+	tree->get_root()->remove_child(node);
+	memdelete(node);
+	// Bounds that are not known stay unknown, whatever the wind.
+	const RID slot = fixture.storage->gaussian_allocate();
+	fixture.storage->gaussian_initialize(slot);
+	fixture.storage->gaussian_set_world_margin(slot, 2.0);
+	CHECK_FALSE(fixture.storage->gaussian_get_drawn_world_aabb(slot).has_surface());
+	fixture.storage->gaussian_free(slot);
 }
 
 } // namespace TestGaussianSceneCullBounds

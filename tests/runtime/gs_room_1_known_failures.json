@@ -19,16 +19,6 @@
   "limits_owner_ok": {},
   "known_failures": [
     {
-      "check": "glass_in_front",
-      "issue": "#1859",
-      "seen": "The glass is gone wherever splats are behind it."
-    },
-    {
-      "check": "particles_in_front",
-      "issue": "#1859",
-      "seen": "The particles are gone wherever splats are behind them."
-    },
-    {
       "check": "wall_close",
       "issue": "#1554",
       "seen": "From 0.3 m, 11 % of what is behind the plaster shines through."

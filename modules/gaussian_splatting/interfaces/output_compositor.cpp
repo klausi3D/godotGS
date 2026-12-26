@@ -8,6 +8,7 @@
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/gpu_debug_utils.h"
 #include "../renderer/gpu_pass_timing.h"
+#include "../renderer/transparent_order_stats.h"
 #include "../renderer/gpu_sorting_config.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
 #include "servers/rendering/renderer_rd/effects/copy_effects.h"
@@ -911,6 +912,7 @@ void OutputCompositor::clear_viewport_blit_resources() {
     viewport_blit_variants.clear();
     viewport_blit_samplers.clear();
     viewport_blit_scratch.clear();
+    splat_scene_depth_pass.clear();
 }
 
 RID OutputCompositor::get_cached_framebuffer(RenderingDevice *p_device, const RID &p_texture) {
@@ -1754,6 +1756,8 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
     }
     (void)p_defer_commit;
 
+    splat_composite_pending = false;
+    splat_scene_depth_pending = false;
     final_render_texture = p_final_output;
     output_cache.has_valid_render = p_final_output.is_valid();
     output_cache.last_output_copy_attempted = false;
@@ -1808,7 +1812,9 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
             can_write_directly_to_present = single_view && internal_matches_target && scaling_disabled;
         }
 
-        RID composite_target = pipeline_render_target;
+        // #1859: between Godot's transparent passes, the engine takes the splats as a layer of their own.
+        const RID layer_target = pre_upscale_phase ? p_render_data->gaussian_composite_target : RID();
+        RID composite_target = layer_target.is_valid() ? layer_target : pipeline_render_target;
         if (!pre_upscale_phase && (!composite_target.is_valid() || can_write_directly_to_present)) {
             composite_target = present_render_target;
         }
@@ -1821,6 +1827,9 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
                 scene_depth_test_requested && scene_depth_policy == GS_SCENE_COMPOSITE_DEPTH_POLICY_STRICT;
 
         RID scene_depth = render_buffers_rd ? render_buffers_rd->get_depth_texture() : RID();
+        if (p_render_data && p_render_data->gaussian_scene_depth.is_valid()) {
+            scene_depth = p_render_data->gaussian_scene_depth;
+        }
         const bool has_source_depth = p_cached_depth.is_valid();
         const bool has_scene_depth = scene_depth.is_valid();
         const bool depth_test_enabled = scene_depth_test_requested && has_source_depth && has_scene_depth;
@@ -1948,6 +1957,12 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
                 const bool live_copy = pre_upscale_phase && depth_test_enabled && copy_result.success &&
                         copy_result.depth_test_honored && copy_result.source_decode_honored &&
                         output_cache.last_viewport_copy_success && copy_result.dest_size == viewport_size;
+                splat_composite_pending = pre_upscale_phase && copy_result.success;
+                if (splat_composite_pending && copy_result.dest_size == viewport_size) {
+                    splat_scene_depth_push = { params.z_near, params.z_far, params.depth_linearize_mul, params.depth_linearize_add,
+                        params.depth_is_orthogonal ? 1 : 0, GsSplatSceneDepthPass::MIN_COVERAGE, copy_result.source_size.x, copy_result.source_size.y };
+                    splat_scene_depth_pending = true;
+                }
                 if (scaled && live_copy) {
                     resize.composite = true;
                     ++resize.scaled_frames;
@@ -2017,4 +2032,35 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
     }
 
     output_cache.render_buffers_commit_pending = false;
+}
+
+bool OutputCompositor::write_splat_scene_depth(const RID &p_normal_depth_texture, const RID &p_depth_framebuffer, int64_t p_prepare_format) {
+    // One composite, one write: a frame without splats must not write the depth of an old one.
+    const bool composited = splat_composite_pending;
+    const bool has_depth = splat_scene_depth_pending;
+    splat_composite_pending = false;
+    splat_scene_depth_pending = false;
+    if (!composited || !p_depth_framebuffer.is_valid()) {
+        if (composited && p_prepare_format != RD::INVALID_ID) {
+            splat_scene_depth_pass.prepare(GsSplatSceneDepthPass::MODE_SPLATS, p_prepare_format);
+        }
+        return composited;
+    }
+    if (!has_depth) {
+        gs_transparent_order::stats().record_fallback(gs_transparent_order::FALLBACK_COMPOSITE_SIZE);
+        WARN_PRINT_ONCE("[OutputCompositor] The composite of the splats has another size than the view; the splats are drawn over the transparent objects they surround.");
+        return composited;
+    }
+    RenderingDevice *rd = RenderingDevice::get_singleton();
+    GaussianSplatting::GpuPassTiming::ScopedPassTimestamp timestamp(rd, GaussianSplatting::GpuPassTiming::PASS_SPLAT_DEPTH,
+            g_gpu_sorting_config.enable_stage_timestamps);
+    if (splat_scene_depth_pass.draw(GsSplatSceneDepthPass::MODE_SPLATS, p_depth_framebuffer, final_render_texture,
+                p_normal_depth_texture, RID(), splat_scene_depth_push)) {
+        timestamp.finish();
+        GaussianSplatting::GpuPassTiming::record_dispatch(rd, GaussianSplatting::GpuPassTiming::PASS_SPLAT_DEPTH);
+    } else {
+        gs_transparent_order::stats().record_fallback(gs_transparent_order::FALLBACK_SPLAT_DEPTH);
+        WARN_PRINT_ONCE("[OutputCompositor] The depth of the splats could not be written; the splats are drawn over the transparent objects they surround.");
+    }
+    return composited;
 }
