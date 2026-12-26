@@ -81,6 +81,7 @@ var namespacegs__hlod__budget =
     [ "route_budget", "namespacegs__hlod__budget.html#a4a4a324eaf5f2a515cb5ca578ebd16f9", null ],
     [ "sat_add", "namespacegs__hlod__budget.html#a9dda2e5ee4d2e83d4a01bdba3b11bea9", null ],
     [ "sat_mul", "namespacegs__hlod__budget.html#aad33d5274d8d31064896bd5173c487fe", null ],
+    [ "shared_overlap_records", "namespacegs__hlod__budget.html#a35d46998decd7e06b8af295bbc1c983d", null ],
     [ "sort_rebuild_bytes", "namespacegs__hlod__budget.html#a582f889aed03a2833d71d74c47723acd", null ],
     [ "stream_claim_bound", "namespacegs__hlod__budget.html#a612516e06f470b57beb45170e614b460", null ],
     [ "transparent_order_step", "namespacegs__hlod__budget.html#ad2882859a24c2dee4c348b11659a67b1", null ],

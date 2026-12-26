@@ -14,5 +14,6 @@ var structgs__hlod__budget_1_1ClassInputs =
     [ "splat_reserve", "structgs__hlod__budget_1_1ClassInputs.html#a1546fdfb2a4d7ed883e098d4d90a6cf8", null ],
     [ "transparent_order_bytes", "structgs__hlod__budget_1_1ClassInputs.html#ada353526bde28a4ba4e277907cf2da89", null ],
     [ "view_bytes", "structgs__hlod__budget_1_1ClassInputs.html#a87c561693be58965a3592566ab43532f", null ],
+    [ "view_measured", "structgs__hlod__budget_1_1ClassInputs.html#abe953e182f0335f8ae47c4f3b4c252f8", null ],
     [ "view_pixels", "structgs__hlod__budget_1_1ClassInputs.html#a1a916dd045696f5ba92ff15532c39349", null ]
 ];
