@@ -2400,6 +2400,9 @@ Error RenderPipelineStages::RasterStage::render_tile_fallback(const Size2i &p_vi
 	if (_is_per_splat_clip_expected(p_render_data)) {
 		RenderSceneBuffersRD *clip_buffers = Object::cast_to<RenderSceneBuffersRD>(p_render_data->render_buffers.ptr());
 		RID clip_depth = clip_buffers ? clip_buffers->get_depth_texture() : RID();
+		if (p_render_data->gaussian_scene_depth.is_valid()) {
+			clip_depth = p_render_data->gaussian_scene_depth;
+		}
 		if (clip_depth.is_valid()) {
 			const GSSceneDepthLinearize lin = gs_derive_scene_depth_linearize(
 					p_render_data->scene_data->cam_projection,

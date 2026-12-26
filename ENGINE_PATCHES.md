@@ -77,6 +77,10 @@ the pre-upscale seam (forward mobile), multiview, and reflection probes; the
 forward-clustered single-view path composites pre-upscale instead (see
 `render_forward_clustered.cpp` below).
 
+#1859: `_render_buffers_copy_screen_texture()` has an optional source texture. Materials
+in front of the splats read the opaque scene with the splats, which is in no engine
+texture. Without the argument the function does what upstream does.
+
 ### `servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp` (+253 / −~5)
 ~200+ lines of Gaussian shadow rendering infrastructure: shadow atlas helpers,
 directional/omni/spot shadow dispatch structs. This is the largest single change.
@@ -85,13 +89,32 @@ reports whether any renderer wrote splat depth, and the omni-cube finalize re-co
 shared cubemap into a light's atlas rect only when a splat was written for that light.
 
 Additionally (GPU-001 Option B fix, refs #921): the "Gaussian Splats
-Pre-Upscale" block inside `_render_scene` runs the splat render+composite into
+Pre-Upscale" block called from `_render_scene` runs the splat render+composite into
 the internal scene color buffer at the pre-upscale seam — after MSAA resolve
 and the SSIL framebuffer copy, before FSR2/MetalFX-temporal/TAA consume that
 buffer and before tonemap. Single-view, non-probe only; sets
 `RenderDataRD::gaussian_composite_pre_upscale`. Contract documented in
 `docs/architecture/render-pipeline.md` ("Composite Binding Contract"); ordering
 guarded by `tests/ci/check_gs_pre_upscale_hook.py`.
+
+Transparent objects over splats (#1859, about +310 lines, all inside
+`#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED`): the block is now in the helper
+`_composite_gaussian_splats_in_scene()`, and the transparent pass first asks
+`_render_transparents_around_gaussian_splats()`, which draws the alpha render list in
+ranges (behind the splats, around them, in front of them) with the composite in between.
+It returns false, and the engine's own call draws the list as before, when there is no
+splat or no transparent object that is not wholly behind the splats. The scene depth
+buffer never gets the depth of a splat. The fix has to be here: only the renderer can
+draw a part of its alpha list, and a `CompositorEffect` cannot run between two
+transparent objects. While no object needs that,
+`_prepare_transparents_around_gaussian_splats()` has the shaders and pipelines made, but no
+textures. The geometry (`renderer/transparent_order.h`) and the full-screen
+passes (`renderer/splat_scene_depth_pass.h`) are in the module.
+
+### `servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h` (+23)
+#1859: the names of five textures, the declarations of the four helpers, the time of the last
+texture that could not be created (per view), and the pointer
+to the full-screen passes. The textures exist only in a viewport that needed them.
 
 **Mobile parity delta (named, not yet implemented):** the equivalent pre-tonemap
 hook in `servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp`
@@ -118,6 +141,13 @@ Also carries `bool gaussian_composite_pre_upscale` (GPU-001 Option B, refs
 #921): set by the forward-clustered pre-upscale hook, consumed by the legacy
 hook gate and by the module's `OutputCompositor` phase/target/encoding
 selection.
+
+#1859: `gaussian_composite_target`, `gaussian_scene_depth` and
+`gaussian_splat_depth_framebuffer`, where the module composites to, which depth it tests
+against and where it writes the depth of the splats when they go between transparent
+objects; `gaussian_splats_composited`, its answer whether it drew anything;
+`gaussian_splat_depth_prepare_format`, for which the module makes its pipeline early;
+`gaussian_ssil_copy_made`, whether the copy for SSIL exists already.
 
 ### `servers/rendering/renderer_rd/storage_rd/utilities.cpp` (+25 / −~5)
 Added `INSTANCE_GAUSSIAN_SPLAT` case to `get_base_type()` and `free()` methods
@@ -174,6 +204,10 @@ reaches `gaussian_free()` through `RendererRD::Utilities::free()`. Calling
 
 ### `servers/rendering/renderer_rd/storage_rd/gaussian_splat_storage.cpp` (+94, new)
 Implementation of the above.
+
+#1859: a slot also has `world_margin`, how far wind and effectors can move a splat out of its
+world bounds; `gaussian_get_drawn_world_aabb()` returns the bounds with it. The transparent
+pass sorts against that box.
 
 ### `tests/servers/rendering/test_renderer_scene_cull.h` (+131, new)
 Unit tests for the visibility policy and scene cull additions.

@@ -112,6 +112,7 @@ public:
 
     RID get_output_texture() const;
     RID get_depth_texture() const;
+    RID get_normal_depth_texture() const { return render_targets.normal_texture; }
     RenderingDevice *get_output_texture_owner() const;
     RenderingDevice *get_depth_texture_owner() const;
     bool has_depth_output() const { return render_targets.depth_texture.is_valid(); }

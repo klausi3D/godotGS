@@ -646,7 +646,7 @@
 			How far the object's own colour is replaced by [member tint], from [code]0[/code] (not at all) to [code]1[/code] (completely).
 		</member>
 		<member name="emission" type="Color" setter="set_emissive" getter="get_emissive" default="Color(0, 0, 0, 1)">
-			Light the whole object gives off, added after lighting. Components above [code]1[/code] glow brighter; they are clamped to 0 to 65504 on GPU upload. Regions follow it unless they have an emission of their own.
+			Light the whole object gives off, added after lighting in linear light, like the emission color of a [StandardMaterial3D]. Components above [code]1[/code] glow brighter; they are clamped to 0 to 65504 on GPU upload. Regions follow it unless they have an emission of their own.
 		</member>
 		<member name="quality/preset" type="int" setter="set_quality_preset" getter="get_quality_preset" enum="GaussianSplatNode3D.QualityPreset" default="1">
 			The quality preset controlling LOD, distance, and splat count tradeoffs.

@@ -26,10 +26,11 @@ struct OutputCopyParams {
     // display-referred, sRGB-encoded LDR. Ground truth for that definition is
     // the shipped legacy composite: it wrote these bytes UNCONVERTED into the
     // presented target, whose content is sRGB-encoded — so "as presented" and
-    // "sRGB-encoded" are the same claim. The raster/resolve shaders perform no
-    // color-space conversion, so this holds for every asset source (PLY SH-DC
-    // and SPZ direct color alike): whatever looked right under the legacy
-    // present-target composite keeps exactly that meaning under the decode.
+    // "sRGB-encoded" are the same claim. The binning and raster shaders
+    // decode only to add light and always write encoded colors (#1861), so this
+    // holds for every asset source (PLY SH-DC and SPZ direct color alike):
+    // whatever looked right under the legacy present-target composite keeps
+    // exactly that meaning under the decode.
     // When the composite destination is the LINEAR pre-tonemap scene buffer
     // (pre-upscale phase), the compute blit must decode the source to linear
     // before blending; set this flag to request that decode. Leave false for

@@ -10,8 +10,9 @@ extends SceneTree
 # pixels of that same frame:
 #   - the red ball with the glow the keys give for this frame's animation time, between the keys too,
 #   - the amber and the green ball exactly as before.
-# The expected glow is computed from the authored keys. Its scale (what emission RED_GLOW looks like) is measured once
-# through the older set_region_override() method, so the run also proves that method and property draw the same.
+# The expected glow is computed from the authored keys. The renderer adds emission in linear light (#1861), so the judge does,
+# too. The scale (what emission RED_GLOW looks like) is measured once through the older set_region_override() method, so the
+# run also proves that method and property draw the same.
 #
 # Controls, each red in every frame: the glow one frame late, and the tracks disabled (then nothing may change, and the
 # judge of the animation must miss it).
@@ -23,7 +24,7 @@ const GsRuntimeReport := preload("gs_runtime_report.gd")
 const SCENARIO := "Animated Splat Regions"
 const VIEW := Vector2i(480, 640)
 const STEP := 1.0 / 60.0
-const RAMP := 0.25 # Seconds from dark to full glow: one frame is 1/15 of it, far more than GLOW_LIMIT.
+const RAMP := 0.25 # Seconds from the dim to the full glow.
 const JUDGED_FRAMES := 90 # Three times up and down.
 const CONTROL_FRAMES := 30
 const TIMEOUT_MSEC := 180_000
@@ -39,8 +40,11 @@ const PAGED_SPLATS_PER_BALL := 12000 # A leaf holds 16,384 splats at most, so th
 const NEAR := 4.2 # Metres to the camera.
 const FAR_AWAY := 3.0
 const LEVEL_LIMIT := 0.05 # Of the colour range: how far the picture of a merged level may be off the finest one.
-const RED_GLOW := Color(0.55, 0.2, 0.08) # Stays below white on the red ball: a clipped glow could not be judged.
-const GLOW_LIMIT := 0.02 # Fraction of the full glow. One frame late is 0.067.
+# The keys of the glow. The upper one stays below white on the red ball: a clipped glow could not be judged. The lower one is
+# not black, because the first step from black adds almost no light and the image could not tell a frame that is late.
+const DIM_GLOW := Color(0.3, 0.1, 0.04)
+const RED_GLOW := Color(0.85, 0.3, 0.12)
+const GLOW_LIMIT := 0.02 # Fraction of the change between the two keys in the image. One frame late is 0.05 or more.
 const STILL_LIMIT := 1.0 / 255.0 # One step of the 8-bit image.
 const WINDOW := 14 # Half size, in pixels, of the square judged in the middle of a ball.
 
@@ -200,7 +204,7 @@ func _build_scene(kind: String) -> bool:
 	_scene.add_child(_light)
 
 	var library := AnimationLibrary.new()
-	library.add_animation("glow", _animation("Light:regions/red/emission", Color.BLACK, RED_GLOW))
+	library.add_animation("glow", _animation("Light:regions/red/emission", DIM_GLOW, RED_GLOW))
 	library.add_animation("fade", _animation("Light:regions/red/opacity", 1.0, 0.0))
 	_player = AnimationPlayer.new()
 	_scene.add_child(_player)
@@ -232,7 +236,7 @@ func _frame() -> Image:
 	return get_root().get_texture().get_image()
 
 
-# Mean colour in the middle of each ball, as stored in the image: splat colours and emission add up display-encoded.
+# Mean colour in the middle of each ball, as stored in the image, display-encoded.
 func _balls(img: Image) -> Array[Color]:
 	var result: Array[Color] = []
 	for center in CENTERS:
@@ -278,8 +282,18 @@ func _settle(label: String) -> Image:
 	return previous
 
 
+# Red of the red ball in the image for a point between the two keys. The keys are blended as authored, then the emission is
+# added to the ball's own colour in linear light.
+func _expected_red(fraction: float) -> float:
+	var still := Color(_still[0].r, 0.0, 0.0).srgb_to_linear().r
+	var full := Color(_still[0].r + _full_glow, 0.0, 0.0).srgb_to_linear().r
+	var share := DIM_GLOW.lerp(RED_GLOW, fraction).srgb_to_linear().r / RED_GLOW.srgb_to_linear().r
+	return Color(lerpf(still, full, share), 0.0, 0.0).linear_to_srgb().r
+
+
+# How far the red ball is off, as a fraction of the change between the two keys.
 func _glow_error(img: Image, t: float) -> float:
-	return absf((_balls(img)[0].r - _still[0].r) / _full_glow - _fraction(t))
+	return absf(_balls(img)[0].r - _expected_red(_fraction(t))) / (_expected_red(1.0) - _expected_red(0.0))
 
 
 func _row_uploads() -> int:
@@ -498,15 +512,14 @@ func _judge_kind(kind: String) -> bool:
 		for ball in range(3):
 			change = maxf(change, _pixel_change(still, img, ball))
 		var t := _player.current_animation_position
-		if _fraction(t) > 2.0 * GLOW_LIMIT:
-			missed += 1
-			if not _check(_glow_error(img, t) > GLOW_LIMIT, "control: the judge accepts frame %d although the track is disabled" % i):
-				return false
+		missed += 1 # Also at the dim key: it glows, and the image does not.
+		if not _check(_glow_error(img, t) > GLOW_LIMIT, "control: the judge accepts frame %d although the track is disabled" % i):
+			return false
 	_found["control_disabled_change_max"] = change
 	_found["control_disabled_judged"] = missed
 	if not _check(change <= STILL_LIMIT, "control: the image changed by %f although the track is disabled" % change):
 		return false
-	if not _check(missed >= CONTROL_FRAMES / 2, "control: only %d frames could tell a disabled track" % missed):
+	if not _check(missed == CONTROL_FRAMES, "control: only %d frames could tell a disabled track" % missed):
 		return false
 	_player.stop()
 	animation.track_set_enabled(0, true) # The paged world is judged again from farther away.

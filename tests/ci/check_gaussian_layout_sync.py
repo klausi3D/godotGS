@@ -1446,6 +1446,12 @@ PUSH_CONSTANT_MIRRORS: tuple[tuple[Path, str, tuple[tuple[Path, str], ...]], ...
         "DepthSortOrderControlGPU",
         ((ROOT / "modules" / "gaussian_splatting" / "compute" / "depth_sort_order_audit.glsl", "AuditControl"),),
     ),
+    (
+        # #1859: the splat depth for Godot's transparent pass.
+        ROOT / "modules" / "gaussian_splatting" / "renderer" / "splat_scene_depth_pass.h",
+        "GsSplatSceneDepthPush",
+        ((ROOT / "modules" / "gaussian_splatting" / "shaders" / "gs_splat_scene_depth.glsl", "SplatSceneDepthParams"),),
+    ),
 )
 
 # SPIR-V push-constant block alignment. SPIRV-Reflect sizes a block as

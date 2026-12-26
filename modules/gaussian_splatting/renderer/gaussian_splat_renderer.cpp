@@ -214,9 +214,9 @@ static void _initialize_lighting_project_settings_defaults() {
     static const StringName shadow_bias_max_path("rendering/gaussian_splatting/lighting/shadow_receiver_bias_max");
 
     if (!ps->has_setting(direct_light_scale_path)) {
-        ps->set_setting(direct_light_scale_path, 0.5f); // GS_CI_ALLOW_RENDER_PATH_SETTING_MUTATION
+        ps->set_setting(direct_light_scale_path, 1.0f); // GS_CI_ALLOW_RENDER_PATH_SETTING_MUTATION
     }
-    ps->set_initial_value(direct_light_scale_path, 0.5f);
+    ps->set_initial_value(direct_light_scale_path, 1.0f);
 
     if (!ps->has_setting(indirect_sh_scale_path)) {
         ps->set_setting(indirect_sh_scale_path, 1.0f); // GS_CI_ALLOW_RENDER_PATH_SETTING_MUTATION
