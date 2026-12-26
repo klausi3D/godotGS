@@ -16,8 +16,13 @@ extends SceneTree
 # them and meshes behind them as a picture without one: the renderer composites the splats at another moment then, and that
 # must not show.
 #
+# A view that is smaller than the one before it, or than another view of the same world, is rastered into a part of a larger grid
+# (#1873). The same objects must look the same there, away from the centre of the picture, too.
+#
+# Every mode also says which raster drew the splats: on a GPU that must be the compute raster.
+#
 # GODOTGS_TRANSPARENT_ORDER_IMAGES=<dir> writes images for a person to look at. GODOTGS_TRANSPARENT_ORDER_ONLY=<mode> runs one
-# mode only (plain, msaa, taa, fsr2, transparent_background): a software renderer does not finish all of them in time.
+# mode only (plain, held_grid, msaa, taa, fsr2, transparent_background, two_views): a software renderer does not finish all of them in time.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const SCENARIO := "Transparent Objects And Splats"
@@ -28,6 +33,9 @@ const SETTLE_FRAMES := 6 # A lower bound: the picture must also stand still.
 const TEMPORAL_FRAMES := 24 # TAA and FSR2 keep a history of earlier frames.
 const SAME := 0.02 # The limit of #1859, per channel.
 const CENTER := Vector2i(128, 128)
+# Points on the glass, given for the view of 256 pixels, and off its centre.
+const ON_GLASS: Array[Vector2i] = [Vector2i(128, 128), Vector2i(104, 104), Vector2i(152, 104), Vector2i(104, 152), Vector2i(152, 152)]
+const SMALL_VIEW := Vector2i(160, 160)
 const BESIDE := 48 # The transparent object beside the splats covers columns left of this one only.
 const PATCH := 4 # Half size in pixels: the average takes the dither of the splat raster out.
 
@@ -220,6 +228,92 @@ func _like_mesh(label: String, make_extras: Callable) -> void:
 	_check(_apart(splat, mesh) <= SAME, "%s: %s with splats, %s with a mesh" % [label, _text(splat), _text(mesh)])
 
 
+# Which raster drew the last picture. A software renderer has no compute raster.
+func _check_raster(mode: String) -> void:
+	var profile: Dictionary = _splats.get_renderer().get_runtime_diagnostic_snapshot().get("raster_profile", {})
+	var expected := "fragment" if RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_CPU else "compute"
+	var path := str(profile.get("raster_path", "unknown"))
+	_metrics["raster_path_" + mode] = path
+	_check(path == expected, "%s: the %s raster drew the splats, not the %s one" % [mode, path, expected])
+
+
+# Whether the last picture was drawn into a part of a larger grid. Without it the cases for that prove nothing.
+func _check_held_grid(label: String) -> void:
+	var stats := _splats.get_renderer().get_render_stats()
+	var grid: Vector2i = stats.get("hlod_resize_grid", Vector2i())
+	_metrics[label + "_grid"] = str(grid)
+	_check(grid == VIEW, "%s: forcing premise: the splats were drawn into a grid of %s, not of %s" % [label, grid, VIEW])
+
+
+# Glass whose bounds do not tell its side, with splats and with what stands for them, at several points of the glass.
+# `before` runs before each picture.
+func _run_held_grid(mode: String, before: Callable) -> void:
+	var cases := {
+		"loose_glass_in_front": func() -> Array: return [_loose(_glass(1.0))],
+		"loose_glass_behind": func() -> Array: return [_loose(_glass(-1.0))],
+		"loose_depth_texture_in_front": func() -> Array: return [_loose(_quad(_shader(DEPTH_SHADER), Vector3(0, 0, 1), Vector2(1, 1)))],
+	}
+	for name: String in cases:
+		var label := "%s_%s" % [mode, name]
+		var behind := name.ends_with("behind")
+		await before.call()
+		_show(true, false, cases[name].call())
+		var image := await _picture()
+		_check_held_grid(label)
+		_save(image, label + "_splats")
+		await before.call()
+		_show(behind, not behind, [_opaque_glass(-1.0)] if behind else cases[name].call())
+		var expected := await _picture()
+		_save(expected, label + "_expected")
+		var wrong: Array = []
+		for at in ON_GLASS:
+			var got := _color(image, at)
+			var want := _color(expected, at)
+			if _apart(got, want) > SAME:
+				wrong.append("%s: %s, not %s" % [at, _text(got), _text(want)])
+		_metrics["colors"][label] = {"wrong_points": wrong}
+		_check(wrong.is_empty(), "%s: %s" % [label, "; ".join(wrong)])
+
+
+# Dynamic resolution: the smaller picture is drawn into the grid of the full one.
+func _run_changed_resolution() -> void:
+	if not await _calibrate("held_grid"):
+		return
+	await _run_held_grid("held_grid", func() -> void:
+		get_root().scaling_3d_scale = 1.0
+		await _picture()
+		get_root().scaling_3d_scale = 0.67)
+	get_root().scaling_3d_scale = 1.0
+
+
+# Two views of one world: the smaller one is always drawn into the grid of the larger one.
+func _run_two_views() -> void:
+	var views: Array[SubViewport] = []
+	for size: Vector2i in [VIEW, SMALL_VIEW]:
+		var view := SubViewport.new()
+		view.size = size
+		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		view.world_3d = World3D.new() if views.is_empty() else views[0].world_3d
+		get_root().add_child(view)
+		views.append(view)
+	_viewport = views[0]
+	_build(views[0])
+	var camera := Camera3D.new()
+	camera.fov = _camera.fov
+	camera.position = _camera.position
+	views[1].add_child(camera)
+	camera.make_current()
+	for view in views:
+		_viewport = view
+		var mode := "two_views_%d" % view.size.x
+		if await _calibrate(mode):
+			await _run_held_grid(mode, func() -> void: pass)
+	_show(false, false, [])
+	for view in views:
+		view.queue_free()
+	await process_frame
+
+
 # A 50 % green quad over the black background as an opaque one. The scene is blended in linear light.
 func _opaque_glass(z: float) -> MeshInstance3D:
 	return _quad(_unshaded(Color(0, 0.5, 0).linear_to_srgb()), Vector3(0, 0, z), Vector2(1, 1))
@@ -250,10 +344,18 @@ func _wait_for_splats(viewport_label: String) -> bool:
 	return false
 
 
-# All cases in the current viewport configuration.
-func _run_mode(mode: String) -> void:
+const DEPTH_SHADER := """
+uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
+void fragment() {
+	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_texture, SCREEN_UV).r, 1.0);
+	ALBEDO = vec3(clamp(-view.z / view.w / 10.0, 0.0, 1.0));
+}"""
+
+
+# The mesh wall gets the colour that the splat wall has in this viewport.
+func _calibrate(mode: String) -> bool:
 	if not await _wait_for_splats(mode):
-		return
+		return false
 	_show(true, false, [])
 	var plain := await _picture()
 	_save(plain, mode + "_plain")
@@ -261,7 +363,14 @@ func _run_mode(mode: String) -> void:
 	var wall_color := _color(plain)
 	wall_color.a = 1.0
 	_wall.material_override = _unshaded(wall_color)
+	_check_raster(mode)
+	return true
 
+
+# All cases in the current viewport configuration.
+func _run_mode(mode: String) -> void:
+	if not await _calibrate(mode):
+		return
 	await _like_mesh(mode + "_glass_in_front", func() -> Array: return [_glass(1.0)])
 	await _like_opaque(mode + "_glass_behind", -1.0, func() -> Array: return [_glass(-1.0)])
 	await _like_opaque(mode + "_glass_just_behind", -0.05, func() -> Array: return [_glass(-0.05)])
@@ -273,12 +382,7 @@ func _run_mode(mode: String) -> void:
 	await _like_mesh(mode + "_screen_texture_in_front", func() -> Array: return [_quad(_shader("""
 uniform sampler2D screen : hint_screen_texture, filter_nearest;
 void fragment() { ALBEDO = texture(screen, SCREEN_UV).brg; }"""), Vector3(0, 0, 1), Vector2(1, 1))])
-	await _like_mesh(mode + "_depth_texture_in_front", func() -> Array: return [_quad(_shader("""
-uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
-void fragment() {
-	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_texture, SCREEN_UV).r, 1.0);
-	ALBEDO = vec3(clamp(-view.z / view.w / 10.0, 0.0, 1.0));
-}"""), Vector3(0, 0, 1), Vector2(1, 1))])
+	await _like_mesh(mode + "_depth_texture_in_front", func() -> Array: return [_quad(_shader(DEPTH_SHADER), Vector3(0, 0, 1), Vector2(1, 1))])
 	await _like_mesh(mode + "_depth_writing_glass_in_front", func() -> Array: return [_glass(1.0, true)])
 	await _like_opaque(mode + "_depth_writing_glass_behind", -1.0, func() -> Array: return [_glass(-1.0, true)])
 
@@ -477,6 +581,8 @@ func _run() -> void:
 		await _run_far_backdrop("plain")
 		await _run_faint_splat()
 		await _run_orthogonal()
+	if only in ["", "held_grid"]:
+		await _run_changed_resolution()
 	if only in ["", "msaa"]:
 		get_root().msaa_3d = Viewport.MSAA_4X
 		await _run_mode("msaa")
@@ -499,6 +605,8 @@ func _run() -> void:
 	_temporal = false
 	_show(false, false, [])
 	_scene.queue_free()
+	if only in ["", "two_views"]:
+		await _run_two_views()
 	if not only in ["", "transparent_background"]:
 		_finish()
 		return

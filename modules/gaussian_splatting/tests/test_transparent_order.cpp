@@ -1,6 +1,8 @@
 extern "C" int test_transparent_order_cpp_force_link() { return 0; }
 #include "test_macros.h"
+#include "../renderer/gpu_pass_timing.h"
 #include "../renderer/transparent_order.h"
+#include "../renderer/transparent_order_stats.h"
 #include "core/math/random_pcg.h"
 
 // Which transparent objects are wholly behind the splats of a view or wholly in front of them (#1859). A wrong "behind" or
@@ -98,6 +100,64 @@ TEST_CASE("[GaussianSplatting][TransparentOrder] No ray contradicts a box that i
 	}
 	CHECK(behind > 500);
 	CHECK(wrong == 0);
+}
+
+TEST_CASE("[GaussianSplatting][TransparentOrder] A view that falls back says why") {
+	Stats stats;
+	Dictionary out;
+	stats.append_to_dictionary(out);
+	CHECK(int64_t(out["transparent_order_fallbacks_total"]) == 0);
+	CHECK(String(out["transparent_order_last_fallback_reason"]).is_empty());
+	stats.record_view(0);
+	stats.record_view(3);
+	for (uint32_t i = 0; i < FALLBACK_COUNT; i++) {
+		stats.record_fallback(Fallback(i));
+		out.clear();
+		stats.append_to_dictionary(out);
+		const String reason = fallback_name(i);
+		CHECK_FALSE(reason.is_empty());
+		CHECK(String(out["transparent_order_last_fallback_reason"]) == reason);
+		CHECK(int64_t(Dictionary(out["transparent_order_fallbacks_by_reason"])[reason]) == 1);
+	}
+	CHECK(Dictionary(out["transparent_order_fallbacks_by_reason"]).size() == int(FALLBACK_COUNT));
+	CHECK(int64_t(out["transparent_order_fallbacks_total"]) == int64_t(FALLBACK_COUNT));
+	CHECK(int64_t(out["transparent_order_sorted_views_total"]) == 2);
+	CHECK(int64_t(out["transparent_order_between_views_total"]) == 1);
+	CHECK(int64_t(out["transparent_order_between_objects_last"]) == 3);
+}
+
+// The two passes of the ordering are published one by one, and leave the pipeline's masks and sums alone.
+TEST_CASE("[GaussianSplatting][TransparentOrder] The passes of the ordering have a GPU time of their own") {
+	using namespace GaussianSplatting::GpuPassTiming;
+	HashMap<uint64_t, FrameStages> frames;
+	const auto add = [&](Pass p_pass, uint64_t p_serial, double p_begin_ns, double p_end_ns) {
+		accumulate(frames, make_label(p_pass, p_serial) + "_Begin", p_begin_ns);
+		accumulate(frames, make_label(p_pass, p_serial) + "_End", p_end_ns);
+	};
+	add(PASS_COMPOSITE, 4, 0.0, 1000000.0);
+	add(PASS_SPLAT_DEPTH, 4, 1000000.0, 1500000.0);
+	add(PASS_TRANSPARENT_ORDER, 4, 1500000.0, 3500000.0);
+	add(PASS_TRANSPARENT_ORDER, 5, 0.0, 9000000.0); // Of frame 5 nothing else was captured.
+	const FrameDurations frame = latest_frame(frames);
+	CHECK(frame.serial == 4u);
+	CHECK(frame.pipeline_mask() == (1u << PASS_COMPOSITE));
+	CHECK(frame.pipeline_sum_ms() == doctest::Approx(1.0));
+	PassTimingAccumulator accumulator;
+	accumulator.ingest(frame);
+	Dictionary metrics;
+	append_to_dictionary(metrics, accumulator.get_snapshot());
+	const Dictionary timing = metrics["gpu_pass_timing"];
+	const Dictionary passes = timing["passes"];
+	CHECK(float(Dictionary(passes["splat_depth"])["time_ms"]) == doctest::Approx(0.5f));
+	CHECK(float(Dictionary(passes["transparent_order"])["time_ms"]) == doctest::Approx(2.0f));
+	CHECK(bool(Dictionary(passes["transparent_order"])["valid"]));
+	CHECK(float(timing["coherent_total_ms"]) == doctest::Approx(1.0f));
+	// A view without them reads "not measured" after a while, not the old time.
+	for (uint64_t i = 0; i <= PassTimingAccumulator::STALE_RESOLVES; i++) {
+		accumulator.ingest(FrameDurations());
+	}
+	CHECK_FALSE(accumulator.get_snapshot().valid[PASS_SPLAT_DEPTH]);
+	CHECK_FALSE(accumulator.get_snapshot().valid[PASS_TRANSPARENT_ORDER]);
 }
 
 } // namespace TestTransparentOrder

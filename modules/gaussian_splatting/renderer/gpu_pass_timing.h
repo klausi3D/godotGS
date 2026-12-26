@@ -51,6 +51,10 @@ enum Pass : uint32_t {
 	PASS_RESOLVE, // tile resolve
 	PASS_COMPOSITE, // output composite into the engine frame (compute path)
 	PASS_TOTAL, // GaussianSplat_ frame bracket (flush-discarded on most frames; not summed)
+	// Extra passes (#1859): they run only when a transparent object is not wholly behind the splats, partly in the engine's own
+	// pass. Published one by one, and in no mask or sum of the pipeline, so those keep their meaning.
+	PASS_SPLAT_DEPTH, // depth of one renderer's splats, after its composite
+	PASS_TRANSPARENT_ORDER, // blend of the splat layer, depth gate, depth texture, second draw of the objects around the splats
 	PASS_COUNT,
 };
 
@@ -91,6 +95,10 @@ inline const char *label_prefix(Pass p_pass) {
 			return "GSComposite_";
 		case PASS_TOTAL:
 			return "GaussianSplat_";
+		case PASS_SPLAT_DEPTH:
+			return "GSSplatDepth_";
+		case PASS_TRANSPARENT_ORDER:
+			return "GSTransparentOrder_";
 		default:
 			return "";
 	}
@@ -121,6 +129,10 @@ inline const char *pass_name(Pass p_pass) {
 			return "composite";
 		case PASS_TOTAL:
 			return "total";
+		case PASS_SPLAT_DEPTH:
+			return "splat_depth";
+		case PASS_TRANSPARENT_ORDER:
+			return "transparent_order";
 		default:
 			return "";
 	}
@@ -422,7 +434,8 @@ struct FrameDurations {
 // gpu_tile_* fields keep selecting their frame among these only, exactly as before BV-04b.
 static constexpr uint32_t TILE_PASSES_MASK = (1u << PASS_OVERLAP_COUNT) | (1u << PASS_PREFIX) | (1u << PASS_BINNING) |
 		(1u << PASS_OVERLAP_SORT) | (1u << PASS_RASTER) | (1u << PASS_RESOLVE) | (1u << PASS_TOTAL);
-static constexpr uint32_t ANY_PASS_MASK = (1u << PASS_COUNT) - 1u;
+// Not the extra passes: a frame of which only they were captured must not replace one with a breakdown.
+static constexpr uint32_t ANY_PASS_MASK = (1u << (PASS_TOTAL + 1u)) - 1u;
 
 // p_select_mask: a frame qualifies only if at least one pass in the mask was measured in it.
 inline FrameDurations latest_frame(const HashMap<uint64_t, FrameStages> &p_frames, uint32_t p_select_mask = ANY_PASS_MASK) {
@@ -461,10 +474,11 @@ inline FrameDurations latest_frame(const HashMap<uint64_t, FrameStages> &p_frame
 // same frame serial, and their sum. A consumer that needs a same-frame breakdown (the fixed cost F)
 // reads the coherent fields, or compares the per-pass serials; it never adds sticky values blindly.
 struct PassTimingSnapshot {
-	float ms[PIPELINE_PASS_COUNT] = {};
-	bool valid[PIPELINE_PASS_COUNT] = {};
+	// The pipeline passes, then PASS_TOTAL (never set here), then the extra passes.
+	float ms[PASS_COUNT] = {};
+	bool valid[PASS_COUNT] = {};
 	// Frame serial the published value was measured in. 0 while the pass is invalid.
-	uint64_t frame_serial[PIPELINE_PASS_COUNT] = {};
+	uint64_t frame_serial[PASS_COUNT] = {};
 	// Newest frame with at least one measured pass. 0 = none (or aged out).
 	uint64_t coherent_frame_serial = 0;
 	// Bit i set = pass i was measured in coherent_frame_serial.
@@ -493,13 +507,13 @@ public:
 
 private:
 	PassTimingSnapshot snapshot;
-	uint64_t resolved_at[PIPELINE_PASS_COUNT] = {};
+	uint64_t resolved_at[PASS_COUNT] = {};
 	uint64_t coherent_resolved_at = 0;
 
 public:
 	void reset() {
 		snapshot = PassTimingSnapshot();
-		for (uint32_t i = 0; i < PIPELINE_PASS_COUNT; i++) {
+		for (uint32_t i = 0; i < PASS_COUNT; i++) {
 			resolved_at[i] = 0;
 		}
 		coherent_resolved_at = 0;
@@ -510,7 +524,10 @@ public:
 			const FrameDispatchRecord &p_dispatch = FrameDispatchRecord()) {
 		const uint64_t now = ++snapshot.resolve_count;
 		snapshot.last_resolve_usec = p_now_usec;
-		for (uint32_t i = 0; i < PIPELINE_PASS_COUNT; i++) {
+		for (uint32_t i = 0; i < PASS_COUNT; i++) {
+			if (i == PASS_TOTAL) {
+				continue;
+			}
 			if (p_durations.has_data && p_durations.valid[i]) {
 				snapshot.ms[i] = float(p_durations.ms[i]);
 				snapshot.valid[i] = true;
@@ -605,6 +622,14 @@ inline void append_to_dictionary(Dictionary &r_metrics, const PassTimingSnapshot
 		if ((p_snapshot.coherent_pass_mask >> i) & 1u) {
 			coherent_passes.push_back(pass_name(Pass(i)));
 		}
+	}
+	for (uint32_t i = PASS_TOTAL + 1; i < PASS_COUNT; i++) {
+		Dictionary entry;
+		entry["time_ms"] = p_snapshot.ms[i];
+		entry["valid"] = p_snapshot.valid[i];
+		entry["state"] = p_snapshot.valid[i] ? "measured" : "not_measured";
+		entry["frame_serial"] = static_cast<int64_t>(p_snapshot.frame_serial[i]);
+		passes[pass_name(Pass(i))] = entry;
 	}
 	timing["passes"] = passes;
 	timing["coherent_frame_serial"] = static_cast<int64_t>(p_snapshot.coherent_frame_serial);

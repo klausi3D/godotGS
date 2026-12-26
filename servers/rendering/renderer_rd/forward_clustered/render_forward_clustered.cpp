@@ -41,8 +41,11 @@
 #include "servers/rendering/rendering_server_default.h"
 #ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
 #include "modules/gaussian_splatting/renderer/gaussian_splat_renderer.h"
+#include "modules/gaussian_splatting/renderer/gpu_pass_timing.h"
+#include "modules/gaussian_splatting/renderer/gpu_sorting_config.h"
 #include "modules/gaussian_splatting/renderer/splat_scene_depth_pass.h"
 #include "modules/gaussian_splatting/renderer/transparent_order.h"
+#include "modules/gaussian_splatting/renderer/transparent_order_stats.h"
 #include "servers/rendering/renderer_rd/storage_rd/gaussian_splat_storage.h"
 #endif
 
@@ -1972,14 +1975,19 @@ bool RenderForwardClustered::_render_transparents_around_gaussian_splats(RenderD
 	RenderList &list = render_list[RENDER_LIST_ALPHA];
 	const uint32_t count = list.elements.size();
 	RendererRD::GaussianSplatStorage *storage = RendererRD::GaussianSplatStorage::get_singleton();
-	if (count == 0 || !storage || !_can_composite_gaussian_splats_in_scene(p_render_data) || get_debug_draw_mode() == RS::VIEWPORT_DEBUG_DRAW_OVERDRAW) {
+	if (count == 0 || !storage || p_render_data->gaussian_splat_renderers.is_empty() || get_debug_draw_mode() == RS::VIEWPORT_DEBUG_DRAW_OVERDRAW) {
+		return false;
+	}
+	gs_transparent_order::Stats &stats = gs_transparent_order::stats();
+	if (!_can_composite_gaussian_splats_in_scene(p_render_data)) {
+		stats.record_fallback(gs_transparent_order::FALLBACK_VIEW_NOT_SORTED);
 		return false;
 	}
 
 	const gs_transparent_order::View view(p_render_data->scene_data->cam_transform, p_render_data->scene_data->cam_orthogonal);
 	gs_transparent_order::SplatBounds splats;
 	for (uint64_t i = 0; i < p_render_data->gaussian_splats->size(); i++) {
-		splats.add(storage->gaussian_get_world_aabb((*p_render_data->gaussian_splats)[i]));
+		splats.add(storage->gaussian_get_drawn_world_aabb((*p_render_data->gaussian_splats)[i]));
 	}
 	// The list is sorted by priority, then back to front: only its ends are split off, so its order stays.
 	const auto ignores_depth = [](const GeometryInstanceSurfaceDataCache *p_surf) {
@@ -2067,6 +2075,8 @@ bool RenderForwardClustered::_render_transparents_around_gaussian_splats(RenderD
 	_composite_gaussian_splats_in_scene(p_render_data);
 
 	if (p_render_data->gaussian_splats_composited) { // Not if all splat objects are hidden, for example.
+		stats.record_view(mixed_end - mixed_begin);
+		GaussianSplatting::GpuPassTiming::ScopedPassTimestamp timestamp(RD::get_singleton(), GaussianSplatting::GpuPassTiming::PASS_TRANSPARENT_ORDER, g_gpu_sorting_config.enable_stage_timestamps);
 		const auto blend_layer = [&](RID p_target) {
 			copy_effects->copy_to_fb_rect(layer, p_target, rect, false, false, false, false, RID(), false, false, false, false, Rect2(), true, true);
 		};
@@ -2086,12 +2096,16 @@ bool RenderForwardClustered::_render_transparents_around_gaussian_splats(RenderD
 			gate = rb->create_texture(RB_SCOPE_FORWARD_CLUSTERED, RB_TEX_GAUSSIAN_GATE, RenderSceneBuffersRD::get_depth_format(false, use_msaa, storage_bit), RenderSceneBuffersRD::get_depth_usage_bits(false, use_msaa, storage_bit), rb->get_texture_samples());
 			const RID scene_depth = p_render_data->gaussian_scene_depth.is_valid() ? p_render_data->gaussian_scene_depth : depth;
 			if (!gaussian_depth_pass->draw(use_msaa ? GsSplatSceneDepthPass::MODE_GATE_MSAA : GsSplatSceneDepthPass::MODE_GATE, FramebufferCacheRD::get_singleton()->get_cache(gate), layer, splat_depth, scene_depth, push)) {
+				stats.record_fallback(gs_transparent_order::FALLBACK_GATE);
 				WARN_PRINT_ONCE("Gaussian splats are drawn over the transparent objects they surround: the depth pass for them failed.");
 				gate = RID();
 			}
 		}
 		if (reads_depth) { // After the gate, which can read the same texture.
-			gaussian_depth_pass->draw(GsSplatSceneDepthPass::MODE_DEPTH_TEXTURE, FramebufferCacheRD::get_singleton()->get_cache(rb->get_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_DEPTH)), layer, splat_depth, RID(), push);
+			if (!gaussian_depth_pass->draw(GsSplatSceneDepthPass::MODE_DEPTH_TEXTURE, FramebufferCacheRD::get_singleton()->get_cache(rb->get_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_DEPTH)), layer, splat_depth, RID(), push)) {
+				stats.record_fallback(gs_transparent_order::FALLBACK_DEPTH_TEXTURE);
+				WARN_PRINT_ONCE("Materials that read the depth texture do not see the Gaussian splats: the depth pass for them failed.");
+			}
 		}
 		if (gate.is_valid()) {
 			const bool has_vrs = rb->has_texture(RB_SCOPE_VRS, RB_TEXTURE);
@@ -2106,6 +2120,7 @@ bool RenderForwardClustered::_render_transparents_around_gaussian_splats(RenderD
 			}
 			draw(from, mixed_end, gate_framebuffer);
 		}
+		timestamp.finish();
 	}
 
 	draw(mixed_end, count, p_framebuffer);

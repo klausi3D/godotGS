@@ -12,6 +12,7 @@
 #include "gs_shadow_caster.h"
 #include "hlod_source_counters.h"
 #include "tile_renderer.h"
+#include "transparent_order_stats.h"
 #include "../lod/hlod_auto_route.h"
 #include "../lod/hlod_resident_auto_tree.h"
 
@@ -2015,6 +2016,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             stats["lights_dropped"] = int64_t(resource_state.lights_dropped);
         }
     }
+    gs_transparent_order::stats().append_to_dictionary(stats); // #1859. Process-wide, all views.
     stats["hlod_world_overlap_growths"] = int64_t(resource_state.hlod_world_overlap_growths);
     stats["hlod_overlap_growth_failures"] = int64_t(resource_state.hlod_overlap_growth_failures);
     stats["hlod_bundle_builds"] = int64_t(resource_state.hlod_bundle_builds);
@@ -2258,6 +2260,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_selected_nodes"] = resource_state.hlod_selected_nodes;
     const auto &resize = resource_state.hlod_resize;
     stats["hlod_resize_target"] = resource_state.hlod_view_extent.drawn;
+    stats["hlod_resize_grid"] = resource_state.hlod_view_extent.allocated; // Larger than the target while a smaller view uses it.
     stats["hlod_resize_raster"] = resize.raster == Vector2i() ? resource_state.hlod_view_extent.drawn : resize.raster;
     stats["hlod_resize_scaled"] = resize.raster != Vector2i();
     stats["hlod_resize_composited"] = resize.composite;

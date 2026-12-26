@@ -8,6 +8,7 @@
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/gpu_debug_utils.h"
 #include "../renderer/gpu_pass_timing.h"
+#include "../renderer/transparent_order_stats.h"
 #include "../renderer/gpu_sorting_config.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
 #include "servers/rendering/renderer_rd/effects/copy_effects.h"
@@ -2039,9 +2040,22 @@ bool OutputCompositor::write_splat_scene_depth(const RID &p_normal_depth_texture
     const bool has_depth = splat_scene_depth_pending;
     splat_composite_pending = false;
     splat_scene_depth_pending = false;
-    if (has_depth && p_depth_framebuffer.is_valid() &&
-            !splat_scene_depth_pass.draw(GsSplatSceneDepthPass::MODE_SPLATS, p_depth_framebuffer, final_render_texture,
-                    p_normal_depth_texture, RID(), splat_scene_depth_push)) {
+    if (!composited || !p_depth_framebuffer.is_valid()) {
+        return composited;
+    }
+    if (!has_depth) {
+        gs_transparent_order::stats().record_fallback(gs_transparent_order::FALLBACK_COMPOSITE_SIZE);
+        WARN_PRINT_ONCE("[OutputCompositor] The composite of the splats has another size than the view; the splats are drawn over the transparent objects they surround.");
+        return composited;
+    }
+    RenderingDevice *rd = RenderingDevice::get_singleton();
+    GaussianSplatting::GpuPassTiming::ScopedPassTimestamp timestamp(rd, GaussianSplatting::GpuPassTiming::PASS_SPLAT_DEPTH,
+            g_gpu_sorting_config.enable_stage_timestamps);
+    if (splat_scene_depth_pass.draw(GsSplatSceneDepthPass::MODE_SPLATS, p_depth_framebuffer, final_render_texture,
+                p_normal_depth_texture, RID(), splat_scene_depth_push)) {
+        timestamp.finish();
+    } else {
+        gs_transparent_order::stats().record_fallback(gs_transparent_order::FALLBACK_SPLAT_DEPTH);
         WARN_PRINT_ONCE("[OutputCompositor] The depth of the splats could not be written; the splats are drawn over the transparent objects they surround.");
     }
     return composited;
