@@ -116,6 +116,8 @@ How the images were made:
 - **Editor state:** open `public_evaluator.tscn`, no node selected. The capture shows the Scene dock hierarchy before Play.
 - **Runtime state:** launch the project with its authored settings and fixed initial camera pose: position `(0, 10, 20)`, rotation `(-20°, 0°, 0°)`. No movement or tuning before capture. The overlay reports `1.0K` source splats.
 
+- **Newer builds look darker:** the fixture was baked again after these captures ([#1864](https://github.com/klausi3D/godotGS/issues/1864)). The splats have the same places, sizes and colours, but the sunlight on them is weaker than in `first-splat-runtime.webp`.
+
 The garden screenshot later in Your First Splat shows a real imported scan, not this synthetic fixture.
 
 </div>

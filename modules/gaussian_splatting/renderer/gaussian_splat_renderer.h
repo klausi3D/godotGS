@@ -1019,6 +1019,9 @@ public:
     bool hlod_repriced_refinement_due() const;
     bool hlod_root_fits_beside(uint64_t p_view_bytes, uint64_t p_released_bytes = 0) const;
     bool hlod_root_fits_without_grid(const Vector2i &p_drawn) const;
+    uint32_t hlod_record_storage_wanted() const;
+    bool hlod_record_exchange_fits(uint32_t p_records) const;
+    void finish_hlod_record_shrink(uint32_t p_world_records);
     bool hlod_grid_in_the_way(const Vector2i &p_drawn) const { return !hlod_root_fits_beside(0) && hlod_root_fits_without_grid(p_drawn); }
     void hlod_leave_view_grid();
     // The live compositor's frame number (RendererCompositor::begin_frame advances it once per server frame), or 0 where no

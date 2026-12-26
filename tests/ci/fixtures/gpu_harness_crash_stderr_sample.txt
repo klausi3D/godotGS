@@ -1,0 +1,4 @@
+================================================================
+handle_crash: Program crashed with signal 11
+Engine version: Godot Engine v4.5.rc.custom_build (bf47fe69ebad9284b172cb1b553301c2bdeff87f)
+Dumping the backtrace. Please include this when reporting the bug on: https://github.com/godotengine/godot/issues
