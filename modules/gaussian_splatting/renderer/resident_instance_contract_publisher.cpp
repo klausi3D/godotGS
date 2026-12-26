@@ -7291,6 +7291,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // smaller view draws into a larger grid (it may grow again), and only where both sizes fit beside each other.
         if (p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
             auto &shrink = state.hlod_record_shrink;
+            const bool drew_nothing = shrink.drew_nothing;
+            shrink.drew_nothing = false; // Until this frame gets as far as to know it.
             shrink.target = !view_limit ? 0u : MAX(target_records, gs_hlod_bundle::record_storage_target(view_limit, loaded_records,
                     tile->get_hlod_overlap_measured_records(shrink.since_serial), overlap_cap));
             const uint32_t wanted_records = shrink.target;
@@ -7317,7 +7319,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 shrink.spare_since = now;
                 shrink.since_serial = tile->get_frame_serial() + 1u; // Only frames from here on say what this view uses.
             } else if ((pool_waits || now.since(shrink.spare_since) >= shrink.spare_usec) &&
-                    tile->get_hlod_overlap_measured_records(shrink.since_serial) != 0 && !state.hlod_pending_candidate.active &&
+                    (drew_nothing || tile->has_hlod_overlap_measurement(shrink.since_serial)) && !state.hlod_pending_candidate.active &&
                     state.hlod_route_ledger.retiring_bytes() == 0 && tile->get_hlod_overlap_storage_bytes(wanted_records) <= overlap_headroom) {
                 const uint32_t failures = tile->get_hlod_overlap_shrink_failures();
                 if (tile->shrink_hlod_overlap_storage(wanted_records)) {
@@ -7981,6 +7983,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     state.hlod_drawn_nodes_contiguous_total += state.hlod_drawn_nodes_contiguous;
     state.hlod_frame_active = true;
     state.hlod_reason = lod_off_refusal ? lod_off_refusal : "active";
+    if (p_context.pass_kind == RenderPassKind::MAIN_VIEW) { state.hlod_record_shrink.drew_nothing = draw_count == 0 && !lod_off_refusal; }
     if (p_context.pass_kind == RenderPassKind::MAIN_VIEW && instance_casters_ready) {
         // The next frame's shadow passes draw exactly this list (renderer/hlod_shadow_caster_plan.h): its offsets were
         // formed against spec.camera, its objects are the admitted ones.

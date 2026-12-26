@@ -537,6 +537,7 @@ def _batch_membership(tests, batches):
 SPLIT_WORLD_BATCHES = {
     "RouteBudgetSceneTree": ("route budget:", "[RouteBudget]"),
     "StreamedPromiseSceneTree": ("streamed promise:", "[StreamedPromise]"),
+    "RecordStorageSceneTree": ("record storage:", "[RecordStorage]"),
 }
 
 
@@ -1057,7 +1058,7 @@ class GpuHarnessCrashedBatchTests(unittest.TestCase):
         "print('handle_crash: Program crashed with signal 11', file=e, flush=True)\n"
     )
 
-    def _run(self, script: str, limit: int = 1, extra: float = 30):
+    def _run(self, script: str, limit: int = 1, extra: float = 30, on_terminate: "Path | None" = None):
         import contextlib
         import io
         import types
@@ -1067,7 +1068,10 @@ class GpuHarnessCrashedBatchTests(unittest.TestCase):
         real = harness.subprocess
 
         def popen(args, **kwargs):
-            return real.Popen([sys.executable, "-c", script], **kwargs)
+            proc = real.Popen([sys.executable, "-c", script], **kwargs)
+            if on_terminate is not None:  # The child sees the request, as doctest does with SIGTERM, on every platform.
+                proc.terminate = lambda: on_terminate.write_text("end", encoding="utf-8")
+            return proc
 
         harness.subprocess = types.SimpleNamespace(Popen=popen, PIPE=real.PIPE, TimeoutExpired=real.TimeoutExpired)
         out = io.StringIO()
@@ -1095,14 +1099,27 @@ class GpuHarnessCrashedBatchTests(unittest.TestCase):
         self.assertEqual((result.status, result.timed_out, result.rc), ("CRASH", True, 124))
         self.assertLess(result.wall_seconds, 40)
 
+    def test_a_crash_that_the_end_at_the_limit_causes_is_a_timeout(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            request = Path(td) / "terminate"
+            script = f"import os, time\nwhile not os.path.exists({str(request)!r}): time.sleep(0.05)\n" + self.CRASH
+            _, result, out = self._run(script, on_terminate=request)
+        self.assertIn("Program crashed with signal 11", result.stderr_tail, "premise: the crash line came")
+        self.assertEqual((result.status, result.crash_trace, result.crash_signal, result.rc), ("TIMEOUT", "", None, 124))
+        self.assertNotIn("CRASHED", out)
+        self.assertIn("Ended by the time limit; the crash signal", out)
+
     def test_a_crash_is_red_whatever_the_exit_code_says(self):
         _, result, _ = self._run(self.CRASH + "print('[doctest] Status: SUCCESS!')\n", limit=30)
         self.assertEqual((result.status, result.timed_out), ("CRASH", False))
         self.assertNotEqual(result.rc, 0)
 
     def test_a_timeout_without_a_crash_stays_a_timeout(self):
-        _, result, _ = self._run("import time\ntime.sleep(60)\n")
+        _, result, out = self._run("import time\ntime.sleep(60)\n")
         self.assertEqual((result.status, result.crash_trace, result.crash_signal, result.rc), ("TIMEOUT", "", None, 124))
+        self.assertNotIn("the crash signal", out)
         self.assertLess(result.wall_seconds, 25, "no extra time without a crash")
 
     def test_the_crash_line_counts_only_in_stderr_at_the_start_of_a_line(self):

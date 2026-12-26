@@ -660,6 +660,7 @@ struct ResourceState {
         gs_hlod_route_clock::WallTime spare_since; // Unset: the storage has the size its view needs, or the view is not settled.
         gs_hlod_route_clock::WallTime pool_waits_since; // A larger pool waits for the exchange, however often it was put off.
         uint64_t since_serial = 0; // The tile renderer's frame then: older measurements are of another view.
+        bool drew_nothing = false; // The last main view had neither world nor objects to draw: 0 records, though no count was made.
         uint32_t target = 0; // What the last main view needs, whatever its storage holds. 0: unknown.
         uint32_t left_records = UINT32_MAX; // Its size after the last exchange, until it grows again.
         gs_hlod_route_clock::WallTime exchanged; // The last exchange.

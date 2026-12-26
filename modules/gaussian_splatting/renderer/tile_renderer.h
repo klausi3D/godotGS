@@ -235,6 +235,7 @@ public:
     void settle_hlod_overlap_overflow();
     // #1727: the records the last counted frame wanted, 0 unless it was drawn at `p_since_serial` or later.
     uint32_t get_hlod_overlap_measured_records(uint64_t p_since_serial) const;
+    bool has_hlod_overlap_measurement(uint64_t p_since_serial) const; // Such a frame was counted; an empty view counts 0 records.
     uint64_t get_frame_serial() const { return frame_state.current_frame_serial; }
     uint32_t get_hlod_overlap_shrink_failures() const { return global_sort_resources.shrink_failure_count; } // Since the last success.
     // Exchanges the record storage for a smaller one, new before old (TileGlobalSortResources::shrink_records).

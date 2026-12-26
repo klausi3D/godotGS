@@ -4270,9 +4270,13 @@ uint32_t TileRenderer::get_hlod_overlap_overflow_request() const {
     return needed > global_sort_resources.capacity ? needed : 0u;
 }
 
-uint32_t TileRenderer::get_hlod_overlap_measured_records(uint64_t p_since_serial) const {
+bool TileRenderer::has_hlod_overlap_measurement(uint64_t p_since_serial) const {
     const auto &overflow = async_readback.overflow_state;
-    return overflow.first_frame_complete && overflow.sampled_frame_serial >= p_since_serial ? overflow.sampled_records : 0u;
+    return overflow.first_frame_complete && overflow.sampled_frame_serial >= p_since_serial;
+}
+
+uint32_t TileRenderer::get_hlod_overlap_measured_records(uint64_t p_since_serial) const {
+    return has_hlod_overlap_measurement(p_since_serial) ? async_readback.overflow_state.sampled_records : 0u;
 }
 
 void TileRenderer::settle_hlod_overlap_overflow() {
