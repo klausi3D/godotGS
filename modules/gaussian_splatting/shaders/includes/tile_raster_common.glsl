@@ -4,6 +4,9 @@
 #include "gs_instance_layout.glsl"
 #include "gs_alpha_threshold.glsl"
 #include "gs_overlap_drop_accounting.glsl"
+#ifdef GS_HLOD_RELATIVE_PAYLOAD
+#include "gs_srgb.glsl"
+#endif
 
 const uint GS_DEBUG_SPLAT_AUDIT_MAX_SAMPLES = 64u;
 const uint GS_DEBUG_SPLAT_AUDIT_MATCHES_MAX = 4u;
@@ -193,7 +196,8 @@ float gs_grid_sample(uvec4 group, uint index) {
 }
 
 // Check the slot owner and bilinearly interpolate visibility for a depth-tested
-// pixel. Blend the result with the original HDR centre colour as capacity runs low.
+// pixel. The two end colours are linear light (#1861), the result is encoded like the
+// centre colour. Blend with the original HDR centre colour as capacity runs low.
 bool gs_grid_colour(uint owner, uint slot, vec2 delta, vec3 conic, out vec3 colour) {
     uint visible = instance_indirect.element_count;
     uint capacity = gs_shadow_grid_capacity(visible, uint(projection_buffer.projected_gaussians.length()));
@@ -226,7 +230,7 @@ bool gs_grid_colour(uint owner, uint slot, vec2 delta, vec3 conic, out vec3 colo
     float a = mix(gs_grid_sample(samples, k), gs_grid_sample(samples, k + 1u), fraction.x);
     float b = mix(gs_grid_sample(samples, k + 5u), gs_grid_sample(samples, k + 6u), fraction.x);
     vec3 lit = mix(gs_unpack_color_r11g11b10(words[0]), gs_unpack_color_r11g11b10(words[1]), mix(a, b, fraction.y));
-    colour = mix(colour, lit, influence);
+    colour = mix(colour, gs_linear_to_splat(lit), influence);
     return true;
 }
 #endif

@@ -9,7 +9,7 @@
     <members>
         <member name="tint" type="Color" setter="set_tint" getter="get_tint" default="Color(1, 1, 1, 1)">Target SH color before lighting.</member>
         <member name="tint_strength" type="float" setter="set_tint_strength" getter="get_tint_strength" default="0.0">Blend from the SH color to [member tint], clamped to 0 to 1 on upload.</member>
-        <member name="emissive" type="Color" setter="set_emissive" getter="get_emissive" default="Color(0, 0, 0, 1)">Emission added after direct and ambient lighting. Components are clamped to 0 to 65504 on GPU upload.</member>
+        <member name="emissive" type="Color" setter="set_emissive" getter="get_emissive" default="Color(0, 0, 0, 1)">Emission added after direct and ambient lighting in linear light, like [member BaseMaterial3D.emission]. Components are clamped to 0 to 65504 on GPU upload.</member>
         <member name="opacity" type="float" setter="set_opacity" getter="get_opacity" default="1.0">Opacity multiplier, clamped to 0 to 1 on upload. Zero hides the region before sort allocation and suppresses its shadow.</member>
         <member name="wind_enabled" type="bool" setter="set_wind_enabled" getter="get_wind_enabled" default="true">If false, forces the splat wind weight to zero, including its weighted positional effector response.</member>
         <member name="cast_shadow" type="bool" setter="set_cast_shadow" getter="get_cast_shadow" default="true">If false, suppresses this region's shadow while keeping its color visible.</member>
