@@ -738,10 +738,19 @@ class SplatLightNumerics(unittest.TestCase):
         self.assertEqual(re.findall(r"\badded_light (\S?=) ([^;]+);", self.binning),
                 [("=", "emission"), ("+=", "direct"), ("+=", "ambient * vec3(h_albedo) * ambient_blend")])
         # What enters the sum is linear: the albedo, the emission and the captured colour of the per-pixel shadow.
-        for line in ("vec3 sh_albedo = gs_splat_to_linear(clamp(sh_color, vec3(0.0), vec3(1.0)));", "hvec3 h_albedo = hvec3(sh_albedo);",
-                "vec3 emission = gs_splat_to_linear(region_emissive_opacity.rgb);", "vec3 base = other + emission;",
+        for line in ("vec3 sh_albedo = clamp(sh_color, vec3(0.0), vec3(1.0));", "if (has_light) { h_albedo = hvec3(gs_splat_to_linear(sh_albedo)); }",
+                "vec3 emission = region_emissive_opacity.rgb;", "if (emission != vec3(0.0)) { emission = gs_splat_to_linear(emission); }", "vec3 base = other + emission;",
                 "vec3 captured = gs_splat_to_linear(final_color);"):
             self.assertEqual(self.binning.count(line), 1, line)
+
+    def test_a_splat_without_any_light_decodes_nothing(self):
+        # The albedo is skipped only when none of the four sources of light exists: sun, omni, spot, flat ambient.
+        condition = re.search(r"bool has_light = ([^;]+);", self.binning)
+        self.assertIsNotNone(condition)
+        self.assertEqual(re.split(r"\s*\|\|\s*", condition.group(1)), ["scene_data_block.data.directional_light_count > 0u",
+                "(params.light_counts.x | params.light_counts.y) != 0u", "bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT)"])
+        # Black, which is not decoded, is black in both spaces.
+        self.assertEqual(tuple(self.gs_splat_to_linear(self.vec3(0.0))), (0.0, 0.0, 0.0))
 
 
 COMPUTE_DIR = ROOT / "modules" / "gaussian_splatting" / "compute"

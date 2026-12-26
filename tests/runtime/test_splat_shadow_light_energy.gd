@@ -27,7 +27,6 @@ const REFERENCE := 0.5 # GS_CAPTURED_LIGHT_REFERENCE_ENERGY in gs_lighting_commo
 const ENERGIES := [0.0, 0.0005, 0.005, 0.05, 0.125, 0.25, 0.375, REFERENCE, 1.0, 4.0]
 const SHADOW_AT := Vector2(0.0, 0.0) # On the wall, behind the box.
 const LIT_AT := Vector2(-1.7, 0.0)
-const SEEN := COLOR_STEP # A light that changes LIT_AT by more than rounding is on. The spot lamp adds 0.018 there at energy 1.
 
 var _report := GsRuntimeReport.new(SCENARIO)
 var _metrics := {"shadow_energy_status": "not_started", "curves": {}}
@@ -145,6 +144,9 @@ func _light(kind: String) -> Light3D:
 	elif light is SpotLight3D:
 		light.spot_range = 8.0
 		light.spot_angle = 60.0
+		# LIT_AT is far from the middle of the cone. With the default falloff it adds only 0.018 there in linear light.
+		light.spot_attenuation = 0.5
+		light.spot_angle_attenuation = 0.1 # A flat cone up to its edge.
 	return light
 
 
@@ -251,7 +253,7 @@ func _run_light(receiver: String, kind: String, plain: Array) -> bool:
 			return false
 	# The light is on and its shadow is there, or the checks above would pass without either.
 	var full: float = curve[ENERGIES.find(REFERENCE)][0]
-	if not _check(curve[ENERGIES.find(1.0)][1] > plain[1] + SEEN, "%s: the light does not light the wall" % what):
+	if not _check(curve[ENERGIES.find(1.0)][1] > plain[1] + 0.03, "%s: the light does not light the wall" % what):
 		return false
 	if kind == "sun" and not _check(full < STEP, "%s: at the reference energy a full shadow leaves %.3f of %.3f" % [what, full, baked]):
 		return false
@@ -276,13 +278,13 @@ func _run_light(receiver: String, kind: String, plain: Array) -> bool:
 	light.light_color = Color.WHITE
 	light.shadow_opacity = 0.5
 	var pale := await _measure("%s_%s_opacity" % [receiver, kind])
-	if pale.is_empty() or not _check(pale[0] > full + 0.1 * baked and pale[1] > plain[1] + SEEN, "%s: shadow opacity 0.5 gives %s, opacity 1 gives %.3f" % [what, pale.slice(0, 2), full]):
+	if pale.is_empty() or not _check(pale[0] > full + 0.1 * baked and pale[1] > plain[1] + 0.03, "%s: shadow opacity 0.5 gives %s, opacity 1 gives %.3f" % [what, pale.slice(0, 2), full]):
 		return false
 	light.shadow_opacity = 1.0
 	# A negative light takes light away where it shines. In its shadow the wall keeps its own colour, as a mesh would.
 	light.light_negative = true
 	var negative := await _measure("%s_%s_negative" % [receiver, kind])
-	if negative.is_empty() or not _check(absf(negative[0] - baked) < STEP and negative[1] < plain[1] - SEEN, "%s: negative light: %s, without a light %s" % [what, negative.slice(0, 2), plain.slice(0, 2)]):
+	if negative.is_empty() or not _check(absf(negative[0] - baked) < STEP and negative[1] < plain[1] - 0.03, "%s: negative light: %s, without a light %s" % [what, negative.slice(0, 2), plain.slice(0, 2)]):
 		return false
 	light.free()
 	return true

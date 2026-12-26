@@ -1679,10 +1679,7 @@ void main() {
     if (params.debug_overlay_flags.w > 0.5) {
         sh_color = vec3(0.7);
     }
-    // Light needs a reflectance, and the only colour a splat has is the one it was captured with, the light of the capture
-    // included. Taken as albedo it is too dark where the capture was dark. Grading and tint come first, so they act on the
-    // encoded colour and lights shine on the graded one.
-    vec3 sh_albedo = gs_splat_to_linear(clamp(sh_color, vec3(0.0), vec3(1.0)));
+    vec3 sh_albedo = clamp(sh_color, vec3(0.0), vec3(1.0)); // Encoded; decoded below, where a light asks for it.
 
     vec3 view_pos_scene = (scene_data_block.data.view_matrix * vec4(g.position, GS_POSITION_FRAME_W)).xyz;
     vec3 view_dir_scene = normalize(-view_pos_scene);
@@ -1718,7 +1715,8 @@ void main() {
     // Per-splat direct lighting (Option A): add real-time lights before rasterization.
     vec3 final_color = sh_color * sh_base_scale; // Encoded; gs_light_splat() below adds the light.
     // Region emission does not depend on lights. Its colour is encoded like that of a mesh material.
-    vec3 emission = gs_splat_to_linear(region_emissive_opacity.rgb);
+    vec3 emission = region_emissive_opacity.rgb;
+    if (emission != vec3(0.0)) { emission = gs_splat_to_linear(emission); } // Few splats glow; black is black in both.
     vec3 added_light = emission; // Linear.
     // Fraction of the captured colour that engine shadows remove from this splat. sh_occlusion already carries the share of
     // each light (gs_captured_light_share), so a dim light removes little (#1860).
@@ -1748,7 +1746,14 @@ void main() {
 
             hvec3 h_normal_base = hvec3(normal_view);
             hvec3 h_view = hvec3(view_dir);
-            hvec3 h_albedo = hvec3(sh_albedo);
+            // Light needs a reflectance, and the only colour a splat has is the one it was captured with, the light of the
+            // capture included. Taken as albedo it is too dark where the capture was dark. Grading and tint came first, so
+            // they act on the encoded colour and lights shine on the graded one. Without any light all that the albedo
+            // multiplies is 0, so it is not decoded.
+            bool has_light = scene_data_block.data.directional_light_count > 0u || (params.light_counts.x | params.light_counts.y) != 0u ||
+                    bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT);
+            hvec3 h_albedo = hvec3(0.0);
+            if (has_light) { h_albedo = hvec3(gs_splat_to_linear(sh_albedo)); }
             half roughness = half(1.0);
             half metallic = half(0.0);
             half specular = half(0.5);
