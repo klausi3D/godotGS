@@ -39,9 +39,6 @@ class TileRenderer : public RefCounted {
 public:
     static constexpr int DEFAULT_TILE_SIZE = 16;  // Default tile size for performance; reduce if overflow artifacts appear
     static constexpr int MAX_SPLATS_PER_TILE = 1024;  // Shared cache window; tiles can rasterize beyond this via global-buffer fallback
-    // Splats the compute raster holds in shared memory at a time; a tile with more takes further batches. 1008 keeps its 48 bytes
-    // per splat inside the 49,152 bytes that current NVIDIA cards offer; 1024 would need 20 bytes more (#1922).
-    static constexpr int COMPUTE_RASTER_BATCH_SPLATS = 1008;
     static constexpr uint32_t BINNING_GROUP_SIZE = 256;
     static constexpr int DENSITY_BUCKET_COUNT = 5;
     static constexpr uint32_t DEBUG_SPLAT_AUDIT_MAX_SAMPLES = 64;

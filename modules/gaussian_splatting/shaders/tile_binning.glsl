@@ -613,8 +613,7 @@ const float GS_ORTHO_MIN_FOCAL_PX_PER_UNIT = 1e-6;
 // Defaults to 1.0 on early-return paths so non-rendering splats are unaffected.
 // depth_slope (#1922): change of the view depth across the screen, in world units per pixel. The mean depth of a Gaussian at the
 // screen offset d from its centre is centre depth + dot(depth_slope, d), the conditional mean of its projected covariance.
-vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale,
-        out vec2 depth_slope) {
+vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale, out vec2 depth_slope) {
     depth_slope = vec2(0.0);
     raw_min_radius = 0.0;  // Default: will be set after valid cov2d computation
     alpha_rescale = 1.0;   // Default: passes through unchanged on rejection paths
@@ -892,11 +891,8 @@ vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out m
     // this function belongs to the covariance the slope comes from, which bounds the offset inside the drawn ellipse to the
     // depth extent of the splat; main() may rebuild the conic for a clamped radius.
     vec2 screen_depth_cov = (J * cov3d[2]).xy * (gs_is_ortho ? -1.0 : 1.0);
-    vec2 slope = vec2(conic.x * screen_depth_cov.x + conic.y * screen_depth_cov.y,
+    depth_slope = vec2(conic.x * screen_depth_cov.x + conic.y * screen_depth_cov.y,
             conic.y * screen_depth_cov.x + conic.z * screen_depth_cov.y);
-    if (!any(isnan(slope)) && !any(isinf(slope))) {
-        depth_slope = clamp(slope, vec2(-65504.0), vec2(65504.0));
-    }
     return conic;
 }
 

@@ -86,12 +86,11 @@ TEST_CASE("[TileRenderer] Prefix emergency fallback only triggers at device-disp
 
 TEST_CASE("[TileRenderer] Compute raster shared-memory contract matches formula derivation") {
     const uint64_t required_bytes = TileRasterizer::get_compute_raster_shared_memory_requirement_bytes();
-    const uint64_t expected_bytes = uint64_t(TileRenderer::COMPUTE_RASTER_BATCH_SPLATS) * (sizeof(uint32_t) + 11u * sizeof(uint32_t)) +
+    const uint64_t expected_bytes = uint64_t(TileRenderer::MAX_SPLATS_PER_TILE) * (sizeof(uint32_t) + 10u * sizeof(uint32_t)) +
             5u * sizeof(uint32_t);
 
     CHECK(required_bytes == expected_bytes);
-    CHECK(required_bytes == 48404u); // 11-word payload since the depth slope (#1922)
-    CHECK(required_bytes <= 49152u); // what an RTX 3080 offers; above it the compute raster is switched off
+    CHECK(required_bytes == 45076u); // 10-word payload since the fp32 screen centre (#1153)
 }
 
 // NOTE: the pure resize-policy unit tests (SH cache + projection buffer) live in
@@ -101,12 +100,11 @@ TEST_CASE("[TileRenderer] Compute raster shared-memory contract matches formula 
 
 TEST_CASE("[TileRenderer] Compute raster shared-memory requirement equals expected absolute byte count") {
     const uint64_t required_bytes = TileRasterizer::get_compute_raster_shared_memory_requirement_bytes();
-    const uint64_t expected_bytes = uint64_t(TileRenderer::COMPUTE_RASTER_BATCH_SPLATS) * (sizeof(uint32_t) + 11u * sizeof(uint32_t)) +
+    const uint64_t expected_bytes = uint64_t(TileRenderer::MAX_SPLATS_PER_TILE) * (sizeof(uint32_t) + 10u * sizeof(uint32_t)) +
             5u * sizeof(uint32_t);
 
     CHECK(required_bytes == expected_bytes);
-    CHECK(required_bytes == 48404u); // 11-word payload since the depth slope (#1922)
-    CHECK(required_bytes <= 49152u); // what an RTX 3080 offers; above it the compute raster is switched off
+    CHECK(required_bytes == 45076u); // 10-word payload since the fp32 screen centre (#1153)
 }
 
 TEST_CASE("[GaussianSplatting][ViewTransform] compute raster budget covers full layout when packing is requested") {
@@ -118,8 +116,8 @@ TEST_CASE("[GaussianSplatting][ViewTransform] compute raster budget covers full 
     g_pipeline_feature_set.enable_packed_stage_data = previous;
 
     CHECK(packed_requested == full_requested);
-    CHECK(packed_requested == 48404u);
-    CHECK(packed_requested > uint64_t(TileRenderer::COMPUTE_RASTER_BATCH_SPLATS) * 44u + 20u); // the packed layout alone
+    CHECK(packed_requested == 45076u);
+    CHECK(packed_requested > 40980u);
 }
 
 // Force-link anchor (#178): a doctest TEST_CASE registers via a file-scope static

@@ -514,12 +514,12 @@ Error ShaderCompilationManager::compile_raster_shaders(RenderingDevice *p_device
 
 	// Runtime check: verify shared memory requirement against device limit.
 	// tile_rasterizer_compute.glsl allocates:
-	//   SPLATS_PER_TILE * (sizeof(uint) + sizeof(ProjectedGaussian)) + 5 * sizeof(uint)
-	// ProjectedGaussian = TileProjectionLayout::Payload (44 bytes) unpacked, PackedPayload (40) packed.
+	//   SPLATS_PER_TILE * (sizeof(uint) + sizeof(ProjectedGaussian)) + 4 * sizeof(uint)
+	// ProjectedGaussian = TileProjectionLayout::Payload (40 bytes) unpacked, PackedPayload (36) packed.
 	{
-		const uint32_t splats_per_tile = TileRenderer::COMPUTE_RASTER_BATCH_SPLATS;
+		const uint32_t splats_per_tile = TileRenderer::MAX_SPLATS_PER_TILE;
 		const uint32_t projected_gaussian_bytes = TileProjectionLayout::STRIDE_FULL; // Conservative: unpacked layout
-		const uint32_t shared_bytes_required = splats_per_tile * (sizeof(uint32_t) + projected_gaussian_bytes) + 5 * sizeof(uint32_t);
+		const uint32_t shared_bytes_required = splats_per_tile * (sizeof(uint32_t) + projected_gaussian_bytes) + 4 * sizeof(uint32_t);
 		const uint64_t device_shared_memory = p_device->limit_get(RenderingDevice::LIMIT_MAX_COMPUTE_SHARED_MEMORY_SIZE);
 		if (device_shared_memory > 0 && shared_bytes_required > device_shared_memory) {
 			WARN_PRINT(vformat("[TileRenderer] Compute rasterizer shared memory requirement (%d bytes) "
@@ -542,7 +542,6 @@ Error ShaderCompilationManager::compile_raster_shaders(RenderingDevice *p_device
 	raster_compute_variant.index = variant_index;
 	raster_compute_variant.defines = raster_defines;
 	raster_compute_variant.defines.push_back("#define GS_TILE_RASTER_COMPUTE 1\n");
-	raster_compute_variant.defines.push_back(vformat("#define SPLATS_PER_TILE %d\n", TileRenderer::COMPUTE_RASTER_BATCH_SPLATS));
 
 	CompilationResult compute_result = _compile_compute_pipeline(p_device,
 			compute_stage_sources[RD::SHADER_STAGE_COMPUTE],
