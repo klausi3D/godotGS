@@ -376,7 +376,7 @@ Use `GaussianData` to store, manipulate, and query Gaussian splat point-cloud da
     </tr>
     <tr>
       <td><code>set_runtime_color(index: int, color: Color)</code></td>
-      <td>Sets a non-destructive color override for one Gaussian.</td>
+      <td>Sets a non-destructive color override for one Gaussian. <code>color</code> is the visible color, whatever encoding the splat has.</td>
       <td><code>GaussianData::set_runtime_color</code></td>
     </tr>
     <tr>
@@ -386,7 +386,7 @@ Use `GaussianData` to store, manipulate, and query Gaussian splat point-cloud da
     </tr>
     <tr>
       <td><code>apply_color_range(start: int, count: int, color: Color)</code></td>
-      <td>Applies a color to a contiguous range of Gaussians starting at <code>start</code>.</td>
+      <td>Applies a visible color to a contiguous range of Gaussians starting at <code>start</code>, as <code>set_runtime_color()</code> does.</td>
       <td><code>GaussianData::apply_color_range</code></td>
     </tr>
     <tr>
@@ -406,7 +406,7 @@ Use `GaussianData` to store, manipulate, and query Gaussian splat point-cloud da
     </tr>
     <tr>
       <td><code>apply_brush_stroke(center: Vector3, radius: float, color: Color, opacity: float, hardness: float)</code></td>
-      <td>Paints Gaussians within <code>radius</code> of <code>center</code> with the given color. <code>hardness</code> controls edge falloff (1.0 = hard edge, 0.0 = soft).</td>
+      <td>Paints Gaussians within <code>radius</code> of <code>center</code> with the given visible color. <code>hardness</code> controls edge falloff (1.0 = hard edge, 0.0 = soft).</td>
       <td><code>GaussianData::apply_brush_stroke</code></td>
     </tr>
     <tr>
@@ -426,12 +426,12 @@ Use `GaussianData` to store, manipulate, and query Gaussian splat point-cloud da
     </tr>
     <tr>
       <td><code>capture_brush_affected_state(center: Vector3, radius: float) -> Dictionary</code></td>
-      <td>Captures the current state of Gaussians within brush radius for undo. Returns a <code>Dictionary</code> with keys <code>"indices"</code>, <code>"colors"</code>, <code>"opacities"</code>.</td>
+      <td>Captures the current state of Gaussians within brush radius for undo. Returns a <code>Dictionary</code> for <code>restore_brush_stroke()</code>. <code>"indices"</code>, <code>"colors"</code> (visible colors) and <code>"opacities"</code> are for reading; the other keys make the undo exact.</td>
       <td><code>GaussianData::capture_brush_affected_state</code></td>
     </tr>
     <tr>
       <td><code>restore_brush_stroke(saved_state: Dictionary)</code></td>
-      <td>Restores previously captured brush state, enabling undo of paint operations.</td>
+      <td>Restores previously captured brush state, enabling undo of paint operations. Before a commit, splats get back exactly what they had; after one, the old colors come back as an override that needs a commit too, equal up to rounding.</td>
       <td><code>GaussianData::restore_brush_stroke</code></td>
     </tr>
   </tbody>

@@ -71,8 +71,8 @@ class CollectorQAImports(unittest.TestCase):
                 'if "%~1"=="" goto unknown\n'
                 'if "%~1"=="--script" if "%~2"=="tests/runtime/test_interactive_state.gd" goto runtime\n'
                 'if "%~1"=="--script" if "%~2"=="tests/runtime/test_engine_capabilities.gd" goto runtime\n'
-                'if "%~1"=="--script" if "%~2"=="tests/runtime/test_hlod_streaming_stress.gd" goto runtime\n'
-                'if "%~1"=="--script" if "%~2"=="tests/runtime/test_world_streaming_gate.gd" goto runtime\n'
+                'if "%~1"=="--script" if "%~nx2"=="test_hlod_streaming_stress.gd" goto runtime\n'
+                'if "%~1"=="--script" if "%~nx2"=="test_world_streaming_gate.gd" goto runtime\n'
 
                 'if "%~1"=="--qa-output" goto qa\n'
                 'shift\ngoto args\n'

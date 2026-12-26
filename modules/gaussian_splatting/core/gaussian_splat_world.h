@@ -61,10 +61,6 @@ public:
     static void (*duplicate_hook_for_test)(void *);
     static void *duplicate_hook_userdata_for_test;
 #endif
-    // GSPW is owned by the custom loader/saver, not Godot's RSRC/RSCC loader.
-    // RES_BASE_EXTENSION would also register it for generic binary UID/dependency probes.
-    String get_base_extension() const override { return "gsplatworld"; }
-
     void set_gaussian_data(const Ref<GaussianData> &p_data);
     Ref<GaussianData> get_gaussian_data() const { MutexLock lock(render_input_mutex); return gaussian_data; }
     bool has_resident_gaussian_data() const;

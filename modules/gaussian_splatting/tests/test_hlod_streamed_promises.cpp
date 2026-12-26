@@ -1490,8 +1490,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][Requires
 	CHECK_MESSAGE(limits[0] < limits[1], "forcing premise: both views have the same limit ", limits[0]);
 }
 
-// Where the whole limit does not fit the budget, a view may keep more than a fresh renderer gets, never less, as long as the pool is
-// not rebuilt smaller. Raised again, the budget gives back what was there.
+// Under a lowered budget that holds all that is there, a view may keep more than a fresh renderer gets, never less. Raised again, the
+// budget gives back what was there.
 TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: a larger view under a lowered budget draws in every frame, no fewer splats than a fresh renderer, and all of them once it is raised again") {
 	ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 0);
 	Stage stage(true);
@@ -1516,16 +1516,20 @@ TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][Requires
 	stage.add_node();
 	if (!settle_view(stage, LARGE_SIZE, DENSE_MAX_SPLATS, camera, "fresh", fresh, failure)) { FAIL(failure); return; }
 	for (const SettledView &view : { lowered, raised, tight }) { CHECK_MESSAGE(view.dark == 0, view.dark, " frames showed no world"); }
-	CHECK_MESSAGE(fresh.store < fresh.limit, "forcing premise: the whole limit of ", fresh.limit, " records fits ", mb, " MiB (store ", fresh.store, ")");
 	CHECK(lowered.limit == fresh.limit);
 	CHECK_MESSAGE(lowered.splats >= fresh.splats, "the lowered budget left ", lowered.splats, " splats, a fresh renderer draws ", fresh.splats);
 	check_same_view(raised, ample, "the budget lowered and raised");
 }
 
 // Objects and the world share the storage. While it grows for the world, and where the world's whole limit does not fit the budget, an
-// object in view is drawn in every frame.
+// object in view is drawn in every frame. At no budget tried (480 to 640 MiB) both hold at once.
 TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: objects in view are drawn in every frame while the storage grows, also when the world's whole limit does not fit") {
-	for (const int64_t mb : { int64_t(0), int64_t(640) }) {
+	struct Row {
+		int64_t mb;
+		bool grows, fits;
+	};
+	for (const Row &row : { Row{ 0, true, true }, Row{ 520, true, true }, Row{ 480, false, false } }) {
+		const int64_t mb = row.mb;
 		ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, mb);
 		Stage stage(true);
 		if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
@@ -1548,8 +1552,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][Requires
 				state.hlod_world_overlap_growths, " / ", state.hlod_instance_overlap_growths, ", object records ", state.hlod_instance_reserve_records, ", ", stage.describe());
 		if (!settled) { FAIL(what, ": ", failure); return; }
 		CHECK_MESSAGE(missing == 0, what, ": the object was missing in ", missing, " of ", watch.frames, " frames");
-		CHECK_MESSAGE(state.hlod_world_overlap_growths > 0, what, ": forcing premise: the storage never grew for the world");
-		CHECK_MESSAGE((int64_t(state.hlod_overlap_capacity_records) < state.hlod_world_overlap_target_records) == (mb != 0), what, ": forcing premise: store ", state.hlod_overlap_capacity_records, ", limit ", state.hlod_world_overlap_target_records);
+		if (row.grows) { CHECK_MESSAGE(state.hlod_world_overlap_growths > 0, what, ": forcing premise: the storage never grew for the world"); }
+		CHECK_MESSAGE((int64_t(state.hlod_overlap_capacity_records) < state.hlod_world_overlap_target_records) == !row.fits, what, ": forcing premise: store ", state.hlod_overlap_capacity_records, ", limit ", state.hlod_world_overlap_target_records);
 	}
 }
 
@@ -1777,6 +1781,67 @@ TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][Requires
 	}
 }
 
+// #1934: loaded again, a world is priced for the project's window before its view is known. The view is smaller: the world draws. Under
+// a budget that no view fits it stays refused, and is not asked again in every frame.
+TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: a world refused for the window size draws once its smaller view is known") {
+	ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 0);
+	Stage stage;
+	if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
+	if (!stage.resize(Size2i(1024, 64))) { FAIL("the target could not be resized"); return; }
+	const auto load_again = [&](int64_t p_mb) {
+		budget.ps->set_setting(budget.key, p_mb);
+		stage.remove_node();
+		stage.add_node();
+		stage.scene_data.cam_transform = Transform3D(Basis(), Vector3(33.6f, 10.0f, 0.0f));
+		stage.scene_data.cam_projection.set_perspective(70.0f, 16.0f, 0.1f, 200.0f);
+		return stage.state().hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED;
+	};
+	if (!load_again(60)) { FAIL("forcing premise: 60 MiB hold the world and a view of the window's size"); return; }
+	String failure;
+	Watch again;
+	const bool drawn = watch_until_steady(stage, again, failure, []() { return true; });
+	CHECK_MESSAGE(drawn, "loaded again under 60 MiB: ", again.dark, " of ", again.frames, " frames dark: ", failure);
+	if (!load_again(8)) { FAIL("forcing premise: 8 MiB hold the world"); return; }
+	for (int i = 0; i < 10; ++i) { stage.frame(false); }
+	const uint64_t asked = stage.state().hlod_world_admissions;
+	for (int i = 0; i < 100; ++i) { stage.frame(false); }
+	CHECK_MESSAGE(stage.state().hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED, "8 MiB were taken");
+	CHECK_MESSAGE(stage.state().hlod_world_admissions == asked, "refused and unchanged, the world was asked again ", stage.state().hlod_world_admissions - asked, " times in 100 frames");
+}
+
+// #1928: a lower budget is refused, or the edited world draws under it. It never stays dark.
+TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: an edited world draws under every lower budget it takes") {
+	int taken = 0, refused = 0;
+	for (int64_t mb = 30; mb >= 26; --mb) {
+		ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 0);
+		Stage stage;
+		if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
+		stage.renderer->set_max_splats(SMALL_SORTER);
+		g_quantization_config.per_chunk_quantization = true;
+		auto &state = stage.state();
+		String failure;
+		Watch start, edited, lowered;
+		if (!watch_until_detailed(stage, start, failure)) { FAIL("the view never reached its leaves: ", failure); return; }
+		const String reason = stage.paint_leaf(12);
+		if (!reason.is_empty()) { FAIL("the edits were not staged: ", reason); return; }
+		if (!watch_until_steady(stage, edited, failure, [&]() { return stage.renderer->hlod_edit_served() && state.hlod_selected_parents == 0; })) { FAIL("the edits never came: ", failure); return; }
+		if (!state.hlod_relative.quantized) { FAIL("forcing premise: the pages are not quantized"); return; }
+		budget.ps->set_setting(budget.key, mb);
+		const bool drawn = watch_until_steady(stage, lowered, failure, [&]() { return state.hlod_budget_g_bytes == uint64_t(mb) << 20 || state.hlod_budget_g_refused_setting_mb == mb; });
+		const bool took = state.hlod_budget_g_bytes == uint64_t(mb) << 20;
+		(took ? taken : refused)++;
+		const uint64_t builds = state.hlod_bundle_builds, absent = state.hlod_world_absent_frames;
+		for (int i = 0; drawn && i < 100; ++i) { stage.frame(false); }
+		// The pool may be priced once more when the old bytes are gone.
+		CHECK_MESSAGE(state.hlod_bundle_builds <= builds + 1, mb, " MiB: ", state.hlod_bundle_builds - builds, " pools built in 100 frames of a scene that stands still");
+		CHECK_MESSAGE(state.hlod_world_absent_frames == absent, mb, " MiB: ", state.hlod_world_absent_frames - absent, " of 100 later frames without the world");
+		g_quantization_config.per_chunk_quantization = false;
+		MESSAGE(mb, " MiB ", String(took ? "taken" : "refused"), ": ", lowered.dark, " of ", lowered.frames, " frames dark, ", stage.describe());
+		CHECK_MESSAGE(drawn, mb, " MiB (", String(took ? "taken" : "refused"), "): ", lowered.dark, " of ", lowered.frames, " frames dark: ", failure);
+	}
+	if (taken == 0 || refused == 0) { FAIL("forcing premise: ", taken, " budgets taken, ", refused, " refused"); }
+}
+
 // Room that comes free later: a larger budget, or an object that goes. The world ends in the detail of a fresh start, and nothing is
 // built while the scene stands still.
 // Green without the fixes for #1900 and #1903 as well: it guards the way back.
@@ -1830,6 +1895,43 @@ TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][Requires
 	if (!settle_view(stage, size, MAX_SPLATS, camera, "the object is gone", view, failure)) { FAIL(failure); return; }
 	CHECK_MESSAGE(state.hlod_bundle_builds - builds <= 3, "the object is gone: ", state.hlod_bundle_builds - builds, " builds for one change");
 	stands_still(stage, "an object that went");
+}
+
+// #1939: under a tight budget the pages and the overlap records share the room. A higher max_splats once drew fewer splats, because the
+// storage was kept small for a pool the view never filled. A pool of the coarsest level alone may come first: the world shows earlier.
+TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: under a tight budget a higher max_splats draws no fewer splats") {
+	const Size2i size(3840, 2160);
+	for (int64_t mb : { 550, 600, 650, 700, 750, 800, 900 }) {
+		ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, mb);
+		SettledView views[2];
+		const int values[] = { DENSE_LOW_SPLATS, 1000000 };
+		for (int i = 0; i < 2; ++i) {
+			const String what = vformat("%d MiB, max_splats %d", mb, values[i]);
+			Stage stage(true);
+			if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
+			if (!stage.resize(size)) { FAIL("the target could not be resized"); return; }
+			stage.scene_data.cam_projection.set_perspective(70.0f, float(size.x) / float(size.y), 0.1f, 200.0f);
+			stage.renderer->set_max_splats(values[i]);
+			auto &state = stage.state();
+			for (int frame = 0; frame < 200 && state.hlod_bundle_builds == 0; ++frame) { stage.frame(false); }
+			if (state.hlod_bundle_builds != 1) { FAIL(what, ": ", state.hlod_bundle_builds, " builds where the first pool is looked at"); return; }
+			const uint64_t first = state.hlod_stream_atlas_records;
+			String failure;
+			if (!settle_view(stage, size, values[i], stage.scene_data.cam_transform, what, views[i], failure)) { FAIL_CHECK(what, ": ", failure); }
+			const uint64_t builds = state.hlod_bundle_builds, live = state.hlod_route_ledger.live_bytes();
+			const uint64_t coarsest = (uint64_t(state.hlod_snapshot->nodes[0].topology.payload_count) + 1023u) / 1024u * 1024u;
+			MESSAGE(what, ": ", builds, " builds, the first of ", first / 1024u, " pages, now ", state.hlod_stream_atlas_records / 1024u, " pages, ", int64_t(live >> 20), " MiB in use");
+			CHECK_MESSAGE((builds == 1 || (builds == 2 && first <= coarsest)), what, ": ", builds, " builds, the first pool of ", first, " records, the coarsest level has ", coarsest);
+			CHECK_MESSAGE(live <= uint64_t(mb) << 20, what, ": ", int64_t(live), " bytes in use");
+			int dark = 0;
+			for (int frame = 0; frame < 100; ++frame) {
+				stage.frame(false);
+				dark += state.hlod_selected_splats == 0 ? 1 : 0;
+			}
+			CHECK_MESSAGE((dark == 0 && state.hlod_bundle_builds == builds), what, ": ", dark, " dark frames and ", state.hlod_bundle_builds - builds, " builds in 100 frames of a view that stands");
+		}
+		CHECK_MESSAGE(views[1].splats >= views[0].splats, mb, " MiB: ", views[1].splats, " splats with the higher max_splats, ", views[0].splats, " with the lower one");
+	}
 }
 
 // Green without the fix for #1903 as well, as long as the sorter is large: then the route goes over the budget, draws nothing for two frames

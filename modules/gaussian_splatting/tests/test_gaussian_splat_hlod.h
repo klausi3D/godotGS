@@ -4190,7 +4190,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] world public metadata probes prese
 			FAIL("capture the actual producer payload");
 			return;
 		}
-		CHECK(world->get_base_extension() == String("gsplatworld"));
+		CHECK(world->get_base_extension() == String("res")); // The engine's binary saver takes that one, and must not write a world.
 		List<String> load_extensions;
 		ResourceLoader::get_recognized_extensions_for_type("GaussianSplatWorld", &load_extensions);
 		CHECK(hlod_has_world_extension(load_extensions));
@@ -4247,8 +4247,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] world public metadata probes prese
 				CHECK(got.sh_dc == want.sh_dc);
 				CHECK(got.render_meta == want.render_meta);
 			}
-			// Generic ResourceSaver must still route to the registered custom saver,
-			// even though get_base_extension also advertises its preferred suffix.
+			// Generic ResourceSaver must still route to the registered custom saver.
 			if (ResourceSaver::save(loaded, resaved.path) != OK) {
 				FAIL("public ResourceSaver must retain custom GSPW output");
 				return;
@@ -5096,7 +5095,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLODCut] invalid stale unsupported and b
 		CHECK(data->has_modifications());
 		CHECK(data->get_content_revision() == good.source_revision);
 		CHECK(source->is_hlod_payload_current());
-		rejected(good, Status::UNSUPPORTED);
+		CHECK(hlod_cut_oracle(source, build_cut(source, good))); // Edits that are not committed are not in the cut.
 		data->revert_runtime_changes();
 		CHECK_FALSE(data->has_modifications());
 		CHECK(hlod_cut_oracle(source, build_cut(source, good)));

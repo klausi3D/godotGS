@@ -404,7 +404,8 @@ struct ResourceState {
     // The snapshot a world admission refused (no world route for it until another snapshot, G or max_splats).
     uint64_t hlod_world_admission_refused_snapshot = 0;
     // Lane G (audit Codex-6): what the refused admission priced besides G: the objects (the prepared bundle's asset generation
-    // and region) and max_splats. A change of it admits the refused world again (readmit_hlod_world_for_budget_change).
+    // and region) and max_splats. A change of it admits the refused world again (readmit_hlod_world_for_budget_change), and so
+    // does another size of its view (hlod_budget_classes.inputs.view_pixels, #1934).
     uint64_t hlod_world_admission_refused_pricing = 0;
     // PR-11a-3c3: the device-wide guard. Frames whose device-wide measurement was above L: the route held and grew nothing.
     uint64_t hlod_device_guard_frames = 0;
@@ -513,6 +514,7 @@ struct ResourceState {
     // The streamed pool's reserve G - W as last applied, and the G it was applied under.
     uint64_t hlod_pool_reserve_bytes = UINT64_MAX;
     uint64_t hlod_pool_reserve_g = 0;
+    bool hlod_pool_budget_lowered = false; // This pool replaced one of the same world under a larger G; its refinement keeps that.
     uint64_t hlod_pool_settled_room = UINT64_MAX; // Free under G once this pool's price was settled (pool_room_grew). UINT64_MAX: not yet.
     uint64_t hlod_pool_reserve_view_pixels = 0; // Review P-L3: the view pixels of the classes the reserve was applied with.
     uint64_t hlod_budget_pool_stride_bytes = 0; // Review P-M1: a pool record's atlas stride and per-record scratch.

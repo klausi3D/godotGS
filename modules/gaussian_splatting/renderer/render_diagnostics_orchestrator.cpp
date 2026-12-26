@@ -15,6 +15,7 @@
 #include "transparent_order_stats.h"
 #include "../lod/hlod_auto_route.h"
 #include "../lod/hlod_resident_auto_tree.h"
+#include "../lod/hlod_runtime_edit_state.h"
 
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
@@ -1969,6 +1970,13 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     // One-route PR-6 (OD-1): automatic in-core trees of resident worlds without a tree, baked and refused (over the budget,
     // a failed bake or snapshot, an edited source; hlod_auto_tree_* keys), and the wall time of the last bake. Process-wide.
     stats["hlod_auto_tree_builds_total"] = int64_t(gs_hlod_resident_auto_tree::builds().load(std::memory_order_relaxed));
+    stats["hlod_auto_tree_background_builds_total"] = int64_t(gs_hlod_resident_auto_tree::background_builds().load(std::memory_order_relaxed));
+    // Worlds whose splats a game edits (lod/hlod_runtime_edit_state.h).
+    stats["hlod_uncommitted_edit_worlds"] = gs_hlod_runtime_edit_state::uncommitted.now.load(std::memory_order_relaxed);
+    stats["hlod_uncommitted_edit_worlds_total"] = int64_t(gs_hlod_runtime_edit_state::uncommitted.total.load(std::memory_order_relaxed));
+    stats["hlod_outdated_worlds"] = gs_hlod_runtime_edit_state::outdated.now.load(std::memory_order_relaxed);
+    stats["hlod_outdated_worlds_total"] = int64_t(gs_hlod_runtime_edit_state::outdated.total.load(std::memory_order_relaxed));
+    stats["hlod_last_outdated_usec"] = int64_t(gs_hlod_runtime_edit_state::last_outdated_usec.load(std::memory_order_relaxed));
     stats["hlod_auto_tree_refusals_total"] = int64_t(gs_hlod_resident_auto_tree::refusals().load(std::memory_order_relaxed));
     stats["hlod_auto_tree_last_build_usec"] = int64_t(gs_hlod_resident_auto_tree::last_build_usec().load(std::memory_order_relaxed));
     // N1 (#1549): world submissions whose HLOD tree is over a file-backed payload (hlod_file_backed_tree_needs_paged_bake;
