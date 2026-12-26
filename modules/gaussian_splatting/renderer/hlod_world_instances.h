@@ -407,6 +407,27 @@ inline uint32_t view_overlap_limit(uint32_t p_target, uint64_t p_pixels, uint32_
 	return uint32_t(MIN(double(p_target) * MAX(1.0, double(p_pixels) / REFERENCE_PIXELS), double(p_cap)));
 }
 
+// The record storage a route needs for one streamed view (#1727): the view's limit, beside every loaded object at its present distance
+// with a growth's slack, so that nothing it was given back for grows it again; never below 5/4 of what the view was measured to use. A
+// growth takes 3/2 of that, which is not spare then (record_storage_is_spare).
+inline uint32_t record_storage_target(uint32_t p_view_limit, double p_object_records, uint32_t p_measured, uint32_t p_cap) {
+	return MIN(p_cap, MAX(world_plus_objects_overlap_growth(p_view_limit, p_object_records), uint32_t(MIN<uint64_t>(uint64_t(p_measured) * 5u / 4u, UINT32_MAX))));
+}
+// Less than a quarter above it is not worth a new sorter.
+inline bool record_storage_is_spare(uint32_t p_held, uint32_t p_target) {
+	return p_target != 0 && uint64_t(p_held) * 4u >= uint64_t(p_target) * 5u;
+}
+// How long it is spare before it is replaced (an object that comes near and leaves again); at once if a larger pool waits. And how long that
+// pool waits for it before it takes the room itself.
+static constexpr uint64_t RECORD_STORAGE_SPARE_USEC = 1000000;
+static constexpr uint64_t RECORD_STORAGE_WAIT_USEC = 3000000;
+// A storage that grows again soon after it was exchanged has to be spare for twice as long the next time: a demand that goes up and down
+// costs a few exchanges, not one each time.
+static constexpr uint64_t RECORD_STORAGE_CALM_USEC = 60000000;
+inline uint64_t record_storage_next_wait(uint64_t p_wait_usec, uint64_t p_since_exchange_usec) {
+	return p_since_exchange_usec >= RECORD_STORAGE_CALM_USEC ? RECORD_STORAGE_SPARE_USEC : MIN(p_wait_usec * 2u, RECORD_STORAGE_CALM_USEC);
+}
+
 // One visible object's demand in one view.
 struct ObjectDemand {
 	uint64_t instance_key = 0; // Stable instance id (the node's ObjectID): breaks importance ties.
