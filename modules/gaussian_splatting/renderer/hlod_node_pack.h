@@ -56,6 +56,19 @@ inline void admit_mixed_dc(GaussianSplatHlodRuntimeData &r_snapshot) { r_snapsho
 // 1.5 * sigmoid(x) - 0.25 = y + 0.5.
 float linear_dc_of_legacy(float p_x);
 
+// #1862: before that fix a source without normals was stored with one constant normal for every splat, and a file made from it
+// cannot be told from real normals by the normals alone. This compares them with the shape of up to 256 splats of a node:
+// LOST when every normal is the same (0, 0, 1) or (0, 1, 0) and at least half of the flat splats lie across it.
+// A real wall or floor has that constant too, but its splats lie in it. UNKNOWN when fewer than 32 of them are flat.
+enum class StoredNormals { UNKNOWN,
+	FINE,
+	LOST };
+StoredNormals judge_stored_normals(const Gaussian *p_gaussians, uint32_t p_count);
+
+#ifdef TESTS_ENABLED
+uint64_t lost_normals_warnings(); // Worlds that pack_node() warned about, in this process.
+#endif
+
 } // namespace gs_hlod_pack
 
 #endif

@@ -1,9 +1,75 @@
 #include "hlod_node_pack.h"
 #include "splat_identity.h"
 
+#include "core/os/mutex.h"
+#include "core/templates/hash_set.h"
+
+#include <atomic>
 #include <cmath>
 
 namespace gs_hlod_pack {
+
+StoredNormals judge_stored_normals(const Gaussian *p_gaussians, uint32_t p_count) {
+	if (!p_gaussians || p_count == 0) {
+		return StoredNormals::UNKNOWN;
+	}
+	const Vector3 constant = p_gaussians[0].normal;
+	if (!constant.is_equal_approx(Vector3(0, 0, 1)) && !constant.is_equal_approx(Vector3(0, 1, 0))) {
+		return StoredNormals::FINE;
+	}
+	const uint32_t step = MAX(1u, p_count / 256u);
+	uint32_t flat = 0, across = 0;
+	for (uint32_t i = 0; i < p_count; i += step) {
+		const Gaussian &g = p_gaussians[i];
+		if (!g.normal.is_equal_approx(constant)) {
+			return StoredNormals::FINE;
+		}
+		const Vector3 size = g.scale.abs();
+		const int thin = size.min_axis_index();
+		if (size[thin] > 0.8f * MIN(size[(thin + 1) % 3], size[(thin + 2) % 3])) {
+			continue; // Round or a needle: it has no thinnest axis to compare with.
+		}
+		Vector3 axis;
+		axis[thin] = 1.0f;
+		++flat;
+		across += Math::abs(g.rotation.normalized().xform(axis).dot(constant)) < 0.9f ? 1 : 0;
+	}
+	return flat < 32 ? StoredNormals::UNKNOWN : (across * 2 >= flat ? StoredNormals::LOST : StoredNormals::FINE);
+}
+
+namespace {
+std::atomic<uint64_t> lost_normals_count{ 0 };
+
+// Once per loaded world, on whichever thread packs its first node with enough flat splats. Later nodes pay one lookup.
+void warn_if_normals_are_lost(const GaussianSplatHlodRuntimeData &p_data, const Gaussian *p_gaussians, uint32_t p_count) {
+	const Object *source = p_data.is_paged() ? static_cast<const Object *>(p_data.paged_source.ptr()) : static_cast<const Object *>(p_data.source_data.ptr());
+	if (!source) {
+		return;
+	}
+	static Mutex mutex;
+	static HashSet<ObjectID> judged;
+	MutexLock lock(mutex);
+	if (judged.has(source->get_instance_id())) {
+		return;
+	}
+	const StoredNormals verdict = judge_stored_normals(p_gaussians, p_count);
+	if (verdict == StoredNormals::UNKNOWN) {
+		return;
+	}
+	judged.insert(source->get_instance_id());
+	if (verdict == StoredNormals::LOST) {
+		lost_normals_count.fetch_add(1);
+		const String path = p_data.is_paged() ? p_data.paged_source->get_path() : (p_data.source_world.is_valid() ? p_data.source_world->get_path() : String());
+		WARN_PRINT(vformat("Splat world '%s': every splat has the same normal, but the splats do not lie that way. Its source probably had no "
+						   "normals and an older version stored a constant one, so real-time lights look flat on it. Bake it again from its source (#1862).",
+				path.is_empty() ? String("(not saved)") : path));
+	}
+}
+} // namespace
+
+#ifdef TESTS_ENABLED
+uint64_t lost_normals_warnings() { return lost_normals_count.load(); }
+#endif
 
 float linear_dc_of_legacy(float p_x) {
 	return float(1.5 / (1.0 + std::exp(-double(p_x))) - 0.75);
@@ -62,6 +128,9 @@ bool pack_node(const GaussianSplatHlodRuntimeData &p_data, uint32_t p_node, cons
 		}
 		return p_view ? p_view->sh + uint64_t(i) * p_data.high_order_count : p_data.sh(first + i);
 	};
+	if (count > 0) {
+		warn_if_normals_are_lost(p_data, &source_gaussian(0), count);
+	}
 	const bool leaf_payload = first < p_data.leaf_count;
 	auto local_gaussian = [&](uint32_t i) {
 		Gaussian g = source_gaussian(i);

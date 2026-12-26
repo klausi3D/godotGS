@@ -388,7 +388,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - *Files that you must make again:* a `.gsplatworld` or `.res` file that was made from such a source keeps the wrong
     normals, because they look like real ones. The same holds for a node that `set_splat_data()` filled and that is stored in
     a scene. Bake or save it again from its source. **On a rotated node such a file can look worse than before this update**:
-    the error in the next entry often hid the wrong normals there, and now the light on it is flat.
+    the error in the next entry often hid the wrong normals there, and now the light on it is flat. The log warns once for each
+    world on the HLOD route that looks like such a file: all normals are the same, but the splats do not lie that way. A world
+    that was turned before it was saved, a world off that route and a single object are not recognised.
   - *Round splats* have no thinnest axis. Without a normal they now take their Y axis; the renderer took X before, so a sun
     from above did not light round splats in imported files. Splats that a script made without scales or rotations look the
     same as before. Set normals if round splats should be lit from the side.
