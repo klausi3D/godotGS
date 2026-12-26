@@ -3174,22 +3174,6 @@ void GaussianSplatRenderer::note_hlod_view_refusal(const String &p_reason, bool 
                        "hlod_refused_views_by_reason count these views. Warned once per world and reason.", p_reason));
 }
 
-bool GaussianSplatRenderer::request_hlod_auto_route_demotion(const gs_hlod_auto_route::RefusalInputs &p_refusal) {
-    auto &state = get_resource_state();
-    if (state.hlod_auto_route_demotion.requested) { return false; }
-    const char *cause = gs_hlod_auto_route::demotion_cause(p_refusal);
-    if (cause == nullptr) { return false; }
-    // One request per submitted snapshot, also when nothing could be queued (no node callback): never every frame.
-    state.hlod_auto_route_demotion.request(cause);
-    GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
-    if (!director || !director->request_hlod_auto_route_demotion(this, state.hlod_owner_key, state.hlod_snapshot, String(cause))) {
-        return false;
-    }
-    ++state.hlod_auto_route_demotions;
-    state.hlod_reason = String(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX) + cause;
-    return true;
-}
-
 const char *GaussianSplatRenderer::hlod_streaming_unsupported_reason(const InstanceDataGPU *p_instance) const {
     // Conditions under which the HLOD cut can never become active; a streamed bundle would then draw nothing for
     // ever, so these setups keep the whole-tree / legacy resident route (reason keys as in prepare_hlod_frame).
@@ -3201,14 +3185,6 @@ const char *GaussianSplatRenderer::hlod_streaming_unsupported_reason(const Insta
     // (hlod_world_transform_unsupported), so this is the publisher's own check of what it was handed.
     if (p_instance && !gs_hlod_world_placement::row_supported(*p_instance)) { return "unsupported_instance_transform_domain"; }
     return nullptr;
-}
-
-// Reason keys of a V4 paged world. A paged world has no canonical copy to fall back to, so the resident keys, which
-// promise that the canonical copy draws the frame, would mislead.
-static const char *hlod_paged_reason_key(const char *p_base) {
-    const String base = p_base;
-    if (base == "unsupported_instance_transform_domain") { return "hlod_paged_non_identity_instance_transform"; }
-    return p_base;
 }
 
 // The route's device-ledger limit exactly as prepare_hlod_frame() derives it (including the test-only override).
@@ -5744,34 +5720,12 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // there is no whole-tree or canonical copy to fall back to, so it is refused with the reason.
         const char *streaming_unsupported = hlod_streaming_unsupported_reason(&rows.instances[gs_hlod_bundle::WORLD_ROW]);
         const bool should_stream = ResidentAtlasBudget::hlod_should_stream(whole_atlas_bytes, atlas_limit, whole_fits);
-        if (input->is_paged() && streaming_unsupported != nullptr) {
-            // The world node materializes the payload and uses the resident route for exactly these cases when it can
-            // see them at submission (GaussianSplatWorld::materialize_paged_resident); this is the late/dynamic case, and
-            // the automatic route demotes the world to that same load (lod/hlod_auto_route.h).
-            state.hlod_reason = hlod_paged_reason_key(streaming_unsupported);
-            gs_hlod_auto_route::RefusalInputs refusal;
-            refusal.stage = gs_hlod_auto_route::RefusalStage::PUBLISH;
-            refusal.reason = streaming_unsupported;
-            refusal.no_canonical_copy = true;
-            refusal.committed_edit = state.hlod_committed_edit.is_valid();
-            if (!request_hlod_auto_route_demotion(refusal)) {
-                WARN_PRINT_ONCE(vformat("[GaussianSplatRenderer] A V4 paged world cannot use the HLOD route (%s) and draws nothing; "
-                                        "load a resident (v3) copy or fix the setting.", state.hlod_reason));
-            }
+        if (streaming_unsupported != nullptr && (input->is_paged() || (should_stream && !state.hlod_committed_edit.is_valid()))) {
+            // Not reached for a world a node submits: the node asks the same question of the same row and does not submit such a
+            // world (gs_hlod_world_placement::transform_supported()). Never silent if it ever is.
+            state.hlod_reason = streaming_unsupported;
+            WARN_PRINT_ONCE(vformat("[GaussianSplatRenderer] The world is not drawn: the HLOD route cannot place it (%s).", state.hlod_reason));
             return Outcome::ROUTE_REFUSED;
-        }
-        if (streaming_unsupported != nullptr && should_stream) {
-            // A world too large for its whole tree, in a setup that cannot stream: the whole-tree build below is refused by
-            // its own limits and the canonical copy is the thinned resident one, where the route it had without the
-            // automatic route streams it whole. Demote it (an edited world never is: decide_hlod_route refuses it).
-            gs_hlod_auto_route::RefusalInputs refusal;
-            refusal.stage = gs_hlod_auto_route::RefusalStage::PUBLISH;
-            refusal.reason = streaming_unsupported;
-            refusal.no_canonical_copy = true;
-            refusal.committed_edit = state.hlod_committed_edit.is_valid();
-            if (request_hlod_auto_route_demotion(refusal)) {
-                return Outcome::ROUTE_REFUSED; // The demotion frame is the route's: empty (PR-11a-3b-2).
-            }
         }
         // Package F1 (F-1): an edited world is served by the streamer ONLY (a whole-tree bundle packs the unedited payload and the
         // canonical copy is the unedited world). So a committed edit forces streaming, and where streaming is unsupported, or the
@@ -7044,7 +6998,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // No world has a canonical copy to fall back to (PR-11a-1 deleted path (c), the GPU-culled whole-tree bundle a
     // whole-tree world drew here): every non-active frame draws no world splat (explicitly, with the reason) instead of a
     // partial cut or a whole-world copy, for a whole-tree world exactly as for a streamed or paged one.
-    auto fallback = [&](const char *p_reason, bool p_view_only = false) {
+    auto fallback = [&](const char *p_reason) {
         state.hlod_reason = p_reason;
         // Only a main/camera view that the route refused counts: shadow and manual passes are routine early exits.
         if (p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
@@ -7053,16 +7007,6 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         if (hlod_edit_committed_here() && !state.hlod_reason.begins_with("hlod_edit_")) {
             state.hlod_reason = String("hlod_edit_route_unavailable:") + p_reason; // ADR 14.5.1: the reason names the cause.
         }
-        // A domain demotes the world to the route it had without it (lod/hlod_auto_route.h); a view never does (MF-1: one
-        // such view must not move the world off the route for every view, nor load a paged world into memory).
-        gs_hlod_auto_route::RefusalInputs refusal;
-        refusal.stage = gs_hlod_auto_route::RefusalStage::FRAME;
-        refusal.reason = p_reason;
-        refusal.main_view = p_context.pass_kind == RenderPassKind::MAIN_VIEW;
-        refusal.no_canonical_copy = true;
-        refusal.committed_edit = state.hlod_committed_edit.is_valid();
-        refusal.view_only = p_view_only;
-        request_hlod_auto_route_demotion(refusal);
         // ADR 4.4: an idle world still draws the objects of this view (world records = 0) once their records are formed.
         const bool with_instances = instance_draws_ready && !state.hlod_instance_draws.is_empty();
         const bool objects_drawn = idle_hlod_bundle(with_instances, instance_draws_origin_revision) && with_instances &&
@@ -7106,13 +7050,13 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // frame (#1160, render_scene_instance, which counts it under the same key); this gate is the route's own check.
     if (p_context.pass_kind == RenderPassKind::MAIN_VIEW && p_context.render_buffers && p_context.render_buffers->get_view_count() != 1) {
         ++state.hlod_multiview_refused_views;
-        return fallback(HLOD_VIEW_MULTIVIEW_UNSUPPORTED, true);
+        return fallback(HLOD_VIEW_MULTIVIEW_UNSUPPORTED);
     }
     if (p_context.pass_kind != RenderPassKind::MAIN_VIEW || !p_context.render_data || !p_context.render_buffers ||
             ortho_refused || p_context.viewport_size.x <= 0 || p_context.viewport_size.y <= 0) {
-        // A property of this view, never of the world's setup: it never demotes (MF-1). Painterly is not a reason here
+        // A property of this view, never of the world's setup (MF-1). Painterly is not a reason here
         // any more (PR-11b, OD-4a): it is refused renderer-wide and the world keeps this route.
-        return fallback("unsupported_view_or_material", true);
+        return fallback("unsupported_view_or_material");
     }
     ProjectSettings *ps = ProjectSettings::get_singleton();
     GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
@@ -7828,7 +7772,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // own frame and forms each record's offset R s c + T - camera from it; the identity row gives exactly the identity.
     Transform3D world_frame_transform;
     if (world_present && (wind_rows.count() == 0 || !gs_hlod_world_placement::row_transform(wind_rows.instances[0], world_frame_transform) ||
-                !gs_hlod_world_placement::transform_supported(world_frame_transform))) {
+                !gs_hlod_world_placement::placeable(world_frame_transform))) {
         return fallback("unsupported_instance_transform_domain");
     }
     // #1719 (review of #1775): only a view that cuts the world is a known view. A hidden world acquires no identity (above), and
@@ -8245,7 +8189,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                     int64_t(list_splats), int64_t(bundle.buffers.max_visible_splats), int64_t(sort_handles.valid ? sort_handles.capacity : 0u)));
             state.hlod_instance_draws.clear();
             instance_draws_ready = false;
-            return fallback("hlod_capacity_contract_mismatch", true); // A frame's refusal: never a demotion of the world.
+            return fallback("hlod_capacity_contract_mismatch");
         }
     }
     // The objects' records follow the world's: one draw list, one depth sort (record order is a lookup table, not a draw

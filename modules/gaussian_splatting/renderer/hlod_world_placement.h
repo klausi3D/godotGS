@@ -44,9 +44,9 @@ inline std::atomic<uint64_t> &transform_refusals() {
 	return count;
 }
 
-// True when the camera-relative frame can place a world by `p_transform`: finite, rigid with a positive uniform
-// scale (the ViewSet's own rigid_uniform test) and no reflection.
-inline bool transform_supported(const Transform3D &p_transform) {
+// True for a transform the camera-relative frame can hold: finite, rigid with a positive uniform scale (the ViewSet's own
+// rigid_uniform test) and no reflection. Asked of a row's transform. For a node's transform ask transform_supported().
+inline bool placeable(const Transform3D &p_transform) {
 	if (!p_transform.origin.is_finite() || !gs_hlod_runtime::rigid_uniform(p_transform.basis)) {
 		return false;
 	}
@@ -119,14 +119,24 @@ inline bool row_transform(const InstanceDataGPU &p_row, Transform3D &r_transform
 
 inline bool row_supported(const InstanceDataGPU &p_row) {
 	Transform3D transform;
-	return row_transform(p_row, transform) && transform_supported(transform);
+	return row_transform(p_row, transform) && placeable(transform);
+}
+
+// True when the HLOD route can place a world by its node's transform. It asks the row as well, because that is what the
+// renderer asks: the row holds one scale, the mean of the three axes, so at the smallest scale the route takes (1e-12) the
+// transform can pass where its row does not. The world would then be submitted and refused later, without a word from its node.
+inline bool transform_supported(const Transform3D &p_transform) {
+	if (!placeable(p_transform)) { return false; }
+	InstanceDataGPU row = {};
+	fill_row(p_transform, row);
+	return row_supported(row);
 }
 
 // The SnapshotInstance placement of the world's row, in the frame whose origin is `p_frame_origin`.
 inline bool row_placement(const InstanceDataGPU &p_row, const gs_world_frame::PreciseCoord &p_frame_origin,
 		gs_world_frame::PrecisePlacement &r_placement) {
 	Transform3D transform;
-	if (!row_transform(p_row, transform) || !transform_supported(transform)) { return false; }
+	if (!row_transform(p_row, transform) || !placeable(transform)) { return false; }
 	return gs_world_frame::PrecisePlacement::from_frame_transform(transform, p_frame_origin, r_placement);
 }
 

@@ -92,19 +92,8 @@ private:
     bool was_world_submission_active = false;
     // The last reason the automatic HLOD route was not taken that this node warned about (one warning per cause).
     String hlod_auto_route_warned_reason;
-    String paged_fallback_failed_reason; // Why a demoted paged world could not be loaded into memory. Main thread.
     // The last route problem (lod/hlod_world_route_check.h) warned about at submission. Main thread.
     gs_hlod_world_route_check::Problem hlod_route_problem_warned = gs_hlod_world_route_check::Problem::NONE;
-    // Sticky demotion (lod/hlod_auto_route.h): non-empty once the automatic HLOD route demoted this world; it then keeps
-    // the route it had without the automatic route until apply_world() runs again. Main thread.
-    String hlod_auto_route_demoted_cause;
-    // MF-1: the last cause for which loading this paged world into memory was refused over the RAM budget and warned
-    // about (one warning per cause, not one per resubmission). Main thread.
-    String hlod_paged_materialize_refused_warned;
-    // Bumped by every submission this node makes; the demotion callback is bound to the value of the submission that
-    // carries it, so a request queued for an older submission (set_world()/apply_world() ran before it was delivered)
-    // is dropped instead of demoting its replacement. Main thread.
-    uint64_t hlod_auto_route_submission_generation = 0;
     // One-route PR-6 (OD-1, lod/hlod_resident_auto_tree.h): the in-core HLOD tree of a resident world without a tree.
     // hlod_auto_tree_world is the private candidate this node submits instead of `world` (null when none is in use);
     // hlod_auto_tree_key is the source it was built from or refused for, and hlod_auto_tree_refusal that refusal (NONE
@@ -187,11 +176,6 @@ private:
 
     void _ensure_renderer();
     Dictionary _build_desired_renderer_overrides() const;
-    // The renderer's demotion request, delivered deferred on the main thread through the director (callable_mp bound to
-    // the submission generation). Dropped unless p_generation is the current submission's.
-    void _on_hlod_auto_route_demoted(const String &p_cause, uint64_t p_generation);
-    // Records the demotion and warns once; false when already demoted or not applicable.
-    bool _mark_hlod_auto_route_demoted(const String &p_cause);
     // Returns true when this node held a live director submission and the
     // re-registration was therefore run. It does NOT report whether the director
     // accepted the resubmission -- _register_shared_renderer() can still lose
