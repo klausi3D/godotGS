@@ -1777,6 +1777,41 @@ TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][Requires
 	}
 }
 
+// The same, and the view changes with it: to another place, or closer by its angle alone. It then needs fewer pages of the edited world than
+// the view the need was remembered for, and must not wait for those.
+TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: an edited world under a lower budget draws again when its view changes with the next change") {
+	for (const bool zoom : { false, true }) {
+		const String what = zoom ? "a smaller angle" : "another place";
+		ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 0);
+		Stage stage;
+		if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
+		stage.renderer->set_max_splats(SMALL_SORTER);
+		auto &state = stage.state();
+		String failure;
+		Watch start, edited, lowered, changed_view;
+		if (!watch_until_detailed(stage, start, failure)) { FAIL("the view never reached its leaves: ", failure); return; }
+		const String refused = stage.paint_leaf(12);
+		if (!refused.is_empty()) { FAIL("the edits were not staged: ", refused); return; }
+		if (!watch_until_steady(stage, edited, failure, [&]() { return stage.renderer->hlod_edit_served() && state.hlod_selected_parents == 0; })) { FAIL("the edits never came: ", failure); return; }
+		uint64_t before = 0, after = 0, world = 0;
+		state.hlod_streamer->get_base_pages(before, world);
+		budget.ps->set_setting(budget.key, 28);
+		if (!watch_until_steady(stage, lowered, failure, [&]() { return state.hlod_budget_g_bytes == uint64_t(28) << 20 || state.hlod_budget_g_refused_setting_mb == 28; })) { FAIL("the lower budget: ", failure); return; }
+		g_quantization_config.per_chunk_quantization = true;
+		if (zoom) {
+			stage.scene_data.cam_projection.set_perspective(10.0f, float(REFERENCE_SIZE.x) / float(REFERENCE_SIZE.y), 0.1f, 200.0f);
+		} else {
+			stage.scene_data.cam_transform.origin = Vector3(55.0f, 10.0f, -1.0f);
+		}
+		const bool drawn = watch_until_steady(stage, changed_view, failure, [&]() { return state.hlod_relative.quantized; });
+		g_quantization_config.per_chunk_quantization = false;
+		if (state.hlod_streamer.is_valid()) { state.hlod_streamer->get_base_pages(after, world); }
+		MESSAGE(what, ": ", before, " pages needed before, ", after, " after, ", changed_view.dark, " of ", changed_view.frames, " frames dark");
+		CHECK_MESSAGE(drawn, what, ": the world stays dark: ", failure);
+		CHECK_MESSAGE((!drawn || after < before), what, ": forcing premise: the new view needs ", after, " pages, the old one ", before);
+	}
+}
+
 // Room that comes free later: a larger budget, or an object that goes. The world ends in the detail of a fresh start, and nothing is
 // built while the scene stands still.
 TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: a pool without room grows once room comes free, and is not built again and again") {
