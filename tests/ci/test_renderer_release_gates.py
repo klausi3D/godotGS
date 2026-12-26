@@ -4795,6 +4795,15 @@ class CandidateReportContentTests(unittest.TestCase):
             return json.loads(next(out.glob("*/summary.json")).read_text(encoding="utf-8"))
 
         summary = collect("PASS")
+        # The repository root is no project: there the project manager covers the picture and slows the frames.
+        project = ROOT / "tests/runtime/hlod_main_view_project"
+        self.assertTrue((project / "project.godot").is_file())
+        for name in ("hlod_streaming_stress", "world_streaming_gate"):
+            for record in (f"runtime_{name}", f"loop01_runtime_{name}"):
+                with self.subTest(command=record):
+                    arguments = next(item for item in summary["results"] if item["name"] == record)["arguments"].replace("\\", "/")
+                    self.assertTrue(arguments.startswith(f"--path {project.as_posix()} "), arguments)
+                    self.assertTrue(arguments.endswith(f" --script {ROOT.as_posix()}/tests/runtime/test_{name}.gd"), arguments)
         self.commit = self.head
         found = self.failures("production_evidence_summary", summary)
         not_ready = ["943_ready", "871_ready", "815_ready", "902_ready"]
