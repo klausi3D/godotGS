@@ -5515,9 +5515,9 @@ which mutexes or threading rules guard the owner. It exists because leaks such a
 leak and failed-init cascades can only be reasoned about against one ownership map.</p>
 <p>The doc complements:</p>
 <ul>
-<li><a href="https://github.com/klausi3D/godotGS/blob/fafdb272c4aeaffd39f38ebc24839585fd0f8b11/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/e904cfbe9e28f3dc4a9642e8a51a13f0a615a3d5/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
   — subsystem composition and data flow.</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/fafdb272c4aeaffd39f38ebc24839585fd0f8b11/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/e904cfbe9e28f3dc4a9642e8a51a13f0a615a3d5/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
   — VRAM-budget policy and persistent-buffer sizing.</li>
 <li><a href="../stage-first-ownership-inventory/"><code>docs/architecture/stage-first-ownership-inventory.md</code></a>
   — stage-level write ownership for the decomposition work package (#356). That page is a
@@ -5538,7 +5538,6 @@ leak and failed-init cascades can only be reasoned about against one ownership m
 <h2 id="top-level-ownership-graph">Top-level ownership graph<a class="headerlink" href="#top-level-ownership-graph" title="Permanent link">¶</a></h2>
 <div class="highlight"><pre><span></span><code>GaussianSplatManager (singleton)                    core/gaussian_splat_manager.h
 ├── primary_local_device / shared_submission_device (std::atomic&lt;RenderingDevice *&gt;)
-├── gaussian_buffers (HashMap&lt;ObjectID, BufferEntry&gt;), buffer_lookup, gaussian_buffer_owner_devices
 ├── dynamic_asset_cache, dynamic_asset_owner_devices
 ├── active_nodes (HashSet&lt;ObjectID&gt;)
 └── submission_mutex (static SafeBinaryMutex)
@@ -5569,7 +5568,7 @@ GaussianSplatRenderer                               renderer/gaussian_splat_rend
 ├── data orchestrator (RenderDataOrchestrator)
 │   └── streaming_state (StreamingState)            renderer/render_types/render_state_types.h
 │       ├── Ref&lt;GaussianStreamingSystem&gt; current_streaming_system
-│       └── registered_gaussian_buffer (handed back to the manager on teardown)
+│       └── shared_dynamic_asset_handle (handed back to the manager on teardown)
 └── sorting orchestrator (RenderSortingOrchestrator)
     └── sorting_state (SortingState)                ── Ref&lt;IGPUSorter&gt; gpu_sorter
 
@@ -5598,8 +5597,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
    singleton (<code>GaussianSplatManager::singleton</code>). The constructor fails if a singleton already
    exists.</li>
 <li><strong>What it owns:</strong> <code>primary_local_device</code> and <code>shared_submission_device</code>
-   (<code>std::atomic&lt;RenderingDevice *&gt;</code>). The buffer registry <code>gaussian_buffers</code>, with
-   <code>buffer_lookup</code> and <code>gaussian_buffer_owner_devices</code>. <code>dynamic_asset_cache</code> and
+   (<code>std::atomic&lt;RenderingDevice *&gt;</code>). <code>dynamic_asset_cache</code> and
    <code>dynamic_asset_owner_devices</code>. <code>active_nodes</code>. The static <code>submission_mutex</code>. The deferred
    device-destroy dispatcher <code>local_device_destroy_dispatcher</code> and its pending device pointers.</li>
 <li><strong>Created where:</strong></li>
@@ -5741,7 +5739,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      <code>resident_asset_meta_buffer</code>, <code>resident_asset_chunk_index_buffer</code>,
      <code>resident_chunk_meta_buffer</code>, <code>resident_quantization_buffer</code>).</li>
 <li>In <code>RenderDataOrchestrator</code>: <code>StreamingState</code> (<code>memory_stream</code>, <code>current_streaming_system</code>,
-     <code>registered_gaussian_buffer</code>).</li>
+     <code>shared_dynamic_asset_handle</code>).</li>
 <li>In <code>RenderSortingOrchestrator</code>: <code>SortingState</code> (<code>gpu_sorter</code>).</li>
 <li><strong>Created where:</strong></li>
 <li>The constructor <code>GaussianSplatRenderer(RenderingDevice *)</code>, under
@@ -5772,8 +5770,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 <li>Primary <code>output_compositor</code>: <code>clear_cached_framebuffers()</code>,
     <code>clear_viewport_blit_resources()</code>, <code>shutdown()</code>, <code>unref()</code>.</li>
 <li><code>shadow_blit_state.clear(rd)</code>.</li>
-<li><code>registered_gaussian_buffer</code>: forget its owner, then
-    <code>GaussianSplatManager::unregister_gaussian_buffer()</code>, then reset it.</li>
 <li>TileRenderer: <code>_forget_tile_renderer_outputs()</code>, <code>cleanup()</code>, <code>unref()</code>.</li>
 <li><code>test_data_state.mesh_instances.clear()</code>.</li>
 <li><code>current_streaming_system.unref()</code>.</li>
@@ -6309,11 +6305,11 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 <ul>
 <li><a href="../stage-first-ownership-inventory/"><code>docs/architecture/stage-first-ownership-inventory.md</code></a>
   — stage-level write ownership for #356 (a 2026-05-20 snapshot).</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/fafdb272c4aeaffd39f38ebc24839585fd0f8b11/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/e904cfbe9e28f3dc4a9642e8a51a13f0a615a3d5/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
   — subsystem map and data flow.</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/fafdb272c4aeaffd39f38ebc24839585fd0f8b11/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/e904cfbe9e28f3dc4a9642e8a51a13f0a615a3d5/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
   — VRAM budget policy and persistent-buffer right-sizing (PR #344).</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/fafdb272c4aeaffd39f38ebc24839585fd0f8b11/modules/gaussian_splatting/READING_ORDER.md"><code>modules/gaussian_splatting/READING_ORDER.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/e904cfbe9e28f3dc4a9642e8a51a13f0a615a3d5/modules/gaussian_splatting/READING_ORDER.md"><code>modules/gaussian_splatting/READING_ORDER.md</code></a>
   — recommended reading sequence for new contributors.</li>
 <li>Related work-package issues and PRs:</li>
 <li><strong>#352</strong>: Renderer Lifetime Proof (this work package). Follow-ups #383, #386, #387, #388
@@ -6343,7 +6339,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-24
+    Source updated: 2026-12-26
   </span>
 
     

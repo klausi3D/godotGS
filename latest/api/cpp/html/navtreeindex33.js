@@ -1,8 +1,5 @@
 var NAVTREEINDEX33 =
 {
-"structDebugCounterSnapshot.html#a4b1e13605c5ec74fac227ed3dcae3bc8":[1,0,75,19],
-"structDebugCounterSnapshot.html#a576b193d36c903b85f35ace86668b4f7":[1,0,75,6],
-"structDebugCounterSnapshot.html#a628253aea4287eebe5daab6904559052":[1,0,75,14],
 "structDebugCounterSnapshot.html#a6da56aeea4e32d3bc131203fe9f2597d":[1,0,75,9],
 "structDebugCounterSnapshot.html#a84bddef08a245546dc1b7ba4de1a0522":[1,0,75,15],
 "structDebugCounterSnapshot.html#a8a085152735e6943b59aac4ec7a92785":[1,0,75,3],
@@ -249,5 +246,8 @@ var NAVTREEINDEX33 =
 "structGPUSorterFactory_1_1AutoThresholds.html#a8ee1a285028961e0a000192a4ca07910":[1,0,155,2,1],
 "structGPUSorterFactory_1_1PolicyDecision.html":[1,0,155,1],
 "structGPUSorterFactory_1_1PolicyDecision.html#a2c6e8218403d99a9993c53fb7f0d9f56":[1,0,155,1,2],
-"structGPUSorterFactory_1_1PolicyDecision.html#a73d3bc4c83ad7ade4e79ab5af70423dc":[1,0,155,1,1]
+"structGPUSorterFactory_1_1PolicyDecision.html#a73d3bc4c83ad7ade4e79ab5af70423dc":[1,0,155,1,1],
+"structGPUSorterFactory_1_1PolicyDecision.html#a9565c54c5012297de4b8060669c0c819":[1,0,155,1,0],
+"structGPUSorterFactory_1_1PolicyProbe.html":[1,0,155,0],
+"structGPUSorterFactory_1_1PolicyProbe.html#a5fa5f84aeea1d67883819b3c607f1cdc":[1,0,155,0,1]
 };

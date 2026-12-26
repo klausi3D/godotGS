@@ -1,10 +1,5 @@
 var NAVTREEINDEX61 =
 {
-"structRenderDeviceManager_1_1TextureTraceEntry.html":[1,0,245,0],
-"structRenderDeviceManager_1_1TextureTraceEntry.html#a245309b025316bbf7e0556d62ccbe423":[1,0,245,0,1],
-"structRenderDeviceManager_1_1TextureTraceEntry.html#a412146e361dc3b9b22e9c9619dc4089d":[1,0,245,0,0],
-"structRenderDeviceManager_1_1TextureTraceEntry.html#ad84b5d6d907a374842c31f3dcda7c977":[1,0,245,0,2],
-"structRenderDeviceManager_1_1TextureTraceEntry.html#af971d43449f8baee85db325c67f8758b":[1,0,245,0,3],
 "structRenderDiagnosticsOrchestrator_1_1Dependencies.html":[1,0,247,1],
 "structRenderDiagnosticsOrchestrator_1_1Dependencies.html#a40d598dbbe18bef58cc5aaee4148fe83":[1,0,247,1,2],
 "structRenderDiagnosticsOrchestrator_1_1Dependencies.html#a5ffc2508881779e0f4198f2fa0290a83":[1,0,247,1,0],
@@ -249,5 +244,10 @@ var NAVTREEINDEX61 =
 "structSortKeyConfig.html#a8b7281ee84d46392831aff4c74f4df21":[1,0,281,2],
 "structSortKeyConfig.html#aa8cfece2641ea7001d399303570568f7":[1,0,281,3],
 "structSortKeyConfig.html#ab40a57816076eb1a621efe37f6a22d9f":[1,0,281,0],
-"structSortOperationParams.html":[1,0,282]
+"structSortOperationParams.html":[1,0,282],
+"structSortOperationParams.html#a2fda27697c758c335267193491f4466c":[1,0,282,3],
+"structSortOperationParams.html#a45e262046164176645427a7538eeca01":[1,0,282,1],
+"structSortOperationParams.html#a5b3ac9e80695ba98bd3dd68fd394e51d":[1,0,282,4],
+"structSortOperationParams.html#a7fdb9c4ba2252629ebee23ef6a2a0442":[1,0,282,2],
+"structSortOperationParams.html#aa2e3aa0edda298af32121a587207844b":[1,0,282,0]
 };

@@ -1,8 +1,5 @@
 var NAVTREEINDEX23 =
 {
-"gaussian__splat__hlod__tiled__internal_8h_source.html":[2,0,0,0,2,44],
-"gaussian__splat__hlod__tiled__workers_8cpp.html":[2,0,0,0,2,45],
-"gaussian__splat__hlod__tree_8cpp.html":[2,0,0,0,2,46],
 "gaussian__splat__hlod__tree_8cpp.html#a960e442f7594e6f4c734c7063529cfc5":[2,0,0,0,2,46,0],
 "gaussian__splat__hlod__tree_8h.html":[2,0,0,0,2,47],
 "gaussian__splat__hlod__tree_8h.html#a92001bc4450b6fc33d9b79a741b9adc4":[2,0,0,0,2,47,6],
@@ -249,5 +246,8 @@ var NAVTREEINDEX23 =
 "gs__deformation__frame_8h.html":[2,0,0,0,11,25],
 "gs__deformation__frame_8h_source.html":[2,0,0,0,11,25],
 "gs__embedded__splats_8cpp.html":[2,0,0,0,5,20],
-"gs__embedded__splats_8h.html":[2,0,0,0,5,21]
+"gs__embedded__splats_8h.html":[2,0,0,0,5,21],
+"gs__embedded__splats_8h_source.html":[2,0,0,0,5,21],
+"gs__logger_8cpp.html":[2,0,0,0,7,2],
+"gs__logger_8h.html":[2,0,0,0,7,3]
 };

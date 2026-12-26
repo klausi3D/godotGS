@@ -132,12 +132,6 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a365b9afcf7e4e455bf032b8063f69242" id="r_a365b9afcf7e4e455bf032b8063f69242"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a365b9afcf7e4e455bf032b8063f69242">ensure_render_thread_local_devices_current</a> ()</td></tr>
 <tr class="memdesc:a365b9afcf7e4e455bf032b8063f69242"><td class="mdescLeft">&#160;</td><td class="mdescRight">Ensures thread-local RenderingDevice instances are bound on the render thread.  <br /></td></tr>
 <tr id="pub-methods-1" class="groupHeader"><td colspan="2"><div class="groupHeader">Resource Management</div></td></tr>
-<tr class="memitem:aeb5afdbcfb5568a34b60a25497682718" id="r_aeb5afdbcfb5568a34b60a25497682718"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aeb5afdbcfb5568a34b60a25497682718">register_gaussian_buffer</a> (const Ref&lt;<a class="el" href="classGaussianData.html">::GaussianData</a> &gt; &amp;p_gaussian_data, RenderingDevice *p_rd=nullptr)</td></tr>
-<tr class="memdesc:aeb5afdbcfb5568a34b60a25497682718"><td class="mdescLeft">&#160;</td><td class="mdescRight">Registers a <a class="el" href="classGaussianData.html" title="Resource class for storing and managing Gaussian splat data.">GaussianData</a> resource and creates its GPU buffer.  <br /></td></tr>
-<tr class="memitem:a07ef4299eaac562943c7b09052d91802" id="r_a07ef4299eaac562943c7b09052d91802"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a07ef4299eaac562943c7b09052d91802">unregister_gaussian_buffer</a> (RID p_buffer)</td></tr>
-<tr class="memdesc:a07ef4299eaac562943c7b09052d91802"><td class="mdescLeft">&#160;</td><td class="mdescRight">Unregisters a GPU buffer and decrements its reference count.  <br /></td></tr>
-<tr class="memitem:a95b8796f803ced6dee73b48dd36901e0" id="r_a95b8796f803ced6dee73b48dd36901e0"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a95b8796f803ced6dee73b48dd36901e0">get_gpu_buffer</a> (RID p_gaussian_data) const</td></tr>
-<tr class="memdesc:a95b8796f803ced6dee73b48dd36901e0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Retrieves the GPU buffer RID for a registered <a class="el" href="classGaussianData.html" title="Resource class for storing and managing Gaussian splat data.">GaussianData</a> resource.  <br /></td></tr>
 <tr class="memitem:a8173b6e8b07c7f8cfcbe50d78ec73d37" id="r_a8173b6e8b07c7f8cfcbe50d78ec73d37"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatManager_1_1SharedDynamicAssetHandle.html">SharedDynamicAssetHandle</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8173b6e8b07c7f8cfcbe50d78ec73d37">acquire_dynamic_asset</a> (const Ref&lt; <a class="el" href="classGaussianSplatAsset.html">GaussianSplatAsset</a> &gt; &amp;p_asset, const Ref&lt;<a class="el" href="classGaussianData.html">::GaussianData</a> &gt; &amp;p_gaussian_data, RenderingDevice *p_rd=nullptr)</td></tr>
 <tr class="memdesc:a8173b6e8b07c7f8cfcbe50d78ec73d37"><td class="mdescLeft">&#160;</td><td class="mdescRight">Acquires a shared dynamic asset handle with GPU buffers.  <br /></td></tr>
 <tr class="memitem:a73cbf40e1d87f21cd76369a7da741b33" id="r_a73cbf40e1d87f21cd76369a7da741b33"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a73cbf40e1d87f21cd76369a7da741b33">release_dynamic_asset</a> (const <a class="el" href="structGaussianSplatManager_1_1SharedDynamicAssetHandle.html">SharedDynamicAssetHandle</a> &amp;p_handle)</td></tr>
@@ -445,33 +439,7 @@ Friends</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Returns global statistics as a Dictionary. </p>
-<dl class="section return"><dt>Returns</dt><dd>Dictionary with keys: "total_gaussians", "total_memory_usage", etc. </dd></dl>
-
-</div>
-</div>
-<a id="a95b8796f803ced6dee73b48dd36901e0" name="a95b8796f803ced6dee73b48dd36901e0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a95b8796f803ced6dee73b48dd36901e0">&#9670;&#160;</a></span>get_gpu_buffer()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">RID GaussianSplatManager::get_gpu_buffer </td>
-          <td>(</td>
-          <td class="paramtype">RID</td>          <td class="paramname"><span class="paramname"><em>p_gaussian_data</em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p>Retrieves the GPU buffer RID for a registered <a class="el" href="classGaussianData.html" title="Resource class for storing and managing Gaussian splat data.">GaussianData</a> resource. </p>
-<dl class="params"><dt>Parameters</dt><dd>
-  <table class="params">
-    <tr><td class="paramname">p_gaussian_data</td><td>Object ID of the <a class="el" href="classGaussianData.html" title="Resource class for storing and managing Gaussian splat data.">GaussianData</a> resource. </td></tr>
-  </table>
-  </dd>
-</dl>
-<dl class="section return"><dt>Returns</dt><dd>GPU buffer RID, or an invalid RID if not registered. </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>Dictionary with keys: "total_gaussians", "total_memory_mb" and "buffer_count" (the shared buffers of dynamic assets only), etc. </dd></dl>
 
 </div>
 </div>
@@ -839,37 +807,6 @@ Friends</h2></td></tr>
 
 </div>
 </div>
-<a id="aeb5afdbcfb5568a34b60a25497682718" name="aeb5afdbcfb5568a34b60a25497682718"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aeb5afdbcfb5568a34b60a25497682718">&#9670;&#160;</a></span>register_gaussian_buffer()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">RID GaussianSplatManager::register_gaussian_buffer </td>
-          <td>(</td>
-          <td class="paramtype">const Ref&lt;<a class="el" href="classGaussianData.html">::GaussianData</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_gaussian_data</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">RenderingDevice *</td>          <td class="paramname"><span class="paramname"><em>p_rd</em></span><span class="paramdefsep"> = </span><span class="paramdefval">nullptr</span>&#160;)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p>Registers a <a class="el" href="classGaussianData.html" title="Resource class for storing and managing Gaussian splat data.">GaussianData</a> resource and creates its GPU buffer. </p>
-<dl class="params"><dt>Parameters</dt><dd>
-  <table class="params">
-    <tr><td class="paramname">p_gaussian_data</td><td>Source data to upload. </td></tr>
-    <tr><td class="paramname">p_rd</td><td>RenderingDevice to use, or nullptr for default. </td></tr>
-  </table>
-  </dd>
-</dl>
-<dl class="section return"><dt>Returns</dt><dd>RID of the registered GPU buffer. </dd></dl>
-
-</div>
-</div>
 <a id="a38c09345ccf14d3819f8a29a16c2c281" name="a38c09345ccf14d3819f8a29a16c2c281"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a38c09345ccf14d3819f8a29a16c2c281">&#9670;&#160;</a></span>register_node()</h2>
 
@@ -965,31 +902,6 @@ Friends</h2></td></tr>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">p_enabled</td><td>When true, uses a shared device for multi-threaded submission. </td></tr>
-  </table>
-  </dd>
-</dl>
-
-</div>
-</div>
-<a id="a07ef4299eaac562943c7b09052d91802" name="a07ef4299eaac562943c7b09052d91802"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a07ef4299eaac562943c7b09052d91802">&#9670;&#160;</a></span>unregister_gaussian_buffer()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">void GaussianSplatManager::unregister_gaussian_buffer </td>
-          <td>(</td>
-          <td class="paramtype">RID</td>          <td class="paramname"><span class="paramname"><em>p_buffer</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p>Unregisters a GPU buffer and decrements its reference count. </p>
-<dl class="params"><dt>Parameters</dt><dd>
-  <table class="params">
-    <tr><td class="paramname">p_buffer</td><td>Buffer RID to unregister. </td></tr>
   </table>
   </dd>
 </dl>

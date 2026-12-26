@@ -1,8 +1,5 @@
 var NAVTREEINDEX24 =
 {
-"gs__embedded__splats_8h_source.html":[2,0,0,0,5,21],
-"gs__logger_8cpp.html":[2,0,0,0,7,2],
-"gs__logger_8h.html":[2,0,0,0,7,3],
 "gs__logger_8h.html#a02be93de014dfcbec62e9e24d5cf2b33":[2,0,0,0,7,3,33],
 "gs__logger_8h.html#a0b62960701f59f983a7528a794423ced":[2,0,0,0,7,3,17],
 "gs__logger_8h.html#a0e2ad30ebdfdb080bd009d92fd1ce668":[2,0,0,0,7,3,11],
@@ -249,5 +246,8 @@ var NAVTREEINDEX24 =
 "module__string__names_8cpp.html":[2,0,0,0,2,79],
 "module__string__names_8h.html":[2,0,0,0,2,80],
 "module__string__names_8h_source.html":[2,0,0,0,2,80],
-"namespaceFloat16Utils.html":[0,0,0]
+"namespaceFloat16Utils.html":[0,0,0],
+"namespaceFloat16Utils.html#a2662edde3993fe67adeb26a85e486197":[0,0,0,10],
+"namespaceFloat16Utils.html#a3054e8ab5d6aa0f4347164cf1ebc9f78":[0,0,0,15],
+"namespaceFloat16Utils.html#a57d01e5641a06ca2bd680141fc62825c":[0,0,0,9]
 };

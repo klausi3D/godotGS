@@ -1,10 +1,5 @@
 var NAVTREEINDEX80 =
 {
-"structspz_1_1PlyExtraElement.html":[0,0,72,6],
-"structspz_1_1PlyExtraElement.html":[1,0,52,6],
-"structspz_1_1PlyExtraElement.html#a2c38d90dc535979976518ec8d8744ec0":[0,0,72,6,2],
-"structspz_1_1PlyExtraElement.html#a2c38d90dc535979976518ec8d8744ec0":[1,0,52,6,2],
-"structspz_1_1PlyExtraElement.html#a8234dc77afef41a7ec514b492f5d5256":[0,0,72,6,3],
 "structspz_1_1PlyExtraElement.html#a8234dc77afef41a7ec514b492f5d5256":[1,0,52,6,3],
 "structspz_1_1PlyExtraElement.html#a96b0da2be6fa86f264316c0df6f5647d":[0,0,72,6,0],
 "structspz_1_1PlyExtraElement.html#a96b0da2be6fa86f264316c0df6f5647d":[1,0,52,6,0],

@@ -1,8 +1,5 @@
 var NAVTREEINDEX30 =
 {
-"namespacegs__world__generator.html#a2f6de8ed4f1ed7e2cf55d42dca93c182a108e6701ffd2174d0fed2d926de8ebca":[0,0,62,10,5],
-"namespacegs__world__generator.html#a2f6de8ed4f1ed7e2cf55d42dca93c182a739a2972c28b8c25ce2f739548d78c8d":[0,0,62,10,0],
-"namespacegs__world__generator.html#a2f6de8ed4f1ed7e2cf55d42dca93c182a77a90109b9be21747fcf0d6d67a12c5e":[0,0,62,10,4],
 "namespacegs__world__generator.html#a2f6de8ed4f1ed7e2cf55d42dca93c182a7e69009258ec0d2506cec33638fadfcc":[0,0,62,10,3],
 "namespacegs__world__generator.html#a2f6de8ed4f1ed7e2cf55d42dca93c182ac664d5f6f5d28972dcd5789202f54df9":[0,0,62,10,2],
 "namespacegs__world__generator.html#a408ec6767d49ad9d6efb5abb433daf34":[0,0,62,11],
@@ -249,5 +246,8 @@ var NAVTREEINDEX30 =
 "painterly__manager_8h.html":[2,0,0,0,2,82],
 "painterly__manager_8h_source.html":[2,0,0,0,2,82],
 "painterly__material_8cpp.html":[2,0,0,0,9,0],
-"painterly__material_8h.html":[2,0,0,0,9,1]
+"painterly__material_8h.html":[2,0,0,0,9,1],
+"painterly__material_8h.html#a303e0326c67317c1017c65e258aa2d00":[2,0,0,0,9,1,2],
+"painterly__material_8h.html#a471f7d9ee7dc5d039ee156adf2ef6e3f":[2,0,0,0,9,1,1],
+"painterly__material_8h_source.html":[2,0,0,0,9,1]
 };
