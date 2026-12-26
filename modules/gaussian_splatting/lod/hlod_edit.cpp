@@ -138,7 +138,6 @@ EditStatus make_edited_snapshot(const Ref<GaussianSplatHlodRuntimeData> &p_base,
 	next->sh_degree = base.sh_degree;
 	next->mode_2d = base.mode_2d;
 	next->antialiased = base.antialiased;
-	next->quantized_eligible = base.quantized_eligible;
 	next->leaves = base.leaves;
 	next->parents = base.parents;
 	next->parent_sh = base.parent_sh;
@@ -182,7 +181,7 @@ EditStatus make_edited_snapshot(const Ref<GaussianSplatHlodRuntimeData> &p_base,
 		node.topology.payload_count = uint32_t(edit.gaussians.size());
 		node.footprint = metrics.footprint;
 		node.dc_encoding = metrics.dc_encoding;
-		node.homogeneous_dc = metrics.homogeneous_dc; // A mixed leaf packs quantized too (gs_hlod_pack::admit_mixed_dc()).
+		node.homogeneous_dc = metrics.homogeneous_dc; // A mixed leaf packs quantized too (gs_hlod_pack::pack_node()).
 		next->edit_state.write[edit.node] = GaussianSplatHlodRuntimeData::EDIT_LEAF;
 		// Every ancestor now represents children it no longer matches.
 		for (uint32_t up = node.topology.parent; up != gs_hlod::kNoParent && up < node_total; up = next->nodes[up].topology.parent) {
@@ -268,7 +267,6 @@ bool rebase_edited_snapshot(const Ref<GaussianSplatHlodRuntimeData> &p_edited, c
 	next->sh_degree = p_target->sh_degree;
 	next->mode_2d = p_target->mode_2d;
 	next->antialiased = p_target->antialiased;
-	next->quantized_eligible = p_target->quantized_eligible && p_edited->quantized_eligible;
 	next->leaves = p_target->leaves;
 	next->parents = p_target->parents;
 	next->parent_sh = p_target->parent_sh;

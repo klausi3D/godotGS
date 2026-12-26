@@ -3,6 +3,7 @@
 #include "core/config/engine.h"
 #include "gaussian_splat_node_3d.h"
 
+#include "../core/gaussian_splat_hlod_runtime_data.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gs_project_settings.h"
 #include "../core/gs_world_transform_bake.h"
@@ -11,7 +12,6 @@
 #include "../lod/hlod_runtime_edit_state.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/gs_wind_bounds.h"
-#include "../renderer/hlod_node_pack.h"
 #include "../renderer/hlod_world_placement.h"
 #include "../renderer/quantization_config.h"
 #include "../logger/gs_logger.h"
@@ -1518,10 +1518,6 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             }
         } else {
             snapshot_error = route_world->capture_hlod_runtime_snapshot(submission.hlod_snapshot, submission.hlod_reason);
-        }
-        // N5: nodes that mix DC encodings pack quantized too. A snapshot that was submitted before has this, and is shared.
-        if (submission.hlod_snapshot.is_valid() && submission.hlod_snapshot != drawn) {
-            gs_hlod_pack::admit_mixed_dc(**submission.hlod_snapshot);
         }
         if (snapshot_error == OK && !submission.hlod_snapshot->keep_until_replaced.load() && (submission.hlod_snapshot->source_epoch != source_epoch ||
                 submission.hlod_snapshot->source_data != submission.gaussian_data)) {

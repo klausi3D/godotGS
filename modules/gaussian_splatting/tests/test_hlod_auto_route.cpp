@@ -1,6 +1,7 @@
 extern "C" int test_hlod_auto_route_cpp_force_link() { return 0; }
 #include "test_macros.h"
 #include "../core/gaussian_data.h"
+#include "../core/gaussian_dc_display.h"
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_ray_query.h"
 #include "../core/gaussian_splat_scene_director.h"
@@ -18,6 +19,7 @@ extern "C" int test_hlod_auto_route_cpp_force_link() { return 0; }
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "../renderer/quantization_config.h"
 #include "../renderer/gaussian_splat_renderer.h"
+#include "../renderer/hlod_node_pack.h"
 #include "../renderer/hlod_world_placement.h"
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
@@ -120,6 +122,12 @@ static Ref<GaussianSplatAsset> node_asset() {
 	return asset;
 }
 
+// The visible colour of splat i of a wall with mixed encodings. Red rises with i.
+static Color mixed_colour(uint32_t p_i, uint32_t p_count) {
+	const float t = float(p_i) / float(p_count);
+	return Color(0.1f + 0.8f * t, 0.9f - 0.7f * t, 0.3f, 1.0f);
+}
+
 static Ref<GaussianData> wall_data(uint32_t p_count, bool p_mixed_dc = false) {
 	Ref<GaussianData> data;
 	data.instantiate();
@@ -132,8 +140,9 @@ static Ref<GaussianData> wall_data(uint32_t p_count, bool p_mixed_dc = false) {
 		splats[i].opacity = 0.75f;
 		if (p_mixed_dc) {
 			// Alternating DC encodings in one node (N5: packed quantized all the same, renderer/hlod_node_pack.h).
-			splats[i].render_meta = gaussian_set_dc_encoding(splats[i].render_meta,
-					(i % 2u) == 0u ? GAUSSIAN_DC_ENCODING_LEGACY_BIAS : GAUSSIAN_DC_ENCODING_LINEAR_RGB);
+			const GaussianDCEncoding encoding = (i % 2u) == 0u ? GAUSSIAN_DC_ENCODING_LEGACY_BIAS : GAUSSIAN_DC_ENCODING_LINEAR_RGB;
+			splats[i].render_meta = gaussian_set_dc_encoding(splats[i].render_meta, encoding);
+			splats[i].sh_dc = gaussian_display_to_dc(mixed_colour(i, p_count), encoding);
 		}
 	}
 	LocalVector<Vector3> sh;
@@ -189,14 +198,59 @@ struct RouteCase {
 	int64_t materialize_budget_mb = -1; // >= 0: lod/hlod_paged_materialize_ram_budget_mb for the case; -1: left as it is
 };
 
+// The largest difference between the colours that the leaves of p_snapshot show on the GPU when they are packed quantized, and
+// those of the wall with mixed encodings. 1000: they could not be read, or their number is wrong.
+static double mixed_colour_error(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, uint32_t p_count) {
+	LocalVector<Color> shown;
+	for (int n = 0; p_snapshot.is_valid() && n < p_snapshot->nodes.size(); ++n) {
+		if (p_snapshot->nodes[n].topology.child_count != 0u) { continue; }
+		const uint32_t count = p_snapshot->nodes[n].topology.payload_count;
+		Vector<Gaussian> gaussians;
+		Vector<Vector3> sh;
+		String reason;
+		if (p_snapshot->is_paged() && p_snapshot->paged_source->read_node_payload(uint32_t(n), gaussians, sh, reason) != OK) { return 1000.0; }
+		gs_hlod_pack::PayloadView view;
+		view.gaussians = gaussians.ptr();
+		view.sh = sh.ptr();
+		LocalVector<PackedGaussianQuantized> records;
+		records.resize(count);
+		ChunkMetaGPU meta;
+		ChunkQuantizationGPU quant;
+		SHCompressionMetrics metrics;
+		gs_hlod_pack::Params params;
+		params.relative = params.quantized = true;
+		params.position_bits = 16;
+		params.scale_bits = 12;
+		gs_hlod_pack::Output out;
+		out.quantized = records.ptr();
+		out.meta = &meta;
+		out.quant = &quant;
+		out.metrics = &metrics;
+		if (!gs_hlod_pack::pack_node(*p_snapshot.ptr(), uint32_t(n), params, 0, out, p_snapshot->is_paged() ? &view : nullptr)) { return 1000.0; }
+		const bool linear = (meta.flags & gs_pack_asset_gpu_flags(false, GAUSSIAN_DC_ENCODING_LINEAR_RGB)) != 0u;
+		for (const PackedGaussianQuantized &record : records) {
+			shown.push_back(gaussian_dc_to_display(Color(record.sh_dc[0], record.sh_dc[1], record.sh_dc[2]),
+					linear ? GAUSSIAN_DC_ENCODING_LINEAR_RGB : GAUSSIAN_DC_ENCODING_LEGACY_BIAS));
+		}
+	}
+	if (shown.size() != p_count) { return 1000.0; }
+	shown.sort(); // By red first.
+	double worst = 0.0;
+	for (uint32_t i = 0; i < p_count; ++i) {
+		const Color expected = mixed_colour(i, p_count);
+		for (int c = 0; c < 3; ++c) { worst = MAX(worst, std::abs(double(shown[i][c]) - double(expected[c]))); }
+	}
+	return worst;
+}
+
 struct RouteResult {
+	double mixed_colour_error = 1000.0; // of the snapshot of a world with mixed encodings, see the function
 	bool ok = false;
 	String failure;
 	GaussianSplatSceneDirector::WorldSubmission submission;
 	// The director's HLOD ownership predicate (an active submission by this owner, PR1b: whatever the nodes). The route
 	// needs it and the snapshot; without a snapshot the publisher never runs, so it is only asserted where one exists.
 	bool hlod_world_submission = false;
-	bool quantized_eligible = false; // of the submitted snapshot: what the publisher asks before it packs quantized
 	bool has_snapshot = false; // read before the snapshot (and the paged file it reads) is released
 	bool snapshot_paged = false;
 	bool still_paged = false;
@@ -368,7 +422,7 @@ static RouteResult run_case(const RouteCase &p_case) {
 	result.fallback_errors = file_backed_warnings.fallback_errors;
 	result.has_snapshot = result.submission.hlod_snapshot.is_valid();
 	result.snapshot_paged = result.has_snapshot && result.submission.hlod_snapshot->is_paged();
-	result.quantized_eligible = result.has_snapshot && result.submission.hlod_snapshot->quantized_eligible;
+	if (p_case.mixed_dc) { result.mixed_colour_error = mixed_colour_error(result.submission.hlod_snapshot, 4); }
 	result.submission.hlod_snapshot.unref();
 	result.submission.payload_source.unref();
 	result.submission.hlod_demotion_callback = Callable();
@@ -669,11 +723,9 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic route: the demotion state machine
 	CHECK(cause(P, "unsupported_instance_transform_domain", true, true, false) == "unsupported_instance_transform_domain");
 	CHECK(cause(P, "unsupported_view_or_material", true, false, false).is_empty()); // a whole tree that fits builds and draws
 	CHECK(cause(P, "unsupported_view_or_material", true, true, true).is_empty());
-	// Quantization over a mixed-DC tree demotes at publish whatever the copy (the copy is the resident one); never per frame.
-	CHECK(cause(P, "hlod_quantized_mixed_dc_node", true, false, false) == "quantized_mixed_dc_node");
-	CHECK(cause(P, "hlod_quantized_mixed_dc_node", true, true, false) == "quantized_mixed_dc_node");
-	CHECK(cause(P, "hlod_quantized_mixed_dc_node", true, true, true).is_empty());
-	CHECK(cause(F, "hlod_quantized_mixed_dc_node", true, true, false).is_empty());
+	CHECK(cause(P, "unsupported_instance_transform_domain", true, false, false).is_empty());
+	CHECK(cause(P, "unsupported_instance_transform_domain", true, true, true).is_empty());
+	CHECK(cause(F, "unsupported_instance_transform_domain", true, true, false).is_empty());
 	// The latch: the first demoting refusal asks, later frames do not; a new snapshot re-arms it.
 	DemotionLatch latch;
 	CHECK_FALSE(latch.request(nullptr));
@@ -681,12 +733,12 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic route: the demotion state machine
 	CHECK(latch.request("unsupported_view_or_material"));
 	CHECK(latch.requested);
 	CHECK(latch.cause == String("unsupported_view_or_material"));
-	CHECK_FALSE(latch.request("quantized_mixed_dc_node"));
+	CHECK_FALSE(latch.request("unsupported_instance_transform_domain"));
 	CHECK(latch.cause == String("unsupported_view_or_material"));
 	latch.rearm();
 	CHECK_FALSE(latch.requested);
 	CHECK(latch.cause.is_empty());
-	CHECK(latch.request("quantized_mixed_dc_node"));
+	CHECK(latch.request("unsupported_instance_transform_domain"));
 	// A demoted world plans no snapshot and no reason of its own (the node states hlod_auto_route_demoted:<cause>).
 	WorldInputs in;
 	in.has_hlod_tree = true;
@@ -703,8 +755,8 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic route: the demotion state machine
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: a demoted world resubmits on the route it has without the automatic route and stays there") {
 	const int32_t RESIDENT = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
 	for (Tree tree : { Tree::RESIDENT, Tree::PAGED }) {
-		// The node takes any cause the renderer asks for (since PR-11b only quantized_mixed_dc_node does; a view never
-		// asks, MF-1); this one is the gate's key, kept as a generic cause.
+		// The node takes any cause the renderer asks for (today only unsupported_instance_transform_domain; a view
+		// never asks, MF-1); this one is the gate's key, kept as a generic cause.
 		RouteCase c;
 		c.tree = tree;
 		c.nodes = 2;
@@ -731,7 +783,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		const RouteResult r = run_case(c);
 		if (!r.ok) { FAIL("paged mixed dc: ", r.failure); return; }
 		CHECK(r.has_snapshot);
-		CHECK(r.quantized_eligible);
+		CHECK_MESSAGE(r.mixed_colour_error < 1.0e-4, r.mixed_colour_error);
 		CHECK(r.submission.hlod_reason.is_empty());
 		CHECK(r.submission.desired_residency_hint == RESIDENT);
 		CHECK(r.still_paged);
@@ -745,6 +797,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		const RouteResult r = run_case(c);
 		if (!r.ok) { FAIL("paged mixed dc unquantized: ", r.failure); return; }
 		CHECK(r.has_snapshot);
+		CHECK_MESSAGE(r.mixed_colour_error < 1.0e-4, r.mixed_colour_error);
 		CHECK(r.had_demotion_callback);
 		RouteCase q;
 		q.tree = Tree::PAGED;
@@ -762,7 +815,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		const RouteResult r = run_case(c);
 		if (!r.ok) { FAIL("resident mixed dc: ", r.failure); return; }
 		CHECK(r.has_snapshot);
-		CHECK(r.quantized_eligible);
+		CHECK_MESSAGE(r.mixed_colour_error < 1.0e-4, r.mixed_colour_error);
 		CHECK(r.submission.hlod_reason.is_empty());
 		CHECK(r.submission.desired_residency_hint == RESIDENT);
 	}
@@ -775,7 +828,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 	{
 		RouteCase c;
 		c.tree = Tree::PAGED;
-		c.demote_cause = "quantized_mixed_dc_node";
+		c.demote_cause = "unsupported_instance_transform_domain";
 		// 1. Budget 0 (never load): the demotion is refused, the world keeps its HLOD route (the refused frames draw nothing, with
 		// their own reason) instead of being demoted to a route that draws nothing for good.
 		RouteCase over = c;
@@ -797,12 +850,12 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		// The budget concerns loading only: a resident world with a tree demotes as before at budget 0 (nothing to load).
 		RouteCase c;
 		c.tree = Tree::RESIDENT;
-		c.demote_cause = "quantized_mixed_dc_node";
+		c.demote_cause = "unsupported_instance_transform_domain";
 		c.materialize_budget_mb = 0;
 		const RouteResult r = run_case(c);
 		if (!r.ok) { FAIL("resident demotion: ", r.failure); return; }
 		CHECK_FALSE(r.has_snapshot);
-		CHECK(r.submission.hlod_reason == String("hlod_auto_route_demoted:quantized_mixed_dc_node"));
+		CHECK(r.submission.hlod_reason == String("hlod_auto_route_demoted:unsupported_instance_transform_domain"));
 		CHECK(r.world_count > 0);
 	}
 }

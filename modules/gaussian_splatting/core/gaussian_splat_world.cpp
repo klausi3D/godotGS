@@ -1508,9 +1508,6 @@ Error GaussianSplatWorld::_capture_hlod_paged_snapshot(const Ref<GaussianSplatHl
         out.footprint = metrics.footprint;
         out.dc_encoding = metrics.dc_encoding;
         out.homogeneous_dc = metrics.homogeneous_dc;
-        if (!metrics.homogeneous_dc) {
-            next->quantized_eligible = false;
-        }
     }
     next->owner_key = get_instance_id();
     next->owned_cpu_bytes = bytes;
@@ -1676,7 +1673,6 @@ Error GaussianSplatWorld::capture_hlod_runtime_snapshot(Ref<GaussianSplatHlodRun
                     out.dc_encoding = dc;
                 } else if (dc != out.dc_encoding) {
                     out.homogeneous_dc = false;
-                    next->quantized_eligible = false;
                 }
             }
         }

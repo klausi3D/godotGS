@@ -46,7 +46,7 @@ extern "C" int test_hlod_world_kinds_cpp_force_link() { return 0; }
 
 // The two kinds of world only the chunk route took (deletion plan v2 steps 2.4 and 2.7): a world whose node has a
 // non-uniform scale, a shear or a reflection (its transform is baked into the splats, core/gs_world_transform_bake.h), and
-// a quantized world that mixes DC encodings (renderer/hlod_node_pack.h, admit_mixed_dc()).
+// a quantized world that mixes DC encodings (renderer/hlod_node_pack.h).
 namespace TestHlodWorldKinds {
 
 // The production SH basis, compiled from the shader include.
@@ -1096,7 +1096,6 @@ TEST_CASE("[GaussianSplatting][HLOD] mixed DC: a quantized node that mixes encod
 	Ref<GaussianSplatHlodRuntimeData> snapshot;
 	String reason;
 	KIND_NEED(world->capture_hlod_runtime_snapshot(snapshot, reason) == OK);
-	CHECK_FALSE(snapshot->quantized_eligible); // The capture still says so; once this fails, admit_mixed_dc() can go.
 	double worst = 0.0;
 	// Packs a node of p_snapshot quantized and compares the colours it shows with those of p_gaussians.
 	const auto pack = [&](const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_node, const Gaussian *p_gaussians) {
@@ -1146,7 +1145,6 @@ TEST_CASE("[GaussianSplatting][HLOD] mixed DC: a quantized node that mixes encod
 	const Ref<GaussianSplatWorld> plain = world_of(data_of(splats, 0), Kind::TREE, String());
 	KIND_NEED(plain.is_valid());
 	KIND_NEED(plain->capture_hlod_runtime_snapshot(snapshot, reason) == OK);
-	CHECK(snapshot->quantized_eligible);
 	gs_hlod_runtime::LeafEdit edit;
 	while (snapshot->nodes[edit.node].topology.child_count != 0u) { ++edit.node; }
 	CHECK(snapshot->nodes[edit.node].homogeneous_dc);
@@ -1159,7 +1157,6 @@ TEST_CASE("[GaussianSplatting][HLOD] mixed DC: a quantized node that mixes encod
 	Ref<GaussianSplatHlodRuntimeData> edited;
 	KIND_NEED(gs_hlod_runtime::make_edited_snapshot(snapshot, 0, &edit, 1, edited, reason) == gs_hlod_runtime::EditStatus::OK);
 	CHECK_FALSE(edited->nodes[edit.node].homogeneous_dc);
-	CHECK(edited->quantized_eligible); // the world stays on the route
 	worst = 0.0;
 	KIND_NEED(pack(edited, int(edit.node), edit.gaussians.ptr()));
 	CHECK(worst < 1.0e-6);
