@@ -147,7 +147,7 @@ TEST_CASE("[GaussianSplatting][TransparentOrder] The passes of the ordering have
 	Dictionary metrics;
 	append_to_dictionary(metrics, accumulator.get_snapshot());
 	const Dictionary timing = metrics["gpu_pass_timing"];
-	const Dictionary passes = timing["passes"];
+	const Dictionary passes = timing["extra_passes"];
 	CHECK(float(Dictionary(passes["splat_depth"])["time_ms"]) == doctest::Approx(0.5f));
 	CHECK(float(Dictionary(passes["transparent_order"])["time_ms"]) == doctest::Approx(2.0f));
 	CHECK(bool(Dictionary(passes["transparent_order"])["valid"]));

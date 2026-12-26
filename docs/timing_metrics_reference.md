@@ -166,8 +166,8 @@ the tile passes had GPU timestamps. Cull, projection, the depth pre-sort and the
 | `resolve` | `TileResolve_` | tile resolve |
 | `composite` | `GSComposite_` | compute composite into the engine frame |
 
-Two extra passes run only when a transparent object is not wholly behind the splats (#1859). They have an entry in the
-nested `passes` dictionary, but are in no coherent mask:
+Two extra passes run only when a transparent object is not wholly behind the splats (#1859). They have
+entries in `gpu_pass_timing.extra_passes`, not in `passes`, and are in no coherent mask:
 
 | Pass | Prefix | What it brackets |
 | --- | --- | --- |

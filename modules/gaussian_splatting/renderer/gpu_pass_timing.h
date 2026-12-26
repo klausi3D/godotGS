@@ -617,6 +617,7 @@ struct FrameTotalGate {
 // Telemetry surface (render stats and streaming_state). Flat keys for the four BV-04b passes, and a
 // nested "gpu_pass_timing" dictionary with every pass:
 //   passes.<name> = { time_ms, valid, frame_serial }
+//   extra_passes.<name> = the same for the passes of #1859, which are not in the coherent mask and total
 //   coherent_frame_serial, coherent_passes (names), coherent_pass_mask, coherent_total_ms,
 //   coherent_age_resolves, coherent_has_all_bv04b_passes, resolve_count,
 //   last_resolve_usec, coherent_resolve_usec
@@ -646,15 +647,21 @@ inline void append_to_dictionary(Dictionary &r_metrics, const PassTimingSnapshot
 			coherent_passes.push_back(pass_name(Pass(i)));
 		}
 	}
+	Dictionary extra_passes;
+	Array coherent_extra_passes;
 	for (uint32_t i = PASS_TOTAL + 1; i < PASS_COUNT; i++) {
 		Dictionary entry;
 		entry["time_ms"] = p_snapshot.ms[i];
 		entry["valid"] = p_snapshot.valid[i];
 		entry["state"] = p_snapshot.valid[i] ? "measured" : "not_measured";
 		entry["frame_serial"] = static_cast<int64_t>(p_snapshot.frame_serial[i]);
-		passes[pass_name(Pass(i))] = entry;
+		extra_passes[pass_name(Pass(i))] = entry;
+		if ((p_snapshot.coherent_dispatch.extra_pass_mask >> i) & 1u) {
+			coherent_extra_passes.push_back(pass_name(Pass(i)));
+		}
 	}
 	timing["passes"] = passes;
+	timing["extra_passes"] = extra_passes;
 	timing["coherent_frame_serial"] = static_cast<int64_t>(p_snapshot.coherent_frame_serial);
 	timing["coherent_passes"] = coherent_passes;
 	timing["coherent_pass_mask"] = static_cast<int64_t>(p_snapshot.coherent_pass_mask);
@@ -665,13 +672,7 @@ inline void append_to_dictionary(Dictionary &r_metrics, const PassTimingSnapshot
 	timing["coherent_has_all_route_passes"] = p_snapshot.all_route_passes_coherent();
 	timing["coherent_total_ms"] = p_snapshot.coherent_total_ms;
 	// coherent_total_ms is the sum of the passes in coherent_pass_mask only. With the passes of #1859:
-	Array extra_passes;
-	for (uint32_t i = PASS_TOTAL + 1; i < PASS_COUNT; i++) {
-		if ((p_snapshot.coherent_dispatch.extra_pass_mask >> i) & 1u) {
-			extra_passes.push_back(pass_name(Pass(i)));
-		}
-	}
-	timing["coherent_total_excludes_passes"] = extra_passes; // Submitted in that frame, but not in coherent_total_ms.
+	timing["coherent_total_excludes_passes"] = coherent_extra_passes; // Submitted in that frame, but not in coherent_total_ms.
 	timing["coherent_total_with_extra_passes_ms"] = p_snapshot.coherent_total_ms + p_snapshot.coherent_extra_ms;
 	timing["coherent_has_all_extra_passes"] = p_snapshot.all_extra_passes_coherent();
 	timing["coherent_age_resolves"] = static_cast<int64_t>(p_snapshot.coherent_age_resolves);
