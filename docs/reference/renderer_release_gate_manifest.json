@@ -231,7 +231,7 @@
       },
       {
         "name": "RouteBudgetSceneTree",
-        "minimum_test_cases": 51,
+        "minimum_test_cases": 57,
         "allow_skips": false,
         "allow_timeout": false,
         "allow_rid_leaks": false,
