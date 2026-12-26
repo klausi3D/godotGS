@@ -19,7 +19,8 @@ extends SceneTree
 # A view that is smaller than the one before it, or than another view of the same world, is rastered into a part of a larger grid
 # (#1873). The same objects must look the same there, away from the centre of the picture, too.
 #
-# Every mode also says which raster drew the splats: on a GPU that must be the compute raster.
+# Every mode also says which raster drew the splats: on a GPU that must be the compute raster. And no view may fall back to the
+# old order, in which the splats go over the objects around them: the renderer counts that, and names the reason.
 #
 # GODOTGS_TRANSPARENT_ORDER_IMAGES=<dir> writes images for a person to look at. GODOTGS_TRANSPARENT_ORDER_ONLY=<mode> runs one
 # mode only (plain, held_grid, msaa, taa, fsr2, transparent_background, two_views): a software renderer does not finish all of them in time.
@@ -51,6 +52,7 @@ var _environment: Environment
 var _splats: GaussianSplatNode3D
 var _wall: MeshInstance3D
 var _extras: Array[Node] = []
+var _order := {} # The renderer's counts of the ordering, for the whole process, after the last picture.
 
 
 func _init() -> void:
@@ -58,6 +60,9 @@ func _init() -> void:
 
 
 func _finish() -> void:
+	_metrics["order"] = _order
+	_check(int(_order.get("transparent_order_sorted_views_total", 0)) > 0, "forcing premise: no view was sorted")
+	_check(int(_order.get("transparent_order_fallbacks_total", -1)) == 0, "a view fell back to the old order: %s" % [_order.get("transparent_order_fallbacks_by_reason", "no count")])
 	var passed := _failures.is_empty()
 	_metrics["transparent_order_status"] = "passed" if passed else "failed"
 	_metrics["failures"] = _failures
@@ -184,6 +189,11 @@ func _picture() -> Image:
 		equal = equal + 1 if previous != null and img.get_data() == previous.get_data() else 0
 		previous = img
 		frames += 1
+		if is_instance_valid(_splats) and _splats.get_renderer() != null:
+			var stats := _splats.get_renderer().get_render_stats()
+			for key: String in stats:
+				if key.begins_with("transparent_order"):
+					_order[key] = stats[key]
 		if Time.get_ticks_msec() > _deadline:
 			_check(false, "the picture never stood still")
 			return previous
@@ -283,7 +293,14 @@ func _run_changed_resolution() -> void:
 		get_root().scaling_3d_scale = 1.0
 		await _picture()
 		get_root().scaling_3d_scale = 0.67)
+	# As dynamic resolution does it: another size every few frames, down and up again. The count of fallbacks judges it.
+	_show(true, false, [_loose(_glass(1.0))])
+	for step in 24:
+		get_root().scaling_3d_scale = 0.5 + 0.05 * absi(step % 20 - 10)
+		for frame in 1 + step % 3:
+			await GsRuntimeReport.frame_drawn()
 	get_root().scaling_3d_scale = 1.0
+	await _picture()
 
 
 # Two views of one world: the smaller one is always drawn into the grid of the larger one.
