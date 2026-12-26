@@ -1814,9 +1814,7 @@ void main() {
             // Use the very same rounded cross term the raster will invert.
             grid_conic.y = unpackHalf2x16(gs_pack_conic_y_and_index(conic.y, 0u)).x;
 #endif
-            if (sample_grid &&
-                    gs_receiver_grid(g.scale, world_rotation, view_pos, normal_view, receiver_bias, grid_conic, ellipse_sigma2,
-                            selected.level == 0u, 1.0 - shadow_occlusion, grid_samples)) {
+            if (sample_grid) {
                 // Exactly one directional source. Form two endpoints in linear light with identical
                 // local lights and emissive colour; the raster encodes their mix. Here sh_occlusion is that of the lamps alone.
                 hvec3 full_diffuse = hvec3(0.0), full_specular = hvec3(0.0);
@@ -1838,8 +1836,11 @@ void main() {
                 float dark_weight = max(lit_weight, shadow_strength * sun_share);
                 grid_dark = base + captured * (1.0 - dark_weight) + ambient * ((1.0 - indirect) + indirect * dark_weight);
                 grid_lit = base + captured * (1.0 - lit_weight) + direct_open + ambient * ((1.0 - indirect) + indirect * lit_weight);
-                // Equal ends (a sun of energy 0) need no grid: the centre colour keeps its bits.
-                grid_ready = gs_shadow_grid_endpoints(grid_dark, grid_lit) && grid_dark != grid_lit;
+                // Where the sun's shadow changes nothing (a sun of energy 0, or a splat that a lamp's shadow already
+                // darkened and that faces away from the sun), the 24 shadow samples are not taken.
+                grid_ready = grid_dark != grid_lit && gs_shadow_grid_endpoints(grid_dark, grid_lit) &&
+                        gs_receiver_grid(g.scale, world_rotation, view_pos, normal_view, receiver_bias, grid_conic, ellipse_sigma2,
+                                selected.level == 0u, 1.0 - shadow_occlusion, grid_samples);
             }
             sh_occlusion = max(sh_occlusion, directional_occ);
 #endif
