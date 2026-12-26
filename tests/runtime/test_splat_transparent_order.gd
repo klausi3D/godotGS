@@ -51,8 +51,6 @@ const RETRY_MSEC := 60_000 # RetryHold::HOLD_MSEC: a view without a texture trie
 const BUDGET_VIEW := Vector2i(1024, 1024) # The textures take 20 MiB there.
 const BUDGET_WALL := 512 # Splats in a row.
 const BUDGET_ROOMY_MB := 1024
-const BUDGET_TIGHT_MB := 200
-const BUDGET_REFUSED_MB := 150
 const BUDGET_TOGGLE_MSEC := 30_000
 const PATCH := 4 # Half size in pixels: the average takes the dither of the splat raster out.
 
@@ -599,6 +597,32 @@ func _budget_frames(label: String, world: GaussianSplatWorld3D, until: Callable,
 	return stats
 
 
+# The smallest budget, in steps of `step`, with which the world is still drawn. 0: not found.
+func _smallest_budget(resource: GaussianSplatWorld, from: int, step: int) -> int:
+	var smallest := 0
+	var megabytes := from
+	while megabytes > 0:
+		var world := _budget_view(resource, megabytes, false)
+		var limit := mini(_deadline, Time.get_ticks_msec() + STARTUP_MSEC)
+		var drawn := 0
+		var refused := 0
+		while drawn < 12 and refused < 12:
+			await GsRuntimeReport.frame_drawn()
+			var there := _viewport.get_texture().get_image().get_pixelv(BUDGET_VIEW / 2).r > 0.4
+			drawn = drawn + 1 if there else 0
+			refused = refused + 1 if not there and world.get_renderer().get_render_stats()["hlod_budget_admission"] == "refused" else 0
+			if Time.get_ticks_msec() > limit:
+				_check(false, "budget: neither drawn nor refused in time with %d MiB" % megabytes)
+				await _close_budget_view()
+				return 0
+		await _close_budget_view()
+		if refused >= 12:
+			return smallest
+		smallest = megabytes
+		megabytes -= step
+	return 0
+
+
 func _run_budget() -> void:
 	var counted := _by_reason("route_budget_refused") + _by_reason("route_budget_waits")
 	var path := "user://transparent_order_%d.gsplatworld" % OS.get_process_id()
@@ -620,8 +644,15 @@ func _run_budget() -> void:
 		_check(order_bytes.call(before) == 0 and order_bytes.call(after) >= pixels * 20 and order_bytes.call(after) < pixels * 24, "budget_roomy_glass: the route counts %d bytes for %d pixels" % [order_bytes.call(after), pixels])
 		await _close_budget_view()
 
+		# The tight budgets follow from this device: what the route takes without glass and half of the textures, and later the
+		# smallest one that draws the world.
+		var textures: int = order_bytes.call(after)
+		var half := maxi(textures / 2 / 1048576, 1)
+		var tight := ceili(int(before["hlod_route_live_bytes"]) / 1048576.0) + half
+		_metrics["budget_tight_mb"] = tight
+
 		# Without room, the pool becomes smaller while the world draws on.
-		world = _budget_view(resource, BUDGET_TIGHT_MB, false)
+		world = _budget_view(resource, tight, false)
 		before = await _budget_frames("budget_tight", world, settled, 60, true)
 		_show(false, false, glass.call())
 		after = await _budget_frames("budget_tight_glass", world, sorted, 60)
@@ -640,20 +671,23 @@ func _run_budget() -> void:
 		await _close_budget_view()
 
 		# Glass in the first picture of the world.
-		world = _budget_view(resource, BUDGET_TIGHT_MB, true)
+		world = _budget_view(resource, tight, true)
 		await _budget_frames("budget_first_picture", world, sorted, 60, true)
 		await _close_budget_view()
 
-		# Not even the smallest pool leaves room.
-		world = _budget_view(resource, BUDGET_REFUSED_MB, false)
-		await _budget_frames("budget_refused_before", world, settled, 60, true)
-		var refused := _by_reason("route_budget_refused")
-		_show(false, false, glass.call())
-		after = await _budget_frames("budget_refused", world, func(_stats: Dictionary) -> bool: return true, 30)
-		_check(not after["glass_in_front"] and _by_reason("route_budget_refused") >= refused + 30, "budget_refused: refused in %d pictures" % (_by_reason("route_budget_refused") - refused))
-		_check(int(after["hlod_transparent_order_refusals"]) == 1, "budget_refused: asked %s times, not once" % after["hlod_transparent_order_refusals"])
-		_check(order_bytes.call(after) == 0, "budget_refused: textures although they were refused")
-		await _close_budget_view()
+		# Not even the smallest pool leaves room: with less than half of the textures less, the world itself does not fit.
+		var smallest := await _smallest_budget(resource, tight, half)
+		_metrics["budget_smallest_mb"] = smallest
+		if _check(smallest > 0, "budget_refused: forcing premise: no budget is too small for the world"):
+			world = _budget_view(resource, smallest, false)
+			await _budget_frames("budget_refused_before", world, settled, 60, true)
+			var refused := _by_reason("route_budget_refused")
+			_show(false, false, glass.call())
+			after = await _budget_frames("budget_refused", world, func(_stats: Dictionary) -> bool: return true, 30)
+			_check(not after["glass_in_front"] and _by_reason("route_budget_refused") >= refused + 30, "budget_refused: refused in %d pictures" % (_by_reason("route_budget_refused") - refused))
+			_check(int(after["hlod_transparent_order_refusals"]) == 1, "budget_refused: asked %s times, not once" % after["hlod_transparent_order_refusals"])
+			_check(order_bytes.call(after) == 0, "budget_refused: textures although they were refused")
+			await _close_budget_view()
 	_set_budget(0)
 	DirAccess.remove_absolute(path)
 	_forced_fallbacks += _by_reason("route_budget_refused") + _by_reason("route_budget_waits") - maxi(counted, 0)
