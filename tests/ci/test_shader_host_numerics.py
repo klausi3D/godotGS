@@ -617,8 +617,13 @@ class CapturedLightShareNumerics(unittest.TestCase):
         # The per-pixel shadow of large splats has its own two ends, and samples the plain shadow. A lamp must not decide
         # whether it is used, or a lamp that fades to 0 switches the sun's shadow edge.
         self.assertIn("float sun_share = gs_captured_light_share(directional_lights.data[0].color * directional_lights.data[0].energy);", binning)
-        self.assertRegex(binning, r"\n +if \(sample_grid\) \{\n +// Exactly one directional source\.")
-        # The 24 shadow samples of a splat come last, and only where the sun's shadow changes its colour.
+        # The order of the cost: the shape first, then the second light loop for the two end colours, and the 24 shadow
+        # samples last, only for a flat splat whose colour the sun's shadow changes.
+        self.assertRegex(binning, r"\n +if \(sample_grid && gs_receiver_shape\(g\.scale, view_pos, grid_conic, receiver_shape\)\) \{\n +// Exactly one directional source\.")
+        order = [binning.index(part) for part in ("gs_receiver_shape(g.scale,", "energy_compensation, full_diffuse, full_specular",
+                "grid_lit = base", "grid_ready = grid_dark != grid_lit", "gs_receiver_grid(receiver_shape,")]
+        self.assertEqual(order, sorted(order))
+        self.assertEqual(binning.count("gs_receiver_shape("), 2, "one definition and one call")
         self.assertRegex(binning, r"grid_ready = grid_dark != grid_lit && gs_shadow_grid_endpoints\(grid_dark, grid_lit\) &&\s+gs_receiver_grid\(")
         self.assertEqual(binning.count("gs_receiver_grid("), 2, "one definition and one call")
         self.assertIn("selected.level == 0u, 1.0 - shadow_occlusion, grid_samples)", binning)
