@@ -2713,6 +2713,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Usage">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-the-qa-scenes-score-similarity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How the QA scenes score similarity
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5069,6 +5086,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Usage">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-the-qa-scenes-score-similarity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How the QA scenes score similarity
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5222,7 +5256,7 @@ Run any runner with <code>--help</code> for its current option list.</p>
 <tr>
 <td>Build a test-enabled Godot binary</td>
 <td><code>scons platform=&lt;platform&gt; target=editor dev_build=yes tests=yes -j&lt;jobs&gt;</code></td>
-<td><a href="https://github.com/klausi3D/godotGS/blob/616889a65a149c4951c338a9aac58e58b60f6a0e/README.md">Repository README</a>, <a href="https://github.com/klausi3D/godotGS/blob/616889a65a149c4951c338a9aac58e58b60f6a0e/BUILDING.md">root build notes</a>, <code>modules/gaussian_splatting/SCsub</code> (the <code>if env.get("tests", False)</code> block)</td>
+<td><a href="https://github.com/klausi3D/godotGS/blob/6d6601fb8114fe08e572077c4bd5b5b066439761/README.md">Repository README</a>, <a href="https://github.com/klausi3D/godotGS/blob/6d6601fb8114fe08e572077c4bd5b5b066439761/BUILDING.md">root build notes</a>, <code>modules/gaussian_splatting/SCsub</code> (the <code>if env.get("tests", False)</code> block)</td>
 </tr>
 <tr>
 <td>Set default Godot binary for Python runners</td>
@@ -5267,7 +5301,7 @@ Run any runner with <code>--help</code> for its current option list.</p>
 <tr>
 <td>Refresh QA baseline snapshot from current run</td>
 <td><code>python3 tests/ci/run_baseline_qa.py --category qa --qa-require-capture --update-qa-baseline</code></td>
-<td><code>BaselineQARunner.compare_qa_baseline()</code>, <code>validate_baseline_candidate()</code>. A baseline change is a contract change and needs its own justification and review (<a href="https://github.com/klausi3D/godotGS/blob/616889a65a149c4951c338a9aac58e58b60f6a0e/tests/AGENTS.md">tests/AGENTS.md</a>).</td>
+<td><code>BaselineQARunner.compare_qa_baseline()</code>, <code>validate_baseline_candidate()</code>. A baseline change is a contract change and needs its own justification and review (<a href="https://github.com/klausi3D/godotGS/blob/6d6601fb8114fe08e572077c4bd5b5b066439761/tests/AGENTS.md">tests/AGENTS.md</a>).</td>
 </tr>
 <tr>
 <td>Run renderer/static guards without Godot tests</td>
@@ -5307,7 +5341,7 @@ renderer proof, which needs a GPU and a display. <code>headless-ci</code> is the
 </tr>
 <tr>
 <td><code>pipeline</code></td>
-<td><code>tests/ci/test_ply_pipeline_ci.gd</code> (headless)</td>
+<td><code>tests/ci/test_ply_pipeline_ci.gd</code>, and <code>res://tests/test_qa_scorer.gd</code> inside <code>tests/examples/godot/test_project</code>, which proves that the QA similarity score sees damaged pictures (both headless)</td>
 <td><code>BaselineQARunner._build_test_table()</code></td>
 </tr>
 <tr>
@@ -5340,6 +5374,130 @@ renderer proof, which needs a GPU and a display. <code>headless-ci</code> is the
 <p>The table also holds an <code>Importer Zero-Init Tests</code> entry (<code>tests/ci/test_importer_zero_init_ci.gd</code>,
 category <code>import</code>). <code>import</code> is not a <code>--category</code> choice, so that entry runs only when no category
 is selected (the full suite, or <code>--category all</code>).</p>
+<h3 id="how-the-qa-scenes-score-similarity">How the QA scenes score similarity<a class="headerlink" href="#how-the-qa-scenes-score-similarity" title="Permanent link">¶</a></h3>
+<p><code>calculate_ssim()</code> in <code>tests/examples/godot/test_project/scripts/qa_test_base.gd</code> compares two captures.
+It averages each 4x4 pixel block, computes SSIM for red, green and blue, and reports the lowest of the
+three. Only the content counts: a pixel is left out when both pictures are within 0.04 of the corner
+colour there. A scene passes at <code>SSIM_MIN_SIMILARITY</code> = 0.9975 or more. No scene may set a lower value.</p>
+<p>The value comes from damaged pictures, not from a passing run. The pictures are captures of
+<code>qa_splats_1024.ply</code> at 1920x1080 from two sides, rendered with software Vulkan (llvmpipe). They were not
+repeated on a real GPU. Two values are the two sides.</p>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>Difference between the two pictures</th>
+<th>Score</th>
+<th>Must</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Next frames, or the same file loaded again</td>
+<td>1.0000</td>
+<td>pass</td>
+</tr>
+<tr>
+<td>Noise of one 8-bit step in every channel</td>
+<td>0.9996</td>
+<td>pass</td>
+</tr>
+<tr>
+<td>Every channel one step brighter</td>
+<td>0.9991, 0.9992</td>
+<td>pass</td>
+</tr>
+<tr>
+<td>Noise of 45 dB PSNR (the tolerance of the golden images)</td>
+<td>0.9987</td>
+<td>pass</td>
+</tr>
+<tr>
+<td>Shifted by 2 pixels</td>
+<td>0.9947 to 0.9957</td>
+<td>fail</td>
+</tr>
+<tr>
+<td>Every 10th splat missing</td>
+<td>0.9651, 0.9690</td>
+<td>fail</td>
+</tr>
+<tr>
+<td>Every 4th splat missing</td>
+<td>0.9308, 0.9375</td>
+<td>fail</td>
+</tr>
+<tr>
+<td>25 percent darker</td>
+<td>0.9460, 0.9452</td>
+<td>fail</td>
+</tr>
+<tr>
+<td>30 percent darker</td>
+<td>0.9183, 0.9173</td>
+<td>fail</td>
+</tr>
+<tr>
+<td>Colour removed</td>
+<td>0.8489, 0.8341</td>
+<td>fail</td>
+</tr>
+<tr>
+<td>Red and blue swapped</td>
+<td>0.8189, 0.8015</td>
+<td>fail</td>
+</tr>
+<tr>
+<td>Depth order reversed</td>
+<td>0.7965, 0.8079</td>
+<td>fail</td>
+</tr>
+</tbody>
+</table></div>
+<p>0.9975 is the middle between the worst noise and the smallest damage, on a logarithmic scale.</p>
+<p>The table and the threshold hold for captures of 1920x1080 only: at 816x1549 the shift by 2 pixels scores 0.9976
+and would pass. The scenes that score therefore render at <code>SCORED_CAPTURE_SIZE</code> in any window, and refuse to
+score a capture of another size.</p>
+<p>The score does not see:</p>
+<ul>
+<li><strong>Less than about 5 percent of brightness, or a shift of 1 pixel.</strong></li>
+<li><strong>Lost sharpness.</strong> The splats of the test cloud are soft. A capture reduced to half, a quarter or an eighth of its
+  resolution and scaled up again scores 0.9992, 0.9986 and 0.9976, so it passes.</li>
+<li><strong>A small difference around the backdrop.</strong> Where both pictures are within 0.04 of the corner colour, nothing is
+  scored, so they can differ by up to 0.08 (20 of 255 steps) there.</li>
+<li><strong>An error that both captures share,</strong> because it compares two renders of the same run.</li>
+</ul>
+<p>For the two rows of missing splats and the reversed order, the splats were changed and rendered again. For the
+reversed order, each splat was moved along its view ray and scaled with the distance, so it covers the same
+pixels in the opposite order. The other rows change the captured picture. This command repeats them for any
+capture of that size, and draws its own cloud for the splat rows:</p>
+<div class="highlight"><pre><span></span><code>godot<span class="w"> </span>--headless<span class="w"> </span>--path<span class="w"> </span>tests/examples/godot/test_project<span class="w"> </span>--script<span class="w"> </span>res://tests/test_qa_scorer.gd<span class="w"> </span>--<span class="w"> </span>--capture<span class="o">=</span>&lt;file.png&gt;
+</code></pre></div>
+<p>The route scenes leave their captures in <code>user://qa_route_captures</code>.</p>
+<p><strong>When the scorer changes,</strong> change <code>SIMILARITY_SCORER</code> in the same script. The scenes write that name next to
+their scores, and the baseline comparison fails with <code>SIMILARITY NOT COMPARED</code> until the baseline holds
+scores of the same scorer. The committed scores come from the current scorer
+(<a href="https://github.com/klausi3D/godotGS/issues/1864">#1864</a>). To recapture:</p>
+<ol>
+<li>Dispatch <code>baseline_qa.yml</code> on the branch: <code>gh workflow run baseline_qa.yml --ref &lt;branch&gt;</code>. It measures the
+   scenes on the GPU runner. No workflow writes this baseline, and <code>baseline_mode=update</code> refreshes only the
+   golden images of the GPU harness.</li>
+<li>Check in the artifact <code>baseline-qa-gpu-results</code> that the three scenes pass and look at what else differs.
+   <code>capture_luma_range_00</code> of the four <code>qa_visual_diff_*</code> and <code>qa_sh_rotation_*</code> scenes must be about 0.408, as in
+   the committed baseline. If it is not, find the cause before you accept the new scores.</li>
+<li>Copy from its <code>tests/ci/qa_results.json</code> into <code>tests/ci/baselines/qa_results.json</code>: the <code>ssim_*</code> metrics and
+   <code>similarity_scorer</code> of the three scenes, and the <code>capture_*</code> metrics of the four scenes in step 2. No check compares
+   the <code>capture_*</code> values, but they show which picture the scores belong to. Name the run under <code>provenance</code> and commit
+   it for review.</li>
+</ol>
+<p><strong>Why the pictures are darker than before #1864.</strong> The first baseline had 0.567. This is a change of the
+test, not of the renderer. The PLY file has no normals. Loaded directly, every splat gets the normal (0, 0, 1). Imported by the editor, it gets a zero normal, and
+the renderer derives one from the splat's shape. Until 10 October 2026 the QA suite did not import its project, so the
+node scenes loaded the PLY directly, and the world file was baked from the same direct load. Since
+<a href="https://github.com/klausi3D/godotGS/pull/1149">#1149</a> the suite imports first. In every GPU result that is still stored
+(since 25 November 2026) the node scenes give 0.408 and the old world file gives 0.569; the first scorer passed that
+pair with 0.987. With the world file baked from the imported asset, all four scenes draw the darker picture, as a game
+does with an imported file. A direct load is still brighter (0.714 today, measured with llvmpipe):
+<a href="https://github.com/klausi3D/godotGS/issues/1862">#1862</a>.</p>
 <h2 id="api">API<a class="headerlink" href="#api" title="Permanent link">¶</a></h2>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
 <thead>
