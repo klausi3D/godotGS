@@ -178,6 +178,9 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:af6f0500f1526c558637a0e0af823571b" id="r_af6f0500f1526c558637a0e0af823571b"><td class="memItemLeft" align="right" valign="top">std::unique_ptr&lt; <a class="el" href="classPayloadPageStore.html">PayloadPageStore</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af6f0500f1526c558637a0e0af823571b">hlod_page_store</a></td></tr>
 <tr class="memitem:aa434100f50aeba278eb93c348bfdf448" id="r_aa434100f50aeba278eb93c348bfdf448"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classHlodNodeStreamer.html">HlodNodeStreamer</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa434100f50aeba278eb93c348bfdf448">hlod_streamer</a></td></tr>
 <tr class="memitem:a720bf329abc00fda721c64b1d9f971fb" id="r_a720bf329abc00fda721c64b1d9f971fb"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a720bf329abc00fda721c64b1d9f971fb">hlod_committed_edit</a></td></tr>
+<tr class="memitem:a42b35d14b85c4c21bf6f5427d1a159d2" id="r_a42b35d14b85c4c21bf6f5427d1a159d2"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a42b35d14b85c4c21bf6f5427d1a159d2">hlod_edited_base_views</a> = 0</td></tr>
+<tr class="memitem:a2ebb37fa0a8c65b7dff9007c4cf6d1e8" id="r_a2ebb37fa0a8c65b7dff9007c4cf6d1e8"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2ebb37fa0a8c65b7dff9007c4cf6d1e8">hlod_edited_base_world</a> = 0</td></tr>
+<tr class="memitem:a79f65bc0f2cf117c6e464d8527ac35d4" id="r_a79f65bc0f2cf117c6e464d8527ac35d4"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a79f65bc0f2cf117c6e464d8527ac35d4">hlod_edited_base_source</a> = 0</td></tr>
 <tr class="memitem:aca3891691b17dd8119b641f39743fc16" id="r_aca3891691b17dd8119b641f39743fc16"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aca3891691b17dd8119b641f39743fc16">hlod_edit_owner_key</a> = 0</td></tr>
 <tr class="memitem:a47910ac811ceb99054a622bf1636c9a1" id="r_a47910ac811ceb99054a622bf1636c9a1"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a47910ac811ceb99054a622bf1636c9a1">hlod_world_key</a> = 0</td></tr>
 <tr class="memitem:a499b73953e6403fff67a57346c8e986c" id="r_a499b73953e6403fff67a57346c8e986c"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a499b73953e6403fff67a57346c8e986c">hlod_edit_world_key</a> = 0</td></tr>
@@ -320,6 +323,7 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:ab6e9a84fbc3cde1e9583192ea9c7a2f0" id="r_ab6e9a84fbc3cde1e9583192ea9c7a2f0"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab6e9a84fbc3cde1e9583192ea9c7a2f0">hlod_frame_over_budget_held</a> = false</td></tr>
 <tr class="memitem:a72464523154753e4685ab97b11012934" id="r_a72464523154753e4685ab97b11012934"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a72464523154753e4685ab97b11012934">hlod_pool_reserve_bytes</a> = UINT64_MAX</td></tr>
 <tr class="memitem:a3e559fbfa5e3f3c8ae328301c0da3d7c" id="r_a3e559fbfa5e3f3c8ae328301c0da3d7c"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3e559fbfa5e3f3c8ae328301c0da3d7c">hlod_pool_reserve_g</a> = 0</td></tr>
+<tr class="memitem:a15452f126321dcdab4f4710d6819660f" id="r_a15452f126321dcdab4f4710d6819660f"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a15452f126321dcdab4f4710d6819660f">hlod_pool_settled_room</a> = UINT64_MAX</td></tr>
 <tr class="memitem:af2182d88645b7d2fb1ed68145bea0e07" id="r_af2182d88645b7d2fb1ed68145bea0e07"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af2182d88645b7d2fb1ed68145bea0e07">hlod_pool_reserve_view_pixels</a> = 0</td></tr>
 <tr class="memitem:adae6c57519fc418852840ba49fcc48f1" id="r_adae6c57519fc418852840ba49fcc48f1"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adae6c57519fc418852840ba49fcc48f1">hlod_budget_pool_stride_bytes</a> = 0</td></tr>
 <tr class="memitem:aeac666a8d152bec04ea7b7f4ab666bd9" id="r_aeac666a8d152bec04ea7b7f4ab666bd9"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aeac666a8d152bec04ea7b7f4ab666bd9">hlod_budget_pool_scratch_bytes_per_record</a> = 0</td></tr>
@@ -1508,6 +1512,48 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t GaussianRenderFacadeState::ResourceState::hlod_edit_world_key = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a79f65bc0f2cf117c6e464d8527ac35d4" name="a79f65bc0f2cf117c6e464d8527ac35d4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a79f65bc0f2cf117c6e464d8527ac35d4">&#9670;&#160;</a></span>hlod_edited_base_source</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianRenderFacadeState::ResourceState::hlod_edited_base_source = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a42b35d14b85c4c21bf6f5427d1a159d2" name="a42b35d14b85c4c21bf6f5427d1a159d2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a42b35d14b85c4c21bf6f5427d1a159d2">&#9670;&#160;</a></span>hlod_edited_base_views</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianRenderFacadeState::ResourceState::hlod_edited_base_views = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a2ebb37fa0a8c65b7dff9007c4cf6d1e8" name="a2ebb37fa0a8c65b7dff9007c4cf6d1e8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2ebb37fa0a8c65b7dff9007c4cf6d1e8">&#9670;&#160;</a></span>hlod_edited_base_world</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianRenderFacadeState::ResourceState::hlod_edited_base_world = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -2742,6 +2788,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t GaussianRenderFacadeState::ResourceState::hlod_pool_reserve_view_pixels = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a15452f126321dcdab4f4710d6819660f" name="a15452f126321dcdab4f4710d6819660f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a15452f126321dcdab4f4710d6819660f">&#9670;&#160;</a></span>hlod_pool_settled_room</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianRenderFacadeState::ResourceState::hlod_pool_settled_room = UINT64_MAX</td>
         </tr>
       </table>
 </div><div class="memdoc">

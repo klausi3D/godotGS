@@ -75,6 +75,7 @@ var namespacegs__hlod__budget =
     [ "pool_growth_credit", "namespacegs__hlod__budget.html#a11ca55fef3d3f916ad7cd5000fc1cfa8", null ],
     [ "pool_growth_target", "namespacegs__hlod__budget.html#a09ef8e5400cc9bef831ec3477ed8211e", null ],
     [ "pool_holds_splat_reserve", "namespacegs__hlod__budget.html#ab1900e7273971b7d6d33fd629f93cfe8", null ],
+    [ "pool_room_grew", "namespacegs__hlod__budget.html#aac116d3c7f5394f3d035b078cb0a6164", null ],
     [ "price_packed_objects", "namespacegs__hlod__budget.html#af611b3b47090b3b0506448078823c26a", null ],
     [ "quantize_view_extent", "namespacegs__hlod__budget.html#a35b0bebd033523efb9c8792d99044aa4", null ],
     [ "route_budget", "namespacegs__hlod__budget.html#a4a4a324eaf5f2a515cb5ca578ebd16f9", null ],

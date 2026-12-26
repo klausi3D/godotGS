@@ -18,6 +18,7 @@ var hlod__pool__resize_8h =
     [ "gs_hlod_budget::pool_growth_credit", "namespacegs__hlod__budget.html#a11ca55fef3d3f916ad7cd5000fc1cfa8", null ],
     [ "gs_hlod_budget::pool_growth_target", "namespacegs__hlod__budget.html#a09ef8e5400cc9bef831ec3477ed8211e", null ],
     [ "gs_hlod_budget::pool_holds_splat_reserve", "namespacegs__hlod__budget.html#ab1900e7273971b7d6d33fd629f93cfe8", null ],
+    [ "gs_hlod_budget::pool_room_grew", "namespacegs__hlod__budget.html#aac116d3c7f5394f3d035b078cb0a6164", null ],
     [ "gs_hlod_budget::price_packed_objects", "namespacegs__hlod__budget.html#af611b3b47090b3b0506448078823c26a", null ],
     [ "gs_hlod_budget::stream_claim_bound", "namespacegs__hlod__budget.html#a612516e06f470b57beb45170e614b460", null ]
 ];

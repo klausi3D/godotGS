@@ -170,6 +170,7 @@ Functions</h2></td></tr>
 <tr class="memitem:ad931228e65b6a7c146b8eb451100ab9d" id="r_ad931228e65b6a7c146b8eb451100ab9d"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad931228e65b6a7c146b8eb451100ab9d">budget_change_refusal_reason</a> (<a class="el" href="#a488f09844a71a4eb4074de088e0b3132">WorldRefusal</a> p_refusal)</td></tr>
 <tr class="memitem:a612516e06f470b57beb45170e614b460" id="r_a612516e06f470b57beb45170e614b460"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a612516e06f470b57beb45170e614b460">stream_claim_bound</a> (uint64_t p_g, uint64_t p_stride, uint32_t p_page_splats)</td></tr>
 <tr class="memitem:a5569a8e48e45cc8056c01c796aba3644" id="r_a5569a8e48e45cc8056c01c796aba3644"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#ab5715a44cdd5d1b34601f7bb4c6f1ea2">PoolChoice</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5569a8e48e45cc8056c01c796aba3644">choose_pool</a> (const <a class="el" href="structgs__hlod__budget_1_1PoolChange.html">PoolChange</a> &amp;p_in)</td></tr>
+<tr class="memitem:aac116d3c7f5394f3d035b078cb0a6164" id="r_aac116d3c7f5394f3d035b078cb0a6164"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aac116d3c7f5394f3d035b078cb0a6164">pool_room_grew</a> (uint64_t p_room, uint64_t p_room_at_last_price, uint64_t p_limit)</td></tr>
 <tr class="memitem:a0c3779a7525d537bcc952d9185566df0" id="r_a0c3779a7525d537bcc952d9185566df0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__budget_1_1WorldDecision.html">WorldDecision</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0c3779a7525d537bcc952d9185566df0">admit_with_page_claims</a> (const <a class="el" href="structgs__hlod__budget_1_1Classes.html">Classes</a> &amp;p_base, const <a class="el" href="structgs__hlod__budget_1_1WorldInputs.html">WorldInputs</a> &amp;p_world, <a class="el" href="#ac1d436822b5fd1784d5e1edd5a23ba78">WorldAdmission</a> p_current, uint64_t p_claim_bytes)</td></tr>
 <tr class="memitem:af611b3b47090b3b0506448078823c26a" id="r_af611b3b47090b3b0506448078823c26a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af611b3b47090b3b0506448078823c26a">price_packed_objects</a> (<a class="el" href="structgs__hlod__budget_1_1ClassInputs.html">ClassInputs</a> &amp;r_inputs, uint64_t p_records, uint64_t p_stride, uint64_t p_rows, uint64_t p_row_bytes)</td></tr>
 <tr class="memitem:a120afc2be32b686742ca71890ac28aa1" id="r_a120afc2be32b686742ca71890ac28aa1"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a120afc2be32b686742ca71890ac28aa1">first_common_storage</a> (uint32_t p_seed, uint32_t p_combined)</td></tr>
@@ -1189,6 +1190,40 @@ template&lt;typename Fits&gt; </div>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_tail_percent</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aac116d3c7f5394f3d035b078cb0a6164" name="aac116d3c7f5394f3d035b078cb0a6164"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aac116d3c7f5394f3d035b078cb0a6164">&#9670;&#160;</a></span>pool_room_grew()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod_budget::pool_room_grew </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_room</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_room_at_last_price</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_limit</em></span>&#160;)</td>
         </tr>
       </table>
   </td>
