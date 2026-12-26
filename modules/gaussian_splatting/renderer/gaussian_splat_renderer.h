@@ -2480,6 +2480,8 @@ public:
     // startup. A HLOD bundle built with the other value rebuilds (resources_changed "quantization"). Returns the previous
     // value. Main thread, between scenes: the render thread reads the global on its next bundle decision.
     static bool test_set_per_chunk_quantization(bool p_enabled);
+    // Test-only (#1859): the gs_transparent_order::OrderTexture that cannot be made from now on, in any view; -1 for none.
+    static void test_set_transparent_order_failing_texture(int p_texture);
     // Test-only (Codex P1 on #1571): runs once, right after the objects-only publisher collected its rows, so a test can
     // edit a node in the window between the row collection and the generation the bundle records for those rows.
     std::function<void()> test_hlod_objects_only_after_rows;

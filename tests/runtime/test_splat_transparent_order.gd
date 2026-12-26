@@ -24,8 +24,11 @@ extends SceneTree
 #
 # SSIL lights meshes with a copy of the last picture. Whether that copy has the splats must not depend on a transparent object.
 #
+# When a texture for the order cannot be made, the splats go over the transparent objects, in the same picture and in all that
+# follow, with one try and one count. Each of the textures fails once here.
+#
 # GODOTGS_TRANSPARENT_ORDER_IMAGES=<dir> writes images for a person to look at. GODOTGS_TRANSPARENT_ORDER_ONLY=<mode> runs one
-# mode only (plain, held_grid, msaa, taa, fsr2, ssil, transparent_background, two_views): a software renderer does not finish all of them in time.
+# mode only (plain, held_grid, msaa, taa, fsr2, ssil, texture_failure, transparent_background, two_views): a software renderer does not finish all of them in time.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const SCENARIO := "Transparent Objects And Splats"
@@ -54,6 +57,7 @@ var _environment: Environment
 var _splats: GaussianSplatNode3D
 var _wall: MeshInstance3D
 var _extras: Array[Node] = []
+var _forced_fallbacks := 0 # Those that _run_texture_failure() asked for.
 var _order := {} # The renderer's counts of the ordering, for the whole process, after the last picture.
 
 
@@ -64,7 +68,7 @@ func _init() -> void:
 func _finish() -> void:
 	_metrics["order"] = _order
 	_check(int(_order.get("transparent_order_sorted_views_total", 0)) > 0, "forcing premise: no view was sorted")
-	_check(int(_order.get("transparent_order_fallbacks_total", -1)) == 0, "a view fell back to the old order: %s" % [_order.get("transparent_order_fallbacks_by_reason", "no count")])
+	_check(int(_order.get("transparent_order_fallbacks_total", -1)) == _forced_fallbacks, "a view fell back to the old order: %s" % [_order.get("transparent_order_fallbacks_by_reason", "no count")])
 	var passed := _failures.is_empty()
 	_metrics["transparent_order_status"] = "passed" if passed else "failed"
 	_metrics["failures"] = _failures
@@ -384,6 +388,76 @@ func _run_two_views() -> void:
 
 
 # A 50 % green quad over the black background as an opaque one. The scene is blended in linear light.
+func _by_reason(reason: String) -> int:
+	return int(_order.get("transparent_order_fallbacks_by_reason", {}).get(reason, -1))
+
+
+func _fail_texture(texture: int) -> void: # Called by name: a program without test functions must still load this file.
+	var hook := &"test_set_transparent_order_failing_texture"
+	if _check(ClassDB.class_has_method("GaussianSplatRenderer", hook), "forcing premise: this program cannot make a texture fail"):
+		ClassDB.class_call_static("GaussianSplatRenderer", hook, texture)
+
+
+# One texture that cannot be made, in a new view. No picture may show anything but the old order, from the first one on.
+func _run_texture_failure(label: String, texture: int, msaa: Viewport.MSAA, make_extras: Callable, old_extras := []) -> void:
+	var sub := SubViewport.new()
+	sub.size = VIEW
+	sub.own_world_3d = true
+	sub.msaa_3d = msaa
+	sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	get_root().add_child(sub)
+	_viewport = sub
+	_build(sub)
+	if await _wait_for_splats(label):
+		# Solid splats hide what is under them, so the splats alone are the old order with glass, too.
+		_show(true, false, old_extras)
+		var old_order := await _picture()
+		var tries := int(_order.get("transparent_order_texture_failures_total", -1))
+		var before := _by_reason("texture_not_created")
+		_fail_texture(texture)
+		_show(true, false, make_extras.call())
+		var wrong: Array = []
+		for frame in 12:
+			await GsRuntimeReport.frame_drawn()
+			var apart := _count_apart(_viewport.get_texture().get_image(), old_order, SAME)
+			if apart > 0:
+				wrong.append("picture %d: %d pixels" % [frame, apart])
+		_save(await _picture(), label)
+		_check(wrong.is_empty(), "%s: not the old order: %s" % [label, "; ".join(wrong)])
+		var failed := int(_order.get("transparent_order_texture_failures_total", -1)) - tries
+		var counted := _by_reason("texture_not_created") - before
+		_metrics[label] = {"tries": failed, "fallbacks": counted}
+		_check(failed == 1, "%s: %d tries to make the texture, not one" % [label, failed])
+		_check(counted >= 12, "%s: the reason was counted %d times in at least 12 pictures" % [label, counted])
+		_forced_fallbacks += counted
+		# With memory again, a view of another size has the right order.
+		_fail_texture(-1)
+		sub.size = VIEW + Vector2i(32, 32)
+		var again := await _picture()
+		_forced_fallbacks += _by_reason("texture_not_created") - before - counted # Pictures before the new size arrived.
+		_save(again, label + "_again")
+		_check(_apart(_color(again), _color(old_order)) > 0.1, "%s: the object in front of the splats did not come back" % label)
+	_fail_texture(-1)
+	_show(false, false, [])
+	sub.queue_free()
+	await process_frame
+
+
+func _run_texture_failures() -> void:
+	var glass := func() -> Array: return [_loose(_glass(1.0))]
+	var writes_depth := func() -> Array: return [_glass(1.0, true)]
+	var reads_screen := func() -> Array: return [_quad(_shader("""
+uniform sampler2D screen : hint_screen_texture, filter_nearest;
+void fragment() { ALBEDO = texture(screen, SCREEN_UV).brg; }"""), Vector3(0, 0, 1), Vector2(1, 1))]
+	# In the order of gs_transparent_order::OrderTexture. Glass that writes depth hides the splats behind it in the old order.
+	await _run_texture_failure("failure_layer", 0, Viewport.MSAA_DISABLED, glass)
+	await _run_texture_failure("failure_splat_depth", 1, Viewport.MSAA_DISABLED, glass)
+	await _run_texture_failure("failure_gate", 2, Viewport.MSAA_DISABLED, glass)
+	await _run_texture_failure("failure_screen", 3, Viewport.MSAA_DISABLED, reads_screen)
+	await _run_texture_failure("failure_depth_copy", 4, Viewport.MSAA_DISABLED, writes_depth, [_opaque_glass(1.0)])
+	await _run_texture_failure("failure_gate_msaa", 2, Viewport.MSAA_4X, glass)
+
+
 func _opaque_glass(z: float) -> MeshInstance3D:
 	return _quad(_unshaded(Color(0, 0.5, 0).linear_to_srgb()), Vector3(0, 0, z), Vector2(1, 1))
 
@@ -681,6 +755,8 @@ func _run() -> void:
 	_scene.queue_free()
 	if only in ["", "two_views"]:
 		await _run_two_views()
+	if only in ["", "texture_failure"]:
+		await _run_texture_failures()
 	if not only in ["", "transparent_background"]:
 		_finish()
 		return

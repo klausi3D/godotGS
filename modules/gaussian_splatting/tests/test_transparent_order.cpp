@@ -126,6 +126,24 @@ TEST_CASE("[GaussianSplatting][TransparentOrder] A view that falls back says why
 	CHECK(int64_t(out["transparent_order_between_objects_last"]) == 3);
 }
 
+TEST_CASE("[GaussianSplatting][TransparentOrder] After a failed texture a view waits before it tries again") {
+	RetryHold hold;
+	CHECK(hold.may_try(0));
+	hold.record_failure(5000);
+	CHECK_FALSE(hold.may_try(5000));
+	CHECK_FALSE(hold.may_try(5000 + RetryHold::HOLD_MSEC - 1));
+	CHECK(hold.may_try(5000 + RetryHold::HOLD_MSEC));
+
+	Stats stats;
+	stats.texture_failures.fetch_add(1);
+	stats.record_fallback(FALLBACK_TEXTURE);
+	stats.record_fallback(FALLBACK_TEXTURE);
+	Dictionary out;
+	stats.append_to_dictionary(out);
+	CHECK(int64_t(out["transparent_order_texture_failures_total"]) == 1);
+	CHECK(int64_t(Dictionary(out["transparent_order_fallbacks_by_reason"])["texture_not_created"]) == 2);
+}
+
 // The two passes of the ordering are published one by one, and leave the pipeline's masks and sums alone.
 TEST_CASE("[GaussianSplatting][TransparentOrder] The passes of the ordering have a GPU time of their own") {
 	using namespace GaussianSplatting::GpuPassTiming;

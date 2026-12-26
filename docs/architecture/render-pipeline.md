@@ -158,7 +158,9 @@ The depth pass reads only that part: `drawn_width` and `drawn_height` of `GsSpla
 
 If the per-pixel sorting cannot run, the splats are drawn over the objects around them, as before #1859, and
 `get_render_stats()` says so: `transparent_order_fallbacks_total`, `transparent_order_fallbacks_by_reason` and
-`transparent_order_last_fallback_reason`. `transparent_order_sorted_views_total`,
+`transparent_order_last_fallback_reason`. That is also so, from the same picture on, if one of the textures for the
+sorting cannot be created (`texture_not_created`): the view keeps none of them and tries again after a minute, or when
+its buffers are made anew. `transparent_order_texture_failures_total` counts the tries. `transparent_order_sorted_views_total`,
 `transparent_order_between_views_total` and `transparent_order_between_objects_last` count the views that were
 sorted and the surfaces drawn twice. All of them are for the whole process, not for one renderer. Forward Mobile
 does not count: it never asks. The GPU times are `splat_depth` and `transparent_order` in `gpu_pass_timing`

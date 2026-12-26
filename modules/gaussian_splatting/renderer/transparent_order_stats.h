@@ -17,6 +17,7 @@ enum Fallback : uint32_t {
 	FALLBACK_SPLAT_DEPTH, // The depth of the splats could not be written.
 	FALLBACK_GATE, // The depth buffer for the objects around the splats could not be written.
 	FALLBACK_DEPTH_TEXTURE, // Materials that read the depth texture do not see the splats.
+	FALLBACK_TEXTURE, // One of the textures below could not be made, for example because the device memory is full.
 	FALLBACK_COUNT,
 };
 
@@ -32,10 +33,31 @@ inline const char *fallback_name(uint32_t p_fallback) {
 			return "gate_pass_failed";
 		case FALLBACK_DEPTH_TEXTURE:
 			return "depth_texture_pass_failed";
+		case FALLBACK_TEXTURE:
+			return "texture_not_created";
 		default:
 			return "";
 	}
 }
+
+// The textures that the ordering needs beside those of the view.
+enum OrderTexture : int32_t {
+	TEXTURE_LAYER, // The splats of the view. With MSAA the resolved color serves for it.
+	TEXTURE_SPLAT_DEPTH,
+	TEXTURE_GATE, // The depth buffer for the objects around the splats.
+	TEXTURE_SCREEN, // For materials that read the screen.
+	TEXTURE_DEPTH_COPY, // The opaque depth, if a transparent object writes depth. Godot's own texture for hint_depth_texture.
+	TEXTURE_COUNT,
+};
+
+// After a failure, a view waits before it asks for the textures again: each try costs time and prints errors.
+struct RetryHold {
+	static constexpr uint64_t HOLD_MSEC = 60'000;
+	uint64_t until_msec = 0;
+
+	bool may_try(uint64_t p_now_msec) const { return p_now_msec >= until_msec; }
+	void record_failure(uint64_t p_now_msec) { until_msec = p_now_msec + HOLD_MSEC; }
+};
 
 struct Stats {
 	std::atomic<uint64_t> sorted_views{ 0 }; // Views whose splats were composited between transparent objects.
@@ -43,6 +65,10 @@ struct Stats {
 	std::atomic<uint32_t> between_objects{ 0 }; // Surfaces drawn twice in the last sorted view.
 	std::atomic<uint64_t> fallbacks[FALLBACK_COUNT] = {};
 	std::atomic<uint32_t> last_fallback{ FALLBACK_COUNT };
+	std::atomic<uint64_t> texture_failures{ 0 }; // Tries, not views: a view does not try again in each picture.
+	// An OrderTexture that gets an impossible size; only the test functions of the renderer set it. Not under TESTS_ENABLED:
+	// servers/ is compiled without that define, and the struct must be the same there.
+	std::atomic<int32_t> test_failing_texture{ -1 };
 
 	void record_view(uint32_t p_between_objects) {
 		sorted_views.fetch_add(1, std::memory_order_relaxed);
@@ -65,6 +91,7 @@ struct Stats {
 			total += count;
 		}
 		r_stats["transparent_order_fallbacks_total"] = total;
+		r_stats["transparent_order_texture_failures_total"] = int64_t(texture_failures.load(std::memory_order_relaxed));
 		r_stats["transparent_order_fallbacks_by_reason"] = by_reason;
 		r_stats["transparent_order_last_fallback_reason"] = fallback_name(last_fallback.load(std::memory_order_relaxed));
 	}

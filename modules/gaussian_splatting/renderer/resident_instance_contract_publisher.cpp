@@ -27,6 +27,7 @@
 #include "../interfaces/gpu_sorting_pipeline.h"
 #include "../interfaces/output_compositor.h"
 #include "tile_renderer.h"
+#include "transparent_order_stats.h"
 #include "core/os/os.h"
 #include "../resources/color_grading_resource.h"
 #include "gs_shadow_caster.h"
@@ -8031,6 +8032,11 @@ bool GaussianSplatRenderer::test_set_per_chunk_quantization(bool p_enabled) {
     const bool previous = g_quantization_config.per_chunk_quantization;
     g_quantization_config.per_chunk_quantization = p_enabled;
     return previous;
+}
+
+void GaussianSplatRenderer::test_set_transparent_order_failing_texture(int p_texture) {
+    ERR_FAIL_COND(p_texture < -1 || p_texture >= gs_transparent_order::TEXTURE_COUNT);
+    gs_transparent_order::stats().test_failing_texture.store(p_texture, std::memory_order_relaxed);
 }
 
 void GaussianSplatRenderer::test_set_hlod_publication_failure(int p_failure, bool p_one_shot) {

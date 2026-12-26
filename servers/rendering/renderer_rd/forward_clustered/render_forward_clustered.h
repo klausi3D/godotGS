@@ -54,12 +54,14 @@
 #define RB_TEX_VOXEL_GI SNAME("voxel_gi")
 #define RB_TEX_VOXEL_GI_MSAA SNAME("voxel_gi_msaa")
 // GodotGS: splats between transparent objects (#1859).
+#define RB_SCOPE_GAUSSIAN_ORDER SNAME("gaussian_order")
 #define RB_TEX_GAUSSIAN_LAYER SNAME("gaussian_layer")
 #define RB_TEX_GAUSSIAN_DEPTH SNAME("gaussian_depth")
 #define RB_TEX_GAUSSIAN_GATE SNAME("gaussian_gate")
 #define RB_TEX_GAUSSIAN_SCREEN SNAME("gaussian_screen")
 
 #ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
+#include "modules/gaussian_splatting/renderer/transparent_order_stats.h"
 class GsSplatSceneDepthPass;
 #endif
 
@@ -127,6 +129,10 @@ public:
 		};
 
 		RID render_sdfgi_uniform_set;
+
+#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
+		gs_transparent_order::RetryHold gaussian_order_hold; // New buffers (another size, for example) end it.
+#endif
 
 		void ensure_specular();
 		bool has_specular() const { return render_buffers->has_texture(RB_SCOPE_FORWARD_CLUSTERED, RB_TEX_SPECULAR); }
