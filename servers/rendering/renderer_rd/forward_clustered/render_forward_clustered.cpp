@@ -1971,6 +1971,30 @@ void RenderForwardClustered::_composite_gaussian_splats_in_scene(RenderDataRD *p
 	RD::get_singleton()->draw_command_end_label();
 }
 
+// The texture for the depth of the splats. Without a stencil, which takes as many bytes as the depth: it is written by a depth-only
+// pass and then sampled.
+static RD::AttachmentFormat _get_gaussian_splat_depth_format(bool p_storage) {
+	RD::AttachmentFormat format;
+	format.usage_flags = RenderSceneBuffersRD::get_depth_usage_bits(false, false, p_storage);
+	format.format = RD::get_singleton()->texture_is_format_supported_for_usage(RD::DATA_FORMAT_D32_SFLOAT, format.usage_flags) ? RD::DATA_FORMAT_D32_SFLOAT : RenderSceneBuffersRD::get_depth_format(false, false, p_storage);
+	return format;
+}
+
+// #1859: while no transparent object is in front of the splats, the shaders and pipelines for that are made, but no textures.
+void RenderForwardClustered::_prepare_transparents_around_gaussian_splats(RenderDataRD *p_render_data) {
+	const Ref<RenderSceneBuffersRD> &rb = p_render_data->render_buffers;
+	const bool use_msaa = rb->get_msaa_3d() != RS::VIEWPORT_MSAA_DISABLED;
+	RD::AttachmentFormat gate;
+	gate.format = RenderSceneBuffersRD::get_depth_format(false, use_msaa, rb->get_can_be_storage());
+	gate.usage_flags = RenderSceneBuffersRD::get_depth_usage_bits(false, use_msaa, rb->get_can_be_storage());
+	gate.samples = rb->get_texture_samples();
+	if (!gaussian_depth_pass) {
+		gaussian_depth_pass = memnew(GsSplatSceneDepthPass);
+	}
+	gaussian_depth_pass->prepare(use_msaa ? GsSplatSceneDepthPass::MODE_GATE_MSAA : GsSplatSceneDepthPass::MODE_GATE, RD::get_singleton()->framebuffer_format_create({ gate }));
+	p_render_data->gaussian_splat_depth_prepare_format = RD::get_singleton()->framebuffer_format_create({ _get_gaussian_splat_depth_format(rb->get_can_be_storage()) });
+}
+
 // #1859: draws the transparent objects and the splats of a view in depth order. Objects wholly behind the splats come first,
 // then the splats, then the objects wholly in front. What is neither (water with a tree in it, smoke, glass in a scanned
 // room) is drawn before the splats and once more after them, through a depth buffer that passes only what is in front of
@@ -2069,10 +2093,8 @@ bool RenderForwardClustered::_render_transparents_around_gaussian_splats(RenderD
 		const uint32_t usage = RenderSceneBuffersRD::get_color_usage_bits(false, false, storage_bit) | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT;
 		textures[gs_transparent_order::TEXTURE_LAYER] = { RB_TEX_GAUSSIAN_LAYER, rb->get_base_data_format(), usage };
 	}
-	// Without a stencil, which takes as many bytes as the depth: this texture is written by a depth-only pass and then sampled.
-	const uint32_t splat_depth_usage = RenderSceneBuffersRD::get_depth_usage_bits(false, false, storage_bit);
-	const RD::DataFormat splat_depth_format = RD::get_singleton()->texture_is_format_supported_for_usage(RD::DATA_FORMAT_D32_SFLOAT, splat_depth_usage) ? RD::DATA_FORMAT_D32_SFLOAT : RenderSceneBuffersRD::get_depth_format(false, false, storage_bit);
-	textures[gs_transparent_order::TEXTURE_SPLAT_DEPTH] = { RB_TEX_GAUSSIAN_DEPTH, splat_depth_format, splat_depth_usage };
+	const RD::AttachmentFormat splat_depth_format = _get_gaussian_splat_depth_format(storage_bit);
+	textures[gs_transparent_order::TEXTURE_SPLAT_DEPTH] = { RB_TEX_GAUSSIAN_DEPTH, splat_depth_format.format, splat_depth_format.usage_flags };
 	// The gate keeps the format of the scene depth: with another one, each material would need one more pipeline.
 	if (mixed_begin < mixed_end) {
 		textures[gs_transparent_order::TEXTURE_GATE] = { RB_TEX_GAUSSIAN_GATE, RenderSceneBuffersRD::get_depth_format(false, use_msaa, storage_bit), RenderSceneBuffersRD::get_depth_usage_bits(false, use_msaa, storage_bit), rb->get_texture_samples() };
@@ -2993,6 +3015,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	// The splats that no transparent object can be in front of: after the MSAA resolve and the SSIL copy. A composite between
 	// the transparent objects has emptied the renderer list.
 	if (_can_composite_gaussian_splats_in_scene(p_render_data)) {
+		_prepare_transparents_around_gaussian_splats(p_render_data);
 		_composite_gaussian_splats_in_scene(p_render_data);
 	}
 #endif

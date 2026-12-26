@@ -793,6 +793,7 @@ protected:
 #ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
 	bool _can_composite_gaussian_splats_in_scene(const RenderDataRD *p_render_data) const;
 	void _composite_gaussian_splats_in_scene(RenderDataRD *p_render_data);
+	void _prepare_transparents_around_gaussian_splats(RenderDataRD *p_render_data);
 	bool _render_transparents_around_gaussian_splats(RenderDataRD *p_render_data, const RenderListParameters &p_params, RID p_framebuffer);
 	GsSplatSceneDepthPass *gaussian_depth_pass = nullptr;
 #endif

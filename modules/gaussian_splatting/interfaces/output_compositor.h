@@ -193,8 +193,9 @@ public:
             const RID &p_cached_depth);
 
     // #1859: writes the depth of the splats that the last integrate_final_output() composited into p_depth_framebuffer (see
-    // GsSplatSceneDepthPass). Returns whether there was such a composite. Without a framebuffer it only forgets it.
-    bool write_splat_scene_depth(const RID &p_normal_depth_texture, const RID &p_depth_framebuffer);
+    // GsSplatSceneDepthPass). Returns whether there was such a composite. Without a framebuffer it only forgets it, and
+    // prepares the pass for one of p_prepare_format, if that is valid.
+    bool write_splat_scene_depth(const RID &p_normal_depth_texture, const RID &p_depth_framebuffer, int64_t p_prepare_format);
 
     // Statistics
     uint32_t get_cached_framebuffer_count() const { return output_cache.cached_framebuffers.size(); }

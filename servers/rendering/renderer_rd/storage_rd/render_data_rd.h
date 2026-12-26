@@ -91,6 +91,7 @@ public:
 	RID gaussian_composite_target;
 	RID gaussian_scene_depth;
 	RID gaussian_splat_depth_framebuffer;
+	int64_t gaussian_splat_depth_prepare_format = -1; // Without that framebuffer: its format, so that the pipeline is ready in time.
 	bool gaussian_splats_composited = false;
 	bool gaussian_ssil_copy_made = false; // The copy that SSIL reads was made before the splats.
 #endif

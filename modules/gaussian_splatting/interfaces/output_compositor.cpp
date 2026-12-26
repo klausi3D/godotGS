@@ -2034,13 +2034,16 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
     output_cache.render_buffers_commit_pending = false;
 }
 
-bool OutputCompositor::write_splat_scene_depth(const RID &p_normal_depth_texture, const RID &p_depth_framebuffer) {
+bool OutputCompositor::write_splat_scene_depth(const RID &p_normal_depth_texture, const RID &p_depth_framebuffer, int64_t p_prepare_format) {
     // One composite, one write: a frame without splats must not write the depth of an old one.
     const bool composited = splat_composite_pending;
     const bool has_depth = splat_scene_depth_pending;
     splat_composite_pending = false;
     splat_scene_depth_pending = false;
     if (!composited || !p_depth_framebuffer.is_valid()) {
+        if (composited && p_prepare_format != RD::INVALID_ID) {
+            splat_scene_depth_pass.prepare(GsSplatSceneDepthPass::MODE_SPLATS, p_prepare_format);
+        }
         return composited;
     }
     if (!has_depth) {

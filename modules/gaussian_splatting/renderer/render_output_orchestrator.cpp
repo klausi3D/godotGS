@@ -83,7 +83,8 @@ void RenderOutputOrchestrator::commit_to_render_buffers(RenderDataRD *p_render_d
 		const auto &rasterizer = state_view.get_subsystem_state_view().rasterizer;
 		const bool composited = local_output_compositor->write_splat_scene_depth(
 				rasterizer.is_valid() ? rasterizer->get_normal_depth_texture() : RID(),
-				p_render_data ? p_render_data->gaussian_splat_depth_framebuffer : RID());
+				p_render_data ? p_render_data->gaussian_splat_depth_framebuffer : RID(),
+				p_render_data ? p_render_data->gaussian_splat_depth_prepare_format : RD::INVALID_ID);
 		if (p_render_data && composited) {
 			p_render_data->gaussian_splats_composited = true;
 		}
