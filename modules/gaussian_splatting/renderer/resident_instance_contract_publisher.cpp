@@ -5034,6 +5034,10 @@ void GaussianSplatRenderer::commit_hlod_candidate(ResourceState::HlodPendingCand
     state.hlod_streaming = p_candidate.streaming;
     state.hlod_stream_atlas_records = p_candidate.stream_records;
     state.hlod_pool_reserve_bytes = p_candidate.pool_reserve;
+    if (!p_candidate.refinement) {
+        state.hlod_pool_budget_lowered = state.hlod_pool_reserve_g > p_candidate.pool_reserve_g && p_candidate.snapshot.is_valid() &&
+                state.hlod_committed_world == uint64_t(p_candidate.snapshot->get_instance_id());
+    }
     state.hlod_pool_reserve_g = p_candidate.pool_reserve_g;
     state.hlod_pool_reserve_view_pixels = p_candidate.pool_pixels;
     state.hlod_pool_settled_room = UINT64_MAX;
@@ -6114,7 +6118,10 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 uint64_t least_tail = r_tail;
                 const uint64_t least = estimated.bound == DeviceVramLedger::StreamedAtlasBound::NO_LEDGER_SHARE ? 0u :
                         page_plan_within(page_ledger_limit, MIN(p_atlas, estimated.bytes), p_live, least_tail, false);
-                const uint64_t planned = page_plan_within(page_ledger_limit - MIN(page_ledger_limit, pool_classes.margin), p_atlas, p_live, r_tail, p_report);
+                // The pool that follows a lowered budget stands beside a grid and a storage that are there: it takes the pages that fit.
+                // With the margin a budget that still holds everything would cost detail, for good: raising it builds no pool (#1939).
+                const uint64_t margin = refining && state.hlod_pool_budget_lowered ? 0u : pool_classes.margin;
+                const uint64_t planned = page_plan_within(page_ledger_limit - MIN(page_ledger_limit, margin), p_atlas, p_live, r_tail, p_report);
                 if (least <= planned) { return planned; }
                 r_tail = least_tail;
                 return least;
