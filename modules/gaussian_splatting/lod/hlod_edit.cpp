@@ -201,6 +201,9 @@ EditStatus make_edited_snapshot(const Ref<GaussianSplatHlodRuntimeData> &p_base,
 	for (uint32_t i = 0; i < merged.size(); ++i) {
 		next->edited.write[i] = merged[i];
 	}
+	if (!next->sort_edited_by_base()) {
+		return fail(EditStatus::OVER_CPU_BUDGET, String());
+	}
 	next->prepare_placement_reserve();
 	r_snapshot = next;
 	r_reason = String();
@@ -285,6 +288,7 @@ bool rebase_edited_snapshot(const Ref<GaussianSplatHlodRuntimeData> &p_edited, c
 	next->edit_parent_id = p_edited->edit_parent_id;
 	next->edit_state = p_edited->edit_state;
 	next->edited = p_edited->edited;
+	next->edited_by_base = p_edited->edited_by_base;
 	next->prepare_placement_reserve();
 	r_snapshot = next;
 	return true;

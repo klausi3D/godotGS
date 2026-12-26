@@ -9,6 +9,9 @@
 #pragma once
 
 #include "../core/gaussian_data.h"
+#include "../core/gaussian_dc_display.h"
+#include "../core/gaussian_splat_world.h"
+#include "../io/gaussian_splat_world_io.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/math/math_defs.h"
@@ -172,8 +175,10 @@ TEST_CASE("[GaussianSplatting] GaussianData basic operations") {
 		const Gaussian *after_color_apply = data->get_gaussians();
 		CHECK(after_color_apply != nullptr);
 		CHECK(after_color_apply[0].sh_dc.is_equal_approx(Color(1, 0, 0, 1)));
-		CHECK(after_color_apply[1].sh_dc.is_equal_approx(range_color));
-		CHECK(after_color_apply[2].sh_dc.is_equal_approx(range_color));
+		// The colour that is passed is the visible one (adr-splat-colour-encoding.md, review rounds 3 to 5).
+		for (int i = 1; i < 3; ++i) {
+			CHECK(gaussian_dc_to_display(after_color_apply[i].sh_dc, gaussian_get_dc_encoding(after_color_apply[i].render_meta)).is_equal_approx(range_color));
+		}
 
 		const Color unchanged_color = after_color_apply[0].sh_dc;
 		data->mark_range_dirty(0, 1);
@@ -184,6 +189,140 @@ TEST_CASE("[GaussianSplatting] GaussianData basic operations") {
 		const Gaussian *after_mark_dirty = data->get_gaussians();
 		CHECK(after_mark_dirty != nullptr);
 		CHECK(after_mark_dirty[0].sh_dc.is_equal_approx(unchanged_color));
+	}
+}
+
+// The splats of p_data after a world with them was written into a file and read again.
+static Ref<::GaussianData> _saved_and_read(const Ref<::GaussianData> &p_data) {
+	const String path = _make_gaussian_data_fixture_path("colours", ".gsplatworld");
+	Ref<GaussianSplatWorld> world;
+	world.instantiate();
+	world->set_gaussian_data(p_data);
+	Ref<GaussianSplatWorld> read;
+	if (world->save_to_file(path) == OK) {
+		read = ResourceFormatLoaderGaussianSplatWorld().load_resident(path);
+	}
+	DirAccess::remove_absolute(path);
+	const Ref<::GaussianData> data = read.is_valid() ? read->get_gaussian_data() : Ref<::GaussianData>();
+	return data.is_valid() && data->get_count() == p_data->get_count() ? data : Ref<::GaussianData>();
+}
+
+// Four splats 1 m apart with different colours, all with the same encoding.
+static Ref<::GaussianData> _coloured_splats(GaussianDCEncoding p_encoding) {
+	LocalVector<Gaussian> splats;
+	for (int i = 0; i < 4; ++i) {
+		Gaussian g = _make_test_gaussian(Vector3(float(i), 0, 0), gaussian_display_to_dc(Color(0.13f + 0.2f * i, 0.71f - 0.1f * i, 0.37f, 1.0f), p_encoding));
+		g.render_meta = gaussian_set_dc_encoding(g.render_meta, p_encoding);
+		g.opacity = 0.31f + 0.1f * i;
+		splats.push_back(g);
+	}
+	Ref<::GaussianData> data;
+	data.instantiate();
+	data->set_gaussians(splats);
+	return data;
+}
+
+// What the shader shows, with its two formulas written out (gs_sh_binning.glsl).
+static Color _shader_colour(const Gaussian &p_gaussian) {
+	const bool linear = (p_gaussian.render_meta & 1u) != 0u;
+	const auto shown = [linear](float p_dc) { return float(linear ? p_dc + 0.5 : 1.5 / (1.0 + std::exp(-double(p_dc))) - 0.25); };
+	return Color(shown(p_gaussian.sh_dc.r), shown(p_gaussian.sh_dc.g), shown(p_gaussian.sh_dc.b), p_gaussian.sh_dc.a);
+}
+
+static bool _near_colour(const Color &p_a, const Color &p_b, float p_tolerance = 1.0e-5f) {
+	return std::abs(p_a.r - p_b.r) <= p_tolerance && std::abs(p_a.g - p_b.g) <= p_tolerance && std::abs(p_a.b - p_b.b) <= p_tolerance;
+}
+
+TEST_CASE("[GaussianSplatting] runtime colours: the colour that is passed is the one that is shown, with both encodings, also after saving") {
+	const Color colours[] = { Color(0, 0, 0), Color(1, 1, 1), Color(0.8f, 0.25f, 0.05f) };
+	for (const GaussianDCEncoding encoding : { GAUSSIAN_DC_ENCODING_LINEAR_RGB, GAUSSIAN_DC_ENCODING_LEGACY_BIAS }) {
+		for (const Color &colour : colours) {
+			enum { SET, RANGE, BRUSH, WAYS };
+			for (int way = 0; way < WAYS; ++way) {
+				const String what = vformat("encoding %d, colour %s, way %d", int(encoding), String(colour), way);
+				const Ref<::GaussianData> data = _coloured_splats(encoding);
+				const Color neighbour = _shader_colour(data->get_gaussian(1));
+				if (way == SET) {
+					data->set_runtime_color(0, colour);
+				} else if (way == RANGE) {
+					data->apply_color_range(0, 1, colour);
+				} else {
+					data->apply_brush_stroke(Vector3(), 2.0f, colour, 1.0f, 1.0f); // Whole at splat 0, half at splat 1.
+				}
+				data->commit_runtime_changes();
+				const Ref<::GaussianData> read = _saved_and_read(data);
+				if (read.is_null()) { FAIL(what, ": the world was not saved and read"); return; }
+				CHECK_MESSAGE(_near_colour(_shader_colour(read->get_gaussian(0)), colour), what, ": ", String(_shader_colour(read->get_gaussian(0))));
+				CHECK_MESSAGE(gaussian_get_dc_encoding(read->get_gaussian(0).render_meta) == encoding, what);
+				CHECK_MESSAGE(_near_colour(_shader_colour(read->get_gaussian(1)), way == BRUSH ? neighbour.lerp(colour, 0.5f) : neighbour), what,
+						": ", String(_shader_colour(read->get_gaussian(1))));
+			}
+		}
+	}
+}
+
+TEST_CASE("[GaussianSplatting] runtime colours: undoing a brush stroke gives back the same bits, and an earlier edit") {
+	const auto same = [](const Gaussian &p_a, const Gaussian &p_b) {
+		return memcmp(&p_a.sh_dc, &p_b.sh_dc, sizeof(Color)) == 0 && memcmp(&p_a.opacity, &p_b.opacity, sizeof(float)) == 0;
+	};
+	for (const GaussianDCEncoding encoding : { GAUSSIAN_DC_ENCODING_LINEAR_RGB, GAUSSIAN_DC_ENCODING_LEGACY_BIAS }) {
+		CAPTURE(int(encoding));
+		const Ref<::GaussianData> before = _coloured_splats(encoding), data = _coloured_splats(encoding);
+		const Color paint(0.9f, 0.1f, 0.6f);
+		Dictionary state = data->capture_brush_affected_state(Vector3(), 10.0f);
+		data->apply_brush_stroke(Vector3(), 10.0f, paint, 0.7f, 1.0f);
+		CHECK(data->has_modifications());
+		data->restore_brush_stroke(state);
+		CHECK_FALSE(data->has_modifications()); // As if it had never been: such a world can be saved as a package again.
+		data->commit_runtime_changes();
+		Ref<::GaussianData> read = _saved_and_read(data);
+		if (read.is_null()) { FAIL("the world was not saved and read"); return; }
+		for (int i = 0; i < 4; ++i) { CHECK_MESSAGE(same(read->get_gaussian(i), before->get_gaussian(i)), "splat ", i); }
+
+		// Splat 1 had a colour of its own that is not committed yet, and splat 2 an opacity: exactly those come back.
+		const Color earlier(0.2f, 0.4f, 0.6f);
+		const auto edit_before = [&](const Ref<::GaussianData> &p_data) {
+			p_data->set_runtime_color(1, earlier);
+			p_data->set_runtime_opacity(2, 0.77f);
+		};
+		edit_before(data);
+		state = data->capture_brush_affected_state(Vector3(), 10.0f);
+		data->apply_brush_stroke(Vector3(), 10.0f, paint, 0.7f, 1.0f);
+		data->restore_brush_stroke(state);
+		CHECK(data->has_modifications());
+		data->commit_runtime_changes();
+		const Ref<::GaussianData> expected = _coloured_splats(encoding);
+		edit_before(expected);
+		expected->commit_runtime_changes();
+		for (int i = 0; i < 4; ++i) { CHECK_MESSAGE(same(data->get_gaussian(i), expected->get_gaussian(i)), "splat ", i); }
+		CHECK(_near_colour(_shader_colour(data->get_gaussian(1)), earlier));
+
+		// A stroke that was committed before it is undone: the colours from before it, up to rounding.
+		state = data->capture_brush_affected_state(Vector3(), 10.0f);
+		data->apply_brush_stroke(Vector3(), 10.0f, paint, 0.7f, 1.0f);
+		data->commit_runtime_changes();
+		CHECK_FALSE(_near_colour(_shader_colour(data->get_gaussian(0)), _shader_colour(expected->get_gaussian(0)), 0.01f));
+		data->restore_brush_stroke(state);
+		data->commit_runtime_changes();
+		for (int i = 0; i < 4; ++i) {
+			CHECK_MESSAGE(_near_colour(_shader_colour(data->get_gaussian(i)), _shader_colour(expected->get_gaussian(i))), "splat ", i);
+			CHECK_MESSAGE(data->get_gaussian(i).opacity == expected->get_gaussian(i).opacity, "splat ", i);
+		}
+	}
+}
+
+TEST_CASE("[GaussianSplatting] runtime colours: the legacy encoding shows the nearest colour it can, the linear one every colour") {
+	for (const GaussianDCEncoding encoding : { GAUSSIAN_DC_ENCODING_LINEAR_RGB, GAUSSIAN_DC_ENCODING_LEGACY_BIAS }) {
+		for (const float value : { -3.0f, -0.25f, -0.2f, 1.2f, 1.25f, 4.0f }) {
+			const String what = vformat("encoding %d, value %f", int(encoding), value);
+			const Ref<::GaussianData> data = _coloured_splats(encoding);
+			data->set_runtime_color(0, Color(value, value, value));
+			data->commit_runtime_changes();
+			const Gaussian g = data->get_gaussian(0);
+			CHECK_MESSAGE(Math::is_finite(g.sh_dc.r), what);
+			const float expected = encoding == GAUSSIAN_DC_ENCODING_LINEAR_RGB ? value : CLAMP(value, -0.25f, 1.25f);
+			CHECK_MESSAGE(_near_colour(_shader_colour(g), Color(expected, expected, expected), 2.0e-4f), what, ": ", _shader_colour(g).r);
+		}
 	}
 }
 

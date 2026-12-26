@@ -171,6 +171,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Still no package, but an empty world and an error that says why: worlds whose tree has instances, damaged files, worlds with more than 16 MiB
     of metadata (island ids do not count), with too many different regions in one place, or with a splat extremely far away, and
     imports that run out of memory, time or disk space.
+- **A game can edit the splats of a shown world without losing the world.** This is for worlds in memory
+  (`GaussianSplatWorld.gaussian_data`) up to 300,000 splats that have no HLOD tree of their own. After
+  `GaussianData.commit_runtime_changes()` or a setter, the world left the HLOD route until `apply_world()` baked its tree again
+  on the main thread, and beside splat objects it disappeared. Now a worker bakes the new tree, once for all edits of a frame,
+  and the world before the edit is drawn until that is complete. A world that comes back to the screen earlier, for example
+  after another one had its place, shows its state before the edit for that moment, too.
+  - A world with a tree from `bake_hlod()` is drawn as it was before the edit until `bake_hlod()` runs again. It disappeared
+    before.
+  - Edits that are not committed (`set_runtime_*`, `apply_brush_stroke()`) are not drawn, as before, but they no longer take the
+    world off the HLOD route.
+  - `GaussianSplatWorld3D.get_edit_status()` and the signal `edit_status_changed` say what is drawn of an edit, so a script can wait
+    for it. Experimental.
+  - `save_hlod_paged()` refuses a world with edits that are not committed.
+  - Render stats: `hlod_outdated_worlds` (worlds drawn as before an edit) and `hlod_uncommitted_edit_worlds`, each with a
+    `_total`, `hlod_last_outdated_usec`, and `hlod_auto_tree_background_builds_total`. The node warns when a bake is refused.
+    The refusal `hlod_auto_tree_source_edited` is gone.
+- **Colors of runtime edits are visible colors now.** `GaussianData.set_runtime_color()`, `apply_color_range()` and
+  `apply_brush_stroke()` wrote the color into the splat as a coefficient, so `Color.BLACK` became a middle grey, and the same color
+  looked different on splats with another encoding. `commit_runtime_changes()` converts it now. *What to do:* a script that
+  subtracted 0.5 to make up for it must pass the color itself. Splats with the legacy encoding can only show values between -0.25
+  and 1.25; others become the nearest one.
+  - Undoing a brush stroke (`restore_brush_stroke()`) before a commit gives back the exact splats and leaves no edit behind.
 - `GaussianSplatHlodAutoTree.build()` keeps the metadata a project stored in a world. It dropped every key but `regions` and
   `islands`. The only key that stays behind is `gs_generator`, the digests of a generated plain file.
 - **Merged HLOD levels lose much less of the light of the leaves they replace** (#1741). An interior splat now carries
@@ -318,8 +340,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a 1 GiB bake reservation and a 5 s deadline. Larger worlds are baked offline (`bake_hlod()` or the D2 auto tree).
   Over the budget, or when the bake or its snapshot fails, the world keeps its route and says why: `hlod_reason` is one of the `hlod_auto_tree_*` keys
   (docs/reference/hlod_refusal_owners.json), counted in the render stat `hlod_auto_tree_refusals_total`, and the node warns
-  once. An in-place edit of the payload after the bake leaves the tree (`hlod_auto_tree_source_edited`) until
-  `apply_world()`. Render stats `hlod_auto_tree_builds_total` and `hlod_auto_tree_last_build_usec` report the bakes.
+  once. Render stats `hlod_auto_tree_builds_total` and `hlod_auto_tree_last_build_usec` report the bakes.
   Streamed worlds without a tree (C2a) are unchanged.
 - **A `GaussianSplatWorld3D` with a rigid transform takes the HLOD route, placed by it** (one-route ADR §12.7, PR-8,
   CLN-RT03-1). Rotation, translation and a positive uniform scale used to refuse the route with

@@ -1363,6 +1363,9 @@ bool GaussianSplatWorld::is_hlod_payload_current() const {
 }
 
 bool GaussianSplatWorld::is_hlod_runtime_snapshot_current(const GaussianSplatHlodRuntimeData &p_snapshot) const {
+    if (p_snapshot.keep_until_replaced.load()) {
+        return true;
+    }
     MutexLock world_lock(render_input_mutex);
     if (p_snapshot.is_paged()) {
         // The package is immutable (a replaced file fails its generation check on read), so a paged snapshot is
@@ -1374,10 +1377,14 @@ bool GaussianSplatWorld::is_hlod_runtime_snapshot_current(const GaussianSplatHlo
             gaussian_data.is_null() || !hlod_tree.leaf_payload_revision_valid) {
         return false;
     }
+    if (hlod_tree.leaf_payload_revision != p_snapshot.source_revision) {
+        return false; // Baked again: the snapshot describes another tree.
+    }
+    // The snapshot has its own copy of the splats the tree was baked from. An edit of the splats after that makes the tree
+    // older than they are, not wrong: the world keeps drawing the state before the edit until a new tree replaces it, and
+    // GaussianSplatWorld3D reports it (lod/hlod_runtime_edit_state.h). The same holds for edits that are not committed yet.
     RWLockRead data_lock(gaussian_data->data_rwlock);
-    return gaussian_data->get_content_revision() == p_snapshot.source_revision &&
-            hlod_tree.leaf_payload_revision == p_snapshot.source_revision &&
-            gaussian_data->animation_state_machine.is_null() && !gaussian_data->edit_state.has_runtime_modifications;
+    return gaussian_data->animation_state_machine.is_null();
 }
 
 // Runtime geometry of one node from the tree alone (no payload): the precise cell centre, the float32 centres and the
@@ -1566,10 +1573,11 @@ Error GaussianSplatWorld::capture_hlod_runtime_snapshot(Ref<GaussianSplatHlodRun
                 uint64_t(hlod_tree.interior_sh_high_order.size()) != uint64_t(next->parent_count) * next->high_order_count) {
             return fail(ERR_INVALID_DATA, "hlod_parent_extent_invalid");
         }
+        // Edits that are not committed are no refusal: capture_save_snapshot() copies the splats without them, as every route
+        // draws them.
         RWLockRead data_lock(gaussian_data->data_rwlock);
         if (gaussian_data->get_count() != next->leaf_count || gaussian_data->get_sh_high_order_count() != next->high_order_count ||
-                gaussian_data->get_sh_degree() > 4 || gaussian_data->animation_state_machine.is_valid() ||
-                gaussian_data->edit_state.has_runtime_modifications) {
+                gaussian_data->get_sh_degree() > 4 || gaussian_data->animation_state_machine.is_valid()) {
             return fail(ERR_UNAVAILABLE, "hlod_payload_layout_or_deformation_unsupported");
         }
         // Retained source, detached snapshots, tree/chunk tables, four complete histories and
@@ -1608,7 +1616,7 @@ Error GaussianSplatWorld::capture_hlod_runtime_snapshot(Ref<GaussianSplatHlodRun
             if (render_input_epoch != next->source_epoch || gaussian_data != next->source_data ||
                     next->source_data->get_content_revision() != next->source_revision ||
                     !hlod_tree.leaf_payload_revision_valid || hlod_tree.leaf_payload_revision != next->source_revision ||
-                    next->source_data->animation_state_machine.is_valid() || next->source_data->edit_state.has_runtime_modifications) {
+                    next->source_data->animation_state_machine.is_valid()) {
                 return fail(ERR_BUSY, "hlod_source_changed_during_capture");
             }
         }

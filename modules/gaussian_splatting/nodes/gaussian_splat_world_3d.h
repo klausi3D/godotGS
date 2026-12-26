@@ -28,6 +28,14 @@ class GaussianSplatWorld3D : public Node3D {
 
 public:
     enum WindMode { WIND_MODE_AUTO, WIND_MODE_ON, WIND_MODE_OFF };
+    // What is drawn of the committed edits of a world in memory (lod/hlod_runtime_edit_state.h).
+    enum EditStatus {
+        EDIT_STATUS_NOT_TRACKED, // no world in memory that this node draws on the HLOD route
+        EDIT_STATUS_SHOWN,
+        EDIT_STATUS_UPDATING, // a worker bakes the new tree, or the renderer does not have it yet
+        EDIT_STATUS_FAILED, // one of the two was refused; the next edit, bake or apply_world() tries again
+        EDIT_STATUS_NEEDS_BAKE, // the world has a tree of its own: GaussianSplatWorld.bake_hlod()
+    };
 
 private:
     Ref<GaussianSplatWorld> world;
@@ -106,6 +114,27 @@ private:
     gs_hlod_resident_auto_tree::SourceKey hlod_auto_tree_key;
     gs_hlod_resident_auto_tree::Refusal hlod_auto_tree_refusal = gs_hlod_resident_auto_tree::Refusal::NONE;
     String hlod_auto_tree_warned;
+    // Edits of the splats of the shown world (lod/hlod_runtime_edit_state.h). hlod_rebuild bakes a new automatic tree on a
+    // worker while the old candidate is drawn; hlod_rebuild_snapshot is its result for the next submission; hlod_rebuild_refused
+    // is the edited state whose bake was refused, so that it is not tried again before the next edit or apply_world().
+    // hlod_submitted_snapshot is what the last submission drew; a world with a baked tree submits it again after an edit, and
+    // while such a world is off the HLOD route, hlod_edited_snapshot keeps it for the way back, edited or not. Main thread.
+    gs_hlod_resident_auto_tree::BackgroundBuild hlod_rebuild;
+    Ref<GaussianSplatHlodRuntimeData> hlod_rebuild_snapshot;
+    gs_hlod_resident_auto_tree::SourceKey hlod_rebuild_refused;
+    // The state whose submission was refused last, and the frames since. After ERR_BUSY the director asks this node again before the
+    // second frame. If it did not, nobody tries again by itself, and get_edit_status() says FAILED.
+    static constexpr int SUBMISSION_RETRY_FRAMES = 2;
+    gs_hlod_resident_auto_tree::SourceKey hlod_submission_refused;
+    String hlod_submission_refused_reason;
+    int hlod_submission_refused_frames = 0;
+    Ref<GaussianSplatHlodRuntimeData> hlod_submitted_snapshot;
+    Ref<GaussianSplatHlodRuntimeData> hlod_edited_snapshot;
+    uint64_t hlod_outdated_since_usec = 0;
+    bool hlod_uncommitted_counted = false;
+    bool hlod_outdated_counted = false;
+    bool hlod_uncommitted_warned = false;
+    int hlod_edit_status = 0; // EditStatus, as the signal said it last
     gs_low_pass::WorldAnswer low_pass_world_answer; // Main thread.
 
     // #862 coalescing latch. True from the moment a `changed` emission from the
@@ -200,6 +229,10 @@ private:
     Ref<GaussianSplatWorld> _resolve_hlod_auto_tree(gs_hlod_resident_auto_tree::Refusal &r_refusal);
     void _refuse_hlod_auto_tree(gs_hlod_resident_auto_tree::Refusal p_refusal, const String &p_detail);
     void _check_hlod_auto_tree_source();
+    void _take_hlod_rebuild();
+    void _forget_hlod_auto_tree();
+    void _update_hlod_edit_state();
+    void _set_hlod_submitted_snapshot(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot);
     void _on_frame_pre_draw();
     void _on_world_slot_free();
     void _on_world_slot_lost();
@@ -304,6 +337,7 @@ public:
 
     void apply_world();
     void clear_world();
+    EditStatus get_edit_status() const; // What is drawn right now, also before the next frame looked at the edit.
 
     // Deletion plan v2 step 2.4 (core/gs_world_transform_bake.h). create_transformed_world(): a new world with p_transform
     // applied to every splat; with p_path saved there as a V4 package and loaded from it. Null, with an error message, when
@@ -329,6 +363,13 @@ public:
     Ref<GaussianSplatWorld> get_hlod_auto_tree_world_for_testing() const { return hlod_auto_tree_world; }
     // The per-frame source check (frame_pre_draw), callable without a RenderingServer draw. Test-only.
     void check_hlod_auto_tree_source_for_testing() { _check_hlod_auto_tree_source(); }
+    // The same with the counters of edited worlds. Test-only.
+    void check_hlod_edits_for_testing() { _check_hlod_auto_tree_source(); _update_hlod_edit_state(); }
+    void wait_for_hlod_rebuild_for_testing() const { hlod_rebuild.wait(); }
+    bool is_hlod_rebuild_running_for_testing() const { return hlod_rebuild.is_running(); }
+    Ref<GaussianSplatHlodRuntimeData> get_hlod_rebuild_snapshot_for_testing() const { return hlod_rebuild_snapshot; }
+    bool has_uncommitted_edits_for_testing() const { return hlod_uncommitted_counted; }
+    bool is_hlod_outdated_for_testing() const { return hlod_outdated_counted; }
     // Whether a submitted payload publishes p_source: p_source itself, or the payload of this node's auto-tree candidate
     // baked from p_source at its current content revision (one-route PR-6). Exact source identity either way. Test-only.
     bool submitted_payload_is_for_testing(const Ref<GaussianData> &p_submitted, const Ref<GaussianData> &p_source) const {
@@ -345,5 +386,6 @@ public:
 };
 
 VARIANT_ENUM_CAST(GaussianSplatWorld3D::WindMode);
+VARIANT_ENUM_CAST(GaussianSplatWorld3D::EditStatus);
 
 #endif // GAUSSIAN_SPLAT_WORLD_3D_H

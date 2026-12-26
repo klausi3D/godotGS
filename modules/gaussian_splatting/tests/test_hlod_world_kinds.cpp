@@ -1049,14 +1049,14 @@ TEST_CASE("[GaussianSplatting][HLOD] duplicate() of a splat world has the splats
 				opacities.resize(300);
 				opacities.fill(0.25f);
 				data->set_opacities(opacities);
-				if (kind == Kind::TREE) { CHECK(snapshot->is_current()); }
+				if (kind == Kind::TREE) { CHECK(source->is_hlod_payload_current()); }
 				CHECK(source->get_gaussian_data()->get_gaussian(7).opacity != 0.25f);
 				opacities.fill(0.75f);
 				source->get_gaussian_data()->set_opacities(opacities);
 				CHECK(data->get_gaussian(7).opacity == 0.25f);
 				if (kind == Kind::TREE) {
-					CHECK_FALSE(copy_snapshot->is_current()); // The tree of the copy knows that its splats changed.
-					CHECK_FALSE(snapshot->is_current()); // Now the original's as well.
+					CHECK_FALSE(copy->is_hlod_payload_current()); // The tree of the copy knows that its splats changed.
+					CHECK_FALSE(source->is_hlod_payload_current()); // Now the original's as well.
 				}
 			}
 			if (deep) {

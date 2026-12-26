@@ -4076,6 +4076,8 @@ func _run_resident_auto_tree_proof() -> bool:
 	if not _check(not world.has_hlod_tree() and world.gaussian_data == data and world.has_resident_gaussian_data(),
 			"auto tree: the submitted world resource was modified"):
 		return false
+	if not await _run_resident_edit_proof(world_node, renderer, data, sh, n, summary):
+		return false
 	# One-route PR-7 (OD-3) on the automatic tree: LOD off draws the auto tree's leaves cut on the HLOD route - every source
 	# splat (the in-core tree's leaves hold the source payload), no parent. Own wall-clock bound, checked after each frame.
 	var lod_off_deadline := Time.get_ticks_msec() + AT_TIMEOUT_MSEC
@@ -4097,6 +4099,84 @@ func _run_resident_auto_tree_proof() -> bool:
 	scene.queue_free()
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
+	return true
+
+
+# A game edits the splats of the shown world: the left half turns red. A worker bakes the new tree and the world before the edit
+# is drawn until then. In every frame the right half keeps its colour, and the left half is grey or red, never something else.
+func _run_resident_edit_proof(world_node: GaussianSplatWorld3D, renderer: GaussianSplatRenderer, data: GaussianData, sh: PackedFloat32Array, n: int, summary: Dictionary) -> bool:
+	var left := Vector2i(WI_SIZE.x / 2 - 30, WI_SIZE.y / 2)
+	var right := Vector2i(WI_SIZE.x / 2 + 30, WI_SIZE.y / 2)
+	var image := get_root().get_texture().get_image()
+	var grey := _wi_classify(image.get_pixelv(left))
+	if not _check(grey == "other" and _wi_classify(image.get_pixelv(right)) == grey, "edit: the slab is not grey on both sides before the edit"):
+		return false
+	var before := renderer.get_render_stats()
+	var red := _wi_dc(Color(1.0, 0.0, 0.0))
+	var edited := sh.duplicate()
+	for iz in range(n):
+		for ix in range(n / 2):
+			for channel in range(3):
+				edited[(iz * n + ix) * 3 + channel] = red[channel]
+	data.set_spherical_harmonics(edited)
+	var deadline := Time.get_ticks_msec() + AT_TIMEOUT_MSEC
+	var red_frames := 0
+	var grey_frames := 0
+	var empty_frames := 0
+	var st := {}
+	while red_frames < AT_FRAMES:
+		await RenderingServer.frame_post_draw
+		st = renderer.get_render_stats()
+		if not _check(Time.get_ticks_msec() < deadline, "edit: the edited world was not drawn in time (red=%d grey=%d empty=%d outdated=%s reason=%s)" % [
+				red_frames, grey_frames, empty_frames, st.get("hlod_outdated_worlds", "MISSING"), st.get("hlod_reason", "MISSING")]):
+			return false
+		image = get_root().get_texture().get_image()
+		var l := _wi_classify(image.get_pixelv(left))
+		var r := _wi_classify(image.get_pixelv(right))
+		if l == "background" and r == "background":
+			empty_frames += 1
+			continue
+		if not _check(r == grey and (l == grey or l == "wall"), "edit: a frame with neither the old nor the new world (left %s, right %s)" % [l, r]):
+			return false
+		if not _check(red_frames == 0 or l == "wall", "edit: the world before the edit came back"):
+			return false
+		red_frames += 1 if l == "wall" else 0
+		grey_frames += 1 if l == grey else 0
+	summary["edit_grey_frames"] = grey_frames
+	summary["edit_empty_frames"] = empty_frames
+	summary["edit_outdated_usec"] = int(st.get("hlod_last_outdated_usec", -1))
+	for key in ["hlod_auto_tree_builds_total", "hlod_auto_tree_background_builds_total"]:
+		if not _check(int(st.get(key, -1)) == int(before.get(key, -2)) + 1, "edit: %s did not count one bake on a worker (%s -> %s)" % [key, before.get(key, "MISSING"), st.get(key, "MISSING")]):
+			return false
+	if not _check(int(st.get("hlod_outdated_worlds", -1)) == 0 and int(st.get("hlod_outdated_worlds_total", -1)) == int(before.get("hlod_outdated_worlds_total", -2)) + 1,
+			"edit: the time without the edit was not reported (%s worlds, %s in total)" % [st.get("hlod_outdated_worlds", "MISSING"), st.get("hlod_outdated_worlds_total", "MISSING")]):
+		return false
+	if not _check(empty_frames == 0, "edit: %d frames without a world" % empty_frames):
+		return false
+	# A transform that nothing can place, until the world is gone, and back: the edit is still there.
+	deadline = Time.get_ticks_msec() + AT_TIMEOUT_MSEC
+	world_node.scale = Vector3(1, 2, 1)
+	var gone := false
+	while not gone:
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "edit: the stretched world is still drawn"):
+			return false
+		image = get_root().get_texture().get_image()
+		gone = _wi_classify(image.get_pixelv(left)) == "background" and _wi_classify(image.get_pixelv(right)) == "background"
+	world_node.scale = Vector3.ONE
+	red_frames = 0
+	while red_frames < AT_FRAMES:
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "edit: the world did not come back after it was stretched"):
+			return false
+		image = get_root().get_texture().get_image()
+		var l := _wi_classify(image.get_pixelv(left))
+		var r := _wi_classify(image.get_pixelv(right))
+		if red_frames == 0 and l == "background" and r == "background":
+			continue
+		if not _check(l == "wall" and r == grey, "edit: lost after the world was stretched (left %s, right %s)" % [l, r]):
+			return false
+		red_frames += 1
 	return true
 
 

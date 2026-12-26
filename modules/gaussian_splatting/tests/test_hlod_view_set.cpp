@@ -2539,7 +2539,10 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit] the view set never publishes a stale 
 	GaussianSplatHlodRuntimeData::EditedLeaf edited;
 	edited.node = 3;
 	edited.revision = 1;
+	edited.base_first = tree->nodes[3].topology.payload_first;
+	edited.base_count = tree->nodes[3].topology.payload_count;
 	tree->edited.push_back(edited);
+	CHECK(tree->sort_edited_by_base());
 	ViewSet set;
 	auto snap = snapshot(tree);
 	ViewSpec spec = perspective(1);

@@ -52,7 +52,7 @@ Check `get_renderer().get_render_stats()` (a `GaussianSplatRenderer` shared by t
 ## API
 ### Enums
 
-This class does not define any enums.
+`EditStatus`, what is drawn of the edits of a world in memory: see **Editing the splats of a shown world** below.
 
 ### Properties
 <table>
@@ -199,12 +199,17 @@ This class does not define any enums.
       <td>Returns the shared <code>GaussianSplatRenderer</code> instance for the node's World3D.</td>
       <td><code>GaussianSplatWorld3D::get_renderer</code></td>
     </tr>
+    <tr>
+      <td><code>get_edit_status()</code></td>
+      <td>What is drawn of the committed edits of the world's splats, as an <code>EditStatus</code>.</td>
+      <td><code>GaussianSplatWorld3D::get_edit_status</code></td>
+    </tr>
   </tbody>
 </table>
 
 ### Signals
 
-This class does not define any signals.
+- `edit_status_changed(status: int)`: `get_edit_status()` has another value.
 
 ## Examples
 ```gdscript
@@ -260,6 +265,50 @@ func switch_level(old: GaussianSplatWorld3D, new: GaussianSplatWorld3D) -> void:
   So two levels shown in turns in every frame do not rebuild their GPU data in every frame: one of them stays, and the frames of
   the other one have no splat world.
 - `prepare_ray_query_region()` prepares the drawn world only. Rays do not hit hidden worlds.
+
+### Editing the splats of a shown world
+
+A game can change the splats of a world that is in memory (`GaussianSplatWorld.gaussian_data`): with
+`GaussianData.commit_runtime_changes()` after `set_runtime_*` or `apply_brush_stroke()`, or with setters such as `set_opacities()`.
+
+```gdscript
+func scorch(world_node: GaussianSplatWorld3D, center: Vector3, radius: float) -> void:
+    var data := world_node.world.gaussian_data
+    data.apply_brush_stroke(world_node.to_local(center), radius, Color.BLACK, 1.0, 0.8)
+    data.commit_runtime_changes()
+```
+
+- **A world without an HLOD tree of its own, up to 300,000 splats:** the node has a tree baked for it, and bakes a new one on a
+  worker after an edit. Until that is complete, the world is drawn as it was before. That takes about as long as the first bake,
+  1 to 2 seconds for 250,000 splats in a development build. All edits of a frame are in one bake. Edits during a bake are in the
+  next one, so under steady edits the picture lags behind but keeps following.
+- **A world with a tree from `GaussianSplatWorld.bake_hlod()`:** it is drawn as before the edit until you call `bake_hlod()` again.
+- **A paged world**, which is what an import gives, has no `gaussian_data` and cannot be edited this way.
+- Edits that are not committed are not drawn, and `save_hlod_paged()` refuses to write a world that has some.
+- **Collision does not follow.** A collision shape baked from the splats stays as it is; bake it again after the edit.
+- **A baked world that was edited** needs `bake_hlod()` before a second node can draw it on the HLOD route. Only a node that
+  showed it before the edit still has the old state to draw, also if it left the route in between, for example with a scale that
+  is not uniform. It keeps a copy of the splats for that.
+- Colors are visible colors: `Color.BLACK` is black, whatever encoding the splats have.
+
+`get_edit_status()` says what is drawn, and `edit_status_changed` when that changes. A cut to a distant view right after an
+explosion can wait for it:
+
+```gdscript
+data.commit_runtime_changes()
+while world_node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_UPDATING:
+    await world_node.edit_status_changed
+```
+
+| Status | Meaning |
+| --- | --- |
+| `EDIT_STATUS_SHOWN` | The picture has all committed edits. |
+| `EDIT_STATUS_UPDATING` | A worker bakes the new tree, or a new tree is not drawn yet. |
+| `EDIT_STATUS_FAILED` | The bake was refused, or the renderer refused the new tree. A warning says so. The next edit, `bake_hlod()` or `apply_world()` tries again. A refusal by the renderer shows after two drawn frames, because a busy renderer is asked again first. |
+| `EDIT_STATUS_NEEDS_BAKE` | The world has a tree of its own. Call `GaussianSplatWorld.bake_hlod()`. |
+| `EDIT_STATUS_NOT_TRACKED` | The node draws no world in memory on the HLOD route. |
+
+- The render stats `hlod_outdated_worlds` and `hlod_uncommitted_edit_worlds` count worlds whose picture lacks an edit.
 
 ## Troubleshooting
 <table>
