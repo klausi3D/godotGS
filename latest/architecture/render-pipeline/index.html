@@ -5374,12 +5374,12 @@
 <p>This document describes the runtime render pipeline in detail: frame entry, route selection, stage execution, and fallback behavior.</p>
 <h2 id="canonical-pipeline-entry-points">Canonical Pipeline Entry Points<a class="headerlink" href="#canonical-pipeline-entry-points" title="Permanent link">¶</a></h2>
 <ul>
-<li>Frame entry: <a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp">../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp</a> (<code>render_scene_instance</code>)</li>
-<li>Streaming path orchestration: <a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp">../../modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp</a></li>
-<li>Instancing execution mode decisions: <a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/modules/gaussian_splatting/renderer/render_instancing_orchestrator.cpp">../../modules/gaussian_splatting/renderer/render_instancing_orchestrator.cpp</a></li>
-<li>Stage runner interface: <a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/modules/gaussian_splatting/renderer/render_pipeline_stages.h">../../modules/gaussian_splatting/renderer/render_pipeline_stages.h</a></li>
-<li>Stage implementations: <a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/modules/gaussian_splatting/renderer/render_pipeline_stages.cpp">../../modules/gaussian_splatting/renderer/render_pipeline_stages.cpp</a></li>
-<li>Tile raster/resolve backend: <a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/modules/gaussian_splatting/renderer/tile_render_stages.cpp">../../modules/gaussian_splatting/renderer/tile_render_stages.cpp</a></li>
+<li>Frame entry: <a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp">../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp</a> (<code>render_scene_instance</code>)</li>
+<li>Streaming path orchestration: <a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp">../../modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp</a></li>
+<li>Instancing execution mode decisions: <a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/modules/gaussian_splatting/renderer/render_instancing_orchestrator.cpp">../../modules/gaussian_splatting/renderer/render_instancing_orchestrator.cpp</a></li>
+<li>Stage runner interface: <a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/modules/gaussian_splatting/renderer/render_pipeline_stages.h">../../modules/gaussian_splatting/renderer/render_pipeline_stages.h</a></li>
+<li>Stage implementations: <a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/modules/gaussian_splatting/renderer/render_pipeline_stages.cpp">../../modules/gaussian_splatting/renderer/render_pipeline_stages.cpp</a></li>
+<li>Tile raster/resolve backend: <a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/modules/gaussian_splatting/renderer/tile_render_stages.cpp">../../modules/gaussian_splatting/renderer/tile_render_stages.cpp</a></li>
 </ul>
 <h2 id="frame-execution-flow">Frame Execution Flow<a class="headerlink" href="#frame-execution-flow" title="Permanent link">¶</a></h2>
 <h3 id="route-decisions">Route Decisions<a class="headerlink" href="#route-decisions" title="Permanent link">¶</a></h3>
@@ -5429,8 +5429,8 @@ frame is skipped with a typed reason and nothing else is tried in the same frame
 older chunk-streaming route is still in the tree, but nothing starts it; it goes in a later change.</p>
 <p>Related sources:</p>
 <ul>
-<li><a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp">../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp</a> (<code>build_frame_backend_plan</code>)</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp">../../modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp</a></li>
+<li><a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp">../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp</a> (<code>build_frame_backend_plan</code>)</li>
+<li><a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp">../../modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp</a></li>
 </ul>
 <h2 id="stage-contracts">Stage Contracts<a class="headerlink" href="#stage-contracts" title="Permanent link">¶</a></h2>
 <h3 id="cull-stage">Cull Stage<a class="headerlink" href="#cull-stage" title="Permanent link">¶</a></h3>
@@ -5460,24 +5460,94 @@ pre-upscale seam: after the MSAA resolve and the SSIL framebuffer copy, before
 the FSR2/MetalFX-temporal/TAA block and before
 <code>_render_buffers_post_process_and_tonemap</code> (see the "Gaussian Splats
 Pre-Upscale" block in
-<a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp"><code>render_forward_clustered.cpp</code></a>,
+<a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp"><code>render_forward_clustered.cpp</code></a>,
 <code>RenderForwardClustered::_render_scene</code>). This places the write before <em>every</em>
 consumer of the internal color texture — FSR2 reads it as <code>params.color</code>,
 TAA processes it, tonemap consumes it last — which is what fixes
 GS-AUDIT-GPU-001 (the legacy post-scene hook wrote the internal texture after
 those consumers, so splats were absent on every scaled/temporal viewport at the
 shipped default <code>composite/depth_test=true</code>).</p>
+<p><strong>Transparent objects (#1859).</strong> The block above runs after Godot's transparent pass, so on
+its own it paints splats over every transparent object in front of them. When a view has a
+transparent object that is not wholly behind its splats,
+<code>RenderForwardClustered::_render_transparents_around_gaussian_splats</code> takes the place of the
+transparent pass. It keeps the order of Godot's list and cuts it in three:</p>
+<ol>
+<li>Objects behind the splats, then the objects that are neither behind nor in front, are drawn as
+   always. <code>gs_transparent_order::SplatBounds</code> decides that from world-space bounds, grown by how far
+   wind and effectors can move a splat (<code>gaussian_get_drawn_world_aabb</code>): one box is behind another if a plane separates them and the camera is on the side of the other. Bounds that
+   say nothing (smoke around a statue, water with a tree in it) count as neither.</li>
+<li>The splats are composited into a layer of their own, and the layer is blended over the scene.
+   With MSAA it is blended into every sample, so the samples of a mesh edge keep their colors.</li>
+<li>The objects that are neither are drawn once more through a depth buffer of their own
+   (<code>GsSplatSceneDepthPass</code>). It passes a fragment only where the splats cover at least half of the
+   pixel and the fragment is in front of their depth. That depth is where the front-to-back
+   coverage reaches one half (the alpha of the raster's normal texture): a faint splat floating in
+   front does not count, nor do splats far behind a nearly solid surface.</li>
+<li>The objects in front of the splats are drawn as always.</li>
+</ol>
+<p>What follows from that:</p>
+<ul>
+<li>An object behind or in front is exact at any coverage. One that is neither is an approximation
+  where the splats are half transparent; the
+  <a href="../adr-reference-quality-contract/#transparency-ordering-with-godot-transparents">accepted contract</a>
+  lists the errors.</li>
+<li>An object with <code>depth_test_disabled</code> or an inverted depth test counts as in front. One with a
+  stencil or without a depth test in the middle of the list is drawn before the splats only.</li>
+<li><code>hint_screen_texture</code> and <code>hint_depth_texture</code> see the splats in materials of objects that are not
+  behind them. The normal-roughness texture does not have them.</li>
+<li>SSIL never sees the splats. It reads a copy of the last picture, and that copy is made before the
+  splats in either order. When the splats come between the transparent objects, the objects wholly in
+  front of the splats and the result of compositor effects at <code>POST_TRANSPARENT</code> are missing in it.</li>
+<li>Compositor effects at <code>POST_TRANSPARENT</code> run before the splats when every transparent object is behind
+  them (or there is none), and after them otherwise. So the result of such an effect can change when a
+  pane of glass comes into view. SSR runs before all transparent objects and is not affected.</li>
+<li>The scene depth buffer never contains splats, so TAA, FSR2 and depth of field see what they see
+  without a transparent object.</li>
+<li>The composite and the clip of the splats use the opaque depth, also if a transparent object
+  writes depth.</li>
+<li>Without a composite (all splat objects hidden, nothing loaded) the transparent objects are drawn
+  as always, and nothing is blended.</li>
+<li>An object whose mesh is moved outside its bounds by a shader can be taken for behind or in front;
+  <code>custom_aabb</code> corrects that.</li>
+</ul>
+<p>The splats are rastered into a part of a larger grid when the view is smaller than the one before it (#1873).
+The depth pass reads only that part: <code>drawn_width</code> and <code>drawn_height</code> of <code>GsSplatSceneDepthPush</code>.</p>
+<p>If the per-pixel sorting cannot run, the splats are drawn over the objects around them, as before #1859, and
+<code>get_render_stats()</code> says so: <code>transparent_order_fallbacks_total</code>, <code>transparent_order_fallbacks_by_reason</code> and
+<code>transparent_order_last_fallback_reason</code>. That is also so, from the same picture on, if one of the textures for the
+sorting cannot be created (<code>texture_not_created</code>): the view keeps none of them and tries again after a minute, or when
+its buffers are made anew. <code>transparent_order_texture_failures_total</code> counts the tries.</p>
+<p>The textures take 20 bytes per pixel of the view without MSAA, and more if a material reads the screen or a transparent object
+writes depth. A view makes them for the first object that needs them and keeps them until its buffers are made anew, for example
+at another size, or until the memory budget needs the room. The shaders and pipelines are made before, in the first two
+pictures with splats.</p>
+<p>The textures belong to the memory budget of the splats (<code>rendering/gaussian_splatting/hlod/route_vram_budget_mb</code>): they are
+the source <code>transparent_order</code> in <code>hlod_route_live_bytes_by_source</code> and a term of the frame class. The world, the views and
+the objects come first. If the textures do not fit beside a streamed world, a smaller pool is built beside the drawing one,
+and the old order stays until its bytes are free (<code>route_budget_waits</code>). If no smaller pool makes the room, or both pools do
+not fit for a moment, the old order stays (<code>route_budget_refused</code>) and the view asks again after a minute, or when its size,
+the budget or the world changes. The reserve stays for a minute after the last transparent object that needed it, so that
+an object that comes and goes does not rebuild the pool. When a world, a view or an object is refused for memory, the
+textures are freed first.</p>
+<p><code>transparent_order_sorted_views_total</code>,
+<code>transparent_order_between_views_total</code> and <code>transparent_order_between_objects_last</code> count the views that were
+sorted and the surfaces drawn twice. All of them are for the whole process, not for one renderer. Forward Mobile
+does not count: it never asks. The GPU times are <code>splat_depth</code> and <code>transparent_order</code> in <code>gpu_pass_timing</code>
+(<a href="../../timing_metrics_reference/#gpu-timing-completeness-bv-04b">timing reference</a>).</p>
+<p>Multiview, reflection probes and Forward Mobile composite after the scene (below) and still
+paint splats over transparent objects.</p>
 <p><strong>Target.</strong> In the pre-upscale phase the composite destination is pinned to the
 internal scene color buffer; the historical present-target redirect and the
 present-framebuffer graphics blend are disabled for this phase
 (<code>OutputCompositor::integrate_final_output</code>, <code>pre_upscale_phase</code> in
-<a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/modules/gaussian_splatting/interfaces/output_compositor.cpp"><code>output_compositor.cpp</code></a>).
+<a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/modules/gaussian_splatting/interfaces/output_compositor.cpp"><code>output_compositor.cpp</code></a>).
 Depth compare runs at internal resolution on both sides, so no rescaled depth
 sampling is needed.</p>
 <p><strong>Source encoding.</strong> The splat raster output is treated as premultiplied,
 display-referred, sRGB-encoded LDR — the raster target format is coerced to
 RGBA8 UNORM by <code>_resolve_compute_friendly_raster_format</code>
-(<a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/modules/gaussian_splatting/renderer/render_pipeline_stages.cpp"><code>render_pipeline_stages.cpp</code></a>).
+(<a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/modules/gaussian_splatting/renderer/render_pipeline_stages.cpp"><code>render_pipeline_stages.cpp</code></a>).
 Ground truth for that definition is the shipped legacy composite: it wrote the
 raster bytes <em>unconverted</em> into the presented target (whose content is
 sRGB-encoded), and the raster/resolve shaders perform no color-space
@@ -5487,7 +5557,7 @@ legacy present-target composite is exactly the appearance the decode preserves.
 The pre-upscale destination is the <em>linear</em> pre-tonemap scene buffer, so the
 compute blit decodes the source sRGB→linear on straight (un-premultiplied)
 color before blending (<code>source_decode_srgb</code> in
-<a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/modules/gaussian_splatting/shaders/viewport_blit.glsl"><code>viewport_blit.glsl</code></a>
+<a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/modules/gaussian_splatting/shaders/viewport_blit.glsl"><code>viewport_blit.glsl</code></a>
 and its host mirror <code>ViewportBlitPushConstant</code>). Splats therefore pass through
 the same tonemap/exposure as meshes. If the compute composite cannot run, the
 graphics fallback composites <em>without</em> the decode and reports
@@ -5521,7 +5591,9 @@ rather than by the six-config visual matrix.</p>
   <code>skip_cause_stage = "view_count"</code>), no splats, meshes unaffected. Per-eye
   rendering is #1160 step 2.</li>
 <li><strong>Forward mobile</strong> has no pre-upscale hook yet; it keeps the legacy
-  post-scene path (mobile-parity delta tracked as follow-up work on #921).</li>
+  post-scene path (mobile-parity delta tracked as follow-up work on #921). It draws opaque
+  objects, sky and transparent objects in one render pass, so the order of #1859 would need
+  that pass to be split.</li>
 <li><strong>Reflection probes</strong> never run post-process and keep the legacy path.</li>
 <li>The legacy hook in <code>RendererSceneRenderRD::render_scene</code> is gated on
   <code>render_data.gaussian_composite_pre_upscale</code> so the two phases can never
@@ -5608,7 +5680,7 @@ Splats supply <strong>colour only</strong>.</p>
 <ul>
 <li><strong>Residual risk (named, not covered by the six-config oracle).</strong> Splats publish
   no motion vectors and no depth write-back (<code>viewport_blit.glsl</code> writes colour and
-  coverage-alpha only). Measured on a real scan with a moving camera (#1025):
+  coverage-alpha only; the depth of #1859 is in a buffer of its own). Measured on a real scan with a moving camera (#1025):
   <strong>under FSR2 this costs nothing</strong> — 0.000 frames of staleness at scale 1.0 on
   both a 15°/s and a 56°/s pan, because FSR2 detects the <code>(-1,-1)</code> velocity
   sentinel and derives a camera motion vector from depth, and because the reactive
@@ -5629,21 +5701,21 @@ Splats supply <strong>colour only</strong>.</p>
   (<code>render_scene_buffers_rd.cpp</code>, <code>get_depth_usage_bits()</code> — only the resolve
   target may be storage). It needs a separate depth-only raster pass.</p>
 <p>The ordering, phase gating, and encoding mirror are guarded by
-<a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/tests/ci/check_gs_pre_upscale_hook.py"><code>tests/ci/check_gs_pre_upscale_hook.py</code></a>
+<a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/tests/ci/check_gs_pre_upscale_hook.py"><code>tests/ci/check_gs_pre_upscale_hook.py</code></a>
 in the <code>--guard-only</code> lane.</p>
 <h2 id="fallback-and-failure-semantics">Fallback and Failure Semantics<a class="headerlink" href="#fallback-and-failure-semantics" title="Permanent link">¶</a></h2>
 <p>When prerequisites are missing (device, buffers, or readiness invariants), the renderer records explicit readiness state and avoids publishing invalid stage results.</p>
 <p>Relevant code:</p>
 <ul>
-<li><a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp">../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp</a></li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/modules/gaussian_splatting/renderer/render_pipeline_stages.cpp">../../modules/gaussian_splatting/renderer/render_pipeline_stages.cpp</a></li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/modules/gaussian_splatting/renderer/render_diagnostics_orchestrator.cpp">../../modules/gaussian_splatting/renderer/render_diagnostics_orchestrator.cpp</a></li>
+<li><a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp">../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp</a></li>
+<li><a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/modules/gaussian_splatting/renderer/render_pipeline_stages.cpp">../../modules/gaussian_splatting/renderer/render_pipeline_stages.cpp</a></li>
+<li><a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/modules/gaussian_splatting/renderer/render_diagnostics_orchestrator.cpp">../../modules/gaussian_splatting/renderer/render_diagnostics_orchestrator.cpp</a></li>
 </ul>
 <h2 id="related-docs">Related Docs<a class="headerlink" href="#related-docs" title="Permanent link">¶</a></h2>
 <ul>
 <li><a href="../overview/">Architecture overview</a></li>
 <li><a href="../lighting-system/">Lighting details</a></li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/7c03e833bb588169396eef5f929f94b5fbf0147a/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md">Memory and residency design</a></li>
+<li><a href="https://github.com/klausi3D/godotGS/blob/63a4f9c35d3b0313314b2069a62e1870e44acfe0/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md">Memory and residency design</a></li>
 </ul>
 <h2 id="raster-publication-result">Raster publication result<a class="headerlink" href="#raster-publication-result" title="Permanent link">¶</a></h2>
 <p>Compute and fragment raster stages report successful command recording or failed
@@ -5673,7 +5745,7 @@ includes failed attempts; GPU timestamps describe recorded work only.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-25
+    Source updated: 2026-12-26
   </span>
 
     

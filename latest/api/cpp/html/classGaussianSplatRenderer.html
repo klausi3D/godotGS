@@ -700,7 +700,12 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:a1f317102714da2bf2286b7476c613f0b" id="r_a1f317102714da2bf2286b7476c613f0b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1f317102714da2bf2286b7476c613f0b">prepare_hlod_frame</a> (const <a class="el" href="structGaussianSplatRenderer_1_1RenderFrameContext.html">RenderFrameContext</a> &amp;p_context)</td></tr>
 <tr class="memitem:acfb79a17c96a8a5fae28aee6feca1b24" id="r_acfb79a17c96a8a5fae28aee6feca1b24"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acfb79a17c96a8a5fae28aee6feca1b24">get_hlod_owned_byte_upper_bound</a> (uint64_t &amp;r_bytes) const</td></tr>
 <tr class="memitem:acb000c70401ed9208d61589993963319" id="r_acb000c70401ed9208d61589993963319"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acb000c70401ed9208d61589993963319">get_hlod_device_byte_measurement</a> (uint64_t &amp;r_bytes) const</td></tr>
-<tr class="memitem:ac520856694f5ec9c76b2a2109f111c02" id="r_ac520856694f5ec9c76b2a2109f111c02"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__budget_1_1WorldDecision.html">gs_hlod_budget::WorldDecision</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac520856694f5ec9c76b2a2109f111c02">admit_hlod_world</a> (const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;p_snapshot, int p_max_splats, int64_t p_setting_mb=-1, const Vector2i &amp;p_view=Vector2i())</td></tr>
+<tr class="memitem:ab080f49f014a1c78ee704d7dc83c4e44" id="r_ab080f49f014a1c78ee704d7dc83c4e44"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__budget_1_1WorldDecision.html">gs_hlod_budget::WorldDecision</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab080f49f014a1c78ee704d7dc83c4e44">admit_hlod_world</a> (const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;p_snapshot, int p_max_splats, int64_t p_setting_mb=-1, const Vector2i &amp;p_view=Vector2i(), uint64_t p_transparent_order_bytes=UINT64_MAX)</td></tr>
+<tr class="memitem:ad0e2ec60a49b402038fb239cdf28223d" id="r_ad0e2ec60a49b402038fb239cdf28223d"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad0e2ec60a49b402038fb239cdf28223d">admit_transparent_order</a> (const RenderSceneBuffersRD *p_buffers, uint64_t p_new_bytes, <a class="el" href="namespacegs__transparent__order.html#a3e7ddce66f87ee97bdd9f276e3d05206">gs_transparent_order::Fallback</a> &amp;r_fallback)</td></tr>
+<tr class="memitem:a5e4f5ca2e7011219ff2f88279d4116fb" id="r_a5e4f5ca2e7011219ff2f88279d4116fb"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5e4f5ca2e7011219ff2f88279d4116fb">note_transparent_order</a> (const RenderSceneBuffersRD *p_buffers, const StringName &amp;p_scope, RID p_texture, uint64_t p_bytes)</td></tr>
+<tr class="memitem:aca6a8610e94bdcaba06811afd59781d5" id="r_aca6a8610e94bdcaba06811afd59781d5"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aca6a8610e94bdcaba06811afd59781d5">hlod_reserve_transparent_order</a> (uint64_t p_bytes)</td></tr>
+<tr class="memitem:afb7c849dbee121ecb681ce31b85d9dd1" id="r_afb7c849dbee121ecb681ce31b85d9dd1"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afb7c849dbee121ecb681ce31b85d9dd1">hlod_tend_transparent_order</a> ()</td></tr>
+<tr class="memitem:acd2b596bde5cc157dcad64d26b198285" id="r_acd2b596bde5cc157dcad64d26b198285"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acd2b596bde5cc157dcad64d26b198285">hlod_give_up_transparent_order</a> ()</td></tr>
 <tr class="memitem:ad52b8be332593ac46835a0249f1c2389" id="r_ad52b8be332593ac46835a0249f1c2389"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad52b8be332593ac46835a0249f1c2389">readmit_hlod_world_for_budget_change</a> ()</td></tr>
 <tr class="memitem:a4b847d111a0527a82c23fa11a5a2720e" id="r_a4b847d111a0527a82c23fa11a5a2720e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4b847d111a0527a82c23fa11a5a2720e">readmit_hlod_world_for_overlap_demand</a> ()</td></tr>
 <tr class="memitem:abc0f3f6bafc4e28436cae4585e3526f6" id="r_abc0f3f6bafc4e28436cae4585e3526f6"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abc0f3f6bafc4e28436cae4585e3526f6">apply_hlod_world_admission</a> (const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;p_snapshot, const <a class="el" href="structgs__hlod__budget_1_1WorldDecision.html">gs_hlod_budget::WorldDecision</a> &amp;p_decision)</td></tr>
@@ -3395,8 +3400,8 @@ Usage</h2>
 
 </div>
 </div>
-<a id="ac520856694f5ec9c76b2a2109f111c02" name="ac520856694f5ec9c76b2a2109f111c02"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac520856694f5ec9c76b2a2109f111c02">&#9670;&#160;</a></span>admit_hlod_world()</h2>
+<a id="ab080f49f014a1c78ee704d7dc83c4e44" name="ab080f49f014a1c78ee704d7dc83c4e44"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab080f49f014a1c78ee704d7dc83c4e44">&#9670;&#160;</a></span>admit_hlod_world()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -3419,7 +3424,38 @@ Usage</h2>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">const Vector2i &amp;</td>          <td class="paramname"><span class="paramname"><em>p_view</em></span><span class="paramdefsep"> = </span><span class="paramdefval">Vector2i()</span>&#160;)</td>
+          <td class="paramtype">const Vector2i &amp;</td>          <td class="paramname"><span class="paramname"><em>p_view</em></span><span class="paramdefsep"> = </span><span class="paramdefval">Vector2i()</span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_transparent_order_bytes</em></span><span class="paramdefsep"> = </span><span class="paramdefval">UINT64_MAX</span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ad0e2ec60a49b402038fb239cdf28223d" name="ad0e2ec60a49b402038fb239cdf28223d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad0e2ec60a49b402038fb239cdf28223d">&#9670;&#160;</a></span>admit_transparent_order()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatRenderer::admit_transparent_order </td>
+          <td>(</td>
+          <td class="paramtype">const RenderSceneBuffersRD *</td>          <td class="paramname"><span class="paramname"><em>p_buffers</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_new_bytes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespacegs__transparent__order.html#a3e7ddce66f87ee97bdd9f276e3d05206">gs_transparent_order::Fallback</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_fallback</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -8489,6 +8525,23 @@ Usage</h2>
 
 </div>
 </div>
+<a id="acd2b596bde5cc157dcad64d26b198285" name="acd2b596bde5cc157dcad64d26b198285"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#acd2b596bde5cc157dcad64d26b198285">&#9670;&#160;</a></span>hlod_give_up_transparent_order()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatRenderer::hlod_give_up_transparent_order </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a963f99d605f9798853e133aa315d1fbc" name="a963f99d605f9798853e133aa315d1fbc"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a963f99d605f9798853e133aa315d1fbc">&#9670;&#160;</a></span>hlod_grid_in_the_way()</h2>
 
@@ -8843,6 +8896,23 @@ Usage</h2>
 
 </div>
 </div>
+<a id="aca6a8610e94bdcaba06811afd59781d5" name="aca6a8610e94bdcaba06811afd59781d5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aca6a8610e94bdcaba06811afd59781d5">&#9670;&#160;</a></span>hlod_reserve_transparent_order()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatRenderer::hlod_reserve_transparent_order </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_bytes</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a6ca441b3ca67bf13532e3f8af0ea9e76" name="a6ca441b3ca67bf13532e3f8af0ea9e76"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a6ca441b3ca67bf13532e3f8af0ea9e76">&#9670;&#160;</a></span>hlod_root_fits_beside()</h2>
 
@@ -9025,6 +9095,23 @@ Usage</h2>
           <td>(</td>
           <td class="paramtype">const <a class="el" href="structInstanceDataGPU.html">InstanceDataGPU</a> *</td>          <td class="paramname"><span class="paramname"><em>p_instance</em></span></td><td>)</td>
           <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="afb7c849dbee121ecb681ce31b85d9dd1" name="afb7c849dbee121ecb681ce31b85d9dd1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afb7c849dbee121ecb681ce31b85d9dd1">&#9670;&#160;</a></span>hlod_tend_transparent_order()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatRenderer::hlod_tend_transparent_order </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -9847,6 +9934,37 @@ Usage</h2>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_reason</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a5e4f5ca2e7011219ff2f88279d4116fb" name="a5e4f5ca2e7011219ff2f88279d4116fb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5e4f5ca2e7011219ff2f88279d4116fb">&#9670;&#160;</a></span>note_transparent_order()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatRenderer::note_transparent_order </td>
+          <td>(</td>
+          <td class="paramtype">const RenderSceneBuffersRD *</td>          <td class="paramname"><span class="paramname"><em>p_buffers</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const StringName &amp;</td>          <td class="paramname"><span class="paramname"><em>p_scope</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">RID</td>          <td class="paramname"><span class="paramname"><em>p_texture</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_bytes</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

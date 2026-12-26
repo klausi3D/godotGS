@@ -9,6 +9,7 @@ var classRouteOwnedLedger =
       [ "TARGET_TEXTURES", "classRouteOwnedLedger.html#a4d41db27bbf71ecc41845338291fd22ca6dde7fb60328120c888851dcb232f057", null ],
       [ "COMPOSITOR", "classRouteOwnedLedger.html#a4d41db27bbf71ecc41845338291fd22ca1e12cfee3f04c07818d91e4307bac478", null ],
       [ "SHADOW_CASTER", "classRouteOwnedLedger.html#a4d41db27bbf71ecc41845338291fd22cacb79be3d9a3ce820626b9fab89e41b2a", null ],
+      [ "TRANSPARENT_ORDER", "classRouteOwnedLedger.html#a4d41db27bbf71ecc41845338291fd22ca526e83e28694590e7065ad795be7eee4", null ],
       [ "SOURCE_COUNT", "classRouteOwnedLedger.html#a4d41db27bbf71ecc41845338291fd22cae3445bbde4b88988245e5b454dd387ff", null ]
     ] ],
     [ "clear", "classRouteOwnedLedger.html#a23754ed84eae7d90d09feb2260a8eb85", null ],

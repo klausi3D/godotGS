@@ -16,6 +16,11 @@ var searchData=
   ['mode_5f3d_13',['MODE_3D',['../classGaussianSplatRenderer.html#a91cb3531ac5079da25fb4c11d1376472a3b17b5c3aa29216fefdc1030f249180c',1,'GaussianSplatRenderer']]],
   ['mode_5falways_14',['MODE_ALWAYS',['../namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528ab6061fb21a4ed27f598d977e232a73b5',1,'gs_low_pass']]],
   ['mode_5fautomatic_15',['MODE_AUTOMATIC',['../namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528aaab16bdf77ca03f8c2539e34816f21fb',1,'gs_low_pass']]],
-  ['mode_5fhybrid_16',['MODE_HYBRID',['../classGaussianSplatRenderer.html#a91cb3531ac5079da25fb4c11d1376472a4dfcb0041dceb6deac85bf7aa42171c7',1,'GaussianSplatRenderer']]],
-  ['mode_5foff_17',['MODE_OFF',['../namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528ab72e5e72fbdedc03674d6499eabc8b26',1,'gs_low_pass']]]
+  ['mode_5fdepth_5ftexture_16',['MODE_DEPTH_TEXTURE',['../classGsSplatSceneDepthPass.html#a22b197671a3ffb648ccaeb63729c7958a34e587668f45afa491157ac6010e13a4',1,'GsSplatSceneDepthPass']]],
+  ['mode_5fgate_17',['MODE_GATE',['../classGsSplatSceneDepthPass.html#a22b197671a3ffb648ccaeb63729c7958a8fe758f51f68d1a50931243d8c31288e',1,'GsSplatSceneDepthPass']]],
+  ['mode_5fgate_5fmsaa_18',['MODE_GATE_MSAA',['../classGsSplatSceneDepthPass.html#a22b197671a3ffb648ccaeb63729c7958ae2a5d7220ffd1fb6c6c5d6e6970749c4',1,'GsSplatSceneDepthPass']]],
+  ['mode_5fhybrid_19',['MODE_HYBRID',['../classGaussianSplatRenderer.html#a91cb3531ac5079da25fb4c11d1376472a4dfcb0041dceb6deac85bf7aa42171c7',1,'GaussianSplatRenderer']]],
+  ['mode_5fmax_20',['MODE_MAX',['../classGsSplatSceneDepthPass.html#a22b197671a3ffb648ccaeb63729c7958ad25669b99410780ac7881e11ea9d84c0',1,'GsSplatSceneDepthPass']]],
+  ['mode_5foff_21',['MODE_OFF',['../namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528ab72e5e72fbdedc03674d6499eabc8b26',1,'gs_low_pass']]],
+  ['mode_5fsplats_22',['MODE_SPLATS',['../classGsSplatSceneDepthPass.html#a22b197671a3ffb648ccaeb63729c7958a600c52583d5292c3aab52b94cef34396',1,'GsSplatSceneDepthPass']]]
 ];

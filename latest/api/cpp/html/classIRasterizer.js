@@ -7,6 +7,7 @@ var classIRasterizer =
     [ "get_depth_texture", "classIRasterizer.html#a524835521cbbbb68111a58abf95a2f45", null ],
     [ "get_depth_texture_owner", "classIRasterizer.html#ac67432880692c84dcf85a07d58392cb3", null ],
     [ "get_name", "classIRasterizer.html#a0b8b25575e24071054642abc2fb5330e", null ],
+    [ "get_normal_depth_texture", "classIRasterizer.html#a62308140c3a2caa4cd9b7c75b4de2e8a", null ],
     [ "get_output_format", "classIRasterizer.html#a084f0e36ea892354c754c7084e301df1", null ],
     [ "get_output_texture", "classIRasterizer.html#a04c9b2f0e3dc8f7e73de5e9b209e5733", null ],
     [ "get_output_texture_owner", "classIRasterizer.html#a322d891287f9f92cd26df780bfd9778c", null ],

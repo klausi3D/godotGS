@@ -84,91 +84,91 @@ digraph "GaussianSplatRenderer::RenderFrameContext"
   Node26 -> Node13 [id="edge24_Node000013_Node000026",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_route_ledger</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
   Node26 [id="Node000026",label="RouteOwnedLedger",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$classRouteOwnedLedger.html",tooltip=" "];
-  Node27 -> Node13 [id="edge25_Node000013_Node000027",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_budget_classes</TD></TR>
+  Node27 -> Node13 [id="edge25_Node000013_Node000027",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_transparent_order</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node27 [id="Node000027",label="gs_hlod_budget::Classes",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$structgs__hlod__budget_1_1Classes.html",tooltip=" "];
-  Node30 -> Node13 [id="edge26_Node000013_Node000030",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_route_clock</TD></TR>
+  Node27 [id="Node000027",label="gs_hlod_budget::Transparent\lOrder",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$structgs__hlod__budget_1_1TransparentOrder.html",tooltip=" "];
+  Node29 -> Node13 [id="edge26_Node000013_Node000029",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_budget_classes</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node30 [id="Node000030",label="gs_hlod_route_clock\l::RouteClock",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$classgs__hlod__route__clock_1_1RouteClock.html",tooltip=" "];
-  Node31 -> Node13 [id="edge27_Node000013_Node000031",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_previous_single</TD></TR>
+  Node29 [id="Node000029",label="gs_hlod_budget::Classes",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$structgs__hlod__budget_1_1Classes.html",tooltip=" "];
+  Node32 -> Node13 [id="edge27_Node000013_Node000032",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_route_clock</TD></TR>
+</TABLE>> ,fontcolor="grey" ];
+  Node32 [id="Node000032",label="gs_hlod_route_clock\l::RouteClock",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$classgs__hlod__route__clock_1_1RouteClock.html",tooltip=" "];
+  Node33 -> Node13 [id="edge28_Node000013_Node000033",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_previous_single</TD></TR>
 <TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">&nbsp;&nbsp;_view_layout</TD></TR>
 <TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_requested_layout</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node31 [id="Node000031",label="gs_hlod_budget::ViewTexture\lLayout",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structgs__hlod__budget_1_1ViewTextureLayout.html",tooltip=" "];
-  Node32 -> Node13 [id="edge28_Node000013_Node000032",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_view_texture_costs</TD></TR>
+  Node33 [id="Node000033",label="gs_hlod_budget::ViewTexture\lLayout",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structgs__hlod__budget_1_1ViewTextureLayout.html",tooltip=" "];
+  Node34 -> Node13 [id="edge29_Node000013_Node000034",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_view_texture_costs</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node32 [id="Node000032",label="gs_hlod_budget::ViewTexture\lCosts",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$classgs__hlod__budget_1_1ViewTextureCosts.html",tooltip=" "];
-  Node33 -> Node13 [id="edge29_Node000013_Node000033",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_view_extent</TD></TR>
+  Node34 [id="Node000034",label="gs_hlod_budget::ViewTexture\lCosts",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$classgs__hlod__budget_1_1ViewTextureCosts.html",tooltip=" "];
+  Node35 -> Node13 [id="edge30_Node000013_Node000035",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_view_extent</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node33 [id="Node000033",label="gs_hlod_budget::ViewExtent",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structgs__hlod__budget_1_1ViewExtent.html",tooltip=" "];
-  Node20 -> Node13 [id="edge30_Node000013_Node000020",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_instance_region</TD></TR>
+  Node35 [id="Node000035",label="gs_hlod_budget::ViewExtent",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structgs__hlod__budget_1_1ViewExtent.html",tooltip=" "];
+  Node20 -> Node13 [id="edge31_Node000013_Node000020",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_instance_region</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node21 -> Node13 [id="edge31_Node000013_Node000021",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_instance_row_data</TD></TR>
+  Node21 -> Node13 [id="edge32_Node000013_Node000021",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_instance_row_data</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node34 -> Node13 [id="edge32_Node000013_Node000034",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_validation_history</TD></TR>
+  Node36 -> Node13 [id="edge33_Node000013_Node000036",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_validation_history</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node34 [id="Node000034",label="gs_hlod_runtime::CutHistory",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$classgs__hlod__runtime_1_1CutHistory.html",tooltip=" "];
-  Node35 -> Node13 [id="edge33_Node000013_Node000035",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_splat_validation</TD></TR>
+  Node36 [id="Node000036",label="gs_hlod_runtime::CutHistory",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$classgs__hlod__runtime_1_1CutHistory.html",tooltip=" "];
+  Node37 -> Node13 [id="edge34_Node000013_Node000037",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_splat_validation</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node35 [id="Node000035",label="GaussianRenderFacadeState\l::ResourceState::HlodSplatValidation",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html",tooltip=" "];
-  Node36 -> Node13 [id="edge34_Node000013_Node000036",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_world_min</TD></TR>
+  Node37 [id="Node000037",label="GaussianRenderFacadeState\l::ResourceState::HlodSplatValidation",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html",tooltip=" "];
+  Node38 -> Node13 [id="edge35_Node000013_Node000038",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_world_min</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node36 [id="Node000036",label="GaussianRenderFacadeState\l::ResourceState::HlodWorldMinSlot",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html",tooltip=" "];
-  Node37 -> Node13 [id="edge35_Node000013_Node000037",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_overlap_world_need</TD></TR>
+  Node38 [id="Node000038",label="GaussianRenderFacadeState\l::ResourceState::HlodWorldMinSlot",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html",tooltip=" "];
+  Node39 -> Node13 [id="edge36_Node000013_Node000039",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_overlap_world_need</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node37 [id="Node000037",label="gs_hlod_bundle::OverlapWorldNeed",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structgs__hlod__bundle_1_1OverlapWorldNeed.html",tooltip=" "];
-  Node38 -> Node13 [id="edge36_Node000013_Node000038",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_record_shrink</TD></TR>
+  Node39 [id="Node000039",label="gs_hlod_bundle::OverlapWorldNeed",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structgs__hlod__bundle_1_1OverlapWorldNeed.html",tooltip=" "];
+  Node40 -> Node13 [id="edge37_Node000013_Node000040",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_record_shrink</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node38 [id="Node000038",label="GaussianRenderFacadeState\l::ResourceState::RecordStorage\lShrink",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html",tooltip=" "];
-  Node39 -> Node13 [id="edge37_Node000013_Node000039",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_shadow_caster</TD></TR>
+  Node40 [id="Node000040",label="GaussianRenderFacadeState\l::ResourceState::RecordStorage\lShrink",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html",tooltip=" "];
+  Node41 -> Node13 [id="edge38_Node000013_Node000041",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_shadow_caster</TD></TR>
 <TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">&nbsp;&nbsp;_record</TD></TR>
 <TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_shadow_light</TD></TR>
 <TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">&nbsp;&nbsp;_record</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node39 [id="Node000039",label="gs_shadow_caster::FrameRecord",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$structgs__shadow__caster_1_1FrameRecord.html",tooltip=" "];
-  Node41 -> Node13 [id="edge38_Node000013_Node000041",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_shadow_content</TD></TR>
+  Node41 [id="Node000041",label="gs_shadow_caster::FrameRecord",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$structgs__shadow__caster_1_1FrameRecord.html",tooltip=" "];
+  Node43 -> Node13 [id="edge39_Node000013_Node000043",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_shadow_content</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node41 [id="Node000041",label="gs_shadow_refresh::\lPublishedContent",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structgs__shadow__refresh_1_1PublishedContent.html",tooltip=" "];
-  Node42 -> Node13 [id="edge39_Node000013_Node000042",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_shadow_index</TD></TR>
+  Node43 [id="Node000043",label="gs_shadow_refresh::\lPublishedContent",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structgs__shadow__refresh_1_1PublishedContent.html",tooltip=" "];
+  Node57 -> Node11 [id="edge40_Node000011_Node000057",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">frame_state</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node42 [id="Node000042",label="gs_shadow_refresh::\lContentIndex",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$structgs__shadow__refresh_1_1ContentIndex.html",tooltip=" "];
-  Node55 -> Node11 [id="edge40_Node000011_Node000055",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">frame_state</TD></TR>
+  Node57 [id="Node000057",label="RenderFrameContextManager\l::FrameState",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structRenderFrameContextManager_1_1FrameState.html",tooltip=" "];
+  Node58 -> Node11 [id="edge41_Node000011_Node000058",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">performance_state</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node55 [id="Node000055",label="RenderFrameContextManager\l::FrameState",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structRenderFrameContextManager_1_1FrameState.html",tooltip=" "];
-  Node56 -> Node11 [id="edge41_Node000011_Node000056",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">performance_state</TD></TR>
+  Node58 [id="Node000058",label="GaussianRenderPerformance\l::PerformanceState",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$structGaussianRenderPerformance_1_1PerformanceState.html",tooltip=" "];
+  Node63 -> Node11 [id="edge42_Node000011_Node000063",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">debug_state</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node56 [id="Node000056",label="GaussianRenderPerformance\l::PerformanceState",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$structGaussianRenderPerformance_1_1PerformanceState.html",tooltip=" "];
-  Node61 -> Node11 [id="edge42_Node000011_Node000061",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">debug_state</TD></TR>
+  Node63 [id="Node000063",label="GaussianRenderDebug\l::DebugState\< DebugPreview\lMode, StageMetrics, PipelineEvent \>",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderDebug_1_1DebugState.html",tooltip=" "];
+  Node64 -> Node11 [id="edge43_Node000011_Node000064",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">subsystem_state</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node61 [id="Node000061",label="GaussianRenderDebug\l::DebugState\< DebugPreview\lMode, StageMetrics, PipelineEvent \>",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderDebug_1_1DebugState.html",tooltip=" "];
-  Node62 -> Node11 [id="edge43_Node000011_Node000062",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">subsystem_state</TD></TR>
+  Node64 [id="Node000064",label="GaussianRenderFacadeState\l::SubsystemState",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderFacadeState_1_1SubsystemState.html",tooltip=" "];
+  Node65 -> Node11 [id="edge44_Node000011_Node000065",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">render_config</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node62 [id="Node000062",label="GaussianRenderFacadeState\l::SubsystemState",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderFacadeState_1_1SubsystemState.html",tooltip=" "];
-  Node63 -> Node11 [id="edge44_Node000011_Node000063",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">render_config</TD></TR>
+  Node65 [id="Node000065",label="GaussianRenderConfig\l::RenderConfig\< RenderMode \>",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderConfig_1_1RenderConfig.html",tooltip=" "];
+  Node66 -> Node11 [id="edge45_Node000011_Node000066",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">pipeline_features</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node63 [id="Node000063",label="GaussianRenderConfig\l::RenderConfig\< RenderMode \>",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderConfig_1_1RenderConfig.html",tooltip=" "];
-  Node64 -> Node11 [id="edge45_Node000011_Node000064",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">pipeline_features</TD></TR>
+  Node66 [id="Node000066",label="PipelineFeatureSet",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structPipelineFeatureSet.html",tooltip=" "];
+  Node67 -> Node11 [id="edge46_Node000011_Node000067",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">sorting_pipeline</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node64 [id="Node000064",label="PipelineFeatureSet",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structPipelineFeatureSet.html",tooltip=" "];
-  Node65 -> Node11 [id="edge46_Node000011_Node000065",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">sorting_pipeline</TD></TR>
+  Node67 [id="Node000067",label="GPUSortingPipeline",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$classGPUSortingPipeline.html",tooltip=" "];
+  Node70 -> Node11 [id="edge47_Node000011_Node000070",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">sorting_state</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node65 [id="Node000065",label="GPUSortingPipeline",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$classGPUSortingPipeline.html",tooltip=" "];
-  Node68 -> Node11 [id="edge47_Node000011_Node000068",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">sorting_state</TD></TR>
+  Node70 [id="Node000070",label="GaussianRenderState\l::SortingState",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderState_1_1SortingState.html",tooltip=" "];
+  Node71 -> Node11 [id="edge48_Node000011_Node000071",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">streaming_state</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node68 [id="Node000068",label="GaussianRenderState\l::SortingState",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderState_1_1SortingState.html",tooltip=" "];
-  Node69 -> Node11 [id="edge48_Node000011_Node000069",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">streaming_state</TD></TR>
+  Node71 [id="Node000071",label="GaussianRenderState\l::StreamingState",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$structGaussianRenderState_1_1StreamingState.html",tooltip=" "];
+  Node73 -> Node11 [id="edge49_Node000011_Node000073",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">output_compositor</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node69 [id="Node000069",label="GaussianRenderState\l::StreamingState",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$structGaussianRenderState_1_1StreamingState.html",tooltip=" "];
-  Node71 -> Node11 [id="edge49_Node000011_Node000071",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">output_compositor</TD></TR>
+  Node73 [id="Node000073",label="OutputCompositor",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$classOutputCompositor.html",tooltip=" "];
+  Node75 -> Node11 [id="edge50_Node000011_Node000075",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">gpu_culler</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node71 [id="Node000071",label="OutputCompositor",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$classOutputCompositor.html",tooltip=" "];
-  Node73 -> Node11 [id="edge50_Node000011_Node000073",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">gpu_culler</TD></TR>
+  Node75 [id="Node000075",label="GPUCuller",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$classGPUCuller.html",tooltip=" "];
+  Node77 -> Node11 [id="edge51_Node000011_Node000077",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">frame_plan</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node73 [id="Node000073",label="GPUCuller",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$classGPUCuller.html",tooltip=" "];
-  Node75 -> Node11 [id="edge51_Node000011_Node000075",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">frame_plan</TD></TR>
+  Node77 [id="Node000077",label="GaussianRenderPipeline\l::RenderFramePlan",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$structGaussianRenderPipeline_1_1RenderFramePlan.html",tooltip="Planning data that determines the render path for a frame."];
+  Node81 -> Node11 [id="edge52_Node000011_Node000081",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">jacobian_debug</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node75 [id="Node000075",label="GaussianRenderPipeline\l::RenderFramePlan",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$structGaussianRenderPipeline_1_1RenderFramePlan.html",tooltip="Planning data that determines the render path for a frame."];
-  Node79 -> Node11 [id="edge52_Node000011_Node000079",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">jacobian_debug</TD></TR>
-</TABLE>> ,fontcolor="grey" ];
-  Node79 [id="Node000079",label="GaussianRenderDebug\l::JacobianDebugConfig",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderDebug_1_1JacobianDebugConfig.html",tooltip="Debug toggles for Jacobian radial stretching investigation."];
+  Node81 [id="Node000081",label="GaussianRenderDebug\l::JacobianDebugConfig",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderDebug_1_1JacobianDebugConfig.html",tooltip="Debug toggles for Jacobian radial stretching investigation."];
 }

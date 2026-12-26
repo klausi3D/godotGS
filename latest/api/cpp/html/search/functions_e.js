@@ -29,12 +29,13 @@ var searchData=
   ['note_5fmax_5fsplats_5frefusal_26',['note_max_splats_refusal',['../classGaussianSplatRenderer.html#a3f9e6207e8248aef096ce1bc2cdff650',1,'GaussianSplatRenderer']]],
   ['note_5fsorted_5fframe_5fpublished_27',['note_sorted_frame_published',['../structGaussianSplatting_1_1TileGlobalSortResources.html#a028b9ecde5ff4e304ff2f7fc2fa52db9',1,'GaussianSplatting::TileGlobalSortResources']]],
   ['note_5fsuccessful_5feviction_28',['note_successful_eviction',['../classResidencyBudgetController.html#a5d9c84875fa4408a8c57e7cb74204512',1,'ResidencyBudgetController']]],
-  ['notify_5fcamera_5fcut_29',['notify_camera_cut',['../classGaussianSplatRenderer.html#ac16caa34a9c48508f6c0f0bb8f41de48',1,'GaussianSplatRenderer']]],
-  ['notify_5fcompleted_30',['notify_completed',['../classIRenderThreadDispatcher.html#a32d4de0097c995128d5a25cec760da51',1,'IRenderThreadDispatcher::notify_completed()'],['../classRenderThreadDispatcher.html#a1e1f06d20b5cd03b8c6546ed94acc208',1,'RenderThreadDispatcher::notify_completed()']]],
-  ['notify_5ferror_31',['notify_error',['../classGaussianRenderingDiagnostics.html#a5a36234cec50b0ffab7190c21eef4e9c',1,'GaussianRenderingDiagnostics']]],
-  ['notify_5fframe_5fcompleted_32',['notify_frame_completed',['../classGaussianRenderingDiagnostics.html#a42e7186c4311f3a447ab9cc16e3db80c',1,'GaussianRenderingDiagnostics']]],
-  ['notify_5frecovery_33',['notify_recovery',['../classGaussianRenderingDiagnostics.html#a874efbca34267491288351432b723665',1,'GaussianRenderingDiagnostics']]],
-  ['notify_5frenderer_5fdebug_5fhud_5fsources_5fchanged_34',['notify_renderer_debug_hud_sources_changed',['../classGaussianSplatSceneDirector.html#a9b92e496f0329b5fc43add1ba4d4e5a8',1,'GaussianSplatSceneDirector']]],
-  ['notify_5frenderer_5fstate_5fchange_35',['notify_renderer_state_change',['../classInteractiveStateManager.html#af9a254dfe39b9932d06f165800a720ae',1,'InteractiveStateManager']]],
-  ['now_36',['now',['../classgs__hlod__route__clock_1_1RouteClock.html#ad4d13c97f4ffeea23187c3fbe4264229',1,'gs_hlod_route_clock::RouteClock']]]
+  ['note_5ftransparent_5forder_29',['note_transparent_order',['../classGaussianSplatRenderer.html#a5e4f5ca2e7011219ff2f88279d4116fb',1,'GaussianSplatRenderer']]],
+  ['notify_5fcamera_5fcut_30',['notify_camera_cut',['../classGaussianSplatRenderer.html#ac16caa34a9c48508f6c0f0bb8f41de48',1,'GaussianSplatRenderer']]],
+  ['notify_5fcompleted_31',['notify_completed',['../classIRenderThreadDispatcher.html#a32d4de0097c995128d5a25cec760da51',1,'IRenderThreadDispatcher::notify_completed()'],['../classRenderThreadDispatcher.html#a1e1f06d20b5cd03b8c6546ed94acc208',1,'RenderThreadDispatcher::notify_completed()']]],
+  ['notify_5ferror_32',['notify_error',['../classGaussianRenderingDiagnostics.html#a5a36234cec50b0ffab7190c21eef4e9c',1,'GaussianRenderingDiagnostics']]],
+  ['notify_5fframe_5fcompleted_33',['notify_frame_completed',['../classGaussianRenderingDiagnostics.html#a42e7186c4311f3a447ab9cc16e3db80c',1,'GaussianRenderingDiagnostics']]],
+  ['notify_5frecovery_34',['notify_recovery',['../classGaussianRenderingDiagnostics.html#a874efbca34267491288351432b723665',1,'GaussianRenderingDiagnostics']]],
+  ['notify_5frenderer_5fdebug_5fhud_5fsources_5fchanged_35',['notify_renderer_debug_hud_sources_changed',['../classGaussianSplatSceneDirector.html#a9b92e496f0329b5fc43add1ba4d4e5a8',1,'GaussianSplatSceneDirector']]],
+  ['notify_5frenderer_5fstate_5fchange_36',['notify_renderer_state_change',['../classInteractiveStateManager.html#af9a254dfe39b9932d06f165800a720ae',1,'InteractiveStateManager']]],
+  ['now_37',['now',['../classgs__hlod__route__clock_1_1RouteClock.html#ad4d13c97f4ffeea23187c3fbe4264229',1,'gs_hlod_route_clock::RouteClock']]]
 ];

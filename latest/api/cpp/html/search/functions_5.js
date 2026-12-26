@@ -87,5 +87,7 @@ var searchData=
   ['exit_5ffor_84',['exit_for',['../namespacegs__hlod__route__exit.html#af909853e4b025b36eb3c629b031cf573',1,'gs_hlod_route_exit']]],
   ['expected_5ffile_5fbytes_85',['expected_file_bytes',['../namespacegs__world__generator.html#ac408af8761e076d6685080c3b24eafcf',1,'gs_world_generator']]],
   ['expire_86',['expire',['../classRouteOwnedLedger.html#ab772977f7b585b96876af65baf26cab4',1,'RouteOwnedLedger']]],
-  ['export_5fworld_5fresource_87',['export_world_resource',['../classGaussianSplatContainer.html#a9a4676ad80e6d7c41272a438896d65c9',1,'GaussianSplatContainer']]]
+  ['export_5fworld_5fresource_87',['export_world_resource',['../classGaussianSplatContainer.html#a9a4676ad80e6d7c41272a438896d65c9',1,'GaussianSplatContainer']]],
+  ['extra_5fmask_88',['extra_mask',['../structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html#a760b05e96cc2724b9c369fa5cd5aea7f',1,'GaussianSplatting::GpuPassTiming::FrameDurations']]],
+  ['extra_5fsum_5fms_89',['extra_sum_ms',['../structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html#ad449d3622dc2adcf503c0cac2b70fa38',1,'GaussianSplatting::GpuPassTiming::FrameDurations']]]
 ];

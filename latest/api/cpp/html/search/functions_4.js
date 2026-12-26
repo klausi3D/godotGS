@@ -88,7 +88,7 @@ var searchData=
   ['displacement_5fbound_85',['displacement_bound',['../namespacegs__wind.html#a9ec15cd459c242292de195beaf8a5dba',1,'gs_wind']]],
   ['dot_86',['dot',['../namespacespz.html#a25f62366069254eb1692c656fed0b07f',1,'spz']]],
   ['drained_87',['drained',['../classStagedFileChunkPayloadSource_1_1ScopedReaderSuspend.html#a71257931b2d095966f3ea150df805400',1,'StagedFileChunkPayloadSource::ScopedReaderSuspend::drained()'],['../struct__GSAtomicNoRenameGuard.html#a7582b0c51cb6fe8e7408f751f1fe7b56',1,'_GSAtomicNoRenameGuard::drained()']]],
-  ['draw_88',['draw',['../classGsSplatShadowCaster.html#a6080b5716a165a69ea9d6bb0256206b9',1,'GsSplatShadowCaster']]],
+  ['draw_88',['draw',['../classGsSplatShadowCaster.html#a6080b5716a165a69ea9d6bb0256206b9',1,'GsSplatShadowCaster::draw()'],['../classGsSplatSceneDepthPass.html#a46ee882097b3d28223573c2c13b5968f',1,'GsSplatSceneDepthPass::draw()']]],
   ['drawn_89',['drawn',['../classgs__hlod__runtime_1_1ViewSet.html#a681908226c42eff83720cf25fa44614d',1,'gs_hlod_runtime::ViewSet']]],
   ['drawn_5forigin_5frevision_90',['drawn_origin_revision',['../classgs__hlod__runtime_1_1ViewSet.html#abe142284bf979410c794ffb55daac8a4',1,'gs_hlod_runtime::ViewSet']]],
   ['drawn_5fsplat_5fcap_5fwould_5fbind_91',['drawn_splat_cap_would_bind',['../classGaussianStreamingSystem.html#abc5766e840375f927d91e92b29c48e8a',1,'GaussianStreamingSystem']]],

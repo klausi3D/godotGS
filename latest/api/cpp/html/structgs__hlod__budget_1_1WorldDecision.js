@@ -1,6 +1,7 @@
 var structgs__hlod__budget_1_1WorldDecision =
 [
     [ "classes", "structgs__hlod__budget_1_1WorldDecision.html#a42c5ced520b729392d90e5474aeff25c", null ],
+    [ "drops_transparent_order", "structgs__hlod__budget_1_1WorldDecision.html#ab0fba4e05d940b987f3d46d3b2120844", null ],
     [ "g_setting_mb", "structgs__hlod__budget_1_1WorldDecision.html#a7475270a9622681ad96818b9e194bd0c", null ],
     [ "g_source", "structgs__hlod__budget_1_1WorldDecision.html#aedceb8c6b4c5b1b6237348f3fc9f80e7", null ],
     [ "kind", "structgs__hlod__budget_1_1WorldDecision.html#a3defea7c3f17b25091d0fd5d32fa0086", null ],

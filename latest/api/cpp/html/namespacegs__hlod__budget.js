@@ -10,6 +10,8 @@ var namespacegs__hlod__budget =
     [ "WorldDecision", "structgs__hlod__budget_1_1WorldDecision.html", "structgs__hlod__budget_1_1WorldDecision" ],
     [ "ViewExtentState", "structgs__hlod__budget_1_1ViewExtentState.html", "structgs__hlod__budget_1_1ViewExtentState" ],
     [ "PoolChange", "structgs__hlod__budget_1_1PoolChange.html", "structgs__hlod__budget_1_1PoolChange" ],
+    [ "TransparentOrderRequest", "structgs__hlod__budget_1_1TransparentOrderRequest.html", "structgs__hlod__budget_1_1TransparentOrderRequest" ],
+    [ "TransparentOrder", "structgs__hlod__budget_1_1TransparentOrder.html", "structgs__hlod__budget_1_1TransparentOrder" ],
     [ "ViewExtent", "structgs__hlod__budget_1_1ViewExtent.html", "structgs__hlod__budget_1_1ViewExtent" ],
     [ "ViewTextureLayout", "structgs__hlod__budget_1_1ViewTextureLayout.html", "structgs__hlod__budget_1_1ViewTextureLayout" ],
     [ "ViewTextureCosts", "classgs__hlod__budget_1_1ViewTextureCosts.html", "classgs__hlod__budget_1_1ViewTextureCosts" ],
@@ -28,6 +30,12 @@ var namespacegs__hlod__budget =
       [ "COARSEST", "namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2a33506644212a033ca9e6f3d841f89679", null ],
       [ "WAIT", "namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2ad5cc6a0064b5c25ba37826aa3fda910c", null ],
       [ "RELEASE_FIRST", "namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2a21a0e15e637abe7879e84a4ae5f8c61c", null ]
+    ] ],
+    [ "TransparentOrderStep", "namespacegs__hlod__budget.html#a068dd97795c7345ac8b11bc988634ec4", [
+      [ "DRAW", "namespacegs__hlod__budget.html#a068dd97795c7345ac8b11bc988634ec4a2b4807f24940ca2fe73284bc6e864d66", null ],
+      [ "WAIT", "namespacegs__hlod__budget.html#a068dd97795c7345ac8b11bc988634ec4ad5cc6a0064b5c25ba37826aa3fda910c", null ],
+      [ "SHRINK_POOL", "namespacegs__hlod__budget.html#a068dd97795c7345ac8b11bc988634ec4ab7cd25fa689f1080a89a31693cfe1b9d", null ],
+      [ "REFUSE", "namespacegs__hlod__budget.html#a068dd97795c7345ac8b11bc988634ec4a499a6c694b83db642a374bbc7cb07711", null ]
     ] ],
     [ "WorldAdmission", "namespacegs__hlod__budget.html#ac1d436822b5fd1784d5e1edd5a23ba78", [
       [ "UNKNOWN", "namespacegs__hlod__budget.html#ac1d436822b5fd1784d5e1edd5a23ba78a696b031073e74bf2cb98e5ef201d4aa3", null ],
@@ -74,6 +82,7 @@ var namespacegs__hlod__budget =
     [ "sat_mul", "namespacegs__hlod__budget.html#aad33d5274d8d31064896bd5173c487fe", null ],
     [ "sort_rebuild_bytes", "namespacegs__hlod__budget.html#a582f889aed03a2833d71d74c47723acd", null ],
     [ "stream_claim_bound", "namespacegs__hlod__budget.html#a612516e06f470b57beb45170e614b460", null ],
+    [ "transparent_order_step", "namespacegs__hlod__budget.html#ad2882859a24c2dee4c348b11659a67b1", null ],
     [ "view_bytes_per_pixel", "namespacegs__hlod__budget.html#ad5d10a6fe4a7cdacf95614ba40c3af09", null ],
     [ "view_extent", "namespacegs__hlod__budget.html#a2aa5aa33d3a1462b7f80c6e8de2a98ad", null ],
     [ "world_admission_name", "namespacegs__hlod__budget.html#a2105739cd3908987f949b6dc195c4aa2", null ],

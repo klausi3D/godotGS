@@ -102,17 +102,20 @@ Collaboration diagram for GaussianSplatting::GpuPassTiming::PassTimingSnapshot:<
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
 <tr class="memitem:a01dff86caa219adffd40643618df1353" id="r_a01dff86caa219adffd40643618df1353"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a01dff86caa219adffd40643618df1353">all_bv04b_passes_coherent</a> () const</td></tr>
+<tr class="memitem:a9849da47012e1035e91576fee48f5b64" id="r_a9849da47012e1035e91576fee48f5b64"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9849da47012e1035e91576fee48f5b64">all_extra_passes_coherent</a> () const</td></tr>
 <tr class="memitem:af7fa79b5f9c753dfa654fc81f75e1386" id="r_af7fa79b5f9c753dfa654fc81f75e1386"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af7fa79b5f9c753dfa654fc81f75e1386">all_route_passes_coherent</a> () const</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
-<tr class="memitem:add751689064ccf4fa8747f9edca212d0" id="r_add751689064ccf4fa8747f9edca212d0"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#add751689064ccf4fa8747f9edca212d0">ms</a> [PIPELINE_PASS_COUNT] = {}</td></tr>
-<tr class="memitem:a7368da72d4267f74e72f221c379acd62" id="r_a7368da72d4267f74e72f221c379acd62"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7368da72d4267f74e72f221c379acd62">valid</a> [PIPELINE_PASS_COUNT] = {}</td></tr>
-<tr class="memitem:ab19bdff8432c0eda1c6d66efa30d486c" id="r_ab19bdff8432c0eda1c6d66efa30d486c"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab19bdff8432c0eda1c6d66efa30d486c">frame_serial</a> [PIPELINE_PASS_COUNT] = {}</td></tr>
+<tr class="memitem:a62dab45277b21d15025faf959ff94ab6" id="r_a62dab45277b21d15025faf959ff94ab6"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a62dab45277b21d15025faf959ff94ab6">ms</a> [<a class="el" href="namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba3315c8a1690c4c48efaeab9526bdc0e5">PASS_COUNT</a>] = {}</td></tr>
+<tr class="memitem:a575f6eb597181757442999b739261f4a" id="r_a575f6eb597181757442999b739261f4a"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a575f6eb597181757442999b739261f4a">valid</a> [<a class="el" href="namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba3315c8a1690c4c48efaeab9526bdc0e5">PASS_COUNT</a>] = {}</td></tr>
+<tr class="memitem:adbb135a1fb2eb6bdc28b0ed78f95f51c" id="r_adbb135a1fb2eb6bdc28b0ed78f95f51c"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adbb135a1fb2eb6bdc28b0ed78f95f51c">frame_serial</a> [<a class="el" href="namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba3315c8a1690c4c48efaeab9526bdc0e5">PASS_COUNT</a>] = {}</td></tr>
 <tr class="memitem:ac8a45e5edd7716033b5da6ff0f70e08a" id="r_ac8a45e5edd7716033b5da6ff0f70e08a"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac8a45e5edd7716033b5da6ff0f70e08a">coherent_frame_serial</a> = 0</td></tr>
 <tr class="memitem:acdcde538dc55fba8bda86a2f3f57fd7e" id="r_acdcde538dc55fba8bda86a2f3f57fd7e"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acdcde538dc55fba8bda86a2f3f57fd7e">coherent_pass_mask</a> = 0</td></tr>
 <tr class="memitem:a55192caef768d3b86f4ad5f13cf9d799" id="r_a55192caef768d3b86f4ad5f13cf9d799"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecord.html">FrameDispatchRecord</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a55192caef768d3b86f4ad5f13cf9d799">coherent_dispatch</a></td></tr>
 <tr class="memitem:a51f28d7c6869d1cd959f286eb2b101d6" id="r_a51f28d7c6869d1cd959f286eb2b101d6"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a51f28d7c6869d1cd959f286eb2b101d6">coherent_total_ms</a> = 0.0f</td></tr>
+<tr class="memitem:ae078492f45c1d944090582d6555a5713" id="r_ae078492f45c1d944090582d6555a5713"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae078492f45c1d944090582d6555a5713">coherent_extra_mask</a> = 0</td></tr>
+<tr class="memitem:a8efbf0ea2db7a611eea99c439fd7354c" id="r_a8efbf0ea2db7a611eea99c439fd7354c"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8efbf0ea2db7a611eea99c439fd7354c">coherent_extra_ms</a> = 0.0f</td></tr>
 <tr class="memitem:a74a9efe75e7346ff8f331bc775741833" id="r_a74a9efe75e7346ff8f331bc775741833"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a74a9efe75e7346ff8f331bc775741833">coherent_age_resolves</a> = 0</td></tr>
 <tr class="memitem:a65cc7dbf1579db301060eda32d79f282" id="r_a65cc7dbf1579db301060eda32d79f282"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a65cc7dbf1579db301060eda32d79f282">resolve_count</a> = 0</td></tr>
 <tr class="memitem:a531801342f7b2af0992b7e7213c8058f" id="r_a531801342f7b2af0992b7e7213c8058f"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a531801342f7b2af0992b7e7213c8058f">last_resolve_usec</a> = 0</td></tr>
@@ -130,6 +133,31 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">bool GaussianSplatting::GpuPassTiming::PassTimingSnapshot::all_bv04b_passes_coherent </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a9849da47012e1035e91576fee48f5b64" name="a9849da47012e1035e91576fee48f5b64"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9849da47012e1035e91576fee48f5b64">&#9670;&#160;</a></span>all_extra_passes_coherent()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatting::GpuPassTiming::PassTimingSnapshot::all_extra_passes_coherent </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td> const</td>
@@ -198,6 +226,34 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="ae078492f45c1d944090582d6555a5713" name="ae078492f45c1d944090582d6555a5713"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae078492f45c1d944090582d6555a5713">&#9670;&#160;</a></span>coherent_extra_mask</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t GaussianSplatting::GpuPassTiming::PassTimingSnapshot::coherent_extra_mask = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a8efbf0ea2db7a611eea99c439fd7354c" name="a8efbf0ea2db7a611eea99c439fd7354c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8efbf0ea2db7a611eea99c439fd7354c">&#9670;&#160;</a></span>coherent_extra_ms</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">float GaussianSplatting::GpuPassTiming::PassTimingSnapshot::coherent_extra_ms = 0.0f</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ac8a45e5edd7716033b5da6ff0f70e08a" name="ac8a45e5edd7716033b5da6ff0f70e08a"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ac8a45e5edd7716033b5da6ff0f70e08a">&#9670;&#160;</a></span>coherent_frame_serial</h2>
 
@@ -254,14 +310,14 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="ab19bdff8432c0eda1c6d66efa30d486c" name="ab19bdff8432c0eda1c6d66efa30d486c"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab19bdff8432c0eda1c6d66efa30d486c">&#9670;&#160;</a></span>frame_serial</h2>
+<a id="adbb135a1fb2eb6bdc28b0ed78f95f51c" name="adbb135a1fb2eb6bdc28b0ed78f95f51c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#adbb135a1fb2eb6bdc28b0ed78f95f51c">&#9670;&#160;</a></span>frame_serial</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">uint64_t GaussianSplatting::GpuPassTiming::PassTimingSnapshot::frame_serial[PIPELINE_PASS_COUNT] = {}</td>
+          <td class="memname">uint64_t GaussianSplatting::GpuPassTiming::PassTimingSnapshot::frame_serial[<a class="el" href="namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba3315c8a1690c4c48efaeab9526bdc0e5">PASS_COUNT</a>] = {}</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -282,14 +338,14 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="add751689064ccf4fa8747f9edca212d0" name="add751689064ccf4fa8747f9edca212d0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#add751689064ccf4fa8747f9edca212d0">&#9670;&#160;</a></span>ms</h2>
+<a id="a62dab45277b21d15025faf959ff94ab6" name="a62dab45277b21d15025faf959ff94ab6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a62dab45277b21d15025faf959ff94ab6">&#9670;&#160;</a></span>ms</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">float GaussianSplatting::GpuPassTiming::PassTimingSnapshot::ms[PIPELINE_PASS_COUNT] = {}</td>
+          <td class="memname">float GaussianSplatting::GpuPassTiming::PassTimingSnapshot::ms[<a class="el" href="namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba3315c8a1690c4c48efaeab9526bdc0e5">PASS_COUNT</a>] = {}</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -310,14 +366,14 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="a7368da72d4267f74e72f221c379acd62" name="a7368da72d4267f74e72f221c379acd62"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a7368da72d4267f74e72f221c379acd62">&#9670;&#160;</a></span>valid</h2>
+<a id="a575f6eb597181757442999b739261f4a" name="a575f6eb597181757442999b739261f4a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a575f6eb597181757442999b739261f4a">&#9670;&#160;</a></span>valid</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">bool GaussianSplatting::GpuPassTiming::PassTimingSnapshot::valid[PIPELINE_PASS_COUNT] = {}</td>
+          <td class="memname">bool GaussianSplatting::GpuPassTiming::PassTimingSnapshot::valid[<a class="el" href="namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba3315c8a1690c4c48efaeab9526bdc0e5">PASS_COUNT</a>] = {}</td>
         </tr>
       </table>
 </div><div class="memdoc">

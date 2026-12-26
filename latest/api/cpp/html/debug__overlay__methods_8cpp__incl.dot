@@ -174,13 +174,13 @@ digraph "debug_overlay_methods.cpp"
   Node150 -> Node23 [id="edge120_Node000150_Node000023",color="steelblue1",style="solid",tooltip=" "];
   Node150 -> Node19 [id="edge121_Node000150_Node000019",color="steelblue1",style="solid",tooltip=" "];
   Node150 -> Node20 [id="edge122_Node000150_Node000020",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node186 [id="edge123_Node000001_Node000186",color="steelblue1",style="solid",tooltip=" "];
-  Node186 [id="Node000186",label="../interfaces/debug\l_overlay_system.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$debug__overlay__system_8h.html",tooltip=" "];
-  Node186 -> Node148 [id="edge124_Node000186_Node000148",color="steelblue1",style="solid",tooltip=" "];
-  Node186 -> Node2 [id="edge125_Node000186_Node000002",color="steelblue1",style="solid",tooltip=" "];
-  Node186 -> Node43 [id="edge126_Node000186_Node000043",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node187 [id="edge127_Node000001_Node000187",color="steelblue1",style="solid",tooltip=" "];
-  Node187 [id="Node000187",label="../interfaces/debug\l_overlay_macros.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$debug__overlay__macros_8h.html",tooltip="Helper macros to reduce boilerplate in debug overlay setter implementations."];
+  Node1 -> Node188 [id="edge123_Node000001_Node000188",color="steelblue1",style="solid",tooltip=" "];
+  Node188 [id="Node000188",label="../interfaces/debug\l_overlay_system.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$debug__overlay__system_8h.html",tooltip=" "];
+  Node188 -> Node148 [id="edge124_Node000188_Node000148",color="steelblue1",style="solid",tooltip=" "];
+  Node188 -> Node2 [id="edge125_Node000188_Node000002",color="steelblue1",style="solid",tooltip=" "];
+  Node188 -> Node43 [id="edge126_Node000188_Node000043",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node189 [id="edge127_Node000001_Node000189",color="steelblue1",style="solid",tooltip=" "];
+  Node189 [id="Node000189",label="../interfaces/debug\l_overlay_macros.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$debug__overlay__macros_8h.html",tooltip="Helper macros to reduce boilerplate in debug overlay setter implementations."];
   Node1 -> Node70 [id="edge128_Node000001_Node000070",color="steelblue1",style="solid",tooltip=" "];
   Node1 -> Node135 [id="edge129_Node000001_Node000135",color="steelblue1",style="solid",tooltip=" "];
 }

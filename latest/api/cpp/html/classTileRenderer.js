@@ -113,6 +113,7 @@ var classTileRenderer =
     [ "get_last_render_stats", "classTileRenderer.html#a0af2dcb4fb4ffa72b99db1013234fd50", null ],
     [ "get_last_setup_cpu_ms", "classTileRenderer.html#ab3a6c959f1438888f930c94f967866f1", null ],
     [ "get_last_submission_cpu_ms", "classTileRenderer.html#a7d615c4aea11e112188e915dd5f0952c", null ],
+    [ "get_normal_depth_texture", "classTileRenderer.html#ac8f6430a0e8e4d82b8fecc0f2da37b6f", null ],
     [ "get_output_format", "classTileRenderer.html#a6727c933a6dc1910c2abbe40f8194983", null ],
     [ "get_output_texture", "classTileRenderer.html#a936a314af1107d269ca287957f0d727c", null ],
     [ "get_output_texture_owner", "classTileRenderer.html#aff34d010713b644d0722751a9218eb28", null ],

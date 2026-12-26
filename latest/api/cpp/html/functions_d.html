@@ -252,9 +252,9 @@ $(function(){initNavTree('functions_d.html','',''); });
 <li>depth_discrepancy_sum_q8&#160;:&#160;<a class="el" href="structGaussianSplatting_1_1TileDebugCounterSnapshot.html#a7b0cf890363b6e28ba4205c0bf8c00d3">GaussianSplatting::TileDebugCounterSnapshot</a></li>
 <li>depth_epsilon&#160;:&#160;<a class="el" href="structOutputCopyParams.html#a24bd78b63b3f699346ff5b269b3c0aee">OutputCopyParams</a></li>
 <li>depth_height&#160;:&#160;<a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html#a3006c457a908742045f505867cbe3786">GaussianRenderFacadeState::ResourceState::ShadowLastPass</a></li>
-<li>depth_is_orthogonal&#160;:&#160;<a class="el" href="structOutputCopyParams.html#abf6f198c84fab39567c91950f257e0a2">OutputCopyParams</a></li>
-<li>depth_linearize_add&#160;:&#160;<a class="el" href="structOutputCopyParams.html#a81ecb070b512944745f3c894826971f5">OutputCopyParams</a></li>
-<li>depth_linearize_mul&#160;:&#160;<a class="el" href="structOutputCopyParams.html#ae76a67e2d014238a9d8b37e70199e557">OutputCopyParams</a></li>
+<li>depth_is_orthogonal&#160;:&#160;<a class="el" href="structGsSplatSceneDepthPush.html#aee5a4d243e70352c4de6c3fe9c956375">GsSplatSceneDepthPush</a>, <a class="el" href="structOutputCopyParams.html#abf6f198c84fab39567c91950f257e0a2">OutputCopyParams</a></li>
+<li>depth_linearize_add&#160;:&#160;<a class="el" href="structGsSplatSceneDepthPush.html#a0786450e7e4fbe8899e6f86ddcdc1d20">GsSplatSceneDepthPush</a>, <a class="el" href="structOutputCopyParams.html#a81ecb070b512944745f3c894826971f5">OutputCopyParams</a></li>
+<li>depth_linearize_mul&#160;:&#160;<a class="el" href="structGsSplatSceneDepthPush.html#ad7cb60c4f7cd7afb5b6fd84843404d72">GsSplatSceneDepthPush</a>, <a class="el" href="structOutputCopyParams.html#ae76a67e2d014238a9d8b37e70199e557">OutputCopyParams</a></li>
 <li>depth_owner&#160;:&#160;<a class="el" href="structRasterResult.html#ad15190874467bb781f98ea81b7298a09">RasterResult</a>, <a class="el" href="structTileRenderer_1_1RenderResult.html#a6f611980afe4f889779cf00120d15486">TileRenderer::RenderResult</a></li>
 <li>depth_size&#160;:&#160;<a class="el" href="structGaussianSplatRenderer_1_1ShadowRenderResult.html#a9547e0de3c28135ae919ad9aa3fb3a73">GaussianSplatRenderer::ShadowRenderResult</a></li>
 <li>depth_sort_keys&#160;:&#160;<a class="el" href="structGaussianSplatting_1_1TileRenderParams.html#ab2cef55da8f374ac6ba05837576c7814">GaussianSplatting::TileRenderParams</a></li>
@@ -385,7 +385,7 @@ $(function(){initNavTree('functions_d.html','',''); });
 <li>done&#160;:&#160;<a class="el" href="structGaussianSplatRenderer_1_1ContractCall.html#a353eb4ce03c6b32191a28d4c8625c3bf">GaussianSplatRenderer::ContractCall</a></li>
 <li>DRAIN_STALL_WARN_USEC&#160;:&#160;<a class="el" href="classHlodNodeStreamer.html#a9e4f1bf727f4b03b3a8c0c20ac2943f5">HlodNodeStreamer</a></li>
 <li>drained()&#160;:&#160;<a class="el" href="struct__GSAtomicNoRenameGuard.html#a7582b0c51cb6fe8e7408f751f1fe7b56">_GSAtomicNoRenameGuard</a>, <a class="el" href="classStagedFileChunkPayloadSource_1_1ScopedReaderSuspend.html#a71257931b2d095966f3ea150df805400">StagedFileChunkPayloadSource::ScopedReaderSuspend</a></li>
-<li>draw()&#160;:&#160;<a class="el" href="classGsSplatShadowCaster.html#a6080b5716a165a69ea9d6bb0256206b9">GsSplatShadowCaster</a></li>
+<li>draw()&#160;:&#160;<a class="el" href="classGsSplatSceneDepthPass.html#a46ee882097b3d28223573c2c13b5968f">GsSplatSceneDepthPass</a>, <a class="el" href="classGsSplatShadowCaster.html#a6080b5716a165a69ea9d6bb0256206b9">GsSplatShadowCaster</a></li>
 <li>draw_bytes_per_node&#160;:&#160;<a class="el" href="structgs__hlod__runtime_1_1ResidencyBudget.html#a3688c389292fe9bdf0a24b9766971886">gs_hlod_runtime::ResidencyBudget</a></li>
 <li>draw_cap_override&#160;:&#160;<a class="el" href="structGaussianStreamingTypes_1_1StreamingChunk.html#addc8533e69b5919d2fd26f1b5380226e">GaussianStreamingTypes::StreamingChunk</a></li>
 <li>draw_cap_parameters&#160;:&#160;<a class="el" href="structGaussianStreamingTypes_1_1StreamingChunk.html#a68dbd451342a95d5da1812d433c5f2b8">GaussianStreamingTypes::StreamingChunk</a></li>
@@ -406,10 +406,12 @@ $(function(){initNavTree('functions_d.html','',''); });
 <li>drawn_for&#160;:&#160;<a class="el" href="structGaussianSplatSceneDirector_1_1SharedWorld.html#a2f5cf0ba8b9656c334cb7eb15fa9c435">GaussianSplatSceneDirector::SharedWorld</a></li>
 <li>drawn_for_id&#160;:&#160;<a class="el" href="structGaussianSplatSceneDirector_1_1SharedWorld.html#a675b7fdef6bf5b00cd0d7725f3a1ec97">GaussianSplatSceneDirector::SharedWorld</a></li>
 <li>drawn_grading&#160;:&#160;<a class="el" href="structGaussianSplatSceneDirector_1_1InstanceRecord.html#a0a9e6b26c87591007057b9b1e067e3af">GaussianSplatSceneDirector::InstanceRecord</a></li>
+<li>drawn_height&#160;:&#160;<a class="el" href="structGsSplatSceneDepthPush.html#a9efbe65dc9b629da88068657101587e2">GsSplatSceneDepthPush</a></li>
 <li>drawn_ids&#160;:&#160;<a class="el" href="structHlodCutTelemetry.html#a532ac74c699578d0b1b3a67611d274ea">HlodCutTelemetry</a></li>
 <li>drawn_origin_revision()&#160;:&#160;<a class="el" href="classgs__hlod__runtime_1_1ViewSet.html#abe142284bf979410c794ffb55daac8a4">gs_hlod_runtime::ViewSet</a></li>
 <li>drawn_regions&#160;:&#160;<a class="el" href="structGaussianSplatSceneDirector_1_1InstanceRecord.html#a91ef77bf264b22e951466a395f1d3c0d">GaussianSplatSceneDirector::InstanceRecord</a></li>
 <li>drawn_splat_cap_would_bind()&#160;:&#160;<a class="el" href="classGaussianStreamingSystem.html#abc5766e840375f927d91e92b29c48e8a">GaussianStreamingSystem</a></li>
+<li>drawn_width&#160;:&#160;<a class="el" href="structGsSplatSceneDepthPush.html#affc3226a9ba5608c598e5507b1e05cca">GsSplatSceneDepthPush</a></li>
 <li>drawn_world_regions&#160;:&#160;<a class="el" href="structGaussianSplatSceneDirector_1_1SharedWorld.html#a199af9103820b298273d65087356c906">GaussianSplatSceneDirector::SharedWorld</a></li>
 <li>draws&#160;:&#160;<a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a61df7779e8c1ad78ad6684e33831e6d2">GaussianRenderFacadeState::ResourceState::HlodLightViewCut</a>, <a class="el" href="structgs__shadow__caster_1_1PassPlan.html#aac658765232d9ebeb0858416fdd7f877">gs_shadow_caster::PassPlan</a>, <a class="el" href="structgs__shadow__refresh_1_1PublishedContent.html#ab952237398e1421ed78d002f57c526a0">gs_shadow_refresh::PublishedContent</a></li>
 <li>drew_nothing&#160;:&#160;<a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a4beda5518a60dc6372574b92c70ede86">GaussianRenderFacadeState::ResourceState::RecordStorageShrink</a></li>
@@ -422,6 +424,7 @@ $(function(){initNavTree('functions_d.html','',''); });
 <li>dropped_records&#160;:&#160;<a class="el" href="structGaussianSplatting_1_1TileDropFrameSample.html#ad4d231ec2e8c653da1c505e28e7a5519">GaussianSplatting::TileDropFrameSample</a></li>
 <li>dropped_sources&#160;:&#160;<a class="el" href="structgs__hlod__sources_1_1ViewCounters.html#ab5d0ea270077820d103cb2606147092e">gs_hlod_sources::ViewCounters</a></li>
 <li>dropped_text()&#160;:&#160;<a class="el" href="structgs__world__rewrite_1_1Report.html#a6afbe8a16b445263a53b0ef6316543de">gs_world_rewrite::Report</a></li>
+<li>drops_transparent_order&#160;:&#160;<a class="el" href="structgs__hlod__budget_1_1WorldDecision.html#ab0fba4e05d940b987f3d46d3b2120844">gs_hlod_budget::WorldDecision</a></li>
 <li>due()&#160;:&#160;<a class="el" href="classgs__hlod__route__policy_1_1RetrySeries.html#a8e49bce19641a84b327e031023b69e8d">gs_hlod_route_policy::RetrySeries</a></li>
 <li>dump_gpu_counters&#160;:&#160;<a class="el" href="structDebugOverlayOptions.html#ad14487bdb0867c9738cf9efb8e6ed866">DebugOverlayOptions</a>, <a class="el" href="structGaussianRenderDebug_1_1DebugConfigBase.html#a3b3eaea493636ecab26885d820e2be55">GaussianRenderDebug::DebugConfigBase</a>, <a class="el" href="structRasterDebugOptions.html#a961d0810427813811aaf60124c02f703">RasterDebugOptions</a></li>
 <li>dump_gpu_debug_counters()&#160;:&#160;<a class="el" href="structTileRendererDebugStats.html#a67c0cfdb133df2c0a65801a35b152ed5">TileRendererDebugStats</a></li>

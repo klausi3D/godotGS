@@ -7,5 +7,6 @@ var searchData=
   ['tileresolvedebugmode_4',['TileResolveDebugMode',['../namespaceGaussianSplatting.html#ab80e7305ef25650bb5f303dd8744f703',1,'GaussianSplatting']]],
   ['training_5',['Training',['../namespacegs__low__pass.html#afc2584084aa331bc7144afc52706093b',1,'gs_low_pass']]],
   ['transitionkind_6',['TransitionKind',['../namespacegs__hlod__runtime.html#a4d8897e625c937b18269614e4e316d54',1,'gs_hlod_runtime']]],
-  ['transitionstate_7',['TransitionState',['../classgs__hlod__runtime_1_1NodeResidency.html#accab8cb3285bdc0f1c363710383601e7',1,'gs_hlod_runtime::NodeResidency::TransitionState'],['../classNodeResidency.html#accab8cb3285bdc0f1c363710383601e7',1,'NodeResidency::TransitionState']]]
+  ['transitionstate_7',['TransitionState',['../classgs__hlod__runtime_1_1NodeResidency.html#accab8cb3285bdc0f1c363710383601e7',1,'gs_hlod_runtime::NodeResidency::TransitionState'],['../classNodeResidency.html#accab8cb3285bdc0f1c363710383601e7',1,'NodeResidency::TransitionState']]],
+  ['transparentorderstep_8',['TransparentOrderStep',['../namespacegs__hlod__budget.html#a068dd97795c7345ac8b11bc988634ec4',1,'gs_hlod_budget']]]
 ];

@@ -172,7 +172,7 @@ digraph "rendering_diagnostics.cpp"
   Node100 -> Node12 [id="edge117_Node000100_Node000012",color="steelblue1",style="solid",tooltip=" "];
   Node100 -> Node22 [id="edge118_Node000100_Node000022",color="steelblue1",style="solid",tooltip=" "];
   Node20 -> Node14 [id="edge119_Node000020_Node000014",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node191 [id="edge120_Node000001_Node000191",color="steelblue1",style="solid",tooltip=" "];
-  Node191 [id="Node000191",label="../logger/gs_logger.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gs__logger_8h.html",tooltip=" "];
-  Node191 -> Node55 [id="edge121_Node000191_Node000055",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node193 [id="edge120_Node000001_Node000193",color="steelblue1",style="solid",tooltip=" "];
+  Node193 [id="Node000193",label="../logger/gs_logger.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gs__logger_8h.html",tooltip=" "];
+  Node193 -> Node55 [id="edge121_Node000193_Node000055",color="steelblue1",style="solid",tooltip=" "];
 }

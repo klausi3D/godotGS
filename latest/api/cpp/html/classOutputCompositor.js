@@ -50,5 +50,6 @@ var classOutputCompositor =
     [ "test_force_insert_framebuffer_validation", "classOutputCompositor.html#a519f0740b30856fe9d57e2bb2c95f1ce", null ],
     [ "update_render_cache_signature", "classOutputCompositor.html#a49875f604a995e23f70f35cb5d6329ae", null ],
     [ "validate_framebuffer_attachments", "classOutputCompositor.html#a3f67fdd860eefd21f4d50f097c0bafeb", null ],
+    [ "write_splat_scene_depth", "classOutputCompositor.html#af5341a9621eb007ec670092ac132f14d", null ],
     [ "GaussianSplatRenderer", "classOutputCompositor.html#a980e260398de25c6fa3693dd78f1b12f", null ]
 ];

@@ -91,9 +91,11 @@ var searchData=
   ['gsregionoverridestate_88',['GSRegionOverrideState',['../classGSRegionOverrideState.html',1,'']]],
   ['gsscenedepthlinearize_89',['GSSceneDepthLinearize',['../structGSSceneDepthLinearize.html',1,'']]],
   ['gssphereeffectorsettings_90',['GSSphereEffectorSettings',['../structgs_1_1settings_1_1GSSphereEffectorSettings.html',1,'gs::settings']]],
-  ['gssplatshadowcaster_91',['GsSplatShadowCaster',['../classGsSplatShadowCaster.html',1,'']]],
-  ['gsstartuptrace_92',['GSStartupTrace',['../classGSStartupTrace.html',1,'']]],
-  ['gsstartuptracescope_93',['GSStartupTraceScope',['../classGSStartupTraceScope.html',1,'']]],
-  ['gsstartuptracesnapshot_94',['GSStartupTraceSnapshot',['../structGSStartupTraceSnapshot.html',1,'']]],
-  ['gswindsettings_95',['GSWindSettings',['../structgs_1_1settings_1_1GSWindSettings.html',1,'gs::settings']]]
+  ['gssplatscenedepthpass_91',['GsSplatSceneDepthPass',['../classGsSplatSceneDepthPass.html',1,'']]],
+  ['gssplatscenedepthpush_92',['GsSplatSceneDepthPush',['../structGsSplatSceneDepthPush.html',1,'']]],
+  ['gssplatshadowcaster_93',['GsSplatShadowCaster',['../classGsSplatShadowCaster.html',1,'']]],
+  ['gsstartuptrace_94',['GSStartupTrace',['../classGSStartupTrace.html',1,'']]],
+  ['gsstartuptracescope_95',['GSStartupTraceScope',['../classGSStartupTraceScope.html',1,'']]],
+  ['gsstartuptracesnapshot_96',['GSStartupTraceSnapshot',['../structGSStartupTraceSnapshot.html',1,'']]],
+  ['gswindsettings_97',['GSWindSettings',['../structgs_1_1settings_1_1GSWindSettings.html',1,'gs::settings']]]
 ];

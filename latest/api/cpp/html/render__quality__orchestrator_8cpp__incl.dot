@@ -158,14 +158,14 @@ digraph "render_quality_orchestrator.cpp"
   Node2 -> Node45 [id="edge107_Node000002_Node000045",color="steelblue1",style="solid",tooltip=" "];
   Node1 -> Node91 [id="edge108_Node000001_Node000091",color="steelblue1",style="solid",tooltip=" "];
   Node91 [id="Node000091",label="gs_raster_thresholds.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gs__raster__thresholds_8h.html",tooltip=" "];
-  Node1 -> Node187 [id="edge109_Node000001_Node000187",color="steelblue1",style="solid",tooltip=" "];
-  Node187 [id="Node000187",label="../logger/gs_logger.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gs__logger_8h.html",tooltip=" "];
-  Node187 -> Node30 [id="edge110_Node000187_Node000030",color="steelblue1",style="solid",tooltip=" "];
-  Node187 -> Node95 [id="edge111_Node000187_Node000095",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node189 [id="edge109_Node000001_Node000189",color="steelblue1",style="solid",tooltip=" "];
+  Node189 [id="Node000189",label="../logger/gs_logger.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gs__logger_8h.html",tooltip=" "];
+  Node189 -> Node30 [id="edge110_Node000189_Node000030",color="steelblue1",style="solid",tooltip=" "];
+  Node189 -> Node95 [id="edge111_Node000189_Node000095",color="steelblue1",style="solid",tooltip=" "];
   Node95 [id="Node000095",label="array",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
-  Node187 -> Node6 [id="edge112_Node000187_Node000006",color="steelblue1",style="solid",tooltip=" "];
-  Node187 -> Node33 [id="edge113_Node000187_Node000033",color="steelblue1",style="solid",tooltip=" "];
-  Node187 -> Node45 [id="edge114_Node000187_Node000045",color="steelblue1",style="solid",tooltip=" "];
+  Node189 -> Node6 [id="edge112_Node000189_Node000006",color="steelblue1",style="solid",tooltip=" "];
+  Node189 -> Node33 [id="edge113_Node000189_Node000033",color="steelblue1",style="solid",tooltip=" "];
+  Node189 -> Node45 [id="edge114_Node000189_Node000045",color="steelblue1",style="solid",tooltip=" "];
   Node1 -> Node97 [id="edge115_Node000001_Node000097",color="steelblue1",style="solid",tooltip=" "];
   Node1 -> Node135 [id="edge116_Node000001_Node000135",color="steelblue1",style="solid",tooltip=" "];
   Node135 [id="Node000135",label="core/math/math_defs.h",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
@@ -174,7 +174,7 @@ digraph "render_quality_orchestrator.cpp"
   Node1 -> Node30 [id="edge119_Node000001_Node000030",color="steelblue1",style="solid",tooltip=" "];
   Node1 -> Node24 [id="edge120_Node000001_Node000024",color="steelblue1",style="solid",tooltip=" "];
   Node1 -> Node22 [id="edge121_Node000001_Node000022",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node188 [id="edge122_Node000001_Node000188",color="steelblue1",style="solid",tooltip=" "];
-  Node188 [id="Node000188",label="render_debug_state\l_orchestrator.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$render__debug__state__orchestrator_8h.html",tooltip=" "];
-  Node188 -> Node3 [id="edge123_Node000188_Node000003",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node190 [id="edge122_Node000001_Node000190",color="steelblue1",style="solid",tooltip=" "];
+  Node190 [id="Node000190",label="render_debug_state\l_orchestrator.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$render__debug__state__orchestrator_8h.html",tooltip=" "];
+  Node190 -> Node3 [id="edge123_Node000190_Node000003",color="steelblue1",style="solid",tooltip=" "];
 }

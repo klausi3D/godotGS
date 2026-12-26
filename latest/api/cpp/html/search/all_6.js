@@ -291,6 +291,9 @@ var searchData=
   ['extent_5fbytes_288',['extent_bytes',['../structGaussianSplatHlodPagedSource_1_1NodeRecord.html#a6d546ccda98d01b3398a1930a7a3f25e',1,'GaussianSplatHlodPagedSource::NodeRecord']]],
   ['external_5fscratch_289',['external_scratch',['../structgs__world__writer_1_1WriterV4_1_1Impl.html#a23183813c2541a39c62f7876a3a57b78',1,'gs_world_writer::WriterV4::Impl']]],
   ['extra_5fid_5ffirst_290',['extra_id_first',['../structgs__hlod_1_1tiled__bake_1_1PlanNode.html#ac9ad6471f794b71f71d6ab7d622a7a62',1,'gs_hlod::tiled_bake::PlanNode']]],
-  ['extreme_5fconic_5fcount_291',['extreme_conic_count',['../structDebugCounterSnapshot.html#a8af522c3292b1dd8d2bb1febdab1f296',1,'DebugCounterSnapshot::extreme_conic_count'],['../structRasterDebugCounters.html#aefdb2ac65e3b4fb443238b097cd6dedf',1,'RasterDebugCounters::extreme_conic_count'],['../structGaussianSplatting_1_1TileDebugCounterSnapshot.html#a534ff434f7f7dc545861bf074a3c9559',1,'GaussianSplatting::TileDebugCounterSnapshot::extreme_conic_count']]],
-  ['eye_292',['eye',['../structgs__hlod_1_1QualityView.html#acfc2b2a0b7a9162c4975891c206f8d70',1,'gs_hlod::QualityView']]]
+  ['extra_5fmask_291',['extra_mask',['../structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html#a760b05e96cc2724b9c369fa5cd5aea7f',1,'GaussianSplatting::GpuPassTiming::FrameDurations']]],
+  ['extra_5fpass_5fmask_292',['extra_pass_mask',['../structGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecord.html#a8703da45cf2f80fa50d6cf186774759c',1,'GaussianSplatting::GpuPassTiming::FrameDispatchRecord']]],
+  ['extra_5fsum_5fms_293',['extra_sum_ms',['../structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html#ad449d3622dc2adcf503c0cac2b70fa38',1,'GaussianSplatting::GpuPassTiming::FrameDurations']]],
+  ['extreme_5fconic_5fcount_294',['extreme_conic_count',['../structDebugCounterSnapshot.html#a8af522c3292b1dd8d2bb1febdab1f296',1,'DebugCounterSnapshot::extreme_conic_count'],['../structRasterDebugCounters.html#aefdb2ac65e3b4fb443238b097cd6dedf',1,'RasterDebugCounters::extreme_conic_count'],['../structGaussianSplatting_1_1TileDebugCounterSnapshot.html#a534ff434f7f7dc545861bf074a3c9559',1,'GaussianSplatting::TileDebugCounterSnapshot::extreme_conic_count']]],
+  ['eye_295',['eye',['../structgs__hlod_1_1QualityView.html#acfc2b2a0b7a9162c4975891c206f8d70',1,'gs_hlod::QualityView']]]
 ];

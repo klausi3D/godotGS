@@ -27,6 +27,8 @@ var namespaceGaussianSplatting_1_1GpuPassTiming =
       [ "PASS_RESOLVE", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba77a1b8f96651a40cd34ee34b572a266e", null ],
       [ "PASS_COMPOSITE", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba2772e873bc541100d7ea56c3c75307ff", null ],
       [ "PASS_TOTAL", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba9cb4f7f6036aac32619986d2d53b142b", null ],
+      [ "PASS_SPLAT_DEPTH", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba815a7d8a30c91b5956f128641d57d97b", null ],
+      [ "PASS_TRANSPARENT_ORDER", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16cabab327aaa3dbdb17a3aeb460122adad7e0", null ],
       [ "PASS_COUNT", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba3315c8a1690c4c48efaeab9526bdc0e5", null ]
     ] ],
     [ "_current_frame_serial", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a2e6d70ac998e46225f603d07f787a100", null ],

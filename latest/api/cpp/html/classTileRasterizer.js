@@ -9,6 +9,7 @@ var classTileRasterizer =
     [ "get_depth_texture", "classTileRasterizer.html#ab015d228bd4ca5af082c1d1e51130e6a", null ],
     [ "get_depth_texture_owner", "classTileRasterizer.html#a1e292ee27bacd014e48d0ce811604dc5", null ],
     [ "get_name", "classTileRasterizer.html#ab6551cc41eaa22ea9564ff5444f7ee1d", null ],
+    [ "get_normal_depth_texture", "classTileRasterizer.html#a7ce15d622079fc95028a8839b5254372", null ],
     [ "get_output_format", "classTileRasterizer.html#a75972d41d8687a011e4cd0840dd83ad6", null ],
     [ "get_output_texture", "classTileRasterizer.html#a42fe1609d545472a06c2c9512f2810d1", null ],
     [ "get_output_texture_owner", "classTileRasterizer.html#af328ebc7283ae223005a656e26c015a7", null ],

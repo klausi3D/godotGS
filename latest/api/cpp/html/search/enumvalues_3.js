@@ -28,5 +28,6 @@ var searchData=
   ['disable_5fstage_25',['DISABLE_STAGE',['../structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bba370716e2f46f813ed0143a0d3310e350',1,'GaussianSplatting::ComputeInfrastructure::FallbackDecision']]],
   ['disabled_26',['DISABLED',['../structGaussianRenderFrame_1_1ErrorRecoveryStateMachine.html#a5ff0e41bfcc6cf3b8a10dde67ec303aca055c1a591abb0e8cd86dc969727bcc0b',1,'GaussianRenderFrame::ErrorRecoveryStateMachine::DISABLED'],['../interactive__state__interfaces_8h.html#a60857e28827d566a08d46bf9bbb059ffa055c1a591abb0e8cd86dc969727bcc0b',1,'DISABLED:&#160;interactive_state_interfaces.h']]],
   ['dispatch_5fdimensions_5finvalid_27',['DISPATCH_DIMENSIONS_INVALID',['../namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a769b871c128ce6a6bc68887e94807b66a8f765c4584ec69dffafd63e9944af6cc',1,'GaussianSplatting::ComputeInfrastructure']]],
-  ['draw_5froute_28',['DRAW_ROUTE',['../namespacegs__hlod__route__exit.html#ab54032b5443eab6ada6960af081a6cd6a023fb40ec62283bde8ae10d0c4d9b791',1,'gs_hlod_route_exit']]]
+  ['draw_28',['DRAW',['../namespacegs__hlod__budget.html#a068dd97795c7345ac8b11bc988634ec4a2b4807f24940ca2fe73284bc6e864d66',1,'gs_hlod_budget']]],
+  ['draw_5froute_29',['DRAW_ROUTE',['../namespacegs__hlod__route__exit.html#ab54032b5443eab6ada6960af081a6cd6a023fb40ec62283bde8ae10d0c4d9b791',1,'gs_hlod_route_exit']]]
 ];

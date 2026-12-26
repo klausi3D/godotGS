@@ -22,5 +22,7 @@ var searchData=
   ['tile_5frender_5fstages_2eh_19',['tile_render_stages.h',['../tile__render__stages_8h.html',1,'']]],
   ['tile_5frender_5ftypes_2eh_20',['tile_render_types.h',['../tile__render__types_8h.html',1,'']]],
   ['tile_5frenderer_2ecpp_21',['tile_renderer.cpp',['../tile__renderer_8cpp.html',1,'']]],
-  ['tile_5frenderer_2eh_22',['tile_renderer.h',['../tile__renderer_8h.html',1,'']]]
+  ['tile_5frenderer_2eh_22',['tile_renderer.h',['../tile__renderer_8h.html',1,'']]],
+  ['transparent_5forder_2eh_23',['transparent_order.h',['../transparent__order_8h.html',1,'']]],
+  ['transparent_5forder_5fstats_2eh_24',['transparent_order_stats.h',['../transparent__order__stats_8h.html',1,'']]]
 ];

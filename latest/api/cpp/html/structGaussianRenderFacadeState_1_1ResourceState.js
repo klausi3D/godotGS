@@ -270,6 +270,7 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "hlod_tail_warned_snapshot", "structGaussianRenderFacadeState_1_1ResourceState.html#ab9a73eca877b82c1b3b650e2f7c64f23", null ],
     [ "hlod_tau_px", "structGaussianRenderFacadeState_1_1ResourceState.html#a5180168ba8686990247b99bf3b1001ef", null ],
     [ "hlod_tile_stage_refused_frames", "structGaussianRenderFacadeState_1_1ResourceState.html#a10a411b4accf22760c22417071647f8f", null ],
+    [ "hlod_transparent_order", "structGaussianRenderFacadeState_1_1ResourceState.html#ad9f71899c44350fce9e3467a1dd6069e", null ],
     [ "hlod_two_view_sizes_frame", "structGaussianRenderFacadeState_1_1ResourceState.html#abc3b046b367b8903979b858dfb009e88", null ],
     [ "hlod_unprepared_key", "structGaussianRenderFacadeState_1_1ResourceState.html#a6034bb29f8e66a304ebda539afcd652a", null ],
     [ "hlod_unprepared_spheres", "structGaussianRenderFacadeState_1_1ResourceState.html#a86733395ead68b1b95a4704b9e4d5e79", null ],

@@ -52,6 +52,7 @@ var dir_daa26d30b61fdbb555b4333281d6a287 =
     [ "hlod_shadow_light_view.h", "hlod__shadow__light__view_8h.html", "hlod__shadow__light__view_8h" ],
     [ "hlod_shadow_refresh.h", "hlod__shadow__refresh_8h.html", "hlod__shadow__refresh_8h" ],
     [ "hlod_source_counters.h", "hlod__source__counters_8h.html", "hlod__source__counters_8h" ],
+    [ "hlod_transparent_order_budget.h", "hlod__transparent__order__budget_8h.html", "hlod__transparent__order__budget_8h" ],
     [ "hlod_view_distance_limit.h", "hlod__view__distance__limit_8h.html", "hlod__view__distance__limit_8h" ],
     [ "hlod_view_texture_costs.h", "hlod__view__texture__costs_8h.html", "hlod__view__texture__costs_8h" ],
     [ "hlod_world_instances.h", "hlod__world__instances_8h.html", "hlod__world__instances_8h" ],
@@ -120,6 +121,8 @@ var dir_daa26d30b61fdbb555b4333281d6a287 =
     [ "splat_identity.h", "splat__identity_8h.html", "splat__identity_8h" ],
     [ "splat_identity_test_control.h", "splat__identity__test__control_8h.html", null ],
     [ "splat_ref_encoding.h", "splat__ref__encoding_8h.html", "splat__ref__encoding_8h" ],
+    [ "splat_scene_depth_pass.cpp", "splat__scene__depth__pass_8cpp.html", null ],
+    [ "splat_scene_depth_pass.h", "splat__scene__depth__pass_8h.html", "splat__scene__depth__pass_8h" ],
     [ "tile_lighting_abi.h", "tile__lighting__abi_8h.html", "tile__lighting__abi_8h" ],
     [ "tile_order_contract.h", "tile__order__contract_8h.html", "tile__order__contract_8h" ],
     [ "tile_prefix_scan_utils.h", "tile__prefix__scan__utils_8h.html", "tile__prefix__scan__utils_8h" ],
@@ -139,5 +142,7 @@ var dir_daa26d30b61fdbb555b4333281d6a287 =
     [ "tile_render_stages.h", "tile__render__stages_8h.html", "tile__render__stages_8h" ],
     [ "tile_render_types.h", "tile__render__types_8h.html", "tile__render__types_8h" ],
     [ "tile_renderer.cpp", "tile__renderer_8cpp.html", "tile__renderer_8cpp" ],
-    [ "tile_renderer.h", "tile__renderer_8h.html", "tile__renderer_8h" ]
+    [ "tile_renderer.h", "tile__renderer_8h.html", "tile__renderer_8h" ],
+    [ "transparent_order.h", "transparent__order_8h.html", "transparent__order_8h" ],
+    [ "transparent_order_stats.h", "transparent__order__stats_8h.html", "transparent__order__stats_8h" ]
 ];

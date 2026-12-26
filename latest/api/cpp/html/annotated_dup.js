@@ -290,6 +290,8 @@ var annotated_dup =
       [ "WorldDecision", "structgs__hlod__budget_1_1WorldDecision.html", "structgs__hlod__budget_1_1WorldDecision" ],
       [ "ViewExtentState", "structgs__hlod__budget_1_1ViewExtentState.html", "structgs__hlod__budget_1_1ViewExtentState" ],
       [ "PoolChange", "structgs__hlod__budget_1_1PoolChange.html", "structgs__hlod__budget_1_1PoolChange" ],
+      [ "TransparentOrderRequest", "structgs__hlod__budget_1_1TransparentOrderRequest.html", "structgs__hlod__budget_1_1TransparentOrderRequest" ],
+      [ "TransparentOrder", "structgs__hlod__budget_1_1TransparentOrder.html", "structgs__hlod__budget_1_1TransparentOrder" ],
       [ "ViewExtent", "structgs__hlod__budget_1_1ViewExtent.html", "structgs__hlod__budget_1_1ViewExtent" ],
       [ "ViewTextureLayout", "structgs__hlod__budget_1_1ViewTextureLayout.html", "structgs__hlod__budget_1_1ViewTextureLayout" ],
       [ "ViewTextureCosts", "classgs__hlod__budget_1_1ViewTextureCosts.html", "classgs__hlod__budget_1_1ViewTextureCosts" ]
@@ -428,6 +430,12 @@ var annotated_dup =
     ] ],
     [ "gs_tier_cap", "namespacegs__tier__cap.html", [
       [ "StreamingTierCapPolicy", "structgs__tier__cap_1_1StreamingTierCapPolicy.html", "structgs__tier__cap_1_1StreamingTierCapPolicy" ]
+    ] ],
+    [ "gs_transparent_order", "namespacegs__transparent__order.html", [
+      [ "View", "structgs__transparent__order_1_1View.html", "structgs__transparent__order_1_1View" ],
+      [ "SplatBounds", "classgs__transparent__order_1_1SplatBounds.html", "classgs__transparent__order_1_1SplatBounds" ],
+      [ "RetryHold", "structgs__transparent__order_1_1RetryHold.html", "structgs__transparent__order_1_1RetryHold" ],
+      [ "Stats", "structgs__transparent__order_1_1Stats.html", "structgs__transparent__order_1_1Stats" ]
     ] ],
     [ "gs_world_format", "namespacegs__world__format.html", [
       [ "HeaderLayout", "structgs__world__format_1_1HeaderLayout.html", "structgs__world__format_1_1HeaderLayout" ]
@@ -616,6 +624,8 @@ var annotated_dup =
     [ "GSRegionOverrideBuffer", "classGSRegionOverrideBuffer.html", "classGSRegionOverrideBuffer" ],
     [ "GSRegionOverrideState", "classGSRegionOverrideState.html", "classGSRegionOverrideState" ],
     [ "GSSceneDepthLinearize", "structGSSceneDepthLinearize.html", "structGSSceneDepthLinearize" ],
+    [ "GsSplatSceneDepthPass", "classGsSplatSceneDepthPass.html", "classGsSplatSceneDepthPass" ],
+    [ "GsSplatSceneDepthPush", "structGsSplatSceneDepthPush.html", "structGsSplatSceneDepthPush" ],
     [ "GsSplatShadowCaster", "classGsSplatShadowCaster.html", "classGsSplatShadowCaster" ],
     [ "GSStartupTrace", "classGSStartupTrace.html", "classGSStartupTrace" ],
     [ "GSStartupTraceScope", "classGSStartupTraceScope.html", "classGSStartupTraceScope" ],

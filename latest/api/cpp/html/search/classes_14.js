@@ -75,5 +75,7 @@ var searchData=
   ['tiletimingstate_72',['TileTimingState',['../structGaussianSplatting_1_1TileTimingState.html',1,'GaussianSplatting']]],
   ['tileuniformbuffers_73',['TileUniformBuffers',['../structGaussianSplatting_1_1TileUniformBuffers.html',1,'GaussianSplatting']]],
   ['transitiongroup_74',['TransitionGroup',['../structgs__hlod__runtime_1_1TransitionGroup.html',1,'gs_hlod_runtime']]],
-  ['treestats_75',['TreeStats',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1TreeStats.html',1,'GaussianSplatting::HierarchicalSplatStructure']]]
+  ['transparentorder_75',['TransparentOrder',['../structgs__hlod__budget_1_1TransparentOrder.html',1,'gs_hlod_budget']]],
+  ['transparentorderrequest_76',['TransparentOrderRequest',['../structgs__hlod__budget_1_1TransparentOrderRequest.html',1,'gs_hlod_budget']]],
+  ['treestats_77',['TreeStats',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1TreeStats.html',1,'GaussianSplatting::HierarchicalSplatStructure']]]
 ];

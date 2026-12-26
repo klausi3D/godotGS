@@ -12,6 +12,7 @@ var structgs__hlod__budget_1_1ClassInputs =
     [ "shadow_caster_bytes", "structgs__hlod__budget_1_1ClassInputs.html#a28586c62e03d650353023fbc4dceaedf", null ],
     [ "sort_bytes", "structgs__hlod__budget_1_1ClassInputs.html#a58c1447c0fd1c0b8fdc50c4c82e7ee2f", null ],
     [ "splat_reserve", "structgs__hlod__budget_1_1ClassInputs.html#a1546fdfb2a4d7ed883e098d4d90a6cf8", null ],
+    [ "transparent_order_bytes", "structgs__hlod__budget_1_1ClassInputs.html#ada353526bde28a4ba4e277907cf2da89", null ],
     [ "view_bytes", "structgs__hlod__budget_1_1ClassInputs.html#a87c561693be58965a3592566ab43532f", null ],
     [ "view_pixels", "structgs__hlod__budget_1_1ClassInputs.html#a1a916dd045696f5ba92ff15532c39349", null ]
 ];

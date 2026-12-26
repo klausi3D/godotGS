@@ -39,12 +39,13 @@ var searchData=
   ['hlod_5fshadow_5frefresh_2eh_36',['hlod_shadow_refresh.h',['../hlod__shadow__refresh_8h.html',1,'']]],
   ['hlod_5fsource_5fcounters_2eh_37',['hlod_source_counters.h',['../hlod__source__counters_8h.html',1,'']]],
   ['hlod_5ftransition_2eh_38',['hlod_transition.h',['../hlod__transition_8h.html',1,'']]],
-  ['hlod_5fview_5fdistance_5flimit_2eh_39',['hlod_view_distance_limit.h',['../hlod__view__distance__limit_8h.html',1,'']]],
-  ['hlod_5fview_5fset_2ecpp_40',['hlod_view_set.cpp',['../hlod__view__set_8cpp.html',1,'']]],
-  ['hlod_5fview_5fset_2eh_41',['hlod_view_set.h',['../hlod__view__set_8h.html',1,'']]],
-  ['hlod_5fview_5ftexture_5fcosts_2eh_42',['hlod_view_texture_costs.h',['../hlod__view__texture__costs_8h.html',1,'']]],
-  ['hlod_5fworld_5finstances_2eh_43',['hlod_world_instances.h',['../hlod__world__instances_8h.html',1,'']]],
-  ['hlod_5fworld_5fplacement_2eh_44',['hlod_world_placement.h',['../hlod__world__placement_8h.html',1,'']]],
-  ['hlod_5fworld_5froute_5fcheck_2ecpp_45',['hlod_world_route_check.cpp',['../hlod__world__route__check_8cpp.html',1,'']]],
-  ['hlod_5fworld_5froute_5fcheck_2eh_46',['hlod_world_route_check.h',['../hlod__world__route__check_8h.html',1,'']]]
+  ['hlod_5ftransparent_5forder_5fbudget_2eh_39',['hlod_transparent_order_budget.h',['../hlod__transparent__order__budget_8h.html',1,'']]],
+  ['hlod_5fview_5fdistance_5flimit_2eh_40',['hlod_view_distance_limit.h',['../hlod__view__distance__limit_8h.html',1,'']]],
+  ['hlod_5fview_5fset_2ecpp_41',['hlod_view_set.cpp',['../hlod__view__set_8cpp.html',1,'']]],
+  ['hlod_5fview_5fset_2eh_42',['hlod_view_set.h',['../hlod__view__set_8h.html',1,'']]],
+  ['hlod_5fview_5ftexture_5fcosts_2eh_43',['hlod_view_texture_costs.h',['../hlod__view__texture__costs_8h.html',1,'']]],
+  ['hlod_5fworld_5finstances_2eh_44',['hlod_world_instances.h',['../hlod__world__instances_8h.html',1,'']]],
+  ['hlod_5fworld_5fplacement_2eh_45',['hlod_world_placement.h',['../hlod__world__placement_8h.html',1,'']]],
+  ['hlod_5fworld_5froute_5fcheck_2ecpp_46',['hlod_world_route_check.cpp',['../hlod__world__route__check_8cpp.html',1,'']]],
+  ['hlod_5fworld_5froute_5fcheck_2eh_47',['hlod_world_route_check.h',['../hlod__world__route__check_8h.html',1,'']]]
 ];

@@ -180,6 +180,7 @@ var namespaces_dup =
     ] ],
     [ "gs_streaming_pool_growth", "namespacegs__streaming__pool__growth.html", "namespacegs__streaming__pool__growth" ],
     [ "gs_tier_cap", "namespacegs__tier__cap.html", "namespacegs__tier__cap" ],
+    [ "gs_transparent_order", "namespacegs__transparent__order.html", "namespacegs__transparent__order" ],
     [ "gs_wind", "namespacegs__wind.html", [
       [ "displacement_bound", "namespacegs__wind.html#a9ec15cd459c242292de195beaf8a5dba", null ],
       [ "fill_frame_params", "namespacegs__wind.html#ae9c841a3c7d0ec3b0e1a63dc20f37d04", null ],
