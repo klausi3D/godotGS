@@ -12,8 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   World3D and comes back when it is shown again. Its GPU memory goes to the visible one, so a level loaded ahead still uploads
   its first splats when it is shown. Two levels shown in turns within half a second do not rebuild every time.
 - **A node's transform can be baked into its splat world.** The HLOD route places a world by rotation, translation and one
-  uniform scale only. With a non-uniform scale, a shear or a reflection, a world ignored the transform while it was alone and
-  disappeared next to a splat object. The node now warns, and **Bake Transform Into World...** in its inspector writes a new
+  uniform scale only. With a non-uniform scale, a shear or a reflection it is not drawn (see below). The node says so, and **Bake Transform Into World...** in its inspector writes a new
   world file with the transform applied to every splat. From a script: `GaussianSplatWorld3D.bake_transform()` and
   `create_transformed_world()`. With a path for the new file, large worlds are baked on the disk and may have any size.
 - **Quantized worlds that mix colour encodings stay on the HLOD route.** They were moved off it and disappeared next to splat
@@ -84,6 +83,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A `GaussianSplatWorld3D` with a non-uniform scale, a shear or a reflection is not drawn.** The HLOD route cannot place such a
+  world. It was drawn as if the node had no transform, so it stood in the wrong place, and it disappeared next to a splat object. A
+  paged world was also loaded into memory whole. Now it is never drawn wrong: the node prints an error once and shows a warning in the scene tree.
+  - *What to do:* apply the transform to the splats, with **Bake Transform Into World...** in the inspector or from a script. The node
+    then shows the new world and has no transform; the original file is kept.
+
+    ```gdscript
+    @onready var world: GaussianSplatWorld3D = $World
+
+    func _ready() -> void:
+        world.scale = Vector3(1.0, 2.0, 1.0) # Not drawn.
+        world.bake_transform("res://world_stretched.gsplatworld") # Drawn, twice as high.
+    ```
+
+    Bake once, in the editor, and save the scene: the file must not exist yet, and `res://` cannot be written in an exported game.
+    Rotation, translation and one positive scale for all three axes need nothing of this and may change every frame.
+  - `hlod_reason` is `hlod_world_transform_unsupported`, now for a paged world too; `hlod_paged_non_rigid_world_transform` is gone. A
+    world that is not on the HLOD route for another reason keeps that reason: one in an old file, one whose import failed, or one
+    that left the route (`hlod_auto_route_demoted:<cause>`).
+  - A ray query (`GaussianSplatSceneDirector.intersect_ray()`) ignores such a world and does not report `partial` for it.
+- **Two project settings are removed**: `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` and
+  `rendering/gaussian_splatting/streaming/route_policy`. They chose between two routes, and there is one. A project that still sets
+  one gets a warning at startup. With the first one set to `false`, a world was drawn from memory; now it takes the HLOD route.
+  Setting one from a script while the game runs has no effect any more either. An export now also ends with an error for a project
+  that had set the first one to `false`, if it packs a large world without a tree or a world with an animation state machine.
+  `get_render_stats()` no longer has `requested_route_policy` and `requested_route_policy_source`.
 - **The chunk-streaming route no longer draws anything**. The HLOD route draws every world it can; the renderer does not
   start the older route any more. Its files and settings are still there and go in a later change.
   - A world streamed from an old file (version 3 loaded without the importer, or an import made before version 8) is **not
@@ -96,7 +121,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `streaming/vram_budget_mb = 1024` is no longer held to 1 GiB. Set `rendering/gaussian_splatting/hlod/route_vram_budget_mb`
     instead (0, the default, is the limit of the graphics card). No value is carried over; one warning at startup lists those that a
     project changed. All below `rendering/gaussian_splatting/`:
-    - `streaming/`: `async_pack_enabled`, `auto_regulate_enabled`, `chunk_frustum_culling_enabled`, `chunk_frustum_padding`, `eviction_hysteresis_frames`, `max_chunk_loads_per_frame`, `max_chunks_in_vram`, `max_evictions_per_frame`, `max_pack_jobs_in_flight`, `max_prefetch_chunk_scan_per_frame`, `max_prefetch_loads_per_frame`, `max_sync_fallback_loads_per_frame`, `max_sync_fallback_queue_size`, `max_upload_mb_per_frame`, `max_upload_mb_per_second`, `max_upload_mb_per_slice`, `max_visible_chunk_scan_per_frame`, `min_chunks_in_vram`, `pack_worker_threads`, `predictive_prefetch_enabled`, `prefetch_lookahead_distance`, `queue_pressure_candidate_scan_throttle_enabled`, `queue_pressure_candidate_scan_throttle_min_queue_depth`, `queue_pressure_prefetch_scan_cap`, `queue_pressure_visible_scan_cap`, `regulation_step_percent`, `route_policy`, `validate_upload_payload_checksums`, `vram_budget_mb`, `vram_warning_threshold_percent`, `zero_visible_recovery_cooldown_frames`, `zero_visible_recovery_log_interval_frames`, `zero_visible_recovery_mode`, `zero_visible_recovery_trigger_frames`
+    - `streaming/`: `async_pack_enabled`, `auto_regulate_enabled`, `chunk_frustum_culling_enabled`, `chunk_frustum_padding`, `eviction_hysteresis_frames`, `max_chunk_loads_per_frame`, `max_chunks_in_vram`, `max_evictions_per_frame`, `max_pack_jobs_in_flight`, `max_prefetch_chunk_scan_per_frame`, `max_prefetch_loads_per_frame`, `max_sync_fallback_loads_per_frame`, `max_sync_fallback_queue_size`, `max_upload_mb_per_frame`, `max_upload_mb_per_second`, `max_upload_mb_per_slice`, `max_visible_chunk_scan_per_frame`, `min_chunks_in_vram`, `pack_worker_threads`, `predictive_prefetch_enabled`, `prefetch_lookahead_distance`, `queue_pressure_candidate_scan_throttle_enabled`, `queue_pressure_candidate_scan_throttle_min_queue_depth`, `queue_pressure_prefetch_scan_cap`, `queue_pressure_visible_scan_cap`, `regulation_step_percent`, `validate_upload_payload_checksums`, `vram_budget_mb`, `vram_warning_threshold_percent`, `zero_visible_recovery_cooldown_frames`, `zero_visible_recovery_log_interval_frames`, `zero_visible_recovery_mode`, `zero_visible_recovery_trigger_frames`
     - `lod/`: `blend_distance`, `blend_enabled`, `diagnostic_logging`, `hysteresis_zone`, `num_levels`, `opacity_fade_enabled`, `sh_reduction_enabled`, `splat_skip_enabled`
     - The property `rendering/async_upload_enabled` of `GaussianSplatWorld3D` has no effect either.
   - A frame without anything to draw reports `COMMON.SKIP.RESIDENT_NOT_FEASIBLE.*` instead of `COMMON.SKIP.STREAMING_NOT_READY.*`.
@@ -182,11 +207,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A source that cannot become a package gave a world in the old format in version 8. Now it gives an empty world, see above.
   - An import that fails, for example because another program holds the file open, leaves a world that does not load, as any failed import in
     Godot does. Remove the cause, select the file and press Reimport in the Import dock.
-  - A paged world that the HLOD route cannot take is loaded into memory whole, where version 7 streamed it. Over
-    `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb` (2 GiB, about 1.86 million splats of SH degree 3)
-    it draws nothing, and the node says so in the scene tree and in the log. The two cases are a node with a non-uniform scale,
-    a shear or a reflection, and `lod/hlod_runtime_cut_enabled = false`. For the first, bake the transform into the world. For
-    the second there is no way out but the setting.
   - Plain v3 sources, uncompressed or GSQ, are built out of core with bounded memory, so the 1 GiB snapshot limit does not
     apply to them. Uncompressed ones of up to 96 MiB of splats are built in memory, which is faster and writes the same bytes.
     Sources with a tree, compressed ones, version 1 and uncompressed worlds with world metadata that the out-of-core builder
@@ -293,15 +313,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (docs/reference/hlod_refusal_owners.json), counted in the render stat `hlod_auto_tree_refusals_total`, and the node warns
   once. An in-place edit of the payload after the bake leaves the tree (`hlod_auto_tree_source_edited`) until
   `apply_world()`. Render stats `hlod_auto_tree_builds_total` and `hlod_auto_tree_last_build_usec` report the bakes.
-  The opt-out `lod/hlod_runtime_cut_enabled = false` keeps the old routing; streamed worlds without a tree (C2a) are
-  unchanged.
+  Streamed worlds without a tree (C2a) are unchanged.
 - **A `GaussianSplatWorld3D` with a rigid transform takes the HLOD route, placed by it** (one-route ADR §12.7, PR-8,
   CLN-RT03-1). Rotation, translation and a positive uniform scale used to refuse the route with
   `hlod_world_transform_unsupported` and draw the world on the chunk route at its authored world-space positions. Now the
   world's row carries the node transform: the main view, the cut (selected in the world's own frame), the splat shadow
   casters and wind/effectors follow it, and moving the node at runtime re-uploads the rows only (no bundle rebuild).
-  Non-uniform scale, shear and reflections still refuse with `hlod_world_transform_unsupported` (paged worlds:
-  `hlod_paged_non_rigid_world_transform`), counted in the render stat `hlod_world_transform_refusals_total`. The
+  Non-uniform scale, shear and reflections still refuse with `hlod_world_transform_unsupported`, counted in the render stat `hlod_world_transform_refusals_total`. The
   chunk-streaming and resident canonical routes still ignore the transform.
 - **The canonical splat shadow pass is removed** (one-route ADR §12.7, PR-2). It ran the colour pipeline once per light
   view on renderers off the HLOD route and never rastered a caster (#1089). Such a renderer now refuses each shadow pass
@@ -316,9 +334,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     runtime snapshot) now draws them on the HLOD route with an empty world row: no world cut, no world floor, the objects
     drawn whole. Their splat shadows use the HLOD splat caster; there is no canonical splat caster for them any more.
   - **`rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled = false` no longer keeps these objects off the HLOD
-    route.** The setting still keeps a world with an HLOD tree on the route it had before the automatic route; it is
-    retired later (PR-11 of §12.7).
-  - Such a scene runs on the resident backend even under `route_policy = streaming`.
+    route.** The setting is removed by now, see above.
+  - Such a scene runs on the resident backend.
   - A world without an HLOD runtime snapshot was never drawn next to node instances on the canonical routes (its row is
     emitted only without node instances; measured on a GPU before this change). It is still not drawn, but it is now
     reported: the render stat `hlod_world_producer_reason` is `hlod_world_without_snapshot:<cause>`,
@@ -333,25 +350,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `GaussianSplatWorld.bake_hlod()` or a resident load) or a V4 paged package.
   - Imported `.gsplatworld` worlds take the route since importer version 8, which writes V4 packages (see above). The
     streamable copy that earlier versions wrote does not take it: the runtime cut needs a resident payload or a V4 package.
-  - `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` now defaults to `true` (it was `false`). Set it to
-    `false` to opt out: the routing is then exactly as before, and a V4 paged package loads its payload into memory.
-  - `rendering/gaussian_splatting/streaming/route_policy` keeps its default (streaming). It still picks the backend of
-    every world that does not take the HLOD route, but it no longer keeps a world with an HLOD tree on the
-    chunk-streaming route. It cannot be the opt-out: a value equal to its default cannot be told from an unset one.
+  - There is no opt-out: `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` and
+    `rendering/gaussian_splatting/streaming/route_policy` are removed by now, see above.
   - Worlds without an HLOD tree are unchanged.
   - Some setups the HLOD route cannot serve: LOD off, wind or sphere effectors, painterly, the shadow instance filter,
-    a moved (non-identity) world, or a tree the runtime does not admit. If the world node sees the setup when it
-    submits the world, the world keeps the route `route_policy` gives it (chunk streaming by default). It reports the
-    cause in the render stat `hlod_reason` (`hlod_auto_route_unavailable:<cause>`, `hlod_world_transform_unsupported`
-    or the admission reason) and prints a warning. A V4 paged package loads its payload into memory instead, as
-    before. Under `route_policy = resident`, the HLOD route draws the canonical leaves for LOD off, effectors, painterly
-    and the shadow filter, as it did with the setting enabled before.
+    or a tree the runtime does not admit. If the world node sees the setup when it
+    submits the world, the world is drawn directly from memory, without the HLOD route. It reports the
+    cause in the render stat `hlod_reason` (`hlod_auto_route_unavailable:<cause>` or the admission
+    reason) and prints a warning. A world with a transform the route cannot place is not drawn, see above. A V4 paged package loads its payload into memory instead, as
+    before.
   - Sticky demotion: some refusals only appear once the world is on the HLOD route, for example an orthographic,
     multi-view (XR) or painterly view. Others are a domain that starts later (painterly, the shadow instance filter,
     effector nodes, wind). If the world has no copy that serves
     the frame (a streamed or V4 paged world, or one too large for its whole tree), the first such refusal demotes it to
-    the route it has without the automatic route: `route_policy`'s backend, and a V4 paged world loads its payload into
-    memory. The world reports `hlod_auto_route_demoted:<cause>` in `hlod_reason`, the renderer stat
+    the direct drawing from memory; a V4 paged world loads its payload into memory for it. The world reports `hlod_auto_route_demoted:<cause>` in `hlod_reason`, the renderer stat
     `hlod_auto_route_demotions` counts the demotions, and the world node warns once. The world stays demoted until
     `apply_world()` runs again; re-promotion on the fly is a follow-up. The frame that detects a refusal still draws only the
     objects; the world draws from the next frames on.

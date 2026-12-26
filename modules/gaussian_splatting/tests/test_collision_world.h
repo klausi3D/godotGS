@@ -616,7 +616,7 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] Collision still matches a w
 	String reason;
 	CHECK(paged.world->materialize_paged_resident(uint64_t(1) << 32, reason) == OK);
 	CHECK(!paged.world->has_hlod_paged_source());
-	CHECK(baked->matches(paged.world)); // What GaussianSplatWorld3D does when lod/hlod_runtime_cut_enabled is off.
+	CHECK(baked->matches(paged.world)); // What GaussianSplatWorld3D does when it leaves the HLOD route.
 
 	// The file was replaced by another world, or the world got other content: no match.
 	CHECK(DirAccess::copy_absolute(other.path, paged.path) == OK);

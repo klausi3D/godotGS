@@ -36,7 +36,7 @@ Streaming behavior depends on the format of the source asset:
 
 Generic `ResourceSaver::save()` preserves streamability for source-backed worlds: a normal save/load/save round trip writes uncompressed `.gsplatworld` data and does not leave the in-memory resource materialized as resident `GaussianData`. Compressed output is a resident-only export choice because the current gzip payload has no random-access chunk blocks.
 
-Runtime diagnostics expose the actual payload mode separately from route policy. `GaussianSplatRenderer.get_render_stats()` (reach the renderer with `GaussianSplatWorld3D.get_renderer()`) includes `payload_mode`, `payload_streamable`, `payload_source_active`, `resident_payload_active`, and `payload_resident_only_reason`; a streaming route policy with a compressed world still reports `payload_mode = "resident_only"`.
+Runtime diagnostics expose the actual payload mode. `GaussianSplatRenderer.get_render_stats()` (reach the renderer with `GaussianSplatWorld3D.get_renderer()`) includes `payload_mode`, `payload_streamable`, `payload_source_active`, `resident_payload_active`, and `payload_resident_only_reason`; a compressed world reports `payload_mode = "resident_only"`.
 
 ## Upload completion contract
 
@@ -56,8 +56,8 @@ Pending uploads keep their atlas slots reserved until retirement or failure roll
 
 Nothing has to be enabled, and this route cannot be turned on any more. Put the `.gsplatworld` into the project and assign it to
 the `world` of a `GaussianSplatWorld3D`: the HLOD route reads it from the disk on demand. The memory limit of that route is
-`rendering/gaussian_splatting/hlod/route_vram_budget_mb`. `rendering/gaussian_splatting/streaming/route_policy` and the other
-`streaming/` settings have no effect; a project that changed one gets a warning at startup.
+`rendering/gaussian_splatting/hlod/route_vram_budget_mb`. The `rendering/gaussian_splatting/streaming/`
+settings have no effect; a project that changed one gets a warning at startup.
 
 A bare `GaussianSplatNode3D` never streams.
 

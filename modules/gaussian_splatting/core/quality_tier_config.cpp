@@ -175,7 +175,6 @@ static bool _fill_quality_tier_config(const String &p_preset, QualityTierConfig 
 		r_out.lod_max_distance = 60.0f;
 		r_out.lod_base_threshold = 5.0f;
 		r_out.quantization_enabled = 1;  // Per-chunk quantization reduces VRAM pressure.
-		r_out.route_policy = -1;         // Advisory only — not auto-seeded; pin in project.godot.
 		return true;
 	}
 

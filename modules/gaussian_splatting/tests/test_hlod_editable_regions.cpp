@@ -1876,9 +1876,6 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit] the committed edit applies to the sam
 	paged_edit->paged_source.instantiate();
 	state.hlod_committed_edit = paged_edit;
 	CHECK(renderer->hlod_committed_edit_applies_to(materialized));
-	// One-route PR-11a-2: the check that a blanked frame under the lod/hlod_runtime_cut_enabled opt-out names
-	// hlod_runtime_cut_disabled is gone with the opt-out's tests. The case below pins that every blanked frame names its
-	// current cause.
 }
 
 
@@ -1886,18 +1883,17 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit] the committed edit applies to the sam
 TEST_CASE("[GaussianSplatting][HLOD][Edit] a blanked frame names its current cause, never last frame's reason, and the override cancels the legacy bootstrap") {
 	using Renderer = GaussianSplatRenderer;
 	// The composer: an hlod_edit_* reason is kept, a generic or missing cause is replaced, a real cause is prefixed.
-	CHECK(Renderer::compose_hlod_edit_blank_reason("hlod_edit_replacement_loading", true) == String("hlod_edit_replacement_loading"));
-	CHECK(Renderer::compose_hlod_edit_blank_reason("hlod_idle_bundle_failed", true) == String("hlod_edit_route_unavailable:hlod_idle_bundle_failed"));
-	CHECK(Renderer::compose_hlod_edit_blank_reason("active", true) == String("hlod_edit_route_unavailable")); // Last frame's "active" is no cause.
+	CHECK(Renderer::compose_hlod_edit_blank_reason("hlod_edit_replacement_loading") == String("hlod_edit_replacement_loading"));
+	CHECK(Renderer::compose_hlod_edit_blank_reason("hlod_idle_bundle_failed") == String("hlod_edit_route_unavailable:hlod_idle_bundle_failed"));
+	CHECK(Renderer::compose_hlod_edit_blank_reason("") == String("hlod_edit_route_unavailable"));
+	CHECK(Renderer::compose_hlod_edit_blank_reason("active") == String("hlod_edit_route_unavailable")); // Last frame's "active" is no cause.
 	// A tile-stage refusal of an earlier frame is a cause, kept by name and never overwritten; a blanked frame is not counted as one.
-	CHECK(Renderer::compose_hlod_edit_blank_reason("hlod_tile_stage_refused:history_capacity", true) == String("hlod_edit_route_unavailable:hlod_tile_stage_refused:history_capacity"));
+	CHECK(Renderer::compose_hlod_edit_blank_reason("hlod_tile_stage_refused:history_capacity") == String("hlod_edit_route_unavailable:hlod_tile_stage_refused:history_capacity"));
 	GaussianRenderFacadeState::ResourceState blanked;
 	blanked.hlod_frame_active = false; // The publisher clears it on a blanked frame.
 	GaussianRenderFacadeState::hlod_mark_tile_stage_refused(blanked, "history_capacity");
 	CHECK(blanked.hlod_tile_stage_refused_frames == 0);
 	CHECK(blanked.hlod_reason.is_empty());
-	CHECK(Renderer::compose_hlod_edit_blank_reason("active", false) == String("hlod_edit_route_unavailable:hlod_runtime_cut_disabled"));
-	CHECK(Renderer::compose_hlod_edit_blank_reason("", false) == String("hlod_edit_route_unavailable:hlod_runtime_cut_disabled"));
 	// A publish attempt starts from a generic cause: a return that sets no reason keeps neither last frame's "active" nor a stale cause.
 	Ref<GaussianSplatRenderer> renderer;
 	renderer.instantiate();

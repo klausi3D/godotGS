@@ -519,9 +519,6 @@ void DebugOverlaySystem::rebuild_renderer_performance_hud_lines(const DebugOverl
                 GaussianRenderRouteLabels::format_sort_route_uid(debug_state_view.sort_route_uid)));
         debug_state.hud_lines.push_back(vformat("Cull Route: %s",
                 GaussianRenderRouteLabels::format_cull_route_uid(performance_state.metrics.cull_route_uid)));
-        debug_state.hud_lines.push_back(vformat("Requested Policy: %s (%s)",
-                debug_state_view.requested_route_policy,
-                debug_state_view.requested_route_policy_source));
         debug_state.hud_lines.push_back(vformat("Instance Backend: %s",
                 debug_state_view.instance_backend_policy));
         if (!debug_state_view.backend_selection_reason.is_empty() &&
