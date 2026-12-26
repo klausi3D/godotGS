@@ -1893,6 +1893,43 @@ TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][Requires
 	stands_still(stage, "an object that went");
 }
 
+// #1939: under a tight budget the pages and the overlap records share the room. A higher max_splats once drew fewer splats, because the
+// storage was kept small for a pool the view never filled. A pool of the coarsest level alone may come first: the world shows earlier.
+TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: under a tight budget a higher max_splats draws no fewer splats") {
+	const Size2i size(3840, 2160);
+	for (int64_t mb : { 550, 600, 650, 700, 750, 800, 900 }) {
+		ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, mb);
+		SettledView views[2];
+		const int values[] = { DENSE_LOW_SPLATS, 1000000 };
+		for (int i = 0; i < 2; ++i) {
+			const String what = vformat("%d MiB, max_splats %d", mb, values[i]);
+			Stage stage(true);
+			if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
+			if (!stage.resize(size)) { FAIL("the target could not be resized"); return; }
+			stage.scene_data.cam_projection.set_perspective(70.0f, float(size.x) / float(size.y), 0.1f, 200.0f);
+			stage.renderer->set_max_splats(values[i]);
+			auto &state = stage.state();
+			for (int frame = 0; frame < 200 && state.hlod_bundle_builds == 0; ++frame) { stage.frame(false); }
+			if (state.hlod_bundle_builds != 1) { FAIL(what, ": ", state.hlod_bundle_builds, " builds where the first pool is looked at"); return; }
+			const uint64_t first = state.hlod_stream_atlas_records;
+			String failure;
+			if (!settle_view(stage, size, values[i], stage.scene_data.cam_transform, what, views[i], failure)) { FAIL_CHECK(what, ": ", failure); }
+			const uint64_t builds = state.hlod_bundle_builds, live = state.hlod_route_ledger.live_bytes();
+			const uint64_t coarsest = (uint64_t(state.hlod_snapshot->nodes[0].topology.payload_count) + 1023u) / 1024u * 1024u;
+			MESSAGE(what, ": ", builds, " builds, the first of ", first / 1024u, " pages, now ", state.hlod_stream_atlas_records / 1024u, " pages, ", int64_t(live >> 20), " MiB in use");
+			CHECK_MESSAGE((builds == 1 || (builds == 2 && first <= coarsest)), what, ": ", builds, " builds, the first pool of ", first, " records, the coarsest level has ", coarsest);
+			CHECK_MESSAGE(live <= uint64_t(mb) << 20, what, ": ", int64_t(live), " bytes in use");
+			int dark = 0;
+			for (int frame = 0; frame < 100; ++frame) {
+				stage.frame(false);
+				dark += state.hlod_selected_splats == 0 ? 1 : 0;
+			}
+			CHECK_MESSAGE((dark == 0 && state.hlod_bundle_builds == builds), what, ": ", dark, " dark frames and ", state.hlod_bundle_builds - builds, " builds in 100 frames of a view that stands");
+		}
+		CHECK_MESSAGE(views[1].splats >= views[0].splats, mb, " MiB: ", views[1].splats, " splats with the higher max_splats, ", views[0].splats, " with the lower one");
+	}
+}
+
 // Green without the fix for #1903 as well, as long as the sorter is large: then the route goes over the budget, draws nothing for two frames
 // and prices the pool after the old bytes are gone. With the small sorter of #1884 it needs the fix.
 TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: a world that is removed and added again under one budget keeps its detail") {
