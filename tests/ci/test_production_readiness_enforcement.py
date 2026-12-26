@@ -695,6 +695,15 @@ class PainterlyRefusalReadinessTests(unittest.TestCase):
         self.assertTrue(verdict["ready"], verdict)
         self.assertTrue(verdict["ran"])
 
+    def test_the_verdict_names_the_commit_and_binary_of_the_report(self) -> None:
+        """The release candidate gate compares them; an old report must not pass for a new one (#1863)."""
+        origin = {"commit": "a" * 40, "godot_version": "4.5.rc.custom_build.aaaaaaaaa"}
+        verdict = self._verdict({**_painterly_report(), **origin})
+        self.assertEqual({key: verdict[key] for key in origin}, origin)
+        for report in (_painterly_report(), None):
+            verdict = self._verdict(report)
+            self.assertEqual((verdict["commit"], verdict["godot_version"]), (None, None))
+
     def test_missing_report_is_not_ready_and_not_run(self) -> None:
         verdict = self._verdict(None)
         self.assertFalse(verdict["ready"])

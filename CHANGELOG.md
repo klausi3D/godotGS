@@ -380,14 +380,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **A dim or switched-off light no longer leaves black shadows on splats**. The shadow of a light took the captured colour of a
-  splat away without regard to the light's energy: a sun all of it, a lamp as much as its distance allows. So a lamp dimmed to
-  0 still left a dark spot (#1860). The shadow now removes only the share that the light's energy and colour give: for a white
-  sun all of it from energy 0.5 on, half at energy 0.25, nothing at 0. A light colour with no channel at full brightness counts
-  like a lower energy. White lights of energy 0.5 or more keep their shadows; with weaker or darker lights the shadows on
-  splats get lighter, and with physical light units the exposed brightness counts. The shadow of a negative light removes no
-  colour any more. Large splats of a world now keep the sharp, per-pixel edge of the sun's shadow inside the shadow of a lamp,
-  too. [The rule](docs/architecture/lighting-system.md#shadows-on-the-captured-colour).
 - **A changing resolution no longer makes a streamed splat world dark or coarse** (#1844). With dynamic resolution or a changing
   `scaling_3d_scale` under a tight memory budget the page pool was built anew at every change: at 1920 x 1080 with 500 MiB, 202 of
   300 pictures showed no splats. A view that fits into the memory it had at a larger size now draws into a part of it, and nothing
@@ -403,6 +395,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A splat world gives its GPU memory back with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, every level that was freed, cleared or replaced left its buffers behind, about
   230 bytes for each splat. ([#1858](https://github.com/klausi3D/godotGS/issues/1858))
+- **The release candidate gate reads the runtime report and the production evidence summary** (#1863). It only compared their
+  file hashes, so a release could pass with a runtime report in which every test had failed. Now every GDScript scenario
+  of the `release-ci` profile must have passed on the release commit, every readiness flag must be true, a report that
+  contradicts itself is refused, and the GPU and benchmark reports that are hashed must be the ones that are read.
+  `run_runtime_validation.py` writes `schema`, `commit` and `godot_version` into its report for this, and `collect_production_evidence.ps1` writes `godot_version` and the commit of the
+  runtime report it used. For those who prepare a release: older runtime reports and evidence summaries are refused.
 - **`get_statistics()` no longer crashes the engine with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, a script that asked in every frame crashed the engine within seconds: the render
   thread was replacing the values while they were copied. `GaussianSplatNode3D.get_statistics()`,
@@ -412,6 +410,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The `overlap_sort_*` render stats describe the overlap sort**. They could describe the depth pre-sort (32-bit
   keys) instead, and stayed stale in frames without the pre-sort. They now come from the tile renderer's overlap sorter first.
 - The HLOD cut honours `max_render_distance`: its far plane moves in to the limit along the view direction, so nodes entirely beyond it are no longer selected, streamed, charged to the overlap budget and drawn. Orthographic views and shadow views have no limit; nodes cross the limit whole, without a fade, so a coarse node that reaches inside the limit is drawn completely. The depth pass no longer also culls the world's splats by distance; that second limit divided by `lod_bias` and also cut orthographic views. Placed objects in the same view keep their per-splat distance limit.
+- **A dim or switched-off light no longer leaves black shadows on splats**. The shadow of a light took the captured colour of a
+  splat away without regard to the light's energy: a sun all of it, a lamp as much as its distance allows. So a lamp dimmed to
+  0 still left a dark spot (#1860). The shadow now removes only the share that the light's energy and colour give: for a white
+  sun all of it from energy 0.5 on, half at energy 0.25, nothing at 0. A light colour with no channel at full brightness counts
+  like a lower energy. White lights of energy 0.5 or more keep their shadows; with weaker or darker lights the shadows on
+  splats get lighter, and with physical light units the exposed brightness counts. The shadow of a negative light removes no
+  colour any more. Large splats of a world now keep the sharp, per-pixel edge of the sun's shadow inside the shadow of a lamp,
+  too. [The rule](docs/architecture/lighting-system.md#shadows-on-the-captured-colour).
 - **Fading a splat world keeps its shadow and no longer loads the world again in every frame**. Changing `opacity`,
   `hlod_tau_px`, `lod_bias`, the render distance, frustum culling, wind or effectors of a `GaussianSplatWorld3D` submitted
   the whole world again. The shadow was missing for as long as the value changed.

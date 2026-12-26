@@ -23,6 +23,9 @@ Usage::
 
     python3 tests/runtime/flythrough/lane_watchdog.py --repo OWNER/NAME \\
         --workflow beyond_vram_flythrough.yml --mode pre-m2 --out DIR [--include-dispatch]
+
+``--nightly gs_room_1.yml`` asks one question about another workflow instead: did its schedule start a run in
+the last 3 days? A nightly that runs reports itself; one that never starts reports nothing.
 """
 
 from __future__ import annotations
@@ -40,6 +43,8 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 WINDOW = timedelta(days=9)
 QUEUED_LIMIT = timedelta(hours=20)
+#: The room does not run on Sundays, so on a Monday morning its last finished run is about two days old.
+NIGHTLY_WINDOW = timedelta(days=3)
 WATCHDOG_TITLE = "Beyond-VRAM liveness watchdog"
 VERDICT_ARTIFACT_PREFIX = "bvw-verdict-"
 ALIVE_PRE_M2 = ("PASS", "FAIL", "INVALID")
@@ -85,6 +90,16 @@ def evaluate(runs: Sequence[Dict[str, object]], now: datetime, mode: str) -> Tup
             if run.get("conclusion") == "cancelled":
                 problems.append(f"run {run['id']} was cancelled or replaced")
     return not problems, problems
+
+
+def evaluate_nightly(runs: Sequence[Dict[str, object]], now: datetime) -> List[str]:
+    """A failed run counts as started, because it is red itself. A cancelled run and one that waits too long do not."""
+    ages = [(r, now - _parse_time(str(r["created_at"]))) for r in runs]
+    problems = [f"run {r['id']} has been {r['status']} since {r['created_at']} (> 20 h)"
+                for r, age in ages if str(r["status"]) in QUEUED_STATUSES and age > QUEUED_LIMIT]
+    if not any(age <= NIGHTLY_WINDOW and r["conclusion"] in (None, "success", "failure") for r, age in ages):
+        problems.append(f"its schedule started no run in the last {NIGHTLY_WINDOW.days} days")
+    return problems
 
 
 def gh_api(path: str) -> bytes:
@@ -186,15 +201,36 @@ def run_watchdog(
     return 0 if ok else 1
 
 
+def run_nightly(repo: str, workflow: str, api: Api = gh_api, now: Optional[datetime] = None) -> int:
+    try:
+        problems = evaluate_nightly(fetch_runs(api, repo, workflow, ["schedule"]), now or datetime.now(timezone.utc))
+    except WatchdogError as exc:
+        problems = [f"the watchdog could not read its runs: {exc}"]
+    text = "\n".join([f"## Nightly {workflow}", "", *(f"- {p}" for p in problems or ["its schedule starts runs"])]) + "\n"
+    print(text)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as handle:
+            handle.write(text)
+    for problem in problems:
+        print(f"::error title=Nightly {workflow} does not start::{problem}")
+    return 1 if problems else 0
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--repo", required=True)
     ap.add_argument("--workflow", default="beyond_vram_flythrough.yml")
-    ap.add_argument("--mode", required=True, choices=MODES)
-    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--mode", choices=MODES)
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--nightly", metavar="WORKFLOW", help="only check that the schedule of this workflow starts runs")
     ap.add_argument("--include-dispatch", action="store_true",
                     help="also count workflow_dispatch runs (manual evidence runs), not only scheduled ones")
     args = ap.parse_args(argv)
+    if args.nightly:
+        return run_nightly(args.repo, args.nightly)
+    if not args.mode or not args.out:
+        ap.error("--mode and --out are required without --nightly")
     events = ["schedule"] + (["workflow_dispatch"] if args.include_dispatch else [])
     return run_watchdog(args.repo, args.workflow, args.mode, events, args.out)
 

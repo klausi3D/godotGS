@@ -768,7 +768,7 @@ list as three things to check rather than three things to skim.
 
 Re-derived at `adcd6916dbd` by importing `BATCHES` from `tests/ci/run_gpu_harness.py`,
 enumerating every `TEST_CASE` under `modules/gaussian_splatting/tests/` and `tests/`, and
-matching with `doctest_wildcmp` from `tests/ci/check_gpu_sorting_order_coverage.py` — doctest
+matching with `_doctest_wildcmp` (now in `tests/ci/check_test_lane_coverage.py`) — doctest
 semantics (brackets literal, case-insensitive), each batch's `excludes` subtracted. **Not
 hand-picked**, and re-derivable by any reviewer with the same three inputs.
 
