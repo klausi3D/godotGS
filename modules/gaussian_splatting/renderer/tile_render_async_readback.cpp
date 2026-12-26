@@ -24,6 +24,7 @@ void TileRenderer::TileAsyncReadback::on_overflow_flag_readback(const Vector<uin
     overflow_state.overflow_detected = (data[1] != 0);
     overflow_state.last_unclamped_total = data[2];
     overflow_state.sampled_records = data[2];
+    overflow_state.sampled_frame_serial = p_request_frame_serial;
     overflow_state.sampled_cpu_draw_domain_count = sampled_domain;
     overflow_state.first_frame_complete = true;
 }
