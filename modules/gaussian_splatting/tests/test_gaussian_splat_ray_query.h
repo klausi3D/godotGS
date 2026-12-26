@@ -539,7 +539,37 @@ TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] partial is set only by a wor
 		CHECK(scene.pick_z());
 		CHECK_FALSE(scene.result->is_partial());
 	}
+	// Nor does one submitted without splats, which keeps its bounds: GaussianSplatWorld3D does that for a transform nothing can
+	// place, whatever reason it names, and for a paged world that could not be loaded.
+	const auto submit_empty = [&](const String &p_reason) {
+		GaussianSplatSceneDirector::WorldSubmission submission;
+		submission.owner_id = owner->get_instance_id();
+		submission.scenario = scene.world->get_scenario();
+		submission.transform = owner->get_global_transform();
+		submission.bounds = AABB(Vector3(-50, -50, -50), Vector3(100, 100, 100));
+		submission.hlod_reason = p_reason;
+		return scene.director->submit_world_submission(submission);
+	};
+	CHECK(submit_empty("hlod_paged_materialize_over_ram_budget"));
+	CHECK(scene.pick_z());
+	CHECK_FALSE(scene.result->is_partial());
+	for (const char *reason : { "hlod_world_transform_unsupported", "hlod_auto_route_demoted:some_cause" }) {
+		CAPTURE(String(reason));
+		owner->set_scale(Vector3(1, 2, 1));
+		CHECK(submit_empty(reason));
+		CHECK(scene.pick_z());
+		CHECK_FALSE(scene.result->is_partial());
+		owner->set_scale(Vector3(1, 1, 1)); // Placeable again in the same frame: the world comes back, so it is open.
+		CHECK(scene.pick_z());
+		CHECK(scene.result->is_partial());
+	}
 	CHECK(submit(Vector3(0, 0, 5)));
+	owner->set_scale(Vector3(1, 2, 1)); // Stretched in the same frame: the world goes.
+	CHECK(scene.pick_z());
+	CHECK_FALSE(scene.result->is_partial());
+	owner->set_scale(Vector3(1, 1, 1));
+	CHECK(scene.pick_z());
+	CHECK(scene.result->is_partial());
 	owner->set_visible(false);
 	CHECK(scene.pick_z());
 	CHECK_FALSE(scene.result->is_partial());

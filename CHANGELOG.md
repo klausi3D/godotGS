@@ -12,8 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   World3D and comes back when it is shown again. Its GPU memory goes to the visible one, so a level loaded ahead still uploads
   its first splats when it is shown. Two levels shown in turns within half a second do not rebuild every time.
 - **A node's transform can be baked into its splat world.** The HLOD route places a world by rotation, translation and one
-  uniform scale only. With a non-uniform scale, a shear or a reflection, a world ignored the transform while it was alone and
-  disappeared next to a splat object. The node now warns, and **Bake Transform Into World...** in its inspector writes a new
+  uniform scale only. With a non-uniform scale, a shear or a reflection it is not drawn (see below). The node says so, and **Bake Transform Into World...** in its inspector writes a new
   world file with the transform applied to every splat. From a script: `GaussianSplatWorld3D.bake_transform()` and
   `create_transformed_world()`. With a path for the new file, large worlds are baked on the disk and may have any size.
 - **Quantized worlds that mix colour encodings stay on the HLOD route.** They were moved off it and disappeared next to splat
@@ -84,6 +83,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A `GaussianSplatWorld3D` with a non-uniform scale, a shear or a reflection is not drawn.** The HLOD route cannot place such a
+  world. It was drawn as if the node had no transform, so it stood in the wrong place, and it disappeared next to a splat object. A
+  paged world was also loaded into memory whole. Now it is never drawn wrong: the node prints an error once and shows a warning in the scene tree.
+  - *What to do:* apply the transform to the splats, with **Bake Transform Into World...** in the inspector or from a script. The node
+    then shows the new world and has no transform; the original file is kept.
+
+    ```gdscript
+    @onready var world: GaussianSplatWorld3D = $World
+
+    func _ready() -> void:
+        world.scale = Vector3(1.0, 2.0, 1.0) # Not drawn.
+        world.bake_transform("res://world_stretched.gsplatworld") # Drawn, twice as high.
+    ```
+
+    Bake once, in the editor, and save the scene: the file must not exist yet, and `res://` cannot be written in an exported game.
+    Rotation, translation and one positive scale for all three axes need nothing of this and may change every frame.
+  - `hlod_reason` is `hlod_world_transform_unsupported`, now for a paged world too; `hlod_paged_non_rigid_world_transform` is gone. A
+    world that is not on the HLOD route for another reason keeps that reason: one in an old file, one whose import failed, or one
+    that left the route (`hlod_auto_route_demoted:<cause>`).
+  - A ray query (`GaussianSplatSceneDirector.intersect_ray()`) ignores such a world and does not report `partial` for it.
 - **Two project settings are removed**: `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` and
   `rendering/gaussian_splatting/streaming/route_policy`. They chose between two routes, and there is one. A project that still sets
   one gets a warning at startup. With the first one set to `false`, a world was drawn from memory; now it takes the HLOD route.
@@ -188,10 +207,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A source that cannot become a package gave a world in the old format in version 8. Now it gives an empty world, see above.
   - An import that fails, for example because another program holds the file open, leaves a world that does not load, as any failed import in
     Godot does. Remove the cause, select the file and press Reimport in the Import dock.
-  - A paged world that the HLOD route cannot take is loaded into memory whole, where version 7 streamed it. Over
-    `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb` (2 GiB, about 1.86 million splats of SH degree 3)
-    it draws nothing, and the node says so in the scene tree and in the log. That is a node with a non-uniform scale, a shear or a
-    reflection: bake the transform into the world.
   - Plain v3 sources, uncompressed or GSQ, are built out of core with bounded memory, so the 1 GiB snapshot limit does not
     apply to them. Uncompressed ones of up to 96 MiB of splats are built in memory, which is faster and writes the same bytes.
     Sources with a tree, compressed ones, version 1 and uncompressed worlds with world metadata that the out-of-core builder
@@ -304,8 +319,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `hlod_world_transform_unsupported` and draw the world on the chunk route at its authored world-space positions. Now the
   world's row carries the node transform: the main view, the cut (selected in the world's own frame), the splat shadow
   casters and wind/effectors follow it, and moving the node at runtime re-uploads the rows only (no bundle rebuild).
-  Non-uniform scale, shear and reflections still refuse with `hlod_world_transform_unsupported` (paged worlds:
-  `hlod_paged_non_rigid_world_transform`), counted in the render stat `hlod_world_transform_refusals_total`. The
+  Non-uniform scale, shear and reflections still refuse with `hlod_world_transform_unsupported`, counted in the render stat `hlod_world_transform_refusals_total`. The
   chunk-streaming and resident canonical routes still ignore the transform.
 - **The canonical splat shadow pass is removed** (one-route ADR §12.7, PR-2). It ran the colour pipeline once per light
   view on renderers off the HLOD route and never rastered a caster (#1089). Such a renderer now refuses each shadow pass
@@ -340,10 +354,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `rendering/gaussian_splatting/streaming/route_policy` are removed by now, see above.
   - Worlds without an HLOD tree are unchanged.
   - Some setups the HLOD route cannot serve: LOD off, wind or sphere effectors, painterly, the shadow instance filter,
-    a moved (non-identity) world, or a tree the runtime does not admit. If the world node sees the setup when it
+    or a tree the runtime does not admit. If the world node sees the setup when it
     submits the world, the world is drawn directly from memory, without the HLOD route. It reports the
-    cause in the render stat `hlod_reason` (`hlod_auto_route_unavailable:<cause>`, `hlod_world_transform_unsupported`
-    or the admission reason) and prints a warning. A V4 paged package loads its payload into memory instead, as
+    cause in the render stat `hlod_reason` (`hlod_auto_route_unavailable:<cause>` or the admission
+    reason) and prints a warning. A world with a transform the route cannot place is not drawn, see above. A V4 paged package loads its payload into memory instead, as
     before.
   - Sticky demotion: some refusals only appear once the world is on the HLOD route, for example an orthographic,
     multi-view (XR) or painterly view. Others are a domain that starts later (painterly, the shadow instance filter,
