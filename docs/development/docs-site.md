@@ -156,6 +156,37 @@ without the freshness check and the release acceptance script, and then publishe
 `deploy` does not wait for `docs-build`. A stale committed generator output makes
 `docs-build` fail, but the site still publishes the freshly regenerated output.
 
+## Risk class of the docs site tools
+
+`.agentic/policy.json` sorts the files behind this site into risk classes
+([agentic engineering](../governance/agentic-engineering.md#risk-classes)).
+
+**R1** (maintainer decision, [#1212](https://github.com/klausi3D/godotGS/issues/1212)):
+these files decide what the site builds, so they are not R0. A required check covers each
+one, or it cannot change what is published, so they are not R3.
+
+- `mkdocs.yml` and `overrides/**`: `docs-build` builds with them. `overrides/**` may not
+  contain script or active markup; `tests/ci/check_overrides_no_inline_script.py` enforces
+  that in the guard lane and its docstring lists what it rejects. Script for the site lives in
+  `docs/assets/javascripts/`, loaded through `extra_javascript`.
+- `scripts/build_docs_site.py` is a local wrapper that no workflow runs.
+  `scripts/docs/release_acceptance.py` only reports, and `deploy` does not run it.
+- `docs/requirements*.txt` are the inputs of the lock file. No CI job installs them directly.
+
+**R3**: no check would catch an added side effect, such as a use of the write token.
+
+- Code that `deploy` executes with a write token: `scripts/stage_public_docs.py`,
+  `scripts/docs/redirect_cpp_api_to_latest.py` (on `v*` tags),
+  `modules/gaussian_splatting/tests/check_project_settings_manifest.py` (loaded by
+  `scripts/generate_project_settings_reference.py`) and `docs/assets/javascripts/**`, which
+  runs in readers' browsers. The tests check only the output of the two scripts, and the
+  MkDocs build does not inspect the JavaScript.
+- `docs/requirements-lock.txt`: `deploy` installs it with a write token in the git config. The
+  hashes prove only that the packages are the ones the lock names.
+- `scripts/check_docs_media_budget.py`, `scripts/build_documentation.py` and
+  `scripts/docs/check_doxygen_output.py` match no rule and stay R3: no test checks them, and
+  `docs-build` runs the PR's own copies.
+
 ## Release Acceptance
 
 Run these checks before every publish candidate:
