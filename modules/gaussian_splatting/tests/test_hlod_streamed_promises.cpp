@@ -1703,6 +1703,139 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree] streamed promise: a paged
 	if (owned_director) { memdelete(owned_director); }
 }
 
+// ---- The room that is left: pools that were priced too small (#1899, #1900, #1903).
+static constexpr int SMALL_SORTER = 32768; // max_splats: a sorter for a million splats hides the fault.
+
+// A game changes its level: `world` becomes another one. The same splats, view and budget show the same detail as in the first world.
+TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: a world that replaces another one shows its full detail") {
+	ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 400);
+	static constexpr int MAX_SPLATS = 1000000; // The default.
+	Stage stage(true);
+	if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
+	const Transform3D camera = stage.scene_data.cam_transform;
+	String failure;
+	SettledView first, second;
+	if (!settle_view(stage, Size2i(1920, 1080), MAX_SPLATS, camera, "the first world", first, failure)) { FAIL("the first world: ", failure); return; }
+	stage.node->set_world(DenseWorldFile::load());
+	stage.node->apply_world();
+	if (!settle_view(stage, Size2i(1920, 1080), MAX_SPLATS, camera, "the second world", second, failure)) { FAIL("the second world: ", failure); return; }
+	CHECK_MESSAGE(second.splats >= first.splats - first.splats / 20u, "the second world draws ", second.splats, " splats, the first one ", first.splats, ", with ", int64_t(stage.state().hlod_route_ledger.total() >> 20), " of 400 MiB in use");
+}
+
+// The full pool fits this budget: the same world and view drew with it before.
+TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: a world loaded again under a tight budget grows its pool into the room that is left") {
+	ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 0);
+	Stage stage;
+	if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
+	if (!stage.resize(Size2i(1024, 64))) { FAIL("the target could not be resized"); return; }
+	const auto look = [&]() {
+		stage.renderer->set_max_splats(SMALL_SORTER);
+		stage.scene_data.cam_transform = Transform3D(Basis(), Vector3(33.6f, 10.0f, 0.0f));
+		stage.scene_data.cam_projection.set_perspective(70.0f, 16.0f, 0.1f, 200.0f);
+	};
+	look();
+	String failure;
+	Watch start, again;
+	if (!watch_until_steady(stage, start, failure, []() { return true; })) { FAIL("no steady view: ", failure); return; }
+	const uint32_t full = stage.state().hlod_stream_atlas_records;
+	const uint64_t bytes = stage.state().hlod_route_ledger.total();
+	budget.ps->set_setting(budget.key, 75);
+	stage.remove_node();
+	stage.add_node();
+	look();
+	if (!watch_until_steady(stage, again, failure, []() { return true; })) { FAIL("the world loaded again never drew: ", failure); return; }
+	const uint32_t pool = stage.state().hlod_stream_atlas_records;
+	if (bytes >= uint64_t(75) << 20) { FAIL("forcing premise: the full pool does not fit 75 MiB"); return; }
+	CHECK_MESSAGE(pool >= full, "loaded again: a pool of ", pool, " records, ", full, " before, with ", int64_t(stage.state().hlod_route_ledger.total() >> 20), " of 75 MiB in use");
+}
+
+// A world with scattered edits takes a lower budget. The next change builds its pool anew: the pool must hold what the views need of an
+// edited world, or the budget must not be taken. Refused is fine: the world then draws on under the old one.
+TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: an edited world that took a lower budget draws again after the next change") {
+	for (const bool again : { false, true }) { // The next change: another layout, or a budget one MiB lower again.
+		ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 0);
+		Stage stage;
+		if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
+		stage.renderer->set_max_splats(SMALL_SORTER);
+		auto &state = stage.state();
+		String failure;
+		Watch start, edited;
+		if (!watch_until_detailed(stage, start, failure)) { FAIL("the view never reached its leaves: ", failure); return; }
+		const String refused = stage.paint_leaf(12);
+		if (!refused.is_empty()) { FAIL("the edits were not staged: ", refused); return; }
+		if (!watch_until_steady(stage, edited, failure, [&]() { return stage.renderer->hlod_edit_served() && state.hlod_selected_parents == 0; })) { FAIL("the edits never came: ", failure); return; }
+		const int64_t mb = again ? 32 : 28;
+		const auto budget_answered = [&](int64_t p_mb) { return state.hlod_budget_g_bytes == uint64_t(p_mb) << 20 || state.hlod_budget_g_refused_setting_mb == p_mb; };
+		budget.ps->set_setting(budget.key, mb);
+		Watch lowered, changed_again;
+		if (!watch_until_steady(stage, lowered, failure, [&]() { return budget_answered(mb); })) { FAIL("the lower budget: ", failure); return; }
+		const bool taken = state.hlod_budget_g_bytes == uint64_t(mb) << 20;
+		if (again) { budget.ps->set_setting(budget.key, mb - 1); } else { g_quantization_config.per_chunk_quantization = true; }
+		const bool drawn = watch_until_steady(stage, changed_again, failure, [&]() { return again ? budget_answered(mb - 1) : state.hlod_relative.quantized; });
+		g_quantization_config.per_chunk_quantization = false;
+		CHECK_MESSAGE(drawn, mb, " MiB (", String(taken ? "taken" : "refused"), "), then ", String(again ? "one MiB less" : "another layout"), ": ", changed_again.dark, " of ", changed_again.frames, " frames dark: ", failure);
+	}
+}
+
+// Room that comes free later: a larger budget, or an object that goes. The world ends in the detail of a fresh start, and nothing is
+// built while the scene stands still.
+TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: a pool without room grows once room comes free, and is not built again and again") {
+	static constexpr int MAX_SPLATS = 1000000;
+	static constexpr int64_t TIGHT = 300, WIDE = 420;
+	const Size2i size(1920, 1080);
+	ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, WIDE);
+	Stage stage(true);
+	if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
+	const Transform3D camera = stage.scene_data.cam_transform;
+	auto &state = stage.state();
+	String failure;
+	SettledView fresh, view;
+	if (!settle_view(stage, size, MAX_SPLATS, camera, "a fresh start", fresh, failure)) { FAIL(failure); return; }
+	stage.object_splats = 200000;
+	for (const bool object : { false, true }) {
+		const String what = object ? "an object" : "a larger budget";
+		uint64_t least_full = UINT64_MAX;
+		for (int turn = 0; turn < 3; ++turn) {
+			if (object) { stage.add_object(11.0f); } else { budget.ps->set_setting(budget.key, TIGHT); }
+			if (!settle_view(stage, size, MAX_SPLATS, camera, what + " takes the room", view, failure)) { FAIL(failure); return; }
+			if (view.splats * 10 >= fresh.splats * 9) { FAIL("forcing premise: ", what, " leaves the world its detail: ", view.splats, " of ", fresh.splats, " splats"); return; }
+			const uint64_t builds = state.hlod_bundle_builds;
+			if (object) { stage.remove_object(0); } else { budget.ps->set_setting(budget.key, WIDE); }
+			if (!settle_view(stage, size, MAX_SPLATS, camera, what + " gives it back", view, failure)) { FAIL(failure); return; }
+			least_full = MIN(least_full, uint64_t(view.splats));
+			CHECK_MESSAGE(state.hlod_bundle_builds - builds <= 2, what, ", turn ", turn, ": ", state.hlod_bundle_builds - builds, " builds for one change");
+		}
+		CHECK_MESSAGE(least_full * 20 >= fresh.splats * 19, what, ": ", least_full, " splats once the room is free, ", fresh.splats, " in a fresh start");
+		const uint64_t still = state.hlod_bundle_builds;
+		for (int i = 0; i < 300; ++i) { stage.frame(false); }
+		CHECK_MESSAGE(state.hlod_bundle_builds == still, what, ": ", state.hlod_bundle_builds - still, " builds while nothing changed");
+	}
+}
+
+// Green without the fix for #1903 as well, as long as the sorter is large: then the route goes over the budget, draws nothing for two frames
+// and prices the pool after the old bytes are gone. With the small sorter of #1884 it needs the fix.
+TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: a world that is removed and added again under one budget keeps its detail") {
+	ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 400);
+	static constexpr int MAX_SPLATS = 1000000; // The default.
+	Stage stage(true);
+	if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
+	const Transform3D camera = stage.scene_data.cam_transform;
+	stage.object_splats = 2000;
+	stage.add_object(11.0f);
+	uint64_t first = 0;
+	for (int run = 0; run < 3; ++run) {
+		stage.remove_node();
+		if (!stage.resize(Size2i(1920, 1080))) { FAIL("the target could not be resized"); return; }
+		stage.add_node();
+		stage.renderer->set_max_splats(MAX_SPLATS);
+		String failure;
+		SettledView view;
+		if (!settle_view(stage, Size2i(1920, 1080), MAX_SPLATS, camera, vformat("load %d", run + 1), view, failure)) { FAIL("load ", run + 1, ": ", failure); return; }
+		first = run == 0 ? view.splats : first;
+		CHECK_MESSAGE(view.splats >= first - first / 20u, "load ", run + 1, ": ", view.splats, " splats drawn, ", first, " at first, pool ", stage.state().hlod_stream_atlas_records, " records, ", int64_t(stage.state().hlod_route_ledger.total() >> 20), " of 400 MiB in use");
+	}
+}
+
 // ---- A resolution that changes while the game runs (#1844): a view that fits into the grid it finds draws into a part of it.
 
 static Vector2i grid_of(Stage &p_stage) {
@@ -2053,6 +2186,8 @@ static StorageRun run_views(Stage &p_stage, int p_frames, bool p_time_passes, ui
 		if (p_time_passes) {
 			age = state.hlod_record_shrink.spare_since.is_set() ? age + p_frame_usec : 0;
 			if (age != 0) { state.hlod_record_shrink.spare_since = time_ago(age); }
+			auto &empty = state.hlod_record_shrink.empty_since; // Ages the same way, over several calls.
+			if (empty.is_set() && empty.value() > p_frame_usec) { empty = gs_hlod_route_clock::WallTime(empty.value() - p_frame_usec); }
 		}
 		p_stage.frame(false);
 		out.dark += p_stage.drew() ? 0 : 1;
@@ -2236,7 +2371,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RecordStorage][SceneTree][RequiresGP
 	const uint64_t failures = state.hlod_record_shrink.failures;
 	const uint32_t refusals = sort.test_shrink_refusals[0];
 	sort.test_refuse_sorter_above_elements = 1;
-	for (int i = 0; i < 10 && state.hlod_record_shrink.failures == failures; ++i) { run_views(stage, 31, true); }
+	for (int i = 0; i < 20 && state.hlod_record_shrink.failures == failures; ++i) { run_views(stage, 31, true); } // 10 s of them empty.
 	const uint32_t asked = sort.shrink_requests;
 	run_views(stage, 50, true); // After 30 frames the storage has been spare long enough: from there on each frame asks, and none tries.
 	sort.test_refuse_sorter_above_elements = 0;
@@ -2247,6 +2382,54 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RecordStorage][SceneTree][RequiresGP
 	CHECK_MESSAGE((state.hlod_frame_active && state.hlod_selected_splats == 0), "forcing premise: the view is not empty");
 	CHECK_MESSAGE(uint64_t(near_again) * 4 > uint64_t(first) * 5, "forcing premise: near again ", near_again, " records");
 	CHECK_MESSAGE((state.hlod_record_shrink.count == exchanges + 1 && uint64_t(storage_of(stage)) * 4 <= uint64_t(first) * 5), "an empty view keeps ", storage_of(stage), " records");
+}
+
+// Nothing is counted while the view is empty. What the view before it used counts on for ten seconds, and no longer (#1926).
+TEST_CASE("[GaussianSplatting][HLOD][World][RecordStorage][SceneTree][RequiresGPU] record storage: a short look at nothing keeps the records the view before it used, a long one gives them back") {
+	ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 0);
+	Stage stage(true);
+	if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
+	const Transform3D camera = stage.scene_data.cam_transform;
+	stage.remove_node();
+	if (!stage.resize(REFERENCE_SIZE)) { FAIL("the target could not be resized"); return; }
+	stage.object_splats = 2000;
+	stage.add_object(11.0f);
+	stage.add_node();
+	String failure;
+	SettledView view;
+	if (!settle_view(stage, REFERENCE_SIZE, DENSE_MAX_SPLATS, camera, "object far", view, failure)) { FAIL(failure); return; }
+	auto &state = stage.state();
+	const auto *tile = stage.renderer->get_tile_renderer();
+	const uint32_t first = storage_of(stage);
+	// So near that the storage is well used: more than 64 percent of it is not spare for that view (5/4 of the use, and a quarter above).
+	Transform3D close = camera;
+	uint32_t held = 0, used = 0;
+	for (const float distance : { 1.0f, 0.7f, 0.5f, 0.35f, 0.25f, 0.18f, 0.12f }) {
+		close.origin = Vector3(11.1f, 12.3f, -4.0f + distance);
+		if (!settle_view(stage, REFERENCE_SIZE, DENSE_MAX_SPLATS, close, vformat("object at %.2f m", distance), view, failure)) { FAIL(failure); return; }
+		held = storage_of(stage);
+		used = tile->get_hlod_overlap_measured_records(0);
+		MESSAGE("at ", distance, " m: ", used, " of ", held, " records used");
+		if (uint64_t(held) * 4 > uint64_t(first) * 5 && uint64_t(used) * 25 > uint64_t(held) * 16) { break; }
+	}
+	if (uint64_t(held) * 4 <= uint64_t(first) * 5 || uint64_t(used) * 25 <= uint64_t(held) * 16) { FAIL("forcing premise: ", used, " of ", held, " records used, ", first, " without the object near"); return; }
+	Transform3D nothing = camera;
+	nothing.basis = Basis(Vector3(0, 1, 0), Math::PI);
+	const auto look_at_nothing = [&](int p_frames) {
+		stage.remove_object(0); // Loaded, it would keep its records by itself.
+		stage.scene_data.cam_transform = nothing;
+		run_views(stage, p_frames, true);
+	};
+	const uint64_t exchanges = state.hlod_record_shrink.count;
+	look_at_nothing(150); // Five seconds.
+	CHECK_MESSAGE((state.hlod_frame_active && state.hlod_selected_splats == 0 && state.hlod_record_shrink.drew_nothing), "forcing premise: the view is not empty");
+	CHECK_MESSAGE((state.hlod_record_shrink.count == exchanges && storage_of(stage) == held), "a short look at nothing leaves ", storage_of(stage), " of ", held, " records");
+	const uint64_t growths = state.hlod_world_overlap_growths + state.hlod_instance_overlap_growths;
+	stage.add_object(11.0f);
+	if (!settle_view(stage, REFERENCE_SIZE, DENSE_MAX_SPLATS, close, "the object again", view, failure)) { FAIL(failure); return; }
+	CHECK_MESSAGE((storage_of(stage) == held && state.hlod_world_overlap_growths + state.hlod_instance_overlap_growths == growths), "the view had to grow its storage again, to ", storage_of(stage), " records");
+	look_at_nothing(450); // Fifteen.
+	CHECK_MESSAGE((state.hlod_record_shrink.count == exchanges + 1 && uint64_t(storage_of(stage)) * 4 <= uint64_t(first) * 5), "a long look at nothing keeps ", storage_of(stage), " of ", held, " records, ", first, " without the object near");
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][World][RecordStorage][SceneTree][RequiresGPU] record storage: an object that comes near again and again costs a few exchanges of the record storage, not one each time") {

@@ -296,7 +296,8 @@ DeviceVramLedger::StreamedAtlasLimit hlod_streamed_atlas_limit(uint64_t p_device
 }
 
 // The pages of the coarsest cut the views need: the smallest pool a world draws from. The root, or in an edited world, whose root is
-// never loaded, what its streamer names; without one (nothing draws) one page, and the streamer loads what is asked for.
+// never loaded, what its streamer names, or the last one named before it was released (#1899). Never named: one page, and the
+// streamer loads what is asked for.
 // r_world: of the whole world. A pool takes it where it fits, never as a minimum.
 uint64_t hlod_coarsest_pages(const GaussianRenderFacadeState::ResourceState &p_state, const GaussianSplatHlodRuntimeData &p_tree, uint64_t *r_world = nullptr) {
     static constexpr uint64_t PAGE = GaussianSplatHlodRuntimeData::DEFAULT_PAGE_SPLATS;
@@ -306,6 +307,10 @@ uint64_t hlod_coarsest_pages(const GaussianRenderFacadeState::ResourceState &p_s
         p_state.hlod_streamer->get_base_pages(views, world);
     } else if (p_state.hlod_committed_edit.is_null() && !p_tree.nodes.is_empty()) {
         views = world = (uint64_t(p_tree.nodes[0].topology.payload_count) + PAGE - 1u) / PAGE;
+    } else if (p_state.hlod_edited_base_source != 0 && p_tree.source_world.is_valid() &&
+            p_state.hlod_edited_base_source == uint64_t(p_tree.source_world->get_instance_id())) {
+        views = p_state.hlod_edited_base_views;
+        world = p_state.hlod_edited_base_world;
     }
     if (r_world) { *r_world = MAX<uint64_t>(world, 1u); }
     return MAX<uint64_t>(views, 1u);
@@ -2141,6 +2146,12 @@ void GaussianSplatRenderer::release_hlod_resources(bool p_renderer_teardown) {
         clear_instance_pipeline_buffers();
     }
     if (state.hlod_streamer.is_valid()) {
+        const Ref<GaussianSplatHlodRuntimeData> data = state.hlod_streamer->get_data();
+        if (state.hlod_streamer->is_active() && data.is_valid() && data->is_stale(0) && data->source_world.is_valid()) {
+            state.hlod_streamer->get_base_pages(state.hlod_edited_base_views, state.hlod_edited_base_world);
+            state.hlod_edited_base_source = uint64_t(data->source_world->get_instance_id());
+            state.hlod_edited_base_camera = get_view_state().last_camera_to_world_transform;
+        }
         state.hlod_streamer->shutdown(); // Joins packers and returns stored pages/decoder leases before their owner is freed.
         state.hlod_streamer.unref();
     }
@@ -4690,6 +4701,18 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // A live scaled frame binds the old grid. The native grid will
         // undergo its own full admission again on every following frame.
         state.hlod_attempt_view_need_bytes = state.hlod_resize.raster != Vector2i() ? 0u : (any_fits ? fitting : all);
+        // A pool that stands and lacks pages is asked again only when room came free, not in every frame (#1900, #1903).
+        if (state.hlod_streaming && !state.hlod_frame_over_budget_repricing && !state.hlod_repriced_refine_frame.is_set() &&
+                state.hlod_pool_reserve_view_pixels != HLOD_POOL_PRICED_BESIDE && state.hlod_route_ledger.retiring_bytes() == 0 &&
+                state.hlod_attempt_view_need_bytes == 0 && state.hlod_pool_reserve_g == g) {
+            const uint64_t room = g - MIN(g, owned);
+            if (state.hlod_pool_settled_room == UINT64_MAX) {
+                state.hlod_pool_settled_room = room;
+            } else if (state.hlod_cut_telemetry.valid && state.hlod_cut_telemetry.page_report.page_refused_groups != 0 &&
+                    gs_hlod_budget::pool_room_grew(room, state.hlod_pool_settled_room, g)) {
+                state.hlod_pool_reserve_view_pixels = HLOD_POOL_PRICED_BESIDE;
+            }
+        }
         // A smaller grid can fit without a brake. Once it is the only requested
         // size and the previous grid has retired, give its pool the same chance
         // to grow as one built after a brake. No repeated attempts while dragging.
@@ -4768,6 +4791,7 @@ void GaussianSplatRenderer::commit_hlod_candidate(ResourceState::HlodPendingCand
     state.hlod_pool_reserve_bytes = p_candidate.pool_reserve;
     state.hlod_pool_reserve_g = p_candidate.pool_reserve_g;
     state.hlod_pool_reserve_view_pixels = p_candidate.pool_pixels;
+    state.hlod_pool_settled_room = UINT64_MAX;
     state.hlod_stream_atlas_limit_bytes = p_candidate.stream_atlas_bytes;
     state.hlod_stream_atlas_limit_bound = p_candidate.stream_atlas_bound;
     state.hlod_page_store = std::move(p_candidate.page_store);
@@ -5792,6 +5816,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 if (admitted && state.hlod_route_ledger.retiring_bytes() == 0) {
                     if (returning) {
                         state.hlod_pool_reserve_view_pixels = pool_pixels;
+                        state.hlod_pool_settled_room = UINT64_MAX; // Asked again when more room comes free.
                         if (pool_reserve <= state.hlod_pool_reserve_bytes) { state.hlod_pool_reserve_bytes = pool_reserve; }
                     }
                     state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame();
@@ -5827,6 +5852,9 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             };
             const bool no_share = stream_atlas.bound == DeviceVramLedger::StreamedAtlasBound::NO_LEDGER_SHARE;
             uint64_t pages = no_share ? 0u : page_plan(stream_atlas.bytes, price_bytes, instance_payload.region.reserved_records, true);
+            // The first pool of a world is priced beside what the world before it still holds, and by the worst case of a view that has
+            // not drawn yet. Once the view stands and lacks pages, the pool may grow into the room that is left, once (#1900).
+            if (admitted && !rebuild_beside && !refining && pool_pixels != 0 && pages < node_pages) { pool_pixels = HLOD_POOL_PRICED_BESIDE; }
             // What becomes of the drawing pool (gs_hlod_budget::choose_pool). A pool of the coarsest cut goes beside it and is refined
             // once the old bytes are gone.
             if (rebuild_beside && !resize_root && state.hlod_relative.bytes <= device_bytes) {
@@ -5941,6 +5969,9 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             // A pool without room for the root cannot draw the world: refused for memory (objects-only), never an allocation
             // failure of the streamer.
             if (pages > 0 && pages < root_pages) {
+                if (state.hlod_streamer.is_null() && !state.hlod_edited_base_camera.is_equal_approx(get_view_state().last_camera_to_world_transform)) {
+                    state.hlod_edited_base_source = 0; // The remembered need belongs to another camera: the next attempt takes what fits.
+                }
                 state.hlod_reason = "hlod_candidate_memory_limit";
                 return beside_brake(BrakeCause::CANDIDATE_MEMORY_LIMIT);
             }
@@ -7293,8 +7324,18 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             auto &shrink = state.hlod_record_shrink;
             const bool drew_nothing = shrink.drew_nothing;
             shrink.drew_nothing = false; // Until this frame gets as far as to know it.
+            const gs_hlod_route_clock::WallTime now(OS::get_singleton()->get_ticks_usec());
+            // #1926: nothing is counted while the view is empty. A look at the sky keeps what the view before it used, for as long as an
+            // unused larger grid is kept; a longer one needs nothing.
+            if (!drew_nothing) {
+                shrink.empty_since = {};
+            } else if (!shrink.empty_since.is_set()) {
+                shrink.empty_since = now;
+            }
+            const uint32_t measured_records = !drew_nothing ? tile->get_hlod_overlap_measured_records(shrink.since_serial) :
+                    now.since(shrink.empty_since) < gs_hlod_budget::GRID_KEEP_USEC ? tile->get_hlod_overlap_measured_records(0) : 0u;
             shrink.target = !view_limit ? 0u : MAX(target_records, gs_hlod_bundle::record_storage_target(view_limit, loaded_records,
-                    tile->get_hlod_overlap_measured_records(shrink.since_serial), overlap_cap));
+                    measured_records, overlap_cap));
             const uint32_t wanted_records = shrink.target;
             const uint32_t held = tile->get_allocated_overlap_capacity();
             const bool views_differ = state.hlod_views_differ_frame.is_set() && state.hlod_requested_view_server_frame.is_set() &&
@@ -7302,7 +7343,6 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             const bool settled = !scaled && !views_differ && !grows &&
                     grid_size == p_context.viewport_size && tile->get_provisioned_viewport() == grid_size;
             const bool spare = settled && gs_hlod_bundle::record_storage_is_spare(held, wanted_records);
-            const gs_hlod_route_clock::WallTime now(OS::get_singleton()->get_ticks_usec());
             if (held > shrink.left_records) {
                 shrink.left_records = UINT32_MAX;
                 shrink.spare_usec = gs_hlod_bundle::record_storage_next_wait(shrink.spare_usec, now.since(shrink.exchanged));
@@ -8799,6 +8839,7 @@ bool GaussianSplatRenderer::hlod_edit_served() const {
 void GaussianSplatRenderer::release_hlod_committed_edit() {
     auto &state = get_resource_state();
     state.hlod_committed_edit.unref();
+    state.hlod_edited_base_source = 0;
     state.hlod_edit_owner_key = 0;
     state.hlod_edit_world_key = 0;
 }

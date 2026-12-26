@@ -299,6 +299,10 @@ struct ResourceState {
     // served from it draws nothing with an hlod_edit_* reason (ADR 14.5: no submission after a confirmed edit may
     // redisplay the old content). Cleared when a different world is prepared.
     Ref<GaussianSplatHlodRuntimeData> hlod_committed_edit;
+    // The pages the views and the whole of an edited world needed when its last streamer went (#1899). 0: not known.
+    uint64_t hlod_edited_base_views = 0, hlod_edited_base_world = 0;
+    uint64_t hlod_edited_base_source = 0; // The source world they belong to.
+    Transform3D hlod_edited_base_camera; // And the main camera: another one may need fewer.
     uint64_t hlod_edit_owner_key = 0;
     uint64_t hlod_world_key = 0;
     uint64_t hlod_edit_world_key = 0;
@@ -508,6 +512,7 @@ struct ResourceState {
     // The streamed pool's reserve G - W as last applied, and the G it was applied under.
     uint64_t hlod_pool_reserve_bytes = UINT64_MAX;
     uint64_t hlod_pool_reserve_g = 0;
+    uint64_t hlod_pool_settled_room = UINT64_MAX; // Free under G once this pool's price was settled (pool_room_grew). UINT64_MAX: not yet.
     uint64_t hlod_pool_reserve_view_pixels = 0; // Review P-L3: the view pixels of the classes the reserve was applied with.
     uint64_t hlod_budget_pool_stride_bytes = 0; // Review P-M1: a pool record's atlas stride and per-record scratch.
     uint64_t hlod_budget_pool_scratch_bytes_per_record = 0;
@@ -661,6 +666,7 @@ struct ResourceState {
         gs_hlod_route_clock::WallTime pool_waits_since; // A larger pool waits for the exchange, however often it was put off.
         uint64_t since_serial = 0; // The tile renderer's frame then: older measurements are of another view.
         bool drew_nothing = false; // The last main view had neither world nor objects to draw: 0 records, though no count was made.
+        gs_hlod_route_clock::WallTime empty_since; // Since when that is so. Unset: it drew something.
         uint32_t target = 0; // What the last main view needs, whatever its storage holds. 0: unknown.
         uint32_t left_records = UINT32_MAX; // Its size after the last exchange, until it grows again.
         gs_hlod_route_clock::WallTime exchanged; // The last exchange.
