@@ -1956,7 +1956,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_candidate_blocking_waits"] = int64_t(resource_state.hlod_candidate_blocking_waits);
     stats["hlod_candidate_build_usec_last"] = int64_t(resource_state.hlod_candidate_build_usec_last);
     // One-route PR-8: world submissions refused the HLOD route for a transform it cannot place (non-uniform scale, shear,
-    // reflection; hlod_world_transform_unsupported or hlod_paged_non_rigid_world_transform). Process-wide, all worlds.
+    // reflection; hlod_world_transform_unsupported). Process-wide, all worlds.
     stats["hlod_world_transform_refusals_total"] = int64_t(gs_hlod_world_placement::transform_refusals().load(std::memory_order_relaxed));
     // One-route PR-6 (OD-1): automatic in-core trees of resident worlds without a tree, baked and refused (over the budget,
     // a failed bake or snapshot, an edited source; hlod_auto_tree_* keys), and the wall time of the last bake. Process-wide.

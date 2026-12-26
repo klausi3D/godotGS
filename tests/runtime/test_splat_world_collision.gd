@@ -219,13 +219,11 @@ func _run() -> void:
 	await _test_second_bake(other)
 	_part = "disturbed"
 	await _test_disturbed_replacement(other)
-	_part = "memory"
-	await _test_world_in_memory()
 	_part = "child"
 	await _test_child_of_world(world, baked)
 	_part = "failures"
 	await _test_failures(world, other, baked, directory)
-	_check(_completed == (["walk", "balls", "parts", "backlog", "far", "second bake", "disturbed", "memory", "child", "failures"] as Array[String]), "A part of the test did not reach its end", {"completed": _completed})
+	_check(_completed == (["walk", "balls", "parts", "backlog", "far", "second bake", "disturbed", "child", "failures"] as Array[String]), "A part of the test did not reach its end", {"completed": _completed})
 	_finish()
 
 
@@ -711,30 +709,6 @@ static func _is_complete_bake(directory: String) -> bool:
 		if tile == null or tile.bake_key != table.bake_key:
 			return false
 	return true
-
-
-# For a transform that the HLOD route cannot place, GaussianSplatWorld3D loads a paged world into memory. The collision still belongs
-# to it when the node stands straight again.
-func _test_world_in_memory() -> void:
-	var world: GaussianSplatWorld = ResourceLoader.load(_paths[1], "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
-	var result := GaussianSplatCollisionBaker.bake_world(world, _new_directory("memory"), GaussianSplatCollisionSettings.new())
-	_check(result.error == OK, "The bake failed", {"message": result.error_message})
-	var splats := GaussianSplatWorld3D.new()
-	splats.world = world
-	splats.transform = PLACEMENT.scaled_local(Vector3(1.0, 1.5, 1.0))
-	root.add_child(splats)
-	for tick in 5:
-		await physics_frame
-	splats.transform = PLACEMENT
-	await physics_frame
-	_check(not world.has_hlod_paged_source(), "The world was not loaded into memory, so nothing is tested")
-	var node := GaussianSplatCollision3D.new() # Added late: it never saw the paged world.
-	node.collision_world = result.collision_world
-	splats.add_child(node)
-	_check(await _wait_for_region(node, PLACEMENT * AABB(Vector3(0.0, -1.0, -2.0), Vector3(4.0, 2.0, 4.0))) == OK, "The collision was refused for a world in memory")
-	splats.queue_free()
-	await physics_frame
-	_completed.append("memory")
 
 
 # The setup the guide recommends: a child of the GaussianSplatWorld3D needs no splat_world and stands where the world stands.
