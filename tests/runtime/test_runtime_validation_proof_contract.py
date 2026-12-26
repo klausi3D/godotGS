@@ -2887,13 +2887,16 @@ class HlodMainViewProjectWiringTests(unittest.TestCase):
                     self.assertEqual(Path(command[command.index("--path") + 1]), project)
                     self.assertEqual(Path(command[command.index("--script") + 1]), script)
 
-    def test_world_streaming_gate_never_runs_in_the_project_manager(self) -> None:
-        # The gate reads "dark" from the window. The project manager lit all of it on every run whose GPU harness step had
-        # not left a project.godot in the repository root, so the command is pinned here.
-        _, launch = self._run(scenario="World Streaming Gate")
-        command = launch.call_args.args[1]
-        self.assertEqual(Path(command[command.index("--path") + 1]), ROOT / "tests/runtime/hlod_main_view_project")
-        self.assertEqual(Path(command[command.index("--script") + 1]), runtime_validation.GDS_TESTS["World Streaming Gate"])
+    def test_the_streaming_cases_never_run_in_the_project_manager(self) -> None:
+        # Both read the window, and the stress case times its frames. The project manager lit all of the window and slowed the
+        # frames on every run whose GPU harness step had not left a project.godot in the repository root, so the commands are
+        # pinned here.
+        for scenario in ("World Streaming Gate", "HLOD Streaming Stress"):
+            with self.subTest(scenario=scenario):
+                _, launch = self._run(scenario=scenario)
+                command = launch.call_args.args[1]
+                self.assertEqual(Path(command[command.index("--path") + 1]), ROOT / "tests/runtime/hlod_main_view_project")
+                self.assertEqual(Path(command[command.index("--script") + 1]), runtime_validation.GDS_TESTS[scenario])
 
     def test_other_scenarios_keep_their_existing_no_project_command(self) -> None:
         _, launch = self._run(scenario="Engine Capability Sanity")
