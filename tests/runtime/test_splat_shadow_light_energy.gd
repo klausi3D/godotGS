@@ -10,14 +10,17 @@ extends SceneTree
 #   - more energy never gives a brighter shadow, and from REFERENCE on the shadow stays as it is;
 #   - from REFERENCE on, a full shadow of a sun removes the captured colour completely, as it always did;
 #   - shares are shares of linear light, as for the light on a mesh (#1861): half of 0.7 on the screen is 0.51;
-#   - a lamp that fades out beside a sun changes no pixel by more than its own light: the sun's shadow does not jump.
+#   - a lamp that fades out beside a sun changes no pixel by more than its own light: the sun's shadow does not jump;
+#   - with direct_light_scale 1, the default, the shadow of a faint lamp beside a sun hardly darkens the wall either.
 # The same for a sun, an omni lamp and a spot lamp, on a splat object with small splats and on a splat world with splats so
 # large that the renderer takes the sun's shadow per pixel instead of per splat (the receiver grid in tile_binning.glsl).
+# Everything but the last point runs with direct_light_scale 0.5, for which the limits were set: a lamp's own light grows with it.
 #
 # GODOTGS_SHADOW_ENERGY_IMAGES=<dir> writes images for a person to look at.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const SCENARIO := "Splat Shadows Follow Light Energy"
+const DIRECT := "rendering/gaussian_splatting/lighting/direct_light_scale"
 const VIEW := Vector2i(256, 256)
 const STARTUP_MSEC := 60_000
 const TIMEOUT_MSEC := 240_000
@@ -372,6 +375,49 @@ func _run_lamp_beside_sun(receiver: String) -> bool:
 	return true
 
 
+# The shadow of a faint lamp beside a sun, with the default direct_light_scale.
+# A lamp can make a pixel darker than the picture without the lamp only through the captured colour that its shadow removes,
+# and that is what #1860 is about. The lamp with against without its shadow would also count the lamp's own light, up to 0.055
+# where the wall lies in the sun's shadow and is black.
+func _run_faint_lamp_shadow(receiver: String) -> bool:
+	_set_light_scale(1.0)
+	var sun := _light("sun")
+	sun.rotation = Vector3(-0.35, 0.45, 0.0)
+	_scene.add_child(sun)
+	var alone := await _measure("%s_faint_none" % receiver)
+	if alone.is_empty():
+		return false
+	for kind in ["omni", "spot"]:
+		var what := "%s, %s beside a sun at light scale 1" % [receiver, kind]
+		var lamp := _light(kind)
+		lamp.position = Vector3(-0.8, 0.5, 2.0)
+		lamp.rotation = Vector3(-0.2, -0.35, 0.0)
+		_scene.add_child(lamp)
+		var removed := []
+		for energy in [0.0, 0.0001, 0.01, REFERENCE]:
+			lamp.light_energy = energy
+			var seen := await _measure("%s_faint_%s_%s" % [receiver, kind, energy])
+			if seen.is_empty():
+				return false
+			removed.append(_below(seen[2], alone[2], 1.0))
+			if energy == 0.0 and not _check(_difference(seen[2], alone[2]) < STEP, "%s: energy 0 changes the picture" % what):
+				return false
+		lamp.free()
+		_metrics["curves"][what + ", removed"] = removed.map(func(value): return snappedf(value, 0.0001))
+		if not (_check(removed[1] < STEP, "%s: the shadow at energy 0.0001 darkens the wall by %.3f" % [what, removed[1]])
+				and _check(removed[2] < 0.016, "%s: the shadow at energy 0.01 darkens the wall by %.3f" % [what, removed[2]])
+				and _check(removed[3] > 0.1, "%s: the lamp has no shadow at the reference energy (%.3f)" % [what, removed[3]])):
+			return false
+	sun.free()
+	_set_light_scale(0.5)
+	return true
+
+
+func _set_light_scale(scale: float) -> void:
+	ProjectSettings.set_setting(DIRECT, scale)
+	ProjectSettings.emit_signal("settings_changed")
+
+
 func _run_receiver(receiver: String, wall: Node3D) -> bool:
 	if not _check(wall != null, "%s: the wall could not be built" % receiver):
 		return false
@@ -393,6 +439,8 @@ func _run_receiver(receiver: String, wall: Node3D) -> bool:
 		return false
 	if not await _run_lamp_beside_sun(receiver):
 		return false
+	if not await _run_faint_lamp_shadow(receiver):
+		return false
 	if wall is GaussianSplatWorld3D and not await _check_shadow_per_pixel():
 		return false
 	wall.queue_free()
@@ -408,7 +456,7 @@ func _run() -> void:
 	get_root().use_taa = false
 	get_root().msaa_3d = Viewport.MSAA_DISABLED
 	ProjectSettings.set_setting("rendering/gaussian_splatting/animation/wind_enabled", false)
-	ProjectSettings.emit_signal("settings_changed")
+	_set_light_scale(0.5)
 	_build_scene()
 	if not await _run_receiver("object", _object()):
 		return

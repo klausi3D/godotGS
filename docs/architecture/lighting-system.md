@@ -144,6 +144,9 @@ Shadow factors are computed per light type in [../../modules/gaussian_splatting/
 - omni: `gs_omni_shadow_factor`
 - spot: `gs_spot_shadow_factor`
 
+A `SubViewport` has a shadow map of 2048 for omni and spot lights by default and the main window one of 4096, so the edges
+of lamp shadows can differ a little between them, on splats as on meshes, until `positional_shadow_atlas_size` is the same.
+
 ### Shadows on the captured colour
 
 A splat already carries the light of its capture in its colour. A shadow in the scene therefore has to do two things: hold
