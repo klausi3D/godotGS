@@ -675,8 +675,12 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 		}
 		if (world->submission_store.is_active()) {
 			const WorldSubmissionRecord &record = world->submission_store.get_record();
-			// A world that is only in an old file is never drawn, so nothing of it is still to come.
-			world_active = record.hlod_reason != gs_hlod_auto_route::FILE_BACKED_TREE_REASON && record.hlod_reason != gs_hlod_auto_route::FILE_BACKED_WORLD_REASON;
+			// Nothing of a world that is not drawn is still to come: one that is only in an old file, or one submitted without
+			// splats. The exception is a world whose transform could not be placed: its node may be straight again since, and
+			// then the world is submitted with its splats before the next frame. The node's transform now decides, see below.
+			const bool submitted_unplaced = record.hlod_reason == "hlod_world_transform_unsupported" || !gs_hlod_world_placement::transform_supported(record.transform);
+			world_active = record.hlod_reason != gs_hlod_auto_route::FILE_BACKED_TREE_REASON && record.hlod_reason != gs_hlod_auto_route::FILE_BACKED_WORLD_REASON &&
+					(SubmissionStore::record_has_renderable_payload(record) || submitted_unplaced);
 			world_owner = record.owner_id;
 			world_transform = record.transform;
 			world_bounds = record.bounds;
@@ -760,34 +764,32 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 	const bool owner_in_tree = owner && owner->is_inside_tree();
 	const GaussianSplatWorld3D *world_node = Object::cast_to<GaussianSplatWorld3D>(owner);
 	const uint32_t world_layer = world_node ? world_node->get_pick_layer() : 1u;
-	const bool world_pickable = world_active && !(world_regions.is_valid() && world_regions->is_hidden()) &&
+	// A world is drawn only with a rigid, uniformly scaled transform (hlod_world_placement.h).
+	const Transform3D placement = owner_in_tree ? owner->get_global_transform() : world_transform;
+	const bool world_pickable = world_active && gs_hlod_world_placement::transform_supported(placement) && !(world_regions.is_valid() && world_regions->is_hidden()) &&
 			(!owner_in_tree || owner->is_visible_in_tree()) && (world_layer & p_parameters->get_pick_mask()) != 0 &&
 			!p_parameters->is_excluded(world_owner);
 	const bool has_tree = world_snapshot.is_valid() && !world_snapshot->nodes.is_empty();
 	Target world_target; // What every leaf shares.
 	GaussianSplatRayWorldCache::Source world_source;
 	if (world_pickable && has_tree) {
-		const Transform3D placement = owner_in_tree ? owner->get_global_transform() : world_transform;
-		// The HLOD route draws a world only with a rigid, uniformly scaled transform (hlod_world_placement.h).
-		if (gs_hlod_world_placement::transform_supported(placement)) {
-			InstanceDataGPU row = {};
-			Transform3D drawn;
-			gs_hlod_world_placement::fill_row(placement, row);
-			gs_hlod_world_placement::row_transform(row, drawn);
-			const Transform3D to_local = drawn.affine_inverse();
-			world_target.node_id = world_owner;
-			world_target.regions = world_regions.is_valid() && world_regions->has_overrides() ? world_regions.ptr() : nullptr;
-			world_target.ray = Ray(to_local.xform(from), to_local.basis.xform(segment));
-			world_target.opacity = opacity_multiplier; // The world's own opacity is this multiplier.
-			world_target.scale = row.translation_scale[3];
-			world_source = GaussianSplatRayWorldCache::source_of(**world_snapshot);
-			double low[3];
-			double high[3];
-			double entry = 0.0;
-			_hlod_box(world_snapshot->nodes[0], low, high);
-			if (world_target.ray.enters(low, high, 1.0, entry)) {
-				_push(queue, { entry, 0.0, WORLD_TREE, 0, false });
-			}
+		InstanceDataGPU row = {};
+		Transform3D drawn;
+		gs_hlod_world_placement::fill_row(placement, row);
+		gs_hlod_world_placement::row_transform(row, drawn);
+		const Transform3D to_local = drawn.affine_inverse();
+		world_target.node_id = world_owner;
+		world_target.regions = world_regions.is_valid() && world_regions->has_overrides() ? world_regions.ptr() : nullptr;
+		world_target.ray = Ray(to_local.xform(from), to_local.basis.xform(segment));
+		world_target.opacity = opacity_multiplier; // The world's own opacity is this multiplier.
+		world_target.scale = row.translation_scale[3];
+		world_source = GaussianSplatRayWorldCache::source_of(**world_snapshot);
+		double low[3];
+		double high[3];
+		double entry = 0.0;
+		_hlod_box(world_snapshot->nodes[0], low, high);
+		if (world_target.ray.enters(low, high, 1.0, entry)) {
+			_push(queue, { entry, 0.0, WORLD_TREE, 0, false });
 		}
 	}
 
@@ -886,8 +888,7 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 	}
 	ray_world_cache->start_loading();
 
-	// Every route but HLOD draws the world where it was authored, whatever its node's transform. An HLOD world with a
-	// transform that route cannot draw is about to be resubmitted to one of them.
+	// A world without a tree is drawn from memory where it was authored, whatever its node's transform. Its splats are not tested.
 	if (world_pickable && world_target.node_id.is_null()) {
 		p_result->partial = _world_chunk_before(world_chunks, world_bounds, Ray(from, segment), limit);
 	}
