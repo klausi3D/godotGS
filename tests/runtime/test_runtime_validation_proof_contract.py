@@ -2806,9 +2806,11 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
             with mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(runtime_validation, "run_command", side_effect=AssertionError("must not launch")), \
                     mock.patch.object(runtime_validation.subprocess, "run", side_effect=AssertionError("must not launch")), \
+                    mock.patch.object(runtime_validation, "_source_commit", return_value=None), \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(runtime_validation.main(), 1)
             result = json.loads(report.read_text(encoding="utf-8"))
+            self.assertIsNone(result["godot_version"], "no scenario used the binary")
             self.assertTrue(any(row["name"] == "Required HLOD Main View Execution" and row["status"] == "failed" for row in result["tests"]))
             self.assertTrue(any(row["name"] == "Required HLOD Live Output Execution" and row["status"] == "failed" for row in result["tests"]))
 
@@ -2883,6 +2885,14 @@ class HlodMainViewProjectWiringTests(unittest.TestCase):
                     command = runtime_validation._build_godot_command(config, script)
                     self.assertEqual(Path(command[command.index("--path") + 1]), project)
                     self.assertEqual(Path(command[command.index("--script") + 1]), script)
+
+    def test_world_streaming_gate_never_runs_in_the_project_manager(self) -> None:
+        # The gate reads "dark" from the window. The project manager lit all of it on every run whose GPU harness step had
+        # not left a project.godot in the repository root, so the command is pinned here.
+        _, launch = self._run(scenario="World Streaming Gate")
+        command = launch.call_args.args[1]
+        self.assertEqual(Path(command[command.index("--path") + 1]), ROOT / "tests/runtime/hlod_main_view_project")
+        self.assertEqual(Path(command[command.index("--script") + 1]), runtime_validation.GDS_TESTS["World Streaming Gate"])
 
     def test_other_scenarios_keep_their_existing_no_project_command(self) -> None:
         _, launch = self._run(scenario="Engine Capability Sanity")
