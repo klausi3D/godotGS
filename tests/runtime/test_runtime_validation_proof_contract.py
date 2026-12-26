@@ -2757,6 +2757,7 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Wind Pushes Splats Into View"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Objects At Rest"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Shadows In An Omni Lamp"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Shadows Follow Light Energy"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Normals In Sunlight"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Old World Imports Survive An Upgrade"), 1)
 
@@ -2764,7 +2765,7 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
         original = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))
         for scenario in ("Resident HLOD Main View", "Streamed HLOD Resize Views", "Moving Nodes On HLOD Route",
                 "Animated Splat Regions", "Splats Follow Physics Interpolation", "Splat World Change", "Splat Worlds And Effectors Follow Physics Interpolation", "Wind Pushes Splats Into View", "Splat Objects At Rest",
-                "Splat Shadows In An Omni Lamp", "Splat Normals In Sunlight", "Old World Imports Survive An Upgrade"):
+                "Splat Shadows In An Omni Lamp", "Splat Shadows Follow Light Energy", "Splat Normals In Sunlight", "Old World Imports Survive An Upgrade"):
             for profile in ("streaming-gpu-ci", "release-ci"):
                 with self.subTest(profile=profile, scenario=scenario), tempfile.TemporaryDirectory() as tmp:
                     mutated = copy.deepcopy(original)
@@ -2805,9 +2806,11 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
             with mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(runtime_validation, "run_command", side_effect=AssertionError("must not launch")), \
                     mock.patch.object(runtime_validation.subprocess, "run", side_effect=AssertionError("must not launch")), \
+                    mock.patch.object(runtime_validation, "_source_commit", return_value=None), \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(runtime_validation.main(), 1)
             result = json.loads(report.read_text(encoding="utf-8"))
+            self.assertIsNone(result["godot_version"], "no scenario used the binary")
             self.assertTrue(any(row["name"] == "Required HLOD Main View Execution" and row["status"] == "failed" for row in result["tests"]))
             self.assertTrue(any(row["name"] == "Required HLOD Live Output Execution" and row["status"] == "failed" for row in result["tests"]))
 
@@ -2882,6 +2885,14 @@ class HlodMainViewProjectWiringTests(unittest.TestCase):
                     command = runtime_validation._build_godot_command(config, script)
                     self.assertEqual(Path(command[command.index("--path") + 1]), project)
                     self.assertEqual(Path(command[command.index("--script") + 1]), script)
+
+    def test_world_streaming_gate_never_runs_in_the_project_manager(self) -> None:
+        # The gate reads "dark" from the window. The project manager lit all of it on every run whose GPU harness step had
+        # not left a project.godot in the repository root, so the command is pinned here.
+        _, launch = self._run(scenario="World Streaming Gate")
+        command = launch.call_args.args[1]
+        self.assertEqual(Path(command[command.index("--path") + 1]), ROOT / "tests/runtime/hlod_main_view_project")
+        self.assertEqual(Path(command[command.index("--script") + 1]), runtime_validation.GDS_TESTS["World Streaming Gate"])
 
     def test_other_scenarios_keep_their_existing_no_project_command(self) -> None:
         _, launch = self._run(scenario="Engine Capability Sanity")

@@ -380,6 +380,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The visual QA check sees colour, depth order and brightness**. The similarity score of the QA scenes compared brightness
+  only, on a small copy, averaged with the empty background: swapped colours, a reversed depth order or 30 percent less light
+  passed. It now scores red, green and blue over the drawn part only, and a scene needs 0.9975 instead of 0.95 or 0.98. The new
+  score found that the QA world file was about 1.5 times as bright as the same splats on a node; the file is baked again.
+  The sample scene `public_evaluator.tscn` draws the same file and is darker now, too. The scenes that score now render at
+  1920x1080 in any window. The stored QA scores are measured again with the new check. See
+  [How the QA scenes score similarity](docs/testing/setup-guide.md#how-the-qa-scenes-score-similarity) (#1864)
 - **Splats from a file without normals are lit by their own shape again** (#1862). A `.spz` file, or a `.ply` file without
   `nx`, `ny` and `nz`, that was loaded with `load_from_file()` gave every splat the normal (0, 0, 1), and splats that a
   script made without normals got (0, 1, 0). A real-time light then lit all of them as if they faced the same way, also in
@@ -405,6 +412,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   300 pictures showed no splats. A view that fits into the memory it had at a larger size now draws into a part of it, and nothing
   is built. The larger textures are given back ten seconds after the last view that needed them, or at once when the world needs the
   room.
+- **A large streamed splat world gives sorting memory back after a larger view** (#1727). The buffers that sort the splats only
+  ever grew: a short look from close by, or a time at a higher resolution, kept its memory for as long as the world was drawn.
+  Once the view has settled, they are exchanged for smaller ones, if both fit beside each other. A view that keeps growing and
+  shrinking does so less and less often. This covers streamed worlds that may draw about 700,000 splats or more (`max_splats` and
+  the world's own size). Smaller worlds, worlds loaded as a whole and scenes with splat objects only keep their buffers as before.
 - `duplicate()` of a `GaussianSplatWorld` gave an empty world, and `duplicate()` of a `GaussianData` one without splats
   (#1801). The copy now has the splats, the HLOD tree and the file sources. After `duplicate(true)` its splats are its own.
 - Baking a world whose PLY side data has regions or wind, but no islands, no longer reserves 512 bytes per splat for the holes
@@ -415,6 +427,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A splat world gives its GPU memory back with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, every level that was freed, cleared or replaced left its buffers behind, about
   230 bytes for each splat. ([#1858](https://github.com/klausi3D/godotGS/issues/1858))
+- **The release candidate gate reads the runtime report and the production evidence summary** (#1863). It only compared their
+  file hashes, so a release could pass with a runtime report in which every test had failed. Now every GDScript scenario
+  of the `release-ci` profile must have passed on the release commit, every readiness flag must be true, a report that
+  contradicts itself is refused, and the GPU and benchmark reports that are hashed must be the ones that are read.
+  `run_runtime_validation.py` writes `schema`, `commit` and `godot_version` into its report for this, and `collect_production_evidence.ps1` writes `godot_version` and the commit of the
+  runtime report it used. For those who prepare a release: older runtime reports and evidence summaries are refused.
 - **`get_statistics()` no longer crashes the engine with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, a script that asked in every frame crashed the engine within seconds: the render
   thread was replacing the values while they were copied. `GaussianSplatNode3D.get_statistics()`,
@@ -424,6 +442,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The `overlap_sort_*` render stats describe the overlap sort**. They could describe the depth pre-sort (32-bit
   keys) instead, and stayed stale in frames without the pre-sort. They now come from the tile renderer's overlap sorter first.
 - The HLOD cut honours `max_render_distance`: its far plane moves in to the limit along the view direction, so nodes entirely beyond it are no longer selected, streamed, charged to the overlap budget and drawn. Orthographic views and shadow views have no limit; nodes cross the limit whole, without a fade, so a coarse node that reaches inside the limit is drawn completely. The depth pass no longer also culls the world's splats by distance; that second limit divided by `lod_bias` and also cut orthographic views. Placed objects in the same view keep their per-splat distance limit.
+- **A dim or switched-off light no longer leaves black shadows on splats**. The shadow of a light took the captured colour of a
+  splat away without regard to the light's energy: a sun all of it, a lamp as much as its distance allows. So a lamp dimmed to
+  0 still left a dark spot (#1860). The shadow now removes only the share that the light's energy and colour give: for a white
+  sun all of it from energy 0.5 on, half at energy 0.25, nothing at 0. A light colour with no channel at full brightness counts
+  like a lower energy. White lights of energy 0.5 or more keep their shadows; with weaker or darker lights the shadows on
+  splats get lighter, and with physical light units the exposed brightness counts. The shadow of a negative light removes no
+  colour any more. Large splats of a world now keep the sharp, per-pixel edge of the sun's shadow inside the shadow of a lamp,
+  too. [The rule](docs/architecture/lighting-system.md#shadows-on-the-captured-colour).
 - **Fading a splat world keeps its shadow and no longer loads the world again in every frame**. Changing `opacity`,
   `hlod_tau_px`, `lod_bias`, the render distance, frustum culling, wind or effectors of a `GaussianSplatWorld3D` submitted
   the whole world again. The shadow was missing for as long as the value changed.

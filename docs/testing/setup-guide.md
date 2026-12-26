@@ -34,7 +34,7 @@ renderer proof, which needs a GPU and a display. `headless-ci` is the profile ba
 | Baseline category | Executed target | Reference |
 | --- | --- | --- |
 | `ply` | `tests/ci/test_ply_loader_ci.gd` (headless) | `BaselineQARunner._build_test_table()` |
-| `pipeline` | `tests/ci/test_ply_pipeline_ci.gd` (headless) | `BaselineQARunner._build_test_table()` |
+| `pipeline` | `tests/ci/test_ply_pipeline_ci.gd`, and `res://tests/test_qa_scorer.gd` inside `tests/examples/godot/test_project`, which proves that the QA similarity score sees damaged pictures (both headless) | `BaselineQARunner._build_test_table()` |
 | `sorting` | `tests/ci/test_gpu_sorting_ci.gd`, launched on the real display (`--display-driver windows --rendering-driver vulkan --render-thread safe`) because the entry sets `requires_gpu` | `BaselineQARunner._build_test_table()`, `gpu_display_args()` |
 | `runtime` | `python3 tests/runtime/run_runtime_validation.py --profile headless-ci --godot-binary <binary>` | `BaselineQARunner._build_test_table()` |
 | `module` | `python3 tests/ci/run_module_tests.py --godot-binary <binary>` | `BaselineQARunner._build_test_table()` |
@@ -44,6 +44,84 @@ renderer proof, which needs a GPU and a display. `headless-ci` is the profile ba
 The table also holds an `Importer Zero-Init Tests` entry (`tests/ci/test_importer_zero_init_ci.gd`,
 category `import`). `import` is not a `--category` choice, so that entry runs only when no category
 is selected (the full suite, or `--category all`).
+
+### How the QA scenes score similarity
+
+`calculate_ssim()` in `tests/examples/godot/test_project/scripts/qa_test_base.gd` compares two captures.
+It averages each 4x4 pixel block, computes SSIM for red, green and blue, and reports the lowest of the
+three. Only the content counts: a pixel is left out when both pictures are within 0.04 of the corner
+colour there. A scene passes at `SSIM_MIN_SIMILARITY` = 0.9975 or more. No scene may set a lower value.
+
+The value comes from damaged pictures, not from a passing run. The pictures are captures of
+`qa_splats_1024.ply` at 1920x1080 from two sides, rendered with software Vulkan (llvmpipe). They were not
+repeated on a real GPU. Two values are the two sides.
+
+| Difference between the two pictures | Score | Must |
+| --- | --- | --- |
+| Next frames, or the same file loaded again | 1.0000 | pass |
+| Noise of one 8-bit step in every channel | 0.9996 | pass |
+| Every channel one step brighter | 0.9991, 0.9992 | pass |
+| Noise of 45 dB PSNR (the tolerance of the golden images) | 0.9987 | pass |
+| Shifted by 2 pixels | 0.9947 to 0.9957 | fail |
+| Every 10th splat missing | 0.9651, 0.9690 | fail |
+| Every 4th splat missing | 0.9308, 0.9375 | fail |
+| 25 percent darker | 0.9460, 0.9452 | fail |
+| 30 percent darker | 0.9183, 0.9173 | fail |
+| Colour removed | 0.8489, 0.8341 | fail |
+| Red and blue swapped | 0.8189, 0.8015 | fail |
+| Depth order reversed | 0.7965, 0.8079 | fail |
+
+0.9975 is the middle between the worst noise and the smallest damage, on a logarithmic scale.
+
+The table and the threshold hold for captures of 1920x1080 only: at 816x1549 the shift by 2 pixels scores 0.9976
+and would pass. The scenes that score therefore render at `SCORED_CAPTURE_SIZE` in any window, and refuse to
+score a capture of another size.
+
+The score does not see:
+
+- **Less than about 5 percent of brightness, or a shift of 1 pixel.**
+- **Lost sharpness.** The splats of the test cloud are soft. A capture reduced to half, a quarter or an eighth of its
+  resolution and scaled up again scores 0.9992, 0.9986 and 0.9976, so it passes.
+- **A small difference around the backdrop.** Where both pictures are within 0.04 of the corner colour, nothing is
+  scored, so they can differ by up to 0.08 (20 of 255 steps) there.
+- **An error that both captures share,** because it compares two renders of the same run.
+
+For the two rows of missing splats and the reversed order, the splats were changed and rendered again. For the
+reversed order, each splat was moved along its view ray and scaled with the distance, so it covers the same
+pixels in the opposite order. The other rows change the captured picture. This command repeats them for any
+capture of that size, and draws its own cloud for the splat rows:
+
+```bash
+godot --headless --path tests/examples/godot/test_project --script res://tests/test_qa_scorer.gd -- --capture=<file.png>
+```
+
+The route scenes leave their captures in `user://qa_route_captures`.
+
+**When the scorer changes,** change `SIMILARITY_SCORER` in the same script. The scenes write that name next to
+their scores, and the baseline comparison fails with `SIMILARITY NOT COMPARED` until the baseline holds
+scores of the same scorer. The committed scores come from the current scorer
+([#1864](https://github.com/klausi3D/godotGS/issues/1864)). To recapture:
+
+1. Dispatch `baseline_qa.yml` on the branch: `gh workflow run baseline_qa.yml --ref <branch>`. It measures the
+   scenes on the GPU runner. No workflow writes this baseline, and `baseline_mode=update` refreshes only the
+   golden images of the GPU harness.
+2. Check in the artifact `baseline-qa-gpu-results` that the three scenes pass and look at what else differs.
+   `capture_luma_range_00` of the four `qa_visual_diff_*` and `qa_sh_rotation_*` scenes must be about 0.408, as in
+   the committed baseline. If it is not, find the cause before you accept the new scores.
+3. Copy from its `tests/ci/qa_results.json` into `tests/ci/baselines/qa_results.json`: the `ssim_*` metrics and
+   `similarity_scorer` of the three scenes, and the `capture_*` metrics of the four scenes in step 2. No check compares
+   the `capture_*` values, but they show which picture the scores belong to. Name the run under `provenance` and commit
+   it for review.
+
+**Why the pictures are darker than before #1864.** The first baseline had 0.567. This is a change of the
+test, not of the renderer. The PLY file has no normals. Loaded directly, every splat gets the normal (0, 0, 1). Imported by the editor, it gets a zero normal, and
+the renderer derives one from the splat's shape. Until 10 October 2026 the QA suite did not import its project, so the
+node scenes loaded the PLY directly, and the world file was baked from the same direct load. Since
+[#1149](https://github.com/klausi3D/godotGS/pull/1149) the suite imports first. In every GPU result that is still stored
+(since 25 November 2026) the node scenes give 0.408 and the old world file gives 0.569; the first scorer passed that
+pair with 0.987. With the world file baked from the imported asset, all four scenes draw the darker picture, as a game
+does with an imported file. A direct load is still brighter (0.714 today, measured with llvmpipe):
+[#1862](https://github.com/klausi3D/godotGS/issues/1862).
 
 ## API
 
@@ -81,13 +159,13 @@ bin\godot.windows.editor.dev.x86_64.console.exe --gs-gpu-test --test-case="*Haza
 
 Key contracts:
 
-- Default filter when `--test-case` is omitted: `--test-case=*[RequiresGPU]* --test-case-exclude=*[SceneTree]*,*[Importer]*`. This is only the bare-invocation default. The supervisor's batches pass explicit `--test-case=` filters, and the `[SceneTree]` corpus (#329) runs in the `NodeSceneTree`, `WorldSceneTree`, `RouteBudgetSceneTree`, `StreamedPromiseSceneTree`, `SceneDirectorSceneTree`, `RendererSceneTree`, `RouteSHSceneTree` and `RoutePipelineSceneTree` batches.
-- Batches (`python3 tests/ci/run_gpu_harness.py --list-batches`): `CompositorHazard`, `OutputCompositor`, `TileRenderer`, `GpuSorting`, `HlodResize`, `Streaming`, `StreamingPipeline`, `Integration`, `RendererPipeline`, `Lifetime`, `NodeSceneTree`, `WorldSceneTree`, `RouteBudgetSceneTree`, `StreamedPromiseSceneTree`, `SceneDirectorSceneTree`, `RendererSceneTree`, `RouteSHSceneTree`, `RoutePipelineSceneTree`.
-  - `GpuSorting` is **required** (#744). Its `*Sort*][RequiresGPU]*` filter selects every case in `test_gpu_sorting.h` whose name has `Sort` before `][RequiresGPU]` (doctest wildcards, case-insensitive). That includes the #508 `[GPUSortPipeline][RequiresGPU]` sticky-overflow case, the three sort-order oracles retagged `[GpuSort]` in #622 (Bitonic, 32-bit radix, 8-bit radix) that compare GPU output against a reference order, the two #764 sorter device-identity cases, and the sorter init-failure-backoff case. `tests/ci/check_gpu_sorting_order_coverage.py` pins that the batch selects the three order oracles. The separate order tests in `test_gpu_sorting.cpp` are still linker-dropped (#622/#631), and the former "GPU Sorting Performance" timing benchmark was deleted in PR-Q5 (#906): a CPU clock does not time GPU passes.
+- Default filter when `--test-case` is omitted: `--test-case=*[RequiresGPU]* --test-case-exclude=*[SceneTree]*,*[Importer]*`. This is only the bare-invocation default. The supervisor's batches pass explicit `--test-case=` filters, and the `[SceneTree]` corpus (#329) runs in the `NodeSceneTree`, `WorldSceneTree`, `RouteBudgetSceneTree`, `StreamedPromiseSceneTree`, `RecordStorageSceneTree`, `SceneDirectorSceneTree`, `RendererSceneTree`, `RouteSHSceneTree` and `RoutePipelineSceneTree` batches.
+- Batches (`python3 tests/ci/run_gpu_harness.py --list-batches`): `CompositorHazard`, `OutputCompositor`, `TileRenderer`, `GpuSorting`, `HlodResize`, `Streaming`, `StreamingPipeline`, `Integration`, `RendererPipeline`, `Lifetime`, `NodeSceneTree`, `WorldSceneTree`, `RouteBudgetSceneTree`, `StreamedPromiseSceneTree`, `RecordStorageSceneTree`, `SceneDirectorSceneTree`, `RendererSceneTree`, `RouteSHSceneTree`, `RoutePipelineSceneTree`.
+  - `GpuSorting` is **required** (#744). Its `*Sort*][RequiresGPU]*` filter selects every case in `test_gpu_sorting.h` whose name has `Sort` before `][RequiresGPU]` (doctest wildcards, case-insensitive). That includes the #508 `[GPUSortPipeline][RequiresGPU]` sticky-overflow case, the three sort-order oracles retagged `[GpuSort]` in #622 (Bitonic, 32-bit radix, 8-bit radix) that compare GPU output against a reference order, the two #764 sorter device-identity cases, and the sorter init-failure-backoff case. `tests/ci/check_gpu_harness_proofs.py` pins that the batch selects the three order oracles. The separate order tests in `test_gpu_sorting.cpp` are still linker-dropped (#622/#631), and the former "GPU Sorting Performance" timing benchmark was deleted in PR-Q5 (#906): a CPU clock does not time GPU passes.
   - `Streaming` is advisory. It selects the one remaining `[Streaming][RequiresGPU]` case retagged in #908, "Stage-B instance depth culling toggles", which checks that the manager exists, then returns at the primary-`RenderingDevice` check because the harness's local-device bootstrap has no primary device, so none of its culling assertions run. The other two #908 cases and the `MemoryStream` batch were deleted with `GaussianMemoryStream` (#1763), and the #917 waiver went with "GPU Memory Streaming Performance".
   - `TileRenderer` excludes one case under a waiver (#643). Every `BatchSpec.excludes` entry must have a matching entry in `deferred_requires_gpu_waivers` in `docs/reference/renderer_release_gate_manifest.json`; `tests/ci/test_gpu_harness_deferred_contract.py` checks that.
   - The structurally empty `ComputeInfrastructure` batch was deleted in #909; its `[ComputeInfra]` cases run in the strict headless `[ComputeInfra]` lane.
-- `REQUIRED_BATCHES = {"CompositorHazard", "RendererPipeline", "Lifetime", "OutputCompositor", "RendererSceneTree", "RouteSHSceneTree", "RoutePipelineSceneTree", "StreamingPipeline", "WorldSceneTree", "RouteBudgetSceneTree", "StreamedPromiseSceneTree", "SceneDirectorSceneTree", "GpuSorting", "HlodResize"}` (the four SceneTree/OutputCompositor batches promoted in #724, `GpuSorting` in #744, `StreamingPipeline` in #1195, `HlodResize` with the HLOD D1 resize fix, `RouteSHSceneTree` in #1618, `RoutePipelineSceneTree` in PR-11a-3a, `RouteBudgetSceneTree` split from `WorldSceneTree` in #1716). An import-time assertion checks every name is a defined batch; an empty filter on a required batch fails the gate, and any hollow (zero-assertion) case in a required batch fails it per case (#696). `NodeSceneTree` stays advisory (flaky under runner contention, #630).
+- `REQUIRED_BATCHES = {"CompositorHazard", "RendererPipeline", "Lifetime", "OutputCompositor", "RendererSceneTree", "RouteSHSceneTree", "RoutePipelineSceneTree", "StreamingPipeline", "WorldSceneTree", "RouteBudgetSceneTree", "StreamedPromiseSceneTree", "RecordStorageSceneTree", "SceneDirectorSceneTree", "GpuSorting", "HlodResize"}` (the four SceneTree/OutputCompositor batches promoted in #724, `GpuSorting` in #744, `StreamingPipeline` in #1195, `HlodResize` with the HLOD D1 resize fix, `RouteSHSceneTree` in #1618, `RoutePipelineSceneTree` in PR-11a-3a, `RouteBudgetSceneTree` split from `WorldSceneTree` in #1716). An import-time assertion checks every name is a defined batch; an empty filter on a required batch fails the gate, and any hollow (zero-assertion) case in a required batch fails it per case (#696). `NodeSceneTree` stays advisory (flaky under runner contention, #630).
 - CI strict mode (`GITHUB_ACTIONS=true` or `CI=true`): `--godot` is required and `bin/` fallback is refused.
 - The supervisor writes a JSON report atomically (`tempfile.mkstemp` + `os.replace`) and streams subprocess output with one thread per pipe (Windows-compatible).
 - The doctest listener prints `[GS-GPU][RID-LEAK?] bytes=N test=advisory` above 4 MiB residual (`LEAK_BYTES_THRESHOLD`, raised from 1 MiB in #341); the supervisor folds non-zero values into a gate failure.

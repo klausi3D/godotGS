@@ -1,14 +1,18 @@
 # Evidence Integrity
 
-How this repository distinguishes *"this was checked and passed"* from *"this was
-not checked"*. It is the single most common defect class found in the module's
-guards, tests and CI — not because the work was careless, but because the two
-states are easy to encode identically and almost impossible to tell apart
-afterwards.
+How this repository keeps *"this was checked and passed"* apart from *"this was
+not checked"*. Confusing the two is the most common defect in its guards, tests
+and CI. This page is binding for guards, tests, CI configuration and anything
+presented as evidence; [`tests/AGENTS.md`](../../tests/AGENTS.md) adds the rules
+for the test folder.
 
-This page is normative for guards, tests, CI configuration and any artifact
-presented as evidence. See also [contribution standards](contribution-standards.md),
-[review policy](review-policy.md) and [`tests/AGENTS.md`](../../tests/AGENTS.md).
+## Before you add a guard
+
+- Write a new guard script only if it would have caught a defect that really
+  happened. The PR names the issue.
+- Extend an existing guard first. A new script is the last choice.
+- A guard that has never caught anything and overlaps another is a candidate for
+  removal. Propose it; the owner decides.
 
 ## The rule
 
@@ -25,17 +29,15 @@ presented as evidence. See also [contribution standards](contribution-standards.
 > If the answer is *"it couldn't"*, the check is not evidence yet — regardless
 > of whether it passed.
 
-Applied honestly this catches the whole class before review does. Every example
-below was green at the moment it was found.
+Every example below was green when it was found.
 
 ## Recurring shapes
 
-Each row is a real defect found in this repository. The point is not the
-individual bugs — it is that they are one bug wearing different clothes.
+Each row is a real defect found in this repository.
 
 | Shape | What it looks like | Real instance |
 | --- | --- | --- |
-| **Fail-open on absence** | An empty, missing or unreadable input yields the *most permissive* result. | `classify_change.py` returned `R0` — the lowest risk class — for an empty changed-path set, while `policy.json` declares `default_unclassified: R3` (#812). The row was written before the code was changed: at the time it read as past tense, the defect was still live and its unit test asserted the `R0` value, so the suite defended it (`GS-AUDIT-TEST-002`). It now falls back to `default_unclassified`, and an unresolvable base ref is an error rather than a degraded diff. A skipped guard emitted `passed: true` with a `fail_reason` nobody reads (#811). |
+| **Fail-open on absence** | An empty, missing or unreadable input yields the *most permissive* result. | `classify_change.py` returned `R0` — the lowest risk class — for an empty changed-path set, while `policy.json` declares `default_unclassified: R3` (#812). Its unit test asserted the `R0` value, so the suite defended the defect (`GS-AUDIT-TEST-002`). A skipped guard emitted `passed: true` with a `fail_reason` nobody reads (#811). |
 | **Skip encoded as pass** | An environment guard returns early; the runner scores it as success. | `REQUIRE_GPU_DEVICE()` expanded to `MESSAGE(...); return;` and doctest scored the bare return **PASS** (#595). A test opened with an *unconditional* `return` before 63 lines of body and passed with zero assertions, inside a strict lane (#813). |
 | **Guard wired to nothing** | The check exists, is correct, and is never invoked. | The skip-marker gate was enforced at the lane level but its regex could never match doctest's real output, so it counted 0 for its entire life (#595). A 515-line pin test ran in no lane. A helper was unit-tested directly and nothing called it. |
 | **Self-certifying fixture** | The test manufactures input in a format the real producer never emits. | The skip gate's only test fabricated the marker at column 0 — a shape doctest never produces — under a comment asserting that doctest emits it (#595). |
@@ -100,13 +102,3 @@ These are mandatory; a reviewer should treat a violation as a finding.
    explicitly and name the shape. A guard documented as a ratchet over an
    *enumerated* set of shapes is honest; the same guard implying corpus-wide
    proof is not.
-
-## Why this page exists
-
-Twenty-two distinct instances of the shapes above were found in a single
-review pass across the test harness, CI guards and release-evidence layer. Every
-one was green. None were caught by the checks that existed, because in each case
-the check could not observe the thing it claimed to rule out.
-
-The individual fixes are in the git history. The rule is here so the next one is
-recognised as a member of a known family rather than rediscovered as a novelty.

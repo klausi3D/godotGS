@@ -280,6 +280,9 @@ so users re-import only once.
   bump.
 - The two v1 `.gsplatworld` fixtures load through the legacy route. They become the
   inputs of the legacy-route tests (§6.4), so they are kept deliberately.
+  Update (#1864): both copies of `test_splats.gsplatworld` were rebaked with tagged colours, so
+  that the QA world scene draws what the node scene draws. The legacy route is tested with
+  `tests/fixtures/legacy_world_producer/`.
 - Separate v2 fixtures are generated for the strict-route tests. Because the old fixtures'
   DC values look like display colours, v2 generation has to decide each fixture's
   *intended* colour, not just re-tag it.

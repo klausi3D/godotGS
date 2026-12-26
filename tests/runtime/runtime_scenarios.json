@@ -52,6 +52,7 @@
         "Wind Pushes Splats Into View",
         "Splat Objects At Rest",
         "Splat Shadows In An Omni Lamp",
+        "Splat Shadows Follow Light Energy",
         "Splat Normals In Sunlight",
         "Old World Imports Survive An Upgrade"
       ],
@@ -90,6 +91,7 @@
         "Wind Pushes Splats Into View",
         "Splat Objects At Rest",
         "Splat Shadows In An Omni Lamp",
+        "Splat Shadows Follow Light Energy",
         "Splat Normals In Sunlight",
         "Old World Imports Survive An Upgrade"
       ],

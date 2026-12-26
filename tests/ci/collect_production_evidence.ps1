@@ -371,7 +371,11 @@ $commit | Set-Content -LiteralPath (Join-Path $runDir "commit.txt") -Encoding AS
 $versionLog = Join-Path $runDir "godot_version.log"
 $previousErrorActionPreference = $ErrorActionPreference
 $ErrorActionPreference = "SilentlyContinue"
-& $GodotBinary --version 2>&1 | Tee-Object -FilePath $versionLog | Out-Null
+# The release candidate gate compares the build suffix with $commit (#1863). Null when nothing was printed.
+$godotVersion = $null
+& $GodotBinary --version 2>&1 | Tee-Object -FilePath $versionLog | ForEach-Object {
+    if ($_ -is [string] -and $_.Trim()) { $godotVersion = $_.Trim() }
+}
 $ErrorActionPreference = $previousErrorActionPreference
 
 # The module doctest lanes are NOT run here. They need no GPU, and the hosted jobs of
@@ -764,6 +768,7 @@ $issue902Ready = (
 $summaryObject = [ordered]@{
     timestamp_utc = (Get-Date).ToUniversalTime().ToString("o")
     commit = $commit
+    godot_version = $godotVersion
     root = $Root
     godot_binary = $GodotBinary
     output_directory = $runDir
@@ -799,6 +804,8 @@ $summaryObject = [ordered]@{
     painterly_refusal_evidence = [ordered]@{
         status = $painterlyRefusalStatus
         report = $PainterlyRefusalReport
+        commit = Get-ObjectPropertyValue -Object $painterlyRefusalEvidence -Name "commit"
+        godot_version = Get-ObjectPropertyValue -Object $painterlyRefusalEvidence -Name "godot_version"
         reasons = $painterlyRefusalReasons
     }
     results = $results
