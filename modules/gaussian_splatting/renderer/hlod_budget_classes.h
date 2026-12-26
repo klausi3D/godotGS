@@ -220,6 +220,7 @@ struct ClassInputs {
 	// Informational (render stat hlod_budget_f_terms): the pixels view_bytes was priced for and the splat reserve K_res.
 	uint64_t view_pixels = 0;
 	uint64_t splat_reserve = 0;
+	bool view_measured = false; // view_bytes is what the grid and the scratch of these pixels cost, not the estimate (#1927).
 };
 
 struct Classes {

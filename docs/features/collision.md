@@ -12,6 +12,7 @@ There are two ways to use it:
 
 !!! warning "Scope and limitations"
     - **From script only.** There is no import option and no editor button.
+    - **A captured floor can have holes that you do not see.** Check it before you let a character walk on it; see [Check the floor of a capture](#check-the-floor-of-a-capture).
     - **The shape does not follow the splats.** It shows them as they were at the bake. Wind, effectors, animation, region overrides and changes to the splats while the game runs move or hide splats, not the shape. Today the only way to follow such a change is to bake again.
 
     Where you need exact control, model a simple mesh by hand and use it as the collision shape of a `StaticBody3D`.
@@ -158,6 +159,22 @@ So start with the default of 0.1 for worlds. On rough ground, 0.05 takes 12 time
 
 !!! note "Exporting"
     Tiles are found by file name. If your export preset does not export all resources, add the collision folder to it.
+
+## Check the floor of a capture
+
+A path in a capture can look closed and still have no collision. From eye height you look along the ground, through many translucent splats one behind the other. The baker needs enough opacity in a single voxel, and a thinly captured floor does not have it.
+
+On one real outdoor capture, the default settings left 91 % of a path without collision, and a character fell through again and again. Other voxel sizes did not help. With `alpha_threshold` at `0.25` there were fewer holes, but the character got stuck.
+
+To check a floor, turn on **Debug > Visible Collision Shapes** and run the scene. Then walk every path that players can take.
+
+Where the floor is missing, put a simple surface of your own below it:
+
+1. Add a `StaticBody3D` with a `CollisionShape3D`.
+2. For flat ground, give it a `BoxShape3D` whose top lies at the height of the visible ground. For slopes, turn the box, or model a low-poly mesh and use its trimesh shape.
+3. Let the surface end where the real ground ends, so that holes and drops stay open.
+
+If the baked shape sticks out of your surface and holds characters up, leave it out there: keep only your own surface, or put the two on different collision layers.
 
 ## Settings
 
