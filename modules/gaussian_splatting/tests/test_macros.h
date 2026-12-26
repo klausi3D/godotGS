@@ -257,8 +257,7 @@ public:
 // Issue #392: helper for tests that exercise renderer/manager paths which
 // transitively dispatch work through WorkerThreadPool (e.g. the Lifetime
 // scenarios A/D in test_renderer_lifetime_proof.h, which call into
-// GaussianSplatManager::register_gaussian_buffer /
-// _request_primary_local_device). The `--gs-gpu-test` runner
+// GaussianSplatManager::_request_primary_local_device). The `--gs-gpu-test` runner
 // (gs_gpu_test_runner.cpp) provisions a RenderingDevice via Main::test_setup()
 // but does NOT call WorkerThreadPool::get_singleton()->init(), so the pool's
 // `TightLocalVector<ThreadData> threads` is empty (size 0). Any code path that
