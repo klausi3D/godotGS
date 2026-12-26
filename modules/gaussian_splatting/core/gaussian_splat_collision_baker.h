@@ -80,7 +80,6 @@ public:
 		int locked = 0;
 	};
 	static HashMap<String, TestLock> test_locks;
-	static int64_t test_bake_patience; // Replaces the seconds after which the mark of another bake counts as left over, if not 0.
 #endif
 
 	static Ref<GaussianSplatCollisionResult> bake_asset(const Ref<GaussianSplatAsset> &p_asset,

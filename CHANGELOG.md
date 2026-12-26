@@ -59,7 +59,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   import option yet. See [Collision](docs/features/collision.md)
 - **Walking on large splat worlds**. `GaussianSplatCollisionBaker.bake_world()` bakes a paged world into collision tiles, and
   the new node `GaussianSplatCollision3D` loads them around characters and other bodies on worker threads. Missing tiles and
-  tiles from another version of the world are reported by error and signal
+  tiles from another version of the world are reported by error and signal. Only one bake at a time works in a folder. After a
+  crash during a bake, the error message names the subfolder to delete
 - **Splat objects follow Godot's physics interpolation**. With `physics/common/physics_interpolation` on, a
   `GaussianSplatNode3D` on a physics body is drawn at the body's interpolated pose in every frame, like a mesh, with its
   shadow and its wind. Before, it jumped from tick to tick beside smoothly moving meshes. `reset_physics_interpolation()`

@@ -17,8 +17,11 @@
 #include "core/object/worker_thread_pool.h"
 #include "core/os/os.h"
 #include "core/os/thread.h"
+#include "core/os/time.h"
 #include "core/templates/hash_set.h"
 #include "core/templates/safe_refcount.h"
+
+#include <filesystem>
 
 #if defined(TESTS_ENABLED) || defined(TOOLS_ENABLED)
 
@@ -636,7 +639,7 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake notices what h
 	CHECK(result->get_error() == OK);
 	const PackedByteArray second = FileAccess::get_file_as_bytes(table);
 
-	// Another bake took the folder over, as after a long pause: this one stops and leaves everything to it.
+	// The mark was deleted by hand and another bake began: this one stops and leaves everything to it.
 	result = bake_with(0.08, +[](int, int) -> bool {
 		take_over();
 		return true;
@@ -644,18 +647,32 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake notices what h
 	CHECK(result->get_error() == ERR_BUSY);
 	CHECK(FileAccess::exists(mark.path_join("bake_another")));
 	CHECK(FileAccess::get_file_as_bytes(table) == second);
-	// Its mark is fresh, then it is left over.
-	CHECK(bake_with(0.08, count)->get_error() == ERR_BUSY);
-	GaussianSplatCollisionBaker::test_bake_patience = -10;
+	// However old its mark is, it stays the owner. The message says since when, and what to delete after a crash.
+	const String owner = mark.path_join("bake_another");
+	std::error_code failure;
+	std::filesystem::last_write_time(owner.utf8().get_data(), std::filesystem::file_time_type::clock::now() - std::chrono::hours(48), failure);
+	const int64_t since = FileAccess::get_modified_time(owner);
+	CHECK(since < int64_t(OS::get_singleton()->get_unix_time()) - 47 * 3600);
+	write(".bake/of_another.txt", "x");
+	result = bake_with(0.08, count);
+	CHECK(result->get_error() == ERR_BUSY);
+	CHECK(result->get_error_message().contains(mark));
+	CHECK(result->get_error_message().contains(Time::get_singleton()->get_datetime_string_from_unix_time(since + OS::get_singleton()->get_time_zone_info().bias * 60, true)));
+	CHECK(FileAccess::exists(owner));
+	CHECK(FileAccess::exists(paged.directory.path_join(".bake/of_another.txt")));
+	CHECK(FileAccess::get_file_as_bytes(table) == second);
+	// Once the user has deleted the mark, the bake runs.
+	DirAccess::remove_absolute(paged.directory.path_join(".bake/of_another.txt"));
+	DirAccess::remove_absolute(owner);
+	DirAccess::remove_absolute(mark);
 	CHECK(bake_with(0.08, count)->get_error() == OK);
-	GaussianSplatCollisionBaker::test_bake_patience = 0;
 	CHECK(!DirAccess::dir_exists_absolute(mark));
 	// A crash can leave an empty mark. It has no owner.
 	DirAccess::make_dir_absolute(mark);
 	CHECK(bake_with(0.1, count)->get_error() == OK);
 	CHECK(!DirAccess::dir_exists_absolute(mark));
 
-	// Cancelled after another bake took over: the staging folder is that of the other one and stays.
+	// Cancelled after another bake began: the staging folder is that of the other one and stays.
 	result = bake_with(0.08, +[](int, int) -> bool {
 		take_over();
 		write(".bake/collision.res", ""); // What a bake in progress can look like.
@@ -712,26 +729,18 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] Of two world bakes that sta
 			race->finished.increment();
 		}
 	};
-	// Rounds without a mark, with an empty one, and with an old one that both want to take over.
-	constexpr int ROUNDS = 60, OLD = 20;
+	// Rounds without a mark, and with an empty one that both want to replace.
+	constexpr int ROUNDS = 60, EMPTY = 30;
 	const auto folder_of = [&paged](int p_round) { return paged.directory.path_join(itos(p_round)); };
 	DirAccess::make_dir_absolute(paged.directory);
 	for (int round = 0; round < ROUNDS; round++) {
 		DirAccess::make_dir_absolute(folder_of(round));
-		if (round < OLD * 2) {
+		if (round < EMPTY) {
 			DirAccess::make_dir_absolute(folder_of(round).path_join(".bake_running"));
 		}
-		if (round < OLD) {
-			FileAccess::open(folder_of(round).path_join(".bake_running/bake_old"), FileAccess::WRITE)->store_8('x');
-		}
 	}
-	GaussianSplatCollisionBaker::test_bake_patience = 3;
-	OS::get_singleton()->delay_usec(5000000);
 	int both_inside = 0, not_one_winner = 0, damaged = 0;
 	for (int round = 0; round < ROUNDS; round++) {
-		if (round == OLD) {
-			GaussianSplatCollisionBaker::test_bake_patience = 0; // No age is needed from here on.
-		}
 		Race race;
 		race.paged = &paged;
 		race.directory = folder_of(round);
@@ -760,7 +769,6 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] Of two world bakes that sta
 		}
 		damaged += !whole;
 	}
-	GaussianSplatCollisionBaker::test_bake_patience = 0;
 	CHECK(both_inside == 0);
 	CHECK(not_one_winner == 0);
 	CHECK(damaged == 0);
