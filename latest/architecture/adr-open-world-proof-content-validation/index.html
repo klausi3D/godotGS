@@ -5503,6 +5503,33 @@ refinement. The run of 2026-12-16 (49744007910,
 <code>48be4340fa0</code>) is refused: refinements were missing at 14 of 16 checkpoints.</p>
 <p>The corridor handler and its tests stay until the chunk route is deleted. The limits are the maintainer's to
 change; <code>tests/ci/test_renderer_release_gates.py</code> keeps them from falling below the chunk proof's.</p>
+<h2 id="8-amendment-2026-12-25-the-runtime-report-and-the-evidence-summary-are-read-too-1863">8. Amendment 2026-12-25: the runtime report and the evidence summary are read too (#1863)<a class="headerlink" href="#8-amendment-2026-12-25-the-runtime-report-and-the-evidence-summary-are-read-too-1863" title="Permanent link">¶</a></h2>
+<p><strong>Proposed.</strong> Section 3 gave <code>open_world_proof</code> a content validator and left the other groups hashed only. A runtime
+report in which every scenario had failed and an evidence summary with every readiness flag false were accepted.</p>
+<ul>
+<li><code>runtime_validation_report</code> and <code>production_evidence_summary</code> get validators. What each demands is in the manifest and
+  in <a href="../../governance/release-acceptance-bar/">the acceptance bar</a>, section 9.1.</li>
+<li>The GPU harness and benchmark reports were read through one path of the bundle and hashed through another. Both must
+  now name the same file.</li>
+<li>Every required group is read, or is listed in <code>artifact_requirements.integrity_only_groups</code> with a reason. The groups that
+  must be read are fixed in the checker, so trading a validator for a reason fails contract mode. So does an entry in
+  <code>content_validators</code> that is null, empty or of an unknown kind.</li>
+<li><code>run_runtime_validation.py</code> writes <code>schema</code>, <code>commit</code> and <code>godot_version</code>, additional fields only. The runtime report
+  named no commit before, so nothing could compare it with the candidate.</li>
+<li><code>collect_production_evidence.ps1</code> writes <code>godot_version</code>, and the <code>commit</code> and <code>godot_version</code> of the runtime report behind
+  <code>815_ready</code>. That report is a git-ignored file at a fixed path, so an old one can lie there. The collector does not compare
+  them, the gate does.</li>
+<li>A report that contradicts itself is refused. The gate repeats the rules by which the runner and the collector set
+  a pass: a passed scenario or command with another exit code, a reason, or without its completion marker, a renderer proof that
+  no scenario gives, a headless run, and a true flag next to a field that makes it false.</li>
+<li>A waiver excuses a false flag, not a missing run: the commands in <code>required_commands</code> must be there and QA must have
+  reported no other failed scene.</li>
+</ul>
+<p><strong>Consequence.</strong> No candidate passes today: <code>871_ready</code> and <code>902_ready</code> are false on master (#1241). They must become true,
+or the owner waives them in <code>waived_flags</code>. This change waives nothing.</p>
+<p><strong>Not covered.</strong> <code>897_907_ready</code> and <code>900_ready</code> also depend on log lines that the summary does not repeat. The GPU harness
+report names no commit. A waiver has no expiry. Both reports name the commit of the checkout and of the binary, but not whether the checkout or the build had local changes.</p>
+<p><strong>Rollback.</strong> Revert the change. No stored format depends on it.</p>
 
 
 
@@ -5523,7 +5550,7 @@ change; <code>tests/ci/test_renderer_release_gates.py</code> keeps them from fal
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-24
+    Source updated: 2026-12-26
   </span>
 
     

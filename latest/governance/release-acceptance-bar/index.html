@@ -5642,11 +5642,11 @@ its own blocker set".</p>
 </tr>
 <tr>
 <td><code>gpu_harness_report</code></td>
-<td>repo-relative path to the GPU report JSON</td>
+<td>repo-relative path to the GPU report JSON; the same file as the artifact group <code>gpu_harness_report</code></td>
 </tr>
 <tr>
 <td><code>benchmark_report</code></td>
-<td>repo-relative path to the benchmark report JSON</td>
+<td>repo-relative path to the benchmark report JSON; the same file as the artifact group <code>benchmark_suite_report</code></td>
 </tr>
 <tr>
 <td><code>issue_classifications</code></td>
@@ -5672,13 +5672,42 @@ silently rather than failing. Emit ISO-8601 and do not rely on the gate to catch
 malformed one. The workflow binds an eleventh group, <code>windows_export_template_archive</code>,
 via <code>--artifact-sha</code>.</p>
 <blockquote>
-<p><strong>Artifact groups are integrity-checked; <code>open_world_proof</code> is also content-checked
-(#1016, PR #1046).</strong> <code>_validate_candidate_artifact_group</code>
-(<code>tests/ci/check_renderer_release_gates.py:1100</code>) runs the required-field, hash, commit
+<p><strong>Artifact groups are integrity-checked; the five that carry a verdict are also
+content-checked (#1016, PR #1046; #1863).</strong> <code>_validate_candidate_artifact_group</code>
+(<code>tests/ci/check_renderer_release_gates.py</code>) runs the required-field, hash, commit
 and mtime checks for every group. For a group listed under
 <code>artifact_requirements.content_validators</code> in the manifest, it then also runs
-<code>_validate_candidate_artifact_content</code> (<code>:1206</code>). Today that list holds only
-<code>open_world_proof</code>. Before this validator existed, a bundle pointing
+<code>_validate_candidate_artifact_content</code>. That list holds <code>runtime_validation_report</code>,
+<code>production_evidence_summary</code> and <code>open_world_proof</code>:</p>
+<ul>
+<li><strong><code>runtime_validation_report</code></strong> must be the report of
+  <code>run_runtime_validation.py --profile release-ci</code> from the candidate commit, run with a
+  binary of that commit. Every GDScript scenario of the profile must be in it once, and
+  every scenario in it must have passed: not failed, not skipped, not without a completion
+  marker, and not without an assertion. The rules must be those of
+  <code>tests/runtime/runtime_scenarios.json</code>, not of another <code>--scenario-config</code>. The renderer
+  proof must have passed. The report must not contradict itself: a passed scenario has exit
+  code 0, no reason and its completion marker, the proof is the one its scenarios give, and
+  the run was not headless. The runner writes <code>schema</code>, <code>commit</code> and <code>godot_version</code> for
+  this check, so a report from before #1863 is refused.</li>
+<li><strong><code>production_evidence_summary</code></strong> must be the <code>summary.json</code> of
+  <code>collect_production_evidence.ps1</code> from the candidate commit, with every readiness flag
+  true and every recorded command passed. The binary, and the runtime report behind
+  <code>815_ready</code>, must be of that commit too. A true flag or a passed command next to a field that
+  makes it false (an exit code, a marker count, the painterly status, no streaming QA scene)
+  is refused. The runtime scenarios and the QA run must be recorded (<code>required_commands</code>). A flag may be waived only in the manifest
+  (<code>waived_flags</code>), with an issue number and a reason. A waiver excuses a flag that is
+  false, not a run with <code>-SkipQA</code>: QA must have run and nothing but the streaming scene
+  may be missing. No flag is waived today, and
+  <code>871_ready</code> and <code>902_ready</code> are still false on master (#1241), so no candidate can pass
+  until they are true or an owner waives them.</li>
+</ul>
+<p><code>gpu_harness_report</code> and <code>benchmark_suite_report</code> are read through the top-level
+<code>gpu_harness_report</code> and <code>benchmark_report</code> paths (below). Each group must name the same
+file as its path. The other five groups are listed in
+<code>artifact_requirements.integrity_only_groups</code> with the reason why nothing reads them; a
+person has to. <code>--mode contract</code> fails for a required group that is in none of these places.</p>
+<p>Before the <code>open_world_proof</code> validator existed, a bundle pointing
 <code>open_world_proof</code> at the repository's <code>README.md</code> with a correct digest exited 0 with
 no failures; it now fails. Since decision N12 the artifact must be the
 <code>open_world_proof.json</code> that the Tier A fly-through on the HLOD route writes
@@ -5704,8 +5733,8 @@ limits are in the manifest, and a value the run did not measure is null and refu
 number. Until N12 the artifact was the chunk route's <code>open_world_corridor_proof</code> lane report;
 its checks and what replaces each are in
 <a href="../../architecture/adr-open-world-proof-content-validation/">the ADR</a>, section 7.</p>
-<p><code>--mode contract</code> also fails if the <code>open_world_proof</code> validator is removed from the
-manifest (<code>_validate_content_validation_coverage</code>, <code>:828</code>). What the gate still does
+<p><code>--mode contract</code> also fails if one of the three validators is removed from the
+manifest (<code>_validate_content_validation_coverage</code>). What the gate still does
 <strong>not</strong> do is run the lane itself. It validates a supplied report. The gate refuses
 <strong>proof that says the wrong thing</strong>. Producing the proof on the release commit is
 still a #961 and human-signer obligation. <code>workflow_blocking_behavior_machine_enforced:
@@ -6442,7 +6471,7 @@ under §8 a doc asserting behaviour the code no longer has is itself a defect.</
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-24
+    Source updated: 2026-12-26
   </span>
 
     

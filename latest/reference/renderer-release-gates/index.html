@@ -5251,6 +5251,11 @@ matches a <code>v*-alpha*</code> release tag, then passes the manifest predicate
 <li>Linux and Windows artifacts, runtime validation, GPU harness output,
   production evidence, benchmark reports, compatibility sources, docs release
   acceptance, and open-world proof must all be present;</li>
+<li>the runtime report, the production evidence summary, the GPU harness report, the
+  benchmark report and the open-world proof must also say that their run passed. A
+  required artifact that nothing reads is listed with a reason in
+  <code>artifact_requirements.integrity_only_groups</code> of the manifest. Contract mode fails
+  for one that is neither read nor listed;</li>
 <li>missing GPU runner availability, manual inputs, path filters, or advisory
   open-world proof cannot downgrade a public-alpha candidate to pass.</li>
 </ul>
