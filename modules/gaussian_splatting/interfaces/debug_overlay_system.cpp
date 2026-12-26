@@ -688,14 +688,13 @@ void DebugOverlaySystem::rebuild_renderer_performance_hud_lines(const DebugOverl
             Dictionary stats = mgr->get_global_stats();
             int buffer_count = stats.get(StringName("buffer_count"), 0);
             double total_gaussians = stats.get(StringName("total_gaussians"), 0.0);
-            double reported_gaussians = stats.get(StringName("reported_gaussians"), 0.0);
             double total_memory = stats.get(StringName("total_memory_mb"), 0.0);
-            double reported_memory = stats.get(StringName("reported_memory_mb"), 0.0);
-            debug_state.hud_lines.push_back(vformat("GPU Buffers: %d", buffer_count));
-            debug_state.hud_lines.push_back(vformat("Resident Splats: %.0f / %.0f", reported_gaussians, total_gaussians));
-            debug_state.hud_lines.push_back(vformat("Resident Memory: %.2f / %.2f MB", reported_memory, total_memory));
+            // Shared buffers of dynamic assets only: no count of the splats in view, which may all come from elsewhere.
+            debug_state.hud_lines.push_back(buffer_count > 0
+                            ? vformat("Dynamic asset buffers: %d (%.0f splats, %.2f MB)", buffer_count, total_gaussians, total_memory)
+                            : String("Dynamic asset buffers: none"));
         } else {
-            debug_state.hud_lines.push_back(String("GPU Buffers: n/a"));
+            debug_state.hud_lines.push_back(String("Dynamic asset buffers: n/a"));
         }
     }
 

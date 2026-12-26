@@ -236,7 +236,6 @@ GaussianSplatManager::GaussianSplatManager() {
     {
         GS_LOCK_ORDER_GUARD(GaussianSplatManager::LOCK_LEVEL_RESOURCE_MAPS, "resource_maps_mutex");
         MutexLock resource_lock(resource_maps_mutex);
-        gaussian_buffer_owner_devices.clear();
         dynamic_asset_owner_devices.clear();
     }
 
@@ -313,41 +312,12 @@ void GaussianSplatManager::_release_registered_resources() {
     GS_LOCK_ORDER_GUARD(GaussianSplatManager::LOCK_LEVEL_RESOURCE_MAPS, "resource_maps_mutex");
     MutexLock resource_lock(resource_maps_mutex);
 
-    if (registered_resources_released && gaussian_buffers.is_empty() && dynamic_asset_cache.is_empty()) {
+    if (registered_resources_released && dynamic_asset_cache.is_empty()) {
         return;
     }
 
-    HashMap<ObjectID, BufferEntry> remaining_gaussian_buffers;
-    HashMap<RID, ObjectID> remaining_buffer_lookup;
-    HashMap<ObjectID, RenderingDevice *> remaining_gaussian_owner_devices;
     HashMap<RID, DynamicAssetEntry> remaining_dynamic_asset_cache;
     HashMap<RID, RenderingDevice *> remaining_dynamic_owner_devices;
-
-    for (const KeyValue<ObjectID, BufferEntry> &E : gaussian_buffers) {
-        if (!E.value.gpu_buffer.is_valid()) {
-            continue;
-        }
-        RenderingDevice *owner_device = nullptr;
-        if (RenderingDevice *const *owner_ptr = gaussian_buffer_owner_devices.getptr(E.key)) {
-            owner_device = *owner_ptr;
-        }
-        if (!owner_device) {
-            ERR_PRINT(vformat("[GaussianSplatManager] Missing owner device for registered buffer %s during shutdown",
-                    String::num_uint64(E.value.gpu_buffer.get_id())));
-            remaining_gaussian_buffers.insert(E.key, E.value);
-            remaining_buffer_lookup.insert(E.value.gpu_buffer, E.key);
-            continue;
-        }
-        owner_device->free(E.value.gpu_buffer);
-    }
-    for (const KeyValue<ObjectID, BufferEntry> &E : remaining_gaussian_buffers) {
-        if (RenderingDevice *const *owner_ptr = gaussian_buffer_owner_devices.getptr(E.key)) {
-            remaining_gaussian_owner_devices.insert(E.key, *owner_ptr);
-        }
-    }
-    gaussian_buffers = remaining_gaussian_buffers;
-    buffer_lookup = remaining_buffer_lookup;
-    gaussian_buffer_owner_devices = remaining_gaussian_owner_devices;
 
     for (KeyValue<RID, DynamicAssetEntry> &E : dynamic_asset_cache) {
         DynamicAssetEntry &entry = E.value;
@@ -374,12 +344,12 @@ void GaussianSplatManager::_release_registered_resources() {
     dynamic_asset_cache = remaining_dynamic_asset_cache;
     dynamic_asset_owner_devices = remaining_dynamic_owner_devices;
 
-    if (!gaussian_buffers.is_empty() || !dynamic_asset_cache.is_empty()) {
-        GS_LOG_WARN_DEFAULT(vformat("[GaussianSplatManager] Deferred shutdown release for %d registered buffers and %d dynamic assets due to missing owner metadata",
-                gaussian_buffers.size(), dynamic_asset_cache.size()));
+    if (!dynamic_asset_cache.is_empty()) {
+        GS_LOG_WARN_DEFAULT(vformat("[GaussianSplatManager] Deferred shutdown release for %d dynamic assets due to missing owner metadata",
+                dynamic_asset_cache.size()));
     }
 
-    registered_resources_released = gaussian_buffers.is_empty() && dynamic_asset_cache.is_empty();
+    registered_resources_released = dynamic_asset_cache.is_empty();
     _recalculate_totals_unlocked();
 }
 
@@ -718,116 +688,10 @@ void GaussianSplatManager::_recalculate_totals_unlocked() {
     total_gaussians = 0;
     total_memory_usage = 0;
 
-    for (const KeyValue<ObjectID, BufferEntry> &E : gaussian_buffers) {
-        total_gaussians += E.value.gaussian_count;
-        total_memory_usage += E.value.memory_usage;
-    }
-
     for (const KeyValue<RID, DynamicAssetEntry> &E : dynamic_asset_cache) {
         total_gaussians += E.value.gaussian_count;
         total_memory_usage += E.value.memory_usage;
     }
-}
-
-RID GaussianSplatManager::register_gaussian_buffer(const Ref<::GaussianData> &p_gaussian_data, RenderingDevice *p_rd) {
-    ERR_FAIL_COND_V_MSG(p_gaussian_data.is_null(), RID(), "GaussianData must be valid to register a GPU buffer");
-
-    RenderingDevice *owner_device = p_rd ? p_rd : get_primary_rendering_device();
-    ERR_FAIL_NULL_V_MSG(owner_device, RID(), "RenderingDevice unavailable; cannot allocate gaussian buffer");
-
-    ObjectID data_id = p_gaussian_data->get_instance_id();
-    ERR_FAIL_COND_V_MSG(data_id == ObjectID(), RID(), "GaussianData instance must be registered in ObjectDB");
-
-    GS_LOCK_ORDER_GUARD(GaussianSplatManager::LOCK_LEVEL_RESOURCE_MAPS, "resource_maps_mutex");
-    MutexLock resource_lock(resource_maps_mutex);
-
-    BufferEntry *existing = gaussian_buffers.getptr(data_id);
-    if (existing) {
-        RenderingDevice *existing_owner = nullptr;
-        if (RenderingDevice *const *owner_ptr = gaussian_buffer_owner_devices.getptr(data_id)) {
-            existing_owner = *owner_ptr;
-        }
-        ERR_FAIL_NULL_V_MSG(existing_owner, RID(),
-                "[GaussianSplatManager] Missing owner device for existing gaussian buffer");
-        ERR_FAIL_COND_V_MSG(existing_owner != owner_device, RID(),
-                "[GaussianSplatManager] Gaussian buffer owner mismatch for shared GaussianData");
-        existing->ref_count++;
-        return existing->gpu_buffer;
-    }
-
-    RID gpu_buffer = p_gaussian_data->create_gpu_buffer(owner_device);
-    if (!gpu_buffer.is_valid()) {
-        GS_LOG_WARN_DEFAULT("[GaussianSplatManager] Failed to allocate GPU buffer for gaussian dataset");
-        return RID();
-    }
-
-    BufferEntry entry;
-    entry.gpu_buffer = gpu_buffer;
-    entry.ref_count = 1;
-    entry.gaussian_count = p_gaussian_data->get_count();
-    entry.memory_usage = (uint64_t)p_gaussian_data->get_memory_usage();
-
-    gaussian_buffers[data_id] = entry;
-    buffer_lookup[gpu_buffer] = data_id;
-    gaussian_buffer_owner_devices.insert(data_id, owner_device);
-    registered_resources_released = false;
-
-    _recalculate_totals_unlocked();
-
-    return gpu_buffer;
-}
-
-void GaussianSplatManager::unregister_gaussian_buffer(RID p_buffer) {
-    if (!p_buffer.is_valid()) {
-        return;
-    }
-
-    GS_LOCK_ORDER_GUARD(GaussianSplatManager::LOCK_LEVEL_RESOURCE_MAPS, "resource_maps_mutex");
-    MutexLock resource_lock(resource_maps_mutex);
-
-    ObjectID *data_id_ptr = buffer_lookup.getptr(p_buffer);
-    if (!data_id_ptr) {
-        return;
-    }
-
-    ObjectID data_id = *data_id_ptr;
-    BufferEntry *entry = gaussian_buffers.getptr(data_id);
-    if (!entry) {
-        buffer_lookup.erase(p_buffer);
-        return;
-    }
-
-    ERR_FAIL_COND(entry->ref_count == 0);
-
-    RenderingDevice *owner_device = nullptr;
-    if (entry->ref_count == 1 && entry->gpu_buffer.is_valid()) {
-        if (RenderingDevice *const *owner_ptr = gaussian_buffer_owner_devices.getptr(data_id)) {
-            owner_device = *owner_ptr;
-        }
-        ERR_FAIL_NULL_MSG(owner_device, "[GaussianSplatManager] Missing owner device for gaussian buffer free");
-    }
-
-    if (--entry->ref_count > 0) {
-        return;
-    }
-
-    if (entry->gpu_buffer.is_valid()) {
-        owner_device->free(entry->gpu_buffer);
-    }
-
-    gaussian_buffers.erase(data_id);
-    gaussian_buffer_owner_devices.erase(data_id);
-    buffer_lookup.erase(p_buffer);
-    _recalculate_totals_unlocked();
-}
-
-RID GaussianSplatManager::get_gpu_buffer(RID p_gaussian_data) const {
-    GS_LOCK_ORDER_GUARD(GaussianSplatManager::LOCK_LEVEL_RESOURCE_MAPS, "resource_maps_mutex");
-    MutexLock resource_lock(resource_maps_mutex);
-    if (buffer_lookup.has(p_gaussian_data)) {
-        return p_gaussian_data;
-    }
-    return RID();
 }
 
 GaussianSplatManager::SharedDynamicAssetHandle GaussianSplatManager::acquire_dynamic_asset(
@@ -964,7 +828,7 @@ Dictionary GaussianSplatManager::get_global_stats() const {
     Dictionary stats;
     stats["total_gaussians"] = total_gaussians;
     stats["total_memory_mb"] = total_memory_usage / (1024.0 * 1024.0);
-    stats["buffer_count"] = gaussian_buffers.size();
+    stats["buffer_count"] = dynamic_asset_cache.size();
     stats["gpu_sorting_enabled"] = gpu_sorting_enabled;
     stats["shared_submission_device_enabled"] = shared_submission_device_enabled;
     stats["sorting"] = get_sorting_config();

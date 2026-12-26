@@ -32,7 +32,7 @@ class Font;
  *
  * - **Routes**: selected render / sort / cull route, requested policy, backend reason
  * - **Splat Count**: Visible / sorted splats
- * - **Residency**: registered buffers, resident splats and memory (residency HUD)
+ * - **Residency**: the GPU buffers that dynamic assets share, their splats and memory (residency HUD)
  * - No FPS, frame time or pass timing (#1084: see GaussianSplatPerformanceOverlay)
  *
  * ## Usage
