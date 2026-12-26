@@ -2632,7 +2632,12 @@ void GaussianSplatNode3D::_update_deformation_visibility_margin(FrameView *p_vie
     row.effect_params[0] = effect_position_scale;
     const double scene_margin = GaussianSplatSceneDirector::deformation_visibility_margin_for_renderer(renderer.ptr(), row);
     // Identity converts the scene scalar with outward rounding, without instance-scale conversion.
-    deformation_scene_visibility_margin = gs_wind::local_visibility_margin(scene_margin, Basis());
+    const real_t scene_visibility_margin = gs_wind::local_visibility_margin(scene_margin, Basis());
+    if (deformation_scene_visibility_margin != scene_visibility_margin) {
+        deformation_scene_visibility_margin = scene_visibility_margin;
+        RendererRD::GaussianSplatStorage *storage = RendererRD::GaussianSplatStorage::get_singleton();
+        if (storage && gaussian_base.is_valid()) { storage->gaussian_set_world_margin(gaussian_base, scene_visibility_margin); }
+    }
     const real_t local_margin = gs_wind::local_visibility_margin(scene_margin, _get_drawn_transform().basis);
     render_instance.set_extra_visibility_margin(local_margin);
     _update_visibility(p_view);
@@ -2662,6 +2667,7 @@ void GaussianSplatNode3D::_ensure_gaussian_base() {
 	// the HLOD shadow refresh, which holds only the slot (#1548).
 	storage->gaussian_set_aabb(gaussian_base, local_aabb);
 	storage->gaussian_set_world_aabb(gaussian_base, world_aabb);
+	storage->gaussian_set_world_margin(gaussian_base, deformation_scene_visibility_margin);
 	slot_shadow.init(gaussian_base, cast_shadow);
 	_set_instance_base(gaussian_base);
 }
