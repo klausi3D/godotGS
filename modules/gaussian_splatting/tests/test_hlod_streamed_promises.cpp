@@ -876,6 +876,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][Requires
 	ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 0);
 	Stage stage;
 	if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
+	stage.renderer->set_max_splats(999999); // Its large sorter makes the budget below one that the old and the new pool fit together (#1884).
 	auto &state = stage.state();
 	String failure;
 	Watch start;
