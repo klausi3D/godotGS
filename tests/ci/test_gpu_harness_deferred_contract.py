@@ -1049,7 +1049,7 @@ class GpuHarnessCrashedBatchTests(unittest.TestCase):
     The Linux crash handler prints one line, then runs addr2line for minutes, then prints the frames. The batch in #1920
     was ended in between and reported as TIMEOUT. A child process stands in for the engine here, so the pipes, the limit
     and the extra time are the real ones. What it writes is the engine's own output, captured in CI run 51897615812
-    (batch RouteBudgetSceneTree, `crash_trace` of the report, from the last warning on). That process was ended before
+    (batch RouteBudgetSceneTree, `crash_trace` of the report, from the line above the crash on). That process was ended before
     the frames came, so the lines the tests add after it stand for any further output, not for the format of a frame.
     """
 
@@ -1093,7 +1093,7 @@ class GpuHarnessCrashedBatchTests(unittest.TestCase):
         )
         _, result, out = self._run(script, limit=10)  # The child has to reach the crash line within the limit.
         self.assertEqual((result.status, result.crash_signal, result.timed_out, result.rc), ("CRASH", 11, True, 124))
-        for text in ("HLOD emergency brake (frame_over_budget)", "Dumping the backtrace.", "further output, line 1\n", "line 299\nthe end"):
+        for text in ("xxx\n", "Dumping the backtrace.", "further output, line 1\n", "line 299\nthe end"):
             self.assertIn(text, result.crash_trace)
         self.assertNotIn("further output, line 1\n", result.stderr_tail, "premise: the 4 KiB tail alone loses the first lines")
         self.assertIn("further output, line 1\n", out)

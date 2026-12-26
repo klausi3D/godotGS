@@ -2029,31 +2029,30 @@ struct StorageRun {
 	int dark = 0;
 	uint32_t largest = 0;
 };
-// With p_time_passes a spare storage ages by p_frame_usec in each frame, however long the frame takes: 30 frames for the first wait.
-// The larger grid counts as unused for longer than it is kept. No time lies before the start of the process, so a process that is younger
-// than that waits for the rest of it, once.
-static void let_grid_age(Stage &p_stage) {
-	static constexpr uint64_t AGE = gs_hlod_budget::GRID_KEEP_USEC + 1000000;
+static uint64_t first_clock_age = 0; // How old the process was at the first call of time_ago(), in ms.
+static bool clock_waited = false;
+// The time p_usec before now. None lies before the start of the process, so a process that is younger than that waits for the rest of it, once.
+static gs_hlod_route_clock::WallTime time_ago(uint64_t p_usec) {
 	const uint64_t now = OS::get_singleton()->get_ticks_usec();
-	if (now <= AGE) {
-		MESSAGE("the process is ", int64_t(now / 1000), " ms old; waiting until the grid can be ", int64_t(AGE / 1000), " ms old");
-		OS::get_singleton()->delay_usec(uint32_t(AGE - now + 1000));
+	if (first_clock_age == 0) { first_clock_age = now / 1000; }
+	if (now <= p_usec) {
+		clock_waited = true;
+		OS::get_singleton()->delay_usec(uint32_t(p_usec - now + 1000));
 	}
-	p_stage.state().hlod_grid_filled_time = gs_hlod_route_clock::WallTime(OS::get_singleton()->get_ticks_usec() - AGE);
+	return gs_hlod_route_clock::WallTime(OS::get_singleton()->get_ticks_usec() - p_usec);
 }
+// The larger grid counts as unused for longer than it is kept.
+static void let_grid_age(Stage &p_stage) { p_stage.state().hlod_grid_filled_time = time_ago(gs_hlod_budget::GRID_KEEP_USEC + 1000000); }
+// With p_time_passes a spare storage ages by p_frame_usec in each frame, however long the frame takes: 30 frames for the first wait.
 static StorageRun run_views(Stage &p_stage, int p_frames, bool p_time_passes, uint64_t p_frame_usec = gs_hlod_bundle::RECORD_STORAGE_SPARE_USEC / 30 + 1) {
 	StorageRun out;
 	auto &state = p_stage.state();
-	const auto earlier = [](uint64_t p_usec) {
-		const uint64_t now = OS::get_singleton()->get_ticks_usec();
-		return gs_hlod_route_clock::WallTime(now - MIN(now, p_usec));
-	};
 	uint64_t age = 0;
 	for (int i = 0; i < p_frames; ++i) {
 		if (p_time_passes && i == 0) { let_grid_age(p_stage); }
 		if (p_time_passes) {
 			age = state.hlod_record_shrink.spare_since.is_set() ? age + p_frame_usec : 0;
-			if (age != 0) { state.hlod_record_shrink.spare_since = earlier(age); }
+			if (age != 0) { state.hlod_record_shrink.spare_since = time_ago(age); }
 		}
 		p_stage.frame(false);
 		out.dark += p_stage.drew() ? 0 : 1;
@@ -2064,16 +2063,14 @@ static StorageRun run_views(Stage &p_stage, int p_frames, bool p_time_passes, ui
 // Before each frame: the route behaves as if the storage could not be exchanged. No target, no wait, and the pool waits for nothing.
 static void refuse_storage_exchange(Stage &p_stage) {
 	auto &shrink = p_stage.state().hlod_record_shrink;
-	const uint64_t now = OS::get_singleton()->get_ticks_usec();
 	shrink.target = 0;
 	shrink.spare_since = {};
-	shrink.pool_waits_since = gs_hlod_route_clock::WallTime(now - MIN(now, 2 * gs_hlod_bundle::RECORD_STORAGE_WAIT_USEC));
+	shrink.pool_waits_since = time_ago(2 * gs_hlod_bundle::RECORD_STORAGE_WAIT_USEC);
 }
 // Before each frame: a spare storage is exchanged in the first frame that allows it, however fast the machine is.
 static void hurry_storage_exchange(Stage &p_stage) {
 	auto &shrink = p_stage.state().hlod_record_shrink;
-	const uint64_t now = OS::get_singleton()->get_ticks_usec();
-	if (shrink.spare_since.is_set()) { shrink.spare_since = gs_hlod_route_clock::WallTime(now - MIN(now, shrink.spare_usec + 1000)); }
+	if (shrink.spare_since.is_set()) { shrink.spare_since = time_ago(shrink.spare_usec + 1000); }
 }
 // Before each frame: the larger grid counts as filled just now, so its ten seconds never pass on a slow machine.
 static void hold_grid_clock(Stage &p_stage) { p_stage.state().hlod_grid_filled_time = gs_hlod_route_clock::WallTime(OS::get_singleton()->get_ticks_usec()); }
@@ -2109,7 +2106,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RecordStorage][SceneTree][RequiresGP
 		CHECK_MESSAGE((state.hlod_record_shrink.count == 0 && storage_of(stage) == large_storage), row.what, ": exchanged in the larger grid");
 		const uint64_t live = state.hlod_route_ledger.live_bytes();
 		const StorageRun run = run_views(stage, 150, true);
-		CHECK_MESSAGE(grid_of(stage) == Vector2i(row.small), row.what, ": forcing premise: the larger grid was kept");
+		CHECK_MESSAGE(grid_of(stage) == Vector2i(row.small), row.what, ": forcing premise: the larger grid was kept; the clock was first set back in a process ", int64_t(first_clock_age), " ms old");
 		if (!settle_view(stage, row.small, DENSE_MAX_SPLATS, camera, row.what + ", given back", after, failure)) { FAIL(row.what, ": ", failure); return; }
 		const uint32_t storage = storage_of(stage);
 		const uint64_t growths = state.hlod_world_overlap_growths, builds = state.hlod_bundle_builds;
@@ -2237,10 +2234,14 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RecordStorage][SceneTree][RequiresGP
 	// One attempt fails there. The wait for the next one has to pass although nothing is drawn.
 	auto &sort = stage.renderer->get_tile_renderer()->_test_global_sort_resources();
 	const uint64_t failures = state.hlod_record_shrink.failures;
+	const uint32_t refusals = sort.test_shrink_refusals[0];
 	sort.test_refuse_sorter_above_elements = 1;
 	for (int i = 0; i < 10 && state.hlod_record_shrink.failures == failures; ++i) { run_views(stage, 31, true); }
+	const uint32_t asked = sort.shrink_requests;
+	run_views(stage, 50, true); // After 30 frames the storage has been spare long enough: from there on each frame asks, and none tries.
 	sort.test_refuse_sorter_above_elements = 0;
-	CHECK_MESSAGE((state.hlod_record_shrink.failures == failures + 1 && storage_of(stage) == near_again), "forcing premise: ", state.hlod_record_shrink.failures - failures, " failures in the empty view, ", storage_of(stage), " of ", near_again, " records");
+	CHECK_MESSAGE((state.hlod_record_shrink.failures == failures + 1 && sort.test_shrink_refusals[0] == refusals + 1 && storage_of(stage) == near_again), "in the empty view: ", state.hlod_record_shrink.failures - failures, " failures of ", sort.test_shrink_refusals[0] - refusals, " attempts, not one; ", storage_of(stage), " of ", near_again, " records");
+	CHECK_MESSAGE(sort.shrink_requests >= asked + 10, "forcing premise: only ", sort.shrink_requests - asked, " frames of the wait asked for an exchange");
 	run_views(stage, 150, true);
 	MESSAGE("empty view: ", near_again, " -> ", storage_of(stage), " records, ", state.hlod_selected_splats, " splats; ", stage.describe());
 	CHECK_MESSAGE((state.hlod_frame_active && state.hlod_selected_splats == 0), "forcing premise: the view is not empty");
@@ -2477,6 +2478,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RecordStorage][SceneTree][RequiresGP
 	const StorageRun run = run_views(stage, 150, true);
 	CHECK_MESSAGE((shrink.count == 1 && storage_of(stage) < held), shrink.count, " exchanges, ", held, " -> ", storage_of(stage), " records");
 	CHECK_MESSAGE(run.dark == 0, run.dark, " dark frames");
+	// The last of these cases: the end of the output is what a green batch keeps.
+	MESSAGE("record storage cases: the clock was first set back in a process ", int64_t(first_clock_age), " ms old, waited: ", clock_waited);
 }
 
 } // namespace TestHlodStreamedPromises

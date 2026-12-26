@@ -1,6 +1,3 @@
-WARNING: [GaussianSplatRenderer] HLOD emergency brake (frame_over_budget): the route refused this frame's publication (hlod_frame_over_budget). It holds a current bundle, else draws the node instances without the world, else draws nothing; never another route. See the render stats hlod_emergency_brake_reason and hlod_emergency_brake_frames.
-     at: hlod_emergency_brake (modules/gaussian_splatting/renderer/resident_instance_contract_publisher.cpp:6268)
-
 ================================================================
 handle_crash: Program crashed with signal 11
 Engine version: Godot Engine v4.5.rc.custom_build (bf47fe69ebad9284b172cb1b553301c2bdeff87f)
