@@ -382,9 +382,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The release candidate gate reads the runtime report and the production evidence summary** (#1863). It only compared their
   file hashes, so a release could pass with a runtime report in which every test had failed. Now every GDScript scenario
-  of the `release-ci` profile must have passed on the release commit, every readiness flag must be true, and the GPU and benchmark
-  reports that are hashed must be the ones that are read. `run_runtime_validation.py` writes `schema`, `commit` and
-  `godot_version` into its report for this, and `collect_production_evidence.ps1` writes `godot_version` and the commit of the
+  of the `release-ci` profile must have passed on the release commit, every readiness flag must be true, a report that
+  contradicts itself is refused, and the GPU and benchmark reports that are hashed must be the ones that are read.
+  `run_runtime_validation.py` writes `schema`, `commit` and `godot_version` into its report for this, and `collect_production_evidence.ps1` writes `godot_version` and the commit of the
   runtime report it used. For those who prepare a release: older runtime reports and evidence summaries are refused.
 - **A changing resolution no longer makes a streamed splat world dark or coarse** (#1844). With dynamic resolution or a changing
   `scaling_3d_scale` under a tight memory budget the page pool was built anew at every change: at 1920 x 1080 with 500 MiB, 202 of

@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Iterable
 
 
@@ -1595,6 +1596,32 @@ def _runtime_report_required_scenarios(group: Any, validator: dict[str, Any]) ->
     return list(scenarios), []
 
 
+# The runner modes that open a RenderingDevice; `headless` proves nothing about the renderer.
+_RENDERING_GD_MODES = frozenset({"non-headless", "windows-vulkan", "gpu-vulkan"})
+
+
+def _is_count(value: Any, expected: int) -> bool:
+    """`value == expected`, but False and 0.0 are not a count of zero."""
+    return type(value) is int and value == expected
+
+
+def _runtime_passed_row_contradictions(test: dict[str, Any]) -> list[str]:
+    """What a scenario row with status 'passed' says against that status.
+
+    The runner writes 'passed' only after exit code 0 and one completion marker, without a reason.
+    """
+    found: list[str] = []
+    if not _is_count(test["exit_code"], 0):
+        found.append(f"exit_code={test['exit_code']!r}")
+    if test["reasons"]:
+        found.append(f"reasons={test['reasons']!r}")
+    if test["completion"].get("marker_present") is not True:
+        found.append(f"marker_present={test['completion'].get('marker_present')!r}")
+    if "--headless" in test["command"]:
+        found.append("a --headless command")
+    return found
+
+
 def _runtime_validation_report_content_failures(
     group: Any,
     document: dict[str, Any],
@@ -1615,10 +1642,11 @@ def _runtime_validation_report_content_failures(
     # The runner's own check, so that the counters and the per-scenario rows below can be trusted
     # to have their types and to add up.
     schema_errors = runner._validate_summary_schema(document)
-    if schema_errors or document.get("schema_valid") is not True:
+    if schema_errors or document.get("schema_valid") is not True or document.get("schema_errors") != []:
         return [
             f"candidate artifact {group} does not have the shape its runner writes "
-            f"(schema_valid={document.get('schema_valid')!r}): " + "; ".join(schema_errors)
+            f"(schema_valid={document.get('schema_valid')!r}, schema_errors={document.get('schema_errors')!r}): "
+            + "; ".join(schema_errors)
         ]
 
     if document.get("profile") != validator["required_profile"]:
@@ -1630,6 +1658,11 @@ def _runtime_validation_report_content_failures(
     expected_config = runner.DEFAULT_SCENARIO_CONFIG.relative_to(runner.ROOT).as_posix()
     if not isinstance(config, str) or config.replace("\\", "/") != expected_config:
         failures.append(f"candidate artifact {group} was run with scenario config {config!r}, not {expected_config!r}")
+    if document.get("gd_mode") not in _RENDERING_GD_MODES:
+        failures.append(
+            f"candidate artifact {group} was run in gd_mode {document.get('gd_mode')!r}, which draws nothing; "
+            f"one of {', '.join(sorted(_RENDERING_GD_MODES))} is needed"
+        )
     if not _is_build_of(document.get("godot_version"), document.get("commit")):
         failures.append(
             f"candidate artifact {group} was run with Godot {document.get('godot_version')!r}, "
@@ -1648,7 +1681,13 @@ def _runtime_validation_report_content_failures(
     for test in tests:
         if test["status"] != "passed":
             failures.append(f"candidate artifact {group} scenario {test['name']!r} is {test['status']!r}, not 'passed'")
-        elif test["name"] in scenarios:
+            continue
+        contradictions = _runtime_passed_row_contradictions(test)
+        if contradictions:
+            failures.append(
+                f"candidate artifact {group} scenario {test['name']!r} is 'passed' but has {', '.join(contradictions)}"
+            )
+        if test["name"] in scenarios:
             assertions = test["completion"].get("assertions")
             if type(assertions) is not int or assertions <= 0:
                 failures.append(
@@ -1667,6 +1706,15 @@ def _runtime_validation_report_content_failures(
         failures.append(
             f"candidate artifact {group} has no passed renderer proof "
             f"(required={proof.get('required')!r}, status={proof.get('status')!r})"
+        )
+    # The runner derives the proof from the metrics of the scenarios, so the same must come out here.
+    rows = [SimpleNamespace(name=test["name"], status=test["status"], metrics=test["metrics"]) for test in tests]
+    derived = runner._build_renderer_proof_summary(rows, required=True)
+    if proof != derived:
+        differing = sorted(key for key in {*proof, *derived} if proof.get(key) != derived.get(key))
+        failures.append(
+            f"candidate artifact {group} has a renderer proof that its scenarios do not give; "
+            f"different in: {', '.join(differing)}"
         )
     return failures
 
@@ -1689,6 +1737,62 @@ def _production_evidence_spec_failures(group: Any, validator: dict[str, Any]) ->
         if type(issue) is not int or issue <= 0 or not isinstance(reason, str) or not reason.strip():
             failures.append(f"candidate artifact {group} content validator waiver of {flag!r} needs an issue number and a reason")
     return failures
+
+
+def _production_evidence_result_contradictions(result: dict[str, Any]) -> list[str]:
+    """What a command row with `passed` true says against it, by the rules the collector sets `passed` with."""
+    expected: dict[str, int] = {"exit_code": 0}
+    name = str(result.get("name"))
+    if re.match(r"(loop\d+_)?runtime_", name):
+        expected.update(runtime_pass_markers=1, runtime_skip_markers=0, runtime_fail_markers=0)
+    elif name == "qa_import_verify":
+        expected["marker_count"] = 1
+    found = [f"{key}={result.get(key)!r}" for key, value in expected.items() if not _is_count(result.get(key), value)]
+    if "error" not in result or result["error"] is not None:
+        found.append(f"error={result.get('error', 'missing')!r}")
+    return found
+
+
+def _production_evidence_flag_contradictions(document: dict[str, Any], flags: dict[str, Any]) -> list[str]:
+    """What the summary says against a readiness flag that is true.
+
+    The collector computes each flag from fields it also writes down. A true flag next to a field
+    that makes it false is not a result of the collector.
+    """
+    def section(parent: Any, key: str) -> dict[str, Any]:
+        value = parent.get(key) if isinstance(parent, dict) else None
+        return value if isinstance(value, dict) else {}
+
+    found: list[str] = []
+
+    def need(flag: str, label: str, value: Any, holds: bool) -> None:
+        if flags.get(flag) is True and not holds:
+            found.append(f"{flag} is true but {label}={value!r}")
+
+    loops = document.get("runtime_loops")
+    need("900_ready", "runtime_loops", loops, type(loops) is int and loops > 0)
+    budget = section(document.get("runtime_metrics"), "runtime_hlod_streaming_stress")
+    need("943_ready", "baseline_passed", budget.get("baseline_passed"), budget.get("baseline_passed") is True)
+    need("943_ready", "tiers", budget.get("tiers"), isinstance(budget.get("tiers"), list) and bool(budget.get("tiers")))
+    for key, wanted in (
+        ("qa_runner_effective_pass", True),
+        ("qa_streaming_visual_gate_required", True),
+        ("qa_streaming_visual_present", True),
+        ("qa_streaming_visual_passed", True),
+        ("qa_streaming_visual_skipped", False),
+        ("qa_streaming_visual_infra_failure", False),
+        ("qa_only_streaming_visual_failure", False),
+    ):
+        need("871_ready", key, document.get(key), document.get(key) is wanted)
+    scenes = document.get("qa_streaming_scene_count")
+    need("871_ready", "qa_streaming_scene_count", scenes, type(scenes) is int and scenes > 0)
+    painterly = section(document, "painterly_refusal_evidence")
+    need("815_ready", "painterly status", painterly.get("status"), painterly.get("status") == "PASS")
+    need("815_ready", "painterly reasons", painterly.get("reasons"), painterly.get("reasons") == [])
+    for flag, ready in flags.items():
+        if flag != "902_ready":
+            need("902_ready", flag, ready, ready is True)
+    return found
 
 
 def _production_evidence_summary_content_failures(
@@ -1730,6 +1834,14 @@ def _production_evidence_summary_content_failures(
             f"candidate artifact {group} reports {qa_failures!r} failed QA scenes besides the streaming one, not 0 "
             "(null: QA left no results)"
         )
+    # Not tied to 871_ready: a waiver of that flag does not excuse a QA run that failed.
+    for key, wanted in (("qa_runner_passed", True), ("qa_actually_invoked", True), ("qa_preparation_failed", False)):
+        if document.get(key) is not wanted:
+            failures.append(f"candidate artifact {group} has {key}={document.get(key)!r}, not {wanted!r}")
+    failures.extend(
+        f"candidate artifact {group} contradicts itself: {contradiction}"
+        for contradiction in _production_evidence_flag_contradictions(document, flags)
+    )
     if not _is_build_of(document.get("godot_version"), document.get("commit")):
         failures.append(
             f"candidate artifact {group} was collected with Godot {document.get('godot_version')!r}, "
@@ -1751,6 +1863,13 @@ def _production_evidence_summary_content_failures(
             failures.append(
                 f"candidate artifact {group} command {result.get('name', index)!r} did not pass "
                 f"(passed={result.get('passed')!r}, exit_code={result.get('exit_code')!r})"
+            )
+            continue
+        contradictions = _production_evidence_result_contradictions(result)
+        if contradictions:
+            failures.append(
+                f"candidate artifact {group} command {result.get('name', index)!r} is recorded as passed "
+                f"but has {', '.join(contradictions)}"
             )
     return failures
 

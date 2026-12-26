@@ -232,13 +232,16 @@ report in which every scenario had failed and an evidence summary with every rea
 - `collect_production_evidence.ps1` writes `godot_version`, and the `commit` and `godot_version` of the runtime report behind
   `815_ready`. That report is a git-ignored file at a fixed path, so an old one can lie there. The collector does not compare
   them, the gate does.
+- A report that contradicts itself is refused. The gate repeats the rules by which the runner and the collector set
+  a pass: a passed scenario or command with another exit code, a reason, or without its completion marker, a renderer proof that
+  no scenario gives, a headless run, and a true flag next to a field that makes it false.
 - A waiver excuses a false flag, not a missing run: the commands in `required_commands` must be there and QA must have
   reported no other failed scene.
 
 **Consequence.** No candidate passes today: `871_ready` and `902_ready` are false on master (#1241). They must become true,
 or the owner waives them in `waived_flags`. This change waives nothing.
 
-**Not covered.** The GPU harness report names no commit. A waiver has no expiry. Both reports name the commit of the
-checkout and of the binary, but not whether the checkout or the build had local changes.
+**Not covered.** `897_907_ready` and `900_ready` also depend on log lines that the summary does not repeat. The GPU harness
+report names no commit. A waiver has no expiry. Both reports name the commit of the checkout and of the binary, but not whether the checkout or the build had local changes.
 
 **Rollback.** Revert the change. No stored format depends on it.

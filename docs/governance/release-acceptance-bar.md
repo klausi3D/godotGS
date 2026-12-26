@@ -342,13 +342,17 @@ via `--artifact-sha`.
 >   binary of that commit. Every GDScript scenario of the profile must be in it once, and
 >   every scenario in it must have passed: not failed, not skipped, not without a completion
 >   marker, and not without an assertion. The rules must be those of
->   `tests/runtime/runtime_scenarios.json`, not of another `--scenario-config`. The renderer proof must have passed. The runner writes `schema`, `commit` and
->   `godot_version` for this check, so a report from before #1863 is refused.
+>   `tests/runtime/runtime_scenarios.json`, not of another `--scenario-config`. The renderer
+>   proof must have passed. The report must not contradict itself: a passed scenario has exit
+>   code 0, no reason and its completion marker, the proof is the one its scenarios give, and
+>   the run was not headless. The runner writes `schema`, `commit` and `godot_version` for
+>   this check, so a report from before #1863 is refused.
 > * **`production_evidence_summary`** must be the `summary.json` of
 >   `collect_production_evidence.ps1` from the candidate commit, with every readiness flag
 >   true and every recorded command passed. The binary, and the runtime report behind
->   `815_ready`, must be of that commit too. The runtime scenarios and the QA run must be
->   recorded (`required_commands`). A flag may be waived only in the manifest
+>   `815_ready`, must be of that commit too. A true flag or a passed command next to a field that
+>   makes it false (an exit code, a marker count, the painterly status, no streaming QA scene)
+>   is refused. The runtime scenarios and the QA run must be recorded (`required_commands`). A flag may be waived only in the manifest
 >   (`waived_flags`), with an issue number and a reason. A waiver excuses a flag that is
 >   false, not a run with `-SkipQA`: QA must have run and nothing but the streaming scene
 >   may be missing. No flag is waived today, and
