@@ -172,8 +172,7 @@ static bool _renderer_requests_conservative_full_fidelity_runtime(const Gaussian
     // That fallback disables LOD renderer-wide, which turns the HLOD cut into a leaves cut (one-route PR-7, OD-3): one node
     // would draw a whole-tree or streamed world at full detail, or refuse it over the caps. An explicit full-fidelity
     // request (above) still wins.
-    if (p_renderer->get_resource_state().hlod_snapshot.is_valid() &&
-            gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())) {
+    if (p_renderer->get_resource_state().hlod_snapshot.is_valid()) {
         return false;
     }
     if (p_active_asset.is_null()) {
@@ -883,12 +882,6 @@ GaussianSplatRenderer::GaussianSplatRenderer(RenderingDevice *p_device) {
     subsystem_state.gpu_culler->get_state().sort_cache_angle_cos_threshold = Math::cos(Math::deg_to_rad(5.0f));
     float position_threshold = 0.05f;
     subsystem_state.gpu_culler->get_state().sort_cache_position_threshold_sq = position_threshold * position_threshold;
-    if (ProjectSettings *project_settings = ProjectSettings::get_singleton()) {
-        Callable settings_changed = callable_mp(this, &GaussianSplatRenderer::_mark_streaming_route_policy_dirty);
-        if (!project_settings->is_connected("settings_changed", settings_changed)) {
-            project_settings->connect("settings_changed", settings_changed);
-        }
-    }
 
 	// Initialize orchestrators.
 	pipeline_stages = std::make_unique<RenderPipelineStages>(this);
@@ -1184,12 +1177,6 @@ void GaussianSplatRenderer::publish_sorted_indices(const SortPublicationPayload 
 }
 
 GaussianSplatRenderer::~GaussianSplatRenderer() {
-    if (ProjectSettings *project_settings = ProjectSettings::get_singleton()) {
-        Callable settings_changed = callable_mp(this, &GaussianSplatRenderer::_mark_streaming_route_policy_dirty);
-        if (project_settings->is_connected("settings_changed", settings_changed)) {
-            project_settings->disconnect("settings_changed", settings_changed);
-        }
-    }
     if (GaussianRenderingDiagnostics::get_singleton()) {
         GaussianRenderingDiagnostics::get_singleton()->unregister_renderer(this);
     }
@@ -1423,36 +1410,6 @@ void GaussianSplatRenderer::_release_shared_dynamic_asset() {
 void GaussianSplatRenderer::_notification(int p_what) {
     // Notification handling disabled for Object-based implementation
     // Will be called manually from module initialization
-}
-
-void GaussianSplatRenderer::_mark_streaming_route_policy_dirty() {
-    MutexLock lock(route_policy_cache_mutex);
-    cached_streaming_route_policy_dirty = true;
-}
-
-void GaussianSplatRenderer::_refresh_streaming_route_policy_cache_locked() {
-    // Caller holds route_policy_cache_mutex.
-    if (!cached_streaming_route_policy_dirty) {
-        return;
-    }
-    ProjectSettings *project_settings = ProjectSettings::get_singleton();
-    cached_streaming_route_policy = gs::settings::get_streaming_route_policy(project_settings);
-    cached_streaming_route_policy_source = gs::settings::get_streaming_route_policy_source(project_settings);
-    cached_streaming_route_policy_dirty = false;
-}
-
-void GaussianSplatRenderer::_refresh_streaming_route_policy_cache() {
-    MutexLock lock(route_policy_cache_mutex);
-    _refresh_streaming_route_policy_cache_locked();
-}
-
-void GaussianSplatRenderer::_snapshot_streaming_route_policy(int &r_policy, String &r_source) {
-    // Refresh-if-dirty and copy the cache out atomically so a concurrent refresh on
-    // another thread cannot tear the policy/source pair (the String especially).
-    MutexLock lock(route_policy_cache_mutex);
-    _refresh_streaming_route_policy_cache_locked();
-    r_policy = cached_streaming_route_policy;
-    r_source = cached_streaming_route_policy_source;
 }
 
 GaussianSplatRenderer::RuntimeFidelityPolicy GaussianSplatRenderer::build_runtime_fidelity_policy(
@@ -1813,7 +1770,6 @@ const char *GaussianSplatRenderer::_hlod_shadow_route_refusal() const {
     }
     const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
     if (!director) { return "hlod_no_scene_director"; }
-    if (!gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())) { return "hlod_runtime_cut_disabled"; }
     if (!state.hlod_snapshot.is_valid()) { return "hlod_no_world_snapshot"; }
     if (!director->has_hlod_world_submission(this, state.hlod_owner_key)) { return "hlod_world_submission_inactive"; }
     // LOD off is a leaves cut on the relative path (one-route PR-7, OD-3): its casters are the main view's leaf records.
@@ -2995,10 +2951,6 @@ void GaussianSplatRenderer::render_scene_instance(RenderDataRD *p_render_data) {
         get_subsystem_state().interactive_state_manager->update_renderer_state_uniforms(this);
     }
 
-    int requested_route_policy = gs::settings::GS_ROUTE_STREAMING;
-    String requested_route_policy_source;
-    _snapshot_streaming_route_policy(requested_route_policy, requested_route_policy_source);
-    _set_route_policy_diagnostics(requested_route_policy, requested_route_policy_source.utf8().get_data());
     // One route: the HLOD route or, for a payload in memory that it does not take, the resident direct publication (path (b)).
     // The chunk route is not reachable any more; its files go with one-route PR-13.
     const String resident_backend_reason = get_resident_backend_reason();
@@ -3282,15 +3234,6 @@ bool GaussianSplatRenderer::get_submission_residency_hint(int32_t *r_hint, Strin
     }
 
     return director->get_submission_residency_hint_for_renderer(this, r_hint, r_source);
-}
-
-void GaussianSplatRenderer::_set_route_policy_diagnostics(int p_requested_route_policy, const char *p_policy_source) {
-    if (!debug_state_orchestrator) {
-        return;
-    }
-    DebugState &debug_state = get_debug_state();
-    debug_state.requested_route_policy = gs::settings::get_streaming_route_policy_token(p_requested_route_policy);
-    debug_state.requested_route_policy_source = p_policy_source ? String(p_policy_source) : String("default_fallback");
 }
 
 void GaussianSplatRenderer::_set_instance_backend_diagnostics(InstanceBackendPolicy p_backend_policy,

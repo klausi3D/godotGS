@@ -914,11 +914,13 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a world with a tr
 			node->apply_world();
 			parent->set_scale(Vector3(1.0f, 2.0f, 1.0f));
 			node->apply_world();
-			CHECK_MESSAGE(warnings.text.count("GaussianSplatWorld3D.bake_transform()") == 1, "kind ", what, ": ", warnings.text);
+			CHECK_MESSAGE(warnings.errors.count("GaussianSplatWorld3D.bake_transform(") == 1, "kind ", what, ": ", warnings.errors);
 		}
 		CHECK(gs_hlod_world_placement::transform_refusals().load() > refusals);
 		CHECK(director->get_world_submission(node->get_instance_id(), &submission));
 		CHECK(submission.hlod_snapshot.is_null());
+		CHECK_MESSAGE(submission.gaussian_data.is_null(), "kind ", what, ": the world would be drawn without its transform");
+		CHECK_MESSAGE(world->has_hlod_paged_source() == (kind == Kind::PAGED), "kind ", what, ": loaded into memory");
 		CHECK_MESSAGE(submission.hlod_reason == String("hlod_world_transform_unsupported"), "kind ", what, ": ", submission.hlod_reason);
 		CHECK(String("\n").join(node->get_configuration_warnings()).contains("Bake Transform Into World"));
 
@@ -1299,25 +1301,9 @@ struct Stage {
 };
 
 struct RouteDefaults {
-	ProjectSettings *ps = ProjectSettings::get_singleton();
-	const char *keys[2] = { LOD_CONFIG_HLOD_RUNTIME_ENABLED_PATH, "rendering/gaussian_splatting/streaming/route_policy" };
-	bool had[2] = {};
-	Variant before[2];
 	bool quantized = g_quantization_config.per_chunk_quantization;
-	RouteDefaults() {
-		for (int i = 0; i < 2; ++i) {
-			had[i] = ps->has_setting(keys[i]);
-			before[i] = had[i] ? ps->get_setting(keys[i]) : Variant();
-			ps->set_setting(keys[i], ps->property_get_revert(keys[i]));
-		}
-		g_quantization_config.per_chunk_quantization = false;
-	}
-	~RouteDefaults() {
-		for (int i = 0; i < 2; ++i) {
-			if (had[i]) { ps->set_setting(keys[i], before[i]); } else { ps->clear(keys[i]); }
-		}
-		g_quantization_config.per_chunk_quantization = quantized;
-	}
+	RouteDefaults() { g_quantization_config.per_chunk_quantization = false; }
+	~RouteDefaults() { g_quantization_config.per_chunk_quantization = quantized; }
 };
 
 static bool gpu_ready() {
@@ -1376,7 +1362,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] world kinds:
 				MESSAGE(what, ": route placement against transformed splats: ", d.pixels, " pixels, largest ", d.largest);
 				CHECK_MESSAGE(d.pixels <= SAME_PIXELS, what);
 			} else {
-				// The defect: next to an object the world is missing. It also shows that lit(true) sees a missing world.
+				// Nothing places this one, so it is not drawn, next to an object or alone, and never at its authored positions.
 				stage.show_object(true);
 				Image before;
 				const auto object_only = TestGaussianSplatting::gs_pump_until([&]() {
@@ -1389,6 +1375,16 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] world kinds:
 				}
 				CHECK_MESSAGE(before.lit(true) == 0, what, ": the unbaked world draws ", before.lit(true), " pixels");
 				CHECK_FALSE(stage.route_draws_world());
+				stage.show_object(false);
+				int64_t most = 0; // The authored world surrounds the camera, so it would light either part.
+				bool read = true;
+				for (int i = 0; i < 12 && read; ++i) {
+					before = stage.frame();
+					read = !before.bytes.is_empty();
+					if (read && i >= 4) { most = MAX(most, before.lit(true) + before.lit(false)); } // The object may need a frame to go.
+				}
+				CHECK_MESSAGE(read, what);
+				CHECK_MESSAGE(most == 0, what, ": alone, the unbaked world draws ", most, " pixels");
 			}
 			CHECK_MESSAGE(stage.world_node->bake_transform(kind == Kind::PAGED ? output.path : String()) == OK, what);
 			const Image both = stage.drawn(true, what);

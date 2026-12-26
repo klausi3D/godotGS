@@ -83,8 +83,7 @@ private:
     bool was_world_submission_active = false;
     // The last reason the automatic HLOD route was not taken that this node warned about (one warning per cause).
     String hlod_auto_route_warned_reason;
-    String paged_fallback_warned_reason; // Why a paged world was last loaded into memory. Main thread.
-    String paged_fallback_failed_reason; // Why that last failed.
+    String paged_fallback_failed_reason; // Why a demoted paged world could not be loaded into memory. Main thread.
     // The last route problem (lod/hlod_world_route_check.h) warned about at submission. Main thread.
     gs_hlod_world_route_check::Problem hlod_route_problem_warned = gs_hlod_world_route_check::Problem::NONE;
     // Sticky demotion (lod/hlod_auto_route.h): non-empty once the automatic HLOD route demoted this world; it then keeps
@@ -158,9 +157,6 @@ private:
 
     void _ensure_renderer();
     Dictionary _build_desired_renderer_overrides() const;
-    // A setup of this world the HLOD route never serves, as far as it is known at submission (nullptr if none); the
-    // domain_refusal input of gs_hlod_auto_route::plan_world().
-    const char *_hlod_auto_route_refusal() const;
     // The renderer's demotion request, delivered deferred on the main thread through the director (callable_mp bound to
     // the submission generation). Dropped unless p_generation is the current submission's.
     void _on_hlod_auto_route_demoted(const String &p_cause, uint64_t p_generation);
@@ -178,8 +174,6 @@ private:
     bool asked_lod_enabled = true;
     int64_t asked_max_splats = 0;
     void _apply_world_internal();
-    // Why a paged world draws nothing here: the HLOD route cannot take it, and it does not fit into memory. Empty when it draws.
-    String _paged_memory_problem() const;
     static Ref<GaussianSplatWorld> _create_transformed_world_bind(const Ref<GaussianSplatWorld> &p_world, const Transform3D &p_transform, const String &p_path) {
         return create_transformed_world(p_world, p_transform, p_path);
     }

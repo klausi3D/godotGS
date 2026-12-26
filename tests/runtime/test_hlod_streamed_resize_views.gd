@@ -772,8 +772,6 @@ func _run() -> void:
 	var rd := RenderingServer.get_rendering_device()
 	if not _check(rd != null and not OS.has_feature("headless"), "Native RD runtime required"):
 		return
-	ProjectSettings.set_setting("rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", true)
-	ProjectSettings.set_setting("rendering/gaussian_splatting/streaming/route_policy", 0)
 	ProjectSettings.set_setting("rendering/gaussian_splatting/instance_pipeline/enabled", true)
 	ProjectSettings.set_setting("rendering/gaussian_splatting/sorting/force_cpu_sort", false)
 	ProjectSettings.set_setting("rendering/gaussian_splatting/compression/per_chunk_quantization", 0)
