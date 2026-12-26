@@ -2,11 +2,13 @@
 
 #include "core/object/object_id.h"
 #include "core/object/ref_counted.h"
+#include "core/object/worker_thread_pool.h"
 #include "core/string/ustring.h"
 
 #include <atomic>
 #include <cstdint>
 
+class GaussianSplatHlodRuntimeData;
 class GaussianSplatWorld;
 
 // The automatic in-core HLOD tree of a resident world without a tree (one-route PR-6, owner decision OD-1; ADR
@@ -30,17 +32,22 @@ class GaussianSplatWorld;
 // counter refusals() (render stat hlod_auto_tree_refusals_total) counts it, the node warns once per key, and the world
 // keeps the route it has without a tree. It is never thinned or partially baked.
 //
+// Edits: when the splats of a world that has such a tree change in place (commit_runtime_changes(), a GaussianData setter), a
+// BackgroundBuild bakes a new one on a worker. The node draws the old one until the new one is complete, and keeps it when the
+// bake is refused. Only the first tree of a payload is baked on the main thread, at submission: there is nothing to draw yet.
+//
 // Not this path: a streamed world (file-backed payload) or a plain-GSQ world without a tree (case C2a) is refused by name
 // (lod/hlod_auto_route.h); the importer turns such a file into a paged package.
 namespace gs_hlod_resident_auto_tree {
 
-// The bake is synchronous on the main thread at submission, so the splat budget bounds the load hitch: measured on the
+// The first bake is synchronous on the main thread at submission, so the splat budget bounds the load hitch: measured on the
 // development workstation (dev build, contended), bake_hlod() took 1.3-1.5 s for 250k, 1.6 s for 300k, 2.2 s for 350k,
 // 2.7 s for 500k, 6.3 s for 1M and 13.7 s for 2M splats. 300k keeps it under about 2 s. An asynchronous bake that lifts
 // this is a follow-up. The deadline is the second safety for a slower machine; the byte budget covers 300k with margin.
 static constexpr uint32_t MAX_SPLATS = 300000u;
 static constexpr uint64_t MAX_BAKE_BYTES = uint64_t(1) << 30; // 1 GiB
 static constexpr uint64_t MAX_WALL_USEC = uint64_t(5) * 1000000u; // 5 s
+static constexpr uint64_t MAX_BACKGROUND_WALL_USEC = uint64_t(30) * 1000000u; // 30 s on a worker, where nobody waits for it
 
 struct Budget {
 	uint64_t max_splats = MAX_SPLATS;
@@ -50,28 +57,29 @@ struct Budget {
 
 enum class Refusal {
 	NONE,
-	PAYLOAD_UNSUPPORTED, // animated, edited at runtime, or semantic (gs_ply_semantics) payload; the route refuses those
+	PAYLOAD_UNSUPPORTED, // animated or semantic (gs_ply_semantics) payload; the route refuses those
 	OVER_SPLAT_BUDGET,
 	OVER_MEMORY_BUDGET,
 	OVER_TIME_BUDGET,
 	BAKE_BUSY, // another offline HLOD job holds the process-wide job slot
 	BAKE_FAILED,
 	SNAPSHOT_REFUSED, // the baked candidate's runtime snapshot was refused
-	SOURCE_EDITED, // the source payload was edited in place after the bake; sticky until apply_world()
 };
 
 // The hlod_reason key of a refusal (nullptr for NONE). Every key is a string literal, so
 // tests/ci/test_hlod_refusal_table.py derives the set from this function.
 const char *refusal_reason(Refusal p_refusal);
 
-// Process-wide counters (render stats hlod_auto_tree_builds_total, hlod_auto_tree_refusals_total and
-// hlod_auto_tree_last_build_usec). Incremented by GaussianSplatWorld3D, read by the render stats.
+// Process-wide counters (render stats hlod_auto_tree_builds_total, hlod_auto_tree_background_builds_total,
+// hlod_auto_tree_refusals_total and hlod_auto_tree_last_build_usec). Incremented by GaussianSplatWorld3D, read by the render
+// stats. builds() has the ones of background_builds() too.
 std::atomic<uint64_t> &builds();
+std::atomic<uint64_t> &background_builds();
 std::atomic<uint64_t> &refusals();
 std::atomic<uint64_t> &last_build_usec();
 
 // The source a tree was built from (or refused for). A different world or payload object is a new source and is
-// baked again; the same payload object with another content revision was edited in place (SOURCE_EDITED).
+// baked again; the same payload object with another content revision was edited in place.
 struct SourceKey {
 	ObjectID world;
 	ObjectID data;
@@ -88,6 +96,9 @@ SourceKey source_key(const GaussianSplatWorld &p_world);
 
 struct Build {
 	Ref<GaussianSplatWorld> world; // the candidate with its tree; null when refused
+	Ref<GaussianSplatHlodRuntimeData> snapshot; // BackgroundBuild only: the candidate's, so that the main thread copies nothing
+	SourceKey key; // The state of the source that the candidate shows: the splats are copied at the start of the bake.
+	bool cancelled = false; // BackgroundBuild::cancel(); nothing else is set.
 	Refusal refusal = Refusal::NONE;
 	String detail; // human-readable cause for the warning
 	uint64_t wall_usec = 0;
@@ -102,7 +113,8 @@ struct BuildOptions {
 	bool snap_centres = true; // false (tests only): the bake keeps the input's leaf centres, as bake_hlod() did before #1582
 };
 
-// Main thread. Bakes a candidate from p_source within p_budget. p_source is not modified.
+// Main thread. Bakes a candidate from p_source within p_budget. p_source is not modified. The bake reads its own copy of the
+// splats, so an edit of them meanwhile neither fails nor changes it.
 //
 // Centre snap (owner decision on #1582): the HLOD route's snapshot admits a node only when every leaf centre survives its
 // float cell-relative form exactly (GaussianSplatWorld::capture_hlod_runtime_snapshot(),
@@ -114,8 +126,30 @@ struct BuildOptions {
 // (SNAPSHOT_REFUSED).
 Build build(const Ref<GaussianSplatWorld> &p_source, const Budget &p_budget, const BuildOptions &p_options = BuildOptions());
 
+// One bake on a worker thread, for its owner on the main thread. In the whole process one such bake runs at a time, beside at
+// most one on the main thread, so together they reserve at most twice Budget::max_bake_bytes.
+class BackgroundBuild {
+	struct Job;
+	Job *job = nullptr;
+	WorkerThreadPool::TaskID task = WorkerThreadPool::INVALID_TASK_ID;
+
+public:
+	// False when another one runs or waits longer: ask again in the next frame, or cancel(). So two worlds that are edited all
+	// the time take turns. The splats are copied on the worker.
+	bool start(const Ref<GaussianSplatWorld> &p_source, const Budget &p_budget, const BuildOptions &p_options);
+	bool is_running() const { return job != nullptr; }
+	bool take(Build &r_build); // True once per start(), as soon as the bake is over.
+	void cancel(); // Returns at once. take() then gives a Build that is `cancelled`. Also gives up a place in the queue.
+	void wait() const; // Until take() returns true.
+	BackgroundBuild() = default;
+	BackgroundBuild(const BackgroundBuild &) = delete;
+	BackgroundBuild &operator=(const BackgroundBuild &) = delete;
+	~BackgroundBuild(); // Cancels and waits.
+};
+
 // The budget a node uses: the constants above, or (tests only) an override.
 Budget effective_budget();
+Budget effective_background_budget();
 // The options a node uses: the defaults, or (tests only) an override.
 BuildOptions effective_options();
 
@@ -124,6 +158,8 @@ BuildOptions effective_options();
 void set_budget_override_for_test(const Budget *p_budget);
 // Test-only options override (nullptr restores the defaults): snap_centres = false shows the refusal the bake's snap avoids.
 void set_options_override_for_test(const BuildOptions *p_options);
+// Test-only: called on the worker of a BackgroundBuild after it copied the splats, before it bakes (nullptr: nothing).
+void set_background_hook_for_test(void (*p_hook)(void *), void *p_userdata);
 #endif
 
 } // namespace gs_hlod_resident_auto_tree

@@ -2340,7 +2340,7 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
     change.prepared_row_generation = state.hlod_instance_generation;
     change.row_generation = hlod_row_generation(director);
     const bool quantized = held ? state.hlod_relative.quantized : g_quantization_config.per_chunk_quantization;
-    if (quantized && !held && ((input.is_valid() && !input->quantized_eligible) ||
+    if (quantized && !held && (
             state.hlod_position_bits != MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX) ||
             state.hlod_scale_bits != MIN(g_quantization_config.scale_bits, GS_QUANTIZED_BITS_MAX) ||
             state.hlod_quantize_scales != g_quantization_config.quantize_scales)) { return resources_changed("quantization"); }
@@ -5437,18 +5437,6 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         release_hlod_resources();
         rebuild_beside = false;
         return Outcome::ROUTE_REFUSED; // A configuration invariant (the sorter exists from construction): loud and empty.
-    }
-    if (quantized && !input->quantized_eligible) {
-        state.hlod_reason = "hlod_quantized_mixed_dc_node";
-        // A quantization switched on after the submission (the world node demotes at submission otherwise).
-        gs_hlod_auto_route::RefusalInputs refusal;
-        refusal.stage = gs_hlod_auto_route::RefusalStage::PUBLISH;
-        refusal.reason = "hlod_quantized_mixed_dc_node";
-        refusal.committed_edit = state.hlod_committed_edit.is_valid();
-        request_hlod_auto_route_demotion(refusal);
-        release_hlod_resources();
-        rebuild_beside = false;
-        return Outcome::ROUTE_REFUSED; // The demotion frame is the route's: empty; afterwards the world has no snapshot.
     }
     const uint64_t instance_generation = hlod_row_generation(director);
     const uint64_t instance_asset_generation = hlod_admitted_asset_generation(director);

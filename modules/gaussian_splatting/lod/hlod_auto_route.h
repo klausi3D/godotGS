@@ -109,10 +109,8 @@ inline WorldPlan plan_world(const WorldInputs &p_in) {
 	return plan;
 }
 
-// Sticky demotion. Some refusals only appear once the world is on the route. Quantization over a tree with mixed DC
-// encodings was the last one that occurs; since decision N5 such a tree packs quantized (renderer/hlod_node_pack.h,
-// admit_mixed_dc()) and the publisher's refusal is not reached any more; it goes with the capture's flag at the next world
-// rebuild. (Painterly, a domain that started after the submission, demoted here until PR-11b; OD-4a refuses it
+// Sticky demotion. Some refusals only appear once the world is on the route. (Quantization over a tree with mixed DC encodings
+// was one until decision N5: such a tree packs quantized, renderer/hlod_node_pack.h. Painterly, a domain that started after the submission, demoted here until PR-11b; OD-4a refuses it
 // renderer-wide and it never moves a world off the route.) Where the world has a canonical copy
 // that serves the frame (a whole-tree resident bundle) the publisher's own fallback draws it. Where it has none (a
 // streamed or paged world), or where that copy is a resident one the atlas budget thins (a world too large for its whole
@@ -150,11 +148,6 @@ inline const char *demotion_cause(const RefusalInputs &p_in) {
 		return nullptr;
 	}
 	const String reason = p_in.reason;
-	if (reason == "hlod_quantized_mixed_dc_node") {
-		// Only for a snapshot that did not pass admit_mixed_dc(): the canonical copy is the resident one, which a paged world does
-		// not have and a large world gets thinned. The demoted world is drawn from memory.
-		return p_in.stage == RefusalStage::PUBLISH ? "quantized_mixed_dc_node" : nullptr;
-	}
 	if (!p_in.no_canonical_copy) {
 		return nullptr;
 	}

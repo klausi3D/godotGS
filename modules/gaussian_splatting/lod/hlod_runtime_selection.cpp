@@ -251,6 +251,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		if (a.priority != b.priority) { return a.priority < b.priority; }
 		return a.tie == b.tie ? a.node > b.node : a.tie > b.tie;
 	};
+	auto comes_first = [&](uint32_t p_node) { return p_request.outdated_first && p_data.is_outdated(p_node); };
 	auto tie_of = [&](uint32_t p_node) { return p_request.tie_rank ? p_request.tie_rank[p_node] : p_node; };
 	auto enqueue = [&](uint32_t p_node) {
 		if (p_data.nodes[p_node].topology.child_count == 0) { return; }
@@ -264,7 +265,9 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		// h x tau, so every band group is decided after every refinement outside the band, as the cross-fade intends; with
 		// the bonus a pair drawn last frame would outrank (and could starve) a real refinement in h x tau < e < h^2 x tau.
 		const bool band = p_request.crossfade && e < kRefineBandFactor * p_request.tau_pixels;
-		heap.write[heap_count++] = { p_node, tie_of(p_node), e * (was_refined && !band ? kRefineBandFactor : 1.0) };
+		double priority = e * (was_refined && !band ? kRefineBandFactor : 1.0);
+		if (!band && comes_first(p_node)) { priority *= kOutdatedPriority; }
+		heap.write[heap_count++] = { p_node, tie_of(p_node), priority };
 		std::push_heap(heap.ptrw(), heap.ptrw() + heap_count, lower_priority);
 	};
 	auto physical_pages = [&](uint32_t p_node) -> uint64_t {
@@ -549,7 +552,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 	// ADR 6.4: a stationary stream walks the same priority order regardless
 	// of residency. The first complete bootstrap frontier remains authoritative.
 	// Finish any bootstrap requests before planning beyond that frontier.
-	if (p_request.stationary_stream && demand_size == 0) {
+	if (p_request.stationary_stream && !p_request.outdated_first && demand_size == 0) {
 		uint64_t splats = out.selected_splats;
 		uint32_t nodes = out.selected_count;
 		double records = out.estimated_records;
@@ -832,6 +835,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 			}
 			out.budget_bound |= selection_cap_refused; // Preserve the comparator's splat/node/record-frame semantics.
 			refused(parent);
+			if (comes_first(parent)) { continue; } // It has no claim on the budget by its error: the picture's own order goes on.
 			break; // First ready-group cap refusal stops the priority walk, including pages. Only accepted steps stamp history.
 		}
 		closure_pages += child_pages;

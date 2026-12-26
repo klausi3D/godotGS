@@ -74,11 +74,14 @@ static void mark_edited(GaussianSplatHlodRuntimeData &r_data, std::initializer_l
 		GaussianSplatHlodRuntimeData::EditedLeaf e;
 		e.node = leaf;
 		e.revision = p_revision;
+		e.base_first = r_data.nodes[leaf].topology.payload_first;
+		e.base_count = r_data.nodes[leaf].topology.payload_count;
 		r_data.edited.push_back(e);
 		for (uint32_t up = r_data.nodes[leaf].topology.parent; up != gs_hlod::kNoParent; up = r_data.nodes[up].topology.parent) {
 			r_data.edit_state.write[up] = GaussianSplatHlodRuntimeData::EDIT_STALE;
 		}
 	}
+	CHECK(r_data.sort_edited_by_base());
 }
 
 static CutRequest base_request(uint32_t p_nodes) {

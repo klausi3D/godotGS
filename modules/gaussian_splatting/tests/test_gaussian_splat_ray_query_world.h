@@ -522,6 +522,7 @@ TEST_CASE("[GaussianSplatting][RayQuery][World][SceneTree] An edited leaf is hit
 	replacement.base_count = 1;
 	replacement.gaussians.push_back(make_splat(Vector3(0.2f, 0.2f, 0), 1.0f, Vector3(0.02f, 0.02f, 0.02f)));
 	edited->edited.push_back(replacement);
+	RAY_WORLD_NEED(edited->sort_edited_by_base());
 	edited->edit_revision = 1;
 
 	RAY_WORLD_NEED(scene.submit(base));

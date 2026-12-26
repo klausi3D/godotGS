@@ -47,11 +47,7 @@ bool pack_node(const GaussianSplatHlodRuntimeData &p_data, uint32_t p_node, cons
 
 // Decision N5: quantized packing takes a node that mixes DC encodings. The quantized record has no encoding of its own (the
 // chunk's flag decides for all its splats), so pack_node() writes such a node as LINEAR_RGB and converts its LEGACY_BIAS
-// splats; the DC is full float in the record, so this is exact up to float rounding and costs no bytes. A captured snapshot
-// still marks such a world quantized_eligible = false: core/gaussian_splat_world.cpp is a source of the big test world's
-// cache key (TREE_SOURCES) and stays unchanged until the next rebuild. Call this on a fresh capture, before it is shared.
-inline void admit_mixed_dc(GaussianSplatHlodRuntimeData &r_snapshot) { r_snapshot.quantized_eligible = true; }
-
+// splats; the DC is full float in the record, so this is exact up to float rounding and costs no bytes.
 // The LINEAR_RGB coefficient that shows the colour of a LEGACY_BIAS one (evaluate_sh_with_bands(), gs_sh_binning.glsl):
 // 1.5 * sigmoid(x) - 0.25 = y + 0.5.
 float linear_dc_of_legacy(float p_x);

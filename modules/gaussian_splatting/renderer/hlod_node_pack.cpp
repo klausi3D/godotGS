@@ -1,12 +1,14 @@
 #include "hlod_node_pack.h"
 #include "splat_identity.h"
 
+#include "../core/gaussian_dc_display.h"
+
 #include <cmath>
 
 namespace gs_hlod_pack {
 
 float linear_dc_of_legacy(float p_x) {
-	return float(1.5 / (1.0 + std::exp(-double(p_x))) - 0.75);
+	return float(gaussian_display_to_dc(gaussian_dc_to_display(double(p_x), GAUSSIAN_DC_ENCODING_LEGACY_BIAS), GAUSSIAN_DC_ENCODING_LINEAR_RGB));
 }
 
 bool pack_node(const GaussianSplatHlodRuntimeData &p_data, uint32_t p_node, const Params &p_params,
@@ -47,7 +49,7 @@ bool pack_node(const GaussianSplatHlodRuntimeData &p_data, uint32_t p_node, cons
 	meta.quant_base = p_node;
 	meta.quant_count = p_params.quantized ? 1 : 0;
 	meta.sh_limit = p_data.sh_degree;
-	// The unquantized record carries each splat's encoding; the quantized one only this flag (see admit_mixed_dc()).
+	// The unquantized record carries each splat's encoding; the quantized one only this flag (see linear_dc_of_legacy()).
 	const bool to_linear = p_params.quantized && !node.homogeneous_dc;
 	meta.flags = gs_pack_asset_gpu_flags(p_data.mode_2d, to_linear ? GAUSSIAN_DC_ENCODING_LINEAR_RGB : GaussianDCEncoding(node.dc_encoding));
 	for (int a = 0; a < 3; ++a) { meta.bounds_center_local[a] = node.bounds_center[a]; }

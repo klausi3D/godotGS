@@ -6,6 +6,7 @@
 #include "../nodes/sphere_effector_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "../core/gaussian_data.h"
+#include "../core/gaussian_dc_display.h"
 #include "../core/effective_config_snapshot.h"
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_manager.h"
@@ -5891,6 +5892,13 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] a hidden splat world makes way f
     CHECK((GsWorldTurns::drawn(b) && !GsWorldTurns::drawn(a)));
     CHECK(b->get_configuration_warnings().is_empty());
     CHECK(a->get_configuration_warnings().size() == 1);
+    // While the other world is drawn, a worker bakes the tree with the edit, as it does in the frames of a game.
+    a->check_hlod_edits_for_testing();
+    CHECK(a->is_hlod_rebuild_running_for_testing());
+    a->wait_for_hlod_rebuild_for_testing();
+    a->check_hlod_edits_for_testing();
+    turns.frames();
+    CHECK((GsWorldTurns::drawn(b) && !GsWorldTurns::drawn(a)));
 
     OS::get_singleton()->delay_usec(520000); // Not a world that flickers.
     b->hide();
@@ -5900,7 +5908,8 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] a hidden splat world makes way f
     if (!gs862_world_submission(a, submission)) { FAIL("a world shown again is not drawn"); return; }
     CHECK(!GsWorldTurns::drawn(b));
     CHECK(a->submitted_payload_is_for_testing(submission.gaussian_data, data));
-    CHECK(submission.gaussian_data->get_gaussians()[0].sh_dc.is_equal_approx(edited));
+    const Gaussian kept = submission.gaussian_data->get_gaussian(0); // `edited` is a visible colour (adr-splat-colour-encoding.md).
+    CHECK(gaussian_dc_to_display(kept.sh_dc, gaussian_get_dc_encoding(kept.render_meta)).is_equal_approx(edited));
     CHECK((submission.region_overrides.is_valid() && submission.region_overrides->is_hidden()));
 
     // Two visible worlds: the first one stays.
