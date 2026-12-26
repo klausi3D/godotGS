@@ -89,6 +89,19 @@ float gs_scene_clip_limit(vec2 pixel_center) {
     return (abs(view_z) - params.near_plane) / denom + params.scene_depth_clip_config.y;
 }
 
+// #1922: is the splat behind the scene depth at this pixel, `delta` pixels from its centre? Only for splats whose centre passed
+// the clip limit, so this never draws a splat that the centre test drops, and the sorted early exit of that test stays valid.
+bool gs_splat_behind_scene(ProjectedGaussian payload, vec2 delta, float linear_depth, float scene_clip_limit) {
+    if (scene_clip_limit >= GS_SCENE_CLIP_DISABLED) {
+        return false; // no mesh at this pixel
+    }
+    float offset = dot(unpackHalf2x16(payload.data[GS_PG_DEPTH_SLOPE_WORD]), delta);
+    float near_far_range = max(params.far_plane - params.near_plane, 1e-4);
+    float centre = params.near_plane + linear_depth * near_far_range;
+    float room = (scene_clip_limit - linear_depth) * near_far_range;
+    return gs_depth_offset_exceeds(offset, centre, room, abs(params.projection_matrix[2][3]) < 0.5);
+}
+
 // Dithering constants for 8-bit output quantization artifact mitigation
 // For R8G8B8A8_UNORM (8-bit per channel), 1 LSB = 1/255
 // Use slightly more than 1 LSB for effective banding reduction
@@ -454,6 +467,11 @@ bool gs_rasterize_splat_batch(
 #endif
             continue;
         }
+        // #1922: the clip above compares the centre of the splat. Seen at an angle, the splat can lie behind the mesh at this
+        // pixel although its centre is nearer.
+        if (gs_splat_behind_scene(payload, diff, linear_depth, scene_clip_limit)) {
+            continue;
+        }
         float weight = gs_exp_fast(-0.5 * quadratic);
         if (weight <= 0.0) {
 #ifdef GS_COLLECT_RASTER_STATS
@@ -758,6 +776,11 @@ void gs_rasterize_pixel(vec2 frag_coord, uint range_start, uint splat_count, uin
             continue;
         }
 
+        // #1922: the clip above compares the centre of the splat. Seen at an angle, the splat can lie behind the mesh at this
+        // pixel although its centre is nearer.
+        if (gs_splat_behind_scene(payload, diff, linear_depth, scene_clip_limit)) {
+            continue;
+        }
         float weight = gs_exp_fast(-0.5 * quadratic);
         // PERF-8 (#679): Simplified weight check - with conic validated upstream and
         // quadratic clamped to >= 0, gs_exp_fast cannot produce NaN/Inf.

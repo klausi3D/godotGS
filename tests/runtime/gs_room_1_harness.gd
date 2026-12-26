@@ -332,8 +332,37 @@ func _references() -> void:
 	await _save("references", "shadow_without")
 	_cast(true)
 
+	await _mesh_in_front()
 	await _lamp_on_wall()
 	await _without_exhibit()
+	_show_all()
+
+
+# A mesh a few centimetres in front of splats, seen at an angle: the door in the splat wall, and a rug on the splat floor. The rug
+# also with an orthographic camera. The splats are behind the mesh everywhere, so it looks the same without them.
+func _mesh_in_front() -> void:
+	_show_all()
+	_hide_lamps(true)
+	_hide_extras()
+	_room.character.visible = false
+	_overview()
+	_region("door", Rect2(Room.DOOR.x - 0.475, Room.DOOR.y - 1.05, 0.95, 2.1), Room.DOOR.z + 0.03, 0.05)
+	await _save("references", "door_with_splats")
+	_room.world.visible = false
+	await _save("references", "door_alone")
+	_look(Vector3(0.6, 1.6, 3.6), 0.0, -35.0)
+	for view in ["rug", "rug_orthographic"]:
+		if view == "rug_orthographic":
+			_room.camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+			_room.camera.size = 2.5
+		_room.world.visible = true
+		_stand_in([[Vector3(0.6, 0.01, 2.0), Vector3(0.9, 0.02, 0.9), Color(0.75, 0.15, 0.5)]])
+		await _save("references", view + "_with_splats")
+		_room.world.visible = false
+		await _save("references", view + "_alone")
+		_mesh.visible = false
+		await _save("references", view + "_none")
+	_room.camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	_show_all()
 
 

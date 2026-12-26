@@ -23,7 +23,7 @@
 #include <limits>
 
 // ProjectedGaussian payload layout (must match tile_projection_common.glsl).
-// Full layout (40 bytes):
+// Full layout (44 bytes):
 //   data[0]: screen X as raw float32 (pixels). The centre used to be packHalf2x16, whose
 //            1 px spacing above x = 1024 snapped centres off the pixel grid (#1153).
 //   data[1]: depth as raw float32 (was float16 -- f16 far-field quantization exceeded the
@@ -36,24 +36,25 @@
 //   data[7]: normal.xy as half2
 //   data[8]: normal.z as half (low 16) + opacity (unorm8) + flags (uint8) (high 16)
 //   data[9]: screen Y as raw float32 (pixels)
+//   data[10]: change of the view depth per pixel along screen X and Y as half2 (#1922)
 //
-// Packed layout (36 bytes, optional): conic.y packed as float16 + 16-bit global_idx;
-// normal.z+opacity+flags share data[7]; screen Y in data[8]. Lower precision and limited
+// Packed layout (40 bytes, optional): conic.y packed as float16 + 16-bit global_idx;
+// normal.z+opacity+flags share data[7]; screen Y in data[8], depth per pixel in data[9]. Lower precision and limited
 // to 16-bit indices, so it is gated at runtime.
 struct TileProjectionLayout {
 	struct alignas(4) Payload {
-		uint32_t data[10];
+		uint32_t data[11];
 	};
 
 	struct alignas(4) PackedPayload {
-		uint32_t data[9];
+		uint32_t data[10];
 	};
 
 	static constexpr uint32_t STRIDE_FULL = sizeof(Payload);
 	static constexpr uint32_t STRIDE_PACKED = sizeof(PackedPayload);
 	static constexpr uint32_t STRIDE = STRIDE_FULL;
-	static_assert(sizeof(Payload) == 40, "TileProjectionLayout::Payload must be 40 bytes");
-	static_assert(sizeof(PackedPayload) == 36, "TileProjectionLayout::PackedPayload must be 36 bytes");
+	static_assert(sizeof(Payload) == 44, "TileProjectionLayout::Payload must be 44 bytes");
+	static_assert(sizeof(PackedPayload) == 40, "TileProjectionLayout::PackedPayload must be 40 bytes");
 };
 
 namespace GaussianSplatting {

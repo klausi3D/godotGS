@@ -22,7 +22,7 @@ static bool _is_raster_ready_log_enabled() {
 }
 
 static uint64_t _compute_raster_shared_memory_requirement_bytes() {
-	const uint64_t splats_per_tile = uint64_t(TileRenderer::MAX_SPLATS_PER_TILE);
+	const uint64_t splats_per_tile = uint64_t(TileRenderer::COMPUTE_RASTER_BATCH_SPLATS);
 	// Derived from the host mirror of ProjectedGaussian (tile_projection_common.glsl), not a
 	// word count copied here: the payload grew by one word when the centre became fp32 (#1153).
 	// Packing can be disabled later by the scene's splat count. This device-wide

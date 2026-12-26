@@ -401,6 +401,49 @@ SCREEN_CENTRES = [
 ] + [(7.0 + i * 3.7131, 2160.0 - i * 1.9173) for i in range(0, 2000, 7)]
 
 
+class DepthAtThePixel(unittest.TestCase):
+    """#1922: the clip against the scene depth compared the centre of a splat, so a floor covered a mesh lying on it."""
+
+    def test_the_payload_carries_the_slope_in_its_last_word(self) -> None:
+        for label, defines, _ in PAYLOAD_LAYOUTS:
+            program = glsl.load(TILE_PROJECTION_COMMON, defines)
+            vec2, vec3 = program.namespace["vec2"], program.namespace["vec3"]
+            payload = program.struct("ProjectedGaussian")()
+            program.fn("gs_pack_projected_gaussian")(
+                payload, vec2(1.0, 2.0), 0.5, 1.0, vec3(0.5, 0.5, 0.5), vec3(0.0, 0.0, 1.0), vec3(1.0, 0.0, 1.0),
+                glsl.U32(7), vec2(-0.03125, 0.75))
+            with self.subTest(layout=label):
+                word = int(program.macros["GS_PG_DEPTH_SLOPE_WORD"])
+                self.assertEqual(word, len(payload.data) - 1)
+                self.assertEqual(struct.unpack("<2e", struct.pack("<I", int(payload.data[word]))), (-0.03125, 0.75))
+
+    def test_a_flat_splat_is_compared_at_the_plane_it_lies_in(self) -> None:
+        exceeds = glsl.load(TILE_PROJECTION_COMMON, {}).fn("gs_depth_offset_exceeds")
+        focal, compared = 350.0, 0
+        for centre in (0.8, 3.0, 40.0):
+            for tilt in (0.0, 0.3, -1.0, 2.5):  # depth of the plane per unit of height
+                for pixels in (-30.0, -4.0, 5.0, 25.0):
+                    # The plane through (0, centre): depth = centre + tilt * y, seen along y = depth * pixels / focal.
+                    exact = centre / (1.0 - tilt * pixels / focal)
+                    # The slope at the centre is d(depth)/d(pixel) = tilt * centre / focal.
+                    offset = tilt * centre / focal * pixels
+                    behind = exact - centre
+                    with self.subTest(centre=centre, tilt=tilt, pixels=pixels):
+                        self.assertFalse(exceeds(offset, centre, abs(behind) * 1.001 + 1e-6, False))
+                        if behind > 0.0:
+                            self.assertTrue(exceeds(offset, centre, behind * 0.999, False))
+                            self.assertTrue(exceeds(offset, centre, offset * 0.999, True))
+                            self.assertFalse(exceeds(offset, centre, offset * 1.001, True))
+                            compared += 1
+        self.assertGreater(compared, 10)
+
+    def test_a_splat_that_is_large_for_its_distance_stays_near_its_own_extent(self) -> None:
+        exceeds = glsl.load(TILE_PROJECTION_COMMON, {}).fn("gs_depth_offset_exceeds")
+        for offset in (0.29, 0.31, 0.9):  # the centre is 0.3 away
+            self.assertTrue(exceeds(offset, 0.3, 1.9 * offset, False))
+            self.assertFalse(exceeds(offset, 0.3, 2.1 * offset, False))
+
+
 class PayloadScreenCentreIsExact(unittest.TestCase):
     """#1153: packHalf2x16 in pixels snapped centres to 1 px above x = 1024."""
 
@@ -409,7 +452,7 @@ class PayloadScreenCentreIsExact(unittest.TestCase):
         payload = program.struct("ProjectedGaussian")()
         program.fn("gs_pack_projected_gaussian")(
             payload, vec2(*centre), 12.5, 0.75, vec3(0.25, 0.5, 1.0), vec3(0.0, 0.6, 0.8),
-            vec3(0.125, -0.0625, 0.5), glsl.U32(4321))
+            vec3(0.125, -0.0625, 0.5), glsl.U32(4321), vec2(-0.03125, 0.75))
         for index, word in enumerate(payload.data):
             self.assertIsInstance(word, glsl.U32, f"payload word {index} was never written")
         result = program.fn("gs_unpack_projected_gaussian")(payload, None, None, None, None, None, None, None)
@@ -514,12 +557,12 @@ class HlodReceiverGrid(unittest.TestCase):
             vec2, vec3, u = program.namespace["vec2"], program.namespace["vec3"], glsl.U32
             program.fn("gs_pack_projected_gaussian")(
                 payload, vec2(0.5, 0.125), 12.5, 0.75, vec3(3.0, 0.5, 1.0), vec3(0.0, 0.6, 0.8),
-                vec3(0.125, -0.06247, 0.5), u(4321))
+                vec3(0.125, -0.06247, 0.5), u(4321), vec2(-0.03125, 0.75))
             unpack = program.fn("gs_unpack_projected_gaussian")
             before = unpack(payload, None, None, None, None, None, None, None)
             flag = int(program.namespace["GS_GRID_FLAG_WORD"])
             with self.subTest(layout=label):
-                self.assertEqual(flag, len(payload.data) - 2)
+                self.assertEqual(flag, len(payload.data) - 3)  # screen Y and the depth slope follow
                 self.assertEqual(int(payload.data[flag]) >> 24, 0)
                 payload.data[flag] |= program.namespace["GS_GRID_FLAG"]
                 payload.data[2] = u(8191)

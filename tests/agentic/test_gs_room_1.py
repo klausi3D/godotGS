@@ -66,12 +66,16 @@ def good_run(folder: Path) -> dict:
     """A run in which everything looks as it should."""
     plain, glass, him, dark = flat(None), flat(160, SPOT), flat(220, SPOT), flat(20, SPOT)
     half = flat(220, (slice(40, 120), slice(60, 120)))
+    over = flat(140)
+    over[SPOT] = 220
     pictures = {"room": flat(130), "lamps_off": plain, "glass_in_front": glass, "particles_in_front": glass, "glass_behind_curtain": plain,
                 "character_front": him, "character_inside": half, "character_behind": plain, "character_shadow": dark}
     references = {"room_again": flat(130), "room_after_changes": flat(130), "lamps_gone": plain, "lamps_almost_off": flat(101),
                   "glass_in_front": glass, "glass_in_front_without": plain, "exhibit_without": flat(60), "particles_in_front": glass, "particles_in_front_without": plain,
                   "glass_behind_nothing": glass, "glass_behind_nothing_without": plain, "glass_behind_curtain_without": plain,
                   "wall_unlit": plain, "wall_mesh_unlit": plain, "wall_lit": flat(150), "wall_mesh_lit": flat(152),
+                  "door_alone": him, "rug_alone": him, "rug_orthographic_alone": him, "rug_none": plain, "rug_orthographic_none": plain,
+                  "door_with_splats": over, "rug_with_splats": over, "rug_orthographic_with_splats": over,
                   "wall_close_black": plain, "wall_close_white": flat(101), "wall_far_black": plain, "wall_far_white": plain,
                   "character_without": plain, "character_mesh_without": plain, "character_mesh_front": him, "character_mesh_inside": half,
                   "character_mesh_behind": plain, "shadow_mesh": dark, "shadow_mesh_without": plain, "shadow_without": plain}
@@ -80,7 +84,7 @@ def good_run(folder: Path) -> dict:
         for name, image in images.items():
             room.write_png(folder / kind / f"{name}.png", image)
     box = [60, 40, 180, 120]
-    record = {"schema": room.SCHEMA, "commit": "c" * 40, "binary_sha256": folder.name.ljust(64, "0"), "complete": True, "problem": "", "render_thread": True, "adapter": "test", "regions": {"glass_in_front": box, "glass_behind_curtain": box},
+    record = {"schema": room.SCHEMA, "commit": "c" * 40, "binary_sha256": folder.name.ljust(64, "0"), "complete": True, "problem": "", "render_thread": True, "adapter": "test", "regions": {"door": box, "glass_in_front": box, "glass_behind_curtain": box},
               "walk": {"size": [960, 540], "frame_msec": [10.0, 12.0, 40.0]},
               "level_changes": {"memory_mib": [90.0, 100.0, 100.0, 100.5, 100.0, 100.0], "longest_frame_msec": [80.0] * 10}}
     (folder / "record.json").write_text(json.dumps(record), encoding="utf-8")
@@ -96,6 +100,7 @@ DEFECTS = {
     "lamp_off": (("pictures/lamps_off", flat(0, (slice(48, 64), slice(48, 64)))), ("references/lamps_gone", flat(130))),
     "lamp_like_mesh": (("references/wall_lit", flat(230)), ("references/wall_mesh_lit", flat(None))),
     "wall_close": (("references/wall_close_white", flat(130)), ("references/wall_far_white", flat(130))),
+    "mesh_in_front": (("references/rug_with_splats", flat(140)), ("references/rug_with_splats", flat(220, SPOT))),
     "character_front": (("pictures/character_front", flat(None)), ("references/character_mesh_front", flat(None))),
     "character_inside": (("pictures/character_inside", flat(220, SPOT)), ("references/character_mesh_front", flat(None))),
     "character_behind": (("pictures/character_behind", flat(220, SPOT)), ("references/character_mesh_front", flat(None))),

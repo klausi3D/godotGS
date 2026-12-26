@@ -26,17 +26,23 @@
 // x in [1024, 2048) and 2 px above, so the right half of a 1080p frame rasterized every
 // centre snapped to an integer pixel and sub-pixel TAA jitter could not move it. A
 // viewport-normalised unorm16 would have kept the stride but clamps off-screen centres,
-// which large splats overlapping the screen edge legitimately have. Strides: 40 B full,
-// 36 B packed (host mirror: TileProjectionLayout in renderer/tile_render_types.h).
+// which large splats overlapping the screen edge legitimately have. Strides: 44 B full,
+// 40 B packed (host mirror: TileProjectionLayout in renderer/tile_render_types.h).
+//
+// The last word is the depth slope (#1922): how the view depth of the splat changes across the
+// screen, in world units per pixel along x and y, as half2. data[1] is the depth of the centre
+// only. gs_splat_behind_scene() (tile_raster_common.glsl) needs the depth at the pixel.
 #ifdef GS_PACKED_STAGE_DATA
 #define GS_PG_SCREEN_Y_WORD 8
+#define GS_PG_DEPTH_SLOPE_WORD 9
 struct ProjectedGaussian {
-    uint data[9];
+    uint data[10];
 };
 #else
 #define GS_PG_SCREEN_Y_WORD 9
+#define GS_PG_DEPTH_SLOPE_WORD 10
 struct ProjectedGaussian {
-    uint data[10];
+    uint data[11];
 };
 #endif
 
@@ -250,10 +256,11 @@ void gs_unpack_projected_gaussian(in ProjectedGaussian pg,
 // Pack raster-ready projected Gaussian fields into the payload layout.
 void gs_pack_projected_gaussian(out ProjectedGaussian pg,
         vec2 screen_pos, float depth, float opacity,
-        vec3 color, vec3 normal, vec3 conic, uint global_idx) {
+        vec3 color, vec3 normal, vec3 conic, uint global_idx, vec2 depth_slope) {
     pg.data[0] = floatBitsToUint(screen_pos.x);
     pg.data[GS_PG_SCREEN_Y_WORD] = floatBitsToUint(screen_pos.y);
     pg.data[1] = floatBitsToUint(depth);
+    pg.data[GS_PG_DEPTH_SLOPE_WORD] = packHalf2x16(depth_slope);
     pg.data[2] = gs_pack_color_r11g11b10(color);
     pg.data[3] = floatBitsToUint(conic.x);
     pg.data[4] = floatBitsToUint(conic.z);
@@ -267,6 +274,20 @@ void gs_pack_projected_gaussian(out ProjectedGaussian pg,
     pg.data[7] = gs_pack_normal_xy(normal);
     pg.data[8] = gs_pack_normal_z_opacity_flags(normal, opacity, 0u);
 #endif
+}
+
+// #1922: is the depth of a splat at a pixel more than `room` behind the depth of its centre? `offset` is the depth slope of the
+// payload times the distance of the pixel from the centre: the conditional mean of the projected Gaussian.
+//
+// Under perspective 1 / depth, not depth, is linear on a plane, so a flat splat is offset * centre / (centre - offset) behind its
+// centre. The offset is bounded by the depth extent of the splat, so that factor differs from 1 only for a splat that is large for
+// its distance; there it is held at 2. Written without the division.
+bool gs_depth_offset_exceeds(float offset, float centre, float room, bool orthographic) {
+    float remaining = max(centre - offset, 0.5 * centre);
+    if (orthographic) {
+        remaining = centre;
+    }
+    return offset * centre > room * remaining;
 }
 
 // Compute the linear index for a tile/slot pair in the projection buffer.

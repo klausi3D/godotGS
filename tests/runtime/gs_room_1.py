@@ -229,6 +229,23 @@ def wall_close(s: Shots):
     return close, f"share of what is behind the wall that shines through from 0.3 m (from 2 m: {far:.3f})"
 
 
+def mesh_in_front(s: Shots):
+    shares = {}
+    for name in ("door", "rug", "rug_orthographic"):
+        alone, both = s.reference(f"{name}_alone"), s.reference(f"{name}_with_splats")
+        _see(apart(both, alone), 0.05, "the splats around the mesh")
+        if name == "door":
+            there = np.zeros(alone.shape[:2], bool)
+            there[s.region("door")] = True
+        else:
+            there = ~grown(apart(alone, s.reference(f"{name}_none")) <= 0.1, 2)  # Without its smoothed edge.
+        if there.sum() < 500:
+            raise Blind(f"the {name} covers only {there.sum()} pixels")
+        shares[name] = float((apart(both, alone)[there] > 0.02).mean())
+    return max(shares.values()), "share of a mesh just in front of splats that changes when the splats behind it are drawn: " + ", ".join(
+        f"{name.replace('_', ' ')} {share:.3f}" for name, share in shares.items())
+
+
 def _character(pose: str):
     def check(s: Shots):
         there = apart(s.picture(f"character_{pose}"), s.reference("character_without")) > 0.12
@@ -275,6 +292,7 @@ CHECKS = {
     "lamp_off": ("A lamp dimmed to nothing", lamp_off),
     "lamp_like_mesh": ("Lamp light on a wall", lamp_like_mesh),
     "wall_close": ("A wall from 0.3 m", wall_close),
+    "mesh_in_front": ("A door and a rug just in front of splats", mesh_in_front),
     "character_front": ("Character in front of the curtain", _character("front")),
     "character_inside": ("Character half through the curtain", _character("inside")),
     "character_behind": ("Character behind the curtain", _character("behind")),

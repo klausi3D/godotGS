@@ -180,7 +180,7 @@ TEST_CASE("[GaussianSplatting][TileRenderer][SceneTree][RequiresGPU] Narrow FOV 
 	}
 	const Vector<uint8_t> projected = rd->buffer_get_data(projection_buffer, 0, stride);
 	if (projected.size() != int(stride)) { FAIL("#1745: incomplete projected Gaussian"); return; }
-	uint32_t words[10] = {};
+	uint32_t words[11] = {};
 	memcpy(words, projected.ptr(), stride);
 	auto scalar = [&](uint32_t p_word) {
 		float value;

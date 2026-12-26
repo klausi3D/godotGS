@@ -20,12 +20,11 @@
 // This shader allocates shared memory for tile-local splat caching:
 //   gs_shared_sorted_values:         SPLATS_PER_TILE * 4 bytes  (uint array)
 //   gs_shared_projected_gaussians:   SPLATS_PER_TILE * sizeof(ProjectedGaussian) bytes
-//     ProjectedGaussian = 10 uints = 40 bytes (or 9 uints = 36 bytes with GS_PACKED_STAGE_DATA;
-//     both grew by one word when the screen centre became raw fp32, #1153)
-//   + 4 scalar shared uints = 16 bytes
+//     ProjectedGaussian = 11 uints = 44 bytes (or 10 uints = 40 bytes with GS_PACKED_STAGE_DATA)
+//   + 5 scalar shared uints = 20 bytes
 //
-// Total shared memory (default, unpacked): SPLATS_PER_TILE * 44 + 16 bytes
-//   e.g. 1024 * 44 + 16 = 45,072 bytes
+// Total shared memory (default, unpacked): SPLATS_PER_TILE * 48 + 20 bytes. The host sets
+// SPLATS_PER_TILE to TileRenderer::COMPUTE_RASTER_BATCH_SPLATS here: 1008 * 48 + 20 = 48,404 bytes
 // Vulkan minimum guaranteed: 16,384 bytes (most desktop GPUs: 32,768-65,536).
 // The C++ code that compiles this shader should query maxComputeSharedMemorySize
 // at compile time and warn if the requirement exceeds the device limit.

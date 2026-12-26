@@ -249,7 +249,7 @@ see them on your own machine, set the environment variable of the same name to `
 prints the full reason.
 A PLY without the columns `nx`, `ny` and `nz` (#1862) is not covered: the generated files have them, all zero.
 
-**What is judged.** 14 defects, not "the picture is right". A defect that no check looks for stays green, so a person still has to
+**What is judged.** 15 defects, not "the picture is right". A defect that no check looks for stays green, so a person still has to
 look at the pictures. The second level (`yard`) is photographed, but **no check judges it**: it could be black and the lane would
 stay green. What it leaves in memory, and the first room after the way back, are judged. No check compares with an old picture of ours. Each reference is made by Godot in the same run:
 
@@ -261,6 +261,7 @@ stay green. What it leaves in memory, and the first room after the way back, are
 | `lamp_off` | the room without lamps |
 | `lamp_like_mesh` | a mesh wall of the same colour under the same lamp |
 | `wall_close` | the same wall with black and with white behind it: what differs shines through |
+| `mesh_in_front` | the door, and a rug on the floor (perspective and orthographic), without the splats behind them |
 | `character_front`, `_inside`, `_behind`, `character_shadow` | the same pose with a mesh board, walls and floor in place of the splats |
 | `stands_still`, `level_picture` | the first picture of the same view |
 | `level_memory` | the memory after the first two level changes |
@@ -277,6 +278,7 @@ the fix of each defect. Each limit lies between the two.
 | `level_memory` (MiB) | 0.0 | 52.6 | 1.0 |
 | `lamp_like_mesh` | no fix yet; 0.007 in weak light | 0.082 | 0.05 |
 | `wall_close` | 0.005 from 2 m | 0.110 | 0.02 |
+| `mesh_in_front` | not measured yet; calculated 0 | not measured yet; calculated 0.29 for the door | 0.02 |
 | `glass_behind` | 0.000 to 0.008 | not seen | 0.02 |
 | `character_front`, `_inside`, `_behind` | 0.000 | not seen; 1.0 if he is missing in front | 0.03 |
 | `character_shadow` | 0.29, soft splat edges | not seen; 1.0 without a shadow | 0.5 |
