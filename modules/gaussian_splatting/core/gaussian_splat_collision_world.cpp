@@ -2,6 +2,8 @@
 
 #include "gaussian_splat_collision_baker.h"
 #include "gaussian_splat_collision_voxels.h"
+#include "gaussian_splat_hlod_runtime_data.h"
+#include "gs_world_transform_bake.h"
 
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
@@ -12,6 +14,7 @@
 #include "core/object/worker_thread_pool.h"
 #include "core/os/os.h"
 #include "core/os/thread.h"
+#include "core/os/time.h"
 #include "core/templates/hash_set.h"
 
 #include <cmath>
@@ -151,6 +154,7 @@ int64_t make_bake_key(uint64_t p_generation, const WorldBake &p_bake) {
 // Folders inside the target folder. The editor ignores folders that start with a dot.
 const char *STAGING = ".bake"; // New files wait here. With a table of contents they are a finished bake.
 const char *ASIDE = ".bake_old"; // The earlier bake, while the new one takes its place. With a number if there is one already.
+const char *MARK = ".bake_running"; // Names the bake that works in the folder; see BakeMark.
 constexpr uint64_t MOVE_PATIENCE_USEC = 1000000; // A game may be reading a tile right now. On Windows it cannot be moved then.
 
 // Whether the end of a compressed resource is missing, as after a power loss while it was written. Such a file must not be opened
@@ -193,6 +197,89 @@ Ref<GaussianSplatCollisionWorld> load_table(const String &p_path) {
 	}
 	return ResourceLoader::load(p_path, "", ResourceFormatLoader::CACHE_MODE_IGNORE);
 }
+
+// Two bakes into one folder, from two threads or two editors, would mix their files. So a bake owns the folder while it works.
+// The mark is a folder that holds one file, whose unique name says who the owner is:
+// - The folder gets its place by a rename, with the file already in it. Only one can win that. So a mark without a file has no
+//   owner, and anybody may remove it: that fails as soon as there is a file in it.
+// - A mark with a file is never taken over, however old it is: a bake may only be slow. After a crash the user deletes it.
+class BakeMark {
+	static constexpr const char *OWNER_PREFIX = "bake_";
+	String path;
+	String id;
+	String message;
+
+	static String find_owner(const String &p_path) {
+		const Ref<DirAccess> folder = DirAccess::open(p_path);
+		for (const String &name : folder.is_valid() ? folder->get_files() : PackedStringArray()) {
+			if (name.begins_with(OWNER_PREFIX)) {
+				return name;
+			}
+		}
+		return String();
+	}
+
+public:
+	bool is_ours() const { return !id.is_empty() && FileAccess::exists(path.path_join(id)); }
+	const String &get_message() const { return message; }
+	// ERR_BUSY while another bake is at work, or after a crash.
+	Error take(const String &p_directory) {
+		path = p_directory.path_join(MARK);
+		uint8_t random[16] = {};
+		if (OS::get_singleton()->get_entropy(random, sizeof(random)) != OK || FileAccess::exists(path)) {
+			return ERR_CANT_CREATE;
+		}
+		id = OWNER_PREFIX + String::hex_encode_buffer(random, sizeof(random));
+		const String prepared = path + "_" + id;
+		if (DirAccess::make_dir_absolute(prepared) != OK) {
+			return ERR_CANT_CREATE;
+		}
+		{
+			const Ref<FileAccess> file = FileAccess::open(prepared.path_join(id), FileAccess::WRITE);
+			if (file.is_valid()) {
+				file->store_8('x');
+			}
+		}
+		Error error = FileAccess::exists(prepared.path_join(id)) ? ERR_BUSY : ERR_CANT_CREATE;
+		const uint64_t deadline = OS::get_singleton()->get_ticks_usec() + MOVE_PATIENCE_USEC;
+		while (error == ERR_BUSY) {
+			const String owner = find_owner(path);
+			if (owner.is_empty()) {
+				DirAccess::remove_absolute(path); // Empty, as after a crash. Godot cannot rename onto it on Windows.
+				if (DirAccess::rename_absolute(prepared, path) == OK) {
+					return is_ours() ? OK : ERR_CANT_CREATE;
+				}
+				if (OS::get_singleton()->get_ticks_usec() >= deadline) {
+					error = ERR_CANT_CREATE; // Something else is in the way.
+				}
+				OS::get_singleton()->delay_usec(1000); // Somebody was faster, or a virus scanner reads the new file.
+				continue;
+			}
+			const String owner_path = path.path_join(owner);
+			const int64_t since = FileAccess::get_modified_time(owner_path);
+			if (since == 0 && OS::get_singleton()->get_ticks_usec() < deadline) {
+				OS::get_singleton()->delay_usec(1000); // That bake has just ended.
+				continue;
+			}
+			const String time = Time::get_singleton()->get_datetime_string_from_unix_time(since + OS::get_singleton()->get_time_zone_info().bias * 60, true);
+			message = vformat("Another bake has been working in this folder since %s. If none is running any more, for example after a crash, delete the folder %s and bake again.", time, ProjectSettings::get_singleton()->globalize_path(path));
+			break;
+		}
+		DirAccess::remove_absolute(prepared.path_join(id));
+		DirAccess::remove_absolute(prepared);
+		return error;
+	}
+	~BakeMark() {
+		if (!is_ours()) {
+			return;
+		}
+		const uint64_t deadline = OS::get_singleton()->get_ticks_usec() + MOVE_PATIENCE_USEC;
+		while (DirAccess::remove_absolute(path.path_join(id)) != OK && is_ours() && OS::get_singleton()->get_ticks_usec() < deadline) {
+			OS::get_singleton()->delay_usec(1000); // A virus scanner may have it open. A mark that stays would block the folder.
+		}
+		DirAccess::remove_absolute(path); // Fails if the file is still there, or the next bake is already in it.
+	}
+};
 
 // Sorts the files of an earlier bake out of the folder, the table of contents first. Refuses a folder with files of the user that
 // have our names. Names count as equal without regard to case, on every platform: Windows would take such files for ours.
@@ -606,7 +693,12 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	WorldBake bake;
 	bake.source = p_world->get_hlod_paged_source();
 	if (bake.source.is_null()) {
-		return fail(ERR_UNAVAILABLE, "Only a paged world can be baked. The importer writes one unless the source does not allow it; the import log then says why. A script can write one with GaussianSplatWorld.save_hlod_paged().");
+		const int64_t limit = int64_t(GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT >> 30);
+		const String by_script = gs_world_transform_bake::exceeds_snapshot_limit(p_world)
+				? vformat("This world has %d splats. That is too many for GaussianSplatWorld.save_hlod_paged(), which works in memory and stops at %d GiB. From a script, save the world without an HLOD tree with save_to_file() and convert that file with GaussianSplatHlodAutoTree.build().",
+						  int64_t(p_world->get_splat_count()), limit)
+				: vformat("From a script, use GaussianSplatWorld.bake_hlod() and then save_hlod_paged(). If that is refused because the world needs more than %d GiB in memory, use GaussianSplatHlodAutoTree.build().", limit);
+		return fail(ERR_UNAVAILABLE, "Only a paged world can be baked. The importer writes one unless the source does not allow it; the import log then says why. " + by_script);
 	}
 	bake.voxel_size = p_settings->get_voxel_size();
 	bake.alpha_threshold = p_settings->get_alpha_threshold();
@@ -687,6 +779,12 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	if (dir.is_null() || (!dir->dir_exists(p_directory) && dir->make_dir_recursive(p_directory) != OK) || dir->change_dir(p_directory) != OK) {
 		return fail(ERR_CANT_CREATE, vformat("The folder %s could not be created.", p_directory));
 	}
+	BakeMark mark;
+	const String not_ours = vformat("The mark of this bake, %s, was removed meanwhile. Another bake may be working in the folder, so this one stopped.", p_directory.path_join(MARK));
+	error = mark.take(p_directory);
+	if (error != OK) {
+		return error == ERR_BUSY ? fail(error, mark.get_message()) : fail(error, vformat("%s could not be written.", p_directory.path_join(MARK)));
+	}
 	LocalVector<String> old_files;
 	String problem;
 	error = find_old_files(dir, p_directory, old_files, problem);
@@ -708,7 +806,9 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	}
 	// Until the new bake is complete, the earlier one stays as it is.
 	const auto give_up = [&](Error p_error, const String &p_message) {
-		remove_folder(dir, STAGING);
+		if (mark.is_ours()) { // Otherwise the staging folder is that of another bake.
+			remove_folder(dir, STAGING);
+		}
 		return fail(p_error, p_message);
 	};
 
@@ -758,6 +858,9 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 			job.gaussians = Vector<Gaussian>();
 		}
 		pool->wait_for_group_task_completion(pool->add_template_group_task(&bake, &WorldBake::bake_tile_task, nullptr, bake.jobs.size(), -1, true, "GaussianSplatCollisionBake"));
+		if (!mark.is_ours()) {
+			return fail(ERR_BUSY, not_ours);
+		}
 		for (const TileJob &job : bake.jobs) {
 			if (job.error != OK) {
 				return give_up(job.error, vformat("The splats around tile %s cover too many voxels. Increase voxel_size, or remove very large splats.", job.coordinates));
@@ -830,12 +933,24 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	collision_world->seal();
 
 	const String path = p_directory.path_join(GaussianSplatCollisionWorld::FILE_NAME);
+	if (!mark.is_ours()) {
+		return fail(ERR_BUSY, not_ours);
+	}
 	if (finished.is_null()) {
 		// Never compressed: Godot refuses half of an uncompressed table, or finds no tiles in it.
 		error = ResourceSaver::save(collision_world, p_directory.path_join(STAGING).path_join(GaussianSplatCollisionWorld::FILE_NAME));
 		if (error != OK) {
 			return give_up(error, vformat("%s could not be written.", path));
 		}
+	}
+	// A large bake takes minutes, and somebody may have put a file into the folder meanwhile.
+	if (!mark.is_ours()) {
+		return fail(ERR_BUSY, not_ours);
+	}
+	old_files.clear();
+	error = find_old_files(dir, p_directory, old_files, problem);
+	if (error != OK) {
+		return fail(error, vformat("%s The new collision is finished and waits in %s. Bake again with the same settings afterwards: that only puts the files in place.", problem, p_directory.path_join(STAGING)));
 	}
 	String aside;
 	const ReplaceResult replaced = replace_bake(dir, p_directory, old_files, collision_world, problem, aside);

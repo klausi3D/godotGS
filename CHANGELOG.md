@@ -59,7 +59,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   import option yet. See [Collision](docs/features/collision.md)
 - **Walking on large splat worlds**. `GaussianSplatCollisionBaker.bake_world()` bakes a paged world into collision tiles, and
   the new node `GaussianSplatCollision3D` loads them around characters and other bodies on worker threads. Missing tiles and
-  tiles from another version of the world are reported by error and signal
+  tiles from another version of the world are reported by error and signal. Only one bake at a time works in a folder. After a
+  crash during a bake, the error message names the subfolder to delete
 - **Splat objects follow Godot's physics interpolation**. With `physics/common/physics_interpolation` on, a
   `GaussianSplatNode3D` on a physics body is drawn at the body's interpolated pose in every frame, like a mesh, with its
   shadow and its wind. Before, it jumped from tick to tick beside smoothly moving meshes. `reset_physics_interpolation()`
@@ -412,6 +413,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A streamed splat world gets its detail back once there is room again** (#1903, #1900). A world that replaced another one, or
   that was loaded again under a tight `route_vram_budget_mb`, could stay coarse for good: its memory for detail was sized while
   the old world still held its own, and never sized again. It now grows when enough room has come free.
+- **A streamed splat world shows more detail under a tight `route_vram_budget_mb`** (#1939). The memory for loaded detail and the
+  memory that sorts the splats now share what the budget leaves, by what the view really costs. Before, a large view could stay
+  coarse beside mostly empty memory, and a higher `max_splats` could draw fewer splats. More splats take more time to draw. Under
+  such a budget `max_splats` is an upper bound. Without a budget, and where everything fits, nothing changes.
 - A world that was refused under a tight `route_vram_budget_mb` because its price was taken for the project's window stayed dark for
   good, also when it was drawn in a much smaller view, for example after it was loaded again. It is now asked again when the size of
   its view changes. (#1934)
