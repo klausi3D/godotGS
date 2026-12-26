@@ -2030,6 +2030,17 @@ struct StorageRun {
 	uint32_t largest = 0;
 };
 // With p_time_passes a spare storage ages by p_frame_usec in each frame, however long the frame takes: 30 frames for the first wait.
+// The larger grid counts as unused for longer than it is kept. No time lies before the start of the process, so a process that is younger
+// than that waits for the rest of it, once.
+static void let_grid_age(Stage &p_stage) {
+	static constexpr uint64_t AGE = gs_hlod_budget::GRID_KEEP_USEC + 1000000;
+	const uint64_t now = OS::get_singleton()->get_ticks_usec();
+	if (now <= AGE) {
+		MESSAGE("the process is ", int64_t(now / 1000), " ms old; waiting until the grid can be ", int64_t(AGE / 1000), " ms old");
+		OS::get_singleton()->delay_usec(uint32_t(AGE - now + 1000));
+	}
+	p_stage.state().hlod_grid_filled_time = gs_hlod_route_clock::WallTime(OS::get_singleton()->get_ticks_usec() - AGE);
+}
 static StorageRun run_views(Stage &p_stage, int p_frames, bool p_time_passes, uint64_t p_frame_usec = gs_hlod_bundle::RECORD_STORAGE_SPARE_USEC / 30 + 1) {
 	StorageRun out;
 	auto &state = p_stage.state();
@@ -2039,7 +2050,7 @@ static StorageRun run_views(Stage &p_stage, int p_frames, bool p_time_passes, ui
 	};
 	uint64_t age = 0;
 	for (int i = 0; i < p_frames; ++i) {
-		if (p_time_passes && i == 0) { state.hlod_grid_filled_time = earlier(gs_hlod_budget::GRID_KEEP_USEC + 1000000); }
+		if (p_time_passes && i == 0) { let_grid_age(p_stage); }
 		if (p_time_passes) {
 			age = state.hlod_record_shrink.spare_since.is_set() ? age + p_frame_usec : 0;
 			if (age != 0) { state.hlod_record_shrink.spare_since = earlier(age); }
@@ -2138,7 +2149,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RecordStorage][SceneTree][RequiresGP
 	if (!settle_view(stage, small, DENSE_MAX_SPLATS, camera, "smaller view", view, failure)) { FAIL(failure); return; }
 	auto &sort = stage.renderer->get_tile_renderer()->_test_global_sort_resources();
 	int dark = 0;
-	state.hlod_grid_filled_time = gs_hlod_route_clock::WallTime(1); // The larger grid goes first. The pool then waits, so the exchange would come at once.
+	let_grid_age(stage); // The larger grid goes first. The pool then waits, so the exchange would come at once.
 	for (int i = 0; i < 25; ++i) {
 		refuse_storage_exchange(stage);
 		stage.frame(false);
@@ -2223,7 +2234,14 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RecordStorage][SceneTree][RequiresGP
 	nothing.basis = Basis(Vector3(0, 1, 0), Math::PI);
 	stage.scene_data.cam_transform = nothing;
 	state.hlod_record_shrink.spare_usec = gs_hlod_bundle::RECORD_STORAGE_SPARE_USEC; // Not the longer wait after the exchange above.
-	run_views(stage, 120, true);
+	// One attempt fails there. The wait for the next one has to pass although nothing is drawn.
+	auto &sort = stage.renderer->get_tile_renderer()->_test_global_sort_resources();
+	const uint64_t failures = state.hlod_record_shrink.failures;
+	sort.test_refuse_sorter_above_elements = 1;
+	for (int i = 0; i < 10 && state.hlod_record_shrink.failures == failures; ++i) { run_views(stage, 31, true); }
+	sort.test_refuse_sorter_above_elements = 0;
+	CHECK_MESSAGE((state.hlod_record_shrink.failures == failures + 1 && storage_of(stage) == near_again), "forcing premise: ", state.hlod_record_shrink.failures - failures, " failures in the empty view, ", storage_of(stage), " of ", near_again, " records");
+	run_views(stage, 150, true);
 	MESSAGE("empty view: ", near_again, " -> ", storage_of(stage), " records, ", state.hlod_selected_splats, " splats; ", stage.describe());
 	CHECK_MESSAGE((state.hlod_frame_active && state.hlod_selected_splats == 0), "forcing premise: the view is not empty");
 	CHECK_MESSAGE(uint64_t(near_again) * 4 > uint64_t(first) * 5, "forcing premise: near again ", near_again, " records");
@@ -2289,7 +2307,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RecordStorage][SceneTree][RequiresGP
 		r_dark = 0;
 		if (p_stands && p_exchange) { r_dark = run_views(stage, 150, true).dark; } // Long enough for the larger grid and the storage to go.
 		for (int i = 0; p_stands && !p_exchange && i < 150; ++i) { // Only the grid goes.
-			if (i == 0) { stage.state().hlod_grid_filled_time = gs_hlod_route_clock::WallTime(1); }
+			if (i == 0) { let_grid_age(stage); }
 			refuse_storage_exchange(stage);
 			stage.frame(false);
 			r_dark += stage.drew() ? 0 : 1;
@@ -2343,7 +2361,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RecordStorage][SceneTree][RequiresGP
 		const auto draw = [&](int p_frames, bool p_time_passes) {
 			for (int i = 0; i < p_frames; ++i) {
 				if (!p_exchange) {
-					if (p_time_passes && i == 0) { state.hlod_grid_filled_time = gs_hlod_route_clock::WallTime(1); }
+					if (p_time_passes && i == 0) { let_grid_age(stage); }
 					at_once(p_stands, false);
 					stage.frame(false);
 					r_jump.dark += stage.drew() ? 0 : 1;
@@ -2440,7 +2458,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RecordStorage][SceneTree][RequiresGP
 	if (!settle_view(stage, LARGE_SIZE, MAX_SPLATS, camera, "larger view", view, failure) ||
 			!settle_view(stage, small, MAX_SPLATS, camera, "smaller view", view, failure)) { FAIL(failure); return; }
 	const uint32_t held = storage_of(stage);
-	stage.state().hlod_grid_filled_time = gs_hlod_route_clock::WallTime(1); // The larger grid goes; the storage starts to wait.
+	let_grid_age(stage); // The larger grid goes; the storage starts to wait.
 	for (int i = 0; i < 60 && !shrink.spare_since.is_set() && shrink.count == 0; ++i) { stage.frame(false); }
 	if (!shrink.spare_since.is_set() || shrink.target == 0 || shrink.count != 0) { FAIL("forcing premise: no storage waits for its exchange"); return; }
 	const uint64_t serial = shrink.since_serial;

@@ -1048,14 +1048,19 @@ class GpuHarnessCrashedBatchTests(unittest.TestCase):
 
     The Linux crash handler prints one line, then runs addr2line for minutes, then prints the frames. The batch in #1920
     was ended in between and reported as TIMEOUT. A child process stands in for the engine here, so the pipes, the limit
-    and the extra time are the real ones.
+    and the extra time are the real ones. What it writes is the engine's own output, captured in CI run 51897615812
+    (batch RouteBudgetSceneTree, `crash_trace` of the report, from the last warning on). That process was ended before
+    the frames came, so the lines the tests add after it stand for any further output, not for the format of a frame.
     """
 
+    SAMPLE = ROOT / "tests" / "ci" / "fixtures" / "gpu_harness_crash_stderr_sample.txt"
     CRASH = (
         "import sys, time\n"
         "e = sys.stderr\n"
-        "print('x' * 20000 + '\\nlast line before', file=e)\n"
-        "print('handle_crash: Program crashed with signal 11', file=e, flush=True)\n"
+        "e.reconfigure(newline='\\n')\n"  # As on Linux, where the sample comes from.
+        "print('x' * 20000, file=e)\n"
+        f"e.write(open({str(SAMPLE)!r}, encoding='utf-8').read())\n"
+        "e.flush()\n"
     )
 
     def _run(self, script: str, limit: int = 1, extra: float = 30, on_terminate: "Path | None" = None):
@@ -1082,16 +1087,16 @@ class GpuHarnessCrashedBatchTests(unittest.TestCase):
     def test_a_crash_at_the_limit_gets_time_for_its_trace(self):
         script = self.CRASH + (
             "time.sleep(12)\n"
-            "[print(f'[{i}] frame (file.cpp:{i})', file=e) for i in range(1, 300)]\n"
-            "print('-- END OF C++ BACKTRACE --', file=e, flush=True)\n"
+            "[print(f'further output, line {i}', file=e) for i in range(1, 300)]\n"
+            "print('the end', file=e, flush=True)\n"
             "sys.exit(3)\n"
         )
         _, result, out = self._run(script, limit=10)  # The child has to reach the crash line within the limit.
         self.assertEqual((result.status, result.crash_signal, result.timed_out, result.rc), ("CRASH", 11, True, 124))
-        for text in ("last line before", "[1] frame (file.cpp:1)", "[299] frame", "END OF C++ BACKTRACE"):
+        for text in ("HLOD emergency brake (frame_over_budget)", "Dumping the backtrace.", "further output, line 1\n", "line 299\nthe end"):
             self.assertIn(text, result.crash_trace)
-        self.assertNotIn("[1] frame", result.stderr_tail, "premise: the 4 KiB tail alone loses the first frames")
-        self.assertIn("[1] frame (file.cpp:1)", out)
+        self.assertNotIn("further output, line 1\n", result.stderr_tail, "premise: the 4 KiB tail alone loses the first lines")
+        self.assertIn("further output, line 1\n", out)
         self.assertEqual(result.to_dict()["crash_trace"], result.crash_trace)
 
     def test_a_handler_that_hangs_is_ended(self):
@@ -1145,15 +1150,17 @@ class GpuHarnessCrashedBatchTests(unittest.TestCase):
 
     def test_the_crash_line_is_found_across_chunks(self):
         harness = _load("gs_harness_crash_chunks", HARNESS_PATH)
-        data = b"a" * 9000 + b"\nhandle_crash: Program crashed with signal 11\n[1] first\n" + b"b" * (2 * harness.BUFFER_BYTES_MAX)
+        sample = self.SAMPLE.read_bytes().replace(b"\r\n", b"\n")
+        data = b"a" * 9000 + b"\n" + sample + b"first\n" + b"b" * (2 * harness.BUFFER_BYTES_MAX)
+        end = 9001 + len(sample) + 3  # In the middle of the line after the sample.
         for size in (1, 7, 4096):
             crash = harness.CrashTrace()
-            for i in range(0, 9200, size):
-                crash.feed(data[i : min(i + size, 9200)])
-            crash.feed(data[9200:])
+            for i in range(0, end, size):
+                crash.feed(data[i : min(i + size, end)])
+            crash.feed(data[end:])
             text = crash.finish()
             self.assertEqual(crash.signal, 11, size)
-            self.assertIn("[1] first", text)
+            self.assertIn("\nfirst\n", text)
             self.assertLessEqual(len(text), harness.BUFFER_BYTES_MAX)
 
     def test_the_run_names_a_crash_not_a_slow_batch(self):

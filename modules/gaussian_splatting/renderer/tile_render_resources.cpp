@@ -1302,8 +1302,8 @@ bool TileGlobalSortResources::shrink_records(uint32_t p_elements) {
 			!values_buffer.is_valid() || p_elements == 0 || p_elements >= capacity) {
 		return false;
 	}
-	const uint32_t frame = uint32_t(owner.frame_state.current_frame_serial);
-	if (!GaussianSplatting::should_attempt_sorter_init(shrink_failure_count, frame - last_shrink_failure_frame)) {
+	++shrink_requests; // The caller asks at most once per frame.
+	if (!GaussianSplatting::should_attempt_sorter_init(shrink_failure_count, shrink_requests - last_shrink_failure_request)) {
 		return false;
 	}
 	RouteRetireScope retire_scope(device, retired_bytes, retire_scope_depth, [this]() { return route_live_bytes(); });
@@ -1357,7 +1357,7 @@ bool TileGlobalSortResources::shrink_records(uint32_t p_elements) {
 		if (shrink_failure_count < UINT32_MAX) {
 			shrink_failure_count++;
 		}
-		last_shrink_failure_frame = frame;
+		last_shrink_failure_request = shrink_requests;
 		return false;
 	}
 	device->set_resource_name(keys, "GS_TileRenderer_OverlapKeysBuffer");

@@ -282,7 +282,9 @@ struct TileGlobalSortResources {
 	// ones go; a failure keeps the old set whole and backs the next attempt off like a failed growth. The caller checks the room for both.
 	bool shrink_records(uint32_t p_elements);
 	uint32_t shrink_failure_count = 0;
-	uint32_t last_shrink_failure_frame = 0;
+	// The wait after a failure counts the frames that ask for an exchange, not the drawn ones: an empty view draws none.
+	uint32_t shrink_requests = 0;
+	uint32_t last_shrink_failure_request = 0;
 	SortKeyConfig key_config;
 	RID keys_buffer;
 	RID values_buffer;
