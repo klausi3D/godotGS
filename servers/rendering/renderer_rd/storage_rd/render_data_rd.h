@@ -92,6 +92,7 @@ public:
 	RID gaussian_scene_depth;
 	RID gaussian_splat_depth_framebuffer;
 	bool gaussian_splats_composited = false;
+	bool gaussian_ssil_copy_made = false; // The copy that SSIL reads was made before the splats.
 #endif
 	RID environment;
 	RID camera_attributes;

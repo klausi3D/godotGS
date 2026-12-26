@@ -22,8 +22,10 @@ extends SceneTree
 # Every mode also says which raster drew the splats: on a GPU that must be the compute raster. And no view may fall back to the
 # old order, in which the splats go over the objects around them: the renderer counts that, and names the reason.
 #
+# SSIL lights meshes with a copy of the last picture. Whether that copy has the splats must not depend on a transparent object.
+#
 # GODOTGS_TRANSPARENT_ORDER_IMAGES=<dir> writes images for a person to look at. GODOTGS_TRANSPARENT_ORDER_ONLY=<mode> runs one
-# mode only (plain, held_grid, msaa, taa, fsr2, transparent_background, two_views): a software renderer does not finish all of them in time.
+# mode only (plain, held_grid, msaa, taa, fsr2, ssil, transparent_background, two_views): a software renderer does not finish all of them in time.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const SCENARIO := "Transparent Objects And Splats"
@@ -301,6 +303,56 @@ func _run_changed_resolution() -> void:
 			await GsRuntimeReport.frame_drawn()
 	get_root().scaling_3d_scale = 1.0
 	await _picture()
+
+
+# The largest difference of a channel between two pictures on the floor that _run_ssil() lights.
+func _floor_apart(a: Image, b: Image) -> float:
+	var most := 0.0
+	for y in range(198, 236):
+		for x in range(88, 168):
+			var p := a.get_pixel(x, y)
+			var q := b.get_pixel(x, y)
+			most = maxf(most, maxf(absf(p.r - q.r), maxf(absf(p.g - q.g), absf(p.b - q.b))))
+	return most
+
+
+# A white wall lights the floor before it, red splats hang right in front of the wall, and a small pane far from both comes
+# into view. The floor must not change. Two pictures of the same scene are the noise; one step of an 8-bit channel is allowed
+# above it. That SSIL carries the color of what hangs there at all is shown with a red mesh in place of the splats.
+func _run_ssil(mode: String) -> void:
+	if not await _calibrate(mode):
+		return
+	_environment.ssil_enabled = true
+	_environment.ssil_intensity = 2.0
+	var white := _quad(_unshaded(Color.WHITE), Vector3(0, 0, -0.05), Vector2(2.4, 2.4))
+	var floor_material := StandardMaterial3D.new()
+	var ground := _quad(floor_material, Vector3(0, -1.2, 1.0), Vector2(4, 2.2))
+	ground.rotation.x = -PI / 2.0
+	_scene.add_child(white)
+	_scene.add_child(ground)
+	_show(false, false, [])
+	var bare := await _picture()
+	_show(false, true, [])
+	var red_mesh := await _picture()
+	_show(true, false, [])
+	var without := await _picture()
+	_show(true, false, [])
+	var again := await _picture()
+	_show(true, false, [_quad(_unshaded(Color(0.0, 1.0, 0.0, 0.5)), Vector3(-1.5, 1.3, 1.0), Vector2(0.2, 0.2))])
+	var with_pane := await _picture()
+	_save(without, mode + "_without_pane")
+	_save(with_pane, mode + "_with_pane")
+	var carried := _floor_apart(bare, red_mesh)
+	var noise := _floor_apart(without, again)
+	var change := _floor_apart(without, with_pane)
+	_metrics[mode + "_floor"] = {"red_mesh": carried, "noise": noise, "pane": change}
+	_check(carried > 0.1, "%s: forcing premise: a red mesh changes the floor by %.4f only" % [mode, carried])
+	_check(_color(with_pane, Vector2i(25, 39)).g > 0.1, "%s: forcing premise: the pane is not in the picture" % mode)
+	_check(noise <= 1.5 / 255.0, "%s: two pictures of the same scene differ by %.4f" % [mode, noise])
+	_check(change <= noise + 1.5 / 255.0, "%s: a pane in view changes the light on the floor by %.4f (noise %.4f)" % [mode, change, noise])
+	_environment.ssil_enabled = false
+	white.queue_free()
+	ground.queue_free()
 
 
 # Two views of one world: the smaller one is always drawn into the grid of the larger one.
@@ -607,6 +659,11 @@ func _run() -> void:
 		await _run_mesh_edges("msaa")
 		await _run_soft_splats("msaa")
 		await _run_far_backdrop("msaa")
+		get_root().msaa_3d = Viewport.MSAA_DISABLED
+	if only in ["", "ssil"]:
+		await _run_ssil("ssil")
+		get_root().msaa_3d = Viewport.MSAA_4X
+		await _run_ssil("ssil_msaa")
 		get_root().msaa_3d = Viewport.MSAA_DISABLED
 	_temporal = true
 	if only in ["", "taa"]:

@@ -393,8 +393,13 @@ objects or inside a scanned room) is sorted per pixel instead, and there this re
   denser than it is.
 - With the Mobile renderer, in XR and in reflection probes, splats are still painted over all
   transparent objects.
-- With SSIL, or with a compositor effect at `POST_TRANSPARENT`, the picture can change when a
-  transparent object in front of splats comes into view: only then do they see the splats.
+- Smoke in leaves has hard edges around single leaves, because a pixel has one splat depth only. Far
+  splats behind dense smoke keep a thin outline.
+- A pane close to splats can flicker when the gap is below about 0.1 % of the distance to the camera
+  (10 cm at 100 m): the depth of the splats has 16 bits. A smaller `far` does not help.
+- A compositor effect at `POST_TRANSPARENT` sees the splats only while a transparent object is in front
+  of them or around them.
+- While such an object is in view, SSIL does not reflect the light of the objects in front of splats.
 
 **Workaround:** split large transparent objects, so that each part is wholly in front of the splats
 or wholly behind them, and give particles a tight `visibility_aabb`. Or use `Alpha Scissor` or

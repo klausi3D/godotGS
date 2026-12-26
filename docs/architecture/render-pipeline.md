@@ -138,9 +138,12 @@ What follows from that:
   stencil or without a depth test in the middle of the list is drawn before the splats only.
 - `hint_screen_texture` and `hint_depth_texture` see the splats in materials of objects that are not
   behind them. The normal-roughness texture does not have them.
-- SSIL and compositor effects at `POST_TRANSPARENT` run before the splats when every transparent object is
-  behind them (or there is none), and after them otherwise. So with SSIL, or with such an effect, the
-  light around splats can change when a pane of glass comes into view.
+- SSIL never sees the splats. It reads a copy of the last picture, and that copy is made before the
+  splats in either order. When the splats come between the transparent objects, the objects wholly in
+  front of the splats and the result of compositor effects at `POST_TRANSPARENT` are missing in it.
+- Compositor effects at `POST_TRANSPARENT` run before the splats when every transparent object is behind
+  them (or there is none), and after them otherwise. So the result of such an effect can change when a
+  pane of glass comes into view. SSR runs before all transparent objects and is not affected.
 - The scene depth buffer never contains splats, so TAA, FSR2 and depth of field see what they see
   without a transparent object.
 - The composite and the clip of the splats use the opaque depth, also if a transparent object

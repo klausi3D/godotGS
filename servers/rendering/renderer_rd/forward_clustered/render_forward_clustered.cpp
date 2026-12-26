@@ -1970,7 +1970,8 @@ void RenderForwardClustered::_composite_gaussian_splats_in_scene(RenderDataRD *p
 // room) is drawn before the splats and once more after them, through a depth buffer that passes only what is in front of
 // solid splats: right everywhere except that, where the splats are half transparent, such an object in front counts twice.
 // The scene depth never contains splats, so TAA, FSR2 and depth of field see what they see without this pass.
-// Returns false, having drawn nothing, when the splats can be composited after all transparent objects.
+// With SSIL it also makes the copy of the picture that SSIL reads in the next frame.
+// Returns false, having drawn and copied nothing, when the splats can be composited after all transparent objects.
 bool RenderForwardClustered::_render_transparents_around_gaussian_splats(RenderDataRD *p_render_data, const RenderListParameters &p_params, RID p_framebuffer) {
 	RenderList &list = render_list[RENDER_LIST_ALPHA];
 	const uint32_t count = list.elements.size();
@@ -2057,6 +2058,17 @@ bool RenderForwardClustered::_render_transparents_around_gaussian_splats(RenderD
 	}
 
 	draw(0, mixed_end, p_framebuffer);
+
+	if (p_render_data->environment.is_valid() && environment_get_ssil_enabled(p_render_data->environment)) {
+		// Without the splats, as when they come after all transparent objects: the light of a room must not change because a
+		// pane of glass comes into view. The objects in front of the splats are missing in it.
+		RENDER_TIMESTAMP("Copy Framebuffer Without Gaussian Splats (SSIL)");
+		if (use_msaa) {
+			RD::get_singleton()->texture_resolve_multisample(color, rb->get_internal_texture(0));
+		}
+		_copy_framebuffer_to_ssil(rb);
+		p_render_data->gaussian_ssil_copy_made = true;
+	}
 
 	// The splats get a layer of their own, premultiplied, so that each sample of a multisampled scene is blended with them.
 	// With MSAA, the resolved color is free until the final resolve.
@@ -2880,8 +2892,13 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		_process_compositor_effects(RS::COMPOSITOR_EFFECT_CALLBACK_TYPE_POST_TRANSPARENT, p_render_data);
 	}
 
+#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
+	const bool copy_for_ssil = using_ssil && !p_render_data->gaussian_ssil_copy_made;
+#else
+	const bool copy_for_ssil = using_ssil;
+#endif
 	RD::get_singleton()->draw_command_begin_label("Copy framebuffer for SSIL");
-	if (using_ssil) {
+	if (copy_for_ssil) {
 		RENDER_TIMESTAMP("Copy Final Framebuffer (SSIL)");
 		_copy_framebuffer_to_ssil(rb);
 	}
