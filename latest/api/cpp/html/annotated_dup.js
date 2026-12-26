@@ -325,7 +325,8 @@ var annotated_dup =
       [ "Budget", "structgs__hlod__resident__auto__tree_1_1Budget.html", "structgs__hlod__resident__auto__tree_1_1Budget" ],
       [ "SourceKey", "structgs__hlod__resident__auto__tree_1_1SourceKey.html", "structgs__hlod__resident__auto__tree_1_1SourceKey" ],
       [ "Build", "structgs__hlod__resident__auto__tree_1_1Build.html", "structgs__hlod__resident__auto__tree_1_1Build" ],
-      [ "BuildOptions", "structgs__hlod__resident__auto__tree_1_1BuildOptions.html", "structgs__hlod__resident__auto__tree_1_1BuildOptions" ]
+      [ "BuildOptions", "structgs__hlod__resident__auto__tree_1_1BuildOptions.html", "structgs__hlod__resident__auto__tree_1_1BuildOptions" ],
+      [ "BackgroundBuild", "classgs__hlod__resident__auto__tree_1_1BackgroundBuild.html", "classgs__hlod__resident__auto__tree_1_1BackgroundBuild" ]
     ] ],
     [ "gs_hlod_route_clock", "namespacegs__hlod__route__clock.html", [
       [ "Tick", "classgs__hlod__route__clock_1_1Tick.html", "classgs__hlod__route__clock_1_1Tick" ],
@@ -355,6 +356,9 @@ var annotated_dup =
       [ "DrawRecord", "structgs__hlod__runtime_1_1DrawRecord.html", "structgs__hlod__runtime_1_1DrawRecord" ],
       [ "DesiredRecord", "structgs__hlod__runtime_1_1DesiredRecord.html", "structgs__hlod__runtime_1_1DesiredRecord" ],
       [ "ViewSet", "classgs__hlod__runtime_1_1ViewSet.html", "classgs__hlod__runtime_1_1ViewSet" ]
+    ] ],
+    [ "gs_hlod_runtime_edit_state", "namespacegs__hlod__runtime__edit__state.html", [
+      [ "Count", "structgs__hlod__runtime__edit__state_1_1Count.html", "structgs__hlod__runtime__edit__state_1_1Count" ]
     ] ],
     [ "gs_hlod_sources", "namespacegs__hlod__sources.html", [
       [ "ViewCounters", "structgs__hlod__sources_1_1ViewCounters.html", "structgs__hlod__sources_1_1ViewCounters" ],

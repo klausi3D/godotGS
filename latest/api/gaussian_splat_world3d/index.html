@@ -1970,6 +1970,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#editing-the-splats-of-a-shown-world" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Editing the splats of a shown world
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -5207,6 +5218,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#editing-the-splats-of-a-shown-world" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Editing the splats of a shown world
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -5342,7 +5364,7 @@
 
 <h2 id="api">API<a class="headerlink" href="#api" title="Permanent link">¶</a></h2>
 <h3 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">¶</a></h3>
-<p>This class does not define any enums.</p>
+<p><code>EditStatus</code>, what is drawn of the edits of a world in memory: see <strong>Editing the splats of a shown world</strong> below.</p>
 <h3 id="properties">Properties<a class="headerlink" href="#properties" title="Permanent link">¶</a></h3>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
   <thead>
@@ -5488,11 +5510,18 @@
       <td>Returns the shared <code>GaussianSplatRenderer</code> instance for the node's World3D.</td>
       <td><code>GaussianSplatWorld3D::get_renderer</code></td>
     </tr>
+    <tr>
+      <td><code>get_edit_status()</code></td>
+      <td>What is drawn of the committed edits of the world's splats, as an <code>EditStatus</code>.</td>
+      <td><code>GaussianSplatWorld3D::get_edit_status</code></td>
+    </tr>
   </tbody>
 </table></div>
 
 <h3 id="signals">Signals<a class="headerlink" href="#signals" title="Permanent link">¶</a></h3>
-<p>This class does not define any signals.</p>
+<ul>
+<li><code>edit_status_changed(status: int)</code>: <code>get_edit_status()</code> has another value.</li>
+</ul>
 <h2 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">¶</a></h2>
 <div class="highlight"><pre><span></span><code><span class="k">extends</span><span class="w"> </span><span class="n">Node3D</span>
 
@@ -5540,6 +5569,67 @@ frame. Whether you show the new level or hide the old one first makes no differe
   So two levels shown in turns in every frame do not rebuild their GPU data in every frame: one of them stays, and the frames of
   the other one have no splat world.</li>
 <li><code>prepare_ray_query_region()</code> prepares the drawn world only. Rays do not hit hidden worlds.</li>
+</ul>
+<h3 id="editing-the-splats-of-a-shown-world">Editing the splats of a shown world<a class="headerlink" href="#editing-the-splats-of-a-shown-world" title="Permanent link">¶</a></h3>
+<p>A game can change the splats of a world that is in memory (<code>GaussianSplatWorld.gaussian_data</code>): with
+<code>GaussianData.commit_runtime_changes()</code> after <code>set_runtime_*</code> or <code>apply_brush_stroke()</code>, or with setters such as <code>set_opacities()</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="k">func</span><span class="w"> </span><span class="n">scorch</span><span class="p">(</span><span class="n">world_node</span><span class="p">:</span><span class="w"> </span><span class="n">GaussianSplatWorld3D</span><span class="p">,</span><span class="w"> </span><span class="n">center</span><span class="p">:</span><span class="w"> </span><span class="nb nb-Type">Vector3</span><span class="p">,</span><span class="w"> </span><span class="n">radius</span><span class="p">:</span><span class="w"> </span><span class="nb nb-Type">float</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="nb nb-Type">void</span><span class="p">:</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="n">data</span><span class="w"> </span><span class="p">:</span><span class="o">=</span><span class="w"> </span><span class="n">world_node</span><span class="o">.</span><span class="n">world</span><span class="o">.</span><span class="n">gaussian_data</span>
+<span class="w">    </span><span class="n">data</span><span class="o">.</span><span class="n">apply_brush_stroke</span><span class="p">(</span><span class="n">world_node</span><span class="o">.</span><span class="n">to_local</span><span class="p">(</span><span class="n">center</span><span class="p">),</span><span class="w"> </span><span class="n">radius</span><span class="p">,</span><span class="w"> </span><span class="nb nb-Type">Color</span><span class="o">.</span><span class="n">BLACK</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.8</span><span class="p">)</span>
+<span class="w">    </span><span class="n">data</span><span class="o">.</span><span class="n">commit_runtime_changes</span><span class="p">()</span>
+</code></pre></div>
+<ul>
+<li><strong>A world without an HLOD tree of its own, up to 300,000 splats:</strong> the node has a tree baked for it, and bakes a new one on a
+  worker after an edit. Until that is complete, the world is drawn as it was before. That takes about as long as the first bake,
+  1 to 2 seconds for 250,000 splats in a development build. All edits of a frame are in one bake. Edits during a bake are in the
+  next one, so under steady edits the picture lags behind but keeps following.</li>
+<li><strong>A world with a tree from <code>GaussianSplatWorld.bake_hlod()</code>:</strong> it is drawn as before the edit until you call <code>bake_hlod()</code> again.</li>
+<li><strong>A paged world</strong>, which is what an import gives, has no <code>gaussian_data</code> and cannot be edited this way.</li>
+<li>Edits that are not committed are not drawn, and <code>save_hlod_paged()</code> refuses to write a world that has some.</li>
+<li><strong>Collision does not follow.</strong> A collision shape baked from the splats stays as it is; bake it again after the edit.</li>
+<li><strong>A baked world that was edited</strong> needs <code>bake_hlod()</code> before a second node can draw it on the HLOD route. Only a node that
+  showed it before the edit still has the old state to draw, also if it left the route in between, for example with a scale that
+  is not uniform. It keeps a copy of the splats for that.</li>
+<li>Colors are visible colors: <code>Color.BLACK</code> is black, whatever encoding the splats have.</li>
+</ul>
+<p><code>get_edit_status()</code> says what is drawn, and <code>edit_status_changed</code> when that changes. A cut to a distant view right after an
+explosion can wait for it:</p>
+<div class="highlight"><pre><span></span><code><span class="n">data</span><span class="o">.</span><span class="n">commit_runtime_changes</span><span class="p">()</span>
+<span class="k">while</span><span class="w"> </span><span class="n">world_node</span><span class="o">.</span><span class="n">get_edit_status</span><span class="p">()</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">GaussianSplatWorld3D</span><span class="o">.</span><span class="n">EDIT_STATUS_UPDATING</span><span class="p">:</span>
+<span class="w">    </span><span class="n">await</span><span class="w"> </span><span class="n">world_node</span><span class="o">.</span><span class="n">edit_status_changed</span>
+</code></pre></div>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>EDIT_STATUS_SHOWN</code></td>
+<td>The picture has all committed edits.</td>
+</tr>
+<tr>
+<td><code>EDIT_STATUS_UPDATING</code></td>
+<td>A worker bakes the new tree, or a new tree is not drawn yet.</td>
+</tr>
+<tr>
+<td><code>EDIT_STATUS_FAILED</code></td>
+<td>The bake was refused, or the renderer refused the new tree. A warning says so. The next edit, <code>bake_hlod()</code> or <code>apply_world()</code> tries again. A refusal by the renderer shows after two drawn frames, because a busy renderer is asked again first.</td>
+</tr>
+<tr>
+<td><code>EDIT_STATUS_NEEDS_BAKE</code></td>
+<td>The world has a tree of its own. Call <code>GaussianSplatWorld.bake_hlod()</code>.</td>
+</tr>
+<tr>
+<td><code>EDIT_STATUS_NOT_TRACKED</code></td>
+<td>The node draws no world in memory on the HLOD route.</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>The render stats <code>hlod_outdated_worlds</code> and <code>hlod_uncommitted_edit_worlds</code> count worlds whose picture lacks an edit.</li>
 </ul>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">¶</a></h2>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
@@ -5598,7 +5688,7 @@ frame. Whether you show the new level or hide the old one first makes no differe
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-25
+    Source updated: 2026-12-27
   </span>
 
     

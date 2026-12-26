@@ -11,6 +11,7 @@ var structgs__hlod__runtime_1_1CutRequest =
     [ "node_budget", "structgs__hlod__runtime_1_1CutRequest.html#ae25184485f6836ff8fedee584424cff0", null ],
     [ "ordinary_record_limit", "structgs__hlod__runtime_1_1CutRequest.html#af8388c4ef9cc4809a31dc81ef0a653e5", null ],
     [ "orthographic", "structgs__hlod__runtime_1_1CutRequest.html#a6581fa7d3d81f6b2185ace398964025d", null ],
+    [ "outdated_first", "structgs__hlod__runtime_1_1CutRequest.html#a7ff069b37afff198440c695808a5830f", null ],
     [ "page_budget", "structgs__hlod__runtime_1_1CutRequest.html#a893bd02ef563158de727d001075e5b57", null ],
     [ "page_splats", "structgs__hlod__runtime_1_1CutRequest.html#ae892d4c4543f885d3d59e6e184f3c38e", null ],
     [ "record_budget", "structgs__hlod__runtime_1_1CutRequest.html#aa058004ed6f80833f12dfbbc8139ce31", null ],

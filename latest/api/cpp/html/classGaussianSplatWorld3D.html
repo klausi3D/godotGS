@@ -110,6 +110,15 @@ Public Types</h2></td></tr>
 , <a class="el" href="#a58bbe6ad2ae2ab36eebc4a87c5c38325af5dfff72244f84709b5ed5e7b4cffc18">WIND_MODE_ON</a>
 , <a class="el" href="#a58bbe6ad2ae2ab36eebc4a87c5c38325a7a2e8d273964b3b795cca36fc7d86d33">WIND_MODE_OFF</a>
  }</td></tr>
+<tr class="memitem:ae893fb1480fcbbcff938b5b6aaf6f4b3" id="r_ae893fb1480fcbbcff938b5b6aaf6f4b3"><td class="memItemLeft" align="right" valign="top">enum &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae893fb1480fcbbcff938b5b6aaf6f4b3">EditStatus</a> { <br />
+&#160;&#160;<a class="el" href="#ae893fb1480fcbbcff938b5b6aaf6f4b3abe0a8289f438ef84b01bedb753e549bb">EDIT_STATUS_NOT_TRACKED</a>
+, <a class="el" href="#ae893fb1480fcbbcff938b5b6aaf6f4b3afa2e29aa988cb6fe4f30bbed712cea25">EDIT_STATUS_SHOWN</a>
+, <a class="el" href="#ae893fb1480fcbbcff938b5b6aaf6f4b3a73a90d55eab3402b207d97c7de9f12ff">EDIT_STATUS_UPDATING</a>
+, <a class="el" href="#ae893fb1480fcbbcff938b5b6aaf6f4b3a436f2dd91022a2496729eba10a2a811f">EDIT_STATUS_FAILED</a>
+, <br />
+&#160;&#160;<a class="el" href="#ae893fb1480fcbbcff938b5b6aaf6f4b3a3b85b703617f431da7073332ebf689c4">EDIT_STATUS_NEEDS_BAKE</a>
+<br />
+ }</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
@@ -162,6 +171,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:aacc2e8d79cc8f9860b7a68ebfaeff2e2" id="r_aacc2e8d79cc8f9860b7a68ebfaeff2e2"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aacc2e8d79cc8f9860b7a68ebfaeff2e2">get_opacity</a> () const</td></tr>
 <tr class="memitem:a98fd0175989cbfb7b0163eef7b5127cf" id="r_a98fd0175989cbfb7b0163eef7b5127cf"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a98fd0175989cbfb7b0163eef7b5127cf">apply_world</a> ()</td></tr>
 <tr class="memitem:a2b98b71f7837ba9cd3fa9ed84b06ef69" id="r_a2b98b71f7837ba9cd3fa9ed84b06ef69"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2b98b71f7837ba9cd3fa9ed84b06ef69">clear_world</a> ()</td></tr>
+<tr class="memitem:a0f2a42cddb9e7a5bbfca65f9a7ea589f" id="r_a0f2a42cddb9e7a5bbfca65f9a7ea589f"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#ae893fb1480fcbbcff938b5b6aaf6f4b3">EditStatus</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0f2a42cddb9e7a5bbfca65f9a7ea589f">get_edit_status</a> () const</td></tr>
 <tr class="memitem:ae0123d2ff535674e4aa29dd07e9196a3" id="r_ae0123d2ff535674e4aa29dd07e9196a3"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae0123d2ff535674e4aa29dd07e9196a3">bake_transform</a> (const String &amp;p_path=String())</td></tr>
 <tr class="memitem:a445a3befc430261c84c3da75b2246939" id="r_a445a3befc430261c84c3da75b2246939"><td class="memItemLeft" align="right" valign="top">Array&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a445a3befc430261c84c3da75b2246939">create_island_nodes</a> (Node *p_parent=nullptr)</td></tr>
 <tr class="memitem:aeb39e58c8024514ecb42a7ad6102673b" id="r_aeb39e58c8024514ecb42a7ad6102673b"><td class="memItemLeft" align="right" valign="top">PackedStringArray&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aeb39e58c8024514ecb42a7ad6102673b">get_island_names</a> ()</td></tr>
@@ -187,6 +197,27 @@ Static Protected Member Functions</h2></td></tr>
 <tr class="memitem:ad7e05ef9ec022e5aa5fd43dd92383779" id="r_ad7e05ef9ec022e5aa5fd43dd92383779"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad7e05ef9ec022e5aa5fd43dd92383779">_bind_methods</a> ()</td></tr>
 </table>
 <a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Member Enumeration Documentation</h2>
+<a id="ae893fb1480fcbbcff938b5b6aaf6f4b3" name="ae893fb1480fcbbcff938b5b6aaf6f4b3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae893fb1480fcbbcff938b5b6aaf6f4b3">&#9670;&#160;</a></span>EditStatus</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum <a class="el" href="#ae893fb1480fcbbcff938b5b6aaf6f4b3">GaussianSplatWorld3D::EditStatus</a></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="ae893fb1480fcbbcff938b5b6aaf6f4b3abe0a8289f438ef84b01bedb753e549bb" name="ae893fb1480fcbbcff938b5b6aaf6f4b3abe0a8289f438ef84b01bedb753e549bb"></a>EDIT_STATUS_NOT_TRACKED&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="ae893fb1480fcbbcff938b5b6aaf6f4b3afa2e29aa988cb6fe4f30bbed712cea25" name="ae893fb1480fcbbcff938b5b6aaf6f4b3afa2e29aa988cb6fe4f30bbed712cea25"></a>EDIT_STATUS_SHOWN&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="ae893fb1480fcbbcff938b5b6aaf6f4b3a73a90d55eab3402b207d97c7de9f12ff" name="ae893fb1480fcbbcff938b5b6aaf6f4b3a73a90d55eab3402b207d97c7de9f12ff"></a>EDIT_STATUS_UPDATING&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="ae893fb1480fcbbcff938b5b6aaf6f4b3a436f2dd91022a2496729eba10a2a811f" name="ae893fb1480fcbbcff938b5b6aaf6f4b3a436f2dd91022a2496729eba10a2a811f"></a>EDIT_STATUS_FAILED&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="ae893fb1480fcbbcff938b5b6aaf6f4b3a3b85b703617f431da7073332ebf689c4" name="ae893fb1480fcbbcff938b5b6aaf6f4b3a3b85b703617f431da7073332ebf689c4"></a>EDIT_STATUS_NEEDS_BAKE&#160;</td><td class="fielddoc"></td></tr>
+</table>
+
+</div>
+</div>
 <a id="a58bbe6ad2ae2ab36eebc4a87c5c38325" name="a58bbe6ad2ae2ab36eebc4a87c5c38325"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a58bbe6ad2ae2ab36eebc4a87c5c38325">&#9670;&#160;</a></span>WindMode</h2>
 
@@ -624,6 +655,23 @@ Static Protected Member Functions</h2></td></tr>
 <span class="mlabels"><span class="mlabel override">override</span></span>  </td>
   </tr>
 </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0f2a42cddb9e7a5bbfca65f9a7ea589f" name="a0f2a42cddb9e7a5bbfca65f9a7ea589f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0f2a42cddb9e7a5bbfca65f9a7ea589f">&#9670;&#160;</a></span>get_edit_status()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="#ae893fb1480fcbbcff938b5b6aaf6f4b3">GaussianSplatWorld3D::EditStatus</a> GaussianSplatWorld3D::get_edit_status </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
 </div><div class="memdoc">
 
 </div>

@@ -114,15 +114,18 @@ Public Types</h2></td></tr>
 <tr class="memitem:af528ecb9e0cab9d2d80c4228921670ae" id="r_af528ecb9e0cab9d2d80c4228921670ae"><td class="memItemLeft" align="right" valign="top">enum &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af528ecb9e0cab9d2d80c4228921670ae">EditState</a> : uint8_t { <a class="el" href="#af528ecb9e0cab9d2d80c4228921670aea3477c843125c6a87571719166e8ecf9d">EDIT_CLEAN</a> = 0
 , <a class="el" href="#af528ecb9e0cab9d2d80c4228921670aea8000221ef3844ee2146c9b0b908c1401">EDIT_LEAF</a> = 1
 , <a class="el" href="#af528ecb9e0cab9d2d80c4228921670aeae60a8d8e7b7e563050243ce6d2feb095">EDIT_STALE</a> = 2
+, <a class="el" href="#af528ecb9e0cab9d2d80c4228921670aeadc90ed4edfdce90dbc35f7d9ec16fe10">EDIT_OUTDATED</a> = 3
  }</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
 <tr class="memitem:afac93d2e3c0ee89758e932513b907c11" id="r_afac93d2e3c0ee89758e932513b907c11"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afac93d2e3c0ee89758e932513b907c11">prepare_placement_reserve</a> (uint32_t p_page_splats=<a class="el" href="#a4f302039bf8310e82f5b613a946bf490">DEFAULT_PAGE_SPLATS</a>)</td></tr>
+<tr class="memitem:a7892a158e292442a96ae5287c175b8f7" id="r_a7892a158e292442a96ae5287c175b8f7"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7892a158e292442a96ae5287c175b8f7">sort_edited_by_base</a> ()</td></tr>
 <tr class="memitem:a8ba108415941573ebe4d5a8637c5c557" id="r_a8ba108415941573ebe4d5a8637c5c557"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8ba108415941573ebe4d5a8637c5c557">has_edits</a> () const</td></tr>
 <tr class="memitem:a2af5ab8cdc8d983c1c906d39ece751d7" id="r_a2af5ab8cdc8d983c1c906d39ece751d7"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2af5ab8cdc8d983c1c906d39ece751d7">index_in_edited_leaf</a> (uint64_t p_index) const</td></tr>
 <tr class="memitem:a1354ee2dfc8ef12b438b9785168e9af6" id="r_a1354ee2dfc8ef12b438b9785168e9af6"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#af528ecb9e0cab9d2d80c4228921670ae">EditState</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1354ee2dfc8ef12b438b9785168e9af6">node_edit_state</a> (uint32_t p_node) const</td></tr>
 <tr class="memitem:af052d3a8c2b17b3149fa934b32b1208b" id="r_af052d3a8c2b17b3149fa934b32b1208b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af052d3a8c2b17b3149fa934b32b1208b">is_stale</a> (uint32_t p_node) const</td></tr>
+<tr class="memitem:a01961555c8773669d7281356456b56c3" id="r_a01961555c8773669d7281356456b56c3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a01961555c8773669d7281356456b56c3">is_outdated</a> (uint32_t p_node) const</td></tr>
 <tr class="memitem:a143a5f8c379b2d15f9cd864aca03b8e1" id="r_a143a5f8c379b2d15f9cd864aca03b8e1"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="structGaussianSplatHlodRuntimeData_1_1EditedLeaf.html">EditedLeaf</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a143a5f8c379b2d15f9cd864aca03b8e1">find_edited</a> (uint32_t p_node) const</td></tr>
 <tr class="memitem:a81afc7de3fd191f54c278f6de056a963" id="r_a81afc7de3fd191f54c278f6de056a963"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a81afc7de3fd191f54c278f6de056a963">node_content_revision</a> (uint32_t p_node) const</td></tr>
 <tr class="memitem:acc1eb28b3141276cb27a4acc3c628e82" id="r_acc1eb28b3141276cb27a4acc3c628e82"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acc1eb28b3141276cb27a4acc3c628e82">is_paged</a> () const</td></tr>
@@ -136,6 +139,7 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a545d35622907155bfa47df15d0decde3" id="r_a545d35622907155bfa47df15d0decde3"><td class="memItemLeft" align="right" valign="top">Ref&lt; Resource &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a545d35622907155bfa47df15d0decde3">source_world</a></td></tr>
 <tr class="memitem:a8e669877042b0652e300f57b6335146e" id="r_a8e669877042b0652e300f57b6335146e"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classGaussianData.html">GaussianData</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8e669877042b0652e300f57b6335146e">source_data</a></td></tr>
 <tr class="memitem:aa40dae30b1e6dafeb38473662c07af0b" id="r_aa40dae30b1e6dafeb38473662c07af0b"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa40dae30b1e6dafeb38473662c07af0b">source_epoch</a> = 0</td></tr>
+<tr class="memitem:a4ee51fc9ddfcc9e552032b01cb50eefa" id="r_a4ee51fc9ddfcc9e552032b01cb50eefa"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; bool &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4ee51fc9ddfcc9e552032b01cb50eefa">keep_until_replaced</a> { false }</td></tr>
 <tr class="memitem:add1231eb3255c2e3d47120bd56fea907" id="r_add1231eb3255c2e3d47120bd56fea907"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#add1231eb3255c2e3d47120bd56fea907">source_revision</a> = 0</td></tr>
 <tr class="memitem:a08decd2396127d22ba8c78157ba43645" id="r_a08decd2396127d22ba8c78157ba43645"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a08decd2396127d22ba8c78157ba43645">owner_key</a> = 0</td></tr>
 <tr class="memitem:a9dfa5f807ff55f1e90b46cc933280d12" id="r_a9dfa5f807ff55f1e90b46cc933280d12"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9dfa5f807ff55f1e90b46cc933280d12">owned_cpu_bytes</a> = 0</td></tr>
@@ -146,7 +150,6 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:ae8457793b72ca5a68d69c7b1442c3e0a" id="r_ae8457793b72ca5a68d69c7b1442c3e0a"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae8457793b72ca5a68d69c7b1442c3e0a">sh_degree</a> = 0</td></tr>
 <tr class="memitem:a53a6c6e8a3ff9392dddbd2924adbdda4" id="r_a53a6c6e8a3ff9392dddbd2924adbdda4"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a53a6c6e8a3ff9392dddbd2924adbdda4">mode_2d</a> = false</td></tr>
 <tr class="memitem:a077130a8447dbeea5330fb7a4737ab24" id="r_a077130a8447dbeea5330fb7a4737ab24"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a077130a8447dbeea5330fb7a4737ab24">antialiased</a> = false</td></tr>
-<tr class="memitem:a430c5931ab0175c0341080eb9218cb45" id="r_a430c5931ab0175c0341080eb9218cb45"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a430c5931ab0175c0341080eb9218cb45">quantized_eligible</a> = true</td></tr>
 <tr class="memitem:ab4483de01e9db9fae6fbe86685657064" id="r_ab4483de01e9db9fae6fbe86685657064"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classGaussianData_1_1SaveSnapshot.html">GaussianData::SaveSnapshot</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab4483de01e9db9fae6fbe86685657064">leaves</a></td></tr>
 <tr class="memitem:a5e5487bcfd8cd9fbdb7d570dbef31710" id="r_a5e5487bcfd8cd9fbdb7d570dbef31710"><td class="memItemLeft" align="right" valign="top">Vector&lt; <a class="el" href="structGaussianSplatHlodRuntimeData_1_1Node.html">Node</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5e5487bcfd8cd9fbdb7d570dbef31710">nodes</a></td></tr>
 <tr class="memitem:a9f84684f7953a61c3bd15a4ec4cf51bd" id="r_a9f84684f7953a61c3bd15a4ec4cf51bd"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9f84684f7953a61c3bd15a4ec4cf51bd">max_node_payload_count</a> = 0</td></tr>
@@ -161,6 +164,7 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a4e3294f8011035c322c84e16ed22273a" id="r_a4e3294f8011035c322c84e16ed22273a"><td class="memItemLeft" align="right" valign="top">ObjectID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4e3294f8011035c322c84e16ed22273a">edit_parent_id</a></td></tr>
 <tr class="memitem:abfe6f4f0c3fa5ea27fb8aa5534b02ae0" id="r_abfe6f4f0c3fa5ea27fb8aa5534b02ae0"><td class="memItemLeft" align="right" valign="top">Vector&lt; uint8_t &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abfe6f4f0c3fa5ea27fb8aa5534b02ae0">edit_state</a></td></tr>
 <tr class="memitem:a662d59560f988a2157ab9ccad9426f92" id="r_a662d59560f988a2157ab9ccad9426f92"><td class="memItemLeft" align="right" valign="top">Vector&lt; <a class="el" href="structGaussianSplatHlodRuntimeData_1_1EditedLeaf.html">EditedLeaf</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a662d59560f988a2157ab9ccad9426f92">edited</a></td></tr>
+<tr class="memitem:a6cf8ca1ab9fa1abe84ab6c725b68977b" id="r_a6cf8ca1ab9fa1abe84ab6c725b68977b"><td class="memItemLeft" align="right" valign="top">Vector&lt; uint32_t &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6cf8ca1ab9fa1abe84ab6c725b68977b">edited_by_base</a></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-attribs" class="groupheader"><a id="pub-static-attribs" name="pub-static-attribs"></a>
 Static Public Attributes</h2></td></tr>
@@ -187,6 +191,7 @@ Static Public Attributes</h2></td></tr>
 <tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="af528ecb9e0cab9d2d80c4228921670aea3477c843125c6a87571719166e8ecf9d" name="af528ecb9e0cab9d2d80c4228921670aea3477c843125c6a87571719166e8ecf9d"></a>EDIT_CLEAN&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="af528ecb9e0cab9d2d80c4228921670aea8000221ef3844ee2146c9b0b908c1401" name="af528ecb9e0cab9d2d80c4228921670aea8000221ef3844ee2146c9b0b908c1401"></a>EDIT_LEAF&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="af528ecb9e0cab9d2d80c4228921670aeae60a8d8e7b7e563050243ce6d2feb095" name="af528ecb9e0cab9d2d80c4228921670aeae60a8d8e7b7e563050243ce6d2feb095"></a>EDIT_STALE&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="af528ecb9e0cab9d2d80c4228921670aeadc90ed4edfdce90dbc35f7d9ec16fe10" name="af528ecb9e0cab9d2d80c4228921670aeadc90ed4edfdce90dbc35f7d9ec16fe10"></a>EDIT_OUTDATED&#160;</td><td class="fielddoc"></td></tr>
 </table>
 
 </div>
@@ -281,6 +286,31 @@ Static Public Attributes</h2></td></tr>
           <td> const</td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a01961555c8773669d7281356456b56c3" name="a01961555c8773669d7281356456b56c3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a01961555c8773669d7281356456b56c3">&#9670;&#160;</a></span>is_outdated()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatHlodRuntimeData::is_outdated </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_node</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>
@@ -436,6 +466,23 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a7892a158e292442a96ae5287c175b8f7" name="a7892a158e292442a96ae5287c175b8f7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7892a158e292442a96ae5287c175b8f7">&#9670;&#160;</a></span>sort_edited_by_base()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatHlodRuntimeData::sort_edited_by_base </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
 <a id="a077130a8447dbeea5330fb7a4737ab24" name="a077130a8447dbeea5330fb7a4737ab24"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a077130a8447dbeea5330fb7a4737ab24">&#9670;&#160;</a></span>antialiased</h2>
@@ -551,6 +598,20 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a6cf8ca1ab9fa1abe84ab6c725b68977b" name="a6cf8ca1ab9fa1abe84ab6c725b68977b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6cf8ca1ab9fa1abe84ab6c725b68977b">&#9670;&#160;</a></span>edited_by_base</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">Vector&lt;uint32_t&gt; GaussianSplatHlodRuntimeData::edited_by_base</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="aea14946a537e087760385289ae9bbb9f" name="aea14946a537e087760385289ae9bbb9f"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aea14946a537e087760385289ae9bbb9f">&#9670;&#160;</a></span>high_order_count</h2>
 
@@ -559,6 +620,20 @@ Static Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint32_t GaussianSplatHlodRuntimeData::high_order_count = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a4ee51fc9ddfcc9e552032b01cb50eefa" name="a4ee51fc9ddfcc9e552032b01cb50eefa"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4ee51fc9ddfcc9e552032b01cb50eefa">&#9670;&#160;</a></span>keep_until_replaced</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::atomic&lt;bool&gt; GaussianSplatHlodRuntimeData::keep_until_replaced { false }</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -827,20 +902,6 @@ Static Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t GaussianSplatHlodRuntimeData::preparation_usec = 0</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a430c5931ab0175c0341080eb9218cb45" name="a430c5931ab0175c0341080eb9218cb45"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a430c5931ab0175c0341080eb9218cb45">&#9670;&#160;</a></span>quantized_eligible</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool GaussianSplatHlodRuntimeData::quantized_eligible = true</td>
         </tr>
       </table>
 </div><div class="memdoc">

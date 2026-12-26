@@ -128,4 +128,5 @@ digraph "gaussian_splat_hlod_runtime_data.h"
   Node40 -> Node25 [id="edge81_Node000040_Node000025",color="steelblue1",style="solid",tooltip=" "];
   Node40 -> Node3 [id="edge82_Node000040_Node000003",color="steelblue1",style="solid",tooltip=" "];
   Node40 -> Node30 [id="edge83_Node000040_Node000030",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node3 [id="edge84_Node000001_Node000003",color="steelblue1",style="solid",tooltip=" "];
 }

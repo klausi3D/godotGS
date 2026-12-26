@@ -31,6 +31,7 @@ var hierarchy =
     [ "AttachmentValidationInfo", "structAttachmentValidationInfo.html", null ],
     [ "GPUSorterFactory::AutoThresholds", "structGPUSorterFactory_1_1AutoThresholds.html", null ],
     [ "AutoTuneResult", "structAutoTuneResult.html", null ],
+    [ "gs_hlod_resident_auto_tree::BackgroundBuild", "classgs__hlod__resident__auto__tree_1_1BackgroundBuild.html", null ],
     [ "gs_hlod_route_policy::Backoff", "structgs__hlod__route__policy_1_1Backoff.html", null ],
     [ "gs_hlod::BakeInput", "structgs__hlod_1_1BakeInput.html", null ],
     [ "gs_hlod::BakeParams", "structgs__hlod_1_1BakeParams.html", null ],
@@ -110,6 +111,7 @@ var hierarchy =
       [ "GaussianSplatDebugHUD", "classGaussianSplatDebugHUD.html", null ]
     ] ],
     [ "spz::CoordinateConverter", "structspz_1_1CoordinateConverter.html", null ],
+    [ "gs_hlod_runtime_edit_state::Count", "structgs__hlod__runtime__edit__state_1_1Count.html", null ],
     [ "GaussianRenderFrame::CrossDeviceOperation", "structGaussianRenderFrame_1_1CrossDeviceOperation.html", null ],
     [ "RenderDeviceManager::CrossDeviceOperation", "structRenderDeviceManager_1_1CrossDeviceOperation.html", null ],
     [ "GaussianRenderConfig::CullingConfig", "structGaussianRenderConfig_1_1CullingConfig.html", null ],
@@ -370,6 +372,7 @@ var hierarchy =
       [ "CoarseSyncPolicy", "classCoarseSyncPolicy.html", null ]
     ] ],
     [ "GaussianRenderDebug::JacobianDebugConfig", "structGaussianRenderDebug_1_1JacobianDebugConfig.html", null ],
+    [ "gs_hlod_resident_auto_tree::BackgroundBuild::Job", "structgs__hlod__resident__auto__tree_1_1BackgroundBuild_1_1Job.html", null ],
     [ "RadixSort::KernelHold", "classRadixSort_1_1KernelHold.html", null ],
     [ "StreamingAnalyticsFrame::KeyedValues&lt; TKey &gt;", "classStreamingAnalyticsFrame_1_1KeyedValues.html", null ],
     [ "GaussianSplatting::Keyframe", "structGaussianSplatting_1_1Keyframe.html", null ],

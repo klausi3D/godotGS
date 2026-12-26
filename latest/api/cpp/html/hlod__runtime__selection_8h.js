@@ -16,6 +16,7 @@ var hlod__runtime__selection_8h =
     [ "gs_hlod_runtime::kFadeMinWeight", "namespacegs__hlod__runtime.html#a31b0ed652e42488c1aff603802597707", null ],
     [ "gs_hlod_runtime::kMaxFadeGroups", "namespacegs__hlod__runtime.html#a386ed286b248cf37581fc6941aa937f7", null ],
     [ "gs_hlod_runtime::kMaxFadeMembers", "namespacegs__hlod__runtime.html#ae70255d9b2be934075a98f79a9a5018b", null ],
+    [ "gs_hlod_runtime::kOutdatedPriority", "namespacegs__hlod__runtime.html#a4041a84c1c61ff0313c9e5fcd45cef7e", null ],
     [ "gs_hlod_runtime::kRecordAdmissionFactor", "namespacegs__hlod__runtime.html#a3c5b428a2efa22c196a93dd4b24c3aed", null ],
     [ "gs_hlod_runtime::kRecordEdgeFactor", "namespacegs__hlod__runtime.html#a2519541ab7c42357d08abe40840f529d", null ],
     [ "gs_hlod_runtime::kRecordMinRadius", "namespacegs__hlod__runtime.html#a4d0c18b7ac84217bc9fc9b8524e92afa", null ],

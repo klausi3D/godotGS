@@ -120,6 +120,7 @@ var namespaces_dup =
     ] ],
     [ "gs_hlod_route_policy", "namespacegs__hlod__route__policy.html", "namespacegs__hlod__route__policy" ],
     [ "gs_hlod_runtime", "namespacegs__hlod__runtime.html", "namespacegs__hlod__runtime" ],
+    [ "gs_hlod_runtime_edit_state", "namespacegs__hlod__runtime__edit__state.html", "namespacegs__hlod__runtime__edit__state" ],
     [ "gs_hlod_sources", "namespacegs__hlod__sources.html", "namespacegs__hlod__sources" ],
     [ "gs_hlod_view_distance", "namespacegs__hlod__view__distance.html", [
       [ "far_plane_at_limit", "namespacegs__hlod__view__distance.html#a86b02c4f3277707fd6970a8d37d928b0", null ]

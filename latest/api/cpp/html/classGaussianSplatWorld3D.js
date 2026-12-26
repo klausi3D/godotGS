@@ -1,5 +1,12 @@
 var classGaussianSplatWorld3D =
 [
+    [ "EditStatus", "classGaussianSplatWorld3D.html#ae893fb1480fcbbcff938b5b6aaf6f4b3", [
+      [ "EDIT_STATUS_NOT_TRACKED", "classGaussianSplatWorld3D.html#ae893fb1480fcbbcff938b5b6aaf6f4b3abe0a8289f438ef84b01bedb753e549bb", null ],
+      [ "EDIT_STATUS_SHOWN", "classGaussianSplatWorld3D.html#ae893fb1480fcbbcff938b5b6aaf6f4b3afa2e29aa988cb6fe4f30bbed712cea25", null ],
+      [ "EDIT_STATUS_UPDATING", "classGaussianSplatWorld3D.html#ae893fb1480fcbbcff938b5b6aaf6f4b3a73a90d55eab3402b207d97c7de9f12ff", null ],
+      [ "EDIT_STATUS_FAILED", "classGaussianSplatWorld3D.html#ae893fb1480fcbbcff938b5b6aaf6f4b3a436f2dd91022a2496729eba10a2a811f", null ],
+      [ "EDIT_STATUS_NEEDS_BAKE", "classGaussianSplatWorld3D.html#ae893fb1480fcbbcff938b5b6aaf6f4b3a3b85b703617f431da7073332ebf689c4", null ]
+    ] ],
     [ "WindMode", "classGaussianSplatWorld3D.html#a58bbe6ad2ae2ab36eebc4a87c5c38325", [
       [ "WIND_MODE_AUTO", "classGaussianSplatWorld3D.html#a58bbe6ad2ae2ab36eebc4a87c5c38325aabda85f3d0700417746c088996e0eb54", null ],
       [ "WIND_MODE_ON", "classGaussianSplatWorld3D.html#a58bbe6ad2ae2ab36eebc4a87c5c38325af5dfff72244f84709b5ed5e7b4cffc18", null ],
@@ -21,6 +28,7 @@ var classGaussianSplatWorld3D =
     [ "create_island_nodes", "classGaussianSplatWorld3D.html#a445a3befc430261c84c3da75b2246939", null ],
     [ "fti_update_servers_xform", "classGaussianSplatWorld3D.html#a06d305ad94444342111c00528fccda0f", null ],
     [ "get_configuration_warnings", "classGaussianSplatWorld3D.html#a4aa3efbd35265d0c27bb2be637228cc8", null ],
+    [ "get_edit_status", "classGaussianSplatWorld3D.html#a0f2a42cddb9e7a5bbfca65f9a7ea589f", null ],
     [ "get_emissive", "classGaussianSplatWorld3D.html#a5330345f52547c45fcb3693e24507490", null ],
     [ "get_hlod_tau_px", "classGaussianSplatWorld3D.html#a60dbfbca18d0102d4fc6ee5628667991", null ],
     [ "get_island_errors", "classGaussianSplatWorld3D.html#a700ad950c804efe843f100ab1c3d782b", null ],

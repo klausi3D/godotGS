@@ -141,7 +141,7 @@ var searchData=
   ['notify_5frecovery_138',['notify_recovery',['../classGaussianRenderingDiagnostics.html#a874efbca34267491288351432b723665',1,'GaussianRenderingDiagnostics']]],
   ['notify_5frenderer_5fdebug_5fhud_5fsources_5fchanged_139',['notify_renderer_debug_hud_sources_changed',['../classGaussianSplatSceneDirector.html#a9b92e496f0329b5fc43add1ba4d4e5a8',1,'GaussianSplatSceneDirector']]],
   ['notify_5frenderer_5fstate_5fchange_140',['notify_renderer_state_change',['../classInteractiveStateManager.html#af9a254dfe39b9932d06f165800a720ae',1,'InteractiveStateManager']]],
-  ['now_141',['now',['../classgs__hlod__route__clock_1_1RouteClock.html#ad4d13c97f4ffeea23187c3fbe4264229',1,'gs_hlod_route_clock::RouteClock']]],
+  ['now_141',['now',['../structgs__hlod__runtime__edit__state_1_1Count.html#a412fcdb702c4f28f3544676da5567cfc',1,'gs_hlod_runtime_edit_state::Count::now'],['../classgs__hlod__route__clock_1_1RouteClock.html#ad4d13c97f4ffeea23187c3fbe4264229',1,'gs_hlod_route_clock::RouteClock::now()']]],
   ['num_5flevels_142',['num_levels',['../structLODConfig.html#a24971ed2fcbe28b3092f45a48eaa5bb5',1,'LODConfig']]],
   ['num_5flevels_5fpath_143',['NUM_LEVELS_PATH',['../structLODConfig.html#a387738ccf621bab55ea9ca79d26b399a',1,'LODConfig']]],
   ['num_5flod_5flevels_144',['num_lod_levels',['../structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a0af8b3c1837fb84a6556a6da0c65f0d2',1,'GaussianSplatting::GaussianSplatStreamingConfig']]],
