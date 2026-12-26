@@ -117,7 +117,7 @@ BATCHES: tuple[BatchSpec, ...] = (
     #     "Radix sort factory honors 32-bit key layout" and "Radix sort 8-bit is correct
     #     at all workgroup sizes". Each asserts the GPU output against an ascending /
     #     CPU-reference order, so a deliberately-wrong sort turns this required batch RED.
-    # A dedicated no-build guard, tests/ci/check_gpu_sorting_order_coverage.py, pins that
+    # A dedicated no-build guard, tests/ci/check_gpu_harness_proofs.py, pins that
     # these order oracles are SELECTED by this batch AND still carry order assertions, so
     # neither a filter drift nor a hollowed-out oracle can silently reopen the gap.
     #
