@@ -85,18 +85,18 @@ cp tests/examples/godot/test_project/tests/fixtures/test_splats.gsplatworld \
 ```
 
 The bake prints `splats=1024, chunks=1`; both copies must be byte-identical. Two bakes
-give the same bytes.
+on one system give the same bytes. The committed file is from Linux; a bake on Windows
+differs in the last digits of some values (relative difference below 3e-7).
 
 Do not bake from the `.ply` path. The file has no normals: the importer stores a zero normal
 and the renderer derives one from the splat's shape, but a direct load of the file still stores the
 normal (0, 0, 1) for every splat. In the light of the QA scenes such a world is about 1.7
 times as bright as the node scene. The bake before #1864 had that normal and untagged
 colours, and was about 1.5 times as bright; the first similarity score did not see it.
-The output is uncompressed, which is what makes it a *streamable* world — the
-QA world scenes measure `data_source = StreamingGPU` against the instance
-scenes' `data_source = ResidentInstanceAtlas`, and a compressed export would
-collapse that distinction into a resident-only load
-(`docs/workflows/GSPLATWORLD_BAKE.md`).
+The output is uncompressed, so it stays a *streamable* world
+(`docs/workflows/GSPLATWORLD_BAKE.md`). The metric `data_source` does not tell the
+two routes apart: on the GPU runner the world scenes and the instance scenes both
+report `ResidentInstanceAtlas`. The scenes name their route in `route_label`.
 
 **You do not have to remember to do this.** These checks hold the pairing:
 
