@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Iterable
 
 
@@ -974,7 +975,18 @@ def validate_contract(root: Path, manifest: dict[str, Any]) -> list[str]:
 # both the requirement and the validator deleted in one edit and still pass, which is the
 # "compared against itself" shape. Keeping the requirement outside the document it checks
 # means deleting the validator fails contract mode.
-_CONTENT_VALIDATION_REQUIRED_GROUPS = frozenset({"open_world_proof"})
+_CONTENT_VALIDATION_REQUIRED_GROUPS = frozenset(
+    {"open_world_proof", "production_evidence_summary", "runtime_validation_report"}
+)
+
+# Groups whose content is read through a top-level report path of the evidence bundle
+# (_validate_candidate_gpu_report, _validate_candidate_benchmark_report) and not by a
+# manifest validator: group -> bundle field. The group must name that same file, see
+# _candidate_report_binding_failures.
+_CANDIDATE_REPORT_FIELDS = {
+    "benchmark_suite_report": "benchmark_report",
+    "gpu_harness_report": "gpu_harness_report",
+}
 
 
 def _validate_content_validation_coverage(manifest: dict[str, Any]) -> list[str]:
@@ -993,20 +1005,28 @@ def _validate_content_validation_coverage(manifest: dict[str, Any]) -> list[str]
     if not isinstance(validators, dict):
         return ["artifact_requirements.content_validators must be a JSON object"]
     required_groups = {str(group) for group in requirements.get("required_groups", [])}
+    failures.extend(_validate_every_group_is_accounted_for(requirements, required_groups, validators))
 
     for group in sorted(_CONTENT_VALIDATION_REQUIRED_GROUPS):
         # Only meaningful for a group this manifest actually demands. A manifest that
         # does not require open_world_proof at all has nothing to content-validate; that
         # the SHIPPED manifest requires it is asserted separately, against the real file,
         # in tests/ci/test_renderer_release_gates.py.
-        if group not in required_groups:
-            continue
-        validator = validators.get(group)
-        if not isinstance(validator, dict):
+        if group in required_groups and group not in validators:
             failures.append(
                 f"artifact_requirements.content_validators is missing a validator for "
                 f"{group!r}; without it that group is integrity-checked only and any file "
                 "with a matching digest satisfies it"
+            )
+
+    # Every entry, not only the groups above: an entry counts as "somebody reads this group", so
+    # a null, a string or a mistyped kind must not wait for the release to be noticed (#1863).
+    for group, validator in sorted(validators.items()):
+        if group in _CONTENT_VALIDATOR_METADATA_KEYS:
+            continue
+        if not isinstance(validator, dict):
+            failures.append(
+                f"artifact_requirements.content_validators.{group} must be a JSON object, got {validator!r}"
             )
             continue
         kind = validator.get("kind")
@@ -1015,6 +1035,7 @@ def _validate_content_validation_coverage(manifest: dict[str, Any]) -> list[str]
                 f"artifact_requirements.content_validators.{group}.kind is {kind!r}, "
                 f"which is not a known validator kind"
             )
+        failures.extend(_content_validator_spec_failures(group, validator))
         for key in ("minimum_values", "maximum_values"):
             limits = validator.get(key)
             for field in sorted(limits) if isinstance(limits, dict) else ():
@@ -1024,6 +1045,42 @@ def _validate_content_validation_coverage(manifest: dict[str, Any]) -> list[str]
                         f"{field} is {limits[field]!r}, not a finite number; a NaN limit "
                         "compares false against every value and silently disables itself"
                     )
+    return failures
+
+
+def _validate_every_group_is_accounted_for(
+    requirements: dict[str, Any],
+    required_groups: set[str],
+    validators: dict[str, Any],
+) -> list[str]:
+    """Every required group has its content read, or says in the manifest why it has not (#1863).
+
+    A group that is only hashed accepts any file, so a group that is neither read nor listed with
+    a reason fails here.
+    """
+    integrity_only = requirements.get("integrity_only_groups", {})
+    if not isinstance(integrity_only, dict):
+        return ["artifact_requirements.integrity_only_groups must be a JSON object"]
+    failures: list[str] = []
+    for group in sorted(required_groups):
+        read = group in validators or group in _CANDIDATE_REPORT_FIELDS
+        if group not in integrity_only:
+            if not read:
+                failures.append(
+                    f"artifact_requirements.required_groups: nothing reads the content of {group!r}, so any "
+                    "file with a matching digest satisfies it; add a content validator, or list the group "
+                    "in artifact_requirements.integrity_only_groups with the reason"
+                )
+            continue
+        reason = integrity_only[group]
+        if read or group in _CONTENT_VALIDATION_REQUIRED_GROUPS:
+            failures.append(
+                f"artifact_requirements.integrity_only_groups lists {group!r}, but its content must be read"
+            )
+        if not isinstance(reason, str) or not reason.strip():
+            failures.append(f"artifact_requirements.integrity_only_groups.{group} must give a reason, got {reason!r}")
+    for group in sorted(set(integrity_only) - required_groups):
+        failures.append(f"artifact_requirements.integrity_only_groups lists {group!r}, which is not a required group")
     return failures
 
 
@@ -1258,6 +1315,10 @@ def _candidate_commit_metadata_failures(evidence: dict[str, Any]) -> list[str]:
     return failures
 
 
+# "The manifest has no entry for this group". A null entry is not that: it is a broken validator.
+_NO_CONTENT_VALIDATOR = object()
+
+
 def _validate_candidate_artifact_group(
     root: Path,
     group: Any,
@@ -1265,7 +1326,7 @@ def _validate_candidate_artifact_group(
     required_fields: Iterable[Any],
     commit: Any,
     commit_time: _dt.datetime | None,
-    content_validator: Any = None,
+    content_validator: Any = _NO_CONTENT_VALIDATOR,
 ) -> list[str]:
     failures: list[str] = []
     if not isinstance(artifact, dict):
@@ -1279,7 +1340,7 @@ def _validate_candidate_artifact_group(
     # whose digest did not match would report a second, confusing failure for one cause.
     # A group with a declared validator and NO integrity failure is always content-checked,
     # so "the file could not be read" can never be the reason a proof group goes unchecked.
-    if content_validator is not None and not integrity_failures:
+    if content_validator is not _NO_CONTENT_VALIDATOR and not integrity_failures:
         failures.extend(_validate_candidate_artifact_content(root, group, artifact, content_validator))
     return failures
 
@@ -1397,8 +1458,10 @@ def _validate_candidate_artifact_content(
         return path_failures
     if artifact_path is None:
         return [f"candidate artifact {group} path missing: {raw_path}"]
+    # Windows PowerShell 5.1 starts the evidence summary with a byte order mark.
+    encoding = "utf-8-sig" if kind == "production_evidence_summary" else "utf-8"
     try:
-        document = json.loads(artifact_path.read_text(encoding="utf-8"))
+        document = json.loads(artifact_path.read_text(encoding=encoding))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return [
             f"candidate artifact {group} is not readable as JSON, so it cannot be the "
@@ -1419,7 +1482,56 @@ def _validate_candidate_artifact_content(
             f"candidate artifact {group} was measured with a binary of {document['binary_commit']!r}, "
             f"but the bundle declares {artifact.get('godot_binary_commit')!r}"
         )
+    if kind in _COMMIT_REPORTING_KINDS:
+        failures.extend(_content_commit_failures(group, document, artifact.get("godot_binary_commit")))
     return failures
+
+
+def _content_commit_failures(group: Any, document: dict[str, Any], declared: Any) -> list[str]:
+    """The report's own `commit` against the commit the bundle declares for it.
+
+    The declared one is a claim of whoever wrote the bundle; the report's was written by the run.
+    """
+    commit = document.get("commit")
+    if _normalize_sha(commit) != _normalize_sha(declared):
+        return [f"candidate artifact {group} was produced from commit {commit!r}, but the bundle declares {declared!r}"]
+    return []
+
+
+def _is_build_of(version: Any, commit: Any) -> bool:
+    """Whether `version`, what a Godot binary prints for --version, ends with the short form of `commit`."""
+    build = re.search(r"\.([0-9a-f]{7,40})$", version) if isinstance(version, str) else None
+    return build is not None and _normalize_sha(commit).startswith(build.group(1))
+
+
+def _content_validator_spec_failures(group: Any, validator: dict[str, Any]) -> list[str]:
+    """Faults in the validator's own manifest block, for the kinds that can name them without a report."""
+    check = _CONTENT_VALIDATOR_SPEC_CHECKS.get(validator.get("kind"))
+    return check(group, validator) if check else []
+
+
+def _candidate_report_binding_failures(
+    root: Path,
+    group: str,
+    artifact: Any,
+    evidence: dict[str, Any],
+) -> list[str]:
+    """The hashed file and the file whose content is checked must be the same one.
+
+    The GPU harness and benchmark reports are read through a top-level path of the bundle, but
+    hashed and bound to a commit through `artifacts`. With two different paths, the file that was
+    checked had no digest and the file with the digest was never checked (#1863).
+    """
+    if not isinstance(artifact, dict):
+        return []
+    field = _CANDIDATE_REPORT_FIELDS[group]
+    hashed, read = artifact.get("path"), evidence.get(field)
+    if hashed and read and _repo_path(root, str(hashed)).resolve() == _repo_path(root, str(read)).resolve():
+        return []
+    return [
+        f"candidate artifact {group} is {hashed!r}, but the gate reads the report from {field} = {read!r}; "
+        "both must name the same file"
+    ]
 
 
 _OPEN_WORLD_HLOD_PROOF_SCHEMA = "godotgs-open-world-proof-hlod/1"
@@ -1462,6 +1574,303 @@ def _open_world_hlod_flythrough_proof_content_failures(
                 failures.append(f"candidate artifact {group} measured.{field} is {value!r}: it was not measured")
             elif breaks(value, limit):
                 failures.append(f"candidate artifact {group} measured.{field} is {value}, {word} {limit}")
+    return failures
+
+
+def _runtime_report_required_scenarios(group: Any, validator: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """The GDScript scenarios of the required profile, from this checkout and not from the report.
+
+    A report of `--profile release-ci --gd-test X` names the profile and holds one scenario.
+    """
+    profile = validator.get("required_profile")
+    if not isinstance(profile, str) or not profile:
+        return [], [f"candidate artifact {group} content validator key 'required_profile' must be a profile name, got {profile!r}"]
+    try:
+        runner = _load_runtime_script("run_runtime_validation")
+        config = runner._load_scenario_config(runner.DEFAULT_SCENARIO_CONFIG)
+    except Exception as exc:  # noqa: BLE001 - any failure to load the policy must fail closed
+        return [], [f"candidate artifact {group} cannot be checked: tests/runtime/run_runtime_validation.py or its scenarios failed to load: {exc}"]
+    scenarios = config["profiles"].get(profile, {}).get("gd_tests", [])
+    if not scenarios:
+        return [], [f"candidate artifact {group} content validator requires profile {profile!r}, which has no GDScript scenario in tests/runtime/runtime_scenarios.json"]
+    return list(scenarios), []
+
+
+# The runner modes that open a RenderingDevice; `headless` proves nothing about the renderer.
+_RENDERING_GD_MODES = frozenset({"non-headless", "windows-vulkan", "gpu-vulkan"})
+
+
+def _is_count(value: Any, expected: int) -> bool:
+    """`value == expected`, but False and 0.0 are not a count of zero."""
+    return type(value) is int and value == expected
+
+
+def _runtime_passed_row_contradictions(test: dict[str, Any]) -> list[str]:
+    """What a scenario row with status 'passed' says against that status.
+
+    The runner writes 'passed' only after exit code 0 and one completion marker, without a reason.
+    """
+    found: list[str] = []
+    if not _is_count(test["exit_code"], 0):
+        found.append(f"exit_code={test['exit_code']!r}")
+    if test["reasons"]:
+        found.append(f"reasons={test['reasons']!r}")
+    if test["completion"].get("marker_present") is not True:
+        found.append(f"marker_present={test['completion'].get('marker_present')!r}")
+    if "--headless" in test["command"]:
+        found.append("a --headless command")
+    return found
+
+
+def _runtime_validation_report_content_failures(
+    group: Any,
+    document: dict[str, Any],
+    validator: dict[str, Any],
+) -> list[str]:
+    """The report of `tests/runtime/run_runtime_validation.py`: the whole profile ran and passed.
+
+    Stricter than the runner's exit code: a scenario that ended without its completion marker is
+    only advisory there, and one with zero assertions passes when it is on an allowlist. Both
+    proved nothing, so they are refused here.
+    """
+    scenarios, failures = _runtime_report_required_scenarios(group, validator)
+    if failures:
+        return failures
+    runner = _load_runtime_script("run_runtime_validation")
+    if document.get("schema") != runner.REPORT_SCHEMA:
+        return [f"candidate artifact {group} has schema {document.get('schema')!r}, not {runner.REPORT_SCHEMA!r}"]
+    # The runner's own check, so that the counters and the per-scenario rows below can be trusted
+    # to have their types and to add up.
+    schema_errors = runner._validate_summary_schema(document)
+    if schema_errors or document.get("schema_valid") is not True or document.get("schema_errors") != []:
+        return [
+            f"candidate artifact {group} does not have the shape its runner writes "
+            f"(schema_valid={document.get('schema_valid')!r}, schema_errors={document.get('schema_errors')!r}): "
+            + "; ".join(schema_errors)
+        ]
+
+    if document.get("profile") != validator["required_profile"]:
+        failures.append(
+            f"candidate artifact {group} is of profile {document.get('profile')!r}, not {validator['required_profile']!r}"
+        )
+    # The profile is only the repository's if its rules came from the repository's file.
+    config = document.get("scenario_config")
+    expected_config = runner.DEFAULT_SCENARIO_CONFIG.relative_to(runner.ROOT).as_posix()
+    if not isinstance(config, str) or config.replace("\\", "/") != expected_config:
+        failures.append(f"candidate artifact {group} was run with scenario config {config!r}, not {expected_config!r}")
+    if document.get("gd_mode") not in _RENDERING_GD_MODES:
+        failures.append(
+            f"candidate artifact {group} was run in gd_mode {document.get('gd_mode')!r}, which draws nothing; "
+            f"one of {', '.join(sorted(_RENDERING_GD_MODES))} is needed"
+        )
+    if not _is_build_of(document.get("godot_version"), document.get("commit")):
+        failures.append(
+            f"candidate artifact {group} was run with Godot {document.get('godot_version')!r}, "
+            f"which is not a build of commit {document.get('commit')!r}"
+        )
+
+    tests = document["tests"]
+    if not tests:
+        failures.append(f"candidate artifact {group} holds no scenario: nothing was run")
+    if document["passed"] != document["total"]:
+        failures.append(
+            f"candidate artifact {group} reports total={document['total']} passed={document['passed']} "
+            f"failed={document['failed']} skipped={document['skipped']} "
+            f"no_completion_marker={document['no_completion_marker']}; every scenario must pass"
+        )
+    for test in tests:
+        if test["status"] != "passed":
+            failures.append(f"candidate artifact {group} scenario {test['name']!r} is {test['status']!r}, not 'passed'")
+            continue
+        contradictions = _runtime_passed_row_contradictions(test)
+        if contradictions:
+            failures.append(
+                f"candidate artifact {group} scenario {test['name']!r} is 'passed' but has {', '.join(contradictions)}"
+            )
+        if test["name"] in scenarios:
+            assertions = test["completion"].get("assertions")
+            if type(assertions) is not int or assertions <= 0:
+                failures.append(
+                    f"candidate artifact {group} scenario {test['name']!r} passed with assertions={assertions!r}; it checked nothing"
+                )
+    names = [test["name"] for test in tests]
+    for scenario in scenarios:
+        if names.count(scenario) != 1:
+            failures.append(
+                f"candidate artifact {group} holds scenario {scenario!r} {names.count(scenario)} times; "
+                f"the full {validator['required_profile']!r} profile runs it once"
+            )
+    proof = document.get("renderer_proof")
+    proof = proof if isinstance(proof, dict) else {}
+    if proof.get("required") is not True or proof.get("status") != "passed":
+        failures.append(
+            f"candidate artifact {group} has no passed renderer proof "
+            f"(required={proof.get('required')!r}, status={proof.get('status')!r})"
+        )
+    # The runner derives the proof from the metrics of the scenarios, so the same must come out here.
+    rows = [SimpleNamespace(name=test["name"], status=test["status"], metrics=test["metrics"]) for test in tests]
+    derived = runner._build_renderer_proof_summary(rows, required=True)
+    if proof != derived:
+        differing = sorted(key for key in {*proof, *derived} if proof.get(key) != derived.get(key))
+        failures.append(
+            f"candidate artifact {group} has a renderer proof that its scenarios do not give; "
+            f"different in: {', '.join(differing)}"
+        )
+    return failures
+
+
+def _production_evidence_spec_failures(group: Any, validator: dict[str, Any]) -> list[str]:
+    for key in ("required_flags", "required_commands"):
+        names = validator.get(key)
+        if not isinstance(names, list) or not names or not all(isinstance(name, str) and name for name in names):
+            return [f"candidate artifact {group} content validator key {key!r} must be a non-empty list of names, got {names!r}"]
+    flags = validator["required_flags"]
+    waived = validator.get("waived_flags", {})
+    if not isinstance(waived, dict):
+        return [f"candidate artifact {group} content validator key 'waived_flags' must be an object, got {waived!r}"]
+    failures: list[str] = []
+    for flag, waiver in sorted(waived.items()):
+        waiver = waiver if isinstance(waiver, dict) else {}
+        issue, reason = waiver.get("issue"), waiver.get("reason")
+        if flag not in flags:
+            failures.append(f"candidate artifact {group} content validator waives {flag!r}, which is not a required flag")
+        if type(issue) is not int or issue <= 0 or not isinstance(reason, str) or not reason.strip():
+            failures.append(f"candidate artifact {group} content validator waiver of {flag!r} needs an issue number and a reason")
+    return failures
+
+
+def _production_evidence_result_contradictions(result: dict[str, Any]) -> list[str]:
+    """What a command row with `passed` true says against it, by the rules the collector sets `passed` with."""
+    expected: dict[str, int] = {"exit_code": 0}
+    name = str(result.get("name"))
+    if re.match(r"(loop\d+_)?runtime_", name):
+        expected.update(runtime_pass_markers=1, runtime_skip_markers=0, runtime_fail_markers=0)
+    elif name == "qa_import_verify":
+        expected["marker_count"] = 1
+    found = [f"{key}={result.get(key)!r}" for key, value in expected.items() if not _is_count(result.get(key), value)]
+    if "error" not in result or result["error"] is not None:
+        found.append(f"error={result.get('error', 'missing')!r}")
+    return found
+
+
+def _production_evidence_flag_contradictions(document: dict[str, Any], flags: dict[str, Any]) -> list[str]:
+    """What the summary says against a readiness flag that is true.
+
+    The collector computes each flag from fields it also writes down. A true flag next to a field
+    that makes it false is not a result of the collector.
+    """
+    def section(parent: Any, key: str) -> dict[str, Any]:
+        value = parent.get(key) if isinstance(parent, dict) else None
+        return value if isinstance(value, dict) else {}
+
+    found: list[str] = []
+
+    def need(flag: str, label: str, value: Any, holds: bool) -> None:
+        if flags.get(flag) is True and not holds:
+            found.append(f"{flag} is true but {label}={value!r}")
+
+    loops = document.get("runtime_loops")
+    need("900_ready", "runtime_loops", loops, type(loops) is int and loops > 0)
+    budget = section(document.get("runtime_metrics"), "runtime_hlod_streaming_stress")
+    need("943_ready", "baseline_passed", budget.get("baseline_passed"), budget.get("baseline_passed") is True)
+    need("943_ready", "tiers", budget.get("tiers"), isinstance(budget.get("tiers"), list) and bool(budget.get("tiers")))
+    for key, wanted in (
+        ("qa_runner_effective_pass", True),
+        ("qa_streaming_visual_gate_required", True),
+        ("qa_streaming_visual_present", True),
+        ("qa_streaming_visual_passed", True),
+        ("qa_streaming_visual_skipped", False),
+        ("qa_streaming_visual_infra_failure", False),
+        ("qa_only_streaming_visual_failure", False),
+    ):
+        need("871_ready", key, document.get(key), document.get(key) is wanted)
+    scenes = document.get("qa_streaming_scene_count")
+    need("871_ready", "qa_streaming_scene_count", scenes, type(scenes) is int and scenes > 0)
+    painterly = section(document, "painterly_refusal_evidence")
+    need("815_ready", "painterly status", painterly.get("status"), painterly.get("status") == "PASS")
+    need("815_ready", "painterly reasons", painterly.get("reasons"), painterly.get("reasons") == [])
+    for flag, ready in flags.items():
+        if flag != "902_ready":
+            need("902_ready", flag, ready, ready is True)
+    return found
+
+
+def _production_evidence_summary_content_failures(
+    group: Any,
+    document: dict[str, Any],
+    validator: dict[str, Any],
+) -> list[str]:
+    """The `summary.json` of `tests/ci/collect_production_evidence.ps1`: ready on every flag.
+
+    A flag that the manifest does not name is refused as well: then the collector has moved on
+    and somebody has to decide about the new flag. A waiver excuses the verdict of a flag. It does
+    not excuse a run that did not take place, so the commands are required by name.
+    """
+    failures = _production_evidence_spec_failures(group, validator)
+    if failures:
+        return failures
+    flags = document.get("issues")
+    results = document.get("results")
+    if not isinstance(flags, dict) or not isinstance(results, list):
+        return [
+            f"candidate artifact {group} is not a summary of collect_production_evidence.ps1: "
+            "it has no `issues` object with the readiness flags or no `results` list"
+        ]
+    waived = validator.get("waived_flags", {})
+    for flag in validator["required_flags"]:
+        ready = flags.get(flag)
+        if ready is not True and not (ready is False and flag in waived):
+            failures.append(f"candidate artifact {group} readiness flag {flag} is {ready!r}, not true")
+    for flag in sorted(set(flags) - set(validator["required_flags"])):
+        failures.append(f"candidate artifact {group} has readiness flag {flag!r}, which the manifest does not know")
+    results = [result if isinstance(result, dict) else {} for result in results]
+    names = [result.get("name") for result in results]
+    for command in validator["required_commands"]:
+        if command not in names:
+            failures.append(f"candidate artifact {group} does not record command {command!r}: it was not run")
+    qa_failures = document.get("qa_failures_excluding_streaming_visual")
+    if type(qa_failures) is not int or qa_failures != 0:
+        failures.append(
+            f"candidate artifact {group} reports {qa_failures!r} failed QA scenes besides the streaming one, not 0 "
+            "(null: QA left no results)"
+        )
+    # Not tied to 871_ready: a waiver of that flag does not excuse a QA run that failed.
+    for key, wanted in (("qa_runner_passed", True), ("qa_actually_invoked", True), ("qa_preparation_failed", False)):
+        if document.get(key) is not wanted:
+            failures.append(f"candidate artifact {group} has {key}={document.get(key)!r}, not {wanted!r}")
+    failures.extend(
+        f"candidate artifact {group} contradicts itself: {contradiction}"
+        for contradiction in _production_evidence_flag_contradictions(document, flags)
+    )
+    if not _is_build_of(document.get("godot_version"), document.get("commit")):
+        failures.append(
+            f"candidate artifact {group} was collected with Godot {document.get('godot_version')!r}, "
+            f"which is not a build of commit {document.get('commit')!r}"
+        )
+    # 815_ready comes from a runtime report that an earlier run may have left in the checkout.
+    if flags.get("815_ready") is True:
+        proof = document.get("painterly_refusal_evidence")
+        proof = proof if isinstance(proof, dict) else {}
+        if _normalize_sha(proof.get("commit")) != _normalize_sha(document.get("commit")) or not _is_build_of(
+            proof.get("godot_version"), document.get("commit")
+        ):
+            failures.append(
+                f"candidate artifact {group} takes 815_ready from a runtime report of commit {proof.get('commit')!r} "
+                f"and Godot {proof.get('godot_version')!r}, not of commit {document.get('commit')!r}"
+            )
+    for index, result in enumerate(results):
+        if result.get("passed") is not True:
+            failures.append(
+                f"candidate artifact {group} command {result.get('name', index)!r} did not pass "
+                f"(passed={result.get('passed')!r}, exit_code={result.get('exit_code')!r})"
+            )
+            continue
+        contradictions = _production_evidence_result_contradictions(result)
+        if contradictions:
+            failures.append(
+                f"candidate artifact {group} command {result.get('name', index)!r} is recorded as passed "
+                f"but has {', '.join(contradictions)}"
+            )
     return failures
 
 
@@ -1564,31 +1973,35 @@ def _open_world_corridor_proof_content_failures(
     return failures
 
 
-_BENCHMARK_RUNNER_MODULE: Any = None
+_RUNTIME_SCRIPT_MODULES: dict[str, Any] = {}
 
 
-def _load_benchmark_runner() -> Any:
-    """Import ``tests/runtime/run_benchmark.py``, which owns the lane proof contracts.
+def _load_runtime_script(name: str) -> Any:
+    """Import ``tests/runtime/<name>.py`` once.
 
-    Loaded from this checkout rather than from the candidate root: the contract is the
-    repository's policy, not something a candidate bundle may supply for itself.
+    Loaded from this checkout rather than from the candidate root: what these scripts
+    require is the repository's policy, not something a candidate bundle may supply for itself.
     """
-    global _BENCHMARK_RUNNER_MODULE
-    if _BENCHMARK_RUNNER_MODULE is None:
+    if name not in _RUNTIME_SCRIPT_MODULES:
         runtime_dir = ROOT / "tests" / "runtime"
-        # run_benchmark.py imports its sibling helpers by bare module name.
+        # The scripts import their sibling helpers by bare module name.
         if str(runtime_dir) not in sys.path:
             sys.path.insert(0, str(runtime_dir))
         spec = importlib.util.spec_from_file_location(
-            "godotgs_release_gate_run_benchmark", runtime_dir / "run_benchmark.py"
+            f"godotgs_release_gate_{name}", runtime_dir / f"{name}.py"
         )
         if spec is None or spec.loader is None:
-            raise RuntimeError("unable to import tests/runtime/run_benchmark.py")
+            raise RuntimeError(f"unable to import tests/runtime/{name}.py")
         module = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = module
         spec.loader.exec_module(module)
-        _BENCHMARK_RUNNER_MODULE = module
-    return _BENCHMARK_RUNNER_MODULE
+        _RUNTIME_SCRIPT_MODULES[name] = module
+    return _RUNTIME_SCRIPT_MODULES[name]
+
+
+def _load_benchmark_runner() -> Any:
+    """``tests/runtime/run_benchmark.py``, which owns the lane proof contracts."""
+    return _load_runtime_script("run_benchmark")
 
 
 def _corridor_proof_contract_failures(group: Any, lane_id: str, document: dict[str, Any]) -> list[str]:
@@ -1685,8 +2098,16 @@ _CONTENT_VALIDATOR_HANDLERS = {
     "open_world_hlod_flythrough_proof": _open_world_hlod_flythrough_proof_content_failures,
     # The chunk route's lane report. The shipped manifest no longer uses it; it leaves with that route.
     "open_world_corridor_proof_lane_report": _open_world_corridor_proof_content_failures,
+    "runtime_validation_report": _runtime_validation_report_content_failures,
+    "production_evidence_summary": _production_evidence_summary_content_failures,
 }
 _CONTENT_VALIDATOR_KINDS = frozenset(_CONTENT_VALIDATOR_HANDLERS)
+# Kinds whose report names its own commit in `commit`; it must be the bundle's.
+_COMMIT_REPORTING_KINDS = frozenset({"runtime_validation_report", "production_evidence_summary"})
+_CONTENT_VALIDATOR_SPEC_CHECKS = {
+    "runtime_validation_report": lambda group, validator: _runtime_report_required_scenarios(group, validator)[1],
+    "production_evidence_summary": _production_evidence_spec_failures,
+}
 
 
 def _validate_candidate_artifacts(root: Path, manifest: dict[str, Any], evidence: dict[str, Any]) -> list[str]:
@@ -1733,9 +2154,11 @@ def _validate_candidate_artifacts(root: Path, manifest: dict[str, Any], evidence
                 required_fields,
                 commit,
                 commit_time,
-                content_validator=content_validators.get(group),
+                content_validator=content_validators.get(group, _NO_CONTENT_VALIDATOR),
             )
         )
+        if group in _CANDIDATE_REPORT_FIELDS:
+            failures.extend(_candidate_report_binding_failures(root, group, artifact, evidence))
 
     return failures
 

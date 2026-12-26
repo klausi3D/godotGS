@@ -126,6 +126,11 @@ The runner validates the generated summary payload structure before exit.
 
 This makes report-shape regressions fail in CI instead of silently passing.
 
+The report also says what was tested: `schema` (the report format), `commit` (of the checkout)
+and `godot_version` (what the tested binary prints for `--version`). A value that could not be
+read is null, and so is `godot_version` with `--skip-gd`. The release candidate gate refuses a report whose `commit` or binary is not the
+candidate's. When you change the report format, change `REPORT_SCHEMA` too.
+
 ## CI Integration
 
 Headless CI entrypoints (`make test-runtime`, `tests/ci/run_baseline_qa.py`, and the
