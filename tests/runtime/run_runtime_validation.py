@@ -127,6 +127,8 @@ PASS_MARKER = "[RUNTIME_PASS]"
 # removes the status from the vocabulary (no producer remains after the flip:
 # allowlisted zero-assertion scenarios classify as "passed").
 NO_COMPLETION_MARKER_STATUS = "no_completion_marker"
+# Names the report shape for the release candidate gate (check_renderer_release_gates.py).
+REPORT_SCHEMA = "godotgs-runtime-validation/1"
 DEFAULT_SCENARIO_CONFIG = RUNTIME_DIR / "runtime_scenarios.json"
 
 # #787: how many trailing output lines a non-passing scenario contributes to the summary.
@@ -238,6 +240,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Splat Worlds And Effectors Follow Physics Interpolation": RUNTIME_DIR / "test_world_effector_physics_interpolation.gd",
     "Splat Objects At Rest": RUNTIME_DIR / "test_splat_rest_cost.gd",
     "Splat Shadows In An Omni Lamp": RUNTIME_DIR / "test_splat_omni_shadow_faces.gd",
+    "Splat Shadows Follow Light Energy": RUNTIME_DIR / "test_splat_shadow_light_energy.gd",
     "Transparent Objects And Splats": RUNTIME_DIR / "test_splat_transparent_order.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "Splat Collision": RUNTIME_DIR / "test_splat_collision.gd",
@@ -265,8 +268,10 @@ WORLD_EFFECTOR_INTERPOLATION_SCENARIO = "Splat Worlds And Effectors Follow Physi
 WIND_EDGE_SCENARIO = "Wind Pushes Splats Into View"
 REST_COST_SCENARIO = "Splat Objects At Rest"
 OMNI_SHADOW_SCENARIO = "Splat Shadows In An Omni Lamp"
+SHADOW_ENERGY_SCENARIO = "Splat Shadows Follow Light Energy"
 TRANSPARENT_ORDER_SCENARIO = "Transparent Objects And Splats"
 WORLD_UPGRADE_SCENARIO = "Old World Imports Survive An Upgrade"
+WORLD_STREAMING_GATE_SCENARIO = "World Streaming Gate"
 HLOD_REQUIRED_PROFILES = ("streaming-gpu-ci", "release-ci")
 HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
 
@@ -388,6 +393,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Splat Shadows In An Omni Lamp": ScenarioFixtureContract(
         GDS_TESTS["Splat Shadows In An Omni Lamp"], ()
+    ),
+    "GDScript: Splat Shadows Follow Light Energy": ScenarioFixtureContract(
+        GDS_TESTS["Splat Shadows Follow Light Energy"], ()
     ),
     "GDScript: Transparent Objects And Splats": ScenarioFixtureContract(
         GDS_TESTS["Transparent Objects And Splats"], ()
@@ -1931,7 +1939,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     if script in {GDS_TESTS[name] for name in (
             HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_CHANGING_RESOLUTION_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
             ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
-            REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, TRANSPARENT_ORDER_SCENARIO, WORLD_UPGRADE_SCENARIO)}:
+            REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, SHADOW_ENERGY_SCENARIO, TRANSPARENT_ORDER_SCENARIO, WORLD_UPGRADE_SCENARIO, WORLD_STREAMING_GATE_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
         # an explicit caller project still has precedence.
@@ -2214,6 +2222,7 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (WIND_EDGE_SCENARIO, "test_splat_wind_edge.gd"),
             (REST_COST_SCENARIO, "test_splat_rest_cost.gd"),
             (OMNI_SHADOW_SCENARIO, "test_splat_omni_shadow_faces.gd"),
+            (SHADOW_ENERGY_SCENARIO, "test_splat_shadow_light_energy.gd"),
             (TRANSPARENT_ORDER_SCENARIO, "test_splat_transparent_order.gd"),
             (WORLD_UPGRADE_SCENARIO, "test_world_upgrade.gd")):
         source = RUNTIME_DIR / source_name
@@ -2671,6 +2680,25 @@ def run_gd_tests(
     return results
 
 
+def _source_commit() -> Optional[str]:
+    """The commit of this checkout, or None when git cannot say."""
+    try:
+        completed = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return (completed.stdout.strip() or None) if completed.returncode == 0 else None
+
+
+def _godot_version(godot_binary: str) -> Optional[str]:
+    """What the tested binary prints for --version, or None. It ends with the build's short commit."""
+    try:
+        completed = subprocess.run([godot_binary, "--version"], capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return _last_non_empty_line(completed.stdout) if completed.returncode == 0 else None
+
+
 def summarise(results: List[TestResult]) -> Dict[str, object]:
     summary = {
         "total": len(results),
@@ -2945,6 +2973,10 @@ def main() -> int:
                     duration=0.0, exit_code=1, stdout="", stderr=reason, reasons=[reason]))
 
     summary = summarise(all_results)
+    summary["schema"] = REPORT_SCHEMA
+    # Null when unknown; the release candidate gate refuses such a report (#1863).
+    summary["commit"] = _source_commit()
+    summary["godot_version"] = None if args.skip_gd else _godot_version(args.godot_binary)
     summary["profile"] = profile_name
     summary["gd_mode"] = resolved_gd_mode
     summary["scenario_config"] = str(config_display)

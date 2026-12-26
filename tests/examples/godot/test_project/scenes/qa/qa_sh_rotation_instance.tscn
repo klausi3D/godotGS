@@ -14,7 +14,6 @@ test_duration = 300.0
 route_role = "candidate"
 capture_slot = "sh_rotation"
 route_label = "instance"
-ssim_threshold = 0.95
 capture_delay_frames = 10
 orbit_target = Vector3(0, 0, -4)
 rotation_angles = [0.0, 45.0, 90.0, 135.0]

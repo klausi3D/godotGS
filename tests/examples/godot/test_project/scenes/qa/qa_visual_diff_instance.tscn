@@ -14,7 +14,6 @@ test_duration = 120.0
 route_role = "candidate"
 capture_slot = "visual_diff"
 route_label = "instance"
-ssim_threshold = 0.95
 capture_delay_frames = 10
 orbit_target = Vector3(0, 0, -4)
 rotation_angles = [0.0]
