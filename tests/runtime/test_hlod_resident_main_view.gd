@@ -4125,7 +4125,7 @@ func _run_resident_edit_proof(world_node: GaussianSplatWorld3D, renderer: Gaussi
 	var empty_frames := 0
 	var st := {}
 	while red_frames < AT_FRAMES:
-		await RenderingServer.frame_post_draw
+		await GsRuntimeReport.frame_drawn()
 		st = renderer.get_render_stats()
 		if not _check(Time.get_ticks_msec() < deadline, "edit: the edited world was not drawn in time (red=%d grey=%d empty=%d outdated=%s reason=%s)" % [
 				red_frames, grey_frames, empty_frames, st.get("hlod_outdated_worlds", "MISSING"), st.get("hlod_reason", "MISSING")]):
@@ -4158,7 +4158,7 @@ func _run_resident_edit_proof(world_node: GaussianSplatWorld3D, renderer: Gaussi
 	world_node.scale = Vector3(1, 2, 1)
 	var gone := false
 	while not gone:
-		await RenderingServer.frame_post_draw
+		await GsRuntimeReport.frame_drawn()
 		if not _check(Time.get_ticks_msec() < deadline, "edit: the stretched world is still drawn"):
 			return false
 		image = get_root().get_texture().get_image()
@@ -4166,7 +4166,7 @@ func _run_resident_edit_proof(world_node: GaussianSplatWorld3D, renderer: Gaussi
 	world_node.scale = Vector3.ONE
 	red_frames = 0
 	while red_frames < AT_FRAMES:
-		await RenderingServer.frame_post_draw
+		await GsRuntimeReport.frame_drawn()
 		if not _check(Time.get_ticks_msec() < deadline, "edit: the world did not come back after it was stretched"):
 			return false
 		image = get_root().get_texture().get_image()

@@ -153,6 +153,8 @@ bool options_override_active = false;
 BuildOptions options_override;
 void (*background_hook)(void *) = nullptr;
 void *background_hook_userdata = nullptr;
+void (*layout_hook)(void *) = nullptr;
+void *layout_hook_userdata = nullptr;
 #endif
 
 } // namespace
@@ -201,6 +203,11 @@ void set_background_hook_for_test(void (*p_hook)(void *), void *p_userdata) {
 	background_hook = p_hook;
 	background_hook_userdata = p_userdata;
 }
+
+void set_layout_hook_for_test(void (*p_hook)(void *), void *p_userdata) {
+	layout_hook = p_hook;
+	layout_hook_userdata = p_userdata;
+}
 #endif
 
 namespace {
@@ -227,8 +234,8 @@ Input take_input(const Ref<GaussianSplatWorld> &p_source) {
 }
 
 // Any thread. p_cancelled is null on the main thread, which takes the process's slot for an offline job. A background bake has
-// a slot of its own, and captures the snapshot as well.
-Build run(const Input &p_input, const Budget &p_budget, const BuildOptions &p_options, const std::atomic<bool> *p_cancelled) {
+// a slot of its own, and captures the snapshot as well. p_attempts: how often it starts over when the splats change their number.
+Build run(const Input &p_input, const Budget &p_budget, const BuildOptions &p_options, const std::atomic<bool> *p_cancelled, int p_attempts = 3) {
 	Build out;
 	out.key = p_input.key;
 	const uint64_t started = OS::get_singleton()->get_ticks_usec();
@@ -276,16 +283,36 @@ Build run(const Input &p_input, const Budget &p_budget, const BuildOptions &p_op
 	// fails the bake (it compares its source at the end) nor gets into it.
 	Ref<GaussianData> data;
 	data.instantiate();
+#ifdef TESTS_ENABLED
+	if (p_cancelled && layout_hook) {
+		layout_hook(layout_hook_userdata);
+	}
+#endif
+	bool same_layout = false;
 	{
 		LocalVector<Gaussian> splats;
 		LocalVector<Vector3> sh;
 		uint32_t first_order = 0, high_order = 0;
 		GaussianData::ChunkSnapshotMetadata state;
-		if (!copy_splats(**p_input.data, source_count, splats, sh, first_order, high_order, state) || high_order != source_high) {
+		same_layout = copy_splats(**p_input.data, source_count, splats, sh, first_order, high_order, state) && high_order == source_high;
+		// A source that grew gives its first splats without an error. Asked after the copy: if the number is still the same, then
+		// either the copy has all splats of its revision, or that revision is out of date and the next bake follows.
+		uint32_t now_count = 0, now_high = 0;
+		same_layout = same_layout && p_input.data->capture_save_layout(now_count, now_high) == OK && now_count == source_count && now_high == source_high;
+		if (same_layout) {
+			out.key.revision = state.content_revision;
+			data->set_gaussian_payload(splats, sh, first_order, high_order, state.is_2d_mode, state.is_antialiased);
+		}
+	}
+	if (!same_layout) {
+		if (p_attempts <= 1) {
 			return refuse(Refusal::BAKE_FAILED, "the payload changed its size before it could be copied");
 		}
-		out.key.revision = state.content_revision;
-		data->set_gaussian_payload(splats, sh, first_order, high_order, state.is_2d_mode, state.is_antialiased);
+		// The budgets have to hold for the new number, too. The revision is read before the layout, so a refusal is never
+		// noted for a newer state than the one it is about.
+		Input again = p_input;
+		again.key.revision = p_input.data->get_content_revision();
+		return run(again, p_budget, p_options, p_cancelled, p_attempts - 1);
 	}
 	// Names the first splat whose values make no sense (a negative scale, an opacity over 1). It refuses nothing: the bake decides.
 	String invalid;

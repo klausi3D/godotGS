@@ -1808,6 +1808,48 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] runtime edits: a 
 	CHECK_FALSE(scene.node->is_hlod_outdated_for_testing());
 }
 
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] runtime edits: splats added after a bake read their number are in its tree, and its budget holds for them") {
+	for (const bool over_budget : { false, true }) {
+		C2bScene scene(nullptr);
+		if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+		const Ref<GaussianData> data = scene.world->get_gaussian_data();
+		const Vector<String> before = splats_of(data);
+		const uint64_t builds = art::builds().load(), refusals = art::refusals().load();
+		art::Budget five;
+		five.max_splats = 5u; // The world has 4, then 6.
+		if (over_budget) { art::set_budget_override_for_test(&five); }
+		struct Growth {
+			Ref<GaussianData> data;
+			int calls = 0;
+			Growth() {
+				art::set_layout_hook_for_test([](void *p_growth) {
+					Growth *growth = static_cast<Growth *>(p_growth);
+					if (growth->calls++ == 0) {
+						LocalVector<Gaussian> splats;
+						const Ref<GaussianData> six = wall_data(6);
+						for (int i = 0; i < 6; ++i) { splats.push_back(six->get_gaussian(i)); }
+						growth->data->set_gaussians(splats);
+					}
+				}, this);
+			}
+			~Growth() { art::set_layout_hook_for_test(nullptr, nullptr); }
+		} growth;
+		growth.data = data;
+		commit_colour(data, 0, 0.5f);
+		CHECK(scene.finish_rebuild());
+		CHECK(data->get_count() == 6);
+		GaussianSplatSceneDirector::WorldSubmission s;
+		if (!scene.submission(s) || s.hlod_snapshot.is_null()) { FAIL("the world left the HLOD route: ", s.hlod_reason); return; }
+		CHECK_MESSAGE(drawn_splats(s.hlod_snapshot) == (over_budget ? before : splats_of(data)), "over the budget: ", over_budget);
+		CHECK_MESSAGE(scene.node->is_hlod_outdated_for_testing() == over_budget, "over the budget: ", over_budget);
+		CHECK_MESSAGE(art::builds().load() == builds + (over_budget ? 0 : 1), "over the budget: ", over_budget);
+		CHECK_MESSAGE(art::refusals().load() == refusals + (over_budget ? 1 : 0), "over the budget: ", over_budget);
+		CHECK_FALSE(scene.finish_rebuild()); // Nothing is left to do, and a refusal is not tried again every frame.
+		CHECK_MESSAGE(growth.calls == (over_budget ? 1 : 2), "over the budget: ", over_budget);
+		art::set_budget_override_for_test(nullptr);
+	}
+}
+
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] runtime edits: a bake for a world that is no longer shown is dropped, and one runs at a time") {
 	const uint64_t builds = art::builds().load(), refusals = art::refusals().load();
 	enum { CLEARED, REPLACED, DELETED, ENDS };

@@ -160,6 +160,8 @@ void set_budget_override_for_test(const Budget *p_budget);
 void set_options_override_for_test(const BuildOptions *p_options);
 // Test-only: called on the worker of a BackgroundBuild after it copied the splats, before it bakes (nullptr: nothing).
 void set_background_hook_for_test(void (*p_hook)(void *), void *p_userdata);
+// Test-only: called on the same worker after it read the number of splats, before it copies them (nullptr: nothing).
+void set_layout_hook_for_test(void (*p_hook)(void *), void *p_userdata);
 #endif
 
 } // namespace gs_hlod_resident_auto_tree
