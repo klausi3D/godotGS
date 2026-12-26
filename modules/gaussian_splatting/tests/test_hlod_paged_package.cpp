@@ -1280,6 +1280,21 @@ struct ScopedImportErrors : public ErrorHandlerList {
 	}
 };
 
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO] save_hlod_paged() names the limit in memory and the way around it") {
+	Ref<GaussianSplatWorld> world = make_world(20000, 0);
+	GS_NEED(world->bake_hlod() == OK);
+	// The snapshot counts what is allocated, used or not, so a small world gets over the limit without the memory for its splats.
+	GaussianSplatHlodTree tree = world->get_hlod_tree();
+	tree.interior_gaussians.reserve(uint32_t(GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT / sizeof(Gaussian)) + 1u);
+	world->set_hlod_tree(std::move(tree));
+	const String path = temp_path("over_the_limit");
+	ScopedImportErrors errors;
+	CHECK(world->save_hlod_paged(path) == ERR_OUT_OF_MEMORY);
+	CHECK_FALSE(FileAccess::exists(path));
+	CHECK(errors.any_contains("hlod_cpu_admission_limit", "20000 splats"));
+	CHECK(errors.any_contains("1024 MiB", "GaussianSplatHlodAutoTree.build()"));
+}
+
 // Codex P2 on #1641: an HLOD source whose tree carries instance and top-level node tables is refused with its own reason,
 // never baked again (which would drop those tables) and never written.
 TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the paged V4 import option refuses an instanced HLOD source instead of dropping its instances (N1b)") {

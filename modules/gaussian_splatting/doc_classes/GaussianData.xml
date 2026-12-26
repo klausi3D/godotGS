@@ -293,6 +293,7 @@
 			<param index="1" name="color" type="Color" />
 			<description>
 				Overwrites the color of a single splat at [param index] in the runtime modification overlay. Does not alter the original resource data.
+				[param color] is the visible color without view-dependent parts: [constant Color.BLACK] is black. [method commit_runtime_changes] converts it to the encoding of the splat. Splats with the legacy encoding, which is also the one of splats without a tag, can only show values between -0.25 and 1.25; others become the nearest one.
 			</description>
 		</method>
 		<method name="set_runtime_opacity">
@@ -309,7 +310,7 @@
 			<param index="1" name="count" type="int" />
 			<param index="2" name="color" type="Color" />
 			<description>
-				Applies [param color] to [param count] splats starting at index [param start] in the runtime modification overlay.
+				Applies [param color], a visible color as in [method set_runtime_color], to [param count] splats starting at index [param start] in the runtime modification overlay.
 			</description>
 		</method>
 		<method name="mark_range_dirty">
@@ -324,6 +325,7 @@
 			<return type="void" />
 			<description>
 				Commits all pending runtime modifications into the main Gaussian storage. After this call, runtime overlays are merged and the modification state is cleared.
+				A [GaussianSplatWorld3D] that shows a world with these splats draws the change some time later, see [method GaussianSplatWorld3D.get_edit_status]. [b]Collision does not follow:[/b] shapes that were baked from the splats stay as they are until you bake them again.
 			</description>
 		</method>
 		<method name="revert_runtime_changes">
@@ -340,7 +342,7 @@
 			<param index="3" name="opacity" type="float" />
 			<param index="4" name="hardness" type="float" />
 			<description>
-				Applies a spherical brush stroke at [param center] with the given [param radius], [param color], [param opacity], and [param hardness]. Affected splats have their colors blended in the runtime overlay.
+				Applies a spherical brush stroke at [param center] with the given [param radius], [param color], [param opacity], and [param hardness]. Affected splats have their visible colors blended with [param color] in the runtime overlay.
 			</description>
 		</method>
 		<method name="get_brush_strokes">
@@ -367,14 +369,14 @@
 			<param index="0" name="center" type="Vector3" />
 			<param index="1" name="radius" type="float" />
 			<description>
-				Captures and returns the current state of all splats within [param radius] of [param center] as a dictionary. Used for undo/redo support in painting workflows.
+				Captures and returns the current state of all splats within [param radius] of [param center] as a dictionary. Used for undo/redo support in painting workflows. The colors in it are visible colors.
 			</description>
 		</method>
 		<method name="restore_brush_stroke">
 			<return type="void" />
 			<param index="0" name="saved_state" type="Dictionary" />
 			<description>
-				Restores splat state from a dictionary previously returned by [method capture_brush_affected_state]. Used to undo brush strokes.
+				Restores splat state from a dictionary previously returned by [method capture_brush_affected_state]. Used to undo brush strokes. Before [method commit_runtime_changes] the splats get back exactly what they had. After it, the old values come back as runtime modifications that need a commit too, and the colors are equal up to rounding.
 			</description>
 		</method>
 		<method name="get_antialiased">

@@ -9,14 +9,14 @@
 //   - a reimport marks the loaded resource as edited: Resource::reload_from_file() copies the new state through
 //     Object::set(). GaussianEditorPlugin takes that mark back (before_reload(), after_reload()).
 //   - when GaussianSplatWorld's own saver fails, as it must for a V4 paged world, which has no splats in memory,
-//     ResourceSaver tries the next one. The engine's binary saver accepts the same extension and wrote an empty world.
+//     ResourceSaver tries the next one. The engine's binary saver took the same extension and wrote an empty world. It takes a
+//     resource's get_base_extension(), so GaussianSplatWorld keeps the default one.
 // The engine's text and binary savers do the same to a .tres or .res of any world: GaussianData does not store its splats as
 // properties, so the file holds none, and they report success.
 //
 // install() registers a saver that refuses these saves with a message and GaussianSplatWorld's own one, and replaces the
 // engine's text and binary savers by ones that decline them as well, because ResourceSaver goes on to the next saver after
-// an error. When gaussian_splat_world.h can change (it is a source of the big test world's cache key), dropping
-// GaussianSplatWorld::get_base_extension() takes .gsplatworld out of the binary saver's reach.
+// an error.
 namespace gs_import_source_guard {
 
 void install();

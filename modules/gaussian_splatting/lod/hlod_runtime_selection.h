@@ -93,6 +93,8 @@ constexpr double kRecordAdmissionFactor = 0.8;
 // Refinement band factor h (ADR 6.4, 6.7): a node with tau < e <= h x tau sits in its band. Without the cross-fade the
 // band is threshold hysteresis; with it (CutRequest::crossfade) the band is the parent -> children blend.
 constexpr double kRefineBandFactor = 1.25;
+// 2^100, above every projected error: puts outdated nodes first and keeps their order among themselves exactly.
+constexpr double kOutdatedPriority = 1267650600228229401496703205376.0;
 // #1450: the finest splat a main view refines into, as the mean 3-sigma diameter in pixels of a node's splats. Without a
 // limit the cut took levels whose splats are far below a pixel, and the per-splat size tests of the depth pass then dropped
 // them one by one, which left holes in far ground.
@@ -174,6 +176,12 @@ struct CutRequest {
 	// The same streamed view in successive selections uses its cold priority order.
 	// Keep the fade history, including any movement already in progress.
 	bool stationary_stream = false;
+	// ADR 14.5.2: nodes that still show the world before an edit (EDIT_OUTDATED) are refined before all others, so that a
+	// player sees his own edit soon. Only for views near the edit: elsewhere a large edited region would take the budget from
+	// the foreground. The caps are the same, and an outdated group that does not fit is skipped, where any other ends the walk.
+	// stationary_stream is ignored meanwhile, because its walk would hold back finer nodes that are drawn already until the
+	// edited ones are loaded. false: selection is bit-identical to a snapshot without outdated nodes.
+	bool outdated_first = false;
 	// Optional limit on regular refinements and fades. The mandatory
 	// bootstrap still sees the entire admitted record budget. Zero disables.
 	uint32_t refinement_record_limit = 0;
