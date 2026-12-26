@@ -99,24 +99,22 @@ The route scenes leave their captures in `user://qa_route_captures`.
 
 **When the scorer changes,** change `SIMILARITY_SCORER` in the same script. The scenes write that name next to
 their scores, and the baseline comparison fails with `SIMILARITY NOT COMPARED` until the baseline holds
-scores of the same scorer. That is the state of the committed baseline now: its scores of 1.0 come from the
-first scorer, which did not see colour ([#1864](https://github.com/klausi3D/godotGS/issues/1864)). To
-recapture:
+scores of the same scorer. The committed scores come from the current scorer
+([#1864](https://github.com/klausi3D/godotGS/issues/1864)). To recapture:
 
 1. Dispatch `baseline_qa.yml` on the branch: `gh workflow run baseline_qa.yml --ref <branch>`. It measures the
    scenes on the GPU runner. No workflow writes this baseline, and `baseline_mode=update` refreshes only the
    golden images of the GPU harness.
 2. Check in the artifact `baseline-qa-gpu-results` that the three scenes pass and look at what else differs.
-   `capture_luma_range_00` of the four `qa_visual_diff_*` and `qa_sh_rotation_*` scenes must be about 0.408, not
-   the 0.567 of the committed baseline. That drop is explained below. Another value is not: find its cause before you
-   accept the new scores.
+   `capture_luma_range_00` of the four `qa_visual_diff_*` and `qa_sh_rotation_*` scenes must be about 0.408, as in
+   the committed baseline. If it is not, find the cause before you accept the new scores.
 3. Copy from its `tests/ci/qa_results.json` into `tests/ci/baselines/qa_results.json`: the `ssim_*` metrics and
    `similarity_scorer` of the three scenes, and the `capture_*` metrics of the four scenes in step 2. No check compares
-   the `capture_*` values, but the old ones describe a brighter picture. Name the run under `provenance`, replace the
-   statement there that nothing pins the capture size, and commit it for review.
+   the `capture_*` values, but they show which picture the scores belong to. Name the run under `provenance` and commit
+   it for review.
 
-**Why the pictures are darker than the baseline.** This is a change of the test, not of the renderer. The PLY file has
-no normals. Loaded directly, every splat gets the normal (0, 0, 1). Imported by the editor, it gets a zero normal, and
+**Why the pictures are darker than before #1864.** The first baseline had 0.567. This is a change of the
+test, not of the renderer. The PLY file has no normals. Loaded directly, every splat gets the normal (0, 0, 1). Imported by the editor, it gets a zero normal, and
 the renderer derives one from the splat's shape. Until 10 October 2026 the QA suite did not import its project, so the
 node scenes loaded the PLY directly, and the world file was baked from the same direct load. Since
 [#1149](https://github.com/klausi3D/godotGS/pull/1149) the suite imports first. In every GPU result that is still stored
