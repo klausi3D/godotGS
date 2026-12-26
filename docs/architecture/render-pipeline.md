@@ -116,8 +116,8 @@ transparent object that is not wholly behind its splats,
 transparent pass. It keeps the order of Godot's list and cuts it in three:
 
 1. Objects behind the splats, then the objects that are neither behind nor in front, are drawn as
-   always. `gs_transparent_order::SplatBounds` decides that from world-space bounds: one box is
-   behind another if a plane separates them and the camera is on the side of the other. Bounds that
+   always. `gs_transparent_order::SplatBounds` decides that from world-space bounds, grown by how far
+   wind and effectors can move a splat (`gaussian_get_drawn_world_aabb`): one box is behind another if a plane separates them and the camera is on the side of the other. Bounds that
    say nothing (smoke around a statue, water with a tree in it) count as neither.
 2. The splats are composited into a layer of their own, and the layer is blended over the scene.
    With MSAA it is blended into every sample, so the samples of a mesh edge keep their colors.
@@ -138,6 +138,9 @@ What follows from that:
   stencil or without a depth test in the middle of the list is drawn before the splats only.
 - `hint_screen_texture` and `hint_depth_texture` see the splats in materials of objects that are not
   behind them. The normal-roughness texture does not have them.
+- SSIL and compositor effects at `POST_TRANSPARENT` run before the splats when every transparent object is
+  behind them (or there is none), and after them otherwise. So with SSIL, or with such an effect, the
+  light around splats can change when a pane of glass comes into view.
 - The scene depth buffer never contains splats, so TAA, FSR2 and depth of field see what they see
   without a transparent object.
 - The composite and the clip of the splats use the opaque depth, also if a transparent object
@@ -146,6 +149,17 @@ What follows from that:
   as always, and nothing is blended.
 - An object whose mesh is moved outside its bounds by a shader can be taken for behind or in front;
   `custom_aabb` corrects that.
+
+The splats are rastered into a part of a larger grid when the view is smaller than the one before it (#1873).
+The depth pass reads only that part: `drawn_width` and `drawn_height` of `GsSplatSceneDepthPush`.
+
+If the per-pixel sorting cannot run, the splats are drawn over the objects around them, as before #1859, and
+`get_render_stats()` says so: `transparent_order_fallbacks_total`, `transparent_order_fallbacks_by_reason` and
+`transparent_order_last_fallback_reason`. `transparent_order_sorted_views_total`,
+`transparent_order_between_views_total` and `transparent_order_between_objects_last` count the views that were
+sorted and the surfaces drawn twice. All of them are for the whole process, not for one renderer. Forward Mobile
+does not count: it never asks. The GPU times are `splat_depth` and `transparent_order` in `gpu_pass_timing`
+([timing reference](../timing_metrics_reference.md#gpu-timing-completeness-bv-04b)).
 
 Multiview, reflection probes and Forward Mobile composite after the scene (below) and still
 paint splats over transparent objects.

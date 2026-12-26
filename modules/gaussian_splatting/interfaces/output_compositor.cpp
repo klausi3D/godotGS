@@ -2054,6 +2054,7 @@ bool OutputCompositor::write_splat_scene_depth(const RID &p_normal_depth_texture
     if (splat_scene_depth_pass.draw(GsSplatSceneDepthPass::MODE_SPLATS, p_depth_framebuffer, final_render_texture,
                 p_normal_depth_texture, RID(), splat_scene_depth_push)) {
         timestamp.finish();
+        GaussianSplatting::GpuPassTiming::record_dispatch(rd, GaussianSplatting::GpuPassTiming::PASS_SPLAT_DEPTH);
     } else {
         gs_transparent_order::stats().record_fallback(gs_transparent_order::FALLBACK_SPLAT_DEPTH);
         WARN_PRINT_ONCE("[OutputCompositor] The depth of the splats could not be written; the splats are drawn over the transparent objects they surround.");

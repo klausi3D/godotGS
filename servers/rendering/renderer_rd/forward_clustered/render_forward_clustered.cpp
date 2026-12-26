@@ -2123,6 +2123,7 @@ bool RenderForwardClustered::_render_transparents_around_gaussian_splats(RenderD
 			draw(from, mixed_end, gate_framebuffer);
 		}
 		timestamp.finish();
+		GaussianSplatting::GpuPassTiming::record_dispatch(RD::get_singleton(), GaussianSplatting::GpuPassTiming::PASS_TRANSPARENT_ORDER);
 	}
 
 	draw(mixed_end, count, p_framebuffer);

@@ -200,6 +200,10 @@ reaches `gaussian_free()` through `RendererRD::Utilities::free()`. Calling
 ### `servers/rendering/renderer_rd/storage_rd/gaussian_splat_storage.cpp` (+94, new)
 Implementation of the above.
 
+#1859: a slot also has `world_margin`, how far wind and effectors can move a splat out of its
+world bounds; `gaussian_get_drawn_world_aabb()` returns the bounds with it. The transparent
+pass sorts against that box.
+
 ### `tests/servers/rendering/test_renderer_scene_cull.h` (+131, new)
 Unit tests for the visibility policy and scene cull additions.
 

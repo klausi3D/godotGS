@@ -393,6 +393,8 @@ objects or inside a scanned room) is sorted per pixel instead, and there this re
   denser than it is.
 - With the Mobile renderer, in XR and in reflection probes, splats are still painted over all
   transparent objects.
+- With SSIL, or with a compositor effect at `POST_TRANSPARENT`, the picture can change when a
+  transparent object in front of splats comes into view: only then do they see the splats.
 
 **Workaround:** split large transparent objects, so that each part is wholly in front of the splats
 or wholly behind them, and give particles a tight `visibility_aabb`. Or use `Alpha Scissor` or

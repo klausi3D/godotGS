@@ -152,12 +152,47 @@ TEST_CASE("[GaussianSplatting][TransparentOrder] The passes of the ordering have
 	CHECK(float(Dictionary(passes["transparent_order"])["time_ms"]) == doctest::Approx(2.0f));
 	CHECK(bool(Dictionary(passes["transparent_order"])["valid"]));
 	CHECK(float(timing["coherent_total_ms"]) == doctest::Approx(1.0f));
+	CHECK(float(timing["coherent_total_with_extra_passes_ms"]) == doctest::Approx(3.5f));
 	// A view without them reads "not measured" after a while, not the old time.
 	for (uint64_t i = 0; i <= PassTimingAccumulator::STALE_RESOLVES; i++) {
 		accumulator.ingest(FrameDurations());
 	}
 	CHECK_FALSE(accumulator.get_snapshot().valid[PASS_SPLAT_DEPTH]);
 	CHECK_FALSE(accumulator.get_snapshot().valid[PASS_TRANSPARENT_ORDER]);
+}
+
+// The frame total has the two passes, and is not reported for a frame in which one of them was submitted but not measured.
+TEST_CASE("[GaussianSplatting][TransparentOrder] The GPU time of a frame includes the ordering") {
+	using namespace GaussianSplatting::GpuPassTiming;
+	FrameDispatchRecords records;
+	records.begin_frame(35, ROUTE_HLOD_FUSED);
+	FrameDurations frame;
+	frame.has_data = true;
+	frame.serial = 35;
+	double pipeline_ms = 0.0;
+	for (uint32_t i = PASS_PROJECTION; i < PASS_COUNT; i++) {
+		if (i == PASS_TOTAL) {
+			continue;
+		}
+		records.record_dispatch(35, Pass(i));
+		frame.valid[i] = true;
+		frame.ms[i] = 1.0;
+		pipeline_ms += i < PASS_TOTAL ? 1.0 : 0.0;
+	}
+	PassTimingAccumulator accumulator;
+	accumulator.ingest(frame, 1, records.get(35));
+	FrameTotalGate gate;
+	CHECK(gate.update(accumulator.get_snapshot(), 35, 1));
+	CHECK(gate.total_ms == doctest::Approx(pipeline_ms + 2.0));
+	CHECK(accumulator.get_snapshot().coherent_total_ms == doctest::Approx(pipeline_ms));
+	frame.valid[PASS_TRANSPARENT_ORDER] = false;
+	accumulator.ingest(frame, 2, records.get(35));
+	CHECK_FALSE(FrameTotalGate().update(accumulator.get_snapshot(), 35, 1));
+	Dictionary metrics;
+	append_to_dictionary(metrics, accumulator.get_snapshot());
+	const Dictionary timing = metrics["gpu_pass_timing"];
+	CHECK_FALSE(bool(timing["coherent_has_all_extra_passes"]));
+	CHECK(Array(timing["coherent_total_excludes_passes"]).size() == 2);
 }
 
 } // namespace TestTransparentOrder
