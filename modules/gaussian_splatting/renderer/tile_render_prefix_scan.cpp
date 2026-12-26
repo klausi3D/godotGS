@@ -297,6 +297,7 @@ bool TileRenderer::TilePrefixScanStage::run_cpu_prefix_fallback(RenderingDevice 
     owner.async_readback.overflow_state.overflow_detected = cpu_result.indirect_dispatch.overflow_flag != 0u;
     owner.async_readback.overflow_state.last_unclamped_total = cpu_result.raw_total;
     owner.async_readback.overflow_state.sampled_records = cpu_result.raw_total;
+    owner.async_readback.overflow_state.sampled_frame_serial = owner.frame_state.current_frame_serial;
     owner.async_readback.overflow_state.sampled_cpu_draw_domain_count = owner.async_readback.overflow_state.count_cpu_draw_domain_count;
     owner.async_readback.overflow_state.first_frame_complete = true;
 

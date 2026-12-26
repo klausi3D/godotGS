@@ -19,11 +19,6 @@
   "limits_owner_ok": {},
   "known_failures": [
     {
-      "check": "lamp_off",
-      "issue": "#1860",
-      "seen": "The dark shadows of the lamps stay on the floor and the plant."
-    },
-    {
       "check": "lamp_like_mesh",
       "issue": "#1861",
       "seen": "Near a lamp the splat wall is brighter than a mesh wall."

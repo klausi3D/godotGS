@@ -240,6 +240,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Splat Worlds And Effectors Follow Physics Interpolation": RUNTIME_DIR / "test_world_effector_physics_interpolation.gd",
     "Splat Objects At Rest": RUNTIME_DIR / "test_splat_rest_cost.gd",
     "Splat Shadows In An Omni Lamp": RUNTIME_DIR / "test_splat_omni_shadow_faces.gd",
+    "Splat Shadows Follow Light Energy": RUNTIME_DIR / "test_splat_shadow_light_energy.gd",
     "Transparent Objects And Splats": RUNTIME_DIR / "test_splat_transparent_order.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "Splat Collision": RUNTIME_DIR / "test_splat_collision.gd",
@@ -267,6 +268,7 @@ WORLD_EFFECTOR_INTERPOLATION_SCENARIO = "Splat Worlds And Effectors Follow Physi
 WIND_EDGE_SCENARIO = "Wind Pushes Splats Into View"
 REST_COST_SCENARIO = "Splat Objects At Rest"
 OMNI_SHADOW_SCENARIO = "Splat Shadows In An Omni Lamp"
+SHADOW_ENERGY_SCENARIO = "Splat Shadows Follow Light Energy"
 TRANSPARENT_ORDER_SCENARIO = "Transparent Objects And Splats"
 WORLD_UPGRADE_SCENARIO = "Old World Imports Survive An Upgrade"
 WORLD_STREAMING_GATE_SCENARIO = "World Streaming Gate"
@@ -391,6 +393,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Splat Shadows In An Omni Lamp": ScenarioFixtureContract(
         GDS_TESTS["Splat Shadows In An Omni Lamp"], ()
+    ),
+    "GDScript: Splat Shadows Follow Light Energy": ScenarioFixtureContract(
+        GDS_TESTS["Splat Shadows Follow Light Energy"], ()
     ),
     "GDScript: Transparent Objects And Splats": ScenarioFixtureContract(
         GDS_TESTS["Transparent Objects And Splats"], ()
@@ -1934,7 +1939,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     if script in {GDS_TESTS[name] for name in (
             HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_CHANGING_RESOLUTION_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
             ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
-            REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, TRANSPARENT_ORDER_SCENARIO, WORLD_UPGRADE_SCENARIO, WORLD_STREAMING_GATE_SCENARIO)}:
+            REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, SHADOW_ENERGY_SCENARIO, TRANSPARENT_ORDER_SCENARIO, WORLD_UPGRADE_SCENARIO, WORLD_STREAMING_GATE_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
         # an explicit caller project still has precedence.
@@ -2217,6 +2222,7 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (WIND_EDGE_SCENARIO, "test_splat_wind_edge.gd"),
             (REST_COST_SCENARIO, "test_splat_rest_cost.gd"),
             (OMNI_SHADOW_SCENARIO, "test_splat_omni_shadow_faces.gd"),
+            (SHADOW_ENERGY_SCENARIO, "test_splat_shadow_light_energy.gd"),
             (TRANSPARENT_ORDER_SCENARIO, "test_splat_transparent_order.gd"),
             (WORLD_UPGRADE_SCENARIO, "test_world_upgrade.gd")):
         source = RUNTIME_DIR / source_name
