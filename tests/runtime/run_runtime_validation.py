@@ -267,6 +267,7 @@ WIND_EDGE_SCENARIO = "Wind Pushes Splats Into View"
 REST_COST_SCENARIO = "Splat Objects At Rest"
 OMNI_SHADOW_SCENARIO = "Splat Shadows In An Omni Lamp"
 WORLD_UPGRADE_SCENARIO = "Old World Imports Survive An Upgrade"
+WORLD_STREAMING_GATE_SCENARIO = "World Streaming Gate"
 HLOD_REQUIRED_PROFILES = ("streaming-gpu-ci", "release-ci")
 HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
 
@@ -1928,7 +1929,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     if script in {GDS_TESTS[name] for name in (
             HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_CHANGING_RESOLUTION_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
             ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
-            REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, WORLD_UPGRADE_SCENARIO)}:
+            REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, WORLD_UPGRADE_SCENARIO, WORLD_STREAMING_GATE_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
         # an explicit caller project still has precedence.
