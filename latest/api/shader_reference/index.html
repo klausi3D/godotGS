@@ -7684,7 +7684,7 @@
 
 
 <h1 id="shader-reference">Shader Reference<a class="headerlink" href="#shader-reference" title="Permanent link">¶</a></h1>
-<p>Coverage summary: <code>164</code> documented functions, <code>43</code> undocumented functions, <code>72</code> documented uniform fields, <code>102</code> undocumented uniform fields.</p>
+<p>Coverage summary: <code>167</code> documented functions, <code>43</code> undocumented functions, <code>72</code> documented uniform fields, <code>102</code> undocumented uniform fields.</p>
 <p>Undocumented entries are omitted by default. Use <code>--include-undocumented</code> to list them.</p>
 <h2 id="gs_shadow_blitglsl">gs_shadow_blit.glsl<a class="headerlink" href="#gs_shadow_blitglsl" title="Permanent link">¶</a></h2>
 <p><code>modules/gaussian_splatting/shaders/gs_shadow_blit.glsl</code></p>
@@ -7884,7 +7884,7 @@
     </tr>
     <tr>
       <td><pre><code>apply_color_grading_binning(vec3 color, uint instance_id)</code></pre></td>
-      <td>Apply color grading to splat color (binning stage) Operates in linear color space, before R11G11B10 packing. The grading parameters are fetched per-instance from instance_grading_buffer, which the binning shader binds alongside instance_buffer at binding 20.</td>
+      <td>Apply color grading to splat color (binning stage) Operates on the splat's own sRGB-encoded colour, before any light of the scene, so lights shine on the graded colour. The grading parameters are fetched per-instance from instance_grading_buffer, which the binning shader binds alongside instance_buffer at binding 20.</td>
     </tr>
   </tbody>
 </table></div>
@@ -8661,6 +8661,14 @@
       <td><pre><code>srgb_to_linear_exact(vec3 color)</code></pre></td>
       <td>Shared sRGB transfer functions for the composite paths. EXACT piecewise sRGB EOTF (IEC 61966-2-1). Used by every composite that injects the splat raster/painterly output -- premultiplied, display-referred, sRGB-encoded LDR (contract in interfaces/output_compositor_interfaces.h) -- into the LINEAR pre-tonemap internal scene buffer. It must be the exact inverse of the engine tonemapper's linear_to_srgb encode (tonemap.glsl uses the exact piecewise OETF), so 8-bit source content round-trips bit-stably through decode -&gt; linear tonemap -&gt; encode. The fast polynomial srgb_to_linear in viewport_blit.glsl carries ~0.4% error (~1 LSB), which measurably eats 1-LSB margins on this round trip (QA tie-break margin), so the source decode must use this function and not the approximation. sRGB decode does NOT commute with alpha premultiplication: callers holding a premultiplied sample must unpremultiply, decode, then re-premultiply.</td>
     </tr>
+    <tr>
+      <td><pre><code>gs_splat_to_linear(vec3 color)</code></pre></td>
+      <td>Decodes a splat's colour to linear light, so that light can be added to it (#1861). The curve is that of srgb_to_linear_exact(), but without a clamp: a lit colour may exceed 1 until the raster target clips it, and a sum below 0 (a negative light) stays below 0. Callers check for NaN and Inf first, because pow() and max() may hide them.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_linear_to_splat(vec3 color)</code></pre></td>
+      <td>The inverse of gs_splat_to_linear().</td>
+    </tr>
   </tbody>
 </table></div>
 
@@ -8887,7 +8895,7 @@
     </tr>
     <tr>
       <td><pre><code>gs_grid_colour(uint owner, uint slot, vec2 delta, vec3 conic, out vec3 colour)</code></pre></td>
-      <td>Check the slot owner and bilinearly interpolate visibility for a depth-tested pixel. Blend the result with the original HDR centre colour as capacity runs low.</td>
+      <td>Check the slot owner and bilinearly interpolate visibility for a depth-tested pixel. The two end colours are linear light (#1861), the result is encoded like the centre colour. Blend with the original HDR centre colour as capacity runs low.</td>
     </tr>
     <tr>
       <td><pre><code>gs_get_visible_gaussian_count()</code></pre></td>
@@ -8938,6 +8946,10 @@
     <tr>
       <td><pre><code>gs_receiver_shape(vec3 scale, vec3 point, vec3 conic, out GsReceiverShape shape)</code></pre></td>
       <td>The cheap part of the grid's conditions: a flat splat with a usable ellipse in front of the camera. The caller asks this before it forms the two end colours, so that a large round splat does not pay for a second light loop.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_light_splat(vec3 p_captured, float p_removed, vec3 p_light)</code></pre></td>
+      <td>Light on a splat, in linear light like on a mesh (#1861). p_captured is the splat's own colour, sRGB-encoded; p_removed is the share of it that shadows remove; p_light is all light that the scene adds, in linear light. Returns the encoded colour for blending. A splat without light and shadow keeps its colour bit by bit.</td>
     </tr>
     <tr>
       <td><pre><code>main()</code></pre></td>
