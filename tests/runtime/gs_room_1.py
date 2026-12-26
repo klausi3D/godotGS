@@ -242,7 +242,12 @@ def mesh_in_front(s: Shots):
         if there.sum() < 500:
             raise Blind(f"the {name} covers only {there.sum()} pixels")
         shares[name] = float((apart(both, alone)[there] > 0.02).mean())
-    return max(shares.values()), "share of a mesh just in front of splats that changes when the splats behind it are drawn: " + ", ".join(
+    for name in ("rug", "rug_orthographic"):
+        there = apart(s.reference(f"{name}_under_alone"), s.reference(f"{name}_none")) > 0.1
+        if there.sum() < 500:
+            raise Blind(f"the {name} under the floor covers only {there.sum()} pixels without the splats")
+        shares[f"{name}_under_the_splats"] = float((apart(s.reference(f"{name}_under_with_splats"), s.reference(f"{name}_under_none"))[there] > 0.02).mean())
+    return max(shares.values()), "share of a mesh just in front of splats that changes when they are drawn, and of splats just in front of a mesh that change when it is drawn: " + ", ".join(
         f"{name.replace('_', ' ')} {share:.3f}" for name, share in shares.items())
 
 
@@ -292,7 +297,7 @@ CHECKS = {
     "lamp_off": ("A lamp dimmed to nothing", lamp_off),
     "lamp_like_mesh": ("Lamp light on a wall", lamp_like_mesh),
     "wall_close": ("A wall from 0.3 m", wall_close),
-    "mesh_in_front": ("A door and a rug just in front of splats", mesh_in_front),
+    "mesh_in_front": ("A mesh just in front of splats, and just behind them", mesh_in_front),
     "character_front": ("Character in front of the curtain", _character("front")),
     "character_inside": ("Character half through the curtain", _character("inside")),
     "character_behind": ("Character behind the curtain", _character("behind")),

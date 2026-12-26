@@ -261,7 +261,7 @@ stay green. What it leaves in memory, and the first room after the way back, are
 | `lamp_off` | the room without lamps |
 | `lamp_like_mesh` | a mesh wall of the same colour under the same lamp |
 | `wall_close` | the same wall with black and with white behind it: what differs shines through |
-| `mesh_in_front` | the door, and a rug on the floor (perspective and orthographic), without the splats behind them |
+| `mesh_in_front` | the door, and a rug on the floor (perspective and orthographic), without the splats behind them; and the floor over the same rug 2 cm below it, without the rug |
 | `character_front`, `_inside`, `_behind`, `character_shadow` | the same pose with a mesh board, walls and floor in place of the splats |
 | `stands_still`, `level_picture` | the first picture of the same view |
 | `level_memory` | the memory after the first two level changes |

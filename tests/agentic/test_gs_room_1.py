@@ -75,6 +75,8 @@ def good_run(folder: Path) -> dict:
                   "glass_behind_nothing": glass, "glass_behind_nothing_without": plain, "glass_behind_curtain_without": plain,
                   "wall_unlit": plain, "wall_mesh_unlit": plain, "wall_lit": flat(150), "wall_mesh_lit": flat(152),
                   "door_alone": him, "rug_alone": him, "rug_orthographic_alone": him, "rug_none": plain, "rug_orthographic_none": plain,
+                  "rug_under_alone": him, "rug_orthographic_under_alone": him, "rug_under_with_splats": flat(140), "rug_orthographic_under_with_splats": flat(140),
+                  "rug_under_none": flat(140), "rug_orthographic_under_none": flat(140),
                   "door_with_splats": over, "rug_with_splats": over, "rug_orthographic_with_splats": over,
                   "wall_close_black": plain, "wall_close_white": flat(101), "wall_far_black": plain, "wall_far_white": plain,
                   "character_without": plain, "character_mesh_without": plain, "character_mesh_front": him, "character_mesh_inside": half,
@@ -145,6 +147,14 @@ class Checks(unittest.TestCase):
                     self.setUp()
                     self.show(blind)
                     self.assertEqual(self.states()[check], room.NOT_RUN)
+
+    def test_a_mesh_just_behind_splats(self):
+        for name, image, state in (("rug_under_with_splats", flat(220, SPOT), room.FAIL), ("rug_orthographic_under_with_splats", flat(220, SPOT), room.FAIL),
+                                   ("rug_under_alone", flat(None), room.NOT_RUN)):
+            with self.subTest(name):
+                self.setUp()
+                self.show((f"references/{name}", image))
+                self.assertEqual({c: s for c, s in self.states().items() if s != room.PASS}, {"mesh_in_front": state})
 
     def test_a_missing_picture_or_number_does_not_pass(self):
         shutil.rmtree(self.folder / "references")

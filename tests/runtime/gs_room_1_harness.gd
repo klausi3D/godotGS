@@ -340,6 +340,7 @@ func _references() -> void:
 
 # A mesh a few centimetres in front of splats, seen at an angle: the door in the splat wall, and a rug on the splat floor. The rug
 # also with an orthographic camera. The splats are behind the mesh everywhere, so it looks the same without them.
+# Then the same rug 2 cm under the splat floor. Now the splats hide it, so the floor looks the same without the rug.
 func _mesh_in_front() -> void:
 	_show_all()
 	_hide_lamps(true)
@@ -363,6 +364,12 @@ func _mesh_in_front() -> void:
 		await _save("references", view + "_alone")
 		_mesh.visible = false
 		await _save("references", view + "_none")
+		_stand_in([[Vector3(0.6, -0.03, 2.0), Vector3(0.9, 0.02, 0.9), Color(0.75, 0.15, 0.5)]])
+		await _save("references", view + "_under_alone")
+		_room.world.visible = true
+		await _save("references", view + "_under_with_splats")
+		_mesh.visible = false
+		await _save("references", view + "_under_none")
 	_room.camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	_show_all()
 
