@@ -1,6 +1,8 @@
 extern "C" int test_transparent_order_cpp_force_link() { return 0; }
 #include "test_macros.h"
+#include "../renderer/device_vram_ledger.h"
 #include "../renderer/gpu_pass_timing.h"
+#include "../renderer/hlod_transparent_order_budget.h"
 #include "../renderer/transparent_order.h"
 #include "../renderer/transparent_order_stats.h"
 #include "core/math/random_pcg.h"
@@ -124,6 +126,88 @@ TEST_CASE("[GaussianSplatting][TransparentOrder] A view that falls back says why
 	CHECK(int64_t(out["transparent_order_sorted_views_total"]) == 2);
 	CHECK(int64_t(out["transparent_order_between_views_total"]) == 1);
 	CHECK(int64_t(out["transparent_order_between_objects_last"]) == 3);
+}
+
+TEST_CASE("[GaussianSplatting][TransparentOrder] The textures are part of the frame class, once") {
+	gs_hlod_budget::ClassInputs in;
+	in.g = 1000'000'000;
+	in.view_bytes = 100'000'000;
+	in.shadow_caster_bytes = 1'000'000;
+	const gs_hlod_budget::Classes without = gs_hlod_budget::budget_classes(in);
+	in.transparent_order_bytes = 50'000'000;
+	const gs_hlod_budget::Classes with = gs_hlod_budget::budget_classes(in);
+	CHECK(with.f == without.f + in.transparent_order_bytes);
+	CHECK(with.w == without.w - in.transparent_order_bytes);
+	CHECK(with.o == without.o);
+
+	RouteOwnedLedger ledger;
+	const auto at = [](uint64_t p_frame) { return RouteOwnedLedger::DeviceFrame(p_frame); };
+	ledger.observe(RouteOwnedLedger::TRANSPARENT_ORDER, 50, 0, at(10));
+	CHECK(ledger.live_bytes() == 50);
+	CHECK(ledger.live_bytes(RouteOwnedLedger::TRANSPARENT_ORDER) == 50);
+	ledger.observe(RouteOwnedLedger::TRANSPARENT_ORDER, 0, 50, at(11));
+	CHECK(ledger.live_bytes() == 0);
+	CHECK(ledger.retiring_bytes(RouteOwnedLedger::TRANSPARENT_ORDER) == 50);
+	ledger.expire(at(14), 3);
+	CHECK(ledger.total() == 0);
+}
+
+TEST_CASE("[GaussianSplatting][TransparentOrder] The pool gives way only if both pools and the textures stay within the limit") {
+	using Step = gs_hlod_budget::TransparentOrderStep;
+	gs_hlod_budget::TransparentOrderRequest ask;
+	ask.limit = 1000;
+	ask.held_bytes = 800;
+	ask.pool_bytes = 500;
+	ask.smallest_pool_bytes = 100;
+	ask.needed_bytes = 200;
+	CHECK(gs_hlod_budget::transparent_order_step(ask) == Step::DRAW);
+	ask.needed_bytes = 201;
+	CHECK(gs_hlod_budget::transparent_order_step(ask) == Step::SHRINK_POOL);
+	ask.needed_bytes = 600; // Exactly what the smallest pool leaves.
+	CHECK(gs_hlod_budget::transparent_order_step(ask) == Step::SHRINK_POOL);
+	ask.needed_bytes = 601;
+	CHECK(gs_hlod_budget::transparent_order_step(ask) == Step::REFUSE);
+	ask.settling = true;
+	CHECK(gs_hlod_budget::transparent_order_step(ask) == Step::WAIT);
+	ask.settling = false;
+	ask.needed_bytes = 300;
+	ask.gave_way = true;
+	CHECK(gs_hlod_budget::transparent_order_step(ask) == Step::REFUSE);
+	ask.gave_way = false;
+	ask.smallest_pool_bytes = 201; // Not beside the drawing one.
+	CHECK(gs_hlod_budget::transparent_order_step(ask) == Step::REFUSE);
+	ask.smallest_pool_bytes = 0;
+	ask.pool_bytes = 0; // No pool that could become smaller.
+	CHECK(gs_hlod_budget::transparent_order_step(ask) == Step::REFUSE);
+	ask.held_bytes = 1001;
+	ask.needed_bytes = 0;
+	CHECK(gs_hlod_budget::transparent_order_step(ask) == Step::REFUSE);
+}
+
+TEST_CASE("[GaussianSplatting][TransparentOrder] The reserve outlives glass that comes and goes, and a refusal is not asked again at once") {
+	gs_hlod_budget::TransparentOrder order;
+	const uint64_t hold = RetryHold::HOLD_MSEC;
+	order.reserve_bytes = 50;
+	order.asked_msec = 5000;
+	CHECK_FALSE(order.reserve_expired(5000 + hold - 1));
+	CHECK(order.reserve_expired(5000 + hold));
+	order.live_bytes = 50;
+	CHECK_FALSE(order.reserve_expired(5000 + hold));
+	order.live_bytes = 0;
+
+	order.yield_bytes = 60;
+	order.pool_replaced();
+	CHECK(order.yield_bytes == 0);
+	CHECK(order.gave_way);
+	order.refuse(7, 6000);
+	CHECK_FALSE(order.gave_way);
+	CHECK(order.refusals == 1);
+	CHECK(order.reserve_expired(6001)); // Nobody waits for it.
+	CHECK_FALSE(order.may_ask(7, 6001));
+	CHECK(order.may_ask(8, 6001)); // Another size, budget or world.
+	CHECK(order.may_ask(7, 6000 + hold));
+	order.refuse(0, 6000); // The memory is needed for something else.
+	CHECK_FALSE(order.may_ask(8, 6001));
 }
 
 TEST_CASE("[GaussianSplatting][TransparentOrder] After a failed texture a view waits before it tries again") {

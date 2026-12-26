@@ -160,7 +160,18 @@ If the per-pixel sorting cannot run, the splats are drawn over the objects aroun
 `get_render_stats()` says so: `transparent_order_fallbacks_total`, `transparent_order_fallbacks_by_reason` and
 `transparent_order_last_fallback_reason`. That is also so, from the same picture on, if one of the textures for the
 sorting cannot be created (`texture_not_created`): the view keeps none of them and tries again after a minute, or when
-its buffers are made anew. `transparent_order_texture_failures_total` counts the tries. `transparent_order_sorted_views_total`,
+its buffers are made anew. `transparent_order_texture_failures_total` counts the tries.
+
+The textures belong to the memory budget of the splats (`rendering/gaussian_splatting/hlod/route_vram_budget_mb`): they are
+the source `transparent_order` in `hlod_route_live_bytes_by_source` and a term of the frame class. The world, the views and
+the objects come first. If the textures do not fit beside a streamed world, a smaller pool is built beside the drawing one,
+and the old order stays until its bytes are free (`route_budget_waits`). If no smaller pool makes the room, or both pools do
+not fit for a moment, the old order stays (`route_budget_refused`) and the view asks again after a minute, or when its size,
+the budget or the world changes. The reserve stays for a minute after the last transparent object that needed it, so that
+an object that comes and goes does not rebuild the pool. When a world, a view or an object is refused for memory, the
+textures are freed first.
+
+`transparent_order_sorted_views_total`,
 `transparent_order_between_views_total` and `transparent_order_between_objects_last` count the views that were
 sorted and the surfaces drawn twice. All of them are for the whole process, not for one renderer. Forward Mobile
 does not count: it never asks. The GPU times are `splat_depth` and `transparent_order` in `gpu_pass_timing`

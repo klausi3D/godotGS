@@ -27,8 +27,12 @@ extends SceneTree
 # When a texture for the order cannot be made, the splats go over the transparent objects, in the same picture and in all that
 # follow, with one try and one count. Each of the textures fails once here.
 #
+# The textures for the order belong to the memory budget of the splats. In a budget without room for them, the pool of a streamed
+# world becomes smaller. The world never goes dark for them, the budget is never exceeded, and glass that comes and goes does
+# not rebuild the pool. If the smallest pool leaves no room, the old order stays, with the reason.
+#
 # GODOTGS_TRANSPARENT_ORDER_IMAGES=<dir> writes images for a person to look at. GODOTGS_TRANSPARENT_ORDER_ONLY=<mode> runs one
-# mode only (plain, held_grid, msaa, taa, fsr2, ssil, texture_failure, transparent_background, two_views): a software renderer does not finish all of them in time.
+# mode only (plain, held_grid, msaa, taa, fsr2, ssil, texture_failure, budget, transparent_background, two_views): a software renderer does not finish all of them in time.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const SCENARIO := "Transparent Objects And Splats"
@@ -44,6 +48,12 @@ const ON_GLASS: Array[Vector2i] = [Vector2i(128, 128), Vector2i(104, 104), Vecto
 const SMALL_VIEW := Vector2i(160, 160)
 const BESIDE := 48 # The transparent object beside the splats covers columns left of this one only.
 const RETRY_MSEC := 60_000 # RetryHold::HOLD_MSEC: a view without a texture tries again after this time.
+const BUDGET_VIEW := Vector2i(1024, 1024) # The textures take 20 MiB there.
+const BUDGET_WALL := 512 # Splats in a row.
+const BUDGET_ROOMY_MB := 1024
+const BUDGET_TIGHT_MB := 200
+const BUDGET_REFUSED_MB := 150
+const BUDGET_TOGGLE_MSEC := 30_000
 const PATCH := 4 # Half size in pixels: the average takes the dither of the splat raster out.
 
 var _report := GsRuntimeReport.new(SCENARIO)
@@ -485,6 +495,170 @@ func _check_new_try(label: String, old_order: Image, failures: int, right: Dicti
 	_check(int(_order.get("transparent_order_texture_failures_total", -1)) == failures, "%s: the new try failed" % label)
 
 
+func _set_budget(megabytes: int) -> void:
+	ProjectSettings.set_setting("rendering/gaussian_splatting/hlod/route_vram_budget_mb", megabytes)
+	ProjectSettings.emit_signal("settings_changed")
+
+
+# A wall of small splats in a paged file: its pool can have any size.
+func _streamed_wall(path: String) -> GaussianSplatWorld:
+	var count := BUDGET_WALL * BUDGET_WALL
+	var positions := PackedVector3Array()
+	positions.resize(count)
+	var scales := PackedVector3Array()
+	scales.resize(count)
+	scales.fill(Vector3(0.006, 0.006, 0.001))
+	var rotations: Array[Quaternion] = []
+	rotations.resize(count)
+	rotations.fill(Quaternion())
+	var opacities := PackedFloat32Array()
+	opacities.resize(count)
+	opacities.fill(0.98)
+	var sh := PackedFloat32Array()
+	sh.resize(count * 3)
+	for i in range(count):
+		positions[i] = Vector3(i % BUDGET_WALL - BUDGET_WALL / 2, i / BUDGET_WALL - BUDGET_WALL / 2, 0) / 256.0
+		sh[i * 3] = 1.2
+		sh[i * 3 + 1] = -1.2
+		sh[i * 3 + 2] = -0.4
+	var data := GaussianData.new()
+	data.resize(count)
+	data.set_positions(positions)
+	data.set_scales(scales)
+	data.set_rotations(rotations)
+	data.set_opacities(opacities)
+	data.set_spherical_harmonics(sh)
+	var world := GaussianSplatWorld.new()
+	world.gaussian_data = data
+	if world.bake_hlod() != OK or world.save_hlod_paged(path) != OK:
+		return null
+	return ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
+
+
+func _budget_view(resource: GaussianSplatWorld, megabytes: int, glass: bool) -> GaussianSplatWorld3D:
+	_set_budget(megabytes)
+	var sub := SubViewport.new()
+	sub.size = BUDGET_VIEW
+	sub.own_world_3d = true
+	sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	get_root().add_child(sub)
+	_viewport = sub
+	_build(sub)
+	_show(false, false, [_loose(_glass(1.0))] if glass else [])
+	var world := GaussianSplatWorld3D.new()
+	world.world = resource
+	_scene.add_child(world)
+	return world
+
+
+func _close_budget_view() -> void:
+	_show(false, false, [])
+	_viewport.queue_free()
+	for i in 6:
+		await GsRuntimeReport.frame_drawn()
+
+
+# Draws until `until` (called with the renderer's numbers) holds, at least `frames` pictures. In each of them the world is there
+# and the budget holds. `loading`: the world may be missing until it is drawn for the first time.
+func _budget_frames(label: String, world: GaussianSplatWorld3D, until: Callable, frames := 12, loading := false) -> Dictionary:
+	var limit := mini(_deadline, Time.get_ticks_msec() + STARTUP_MSEC)
+	var stats := {}
+	var dark := 0
+	var over := 0
+	var done := 0
+	var drawn := 0
+	while true:
+		await GsRuntimeReport.frame_drawn()
+		var img := _viewport.get_texture().get_image()
+		stats = world.get_renderer().get_render_stats()
+		var middle := img.get_pixelv(BUDGET_VIEW / 2)
+		var beside := img.get_pixelv(BUDGET_VIEW / 2 + Vector2i(BUDGET_VIEW.x * 17 / 100, 0))
+		var there := middle.r > 0.4 and beside.r > 0.4
+		stats["glass_in_front"] = middle.g > 0.5
+		loading = loading and not there
+		if not loading:
+			drawn += 1
+			dark += 0 if there else 1
+			done = done + 1 if there and until.call(stats) else 0
+		over += 1 if int(stats["hlod_route_owned_bytes"]) > int(stats["hlod_budget_g_bytes"]) else 0
+		if done >= frames:
+			break
+		if Time.get_ticks_msec() > limit:
+			_check(false, "%s: not reached in time" % label)
+			break
+	_check(dark == 0, "%s: the world was missing in %d of %d pictures" % [label, dark, drawn])
+	_check(over == 0, "%s: %d pictures over the budget" % [label, over])
+	_check(int(stats["hlod_route_peak_bytes"]) <= int(stats["hlod_budget_g_bytes"]), "%s: %s bytes at most, the budget is %s" % [label, stats["hlod_route_peak_bytes"], stats["hlod_budget_g_bytes"]])
+	var row := {"pictures": drawn}
+	for key: String in stats:
+		if key.begins_with("transparent_order"):
+			_order[key] = stats[key]
+		if key.begins_with("hlod_transparent_order") or key in ["glass_in_front", "hlod_budget_g_bytes", "hlod_budget_class_f_bytes", "hlod_budget_class_w_bytes", "hlod_route_live_bytes", "hlod_route_peak_bytes", "hlod_bundle_builds", "hlod_route_live_bytes_by_source"]:
+			row[key] = stats[key]
+	_metrics[label] = row
+	return stats
+
+
+func _run_budget() -> void:
+	var counted := _by_reason("route_budget_refused") + _by_reason("route_budget_waits")
+	var path := "user://transparent_order_%d.gsplatworld" % OS.get_process_id()
+	var resource := _streamed_wall(path)
+	if _check(resource != null, "budget: the world could not be built"):
+		var glass := func() -> Array: return [_loose(_glass(1.0))]
+		var order_bytes := func(stats: Dictionary) -> int: return int(stats["hlod_route_live_bytes_by_source"].get("transparent_order", -1))
+		var pixels := BUDGET_VIEW.x * BUDGET_VIEW.y
+		var settled := func(stats: Dictionary) -> bool: return int(stats["hlod_route_retiring_bytes"]) == 0
+		var sorted := func(stats: Dictionary) -> bool: return settled.call(stats) and stats["glass_in_front"]
+
+		# With room, the pool stays.
+		var world := _budget_view(resource, BUDGET_ROOMY_MB, false)
+		var before := await _budget_frames("budget_roomy", world, settled, 60, true)
+		_show(false, false, glass.call())
+		var after := await _budget_frames("budget_roomy_glass", world, sorted)
+		_check(after["hlod_bundle_builds"] == before["hlod_bundle_builds"], "budget_roomy_glass: the pool was rebuilt although the textures fit")
+		# Color 8, depth 4 and gate 8 bytes per pixel, each once.
+		_check(order_bytes.call(before) == 0 and order_bytes.call(after) >= pixels * 20 and order_bytes.call(after) < pixels * 24, "budget_roomy_glass: the route counts %d bytes for %d pixels" % [order_bytes.call(after), pixels])
+		await _close_budget_view()
+
+		# Without room, the pool becomes smaller while the world draws on.
+		world = _budget_view(resource, BUDGET_TIGHT_MB, false)
+		before = await _budget_frames("budget_tight", world, settled, 60, true)
+		_show(false, false, glass.call())
+		after = await _budget_frames("budget_tight_glass", world, sorted, 60)
+		_check(int(after["hlod_transparent_order_pool_yields"]) == 1, "budget_tight_glass: forcing premise: the pool gave way %s times, not once" % after["hlod_transparent_order_pool_yields"])
+		# Glass that comes and goes each second.
+		var start := Time.get_ticks_msec()
+		var on := true
+		while Time.get_ticks_msec() < start + BUDGET_TOGGLE_MSEC:
+			on = not on
+			_show(false, false, glass.call() if on else [])
+			var until := Time.get_ticks_msec() + 1000
+			before = after
+			after = await _budget_frames("budget_toggle", world, func(stats: Dictionary) -> bool: return Time.get_ticks_msec() >= until and (not on or sorted.call(stats)), 1)
+			if not _check(after["hlod_bundle_builds"] == before["hlod_bundle_builds"], "budget_toggle: the pool was rebuilt"):
+				break
+		await _close_budget_view()
+
+		# Glass in the first picture of the world.
+		world = _budget_view(resource, BUDGET_TIGHT_MB, true)
+		await _budget_frames("budget_first_picture", world, sorted, 60, true)
+		await _close_budget_view()
+
+		# Not even the smallest pool leaves room.
+		world = _budget_view(resource, BUDGET_REFUSED_MB, false)
+		await _budget_frames("budget_refused_before", world, settled, 60, true)
+		var refused := _by_reason("route_budget_refused")
+		_show(false, false, glass.call())
+		after = await _budget_frames("budget_refused", world, func(_stats: Dictionary) -> bool: return true, 30)
+		_check(not after["glass_in_front"] and _by_reason("route_budget_refused") >= refused + 30, "budget_refused: refused in %d pictures" % (_by_reason("route_budget_refused") - refused))
+		_check(int(after["hlod_transparent_order_refusals"]) == 1, "budget_refused: asked %s times, not once" % after["hlod_transparent_order_refusals"])
+		_check(order_bytes.call(after) == 0, "budget_refused: textures although they were refused")
+		await _close_budget_view()
+	_set_budget(0)
+	DirAccess.remove_absolute(path)
+	_forced_fallbacks += _by_reason("route_budget_refused") + _by_reason("route_budget_waits") - maxi(counted, 0)
+
+
 # The copy of the depth cannot fail where nobody asks for it: without a failure, glass that writes depth costs one more texture.
 func _makes_depth_copy(glass: Callable, writes_depth: Callable, right: Dictionary) -> bool:
 	var sub := SubViewport.new()
@@ -810,6 +984,8 @@ func _run() -> void:
 		await _run_two_views()
 	if only in ["", "texture_failure"]:
 		await _run_texture_failures()
+	if only in ["", "budget"]:
+		await _run_budget()
 	if not only in ["", "transparent_background"]:
 		_finish()
 		return

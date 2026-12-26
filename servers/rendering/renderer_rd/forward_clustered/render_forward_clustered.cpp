@@ -2052,43 +2052,72 @@ bool RenderForwardClustered::_render_transparents_around_gaussian_splats(RenderD
 		stats.record_fallback(gs_transparent_order::FALLBACK_TEXTURE);
 		return false;
 	}
-	bool has_textures = true;
 	const auto test_size = [&](gs_transparent_order::OrderTexture p_texture) {
 		// The size of the view, or for a test one that no device allows.
 		return stats.test_failing_texture.load(std::memory_order_relaxed) == p_texture ? Size2i(1 << 20, 1 << 20) : Size2i();
 	};
-	const auto create = [&](gs_transparent_order::OrderTexture p_texture, const StringName &p_name, RD::DataFormat p_format, uint32_t p_usage, RD::TextureSamples p_samples = RD::TEXTURE_SAMPLES_1) {
-		const RID texture = has_textures ? rb->create_texture(RB_SCOPE_GAUSSIAN_ORDER, p_name, p_format, p_usage, p_samples, test_size(p_texture)) : RID();
-		has_textures = has_textures && texture.is_valid();
-		return texture;
-	};
+	struct Texture {
+		StringName name;
+		RD::DataFormat format = RD::DATA_FORMAT_MAX;
+		uint32_t usage = 0;
+		RD::TextureSamples samples = RD::TEXTURE_SAMPLES_1;
+		RID rid;
+	} textures[gs_transparent_order::TEXTURE_COUNT];
 	// The splats get a layer of their own, premultiplied, so that each sample of a multisampled scene is blended with them.
 	// With MSAA, the resolved color is free until the final resolve.
-	RID layer = rb->get_internal_texture(0);
 	if (!use_msaa) {
 		const uint32_t usage = RenderSceneBuffersRD::get_color_usage_bits(false, false, storage_bit) | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT;
-		layer = create(gs_transparent_order::TEXTURE_LAYER, RB_TEX_GAUSSIAN_LAYER, rb->get_base_data_format(), usage);
+		textures[gs_transparent_order::TEXTURE_LAYER] = { RB_TEX_GAUSSIAN_LAYER, rb->get_base_data_format(), usage };
 	}
 	// Without a stencil, which takes as many bytes as the depth: this texture is written by a depth-only pass and then sampled.
 	const uint32_t splat_depth_usage = RenderSceneBuffersRD::get_depth_usage_bits(false, false, storage_bit);
 	const RD::DataFormat splat_depth_format = RD::get_singleton()->texture_is_format_supported_for_usage(RD::DATA_FORMAT_D32_SFLOAT, splat_depth_usage) ? RD::DATA_FORMAT_D32_SFLOAT : RenderSceneBuffersRD::get_depth_format(false, false, storage_bit);
-	const RID splat_depth = create(gs_transparent_order::TEXTURE_SPLAT_DEPTH, RB_TEX_GAUSSIAN_DEPTH, splat_depth_format, splat_depth_usage);
+	textures[gs_transparent_order::TEXTURE_SPLAT_DEPTH] = { RB_TEX_GAUSSIAN_DEPTH, splat_depth_format, splat_depth_usage };
 	// The gate keeps the format of the scene depth: with another one, each material would need one more pipeline.
-	RID gate_texture;
 	if (mixed_begin < mixed_end) {
-		gate_texture = create(gs_transparent_order::TEXTURE_GATE, RB_TEX_GAUSSIAN_GATE, RenderSceneBuffersRD::get_depth_format(false, use_msaa, storage_bit), RenderSceneBuffersRD::get_depth_usage_bits(false, use_msaa, storage_bit), rb->get_texture_samples());
+		textures[gs_transparent_order::TEXTURE_GATE] = { RB_TEX_GAUSSIAN_GATE, RenderSceneBuffersRD::get_depth_format(false, use_msaa, storage_bit), RenderSceneBuffersRD::get_depth_usage_bits(false, use_msaa, storage_bit), rb->get_texture_samples() };
 	}
-	RID screen;
 	if (reads_color) {
-		screen = create(gs_transparent_order::TEXTURE_SCREEN, RB_TEX_GAUSSIAN_SCREEN, rb->get_base_data_format(), RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT);
+		textures[gs_transparent_order::TEXTURE_SCREEN] = { RB_TEX_GAUSSIAN_SCREEN, rb->get_base_data_format(), RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT };
 	}
 	// The opaque depth, if a transparent object overwrites it. The copy for hint_depth_texture serves if the scene has one. It must
 	// not be made here: if that failed, its name would stay taken, and no material could be drawn any more.
-	RID scene_depth_copy;
 	const bool has_depth_texture = rb->has_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_DEPTH) && rb->get_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_DEPTH).is_valid();
 	if (writes_depth && !use_msaa && !has_depth_texture) {
-		scene_depth_copy = create(gs_transparent_order::TEXTURE_DEPTH_COPY, RB_TEX_GAUSSIAN_SCENE_DEPTH, RD::DATA_FORMAT_R32_SFLOAT, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT);
+		textures[gs_transparent_order::TEXTURE_DEPTH_COPY] = { RB_TEX_GAUSSIAN_SCENE_DEPTH, RD::DATA_FORMAT_R32_SFLOAT, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT };
 	}
+
+	// They belong to the memory budget of the splats, which can have no room for them (yet).
+	uint64_t new_bytes = 0;
+	for (const Texture &texture : textures) {
+		if (texture.format != RD::DATA_FORMAT_MAX && !rb->has_texture(RB_SCOPE_GAUSSIAN_ORDER, texture.name)) {
+			new_bytes += gs_transparent_order::texture_bytes_upper_bound(rect.size.x, rect.size.y, 1u << uint32_t(texture.samples));
+		}
+	}
+	const Ref<GaussianSplatRenderer> &renderer = p_render_data->gaussian_splat_renderers[0];
+	gs_transparent_order::Fallback fallback = gs_transparent_order::FALLBACK_BUDGET;
+	if (renderer.is_valid() && !renderer->admit_transparent_order(rb.ptr(), new_bytes, fallback)) {
+		stats.record_fallback(fallback);
+		if (fallback == gs_transparent_order::FALLBACK_BUDGET) {
+			WARN_PRINT_ONCE("Gaussian splats are drawn over the transparent objects in front of them: the textures for the right order do not fit the memory budget of the splats (rendering/gaussian_splatting/hlod/route_vram_budget_mb, or the device memory).");
+		}
+		return false;
+	}
+	bool has_textures = true;
+	const uint64_t bytes_before = RD::get_singleton()->get_memory_usage(RD::MEMORY_TEXTURES);
+	for (int i = 0; i < gs_transparent_order::TEXTURE_COUNT && has_textures; i++) {
+		Texture &texture = textures[i];
+		if (texture.format != RD::DATA_FORMAT_MAX) {
+			texture.rid = rb->create_texture(RB_SCOPE_GAUSSIAN_ORDER, texture.name, texture.format, texture.usage, texture.samples, test_size(gs_transparent_order::OrderTexture(i)));
+			has_textures = texture.rid.is_valid();
+		}
+	}
+	const uint64_t bytes_after = RD::get_singleton()->get_memory_usage(RD::MEMORY_TEXTURES);
+	const RID layer = use_msaa ? rb->get_internal_texture(0) : textures[gs_transparent_order::TEXTURE_LAYER].rid;
+	const RID splat_depth = textures[gs_transparent_order::TEXTURE_SPLAT_DEPTH].rid;
+	const RID gate_texture = textures[gs_transparent_order::TEXTURE_GATE].rid;
+	const RID screen = textures[gs_transparent_order::TEXTURE_SCREEN].rid;
+	RID scene_depth_copy = textures[gs_transparent_order::TEXTURE_DEPTH_COPY].rid;
 	if (!has_textures) {
 		rb->clear_context(RB_SCOPE_GAUSSIAN_ORDER); // Those that were made do not help, and the memory is short.
 		rb_data->gaussian_order_hold.record_failure(now);
@@ -2096,6 +2125,10 @@ bool RenderForwardClustered::_render_transparents_around_gaussian_splats(RenderD
 		stats.record_fallback(gs_transparent_order::FALLBACK_TEXTURE);
 		WARN_PRINT_ONCE("Gaussian splats are drawn over the transparent objects in front of them: a texture for the right order could not be created. The view tries again after a minute, or when its size changes.");
 		return false;
+	}
+
+	if (renderer.is_valid() && bytes_after > bytes_before) {
+		renderer->note_transparent_order(rb.ptr(), RB_SCOPE_GAUSSIAN_ORDER, splat_depth, bytes_after - bytes_before);
 	}
 
 	// The splats are tested against the opaque scene, also when a transparent object writes depth.

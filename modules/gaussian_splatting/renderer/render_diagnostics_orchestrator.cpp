@@ -1905,10 +1905,17 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         f_terms["overlap"] = int64_t(classes.overlap);
         f_terms["overlap_records"] = int64_t(classes.inputs.overlap_records);
         f_terms["shadow_caster"] = int64_t(classes.inputs.shadow_caster_bytes);
+        f_terms["transparent_order"] = int64_t(classes.inputs.transparent_order_bytes);
         f_terms["cpu_view"] = int64_t(classes.inputs.cpu_view_bytes);
         f_terms["view_pixels"] = int64_t(classes.inputs.view_pixels);
         f_terms["splat_reserve"] = int64_t(classes.inputs.splat_reserve);
         stats["hlod_budget_f_terms"] = f_terms;
+        const auto &order = resource_state.hlod_transparent_order;
+        stats["hlod_transparent_order_reserve_bytes"] = int64_t(order.reserve_bytes);
+        stats["hlod_transparent_order_refusals"] = int64_t(order.refusals);
+        stats["hlod_transparent_order_waits"] = int64_t(order.waits);
+        stats["hlod_transparent_order_pool_yields"] = int64_t(order.pool_yields);
+        stats["hlod_transparent_order_releases"] = int64_t(order.releases);
         stats["hlod_device_guard_frames"] = int64_t(resource_state.hlod_device_guard_frames);
         stats["hlod_capacity_mismatch_frames"] = int64_t(resource_state.hlod_capacity_mismatch_frames);
         // PR-11a-3c4: G at run time, the FRAME_OVER_BUDGET brake, its backoff latch and the pool hysteresis.

@@ -18,6 +18,8 @@ enum Fallback : uint32_t {
 	FALLBACK_GATE, // The depth buffer for the objects around the splats could not be written.
 	FALLBACK_DEPTH_TEXTURE, // Materials that read the depth texture do not see the splats.
 	FALLBACK_TEXTURE, // One of the textures below could not be made, for example because the device memory is full.
+	FALLBACK_BUDGET, // Those textures do not fit the memory budget of the splats.
+	FALLBACK_BUDGET_WAITS, // They will: the pool of the splats becomes smaller first, or freed memory is still in use.
 	FALLBACK_COUNT,
 };
 
@@ -35,6 +37,10 @@ inline const char *fallback_name(uint32_t p_fallback) {
 			return "depth_texture_pass_failed";
 		case FALLBACK_TEXTURE:
 			return "texture_not_created";
+		case FALLBACK_BUDGET:
+			return "route_budget_refused";
+		case FALLBACK_BUDGET_WAITS:
+			return "route_budget_waits";
 		default:
 			return "";
 	}
@@ -49,6 +55,12 @@ enum OrderTexture : int32_t {
 	TEXTURE_DEPTH_COPY, // The opaque depth, if a transparent object writes depth and no material reads the depth texture.
 	TEXTURE_COUNT,
 };
+
+// What one of them takes at most: 8 bytes per pixel and sample (half floats, or a 32-bit depth with a stencil), and the
+// alignment of the device.
+inline uint64_t texture_bytes_upper_bound(uint32_t p_width, uint32_t p_height, uint32_t p_samples) {
+	return uint64_t(p_width) * p_height * p_samples * 8u + 4u * 65536u;
+}
 
 // After a failure, a view waits before it asks for the textures again: each try costs time and prints errors.
 struct RetryHold {
