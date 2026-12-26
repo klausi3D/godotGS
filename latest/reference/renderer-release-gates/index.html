@@ -5433,7 +5433,7 @@ is <code>git log</code> of the file.</p>
 harness does not bootstrap the ResourceLoader/ResourceSaver paths they need.</p>
 <p><code>[SceneTree][RequiresGPU]</code> is <strong>no longer</strong> a deferred tag (#329). That corpus
 now executes in the <code>NodeSceneTree</code>, <code>WorldSceneTree</code>,
-<code>RouteBudgetSceneTree</code>, <code>StreamedPromiseSceneTree</code> and <code>SceneDirectorSceneTree</code> batches of <code>tests/ci/run_gpu_harness.py</code>. Two harness
+<code>RouteBudgetSceneTree</code>, <code>StreamedPromiseSceneTree</code>, <code>RecordStorageSceneTree</code> and <code>SceneDirectorSceneTree</code> batches of <code>tests/ci/run_gpu_harness.py</code>. Two harness
 bugs had kept all 28 cases out of every lane: the runner never registered the
 mock <code>DisplayServer</code> driver the <code>[SceneTree]</code> listener needs (so
 <code>RenderingServerDefault::init()</code> ran with no DisplayServer and null-dereffed),

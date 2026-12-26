@@ -561,6 +561,7 @@ var hierarchy =
     [ "TileRenderer::TileRasterizerStage::RasterUniformSets", "structTileRenderer_1_1TileRasterizerStage_1_1RasterUniformSets.html", null ],
     [ "gs_sort_policy::ReadbackPolicy", "structgs__sort__policy_1_1ReadbackPolicy.html", null ],
     [ "GaussianSplatHlodPagedSource::ReadStorageObserver", "structGaussianSplatHlodPagedSource_1_1ReadStorageObserver.html", null ],
+    [ "GaussianRenderFacadeState::ResourceState::RecordStorageShrink", "structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html", null ],
     [ "RefCounted", null, [
       [ "ChunkPayloadSource", "classChunkPayloadSource.html", [
         [ "GsqPagedChunkPayloadSource", "classGsqPagedChunkPayloadSource.html", null ],

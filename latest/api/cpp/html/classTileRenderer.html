@@ -209,6 +209,11 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a0bfc49ff07d9ba50e2bf839403b3fcb3" id="r_a0bfc49ff07d9ba50e2bf839403b3fcb3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0bfc49ff07d9ba50e2bf839403b3fcb3">grow_hlod_overlap_storage</a> (uint64_t p_headroom)</td></tr>
 <tr class="memitem:af69c42238b2229b2c27c8eb85bf69621" id="r_af69c42238b2229b2c27c8eb85bf69621"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af69c42238b2229b2c27c8eb85bf69621">get_hlod_overlap_overflow_request</a> () const</td></tr>
 <tr class="memitem:a8f6736c48ced973269c8f3698ed7b6d7" id="r_a8f6736c48ced973269c8f3698ed7b6d7"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8f6736c48ced973269c8f3698ed7b6d7">settle_hlod_overlap_overflow</a> ()</td></tr>
+<tr class="memitem:a77c8baa390cc9e15af242e827351d419" id="r_a77c8baa390cc9e15af242e827351d419"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a77c8baa390cc9e15af242e827351d419">get_hlod_overlap_measured_records</a> (uint64_t p_since_serial) const</td></tr>
+<tr class="memitem:a3708e70c55df604ffe910bfb9fa0f4d5" id="r_a3708e70c55df604ffe910bfb9fa0f4d5"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3708e70c55df604ffe910bfb9fa0f4d5">has_hlod_overlap_measurement</a> (uint64_t p_since_serial) const</td></tr>
+<tr class="memitem:a44433fec487c8a3a7c9dcab8210d26d6" id="r_a44433fec487c8a3a7c9dcab8210d26d6"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a44433fec487c8a3a7c9dcab8210d26d6">get_frame_serial</a> () const</td></tr>
+<tr class="memitem:ad5fdd8f8adda2f595fb57166f518ad5c" id="r_ad5fdd8f8adda2f595fb57166f518ad5c"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad5fdd8f8adda2f595fb57166f518ad5c">get_hlod_overlap_shrink_failures</a> () const</td></tr>
+<tr class="memitem:a7f6c392cd45211fdb6a5c0330e36985f" id="r_a7f6c392cd45211fdb6a5c0330e36985f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7f6c392cd45211fdb6a5c0330e36985f">shrink_hlod_overlap_storage</a> (uint32_t p_records)</td></tr>
 <tr class="memitem:a1469aaa3360306fc7c2b071f09792281" id="r_a1469aaa3360306fc7c2b071f09792281"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a0c4350df501a8c4025db1617b0d23464">HlodOverlapGrowth</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1469aaa3360306fc7c2b071f09792281">ensure_hlod_overlap_capacity</a> (uint32_t p_records, uint32_t p_padded_records, uint64_t p_headroom)</td></tr>
 <tr class="memitem:a6136e9f15e454651d1038dc5debcd1cc" id="r_a6136e9f15e454651d1038dc5debcd1cc"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6136e9f15e454651d1038dc5debcd1cc">get_tile_size</a> () const</td></tr>
 <tr class="memitem:a3d7f7a7783808097bc1a091c923be3bf" id="r_a3d7f7a7783808097bc1a091c923be3bf"><td class="memItemLeft" align="right" valign="top">Vector2i&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3d7f7a7783808097bc1a091c923be3bf">get_tile_grid_size</a> () const</td></tr>
@@ -1450,6 +1455,31 @@ Friends</h2></td></tr>
 
 </div>
 </div>
+<a id="a44433fec487c8a3a7c9dcab8210d26d6" name="a44433fec487c8a3a7c9dcab8210d26d6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a44433fec487c8a3a7c9dcab8210d26d6">&#9670;&#160;</a></span>get_frame_serial()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t TileRenderer::get_frame_serial </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a5d8c1dde86114d8ccf921b6674748378" name="a5d8c1dde86114d8ccf921b6674748378"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a5d8c1dde86114d8ccf921b6674748378">&#9670;&#160;</a></span>get_global_composite_last_reject_reason()</h2>
 
@@ -1763,6 +1793,23 @@ Friends</h2></td></tr>
 
 </div>
 </div>
+<a id="a77c8baa390cc9e15af242e827351d419" name="a77c8baa390cc9e15af242e827351d419"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a77c8baa390cc9e15af242e827351d419">&#9670;&#160;</a></span>get_hlod_overlap_measured_records()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t TileRenderer::get_hlod_overlap_measured_records </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_since_serial</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="af69c42238b2229b2c27c8eb85bf69621" name="af69c42238b2229b2c27c8eb85bf69621"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#af69c42238b2229b2c27c8eb85bf69621">&#9670;&#160;</a></span>get_hlod_overlap_overflow_request()</h2>
 
@@ -1776,6 +1823,31 @@ Friends</h2></td></tr>
           <td> const</td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ad5fdd8f8adda2f595fb57166f518ad5c" name="ad5fdd8f8adda2f595fb57166f518ad5c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad5fdd8f8adda2f595fb57166f518ad5c">&#9670;&#160;</a></span>get_hlod_overlap_shrink_failures()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t TileRenderer::get_hlod_overlap_shrink_failures </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>
@@ -3720,6 +3792,23 @@ Friends</h2></td></tr>
 
 </div>
 </div>
+<a id="a3708e70c55df604ffe910bfb9fa0f4d5" name="a3708e70c55df604ffe910bfb9fa0f4d5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3708e70c55df604ffe910bfb9fa0f4d5">&#9670;&#160;</a></span>has_hlod_overlap_measurement()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool TileRenderer::has_hlod_overlap_measurement </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_since_serial</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a5f84e492fdfa67e4b0d991e2b5f0a162" name="a5f84e492fdfa67e4b0d991e2b5f0a162"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a5f84e492fdfa67e4b0d991e2b5f0a162">&#9670;&#160;</a></span>hlod_overlap_sort_workgroup_size_on()</h2>
 
@@ -4785,6 +4874,31 @@ Friends</h2></td></tr>
           <td></td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a7f6c392cd45211fdb6a5c0330e36985f" name="a7f6c392cd45211fdb6a5c0330e36985f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7f6c392cd45211fdb6a5c0330e36985f">&#9670;&#160;</a></span>shrink_hlod_overlap_storage()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool TileRenderer::shrink_hlod_overlap_storage </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_records</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>

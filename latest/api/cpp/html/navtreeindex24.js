@@ -1,5 +1,13 @@
 var NAVTREEINDEX24 =
 {
+"gs__logger_8h.html#a86dc79afd2b33d0a7c79f6acb253c836":[2,0,0,0,7,3,26],
+"gs__logger_8h.html#a8e8401f90693a96a522d4e868b474b76":[2,0,0,0,7,3,34],
+"gs__logger_8h.html#a99d59edf76f4d77971301869c87aba13":[2,0,0,0,7,3,1],
+"gs__logger_8h.html#a9c8ac38284c0c06663a796d2307b361f":[2,0,0,0,7,3,25],
+"gs__logger_8h.html#aa8ab4bb97bc17f8a76ff208a47e12589":[2,0,0,0,7,3,30],
+"gs__logger_8h.html#aadbfb4a5d567548f85b20044bfe60b85":[2,0,0,0,7,3,31],
+"gs__logger_8h.html#abfebefa5d223970cfe268df2635a905d":[2,0,0,0,7,3,24],
+"gs__logger_8h.html#acfe208da9203bdef9bc6e47beeaf468b":[2,0,0,0,7,3,18],
 "gs__logger_8h.html#ad1f1e915fe65b78d861481f2df6b1804":[2,0,0,0,7,3,29],
 "gs__logger_8h.html#adf2bdd37529e8f3a7bf37a8c237345c6":[2,0,0,0,7,3,41],
 "gs__logger_8h.html#aec161806dfc37341d07e8d4decc1d368":[2,0,0,0,7,3,20],
@@ -241,13 +249,5 @@ var NAVTREEINDEX24 =
 "namespaceGSUploadSizing.html#a75527a2a6b0705a789731108e62cdc8b":[0,0,66,2],
 "namespaceGSUploadSizing.html#a9d869aed45703979c713fed740df9938":[0,0,66,7],
 "namespaceGSUploadSizing.html#add079d85f76a3f4cd201b1768bad8ee1":[0,0,66,1],
-"namespaceGaussianEffectiveConfig.html":[0,0,1],
-"namespaceGaussianRenderConfig.html":[0,0,2],
-"namespaceGaussianRenderDebug.html":[0,0,3],
-"namespaceGaussianRenderFacadeState.html":[0,0,4],
-"namespaceGaussianRenderFacadeState.html#aa8b0a25cbbf13eaed8838b1c97b8b964":[0,0,4,7],
-"namespaceGaussianRenderFrame.html":[0,0,5],
-"namespaceGaussianRenderPerformance.html":[0,0,6],
-"namespaceGaussianRenderPipeline.html":[0,0,7],
-"namespaceGaussianRenderPipeline.html#a10afbcc8d75b1ef8362c10f3ea77f3b5":[0,0,7,19]
+"namespaceGaussianEffectiveConfig.html":[0,0,1]
 };

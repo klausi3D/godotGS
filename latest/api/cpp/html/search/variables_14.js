@@ -1,7 +1,7 @@
 var searchData=
 [
   ['tail_5fpages_0',['tail_pages',['../structgs__hlod__bundle_1_1ObjectTailPlacement.html#a30a2b71466e91753e4c5510344f8cec2',1,'gs_hlod_bundle::ObjectTailPlacement']]],
-  ['target_1',['target',['../structHlodViewIdentity.html#a3b3435269fd1dc8f79a4927b7ad5e0f3',1,'HlodViewIdentity']]],
+  ['target_1',['target',['../structHlodViewIdentity.html#a3b3435269fd1dc8f79a4927b7ad5e0f3',1,'HlodViewIdentity::target'],['../structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a4bc09177a1c643390d762d0f393e134f',1,'GaussianRenderFacadeState::ResourceState::RecordStorageShrink::target']]],
   ['target_5fbytes_2',['target_bytes',['../structGaussianSplatting_1_1TileBufferResizePlan.html#a38f243fc5f16c58c2307653cb2d9f031',1,'GaussianSplatting::TileBufferResizePlan']]],
   ['target_5fdevice_3',['target_device',['../structGaussianRenderFrame_1_1CrossDeviceOperation.html#abf873f25dde54bad81067c5754b3da25',1,'GaussianRenderFrame::CrossDeviceOperation']]],
   ['target_5fdevice_5finstance_5fid_4',['target_device_instance_id',['../structRenderDeviceManager_1_1CrossDeviceOperation.html#acb83115ca1a13280f29aae0215493f62',1,'RenderDeviceManager::CrossDeviceOperation']]],

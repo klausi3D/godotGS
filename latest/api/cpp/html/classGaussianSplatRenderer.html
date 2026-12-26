@@ -728,6 +728,9 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:a811c6e24eb894302f0b2febf9a570e57" id="r_a811c6e24eb894302f0b2febf9a570e57"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a811c6e24eb894302f0b2febf9a570e57">hlod_repriced_refinement_due</a> () const</td></tr>
 <tr class="memitem:a6ca441b3ca67bf13532e3f8af0ea9e76" id="r_a6ca441b3ca67bf13532e3f8af0ea9e76"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6ca441b3ca67bf13532e3f8af0ea9e76">hlod_root_fits_beside</a> (uint64_t p_view_bytes, uint64_t p_released_bytes=0) const</td></tr>
 <tr class="memitem:a6451e0c5f3baa632a8c831f82f433fe8" id="r_a6451e0c5f3baa632a8c831f82f433fe8"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6451e0c5f3baa632a8c831f82f433fe8">hlod_root_fits_without_grid</a> (const Vector2i &amp;p_drawn) const</td></tr>
+<tr class="memitem:a15220d4c24169508f20dd77ecb1f6c4d" id="r_a15220d4c24169508f20dd77ecb1f6c4d"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a15220d4c24169508f20dd77ecb1f6c4d">hlod_record_storage_wanted</a> () const</td></tr>
+<tr class="memitem:a4793bf5176bc2bb28b8103568d6ebbaf" id="r_a4793bf5176bc2bb28b8103568d6ebbaf"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4793bf5176bc2bb28b8103568d6ebbaf">hlod_record_exchange_fits</a> (uint32_t p_records) const</td></tr>
+<tr class="memitem:abf66f9028ce666fa334afc8f7182cd67" id="r_abf66f9028ce666fa334afc8f7182cd67"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abf66f9028ce666fa334afc8f7182cd67">finish_hlod_record_shrink</a> (uint32_t p_world_records)</td></tr>
 <tr class="memitem:a963f99d605f9798853e133aa315d1fbc" id="r_a963f99d605f9798853e133aa315d1fbc"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a963f99d605f9798853e133aa315d1fbc">hlod_grid_in_the_way</a> (const Vector2i &amp;p_drawn) const</td></tr>
 <tr class="memitem:ac5e9d399377bc292c30a2bf1bb0624a4" id="r_ac5e9d399377bc292c30a2bf1bb0624a4"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac5e9d399377bc292c30a2bf1bb0624a4">hlod_leave_view_grid</a> ()</td></tr>
 <tr class="memitem:a89e1cbd9ad13ec987a52e7072b3bbc01" id="r_a89e1cbd9ad13ec987a52e7072b3bbc01"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a89e1cbd9ad13ec987a52e7072b3bbc01">hlod_shadow_colour_refused</a> () const</td></tr>
@@ -4476,6 +4479,23 @@ Usage</h2>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_cascade</em></span>&#160;) const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="abf66f9028ce666fa334afc8f7182cd67" name="abf66f9028ce666fa334afc8f7182cd67"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abf66f9028ce666fa334afc8f7182cd67">&#9670;&#160;</a></span>finish_hlod_record_shrink()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatRenderer::finish_hlod_record_shrink </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_world_records</em></span></td><td>)</td>
+          <td></td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -8694,6 +8714,40 @@ Usage</h2>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t GaussianSplatRenderer::hlod_prepared_reserve_key </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a4793bf5176bc2bb28b8103568d6ebbaf" name="a4793bf5176bc2bb28b8103568d6ebbaf"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4793bf5176bc2bb28b8103568d6ebbaf">&#9670;&#160;</a></span>hlod_record_exchange_fits()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatRenderer::hlod_record_exchange_fits </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_records</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a15220d4c24169508f20dd77ecb1f6c4d" name="a15220d4c24169508f20dd77ecb1f6c4d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a15220d4c24169508f20dd77ecb1f6c4d">&#9670;&#160;</a></span>hlod_record_storage_wanted()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t GaussianSplatRenderer::hlod_record_storage_wanted </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td> const</td>

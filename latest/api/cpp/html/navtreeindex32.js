@@ -1,5 +1,16 @@
 var NAVTREEINDEX32 =
 {
+"streaming__gsq__chunk__payload__source_8cpp.html":[2,0,0,0,2,114],
+"streaming__gsq__chunk__payload__source_8h.html":[2,0,0,0,2,115],
+"streaming__gsq__chunk__payload__source_8h_source.html":[2,0,0,0,2,115],
+"streaming__latency__histogram_8h.html":[2,0,0,0,2,116],
+"streaming__latency__histogram_8h_source.html":[2,0,0,0,2,116],
+"streaming__layout__hint_8cpp.html":[2,0,0,0,2,117],
+"streaming__layout__hint_8h.html":[2,0,0,0,2,118],
+"streaming__layout__hint_8h_source.html":[2,0,0,0,2,118],
+"streaming__lod__policy_8cpp.html":[2,0,0,0,2,119],
+"streaming__pool__growth__policy_8h.html":[2,0,0,0,2,120],
+"streaming__pool__growth__policy_8h_source.html":[2,0,0,0,2,120],
 "streaming__quantization_8cpp.html":[2,0,0,0,2,121],
 "streaming__quantization_8h.html":[2,0,0,0,2,122],
 "streaming__quantization_8h_source.html":[2,0,0,0,2,122],
@@ -238,16 +249,5 @@ var NAVTREEINDEX32 =
 "structDrawnNodeGPU.html#ad3f498133ae685fa8a93ba763f1f9504":[1,0,82,3],
 "structDrawnNodeGPU.html#ad4b09c10224e8d5bda65efbf00bf2c5f":[1,0,82,4],
 "structDrawnNodeGPU.html#aee4af8e6e1df5ad6d1a7cd548c017fed":[1,0,82,0],
-"structFloat16Utils_1_1Float16ConversionStats.html":[0,0,0,1],
-"structFloat16Utils_1_1Float16ConversionStats.html":[1,0,0,1],
-"structFloat16Utils_1_1Float16ConversionStats.html#a12ff77e42158b25d8b56c0078c499a8d":[0,0,0,1,0],
-"structFloat16Utils_1_1Float16ConversionStats.html#a12ff77e42158b25d8b56c0078c499a8d":[1,0,0,1,0],
-"structFloat16Utils_1_1Float16ConversionStats.html#a39ef90134a70725329799d3e14f93ad3":[0,0,0,1,5],
-"structFloat16Utils_1_1Float16ConversionStats.html#a39ef90134a70725329799d3e14f93ad3":[1,0,0,1,5],
-"structFloat16Utils_1_1Float16ConversionStats.html#a437f8d56ea0ca0432a82f9a02488045b":[0,0,0,1,1],
-"structFloat16Utils_1_1Float16ConversionStats.html#a437f8d56ea0ca0432a82f9a02488045b":[1,0,0,1,1],
-"structFloat16Utils_1_1Float16ConversionStats.html#a4c887abcf432b263992384be02857640":[0,0,0,1,2],
-"structFloat16Utils_1_1Float16ConversionStats.html#a4c887abcf432b263992384be02857640":[1,0,0,1,2],
-"structFloat16Utils_1_1Float16ConversionStats.html#a637be65c4c03091bf3ce7c154e321065":[0,0,0,1,3],
-"structFloat16Utils_1_1Float16ConversionStats.html#a637be65c4c03091bf3ce7c154e321065":[1,0,0,1,3]
+"structFloat16Utils_1_1Float16ConversionStats.html":[0,0,0,1]
 };

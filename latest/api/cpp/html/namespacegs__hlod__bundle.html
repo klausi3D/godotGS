@@ -174,6 +174,9 @@ Functions</h2></td></tr>
 <tr class="memitem:a15a6c4c205b320df8da4a170a2dc8eee" id="r_a15a6c4c205b320df8da4a170a2dc8eee"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a15a6c4c205b320df8da4a170a2dc8eee">world_demand_overlap_growth</a> (uint32_t p_records)</td></tr>
 <tr class="memitem:a8ac07d18a0ce099265bf321b934e9fe6" id="r_a8ac07d18a0ce099265bf321b934e9fe6"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8ac07d18a0ce099265bf321b934e9fe6">world_overlap_target</a> (uint32_t p_growth)</td></tr>
 <tr class="memitem:ad90ff6937f73549f2fb9c8638710c44e" id="r_ad90ff6937f73549f2fb9c8638710c44e"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad90ff6937f73549f2fb9c8638710c44e">view_overlap_limit</a> (uint32_t p_target, uint64_t p_pixels, uint32_t p_cap)</td></tr>
+<tr class="memitem:aab1839989a39133907e653f6147ccf88" id="r_aab1839989a39133907e653f6147ccf88"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aab1839989a39133907e653f6147ccf88">record_storage_target</a> (uint32_t p_view_limit, double p_object_records, uint32_t p_measured, uint32_t p_cap)</td></tr>
+<tr class="memitem:a3a12d81697b00d3d1ebcb399a2bfff80" id="r_a3a12d81697b00d3d1ebcb399a2bfff80"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3a12d81697b00d3d1ebcb399a2bfff80">record_storage_is_spare</a> (uint32_t p_held, uint32_t p_target)</td></tr>
+<tr class="memitem:a8458e437c31ab53ee2516d7c626ee9ae" id="r_a8458e437c31ab53ee2516d7c626ee9ae"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8458e437c31ab53ee2516d7c626ee9ae">record_storage_next_wait</a> (uint64_t p_wait_usec, uint64_t p_since_exchange_usec)</td></tr>
 <tr class="memitem:ad92628d7c9d827f39f255edf27f3328b" id="r_ad92628d7c9d827f39f255edf27f3328b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad92628d7c9d827f39f255edf27f3328b">admits_before</a> (const <a class="el" href="structgs__hlod__bundle_1_1ObjectDemand.html">ObjectDemand</a> &amp;p_a, const <a class="el" href="structgs__hlod__bundle_1_1ObjectDemand.html">ObjectDemand</a> &amp;p_b)</td></tr>
 <tr class="memitem:a050885f762c72dc642f28e6d3e032984" id="r_a050885f762c72dc642f28e6d3e032984"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a050885f762c72dc642f28e6d3e032984">admit_objects</a> (const <a class="el" href="structgs__hlod__bundle_1_1ObjectDemand.html">ObjectDemand</a> *p_demands, uint32_t p_count, const <a class="el" href="structgs__hlod__bundle_1_1ObjectShare.html">ObjectShare</a> &amp;p_share, <a class="el" href="structgs__hlod__bundle_1_1Admission.html">Admission</a> &amp;r_admission)</td></tr>
 <tr class="memitem:ae72f22de6f4e32708849f9e6f4aa7879" id="r_ae72f22de6f4e32708849f9e6f4aa7879"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae72f22de6f4e32708849f9e6f4aa7879">world_view_caps</a> (uint32_t p_leaf_count, int p_max_splats, uint64_t p_view_cap, bool p_streaming, uint64_t p_stream_records, double p_records, const <a class="el" href="structgs__hlod__bundle_1_1Admission.html">Admission</a> &amp;p_admission, uint64_t &amp;r_splat_budget, double &amp;r_record_budget)</td></tr>
@@ -1137,6 +1140,103 @@ template&lt;typename Upload, typename Commit, typename Discard, typename Teardow
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_paid</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a3a12d81697b00d3d1ebcb399a2bfff80" name="a3a12d81697b00d3d1ebcb399a2bfff80"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3a12d81697b00d3d1ebcb399a2bfff80">&#9670;&#160;</a></span>record_storage_is_spare()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod_bundle::record_storage_is_spare </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_held</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_target</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a8458e437c31ab53ee2516d7c626ee9ae" name="a8458e437c31ab53ee2516d7c626ee9ae"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8458e437c31ab53ee2516d7c626ee9ae">&#9670;&#160;</a></span>record_storage_next_wait()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_bundle::record_storage_next_wait </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_wait_usec</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_since_exchange_usec</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aab1839989a39133907e653f6147ccf88" name="aab1839989a39133907e653f6147ccf88"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aab1839989a39133907e653f6147ccf88">&#9670;&#160;</a></span>record_storage_target()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_bundle::record_storage_target </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_view_limit</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_object_records</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_measured</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_cap</em></span>&#160;)</td>
         </tr>
       </table>
   </td>

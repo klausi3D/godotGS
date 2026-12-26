@@ -8,5 +8,6 @@ var structTileRenderer_1_1TileAsyncReadback_1_1AsyncOverflowState =
     [ "requested_cpu_draw_domain_count", "structTileRenderer_1_1TileAsyncReadback_1_1AsyncOverflowState.html#ac65be4d037fae93c3bea0cd074cc7e1b", null ],
     [ "requested_frame_serial", "structTileRenderer_1_1TileAsyncReadback_1_1AsyncOverflowState.html#a80f738115f11e60ae44317c6d1af8ada", null ],
     [ "sampled_cpu_draw_domain_count", "structTileRenderer_1_1TileAsyncReadback_1_1AsyncOverflowState.html#a61b22c10f76705686dad6b8d2224fab6", null ],
+    [ "sampled_frame_serial", "structTileRenderer_1_1TileAsyncReadback_1_1AsyncOverflowState.html#a1af464935ee159b4b63e5d294086d8ba", null ],
     [ "sampled_records", "structTileRenderer_1_1TileAsyncReadback_1_1AsyncOverflowState.html#a470d071c899d9482792d577309d79688", null ]
 ];
