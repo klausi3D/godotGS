@@ -704,6 +704,8 @@ func _makes_depth_copy(glass: Callable, writes_depth: Callable, right: Dictionar
 	_build(sub)
 	var more := -1
 	if await _wait_for_splats("failure_depth_copy_premise"):
+		for i in 60: # Until the textures of the view before this one are freed.
+			await GsRuntimeReport.frame_drawn()
 		var without := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)
 		_show(true, false, glass.call())
 		await _picture()
@@ -716,6 +718,8 @@ func _makes_depth_copy(glass: Callable, writes_depth: Callable, right: Dictionar
 	sub.queue_free()
 	await process_frame
 	_metrics["failure_depth_copy_premise_bytes"] = more
+	# Color 8, depth 4 and the copy 4 bytes per pixel, at least.
+	_check(int(right.get("bytes", 0)) >= VIEW.x * VIEW.y * 16, "failure_depth_copy: forcing premise: the right order takes %s bytes of textures" % right.get("bytes", 0))
 	return _check(more >= VIEW.x * VIEW.y * 4, "failure_depth_copy: not checked, no copy of the depth was made: %d bytes" % more)
 
 
