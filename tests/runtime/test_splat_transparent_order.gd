@@ -975,12 +975,15 @@ func _run() -> void:
 	if not _check(RenderingServer.get_rendering_device() != null and not OS.has_feature("headless"), "Native RD runtime required"):
 		_finish()
 		return
+	var only := OS.get_environment("GODOTGS_TRANSPARENT_ORDER_ONLY")
+	# First: once a material has read the depth texture, Godot makes its copy of the depth in every view, and the order uses that one.
+	if only in ["", "texture_failure"]:
+		await _run_texture_failures()
 	_viewport = get_root()
 	get_root().size = VIEW
 	get_root().use_taa = false
 	get_root().msaa_3d = Viewport.MSAA_DISABLED
 	_build(get_root())
-	var only := OS.get_environment("GODOTGS_TRANSPARENT_ORDER_ONLY")
 	if only in ["", "plain"]:
 		await _run_mode("plain")
 		await _run_untouched("plain")
@@ -1020,8 +1023,6 @@ func _run() -> void:
 	_scene.queue_free()
 	if only in ["", "two_views"]:
 		await _run_two_views()
-	if only in ["", "texture_failure"]:
-		await _run_texture_failures()
 	if only in ["", "budget"]:
 		await _run_budget()
 	if not only in ["", "transparent_background"]:
