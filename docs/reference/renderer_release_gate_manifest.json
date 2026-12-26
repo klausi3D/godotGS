@@ -231,7 +231,7 @@
       },
       {
         "name": "RecordStorageSceneTree",
-        "minimum_test_cases": 7,
+        "minimum_test_cases": 6,
         "allow_skips": false,
         "allow_timeout": false,
         "allow_rid_leaks": false,

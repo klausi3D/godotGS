@@ -398,11 +398,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   shrinking does so less and less often. This covers streamed worlds that may draw about 700,000 splats or more (`max_splats` and
   the world's own size). Smaller worlds, worlds loaded as a whole and scenes with splat objects only keep their buffers as before.
 - **A streamed splat world gets its detail back once there is room again** (#1903, #1900). A world that replaced another one, or
-  that was loaded again under a tight `vram_budget_mb`, could stay coarse for good: its memory for detail was sized while the old
-  world still held its own, and never sized again. It now grows when enough room has come free.
-- An edited streamed world that had taken a lower `vram_budget_mb` could stay dark after the next change of a setting (#1899).
-- A short look away from a large streamed world, for example into the sky, no longer gives back the sorting memory that the view
-  needs again a moment later (#1926). It is given back after ten seconds.
+  that was loaded again under a tight `route_vram_budget_mb`, could stay coarse for good: its memory for detail was sized while
+  the old world still held its own, and never sized again. It now grows when enough room has come free.
+- An edited streamed world that had taken a lower `route_vram_budget_mb` could stay dark after the next change of a setting
+  (#1899).
 - `duplicate()` of a `GaussianSplatWorld` gave an empty world, and `duplicate()` of a `GaussianData` one without splats
   (#1801). The copy now has the splats, the HLOD tree and the file sources. After `duplicate(true)` its splats are its own.
 - Baking a world whose PLY side data has regions or wind, but no islands, no longer reserves 512 bytes per splat for the holes

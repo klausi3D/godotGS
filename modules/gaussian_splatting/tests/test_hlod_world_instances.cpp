@@ -44,7 +44,6 @@ using namespace gs_hlod_bundle;
 		} \
 	} while (0)
 
-// The one decision about a drawing pool: limit 1000, a page of the coarsest cut costs its bytes, the drawing pool holds 400.
 TEST_CASE("[GaussianSplatting][HLOD] a pool is priced again only for a real step of free room") {
 	using gs_hlod_budget::pool_room_grew;
 	static constexpr uint64_t G = 1000;
@@ -57,6 +56,7 @@ TEST_CASE("[GaussianSplatting][HLOD] a pool is priced again only for a real step
 	CHECK_FALSE(pool_room_grew(0, 0, 0));
 }
 
+// The one decision about a drawing pool: limit 1000, a page of the coarsest cut costs its bytes, the drawing pool holds 400.
 TEST_CASE("[GaussianSplatting][HLOD] what becomes of the drawing pool: full, coarsest, wait or release first") {
 	using gs_hlod_budget::PoolChange;
 	using gs_hlod_budget::PoolChoice;

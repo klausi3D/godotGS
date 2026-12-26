@@ -7320,18 +7320,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             auto &shrink = state.hlod_record_shrink;
             const bool drew_nothing = shrink.drew_nothing;
             shrink.drew_nothing = false; // Until this frame gets as far as to know it.
-            const gs_hlod_route_clock::WallTime now(OS::get_singleton()->get_ticks_usec());
-            // #1926: nothing is counted while the view is empty. A look at the sky keeps what the view before it used, for as long as an
-            // unused larger grid is kept; a longer one needs nothing.
-            if (!drew_nothing) {
-                shrink.empty_since = {};
-            } else if (!shrink.empty_since.is_set()) {
-                shrink.empty_since = now;
-            }
-            const uint32_t measured_records = !drew_nothing ? tile->get_hlod_overlap_measured_records(shrink.since_serial) :
-                    now.since(shrink.empty_since) < gs_hlod_budget::GRID_KEEP_USEC ? tile->get_hlod_overlap_measured_records(0) : 0u;
             shrink.target = !view_limit ? 0u : MAX(target_records, gs_hlod_bundle::record_storage_target(view_limit, loaded_records,
-                    measured_records, overlap_cap));
+                    tile->get_hlod_overlap_measured_records(shrink.since_serial), overlap_cap));
             const uint32_t wanted_records = shrink.target;
             const uint32_t held = tile->get_allocated_overlap_capacity();
             const bool views_differ = state.hlod_views_differ_frame.is_set() && state.hlod_requested_view_server_frame.is_set() &&
@@ -7339,6 +7329,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             const bool settled = !scaled && !views_differ && !grows &&
                     grid_size == p_context.viewport_size && tile->get_provisioned_viewport() == grid_size;
             const bool spare = settled && gs_hlod_bundle::record_storage_is_spare(held, wanted_records);
+            const gs_hlod_route_clock::WallTime now(OS::get_singleton()->get_ticks_usec());
             if (held > shrink.left_records) {
                 shrink.left_records = UINT32_MAX;
                 shrink.spare_usec = gs_hlod_bundle::record_storage_next_wait(shrink.spare_usec, now.since(shrink.exchanged));
