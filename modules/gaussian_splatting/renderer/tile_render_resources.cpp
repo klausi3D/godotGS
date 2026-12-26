@@ -19,6 +19,7 @@
 #include "../shaders/tile_resolve.glsl.gen.h"
 
 #include <cstring>
+#include <optional>
 
 namespace {
 
@@ -1295,6 +1296,92 @@ uint64_t TileGlobalSortResources::allocated_sort_bytes() const {
 			g_gpu_sorting_config.workgroup_size, key_config.key_bits);
 }
 
+bool TileGlobalSortResources::shrink_records(uint32_t p_elements) {
+	RenderingDevice *device = owner._get_resource_device();
+	if (!device || !buffer_owner.matches(device) || !sorter_available || sorter.is_null() || !keys_buffer.is_valid() ||
+			!values_buffer.is_valid() || p_elements == 0 || p_elements >= capacity) {
+		return false;
+	}
+	++shrink_requests; // The caller asks at most once per frame.
+	if (!GaussianSplatting::should_attempt_sorter_init(shrink_failure_count, shrink_requests - last_shrink_failure_request)) {
+		return false;
+	}
+	RouteRetireScope retire_scope(device, retired_bytes, retire_scope_depth, [this]() { return route_live_bytes(); });
+	const uint64_t replacement_bytes = GPUSortingConstants::overlap_sort_total_bytes(uint64_t(p_elements), g_gpu_sorting_config.radix_bits,
+			MIN(g_gpu_sorting_config.workgroup_size, GPUSortingConstants::DEFAULT_WORKGROUP_SIZE), key_config.key_bits);
+	Ref<IGPUSorter> smaller;
+	RID keys, values;
+	uint32_t elements = 0;
+	bool refused = GaussianSplatting::overlap_resize_preflight(device->get_memory_usage(RD::MEMORY_TOTAL), replacement_bytes,
+						   device->get_device_memory_budget()) == GaussianSplatting::OverlapResizePreflight::REFUSED;
+#ifdef TESTS_ENABLED
+	if (!refused && test_refuse_sorter_above_elements != 0 && p_elements > test_refuse_sorter_above_elements) {
+		refused = true;
+		test_shrink_refusals[0]++;
+	}
+#endif
+	if (!refused) {
+		smaller = GPUSorterFactory::create_sorter(GPUSorterFactory::ALGORITHM_RADIX, device, p_elements, key_config);
+	}
+	uint32_t keys_bytes = 0, values_bytes = 0;
+	if (smaller.is_valid() && smaller->supports_indirect()) {
+		elements = smaller->get_max_elements();
+		// Below the size of the live ones, so within the device's limits.
+		keys_bytes = elements * uint32_t(sizeof(uint32_t)) * global_sort_key_stride_words(key_config);
+		values_bytes = elements * uint32_t(sizeof(uint32_t));
+		bool keys_fail = false, values_fail = false;
+#ifdef TESTS_ENABLED
+		keys_fail = test_refuse_shrink_buffer == 1u;
+		values_fail = test_refuse_shrink_buffer == 2u;
+		test_shrink_refusals[1] += keys_fail && elements >= p_elements && elements < capacity ? 1 : 0;
+#endif
+		if (elements >= p_elements && elements < capacity && !keys_fail) {
+			keys = device->storage_buffer_create(keys_bytes);
+		}
+		if (keys.is_valid() && !values_fail) {
+			values = device->storage_buffer_create(values_bytes);
+		}
+#ifdef TESTS_ENABLED
+		test_shrink_refusals[2] += keys.is_valid() && values_fail ? 1 : 0;
+#endif
+	}
+	if (!keys.is_valid() || !values.is_valid()) {
+		safe_free_buffer_rid(device, keys);
+		if (smaller.is_valid()) {
+			smaller->shutdown();
+		}
+		if (shrink_failure_count == 0) { // Once per series of failures.
+			GS_LOG_WARN_DEFAULT(vformat("[TileRenderer] Overlap record storage could not be exchanged for a smaller one (%d to %d records): %s. The old one stays; tried again later.",
+					int(capacity), int(p_elements), refused ? "no device memory for both" : "the smaller one could not be allocated"));
+		}
+		if (shrink_failure_count < UINT32_MAX) {
+			shrink_failure_count++;
+		}
+		last_shrink_failure_request = shrink_requests;
+		return false;
+	}
+	device->set_resource_name(keys, "GS_TileRenderer_OverlapKeysBuffer");
+	device->set_resource_name(values, "GS_TileRenderer_OverlapValuesBuffer");
+	const uint64_t previous_bytes = allocated_sort_bytes();
+	sorter->shutdown();
+	safe_free_buffer_rid(device, keys_buffer);
+	safe_free_buffer_rid(device, values_buffer);
+	sorter = smaller;
+	keys_buffer = keys;
+	values_buffer = values;
+	keys_bytes_live = keys_bytes;
+	values_bytes_live = values_bytes;
+	capacity = elements;
+	resize_peak_bytes = MAX(resize_peak_bytes, previous_bytes + allocated_sort_bytes());
+	shrink_failure_count = 0;
+	// A growth that was still failing belonged to the sorter that is gone.
+	sorter_grow_failure_count = 0;
+	sorter_grow_failure_logged = false;
+	sorter_grow_awaiting_publish = false;
+	owner._invalidate_descriptor_cache();
+	return true;
+}
+
 void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_growth_headroom, uint32_t p_padded_elements) {
 	RenderingDevice *device = owner._get_resource_device();
 	if (!device) {
@@ -1320,6 +1407,7 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 		}
 	}
 	bool attempted_fallback = false;
+	std::optional<RadixSort::KernelHold> fallback_kernels; // The sorter at half the capacity needs no shaders of its own.
 
 	auto free_global_sort_buffers = [&](RenderingDevice *p_owner, bool p_clear_owner) {
 		if (p_owner) {
@@ -1946,6 +2034,7 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 					GS_LOG_WARN_DEFAULT(vformat("[TileRenderer] Retrying global composite sort allocation at reduced capacity: %u -> %u",
 							attempt_elements, reduced));
 					if (sorter.is_valid()) {
+						fallback_kernels.emplace(sorter);
 						sorter->shutdown();
 						sorter.unref();
 					}

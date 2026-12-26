@@ -45,6 +45,14 @@ REPORT_SCHEMA_VERSION = 1
 # is what makes that loss fail closed (Codex PR #696).
 BUFFER_BYTES_MAX = 64 * 1024
 
+# The line that the crash handler on Linux and macOS writes to stderr first. At the start of a line only.
+CRASH_MARKER_RE = re.compile(rb"(?<=\n)handle_crash: Program crashed(?: with signal (\d+))?")
+# After that line the Linux handler runs addr2line over the whole trace before it prints a frame. A batch at its limit
+# gets this long, once, to finish the trace; it is red either way (#1921). Should every batch crash and use all of it,
+# the harness still ends within the job's timeout-minutes in baseline_qa.yml, a test holds that.
+CRASH_TRACE_SECONDS = 120
+CRASH_LINES_PRINTED = 80
+
 # Each batch maps a name to one or more doctest --test-case patterns.
 # The CompositorHazard batch is the only one that has an actually-running
 # test today (test_output_compositor_composite_hazard.h). The rest are
@@ -425,6 +433,9 @@ BATCHES: tuple[BatchSpec, ...] = (
     # its 88 cases took 148 s of the 180 s in CI run 51676824779. The limit was not raised. Measured on an RTX 3090 (Vulkan),
     # summed case times: these 24 cases ~96 s, the 64 that stay ~84 s. Required (below), and pinned by the same contract test.
     BatchSpec("StreamedPromiseSceneTree", ("*[StreamedPromise][SceneTree][RequiresGPU]*",), timeout_seconds=180),
+    # The "record storage:" cases (#1727, test_hlod_streamed_promises.cpp) never ran in RouteBudgetSceneTree on master: its 51 cases took
+    # 117 to 159 s of the 180 s on the CI runner. The limit was not raised. Required (below), and pinned by the same contract test.
+    BatchSpec("RecordStorageSceneTree", ("*[RecordStorage][SceneTree][RequiresGPU]*",), timeout_seconds=180),
     # Two filters, not one, because doctest treats "[" and "]" literally: a case
     # tagged [SceneDirector][WorldSubmission][SceneTree][RequiresGPU] does NOT match
     # "*[SceneDirector][SceneTree][RequiresGPU]*". The world-submission cases in
@@ -569,6 +580,8 @@ REQUIRED_BATCHES: frozenset[str] = frozenset({
     "RouteBudgetSceneTree",
     # Moved out of WorldSceneTree as well; the same checks stay.
     "StreamedPromiseSceneTree",
+    # #1727: a batch of its own from the start, with the same checks.
+    "RecordStorageSceneTree",
     "SceneDirectorSceneTree",
     "GpuSorting",  # #744: gates the #508 [GPUSortPipeline] overflow-sticky case (see BatchSpec note)
     # HLOD D1 resize fix: the provisioning/ledger cases formerly rode in GpuSorting (required); moving them to their own batch
@@ -591,7 +604,7 @@ REQUIRED_BATCHES: frozenset[str] = frozenset({
 #   python tests/ci/test_gpu_harness_deferred_contract.py --print-summary
 DEFERRED_SCENETREE_NOTE = (
     "The [SceneTree]+[RequiresGPU] corpus runs in the NodeSceneTree / WorldSceneTree / "
-    "RouteBudgetSceneTree / StreamedPromiseSceneTree / SceneDirectorSceneTree batches. Cases still deferred are exactly the BatchSpec.excludes "
+    "RouteBudgetSceneTree / StreamedPromiseSceneTree / RecordStorageSceneTree / SceneDirectorSceneTree batches. Cases still deferred are exactly the BatchSpec.excludes "
     "entries, each of which must carry a waiver in "
     "docs/reference/renderer_release_gate_manifest.json:deferred_requires_gpu_waivers."
 )
@@ -749,6 +762,37 @@ class FailureLines:
             self.dropped += 1
 
 
+class CrashTrace:
+    """The crash report of the engine, read while stderr streams by (#1921).
+
+    It keeps the 4 KiB before the crash line and what follows it, BUFFER_BYTES_MAX in all: the FIRST bytes, because
+    the frames that matter stand at the beginning of the trace.
+    """
+
+    def __init__(self) -> None:
+        self.crashed = False
+        self.signal: Optional[int] = None
+        self._data = b"\n"  # The first line has a start as well.
+
+    def feed(self, chunk: bytes) -> None:
+        self._data += chunk
+        if not self.crashed:
+            # Only up to the last complete line, so that the number of the signal is not cut in two.
+            match = CRASH_MARKER_RE.search(self._data, 0, self._data.rfind(b"\n") + 1)
+            if match:
+                self.crashed = True
+                self.signal = int(match.group(1)) if match.group(1) else None
+                self._data = self._data[max(0, match.start() - 4096) :]
+            else:
+                self._data = self._data[-8192:]
+        if self.crashed:
+            self._data = self._data[:BUFFER_BYTES_MAX]
+
+    def finish(self) -> str:
+        self.feed(b"\n")  # A last line without an end counts as well.
+        return self._data.decode("utf-8", errors="replace").rstrip() if self.crashed else ""
+
+
 # #906/#907: zero-assertion cases in ADVISORY batches that are tolerated anyway.
 #
 # Shrink-only, issue-linked allowlist of "Batch/case name" -> tracking issue URL.
@@ -855,6 +899,10 @@ class BatchResult:
     env_skipped_cases: list[str] = field(default_factory=list)
     # The failing cases with their assertions (see FailureLines). For the reader; no gate uses it.
     failure_lines: list[str] = field(default_factory=list)
+    # The engine's crash report from stderr (see CrashTrace), empty without a crash. `status` is CRASH then. A crash that
+    # follows from our own SIGTERM at the time limit is a TIMEOUT and stays out of it.
+    crash_trace: str = ""
+    crash_signal: Optional[int] = None
 
     def to_dict(self) -> dict:
         return {
@@ -887,6 +935,8 @@ class BatchResult:
             "zero_assert_reported": self.zero_assert_reported,
             "env_skipped_cases": list(self.env_skipped_cases),
             "failure_lines": list(self.failure_lines),
+            "crash_trace": self.crash_trace,
+            "crash_signal": self.crash_signal,
         }
 
 
@@ -1033,8 +1083,9 @@ def _run_batch(
     stderr_buf = bytearray()
     buf_lock = threading.Lock()
     failures = FailureLines()
+    crash = CrashTrace()
 
-    def _pump(stream, dst: bytearray, reader: Optional[FailureLines] = None) -> None:
+    def _pump(stream, dst: bytearray, reader: "FailureLines | CrashTrace") -> None:
         try:
             while True:
                 chunk = stream.read(4096)
@@ -1044,8 +1095,7 @@ def _run_batch(
                     dst.extend(chunk)
                     if len(dst) > BUFFER_BYTES_MAX:
                         del dst[: len(dst) - BUFFER_BYTES_MAX]
-                    if reader is not None:
-                        reader.feed(chunk)
+                    reader.feed(chunk)
         except (OSError, ValueError):
             # Pipe closed mid-read (terminate/kill) — drop the rest, this is
             # an expected termination path, not an error to surface.
@@ -1055,6 +1105,7 @@ def _run_batch(
     stdout_thread: Optional[threading.Thread] = None
     stderr_thread: Optional[threading.Thread] = None
     timed_out = False
+    ended_by_us = False
     try:
         proc = subprocess.Popen(
             args,
@@ -1063,13 +1114,23 @@ def _run_batch(
             bufsize=0,
         )
         stdout_thread = threading.Thread(target=_pump, args=(proc.stdout, stdout_buf, failures), daemon=True)
-        stderr_thread = threading.Thread(target=_pump, args=(proc.stderr, stderr_buf), daemon=True)
+        stderr_thread = threading.Thread(target=_pump, args=(proc.stderr, stderr_buf, crash), daemon=True)
         stdout_thread.start()
         stderr_thread.start()
         try:
             result.rc = proc.wait(timeout=timeout_sec)
         except subprocess.TimeoutExpired:
             timed_out = True
+            with buf_lock:
+                crashed = crash.crashed
+            if crashed:
+                try:
+                    proc.wait(timeout=CRASH_TRACE_SECONDS)
+                except subprocess.TimeoutExpired:
+                    pass
+            # On SIGTERM doctest ends the running case from inside the signal handler, in the middle of a frame, and the
+            # engine often dies of that with signal 11. A crash line that comes only now is our doing, not the batch's.
+            ended_by_us = not crashed
             proc.terminate()
             try:
                 proc.wait(timeout=5)
@@ -1089,6 +1150,9 @@ def _run_batch(
             stdout_text = stdout_buf.decode("utf-8", errors="replace")
             stderr_text = stderr_buf.decode("utf-8", errors="replace")
             result.failure_lines = failures.finish()
+            crash_trace = crash.finish()
+            if not ended_by_us:
+                result.crash_trace, result.crash_signal = crash_trace, crash.signal
         # The buffer was already trimmed to BUFFER_BYTES_MAX; tail to 4 KiB
         # for the JSON report to keep artifacts small.
         result.stdout_tail = stdout_text[-4096:]
@@ -1097,6 +1161,10 @@ def _run_batch(
         # if the batch crashed late and we caught the summary in flight,
         # we surface what we got).
         _parse_summary(stdout_text, result)
+        if result.crash_trace:
+            result.status = "CRASH"
+            # The handler ends in abort(). Should a crashed process report success anyway, the batch is still red.
+            result.rc = result.rc or SUPERVISOR_EXIT_HARNESS_FAILED
     except FileNotFoundError as exc:
         # Surfaces when --godot points at a non-existent binary; treat as
         # supervisor misconfiguration rather than a test failure.
@@ -1125,9 +1193,16 @@ def _run_batch(
         f"wall={elapsed:.1f}s status={result.status}"
     )
     print(summary, flush=True)
+    if ended_by_us and crash.crashed:
+        print("[run_gpu_harness]    Ended by the time limit; the crash signal in stderr after that is a consequence, not a cause.", flush=True)
     if result.rc != 0 or result.failure_lines:
         for line in result.failure_lines or ["no failing assertion in the output of this batch; see its tails in the report"]:
             print(f"[run_gpu_harness]    {line}", flush=True)
+        if result.crash_trace:
+            lines = result.crash_trace.splitlines()
+            print(f"[run_gpu_harness]    the engine CRASHED (signal {result.crash_signal}); its report, {len(lines)} line(s):", flush=True)
+            for line in lines[:CRASH_LINES_PRINTED]:
+                print(f"[run_gpu_harness]    | {line[:FAILURE_LINE_LENGTH_MAX]}", flush=True)
         if os.environ.get("GITHUB_ACTIONS") == "true":
             print("[run_gpu_harness]    The report is in the artifact gpu-harness-visual-diffs of this run, also when it is red.", flush=True)
     return result
@@ -1649,6 +1724,13 @@ def main() -> int:
     # that silently excludes a batch which never finished.
     timed_out_batches = [r.name for r in results if r.timed_out]
     for name in timed_out_batches:
+        if any(r.name == name and r.status == "CRASH" for r in results):
+            print(
+                f"[run_gpu_harness] FATAL: batch '{name}' CRASHED and was at its time limit before the crash handler was "
+                "done. Its counts are not a measurement. Look for the crash (`crash_trace` in the report), not for slow cases.",
+                flush=True,
+            )
+            continue
         print(
             f"[run_gpu_harness] FATAL: batch '{name}' TIMED OUT - it produced no doctest "
             "summary, so its test-case counts parsed as 0 and its leak bytes are partial. "
