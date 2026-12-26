@@ -16,7 +16,9 @@
 #include "core/math/face3.h"
 #include "core/object/worker_thread_pool.h"
 #include "core/os/os.h"
+#include "core/os/thread.h"
 #include "core/templates/hash_set.h"
+#include "core/templates/safe_refcount.h"
 
 #if defined(TESTS_ENABLED) || defined(TOOLS_ENABLED)
 
@@ -597,8 +599,14 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake notices what h
 	};
 	const String table = paged.directory.path_join(GaussianSplatCollisionWorld::FILE_NAME);
 	const String mark = paged.directory.path_join(".bake_running");
+	static const auto take_over = []() {
+		const String path = folder->directory.path_join(".bake_running");
+		for (const String &owner : DirAccess::get_files_at(path)) {
+			DirAccess::rename_absolute(path.path_join(owner), path.path_join("bake_another"));
+		}
+	};
 	CHECK(bake_with(0.1, count)->get_error() == OK);
-	CHECK(!FileAccess::exists(mark));
+	CHECK(!DirAccess::dir_exists_absolute(mark));
 	const PackedByteArray first = FileAccess::get_file_as_bytes(table);
 
 	// A file of the user appears during the bake: it stays, so does the earlier bake, and the new one waits.
@@ -611,7 +619,7 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake notices what h
 	CHECK(result->get_error_message().contains("tile_50_0_0.res"));
 	CHECK(FileAccess::get_file_as_string(mine) == "mine");
 	CHECK(FileAccess::get_file_as_bytes(table) == first);
-	CHECK(!FileAccess::exists(mark));
+	CHECK(!DirAccess::dir_exists_absolute(mark));
 	DirAccess::remove_absolute(mine);
 	CHECK(bake_with(0.08, count)->get_error() == OK);
 	CHECK(calls == 1); // Only put in place.
@@ -630,18 +638,137 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake notices what h
 
 	// Another bake took the folder over, as after a long pause: this one stops and leaves everything to it.
 	result = bake_with(0.08, +[](int, int) -> bool {
-		write(".bake_running", "another");
+		take_over();
 		return true;
 	});
 	CHECK(result->get_error() == ERR_BUSY);
-	CHECK(FileAccess::get_file_as_string(mark) == "another");
+	CHECK(FileAccess::exists(mark.path_join("bake_another")));
 	CHECK(FileAccess::get_file_as_bytes(table) == second);
 	// Its mark is fresh, then it is left over.
 	CHECK(bake_with(0.08, count)->get_error() == ERR_BUSY);
 	GaussianSplatCollisionBaker::test_bake_patience = -10;
 	CHECK(bake_with(0.08, count)->get_error() == OK);
 	GaussianSplatCollisionBaker::test_bake_patience = 0;
-	CHECK(!FileAccess::exists(mark));
+	CHECK(!DirAccess::dir_exists_absolute(mark));
+	// A crash can leave an empty mark. It has no owner.
+	DirAccess::make_dir_absolute(mark);
+	CHECK(bake_with(0.1, count)->get_error() == OK);
+	CHECK(!DirAccess::dir_exists_absolute(mark));
+
+	// Cancelled after another bake took over: the staging folder is that of the other one and stays.
+	result = bake_with(0.08, +[](int, int) -> bool {
+		take_over();
+		write(".bake/collision.res", ""); // What a bake in progress can look like.
+		return false;
+	});
+	CHECK(result->get_error() == ERR_SKIP);
+	CHECK(FileAccess::exists(paged.directory.path_join(".bake/collision.res")));
+	CHECK(FileAccess::exists(mark.path_join("bake_another")));
+	DirAccess::remove_absolute(mark.path_join("bake_another"));
+	DirAccess::remove_absolute(mark);
+}
+
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] Of two world bakes that start together, one gets the folder") {
+	Vector<Gaussian> splats;
+	for (int i = 0; i < 40; i++) {
+		for (int j = 0; j < 40; j++) {
+			splats.push_back(make_flat_splat(Vector3(i, 0, j) / 16.0, Vector3(0, 1, 0), 0.06));
+		}
+	}
+	PagedWorld paged(splats);
+	if (!paged.failure.is_empty()) {
+		FAIL(paged.failure);
+		return;
+	}
+	struct Race {
+		PagedWorld *paged = nullptr;
+		String directory;
+		SafeNumeric<int> ready, entered, finished;
+		uint64_t entry_usec[2] = {};
+		Error errors[2] = { ERR_BUG, ERR_BUG };
+		static bool wait_for_other(int p_done, int, uint64_t p_race) { // The one inside stays there until the other is in too, or refused.
+			Race *race = reinterpret_cast<Race *>(p_race);
+			if (p_done == 0) {
+				const uint64_t now = OS::get_singleton()->get_ticks_usec();
+				race->entry_usec[MIN(race->entered.postincrement(), 1)] = now;
+				for (int i = 0; i < 10000 && race->entered.get() < 2 && race->finished.get() < 1; i++) {
+					OS::get_singleton()->delay_usec(1000);
+				}
+			}
+			return true;
+		}
+		struct Side {
+			Race *race = nullptr;
+			int index = 0;
+		};
+		static void run(void *p_side) {
+			const Side *side = static_cast<Side *>(p_side);
+			Race *race = side->race;
+			const Callable progress = callable_mp_static(&Race::wait_for_other).bind(uint64_t(reinterpret_cast<uintptr_t>(race)));
+			race->ready.increment();
+			while (race->ready.get() < 2) {
+			}
+			race->errors[side->index] = GaussianSplatCollisionBaker::bake_world(race->paged->world, race->directory, make_settings(), progress)->get_error();
+			race->finished.increment();
+		}
+	};
+	// Rounds without a mark, with an empty one, and with an old one that both want to take over.
+	constexpr int ROUNDS = 60, OLD = 20;
+	const auto folder_of = [&paged](int p_round) { return paged.directory.path_join(itos(p_round)); };
+	DirAccess::make_dir_absolute(paged.directory);
+	for (int round = 0; round < ROUNDS; round++) {
+		DirAccess::make_dir_absolute(folder_of(round));
+		if (round < OLD * 2) {
+			DirAccess::make_dir_absolute(folder_of(round).path_join(".bake_running"));
+		}
+		if (round < OLD) {
+			FileAccess::open(folder_of(round).path_join(".bake_running/bake_old"), FileAccess::WRITE)->store_8('x');
+		}
+	}
+	GaussianSplatCollisionBaker::test_bake_patience = 3;
+	OS::get_singleton()->delay_usec(5000000);
+	int both_inside = 0, not_one_winner = 0, damaged = 0;
+	for (int round = 0; round < ROUNDS; round++) {
+		if (round == OLD) {
+			GaussianSplatCollisionBaker::test_bake_patience = 0; // No age is needed from here on.
+		}
+		Race race;
+		race.paged = &paged;
+		race.directory = folder_of(round);
+		Race::Side sides[2] = { { &race, 0 }, { &race, 1 } };
+		Thread threads[2];
+		for (int i = 0; i < 2; i++) {
+			threads[i].start(&Race::run, &sides[i]);
+		}
+		for (Thread &thread : threads) {
+			thread.wait_to_finish();
+		}
+		if (race.entered.get() > 1) {
+			both_inside++;
+			MESSAGE("both inside in round ", round, ", the second ", (race.entry_usec[1] - race.entry_usec[0]) / 1000, " ms after the first");
+		}
+		not_one_winner += !((race.errors[0] == OK && race.errors[1] == ERR_BUSY) || (race.errors[0] == ERR_BUSY && race.errors[1] == OK));
+		// Whole: the table and every tile load, and nothing is left over.
+		const Ref<GaussianSplatCollisionWorld> table = ResourceLoader::load(race.directory.path_join(GaussianSplatCollisionWorld::FILE_NAME), "", ResourceFormatLoader::CACHE_MODE_IGNORE);
+		bool whole = table.is_valid() && table->get_tile_count() > 0 && DirAccess::get_files_at(race.directory).size() == table->get_tile_count() + 1;
+		const Ref<DirAccess> dir = DirAccess::open(race.directory);
+		dir->set_include_hidden(true);
+		whole = whole && dir->get_directories().is_empty();
+		for (const String &file : DirAccess::get_files_at(race.directory)) {
+			const Ref<GaussianSplatCollisionTile> tile = file == GaussianSplatCollisionWorld::FILE_NAME ? Ref<GaussianSplatCollisionTile>() : Ref<GaussianSplatCollisionTile>(ResourceLoader::load(race.directory.path_join(file), "", ResourceFormatLoader::CACHE_MODE_IGNORE));
+			whole = whole && (file == GaussianSplatCollisionWorld::FILE_NAME || (tile.is_valid() && tile->get_bake_key() == table->get_bake_key()));
+		}
+		damaged += !whole;
+	}
+	GaussianSplatCollisionBaker::test_bake_patience = 0;
+	CHECK(both_inside == 0);
+	CHECK(not_one_winner == 0);
+	CHECK(damaged == 0);
+	const Ref<DirAccess> cleaner = DirAccess::open(paged.directory);
+	if (cleaner.is_valid()) {
+		cleaner->set_include_hidden(true);
+		cleaner->erase_contents_recursive();
+	}
 }
 
 TEST_CASE("[GaussianSplatting][Collision][SceneTree] A second world bake updates the table that a scene holds") {

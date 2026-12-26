@@ -154,7 +154,7 @@ int64_t make_bake_key(uint64_t p_generation, const WorldBake &p_bake) {
 // Folders inside the target folder. The editor ignores folders that start with a dot.
 const char *STAGING = ".bake"; // New files wait here. With a table of contents they are a finished bake.
 const char *ASIDE = ".bake_old"; // The earlier bake, while the new one takes its place. With a number if there is one already.
-const char *MARK = ".bake_running"; // A file with the identifier of the bake that works in the folder.
+const char *MARK = ".bake_running"; // Names the bake that works in the folder; see BakeMark.
 constexpr int64_t MARK_SECONDS = 120; // A mark is renewed with every batch. An older one was left by a crash.
 constexpr uint64_t MOVE_PATIENCE_USEC = 1000000; // A game may be reading a tile right now. On Windows it cannot be moved then.
 
@@ -199,22 +199,35 @@ Ref<GaussianSplatCollisionWorld> load_table(const String &p_path) {
 	return ResourceLoader::load(p_path, "", ResourceFormatLoader::CACHE_MODE_IGNORE);
 }
 
-// Two bakes into one folder, from two threads or two editors, would mix their files. Each leaves a mark and looks for that of
-// the other before it writes.
+// Two bakes into one folder, from two threads or two editors, would mix their files. So a bake owns the folder while it works.
+// The mark is a folder that holds one file, whose unique name says who the owner is. Each step is one operation of the file
+// system:
+// - The folder gets its place by a rename, with the file already in it. Only one can win that. So a mark without a file has no
+//   owner, and anybody may remove it: that fails as soon as there is a file in it.
+// - The file of an old mark may be deleted by anybody: its name never comes back, so that cannot hit a new owner. Renaming the
+//   file instead would not do. On Windows, two callers can both succeed in renaming one file.
 class BakeMark {
+	static constexpr const char *OWNER_PREFIX = "bake_";
 	String path;
 	String id;
 
-public:
-	bool is_ours() const { return !id.is_empty() && FileAccess::exists(path) && FileAccess::get_file_as_string(path) == id; }
-	Error write() {
-		Error error = OK;
-		const Ref<FileAccess> file = FileAccess::open(path, FileAccess::WRITE, &error);
-		if (file.is_valid()) {
-			file->store_string(id);
+	static String find_owner(const String &p_path) {
+		const Ref<DirAccess> folder = DirAccess::open(p_path);
+		for (const String &name : folder.is_valid() ? folder->get_files() : PackedStringArray()) {
+			if (name.begins_with(OWNER_PREFIX)) {
+				return name;
+			}
 		}
-		return error;
+		return String();
 	}
+	// Makes the file new, but never creates it: the folder may belong to somebody else by now.
+	static bool touch(const String &p_file) {
+		const Ref<FileAccess> file = FileAccess::exists(p_file) ? FileAccess::open(p_file, FileAccess::READ_WRITE) : Ref<FileAccess>();
+		return file.is_valid() && file->store_8('x');
+	}
+
+public:
+	bool is_ours() const { return !id.is_empty() && FileAccess::exists(path.path_join(id)); }
 	// ERR_BUSY while another bake is at work.
 	Error take(const String &p_directory) {
 		path = p_directory.path_join(MARK);
@@ -222,17 +235,64 @@ public:
 #ifdef TESTS_ENABLED
 		patience = GaussianSplatCollisionBaker::test_bake_patience != 0 ? GaussianSplatCollisionBaker::test_bake_patience : patience;
 #endif
-		if (FileAccess::exists(path) && int64_t(OS::get_singleton()->get_unix_time()) - int64_t(FileAccess::get_modified_time(path)) <= patience) {
-			return ERR_BUSY;
+		uint8_t random[16] = {};
+		if (OS::get_singleton()->get_entropy(random, sizeof(random)) != OK || FileAccess::exists(path)) {
+			return ERR_CANT_CREATE;
 		}
-		id = vformat("%d %d %d", OS::get_singleton()->get_process_id(), int64_t(OS::get_singleton()->get_ticks_usec()), int64_t(Thread::get_caller_id()));
-		return write();
+		id = OWNER_PREFIX + String::hex_encode_buffer(random, sizeof(random));
+		const String prepared = path + "_" + id;
+		if (DirAccess::make_dir_absolute(prepared) != OK) {
+			return ERR_CANT_CREATE;
+		}
+		{
+			const Ref<FileAccess> file = FileAccess::open(prepared.path_join(id), FileAccess::WRITE);
+			if (file.is_valid()) {
+				file->store_8('x');
+			}
+		}
+		Error error = FileAccess::exists(prepared.path_join(id)) ? ERR_BUSY : ERR_CANT_CREATE;
+		const uint64_t deadline = OS::get_singleton()->get_ticks_usec() + MOVE_PATIENCE_USEC;
+		while (error == ERR_BUSY) {
+			const String owner = find_owner(path);
+			if (owner.is_empty()) {
+				DirAccess::remove_absolute(path); // Empty, as after a crash. Godot cannot rename onto it on Windows.
+				if (DirAccess::rename_absolute(prepared, path) == OK) {
+					return is_ours() ? OK : ERR_BUSY;
+				}
+				if (OS::get_singleton()->get_ticks_usec() >= deadline) {
+					error = ERR_CANT_CREATE; // Something else is in the way.
+				}
+				OS::get_singleton()->delay_usec(1000); // Somebody was faster, or a virus scanner reads the new file.
+				continue;
+			}
+			const String owner_path = path.path_join(owner);
+			const int64_t changed = FileAccess::get_modified_time(owner_path); // 0 if it has just gone.
+			if (changed != 0 && int64_t(OS::get_singleton()->get_unix_time()) - changed <= patience) {
+				break;
+			}
+			if (changed != 0) {
+				DirAccess::remove_absolute(owner_path); // Now the mark is an empty one. A virus scanner may have the file open: then again.
+			}
+			if (OS::get_singleton()->get_ticks_usec() >= deadline) {
+				break;
+			}
+			OS::get_singleton()->delay_usec(1000);
+		}
+		DirAccess::remove_absolute(prepared.path_join(id));
+		DirAccess::remove_absolute(prepared);
+		return error;
 	}
 	// False when another bake has taken the folder. Then nothing in it may be touched any more.
-	bool renew() { return is_ours() && write() == OK; }
+	bool renew() {
+		const uint64_t deadline = OS::get_singleton()->get_ticks_usec() + MOVE_PATIENCE_USEC;
+		while (is_ours() && !touch(path.path_join(id)) && OS::get_singleton()->get_ticks_usec() < deadline) {
+			OS::get_singleton()->delay_usec(1000); // Somebody has it open for a moment.
+		}
+		return is_ours(); // The mark is only a little older if it could not be touched.
+	}
 	~BakeMark() {
-		if (is_ours()) {
-			DirAccess::remove_absolute(path);
+		if (is_ours() && DirAccess::remove_absolute(path.path_join(id)) == OK) {
+			DirAccess::remove_absolute(path); // Fails if the next bake is already in it.
 		}
 	}
 };
@@ -762,7 +822,9 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	}
 	// Until the new bake is complete, the earlier one stays as it is.
 	const auto give_up = [&](Error p_error, const String &p_message) {
-		remove_folder(dir, STAGING);
+		if (mark.is_ours()) { // Otherwise the staging folder is that of another bake.
+			remove_folder(dir, STAGING);
+		}
 		return fail(p_error, p_message);
 	};
 
@@ -887,6 +949,9 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	collision_world->seal();
 
 	const String path = p_directory.path_join(GaussianSplatCollisionWorld::FILE_NAME);
+	if (!mark.renew()) {
+		return fail(ERR_BUSY, other_bake);
+	}
 	if (finished.is_null()) {
 		// Never compressed: Godot refuses half of an uncompressed table, or finds no tiles in it.
 		error = ResourceSaver::save(collision_world, p_directory.path_join(STAGING).path_join(GaussianSplatCollisionWorld::FILE_NAME));
