@@ -2,6 +2,8 @@
 
 #include "gaussian_splat_collision_baker.h"
 #include "gaussian_splat_collision_voxels.h"
+#include "gaussian_splat_hlod_runtime_data.h"
+#include "gs_world_transform_bake.h"
 
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
@@ -20,6 +22,7 @@ using namespace gs_collision;
 
 #ifdef TESTS_ENABLED
 HashMap<String, GaussianSplatCollisionBaker::TestLock> GaussianSplatCollisionBaker::test_locks;
+int64_t GaussianSplatCollisionBaker::test_bake_patience = 0;
 #endif
 
 namespace {
@@ -151,6 +154,8 @@ int64_t make_bake_key(uint64_t p_generation, const WorldBake &p_bake) {
 // Folders inside the target folder. The editor ignores folders that start with a dot.
 const char *STAGING = ".bake"; // New files wait here. With a table of contents they are a finished bake.
 const char *ASIDE = ".bake_old"; // The earlier bake, while the new one takes its place. With a number if there is one already.
+const char *MARK = ".bake_running"; // A file with the identifier of the bake that works in the folder.
+constexpr int64_t MARK_SECONDS = 120; // A mark is renewed with every batch. An older one was left by a crash.
 constexpr uint64_t MOVE_PATIENCE_USEC = 1000000; // A game may be reading a tile right now. On Windows it cannot be moved then.
 
 // Whether the end of a compressed resource is missing, as after a power loss while it was written. Such a file must not be opened
@@ -193,6 +198,44 @@ Ref<GaussianSplatCollisionWorld> load_table(const String &p_path) {
 	}
 	return ResourceLoader::load(p_path, "", ResourceFormatLoader::CACHE_MODE_IGNORE);
 }
+
+// Two bakes into one folder, from two threads or two editors, would mix their files. Each leaves a mark and looks for that of
+// the other before it writes.
+class BakeMark {
+	String path;
+	String id;
+
+public:
+	bool is_ours() const { return !id.is_empty() && FileAccess::exists(path) && FileAccess::get_file_as_string(path) == id; }
+	Error write() {
+		Error error = OK;
+		const Ref<FileAccess> file = FileAccess::open(path, FileAccess::WRITE, &error);
+		if (file.is_valid()) {
+			file->store_string(id);
+		}
+		return error;
+	}
+	// ERR_BUSY while another bake is at work.
+	Error take(const String &p_directory) {
+		path = p_directory.path_join(MARK);
+		int64_t patience = MARK_SECONDS;
+#ifdef TESTS_ENABLED
+		patience = GaussianSplatCollisionBaker::test_bake_patience != 0 ? GaussianSplatCollisionBaker::test_bake_patience : patience;
+#endif
+		if (FileAccess::exists(path) && int64_t(OS::get_singleton()->get_unix_time()) - int64_t(FileAccess::get_modified_time(path)) <= patience) {
+			return ERR_BUSY;
+		}
+		id = vformat("%d %d %d", OS::get_singleton()->get_process_id(), int64_t(OS::get_singleton()->get_ticks_usec()), int64_t(Thread::get_caller_id()));
+		return write();
+	}
+	// False when another bake has taken the folder. Then nothing in it may be touched any more.
+	bool renew() { return is_ours() && write() == OK; }
+	~BakeMark() {
+		if (is_ours()) {
+			DirAccess::remove_absolute(path);
+		}
+	}
+};
 
 // Sorts the files of an earlier bake out of the folder, the table of contents first. Refuses a folder with files of the user that
 // have our names. Names count as equal without regard to case, on every platform: Windows would take such files for ours.
@@ -606,7 +649,12 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	WorldBake bake;
 	bake.source = p_world->get_hlod_paged_source();
 	if (bake.source.is_null()) {
-		return fail(ERR_UNAVAILABLE, "Only a paged world can be baked. The importer writes one unless the source does not allow it; the import log then says why. A script can write one with GaussianSplatWorld.save_hlod_paged().");
+		const int64_t limit = int64_t(GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT >> 30);
+		const String by_script = gs_world_transform_bake::exceeds_snapshot_limit(p_world)
+				? vformat("This world has %d splats. That is too many for GaussianSplatWorld.save_hlod_paged(), which works in memory and stops at %d GiB. From a script, save the world without an HLOD tree with save_to_file() and convert that file with GaussianSplatHlodAutoTree.build().",
+						  int64_t(p_world->get_splat_count()), limit)
+				: vformat("From a script, use GaussianSplatWorld.bake_hlod() and then save_hlod_paged(). If that is refused because the world needs more than %d GiB in memory, use GaussianSplatHlodAutoTree.build().", limit);
+		return fail(ERR_UNAVAILABLE, "Only a paged world can be baked. The importer writes one unless the source does not allow it; the import log then says why. " + by_script);
 	}
 	bake.voxel_size = p_settings->get_voxel_size();
 	bake.alpha_threshold = p_settings->get_alpha_threshold();
@@ -687,6 +735,12 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 	if (dir.is_null() || (!dir->dir_exists(p_directory) && dir->make_dir_recursive(p_directory) != OK) || dir->change_dir(p_directory) != OK) {
 		return fail(ERR_CANT_CREATE, vformat("The folder %s could not be created.", p_directory));
 	}
+	BakeMark mark;
+	const String other_bake = vformat("Another bake is working in %s, or was interrupted there a moment ago. Try again in two minutes, or choose another folder.", p_directory);
+	error = mark.take(p_directory);
+	if (error != OK) {
+		return error == ERR_BUSY ? fail(error, other_bake) : fail(error, vformat("%s could not be written.", p_directory.path_join(MARK)));
+	}
 	LocalVector<String> old_files;
 	String problem;
 	error = find_old_files(dir, p_directory, old_files, problem);
@@ -758,6 +812,9 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 			job.gaussians = Vector<Gaussian>();
 		}
 		pool->wait_for_group_task_completion(pool->add_template_group_task(&bake, &WorldBake::bake_tile_task, nullptr, bake.jobs.size(), -1, true, "GaussianSplatCollisionBake"));
+		if (!mark.renew()) {
+			return fail(ERR_BUSY, other_bake);
+		}
 		for (const TileJob &job : bake.jobs) {
 			if (job.error != OK) {
 				return give_up(job.error, vformat("The splats around tile %s cover too many voxels. Increase voxel_size, or remove very large splats.", job.coordinates));
@@ -836,6 +893,15 @@ Ref<GaussianSplatCollisionResult> GaussianSplatCollisionBaker::bake_world(const 
 		if (error != OK) {
 			return give_up(error, vformat("%s could not be written.", path));
 		}
+	}
+	// A large bake takes minutes, and somebody may have put a file into the folder meanwhile.
+	if (!mark.renew()) {
+		return fail(ERR_BUSY, other_bake);
+	}
+	old_files.clear();
+	error = find_old_files(dir, p_directory, old_files, problem);
+	if (error != OK) {
+		return fail(error, vformat("%s The new collision is finished and waits in %s. Bake again with the same settings afterwards: that only puts the files in place.", problem, p_directory.path_join(STAGING)));
 	}
 	String aside;
 	const ReplaceResult replaced = replace_bake(dir, p_directory, old_files, collision_world, problem, aside);

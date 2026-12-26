@@ -260,6 +260,21 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake is repeatable,
 	CHECK(FileAccess::exists(table)); // A refused call must not cost the last good bake.
 	PagedWorld resident(splats, false);
 	expect(resident.world, settings, ERR_UNAVAILABLE);
+	{
+		// The message names a way that works for a world of this size: save_hlod_paged() refuses 2,000,000 splats.
+		String message = GaussianSplatCollisionBaker::bake_world(resident.world, paged.directory, settings)->get_error_message();
+		CHECK_MESSAGE((message.contains("bake_hlod()") && message.contains("save_hlod_paged()") && message.contains("GaussianSplatHlodAutoTree.build()")), message);
+		CHECK_MESSAGE((message.contains("1 GiB") && !message.contains("too many")), message);
+		Ref<GaussianData> many;
+		many.instantiate();
+		many->resize(2000000);
+		Ref<GaussianSplatWorld> large;
+		large.instantiate();
+		large->set_gaussian_data(many);
+		message = GaussianSplatCollisionBaker::bake_world(large, paged.directory, settings)->get_error_message();
+		CHECK_MESSAGE((message.contains("2000000 splats") && message.contains("too many") && message.contains("1 GiB")), message);
+		CHECK_MESSAGE((message.contains("save_to_file()") && message.contains("GaussianSplatHlodAutoTree.build()") && !message.contains("bake_hlod()")), message);
+	}
 	// In a task of the pool the bake could wait for itself. It has to say so, for single tasks and for groups.
 	struct PoolCall {
 		PagedWorld *paged = nullptr;
@@ -549,6 +564,84 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake that cannot re
 	for (const String &name : mine) {
 		CHECK(FileAccess::get_file_as_string(paged.directory.path_join(name)) == "mine");
 	}
+}
+
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] A world bake notices what happens in its folder meanwhile") {
+	Vector<Gaussian> splats;
+	for (int i = -100; i < 100; i++) {
+		for (int j = -30; j < 30; j++) {
+			splats.push_back(make_flat_splat(Vector3(i, 0, j) / 16.0, Vector3(0, 1, 0), 0.06));
+		}
+	}
+	PagedWorld paged(splats);
+	if (!paged.failure.is_empty()) {
+		FAIL(paged.failure);
+		return;
+	}
+	static PagedWorld *folder;
+	static int calls;
+	static Error inner_error;
+	folder = &paged;
+	const auto bake_with = [](real_t p_voxel_size, bool (*p_progress)(int, int)) {
+		const Ref<GaussianSplatCollisionSettings> settings = make_settings();
+		settings->set_voxel_size(p_voxel_size);
+		calls = 0;
+		return GaussianSplatCollisionBaker::bake_world(folder->world, folder->directory, settings, callable_mp_static(p_progress));
+	};
+	const auto count = +[](int, int) -> bool {
+		calls++;
+		return true;
+	};
+	static const auto write = [](const String &p_name, const String &p_text) {
+		FileAccess::open(folder->directory.path_join(p_name), FileAccess::WRITE)->store_string(p_text);
+	};
+	const String table = paged.directory.path_join(GaussianSplatCollisionWorld::FILE_NAME);
+	const String mark = paged.directory.path_join(".bake_running");
+	CHECK(bake_with(0.1, count)->get_error() == OK);
+	CHECK(!FileAccess::exists(mark));
+	const PackedByteArray first = FileAccess::get_file_as_bytes(table);
+
+	// A file of the user appears during the bake: it stays, so does the earlier bake, and the new one waits.
+	const String mine = paged.directory.path_join("tile_50_0_0.res");
+	Ref<GaussianSplatCollisionResult> result = bake_with(0.08, +[](int, int) -> bool {
+		write("tile_50_0_0.res", "mine");
+		return true;
+	});
+	CHECK(result->get_error() == ERR_ALREADY_EXISTS);
+	CHECK(result->get_error_message().contains("tile_50_0_0.res"));
+	CHECK(FileAccess::get_file_as_string(mine) == "mine");
+	CHECK(FileAccess::get_file_as_bytes(table) == first);
+	CHECK(!FileAccess::exists(mark));
+	DirAccess::remove_absolute(mine);
+	CHECK(bake_with(0.08, count)->get_error() == OK);
+	CHECK(calls == 1); // Only put in place.
+
+	// A second bake into the same folder is refused, and the first one ends well.
+	inner_error = OK;
+	result = bake_with(0.1, +[](int p_done, int) -> bool {
+		if (p_done == 0) {
+			inner_error = GaussianSplatCollisionBaker::bake_world(folder->world, folder->directory, make_settings())->get_error();
+		}
+		return true;
+	});
+	CHECK(inner_error == ERR_BUSY);
+	CHECK(result->get_error() == OK);
+	const PackedByteArray second = FileAccess::get_file_as_bytes(table);
+
+	// Another bake took the folder over, as after a long pause: this one stops and leaves everything to it.
+	result = bake_with(0.08, +[](int, int) -> bool {
+		write(".bake_running", "another");
+		return true;
+	});
+	CHECK(result->get_error() == ERR_BUSY);
+	CHECK(FileAccess::get_file_as_string(mark) == "another");
+	CHECK(FileAccess::get_file_as_bytes(table) == second);
+	// Its mark is fresh, then it is left over.
+	CHECK(bake_with(0.08, count)->get_error() == ERR_BUSY);
+	GaussianSplatCollisionBaker::test_bake_patience = -10;
+	CHECK(bake_with(0.08, count)->get_error() == OK);
+	GaussianSplatCollisionBaker::test_bake_patience = 0;
+	CHECK(!FileAccess::exists(mark));
 }
 
 TEST_CASE("[GaussianSplatting][Collision][SceneTree] A second world bake updates the table that a scene holds") {
