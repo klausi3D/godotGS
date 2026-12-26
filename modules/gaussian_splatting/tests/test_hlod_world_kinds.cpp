@@ -15,6 +15,7 @@ extern "C" int test_hlod_world_kinds_cpp_force_link() { return 0; }
 #include "../io/gaussian_splat_world_io.h"
 #include "../io/gs_world_rewrite.h"
 #include "../lod/hlod_edit.h"
+#include "../lod/hlod_resident_auto_tree.h"
 #include "../lod/lod_config.h"
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
@@ -1164,6 +1165,24 @@ TEST_CASE("[GaussianSplatting][HLOD] mixed DC: a quantized node that mixes encod
 	CHECK(worst < 1.0e-6);
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] world kinds: a world without a tree names its first invalid splat when it gets one") {
+	RandomPCG rng(0x92u);
+	LocalVector<Splat> splats;
+	for (int i = 0; i < 30; ++i) { splats.push_back(random_splat(rng, 0.0f)); }
+	const auto errors_of = [&]() {
+		const Ref<GaussianSplatWorld> world = world_of(data_of(splats, 0), Kind::RESIDENT, String());
+		const CapturedWarnings captured;
+		gs_hlod_resident_auto_tree::build(world, gs_hlod_resident_auto_tree::Budget(), gs_hlod_resident_auto_tree::BuildOptions());
+		return captured.errors;
+	};
+	CHECK_MESSAGE(!errors_of().contains("Gaussian["), "valid splats are reported");
+	splats[17].g.scale.y = -0.1f;
+	splats[21].g.opacity = 1.5f;
+	const String errors = errors_of();
+	CHECK_MESSAGE(errors.contains("Gaussian[17] has invalid scale"), "a negative scale is not named: ", errors);
+	CHECK_MESSAGE(!errors.contains("Gaussian[21]"), "more than the first invalid splat is named: ", errors);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Real pixels.
 
@@ -1470,6 +1489,43 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] world kinds:
 				}
 			}
 		}
+	}
+}
+
+// The route uploads what it draws while it draws. Handing the splats over must not upload a copy of all of them.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] world kinds: a world that replaces another one does not upload all its splats when it is applied") {
+	if (!gpu_ready()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	const RouteDefaults settings;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	const auto buffers = [&]() { return int64_t(rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS)); };
+	RandomPCG rng(0x93u);
+	LocalVector<Splat> splats;
+	for (int i = 0; i < 20000; ++i) { splats.push_back(random_splat(rng, 0.0f)); }
+	const int64_t copy = int64_t(splats.size()) * int64_t(sizeof(PackedGaussian));
+	{
+		// The oracle sees such a copy.
+		const Ref<GaussianData> data = data_of(splats, 0);
+		const int64_t before = buffers();
+		const RID buffer = data->create_gpu_buffer(rd);
+		const int64_t grown = buffers() - before;
+		if (buffer.is_valid()) { rd->free(buffer); }
+		if (grown < copy) { FAIL("forcing premise: a copy of ", copy, " B changed the device memory by ", grown, " B"); return; }
+	}
+	for (const Kind kind : { Kind::RESIDENT, Kind::TREE }) {
+		const String what = kind == Kind::TREE ? "a world with a tree" : "a world without a tree";
+		const Transform3D place(Basis(), Vector3(0.0f, 1.2f, -5.0f));
+		Stage stage(world_of(data_of(splats, 0), kind, String()), place);
+		if (stage.drawn(false, what + ", the first").bytes.is_empty()) { return; }
+		const Ref<GaussianSplatWorld> next = world_of(data_of(splats, 0), kind, String());
+		const int64_t before = buffers();
+		stage.world_node->set_world(next);
+		stage.world_node->apply_world();
+		const int64_t grown = buffers() - before;
+		MESSAGE(what, ": ", grown, " B more in buffers after apply_world(), a copy of its splats has ", copy, " B");
+		CHECK_MESSAGE(grown < copy / 2, what, " was uploaded when it was applied: ", grown, " B more, its splats have ", copy, " B");
+		if (stage.drawn(false, what + ", the second").bytes.is_empty()) { return; }
+		const Dictionary stats = stage.manager->get_global_stats();
+		CHECK_MESSAGE((int(stats["buffer_count"]) == 0 && int64_t(stats["total_gaussians"]) == 0), what, ": the manager counts ", int(stats["buffer_count"]), " buffers without a dynamic asset");
 	}
 }
 

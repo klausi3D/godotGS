@@ -44,6 +44,18 @@ using namespace gs_hlod_bundle;
 		} \
 	} while (0)
 
+TEST_CASE("[GaussianSplatting][HLOD] a pool is priced again only for a real step of free room") {
+	using gs_hlod_budget::pool_room_grew;
+	static constexpr uint64_t G = 1000;
+	const uint64_t step = G / 100u * gs_hlod_budget::MARGIN_PERCENT;
+	CHECK(pool_room_grew(100 + step, 100, G));
+	CHECK_FALSE(pool_room_grew(100 + step - 1, 100, G)); // A small swing.
+	CHECK_FALSE(pool_room_grew(100, 100, G)); // The same room, frame after frame.
+	CHECK_FALSE(pool_room_grew(0, 100, G)); // Less room.
+	CHECK_FALSE(pool_room_grew(G, UINT64_MAX, G)); // Not settled yet.
+	CHECK_FALSE(pool_room_grew(0, 0, 0));
+}
+
 // The one decision about a drawing pool: limit 1000, a page of the coarsest cut costs its bytes, the drawing pool holds 400.
 TEST_CASE("[GaussianSplatting][HLOD] what becomes of the drawing pool: full, coarsest, wait or release first") {
 	using gs_hlod_budget::PoolChange;

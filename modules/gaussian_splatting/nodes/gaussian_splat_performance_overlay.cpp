@@ -853,19 +853,18 @@ void section_manager(const GaussianSplatPerformanceOverlay::ReportInputs &p_in, 
 	}
 	header(r_lines, "MANAGER");
 	Dictionary s;
-	// Totals over buffers registered with GaussianSplatManager. The node/renderer
-	// route registers none, so they are structurally 0 there -- shown only when
-	// the registry is non-empty. `gpu_sorting_enabled` is a deprecated no-op
+	// Totals over the shared buffers of dynamic assets, the only ones the manager
+	// holds: no count of the splats in view. `gpu_sorting_enabled` is a deprecated no-op
 	// (gaussian_splat_manager.cpp) and is deliberately not shown.
 	const int64_t buffers = flag(stat(p_in.manager_stats, "buffer_count"));
 	if (buffers > 0) {
-		r_lines.push_back(vformat("Registered buffers: %d | gaussians: %s | %s MB", buffers,
+		r_lines.push_back(vformat("Dynamic asset buffers: %d | gaussians: %s | %s MB", buffers,
 				fmt_count(stat(p_in.manager_stats, "total_gaussians")), fmt_num(stat(p_in.manager_stats, "total_memory_mb"), 2)));
 		s["buffer_count"] = buffers;
 		s["total_gaussians"] = stat(p_in.manager_stats, "total_gaussians");
 		s["total_memory_mb"] = stat(p_in.manager_stats, "total_memory_mb");
 	} else {
-		r_lines.push_back(vformat(U"Buffer registry: empty — per-node route registers none, so its totals are %s", NA));
+		r_lines.push_back(String("Dynamic asset buffers: none"));
 		s["buffer_count"] = Variant();
 		s["total_gaussians"] = Variant();
 		s["total_memory_mb"] = Variant();

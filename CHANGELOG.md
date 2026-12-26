@@ -83,6 +83,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Loading a splat world no longer uploads its splats twice.** The renderer packed every world in memory into a second GPU
+  buffer that nothing read. It cost loading time on the main thread and 176 bytes of GPU memory per splat.
+  - `total_gaussians`, `total_memory_mb` and `buffer_count` of `GaussianSplatManager.get_global_stats()` counted that buffer. Now
+    they count the GPU buffers that dynamic assets share and nothing else, so they are 0 for a scene with splat worlds only.
+    `get_render_stats()` of the renderer has the splats that are drawn. Both debug displays name the line "Dynamic asset buffers".
+  - The error that names the first invalid splat (for example `Gaussian[17] has invalid scale`) comes when a world without an
+    HLOD tree gets its tree. A world in memory that already has a tree, from `bake_hlod()`, no longer prints it when it is shown.
 - **A `GaussianSplatWorld3D` with a non-uniform scale, a shear or a reflection is not drawn.** The HLOD route cannot place such a
   world. It was drawn as if the node had no transform, so it stood in the wrong place, and it disappeared next to a splat object. A
   paged world was also loaded into memory whole. Now it is never drawn wrong: the node prints an error once and shows a warning in the scene tree.
@@ -407,6 +414,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   normal was also turned by the rotation of its own splat, so the light on it became noise.
 - The Normals style of the asset thumbnail is no longer empty for splats without normals (#1862). A picture that is in the
   thumbnail cache already stays until the cache is cleared.
+- **Glass, water and particles in front of splats are no longer painted over.** In Forward+, a transparent object in front of
+  splats now blends over them, and a refraction shader sees them. Splats in front of a transparent object look as before, soft
+  edges included, and so do all pictures without a transparent object. One limit remains: where an object reaches both in front
+  of and behind splats that are half transparent, the picture is an approximation. The Mobile renderer still paints splats over
+  transparent objects. See [Known limitations](docs/development/known-public-alpha-limitations.md). (#1859)
 - **A changing resolution no longer makes a streamed splat world dark or coarse** (#1844). With dynamic resolution or a changing
   `scaling_3d_scale` under a tight memory budget the page pool was built anew at every change: at 1920 x 1080 with 500 MiB, 202 of
   300 pictures showed no splats. A view that fits into the memory it had at a larger size now draws into a part of it, and nothing
@@ -417,6 +429,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Once the view has settled, they are exchanged for smaller ones, if both fit beside each other. A view that keeps growing and
   shrinking does so less and less often. This covers streamed worlds that may draw about 700,000 splats or more (`max_splats` and
   the world's own size). Smaller worlds, worlds loaded as a whole and scenes with splat objects only keep their buffers as before.
+- **A streamed splat world gets its detail back once there is room again** (#1903, #1900). A world that replaced another one, or
+  that was loaded again under a tight `route_vram_budget_mb`, could stay coarse for good: its memory for detail was sized while
+  the old world still held its own, and never sized again. It now grows when enough room has come free.
+- An edited streamed world that had taken a lower `route_vram_budget_mb` could stay dark after the next change of a setting
+  (#1899).
 - `duplicate()` of a `GaussianSplatWorld` gave an empty world, and `duplicate()` of a `GaussianData` one without splats
   (#1801). The copy now has the splats, the HLOD tree and the file sources. After `duplicate(true)` its splats are its own.
 - Baking a world whose PLY side data has regions or wind, but no islands, no longer reserves 512 bytes per splat for the holes
@@ -466,6 +483,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the tree or is cleared. That also holds if the memory budget has no room for both. Until then a warning names both nodes.
   The drawn world keeps its place when it is reparented, or cleared and set again in one go. A world that moves to a
   `SubViewport` with its own World3D is drawn there; before, it kept the renderer of the old one.
+- **Lights brighten splats as they brighten meshes**. The light of a lamp or sun was added to the display-encoded colour of a splat,
+  so splats turned white at normal energies: a light grey of 0.8 at energy 0.5, a medium grey of 0.5 at energy 2 (#1861). Light,
+  ambient light, shadows and region emission now work in linear light, as on a mesh. With the new default they reach white at 0.66 and 3.7,
+  twice the energy adds twice the light, and lamps fall off as on the mesh beside them. **Lit scenes with splats change:**
+  - **The default of `direct_light_scale` is 1 instead of 0.5**, so a light adds as much to a splat as to a mesh. A project that
+    never set it gets the new value; set 0.5 for half of the light.
+  - With the captured colour on (`indirect_sh_scale` 1, the default) lights add less and wash out less, also with the new default.
+    If you had lowered `direct_light_scale` or your lights against the white, raise them again.
+  - With `indirect_sh_scale` 0 or little more, dim light and ambient light get **brighter**: at `direct_light_scale` 1 a sun of
+    energy 0.25 shows the light grey as 0.42 and no longer as 0.20. Light stronger than a sun of energy 1 gets less bright there.
+    If you had raised your lights until splats matched the meshes, lower them again.
+  - Shadows get lighter, full ones too, wherever ambient light, a dim lamp or a part of the captured colour is left in them.
+  - The colour of `set_emissive()` is now read as an encoded colour, like the emission colour of a mesh material, and added in
+    linear light. The same values give a different picture, also without lights: the glow adds less on splats that are not black.
+
+  Scenes without lights, shadows and emission keep every pixel, except for ambient light with `indirect_sh_scale` below 1.
+  Splats still get no brighter than white, so they do not glow like a mesh in strong light.
+  [How light is added](docs/architecture/lighting-system.md#light-in-linear-space).
 - **Saving a scene no longer overwrites the source file of an imported world**. After a `.gsplatworld` was imported again
   while a scene showed it, the next scene save wrote the loaded world over the source file. A world imported as a paged V4
   package has no splats in memory, so an empty world of about 240 bytes replaced the source; a streamable import replaced it

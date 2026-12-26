@@ -263,7 +263,8 @@ void main() {
     // by every route after #1078: all producers set mode 1 via
     // apply_lighting_to_render_params(). Known defects: black silhouette contours
     // (lighting at the blended depth/normal) and no shadow input (receiver bias
-    // hard-wired to 0 below). Kept for evaluation against mode 1: #1083.
+    // hard-wired to 0 below), and linear light added to the sRGB-encoded colour
+    // (#1861 fixed only the binning pass). Kept for evaluation against mode 1: #1083.
     bool resolve_direct = (lighting_mode == 0u);
     if (params.debug_overlay_flags.w > 0.5 && resolve_direct) {
         base_color = vec3(0.7);  // Neutral grey to see lighting clearly

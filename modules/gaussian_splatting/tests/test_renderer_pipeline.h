@@ -832,11 +832,6 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Global 
     positions.push_back(Vector3(0.0f, 0.0f, -4.0f));
     renderer->test_set_test_splats(positions);
 
-    const RID legacy_buffer = RID::from_uint64(0x19u);
-    renderer->track_resource_owner(legacy_buffer, primary_rd, false, "test_legacy_gpu_cull_buffer");
-    GaussianSplatRenderer::StreamingState &streaming_state = renderer->get_streaming_state();
-    streaming_state.registered_gaussian_buffer = legacy_buffer;
-
     Projection projection;
     projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
 

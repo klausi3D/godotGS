@@ -54,6 +54,8 @@
         "Splat Shadows In An Omni Lamp",
         "Splat Shadows Follow Light Energy",
         "Splat Normals In Sunlight",
+        "Splat Light Matches Meshes",
+        "Transparent Objects And Splats",
         "Old World Imports Survive An Upgrade"
       ],
       "godot_args": [],
@@ -93,6 +95,8 @@
         "Splat Shadows In An Omni Lamp",
         "Splat Shadows Follow Light Energy",
         "Splat Normals In Sunlight",
+        "Splat Light Matches Meshes",
+        "Transparent Objects And Splats",
         "Old World Imports Survive An Upgrade"
       ],
       "godot_args": [],

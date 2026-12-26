@@ -835,7 +835,7 @@ Registered through `GLOBAL_DEF(...)`, `GLOBAL_DEF_RST(...)` or `ProjectSettings:
   <tbody>
     <tr>
       <td><pre><code>rendering/gaussian_splatting/lighting/direct_light_scale</code></pre></td>
-      <td><pre><code>0.5f</code></pre></td>
+      <td><pre><code>1.0f</code></pre></td>
       <td><pre><code>modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp</code></pre></td>
     </tr>
     <tr>

@@ -9,14 +9,18 @@ extends SceneTree
 #   - the share that a shadow removes is never larger than the energy divided by REFERENCE, so nothing jumps near 0;
 #   - more energy never gives a brighter shadow, and from REFERENCE on the shadow stays as it is;
 #   - from REFERENCE on, a full shadow of a sun removes the captured colour completely, as it always did;
-#   - a lamp that fades out beside a sun changes no pixel by more than its own light: the sun's shadow does not jump.
+#   - shares are shares of linear light, as for the light on a mesh (#1861): half of 0.7 on the screen is 0.51;
+#   - a lamp that fades out beside a sun changes no pixel by more than its own light: the sun's shadow does not jump;
+#   - with direct_light_scale 1, the default, the shadow of a faint lamp beside a sun hardly darkens the wall either.
 # The same for a sun, an omni lamp and a spot lamp, on a splat object with small splats and on a splat world with splats so
 # large that the renderer takes the sun's shadow per pixel instead of per splat (the receiver grid in tile_binning.glsl).
+# Everything but the last point runs with direct_light_scale 0.5, for which the limits were set: a lamp's own light grows with it.
 #
 # GODOTGS_SHADOW_ENERGY_IMAGES=<dir> writes images for a person to look at.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const SCENARIO := "Splat Shadows Follow Light Energy"
+const DIRECT := "rendering/gaussian_splatting/lighting/direct_light_scale"
 const VIEW := Vector2i(256, 256)
 const STARTUP_MSEC := 60_000
 const TIMEOUT_MSEC := 240_000
@@ -143,6 +147,9 @@ func _light(kind: String) -> Light3D:
 	elif light is SpotLight3D:
 		light.spot_range = 8.0
 		light.spot_angle = 60.0
+		# LIT_AT is far from the middle of the cone. With the default falloff it adds only 0.018 there in linear light.
+		light.spot_attenuation = 0.5
+		light.spot_angle_attenuation = 0.1 # A flat cone up to its edge.
 	return light
 
 
@@ -208,13 +215,19 @@ func _measure(label: String) -> Array:
 	return [_brightness(img, SHADOW_AT), _brightness(img, LIT_AT), img]
 
 
-# How far the darkest pixel of `img` lies below `keep` times the same pixel of the wall without a light. Over the whole view,
-# so the edge of the shadow counts, too: there the large splats take the shadow per pixel.
+# What is left on the screen of a brightness when its linear light is multiplied by `keep`.
+func _kept(brightness: float, keep: float) -> float:
+	return Color(0.0, Color(0.0, brightness, 0.0).srgb_to_linear().g * keep, 0.0).linear_to_srgb().g
+
+
+# How far the darkest pixel of `img` lies below `keep` times the light of the same pixel of the wall without a light. Over the
+# whole view, so the edge of the shadow counts, too: there the large splats take the shadow per pixel.
 func _below(img: Image, plain: Image, keep: float) -> float:
+	var kept := range(256).map(func(step): return _kept(step / 255.0, keep))
 	var worst := 0.0
 	for y in range(0, VIEW.y, 2):
 		for x in range(0, VIEW.x, 2):
-			worst = maxf(worst, keep * plain.get_pixel(x, y).g - img.get_pixel(x, y).g)
+			worst = maxf(worst, kept[plain.get_pixel(x, y).g8] - img.get_pixel(x, y).g)
 	return worst
 
 
@@ -247,9 +260,10 @@ func _run_light(receiver: String, kind: String, plain: Array) -> bool:
 		return false
 	if kind == "sun" and not _check(full < STEP, "%s: at the reference energy a full shadow leaves %.3f of %.3f" % [what, full, baked]):
 		return false
+	var left := Color(0.0, full, 0.0).srgb_to_linear().g / Color(0.0, baked, 0.0).srgb_to_linear().g
 	if not _check(full < 0.8 * baked, "%s: at the reference energy the shadow leaves %.3f of %.3f" % [what, full, baked]):
 		return false
-	if not _check(absf(curve[ENERGIES.find(0.5 * REFERENCE)][0] - 0.5 * (baked + full)) < COLOR_STEP, "%s: half the energy does not remove half as much: %s" % [what, _metrics["curves"][what]]):
+	if not _check(absf(curve[ENERGIES.find(0.5 * REFERENCE)][0] - _kept(baked, 0.5 + 0.5 * left)) < COLOR_STEP, "%s: half the energy does not remove half as much: %s" % [what, _metrics["curves"][what]]):
 		return false
 	if not _check(absf(curve[-1][0] - full) < STEP, "%s: above the reference energy the shadow changes: %s" % [what, _metrics["curves"][what]]):
 		return false
@@ -319,7 +333,7 @@ func _run_several(receiver: String, plain: Array) -> bool:
 	if one.is_empty() or three.is_empty() or strong.is_empty():
 		return false
 	_metrics["curves"][receiver + ", several"] = [one, three, strong].map(func(seen): return snappedf(seen[0], 0.0001))
-	return (_check(absf(one[0] - 0.5 * plain[0]) < COLOR_STEP, "%s: a sun of half the reference energy beside dark lights leaves %s of %s" % [receiver, one.slice(0, 2), plain.slice(0, 2)])
+	return (_check(absf(one[0] - _kept(plain[0], 0.5)) < COLOR_STEP, "%s: a sun of half the reference energy beside dark lights leaves %s of %s" % [receiver, one.slice(0, 2), plain.slice(0, 2)])
 			and _check(absf(three[0] - one[0]) < STEP, "%s: weaker lights change the shadow from %s to %s" % [receiver, one.slice(0, 2), three.slice(0, 2)])
 			and _check(strong[0] < STEP, "%s: the stronger sun leaves %s in its shadow" % [receiver, strong.slice(0, 2)]))
 
@@ -361,6 +375,49 @@ func _run_lamp_beside_sun(receiver: String) -> bool:
 	return true
 
 
+# The shadow of a faint lamp beside a sun, with the default direct_light_scale.
+# A lamp can make a pixel darker than the picture without the lamp only through the captured colour that its shadow removes,
+# and that is what #1860 is about. The lamp with against without its shadow would also count the lamp's own light, up to 0.055
+# where the wall lies in the sun's shadow and is black.
+func _run_faint_lamp_shadow(receiver: String) -> bool:
+	_set_light_scale(1.0)
+	var sun := _light("sun")
+	sun.rotation = Vector3(-0.35, 0.45, 0.0)
+	_scene.add_child(sun)
+	var alone := await _measure("%s_faint_none" % receiver)
+	if alone.is_empty():
+		return false
+	for kind in ["omni", "spot"]:
+		var what := "%s, %s beside a sun at light scale 1" % [receiver, kind]
+		var lamp := _light(kind)
+		lamp.position = Vector3(-0.8, 0.5, 2.0)
+		lamp.rotation = Vector3(-0.2, -0.35, 0.0)
+		_scene.add_child(lamp)
+		var removed := []
+		for energy in [0.0, 0.0001, 0.01, REFERENCE]:
+			lamp.light_energy = energy
+			var seen := await _measure("%s_faint_%s_%s" % [receiver, kind, energy])
+			if seen.is_empty():
+				return false
+			removed.append(_below(seen[2], alone[2], 1.0))
+			if energy == 0.0 and not _check(_difference(seen[2], alone[2]) < STEP, "%s: energy 0 changes the picture" % what):
+				return false
+		lamp.free()
+		_metrics["curves"][what + ", removed"] = removed.map(func(value): return snappedf(value, 0.0001))
+		if not (_check(removed[1] < STEP, "%s: the shadow at energy 0.0001 darkens the wall by %.3f" % [what, removed[1]])
+				and _check(removed[2] < 0.016, "%s: the shadow at energy 0.01 darkens the wall by %.3f" % [what, removed[2]])
+				and _check(removed[3] > 0.1, "%s: the lamp has no shadow at the reference energy (%.3f)" % [what, removed[3]])):
+			return false
+	sun.free()
+	_set_light_scale(0.5)
+	return true
+
+
+func _set_light_scale(scale: float) -> void:
+	ProjectSettings.set_setting(DIRECT, scale)
+	ProjectSettings.emit_signal("settings_changed")
+
+
 func _run_receiver(receiver: String, wall: Node3D) -> bool:
 	if not _check(wall != null, "%s: the wall could not be built" % receiver):
 		return false
@@ -382,6 +439,8 @@ func _run_receiver(receiver: String, wall: Node3D) -> bool:
 		return false
 	if not await _run_lamp_beside_sun(receiver):
 		return false
+	if not await _run_faint_lamp_shadow(receiver):
+		return false
 	if wall is GaussianSplatWorld3D and not await _check_shadow_per_pixel():
 		return false
 	wall.queue_free()
@@ -397,7 +456,7 @@ func _run() -> void:
 	get_root().use_taa = false
 	get_root().msaa_3d = Viewport.MSAA_DISABLED
 	ProjectSettings.set_setting("rendering/gaussian_splatting/animation/wind_enabled", false)
-	ProjectSettings.emit_signal("settings_changed")
+	_set_light_scale(0.5)
 	_build_scene()
 	if not await _run_receiver("object", _object()):
 		return

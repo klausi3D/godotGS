@@ -11,6 +11,7 @@
 #include "../device_vram_ledger.h"
 #include "../hlod_budget_classes.h"
 #include "../hlod_view_texture_costs.h"
+#include "../hlod_transparent_order_budget.h"
 #include "../hlod_route_clock.h"
 #include "../hlod_route_exit.h"
 #include "../hlod_route_policy.h"
@@ -299,6 +300,9 @@ struct ResourceState {
     // served from it draws nothing with an hlod_edit_* reason (ADR 14.5: no submission after a confirmed edit may
     // redisplay the old content). Cleared when a different world is prepared.
     Ref<GaussianSplatHlodRuntimeData> hlod_committed_edit;
+    // The pages the views and the whole of an edited world needed when its last streamer went (#1899). 0: not known.
+    uint64_t hlod_edited_base_views = 0, hlod_edited_base_world = 0;
+    uint64_t hlod_edited_base_source = 0; // The source world they belong to.
     uint64_t hlod_edit_owner_key = 0;
     uint64_t hlod_world_key = 0;
     uint64_t hlod_edit_world_key = 0;
@@ -367,6 +371,7 @@ struct ResourceState {
     // this - hlod_retired_bytes). Sampled on every measurement (GaussianSplatRenderer::get_hlod_owned_byte_upper_bound), so it
     // is mutable for that const reader. Render thread.
     mutable RouteOwnedLedger hlod_route_ledger;
+    mutable gs_hlod_budget::TransparentOrder hlod_transparent_order;
     uint64_t hlod_bundle_allocated_bytes = 0;
     // The device-wide measurement of the last sample (the guard's input, and the foreign share next to the peak).
     mutable uint64_t hlod_device_bytes_last = 0;
@@ -508,6 +513,7 @@ struct ResourceState {
     // The streamed pool's reserve G - W as last applied, and the G it was applied under.
     uint64_t hlod_pool_reserve_bytes = UINT64_MAX;
     uint64_t hlod_pool_reserve_g = 0;
+    uint64_t hlod_pool_settled_room = UINT64_MAX; // Free under G once this pool's price was settled (pool_room_grew). UINT64_MAX: not yet.
     uint64_t hlod_pool_reserve_view_pixels = 0; // Review P-L3: the view pixels of the classes the reserve was applied with.
     uint64_t hlod_budget_pool_stride_bytes = 0; // Review P-M1: a pool record's atlas stride and per-record scratch.
     uint64_t hlod_budget_pool_scratch_bytes_per_record = 0;
