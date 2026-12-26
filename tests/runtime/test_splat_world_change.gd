@@ -39,6 +39,7 @@ const MEMORY_WORLD := 60_000 # Splats, about 13 MB of buffers that stayed behind
 const MEMORY_LIMIT_MB := 1.0
 const GIVEN_BACK_MB := 10.0 # At least this much of the 13 MB must be gone without a level.
 const MEMORY_ROUNDS := 5
+const REPLACED_LIMIT_MB := 160.0 # Above the drawn level.
 const TREELESS_WORLD := 320_000 # Splats: up to 300,000 the node builds a tree by itself, and the small sorter holds fewer.
 const OBJECT_SPLATS := 100_000 # About 14 MB each.
 
@@ -596,10 +597,9 @@ func _run_memory() -> bool:
 				return false
 			if change == "freed" and not _check(absf(gone[round] - gone[1]) <= MEMORY_LIMIT_MB, "%s: a freed level leaves buffers behind, %s MB" % [label, gone]):
 				return false
-		# Not for "replaced": the node is never without a level there, so "gone" is the level that is drawn, the larger first one
-		# too. That nothing grows from one level to the next was checked above, for every change.
-		var limit: float = drawn[1] - GIVEN_BACK_MB
-		if change != "replaced" and not _check(gone.max() <= limit, "%s: too much is left without a level, %s MB beside %s MB" % [label, gone, drawn]):
+		# "replaced": the node is never without a level, so "gone" is the level that is drawn, the larger first one too.
+		var limit: float = drawn[1] + (REPLACED_LIMIT_MB if change == "replaced" else -GIVEN_BACK_MB)
+		if not _check(gone.max() <= limit, "%s: too much is left without a level, %s MB beside %s MB" % [label, gone, drawn]):
 			return false
 		if change == "cleared":
 			cleared_mb = gone.max()
