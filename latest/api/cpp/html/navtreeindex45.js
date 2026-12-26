@@ -1,5 +1,6 @@
 var NAVTREEINDEX45 =
 {
+"structGaussianSplatRenderer_1_1RasterStageInput.html#a6aa84964e545a331cab335bd751f3b66":[1,0,137,9,5],
 "structGaussianSplatRenderer_1_1RasterStageInput.html#a754cd4e8b22339d7b7ac4e2ee3df33f9":[1,0,137,9,18],
 "structGaussianSplatRenderer_1_1RasterStageInput.html#a7b9a29644c299bb6173e8fde88f2c223":[1,0,137,9,17],
 "structGaussianSplatRenderer_1_1RasterStageInput.html#a8880874bbf69b185fd48e1a399cbf62f":[1,0,137,9,7],
@@ -248,6 +249,5 @@ var NAVTREEINDEX45 =
 "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a58948cd329411c453e3a9ff77308132d":[1,0,139,15,24],
 "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a6157919d62d1aef5650ee3f65db73329":[1,0,139,15,13],
 "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a66cb95931e093c790be25d029413b75e":[1,0,139,15,6],
-"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a8f41b2aebe6b46f089b003f09232e550":[1,0,139,15,12],
-"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a8ffbe7764f061de92775e4a75dbeeb02":[1,0,139,15,10]
+"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a8f41b2aebe6b46f089b003f09232e550":[1,0,139,15,12]
 };

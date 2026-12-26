@@ -1,5 +1,6 @@
 var NAVTREEINDEX55 =
 {
+"structGaussianSplatting_1_1TileUniformBuffers.html#a866cbd8835182d76dbf6ddb766ba85b1":[1,0,9,62,12],
 "structGaussianSplatting_1_1TileUniformBuffers.html#ab6c18cf77b32413e47671fa25e31be88":[0,0,12,63,2],
 "structGaussianSplatting_1_1TileUniformBuffers.html#ab6c18cf77b32413e47671fa25e31be88":[1,0,9,62,2],
 "structGaussianSplatting_1_1TileUniformBuffers.html#abc9bd0635b6cf4fb8f7db52793beb1d3":[0,0,12,63,0],
@@ -248,6 +249,5 @@ var NAVTREEINDEX55 =
 "structGaussianStreamingTypes_1_1DiagnosticsState.html#abb82da67a058607b86e71baceb264e95":[1,0,10,9,16],
 "structGaussianStreamingTypes_1_1DiagnosticsState.html#abdd7fce8bcd148c99408637a6a884db1":[0,0,14,9,4],
 "structGaussianStreamingTypes_1_1DiagnosticsState.html#abdd7fce8bcd148c99408637a6a884db1":[1,0,10,9,4],
-"structGaussianStreamingTypes_1_1DiagnosticsState.html#ac06261231d241813ec3a1e20edf7a5ad":[0,0,14,9,27],
-"structGaussianStreamingTypes_1_1DiagnosticsState.html#ac06261231d241813ec3a1e20edf7a5ad":[1,0,10,9,27]
+"structGaussianStreamingTypes_1_1DiagnosticsState.html#ac06261231d241813ec3a1e20edf7a5ad":[0,0,14,9,27]
 };

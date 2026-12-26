@@ -1,5 +1,6 @@
 var NAVTREEINDEX79 =
 {
+"structgs__world__writer_1_1V4Report.html#ac88e2d61378c8443ebed7d5776d14f89":[0,0,66,14,7],
 "structgs__world__writer_1_1V4Report.html#ac88e2d61378c8443ebed7d5776d14f89":[1,0,49,14,7],
 "structgs__world__writer_1_1V4SegmentKey.html":[0,0,66,8],
 "structgs__world__writer_1_1V4SegmentKey.html":[1,0,49,8],
@@ -248,6 +249,5 @@ var NAVTREEINDEX79 =
 "structspz_1_1PlyExtraElement.html":[0,0,72,6],
 "structspz_1_1PlyExtraElement.html":[1,0,52,6],
 "structspz_1_1PlyExtraElement.html#a2c38d90dc535979976518ec8d8744ec0":[0,0,72,6,2],
-"structspz_1_1PlyExtraElement.html#a2c38d90dc535979976518ec8d8744ec0":[1,0,52,6,2],
-"structspz_1_1PlyExtraElement.html#a8234dc77afef41a7ec514b492f5d5256":[0,0,72,6,3]
+"structspz_1_1PlyExtraElement.html#a2c38d90dc535979976518ec8d8744ec0":[1,0,52,6,2]
 };

@@ -1,5 +1,6 @@
 var NAVTREEINDEX32 =
 {
+"splat-c-types_8h_source.html":[2,0,0,0,13,0,3],
 "splat-extensions_8h.html":[2,0,0,0,13,0,4],
 "splat-extensions_8h.html#a34d3a3c9560c58af236202d09d563b1e":[2,0,0,0,13,0,4,3],
 "splat-extensions_8h_source.html":[2,0,0,0,13,0,4],
@@ -248,6 +249,5 @@ var NAVTREEINDEX32 =
 "structDebugCounterSnapshot.html#a378685bdd0fb96b1c4ad0764b5bd6531":[1,0,75,21],
 "structDebugCounterSnapshot.html#a3b681004a4fdb6367129b5bd9e3afb80":[1,0,75,23],
 "structDebugCounterSnapshot.html#a4b1e13605c5ec74fac227ed3dcae3bc8":[1,0,75,19],
-"structDebugCounterSnapshot.html#a576b193d36c903b85f35ace86668b4f7":[1,0,75,6],
-"structDebugCounterSnapshot.html#a628253aea4287eebe5daab6904559052":[1,0,75,14]
+"structDebugCounterSnapshot.html#a576b193d36c903b85f35ace86668b4f7":[1,0,75,6]
 };

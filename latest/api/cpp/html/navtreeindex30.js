@@ -43,9 +43,10 @@ var NAVTREEINDEX30 =
 "namespacegs__world__transform__bake.html":[0,0,65],
 "namespacegs__world__transform__bake.html#a090db14ef76151c71037e62e29f1425e":[0,0,65,1],
 "namespacegs__world__transform__bake.html#a727bf176e34603e6105bc8914b9b4adb":[0,0,65,4],
-"namespacegs__world__transform__bake.html#ab8d0ee68b2c4b5ceab28a00b81d7c65f":[0,0,65,7],
-"namespacegs__world__transform__bake.html#acbe558a45fd2cd72a8e2521bc917e4f4":[0,0,65,5],
-"namespacegs__world__transform__bake.html#ae38f82c29150dfaf4a71229b7dc677e2":[0,0,65,6],
+"namespacegs__world__transform__bake.html#ab8d0ee68b2c4b5ceab28a00b81d7c65f":[0,0,65,8],
+"namespacegs__world__transform__bake.html#ac58648ba402992d64ebd354987a9a600":[0,0,65,5],
+"namespacegs__world__transform__bake.html#acbe558a45fd2cd72a8e2521bc917e4f4":[0,0,65,6],
+"namespacegs__world__transform__bake.html#ae38f82c29150dfaf4a71229b7dc677e2":[0,0,65,7],
 "namespacegs__world__transform__bake.html#af6cfe6fd32fc645091ab849357480e25":[0,0,65,2],
 "namespacegs__world__transform__bake.html#af7370a58d60788907319e962fba42165":[0,0,65,3],
 "namespacegs__world__writer.html":[0,0,66],
@@ -248,6 +249,5 @@ var NAVTREEINDEX30 =
 "painterly__material_8cpp.html":[2,0,0,0,9,0],
 "painterly__material_8h.html":[2,0,0,0,9,1],
 "painterly__material_8h.html#a303e0326c67317c1017c65e258aa2d00":[2,0,0,0,9,1,2],
-"painterly__material_8h.html#a471f7d9ee7dc5d039ee156adf2ef6e3f":[2,0,0,0,9,1,1],
-"painterly__material_8h_source.html":[2,0,0,0,9,1]
+"painterly__material_8h.html#a471f7d9ee7dc5d039ee156adf2ef6e3f":[2,0,0,0,9,1,1]
 };

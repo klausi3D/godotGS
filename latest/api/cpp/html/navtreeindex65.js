@@ -1,5 +1,6 @@
 var NAVTREEINDEX65 =
 {
+"structVRAMDebugStats.html#a67bb6a4bcda68adc9e713a867241e006":[1,0,322,20],
 "structVRAMDebugStats.html#a99a5b1ab40969f5d5250604843bb64db":[1,0,322,12],
 "structVRAMDebugStats.html#aa0df1d901a615301e2e5729e5e191a91":[1,0,322,11],
 "structVRAMDebugStats.html#abdc39f849ec3d2561a54227204cff19f":[1,0,322,9],
@@ -248,6 +249,5 @@ var NAVTREEINDEX65 =
 "structgs__gsq_1_1PageInfo.html#a41d53f4612398444a038a65b493c812c":[0,0,23,1,19],
 "structgs__gsq_1_1PageInfo.html#a41d53f4612398444a038a65b493c812c":[1,0,15,1,19],
 "structgs__gsq_1_1PageInfo.html#a4e3c972fdec3f5e4fe91918ef7529c45":[0,0,23,1,13],
-"structgs__gsq_1_1PageInfo.html#a4e3c972fdec3f5e4fe91918ef7529c45":[1,0,15,1,13],
-"structgs__gsq_1_1PageInfo.html#a5ea391f3b474cfdab856bdf10f87fb75":[0,0,23,1,11]
+"structgs__gsq_1_1PageInfo.html#a4e3c972fdec3f5e4fe91918ef7529c45":[1,0,15,1,13]
 };

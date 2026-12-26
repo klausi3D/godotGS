@@ -1,5 +1,6 @@
 var NAVTREEINDEX31 =
 {
+"painterly__material_8h_source.html":[2,0,0,0,9,1],
 "painterly__refusal_8h.html":[2,0,0,0,11,60],
 "painterly__refusal_8h_source.html":[2,0,0,0,11,60],
 "performance__monitors_8cpp.html":[2,0,0,0,2,83],
@@ -248,6 +249,5 @@ var NAVTREEINDEX31 =
 "spirv__disk__cache_8h_source.html":[2,0,0,0,11,117],
 "splat-c-types_8h.html":[2,0,0,0,13,0,3],
 "splat-c-types_8h.html#a34d3a3c9560c58af236202d09d563b1e":[2,0,0,0,13,0,3,3],
-"splat-c-types_8h.html#a525335710b53cb064ca56b936120431e":[2,0,0,0,13,0,3,2],
-"splat-c-types_8h_source.html":[2,0,0,0,13,0,3]
+"splat-c-types_8h.html#a525335710b53cb064ca56b936120431e":[2,0,0,0,13,0,3,2]
 };
