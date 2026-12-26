@@ -109,6 +109,82 @@ GS-AUDIT-GPU-001 (the legacy post-scene hook wrote the internal texture after
 those consumers, so splats were absent on every scaled/temporal viewport at the
 shipped default `composite/depth_test=true`).
 
+**Transparent objects (#1859).** The block above runs after Godot's transparent pass, so on
+its own it paints splats over every transparent object in front of them. When a view has a
+transparent object that is not wholly behind its splats,
+`RenderForwardClustered::_render_transparents_around_gaussian_splats` takes the place of the
+transparent pass. It keeps the order of Godot's list and cuts it in three:
+
+1. Objects behind the splats, then the objects that are neither behind nor in front, are drawn as
+   always. `gs_transparent_order::SplatBounds` decides that from world-space bounds, grown by how far
+   wind and effectors can move a splat (`gaussian_get_drawn_world_aabb`): one box is behind another if a plane separates them and the camera is on the side of the other. Bounds that
+   say nothing (smoke around a statue, water with a tree in it) count as neither.
+2. The splats are composited into a layer of their own, and the layer is blended over the scene.
+   With MSAA it is blended into every sample, so the samples of a mesh edge keep their colors.
+3. The objects that are neither are drawn once more through a depth buffer of their own
+   (`GsSplatSceneDepthPass`). It passes a fragment only where the splats cover at least half of the
+   pixel and the fragment is in front of their depth. That depth is where the front-to-back
+   coverage reaches one half (the alpha of the raster's normal texture): a faint splat floating in
+   front does not count, nor do splats far behind a nearly solid surface.
+4. The objects in front of the splats are drawn as always.
+
+What follows from that:
+
+- An object behind or in front is exact at any coverage. One that is neither is an approximation
+  where the splats are half transparent; the
+  [accepted contract](adr-reference-quality-contract.md#transparency-ordering-with-godot-transparents)
+  lists the errors.
+- An object with `depth_test_disabled` or an inverted depth test counts as in front. One with a
+  stencil or without a depth test in the middle of the list is drawn before the splats only.
+- `hint_screen_texture` and `hint_depth_texture` see the splats in materials of objects that are not
+  behind them. The normal-roughness texture does not have them.
+- SSIL never sees the splats. It reads a copy of the last picture, and that copy is made before the
+  splats in either order. When the splats come between the transparent objects, the objects wholly in
+  front of the splats and the result of compositor effects at `POST_TRANSPARENT` are missing in it.
+- Compositor effects at `POST_TRANSPARENT` run before the splats when every transparent object is behind
+  them (or there is none), and after them otherwise. So the result of such an effect can change when a
+  pane of glass comes into view. SSR runs before all transparent objects and is not affected.
+- The scene depth buffer never contains splats, so TAA, FSR2 and depth of field see what they see
+  without a transparent object.
+- The composite and the clip of the splats use the opaque depth, also if a transparent object
+  writes depth.
+- Without a composite (all splat objects hidden, nothing loaded) the transparent objects are drawn
+  as always, and nothing is blended.
+- An object whose mesh is moved outside its bounds by a shader can be taken for behind or in front;
+  `custom_aabb` corrects that.
+
+The splats are rastered into a part of a larger grid when the view is smaller than the one before it (#1873).
+The depth pass reads only that part: `drawn_width` and `drawn_height` of `GsSplatSceneDepthPush`.
+
+If the per-pixel sorting cannot run, the splats are drawn over the objects around them, as before #1859, and
+`get_render_stats()` says so: `transparent_order_fallbacks_total`, `transparent_order_fallbacks_by_reason` and
+`transparent_order_last_fallback_reason`. That is also so, from the same picture on, if one of the textures for the
+sorting cannot be created (`texture_not_created`): the view keeps none of them and tries again after a minute, or when
+its buffers are made anew. `transparent_order_texture_failures_total` counts the tries.
+
+The textures take 20 bytes per pixel of the view without MSAA, and more if a material reads the screen or a transparent object
+writes depth. A view makes them for the first object that needs them and keeps them until its buffers are made anew, for example
+at another size, or until the memory budget needs the room. The shaders and pipelines are made before, in the first two
+pictures with splats.
+
+The textures belong to the memory budget of the splats (`rendering/gaussian_splatting/hlod/route_vram_budget_mb`): they are
+the source `transparent_order` in `hlod_route_live_bytes_by_source` and a term of the frame class. The world, the views and
+the objects come first. If the textures do not fit beside a streamed world, a smaller pool is built beside the drawing one,
+and the old order stays until its bytes are free (`route_budget_waits`). If no smaller pool makes the room, or both pools do
+not fit for a moment, the old order stays (`route_budget_refused`) and the view asks again after a minute, or when its size,
+the budget or the world changes. The reserve stays for a minute after the last transparent object that needed it, so that
+an object that comes and goes does not rebuild the pool. When a world, a view or an object is refused for memory, the
+textures are freed first.
+
+`transparent_order_sorted_views_total`,
+`transparent_order_between_views_total` and `transparent_order_between_objects_last` count the views that were
+sorted and the surfaces drawn twice. All of them are for the whole process, not for one renderer. Forward Mobile
+does not count: it never asks. The GPU times are `splat_depth` and `transparent_order` in `gpu_pass_timing`
+([timing reference](../timing_metrics_reference.md#gpu-timing-completeness-bv-04b)).
+
+Multiview, reflection probes and Forward Mobile composite after the scene (below) and still
+paint splats over transparent objects.
+
 **Target.** In the pre-upscale phase the composite destination is pinned to the
 internal scene color buffer; the historical present-target redirect and the
 present-framebuffer graphics blend are disabled for this phase
@@ -166,7 +242,9 @@ rather than by the six-config visual matrix.
   `skip_cause_stage = "view_count"`), no splats, meshes unaffected. Per-eye
   rendering is #1160 step 2.
 - **Forward mobile** has no pre-upscale hook yet; it keeps the legacy
-  post-scene path (mobile-parity delta tracked as follow-up work on #921).
+  post-scene path (mobile-parity delta tracked as follow-up work on #921). It draws opaque
+  objects, sky and transparent objects in one render pass, so the order of #1859 would need
+  that pass to be split.
 - **Reflection probes** never run post-process and keep the legacy path.
 - The legacy hook in `RendererSceneRenderRD::render_scene` is gated on
   `render_data.gaussian_composite_pre_upscale` so the two phases can never
@@ -254,7 +332,7 @@ Splats supply **colour only**.
 
 - **Residual risk (named, not covered by the six-config oracle).** Splats publish
   no motion vectors and no depth write-back (`viewport_blit.glsl` writes colour and
-  coverage-alpha only). Measured on a real scan with a moving camera (#1025):
+  coverage-alpha only; the depth of #1859 is in a buffer of its own). Measured on a real scan with a moving camera (#1025):
   **under FSR2 this costs nothing** — 0.000 frames of staleness at scale 1.0 on
   both a 15°/s and a 56°/s pan, because FSR2 detects the `(-1,-1)` velocity
   sentinel and derives a camera motion vector from depth, and because the reactive

@@ -387,6 +387,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The sample scene `public_evaluator.tscn` draws the same file and is darker now, too. The scenes that score now render at
   1920x1080 in any window. The stored QA scores are measured again with the new check. See
   [How the QA scenes score similarity](docs/testing/setup-guide.md#how-the-qa-scenes-score-similarity) (#1864)
+- **Glass, water and particles in front of splats are no longer painted over.** In Forward+, a transparent object in front of
+  splats now blends over them, and a refraction shader sees them. Splats in front of a transparent object look as before, soft
+  edges included, and so do all pictures without a transparent object. One limit remains: where an object reaches both in front
+  of and behind splats that are half transparent, the picture is an approximation. The Mobile renderer still paints splats over
+  transparent objects. See [Known limitations](docs/development/known-public-alpha-limitations.md). (#1859)
 - **A changing resolution no longer makes a streamed splat world dark or coarse** (#1844). With dynamic resolution or a changing
   `scaling_3d_scale` under a tight memory budget the page pool was built anew at every change: at 1920 x 1080 with 500 MiB, 202 of
   300 pictures showed no splats. A view that fits into the memory it had at a larger size now draws into a part of it, and nothing

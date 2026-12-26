@@ -12,6 +12,7 @@
 #include "gs_shadow_caster.h"
 #include "hlod_source_counters.h"
 #include "tile_renderer.h"
+#include "transparent_order_stats.h"
 #include "../lod/hlod_auto_route.h"
 #include "../lod/hlod_resident_auto_tree.h"
 
@@ -1904,10 +1905,17 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         f_terms["overlap"] = int64_t(classes.overlap);
         f_terms["overlap_records"] = int64_t(classes.inputs.overlap_records);
         f_terms["shadow_caster"] = int64_t(classes.inputs.shadow_caster_bytes);
+        f_terms["transparent_order"] = int64_t(classes.inputs.transparent_order_bytes);
         f_terms["cpu_view"] = int64_t(classes.inputs.cpu_view_bytes);
         f_terms["view_pixels"] = int64_t(classes.inputs.view_pixels);
         f_terms["splat_reserve"] = int64_t(classes.inputs.splat_reserve);
         stats["hlod_budget_f_terms"] = f_terms;
+        const auto &order = resource_state.hlod_transparent_order;
+        stats["hlod_transparent_order_reserve_bytes"] = int64_t(order.reserve_bytes);
+        stats["hlod_transparent_order_refusals"] = int64_t(order.refusals);
+        stats["hlod_transparent_order_waits"] = int64_t(order.waits);
+        stats["hlod_transparent_order_pool_yields"] = int64_t(order.pool_yields);
+        stats["hlod_transparent_order_releases"] = int64_t(order.releases);
         stats["hlod_device_guard_frames"] = int64_t(resource_state.hlod_device_guard_frames);
         stats["hlod_capacity_mismatch_frames"] = int64_t(resource_state.hlod_capacity_mismatch_frames);
         // PR-11a-3c4: G at run time, the FRAME_OVER_BUDGET brake, its backoff latch and the pool hysteresis.
@@ -2015,6 +2023,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             stats["lights_dropped"] = int64_t(resource_state.lights_dropped);
         }
     }
+    gs_transparent_order::stats().append_to_dictionary(stats); // #1859. Process-wide, all views.
     stats["hlod_world_overlap_growths"] = int64_t(resource_state.hlod_world_overlap_growths);
     stats["hlod_overlap_growth_failures"] = int64_t(resource_state.hlod_overlap_growth_failures);
     stats["hlod_overlap_shrinks"] = int64_t(resource_state.hlod_record_shrink.count);
@@ -2260,6 +2269,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_selected_nodes"] = resource_state.hlod_selected_nodes;
     const auto &resize = resource_state.hlod_resize;
     stats["hlod_resize_target"] = resource_state.hlod_view_extent.drawn;
+    stats["hlod_resize_grid"] = resource_state.hlod_view_extent.allocated; // Larger than the target while a smaller view uses it.
     stats["hlod_resize_raster"] = resize.raster == Vector2i() ? resource_state.hlod_view_extent.drawn : resize.raster;
     stats["hlod_resize_scaled"] = resize.raster != Vector2i();
     stats["hlod_resize_composited"] = resize.composite;
