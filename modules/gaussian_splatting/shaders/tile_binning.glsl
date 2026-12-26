@@ -886,24 +886,40 @@ vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out m
 }
 
 #if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
+// What the 5x5 grid needs to know of the shape of a splat.
+struct GsReceiverShape {
+    bool thin_x;
+    bool thin_z;
+    vec2 width;
+    float yy;
+    vec2 focal;
+};
+
+// The cheap part of the grid's conditions: a flat splat with a usable ellipse in front of the camera. The caller asks this
+// before it forms the two end colours, so that a large round splat does not pay for a second light loop.
+bool gs_receiver_shape(vec3 scale, vec3 point, vec3 conic, out GsReceiverShape shape) {
+    vec3 s = abs(scale);
+    shape.thin_x = s.x <= s.y && s.x <= s.z;
+    shape.thin_z = !shape.thin_x && s.z < s.y;
+    float thickness = shape.thin_x ? s.x : shape.thin_z ? s.z : s.y;
+    shape.width = vec2(shape.thin_x ? s.y : s.x, shape.thin_z ? s.y : s.z);
+    shape.yy = 0.0;
+    shape.focal = vec2(params.projection_matrix[0].x, params.projection_matrix[1].y) * params.viewport_size * 0.5;
+    if (!(thickness > 0.0 && 8.0 * thickness <= min(shape.width.x, shape.width.y) && conic.x > 0.0)) { return false; }
+    shape.yy = conic.z - conic.y * conic.y / conic.x;
+    return shape.yy > 0.0 && all(greaterThan(abs(shape.focal), vec2(1e-6))) &&
+            -point.z > params.near_plane && -point.z < params.far_plane;
+}
+
 // Project a 5x5 grid in the whitened ellipse onto the receiver plane and pack
 // filtered directional visibility into four bits per sample. Keep the centre
 // shadow from the light loop if any sample is invalid or visibility is uniform.
-bool gs_receiver_grid(vec3 scale, vec4 rotation, vec3 point, vec3 normal, float bias,
+bool gs_receiver_grid(GsReceiverShape shape, vec4 rotation, vec3 point, vec3 normal, float bias,
         vec3 conic, float sigma2, bool leaf, float centre, out uvec4 samples) {
-    vec3 s = abs(scale);
-    bool thin_x = s.x <= s.y && s.x <= s.z;
-    bool thin_z = !thin_x && s.z < s.y;
-    float thickness = thin_x ? s.x : thin_z ? s.z : s.y;
-    vec2 width = vec2(thin_x ? s.y : s.x, thin_z ? s.y : s.z);
-    if (!(thickness > 0.0 && 8.0 * thickness <= min(width.x, width.y) && conic.x > 0.0)) { return false; }
-    float yy = conic.z - conic.y * conic.y / conic.x;
-    vec2 focal = vec2(params.projection_matrix[0].x, params.projection_matrix[1].y) * params.viewport_size * 0.5;
-    if (!(yy > 0.0 && all(greaterThan(abs(focal), vec2(1e-6))) &&
-            -point.z > params.near_plane && -point.z < params.far_plane)) { return false; }
+    float yy = shape.yy;
     mat3 basis = mat3(scene_data_block.data.view_matrix);
-    vec3 a = thin_x ? vec3(0, 1, 0) : vec3(1, 0, 0);
-    vec3 b = thin_z ? vec3(0, 1, 0) : vec3(0, 0, 1);
+    vec3 a = shape.thin_x ? vec3(0, 1, 0) : vec3(1, 0, 0);
+    vec3 b = shape.thin_z ? vec3(0, 1, 0) : vec3(0, 0, 1);
     vec3 tangent = normalize(basis * gs_quat_rotate(rotation, a));
     vec3 bitangent = normalize(basis * gs_quat_rotate(rotation, b));
     vec3 plane = cross(tangent, bitangent);
@@ -915,12 +931,12 @@ bool gs_receiver_grid(vec3 scale, vec4 rotation, vec3 point, vec3 normal, float 
         vec2 unit = (vec2(j % 5u, j / 5u) - 2.0) * GS_GRID_STEP;
         float dv = unit.y / sqrt(yy);
         float du = (unit.x - dv * conic.y / xx) / xx;
-        vec3 ray = point / -point.z + vec3(vec2(du, dv) / focal, 0.0);
+        vec3 ray = point / -point.z + vec3(vec2(du, dv) / shape.focal, 0.0);
         float denom = dot(plane, ray);
         if (!(abs(denom) > 1e-6)) { return false; }
         vec3 sample_pos = ray * (dot(plane, point) / denom);
         vec3 delta = sample_pos - point;
-        vec2 local = vec2(dot(delta, tangent), dot(delta, bitangent)) / width;
+        vec2 local = vec2(dot(delta, tangent), dot(delta, bitangent)) / shape.width;
         if (!(-sample_pos.z > params.near_plane && -sample_pos.z < params.far_plane &&
                 dot(local, local) <= sigma2)) { return false; }
         float v = j == 12u ? centre : gs_directional_shadow(0u, sample_pos, n, scene_data_block.data.taa_frame_count, bias);
@@ -1819,7 +1835,8 @@ void main() {
             // Use the very same rounded cross term the raster will invert.
             grid_conic.y = unpackHalf2x16(gs_pack_conic_y_and_index(conic.y, 0u)).x;
 #endif
-            if (sample_grid) {
+            GsReceiverShape receiver_shape;
+            if (sample_grid && gs_receiver_shape(g.scale, view_pos, grid_conic, receiver_shape)) {
                 // Exactly one directional source. Form two endpoints in linear light with identical
                 // local lights and emissive colour; the raster encodes their mix. Here sh_occlusion is that of the lamps alone.
                 hvec3 full_diffuse = hvec3(0.0), full_specular = hvec3(0.0);
@@ -1844,7 +1861,7 @@ void main() {
                 // Where the sun's shadow changes nothing (a sun of energy 0, or a splat that a lamp's shadow already
                 // darkened and that faces away from the sun), the 24 shadow samples are not taken.
                 grid_ready = grid_dark != grid_lit && gs_shadow_grid_endpoints(grid_dark, grid_lit) &&
-                        gs_receiver_grid(g.scale, world_rotation, view_pos, normal_view, receiver_bias, grid_conic, ellipse_sigma2,
+                        gs_receiver_grid(receiver_shape, world_rotation, view_pos, normal_view, receiver_bias, grid_conic, ellipse_sigma2,
                                 selected.level == 0u, 1.0 - shadow_occlusion, grid_samples);
             }
             sh_occlusion = max(sh_occlusion, directional_occ);

@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `164` documented functions, `43` undocumented functions, `72` documented uniform fields, `94` undocumented uniform fields.
+Coverage summary: `165` documented functions, `43` undocumented functions, `72` documented uniform fields, `94` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -1353,6 +1353,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale)</code></pre></td>
       <td>Project a Gaussian into screen space and derive its 2D covariance. `alpha_rescale` is the Mip-Splatting α-rescale companion (Yu et al. 2024 §3.3), sqrt(det(Σ_raw) / det(Σ_filtered)). The host decides per instance row (`compensate` = GS_INSTANCE_FLAG_ANTIALIASED, core/gs_low_pass_compensation.h): assets trained with antialiasing (#1173; gsplat `rasterize_mode="antialiased"`) and classic scans without merged HLOD levels (#1737). Classic training expects the uncompensated dilation at its own resolution, where the two differ little; seen from farther away the fixed 0.3 px² covers too much of the scene. Defaults to 1.0 on early-return paths so non-rendering splats are unaffected.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_receiver_shape(vec3 scale, vec3 point, vec3 conic, out GsReceiverShape shape)</code></pre></td>
+      <td>The cheap part of the grid's conditions: a flat splat with a usable ellipse in front of the camera. The caller asks this before it forms the two end colours, so that a large round splat does not pay for a second light loop.</td>
     </tr>
     <tr>
       <td><pre><code>gs_light_splat(vec3 p_captured, float p_removed, vec3 p_light)</code></pre></td>
