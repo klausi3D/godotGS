@@ -26,6 +26,11 @@ matches a `v*-alpha*` release tag, then passes the manifest predicate:
 - Linux and Windows artifacts, runtime validation, GPU harness output,
   production evidence, benchmark reports, compatibility sources, docs release
   acceptance, and open-world proof must all be present;
+- the runtime report, the production evidence summary, the GPU harness report, the
+  benchmark report and the open-world proof must also say that their run passed. A
+  required artifact that nothing reads is listed with a reason in
+  `artifact_requirements.integrity_only_groups` of the manifest. Contract mode fails
+  for one that is neither read nor listed;
 - missing GPU runner availability, manual inputs, path filters, or advisory
   open-world proof cannot downgrade a public-alpha candidate to pass.
 
@@ -109,7 +114,7 @@ for `release_builds.yml` (historically implemented under closed issue #593):
 - **Recorded exception: the Windows archives are not executed.** The gating export smoke is
   `export_smoke_linux`. `export_smoke_windows` is skipped unless the repository variable
   `GODOTGS_WINDOWS_GPU_RUNNER` is `true` and gates nothing (user decision 2026-11-01; owner,
-  reason and retirement path in [review policy](../governance/review-policy.md)).
+  reason and retirement path in [recorded relaxations](../governance/recorded-relaxations.md)).
 - **No unmatched release files.** `publish_release` sets
   `fail_on_unmatched_files: true` for the stable channel, so a missing asset
   fails the publish rather than shipping a partial release. Nightly keeps the
