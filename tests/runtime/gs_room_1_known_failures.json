@@ -19,16 +19,6 @@
   "limits_owner_ok": {},
   "known_failures": [
     {
-      "check": "glass_in_front",
-      "issue": "#1859",
-      "seen": "The glass is gone wherever splats are behind it."
-    },
-    {
-      "check": "particles_in_front",
-      "issue": "#1859",
-      "seen": "The particles are gone wherever splats are behind them."
-    },
-    {
       "check": "lamp_off",
       "issue": "#1860",
       "seen": "The dark shadows of the lamps stay on the floor and the plant."
