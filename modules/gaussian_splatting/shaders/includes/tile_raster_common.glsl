@@ -102,6 +102,16 @@ bool gs_splat_behind_scene(ProjectedGaussian payload, vec2 delta, float linear_d
     return gs_depth_offset_exceeds(offset, centre, room, abs(params.projection_matrix[2][3]) < 0.5);
 }
 
+// The depth of the splat at the pixel `delta` pixels from its centre, normalized like linear_depth: what gs_splat_behind_scene()
+// compares. For the depth of the splat surface, against which transparent objects are sorted (#1859, #1922).
+float gs_splat_depth_at_pixel(ProjectedGaussian payload, vec2 delta, float linear_depth) {
+    float offset = dot(gs_projected_gaussian_depth_slope(payload), delta);
+    float near_far_range = max(params.far_plane - params.near_plane, 1e-4);
+    float centre = params.near_plane + linear_depth * near_far_range;
+    float behind = gs_depth_behind_centre(offset, centre, abs(params.projection_matrix[2][3]) < 0.5);
+    return clamp(linear_depth + behind / near_far_range, 0.0, 1.0);
+}
+
 // Dithering constants for 8-bit output quantization artifact mitigation
 // For R8G8B8A8_UNORM (8-bit per channel), 1 LSB = 1/255
 // Use slightly more than 1 LSB for effective banding reduction
@@ -376,6 +386,7 @@ bool gs_rasterize_splat_batch(
         inout vec4 final_color,
         inout float final_depth,
         inout float weighted_depth,
+        inout float half_depth,
         inout vec3 final_normal,
         inout bool has_depth
 #ifdef GS_COLLECT_RASTER_STATS
@@ -542,7 +553,11 @@ bool gs_rasterize_splat_batch(
         }
 #endif
         final_color.rgb += base_color * blend_alpha;
+        bool below_half = final_color.a < 0.5;
         final_color.a = clamp(final_color.a + blend_alpha, 0.0, 1.0);
+        if (below_half && final_color.a >= 0.5) {
+            half_depth = gs_splat_depth_at_pixel(payload, diff, linear_depth);
+        }
         final_normal += gs_projected_gaussian_normal(payload) * blend_alpha;
         weighted_depth += linear_depth * blend_alpha;
         final_depth = has_depth ? min(final_depth, linear_depth) : linear_depth;
@@ -628,6 +643,7 @@ void gs_rasterize_pixel(vec2 frag_coord, uint range_start, uint splat_count, uin
     vec3 final_normal = vec3(0.0);
     float final_depth = 1.0;
     float weighted_depth = 0.0;
+    float half_depth = -1.0; // Below zero until the coverage reaches one half.
     bool has_depth = false;
 
     float highlight_strength = interactive_state.state_params.x;
@@ -875,7 +891,11 @@ void gs_rasterize_pixel(vec2 frag_coord, uint range_start, uint splat_count, uin
 #endif
 
         final_color.rgb += base_color * blend_alpha;
+        bool below_half = final_color.a < 0.5;
         final_color.a = clamp(final_color.a + blend_alpha, 0.0, 1.0);
+        if (below_half && final_color.a >= 0.5) {
+            half_depth = gs_splat_depth_at_pixel(payload, diff, linear_depth);
+        }
         final_normal += gs_projected_gaussian_normal(payload) * blend_alpha;
         weighted_depth += linear_depth * blend_alpha;
 
@@ -1046,7 +1066,10 @@ void gs_rasterize_pixel(vec2 frag_coord, uint range_start, uint splat_count, uin
         if (dot(normal_candidate, normal_candidate) > 1e-6) {
             output_normal = normalize(normal_candidate);
         }
-        lighting_depth = clamp(weighted_depth / coverage_alpha, 0.0, 1.0);
+        // The depth where the front-to-back coverage reaches one half (the mean if it never does). A few percent of far splats
+        // behind a nearly solid surface must not pull this depth away from the surface: Godot's transparent objects are
+        // sorted against it (#1859).
+        lighting_depth = clamp(half_depth >= 0.0 ? half_depth : weighted_depth / coverage_alpha, 0.0, 1.0);
     }
     out_color = clamp(final_color, vec4(0.0), vec4(1.0));
     out_depth = depth_out;

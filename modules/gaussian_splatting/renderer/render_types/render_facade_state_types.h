@@ -11,6 +11,7 @@
 #include "../device_vram_ledger.h"
 #include "../hlod_budget_classes.h"
 #include "../hlod_view_texture_costs.h"
+#include "../hlod_transparent_order_budget.h"
 #include "../hlod_route_clock.h"
 #include "../hlod_route_exit.h"
 #include "../hlod_route_policy.h"
@@ -367,6 +368,7 @@ struct ResourceState {
     // this - hlod_retired_bytes). Sampled on every measurement (GaussianSplatRenderer::get_hlod_owned_byte_upper_bound), so it
     // is mutable for that const reader. Render thread.
     mutable RouteOwnedLedger hlod_route_ledger;
+    mutable gs_hlod_budget::TransparentOrder hlod_transparent_order;
     uint64_t hlod_bundle_allocated_bytes = 0;
     // The device-wide measurement of the last sample (the guard's input, and the foreign share next to the peak).
     mutable uint64_t hlod_device_bytes_last = 0;

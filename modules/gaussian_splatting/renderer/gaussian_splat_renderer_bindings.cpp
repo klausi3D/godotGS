@@ -889,6 +889,8 @@ void GaussianSplatRenderer::_bind_methods() {
     ClassDB::bind_method(D_METHOD("test_reset_hlod_route_peak"), &GaussianSplatRenderer::test_reset_hlod_route_peak);
     ClassDB::bind_method(D_METHOD("test_get_hlod_budget_classes"), &GaussianSplatRenderer::test_get_hlod_budget_classes);
     ClassDB::bind_method(D_METHOD("test_set_hlod_hold_world_idle", "hold"), &GaussianSplatRenderer::test_set_hlod_hold_world_idle);
+    ClassDB::bind_static_method("GaussianSplatRenderer", D_METHOD("test_set_transparent_order_failing_texture", "texture"),
+            &GaussianSplatRenderer::test_set_transparent_order_failing_texture);
     ClassDB::bind_static_method("GaussianSplatRenderer", D_METHOD("test_set_per_chunk_quantization", "enabled"),
             &GaussianSplatRenderer::test_set_per_chunk_quantization);
     ClassDB::bind_method(D_METHOD("test_observe_hlod_publication", "request_id"), &GaussianSplatRenderer::test_observe_hlod_publication, DEFVAL(0));

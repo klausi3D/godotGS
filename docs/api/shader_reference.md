@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `165` documented functions, `44` undocumented functions, `72` documented uniform fields, `94` undocumented uniform fields.
+Coverage summary: `169` documented functions, `44` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -172,6 +172,32 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td><pre><code>stride</code></pre></td>
       <td><pre><code>uint</code></pre></td>
       <td>Slot stride (the caster's counts.y, max_chunk_splats).</td>
+    </tr>
+  </tbody>
+</table>
+
+
+## gs_splat_scene_depth.glsl
+
+`modules/gaussian_splatting/shaders/gs_splat_scene_depth.glsl`
+
+### Functions
+
+<table>
+  <thead>
+    <tr>
+      <th>Function</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><pre><code>main()</code></pre></td>
+      <td>Vertex entry point for the full-screen quad of the splat depth passes.</td>
+    </tr>
+    <tr>
+      <td><pre><code>main()</code></pre></td>
+      <td>Fragment entry point: writes a raw (reversed) depth where the splats cover enough of the pixel.</td>
     </tr>
   </tbody>
 </table>
@@ -1247,6 +1273,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td>#1922: is the depth of a splat at a pixel more than `room` behind the depth of its centre? `offset` is the depth slope of the payload times the distance of the pixel from the centre: the conditional mean of the projected Gaussian. Under perspective 1 / depth, not depth, is linear on a plane, so a flat splat is offset * centre / (centre - offset) behind its centre. The offset is bounded by the depth extent of the splat, so that factor differs from 1 only for a splat that is large for its distance; there it is held at 2. Written without the division.</td>
     </tr>
     <tr>
+      <td><pre><code>gs_depth_behind_centre(float offset, float centre, bool orthographic)</code></pre></td>
+      <td>How far the splat lies behind the depth of its centre at that pixel, in world units; negative in front of it. The same offset and the same limits as in gs_depth_offset_exceeds().</td>
+    </tr>
+    <tr>
       <td><pre><code>tile_projection_index(uint tile_index, uint slot_index)</code></pre></td>
       <td>Compute the linear index for a tile/slot pair in the projection buffer.</td>
     </tr>
@@ -1275,6 +1305,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>gs_splat_behind_scene(ProjectedGaussian payload, vec2 delta, float linear_depth, float scene_clip_limit)</code></pre></td>
       <td>#1922: is the splat behind the scene depth at this pixel, `delta` pixels from its centre? Only for splats whose centre passed the clip limit, so this never draws a splat that the centre test drops, and the sorted early exit of that test stays valid.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_splat_depth_at_pixel(ProjectedGaussian payload, vec2 delta, float linear_depth)</code></pre></td>
+      <td>The depth of the splat at the pixel `delta` pixels from its centre, normalized like linear_depth: what gs_splat_behind_scene() compares. For the depth of the splat surface, against which transparent objects are sorted (#1859, #1922).</td>
     </tr>
     <tr>
       <td><pre><code>gs_dither_noise(vec2 frag_coord)</code></pre></td>

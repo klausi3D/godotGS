@@ -1706,6 +1706,12 @@ void GaussianSplatWorld3D::_update_deformation_visibility_margin() {
         rs->instance_set_extra_visibility_margin(render_instance, local_margin);
         deformation_visibility_margin = local_margin;
     }
+    const real_t scene_visibility_margin = gs_wind::local_visibility_margin(scene_margin, Basis());
+    if (deformation_scene_visibility_margin != scene_visibility_margin) {
+        deformation_scene_visibility_margin = scene_visibility_margin;
+        RendererRD::GaussianSplatStorage *storage = RendererRD::GaussianSplatStorage::get_singleton();
+        if (storage && gaussian_base.is_valid()) { storage->gaussian_set_world_margin(gaussian_base, scene_visibility_margin); }
+    }
 }
 
 void GaussianSplatWorld3D::_ensure_gaussian_base() {
@@ -1727,6 +1733,7 @@ void GaussianSplatWorld3D::_ensure_gaussian_base() {
     // the HLOD shadow refresh, which holds only the slot (#1548).
     storage->gaussian_set_aabb(gaussian_base, local_aabb);
     storage->gaussian_set_world_aabb(gaussian_base, world_aabb);
+    storage->gaussian_set_world_margin(gaussian_base, deformation_scene_visibility_margin);
     slot_shadow.init(gaussian_base, cast_shadow);
 }
 

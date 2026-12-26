@@ -35,6 +35,7 @@ fixed them.
 | Far views of dense content can show 16 px black tiles | [#1137](https://github.com/klausi3D/godotGS/issues/1137) (closed) | Active |
 | Splat shadows have gaps in some setups | [#1095](https://github.com/klausi3D/godotGS/issues/1095) | Active |
 | Transparent viewports are opaque under TAA or FSR2 | [#989](https://github.com/klausi3D/godotGS/issues/989) | Engine limitation |
+| Transparent objects around soft splats, and on Mobile or XR | [#1859](https://github.com/klausi3D/godotGS/issues/1859) | Mitigated |
 | Painterly is refused: the screen-space pass was removed | [#997](https://github.com/klausi3D/godotGS/issues/997) (closed) | Active (by design) |
 | `get_statistics()` waits for the running frame with a separate render thread | [#1030](https://github.com/klausi3D/godotGS/issues/1030) | Active |
 | A world and a `GaussianSplatNode3D` in one scene: one of them renders nothing | [#788](https://github.com/klausi3D/godotGS/issues/788) | Active |
@@ -374,6 +375,37 @@ See [Lighting system](../architecture/lighting-system.md) for how it works.
 
 **Workaround:** for a shadow in the shape of a splat object, add a mesh proxy with
 `cast_shadow = Shadows Only` (for example a `SphereMesh` or a low-poly hull of the scan).
+
+### Transparent objects around soft splats, and on Mobile or XR ([#1859](https://github.com/klausi3D/godotGS/issues/1859))
+
+**Status: Mitigated.**
+
+In Forward+, glass, water and particles in front of splats are drawn over them, and splats are
+drawn over those behind them, soft edges included. For this, Godot has to know on which side an
+object is, and it knows only the bounds of the object. An object whose bounds reach around or
+through splats (water with a tree standing in it, smoke around a statue, glass between two splat
+objects or inside a scanned room) is sorted per pixel instead, and there this remains:
+
+- Where splats cover less than half of a pixel (thin or soft edges, smoke-like splats), they are
+  drawn over such an object even if it is in front of them. There can be a visible line where the
+  coverage passes one half.
+- Where they cover more than half but not all of a pixel, such an object in front of them looks
+  denser than it is.
+- With the Mobile renderer, in XR and in reflection probes, splats are still painted over all
+  transparent objects.
+- Smoke in leaves has hard edges around single leaves, because a pixel has one splat depth only. Far
+  splats behind dense smoke keep a thin outline.
+- A pane close to splats can flicker when the gap is below about 0.1 % of the distance to the camera
+  (10 cm at 100 m): the depth of the splats has 16 bits. A smaller `far` does not help.
+- A compositor effect at `POST_TRANSPARENT` sees the splats only while a transparent object is in front
+  of them or around them.
+- While such an object is in view, SSIL does not reflect the light of the objects in front of splats. In a
+  synthetic scene, a strongly green pane tinted the floor by up to 20/255 before, and by 0 now.
+
+**Workaround:** split large transparent objects, so that each part is wholly in front of the splats
+or wholly behind them, and give particles a tight `visibility_aabb`. Or use `Alpha Scissor` or
+`Alpha Hash` transparency: such objects are drawn with the opaque ones and are sorted against every
+splat, also on Mobile.
 
 ### Transparent viewports are opaque under TAA or FSR2 ([#989](https://github.com/klausi3D/godotGS/issues/989))
 

@@ -331,6 +331,16 @@ bool gs_depth_offset_exceeds(float offset, float centre, float room, bool orthog
     return offset * centre > room * remaining;
 }
 
+// How far the splat lies behind the depth of its centre at that pixel, in world units; negative in front of it. The same offset and
+// the same limits as in gs_depth_offset_exceeds().
+float gs_depth_behind_centre(float offset, float centre, bool orthographic) {
+    float remaining = max(centre - offset, 0.5 * centre);
+    if (orthographic) {
+        remaining = centre;
+    }
+    return offset * centre / max(remaining, 1e-6);
+}
+
 // Compute the linear index for a tile/slot pair in the projection buffer.
 uint tile_projection_index(uint tile_index, uint slot_index) {
     return tile_index * uint(SPLATS_PER_TILE) + slot_index;

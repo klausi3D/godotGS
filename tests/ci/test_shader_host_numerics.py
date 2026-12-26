@@ -505,6 +505,25 @@ class DepthAtThePixel(unittest.TestCase):
                             compared += 1
         self.assertGreater(compared, 10)
 
+    def test_the_depth_given_to_glass_is_the_depth_the_mesh_is_compared_with(self) -> None:
+        # #1859 sorts glass against the depth of the splat surface. A second formula for it would sort a pane and a mesh in the
+        # same place differently.
+        program = glsl.load(TILE_PROJECTION_COMMON, {})
+        exceeds, behind_centre = program.fn("gs_depth_offset_exceeds"), program.fn("gs_depth_behind_centre")
+        for orthographic in (False, True):
+            for centre in (0.06, 0.8, 3.0, 40.0):
+                for share in (-3.0, -0.6, -0.01, 0.0, 0.01, 0.4, 0.49, 0.51, 0.9, 1.0, 3.0):
+                    offset = share * centre
+                    behind = behind_centre(offset, centre, orthographic)
+                    with self.subTest(orthographic=orthographic, centre=centre, offset=offset):
+                        if orthographic:
+                            self.assertAlmostEqual(behind, offset, places=9)
+                        else:
+                            self.assertGreater(centre + behind, 0.0)  # never behind the camera
+                        margin = 1e-6 * centre
+                        self.assertTrue(exceeds(offset, centre, behind - margin, orthographic))
+                        self.assertFalse(exceeds(offset, centre, behind + margin, orthographic))
+
     def test_a_splat_that_is_large_for_its_distance_stays_near_its_own_extent(self) -> None:
         exceeds = glsl.load(TILE_PROJECTION_COMMON, {}).fn("gs_depth_offset_exceeds")
         for offset in (0.29, 0.31, 0.9):  # the centre is 0.3 away

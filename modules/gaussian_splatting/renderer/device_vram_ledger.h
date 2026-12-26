@@ -338,7 +338,7 @@ private:
 // Godot buffers too; it stays as the guard against the device limit L, never as the basis of G.
 //
 // Each source is one owner of route resources (the bundles, the sort, the tile grid and overlap storage, the frame scratch,
-// the targets, the compositor scratch, the shadow caster). An observation reports its live bytes and, where the owner counts
+// the targets, the compositor scratch, the shadow caster, the textures of the transparent order). An observation reports its live bytes and, where the owner counts
 // them, the bytes it freed so far (monotonic). Freed bytes are not gone: RenderingDevice destroys a freed resource only when
 // the frame slot that freed it comes round again (rendering_device.cpp, _free_pending_resources at the slot's begin), so the
 // route still holds them for get_frame_delay() frames. They retire with the RenderingDevice's own frame index
@@ -361,11 +361,12 @@ public:
 		TARGET_TEXTURES, // The tile renderer's HLOD textures (its texture ledger).
 		COMPOSITOR, // The output compositor's HLOD scratch, with the older sizes its pool keeps.
 		SHADOW_CASTER, // The splat shadow caster's own buffers.
+		TRANSPARENT_ORDER, // The textures that sort the splats against transparent objects (#1859), of all views.
 		SOURCE_COUNT,
 	};
 	static const char *source_name(Source p_source) {
 		static const char *names[SOURCE_COUNT] = { "bundle", "sort", "tile_buffers", "hlod_scratch", "target_textures", "compositor",
-			"shadow_caster" };
+			"shadow_caster", "transparent_order" };
 		return p_source < SOURCE_COUNT ? names[p_source] : "invalid";
 	}
 	// Retire entries are merged per frame index; more distinct indices than this fold into the newest (conservative: an older

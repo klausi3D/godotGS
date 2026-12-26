@@ -474,6 +474,10 @@ RID TileRasterizer::get_depth_texture() const {
     return RID();
 }
 
+RID TileRasterizer::get_normal_depth_texture() const {
+    return tile_renderer.is_valid() ? tile_renderer->get_normal_depth_texture() : RID();
+}
+
 RenderingDevice *TileRasterizer::get_output_texture_owner() const {
     if (tile_renderer.is_valid()) {
         return tile_renderer->get_output_texture_owner();

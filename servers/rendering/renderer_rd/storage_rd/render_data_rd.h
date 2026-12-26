@@ -84,6 +84,16 @@ public:
 	// pre-upscale seam (forward mobile), for multiview, and for reflection
 	// probes — those keep the legacy post-scene composite path.
 	bool gaussian_composite_pre_upscale = false;
+	// #1859: set when the splats are composited between transparent objects. The module composites into
+	// gaussian_composite_target instead of the internal scene buffer, tests against gaussian_scene_depth (if it is valid)
+	// instead of the scene depth buffer, writes the depth of the splats into gaussian_splat_depth_framebuffer, and sets
+	// gaussian_splats_composited when a renderer drew something.
+	RID gaussian_composite_target;
+	RID gaussian_scene_depth;
+	RID gaussian_splat_depth_framebuffer;
+	int64_t gaussian_splat_depth_prepare_format = -1; // Without that framebuffer: its format, so that the pipeline is ready in time.
+	bool gaussian_splats_composited = false;
+	bool gaussian_ssil_copy_made = false; // The copy that SSIL reads was made before the splats.
 #endif
 	RID environment;
 	RID camera_attributes;

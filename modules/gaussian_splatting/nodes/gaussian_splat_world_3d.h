@@ -36,6 +36,7 @@ private:
 
     RID render_instance;
     real_t deformation_visibility_margin = -1.0;
+    real_t deformation_scene_visibility_margin = 0.0; // The same in world units, as the storage slot has it.
     RID gaussian_base;
     GaussianSplatSlotShadow slot_shadow;
 
