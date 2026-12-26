@@ -223,7 +223,7 @@
       },
       {
         "name": "StreamedPromiseSceneTree",
-        "minimum_test_cases": 24,
+        "minimum_test_cases": 29,
         "allow_skips": false,
         "allow_timeout": false,
         "allow_rid_leaks": false,
@@ -231,7 +231,7 @@
       },
       {
         "name": "RecordStorageSceneTree",
-        "minimum_test_cases": 6,
+        "minimum_test_cases": 7,
         "allow_skips": false,
         "allow_timeout": false,
         "allow_rid_leaks": false,

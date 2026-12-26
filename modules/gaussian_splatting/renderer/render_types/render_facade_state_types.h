@@ -302,8 +302,6 @@ struct ResourceState {
     // The pages the views and the whole of an edited world needed when its last streamer went (#1899). 0: not known.
     uint64_t hlod_edited_base_views = 0, hlod_edited_base_world = 0;
     uint64_t hlod_edited_base_source = 0; // The source world they belong to.
-    Transform3D hlod_edited_base_camera; // The camera of the last main view that was drawn: another one may need fewer.
-    Vector2 hlod_edited_base_zoom; // Its scale in x and y. Not the whole projection: that one moves with the jitter of TAA.
     uint64_t hlod_edit_owner_key = 0;
     uint64_t hlod_world_key = 0;
     uint64_t hlod_edit_world_key = 0;

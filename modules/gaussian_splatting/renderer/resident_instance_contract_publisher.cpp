@@ -295,8 +295,6 @@ DeviceVramLedger::StreamedAtlasLimit hlod_streamed_atlas_limit(uint64_t p_device
             p_max_buffer_bytes);
 }
 
-Vector2 hlod_camera_zoom(const Projection &p_projection) { return Vector2(p_projection.columns[0][0], p_projection.columns[1][1]); }
-
 // The pages of the coarsest cut the views need: the smallest pool a world draws from. The root, or in an edited world, whose root is
 // never loaded, what its streamer names, or the last one named before it was released (#1899). Never named: one page, and the
 // streamer loads what is asked for.
@@ -5970,10 +5968,6 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             // A pool without room for the root cannot draw the world: refused for memory (objects-only), never an allocation
             // failure of the streamer.
             if (pages > 0 && pages < root_pages) {
-                if (state.hlod_streamer.is_null() && (!state.hlod_edited_base_camera.is_equal_approx(get_view_state().last_camera_to_world_transform) ||
-                                                              !state.hlod_edited_base_zoom.is_equal_approx(hlod_camera_zoom(get_view_state().last_camera_projection)))) {
-                    state.hlod_edited_base_source = 0; // The remembered need belongs to another camera: the next attempt takes what fits.
-                }
                 state.hlod_reason = "hlod_candidate_memory_limit";
                 return beside_brake(BrakeCause::CANDIDATE_MEMORY_LIMIT);
             }
@@ -8025,12 +8019,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     state.hlod_drawn_nodes_contiguous_total += state.hlod_drawn_nodes_contiguous;
     state.hlod_frame_active = true;
     state.hlod_reason = lod_off_refusal ? lod_off_refusal : "active";
-    if (p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
-        state.hlod_record_shrink.drew_nothing = draw_count == 0 && !lod_off_refusal;
-        // When the streamer goes, the view state may already be that of the next view (#1899).
-        state.hlod_edited_base_camera = get_view_state().last_camera_to_world_transform;
-        state.hlod_edited_base_zoom = hlod_camera_zoom(get_view_state().last_camera_projection);
-    }
+    if (p_context.pass_kind == RenderPassKind::MAIN_VIEW) { state.hlod_record_shrink.drew_nothing = draw_count == 0 && !lod_off_refusal; }
     if (p_context.pass_kind == RenderPassKind::MAIN_VIEW && instance_casters_ready) {
         // The next frame's shadow passes draw exactly this list (renderer/hlod_shadow_caster_plan.h): its offsets were
         // formed against spec.camera, its objects are the admitted ones.
