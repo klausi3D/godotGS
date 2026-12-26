@@ -51,7 +51,10 @@ namespace {
 //     degree-2 PLY was cached with its G/B rest coefficients lost or moved into
 //     the wrong bands and a too-high degree (and a degree-4 PLY truncated to
 //     degree 3). A stale pre-v6 cache is rejected and the raw PLY re-parsed.
-static constexpr int PLY_CACHE_VERSION = 6;
+// v7: a splat of a PLY without nx/ny/nz has a zero normal, not the constant (0, 0, 1)
+//     (#1862). A pre-v7 cache holds the constant, which cannot be told from a real
+//     normal, so it is rejected and the raw PLY re-parsed.
+static constexpr int PLY_CACHE_VERSION = 7;
 
 static constexpr int SH_DC_COMPONENTS = 3;
 // Largest f_rest block the loader accepts: degree 4, 24 terms per channel.
@@ -792,7 +795,7 @@ Error PLYLoader::parse_binary_data(Ref<FileAccess> file) {
     default_gaussian.rotation = Quaternion();
     default_gaussian.sh_dc = Color(1, 1, 1, 1);
     default_gaussian.opacity = 1.0f;
-    default_gaussian.normal = Vector3(0, 0, 1);
+    default_gaussian.normal = Vector3(); // Zero means "none": the renderer lights by the thinnest axis (#1862).
     default_gaussian.area = 1.0f;
     default_gaussian.brush_axes = Vector2(1.0f, 1.0f);
     default_gaussian.stroke_age = 0.0f;
@@ -1138,7 +1141,7 @@ Error PLYLoader::parse_ascii_data(Ref<FileAccess> file) {
         g.rotation = Quaternion();
         g.sh_dc = Color(1, 1, 1, 1);
         g.opacity = 1.0f;
-        g.normal = Vector3(0, 0, 1);
+        g.normal = Vector3();
         g.area = 1.0f;
         g.brush_axes = Vector2(1.0f, 1.0f);
         g.stroke_age = 0.0f;
@@ -1234,9 +1237,11 @@ Error PLYLoader::parse_ascii_data(Ref<FileAccess> file) {
 
         g.rotation.normalize();
 
-        // Normalize the normal vector if it was loaded
+        // Normalize the normal vector if it was loaded. One or two of the three columns are no normal.
         if (has_normals) {
             g.normal.normalize();
+        } else {
+            g.normal = Vector3();
         }
 
         gaussian_data->set_gaussian(i, g);

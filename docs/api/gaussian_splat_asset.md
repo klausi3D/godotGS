@@ -336,7 +336,7 @@ Preview thumbnails are stored as `Image` data. `get_preview_texture()`, `get_thu
     </tr>
     <tr>
       <td><code>get_normal_vectors() -> PackedVector3Array</code></td>
-      <td>Converts packed normal floats into a <code>PackedVector3Array</code>. Missing entries default to <code>Vector3(0, 1, 0)</code>.</td>
+      <td>Converts packed normal floats into a <code>PackedVector3Array</code>. Missing entries are <code>Vector3(0, 0, 0)</code>, which means "no normal".</td>
       <td><code>GaussianSplatAsset::get_normal_vectors</code></td>
     </tr>
     <tr>

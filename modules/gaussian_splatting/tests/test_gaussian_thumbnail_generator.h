@@ -146,6 +146,41 @@ TEST_CASE("[GaussianSplatting][Editor] A failed thumbnail canvas allocation is n
 	generator->clear_disk_cache();
 }
 
+TEST_CASE("[GaussianSplatting][Editor] The Normals thumbnail shows splats whose normal is zero (#1862)") {
+	using namespace TestGaussianThumbnailGenerator;
+
+	// Zero means "no normal"; the picture then takes the splat's own axis. An imported asset stores such zeros.
+	Ref<GaussianSplatAsset> asset = _make_asset(8);
+	Ref<GaussianThumbnailGenerator> generator;
+	generator.instantiate();
+	if (asset.is_null() || generator.is_null()) {
+		FAIL("could not build the asset or the generator");
+		return;
+	}
+	PackedFloat32Array rotations;
+	PackedFloat32Array normals;
+	for (int i = 0; i < 8; i++) {
+		rotations.append_array(PackedFloat32Array({ 1.0f, 0.0f, 0.0f, 0.0f }));
+		normals.append_array(PackedFloat32Array({ 0.0f, 0.0f, 0.0f }));
+	}
+	asset->set_rotations(rotations);
+	asset->set_normals(normals);
+	generator->clear_cache();
+	generator->clear_disk_cache();
+	const Ref<Image> image = generator->generate_thumbnail_image(asset, 32, GaussianThumbnailGenerator::THUMBNAIL_STYLE_NORMALS);
+	int shown = 0;
+	if (image.is_valid()) {
+		for (int y = 0; y < image->get_height(); y++) {
+			for (int x = 0; x < image->get_width(); x++) {
+				shown += image->get_pixel(x, y).b > 0.95f ? 1 : 0; // +Z; the background has 0.4.
+			}
+		}
+	}
+	CHECK_MESSAGE(shown == 8, "expected 8 splats in the picture, found ", shown);
+	generator->clear_cache();
+	generator->clear_disk_cache();
+}
+
 #endif // TOOLS_ENABLED
 
 #endif // GAUSSIAN_SPLATTING_TEST_THUMBNAIL_GENERATOR_H

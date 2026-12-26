@@ -197,7 +197,7 @@ Error spz_populate_runtime(const spz::PackedGaussians &p_packed, const SpzEnvelo
         g.rotation.normalize();
         g.sh_dc = Color(SH_C0 * unpacked.color[0], SH_C0 * unpacked.color[1], SH_C0 * unpacked.color[2], 1);
         g.render_meta = gaussian_set_dc_encoding(g.render_meta, GAUSSIAN_DC_ENCODING_LINEAR_RGB);
-        g.normal = Vector3(0, 0, 1);
+        g.normal = Vector3(); // SPZ has no normals; zero means "none" (#1862).
         g.area = 1;
         g.brush_axes = Vector2(1, 1);
         for (uint32_t term = 0; term < first; term++) {

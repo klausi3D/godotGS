@@ -394,6 +394,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The sample scene `public_evaluator.tscn` draws the same file and is darker now, too. The scenes that score now render at
   1920x1080 in any window. The stored QA scores are measured again with the new check. See
   [How the QA scenes score similarity](docs/testing/setup-guide.md#how-the-qa-scenes-score-similarity) (#1864)
+- **Splats from a file without normals are lit by their own shape again** (#1862). A `.spz` file, or a `.ply` file without
+  `nx`, `ny` and `nz`, that was loaded with `load_from_file()` gave every splat the normal (0, 0, 1), and splats that a
+  script made without normals got (0, 1, 0). A real-time light then lit all of them as if they faced the same way, also in
+  worlds that were baked from them. They now have a zero normal, which means "none", and the renderer takes the thinnest
+  axis of each splat, as it always did for imported files.
+  - *Files that you must make again:* a `.gsplatworld` or `.res` file that was made from such a source keeps the wrong
+    normals, because they look like real ones. The same holds for a node that `set_splat_data()` filled and that is stored in
+    a scene. Bake or save it again from its source. **On a rotated node such a file can look worse than before this update**:
+    the error in the next entry often hid the wrong normals there, and now the light on it is flat. The log warns once for each
+    world on the HLOD route that looks like such a file: all normals are the same, but the splats do not lie that way. A world
+    that was turned before it was saved, a world off that route and a single object are not recognised.
+  - *Round splats* have no thinnest axis. Without a normal they now take their Y axis; the renderer took X before, so a sun
+    from above did not light round splats in imported files. Splats that a script made without scales or rotations look the
+    same as before. Set normals if round splats should be lit from the side.
+  - `.ply` and `.spz` files need nothing: an old `.gsplatcache` is read again from its source. A look that was tuned to the
+    old light can change.
+- **Stored normals turn with their node only** (#1862). As soon as a `GaussianSplatNode3D` or a world was rotated, each stored
+  normal was also turned by the rotation of its own splat, so the light on it became noise.
+- The Normals style of the asset thumbnail is no longer empty for splats without normals (#1862). A picture that is in the
+  thumbnail cache already stays until the cache is cleared.
 - **Glass, water and particles in front of splats are no longer painted over.** In Forward+, a transparent object in front of
   splats now blends over them, and a refraction shader sees them. Splats in front of a transparent object look as before, soft
   edges included, and so do all pictures without a transparent object. One limit remains: where an object reaches both in front
