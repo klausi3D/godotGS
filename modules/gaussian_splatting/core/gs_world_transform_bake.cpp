@@ -337,29 +337,11 @@ bool fits_in_memory(const Ref<GaussianSplatWorld> &p_source, uint64_t p_ram_budg
 	// splats read here and their copy in the new world.
 	const uint64_t count = p_source->get_splat_count(), high = p_source->get_sh_high_order_count();
 	const uint64_t payload = sizeof(Gaussian) + high * sizeof(Vector3);
-	// The result is a world in memory, and the HLOD route takes one only up to a fixed size: its snapshot holds every splat twice
-	// and room to pack it (GaussianSplatWorld::capture_hlod_runtime_snapshot()). What is certain to exceed that is refused before
-	// the work; bake() asks the finished world again. The new tree is taken to be as large as the old one, if there is one.
-	const uint64_t snapshot_limit = GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT;
-	{
-		// The largest charges of the capture, each rounded up as there (the allocator rounds to powers of two), and one node.
-		const uint64_t interior = p_source->get_hlod_tree().interior_splat_count, total = count + interior;
-		const uint64_t charges[][2] = {
-			{ count, sizeof(Gaussian) }, { count * high, sizeof(Vector3) }, // the world
-			{ total, sizeof(Gaussian) }, { total * high, sizeof(Vector3) }, // the snapshot
-			{ interior, sizeof(Gaussian) }, { interior * high, sizeof(Vector3) },
-			{ total, 2u * MAX(sizeof(PackedGaussian), sizeof(PackedGaussianQuantized)) },
-			{ 1u, sizeof(GaussianSplatHlodRuntimeData::Node) },
-		};
-		uint64_t sum = 0;
-		for (const uint64_t(&charge)[2] : charges) {
-			uint64_t bytes = 0;
-			if (!gs_hlod_runtime::allocation_bytes(charge[0], charge[1], bytes) || bytes > snapshot_limit - sum) {
-				r_reason = over_snapshot_limit(p_source);
-				return false;
-			}
-			sum += bytes;
-		}
+	// The result is a world in memory, and the HLOD route takes one only up to a fixed size. What is certain to exceed that is
+	// refused before the work; bake() asks the finished world again. The new tree is taken to be as large as the old one, if there is one.
+	if (exceeds_snapshot_limit(p_source)) {
+		r_reason = over_snapshot_limit(p_source);
+		return false;
 	}
 	gs_hlod::OfflineJob job;
 	job.input = count;
@@ -617,6 +599,28 @@ Ref<GaussianSplatWorld> bake(const Ref<GaussianSplatWorld> &p_source, const Tran
 		return Ref<GaussianSplatWorld>();
 	}
 	return world;
+}
+
+bool exceeds_snapshot_limit(const Ref<GaussianSplatWorld> &p_world) {
+	const uint64_t count = p_world->get_splat_count(), high = p_world->get_sh_high_order_count();
+	// The largest charges of the capture, each rounded up as there (the allocator rounds to powers of two), and one node.
+	const uint64_t interior = p_world->get_hlod_tree().interior_splat_count, total = count + interior;
+	const uint64_t charges[][2] = {
+		{ count, sizeof(Gaussian) }, { count * high, sizeof(Vector3) }, // the world
+		{ total, sizeof(Gaussian) }, { total * high, sizeof(Vector3) }, // the snapshot
+		{ interior, sizeof(Gaussian) }, { interior * high, sizeof(Vector3) },
+		{ total, 2u * MAX(sizeof(PackedGaussian), sizeof(PackedGaussianQuantized)) },
+		{ 1u, sizeof(GaussianSplatHlodRuntimeData::Node) },
+	};
+	uint64_t sum = 0;
+	for (const uint64_t(&charge)[2] : charges) {
+		uint64_t bytes = 0;
+		if (!gs_hlod_runtime::allocation_bytes(charge[0], charge[1], bytes) || bytes > GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT - sum) {
+			return true;
+		}
+		sum += bytes;
+	}
+	return false;
 }
 
 } // namespace gs_world_transform_bake

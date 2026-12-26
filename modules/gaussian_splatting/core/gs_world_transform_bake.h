@@ -64,6 +64,10 @@ Ref<GaussianSplatWorld> bake_to_file(const Ref<GaussianSplatWorld> &p_source, co
 // that way keeps. Both only where it fits.
 constexpr uint64_t IN_MEMORY_PAYLOAD_BYTES = uint64_t(96) << 20; // as in the world importer
 bool bakes_in_memory(const Ref<GaussianSplatWorld> &p_source, uint64_t p_ram_budget_bytes);
+// Whether a world in memory is certain to be over GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT, so that
+// GaussianSplatWorld.save_hlod_paged() refuses it. Its snapshot holds every splat twice and room to pack it
+// (GaussianSplatWorld::capture_hlod_runtime_snapshot()). A world without a tree can still be over it with its tree.
+bool exceeds_snapshot_limit(const Ref<GaussianSplatWorld> &p_world);
 #ifdef TESTS_ENABLED
 // 0 bakes every world on the disk that gets a file; a negative value restores the constant.
 void set_in_memory_payload_bytes_for_test(int64_t p_bytes);
