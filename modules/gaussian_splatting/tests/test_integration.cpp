@@ -409,8 +409,6 @@ TEST_SUITE("[Gaussian Splatting Integration]") {
         renderer->get_debug_state().route_uid =
                 String(RenderRouteUID::COMMON_SKIP_RESIDENT_NOT_FEASIBLE) + ".RESIDENT_QUANTIZATION_UNSUPPORTED";
         renderer->get_debug_state().sort_route_uid = RenderRouteUID::INSTANCE_SORT_GPU;
-        renderer->get_debug_state().requested_route_policy = "streaming";
-        renderer->get_debug_state().requested_route_policy_source = "route_policy";
         renderer->get_debug_state().instance_backend_policy = "resident";
         renderer->get_debug_state().backend_selection_reason =
                 "submission_hint_resident:world_submission_not_feasible:resident_quantization_unsupported";

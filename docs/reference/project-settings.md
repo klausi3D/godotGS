@@ -104,8 +104,8 @@ A default is shown as the C++ expression passed at registration (for example a n
 
 | Coverage | Count |
 | --- | ---: |
-| Keys in the manifest | 204 |
-| Registered by the module at startup | 192 |
+| Keys in the manifest | 202 |
+| Registered by the module at startup | 190 |
 | Read by the module but not registered | 7 |
 | Deprecated aliases (read only, never registered) | 5 |
 
@@ -918,11 +918,6 @@ Registered through `GLOBAL_DEF(...)`, `GLOBAL_DEF_RST(...)` or `ProjectSettings:
       <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
     </tr>
     <tr>
-      <td><pre><code>rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled</code></pre></td>
-      <td><pre><code>true</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
-    </tr>
-    <tr>
       <td><pre><code>rendering/gaussian_splatting/lod/hlod_tau_px</code></pre></td>
       <td><pre><code>1.0f</code></pre></td>
       <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
@@ -1386,11 +1381,6 @@ Registered through `GLOBAL_DEF(...)`, `GLOBAL_DEF_RST(...)` or `ProjectSettings:
     <tr>
       <td><pre><code>rendering/gaussian_splatting/streaming/regulation_step_percent</code></pre></td>
       <td><pre><code>1.0f</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/route_policy</code></pre></td>
-      <td><pre><code>1</code></pre></td>
       <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
     </tr>
     <tr>
