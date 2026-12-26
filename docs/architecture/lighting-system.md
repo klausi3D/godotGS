@@ -92,14 +92,17 @@ result     = to_encoded(to_linear(own colour) * (1 - removed by shadows) + light
   light, from energy 0.25 until white. `tests/runtime/test_splat_light_linear.gd` measures it.
   Splats have no specular highlight; on a mesh with roughness 1 and Godot's default specular it is up to 2 % of the picture
   value. A splat has one light for its whole area, the light of its centre.
-- **The defaults add half of the light.** `direct_light_scale` is 0.5 and `indirect_sh_scale` is 1, so a splat shows its captured
-  colour plus half of what a mesh would get. The 0.5 is older than this repository's history, and no measurement is
-  recorded for it. It is left as it is: a scan that already contains light needs less of it.
+- **The defaults add the whole light.** `direct_light_scale` and `indirect_sh_scale` are 1, so a splat shows its captured colour
+  plus what a mesh would get. Up to #1861 `direct_light_scale` was 0.5. In the test room GS-ROOM-1 the light of a lamp on a splat
+  wall and the shadow of a character match the mesh with 1 and miss the limits of the room with 0.5. A scan already contains the
+  light of its capture; set a lower value if your lights make it too bright.
 
 | Captured colour | Facing a sun of energy 0.5 | 1 | 2 | White from energy |
 | --- | --- | --- | --- | --- |
-| 0.5 | 0.55 (was 0.63) | 0.60 (was 0.75) | 0.69 (was 1) | 7.3 (was 2) |
-| 0.8 | 0.88 (was 1) | 0.96 (was 1) | 1 (was 1) | 1.3 (was 0.5) |
+| 0.5 | 0.60 (was 0.63) | 0.69 (was 0.75) | 0.82 (was 1) | 3.7 (was 2) |
+| 0.8 | 0.96 (was 1) | 1 (was 1) | 1 (was 1) | 0.66 (was 0.5) |
+
+"Was" is the picture before #1861 with its default of 0.5.
 
 - **The captured colour is not an albedo.** It is the albedo times the light of the capture, seen from the current direction.
   The shader has nothing better, so it takes that colour as the albedo. A part of the scan that was in shade gets less added

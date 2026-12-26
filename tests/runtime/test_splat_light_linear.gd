@@ -6,7 +6,8 @@ extends SceneTree
 # light reaches both in the same way. The mesh is the oracle; the test needs no picture from before:
 #   - with the captured colour switched off (indirect_sh_scale 0) and direct_light_scale 1, the wall shows the light alone and
 #     must look like the mesh, for a sun, an omni lamp, a spot lamp and flat ambient light, from energy 0.25 until white;
-#   - with the default settings the wall shows its captured colour plus half of that light, added in linear light;
+#   - with the captured colour on the wall shows that colour plus the light, added in linear light: all of it with
+#     direct_light_scale 1, the default, and half of it with 0.5;
 #   - two lights together are the sum of each alone;
 #   - a region's emission is added like the emission of a mesh material;
 #   - lights that do not reach the wall leave every byte of the picture as it is without lights.
@@ -229,24 +230,24 @@ func _light_alone() -> bool:
 	return ambient != null and _check(_colour(ambient, AT[0]).x > 0.4, "ambient light does not light the mesh") and _check_like_mesh(ambient, "ambient light alone")
 
 
-# With the default settings: the captured colour, plus half of what the mesh gets.
-func _light_on_captured_colour() -> bool:
-	_set_scales(0.5, 1.0)
-	var plain := await _picture("captured_plain")
+# The captured colour, plus the share of the light that the mesh gets.
+func _light_on_captured_colour(direct: float) -> bool:
+	_set_scales(direct, 1.0)
+	var plain := await _picture("captured_plain_%s" % direct)
 	if plain == null:
 		return false
 	for energy in ENERGIES:
 		var light := _light("sun", energy)
-		var img := await _picture("captured_%s" % energy)
+		var img := await _picture("captured_%s_%s" % [direct, energy])
 		light.free()
 		if img == null:
 			return false
 		var splat := _splat(img, AT[0])
 		var mesh := _colour(img, AT[0])
 		if mesh.x < 1.0: # The mesh is the measure of the light, so it must not be white.
-			var expected := _to_picture(_to_linear(_splat(plain, AT[0])) + 0.5 * _to_linear(mesh))
-			_metrics["curves"]["sun of energy %s on the captured colour" % energy] = {"splat": _text(splat), "expected": _text(expected)}
-			if not _check(_apart(splat, expected) < TOLERANCE, "sun of energy %s on the captured colour: splat %s, expected %s" % [energy, _text(splat), _text(expected)]):
+			var expected := _to_picture(_to_linear(_splat(plain, AT[0])) + direct * _to_linear(mesh))
+			_metrics["curves"]["sun of energy %s on the captured colour, scale %s" % [energy, direct]] = {"splat": _text(splat), "expected": _text(expected)}
+			if not _check(_apart(splat, expected) < TOLERANCE, "sun of energy %s on the captured colour, scale %s: splat %s, expected %s" % [energy, direct, _text(splat), _text(expected)]):
 				return false
 	return true
 
@@ -323,7 +324,7 @@ func _run() -> void:
 			return
 		if _apart(_splat(img, AT[0]), Vector3(BASE.r, BASE.g, BASE.b)) < TOLERANCE:
 			break
-	for part: Callable in [_light_alone, _light_on_captured_colour, _two_lights, _emission, _no_light_changes_no_byte]:
+	for part: Callable in [_light_alone, _light_on_captured_colour.bind(1.0), _light_on_captured_colour.bind(0.5), _two_lights, _emission, _no_light_changes_no_byte]:
 		if not await part.call():
 			return
 	_metrics["light_linear_status"] = "passed"

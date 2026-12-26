@@ -9,10 +9,10 @@ This page describes what lighting usually looks like on splats and which control
 - Scene readability depends on both direct lighting and indirect/environment contribution.
 - Lighting changes should be visible after adjusting light intensity, direction, or shadow strength.
 - Lights add to splats as they add to meshes: twice the energy is twice the added light, two lamps give the sum of both, and a
-  lamp falls off in the same way. With the default settings a splat keeps its captured colour and gets half of the light that a
-  mesh gets.
-- In a project where every splat is an object that your lights should light like a mesh, set `direct_light_scale` to 1 and
-  `indirect_sh_scale` to 0. Both are project settings and act on **all** splats: a scan in the same project loses its captured
+  lamp falls off in the same way. With the default settings a splat keeps its captured colour and gets the light that a
+  mesh gets on top. If that makes a scan too bright, lower `direct_light_scale`.
+- In a project where every splat is an object that your lights should light like a mesh, leave `direct_light_scale` at 1
+  and set `indirect_sh_scale` to 0. Both are project settings and act on **all** splats: a scan in the same project loses its captured
   colour, and splats that no light reaches turn black. Set a flat ambient colour in the environment for the shaded sides;
   ambient light from the sky does not reach splats yet ([#1061](https://github.com/klausi3D/godotGS/issues/1061)).
 - The renderer takes the captured colour for the colour of the material. Where the scan was in shade, a new light adds less.

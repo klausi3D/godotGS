@@ -1658,7 +1658,7 @@ GaussianSplatting::TileRenderParams::TileRenderParams() {
 	alpha_floor = 0.0f;
 	force_solid_coverage = false;
 	opacity_multiplier = 1.0f;
-	direct_light_scale = 0.5f;
+	direct_light_scale = 1.0f;
 	indirect_sh_scale = 1.0f;
 	shadow_strength = 1.0f;
 	shadow_receiver_bias_scale = 0.2f;

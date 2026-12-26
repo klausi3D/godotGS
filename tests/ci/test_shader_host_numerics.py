@@ -2076,6 +2076,22 @@ class StableSplatIdentityTests(unittest.TestCase):
         self.assertIn("force_address_keying{ false }", control)
 
 
+class LightScaleDefault(unittest.TestCase):
+    def test_every_place_that_states_the_default_light_scale_says_the_same(self) -> None:
+        # The registered project setting and the three host fallbacks. A fallback that differs changes the light in a project
+        # that never set the value, for example under the painterly route.
+        module = ROOT / "modules/gaussian_splatting"
+        places = {
+            "core/gs_project_settings.h": r"float direct_light_scale = ([0-9.]+)f;",
+            "renderer/tile_render_types.h": r"float direct_light_scale = ([0-9.]+)f;",
+            "renderer/tile_renderer.cpp": r"\n\tdirect_light_scale = ([0-9.]+)f;",
+            "renderer/gaussian_splat_renderer.cpp": r"(?:set_setting|set_initial_value)\(direct_light_scale_path, ([0-9.]+)f\)",
+        }
+        found = {path: re.findall(pattern, (module / path).read_text(encoding="utf-8")) for path, pattern in places.items()}
+        self.assertEqual({path: len(values) for path, values in found.items()}, {path: 2 if "splat_renderer" in path else 1 for path in places})
+        self.assertEqual({value for values in found.values() for value in values}, {"1.0"})
+
+
 class PerspectiveFocalNumerics(unittest.TestCase):
     """#1745: a perspective view is refused for a focal length below one pixel, never for a narrow angle."""
 

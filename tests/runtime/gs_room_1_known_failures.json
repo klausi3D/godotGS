@@ -29,11 +29,6 @@
       "seen": "The particles are gone wherever splats are behind them."
     },
     {
-      "check": "lamp_like_mesh",
-      "issue": "#1861",
-      "seen": "Near a lamp the splat wall is brighter than a mesh wall."
-    },
-    {
       "check": "wall_close",
       "issue": "#1554",
       "seen": "From 0.3 m, 11 % of what is behind the plaster shines through."

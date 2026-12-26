@@ -436,10 +436,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `SubViewport` with its own World3D is drawn there; before, it kept the renderer of the old one.
 - **Lights brighten splats as they brighten meshes**. The light of a lamp or sun was added to the display-encoded colour of a splat,
   so splats turned white at normal energies: a light grey of 0.8 at energy 0.5, a medium grey of 0.5 at energy 2 (#1861). Light,
-  ambient light, shadows and region emission now work in linear light, as on a mesh. Those two greys reach white at 1.3 and 7.3,
+  ambient light, shadows and region emission now work in linear light, as on a mesh. With the new default they reach white at 0.66 and 3.7,
   twice the energy adds twice the light, and lamps fall off as on the mesh beside them. **Lit scenes with splats change:**
-  - With the captured colour on (`indirect_sh_scale` 1, the default) lights add less and wash out less. If you had lowered
-    `direct_light_scale` or your lights against the white, raise them again.
+  - **The default of `direct_light_scale` is 1 instead of 0.5**, so a light adds as much to a splat as to a mesh. A project that
+    never set it gets the new value; set 0.5 for half of the light.
+  - With the captured colour on (`indirect_sh_scale` 1, the default) lights add less and wash out less, also with the new default.
+    If you had lowered `direct_light_scale` or your lights against the white, raise them again.
   - With `indirect_sh_scale` 0 or little more, dim light and ambient light get **brighter**: at `direct_light_scale` 1 a sun of
     energy 0.25 shows the light grey as 0.42 and no longer as 0.20. Light stronger than a sun of energy 1 gets less bright there.
     If you had raised your lights until splats matched the meshes, lower them again.
