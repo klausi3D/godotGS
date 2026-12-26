@@ -237,6 +237,9 @@ void GaussianSplatWorld::_assign_gaussian_data_locked(const Ref<GaussianData> &p
     }
     if (gaussian_data.is_valid()) {
         RWLockRead data_lock(gaussian_data->data_rwlock);
+        if (gaussian_data->get_count() > 0) {
+            metadata.erase("gs_import_failure"); // Repaired (lod/hlod_world_route_check.h): empty later, it is no failed import.
+        }
         splat_count_metadata = gaussian_data->get_count();
         sh_degree_metadata = gaussian_data->get_sh_degree();
         sh_first_order_count_metadata = gaussian_data->get_sh_first_order_count();

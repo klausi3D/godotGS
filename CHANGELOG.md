@@ -139,9 +139,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   more. Now the import reports an error and writes a world without splats, so scenes keep their reference. `GaussianSplatWorld3D` and
   the export name the reason, `hlod_reason` is `hlod_world_import_failed`, and a script finds it in
   `GaussianSplatWorld.metadata["gs_import_failure"]`. Saving a scene, `ResourceSaver`,
-  `save_hlod_paged()` and `save_to_file()` refuse to write the empty world, so they leave the source alone. One gap is left: a script
-  that first gives the world new data (`world.gaussian_data = GaussianData.new()`) and then calls `save_to_file()` with the path of
-  the source replaces it (#1874).
+  `save_hlod_paged()` and `save_to_file()` refuse to write the empty world, so they leave the source alone, also after a script
+  gave the world new data without splats (#1874).
   - Damaged files and Git LFS pointers whose file was not fetched are handled the same way. Their import failed before, and a scene
     that was saved then lost its world.
   - Repair the source and import it again: the world appears without a change to the scenes. After a full disk or a busy file the next
