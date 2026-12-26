@@ -216,6 +216,10 @@ func _walk(label: String, from: float, to: float) -> void:
 
 
 func _run_scenario() -> void:
+	# Without a project an editor binary opens the project manager. It lights the pixel the picture check reads and waits
+	# between frames, which changes the frame times.
+	if not _check(FileAccess.file_exists("res://project.godot"), "no project: the project manager is on the screen"):
+		return
 	get_root().size = VIEW
 	RenderingServer.set_default_clear_color(Color.BLACK)
 	_root = Node3D.new()

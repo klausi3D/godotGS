@@ -1777,6 +1777,67 @@ TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][Requires
 	}
 }
 
+// #1934: loaded again, a world is priced for the project's window before its view is known. The view is smaller: the world draws. Under
+// a budget that no view fits it stays refused, and is not asked again in every frame.
+TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: a world refused for the window size draws once its smaller view is known") {
+	ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 0);
+	Stage stage;
+	if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
+	if (!stage.resize(Size2i(1024, 64))) { FAIL("the target could not be resized"); return; }
+	const auto load_again = [&](int64_t p_mb) {
+		budget.ps->set_setting(budget.key, p_mb);
+		stage.remove_node();
+		stage.add_node();
+		stage.scene_data.cam_transform = Transform3D(Basis(), Vector3(33.6f, 10.0f, 0.0f));
+		stage.scene_data.cam_projection.set_perspective(70.0f, 16.0f, 0.1f, 200.0f);
+		return stage.state().hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED;
+	};
+	if (!load_again(60)) { FAIL("forcing premise: 60 MiB hold the world and a view of the window's size"); return; }
+	String failure;
+	Watch again;
+	const bool drawn = watch_until_steady(stage, again, failure, []() { return true; });
+	CHECK_MESSAGE(drawn, "loaded again under 60 MiB: ", again.dark, " of ", again.frames, " frames dark: ", failure);
+	if (!load_again(8)) { FAIL("forcing premise: 8 MiB hold the world"); return; }
+	for (int i = 0; i < 10; ++i) { stage.frame(false); }
+	const uint64_t asked = stage.state().hlod_world_admissions;
+	for (int i = 0; i < 100; ++i) { stage.frame(false); }
+	CHECK_MESSAGE(stage.state().hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED, "8 MiB were taken");
+	CHECK_MESSAGE(stage.state().hlod_world_admissions == asked, "refused and unchanged, the world was asked again ", stage.state().hlod_world_admissions - asked, " times in 100 frames");
+}
+
+// #1928: a lower budget is refused, or the edited world draws under it. It never stays dark.
+TEST_CASE("[GaussianSplatting][HLOD][World][StreamedPromise][SceneTree][RequiresGPU] streamed promise: an edited world draws under every lower budget it takes") {
+	int taken = 0, refused = 0;
+	for (int64_t mb = 30; mb >= 26; --mb) {
+		ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 0);
+		Stage stage;
+		if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
+		stage.renderer->set_max_splats(SMALL_SORTER);
+		g_quantization_config.per_chunk_quantization = true;
+		auto &state = stage.state();
+		String failure;
+		Watch start, edited, lowered;
+		if (!watch_until_detailed(stage, start, failure)) { FAIL("the view never reached its leaves: ", failure); return; }
+		const String reason = stage.paint_leaf(12);
+		if (!reason.is_empty()) { FAIL("the edits were not staged: ", reason); return; }
+		if (!watch_until_steady(stage, edited, failure, [&]() { return stage.renderer->hlod_edit_served() && state.hlod_selected_parents == 0; })) { FAIL("the edits never came: ", failure); return; }
+		if (!state.hlod_relative.quantized) { FAIL("forcing premise: the pages are not quantized"); return; }
+		budget.ps->set_setting(budget.key, mb);
+		const bool drawn = watch_until_steady(stage, lowered, failure, [&]() { return state.hlod_budget_g_bytes == uint64_t(mb) << 20 || state.hlod_budget_g_refused_setting_mb == mb; });
+		const bool took = state.hlod_budget_g_bytes == uint64_t(mb) << 20;
+		(took ? taken : refused)++;
+		const uint64_t builds = state.hlod_bundle_builds, absent = state.hlod_world_absent_frames;
+		for (int i = 0; drawn && i < 100; ++i) { stage.frame(false); }
+		// The pool may be priced once more when the old bytes are gone.
+		CHECK_MESSAGE(state.hlod_bundle_builds <= builds + 1, mb, " MiB: ", state.hlod_bundle_builds - builds, " pools built in 100 frames of a scene that stands still");
+		CHECK_MESSAGE(state.hlod_world_absent_frames == absent, mb, " MiB: ", state.hlod_world_absent_frames - absent, " of 100 later frames without the world");
+		g_quantization_config.per_chunk_quantization = false;
+		MESSAGE(mb, " MiB ", String(took ? "taken" : "refused"), ": ", lowered.dark, " of ", lowered.frames, " frames dark, ", stage.describe());
+		CHECK_MESSAGE(drawn, mb, " MiB (", String(took ? "taken" : "refused"), "): ", lowered.dark, " of ", lowered.frames, " frames dark: ", failure);
+	}
+	if (taken == 0 || refused == 0) { FAIL("forcing premise: ", taken, " budgets taken, ", refused, " refused"); }
+}
+
 // Room that comes free later: a larger budget, or an object that goes. The world ends in the detail of a fresh start, and nothing is
 // built while the scene stands still.
 // Green without the fixes for #1900 and #1903 as well: it guards the way back.

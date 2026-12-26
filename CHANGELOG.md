@@ -83,6 +83,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Loading a splat world no longer uploads its splats twice.** The renderer packed every world in memory into a second GPU
+  buffer that nothing read. It cost loading time on the main thread and 176 bytes of GPU memory per splat.
+  - `total_gaussians`, `total_memory_mb` and `buffer_count` of `GaussianSplatManager.get_global_stats()` counted that buffer. Now
+    they count the GPU buffers that dynamic assets share and nothing else, so they are 0 for a scene with splat worlds only.
+    `get_render_stats()` of the renderer has the splats that are drawn. Both debug displays name the line "Dynamic asset buffers".
+  - The error that names the first invalid splat (for example `Gaussian[17] has invalid scale`) comes when a world without an
+    HLOD tree gets its tree. A world in memory that already has a tree, from `bake_hlod()`, no longer prints it when it is shown.
 - **A `GaussianSplatWorld3D` with a non-uniform scale, a shear or a reflection is not drawn.** The HLOD route cannot place such a
   world. It was drawn as if the node had no transform, so it stood in the wrong place, and it disappeared next to a splat object. A
   paged world was also loaded into memory whole. Now it is never drawn wrong: the node prints an error once and shows a warning in the scene tree.
@@ -405,6 +412,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A streamed splat world gets its detail back once there is room again** (#1903, #1900). A world that replaced another one, or
   that was loaded again under a tight `route_vram_budget_mb`, could stay coarse for good: its memory for detail was sized while
   the old world still held its own, and never sized again. It now grows when enough room has come free.
+- A world that was refused under a tight `route_vram_budget_mb` because its price was taken for the project's window stayed dark for
+  good, also when it was drawn in a much smaller view, for example after it was loaded again. It is now asked again when the size of
+  its view changes. (#1934)
+- An edited streamed world could take a lower `route_vram_budget_mb` and then stay dark for good: the frame that released its old
+  pages also released the view's own buffers, which cost more the second time. They now stay when the world fits beside them. (#1928)
 - An edited streamed world that had taken a lower `route_vram_budget_mb` could stay dark after the next change of a setting
   (#1899).
 - `duplicate()` of a `GaussianSplatWorld` gave an empty world, and `duplicate()` of a `GaussianData` one without splats

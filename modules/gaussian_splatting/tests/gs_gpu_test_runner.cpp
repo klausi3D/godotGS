@@ -473,8 +473,8 @@ int gs_gpu_test_main(int argc, char *argv[]) {
 	// Issue #392: Main::test_setup() creates the WorkerThreadPool singleton but
 	// does NOT start its threads, so the pool's ThreadData vector is empty. Renderer
 	// lifetime scenarios (renderer_instance / asset_attach_detach) transitively index
-	// that vector via GaussianSplatManager::register_gaussian_buffer /
-	// _request_primary_local_device and OOB-crash (STATUS_STACK_BUFFER_OVERRUN) without
+	// that vector via
+	// GaussianSplatManager::_request_primary_local_device and OOB-crash (STATUS_STACK_BUFFER_OVERRUN) without
 	// it. Start the pool here exactly as tests/test_main.cpp:242 does (engine teardown
 	// in Main::test_cleanup() finishes it), so the Lifetime GPU harness batch runs its
 	// assertions instead of skipping via REQUIRE_WORKER_THREAD_POOL().
