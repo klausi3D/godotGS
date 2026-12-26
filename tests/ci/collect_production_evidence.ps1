@@ -392,16 +392,33 @@ $runtimeScripts = @(
     @{ name = "runtime_world_streaming_gate"; script = "tests/runtime/test_world_streaming_gate.gd" }
 )
 
-foreach ($runtimeScript in $runtimeScripts) {
-    $cmd = @(
+# The repository root has no project.godot, and an editor binary then opens the project manager over the picture. A script that
+# reads the window or times its frames runs in the project that run_runtime_validation.py uses for it.
+$hlodProject = "tests/runtime/hlod_main_view_project"
+$hlodProjectScripts = @("runtime_hlod_streaming_stress", "runtime_world_streaming_gate")
+
+function Get-RuntimeCommand {
+    param([hashtable]$RuntimeScript)
+
+    $projectPath = $Root
+    $scriptPath = $RuntimeScript.script
+    if ($hlodProjectScripts -contains $RuntimeScript.name) {
+        $projectPath = Join-Path $Root $hlodProject
+        $scriptPath = Join-Path $Root $RuntimeScript.script
+    }
+    return @(
         $GodotBinary,
-        "--path", $Root,
+        "--path", $projectPath,
         "--display-driver", $GodotDisplayDriver,
         "--rendering-driver", "vulkan",
         "--rendering-method", "forward_plus",
         "--render-thread", "safe",
-        "--script", $runtimeScript.script
+        "--script", $scriptPath
     )
+}
+
+foreach ($runtimeScript in $runtimeScripts) {
+    $cmd = Get-RuntimeCommand -RuntimeScript $runtimeScript
     $result = Invoke-LoggedCommand -Name $runtimeScript.name -Command $cmd -WorkingDirectory $Root -LogPath (Join-Path $runDir ($runtimeScript.name + ".log"))
     $result = Set-RuntimeMarkerVerdict -Record $result
     $results += $result
@@ -411,15 +428,7 @@ if ($RuntimeLoops -gt 0) {
     for ($i = 1; $i -le $RuntimeLoops; $i++) {
         foreach ($runtimeScript in $runtimeScripts) {
             $loopName = ("loop{0:D2}_{1}" -f $i, $runtimeScript.name)
-            $cmd = @(
-                $GodotBinary,
-                "--path", $Root,
-                "--display-driver", $GodotDisplayDriver,
-                "--rendering-driver", "vulkan",
-                "--rendering-method", "forward_plus",
-                "--render-thread", "safe",
-                "--script", $runtimeScript.script
-            )
+            $cmd = Get-RuntimeCommand -RuntimeScript $runtimeScript
             $loopResult = Invoke-LoggedCommand -Name $loopName -Command $cmd -WorkingDirectory $Root -LogPath (Join-Path $loopDir ($loopName + ".log"))
             $loopResult = Set-RuntimeMarkerVerdict -Record $loopResult
             $results += $loopResult

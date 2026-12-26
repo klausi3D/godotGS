@@ -416,6 +416,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A streamed splat world gets its detail back once there is room again** (#1903, #1900). A world that replaced another one, or
   that was loaded again under a tight `route_vram_budget_mb`, could stay coarse for good: its memory for detail was sized while
   the old world still held its own, and never sized again. It now grows when enough room has come free.
+- A world that was refused under a tight `route_vram_budget_mb` because its price was taken for the project's window stayed dark for
+  good, also when it was drawn in a much smaller view, for example after it was loaded again. It is now asked again when the size of
+  its view changes. (#1934)
+- An edited streamed world could take a lower `route_vram_budget_mb` and then stay dark for good: the frame that released its old
+  pages also released the view's own buffers, which cost more the second time. They now stay when the world fits beside them. (#1928)
 - An edited streamed world that had taken a lower `route_vram_budget_mb` could stay dark after the next change of a setting
   (#1899).
 - `duplicate()` of a `GaussianSplatWorld` gave an empty world, and `duplicate()` of a `GaussianData` one without splats
