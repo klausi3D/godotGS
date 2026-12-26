@@ -41,9 +41,11 @@ scons platform=<platform> target=editor dev_build=yes tests=yes -j<jobs>
     `--list-profiles` prints every profile and marks the default.
   - GS-COMBINED-1 gate (GPU, both variants): `python3 tests/runtime/run_runtime_validation.py --godot-binary <module-built-binary> --profile gs-combined-1 --gd-mode gpu-vulkan --skip-cpp --fail-on-skip`.
     Reported by `.github/workflows/gs_combined_1.yml`, not a required check yet; see `tests/runtime/README.md`.
-    On `pull_request` that workflow is path-filtered, so a PR outside the filtered paths reports no `gs-combined-1`
+    On `pull_request` that workflow is path-filtered, so a PR outside the filtered paths reports no `GS-COMBINED-1`
     status at all. Before the check is made required, replace the path filter with in-job change detection (a job that
     always runs and reports), or unrelated PRs block on a check that never reports.
+  - GS-ROOM-1, the playable room (GPU): `python3 tests/runtime/gs_room_1.py play|capture|compare|check`. Nightly except Sundays on a
+    real scan through `.github/workflows/gs_room_1.yml`, report-only; see `tests/runtime/README.md`.
 - Benchmark suite:
   - `python3 tests/runtime/run_benchmark.py --godot-binary <module-built-binary> --profile everything`
 - GPU test harness (visual gate):
@@ -257,7 +259,7 @@ Fork-PR safety gate: the self-hosted `gpu-tests` job in `baseline_qa.yml` guards
 
 Maintainer approval 2026-11-07: per-merge release builds and duplicate gate runs moved to
 nightly; up to one-day detection window for regressions on master accepted (recorded in
-[review policy](../governance/review-policy.md)). Per PR there is one self-hosted Godot build
+[recorded relaxations](../governance/recorded-relaxations.md)). Per PR there is one self-hosted Godot build
 and one self-hosted GPU job; a push to `master` runs nothing self-hosted; the nightly runs the
 union of everything with no path filter. Measured before (medians of the last 5 successful
 runs, audit of 2026-11-07): 26-33 self-hosted runner-minutes per PR iteration, about 34 per

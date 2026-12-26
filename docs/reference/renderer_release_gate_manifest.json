@@ -414,8 +414,46 @@
       "godot_binary_commit",
       "godot_binary_mtime_utc"
     ],
+    "integrity_only_groups": {
+      "linux_release_archive": "A binary archive. The release workflow binds its digest to the archive it has just built (--artifact-sha).",
+      "windows_release_archive": "A binary archive. The release workflow binds its digest to the archive it has just built (--artifact-sha).",
+      "compatibility_source_snapshot": "A copy of the compatibility source table with no pass or fail verdict in it. A person reads it at sign-off.",
+      "docs_release_acceptance_report": "No script writes this report yet, so there is no format to check. A person reads it at sign-off.",
+      "known_limitations_page": "Prose with no verdict in it. A person reads it at sign-off."
+    },
     "content_validators": {
-      "_rationale": "Integrity checks (path, sha256, commit, mtime) prove an artifact is the bytes it claims to be; they prove nothing about what those bytes say. A candidate bundle pointing open_world_proof at README.md with a correct digest passed the gate with zero failures. A group listed here is additionally content-validated by _validate_candidate_artifact_content. This is a policy enumeration, not a derived list: adding a group here is a deliberate decision, and _CONTENT_VALIDATOR_KINDS in tests/ci/check_renderer_release_gates.py rejects an unknown kind so a typo fails closed instead of silently validating nothing.",
+      "_rationale": "Integrity checks (path, sha256, commit, mtime) prove an artifact is the bytes it claims to be; they prove nothing about what those bytes say. A candidate bundle pointing open_world_proof at README.md with a correct digest passed the gate with zero failures. A group listed here is additionally content-validated by _validate_candidate_artifact_content. This is a policy enumeration, not a derived list: adding a group here is a deliberate decision, and _CONTENT_VALIDATOR_KINDS in tests/ci/check_renderer_release_gates.py rejects an unknown kind so a typo fails closed instead of silently validating nothing. Every required group needs an entry here or a reason in integrity_only_groups; contract mode fails otherwise. gpu_harness_report and benchmark_suite_report need neither: the checker reads them itself, through the bundle's gpu_harness_report and benchmark_report paths, and requires that the group names the same file.",
+      "runtime_validation_report": {
+        "kind": "runtime_validation_report",
+        "rationale": "The report of tests/runtime/run_runtime_validation.py for the release-ready profile, as release_ci_runtime.yml runs it. Every GDScript scenario of the profile must be in it once and have passed with at least one assertion, with the renderer proof, under the rules of tests/runtime/runtime_scenarios.json, on a checkout and a binary of the candidate commit. The two C++ harnesses of the profile are not demanded: that workflow passes --skip-cpp, and baseline_qa.yml runs them in headless-ci. When present they must have passed.",
+        "required_profile": "release-ci"
+      },
+      "production_evidence_summary": {
+        "kind": "production_evidence_summary",
+        "rationale": "The summary.json of tests/ci/collect_production_evidence.ps1. Every readiness flag must be true, every command in required_commands must be there, and every recorded command must have passed. The binary, and the runtime report behind 815_ready, must be of the candidate commit. baseline_qa.yml only reports 943_ready, 871_ready and 902_ready (#1241); a release candidate needs them. waived_flags excuses a false flag, never a missing one and never a run that did not take place (-SkipQA): \"871_ready\": {\"issue\": 1241, \"reason\": \"...\"}. A waiver is an owner's decision. 902_ready is the conjunction of the others, so a waived flag needs a second waiver for it.",
+        "required_flags": [
+          "897_907_ready",
+          "900_ready",
+          "943_ready",
+          "871_ready",
+          "815_ready",
+          "902_ready"
+        ],
+        "required_commands": [
+          "runtime_interactive_state",
+          "runtime_engine_capabilities",
+          "runtime_hlod_streaming_stress",
+          "runtime_world_streaming_gate",
+          "loop01_runtime_interactive_state",
+          "loop01_runtime_engine_capabilities",
+          "loop01_runtime_hlod_streaming_stress",
+          "loop01_runtime_world_streaming_gate",
+          "qa_import",
+          "qa_import_verify",
+          "qa_runner"
+        ],
+        "waived_flags": {}
+      },
       "open_world_proof": {
         "kind": "open_world_hlod_flythrough_proof",
         "rationale": "The open-world obligation is the alpha's streaming promise. The artifact must be the open_world_proof.json that the Tier A fly-through on the HLOD route writes (beyond_vram_flythrough.yml, mode flythrough_hlod), from a binary of the candidate commit. It holds measured values only; the limits are here. See docs/architecture/adr-open-world-proof-content-validation.md, section 7.",
