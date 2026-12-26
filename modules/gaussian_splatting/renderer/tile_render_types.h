@@ -815,7 +815,7 @@ struct TileRenderParams {
 	uint32_t debug_splat_audit_sample_count = 64;
 	bool output_is_premultiplied = false;
 	float opacity_multiplier = 1.0f;
-	float direct_light_scale = 0.5f;
+	float direct_light_scale = 1.0f;
 	float indirect_sh_scale = 1.0f;
 	float shadow_strength = 1.0f;
 	float shadow_receiver_bias_scale = 0.2f;

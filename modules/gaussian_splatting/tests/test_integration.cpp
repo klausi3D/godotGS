@@ -481,7 +481,7 @@ TEST_SUITE("[Gaussian Splatting Integration]") {
     // GaussianSplatManager inherits from Object (not RefCounted) and does not expose
     // set_memory_stream/get_memory_stream, set_gpu_sorter/get_gpu_sorter,
     // set_gaussian_data/get_gaussian_data, or clear() methods.
-    // The manager uses register_gaussian_buffer/unregister_gaussian_buffer and
+    // The manager uses
     // acquire_dynamic_asset/release_dynamic_asset for resource management instead.
 
     // #1122, PR-Q2: this case and the next drew a raw gaussian buffer straight through TileRenderer::render() on a

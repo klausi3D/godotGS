@@ -108,7 +108,11 @@ poses, against a reference 3DGS renderer (gsplat) at the same poses: with the
 demo light visible, the scan rendered 40–58 % brighter than the reference and
 PSNR was 15.9–16.8 dB; with the light hidden, it was within −3 % to +9 % of the
 reference brightness and PSNR was 24.9–30.2 dB. Frame time changed by less than
-5 % ([#1221](https://github.com/klausi3D/godotGS/issues/1221)).
+5 % ([#1221](https://github.com/klausi3D/godotGS/issues/1221)). Since then lights add
+to splats as they add to meshes
+([#1861](https://github.com/klausi3D/godotGS/issues/1861)), which brightens a scan
+less: where the demo light shines straight at it, a medium grey of 0.5 becomes
+0.69 and no longer 1. The scan was not measured again.
 
 That is why the template ships with no visible light. When you show your own
 scan:

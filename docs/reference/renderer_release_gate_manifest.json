@@ -215,7 +215,7 @@
       },
       {
         "name": "WorldSceneTree",
-        "minimum_test_cases": 64,
+        "minimum_test_cases": 65,
         "allow_skips": false,
         "allow_timeout": false,
         "allow_rid_leaks": false,
@@ -223,7 +223,7 @@
       },
       {
         "name": "StreamedPromiseSceneTree",
-        "minimum_test_cases": 24,
+        "minimum_test_cases": 29,
         "allow_skips": false,
         "allow_timeout": false,
         "allow_rid_leaks": false,

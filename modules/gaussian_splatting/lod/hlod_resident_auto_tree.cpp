@@ -7,6 +7,7 @@
 #include "../core/gaussian_splat_hlod_tiled_internal.h"
 #include "../core/gaussian_splat_world.h"
 
+#include "core/error/error_macros.h"
 #include "core/os/os.h"
 
 #include <cmath>
@@ -176,6 +177,10 @@ Build build(const Ref<GaussianSplatWorld> &p_source, const Budget &p_budget, con
 				vformat("the bake reservation for %d splats does not fit %d MiB", int64_t(count), int64_t(p_budget.max_bake_bytes >> 20)));
 	}
 	out.reserved_bytes = job.reserved;
+
+	// Names the first splat whose values make no sense (a negative scale, an opacity over 1). It refuses nothing: the bake decides.
+	String invalid;
+	if (data->validate_gpu_payload(&invalid) != OK) { ERR_PRINT(invalid); }
 
 	Ref<GaussianSplatWorld> candidate;
 	candidate.instantiate();

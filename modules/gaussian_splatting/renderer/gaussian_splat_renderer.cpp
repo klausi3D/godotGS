@@ -214,9 +214,9 @@ static void _initialize_lighting_project_settings_defaults() {
     static const StringName shadow_bias_max_path("rendering/gaussian_splatting/lighting/shadow_receiver_bias_max");
 
     if (!ps->has_setting(direct_light_scale_path)) {
-        ps->set_setting(direct_light_scale_path, 0.5f); // GS_CI_ALLOW_RENDER_PATH_SETTING_MUTATION
+        ps->set_setting(direct_light_scale_path, 1.0f); // GS_CI_ALLOW_RENDER_PATH_SETTING_MUTATION
     }
-    ps->set_initial_value(direct_light_scale_path, 0.5f);
+    ps->set_initial_value(direct_light_scale_path, 1.0f);
 
     if (!ps->has_setting(indirect_sh_scale_path)) {
         ps->set_setting(indirect_sh_scale_path, 1.0f); // GS_CI_ALLOW_RENDER_PATH_SETTING_MUTATION
@@ -1234,8 +1234,6 @@ void GaussianSplatRenderer::_teardown_resources() {
     _release_shared_dynamic_asset();
     get_resource_state().deletion_queue.flush_all();
 
-    StreamingState &streaming_state_ref = get_streaming_state();
-
     if (subsystem_state.output_compositor.is_valid()) {
         subsystem_state.output_compositor->clear_cached_framebuffers();
         subsystem_state.output_compositor->clear_viewport_blit_resources();
@@ -1251,16 +1249,6 @@ void GaussianSplatRenderer::_teardown_resources() {
         splat_shadow_caster->clear(); // Frees the caster shader through the device that compiled it.
     }
     // Phase 8: frustum cull resources now managed by GPUCuller interface
-
-    if (streaming_state_ref.registered_gaussian_buffer.is_valid()) {
-        forget_resource_owner(streaming_state_ref.registered_gaussian_buffer);
-        GaussianSplatManager *manager = GaussianSplatManager::get_singleton();
-        if (manager) {
-            manager->unregister_gaussian_buffer(streaming_state_ref.registered_gaussian_buffer);
-        }
-        streaming_state_ref.registered_gaussian_buffer = RID();
-        streaming_state_ref.registered_gaussian_data_id = ObjectID();
-    }
 
     // Clean up tile renderer
     if (tile_renderer_state.renderer.is_valid()) {

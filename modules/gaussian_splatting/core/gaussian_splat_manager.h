@@ -54,7 +54,7 @@ class GaussianSplatNode3D;
 // Lock ordering (acquire in this order to prevent deadlocks):
 //
 //   Level 1. submission_mutex           (outermost — serializes GPU submission)
-//   Level 2. resource_maps_mutex        (protects gaussian_buffers / buffer_lookup / dynamic_asset_cache)
+//   Level 2. resource_maps_mutex        (protects dynamic_asset_cache and its owner devices)
 //   Level 3. active_nodes_mutex         (protects the active_nodes set)
 //   Level 4. local_device_destroy_request_mutex / local_device_destroy_pending_mutex
 //            (innermost — local-device teardown dispatch and pending-device handoff)
@@ -87,13 +87,6 @@ public:
 private:
     static GaussianSplatManager *singleton;
 
-    struct BufferEntry {
-        RID gpu_buffer;
-        uint32_t ref_count = 0;
-        uint64_t gaussian_count = 0;
-        uint64_t memory_usage = 0;
-    };
-
     struct DynamicAssetEntry {
         RID gaussian_buffer;
         uint32_t gaussian_count = 0;
@@ -101,9 +94,6 @@ private:
         uint64_t memory_usage = 0;
     };
 
-    HashMap<ObjectID, BufferEntry> gaussian_buffers;
-    HashMap<RID, ObjectID> buffer_lookup;
-    HashMap<ObjectID, RenderingDevice *> gaussian_buffer_owner_devices;
     HashMap<RID, DynamicAssetEntry> dynamic_asset_cache;
     HashMap<RID, RenderingDevice *> dynamic_asset_owner_devices;
     mutable Mutex resource_maps_mutex;
@@ -370,27 +360,6 @@ public:
     /// @{
 
     /**
-     * @brief Registers a GaussianData resource and creates its GPU buffer.
-     * @param p_gaussian_data Source data to upload.
-     * @param p_rd RenderingDevice to use, or nullptr for default.
-     * @return RID of the registered GPU buffer.
-     */
-    RID register_gaussian_buffer(const Ref<::GaussianData> &p_gaussian_data, RenderingDevice *p_rd = nullptr);
-
-    /**
-     * @brief Unregisters a GPU buffer and decrements its reference count.
-     * @param p_buffer Buffer RID to unregister.
-     */
-    void unregister_gaussian_buffer(RID p_buffer);
-
-    /**
-     * @brief Retrieves the GPU buffer RID for a registered GaussianData resource.
-     * @param p_gaussian_data Object ID of the GaussianData resource.
-     * @return GPU buffer RID, or an invalid RID if not registered.
-     */
-    RID get_gpu_buffer(RID p_gaussian_data) const;
-
-    /**
      * @brief Acquires a shared dynamic asset handle with GPU buffers.
      * @param p_asset Asset to acquire.
      * @param p_gaussian_data Associated Gaussian data.
@@ -420,7 +389,7 @@ public:
 
     /**
      * @brief Returns global statistics as a Dictionary.
-     * @return Dictionary with keys: "total_gaussians", "total_memory_usage", etc.
+     * @return Dictionary with keys: "total_gaussians", "total_memory_mb" and "buffer_count" (the shared buffers of dynamic assets only), etc.
      */
     Dictionary get_global_stats() const;
 

@@ -310,7 +310,7 @@ static inline float compute_wind_time_seconds(const GSWindSettings &p_settings, 
  * signature cannot disagree about a value.
  */
 struct GSLightingSettings {
-	float direct_light_scale = 0.5f;
+	float direct_light_scale = 1.0f;
 	float indirect_sh_scale = 1.0f;
 	float shadow_strength = 1.0f;
 	float shadow_receiver_bias_scale = 0.2f;

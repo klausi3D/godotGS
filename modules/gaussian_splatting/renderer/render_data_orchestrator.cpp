@@ -66,16 +66,6 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 
 	if (incoming_data_id != streaming_state.registered_gaussian_data_id) {
 		release_shared_dynamic_asset();
-	}
-
-	if (streaming_state.registered_gaussian_buffer.is_valid() &&
-			incoming_data_id != streaming_state.registered_gaussian_data_id) {
-		renderer->forget_resource_owner(streaming_state.registered_gaussian_buffer);
-		GaussianSplatManager *manager = GaussianSplatManager::get_singleton();
-		if (manager) {
-			manager->unregister_gaussian_buffer(streaming_state.registered_gaussian_buffer);
-		}
-		streaming_state.registered_gaussian_buffer = RID();
 		streaming_state.registered_gaussian_data_id = ObjectID();
 	}
 
@@ -130,8 +120,6 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 							state_view.get_rendering_device());
 				if (streaming_state.shared_dynamic_asset_handle.is_valid()) {
 					using_shared_dynamic = true;
-					streaming_state.registered_gaussian_buffer =
-						streaming_state.shared_dynamic_asset_handle.gaussian_buffer;
 					streaming_state.registered_gaussian_data_id =
 						scene_state.gaussian_data->get_instance_id();
 				} else {
@@ -148,24 +136,6 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 				sorting_state.sort_buffers_pipeline_managed = false;
 				if (subsystem_state_view.sorting_pipeline.is_valid()) {
 					subsystem_state_view.sorting_pipeline->clear_external_sort_indices();
-				}
-			}
-
-			bool needs_registration = !streaming_state.registered_gaussian_buffer.is_valid() ||
-					streaming_state.registered_gaussian_data_id !=
-					scene_state.gaussian_data->get_instance_id();
-
-			if (needs_registration) {
-				if (GaussianSplatManager *manager = GaussianSplatManager::get_singleton()) {
-					RID shared_buffer = manager->register_gaussian_buffer(scene_state.gaussian_data);
-					if (shared_buffer.is_valid()) {
-						streaming_state.registered_gaussian_buffer = shared_buffer;
-						streaming_state.registered_gaussian_data_id =
-							scene_state.gaussian_data->get_instance_id();
-					} else {
-						streaming_state.registered_gaussian_buffer = RID();
-						streaming_state.registered_gaussian_data_id = ObjectID();
-					}
 				}
 			}
 		}
