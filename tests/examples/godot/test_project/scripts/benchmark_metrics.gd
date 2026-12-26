@@ -24,8 +24,6 @@ const RENDER_PERF_STATS_FIELDS := [
 	"sort_route_uid",
 	"cull_route_uid",
 	"cull_route_reason",
-	"requested_route_policy",
-	"requested_route_policy_source",
 	"instance_backend_policy",
 	"backend_selection_reason",
 	"instance_contract_shape",

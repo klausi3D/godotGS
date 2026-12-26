@@ -3,6 +3,7 @@
 #include "test_tile_overlap_total_order.h"
 #include "test_renderer_pipeline.h"
 #include "../interfaces/gpu_sorting_pipeline.h"
+#include "../lod/hlod_resident_auto_tree.h"
 #include "../renderer/gpu_pass_timing.h"
 #include "../renderer/sort_order_contract.h"
 
@@ -541,7 +542,7 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] #1180 HLOD32 still 
 	TestHlodNoPresort::run(false, GaussianSplatting::TILE_ORDER_TEST_MODE_PRODUCTION, false, 32u);
 }
 
-TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] #1180 chunk frames still dispatch depth pre-sort") {
+TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] #1180 a world off the HLOD route still dispatches depth pre-sort") {
 	using namespace TestHlodNoPresort;
 	using namespace TestGaussianSplatting;
 	Controls controls;
@@ -550,8 +551,17 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] #1180 chunk frames 
 	if (!target.is_valid()) { FAIL(target.get_failure()); return; }
 	Ref<::GaussianData> data = fixture(false);
 	if (data.is_null()) { FAIL("#1180 chunk fixture allocation failed"); return; }
+	// Too large for the automatic tree, so it is drawn from memory (path (b)), the one way off the HLOD route that still draws.
+	struct NoAutoTree {
+		NoAutoTree() {
+			gs_hlod_resident_auto_tree::Budget budget;
+			budget.max_splats = 1u;
+			gs_hlod_resident_auto_tree::set_budget_override_for_test(&budget);
+		}
+		~NoAutoTree() { gs_hlod_resident_auto_tree::set_budget_override_for_test(nullptr); }
+	} no_auto_tree;
 	ScopedWorldStreamingRenderer world;
-	if (!setup_world_streaming_renderer(data, make_single_static_chunk(data->get_count(), data->get_aabb()), world, true)) {
+	if (!setup_world_streaming_renderer(data, make_single_static_chunk(data->get_count(), data->get_aabb()), world)) {
 		FAIL("#1180 chunk world unavailable: ", world.failure); return;
 	}
 	const Ref<GaussianSplatRenderer> &renderer = world.renderer;

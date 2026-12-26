@@ -272,8 +272,19 @@ struct TileGlobalSortResources {
 #ifdef TESTS_ENABLED
 	// Test seam: a sorter build above this many elements fails as if create_sorter() could not allocate it (0 = off).
 	uint32_t test_refuse_sorter_above_elements = 0;
+	// Test seam: which new buffer of shrink_records() cannot be allocated (1: keys, 2: values; 0 = off).
+	uint32_t test_refuse_shrink_buffer = 0;
+	// How often a seam, and nothing else, made shrink_records() fail: at the sorter, the keys, the values.
+	uint32_t test_shrink_refusals[3] = {};
 #endif
 	uint64_t allocated_sort_bytes() const;
+	// #1727: smaller storage for the records at the same layout and tiles. The new sorter, keys and values are all there before the old
+	// ones go; a failure keeps the old set whole and backs the next attempt off like a failed growth. The caller checks the room for both.
+	bool shrink_records(uint32_t p_elements);
+	uint32_t shrink_failure_count = 0;
+	// The wait after a failure counts the frames that ask for an exchange, not the drawn ones: an empty view draws none.
+	uint32_t shrink_requests = 0;
+	uint32_t last_shrink_failure_request = 0;
 	SortKeyConfig key_config;
 	RID keys_buffer;
 	RID values_buffer;
@@ -313,6 +324,7 @@ struct TileGlobalSortResources {
 	void mark_tile_counts_dirty();
 	bool ensure_tile_counts_ready(RenderingDevice *p_device);
 	void prepare_next_tile_counts_buffer(RenderingDevice *p_device);
+	void forget_tile_counts(RenderingDevice *p_device); // Both buffers read zero, as after an allocation.
 };
 
 struct TileUniformBuffers {

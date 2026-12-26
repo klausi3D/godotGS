@@ -12,6 +12,7 @@ Run by `run_module_tests.py --guard-only` (lane: shader host-numerics tests).
 from __future__ import annotations
 
 import importlib.util
+import itertools
 import math
 import re
 import struct
@@ -146,8 +147,10 @@ class CRegionOverrideNumerics(unittest.TestCase):
         self.assertIn(tint, binning)
         self.assertGreater(binning.index(tint), binning.rindex("apply_color_grading_binning(sh_color, splat_ref.instance_id)"))
         self.assertLess(binning.index(tint), binning.index("vec3 sh_albedo"))
-        self.assertGreater(binning.index("final_color += region_emissive_opacity.rgb"), binning.index("final_color += ambient"))
-        self.assertLess(binning.index("final_color += region_emissive_opacity.rgb"), binning.index("if (!gs_color_is_finite(final_color))"))
+        # Emission joins the light of the scene, which reaches the colour before the check for NaN and Inf (#1861).
+        self.assertIn("vec3 added_light = emission;", binning)
+        self.assertGreater(binning.index("final_color = gs_light_splat("), binning.index("added_light += ambient"))
+        self.assertLess(binning.index("final_color = gs_light_splat("), binning.index("if (!gs_color_is_finite(final_color))"))
         self.assertIn("GS_REGION_NO_SHADOW", caster)
         # A7b (#1593): the caster reads quantized payloads through the shared decode, with the bounds the depth pass uses;
         # only a layout that decode cannot read still refuses.
@@ -563,6 +566,196 @@ class HlodReceiverGrid(unittest.TestCase):
                         values[channel] = bad
                         self.assertFalse(eligible(ordinary, vec3(*values)))
                         self.assertFalse(eligible(vec3(*values), ordinary))
+
+
+class CapturedLightShareNumerics(unittest.TestCase):
+    """#1860: how much captured colour the shadow of a light may remove, run from the production shader.
+
+    The image is measured in tests/runtime/test_splat_shadow_light_energy.gd.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.source = (INCLUDES_DIR / "gs_lighting_common.glsl").read_text(encoding="utf-8")
+        function = re.search(r"^const float GS_CAPTURED_LIGHT_REFERENCE_ENERGY = [^;]+;\n.*?^float gs_captured_light_share\(vec3 p_light_color\) \{\n.*?^\}\n", cls.source, re.M | re.S)
+        pi = re.search(r"^#define M_PI (\S+)$", (INCLUDES_DIR / "gs_lighting_bridge.glsl").read_text(encoding="utf-8"), re.M)
+        if function is None or pi is None:
+            raise AssertionError("production light share missing")
+        program = glsl.GlslProgram(function.group(0).replace("M_PI", pi.group(1)))
+        share, vec3 = program.fn("gs_captured_light_share"), program.namespace["vec3"]
+        # Godot hands the shaders colour * energy * PI without physical light units (light_storage.cpp).
+        cls.share = staticmethod(lambda energy, colour=(1.0, 1.0, 1.0): float(share(vec3(*(c * energy * math.pi for c in colour)))))
+
+    def test_share_is_the_energy_up_to_the_reference_sun(self):
+        for energy in (0.0, 1e-6, 0.001, 0.1, 0.25, 0.4999):
+            self.assertAlmostEqual(self.share(energy), energy / 0.5, places=6)
+        # The weakest sun of the shadow tests, Godot's default, the starter template, the brightest test lamps.
+        for energy in (0.5, 1.0, 2.0, 25.0, 1e6):
+            self.assertAlmostEqual(self.share(energy), 1.0, places=6)
+
+    def test_share_never_falls_with_energy(self):
+        shares = [self.share(i / 64.0) for i in range(-64, 257)]
+        self.assertEqual(shares, sorted(shares))
+        self.assertLess(max(b - a for a, b in zip(shares, shares[1:])), 2.01 / 64.0)
+
+    def test_colour_counts_by_its_strongest_channel_and_negative_light_removes_nothing(self):
+        self.assertEqual(self.share(1.0, (0.0, 0.0, 0.0)), 0.0)
+        self.assertAlmostEqual(self.share(0.5, (1.0, 0.6, 0.3)), 1.0, places=6)
+        self.assertAlmostEqual(self.share(0.5, (0.02, 0.02, 0.1)), 0.1, places=6)
+        self.assertEqual(self.share(-1.0), 0.0)
+
+    def test_every_occlusion_of_the_captured_colour_carries_the_share_of_its_own_light(self):
+        # Directional, and omni and spot with and without clusters.
+        sites = re.findall(r"sh_occlusion = max\(sh_occlusion,(.*?);", self.source, re.S)
+        lights = [re.findall(r"gs_captured_light_share\(([^)]*)\)", site) for site in sites]
+        self.assertEqual(lights, [["light.color * light.energy"], ["omni_lights.data[omni_index].color"],
+                ["spot_lights.data[spot_index].color"], ["omni_lights.data[i].color"], ["spot_lights.data[i].color"]])
+        # The two passes that remove colour take the occlusion only from there. The binning pass joins its own two parts.
+        for name, joins in (("tile_binning.glsl", ["directional_occ"]), ("tile_resolve.glsl", [])):
+            source = (SHADERS_DIR / name).read_text(encoding="utf-8")
+            assigned = re.findall(r"\bsh_occlusion = ([^;]+);", source)
+            self.assertEqual([value for value in assigned if value != "0.0"], ["max(sh_occlusion, %s)" % part for part in joins], name)
+        binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        # The per-pixel shadow of large splats has its own two ends, and samples the plain shadow. A lamp must not decide
+        # whether it is used, or a lamp that fades to 0 switches the sun's shadow edge.
+        self.assertIn("float sun_share = gs_captured_light_share(directional_lights.data[0].color * directional_lights.data[0].energy);", binning)
+        # The order of the cost: the shape first, then the second light loop for the two end colours, and the 24 shadow
+        # samples last, only for a flat splat whose colour the sun's shadow changes.
+        self.assertRegex(binning, r"\n +if \(sample_grid && gs_receiver_shape\(g\.scale, view_pos, grid_conic, receiver_shape\)\) \{\n +// Exactly one directional source\.")
+        order = [binning.index(part) for part in ("gs_receiver_shape(g.scale,", "energy_compensation, full_diffuse, full_specular",
+                "grid_lit = base", "grid_ready = grid_dark != grid_lit", "gs_receiver_grid(receiver_shape,")]
+        self.assertEqual(order, sorted(order))
+        self.assertEqual(binning.count("gs_receiver_shape("), 2, "one definition and one call")
+        self.assertRegex(binning, r"grid_ready = grid_dark != grid_lit && gs_shadow_grid_endpoints\(grid_dark, grid_lit\) &&\s+gs_receiver_grid\(")
+        self.assertEqual(binning.count("gs_receiver_grid("), 2, "one definition and one call")
+        self.assertIn("selected.level == 0u, 1.0 - shadow_occlusion, grid_samples)", binning)
+
+    def test_per_pixel_shadow_joins_sun_and_lamps_like_the_whole_splat(self):
+        """The two ends of the per-pixel sun shadow, run from the production statements, against the rule for a whole splat."""
+        binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        ends = re.search(r"float lit_weight = [^;]+;\s*float dark_weight = [^;]+;\s*grid_dark = [^;]+;\s*grid_lit = [^;]+;", binning)
+        self.assertIsNotNone(ends, "production end colours missing")
+        signature = "(float shadow_strength, float sh_occlusion, float sun_share, float indirect, vec3 base, vec3 captured, vec3 direct_open, vec3 ambient)"
+        body = "{ vec3 grid_dark; vec3 grid_lit; " + ends.group(0)
+        program = glsl.GlslProgram("vec3 dark_end%s %s return grid_dark; }\nvec3 lit_end%s %s return grid_lit; }\n"
+                % (signature, body, signature, body))
+        dark_end, lit_end, vec3 = program.fn("dark_end"), program.fn("lit_end"), program.namespace["vec3"]
+        base, baked, direct, ambient = 0.1, 0.7, 0.4, 0.2
+
+        def whole_splat(removed, indirect, light):
+            return base + baked * (1.0 - removed) + light + ambient * ((1.0 - indirect) + indirect * removed)
+
+        for strength, share, indirect in itertools.product((0.0, 0.5, 1.0), (0.0, 0.3, 1.0), (0.0, 0.5, 1.0)):
+            last = None
+            for lamps in (0.0, 1e-6, 0.2, 0.3, 0.6, 1.0):
+                args = (strength, lamps, share, indirect, vec3(base), vec3(baked), vec3(direct), vec3(ambient))
+                dark, lit = float(dark_end(*args).x), float(lit_end(*args).x)
+                with self.subTest(strength=strength, share=share, indirect=indirect, lamps=lamps):
+                    self.assertAlmostEqual(dark, whole_splat(strength * max(lamps, share), indirect, 0.0), places=6)
+                    self.assertAlmostEqual(lit, whole_splat(strength * lamps, indirect, direct), places=6)
+                    if lamps == 1e-6:
+                        self.assertAlmostEqual(dark, last[0], places=5)
+                        self.assertAlmostEqual(lit, last[1], places=5)
+                last = (dark, lit)
+
+
+class SplatLightNumerics(unittest.TestCase):
+    """#1861: light is added to a splat in linear light, run from the production shader.
+
+    The image is measured against a mesh in tests/runtime/test_splat_light_linear.gd.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        cls.raster = (INCLUDES_DIR / "tile_raster_common.glsl").read_text(encoding="utf-8")
+        light = re.search(r"^vec3 gs_light_splat\(.*?^\}\n", cls.binning, re.M | re.S)
+        finite = re.search(r"^bool gs_color_is_finite\(.*?^\}\n", TILE_PROJECTION_COMMON.read_text(encoding="utf-8"), re.M | re.S)
+        # The two colours at the end of gs_grid_colour(): the per-pixel shadow of large splats.
+        pixel = re.search(r"    vec3 lit = (mix\(gs_unpack_color_r11g11b10\(words\[0\]\).*?);\n    colour = ([^;]+);", cls.raster)
+        if light is None or finite is None or pixel is None:
+            raise AssertionError("production light on splats missing")
+        mixed = pixel.group(1).replace("gs_unpack_color_r11g11b10(words[0])", "dark").replace(
+            "gs_unpack_color_r11g11b10(words[1])", "open").replace("mix(a, b, fraction.y)", "visible")
+        program = glsl.GlslProgram((INCLUDES_DIR / "gs_srgb.glsl").read_text(encoding="utf-8") + finite.group(0) + light.group(0)
+                + "vec3 per_pixel(vec3 colour, vec3 dark, vec3 open, float visible, float influence) { vec3 lit = "
+                + mixed + "; return " + pixel.group(2) + "; }\n")
+
+        # Supply only the GLSL builtins missing from the host evaluator.
+        def each(function):
+            def call(*args):
+                size = max(len(a) if isinstance(a, glsl.Vec) else 1 for a in args)
+                columns = [a.c if isinstance(a, glsl.Vec) else [a] * size for a in args]
+                return glsl.Vec([function(*values) for values in zip(*columns)])
+            return call
+
+        program.namespace["pow"] = each(lambda x, y: x ** y)
+        program.namespace["lessThan"] = each(lambda x, y: x < y)
+        program.namespace["mix"] = each(lambda x, y, t: (y if t else x) if isinstance(t, bool) else x * (1.0 - t) + y * t)
+        cls.vec3 = staticmethod(program.namespace["vec3"])
+        for name in ("srgb_to_linear_exact", "gs_splat_to_linear", "gs_linear_to_splat", "gs_light_splat", "per_pixel"):
+            setattr(cls, name, staticmethod(program.fn(name)))
+
+    @staticmethod
+    def _to_linear(x):
+        return x / 12.92 if x < 0.04045 else ((x + 0.055) / 1.055) ** 2.4
+
+    @staticmethod
+    def _to_encoded(x):
+        return x * 12.92 if x < 0.0031308 else 1.055 * x ** (1.0 / 2.4) - 0.055
+
+    def test_the_curve_is_the_one_that_the_composite_decodes(self):
+        for i in range(-32, 257):
+            x = i / 128.0
+            linear = float(self.gs_splat_to_linear(self.vec3(x)).x)
+            self.assertAlmostEqual(linear, self._to_linear(x), places=6)
+            self.assertAlmostEqual(float(self.gs_linear_to_splat(self.vec3(linear)).x), x, places=6)
+            if 0.0 <= x <= 1.0:
+                self.assertAlmostEqual(linear, float(self.srgb_to_linear_exact(self.vec3(x)).x), places=6)
+
+    def test_a_splat_without_light_and_shadow_keeps_every_bit(self):
+        for i in range(0, 1024):
+            colour = self.vec3(i * 0.0013, i * 0.0007, 1.0 / (i + 1))
+            self.assertEqual(tuple(self.gs_light_splat(colour, 0.0, self.vec3(0.0))), tuple(colour))
+
+    def test_light_and_shadow_work_in_linear_light(self):
+        for captured, removed, light in itertools.product((0.0, 0.03, 0.4, 0.8, 1.2), (0.0, 0.3, 1.0), (-0.2, 0.0, 0.01, 0.5, 4.0)):
+            got = float(self.gs_light_splat(self.vec3(captured), removed, self.vec3(light)).x)
+            self.assertAlmostEqual(got, self._to_encoded(self._to_linear(captured) * (1.0 - removed) + light), places=5)
+
+    def test_nan_and_inf_reach_the_check_behind(self):
+        for bad in (float("nan"), float("inf")):
+            for got in (self.gs_light_splat(self.vec3(0.5, bad, 0.5), 0.0, self.vec3(0.1)),
+                    self.gs_light_splat(self.vec3(0.5), 0.5, self.vec3(0.1, bad, 0.1))):
+                self.assertFalse(math.isfinite(got.y))
+
+    def test_the_per_pixel_shadow_mixes_in_linear_light(self):
+        dark, light = 0.02, 0.6
+        for visible in (0.0, 0.25, 0.5, 1.0):
+            got = float(self.per_pixel(self.vec3(0.9), self.vec3(dark), self.vec3(light), visible, 1.0).x)
+            self.assertAlmostEqual(got, self._to_encoded(dark + (light - dark) * visible), places=6)
+        # Without room for the grid the centre colour stays, which is encoded already.
+        self.assertAlmostEqual(float(self.per_pixel(self.vec3(0.9), self.vec3(dark), self.vec3(light), 0.5, 0.0).x), 0.9, places=6)
+
+    def test_nothing_else_touches_the_encoded_colour(self):
+        self.assertEqual(re.findall(r"\bfinal_color (\S?=) ([^;]+);", self.binning), [("=", "sh_color * sh_base_scale"),
+                ("=", "gs_light_splat(final_color, shadow_weight, added_light)"), ("=", "vec3(0.0)")])
+        self.assertEqual(re.findall(r"\badded_light (\S?=) ([^;]+);", self.binning),
+                [("=", "emission"), ("+=", "direct"), ("+=", "ambient * vec3(h_albedo) * ambient_blend")])
+        # What enters the sum is linear: the albedo, the emission and the captured colour of the per-pixel shadow.
+        for line in ("vec3 sh_albedo = clamp(sh_color, vec3(0.0), vec3(1.0));", "if (has_light) { h_albedo = hvec3(gs_splat_to_linear(sh_albedo)); }",
+                "vec3 emission = region_emissive_opacity.rgb;", "if (emission != vec3(0.0)) { emission = gs_splat_to_linear(emission); }", "vec3 base = other + emission;",
+                "vec3 captured = gs_splat_to_linear(final_color);"):
+            self.assertEqual(self.binning.count(line), 1, line)
+
+    def test_a_splat_without_any_light_decodes_nothing(self):
+        # The albedo is skipped only when none of the four sources of light exists: sun, omni, spot, flat ambient.
+        condition = re.search(r"bool has_light = ([^;]+);", self.binning)
+        self.assertIsNotNone(condition)
+        self.assertEqual(re.split(r"\s*\|\|\s*", condition.group(1)), ["scene_data_block.data.directional_light_count > 0u",
+                "(params.light_counts.x | params.light_counts.y) != 0u", "bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT)"])
+        # Black, which is not decoded, is black in both spaces.
+        self.assertEqual(tuple(self.gs_splat_to_linear(self.vec3(0.0))), (0.0, 0.0, 0.0))
 
 
 COMPUTE_DIR = ROOT / "modules" / "gaussian_splatting" / "compute"
@@ -1881,6 +2074,22 @@ class StableSplatIdentityTests(unittest.TestCase):
         self.assertIn("test_address_identity_enabled != force_address", tile)
         self.assertIn("#ifdef TESTS_ENABLED", control)
         self.assertIn("force_address_keying{ false }", control)
+
+
+class LightScaleDefault(unittest.TestCase):
+    def test_every_place_that_states_the_default_light_scale_says_the_same(self) -> None:
+        # The registered project setting and the three host fallbacks. A fallback that differs changes the light in a project
+        # that never set the value, for example under the painterly route.
+        module = ROOT / "modules/gaussian_splatting"
+        places = {
+            "core/gs_project_settings.h": r"float direct_light_scale = ([0-9.]+)f;",
+            "renderer/tile_render_types.h": r"float direct_light_scale = ([0-9.]+)f;",
+            "renderer/tile_renderer.cpp": r"\n\tdirect_light_scale = ([0-9.]+)f;",
+            "renderer/gaussian_splat_renderer.cpp": r"(?:set_setting|set_initial_value)\(direct_light_scale_path, ([0-9.]+)f\)",
+        }
+        found = {path: re.findall(pattern, (module / path).read_text(encoding="utf-8")) for path, pattern in places.items()}
+        self.assertEqual({path: len(values) for path, values in found.items()}, {path: 2 if "splat_renderer" in path else 1 for path in places})
+        self.assertEqual({value for values in found.values() for value in values}, {"1.0"})
 
 
 class PerspectiveFocalNumerics(unittest.TestCase):

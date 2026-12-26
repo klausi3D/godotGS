@@ -24,6 +24,11 @@
 > A recorded removal is still a removal, and during the alpha it may happen in any
 > release, with or without a deprecated alias first.
 >
+> **Settings without effect (manual annotation, 2026-12-25).** The older chunk-streaming route draws nothing any more. All
+> `rendering/gaussian_splatting/streaming/*` settings do nothing, and neither do `lod/blend_distance`, `lod/blend_enabled`,
+> `lod/diagnostic_logging`, `lod/hysteresis_zone`, `lod/num_levels`, `lod/opacity_fade_enabled`, `lod/sh_reduction_enabled` and
+> `lod/splat_skip_enabled`. For a memory limit set `hlod/route_vram_budget_mb`. The engine warns at startup if a project changed one.
+>
 > **Culling status (manual annotation, 2026-04-26).** Per-key state of the
 > `rendering/gaussian_splatting/culling/*` settings:
 >
@@ -99,8 +104,8 @@ A default is shown as the C++ expression passed at registration (for example a n
 
 | Coverage | Count |
 | --- | ---: |
-| Keys in the manifest | 204 |
-| Registered by the module at startup | 192 |
+| Keys in the manifest | 202 |
+| Registered by the module at startup | 190 |
 | Read by the module but not registered | 7 |
 | Deprecated aliases (read only, never registered) | 5 |
 
@@ -830,7 +835,7 @@ Registered through `GLOBAL_DEF(...)`, `GLOBAL_DEF_RST(...)` or `ProjectSettings:
   <tbody>
     <tr>
       <td><pre><code>rendering/gaussian_splatting/lighting/direct_light_scale</code></pre></td>
-      <td><pre><code>0.5f</code></pre></td>
+      <td><pre><code>1.0f</code></pre></td>
       <td><pre><code>modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp</code></pre></td>
     </tr>
     <tr>
@@ -910,11 +915,6 @@ Registered through `GLOBAL_DEF(...)`, `GLOBAL_DEF_RST(...)` or `ProjectSettings:
     <tr>
       <td><pre><code>rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb</code></pre></td>
       <td><pre><code>2048</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled</code></pre></td>
-      <td><pre><code>true</code></pre></td>
       <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
     </tr>
     <tr>
@@ -1381,11 +1381,6 @@ Registered through `GLOBAL_DEF(...)`, `GLOBAL_DEF_RST(...)` or `ProjectSettings:
     <tr>
       <td><pre><code>rendering/gaussian_splatting/streaming/regulation_step_percent</code></pre></td>
       <td><pre><code>1.0f</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/route_policy</code></pre></td>
-      <td><pre><code>1</code></pre></td>
       <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
     </tr>
     <tr>

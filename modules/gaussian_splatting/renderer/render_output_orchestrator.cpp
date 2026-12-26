@@ -3,6 +3,7 @@
 #include "core/error/error_macros.h"
 #include "core/string/ustring.h"
 #include "core/templates/paged_array.h"
+#include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
 #include "../interfaces/output_compositor.h"
 #include "../logger/gs_logger.h"
@@ -53,6 +54,7 @@ bool RenderOutputOrchestrator::copy_final_texture_to_target(RID p_render_target,
 
 	OutputCopyParams params;
 	params.source_texture = final_texture;
+	params.source_drawn = local_output_compositor->get_internal_render_size();
 	params.destination_texture = p_render_target;
 	params.viewport_size = p_viewport_size;
 	params.composite_with_destination = false;
@@ -66,10 +68,10 @@ bool RenderOutputOrchestrator::copy_final_texture_to_target(RID p_render_target,
 }
 
 void RenderOutputOrchestrator::commit_to_render_buffers(RenderDataRD *p_render_data) {
-	(void)p_render_data;
 	// Viewport compositing is handled in OutputCompositor::integrate_final_output().
 	// That stage resolves the actual presented render target and performs the
-	// final composite itself. This function only clears the pending state flags.
+	// final composite itself. This function clears the pending state flags, tells the engine
+	// whether there was a composite, and writes the depth of the splats where the engine asks for it.
 
 	GaussianSplatRenderer::FrameStateProvider frame_provider(renderer);
 	const GaussianSplatRenderer::IFrameStateView &state_view = frame_provider;
@@ -78,6 +80,14 @@ void RenderOutputOrchestrator::commit_to_render_buffers(RenderDataRD *p_render_d
 		auto &output_cache = local_output_compositor->get_cache_state();
 		output_cache.render_buffers_commit_pending = false;
 		output_cache.pending_render_buffers_size = Size2i();
+		const auto &rasterizer = state_view.get_subsystem_state_view().rasterizer;
+		const bool composited = local_output_compositor->write_splat_scene_depth(
+				rasterizer.is_valid() ? rasterizer->get_normal_depth_texture() : RID(),
+				p_render_data ? p_render_data->gaussian_splat_depth_framebuffer : RID(),
+				p_render_data ? p_render_data->gaussian_splat_depth_prepare_format : RD::INVALID_ID);
+		if (p_render_data && composited) {
+			p_render_data->gaussian_splats_composited = true;
+		}
 	}
 }
 
@@ -185,6 +195,7 @@ bool RenderOutputOrchestrator::render_for_view(const Transform3D &p_world_to_cam
 
 	OutputCopyParams params;
 	params.source_texture = final_texture;
+	params.source_drawn = local_output_compositor->get_internal_render_size();
 	params.destination_texture = destination_texture;
 	params.viewport_size = viewport_size;
 	params.composite_with_destination = false;

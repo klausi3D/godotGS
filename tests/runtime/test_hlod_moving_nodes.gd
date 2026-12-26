@@ -366,8 +366,10 @@ static func _body_weight(hue: int, c: Color) -> float:
 
 
 # The marker's shape: its colour, or the dark side it shades itself. Only the colour says that the marker is there.
+# The weakest channel, because it is near 0 on every marker, in the light and in the shade. The strongest one depends on
+# how bright the ambient light leaves the dark side, and moved the measured centre by up to 0.1 px (#1861).
 static func _shape_weight(hue: int, floor_luma: float, c: Color) -> float:
-	return maxf(_body_weight(hue, c), (1.0 - maxf(c.r, maxf(c.g, c.b)) / floor_luma - 0.1) * 8.0)
+	return maxf(_body_weight(hue, c), (1.0 - minf(c.r, minf(c.g, c.b)) / floor_luma - 0.1) * 8.0)
 
 
 func _expected_hue(k: int) -> int:
@@ -756,8 +758,6 @@ func _run() -> void:
 	_deadline = Time.get_ticks_msec() + TIMEOUT_MSEC
 	if not _check(RenderingServer.get_rendering_device() != null and not OS.has_feature("headless"), "Native RD runtime required"):
 		return
-	ProjectSettings.set_setting("rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", true)
-	ProjectSettings.set_setting("rendering/gaussian_splatting/streaming/route_policy", 0)
 	ProjectSettings.set_setting("rendering/gaussian_splatting/instance_pipeline/enabled", true)
 	ProjectSettings.set_setting("rendering/gaussian_splatting/sorting/force_cpu_sort", false)
 	ProjectSettings.set_setting("rendering/gaussian_splatting/animation/wind_enabled", false)

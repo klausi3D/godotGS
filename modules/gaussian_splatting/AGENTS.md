@@ -1,51 +1,42 @@
-# AGENTS.md — `modules/gaussian_splatting`
+# AGENTS.md - `modules/gaussian_splatting`
 
-Refines the root [`AGENTS.md`](../../AGENTS.md) for the Gaussian Splatting module.
-For orientation, use the subsystem map in `ARCHITECTURE.md` (read the section you
-need). `READING_ORDER.md` is an onboarding map: open only the entries your task
-touches, because the files it lists add up to more than 1 MB. The lifetime and
-ownership rules below are mandatory and recur in CI guards.
+Refines the root [`AGENTS.md`](../../AGENTS.md). Subsystem map: `ARCHITECTURE.md`.
+`READING_ORDER.md` lists more than 1 MB of source; open only the entries your task touches.
+[`renderer/`](renderer/AGENTS.md) and [`shaders/`](shaders/AGENTS.md) have their own rules.
+The rules below are mandatory, and CI guards check parts of them.
 
 ## Ownership and lifetime
 
-- **`GaussianData` and GPU resources have a single owner.** A resource's owner
-  creates it and is the only code that frees it. Do not free a resource you did
-  not create; do not hand a raw RID/buffer to code that will outlive the owner.
-- Every RID/buffer/uniform-set freed on teardown must also be freed on **every
-  early-return and failure path**. The repo's lifetime-accounting guards exist
-  because partial init used to leak — see `docs/architecture/renderer-lifetime-ownership.md`.
-- Prefer the existing owners (e.g. the renderer's resource state and its deferred
-  deletion queue) over ad-hoc resource handles. New long-lived GPU state must have a documented free path.
+- **`GaussianData` and every GPU resource have one owner.** The owner creates the resource
+  and alone frees it. Never hand a raw RID or buffer to code that outlives the owner.
+- Free everything on teardown **and on every early-return and failure path**. See
+  `docs/architecture/renderer-lifetime-ownership.md`.
+- Use the existing owners, such as the renderer's resource state and its deferred deletion
+  queue. New long-lived GPU state needs a documented free path.
 
-## Threading and locking
+## Threading
 
-- State touched from both the main thread and worker/streaming threads must be
-  guarded by the established lock for that subsystem; do not invent a second lock
-  over the same data. Document the lock that protects any new shared field.
-- Never block the main thread on a GPU readback. Use the existing async-readback
-  path; report timing honestly (see renderer `AGENTS.md`).
+- State shared between the main thread and worker or streaming threads uses the lock that
+  its subsystem already has; never add a second lock over the same data. Document the lock
+  that protects a new shared field.
+- Never block the main thread on a GPU readback. Use the async readback path.
 
-## Errors and partial failure
+## Errors
 
-- Initialization is all-or-nothing: on failure, release everything acquired so
-  far and surface the error — never leave a half-initialized node "running".
-- No silent fallbacks that change visual/semantic output without telling the
-  caller. A degraded path must be explicit and observable.
+- Initialization is all or nothing: on failure, release what was acquired and report the
+  error. Never leave a half-initialized node running.
+- No silent fallback that changes the picture or the meaning of a result. A degraded path
+  is explicit and observable.
 
-## Serialization and back-compat
+## File formats
 
-- On-disk formats live in `persistence/` (scene serialization, incremental
-  saver) and loaders/importers in `io/` (`.ply`, `.spz`, `.gsplatworld`).
-- **Bumping a layout/format version is a breaking change** (risk class R3): keep
-  read paths able to load the previous version, add the version to the serialized
-  contract, and validate it on load. Do not change a format silently.
+- Formats live in `persistence/` and in the loaders in `io/` (`.ply`, `.spz`,
+  `.gsplatworld`).
+- **A new layout or format version is a breaking change** (R3): the previous version still
+  loads, the version is in the file and is checked on load. Never change a format silently.
 
 ## Tests
 
-- Guard + structural checks: `python tests/ci/run_module_tests.py --guard-only`.
-- Full module tests need a built Godot binary: `python tests/ci/run_module_tests.py --godot-binary <bin>`.
-- Renderer/streaming behavior is exercised by `tests/runtime/` — see `tests/AGENTS.md`.
-- See the full command set in `docs/reference/build-test-ci.md`.
-
-Sub-areas with their own rules: [`renderer/`](renderer/AGENTS.md),
-[`shaders/`](shaders/AGENTS.md).
+- Guards: `python tests/ci/run_module_tests.py --guard-only`. Module tests: the same script
+  with `--godot-binary <bin>`. Renderer and streaming: `tests/runtime/`, see
+  `tests/AGENTS.md`. All commands: `docs/reference/build-test-ci.md`.

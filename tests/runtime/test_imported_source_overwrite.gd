@@ -55,6 +55,8 @@ func _run() -> void:
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify({"passed": passed, "failed": Array(failed), "announced": announced, "editor_exit_code": code})])
 	if not failed.is_empty():
 		_fail("%d of %d checks failed: %s" % [failed.size(), failed.size() + passed, "; ".join(failed)])
+	elif text.contains("SCRIPT ERROR"): # It ends one function of the plugin, whose other checks then never run.
+		_fail("the editor plugin has an error: %s" % text.substr(text.find("SCRIPT ERROR"), 600))
 	elif code != 0 or announced != passed or passed < MIN_CHECKS:
 		_fail("the editor did not finish the scenario (exit code %d, %d checks seen, %d announced): %s" % [code, passed, announced, text.right(3000)])
 	else:

@@ -76,36 +76,8 @@ class GsTestRouteRender {
 		}
 	};
 
-	// The cut and the route policy at their registered defaults (the route a project gets), restored afterwards.
 	// Quantization is the caller's: the GPU-layout tests choose it per run.
-	struct DefaultRoute {
-		ProjectSettings *ps = nullptr;
-		bool had_cut = false, had_route = false, set = false;
-		Variant prev_cut, prev_route;
-		void apply() {
-			ps = ProjectSettings::get_singleton();
-			if (!ps) { return; }
-			const char *cut_key = LOD_CONFIG_HLOD_RUNTIME_ENABLED_PATH;
-			const char *route_key = "rendering/gaussian_splatting/streaming/route_policy";
-			had_cut = ps->has_setting(cut_key);
-			had_route = ps->has_setting(route_key);
-			prev_cut = had_cut ? ps->get_setting(cut_key) : Variant();
-			prev_route = had_route ? ps->get_setting(route_key) : Variant();
-			ps->set_setting(cut_key, ps->property_get_revert(cut_key));
-			ps->set_setting(route_key, ps->property_get_revert(route_key));
-			set = true;
-		}
-		~DefaultRoute() {
-			if (!set) { return; }
-			const char *cut_key = LOD_CONFIG_HLOD_RUNTIME_ENABLED_PATH;
-			const char *route_key = "rendering/gaussian_splatting/streaming/route_policy";
-			if (had_cut) { ps->set_setting(cut_key, prev_cut); } else { ps->clear(cut_key); }
-			if (had_route) { ps->set_setting(route_key, prev_route); } else { ps->clear(route_key); }
-		}
-	};
-
 	GsTestPresentTarget target;
-	DefaultRoute route_settings;
 	SortDevice sort_device;
 	SceneTree *tree = nullptr;
 	GaussianSplatSceneDirector *owned_director = nullptr;
@@ -140,7 +112,6 @@ class GsTestRouteRender {
 			failure = "empty payload";
 			return false;
 		}
-		route_settings.apply();
 		sort_device.bind(rd);
 		if (!GaussianSplatSceneDirector::get_singleton()) { owned_director = memnew(GaussianSplatSceneDirector); }
 		return true;

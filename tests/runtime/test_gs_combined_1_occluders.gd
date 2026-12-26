@@ -7,7 +7,10 @@ extends "gs_combined_1_harness.gd"
 # Then A4's own rays, over the whole path: no object may hide a probe, and probe 7's object reference keeps its distance
 # from the soft edge of the fence (Content.pick_ring_height, Content.object_ref_offset).
 #
-# Last, A5's static rings: over the whole path neither ground nor fence lies behind any of their tracers' windows (#1723).
+# Then A5's static rings: over the whole path neither ground nor fence lies behind any of their tracers' windows (#1723).
+#
+# Last, C1-C3 and S2-S4: the character's box shows its outside, as Godot's own box does (#1310), and nothing stands in front
+# of the patches where the shadow rows look for shadow and light (#1848).
 
 const OCCLUDER_SCENARIO := "GS Combined Occluder Geometry"
 # A5's window is 3 px on each side of the centre; a tracer's glow reaches 6 px.
@@ -55,7 +58,7 @@ func _run() -> void:
 			return
 		_report.ok()
 		node.position = parked
-	if not _check_a4_rays() or not _check_standing_rings():
+	if not _check_a4_rays() or not _check_standing_rings() or not _check_character_faces() or not _check_shadow_patches():
 		return
 	_report.emit_pass()
 	quit(0)
@@ -117,6 +120,78 @@ func _check_standing_rings() -> bool:
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify({"a5_static_ring_above_fence_px": nearest})])
 	if nearest < RING_GAP_PX:
 		_fail("a static ring's tracer is %f px above the fence" % nearest)
+		return false
+	_report.ok()
+	return true
+
+
+# The sign of (face normal) . (corner order's normal) over all triangles: 1 or -1, or 0 if the triangles disagree.
+static func _winding(verts: PackedVector3Array, normals: PackedVector3Array, indices: PackedInt32Array) -> int:
+	var sum := 0
+	for i in range(0, indices.size(), 3):
+		var a := verts[indices[i]]
+		sum += signi(int(signf((verts[indices[i + 1]] - a).cross(verts[indices[i + 2]] - a).dot(normals[indices[i]]))))
+	return signi(sum) if absi(sum) * 3 == indices.size() else 0
+
+
+# Godot's own box is the reference for which corner order is the front. The far sides of an inside-out box are drawn behind
+# the surface that C1-C3 expect, so foliage inside the box covers it.
+func _check_character_faces() -> bool:
+	var godot := BoxMesh.new().get_mesh_arrays()
+	var front := _winding(godot[Mesh.ARRAY_VERTEX], godot[Mesh.ARRAY_NORMAL], godot[Mesh.ARRAY_INDEX])
+	for box in CHAR_BOXES:
+		var ours := _box_arrays(box[0], box[1], box[2])
+		var verts: PackedVector3Array = ours[0]
+		var middle: Vector3 = (box[0] + box[1]) * 0.5
+		for i in range(verts.size()):
+			if (verts[i] - middle).dot(ours[1][i]) <= 0.0:
+				_fail("a normal of the character's box points inwards")
+				return false
+		var side := _winding(verts, ours[1], PackedInt32Array(range(verts.size())))
+		if front == 0 or side != front:
+			_fail("the character's box is inside-out: corner order %d, Godot's box %d" % [side, front])
+			return false
+		_report.ok()
+	return true
+
+
+# Every pixel of both patches must see its receiver; every pixel of S3's shadow patch must lie in the box's shadow and every
+# control pixel in the light. The character is not checked: it stands 2 m or more beside all of these rays.
+func _check_shadow_patches() -> bool:
+	var faults := {}
+	var box := AABB(Content.S3_MESH_CENTER - Vector3.ONE * 0.4, Vector3.ONE * 0.8)
+	for frame in range(600):
+		var t := frame / 60.0
+		_camera.global_transform = Content.camera_transform(t)
+		for i in range(_objects.size()):
+			_objects[i].transform = Content.object_transform(i, t)
+		_build_sphere_cache()
+		var points := _shadow_points()
+		for setup: String in points:
+			for part in ["shadow", "control"]:
+				var p: Vector3 = points[setup] + (Content.SHADOW_CONTROL_OFFSET if part == "control" else Vector3.ZERO)
+				var fault := ""
+				var s = _on_screen(p, 6.0)
+				if s == null:
+					fault = "off_screen"
+				for k in range(9 if fault == "" else 0):
+					var pixel: Vector2 = (s as Vector2).floor() + Vector2(k % 3 - 0.5, k / 3 - 0.5)
+					var o := _camera.project_ray_origin(pixel)
+					var d := _camera.project_ray_normal(pixel)
+					var reach := (p.y - o.y) / d.y
+					var ground := o + d * reach
+					if _occluded(o, d, reach - 0.02, -1, []):
+						fault = "covered"
+					elif part == "control" and _occluded(ground, -Content.SUN_DIRECTION, INF, -1, []):
+						fault = "control_in_shadow"
+					elif part == "shadow" and setup == "splat_ground_under_mesh" and _ray_aabb(ground, -Content.SUN_DIRECTION, box) == INF:
+						fault = "outside_the_shadow"
+				if fault != "":
+					var key := "%s:%s:%s" % [setup, part, fault]
+					faults[key] = faults.get(key, 0) + 1
+	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify({"shadow_patch_faults_frames": faults})])
+	if not faults.is_empty():
+		_fail("the shadow rows do not measure what they name, frames by fault: %s" % [faults])
 		return false
 	_report.ok()
 	return true

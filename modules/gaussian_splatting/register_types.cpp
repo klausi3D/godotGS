@@ -11,6 +11,7 @@
 #include "core/gaussian_splat_ray_query.h"
 #include "core/gaussian_splat_scene_director.h"
 #include "core/gaussian_splat_config_registry.h"
+#include "core/gs_retired_settings.h"
 #include "core/gaussian_streaming.h"
 #include "core/module_string_names.h"
 #include "core/streaming_chunk_payload_source.h"
@@ -160,6 +161,7 @@ void initialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
             if (!gaussian_splat_manager_singleton) {
                 gaussian_splat_manager_singleton = memnew(GaussianSplatManager);
                 gaussian_splat_manager_singleton->initialize_module();
+                gs_retired_settings::warn_if_chunk_route_set(ProjectSettings::get_singleton());
 
                 Engine::Singleton singleton_info;
                 singleton_info.name = "GaussianSplatManager";

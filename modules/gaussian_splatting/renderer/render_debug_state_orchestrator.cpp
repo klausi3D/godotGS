@@ -604,14 +604,6 @@ bool RenderDebugStateOrchestrator::_check_cull_guardrails(uint64_t p_frame_id, u
 		cpu_visible = static_cast<uint32_t>(cull_state.culled_indices.size());
 	}
 
-	bool streaming_active = false;
-	uint32_t streaming_visible = 0;
-	const auto &streaming_state = state_view.get_streaming_state();
-	if (streaming_state.current_streaming_system.is_valid()) {
-		streaming_active = true;
-		streaming_visible = streaming_state.current_streaming_system->get_visible_count();
-	}
-
 	CullGuardrailSample *match = nullptr;
 	for (CullGuardrailSample &sample : cull_guardrail_samples) {
 		if (sample.valid && sample.key == pose_key) {
@@ -628,11 +620,10 @@ bool RenderDebugStateOrchestrator::_check_cull_guardrails(uint64_t p_frame_id, u
 				: 1.0f;
 		if (ratio < debug_config.cull_guardrail_drop_ratio) {
 			triggered = true;
-			r_message = vformat(" cull_guardrail_drop=%u->%u ratio=%.3f static_chunks=%u/%u->%u/%u stream_visible=%u->%u gpu_visible=%u->%u cpu_visible=%u->%u",
+			r_message = vformat(" cull_guardrail_drop=%u->%u ratio=%.3f static_chunks=%u/%u->%u/%u gpu_visible=%u->%u cpu_visible=%u->%u",
 					match->visible_count, p_visible_count, ratio,
 					match->static_visible_chunks, match->static_chunk_total,
 					static_visible, static_total,
-					match->streaming_visible, streaming_visible,
 					match->gpu_visible, gpu_visible,
 					match->cpu_visible, cpu_visible);
 		}
@@ -644,8 +635,6 @@ bool RenderDebugStateOrchestrator::_check_cull_guardrails(uint64_t p_frame_id, u
 	slot.visible_count = p_visible_count;
 	slot.static_visible_chunks = static_visible;
 	slot.static_chunk_total = static_total;
-	slot.streaming_visible = streaming_visible;
-	slot.streaming_active = streaming_active;
 	slot.gpu_visible = gpu_visible;
 	slot.cpu_visible = cpu_visible;
 	slot.frame_id = static_cast<uint32_t>(p_frame_id);

@@ -4,9 +4,9 @@ extends SceneTree
 #
 # Up to format version 7 the world importer wrote a streamable copy of every world. Since version 8 it writes a paged package.
 # Version 9 bakes brighter distant levels, so a package of version 8 is out of date, too. Every new version imports every world
-# again when the project is opened. Some sources cannot become a package. Such a world has to stay in the
-# project, load in its scenes and draw. All three worlds of this project become packages by now; what happens to one that
-# cannot is checked in test_world_import_out_of_core.h ("a source that cannot become a package keeps the old format").
+# again when the project is opened. Some sources cannot become a package. Such a world has to stay in its
+# scenes, empty and with an error that says why. All three worlds of this project become packages by now; what happens to one that
+# cannot is checked in test_world_import_out_of_core.h ("a source that cannot become a package gives an empty world").
 #
 # tests/fixtures/world_upgrade_v7/ and _v8/ each hold a project that an editor of that version made and imported, with its file
 # cache and its file times (capture_world_upgrade.py). The scenario unpacks each of them, opens it with this binary as an editor
@@ -16,6 +16,7 @@ const GsRuntimeReport := preload("gs_runtime_report.gd")
 const ThrowawayProject := preload("throwaway_project.gd")
 const SCENARIO := "Old World Imports Survive An Upgrade"
 const EDITOR_MARK := "[WORLD_UPGRADE]"
+# The import option of version 8 and its default.
 const FORMAT_OPTION := "hlod/world_format"
 const AUTOMATIC := 2
 const VIEW := Vector2i(256, 256)
@@ -25,9 +26,9 @@ const NEW_VERSION := 9
 const WAIT_MSEC := 20_000
 # What the new version does with a world, what its one message has to say, and the colour the world draws in.
 const WORLDS := {
-	"plain.gsplatworld": {"paged": true, "splats": 300, "says": [], "color": 2},
-	"islands.gsplatworld": {"paged": true, "splats": 300, "says": ["1 of the 300 splats", "marked as islands"], "color": 0},
-	"not_finite.gsplatworld": {"paged": true, "splats": 299, "says": ["1 of the 300 splats", "not finite numbers"], "color": 1},
+	"plain.gsplatworld": {"splats": 300, "says": [], "color": 2},
+	"islands.gsplatworld": {"splats": 300, "says": ["1 of the 300 splats", "marked as islands"], "color": 0},
+	"not_finite.gsplatworld": {"splats": 299, "says": ["1 of the 300 splats", "not finite numbers"], "color": 1},
 }
 
 var _report := GsRuntimeReport.new(SCENARIO)
@@ -171,17 +172,15 @@ func _upgrade(version: int) -> void:
 		var expected: Dictionary = WORLDS[name]
 		var fact: Dictionary = after.get(name, {})
 		_check(fact.get("in_scene", false) and fact["splats"] == expected["splats"], "%s is in its scene after the upgrade from version %d (%s)" % [name, version, fact])
-		_check(fact.get("paged", false) == expected["paged"], "%s is %sa paged package after the upgrade (%s)" % [name, "" if expected["paged"] else "not ", fact])
+		_check(fact.get("paged", false), "%s is a paged package after the upgrade (%s)" % [name, fact])
 		var config := _import_file(name)
 		_check(config.get_value("remap", "valid", true) and config.get_value("remap", "importer_version", 0) == NEW_VERSION, "the import of %s by version %d was made again, is valid and of version %d (%s)" % [name, version, NEW_VERSION, config.get_value("remap", "importer_version", 0)])
 		var metadata: Dictionary = config.get_value("remap", "metadata", {})
 		_check(metadata.get("importer_format_version", 0) == NEW_VERSION and not metadata.get("kept_previous_import", true), "%s has a new file, not the one of version %d" % [name, version])
-		_check(config.get_value("params", FORMAT_OPTION, -1) == AUTOMATIC, "%s has the option value Automatic (%s)" % [name, config.get_value("params", FORMAT_OPTION, -1)])
+		_check(not config.has_section("params") or config.get_section_keys("params").is_empty(), "%s has no import option left" % name)
 		if not expected["says"].is_empty():
 			var told := Array(text.back().split("\n")).filter(func(line: String) -> bool: return line.contains(name) and expected["says"].all(func(part: String) -> bool: return line.contains(part)))
 			_check(told.size() == 1, "one message about %s says %s (%d)" % [name, expected["says"], told.size()])
-		if not expected["paged"]:
-			_check(FileAccess.get_file_as_bytes(_imported_path(name)) == old_files[name], "%s has the file that version %d wrote" % [name, version])
 		imported[name] = FileAccess.get_modified_time(_project.path_join(name + ".import"))
 
 	OS.delay_msec(1100) # the file system compares whole seconds

@@ -215,6 +215,7 @@ struct ClassInputs {
 	uint64_t overlap_records = 0; // max(seed at the reserve, measured demand of the last admission), clamped to the cap.
 	OverlapSort overlap_sort; // The sort configuration R_F is priced at (Lane G, audit A1-2).
 	uint64_t shadow_caster_bytes = 0;
+	uint64_t transparent_order_bytes = 0; // The textures that sort the splats against transparent objects, once a view asked for them.
 	uint64_t cpu_view_bytes = 0; // The CPU view-set reservation, charged against G as before (pub: ViewSet reservation).
 	// Informational (render stat hlod_budget_f_terms): the pixels view_bytes was priced for and the splat reserve K_res.
 	uint64_t view_pixels = 0;
@@ -249,7 +250,7 @@ inline Classes budget_classes(const ClassInputs &p_in) {
 		out.overlap = overlap_storage_bytes(out.overlap_records, p_in.overlap_sort);
 	}
 	out.f = sat_add(sat_add(sat_add(p_in.view_bytes, p_in.sort_bytes), sat_add(p_in.fixed_scratch_bytes, out.overlap)),
-			sat_add(p_in.shadow_caster_bytes, p_in.cpu_view_bytes));
+			sat_add(sat_add(p_in.shadow_caster_bytes, p_in.transparent_order_bytes), p_in.cpu_view_bytes));
 	const uint64_t o_margin = sat_add(out.o, out.margin);
 	out.objects_fit = o_margin <= p_in.g;
 	const uint64_t used = sat_add(o_margin, out.f);
@@ -319,6 +320,7 @@ struct WorldDecision {
 	// What one pool record costs (review P-M1): its atlas stride and its per-record frame scratch.
 	uint64_t pool_stride_bytes = 0;
 	uint64_t pool_scratch_bytes_per_record = 0;
+	bool drops_transparent_order = false; // The world fits only without ClassInputs::transparent_order_bytes: those textures have to go.
 };
 
 // Whole -> stream is decided by the class alone; stream -> whole needs the whole bundle next to a minimal streamer with a

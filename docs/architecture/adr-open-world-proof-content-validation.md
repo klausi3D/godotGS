@@ -214,3 +214,34 @@ refinement. The run of 2026-12-16 (49744007910,
 
 The corridor handler and its tests stay until the chunk route is deleted. The limits are the maintainer's to
 change; `tests/ci/test_renderer_release_gates.py` keeps them from falling below the chunk proof's.
+
+## 8. Amendment 2026-12-25: the runtime report and the evidence summary are read too (#1863)
+
+**Proposed.** Section 3 gave `open_world_proof` a content validator and left the other groups hashed only. A runtime
+report in which every scenario had failed and an evidence summary with every readiness flag false were accepted.
+
+- `runtime_validation_report` and `production_evidence_summary` get validators. What each demands is in the manifest and
+  in [the acceptance bar](../governance/release-acceptance-bar.md), section 9.1.
+- The GPU harness and benchmark reports were read through one path of the bundle and hashed through another. Both must
+  now name the same file.
+- Every required group is read, or is listed in `artifact_requirements.integrity_only_groups` with a reason. The groups that
+  must be read are fixed in the checker, so trading a validator for a reason fails contract mode. So does an entry in
+  `content_validators` that is null, empty or of an unknown kind.
+- `run_runtime_validation.py` writes `schema`, `commit` and `godot_version`, additional fields only. The runtime report
+  named no commit before, so nothing could compare it with the candidate.
+- `collect_production_evidence.ps1` writes `godot_version`, and the `commit` and `godot_version` of the runtime report behind
+  `815_ready`. That report is a git-ignored file at a fixed path, so an old one can lie there. The collector does not compare
+  them, the gate does.
+- A report that contradicts itself is refused. The gate repeats the rules by which the runner and the collector set
+  a pass: a passed scenario or command with another exit code, a reason, or without its completion marker, a renderer proof that
+  no scenario gives, a headless run, and a true flag next to a field that makes it false.
+- A waiver excuses a false flag, not a missing run: the commands in `required_commands` must be there and QA must have
+  reported no other failed scene.
+
+**Consequence.** No candidate passes today: `871_ready` and `902_ready` are false on master (#1241). They must become true,
+or the owner waives them in `waived_flags`. This change waives nothing.
+
+**Not covered.** `897_907_ready` and `900_ready` also depend on log lines that the summary does not repeat. The GPU harness
+report names no commit. A waiver has no expiry. Both reports name the commit of the checkout and of the binary, but not whether the checkout or the build had local changes.
+
+**Rollback.** Revert the change. No stored format depends on it.

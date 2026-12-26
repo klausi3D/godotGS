@@ -112,6 +112,7 @@ public:
 
     RID get_output_texture() const;
     RID get_depth_texture() const;
+    RID get_normal_depth_texture() const { return render_targets.normal_texture; }
     RenderingDevice *get_output_texture_owner() const;
     RenderingDevice *get_depth_texture_owner() const;
     bool has_depth_output() const { return render_targets.depth_texture.is_valid(); }
@@ -199,7 +200,7 @@ public:
     // while the grid's required targets and buffers are not all allocated (#1619): a refused _ensure_resources() keeps the
     // new size but releases the resources, so reporting that size let the HLOD route keep a grid it could not draw with
     // and refuse every later frame without allocating again. Not provisioned, the route resizes, so it retries each frame.
-    Vector2i get_provisioned_viewport() const { return _has_required_grid_resources() ? grid_state.viewport_size : Vector2i(); }
+    Vector2i get_provisioned_viewport() const { return _has_required_grid_resources() ? grid_state.allocated_size : Vector2i(); }
     // PR-11a-3c4 (C-B3): releases the grid's targets and buffers as a refused allocation does (#1619), so the provisioner
     // sees (0,0) and the next view resizes the grid to its own size. The HLOD route calls it when a re-pricing of its own
     // bytes over G fails: a grid a refused larger view left standing must not keep every later view over G.
@@ -233,6 +234,13 @@ public:
     // of this request and its own demands.
     uint32_t get_hlod_overlap_overflow_request() const;
     void settle_hlod_overlap_overflow();
+    // #1727: the records the last counted frame wanted, 0 unless it was drawn at `p_since_serial` or later.
+    uint32_t get_hlod_overlap_measured_records(uint64_t p_since_serial) const;
+    bool has_hlod_overlap_measurement(uint64_t p_since_serial) const; // Such a frame was counted, be it with 0 records. A view with nothing to draw is not counted.
+    uint64_t get_frame_serial() const { return frame_state.current_frame_serial; }
+    uint32_t get_hlod_overlap_shrink_failures() const { return global_sort_resources.shrink_failure_count; } // Since the last success.
+    // Exchanges the record storage for a smaller one, new before old (TileGlobalSortResources::shrink_records).
+    bool shrink_hlod_overlap_storage(uint32_t p_records) { return global_sort_resources.shrink_records(p_records); }
     // What ensure_hlod_overlap_capacity did. Only GREW changed the storage to hold the request.
     enum class HlodOverlapGrowth : uint8_t {
         HELD, // A usable storage already holds the request: nothing was allocated.
@@ -549,9 +557,9 @@ private:
     // for general public API exposure.
     friend class ShaderCompilationManager;
 
-    Error _ensure_resources(const Vector2i &p_size, int p_tile_size, RD::DataFormat p_format);
+    Error _ensure_resources(const Vector2i &p_size, int p_tile_size, RD::DataFormat p_format, const Vector2i &p_allocated = Vector2i());
     int _compute_adaptive_tile_size(int p_requested_tile_size, const Vector2i &p_size);
-    void _update_tile_dimensions(const Vector2i &p_size);
+    void _update_tile_dimensions(const Vector2i &p_size, const Vector2i &p_allocated);
     void _create_aux_buffers();
     void _create_output_texture(const Vector2i &p_size, RD::DataFormat p_format);
     Error _compile_tile_shaders();

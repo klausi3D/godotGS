@@ -12,6 +12,7 @@
 #include "gs_shadow_caster.h"
 #include "hlod_source_counters.h"
 #include "tile_renderer.h"
+#include "transparent_order_stats.h"
 #include "../lod/hlod_auto_route.h"
 #include "../lod/hlod_resident_auto_tree.h"
 
@@ -1608,8 +1609,6 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 	stats["route_label"] = GaussianRenderRouteLabels::describe_route_uid(normalized_route_uid);
 	stats["sort_route_label"] = GaussianRenderRouteLabels::describe_sort_route_uid(normalized_sort_route_uid);
 	stats["cull_route_label"] = GaussianRenderRouteLabels::describe_cull_route_uid(normalized_cull_route_uid);
-	stats["requested_route_policy"] = debug_state.requested_route_policy;
-	stats["requested_route_policy_source"] = debug_state.requested_route_policy_source;
 	const bool resident_payload_active = scene_state.gaussian_data.is_valid() && scene_state.gaussian_data->get_count() > 0;
 	const bool payload_source_active = !resident_payload_active && scene_state.payload_source_splat_count > 0;
 	const String payload_mode = payload_source_active ? String("streamable_uncompressed")
@@ -1684,10 +1683,6 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             DeviceVramLedger::StreamedAtlasBound(resource_state.hlod_stream_atlas_limit_bound)));
     stats["hlod_stream_page_store_active"] = resource_state.hlod_streaming &&resource_state.hlod_streamer.is_valid() &&
             resource_state.hlod_streamer->uses_page_store(resource_state.hlod_page_store.get());
-    const auto &payload_streaming_state = state_view.get_streaming_state();
-    if (!resource_state.hlod_streaming && payload_streaming_state.current_streaming_system.is_valid()) {
-        stats["payload_telemetry"] = payload_streaming_state.current_streaming_system->get_payload_telemetry();
-    }
     if (resource_state.hlod_streaming && resource_state.hlod_streamer.is_valid()) {
         stats["payload_telemetry"] = resource_state.hlod_streamer->get_payload_telemetry();
         const HlodNodeStreamer::Telemetry &t = resource_state.hlod_streamer->get_telemetry();
@@ -1808,7 +1803,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_edit_event"] = resource_state.hlod_edit_event;
     stats["hlod_edit_probe"] = resource_state.hlod_edit_probe_result;
     stats["hlod_edit_forced_frames"] = int64_t(resource_state.hlod_edit_forced_frames);
-    stats["hlod_edit_legacy_bootstrap_attempts"] = int64_t(resource_state.hlod_edit_legacy_bootstrap_attempts);
+    stats["chunk_route_entries"] = int64_t(resource_state.chunk_route_entries);
     stats["hlod_edit_rebuilds"] = int64_t(resource_state.hlod_edit_rebuilds);
     stats["hlod_edit_blank_frames"] = int64_t(resource_state.hlod_edit_blank_frames);
     stats["hlod_edit_committed_revision"] = resource_state.hlod_committed_edit.is_valid() ? int64_t(resource_state.hlod_committed_edit->edit_revision) : int64_t(0);
@@ -1910,10 +1905,17 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         f_terms["overlap"] = int64_t(classes.overlap);
         f_terms["overlap_records"] = int64_t(classes.inputs.overlap_records);
         f_terms["shadow_caster"] = int64_t(classes.inputs.shadow_caster_bytes);
+        f_terms["transparent_order"] = int64_t(classes.inputs.transparent_order_bytes);
         f_terms["cpu_view"] = int64_t(classes.inputs.cpu_view_bytes);
         f_terms["view_pixels"] = int64_t(classes.inputs.view_pixels);
         f_terms["splat_reserve"] = int64_t(classes.inputs.splat_reserve);
         stats["hlod_budget_f_terms"] = f_terms;
+        const auto &order = resource_state.hlod_transparent_order;
+        stats["hlod_transparent_order_reserve_bytes"] = int64_t(order.reserve_bytes);
+        stats["hlod_transparent_order_refusals"] = int64_t(order.refusals);
+        stats["hlod_transparent_order_waits"] = int64_t(order.waits);
+        stats["hlod_transparent_order_pool_yields"] = int64_t(order.pool_yields);
+        stats["hlod_transparent_order_releases"] = int64_t(order.releases);
         stats["hlod_device_guard_frames"] = int64_t(resource_state.hlod_device_guard_frames);
         stats["hlod_capacity_mismatch_frames"] = int64_t(resource_state.hlod_capacity_mismatch_frames);
         // PR-11a-3c4: G at run time, the FRAME_OVER_BUDGET brake, its backoff latch and the pool hysteresis.
@@ -1962,7 +1964,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_candidate_blocking_waits"] = int64_t(resource_state.hlod_candidate_blocking_waits);
     stats["hlod_candidate_build_usec_last"] = int64_t(resource_state.hlod_candidate_build_usec_last);
     // One-route PR-8: world submissions refused the HLOD route for a transform it cannot place (non-uniform scale, shear,
-    // reflection; hlod_world_transform_unsupported or hlod_paged_non_rigid_world_transform). Process-wide, all worlds.
+    // reflection; hlod_world_transform_unsupported). Process-wide, all worlds.
     stats["hlod_world_transform_refusals_total"] = int64_t(gs_hlod_world_placement::transform_refusals().load(std::memory_order_relaxed));
     // One-route PR-6 (OD-1): automatic in-core trees of resident worlds without a tree, baked and refused (over the budget,
     // a failed bake or snapshot, an edited source; hlod_auto_tree_* keys), and the wall time of the last bake. Process-wide.
@@ -1970,7 +1972,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_auto_tree_refusals_total"] = int64_t(gs_hlod_resident_auto_tree::refusals().load(std::memory_order_relaxed));
     stats["hlod_auto_tree_last_build_usec"] = int64_t(gs_hlod_resident_auto_tree::last_build_usec().load(std::memory_order_relaxed));
     // N1 (#1549): world submissions whose HLOD tree is over a file-backed payload (hlod_file_backed_tree_needs_paged_bake;
-    // they draw on route_policy's route until saved as a V4 paged package). Process-wide, all worlds.
+    // they are not drawn until saved as a V4 paged package). Process-wide, all worlds.
     stats["hlod_file_backed_tree_refusals_total"] = int64_t(gs_hlod_auto_route::file_backed_tree_refusals().load(std::memory_order_relaxed));
     // The same for a file-backed world without a tree (hlod_file_backed_world_needs_paged_package).
     stats["hlod_file_backed_world_refusals_total"] = int64_t(gs_hlod_auto_route::file_backed_world_refusals().load(std::memory_order_relaxed));
@@ -2021,8 +2023,11 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             stats["lights_dropped"] = int64_t(resource_state.lights_dropped);
         }
     }
+    gs_transparent_order::stats().append_to_dictionary(stats); // #1859. Process-wide, all views.
     stats["hlod_world_overlap_growths"] = int64_t(resource_state.hlod_world_overlap_growths);
     stats["hlod_overlap_growth_failures"] = int64_t(resource_state.hlod_overlap_growth_failures);
+    stats["hlod_overlap_shrinks"] = int64_t(resource_state.hlod_record_shrink.count);
+    stats["hlod_overlap_shrink_failures"] = int64_t(resource_state.hlod_record_shrink.failures);
     stats["hlod_bundle_builds"] = int64_t(resource_state.hlod_bundle_builds);
     // PR-11a-3c2 (plan section 2.2): the route's splat reserve K_res (0 off the route), how it was fixed, the max_splats
     // values refused (and the last key), and what the validation against the world's real cut cost.
@@ -2263,8 +2268,9 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_owned_byte_upper_bound"] = int64_t(ledger_snapshot.admitted_device_bytes);
     stats["hlod_selected_nodes"] = resource_state.hlod_selected_nodes;
     const auto &resize = resource_state.hlod_resize;
-    stats["hlod_resize_target"] = resource_state.hlod_requested_view_size;
-    stats["hlod_resize_raster"] = resize.raster == Vector2i() ? resource_state.hlod_requested_view_size : resize.raster;
+    stats["hlod_resize_target"] = resource_state.hlod_view_extent.drawn;
+    stats["hlod_resize_grid"] = resource_state.hlod_view_extent.allocated; // Larger than the target while a smaller view uses it.
+    stats["hlod_resize_raster"] = resize.raster == Vector2i() ? resource_state.hlod_view_extent.drawn : resize.raster;
     stats["hlod_resize_scaled"] = resize.raster != Vector2i();
     stats["hlod_resize_composited"] = resize.composite;
     stats["hlod_resize_scaled_frames"] = int64_t(resize.scaled_frames);
@@ -2377,11 +2383,6 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 	}
 	Dictionary effective_config_snapshot = g_sh_config.get_effective_config_snapshot();
 	GaussianEffectiveConfig::merge_into(effective_config_snapshot, g_pipeline_feature_set.get_effective_config_snapshot());
-	GaussianEffectiveConfig::set_entry(effective_config_snapshot,
-			StringName("requested_route_policy"),
-			debug_state.requested_route_policy,
-			debug_state.requested_route_policy_source,
-			GaussianEffectiveConfig::describe_route_policy_source(debug_state.requested_route_policy_source));
 	GaussianEffectiveConfig::set_entry(effective_config_snapshot,
 			StringName("instance_backend_policy"),
 			debug_state.instance_backend_policy,
@@ -2836,36 +2837,6 @@ GaussianSplatRenderer::MonitorStreamingSnapshot GaussianSplatRenderer::get_monit
 			scene_state.payload_source_splat_count > 0 ||
 			scene_state.active_asset.is_valid();
 
-	const StreamingState &streaming_state = state_view.get_streaming_state();
-	if (!streaming_state.current_streaming_system.is_valid()) {
-		return snapshot;
-	}
-
-	Ref<GaussianStreamingSystem> streaming_system = streaming_state.current_streaming_system;
-	snapshot.has_streaming_system = true;
-	snapshot.runtime_ready = streaming_system->is_runtime_ready();
-	snapshot.streaming_analytics = streaming_system->get_streaming_analytics();
-	snapshot.vram_debug_stats = streaming_system->get_vram_debug_stats();
-	snapshot.chunk_culling_stats = streaming_system->get_chunk_culling_stats();
-	snapshot.lod_debug_stats = streaming_system->get_lod_debug_stats();
-	snapshot.vram_usage_bytes = streaming_system->get_vram_usage();
-	snapshot.chunks_loaded_this_frame = streaming_system->get_chunks_loaded_this_frame();
-	snapshot.chunks_evicted_this_frame = streaming_system->get_chunks_evicted_this_frame();
-	snapshot.visible_splat_count = streaming_system->get_visible_count();
-	snapshot.buffer_capacity_splats = streaming_system->get_buffer_capacity_splats();
-	snapshot.effective_splat_count = streaming_system->get_effective_splat_count();
-	snapshot.visible_chunk_change_ratio = streaming_system->get_visible_chunk_change_ratio();
-	snapshot.global_lod_blend_factor = streaming_system->get_global_lod_blend_factor();
-	snapshot.global_sh_band_level = streaming_system->get_global_sh_band_level();
-	snapshot.lod_hysteresis_zone = streaming_system->get_lod_hysteresis_zone();
-	snapshot.lod_blend_distance = streaming_system->get_lod_blend_distance();
-	snapshot.sh_compression_metrics_valid = true;
-	snapshot.sh_compression_metrics = streaming_system->get_total_sh_metrics();
-
-	Ref<VRAMBudgetRegulator> regulator = streaming_system->get_vram_regulator();
-	if (regulator.is_valid()) {
-		snapshot.lod_distance_multiplier = regulator->get_lod_distance_multiplier();
-	}
-
+	// has_streaming_system stays false: the chunk route does not run. Its monitors read zero until they go with it.
 	return snapshot;
 }

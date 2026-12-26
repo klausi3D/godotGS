@@ -358,7 +358,7 @@ jobs:
                 `GPU CI: ${gpuState}`,
                 `GPU harness + visual gate: ${runHarness}`,
                 `production evidence collector: ${runEvidence}`,
-                `slow streaming scenarios (Resident HLOD Main View, GPU Streaming Stress): ${runStreamingHeavy}`,
+                `slow streaming scenario (Resident HLOD Main View): ${runStreamingHeavy}`,
               ])
               .write();
 
@@ -1033,10 +1033,10 @@ jobs:
 
     # --- Streaming GPU runtime gate (formerly in Production Gates module-validation) ---
     # Canonical blocking profile. Nightly and on PRs that can affect streaming, HLOD
-    # or the renderer it runs every scenario of the profile. Other PRs skip the two
-    # slow scenarios (Resident HLOD Main View ~89 s, GPU Streaming Stress ~61 s);
+    # or the renderer it runs every scenario of the profile. Other PRs skip the
+    # slow scenario (Resident HLOD Main View ~89 s);
     # the remaining scenarios are DERIVED from the profile, so a scenario added
-    # later runs on every PR by default, and the step fails if either slow
+    # later runs on every PR by default, and the step fails if a slow
     # scenario disappears from the profile (the skip list would then be stale).
     - name: Run streaming GPU runtime gate (canonical blocking profile, gpu-vulkan)
       id: streaming
@@ -1048,7 +1048,7 @@ jobs:
         if [ "$RUN_STREAMING_HEAVY" != "true" ]; then
           mapfile -t light < <(python3 - <<'PY'
         import json
-        heavy = {"Resident HLOD Main View", "GPU Streaming Stress"}
+        heavy = {"Resident HLOD Main View"}
         with open("tests/runtime/runtime_scenarios.json", encoding="utf-8") as handle:
             tests = json.load(handle)["profiles"]["streaming-gpu-ci"]["gd_tests"]
         missing = sorted(heavy - set(tests))

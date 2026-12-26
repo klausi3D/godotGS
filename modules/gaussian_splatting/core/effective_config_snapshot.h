@@ -89,19 +89,6 @@ static inline void mark_snapshot_limited(Dictionary &r_snapshot, const String &p
 	}
 }
 
-static inline String describe_route_policy_source(const String &p_source) {
-	if (p_source == "route_policy") {
-		return "route_policy";
-	}
-	if (p_source == "default_fallback") {
-		return "code default";
-	}
-	if (p_source.is_empty()) {
-		return "unknown";
-	}
-	return p_source;
-}
-
 } // namespace GaussianEffectiveConfig
 
 #endif // GAUSSIAN_EFFECTIVE_CONFIG_SNAPSHOT_H

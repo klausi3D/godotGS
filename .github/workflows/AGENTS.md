@@ -35,7 +35,7 @@ workflow inventory and the runner trust policy.
   a PR pass. Recorded exception (user decision 2026-11-01): the shipped Windows archives
   are not executed by a gating lane; `export_smoke_windows` is skipped unless the repository
   variable `GODOTGS_WINDOWS_GPU_RUNNER` is `true`. Details, owner and retirement path:
-  `docs/governance/review-policy.md`.
+  `docs/governance/recorded-relaxations.md`.
 - Recorded gate downgrade (maintainer approval 2026-11-07, "CI diet"): per-merge release
   builds and duplicate gate runs moved to nightly; up to one-day detection window for
   regressions on master accepted. Nothing self-hosted runs on a push to `master`;
@@ -45,11 +45,11 @@ workflow inventory and the runner trust policy.
   another step of the same commit does (module doctest lanes, second QA scene run, repeats
   2-3 of the evidence scripts on PRs) and does not run for draft PRs; `ready_for_review`
   starts it. Layout and coverage moves: `README.md` ("CI layout");
-  details and retirement path: `docs/governance/review-policy.md`.
+  details and retirement path: `docs/governance/recorded-relaxations.md`.
 - Recorded trust-boundary use (2026-12-23): `gs_combined_1.yml` builds same-repository
   pull-request code on `ci-cpu-1` instead of the GPU runner, behind the same fork guard. A
   `pull_request` build must never write `/opt/actions-runner/godotgs-scons-cache-opt`, the
-  object cache the world lanes build from. Record: `docs/governance/review-policy.md`; caches:
+  object cache the world lanes build from. Record: `docs/governance/recorded-relaxations.md`; caches:
   `README.md` ("Build and GPU-test split").
 
 ## Process rules
@@ -60,5 +60,5 @@ workflow inventory and the runner trust policy.
   trust policy. Validate YAML parses (`python tests/ci/validate_automation.py
   --contracts-only`).
 - **Any change that relaxes the trust boundary or downgrades a gate must be
-  documented** here, in `README.md`, and in `docs/governance/review-policy.md`,
+  documented** here, in `README.md`, and in `docs/governance/recorded-relaxations.md`,
   and explicitly approved by a human maintainer.

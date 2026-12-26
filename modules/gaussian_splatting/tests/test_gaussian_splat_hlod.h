@@ -10,6 +10,7 @@
 // operations that are exact (power-of-two scaling) or single IEEE roundings, so Python (numpy
 // float32) and C++ produce identical inputs.
 
+#include "gs_import_outcome.h"
 #include "test_macros.h"
 
 #include "../core/gaussian_splat_hlod_bake.h"
@@ -2113,7 +2114,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][MalformedCorpus] review-r3 header 
 		CHECK(err == (c.loads ? OK : ERR_FILE_CORRUPT));
 		resident.unref();
 #ifdef TOOLS_ENABLED
-		CHECK((importer->import(ResourceUID::INVALID_ID, path, import_base, options, nullptr, nullptr, nullptr) == OK) == c.loads);
+		CHECK((TestImportOutcome::import_error(importer, path, import_base) == OK) == c.loads);
 		DirAccess::remove_absolute(import_base + ".gsplatworld");
 #endif
 		DirAccess::remove_absolute(path);
@@ -2180,7 +2181,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][MalformedCorpus] review-r2 rejects
 			FAIL("establish previous valid import");
 			return;
 		}
-		const PackedByteArray previous = hlod_read_file(import_base + ".gsplatworld");
 #endif
 		const size_t fields[] = { offsetof(Gaussian, position), offsetof(Gaussian, scale), offsetof(Gaussian, opacity),
 			offsetof(Gaussian, sh_dc), offsetof(Gaussian, sh_1), offsetof(Gaussian, normal), offsetof(Gaussian, brush_axes) };
@@ -2262,8 +2262,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][MalformedCorpus] review-r2 rejects
 				CHECK_FALSE(loader.load_resident(path, &err).is_valid());
 				CHECK(err == ERR_FILE_CORRUPT);
 #ifdef TOOLS_ENABLED
-				CHECK(importer->import(ResourceUID::INVALID_ID, path, import_base, options, nullptr, nullptr, nullptr) == ERR_FILE_CORRUPT);
-				CHECK(bool(hlod_read_file(import_base + ".gsplatworld") == previous));
+				CHECK(TestImportOutcome::import_error(importer, path, import_base) == ERR_FILE_CORRUPT);
 #endif
 			}
 		}
@@ -2523,7 +2522,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] review-r2 valid tight isotropic ro
 	}
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][MalformedCorpus] v3 rejects overlapping sections and preserves a prior import") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][MalformedCorpus] v3 rejects overlapping sections, and the importer reports them") {
 	using namespace TestGaussianSplatHlod;
 	LocalVector<Gaussian> g;
 	hlod_make_fixture(3000u, 1000u, g);
@@ -2580,15 +2579,14 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][MalformedCorpus] v3 rejects overla
 		Ref<ResourceImporterGSplatWorld> importer;
 		importer.instantiate();
 		HashMap<StringName, Variant> options;
-		options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 		const String import_base = hlod_temp_path("section_previous");
 		if (importer->import(ResourceUID::INVALID_ID, valid_path, import_base, options, nullptr, nullptr, nullptr) != OK) {
 			FAIL("establish previous good import");
 			return;
 		}
 		const PackedByteArray previous = hlod_read_file(import_base + ".gsplatworld");
-		if (previous != valid) {
-			FAIL("the positive importer control must publish the complete producer file");
+		if (previous.is_empty()) {
+			FAIL("the positive importer control must publish a package");
 			return;
 		}
 #endif
@@ -2629,9 +2627,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][MalformedCorpus] v3 rejects overla
 			CHECK(err == ERR_FILE_CORRUPT);
 			rejected.unref();
 #ifdef TOOLS_ENABLED
-			CHECK(importer->import(ResourceUID::INVALID_ID, bad_path, import_base, options, nullptr, nullptr, nullptr) != OK);
-			const bool previous_unchanged = hlod_read_file(import_base + ".gsplatworld") == previous;
-			CHECK(previous_unchanged);
+			CHECK(TestImportOutcome::import_error(importer, bad_path, import_base) == ERR_FILE_CORRUPT);
 #endif
 			DirAccess::remove_absolute(bad_path);
 		}
@@ -3247,14 +3243,13 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] review-r4 editor reimport reloads 
 }
 
 #ifdef TOOLS_ENABLED
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD] review-r2 producer rejects non-finite render extensions and preserves valid plain fallback") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] review-r2 producer rejects non-finite render extensions, and the importer takes them as zero") {
 	using namespace TestGaussianSplatHlod;
 	ResourceFormatSaverGaussianSplatWorld saver;
 	ResourceFormatLoaderGaussianSplatWorld loader;
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
 	HashMap<StringName, Variant> options;
-	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 	for (int field = 0; field < 4; field++) {
 		CAPTURE(field);
 		LocalVector<Gaussian> bad;
@@ -3293,51 +3288,28 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] review-r2 producer rejects non-fin
 			const PackedByteArray source_bytes = hlod_read_file(source_path);
 			Error err = ERR_BUG;
 			if (loader.load(source_path, "", &err).is_null() || err != OK) {
-				FAIL("plain v3 remains legal input for the existing plain-copy fallback");
+				FAIL("plain v3 remains legal input for the importer");
 				return;
 			}
 			Variant metadata;
 			CHECK(importer->import(ResourceUID::INVALID_ID, source_path, base, options, nullptr, nullptr, &metadata) == OK);
-			CHECK(String(Dictionary(metadata).get("hlod_skip_reason", "")) == "bake_failed");
-			CHECK(FileAccess::exists(base + ".gsplatworld"));
-			CHECK(bool(hlod_read_file(base + ".gsplatworld") == source_bytes));
+			CHECK(String(Dictionary(metadata).get("output_format", "")) == "paged_v4");
+			CHECK(int64_t(Dictionary(metadata).get("paged_v4_repaired_splats", 0)) == 1);
 			CHECK(bool(hlod_read_file(source_path) == source_bytes));
-			Ref<GaussianSplatWorld> fallback = loader.load(base + ".gsplatworld", "", &err);
-			CHECK(fallback.is_valid());
-			CHECK(err == OK);
-			if (fallback.is_valid()) {
-				CHECK_FALSE(fallback->has_hlod_tree());
-			}
 			DirAccess::remove_absolute(base + ".gsplatworld");
 			DirAccess::remove_absolute(source_path);
 		}
 	}
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer falls back to the plain copy when the bake fails, and never replaces a good import with a corrupt v3 source") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] the importer reports a corrupt v3 source and never writes over it") {
 	using namespace TestGaussianSplatHlod;
 	ResourceFormatSaverGaussianSplatWorld saver;
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
 	HashMap<StringName, Variant> options;
-	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 
-	// A plain v3 source the bake refuses (non-finite opacity) still imports, tree-less, with a reason.
-	LocalVector<Gaussian> bad;
-	hlod_make_fixture(3000u, 1000u, bad);
-	bad[10].opacity = NAN;
-	const String bad_source = hlod_temp_path("import_bad_source");
-	if (saver.save(hlod_make_world(bad), bad_source) != OK) {
-		FAIL("save bad source");
-		return;
-	}
-	const String bad_base = OS::get_singleton()->get_temp_path().path_join("godotgs_hlod_import_bad_" + itos(OS::get_singleton()->get_ticks_usec()));
-	Variant bad_md;
-	CHECK(importer->import(ResourceUID::INVALID_ID, bad_source, bad_base, options, nullptr, nullptr, &bad_md) == OK);
-	CHECK(String(Dictionary(bad_md)["hlod_skip_reason"]) == String("bake_failed"));
-	CHECK(hlod_read_file(bad_base + ".gsplatworld") == hlod_read_file(bad_source));
-
-	// A good import exists; re-importing a corrupt v3 source over it fails and leaves it intact.
+	// A good import exists; the import of a corrupt v3 source in its place gives the empty world with the error.
 	LocalVector<Gaussian> g;
 	hlod_make_fixture(24000u, 16000u, g);
 	const String good_source = hlod_temp_path("import_good_source");
@@ -3350,8 +3322,14 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer falls back to the plain c
 		FAIL("good import");
 		return;
 	}
-	const PackedByteArray good_import = hlod_read_file(base + ".gsplatworld");
-	PackedByteArray corrupt = good_import;
+	const String tree_source = hlod_temp_path("import_tree_source");
+	Ref<GaussianSplatWorld> with_tree = hlod_make_world(g);
+	if (with_tree->bake_hlod() != OK || saver.save_with_payload_mode(with_tree, tree_source, ResourceFormatSaverGaussianSplatWorld::SAVE_PAYLOAD_STREAMABLE_UNCOMPRESSED) != OK) {
+		FAIL("save source with a tree");
+		return;
+	}
+	PackedByteArray corrupt = hlod_read_file(tree_source);
+	DirAccess::remove_absolute(tree_source);
 	const uint32_t zero = 0u;
 	memcpy(corrupt.ptrw() + 152, &zero, 4); // node_count = 0
 	const String corrupt_source = hlod_temp_path("import_corrupt_v3");
@@ -3359,11 +3337,10 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer falls back to the plain c
 		FAIL("write corrupt source");
 		return;
 	}
-	CHECK(importer->import(ResourceUID::INVALID_ID, corrupt_source, base, options, nullptr, nullptr, nullptr) != OK);
-	CHECK(hlod_read_file(base + ".gsplatworld") == good_import);
+	CHECK(TestImportOutcome::import_error(importer, corrupt_source, base) == ERR_FILE_CORRUPT);
 
 	// A plain header can pass the importer probe yet fail full SH validation.
-	// Neither the fallback nor an in-place import may publish/delete that source.
+	// Neither the import nor an in-place import may publish/delete that source.
 	PackedByteArray corrupt_plain = hlod_read_file(good_source);
 	if (corrupt_plain.size() < 104) {
 		FAIL("producer-generated plain header required");
@@ -3376,9 +3353,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer falls back to the plain c
 		FAIL("write corrupt v1 source");
 		return;
 	}
-	CHECK(importer->import(ResourceUID::INVALID_ID, corrupt_plain_source, base, options, nullptr, nullptr, nullptr) != OK);
-	const bool retained_previous_import = hlod_read_file(base + ".gsplatworld") == good_import;
-	CHECK(retained_previous_import);
+	CHECK(TestImportOutcome::import_error(importer, corrupt_plain_source, base) == ERR_FILE_CORRUPT);
 	CHECK(importer->import(ResourceUID::INVALID_ID, corrupt_plain_source,
 			corrupt_plain_source.get_basename(), options, nullptr, nullptr, nullptr) != OK);
 	const bool retained_source = hlod_read_file(corrupt_plain_source) == corrupt_plain;
@@ -3388,8 +3363,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer falls back to the plain c
 	DirAccess::remove_absolute(corrupt_source);
 	DirAccess::remove_absolute(base + ".gsplatworld");
 	DirAccess::remove_absolute(good_source);
-	DirAccess::remove_absolute(bad_base + ".gsplatworld");
-	DirAccess::remove_absolute(bad_source);
 }
 
 // #1149 review: every splat-count-sized bake allocation is probed fallibly (LocalVector aborts on a
@@ -3498,42 +3471,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a bake allocation failure returns 
 	CHECK(world->get_hlod_tree().interior_splat_count > 0u);
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer falls back to the plain copy when a bake allocation fails") {
-	using namespace TestGaussianSplatHlod;
-	ResourceFormatSaverGaussianSplatWorld saver;
-	Ref<ResourceImporterGSplatWorld> importer;
-	importer.instantiate();
-	HashMap<StringName, Variant> options;
-	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
-	LocalVector<Gaussian> g;
-	// Over one leaf, so the bake reaches the interior merge.
-	hlod_make_fixture(12000u, 6000u, g);
-	const String source = hlod_temp_path("import_oom_source");
-	if (saver.save(hlod_make_world(g), source) != OK) {
-		FAIL("save source");
-		return;
-	}
-	for (const char *site : { "GaussianSplatWorld::bake_hlod snapshot_gaussians", "gs_hlod::bake_world leaf_gaussians",
-				 "gs_hlod::bake_interior_node payload_gaussians" }) {
-		INFO(site);
-		const String base = OS::get_singleton()->get_temp_path().path_join("godotgs_hlod_import_oom_" + itos(OS::get_singleton()->get_ticks_usec()));
-		Variant md;
-		gs_vector_alloc_force_failure_at(site);
-		ERR_PRINT_OFF;
-		const Error err = importer->import(ResourceUID::INVALID_ID, source, base, options, nullptr, nullptr, &md);
-		ERR_PRINT_ON;
-		const bool fired = !gs_vector_alloc_forced_failure_is_armed();
-		gs_vector_alloc_clear_forced_failure();
-		CHECK(fired);
-		CHECK(err == OK);
-		CHECK(String(Dictionary(md).get("hlod_skip_reason", "")) == String("bake_failed"));
-		CHECK(hlod_read_file(base + ".gsplatworld") == hlod_read_file(source));
-		DirAccess::remove_absolute(base + ".gsplatworld");
-	}
-	DirAccess::remove_absolute(source);
-}
-
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer bakes a plain v3 source into a v3 HLOD copy; source untouched; same tree as bake_hlod()") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer packs a plain v3 source; source untouched; same tree as bake_hlod()") {
 	using namespace TestGaussianSplatHlod;
 	LocalVector<Gaussian> g;
 	hlod_make_fixture(9000u, 6000u, g);
@@ -3561,7 +3499,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer bakes a plain v3 source i
 	CHECK_EQ(importer->get_format_version(), 9); // 9: new merge rule (#1741).
 	const String save_base = OS::get_singleton()->get_temp_path().path_join("godotgs_hlod_import_" + itos(OS::get_singleton()->get_ticks_usec()));
 	HashMap<StringName, Variant> options;
-	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 	Variant metadata;
 	if (!(importer->import(ResourceUID::INVALID_ID, source_path, save_base, options, nullptr, nullptr, &metadata) == OK)) {
 		FAIL("importer->import(ResourceUID::INVALID_ID, source_path, save_base, options, nullptr, nullptr, &metadata) == OK");
@@ -3571,23 +3508,13 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer bakes a plain v3 source i
 
 	// The source is only read.
 	CHECK(hlod_read_file(source_path) == source_before);
-	// The imported copy is v3 with a tree.
-	{
-		Ref<FileAccess> f = FileAccess::open(imported_path, FileAccess::READ);
-		if (!(f.is_valid())) {
-			FAIL("f.is_valid()");
-			return;
-		}
-		f->seek(4);
-		CHECK_EQ(f->get_32(), 3u);
-	}
 	if (!(metadata.get_type() == Variant::DICTIONARY)) {
 		FAIL("metadata.get_type() == Variant::DICTIONARY");
 		return;
 	}
 	const Dictionary md = metadata;
 	CHECK(bool(Dictionary(md["hlod"])["has_hlod"]));
-	CHECK(String(md["hlod_skip_reason"]).is_empty());
+	CHECK(String(md["hlod_skip_reason"]) == "paged_v4_written");
 	CHECK(bool(md["streamable"]));
 
 	ResourceFormatLoaderGaussianSplatWorld loader;
@@ -3620,7 +3547,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer bakes a plain v3 source i
 	}
 	CHECK(same);
 
-	// Re-importing a v3 file copies it unchanged (no second bake).
+	// Importing the package copies it unchanged (no second bake).
 	Variant metadata2;
 	const String save_base2 = save_base + "_again";
 	if (!(importer->import(ResourceUID::INVALID_ID, imported_path, save_base2, options, nullptr, nullptr, &metadata2) == OK)) {
@@ -3628,7 +3555,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer bakes a plain v3 source i
 		return;
 	}
 	CHECK(hlod_read_file(save_base2 + ".gsplatworld") == hlod_read_file(imported_path));
-	CHECK(String(Dictionary(metadata2)["hlod_skip_reason"]) == String("source_already_hlod"));
+	CHECK(String(Dictionary(metadata2)["hlod_skip_reason"]) == String("paged_v4_source"));
 
 	imported.unref();
 	DirAccess::remove_absolute(save_base2 + ".gsplatworld");
@@ -4150,63 +4077,6 @@ inline bool hlod_has_world_extension(const List<String> &p_extensions) {
 } // namespace TestGaussianSplatHlod
 
 #ifdef TOOLS_ENABLED
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a failed importer HLOD bake is an error-level diagnostic with its cause in the metadata (MF-2)") {
-	using namespace TestGaussianSplatHlod;
-	ResourceFormatSaverGaussianSplatWorld saver;
-	Ref<ResourceImporterGSplatWorld> importer;
-	importer.instantiate();
-	HashMap<StringName, Variant> options;
-	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
-	LocalVector<Gaussian> bad;
-	hlod_make_fixture(3000u, 1000u, bad);
-	bad[10].opacity = NAN; // The bake refuses non-finite opacity with ERR_INVALID_DATA.
-	ScopedWorldProbeFile source("import_bake_failure_loud_source");
-	if (saver.save(hlod_make_world(bad), source.path) != OK) {
-		FAIL("save bad source");
-		return;
-	}
-	ScopedWorldProbeFile output("import_bake_failure_loud_dest.gsplatworld");
-	const String base = output.path.get_basename(); // The importer appends ".gsplatworld".
-	Variant metadata;
-	Error imported = ERR_BUG;
-	uint32_t bake_errors = 0;
-	{
-		ScopedWorldProbeErrors errors;
-		imported = importer->import(ResourceUID::INVALID_ID, source.path, base, options, nullptr, nullptr, &metadata);
-		for (const String &message : errors.messages) {
-			if (message.contains("could not bake an HLOD tree")) {
-				++bake_errors;
-			}
-		}
-	}
-	// The back-compat fallback stays (adr-hlod-streaming.md: a world that imported before the bump still imports) ...
-	CHECK(imported == OK);
-	CHECK(String(Dictionary(metadata).get("hlod_skip_reason", "")) == "bake_failed");
-	// ... but it is an error-level diagnostic that logging verbosity cannot filter, and its cause is queryable.
-	CHECK_MESSAGE(bake_errors == 1, "a failed HLOD bake must print exactly one error-level diagnostic; got ", bake_errors);
-	CHECK(int64_t(Dictionary(metadata).get("hlod_bake_error", -1)) == int64_t(ERR_INVALID_DATA));
-	// Control: a source that bakes reports no bake error and no diagnostic.
-	LocalVector<Gaussian> good;
-	hlod_make_fixture(24000u, 16000u, good); // The fixture the existing good-import test bakes.
-	if (saver.save(hlod_make_world(good), source.path) != OK) {
-		FAIL("save good source");
-		return;
-	}
-	Variant good_metadata;
-	uint32_t good_bake_errors = 0;
-	{
-		ScopedWorldProbeErrors errors;
-		CHECK(importer->import(ResourceUID::INVALID_ID, source.path, base, options, nullptr, nullptr, &good_metadata) == OK);
-		for (const String &message : errors.messages) {
-			if (message.contains("could not bake an HLOD tree")) {
-				++good_bake_errors;
-			}
-		}
-	}
-	CHECK(good_bake_errors == 0);
-	CHECK(String(Dictionary(good_metadata).get("hlod_skip_reason", "missing")).is_empty());
-	CHECK(int64_t(Dictionary(good_metadata).get("hlod_bake_error", -1)) == int64_t(OK));
-}
 #endif // TOOLS_ENABLED
 
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][HLODIntegrity] finite maximum bounds survive revalidation and reload") {
@@ -5864,147 +5734,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][HLODQuality] explicit quality bake
 }
 
 #ifdef TOOLS_ENABLED
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][HLODQuality] canonical import preserves all baked rules without "
-          "automatic quality selection")
-{
-	using namespace TestGaussianSplatHlod;
-	using namespace gs_hlod;
-	ResourceFormatSaverGaussianSplatWorld saver;
-	ResourceFormatLoaderGaussianSplatWorld loader;
-	Ref<ResourceImporterGSplatWorld> importer;
-	importer.instantiate();
-	HashMap<StringName, Variant> options;
-	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
-	// Constructed rule/envelope controls exercise byte preservation. This is not
-	// historical producer or offline-conversion evidence.
-	for (int mode = 0; mode < 3; ++mode) {
-		for (int control = 0; control < 6; ++control) {
-			LocalVector<Gaussian> g;
-			g.push_back(hlod_quality_gaussian());
-			Ref<GaussianSplatWorld> world = hlod_make_world(g);
-			if (world->test_bake_hlod_quality() != OK || !world->has_hlod_tree()) {
-				FAIL("policy control bake");
-				return;
-			}
-			GaussianSplatHlodTree tree = world->get_hlod_tree();
-			if (tree.nodes.size() != 1u) {
-				FAIL("one-leaf policy control");
-				return;
-			}
-			const uint32_t rule = control == 0 ? 2u : control == 1 ? 3u : 1u;
-			tree.bake_rule_version = rule;
-			if (control == 2) {
-				// Same physical cell and splat support, expressed on a nonzero-origin lattice.
-				tree.origin[0] = tree.node_cell_edge(tree.nodes[0]);
-				--tree.nodes[0].cell.ix;
-			}
-			if (control == 3) {
-				GaussianSplatHlodNode top;
-				top.cell = tree.nodes[0].cell;
-				tree.top_level_nodes.push_back(top);
-				GaussianSplatHlodInstance instance;
-				instance.instance_key = 42u;
-				instance.asset_uid = 7;
-				tree.instances.push_back(instance);
-			}
-			String reason;
-			if (!gs_hlod_validate_tree(tree, &reason)) {
-				FAIL(reason.utf8().get_data());
-				return;
-			}
-			world->set_hlod_tree(std::move(tree));
-			const String source = hlod_temp_path("quality_rule_source");
-			const auto payload_mode =
-			        mode == 0   ? ResourceFormatSaverGaussianSplatWorld::SAVE_PAYLOAD_STREAMABLE_UNCOMPRESSED
-			        : mode == 1 ? ResourceFormatSaverGaussianSplatWorld::SAVE_PAYLOAD_RESIDENT_UNCOMPRESSED
-			                    : ResourceFormatSaverGaussianSplatWorld::SAVE_PAYLOAD_RESIDENT_COMPRESSED;
-			if (saver.save_with_payload_mode(world, source, payload_mode) != OK) {
-				FAIL("save policy control");
-				return;
-			}
-			const PackedByteArray before = hlod_read_file(source);
-			Variant in_place_metadata;
-			ERR_PRINT_OFF;
-			const Error in_place_error = importer->import(ResourceUID::INVALID_ID, source, source.get_basename(),
-			        options, nullptr, nullptr, &in_place_metadata);
-			ERR_PRINT_ON;
-#ifdef WINDOWS_ENABLED
-			// The unchanged canonical importer copies through an open source handle.
-			// Windows refuses atomic replacement of that same file. The optional
-			// offline job must reject source aliases before entering this path.
-			CHECK(in_place_error == FAILED);
-#else
-			CHECK(in_place_error == OK);
-			CHECK(String(Dictionary(in_place_metadata)["hlod_skip_reason"]) == "source_already_hlod");
-#endif
-			CHECK(hlod_read_file(source) == before);
-#ifdef WINDOWS_ENABLED
-			if (control == 4) {
-				const String alias_base = source.get_base_dir().path_join(source.get_file().get_basename().to_upper());
-				const String alias_path = alias_base + ".gsplatworld";
-				if (alias_path == source || !FileAccess::exists(alias_path)) {
-					FAIL("existing Windows case alias");
-					return;
-				}
-				Variant alias_metadata;
-				ERR_PRINT_OFF;
-				const Error alias_import_error = importer->import(ResourceUID::INVALID_ID, source, alias_base,
-				        options, nullptr, nullptr, &alias_metadata);
-				ERR_PRINT_ON;
-				CHECK(alias_import_error == FAILED);
-				CHECK(hlod_read_file(source) == before);
-				CHECK(hlod_read_file(alias_path) == before);
-				Error alias_error = ERR_BUG;
-				Ref<GaussianSplatWorld> aliased = loader.load_resident(alias_path, &alias_error);
-				if (alias_error != OK || aliased.is_null() || !aliased->has_hlod_tree()) {
-					FAIL("reload old case alias");
-					return;
-				}
-				CHECK(aliased->get_hlod_tree().bake_rule_version == 1u);
-			}
-#endif
-			const String base = source.get_basename() + "_imported";
-			Variant metadata;
-			if (control == 5) {
-				gs_vector_alloc_force_failure_at("GaussianSplatWorld::bake_hlod snapshot_gaussians");
-			}
-			ERR_PRINT_OFF;
-			const Error imported_error =
-			        importer->import(ResourceUID::INVALID_ID, source, base, options, nullptr, nullptr, &metadata);
-			ERR_PRINT_ON;
-			const bool fired = !gs_vector_alloc_forced_failure_is_armed();
-			gs_vector_alloc_clear_forced_failure();
-			if (imported_error != OK || metadata.get_type() != Variant::DICTIONARY) {
-				FAIL("rule import");
-				return;
-			}
-			if (control == 5) {
-				CHECK_FALSE(fired); // Canonical import must not invoke any bake for this existing tree.
-			}
-			CHECK(hlod_read_file(source) == before);
-			const Dictionary md = metadata;
-			CHECK(String(md["hlod_skip_reason"]) == "source_already_hlod");
-			CHECK(hlod_read_file(base + ".gsplatworld") == before);
-			Error err = ERR_BUG;
-			Ref<GaussianSplatWorld> loaded = loader.load_resident(base + ".gsplatworld", &err);
-			if (err != OK || loaded.is_null() || !loaded->has_hlod_tree() || loaded->get_gaussian_data().is_null()) {
-				FAIL("reload imported policy control");
-				return;
-			}
-			CHECK(loaded->get_hlod_tree().bake_rule_version == rule);
-			CHECK(loaded->get_gaussian_data()->get_count() == 1);
-			if (loaded->get_gaussian_data()->get_count() != 1) {
-				FAIL("one preserved leaf");
-				return;
-			}
-			const Gaussian leaf = loaded->get_gaussian_data()->get_gaussian(0);
-			CHECK(memcmp(&leaf, g.ptr(), sizeof(Gaussian)) == 0);
-			loaded.unref();
-			DirAccess::remove_absolute(base + ".gsplatworld");
-			DirAccess::remove_absolute(source);
-		}
-	}
-}
 #endif
 
 namespace TestGaussianSplatHlod {
@@ -6508,7 +6237,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][HLODQuality] mixed outlier actual 
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
 	HashMap<StringName, Variant> options;
-	options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE); // the case is about the old output
 	const String path = hlod_temp_path("quality_outlier_source");
 	const String output = hlod_temp_path("quality_outlier_destination");
 	if (saver.save(world, path, 0u) != OK || saver.save(world, output, 0u) != OK) {
@@ -6527,23 +6255,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][HLODQuality] mixed outlier actual 
 		FAIL("canonical import metadata");
 		return;
 	}
-	CHECK(String(Dictionary(metadata)["hlod_skip_reason"]).is_empty());
-	Error loaded_error = ERR_BUG;
-	Ref<GaussianSplatWorld> loaded = loader.load_resident(output, &loaded_error);
-	if (loaded_error != OK || loaded.is_null() || !loaded->has_hlod_tree() || loaded->get_gaussian_data().is_null()) {
-		FAIL("canonical import retains a complete baked world despite quality-only rejection");
-		return;
-	}
-	CHECK(loaded->get_hlod_tree().bake_rule_version == gs_hlod::kBakeRuleVersion);
-	if (loaded->get_gaussian_data()->get_count() != int(source.size())) {
-		FAIL("canonical import retains every source leaf");
-		return;
-	}
-	for (uint32_t i = 0; i < source.size(); ++i) {
-		const Gaussian actual = loaded->get_gaussian_data()->get_gaussian(i);
-		CHECK(memcmp(&actual, &source[i], sizeof(Gaussian)) == 0);
-	}
-	loaded.unref();
+	CHECK(String(Dictionary(metadata)["output_format"]) == "paged_v4");
+	CHECK(int64_t(Dictionary(metadata)["splat_count"]) == int64_t(source.size()));
 	DirAccess::remove_absolute(output);
 	DirAccess::remove_absolute(path);
 #endif

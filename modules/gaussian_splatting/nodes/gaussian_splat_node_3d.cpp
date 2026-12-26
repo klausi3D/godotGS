@@ -1925,11 +1925,6 @@ void GaussianSplatNode3D::_update_viewport_render_state(RenderingServer *rs, int
         _queue_viewport_bootstrap();
         return;
     }
-
-
-    if (headless) {
-        renderer->tick_streaming_only(camera_to_world_transform, camera_projection);
-    }
 }
 
 void GaussianSplatNode3D::_apply_render_instance_state() {
@@ -2637,7 +2632,12 @@ void GaussianSplatNode3D::_update_deformation_visibility_margin(FrameView *p_vie
     row.effect_params[0] = effect_position_scale;
     const double scene_margin = GaussianSplatSceneDirector::deformation_visibility_margin_for_renderer(renderer.ptr(), row);
     // Identity converts the scene scalar with outward rounding, without instance-scale conversion.
-    deformation_scene_visibility_margin = gs_wind::local_visibility_margin(scene_margin, Basis());
+    const real_t scene_visibility_margin = gs_wind::local_visibility_margin(scene_margin, Basis());
+    if (deformation_scene_visibility_margin != scene_visibility_margin) {
+        deformation_scene_visibility_margin = scene_visibility_margin;
+        RendererRD::GaussianSplatStorage *storage = RendererRD::GaussianSplatStorage::get_singleton();
+        if (storage && gaussian_base.is_valid()) { storage->gaussian_set_world_margin(gaussian_base, scene_visibility_margin); }
+    }
     const real_t local_margin = gs_wind::local_visibility_margin(scene_margin, _get_drawn_transform().basis);
     render_instance.set_extra_visibility_margin(local_margin);
     _update_visibility(p_view);
@@ -2667,6 +2667,7 @@ void GaussianSplatNode3D::_ensure_gaussian_base() {
 	// the HLOD shadow refresh, which holds only the slot (#1548).
 	storage->gaussian_set_aabb(gaussian_base, local_aabb);
 	storage->gaussian_set_world_aabb(gaussian_base, world_aabb);
+	storage->gaussian_set_world_margin(gaussian_base, deformation_scene_visibility_margin);
 	slot_shadow.init(gaussian_base, cast_shadow);
 	_set_instance_base(gaussian_base);
 }
@@ -2965,12 +2966,6 @@ void GaussianSplatNode3D::_register_instance_in_director() {
     if (resolved_world.is_valid()) {
         last_known_scenario = resolved_world->get_scenario();
     }
-    // Direct single-asset nodes are resident-only by contract. The streaming
-    // backend is opt-in via GaussianSplatWorld3D, which is the only surface
-    // that honors `rendering/gaussian_splatting/streaming/route_policy` when
-    // publishing its WorldSubmission residency hint. Direct-node instances
-    // always pin SUBMISSION_RESIDENCY_HINT_RESIDENT; route_policy is
-    // deliberately ignored here to keep backend selection world-scoped.
     director->register_instance(get_instance_id(), asset, _get_drawn_transform(),
             opacity, lod_bias, _get_instance_flags(), cast_shadow,
             _get_instance_wind_intensity(), _get_instance_wind_mode(),

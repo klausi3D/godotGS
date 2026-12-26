@@ -1,20 +1,23 @@
 extends SceneTree
 
 # A command line export that packs a world the exported game cannot draw ends with exit code 1, so that a build script sees it.
-# The project has three worlds. The first one is kept in the old format by its import option, and the two after it are paged
-# packages: a world that is fine must not take the failure back. Godot itself ends such an export with 0, because an export
+# The project has four worlds. The import of the first one fails and leaves an empty world, the second one is in the old format
+# and not imported at all (importer "keep"), and the two after them are paged packages: a world that is fine must not take the
+# failure back. Godot itself ends such an export with 0, because an export
 # plugin can only report errors. An export from inside a running editor leaves the editor's exit code alone.
 #
-# The scenario runs headless. It copies world_export_project/ to user://, writes both worlds there, lets this binary import the
+# The scenario runs headless. It copies world_export_project/ to user://, writes the worlds there, lets this binary import the
 # project and exports it as a pack, which needs no export template. No GPU.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const ThrowawayProject := preload("throwaway_project.gd")
 const SCENARIO := "World Export Fails Loudly"
-const LAST_WORD := "the export ends with exit code 1, because 1 world file(s)"
-const STREAMABLE_COPY := 0
+const LAST_WORD := "the export ends with exit code 1, because 2 world file(s)"
 const INSIDE := "[EXPORT_INSIDE]"
-const REFUSED := "a_old" # The export takes the files in the order of their names.
+# The export takes the files in the order of their names.
+const FAILED := "a_failed"
+const OLD := "a_old"
+const REFUSED := [FAILED, OLD]
 const FINE := ["b_new", "c_new"]
 
 var _report := GsRuntimeReport.new(SCENARIO)
@@ -34,7 +37,8 @@ func _check(ok: bool, what: String) -> bool:
 	return ok
 
 
-func _world(seed_value: int) -> GaussianSplatWorld:
+# Too far away for a tree: a splat at p_first. No package can be made of such a world.
+func _world(seed_value: int, p_first := Vector3.ZERO) -> GaussianSplatWorld:
 	const COUNT := 400
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -49,6 +53,7 @@ func _world(seed_value: int) -> GaussianSplatWorld:
 		scales.append(Vector3.ONE * 0.02)
 		rotations.append(Quaternion.IDENTITY)
 		opacities.append(0.9)
+	positions[0] = p_first
 	data.set_positions(positions)
 	data.set_scales(scales)
 	data.set_rotations(rotations)
@@ -87,37 +92,39 @@ func _run() -> void:
 
 
 func _export() -> void:
-	for name: String in [REFUSED] + FINE:
-		_check(_world(name.unicode_at(0)).save_to_file(_project.path_join(name + ".gsplatworld")) == OK, "premise: %s.gsplatworld is written" % name)
+	for name: String in REFUSED + FINE:
+		_check(_world(name.unicode_at(0), Vector3(1e30, 0.0, 0.0) if name == FAILED else Vector3.ZERO).save_to_file(_project.path_join(name + ".gsplatworld")) == OK, "premise: %s.gsplatworld is written" % name)
 	var options := ConfigFile.new()
-	options.set_value("remap", "importer", "gaussian_splat_world")
-	options.set_value("params", "hlod/world_format", STREAMABLE_COPY)
-	options.save(_project.path_join(REFUSED + ".gsplatworld.import"))
+	options.set_value("remap", "importer", "keep")
+	options.save(_project.path_join(OLD + ".gsplatworld.import"))
 
 	var text := []
 	var code := _godot(["--import"], text)
 	_check(code == 0, "premise: the import ends with 0 (%d): %s" % [code, text.back().right(2000)])
-	for name: String in [REFUSED] + FINE:
+	for name: String in REFUSED + FINE:
 		var metadata: Dictionary = _import_value(name + ".gsplatworld", "remap", "metadata") if _import_value(name + ".gsplatworld", "remap", "metadata") is Dictionary else {}
-		var format := "streamable" if name == REFUSED else "paged_v4"
-		_check(metadata.get("output_format", "") == format, "premise: %s.gsplatworld is imported as %s (%s)" % [name, format, metadata.get("output_format", "")])
+		var format: String = {FAILED: "import_failed", OLD: ""}.get(name, "paged_v4")
+		var found: String = metadata.get("output_format", metadata.get("hlod_skip_reason", ""))
+		_check(found == format, "premise: %s.gsplatworld is imported as %s (%s)" % [name, format, found])
 	if not _failures.is_empty():
 		return
 
 	var pack := _project.path_join("all.pck")
 	code = _godot(["--export-pack", "Everything", pack], text)
-	_check(code == 1, "an export with a world that cannot be drawn ends with 1 (%d)" % code)
-	_check(text.back().contains("Gaussian Splat World: res://%s.gsplatworld" % REFUSED), "the export names the world: %s" % text.back().right(2000))
+	_check(code == 1, "an export with worlds that cannot be drawn ends with 1 (%d)" % code)
+	for name: String in REFUSED:
+		_check(text.back().contains("Gaussian Splat World: res://%s.gsplatworld" % name), "the export names %s: %s" % [name, text.back().right(2000)])
+	_check(text.back().contains("paged_v4_bake_failed"), "the export says why the import failed: %s" % text.back().right(2000))
 	for name: String in FINE:
 		_check(not text.back().contains("Gaussian Splat World: res://%s.gsplatworld" % name), "the export does not report %s, which is fine" % name)
 	_check(text.back().count(LAST_WORD) == 1, "the export says once why it ends with 1")
 	_check(FileAccess.file_exists(pack), "the pack is written all the same")
 
 	pack = _project.path_join("without.pck")
-	code = _godot(["--export-pack", "Without the refused world", pack], text)
-	_check(code == 0, "an export that excludes the world ends with 0 (%d): %s" % [code, text.back().right(2000)])
-	_check(not text.back().contains("Gaussian Splat World:"), "an export that excludes the world reports nothing")
-	_check(FileAccess.file_exists(pack), "the pack without the world is written")
+	code = _godot(["--export-pack", "Without the refused worlds", pack], text)
+	_check(code == 0, "an export that excludes the worlds ends with 0 (%d): %s" % [code, text.back().right(2000)])
+	_check(not text.back().contains("Gaussian Splat World:"), "an export that excludes the worlds reports nothing")
+	_check(FileAccess.file_exists(pack), "the pack without the worlds is written")
 
 	code = _godot(["--editor", "--", "export_inside"], text)
 	var inside := {}
@@ -125,5 +132,5 @@ func _export() -> void:
 		if line.contains(INSIDE):
 			inside = JSON.parse_string(line.substr(line.find(INSIDE) + INSIDE.length()))
 	var reported: Array = inside.get("errors", [])
-	_check(reported.size() == 1 and str(reported[0]).contains(REFUSED + ".gsplatworld"), "premise: the export from inside the editor reports the world (%s): %s" % [inside, text.back().right(2000)])
+	_check(reported.size() == 2 and str(reported).contains(FAILED + ".gsplatworld") and str(reported).contains(OLD + ".gsplatworld"), "premise: the export from inside the editor reports both worlds (%s): %s" % [inside, text.back().right(2000)])
 	_check(code == 0 and not text.back().contains(LAST_WORD), "an export from inside the editor does not change the editor's exit code (%d)" % code)

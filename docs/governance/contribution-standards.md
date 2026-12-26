@@ -12,7 +12,7 @@ These standards are mandatory for all merged changes.
 ## 2) Code and Docs Quality
 
 - Keep changes scoped and reviewable.
-- Update user-facing docs when behavior changes.
+- Update user-facing docs when behavior changes, and workflows when CI needs change.
 - Keep commands runnable and platform-accurate.
 - Run link checks for doc changes:
   - `python3 scripts/docs/check_links.py docs README.md BUILDING.md CONTRIBUTING.md`
@@ -25,12 +25,6 @@ These standards are mandatory for all merged changes.
 - At minimum, run guard checks for code changes:
   - `python3 tests/ci/run_module_tests.py --guard-only`
 - Run category-specific validation for affected subsystems.
+- Show before and after [pictures](review-policy.md#pictures) when the picture can change in one
+  of the exhibits of GS-ROOM-1.
 - Include executed commands and outcomes in PR notes.
-
-## 4) PR Checklist
-
-- [ ] Scope is focused and justified.
-- [ ] Canonical docs updated (if needed).
-- [ ] Internal/personal artifacts are not included.
-- [ ] Validation commands and outputs are included.
-- [ ] CI-relevant workflows are not left in drift.

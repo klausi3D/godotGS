@@ -32,7 +32,8 @@
         "python -m unittest discover -s tests/agentic"
       ],
       "evidence_requirements": [
-        "Executed test commands and their results recorded in the PR."
+        "Executed test commands and their results recorded in the PR.",
+        "The R2 pictures and the GPU review as well, when the change can alter what is drawn (for example in nodes/, interfaces/ or the scene director)."
       ],
       "human_approval_required": true,
       "adr_required": false,
@@ -48,6 +49,7 @@
         "python tests/runtime/run_runtime_validation.py --profile streaming-gpu-ci --skip-cpp --fail-on-skip"
       ],
       "evidence_requirements": [
+        "Before and after pictures of the room GS-ROOM-1 (tests/runtime/gs_room_1.py capture and compare) with the author's words on what is different, when the picture can change in one of the room's exhibits; otherwise the reason why these exhibits stay the same.",
         "Runtime/GPU harness or benchmark evidence against the immutable base.",
         "VRAM and frame-time numbers for any change that claims a performance or memory effect.",
         "Real-scan visual validation for rendering-math changes."
@@ -69,7 +71,8 @@
       "evidence_requirements": [
         "Design record (ADR or design-change issue) before implementation.",
         "Backward-compatibility evidence for format/API changes.",
-        "Two independent reviews and CODEOWNER + human approval."
+        "The R2 evidence as well, when the change can alter a picture, a frame time or VRAM use.",
+        "Independent agent reviews and the owner's OK (docs/architecture/adr-review-merge-policy.md)."
       ],
       "human_approval_required": true,
       "adr_required": true,

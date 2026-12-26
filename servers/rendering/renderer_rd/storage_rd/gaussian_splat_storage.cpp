@@ -131,6 +131,20 @@ AABB GaussianSplatStorage::gaussian_get_world_aabb(RID p_rid) const {
 	return splat->world_aabb;
 }
 
+void GaussianSplatStorage::gaussian_set_world_margin(RID p_rid, real_t p_margin) {
+	MutexLock lock(slot_mutex);
+	GaussianSplat *splat = gaussian_owner.get_or_null(p_rid);
+	ERR_FAIL_NULL(splat);
+	splat->world_margin = p_margin;
+}
+
+AABB GaussianSplatStorage::gaussian_get_drawn_world_aabb(RID p_rid) const {
+	MutexLock lock(slot_mutex);
+	const GaussianSplat *splat = gaussian_owner.get_or_null(p_rid);
+	ERR_FAIL_NULL_V(splat, AABB());
+	return splat->world_aabb.has_surface() ? splat->world_aabb.grow(splat->world_margin) : splat->world_aabb;
+}
+
 void GaussianSplatStorage::gaussian_set_casts_shadow(RID p_rid, bool p_casts_shadow) {
 	MutexLock lock(slot_mutex);
 	GaussianSplat *splat = gaussian_owner.get_or_null(p_rid);

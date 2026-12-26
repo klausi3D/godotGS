@@ -18,6 +18,14 @@ body:
       required: true
 
   - type: textarea
+    id: player_effect
+    attributes:
+      label: What a player or game developer will notice
+      description: In plain words. If nobody will notice anything, say why it is needed.
+    validations:
+      required: true
+
+  - type: textarea
     id: description
     attributes:
       label: Description
@@ -26,19 +34,6 @@ body:
         Implement OneSweep radix sort for GPU sorting...
     validations:
       required: true
-
-  - type: textarea
-    id: tasks
-    attributes:
-      label: Implementation Tasks
-      description: Break down into subtasks
-      value: |
-        - [ ] Research/understand algorithm
-        - [ ] Implement compute shader
-        - [ ] Integrate with pipeline
-        - [ ] Write unit tests
-        - [ ] Benchmark performance
-        - [ ] Update documentation
 
   - type: textarea
     id: performance

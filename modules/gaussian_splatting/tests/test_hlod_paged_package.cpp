@@ -1,4 +1,5 @@
 extern "C" int test_hlod_paged_package_cpp_force_link() { return 0; }
+#include "gs_import_outcome.h"
 #include "test_macros.h"
 #include "gs_test_pump.h"
 #include "../core/gaussian_splat_hlod_runtime_data.h"
@@ -1169,13 +1170,12 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the world impor
 	String reader_reason;
 	ERR_PRINT_OFF;
 	const Error reader_err = open_source(damaged_path, source, reader_reason);
-	const Error damaged_err = importer->import(ResourceUID::INVALID_ID, damaged_path, save_base, options, nullptr, nullptr, nullptr);
+	const Error damaged_err = TestImportOutcome::import_error(importer, damaged_path, save_base);
 	ERR_PRINT_ON;
 	CHECK_MESSAGE(reader_err != OK, "the damaged control is not damaged");
 	CHECK_FALSE(reader_reason.is_empty());
-	CHECK_MESSAGE(damaged_err == reader_err, "the importer did not fail with the reader's error (", int(damaged_err), " vs ", int(reader_err), ", ",
+	CHECK_MESSAGE(damaged_err == reader_err, "the empty world does not record the reader's error (", int(damaged_err), " vs ", int(reader_err), ", ",
 			reader_reason.utf8().get_data(), ")");
-	CHECK(read_all(imported_path) == good); // The previous import is unchanged.
 	CHECK((held.is_valid() && held->has_hlod_paged_source()));
 	held_snapshot.unref();
 	held.unref();
@@ -1184,73 +1184,47 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the world impor
 	DirAccess::remove_absolute(fx.path);
 }
 
-// N1b (#1549), N1: the importer's two outputs of the same plain streamable source. The default is a paged package (since format
-// version 8); Streamable Copy is a v3 HLOD copy whose tree is file-backed. Both have the same tree rule, and the package is
-// deterministic (a reimport, as after an editor restart, writes the same bytes). An in-place paged import is refused, and no
-// temp file is left behind.
-static String import_with(const Ref<ResourceImporterGSplatWorld> &p_importer, const String &p_source, const String &p_base, bool p_paged,
-		Error &r_err, Dictionary *r_metadata = nullptr, bool p_must_be_paged = false) {
-	HashMap<StringName, Variant> options;
-	if (!p_paged || p_must_be_paged) { // without the option the import is automatic: paged if the source allows it
-		options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] =
-				int(p_paged ? ResourceImporterGSplatWorld::OUTPUT_FORMAT_PAGED_V4 : ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE);
-	}
+// N1b (#1549), N1: the importer writes a paged package. It has the tree of bake_hlod(), and it is deterministic (a reimport, as
+// after an editor restart, writes the same bytes). An in-place import is refused, and no temp file is left behind.
+static String import_with(const Ref<ResourceImporterGSplatWorld> &p_importer, const String &p_source, const String &p_base, Error &r_err,
+		Dictionary *r_metadata = nullptr) {
 	Variant metadata;
-	r_err = p_importer->import(ResourceUID::INVALID_ID, p_source, p_base, options, nullptr, nullptr, &metadata);
+	r_err = p_importer->import(ResourceUID::INVALID_ID, p_source, p_base, HashMap<StringName, Variant>(), nullptr, nullptr, &metadata);
 	if (r_metadata && metadata.get_type() == Variant::DICTIONARY) {
 		*r_metadata = metadata;
 	}
 	return p_base + ".gsplatworld";
 }
 
-TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the default import writes a paged package from a plain source; Streamable Copy still writes the old output (N1b)") {
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the import writes a paged package from a plain source (N1b)") {
 	Ref<GaussianSplatWorld> plain = make_world(20000, 12);
 	const String source = temp_path("option_source");
 	GS_NEED(ResourceSaver::save(plain, source) == OK);
 	const Vector<uint8_t> source_bytes = read_all(source);
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
-	// The option is offered, and its default is the paged package if the source allows it.
 	List<ResourceImporter::ImportOption> import_options;
 	importer->get_import_options(source, &import_options, 0);
-	bool offered = false;
-	for (const ResourceImporter::ImportOption &option : import_options) {
-		if (option.option.name == ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT) {
-			offered = true;
-			CHECK(int(option.default_value) == int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_AUTOMATIC));
-		}
-	}
-	CHECK(offered);
+	CHECK(import_options.is_empty()); // there is one output
 	CHECK(importer->get_format_version() == 9); // The new default needs the bump: existing imports run again.
 	ResourceFormatLoaderGaussianSplatWorld loader;
-
 	Error err = ERR_BUG;
-	Dictionary old_md;
-	const String old_out = import_with(importer, source, temp_path("option_old").get_basename(), false, err, &old_md);
-	GS_NEED(err == OK);
-	Ref<GaussianSplatWorld> streamable = loader.load(old_out, "", &err);
-	GS_NEED(err == OK && streamable.is_valid());
-	CHECK(streamable->has_hlod_tree());
-	CHECK_FALSE(streamable->has_hlod_paged_source());
-	CHECK_FALSE(streamable->has_resident_gaussian_data()); // the file-backed tree the route refuses
-	CHECK(String(old_md.get("output_format", String())) == String("streamable"));
-	CHECK(String(old_md.get("payload_mode", String())) == String("streamable_uncompressed"));
-	const int64_t old_nodes = int64_t(streamable->get_hlod_tree().nodes.size());
-	streamable.unref();
+	GS_NEED(plain->bake_hlod() == OK);
+	const int64_t baked_nodes = int64_t(plain->get_hlod_tree().nodes.size());
 
 	const String paged_base = temp_path("option_paged").get_basename();
 	Vector<uint8_t> first_package;
 	for (int pass = 0; pass < 2; ++pass) { // 1: the reimport an editor restart or a changed source runs
 		CAPTURE(pass);
 		Dictionary md;
-		const String paged_out = import_with(importer, source, paged_base, true, err, &md);
+		const String paged_out = import_with(importer, source, paged_base, err, &md);
 		CHECK_MESSAGE(err == OK, "paged V4 import failed with error ", int(err));
 		if (err != OK) { break; }
 		CHECK_FALSE(FileAccess::exists(paged_out + ".v4tmp"));
 		Ref<GaussianSplatWorld> paged = loader.load(paged_out, "", &err);
 		GS_NEED(err == OK && paged.is_valid());
 		CHECK(paged->has_hlod_paged_source());
-		CHECK(int64_t(paged->get_hlod_tree().nodes.size()) == old_nodes); // the same bake rule as the streamable copy
+		CHECK(int64_t(paged->get_hlod_tree().nodes.size()) == baked_nodes);
 		Ref<GaussianSplatHlodRuntimeData> snapshot;
 		String reason;
 		CHECK_MESSAGE(paged->capture_hlod_runtime_snapshot(snapshot, reason) == OK, "snapshot: ", reason.utf8().get_data());
@@ -1274,13 +1248,12 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the default imp
 
 	// In place: the option never rewrites the user's source.
 	ERR_PRINT_OFF;
-	const String in_place_out = import_with(importer, source, source.get_basename(), true, err);
+	const String in_place_out = import_with(importer, source, source.get_basename(), err);
 	ERR_PRINT_ON;
 	CHECK(in_place_out == source);
 	CHECK(err == ERR_INVALID_PARAMETER);
 	CHECK(read_all(source) == source_bytes);
 
-	DirAccess::remove_absolute(old_out);
 	DirAccess::remove_absolute(paged_base + ".gsplatworld");
 	DirAccess::remove_absolute(source);
 }
@@ -1335,25 +1308,26 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the paged V4 im
 	const String base = temp_path("instanced_out").get_basename();
 	Error err = ERR_BUG;
 	ScopedImportErrors errors;
-	const String out = import_with(importer, source, base, true, err, nullptr, true);
-	CHECK(err == ERR_UNAVAILABLE);
-	CHECK_FALSE(FileAccess::exists(out));
-	CHECK_FALSE(FileAccess::exists(out + ".v4tmp"));
-	CHECK_MESSAGE(errors.any_contains("does not load until an import succeeds", "paged_v4_instanced_tree_unsupported"), "no error names the refusal");
-	// Without an explicit choice the world stays usable: the copy that version 7 wrote, with its instances.
 	Dictionary metadata;
-	const String automatic = import_with(importer, source, base, true, err, &metadata);
+	const String out = import_with(importer, source, base, err, &metadata);
 	CHECK(err == OK);
-	CHECK(read_all(automatic) == read_all(source));
+	CHECK_FALSE(FileAccess::exists(out + ".v4tmp"));
+	CHECK_MESSAGE(errors.any_contains("show nothing in its place", "paged_v4_instanced_tree_unsupported"), "no error names the refusal");
 	CHECK(String(metadata.get("paged_v4_refusal", "")) == "paged_v4_instanced_tree_unsupported");
-	DirAccess::remove_absolute(automatic);
+	CHECK_FALSE(metadata.has("output_format"));
+	{
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		const Ref<GaussianSplatWorld> stand_in = loader.load(out, "", &err);
+		CHECK((err == OK && stand_in.is_valid() && stand_in->get_splat_count() == 0u));
+	}
+	DirAccess::remove_absolute(out);
 	DirAccess::remove_absolute(source);
 }
 
-// N1b: a bake, a snapshot or a package write that fails part way leaves the last file byte-identical and no temp file. The
-// error names the cause and says that the world does not load now, because Godot marks the import as failed. The failures are
-// the real allocation sites, forced.
-TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] an aborted paged V4 import keeps the last file and says why (N1b)") {
+// N1b: a bake, a snapshot or a package write that fails part way leaves no half-written package and no temp file. The world of
+// the last import does not stay when nothing says that it was made from this source (the editor's .md5 file does). The error
+// names the cause. The failures are the real allocation sites, forced.
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] an aborted import writes the empty world and says why (N1b)") {
 	Ref<GaussianSplatWorld> plain = make_world(20000, 0);
 	const String source = temp_path("abort_source");
 	GS_NEED(ResourceSaver::save(plain, source) == OK);
@@ -1361,32 +1335,34 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] an aborted page
 	importer.instantiate();
 	const String base = temp_path("abort_out").get_basename();
 	Error err = ERR_BUG;
-	const String out = import_with(importer, source, base, true, err);
+	const String out = import_with(importer, source, base, err);
 	GS_NEED(err == OK);
-	const Vector<uint8_t> good = read_all(out);
-	GS_NEED(good.size() > 0);
 	struct Site {
 		const char *site;
 		const char *reason;
 	};
 	const Site sites[] = {
 		{ "GaussianSplatWorld::bake_hlod snapshot_gaussians", "paged_v4_bake_failed" }, // the bake
+		{ "gs_hlod::bake_world leaf_gaussians", "paged_v4_bake_failed" },
+		{ "gs_hlod::bake_interior_node payload_gaussians", "paged_v4_bake_failed" },
 		{ "HLOD runtime nodes", "hlod_parent_snapshot_failed" }, // the runtime snapshot the writer captures
 		{ "V4 writer records", "v4_cannot_allocate_node_table" }, // the package writer itself
 	};
 	for (const Site &site : sites) {
 		CAPTURE(String(site.site));
 		ScopedImportErrors errors;
+		Dictionary metadata;
 		gs_vector_alloc_force_failure_at(site.site);
 		// Not ERR_PRINT_OFF: it would also silence the handler that checks the message (the errors print, by design).
-		const String again = import_with(importer, source, base, true, err, nullptr, true);
+		const String again = import_with(importer, source, base, err, &metadata);
 		const bool fired = !gs_vector_alloc_forced_failure_is_armed();
 		gs_vector_alloc_clear_forced_failure();
 		CHECK_MESSAGE(fired, "the forced failure never fired");
-		CHECK(err != OK);
-		CHECK(read_all(again) == good); // the last file
+		CHECK(err == OK);
+		CHECK_FALSE(metadata.has("output_format"));
+		CHECK(String(metadata.get("paged_v4_refusal", "")).contains(site.reason));
 		CHECK_FALSE(FileAccess::exists(again + ".v4tmp"));
-		CHECK_MESSAGE(errors.any_contains("does not load until an import succeeds", site.reason), "no error-level message names ", site.reason);
+		CHECK_MESSAGE(errors.any_contains("show nothing in its place", site.reason), "no error-level message names ", site.reason);
 	}
 	DirAccess::remove_absolute(out);
 	DirAccess::remove_absolute(source);
@@ -1423,7 +1399,7 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] env-driven page
 	const uint64_t started = os->get_ticks_usec();
 	Error err = ERR_BUG;
 	Dictionary md;
-	const String out = import_with(importer, source, out_base, true, err, &md);
+	const String out = import_with(importer, source, out_base, err, &md);
 	const uint64_t wall = os->get_ticks_usec() - started;
 	const uint64_t peak = os->get_static_memory_peak_usage();
 	Ref<FileAccess> src = FileAccess::open(source, FileAccess::READ);

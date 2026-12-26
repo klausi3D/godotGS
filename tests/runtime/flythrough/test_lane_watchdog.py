@@ -129,6 +129,41 @@ def _api_run(i: int, title: str = "Beyond-VRAM fly-through A", age: timedelta = 
             "run_attempt": 1, "display_title": title}
 
 
+class Nightly(unittest.TestCase):
+    """--nightly: a schedule that starts no run is reported, and so is an answer that cannot be read."""
+
+    def code(self, *runs: dict, api=None) -> int:
+        with mock.patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": ""}), mock.patch("sys.stdout", new_callable=io.StringIO):
+            return wd.run_nightly("o/r", "gs_room_1.yml", api or FakeApi({"schedule": list(runs)}, {}, {}), NOW)
+
+    def test_a_schedule_that_starts_runs_is_fine_even_if_they_are_red(self) -> None:
+        saturday = _api_run(1, "room", timedelta(days=2, hours=1))
+        self.assertEqual(self.code(saturday), 0)
+        self.assertEqual(self.code({**_api_run(2, "room", timedelta(hours=1)), "status": "in_progress", "conclusion": None}), 0)
+
+    def test_no_run_an_old_one_a_cancelled_one_and_a_stuck_one_are_reported(self) -> None:
+        self.assertEqual(self.code(), 1)
+        self.assertEqual(self.code(_api_run(1, "room", timedelta(days=3, hours=1))), 1)
+        for conclusion in ("cancelled", "startup_failure", "skipped"):
+            self.assertEqual(self.code({**_api_run(1, "room"), "conclusion": conclusion}), 1)
+        stuck = {**_api_run(1, "room", timedelta(hours=21)), "status": "queued", "conclusion": None}
+        self.assertEqual(self.code(_api_run(2, "room"), stuck), 1)
+
+    def test_an_unreadable_answer_is_reported(self) -> None:
+        def broken(path: str) -> bytes:
+            raise wd.WatchdogError("gh api exited 1: HTTP 403")
+
+        self.assertEqual(self.code(api=broken), 1)
+        self.assertEqual(self.code(api=lambda path: b"{}"), 1)
+
+    def test_the_command_line(self) -> None:
+        with mock.patch.object(wd, "run_nightly", return_value=1) as nightly:
+            self.assertEqual(wd.main(["--repo", "o/r", "--nightly", "gs_room_1.yml"]), 1)
+        nightly.assert_called_once_with("o/r", "gs_room_1.yml")
+        with mock.patch("sys.stderr", new_callable=io.StringIO), self.assertRaises(SystemExit):
+            wd.main(["--repo", "o/r"])
+
+
 class MeasuredComesFromTheVerdictRecord(unittest.TestCase):
     def verdict(self, record: dict) -> tuple:
         api = FakeApi({}, {10: [{"id": 1, "name": "bvw-verdict-10-1"}]}, {1: _zip(record)})

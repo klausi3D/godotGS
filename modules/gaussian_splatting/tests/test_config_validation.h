@@ -950,10 +950,117 @@ TEST_CASE("[GaussianSplatting][Config] Startup lists every removed project setti
 				CHECK(message.contains(first));
 				CHECK(message.contains(last));
 				CHECK_FALSE(message.contains(gs_retired_settings::LIST[1].key)); // not set
+				CHECK_FALSE(message.contains("HLOD route")); // only said of the setting below
 			}
 		}
 		CHECK(warnings == 1);
 	}
+}
+
+// project.godot may hold only "<key>.windows", without the key itself.
+TEST_CASE("[GaussianSplatting][Config] Startup lists a removed project setting that is set only as a feature override") {
+	ProjectSettings *project_settings = ProjectSettings::get_singleton();
+	if (project_settings == nullptr) {
+		FAIL("ProjectSettings unavailable for the retired-settings premise");
+		return;
+	}
+	const String key = "rendering/gaussian_splatting/lod/" + String("hlod_runtime_cut_enabled");
+	const String override_key = key + ".gs_test_feature";
+	ProjectSettingGuard override_guard(project_settings, override_key);
+	project_settings->set_setting(override_key, false);
+	REQUIRE_FALSE(project_settings->has_setting(key));
+
+	ScopedPortabilityWarningCapture capture;
+	GaussianSplatConfigRegistry::initialize_all();
+	CHECK(capture.captured_containing(override_key));
+	// The picture of such a project changes, so "no effect" alone would mislead.
+	CHECK(capture.captured_containing("all worlds take the HLOD route now"));
+}
+
+// A memory limit that silently does nothing is worse than none.
+TEST_CASE("[GaussianSplatting][Config] Startup lists every setting of the chunk-streaming route that a project changed, in one warning") {
+	ProjectSettings *project_settings = ProjectSettings::get_singleton();
+	if (project_settings == nullptr) {
+		FAIL("ProjectSettings unavailable for the premise");
+		return;
+	}
+	const String prefix = "rendering/gaussian_splatting/";
+	HashSet<String> listed;
+	for (const gs_retired_settings::Entry &entry : gs_retired_settings::CHUNK_ROUTE_LIST) {
+		CAPTURE(String(entry.key));
+		CHECK_MESSAGE(project_settings->has_setting(prefix + entry.key), "not registered any more: it belongs into LIST");
+		listed.insert(prefix + entry.key);
+	}
+	List<PropertyInfo> registered;
+	project_settings->get_property_list(&registered);
+	int streaming = 0;
+	for (const PropertyInfo &property : registered) {
+		if (property.name.begins_with(prefix + "streaming/")) {
+			++streaming;
+			CHECK_MESSAGE(listed.has(property.name), property.name, " is registered, but nobody tells the project that it does nothing");
+		}
+	}
+	CHECK(streaming > 20);
+
+	const auto warnings = [&]() {
+		ScopedPortabilityWarningCapture capture;
+		gs_retired_settings::warn_if_chunk_route_set(project_settings);
+		return capture.messages;
+	};
+	const String budget = prefix + "streaming/vram_budget_mb", upload = prefix + "streaming/max_upload_mb_per_frame", levels = prefix + "lod/num_levels";
+	ProjectSettingGuard budget_guard(project_settings, budget);
+	ProjectSettingGuard upload_guard(project_settings, upload);
+	ProjectSettingGuard levels_guard(project_settings, levels);
+	for (const String &key : { budget, upload, levels }) {
+		project_settings->set_setting(key, project_settings->property_get_revert(key));
+	}
+	const auto before = warnings();
+	for (int i = 0; i < int(before.size()); ++i) { // the test project may set others
+		CHECK_FALSE((before[i].contains(budget) || before[i].contains(upload) || before[i].contains(levels)));
+	}
+	project_settings->set_setting(budget, 1024);
+	project_settings->set_setting(levels, 2);
+	const auto after = warnings();
+	CHECK(after.size() == 1);
+	if (after.size() == 1) {
+		CHECK(after[0].contains(budget + " (use " + prefix + "hlod/route_vram_budget_mb)"));
+		CHECK(after[0].contains(levels));
+		CHECK_FALSE(after[0].contains(upload));
+	}
+}
+
+// A limit for phones only is as dead as any other, and the desktop editor is where its author reads the warning.
+TEST_CASE("[GaussianSplatting][Config] Startup lists a setting of the chunk-streaming route that is changed only for another platform") {
+	ProjectSettings *project_settings = ProjectSettings::get_singleton();
+	if (project_settings == nullptr) {
+		FAIL("ProjectSettings unavailable for the premise");
+		return;
+	}
+	const String prefix = "rendering/gaussian_splatting/", feature = ".gs_test_feature";
+	const String budget = prefix + "streaming/vram_budget_mb", upload = prefix + "streaming/max_upload_mb_per_frame";
+	const String live = prefix + "hlod/route_vram_budget_mb";
+	const String longer = budget + "_other"; // Begins with the name of a listed setting, but is not one.
+	ProjectSettingGuard budget_guard(project_settings, budget);
+	ProjectSettingGuard override_guard(project_settings, budget + feature);
+	ProjectSettingGuard upload_guard(project_settings, upload);
+	ProjectSettingGuard upload_override_guard(project_settings, upload + feature);
+	ProjectSettingGuard live_guard(project_settings, live + feature);
+	ProjectSettingGuard longer_guard(project_settings, longer + feature);
+	project_settings->set_setting(budget, project_settings->property_get_revert(budget));
+	project_settings->set_setting(budget + feature, 1024);
+	project_settings->set_setting(upload, project_settings->property_get_revert(upload));
+	project_settings->set_setting(upload + feature, project_settings->property_get_revert(upload)); // the default changes nothing
+	project_settings->set_setting(live + feature, 1024); // still works
+	project_settings->set_setting(longer + feature, 1024);
+
+	ScopedPortabilityWarningCapture capture;
+	gs_retired_settings::warn_if_chunk_route_set(project_settings);
+	CHECK(capture.messages.size() == 1);
+	CHECK(capture.captured_containing("\n  " + budget + feature + " (use " + live + ")"));
+	CHECK_FALSE(capture.captured_containing("\n  " + budget + " ")); // the setting itself has its default
+	CHECK_FALSE(capture.captured_containing(upload));
+	CHECK_FALSE(capture.captured_containing(live + feature));
+	CHECK_FALSE(capture.captured_containing(longer));
 }
 
 TEST_CASE("[GaussianSplatting][Config] initialize_gpu_sorting_config EMITS the nonportable (8,512) warning and stays silent for supported configs (#634)") {

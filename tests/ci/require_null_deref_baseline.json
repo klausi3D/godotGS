@@ -188,7 +188,6 @@
     "modules/gaussian_splatting/tests/test_node_surface_cleanup.h": [
       "node|!= nullptr|91fbf116d5",
       "node|!= nullptr|b0e9cd5fcc",
-      "ps|!= nullptr|978e6669f0",
       "ps|!= nullptr|f685146fd4"
     ],
     "modules/gaussian_splatting/tests/test_output_compositor_composite_hazard.h": [
@@ -236,10 +235,6 @@
     ],
     "modules/gaussian_splatting/tests/test_renderer_pipeline.h": [
       "compositor|is_valid()|2e20168b57",
-      "renderer|is_valid()|da9a507407",
-      "renderer|is_valid()|da9a507407",
-      "renderer|is_valid()|da9a507407",
-      "renderer|is_valid()|e6a64dda2b",
       "source|is_valid()|0f0786475d",
       "source|is_valid()|2ecb92e11c"
     ],
@@ -272,7 +267,6 @@
       "owner|!= nullptr|062bfb98a2",
       "project_settings|!= nullptr|5f9521769b",
       "project_settings|!= nullptr|acb092c5d8",
-      "project_settings|!= nullptr|d4caf560d3",
       "root|!= nullptr|44c044446e",
       "root|!= nullptr|44c044446e",
       "root|!= nullptr|44c044446e",
@@ -286,7 +280,6 @@
       "root|!= nullptr|44c044446e",
       "root|!= nullptr|44c044446e",
       "root|!= nullptr|44c044446e",
-      "tree|!= nullptr|045d8d132a",
       "tree|!= nullptr|045d8d132a",
       "tree|!= nullptr|045d8d132a",
       "tree|!= nullptr|045d8d132a",

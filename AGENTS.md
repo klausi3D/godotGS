@@ -1,109 +1,95 @@
-# AGENTS.md — GodotGS
+# AGENTS.md - GodotGS
 
-Instructions for any AI coding agent (and any human) working in this repository.
-Keep it short; deeper rules live in the linked canonical docs and in the nested
-`AGENTS.md` files closer to the code.
+Rules for every AI agent and human in this repository. Details live in the linked
+pages and in the nested `AGENTS.md` files, which refine these rules for their folder
+and never weaken them. Read the nested file before you edit a folder.
 
-GodotGS is a **fork of the Godot engine**. Almost all project-specific work lives
-under `modules/gaussian_splatting/`. Treat everything else as upstream Godot.
+GodotGS is a **fork of the Godot engine**. Almost all project work is in
+`modules/gaussian_splatting/`. Treat everything else as upstream Godot.
+
+## The goal
+
+The product is a splat renderer that a game can ship with. The yardstick is GS-ROOM-1,
+one room with lamps that switch, glass, particles, a character and a level change, best seen
+with a real scan (`python tests/runtime/gs_room_1.py play --binary <godot>` opens it; needs
+numpy). Green checks do not count as progress if the room looks wrong.
+
+- **Every task says what a player or a game developer will notice**, or why it is needed
+  although nobody will.
+- **The game comes first.** Between two tasks, prefer the one that makes the game look or
+  play better. This is an aim, not a gate: the owner sets the order of work.
+- **A PR that can change the picture of one of the room's exhibits shows before and after
+  pictures of the room.** Any other rendering PR says why these exhibits stay the same. The
+  author looks at the pictures and says in plain words what is different.
+  How: [review policy](docs/governance/review-policy.md#pictures).
+- **The owner is welcome to play the room at any time** and to note what looks wrong in the
+  "Playtest" issue form. It is an offer, not a duty, and nothing waits for it. Agents never
+  fill the form in; no form means "not played", not "nothing wrong".
+
+No CI check enforces these points.
 
 ## Repository map
 
 | Path | What it is |
 | --- | --- |
-| `modules/gaussian_splatting/` | The Gaussian Splatting module — where work happens. Has its own `AGENTS.md`. |
-| `modules/gaussian_splatting/renderer/`, `shaders/` | GPU resources, render pipeline, GLSL. Each has its own `AGENTS.md`. |
-| `tests/` | CI guards, runtime harness, benchmarks, GDScript/C++ tests. Has its own `AGENTS.md`. |
-| `.github/workflows/` | CI workflows incl. self-hosted runners. Has its own `AGENTS.md`. |
-| `.agentic/` | Machine-readable agent control plane (risk policy, ownership, task/review contracts, roles). |
-| `.claude/`, `.codex/`, `.agents/skills/` | Tool adapters: Claude Code and Codex settings, hooks, subagents, and on-demand skills (`.agents/skills/` mirrors `.claude/skills/`; a test enforces it). |
-| `docs/governance/` | Canonical process docs. |
-| `docs/agent_memory/` | **Legacy. Not source of truth.** Frozen coordination memory; active issues live in GitHub Issues. |
-| `servers/`, `scene/`, `core/`, `editor/`, `platform/`, `drivers/`, `main/` | Upstream Godot. Touch only with strong justification. |
+| `modules/gaussian_splatting/` | The module. `renderer/` and `shaders/` have their own `AGENTS.md`. |
+| `tests/` | CI guards, runtime harness, benchmarks, tests. Own `AGENTS.md`. |
+| `.github/workflows/` | CI, including self-hosted runners. Own `AGENTS.md`. |
+| `.agentic/` | Risk policy, ownership, contracts and roles, machine-readable. |
+| `.claude/`, `.codex/`, `.agents/skills/` | Tool adapters. `.agents/skills/` mirrors `.claude/skills/`; a test enforces it. |
+| `docs/agent_memory/` | Legacy, not a source of truth. Live status is in GitHub Issues. |
+| `servers/`, `scene/`, `core/`, `editor/`, `platform/`, `drivers/`, `main/` | Upstream Godot. Highest risk: keep the delta small, justify it, get maintainer (CODEOWNER) review, add no `AGENTS.md` there. |
 
-## Canonical docs — consult when the task needs them
+## Read on demand
 
-Open these on demand and read only the section you need. Do not preload them.
+Read only the section you need:
 
-- [Contribution standards](docs/governance/contribution-standards.md) — mandatory rules for every merged change (short; read before your first commit).
-- [Build / test / CI reference](docs/reference/build-test-ci.md) — when you build or pick checks.
-- [Agentic engineering](docs/governance/agentic-engineering.md) — roles, task contracts, risk classes, worktree isolation.
-- [Review policy](docs/governance/review-policy.md) — when you review or prepare a PR for review.
-- Module entry points: [`ARCHITECTURE.md`](modules/gaussian_splatting/ARCHITECTURE.md) (subsystem map) and [`READING_ORDER.md`](modules/gaussian_splatting/READING_ORDER.md) (an onboarding map, not a checklist).
-
-When docs conflict, the two canonical pages named in `CONTRIBUTING.md`
-(contribution-standards + build-test-ci) win.
+- [Contribution standards](docs/governance/contribution-standards.md) (short; before your
+  first commit) and [build, test and CI](docs/reference/build-test-ci.md). These two win
+  when docs conflict.
+- [Agentic engineering](docs/governance/agentic-engineering.md): roles, task contracts,
+  risk classes, what CI enforces and what is only process.
+- [Review policy](docs/governance/review-policy.md): when you review or prepare a PR.
+- [Evidence integrity](docs/governance/evidence-integrity.md): before you write or review
+  a guard or a test.
+- [`ARCHITECTURE.md`](modules/gaussian_splatting/ARCHITECTURE.md): the subsystem map.
 
 ## Context economy
 
-Context is the scarcest resource. Spend it on the task:
-
-- **Search, then read windows.** Many module sources and test headers are
-  1.5k–7k lines. Grep for the symbol, then read about 100–200 lines around it. Never
-  read a large file whole.
-- **Scope searches.** Search `modules/gaussian_splatting/` or `tests/` rather than the
-  whole tree. [`.ignore`](.ignore) keeps translations, `thirdparty/`, generated
-  reports and legacy memory out of default `rg` searches. To override, use
-  `rg --no-ignore-dot` or an explicit path.
-- **Keep verbose output out.** Run builds and test lanes so that only failures,
-  summaries and the tail reach you. `scripts/agentic/condense_output.py` does this
-  and keeps the full log. Search full logs instead of reading them.
-- **Delegate wide exploration and long check runs** to a subagent that returns a
-  summary, if your tool supports subagents.
-- **Do not open** `docs/agent_memory/`, `docs/reports/`, generated `*.gen.h`, or
-  `.site/` for current facts.
+- Many sources are 1.5k to 7k lines. Search for the symbol, then read 100 to 200 lines
+  around it. Never read a large file whole.
+- Search in `modules/gaussian_splatting/` or `tests/`, not in the whole tree.
+  [`.ignore`](.ignore) hides translations, `thirdparty/`, reports and legacy memory;
+  `rg --no-ignore-dot` overrides it.
+- Let only failures, summaries and the tail of a build or test reach you
+  (`scripts/agentic/condense_output.py` keeps the full log). Search full logs.
+- Give wide searches and long check runs to a subagent that returns a summary.
+- Do not use `docs/agent_memory/`, `docs/reports/`, `*.gen.h` or `.site/` for current facts.
 
 ## Compact instructions
 
-When a conversation is compacted or summarized, preserve:
-
-- the task and its scope limits
-- the worktree path, branch and base SHA
-- every modified file
-- each command run, with its exit code and outcome (pass, fail or not run)
-- open review blockers and unresolved questions
-
-Drop file contents that can be re-read and full logs that can be re-searched.
+When a conversation is summarized, keep: the task and its limits; worktree, branch and
+base SHA; every modified file; each command with its exit code and outcome (pass, fail,
+not run); open blockers and questions. Drop file contents and logs that can be read again.
 
 ## Working rules
 
-- **Small, reviewable changes.** One task → one branch → one worktree. Do not
-  bundle unrelated work. Do not expand scope without a new task.
-- **Never revert or "clean up" another agent's or the user's uncommitted work.**
-  Work in your own worktree; leave other working trees alone.
-- **Always anchor to a base.** Record the base commit SHA you started from; review
-  and evidence are evaluated against the immutable `base..head` diff.
-- **Stacked PRs** must state their base PR and base SHA so reviewers never grade a
-  moving base or only the top diff.
-- **Reviewers do not implement.** A reviewing agent reports findings on a fixed
-  diff and changes no code. A verifying agent runs checks and changes no code.
-- **Humans own the merge.** Agents never auto-merge and never dismiss a review
-  blocker; a blocker stays open until fixed or a human waives it with a reason.
-- **Do not commit ephemeral agent artifacts** — transcripts, session IDs, scratch
-  notes, dirty-worktree dumps, local task instances. See
-  [contribution standards](docs/governance/contribution-standards.md).
-- **Do not weaken a guard, baseline, threshold, or gate to make a check pass.**
-- **Absence of a signal is never a passing signal.** "Did not run", "could not
-  run", "found nothing to check" and "ran and passed" must be distinguishable.
-  Before reporting a check as green, ask: *what would a failure have to look like
-  for this check to see it?* If the answer is "it couldn't", it is not evidence
-  yet. This is the most common defect class in this repo's guards and CI — the
-  recurring shapes and the mandatory practices are catalogued in
-  [evidence integrity](docs/governance/evidence-integrity.md). Read it before
-  writing or reviewing a guard.
-- **Evidence by risk.** Higher-risk changes (renderer/shaders/persistence/engine)
-  require runtime/GPU evidence and extra review — see the risk classes (R0–R3) in
-  [agentic engineering](docs/governance/agentic-engineering.md), mirrored
-  machine-readably in `.agentic/policy.json`.
-
-## Upstream Godot boundary
-
-Do **not** scatter `AGENTS.md` into generic upstream directories (`servers/`,
-`scene/`, `core/`, `editor/`, `platform/`). Keep the delta to upstream Godot
-small; changes there are highest risk and need maintainer (CODEOWNER) review.
-
-## Nested instructions
-
-More specific `AGENTS.md` files refine these rules for their subtree. They add
-detail; they never copy or weaken what is written here. Always read the most
-specific `AGENTS.md` for the code you are touching.
+- **One task, one branch, one worktree.** No unrelated work, no wider scope without a new
+  task. Never revert or clean up uncommitted work of others.
+- **Anchor to a base.** Record the base SHA; review and evidence are judged on the fixed
+  `base..head` diff. A stacked PR states its base PR and base SHA.
+- **Reviewers and verifiers change no code.**
+- **The owner owns the merge.** Agents merge only when the owner has delegated it
+  ([ADR](docs/architecture/adr-review-merge-policy.md)), all required checks are green, and
+  GS-COMBINED-1, if it ran, equals its known state on `master`. They never dismiss a
+  review blocker; it stays open until it is fixed or a human waives it with a reason.
+- **Never weaken a guard, baseline, threshold or gate to make a check pass.**
+- **Absence of a signal is never a passing signal.** "Did not run", "could not run",
+  "found nothing to check" and "passed" are different results. Ask what a failure would
+  have to look like for the check to see it; if it could not, the check is no evidence.
+- **No new guard script** unless it would have caught a defect that really happened; the PR
+  names the issue. Extend an existing guard first
+  ([rule](docs/governance/evidence-integrity.md#before-you-add-a-guard)).
+- **Evidence follows risk.** The classes R0 to R3 are in
+  [agentic engineering](docs/governance/agentic-engineering.md#risk-classes).
+- **Commit no agent leftovers**: transcripts, session IDs, scratch notes, local contracts.

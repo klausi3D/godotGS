@@ -51,6 +51,12 @@ inline PoolChoice choose_pool(const PoolChange &p_in) {
 	return later ? PoolChoice::RELEASE_FIRST : PoolChoice::WAIT;
 }
 
+// Room that came free since the pool was last priced: an unloaded object or world, a larger budget, a smaller storage. A pool that
+// lacks pages is priced again for it, once per such step: small swings ask for nothing.
+inline bool pool_room_grew(uint64_t p_room, uint64_t p_room_at_last_price, uint64_t p_limit) {
+	return p_room > p_room_at_last_price && p_room - p_room_at_last_price >= MAX<uint64_t>(1u, p_limit / 100u * MARGIN_PERCENT);
+}
+
 // A whole tree needs no streamed claims. Recheck just the class arithmetic
 // on a stream decision, including when a previously fitting root is lost.
 inline WorldDecision admit_with_page_claims(const Classes &p_base, const WorldInputs &p_world,

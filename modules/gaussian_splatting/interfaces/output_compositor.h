@@ -4,6 +4,7 @@
 #include "output_compositor_interfaces.h"
 #include "render_device_manager.h"
 #include "../renderer/hlod_route_clock.h"
+#include "../renderer/splat_scene_depth_pass.h"
 #include "core/object/ref_counted.h"
 #include "core/math/projection.h"
 #include "core/math/transform_3d.h"
@@ -91,6 +92,7 @@ public:
 
     // Set internal render size (the raster's internal size)
     void set_internal_render_size(const Size2i &p_size) { internal_render_size = p_size; }
+    Size2i get_internal_render_size() const { return internal_render_size; } // The part of the final texture, from its first pixel, that is drawn.
 
     // Cached framebuffer entry. `last_access_id` is bumped on every hit/insert
     // and consumed by the LRU eviction in get_cached_framebuffer().
@@ -189,6 +191,11 @@ public:
     void integrate_final_output(GaussianSplatRenderer *p_renderer, RenderDataRD *p_render_data, RenderSceneBuffersRD *render_buffers_rd,
             const RID &p_final_output, RID &r_render_target, const Size2i &p_viewport_size, bool p_defer_commit,
             const RID &p_cached_depth);
+
+    // #1859: writes the depth of the splats that the last integrate_final_output() composited into p_depth_framebuffer (see
+    // GsSplatSceneDepthPass). Returns whether there was such a composite. Without a framebuffer it only forgets it, and
+    // prepares the pass for one of p_prepare_format, if that is valid.
+    bool write_splat_scene_depth(const RID &p_normal_depth_texture, const RID &p_depth_framebuffer, int64_t p_prepare_format);
 
     // Statistics
     uint32_t get_cached_framebuffer_count() const { return output_cache.cached_framebuffers.size(); }
@@ -326,6 +333,12 @@ private:
     bool viewport_blit_shader_source_initialized = false;
     LastCompositeStats last_composite_stats;
 
+    // The composite that write_splat_scene_depth() writes the depth of.
+    GsSplatSceneDepthPass splat_scene_depth_pass;
+    GsSplatSceneDepthPush splat_scene_depth_push = {};
+    bool splat_composite_pending = false;
+    bool splat_scene_depth_pending = false; // Not when the composite has another size than the view.
+
     // Final render state
     RID final_render_texture;
     bool cached_render_reuse_enabled = true;
@@ -343,6 +356,8 @@ private:
     RID _ensure_viewport_blit_sampler(RenderingDevice *p_device);
     // Returns (or reuses) a scratch texture matching p_format/p_extent. r_reused tells
     // the caller whether this was a pool hit (true) or a fresh allocation (false).
+    // The held scratch a composite of `p_extent` pixels reads its destination from: of that size or, without one, the smallest larger one.
+    RID _find_viewport_blit_scratch(RenderingDevice *p_device, const RD::TextureFormat &p_format, const Size2i &p_extent);
     RID _ensure_viewport_blit_scratch(RenderingDevice *p_device, const RD::TextureFormat &p_format,
             const Size2i &p_extent, bool *r_reused);
     static bool _determine_viewport_blit_format(RD::DataFormat p_format, ViewportBlitFormat &r_format);

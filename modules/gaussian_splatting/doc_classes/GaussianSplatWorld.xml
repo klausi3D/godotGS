@@ -69,7 +69,7 @@
 			<return type="int" enum="Error" />
 			<param index="0" name="path" type="String" />
 			<description>
-				Explicitly writes this resident, complete HLOD world as a version 4 paged package (an opt-in format; [method ResourceSaver.save] and [method save_to_file] still write version 3). The node index carries each node's footprint and DC metrics and every node payload is a separate page-aligned, hash-protected record, so a runtime that loads the package reads node payloads from the file on demand instead of holding the whole tree in memory. The write is atomic: the target is replaced only when the whole package was written. Fails with the first violated admission or exactness rule (the same limits as the HLOD runtime snapshot) and logs the reason. A loaded version 4 package draws on the HLOD route, which [code]rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled[/code] (on by default) enables: a paged world has no payload outside that route. With the setting off, or in a setup the route cannot serve, [GaussianSplatWorld3D] loads the payload into memory and draws it on the resident route instead.
+				Explicitly writes this resident, complete HLOD world as a version 4 paged package (an opt-in format; [method ResourceSaver.save] and [method save_to_file] still write version 3). The node index carries each node's footprint and DC metrics and every node payload is a separate page-aligned, hash-protected record, so a runtime that loads the package reads node payloads from the file on demand instead of holding the whole tree in memory. The write is atomic: the target is replaced only when the whole package was written. Fails with the first violated admission or exactness rule (the same limits as the HLOD runtime snapshot) and logs the reason. A loaded version 4 package draws on the HLOD route, and has no payload outside that route. If the node has a transform the route cannot place, [GaussianSplatWorld3D] loads the payload into memory instead.
 			</description>
 		</method>
 		<method name="has_hlod_paged_source" qualifiers="const">
@@ -94,6 +94,7 @@
 		</member>
 		<member name="metadata" type="Dictionary" setter="set_metadata" getter="get_metadata">
 			Arbitrary metadata dictionary. May contain keys such as [code]lod_levels[/code], source file information, or application-specific tags.
+			If the importer could not make a package of a [code].gsplatworld[/code] file, it writes a world without splats in its place, with the key [code]gs_import_failure[/code]: a [Dictionary] with [code]source[/code] (the imported file), [code]reason[/code] (the importer's key for the cause), [code]remedy[/code] (what to do, as text), [code]error[/code] (an [enum Error] value) and [code]temporary[/code] ([code]true[/code] if the disk was full or a file was busy, so that importing again may work). Saving such a world is refused, unless a script gives it new [member gaussian_data] first: do not save it to the path of the source then.
 		</member>
 	</members>
 	<signals>

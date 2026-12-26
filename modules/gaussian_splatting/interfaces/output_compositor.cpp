@@ -8,6 +8,7 @@
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/gpu_debug_utils.h"
 #include "../renderer/gpu_pass_timing.h"
+#include "../renderer/transparent_order_stats.h"
 #include "../renderer/gpu_sorting_config.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
 #include "servers/rendering/renderer_rd/effects/copy_effects.h"
@@ -568,6 +569,22 @@ bool OutputCompositor::ensure_hlod_scratch(RenderingDevice *p_device, const RD::
     return _ensure_viewport_blit_scratch(p_device, p_destination_format, p_extent, nullptr).is_valid();
 }
 
+RID OutputCompositor::_find_viewport_blit_scratch(RenderingDevice *p_device, const RD::TextureFormat &p_format, const Size2i &p_extent) {
+    const RD::DataFormat format = _canonical_storage_format(p_format.format);
+    ViewportBlitScratch *found = nullptr;
+    for (KeyValue<uint64_t, ViewportBlitScratch> &kv : viewport_blit_scratch) {
+        ViewportBlitScratch &held = kv.value;
+        if (held.owner_device != p_device || held.format != format || held.extent.x < p_extent.x || held.extent.y < p_extent.y ||
+                (found && int64_t(held.extent.x) * held.extent.y >= int64_t(found->extent.x) * found->extent.y) ||
+                !p_device->texture_is_valid(held.texture)) { continue; }
+        found = &held;
+    }
+    if (!found) { return RID(); }
+    found->last_used_id = ++viewport_blit_scratch_next_id;
+    found->last_used_frame = viewport_blit_scratch_frame;
+    return found->texture;
+}
+
 RID OutputCompositor::_ensure_viewport_blit_scratch(RenderingDevice *p_device, const RD::TextureFormat &p_format,
         const Size2i &p_extent, bool *r_reused) {
     if (r_reused) {
@@ -895,6 +912,7 @@ void OutputCompositor::clear_viewport_blit_resources() {
     viewport_blit_variants.clear();
     viewport_blit_samplers.clear();
     viewport_blit_scratch.clear();
+    splat_scene_depth_pass.clear();
 }
 
 RID OutputCompositor::get_cached_framebuffer(RenderingDevice *p_device, const RID &p_texture) {
@@ -1185,7 +1203,10 @@ bool OutputCompositor::_copy_final_output_compute(RenderingDevice *p_device, RID
                                                                : MAX(p_destination_offset.y + p_copy_extent.y, 1);
         const Size2i scratch_extent(dest_w, dest_h);
         bool scratch_reused = false;
-        RID scratch_rid = _ensure_viewport_blit_scratch(p_device, p_destination_format, scratch_extent, &scratch_reused);
+        // Read by whole pixels, so one of a larger view serves as well. Another one of this size would be priced by nobody.
+        RID scratch_rid = _find_viewport_blit_scratch(p_device, p_destination_format, scratch_extent);
+        scratch_reused = scratch_rid.is_valid();
+        if (!scratch_reused) { scratch_rid = _ensure_viewport_blit_scratch(p_device, p_destination_format, scratch_extent, &scratch_reused); }
         if (!scratch_rid.is_valid()) {
             return false;
         }
@@ -1420,6 +1441,10 @@ bool OutputCompositor::copy_to_framebuffer(const FramebufferCopyParams &p_params
 
     Rect2i dest_rect(Vector2i(0, 0), Size2i(viewport_size.x, viewport_size.y));
     Rect2 src_rect(Vector2(0.0f, 0.0f), Vector2(1.0f, 1.0f));
+    if (p_params.source_drawn.x > 0 && p_params.source_drawn.y > 0) {
+        const Size2i texture = main_rd->texture_size(p_params.source_texture);
+        src_rect.size = Vector2(MIN(1.0f, float(p_params.source_drawn.x) / float(MAX(texture.x, 1))), MIN(1.0f, float(p_params.source_drawn.y) / float(MAX(texture.y, 1))));
+    }
 
     bool enable_blend = p_params.composite_with_destination;
     bool use_premultiplied_alpha = enable_blend && p_params.source_is_premultiplied;
@@ -1503,10 +1528,13 @@ OutputCopyResult OutputCompositor::copy_to_render_target(const OutputCopyParams 
         source_extent = destination_extent;
     }
 
-    output_cache.last_viewport_copy_source_size = source_extent;
-    result.source_size = source_extent;
+    // `source_extent` stays the texture's: the lookups are normalized by it.
+    const Size2i drawn_extent = p_params.source_drawn.x > 0 && p_params.source_drawn.y > 0
+            ? Size2i(MIN(p_params.source_drawn.x, source_extent.x), MIN(p_params.source_drawn.y, source_extent.y)) : source_extent;
+    output_cache.last_viewport_copy_source_size = drawn_extent;
+    result.source_size = drawn_extent;
 
-    Size2i copy_extent = source_extent;
+    Size2i copy_extent = drawn_extent;
     if (destination_extent.x > 0 && destination_extent.y > 0) {
         copy_extent.x = MIN(copy_extent.x, destination_extent.x);
         copy_extent.y = MIN(copy_extent.y, destination_extent.y);
@@ -1582,7 +1610,7 @@ OutputCopyResult OutputCompositor::copy_to_render_target(const OutputCopyParams 
                     result.error = "depth_test_enabled requested but direct-copy path performs no depth comparison; this combination requires composite_with_destination=true to route through the compute path";
                 }
             }
-            output_cache.last_viewport_copy_success = (copy_extent == source_extent);
+            output_cache.last_viewport_copy_success = (copy_extent == drawn_extent);
             return result;
         }
     }
@@ -1632,7 +1660,7 @@ OutputCopyResult OutputCompositor::copy_to_render_target(const OutputCopyParams 
                     result.error = "depth_test_enabled requested but source_depth or destination_depth was invalid; compute path internally disabled depth comparison";
                 }
             }
-            output_cache.last_viewport_copy_success = p_params.scale_to_destination || copy_extent == source_extent;
+            output_cache.last_viewport_copy_success = p_params.scale_to_destination || copy_extent == drawn_extent;
             return result;
         }
         if (p_params.scale_to_destination) {
@@ -1716,7 +1744,7 @@ OutputCopyResult OutputCompositor::copy_to_render_target(const OutputCopyParams 
             result.error = vformat("depth_test_enabled requested but graphics fallback path does not carry depth; %s", fallback_reason);
         }
     }
-    output_cache.last_viewport_copy_success = (copy_extent == source_extent);
+    output_cache.last_viewport_copy_success = (copy_extent == drawn_extent);
     return result;
 }
 
@@ -1728,6 +1756,8 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
     }
     (void)p_defer_commit;
 
+    splat_composite_pending = false;
+    splat_scene_depth_pending = false;
     final_render_texture = p_final_output;
     output_cache.has_valid_render = p_final_output.is_valid();
     output_cache.last_output_copy_attempted = false;
@@ -1782,7 +1812,9 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
             can_write_directly_to_present = single_view && internal_matches_target && scaling_disabled;
         }
 
-        RID composite_target = pipeline_render_target;
+        // #1859: between Godot's transparent passes, the engine takes the splats as a layer of their own.
+        const RID layer_target = pre_upscale_phase ? p_render_data->gaussian_composite_target : RID();
+        RID composite_target = layer_target.is_valid() ? layer_target : pipeline_render_target;
         if (!pre_upscale_phase && (!composite_target.is_valid() || can_write_directly_to_present)) {
             composite_target = present_render_target;
         }
@@ -1795,6 +1827,9 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
                 scene_depth_test_requested && scene_depth_policy == GS_SCENE_COMPOSITE_DEPTH_POLICY_STRICT;
 
         RID scene_depth = render_buffers_rd ? render_buffers_rd->get_depth_texture() : RID();
+        if (p_render_data && p_render_data->gaussian_scene_depth.is_valid()) {
+            scene_depth = p_render_data->gaussian_scene_depth;
+        }
         const bool has_source_depth = p_cached_depth.is_valid();
         const bool has_scene_depth = scene_depth.is_valid();
         const bool depth_test_enabled = scene_depth_test_requested && has_source_depth && has_scene_depth;
@@ -1804,7 +1839,7 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
 
         auto &resource = p_renderer->get_resource_state();
         auto &resize = resource.hlod_resize;
-        const bool scaled = resource.hlod_frame_active && resize.raster != Vector2i();
+        const bool scaled = resize.raster != Vector2i() && (resource.hlod_frame_active || resize.raster == internal_render_size);
         if (render_target_framebuffer.is_valid() || composite_target.is_valid()) {
             if (scaled && (!pre_upscale_phase || !depth_test_enabled || !composite_target.is_valid() ||
                     resize.raster != internal_render_size)) {
@@ -1834,6 +1869,7 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
                 params.framebuffer = render_target_framebuffer;
                 params.destination_texture = present_render_target;
                 params.viewport_size = viewport_size;
+                params.source_drawn = internal_render_size; // As rastered, whatever the size of its grid.
                 params.composite_with_destination = true;
                 params.source_is_premultiplied = true;
                 output_cache.last_output_copy_attempted = true;
@@ -1871,6 +1907,7 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
                     params.framebuffer = render_target_framebuffer;
                     params.destination_texture = present_render_target;
                     params.viewport_size = viewport_size;
+                    params.source_drawn = internal_render_size; // As rastered, whatever the size of its grid.
                     params.composite_with_destination = true;
                     params.source_is_premultiplied = true;
                     const bool framebuffer_copy_success = copy_to_framebuffer(params);
@@ -1887,6 +1924,7 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
                 params.destination_texture = composite_target;
                 params.destination_depth = scene_depth;
                 params.viewport_size = viewport_size;
+                params.source_drawn = internal_render_size; // As rastered, whatever the size of its grid.
                 params.composite_with_destination = true;
                 params.source_is_premultiplied = true;
                 // Pre-upscale destination is the LINEAR pre-tonemap scene buffer;
@@ -1919,12 +1957,18 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
                 const bool live_copy = pre_upscale_phase && depth_test_enabled && copy_result.success &&
                         copy_result.depth_test_honored && copy_result.source_decode_honored &&
                         output_cache.last_viewport_copy_success && copy_result.dest_size == viewport_size;
+                splat_composite_pending = pre_upscale_phase && copy_result.success;
+                if (splat_composite_pending && copy_result.dest_size == viewport_size) {
+                    splat_scene_depth_push = { params.z_near, params.z_far, params.depth_linearize_mul, params.depth_linearize_add,
+                        params.depth_is_orthogonal ? 1 : 0, GsSplatSceneDepthPass::MIN_COVERAGE, copy_result.source_size.x, copy_result.source_size.y };
+                    splat_scene_depth_pending = true;
+                }
                 if (scaled && live_copy) {
                     resize.composite = true;
                     ++resize.scaled_frames;
                 }
                 if (resource.hlod_pending_candidate.resize_frame.is_set() && resource.hlod_frame_active &&
-                        live_copy && viewport_size == resource.hlod_requested_view_size &&
+                        live_copy && viewport_size == resource.hlod_view_extent.drawn &&
                         copy_result.source_size == (scaled ? resize.raster : viewport_size)) {
                     resource.hlod_pending_candidate.resize_drawn = true;
                 }
@@ -1988,4 +2032,35 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
     }
 
     output_cache.render_buffers_commit_pending = false;
+}
+
+bool OutputCompositor::write_splat_scene_depth(const RID &p_normal_depth_texture, const RID &p_depth_framebuffer, int64_t p_prepare_format) {
+    // One composite, one write: a frame without splats must not write the depth of an old one.
+    const bool composited = splat_composite_pending;
+    const bool has_depth = splat_scene_depth_pending;
+    splat_composite_pending = false;
+    splat_scene_depth_pending = false;
+    if (!composited || !p_depth_framebuffer.is_valid()) {
+        if (composited && p_prepare_format != RD::INVALID_ID) {
+            splat_scene_depth_pass.prepare(GsSplatSceneDepthPass::MODE_SPLATS, p_prepare_format);
+        }
+        return composited;
+    }
+    if (!has_depth) {
+        gs_transparent_order::stats().record_fallback(gs_transparent_order::FALLBACK_COMPOSITE_SIZE);
+        WARN_PRINT_ONCE("[OutputCompositor] The composite of the splats has another size than the view; the splats are drawn over the transparent objects they surround.");
+        return composited;
+    }
+    RenderingDevice *rd = RenderingDevice::get_singleton();
+    GaussianSplatting::GpuPassTiming::ScopedPassTimestamp timestamp(rd, GaussianSplatting::GpuPassTiming::PASS_SPLAT_DEPTH,
+            g_gpu_sorting_config.enable_stage_timestamps);
+    if (splat_scene_depth_pass.draw(GsSplatSceneDepthPass::MODE_SPLATS, p_depth_framebuffer, final_render_texture,
+                p_normal_depth_texture, RID(), splat_scene_depth_push)) {
+        timestamp.finish();
+        GaussianSplatting::GpuPassTiming::record_dispatch(rd, GaussianSplatting::GpuPassTiming::PASS_SPLAT_DEPTH);
+    } else {
+        gs_transparent_order::stats().record_fallback(gs_transparent_order::FALLBACK_SPLAT_DEPTH);
+        WARN_PRINT_ONCE("[OutputCompositor] The depth of the splats could not be written; the splats are drawn over the transparent objects they surround.");
+    }
+    return composited;
 }

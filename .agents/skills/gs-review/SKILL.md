@@ -5,49 +5,30 @@ description: Review a GodotGS diff as an independent correctness or GPU/performa
 
 # Independent review (GodotGS)
 
-Policy source: `docs/governance/review-policy.md`. It is about 90 lines; the
-"Findings" and "Rules" sections are enough. The role prompts are in
-`.agentic/roles/correctness-reviewer.md` and `gpu-performance-reviewer.md`.
+What to check is in the role prompt. Read the one for your role:
 
-## Ground rules
+- `.agentic/roles/correctness-reviewer.md`
+- `.agentic/roles/gpu-performance-reviewer.md` (R2 and up, and every change of rendering)
 
-- Fix the range first: `git diff --stat <base>..<head>`, then read the diff file by
-  file with `git diff <base>..<head> -- <path>`. Don't load the whole diff of a large
-  PR at once.
-- Read surrounding code only in windows around the hunks: search with line numbers
-  first, then read a bounded range.
-- **Reviewers do not implement.** Report findings. Never edit files.
-- Don't chase style. Flag only issues that affect correctness, the stated requirements,
-  evidence integrity, or scope creep.
+The rules on findings, blockers and pictures are in `docs/governance/review-policy.md`.
 
-## Checklist
+## How
 
-- **Correctness:**
-  - threading and locking
-  - resource lifetime on every failure path
-  - error and abort paths
-  - back-compat of formats
-  - test quality: can each test fail?
-  - scope creep
-- **GPU/performance (R2+):**
-  - host↔shader layout contract
-  - buffer bounds and the zero-element path
-  - device-generation ownership
-  - sync and async readback
-  - timing honesty
-  - VRAM
-  - benchmark methodology against the immutable base
-- **Evidence:** do the claimed commands match the class's checks in
-  `.agentic/policy.json`? Are "not run" lanes labelled as such?
+1. **GPU review: open the before and after pictures first**, before the diff and before the
+   PR text, and write down what looks wrong. The policy page says how to get them without the
+   PR text. No pictures and no sound reason: `high`.
+2. Fix the range with `git diff --stat <base>..<head>`, then read file by file with
+   `git diff <base>..<head> -- <path>`. Do not load a large diff at once.
+3. Read the code around a hunk in windows: search first, then a bounded range.
+4. Compare the claimed commands with the class's checks in `.agentic/policy.json`. Are lanes
+   that did not run labelled "not run"?
+
+Do not edit files and do not chase style. Flag what affects correctness, the picture, the
+stated requirements, evidence integrity or scope.
 
 ## Output
 
-Use the findings format of `.agentic/schemas/review.schema.json`. Include:
-
-- `base_sha` and `head_sha`
-- the evidence you reviewed
-- blind spots
-- one entry per finding with severity `blocker|high|medium|low|note`. `blocker` and
-  `high` entries need a concrete `required_action`.
-
-Keep it compact: cite `path:line` and quote at most a few lines per finding.
+Use the format of `.agentic/schemas/review.schema.json`: `base_sha`, `head_sha`, the evidence
+you looked at, blind spots, and findings with severity `blocker|high|medium|low|note`.
+`blocker` and `high` need a concrete `required_action`. Cite `path:line` and quote at most a
+few lines per finding.

@@ -8,6 +8,7 @@ This page explains what artists usually observe while navigating a splat scene, 
 - Camera movement should feel stable after load settles.
 - Some distant detail popping can happen as streaming updates visible chunks.
 - Transparent splat content can shift slightly as sort order updates.
+- In Forward+, glass, water and particles in front of splats blend over them, and splats blend over those behind them. An object that reaches around soft splats is only approximately right ([limits](../../development/known-public-alpha-limitations.md#rendering)).
 
 ## The Performance Overlay
 

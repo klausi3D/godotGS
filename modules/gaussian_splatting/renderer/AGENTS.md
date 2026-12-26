@@ -1,48 +1,42 @@
-# AGENTS.md — `modules/gaussian_splatting/renderer`
+# AGENTS.md - `modules/gaussian_splatting/renderer`
 
-Refines [`../AGENTS.md`](../AGENTS.md) for GPU resources and the render pipeline.
-Renderer changes are **risk class R2** (or R3 if they cross into engine/persistence)
-and require runtime/GPU evidence plus an independent GPU/performance review — see
-`docs/governance/review-policy.md`.
+Refines [`../AGENTS.md`](../AGENTS.md) for GPU resources and the render pipeline. Changes
+here are **R2** (R3 if they cross into engine or persistence): they need runtime or GPU
+evidence and an independent GPU review.
 
-## RenderingDevice and resource ownership
+## Pictures and evidence
 
-- A GPU resource (buffer, texture, uniform set, pipeline) is valid only for the
-  `RenderingDevice` generation that created it. Store and compare the device
-  generation before reusing a cached resource; a uniform set must never outlive
-  the device/resources it binds.
-- Free on teardown **and** on every failure/early-return path. New persistent GPU
-  state needs an explicit, tested free path (the lifetime-accounting guards will
-  flag leaks).
+- Show before and after pictures of the room GS-ROOM-1 when the picture can change in one of its
+  exhibits, or say why they stay the same
+  ([review policy](../../../docs/governance/review-policy.md#pictures)).
+- Add runtime or GPU evidence (runtime harness, GPU harness or benchmark). A claim about
+  speed or memory needs frame times and VRAM measured against the base commit.
 
-## Buffers, bounds, and the zero path
+## Resources
 
-- Size every dispatch/copy from the actual element count; never assume a fixed
-  capacity. Respect buffer bounds on both host and shader sides (see
-  `shaders/AGENTS.md` for the host↔shader contract).
-- Handle the **zero-element / empty-scene path** explicitly — no dispatch with a
-  zero or negative count, no read past the end of a partially filled buffer.
+- A buffer, texture, uniform set or pipeline is valid only for the `RenderingDevice`
+  generation that created it. Store the generation and compare it before reuse. A uniform
+  set never outlives the device or the resources it binds.
+- New persistent GPU state needs a **tested** free path; the lifetime guards flag leaks.
 
-## Synchronization and readback
+## Buffers and the zero path
 
-- Never stall the main thread on the GPU. Use the existing async readback /
-  timestamp paths; do not add a synchronous `sync()` to "fix" a race.
-- **Timing honesty:** a metric must measure what its name claims. CPU dispatch
-  time is not GPU time; do not report dispatch latency as GPU cost or leave a
-  pass-timing monitor reading zero while implying it is measured. If a number is
-  not actually measured on the render path in use, say so.
+- Size every dispatch and copy from the real element count, never from an assumed capacity,
+  and respect the bounds on the host and in the shader (`shaders/AGENTS.md`).
+- Handle the **empty scene** explicitly: no dispatch with a count of zero or less, no read
+  past the end of a partly filled buffer.
 
-## No silent unsafe fallbacks
+## Synchronization and timing
 
-- Do not silently render unsorted, skip the sort, or drop records to hit a budget
-  — these produce wrong images that look plausible. Any fallback must be explicit
-  and observable, and must not regress correctness on real-scan content.
+- Never stall the main thread on the GPU; use the async readback and timestamp paths. Never
+  add a synchronous `sync()` to "fix" a race.
+- **A metric measures what its name says.** CPU dispatch time is not GPU time. If a number
+  is not measured on the render path in use, say so; do not leave it at zero.
 
-## Evidence
+## No fallback that looks plausible
 
-- Provide runtime/GPU evidence for render changes (the production-gates runtime
-  harness, GPU harness, and/or benchmark surface). Include VRAM and frame-time
-  numbers for changes that claim a performance or memory effect, measured against
-  the immutable base.
-- Background and references: `docs/architecture/render-pipeline.md`,
-  `docs/architecture/renderer-lifetime-ownership.md`.
+- Never silently render unsorted, skip the sort or drop records to hit a budget. Any
+  fallback is explicit, observable and still correct on real scans.
+
+Background: `docs/architecture/render-pipeline.md`,
+`docs/architecture/renderer-lifetime-ownership.md`.

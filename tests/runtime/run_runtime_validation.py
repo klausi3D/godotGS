@@ -127,6 +127,8 @@ PASS_MARKER = "[RUNTIME_PASS]"
 # removes the status from the vocabulary (no producer remains after the flip:
 # allowlisted zero-assertion scenarios classify as "passed").
 NO_COMPLETION_MARKER_STATUS = "no_completion_marker"
+# Names the report shape for the release candidate gate (check_renderer_release_gates.py).
+REPORT_SCHEMA = "godotgs-runtime-validation/1"
 DEFAULT_SCENARIO_CONFIG = RUNTIME_DIR / "runtime_scenarios.json"
 
 # #787: how many trailing output lines a non-passing scenario contributes to the summary.
@@ -216,7 +218,6 @@ CPP_TESTS: Dict[str, Path] = {
 
 GDS_TESTS: Dict[str, Path] = {
     "Interactive State": RUNTIME_DIR / "test_interactive_state.gd",
-    "GPU Streaming Stress": RUNTIME_DIR / "test_gpu_streaming_stress.gd",
     "HLOD Streaming Stress": RUNTIME_DIR / "test_hlod_streaming_stress.gd",
     "Engine Capability Sanity": RUNTIME_DIR / "test_engine_capabilities.gd",
     "Scene Effector Runtime Controls": RUNTIME_DIR / "test_scene_effector_runtime_controls.gd",
@@ -230,6 +231,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Resident HLOD Main View": RUNTIME_DIR / "test_hlod_resident_main_view.gd",
     "Streamed HLOD Resize Views": RUNTIME_DIR / "test_hlod_streamed_resize_views.gd",
     "Streamed HLOD Live Output": RUNTIME_DIR / "test_hlod_resize_live_output.gd",
+    "Streamed HLOD Changing Resolution": RUNTIME_DIR / "test_hlod_changing_resolution.gd",
     "Moving Nodes On HLOD Route": RUNTIME_DIR / "test_hlod_moving_nodes.gd",
     "Animated Splat Regions": RUNTIME_DIR / "test_splat_region_animation.gd",
     "Splats Follow Physics Interpolation": RUNTIME_DIR / "test_splat_physics_interpolation.gd",
@@ -238,12 +240,16 @@ GDS_TESTS: Dict[str, Path] = {
     "Splat Worlds And Effectors Follow Physics Interpolation": RUNTIME_DIR / "test_world_effector_physics_interpolation.gd",
     "Splat Objects At Rest": RUNTIME_DIR / "test_splat_rest_cost.gd",
     "Splat Shadows In An Omni Lamp": RUNTIME_DIR / "test_splat_omni_shadow_faces.gd",
+    "Splat Shadows Follow Light Energy": RUNTIME_DIR / "test_splat_shadow_light_energy.gd",
+    "Splat Light Matches Meshes": RUNTIME_DIR / "test_splat_light_linear.gd",
+    "Transparent Objects And Splats": RUNTIME_DIR / "test_splat_transparent_order.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "Splat Collision": RUNTIME_DIR / "test_splat_collision.gd",
     "Splat World Collision": RUNTIME_DIR / "test_splat_world_collision.gd",
     "Splat World Collision Jolt": RUNTIME_DIR / "test_splat_world_collision_jolt.gd",
     "Imported Splat Sources Survive Scene Save": RUNTIME_DIR / "test_imported_source_overwrite.gd",
     "World Export Fails Loudly": RUNTIME_DIR / "test_world_export_exit_code.gd",
+    "World Import Tries Again After A Full Disk": RUNTIME_DIR / "test_world_import_retry.gd",
     "Old World Imports Survive An Upgrade": RUNTIME_DIR / "test_world_upgrade.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
     "GS-COMBINED-1 Variant B": RUNTIME_DIR / "test_gs_combined_1_variant_b.gd",
@@ -254,6 +260,7 @@ GDS_TESTS: Dict[str, Path] = {
 HLOD_MAIN_VIEW_SCENARIO = "Resident HLOD Main View"
 HLOD_RESIZE_VIEWS_SCENARIO = "Streamed HLOD Resize Views"
 HLOD_LIVE_OUTPUT_SCENARIO = "Streamed HLOD Live Output"
+HLOD_CHANGING_RESOLUTION_SCENARIO = "Streamed HLOD Changing Resolution"
 HLOD_MOVING_NODES_SCENARIO = "Moving Nodes On HLOD Route"
 ANIMATED_REGIONS_SCENARIO = "Animated Splat Regions"
 PHYSICS_INTERPOLATION_SCENARIO = "Splats Follow Physics Interpolation"
@@ -262,7 +269,11 @@ WORLD_EFFECTOR_INTERPOLATION_SCENARIO = "Splat Worlds And Effectors Follow Physi
 WIND_EDGE_SCENARIO = "Wind Pushes Splats Into View"
 REST_COST_SCENARIO = "Splat Objects At Rest"
 OMNI_SHADOW_SCENARIO = "Splat Shadows In An Omni Lamp"
+SHADOW_ENERGY_SCENARIO = "Splat Shadows Follow Light Energy"
+LIGHT_LINEAR_SCENARIO = "Splat Light Matches Meshes"
+TRANSPARENT_ORDER_SCENARIO = "Transparent Objects And Splats"
 WORLD_UPGRADE_SCENARIO = "Old World Imports Survive An Upgrade"
+WORLD_STREAMING_GATE_SCENARIO = "World Streaming Gate"
 HLOD_REQUIRED_PROFILES = ("streaming-gpu-ci", "release-ci")
 HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
 
@@ -301,9 +312,6 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Interactive State": ScenarioFixtureContract(
         GDS_TESTS["Interactive State"], ()
-    ),
-    "GDScript: GPU Streaming Stress": ScenarioFixtureContract(
-        GDS_TESTS["GPU Streaming Stress"], ()
     ),
     "GDScript: HLOD Streaming Stress": ScenarioFixtureContract(
         GDS_TESTS["HLOD Streaming Stress"], ()
@@ -349,6 +357,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     "GDScript: Streamed HLOD Live Output": ScenarioFixtureContract(
         GDS_TESTS["Streamed HLOD Live Output"], ()
     ),
+    "GDScript: Streamed HLOD Changing Resolution": ScenarioFixtureContract(
+        GDS_TESTS["Streamed HLOD Changing Resolution"], ()
+    ),
     "GDScript: GS Combined Occluder Geometry": ScenarioFixtureContract(
         GDS_TESTS["GS Combined Occluder Geometry"], ()
     ),
@@ -385,6 +396,15 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     "GDScript: Splat Shadows In An Omni Lamp": ScenarioFixtureContract(
         GDS_TESTS["Splat Shadows In An Omni Lamp"], ()
     ),
+    "GDScript: Splat Shadows Follow Light Energy": ScenarioFixtureContract(
+        GDS_TESTS["Splat Shadows Follow Light Energy"], ()
+    ),
+    "GDScript: Splat Light Matches Meshes": ScenarioFixtureContract(
+        GDS_TESTS["Splat Light Matches Meshes"], ()
+    ),
+    "GDScript: Transparent Objects And Splats": ScenarioFixtureContract(
+        GDS_TESTS["Transparent Objects And Splats"], ()
+    ),
     # Its editor project (imported_source_editor_project/) writes every source file from fixed seeds.
     "GDScript: Imported Splat Sources Survive Scene Save": ScenarioFixtureContract(
         GDS_TESTS["Imported Splat Sources Survive Scene Save"], ()
@@ -392,6 +412,10 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     # Writes its worlds itself; its project is world_export_project/.
     "GDScript: World Export Fails Loudly": ScenarioFixtureContract(
         GDS_TESTS["World Export Fails Loudly"], ()
+    ),
+    # The same: worlds of its own in a copy of world_export_project/.
+    "GDScript: World Import Tries Again After A Full Disk": ScenarioFixtureContract(
+        GDS_TESTS["World Import Tries Again After A Full Disk"], ()
     ),
     # Writes its worlds itself; its editor project is world_upgrade_editor_project/.
     "GDScript: Old World Imports Survive An Upgrade": ScenarioFixtureContract(
@@ -1918,9 +1942,9 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     command = [config.binary, *_resolve_mode_args(config.mode)]
     project_path = config.project_path
     if script in {GDS_TESTS[name] for name in (
-            HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
+            HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_CHANGING_RESOLUTION_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
             ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
-            REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, WORLD_UPGRADE_SCENARIO)}:
+            REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, SHADOW_ENERGY_SCENARIO, LIGHT_LINEAR_SCENARIO, TRANSPARENT_ORDER_SCENARIO, WORLD_UPGRADE_SCENARIO, WORLD_STREAMING_GATE_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
         # an explicit caller project still has precedence.
@@ -2194,6 +2218,7 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (HLOD_MAIN_VIEW_SCENARIO, "test_hlod_resident_main_view.gd"),
             (HLOD_RESIZE_VIEWS_SCENARIO, "test_hlod_streamed_resize_views.gd"),
             (HLOD_LIVE_OUTPUT_SCENARIO, "test_hlod_resize_live_output.gd"),
+            (HLOD_CHANGING_RESOLUTION_SCENARIO, "test_hlod_changing_resolution.gd"),
             (HLOD_MOVING_NODES_SCENARIO, "test_hlod_moving_nodes.gd"),
             (ANIMATED_REGIONS_SCENARIO, "test_splat_region_animation.gd"),
             (PHYSICS_INTERPOLATION_SCENARIO, "test_splat_physics_interpolation.gd"),
@@ -2202,6 +2227,9 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (WIND_EDGE_SCENARIO, "test_splat_wind_edge.gd"),
             (REST_COST_SCENARIO, "test_splat_rest_cost.gd"),
             (OMNI_SHADOW_SCENARIO, "test_splat_omni_shadow_faces.gd"),
+            (SHADOW_ENERGY_SCENARIO, "test_splat_shadow_light_energy.gd"),
+            (LIGHT_LINEAR_SCENARIO, "test_splat_light_linear.gd"),
+            (TRANSPARENT_ORDER_SCENARIO, "test_splat_transparent_order.gd"),
             (WORLD_UPGRADE_SCENARIO, "test_world_upgrade.gd")):
         source = RUNTIME_DIR / source_name
         if GDS_TESTS.get(scenario) != source or not source.is_file():
@@ -2212,7 +2240,7 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
         if contract is None or contract.source != source or contract.fixtures != ():
             raise ValueError(f"Required HLOD scenario {scenario} must declare its in-memory fixture producer.")
         profiles = config.get("profiles", {})
-        required = ("streaming-gpu-ci",) if scenario == HLOD_LIVE_OUTPUT_SCENARIO else HLOD_REQUIRED_PROFILES
+        required = ("streaming-gpu-ci",) if scenario in (HLOD_LIVE_OUTPUT_SCENARIO, HLOD_CHANGING_RESOLUTION_SCENARIO) else HLOD_REQUIRED_PROFILES
         for name in required:
             profile = profiles.get(name, {}) if isinstance(profiles, dict) else {}
             if profile.get("gd_tests", []).count(scenario) != 1:
@@ -2658,6 +2686,25 @@ def run_gd_tests(
     return results
 
 
+def _source_commit() -> Optional[str]:
+    """The commit of this checkout, or None when git cannot say."""
+    try:
+        completed = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return (completed.stdout.strip() or None) if completed.returncode == 0 else None
+
+
+def _godot_version(godot_binary: str) -> Optional[str]:
+    """What the tested binary prints for --version, or None. It ends with the build's short commit."""
+    try:
+        completed = subprocess.run([godot_binary, "--version"], capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return _last_non_empty_line(completed.stdout) if completed.returncode == 0 else None
+
+
 def summarise(results: List[TestResult]) -> Dict[str, object]:
     summary = {
         "total": len(results),
@@ -2932,6 +2979,10 @@ def main() -> int:
                     duration=0.0, exit_code=1, stdout="", stderr=reason, reasons=[reason]))
 
     summary = summarise(all_results)
+    summary["schema"] = REPORT_SCHEMA
+    # Null when unknown; the release candidate gate refuses such a report (#1863).
+    summary["commit"] = _source_commit()
+    summary["godot_version"] = None if args.skip_gd else _godot_version(args.godot_binary)
     summary["profile"] = profile_name
     summary["gd_mode"] = resolved_gd_mode
     summary["scenario_config"] = str(config_display)

@@ -207,7 +207,7 @@ public:
 			const Size2i &p_viewport_size) = 0;
 
 	/// Get the final rendered texture RID.
-	virtual RID get_final_texture() const = 0;
+	virtual RID get_final_texture() const = 0; // May be larger than the view, which starts at its first pixel.
 };
 
 // =============================================================================

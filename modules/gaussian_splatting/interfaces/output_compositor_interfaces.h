@@ -18,6 +18,7 @@ struct OutputCopyParams {
     RID destination_texture;
     RID destination_depth;
     Size2i viewport_size;
+    Size2i source_drawn; // The part of the source, from its first pixel, that holds the picture. Zero: all of it.
     bool composite_with_destination = false;
     bool source_is_premultiplied = false;
     // GPU-001 Option B source-encoding contract: the GS raster output (RGBA8,
@@ -25,10 +26,11 @@ struct OutputCopyParams {
     // display-referred, sRGB-encoded LDR. Ground truth for that definition is
     // the shipped legacy composite: it wrote these bytes UNCONVERTED into the
     // presented target, whose content is sRGB-encoded — so "as presented" and
-    // "sRGB-encoded" are the same claim. The raster/resolve shaders perform no
-    // color-space conversion, so this holds for every asset source (PLY SH-DC
-    // and SPZ direct color alike): whatever looked right under the legacy
-    // present-target composite keeps exactly that meaning under the decode.
+    // "sRGB-encoded" are the same claim. The binning and raster shaders
+    // decode only to add light and always write encoded colors (#1861), so this
+    // holds for every asset source (PLY SH-DC and SPZ direct color alike):
+    // whatever looked right under the legacy present-target composite keeps
+    // exactly that meaning under the decode.
     // When the composite destination is the LINEAR pre-tonemap scene buffer
     // (pre-upscale phase), the compute blit must decode the source to linear
     // before blending; set this flag to request that decode. Leave false for
@@ -90,6 +92,7 @@ struct FramebufferCopyParams {
     RID framebuffer;
     RID destination_texture;
     Size2i viewport_size;
+    Size2i source_drawn; // As in OutputCopyParams.
     bool composite_with_destination = false;
     bool source_is_premultiplied = false;
 };

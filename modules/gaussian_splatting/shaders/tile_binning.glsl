@@ -44,6 +44,7 @@
 #include "includes/gs_lighting_bridge.glsl"
 #include "includes/gs_directional_shadow.glsl"
 #include "includes/gs_lighting_common.glsl"
+#include "includes/gs_srgb.glsl"
 
 #ifndef GS_SORT_KEY_BITS
 #define GS_SORT_KEY_BITS 64
@@ -885,24 +886,40 @@ vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out m
 }
 
 #if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
+// What the 5x5 grid needs to know of the shape of a splat.
+struct GsReceiverShape {
+    bool thin_x;
+    bool thin_z;
+    vec2 width;
+    float yy;
+    vec2 focal;
+};
+
+// The cheap part of the grid's conditions: a flat splat with a usable ellipse in front of the camera. The caller asks this
+// before it forms the two end colours, so that a large round splat does not pay for a second light loop.
+bool gs_receiver_shape(vec3 scale, vec3 point, vec3 conic, out GsReceiverShape shape) {
+    vec3 s = abs(scale);
+    shape.thin_x = s.x <= s.y && s.x <= s.z;
+    shape.thin_z = !shape.thin_x && s.z < s.y;
+    float thickness = shape.thin_x ? s.x : shape.thin_z ? s.z : s.y;
+    shape.width = vec2(shape.thin_x ? s.y : s.x, shape.thin_z ? s.y : s.z);
+    shape.yy = 0.0;
+    shape.focal = vec2(params.projection_matrix[0].x, params.projection_matrix[1].y) * params.viewport_size * 0.5;
+    if (!(thickness > 0.0 && 8.0 * thickness <= min(shape.width.x, shape.width.y) && conic.x > 0.0)) { return false; }
+    shape.yy = conic.z - conic.y * conic.y / conic.x;
+    return shape.yy > 0.0 && all(greaterThan(abs(shape.focal), vec2(1e-6))) &&
+            -point.z > params.near_plane && -point.z < params.far_plane;
+}
+
 // Project a 5x5 grid in the whitened ellipse onto the receiver plane and pack
 // filtered directional visibility into four bits per sample. Keep the centre
 // shadow from the light loop if any sample is invalid or visibility is uniform.
-bool gs_receiver_grid(vec3 scale, vec4 rotation, vec3 point, vec3 normal, float bias,
+bool gs_receiver_grid(GsReceiverShape shape, vec4 rotation, vec3 point, vec3 normal, float bias,
         vec3 conic, float sigma2, bool leaf, float centre, out uvec4 samples) {
-    vec3 s = abs(scale);
-    bool thin_x = s.x <= s.y && s.x <= s.z;
-    bool thin_z = !thin_x && s.z < s.y;
-    float thickness = thin_x ? s.x : thin_z ? s.z : s.y;
-    vec2 width = vec2(thin_x ? s.y : s.x, thin_z ? s.y : s.z);
-    if (!(thickness > 0.0 && 8.0 * thickness <= min(width.x, width.y) && conic.x > 0.0)) { return false; }
-    float yy = conic.z - conic.y * conic.y / conic.x;
-    vec2 focal = vec2(params.projection_matrix[0].x, params.projection_matrix[1].y) * params.viewport_size * 0.5;
-    if (!(yy > 0.0 && all(greaterThan(abs(focal), vec2(1e-6))) &&
-            -point.z > params.near_plane && -point.z < params.far_plane)) { return false; }
+    float yy = shape.yy;
     mat3 basis = mat3(scene_data_block.data.view_matrix);
-    vec3 a = thin_x ? vec3(0, 1, 0) : vec3(1, 0, 0);
-    vec3 b = thin_z ? vec3(0, 1, 0) : vec3(0, 0, 1);
+    vec3 a = shape.thin_x ? vec3(0, 1, 0) : vec3(1, 0, 0);
+    vec3 b = shape.thin_z ? vec3(0, 1, 0) : vec3(0, 0, 1);
     vec3 tangent = normalize(basis * gs_quat_rotate(rotation, a));
     vec3 bitangent = normalize(basis * gs_quat_rotate(rotation, b));
     vec3 plane = cross(tangent, bitangent);
@@ -914,12 +931,12 @@ bool gs_receiver_grid(vec3 scale, vec4 rotation, vec3 point, vec3 normal, float 
         vec2 unit = (vec2(j % 5u, j / 5u) - 2.0) * GS_GRID_STEP;
         float dv = unit.y / sqrt(yy);
         float du = (unit.x - dv * conic.y / xx) / xx;
-        vec3 ray = point / -point.z + vec3(vec2(du, dv) / focal, 0.0);
+        vec3 ray = point / -point.z + vec3(vec2(du, dv) / shape.focal, 0.0);
         float denom = dot(plane, ray);
         if (!(abs(denom) > 1e-6)) { return false; }
         vec3 sample_pos = ray * (dot(plane, point) / denom);
         vec3 delta = sample_pos - point;
-        vec2 local = vec2(dot(delta, tangent), dot(delta, bitangent)) / width;
+        vec2 local = vec2(dot(delta, tangent), dot(delta, bitangent)) / shape.width;
         if (!(-sample_pos.z > params.near_plane && -sample_pos.z < params.far_plane &&
                 dot(local, local) <= sigma2)) { return false; }
         float v = j == 12u ? centre : gs_directional_shadow(0u, sample_pos, n, scene_data_block.data.taa_frame_count, bias);
@@ -950,6 +967,16 @@ bool gs_receiver_grid(vec3 scale, vec4 rotation, vec3 point, vec3 normal, float 
     return true;
 }
 #endif
+
+// Light on a splat, in linear light like on a mesh (#1861). p_captured is the splat's own colour, sRGB-encoded; p_removed is
+// the share of it that shadows remove; p_light is all light that the scene adds, in linear light. Returns the encoded colour
+// for blending. A splat without light and shadow keeps its colour bit by bit.
+vec3 gs_light_splat(vec3 p_captured, float p_removed, vec3 p_light) {
+    if (p_removed == 0.0 && p_light == vec3(0.0)) { return p_captured; }
+    // Hand NaN and Inf on to the caller's check (#1168); the curve would hide them.
+    if (!gs_color_is_finite(p_captured) || !gs_color_is_finite(p_light)) { return p_captured + p_light; }
+    return gs_linear_to_splat(gs_splat_to_linear(p_captured) * (1.0 - p_removed) + p_light);
+}
 
 // Compute entry point for the active tile binning pass.
 void main() {
@@ -1668,7 +1695,7 @@ void main() {
     if (params.debug_overlay_flags.w > 0.5) {
         sh_color = vec3(0.7);
     }
-    vec3 sh_albedo = clamp(sh_color, vec3(0.0), vec3(1.0));
+    vec3 sh_albedo = clamp(sh_color, vec3(0.0), vec3(1.0)); // Encoded; decoded below, where a light asks for it.
 
     vec3 view_pos_scene = (scene_data_block.data.view_matrix * vec4(g.position, GS_POSITION_FRAME_W)).xyz;
     vec3 view_dir_scene = normalize(-view_pos_scene);
@@ -1702,7 +1729,14 @@ void main() {
     uint lighting_mode = params.lighting_mode.x;
     float sh_base_scale = (lighting_mode == 0u) ? 1.0 : params.lighting_config.y;
     // Per-splat direct lighting (Option A): add real-time lights before rasterization.
-    vec3 final_color = sh_color * sh_base_scale;
+    vec3 final_color = sh_color * sh_base_scale; // Encoded; gs_light_splat() below adds the light.
+    // Region emission does not depend on lights. Its colour is encoded like that of a mesh material.
+    vec3 emission = region_emissive_opacity.rgb;
+    if (emission != vec3(0.0)) { emission = gs_splat_to_linear(emission); } // Few splats glow; black is black in both.
+    vec3 added_light = emission; // Linear.
+    // Fraction of the captured colour that engine shadows remove from this splat. sh_occlusion already carries the share of
+    // each light (gs_captured_light_share), so a dim light removes little (#1860).
+    float shadow_weight = 0.0;
     float shadow_strength = clamp(params.shadow_strength.x, 0.0, 1.0);
     bool shadow_sampling_enabled = shadow_strength > 0.0;
     float sh_occlusion = 0.0;
@@ -1728,7 +1762,14 @@ void main() {
 
             hvec3 h_normal_base = hvec3(normal_view);
             hvec3 h_view = hvec3(view_dir);
-            hvec3 h_albedo = hvec3(sh_albedo);
+            // Light needs a reflectance, and the only colour a splat has is the one it was captured with, the light of the
+            // capture included. Taken as albedo it is too dark where the capture was dark. Grading and tint came first, so
+            // they act on the encoded colour and lights shine on the graded one. Without any light all that the albedo
+            // multiplies is 0, so it is not decoded.
+            bool has_light = scene_data_block.data.directional_light_count > 0u || (params.light_counts.x | params.light_counts.y) != 0u ||
+                    bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT);
+            hvec3 h_albedo = hvec3(0.0);
+            if (has_light) { h_albedo = hvec3(gs_splat_to_linear(sh_albedo)); }
             half roughness = half(1.0);
             half metallic = half(0.0);
             half specular = half(0.5);
@@ -1739,12 +1780,14 @@ void main() {
             hvec3 energy_compensation = hvec3(1.0);
 
             uint light_mask = params.light_counts.w;
+            float shadow_occlusion = 0.0;
             gs_accumulate_directional_lights(view_pos_scene, normal_view, receiver_bias, shadow_sampling_enabled,
                     light_mask, h_normal_base, h_view, h_albedo, roughness, metallic, f0, alpha, uv,
-                    energy_compensation, diffuse_light, specular_light, sh_occlusion);
+                    energy_compensation, diffuse_light, specular_light, shadow_occlusion, sh_occlusion);
 #if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
             // Separate directional and local occlusion only for plausible receivers.
-            // Their ordinary combined occlusion is still the maximum.
+            // Their ordinary combined occlusion is still the maximum. Lamps must not decide whether the grid is used:
+            // a lamp that fades to 0 would then switch the sun's shadow edge (#1860).
             float directional_occ = sh_occlusion;
             bool sample_grid = grid_capacity > 0u && shadow_sampling_enabled && splat_ref.instance_id == 0u &&
                     selected.level != GS_DRAWN_NODE_LEVEL_NONE && normal_mode != 1u && params.debug_hlod_level_tint == 0u &&
@@ -1792,41 +1835,46 @@ void main() {
             // Use the very same rounded cross term the raster will invert.
             grid_conic.y = unpackHalf2x16(gs_pack_conic_y_and_index(conic.y, 0u)).x;
 #endif
-            if (sample_grid && sh_occlusion == 0.0 &&
-                    gs_receiver_grid(g.scale, world_rotation, view_pos, normal_view, receiver_bias, grid_conic, ellipse_sigma2,
-                            selected.level == 0u, 1.0 - directional_occ, grid_samples)) {
-                // Exactly one directional source, no local SH occlusion. Form two
-                // radiance endpoints with identical local lights and emissive colour.
+            GsReceiverShape receiver_shape;
+            if (sample_grid && gs_receiver_shape(g.scale, view_pos, grid_conic, receiver_shape)) {
+                // Exactly one directional source. Form two endpoints in linear light with identical
+                // local lights and emissive colour; the raster encodes their mix. Here sh_occlusion is that of the lamps alone.
                 hvec3 full_diffuse = hvec3(0.0), full_specular = hvec3(0.0);
-                float unused = 0.0;
+                float unused = 0.0, unused_share = 0.0;
                 gs_accumulate_directional_lights(view_pos, normal_view, receiver_bias, false,
                         light_mask, h_normal_base, h_view, h_albedo, roughness, metallic, f0, alpha, uv,
-                        energy_compensation, full_diffuse, full_specular, unused);
+                        energy_compensation, full_diffuse, full_specular, unused, unused_share);
                 vec3 other = vec3((diffuse_light - directional_diffuse) * h_albedo +
                         (specular_light - directional_specular)) * params.lighting_config.x;
                 vec3 direct_open = vec3(full_diffuse * h_albedo + full_specular) * params.lighting_config.x;
                 vec3 ambient = bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT)
                         ? scene_data_block.data.ambient_light_color_energy.rgb * vec3(h_albedo) : vec3(0.0);
                 float indirect = clamp(params.lighting_config.y, 0.0, 1.0);
-                vec3 base = other + region_emissive_opacity.rgb;
-                grid_dark = base + final_color * (1.0 - shadow_strength) + ambient * ((1.0 - indirect) + indirect * shadow_strength);
-                grid_lit = base + final_color + direct_open + ambient * (1.0 - indirect);
-                grid_ready = gs_shadow_grid_endpoints(grid_dark, grid_lit);
+                vec3 base = other + emission;
+                vec3 captured = gs_splat_to_linear(final_color);
+                // What the shadows remove without and with a full shadow of the sun: the same weight as below.
+                float sun_share = gs_captured_light_share(directional_lights.data[0].color * directional_lights.data[0].energy);
+                float lit_weight = shadow_strength * clamp(sh_occlusion, 0.0, 1.0);
+                float dark_weight = max(lit_weight, shadow_strength * sun_share);
+                grid_dark = base + captured * (1.0 - dark_weight) + ambient * ((1.0 - indirect) + indirect * dark_weight);
+                grid_lit = base + captured * (1.0 - lit_weight) + direct_open + ambient * ((1.0 - indirect) + indirect * lit_weight);
+                // Where the sun's shadow changes nothing (a sun of energy 0, or a splat that a lamp's shadow already
+                // darkened and that faces away from the sun), the 24 shadow samples are not taken.
+                grid_ready = grid_dark != grid_lit && gs_shadow_grid_endpoints(grid_dark, grid_lit) &&
+                        gs_receiver_grid(receiver_shape, world_rotation, view_pos, normal_view, receiver_bias, grid_conic, ellipse_sigma2,
+                                selected.level == 0u, 1.0 - shadow_occlusion, grid_samples);
             }
             sh_occlusion = max(sh_occlusion, directional_occ);
 #endif
-            // Fraction of the baked SH radiance that engine shadows remove from this splat.
-            float shadow_weight = 0.0;
             if (shadow_strength > 0.0 && sh_occlusion > 0.0) {
                 shadow_weight = shadow_strength * clamp(sh_occlusion, 0.0, 1.0);
-                final_color *= 1.0 - shadow_weight;
             }
 
             // Match Godot's forward path: diffuse light is multiplied by albedo at the end.
             diffuse_light *= h_albedo;
             diffuse_light *= (half(1.0) - metallic);
             vec3 direct = vec3(diffuse_light + specular_light) * params.lighting_config.x;
-            final_color += direct;
+            added_light += direct;
 
             // Blend engine ambient out as SH indirect approaches full strength to avoid
             // double-counting baked indirect from the SH DC term.
@@ -1838,8 +1886,7 @@ void main() {
             // available here. With sky-sourced ambient the engine leaves that colour at
             // its (default black) value and meshes sample the sky cubemap instead, which
             // this pass does not bind, so a shadowed splat under sky ambient still goes
-            // dark. Like the pre-existing ambient term, the product mixes the splat's
-            // display-encoded colour with linear ambient. The weight clamps k to [0, 1]
+            // dark. The weight clamps k to [0, 1]
             // on purpose: ambient is not scaled by the SH gain when k > 1.
             SceneData scene_data = scene_data_block.data;
             if (bool(scene_data.flags & SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT)) {
@@ -1847,13 +1894,13 @@ void main() {
                 float ambient_blend = (1.0 - sh_indirect) + sh_indirect * shadow_weight;
                 if (ambient_blend > 0.0) {
                     vec3 ambient = scene_data.ambient_light_color_energy.rgb;
-                    final_color += ambient * vec3(h_albedo) * ambient_blend;
+                    added_light += ambient * vec3(h_albedo) * ambient_blend;
                 }
             }
         }
     }
 
-    final_color += region_emissive_opacity.rgb; // Emission is independent of direct and ambient lighting.
+    final_color = gs_light_splat(final_color, shadow_weight, added_light);
 #if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
     grid_ready = grid_ready && gs_color_is_finite(final_color);
 #endif

@@ -22,9 +22,6 @@ const BenchmarkSceneContract = preload("res://scripts/benchmark_scene_contract.g
 @export var fly_look_ahead: float = 5.0
 @export var fly_speed_scale: float = 1.0
 
-# Route policy override: -1 = use project default, 0 = resident, 1 = streaming.
-@export var route_policy_override: int = -1
-
 # Wind (applied to the splat node).
 @export var enable_wind: bool = false
 @export var wind_strength: float = 0.5
@@ -68,14 +65,6 @@ func _ready() -> void:
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 
-	# Apply route policy override before the splat node is created, so the
-	# renderer sees the correct policy when it first initialises.
-	if route_policy_override >= 0:
-		ProjectSettings.set_setting(
-			"rendering/gaussian_splatting/streaming/route_policy",
-			route_policy_override
-		)
-		print("[SYNTHETIC] Route policy overridden to %d" % route_policy_override)
 	_scene_name = BenchmarkSceneContract.scene_id_from_path(get_tree().current_scene.scene_file_path)
 	if _lane_id.is_empty():
 		_lane_id = _scene_name
