@@ -45,14 +45,6 @@ How to work with them:
    (`gs-explorer` in Claude Code, `gs_explorer` in Codex). It returns file:line
    summaries instead of file contents.
 
-## Never a source of truth / not worth reading
-
-- `docs/agent_memory/` is legacy.
-- `docs/reports/`, `docs/assets/data/` and `docs/architecture/generated/` are
-  generated or archived.
-- `*.gen.h` files are generated shader headers. Read the `.glsl` instead.
-- `thirdparty/`, `doc/translations/`. Search `thirdparty/<lib>` by explicit path if
-  you need a vendored header.
-
-The repo's `.ignore` already keeps these out of default searches. Use
-`rg --no-ignore-dot` to override.
+Generated or legacy, not worth reading: `docs/agent_memory/`, `docs/reports/`,
+`docs/assets/data/`, `docs/architecture/generated/`, `*.gen.h` (read the `.glsl`),
+`doc/translations/`. Search `thirdparty/<lib>` by explicit path for a vendored header.

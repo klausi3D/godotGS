@@ -16,66 +16,24 @@
   },
   "blocked": {
     "A": {
-      "S1": {
-        "issue": "#1313",
-        "followup": "#1313 per-light caster counters; the casters themselves are #1095 / #1163",
-        "reason": "No per-light shadow_casters_rastered counter and no NO_CASTER_RASTERED count are published; the shadow raster rasterizes no splats today.",
-        "expected_failures": [
-          "missing:shadow_casters_rastered",
-          "missing:shadow_no_caster_rastered"
-        ]
-      },
       "V1": {
         "issue": "#788",
-        "followup": "GR-16 (HLOD refuses view_count != 1); no dedicated issue yet; V1 deferred by the maintainer 2026-11-05",
-        "reason": "No split-screen variant job exists yet; V1 cannot be evaluated.",
+        "followup": "ADR 9.3 row V1; deferred by the maintainer 2026-11-05; needs an issue of its own",
+        "reason": "The gate has no split-screen job yet: the harness draws one view and the verdict has no V1 evaluator.",
         "expected_failures": [
           "missing:split_screen_job",
           "coverage:below_minimum"
-        ]
-      },
-      "C2": {
-        "issue": "#1310",
-        "followup": "#1310 close-range mesh/splat ordering",
-        "reason": "The cause is variant B's. The old reason, the missing world (#788), is gone: variant A draws its world since 2026-12-24. Inside pose: about half the character's silhouette is in front of the foliage slab by up to 0.14 m (CPU depth reference), but the frame shows the slab over it on every inside-pose frame (agreement 0.197). Front and behind poses agree 100 %.",
-        "expected_failures": [
-          "value:character_mask_disagrees"
         ]
       }
     },
     "B": {
-      "S1": {
-        "issue": "#1313",
-        "followup": "#1313 per-light caster counters; the casters themselves are #1095 / #1163",
-        "reason": "No per-light shadow_casters_rastered counter and no NO_CASTER_RASTERED count are published; the shadow raster rasterizes no splats today.",
-        "expected_failures": [
-          "missing:shadow_casters_rastered",
-          "missing:shadow_no_caster_rastered"
-        ]
-      },
       "V1": {
         "issue": "#788",
-        "followup": "GR-16 (HLOD refuses view_count != 1); no dedicated issue yet; V1 deferred by the maintainer 2026-11-05",
-        "reason": "No split-screen variant job exists yet; V1 cannot be evaluated.",
+        "followup": "ADR 9.3 row V1; deferred by the maintainer 2026-11-05; needs an issue of its own",
+        "reason": "The gate has no split-screen job yet: the harness draws one view and the verdict has no V1 evaluator. A probe on software Vulkan (not a GPU) drew two views of this variant in one frame, but one view was not always the same as when drawn alone.",
         "expected_failures": [
           "missing:split_screen_job",
           "coverage:below_minimum"
-        ]
-      },
-      "C2": {
-        "issue": "#1310",
-        "followup": "#1310 close-range mesh/splat ordering",
-        "reason": "Inside pose: about half the character's silhouette is in front of the foliage slab by up to 0.14 m (CPU depth reference), but the frame shows the slab over it on every inside-pose frame (agreement 0.197). Front and behind poses agree 100 %.",
-        "expected_failures": [
-          "value:character_mask_disagrees"
-        ]
-      },
-      "T1": {
-        "issue": "#1311",
-        "followup": "#1311 intermittent first-frame settle",
-        "reason": "Intermittent: the first frame of the frozen segment differs from the other 119 (sorted_splats off by one) although every input digest is equal. Runs 1-3 passed, run 4 failed. A passing run therefore reports stale-block: do not remove this entry on one pass.",
-        "expected_failures": [
-          "value:frames_differ"
         ]
       }
     }
@@ -86,21 +44,30 @@
         "reason": "intermittent: while the world still streams, a coarser node of it is drawn and the card behind the fence shows through. Red are only frames 0 and 1, and only in runs where the finer node arrives after frame 0 (seen in variant B: 2 of 3 runs, local RTX 3090, 2026-12-15; not in variant A's two runs of 2026-12-24)."
       },
       "A6": {
-        "reason": "as in variant B: on the two frames where the ball enters and leaves the cursor (234 and 366) the pixel mixes the ball's dark rim with the fence behind it, and its colour is nearer to the fence. The query is right; why the rim is dark there is open (#1703)."
+        "reason": "needs an owner decision, no limit was changed: the query and the CPU reference agree in every frame. In frames 234 and 366 the cursor pixel is part ball and part fence (fence share 0.35 and 0.38), and the ball's side there lies in its own sun shadow, so the bright fence decides the colour. The world half of A6 judges only pixels that show one surface; the target half does not (#1703)."
       },
-      "S3": {
-        "reason": "1 of 600 frames (398) at ratio 0.601 (limit 0.6); median 0.29. The cause is not known (#1848)."
+      "S1": {
+        "reason": "needs an owner decision, no limit was changed: Godot keeps the shadow of a lamp until something near it changes, so most frames have no omni pass, but S1 asks for one in every frame, also in the 120 frozen ones (#1424). The lamps do cast when Godot draws their shadow. RTX 3080 (run 51747994969): only omni_1 was redrawn, in frames 32 and 360, with all six faces and over 130,000 splats. Software Vulkan, not a GPU: all four cast on six faces during the warm-up (116,652 to 139,844 splats), after a first drawing with no casters."
       }
     },
     "B": {
       "A4": {
         "reason": "intermittent: while the world still streams, a coarser node of it is drawn and the card behind the fence shows through. Red are only frames 0 and 1, and only in runs where the finer node arrives after frame 0 (2 of 3 runs, local RTX 3090, 2026-12-15)."
       },
+      "A6": {
+        "reason": "needs an owner decision, no limit was changed: the query and the CPU reference agree in every frame. In frames 234 and 366 the cursor pixel is part ball and part fence (fence share 0.35 and 0.38), and the ball's side there lies in its own sun shadow, so the bright fence decides the colour. The world half of A6 judges only pixels that show one surface; the target half does not (#1703)."
+      },
       "S3": {
-        "reason": "needs triage (renderer vs reference): 1 of 600 frames at ratio 0.601 (limit 0.6); median 0.29."
+        "reason": "if only the first frames are red, the world was still streaming, as in A4: a coarse ground is drawn until the finer nodes arrive, and small shadows get lost on it. No recorded gate run shows this. Seen on software Vulkan (not a GPU) while the world loaded: ratio 0.80 for S3 at an earlier place right of the middle and 0.89 for S4, both below the limit again in the next frame."
+      },
+      "S1": {
+        "reason": "needs an owner decision, no limit was changed: Godot keeps the shadow of a lamp until something near it changes, so most frames have no omni pass, but S1 asks for one in every frame, also in the 120 frozen ones (#1424). The lamps do cast when Godot draws their shadow. RTX 3080 (run 51747994969): only omni_1 was redrawn, in frames 32 and 360, with all six faces and over 130,000 splats. Software Vulkan, not a GPU: all four cast on six faces during the warm-up (116,652 to 139,844 splats), after a first drawing with no casters."
       },
       "B1": {
         "reason": "intermittent: for up to two consecutive frames among the first eight the device holds 191.8 MB that are in no ledger; where that moment falls before frame 0, B1 passes. In those frames device 410.5 MB less Godot's measured baseline 18.5 MB is 392.0 MB, the ledger holds 200.2 MB. The other frames are complete: device 218.7 MB less the baseline is 200.2 MB, within 3 kB of the ledger since #1697 (local RTX 3090, 2026-12-15)."
+      },
+      "T1": {
+        "reason": "a red T1 is a real one, because it passed in all 60 recorded RTX 3080 runs from 2026-12-23 to 2026-12-25: its old block as intermittent (#1311) is gone. The flicker at rest is still open (#1820)."
       }
     }
   }
