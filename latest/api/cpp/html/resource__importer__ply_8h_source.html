@@ -149,7 +149,7 @@ $(function(){initNavTree('resource__importer__ply_8h_source.html','',''); });
 <div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>    <span class="comment">//       instead of text .tres to avoid multi-hundred-MB text parsing during</span></div>
 <div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span>    <span class="comment">//       scene loads.</span></div>
 <div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span>    <span class="comment">//   v7: per-chunk streaming bake (start_idx/count/center/max_radius/bounds)</span></div>
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>    <span class="comment">//       now stored on the asset so GaussianStreamingSystem::register_asset</span></div>
+<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>    <span class="comment">//       now stored on the asset so the chunk-streaming route (deleted since)</span></div>
 <div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>    <span class="comment">//       can skip the per-splat center/bounds pass on scene load. Old</span></div>
 <div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span>    <span class="comment">//       caches without the bake fall through to the runtime compute path</span></div>
 <div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span>    <span class="comment">//       (no breakage), but reimporting recovers the ~7-9s startup win on</span></div>

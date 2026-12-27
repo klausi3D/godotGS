@@ -18,13 +18,8 @@ var searchData=
   ['viewtexturecosts_15',['ViewTextureCosts',['../classgs__hlod__budget_1_1ViewTextureCosts.html',1,'gs_hlod_budget']]],
   ['viewtexturelayout_16',['ViewTextureLayout',['../structgs__hlod__budget_1_1ViewTextureLayout.html',1,'gs_hlod_budget']]],
   ['visiblechunkrefgpu_17',['VisibleChunkRefGPU',['../structVisibleChunkRefGPU.html',1,'']]],
-  ['visiblelodselection_18',['VisibleLODSelection',['../structRenderStreamingOrchestrator_1_1VisibleLODSelection.html',1,'RenderStreamingOrchestrator']]],
-  ['visiblescanstarvationinput_19',['VisibleScanStarvationInput',['../structStreamingQueuePressureController_1_1VisibleScanStarvationInput.html',1,'StreamingQueuePressureController']]],
-  ['volume_20',['Volume',['../structgs__light__view__cut_1_1Volume.html',1,'gs_light_view_cut']]],
-  ['voxel_21',['Voxel',['../structgs__collision_1_1Voxel.html',1,'gs_collision']]],
-  ['voxelbox_22',['VoxelBox',['../structgs__collision_1_1VoxelBox.html',1,'gs_collision']]],
-  ['voxelgrid_23',['VoxelGrid',['../classgs__collision_1_1VoxelGrid.html',1,'gs_collision']]],
-  ['vrambudgetconfig_24',['VRAMBudgetConfig',['../structVRAMBudgetConfig.html',1,'']]],
-  ['vrambudgetregulator_25',['VRAMBudgetRegulator',['../classVRAMBudgetRegulator.html',1,'']]],
-  ['vramdebugstats_26',['VRAMDebugStats',['../structVRAMDebugStats.html',1,'']]]
+  ['volume_18',['Volume',['../structgs__light__view__cut_1_1Volume.html',1,'gs_light_view_cut']]],
+  ['voxel_19',['Voxel',['../structgs__collision_1_1Voxel.html',1,'gs_collision']]],
+  ['voxelbox_20',['VoxelBox',['../structgs__collision_1_1VoxelBox.html',1,'gs_collision']]],
+  ['voxelgrid_21',['VoxelGrid',['../classgs__collision_1_1VoxelGrid.html',1,'gs_collision']]]
 ];

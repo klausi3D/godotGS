@@ -92,8 +92,6 @@ var dir_daa26d30b61fdbb555b4333281d6a287 =
     [ "render_route_labels.h", "render__route__labels_8h.html", "render__route__labels_8h" ],
     [ "render_sorting_orchestrator.cpp", "render__sorting__orchestrator_8cpp.html", null ],
     [ "render_sorting_orchestrator.h", "render__sorting__orchestrator_8h.html", "render__sorting__orchestrator_8h" ],
-    [ "render_streaming_orchestrator.cpp", "render__streaming__orchestrator_8cpp.html", "render__streaming__orchestrator_8cpp" ],
-    [ "render_streaming_orchestrator.h", "render__streaming__orchestrator_8h.html", "render__streaming__orchestrator_8h" ],
     [ "rendering_diagnostics.cpp", "rendering__diagnostics_8cpp.html", null ],
     [ "rendering_diagnostics.h", "rendering__diagnostics_8h.html", "rendering__diagnostics_8h" ],
     [ "rendering_error.cpp", "rendering__error_8cpp.html", "rendering__error_8cpp" ],

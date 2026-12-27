@@ -9,6 +9,5 @@ var searchData=
   ['rendermode_6',['RenderMode',['../classGaussianSplatRenderer.html#a91cb3531ac5079da25fb4c11d1376472',1,'GaussianSplatRenderer']]],
   ['renderpasskind_7',['RenderPassKind',['../classGaussianSplatRenderer.html#a2ab78261871dc4851f8f7e71a30e6b79',1,'GaussianSplatRenderer']]],
   ['renderroutebackend_8',['RenderRouteBackend',['../namespaceGaussianRenderPipeline.html#aadb0bb0bf34a154aafbb439a840dcbfd',1,'GaussianRenderPipeline']]],
-  ['residencyrequeststate_9',['ResidencyRequestState',['../namespaceGaussianStreamingTypes.html#aadc1cbfe1f4c02ba19aa0dd29b91fc7d',1,'GaussianStreamingTypes']]],
-  ['route_10',['Route',['../structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bb',1,'GaussianSplatting::ComputeInfrastructure::FallbackDecision']]]
+  ['route_9',['Route',['../structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bb',1,'GaussianSplatting::ComputeInfrastructure::FallbackDecision']]]
 ];

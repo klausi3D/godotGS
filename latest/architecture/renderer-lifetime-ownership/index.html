@@ -3791,28 +3791,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#gaussianstreamingsystem" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        GaussianStreamingSystem
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#streamingglobalatlasregistry" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        StreamingGlobalAtlasRegistry
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#deferreddeletionqueue" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5284,28 +5262,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#gaussianstreamingsystem" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        GaussianStreamingSystem
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#streamingglobalatlasregistry" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        StreamingGlobalAtlasRegistry
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#deferreddeletionqueue" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5515,9 +5471,9 @@ which mutexes or threading rules guard the owner. It exists because leaks such a
 leak and failed-init cascades can only be reasoned about against one ownership map.</p>
 <p>The doc complements:</p>
 <ul>
-<li><a href="https://github.com/klausi3D/godotGS/blob/c440ee3e50e956caffb2130046ef6a4c3c4f3f9e/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/6029144c4007c49603f84d1d8b4d1c440bb7f510/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
   — subsystem composition and data flow.</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/c440ee3e50e956caffb2130046ef6a4c3c4f3f9e/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/6029144c4007c49603f84d1d8b4d1c440bb7f510/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
   — VRAM-budget policy and persistent-buffer sizing.</li>
 <li><a href="../stage-first-ownership-inventory/"><code>docs/architecture/stage-first-ownership-inventory.md</code></a>
   — stage-level write ownership for the decomposition work package (#356). That page is a
@@ -5567,17 +5523,9 @@ GaussianSplatRenderer                               renderer/gaussian_splat_rend
 │                                                      5 resident_* contract buffers
 ├── data orchestrator (RenderDataOrchestrator)
 │   └── streaming_state (StreamingState)            renderer/render_types/render_state_types.h
-│       ├── Ref&lt;GaussianStreamingSystem&gt; current_streaming_system
 │       └── shared_dynamic_asset_handle (handed back to the manager on teardown)
 └── sorting orchestrator (RenderSortingOrchestrator)
     └── sorting_state (SortingState)                ── Ref&lt;IGPUSorter&gt; gpu_sorter
-
-GaussianStreamingSystem                             core/gaussian_streaming.h
-├── persistent_buffer (RID; chunks occupy buffer_slot ranges inside it)
-├── quantization_buffer (plain member)
-├── upload_pipeline (StreamingUploadPipeline: pack threads, pending uploads)
-└── global_atlas_registry (StreamingGlobalAtlasRegistry)
-    └── asset_meta_buffer, chunk_meta_buffer, asset_chunk_index_buffer
 
 TileRenderer                                        renderer/tile_renderer.h
 ├── TileRenderTargets, TileShaderResources, TileGlobalSortResources (Ref&lt;IGPUSorter&gt; sorter)
@@ -5738,8 +5686,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      <code>instance_count_buffer</code>) and five resident contract buffers (<code>resident_atlas_gaussian_buffer</code>,
      <code>resident_asset_meta_buffer</code>, <code>resident_asset_chunk_index_buffer</code>,
      <code>resident_chunk_meta_buffer</code>, <code>resident_quantization_buffer</code>).</li>
-<li>In <code>RenderDataOrchestrator</code>: <code>StreamingState</code> (<code>memory_stream</code>, <code>current_streaming_system</code>,
-     <code>shared_dynamic_asset_handle</code>).</li>
+<li>In <code>RenderDataOrchestrator</code>: <code>StreamingState</code> (<code>shared_dynamic_asset_handle</code>).</li>
 <li>In <code>RenderSortingOrchestrator</code>: <code>SortingState</code> (<code>gpu_sorter</code>).</li>
 <li><strong>Created where:</strong></li>
 <li>The constructor <code>GaussianSplatRenderer(RenderingDevice *)</code>, under
@@ -5747,7 +5694,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      <code>GaussianSplatSceneDirector::RendererLifecycleOwner::create()</code>.</li>
 <li>The constructor eagerly instantiates every <code>SubsystemState</code> sub-owner except <code>rasterizer</code>,
      including <code>device_manager</code>, which it also initializes.</li>
-<li><code>memory_stream</code> is created in the <code>RenderDataOrchestrator</code> constructor.</li>
 <li><code>tile_renderer_state.renderer</code> and <code>rasterizer</code> are created in
      <code>RenderResourceOrchestrator::create_gpu_resources_safe()</code>, which also builds the sorter and its
      sort buffers through <code>refresh_gpu_sorter()</code>.</li>
@@ -5772,8 +5718,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 <li><code>shadow_blit_state.clear(rd)</code>.</li>
 <li>TileRenderer: <code>_forget_tile_renderer_outputs()</code>, <code>cleanup()</code>, <code>unref()</code>.</li>
 <li><code>test_data_state.mesh_instances.clear()</code>.</li>
-<li><code>current_streaming_system.unref()</code>.</li>
-<li><code>memory_stream-&gt;shutdown()</code>, then <code>unref()</code>.</li>
 <li><code>_invalidate_static_chunk_caches(true)</code>.</li>
 <li><code>gpu_culler</code>, <code>interactive_state_manager</code>, <code>debug_overlay_system</code>: <code>shutdown()</code> then
      <code>unref()</code> each, in that order.</li>
@@ -5881,85 +5825,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
    version was fixed by #388. The eviction is in <code>_evict_oldest_cached_framebuffer_if_needed()</code>
    and <code>_evict_oldest_framebuffer_validation_if_needed()</code>.</p>
 </li>
-</ol>
-<h3 id="gaussianstreamingsystem">GaussianStreamingSystem<a class="headerlink" href="#gaussianstreamingsystem" title="Permanent link">¶</a></h3>
-<ol>
-<li><strong>Owner identity:</strong> <code>GaussianStreamingSystem</code> (<code>core/gaussian_streaming.h</code>), a <code>RefCounted</code>.</li>
-<li><strong>What it owns:</strong></li>
-<li><code>persistent_buffer</code> and its right-sizing counters (<code>streaming_initial_capacity</code>,
-     <code>streaming_current_capacity</code>, <code>streaming_max_capacity</code>, <code>streaming_grow_count</code>).</li>
-<li>Chunks hold no RID of their own. A <code>StreamingChunk</code> (<code>core/streaming_asset_types.h</code>) records
-     a <code>buffer_slot</code> inside <code>persistent_buffer</code> and its <code>upload_device</code>.</li>
-<li>Quantization state is plain members (<code>quantization_buffer</code>, <code>quantization_buffer_size</code>,
-     <code>quantization_gpu_data</code>, …). There is no <code>StreamingQuantization</code> aggregate.
-     <code>_release_quantization_buffer()</code> is defined in <code>core/gaussian_streaming.cpp</code>.</li>
-<li>The <code>frame_data[RING_BUFFER_FRAMES]</code> ring (3 frames), <code>atlas_allocator</code> (CPU slot
-     bookkeeping), <code>global_atlas_registry</code>, and <code>upload_pipeline</code> (<code>StreamingUploadPipeline</code>,
-     which owns the pack threads and pending uploads).</li>
-<li><strong>Created where:</strong></li>
-<li>The constructor runs first.</li>
-<li><code>GaussianStreamingSystem::initialize()</code> allocates <code>persistent_buffer</code> under
-     <code>GS_STARTUP_SCOPE("streaming_persistent_buffer_alloc")</code>, then builds the atlas registry
-     (<code>streaming_atlas_build_cpu</code>) and syncs it to the GPU (<code>streaming_atlas_sync_gpu</code>).</li>
-<li><code>initialize_empty()</code> also allocates <code>persistent_buffer</code>.</li>
-<li><code>_grow_persistent_buffer()</code> grows it.</li>
-<li><strong>Destroyed where:</strong></li>
-<li>
-<p><code>~GaussianStreamingSystem()</code> runs, in order:</p>
-<ol>
-<li><code>_layout_hint_reset_state(this)</code>.</li>
-<li><code>_stop_pack_threads()</code>, which delegates to <code>upload_pipeline</code>.</li>
-<li><code>_clear_pending_uploads()</code>.</li>
-<li>Resolve <code>rd</code>: <code>primary_device_override</code>, then <code>last_upload_device</code>, then
-    <code>GaussianSplatManager::get_primary_rendering_device()</code>, else null.</li>
-<li><code>_release_persistent_buffer(rd, "destructor")</code>.</li>
-<li><code>global_atlas_registry.cleanup(rd)</code>.</li>
-<li><code>_release_quantization_buffer(rd, "destructor", false)</code>.</li>
-</ol>
-<p>The per-chunk free loop of the first version no longer exists.
-   - <strong>Idempotent:</strong> yes. <code>_release_persistent_buffer()</code> returns early on an invalid RID and
- always clears the RID and size. <code>_release_quantization_buffer()</code> returns early on an
- invalid RID.
-5. <strong>Threading / locking:</strong> pack threads are stopped first, in the destructor. Whether the rest
-   of the system is single-threaded is <strong>unverified</strong>.
-6. <strong>Known leak vectors / open gaps:</strong> if <code>rd</code> cannot be resolved,
-   <code>_release_persistent_buffer()</code> and <code>_release_quantization_buffer()</code> each <code>WARN_PRINT</code> and drop
-   the RID without freeing it. The upstream owner that destroyed the device first is charged with
-   the leak.</p>
-</li>
-</ol>
-<h3 id="streamingglobalatlasregistry">StreamingGlobalAtlasRegistry<a class="headerlink" href="#streamingglobalatlasregistry" title="Permanent link">¶</a></h3>
-<ol>
-<li><strong>Owner identity:</strong> <code>StreamingGlobalAtlasRegistry</code>
-   (<code>core/streaming_global_atlas_registry.h</code>). It is not <code>RefCounted</code>. It is stored by value as
-   <code>GaussianStreamingSystem::global_atlas_registry</code> and is a friend of that class.</li>
-<li><strong>What it owns:</strong></li>
-<li><code>asset_meta_buffer</code>, <code>chunk_meta_buffer</code> and <code>asset_chunk_index_buffer</code>, each with a size
-     member.</li>
-<li>CPU mirrors (<code>asset_meta_cpu</code>, <code>chunk_meta_cpu</code>, <code>asset_chunk_index_cpu</code>) and dirty
-     tracking.</li>
-<li><code>global_atlas_state</code> (<code>GlobalAtlasState</code>). It republishes those RIDs plus
-     <code>atlas_gaussian_buffer</code> and <code>quantization_buffer</code>, which are borrowed aliases of the parent
-     system's buffers and not owned by the registry.</li>
-<li><strong>Created where:</strong> <code>StreamingGlobalAtlasRegistry::sync_to_gpu()</code>, called from
-   <code>GaussianStreamingSystem::initialize()</code>, <code>initialize_empty()</code> and
-   <code>_run_streaming_frame_pipeline()</code>.</li>
-<li><strong>Destroyed where:</strong></li>
-<li><code>StreamingGlobalAtlasRegistry::cleanup(RenderingDevice *)</code> is called from the parent's
-     destructor, and from the re-initialization paths in <code>initialize()</code> / <code>initialize_empty()</code>
-     after a <code>safe_submit_and_sync</code>.</li>
-<li>Its order:<ol>
-<li>Release the three buffers. Each is freed only if valid; with a null device it
-    <code>WARN_PRINT</code>s instead of freeing. Each RID and size is then reset.</li>
-<li>Clear the CPU mirrors and dirty state.</li>
-<li>Zero <code>global_atlas_state</code> and the per-asset maxima.</li>
-</ol>
-</li>
-<li><strong>Idempotent:</strong> yes (an <code>is_valid()</code> guard per buffer).</li>
-<li><strong>Threading / locking:</strong> owned exclusively by <code>GaussianStreamingSystem</code>. No locking of its
-   own.</li>
-<li><strong>Known leak vectors / open gaps:</strong> the parent's null-device case. Handles are dropped with a
-   warning per buffer, not silently.</li>
 </ol>
 <h3 id="deferreddeletionqueue">DeferredDeletionQueue<a class="headerlink" href="#deferreddeletionqueue" title="Permanent link">¶</a></h3>
 <ol>
@@ -6238,10 +6103,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 <td><code>ShaderCompilationManager::compile_binning_shaders()</code> / <code>compile_prefix_shaders()</code> / <code>compile_raster_shaders()</code></td>
 </tr>
 <tr>
-<td><code>streaming_persistent_buffer_alloc</code>, <code>streaming_atlas_build_cpu</code>, <code>streaming_atlas_sync_gpu</code></td>
-<td><code>GaussianStreamingSystem::initialize()</code></td>
-</tr>
-<tr>
 <td><code>asset_prefetch_parallel</code></td>
 <td><code>GaussianSplatAsset::prefetch_gaussian_data_parallel()</code></td>
 </tr>
@@ -6257,14 +6118,12 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 </table></div>
 <ul>
 <li><strong>Null-device destruction.</strong> Several release paths drop handles when they have no device:</li>
-<li><code>~GaussianStreamingSystem</code> and <code>StreamingGlobalAtlasRegistry::cleanup</code> drop RIDs with a
-    <code>WARN_PRINT</code>.</li>
 <li><code>GPUCuller::_release_resources()</code> drops its handles silently when <code>resource_device</code> is null.</li>
 <li>The sorters' stale-device branches zero RIDs by design.</li>
 <li><code>TileRenderer::cleanup()</code> drops buffer handles only when it was never initialized or has
     already been cleaned up.</li>
 </ul>
-<p>The first two become leaks when the device is destroyed before its users.</p>
+<p>The first one becomes a leak when the device is destroyed before its users.</p>
 <h2 id="thread-safety-contracts">Thread-safety contracts<a class="headerlink" href="#thread-safety-contracts" title="Permanent link">¶</a></h2>
 <ul>
 <li><strong><code>GaussianSplatManager</code> L1–L4 lock hierarchy.</strong> The rules are in the header comment of
@@ -6305,11 +6164,11 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 <ul>
 <li><a href="../stage-first-ownership-inventory/"><code>docs/architecture/stage-first-ownership-inventory.md</code></a>
   — stage-level write ownership for #356 (a 2026-05-20 snapshot).</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/c440ee3e50e956caffb2130046ef6a4c3c4f3f9e/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/6029144c4007c49603f84d1d8b4d1c440bb7f510/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
   — subsystem map and data flow.</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/c440ee3e50e956caffb2130046ef6a4c3c4f3f9e/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/6029144c4007c49603f84d1d8b4d1c440bb7f510/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
   — VRAM budget policy and persistent-buffer right-sizing (PR #344).</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/c440ee3e50e956caffb2130046ef6a4c3c4f3f9e/modules/gaussian_splatting/READING_ORDER.md"><code>modules/gaussian_splatting/READING_ORDER.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/6029144c4007c49603f84d1d8b4d1c440bb7f510/modules/gaussian_splatting/READING_ORDER.md"><code>modules/gaussian_splatting/READING_ORDER.md</code></a>
   — recommended reading sequence for new contributors.</li>
 <li>Related work-package issues and PRs:</li>
 <li><strong>#352</strong>: Renderer Lifetime Proof (this work package). Follow-ups #383, #386, #387, #388
@@ -6339,7 +6198,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-26
+    Source updated: 2026-12-27
   </span>
 
     

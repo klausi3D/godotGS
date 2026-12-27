@@ -28,7 +28,6 @@ var namespaces_dup =
       [ "get_bool_setting", "namespaceGaussianSplattingIO.html#ab99eaf4d677f37252588a8f72c1f8337", null ],
       [ "is_data_log_enabled", "namespaceGaussianSplattingIO.html#a543006a6b849d6d5c7b07deac485a3b8", null ]
     ] ],
-    [ "GaussianStreamingTypes", "namespaceGaussianStreamingTypes.html", "namespaceGaussianStreamingTypes" ],
     [ "GPUSortingConstants", "namespaceGPUSortingConstants.html", [
       [ "is_supported_radix_bits", "namespaceGPUSortingConstants.html#a4f06ef675f58099e57864a2ff554232e", null ],
       [ "overlap_sort_total_bytes", "namespaceGPUSortingConstants.html#a275b1787bebeb947be42da11d9fcf2b6", null ],
@@ -40,14 +39,6 @@ var namespaces_dup =
     ] ],
     [ "gs", "namespacegs.html", "namespacegs" ],
     [ "gs_chunk", "namespacegs__chunk.html", null ],
-    [ "gs_chunk_invariants", "namespacegs__chunk__invariants.html", [
-      [ "_chunk_slot_matches_allocator", "namespacegs__chunk__invariants.html#a2a60ace2440a04e92c3c797755fba7df", null ],
-      [ "_record_streaming_invariant", "namespacegs__chunk__invariants.html#a5b224a2d0a2bf1ae01cdf57c060c0d81", null ],
-      [ "_release_chunk_slot_if_matches", "namespacegs__chunk__invariants.html#a427b9ba170e955e33a304d77defea235", null ],
-      [ "_validate_idle_chunk_invariant", "namespacegs__chunk__invariants.html#ab3e9409e2d9445917ec6d800975c95be", null ],
-      [ "_validate_loaded_chunk_invariant", "namespacegs__chunk__invariants.html#accf021ea0c502bf978e9ba1e17a8af08", null ],
-      [ "_validate_pending_upload_chunk_invariant", "namespacegs__chunk__invariants.html#afab71aab02ae3a07af59477eb9f87d72", null ]
-    ] ],
     [ "gs_collision", "namespacegs__collision.html", "namespacegs__collision" ],
     [ "gs_count_provenance", "namespacegs__count__provenance.html", "namespacegs__count__provenance" ],
     [ "gs_device_utils", "namespacegs__device__utils.html", [
@@ -146,7 +137,6 @@ var namespaces_dup =
       [ "protects", "namespacegs__import__source__guard.html#ab49e70feddfea09d4d83d12acbd4a06f", null ],
       [ "uninstall", "namespacegs__import__source__guard.html#a273fde88930be67b028b997364c41107", null ]
     ] ],
-    [ "gs_layout_hint", "namespacegs__layout__hint.html", "namespacegs__layout__hint" ],
     [ "gs_light_view_cut", "namespacegs__light__view__cut.html", "namespacegs__light__view__cut" ],
     [ "gs_logger", "namespacegs__logger.html", "namespacegs__logger" ],
     [ "gs_low_pass", "namespacegs__low__pass.html", "namespacegs__low__pass" ],
@@ -180,8 +170,6 @@ var namespaces_dup =
       [ "gs_splat_ref_sh_limit", "namespacegs__splat__ref.html#abbce373a0df1bfa81d0b3cd90c2054b4", null ],
       [ "GS_SPLAT_REF_ATLAS_INDEX_MASK", "namespacegs__splat__ref.html#abfcf275ee63142e2c2e2ba7b74af5357", null ]
     ] ],
-    [ "gs_streaming_pool_growth", "namespacegs__streaming__pool__growth.html", "namespacegs__streaming__pool__growth" ],
-    [ "gs_tier_cap", "namespacegs__tier__cap.html", "namespacegs__tier__cap" ],
     [ "gs_transparent_order", "namespacegs__transparent__order.html", "namespacegs__transparent__order" ],
     [ "gs_wind", "namespacegs__wind.html", [
       [ "displacement_bound", "namespacegs__wind.html#a9ec15cd459c242292de195beaf8a5dba", null ],

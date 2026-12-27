@@ -15,6 +15,5 @@ var searchData=
   ['quantizationchunk_12',['QuantizationChunk',['../structFloat16Utils_1_1QuantizationChunk.html',1,'Float16Utils']]],
   ['quantizationchunkgpu_13',['QuantizationChunkGPU',['../structQuantizationChunkGPU.html',1,'']]],
   ['quantizationconfig_14',['QuantizationConfig',['../structQuantizationConfig.html',1,'']]],
-  ['queryresult_15',['QueryResult',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult.html',1,'GaussianSplatting::HierarchicalSplatStructure']]],
-  ['queuepressuresnapshot_16',['QueuePressureSnapshot',['../structStreamingTelemetryAdapter_1_1QueuePressureSnapshot.html',1,'StreamingTelemetryAdapter']]]
+  ['queryresult_15',['QueryResult',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult.html',1,'GaussianSplatting::HierarchicalSplatStructure']]]
 ];

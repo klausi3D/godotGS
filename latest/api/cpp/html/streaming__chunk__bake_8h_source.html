@@ -149,16 +149,14 @@ $(function(){initNavTree('streaming__chunk__bake_8h_source.html','',''); });
 <div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span><span class="comment">// Walk every Gaussian once, compute per-chunk center / max_radius / bounds,</span></div>
 <div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span><span class="comment">// and stash the results on the asset so runtime registration can skip the</span></div>
 <div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span><span class="comment">// O(N) pass. p_include_primary controls whether to also bake the Morton-sorted</span></div>
-<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span><span class="comment">// primary source-index remap; for per-asset registration paths this is false</span></div>
-<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span><span class="comment">// (see GaussianStreamingSystem::_build_chunks_for_data; build_primary_spatial</span></div>
-<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span><span class="comment">// is false for non-primary assets).</span></div>
-<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span><span class="keywordtype">void</span> <a class="code hl_function" href="streaming__chunk__bake_8h.html#a27eed86d4cc6726214f2e1f969ea3780">bake_streaming_chunks_for_asset</a>(</div>
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>        Ref&lt;GaussianSplatAsset&gt; p_asset,</div>
-<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>        <span class="keyword">const</span> Ref&lt;GaussianData&gt; &amp;p_data,</div>
-<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span>        <span class="keywordtype">bool</span> p_include_primary_morton,</div>
-<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span>        <span class="keyword">const</span> <a class="code hl_struct" href="structChunkQuantizationRuntimeParams.html">ChunkQuantizationRuntimeParams</a> *p_quant_params);</div>
-<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span> </div>
-<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span><span class="preprocessor">#endif  </span><span class="comment">// STREAMING_CHUNK_BAKE_H</span></div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span><span class="comment">// primary source-index remap. The runtime reader, the chunk-streaming route, is deleted.</span></div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span><span class="keywordtype">void</span> <a class="code hl_function" href="streaming__chunk__bake_8h.html#a27eed86d4cc6726214f2e1f969ea3780">bake_streaming_chunks_for_asset</a>(</div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span>        Ref&lt;GaussianSplatAsset&gt; p_asset,</div>
+<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span>        <span class="keyword">const</span> Ref&lt;GaussianData&gt; &amp;p_data,</div>
+<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>        <span class="keywordtype">bool</span> p_include_primary_morton,</div>
+<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>        <span class="keyword">const</span> <a class="code hl_struct" href="structChunkQuantizationRuntimeParams.html">ChunkQuantizationRuntimeParams</a> *p_quant_params);</div>
+<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span> </div>
+<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span><span class="preprocessor">#endif  </span><span class="comment">// STREAMING_CHUNK_BAKE_H</span></div>
 <div class="ttc" id="aclassGaussianData_html"><div class="ttname"><a href="classGaussianData.html">GaussianData</a></div><div class="ttdoc">Resource class for storing and managing Gaussian splat data.</div><div class="ttdef"><b>Definition</b> gaussian_data.h:392</div></div>
 <div class="ttc" id="aclassGaussianSplatAsset_html"><div class="ttname"><a href="classGaussianSplatAsset.html">GaussianSplatAsset</a></div><div class="ttdef"><b>Definition</b> gaussian_splat_asset.h:20</div></div>
 <div class="ttc" id="anamespaceStreamingChunkBakeIO_html"><div class="ttname"><a href="namespaceStreamingChunkBakeIO.html">StreamingChunkBakeIO</a></div><div class="ttdef"><b>Definition</b> streaming_chunk_bake.cpp:11</div></div>

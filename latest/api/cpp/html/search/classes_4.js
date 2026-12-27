@@ -30,8 +30,7 @@ var searchData=
   ['devicestate_27',['DeviceState',['../structGaussianRenderFacadeState_1_1DeviceState.html',1,'GaussianRenderFacadeState']]],
   ['devicesupport_28',['DeviceSupport',['../structgs__radix__block__sort_1_1DeviceSupport.html',1,'gs_radix_block_sort']]],
   ['devicevramledger_29',['DeviceVramLedger',['../classDeviceVramLedger.html',1,'']]],
-  ['diagnosticsstate_30',['DiagnosticsState',['../structGaussianRenderFrame_1_1DiagnosticsState.html',1,'GaussianRenderFrame::DiagnosticsState'],['../structGaussianStreamingTypes_1_1DiagnosticsState.html',1,'GaussianStreamingTypes::DiagnosticsState']]],
-  ['drawinstance_31',['DrawInstance',['../structStreamingVisibilityController_1_1DrawInstance.html',1,'StreamingVisibilityController']]],
-  ['drawnnodegpu_32',['DrawnNodeGPU',['../structDrawnNodeGPU.html',1,'']]],
-  ['drawrecord_33',['DrawRecord',['../structgs__hlod__runtime_1_1DrawRecord.html',1,'gs_hlod_runtime']]]
+  ['diagnosticsstate_30',['DiagnosticsState',['../structGaussianRenderFrame_1_1DiagnosticsState.html',1,'GaussianRenderFrame']]],
+  ['drawnnodegpu_31',['DrawnNodeGPU',['../structDrawnNodeGPU.html',1,'']]],
+  ['drawrecord_32',['DrawRecord',['../structgs__hlod__runtime_1_1DrawRecord.html',1,'gs_hlod_runtime']]]
 ];

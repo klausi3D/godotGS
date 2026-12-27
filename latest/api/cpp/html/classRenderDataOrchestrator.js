@@ -9,12 +9,10 @@ var classRenderDataOrchestrator =
     [ "access_streaming_state_mutable", "classRenderDataOrchestrator.html#ab8c0280f1e9d2d9c5160c861e58cab60", null ],
     [ "clear_static_chunks", "classRenderDataOrchestrator.html#ac9b520b39bdde41e13a6169ee4dc7a38", null ],
     [ "get_scene_state", "classRenderDataOrchestrator.html#a75083e9864d860be073ac05332163e38", null ],
-    [ "get_streaming_config_overrides", "classRenderDataOrchestrator.html#a9732c6ca0c633e934adffd048a83c6f6", null ],
     [ "get_streaming_state", "classRenderDataOrchestrator.html#a4142808e82f742b09293414d9e170aba", null ],
     [ "reset_buffers_for_new_data", "classRenderDataOrchestrator.html#a28e11682bb24a6c4b5b9d6d0c74eb459", null ],
     [ "set_file_backed_payload_source", "classRenderDataOrchestrator.html#a688609adf4c6ada0eda5f85f8825194c", null ],
     [ "set_gaussian_asset", "classRenderDataOrchestrator.html#a6adddc89a1a83c3bdba05b73b2e44241", null ],
     [ "set_gaussian_data", "classRenderDataOrchestrator.html#aa7f96ffd450e456f685562701cba6027", null ],
-    [ "set_static_chunks", "classRenderDataOrchestrator.html#a7452d46b4fa483dbe0690756f5d0cc15", null ],
-    [ "set_streaming_config_overrides", "classRenderDataOrchestrator.html#a31f9707363d2e827a6f3c9a1c30a6dea", null ]
+    [ "set_static_chunks", "classRenderDataOrchestrator.html#a7452d46b4fa483dbe0690756f5d0cc15", null ]
 ];

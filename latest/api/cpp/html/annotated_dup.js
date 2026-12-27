@@ -96,9 +96,6 @@ var annotated_dup =
       [ "GaussianAnimationStateMachine", "classGaussianSplatting_1_1GaussianAnimationStateMachine.html", "classGaussianSplatting_1_1GaussianAnimationStateMachine" ],
       [ "Keyframe", "structGaussianSplatting_1_1Keyframe.html", "structGaussianSplatting_1_1Keyframe" ],
       [ "KeyframeInterpolator", "classGaussianSplatting_1_1KeyframeInterpolator.html", "classGaussianSplatting_1_1KeyframeInterpolator" ],
-      [ "ChunkLODSelection", "structGaussianSplatting_1_1ChunkLODSelection.html", "structGaussianSplatting_1_1ChunkLODSelection" ],
-      [ "ChunkLODCandidate", "structGaussianSplatting_1_1ChunkLODCandidate.html", "structGaussianSplatting_1_1ChunkLODCandidate" ],
-      [ "ChunkLODPlan", "structGaussianSplatting_1_1ChunkLODPlan.html", "structGaussianSplatting_1_1ChunkLODPlan" ],
       [ "PainterlyMetadata", "structGaussianSplatting_1_1PainterlyMetadata.html", "structGaussianSplatting_1_1PainterlyMetadata" ],
       [ "GaussianData", "structGaussianSplatting_1_1GaussianData.html", "structGaussianSplatting_1_1GaussianData" ],
       [ "GaussianSplatLODConfig", "structGaussianSplatting_1_1GaussianSplatLODConfig.html", "structGaussianSplatting_1_1GaussianSplatLODConfig" ],
@@ -175,20 +172,6 @@ var annotated_dup =
       [ "TileRenderParams", "structGaussianSplatting_1_1TileRenderParams.html", "structGaussianSplatting_1_1TileRenderParams" ],
       [ "TileSceneLightingInputs", "structGaussianSplatting_1_1TileSceneLightingInputs.html", "structGaussianSplatting_1_1TileSceneLightingInputs" ],
       [ "BufferOwnership", "structGaussianSplatting_1_1BufferOwnership.html", "structGaussianSplatting_1_1BufferOwnership" ]
-    ] ],
-    [ "GaussianStreamingTypes", "namespaceGaussianStreamingTypes.html", [
-      [ "ChunkLayoutHint", "structGaussianStreamingTypes_1_1ChunkLayoutHint.html", "structGaussianStreamingTypes_1_1ChunkLayoutHint" ],
-      [ "StreamingChunk", "structGaussianStreamingTypes_1_1StreamingChunk.html", "structGaussianStreamingTypes_1_1StreamingChunk" ],
-      [ "RequestedChunkState", "structGaussianStreamingTypes_1_1RequestedChunkState.html", "structGaussianStreamingTypes_1_1RequestedChunkState" ],
-      [ "AtlasAssetState", "structGaussianStreamingTypes_1_1AtlasAssetState.html", "structGaussianStreamingTypes_1_1AtlasAssetState" ],
-      [ "AssetRegistryState", "structGaussianStreamingTypes_1_1AssetRegistryState.html", "structGaussianStreamingTypes_1_1AssetRegistryState" ],
-      [ "ConfigOverrides", "structGaussianStreamingTypes_1_1ConfigOverrides.html", "structGaussianStreamingTypes_1_1ConfigOverrides" ],
-      [ "FrameData", "structGaussianStreamingTypes_1_1FrameData.html", "structGaussianStreamingTypes_1_1FrameData" ],
-      [ "BudgetState", "structGaussianStreamingTypes_1_1BudgetState.html", "structGaussianStreamingTypes_1_1BudgetState" ],
-      [ "SchedulerState", "structGaussianStreamingTypes_1_1SchedulerState.html", "structGaussianStreamingTypes_1_1SchedulerState" ],
-      [ "DiagnosticsState", "structGaussianStreamingTypes_1_1DiagnosticsState.html", "structGaussianStreamingTypes_1_1DiagnosticsState" ],
-      [ "AsyncStallFallbackInputs", "structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html", "structGaussianStreamingTypes_1_1AsyncStallFallbackInputs" ],
-      [ "PrimaryChunkLayoutMetrics", "structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html", "structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics" ]
     ] ],
     [ "gs", "namespacegs.html", [
       [ "settings", "namespacegs_1_1settings.html", [
@@ -366,12 +349,6 @@ var annotated_dup =
       [ "ImportFailure", "structgs__hlod__world__route__check_1_1ImportFailure.html", "structgs__hlod__world__route__check_1_1ImportFailure" ],
       [ "ImportNote", "structgs__hlod__world__route__check_1_1ImportNote.html", "structgs__hlod__world__route__check_1_1ImportNote" ]
     ] ],
-    [ "gs_layout_hint", "namespacegs__layout__hint.html", [
-      [ "LayoutHintValidationFailure", "structgs__layout__hint_1_1LayoutHintValidationFailure.html", "structgs__layout__hint_1_1LayoutHintValidationFailure" ],
-      [ "LayoutHintFailureCounters", "structgs__layout__hint_1_1LayoutHintFailureCounters.html", "structgs__layout__hint_1_1LayoutHintFailureCounters" ],
-      [ "LayoutHintFailureState", "structgs__layout__hint_1_1LayoutHintFailureState.html", "structgs__layout__hint_1_1LayoutHintFailureState" ],
-      [ "LayoutHintIndexRange", "structgs__layout__hint_1_1LayoutHintIndexRange.html", "structgs__layout__hint_1_1LayoutHintIndexRange" ]
-    ] ],
     [ "gs_light_view_cut", "namespacegs__light__view__cut.html", [
       [ "Cascade", "structgs__light__view__cut_1_1Cascade.html", "structgs__light__view__cut_1_1Cascade" ],
       [ "FrameCascades", "structgs__light__view__cut_1_1FrameCascades.html", "structgs__light__view__cut_1_1FrameCascades" ],
@@ -426,12 +403,6 @@ var annotated_dup =
     [ "gs_splat_identity", "namespacegs__splat__identity.html", [
       [ "Layout", "structgs__splat__identity_1_1Layout.html", "structgs__splat__identity_1_1Layout" ],
       [ "WorldLayout", "structgs__splat__identity_1_1WorldLayout.html", "structgs__splat__identity_1_1WorldLayout" ]
-    ] ],
-    [ "gs_streaming_pool_growth", "namespacegs__streaming__pool__growth.html", [
-      [ "GrowInputs", "structgs__streaming__pool__growth_1_1GrowInputs.html", "structgs__streaming__pool__growth_1_1GrowInputs" ]
-    ] ],
-    [ "gs_tier_cap", "namespacegs__tier__cap.html", [
-      [ "StreamingTierCapPolicy", "structgs__tier__cap_1_1StreamingTierCapPolicy.html", "structgs__tier__cap_1_1StreamingTierCapPolicy" ]
     ] ],
     [ "gs_transparent_order", "namespacegs__transparent__order.html", [
       [ "View", "structgs__transparent__order_1_1View.html", "structgs__transparent__order_1_1View" ],
@@ -531,7 +502,6 @@ var annotated_dup =
     [ "ChunkQuantizationGPU", "structChunkQuantizationGPU.html", "structChunkQuantizationGPU" ],
     [ "ChunkQuantizationInfo", "structChunkQuantizationInfo.html", "structChunkQuantizationInfo" ],
     [ "ChunkQuantizationRuntimeParams", "structChunkQuantizationRuntimeParams.html", "structChunkQuantizationRuntimeParams" ],
-    [ "ChunkSpatialGrid", "structChunkSpatialGrid.html", "structChunkSpatialGrid" ],
     [ "CoarseSyncPolicy", "classCoarseSyncPolicy.html", "classCoarseSyncPolicy" ],
     [ "ColorGradingResource", "classColorGradingResource.html", "classColorGradingResource" ],
     [ "ComputeCapabilityProbe", "structComputeCapabilityProbe.html", "structComputeCapabilityProbe" ],
@@ -549,7 +519,6 @@ var annotated_dup =
     [ "FrameCompletionTracker", "classFrameCompletionTracker.html", "classFrameCompletionTracker" ],
     [ "FrustumCullParamsGPU", "structFrustumCullParamsGPU.html", "structFrustumCullParamsGPU" ],
     [ "Gaussian", "structGaussian.html", "structGaussian" ],
-    [ "GaussianAtlasAllocator", "classGaussianAtlasAllocator.html", "classGaussianAtlasAllocator" ],
     [ "GaussianCloudData", "structGaussianCloudData.html", "structGaussianCloudData" ],
     [ "GaussianData", "classGaussianData.html", "classGaussianData" ],
     [ "GaussianDataLoadResult", "structGaussianDataLoadResult.html", "structGaussianDataLoadResult" ],
@@ -611,8 +580,6 @@ var annotated_dup =
     [ "GaussianSplatWorldSubmissionContract", "structGaussianSplatWorldSubmissionContract.html", "structGaussianSplatWorldSubmissionContract" ],
     [ "GaussianSplatWorldSubmissionRuntimeStateSnapshot", "structGaussianSplatWorldSubmissionRuntimeStateSnapshot.html", "structGaussianSplatWorldSubmissionRuntimeStateSnapshot" ],
     [ "GaussianSplatWorldSubmissionSettings", "structGaussianSplatWorldSubmissionSettings.html", "structGaussianSplatWorldSubmissionSettings" ],
-    [ "GaussianStreamingSystem", "classGaussianStreamingSystem.html", "classGaussianStreamingSystem" ],
-    [ "GlobalAtlasState", "structGlobalAtlasState.html", "structGlobalAtlasState" ],
     [ "GPUBuffer", "classGPUBuffer.html", "classGPUBuffer" ],
     [ "GPUCuller", "classGPUCuller.html", "classGPUCuller" ],
     [ "GPUPerformanceMonitor", "classGPUPerformanceMonitor.html", "classGPUPerformanceMonitor" ],
@@ -668,7 +635,6 @@ var annotated_dup =
     [ "ISortResultSink", "classISortResultSink.html", "classISortResultSink" ],
     [ "ISyncPolicy", "classISyncPolicy.html", "classISyncPolicy" ],
     [ "LastSortGpuTimestamp", "structLastSortGpuTimestamp.html", "structLastSortGpuTimestamp" ],
-    [ "LODBlendConfig", "structLODBlendConfig.html", "structLODBlendConfig" ],
     [ "LODConfig", "structLODConfig.html", "structLODConfig" ],
     [ "LODDebugStats", "structLODDebugStats.html", "structLODDebugStats" ],
     [ "NodeResidency", "classNodeResidency.html", "classNodeResidency" ],
@@ -678,7 +644,6 @@ var annotated_dup =
     [ "OutputCopyResult", "structOutputCopyResult.html", "structOutputCopyResult" ],
     [ "OverflowAutoTuneConfig", "structOverflowAutoTuneConfig.html", "structOverflowAutoTuneConfig" ],
     [ "OverflowAutoTuner", "classOverflowAutoTuner.html", "classOverflowAutoTuner" ],
-    [ "OwnerMismatchRemediationResult", "structOwnerMismatchRemediationResult.html", "structOwnerMismatchRemediationResult" ],
     [ "PackedGaussian", "structPackedGaussian.html", "structPackedGaussian" ],
     [ "PackedGaussianQuantized", "structPackedGaussianQuantized.html", "structPackedGaussianQuantized" ],
     [ "PackedSphericalHarmonics", "structPackedSphericalHarmonics.html", "structPackedSphericalHarmonics" ],
@@ -688,7 +653,6 @@ var annotated_dup =
     [ "PayloadReadService", "classPayloadReadService.html", "classPayloadReadService" ],
     [ "PipelineFeatureSet", "structPipelineFeatureSet.html", "structPipelineFeatureSet" ],
     [ "PLYLoader", "classPLYLoader.html", "classPLYLoader" ],
-    [ "PrimaryStaticLayoutValidation", "structPrimaryStaticLayoutValidation.html", "structPrimaryStaticLayoutValidation" ],
     [ "QualityTierConfig", "structQualityTierConfig.html", "structQualityTierConfig" ],
     [ "QuantizationChunkGPU", "structQuantizationChunkGPU.html", "structQuantizationChunkGPU" ],
     [ "QuantizationConfig", "structQuantizationConfig.html", "structQuantizationConfig" ],
@@ -718,10 +682,7 @@ var annotated_dup =
     [ "RenderResourceOrchestrator", "classRenderResourceOrchestrator.html", "classRenderResourceOrchestrator" ],
     [ "RenderRouteUID", "structRenderRouteUID.html", null ],
     [ "RenderSortingOrchestrator", "classRenderSortingOrchestrator.html", "classRenderSortingOrchestrator" ],
-    [ "RenderStreamingOrchestrator", "classRenderStreamingOrchestrator.html", "classRenderStreamingOrchestrator" ],
-    [ "RenderStreamingOrchestratorDependencies", "structRenderStreamingOrchestratorDependencies.html", "structRenderStreamingOrchestratorDependencies" ],
     [ "RenderThreadDispatcher", "classRenderThreadDispatcher.html", "classRenderThreadDispatcher" ],
-    [ "ResidencyBudgetController", "classResidencyBudgetController.html", "classResidencyBudgetController" ],
     [ "ResourceFormatLoaderGaussianSplat", "classResourceFormatLoaderGaussianSplat.html", "classResourceFormatLoaderGaussianSplat" ],
     [ "ResourceFormatLoaderGaussianSplatWorld", "classResourceFormatLoaderGaussianSplatWorld.html", "classResourceFormatLoaderGaussianSplatWorld" ],
     [ "ResourceFormatLoaderImportedGaussianSplatWorld", "classResourceFormatLoaderImportedGaussianSplatWorld.html", "classResourceFormatLoaderImportedGaussianSplatWorld" ],
@@ -758,16 +719,7 @@ var annotated_dup =
     [ "SPZLoader", "classSPZLoader.html", "classSPZLoader" ],
     [ "StagedFileChunkPayloadSource", "classStagedFileChunkPayloadSource.html", "classStagedFileChunkPayloadSource" ],
     [ "StaticChunk", "structStaticChunk.html", "structStaticChunk" ],
-    [ "StaticLayoutFallbackSnapshot", "structStaticLayoutFallbackSnapshot.html", "structStaticLayoutFallbackSnapshot" ],
-    [ "StreamingAnalyticsFrame", "classStreamingAnalyticsFrame.html", "classStreamingAnalyticsFrame" ],
     [ "StreamingChunkBakeRecord", "structStreamingChunkBakeRecord.html", "structStreamingChunkBakeRecord" ],
-    [ "StreamingEvictionController", "classStreamingEvictionController.html", "classStreamingEvictionController" ],
-    [ "StreamingGlobalAtlasRegistry", "classStreamingGlobalAtlasRegistry.html", "classStreamingGlobalAtlasRegistry" ],
-    [ "StreamingLatencyHistogram", "structStreamingLatencyHistogram.html", "structStreamingLatencyHistogram" ],
-    [ "StreamingQueuePressureController", "classStreamingQueuePressureController.html", "classStreamingQueuePressureController" ],
-    [ "StreamingTelemetryAdapter", "classStreamingTelemetryAdapter.html", "classStreamingTelemetryAdapter" ],
-    [ "StreamingUploadPipeline", "classStreamingUploadPipeline.html", "classStreamingUploadPipeline" ],
-    [ "StreamingVisibilityController", "classStreamingVisibilityController.html", "classStreamingVisibilityController" ],
     [ "TileAdaptiveController", "structTileAdaptiveController.html", "structTileAdaptiveController" ],
     [ "TileAsyncReadback", "structTileAsyncReadback.html", "structTileAsyncReadback" ],
     [ "TileBinningStage", "structTileBinningStage.html", "structTileBinningStage" ],
@@ -780,8 +732,5 @@ var annotated_dup =
     [ "TileRenderParamsBuilder", "structTileRenderParamsBuilder.html", "structTileRenderParamsBuilder" ],
     [ "TileRenderParamsGPU", "structTileRenderParamsGPU.html", "structTileRenderParamsGPU" ],
     [ "TileResolveStage", "structTileResolveStage.html", "structTileResolveStage" ],
-    [ "VisibleChunkRefGPU", "structVisibleChunkRefGPU.html", "structVisibleChunkRefGPU" ],
-    [ "VRAMBudgetConfig", "structVRAMBudgetConfig.html", "structVRAMBudgetConfig" ],
-    [ "VRAMBudgetRegulator", "classVRAMBudgetRegulator.html", "classVRAMBudgetRegulator" ],
-    [ "VRAMDebugStats", "structVRAMDebugStats.html", "structVRAMDebugStats" ]
+    [ "VisibleChunkRefGPU", "structVisibleChunkRefGPU.html", "structVisibleChunkRefGPU" ]
 ];

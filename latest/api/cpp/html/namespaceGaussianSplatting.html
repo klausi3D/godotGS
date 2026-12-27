@@ -106,9 +106,6 @@ Classes</h2></td></tr>
 <tr class="memitem:GaussianAnimationStateMachine" id="r_GaussianAnimationStateMachine"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classGaussianSplatting_1_1GaussianAnimationStateMachine.html">GaussianAnimationStateMachine</a></td></tr>
 <tr class="memitem:Keyframe" id="r_Keyframe"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1Keyframe.html">Keyframe</a></td></tr>
 <tr class="memitem:KeyframeInterpolator" id="r_KeyframeInterpolator"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classGaussianSplatting_1_1KeyframeInterpolator.html">KeyframeInterpolator</a></td></tr>
-<tr class="memitem:ChunkLODSelection" id="r_ChunkLODSelection"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1ChunkLODSelection.html">ChunkLODSelection</a></td></tr>
-<tr class="memitem:ChunkLODCandidate" id="r_ChunkLODCandidate"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1ChunkLODCandidate.html">ChunkLODCandidate</a></td></tr>
-<tr class="memitem:ChunkLODPlan" id="r_ChunkLODPlan"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1ChunkLODPlan.html">ChunkLODPlan</a></td></tr>
 <tr class="memitem:PainterlyMetadata" id="r_PainterlyMetadata"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1PainterlyMetadata.html">PainterlyMetadata</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Per-splat metadata for painterly rendering effects.  <a href="structGaussianSplatting_1_1PainterlyMetadata.html#details">More...</a><br /></td></tr>
 <tr class="memitem:GaussianData" id="r_GaussianData"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1GaussianData.html">GaussianData</a></td></tr>
@@ -222,10 +219,6 @@ Enumerations</h2></td></tr>
 &#160;&#160;<a class="el" href="#a320ad77b8254199af4872e6e7894e85aa9474868dd1cebf985201a2437f5b5394">SMOOTHER_STEP</a>
 <br />
  }</td></tr>
-<tr class="memitem:a074b3342c048f8fd8d3c876503f28785" id="r_a074b3342c048f8fd8d3c876503f28785"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a074b3342c048f8fd8d3c876503f28785">ChunkLODAdmission</a> { <a class="el" href="#a074b3342c048f8fd8d3c876503f28785a98d676443126a0ffacaf307d669093a2">NOT_VISIBLE</a>
-, <a class="el" href="#a074b3342c048f8fd8d3c876503f28785a5510bcacba1d20ba403e62c74f3f6f90">ADMITTED</a>
-, <a class="el" href="#a074b3342c048f8fd8d3c876503f28785af07fb9f447aea26afee9ea6f91fe022c">REFUSED_DRAW_CAP</a>
- }</td></tr>
 <tr class="memitem:aa687ca71ebe1b2910197c731eff75396" id="r_aa687ca71ebe1b2910197c731eff75396"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa687ca71ebe1b2910197c731eff75396">ChunkType</a> : uint32_t { <br />
 &#160;&#160;<a class="el" href="#aa687ca71ebe1b2910197c731eff75396a7ad4905b4543ab4a1637dd23c50e36ce">HEADER</a> = 0x48454144
 , <a class="el" href="#aa687ca71ebe1b2910197c731eff75396a44d7b12a89dea5859fe7018823742893">GAUSSIAN_DATA</a> = 0x47415553
@@ -307,7 +300,6 @@ Enumerations</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
-<tr class="memitem:af7cfdfa1fa1c00bd2d8b6b385e10165d" id="r_af7cfdfa1fa1c00bd2d8b6b385e10165d"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af7cfdfa1fa1c00bd2d8b6b385e10165d">select_chunk_lods</a> (const LocalVector&lt; <a class="el" href="structGaussianSplatting_1_1ChunkLODCandidate.html">ChunkLODCandidate</a> &gt; &amp;p_candidates, const <a class="el" href="structLODConfig.html">LODConfig</a> &amp;p_lod_config, int p_global_sh_band_level, uint64_t p_effective_drawn_splat_cap, <a class="el" href="structGaussianSplatting_1_1ChunkLODPlan.html">ChunkLODPlan</a> &amp;r_plan)</td></tr>
 <tr class="memitem:adb2e893bbbfc9444061967b7a793945c" id="r_adb2e893bbbfc9444061967b7a793945c"><td class="memItemLeft" align="right" valign="top">_ALWAYS_INLINE_ bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adb2e893bbbfc9444061967b7a793945c">report_lock_held_at_boundary</a> (const <a class="el" href="classGaussianSplatting_1_1ThreadOwnedMutex.html">ThreadOwnedMutex</a> &amp;p_mutex, SafeNumeric&lt; uint64_t &gt; &amp;r_violation_count)</td></tr>
 <tr class="memitem:ac0d0b957c46911563395b081b7835de3" id="r_ac0d0b957c46911563395b081b7835de3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac0d0b957c46911563395b081b7835de3">debug_trace_is_enabled</a> ()</td></tr>
 <tr class="memitem:adb5a42a18ab0155e9d56ce42f48e6a6c" id="r_adb5a42a18ab0155e9d56ce42f48e6a6c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adb5a42a18ab0155e9d56ce42f48e6a6c">debug_trace_begin_frame</a> (uint64_t p_frame_id)</td></tr>
@@ -465,33 +457,6 @@ Variables</h2></td></tr>
 <tr><td class="fieldname"><a id="ade1f4f101348e3b6b76f059d68c5aa85aea0388632d714c61eb9e82768a2fed98" name="ade1f4f101348e3b6b76f059d68c5aa85aea0388632d714c61eb9e82768a2fed98"></a>SPLAT_REMOVED&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="ade1f4f101348e3b6b76f059d68c5aa85ac472f44cdbbb4811df53058ef1918325" name="ade1f4f101348e3b6b76f059d68c5aa85ac472f44cdbbb4811df53058ef1918325"></a>ANIMATION_MODIFIED&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="ade1f4f101348e3b6b76f059d68c5aa85a192cd196018afeb65764a9e322d7dac7" name="ade1f4f101348e3b6b76f059d68c5aa85a192cd196018afeb65764a9e322d7dac7"></a>METADATA_MODIFIED&#160;</td><td class="fielddoc"></td></tr>
-</table>
-
-</div>
-</div>
-<a id="a074b3342c048f8fd8d3c876503f28785" name="a074b3342c048f8fd8d3c876503f28785"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a074b3342c048f8fd8d3c876503f28785">&#9670;&#160;</a></span>ChunkLODAdmission</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">enum class <a class="el" href="#a074b3342c048f8fd8d3c876503f28785">GaussianSplatting::ChunkLODAdmission</a></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel strong">strong</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-<table class="fieldtable">
-<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a074b3342c048f8fd8d3c876503f28785a98d676443126a0ffacaf307d669093a2" name="a074b3342c048f8fd8d3c876503f28785a98d676443126a0ffacaf307d669093a2"></a>NOT_VISIBLE&#160;</td><td class="fielddoc"></td></tr>
-<tr><td class="fieldname"><a id="a074b3342c048f8fd8d3c876503f28785a5510bcacba1d20ba403e62c74f3f6f90" name="a074b3342c048f8fd8d3c876503f28785a5510bcacba1d20ba403e62c74f3f6f90"></a>ADMITTED&#160;</td><td class="fielddoc"></td></tr>
-<tr><td class="fieldname"><a id="a074b3342c048f8fd8d3c876503f28785af07fb9f447aea26afee9ea6f91fe022c" name="a074b3342c048f8fd8d3c876503f28785af07fb9f447aea26afee9ea6f91fe022c"></a>REFUSED_DRAW_CAP&#160;</td><td class="fielddoc"></td></tr>
 </table>
 
 </div>
@@ -1857,42 +1822,6 @@ Variables</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">SafeNumeric&lt; uint64_t &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>r_violation_count</em></span>&#160;)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="af7cfdfa1fa1c00bd2d8b6b385e10165d" name="af7cfdfa1fa1c00bd2d8b6b385e10165d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af7cfdfa1fa1c00bd2d8b6b385e10165d">&#9670;&#160;</a></span>select_chunk_lods()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">void GaussianSplatting::select_chunk_lods </td>
-          <td>(</td>
-          <td class="paramtype">const LocalVector&lt; <a class="el" href="structGaussianSplatting_1_1ChunkLODCandidate.html">ChunkLODCandidate</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_candidates</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">const <a class="el" href="structLODConfig.html">LODConfig</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_lod_config</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>p_global_sh_band_level</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_effective_drawn_splat_cap</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype"><a class="el" href="structGaussianSplatting_1_1ChunkLODPlan.html">ChunkLODPlan</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_plan</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

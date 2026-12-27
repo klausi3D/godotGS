@@ -18,9 +18,6 @@ var namespaceGaussianSplatting =
     [ "GaussianAnimationStateMachine", "classGaussianSplatting_1_1GaussianAnimationStateMachine.html", "classGaussianSplatting_1_1GaussianAnimationStateMachine" ],
     [ "Keyframe", "structGaussianSplatting_1_1Keyframe.html", "structGaussianSplatting_1_1Keyframe" ],
     [ "KeyframeInterpolator", "classGaussianSplatting_1_1KeyframeInterpolator.html", "classGaussianSplatting_1_1KeyframeInterpolator" ],
-    [ "ChunkLODSelection", "structGaussianSplatting_1_1ChunkLODSelection.html", "structGaussianSplatting_1_1ChunkLODSelection" ],
-    [ "ChunkLODCandidate", "structGaussianSplatting_1_1ChunkLODCandidate.html", "structGaussianSplatting_1_1ChunkLODCandidate" ],
-    [ "ChunkLODPlan", "structGaussianSplatting_1_1ChunkLODPlan.html", "structGaussianSplatting_1_1ChunkLODPlan" ],
     [ "PainterlyMetadata", "structGaussianSplatting_1_1PainterlyMetadata.html", "structGaussianSplatting_1_1PainterlyMetadata" ],
     [ "GaussianData", "structGaussianSplatting_1_1GaussianData.html", "structGaussianSplatting_1_1GaussianData" ],
     [ "GaussianSplatLODConfig", "structGaussianSplatting_1_1GaussianSplatLODConfig.html", "structGaussianSplatting_1_1GaussianSplatLODConfig" ],
@@ -118,11 +115,6 @@ var namespaceGaussianSplatting =
       [ "SPLAT_REMOVED", "namespaceGaussianSplatting.html#ade1f4f101348e3b6b76f059d68c5aa85aea0388632d714c61eb9e82768a2fed98", null ],
       [ "ANIMATION_MODIFIED", "namespaceGaussianSplatting.html#ade1f4f101348e3b6b76f059d68c5aa85ac472f44cdbbb4811df53058ef1918325", null ],
       [ "METADATA_MODIFIED", "namespaceGaussianSplatting.html#ade1f4f101348e3b6b76f059d68c5aa85a192cd196018afeb65764a9e322d7dac7", null ]
-    ] ],
-    [ "ChunkLODAdmission", "namespaceGaussianSplatting.html#a074b3342c048f8fd8d3c876503f28785", [
-      [ "NOT_VISIBLE", "namespaceGaussianSplatting.html#a074b3342c048f8fd8d3c876503f28785a98d676443126a0ffacaf307d669093a2", null ],
-      [ "ADMITTED", "namespaceGaussianSplatting.html#a074b3342c048f8fd8d3c876503f28785a5510bcacba1d20ba403e62c74f3f6f90", null ],
-      [ "REFUSED_DRAW_CAP", "namespaceGaussianSplatting.html#a074b3342c048f8fd8d3c876503f28785af07fb9f447aea26afee9ea6f91fe022c", null ]
     ] ],
     [ "ChunkType", "namespaceGaussianSplatting.html#aa687ca71ebe1b2910197c731eff75396", [
       [ "HEADER", "namespaceGaussianSplatting.html#aa687ca71ebe1b2910197c731eff75396a7ad4905b4543ab4a1637dd23c50e36ce", null ],
@@ -237,7 +229,6 @@ var namespaceGaussianSplatting =
     [ "pack_deformation_effectors", "namespaceGaussianSplatting.html#a3bcdd8f5c7f63ca89a4b47587447194c", null ],
     [ "pack_sort_key_64", "namespaceGaussianSplatting.html#a7c9c2c2393b5cf1251727801a859605a", null ],
     [ "report_lock_held_at_boundary", "namespaceGaussianSplatting.html#adb2e893bbbfc9444061967b7a793945c", null ],
-    [ "select_chunk_lods", "namespaceGaussianSplatting.html#af7cfdfa1fa1c00bd2d8b6b385e10165d", null ],
     [ "sort_stability_state_name", "namespaceGaussianSplatting.html#ae1f993cb52c66eba3ba055141e875862", null ],
     [ "tile_cluster_grid_viewport", "namespaceGaussianSplatting.html#a4f7929ed7f1a020f06a5fde510ccd73c", null ],
     [ "tile_compute_buffer_resize_plan", "namespaceGaussianSplatting.html#add1eda4da697191cbcf11989d62f20fc", null ],

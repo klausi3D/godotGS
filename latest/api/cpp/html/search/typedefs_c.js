@@ -7,7 +7,7 @@ var searchData=
   ['renderconfig_4',['RenderConfig',['../classGaussianSplatRenderer.html#a718cf2f312ef36ccd2ea19ecc3ac9f4e',1,'GaussianSplatRenderer']]],
   ['rendererdebughudsourceschangedcallback_5',['RendererDebugHudSourcesChangedCallback',['../classGaussianSplatSceneDirector.html#a70324e9faade7c32837ba74250500a33',1,'GaussianSplatSceneDirector']]],
   ['rendererframe_6',['RendererFrame',['../namespacegs__hlod__route__clock.html#af269f93bdfbe37a2ce8a50b8cc74136c',1,'gs_hlod_route_clock']]],
-  ['renderfallbackreason_7',['RenderFallbackReason',['../classGaussianSplatRenderer.html#a603fbe6126ce62bf93a1505f3767539b',1,'GaussianSplatRenderer::RenderFallbackReason'],['../classRenderPipelineStages.html#a5dd0e7c03d992ceb7147eb7ca9791474',1,'RenderPipelineStages::RenderFallbackReason'],['../render__streaming__orchestrator_8cpp.html#a9145c70b785050d1732c134c7d8df3f6',1,'RenderFallbackReason:&#160;render_streaming_orchestrator.cpp']]],
+  ['renderfallbackreason_7',['RenderFallbackReason',['../classGaussianSplatRenderer.html#a603fbe6126ce62bf93a1505f3767539b',1,'GaussianSplatRenderer::RenderFallbackReason'],['../classRenderPipelineStages.html#a5dd0e7c03d992ceb7147eb7ca9791474',1,'RenderPipelineStages::RenderFallbackReason']]],
   ['renderframecontext_8',['RenderFrameContext',['../classRenderPipelineStages.html#af66cc619e2035784ff0f7798f3db214f',1,'RenderPipelineStages']]],
   ['renderframeplan_9',['RenderFramePlan',['../classGaussianSplatRenderer.html#a801ae6adf39543249a2030e377db80c5',1,'GaussianSplatRenderer::RenderFramePlan'],['../classRenderPipelineStages.html#a62f30749c7a057a9352274854ac6d39f',1,'RenderPipelineStages::RenderFramePlan']]],
   ['renderframesnapshot_10',['RenderFrameSnapshot',['../classGaussianSplatRenderer.html#a2d03fd22fecc91c63713125dde9362dd',1,'GaussianSplatRenderer']]],
@@ -17,7 +17,7 @@ var searchData=
   ['rendersortedsplatsfn_14',['RenderSortedSplatsFn',['../classRenderInstancingOrchestrator.html#aa9c6a34c2184f2f16162fb33f1c57b0f',1,'RenderInstancingOrchestrator']]],
   ['renderstats_15',['RenderStats',['../classTileRenderer.html#a311682fd78749394fce63ece3e9078a4',1,'TileRenderer']]],
   ['resolvedebugmode_16',['ResolveDebugMode',['../classTileRenderer.html#a9dc666e46ed78e9a7b399f15e5abdadf',1,'TileRenderer']]],
-  ['resourcestate_17',['ResourceState',['../classGaussianSplatRenderer.html#aa9bb289e882ae03936a4c382a019fb2d',1,'GaussianSplatRenderer::ResourceState'],['../classRenderPipelineStages.html#aa14b41aff3d64a205d0e147cb3371df1',1,'RenderPipelineStages::ResourceState'],['../render__streaming__orchestrator_8cpp.html#a9ac64b3889dbe99ff3ea98a7787053c2',1,'ResourceState:&#160;render_streaming_orchestrator.cpp']]],
+  ['resourcestate_17',['ResourceState',['../classGaussianSplatRenderer.html#aa9bb289e882ae03936a4c382a019fb2d',1,'GaussianSplatRenderer::ResourceState'],['../classRenderPipelineStages.html#aa14b41aff3d64a205d0e147cb3371df1',1,'RenderPipelineStages::ResourceState']]],
   ['routeattempt_18',['RouteAttempt',['../namespacegs__hlod__route__clock.html#a76b9a12fd0158fb61766661d2becfd38',1,'gs_hlod_route_clock::RouteAttempt'],['../namespacegs__hlod__route__policy.html#a5d13a3e55ebb0f2e23b7bc05b6013e03',1,'gs_hlod_route_policy::RouteAttempt']]],
   ['runtimeerrorstatistics_19',['RuntimeErrorStatistics',['../classGaussianSplatRenderer.html#a0595ef3231592151c43352835fc823ff',1,'GaussianSplatRenderer']]]
 ];

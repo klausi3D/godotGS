@@ -54,7 +54,6 @@ var namespaceGaussianSplatting_1_1InstancePipelineContract =
       [ "TILE_CHUNK_META_BUFFER_MISSING", "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a0abd865d39d8914bb155444cea9d6813", null ],
       [ "COUNT", "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a4905ac9d6a22bdfc1ae096094ce6248d", null ]
     ] ],
-    [ "evaluate_streaming_activation", "namespaceGaussianSplatting_1_1InstancePipelineContract.html#ada38369ba4eccbd766aeaf6d3bd78972", null ],
     [ "first_atlas_violation", "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a68c96340ca7f31efe4e864ac77674d01", null ],
     [ "first_cull_violation", "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a607ae2c74a4ef1ddb31fdfe6e6a37350", null ],
     [ "first_raster_violation", "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a51d49f346a9a3d67fa90249a98d202e0", null ],

@@ -3,7 +3,6 @@ var gaussian__splat__renderer_8h =
     [ "InstanceAssetRegistration", "structInstanceAssetRegistration.html", "structInstanceAssetRegistration" ],
     [ "GaussianSplatRenderer", "classGaussianSplatRenderer.html", "classGaussianSplatRenderer" ],
     [ "GaussianSplatRenderer::RuntimeFidelityPolicy", "structGaussianSplatRenderer_1_1RuntimeFidelityPolicy.html", "structGaussianSplatRenderer_1_1RuntimeFidelityPolicy" ],
-    [ "GaussianSplatRenderer::FrameBackendPlan", "structGaussianSplatRenderer_1_1FrameBackendPlan.html", "structGaussianSplatRenderer_1_1FrameBackendPlan" ],
     [ "GaussianSplatRenderer::ShadowRenderResult", "structGaussianSplatRenderer_1_1ShadowRenderResult.html", "structGaussianSplatRenderer_1_1ShadowRenderResult" ],
     [ "GaussianSplatRenderer::RenderFrameContext", "structGaussianSplatRenderer_1_1RenderFrameContext.html", "structGaussianSplatRenderer_1_1RenderFrameContext" ],
     [ "GaussianSplatRenderer::RenderFrameContext::FrameDeps", "structGaussianSplatRenderer_1_1RenderFrameContext_1_1FrameDeps.html", "structGaussianSplatRenderer_1_1RenderFrameContext_1_1FrameDeps" ],

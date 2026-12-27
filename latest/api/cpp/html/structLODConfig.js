@@ -6,8 +6,6 @@ var structLODConfig =
     [ "get_sh_band_for_lod", "structLODConfig.html#a07b3af0c0dd4f1d3659e7ad793679df5", null ],
     [ "get_splat_skip_factor", "structLODConfig.html#ad82cff6380f33e20f084e484b1b1cfe4", null ],
     [ "load_from_project_settings", "structLODConfig.html#ab5ae3b707b80aa63a903a83b1bd01431", null ],
-    [ "operator!=", "structLODConfig.html#a64b43b02041893538be69c051050ae9b", null ],
-    [ "operator==", "structLODConfig.html#a6d2860995d222370c3dd51c30066dac1", null ],
     [ "print_config_summary", "structLODConfig.html#acdf0978dc3b48351f9071930cc6ec762", null ],
     [ "reset_to_defaults", "structLODConfig.html#afcc0520fee2466b8a047106da9955c3c", null ],
     [ "save_to_project_settings", "structLODConfig.html#a0e9afe203aa3de42de4880b7b94a7d4e", null ],

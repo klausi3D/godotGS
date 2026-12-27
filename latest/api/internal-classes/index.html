@@ -5203,11 +5203,6 @@ XML files, one per registered class, so every class here ships in-editor documen
 <td>Singleton coordinator that manages multi-instance rendering, wind mode, and per-world scene orchestration across all active splat nodes.</td>
 <td><code>GDREGISTER_CLASS(GaussianSplatSceneDirector)</code></td>
 </tr>
-<tr>
-<td><strong>VRAMBudgetRegulator</strong></td>
-<td>Monitors GPU memory pressure and throttles chunk loading to stay within a configurable VRAM budget. Used internally by <code>GaussianStreamingSystem</code>.</td>
-<td><code>GDREGISTER_CLASS(VRAMBudgetRegulator)</code></td>
-</tr>
 </tbody>
 </table></div>
 <h2 id="rendering-internals">Rendering Internals<a class="headerlink" href="#rendering-internals" title="Permanent link">¶</a></h2>
@@ -5316,7 +5311,6 @@ dedicated documentation):</p>
 <li><code>GaussianSplatRenderer</code></li>
 <li><code>GaussianSplatWorld</code></li>
 <li><code>GaussianSplatWorld3D</code></li>
-<li><code>GaussianStreamingSystem</code></li>
 <li><code>PainterlyMaterial</code></li>
 <li><code>PLYLoader</code></li>
 <li><code>SPZLoader</code></li>
@@ -5341,7 +5335,7 @@ dedicated documentation):</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-25
+    Source updated: 2026-12-27
   </span>
 
     
