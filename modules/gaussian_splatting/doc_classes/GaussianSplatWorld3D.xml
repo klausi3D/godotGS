@@ -261,6 +261,19 @@
 				Returns the current opacity value.
 			</description>
 		</method>
+		<method name="set_color_grading">
+			<return type="void" />
+			<param index="0" name="grading" type="ColorGradingResource" />
+			<description>
+				Assigns the live color grading for this world's splats. Pass [code]null[/code] to clear the grade.
+			</description>
+		</method>
+		<method name="get_color_grading">
+			<return type="ColorGradingResource" />
+			<description>
+				Returns the assigned color grading resource, or [code]null[/code] if none is set.
+			</description>
+		</method>
 		<method name="apply_world">
 			<return type="void" />
 			<description>
@@ -335,6 +348,9 @@
 		</member>
 		<member name="rendering/opacity" type="float" setter="set_opacity" getter="get_opacity" default="1.0">
 			Global opacity for all splats.
+		</member>
+		<member name="rendering/color_grading" type="ColorGradingResource" setter="set_color_grading" getter="get_color_grading">
+			Color grading applied to this node's world splats before scene lighting. Assigning, editing, or clearing the resource updates the rendered color without rebuilding the world. The grade is saved with the node and applies to any resource assigned to [member world].
 		</member>
 	</members>
 	<signals>

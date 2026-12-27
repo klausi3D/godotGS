@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Splat worlds can be colour graded.** Assign a `ColorGradingResource` to `rendering/color_grading` on a
+  `GaussianSplatWorld3D`. The grade follows the node through level changes, and adjusting it updates the picture without
+  rebuilding the world. See [Color Grading Quick Start](docs/features/color-grading-quick-start.md).
+
 - **Loaded levels can be switched by visibility**. A hidden `GaussianSplatWorld3D` makes way for a visible one in the same
   World3D and comes back when it is shown again. Its GPU memory goes to the visible one, so a level loaded ahead still uploads
   its first splats when it is shown. Two levels shown in turns within half a second do not rebuild every time.
@@ -473,6 +477,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Right-sized streaming persistent buffer (#344)
 
 ### Fixed
+
+- **The Hue Shift slider shows the degree sign correctly** in the colour grading Inspector (Refs #1214).
 
 - **No more crash when a splat world is exchanged with a tight memory budget.** If the new world did not fit in the route's budget
   while the old one was still being freed, it was streamed first, and the program crashed a few frames later, when it would have

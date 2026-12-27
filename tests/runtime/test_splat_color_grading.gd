@@ -1,0 +1,197 @@
+extends SceneTree
+
+# Two opaque patches in the same view exercise the world and object grading rows independently.
+# Leave the splat settings at their defaults and light the scene only with the captured colour.
+const GsRuntimeReport := preload("gs_runtime_report.gd")
+const SCENARIO := "Splat Color Grading"
+const GRADING := &"rendering/color_grading"
+const BASE := Color(0.25, 0.375, 0.1875)
+const OBJECT_AT := Vector3(-0.9, 0.0, 0.0)
+const WORLD_AT := Vector3(0.9, 0.0, 0.0)
+const STARTUP_MSEC := 30_000
+# Allow RGB packing, image quantization and the small residual transparency of the patches.
+const TOLERANCE := 5.0 / 255.0
+
+var _report := GsRuntimeReport.new(SCENARIO)
+var _camera: Camera3D
+var _failed := false
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _check(condition: bool, message: String) -> bool:
+	if condition:
+		_report.ok()
+	else:
+		_failed = true
+		push_error("%s %s" % [GsRuntimeReport.FAIL_MARKER, message])
+	return condition
+
+
+func _make_walls(object: GaussianSplatNode3D, world: GaussianSplatWorld3D) -> bool:
+	var object_positions := PackedFloat32Array()
+	var object_scales := PackedFloat32Array()
+	var object_rotations := PackedFloat32Array()
+	var logits := PackedFloat32Array()
+	var world_positions := PackedVector3Array()
+	var world_scales := PackedVector3Array()
+	var world_rotations: Array[Quaternion] = []
+	var opacities := PackedFloat32Array()
+	var object_dc := PackedFloat32Array()
+	var world_dc := PackedFloat32Array()
+	var encoded_object := PackedFloat32Array([BASE.r - 0.5, BASE.g - 0.5, BASE.b - 0.5])
+	# Raw GaussianData uses legacy DC: RGB = 1.5 * sigmoid(DC) - 0.25.
+	var encoded_world := PackedFloat32Array()
+	for channel: float in [BASE.r, BASE.g, BASE.b]:
+		encoded_world.append(log((channel + 0.25) / (1.25 - channel)))
+	var scale := Vector3(0.045, 0.045, 0.006)
+	for y in range(-12, 13):
+		for x in range(-12, 13):
+			var p := Vector3(x * 0.038, y * 0.038, 0.0)
+			object_positions.append_array([p.x, p.y, p.z])
+			object_scales.append_array([scale.x, scale.y, scale.z])
+			object_rotations.append_array([0.0, 0.0, 0.0, 1.0])
+			logits.append(6.0)
+			world_positions.append(p + WORLD_AT)
+			world_scales.append(scale)
+			world_rotations.append(Quaternion.IDENTITY)
+			opacities.append(1.0 / (1.0 + exp(-6.0)))
+			object_dc.append_array(encoded_object)
+			world_dc.append_array(encoded_world)
+	var asset := GaussianSplatAsset.new()
+	asset.set_splat_count(logits.size())
+	asset.set_positions(object_positions)
+	asset.set_scales(object_scales)
+	asset.set_rotations(object_rotations)
+	asset.set_opacity_logits(logits)
+	asset.set_sh_dc_coefficients(object_dc)
+	object.splat_asset = asset
+	object.position = OBJECT_AT
+
+	var data := GaussianData.new()
+	data.resize(opacities.size())
+	data.set_positions(world_positions)
+	data.set_scales(world_scales)
+	data.set_rotations(world_rotations)
+	data.set_opacities(opacities)
+	data.set_spherical_harmonics(world_dc)
+	var resource := GaussianSplatWorld.new()
+	resource.gaussian_data = data
+	if not _check(resource.bake_hlod() == OK, "Could not bake the synthetic world"):
+		return false
+	world.world = resource
+	return true
+
+
+func _pixel(image: Image, at: Vector3) -> Color:
+	var centre := Vector2i(_camera.unproject_position(at))
+	return image.get_pixel(centre.x, centre.y)
+
+
+func _expected(ev: float) -> Color:
+	# Exposure scales the encoded DC colour by 2^EV before lighting. The other grading controls are neutral.
+	return BASE * pow(2.0, ev)
+
+
+func _difference(a: Color, b: Color) -> float:
+	return maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b)))
+
+
+func _patch(image: Image, at: Vector3, expected: Color, label: String) -> void:
+	var drawn := _pixel(image, at)
+	var message := "%s drew %s, expected %s (RGB tolerance %.4f)" % [label, drawn, expected, TOLERANCE]
+	if _check(_difference(drawn, expected) <= TOLERANCE, message):
+		print(message)
+
+
+func _baseline(world: GaussianSplatWorld3D) -> Image:
+	var deadline := Time.get_ticks_msec() + STARTUP_MSEC
+	var previous: Image
+	while Time.get_ticks_msec() < deadline:
+		await GsRuntimeReport.frame_drawn()
+		var image := get_root().get_texture().get_image()
+		var renderer := world.get_renderer()
+		var stats := renderer.get_render_stats() if renderer != null else {}
+		if image == null or image.is_empty() or stats.get("hlod_reason") != "active":
+			continue
+		if _difference(_pixel(image, OBJECT_AT), BASE) > TOLERANCE or _difference(_pixel(image, WORLD_AT), BASE) > TOLERANCE:
+			continue
+		if previous != null and image.get_data() == previous.get_data() and Time.get_ticks_msec() < deadline:
+			_report.ok()
+			return image
+		previous = image
+	_check(false, "World and object did not draw a stable ungraded picture on HLOD")
+	return null
+
+
+func _run() -> void:
+	if not _check(RenderingServer.get_rendering_device() != null and not OS.has_feature("headless"), "Native RD runtime required"):
+		quit(1)
+		return
+	get_root().size = Vector2i(256, 256)
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color.BLACK
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	_camera = Camera3D.new()
+	_camera.position.z = 3.0
+	_camera.environment = environment
+	get_root().add_child(_camera)
+	_camera.make_current()
+	var object := GaussianSplatNode3D.new()
+	var world := GaussianSplatWorld3D.new()
+	if not _make_walls(object, world):
+		object.free()
+		world.free()
+		quit(1)
+		return
+	get_root().add_child(world)
+	get_root().add_child(object)
+	var baseline := await _baseline(world)
+	if baseline == null:
+		quit(1)
+		return
+	var renderer := world.get_renderer()
+	var source: int = renderer.get_render_stats().get("hlod_source_generation", 0)
+	_check(source > 0, "The baseline must use a prepared world")
+
+	var object_grade := ColorGradingResource.new()
+	object_grade.exposure = 1.0
+	object.set(GRADING, object_grade)
+	await GsRuntimeReport.frame_drawn()
+	var image := get_root().get_texture().get_image()
+	_patch(image, OBJECT_AT, _expected(1.0), "Object assignment")
+	_patch(image, WORLD_AT, BASE, "World while only the object is graded")
+
+	var world_grade := ColorGradingResource.new()
+	world_grade.exposure = -1.0
+	# Use the property by name so this script still parses against the base binary.
+	world.set(GRADING, world_grade)
+	await GsRuntimeReport.frame_drawn()
+	image = get_root().get_texture().get_image()
+	_patch(image, WORLD_AT, _expected(-1.0), "World assignment")
+	_patch(image, OBJECT_AT, _expected(1.0), "Object while the world has a different grade")
+
+	object_grade.exposure = -1.0
+	world_grade.exposure = 1.0
+	await GsRuntimeReport.frame_drawn()
+	image = get_root().get_texture().get_image()
+	_patch(image, OBJECT_AT, _expected(-1.0), "Object resource edit")
+	_patch(image, WORLD_AT, _expected(1.0), "World resource edit")
+
+	object.set(GRADING, null)
+	world.set(GRADING, null)
+	await GsRuntimeReport.frame_drawn()
+	image = get_root().get_texture().get_image()
+	_patch(image, OBJECT_AT, _pixel(baseline, OBJECT_AT), "Object reset")
+	_patch(image, WORLD_AT, _pixel(baseline, WORLD_AT), "World reset")
+	_check(image.get_data() == baseline.get_data(), "Resetting both grades must restore the first picture")
+	_check(world.get_renderer() == renderer and renderer.get_render_stats().get("hlod_source_generation", 0) == source,
+			"Grading must keep the prepared world")
+	if _failed:
+		quit(1)
+	else:
+		_report.emit_pass()
+		quit(0)

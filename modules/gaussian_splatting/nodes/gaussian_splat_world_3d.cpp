@@ -287,6 +287,8 @@ void GaussianSplatWorld3D::_bind_methods() {
     ClassDB::bind_method(D_METHOD("is_async_upload_enabled"), &GaussianSplatWorld3D::is_async_upload_enabled);
     ClassDB::bind_method(D_METHOD("set_opacity", "opacity"), &GaussianSplatWorld3D::set_opacity);
     ClassDB::bind_method(D_METHOD("get_opacity"), &GaussianSplatWorld3D::get_opacity);
+    ClassDB::bind_method(D_METHOD("set_color_grading", "grading"), &GaussianSplatWorld3D::set_color_grading);
+    ClassDB::bind_method(D_METHOD("get_color_grading"), &GaussianSplatWorld3D::get_color_grading);
     ClassDB::bind_method(D_METHOD("apply_world"), &GaussianSplatWorld3D::apply_world);
     ClassDB::bind_method(D_METHOD("clear_world"), &GaussianSplatWorld3D::clear_world);
     ClassDB::bind_method(D_METHOD("bake_transform", "path"), &GaussianSplatWorld3D::bake_transform, DEFVAL(String()));
@@ -326,6 +328,8 @@ void GaussianSplatWorld3D::_bind_methods() {
             "set_async_upload_enabled", "is_async_upload_enabled");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "rendering/opacity", PROPERTY_HINT_RANGE, "0.0,8.0,0.01"),
             "set_opacity", "get_opacity");
+    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "rendering/color_grading", PROPERTY_HINT_RESOURCE_TYPE, "ColorGradingResource"),
+            "set_color_grading", "get_color_grading");
 
     ADD_GROUP("Recolor", "");
     ClassDB::bind_method(D_METHOD("set_tint_color", "color"), &GaussianSplatWorld3D::set_tint_color);
@@ -945,6 +949,28 @@ void GaussianSplatWorld3D::set_opacity(float p_opacity) {
     _settings_changed();
 }
 
+void GaussianSplatWorld3D::set_color_grading(const Ref<ColorGradingResource> &p_grading) {
+    if (color_grading == p_grading) {
+        return;
+    }
+    const Callable callback = callable_mp(this, &GaussianSplatWorld3D::_on_color_grading_changed);
+    if (color_grading.is_valid()) {
+        color_grading->disconnect(SNAME("changed"), callback);
+    }
+    color_grading = p_grading;
+    if (color_grading.is_valid()) {
+        color_grading->connect(SNAME("changed"), callback);
+    }
+    _on_color_grading_changed();
+}
+
+void GaussianSplatWorld3D::_on_color_grading_changed() {
+    GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    if (is_inside_tree() && director && director->update_world_submission_color_grading(get_instance_id(), color_grading)) {
+        RenderingServerDefault::redraw_request();
+    }
+}
+
 void GaussianSplatWorld3D::apply_world() {
     _take_over_next_world();
     // Applying the world again is what bakes the automatic in-core tree again after a refusal (one-route PR-6).
@@ -1524,6 +1550,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     _regions_may_have_changed(); // Submitted again after a change of the resource, too.
     GaussianSplatSceneDirector::WorldSubmission submission;
     submission.region_overrides = region_overrides;
+    submission.color_grading = color_grading;
     submission.owner_id = get_instance_id();
     submission.casts_shadow = cast_shadow; // Row 0 of the HLOD shadow casters (#1095); see set_cast_shadow().
     submission.visible = is_visible_in_tree(); // #1719: row 0 is drawn only while the node is; see NOTIFICATION_VISIBILITY_CHANGED.

@@ -6,13 +6,13 @@
     It complements the canonical [Color Grading Quick Start](../features/color-grading-quick-start.md).
 
 ## Purpose
-Use this reference for the current color grading API on `GaussianSplatNode3D`, including runtime grading and bake/restore workflows.
+Use this reference for live grading on `GaussianSplatNode3D` and `GaussianSplatWorld3D`, and for the object node's bake and restore methods.
 
 ## Usage
 | Task | Action | Source |
 | --- | --- | --- |
-| Assign grading to a node | Call `set_color_grading()` or set `rendering/color_grading` with a `ColorGradingResource` | `GaussianSplatNode3D::set_color_grading` |
-| Apply grading in real time | Keep resource `enabled=true`; renderer packs values into tile render params each frame | `ColorGradingResource::enabled`, `TileRenderer::TileRenderParamsBuilder::build_params` |
+| Assign grading to a node | Call `set_color_grading()` or set `rendering/color_grading` with a `ColorGradingResource`. The scene saves it on the node, including when a world node changes its `world` resource. | `GaussianSplatNode3D::set_color_grading`, `GaussianSplatWorld3D::set_color_grading` |
+| Apply grading in real time | Keep the resource enabled. Editing its fields updates the node's GPU grading row. | `ColorGradingResource::set_enabled`, `GaussianSplatSceneDirector::fill_instance_grading_entry` |
 | Bake grading into splat data | `set_splat_data()` nodes only: call `bake_color_grading()` to update SH DC coefficients in the node's CPU-side `GaussianData`. A `splat_asset` node returns `ERR_UNAVAILABLE` ([#1105](https://github.com/klausi3D/godotGS/issues/1105)); its live grade already applies. See [Color Grading Quick Start](../features/color-grading-quick-start.md#baking-limitation) | `GaussianSplatNode3D::bake_color_grading_snapshot`, `GaussianData::bake_color_grading` |
 | Restore original colors | Call `restore_color_grading()` to restore pre-bake SH DC values | `GaussianSplatNode3D::restore_color_grading` |
 
@@ -29,17 +29,18 @@ Use this reference for the current color grading API on `GaussianSplatNode3D`, i
 
 | Node method | Return | Behavior | Source |
 | --- | --- | --- | --- |
-| `set_color_grading(grading)` | `void` | Assigns resource and marks render state dirty | `GaussianSplatNode3D::set_color_grading` |
+| `set_color_grading(grading)` | `void` | Assigns the grade to an object or world. Pass `null` to clear it. | `GaussianSplatNode3D::set_color_grading`, `GaussianSplatWorld3D::set_color_grading` |
+| `get_color_grading()` | `ColorGradingResource` | Returns the grade assigned to the node, or `null` if unset. | `GaussianSplatNode3D::get_color_grading`, `GaussianSplatWorld3D::get_color_grading` |
 | `bake_color_grading()` | `Error` | Applies CPU grading to SH DC and disables runtime grading to avoid double-apply. `ERR_UNAVAILABLE` on a `splat_asset` node (#1105); `ERR_UNCONFIGURED` without a grading resource or without any splat data | `GaussianSplatNode3D::bake_color_grading_snapshot` |
 | `restore_color_grading()` | `Error` | Restores backed-up SH DC and re-enables runtime grading. Returns `OK` (also when nothing was baked), `ERR_UNAVAILABLE` on a `splat_asset` node, or `ERR_INVALID_DATA` when the data was replaced since the bake (nothing restored) | `GaussianSplatNode3D::restore_color_grading` |
 | `is_color_grading_baked()` | `bool` | Returns bake state from the node's CPU-side `GaussianData`; `false` when there is none | `GaussianSplatNode3D::is_color_grading_baked` |
 
 | GPU mapping | Layout |
 | --- | --- |
-| `color_grading_primary` | `x=enabled`, `y=exposure`, `z=contrast`, `w=saturation` (`TileRenderParamsGPU`) |
-| `color_grading_secondary` | `x=temperature`, `y=tint`, `z=hue_shift`, `w=reserved` (`TileRenderParamsGPU`) |
+| `primary` | `x=enabled`, `y=exposure`, `z=contrast`, `w=saturation` (`InstanceGradingGPU`) |
+| `secondary` | `x=temperature`, `y=tint`, `z=hue_shift`, `w=reserved` (`InstanceGradingGPU`) |
 
-Source: `TileRenderParamsGPU` in `modules/gaussian_splatting/renderer/gaussian_gpu_layout.h`, `TileRenderer::TileRenderParamsBuilder::build_params`, `apply_color_grading_binning()` in `modules/gaussian_splatting/shaders/includes/color_grading_binning.glsl`.
+The HLOD instance buffer uses row 0 for the world and subsequent rows for objects. Tile binning reads the matching `InstanceGradingGPU` row after evaluating the splat's spherical harmonics and before applying scene lighting. See `GaussianSplatSceneDirector::build_hlod_instance_rows_for_renderer` and `apply_color_grading_binning()` in `modules/gaussian_splatting/shaders/includes/color_grading_binning.glsl`.
 
 ## Examples
 ```gdscript
