@@ -376,7 +376,6 @@ struct TileTimingState {
 	TileTimestampRange raster_timestamp;
 	TileTimestampRange prefix_timestamp;
 	TileTimestampRange resolve_timestamp;
-	float last_submission_cpu_ms = 0.0f;
 	float last_setup_cpu_ms = 0.0f;  // CPU time for buffer setup, allocation, uniform updates
 	float last_overlap_count_gpu_ms = 0.0f;
 	float last_binning_gpu_ms = 0.0f;

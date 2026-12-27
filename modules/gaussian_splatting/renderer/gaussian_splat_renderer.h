@@ -1963,14 +1963,7 @@ public:
         String sort_route_uid;
         bool stage_metrics_valid = false;
         float stage_cull_time_ms = 0.0f;
-        float stage_sort_time_ms = 0.0f;
-        float frame_sort_time_ms = 0.0f;
-        float metrics_gpu_frame_time_ms = 0.0f;
         float metrics_culling_time_ms = 0.0f;
-        float metrics_gpu_tile_binning_time_ms = 0.0f;
-        float metrics_gpu_tile_prefix_time_ms = 0.0f;
-        float metrics_gpu_tile_raster_time_ms = 0.0f;
-        float metrics_gpu_tile_resolve_time_ms = 0.0f;
         uint32_t metrics_visible_after_culling = 0;
         uint32_t metrics_rendered_splat_count = 0;
         uint32_t frame_visible_splat_count = 0;

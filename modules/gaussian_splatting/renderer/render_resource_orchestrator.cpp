@@ -419,8 +419,8 @@ void RenderResourceOrchestrator::update_gpu_pass_metrics_from_tile_renderer() {
 	metrics.gpu_timeline_stall_ms = float(timeline_summary.total_stall_ns) / 1000000.0f;
 	metrics.gpu_timeline_last_value = timeline_summary.last_frame_index;
 
-	float utilization = tile_renderer_state->gpu_performance_monitor.get_gpu_utilization_async();
-	metrics.gpu_utilization = utilization * 100.0f;
+	const float completion_rate = tile_renderer_state->gpu_performance_monitor.get_cached_completion_rate();
+	metrics.gpu_frame_completion_percent = completion_rate * 100.0f;
 }
 
 void GaussianSplatRenderer::_create_gpu_resources_safe() {

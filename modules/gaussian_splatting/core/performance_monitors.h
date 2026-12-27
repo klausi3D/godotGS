@@ -20,7 +20,8 @@ class GaussianSplatRenderer;
  * when the debugger is closed.
  *
  * Monitors are organized into categories:
- * - GPU Timings: Frame, cull, binning, prefix, sort, raster, resolve times
+ * - GPU Timings: Frame, overlap count, binning, prefix, sort, raster, resolve times
+ * - CPU Timings: Cull and TileRenderer setup
  * - Statistics: Visible splats, projection success rates, rejection counts
  * - Quality: Extreme aspect ratios, SH cache hit rates
  * - Overflow: Tile overflow statistics
@@ -102,6 +103,10 @@ public:
     ~GaussianSplattingPerformanceMonitors();
 
 private:
+#ifdef TESTS_ENABLED
+    friend struct GaussianSplattingPerformanceMonitorsTestAccess;
+#endif
+
     GaussianSplattingPerformanceMonitors();
 
     static GaussianSplattingPerformanceMonitors *singleton;
@@ -143,16 +148,16 @@ private:
     Variant _read(int p_getter) const; // Every monitor's callback: its getter, inside a ReadScope.
 
     // Monitor getter callbacks (these are called by the Performance singleton)
-    float _get_gpu_frame_time_ms() const;
-    float _get_gpu_cull_time_ms() const;
-    float _get_gpu_sort_time_ms() const;
-    float _get_gpu_overlap_count_time_ms() const; // real, pre-flush COUNT pass (de-aliased from binning/emit)
-    float _get_gpu_binning_time_ms() const;
-    float _get_gpu_prefix_time_ms() const;
-    float _get_gpu_raster_time_ms() const;
-    float _get_gpu_resolve_time_ms() const;
+    Variant _get_gpu_frame_time_ms() const;
+    Variant _get_gpu_sort_time_ms() const;
+    Variant _get_gpu_overlap_count_time_ms() const; // real, pre-flush COUNT pass (de-aliased from binning/emit)
+    Variant _get_gpu_binning_time_ms() const;
+    Variant _get_gpu_prefix_time_ms() const;
+    Variant _get_gpu_raster_time_ms() const;
+    Variant _get_gpu_resolve_time_ms() const;
     int _get_telemetry_active() const;
     float _get_cpu_setup_time_ms() const;
+    float _get_cpu_cull_time_ms() const;
     String _get_route_uid() const;
     String _get_sort_route_uid() const;
 
@@ -180,8 +185,6 @@ private:
     float _get_vram_device_total_mb() const;
     float _get_vram_device_buffers_mb() const;
     float _get_vram_device_textures_mb() const;
-
-    int _get_unfilled() const { return 0; } // See the table in _register_monitor_definitions().
 };
 
 #endif // GAUSSIAN_SPLATTING_PERFORMANCE_MONITORS_H
