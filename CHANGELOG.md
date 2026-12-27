@@ -417,6 +417,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Glass in the first picture of a splat world is right within moments, also with a tight memory budget**. With little room in
+  `rendering/gaussian_splatting/hlod/route_vram_budget_mb` the splats could cover the glass for a minute after the start (#1949)
 - **Areas of very small splats are no longer black** (#1851). The HLOD cut can draw a node whose splats are all far below a
   pixel, next to a sibling the view still resolves. The tile binner dropped every splat under 0.3 px, so such areas showed
   black cells in a world. Now it thins small splats instead, up to a radius of about 0.9 px: it draws a share of at least a
@@ -427,8 +429,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the old cull kept drawing small splats it had drawn once. Such areas show a fine grain and some shimmer while
   the camera moves; the real fix is in the HLOD tree (#1883). `cull/tiny_splat_screen_radius` is now the edge of the
   thinning (a standard deviation; a radius of about three times the value); values below 0.1 turn the thinning off.
-- **Glass in the first picture of a splat world is right within moments, also with a tight memory budget**. With little room in
-  `rendering/gaussian_splatting/hlod/route_vram_budget_mb` the splats could cover the glass for a minute after the start (#1949)
 - **Editing the splats of a shown world from a thread no longer ends the program**. A world that is drawn from memory without a
   tree, for example one with more than 300,000 splats, could end the program when a script made it smaller at the wrong moment.
 - **Splats no longer cover a flat mesh that lies on them** (#1922). A rug 2 cm above a splat floor was covered by up to 77 % of the
