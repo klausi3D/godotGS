@@ -96,7 +96,7 @@
 			Position, rotation and projection of the viewport's current camera.
 		</constant>
 		<constant name="SECTION_GPU_PASSES" value="4" enum="Section" is_bitfield="true">
-			Latest resolved GPU timings for each pass, the measured same-frame total, timing age, and the render and sort route. Passes can resolve from different frames. The overlay shows [code]n/a[/code] for missing timings. GPU timing custom monitors queried through [Performance] return [constant @GDScript.NAN] for missing samples.
+			Latest resolved GPU timings for each pass, the measured same-frame total, timing age, and the render and sort route. Passes can resolve from different frames. The overlay shows [code]n/a[/code] for missing timings. GPU timing custom monitors queried through [Performance] return [code]-1.0[/code] for missing samples. Exclude negative values from timing statistics and keep measured zeros.
 		</constant>
 		<constant name="SECTION_HOST_STAGES" value="8" enum="Section" is_bitfield="true">
 			Host-side (CPU clock) stage timings: TileRenderer setup, cull stage, sort dispatch.
