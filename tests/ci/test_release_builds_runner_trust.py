@@ -1951,7 +1951,7 @@ class GsCombinedGateShapeTests(unittest.TestCase):
         for name in ("gs_game_1.yml", "beyond_vram_flythrough.yml"):
             world |= set(re.findall(r"cache_path=(\S+)", (WORKFLOW_DIR / name).read_text(encoding="utf-8")))
         self.assertEqual(world, {"/opt/actions-runner/godotgs-scons-cache-opt"})
-        self.assertEqual(cache("pull_request"), "cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50")
+        self.assertEqual(cache("pull_request"), "cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=35")
         for event in ("schedule", "workflow_dispatch"):
             self.assertEqual(cache(event), "cache_path=/opt/actions-runner/godotgs-scons-cache-opt cache_limit=15")
         # The same for every workflow that a pull request can start on a self-hosted runner.

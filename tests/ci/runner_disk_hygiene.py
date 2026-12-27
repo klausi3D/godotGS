@@ -27,8 +27,13 @@ before a build starts on a disk that cannot hold it:
        temporaries where they cannot outlive the job.
     2. Sweep stale ``/tmp`` leftovers (see :func:`sweep_stale`).
     3. Prune superseded world-cache keys (see :func:`prune_world_cache`).
-    4. **Preflight**: every filesystem the job writes to must have at least
-       :data:`MIN_FREE_GIB` free, or the step fails red with the numbers.
+    4. Cut the object cache of the developer builds back to its limit (see
+       :func:`prune_object_cache`). SCons does that only when it ends, and this
+       step runs before SCons: with too little room for the preflight, no job
+       would ever get that far.
+    5. **Preflight**: every filesystem the job writes to must have at least
+       :data:`MIN_FREE_GIB` free, or the step fails red with the numbers. Below
+       :data:`REPORT_BELOW_GIB` it also says which folders hold the space.
 ``finish``
     Remove the job-owned ``TMPDIR`` and sweep stale ``/tmp`` leftovers again.
     The workflow runs it with ``if: always()`` on the step (never on the job).
@@ -43,7 +48,9 @@ timeout from the workflows and fails if one reaches the bound. The world-cache
 pruning takes the cache's own ``flock`` non-blocking and skips (saying so) while
 any lane holds it, and deletes a superseded key only while it also holds that
 key's lease exclusively: a lane that keeps using a key after leaving the cache
-lock holds the lease shared until its last read, so the key is kept.
+lock holds the lease shared until its last read, so the key is kept. SCons takes
+no lock on its object cache, so that one is left alone while any process on the
+machine names it on its command line.
 
 Standard library only. Linux only: on any other platform ``start`` and
 ``finish`` refuse instead of pretending to have cleaned anything.
@@ -88,6 +95,15 @@ GIB = 1024**3
 #: (``dispatch_lane.py``: world budget + 25 GiB).
 MIN_FREE_GIB = 40
 
+#: With less than this free, ``start`` lists the sizes of the runner's folders.
+REPORT_BELOW_GIB = 60
+#: The list stops here; folders that are not finished are "not measured".
+REPORT_BUDGET_S = 60.0
+
+#: ``cache_limit`` of the developer builds' object cache in every workflow;
+#: test_runner_disk_hygiene.py asserts that they agree.
+OBJECT_CACHE_LIMIT_GIB = 35
+
 #: A stale entry is one whose newest modification is older than this. Must stay
 #: above every self-hosted job's ``timeout-minutes`` (the longest is 350 today);
 #: the guard derives them from the workflows.
@@ -106,6 +122,7 @@ RUNNER_ROOT_SWEEP_PATTERN = re.compile(r"^bvw-shared-layers-t0-")
 DEFAULT_TMP = Path("/tmp")
 DEFAULT_RUNNER_ROOT = Path("/opt/actions-runner")
 DEFAULT_WORLD_CACHE = DEFAULT_RUNNER_ROOT / "godotgs-world-cache"
+OBJECT_CACHE_NAME = "godotgs-scons-cache"
 JOB_TMP_NAME = "gs-job-tmp"
 
 #: A complete world-cache key that is not the newest of its world id and has not
@@ -402,6 +419,167 @@ def _release(handle: object) -> None:
 
 
 # --------------------------------------------------------------------------
+# Object cache of the developer builds
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class ObjectCacheResult:
+    root: str
+    state: str = "measured"  # measured | absent | busy | unknown
+    before_bytes: int = 0
+    removed: int = 0
+    removed_bytes: int = 0
+    errors: List[str] = field(default_factory=list)
+
+
+def processes_naming(path: Path, proc: Path = Path("/proc")) -> Optional[List[int]]:
+    """Processes with `path` as (the value of) an argument; ``None`` if that cannot be told."""
+    found: List[int] = []
+    read = 0
+    try:
+        entries = [entry for entry in proc.iterdir() if entry.name.isdigit()]
+    except OSError:
+        return None
+    for entry in entries:
+        try:
+            arguments = (entry / "cmdline").read_bytes().split(b"\0")
+        except (FileNotFoundError, ProcessLookupError):
+            continue  # It has ended.
+        except OSError:
+            return None
+        read += 1
+        # One argument can be a whole script (`bash -c "... cache_path=<path> ..."`).
+        words = [word for argument in arguments for word in re.split(r"[\s=\"']+", os.fsdecode(argument))]
+        if any(word.rstrip("/") == path.as_posix() for word in words):
+            found.append(int(entry.name))
+    return found if read else None
+
+
+def prune_object_cache(
+    root: Path,
+    limit_bytes: int,
+    users: Callable[[Path], Optional[List[int]]] = processes_naming,
+) -> ObjectCacheResult:
+    """Delete the least recently used objects of a SCons cache until it is within its limit.
+
+    The same rule as ``clean_cache`` in ``methods.py``: files of ``<root>/<XX>/``,
+    ordered by access time, which SCons sets on every hit. Nothing is deleted while
+    a build uses the cache. If one starts just then and an object vanishes under it,
+    that is a cache miss and not a failed build: ``FunctionAction.execute`` turns the
+    exception of ``CacheRetrieveFunc`` into a result, and ``CacheDir.retrieve`` then
+    says "not retrieved" (SCons 4.10.1). An error here never stops the job; the
+    preflight decides.
+    """
+    result = ObjectCacheResult(str(root))
+    try:
+        absent = root.is_symlink() or not root.is_dir()
+    except OSError:
+        absent = False  # It is there but cannot be read: reported below.
+    if absent:
+        result.state = "absent"
+        return result
+    pids = users(root)
+    if pids is None or pids:
+        result.state = "busy" if pids else "unknown"
+        return result
+    objects: List[Tuple[float, int, str]] = []
+    try:
+        for folder in root.iterdir():
+            if not re.fullmatch(r"[0-9A-Fa-f]{2}", folder.name) or folder.is_symlink() or not folder.is_dir():
+                continue
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    if entry.is_file(follow_symlinks=False):
+                        info = entry.stat(follow_symlinks=False)
+                        objects.append((info.st_atime, info.st_size, entry.path))
+    except OSError as exc:
+        result.errors.append(f"{root}: {exc}")
+        return result
+    left = result.before_bytes = sum(size for _, size, _ in objects)
+    for _, size, path in sorted(objects):
+        if left <= limit_bytes:
+            break
+        try:
+            os.unlink(path)
+        except OSError as exc:
+            result.errors.append(f"{path}: {exc}")
+            continue
+        left -= size
+        result.removed += 1
+        result.removed_bytes += size
+    return result
+
+
+# --------------------------------------------------------------------------
+# What holds the space
+# --------------------------------------------------------------------------
+
+
+def _disk_bytes(info: os.stat_result) -> int:
+    blocks = getattr(info, "st_blocks", None)
+    return info.st_size if blocks is None else blocks * 512
+
+
+def _folders(path: Path) -> List[Path]:
+    return sorted(p for p in path.iterdir() if p.is_dir() and not p.is_symlink())
+
+
+def _used_bytes(path: Path, over: Callable[[], bool]) -> Optional[int]:
+    """Space on disk of everything below `path`, on its own filesystem; ``None`` if time ran out."""
+    device = os.lstat(path).st_dev
+    total = 0
+    todo = [str(path)]
+    while todo:
+        if over():
+            return None
+        try:
+            with os.scandir(todo.pop()) as entries:
+                for entry in entries:
+                    try:
+                        info = entry.stat(follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue
+                    if not stat.S_ISDIR(info.st_mode):
+                        total += _disk_bytes(info)
+                    elif os.lstat(entry.path).st_dev == device:
+                        todo.append(entry.path)
+        except FileNotFoundError:
+            continue
+    return total
+
+
+def folder_sizes(root: Path, budget_s: float, clock: Callable[[], float] = time.monotonic) -> List[str]:
+    """One line for each folder in `root`, and for two levels of ``_work``. Names of folders only."""
+    end = clock() + budget_s
+
+    def over() -> bool:
+        return clock() >= end
+
+    def line(path: Path, indent: str) -> str:
+        try:
+            size = _used_bytes(path, over)
+        except OSError as exc:
+            return f"{indent}- `{path.name}`: not measured ({exc.strerror})"
+        if size is None:
+            return f"{indent}- `{path.name}`: not measured (stopped after {budget_s:.0f} s)"
+        return f"{indent}- `{path.name}`: {size / GIB:.1f} GiB"
+
+    lines: List[str] = []
+    try:
+        folders = _folders(root)
+        lines += [line(path, "") for path in folders if path.name != "_work"]
+        for work in (path for path in folders if path.name == "_work"):
+            lines.append("- `_work`, without files that lie directly in its first two levels:")
+            for first in _folders(work):
+                lines.append(f"  - `{first.name}`")
+                lines += [line(second, "    ") for second in _folders(first)]
+    except OSError as exc:
+        lines.append(f"- not measured any further ({exc.strerror})")
+    return lines or ["- no folders"]
+
+
+# --------------------------------------------------------------------------
 # Preflight
 # --------------------------------------------------------------------------
 
@@ -497,6 +675,24 @@ def _prune_lines(result: PruneResult) -> List[str]:
     return lines
 
 
+def _object_cache_lines(result: ObjectCacheResult, limit_gib: int) -> List[str]:
+    name = f"- object cache `{result.root}`:"
+    if result.state == "absent":
+        return [f"{name} absent, nothing pruned"]
+    if result.state != "measured":
+        why = "a running process uses it" if result.state == "busy" else "it cannot be told whether a build uses it"
+        print(f"::notice::object cache {result.root} not pruned: {why}")
+        return [f"{name} NOT PRUNED, {why}"]
+    lines = [
+        f"{name} {result.before_bytes / GIB:.2f} GiB, limit {limit_gib} GiB; removed {result.removed} "
+        f"least recently used objects ({result.removed_bytes / GIB:.2f} GiB)"
+    ]
+    if result.errors:
+        lines.append(f"  - {len(result.errors)} errors, the first: {result.errors[0]}")
+        print(f"::warning::object cache pruning: {len(result.errors)} errors, the first: {result.errors[0]}")
+    return lines
+
+
 # --------------------------------------------------------------------------
 # Commands
 # --------------------------------------------------------------------------
@@ -536,12 +732,18 @@ def cmd_start(args: argparse.Namespace) -> int:
     lines += _prune_lines(
         prune_world_cache(args.world_cache, WORLD_KEY_RETENTION_DAYS * 86400, stale_s)
     )
+    lines += _object_cache_lines(
+        prune_object_cache(args.runner_root / OBJECT_CACHE_NAME, OBJECT_CACHE_LIMIT_GIB * GIB), OBJECT_CACHE_LIMIT_GIB
+    )
 
     paths = [Path(os.environ.get("GITHUB_WORKSPACE", ".")), job_tmp, args.tmp, args.runner_root]
     ok, measured = preflight(paths, MIN_FREE_GIB * GIB)
     lines.append("")
     lines.append(f"Disk preflight (at least {MIN_FREE_GIB} GiB free on every filesystem the job writes to):")
     lines += [f"- {line}" for line in measured]
+    if args.runner_root.is_dir() and not preflight([args.runner_root], REPORT_BELOW_GIB * GIB)[0]:
+        lines += ["", f"Not {REPORT_BELOW_GIB} GiB free. Folders in `{args.runner_root}`:"]
+        lines += folder_sizes(args.runner_root, REPORT_BUDGET_S)
     _summary(lines)
     if not ok:
         print(
