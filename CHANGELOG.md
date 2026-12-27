@@ -410,6 +410,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Glass in the first picture of a splat world is right within moments, also with a tight memory budget**. With little room in
+  `rendering/gaussian_splatting/hlod/route_vram_budget_mb` the splats could cover the glass for a minute after the start (#1949)
 - **The visual QA check sees colour, depth order and brightness**. The similarity score of the QA scenes compared brightness
   only, on a small copy, averaged with the empty background: swapped colours, a reversed depth order or 30 percent less light
   passed. It now scores red, green and blue over the drawn part only, and a scene needs 0.9975 instead of 0.95 or 0.98. The new

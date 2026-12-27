@@ -60,6 +60,8 @@ struct TransparentOrder {
 	uint64_t asked_msec = 0;
 	gs_transparent_order::RetryHold hold;
 	uint64_t refused_price = 0; // The hold is for this price; 0: for any.
+	bool ask_when_free = false; // Given up while freed bytes were still in use: the hold ends with them, see give_up().
+	uint64_t asked_early_msec = 0; // The last time it did; 0: never.
 	uint64_t refusals = 0;
 	uint64_t waits = 0;
 	uint64_t pool_yields = 0;
@@ -75,8 +77,21 @@ struct TransparentOrder {
 	void refuse(uint64_t p_price, uint64_t p_now_msec) {
 		hold.record_failure(p_now_msec);
 		refused_price = p_price;
+		ask_when_free = false;
 		stop_waiting();
 		++refusals;
+	}
+	// The memory is needed for something else. While freed bytes are still in use (#1949) nobody knows if it is really short: then a
+	// view asks again once they are gone. Only once in a hold: if the memory is short, the hold stays.
+	void give_up(bool p_settling, uint64_t p_now_msec) {
+		refuse(0u, p_now_msec);
+		ask_when_free = p_settling && (asked_early_msec == 0 || p_now_msec >= asked_early_msec + gs_transparent_order::RetryHold::HOLD_MSEC);
+	}
+	void settled(uint64_t p_now_msec) {
+		if (!ask_when_free) { return; }
+		ask_when_free = false;
+		asked_early_msec = MAX(p_now_msec, uint64_t(1));
+		hold = gs_transparent_order::RetryHold();
 	}
 	void pool_replaced() {
 		gave_way = gave_way || yield_bytes != 0;

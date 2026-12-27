@@ -3913,6 +3913,10 @@ bool GaussianSplatRenderer::admit_transparent_order(const RenderSceneBuffersRD *
     const uint64_t wanted = sat_add(order.live_bytes, p_new_bytes);
     uint64_t price = _mix_generation(_mix_generation(0x1859u, wanted), limit);
     price = _mix_generation(price, world.is_valid() ? uint64_t(world->get_instance_id()) : 0u);
+    const bool settling = state.hlod_route_ledger.retiring_bytes() != 0 || state.hlod_pending_candidate.active ||
+            (state.hlod_streaming && state.hlod_streamer.is_valid() && !state.hlod_streamer->is_base_resident());
+    // Given up for the first pool: that one comes first, or it would not fit again.
+    if (!settling && state.hlod_relative.bytes != 0 && !(world.is_valid() && state.hlod_objects_only)) { order.settled(now); }
     if (!order.may_ask(price, now)) { return false; }
     const auto refuse = [&]() {
         order.refuse(price, now);
@@ -3944,8 +3948,7 @@ bool GaussianSplatRenderer::admit_transparent_order(const RenderSceneBuffersRD *
             ask.needed_bytes = sat_add(ask.needed_bytes, scratch);
         }
     }
-    ask.settling = state.hlod_route_ledger.retiring_bytes() != 0 || state.hlod_pending_candidate.active ||
-            (state.hlod_streaming && state.hlod_streamer.is_valid() && !state.hlod_streamer->is_base_resident());
+    ask.settling = settling;
     ask.gave_way = order.gave_way;
     if (admitted && state.hlod_streaming && !state.hlod_objects_only && state.hlod_streamer.is_valid() && state.hlod_streamer->is_base_resident() &&
             state.hlod_root_pool_world == uint64_t(world->get_instance_id())) {
@@ -3984,9 +3987,10 @@ void GaussianSplatRenderer::note_transparent_order(const RenderSceneBuffersRD *p
 }
 
 void GaussianSplatRenderer::hlod_give_up_transparent_order() {
-    auto &order = get_resource_state().hlod_transparent_order;
+    auto &state = get_resource_state();
+    auto &order = state.hlod_transparent_order;
     if (order.live_bytes == 0 && order.reserve_bytes == 0) { return; }
-    order.refuse(0u, OS::get_singleton()->get_ticks_msec());
+    order.give_up(state.hlod_route_ledger.retiring_bytes() != 0, OS::get_singleton()->get_ticks_msec());
     order.reserve_bytes = 0;
     order.release = order.live_bytes > 0;
 }
