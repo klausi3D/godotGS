@@ -666,6 +666,67 @@ class FolderSizes(unittest.TestCase):
         self.assertIn("- `cache`: 0.0 GiB", lines)
 
 
+class UserDataSizes(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.local = Path(self._tmp.name) / ".local"
+        for name in ("share/godot/app_userdata/Known/world", "share/godot/app_userdata/Secret/world",
+                     "share/godot/export_templates/x/file", "share/private/file", "lib/file"):
+            path = self.local / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"x" * 8192)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_only_names_of_this_repository_are_shown(self) -> None:
+        with mock.patch.object(hygiene, "GIB", 4096):
+            lines = hygiene.user_data_sizes(self.local, {"Known"}, 60.0)
+        self.assertEqual(lines, ["- `Known`: 2.00 GiB", "- 1 folders with other names: 2.00 GiB",
+                                 "- other folders of `~/.local`: 6.00 GiB"])
+
+    def test_no_signal_is_said(self) -> None:
+        ticks = iter(range(1000))
+        lines = hygiene.user_data_sizes(self.local, {"Known"}, 0.0, clock=lambda: float(next(ticks)))
+        self.assertTrue(lines and all("not measured (stopped after 0 s)" in line for line in lines), lines)
+        self.assertIn("absent", hygiene.user_data_sizes(self.local / "none", set(), 60.0)[0])
+
+    def test_names_come_from_the_projects_of_the_repository(self) -> None:
+        self.assertLessEqual({"GodotGS GS-COMBINED-1", "GodotGS Resident HLOD Main View", "GaussianSplattingTest"},
+                             hygiene.repository_project_names(ROOT))
+
+
+class JobUserData(unittest.TestCase):
+    def test_only_the_flight_keeps_its_user_data(self) -> None:
+        ref = "owner/repo/.github/workflows/%s@refs/heads/master"
+        for workflow in {workflow for workflow, _job in self_hosted_linux_jobs()}:
+            with mock.patch.dict(os.environ, {"GITHUB_WORKFLOW_REF": ref % workflow}):
+                self.assertEqual(hygiene._keeps_home_user_data(), workflow == "beyond_vram_flythrough.yml", workflow)
+
+    def test_a_folder_that_is_not_the_jobs_own_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            for bad in ("relative", str(Path(work) / ".." / "other")):
+                with mock.patch.dict(os.environ, {"RUNNER_TEMP": bad}), self.assertRaises(RuntimeError):
+                    hygiene._job_tmp()
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "needs symbolic links")
+    def test_finish_follows_no_link(self) -> None:
+        with tempfile.TemporaryDirectory() as work, tempfile.TemporaryDirectory() as outside:
+            kept = Path(outside, "kept")
+            kept.write_bytes(b"x")
+            job_tmp = Path(work, hygiene.JOB_TMP_NAME)
+            args = ["finish", "--tmp", str(Path(work, "tmp"))]
+            with mock.patch.dict(os.environ, {"RUNNER_TEMP": work}):
+                job_tmp.symlink_to(outside)
+                self.assertEqual(hygiene.main(args), hygiene.EXIT_FAIL)
+                job_tmp.unlink()
+                job_tmp.mkdir()
+                (job_tmp / hygiene.USER_DATA_NAME).symlink_to(outside)
+                self.assertEqual(hygiene.main(args), hygiene.EXIT_OK)
+            self.assertFalse(job_tmp.exists())
+            self.assertTrue(kept.exists())
+
+
 class Preflight(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -710,7 +771,10 @@ class Commands(unittest.TestCase):
             work_path = Path(work)
             env_file = work_path / "github_env"
             env = {"RUNNER_TEMP": str(work_path / "runner_temp"), "GITHUB_ENV": str(env_file),
-                   "GITHUB_WORKSPACE": str(work_path)}
+                   "GITHUB_WORKSPACE": str(work_path), "HOME": str(work_path / "home")}
+            old = work_path / "home" / ".local" / "share" / "godot" / "app_userdata" / "GodotGS GS-COMBINED-1" / "world"
+            old.parent.mkdir(parents=True)
+            old.write_bytes(b"x")
             (work_path / "runner_temp").mkdir()
             args = ["--tmp", str(work_path / "tmp"), "--runner-root", str(work_path / "runner"),
                     "--world-cache", str(work_path / "runner" / "cache")]
@@ -730,11 +794,16 @@ class Commands(unittest.TestCase):
                 self.assertIn(f"- `{hygiene.OBJECT_CACHE_NAME}`: 0.0 GiB", out.getvalue())
                 self.assertIn(f"TMPDIR={work_path / 'runner_temp' / hygiene.JOB_TMP_NAME}",
                               env_file.read_text(encoding="utf-8"))
+                user_data = work_path / "runner_temp" / hygiene.JOB_TMP_NAME / hygiene.USER_DATA_NAME
+                self.assertIn(f"XDG_DATA_HOME={user_data}\n", env_file.read_text(encoding="utf-8"))
+                self.assertTrue(user_data.is_dir())
+                self.assertIn("- `GodotGS GS-COMBINED-1`: 0.00 GiB", out.getvalue())
                 big = hygiene.MIN_FREE_GIB * hygiene.GIB
                 with mock.patch.object(hygiene.shutil, "disk_usage", return_value=(2 * big, big, big)):
                     self.assertEqual(hygiene.main(["start", *args]), hygiene.EXIT_OK)
                 self.assertEqual(hygiene.main(["finish", *args]), hygiene.EXIT_OK)
                 self.assertFalse((work_path / "runner_temp" / hygiene.JOB_TMP_NAME).exists())
+                self.assertTrue(old.exists(), "nothing under HOME is deleted")
 
 
 if __name__ == "__main__":
