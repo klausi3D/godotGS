@@ -154,7 +154,7 @@ struct DrawnNodeGPU {
     uint chunk_id;
     float fade;              // S6/S6b fade (ADR 6.7, 6.7.1): opacity factor of the record; 1 when not blending
     uint level;              // BV-04b: HLOD level (node height, 0 = leaf); GS_DRAWN_NODE_LEVEL_NONE for objects
-    vec4 camera_offset;      // xyz = R s c + T - camera (double on the CPU, float last), w = 0
+    vec4 camera_offset;      // xyz = R s c + T - camera (double on the CPU, float last), w = 0 (1 for the test-only coverage fit on merged draws)
 };
 
 // Visible splat list emitted by Stage B.

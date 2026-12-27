@@ -190,6 +190,10 @@ struct InteriorBakeParams {
 	uint32_t max_eps_steps = 1024u;
 	bool preserve_layers = false; // Enabled by the merge-only baker, never in the rule-3 quality comparison.
 	uint8_t interior_children = 0; // Bit c: child c is a proxy, not a leaf.
+#ifdef TESTS_ENABLED
+	// Opt-in only for the in-memory coverage experiment. Never set by an importer.
+	bool coverage_candidate = false;
+#endif
 };
 
 struct InteriorBakeScratch {

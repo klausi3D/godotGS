@@ -437,6 +437,10 @@ Error bake_tile(Worker &p_worker) {
 	input.sh_high_order_count = context.info.sh_high_order_count;
 	input.sh_first_order_count = context.info.sh_first_order_count;
 	BakeParams params;
+#ifdef TESTS_ENABLED
+	params.interior.coverage_candidate = context.candidate();
+	params.fine_root = node.fine_root;
+#endif
 	params.interior.measure_region_compression = context.params.measure_region_compression;
 	const bool origin_centred = (node.record.flags & kNodeFlagOriginCentredRoot) != 0u;
 	if (origin_centred && node.input_count > kMaxNodeSplats) {

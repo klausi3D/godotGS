@@ -55,6 +55,9 @@ struct BuildNode {
 	// #1741: the node sits beside an overfull sibling, so it splits once if it holds more than a quarter leaf in at
 	// least two octants; its children are leaves (see the octant loop).
 	bool beside = false;
+#ifdef TESTS_ENABLED
+	bool fine = false;
+#endif
 };
 
 inline bool finite_gaussian(const Gaussian &p_g) {
@@ -238,6 +241,12 @@ void snap_leaf_centre(Gaussian &r_g, const double p_center[3], BakeResult &r_res
 void set_leaf_centre_snap_enabled_for_test(bool p_enabled) {
 	leaf_centre_snap_enabled.store(p_enabled);
 }
+void CoverageScale::observe(const Gaussian &p_g) {
+	const double x = std::abs(double(p_g.scale.x)), y = std::abs(double(p_g.scale.y)), z = std::abs(double(p_g.scale.z));
+	// D squared without the common factor 36. A degenerate footprint vetoes a fine split.
+	const double area = MAX(x * y, MAX(x * z, y * z));
+	add({ area, MAX(area, DBL_MIN) });
+}
 #endif
 
 bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult &r_result, String *r_error,
@@ -270,6 +279,12 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 	}
 	const bool quality_selection = p_params.mode == BakeParams::QUALITY_SELECTION;
 #ifdef TESTS_ENABLED
+	const bool candidate = p_params.interior.coverage_candidate;
+	if ((candidate && (quality_selection || p_params.leaf_max_splats != kMaxNodeSplats)) ||
+			(p_params.fine_root && (!candidate || !p_params.forced_root || p_input.count < kMaxNodeSplats / 16u ||
+					p_input.count > kMaxNodeSplats / 4u))) {
+		return fail("Coverage experiment needs a standard merge-only bake and a bounded fine root.");
+	}
 	// #1582 controls, test builds only: the C++ switch, or GS_HLOD_BAKE_SNAP_CONTROL=0 for a scripted visual comparison.
 	const bool snap = leaf_centre_snap_enabled.load() && OS::get_singleton()->get_environment("GS_HLOD_BAKE_SNAP_CONTROL") != "0";
 #else
@@ -366,6 +381,9 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 	build.push_back(BuildNode());
 	build[0].begin = 0u;
 	build[0].end = n;
+#ifdef TESTS_ENABLED
+	build[0].fine = p_params.fine_root;
+#endif
 	build[0].cell = root_cell;
 	build[0].flags = origin_centred ? kNodeFlagOriginCentredRoot : 0u;
 	LocalVector<uint32_t> stack;
@@ -433,8 +451,13 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 		const uint32_t begin = build[id].begin;
 		const uint32_t end = build[id].end;
 		const uint32_t count = end - begin;
-		const bool beside = build[id].beside;
-		if (count <= (beside ? leaf_quarter : leaf_max)) {
+#ifdef TESTS_ENABLED
+		const bool fine = build[id].fine;
+#else
+		constexpr bool fine = false;
+#endif
+		const bool beside = build[id].beside || fine;
+		if (!fine && count <= (beside ? leaf_quarter : leaf_max)) {
 			continue; // leaf
 		}
 		const GaussianSplatHlodCell cell = build[id].cell;
@@ -533,6 +556,11 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 		}
 
 		// Octant partition at the cell midpoint (stable counting sort, octant bit a = axis a).
+#ifdef TESTS_ENABLED
+		CoverageScale scales[kMaxChildren];
+		bool one_group = true;
+		const Gaussian &first_member = p_input.gaussians[perm[begin]];
+#endif
 		uint32_t bucket_count[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
 		const double mid[3] = { corner[0] + 0.5 * edge, corner[1] + 0.5 * edge, corner[2] + 0.5 * edge };
 		LocalVector<uint8_t> octant;
@@ -544,7 +572,21 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 			const uint8_t o = uint8_t((double(p.x) >= mid[0] ? 1u : 0u) | (double(p.y) >= mid[1] ? 2u : 0u) | (double(p.z) >= mid[2] ? 4u : 0u));
 			octant[i] = o;
 			bucket_count[o]++;
+#ifdef TESTS_ENABLED
+			if (candidate) {
+				const Gaussian &g = p_input.gaussians[perm[begin + i]];
+				scales[o].observe(g);
+				one_group &= gaussian_semantic_region(g.semantic) == gaussian_semantic_region(first_member.semantic) &&
+						gaussian_get_dc_encoding(g.render_meta) == gaussian_get_dc_encoding(first_member.render_meta);
+			}
+#endif
 		}
+#ifdef TESTS_ENABLED
+		// Avoid reducing a small multi-region node below its region/DC floor.
+		if (fine && !one_group) { continue; }
+		double coarse = 0.0;
+		for (const CoverageScale &scale : scales) { coarse = MAX(coarse, scale.smallest); }
+#endif
 		uint32_t bucket_start[9];
 		bucket_start[0] = 0u;
 		for (int o = 0; o < 8; o++) {
@@ -584,7 +626,9 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 		for (uint32_t o = 0; o < 8u; o++) {
 			overfull = overfull || bucket_count[o] > leaf_max;
 		}
-		const uint32_t part = overfull ? leaf_quarter : leaf_max;
+		// Each occupied octant of a fine node is its own leaf. Grouping up to Q
+		// would put all of them back in one leaf and make a unary chain.
+		const uint32_t part = fine ? 0u : (overfull ? leaf_quarter : leaf_max);
 		uint32_t group_begin = 0u, group_end = 0u, group_octants = 0u, group_octant = 0u;
 		auto flush_group = [&]() {
 			if (group_octants == 0u) {
@@ -604,11 +648,19 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 			if (c == 0u) {
 				continue;
 			}
-			if (c > part) {
+#ifdef TESTS_ENABLED
+			const bool split_fine = candidate && !beside && scales[o].fine(c, coarse);
+#else
+			constexpr bool split_fine = false;
+#endif
+			if (c > part || split_fine) {
 				flush_group();
 				const GaussianSplatHlodCell child_cell = octant_cell(build[id], o);
 				const uint32_t child = add_child(id, child_cell, begin + bucket_start[o], begin + bucket_start[o + 1u], 0u);
 				if (!node_limit_hit) {
+#ifdef TESTS_ENABLED
+					build[child].fine = split_fine;
+#endif
 					build[child].beside = overfull && !beside && c <= leaf_max; // one level: a beside node's children are leaves
 				}
 				stack.push_back(child);
@@ -1025,6 +1077,9 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 
 	String reason;
 	Error validation_error = OK;
+#ifdef TESTS_ENABLED
+	if (candidate) { tree.bake_rule_version = kCoverageCandidateRule; }
+#endif
 	if (!gs_hlod_validate_tree(tree, &reason, &validation_error)) {
 		return fail(vformat("HLOD bake tree validation failed: %s", reason), validation_error);
 	}

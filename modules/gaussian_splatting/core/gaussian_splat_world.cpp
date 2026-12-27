@@ -1573,6 +1573,9 @@ Error GaussianSplatWorld::capture_hlod_runtime_snapshot(Ref<GaussianSplatHlodRun
         next->source_data = gaussian_data;
         next->source_epoch = render_input_epoch;
         next->leaf_count = hlod_tree.leaf_splat_count;
+#ifdef TESTS_ENABLED
+        next->coverage_candidate = hlod_tree.bake_rule_version == gs_hlod::kCoverageCandidateRule;
+#endif
         next->parent_count = hlod_tree.interior_splat_count;
         next->high_order_count = hlod_tree.sh_high_order_count;
         if (next->high_order_count > 21 || hlod_tree.interior_gaussians.size() != next->parent_count ||

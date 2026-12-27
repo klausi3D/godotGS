@@ -68,6 +68,9 @@ public:
 	uint32_t sh_degree = 0;
 	bool mode_2d = false;
 	bool antialiased = false;
+#ifdef TESTS_ENABLED
+	bool coverage_candidate = false; // Resident test generation only. No package or edit inherits it.
+#endif
 	GaussianData::SaveSnapshot leaves;
 	Vector<Node> nodes;
 	// Prepared before publication; immutable readers (including render/streaming threads) never update this cache.

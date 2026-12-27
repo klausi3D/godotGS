@@ -309,7 +309,7 @@ struct alignas(16) DrawnNodeGPU {
     uint32_t chunk_id;
     float fade;                  // S6/S6b fade (ADR 6.7, 6.7.1): opacity factor of the record; 1 when not blending
     uint32_t level;              // BV-04b: HLOD level (node height, 0 = leaf); GS_DRAWN_NODE_LEVEL_NONE for object records
-    float camera_offset[4];      // xyz = camera-relative node offset, w = 0
+    float camera_offset[4];      // xyz = camera-relative node offset, w = 0 (1 for the test-only coverage fit on merged draws)
 };
 
 static_assert(alignof(DrawnNodeGPU) == 16, "DrawnNodeGPU must be 16-byte aligned");

@@ -955,7 +955,108 @@ uint32_t merged_count_at_eps(const SplatSpan &p_rep, const Vector3 &p_origin, do
 	return count;
 }
 
-static Error merge_bucketed(const SplatSpan &p_rep, MergeScratch &r_scratch, SplatList &r_out) {
+#ifdef TESTS_ENABLED
+// #1972. A deliberately narrow first fit: one regular sheet, aligned with a lattice
+// plane. A connected cluster alone might be an isolated patch. Require touching
+// samples in all four adjacent cells of the same plane and region as well.
+static void fit_coverage_sheet(const SplatSpan &p_rep, const LocalVector<MergeCellEntry> &p_entries,
+		uint32_t p_begin, uint32_t p_end, Gaussian &r_out) {
+	const uint32_t n = p_end - p_begin;
+	if (n < 4 || n > 9) { return; }
+	const MergeCellEntry &cell = p_entries[p_begin];
+	const Gaussian &first = p_rep.gaussians[cell.index];
+	if (first.opacity < 0.5f || first.opacity > kMaxMergedAlpha) { return; }
+	double cov[6];
+	splat_covariance(first, cov);
+	const double diagonal[] = { cov[0], cov[3], cov[5] };
+	int normal = 0;
+	for (int k = 1; k < 3; ++k) {
+		if (diagonal[k] < diagonal[normal]) { normal = k; }
+	}
+	const int u = (normal + 1) % 3, v = (normal + 2) % 3;
+	const double s2 = diagonal[u], h2 = diagonal[normal];
+	if (!(s2 > kMinEigen && h2 >= 0.01 * s2 && h2 <= 0.16 * s2) ||
+			std::abs(diagonal[v] - s2) > 1e-5 * s2 ||
+			std::abs(cov[1]) + std::abs(cov[2]) + std::abs(cov[4]) > 1e-5 * s2) { return; }
+
+	auto matches = [&](const Gaussian &g) {
+		if (g.opacity != first.opacity || g.semantic != first.semantic ||
+				std::abs(double(g.position[normal]) - first.position[normal]) > 0.01 * std::sqrt(h2)) { return false; }
+		double other[6];
+		splat_covariance(g, other);
+		for (int k = 0; k < 6; ++k) {
+			if (std::abs(other[k] - cov[k]) > 1e-5 * h2) { return false; }
+		}
+		return true;
+	};
+	auto member = [&](uint32_t i) -> const Gaussian & { return p_rep.gaussians[p_entries[p_begin + i].index]; };
+	auto touches = [&](const Gaussian &a, const Gaussian &b) {
+		const double x = double(a.position[u]) - b.position[u], y = double(a.position[v]) - b.position[v];
+		return x * x + y * y <= 4.0 * s2; // equal-sigma pair overlap >= exp(-1)
+	};
+	uint32_t links[9] = {};
+	double xx = 0.0, xy = 0.0, yy = 0.0;
+	for (uint32_t i = 0; i < n; ++i) {
+		const Gaussian &g = member(i);
+		if (!matches(g)) { return; }
+		const double x = double(g.position[u]) - r_out.position[u], y = double(g.position[v]) - r_out.position[v];
+		xx += x * x;
+		xy += x * y;
+		yy += y * y;
+		for (uint32_t j = 0; j < i; ++j) {
+			if (touches(g, member(j))) {
+				links[i] |= 1u << j;
+				links[j] |= 1u << i;
+			}
+		}
+	}
+	// Reject lines, coincident piles and disconnected sub-clusters.
+	if (xx * yy - xy * xy < 0.0625 * n * n * s2 * s2) { return; }
+	uint32_t reached = 1u;
+	for (uint32_t pass = 0; pass < n; ++pass) {
+		const uint32_t previous = reached;
+		for (uint32_t i = 0; i < n; ++i) {
+			if (reached & (1u << i)) { reached |= links[i]; }
+		}
+		if (reached == previous) { break; }
+	}
+	if (reached != (1u << n) - 1u) { return; }
+
+	const MergeCellEntry *end = p_entries.ptr() + p_entries.size();
+	for (int axis = 0; axis < 3; ++axis) {
+		if (axis == normal) { continue; }
+		const uint64_t step = uint64_t(1) << ((2 - axis) * kCellCoordBits);
+		const uint64_t coord = (cell.key / step) & (kCellCoordLimit - 1);
+		if (coord == 0 || coord == kCellCoordLimit - 1) { return; }
+		for (int side = 0; side < 2; ++side) {
+			MergeCellEntry adjacent = cell;
+			adjacent.key = side ? cell.key + step : cell.key - step;
+			adjacent.index = 0;
+			const MergeCellEntry *it = std::lower_bound(p_entries.ptr(), end, adjacent);
+			bool contact = false;
+			uint32_t count = 0;
+			for (; it != end && it->same_cell(adjacent); ++it) {
+				const Gaussian &g = p_rep.gaussians[it->index];
+				if (++count > 9 || !matches(g)) { return; }
+				for (uint32_t i = 0; i < n && !contact; ++i) { contact = touches(g, member(i)); }
+			}
+			if (!contact) { return; }
+		}
+	}
+
+	// For identical members and a common projection J, sqrt(det(J (n C) J^T))
+	// equals n times the original projected area, even at grazing angles. Keep
+	// the SAT centre, colour and SH. Never iterate this fit over proxies.
+	r_out.rotation = first.rotation;
+	r_out.scale = first.scale * real_t(std::sqrt(double(n)));
+	r_out.opacity = first.opacity;
+}
+#endif
+
+static Error merge_bucketed(const SplatSpan &p_rep, MergeScratch &r_scratch, SplatList &r_out, bool p_fit_sheet = false) {
+#ifndef TESTS_ENABLED
+	(void)p_fit_sheet;
+#endif
 	r_out.clear();
 	r_out.sh_high_order_count = p_rep.sh_high_order_count;
 	const LocalVector<MergeCellEntry> &entries = r_scratch.entries;
@@ -1012,6 +1113,9 @@ static Error merge_bucketed(const SplatSpan &p_rep, MergeScratch &r_scratch, Spl
 		}
 		merge_cell(p_rep, members.ptr(), members.size(), layer, r_out.gaussians[w],
 				sh_count > 0u ? r_out.sh_high_order.ptr() + uint64_t(w) * sh_count : nullptr, nullptr);
+#ifdef TESTS_ENABLED
+		if (p_fit_sheet) { fit_coverage_sheet(p_rep, entries, run_start, i, r_out.gaussians[w]); }
+#endif
 		w++;
 		run_start = i;
 	}
@@ -1123,7 +1227,13 @@ bool bake_interior_node(const SplatSpan *p_children, uint32_t p_child_count,
 	LayerGrid grid{ rep_span, p_grid_origin, r_scratch.merge.cells };
 	r_result.used_layer_merge = p_params.preserve_layers &&
 			grid.split(r_scratch.merge.entries, eps, target, p_children, p_child_count, p_params.interior_children);
-	const Error merged = merge_bucketed(rep_span, r_scratch.merge, r_scratch.merged);
+#ifdef TESTS_ENABLED
+	// A successful LayerGrid split renumbers keys. Neighbour lookups only apply to the original spatial keys.
+	const bool fit_sheet = p_params.coverage_candidate && !p_params.interior_children && !r_result.used_layer_merge;
+#else
+	constexpr bool fit_sheet = false;
+#endif
+	const Error merged = merge_bucketed(rep_span, r_scratch.merge, r_scratch.merged, fit_sheet);
 	if (merged == ERR_OUT_OF_MEMORY) {
 		return out_of_memory("the merged candidate");
 	}

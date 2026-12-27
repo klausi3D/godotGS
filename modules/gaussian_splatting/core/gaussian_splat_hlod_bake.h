@@ -40,6 +40,30 @@ struct CandidateCapture {
 };
 #endif
 
+#ifdef TESTS_ENABLED
+// Private generation for the resident A/B test. Deliberately outside the persisted rule set.
+constexpr uint32_t kCoverageCandidateRule = 0x7fff1972u;
+
+// #1883. A conservative interval instead of a mean: even the largest fine splat must be
+// four times smaller in diameter than the smallest one in another octant. Min/max compose
+// exactly across chunk orders, histogram levels and the direct-read fallback.
+struct CoverageScale {
+	double smallest = 0.0;
+	double largest = 0.0;
+
+	void add(const CoverageScale &p_other) {
+		if (p_other.largest == 0.0) { return; }
+		if (largest == 0.0 || p_other.smallest < smallest) { smallest = p_other.smallest; }
+		if (p_other.largest > largest) { largest = p_other.largest; }
+	}
+	void observe(const Gaussian &p_g);
+	bool fine(uint32_t p_count, double p_coarse) const {
+		return p_count >= kMaxNodeSplats / 16u && p_count <= kMaxNodeSplats / 4u &&
+				smallest > 0.0 && 16.0 * largest <= p_coarse;
+	}
+};
+#endif
+
 struct BakeParams {
 	enum Mode { MERGE_ONLY, QUALITY_SELECTION };
 	Mode mode = MERGE_ONLY; // Rule 5 (1 before #1741), or rule 6 (4) when preserving dense layers.
@@ -54,6 +78,8 @@ struct BakeParams {
 	// Test-only. nullptr (the default) is the production path: the capture branch is a single
 	// pointer test per interior node and the baked tree is byte-identical either way.
 	CandidateCapture *capture = nullptr;
+	// The tiled planner has already separated this small octant from its larger siblings.
+	bool fine_root = false;
 #endif
 };
 
