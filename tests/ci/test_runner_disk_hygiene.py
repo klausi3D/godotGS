@@ -30,6 +30,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -541,6 +542,130 @@ class WorldCachePruning(unittest.TestCase):
         self.assertFalse(world_cache.lease_path(old).exists())
 
 
+class ObjectCachePruning(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self._tmp.name)
+        self.root = self.base / hygiene.OBJECT_CACHE_NAME
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def add(self, name: str, used_s_ago: float, size: int = 10) -> Path:
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x" * size)
+        now = time.time()
+        os.utime(path, (now - used_s_ago, now))  # Written now, used then: only the use may count.
+        return path
+
+    def prune(self, limit: int, users=lambda _root: []):
+        return hygiene.prune_object_cache(self.root, limit, users)
+
+    def test_least_recently_used_objects_go_until_the_limit(self) -> None:
+        old, middle, new = self.add("A0/a0", 300), self.add("0B/0b", 200), self.add("A0/a1", 100)
+        config, other = self.add("config", 900), self.add("notes/a", 900)
+        beside = self.add("../godotgs-scons-cache-opt/A0/a0", 900)
+        result = self.prune(20)
+        self.assertEqual((result.state, result.before_bytes, result.removed, result.removed_bytes), ("measured", 30, 1, 10))
+        self.assertFalse(old.exists())
+        for path in (middle, new, config, other, beside):
+            self.assertTrue(path.exists(), path)
+        self.assertEqual(self.prune(20).removed, 0, "within the limit nothing may go")
+
+    def test_a_cache_that_may_be_in_use_is_left_alone(self) -> None:
+        old = self.add("A0/a0", 300)
+        for users, state in (([4711], "busy"), (None, "unknown")):
+            result = self.prune(0, lambda _root, users=users: users)
+            self.assertEqual((result.state, result.removed), (state, 0))
+            self.assertIn("NOT PRUNED", hygiene._object_cache_lines(result, 35)[0])
+        self.assertTrue(old.exists())
+
+    def test_an_object_that_cannot_be_deleted_stops_nothing(self) -> None:
+        self.add("A0/a0", 300), self.add("A0/a1", 200)
+        with mock.patch.object(hygiene.os, "unlink", side_effect=PermissionError(13, "denied")):
+            result = self.prune(0)
+        self.assertEqual((result.removed, len(result.errors)), (0, 2))
+        self.assertIn("2 errors", hygiene._object_cache_lines(result, 35)[1])
+
+    def test_absent_cache_is_reported(self) -> None:
+        self.assertIn("absent", hygiene._object_cache_lines(self.prune(0), 35)[0])
+
+    def test_a_build_is_found_by_its_command_line(self) -> None:
+        proc = self.base / "proc"
+        cache = Path("/opt/actions-runner/godotgs-scons-cache")
+
+        def process(pid: int, *arguments: str) -> None:
+            (proc / str(pid)).mkdir(parents=True)
+            (proc / str(pid) / "cmdline").write_bytes("\0".join(arguments).encode() + b"\0")
+
+        self.assertIsNone(hygiene.processes_naming(cache, proc), "no process list is not an empty one")
+        process(1, "python", "-m", "SCons", f"cache_path={cache.as_posix()}-opt", "-j16")
+        self.assertEqual(hygiene.processes_naming(cache, proc), [])
+        process(2, "python", "-m", "SCons", f"cache_path={cache.as_posix()}", "-j16")
+        process(3, "bash", "-c", f"scons cache_path={cache.as_posix()} cache_limit=35")
+        self.assertEqual(sorted(hygiene.processes_naming(cache, proc) or []), [2, 3])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "reads the real /proc")
+    def test_the_real_process_list_is_read(self) -> None:
+        self.assertEqual(hygiene.processes_naming(self.root), [])
+        child = subprocess.Popen([sys.executable, "-c", "input()", f"cache_path={self.root}"], stdin=subprocess.PIPE)
+        try:
+            self.assertEqual(hygiene.processes_naming(self.root), [child.pid])
+        finally:
+            child.communicate(b"\n")
+
+    def test_the_limit_is_the_one_scons_gets(self) -> None:
+        found = []
+        for path in gpu_guard.workflow_paths():
+            text = path.read_text(encoding="utf-8")
+            uses = re.findall(r"cache_path=/opt/actions-runner/godotgs-scons-cache(?![\w-])", text)
+            limits = re.findall(r"cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=(\d+)", text)
+            self.assertEqual(len(uses), len(limits), f"{path.name}: a build without a limit")
+            found += limits
+        self.assertGreater(len(found), 0, "no workflow uses the cache; the guard has no signal")
+        self.assertEqual(set(found), {str(hygiene.OBJECT_CACHE_LIMIT_GIB)})
+
+
+class FolderSizes(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        for name in ("cache/a/file", "_work/godotGS/godotGS/bin/obj", "_work/_temp/x/log", "top_file"):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"x" * 8192)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_folders_and_two_levels_of_work_are_listed_by_name(self) -> None:
+        text = "\n".join(hygiene.folder_sizes(self.root, 60.0))
+        self.assertEqual(re.findall(r"`([^`]+)`", text), ["cache", "_work", "_temp", "x", "godotGS", "godotGS"])
+        self.assertNotIn("not measured", text)
+
+    def test_sizes_are_those_of_everything_below(self) -> None:
+        with mock.patch.object(hygiene, "GIB", 4096):
+            self.assertIn("- `cache`: 2.0 GiB", hygiene.folder_sizes(self.root, 60.0))
+
+    def test_time_limit_says_not_measured(self) -> None:
+        ticks = iter(range(1000))
+        lines = hygiene.folder_sizes(self.root, 4.0, clock=lambda: float(next(ticks)))
+        self.assertIn("- `cache`: 0.0 GiB", lines)
+        self.assertTrue(lines[-1].endswith("not measured (stopped after 4 s)"), lines)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "needs symbolic links")
+    def test_symbolic_links_are_neither_listed_nor_followed(self) -> None:
+        with tempfile.TemporaryDirectory() as outside:
+            (self.root / "link").symlink_to(outside)
+            (self.root / "cache" / "link").symlink_to(outside)
+            Path(outside, "private").write_bytes(b"x" * (1 << 22))
+            with mock.patch.object(hygiene, "GIB", 1 << 20):
+                lines = hygiene.folder_sizes(self.root, 60.0)
+        self.assertNotIn("link", "\n".join(lines))
+        self.assertIn("- `cache`: 0.0 GiB", lines)
+
+
 class Preflight(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -589,9 +714,20 @@ class Commands(unittest.TestCase):
             (work_path / "runner_temp").mkdir()
             args = ["--tmp", str(work_path / "tmp"), "--runner-root", str(work_path / "runner"),
                     "--world-cache", str(work_path / "runner" / "cache")]
+            unused = work_path / "runner" / hygiene.OBJECT_CACHE_NAME / "A0" / "a0"
+            unused.parent.mkdir(parents=True)
+            unused.write_bytes(b"x")
             with mock.patch.dict(os.environ, env):
-                with mock.patch.object(hygiene.shutil, "disk_usage", return_value=(1, 1, 0)):
+                free = lambda _path: (2, 1, 0) if unused.exists() else (2 * hygiene.GIB * 50,) * 3
+                out = io.StringIO()
+                with mock.patch.object(hygiene.shutil, "disk_usage", side_effect=free), \
+                        mock.patch.object(hygiene, "OBJECT_CACHE_LIMIT_GIB", 0), contextlib.redirect_stdout(out):
+                    self.assertEqual(hygiene.main(["start", *args]), hygiene.EXIT_OK, "the cache is cut before the check")
+                self.assertNotIn("Folders in", out.getvalue())
+                with mock.patch.object(hygiene.shutil, "disk_usage", return_value=(1, 1, 0)), \
+                        contextlib.redirect_stdout(out):
                     self.assertEqual(hygiene.main(["start", *args]), hygiene.EXIT_FAIL)
+                self.assertIn(f"- `{hygiene.OBJECT_CACHE_NAME}`: 0.0 GiB", out.getvalue())
                 self.assertIn(f"TMPDIR={work_path / 'runner_temp' / hygiene.JOB_TMP_NAME}",
                               env_file.read_text(encoding="utf-8"))
                 big = hygiene.MIN_FREE_GIB * hygiene.GIB
