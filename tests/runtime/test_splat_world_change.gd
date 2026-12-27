@@ -805,12 +805,12 @@ func _exchange(label: String, node: GaussianSplatWorld3D, color: int, change: Ca
 	return _check(signals == expected, "%s: edit_status_changed said %s" % [label, signals])
 
 
-# The middle of the image is `color` (-1: empty) from the third frame on at the latest, and stays so. Before that only `before` may be there.
-func _turns(label: String, color: int, before: int, frames := 30) -> bool:
+# The middle of the image is `color` (-1: empty) from the next frame on, and stays so.
+func _turns(label: String, color: int, frames := 30) -> bool:
 	for i in range(frames):
 		await GsRuntimeReport.frame_drawn()
 		var seen := _seen(get_root())
-		if not _check(seen == color or (i < 2 and seen == before), "%s: colour %d instead of %d in frame %d" % [label, seen, color, i]):
+		if not _check(seen == color, "%s: colour %d instead of %d in frame %d" % [label, seen, color, i]):
 			return false
 	return true
 
@@ -857,7 +857,7 @@ func _run_exchange() -> bool:
 	node.world = worlds[2]
 	if not _check(node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_SHOWN, "back to the drawn world: it is not reported as shown"):
 		return false
-	if not await _turns("back to the drawn world", 2, 2):
+	if not await _turns("back to the drawn world", 2):
 		return false
 	# Baked again while it is loaded: the copy that a worker made is outdated.
 	node.world = worlds[0]
@@ -897,27 +897,33 @@ func _run_exchange() -> bool:
 	for deed in deeds:
 		node.world = worlds[0]
 		node.apply_world()
-		if not await _turns("%s: apply_world()" % deed, 0, 1, 20):
+		if not await _turns("%s: apply_world()" % deed, 0, 20):
 			return false
 		node.world = worlds[1]
 		await GsRuntimeReport.frame_drawn()
 		if not _check(node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_UPDATING, "%s: the premise is wrong, the new world is there already" % deed):
 			return false
 		deeds[deed][0].call()
-		if not await _turns(deed + " while a world is loaded", -1, 0):
+		if not await _turns(deed + " while a world is loaded", -1):
 			return false
 		var until := Time.get_ticks_msec() + WAIT_MSEC
 		while node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_UPDATING: # It goes on loading out of sight.
 			await GsRuntimeReport.frame_drawn()
+			if not _check(_seen(get_root()) == -1, "%s: a world is in the image while the next one is loaded" % deed):
+				return false
 			if not _check(Time.get_ticks_msec() < until, "%s: the new world never came" % deed):
 				return false
 		deeds[deed][1].call()
-		if not await _turns(deed + ", and back", 1, -1):
+		if deed == "region hidden": # A known fault, older than this case (#1963): exactly one empty frame. Without it this turns red.
+			await GsRuntimeReport.frame_drawn()
+			if not _check(_seen(get_root()) == -1, "%s, and back: #1963 is gone, expect the world from the first frame on here" % deed):
+				return false
+		if not await _turns(deed + ", and back", 1):
 			return false
 	# An edit of the splats, and one more while the first is on its way.
 	node.world = edited
 	node.apply_world()
-	if not await _turns("a world without a tree", 0, 1):
+	if not await _turns("a world without a tree", 0):
 		return false
 	for color in [1, 2]:
 		var sh := PackedFloat32Array()
@@ -936,7 +942,7 @@ func _run_exchange() -> bool:
 	node.world = worlds[1]
 	await GsRuntimeReport.frame_drawn()
 	node.free() # While a worker or the renderer is busy with its next world.
-	return await _turns("freed while a world is loaded", -1, 0)
+	return await _turns("freed while a world is loaded", -1)
 
 
 # A flat square of one colour whose left and right halves are the regions "left" and "right", with the given IDs.
@@ -1046,7 +1052,7 @@ func _run_changes_meanwhile() -> bool:
 		cases[label][1].call()
 	node.free()
 	effector.free()
-	return await _turns("after the changes", -1, 1)
+	return await _turns("after the changes", -1)
 
 
 func _run() -> void:
