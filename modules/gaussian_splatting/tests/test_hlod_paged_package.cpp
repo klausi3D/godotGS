@@ -340,6 +340,91 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO] a V4 package round-trips:
 	}
 }
 
+// A curved surface of flat splats: each lies in its own direction. `p_normal` is stored for all, or the true one for `p_true`.
+static LocalVector<Gaussian> curved_splats(uint32_t p_count, const Vector3 &p_normal, bool p_true) {
+	LocalVector<Gaussian> splats;
+	splats.resize(p_count);
+	for (uint32_t i = 0; i < p_count; ++i) {
+		Gaussian &g = splats[i];
+		g.position = Vector3(float(i % 40) * 0.5f, float((i / 40) % 40) * 0.5f, float(i / 1600) * 0.5f);
+		g.scale = Vector3(0.25f, 0.25f, 0.03125f);
+		g.rotation = Quaternion(Vector3(float(i % 7) - 3.0f, 1.0f, 0.5f).normalized(), float(i % 97) * 0.0625f);
+		g.opacity = 0.5f;
+		g.sh_dc = Color(0.5f, 0.5f, 0.5f, 1.0f);
+		g.normal = p_true ? g.rotation.xform(Vector3(0, 0, 1)) : p_normal;
+	}
+	return splats;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a file with one constant normal for splats that lie in all directions is recognised (#1862)") {
+	using gs_hlod_pack::judge_stored_normals;
+	using gs_hlod_pack::StoredNormals;
+	for (const Vector3 &constant : { Vector3(0, 0, 1), Vector3(0, 1, 0) }) { // Of the loaders, and of GaussianData::resize().
+		const LocalVector<Gaussian> lost = curved_splats(5000, constant, false);
+		CHECK(judge_stored_normals(lost.ptr(), lost.size()) == StoredNormals::LOST);
+		CHECK(judge_stored_normals(lost.ptr(), 20) == StoredNormals::UNKNOWN); // Too few to say.
+		// One real normal among those that are read, and the constant is no constant.
+		LocalVector<Gaussian> mixed = lost;
+		mixed[5000 / 256 * 3].normal = Vector3(1, 0, 0);
+		CHECK(judge_stored_normals(mixed.ptr(), mixed.size()) == StoredNormals::FINE);
+	}
+	const LocalVector<Gaussian> real = curved_splats(5000, Vector3(), true);
+	CHECK(judge_stored_normals(real.ptr(), real.size()) == StoredNormals::FINE);
+	const LocalVector<Gaussian> none = curved_splats(5000, Vector3(), false);
+	CHECK(judge_stored_normals(none.ptr(), none.size()) == StoredNormals::FINE);
+	// A real wall has one normal, and its splats lie in it.
+	LocalVector<Gaussian> wall = curved_splats(5000, Vector3(0, 0, 1), false);
+	for (Gaussian &g : wall) { g.rotation = Quaternion(Vector3(0, 0, 1), 0.3f); }
+	CHECK(judge_stored_normals(wall.ptr(), wall.size()) == StoredNormals::FINE);
+	// Round splats have no direction to compare with.
+	LocalVector<Gaussian> round = curved_splats(5000, Vector3(0, 0, 1), false);
+	for (Gaussian &g : round) { g.scale = Vector3(0.25f, 0.25f, 0.25f); }
+	CHECK(judge_stored_normals(round.ptr(), round.size()) == StoredNormals::UNKNOWN);
+	CHECK(judge_stored_normals(nullptr, 0) == StoredNormals::UNKNOWN);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4] a loaded world without real normals says so once, however many nodes it packs (#1862)") {
+	for (const bool lost : { true, false }) {
+		CAPTURE(lost);
+		Ref<GaussianData> data;
+		data.instantiate();
+		data->set_gaussian_payload(curved_splats(40000, Vector3(0, 0, 1), !lost), LocalVector<Vector3>(), 0u, 0u, false, false);
+		Ref<GaussianSplatWorld> world;
+		world.instantiate();
+		world->set_gaussian_data(data);
+		GS_NEED(world->bake_hlod() == OK);
+		const String path = temp_path("lost_normals");
+		GS_NEED(world->save_hlod_paged(path) == OK);
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		Error error = OK;
+		Ref<GaussianSplatWorld> loaded = loader.load(path, path, &error);
+		GS_NEED(loaded.is_valid());
+		Ref<GaussianSplatHlodRuntimeData> paged;
+		String reason;
+		GS_NEED(loaded->capture_hlod_runtime_snapshot(paged, reason) == OK);
+		GS_NEED(paged->is_paged());
+		GS_NEED(paged->nodes.size() > 1);
+		const uint64_t before = gs_hlod_pack::lost_normals_warnings();
+		for (uint32_t n = 0; n < uint32_t(paged->nodes.size()); ++n) {
+			Vector<Gaussian> g;
+			Vector<Vector3> sh;
+			GS_NEED(paged->paged_source->read_node_payload(n, g, sh, reason) == OK);
+			gs_hlod_pack::PayloadView view;
+			view.gaussians = g.ptr();
+			Vector<PackedGaussian> raw;
+			GS_NEED(gs_resize_or_fail(raw, g.size(), "t"));
+			ChunkMetaGPU meta;
+			SHCompressionMetrics metrics;
+			gs_hlod_pack::Output out;
+			out.raw = raw.ptrw();
+			out.meta = &meta;
+			out.metrics = &metrics;
+			GS_NEED(gs_hlod_pack::pack_node(*paged.ptr(), n, gs_hlod_pack::Params(), 0, out, &view));
+		}
+		CHECK(gs_hlod_pack::lost_normals_warnings() - before == (lost ? 1u : 0u));
+	}
+}
+
 TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO] v2/v3 files keep loading and V4 is a separate identity") {
 	Fixture fx;
 	if (!build_fixture(fx, 20000, 0, 0.0f, "legacy")) { return; }
