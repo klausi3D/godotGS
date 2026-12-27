@@ -99,6 +99,10 @@ Collaboration diagram for GaussianRenderFacadeState::ResourceState::HlodIncoming
 <div class="center"><img src="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld__coll__graph.png" border="0" usemap="#aGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld_coll__map" loading="lazy" alt="Collaboration graph"/></div>
 <center><span class="legend">[<a target="top" href="graph_legend.html">legend</a>]</span></center></div>
 <table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
+Classes</h2></td></tr>
+<tr class="memitem:View" id="r_View"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld_1_1View.html">View</a></td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
 <tr class="memitem:ac905830f600b3b69c514d92a85c30334" id="r_ac905830f600b3b69c514d92a85c30334"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac905830f600b3b69c514d92a85c30334">is_complete</a> () const</td></tr>
@@ -110,6 +114,11 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:ab95eb34a0778fb18522555e0695f6ca2" id="r_ab95eb34a0778fb18522555e0695f6ca2"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianRenderFacadeState_1_1HlodBundle.html">HlodBundle</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab95eb34a0778fb18522555e0695f6ca2">atlas</a></td></tr>
 <tr class="memitem:a22575c21bf054bc9d521fdeae7c4f515" id="r_a22575c21bf054bc9d521fdeae7c4f515"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a22575c21bf054bc9d521fdeae7c4f515">atlas_records</a> = 0</td></tr>
 <tr class="memitem:a523520e76d70e2abbe5bf6c93dedda44" id="r_a523520e76d70e2abbe5bf6c93dedda44"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a523520e76d70e2abbe5bf6c93dedda44">uploaded_records</a> = 0</td></tr>
+<tr class="memitem:a511bd2c43cf58a3bcc4c5fa1c9f0f98a" id="r_a511bd2c43cf58a3bcc4c5fa1c9f0f98a"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html">HlodPendingCandidate</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a511bd2c43cf58a3bcc4c5fa1c9f0f98a">stream</a></td></tr>
+<tr class="memitem:a3567b50b2d9482f5453804e239f22654" id="r_a3567b50b2d9482f5453804e239f22654"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classgs__hlod__runtime_1_1ViewSet.html">gs_hlod_runtime::ViewSet</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3567b50b2d9482f5453804e239f22654">views</a></td></tr>
+<tr class="memitem:a0997a7458dc2ce1c77a97dae6d008ea3" id="r_a0997a7458dc2ce1c77a97dae6d008ea3"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; <a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld_1_1View.html">View</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0997a7458dc2ce1c77a97dae6d008ea3">seen</a></td></tr>
+<tr class="memitem:aedf167d80b5697888f9dd1e936030f8d" id="r_aedf167d80b5697888f9dd1e936030f8d"><td class="memItemLeft" align="right" valign="top"><a class="el" href="namespacegs__hlod__route__clock.html#a7271f169457409a16b2c5357a8aea3c0">gs_hlod_route_clock::WallTime</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aedf167d80b5697888f9dd1e936030f8d">root_usec</a></td></tr>
+<tr class="memitem:aef57d6048ec47a8c4ccdbbe6267dfc1f" id="r_aef57d6048ec47a8c4ccdbbe6267dfc1f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aef57d6048ec47a8c4ccdbbe6267dfc1f">stream_complete</a> = false</td></tr>
 </table>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
 <a id="ab17184b4749d17c1aa8e4b5047c33cb1" name="ab17184b4749d17c1aa8e4b5047c33cb1"></a>
@@ -219,6 +228,62 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="aedf167d80b5697888f9dd1e936030f8d" name="aedf167d80b5697888f9dd1e936030f8d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aedf167d80b5697888f9dd1e936030f8d">&#9670;&#160;</a></span>root_usec</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="namespacegs__hlod__route__clock.html#a7271f169457409a16b2c5357a8aea3c0">gs_hlod_route_clock::WallTime</a> GaussianRenderFacadeState::ResourceState::HlodIncomingWorld::root_usec</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0997a7458dc2ce1c77a97dae6d008ea3" name="a0997a7458dc2ce1c77a97dae6d008ea3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0997a7458dc2ce1c77a97dae6d008ea3">&#9670;&#160;</a></span>seen</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">LocalVector&lt;<a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld_1_1View.html">View</a>&gt; GaussianRenderFacadeState::ResourceState::HlodIncomingWorld::seen</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a511bd2c43cf58a3bcc4c5fa1c9f0f98a" name="a511bd2c43cf58a3bcc4c5fa1c9f0f98a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a511bd2c43cf58a3bcc4c5fa1c9f0f98a">&#9670;&#160;</a></span>stream</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html">HlodPendingCandidate</a> GaussianRenderFacadeState::ResourceState::HlodIncomingWorld::stream</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aef57d6048ec47a8c4ccdbbe6267dfc1f" name="aef57d6048ec47a8c4ccdbbe6267dfc1f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aef57d6048ec47a8c4ccdbbe6267dfc1f">&#9670;&#160;</a></span>stream_complete</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianRenderFacadeState::ResourceState::HlodIncomingWorld::stream_complete = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a523520e76d70e2abbe5bf6c93dedda44" name="a523520e76d70e2abbe5bf6c93dedda44"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a523520e76d70e2abbe5bf6c93dedda44">&#9670;&#160;</a></span>uploaded_records</h2>
 
@@ -227,6 +292,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint32_t GaussianRenderFacadeState::ResourceState::HlodIncomingWorld::uploaded_records = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a3567b50b2d9482f5453804e239f22654" name="a3567b50b2d9482f5453804e239f22654"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3567b50b2d9482f5453804e239f22654">&#9670;&#160;</a></span>views</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classgs__hlod__runtime_1_1ViewSet.html">gs_hlod_runtime::ViewSet</a> GaussianRenderFacadeState::ResourceState::HlodIncomingWorld::views</td>
         </tr>
       </table>
 </div><div class="memdoc">

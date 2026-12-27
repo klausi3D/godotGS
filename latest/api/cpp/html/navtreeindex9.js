@@ -1,5 +1,10 @@
 var NAVTREEINDEX9 =
 {
+"classGaussianSplatting_1_1CameraCutDetector.html":[0,0,12,25],
+"classGaussianSplatting_1_1CameraCutDetector.html":[1,0,9,24],
+"classGaussianSplatting_1_1CameraCutDetector.html#a2d31229056ffc60e155d3ceae580f087":[0,0,12,25,1],
+"classGaussianSplatting_1_1CameraCutDetector.html#a2d31229056ffc60e155d3ceae580f087":[1,0,9,24,1],
+"classGaussianSplatting_1_1CameraCutDetector.html#af63e916c10ab2944700fd54ec9e8917a":[0,0,12,25,0],
 "classGaussianSplatting_1_1CameraCutDetector.html#af63e916c10ab2944700fd54ec9e8917a":[1,0,9,24,0],
 "classGaussianSplatting_1_1ComputeInfrastructure_1_1StageValidationHarness.html":[0,0,12,0,6],
 "classGaussianSplatting_1_1ComputeInfrastructure_1_1StageValidationHarness.html":[1,0,9,0,6],
@@ -244,10 +249,5 @@ var NAVTREEINDEX9 =
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#aa1f167a2aaed8af3973b3ce14bae92d5":[0,0,12,20,14],
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#aa1f167a2aaed8af3973b3ce14bae92d5":[1,0,9,19,14],
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#aa22d771fe51faa9d2885251b606ed10d":[0,0,12,20,16],
-"classGaussianSplatting_1_1GaussianSceneSerializer.html#aa22d771fe51faa9d2885251b606ed10d":[1,0,9,19,16],
-"classGaussianSplatting_1_1GaussianSceneSerializer.html#aa9547f68ece65ce29025ae7214231955":[0,0,12,20,3],
-"classGaussianSplatting_1_1GaussianSceneSerializer.html#aa9547f68ece65ce29025ae7214231955":[1,0,9,19,3],
-"classGaussianSplatting_1_1GaussianSceneSerializer.html#ab07b43382497780e17db330fd48716dd":[0,0,12,20,10],
-"classGaussianSplatting_1_1GaussianSceneSerializer.html#ab07b43382497780e17db330fd48716dd":[1,0,9,19,10],
-"classGaussianSplatting_1_1GaussianSceneSerializer.html#ab2acaa203d828cc2662261ca9fe3066e":[0,0,12,20,5]
+"classGaussianSplatting_1_1GaussianSceneSerializer.html#aa22d771fe51faa9d2885251b606ed10d":[1,0,9,19,16]
 };

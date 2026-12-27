@@ -16,10 +16,11 @@ var searchData=
   ['hlodnodestreamer_13',['HlodNodeStreamer',['../classHlodNodeStreamer.html',1,'']]],
   ['hlodobjectsonlyrequest_14',['HlodObjectsOnlyRequest',['../structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html',1,'GaussianSplatRenderer']]],
   ['hlodpagepool_15',['HlodPagePool',['../classgs__hlod__runtime_1_1HlodPagePool.html',1,'gs_hlod_runtime']]],
-  ['hlodpendingcandidate_16',['HlodPendingCandidate',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html',1,'GaussianRenderFacadeState::ResourceState']]],
-  ['hlodresize_17',['HlodResize',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html',1,'GaussianRenderFacadeState::ResourceState']]],
-  ['hlodsplatvalidation_18',['HlodSplatValidation',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html',1,'GaussianRenderFacadeState::ResourceState']]],
-  ['hlodviewidentity_19',['HlodViewIdentity',['../structHlodViewIdentity.html',1,'']]],
-  ['hlodviewoutcome_20',['HlodViewOutcome',['../structHlodViewOutcome.html',1,'']]],
-  ['hlodworldminslot_21',['HlodWorldMinSlot',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html',1,'GaussianRenderFacadeState::ResourceState']]]
+  ['hlodpageprice_16',['HlodPagePrice',['../structHlodPagePrice.html',1,'']]],
+  ['hlodpendingcandidate_17',['HlodPendingCandidate',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html',1,'GaussianRenderFacadeState::ResourceState']]],
+  ['hlodresize_18',['HlodResize',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html',1,'GaussianRenderFacadeState::ResourceState']]],
+  ['hlodsplatvalidation_19',['HlodSplatValidation',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html',1,'GaussianRenderFacadeState::ResourceState']]],
+  ['hlodviewidentity_20',['HlodViewIdentity',['../structHlodViewIdentity.html',1,'']]],
+  ['hlodviewoutcome_21',['HlodViewOutcome',['../structHlodViewOutcome.html',1,'']]],
+  ['hlodworldminslot_22',['HlodWorldMinSlot',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html',1,'GaussianRenderFacadeState::ResourceState']]]
 ];

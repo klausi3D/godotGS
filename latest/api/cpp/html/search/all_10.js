@@ -291,7 +291,7 @@ var searchData=
   ['own_5ffields_288',['own_fields',['../structGSRegionOverrideState_1_1RegionProperties.html#a75fcd9abcf7ff10a04707fbe184739bd',1,'GSRegionOverrideState::RegionProperties::own_fields'],['../classGSRegionOverrideState.html#af5bbacb7a9d0d8c479b4ec9c1a44a56c',1,'GSRegionOverrideState::own_fields()']]],
   ['owned_289',['owned',['../structGaussianRenderFacadeState_1_1HlodBundle.html#af6d26daaf526e4b2d1d80782395c7189',1,'GaussianRenderFacadeState::HlodBundle']]],
   ['owned_5fbuffer_5fbytes_5fupper_5fbound_290',['owned_buffer_bytes_upper_bound',['../classGsSplatShadowCaster.html#a705d642dfcdb2a3d7b3027ee21963a40',1,'GsSplatShadowCaster']]],
-  ['owned_5fcap_291',['owned_cap',['../structgs__hlod__budget_1_1ObjectAdmissionInputs.html#a946a9c455c9aca7c5932aae1ab41be0b',1,'gs_hlod_budget::ObjectAdmissionInputs']]],
+  ['owned_5fcap_291',['owned_cap',['../structgs__hlod__budget_1_1ObjectAdmissionInputs.html#a946a9c455c9aca7c5932aae1ab41be0b',1,'gs_hlod_budget::ObjectAdmissionInputs::owned_cap'],['../structHlodPagePrice.html#a6fd67c80b3aaaa6df2847e0133ceb155',1,'HlodPagePrice::owned_cap']]],
   ['owned_5fcount_292',['owned_count',['../structGaussianRenderFacadeState_1_1HlodBundle.html#aa4e87536433629fb1dba22506121fd13',1,'GaussianRenderFacadeState::HlodBundle']]],
   ['owned_5fcpu_5fbytes_293',['owned_cpu_bytes',['../classGaussianSplatHlodRuntimeData.html#a9dfa5f807ff55f1e90b46cc933280d12',1,'GaussianSplatHlodRuntimeData']]],
   ['owner_294',['Owner',['../structgs__shadow__refresh_1_1Owner.html',1,'gs_shadow_refresh']]],

@@ -608,6 +608,7 @@ var annotated_dup =
     [ "HlodFallback", "structHlodFallback.html", "structHlodFallback" ],
     [ "HlodLevelRecordStatsGPU", "structHlodLevelRecordStatsGPU.html", "structHlodLevelRecordStatsGPU" ],
     [ "HlodNodeStreamer", "classHlodNodeStreamer.html", "classHlodNodeStreamer" ],
+    [ "HlodPagePrice", "structHlodPagePrice.html", "structHlodPagePrice" ],
     [ "HlodViewIdentity", "structHlodViewIdentity.html", "structHlodViewIdentity" ],
     [ "HlodViewOutcome", "structHlodViewOutcome.html", "structHlodViewOutcome" ],
     [ "ICuller", "classICuller.html", "classICuller" ],

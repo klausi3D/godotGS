@@ -427,7 +427,7 @@ var searchData=
   ['compile_5fraster_5fshaders_424',['compile_raster_shaders',['../classShaderCompilationManager.html#a5456314c323f108916d481c6e073d64a',1,'ShaderCompilationManager']]],
   ['compile_5fshader_5fon_5fdevice_425',['compile_shader_on_device',['../classShaderCompilationHelper.html#a2a01fb0281a6195bd3187bc598700698',1,'ShaderCompilationHelper']]],
   ['complete_426',['COMPLETE',['../classgs__hlod__runtime_1_1CutHistory.html#a4a237ae21eeecf3f5a72bf474936b044af15dffdf2731a8615bec639f8c9ec524',1,'gs_hlod_runtime::CutHistory']]],
-  ['complete_427',['complete',['../structgs__embedded__splats_1_1Search.html#a651575a7ab7a479517267e5a3b42dcd1',1,'gs_embedded_splats::Search']]],
+  ['complete_427',['complete',['../structgs__embedded__splats_1_1Search.html#a651575a7ab7a479517267e5a3b42dcd1',1,'gs_embedded_splats::Search::complete'],['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld_1_1View.html#abe4f999eabf3ab12527aa7f992d836a1',1,'GaussianRenderFacadeState::ResourceState::HlodIncomingWorld::View::complete']]],
   ['complete_5fframe_5findex_428',['complete_frame_index',['../structGPUPerformanceMonitor_1_1FrameMetrics.html#aeb6c7938c16ebf1aeffb4f23e320b394',1,'GPUPerformanceMonitor::FrameMetrics']]],
   ['complete_5frecord_429',['complete_record',['../namespacegs__shadow__caster.html#ab074dbdded9cab471cfe99f80bffa99e',1,'gs_shadow_caster']]],
   ['completed_5ffailed_430',['completed_failed',['../structPayloadReadService_1_1Stats.html#a2511e88936e46b9df9bb72c74efe3eb8',1,'PayloadReadService::Stats']]],

@@ -240,7 +240,7 @@ var searchData=
   ['common_5funset_5froute_237',['COMMON_UNSET_ROUTE',['../structRenderRouteUID.html#a3bed99e77ec0e9fa4eb104cb97fb4299',1,'RenderRouteUID']]],
   ['common_5funset_5fsort_5froute_238',['COMMON_UNSET_SORT_ROUTE',['../structRenderRouteUID.html#a883263323607db19c9e39408bdf695b4',1,'RenderRouteUID']]],
   ['compact_5fgsq_5fspill_239',['compact_gsq_spill',['../structgs__world__writer_1_1PagedV4Spec.html#a23b08c4f0c43ee8b887e44ccce91cefa',1,'gs_world_writer::PagedV4Spec']]],
-  ['complete_240',['complete',['../structgs__embedded__splats_1_1Search.html#a651575a7ab7a479517267e5a3b42dcd1',1,'gs_embedded_splats::Search']]],
+  ['complete_240',['complete',['../structgs__embedded__splats_1_1Search.html#a651575a7ab7a479517267e5a3b42dcd1',1,'gs_embedded_splats::Search::complete'],['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld_1_1View.html#abe4f999eabf3ab12527aa7f992d836a1',1,'GaussianRenderFacadeState::ResourceState::HlodIncomingWorld::View::complete']]],
   ['complete_5fframe_5findex_241',['complete_frame_index',['../structGPUPerformanceMonitor_1_1FrameMetrics.html#aeb6c7938c16ebf1aeffb4f23e320b394',1,'GPUPerformanceMonitor::FrameMetrics']]],
   ['completed_5ffailed_242',['completed_failed',['../structPayloadReadService_1_1Stats.html#a2511e88936e46b9df9bb72c74efe3eb8',1,'PayloadReadService::Stats']]],
   ['completed_5fframes_243',['completed_frames',['../structGPUPerformanceMonitor_1_1SummaryMetrics.html#a03fa35f7adf0912eb1d60063442f180d',1,'GPUPerformanceMonitor::SummaryMetrics']]],

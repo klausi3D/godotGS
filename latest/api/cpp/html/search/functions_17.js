@@ -41,7 +41,7 @@ var searchData=
   ['world_5frefusal_5fname_38',['world_refusal_name',['../namespacegs__light__view__cut.html#abc6f77015b22c6af7793b300be763e06',1,'gs_light_view_cut']]],
   ['world_5frefusal_5freason_39',['world_refusal_reason',['../namespacegs__hlod__budget.html#a1c4db55b83ebf95e8c2d0d9cb2523cf7',1,'gs_hlod_budget']]],
   ['world_5fview_5fcaps_40',['world_view_caps',['../namespacegs__hlod__bundle.html#ae72f22de6f4e32708849f9e6f4aa7879',1,'gs_hlod_bundle']]],
-  ['would_5fshow_5fworld_5fwhole_41',['would_show_world_whole',['../classGaussianSplatRenderer.html#ab95439009fd2f3b383eca92a16bbbd80',1,'GaussianSplatRenderer']]],
+  ['would_5fshow_5fworld_41',['would_show_world',['../classGaussianSplatRenderer.html#a429c7d3ce458d43f4a5da08ce2da1d96',1,'GaussianSplatRenderer']]],
   ['write_42',['write',['../structspz_1_1SpzExtensionCoordinateSystemAdobe.html#a692172b1606340edcb16dae271e3a798',1,'spz::SpzExtensionCoordinateSystemAdobe::write()'],['../structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#a66abfb6a01fb78750b4ef069976eb91c',1,'spz::SpzExtensionSafeOrbitCameraAdobe::write()'],['../structspz_1_1SpzExtensionBase.html#ac6645c83794e6d29198e71b79bb932e0',1,'spz::SpzExtensionBase::write()']]],
   ['write_5fat_43',['write_at',['../classGSAtomicFileTransaction.html#a1c3302587604cfe137ea73e1cdf0b892',1,'GSAtomicFileTransaction']]],
   ['write_5fheader_44',['write_header',['../namespacegs__world__paged.html#a1bfdc04101c698c330dde546e0cac63c',1,'gs_world_paged']]],
