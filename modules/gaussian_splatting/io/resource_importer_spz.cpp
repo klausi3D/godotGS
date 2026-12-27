@@ -34,11 +34,6 @@ namespace {
 #define OPTION_SORT_OPACITY SNAME("processing/sort_by_opacity")
 #define OPTION_PRUNE_RATIO SNAME("processing/prune_ratio")
 #define OPTION_PRUNE_IMPORTANCE_THRESHOLD SNAME("processing/prune_importance_threshold")
-#define OPTION_QUANTIZE_POSITIONS SNAME("compression/quantize_positions")
-#define OPTION_QUANTIZE_COLORS SNAME("compression/quantize_colors")
-#define OPTION_QUANTIZE_SCALES SNAME("compression/quantize_scales")
-#define OPTION_QUANTIZE_ROTATIONS SNAME("compression/quantize_rotations")
-#define OPTION_PACK_OPACITY SNAME("compression/pack_opacity")
 #define OPTION_GENERATE_THUMBNAIL SNAME("preview/generate_thumbnail")
 #define OPTION_THUMBNAIL_STYLE SNAME("preview/thumbnail_style")
 #define OPTION_THUMBNAIL_SIZE SNAME("preview/thumbnail_size")
@@ -111,23 +106,6 @@ static Gaussian _merge_gaussian_range(const Ref<::GaussianData> &p_data, const i
         g.opacity = CLAMP(g.opacity, 0.0f, 1.0f);
     }
     return g;
-}
-
-static uint32_t _build_compression_flags(bool p_positions, bool p_colors, bool p_scales, bool p_rotations) {
-    uint32_t flags = GaussianSplatAsset::COMPRESSION_NONE;
-    if (p_positions) {
-        flags |= GaussianSplatAsset::COMPRESSION_POSITIONS;
-    }
-    if (p_colors) {
-        flags |= GaussianSplatAsset::COMPRESSION_COLORS;
-    }
-    if (p_scales) {
-        flags |= GaussianSplatAsset::COMPRESSION_SCALES;
-    }
-    if (p_rotations) {
-        flags |= GaussianSplatAsset::COMPRESSION_ROTATIONS;
-    }
-    return flags;
 }
 
 } // namespace
@@ -208,14 +186,6 @@ void ResourceImporterSPZ::get_import_options(const String &p_path, List<ImportOp
     r_options->push_back(ImportOption(
             PropertyInfo(Variant::FLOAT, String(OPTION_PRUNE_IMPORTANCE_THRESHOLD), PROPERTY_HINT_RANGE, "0.0,10.0,0.001"),
             0.0));
-
-    r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, String(OPTION_QUANTIZE_POSITIONS)), preset.quantize_positions));
-
-    r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, String(OPTION_QUANTIZE_COLORS)), preset.quantize_colors));
-
-    r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, String(OPTION_QUANTIZE_SCALES)), preset.quantize_scales));
-
-    r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, String(OPTION_QUANTIZE_ROTATIONS)), preset.quantize_rotations));
 
     r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, String(OPTION_GENERATE_THUMBNAIL)), true));
 
@@ -302,15 +272,6 @@ Error ResourceImporterSPZ::import(ResourceUID::ID p_source_id, const String &p_s
     prune_ratio = CLAMP(prune_ratio, 0.0, 1.0);
     double prune_threshold_opt = _get_double_option(p_options, OPTION_PRUNE_IMPORTANCE_THRESHOLD, 0.0);
     float prune_importance_threshold = float(MAX(prune_threshold_opt, 0.0));
-    bool quantize_positions = _get_bool_option(p_options, OPTION_QUANTIZE_POSITIONS, preset.quantize_positions);
-    bool quantize_colors = _get_bool_option(p_options, OPTION_QUANTIZE_COLORS, preset.quantize_colors);
-    bool quantize_scales = _get_bool_option(p_options, OPTION_QUANTIZE_SCALES, preset.quantize_scales);
-    bool quantize_rotations = _get_bool_option(p_options, OPTION_QUANTIZE_ROTATIONS, preset.quantize_rotations);
-    const Variant *legacy_pack_opacity_value = p_options.getptr(OPTION_PACK_OPACITY);
-    const bool legacy_pack_opacity_requested = legacy_pack_opacity_value && bool(*legacy_pack_opacity_value);
-    if (legacy_pack_opacity_requested) {
-        WARN_PRINT_ONCE("[ResourceImporterSPZ] compression/pack_opacity is deprecated and ignored.");
-    }
     bool generate_thumbnail = _get_bool_option(p_options, OPTION_GENERATE_THUMBNAIL, true);
     int thumbnail_style = _get_int_option(p_options, OPTION_THUMBNAIL_STYLE, preset.thumbnail_style);
     int thumbnail_size = _get_int_option(p_options, OPTION_THUMBNAIL_SIZE, preset.default_thumbnail_size);
@@ -503,8 +464,6 @@ Error ResourceImporterSPZ::import(ResourceUID::ID p_source_id, const String &p_s
     // No-op at the default (1.0 / 0.0) -> saved_count == final_count.
     const int saved_count = int(asset->prune_by_importance(prune_ratio, prune_importance_threshold));
 
-    uint32_t compression_flags = _build_compression_flags(quantize_positions, quantize_colors, quantize_scales, quantize_rotations);
-    asset->set_compression_flags(compression_flags);
     // Generate thumbnail
     Ref<Image> thumbnail;
     if (generate_thumbnail) {
@@ -528,11 +487,6 @@ Error ResourceImporterSPZ::import(ResourceUID::ID p_source_id, const String &p_s
     option_dict[OPTION_SORT_OPACITY] = sort_by_opacity;
     option_dict[OPTION_PRUNE_RATIO] = prune_ratio;
     option_dict[OPTION_PRUNE_IMPORTANCE_THRESHOLD] = prune_importance_threshold;
-    option_dict[OPTION_QUANTIZE_POSITIONS] = quantize_positions;
-    option_dict[OPTION_QUANTIZE_COLORS] = quantize_colors;
-    option_dict[OPTION_QUANTIZE_SCALES] = quantize_scales;
-    option_dict[OPTION_QUANTIZE_ROTATIONS] = quantize_rotations;
-    option_dict[OPTION_PACK_OPACITY] = legacy_pack_opacity_requested;
     option_dict[OPTION_GENERATE_THUMBNAIL] = generate_thumbnail;
     option_dict[OPTION_THUMBNAIL_STYLE] = thumbnail_style;
     option_dict[OPTION_THUMBNAIL_SIZE] = thumbnail_size;
@@ -564,7 +518,6 @@ Error ResourceImporterSPZ::import(ResourceUID::ID p_source_id, const String &p_s
     import_metadata[StringName("max_splats")] = max_splats;
     import_metadata[StringName("normalize_opacity")] = normalize_opacity;
     import_metadata[StringName("sort_by_opacity")] = sort_by_opacity;
-    import_metadata[StringName("compression_flags")] = int(compression_flags);
     import_metadata[StringName("options")] = option_dict;
     import_metadata[StringName("thumbnail_generated")] = generate_thumbnail;
     import_metadata[StringName("thumbnail_style")] = thumbnail_style;
@@ -584,9 +537,7 @@ Error ResourceImporterSPZ::import(ResourceUID::ID p_source_id, const String &p_s
         import_metadata[StringName("loader_statistics")] = loader->get_load_statistics();
     }
     if (include_memory) {
-        Ref<GaussianThumbnailGenerator> generator;
-        generator.instantiate();
-        Dictionary memory_stats = generator->compute_memory_statistics(saved_count, compression_flags, false);
+        Dictionary memory_stats = GaussianThumbnailGenerator::compute_memory_statistics(saved_count);
         import_metadata[StringName("memory_estimate_mb")] = memory_stats.get(StringName("total_mb"), 0.0);
         import_metadata[StringName("memory_breakdown_mb")] = memory_stats;
     }

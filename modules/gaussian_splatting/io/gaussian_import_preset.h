@@ -11,11 +11,6 @@ struct GaussianImportPresetDefinition {
     double density_multiplier = 1.0;
     bool enable_lod = true;
     bool optimize_for_gpu = true;
-    bool quantize_positions = false;
-    bool quantize_colors = false;
-    bool quantize_scales = false;
-    bool quantize_rotations = false;
-    bool pack_opacity = false;
     int thumbnail_style = 0;
     bool include_statistics = true;
     bool include_memory_estimate = true;

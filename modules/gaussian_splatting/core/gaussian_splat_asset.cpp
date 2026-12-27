@@ -144,7 +144,8 @@ void GaussianSplatAsset::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::INT, "splat_count"), "set_splat_count", "get_splat_count");
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "import/quality_preset", PROPERTY_HINT_ENUM, "low,medium,high,ultra,custom"),
             "set_import_quality_preset", "get_import_quality_preset");
-    ADD_PROPERTY(PropertyInfo(Variant::INT, "import/compression_flags", PROPERTY_HINT_FLAGS, "Positions,Colors,Scales,Rotations"),
+    // Keep old resources and scripts readable. These flags never changed the stored payload.
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "import/compression_flags", PROPERTY_HINT_FLAGS, "Positions,Colors,Scales,Rotations", PROPERTY_USAGE_STORAGE),
             "set_compression_flags", "get_compression_flags");
     ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "import/metadata"), "set_import_metadata", "get_import_metadata");
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "import/source_path", PROPERTY_HINT_FILE, "*.ply,*.spz"),

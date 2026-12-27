@@ -37,31 +37,6 @@ public:
     /**
      * @struct ImportConfiguration
      * @brief Import settings for Gaussian splat files.
-     *
-     * ## Compression Options (quantize_* and pack_opacity)
-     *
-     * These options control **precision reduction** for GPU memory optimization,
-     * not file-level compression. They reduce the bit depth of stored values:
-     *
-     * - **quantize_positions**: Reduces position precision from 32-bit float to
-     *   16-bit normalized values per chunk. Provides ~2x memory savings with
-     *   minimal visual impact for typical scenes.
-     *
-     * - **quantize_colors**: Reduces color precision from 32-bit float per channel
-     *   to 8-bit normalized values. Imperceptible for most content.
-     *
-     * - **quantize_scales**: Reduces scale precision from 32-bit float to 16-bit.
-     *   May cause subtle aliasing on very small or very large splats.
-     *
-     * - **quantize_rotations**: Reduces rotation quaternion precision from 32-bit
-     *   float components to 16-bit. Generally imperceptible.
-     *
-     * - **pack_opacity**: Deprecated compatibility option. It is ignored by
-     *   current import/runtime paths and retained only for metadata migration.
-     *
-     * These settings affect GPU buffer storage, not the source file format.
-     * SPZ files already use internal compression and may not benefit as much
-     * from additional quantization.
      */
     struct ImportConfiguration {
         String preset;
@@ -72,11 +47,6 @@ public:
         bool optimize_for_gpu = true;     ///< Reorder data for GPU cache efficiency
         bool validate_required = true;    ///< Check for required PLY properties
         bool warn_missing_optional = true; ///< Warn about missing optional properties
-        bool quantize_positions = false;  ///< Reduce position precision (see above)
-        bool quantize_colors = false;     ///< Reduce color precision (see above)
-        bool quantize_scales = false;     ///< Reduce scale precision (see above)
-        bool quantize_rotations = false;  ///< Reduce rotation precision (see above)
-        bool pack_opacity = false;        ///< Deprecated compatibility option (ignored)
         bool normalize_opacity = true;    ///< Normalize opacity range to [0,1]
         bool sort_by_opacity = false;     ///< Sort splats by opacity for blending
         bool generate_thumbnail = true;   ///< Generate preview thumbnail
@@ -103,11 +73,6 @@ private:
     CheckBox *warn_checkbox = nullptr;
     CheckBox *normalize_checkbox = nullptr;
     CheckBox *sort_checkbox = nullptr;
-    CheckBox *compress_positions_checkbox = nullptr;
-    CheckBox *compress_colors_checkbox = nullptr;
-    CheckBox *compress_scales_checkbox = nullptr;
-    CheckBox *compress_rotations_checkbox = nullptr;
-    CheckBox *pack_opacity_checkbox = nullptr;
     CheckBox *thumbnail_checkbox = nullptr;
     OptionButton *thumbnail_style_option = nullptr;
     SpinBox *thumbnail_size_spin = nullptr;
@@ -136,7 +101,6 @@ private:
 
     void _build_ui();
     VBoxContainer *_create_quality_tab();
-    VBoxContainer *_create_compression_tab();
     VBoxContainer *_create_preview_tab();
     VBoxContainer *_create_metadata_tab();
 

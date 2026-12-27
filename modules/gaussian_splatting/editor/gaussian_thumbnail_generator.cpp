@@ -9,6 +9,7 @@
 #include "core/math/math_funcs.h"
 #include "core/math/quaternion.h"
 #include "core/os/thread.h"
+#include "core/string/translation.h"
 #include "core/templates/local_vector.h"
 #include "core/variant/dictionary.h"
 #include "scene/resources/image_texture.h"
@@ -113,7 +114,6 @@ uint64_t GaussianThumbnailGenerator::_compute_asset_fingerprint(const Ref<Gaussi
 
     uint64_t hash = 1469598103934665603ULL;
     hash = _mix_hash64(hash, uint64_t(p_snapshot.splat_count));
-    hash = _mix_hash64(hash, uint64_t(p_snapshot.compression_flags));
     hash = _mix_hash64(hash, uint64_t(String(p_snapshot.import_metadata.get(StringName("source_path"), String())).hash()));
     hash = _mix_hash64(hash, uint64_t(p_asset->get_path().hash()));
 
@@ -606,28 +606,30 @@ Ref<Texture2D> GaussianThumbnailGenerator::generate_thumbnail(const Ref<Gaussian
     return ImageTexture::create_from_image(image);
 }
 
-Dictionary GaussianThumbnailGenerator::compute_memory_statistics(uint32_t p_splat_count, uint32_t p_compression_flags,
-        bool p_pack_opacity) const {
-    const double float_bytes = 4.0;
-    double positions_bytes = double(p_splat_count) * 3.0 * ((p_compression_flags & GaussianSplatAsset::COMPRESSION_POSITIONS) ? 2.0 : float_bytes);
-    double colors_bytes = double(p_splat_count) * ((p_compression_flags & GaussianSplatAsset::COMPRESSION_COLORS) ? 4.0 : 4.0 * float_bytes);
-    double scales_bytes = double(p_splat_count) * 3.0 * ((p_compression_flags & GaussianSplatAsset::COMPRESSION_SCALES) ? 2.0 : float_bytes);
-    double rotations_bytes = double(p_splat_count) * 4.0 * ((p_compression_flags & GaussianSplatAsset::COMPRESSION_ROTATIONS) ? 2.0 : float_bytes);
+// The PLY and SPZ importers store PackedFloat32Array and PackedColorArray data,
+// regardless of the legacy compression flags in a sidecar or saved asset.
+namespace {
+constexpr uint64_t POSITION_BYTES = 3 * sizeof(float);
+constexpr uint64_t COLOR_BYTES = sizeof(Color);
+constexpr uint64_t SCALE_BYTES = 3 * sizeof(float);
+constexpr uint64_t ROTATION_BYTES = 4 * sizeof(float);
+constexpr uint64_t BASE_ATTRIBUTE_BYTES = POSITION_BYTES + COLOR_BYTES + SCALE_BYTES + ROTATION_BYTES;
+} // namespace
 
-    if (p_pack_opacity) {
-        colors_bytes -= double(p_splat_count) * (float_bytes - 1.0);
-    }
-
-    double total_bytes = positions_bytes + colors_bytes + scales_bytes + rotations_bytes;
-    double total_mb = total_bytes / (1024.0 * 1024.0);
-
+Dictionary GaussianThumbnailGenerator::compute_memory_statistics(uint32_t p_splat_count) {
+    const double count_per_mib = double(p_splat_count) / (1024.0 * 1024.0);
     Dictionary result;
-    result[StringName("positions_mb")] = positions_bytes / (1024.0 * 1024.0);
-    result[StringName("colors_mb")] = colors_bytes / (1024.0 * 1024.0);
-    result[StringName("scales_mb")] = scales_bytes / (1024.0 * 1024.0);
-    result[StringName("rotations_mb")] = rotations_bytes / (1024.0 * 1024.0);
-    result[StringName("total_mb")] = total_mb;
+    result[StringName("positions_mb")] = count_per_mib * POSITION_BYTES;
+    result[StringName("colors_mb")] = count_per_mib * COLOR_BYTES;
+    result[StringName("scales_mb")] = count_per_mib * SCALE_BYTES;
+    result[StringName("rotations_mb")] = count_per_mib * ROTATION_BYTES;
+    result[StringName("total_mb")] = count_per_mib * BASE_ATTRIBUTE_BYTES;
     return result;
+}
+
+String GaussianThumbnailGenerator::format_memory_estimate(uint32_t p_splat_count) {
+    return vformat(TTR("Estimated memory for positions, colors, scales and rotations: %s"),
+            String::humanize_size(p_splat_count * BASE_ATTRIBUTE_BYTES));
 }
 
 int GaussianThumbnailGenerator::get_cache_entry_count() const {

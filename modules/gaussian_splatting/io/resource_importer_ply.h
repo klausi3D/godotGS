@@ -118,7 +118,9 @@ public:
     //       re-run import(). Pairs with PLY_CACHE_VERSION 5 -> 6, which
     //       invalidates the raw .gsplatcache the same way. Degree-3 and
     //       degree-0 PLYs import exactly as before.
-    virtual int get_format_version() const override { return 14; }
+    //  v15: reimport assets to drop no-op compression options and recalculate
+    //       the float-array memory estimate (#1303). Raw decoding is unchanged.
+    virtual int get_format_version() const override { return 15; }
 
     // Validation helpers
     Error validate_ply_properties(const Ref<class PLYLoader> &p_loader) const;

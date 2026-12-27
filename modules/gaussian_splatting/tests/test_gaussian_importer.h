@@ -13,6 +13,7 @@
 #include "../io/spz_loader.h"
 #include "../editor/gaussian_import_dialog.h"
 #include "../editor/gaussian_editor_plugin.h"
+#include "../editor/gaussian_editor_services.h"
 #include "../editor/gaussian_import_settings_dialog.h"
 #include "../editor/gaussian_resource_preview_generator.h"
 #include "../editor/gaussian_thumbnail_generator.h"
@@ -678,6 +679,22 @@ static void _preview_generator_thread(void *p_userdata) {
     ctx->done.post();
 }
 
+void _check_imported_base_arrays(const Ref<GaussianSplatAsset> &p_asset, const Dictionary &p_metadata) {
+    // Compare the reported estimate with the arrays read back from disk, including
+    // when an old .import requested quantization or packed opacity (#1303).
+    const int64_t bytes = (p_asset->get_positions().size() + p_asset->get_scales().size() +
+            p_asset->get_rotations().size()) * sizeof(float) + p_asset->get_colors().size() * sizeof(Color);
+    CHECK(bytes > 0);
+    CHECK(double(p_metadata.get(StringName("memory_estimate_mb"), -1.0)) == double(bytes) / (1024.0 * 1024.0));
+    CHECK(p_asset->get_compression_flags() == GaussianSplatAsset::COMPRESSION_NONE);
+    Dictionary options = p_metadata.get(StringName("options"), Dictionary());
+    CHECK(options.has(StringName("quality/preset")));
+    const Array keys = options.keys();
+    for (int i = 0; i < keys.size(); ++i) {
+        CHECK_FALSE(String(keys[i]).begins_with("compression/"));
+    }
+}
+
 } // namespace
 
 TEST_CASE("[GaussianSplatting][Importer] PLY importer produces metadata and preview images") {
@@ -699,7 +716,7 @@ TEST_CASE("[GaussianSplatting][Importer] PLY importer produces metadata and prev
     options.insert(StringName("compression/quantize_colors"), false);
     options.insert(StringName("compression/quantize_scales"), true);
     options.insert(StringName("compression/quantize_rotations"), false);
-    options.insert(StringName("compression/pack_opacity"), true); // force customization
+    options.insert(StringName("compression/pack_opacity"), true); // legacy sidecar option
     options.insert(StringName("preview/generate_thumbnail"), true);
     options.insert(StringName("preview/thumbnail_style"),
             int(GaussianThumbnailGenerator::THUMBNAIL_STYLE_HEATMAP));
@@ -722,18 +739,12 @@ TEST_CASE("[GaussianSplatting][Importer] PLY importer produces metadata and prev
 
     CHECK(asset->get_splat_count() > 0);
     CHECK(asset->get_import_quality_preset() == String("desktop"));
-    CHECK((asset->get_compression_flags() & GaussianSplatAsset::COMPRESSION_POSITIONS) != 0);
     CHECK_MESSAGE(asset->get_preview_image().is_valid(), "Importer should store a preview image for the Gaussian asset.");
     CHECK(asset->get_source_path() == source_path);
 
     Dictionary metadata = metadata_variant;
-    CHECK(metadata.has(StringName("options")));
-    Dictionary option_dict = metadata.get(StringName("options"), Dictionary());
-    CHECK(option_dict.has(StringName("compression/pack_opacity")));
-    CHECK(bool(option_dict[StringName("compression/pack_opacity")]) == true);
-    CHECK(metadata.has(StringName("memory_estimate_mb")));
-    CHECK((double)metadata[StringName("memory_estimate_mb")] > 0.0);
-    CHECK(metadata.get(StringName("quality_customized"), false));
+    _check_imported_base_arrays(asset, metadata);
+    CHECK_FALSE(bool(metadata.get(StringName("quality_customized"), true)));
     CHECK(String(metadata.get(StringName("thumbnail_style_name"), String())) ==
             GaussianThumbnailGenerator::style_to_display_name(GaussianThumbnailGenerator::THUMBNAIL_STYLE_HEATMAP));
 
@@ -1151,8 +1162,8 @@ TEST_CASE("[GaussianSplatting][Thumbnail] Generator produces preview images for 
         CHECK_MESSAGE(image.is_valid(), "Thumbnail generator should return a valid image for each style.");
     }
 
-    Dictionary memory = generator->compute_memory_statistics(splat_count, GaussianSplatAsset::COMPRESSION_NONE, false);
-    CHECK(float(memory.get(StringName("total_mb"), 0.0)) > 0.0f);
+    Dictionary memory = GaussianThumbnailGenerator::compute_memory_statistics(splat_count);
+    CHECK(double(memory.get(StringName("total_mb"), -1.0)) == double(splat_count) * 56.0 / (1024.0 * 1024.0));
 }
 
 TEST_CASE("[GaussianSplatting][Thumbnail] Generator caches deterministic asset+settings keys") {
@@ -1539,8 +1550,8 @@ TEST_CASE("[GaussianSplatting][Editor] Import dialog respects metadata baselines
 
     Dictionary selected = dialog->get_selected_options();
     CHECK(String(selected.get(StringName("quality/preset"), String())) == String("desktop"));
-    CHECK(selected.has(StringName("compression/quantize_positions")));
-    CHECK(bool(selected[StringName("compression/quantize_positions")]) == true);
+    CHECK_FALSE(selected.has(StringName("compression/quantize_positions")));
+    CHECK(dialog->find_child("Compression", true, false) == nullptr);
 
     GaussianImportDialog::ImportConfiguration config = dialog->get_configuration();
     CHECK(config.preset == "desktop");
@@ -1613,35 +1624,66 @@ TEST_CASE("[GaussianSplatting][Importer] SPZ importer basic configuration") {
     }
 }
 
-TEST_CASE("[GaussianSplatting][Importer] SPZ importer provides import options") {
-    Ref<ResourceImporterSPZ> importer;
-    importer.instantiate();
+TEST_CASE("[GaussianSplatting][Importer] PLY and SPZ presets omit no-op compression options") {
+    Ref<ResourceImporterPLY> ply;
+    ply.instantiate();
+    Ref<ResourceImporterSPZ> spz;
+    spz.instantiate();
+    CHECK(ply->get_format_version() == 15);
+    CHECK(spz->get_format_version() == 13);
 
-    List<ResourceImporter::ImportOption> options;
-    importer->get_import_options("res://test.spz", &options, 0);
-
-    bool has_preset_option = false;
-    bool has_thumbnail_option = false;
-    bool has_compression_option = false;
-    bool has_metadata_option = false;
-
-    for (const ResourceImporter::ImportOption &opt : options) {
-        String name = String(opt.option.name);
-        if (name == "quality/preset") {
-            has_preset_option = true;
-        } else if (name == "preview/generate_thumbnail") {
-            has_thumbnail_option = true;
-        } else if (name == "compression/quantize_positions") {
-            has_compression_option = true;
-        } else if (name == "metadata/include_statistics") {
-            has_metadata_option = true;
+    auto check_presets = [](ResourceImporter *p_importer, const String &p_path) {
+        CHECK(p_importer->get_preset_count() > 0);
+        for (int preset = 0; preset < p_importer->get_preset_count(); ++preset) {
+            List<ResourceImporter::ImportOption> options;
+            p_importer->get_import_options(p_path, &options, preset);
+            bool has_preset = false;
+            bool has_thumbnail = false;
+            bool has_statistics = false;
+            bool has_estimate = false;
+            for (const ResourceImporter::ImportOption &opt : options) {
+                const String name = opt.option.name;
+                CHECK_FALSE(name.begins_with("compression/"));
+                has_preset |= name == "quality/preset";
+                has_thumbnail |= name == "preview/generate_thumbnail";
+                has_statistics |= name == "metadata/include_statistics";
+                has_estimate |= name == "metadata/include_memory_estimate";
+            }
+            CHECK(has_preset);
+            CHECK(has_thumbnail);
+            CHECK(has_statistics);
+            CHECK(has_estimate);
         }
-    }
+    };
+    check_presets(ply.ptr(), "res://test.ply");
+    check_presets(spz.ptr(), "res://test.spz");
+}
 
-    CHECK_MESSAGE(has_preset_option, "SPZ importer should provide quality/preset option");
-    CHECK_MESSAGE(has_thumbnail_option, "SPZ importer should provide thumbnail generation option");
-    CHECK_MESSAGE(has_compression_option, "SPZ importer should provide compression options");
-    CHECK_MESSAGE(has_metadata_option, "SPZ importer should provide metadata options");
+TEST_CASE("[GaussianSplatting][Editor] Legacy compression flags survive storage without changing the estimate") {
+    const String path = "user://legacy_import_flags.res";
+    Ref<GaussianSplatAsset> asset = _make_thumbnail_fixture_asset(3);
+    Dictionary meta;
+    meta[StringName("memory_estimate_mb")] = 1.0; // Old, stale estimate.
+    asset->set_import_metadata(meta);
+    const String summary = GaussianEditorServices::format_asset_metadata_summary(asset, meta);
+    CHECK(summary.contains("168 B"));
+    CHECK_FALSE(summary.contains("Compression:"));
+    CHECK_FALSE(summary.contains("Pack Opacity:"));
+    asset->set_compression_flags(GaussianSplatAsset::COMPRESSION_POSITIONS | GaussianSplatAsset::COMPRESSION_COLORS);
+    CHECK_FALSE(_settings_expose_editor_property(asset.ptr(), StringName("import/compression_flags")));
+    const Error save_err = ResourceSaver::save(asset, path);
+    if (save_err != OK) {
+        FAIL("Failed to save the legacy flag fixture.");
+        return;
+    }
+    Ref<GaussianSplatAsset> restored = ResourceLoader::load(path, "", ResourceFormatLoader::CACHE_MODE_IGNORE);
+    _remove_user_file(path);
+    if (restored.is_null()) {
+        FAIL("Failed to read the legacy flag fixture.");
+        return;
+    }
+    CHECK(restored->get_compression_flags() == asset->get_compression_flags());
+    CHECK(GaussianEditorServices::format_asset_metadata_summary(restored, restored->get_import_metadata()) == summary);
 }
 
 TEST_CASE("[GaussianSplatting][Importer] SPZ importer handles missing file gracefully") {
@@ -1885,6 +1927,9 @@ TEST_CASE("[GaussianSplatting][Importer] SPZ importer persists linear DC encodin
     options.insert(StringName("quality/preset"), String("desktop"));
     options.insert(StringName("preview/generate_thumbnail"), false);
 
+    options.insert(StringName("compression/quantize_colors"), true);
+    options.insert(StringName("compression/pack_opacity"), true);
+    options.insert(StringName("metadata/include_memory_estimate"), true);
     Variant metadata_variant;
     const Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base_path, options,
             nullptr, nullptr, &metadata_variant);
@@ -1894,6 +1939,7 @@ TEST_CASE("[GaussianSplatting][Importer] SPZ importer persists linear DC encodin
     REQUIRE_MESSAGE(asset.is_valid(), "SPZ importer should emit a loadable GaussianSplatAsset");
 
     const Dictionary metadata = asset->get_import_metadata();
+    _check_imported_base_arrays(asset, metadata);
     CHECK(String(metadata.get(StringName("dc_encoding"), String())) == String("linear_rgb"));
 
     Ref<::GaussianData> data;
@@ -3060,6 +3106,8 @@ TEST_CASE("[GaussianSplatting][Editor] Advanced import settings reimport refresh
     initial_options[StringName("quality/preset")] = String("desktop");
     initial_options[StringName("quality/max_splats")] = 12345;
     initial_options[StringName("custom/preserve")] = String("alpha");
+    initial_options[StringName("compression/quantize_positions")] = true;
+    initial_options[StringName("compression/pack_opacity")] = true;
     initial_options[StringName("metadata/include_statistics")] = true;
 
     // Dictionary copies share storage; duplicate so the refresh does not rewrite the initial options.
@@ -3084,7 +3132,10 @@ TEST_CASE("[GaussianSplatting][Editor] Advanced import settings reimport refresh
     }
     CHECK(dialog->_test_get_loaded_asset()->get_splat_count() == 3);
     CHECK(dialog->_test_get_stats_text().contains("Splats: 3"));
-    CHECK(dialog->_test_get_stats_text().contains("Est. Memory: 1.0 MB"));
+    CHECK(dialog->_test_get_stats_text().contains("168 B"));
+    CHECK_FALSE(dialog->_test_get_stats_text().contains("Compressed:"));
+    CHECK_FALSE(_settings_expose_editor_property(dialog->inspector_settings, StringName("compression/quantize_positions")));
+    CHECK_FALSE(_settings_expose_editor_property(dialog->inspector_settings, StringName("compression/pack_opacity")));
 
     CHECK(dialog->inspector_show_count == 1);
     CHECK_MESSAGE(dialog->inspector_settings == dialog->_test_get_settings_object(),
@@ -3120,7 +3171,9 @@ TEST_CASE("[GaussianSplatting][Editor] Advanced import settings reimport refresh
     }
     CHECK(dialog->_test_get_loaded_asset()->get_splat_count() == 5);
     CHECK(dialog->_test_get_stats_text().contains("Splats: 5"));
-    CHECK(dialog->_test_get_stats_text().contains("Est. Memory: 2.0 MB"));
+    CHECK(dialog->_test_get_stats_text().contains("280 B"));
+    CHECK_FALSE(dialog->last_reimport_params.has(StringName("compression/quantize_positions")));
+    CHECK_FALSE(dialog->last_reimport_params.has(StringName("compression/pack_opacity")));
 
     GaussianSplatNode3D *preview_node = Object::cast_to<GaussianSplatNode3D>(dialog->find_child("ImportPreviewSplat", true, false));
     if (!preview_node) {

@@ -1,6 +1,7 @@
 #ifdef TOOLS_ENABLED
 
 #include "gaussian_import_settings_dialog.h"
+#include "gaussian_thumbnail_generator.h"
 
 #include <cfloat>
 
@@ -83,14 +84,6 @@ class GaussianImportSettingsData : public Object {
 		r_list->push_back(PropertyInfo(Variant::NIL, "Processing", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_CATEGORY));
 		r_list->push_back(PropertyInfo(Variant::BOOL, "processing/normalize_opacity"));
 		r_list->push_back(PropertyInfo(Variant::BOOL, "processing/sort_by_opacity"));
-
-		// Compression
-		r_list->push_back(PropertyInfo(Variant::NIL, "Compression", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_CATEGORY));
-		r_list->push_back(PropertyInfo(Variant::BOOL, "compression/quantize_positions"));
-		r_list->push_back(PropertyInfo(Variant::BOOL, "compression/quantize_colors"));
-		r_list->push_back(PropertyInfo(Variant::BOOL, "compression/quantize_scales"));
-		r_list->push_back(PropertyInfo(Variant::BOOL, "compression/quantize_rotations"));
-		r_list->push_back(PropertyInfo(Variant::BOOL, "compression/pack_opacity"));
 
 		// Metadata
 		r_list->push_back(PropertyInfo(Variant::NIL, "Metadata", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_CATEGORY));
@@ -266,11 +259,6 @@ void GaussianImportSettingsDialog::_on_inspector_property_edited(const String &p
 			settings_data->current[StringName("quality/density_multiplier")] = preset.density_multiplier;
 			settings_data->current[StringName("quality/enable_lod")] = preset.enable_lod;
 			settings_data->current[StringName("quality/optimize_for_gpu")] = preset.optimize_for_gpu;
-			settings_data->current[StringName("compression/quantize_positions")] = preset.quantize_positions;
-			settings_data->current[StringName("compression/quantize_colors")] = preset.quantize_colors;
-			settings_data->current[StringName("compression/quantize_scales")] = preset.quantize_scales;
-			settings_data->current[StringName("compression/quantize_rotations")] = preset.quantize_rotations;
-			settings_data->current[StringName("compression/pack_opacity")] = preset.pack_opacity;
 			settings_data->notify_property_list_changed();
 		}
 	}
@@ -470,11 +458,6 @@ void GaussianImportSettingsDialog::_populate_settings_data() {
 	settings_data->defaults[StringName("quality/optimize_for_gpu")] = preset.optimize_for_gpu;
 	settings_data->defaults[StringName("processing/normalize_opacity")] = true;
 	settings_data->defaults[StringName("processing/sort_by_opacity")] = false;
-	settings_data->defaults[StringName("compression/quantize_positions")] = preset.quantize_positions;
-	settings_data->defaults[StringName("compression/quantize_colors")] = preset.quantize_colors;
-	settings_data->defaults[StringName("compression/quantize_scales")] = preset.quantize_scales;
-	settings_data->defaults[StringName("compression/quantize_rotations")] = preset.quantize_rotations;
-	settings_data->defaults[StringName("compression/pack_opacity")] = preset.pack_opacity;
 	settings_data->defaults[StringName("metadata/include_statistics")] = preset.include_statistics;
 	settings_data->defaults[StringName("metadata/include_memory_estimate")] = preset.include_memory_estimate;
 
@@ -683,28 +666,8 @@ void GaussianImportSettingsDialog::_update_stats() {
 	text += vformat(TTR("Bounds: %.2f x %.2f x %.2f"), asset_bounds.size.x, asset_bounds.size.y, asset_bounds.size.z) + "\n";
 
 	Dictionary meta = loaded_asset->get_import_metadata();
-	if (meta.has(StringName("memory_estimate_bytes"))) {
-		double mem_mb = double(int64_t(meta[StringName("memory_estimate_bytes")])) / (1024.0 * 1024.0);
-		text += vformat(TTR("Est. Memory: %.1f MB"), mem_mb) + "\n";
-	}
-
-	uint32_t comp_flags = loaded_asset->get_compression_flags();
-	if (comp_flags != 0) {
-		text += TTR("Compressed: ");
-		PackedStringArray parts;
-		if (comp_flags & GaussianSplatAsset::COMPRESSION_POSITIONS) {
-			parts.push_back("Pos");
-		}
-		if (comp_flags & GaussianSplatAsset::COMPRESSION_COLORS) {
-			parts.push_back("Col");
-		}
-		if (comp_flags & GaussianSplatAsset::COMPRESSION_SCALES) {
-			parts.push_back("Scl");
-		}
-		if (comp_flags & GaussianSplatAsset::COMPRESSION_ROTATIONS) {
-			parts.push_back("Rot");
-		}
-		text += String(", ").join(parts) + "\n";
+	if (meta.has(StringName("memory_estimate_mb")) || meta.has(StringName("memory_estimate_bytes"))) {
+		text += GaussianThumbnailGenerator::format_memory_estimate(count) + "\n";
 	}
 
 	stats_label->set_text(text.strip_edges());
@@ -811,7 +774,7 @@ void GaussianImportSettingsDialog::_re_import() {
 		Array keys = import_options.keys();
 		for (int i = 0; i < keys.size(); i++) {
 			StringName key = keys[i];
-			if (!params.has(key)) {
+			if (!params.has(key) && !String(key).begins_with("compression/")) {
 				params[key] = import_options[keys[i]];
 			}
 		}

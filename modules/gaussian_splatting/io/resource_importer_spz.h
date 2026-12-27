@@ -76,7 +76,9 @@ public:
     //       ResourceImporterPLY v12). Only assets imported under such a cap change.
     //  v12: pinned official SPZ v1-4 decoding (#1201), preserved SH0-4 and
     //       antialiased training metadata require reimport.
-    virtual int get_format_version() const override { return 12; }
+    //  v13: reimport assets to drop no-op compression options and recalculate
+    //       the float-array memory estimate (#1303). Raw decoding is unchanged.
+    virtual int get_format_version() const override { return 13; }
 
     ResourceImporterSPZ();
 };
