@@ -78,7 +78,8 @@ section after it lists only fixed defects.
 > carried none of those labels either, when it closed on 2026-10-04, fixed by #1133
 > and #1145 (§11 item 11). The streaming
 > items §11 still lists (#320, #786, #883) are `priority:P1` and visible to the gate; its
-> 50M-asset lane item has no issue at all. Read "it is in the blocker set" as "a human has to hold the
+> 50M-asset lane item has no issue at all. (The scene #786 is about was deleted; `qa_stream_paged_world`
+> replaces it.) Read "it is in the blocker set" as "a human has to hold the
 > release for it", not as a guarantee the tooling enforces. Labelling them is tracked as
 > an obligation on the bar.
 

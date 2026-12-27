@@ -35,7 +35,8 @@
   `qa_sh_rotation` were built on the combination this ADR describes; fixed by PR #854, merged
   at `c73570c840f` — see §2.1).
   **Blocked-on / related:** #855 (world route drops content the instance route draws).
-  **Waiting on Option 2:** `qa_stream_multi_asset.tscn`.
+  **Waiting on Option 2:** `qa_stream_multi_asset.tscn`. (Later: the scene was deleted together with the chunk
+  route it needed; the mentions below keep the state of the decision.)
 - **Verified against:** `origin/master` @ **`a04472a82cf`**. Every file:line in this
   document was read at that commit. §2 records which of the issue's original citations had
   drifted. **Round 11 re-ran the blob-identity check against `origin/master` = `b68d5ed5a37`**

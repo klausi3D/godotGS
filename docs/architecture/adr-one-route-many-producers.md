@@ -290,7 +290,8 @@ They change honestly; none is weakened.
   instance in build_instance_buffer_for_renderer") pins the world-only row of `build_instance_buffer_for_renderer`. It is
   unchanged until F1.
 - `qa_stream_multi_asset.tscn` stays quarantined (`tests/examples/godot/test_project/scripts/qa_test_runner.gd:78-80`)
-  until F1. The HLOD PRs do not prove chunk-route coexistence.
+  until F1. The HLOD PRs do not prove chunk-route coexistence. (Later: the scene was deleted together with the
+  chunk route it needed.)
 - The reason keys `hlod_not_exclusive_world_submission`, `hlod_paged_not_exclusive_world_submission`,
   `hlod_exclusive_submission_lost` and `hlod_identity_shim_unavailable` are removed with their code
   paths in PR1b. The HLOD ADR lists the first one among the edit-route causes (§14.5.1); PR1b updates
