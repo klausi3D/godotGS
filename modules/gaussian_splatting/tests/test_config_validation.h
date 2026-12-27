@@ -61,7 +61,10 @@ TEST_CASE("[GaussianSplatting][Config] GPUSortingConfig default values pass vali
 
 TEST_CASE("[GaussianSplatting][Config] Project Settings expose common controls and constrain preset and lighting edits") {
 	ProjectSettings *ps = ProjectSettings::get_singleton();
-	REQUIRE(ps != nullptr);
+	if (!ps) {
+		FAIL("ProjectSettings is required to inspect registered settings");
+		return;
+	}
 
 	// Inspect the final property list seen by the editor. has_setting alone can
 	// also be true for a raw project.godot entry with no editor metadata.
@@ -86,12 +89,19 @@ TEST_CASE("[GaussianSplatting][Config] Project Settings expose common controls a
 	for (const char *key : basic) {
 		CAPTURE(key);
 		const PropertyInfo *property = settings.getptr(key);
-		REQUIRE(property != nullptr);
+		if (!property) {
+			FAIL("Missing editor property for the captured setting");
+			continue;
+		}
 		CHECK((property->usage & PROPERTY_USAGE_EDITOR) != 0);
 		CHECK((property->usage & PROPERTY_USAGE_EDITOR_BASIC_SETTING) != 0);
 	}
-	REQUIRE(settings.has("debug/enable_frame_logging"));
-	CHECK((settings["debug/enable_frame_logging"].usage & PROPERTY_USAGE_EDITOR_BASIC_SETTING) == 0);
+	const PropertyInfo *debug_logging = settings.getptr("debug/enable_frame_logging");
+	if (!debug_logging) {
+		FAIL("Missing debug/enable_frame_logging setting for the advanced-only check");
+		return;
+	}
+	CHECK((debug_logging->usage & PROPERTY_USAGE_EDITOR_BASIC_SETTING) == 0);
 
 	struct LightingControl {
 		const char *key;
@@ -109,13 +119,19 @@ TEST_CASE("[GaussianSplatting][Config] Project Settings expose common controls a
 	for (const LightingControl &control : lighting) {
 		CAPTURE(control.key);
 		const PropertyInfo *property = settings.getptr(control.key);
-		REQUIRE(property != nullptr);
+		if (!property) {
+			FAIL("Missing editor property for the captured setting");
+			continue;
+		}
 		CHECK((property->usage & PROPERTY_USAGE_EDITOR) != 0);
 		CHECK(property->type == Variant::FLOAT);
 		CHECK(property->hint == PROPERTY_HINT_RANGE);
 		CHECK(property->hint_string == control.range);
 		const Variant initial = ps->property_get_revert(prefix + control.key);
-		REQUIRE(initial.get_type() == Variant::FLOAT);
+		if (initial.get_type() != Variant::FLOAT) {
+			FAIL("Lighting setting has no floating-point default");
+			continue;
+		}
 		CHECK(Math::is_equal_approx(float(initial), control.initial));
 	}
 
@@ -134,7 +150,10 @@ TEST_CASE("[GaussianSplatting][Config] Project Settings expose common controls a
 	for (const Choice &choice : choices) {
 		CAPTURE(choice.key);
 		const PropertyInfo *property = settings.getptr(choice.key);
-		REQUIRE(property != nullptr);
+		if (!property) {
+			FAIL("Missing editor property for the captured setting");
+			continue;
+		}
 		CHECK((property->usage & PROPERTY_USAGE_EDITOR) != 0);
 		CHECK(property->type == choice.type);
 		CHECK(property->hint == PROPERTY_HINT_ENUM);
@@ -162,13 +181,19 @@ TEST_CASE("[GaussianSplatting][Config] Project Settings expose common controls a
 
 TEST_CASE("[GaussianSplatting][Config] The retired GPU sorting flag is absent from settings and the manager API") {
 	ProjectSettings *ps = ProjectSettings::get_singleton();
-	REQUIRE(ps != nullptr);
+	if (!ps) {
+		FAIL("ProjectSettings is required to inspect registered settings");
+		return;
+	}
 	CHECK_FALSE(ps->has_setting("rendering/gaussian_splatting/gpu_sorting_enabled"));
 	CHECK_FALSE(ClassDB::has_property("GaussianSplatManager", "gpu_sorting_enabled"));
 	CHECK_FALSE(ClassDB::has_method("GaussianSplatManager", "set_gpu_sorting_enabled"));
 	CHECK_FALSE(ClassDB::has_method("GaussianSplatManager", "is_gpu_sorting_enabled"));
 	GaussianSplatManager *manager = GaussianSplatManager::get_singleton();
-	REQUIRE(manager != nullptr);
+	if (!manager) {
+		FAIL("GaussianSplatManager is required to inspect the global statistics");
+		return;
+	}
 	const Dictionary stats = manager->get_global_stats();
 	CHECK(stats.has("sorting"));
 	CHECK_FALSE(stats.has("gpu_sorting_enabled"));
