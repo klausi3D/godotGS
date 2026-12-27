@@ -2,6 +2,7 @@
 
 #include "gaussian_splat_gizmo_plugin.h"
 #include "core/config/project_settings.h"
+#include "core/math/convex_hull.h"
 #include "core/math/math_defs.h"
 #include "editor/editor_node.h"
 #include "editor/settings/editor_settings.h"
@@ -12,7 +13,9 @@
 #include "scene/resources/texture.h"
 
 #include "../core/gs_vector_alloc.h"
+#include "../nodes/gaussian_splat_bake_volume_3d.h"
 #include "../nodes/gaussian_splat_node_3d.h"
+#include "../nodes/sphere_effector_3d.h"
 
 GaussianSplatGizmoPlugin::GaussianSplatGizmoPlugin() {
     create_materials();
@@ -95,7 +98,9 @@ void GaussianSplatGizmoPlugin::create_materials() {
 }
 
 bool GaussianSplatGizmoPlugin::has_gizmo(Node3D *p_spatial) {
-    return Object::cast_to<GaussianSplatNode3D>(p_spatial) != nullptr;
+    return Object::cast_to<GaussianSplatNode3D>(p_spatial) ||
+            Object::cast_to<SphereEffector3D>(p_spatial) ||
+            Object::cast_to<GaussianSplatBakeVolume3D>(p_spatial);
 }
 
 String GaussianSplatGizmoPlugin::get_gizmo_name() const {
@@ -106,10 +111,93 @@ int GaussianSplatGizmoPlugin::get_priority() const {
     return -1; // Default priority
 }
 
+namespace {
+
+Vector<Vector3> effector_lines(const SphereEffector3D *p_effector) {
+    // The shader measures distance in world metres. Undo the gizmo transform's
+    // basis so a scaled parent cannot stretch or enlarge the sphere.
+    const real_t radius = p_effector->get_radius();
+    const Basis basis = p_effector->is_inside_tree() ? p_effector->get_global_transform().basis : p_effector->get_transform().basis;
+    if (radius <= 0 || !basis.is_finite() || basis.determinant() == 0) {
+        return {};
+    }
+    const Basis to_local = basis.inverse();
+    Vector<Vector3> lines;
+    constexpr int segments = 48;
+    for (int axis = 0; axis < 3; ++axis) {
+        Vector3 previous = to_local.get_column(axis) * radius;
+        for (int i = 1; i <= segments; ++i) {
+            const real_t angle = Math::TAU * i / segments;
+            Vector3 point;
+            point[axis] = Math::cos(angle) * radius;
+            point[(axis + 1) % 3] = Math::sin(angle) * radius;
+            const Vector3 next = to_local.xform(point);
+            if (!next.is_finite()) {
+                return {};
+            }
+            lines.push_back(previous);
+            lines.push_back(next);
+            previous = next;
+        }
+    }
+    return lines;
+}
+
+Vector<Vector3> bake_volume_lines(const GaussianSplatBakeVolume3D *p_volume) {
+    Vector<Vector3> lines;
+    const PackedVector3Array hull = p_volume->get_hull_points();
+    if (hull.is_empty()) {
+        const Vector3 size = p_volume->get_volume_size();
+        const AABB box(-size * 0.5, size);
+        for (int i = 0; i < 12; ++i) {
+            Vector3 a, b;
+            box.get_edge(i, a, b);
+            lines.push_back(a);
+            lines.push_back(b);
+        }
+        return lines;
+    }
+
+    // The baker uses the convex hull instead of the box and rejects invalid hulls.
+    for (const Vector3 &point : hull) {
+        if (!point.is_finite()) {
+            return {};
+        }
+    }
+    Geometry3D::MeshData mesh;
+    if (hull.size() < 4 || ConvexHullComputer::convex_hull(hull, mesh) != OK || mesh.faces.size() < 4) {
+        return {};
+    }
+    for (const Geometry3D::MeshData::Edge &edge : mesh.edges) {
+        lines.push_back(mesh.vertices[edge.vertex_a]);
+        lines.push_back(mesh.vertices[edge.vertex_b]);
+    }
+    return lines;
+}
+
+} // namespace
+
+void GaussianSplatGizmoPlugin::draw_influence_outline(EditorNode3DGizmo *p_gizmo, const Vector<Vector3> &p_lines) {
+    if (p_lines.is_empty()) {
+        return;
+    }
+    p_gizmo->add_lines(p_lines, p_gizmo->is_selected() ? bounds_material_selected : preview_wire_material);
+    p_gizmo->add_collision_segments(p_lines);
+}
+
 void GaussianSplatGizmoPlugin::redraw(EditorNode3DGizmo *p_gizmo) {
     p_gizmo->clear();
 
-    GaussianSplatNode3D *splat_node = Object::cast_to<GaussianSplatNode3D>(p_gizmo->get_node_3d());
+    Node3D *node = p_gizmo->get_node_3d();
+    if (const SphereEffector3D *effector = Object::cast_to<SphereEffector3D>(node)) {
+        draw_influence_outline(p_gizmo, effector_lines(effector));
+        return;
+    }
+    if (const GaussianSplatBakeVolume3D *volume = Object::cast_to<GaussianSplatBakeVolume3D>(node)) {
+        draw_influence_outline(p_gizmo, bake_volume_lines(volume));
+        return;
+    }
+    GaussianSplatNode3D *splat_node = Object::cast_to<GaussianSplatNode3D>(node);
     if (!splat_node) {
         return;
     }

@@ -2,6 +2,7 @@
 
 #include "../core/gaussian_splat_scene_director.h"
 
+#include "core/config/engine.h"
 #include "core/error/error_macros.h"
 #include "core/math/math_funcs.h"
 #include "core/object/callable_method_pointer.h"
@@ -129,6 +130,12 @@ void SphereEffector3D::_notification(int p_what) {
         } break;
 
         case NOTIFICATION_TRANSFORM_CHANGED: {
+#ifdef TOOLS_ENABLED
+            // The editor outline compensates for the global basis, including parent scale.
+            if (Engine::get_singleton()->is_editor_hint()) {
+                update_gizmos();
+            }
+#endif
             update_configuration_warnings();
             // With interpolation this is a tick's pose, and fti_update_servers_xform() delivers the one to draw. A hidden
             // effector still acts, but gets no interpolated poses: it steps from tick to tick.
@@ -236,6 +243,7 @@ void SphereEffector3D::set_radius(float p_radius) {
     }
 
     radius = sanitized;
+    update_gizmos();
     update_configuration_warnings();
     _sync_with_director();
 }

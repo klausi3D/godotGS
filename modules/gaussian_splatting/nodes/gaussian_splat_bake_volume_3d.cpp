@@ -14,6 +14,7 @@ void GaussianSplatBakeVolume3D::_bind_methods() {
 void GaussianSplatBakeVolume3D::set_volume_size(const Vector3 &p_size) {
     ERR_FAIL_COND(!p_size.is_finite() || p_size.x <= 0 || p_size.y <= 0 || p_size.z <= 0);
     volume_size = p_size;
+    update_gizmos();
 }
 Dictionary GaussianSplatBakeVolume3D::get_bake_descriptor(const Transform3D &p_bake_from_world) const {
     Dictionary d;
