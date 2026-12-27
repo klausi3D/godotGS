@@ -16,8 +16,7 @@
 //    old allocation of a resize is still alive it stays in the measurement, so a reservation of the whole new size
 //    pre-flights old + new (I-6).
 //
-// D-11: enforced on the HLOD route, report-only on the chunk route until Step C. CHUNK_POOL never refuses; going over the
-// limit there only counts report_only_overruns. The engine and driver reserves are the rest of the heap (1 - 0.60): the
+// D-11: every category is enforced. The engine and driver reserves are the rest of the heap (1 - 0.60): the
 // repo has no measurement that splits them, so they are published as one number.
 //
 // Threads: the render thread is the only writer (I-11). The fields are relaxed atomics so that the diagnostics may read a
@@ -40,7 +39,6 @@ public:
 		OBJECT_ATLAS, // The resident object atlas.
 		INSTANCE_REGION, // The node instances' region at the HLOD atlas tail.
 		SHADOW_CASTER, // The shadow caster's own buffers.
-		CHUNK_POOL, // The chunk route's streaming footprint. Report-only (D-11).
 		CATEGORY_COUNT,
 	};
 
@@ -154,10 +152,9 @@ public:
 
 	static const char *category_name(Category p_category) {
 		static const char *names[CATEGORY_COUNT] = { "pool", "sort", "overlap", "view", "hlod_scratch", "target_textures",
-			"object_atlas", "instance_region", "shadow_caster", "chunk_pool" };
+			"object_atlas", "instance_region", "shadow_caster" };
 		return p_category < CATEGORY_COUNT ? names[p_category] : "invalid";
 	}
-	static bool is_enforced(Category p_category) { return p_category != CHUNK_POOL; }
 
 	struct Snapshot {
 		uint64_t device_heap_bytes = 0;
@@ -174,7 +171,6 @@ public:
 		uint64_t live[CATEGORY_COUNT] = {};
 		uint64_t pending[CATEGORY_COUNT] = {};
 		uint64_t refused_reservations = 0;
-		uint64_t report_only_overruns = 0;
 	};
 
 	// Releases its reservation when it goes out of scope, so that no failure path can leak one.
@@ -214,7 +210,6 @@ public:
 		device_heap_bytes.store(p_device_heap_bytes, std::memory_order_relaxed);
 		limit_bytes.store(limit, std::memory_order_relaxed);
 		max_binding_bytes.store(binding_limit_for_device(p_storage_buffer_range), std::memory_order_relaxed);
-		configured.store(true, std::memory_order_relaxed);
 	}
 	uint64_t limit() const { return limit_bytes.load(std::memory_order_relaxed); }
 	// The largest storage buffer that may be created and bound whole on the configured device.
@@ -239,32 +234,24 @@ public:
 	// The bytes the category holds now. Replaces the previous report: the same memory reported again is counted once.
 	void report(Category p_category, uint64_t p_bytes) {
 		live[p_category].store(p_bytes, std::memory_order_relaxed);
-		if (!is_enforced(p_category) && configured.load(std::memory_order_relaxed) && _used() > limit()) {
-			report_only_overruns.fetch_add(1, std::memory_order_relaxed);
-		}
 	}
 
-	// The HLOD bundles were released: their categories explain nothing any more. The chunk route keeps its own report.
+	// The HLOD bundles were released: their categories explain nothing any more.
 	void clear_hlod_reports() {
 		for (uint32_t i = 0; i < CATEGORY_COUNT; ++i) {
-			if (is_enforced(Category(i))) { live[i].store(0, std::memory_order_relaxed); }
+			live[i].store(0, std::memory_order_relaxed);
 		}
 	}
 
 	// Pre-flight `p_bytes` not yet allocated. Replaces the category's own reservation, so a retry never stacks. True when
 	// it fits next to the measurement and the other categories' reservations. A refused reservation changes nothing but
-	// the refusal counter. An unconfigured ledger has limit 0 and refuses (fail closed). A report-only category always
-	// succeeds and counts the overrun.
+	// the refusal counter. An unconfigured ledger has limit 0 and refuses (fail closed).
 	bool reserve(Category p_category, uint64_t p_bytes) {
 		const uint64_t used = _saturating_add(_basis(), _pending_total(p_category));
 		const uint64_t max_bytes = limit();
-		const bool fits = used <= max_bytes && p_bytes <= max_bytes - used;
-		if (!fits && is_enforced(p_category)) {
+		if (used > max_bytes || p_bytes > max_bytes - used) {
 			refused_reservations.fetch_add(1, std::memory_order_relaxed);
 			return false;
-		}
-		if (!fits && configured.load(std::memory_order_relaxed)) {
-			report_only_overruns.fetch_add(1, std::memory_order_relaxed);
 		}
 		pending[p_category].store(p_bytes, std::memory_order_relaxed);
 		return true;
@@ -296,7 +283,6 @@ public:
 		out.unattributed_bytes = out.device_bytes > out.attributed_bytes ? out.device_bytes - out.attributed_bytes : 0;
 		out.headroom_bytes = headroom();
 		out.refused_reservations = refused_reservations.load(std::memory_order_relaxed);
-		out.report_only_overruns = report_only_overruns.load(std::memory_order_relaxed);
 		return out;
 	}
 
@@ -323,14 +309,12 @@ private:
 	std::atomic<uint64_t> device_heap_bytes{ 0 };
 	std::atomic<uint64_t> limit_bytes{ 0 };
 	std::atomic<uint64_t> max_binding_bytes{ kMaxAtlasBufferBytes };
-	std::atomic<bool> configured{ false };
 	std::atomic<bool> device_observed{ false };
 	std::atomic<uint64_t> device_bytes{ 0 };
 	std::atomic<uint64_t> admitted_device_bytes{ 0 };
 	std::atomic<uint64_t> live[CATEGORY_COUNT] = {};
 	std::atomic<uint64_t> pending[CATEGORY_COUNT] = {};
 	std::atomic<uint64_t> refused_reservations{ 0 };
-	std::atomic<uint64_t> report_only_overruns{ 0 };
 };
 
 // PR-11a-3c3 (docs/architecture/adr-one-route-many-producers.md section 13.2, plan section 4, K2): the bytes the HLOD route

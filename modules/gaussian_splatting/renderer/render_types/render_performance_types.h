@@ -116,8 +116,6 @@ struct PerformanceMetrics {
 	String cull_route_uid;
 	String cull_route_reason;
 	bool used_hierarchical_culling = false;
-	// Read through PerformanceState::resolve_streaming_state(): the render path leaves it to the frame.
-	Dictionary streaming_state;
 	uint64_t sort_cache_hits = 0;
 	uint64_t sort_cache_misses = 0;
 	float gpu_utilization = 0.0f;
@@ -271,13 +269,6 @@ inline void PerformanceMetrics::reset_gpu_readback_state() {
 struct PerformanceState {
 	PerformanceMetrics metrics;
 	LocalVector<SortFrameMetrics> sort_metrics_history;
-
-	Dictionary resolve_streaming_state() const {
-		return metrics.streaming_state;
-	}
-	void set_streaming_state(const Dictionary &p_state) {
-		metrics.streaming_state = p_state;
-	}
 };
 
 } // namespace GaussianRenderPerformance

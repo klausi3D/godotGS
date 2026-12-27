@@ -1,7 +1,7 @@
 class_name BenchmarkMetrics
 extends RefCounted
 
-const RENDER_PERF_ROW_SCHEMA_VERSION := 7
+const RENDER_PERF_ROW_SCHEMA_VERSION := 8
 
 const RENDER_PERF_CONTEXT_FIELDS := [
 	"lane_id",
@@ -271,51 +271,6 @@ const RENDER_PERF_STATS_FIELDS := [
 	"effective_distance_cull_max_rate",
 	"effective_tiny_splat_screen_radius",
 	"effective_overflow_autotune_enabled",
-	"streaming_cap_tier_preset",
-	"streaming_cap_tier_active",
-	"streaming_effective_upload_cap_mb_per_frame",
-	"streaming_effective_upload_cap_mb_per_slice",
-	"streaming_effective_upload_cap_mb_per_second",
-	"streaming_effective_vram_budget_mb",
-	"streaming_effective_vram_min_chunks",
-	"streaming_effective_vram_max_chunks",
-	"streaming_requested_vram_budget_mb",
-	"streaming_cap_source_upload_mb_per_frame",
-	"streaming_cap_source_upload_mb_per_slice",
-	"streaming_cap_source_upload_mb_per_second",
-	"streaming_cap_source_vram_budget_mb",
-	"streaming_requested_cap_source_vram_budget_mb",
-	"streaming_cap_source_vram_min_chunks",
-	"streaming_cap_source_vram_max_chunks",
-	"streaming_vram_budget_capacity_verified",
-	"streaming_vram_budget_unknown_capacity_fallback",
-	"streaming_vram_budget_unverified",
-	"streaming_queue_pressure_active",
-	"streaming_queue_pressure_frames",
-	"streaming_vram_cap_hit_frames",
-	"streaming_upload_bandwidth_cap_hit",
-	"streaming_chunk_load_cap_hit",
-	"streaming_vram_chunk_cap_hit",
-]
-
-const RENDER_PERF_STREAMING_STATE_FIELDS := [
-	"streaming_render_readiness_state",
-	"streaming_render_readiness_reason",
-	"streaming_total_chunks",
-	"streaming_visible_chunks",
-	"streaming_loaded_chunks",
-	"streaming_resident_chunks",
-	"streaming_atlas_published_chunks",
-	"streaming_chunks_loaded_this_frame",
-	"streaming_chunks_evicted_this_frame",
-	"streaming_vram_usage_mb",
-	"streaming_visible_count",
-	"streaming_effective_splat_count",
-	"streaming_buffer_capacity_splats",
-	"streaming_visible_change_ratio",
-	"streaming_lod_blend_factor",
-	"streaming_sh_band_level",
-	"streaming_bytes_uploaded_mb",
 ]
 
 const RENDER_PERF_SORT_METRIC_FIELDS := [
@@ -385,7 +340,6 @@ static func render_perf_row_fields() -> Array[String]:
 	]
 	_append_fields(fields, RENDER_PERF_CONTEXT_FIELDS)
 	_append_fields(fields, RENDER_PERF_STATS_FIELDS)
-	_append_fields(fields, RENDER_PERF_STREAMING_STATE_FIELDS)
 	_append_fields(fields, RENDER_PERF_SORT_METRIC_FIELDS)
 	_append_fields(fields, RENDER_PERF_TRACE_FIELDS)
 	return fields
@@ -434,20 +388,6 @@ static func _set_raster_profile_from_row(row: Dictionary) -> void:
 			profile[key] = value
 	if not profile.is_empty():
 		row["raster_profile"] = JSON.stringify(profile)
-
-static func _copy_streaming_state(stats: Dictionary, row: Dictionary) -> void:
-	var state: Dictionary = {}
-	if stats.has("streaming_state") and stats["streaming_state"] is Dictionary:
-		state = stats["streaming_state"]
-	for field_variant in RENDER_PERF_STREAMING_STATE_FIELDS:
-		var target_key := str(field_variant)
-		var source_key := target_key
-		if source_key.begins_with("streaming_"):
-			source_key = source_key.substr("streaming_".length())
-		if state.has(source_key):
-			_copy_scalar_key(state, row, source_key, target_key)
-		elif stats.has(target_key):
-			_copy_scalar_key(stats, row, target_key)
 
 static func _copy_sort_metrics(renderer: Object, row: Dictionary) -> void:
 	if renderer == null or not renderer.has_method("get_last_sort_metrics"):
@@ -530,7 +470,6 @@ static func capture_render_perf_row(renderer: Object, context: Dictionary = {}, 
 			_copy_nested_metric_source(stats, row, "production_metrics")
 			_copy_nested_metric_source(stats, row, "telemetry")
 			_set_raster_profile_from_row(row)
-			_copy_streaming_state(stats, row)
 	_copy_sort_metrics(renderer, row)
 	_copy_pipeline_trace(renderer, row, bool(options.get("include_pipeline_trace_dump", false)))
 	return row
@@ -585,7 +524,7 @@ static func summarize_samples(frame_ms_samples: Array, fps_samples: Array) -> Di
 static func has_samples(summary: Dictionary) -> bool:
 	return int(summary.get("sample_count", 0)) > 0
 
-static func compute_score(overall_summary: Dictionary, monitor_max: Dictionary) -> float:
+static func compute_score(overall_summary: Dictionary) -> float:
 	var avg_fps: float = float(overall_summary.get("avg_fps", 0.0))
 	var p1_fps: float = float(overall_summary.get("p1_fps", 0.0))
 	var p99_frame_ms: float = maxf(float(overall_summary.get("p99_frame_ms", 0.0)), 0.001)
@@ -596,15 +535,7 @@ static func compute_score(overall_summary: Dictionary, monitor_max: Dictionary) 
 	var frame_component: float = clampf(16.6 / p99_frame_ms, 0.0, 1.0) * 20.0
 	var stability_component: float = clampf(stability, 0.0, 1.0) * 10.0
 
-	var penalty: float = 0.0
-	if float(monitor_max.get("streaming_queue_pressure_active", 0.0)) > 0.0:
-		penalty += 3.0
-	if float(monitor_max.get("streaming_upload_bandwidth_cap_hit", 0.0)) > 0.0:
-		penalty += 2.0
-	if float(monitor_max.get("streaming_chunk_load_cap_hit", 0.0)) > 0.0:
-		penalty += 2.0
-
-	return clampf(fps_component + low_percentile_component + frame_component + stability_component - penalty, 0.0, 100.0)
+	return clampf(fps_component + low_percentile_component + frame_component + stability_component, 0.0, 100.0)
 
 static func _setting_value(settings: Dictionary, key: String, fallback: Variant) -> Variant:
 	if settings.has(key):
@@ -614,19 +545,11 @@ static func _setting_value(settings: Dictionary, key: String, fallback: Variant)
 static func build_recommendations(report: Dictionary) -> Array[Dictionary]:
 	var recommendations: Array[Dictionary] = []
 	var overall: Dictionary = report.get("overall", {})
-	var monitor_max: Dictionary = report.get("monitor_max", {})
 	var settings: Dictionary = report.get("project_settings", {})
 
 	var avg_fps: float = float(overall.get("avg_fps", 0.0))
 	var p1_fps: float = float(overall.get("p1_fps", 0.0))
 	var p99_frame_ms: float = float(overall.get("p99_frame_ms", 0.0))
-	var streaming_vram_usage_mb: float = float(monitor_max.get("streaming_vram_usage_mb", 0.0))
-	var streaming_visible_change_ratio: float = float(monitor_max.get("streaming_visible_change_ratio", 0.0))
-	var queue_pressure: float = float(monitor_max.get("streaming_queue_pressure_active", 0.0))
-	var upload_cap_hit: float = float(monitor_max.get("streaming_upload_bandwidth_cap_hit", 0.0))
-	var chunk_load_cap_hit: float = float(monitor_max.get("streaming_chunk_load_cap_hit", 0.0))
-	var lod_reduction_ratio: float = float(monitor_max.get("lod_reduction_ratio_pct", 0.0))
-	var lod_transitions: float = float(monitor_max.get("lod_transitions_this_frame", 0.0))
 
 	if avg_fps < 45.0 or p1_fps < 28.0 or p99_frame_ms > 33.3:
 		recommendations.append({
@@ -644,31 +567,6 @@ static func build_recommendations(report: Dictionary) -> Array[Dictionary]:
 			"tradeoff": "Marginal detail loss on medium/far splats.",
 		})
 
-	if queue_pressure > 0.0 or upload_cap_hit > 0.0 or chunk_load_cap_hit > 0.0 or streaming_visible_change_ratio > 0.8:
-		recommendations.append({
-			"setting": "rendering/gaussian_splatting/streaming/max_chunk_loads_per_frame",
-			"current": _setting_value(settings, "rendering/gaussian_splatting/streaming/max_chunk_loads_per_frame", 8),
-			"suggested": 12,
-			"reason": "Streaming queue pressure/cap hits suggest chunk ingress is rate-limited.",
-			"tradeoff": "Higher upload bursts can increase transient frame spikes.",
-		})
-		recommendations.append({
-			"setting": "rendering/gaussian_splatting/streaming/pack_worker_threads",
-			"current": _setting_value(settings, "rendering/gaussian_splatting/streaming/pack_worker_threads", 4),
-			"suggested": 6,
-			"reason": "Packing throughput appears to be the bottleneck during streaming transitions.",
-			"tradeoff": "Additional CPU thread pressure on low-core systems.",
-		})
-
-	if streaming_vram_usage_mb > 1800.0:
-		recommendations.append({
-			"setting": "rendering/gaussian_splatting/streaming/vram_budget_mb",
-			"current": _setting_value(settings, "rendering/gaussian_splatting/streaming/vram_budget_mb", 2048),
-			"suggested": 1536,
-			"reason": "VRAM usage approached high-water mark, increasing eviction risk on smaller GPUs.",
-			"tradeoff": "More aggressive streaming may increase pop-in if camera moves quickly.",
-		})
-
 	if p1_fps < 35.0:
 		recommendations.append({
 			"setting": "rendering/gaussian_splatting/animation/wind_strength",
@@ -683,15 +581,6 @@ static func build_recommendations(report: Dictionary) -> Array[Dictionary]:
 			"suggested": 2,
 			"reason": "Effector-heavy frames are likely contributing to frame-time outliers.",
 			"tradeoff": "Fewer concurrent procedural effect regions.",
-		})
-
-	if lod_transitions > 12.0 and lod_reduction_ratio > 40.0:
-		recommendations.append({
-			"setting": "rendering/gaussian_splatting/lod/hysteresis_zone",
-			"current": _setting_value(settings, "rendering/gaussian_splatting/lod/hysteresis_zone", 0.5),
-			"suggested": 0.8,
-			"reason": "Frequent LOD swaps indicate transition hysteresis is too tight for motion profile.",
-			"tradeoff": "Slightly slower response to rapid camera distance changes.",
 		})
 
 	if recommendations.is_empty():

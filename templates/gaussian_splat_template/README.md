@@ -165,8 +165,6 @@ In practice:
 - Rows that come from the process-global custom monitors are shown only when
   those monitors describe the same renderer as the panel; otherwise they read
   `n/a` with the reason.
-- The LOD, streaming and SH-compression blocks print
-  `no streaming system attached — all rows n/a` when there is none.
 
 **F3** hides the panel (the `hide_key` property changes the key). The raster
 policy is shown read-only; set it on the renderer

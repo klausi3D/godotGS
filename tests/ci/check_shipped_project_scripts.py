@@ -339,7 +339,7 @@ def read_registered_monitor_ids(root: Path) -> tuple[set[str], str | None]:
     end = text.find("\nvoid GaussianSplattingPerformanceMonitors::", start + 1)
     body = text[start:end if end > 0 else len(text)]
     ids = {m for m in MONITOR_LITERAL_RE.findall(body)}
-    if len(ids) < 50:
+    if len(ids) < 40:
         return ids, ("only %d monitor ids parsed out of %s(); the table shape "
                      "changed and the derivation can no longer see it"
                      % (len(ids), MONITOR_REGISTRY_FUNCTION))

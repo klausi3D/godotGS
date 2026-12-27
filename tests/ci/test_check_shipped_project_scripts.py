@@ -67,7 +67,7 @@ void f(Performance *perf) {
 def _synthetic_registry() -> str:
     """A minimal performance_monitors.cpp shaped like the real one.
 
-    The guard refuses to run on fewer than 50 parsed ids, so the fixture has to
+    The guard refuses to run on fewer than 40 parsed ids, so the fixture has to
     carry a realistic table; `registered_one` is the id the "clean" test reads.
     """
     ids = ["registered_one"] + ["filler_monitor_%02d" % i for i in range(60)]

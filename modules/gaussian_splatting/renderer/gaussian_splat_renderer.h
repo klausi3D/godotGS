@@ -1930,17 +1930,9 @@ public:
     /**
      * @brief Read-only snapshot consumed by performance monitor callbacks.
      *
-     * The snapshot intentionally flattens streaming-system query data so
-     * monitor consumers avoid broad direct access to renderer mutable state.
+     * Monitor consumers read this instead of the renderer's mutable state.
      */
     struct MonitorStreamingSnapshot {
-        bool has_streaming_system = false;
-        bool has_streaming_data = false;
-        bool runtime_ready = false;
-        Dictionary streaming_analytics;
-        Dictionary vram_debug_stats;
-        Dictionary chunk_culling_stats;
-        Dictionary lod_debug_stats;
         String route_uid;
         String sort_route_uid;
         bool stage_metrics_valid = false;
@@ -1956,24 +1948,10 @@ public:
         uint32_t metrics_visible_after_culling = 0;
         uint32_t metrics_rendered_splat_count = 0;
         uint32_t frame_visible_splat_count = 0;
-        uint64_t vram_usage_bytes = 0;
-        uint32_t chunks_loaded_this_frame = 0;
-        uint32_t chunks_evicted_this_frame = 0;
-        uint32_t visible_splat_count = 0;
-        uint32_t buffer_capacity_splats = 0;
-        uint32_t effective_splat_count = 0;
-        float visible_chunk_change_ratio = 0.0f;
-        float global_lod_blend_factor = 0.0f;
-        int global_sh_band_level = 0;
-        float lod_hysteresis_zone = 0.0f;
-        float lod_blend_distance = 0.0f;
-        float lod_distance_multiplier = 1.0f;
-        bool sh_compression_metrics_valid = false;
-        SHCompressionMetrics sh_compression_metrics;
     };
 
     /**
-     * @brief Builds a read-only streaming/LOD monitor snapshot for tooling.
+     * @brief Builds the read-only snapshot for the performance monitors.
      */
     MonitorStreamingSnapshot get_monitor_streaming_snapshot() const;
 

@@ -24,22 +24,6 @@ const MONITOR_KEYS: Array[String] = [
 	"gaussian_splatting/gpu_time_raster_ms",
 	"gaussian_splatting/visible_splats",
 	"gaussian_splatting/overflow_tile_count",
-	"gaussian_splatting/streaming_total_chunks",
-	"gaussian_splatting/streaming_visible_chunks",
-	"gaussian_splatting/streaming_loaded_chunks",
-	"gaussian_splatting/streaming_resident_chunks",
-	"gaussian_splatting/streaming_atlas_published_chunks",
-	"gaussian_splatting/streaming_vram_usage_mb",
-	"gaussian_splatting/streaming_chunks_loaded_this_frame",
-	"gaussian_splatting/streaming_chunks_evicted_this_frame",
-	"gaussian_splatting/streaming_visible_count",
-	"gaussian_splatting/streaming_visible_change_ratio",
-	"gaussian_splatting/streaming_upload_bandwidth_cap_hit",
-	"gaussian_splatting/streaming_chunk_load_cap_hit",
-	"gaussian_splatting/streaming_queue_pressure_active",
-	"gaussian_splatting/lod_current_level",
-	"gaussian_splatting/lod_transitions_this_frame",
-	"gaussian_splatting/lod_reduction_ratio_pct",
 ]
 
 const PROJECT_SETTING_KEYS := [
@@ -148,12 +132,6 @@ const RENDER_TELEMETRY_KEYS := [
 	"gpu_timing_frames_behind",
 	"gpu_timeline_inflight_frames",
 	"gpu_pass_breakdown_available",
-	"streaming_queue_pressure_active",
-	"streaming_queue_pressure_frames",
-	"streaming_vram_cap_hit_frames",
-	"streaming_upload_bandwidth_cap_hit",
-	"streaming_chunk_load_cap_hit",
-	"streaming_vram_chunk_cap_hit",
 	"stage_sort_reason",
 	"stage_raster_reason",
 	"stage_cull_time_ms",
@@ -1628,13 +1606,13 @@ func _build_report() -> Dictionary:
 		score_monitor_max = _steady_monitor_max
 
 	var settings_now := _collect_current_project_settings()
-	var score: float = BenchmarkMetricsUtil.compute_score(score_summary, score_monitor_max)
+	var score: float = BenchmarkMetricsUtil.compute_score(score_summary)
 	var warmup_score = null
 	if BenchmarkMetricsUtil.has_samples(warmup_overall):
-		warmup_score = BenchmarkMetricsUtil.compute_score(warmup_overall, _warmup_monitor_max)
+		warmup_score = BenchmarkMetricsUtil.compute_score(warmup_overall)
 	var steady_score = null
 	if BenchmarkMetricsUtil.has_samples(steady_overall):
-		steady_score = BenchmarkMetricsUtil.compute_score(steady_overall, _steady_monitor_max)
+		steady_score = BenchmarkMetricsUtil.compute_score(steady_overall)
 	var recommendations: Array[Dictionary] = BenchmarkMetricsUtil.build_recommendations({
 		"overall": score_summary,
 		"monitor_max": score_monitor_max,

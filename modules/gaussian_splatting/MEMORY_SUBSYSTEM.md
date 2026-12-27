@@ -40,13 +40,7 @@ next to them were never created by the renderer and were removed (#1763).
 - **Role**: Reads the nodes a view needs from the paged package and uploads them into the streamed atlas,
   within the route budget (`rendering/gaussian_splatting/hlod/route_vram_budget_mb`).
 
-The monitor `streaming_bytes_uploaded_mb` and its alias `memory_stream_total_bytes_uploaded_mb`
-measured the deleted chunk route and return `-1` (unavailable). The other eight `memory_stream_*` monitors (downloaded MB,
-buffer switches, stalls, stall percent, pool hits, pool misses, pool hit rate,
-peak memory) are unavailable: they measured a standalone ring-buffer uploader the
-renderer never created, which was removed together with its script API (#1763).
-They stay registered and always return `-1` (unavailable, never `0`); the overlay
-shows `n/a`. Product code has no GPU memory pool and no defragmentation step
+Product code has no GPU memory pool and no defragmentation step
 (#73). Evicted bytes are not downloads. The renderer's async-upload setter/getter
 retain their compatibility setting; this flag does not control the production pipeline.
 
@@ -54,7 +48,7 @@ retain their compatibility setting; this flag does not control the production pi
 - **Files**: `renderer/device_vram_ledger.h`; one instance in the renderer's resource state, fed by `renderer/resident_instance_contract_publisher.cpp`.
 - **Role**: The only owner of the GS share of the device heap (0.60), the resident atlas limit, the measured device bytes the HLOD route is admitted against, and their split by category. ADR `docs/architecture/adr-beyond-vram-worlds.md` D-11.
 - **Counting**: `observe_device_bytes()` is the admission basis. `report(cat, bytes)` replaces and only explains that measurement. `reserve(cat, bytes)` pre-flights what is not allocated yet. Nothing is counted twice.
-- **Enforcement**: Enforced on the HLOD route. The category `CHUNK_POOL` belonged to the deleted chunk route; nothing reports to it any more.
+- **Enforcement**: Every category is enforced on the HLOD route.
 - **Diagnostics**: `device_vram_ledger` in the debug stats. `hlod_owned_byte_upper_bound` and its aliases read the ledger.
 
 ## Budget Configuration Flow
