@@ -19,12 +19,15 @@ from __future__ import annotations
 import contextlib
 import copy
 import io
+import json
 import re
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -50,6 +53,7 @@ NAMES = (
 class FakeGitHub:
     def __init__(self) -> None:
         self.releases: Dict[int, Dict[str, Any]] = {}
+        self.tags: Dict[str, str] = {}
         self.next_id = 100
         self.fail_upload: Optional[str] = None  # raise on this asset name
         self.lose_upload: Optional[str] = None  # answer OK, keep nothing
@@ -60,6 +64,7 @@ class FakeGitHub:
         self.calls: List[str] = []
 
     def add_published(self, tag: str, names: List[str]) -> int:
+        self.tags.setdefault(tag, SHA)
         rid = self._new({"tag_name": tag, "draft": False, "name": tag})
         for name in names:
             self.releases[rid]["assets"].append({"name": name, "state": "uploaded", "size": 1})
@@ -87,6 +92,9 @@ class FakeGitHub:
     def release_by_tag(self, tag: str) -> Optional[Dict[str, Any]]:
         hits = [r for r in self.releases.values() if r["tag_name"] == tag and r["draft"] is False]
         return copy.deepcopy(hits[0]) if hits else None
+
+    def tag_commit(self, tag: str) -> Optional[str]:
+        return self.tags.get(tag)
 
     def generate_notes(self, tag: str, target: str) -> str:
         return f"Full Changelog: ...{tag}"
@@ -122,6 +130,8 @@ class FakeGitHub:
             raise rp.PublishError("PATCH answered 502 before applying")
         if payload.get("draft") is False and self.release_by_tag(payload["tag_name"]) is not None:
             raise rp.PublishError("422 already_exists")
+        if payload.get("draft") is False and payload["tag_name"] not in self.tags:
+            self.tags[payload["tag_name"]] = payload["target_commitish"]
         self.releases[release_id].update(payload)
         if publishing_stage and self.lose_update_answer:
             raise rp.PublishError("PATCH timed out after GitHub applied it")
@@ -162,6 +172,7 @@ class Publish(_Case):
         release = self.publish()
         published = self.api.published()[TAG]
         self.assertEqual(release["id"], published["id"])
+        self.assertEqual(self.api.tags[TAG], SHA)
         self.assertEqual(sorted(a["name"] for a in published["assets"]), sorted(NAMES))
         self.assertIn("Full Changelog", published["body"])
         self.assertEqual(self.api.drafts(), [])
@@ -172,6 +183,47 @@ class Publish(_Case):
         self.assertEqual(self.api.calls[0], "create draft=True")
         self.assertEqual(self.api.calls[-1], "update draft=False")
         self.assertTrue(all(c.startswith("upload") for c in self.api.calls[1:-1]), self.api.calls)
+
+    def test_existing_tag_on_another_commit_blocks_publication(self) -> None:
+        self.api.add_published(TAG, list(NAMES))
+        self.api.tags[TAG] = "a" * 40
+        self.before = copy.deepcopy(self.api.published())
+        with self.assertRaisesRegex(rp.PublishError, "tag .* points to .* expected"):
+            self.publish()
+        self.assertEqual(self.api.calls, [])
+        self.assert_public_state_unchanged()
+
+    def _tag_commit_answered(self, status: int, message: str) -> Optional[str]:
+        api = rp.GitHubApi("owner/repo", "fake-token")
+        body = io.BytesIO(json.dumps({"message": message, "status": str(status)}).encode("utf-8"))
+        answer = urllib.error.HTTPError(api._url("commits"), status, "error", None, body)
+        with mock.patch.object(rp.urllib.request, "urlopen", side_effect=answer):
+            return api.tag_commit(TAG)
+
+    def test_a_missing_tag_has_no_commit(self) -> None:
+        # The answer of api.github.com for a tag that does not exist, as for every new nightly.
+        self.assertIsNone(self._tag_commit_answered(422, f"No commit found for SHA: tags/{TAG}"))
+
+    def test_another_422_for_a_tag_stays_an_error(self) -> None:
+        with self.assertRaisesRegex(rp.PublishError, "answered 422"):
+            self._tag_commit_answered(422, "Validation Failed")
+
+    def test_release_permission_error_names_workflow_drift(self) -> None:
+        api = rp.GitHubApi("owner/repo", "fake-token")
+        for operation, method in (("create_release", "POST"), ("update_release", "PATCH")):
+            for status in (403, 404):
+                with self.subTest(method=method, status=status):
+                    denied = urllib.error.HTTPError(
+                        api._url("releases"), status, "Forbidden", None,
+                        io.BytesIO(b'{"message":"Resource not accessible by integration"}'),
+                    )
+                    with mock.patch.object(self.api, operation, getattr(api, operation)):
+                        with mock.patch.object(rp.urllib.request, "urlopen", side_effect=denied):
+                            with self.assertRaisesRegex(
+                                rp.PublishError, rf"{method} .* {status}.*\.github/workflows/.*GITHUB_TOKEN"
+                            ):
+                                self.publish()
+                    self.assert_public_state_unchanged()
 
     def test_run_47252830978_upload_abort_publishes_nothing(self) -> None:
         self.api.fail_upload = f"godotgs-windows-x86_64-{TAG}.zip"
@@ -286,6 +338,32 @@ class Publish(_Case):
                            files=self.files, prerelease=True, generate_notes=False)
 
 
+class NightlyRetry(_Case):
+    def test_only_a_missing_published_nightly_requests_a_retry(self) -> None:
+        retry_output = self.dir / "output"
+        retry_output.touch()
+        args = ["nightly-retry", "--repo", "owner/repo", "--tag", TAG, "--output", str(retry_output)]
+        self.api._new({"tag_name": TAG, "draft": True})
+        with mock.patch.object(rp, "GitHubApi", return_value=self.api), mock.patch.object(rp, "_token"):
+            self.assertEqual(rp.main(args), 0)
+            self.assertEqual(retry_output.read_text(), f"tag={TAG}\n")
+            retry_output.write_text("")
+            self.api.add_published(TAG, list(NAMES))
+            self.assertEqual(rp.main(args), 0)
+            self.assertEqual(retry_output.read_text(), "")
+
+    def test_a_failed_release_lookup_does_not_request_a_retry(self) -> None:
+        retry_output = self.dir / "output"
+        retry_output.touch()
+        args = ["nightly-retry", "--repo", "owner/repo", "--tag", TAG, "--output", str(retry_output)]
+        with (mock.patch.object(rp, "GitHubApi", return_value=self.api), mock.patch.object(rp, "_token"),
+              mock.patch.object(self.api, "release_by_tag", side_effect=rp.PublishError("lookup failed")),
+              contextlib.redirect_stdout(io.StringIO()) as output):
+            self.assertEqual(rp.main(args), 1)
+        self.assertIn("::error::lookup failed", output.getvalue())
+        self.assertEqual(retry_output.read_text(), "")
+
+
 class Completeness(unittest.TestCase):
     EXPECTED = {n: {"size": 5, "sha256": "ab" * 32} for n in NAMES}
 
@@ -397,6 +475,24 @@ def _step(job: str, needle: str) -> str:
 
 class Wiring(unittest.TestCase):
     """Deleting a wire must turn something red (evidence integrity, practice 3)."""
+
+    def test_the_retry_schedule_can_build_only_after_the_missing_release_check(self) -> None:
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        schedules = re.findall(r'    - cron: "([^"]+)"', workflow)
+        self.assertEqual(len(schedules), 2)
+        retry = workflow.split("\n  nightly_retry:\n", 1)[1].split("\n  release_metadata:\n", 1)[0]
+        metadata = workflow.split("\n  release_metadata:\n", 1)[1].split("\n  build_linux:\n", 1)[0]
+        self.assertEqual(retry.count(f"\n        if: github.event.schedule == '{schedules[1]}'\n"), 2)
+        self.assertIn(f"build: ${{{{ github.event.schedule != '{schedules[1]}' || steps.retry.outputs.tag != '' }}}}", retry)
+        # A skipped job would skip every build behind it, on the first schedule and on a tag too (actions/runner#2205).
+        self.assertIsNone(re.search(r"^    if:", retry, re.MULTILINE))
+        self.assertIn("tests/ci/release_publish.py nightly-retry", retry)
+        self.assertIn("needs: nightly_retry", metadata)
+        self.assertIn("\n    if: needs.nightly_retry.outputs.build == 'true'\n", metadata)
+        for build in ("build_linux", "build_linux_export_template", "finite_math_guard",
+                      "build_windows", "build_windows_export_template"):
+            job = workflow.split(f"\n  {build}:\n", 1)[1]
+            self.assertIn("needs: release_metadata", re.split(r"\n  \w+:\n", job, maxsplit=1)[0], build)
 
     def test_the_staged_publish_is_what_publishes(self) -> None:
         job = _publish_job()
