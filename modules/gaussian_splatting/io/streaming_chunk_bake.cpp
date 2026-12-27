@@ -3,7 +3,7 @@
 #include "../core/gaussian_data.h"
 #include "../core/gs_vector_alloc.h"
 #include "../core/gaussian_splat_asset.h"
-#include "../core/gaussian_streaming.h"
+#include "../core/gs_chunk_constants.h"
 #include "../core/streaming_quantization.h"
 
 #include <cstring>
@@ -64,7 +64,7 @@ void bake_streaming_chunks_for_asset(
         return;
     }
 
-    const uint32_t chunk_size = GaussianStreamingSystem::CHUNK_SIZE;
+    const uint32_t chunk_size = gs_chunk::CHUNK_SIZE;
     const uint32_t splat_count = uint32_t(total);
     const uint32_t num_chunks = (splat_count + chunk_size - 1) / chunk_size;
 

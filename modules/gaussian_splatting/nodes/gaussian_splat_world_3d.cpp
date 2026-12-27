@@ -942,33 +942,6 @@ Dictionary GaussianSplatWorld3D::_build_desired_renderer_overrides() const {
     const int desired_max_splats = max_splat_count > 0 ? max_splat_count : int(tier_config.max_splats);
     overrides[StringName("max_splats")] = int64_t(MAX(gs::GS_MIN_MAX_SPLAT_COUNT, MIN(int(tier_config.max_splats), desired_max_splats)));
 
-    Dictionary streaming_overrides;
-    streaming_overrides[StringName("override_prefetch")] = true;
-    streaming_overrides[StringName("predictive_prefetch_enabled")] = ps->get_setting(
-            "rendering/gaussian_splatting/streaming/predictive_prefetch_enabled", true);
-    float base_prefetch = ps->get_setting(
-            "rendering/gaussian_splatting/streaming/prefetch_lookahead_distance", 10.0f);
-    // The chunk route's prefetch keeps the old default: 0 (no limit, the default since #1815) means 1,000 m here.
-    float max_distance = max_render_distance > 0.0f ? max_render_distance : GaussianSplatRenderer::kChunkRouteDefaultLoadDistance;
-    float computed_prefetch = max_distance > 0.0f ? max_distance * tier_config.load_ahead_factor : base_prefetch;
-    streaming_overrides[StringName("prefetch_lookahead_distance")] = (double)MAX(0.0f, computed_prefetch);
-
-    streaming_overrides[StringName("override_vram_budget")] = true;
-    VRAMBudgetConfig vram_config = VRAMBudgetConfig::load_from_project_settings();
-    // Tier caps the budget (acts as maximum), but respect project settings if lower
-    // Ensure minimum of 64MB to avoid degenerate configurations
-    vram_config.budget_mb = MAX(64u, MIN(vram_config.budget_mb, tier_config.max_gpu_memory_mb));
-    vram_config.min_chunks = MIN(vram_config.min_chunks, vram_config.max_chunks);
-    streaming_overrides[StringName("vram_budget_mb")] = int64_t(vram_config.budget_mb);
-    streaming_overrides[StringName("vram_min_chunks")] = int64_t(vram_config.min_chunks);
-    streaming_overrides[StringName("vram_max_chunks")] = int64_t(vram_config.max_chunks);
-
-    const String world_path = world.is_valid() ? world->get_path() : String();
-    if (!world_path.is_empty() && world_path.get_extension().to_lower() == "gsplatworld") {
-        streaming_overrides[StringName("override_io_source")] = true;
-    }
-
-    overrides[StringName("streaming")] = streaming_overrides;
     return overrides;
 }
 

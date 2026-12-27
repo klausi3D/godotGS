@@ -220,11 +220,6 @@ void RenderDataOrchestrator::clear_static_chunks() {
 	cull_state.visible_static_chunk_indices.clear();
 }
 
-void RenderDataOrchestrator::set_streaming_config_overrides(
-		const GaussianStreamingSystem::ConfigOverrides &p_overrides) {
-	streaming_config_overrides = p_overrides;
-}
-
 namespace {
 std::atomic<bool> gaussian_data_deprecation_shown{ false };
 } // namespace
@@ -397,15 +392,6 @@ void GaussianSplatRenderer::clear_static_chunks() {
 	data_orchestrator->clear_static_chunks();
 }
 
-void GaussianSplatRenderer::set_streaming_config_overrides(
-		const GaussianStreamingSystem::ConfigOverrides &p_overrides) {
-	data_orchestrator->set_streaming_config_overrides(p_overrides);
-}
-
-GaussianStreamingSystem::ConfigOverrides GaussianSplatRenderer::get_streaming_config_overrides() const {
-	return data_orchestrator ? data_orchestrator->get_streaming_config_overrides() : GaussianStreamingSystem::ConfigOverrides();
-}
-
 void GaussianSplatRenderer::publish_unsaved_hlod_edits() {
 	const auto &state = get_resource_state();
 	unsaved_hlod_edits.store(state.hlod_committed_edit.is_valid() || (state.hlod_streamer.is_valid() && state.hlod_streamer->is_edit_staged()),
@@ -437,7 +423,6 @@ GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot GaussianSplatRenderer
 	snapshot.max_splats = get_max_splats();
 	snapshot.view_max_splats = get_resource_state().hlod_view_splat_cap_clamped == snapshot.max_splats
 			? get_resource_state().hlod_view_splat_cap : 0;
-	snapshot.streaming_overrides = get_streaming_config_overrides();
 	snapshot.has_active_world_submission = world_submission_contract_active;
 	snapshot.has_desired_residency_hint = world_submission_has_residency_hint;
 	snapshot.desired_residency_hint = world_submission_residency_hint;
@@ -745,7 +730,6 @@ void GaussianSplatRenderer::apply_world_submission_settings(const GaussianSplatW
 	if (p_values & Settings::FRUSTUM_CULLING) { set_frustum_culling(p_settings.frustum_culling); }
 	if (p_values & Settings::ASYNC_UPLOAD_ENABLED) { set_async_upload_enabled(p_settings.async_upload_enabled); }
 	if (p_values & Settings::OPACITY_MULTIPLIER) { set_opacity_multiplier(p_settings.opacity_multiplier); }
-	if (p_values & Settings::STREAMING_OVERRIDES) { set_streaming_config_overrides(p_settings.streaming_overrides); }
 	if (p_values & Settings::HLOD_TAU_PX) { get_resource_state().hlod_tau_px = p_settings.hlod_tau_px; }
 	if (p_values & (Settings::LOD_BIAS | Settings::LOD_MAX_DISTANCE | Settings::FRUSTUM_CULLING)) {
 		_invalidate_static_chunk_caches(false); // They decide which splats are in the sorted list (sort/static_cache_enabled).

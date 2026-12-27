@@ -1242,7 +1242,7 @@ void RenderPipelineStages::prepare_frame_context(RenderDataRD *p_render_data,
 	DEV_ASSERT(r_context.deps.validate());
 }
 
-// Frame entry execution (moved from GaussianSplatRenderer::_run_pipeline_entry)
+// Frame entry execution
 
 void RenderPipelineStages::execute_frame_entry(const RenderFrameContext &p_frame_context,
 		bool p_has_render_data, const String &p_cull_skip_reason, const String &p_sort_skip_reason,

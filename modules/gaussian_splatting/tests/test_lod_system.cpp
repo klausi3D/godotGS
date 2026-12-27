@@ -1,3 +1,4 @@
+#include "../core/gaussian_streaming.h"
 #include "test_lod_system.h"
 #include "../lod/hierarchical_splat_structure.h"
 #include "../core/gaussian_data.h"
@@ -558,10 +559,8 @@ TEST_CASE("[GaussianSplatting] Renderer LOD bias and distance affect culling") {
     memdelete(manager);
 }
 
-TEST_CASE("[GaussianSplatting] Streaming load distance limit is the renderer's draw distance (#1087)") {
-    // The renderer hands streaming the distance past which it draws nothing, so a
-    // streamed chunk is demanded exactly when it could be drawn. Check the limit
-    // against what culling actually keeps, not against the formula.
+TEST_CASE("[GaussianSplatting] The LOD max distance over the LOD bias is where drawing stops (#1087)") {
+    // Check the limit against what culling actually keeps, not against the formula.
     GaussianSplatManager *manager = memnew(GaussianSplatManager);
     CHECK(manager != nullptr);
     if (manager == nullptr) {
@@ -576,7 +575,8 @@ TEST_CASE("[GaussianSplatting] Streaming load distance limit is the renderer's d
     renderer->set_lod_max_distance(500.0f);
     renderer->set_lod_bias(1.15f);
     renderer->set_frustum_culling(true);
-    const float limit = renderer->get_streaming_load_distance_limit();
+    const auto draw_distance = [&]() { return GPUCuller::compute_effective_max_distance(renderer->get_subsystem_state().gpu_culler->get_config()); };
+    const float limit = draw_distance();
     CHECK(limit == doctest::Approx(500.0f / 1.15f));
 
     // One splat 2 m inside the limit, one 2 m beyond it, both on the view axis.
@@ -593,32 +593,28 @@ TEST_CASE("[GaussianSplatting] Streaming load distance limit is the renderer's d
     projection.set_perspective(60.0f, 1.0f, 0.1f, 4000.0f);
     const Size2i viewport(1280, 720);
     int visible = renderer->test_cull_visible_count(cam_transform, projection, viewport);
-    CHECK_MESSAGE(visible == 1, "Only the splat inside the streaming load distance limit may be drawn");
+    CHECK_MESSAGE(visible == 1, "Only the splat inside the limit may be drawn");
     CHECK(int(renderer->get_render_stats()["culled_by_distance"]) == 1);
 
-    // LOD off: nothing is distance-culled, so streaming must not be bounded either.
+    // LOD off: nothing is distance-culled.
     renderer->set_lod_enabled(false);
-    CHECK(renderer->get_streaming_load_distance_limit() == 0.0f);
+    CHECK(draw_distance() == 0.0f);
     visible = renderer->test_cull_visible_count(cam_transform, projection, viewport);
     CHECK(visible == 2);
 
     // lod_max_distance 0 means "no maximum": unbounded as well.
     renderer->set_lod_enabled(true);
     renderer->set_lod_max_distance(0.0f);
-    CHECK(renderer->get_streaming_load_distance_limit() == 0.0f);
+    CHECK(draw_distance() == 0.0f);
     visible = renderer->test_cull_visible_count(cam_transform, projection, viewport);
     CHECK(visible == 2);
 
-    // #1815: the HLOD cut takes the distance as set (lod_bias acts through tau there); the chunk route's load distance
-    // keeps 1,000 m for 0, so an untouched old world does not load without a bound.
+    // #1815: the HLOD cut takes the distance as set (lod_bias acts through tau there).
     CHECK(renderer->get_hlod_view_distance_limit() == 0.0f);
-    CHECK(renderer->refresh_streaming_load_distance_limit() == doctest::Approx(1000.0f / 1.15f));
     renderer->set_lod_max_distance(500.0f);
     CHECK(renderer->get_hlod_view_distance_limit() == 500.0f);
-    CHECK(renderer->refresh_streaming_load_distance_limit() == doctest::Approx(500.0f / 1.15f));
     renderer->set_lod_enabled(false);
     CHECK(renderer->get_hlod_view_distance_limit() == 0.0f);
-    CHECK(renderer->refresh_streaming_load_distance_limit() == 0.0f);
 
     renderer.unref();
     memdelete(manager);

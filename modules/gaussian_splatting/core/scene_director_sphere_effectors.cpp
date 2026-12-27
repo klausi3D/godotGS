@@ -130,8 +130,7 @@ void GaussianSplatSceneDirector::_build_sorted_sphere_effector_payload(const Sha
 		// to 1 instead of 0. That is deliberate: 0 is a reserved sentinel —
 		// get_sphere_effector_generation_for_renderer() returns 0 for "no
 		// world", and consumers remap a live 0 back to 1 (see
-		// render_streaming_orchestrator.cpp `remap.generation = p_generation
-		// == 0 ? 1u` and gaussian_splat_renderer.cpp `published_generation`).
+		// gaussian_splat_renderer.cpp `published_generation`).
 		// Emitting a raw 0 for a LIVE world was a latent spurious-0-on-overflow
 		// hazard; unifying on the saturating bump closes it and makes these two
 		// sites consistent with the other four. The divergence is unreachable

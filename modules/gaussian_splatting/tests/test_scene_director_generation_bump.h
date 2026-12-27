@@ -10,8 +10,7 @@
 // neutered, every instance edit would silently stop re-uploading -- and, as #740
 // documents, NOTHING in the suite noticed: neutering InstanceStore::bump_generation()
 // left the CPU scene-director, SceneDirectorSceneTree and NodeSceneTree batches all
-// green, because the only nearby test (test_scene_director_lod_walk_cache.h) checks
-// LODConfig::operator== and never reads a generation counter.
+// green.
 //
 // These cases close that blind spot. They register / mutate / unregister instances
 // through the public director API and assert the generation counters STRICTLY

@@ -3359,12 +3359,6 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] A rende
         CHECK_MESSAGE(String(stats.get(stage, String())) == String("skipped"), stage, " ", String(stats.get(stage, String())));
     }
     renderer->force_sort_for_view(scene_data.cam_transform); // The other former entrance.
-    CHECK(int64_t(renderer->get_render_stats().get("chunk_route_entries", int64_t(-1))) == 0);
-    // The zero above means something only if an entry is counted, at each of the three entrances.
-    for (int entrance = 0; entrance < 3; ++entrance) {
-        CHECK_FALSE(renderer->test_force_chunk_route_entry(entrance));
-        CHECK_MESSAGE(int64_t(renderer->get_render_stats().get("chunk_route_entries", int64_t(-1))) == entrance + 1, "entrance ", entrance);
-    }
 }
 
 TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] A world streamed from its file is refused by name and never enters the chunk route") {
@@ -3413,7 +3407,6 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] A world
             "route_uid ", String(stats.get("route_uid", String())));
     CHECK_FALSE(renderer->has_rendered_content());
     CHECK(renderer->get_visible_splat_count() == 0);
-    CHECK(int64_t(stats.get("chunk_route_entries", int64_t(-1))) == 0);
 
     // Another world that is refused for another reason is named as well, once.
     GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
@@ -4874,13 +4867,11 @@ TEST_CASE("[GaussianSplatting] a file-backed payload is accepted and described, 
 	CHECK(renderer->set_file_backed_payload_source(source) == OK);
 	CHECK(renderer->get_scene_state().gaussian_data.is_null());
 	CHECK(renderer->get_scene_state().payload_source_splat_count == 32);
-	CHECK(renderer->get_streaming_state().current_streaming_system.is_null());
 	const Dictionary stats = renderer->get_render_stats();
 	CHECK(String(stats.get(StringName("payload_mode"), String())) == String("streamable_uncompressed"));
 	CHECK(bool(stats.get(StringName("payload_streamable"), false)));
 	CHECK(bool(stats.get(StringName("payload_source_active"), false)));
 	CHECK_FALSE(bool(stats.get(StringName("resident_payload_active"), true)));
-	CHECK(int64_t(stats.get(StringName("chunk_route_entries"), int64_t(-1))) == 0);
 }
 
 TEST_CASE("[GaussianSplatting][Pipeline] InstancePipelineBuffers propagates world_submission_active flag") {

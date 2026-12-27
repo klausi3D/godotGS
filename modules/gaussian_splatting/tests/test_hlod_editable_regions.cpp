@@ -1645,16 +1645,6 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit] after the publish attempt an edited w
 	CHECK_FALSE(renderer->hlod_edit_blanks_frame(reason));
 }
 
-// N-P2c: an edited world is never routed to the legacy streaming backend, even while its HLOD streamer is alive.
-TEST_CASE("[GaussianSplatting][HLOD][Edit] the backend plan of an edited world is forced to the resident route") {
-	GaussianSplatRenderer::FrameBackendPlan plan;
-	plan.prefer_resident_backend = false; // The legacy streaming backend would be chosen.
-	GaussianSplatRenderer::apply_hlod_edit_backend_override(false, plan);
-	CHECK_FALSE(plan.prefer_resident_backend); // No edits: the plan is untouched.
-	GaussianSplatRenderer::apply_hlod_edit_backend_override(true, plan);
-	CHECK(plan.prefer_resident_backend);
-}
-
 // N-P2b: the committed snapshot is released on a world swap, an owner change and a contract clear.
 TEST_CASE("[GaussianSplatting][HLOD][Edit] the committed snapshot is released on world swap, owner change and contract clear, and frees the world and its V4 package") {
 	ObjectID world_id, source_id;
@@ -1919,17 +1909,6 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit] a blanked frame names its current cau
 	state.hlod_reason = "active";
 	CHECK((renderer->try_publish_hlod_resident_contract(ignored) == GaussianSplatRenderer::HlodPublishOutcome::NOT_ROUTE_OWNED));
 	CHECK(state.hlod_reason == String("active"));
-	// F-4: the override also cancels the legacy streaming bootstrap (it runs before the bootstrap is attempted).
-	Renderer::FrameBackendPlan plan;
-	plan.prefer_resident_backend = false;
-	plan.should_attempt_streaming_bootstrap = true;
-	Renderer::apply_hlod_edit_backend_override(true, plan);
-	CHECK(plan.prefer_resident_backend);
-	CHECK_FALSE(plan.should_attempt_streaming_bootstrap);
-	Renderer::FrameBackendPlan untouched;
-	untouched.should_attempt_streaming_bootstrap = true;
-	Renderer::apply_hlod_edit_backend_override(false, untouched);
-	CHECK(untouched.should_attempt_streaming_bootstrap);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

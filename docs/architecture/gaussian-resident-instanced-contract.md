@@ -64,7 +64,7 @@ The current shared renderer path is already stage-driven, but the instance contr
 
 - Contract definition: [instance_pipeline_contract.h](../../modules/gaussian_splatting/renderer/instance_pipeline_contract.h)
 - Shared buffer struct: [render_pipeline_io_types.h](../../modules/gaussian_splatting/renderer/render_types/render_pipeline_io_types.h)
-- Current producer: [render_streaming_orchestrator.cpp](../../modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp)
+- Current producer: `render_streaming_orchestrator.cpp` (removed)
 - Current readiness gate: [render_instancing_orchestrator.cpp](../../modules/gaussian_splatting/renderer/render_instancing_orchestrator.cpp)
 
 ### Stage Inputs Required Today
@@ -254,7 +254,7 @@ These were the concrete blockers when this checkpoint was written. All six are r
 
 ### 6. Atlas-shaped buffer publication lives inside the streaming orchestrator
 
-[render_streaming_orchestrator.cpp](../../modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp) is the only place that currently:
+`render_streaming_orchestrator.cpp` (removed) is the only place that currently:
 
 - publishes atlas metadata into `InstancePipelineBuffers`
 - allocates resident/runtime scratch buffers used by cull, sort, and tile
@@ -300,7 +300,7 @@ Required change:
 
 ### 3. Shared instance-contract publication
 
-- [render_streaming_orchestrator.cpp](../../modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp)
+- `render_streaming_orchestrator.cpp` (removed)
 - [render_pipeline_io_types.h](../../modules/gaussian_splatting/renderer/render_types/render_pipeline_io_types.h)
 - [instance_pipeline_contract.h](../../modules/gaussian_splatting/renderer/instance_pipeline_contract.h)
 

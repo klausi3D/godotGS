@@ -1,5 +1,6 @@
 extern "C" int test_d3_5_telemetry_cpp_force_link() { return 0; }
 
+#include "../core/gaussian_streaming.h"
 #include "gs_hlod_page_store_test_fixture.h"
 #include "gs_hlod_publication_capture.h"
 #include "gs_payload_page_store_test_fixture.h"

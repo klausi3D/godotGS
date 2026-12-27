@@ -123,7 +123,6 @@
 #include "test_gaussian_splat_ray_query_world.h"
 #include "test_collision_baker.h"
 #include "test_collision_world.h"
-#include "test_scene_director_lod_walk_cache.h"
 #include "test_scene_director_generation_bump.h"
 #include "test_scene_director_renderer_contract_lock.h"
 #include "test_sentinel_tier_defaults.h"

@@ -191,8 +191,6 @@ public:
 	// consumer draws only visible && !frustum_culled. A flip invalidates exactly as a visibility flip does.
 	void set_instance_frustum_culled(ObjectID p_node_id, bool p_frustum_culled);
 	void unregister_instance(ObjectID p_node_id);
-    void update_instance_lods_for_renderer(const GaussianSplatRenderer *p_renderer, const Vector3 &p_camera_pos,
-            const LODConfig &p_lod_config, float p_hysteresis_zone);
     void update_region_overrides(ObjectID p_owner, const Ref<GSRegionOverrideState> &p_state);
     struct RegionOverrideSource { uint64_t placement; LocalVector<RegionOverrideGPU> entries; }; // GSRegionOverrideState::snapshot().
     void collect_region_overrides(const GaussianSplatRenderer *p_renderer, LocalVector<RegionOverrideSource> &r_sources) const;
@@ -285,8 +283,6 @@ public:
 	static void notify_renderer_debug_hud_sources_changed(GaussianSplatRenderer *p_renderer);
 
     uint64_t get_instance_asset_generation_for_renderer(const GaussianSplatRenderer *p_renderer) const;
-    // The canonical consumers' asset generation (InstanceStore::canonical_asset_generation(): asset changes and frustum flips).
-    uint64_t get_instance_canonical_asset_generation_for_renderer(const GaussianSplatRenderer *p_renderer) const;
     void register_sphere_effector(ObjectID p_effector_id, const Transform3D &p_transform,
             float p_radius, float p_strength, float p_falloff, float p_frequency,
             bool p_enabled = true, bool p_affect_position = true, bool p_affect_opacity = false,
@@ -334,14 +330,8 @@ public:
     void unregister_instance_submission(ObjectID p_node_id);
     bool get_instance_submission(ObjectID p_node_id, InstanceSubmission *r_submission) const;
 
-	void collect_instance_assets_for_renderer(const GaussianSplatRenderer *p_renderer, LocalVector<InstanceAssetRegistration> &out,
-			bool p_shadow_casters_only = false) const;
-	// Like collect_instance_assets_for_renderer(), but returns every asset retained by this
-	// renderer's shared world regardless of any instance's current visibility or shadow-casting
-	// state. Used by the resident contract publisher so the resident atlas is a stable superset
-	// of registered content -- visibility/casts_shadow flips never mutate atlas membership and
-	// therefore never trigger a full atlas repack. Streaming and renderer-quality callers that
-	// must react to per-frame visibility keep using collect_instance_assets_for_renderer().
+	// Every asset retained by this renderer's shared world, whatever any instance's visibility or shadow casting. The resident
+	// atlas is a stable superset of the registered content, so such a flip never repacks it.
 	void collect_registered_assets_for_renderer(const GaussianSplatRenderer *p_renderer,
 			LocalVector<InstanceAssetRegistration> &out) const;
     // Runtime world-submission path. Applies the submitted payload to the shared renderer and
@@ -608,7 +598,6 @@ private:
     struct WorldSubmissionRecord; // scene_director_submission_store.h
     class SubmissionStore;
     class RendererLifecycleOwner; // scene_director_renderer_lifecycle.h
-    class LODCacheOwner; // scene_director_lod_cache.h
     struct SharedWorld; // scene_director_world_registry.h
 
     // Public only so their bookkeeping can be tested directly; defined in scene_director_deferred_work.h.

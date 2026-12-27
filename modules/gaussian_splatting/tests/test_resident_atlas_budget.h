@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../core/streaming_vram_regulator.h"
 #include "test_macros.h"
 
 #include "../renderer/resident_atlas_budget.h"

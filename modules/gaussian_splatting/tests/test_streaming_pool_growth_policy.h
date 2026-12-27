@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../core/streaming_vram_regulator.h"
 #include "test_macros.h"
 
 // [VRAMBudgetRegulator] is the strict lane of run_module_tests.py: a case only under an unlisted tag lands in the advisory
