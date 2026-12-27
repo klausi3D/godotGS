@@ -592,7 +592,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 				state.hlod_route_ledger.live_bytes(RouteOwnedLedger::BUNDLE), " bytes, the bundle ", state.hlod_relative.bytes);
 		CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= state.hlod_budget_g_bytes, "route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", state.hlod_budget_g_bytes);
 		const Vector<Vector<uint8_t>> prepared = buffers();
-		const struct { const char *name; int64_t record; } layout[] = {
+		const struct { String name; int64_t record; } layout[] = {
 			{ "atlas", int64_t(quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian)) }, { "chunk_meta", int64_t(sizeof(ChunkMetaGPU)) },
 			{ "asset_chunk_index", int64_t(sizeof(AssetChunkIndexGPU)) }, { "asset_meta", int64_t(sizeof(AssetMetaGPU)) }, { "quantization", int64_t(sizeof(ChunkQuantizationGPU)) }
 		};
