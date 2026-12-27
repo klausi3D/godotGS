@@ -6397,7 +6397,8 @@ states in its release note how the two settings behave afterwards (opt-out or re
   instance in build_instance_buffer_for_renderer") pins the world-only row of <code>build_instance_buffer_for_renderer</code>. It is
   unchanged until F1.</li>
 <li><code>qa_stream_multi_asset.tscn</code> stays quarantined (<code>tests/examples/godot/test_project/scripts/qa_test_runner.gd:78-80</code>)
-  until F1. The HLOD PRs do not prove chunk-route coexistence.</li>
+  until F1. The HLOD PRs do not prove chunk-route coexistence. (Later: the scene was deleted together with the
+  chunk route it needed.)</li>
 <li>The reason keys <code>hlod_not_exclusive_world_submission</code>, <code>hlod_paged_not_exclusive_world_submission</code>,
   <code>hlod_exclusive_submission_lost</code> and <code>hlod_identity_shim_unavailable</code> are removed with their code
   paths in PR1b. The HLOD ADR lists the first one among the edit-route causes (§14.5.1); PR1b updates
@@ -8307,7 +8308,7 @@ result. <code>route_policy</code> goes only together with the chunk route. Chang
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-25
+    Source updated: 2026-12-27
   </span>
 
     

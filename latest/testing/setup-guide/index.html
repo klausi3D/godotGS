@@ -5256,7 +5256,7 @@ Run any runner with <code>--help</code> for its current option list.</p>
 <tr>
 <td>Build a test-enabled Godot binary</td>
 <td><code>scons platform=&lt;platform&gt; target=editor dev_build=yes tests=yes -j&lt;jobs&gt;</code></td>
-<td><a href="https://github.com/klausi3D/godotGS/blob/829c971430337b3d28cc0e7acba0df92df9e6ecf/README.md">Repository README</a>, <a href="https://github.com/klausi3D/godotGS/blob/829c971430337b3d28cc0e7acba0df92df9e6ecf/BUILDING.md">root build notes</a>, <code>modules/gaussian_splatting/SCsub</code> (the <code>if env.get("tests", False)</code> block)</td>
+<td><a href="https://github.com/klausi3D/godotGS/blob/460b7a1e9b8b31b94d3e68be22975d32be5f688b/README.md">Repository README</a>, <a href="https://github.com/klausi3D/godotGS/blob/460b7a1e9b8b31b94d3e68be22975d32be5f688b/BUILDING.md">root build notes</a>, <code>modules/gaussian_splatting/SCsub</code> (the <code>if env.get("tests", False)</code> block)</td>
 </tr>
 <tr>
 <td>Set default Godot binary for Python runners</td>
@@ -5301,7 +5301,7 @@ Run any runner with <code>--help</code> for its current option list.</p>
 <tr>
 <td>Refresh QA baseline snapshot from current run</td>
 <td><code>python3 tests/ci/run_baseline_qa.py --category qa --qa-require-capture --update-qa-baseline</code></td>
-<td><code>BaselineQARunner.compare_qa_baseline()</code>, <code>validate_baseline_candidate()</code>. A baseline change is a contract change and needs its own justification and review (<a href="https://github.com/klausi3D/godotGS/blob/829c971430337b3d28cc0e7acba0df92df9e6ecf/tests/AGENTS.md">tests/AGENTS.md</a>).</td>
+<td><code>BaselineQARunner.compare_qa_baseline()</code>, <code>validate_baseline_candidate()</code>. A baseline change is a contract change and needs its own justification and review (<a href="https://github.com/klausi3D/godotGS/blob/460b7a1e9b8b31b94d3e68be22975d32be5f688b/tests/AGENTS.md">tests/AGENTS.md</a>).</td>
 </tr>
 <tr>
 <td>Run renderer/static guards without Godot tests</td>
@@ -5464,7 +5464,8 @@ score a capture of another size.</p>
   resolution and scaled up again scores 0.9992, 0.9986 and 0.9976, so it passes.</li>
 <li><strong>A small difference around the backdrop.</strong> Where both pictures are within 0.04 of the corner colour, nothing is
   scored, so they can differ by up to 0.08 (20 of 255 steps) there.</li>
-<li><strong>An error that both captures share,</strong> because it compares two renders of the same run.</li>
+<li><strong>An error that both captures share,</strong> because it compares two renders of the same run. Only
+  <code>qa_stream_paged_world</code> compares with a committed picture (<code>tests/visual_baselines/README.md</code>).</li>
 </ul>
 <p>For the two rows of missing splats and the reversed order, the splats were changed and rendered again. For the
 reversed order, each splat was moved along its view ray and scaled with the distance, so it covers the same
@@ -5481,11 +5482,11 @@ scores of the same scorer. The committed scores come from the current scorer
 <li>Dispatch <code>baseline_qa.yml</code> on the branch: <code>gh workflow run baseline_qa.yml --ref &lt;branch&gt;</code>. It measures the
    scenes on the GPU runner. No workflow writes this baseline, and <code>baseline_mode=update</code> refreshes only the
    golden images of the GPU harness.</li>
-<li>Check in the artifact <code>baseline-qa-gpu-results</code> that the three scenes pass and look at what else differs.
+<li>Check in the artifact <code>baseline-qa-gpu-results</code> that the four scenes that score similarity pass and look at what else differs.
    <code>capture_luma_range_00</code> of the four <code>qa_visual_diff_*</code> and <code>qa_sh_rotation_*</code> scenes must be about 0.408, as in
    the committed baseline. If it is not, find the cause before you accept the new scores.</li>
 <li>Copy from its <code>tests/ci/qa_results.json</code> into <code>tests/ci/baselines/qa_results.json</code>: the <code>ssim_*</code> metrics and
-   <code>similarity_scorer</code> of the three scenes, and the <code>capture_*</code> metrics of the four scenes in step 2. No check compares
+   <code>similarity_scorer</code> of these four scenes, and the <code>capture_*</code> metrics of the four scenes in step 2. No check compares
    the <code>capture_*</code> values, but they show which picture the scores belong to. Name the run under <code>provenance</code> and commit
    it for review.</li>
 </ol>
