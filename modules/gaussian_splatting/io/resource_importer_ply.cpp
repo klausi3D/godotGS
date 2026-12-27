@@ -126,6 +126,18 @@ String ResourceImporterPLY::get_importer_name() const {
     return "gaussian_splat_ply";
 }
 
+String ResourceImporterPLY::get_import_settings_string() const {
+    // Change the editor's startup settings hash whenever this importer changes format.
+    return "format_version=" + itos(get_format_version());
+}
+
+bool ResourceImporterPLY::are_import_settings_valid(const String &p_path, const Dictionary &p_meta) const {
+    (void)p_path;
+    // The fast filesystem cache check receives metadata, not the top-level importer_version.
+    const Variant version = p_meta.get(StringName("importer_format_version"), Variant());
+    return version.get_type() == Variant::INT && int64_t(version) == get_format_version();
+}
+
 String ResourceImporterPLY::get_visible_name() const {
     return "Gaussian Splat PLY";
 }
@@ -546,6 +558,7 @@ Error ResourceImporterPLY::import(ResourceUID::ID p_source_id, const String &p_s
     option_dict[OPTION_CUSTOMIZED] = customized;
 
     Dictionary import_metadata;
+    import_metadata[StringName("importer_format_version")] = get_format_version();
     if (!semantic_side.is_empty()) { import_metadata["gs_ply_semantics"] = semantic_side; }
     import_metadata[StringName("source_file")] = p_source_file;
     import_metadata[StringName("dc_encoding")] = "linear_rgb";

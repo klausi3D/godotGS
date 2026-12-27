@@ -19,6 +19,8 @@ class ResourceImporterSPZ : public ResourceImporter {
 
 public:
     virtual String get_importer_name() const override;
+    virtual String get_import_settings_string() const override;
+    virtual bool are_import_settings_valid(const String &p_path, const Dictionary &p_meta) const override;
     virtual String get_visible_name() const override;
     virtual void get_recognized_extensions(List<String> *p_extensions) const override;
     virtual String get_save_extension() const override;

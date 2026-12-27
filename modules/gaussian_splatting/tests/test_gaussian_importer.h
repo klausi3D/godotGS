@@ -679,6 +679,21 @@ static void _preview_generator_thread(void *p_userdata) {
     ctx->done.post();
 }
 
+void _check_import_cache_version(ResourceImporter *p_importer, const String &p_path, const Dictionary &p_metadata) {
+    // Use the importer's own output, as written to the .import sidecar. Unchanged
+    // sources only get a settings check when the editor's startup hash changes.
+    const int version = p_importer->get_format_version();
+    CHECK(p_importer->get_import_settings_string() == "format_version=" + itos(version));
+    CHECK(p_importer->are_import_settings_valid(p_path, p_metadata));
+
+    Dictionary legacy = p_metadata.duplicate();
+    legacy.erase(StringName("importer_format_version"));
+    CHECK_FALSE(p_importer->are_import_settings_valid(p_path, legacy));
+    legacy[StringName("importer_format_version")] = version - 1;
+    CHECK_FALSE(p_importer->are_import_settings_valid(p_path, legacy));
+    CHECK(p_importer->are_import_settings_valid(p_path, p_metadata));
+}
+
 void _check_imported_base_arrays(const Ref<GaussianSplatAsset> &p_asset, const Dictionary &p_metadata) {
     // Compare the reported estimate with the arrays read back from disk, including
     // when an old .import requested quantization or packed opacity (#1303).
@@ -743,6 +758,7 @@ TEST_CASE("[GaussianSplatting][Importer] PLY importer produces metadata and prev
     CHECK(asset->get_source_path() == source_path);
 
     Dictionary metadata = metadata_variant;
+    _check_import_cache_version(importer.ptr(), source_path, metadata_variant);
     _check_imported_base_arrays(asset, metadata);
     CHECK_FALSE(bool(metadata.get(StringName("quality_customized"), true)));
     CHECK(String(metadata.get(StringName("thumbnail_style_name"), String())) ==
@@ -1964,6 +1980,7 @@ TEST_CASE("[GaussianSplatting][Importer] SPZ importer persists linear DC encodin
     REQUIRE_MESSAGE(asset.is_valid(), "SPZ importer should emit a loadable GaussianSplatAsset");
 
     const Dictionary metadata = asset->get_import_metadata();
+    _check_import_cache_version(importer.ptr(), source_path, metadata_variant);
     _check_imported_base_arrays(asset, metadata);
     CHECK(String(metadata.get(StringName("dc_encoding"), String())) == String("linear_rgb"));
 

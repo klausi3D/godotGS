@@ -12,6 +12,8 @@ class ResourceImporterPLY : public ResourceImporter {
 
 public:
     virtual String get_importer_name() const override;
+    virtual String get_import_settings_string() const override;
+    virtual bool are_import_settings_valid(const String &p_path, const Dictionary &p_meta) const override;
     virtual String get_visible_name() const override;
     virtual void get_recognized_extensions(List<String> *p_extensions) const override;
     virtual String get_save_extension() const override;
@@ -27,11 +29,9 @@ public:
     virtual bool has_advanced_options() const override;
     virtual void show_advanced_options(const String &p_path) override;
 
-    // Bump whenever importer behavior changes in a way that requires existing
-    // imported caches to be re-imported. Godot's resource scanner compares this
-    // against the value stored in each .ply.import file and re-runs import()
-    // when they differ, so users do NOT need to manually wipe .godot/imported/
-    // after a fix lands in the importer.
+    // Bump when cached assets must be regenerated. The version also participates
+    // in the editor settings hash and sidecar metadata, so unchanged sources in
+    // the filesystem cache are considered for reimport on startup.
     //   v0 (implicit): pre-versioning baseline.
     //   v1: switch to versioned importer.
     //   v2: optional Packed*Array fields are now zero-initialized at import

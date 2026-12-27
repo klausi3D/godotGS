@@ -106,6 +106,18 @@ String ResourceImporterSPZ::get_importer_name() const {
     return "gaussian_splat_spz";
 }
 
+String ResourceImporterSPZ::get_import_settings_string() const {
+    // Change the editor's startup settings hash whenever this importer changes format.
+    return "format_version=" + itos(get_format_version());
+}
+
+bool ResourceImporterSPZ::are_import_settings_valid(const String &p_path, const Dictionary &p_meta) const {
+    (void)p_path;
+    // The fast filesystem cache check receives metadata, not the top-level importer_version.
+    const Variant version = p_meta.get(StringName("importer_format_version"), Variant());
+    return version.get_type() == Variant::INT && int64_t(version) == get_format_version();
+}
+
 String ResourceImporterSPZ::get_visible_name() const {
     return "Gaussian Splat SPZ";
 }
@@ -485,6 +497,7 @@ Error ResourceImporterSPZ::import(ResourceUID::ID p_source_id, const String &p_s
 
     // Build metadata
     Dictionary import_metadata;
+    import_metadata[StringName("importer_format_version")] = get_format_version();
     import_metadata[StringName("source_file")] = p_source_file;
     import_metadata[StringName("source_format")] = "spz";
     import_metadata[StringName("dc_encoding")] = "linear_rgb";
