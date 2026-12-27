@@ -338,19 +338,14 @@ func _references() -> void:
 	_show_all()
 
 
-# A mesh a few centimetres in front of splats, seen at an angle: the door in the splat wall, and a rug on the splat floor. The rug
-# also with an orthographic camera. The splats are behind the mesh everywhere, so it looks the same without them.
+# A mesh a few centimetres in front of splats, seen at an angle: a rug on the splat floor, also with an orthographic camera, and the
+# door in the splat wall (in _without_exhibit). The splats are behind the mesh everywhere, so it looks the same without them.
 # Then the same rug 2 cm under the splat floor. Now the splats hide it, so the floor looks the same without the rug.
 func _mesh_in_front() -> void:
 	_show_all()
 	_hide_lamps(true)
 	_hide_extras()
 	_room.character.visible = false
-	_overview()
-	_region("door", Rect2(Room.DOOR.x - 0.475, Room.DOOR.y - 1.05, 0.95, 2.1), Room.DOOR.z + 0.03, 0.05)
-	await _save("references", "door_with_splats")
-	_room.world.visible = false
-	await _save("references", "door_alone")
 	_look(Vector3(0.6, 1.6, 3.6), 0.0, -35.0)
 	for view in ["rug", "rug_orthographic"]:
 		if view == "rug_orthographic":
@@ -407,6 +402,13 @@ func _without_exhibit() -> void:
 	_hide_extras()
 	_at_window()
 	await _save("references", "exhibit_without")
+	# The door for `mesh_in_front`. Here, because a scan fills its whole box, and from this view the box stands in front of a part of the door.
+	_hide_lamps(true)
+	_overview()
+	_region("door", Rect2(Room.DOOR.x - 0.475, Room.DOOR.y - 1.05, 0.95, 2.1), Room.DOOR.z + 0.03, 0.05)
+	await _save("references", "door_with_splats")
+	_room.world.visible = false
+	await _save("references", "door_alone")
 	_room.files[0] = full
 	_room.enter(0)
 	_show_all()

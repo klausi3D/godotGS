@@ -261,7 +261,7 @@ stay green. What it leaves in memory, and the first room after the way back, are
 | `lamp_off` | the room without lamps |
 | `lamp_like_mesh` | a mesh wall of the same colour under the same lamp |
 | `wall_close` | the same wall with black and with white behind it: what differs shines through |
-| `mesh_in_front` | the door, and a rug on the floor (perspective and orthographic), without the splats behind them; and the floor over the same rug 2 cm below it, without the rug |
+| `mesh_in_front` | the door in the room without the scan or the plant, and a rug on the floor (perspective and orthographic), without the splats behind them; and the floor over the same rug 2 cm below it, without the rug |
 | `character_front`, `_inside`, `_behind`, `character_shadow` | the same pose with a mesh board, walls and floor in place of the splats |
 | `stands_still`, `level_picture` | the first picture of the same view |
 | `level_memory` | the memory after the first two level changes |
@@ -278,7 +278,7 @@ the fix of each defect. Each limit lies between the two.
 | `level_memory` (MiB) | 0.0 | 52.6 | 1.0 |
 | `lamp_like_mesh` | no fix yet; 0.007 in weak light | 0.082 | 0.05 |
 | `wall_close` | 0.005 from 2 m | 0.110 | 0.02 |
-| `mesh_in_front`, RTX 3090, 2026-12-26 | 0.003 (door), 0.000 (rug, both cameras) | 0.245 (door), 1.000 (rug, both cameras) | 0.02 |
+| `mesh_in_front`, RTX 3090, 2026-12-27, real scan | 0.002 (door), 0.000 (rug, both cameras) | 0.240 (door), 1.000 (rug, both cameras) | 0.02 |
 | `glass_behind` | 0.000 to 0.008 | not seen | 0.02 |
 | `character_front`, `_inside`, `_behind` | 0.000 | not seen; 1.0 if he is missing in front | 0.03 |
 | `character_shadow` | 0.29, soft splat edges | not seen; 1.0 without a shadow | 0.5 |
