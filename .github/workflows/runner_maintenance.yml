@@ -1,0 +1,65 @@
+name: Runner maintenance (dispatch-only)
+
+# Lists, and on explicit request deletes, the test worlds that two of our projects left in the user data folder of the GPU
+# runner before each job had its own (Refs #1969). What is deleted and when it refuses: tests/ci/runner_old_worlds.py.
+# Inputs reach the shell only through env.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: list changes nothing. delete removes the old test worlds.
+        type: choice
+        required: true
+        default: list
+        options:
+          - list
+          - delete
+      approved_path:
+        description: delete only - the resolved path of app_userdata that the approved list printed
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-maintenance
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  old-test-worlds:
+    name: Old test worlds on the GPU runner
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    # rtx3080: the runner that has the folders. It runs one job at a time, so no test runs beside this one. No `gpu` label,
+    # because the job never uses the GPU (README, "Runner Trust Boundary").
+    runs-on: [self-hosted, Linux, X64, rtx3080]
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: repo
+        shell: bash
+    steps:
+      - name: Configure Git safe.directory for self-hosted workspace
+        working-directory: ${{ github.workspace }}
+        run: git config --global --get-all safe.directory | grep -qxF '*' || git config --global --add safe.directory '*'
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+          fetch-depth: 1
+          persist-credentials: false
+          set-safe-directory: false
+      # Runner disk hygiene: rationale in tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
+      - name: List or delete the old test worlds
+        env:
+          MAINTENANCE_MODE: ${{ inputs.mode }}
+          MAINTENANCE_APPROVED_PATH: ${{ inputs.approved_path }}
+        run: python3 tests/ci/runner_old_worlds.py "$MAINTENANCE_MODE" --approved-path "$MAINTENANCE_APPROVED_PATH"
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
