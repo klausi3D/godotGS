@@ -1,5 +1,8 @@
 var NAVTREEINDEX49 =
 {
+"structGaussianSplatting_1_1TilePerformanceMetrics.html#acd751a3fd7c018d06713ebff1f60b769":[1,0,9,76,3],
+"structGaussianSplatting_1_1TilePerformanceMetrics.html#ad0a8c5acf0c8c88c67d9934f9b337b22":[0,0,12,77,2],
+"structGaussianSplatting_1_1TilePerformanceMetrics.html#ad0a8c5acf0c8c88c67d9934f9b337b22":[1,0,9,76,2],
 "structGaussianSplatting_1_1TilePerformanceMetrics.html#af68af2d6c54b728c83f6f8566d0a36c1":[0,0,12,77,12],
 "structGaussianSplatting_1_1TilePerformanceMetrics.html#af68af2d6c54b728c83f6f8566d0a36c1":[1,0,9,76,12],
 "structGaussianSplatting_1_1TilePrefixCpuScanResult.html":[0,0,12,51],
@@ -246,8 +249,5 @@ var NAVTREEINDEX49 =
 "structGaussianSplatting_1_1TileRenderParams.html#aae2784c3276d039952350ab03c860762":[1,0,9,81,52],
 "structGaussianSplatting_1_1TileRenderParams.html#ab23391e37162f28a5f4df6a5fb770c18":[0,0,12,82,124],
 "structGaussianSplatting_1_1TileRenderParams.html#ab23391e37162f28a5f4df6a5fb770c18":[1,0,9,81,124],
-"structGaussianSplatting_1_1TileRenderParams.html#ab2cef55da8f374ac6ba05837576c7814":[0,0,12,82,33],
-"structGaussianSplatting_1_1TileRenderParams.html#ab2cef55da8f374ac6ba05837576c7814":[1,0,9,81,33],
-"structGaussianSplatting_1_1TileRenderParams.html#ab3a841acdf1a1a81db3027124e3e8596":[0,0,12,82,43],
-"structGaussianSplatting_1_1TileRenderParams.html#ab3a841acdf1a1a81db3027124e3e8596":[1,0,9,81,43]
+"structGaussianSplatting_1_1TileRenderParams.html#ab2cef55da8f374ac6ba05837576c7814":[0,0,12,82,33]
 };

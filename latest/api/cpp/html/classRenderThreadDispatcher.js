@@ -11,6 +11,7 @@ var classRenderThreadDispatcher =
     [ "is_render_thread_dispatch_path_active", "classRenderThreadDispatcher.html#a9e87e127d27872ae54203f87dd50cb6c", null ],
     [ "notify_completed", "classRenderThreadDispatcher.html#a1e1f06d20b5cd03b8c6546ed94acc208", null ],
     [ "promote_latest_data_request_id", "classRenderThreadDispatcher.html#abe131ac0e41ccef0d4aa996e55b66815", null ],
+    [ "send_while_render_loop_is_off", "classRenderThreadDispatcher.html#af2f819fe1731f601ca1789964dd6badd", null ],
     [ "set_latest_data_result", "classRenderThreadDispatcher.html#af5868aea5f5ce84febbf3722fafeff8c", null ],
     [ "set_timeout_usec", "classRenderThreadDispatcher.html#aa2dc4a8effdaac44eb2d0321e0b58f85", null ],
     [ "completed_request_id", "classRenderThreadDispatcher.html#a0b9910e54ec766683cdf08937ca740ec", null ],
@@ -19,5 +20,6 @@ var classRenderThreadDispatcher =
     [ "latest_data_request_id", "classRenderThreadDispatcher.html#aea4687b95c6a2a5fa91e71deec46cce0", null ],
     [ "latest_data_result", "classRenderThreadDispatcher.html#ac90a26838121dd97c7b832c64a2197cc", null ],
     [ "next_request_id", "classRenderThreadDispatcher.html#aca8bcdc7f88ecf929d42e9577495097d", null ],
+    [ "sends_while_render_loop_is_off", "classRenderThreadDispatcher.html#a027cb061f0310623c2ac42ff67fac19d", null ],
     [ "timeout_usec", "classRenderThreadDispatcher.html#a1cc689231ab74d9f525a7a085b16cb2e", null ]
 ];

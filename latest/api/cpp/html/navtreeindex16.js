@@ -1,5 +1,8 @@
 var NAVTREEINDEX16 =
 {
+"classScopedGpuMarkerEx.html#a91bf2b3f135f8a985ef06aee4f71f1af":[1,0,254,0],
+"classScopedGpuMarkerEx.html#a923ad5a88cf4fa7eedcc2001d7019359":[1,0,254,2],
+"classScopedGpuMarkerEx.html#aa88cdf4c0300935f615179db73a5a626":[1,0,254,5],
 "classShaderCompilationHelper.html":[1,0,256],
 "classShaderCompilationManager.html":[1,0,257],
 "classShaderCompilationManager.html#a1f25ae2537fe1a3e28125c09fe6d5d66":[1,0,257,2],
@@ -246,8 +249,5 @@ var NAVTREEINDEX16 =
 "classTileRenderer.html#a70f6f84f8aee08d15617e1b8c078e4bb":[1,0,290,160],
 "classTileRenderer.html#a71a8815f546600672c249b9f9bcbbfb0":[1,0,290,21],
 "classTileRenderer.html#a72257db7d0d0ff196b5b06074bc6e246":[1,0,290,149],
-"classTileRenderer.html#a723902ebd0abd7a0a6ac28248917ef46":[1,0,290,113],
-"classTileRenderer.html#a72acaa36f8faac3477a880976f6caefa":[1,0,290,52],
-"classTileRenderer.html#a72b5c04df77fd0b6625c0a17d212039a":[1,0,290,97],
-"classTileRenderer.html#a76f0cbd22dd9304a7ddad3687c0a914b":[1,0,290,203]
+"classTileRenderer.html#a723902ebd0abd7a0a6ac28248917ef46":[1,0,290,113]
 };

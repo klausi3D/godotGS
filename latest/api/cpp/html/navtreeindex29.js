@@ -1,5 +1,8 @@
 var NAVTREEINDEX29 =
 {
+"namespacespz.html#a761efccd96552117249ca35a2f57c3c1":[0,0,68,15],
+"namespacespz.html#a77bfcd0afb7034aafb8119fb579ebbd1":[0,0,68,64],
+"namespacespz.html#a7a319b0bfe2b42d2175e6e0d7958512f":[0,0,68,53],
 "namespacespz.html#a7de37f62813f863157d703e1875286bc":[0,0,68,52],
 "namespacespz.html#a865ea7a2c7188f81f6694eec96c7f322":[0,0,68,20],
 "namespacespz.html#a8b65f713087228251dc57fd3074d18ac":[0,0,68,71],
@@ -246,8 +249,5 @@ var NAVTREEINDEX29 =
 "sort__benchmark__metrics_8h.html":[2,0,0,0,11,107],
 "sort__benchmark__metrics_8h_source.html":[2,0,0,0,11,107],
 "sort__fallback__policy_8h.html":[2,0,0,0,11,108],
-"sort__fallback__policy_8h_source.html":[2,0,0,0,11,108],
-"sort__order__contract_8h.html":[2,0,0,0,11,109],
-"sort__order__contract_8h_source.html":[2,0,0,0,11,109],
-"sorting__config_8cpp.html":[2,0,0,0,11,110]
+"sort__fallback__policy_8h_source.html":[2,0,0,0,11,108]
 };

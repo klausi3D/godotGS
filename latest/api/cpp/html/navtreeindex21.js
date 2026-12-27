@@ -1,5 +1,8 @@
 var NAVTREEINDEX21 =
 {
+"gaussian__dc__display_8h.html#a8ee9049458a02d81976e3c6a61204021":[2,0,0,0,2,9,0],
+"gaussian__dc__display_8h.html#aef8929e6f77e58518b6bc4541f3d82a6":[2,0,0,0,2,9,3],
+"gaussian__dc__display_8h.html#af7364c064b09d7083baf9466958fe2d3":[2,0,0,0,2,9,1],
 "gaussian__dc__display_8h_source.html":[2,0,0,0,2,9],
 "gaussian__editor__integration_8cpp.html":[2,0,0,0,3,2],
 "gaussian__editor__integration_8h.html":[2,0,0,0,3,3],
@@ -246,8 +249,5 @@ var NAVTREEINDEX21 =
 "gaussian__splat__world__io_8h.html#a17cc2633e50d05074348d805af831f7e":[2,0,0,0,5,11,3],
 "gaussian__splat__world__io_8h_source.html":[2,0,0,0,5,11],
 "gaussian__splat__world__paged_8cpp.html":[2,0,0,0,5,12],
-"gaussian__splat__world__paged_8h.html":[2,0,0,0,5,13],
-"gaussian__splat__world__paged_8h_source.html":[2,0,0,0,5,13],
-"gaussian__splat__world__submission__contract_8h.html":[2,0,0,0,2,65],
-"gaussian__splat__world__submission__contract_8h_source.html":[2,0,0,0,2,65]
+"gaussian__splat__world__paged_8h.html":[2,0,0,0,5,13]
 };

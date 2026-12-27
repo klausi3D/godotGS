@@ -104,6 +104,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a5ba51a7785af62fb5d84e022099feb69" id="r_a5ba51a7785af62fb5d84e022099feb69"><td class="memItemLeft" align="right" valign="top">virtual&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5ba51a7785af62fb5d84e022099feb69">~IRenderThreadDispatcher</a> ()=default</td></tr>
 <tr class="memitem:af639514a5ef0aa4da8620b8cafc6a9cf" id="r_af639514a5ef0aa4da8620b8cafc6a9cf"><td class="memItemLeft" align="right" valign="top">virtual bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af639514a5ef0aa4da8620b8cafc6a9cf">dispatch_call_on_render_thread_blocking</a> (const Callable &amp;p_callable, bool *r_dispatched, bool p_allow_timeout, uint64_t *r_request_id, const char *p_log_prefix)=0</td></tr>
 <tr class="memitem:a30c8bb1f639df68a54889084ca806363" id="r_a30c8bb1f639df68a54889084ca806363"><td class="memItemLeft" align="right" valign="top">virtual bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a30c8bb1f639df68a54889084ca806363">is_render_thread_dispatch_path_active</a> () const =0</td></tr>
+<tr class="memitem:a171ebdb13b96083de74f6032ad90dc82" id="r_a171ebdb13b96083de74f6032ad90dc82"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a171ebdb13b96083de74f6032ad90dc82">send_while_render_loop_is_off</a> ()=0</td></tr>
 <tr class="memitem:a32d4de0097c995128d5a25cec760da51" id="r_a32d4de0097c995128d5a25cec760da51"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a32d4de0097c995128d5a25cec760da51">notify_completed</a> (uint64_t p_request_id)=0</td></tr>
 <tr class="memitem:a7d84093d9bc21eac1910273a510ed26b" id="r_a7d84093d9bc21eac1910273a510ed26b"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7d84093d9bc21eac1910273a510ed26b">set_timeout_usec</a> (uint64_t p_timeout_usec)=0</td></tr>
 <tr class="memitem:ade77770578e0bc585e6822a251e5fd66" id="r_ade77770578e0bc585e6822a251e5fd66"><td class="memItemLeft" align="right" valign="top">virtual uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ade77770578e0bc585e6822a251e5fd66">get_timeout_usec</a> () const =0</td></tr>
@@ -400,6 +401,33 @@ Public Member Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Implemented in <a class="el" href="classRenderThreadDispatcher.html#abe131ac0e41ccef0d4aa996e55b66815">RenderThreadDispatcher</a>.</p>
+
+</div>
+</div>
+<a id="a171ebdb13b96083de74f6032ad90dc82" name="a171ebdb13b96083de74f6032ad90dc82"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a171ebdb13b96083de74f6032ad90dc82">&#9670;&#160;</a></span>send_while_render_loop_is_off()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual void IRenderThreadDispatcher::send_while_render_loop_is_off </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel pure-virtual">pure virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Implemented in <a class="el" href="classRenderThreadDispatcher.html#af2f819fe1731f601ca1789964dd6badd">RenderThreadDispatcher</a>.</p>
 
 </div>
 </div>

@@ -1,5 +1,8 @@
 var NAVTREEINDEX31 =
 {
+"structDrawnNodeGPU.html#a30b1ebc78929a2e5800af9a7b2721bfb":[1,0,78,2],
+"structDrawnNodeGPU.html#ad3a7df88c1f97c530a9bb770b25f6b92":[1,0,78,1],
+"structDrawnNodeGPU.html#ad3f498133ae685fa8a93ba763f1f9504":[1,0,78,3],
 "structDrawnNodeGPU.html#ad4b09c10224e8d5bda65efbf00bf2c5f":[1,0,78,4],
 "structDrawnNodeGPU.html#aee4af8e6e1df5ad6d1a7cd548c017fed":[1,0,78,0],
 "structFloat16Utils_1_1Float16ConversionStats.html":[0,0,0,1],
@@ -246,8 +249,5 @@ var NAVTREEINDEX31 =
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#a7f162dbced367b8a6f727b7d4417d134":[1,0,149,0,20],
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#a817ff51e06b9d4c025a28cd66f5bc9de":[1,0,149,0,8],
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#a82178251e5af326b5d0a3247323981b4":[1,0,149,0,16],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#a86c6ea6e4ee47ae7d82840e849eba558":[1,0,149,0,4],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#a8f822b520e7817531b806ee6b468b269":[1,0,149,0,14],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#a97969fd1be7b7f7674dfab55c9230d16":[1,0,149,0,6],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#a9875ec51b2d1ce4a21a501ae993cad99":[1,0,149,0,7]
+"structGPUSortingPipeline_1_1InstancePipelineInputs.html#a86c6ea6e4ee47ae7d82840e849eba558":[1,0,149,0,4]
 };

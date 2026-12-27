@@ -110,6 +110,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a4a151d6d069581e20ddb980bd590f7f5" id="r_a4a151d6d069581e20ddb980bd590f7f5"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4a151d6d069581e20ddb980bd590f7f5">~RenderThreadDispatcher</a> () override=default</td></tr>
 <tr class="memitem:a0ef324bda2d56225dc4081964910eeb2" id="r_a0ef324bda2d56225dc4081964910eeb2"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0ef324bda2d56225dc4081964910eeb2">dispatch_call_on_render_thread_blocking</a> (const Callable &amp;p_callable, bool *r_dispatched, bool p_allow_timeout, uint64_t *r_request_id, const char *p_log_prefix) override</td></tr>
 <tr class="memitem:a9e87e127d27872ae54203f87dd50cb6c" id="r_a9e87e127d27872ae54203f87dd50cb6c"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9e87e127d27872ae54203f87dd50cb6c">is_render_thread_dispatch_path_active</a> () const override</td></tr>
+<tr class="memitem:af2f819fe1731f601ca1789964dd6badd" id="r_af2f819fe1731f601ca1789964dd6badd"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af2f819fe1731f601ca1789964dd6badd">send_while_render_loop_is_off</a> () override</td></tr>
 <tr class="memitem:a1e1f06d20b5cd03b8c6546ed94acc208" id="r_a1e1f06d20b5cd03b8c6546ed94acc208"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1e1f06d20b5cd03b8c6546ed94acc208">notify_completed</a> (uint64_t p_request_id) override</td></tr>
 <tr class="memitem:aa2dc4a8effdaac44eb2d0321e0b58f85" id="r_aa2dc4a8effdaac44eb2d0321e0b58f85"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa2dc4a8effdaac44eb2d0321e0b58f85">set_timeout_usec</a> (uint64_t p_timeout_usec) override</td></tr>
 <tr class="memitem:a5c2c127306f04970d93432c487fa3d00" id="r_a5c2c127306f04970d93432c487fa3d00"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5c2c127306f04970d93432c487fa3d00">get_timeout_usec</a> () const override</td></tr>
@@ -131,6 +132,7 @@ Protected Attributes</h2></td></tr>
 <tr class="memitem:a1cc689231ab74d9f525a7a085b16cb2e" id="r_a1cc689231ab74d9f525a7a085b16cb2e"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; uint64_t &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1cc689231ab74d9f525a7a085b16cb2e">timeout_usec</a> {15000000}</td></tr>
 <tr class="memitem:aea4687b95c6a2a5fa91e71deec46cce0" id="r_aea4687b95c6a2a5fa91e71deec46cce0"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; uint64_t &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aea4687b95c6a2a5fa91e71deec46cce0">latest_data_request_id</a> {0}</td></tr>
 <tr class="memitem:ac90a26838121dd97c7b832c64a2197cc" id="r_ac90a26838121dd97c7b832c64a2197cc"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; Error &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac90a26838121dd97c7b832c64a2197cc">latest_data_result</a> {OK}</td></tr>
+<tr class="memitem:a027cb061f0310623c2ac42ff67fac19d" id="r_a027cb061f0310623c2ac42ff67fac19d"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; bool &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a027cb061f0310623c2ac42ff67fac19d">sends_while_render_loop_is_off</a> {false}</td></tr>
 </table>
 <a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="a0a272db4891f79e7601115f16b8d7cb9" name="a0a272db4891f79e7601115f16b8d7cb9"></a>
@@ -446,6 +448,33 @@ Protected Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="af2f819fe1731f601ca1789964dd6badd" name="af2f819fe1731f601ca1789964dd6badd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af2f819fe1731f601ca1789964dd6badd">&#9670;&#160;</a></span>send_while_render_loop_is_off()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void RenderThreadDispatcher::send_while_render_loop_is_off </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel override">override</span><span class="mlabel virtual">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Implements <a class="el" href="classIRenderThreadDispatcher.html#a171ebdb13b96083de74f6032ad90dc82">IRenderThreadDispatcher</a>.</p>
+
+</div>
+</div>
 <a id="af5868aea5f5ce84febbf3722fafeff8c" name="af5868aea5f5ce84febbf3722fafeff8c"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#af5868aea5f5ce84febbf3722fafeff8c">&#9670;&#160;</a></span>set_latest_data_result()</h2>
 
@@ -622,6 +651,28 @@ Protected Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">std::atomic&lt;uint64_t&gt; RenderThreadDispatcher::next_request_id {1}</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel protected">protected</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a027cb061f0310623c2ac42ff67fac19d" name="a027cb061f0310623c2ac42ff67fac19d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a027cb061f0310623c2ac42ff67fac19d">&#9670;&#160;</a></span>sends_while_render_loop_is_off</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::atomic&lt;bool&gt; RenderThreadDispatcher::sends_while_render_loop_is_off {false}</td>
         </tr>
       </table>
   </td>

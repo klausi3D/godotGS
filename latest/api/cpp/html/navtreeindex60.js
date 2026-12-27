@@ -1,5 +1,8 @@
 var NAVTREEINDEX60 =
 {
+"structgs__hlod_1_1BakeInput.html#a83b1e1c52104d33d0082d775a04762c9":[1,0,15,5,3],
+"structgs__hlod_1_1BakeInput.html#ad212fe67e544647187994b7daa3c5789":[0,0,22,5,4],
+"structgs__hlod_1_1BakeInput.html#ad212fe67e544647187994b7daa3c5789":[1,0,15,5,4],
 "structgs__hlod_1_1BakeInput.html#ae04859cd85724f4afa57e66fa0cf9310":[0,0,22,5,0],
 "structgs__hlod_1_1BakeInput.html#ae04859cd85724f4afa57e66fa0cf9310":[1,0,15,5,0],
 "structgs__hlod_1_1BakeInput.html#ae4e6ac9538000150b526d91489b81fa4":[0,0,22,5,2],
@@ -246,8 +249,5 @@ var NAVTREEINDEX60 =
 "structgs__hlod_1_1QualityProjected.html#aecd723cd560ac4fedd85ef19167a9835":[1,0,15,20,10],
 "structgs__hlod_1_1QualityProjected.html#af46a264150452817ca95be33f1e85d57":[0,0,22,20,5],
 "structgs__hlod_1_1QualityProjected.html#af46a264150452817ca95be33f1e85d57":[1,0,15,20,5],
-"structgs__hlod_1_1QualityResourceLimits.html":[0,0,22,17],
-"structgs__hlod_1_1QualityResourceLimits.html":[1,0,15,17],
-"structgs__hlod_1_1QualityResourceLimits.html#a046b74588f3aa40dce4bc0f5310ecf80":[0,0,22,17,3],
-"structgs__hlod_1_1QualityResourceLimits.html#a046b74588f3aa40dce4bc0f5310ecf80":[1,0,15,17,3]
+"structgs__hlod_1_1QualityResourceLimits.html":[0,0,22,17]
 };

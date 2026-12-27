@@ -232,6 +232,7 @@ var NAVTREEINDEX11 =
 "classIRenderDeviceManager.html#aeb52efeb1a0baa45b716b018057f63b8":[1,0,187,6],
 "classIRenderDeviceManager.html#af8c47c18fa674188db2ee2e53c14fbc7":[1,0,187,9],
 "classIRenderThreadDispatcher.html":[1,0,194],
+"classIRenderThreadDispatcher.html#a171ebdb13b96083de74f6032ad90dc82":[1,0,194,10],
 "classIRenderThreadDispatcher.html#a2dc9459226678c7099bf8ef98b12ad09":[1,0,194,5],
 "classIRenderThreadDispatcher.html#a30c8bb1f639df68a54889084ca806363":[1,0,194,7],
 "classIRenderThreadDispatcher.html#a32d4de0097c995128d5a25cec760da51":[1,0,194,8],
@@ -239,15 +240,14 @@ var NAVTREEINDEX11 =
 "classIRenderThreadDispatcher.html#a5ba51a7785af62fb5d84e022099feb69":[1,0,194,0],
 "classIRenderThreadDispatcher.html#a724cb89a991ab340152083f92fd90e75":[1,0,194,2],
 "classIRenderThreadDispatcher.html#a74621ae89c0a54be8905d02312fcf05a":[1,0,194,9],
-"classIRenderThreadDispatcher.html#a7d84093d9bc21eac1910273a510ed26b":[1,0,194,11],
+"classIRenderThreadDispatcher.html#a7d84093d9bc21eac1910273a510ed26b":[1,0,194,12],
 "classIRenderThreadDispatcher.html#a8e31b45c4b568e56f5f6ae686e7c2fe2":[1,0,194,4],
-"classIRenderThreadDispatcher.html#ad221c1cdff13818902a2d48ad13ab14b":[1,0,194,10],
+"classIRenderThreadDispatcher.html#ad221c1cdff13818902a2d48ad13ab14b":[1,0,194,11],
 "classIRenderThreadDispatcher.html#ade77770578e0bc585e6822a251e5fd66":[1,0,194,6],
 "classIRenderThreadDispatcher.html#af639514a5ef0aa4da8620b8cafc6a9cf":[1,0,194,1],
 "classIRenderer.html":[1,0,188],
 "classIRenderer.html#a1aa1c9106d97d8eb3b8f73a2bddcdb86":[1,0,188,0],
 "classIRendererConfig.html":[1,0,189],
 "classIRendererConfig.html#a07a2d1837ba7e96633f868c54fd634ec":[1,0,189,19],
-"classIRendererConfig.html#a08a34b595022ee455ac9709a97bec359":[1,0,189,3],
-"classIRendererConfig.html#a0da6447f381780d155b310bed19c0a37":[1,0,189,24]
+"classIRendererConfig.html#a08a34b595022ee455ac9709a97bec359":[1,0,189,3]
 };

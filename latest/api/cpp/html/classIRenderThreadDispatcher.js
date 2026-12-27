@@ -10,6 +10,7 @@ var classIRenderThreadDispatcher =
     [ "is_render_thread_dispatch_path_active", "classIRenderThreadDispatcher.html#a30c8bb1f639df68a54889084ca806363", null ],
     [ "notify_completed", "classIRenderThreadDispatcher.html#a32d4de0097c995128d5a25cec760da51", null ],
     [ "promote_latest_data_request_id", "classIRenderThreadDispatcher.html#a74621ae89c0a54be8905d02312fcf05a", null ],
+    [ "send_while_render_loop_is_off", "classIRenderThreadDispatcher.html#a171ebdb13b96083de74f6032ad90dc82", null ],
     [ "set_latest_data_result", "classIRenderThreadDispatcher.html#ad221c1cdff13818902a2d48ad13ab14b", null ],
     [ "set_timeout_usec", "classIRenderThreadDispatcher.html#a7d84093d9bc21eac1910273a510ed26b", null ]
 ];
