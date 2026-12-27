@@ -850,7 +850,7 @@ Compressed sizes per tier:
 | Item | GB | Label |
 |---|---|---|
 | OS, tools, runner | 30 | [E], measured by `df` in BV-06a before M1 |
-| Dev scons cache (`cache_limit=50`, GiB) | 53.7 | config, unchanged |
+| Dev scons cache (`cache_limit=50`, GiB; 35 since 2026-12-27, 37.6 GB) | 53.7 | config, unchanged |
 | Optimized scons cache (`cache_limit=15`) | 16.1 | proposal |
 | Workspace, bin, artifacts | 20 | [E] |
 | Enforced free margin (25 GiB) | 26.8 | proposal |

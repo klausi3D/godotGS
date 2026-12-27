@@ -560,13 +560,13 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		};
 		scene.world_node->set_world(second);
 		scene.world_node->apply_world(); // At once.
-		for (int i = 0; i < 4; ++i) { frame(); }
-		REQUIRE_MESSAGE(draws(second), "premise: ", state.hlod_reason);
+		const auto direct_shown = TestGaussianSplatting::gs_pump_until([&]() { frame(); return draws(second); }, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 4);
+		if (!direct_shown.ready()) { FAIL("premise: the applied world is not drawn (", state.hlod_reason, ") ", direct_shown.describe()); return; }
 		const Vector<Vector<uint8_t>> direct = buffers();
 		scene.world_node->set_world(first);
 		scene.world_node->apply_world();
-		for (int i = 0; i < 4; ++i) { frame(); }
-		REQUIRE(draws(first));
+		const auto first_back = TestGaussianSplatting::gs_pump_until([&]() { frame(); return draws(first); }, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 4);
+		if (!first_back.ready()) { FAIL("premise: the first world is not drawn again (", state.hlod_reason, ") ", first_back.describe()); return; }
 
 		renderer->test_reset_hlod_route_peak();
 		scene.world_node->set_world(second);
@@ -618,7 +618,11 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		Ref<GaussianSplatRenderer> renderer;
 		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
 	} clear_override{ renderer };
-	for (int i = 0; i < 8; ++i) { render_frame(scene.tree, renderer, target, view); } // Nothing retires any more.
+	const auto settled = TestGaussianSplatting::gs_pump_until([&]() {
+		render_frame(scene.tree, renderer, target, view);
+		return state.hlod_frame_active && state.hlod_route_ledger.retiring_bytes() == 0;
+	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 8);
+	if (!settled.ready()) { FAIL("premise: something still retires, ", state.hlod_route_ledger.retiring_bytes(), " bytes, ", settled.describe()); return; }
 	// Room for what is there and three quarters of another atlas.
 	const uint64_t atlas = uint64_t(state.hlod_prepared_snapshot->leaf_count + state.hlod_prepared_snapshot->parent_count) * sizeof(PackedGaussian);
 	const int64_t tight = int64_t(state.hlod_route_ledger.total() + atlas / 4u * 3u);
@@ -662,7 +666,11 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		Ref<GaussianSplatRenderer> renderer;
 		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
 	} clear_override{ renderer };
-	for (int i = 0; i < 8; ++i) { render_frame(scene.tree, renderer, target, view); } // Nothing retires any more.
+	const auto settled = TestGaussianSplatting::gs_pump_until([&]() {
+		render_frame(scene.tree, renderer, target, view);
+		return state.hlod_frame_active && state.hlod_route_ledger.retiring_bytes() == 0;
+	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 8);
+	if (!settled.ready()) { FAIL("premise: something still retires, ", state.hlod_route_ledger.retiring_bytes(), " bytes, ", settled.describe()); return; }
 	// Room for the drawn bundle, one more like it and half an atlas: not for a third atlas.
 	const uint64_t atlas = uint64_t(state.hlod_prepared_snapshot->leaf_count + state.hlod_prepared_snapshot->parent_count) * sizeof(PackedGaussian);
 	const int64_t tight = int64_t(state.hlod_route_ledger.total() + state.hlod_relative.bytes + atlas / 2u);
@@ -674,8 +682,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		render_frame(scene.tree, renderer, target, view);
 		return state.hlod_incoming.is_complete();
 	});
-	REQUIRE_MESSAGE(loaded.ready(), "premise: the world was not uploaded beside the drawn one under G = ", tight, " ", loaded.describe());
-	REQUIRE_MESSAGE(state.hlod_prepared_snapshot->source_world == first, "premise: the exchange came before the object");
+	if (!loaded.ready()) { FAIL("premise: the world was not uploaded beside the drawn one under G = ", tight, " ", loaded.describe()); return; }
+	if (state.hlod_prepared_snapshot.is_null() || state.hlod_prepared_snapshot->source_world != first) { FAIL("premise: the exchange came before the object"); return; }
 	const RID uploaded = state.hlod_incoming.atlas.owned[0];
 	scene.add_object();
 	scene.tree->process(0.0);
@@ -741,8 +749,11 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		} else {
 			REQUIRE_MESSAGE(scene.world_node->get_edit_status() == GaussianSplatWorld3D::EDIT_STATUS_UPDATING, "premise: the world was not prepared");
 			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
-			for (int i = 0; i < 5000 && gate.load() != 2; ++i) { OS::get_singleton()->delay_usec(1000); }
-			REQUIRE_MESSAGE(gate.load() == 2, "premise: the worker did not begin");
+			const auto began = TestGaussianSplatting::gs_pump_until([&]() { // No frame drives the worker.
+				OS::get_singleton()->delay_usec(1000);
+				return gate.load() == 2;
+			});
+			if (!began.ready()) { FAIL("premise: the worker did not begin ", began.describe()); return; }
 			broken->get_gaussian_data()->set_opacities(opacities);
 		}
 		gate = 0;

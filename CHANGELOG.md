@@ -480,6 +480,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `payload_resident_only_reason` is empty, and `total_splats` is the number of splats in the file.
 - **Glass in the first picture of a splat world is right within moments, also with a tight memory budget**. With little room in
   `rendering/gaussian_splatting/hlod/route_vram_budget_mb` the splats could cover the glass for a minute after the start (#1949)
+- **Areas of very small splats are no longer black** (#1851). The HLOD cut can draw a node whose splats are all far below a
+  pixel, next to a sibling the view still resolves. The tile binner dropped every splat under 0.3 px, so such areas showed
+  black cells in a world. Now it thins small splats instead, up to a radius of about 0.9 px: it draws a share of at least a
+  quarter, chosen by each splat's stable identity, with its opacity scaled so the area keeps its brightness, and corrects the
+  energy of splats up to 1 px. Where many splats are that small this costs time: on a real capture of 400,000 splats seen
+  from far away a frame takes 6.0 instead of 3.9 ms at 1080p and 4.5 instead of 3.9 ms at 2160p (RTX 3090); close up it costs
+  about the same. Seen from far away after a near view it takes less than before (6.0 instead of 8.2 ms at 1080p), because
+  the old cull kept drawing small splats it had drawn once. Such areas show a fine grain that shimmers while the camera
+  moves: on generated test worlds, driving slowly forward, 7 to 11 % of the pixels of a formerly black area flicker (before:
+  2 to 3 %, as the area was black; an 8x supersampled reference: none). Over the whole picture more pixels flicker weakly
+  (78 instead of 67 to 72 %), the strongest flicker is weaker (99th percentile 2.3 instead of 2.7 to 3.0 of 255). A real
+  capture seen from far away shimmers as before. The real fix is in the HLOD tree (#1883). `cull/tiny_splat_screen_radius`
+  is now the edge of the thinning (a standard deviation; a radius of about three times the value); values below 0.1 turn the
+  thinning off.
 - **Editing the splats of a shown world from a thread no longer ends the program**. A world that is drawn from memory without a
   tree, for example one with more than 300,000 splats, could end the program when a script made it smaller at the wrong moment.
 - **Splats no longer cover a flat mesh that lies on them** (#1922). A rug 2 cm above a splat floor was covered by up to 77 % of the

@@ -75,7 +75,7 @@ env:
   # written (baseline_qa.yml gpu-tests uses it too), never the one the world lanes build
   # from: a wrong object there would end up in a world cache that stays. The schedule and
   # dispatches share the world lanes' cache, so a state built there costs about a minute.
-  GS_COMBINED_SCONS_CACHE: "${{ github.event_name == 'pull_request' && 'cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50' || 'cache_path=/opt/actions-runner/godotgs-scons-cache-opt cache_limit=15' }}"
+  GS_COMBINED_SCONS_CACHE: "${{ github.event_name == 'pull_request' && 'cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=35' || 'cache_path=/opt/actions-runner/godotgs-scons-cache-opt cache_limit=15' }}"
 
 jobs:
   build-linux-editor:
