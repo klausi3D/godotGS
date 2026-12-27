@@ -9,6 +9,7 @@
 #include "../core/gaussian_splat_world.h"
 #include "../core/gs_low_pass_compensation.h"
 #include "../lod/hlod_resident_auto_tree.h"
+#include "../lod/hlod_world_preparation.h"
 #include "../lod/hlod_world_route_check.h"
 #include "gaussian_splat_render_instance.h"
 
@@ -118,6 +119,24 @@ private:
     String hlod_submission_refused_reason;
     int hlod_submission_refused_frames = 0;
     Ref<GaussianSplatHlodRuntimeData> hlod_submitted_snapshot;
+    // #1933: what is to replace the drawn world, while a worker prepares it and the renderer uploads it: another world assigned to
+    // this node, or the new tree of the drawn one after an edit. Until it is shown, `world` and all that follows from it stay the
+    // drawn world's. Whatever needs a new submission meanwhile takes it over at once (_take_over_next_world()). Main thread.
+    struct NextWorld {
+        bool active = false;
+        Ref<GaussianSplatWorld> world; // Null after an edit.
+        Dictionary metadata; // The world's, read before the worker locks it.
+        gs_hlod_resident_auto_tree::Build edit;
+        gs_hlod_world_preparation::Preparation::Result prepared;
+        bool started = false; // Its preparation. The one of a world that was replaced before it was ready may still run.
+        bool uploading = false;
+        bool at_once = false; // Hidden meanwhile: no upload beside a world that nobody sees.
+    };
+    NextWorld next_world;
+    gs_hlod_world_preparation::Preparation world_preparation;
+    gs_hlod_world_preparation::Disposal world_disposal;
+    Ref<GaussianSplatHlodRuntimeData> hlod_next_snapshot; // Of a world with its own tree, for the submission that shows it.
+    bool renderer_has_next_world = false;
     Ref<GaussianSplatHlodRuntimeData> hlod_edited_snapshot;
     uint64_t hlod_outdated_since_usec = 0;
     bool hlod_uncommitted_counted = false;
@@ -217,6 +236,19 @@ private:
     void _forget_hlod_auto_tree();
     void _update_hlod_edit_state();
     void _set_hlod_submitted_snapshot(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot);
+    bool _prepare_next_world(const Ref<GaussianSplatWorld> &p_world); // False: not possible now, or nothing is drawn yet.
+    bool _prepare_edited_world(const gs_hlod_resident_auto_tree::Build &p_edit);
+    bool _can_prepare() const;
+    void _advance_next_world();
+    void _show_next_world();
+    bool _take_over_next_world(); // `world` and its tree become the next one's, without a submission. False: there is none.
+    void _drop_next_world();
+    void _withdraw_next_world(); // From the renderer.
+    Dictionary _assigned_metadata() const { return next_world.world.is_valid() ? next_world.metadata : (world.is_valid() ? world->get_metadata() : Dictionary()); }
+    void _assign_world(const Ref<GaussianSplatWorld> &p_world);
+    void _accept_hlod_rebuild(const gs_hlod_resident_auto_tree::Build &p_build);
+    EditStatus _get_drawn_edit_status() const;
+    void _set_world_now(const Ref<GaussianSplatWorld> &p_world);
     void _on_frame_pre_draw();
     void _on_world_slot_free();
     void _on_world_slot_lost();
@@ -258,11 +290,12 @@ public:
     ~GaussianSplatWorld3D();
 
     void set_world(const Ref<GaussianSplatWorld> &p_world);
-    Ref<GaussianSplatWorld> get_world() const { return world; }
+    Ref<GaussianSplatWorld> get_world() const { return next_world.world.is_valid() ? next_world.world : world; }
     // The world has splats, and only this scene refers to it. A scene file cannot store them (#1795). The object metadata
     // `_skip_save_`, with which the engine's savers leave a resource out, says that this is meant: a script builds it again.
     bool has_world_without_file() const {
-        return world.is_valid() && world->is_built_in() && world->get_splat_count() > 0 && !bool(world->get_meta(SNAME("_skip_save_"), false));
+        const Ref<GaussianSplatWorld> assigned = get_world();
+        return assigned.is_valid() && assigned->is_built_in() && assigned->get_splat_count() > 0 && !bool(assigned->get_meta(SNAME("_skip_save_"), false));
     }
 
     void set_auto_apply_on_ready(bool p_enabled);
