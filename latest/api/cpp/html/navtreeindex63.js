@@ -1,5 +1,12 @@
 var NAVTREEINDEX63 =
 {
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a4296adcc14a0a8692d615de97343334f":[1,0,304,0,6],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a83ae4de0981483b14633740089f0f7b8":[1,0,304,0,4],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#af764edea42c38a3d6df05a1c65ceee50":[1,0,304,0,1],
+"structStreamingQueuePressureController_1_1ScanBudgetResult.html":[1,0,304,1],
+"structStreamingQueuePressureController_1_1ScanBudgetResult.html#a9f2a9ebcfe165c5f39aa8da22f241aa4":[1,0,304,1,0],
+"structStreamingQueuePressureController_1_1ScanBudgetResult.html#aadaf2d60812abdbc40999cbfe7f438b6":[1,0,304,1,1],
+"structStreamingQueuePressureController_1_1ScanBudgetResult.html#ab11656c7f63b30ca90f90509dc6458e5":[1,0,304,1,2],
 "structStreamingQueuePressureController_1_1VisibleScanStarvationInput.html":[1,0,304,4],
 "structStreamingQueuePressureController_1_1VisibleScanStarvationInput.html#a1d6b9f80a2c0d9075f91c9845b1dad5e":[1,0,304,4,1],
 "structStreamingQueuePressureController_1_1VisibleScanStarvationInput.html#a31830c5cc42fa29223d18bb925aae3d6":[1,0,304,4,2],
@@ -242,12 +249,5 @@ var NAVTREEINDEX63 =
 "structTilePrefixScanStage.html#a5043990372d0df4f02169ba64c0b8bba":[1,0,311,4],
 "structTilePrefixScanStage.html#a50e6ae7cd36dc620a8cee41fed361ad1":[1,0,311,19],
 "structTilePrefixScanStage.html#a53327882cd260df1b35fa3ac2933abad":[1,0,311,2],
-"structTilePrefixScanStage.html#a53327882cd260df1b35fa3ac2933abada780f594de1b3352f61ad7b4aa535a32e":[1,0,311,2,0],
-"structTilePrefixScanStage.html#a53327882cd260df1b35fa3ac2933abadaa7ff97a766840dc2ab063e3f385215f8":[1,0,311,2,2],
-"structTilePrefixScanStage.html#a53327882cd260df1b35fa3ac2933abadab362fb9f2c317492e7ba67a75be8ab03":[1,0,311,2,1],
-"structTilePrefixScanStage.html#a5f835a81d2bc1f4b3c1885c3c492aabb":[1,0,311,17],
-"structTilePrefixScanStage.html#a6dbdbde9f627e3d18a14e5dfafe90830":[1,0,311,15],
-"structTilePrefixScanStage.html#a74e7b09cefa031dcc61a9d6bcdb3e5ef":[1,0,311,5],
-"structTilePrefixScanStage.html#a751c326a74e550e3b6102fa688cf1b00":[1,0,311,12],
-"structTilePrefixScanStage.html#a7c65859c60e2ba657d575199b57ad169":[1,0,311,8]
+"structTilePrefixScanStage.html#a53327882cd260df1b35fa3ac2933abada780f594de1b3352f61ad7b4aa535a32e":[1,0,311,2,0]
 };

@@ -1,5 +1,12 @@
 var NAVTREEINDEX61 =
 {
+"structRasterStats.html#aa50560f5b5aac74302e7de26e6d3bb52":[1,0,240,5],
+"structRasterStats.html#aa510c61762a5f4a2988d8d207bdcdc18":[1,0,240,2],
+"structRasterStats.html#aac9054ae5e4a9493344ad2600e3f19d4":[1,0,240,13],
+"structRasterStats.html#abb414c0f4b0fc1fbfaedcba2a14ae435":[1,0,240,14],
+"structRasterStats.html#abdbff9c8a72cc3ee511c111653b70da1":[1,0,240,12],
+"structRasterStats.html#acb7214dc7dfbdb4dc5113feb4ae9f58b":[1,0,240,15],
+"structRasterStats.html#acee30debbfb6afd29dee3533540f9a8d":[1,0,240,36],
 "structRasterStats.html#ad1ae2a5ef6bfb6639d8bee017e0ac8e6":[1,0,240,6],
 "structRasterStats.html#ad8f5bdf350c4dab0d14842b1d37db0a4":[1,0,240,31],
 "structRasterStats.html#adca5e258a91741d44a6db9330383e3d7":[1,0,240,19],
@@ -242,12 +249,5 @@ var NAVTREEINDEX61 =
 "structResourceOwnerMismatchContract_1_1Decision.html#adcbd656d06f18bf345e45ddcef819dc6":[1,0,266,1,0],
 "structResourceOwnerMismatchContract_1_1Inputs.html":[1,0,266,0],
 "structResourceOwnerMismatchContract_1_1Inputs.html#a2f160f2a1f4ce09b0439ef841718da78":[1,0,266,0,1],
-"structResourceOwnerMismatchContract_1_1Inputs.html#a38a815c29a5b7aafe224ac6a678607bb":[1,0,266,0,2],
-"structResourceOwnerMismatchContract_1_1Inputs.html#a3da395fa16986b846ef8259e1352788b":[1,0,266,0,3],
-"structResourceOwnerMismatchContract_1_1Inputs.html#aa3dd64de1e27b1117b97bd2f31a477c0":[1,0,266,0,0],
-"structSHCompressionMetrics.html":[1,0,274],
-"structSHCompressionMetrics.html#a3e49ff84e5005d26b578e102f0bcc80e":[1,0,274,1],
-"structSHCompressionMetrics.html#a7c8a695faa1a0acec1a11b9a411f53d1":[1,0,274,0],
-"structSHCompressionMetrics.html#a9f9d0156536676ff63fde3e02f6b4a17":[1,0,274,2],
-"structSHCompressionMetrics.html#ad8ab71ece81f1eedf39e3b1ca397ec14":[1,0,274,3]
+"structResourceOwnerMismatchContract_1_1Inputs.html#a38a815c29a5b7aafe224ac6a678607bb":[1,0,266,0,2]
 };

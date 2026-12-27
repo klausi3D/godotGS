@@ -157,5 +157,9 @@ digraph "hlod_node_pack.cpp"
   Node47 -> Node4 [id="edge104_Node000047_Node000004",color="steelblue1",style="solid",tooltip=" "];
   Node47 -> Node48 [id="edge105_Node000047_Node000048",color="steelblue1",style="solid",tooltip=" "];
   Node48 [id="Node000048",label="cmath",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
-  Node1 -> Node48 [id="edge106_Node000001_Node000048",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node8 [id="edge106_Node000001_Node000008",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node49 [id="edge107_Node000001_Node000049",color="steelblue1",style="solid",tooltip=" "];
+  Node49 [id="Node000049",label="core/templates/hash\l_set.h",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
+  Node1 -> Node5 [id="edge108_Node000001_Node000005",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node48 [id="edge109_Node000001_Node000048",color="steelblue1",style="solid",tooltip=" "];
 }

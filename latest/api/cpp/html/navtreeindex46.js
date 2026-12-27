@@ -1,5 +1,12 @@
 var NAVTREEINDEX46 =
 {
+"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ada336972237dd0c5aabab31e3a78178a":[1,0,140,3,0],
+"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#adf287b58e7ee74f24d7873749c8ebb3b":[1,0,140,3,11],
+"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ae53f5d241f7650b3a88b31553c0f6129":[1,0,140,3,16],
+"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#aead4fb556efd0021817c27fdbd02d337":[1,0,140,3,5],
+"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#aed17354ca40c17b4266e05644ff1d0d6":[1,0,140,3,1],
+"structGaussianSplatSceneDirector_1_1SubmissionCounts.html":[1,0,140,2],
+"structGaussianSplatSceneDirector_1_1SubmissionCounts.html#a2a60914b505c773d6dc1dde742708490":[1,0,140,2,0],
 "structGaussianSplatSceneDirector_1_1SubmissionCounts.html#ad92f7516b466ac0b6069e1ce879ce283":[1,0,140,2,1],
 "structGaussianSplatSceneDirector_1_1WorldSettings.html":[1,0,140,5],
 "structGaussianSplatSceneDirector_1_1WorldSettings.html#a19bcb7fa4840411980103092f2a2a25b":[1,0,140,5,3],
@@ -242,12 +249,5 @@ var NAVTREEINDEX46 =
 "structGaussianSplatting_1_1ChunkLODPlan.html#aa4d14cf80ceb5c5c12abe624e9f4de45":[1,0,9,10,1],
 "structGaussianSplatting_1_1ChunkLODPlan.html#ae87b224f3c48ab675950a1ca5a16ccb8":[0,0,12,11,2],
 "structGaussianSplatting_1_1ChunkLODPlan.html#ae87b224f3c48ab675950a1ca5a16ccb8":[1,0,9,10,2],
-"structGaussianSplatting_1_1ChunkLODPlan.html#aec0cced81ebac976ba2401bb56ab8663":[0,0,12,11,3],
-"structGaussianSplatting_1_1ChunkLODPlan.html#aec0cced81ebac976ba2401bb56ab8663":[1,0,9,10,3],
-"structGaussianSplatting_1_1ChunkLODSelection.html":[0,0,12,9],
-"structGaussianSplatting_1_1ChunkLODSelection.html":[1,0,9,8],
-"structGaussianSplatting_1_1ChunkLODSelection.html#a05392b2649a3b3d2408c7c000a21e8b4":[0,0,12,9,5],
-"structGaussianSplatting_1_1ChunkLODSelection.html#a05392b2649a3b3d2408c7c000a21e8b4":[1,0,9,8,5],
-"structGaussianSplatting_1_1ChunkLODSelection.html#a05e485e86ae9ee1be7e5af3b3830764d":[0,0,12,9,3],
-"structGaussianSplatting_1_1ChunkLODSelection.html#a05e485e86ae9ee1be7e5af3b3830764d":[1,0,9,8,3]
+"structGaussianSplatting_1_1ChunkLODPlan.html#aec0cced81ebac976ba2401bb56ab8663":[0,0,12,11,3]
 };

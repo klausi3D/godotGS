@@ -1,5 +1,12 @@
 var NAVTREEINDEX34 =
 {
+"structGPUCuller_1_1CullingState.html#af5220a258df14d3c8a5fe4144d925c36":[1,0,154,1,14],
+"structGPUCuller_1_1CullingSummary.html":[1,0,154,4],
+"structGPUCuller_1_1CullingSummary.html#a17d52c2e14d07c699c583cbe3e387f97":[1,0,154,4,2],
+"structGPUCuller_1_1CullingSummary.html#a2b62f817ad9e8dfc3ec796dbc4bfbf2c":[1,0,154,4,3],
+"structGPUCuller_1_1CullingSummary.html#a71d5f63378f65511ad612a3ebec0309f":[1,0,154,4,10],
+"structGPUCuller_1_1CullingSummary.html#a7fe6cf2cd551aaa6a6991325130fabed":[1,0,154,4,7],
+"structGPUCuller_1_1CullingSummary.html#a8d6929df70957d0dac760b4d982ea5e2":[1,0,154,4,6],
 "structGPUCuller_1_1CullingSummary.html#a921072085e859c89a4fbf57f6cb2c20f":[1,0,154,4,4],
 "structGPUCuller_1_1CullingSummary.html#a9e617d5b2062df11f2f8b0b49825517c":[1,0,154,4,8],
 "structGPUCuller_1_1CullingSummary.html#aa1de80ef52678d1d26c1742d1acc5947":[1,0,154,4,1],
@@ -242,12 +249,5 @@ var NAVTREEINDEX34 =
 "structGaussianRenderConfig_1_1RenderConfig.html#a1c991fc280669090d8084bfb6897710b":[0,0,2,0,2],
 "structGaussianRenderConfig_1_1RenderConfig.html#a1c991fc280669090d8084bfb6897710b":[1,0,1,0,2],
 "structGaussianRenderConfig_1_1RenderConfig.html#a47ab23885726834362000d00ca0d5243":[0,0,2,0,1],
-"structGaussianRenderConfig_1_1RenderConfig.html#a47ab23885726834362000d00ca0d5243":[1,0,1,0,1],
-"structGaussianRenderConfig_1_1RenderConfig.html#ad1580925a63cd6af03435117d5185dec":[0,0,2,0,0],
-"structGaussianRenderConfig_1_1RenderConfig.html#ad1580925a63cd6af03435117d5185dec":[1,0,1,0,0],
-"structGaussianRenderConfig_1_1StateUniformData.html":[0,0,2,3],
-"structGaussianRenderConfig_1_1StateUniformData.html":[1,0,1,3],
-"structGaussianRenderConfig_1_1StateUniformData.html#a1bd6925b5ea3b54d0edf36017a9633a4":[0,0,2,3,5],
-"structGaussianRenderConfig_1_1StateUniformData.html#a1bd6925b5ea3b54d0edf36017a9633a4":[1,0,1,3,5],
-"structGaussianRenderConfig_1_1StateUniformData.html#a4333d45ab940603bcf3271494e0d1b91":[0,0,2,3,2]
+"structGaussianRenderConfig_1_1RenderConfig.html#a47ab23885726834362000d00ca0d5243":[1,0,1,0,1]
 };

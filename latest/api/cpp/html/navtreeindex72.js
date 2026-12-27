@@ -1,5 +1,12 @@
 var NAVTREEINDEX72 =
 {
+"structgs__hlod__runtime_1_1NodeResidency_1_1NodeInfo.html#a66727aac00579c912938730546e482fb":[0,0,36,1,0,0],
+"structgs__hlod__runtime_1_1NodeResidency_1_1NodeInfo.html#a66727aac00579c912938730546e482fb":[1,0,26,1,0,0],
+"structgs__hlod__runtime_1_1NodeResidency_1_1NodeInfo.html#a9045c43e16959e265c3c5d780f00c06c":[0,0,36,1,0,2],
+"structgs__hlod__runtime_1_1NodeResidency_1_1NodeInfo.html#a9045c43e16959e265c3c5d780f00c06c":[1,0,26,1,0,2],
+"structgs__hlod__runtime_1_1NodeResidency_1_1OwnerStats.html":[0,0,36,1,4],
+"structgs__hlod__runtime_1_1NodeResidency_1_1OwnerStats.html":[1,0,26,1,4],
+"structgs__hlod__runtime_1_1NodeResidency_1_1OwnerStats.html#a069f90642bfcf0bb10b1532d619137e7":[0,0,36,1,4,2],
 "structgs__hlod__runtime_1_1NodeResidency_1_1OwnerStats.html#a069f90642bfcf0bb10b1532d619137e7":[1,0,26,1,4,2],
 "structgs__hlod__runtime_1_1NodeResidency_1_1OwnerStats.html#a09ef27901e856aac50477940eb268dc4":[0,0,36,1,4,1],
 "structgs__hlod__runtime_1_1NodeResidency_1_1OwnerStats.html#a09ef27901e856aac50477940eb268dc4":[1,0,26,1,4,1],
@@ -242,12 +249,5 @@ var NAVTREEINDEX72 =
 "structgs__hlod__runtime_1_1TransitionGroup.html#adf45374e01dbefe53d3df15f2e56920f":[0,0,36,6,5],
 "structgs__hlod__runtime_1_1TransitionGroup.html#adf45374e01dbefe53d3df15f2e56920f":[1,0,26,6,5],
 "structgs__hlod__runtime_1_1ViewSet_1_1AdmitResult.html":[0,0,36,17,0],
-"structgs__hlod__runtime_1_1ViewSet_1_1AdmitResult.html":[1,0,26,17,0],
-"structgs__hlod__runtime_1_1ViewSet_1_1AdmitResult.html#a65cbd6865a2f29d9dbdbe16d7ea6e243":[0,0,36,17,0,2],
-"structgs__hlod__runtime_1_1ViewSet_1_1AdmitResult.html#a65cbd6865a2f29d9dbdbe16d7ea6e243":[1,0,26,17,0,2],
-"structgs__hlod__runtime_1_1ViewSet_1_1AdmitResult.html#a6dbba8a6def983a0d1af156314e9c962":[0,0,36,17,0,3],
-"structgs__hlod__runtime_1_1ViewSet_1_1AdmitResult.html#a6dbba8a6def983a0d1af156314e9c962":[1,0,26,17,0,3],
-"structgs__hlod__runtime_1_1ViewSet_1_1AdmitResult.html#a85a7dfeefa342a12661e8402b893da14":[0,0,36,17,0,1],
-"structgs__hlod__runtime_1_1ViewSet_1_1AdmitResult.html#a85a7dfeefa342a12661e8402b893da14":[1,0,26,17,0,1],
-"structgs__hlod__runtime_1_1ViewSet_1_1AdmitResult.html#ad8f7bbc500339b7f3e18b83fac31044f":[0,0,36,17,0,0]
+"structgs__hlod__runtime_1_1ViewSet_1_1AdmitResult.html":[1,0,26,17,0]
 };

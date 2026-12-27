@@ -1,5 +1,12 @@
 var NAVTREEINDEX75 =
 {
+"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#a850d548fe8d57fc2f102d2748e6efe09":[0,0,50,8,1,2],
+"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#a850d548fe8d57fc2f102d2748e6efe09":[1,0,35,8,1,2],
+"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#ac433cd4404dc9746ed5141e7bb31595f":[0,0,50,8,1,3],
+"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#ac433cd4404dc9746ed5141e7bb31595f":[1,0,35,8,1,3],
+"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#adee4bc6555e57ec6bdb9b04854989956":[0,0,50,8,1,1],
+"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#adee4bc6555e57ec6bdb9b04854989956":[1,0,35,8,1,1],
+"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#ae7f2acdb2c089818b1672e0a636142b6":[0,0,50,8,1,0],
 "structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#ae7f2acdb2c089818b1672e0a636142b6":[1,0,35,8,1,0],
 "structgs__shadow__caster_1_1LightPassInfo.html":[0,0,50,3],
 "structgs__shadow__caster_1_1LightPassInfo.html":[1,0,35,3],
@@ -242,12 +249,5 @@ var NAVTREEINDEX75 =
 "structgs__shadow__refresh_1_1ContentIndex.html#ada782402d9280bf84620a6d7bd2ec099":[0,0,53,3,4],
 "structgs__shadow__refresh_1_1ContentIndex.html#ada782402d9280bf84620a6d7bd2ec099":[1,0,38,3,4],
 "structgs__shadow__refresh_1_1ContentIndex.html#ae821b11992bf6175a305dcf3e3302683":[0,0,53,3,9],
-"structgs__shadow__refresh_1_1ContentIndex.html#ae821b11992bf6175a305dcf3e3302683":[1,0,38,3,9],
-"structgs__shadow__refresh_1_1ContentIndex.html#af457ab87d9056d7875490f49a6b8d858":[0,0,53,3,6],
-"structgs__shadow__refresh_1_1ContentIndex.html#af457ab87d9056d7875490f49a6b8d858":[1,0,38,3,6],
-"structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html":[0,0,53,3,0],
-"structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html":[1,0,38,3,0],
-"structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html#a4467ae6946d2ff0d9c57f9907f530cd8":[0,0,53,3,0,3],
-"structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html#a4467ae6946d2ff0d9c57f9907f530cd8":[1,0,38,3,0,3],
-"structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html#a44b055a44e8e9a8f0fc6bcc08b2ea5af":[0,0,53,3,0,4]
+"structgs__shadow__refresh_1_1ContentIndex.html#ae821b11992bf6175a305dcf3e3302683":[1,0,38,3,9]
 };

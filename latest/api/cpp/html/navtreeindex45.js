@@ -1,5 +1,12 @@
 var NAVTREEINDEX45 =
 {
+"structGaussianSplatRenderer_1_1FrameBackendPlan.html#a97596662a2d6f755007234e2904dcb98":[1,0,138,1,3],
+"structGaussianSplatRenderer_1_1FrameBackendPlan.html#aa27a143bd815a48f1bedf5a0894c59ec":[1,0,138,1,2],
+"structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html":[1,0,138,12],
+"structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#a06011d3a7384863806a7cbf39804a092":[1,0,138,12,4],
+"structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#a22304452cee2a363e29dd628f9970605":[1,0,138,12,1],
+"structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#a23fb1b44ea2966276d006e06a3a08d0b":[1,0,138,12,0],
+"structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#a7ce87c5607c83df83070f0cf9de37756":[1,0,138,12,2],
 "structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#a90e4f32990d6c9cb2a9c1f7819f446fe":[1,0,138,12,3],
 "structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#ab4b631dbd6edbf8f09691a83e2f70954":[1,0,138,12,6],
 "structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#ad5c064388924ee2661dcc4286d7a473f":[1,0,138,12,5],
@@ -242,12 +249,5 @@ var NAVTREEINDEX45 =
 "structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ab8e3735a060f8ae13ab12f4ba348f646":[1,0,140,3,14],
 "structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#aba6bde95ecf800f87b14aaf265ed3dad":[1,0,140,3,3],
 "structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ac0129c264841f756353881af23a71fcf":[1,0,140,3,15],
-"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ac9f91854661dcfd69ebf5c212c5d5f67":[1,0,140,3,9],
-"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ada336972237dd0c5aabab31e3a78178a":[1,0,140,3,0],
-"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#adf287b58e7ee74f24d7873749c8ebb3b":[1,0,140,3,11],
-"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ae53f5d241f7650b3a88b31553c0f6129":[1,0,140,3,16],
-"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#aead4fb556efd0021817c27fdbd02d337":[1,0,140,3,5],
-"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#aed17354ca40c17b4266e05644ff1d0d6":[1,0,140,3,1],
-"structGaussianSplatSceneDirector_1_1SubmissionCounts.html":[1,0,140,2],
-"structGaussianSplatSceneDirector_1_1SubmissionCounts.html#a2a60914b505c773d6dc1dde742708490":[1,0,140,2,0]
+"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ac9f91854661dcfd69ebf5c212c5d5f67":[1,0,140,3,9]
 };

@@ -1,5 +1,12 @@
 var NAVTREEINDEX48 =
 {
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a01dff86caa219adffd40643618df1353":[1,0,9,1,7,0],
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a51f28d7c6869d1cd959f286eb2b101d6":[0,0,12,2,7,10],
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a51f28d7c6869d1cd959f286eb2b101d6":[1,0,9,1,7,10],
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a531801342f7b2af0992b7e7213c8058f":[0,0,12,2,7,12],
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a531801342f7b2af0992b7e7213c8058f":[1,0,9,1,7,12],
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a55192caef768d3b86f4ad5f13cf9d799":[0,0,12,2,7,4],
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a55192caef768d3b86f4ad5f13cf9d799":[1,0,9,1,7,4],
 "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a575f6eb597181757442999b739261f4a":[0,0,12,2,7,15],
 "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a575f6eb597181757442999b739261f4a":[1,0,9,1,7,15],
 "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a62dab45277b21d15025faf959ff94ab6":[0,0,12,2,7,13],
@@ -242,12 +249,5 @@ var NAVTREEINDEX48 =
 "structGaussianSplatting_1_1PainterlyManager_1_1Settings.html":[1,0,9,15,0],
 "structGaussianSplatting_1_1PainterlyManager_1_1Settings.html#a4d3fbe8c1dd887f9acb9dcd77cb40e16":[0,0,12,16,0,1],
 "structGaussianSplatting_1_1PainterlyManager_1_1Settings.html#a4d3fbe8c1dd887f9acb9dcd77cb40e16":[1,0,9,15,0,1],
-"structGaussianSplatting_1_1PainterlyManager_1_1Settings.html#a96fd08e0cb2856872a3c986407b88ef9":[0,0,12,16,0,2],
-"structGaussianSplatting_1_1PainterlyManager_1_1Settings.html#a96fd08e0cb2856872a3c986407b88ef9":[1,0,9,15,0,2],
-"structGaussianSplatting_1_1PainterlyManager_1_1Settings.html#aa6305c3d7709ca30bd53d3486e8fb197":[0,0,12,16,0,3],
-"structGaussianSplatting_1_1PainterlyManager_1_1Settings.html#aa6305c3d7709ca30bd53d3486e8fb197":[1,0,9,15,0,3],
-"structGaussianSplatting_1_1PainterlyManager_1_1Settings.html#ac5bf280dde3d2f77893927cf56269dcd":[0,0,12,16,0,0],
-"structGaussianSplatting_1_1PainterlyManager_1_1Settings.html#ac5bf280dde3d2f77893927cf56269dcd":[1,0,9,15,0,0],
-"structGaussianSplatting_1_1PainterlyMetadata.html":[0,0,12,12],
-"structGaussianSplatting_1_1PainterlyMetadata.html":[1,0,9,11]
+"structGaussianSplatting_1_1PainterlyManager_1_1Settings.html#a96fd08e0cb2856872a3c986407b88ef9":[0,0,12,16,0,2]
 };

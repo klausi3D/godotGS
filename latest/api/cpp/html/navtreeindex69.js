@@ -1,5 +1,12 @@
 var NAVTREEINDEX69 =
 {
+"structgs__hlod__budget_1_1ClassInputs.html#a87c561693be58965a3592566ab43532f":[0,0,26,4,13],
+"structgs__hlod__budget_1_1ClassInputs.html#a87c561693be58965a3592566ab43532f":[1,0,18,4,13],
+"structgs__hlod__budget_1_1ClassInputs.html#a98aa9dc4ca3d41363ba44252dff5b2e6":[0,0,26,4,3],
+"structgs__hlod__budget_1_1ClassInputs.html#a98aa9dc4ca3d41363ba44252dff5b2e6":[1,0,18,4,3],
+"structgs__hlod__budget_1_1ClassInputs.html#aa9ceb2101ade5009083e378725946f15":[0,0,26,4,4],
+"structgs__hlod__budget_1_1ClassInputs.html#aa9ceb2101ade5009083e378725946f15":[1,0,18,4,4],
+"structgs__hlod__budget_1_1ClassInputs.html#abc33cc847779b30dcb160e4389d41b8e":[0,0,26,4,6],
 "structgs__hlod__budget_1_1ClassInputs.html#abc33cc847779b30dcb160e4389d41b8e":[1,0,18,4,6],
 "structgs__hlod__budget_1_1ClassInputs.html#abe953e182f0335f8ae47c4f3b4c252f8":[0,0,26,4,14],
 "structgs__hlod__budget_1_1ClassInputs.html#abe953e182f0335f8ae47c4f3b4c252f8":[1,0,18,4,14],
@@ -242,12 +249,5 @@ var NAVTREEINDEX69 =
 "structgs__hlod__bundle_1_1Admission.html#a969bea2b49fb2a5f90d46d3cddf65282":[0,0,27,10,0],
 "structgs__hlod__bundle_1_1Admission.html#a969bea2b49fb2a5f90d46d3cddf65282":[1,0,19,10,0],
 "structgs__hlod__bundle_1_1Admission.html#ac8974ade8152070808c4526a566b2902":[0,0,27,10,3],
-"structgs__hlod__bundle_1_1Admission.html#ac8974ade8152070808c4526a566b2902":[1,0,19,10,3],
-"structgs__hlod__bundle_1_1Admission.html#af088eeb304fbf9f76cbc3b9e4df85d8d":[0,0,27,10,1],
-"structgs__hlod__bundle_1_1Admission.html#af088eeb304fbf9f76cbc3b9e4df85d8d":[1,0,19,10,1],
-"structgs__hlod__bundle_1_1ContractChange.html":[0,0,27,1],
-"structgs__hlod__bundle_1_1ContractChange.html":[1,0,19,1],
-"structgs__hlod__bundle_1_1ContractChange.html#a339a02de242336782bb08761f95aed5b":[0,0,27,1,4],
-"structgs__hlod__bundle_1_1ContractChange.html#a339a02de242336782bb08761f95aed5b":[1,0,19,1,4],
-"structgs__hlod__bundle_1_1ContractChange.html#a403f0adf815366441dcc162a49071fab":[0,0,27,1,2]
+"structgs__hlod__bundle_1_1Admission.html#ac8974ade8152070808c4526a566b2902":[1,0,19,10,3]
 };

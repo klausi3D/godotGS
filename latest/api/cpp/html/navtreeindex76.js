@@ -1,5 +1,12 @@
 var NAVTREEINDEX76 =
 {
+"structgs__shadow__refresh_1_1ContentIndex.html#af457ab87d9056d7875490f49a6b8d858":[0,0,53,3,6],
+"structgs__shadow__refresh_1_1ContentIndex.html#af457ab87d9056d7875490f49a6b8d858":[1,0,38,3,6],
+"structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html":[0,0,53,3,0],
+"structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html":[1,0,38,3,0],
+"structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html#a4467ae6946d2ff0d9c57f9907f530cd8":[0,0,53,3,0,3],
+"structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html#a4467ae6946d2ff0d9c57f9907f530cd8":[1,0,38,3,0,3],
+"structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html#a44b055a44e8e9a8f0fc6bcc08b2ea5af":[0,0,53,3,0,4],
 "structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html#a44b055a44e8e9a8f0fc6bcc08b2ea5af":[1,0,38,3,0,4],
 "structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html#a7181dadeaae9cdfe21f8faae2cd96c80":[0,0,53,3,0,1],
 "structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html#a7181dadeaae9cdfe21f8faae2cd96c80":[1,0,38,3,0,1],
@@ -242,12 +249,5 @@ var NAVTREEINDEX76 =
 "structgs__world__frame_1_1PreciseCoord.html#a5f069eafff53bc0089793ee6f945d809":[0,0,62,0,6],
 "structgs__world__frame_1_1PreciseCoord.html#a5f069eafff53bc0089793ee6f945d809":[1,0,45,0,6],
 "structgs__world__frame_1_1PreciseCoord.html#ac1fa08c6e48d8fa435966ba7165cadfa":[0,0,62,0,4],
-"structgs__world__frame_1_1PreciseCoord.html#ac1fa08c6e48d8fa435966ba7165cadfa":[1,0,45,0,4],
-"structgs__world__frame_1_1PrecisePlacement.html":[0,0,62,1],
-"structgs__world__frame_1_1PrecisePlacement.html":[1,0,45,1],
-"structgs__world__frame_1_1PrecisePlacement.html#a00646fbe4f7a193595e72f89db316bad":[0,0,62,1,0],
-"structgs__world__frame_1_1PrecisePlacement.html#a00646fbe4f7a193595e72f89db316bad":[1,0,45,1,0],
-"structgs__world__frame_1_1PrecisePlacement.html#a3437ae544166d6dea420c71298d9064f":[0,0,62,1,2],
-"structgs__world__frame_1_1PrecisePlacement.html#a3437ae544166d6dea420c71298d9064f":[1,0,45,1,2],
-"structgs__world__frame_1_1PrecisePlacement.html#af227723adda37885faf81eac1b51f673":[0,0,62,1,1]
+"structgs__world__frame_1_1PreciseCoord.html#ac1fa08c6e48d8fa435966ba7165cadfa":[1,0,45,0,4]
 };

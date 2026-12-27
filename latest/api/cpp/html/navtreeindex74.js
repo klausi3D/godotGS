@@ -1,5 +1,12 @@
 var NAVTREEINDEX74 =
 {
+"structgs__light__view__cut_1_1FrameCascades.html#a861e363a6bbb95f02521a95eca39c094":[0,0,44,1,0],
+"structgs__light__view__cut_1_1FrameCascades.html#a861e363a6bbb95f02521a95eca39c094":[1,0,31,1,0],
+"structgs__light__view__cut_1_1FrameCascades.html#aea3193934fa6218561d5affadeb93aea":[0,0,44,1,1],
+"structgs__light__view__cut_1_1FrameCascades.html#aea3193934fa6218561d5affadeb93aea":[1,0,31,1,1],
+"structgs__light__view__cut_1_1Volume.html":[0,0,44,2],
+"structgs__light__view__cut_1_1Volume.html":[1,0,31,2],
+"structgs__light__view__cut_1_1Volume.html#a4167543ece0c1366340af1f87e6926e7":[0,0,44,2,1],
 "structgs__light__view__cut_1_1Volume.html#a4167543ece0c1366340af1f87e6926e7":[1,0,31,2,1],
 "structgs__light__view__cut_1_1Volume.html#a43699437b074fcf32667b1bbec2a84fa":[0,0,44,2,4],
 "structgs__light__view__cut_1_1Volume.html#a43699437b074fcf32667b1bbec2a84fa":[1,0,31,2,4],
@@ -242,12 +249,5 @@ var NAVTREEINDEX74 =
 "structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#af42b77a585a0bac4a27562971017ceef":[0,0,50,8,0,9],
 "structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#af42b77a585a0bac4a27562971017ceef":[1,0,35,8,0,9],
 "structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html":[0,0,50,8,1],
-"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html":[1,0,35,8,1],
-"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#a850d548fe8d57fc2f102d2748e6efe09":[0,0,50,8,1,2],
-"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#a850d548fe8d57fc2f102d2748e6efe09":[1,0,35,8,1,2],
-"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#ac433cd4404dc9746ed5141e7bb31595f":[0,0,50,8,1,3],
-"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#ac433cd4404dc9746ed5141e7bb31595f":[1,0,35,8,1,3],
-"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#adee4bc6555e57ec6bdb9b04854989956":[0,0,50,8,1,1],
-"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#adee4bc6555e57ec6bdb9b04854989956":[1,0,35,8,1,1],
-"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html#ae7f2acdb2c089818b1672e0a636142b6":[0,0,50,8,1,0]
+"structgs__shadow__caster_1_1LightFrameStats_1_1Snapshot.html":[1,0,35,8,1]
 };
