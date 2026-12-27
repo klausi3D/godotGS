@@ -39,6 +39,7 @@
 #include "core/error/error_macros.h"
 #include "core/io/dir_access.h"
 #include "core/os/os.h"
+#include "core/os/thread.h"
 #include "scene/main/scene_tree.h"
 #include "servers/display_server.h"
 #include "scene/main/viewport.h"
@@ -46,6 +47,9 @@
 #include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_scene_data_rd.h"
 #include "servers/rendering/rendering_server_globals.h"
+
+#include <atomic>
+#include <memory>
 
 namespace TestHlodRouteBudget {
 
@@ -795,6 +799,59 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	CHECK(outcomes[0].reason == outcomes[1].reason);
 	CHECK(outcomes[0].warnings == outcomes[1].warnings);
 	CHECK(outcomes[0].said == outcomes[1].said);
+}
+
+// #1960: the node is cleared right after the exchange. The packed records of the shown world wait for their worker by then and are
+// the last to know it. A script may know the world and its splats, so both have to end on the main thread all the same.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a world cleared right after its exchange is freed on the main thread (#1960)") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	struct End {
+		std::atomic<int> on_main{ 0 }, elsewhere{ 0 };
+		int count() const { return on_main.load() + elsewhere.load(); }
+	};
+	const std::shared_ptr<End> world_end = std::make_shared<End>(), data_end = std::make_shared<End>();
+	struct Watch : public RefCounted { // Goes with the object that holds it as metadata.
+		std::shared_ptr<End> end;
+		~Watch() { ++(Thread::is_main_thread() ? end->on_main : end->elsewhere); }
+	};
+	const auto watch = [](Object *p_object, const std::shared_ptr<End> &p_end) {
+		Watch *watching = memnew(Watch);
+		watching->end = p_end;
+		p_object->set_meta(SNAME("watch"), Ref<RefCounted>(watching));
+	};
+	const Ref<GaussianSplatWorld> first = baked_wall_world();
+	Ref<GaussianSplatWorld> second = dense_wall_world(20000u);
+	REQUIRE(second->bake_hlod() == OK);
+	watch(second.ptr(), world_end);
+	watch(second->get_gaussian_data().ptr(), data_end);
+	Scene scene(false);
+	scene.add_world(first);
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	scene.world_node->set_world(second);
+	REQUIRE_MESSAGE(scene.world_node->get_edit_status() == GaussianSplatWorld3D::EDIT_STATUS_UPDATING, "premise: the world was not prepared");
+	// Cleared in the very frame of the exchange, before it is drawn: the renderer lets go as early as it can.
+	const auto exchanged = TestGaussianSplatting::gs_pump_until([&]() {
+		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+		if (scene.world_node->get_edit_status() != GaussianSplatWorld3D::EDIT_STATUS_UPDATING) { return true; }
+		render_frame(scene.tree, renderer, target, view);
+		return false;
+	});
+	if (!exchanged.ready()) { FAIL("premise: the world was not exchanged ", exchanged.describe()); return; }
+	second.unref();
+	scene.world_node->set_world(Ref<GaussianSplatWorld>());
+	CHECK_MESSAGE(world_end->count() == 0, "premise: nothing held the world after the node was cleared");
+	const auto freed = TestGaussianSplatting::gs_pump_until([&]() {
+		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+		render_frame(scene.tree, renderer, target, view);
+		return world_end->count() > 0 && data_end->count() > 0;
+	});
+	CHECK_MESSAGE(freed.ready(), "the world or its splats were not freed ", freed.describe());
+	CHECK_MESSAGE(world_end->elsewhere.load() == 0, "the world ended on a worker");
+	CHECK_MESSAGE(data_end->elsewhere.load() == 0, "the splats of the world ended on a worker");
 }
 
 // N-c3-3 (plan B11): bytes the route frees stay counted until the device frees them. The device frees a resource when the
@@ -4002,6 +4059,146 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		CHECK(classes.inputs.overlap_sort.workgroup_size == reduced);
 		CHECK(gs_hlod_budget::overlap_storage_bytes(many, classes.inputs.overlap_sort) == allocated);
 	}
+}
+
+// A world whose whole tree has no room while the world before it retires is streamed in a small pool first. Once those bytes are
+// gone the whole tree fits beside that pool, and the refinement of the pool builds it: a bundle without a streamer.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a world exchanged under a tight G is streamed first and is whole once the old one has retired") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const Ref<GaussianSplatWorld> first = dense_wall_world(70000u);
+	const Ref<GaussianSplatWorld> second = dense_wall_world(70000u);
+	if (first->bake_hlod() != OK || second->bake_hlod() != OK) { FAIL("a world could not be baked"); return; }
+	for (const bool light : { false, true }) {
+		CAPTURE(light);
+		Scene scene(false);
+		scene.add_world(second);
+		Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+		View view(target);
+		const String failure = pump_until_active(scene.tree, renderer, view);
+		if (!failure.is_empty()) { FAIL(failure); return; }
+		const auto &state = renderer->get_resource_state();
+		struct ClearOverride {
+			Ref<GaussianSplatRenderer> renderer;
+			~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+		} clear_override{ renderer };
+		const gs_light_view_cut::FrameCascades sun = latching_sun();
+		const auto frame = [&]() {
+			if (light) { renderer->prepare_hlod_light_views(sun); } // Latches the rows before the main view, in every frame.
+			return render_frame(scene.tree, renderer, target, view).world;
+		};
+		const auto draws = [&](const Ref<GaussianSplatWorld> &p_world) {
+			return state.hlod_frame_active && state.hlod_prepared_snapshot.is_valid() && state.hlod_prepared_snapshot->source_world == p_world;
+		};
+		int64_t expected = 0; // Lit pixels of the second world with room for everything.
+		const auto ample = TestGaussianSplatting::gs_pump_until([&]() {
+			expected = frame();
+			return draws(second) && !state.hlod_streaming;
+		}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 8);
+		if (!ample.ready() || expected <= 0) { FAIL("premise: the second world does not draw whole under the real G ", ample.describe()); return; }
+		scene.world_node->set_world(first);
+		scene.world_node->apply_world();
+		const auto settled = TestGaussianSplatting::gs_pump_until([&]() {
+			frame();
+			return draws(first) && !state.hlod_streaming && state.hlod_route_ledger.retiring_bytes() == 0 &&
+					(!light || state.hlod_light_view_stats.ready == 1);
+		}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 8);
+		if (!settled.ready()) { FAIL("premise: the first world does not settle (", state.hlod_reason, ") ", settled.describe()); return; }
+		// Room for what is there and half of another atlas.
+		const uint64_t atlas = uint64_t(state.hlod_prepared_snapshot->leaf_count + state.hlod_prepared_snapshot->parent_count) * sizeof(PackedGaussian);
+		const uint64_t tight = state.hlod_route_ledger.total() + atlas / 2u;
+		renderer->test_set_hlod_route_limit_override(int64_t(tight));
+		gs_hlod_budget::Classes probe;
+		if (!probe_classes(renderer, second, probe)) { FAIL("premise: the world alone does not fit whole under G = ", tight); return; }
+		const uint64_t refines = state.hlod_repriced_refines;
+		scene.world_node->set_world(second);
+		scene.world_node->apply_world();
+		int64_t lit = 0;
+		int streamed = 0, gone = 0;
+		bool was_lit = false, was_streamed = false;
+		uint64_t peak = 0, small_bundle = 0, exchange_peak = 0, exchange_bytes = 0;
+		const auto whole = TestGaussianSplatting::gs_pump_until([&]() {
+			renderer->test_reset_hlod_route_peak();
+			small_bundle = state.hlod_relative.bytes;
+			lit = frame();
+			peak = MAX(peak, state.hlod_route_ledger.peak_bytes());
+			if (was_streamed && draws(second) && !state.hlod_streaming && exchange_peak == 0) { // The frame that has both bundles.
+				exchange_peak = state.hlod_route_ledger.peak_bytes();
+				exchange_bytes = small_bundle + state.hlod_relative.bytes;
+			}
+			was_streamed = draws(second) && state.hlod_streaming;
+			streamed += draws(second) && state.hlod_streaming ? 1 : 0;
+			gone += was_lit && lit <= 0 ? 1 : 0;
+			was_lit = was_lit || (draws(second) && lit > 0);
+			return draws(second) && !state.hlod_streaming && state.hlod_route_ledger.retiring_bytes() == 0;
+		});
+		CHECK_MESSAGE(whole.ready(), "the world is not whole under G = ", tight, " (streaming ", state.hlod_streaming, ", ", state.hlod_reason, ") ", whole.describe());
+		CHECK_MESSAGE(streamed > 0, "premise: the world was never streamed under G = ", tight);
+		CHECK_MESSAGE(gone == 0, "the new world went away again in ", gone, " frames");
+		CHECK_MESSAGE(lit == expected, "the world lights ", lit, " pixels, ", expected, " with room for everything");
+		CHECK_MESSAGE((exchange_peak >= exchange_bytes && exchange_bytes > 0), "premise: the frame of the exchange was measured with ", exchange_peak, " bytes, both bundles have ", exchange_bytes);
+		CHECK_MESSAGE(exchange_peak <= tight, "route peak ", exchange_peak, " over G ", tight, " while both bundles are there");
+		CHECK_MESSAGE(peak <= tight, "route peak ", peak, " over G ", tight);
+		CHECK(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE);
+		CHECK(state.hlod_streamer.is_null());
+		CHECK_FALSE(bool(state.hlod_page_store));
+		CHECK(state.hlod_stream_atlas_records == 0u);
+		CHECK_FALSE(state.hlod_repriced_refine_frame.is_set());
+		CHECK(state.hlod_repriced_refines == refines + 1u);
+		const uint64_t builds = state.hlod_bundle_builds;
+		for (int i = 0; i < 8; ++i) { CHECK(frame() == expected); }
+		CHECK_MESSAGE(state.hlod_bundle_builds == builds, "it was built again ", state.hlod_bundle_builds - builds, " times");
+		MESSAGE("streamed for ", streamed, " frames, route peak ", peak, ", in the exchange ", exchange_peak, ", under G ", tight);
+	}
+}
+
+// The second way there: a view was larger for a while, and G shrinks. The world is streamed until the large grid is given back.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a world streamed because G shrank after a large view is whole once the large grid is gone") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const Ref<GaussianSplatWorld> world = dense_wall_world(70000u);
+	if (world->bake_hlod() != OK) { FAIL("the world could not be baked"); return; }
+	TestGaussianSplatting::GsTestPresentTarget large(Size2i(512, 512));
+	if (!large.is_valid()) { FAIL("the large target could not be created"); return; }
+	Scene scene(false);
+	scene.add_world(world);
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	const auto &state = renderer->get_resource_state();
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	View small_view(target), large_view(large);
+	const String failure = pump_until_active(scene.tree, renderer, small_view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	int64_t expected = 0;
+	for (int i = 0; i < 12; ++i) { expected = render_frame(scene.tree, renderer, target, small_view).world; }
+	const uint64_t small_bytes = state.hlod_route_ledger.total();
+	for (int i = 0; i < 12; ++i) { render_frame(scene.tree, renderer, large, large_view); }
+	const uint64_t large_bytes = state.hlod_route_ledger.total();
+	for (int i = 0; i < 12; ++i) { render_frame(scene.tree, renderer, target, small_view); }
+	if (expected <= 0 || large_bytes <= small_bytes || state.hlod_streaming) { FAIL("premise: ", expected, " lit pixels, ", small_bytes, " and ", large_bytes, " bytes"); return; }
+	const uint64_t tight = small_bytes + (large_bytes - small_bytes) / 2u;
+	renderer->test_set_hlod_route_limit_override(int64_t(tight));
+	int streamed = 0;
+	int64_t lit = 0;
+	const auto whole = TestGaussianSplatting::gs_pump_until([&]() {
+		renderer->test_reset_hlod_route_peak();
+		lit = render_frame(scene.tree, renderer, target, small_view).world;
+		if (state.hlod_streaming && state.hlod_frame_active) {
+			++streamed;
+		} else if (streamed > 0 && state.hlod_frame_active) {
+			CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= tight, "route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", tight, " while both bundles are there");
+			return true;
+		}
+		return false;
+	});
+	CHECK_MESSAGE(whole.ready(), "the world is not whole under G = ", tight, " (streaming ", state.hlod_streaming, ", ", state.hlod_reason, ") ", whole.describe());
+	CHECK_MESSAGE(streamed > 0, "premise: the world was never streamed under G = ", tight);
+	CHECK(state.hlod_streamer.is_null());
+	CHECK(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE);
+	CHECK_MESSAGE(lit == expected, "the world lights ", lit, " pixels, ", expected, " before");
+	for (int i = 0; i < 8; ++i) { CHECK(render_frame(scene.tree, renderer, target, small_view).world == expected); }
 }
 
 } // namespace TestHlodRouteBudget

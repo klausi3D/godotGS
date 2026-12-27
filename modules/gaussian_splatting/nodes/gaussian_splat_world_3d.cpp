@@ -704,6 +704,11 @@ void GaussianSplatWorld3D::_show_next_world() {
         apply_world();
     }
     update_configuration_warnings();
+    if (old.packed && old.packed->data->source_world != hlod_auto_tree_world) {
+        // The new world too: the node may be cleared before the packed records are freed, and they would be its last owner.
+        old.kept.push_back(old.packed->data->source_world);
+        old.kept.push_back(old.packed->data->source_data);
+    }
     if (old_snapshot.is_valid() && !old_snapshot->is_paged() && old_snapshot != hlod_submitted_snapshot) {
         // A tree of this node's own making is known to nobody else, and neither are its splats.
         if (old_tree.is_valid() && old_snapshot->source_world == old_tree) {

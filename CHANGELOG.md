@@ -474,6 +474,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **No more crash when a splat world is exchanged with a tight memory budget.** If the new world did not fit in the route's budget
+  while the old one was still being freed, it was streamed first, and the program crashed a few frames later, when it would have
+  fitted whole. The same could happen after a view had been larger for a while and the budget shrank.
+- **A splat world is freed on the main thread also when its node is cleared right after an exchange.** Before, a worker could free
+  it, together with its splats, if the game held neither any more.
 - **A floor of small splats no longer shows through a rug or a mat lying on it, seen from a few metres away.** The depth of a
   splat at a pixel came from its footprint widened for antialiasing, so the widened part of a splat smaller than a pixel lay at
   the depth of its centre and covered the mesh in stripes. It now comes from the splat's own footprint, held at a limit for
