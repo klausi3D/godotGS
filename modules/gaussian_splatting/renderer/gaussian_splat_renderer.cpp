@@ -2735,6 +2735,7 @@ void GaussianSplatRenderer::_finish_skipped_scene_instance_frame(const StageMetr
 }
 
 void GaussianSplatRenderer::render_scene_instance(RenderDataRD *p_render_data) {
+    note_monitor_change();
     publish_unsaved_hlod_edits();
     struct PublishAfterFrame { // On every return.
         GaussianSplatRenderer *renderer;

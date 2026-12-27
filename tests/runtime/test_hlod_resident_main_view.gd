@@ -27,6 +27,7 @@ var _node: GaussianSplatWorld3D
 var _renderer: GaussianSplatRenderer
 var _metrics: Dictionary = {"hlod_main_view_proof_status": "not_started", "samples": [], "orthographic_samples": []}
 var _last_publication_engine_frame := -1
+var _world_paths: Array[String] = []
 
 signal publication_observed(observation: Dictionary)
 
@@ -46,6 +47,20 @@ func _cleanup() -> void:
 	if _scene != null:
 		_scene.queue_free()
 	_scene = null
+
+
+# A file name for a paged world of this run; _finalize() removes the file. The pictures have fixed names: they stay for
+# a look at them, and the next run replaces them.
+func _world_path(name: String) -> String:
+	_world_paths.append("user://%s_%d_%d.gsplatworld" % [name, OS.get_process_id(), Time.get_ticks_usec()])
+	return _world_paths[-1]
+
+
+# Runs after a pass and after a failure, when the scene and its renderers are gone and no world file is open any more.
+func _finalize() -> void:
+	for path in _world_paths:
+		if FileAccess.file_exists(path) and DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
+			push_warning("A world file of this run could not be removed: %s" % path)
 
 
 func _fail(reason: String) -> void:
@@ -188,7 +203,7 @@ func _check_orthographic_relative(camera: Camera3D, rd: RenderingDevice, last_po
 		var image := get_root().get_texture().get_image()
 		if not _check(image != null and not image.is_empty(), "Orthographic post-draw target capture missing"):
 			return false
-		var path := "user://resident_hlod_main_view_ortho_%d.png" % OS.get_process_id()
+		var path := "user://resident_hlod_main_view_ortho.png"
 		if not _check(image.save_png(path) == OK, "Cannot preserve the orthographic viewport capture"):
 			return false
 		_metrics["orthographic_image_path"] = ProjectSettings.globalize_path(path)
@@ -856,7 +871,7 @@ func _run() -> void:
 		if not _check(image != null and not image.is_empty(), "Actual post-draw target capture missing"):
 			return
 		# Preserve a real image even if dimensions or visible signal fail below.
-		var path := "user://resident_hlod_main_view_%d.png" % OS.get_process_id()
+		var path := "user://resident_hlod_main_view.png"
 		if not _check(image.save_png(path) == OK, "Cannot preserve actual viewport capture"):
 			return
 		_metrics["image_path"] = ProjectSettings.globalize_path(path)
@@ -1005,7 +1020,7 @@ func _run_streamed_wind_proof_body() -> bool:
 	world.gaussian_data = data
 	if not _check(world.bake_hlod() == OK, "W-S bake failed"):
 		return false
-	var path := "user://hlod_wind_%d.gsplatworld" % OS.get_process_id()
+	var path := _world_path("hlod_wind")
 	if not _check(world.save_hlod_paged(path) == OK, "W-S paged save failed"):
 		return false
 	world = ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
@@ -1160,7 +1175,7 @@ func _wi_wall(paged: bool) -> GaussianSplatWorld:
 		return null
 	if not paged:
 		return w
-	var path := "user://hlod_world_instances_%d_%d.gsplatworld" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var path := _world_path("hlod_world_instances")
 	if w.save_hlod_paged(path) != OK:
 		return null
 	var loaded: GaussianSplatWorld = ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
@@ -1343,7 +1358,7 @@ func _wi_run_mode(mode: String) -> bool:
 				return false
 			if not _check(_wi_classify(img.get_pixel(WI_SIZE.x / 2, WI_SIZE.y / 2)) == "wall", "%s: wall control is %s" % [what, img.get_pixel(WI_SIZE.x / 2, WI_SIZE.y / 2)]):
 				return false
-		var path := "user://hlod_world_instances_%s_%s_%d.png" % [mode, phase, OS.get_process_id()]
+		var path := "user://hlod_world_instances_%s_%s.png" % [mode, phase]
 		if not _check(get_root().get_texture().get_image().save_png(path) == OK, "%s: cannot preserve the %s capture" % [mode, phase]):
 			return false
 		summary["image_" + phase] = ProjectSettings.globalize_path(path)
@@ -1511,7 +1526,7 @@ func _wi_run_ortho_view() -> bool:
 	var last := await _wi_wait_ortho_view(world_node, world, deadline, "ortho")
 	if last.is_empty():
 		return false
-	var path := "user://hlod_world_instances_ortho_relative_%d.png" % OS.get_process_id()
+	var path := "user://hlod_world_instances_ortho_relative.png"
 	if not _check(get_root().get_texture().get_image().save_png(path) == OK, "ortho: cannot preserve the capture"):
 		return false
 	summary["ortho_relative"] = last.duplicate()
@@ -1634,7 +1649,7 @@ func _sc_slab(paged: bool) -> GaussianSplatWorld:
 		return null
 	if not paged:
 		return w
-	var path := "user://hlod_shadow_casters_%d_%d.gsplatworld" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var path := _world_path("hlod_shadow_casters")
 	if w.save_hlod_paged(path) != OK:
 		return null
 	var loaded: GaussianSplatWorld = ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
@@ -1689,7 +1704,7 @@ func _sc_mean(samples: Array, key: String) -> float:
 
 
 func _sc_save(img: Image, phase: String, summary: Dictionary) -> bool:
-	var path := "user://hlod_shadow_casters_%s_%d.png" % [phase, OS.get_process_id()]
+	var path := "user://hlod_shadow_casters_%s.png" % phase
 	if not _check(img.save_png(path) == OK, "shadow casters: cannot preserve the %s capture" % phase):
 		return false
 	summary["image_" + phase] = ProjectSettings.globalize_path(path)
@@ -3642,7 +3657,7 @@ func _wt_judge(phase: Dictionary, reference: Dictionary, what: String, summary: 
 			return false
 	if not _check(int(phase["casters_per_pass"]) == int(reference["casters_per_pass"]), "%s: %s casters per pass, the reference %s" % [what, phase["casters_per_pass"], reference["casters_per_pass"]]):
 		return false
-	var path := "user://hlod_world_transform_%s_%d.png" % [what, OS.get_process_id()]
+	var path := "user://hlod_world_transform_%s.png" % what
 	if not _check(phase["image"].save_png(path) == OK, "%s: cannot preserve the capture" % what):
 		return false
 	summary[what]["image"] = ProjectSettings.globalize_path(path)
@@ -3752,7 +3767,7 @@ func _run_world_transform_proof() -> bool:
 	var ref := await _wt_measure(renderer, camera, pivot, control, deadline, "world transform I")
 	if ref.is_empty():
 		return false
-	var ref_path := "user://hlod_world_transform_I_%d.png" % OS.get_process_id()
+	var ref_path := "user://hlod_world_transform_I.png"
 	if not _check(ref["image"].save_png(ref_path) == OK, "world transform: cannot preserve the reference capture"):
 		return false
 	summary["reference"] = {"world_draw_records": ref["stats"]["hlod_world_draw_records"], "selected_splats": ref["stats"]["hlod_selected_splats"],
@@ -3972,7 +3987,7 @@ func _run_world_canonical_bounds_proof() -> bool:
 func _streamed_plain_world(data: GaussianData, tag: String) -> GaussianSplatWorld:
 	var plain := GaussianSplatWorld.new()
 	plain.gaussian_data = data
-	var path := "user://plain_streamed_%s_%d_%d.gsplatworld" % [tag, OS.get_process_id(), Time.get_ticks_usec()]
+	var path := _world_path("plain_streamed_" + tag)
 	if ResourceSaver.save(plain, path) != OK:
 		return null
 	return ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE) as GaussianSplatWorld
@@ -4593,7 +4608,7 @@ func _lw_world(bar_length: float, extra_rows: int) -> GaussianSplatWorld:
 	w.gaussian_data = data
 	if w.bake_hlod() != OK or not w.has_hlod_tree():
 		return null
-	var path := "user://hlod_light_view_world_%d_%d.gsplatworld" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var path := _world_path("hlod_light_view_world")
 	if w.save_hlod_paged(path) != OK:
 		return null
 	var loaded: GaussianSplatWorld = ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
@@ -5130,7 +5145,7 @@ func _pr_run(mode: String) -> bool:
 	var on_img: Image = on["image"]
 	# Keep both captures (visual evidence; a human judges them).
 	for pair in [["off", off_img], ["on", on_img]]:
-		var png := "user://painterly_refusal_%s_%s_%d.png" % [mode, pair[0], OS.get_process_id()]
+		var png := "user://painterly_refusal_%s_%s.png" % [mode, pair[0]]
 		if not _check((pair[1] as Image).save_png(png) == OK, "%s: cannot save the %s capture" % [what, pair[0]]):
 			return false
 		_metrics["painterly_refusal_%s_%s_png" % [mode, pair[0]]] = ProjectSettings.globalize_path(png)

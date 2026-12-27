@@ -15,6 +15,9 @@ What had accumulated:
   ids are delete-first (one key each), but the GS-GAME-1 raw T0 key
   (``tests/runtime/gs_game_1_lane.py``) is a new directory per source
   fingerprint and old ones are never deleted.
+* ``~/.local/share/godot/app_userdata`` (``user://`` of every project): found on
+  2026-12-27 with 67.7 GiB in ``~/.local``. Two scenes never removed the worlds
+  they wrote, and a killed scene cannot remove anything.
 
 The leaking tests are fixed at the source. This script is the safety net the
 self-hosted jobs run around themselves, and the preflight that fails loudly
@@ -24,7 +27,9 @@ before a build starts on a disk that cannot hold it:
     1. Point ``TMPDIR`` (through ``$GITHUB_ENV``) at a job-owned directory under
        ``$RUNNER_TEMP``, which the runner empties between jobs anyway, so every
        process that honours ``TMPDIR`` (Python, SCons, the compiler) writes its
-       temporaries where they cannot outlive the job.
+       temporaries where they cannot outlive the job. ``XDG_DATA_HOME`` points
+       below it, so ``user://`` of every Godot project is new in each job. (The
+       workflows in :data:`HOME_USER_DATA_WORKFLOWS` keep the one under ``HOME``.)
     2. Sweep stale ``/tmp`` leftovers (see :func:`sweep_stale`).
     3. Prune superseded world-cache keys (see :func:`prune_world_cache`).
     4. Cut the object cache of the developer builds back to its limit (see
@@ -34,8 +39,10 @@ before a build starts on a disk that cannot hold it:
     5. **Preflight**: every filesystem the job writes to must have at least
        :data:`MIN_FREE_GIB` free, or the step fails red with the numbers. Below
        :data:`REPORT_BELOW_GIB` it also says which folders hold the space.
+    6. Say what ``~/.local`` holds (see :func:`user_data_sizes`). Nothing there
+       is deleted: it may hold files that are not from these jobs.
 ``finish``
-    Remove the job-owned ``TMPDIR`` and sweep stale ``/tmp`` leftovers again.
+    Remove the job-owned ``TMPDIR``, with the user data in it, and sweep stale ``/tmp`` leftovers again.
     The workflow runs it with ``if: always()`` on the step (never on the job).
 
 Concurrency. Several runner instances may share the VM, so nothing here may
@@ -68,7 +75,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterable, List, Optional, Sequence, Tuple
+from typing import Callable, Iterable, List, Optional, Sequence, Set, Tuple
 
 try:  # Linux runner; absent on Windows, where start/finish refuse.
     import fcntl  # type: ignore[import-not-found]
@@ -99,6 +106,8 @@ MIN_FREE_GIB = 40
 REPORT_BELOW_GIB = 60
 #: The list stops here; folders that are not finished are "not measured".
 REPORT_BUDGET_S = 60.0
+#: The same for the sizes in ``~/.local``, which every job lists.
+USER_DATA_BUDGET_S = 30.0
 
 #: ``cache_limit`` of the developer builds' object cache in every workflow;
 #: test_runner_disk_hygiene.py asserts that they agree.
@@ -124,6 +133,14 @@ DEFAULT_RUNNER_ROOT = Path("/opt/actions-runner")
 DEFAULT_WORLD_CACHE = DEFAULT_RUNNER_ROOT / "godotgs-world-cache"
 OBJECT_CACHE_NAME = "godotgs-scons-cache"
 JOB_TMP_NAME = "gs-job-tmp"
+#: ``XDG_DATA_HOME`` of the job, in its TMPDIR.
+USER_DATA_NAME = "xdg-data"
+#: These keep ``user://`` under ``HOME``, and with it warm shader caches: the weekly
+#: flight measures frame times. To be emptied after the flight of 2027-01-02, 22:00 UTC.
+HOME_USER_DATA_WORKFLOWS = ("beyond_vram_flythrough.yml",)
+#: Folders of ``app_userdata`` whose name is in no project.godot of this repository:
+#: Godot's name for a project without one, and the flight's (run_probe.py).
+OTHER_PROJECT_NAMES = ("[unnamed project]", "bv07probe")
 
 #: A complete world-cache key that is not the newest of its world id and has not
 #: been (re)written for this long is superseded and deleted. The newest key of
@@ -579,6 +596,53 @@ def folder_sizes(root: Path, budget_s: float, clock: Callable[[], float] = time.
     return lines or ["- no folders"]
 
 
+def repository_project_names(repo: Path) -> Set[str]:
+    names = set(OTHER_PROJECT_NAMES)
+    for folder in ("tests", "templates"):
+        for project in (repo / folder).rglob("project.godot"):
+            match = re.search(r'^config/name="([^"]+)"', project.read_text(encoding="utf-8", errors="replace"), re.M)
+            if match:
+                names.add(match.group(1))
+    return names
+
+
+def user_data_sizes(
+    local: Path, known: Set[str], budget_s: float, clock: Callable[[], float] = time.monotonic
+) -> List[str]:
+    """What `local` (``~/.local``) holds, one line per project of this repository.
+
+    The job log is public, so folders with any other name are counted, not named.
+    """
+    end = clock() + budget_s
+
+    def line(name: str, paths: Sequence[Path]) -> str:
+        total = 0
+        for path in paths:
+            try:
+                size = _used_bytes(path, lambda: clock() >= end)
+            except OSError as exc:
+                return f"- {name}: not measured ({exc.strerror})"
+            if size is None:
+                return f"- {name}: not measured (stopped after {budget_s:.0f} s)"
+            total += size
+        return f"- {name}: {total / GIB:.2f} GiB"
+
+    projects = local / "share" / "godot" / "app_userdata"
+    if not projects.is_dir():
+        return [f"- `{projects}`: absent"]
+    try:
+        folders = _folders(projects)
+        beside = [path for parent in (projects.parent, projects.parent.parent, local) for path in _folders(parent)
+                  if path not in (projects, projects.parent, projects.parent.parent)]
+    except OSError as exc:
+        return [f"- not measured ({exc.strerror})"]
+    lines = [line(f"`{path.name}`", [path]) for path in folders if path.name in known]
+    others = [path for path in folders if path.name not in known]
+    lines.append(line(f"{len(others)} folders with other names", others))
+    lines.append(line("other folders of `~/.local`", beside))
+    return lines
+
+
 # --------------------------------------------------------------------------
 # Preflight
 # --------------------------------------------------------------------------
@@ -708,7 +772,17 @@ def _job_tmp() -> Path:
     runner_temp = os.environ.get("RUNNER_TEMP", "").strip()
     if not runner_temp:
         raise RuntimeError("RUNNER_TEMP is not set; there is no job-owned place for TMPDIR")
-    return Path(runner_temp) / JOB_TMP_NAME
+    job_tmp = Path(runner_temp) / JOB_TMP_NAME
+    # `finish` deletes this folder: it must be the job's own, and not a link to another place.
+    if not job_tmp.is_absolute() or ".." in job_tmp.parts or job_tmp.is_symlink():
+        raise RuntimeError(f"{job_tmp} is not a plain folder in an absolute RUNNER_TEMP; it is neither used nor removed")
+    return job_tmp
+
+
+def _keeps_home_user_data() -> bool:
+    # "owner/repository/.github/workflows/name.yml@ref"
+    workflow = os.environ.get("GITHUB_WORKFLOW_REF", "").split("@", 1)[0]
+    return workflow.rsplit("/", 1)[-1] in HOME_USER_DATA_WORKFLOWS
 
 
 def cmd_start(args: argparse.Namespace) -> int:
@@ -724,9 +798,15 @@ def cmd_start(args: argparse.Namespace) -> int:
     job_tmp.mkdir(parents=True, exist_ok=True)
     with open(github_env, "a", encoding="utf-8") as handle:
         handle.write(f"TMPDIR={job_tmp}\n")
+        user_data = "the one under `HOME`, as before"
+        if not _keeps_home_user_data():
+            (job_tmp / USER_DATA_NAME).mkdir(exist_ok=True)
+            handle.write(f"XDG_DATA_HOME={job_tmp / USER_DATA_NAME}\n")
+            user_data = f"`{job_tmp / USER_DATA_NAME}`"
 
     stale_s = STALE_AFTER_MINUTES * 60
-    lines = ["### Runner disk hygiene (start)", "", f"- `TMPDIR` for the later steps: `{job_tmp}`"]
+    lines = ["### Runner disk hygiene (start)", "", f"- `TMPDIR` for the later steps: `{job_tmp}`",
+             f"- user data folder of Godot (`XDG_DATA_HOME`): {user_data}"]
     lines += _sweep_lines(sweep_stale(args.tmp, TMP_SWEEP_PATTERN, stale_s))
     lines += _sweep_lines(sweep_stale(args.runner_root, RUNNER_ROOT_SWEEP_PATTERN, stale_s))
     lines += _prune_lines(
@@ -744,6 +824,11 @@ def cmd_start(args: argparse.Namespace) -> int:
     if args.runner_root.is_dir() and not preflight([args.runner_root], REPORT_BELOW_GIB * GIB)[0]:
         lines += ["", f"Not {REPORT_BELOW_GIB} GiB free. Folders in `{args.runner_root}`:"]
         lines += folder_sizes(args.runner_root, REPORT_BUDGET_S)
+    home = os.environ.get("HOME", "").strip()
+    lines += ["", "User data of Godot projects under `HOME` (nothing here is deleted):"]
+    lines += user_data_sizes(
+        Path(home) / ".local", repository_project_names(Path(__file__).resolve().parents[2]), USER_DATA_BUDGET_S
+    ) if home else ["- not measured (HOME is not set)"]
     _summary(lines)
     if not ok:
         print(
@@ -763,8 +848,11 @@ def cmd_finish(args: argparse.Namespace) -> int:
     job_tmp = _job_tmp()
     lines = ["### Runner disk hygiene (finish)", ""]
     code = EXIT_OK
-    if job_tmp.exists() or job_tmp.is_symlink():
+    if job_tmp.exists():
         size = tree_bytes(job_tmp)
+        user_data = job_tmp / USER_DATA_NAME
+        if user_data.is_dir() and not user_data.is_symlink():
+            lines.append(f"- user data of this job: {tree_bytes(user_data) / GIB:.2f} GiB")
         try:
             remove_entry(job_tmp)
             lines.append(f"- removed job TMPDIR `{job_tmp}` ({size / GIB:.2f} GiB)")

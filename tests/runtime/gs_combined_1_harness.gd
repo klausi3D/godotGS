@@ -91,6 +91,7 @@ var _world_rays_ready := ERR_UNAVAILABLE  # prepare_ray_query_region()'s last an
 var _world_ray_splats := []  # [position, scale, opacity, is_fence] of the world splats that reach PICK_WORLD_BOX.
 var _record: Dictionary = {}
 var _out_dir := ""
+var _world_stamp := "" # In the name of every world file of this run.
 # Frame index -> the frame's viewport bytes (ZSTD), filled by worker tasks when the device completed the copy.
 var _captures := {}
 var _captures_mutex := Mutex.new()
@@ -132,6 +133,17 @@ func _fail(reason: String) -> void:
 	quit(1)
 
 
+# Removes the world files of this run, after a pass and after a failure. The scene and its renderers are gone by now, so no
+# file is open. The record and the pictures stay: run_runtime_validation.py reads them after this process has ended.
+func _finalize() -> void:
+	if _world_stamp.is_empty():
+		return
+	for file in DirAccess.get_files_at(_out_dir):
+		if file.begins_with("world_%s." % _world_stamp) or file.begins_with("plain_%s." % _world_stamp):
+			if DirAccess.remove_absolute(_out_dir.path_join(file)) != OK:
+				push_warning("A world file of this run could not be removed: %s" % file)
+
+
 # ------------------------------------------------------------------------------------------
 # Scene
 
@@ -153,6 +165,7 @@ func _build_world_resource(world_info: Dictionary) -> Dictionary:
 	var world := GaussianSplatWorld.new()
 	world.gaussian_data = world_info["data"]
 	var stamp := "%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	_world_stamp = stamp
 	var info := {}
 	if _variant_id == "B":
 		if world.bake_hlod() != OK or not world.has_hlod_tree():

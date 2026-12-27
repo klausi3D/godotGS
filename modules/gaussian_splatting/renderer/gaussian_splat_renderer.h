@@ -692,6 +692,7 @@ public:
     // objects or the reserve change (clear_max_splats_refusal_latch).
     std::atomic<int> last_refused_max_splats{ 0 };
     std::atomic<bool> last_refused_lod_off{ false };
+    std::atomic<uint64_t> monitor_change_number{ 0 }; // get_monitor_change_number()
     std::atomic<bool> unsaved_hlod_edits{ false }; // publish_unsaved_hlod_edits(); no lock.
     void _set_gaussian_data_on_render_thread(uint64_t p_request_id, const Ref<::GaussianData> &p_data);
     void _set_file_backed_payload_source_on_render_thread(uint64_t p_request_id, const Ref<ChunkPayloadSource> &p_source);
@@ -1240,6 +1241,10 @@ public:
     const RenderRouteDecision &get_authoritative_route_decision() const { return authoritative_route_decision; }
     void set_authoritative_route_decision(const RenderRouteDecision &p_decision) { authoritative_route_decision = p_decision; }
     void reset_authoritative_route_decision() { authoritative_route_decision = RenderRouteDecision(); }
+    // Moves when a frame or a forced sort begins, before either writes a route string. frame_counter is not enough: a frame
+    // that is skipped (multiview, no device, route refused) writes route_uid and does not advance it. Any thread.
+    uint64_t get_monitor_change_number() const { return monitor_change_number.load(std::memory_order_acquire); }
+    void note_monitor_change() { monitor_change_number.fetch_add(1, std::memory_order_acq_rel); }
     void publish_route_skip_stage_metrics(const String &p_route_uid, InstanceBackendPolicy p_backend_policy,
             const String &p_cull_route_reason, const String &p_cull_stage_reason,
             RenderFallbackReason p_fallback_reason);

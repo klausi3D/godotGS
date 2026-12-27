@@ -817,7 +817,8 @@ Every self-hosted Linux job also runs `tests/ci/runner_disk_hygiene.py`:
 - **`start`**, right after the checkout and before anything is built or launched:
   points `TMPDIR` (through `$GITHUB_ENV`) at `$RUNNER_TEMP/gs-job-tmp`, so every
   process that honours it (Python `tempfile`, SCons, the compiler) writes where the
-  runner empties between jobs; deletes top-level `/tmp` entries matching `godot*`,
+  runner empties between jobs; points `XDG_DATA_HOME` below it, so `user://` of every
+  Godot project (worlds, pictures, logs, shader caches) is new in each job; deletes top-level `/tmp` entries matching `godot*`,
   `gs_*` or `gs-*` that this user owns and whose newest modification is older
   than 8 hours (plus `bvw-shared-layers-t0-*` scratch beside the world cache);
   prunes the world cache under its own `flock`, taken without waiting (a held lock
@@ -832,8 +833,10 @@ Every self-hosted Linux job also runs `tests/ci/runner_disk_hygiene.py`:
   write worlds keep their own larger `df` refusals on top. With fewer than 60 GiB free it
   also lists the size of each folder in `/opt/actions-runner` and of two levels of `_work`
   (names of folders only; what is not measured after 60 s is reported as not measured).
+  Every job lists what `~/.local/share/godot/app_userdata` under `HOME` still holds, for at most
+  30 s: the log is public, so only projects of this repository are named, all others are one sum.
 - **`finish`**, the last step, `if: always()` on the step (never on the job):
-  removes the job TMPDIR and sweeps `/tmp` again.
+  removes the job TMPDIR with the user data in it, and sweeps `/tmp` again.
 
 The 8-hour bound is what makes deleting safe on a VM several runners share: a job
 is killed at its `timeout-minutes` (350 at most today), so no live job owns an
@@ -845,9 +848,11 @@ writes (no `.complete`) older than 8 hours. `tests/ci/test_runner_disk_hygiene.p
 shape and every job timeout below the bound, and tests the deletion rules on real
 directories. SCons itself cuts its cache only when it ends (`clean_cache` in `methods.py`), so a job that
 the preflight stops before the build can never make room there; that is why `start` does it.
-The limit is stated in the script and in each workflow, and the test compares them. Not
-covered: `~/.local/share/godot/app_userdata` (per-project shader
-and pipeline caches and logs of the runtime lanes), which nothing here deletes.
+The limit is stated in the script and in each workflow, and the test compares them. Nothing
+deletes what is already in `~/.local/share/godot/app_userdata`. `beyond_vram_flythrough.yml`
+still writes there: it keeps its warm shader caches until the flight of 2027-01-02 has run
+(`HOME_USER_DATA_WORKFLOWS` in the script). Export templates and editor data would also belong in
+that folder; no job needs any, the export smoke test names its template in the preset.
 
 ## Build cache of the hosted jobs
 
