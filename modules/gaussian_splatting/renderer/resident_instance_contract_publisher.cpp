@@ -1934,7 +1934,6 @@ bool hlod_build_bundle(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd,
     metadata.fill(ChunkMetaGPU{});
     if (p_quantized) { quantization.fill(ChunkQuantizationGPU{}); }
     uint32_t chunk_count = 0;
-    SHCompressionMetrics metrics;
     gs_hlod_pack::Params pack_params;
     pack_params.relative = p_relative;
     pack_params.quantized = p_quantized;
@@ -1943,20 +1942,19 @@ bool hlod_build_bundle(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd,
     for (uint32_t n = 0; n < node_count; ++n) {
         const auto &node = p_world.data->nodes[n];
         if (!p_relative && !node.topology.is_leaf()) { continue; }
-        const uint32_t first = uint32_t(node.topology.payload_first);
         indices.write[chunk_count++].chunk_id = n;
         b.max_chunk_splats = MAX(b.max_chunk_splats, node.topology.payload_count);
-        // A streamed bundle starts with an all-zero node table (splat_count 0): a node that is not resident
-        // is invisible to the GPU even if a stale draw record named it. The node streamer writes the metadata
-        // together with the payload, when the node becomes resident-ready.
-        if (p_streaming) { continue; }
-        gs_hlod_pack::Output out;
-        out.raw = p_quantized ? nullptr : raw.ptrw() + first;
-        out.quantized = p_quantized ? quantized.ptrw() + first : nullptr;
-        out.meta = &metadata.write[n];
-        out.quant = p_quantized ? &quantization.write[n] : nullptr;
-        out.metrics = &metrics;
-        if (!gs_hlod_pack::pack_node(*p_world.data, n, pack_params, first, out)) { return false; }
+    }
+    // A streamed bundle starts with an all-zero node table (splat_count 0): a node that is not resident
+    // is invisible to the GPU even if a stale draw record named it. The node streamer writes the metadata
+    // together with the payload, when the node becomes resident-ready.
+    if (!p_streaming && p_world.present()) {
+        gs_hlod_pack::WorldOutput out;
+        out.raw = p_quantized ? nullptr : raw.ptrw();
+        out.quantized = p_quantized ? quantized.ptrw() : nullptr;
+        out.meta = metadata.ptrw();
+        out.quant = p_quantized ? quantization.ptrw() : nullptr;
+        if (!gs_hlod_pack::pack_world(*p_world.data, pack_params, out)) { return false; }
     }
     LocalVector<AssetMetaGPU> assets;
     assets.resize(1u + region.assets.size());

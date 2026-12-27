@@ -10,6 +10,9 @@
 #include "../core/streaming_quantization.h"
 #include "gaussian_gpu_layout.h"
 
+#include <atomic>
+#include <memory>
+
 namespace gs_hlod_pack {
 
 struct Params {
@@ -44,6 +47,39 @@ struct PayloadView {
 // (the snapshot's own payload is read) and, when given, replaces it.
 bool pack_node(const GaussianSplatHlodRuntimeData &p_data, uint32_t p_node, const Params &p_params,
 		uint32_t p_atlas_base, const Output &p_out, const PayloadView *p_view = nullptr);
+
+// Every node of a whole-tree bundle: the records at their place in the payload, the tables by node index. False when a node does
+// not pack, or as soon as p_cancelled is set.
+struct WorldOutput {
+	PackedGaussian *raw = nullptr;
+	PackedGaussianQuantized *quantized = nullptr;
+	ChunkMetaGPU *meta = nullptr;
+	ChunkQuantizationGPU *quant = nullptr;
+};
+bool pack_world(const GaussianSplatHlodRuntimeData &p_data, const Params &p_params, const WorldOutput &p_out,
+		const std::atomic<bool> *p_cancelled = nullptr);
+
+// A whole relative bundle's world, packed ahead by a worker (#1933). Immutable once made, so that any thread may read it.
+struct PackedWorld {
+	Ref<GaussianSplatHlodRuntimeData> data;
+	Params params;
+	uint32_t records = 0;
+	Vector<PackedGaussian> raw;
+	Vector<PackedGaussianQuantized> quantized;
+	Vector<ChunkMetaGPU> meta;
+	Vector<ChunkQuantizationGPU> quant;
+	uint64_t record_stride() const { return params.quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian); }
+	const uint8_t *record_bytes() const {
+		return params.quantized ? reinterpret_cast<const uint8_t *>(quantized.ptr()) : reinterpret_cast<const uint8_t *>(raw.ptr());
+	}
+	bool is_for(const GaussianSplatHlodRuntimeData *p_data, const Params &p_params) const {
+		return data.ptr() == p_data && params.relative == p_params.relative && params.quantized == p_params.quantized &&
+				(!params.quantized || (params.position_bits == p_params.position_bits && params.scale_bits == p_params.scale_bits));
+	}
+};
+// Null for a paged or edited snapshot, which only streams, when cancelled and without memory.
+std::shared_ptr<const PackedWorld> make_packed_world(const Ref<GaussianSplatHlodRuntimeData> &p_data, const Params &p_params,
+		const std::atomic<bool> *p_cancelled = nullptr);
 
 // Decision N5: quantized packing takes a node that mixes DC encodings. The quantized record has no encoding of its own (the
 // chunk's flag decides for all its splats), so pack_node() writes such a node as LINEAR_RGB and converts its LEGACY_BIAS
