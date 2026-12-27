@@ -1091,6 +1091,7 @@ func _run_exchange_in_all_views(paged_worlds: bool) -> bool:
 	node.world = worlds[0]
 	node.set_meta("color", 0)
 	node.scale = Vector3.ONE * (0.5 if paged_worlds else 1.0)
+	node.set_cast_shadow(true)
 	_stage.add_child(node)
 	var wall := MeshInstance3D.new()
 	wall.mesh = QuadMesh.new()
