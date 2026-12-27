@@ -513,7 +513,10 @@ Error GaussianSplatRenderer::_restore_world_submission_runtime_state(const World
 	get_resource_state().hlod_budget_applying_contract = true; // Validated above as a pair: the setters do not re-check.
 	set_lod_enabled(p_snapshot.lod_enabled);
 	apply_world_submission_settings(p_snapshot, GaussianSplatWorldSubmissionSettings::ALL_VALUES);
+	get_resource_state().restoring_without_data = p_snapshot.hlod_snapshot.is_null() && p_snapshot.gaussian_data.is_null() &&
+			p_snapshot.payload_source.is_null();
 	set_max_splats(MAX(1, p_snapshot.max_splats));
+	get_resource_state().restoring_without_data = false;
 	get_resource_state().hlod_budget_applying_contract = false;
 
 	const bool has_resident_data =
@@ -565,7 +568,11 @@ Error GaussianSplatRenderer::_restore_world_submission_runtime_state(const World
 	}
 
 	ResourceState &resource_state = get_resource_state();
-	if (!has_active_world_submission) { release_hlod_resources(); }
+	if (!has_active_world_submission) {
+		release_hlod_resources();
+		// #1876: a frame between the end of the submission and this restore may have packed the splats as data without a tree.
+		clear_instance_pipeline_buffers();
+	}
 	resource_state.hlod_snapshot = has_active_world_submission ? p_snapshot.hlod_snapshot : Ref<GaussianSplatHlodRuntimeData>();
 	resource_state.hlod_reason = p_snapshot.hlod_reason;
 	resource_state.hlod_owner_key = p_snapshot.hlod_owner_key;
@@ -750,4 +757,5 @@ void GaussianSplatRenderer::_clear_world_submission_contract() {
 	data_orchestrator->access_streaming_state_mutable().pending_payload_source.unref();
 	apply_submission_payload(Ref<GaussianData>());
 	clear_static_chunks();
+	clear_instance_pipeline_buffers(); // As in the restore above (#1876).
 }
