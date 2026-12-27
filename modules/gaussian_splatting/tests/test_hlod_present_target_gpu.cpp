@@ -1840,7 +1840,6 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 					if (!alone.ready()) { FAIL(what, ": the world alone never drew (reason ", state.hlod_reason, ") ", alone.describe()); }
 				}
 				CHECK_MESSAGE(state.hlod_frame_active == !refused, what, " alone: HLOD route active ", state.hlod_frame_active);
-				CHECK(state.chunk_route_entries == 0u);
 				GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
 				object->set_splat_asset(object_asset());
 				object->set_position(Vector3(0.0f, -1.5f, -4.0f));

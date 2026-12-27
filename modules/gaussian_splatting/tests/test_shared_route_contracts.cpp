@@ -4,8 +4,9 @@
 //   - the file handles of StagedFileChunkPayloadSource over reader restarts, #1179 (was
 //     test_gaussian_streaming_lifecycle.cpp);
 //   - the instance content generation of the one route, #1630 (was test_gpu_streaming.cpp);
+//   - the owner mismatch rules of ResourceOwnerMismatchContract (was test_gpu_streaming.cpp);
 // and, new, the route's own proof of the depth pass's per-splat frustum, size and distance tests on a placed object. "Instance
-// depth Stage-B applies frustum/screen/distance culling" (test_gpu_streaming.cpp) drives them through the resident direct
+// depth Stage-B applies frustum/screen/distance culling" (test_renderer_pipeline.h) drives them through the resident direct
 // publisher and stays until that publisher is deleted.
 #include "test_macros.h"
 #include "gs_test_pump.h"
@@ -14,6 +15,7 @@
 #include "../core/streaming_chunk_payload_source.h"
 #include "../interfaces/gpu_sorting_pipeline.h"
 #include "../renderer/gaussian_splat_renderer.h"
+#include "../renderer/resource_owner_mismatch_contract.h"
 #include "../renderer/tile_renderer.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
@@ -439,6 +441,49 @@ TEST_CASE("[GaussianSplatting][DataAuthority] Chunk snapshot stays coherent unde
 
     CHECK_FALSE(ctx.writer_failed.load(std::memory_order_acquire));
     CHECK_FALSE(ctx.reader_failed.load(std::memory_order_acquire));
+}
+
+TEST_CASE("[GaussianSplatting][DataAuthority] Owner mismatch contract encodes remediation paths deterministically") {
+    ResourceOwnerMismatchContract::Inputs invalid_rid_inputs;
+    invalid_rid_inputs.rid_valid = false;
+    const ResourceOwnerMismatchContract::Decision invalid_rid_decision =
+            ResourceOwnerMismatchContract::evaluate(invalid_rid_inputs);
+    CHECK_FALSE(invalid_rid_decision.mismatch_detected);
+    CHECK(ResourceOwnerMismatchContract::validate(invalid_rid_inputs, invalid_rid_decision));
+
+    ResourceOwnerMismatchContract::Inputs matched_owner_inputs;
+    matched_owner_inputs.rid_valid = true;
+    matched_owner_inputs.has_owner = true;
+    matched_owner_inputs.owner_instance_id = 42;
+    matched_owner_inputs.active_instance_id = 42;
+    const ResourceOwnerMismatchContract::Decision matched_owner_decision =
+            ResourceOwnerMismatchContract::evaluate(matched_owner_inputs);
+    CHECK_FALSE(matched_owner_decision.mismatch_detected);
+    CHECK(ResourceOwnerMismatchContract::validate(matched_owner_inputs, matched_owner_decision));
+
+    ResourceOwnerMismatchContract::Inputs foreign_owner_inputs;
+    foreign_owner_inputs.rid_valid = true;
+    foreign_owner_inputs.has_owner = true;
+    foreign_owner_inputs.owner_instance_id = 100;
+    foreign_owner_inputs.active_instance_id = 200;
+    const ResourceOwnerMismatchContract::Decision foreign_owner_decision =
+            ResourceOwnerMismatchContract::evaluate(foreign_owner_inputs);
+    CHECK(foreign_owner_decision.mismatch_detected);
+    CHECK(foreign_owner_decision.should_attempt_release);
+    CHECK_FALSE(foreign_owner_decision.should_force_invalidate_after_release);
+    CHECK(ResourceOwnerMismatchContract::validate(foreign_owner_inputs, foreign_owner_decision));
+
+    ResourceOwnerMismatchContract::Inputs missing_owner_inputs;
+    missing_owner_inputs.rid_valid = true;
+    missing_owner_inputs.has_owner = false;
+    missing_owner_inputs.owner_instance_id = 0;
+    missing_owner_inputs.active_instance_id = 300;
+    const ResourceOwnerMismatchContract::Decision missing_owner_decision =
+            ResourceOwnerMismatchContract::evaluate(missing_owner_inputs);
+    CHECK(missing_owner_decision.mismatch_detected);
+    CHECK(missing_owner_decision.should_attempt_release);
+    CHECK(missing_owner_decision.should_force_invalidate_after_release);
+    CHECK(ResourceOwnerMismatchContract::validate(missing_owner_inputs, missing_owner_decision));
 }
 
 // #1179: StagedFileChunkPayloadSource cached one FileAccess per Thread::ID and never evicted ids of exited threads, so every

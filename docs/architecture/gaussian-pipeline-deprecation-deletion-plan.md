@@ -229,7 +229,7 @@ Canonical files:
 - [gaussian_splat_renderer.h](../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.h)
 - [render_data_orchestrator.cpp](../../modules/gaussian_splatting/renderer/render_data_orchestrator.cpp)
 - [gaussian_splat_scene_director.cpp](../../modules/gaussian_splatting/core/gaussian_splat_scene_director.cpp)
-- [render_streaming_orchestrator.cpp](../../modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp)
+- `render_streaming_orchestrator.cpp` (removed)
 - [gpu_culler.cpp](../../modules/gaussian_splatting/interfaces/gpu_culler.cpp)
 
 Current state:

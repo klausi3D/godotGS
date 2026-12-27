@@ -70,7 +70,6 @@ public:
     void mark_sorter_dirty() override { sorter_needs_rebuild = true; }
     String get_algorithm_name() const override;
     uint32_t get_max_elements() const override;
-    uint32_t get_instance_sorter_capacity() const;
 
     // IGPUSortingPipeline interface - Buffer management
     void ensure_buffers(uint32_t p_required_elements) override;
@@ -104,8 +103,7 @@ public:
         last_instance_count.source_valid = true;
     }
 #ifdef TESTS_ENABLED
-    // Test-only accessors. Mirror the pattern used in core/gaussian_streaming.h
-    // (search for `_test_*`). Replaced the `#define private public` macro that
+    // Test-only accessors. Replaced the `#define private public` macro that
     // test_gpu_sorting_pipeline_readback used to reach this state directly —
     // the macro leaks into transitively-included core templates and triggers
     // GCC ODR errors on Linux.

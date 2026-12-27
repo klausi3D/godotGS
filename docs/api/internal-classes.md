@@ -20,7 +20,6 @@ macro in `register_types.cpp` and gives a one-line purpose summary.
 |-------|-------------|-------------|
 | **GaussianSplatAsset** | Persistent resource wrapping a Gaussian splat dataset with asset-type metadata, compression flags, and import provenance. | `GDREGISTER_CLASS(GaussianSplatAsset)` |
 | **GaussianSplatSceneDirector** | Singleton coordinator that manages multi-instance rendering, wind mode, and per-world scene orchestration across all active splat nodes. | `GDREGISTER_CLASS(GaussianSplatSceneDirector)` |
-| **VRAMBudgetRegulator** | Monitors GPU memory pressure and throttles chunk loading to stay within a configurable VRAM budget. Used internally by `GaussianStreamingSystem`. | `GDREGISTER_CLASS(VRAMBudgetRegulator)` |
 
 ## Rendering Internals
 
@@ -66,7 +65,6 @@ dedicated documentation):
 - `GaussianSplatRenderer`
 - `GaussianSplatWorld`
 - `GaussianSplatWorld3D`
-- `GaussianStreamingSystem`
 - `PainterlyMaterial`
 - `PLYLoader`
 - `SPZLoader`

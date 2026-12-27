@@ -103,7 +103,6 @@ class TestRunner:
         print("\n=== Running Unit Tests ===")
 
         test_categories = [
-            "test_gpu_streaming",
             "test_gpu_sorting",
             "test_phase1_integration"
         ]

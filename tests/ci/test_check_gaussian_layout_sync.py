@@ -303,12 +303,6 @@ class SHSelectionWiringTests(unittest.TestCase):
         clear_body = clear_body[:clear_body.index("\n}\n")]
         self.assertRegex(clear_body, r"buffer_clear\(sh_color_cache,\s*0,\s*sh_color_cache_size\)")
 
-    def test_effective_quality_is_synchronized_at_production_streaming_entry(self) -> None:
-        source = (ROOT / "modules/gaussian_splatting/core/gaussian_streaming.cpp").read_text(encoding="utf-8")
-        start = source.index("void GaussianStreamingSystem::update_streaming(")
-        prefix = source[start:source.index("\n    if (", start)]
-        self.assertRegex(prefix, r"_reload_sh_config_if_dirty\(\);\s*set_global_sh_band_level\(int\(g_sh_config\.sh_bands\)\)")
-
 
 class HlodLevelStatsMirrorTests(unittest.TestCase):
     """Binding-24 HlodLevelRecordStats (BV-04b, #1326). Each mutation is applied to a temp copy of

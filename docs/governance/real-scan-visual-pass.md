@@ -238,8 +238,8 @@ Notes on individual rows:
   chunk lifecycle. The current release editor exposes aggregate stats through
   `GaussianSplatRenderer.get_render_stats()`, but its script bindings do not expose
   `current_streaming_system` (`renderer/gaussian_splat_renderer_bindings.cpp`).
-  `GaussianStreamingSystem.get_residency_request_status()` is bound on that class
-  (`core/gaussian_streaming.cpp:494-506`), but an independently constructed system
+  `GaussianStreamingSystem.get_residency_request_status()` (removed with its class)
+  was bound on that class (`core/gaussian_streaming.cpp:494-506`), but an independently constructed system
   does not observe the renderer's system. The load debug log identifies chunks
   (`:3818-3820`); `_unload_chunk()` emits no matching identity event (`:3870-3906`).
   World chunk bounds identify source regions, not their live GPU residency.

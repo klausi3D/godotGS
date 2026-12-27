@@ -397,33 +397,6 @@ inline InvariantViolationReason first_raster_violation(const GaussianSplatRender
 	return InvariantViolationReason::NONE;
 }
 
-inline InvariantViolation evaluate_streaming_activation(const GaussianSplatRenderer::InstancePipelineBuffers &p_buffers,
-		bool p_atlas_buffers_required) {
-	if (p_atlas_buffers_required) {
-		const InvariantViolationReason atlas_violation = first_atlas_violation(p_buffers);
-		if (atlas_violation != InvariantViolationReason::NONE) {
-			return make_violation(atlas_violation);
-		}
-	}
-
-	const InvariantViolationReason cull_violation = first_cull_violation(p_buffers);
-	if (cull_violation != InvariantViolationReason::NONE) {
-		return make_violation(cull_violation);
-	}
-
-	const InvariantViolationReason sort_violation = first_sort_violation(p_buffers);
-	if (sort_violation != InvariantViolationReason::NONE) {
-		return make_violation(sort_violation);
-	}
-
-	const InvariantViolationReason raster_violation = first_raster_violation(p_buffers);
-	if (raster_violation != InvariantViolationReason::NONE) {
-		return make_violation(raster_violation);
-	}
-
-	return InvariantViolation();
-}
-
 inline InvariantViolationReason first_tile_runtime_violation(const RID &p_instance_buffer,
 		const RID &p_instance_grading_buffer,
 		const RID &p_splat_ref_buffer,

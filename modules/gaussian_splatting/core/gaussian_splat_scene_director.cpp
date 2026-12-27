@@ -92,14 +92,6 @@ static String _dict_get_string(const Dictionary &p_dict, const StringName &p_key
 	return String(p_dict[p_key]);
 }
 
-static Dictionary _dict_get_dictionary(const Dictionary &p_dict, const StringName &p_key) {
-	if (!p_dict.has(p_key)) {
-		return Dictionary();
-	}
-	const Variant value = p_dict[p_key];
-	return value.get_type() == Variant::DICTIONARY ? Dictionary(value) : Dictionary();
-}
-
 static const StringName &WORLD_OVERRIDE_LOD_ENABLED() { static const StringName s("lod_enabled"); return s; }
 static const StringName &WORLD_OVERRIDE_LOD_BIAS() { static const StringName s("lod_bias"); return s; }
 static const StringName &WORLD_OVERRIDE_LOD_MAX_DISTANCE() { static const StringName s("lod_max_distance"); return s; }
@@ -107,15 +99,6 @@ static const StringName &WORLD_OVERRIDE_MAX_SPLATS() { static const StringName s
 static const StringName &WORLD_OVERRIDE_FRUSTUM_CULLING() { static const StringName s("frustum_culling"); return s; }
 static const StringName &WORLD_OVERRIDE_ASYNC_UPLOAD_ENABLED() { static const StringName s("async_upload_enabled"); return s; }
 static const StringName &WORLD_OVERRIDE_OPACITY_MULTIPLIER() { static const StringName s("opacity_multiplier"); return s; }
-static const StringName &WORLD_OVERRIDE_STREAMING() { static const StringName s("streaming"); return s; }
-static const StringName &WORLD_STREAMING_OVERRIDE_PREFETCH() { static const StringName s("override_prefetch"); return s; }
-static const StringName &WORLD_STREAMING_PREDICTIVE_PREFETCH_ENABLED() { static const StringName s("predictive_prefetch_enabled"); return s; }
-static const StringName &WORLD_STREAMING_PREFETCH_LOOKAHEAD_DISTANCE() { static const StringName s("prefetch_lookahead_distance"); return s; }
-static const StringName &WORLD_STREAMING_OVERRIDE_VRAM_BUDGET() { static const StringName s("override_vram_budget"); return s; }
-static const StringName &WORLD_STREAMING_VRAM_BUDGET_MB() { static const StringName s("vram_budget_mb"); return s; }
-static const StringName &WORLD_STREAMING_VRAM_MIN_CHUNKS() { static const StringName s("vram_min_chunks"); return s; }
-static const StringName &WORLD_STREAMING_VRAM_MAX_CHUNKS() { static const StringName s("vram_max_chunks"); return s; }
-static const StringName &WORLD_STREAMING_OVERRIDE_IO_SOURCE() { static const StringName s("override_io_source"); return s; }
 static const StringName &EFFECTOR_ENABLED_PROPERTY() { static const StringName s("enabled"); return s; }
 static const StringName &EFFECTOR_RADIUS_PROPERTY() { static const StringName s("radius"); return s; }
 static const StringName &EFFECTOR_STRENGTH_PROPERTY() { static const StringName s("strength"); return s; }
@@ -185,39 +168,6 @@ GaussianSplatRenderer::WorldSubmissionContract GaussianSplatSceneDirector::Submi
 	contract.frustum_culling = _dict_get_bool(overrides, WORLD_OVERRIDE_FRUSTUM_CULLING(), p_renderer_state.frustum_culling);
 	contract.async_upload_enabled = _dict_get_bool(overrides, WORLD_OVERRIDE_ASYNC_UPLOAD_ENABLED(), p_renderer_state.async_upload_enabled);
 	contract.opacity_multiplier = _dict_get_float(overrides, WORLD_OVERRIDE_OPACITY_MULTIPLIER(), p_renderer_state.opacity_multiplier);
-	contract.streaming_overrides = p_renderer_state.streaming_overrides;
-
-	if (overrides.has(WORLD_OVERRIDE_STREAMING())) {
-		const Dictionary streaming_dict = _dict_get_dictionary(overrides, WORLD_OVERRIDE_STREAMING());
-		contract.streaming_overrides.override_prefetch =
-				_dict_get_bool(streaming_dict, WORLD_STREAMING_OVERRIDE_PREFETCH(), contract.streaming_overrides.override_prefetch);
-		contract.streaming_overrides.predictive_prefetch_enabled =
-				_dict_get_bool(streaming_dict, WORLD_STREAMING_PREDICTIVE_PREFETCH_ENABLED(),
-						contract.streaming_overrides.predictive_prefetch_enabled);
-		contract.streaming_overrides.prefetch_lookahead_distance =
-				_dict_get_float(streaming_dict, WORLD_STREAMING_PREFETCH_LOOKAHEAD_DISTANCE(),
-						contract.streaming_overrides.prefetch_lookahead_distance);
-		contract.streaming_overrides.override_vram_budget =
-				_dict_get_bool(streaming_dict, WORLD_STREAMING_OVERRIDE_VRAM_BUDGET(),
-						contract.streaming_overrides.override_vram_budget);
-		contract.streaming_overrides.vram_budget_config.budget_mb =
-				MAX(0, _dict_get_int(streaming_dict, WORLD_STREAMING_VRAM_BUDGET_MB(),
-						int(contract.streaming_overrides.vram_budget_config.budget_mb)));
-		contract.streaming_overrides.vram_budget_config.min_chunks =
-				MAX(0, _dict_get_int(streaming_dict, WORLD_STREAMING_VRAM_MIN_CHUNKS(),
-						int(contract.streaming_overrides.vram_budget_config.min_chunks)));
-		contract.streaming_overrides.vram_budget_config.max_chunks =
-				MAX(0, _dict_get_int(streaming_dict, WORLD_STREAMING_VRAM_MAX_CHUNKS(),
-						int(contract.streaming_overrides.vram_budget_config.max_chunks)));
-		contract.streaming_overrides.override_io_source =
-				_dict_get_bool(streaming_dict, WORLD_STREAMING_OVERRIDE_IO_SOURCE(),
-						contract.streaming_overrides.override_io_source);
-		if (contract.streaming_overrides.override_vram_budget) {
-			contract.streaming_overrides.vram_budget_config.min_chunks =
-					MIN(contract.streaming_overrides.vram_budget_config.min_chunks,
-							contract.streaming_overrides.vram_budget_config.max_chunks);
-		}
-	}
 
 	const uint32_t data_count = p_record.gaussian_data.is_valid() ? p_record.gaussian_data->get_count() : 0;
 	const int baseline_max_splats = MAX(1, p_renderer_state.max_splats);
@@ -2163,114 +2113,6 @@ bool GaussianSplatSceneDirector::get_instance_submission(ObjectID p_node_id, Ins
 	return false;
 }
 
-void GaussianSplatSceneDirector::LODCacheOwner::update(InstanceStore &p_store,
-		const Vector3 &p_camera_pos, const LODConfig &p_lod_config, float p_hysteresis_zone) {
-	// Skip the whole O(instances) walk when nothing that affects LOD moved since
-	// the last walk. The store's generation already bumps on every instance
-	// add/remove/transform/param(bias) change, so animating content can never be
-	// frozen here; camera position, LODConfig and the hysteresis zone are compared
-	// directly. Exact (non-epsilon) comparison is intentional: any real change
-	// must re-walk, and an epsilon could let a slow camera drift stall LOD.
-	if (lod_walk_cache_valid &&
-			lod_walk_last_generation == p_store.generation() &&
-			lod_walk_last_camera_pos == p_camera_pos &&
-			lod_walk_last_hysteresis == p_hysteresis_zone &&
-			lod_walk_last_config == p_lod_config) {
-		return;
-	}
-
-	const int max_lod = MAX(0, p_lod_config.num_levels - 1);
-	const bool use_fallback = p_hysteresis_zone <= 0.0f;
-	// Computed lazily AFTER the early-out (as before the S9 extraction) so the hot
-	// no-op path never pays for it; _is_scene_director_log_enabled() is a file-scope
-	// static in this TU, so the owner can call it directly.
-	const bool log_enabled = _is_scene_director_log_enabled();
-	bool any_changed = false;
-
-	LocalVector<InstanceRecord> &instance_records = p_store.mutable_records();
-	for (uint32_t i = 0; i < instance_records.size(); i++) {
-		InstanceRecord &record = instance_records[i];
-		const float distance = p_camera_pos.distance_to(record.transform.origin);
-		const float bias = MAX(record.lod_bias, 0.0001f);
-		const float effective_distance = distance * bias;
-		int desired_lod = p_lod_config.calculate_lod_level(effective_distance);
-		desired_lod = CLAMP(desired_lod, 0, max_lod);
-
-		uint32_t current_lod = record.last_lod;
-		if (current_lod > static_cast<uint32_t>(max_lod)) {
-			current_lod = static_cast<uint32_t>(max_lod);
-			record.last_lod = current_lod;
-			record.dirty = true;
-			any_changed = true;
-		}
-		if (desired_lod == static_cast<int>(current_lod)) {
-			if (log_enabled) {
-				GS_LOG_RENDERER_DEBUG(vformat("[InstanceLOD] node=%s asset=%s dist=%.3f bias=%.3f eff=%.3f lod=%u desired=%d (no change)",
-						String::num_uint64((uint64_t)record.node_id), String::num_uint64(record.asset_id), distance, bias, effective_distance, current_lod, desired_lod));
-			}
-			continue;
-		}
-
-		if (desired_lod > static_cast<int>(current_lod)) {
-			const float threshold = p_lod_config.get_distance_threshold(desired_lod);
-			const float zone = use_fallback ? MAX(0.5f, 0.05f * threshold) : p_hysteresis_zone;
-			if (effective_distance < threshold + zone) {
-				if (log_enabled) {
-					GS_LOG_RENDERER_DEBUG(vformat("[InstanceLOD] node=%s asset=%s dist=%.3f bias=%.3f eff=%.3f lod=%u desired=%d (hold-up)",
-							String::num_uint64((uint64_t)record.node_id), String::num_uint64(record.asset_id), distance, bias, effective_distance, current_lod, desired_lod));
-				}
-				continue;
-			}
-		} else {
-			const float threshold = p_lod_config.get_distance_threshold(static_cast<int>(current_lod));
-			const float zone = use_fallback ? MAX(0.5f, 0.05f * threshold) : p_hysteresis_zone;
-			if (effective_distance > threshold - zone) {
-				if (log_enabled) {
-					GS_LOG_RENDERER_DEBUG(vformat("[InstanceLOD] node=%s asset=%s dist=%.3f bias=%.3f eff=%.3f lod=%u desired=%d (hold-down)",
-							String::num_uint64((uint64_t)record.node_id), String::num_uint64(record.asset_id), distance, bias, effective_distance, current_lod, desired_lod));
-				}
-				continue;
-			}
-		}
-
-		record.last_lod = static_cast<uint32_t>(desired_lod);
-		record.dirty = true;
-		any_changed = true;
-		if (log_enabled) {
-			GS_LOG_RENDERER_DEBUG(vformat("[InstanceLOD] node=%s asset=%s dist=%.3f bias=%.3f eff=%.3f lod=%u -> %u",
-					String::num_uint64((uint64_t)record.node_id), String::num_uint64(record.asset_id), distance, bias, effective_distance,
-					current_lod, record.last_lod));
-		}
-	}
-	if (any_changed) {
-		p_store.bump_generation();
-	}
-
-	// Memoize the inputs for next frame's early-out. Capture the generation AFTER
-	// the potential bump above so the walk's own change doesn't force a redundant
-	// re-walk next frame.
-	lod_walk_cache_valid = true;
-	lod_walk_last_camera_pos = p_camera_pos;
-	lod_walk_last_generation = p_store.generation();
-	lod_walk_last_hysteresis = p_hysteresis_zone;
-	lod_walk_last_config = p_lod_config;
-}
-
-void GaussianSplatSceneDirector::update_instance_lods_for_renderer(const GaussianSplatRenderer *p_renderer,
-		const Vector3 &p_camera_pos, const LODConfig &p_lod_config, float p_hysteresis_zone) {
-	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
-	SharedWorld *world = _find_world_for_renderer(p_renderer);
-	if (!world || world->instance_store.is_empty()) {
-		return;
-	}
-	// #610 S9: the memoized O(instances) LOD walk lives in LODCacheOwner; this
-	// wrapper owns only the lock, the renderer->world lookup and the empty guard.
-	// Called on the render thread; world_mutex serializes it against main-thread
-	// instance mutations, so the render-thread write-back inside update() is safe.
-	world->lod_cache_owner.update(world->instance_store, p_camera_pos, p_lod_config,
-			p_hysteresis_zone);
-}
-
 void GaussianSplatSceneDirector::_fill_world_identity_row(const WorldSubmissionRecord &p_record,
 		const LocalVector<SphereEffectorSelection> &p_payload, InstanceDataGPU &r_entry) {
 	InstanceDataGPU &entry = r_entry;
@@ -2621,7 +2463,6 @@ bool GaussianSplatSceneDirector::update_world_submission_settings(ObjectID p_own
 			{ WORLD_OVERRIDE_FRUSTUM_CULLING(), Settings::FRUSTUM_CULLING },
 			{ WORLD_OVERRIDE_ASYNC_UPLOAD_ENABLED(), Settings::ASYNC_UPLOAD_ENABLED },
 			{ WORLD_OVERRIDE_OPACITY_MULTIPLIER(), Settings::OPACITY_MULTIPLIER },
-			{ WORLD_OVERRIDE_STREAMING(), Settings::STREAMING_OVERRIDES },
 		};
 		for (const auto &entry : plain) {
 			if (old_overrides.get(entry.key, Variant()) != overrides.get(entry.key, Variant())) { values |= entry.value; }
@@ -2781,8 +2622,7 @@ void GaussianSplatSceneDirector::build_instance_buffer_for_renderer(const Gaussi
 
 	// World submission instance: when the world has an active world submission with
 	// renderable data and no normal instances, produce a proper identity-transform
-	// instance referencing the primary asset (id=0).  This replaces the synthetic
-	// fallback shim that render_streaming_orchestrator previously injected.
+	// instance referencing the primary asset (id=0).
 	if (world->instance_store.is_empty()) {
 		if (world->submission_store.is_active() &&
 				SubmissionStore::record_has_renderable_payload(world->submission_store.get_record())) {
@@ -3138,15 +2978,6 @@ uint64_t GaussianSplatSceneDirector::get_instance_asset_generation_for_renderer(
 		return 0;
 	}
 	return world->instance_store.asset_generation();
-}
-
-uint64_t GaussianSplatSceneDirector::get_instance_canonical_asset_generation_for_renderer(const GaussianSplatRenderer *p_renderer) const {
-	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
-	const SharedWorld *world = _find_world_for_renderer(p_renderer);
-	if (!world) {
-		return 0;
-	}
-	return world->instance_store.canonical_asset_generation();
 }
 
 uint32_t GaussianSplatSceneDirector::get_instance_count_for_renderer(const GaussianSplatRenderer *p_renderer) const {
@@ -4015,48 +3846,6 @@ static bool _asset_requests_full_fidelity_runtime(const Ref<GaussianSplatAsset> 
 }
 
 } // namespace
-
-void GaussianSplatSceneDirector::collect_instance_assets_for_renderer(const GaussianSplatRenderer *p_renderer,
-		LocalVector<InstanceAssetRegistration> &out, bool p_shadow_casters_only) const {
-	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
-	out.clear();
-
-	const SharedWorld *world = _find_world_for_renderer(p_renderer);
-	if (!world || world->instance_store.assets_empty()) {
-		return;
-	}
-
-	HashSet<uint64_t> selected_asset_ids;
-	selected_asset_ids.reserve(world->instance_store.asset_count());
-	for (const InstanceRecord &record : world->instance_store.records()) {
-		if (!record.visible || record.frustum_culled || !record.sort_identity_refusal.is_empty()) {
-			continue;
-		}
-		if (p_shadow_casters_only && !record.casts_shadow) {
-			continue;
-		}
-		if (record.asset_id != 0) {
-			selected_asset_ids.insert(record.asset_id);
-		}
-	}
-
-	out.reserve(selected_asset_ids.size());
-	for (const uint64_t &asset_id : selected_asset_ids) {
-		const AssetRecord *record = world->instance_store.find_asset(asset_id);
-		if (!record || record->data.is_null()) {
-			continue;
-		}
-		InstanceAssetRegistration entry;
-		// Carry the FULL 64-bit submission identity through to the renderer remap.
-		// This is the collision-free key into PublishedInstanceAssetRemap; truncating
-		// it here would alias two assets whose ObjectIDs share the low 32 bits.
-		entry.asset_id = asset_id;
-		entry.data = record->data;
-		entry.edited_version = record->edited_version;
-		entry.requests_full_fidelity_runtime = record->full_fidelity;
-		out.push_back(entry);
-	}
-}
 
 void GaussianSplatSceneDirector::collect_registered_assets_for_renderer(const GaussianSplatRenderer *p_renderer,
 		LocalVector<InstanceAssetRegistration> &out) const {

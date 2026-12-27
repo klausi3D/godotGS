@@ -9,7 +9,6 @@
 #include "render_debug_state_orchestrator.h"
 #include "render_diagnostics_orchestrator.h"
 #include "render_sorting_orchestrator.h"
-#include "render_streaming_orchestrator.h"
 // RenderCullingOrchestrator removed (ISSUE-016) — merged into RenderQualityOrchestrator.
 #include "render_quality_orchestrator.h"
 #include "render_config_orchestrator.h"
@@ -1018,8 +1017,6 @@ GaussianSplatRenderer::GaussianSplatRenderer(RenderingDevice *p_device) {
     data_dependencies.invalidate_static_chunk_caches = [this](bool p_free_rids) { _invalidate_static_chunk_caches(p_free_rids); };
     data_dependencies.runtime_ports.invalidate_cached_render = &GaussianSplatRenderer::invalidate_cached_render;
     data_orchestrator = std::make_unique<RenderDataOrchestrator>(data_dependencies);
-    streaming_orchestrator = std::make_unique<RenderStreamingOrchestrator>(
-            RenderStreamingOrchestratorDependencies{this, data_orchestrator.get(), device_orchestrator.get()});
     RenderOutputOrchestrator::Dependencies output_dependencies;
     output_dependencies.renderer = this;
     output_dependencies.output_compositor = subsystem_state.output_compositor.ptr();
@@ -2592,36 +2589,6 @@ void GaussianSplatRenderer::_prepare_render_frame_context(RenderDataRD *p_render
             p_render_projection, p_defer_render_buffers_commit, r_context);
 }
 
-void GaussianSplatRenderer::_run_pipeline_entry(const RenderFrameContext &p_frame_context,
-        bool p_has_render_data, const String &p_cull_skip_reason, const String &p_sort_skip_reason,
-        RenderFallbackReason p_cull_skip_reason_code, RenderFallbackReason p_sort_skip_reason_code,
-        bool p_set_skip_metrics, bool p_clear_cull_state_on_skip) {
-    // Delegate to RenderPipelineStages (T4-PR3)
-    pipeline_stages->execute_frame_entry(p_frame_context, p_has_render_data, p_cull_skip_reason,
-            p_sort_skip_reason, p_cull_skip_reason_code, p_sort_skip_reason_code, p_set_skip_metrics,
-            p_clear_cull_state_on_skip);
-}
-
-void GaussianSplatRenderer::_run_cull_sort_pipeline_frame(RenderDataRD *p_render_data,
-        const Transform3D &p_world_to_camera_transform, const Projection &p_projection,
-        const Projection &p_render_projection, RenderSceneBuffersRD *p_render_buffers,
-        bool p_has_render_data, const String &p_cull_skip_reason, const String &p_sort_skip_reason,
-        RenderFallbackReason p_cull_skip_reason_code, RenderFallbackReason p_sort_skip_reason_code,
-        bool p_set_skip_metrics, bool p_clear_cull_state_on_skip) {
-    StageMetrics stage_metrics{};
-    RenderFrameContext frame_context;
-    _prepare_render_frame_context(p_render_data, p_world_to_camera_transform, p_projection, p_render_projection,
-            p_render_buffers != nullptr, frame_context);
-    frame_context.metrics = &stage_metrics;
-    FrameStateProvider frame_provider(this, &frame_context.deps);
-    const IFrameStateView &state_view = frame_provider;
-    IFrameMutationAccess &state_mut = frame_provider;
-    frame_context.state_view = &state_view;
-    frame_context.mutation_access = &state_mut;
-    _run_pipeline_entry(frame_context, p_has_render_data, p_cull_skip_reason, p_sort_skip_reason,
-            p_cull_skip_reason_code, p_sort_skip_reason_code, p_set_skip_metrics, p_clear_cull_state_on_skip);
-}
-
 bool GaussianSplatRenderer::_try_render_resident_frame(RenderDataRD *p_render_data,
         const Transform3D &p_world_to_camera_transform, const Projection &p_projection,
         const Projection &p_render_projection, RenderSceneBuffersRD *p_render_buffers,
@@ -3477,19 +3444,6 @@ void GaussianSplatRenderer::_test_dispatch_noop_callback(uint64_t p_request_id) 
 
 void GaussianSplatRenderer::test_force_disable_streaming() {
     get_sorting_state().sorted_splat_count = 0;
-}
-
-bool GaussianSplatRenderer::test_force_chunk_route_entry(int p_entrance) {
-    const FrameBackendPlan plan; // Requests nothing, so every entrance returns at once.
-    switch (p_entrance) {
-        case 0:
-            return streaming_orchestrator->ensure_instance_streaming_system(plan);
-        case 1:
-            return streaming_orchestrator->render_streaming_frame(nullptr, Transform3D(), Transform3D(), Projection(), Projection(), nullptr, plan);
-        default:
-            streaming_orchestrator->tick_streaming_only(Transform3D(), Projection(), plan);
-            return false;
-    }
 }
 
 bool GaussianSplatRenderer::test_has_output_compositor() const {

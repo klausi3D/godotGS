@@ -121,7 +121,7 @@ float QuantizationConfig::get_position_compression_ratio() const {
     // Original: 3 floats (12 bytes) per position
     // Quantized: 3 * position_bits / 8 bytes. The per-chunk position bounds
     // (6 floats = 24 bytes) are amortized over the fixed 65536-splat chunk
-    // (GaussianStreamingSystem::CHUNK_SIZE), so the per-splat overhead is
+    // (gs_chunk::CHUNK_SIZE), so the per-splat overhead is
     // ~0.0004 bytes -- negligible and omitted from the estimate.
     float original_bytes = 12.0f;
     float quantized_bytes = (3.0f * float(position_bits)) / 8.0f;

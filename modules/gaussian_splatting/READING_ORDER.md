@@ -22,26 +22,25 @@ For new contributors to understand the Gaussian Splatting module.
 9. `shaders/viewport_blit.glsl` - Companion shader; note `u_destination_image` is `writeonly` and reads go through `u_destination_scratch` (binding 4).
 
 ## Level 3: Streaming System
-10. `core/gaussian_streaming.h` - Streaming state structs (T8)
-11. `core/gaussian_streaming.cpp` - Chunk management, VRAM budget, right-sized persistent buffer (PR #344)
-12. `core/streaming_atlas.cpp` - Atlas allocator + `resize_preserve` path used by the persistent buffer
-13. `core/streaming_upload_pipeline.cpp` - GPU upload mechanics (pack workers and upload queue)
-14. `MEMORY_SUBSYSTEM.md` - Resident vs streaming memory paths and budget flow
+10. `renderer/hlod_node_streamer.h` - Loads the nodes of a streamed world on demand
+11. `lod/hlod_node_residency.h` - Which nodes stay in memory
+12. `io/gaussian_splat_world_paged.h` - The paged package the nodes are read from
+13. `MEMORY_SUBSYSTEM.md` - Memory owners and budget flow
 
 ## Level 4: GPU Sorting
-15. `renderer/gpu_sorter.h` - Sorter interface
-16. `renderer/gpu_sorting_constants.h` - Algorithm thresholds
-17. `renderer/gpu_sorter.cpp` - Bitonic, Radix, OneSweep implementations
+14. `renderer/gpu_sorter.h` - Sorter interface
+15. `renderer/gpu_sorting_constants.h` - Algorithm thresholds
+16. `renderer/gpu_sorter.cpp` - Bitonic, Radix, OneSweep implementations
 
 ## Level 5: Shader Compilation and Diagnostics
-18. `renderer/shader_compilation_helper.cpp` - Entry point for compiling module shaders
-19. `renderer/spirv_disk_cache.h` - Persistent SPIR-V cache; read the comments on `try_load`/`store` taking `RenderingDevice` to understand the per-device-dir invariant (PR #343)
-20. `logger/startup_trace.h` - `GS_STARTUP_SCOPE(name)` instrumentation; read this before adding new init-time work, so the new phase shows up in `[StartupTrace]` lines (PR #342)
+17. `renderer/shader_compilation_helper.cpp` - Entry point for compiling module shaders
+18. `renderer/spirv_disk_cache.h` - Persistent SPIR-V cache; read the comments on `try_load`/`store` taking `RenderingDevice` to understand the per-device-dir invariant (PR #343)
+19. `logger/startup_trace.h` - `GS_STARTUP_SCOPE(name)` instrumentation; read this before adding new init-time work, so the new phase shows up in `[StartupTrace]` lines (PR #342)
 
 ## Level 6: Advanced Topics
-21. `interfaces/` - Dependency-inverted interfaces (see `renderer_interfaces.h` for `IRenderer`, `output_compositor_interfaces.h` for the compositor contract)
-22. `lod/` - Level-of-detail management
-23. `painterly/` - `PainterlyMaterial` resource (per-splat stylisation data; the screen-space painterly pass is deleted and painterly is refused, OD-4a)
-24. [`docs/architecture/renderer-lifetime-ownership.md`](../../docs/architecture/renderer-lifetime-ownership.md) - Per-owner GPU resource lifetime contract (create/destroy/idempotency/threading) at file:line precision. Read before changing any teardown path (work package #352).
+20. `interfaces/` - Dependency-inverted interfaces (see `renderer_interfaces.h` for `IRenderer`, `output_compositor_interfaces.h` for the compositor contract)
+21. `lod/` - Level-of-detail management
+22. `painterly/` - `PainterlyMaterial` resource (per-splat stylisation data; the screen-space painterly pass is deleted and painterly is refused, OD-4a)
+23. [`docs/architecture/renderer-lifetime-ownership.md`](../../docs/architecture/renderer-lifetime-ownership.md) - Per-owner GPU resource lifetime contract (create/destroy/idempotency/threading) at file:line precision. Read before changing any teardown path (work package #352).
 
 If you are investigating refactor outcomes, scan `render_*_orchestrator.*` (T9) after Level 2 to see where long-method responsibilities were split.

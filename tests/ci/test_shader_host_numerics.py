@@ -95,13 +95,10 @@ class CRegionOverrideNumerics(unittest.TestCase):
     def test_row_abi_and_segment_lookup(self):
         module = SHADERS_DIR.parent
         host = (module / "renderer/gaussian_splat_renderer.cpp").read_text(encoding="utf-8")
-        streaming = (module / "core/gaussian_streaming.cpp").read_text(encoding="utf-8")
         lookup = (INCLUDES_DIR / "gs_region_override.glsl").read_text(encoding="utf-8")
         self.assertIn("p_instances[i].placement_pad[1] = published_generation;", host)
         self.assertIn("row.lod[1] = segment ? uint32_t(*segment) : UINT32_MAX;", host)
         self.assertIn("row.placement_pad[0] = segment ? uint32_t(*segment >> 32) : 0;", host)
-        self.assertIn(".placement_pad[1]", streaming)
-        self.assertNotIn(".lod[1]", streaming)
         self.assertIn("uint base = instance.lod.y;", lookup)
         self.assertIn("uint segment_len = instance.placement_pad.x;", lookup)
         self.assertIn("segment_len > count - base", lookup)
