@@ -126,12 +126,12 @@ $(function(){initNavTree('tile__render__types_8h_source.html','',''); });
 <div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span><span class="comment">//   data[4]: conic.z as float32</span></div>
 <div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span><span class="comment">//   data[5]: conic.y as float32</span></div>
 <div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span><span class="comment">//   data[6]: global_idx as uint32</span></div>
-<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span><span class="comment">//   data[7]: normal.xy as half2</span></div>
-<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span><span class="comment">//   data[8]: normal.z as half (low 16) + opacity (unorm8) + flags (uint8) (high 16)</span></div>
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span><span class="comment">//   data[7]: normal, octahedral 2 x 12 bits (low 24) + depth slope, bits 0-7 (high 8)</span></div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span><span class="comment">//   data[8]: depth slope, bits 8-23 (low 16) + opacity (unorm8) + shadow grid flag (bit 24) + depth slope, bits 24-30 (high 7)</span></div>
 <div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span><span class="comment">//   data[9]: screen Y as raw float32 (pixels)</span></div>
 <div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span><span class="comment">//</span></div>
 <div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span><span class="comment">// Packed layout (36 bytes, optional): conic.y packed as float16 + 16-bit global_idx;</span></div>
-<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span><span class="comment">// normal.z+opacity+flags share data[7]; screen Y in data[8]. Lower precision and limited</span></div>
+<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span><span class="comment">// the words of the normal, slope and opacity are data[6] and data[7]; screen Y in data[8]. Lower precision and limited</span></div>
 <div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span><span class="comment">// to 16-bit indices, so it is gated at runtime.</span></div>
 <div class="foldopen" id="foldopen00043" data-start="{" data-end="};">
 <div class="line"><a id="l00043" name="l00043"></a><span class="lineno"><a class="line" href="structTileProjectionLayout.html">   43</a></span><span class="keyword">struct </span><a class="code hl_struct" href="structTileProjectionLayout.html">TileProjectionLayout</a> {</div>
