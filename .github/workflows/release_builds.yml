@@ -17,6 +17,8 @@ on:
   schedule:
     # Nightly preview build at 02:30 UTC.
     - cron: "30 2 * * *"
+    # A fresh default-branch SHA if the first run did not publish.
+    - cron: "45 4 * * *"
   workflow_dispatch:
     inputs:
       publish_channel:
@@ -58,9 +60,35 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
+  nightly_retry:
+    name: Check whether today's nightly needs a retry
+    # Runs on every trigger and must never be skipped: a skipped job also skips every job behind it that has no
+    # always(), through any number of steps (actions/runner#2205). Only its steps depend on the schedule.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      build: ${{ github.event.schedule != '45 4 * * *' || steps.retry.outputs.tag != '' }}
+      tag: ${{ steps.retry.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: github.event.schedule == '45 4 * * *'
+        with:
+          persist-credentials: false
+      - name: Check for today's published release
+        id: retry
+        if: github.event.schedule == '45 4 * * *'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tests/ci/release_publish.py nightly-retry --repo "$GITHUB_REPOSITORY" \
+            --tag "nightly-$(date -u +%Y%m%d)" --output "$GITHUB_OUTPUT"
+
   release_metadata:
     name: Resolve Release Metadata
     runs-on: ubuntu-latest
+    needs: nightly_retry
+    if: needs.nightly_retry.outputs.build == 'true'
     outputs:
       channel: ${{ steps.meta.outputs.channel }}
       publish: ${{ steps.meta.outputs.publish }}
@@ -76,6 +104,7 @@ jobs:
           INPUT_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || '' }}
           INPUT_RELEASE_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.release_name || '' }}
           INPUT_KEEP_NIGHTLIES: ${{ github.event_name == 'workflow_dispatch' && inputs.keep_nightlies || '14' }}
+          RETRY_TAG: ${{ needs.nightly_retry.outputs.tag }}
         run: |
           set -euo pipefail
 
@@ -100,9 +129,8 @@ jobs:
             channel="nightly"
             publish="true"
             prerelease="true"
-            date_utc="$(date -u +%Y%m%d)"
-            tag="nightly-${date_utc}"
-            release_name="GodotGS Nightly ${date_utc}"
+            tag="${RETRY_TAG:-nightly-$(date -u +%Y%m%d)}"
+            release_name="GodotGS Nightly ${tag#nightly-}"
           elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             case "${INPUT_CHANNEL}" in
               nightly)
@@ -437,6 +465,7 @@ jobs:
     # nightly included -- because every channel ships the same module code.
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    needs: release_metadata
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

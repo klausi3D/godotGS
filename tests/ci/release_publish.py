@@ -46,11 +46,12 @@ Usage
                                --staging-tag STAGING --notes-file FILE --file PATH ...
                                [--prerelease] [--generate-notes]
     release_publish.py discard --repo OWNER/REPO --staging-tag STAGING [--tag TAG]
+    release_publish.py nightly-retry --repo OWNER/REPO --tag TAG --output FILE
     release_publish.py notes --tag TAG --windows-shipped true|false
                              --windows-runner-var VALUE --linux-smoke RESULT --out FILE
                              [--summary FILE]
 
-``publish`` and ``discard`` read the token from ``GH_TOKEN`` or ``GITHUB_TOKEN``.
+Commands that call GitHub read the token from ``GH_TOKEN`` or ``GITHUB_TOKEN``.
 """
 
 from __future__ import annotations
@@ -206,6 +207,16 @@ class GitHubApi:
             if exc.code == 404 and method == "GET":
                 return None
             detail = exc.read().decode("utf-8", "replace")[:500]
+            if exc.code in (403, 404) and (
+                (method == "POST" and url == self._url("releases"))
+                or (method == "PATCH" and url.startswith(self._url("releases/")))
+            ):
+                detail += (
+                    " GitHub may have rejected the release because the build commit's "
+                    ".github/workflows/ differs from the default branch. GITHUB_TOKEN cannot get "
+                    "Workflows write permission. Start a fresh nightly from the current default branch "
+                    "if the retry schedule has already run."
+                )
             raise PublishError(f"{method} {url} answered {exc.code}: {detail}") from exc
         except (urllib.error.URLError, OSError) as exc:
             raise PublishError(f"{method} {url} failed: {exc}") from exc
@@ -234,6 +245,12 @@ class GitHubApi:
     def release_by_tag(self, tag: str) -> Optional[Dict[str, Any]]:
         """The PUBLISHED release of `tag` (GitHub never returns a draft here), or None."""
         return self._request("GET", self._url(f"releases/tags/{urllib.parse.quote(tag, safe='')}"))
+
+    def tag_commit(self, tag: str) -> Optional[str]:
+        """Resolve the tag to its commit, including for annotated tags."""
+        ref = urllib.parse.quote(tag, safe="")
+        commit = self._request("GET", self._url(f"commits/tags/{ref}?per_page=1"))
+        return commit["sha"] if commit is not None else None
 
     def generate_notes(self, tag: str, target: str) -> str:
         answer = self._request("POST", self._url("releases/generate-notes"),
@@ -326,6 +343,10 @@ def publish(api: Any, *, tag: str, name: str, target: str, staging_tag: str, not
     if not staging_tag or staging_tag == tag:
         raise PublishError("the staging tag must be set and differ from the release tag")
     planned = plan(files)
+    tagged_commit = api.tag_commit(tag)
+    if tagged_commit is not None and tagged_commit != target:
+        # GitHub ignores target_commitish when a tag already exists.
+        raise PublishError(f"tag {tag} points to {tagged_commit}, expected build commit {target}")
     expected = {n: {"size": p["size"], "sha256": p["sha256"]} for n, p in planned.items()}
     body = notes
     if generate_notes:
@@ -364,6 +385,8 @@ def publish(api: Any, *, tag: str, name: str, target: str, staging_tag: str, not
         readback = api.release_by_tag(tag)
         if readback is None or readback.get("id") != release.get("id") or readback.get("draft") is not False:
             raise PublishError(f"release {tag} does not read back as the published release {release.get('id')}")
+        if api.tag_commit(tag) != target:
+            raise PublishError(f"published tag {tag} does not resolve to build commit {target}")
         problems = completeness_problems(expected, api.list_assets(release["id"]))
         if problems:
             raise PublishError(f"published release {tag} reads back incomplete: " + "; ".join(problems))
@@ -472,6 +495,10 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--repo", required=True)
     p.add_argument("--staging-tag", required=True)
     p.add_argument("--tag", default=None, help="the release tag: settle a release parked under it")
+    p = sub.add_parser("nightly-retry", help="request a scheduled retry if the nightly is missing")
+    p.add_argument("--repo", required=True)
+    p.add_argument("--tag", required=True)
+    p.add_argument("--output", type=Path, required=True)
     p = sub.add_parser("notes")
     p.add_argument("--tag", required=True)
     p.add_argument("--windows-shipped", choices=("true", "false"), required=True)
@@ -494,6 +521,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(text)
             return 0
         api = GitHubApi(args.repo, _token())
+        if args.command == "nightly-retry":
+            if api.release_by_tag(args.tag) is None:
+                print(f"Building the scheduled retry for missing release {args.tag}.")
+                with args.output.open("a", encoding="utf-8") as handle:
+                    handle.write(f"tag={args.tag}\n")
+            else:
+                print(f"Skipping the scheduled retry because {args.tag} is already published.")
+            return 0
         if args.command == "discard":
             deleted = discard_drafts(api, args.staging_tag)
             print(f"Deleted {len(deleted)} staged draft(s) under {args.staging_tag}: {deleted}")
