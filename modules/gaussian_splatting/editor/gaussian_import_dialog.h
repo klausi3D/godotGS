@@ -143,6 +143,11 @@ public:
     Dictionary get_selected_options() const;
     ImportConfiguration get_configuration() const { return current_config; }
     String get_source_path() const { return source_path; }
+
+#ifdef TESTS_ENABLED
+    String _test_get_stats_text() const;
+    String _test_get_memory_text() const;
+#endif
 };
 
 #endif // TOOLS_ENABLED

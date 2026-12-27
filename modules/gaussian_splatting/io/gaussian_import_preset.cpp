@@ -4,6 +4,15 @@
 #include "core/string/string_name.h"
 #include "core/string/translation.h"
 
+int gaussian_import_splat_count(int p_original_count, int p_max_splats, double p_density) {
+    if (p_original_count <= 0) {
+        return 0;
+    }
+    const int limit = p_max_splats > 0 ? MIN(p_original_count, p_max_splats) : p_original_count;
+    const int sampled = int(Math::round(p_original_count * CLAMP(p_density, 0.1, 1.0)));
+    return CLAMP(sampled, 1, limit);
+}
+
 static Vector<GaussianImportPresetDefinition> &_gaussian_import_presets() {
     static Vector<GaussianImportPresetDefinition> presets;
     if (presets.is_empty()) {

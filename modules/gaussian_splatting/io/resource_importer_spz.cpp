@@ -68,16 +68,6 @@ static String _get_string_option(const HashMap<StringName, Variant> &p_options, 
     return p_default;
 }
 
-static int _compute_final_splat_count(int p_original_count, int p_max_splats, double p_density) {
-    int final_count = p_original_count;
-    if (p_max_splats > 0) {
-        final_count = MIN(final_count, p_max_splats);
-    }
-    final_count = MIN(final_count, int(Math::round(p_original_count * p_density)));
-    final_count = MAX(final_count, 1);
-    return final_count;
-}
-
 // #1155: name the limit that set a reduced count, for the import log. Both can
 // bind at once (e.g. max_splats equal to round(original * density)).
 static String _describe_count_limit(int p_original_count, int p_final_count, int p_max_splats, double p_density) {
@@ -281,7 +271,7 @@ Error ResourceImporterSPZ::import(ResourceUID::ID p_source_id, const String &p_s
     thumbnail_style = CLAMP(thumbnail_style, 0, 3);
     thumbnail_size = CLAMP(thumbnail_size, 32, 512);
 
-    int final_count = _compute_final_splat_count(original_count, max_splats, density_multiplier);
+    int final_count = gaussian_import_splat_count(original_count, max_splats, density_multiplier);
     // #1155: any reduction, whether max_splats or density_multiplier set the
     // count, is a uniform stride over the index order (source order, or
     // opacity-descending with sort_by_opacity). It used to apply only when

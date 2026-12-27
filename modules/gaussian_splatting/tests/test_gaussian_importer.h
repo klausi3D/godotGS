@@ -1527,6 +1527,31 @@ TEST_CASE("[GaussianSplatting][Importer][SceneTree] GaussianSplatAsset loads leg
     _remove_user_file(legacy_path);
 }
 
+TEST_CASE("[GaussianSplatting][Editor][Importer] Low density keeps one splat in the preview of a nonempty source") {
+    CHECK(gaussian_import_splat_count(0, 0, 0.1) == 0);
+    CHECK(gaussian_import_splat_count(3, 0, 0.1) == 1);
+    CHECK(gaussian_import_splat_count(30, 0, 0.1) == 3);
+    CHECK(gaussian_import_splat_count(30, 2, 0.1) == 2);
+
+    const String path = "user://gaussian_low_density_preview.ply";
+    const Error write_err = _write_minimal_ascii_ply(path);
+    REQUIRE_MESSAGE(write_err == OK, "Could not write the one-splat preview fixture.");
+    Dictionary options;
+    options[StringName("quality/density_multiplier")] = 0.1;
+    options[StringName("metadata/include_memory_estimate")] = true;
+    options[StringName("preview/generate_thumbnail")] = false;
+    GaussianImportDialog *dialog = memnew(GaussianImportDialog);
+    dialog->configure_for_file(path, Ref<GaussianSplatAsset>(), false, options);
+    CHECK(dialog->_test_get_stats_text().contains("Imported Splats: 1"));
+    CHECK(dialog->_test_get_memory_text().contains("56 B"));
+
+    dialog->configure_for_file(String(), Ref<GaussianSplatAsset>(), false, options);
+    CHECK_FALSE(dialog->_test_get_stats_text().contains("Imported Splats:"));
+    CHECK(dialog->_test_get_memory_text().is_empty());
+    memdelete(dialog);
+    _remove_user_file(path);
+}
+
 TEST_CASE("[GaussianSplatting][Editor] Import dialog respects metadata baselines") {
     GaussianImportDialog *dialog = memnew(GaussianImportDialog);
 

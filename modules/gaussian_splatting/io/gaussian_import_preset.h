@@ -18,6 +18,8 @@ struct GaussianImportPresetDefinition {
     int default_asset_type = 0; // 0 = static, 1 = dynamic
 };
 
+// Shared by PLY, SPZ and the editor preview. Count after density and cap, before importance pruning.
+int gaussian_import_splat_count(int p_original_count, int p_max_splats, double p_density);
 const Vector<GaussianImportPresetDefinition> &gaussian_get_import_presets();
 int gaussian_find_import_preset_index(const String &p_id);
 const GaussianImportPresetDefinition &gaussian_get_import_preset_by_index(int p_index);

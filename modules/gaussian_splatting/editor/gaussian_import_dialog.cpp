@@ -662,15 +662,15 @@ void GaussianImportDialog::_update_preview() {
     }
 }
 
-static int _compute_final_splat_count(int p_original, const GaussianImportDialog::ImportConfiguration &p_config) {
-    int final_count = p_original;
-    if (p_config.max_splats > 0) {
-        final_count = MIN(final_count, p_config.max_splats);
-    }
-    final_count = MIN(final_count, int(Math::round(p_original * p_config.density_multiplier)));
-    final_count = MAX(final_count, 0);
-    return final_count;
+#ifdef TESTS_ENABLED
+String GaussianImportDialog::_test_get_stats_text() const {
+    return splat_summary_label->get_text();
 }
+
+String GaussianImportDialog::_test_get_memory_text() const {
+    return memory_label->get_text();
+}
+#endif
 
 void GaussianImportDialog::_update_statistics() {
     if (!splat_summary_label) {
@@ -683,7 +683,7 @@ void GaussianImportDialog::_update_statistics() {
     }
 
     const int original_count = preview_asset->get_splat_count();
-    const int final_count = _compute_final_splat_count(original_count, current_config);
+    const int final_count = gaussian_import_splat_count(original_count, current_config.max_splats, current_config.density_multiplier);
     const GaussianImportPresetDefinition &preset = gaussian_get_import_preset_by_name(current_config.preset);
 
     String display_name = preset.display_name;
@@ -713,7 +713,7 @@ void GaussianImportDialog::_update_memory_estimate() {
     }
 
     const int original_count = preview_asset->get_splat_count();
-    const int final_count = _compute_final_splat_count(original_count, current_config);
+    const int final_count = gaussian_import_splat_count(original_count, current_config.max_splats, current_config.density_multiplier);
     memory_label->set_text(GaussianThumbnailGenerator::format_memory_estimate(final_count));
 }
 
