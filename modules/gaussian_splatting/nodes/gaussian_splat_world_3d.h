@@ -131,6 +131,9 @@ private:
         bool started = false; // Its preparation. The one of a world that was replaced before it was ready may still run.
         bool uploading = false;
         bool at_once = false; // Hidden meanwhile: no upload beside a world that nobody sees.
+        // Of the world that is still drawn, for the way back to it.
+        bool drawn_changed = false; // Its resource emitted `changed`, and that was not submitted.
+        bool drawn_kept = false; // Its snapshot's keep_until_replaced, before this world was assigned.
     };
     NextWorld next_world;
     gs_hlod_world_preparation::Preparation world_preparation;

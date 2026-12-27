@@ -885,13 +885,18 @@ func _run_exchange() -> bool:
 	await GsRuntimeReport.frame_drawn()
 	if not await _exchange("assigned twice", node, 2, func() -> void: node.world = worlds[2], false):
 		return false
-	# Back to the world that is still drawn.
+	# Back to the world that is still drawn: nothing is loaded again.
+	var builds := _bundle_builds(node)
 	node.world = worlds[0]
 	await GsRuntimeReport.frame_drawn()
 	node.world = worlds[2]
 	if not _check(node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_SHOWN, "back to the drawn world: it is not reported as shown"):
 		return false
 	if not await _turns("back to the drawn world", 2):
+		return false
+	if not _check(builds > 0 and _bundle_builds(node) == builds, "back to the drawn world: it was loaded again, builds %d and %d" % [builds, _bundle_builds(node)]):
+		return false
+	if not await _run_drawn_world_changes(node, worlds[2]):
 		return false
 	# Baked again while it is loaded: the copy that a worker made is outdated.
 	node.world = worlds[0]
@@ -977,6 +982,48 @@ func _run_exchange() -> bool:
 	await GsRuntimeReport.frame_drawn()
 	node.free() # While a worker or the renderer is busy with its next world.
 	return await _turns("freed while a world is loaded", -1)
+
+
+# The game changes the world that is still drawn while the next one, `blue`, is loaded. It is drawn as it was, until the next one is
+# there or until the game assigns it again. `node` shows `blue`, before and after.
+func _run_drawn_world_changes(node: GaussianSplatWorld3D, blue: GaussianSplatWorld) -> bool:
+	var green := _resource(COLORS[1]).gaussian_data
+	var sh := PackedFloat32Array()
+	for i in range(green.get_count()):
+		sh.append_array([-1.4, 1.4, -1.4])
+	# What is done to a red world, and what is in the image when it is assigned again.
+	var changes := {
+		"baked again": [func(world: GaussianSplatWorld) -> void:
+			world.gaussian_data.set_spherical_harmonics(sh)
+			_check(world.bake_hlod() == OK, "the bake after an edit failed"), 1],
+		"other metadata": [func(world: GaussianSplatWorld) -> void: world.set_metadata({"note": "changed"}), 0],
+		"other splats without a tree": [func(world: GaussianSplatWorld) -> void: world.gaussian_data = green, 1],
+		"cleared": [func(world: GaussianSplatWorld) -> void: world.clear(), -1],
+	}
+	for what in changes:
+		for back in [true, false]:
+			var label := "the drawn world changes (%s), %s" % [what, "and is assigned again" if back else "and goes"]
+			var red := _resource(COLORS[0])
+			node.world = red
+			node.apply_world()
+			if not await _turns(label + ": the premise", 0, 5):
+				return false
+			var change := func() -> void:
+				node.world = blue
+				changes[what][0].call(red)
+			if not back:
+				if not await _exchange(label, node, 2, change, false):
+					return false
+				continue
+			change.call()
+			if not await _turns(label + ": before that", 0, 1):
+				return false
+			if not _check(node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_UPDATING, "%s: the premise is wrong, the next world is there already" % label):
+				return false
+			node.world = red
+			if not await _turns(label, changes[what][1]):
+				return false
+	return not _failed
 
 
 # A flat square of one colour whose left and right halves are the regions "left" and "right", with the given IDs.
@@ -1085,6 +1132,24 @@ func _run_changes_meanwhile() -> bool:
 			return false
 		_metrics["frames_until_shown"]["%s changed meanwhile" % label] = old_frames
 		cases[label][1].call()
+	# The drawn world gets the IDs of its regions the other way round, and is assigned again: the hidden region is the other half.
+	node.world = red
+	node.apply_world()
+	node.set("regions/left/opacity", 0.0)
+	for i in range(5):
+		await GsRuntimeReport.frame_drawn()
+	for step in [[-1, 0], [0, -1]]:
+		if step[0] == -1:
+			node.world = green
+			red.set_metadata(green.get_metadata())
+		else:
+			node.world = red
+		for i in range(1 if step[0] == -1 else 20):
+			await GsRuntimeReport.frame_drawn()
+			var image := get_root().get_texture().get_image()
+			var seen := [_at(image, -0.5), _at(image, 0.5)]
+			if not _check(seen == step, "the regions of the drawn world change while the next one is loaded: frame %d shows %s instead of %s" % [i, seen, step]):
+				return false
 	node.free()
 	effector.free()
 	return await _turns("after the changes", -1)

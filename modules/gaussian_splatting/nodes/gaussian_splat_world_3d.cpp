@@ -551,8 +551,13 @@ void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
     }
     if (p_world.is_valid() && next_world.world.is_valid() && p_world == world) {
         // Back to the world that is still drawn.
+        const NextWorld dropped = next_world;
         _drop_next_world();
-        _set_world_resource_changed_connection(world, true);
+        if (dropped.drawn_changed || world_resource_resubmit_pending.load()) {
+            _set_world_now(p_world); // Drawn as it was before the change.
+            return;
+        }
+        if (hlod_submitted_snapshot.is_valid()) { hlod_submitted_snapshot->keep_until_replaced.store(dropped.drawn_kept); }
         _regions_may_have_changed();
         update_configuration_warnings();
         return;
@@ -622,10 +627,15 @@ bool GaussianSplatWorld3D::_prepare_next_world(const Ref<GaussianSplatWorld> &p_
     if (!renderer->would_show_world_whole(gs_hlod_world_preparation::header_of(p_world))) {
         return false;
     }
+    const NextWorld replaced = next_world;
+    const bool waited = replaced.world.is_valid();
     _drop_next_world();
     hlod_rebuild.cancel(); // The drawn world goes: its edits are not shown any more.
-    _set_world_resource_changed_connection(world, false);
     next_world.active = true;
+    next_world.drawn_changed = waited && replaced.drawn_changed;
+    next_world.drawn_kept = waited ? replaced.drawn_kept : hlod_submitted_snapshot->keep_until_replaced.load();
+    // The game may clear or change the world that goes. It is drawn as it was until the next one is there.
+    hlod_submitted_snapshot->keep_until_replaced.store(true);
     next_world.world = p_world;
     next_world.metadata = p_world->get_metadata();
     _update_hlod_edit_state();
@@ -831,6 +841,10 @@ void GaussianSplatWorld3D::_flush_world_resource_resubmit() {
     // been freed (core/object/message_queue.cpp:260-270), so a node deleted with a
     // resubmit in flight is not a hazard.
     world_resource_resubmit_pending.store(false);
+    if (next_world.world.is_valid()) {
+        next_world.drawn_changed = true; // The drawn world goes. set_world() submits it if it stays after all.
+        return;
+    }
 
     // Only touch this node's cached bounds and render instance when a resubmit
     // actually happened. A node that was never applied (auto_apply_on_ready =
