@@ -93,7 +93,7 @@ def _strip_cpp_comments(text: str) -> str:
 # shows up as a deliberate edit to a reviewed constant rather than as a
 # one-line append buried in a 40-entry dict. Bump it only together with a real
 # justification for the new entry; never bump it to make the guard pass.
-EXPECTED_NOT_RESET_COUNT = 40
+EXPECTED_NOT_RESET_COUNT = 39
 # The reason string is the whole point of an entry (it is what a reviewer reads
 # to judge the exemption), so it is validated rather than trusted to be filled
 # in: an empty or placeholder reason fails the guard.
@@ -148,7 +148,6 @@ NOT_RESET_FIELDS: dict[str, str] = {
     "cull_route_uid": "set by the cull stage each frame",
     "cull_route_reason": "set by the cull stage each frame",
     "used_hierarchical_culling": "set by the cull stage each frame",
-    "streaming_state": "set by the streaming stage each frame",
 }
 
 

@@ -52,7 +52,6 @@ struct GssWorkerCapture {
 	uint32_t start = 0;
 	uint32_t count = 0;
 	bool ok = false;
-	uint64_t decode_nsec = 0;
 	Vector<PackedGaussian> packed;
 
 	static void work(void *p_user) {
@@ -64,7 +63,6 @@ struct GssWorkerCapture {
 		if (!self.source->capture_chunk_snapshot(self.start, self.count, gaussians, sh, first_order, high_order)) {
 			return;
 		}
-		self.decode_nsec = self.source->take_thread_last_capture_decode_nsec();
 		SHCompressionMetrics metrics;
 		self.ok = pack_gaussians_range(gaussians, 0, self.count, self.packed, metrics, sh.ptr(), first_order, high_order);
 	}
@@ -174,8 +172,6 @@ TEST_CASE("[GaussianSplatting][WorldIO] paged GSQ chunks (bit 7): worker capture
 			break;
 		}
 		const Vector<PackedGaussian> &packed = capture.packed;
-		// Each capture decodes at least one 808-splat page with SH degree 3; its time belongs to the thread that captured.
-		CHECK(capture.decode_nsec > 0u);
 		packed_rounds++;
 		for (uint32_t p = range.first_page; p <= range.last_page; p++) {
 			expected_pages++;
@@ -200,8 +196,6 @@ TEST_CASE("[GaussianSplatting][WorldIO] paged GSQ chunks (bit 7): worker capture
 		}
 		CHECK(memcmp(packed.ptr(), expected.ptr(), sizeof(PackedGaussian) * range.count) == 0);
 	}
-	// Taken on the worker right after its capture: nothing is left for this thread.
-	CHECK(source->take_thread_last_capture_decode_nsec() == 0u);
 
 	// Telemetry: the async path ran, and nothing ran instead of it.
 	const GsqPagedChunkPayloadSource::DecodeStats stats = source->get_decode_stats_struct();

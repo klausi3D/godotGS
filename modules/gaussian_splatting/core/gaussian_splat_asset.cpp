@@ -1836,11 +1836,6 @@ bool GaussianSplatAsset::populate_gaussian_data(Ref<::GaussianData> &r_data) con
     staged->set_antialiased(resolve_antialiased_from_metadata(asset_metadata));
     if (!semantic_side.is_empty()) { staged->set_meta("gs_ply_semantics", semantic_side); }
 
-    staged->set_streaming_chunk_bake(streaming_chunk_records,
-            streaming_primary_source_indices,
-            streaming_quantization_records,
-            streaming_chunk_size_used);
-
     // Publish. This is the ONLY write to r_data in the whole function, and it is
     // unreachable from every failure path above.
     r_data = staged;

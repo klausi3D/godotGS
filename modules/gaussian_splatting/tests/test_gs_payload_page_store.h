@@ -216,8 +216,6 @@ struct WorkerDecode {
 	Error error = ERR_BUG;
 	bool transport_ok = false;
 	bool on_main_thread = true;
-	uint64_t decode_nsec = 0;
-	uint64_t second_take_nsec = 1;
 
 	static void run(void *p_user) {
 		WorkerDecode *self = static_cast<WorkerDecode *>(p_user);
@@ -234,8 +232,6 @@ struct WorkerDecode {
 		}
 		self->error = self->store->decode_gsq_page(stored, decoder, true, self->output, self->reason);
 		self->store->end_capture(self->error == OK, self->reason);
-		self->decode_nsec = self->store->take_thread_last_capture_decode_nsec();
-		self->second_take_nsec = self->store->take_thread_last_capture_decode_nsec();
 	}
 };
 
@@ -750,9 +746,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][PayloadPageStore] GSQ stage counters pre
 		gs_gsq::decoded_digest(decoded.gaussians.ptr(), decoded.sh_high_order.ptr(), decoded.gaussians.size(), fixture.sh_degree, digest);
 		CHECK(memcmp(digest, fixture.reference_digests[0].bytes, sizeof(digest)) == 0);
 		CHECK(decoded.digest_status == (checked ? Store::DIGEST_CHECKED : Store::DIGEST_SKIPPED));
-		const uint64_t span = store.take_thread_last_capture_decode_nsec();
-		CHECK(span > 0);
-		CHECK(store.take_thread_last_capture_decode_nsec() == 0);
 		CHECK(store.stats().pages_decoded_digest_checked == 1);
 		CHECK(store.stats().pages_decoded_digest_skipped == capture);
 	}
@@ -773,9 +766,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][PayloadPageStore] GSQ stage counters pre
 	}
 	CHECK(worker.error == OK);
 	CHECK_FALSE(worker.on_main_thread);
-	CHECK(worker.decode_nsec > 0);
-	CHECK(worker.second_take_nsec == 0);
-	CHECK(store.take_thread_last_capture_decode_nsec() == 0); // Worker TLS cannot leak to main.
 	CHECK(worker.output.digest_status == Store::DIGEST_CHECKED);
 	uint8_t worker_digest[gs_gsq::kDigestBytes];
 	gs_gsq::decoded_digest(worker.output.gaussians.ptr(), worker.output.sh_high_order.ptr(),
@@ -948,7 +938,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][PayloadPageStore] corrupt GSQ and descri
 	CHECK(stats.digest_nsec == 0);
 	CHECK(stats.stored_bytes_read == pages[0].stored_bytes);
 	CHECK(stats.last_failure_reason.contains(expected_reason));
-	CHECK(store.take_thread_last_capture_decode_nsec() == 0);
 	check_drained(stats, 1);
 	// A validation failure must return its decoder lease, too.
 	CHECK(stats.decoder_leases == 1);

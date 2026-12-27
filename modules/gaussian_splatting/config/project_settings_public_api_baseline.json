@@ -227,10 +227,82 @@
       "replacement": null
     },
     {
+      "key": "rendering/gaussian_splatting/lod/blend_distance",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/lod/blend_enabled",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/lod/debug_visualization",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "deprecated alias of lod/diagnostic_logging, which is removed with the deleted chunk-streaming route",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/lod/diagnostic_logging",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
       "key": "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled",
       "status": "removed",
       "removed_in": "1.0",
       "reason": "every world with an HLOD tree takes the HLOD route; there is no other route to opt out to",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/lod/hysteresis_zone",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/lod/num_levels",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/lod/opacity_fade_enabled",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/lod/sh_reduction_enabled",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/lod/splat_skip_enabled",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
       "migration": "none - delete the setting",
       "replacement": null
     },
@@ -299,7 +371,215 @@
       "replacement": null
     },
     {
+      "key": "rendering/gaussian_splatting/streaming/async_pack_enabled",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/auto_regulate_enabled",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/chunk_frustum_culling_enabled",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/chunk_frustum_padding",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/eviction_hysteresis_frames",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
       "key": "rendering/gaussian_splatting/streaming/layout_hint_validation_strict",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/max_chunk_loads_per_frame",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/max_chunks_in_vram",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/max_evictions_per_frame",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/max_pack_jobs_in_flight",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/max_prefetch_chunk_scan_per_frame",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/max_prefetch_loads_per_frame",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/max_sync_fallback_loads_per_frame",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/max_sync_fallback_queue_size",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/max_upload_mb_per_frame",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/max_upload_mb_per_second",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/max_upload_mb_per_slice",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/max_visible_chunk_scan_per_frame",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/min_chunks_in_vram",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/pack_worker_threads",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/predictive_prefetch_enabled",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/prefetch_lookahead_distance",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/queue_pressure_candidate_scan_throttle_enabled",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/queue_pressure_candidate_scan_throttle_min_queue_depth",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/queue_pressure_prefetch_scan_cap",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/queue_pressure_visible_scan_cap",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/regulation_step_percent",
       "status": "removed",
       "removed_in": "1.0",
       "reason": "only the deleted chunk-streaming route read it",
@@ -320,6 +600,62 @@
       "removed_in": "1.0",
       "reason": "registered but its configured feature is not implemented; value never consumed",
       "migration": "none - no runtime effect; tracked for future implementation in #483",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/validate_upload_payload_checksums",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/vram_budget_mb",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "use rendering/gaussian_splatting/hlod/route_vram_budget_mb",
+      "replacement": "rendering/gaussian_splatting/hlod/route_vram_budget_mb"
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/vram_warning_threshold_percent",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/zero_visible_recovery_cooldown_frames",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/zero_visible_recovery_log_interval_frames",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/zero_visible_recovery_mode",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/zero_visible_recovery_trigger_frames",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
       "replacement": null
     }
   ],

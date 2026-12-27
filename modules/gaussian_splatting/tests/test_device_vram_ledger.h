@@ -546,35 +546,24 @@ TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][DeviceVramLedger] a release 
     ledger.observe_device_bytes(0);
     CHECK(ledger.headroom() == 1000);
 
-    // Released HLOD bundles leave no stale category behind; the chunk route keeps its report.
+    // Released HLOD bundles leave no stale category behind.
     ledger.report(DeviceVramLedger::POOL, 100);
-    ledger.report(DeviceVramLedger::CHUNK_POOL, 50);
+    ledger.report(DeviceVramLedger::SHADOW_CASTER, 50);
     ledger.clear_hlod_reports();
     CHECK(ledger.snapshot().live[DeviceVramLedger::POOL] == 0);
-    CHECK(ledger.snapshot().attributed_bytes == 50);
+    CHECK(ledger.snapshot().attributed_bytes == 0);
 }
 
-TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][DeviceVramLedger] enforced on the HLOD route, report-only on the chunk route, fail closed") {
+TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][DeviceVramLedger] enforced, and fail closed without a known limit") {
     DeviceVramLedger unconfigured;
     CHECK_FALSE(unconfigured.reserve(DeviceVramLedger::POOL, 1));
-    unconfigured.report(DeviceVramLedger::CHUNK_POOL, 1000);
-    CHECK(unconfigured.snapshot().report_only_overruns == 0); // No limit known: nothing to overrun.
 
     DeviceVramLedger ledger;
     configure_1000(ledger);
     ledger.observe_device_bytes(950);
     CHECK_FALSE(ledger.reserve(DeviceVramLedger::POOL, 100));
-    CHECK(ledger.snapshot().report_only_overruns == 0);
-
-    // The chunk route is never refused, and every overrun is visible.
-    CHECK(ledger.reserve(DeviceVramLedger::CHUNK_POOL, 100));
-    CHECK(ledger.snapshot().report_only_overruns == 1);
-    ledger.release(DeviceVramLedger::CHUNK_POOL);
-    ledger.report(DeviceVramLedger::CHUNK_POOL, 900);
-    CHECK(ledger.snapshot().report_only_overruns == 1); // 950 measured <= 1000.
-    ledger.observe_device_bytes(1001);
-    ledger.report(DeviceVramLedger::CHUNK_POOL, 900);
-    CHECK(ledger.snapshot().report_only_overruns == 2);
+    CHECK(ledger.snapshot().refused_reservations == 1);
+    CHECK(ledger.reserve(DeviceVramLedger::POOL, 50));
 }
 
 // Codex F7 (ADR BV-33): the atlas and every bundle buffer are bound whole, so the device's storage-buffer binding range

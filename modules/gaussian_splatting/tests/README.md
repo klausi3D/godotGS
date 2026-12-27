@@ -293,9 +293,8 @@ TEST_CASE("[GaussianSplatting] Your feature") {
 ### Waiting for asynchronous pipeline state (#879)
 
 Do **not** warm a renderer up with `for (int i = 0; i < N; i++) render_scene_instance(...)`
-and then assert. Streaming residency is produced by the async pack worker threads
-(`rendering/gaussian_splatting/streaming/async_pack_enabled`, default on); the
-frames only poll it. Measured in #879, first residency needs ~1.2 s of wall clock
+and then assert. Residency is produced by worker threads that read and pack payloads;
+the frames only poll it. Measured in #879, first residency needs ~1.2 s of wall clock
 and the frame count needed *falls* as the frames are slowed — so a frame budget is
 a race against machine speed. A 16-frame warm-up covered 1.2 s on the old runner
 and 0.2 s once page heap was removed, and the module's only `has_rendered_content()`

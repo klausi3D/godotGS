@@ -885,16 +885,6 @@ void GaussianSplatManager::initialize_module() {
     // World assets are authored in world space; this gate makes the authoring
     // invariant explicit for debug/QA builds.
     GLOBAL_DEF("rendering/gaussian_splatting/world/strict_identity_transform", false);
-    // Chunk-level frustum culling for streaming (FlashGS/LiteGS/H3DGS technique)
-    // Culls entire chunks before loading, reducing GPU resource waste on off-screen chunks
-    GLOBAL_DEF("rendering/gaussian_splatting/streaming/chunk_frustum_culling_enabled", true);
-    GLOBAL_DEF("rendering/gaussian_splatting/streaming/chunk_frustum_padding", 1.5f);
-    // Recovery policy when culling repeatedly reports zero visible chunks:
-    // 0=startup-only guard, 1=persistent bounded recovery.
-    GLOBAL_DEF("rendering/gaussian_splatting/streaming/zero_visible_recovery_mode", 1);
-    GLOBAL_DEF("rendering/gaussian_splatting/streaming/zero_visible_recovery_trigger_frames", 16);
-    GLOBAL_DEF("rendering/gaussian_splatting/streaming/zero_visible_recovery_cooldown_frames", 30);
-    GLOBAL_DEF("rendering/gaussian_splatting/streaming/zero_visible_recovery_log_interval_frames", 120);
     // Cache PLY loads into a sibling .gsplatcache file for faster subsequent loads.
     GLOBAL_DEF("rendering/gaussian_splatting/import/use_gsplatworld_cache", true);
     // Disable by default to avoid heavy gzip decompression cost on large cache-hit loads.
@@ -1036,71 +1026,6 @@ void GaussianSplatManager::initialize_module() {
 	// handled by sentinel-based logic in each config's load_from_project_settings().
 
     // Pipeline feature + GPU sorting settings now register in their owning config managers.
-
-	// Predictive prefetch settings for streaming
-	// When enabled, uses camera velocity to predict future position and preload chunks
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/predictive_prefetch_enabled", true);
-	// How far ahead (in world units) to look for chunks to prefetch based on camera velocity
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/prefetch_lookahead_distance", 10.0f);
-	// Async chunk packing (background CPU packing)
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/async_pack_enabled", true);
-	// Worker threads for async chunk packing (0 disables async packing). Each job reads, decodes
-	// and packs one chunk (~30 ms plain, ~95 ms paged GSQ for a 41k-splat chunk, BV-K9). Up to 8
-	// workers serve the default 8 jobs in flight in parallel; the started count is capped at
-	// max(2, logical CPUs / 2) so streaming never takes more than half of a consumer CPU from the
-	// game's own threads (StreamingUploadPipeline::compute_pack_worker_count). Idle workers sleep.
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/pack_worker_threads", 8);
-	// Max async pack jobs queued/processing at once (0 = unlimited).
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/max_pack_jobs_in_flight", 8);
-	// Limit chunk uploads per frame to avoid stalls (0 = unlimited).
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/max_chunk_loads_per_frame", 16);
-	// Optional prefetch queue budget per frame (0 = disabled).
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/max_prefetch_loads_per_frame", 6);
-	// Max visible chunks scanned per frame during load candidate selection (0 = unbounded).
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/max_visible_chunk_scan_per_frame", 4096);
-	// Max chunks scanned per frame during predictive prefetch candidate selection (0 = unbounded).
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/max_prefetch_chunk_scan_per_frame", 4096);
-	// Queue-pressure throttle for candidate scan budgets.
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/queue_pressure_candidate_scan_throttle_enabled", true);
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/queue_pressure_candidate_scan_throttle_min_queue_depth", 1);
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/queue_pressure_visible_scan_cap", 1024);
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/queue_pressure_prefetch_scan_cap", 1024);
-	// Synchronous-fallback load pump (of the deleted chunk route). When async
-	// packing cannot keep up, up to N chunks upload synchronously per frame; the
-	// runtime hard-caps this at SchedulerState::MAX_SYNC_FALLBACK_LOADS_PER_FRAME (8).
-	// The fallback queue trips once it exceeds max_sync_fallback_queue_size. Both
-	// defaults mirror SchedulerState::DEFAULT_SYNC_FALLBACK_* so registration is
-	// behavior-neutral; the read applies MIN(MAX(1,v),8) / MAX(64,v) clamps.
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/max_sync_fallback_loads_per_frame", 1);
-	ps->set_custom_property_info(PropertyInfo(Variant::INT,
-			"rendering/gaussian_splatting/streaming/max_sync_fallback_loads_per_frame",
-			PROPERTY_HINT_RANGE, "1,8,1"));
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/max_sync_fallback_queue_size", 2048);
-	ps->set_custom_property_info(PropertyInfo(Variant::INT,
-			"rendering/gaussian_splatting/streaming/max_sync_fallback_queue_size",
-			PROPERTY_HINT_RANGE, "64,65536,1"));
-	// Cap total chunk upload bandwidth per frame in MB (0 = unlimited).
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/max_upload_mb_per_frame", 128);
-	// Cap chunk upload size per slice in MB (0 = unlimited).
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/max_upload_mb_per_slice", 16);
-	// Optional bandwidth cap for upload queue in MB/s (0 = disabled).
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/max_upload_mb_per_second", 0);
-	// Min frames a chunk must remain resident before eviction.
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/eviction_hysteresis_frames", 5);
-	// Max chunks evicted per frame (0 = unlimited).
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/max_evictions_per_frame", 4);
-	// Full packed-payload hashing is an O(chunk bytes) invariant check. Keep it
-	// opt-in for QA/debug captures; enable_all_debug also enables it at runtime.
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/validate_upload_payload_checksums", false);
-
-	// VRAM budget auto-regulation settings for streaming system (H3DGS-style).
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/vram_budget_mb", 2048);
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/auto_regulate_enabled", true);
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/vram_warning_threshold_percent", 85);
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/min_chunks_in_vram", 4);
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/max_chunks_in_vram", 128);
-	// Step size for budget adjustments (1% as recommended by Virtual Memory 3DGS paper)
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/regulation_step_percent", 1.0f);
 
 	// Resident-path (GaussianSplatNode3D) atlas VRAM budget override, in MB.
 	//   0 (default) = off: the resident atlas is clamped to the queried device VRAM budget

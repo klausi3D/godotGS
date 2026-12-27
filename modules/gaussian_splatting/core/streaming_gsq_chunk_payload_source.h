@@ -15,13 +15,10 @@
 // (BV-C5b; docs/architecture/adr-beyond-vram-worlds.md D-12 "Decode location", §3.1, §3.4 step 5).
 //
 // The world loader validates the page directory and hands it over; no page is read at load. A
-// capture runs on the caller's thread, which on the streaming route is an async pack worker
-// (StreamingUploadPipeline::build_pending_upload_from_pack_job): it reads every page the range
-// touches through its PayloadPageStore (positional reads on the reader pool), checks
-// each page against its directory entry and stored SHA-256, decodes it with a per-thread
-// gs_gsq::DecodeContext (one ZSTD_DCtx each, leased from a pool) and, when enabled, checks the
-// decoded digest. The pack worker then packs the result into the 176 B PackedGaussian, as for
-// any other source.
+// capture runs on the caller's thread: it reads every page the range touches through its
+// PayloadPageStore (positional reads on the reader pool), checks each page against its directory
+// entry and stored SHA-256, decodes it with a per-thread gs_gsq::DecodeContext (one ZSTD_DCtx each,
+// leased from a pool) and, when enabled, checks the decoded digest.
 //
 // Decoded digest (BV-K9c): a source checks it by default (set_verify_decoded_digest). The
 // streaming load turns it off (gaussian_splat_world_io.cpp, staged branch): measured on the
@@ -148,7 +145,6 @@ public:
 	uint32_t get_sh_degree() const override { return sh_degree; }
 	AABB get_bounds() const override { return bounds; }
 	bool is_valid() const override { return !file_path.is_empty() && splat_count > 0 && !pages.is_empty(); }
-	uint64_t take_thread_last_capture_decode_nsec() const override;
 
 	const String &get_file_path() const { return file_path; }
 	uint32_t get_page_count() const { return pages.size(); }
