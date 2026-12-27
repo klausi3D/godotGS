@@ -3,6 +3,7 @@
 #include "core/error/error_macros.h"
 #include "core/os/os.h"
 #include "core/string/ustring.h"
+#include "servers/rendering/rendering_server_globals.h"
 #include "servers/rendering_server.h"
 
 bool RenderThreadDispatcher::dispatch_call_on_render_thread_blocking(const Callable &p_callable, bool *r_dispatched,
@@ -18,7 +19,8 @@ bool RenderThreadDispatcher::dispatch_call_on_render_thread_blocking(const Calla
     if (!rs || rs->is_on_render_thread()) {
         return false;
     }
-    if (!rs->is_render_loop_enabled()) {
+    const bool loop_may_be_off = RSG::threaded && sends_while_render_loop_is_off.load(std::memory_order_acquire);
+    if (!loop_may_be_off && !rs->is_render_loop_enabled()) {
         return false;
     }
     OS *os = OS::get_singleton();
@@ -52,7 +54,7 @@ bool RenderThreadDispatcher::dispatch_call_on_render_thread_blocking(const Calla
         }
 
         const uint64_t elapsed_usec = os->get_ticks_usec() - dispatch_wait_start_usec;
-        if (!rs->is_render_loop_enabled()) {
+        if (!loop_may_be_off && !rs->is_render_loop_enabled()) {
             const uint64_t completed = completed_request_id.load(std::memory_order_acquire);
             if (p_allow_timeout || next_render_loop_disabled_log_usec == 0 ||
                     elapsed_usec >= next_render_loop_disabled_log_usec) {
@@ -134,12 +136,15 @@ void RenderThreadDispatcher::notify_completed(uint64_t p_request_id) {
                 p_request_id, next));
         return;
     }
+    // Before the request counts as completed: from then on the one who waits may delete this object. So nothing here may touch it
+    // after the exchange below. A post that comes too early is not lost, because the wait polls (try_wait() and a sleep of 1 ms).
+    // With a blocking wait() it would be.
+    dispatch_semaphore.post();
     uint64_t completed = completed_request_id.load(std::memory_order_acquire);
     while (completed < p_request_id &&
             !completed_request_id.compare_exchange_weak(
                     completed, p_request_id, std::memory_order_acq_rel, std::memory_order_acquire)) {
     }
-    dispatch_semaphore.post();
 }
 
 void RenderThreadDispatcher::set_timeout_usec(uint64_t p_timeout_usec) {

@@ -244,6 +244,20 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
                 ),
                 ("#1318",),
             ),
+            # The plain pipeline ShaderCompilationManager::compile_binning_shaders() builds first, from
+            # TileRenderer::_build_binning_shader_defines(): it defines GS_TILE_GLOBAL_SORT and the EMIT pass only while
+            # render_settings.global_sort_enabled, so it can be compiled with neither pass. Its failure leaves the renderer
+            # without pipelines (#1851, #1955: constants main() uses were declared only for the COUNT/EMIT passes).
+            Variant(
+                "no_pass_prod",
+                _merge_defines(
+                    TILE_COMMON_DEFINES,
+                    tuple(d for d in TILE_SORT_TIE_DEFINES if d != "GS_TILE_GLOBAL_SORT=1"),
+                    TILE_DIAGNOSTICS_OFF,
+                    ("GS_DISPATCH_LOCAL_SIZE_X=256",),
+                ),
+                ("#1851", "#1955"),
+            ),
             Variant(
                 "emit_metal_prod",
                 _merge_defines(

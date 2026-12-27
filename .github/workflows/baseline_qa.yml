@@ -784,7 +784,7 @@ jobs:
     # start-up (about 3 s per process). The hosted cpu-tests job keeps testing -O0.
     - name: Build module-enabled Godot editor
       run: |
-        python -m SCons cppdefines="GS_THIRDPARTY_TREE=$tree" platform=linuxbsd target=editor dev_build=yes optimize=speed_trace tests=yes module_gaussian_splatting_enabled=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50 -j16
+        python -m SCons cppdefines="GS_THIRDPARTY_TREE=$tree" platform=linuxbsd target=editor dev_build=yes optimize=speed_trace tests=yes module_gaussian_splatting_enabled=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=35 -j16
 
     - name: Resolve Godot binary
       id: godot_binary
@@ -1255,7 +1255,8 @@ jobs:
         # that pass today. The other summary.json keys are REPORTED, NOT
         # ENFORCED until #1241 makes them pass: 943_ready (tier_1m baseline,
         # including the #883 advisory ratio), 871_ready (needs an executed,
-        # un-quarantined streaming QA scene; all are quarantined, #786) and
+        # un-quarantined streaming QA scene; qa_stream_paged_world is the
+        # first, and moving the key is a decision of its own) and
         # 902_ready (their conjunction). These are legacy tracker labels, not
         # GitHub issues #943/#871/#902. Moving a key from $reported into
         # $required is the only allowed direction;

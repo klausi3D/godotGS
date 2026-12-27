@@ -2459,6 +2459,7 @@ public:
     // (Codex PR #386 review, P1.)
     bool test_is_render_thread_dispatch_path_active() const;
     void test_notify_render_thread_dispatch_completed(uint64_t p_request_id);
+    static inline void (*test_on_teardown)() = nullptr; // Runs on the thread that frees the resources of a renderer.
     void (*test_during_contract)() = nullptr; // Runs on the render thread, while the caller of a world contract waits for it.
     uint64_t test_get_render_thread_dispatch_completed_request_id() const;
     // Installs p_dispatcher as this renderer's render-thread dispatcher and

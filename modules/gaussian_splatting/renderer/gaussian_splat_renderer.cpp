@@ -1183,6 +1183,7 @@ GaussianSplatRenderer::~GaussianSplatRenderer() {
         monitors->unregister_splat_renderer(this);
     }
 
+    if (render_thread_dispatcher) { render_thread_dispatcher->send_while_render_loop_is_off(); }
     bool dispatch_submitted = false;
     if (_dispatch_call_on_render_thread_blocking(
                 callable_mp(this, &GaussianSplatRenderer::_teardown_on_render_thread),
@@ -1225,6 +1226,7 @@ void GaussianSplatRenderer::_teardown_resources() {
     }
 
 #ifdef TESTS_ENABLED
+    if (test_on_teardown) { test_on_teardown(); }
     _test_gs_game_1_clear_resources();
     _test_cancel_hlod_publication_observation();
 #endif

@@ -52,7 +52,12 @@ class LowPassCompensationNumerics(unittest.TestCase):
 
     def test_row_flag_alone_enables_the_compensation(self):
         self.assertIn("bool compensate_low_pass = (instance_flags & GS_INSTANCE_FLAG_ANTIALIASED) != 0u;", self.binning)
-        self.assertIn("project_gaussian_2d(g, compensate_low_pass,", self.binning)
+        # #1851: the rescale is always computed; without the flag only the sub-pixel ramp applies it (weight 0 from
+        # edge + 0.7 px on), so a row without the flag draws its ordinary splats as trained.
+        self.assertIn("project_gaussian_2d(g, true,", self.binning)
+        self.assertIn("    if (!compensate_low_pass) {\n        alpha_rescale_proj = 1.0;\n    }\n", self.binning)
+        self.assertIn("    if (!compensate_low_pass) {\n        alpha_rescale_proj = mix(1.0, low_pass_rescale, subpixel_weight);\n    }\n",
+                      self.binning)
         caster = (SHADERS_DIR / "gs_shadow_caster.glsl").read_text(encoding="utf-8")
         self.assertNotIn("GS_INSTANCE_FLAG_ANTIALIASED", caster, "shadows are excluded from the compensation (#1737)")
 
@@ -1910,22 +1915,22 @@ class B3WindWeightTests(unittest.TestCase):
 
 
 class StableSplatIdentityTests(unittest.TestCase):
-    """WP1: execute the real sort/history expressions, including the address control."""
+    """WP1: execute the real sort and sub-pixel key expressions, including the address control (#1851: the key
+    replaced the sub-pixel history and keeps its identity contract)."""
 
     def evaluate(self, node=7, local=1029, placement=0x123456789, atlas=3077,
                  row=0, forced=False, tests_enabled=True, prefix=0, bits=14,
-                 canonical=False, single=False, history_size=65521):
+                 canonical=False, single=False):
         depth = (ROOT / "modules/gaussian_splatting/compute/depth_compute.glsl").read_text(encoding="utf-8")
         binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
         shared = (INCLUDES_DIR / "gs_splat_identity.glsl").read_text(encoding="utf-8")
         culling = (INCLUDES_DIR / "gs_culling_utils.glsl").read_text(encoding="utf-8")
         tie = re.search(r"uint tie_break = ([^;]+);", depth)
         self.assertIsNotNone(tie)
-        start = binning.index("    uint history_idx =")
-        conditional = binning.rfind("\n#if", 0, start)
-        if binning[conditional:start].strip() == "#if defined(GS_HLOD_RELATIVE_PAYLOAD)":
-            start = conditional
-        end = binning.index("    uint history_packed =", start)
+        start = binning.index("#ifdef GS_ADDRESS_HISTORY\n    uint subpixel_identity =")
+        end = binning.index("\n", binning.index("    uint subpixel_key =", start)) + 1
+        salt = re.search(r"^const uint GS_SUBPIXEL_THINNING_SALT = [^;]+;", binning, re.M)
+        self.assertIsNotNone(salt)
         signature = "uint node, uint local, uvec2 placement, uint atlas_index, uint prefix, uint bits, bool single"
         helper = "uint identity_hash = gs_splat_identity_hash(node, local, placement);"
         # Execute the complete production packing/decoding block, including the
@@ -1934,10 +1939,10 @@ class StableSplatIdentityTests(unittest.TestCase):
         end_tie = depth.index("    sort_key_buffer.keys[", begin)
         constants = "\n".join(line for line in (INCLUDES_DIR / "gs_instance_layout.glsl").read_text().splitlines()
                               if line.startswith("const uint GS_INSTANCE_SORT_"))
-        source = shared + culling + constants + f"\nuint tie({signature}) {{ uint splat_index_in_chunk = local;\n"
+        source = shared + culling + constants + "\n" + salt.group(0) + f"\nuint tie({signature}) {{ uint splat_index_in_chunk = local;\n"
         source += depth[begin:end_tie] + "return tie_break; }\n"
-        source += f"uvec2 history({signature}) {{ {helper} uint gaussian_idx = atlas_index; uint history_size = {history_size}u;\n"
-        source += binning[start:end] + "return uvec2(history_idx, history_key); }\n"
+        source += f"uvec2 subpixel_key_of({signature}) {{ {helper} uint gaussian_idx = atlas_index;\n"
+        source += binning[start:end] + "return uvec2(gaussian_idx, subpixel_key); }\n"
         defines = {} if canonical else {"GS_HLOD_RELATIVE_PAYLOAD": "1"}
         if tests_enabled:
             defines["GS_TESTS_ENABLED"] = "1"
@@ -1952,8 +1957,8 @@ class StableSplatIdentityTests(unittest.TestCase):
         program.namespace["splat_ref"] = SimpleNamespace(instance_id=glsl.U32(row))
         args = (glsl.U32(node), glsl.U32(local), program.namespace["uvec2"](placement & 0xffffffff, placement >> 32),
                 glsl.U32(atlas), glsl.U32(prefix), glsl.U32(bits), single)
-        history = program.fn("history")(*args)
-        return int(program.fn("tie")(*args)), int(history.x), int(history.y)
+        key = program.fn("subpixel_key_of")(*args)
+        return int(program.fn("tie")(*args)), int(key.x), int(key.y)
 
     def test_single_chunk_resident_key_equals_global_index_bit_for_bit(self):
         for prefix in (0, 0x80004000):
@@ -1975,7 +1980,7 @@ class StableSplatIdentityTests(unittest.TestCase):
         first = self.evaluate(node=7, local=16383)
         folded = self.evaluate(node=7 + (1 << 17), local=16383)
         self.assertEqual(first[0], folded[0], "L=14 folds node IDs modulo 131,072")
-        self.assertNotEqual(first[2], folded[2], "history must retain the full baked node ID")
+        self.assertNotEqual(first[2], folded[2], "the sub-pixel key must retain the full baked node ID")
         self.assertEqual(self.evaluate(node=7, local=16383, prefix=0x80040000)[0],
                          0x80040000 | (7 << 14) | 16383)
 
@@ -1997,7 +2002,6 @@ class StableSplatIdentityTests(unittest.TestCase):
             relocated = self.evaluate(placement=placement, atlas=19461, row=19)
             self.assertEqual(first[0], relocated[0])
             self.assertEqual(first[2], relocated[2])
-            self.assertEqual((first[1], relocated[1]), (3077, 19461))
 
     def test_composite_is_ascending_and_distinct_in_node_and_placement(self):
         self.assertEqual(self.evaluate()[0], (7 << 14) | 1029)
@@ -2008,34 +2012,6 @@ class StableSplatIdentityTests(unittest.TestCase):
         first = self.evaluate()
         for changed in ({"node": 8}, {"local": 1030}, {"placement": 0x223456789}):
             self.assertNotEqual(first[2], self.evaluate(**changed)[2])
-
-    def test_frozen_colliding_identities_have_order_independent_history(self):
-        # Find a real collision using the executed production GLSL, not a hash reimplementation.
-        by_slot = {}
-        collision = None
-        for node in range(17):
-            value = self.evaluate(node=node, atlas=node, history_size=17)
-            if value[1] in by_slot:
-                collision = (by_slot[value[1]], (node, value))
-                break
-            by_slot[value[1]] = (node, value)
-        if collision is None:
-            # Atlas slots are injective on this legal range. Compare two distinct
-            # identities in opposite EMIT orders as a positive control.
-            collision = ((0, self.evaluate(node=0, atlas=2, history_size=17)),
-                         (1, self.evaluate(node=1, atlas=6, history_size=17)))
-        (node_a, a), (node_b, b) = collision
-        # A legal atlas has one slot per record; avoid the sentinel atlas index 17.
-        if node_a == 17 or node_b == 17:
-            self.fail("history must use the in-range atlas index without modulo collisions")
-        frames = []
-        for order in ((a, b), (b, a)):
-            frame = [0] * 17
-            for _, slot, key in order:
-                frame[slot] = (key << 1) | 1
-            frames.append(frame)
-        self.assertEqual(frames[0], frames[1], "frozen EMIT order must not change stored history keys")
-        self.assertNotEqual(a[1], b[1])
 
     def test_address_forcing_control_discriminates_relocation(self):
         for row in (0, 19):
@@ -2125,9 +2101,16 @@ class StableSplatIdentityTests(unittest.TestCase):
         self.assertIn("chunk.reserved_node_y", depth)
         self.assertIn("gs_splat_identity_hash(selected_node.reserved_node_y, local_splat_index, instance.placement_key)", binning)
         self.assertIn("gs_hlod_local_splat_index(", binning)
-        self.assertIn("atomicExchange(subpixel_history.entries[history_idx]", binning)
-        self.assertIn("uint history_idx = gaussian_idx;", binning)
-        self.assertIn("gaussian_idx >= history_size", binning)
+        # #1851: the sub-pixel cull and its history became thinning keyed by the identity on the route; no frame
+        # memory is left, so a still camera and a reload draw the same splats.
+        # StableSplatIdentityTests executes the key; this pins that the keep test reads it.
+        self.assertIn("    uint subpixel_identity = identity_hash;\n", binning)
+        self.assertIn("if (!kept_by_count && float(subpixel_key >> 8u) * (1.0 / 16777216.0) >= keep) {", binning)
+        # #1393: EMIT never drops what COUNT counted at the sub-pixel drops.
+        self.assertIn("#ifdef GS_TILE_GLOBAL_SORT_EMIT_PASS\n"
+                      "    const bool kept_by_count = subpixel_visibility.visible[global_idx] == GS_BINNING_FOOTPRINT_STORED;\n", binning)
+        self.assertIn("if (!kept_by_count && min(shaded_peak + GS_RASTER_ALPHA_THRESHOLD * 0.5, 1.0)", binning)
+        self.assertNotIn("subpixel_history.entries[", binning)
         layout = (INCLUDES_DIR / "gs_instance_layout.glsl").read_text()
         self.assertRegex(layout, r"GS_INSTANCE_DATA_GPU_SIZE\s*=\s*128u;")
 

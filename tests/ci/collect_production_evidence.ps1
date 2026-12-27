@@ -565,7 +565,7 @@ if ($qaOutputsCurrent -and (Test-Path -LiteralPath $qaResultsPath)) {
     }
 }
 
-$qaStreamingVisualScene = "res://scenes/qa/qa_stream_visual_smoke.tscn"
+$qaStreamingVisualScene = "res://scenes/qa/qa_stream_paged_world.tscn"
 $qaStreamingVisualResult = $null
 if ($null -ne $qaSummary -and $null -ne $qaSummary.results) {
     $qaStreamingVisualResult = $qaSummary.results | Where-Object { $_.scene -eq $qaStreamingVisualScene } | Select-Object -First 1
@@ -1027,10 +1027,10 @@ $issue871Lines = @(
     "- " + (Mark-Check $qaRunnerEffectivePass) + " QA runner effective pass.",
     "- " + (Mark-Check ($qaFailuresExcludingStreamingVisualCount -eq 0)) + " QA result set contains zero non-streaming failures.",
     "- " + (Mark-Check ($qaStreamingSceneCount -gt 0)) + " Streaming QA scenes were executed by qa_test_runner.gd.",
-    "- " + (Mark-Check $qaStreamingVisualPresent) + " qa_stream_visual_smoke.tscn appears in QA results.",
-    "- " + (Mark-Check ($qaStreamingVisualPassed -or (-not $qaStreamingVisualGateRequired))) + " qa_stream_visual_smoke.tscn pass is " + ($(if ($qaStreamingVisualGateRequired) { "required" } else { "waived temporarily" })) + ".",
-    "- " + (Mark-Check ($qaStreamingVisualPresent -and (-not $qaStreamingVisualSkipped))) + " qa_stream_visual_smoke.tscn was not skipped.",
-    "- " + (Mark-Check ($qaStreamingVisualPresent -and (-not $qaStreamingVisualInfraFailure))) + " qa_stream_visual_smoke.tscn did not fail due to test infra/setup issues (missing scene/load/instantiate/test node).",
+    "- " + (Mark-Check $qaStreamingVisualPresent) + " qa_stream_paged_world.tscn appears in QA results.",
+    "- " + (Mark-Check ($qaStreamingVisualPassed -or (-not $qaStreamingVisualGateRequired))) + " qa_stream_paged_world.tscn pass is " + ($(if ($qaStreamingVisualGateRequired) { "required" } else { "waived temporarily" })) + ".",
+    "- " + (Mark-Check ($qaStreamingVisualPresent -and (-not $qaStreamingVisualSkipped))) + " qa_stream_paged_world.tscn was not skipped.",
+    "- " + (Mark-Check ($qaStreamingVisualPresent -and (-not $qaStreamingVisualInfraFailure))) + " qa_stream_paged_world.tscn did not fail due to test infra/setup issues (missing scene/load/instantiate/test node).",
     "",
     "## Suggested Status",
     "",
