@@ -4,9 +4,9 @@ This page explains what artists usually observe while navigating a splat scene, 
 
 ## What You Should Expect Visually
 
-- First load can take longer while data streams and GPU resources warm up.
-- Camera movement should feel stable after load settles.
-- Some distant detail popping can happen as streaming updates visible chunks.
+- The first view can take longer while the renderer prepares GPU resources.
+- As you move, a world with hierarchical level of detail (HLOD) switches between coarse groups and finer splats. The switch can be visible. In a paged world, detail can arrive as more pages load.
+- A world and individual objects can appear together. If the world vanishes when a splat object comes into view, check the world node's configuration warning and [how a world gets onto the HLOD route](../../features/large-worlds.md#how-a-world-gets-onto-the-hlod-route).
 - Transparent splat content can shift slightly as sort order updates.
 - In Forward+, glass, water and particles in front of splats blend over them, and splats blend over those behind them. An object that reaches around soft splats is only approximately right ([limits](../../development/known-public-alpha-limitations.md#rendering)).
 
@@ -21,17 +21,16 @@ The sample project's main scene and scenes made from the project template includ
 
 ## Common Confusion Points
 
-- "It looked better in one scene than another": light setup and exposure strongly change perceived splat quality.
-- "Parts are missing": often `Render Distance` or max splat budget is too low.
-- "It stutters only at scene start": this is often startup/streaming work, not a permanent runtime state.
-- "Editor view and play mode differ": post-processing and camera setup can differ between scenes.
+- **Different colours across scenes.** Compare lighting and exposure first.
+- **Missing objects or distant detail.** Check Max Render Distance and the splat budget. Look for configuration warnings before raising the budget.
+- **Stutter at scene start.** Repeat the same camera movement to distinguish warmup from a recurring slow frame.
+- **Different images in the editor and play mode.** Check camera and post-processing settings in both views.
 
 ## Which Setting Knobs Are Safe to Tweak First
 
-1. Preset (`Balanced`, then move toward performance or quality)
-2. Max splat count (raise/lower visible density)
-3. Render distance (trade distant detail for stability)
-4. Only then advanced streaming/sorting options
+1. On a `GaussianSplatNode3D`, start with the Balanced preset. On a `GaussianSplatWorld3D`, check the HLOD pixel threshold (`quality/hlod_tau_px`).
+2. Check Max Render Distance. Zero disables this limit.
+3. Adjust the splat budget and repeat the same view. For manual control on an object, choose Custom. A shared renderer can hide the count control.
 
 Quick references:
 - [Performance presets](performance-presets.md)

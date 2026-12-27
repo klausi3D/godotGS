@@ -7,7 +7,7 @@
 		GaussianSplatNode3D is the primary scene node for integrating Gaussian Splatting into Godot projects. It handles asset-backed loading, quality preset management, level-of-detail control, wind simulation, color grading, and debug visualization. The node participates in the shared scene renderer registry and supports both editor preview and runtime rendering. Use [member splat_asset] for asset-backed workflows or [method set_splat_data] for procedural/runtime data.
 		[b]Regions.[/b] An asset whose splats carry region IDs can be recoloured, lit up and hidden region by region. Every region named in the asset's manifest ([method get_region_names]) appears in the inspector as a set of properties [code]regions/&lt;name&gt;/&lt;value&gt;[/code] with the values of [GaussianSplatRegionOverride]: [code]tint[/code], [code]tint_strength[/code], [code]emission[/code] (there called [code]emissive[/code]), [code]opacity[/code], [code]wind_enabled[/code], [code]cast_shadow[/code] and [code]highlight[/code]. They can be set with [method Object.set], keyed in an [AnimationPlayer] and are saved with the scene. A region without a name is addressed by its ID, for example [code]regions/3/tint[/code]. A value that was never set follows the whole object ([member tint], [member tint_strength], [member emission]); setting it to [code]null[/code], or reverting it in the inspector, makes it follow the object again. Values set for a name that the asset does not have are kept, have no effect and raise a configuration warning.
 		[codeblock]
-		$Lamp.set("regions/red/emission", Color(4, 0.5, 0))
+		$Lamp.set("regions/red/emission", Color(1, 0.5, 0))
 		create_tween().tween_property($Lamp, "regions/red/emission", Color.BLACK, 0.5)
 		[/codeblock]
 	</description>
@@ -647,7 +647,7 @@
 			How far the object's own colour is replaced by [member tint], from [code]0[/code] (not at all) to [code]1[/code] (completely).
 		</member>
 		<member name="emission" type="Color" setter="set_emissive" getter="get_emissive" default="Color(0, 0, 0, 1)">
-			Light the whole object gives off, added after lighting in linear light, like the emission color of a [StandardMaterial3D]. Components above [code]1[/code] glow brighter; they are clamped to 0 to 65504 on GPU upload. Regions follow it unless they have an emission of their own.
+			Colour added to the splats in linear light, even in shadow. It does not illuminate other objects. Components are clamped to 0 to 65504 on GPU upload. The splat image is clipped to 0 to 1 before compositing, so values above [code]1[/code] cannot produce an HDR highlight above white. Regions inherit this colour unless they have their own emission.
 		</member>
 		<member name="quality/preset" type="int" setter="set_quality_preset" getter="get_quality_preset" enum="GaussianSplatNode3D.QualityPreset" default="1">
 			The quality preset controlling LOD, distance, and splat count tradeoffs.

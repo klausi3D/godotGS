@@ -1,72 +1,57 @@
 # Performance Presets
 
-Use presets before touching advanced controls. They are the safest way to get a stable starting point.
-
-## Start With This Order
-
-1. `Balanced`
-2. `Performance` if frame rate is unstable
-3. `Quality` if image quality is too low and the GPU has headroom
-4. `Custom` only after one of the built-in presets is already close
+Select a `GaussianSplatNode3D` and open **Quality → Preset** in the Inspector.
+Start with **Balanced**. Compare the same camera movement and lighting before
+and after each change. Look at nearby detail, distant edges and frame time.
 
 ## Available Presets
 
-| Preset | Best for | Trade-off |
-| --- | --- | --- |
-| Performance | Integrated GPUs, low-memory systems, and first stability checks | Lowest detail, strongest frame-rate bias |
-| Balanced | Most evaluations and day-to-day editing | Middle ground between quality and stability |
-| Quality | Strong discrete GPUs and visual review passes | Highest GPU pressure |
-| Custom | Targeted tuning after a preset gets close | Requires manual validation |
+These are the values the node requests before project limits apply.
 
-## What Changes Between Presets
+| Preset | Max Splat Count | LOD Bias | When to try it |
+| --- | ---: | ---: | --- |
+| Performance | 200,000 | 2.0 | Frame time is too high. |
+| Balanced | 500,000 | 1.0 | First comparison. |
+| Quality | 1,000,000 | 0.75 | Fine detail is missing and there is GPU headroom. |
+| Custom | Current value | Current value | Tune one control at a time. |
 
-| Area | Performance | Balanced | Quality |
-| --- | --- | --- | --- |
-| Visible density | Lower | Medium | Higher |
-| Distance detail | Shorter | Moderate | Longer |
-| Streaming pressure | Lowest | Moderate | Highest |
-| Stability bias | Strongest | Balanced | Lowest |
-
-## Hardware Expectations
-
-| Preset | Typical hardware fit | VRAM expectation |
-| --- | --- | --- |
-| Performance | Integrated GPUs or smaller discrete GPUs | Lowest |
-| Balanced | Mid-range discrete GPUs | Medium |
-| Quality | Higher-end discrete GPUs | Highest |
-| Custom | Depends on the final settings | User-defined |
-
-These expectations cover the splat system only. The engine, the scene, and any other rendering features still consume additional VRAM.
-
-## Choosing a Preset
-
-Start with **Balanced**. Change only when the result gives you a reason:
-
-- Unstable frame rate: try **Performance**.
-- Insufficient detail, with GPU headroom: try **Quality**.
-- A specific control still needs adjustment: switch to **Custom** and tune one setting at a time.
+The count is a budget. A frame may draw fewer splats. The preset does not set
+**Max Render Distance** or guarantee a particular frame rate or memory use.
 
 ## When to Use Custom
 
-Switch to `Custom` when:
+Select **Custom** before editing **LOD Bias** or **Max Splat Count**. The other
+presets reapply their own values. The Inspector also hides both controls when
+the node shares a renderer with other splat content. There is no independent
+budget for each object on a shared renderer.
 
-- a specific parameter combination matters more than the built-in trade-offs
-- you are profiling one setting at a time
-- the project targets a known hardware profile and you need a tuned configuration
+If the count changes after you set it, check `rendering/gaussian_splatting/quality/tier_preset`
+in [Project Settings](../../reference/project-settings.md). With
+`tier_apply_streaming_budgets` enabled, a project tier can lower the count
+and write the lower value back to the node. Check the Output panel for a
+tier warning.
 
-When `Custom` is active, start from the settings that already work and change one control at a time.
+## Tuning a world
 
-## Practical Order
+A `GaussianSplatWorld3D` has its own **Quality** controls. For a world with
+hierarchical level of detail (HLOD), start with `quality/hlod_tau_px`. Zero
+uses the project threshold. The renderer multiplies the threshold by LOD Bias.
+A larger threshold allows coarser detail. A smaller one asks for finer detail,
+subject to the available budget.
 
-1. Preset
-2. Max splat count
-3. Render distance
-4. Advanced streaming or sorting controls only if needed
+If a lower splat budget cannot fit even the coarsest complete view of a world,
+the renderer can refuse the change and keep the previous limit.
+See [Large Worlds](../../features/large-worlds.md) for how detail and memory
+limits interact.
 
 ## When VRAM Is the Limit
 
-If the scene runs out of VRAM rather than frame time, the project setting `rendering/gaussian_splatting/compression/per_chunk_quantization` trades VRAM for extra GPU work per splat. Its default, `-1`, follows the quality tier in `rendering/gaussian_splatting/quality/tier_preset`; with the default `custom` tier it is off. Read [Per-chunk quantization: the VRAM ↔ compute tradeoff](../../performance/gs_quantization_tradeoff.md) before you enable it.
+The project setting `rendering/gaussian_splatting/compression/per_chunk_quantization`
+can reduce the size of splat records at the cost of extra GPU work. Measure
+device memory and frame time together. Read [Per-chunk quantization](../../performance/gs_quantization_tradeoff.md)
+before enabling it.
 
 ## Validate Changes
 
-- Use [Build / Test / CI Command Reference](../../reference/build-test-ci.md) when you need the maintained validation commands.
+- [Runtime behavior and performance overlay](runtime-behavior.md)
+- [Build / Test / CI Command Reference](../../reference/build-test-ci.md)
