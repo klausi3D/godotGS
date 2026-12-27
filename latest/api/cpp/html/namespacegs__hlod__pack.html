@@ -97,6 +97,8 @@ Classes</h2></td></tr>
 <tr class="memitem:Params" id="r_Params"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__pack_1_1Params.html">Params</a></td></tr>
 <tr class="memitem:Output" id="r_Output"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__pack_1_1Output.html">Output</a></td></tr>
 <tr class="memitem:PayloadView" id="r_PayloadView"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__pack_1_1PayloadView.html">PayloadView</a></td></tr>
+<tr class="memitem:WorldOutput" id="r_WorldOutput"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__pack_1_1WorldOutput.html">WorldOutput</a></td></tr>
+<tr class="memitem:PackedWorld" id="r_PackedWorld"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__pack_1_1PackedWorld.html">PackedWorld</a></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-enum-members" class="groupheader"><a id="enum-members" name="enum-members"></a>
 Enumerations</h2></td></tr>
@@ -110,6 +112,8 @@ Functions</h2></td></tr>
 <tr class="memitem:aacf97b998768b9fd329bac9d8e0a57e0" id="r_aacf97b998768b9fd329bac9d8e0a57e0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#aaf7347fb3617befcc5a4b0c12a21c4f4">StoredNormals</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aacf97b998768b9fd329bac9d8e0a57e0">judge_stored_normals</a> (const <a class="el" href="structGaussian.html">Gaussian</a> *p_gaussians, uint32_t p_count)</td></tr>
 <tr class="memitem:a31acefe978e04d71ec13947c9ded18c8" id="r_a31acefe978e04d71ec13947c9ded18c8"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a31acefe978e04d71ec13947c9ded18c8">linear_dc_of_legacy</a> (float p_x)</td></tr>
 <tr class="memitem:a30410cdb72c5b02d750b69fb00759fb2" id="r_a30410cdb72c5b02d750b69fb00759fb2"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a30410cdb72c5b02d750b69fb00759fb2">pack_node</a> (const <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &amp;p_data, uint32_t p_node, const <a class="el" href="structgs__hlod__pack_1_1Params.html">Params</a> &amp;p_params, uint32_t p_atlas_base, const <a class="el" href="structgs__hlod__pack_1_1Output.html">Output</a> &amp;p_out, const <a class="el" href="structgs__hlod__pack_1_1PayloadView.html">PayloadView</a> *p_view)</td></tr>
+<tr class="memitem:a3c3417507ceefad36754d6b69aec50c3" id="r_a3c3417507ceefad36754d6b69aec50c3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3c3417507ceefad36754d6b69aec50c3">pack_world</a> (const <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &amp;p_data, const <a class="el" href="structgs__hlod__pack_1_1Params.html">Params</a> &amp;p_params, const <a class="el" href="structgs__hlod__pack_1_1WorldOutput.html">WorldOutput</a> &amp;p_out, const std::atomic&lt; bool &gt; *p_cancelled)</td></tr>
+<tr class="memitem:a8792bc0ed1cfb82e3c3a3e8f5e2bbff2" id="r_a8792bc0ed1cfb82e3c3a3e8f5e2bbff2"><td class="memItemLeft" align="right" valign="top">std::shared_ptr&lt; const <a class="el" href="structgs__hlod__pack_1_1PackedWorld.html">PackedWorld</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8792bc0ed1cfb82e3c3a3e8f5e2bbff2">make_packed_world</a> (const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;p_data, const <a class="el" href="structgs__hlod__pack_1_1Params.html">Params</a> &amp;p_params, const std::atomic&lt; bool &gt; *p_cancelled)</td></tr>
 </table>
 <a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Enumeration Type Documentation</h2>
 <a id="aaf7347fb3617befcc5a4b0c12a21c4f4" name="aaf7347fb3617befcc5a4b0c12a21c4f4"></a>
@@ -178,6 +182,32 @@ Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="a8792bc0ed1cfb82e3c3a3e8f5e2bbff2" name="a8792bc0ed1cfb82e3c3a3e8f5e2bbff2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8792bc0ed1cfb82e3c3a3e8f5e2bbff2">&#9670;&#160;</a></span>make_packed_world()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::shared_ptr&lt; const <a class="el" href="structgs__hlod__pack_1_1PackedWorld.html">PackedWorld</a> &gt; gs_hlod_pack::make_packed_world </td>
+          <td>(</td>
+          <td class="paramtype">const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_data</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__pack_1_1Params.html">Params</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_params</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const std::atomic&lt; bool &gt; *</td>          <td class="paramname"><span class="paramname"><em>p_cancelled</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a30410cdb72c5b02d750b69fb00759fb2" name="a30410cdb72c5b02d750b69fb00759fb2"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a30410cdb72c5b02d750b69fb00759fb2">&#9670;&#160;</a></span>pack_node()</h2>
 
@@ -213,6 +243,37 @@ Functions</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">const <a class="el" href="structgs__hlod__pack_1_1PayloadView.html">PayloadView</a> *</td>          <td class="paramname"><span class="paramname"><em>p_view</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a3c3417507ceefad36754d6b69aec50c3" name="a3c3417507ceefad36754d6b69aec50c3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3c3417507ceefad36754d6b69aec50c3">&#9670;&#160;</a></span>pack_world()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod_pack::pack_world </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_data</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__pack_1_1Params.html">Params</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_params</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__pack_1_1WorldOutput.html">WorldOutput</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_out</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const std::atomic&lt; bool &gt; *</td>          <td class="paramname"><span class="paramname"><em>p_cancelled</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

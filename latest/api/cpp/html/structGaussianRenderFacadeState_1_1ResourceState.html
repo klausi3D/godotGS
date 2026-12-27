@@ -102,6 +102,7 @@ Collaboration diagram for GaussianRenderFacadeState::ResourceState:</div>
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
 <tr class="memitem:HlodPendingCandidate" id="r_HlodPendingCandidate"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html">HlodPendingCandidate</a></td></tr>
+<tr class="memitem:HlodIncomingWorld" id="r_HlodIncomingWorld"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld.html">HlodIncomingWorld</a></td></tr>
 <tr class="memitem:HlodResize" id="r_HlodResize"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html">HlodResize</a></td></tr>
 <tr class="memitem:HlodSplatValidation" id="r_HlodSplatValidation"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html">HlodSplatValidation</a></td></tr>
 <tr class="memitem:HlodWorldMinSlot" id="r_HlodWorldMinSlot"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html">HlodWorldMinSlot</a></td></tr>
@@ -154,6 +155,7 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:ae38caad543fe81e22d9ffbb01244cdc8" id="r_ae38caad543fe81e22d9ffbb01244cdc8"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae38caad543fe81e22d9ffbb01244cdc8">hlod_object_admission_usec_last</a> = 0</td></tr>
 <tr class="memitem:aa36197141cb7397b54dd665b0c74439a" id="r_aa36197141cb7397b54dd665b0c74439a"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa36197141cb7397b54dd665b0c74439a">hlod_object_admission_usec_max</a> = 0</td></tr>
 <tr class="memitem:af50cbe3f82146cd0be05a69deece6d84" id="r_af50cbe3f82146cd0be05a69deece6d84"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html">HlodPendingCandidate</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af50cbe3f82146cd0be05a69deece6d84">hlod_pending_candidate</a></td></tr>
+<tr class="memitem:a88d22dadb17970f69b667cd8ffdcffa1" id="r_a88d22dadb17970f69b667cd8ffdcffa1"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld.html">HlodIncomingWorld</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a88d22dadb17970f69b667cd8ffdcffa1">hlod_incoming</a></td></tr>
 <tr class="memitem:a6c3ff7e231eede25b5571007536cf24b" id="r_a6c3ff7e231eede25b5571007536cf24b"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6c3ff7e231eede25b5571007536cf24b">hlod_committed_world</a> = 0</td></tr>
 <tr class="memitem:a1d65629b18c4f89ee417a5312cd12773" id="r_a1d65629b18c4f89ee417a5312cd12773"><td class="memItemLeft" align="right" valign="top">struct <a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html">GaussianRenderFacadeState::ResourceState::HlodResize</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1d65629b18c4f89ee417a5312cd12773">hlod_resize</a></td></tr>
 <tr class="memitem:a505aee221d1bd09aad8662ba84812099" id="r_a505aee221d1bd09aad8662ba84812099"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a505aee221d1bd09aad8662ba84812099">hlod_candidate_root_primes</a> = 0</td></tr>
@@ -1735,6 +1737,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname"><a class="el" href="namespacegs__hlod__route__clock.html#a7271f169457409a16b2c5357a8aea3c0">gs_hlod_route_clock::WallTime</a> GaussianRenderFacadeState::ResourceState::hlod_grid_filled_time</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a88d22dadb17970f69b667cd8ffdcffa1" name="a88d22dadb17970f69b667cd8ffdcffa1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a88d22dadb17970f69b667cd8ffdcffa1">&#9670;&#160;</a></span>hlod_incoming</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld.html">HlodIncomingWorld</a> GaussianRenderFacadeState::ResourceState::hlod_incoming</td>
         </tr>
       </table>
 </div><div class="memdoc">

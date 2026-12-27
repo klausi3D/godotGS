@@ -1,7 +1,7 @@
 var searchData=
 [
   ['tail_5fpages_0',['tail_pages',['../structgs__hlod__bundle_1_1ObjectTailPlacement.html#a30a2b71466e91753e4c5510344f8cec2',1,'gs_hlod_bundle::ObjectTailPlacement']]],
-  ['take_1',['take',['../classgs__hlod__resident__auto__tree_1_1BackgroundBuild.html#a6ff985ef424d20739878678c297aced7',1,'gs_hlod_resident_auto_tree::BackgroundBuild']]],
+  ['take_1',['take',['../classgs__hlod__resident__auto__tree_1_1BackgroundBuild.html#a6ff985ef424d20739878678c297aced7',1,'gs_hlod_resident_auto_tree::BackgroundBuild::take()'],['../classgs__hlod__world__preparation_1_1Preparation.html#a8bc68680e3ac773663a4c98291e23987',1,'gs_hlod_world_preparation::Preparation::take()']]],
   ['take_5fevicted_2',['take_evicted',['../classgs__hlod__runtime_1_1NodeResidency.html#a38aca86d6242d9be911cd871ab7b4446',1,'gs_hlod_runtime::NodeResidency::take_evicted()'],['../classNodeResidency.html#a38aca86d6242d9be911cd871ab7b4446',1,'NodeResidency::take_evicted()']]],
   ['take_5fnodes_3',['take_nodes',['../classGaussianSplatRayIndex.html#a42a2f6845d3eeec8b2001f96b8eb6692',1,'GaussianSplatRayIndex']]],
   ['take_5freleased_5fpages_4',['take_released_pages',['../classgs__hlod__runtime_1_1NodeResidency.html#aaf233b0bc7efe48bef8de0996c96f618',1,'gs_hlod_runtime::NodeResidency::take_released_pages()'],['../classgs__hlod__runtime_1_1HlodPagePool.html#a2ad9d77ff922c4678300dac94c8937ca',1,'gs_hlod_runtime::HlodPagePool::take_released_pages()'],['../classNodeResidency.html#aaf233b0bc7efe48bef8de0996c96f618',1,'NodeResidency::take_released_pages()']]],

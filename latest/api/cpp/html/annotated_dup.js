@@ -300,7 +300,9 @@ var annotated_dup =
     [ "gs_hlod_pack", "namespacegs__hlod__pack.html", [
       [ "Params", "structgs__hlod__pack_1_1Params.html", "structgs__hlod__pack_1_1Params" ],
       [ "Output", "structgs__hlod__pack_1_1Output.html", "structgs__hlod__pack_1_1Output" ],
-      [ "PayloadView", "structgs__hlod__pack_1_1PayloadView.html", "structgs__hlod__pack_1_1PayloadView" ]
+      [ "PayloadView", "structgs__hlod__pack_1_1PayloadView.html", "structgs__hlod__pack_1_1PayloadView" ],
+      [ "WorldOutput", "structgs__hlod__pack_1_1WorldOutput.html", "structgs__hlod__pack_1_1WorldOutput" ],
+      [ "PackedWorld", "structgs__hlod__pack_1_1PackedWorld.html", "structgs__hlod__pack_1_1PackedWorld" ]
     ] ],
     [ "gs_hlod_resident_auto_tree", "namespacegs__hlod__resident__auto__tree.html", [
       [ "Budget", "structgs__hlod__resident__auto__tree_1_1Budget.html", "structgs__hlod__resident__auto__tree_1_1Budget" ],
@@ -344,6 +346,10 @@ var annotated_dup =
     [ "gs_hlod_sources", "namespacegs__hlod__sources.html", [
       [ "ViewCounters", "structgs__hlod__sources_1_1ViewCounters.html", "structgs__hlod__sources_1_1ViewCounters" ],
       [ "SplatCompositeCounter", "classgs__hlod__sources_1_1SplatCompositeCounter.html", "classgs__hlod__sources_1_1SplatCompositeCounter" ]
+    ] ],
+    [ "gs_hlod_world_preparation", "namespacegs__hlod__world__preparation.html", [
+      [ "Preparation", "classgs__hlod__world__preparation_1_1Preparation.html", "classgs__hlod__world__preparation_1_1Preparation" ],
+      [ "Disposal", "classgs__hlod__world__preparation_1_1Disposal.html", "classgs__hlod__world__preparation_1_1Disposal" ]
     ] ],
     [ "gs_hlod_world_route_check", "namespacegs__hlod__world__route__check.html", [
       [ "ImportFailure", "structgs__hlod__world__route__check_1_1ImportFailure.html", "structgs__hlod__world__route__check_1_1ImportFailure" ],

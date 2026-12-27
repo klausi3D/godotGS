@@ -58,7 +58,7 @@ var searchData=
   ['resourceformatsavergaussiansplatworld_55',['ResourceFormatSaverGaussianSplatWorld',['../classResourceFormatSaverGaussianSplatWorld.html',1,'']]],
   ['resourceownermismatchcontract_56',['ResourceOwnerMismatchContract',['../classResourceOwnerMismatchContract.html',1,'']]],
   ['resourcestate_57',['ResourceState',['../structGaussianRenderFacadeState_1_1ResourceState.html',1,'GaussianRenderFacadeState']]],
-  ['result_58',['Result',['../structgs__hlod__runtime_1_1CutHistory_1_1Result.html',1,'gs_hlod_runtime::CutHistory']]],
+  ['result_58',['Result',['../structgs__hlod__runtime_1_1CutHistory_1_1Result.html',1,'gs_hlod_runtime::CutHistory::Result'],['../structgs__hlod__world__preparation_1_1Preparation_1_1Result.html',1,'gs_hlod_world_preparation::Preparation::Result']]],
   ['resultrollback_59',['ResultRollback',['../classgs__hlod_1_1bake__admission_1_1ResultRollback.html',1,'gs_hlod::bake_admission']]],
   ['retryhold_60',['RetryHold',['../structgs__transparent__order_1_1RetryHold.html',1,'gs_transparent_order']]],
   ['retryseries_61',['RetrySeries',['../classgs__hlod__route__policy_1_1RetrySeries.html',1,'gs_hlod_route_policy']]],

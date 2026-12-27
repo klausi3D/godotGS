@@ -31,6 +31,7 @@ var searchData=
   ['devicesupport_28',['DeviceSupport',['../structgs__radix__block__sort_1_1DeviceSupport.html',1,'gs_radix_block_sort']]],
   ['devicevramledger_29',['DeviceVramLedger',['../classDeviceVramLedger.html',1,'']]],
   ['diagnosticsstate_30',['DiagnosticsState',['../structGaussianRenderFrame_1_1DiagnosticsState.html',1,'GaussianRenderFrame']]],
-  ['drawnnodegpu_31',['DrawnNodeGPU',['../structDrawnNodeGPU.html',1,'']]],
-  ['drawrecord_32',['DrawRecord',['../structgs__hlod__runtime_1_1DrawRecord.html',1,'gs_hlod_runtime']]]
+  ['disposal_31',['Disposal',['../classgs__hlod__world__preparation_1_1Disposal.html',1,'gs_hlod_world_preparation']]],
+  ['drawnnodegpu_32',['DrawnNodeGPU',['../structDrawnNodeGPU.html',1,'']]],
+  ['drawrecord_33',['DrawRecord',['../structgs__hlod__runtime_1_1DrawRecord.html',1,'gs_hlod_runtime']]]
 ];

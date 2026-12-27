@@ -4,6 +4,7 @@ var render__facade__state__types_8h =
     [ "GaussianRenderFacadeState::HlodBundle", "structGaussianRenderFacadeState_1_1HlodBundle.html", "structGaussianRenderFacadeState_1_1HlodBundle" ],
     [ "GaussianRenderFacadeState::ResourceState", "structGaussianRenderFacadeState_1_1ResourceState.html", "structGaussianRenderFacadeState_1_1ResourceState" ],
     [ "GaussianRenderFacadeState::ResourceState::HlodPendingCandidate", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate" ],
+    [ "GaussianRenderFacadeState::ResourceState::HlodIncomingWorld", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld" ],
     [ "GaussianRenderFacadeState::ResourceState::HlodResize", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize" ],
     [ "GaussianRenderFacadeState::ResourceState::HlodSplatValidation", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation" ],
     [ "GaussianRenderFacadeState::ResourceState::HlodWorldMinSlot", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot" ],

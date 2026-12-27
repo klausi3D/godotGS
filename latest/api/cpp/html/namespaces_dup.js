@@ -129,6 +129,7 @@ var namespaces_dup =
       [ "transform_refusals", "namespacegs__hlod__world__placement.html#abcad471d2a8011954cae2b9216eee003", null ],
       [ "transform_supported", "namespacegs__hlod__world__placement.html#adc79820c87a6fa890b6fe0ab52743f3e", null ]
     ] ],
+    [ "gs_hlod_world_preparation", "namespacegs__hlod__world__preparation.html", "namespacegs__hlod__world__preparation" ],
     [ "gs_hlod_world_route_check", "namespacegs__hlod__world__route__check.html", "namespacegs__hlod__world__route__check" ],
     [ "gs_import_source_guard", "namespacegs__import__source__guard.html", [
       [ "install", "namespacegs__import__source__guard.html#a9e49e8ff5af730820068b177484a67d8", null ],

@@ -54,8 +54,10 @@ digraph "gaussian_splat_world.h"
   Node1 -> Node23 [id="edge26_Node000001_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node23 [id="Node000023",label="hlod_resident_auto\l_tree.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__resident__auto__tree_8cpp.html",tooltip=" "];
   Node1 -> Node24 [id="edge27_Node000001_Node000024",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node24 [id="Node000024",label="hlod_world_route_check.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__world__route__check_8cpp.html",tooltip=" "];
+  Node24 [id="Node000024",label="hlod_world_preparation.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__world__preparation_8cpp.html",tooltip=" "];
   Node1 -> Node25 [id="edge28_Node000001_Node000025",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node25 [id="Node000025",label="ply_loader.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$ply__loader_8cpp.html",tooltip=" "];
-  Node1 -> Node5 [id="edge29_Node000001_Node000005",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node25 [id="Node000025",label="hlod_world_route_check.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__world__route__check_8cpp.html",tooltip=" "];
+  Node1 -> Node26 [id="edge29_Node000001_Node000026",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node26 [id="Node000026",label="ply_loader.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$ply__loader_8cpp.html",tooltip=" "];
+  Node1 -> Node5 [id="edge30_Node000001_Node000005",dir="back",color="steelblue1",style="solid",tooltip=" "];
 }

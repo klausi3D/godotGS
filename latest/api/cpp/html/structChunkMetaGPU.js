@@ -1,5 +1,6 @@
 var structChunkMetaGPU =
 [
+    [ "_tail_padding", "structChunkMetaGPU.html#ab72b854d8c0b599d065b57d7883b0da1", null ],
     [ "asset_id", "structChunkMetaGPU.html#ae814f922f5b735f6561d32fce619a517", null ],
     [ "atlas_base", "structChunkMetaGPU.html#a9afe283e711ba4267831babba0220f6f", null ],
     [ "bounds_center_local", "structChunkMetaGPU.html#a4d29ff7ccda96f45b8a70a187041e3f5", null ],

@@ -13,6 +13,7 @@ var searchData=
   ['lightupdate_10',['LightUpdate',['../structgs__shadow__refresh_1_1LightUpdate.html',1,'gs_shadow_refresh']]],
   ['limits_11',['Limits',['../structgs__world__writer_1_1Limits.html',1,'gs_world_writer']]],
   ['liststats_12',['ListStats',['../structgs__shadow__face__cull_1_1ListStats.html',1,'gs_shadow_face_cull']]],
-  ['lodconfig_13',['LODConfig',['../structLODConfig.html',1,'']]],
-  ['lodstats_14',['LODStats',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult_1_1LODStats.html',1,'GaussianSplatting::HierarchicalSplatStructure::QueryResult']]]
+  ['load_13',['Load',['../structgs__hlod__world__preparation_1_1Disposal_1_1Load.html',1,'gs_hlod_world_preparation::Disposal']]],
+  ['lodconfig_14',['LODConfig',['../structLODConfig.html',1,'']]],
+  ['lodstats_15',['LODStats',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult_1_1LODStats.html',1,'GaussianSplatting::HierarchicalSplatStructure::QueryResult']]]
 ];

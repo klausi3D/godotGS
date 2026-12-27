@@ -1,6 +1,7 @@
 var structGaussianRenderFacadeState_1_1ResourceState =
 [
     [ "HlodPendingCandidate", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate" ],
+    [ "HlodIncomingWorld", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld" ],
     [ "HlodResize", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize" ],
     [ "HlodSplatValidation", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation" ],
     [ "HlodWorldMinSlot", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot" ],
@@ -95,6 +96,7 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "hlod_grading_generation", "structGaussianRenderFacadeState_1_1ResourceState.html#aa9ce7fdd31bf8af9538995a367cb07c3", null ],
     [ "hlod_grid_filled_frame", "structGaussianRenderFacadeState_1_1ResourceState.html#ab6d4c2525741714b2f5ff3bfab4c9803", null ],
     [ "hlod_grid_filled_time", "structGaussianRenderFacadeState_1_1ResourceState.html#a7071f2291afcc23ee2317eb60ffedfbe", null ],
+    [ "hlod_incoming", "structGaussianRenderFacadeState_1_1ResourceState.html#a88d22dadb17970f69b667cd8ffdcffa1", null ],
     [ "hlod_instance_admission_refused_keys", "structGaussianRenderFacadeState_1_1ResourceState.html#a17e0964f2a6ff942758d2f7cad72e682", null ],
     [ "hlod_instance_admitted_objects", "structGaussianRenderFacadeState_1_1ResourceState.html#ab745ade071da83a6ad40cd57c300d4b2", null ],
     [ "hlod_instance_asset_generation", "structGaussianRenderFacadeState_1_1ResourceState.html#a1f3f32b662de419eb94f75ed87f11782", null ],
