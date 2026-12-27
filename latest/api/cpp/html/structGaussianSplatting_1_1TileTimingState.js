@@ -23,7 +23,6 @@ var structGaussianSplatting_1_1TileTimingState =
     [ "last_resolve_gpu_ms", "structGaussianSplatting_1_1TileTimingState.html#a871cfdc3424aaa8e926a0ccd3485cab5", null ],
     [ "last_resolve_resolved_serial", "structGaussianSplatting_1_1TileTimingState.html#a7a18521f8a20376f4941ea0be4e3e240", null ],
     [ "last_setup_cpu_ms", "structGaussianSplatting_1_1TileTimingState.html#a5477bb450b37db9cbe5e008a51f056f8", null ],
-    [ "last_submission_cpu_ms", "structGaussianSplatting_1_1TileTimingState.html#a25abe103426272ec27f58c01da04d117", null ],
     [ "overlap_count_gpu_timing_valid", "structGaussianSplatting_1_1TileTimingState.html#a12acf6d36cacd88eea57fdb45e713737", null ],
     [ "overlap_count_timestamp", "structGaussianSplatting_1_1TileTimingState.html#a635e2593473c139c15b036de0c63c7ed", null ],
     [ "overlap_emit_gpu_timing_valid", "structGaussianSplatting_1_1TileTimingState.html#aebe830bf16dd5265feeb417d0e1cd1d4", null ],

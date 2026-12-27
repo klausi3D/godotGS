@@ -1,9 +1,5 @@
 var NAVTREEINDEX38 =
 {
-"structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a43973ffb4337d0b066dbb0dc9b4f74ca":[1,0,3,2,5,4],
-"structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a4bc09177a1c643390d762d0f393e134f":[0,0,4,2,5,9],
-"structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a4bc09177a1c643390d762d0f393e134f":[1,0,3,2,5,9],
-"structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a4beda5518a60dc6372574b92c70ede86":[0,0,4,2,5,1],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a4beda5518a60dc6372574b92c70ede86":[1,0,3,2,5,1],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a6b7f401e9c5cbab003b3619a6f7eadf6":[0,0,4,2,5,8],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a6b7f401e9c5cbab003b3619a6f7eadf6":[1,0,3,2,5,8],
@@ -247,7 +243,11 @@ var NAVTREEINDEX38 =
 "structGaussianRenderFrame_1_1TextureTraceEntry.html#ab08fce367c065851cf28f682726ca97f":[1,0,4,1,1],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html":[0,0,6,2],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html":[1,0,5,2],
-"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a02de8f1d2fac87e9bb05dfc631bbb83d":[0,0,6,2,14],
-"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a02de8f1d2fac87e9bb05dfc631bbb83d":[1,0,5,2,14],
-"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a0b24477192cde151ccc3825817bb4919":[0,0,6,2,6]
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a02de8f1d2fac87e9bb05dfc631bbb83d":[0,0,6,2,13],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a02de8f1d2fac87e9bb05dfc631bbb83d":[1,0,5,2,13],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a0b24477192cde151ccc3825817bb4919":[0,0,6,2,6],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a0b24477192cde151ccc3825817bb4919":[1,0,5,2,6],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a10adbd2a19494b27c897a40786fb305f":[0,0,6,2,29],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a10adbd2a19494b27c897a40786fb305f":[1,0,5,2,29],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a1145458f165b89b50e6eb8fa3899b402":[0,0,6,2,95]
 };

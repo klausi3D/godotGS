@@ -1,9 +1,5 @@
 var NAVTREEINDEX37 =
 {
-"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld_1_1View.html#abe4f999eabf3ab12527aa7f992d836a1":[1,0,3,2,1,0,0],
-"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html":[0,0,4,2,6],
-"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html":[1,0,3,2,6],
-"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a009155cefd84bee5c8e92e18d570f99c":[0,0,4,2,6,23],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a009155cefd84bee5c8e92e18d570f99c":[1,0,3,2,6,23],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a122db90c959a4809157de12ac01a1528":[0,0,4,2,6,9],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a122db90c959a4809157de12ac01a1528":[1,0,3,2,6,9],
@@ -249,5 +245,9 @@ var NAVTREEINDEX37 =
 "structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a383d1dee3639ae8dd9cec6bb2a634f42":[1,0,3,2,5,6],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a3b8c1ef31b86296defc1a2ed6ed8feee":[0,0,4,2,5,7],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a3b8c1ef31b86296defc1a2ed6ed8feee":[1,0,3,2,5,7],
-"structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a43973ffb4337d0b066dbb0dc9b4f74ca":[0,0,4,2,5,4]
+"structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a43973ffb4337d0b066dbb0dc9b4f74ca":[0,0,4,2,5,4],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a43973ffb4337d0b066dbb0dc9b4f74ca":[1,0,3,2,5,4],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a4bc09177a1c643390d762d0f393e134f":[0,0,4,2,5,9],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a4bc09177a1c643390d762d0f393e134f":[1,0,3,2,5,9],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1RecordStorageShrink.html#a4beda5518a60dc6372574b92c70ede86":[0,0,4,2,5,1]
 };

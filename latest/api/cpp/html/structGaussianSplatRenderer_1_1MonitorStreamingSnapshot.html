@@ -103,14 +103,7 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:ab0ec58104563c3b667b2782bd0c67b16" id="r_ab0ec58104563c3b667b2782bd0c67b16"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab0ec58104563c3b667b2782bd0c67b16">sort_route_uid</a></td></tr>
 <tr class="memitem:a52dfc7bbda6444cc93cd257734e3667b" id="r_a52dfc7bbda6444cc93cd257734e3667b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a52dfc7bbda6444cc93cd257734e3667b">stage_metrics_valid</a> = false</td></tr>
 <tr class="memitem:a12b94dd1317585895cb4d518476d7e47" id="r_a12b94dd1317585895cb4d518476d7e47"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a12b94dd1317585895cb4d518476d7e47">stage_cull_time_ms</a> = 0.0f</td></tr>
-<tr class="memitem:a6991c8cb7fe58239f3ddea0c250a7098" id="r_a6991c8cb7fe58239f3ddea0c250a7098"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6991c8cb7fe58239f3ddea0c250a7098">stage_sort_time_ms</a> = 0.0f</td></tr>
-<tr class="memitem:a73a39d59e5a07274e715bae1ecc7db2b" id="r_a73a39d59e5a07274e715bae1ecc7db2b"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a73a39d59e5a07274e715bae1ecc7db2b">frame_sort_time_ms</a> = 0.0f</td></tr>
-<tr class="memitem:ac99e854b75e014d26c0d725cae320802" id="r_ac99e854b75e014d26c0d725cae320802"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac99e854b75e014d26c0d725cae320802">metrics_gpu_frame_time_ms</a> = 0.0f</td></tr>
 <tr class="memitem:aabb608091f3b4e685cce4b4c69c9a2ce" id="r_aabb608091f3b4e685cce4b4c69c9a2ce"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aabb608091f3b4e685cce4b4c69c9a2ce">metrics_culling_time_ms</a> = 0.0f</td></tr>
-<tr class="memitem:abac0ceddafbf93f332bb57086e446a1d" id="r_abac0ceddafbf93f332bb57086e446a1d"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abac0ceddafbf93f332bb57086e446a1d">metrics_gpu_tile_binning_time_ms</a> = 0.0f</td></tr>
-<tr class="memitem:ab96747294bf03952d8d747b404363d56" id="r_ab96747294bf03952d8d747b404363d56"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab96747294bf03952d8d747b404363d56">metrics_gpu_tile_prefix_time_ms</a> = 0.0f</td></tr>
-<tr class="memitem:aac3cb0b8f8bc554cc216b883aee40ad9" id="r_aac3cb0b8f8bc554cc216b883aee40ad9"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aac3cb0b8f8bc554cc216b883aee40ad9">metrics_gpu_tile_raster_time_ms</a> = 0.0f</td></tr>
-<tr class="memitem:a13656f42f8166f1e4da04a0ea4d65c79" id="r_a13656f42f8166f1e4da04a0ea4d65c79"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a13656f42f8166f1e4da04a0ea4d65c79">metrics_gpu_tile_resolve_time_ms</a> = 0.0f</td></tr>
 <tr class="memitem:aef8f04feb1fc2eb3956582a195e8f66c" id="r_aef8f04feb1fc2eb3956582a195e8f66c"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aef8f04feb1fc2eb3956582a195e8f66c">metrics_visible_after_culling</a> = 0</td></tr>
 <tr class="memitem:a8debb5e91b51ca4bcf219b606e178c26" id="r_a8debb5e91b51ca4bcf219b606e178c26"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8debb5e91b51ca4bcf219b606e178c26">metrics_rendered_splat_count</a> = 0</td></tr>
 <tr class="memitem:a20ce50d5bc7f52bdc4b95bb4b7d3eecd" id="r_a20ce50d5bc7f52bdc4b95bb4b7d3eecd"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a20ce50d5bc7f52bdc4b95bb4b7d3eecd">frame_visible_splat_count</a> = 0</td></tr>
@@ -119,20 +112,6 @@ Public Attributes</h2></td></tr>
 <div class="textblock"><p>Read-only snapshot consumed by performance monitor callbacks. </p>
 <p>Monitor consumers read this instead of the renderer's mutable state. </p>
 </div><a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
-<a id="a73a39d59e5a07274e715bae1ecc7db2b" name="a73a39d59e5a07274e715bae1ecc7db2b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a73a39d59e5a07274e715bae1ecc7db2b">&#9670;&#160;</a></span>frame_sort_time_ms</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">float GaussianSplatRenderer::MonitorStreamingSnapshot::frame_sort_time_ms = 0.0f</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="a20ce50d5bc7f52bdc4b95bb4b7d3eecd" name="a20ce50d5bc7f52bdc4b95bb4b7d3eecd"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a20ce50d5bc7f52bdc4b95bb4b7d3eecd">&#9670;&#160;</a></span>frame_visible_splat_count</h2>
 
@@ -155,76 +134,6 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">float GaussianSplatRenderer::MonitorStreamingSnapshot::metrics_culling_time_ms = 0.0f</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="ac99e854b75e014d26c0d725cae320802" name="ac99e854b75e014d26c0d725cae320802"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac99e854b75e014d26c0d725cae320802">&#9670;&#160;</a></span>metrics_gpu_frame_time_ms</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">float GaussianSplatRenderer::MonitorStreamingSnapshot::metrics_gpu_frame_time_ms = 0.0f</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="abac0ceddafbf93f332bb57086e446a1d" name="abac0ceddafbf93f332bb57086e446a1d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#abac0ceddafbf93f332bb57086e446a1d">&#9670;&#160;</a></span>metrics_gpu_tile_binning_time_ms</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">float GaussianSplatRenderer::MonitorStreamingSnapshot::metrics_gpu_tile_binning_time_ms = 0.0f</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="ab96747294bf03952d8d747b404363d56" name="ab96747294bf03952d8d747b404363d56"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab96747294bf03952d8d747b404363d56">&#9670;&#160;</a></span>metrics_gpu_tile_prefix_time_ms</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">float GaussianSplatRenderer::MonitorStreamingSnapshot::metrics_gpu_tile_prefix_time_ms = 0.0f</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="aac3cb0b8f8bc554cc216b883aee40ad9" name="aac3cb0b8f8bc554cc216b883aee40ad9"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aac3cb0b8f8bc554cc216b883aee40ad9">&#9670;&#160;</a></span>metrics_gpu_tile_raster_time_ms</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">float GaussianSplatRenderer::MonitorStreamingSnapshot::metrics_gpu_tile_raster_time_ms = 0.0f</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a13656f42f8166f1e4da04a0ea4d65c79" name="a13656f42f8166f1e4da04a0ea4d65c79"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a13656f42f8166f1e4da04a0ea4d65c79">&#9670;&#160;</a></span>metrics_gpu_tile_resolve_time_ms</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">float GaussianSplatRenderer::MonitorStreamingSnapshot::metrics_gpu_tile_resolve_time_ms = 0.0f</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -309,20 +218,6 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">bool GaussianSplatRenderer::MonitorStreamingSnapshot::stage_metrics_valid = false</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a6991c8cb7fe58239f3ddea0c250a7098" name="a6991c8cb7fe58239f3ddea0c250a7098"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a6991c8cb7fe58239f3ddea0c250a7098">&#9670;&#160;</a></span>stage_sort_time_ms</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">float GaussianSplatRenderer::MonitorStreamingSnapshot::stage_sort_time_ms = 0.0f</td>
         </tr>
       </table>
 </div><div class="memdoc">

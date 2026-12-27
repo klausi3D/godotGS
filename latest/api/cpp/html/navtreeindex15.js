@@ -1,6 +1,5 @@
 var NAVTREEINDEX15 =
 {
-"classRenderDiagnosticsOrchestrator.html#aa351006189d4674d79bfbc5d998c23ed":[1,0,237,9],
 "classRenderDiagnosticsOrchestrator.html#aad6d8bae7f46818498f53c5ec94770e2":[1,0,237,5],
 "classRenderDiagnosticsOrchestrator.html#ad0c2f0ae760a744251bb9c9cdc05b8e8":[1,0,237,20],
 "classRenderDiagnosticsOrchestrator.html#ad50689296f8ae80de75667fd832fddd5":[1,0,237,4],
@@ -249,5 +248,6 @@ var NAVTREEINDEX15 =
 "classRouteOwnedLedger.html#adbc632fdb4c917a115f1c850933b1925":[1,0,253,10],
 "classRouteOwnedLedger.html#ae5d35a91ffa580924e2bce6a96b8b734":[1,0,253,17],
 "classRouteRetireScope.html":[1,0,254],
-"classRouteRetireScope.html#a28e7cbc769068f3f5871ed0bad83b293":[1,0,254,3]
+"classRouteRetireScope.html#a28e7cbc769068f3f5871ed0bad83b293":[1,0,254,3],
+"classRouteRetireScope.html#aba350e86dfb7ef2a09e811f1a31c4386":[1,0,254,2]
 };

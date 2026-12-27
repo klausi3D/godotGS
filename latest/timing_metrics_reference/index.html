@@ -5161,18 +5161,18 @@
 prefix (<code>GaussianSplattingPerformanceMonitors::_register_monitor_definitions()</code>). The timing-related monitors are:</p>
 <ul>
 <li><code>telemetry_active</code>: lifecycle flag (<code>1</code> when at least one Gaussian renderer is registered, <code>0</code> when telemetry is inactive).</li>
-<li><code>gpu_time_cull_ms</code>: cull stage duration from stage metrics (fallback: culling summary).</li>
-<li><code>gpu_time_sort_ms</code>: the GPU timestamp of the tile overlap sort when the current sample is valid
-  (<code>is_last_gpu_overlap_sort_time_valid()</code>); otherwise falls back to the stage-metrics sort time, or the frame sort
-  time when stage metrics are invalid. The fallback values are CPU submit times and under-report the GPU sort.</li>
+<li><code>cpu_cull_time_ms</code>: CPU cull-stage duration from the stage metrics or culling summary. On HLOD this is the CPU
+  preparation time for view admission, selection and draw upload.</li>
+<li><code>cpu_setup_time_ms</code>: TileRenderer CPU setup time.</li>
+<li><code>gpu_time_sort_ms</code>: GPU timestamp duration of the tile overlap sort.</li>
 <li><code>gpu_time_overlap_count_ms</code>: tile overlap-COUNT pass GPU timestamp duration.</li>
 <li><code>gpu_time_binning_ms</code>: tile binning GPU timestamp duration.</li>
 <li><code>gpu_time_prefix_ms</code>: tile prefix-sum GPU timestamp duration.</li>
 <li><code>gpu_time_raster_ms</code>: tile raster GPU timestamp duration.</li>
 <li><code>gpu_time_resolve_ms</code>: tile resolve GPU timestamp duration.</li>
-<li><code>gpu_time_frame_ms</code>: total GPU frame duration for the tile renderer path.</li>
+<li><code>gpu_time_frame_ms</code>: the renderer’s measured sum of GPU passes for one frame.</li>
 </ul>
-<p>The registered set also contains non-timing monitors (counts, memory, streaming state); the authoritative list is
+<p>The registered set also contains non-timing monitors (counts and device memory); the authoritative list is
 <code>_register_monitor_definitions()</code>.</p>
 <p><code>route_uid</code> and <code>sort_route_uid</code> are <strong>not</strong> <code>Performance</code> monitors. They are keys of the production metrics
 snapshot (below) and of <code>GaussianSplatRenderer.get_render_stats()</code>.</p>
@@ -5189,15 +5189,14 @@ reports a composite degradation; strict policy reports a composite contract viol
 <p>Use <code>telemetry_active</code> to distinguish unavailable monitor samples from valid runtime zeros.
 When <code>telemetry_active == 0</code>, monitor consumers should treat route/timing/stat counters as inactive.</p>
 <h2 id="non-placeholder-behavior">Non-placeholder behavior<a class="headerlink" href="#non-placeholder-behavior" title="Permanent link">¶</a></h2>
-<p>Timing values now preserve the last valid sample until a newer timestamp sample is available.
-This prevents per-frame resets to <code>0.0</code> from being interpreted as real timings when timestamp
-readback is temporarily delayed.</p>
-<p>Expected <code>0.0</code> cases:</p>
-<ul>
-<li>No active renderer is registered.</li>
-<li>The pass did not run (for example, no visible splats).</li>
-<li>No valid sample has ever been captured yet.</li>
-</ul>
+<p>GPU timing custom monitors return <code>-1</code> when their timestamp sample is invalid or absent.
+Skip negative samples before comparing or aggregating them and write missing timings as <code>null</code> in JSON.
+A measured zero is a valid sample. The Gaussian splat overlay shows <code>n/a</code> for missing timings and displays
+the same-frame total separately because individual pass rows can resolve from different frames.
+The editor's profiler shows them as -1.</p>
+<p>Raw render diagnostics include a validity flag with each timing. Only use the millisecond value when its flag
+is true. <code>gpu_frame_completion_percent</code> (also <code>gpu_performance.frame_completion_percent</code> in the diagnostics
+snapshot) is the share of tracked submitted frames that have completed.</p>
 <h2 id="freshness-fields">Freshness fields<a class="headerlink" href="#freshness-fields" title="Permanent link">¶</a></h2>
 <p>Runtime diagnostics expose:</p>
 <ul>
@@ -5439,7 +5438,7 @@ on.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-26
+    Source updated: 2026-12-27
   </span>
 
     

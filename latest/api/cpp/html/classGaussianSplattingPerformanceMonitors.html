@@ -139,7 +139,8 @@ Static Public Member Functions</h2></td></tr>
 <div class="textblock"><p>Manages Custom Performance Monitors for the <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> Splatting module. </p>
 <p>This class registers custom performance monitors with Godot's Performance singleton, exposing GPU timings and rendering statistics to the editor debugger with zero overhead when the debugger is closed.</p>
 <p>Monitors are organized into categories:</p><ul>
-<li>GPU Timings: Frame, cull, binning, prefix, sort, raster, resolve times</li>
+<li>GPU Timings: Frame, overlap count, binning, prefix, sort, raster, resolve times</li>
+<li>CPU Timings: Cull and <a class="el" href="classTileRenderer.html">TileRenderer</a> setup</li>
 <li>Statistics: Visible splats, projection success rates, rejection counts</li>
 <li>Quality: Extreme aspect ratios, SH cache hit rates</li>
 <li>Overflow: Tile overflow statistics</li>

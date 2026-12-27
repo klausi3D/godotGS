@@ -98,14 +98,12 @@ $(function(){initNavTree('structGPUPerformanceMonitor_1_1FrameMetrics.html','','
 Public Member Functions</h2></td></tr>
 <tr class="memitem:a5925746a864bbeffa16bbb043636b894" id="r_a5925746a864bbeffa16bbb043636b894"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5925746a864bbeffa16bbb043636b894">get_submit_timeline_value</a> () const</td></tr>
 <tr class="memitem:a519620baeebe54857c24c27e06c9e50f" id="r_a519620baeebe54857c24c27e06c9e50f"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a519620baeebe54857c24c27e06c9e50f">get_complete_timeline_value</a> () const</td></tr>
-<tr class="memitem:af4a7be3b9a8c43d0ff353d15e995796a" id="r_af4a7be3b9a8c43d0ff353d15e995796a"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af4a7be3b9a8c43d0ff353d15e995796a">get_gpu_utilization</a> () const</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
 <tr class="memitem:a8fc706f59fac4b4530041fd1d569a390" id="r_a8fc706f59fac4b4530041fd1d569a390"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8fc706f59fac4b4530041fd1d569a390">frame_id</a> = 0</td></tr>
 <tr class="memitem:a25c4390d24970aa334e36f0afeaf3321" id="r_a25c4390d24970aa334e36f0afeaf3321"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a25c4390d24970aa334e36f0afeaf3321">submit_frame_index</a> = 0</td></tr>
 <tr class="memitem:aeb6c7938c16ebf1aeffb4f23e320b394" id="r_aeb6c7938c16ebf1aeffb4f23e320b394"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aeb6c7938c16ebf1aeffb4f23e320b394">complete_frame_index</a> = 0</td></tr>
-<tr class="memitem:ac877160dea7c73805f718b977d98df17" id="r_ac877160dea7c73805f718b977d98df17"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac877160dea7c73805f718b977d98df17">completion_rate</a> = 0.0f</td></tr>
 <tr class="memitem:ad54be6d639e4b37cf3b7deecaff327f9" id="r_ad54be6d639e4b37cf3b7deecaff327f9"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad54be6d639e4b37cf3b7deecaff327f9">stall_count</a> = 0</td></tr>
 <tr class="memitem:a8d15a578c7671ad7cc610593f7800ddb" id="r_a8d15a578c7671ad7cc610593f7800ddb"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8d15a578c7671ad7cc610593f7800ddb">total_stall_ns</a> = 0</td></tr>
 <tr class="memitem:a89a727541669f8f8f9428789f9090785" id="r_a89a727541669f8f8f9428789f9090785"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a89a727541669f8f8f9428789f9090785">last_observed_frame</a> = 0</td></tr>
@@ -123,31 +121,6 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t GPUPerformanceMonitor::FrameMetrics::get_complete_timeline_value </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="af4a7be3b9a8c43d0ff353d15e995796a" name="af4a7be3b9a8c43d0ff353d15e995796a"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af4a7be3b9a8c43d0ff353d15e995796a">&#9670;&#160;</a></span>get_gpu_utilization()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">float GPUPerformanceMonitor::FrameMetrics::get_gpu_utilization </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td> const</td>
@@ -196,20 +169,6 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t GPUPerformanceMonitor::FrameMetrics::complete_frame_index = 0</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="ac877160dea7c73805f718b977d98df17" name="ac877160dea7c73805f718b977d98df17"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac877160dea7c73805f718b977d98df17">&#9670;&#160;</a></span>completion_rate</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">float GPUPerformanceMonitor::FrameMetrics::completion_rate = 0.0f</td>
         </tr>
       </table>
 </div><div class="memdoc">

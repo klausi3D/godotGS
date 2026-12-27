@@ -25,7 +25,6 @@ var structRasterPerformance =
     [ "resolve_gpu_ms", "structRasterPerformance.html#a53aececb4d8efb49a9e7a6940de56b60", null ],
     [ "resolve_gpu_valid", "structRasterPerformance.html#a372d155309df978ca78bbfc6d6540b29", null ],
     [ "sort_sync_fallback_count", "structRasterPerformance.html#a69c843acdf6988ae96dd04f490585c86", null ],
-    [ "submission_cpu_ms", "structRasterPerformance.html#a00807986b8ed5481b664d29eb058da29", null ],
     [ "tile_assignment_ms", "structRasterPerformance.html#abc7ca2beff2f89debd9625b6a343b9b3", null ],
     [ "timing_frame_serial", "structRasterPerformance.html#acdead001d76da4ba1e8db902dee10d0a", null ],
     [ "timing_frames_behind", "structRasterPerformance.html#a2a870a5f7fbcbbb1dd27c98d560eb421", null ]
