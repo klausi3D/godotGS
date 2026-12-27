@@ -435,7 +435,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   set to separate, as in the starter template, every level that was freed, cleared or replaced left its buffers behind, about
   230 bytes for each splat. ([#1858](https://github.com/klausi3D/godotGS/issues/1858))
 - **`GaussianSplatWorld3D.clear_world()` lowers the GPU memory and no longer stops the picture**. It built a sorter for 5 million splats
-  that nothing used: about 17 ms and 114 MB. The next world on the same node comes faster, too. Called from another thread, it could
+  that nothing used: about 17 ms and 114 MB. Called from another thread, it could
   leave a copy of the splats behind until the next world.
   ([#1876](https://github.com/klausi3D/godotGS/issues/1876))
 - **The release candidate gate reads the runtime report and the production evidence summary** (#1863). It only compared their

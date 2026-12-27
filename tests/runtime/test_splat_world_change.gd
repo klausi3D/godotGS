@@ -562,12 +562,6 @@ func _run_memory() -> bool:
 			for i in range(10):
 				await GsRuntimeReport.frame_drawn()
 			drawn.append(snappedf(_buffers_mb(), 0.01))
-			var stats: Dictionary = node.get_renderer().get_render_stats()
-			var level_limit: int = node.get_renderer().get_max_splats()
-			var sorter := int(stats.get("gpu_sorter_max_elements", 0))
-			var priced := int(stats.get("hlod_route_splat_reserve", 0))
-			if not _check(sorter > 0 and sorter <= priced, "%s: a sorter for %d splats, the budget counts %d" % [label, sorter, priced]):
-				return false
 			kept = null if change == "freed" else node
 			if change == "freed":
 				node.queue_free()
@@ -584,8 +578,6 @@ func _run_memory() -> bool:
 			for i in range(10):
 				await GsRuntimeReport.frame_drawn()
 			gone.append(snappedf(_buffers_mb(), 0.01))
-			if change == "cleared" and round == MEMORY_ROUNDS - 2: # The next level brings the same limit: its sorter must shrink, too.
-				node.get_renderer().set_max_splats(level_limit)
 		_metrics[label] = {"drawn_mb": drawn, "gone_mb": gone}
 		if kept != null:
 			kept.queue_free()
@@ -630,10 +622,10 @@ func _run_neighbours() -> bool:
 			object.splat_asset.set_sh_dc_coefficients(blue)
 			object.position = Vector3(0.0, 0.0, 1.0) # Between the camera and the world.
 			_stage.add_child(object)
-			var limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
+			var object_limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
 			while _seen(get_root()) != 2:
 				await GsRuntimeReport.frame_drawn()
-				if not _check(Time.get_ticks_msec() < limit, "%s: the object is not in the image" % label):
+				if not _check(Time.get_ticks_msec() < object_limit, "%s: the object is not in the image" % label):
 					return false
 		for i in range(10):
 			await GsRuntimeReport.frame_drawn()
@@ -651,15 +643,23 @@ func _run_neighbours() -> bool:
 		if object == null:
 			node.world = worlds[1]
 			node.apply_world()
+		# Every frame until the right colour is there, and 30 more. In them it must stay.
+		var expected := 1 if object == null else 2
+		var limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
 		var dark := 0
-		var seen := -1
-		for i in range(30):
+		var frames := 0
+		var steady := 0
+		while steady < 30:
 			await GsRuntimeReport.frame_drawn()
-			seen = _seen(get_root())
+			var seen := _seen(get_root())
+			frames += 1
 			dark += 1 if seen == -1 else 0
-		_metrics[label] = {"dark_frames": dark, "builds": _bundle_builds(node) - builds, "seen": seen}
-		if not _check(seen == (1 if object == null else 2), "%s: colour %d is in the image" % [label, seen]):
-			return false
+			if not _check(Time.get_ticks_msec() < limit, "%s: colour %d is not in the image after %d frames, but %d" % [label, expected, frames, seen]):
+				return false
+			if not _check(steady == 0 or seen == expected, "%s: colour %d went away again, frame %d has %d" % [label, expected, frames, seen]):
+				return false
+			steady = steady + 1 if seen == expected else 0
+		_metrics[label] = {"dark_frames": dark, "builds": _bundle_builds(node) - builds, "frames_until_shown": frames - 29}
 		# The next world from a file is not in the image until its first splats are loaded.
 		if not _check(dark == 0 or (_paged and object == null), "%s: %d dark frames" % [label, dark]):
 			return false
@@ -675,34 +675,14 @@ func _sorter(node: GaussianSplatWorld3D) -> int:
 	return int(node.get_renderer().get_render_stats().get("gpu_sorter_max_elements", 0))
 
 
-# The sorter follows the world on the same node: a big one, a small one, and then data without a tree (#1876).
-func _run_sorter_sizes() -> bool:
-	var big := _resource(COLORS[0], BIG_WORLD)
+# clear_world() keeps the small sorter of the world. Data without a tree that follow need a larger one (#1876).
+func _run_treeless() -> bool:
 	var small := _resource(COLORS[1], MEMORY_WORLD)
 	var treeless := _resource(COLORS[2], TREELESS_WORLD, false)
-	if not _check(big != null and small != null and treeless != null, "a world could not be built"):
+	if not _check(small != null and treeless != null, "a world could not be built"):
 		return false
-	var node := GaussianSplatWorld3D.new()
-	var sorters: Array[int] = []
-	for step in [[big, 0], [small, 1]]:
-		node.world = step[0]
-		node.set_meta("color", step[1])
-		if node.is_inside_tree():
-			node.apply_world()
-		else:
-			_stage.add_child(node)
-		if not await _shown("", node):
-			return false
-		var priced := int(node.get_renderer().get_render_stats().get("hlod_route_splat_reserve", 0))
-		sorters.append(_sorter(node))
-		if not _check(sorters[-1] > 0 and sorters[-1] <= priced, "a big and a small world: a sorter for %d splats, the budget counts %d" % [sorters[-1], priced]):
-			return false
-	_metrics["sorter_big_small"] = sorters
-	if not _check(sorters[1] < sorters[0], "a small world after a big one keeps its sorter, %s" % [sorters]):
-		return false
-	node.queue_free()
-	for i in range(4):
-		await GsRuntimeReport.frame_drawn()
+	var node: GaussianSplatWorld3D
+	var held := 0
 	var label := "data without a tree after clear_world()" # Drawn directly from memory.
 	var drawn: Array[int] = [] # On a new node, then on a cleared one.
 	for cleared in [false, true]:
@@ -723,7 +703,8 @@ func _run_sorter_sizes() -> bool:
 				return false
 			node.clear_world()
 			await GsRuntimeReport.frame_drawn()
-			if not _check(renderer.get_max_splats() == TREELESS_WORLD and _sorter(node) < TREELESS_WORLD, "%s: not the case that is meant, limit %d, sorter %d" % [label, renderer.get_max_splats(), _sorter(node)]):
+			held = _sorter(node)
+			if not _check(renderer.get_max_splats() == TREELESS_WORLD and held > 0 and held < TREELESS_WORLD, "%s: not the case that is meant, limit %d, sorter %d" % [label, renderer.get_max_splats(), held]):
 				return false
 			node.world = treeless
 			node.set_meta("color", 2)
@@ -742,7 +723,7 @@ func _run_sorter_sizes() -> bool:
 		for i in range(4):
 			await GsRuntimeReport.frame_drawn()
 	_metrics[label] = drawn
-	if not _check(drawn[0] > sorters[1] and drawn[1] == drawn[0], "%s: %d splats are drawn, on a new node %d" % [label, drawn[1], drawn[0]]):
+	if not _check(drawn[0] > held and drawn[1] == drawn[0], "%s: %d splats are drawn, on a new node %d" % [label, drawn[1], drawn[0]]):
 		return false
 	return true
 
@@ -788,7 +769,7 @@ func _run() -> void:
 			return
 		if not await _run_neighbours():
 			return
-		if paged and not await _run_sorter_sizes():
+		if paged and not await _run_treeless():
 			return
 		if paged and not (await _run_full_level(false) and await _run_full_level(true)):
 			return

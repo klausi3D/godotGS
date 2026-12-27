@@ -961,7 +961,6 @@ public:
     gs_hlod_budget::WorldDecision admit_hlod_world(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats, int64_t p_setting_mb = -1,
             const Vector2i &p_view = Vector2i(), // `p_view`: priced for a grid of this size instead of the held one.
             uint64_t p_transparent_order_bytes = UINT64_MAX); // UINT64_MAX: the reserve of now, or none if the world fits only without it.
-    uint32_t _contract_sorter_limit(const Ref<GaussianSplatHlodRuntimeData> &p_world, int p_max_splats, bool p_nothing_to_draw); // #1876
     // #1859: whether a view may allocate `p_new_bytes` more for the textures that sort the splats against transparent objects.
     // They are part of the route's budget: a streamed pool gives way, beside the drawing one, if that is enough. False: not in this
     // picture, for the reason in r_fallback, and nothing may be allocated. Render thread, before the splats of the view are drawn.

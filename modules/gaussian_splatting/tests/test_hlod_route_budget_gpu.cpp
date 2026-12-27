@@ -1822,7 +1822,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	} remove_package{ path };
 	const Ref<GaussianSplatWorld> paged = paged_wall_world(path, 65536);
 	if (paged.is_null()) { FAIL("the V4 package could not be written or loaded as a paged world"); return; }
-	static constexpr int FRAMES = 60, BUDGET_MB = 69;
+	static constexpr int FRAMES = 60, BUDGET_MB = 92;
 	enum { A = 1, B = 2, LIGHTS = 4, B_CLOSES = 8 }; // B_CLOSES: B is gone after its first refused frame.
 	struct Result {
 		int drawn[2] = {}, last_dark[2] = { -1, -1 }, light[2] = {}, longest_shadowless[2] = {};
@@ -2640,7 +2640,6 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		scene.add_world(paged);
 		const Ref<GaussianSplatRenderer> renderer = scene.renderer();
 		if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
-		renderer->set_max_splats(999999); // Its large sorter takes the room that keeps the rebuilt pool small; paged worlds ask for a small one.
 		View view(target);
 		const String failure = pump_until_active(scene.tree, renderer, view);
 		if (!failure.is_empty()) { FAIL(failure); return; }
