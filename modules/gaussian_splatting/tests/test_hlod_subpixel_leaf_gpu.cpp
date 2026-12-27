@@ -196,7 +196,7 @@ static int64_t lit_in(const Vector<uint8_t> &p_pixels, int p_x0, int p_x1, int p
 // splat gets the full low-pass compensation; by default (automatic) a world with merged levels gets none.
 static void subpixel_leaf_case(bool p_antialiased) {
 	const char *row_kind = p_antialiased ? "antialiased row (compensation always)" : "default row (compensation automatic)";
-	MESSAGE(row_kind);
+	MESSAGE(String(row_kind)); // a bare const char * would print its address
 	ScopedDefault low_pass("rendering/gaussian_splatting/rasterization/antialiasing_compensation", p_antialiased ? Variant(1) : Variant());
 	SceneTree *tree = SceneTree::get_singleton();
 	TestGaussianSplatting::GsTestPresentTarget target{ VIEW };

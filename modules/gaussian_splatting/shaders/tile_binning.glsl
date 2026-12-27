@@ -304,6 +304,15 @@ layout(set = 0, binding = 4, std430) buffer GlobalSortValues {
 } global_sort_values;
 #endif
 
+// Sub-pixel splats (#1851): the ramp, thinning and rim in main(), derived there; main() uses them in every binning variant.
+// Measured on the synthetic T0 worlds of #1851 against keeping every splat: a 1/4 floor kept the frame cost within 1.03x of
+// the old cull, 1/8 thinned holes visibly coarser; the ramp width puts the full rescale at the edge and none at 1 px for the
+// default edge 0.3 px.
+const float GS_SUBPIXEL_RAMP_WIDTH_PX = 0.7;
+const float GS_SUBPIXEL_MIN_KEEP = 0.25;
+const float GS_SUBPIXEL_MAX_THINNED_OPACITY = 0.5;
+const uint GS_SUBPIXEL_THINNING_SALT = 0x5bd1e995u; // decorrelates the keep test from other hashes of the same identity
+
 #if defined(GS_TILE_GLOBAL_SORT_COUNT_PASS) || defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
 // EMIT writes the raster payload here. COUNT parks the splat's binning footprint in the same slot
 // first (#1393, gs_store_binning_footprint below), so the binding is in both passes.
@@ -320,14 +329,6 @@ layout(set = 0, binding = 7, std430) buffer ProjectionBuffer {
 // EMIT bins from those bits, so EMIT can only emit into tiles COUNT reserved, by construction.
 // subpixel_visibility.visible[] values (the buffer is cleared to 0 before COUNT):
 const uint GS_BINNING_FOOTPRINT_STORED = 2u; // visible AND counted: the footprint below is this frame's
-
-// Sub-pixel splats (#1851): the ramp, thinning and rim in main(), derived there. Measured on the synthetic T0 worlds of
-// #1851 against keeping every splat: a 1/4 floor kept the frame cost within 1.03x of the old cull, 1/8 thinned holes
-// visibly coarser; the ramp width puts the full rescale at the edge and none at 1 px for the default edge 0.3 px.
-const float GS_SUBPIXEL_RAMP_WIDTH_PX = 0.7;
-const float GS_SUBPIXEL_MIN_KEEP = 0.25;
-const float GS_SUBPIXEL_MAX_THINNED_OPACITY = 0.5;
-const uint GS_SUBPIXEL_THINNING_SALT = 0x5bd1e995u; // decorrelates the keep test from other hashes of the same identity
 
 // Footprint words reuse the first nine words of the splat's ProjectedGaussian slot (9 or 10 words),
 // so the handshake costs no VRAM. EMIT reads them before it overwrites the slot with the payload,
