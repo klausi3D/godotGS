@@ -149,6 +149,7 @@ public:
         bool enabled = false;
         bool affect_position = true;
         bool affect_opacity = false;
+        bool steady_push = false;
     };
 
     static GaussianSplatSceneDirector *get_singleton();
@@ -288,13 +289,13 @@ public:
             bool p_enabled = true, bool p_affect_position = true, bool p_affect_opacity = false,
             float p_opacity_strength = 1.0f, float p_target_opacity = 0.0f, uint32_t p_layer_mask = 1u,
             uint32_t p_scope_mode = SPHERE_EFFECTOR_SCOPE_SUBTREE,
-            ObjectID p_scope_root_id = ObjectID(), int32_t p_priority = 0);
+            ObjectID p_scope_root_id = ObjectID(), int32_t p_priority = 0, bool p_steady_push = false);
     void update_sphere_effector(ObjectID p_effector_id, const Transform3D &p_transform,
             float p_radius, float p_strength, float p_falloff, float p_frequency,
             bool p_enabled = true, bool p_affect_position = true, bool p_affect_opacity = false,
             float p_opacity_strength = 1.0f, float p_target_opacity = 0.0f, uint32_t p_layer_mask = 1u,
             uint32_t p_scope_mode = SPHERE_EFFECTOR_SCOPE_SUBTREE,
-            ObjectID p_scope_root_id = ObjectID(), int32_t p_priority = 0);
+            ObjectID p_scope_root_id = ObjectID(), int32_t p_priority = 0, bool p_steady_push = false);
     void unregister_sphere_effector(ObjectID p_effector_id);
     // Build the renderer's effector payload. When `r_total_scene_effectors` is
     // non-null, it also returns the raw effector count for this renderer's

@@ -20,6 +20,12 @@ Never walk the scene tree to match effectors to splats yourself. Never call dire
 
 ## Authoring a SphereEffector3D (scene file or script)
 
+Choose **Steady Push** for a held position offset. Animate the effector's
+strength, radius, or position to control the push in play. A splat world
+can receive the effect once you enable `effectors_enabled` and use a
+world-scope effector. See [Steady Push](sphere_effector_workflow.md#steady-push)
+for the response and its effect on world culling.
+
 ```gdscript
 # Runs inside any Node script (add_child() attaches the effector to this node).
 var effector := SphereEffector3D.new()

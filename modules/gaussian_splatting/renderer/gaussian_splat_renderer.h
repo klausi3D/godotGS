@@ -2110,7 +2110,7 @@ public:
     // The cut prepare_hlod_light_views() committed for this light (scene instance id) and cascade in this RS frame, or null.
     const GaussianRenderFacadeState::ResourceState::HlodLightViewCut *find_hlod_light_view_cut(uint64_t p_light, uint32_t p_cascade) const;
     // The world row's (row 0) displacement bound of this frame (wind, position effectors), rounded up; negative when invalid.
-    real_t hlod_world_row_displacement_margin() const;
+    real_t hlod_world_row_displacement_margin(bool &r_steady_push_active) const;
     // The physical bytes the light-view world cuts of this frame select against (prepare_hlod_light_views): the device
     // ledger's headroom, plus the route's retiring bytes when the last publication held the frame for FRAME_OVER_BUDGET.
     uint64_t hlod_light_view_physical_budget() const;

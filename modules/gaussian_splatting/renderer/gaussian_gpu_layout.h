@@ -169,9 +169,11 @@ static_assert(offsetof(InstanceDataGPU, effect_params) == 96, "InstanceDataGPU.e
 static_assert(offsetof(InstanceDataGPU, placement_key) == 112, "InstanceDataGPU.placement_key offset mismatch");
 static_assert(offsetof(InstanceDataGPU, placement_pad) == 120, "InstanceDataGPU.placement_pad offset mismatch");
 
+static constexpr float GS_SPHERE_EFFECTOR_WOBBLE = 1.0f;
+static constexpr float GS_SPHERE_EFFECTOR_STEADY_PUSH = 2.0f;
 struct alignas(16) SphereEffectorGPU {
     float sphere[4];         // xyz = center (world), w = radius
-    float config[4];         // x = enabled (0/1), y = displacement strength, z = falloff exponent, w = frequency
+    float config[4];         // x = disabled/wobble/steady push (0/1/2), y = strength, z = falloff, w = frequency
     float opacity_config[4]; // x = affect_position, y = affect_opacity, z = opacity_strength, w = target_opacity
 };
 
