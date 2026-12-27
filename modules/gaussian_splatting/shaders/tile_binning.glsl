@@ -305,9 +305,9 @@ layout(set = 0, binding = 4, std430) buffer GlobalSortValues {
 #endif
 
 // Sub-pixel splats (#1851): the ramp, thinning and rim in main(), derived there; main() uses them in every binning variant.
-// Measured on the synthetic T0 worlds of #1851 against keeping every splat: a 1/4 floor kept the frame cost within 1.03x of
-// the old cull, 1/8 thinned holes visibly coarser; the ramp width puts the full rescale at the edge and none at 1 px for the
-// default edge 0.3 px.
+// The 1/4 floor was chosen in the variant rounds of #1851 (a diagnostic build, so the numbers of those rounds do not carry
+// over): a lower floor thinned the holes visibly coarser. The ramp width puts the full rescale at the edge and none at 1 px
+// for the default edge 0.3 px.
 const float GS_SUBPIXEL_RAMP_WIDTH_PX = 0.7;
 const float GS_SUBPIXEL_MIN_KEEP = 0.25;
 const float GS_SUBPIXEL_MAX_THINNED_OPACITY = 0.5;
@@ -1533,7 +1533,7 @@ void main() {
     //   effective_sigma, about 3), the thinning with a SIGMA. So the thinning reaches splats of a radius up to about 3 s:
     //   at the default 0.3 px a round splat at the edge (radius 0.3 px, g about 0.1 px) has (g / s)^2 = 1/9 and is kept
     //   with p = 1/4, and p reaches 1 near a radius of 0.9 px. That includes splats the old cull kept (radius 0.3 to
-    //   0.9 px); the measurements of #1851 were taken with exactly this rule. p is raised until the drawn opacity stays at
+    //   0.9 px); the results in the #1851 pull request are for exactly this rule. p is raised until the drawn opacity stays at
     //   most GS_SUBPIXEL_MAX_THINNED_OPACITY, so an opaque small splat is never thinned (it could not carry 1/p).
     // - Rim: the raster shades no pixel under GS_RASTER_ALPHA_THRESHOLD T. A Gaussian of peak a shades the mass
     //   2 pi sigma^2 (a - T) above that floor, so the peak a r / p + T keeps its energy; T is added with the weight w, so a

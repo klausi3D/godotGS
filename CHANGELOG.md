@@ -421,7 +421,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   pixel, next to a sibling the view still resolves. The tile binner dropped every splat under 0.3 px, so such areas showed
   black cells in a world. Now it thins small splats instead, up to a radius of about 0.9 px: it draws a share of at least a
   quarter, chosen by each splat's stable identity, with its opacity scaled so the area keeps its brightness, and corrects the
-  energy of splats up to 1 px. The frame costs about the same as before. Such areas show a fine grain and some shimmer while
+  energy of splats up to 1 px. Where many splats are that small this costs time: on a real capture of 400,000 splats seen
+  from far away a frame takes 6.0 instead of 3.9 ms at 1080p and 4.5 instead of 3.9 ms at 2160p (RTX 3090); close up it costs
+  about the same. Seen from far away after a near view it takes less than before (6.0 instead of 8.2 ms at 1080p), because
+  the old cull kept drawing small splats it had drawn once. Such areas show a fine grain and some shimmer while
   the camera moves; the real fix is in the HLOD tree (#1883). `cull/tiny_splat_screen_radius` is now the edge of the
   thinning (a standard deviation; a radius of about three times the value); values below 0.1 turn the thinning off.
 - **Editing the splats of a shown world from a thread no longer ends the program**. A world that is drawn from memory without a
