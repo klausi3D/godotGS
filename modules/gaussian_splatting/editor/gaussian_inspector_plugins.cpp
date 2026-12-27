@@ -9,7 +9,6 @@
 #include "scene/gui/box_container.h"
 #include "scene/gui/button.h"
 #include "scene/gui/check_button.h"
-#include "scene/gui/color_picker.h"
 #include "scene/gui/container.h"
 #include "scene/gui/control.h"
 #include "scene/gui/flow_container.h"
@@ -17,7 +16,6 @@
 #include "scene/gui/label.h"
 #include "scene/gui/option_button.h"
 #include "scene/gui/separator.h"
-#include "scene/gui/spin_box.h"
 #include "servers/text_server.h"
 #include "core/error/error_macros.h"
 #include "core/math/math_funcs.h"
@@ -391,82 +389,6 @@ void GaussianSplatNodeInspectorPlugin::_on_residency_hud_toggled(bool p_pressed,
     _commit_node_property_change(p_node_id, TTR("Toggle Gaussian Residency HUD"), "debug/show_residency_hud", p_pressed, true);
 }
 
-void GaussianSplatNodeInspectorPlugin::_on_brush_center_changed(double p_value, int p_axis) {
-    brush_session_state.has_center = true;
-    switch (p_axis) {
-        case 0:
-            brush_session_state.center.x = p_value;
-            break;
-        case 1:
-            brush_session_state.center.y = p_value;
-            break;
-        case 2:
-            brush_session_state.center.z = p_value;
-            break;
-        default:
-            break;
-    }
-}
-
-void GaussianSplatNodeInspectorPlugin::_on_brush_radius_changed(double p_value) {
-    brush_session_state.radius = p_value;
-}
-
-void GaussianSplatNodeInspectorPlugin::_on_brush_strength_changed(double p_value) {
-    brush_session_state.strength = p_value;
-}
-
-void GaussianSplatNodeInspectorPlugin::_on_brush_hardness_changed(double p_value) {
-    brush_session_state.hardness = p_value;
-}
-
-void GaussianSplatNodeInspectorPlugin::_on_brush_color_changed(const Color &p_color) {
-    brush_session_state.color = p_color;
-}
-
-void GaussianSplatNodeInspectorPlugin::_on_apply_brush_pressed(ObjectID p_node_id, SpinBox *p_cx, SpinBox *p_cy, SpinBox *p_cz, SpinBox *p_radius, SpinBox *p_strength, SpinBox *p_hardness, ColorPickerButton *p_color) {
-    if (!editor_plugin) {
-        return;
-    }
-    Vector3 center = brush_session_state.has_center ? brush_session_state.center : Vector3();
-    if (p_cx) {
-        center.x = p_cx->get_value();
-    }
-    if (p_cy) {
-        center.y = p_cy->get_value();
-    }
-    if (p_cz) {
-        center.z = p_cz->get_value();
-    }
-    brush_session_state.center = center;
-    brush_session_state.has_center = true;
-
-    const double radius = p_radius ? p_radius->get_value() : brush_session_state.radius;
-    const double strength = p_strength ? p_strength->get_value() : brush_session_state.strength;
-    const double hardness = p_hardness ? p_hardness->get_value() : brush_session_state.hardness;
-    const Color color = p_color ? p_color->get_pick_color() : brush_session_state.color;
-
-    brush_session_state.radius = radius;
-    brush_session_state.strength = strength;
-    brush_session_state.hardness = hardness;
-    brush_session_state.color = color;
-
-    editor_plugin->_internal_apply_brush_stroke(p_node_id, center, static_cast<float>(radius), color,
-            static_cast<float>(strength), static_cast<float>(hardness));
-}
-
-void GaussianSplatNodeInspectorPlugin::_on_commit_brush_pressed(ObjectID p_node_id) {
-    if (editor_plugin) {
-        editor_plugin->_internal_commit_runtime_modifications(p_node_id);
-    }
-}
-
-void GaussianSplatNodeInspectorPlugin::_on_revert_brush_pressed(ObjectID p_node_id) {
-    if (editor_plugin) {
-        editor_plugin->_internal_revert_runtime_modifications(p_node_id);
-    }
-}
-
 void GaussianSplatNodeInspectorPlugin::_on_bake_color_grading_pressed(ObjectID p_node_id) {
     GaussianSplatNode3D *node = _get_node(p_node_id);
     if (!node) {
@@ -720,144 +642,6 @@ void GaussianSplatNodeInspectorPlugin::parse_begin(Object *p_object) {
 
     root->add_child(runtime_row);
 #endif
-
-    // Painterly Brush Tools: only shown when painterly is enabled and valid data is loaded.
-    {
-        Ref<GaussianSplatRenderer> brush_renderer = node->get_renderer();
-        Ref<::GaussianData> brush_data = brush_renderer.is_valid() ? brush_renderer->get_gaussian_data() : Ref<::GaussianData>();
-        const bool has_valid_data = brush_data.is_valid() && brush_data->get_count() > 0;
-
-        if (node->is_painterly_enabled() && has_valid_data) {
-            HSeparator *paint_separator = memnew(HSeparator);
-            root->add_child(paint_separator);
-
-            Label *paint_label = memnew(Label);
-            paint_label->set_text(TTR("Painterly Brush Tools"));
-            root->add_child(paint_label);
-
-            Label *paint_hint = memnew(Label);
-            paint_hint->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
-            paint_hint->set_text(TTR("Session-only brush controls: values persist while the editor stays open and are not saved to scenes or resources."));
-            root->add_child(paint_hint);
-
-            GridContainer *paint_grid = memnew(GridContainer);
-            paint_grid->set_columns(2);
-            paint_grid->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-
-            Vector3 node_position = node->get_global_position();
-            if (!brush_session_state.has_center) {
-                brush_session_state.center = node_position;
-                brush_session_state.has_center = true;
-            }
-
-            Label *center_label = memnew(Label);
-            center_label->set_text(TTR("Center X"));
-            paint_grid->add_child(center_label);
-            SpinBox *center_x = memnew(SpinBox);
-            center_x->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-            center_x->set_min(-10000.0);
-            center_x->set_max(10000.0);
-            center_x->set_step(0.1);
-            center_x->set_value(brush_session_state.center.x);
-            center_x->connect("value_changed", callable_mp(this, &GaussianSplatNodeInspectorPlugin::_on_brush_center_changed).bind(0));
-            paint_grid->add_child(center_x);
-
-            Label *center_y_label = memnew(Label);
-            center_y_label->set_text(TTR("Center Y"));
-            paint_grid->add_child(center_y_label);
-            SpinBox *center_y = memnew(SpinBox);
-            center_y->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-            center_y->set_min(-10000.0);
-            center_y->set_max(10000.0);
-            center_y->set_step(0.1);
-            center_y->set_value(brush_session_state.center.y);
-            center_y->connect("value_changed", callable_mp(this, &GaussianSplatNodeInspectorPlugin::_on_brush_center_changed).bind(1));
-            paint_grid->add_child(center_y);
-
-            Label *center_z_label = memnew(Label);
-            center_z_label->set_text(TTR("Center Z"));
-            paint_grid->add_child(center_z_label);
-            SpinBox *center_z = memnew(SpinBox);
-            center_z->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-            center_z->set_min(-10000.0);
-            center_z->set_max(10000.0);
-            center_z->set_step(0.1);
-            center_z->set_value(brush_session_state.center.z);
-            center_z->connect("value_changed", callable_mp(this, &GaussianSplatNodeInspectorPlugin::_on_brush_center_changed).bind(2));
-            paint_grid->add_child(center_z);
-
-            Label *radius_label = memnew(Label);
-            radius_label->set_text(TTR("Radius"));
-            paint_grid->add_child(radius_label);
-            SpinBox *radius_spin = memnew(SpinBox);
-            radius_spin->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-            radius_spin->set_min(0.01);
-            radius_spin->set_max(250.0);
-            radius_spin->set_step(0.05);
-            radius_spin->set_value(brush_session_state.radius);
-            radius_spin->connect("value_changed", callable_mp(this, &GaussianSplatNodeInspectorPlugin::_on_brush_radius_changed));
-            paint_grid->add_child(radius_spin);
-
-            Label *strength_label = memnew(Label);
-            strength_label->set_text(TTR("Strength"));
-            paint_grid->add_child(strength_label);
-            SpinBox *strength_spin = memnew(SpinBox);
-            strength_spin->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-            strength_spin->set_min(0.0);
-            strength_spin->set_max(1.0);
-            strength_spin->set_step(0.01);
-            strength_spin->set_value(brush_session_state.strength);
-            strength_spin->connect("value_changed", callable_mp(this, &GaussianSplatNodeInspectorPlugin::_on_brush_strength_changed));
-            paint_grid->add_child(strength_spin);
-
-            Label *hardness_label = memnew(Label);
-            hardness_label->set_text(TTR("Hardness"));
-            paint_grid->add_child(hardness_label);
-            SpinBox *hardness_spin = memnew(SpinBox);
-            hardness_spin->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-            hardness_spin->set_min(0.1);
-            hardness_spin->set_max(8.0);
-            hardness_spin->set_step(0.05);
-            hardness_spin->set_value(brush_session_state.hardness);
-            hardness_spin->connect("value_changed", callable_mp(this, &GaussianSplatNodeInspectorPlugin::_on_brush_hardness_changed));
-            paint_grid->add_child(hardness_spin);
-
-            Label *color_label = memnew(Label);
-            color_label->set_text(TTR("Color"));
-            paint_grid->add_child(color_label);
-            ColorPickerButton *color_button = memnew(ColorPickerButton);
-            color_button->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-            color_button->set_custom_minimum_size(Size2(80, 0));
-            color_button->set_pick_color(brush_session_state.color);
-            color_button->connect("color_changed", callable_mp(this, &GaussianSplatNodeInspectorPlugin::_on_brush_color_changed));
-            paint_grid->add_child(color_button);
-
-            root->add_child(paint_grid);
-
-            HFlowContainer *paint_actions = memnew(HFlowContainer);
-            paint_actions->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-
-            Button *apply_brush = memnew(Button);
-            apply_brush->set_text(TTR("Apply Brush"));
-            apply_brush->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-            apply_brush->connect("pressed", callable_mp(this, &GaussianSplatNodeInspectorPlugin::_on_apply_brush_pressed).bind(node->get_instance_id(), center_x, center_y, center_z, radius_spin, strength_spin, hardness_spin, color_button));
-            paint_actions->add_child(apply_brush);
-
-            Button *commit_brush = memnew(Button);
-            commit_brush->set_text(TTR("Commit"));
-            commit_brush->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-            commit_brush->connect("pressed", callable_mp(this, &GaussianSplatNodeInspectorPlugin::_on_commit_brush_pressed).bind(node->get_instance_id()));
-            paint_actions->add_child(commit_brush);
-
-            Button *revert_brush = memnew(Button);
-            revert_brush->set_text(TTR("Revert"));
-            revert_brush->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-            revert_brush->connect("pressed", callable_mp(this, &GaussianSplatNodeInspectorPlugin::_on_revert_brush_pressed).bind(node->get_instance_id()));
-            paint_actions->add_child(revert_brush);
-
-            root->add_child(paint_actions);
-        }
-    }
 
     // Color Grading bake section: only shown when the node holds its OWN bakeable data
     // (set_splat_data()). #1105: this used to read the shared renderer's GaussianData,

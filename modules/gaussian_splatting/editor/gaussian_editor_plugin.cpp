@@ -6,7 +6,6 @@
 #include "gaussian_resource_preview_generator.h"
 #include "editor/editor_node.h"
 #include "editor/editor_interface.h"
-#include "editor/editor_undo_redo_manager.h"
 #include "editor/gui/editor_file_dialog.h"
 #include "core/config/project_settings.h"
 #include "scene/gui/label.h"
@@ -632,87 +631,6 @@ Ref<Texture2D> GaussianEditorPlugin::_resolve_asset_thumbnail(const Ref<Gaussian
     }
 
     return Ref<Texture2D>();
-}
-
-void GaussianEditorPlugin::_apply_brush_stroke(ObjectID p_node_id, const Vector3 &p_center, float p_radius, const Color &p_color, float p_strength, float p_hardness) {
-    GaussianSplatNode3D *node = Object::cast_to<GaussianSplatNode3D>(ObjectDB::get_instance(p_node_id));
-    if (!node) {
-        return;
-    }
-
-    Ref<GaussianSplatRenderer> renderer = node->get_renderer();
-    if (!renderer.is_valid()) {
-        return;
-    }
-
-    Ref<::GaussianData> splat_data = renderer->get_gaussian_data();
-    if (splat_data.is_null()) {
-        return;
-    }
-
-    Vector3 local_center = node->to_local(p_center);
-
-    // Capture affected gaussian state before applying the stroke.
-    Dictionary saved_state = splat_data->capture_brush_affected_state(local_center, p_radius);
-
-    EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-    if (undo_redo) {
-        undo_redo->create_action(TTR("Paint Gaussian Splats"), UndoRedo::MERGE_DISABLE, node);
-        undo_redo->add_do_method(splat_data.ptr(), "apply_brush_stroke", local_center, p_radius, p_color, p_strength, p_hardness);
-        undo_redo->add_undo_method(splat_data.ptr(), "restore_brush_stroke", saved_state);
-        undo_redo->commit_action();
-    } else {
-        // Fallback: apply directly without undo support.
-        splat_data->apply_brush_stroke(local_center, p_radius, p_color, p_strength, p_hardness);
-    }
-
-    node->force_update();
-    _update_stats();
-    _update_inspector_stats();
-}
-
-void GaussianEditorPlugin::_commit_runtime_modifications(ObjectID p_node_id) {
-    GaussianSplatNode3D *node = Object::cast_to<GaussianSplatNode3D>(ObjectDB::get_instance(p_node_id));
-    if (!node) {
-        return;
-    }
-
-    Ref<GaussianSplatRenderer> renderer = node->get_renderer();
-    if (!renderer.is_valid()) {
-        return;
-    }
-
-    Ref<::GaussianData> splat_data = renderer->get_gaussian_data();
-    if (splat_data.is_null()) {
-        return;
-    }
-
-    splat_data->commit_runtime_changes();
-    node->force_update();
-    _update_stats();
-    _update_inspector_stats();
-}
-
-void GaussianEditorPlugin::_revert_runtime_modifications(ObjectID p_node_id) {
-    GaussianSplatNode3D *node = Object::cast_to<GaussianSplatNode3D>(ObjectDB::get_instance(p_node_id));
-    if (!node) {
-        return;
-    }
-
-    Ref<GaussianSplatRenderer> renderer = node->get_renderer();
-    if (!renderer.is_valid()) {
-        return;
-    }
-
-    Ref<::GaussianData> splat_data = renderer->get_gaussian_data();
-    if (splat_data.is_null()) {
-        return;
-    }
-
-    splat_data->revert_runtime_changes();
-    node->force_update();
-    _update_stats();
-    _update_inspector_stats();
 }
 
 static uint64_t _get_file_timestamp(const String &p_path) {
