@@ -99,6 +99,13 @@ private:
     Error parse_ascii_data(Ref<FileAccess> file);
     Error parse_binary_data(Ref<FileAccess> file);
     Error parse_semantic_properties(Ref<FileAccess> file);
+    uint64_t get_decode_peak_bytes(uint64_t p_buffer_bytes, uint64_t p_semantic_buffer_bytes) const;
+    Error check_decode_budget(uint64_t p_peak_bytes, uint64_t p_budget_bytes) const;
+    static uint64_t get_load_budget_bytes();
+#ifdef TESTS_ENABLED
+    static uint64_t load_budget_override;
+    friend struct PLYLoaderMemoryTestAccess;
+#endif
     bool try_load_cache(const String &p_source_path, uint64_t p_source_size, uint64_t p_source_mtime);
     void write_cache(const String &p_source_path, uint64_t p_source_size, uint64_t p_source_mtime) const;
 

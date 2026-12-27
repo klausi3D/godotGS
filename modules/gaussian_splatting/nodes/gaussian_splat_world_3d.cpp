@@ -617,10 +617,14 @@ bool GaussianSplatWorld3D::_can_prepare() const {
 }
 
 bool GaussianSplatWorld3D::_prepare_next_world(const Ref<GaussianSplatWorld> &p_world) {
-    // A paged world shows its coarsest level first and has nothing to pack. One without a tree has to be baked before (#1933).
-    if (p_world.is_null() || p_world == world || !_can_prepare() || !p_world->has_hlod_tree() ||
-            !p_world->has_resident_gaussian_data() || !p_world->is_hlod_payload_current() ||
-            p_world->get_gaussian_data()->get_animation_state_machine().is_valid()) {
+    // One without a tree has to be baked before (#1933).
+    if (p_world.is_null() || p_world == world || !_can_prepare() || !p_world->has_hlod_tree()) {
+        return false;
+    }
+    // A paged world has nothing to pack: the renderer reads what the views show of it beside the drawn world (#1683).
+    const bool paged = !p_world->has_resident_gaussian_data() && p_world->get_hlod_paged_source().is_valid();
+    if (!paged && (!p_world->has_resident_gaussian_data() || !p_world->is_hlod_payload_current() ||
+                          p_world->get_gaussian_data()->get_animation_state_machine().is_valid())) {
         return false;
     }
     if (!get_global_transform().is_equal_approx(Transform3D()) &&
@@ -628,7 +632,14 @@ bool GaussianSplatWorld3D::_prepare_next_world(const Ref<GaussianSplatWorld> &p_
         return false; // apply_world() refuses it.
     }
     // Refused for its size or its tree: at once and by the submission, as ever.
-    if (!renderer->would_show_world_whole(gs_hlod_world_preparation::header_of(p_world))) {
+    Ref<GaussianSplatHlodRuntimeData> header;
+    if (paged) {
+        String reason;
+        if (p_world->capture_hlod_runtime_snapshot(header, reason) != OK) { return false; }
+    } else {
+        header = gs_hlod_world_preparation::header_of(p_world);
+    }
+    if (!renderer->would_show_world(header)) {
         return false;
     }
     const NextWorld replaced = next_world;
@@ -642,6 +653,7 @@ bool GaussianSplatWorld3D::_prepare_next_world(const Ref<GaussianSplatWorld> &p_
     hlod_submitted_snapshot->keep_until_replaced.store(true);
     next_world.world = p_world;
     next_world.metadata = p_world->get_metadata();
+    if (paged) { next_world.prepared.snapshot = header; }
     _update_hlod_edit_state();
     return true;
 }
@@ -674,6 +686,19 @@ void GaussianSplatWorld3D::_advance_next_world() {
         params.quantized = g_quantization_config.per_chunk_quantization;
         params.position_bits = MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX);
         params.scale_bits = MIN(g_quantization_config.scale_bits, GS_QUANTIZED_BITS_MAX);
+        if (next_world.prepared.snapshot.is_valid()) { // Paged.
+            if (next_world.at_once || !_can_prepare()) {
+                _show_next_world();
+                return;
+            }
+            std::shared_ptr<gs_hlod_pack::PackedWorld> header = std::make_shared<gs_hlod_pack::PackedWorld>();
+            header->data = next_world.prepared.snapshot;
+            header->params = params;
+            next_world.prepared.packed = header;
+            next_world.started = next_world.uploading = renderer_has_next_world = true;
+            renderer->set_incoming_world(header);
+            return;
+        }
         next_world.started = world_preparation.start(next_world.world, next_world.edit.snapshot, params);
         return;
     }

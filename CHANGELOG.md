@@ -8,13 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **Splat worlds can be colour graded.** Assign a `ColorGradingResource` to `rendering/color_grading` on a
-  `GaussianSplatWorld3D`. The grade follows the node through level changes, and adjusting it updates the picture without
-  rebuilding the world. See [Color Grading Quick Start](docs/features/color-grading-quick-start.md).
-
 - **Loaded levels can be switched by visibility**. A hidden `GaussianSplatWorld3D` makes way for a visible one in the same
   World3D and comes back when it is shown again. Its GPU memory goes to the visible one, so a level loaded ahead still uploads
   its first splats when it is shown. Two levels shown in turns within half a second do not rebuild every time.
+- **Splat worlds can be colour graded.** Assign a `ColorGradingResource` to `rendering/color_grading` on a
+  `GaussianSplatWorld3D`. The grade follows the node through level changes, and adjusting it updates the picture without
+  rebuilding the world. See [Color Grading Quick Start](docs/features/color-grading-quick-start.md).
 - **A node's transform can be baked into its splat world.** The HLOD route places a world by rotation, translation and one
   uniform scale only. With a non-uniform scale, a shear or a reflection it is not drawn (see below). The node says so, and **Bake Transform Into World...** in its inspector writes a new
   world file with the transform applied to every splat. From a script: `GaussianSplatWorld3D.bake_transform()` and
@@ -93,8 +92,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The old picture stays until the new one is complete. `world` returns the new world at once, `get_edit_status()` is
   `EDIT_STATUS_UPDATING` until it is drawn, `edit_status_changed` tells when, and rays meet the drawn world. `apply_world()` still
   shows it at once. Until it is shown, both worlds need memory.
-  - **Not for** paged worlds, which is what an import gives: replacing one by another takes no long frame, but the picture is empty
-    for 2 to 3 frames and coarse for a while after that (#1683).
+  - **A paged world, which is what an import gives,** is loaded beside the drawn one, too: what the views show of it, and it is
+    shown as soon as that is there. One second after its coarsest level is loaded it is shown in any case, then coarser at first. The
+    picture was empty for 2 to 4 frames before. It needs room in the route's budget beside the old world, or it comes as before.
   - **As before, in one frame:** worlds without an HLOD tree, worlds that do not fit in the route's budget beside the drawn one,
     the first world of a node, hidden nodes and the editor.
 - **Removed: the monitors, statistics and overlay rows of the chunk-streaming route.** Nothing has filled them since that route is
@@ -480,6 +480,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The Hue Shift slider shows the degree sign correctly** in the colour grading Inspector (Refs #1214).
 
+- **Large PLY loads report when they would use too much memory** (#762). The error gives the estimated peak and the load budget
+  before the splats are allocated, and suggests freeing memory, splitting or downsampling the scan, or importing a paged world.
 - **No more crash when a splat world is exchanged with a tight memory budget.** If the new world did not fit in the route's budget
   while the old one was still being freed, it was streamed first, and the program crashed a few frames later, when it would have
   fitted whole. The same could happen after a view had been larger for a while and the budget shrank.

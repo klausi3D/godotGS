@@ -48,6 +48,9 @@ const TREELESS_WORLD := 320_000 # Splats: up to 300,000 the node builds a tree b
 const OBJECT_SPLATS := 100_000 # About 14 MB each.
 const EXCHANGE_WORLD := 120_000 # Splats: uploaded in more than one frame.
 const WHOLE_TREE_SETTING := "rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb"
+const PAGED_BUDGET_MB := 80 # Enough for one world from _tiles(), not for two.
+const TILES_SIDE := 300
+const TILES_RADIUS := 0.8
 const LOADING_FRAMES := 3 # At least: one to prepare the new world, two to upload it.
 const SAME_PICTURE := 0.25 # Mean difference of two pictures, of 255.
 
@@ -783,11 +786,16 @@ func _picture() -> PackedByteArray:
 	return image.get_data()
 
 
+# What the node says while it draws the world assigned last. One from a file has no edits to follow.
+func _status_shown(node: GaussianSplatWorld3D) -> int:
+	return GaussianSplatWorld3D.EDIT_STATUS_SHOWN if node.world.has_resident_gaussian_data() else GaussianSplatWorld3D.EDIT_STATUS_NOT_TRACKED
+
+
 # Draws one frame and waits for its image. Returns whether `node` said, after everything that was done before this frame was drawn,
 # that the world assigned last is the one it shows: the image must be of that world exactly, with a render thread, too.
 func _drawn_as_shown(node: GaussianSplatWorld3D) -> bool:
 	var said: Array[bool] = [] # The node's own handler was connected before: it runs first.
-	var listen := func() -> void: said.append(node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_SHOWN)
+	var listen := func() -> void: said.append(node.get_edit_status() == _status_shown(node))
 	RenderingServer.frame_pre_draw.connect(listen)
 	await GsRuntimeReport.frame_drawn()
 	RenderingServer.frame_pre_draw.disconnect(listen)
@@ -801,10 +809,11 @@ func _exchange(label: String, node: GaussianSplatWorld3D, color: int, change: Ca
 	var signals: Array[int] = []
 	var listen := func(status: int) -> void: signals.append(status)
 	node.edit_status_changed.connect(listen)
-	var expected: Array[int] = [GaussianSplatWorld3D.EDIT_STATUS_UPDATING, GaussianSplatWorld3D.EDIT_STATUS_SHOWN]
-	if node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_UPDATING: # Said already.
-		expected.pop_front()
+	var expected: Array[int] = []
+	if node.get_edit_status() != GaussianSplatWorld3D.EDIT_STATUS_UPDATING: # Else it was said already.
+		expected.append(GaussianSplatWorld3D.EDIT_STATUS_UPDATING)
 	change.call()
+	expected.append(_status_shown(node))
 	if not _check(node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_UPDATING, "%s: the node does not say that the new world is still to come" % label):
 		return false
 	var pictures: Array[PackedByteArray] = []
@@ -1047,7 +1056,9 @@ func _halves(color: Color, left: int, right: int) -> GaussianSplatWorld:
 	file.close()
 	var loader := PLYLoader.new()
 	var loaded := loader.load_file(path)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	for left_over in [path, path.get_basename() + ".gsplatcache"]: # The loader writes the second one.
+		if FileAccess.file_exists(left_over):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(left_over))
 	if loaded != OK:
 		return null
 	var world := GaussianSplatWorld.new()
@@ -1067,6 +1078,254 @@ func _at(image: Image, x: float) -> int:
 		if c[i] > 0.3 and c[i] > 2.0 * maxf(c[(i + 1) % 3], c[(i + 2) % 3]):
 			return i
 	return -2
+
+
+# A paged square in two shades of one colour, in tiles so fine that a coarse level blurs them.
+func _tiles(color: Color, side := TILES_SIDE) -> GaussianSplatWorld:
+	var positions := PackedVector3Array()
+	var scales := PackedVector3Array()
+	var rotations: Array[Quaternion] = []
+	var opacities := PackedFloat32Array()
+	var sh := PackedFloat32Array()
+	for i in range(side * side):
+		var at := Vector2i(i % side, i / side)
+		positions.append((Vector3((at.x + 0.5) / side - 0.5, (at.y + 0.5) / side - 0.5, 0.0) * 2.0 * TILES_RADIUS * 1024.0).round() / 1024.0)
+		scales.append(Vector3(1.6, 1.6, 0.8) * TILES_RADIUS / side)
+		rotations.append(Quaternion())
+		opacities.append(0.95)
+		var bright := 1.4 if (at.x * 60 / side + at.y * 60 / side) % 2 == 0 else 0.6
+		for channel in [color.r, color.g, color.b]:
+			sh.append(bright if channel > 0.5 else -1.4)
+	var data := GaussianData.new()
+	data.resize(side * side)
+	data.set_positions(positions)
+	data.set_scales(scales)
+	data.set_rotations(rotations)
+	data.set_opacities(opacities)
+	data.set_spherical_harmonics(sh)
+	var world := GaussianSplatWorld.new()
+	world.gaussian_data = data
+	if world.bake_hlod() != OK:
+		return null
+	var path := "user://world_change_%d_%d.gsplatworld" % [OS.get_process_id(), Time.get_ticks_usec()]
+	if world.save_hlod_paged(path) != OK:
+		return null
+	_paths.append(path)
+	return ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
+
+
+# Every frame from `change` on shows `before` or `after` in the middle, and `before` never again once `after` is there.
+# Returns the first frame with `after`, or -1 after a failure.
+func _never_empty(label: String, before: int, after: int, change: Callable, each_frame := Callable(), view: Viewport = null) -> int:
+	change.call()
+	var first := -1
+	var frame := 0
+	var limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
+	while first < 0 or frame < first + 10:
+		if each_frame.is_valid():
+			each_frame.call(frame)
+		await GsRuntimeReport.frame_drawn()
+		var seen := _seen(view if view != null else get_root())
+		if first < 0 and seen == after:
+			first = frame
+		if not _check(seen == after or (first < 0 and seen == before), "%s: frame %d shows colour %d, not %d or %d" % [label, frame, seen, before, after]):
+			return -1
+		frame += 1
+		if not _check(Time.get_ticks_msec() < limit, "%s: the new world is not shown after %d frames" % [label, frame]):
+			return -1
+	_metrics["frames_until_shown"][label] = first
+	return first
+
+
+# A node that draws a paged world gets another paged one, which has to be read from its file (#1683).
+func _run_paged_exchange() -> bool:
+	var worlds: Array[GaussianSplatWorld] = []
+	for color in COLORS:
+		worlds.append(_tiles(color))
+	var node := GaussianSplatWorld3D.new()
+	node.world = worlds[0]
+	node.set_meta("color", 0)
+	_stage.add_child(node)
+	if not await _shown("", node):
+		return false
+	for i in range(60):
+		await GsRuntimeReport.frame_drawn()
+	for color in [1, 2, 0]:
+		if not await _exchange("paged, exchange to colour %d" % color, node, color, func() -> void: node.world = worlds[color]):
+			return false
+	# Another assignment while a world is loaded: only the last one is ever seen.
+	node.world = worlds[1]
+	await GsRuntimeReport.frame_drawn()
+	await GsRuntimeReport.frame_drawn()
+	if not await _exchange("paged, assigned twice", node, 2, func() -> void: node.world = worlds[2], false):
+		return false
+	# Back to the world that is still drawn.
+	node.world = worlds[0]
+	await GsRuntimeReport.frame_drawn()
+	await GsRuntimeReport.frame_drawn()
+	node.world = worlds[2]
+	if not await _turns("paged, back to the drawn world", 2, 2):
+		return false
+	# The camera moves all the time: something new is always missing, and the exchange must not wait for it for ever.
+	var at := _camera.position
+	var sway := func(frame: int) -> void: _camera.position.x = at.x + 0.3 * sin(frame * 0.4)
+	var first := await _never_empty("paged, moving camera", 2, 1, func() -> void: node.world = worlds[1], sway)
+	_camera.position = at
+	if first < 0:
+		return false
+	node.queue_free()
+	return await _turns("paged, freed", -1, 1)
+
+
+# What the budget, the splat objects and the file do while a paged world is loaded beside the drawn one.
+func _run_paged_exchange_disturbed() -> bool:
+	var worlds: Array[GaussianSplatWorld] = []
+	for color in COLORS:
+		worlds.append(_tiles(color))
+	_paged = false
+	var memory := _resource(COLORS[0], EXCHANGE_WORLD)
+	_paged = true
+	var node := GaussianSplatWorld3D.new()
+	_stage.add_child(node)
+	for drawn in ["a world in memory", "a paged world"]:
+		node.world = memory if drawn == "a world in memory" else worlds[0]
+		node.set_meta("color", 0)
+		if not await _shown("before the objects, " + drawn, node):
+			return false
+		for i in range(30):
+			await GsRuntimeReport.frame_drawn()
+		# A splat object comes two frames after the assignment, and goes again in the next exchange.
+		var objects := [_object()]
+		var comes := func(frame: int) -> void:
+			if frame == 2:
+				_stage.add_child(objects[0])
+		if await _never_empty("paged, an object comes beside " + drawn, 0, 1, func() -> void: node.world = worlds[1], comes) < 0:
+			return false
+		var goes := func(frame: int) -> void:
+			if frame == 2:
+				objects.pop_back().queue_free()
+		if await _never_empty("paged, an object goes beside " + drawn, 1, 2, func() -> void: node.world = worlds[2], goes) < 0:
+			return false
+		node.world = null
+		if not await _turns("between the worlds, " + drawn, -1, 4):
+			return false
+	# The coarsest level cannot be read: the drawn world goes, as with a world that nobody loaded ahead, and does not stand for ever.
+	node.world = worlds[0]
+	node.set_meta("color", 0)
+	if not await _shown("before the unreadable world", node):
+		return false
+	var damaged := _tiles(COLORS[1])
+	var file := FileAccess.open(_paths[-1], FileAccess.READ_WRITE)
+	if not _check(file != null, "the file of a world cannot be damaged"):
+		return false
+	var zeros := PackedByteArray()
+	zeros.resize(int(file.get_length() / 2))
+	file.seek(file.get_length() - zeros.size())
+	file.store_buffer(zeros)
+	file.close()
+	node.world = damaged
+	var limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
+	while _seen(get_root()) == 0:
+		await GsRuntimeReport.frame_drawn()
+		if not _check(Time.get_ticks_msec() < limit, "the drawn world stays although the next one cannot be read"):
+			return false
+	node.world = worlds[2]
+	node.set_meta("color", 2)
+	if not await _shown("after the unreadable world", node):
+		return false
+	# No room for both: the new one comes nevertheless, and the old one is not seen again.
+	_set_budget(PAGED_BUDGET_MB)
+	for i in range(60):
+		await GsRuntimeReport.frame_drawn()
+	if not _check(_seen(get_root()) == 2, "the premise is wrong, the world alone does not fit the budget"):
+		return false
+	node.world = worlds[1]
+	limit = mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
+	var empty := 0
+	var steady := 0
+	while steady < 30:
+		await GsRuntimeReport.frame_drawn()
+		var seen := _seen(get_root())
+		empty += 1 if seen == -1 else 0
+		if not _check(seen == 1 or (steady == 0 and (seen == -1 or (seen == 2 and empty == 0))), "a small budget: colour %d after %d empty frames" % [seen, empty]):
+			return false
+		if not _check(Time.get_ticks_msec() < limit, "a small budget: the new world is not shown"):
+			return false
+		steady = steady + 1 if seen == 1 else 0
+	_metrics["empty_frames_small_budget"] = empty
+	_set_budget(0)
+	node.queue_free()
+	return await _turns("after a small budget, freed", -1, 1)
+
+
+# The shadow of the world on a wall, and a second view, from the first frame of the new world on.
+func _run_exchange_in_all_views(paged_worlds: bool) -> bool:
+	var label := "all views, paged" if paged_worlds else "all views"
+	var worlds: Array[GaussianSplatWorld] = []
+	for color in [COLORS[0], COLORS[1]]:
+		worlds.append(_tiles(color) if paged_worlds else _resource(color, EXCHANGE_WORLD))
+	var node := GaussianSplatWorld3D.new()
+	node.world = worlds[0]
+	node.set_meta("color", 0)
+	node.scale = Vector3.ONE * (0.5 if paged_worlds else 1.0)
+	node.set_cast_shadow(true)
+	_stage.add_child(node)
+	var wall := MeshInstance3D.new()
+	wall.mesh = QuadMesh.new()
+	wall.mesh.size = Vector2(8.0, 8.0)
+	wall.position.z = -1.0
+	var grey := StandardMaterial3D.new()
+	grey.albedo_color = Color(0.1, 0.1, 0.1)
+	wall.material_override = grey
+	_stage.add_child(wall)
+	var sun := DirectionalLight3D.new()
+	sun.light_energy = 6.0
+	sun.shadow_enabled = true
+	sun.look_at_from_position(Vector3(-1.0, 0.0, 1.0), Vector3.ZERO)
+	_stage.add_child(sun)
+	var other := SubViewport.new()
+	other.size = VIEW
+	other.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_stage.add_child(other)
+	var side_camera := Camera3D.new()
+	side_camera.fov = 50.0
+	side_camera.look_at_from_position(Vector3(0.6, 0.3, 1.8), Vector3.ZERO)
+	other.add_child(side_camera)
+	side_camera.make_current()
+	if not await _shown("", node):
+		return false
+	for i in range(60):
+		await GsRuntimeReport.frame_drawn()
+	var shadow_at := Vector2i(_camera.unproject_position(Vector3(1.05, 0.0, -1.0)))
+	var light_at := Vector2i(_camera.unproject_position(Vector3(-1.05, 0.0, -1.0)))
+	var shadowed := func() -> bool:
+		var image := get_root().get_texture().get_image()
+		return image.get_pixelv(shadow_at).g < 0.7 * image.get_pixelv(light_at).g
+	if not _check(shadowed.call() and _seen(other) == 0, "%s: the premise is wrong, no shadow or an empty second view" % label):
+		return false
+	node.world = worlds[1]
+	var shown := [-1, -1]
+	var trace: Array = []
+	var limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
+	while shown.min() < 0 or trace.size() < shown.max() + 10:
+		await GsRuntimeReport.frame_drawn()
+		var seen := [_seen(get_root()), _seen(other)]
+		trace.append([seen[0], seen[1], shadowed.call()])
+		for i in range(2):
+			if shown[i] < 0 and seen[i] == 1:
+				shown[i] = trace.size() - 1
+		if not _check(Time.get_ticks_msec() < limit, "%s: the new world is not shown" % label):
+			return false
+	print("GS_TRACE ", label, " ", trace.slice(maxi(0, shown[0] - 4), shown[0] + 8))
+	for i in range(trace.size()):
+		if not _check(trace[i][0] == (1 if i >= shown[0] else 0) and trace[i][1] == (1 if i >= shown[1] else 0), "%s: frame %d shows the colours %d and %d" % [label, i, trace[i][0], trace[i][1]]):
+			return false
+		if not _check(trace[i][2], "%s: no shadow in frame %d, the new world is there since frame %d" % [label, i, shown[0]]):
+			return false
+	_metrics["frames_until_shown"][label] = shown[0]
+	for child in [node, wall, sun, other]:
+		child.queue_free()
+	return await _turns("%s, freed" % label, -1, 1)
 
 
 # The colour of the node, a region and an effector change while a world is loaded. That holds for the drawn world at once, and for
@@ -1197,6 +1456,10 @@ func _run() -> void:
 		if not await _run_neighbours():
 			return
 		if not paged and not (await _run_exchange() and await _run_changes_meanwhile()):
+			return
+		if paged and not (await _run_paged_exchange() and await _run_paged_exchange_disturbed()):
+			return
+		if not await _run_exchange_in_all_views(paged):
 			return
 		if not paged and not await _run_treeless():
 			return
