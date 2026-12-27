@@ -3870,47 +3870,6 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	for (int i = 0; i < 8; ++i) { CHECK(render_frame(scene.tree, renderer, target, small_view).world == expected); }
 }
 
-// K3 TEMP: a view that grows and shrinks again.
-TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] K3TEMP grow and shrink") {
-	GS_ROUTE_BUDGET_PREAMBLE();
-	const Ref<GaussianSplatWorld> world = dense_wall_world(70000u);
-	if (world->bake_hlod() != OK) { FAIL("bake"); return; }
-	const int percent = OS::get_singleton()->get_environment("K3_PERCENT").to_int();
-	const int side = OS::get_singleton()->get_environment("K3_SIDE").to_int();
-	TestGaussianSplatting::GsTestPresentTarget large(Size2i(side, side));
-	if (!large.is_valid()) { FAIL("target"); return; }
-	Scene scene(false);
-	scene.add_world(world);
-	Ref<GaussianSplatRenderer> renderer = scene.renderer();
-	if (renderer.is_null()) { FAIL("renderer"); return; }
-	const auto &state = renderer->get_resource_state();
-	View small_view(target), large_view(large);
-	const String failure = pump_until_active(scene.tree, renderer, small_view);
-	if (!failure.is_empty()) { FAIL(failure); return; }
-	for (int i = 0; i < 12; ++i) { render_frame(scene.tree, renderer, target, small_view); }
-	const uint64_t small_total = state.hlod_route_ledger.total();
-	for (int i = 0; i < 12; ++i) { render_frame(scene.tree, renderer, large, large_view); }
-	const uint64_t large_total = state.hlod_route_ledger.total();
-	for (int i = 0; i < 12; ++i) { render_frame(scene.tree, renderer, target, small_view); }
-	const uint64_t g = small_total + (large_total - small_total) / 100u * percent;
-	renderer->test_set_hlod_route_limit_override(int64_t(g));
-	String trace;
-	String last;
-	const auto step = [&](const char *p_what, TestGaussianSplatting::GsTestPresentTarget &p_target, View &p_view, int p_frames) {
-		for (int i = 0; i < p_frames; ++i) {
-			const FrameLight light = render_frame(scene.tree, renderer, p_target, p_view);
-			const String now = vformat("%s streaming %s lit %s builds %d admission %s %s", p_what, state.hlod_streaming, light.world > 0, int64_t(state.hlod_bundle_builds), gs_hlod_budget::world_admission_name(state.hlod_world_admission), state.hlod_reason);
-			if (now != last) { print_line(vformat("K3 %d%% %d: %s", percent, i, now)); }
-			last = now;
-		}
-	};
-	print_line(vformat("K3 %d%% small %d large %d g %d", percent, small_total, large_total, g));
-	step("small", target, small_view, 20);
-	step("large", large, large_view, 40);
-	step("small again", target, small_view, 60);
-	renderer->test_set_hlod_route_limit_override(0);
-}
-
 } // namespace TestHlodRouteBudget
 
 extern "C" int test_hlod_route_budget_gpu_cpp_force_link() { return 0; }
