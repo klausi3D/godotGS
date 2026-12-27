@@ -15,6 +15,7 @@ var structGaussianSplatSceneDirector_1_1SphereEffectorSelection =
     [ "scenario", "structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#a99120b093281bea0802238dfa164dc37", null ],
     [ "scope_mode", "structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#a5ba2e48d608ec9147621b9c5c33ea686", null ],
     [ "scope_root_id", "structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ab8e3735a060f8ae13ab12f4ba348f646", null ],
+    [ "steady_push", "structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ac30803bd7ab0e0a9d820531135c1d0ff", null ],
     [ "strength", "structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ac0129c264841f756353881af23a71fcf", null ],
     [ "target_opacity", "structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ae53f5d241f7650b3a88b31553c0f6129", null ],
     [ "transform", "structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ab61f2c9e6ba9a3ce707d35ad28a4ae29", null ]

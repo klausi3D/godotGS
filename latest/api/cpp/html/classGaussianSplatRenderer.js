@@ -428,7 +428,7 @@ var classGaussianSplatRenderer =
     [ "hlod_world_min_splats", "classGaussianSplatRenderer.html#abc2a3c8d60ea18f44f09abf0afd9e269", null ],
     [ "hlod_world_min_validated", "classGaussianSplatRenderer.html#afc62a735ecc437283200c2801edee23a", null ],
     [ "hlod_world_route_available", "classGaussianSplatRenderer.html#a85c7c835f58b1abc36d8c7439522cea9", null ],
-    [ "hlod_world_row_displacement_margin", "classGaussianSplatRenderer.html#a1a21a4f01394edb89ba9dcacb2cb32cd", null ],
+    [ "hlod_world_row_displacement_margin", "classGaussianSplatRenderer.html#aef78e57b45b90eb2219bbc73f31f828f", null ],
     [ "idle_hlod_bundle", "classGaussianSplatRenderer.html#a87aa1de08261b90b13287991630c71a2", null ],
     [ "initialize", "classGaussianSplatRenderer.html#ac5a1057ed3a689bf4d6819a54b6d0574", null ],
     [ "initialize_sorting", "classGaussianSplatRenderer.html#a175cbf60373fc0b127f4c1cfb2eecc3f", null ],

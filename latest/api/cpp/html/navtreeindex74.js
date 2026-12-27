@@ -1,5 +1,17 @@
 var NAVTREEINDEX74 =
 {
+"structspz_1_1PackOptions.html":[1,0,50,4],
+"structspz_1_1PackOptions.html#a01d5e95079671a60f81ee50af7223fca":[0,0,69,4,2],
+"structspz_1_1PackOptions.html#a01d5e95079671a60f81ee50af7223fca":[1,0,50,4,2],
+"structspz_1_1PackOptions.html#a25c6f9aa1a9c4f51ddad1eae75c42766":[0,0,69,4,0],
+"structspz_1_1PackOptions.html#a25c6f9aa1a9c4f51ddad1eae75c42766":[1,0,50,4,0],
+"structspz_1_1PackOptions.html#a76543dc98441d5d56b4bc815751ae33a":[0,0,69,4,1],
+"structspz_1_1PackOptions.html#a76543dc98441d5d56b4bc815751ae33a":[1,0,50,4,1],
+"structspz_1_1PackOptions.html#a930cdfc15a14cb3e729e6e0b58d8ae78":[0,0,69,4,3],
+"structspz_1_1PackOptions.html#a930cdfc15a14cb3e729e6e0b58d8ae78":[1,0,50,4,3],
+"structspz_1_1PackedGaussian.html":[0,0,69,2],
+"structspz_1_1PackedGaussian.html":[1,0,50,2],
+"structspz_1_1PackedGaussian.html#a47596c2d97a3f9320aa6e1ff90ae2019":[0,0,69,2,2],
 "structspz_1_1PackedGaussian.html#a47596c2d97a3f9320aa6e1ff90ae2019":[1,0,50,2,2],
 "structspz_1_1PackedGaussian.html#a4f8fa459311a6f2e3550debacbd6b3bf":[0,0,69,2,1],
 "structspz_1_1PackedGaussian.html#a4f8fa459311a6f2e3550debacbd6b3bf":[1,0,50,2,1],

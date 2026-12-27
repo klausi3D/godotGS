@@ -2005,6 +2005,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#steady-push" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Steady Push
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-works-in-game" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5107,6 +5118,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#steady-push" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Steady Push
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-works-in-game" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5324,6 +5346,21 @@
 <li><code>rendering/wind_frequency</code></li>
 </ul>
 <p>ProjectSettings under <code>rendering/gaussian_splatting/effects/*</code> remain available as a backward-compatible fallback when a scene does not author any active <code>SphereEffector3D</code> nodes. That fallback stays on the legacy single-global-effector path, so <code>rendering/gaussian_splatting/effects/max_effectors</code> is still clamped to <code>0..1</code> there even though scene-authored bindings can fill a larger renderer budget.</p>
+<h2 id="steady-push">Steady Push<a class="headerlink" href="#steady-push" title="Permanent link">¶</a></h2>
+<p>Set <code>position_mode = SphereEffector3D.POSITION_MODE_STEADY_PUSH</code> and enable
+<code>affect_position</code>. A splat whose rest position is inside the radius moves
+radially and holds that offset: by <code>strength</code> metres at the centre, less towards
+the edge, as <code>falloff</code> says. With a <code>falloff</code> near 0 the whole sphere moves by
+nearly the full distance, with a hard edge. Negative strength pulls inward. Strength zero restores the rest position.
+Animate <code>strength</code>, <code>radius</code>, or the effector's <code>position</code> with an
+<code>AnimationPlayer</code> or change them from a script during play.
+Existing scenes and the project fallback use Wobble.</p>
+<p>On a <code>GaussianSplatWorld3D</code>, enable <code>effectors_enabled</code> and set the effector's
+<code>scope_mode</code> to <code>SphereEffector3D.SCOPE_WORLD</code>. Steady Push works without a
+semantic bake and with wind off. The world opt-in defaults to off. With an
+active push, the world uses the full displacement margin for its camera and
+shadow cuts, which can retain extra nodes and casters. Scenes with zero active
+effectors skip per-splat effector work.</p>
 <h2 id="what-works-in-game">What Works In Game<a class="headerlink" href="#what-works-in-game" title="Permanent link">¶</a></h2>
 <ul>
 <li>Wind-only animation on selected splat nodes through node-local wind override.</li>
@@ -5438,7 +5475,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-10-01
+    Source updated: 2026-12-27
   </span>
 
     

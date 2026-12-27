@@ -1,5 +1,15 @@
 var NAVTREEINDEX53 =
 {
+"structGsSplatShadowCaster_1_1Inputs.html#ab8a5c83ec2bee76acc71454a36c985cd":[1,0,160,1,16],
+"structGsSplatShadowCaster_1_1Inputs.html#ac10f2ad6ff31e850a008365e24d59611":[1,0,160,1,12],
+"structGsSplatShadowCaster_1_1Inputs.html#ad0890b7206824418da64db3d93a3cf37":[1,0,160,1,13],
+"structGsSplatShadowCaster_1_1Inputs.html#ada17e4c3746f63b9a9111fc84ea3fbc4":[1,0,160,1,1],
+"structGsSplatShadowCaster_1_1Inputs.html#adfef629021303a2410309ffcfad767e7":[1,0,160,1,9],
+"structGsSplatShadowCaster_1_1Inputs.html#ae99d3c511b6acab7bf580b74042e27d0":[1,0,160,1,11],
+"structGsqPagedChunkPayloadSource_1_1DecodeStats.html":[1,0,154,1],
+"structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a05fca9e1698f0214fa7adbf3ae3a5ebc":[1,0,154,1,3],
+"structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a1786d8283033e9b5727ffe16946b6b85":[1,0,154,1,13],
+"structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a1a660b8d3541bfcea5009e0ded60acd7":[1,0,154,1,5],
 "structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a1c013988f2f7f0bfe5d76bf73ee89a9f":[1,0,154,1,11],
 "structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a21b153f16dc2ac6c4a9f0d0b16ef78e7":[1,0,154,1,6],
 "structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a294dae9fac7b24388d758d6e04937190":[1,0,154,1,10],
@@ -239,15 +249,5 @@ var NAVTREEINDEX53 =
 "structInstanceDepthParamsGPU.html#aac1ce89c1716d948bd9d99d8a9566893":[1,0,182,12],
 "structInstanceDepthParamsGPU.html#adbb4b7d421f2eba6a10d517a7896402a":[1,0,182,9],
 "structInstanceDepthParamsGPU.html#adf57f2daa2c570835f9ef1d0fc495516":[1,0,182,6],
-"structInstanceDepthParamsGPU.html#aefb161cea03a4801de7ce2f0b735f926":[1,0,182,13],
-"structInstanceDepthParamsGPU.html#af0b444a00bd10c1e178d68a983e080f1":[1,0,182,2],
-"structInstanceDepthParamsGPU.html#af0f1c16d10f0ebe0fcb451819fa1752b":[1,0,182,10],
-"structInstanceGradingGPU.html":[1,0,183],
-"structInstanceGradingGPU.html#a2a52546b7c1dbb2470d556ff0ac90f95":[1,0,183,0],
-"structInstanceGradingGPU.html#acb4ca514eca9afd038d78feaf1520a94":[1,0,183,1],
-"structInteractiveUniformData.html":[1,0,185],
-"structInteractiveUniformData.html#a1f3611c6790ecdcbf9e67d142115c17c":[1,0,185,1],
-"structInteractiveUniformData.html#a2b536235253404d1bbc782d33fcbca20":[1,0,185,5],
-"structInteractiveUniformData.html#a96d4afe46b7b3eb4bea4ae245042bb91":[1,0,185,4],
-"structInteractiveUniformData.html#aa04fb0825c9d83be8b7c86b3bb4dfd82":[1,0,185,6]
+"structInstanceDepthParamsGPU.html#aefb161cea03a4801de7ce2f0b735f926":[1,0,182,13]
 };

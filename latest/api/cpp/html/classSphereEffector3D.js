@@ -1,5 +1,9 @@
 var classSphereEffector3D =
 [
+    [ "PositionMode", "classSphereEffector3D.html#a20b18eb0b677bd223df93738a1b49c82", [
+      [ "POSITION_MODE_WOBBLE", "classSphereEffector3D.html#a20b18eb0b677bd223df93738a1b49c82a2ac1a445b462e8c0cb05032b1b6ea4f5", null ],
+      [ "POSITION_MODE_STEADY_PUSH", "classSphereEffector3D.html#a20b18eb0b677bd223df93738a1b49c82a592a662777878cb28e4195f8d731e8ba", null ]
+    ] ],
     [ "ScopeMode", "classSphereEffector3D.html#a91be2453bf9f6f6033462cb56dc506fd", [
       [ "SCOPE_WORLD", "classSphereEffector3D.html#a91be2453bf9f6f6033462cb56dc506fda18d78132e49dc4fb31ab4a44d480302b", null ],
       [ "SCOPE_SUBTREE", "classSphereEffector3D.html#a91be2453bf9f6f6033462cb56dc506fda371d9d51781cab45bef1f341fec1f73b", null ],
@@ -15,6 +19,7 @@ var classSphereEffector3D =
     [ "get_frequency", "classSphereEffector3D.html#ae16844cf406825047b3dbba26863c251", null ],
     [ "get_layer_mask", "classSphereEffector3D.html#a7a8b8b0d7e3888acc4dc317ed344bbde", null ],
     [ "get_opacity_strength", "classSphereEffector3D.html#ae0336fe5aff2bc697ce5efd6015f4ed9", null ],
+    [ "get_position_mode", "classSphereEffector3D.html#a95c87569a56a0f3859f297dc70a0c045", null ],
     [ "get_priority", "classSphereEffector3D.html#a432669f42da055c8a9bcb53898e4b7c9", null ],
     [ "get_radius", "classSphereEffector3D.html#ab331ab469d35e7b9218ee4e8cbaec4eb", null ],
     [ "get_scope_mode", "classSphereEffector3D.html#a9d818c86229c32537ec991f6537e12cb", null ],
@@ -31,6 +36,7 @@ var classSphereEffector3D =
     [ "set_frequency", "classSphereEffector3D.html#a6bfc57623e46fce3d379202faa2de7d6", null ],
     [ "set_layer_mask", "classSphereEffector3D.html#a610b03b3c87b6ac9589b5009dd57b34a", null ],
     [ "set_opacity_strength", "classSphereEffector3D.html#a8470c7ad3f66a3284d58c286419d6bb8", null ],
+    [ "set_position_mode", "classSphereEffector3D.html#a6377a176f3b088519eb9627a229a1fc9", null ],
     [ "set_priority", "classSphereEffector3D.html#a30640d8ec64a1ad3dff428b710ce2904", null ],
     [ "set_radius", "classSphereEffector3D.html#a1daf293525bd62455b3535ee805073f6", null ],
     [ "set_scope_mode", "classSphereEffector3D.html#ae423257155ab697b2f1c92494e4842be", null ],

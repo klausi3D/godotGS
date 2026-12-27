@@ -77,7 +77,7 @@ var classGaussianSplatSceneDirector =
     [ "prepare_ray_query_region", "classGaussianSplatSceneDirector.html#ae172327db291884f58b0e77c786c8a1a", null ],
     [ "register_instance", "classGaussianSplatSceneDirector.html#abdb30e54199af0c0072a586045921dff", null ],
     [ "register_instance_submission", "classGaussianSplatSceneDirector.html#a370ebb47f3a6d7a83113eaf5123c3607", null ],
-    [ "register_sphere_effector", "classGaussianSplatSceneDirector.html#a263c2e893717a28e5e0e6911843e1578", null ],
+    [ "register_sphere_effector", "classGaussianSplatSceneDirector.html#ace2df6b17ba706ea6716e9c7137c2b65", null ],
     [ "release_all_worlds", "classGaussianSplatSceneDirector.html#a557bbb32e424f3789ec688ec11a3f85a", null ],
     [ "release_world_submission", "classGaussianSplatSceneDirector.html#a31357804607e3e0a4dd27dfdd629c745", null ],
     [ "remove_world_origin_hook", "classGaussianSplatSceneDirector.html#a0023b9b67986e1c984ddb9ead91eb2c3", null ],
@@ -99,7 +99,7 @@ var classGaussianSplatSceneDirector =
     [ "update_instance_submission_transform", "classGaussianSplatSceneDirector.html#a6dcd0eeae84ca553399fcc84f22f7c83", null ],
     [ "update_instance_transform", "classGaussianSplatSceneDirector.html#a13c25f4b8129f8837bcbedb6228998bf", null ],
     [ "update_region_overrides", "classGaussianSplatSceneDirector.html#a7d495e3467f2a35c479c1155b73c4c24", null ],
-    [ "update_sphere_effector", "classGaussianSplatSceneDirector.html#a9371a63414f131f899cc0696106125af", null ],
+    [ "update_sphere_effector", "classGaussianSplatSceneDirector.html#a72c09627ac6887bdf0c6acea4bb23c3c", null ],
     [ "update_world_submission_settings", "classGaussianSplatSceneDirector.html#a0e026ec456e93f6e8512ce7bb0485a82", null ],
     [ "update_world_submission_transform", "classGaussianSplatSceneDirector.html#ad59796412c3554ffb65ab4b63c49e17e", null ]
 ];

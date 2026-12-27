@@ -1,5 +1,15 @@
 var NAVTREEINDEX55 =
 {
+"structPackedGaussianQuantized.html":[1,0,210],
+"structPackedGaussianQuantized.html#a2ff771ae251de67092e736d4ecc2f1c2":[1,0,210,3],
+"structPackedGaussianQuantized.html#a661fbe52eca77e599f0621adb211d3f2":[1,0,210,2],
+"structPackedGaussianQuantized.html#a8f16241c2940f19a81af3773e7daf8d7":[1,0,210,7],
+"structPackedGaussianQuantized.html#a909aed848a3578195cdb61162941572e":[1,0,210,5],
+"structPackedGaussianQuantized.html#a99c59f7596e92a6237a944dd44a2e635":[1,0,210,6],
+"structPackedGaussianQuantized.html#aa62c5e8f9c0bd158e43fca6b62181d53":[1,0,210,12],
+"structPackedGaussianQuantized.html#aac060848632fa5a46ae5ed87275df74a":[1,0,210,9],
+"structPackedGaussianQuantized.html#ab936e86ce2a20ca0dbab798da729f0be":[1,0,210,4],
+"structPackedGaussianQuantized.html#ac44bcb5da5cd716c375f4cc2cf80ef63":[1,0,210,0],
 "structPackedGaussianQuantized.html#adc23d4344d06b9922288c732a0494a0b":[1,0,210,11],
 "structPackedGaussianQuantized.html#ae21c8d66fec1c8f228276fc69666947a":[1,0,210,8],
 "structPackedGaussianQuantized.html#aecd63fc9b48bdd4def5e3bf2fcffa564":[1,0,210,13],
@@ -239,15 +249,5 @@ var NAVTREEINDEX55 =
 "structRasterOverflowStats.html#adc9068d730fd4458de9bd3c1cfa3ba3d":[1,0,225,6],
 "structRasterOverflowStats.html#ae39a56221b87cad386180ed0cc512b9c":[1,0,225,1],
 "structRasterOverflowStats.html#af16248682d3a92c17e5343a8cc0f53f5":[1,0,225,15],
-"structRasterParams.html":[1,0,226],
-"structRasterParams.html#a0228bc269bea0425f3da89c48d754b64":[1,0,226,22],
-"structRasterParams.html#a054167eebe4cc91ccfd9a934782bdd69":[1,0,226,33],
-"structRasterParams.html#a1a99f2d5175e742fc532a5770895f611":[1,0,226,27],
-"structRasterParams.html#a1f058962c472ad0f4847a5ec3b96798a":[1,0,226,25],
-"structRasterParams.html#a324a28e72b93694198d007f2e75d0f72":[1,0,226,11],
-"structRasterParams.html#a48e7e8871554f077a44a4e7c4f1ca538":[1,0,226,2],
-"structRasterParams.html#a4f5cb60770c636146fcd173c2a7eec9c":[1,0,226,21],
-"structRasterParams.html#a5192ab48e6e1a89fe7f7602632887af0":[1,0,226,16],
-"structRasterParams.html#a6373ace8255067855f55c77c0bcb240d":[1,0,226,10],
-"structRasterParams.html#a646ae625a996f658614cc75c24837dbb":[1,0,226,14]
+"structRasterParams.html":[1,0,226]
 };

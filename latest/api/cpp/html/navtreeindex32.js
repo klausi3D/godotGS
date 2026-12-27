@@ -1,5 +1,11 @@
 var NAVTREEINDEX32 =
 {
+"structGPUPerformanceMonitor_1_1FrameMetrics.html#af4a7be3b9a8c43d0ff353d15e995796a":[1,0,147,0,1],
+"structGPUPerformanceMonitor_1_1SummaryMetrics.html":[1,0,147,1],
+"structGPUPerformanceMonitor_1_1SummaryMetrics.html#a03fa35f7adf0912eb1d60063442f180d":[1,0,147,1,1],
+"structGPUPerformanceMonitor_1_1SummaryMetrics.html#a0644dfa2934af4da06af7e1bec7c4a78":[1,0,147,1,0],
+"structGPUPerformanceMonitor_1_1SummaryMetrics.html#a283da8bc60725690603a173488fee89a":[1,0,147,1,3],
+"structGPUPerformanceMonitor_1_1SummaryMetrics.html#a328bc13d04e725c7942ece3213303c3b":[1,0,147,1,4],
 "structGPUPerformanceMonitor_1_1SummaryMetrics.html#a4a0f272cf4954b2a0d4508e00d5bd77e":[1,0,147,1,5],
 "structGPUPerformanceMonitor_1_1SummaryMetrics.html#aceafe01a2a891207c165c2baf0c97161":[1,0,147,1,2],
 "structGPUPerformanceMonitor_1_1SummaryMetrics.html#ad823b8bd017d53930501a1c58f33a202":[1,0,147,1,6],
@@ -243,11 +249,5 @@ var NAVTREEINDEX32 =
 "structGaussianRenderDebug_1_1DebugConfigBase.html#a1aa862671b006ba70064707db3e8d8ad":[0,0,3,1,23],
 "structGaussianRenderDebug_1_1DebugConfigBase.html#a1aa862671b006ba70064707db3e8d8ad":[1,0,2,1,23],
 "structGaussianRenderDebug_1_1DebugConfigBase.html#a28b79e0834e06e99b01b94f40d6ddd01":[0,0,3,1,24],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a28b79e0834e06e99b01b94f40d6ddd01":[1,0,2,1,24],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a2c5537ad32aa4ac5b10f8e3a7d1cefa5":[0,0,3,1,5],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a2c5537ad32aa4ac5b10f8e3a7d1cefa5":[1,0,2,1,5],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a345d722b7d1ec011e07f49542c3b85cb":[0,0,3,1,28],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a345d722b7d1ec011e07f49542c3b85cb":[1,0,2,1,28],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a3b3eaea493636ecab26885d820e2be55":[0,0,3,1,4],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a3b3eaea493636ecab26885d820e2be55":[1,0,2,1,4]
+"structGaussianRenderDebug_1_1DebugConfigBase.html#a28b79e0834e06e99b01b94f40d6ddd01":[1,0,2,1,24]
 };

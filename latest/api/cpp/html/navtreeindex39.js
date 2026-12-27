@@ -1,5 +1,11 @@
 var NAVTREEINDEX39 =
 {
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a1145458f165b89b50e6eb8fa3899b402":[0,0,6,2,97],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a1145458f165b89b50e6eb8fa3899b402":[1,0,5,2,97],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a11f74aca6cdca97ea8bb3b1bb7dcc167":[0,0,6,2,82],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a11f74aca6cdca97ea8bb3b1bb7dcc167":[1,0,5,2,82],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a143e516440ce64b83678aafaecf25510":[0,0,6,2,56],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a143e516440ce64b83678aafaecf25510":[1,0,5,2,56],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a1841554cea04b779e13dd8dbd829da4a":[0,0,6,2,105],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a1841554cea04b779e13dd8dbd829da4a":[1,0,5,2,105],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a1882b592f1358ef5c044d186ff83bbcb":[0,0,6,2,35],
@@ -243,11 +249,5 @@ var NAVTREEINDEX39 =
 "structGaussianRenderPipeline_1_1DataSourcePlan.html#a86e3d2a80e5d9fa785ffab914c2f49ca":[0,0,7,8,2],
 "structGaussianRenderPipeline_1_1DataSourcePlan.html#a86e3d2a80e5d9fa785ffab914c2f49ca":[1,0,6,8,2],
 "structGaussianRenderPipeline_1_1InstancePipelineBuffers.html":[0,0,7,7],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html":[1,0,6,7],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a021d79e1e14d70b9d75f03e1cb744039":[0,0,7,7,28],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a021d79e1e14d70b9d75f03e1cb744039":[1,0,6,7,28],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a10e83882aa4cfae94e6cce6245c2c9a9":[0,0,7,7,32],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a10e83882aa4cfae94e6cce6245c2c9a9":[1,0,6,7,32],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a12f3c5f01821b9d2de09a26dde715e67":[0,0,7,7,19],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a12f3c5f01821b9d2de09a26dde715e67":[1,0,6,7,19]
+"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html":[1,0,6,7]
 };

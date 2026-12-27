@@ -1,5 +1,15 @@
 var NAVTREEINDEX59 =
 {
+"structTileRendererDebugStats.html#ad0e334e3ab0dc274af92172175b3896c":[1,0,293,10],
+"structTileRendererDebugStats.html#ad463d37da1b1e6541b99cd95c325055e":[1,0,293,40],
+"structTileRendererDebugStats.html#ad72a01caae9d5dee1d93234767310900":[1,0,293,35],
+"structTileRendererDebugStats.html#adb0c1f631a903d87dd81be4199e4f23b":[1,0,293,58],
+"structTileRendererDebugStats.html#ae31d852041cf27d92df9f51d0ae4c254":[1,0,293,44],
+"structTileRendererDebugStats.html#ae6da431d49e241b95e2b8385b2101a8e":[1,0,293,48],
+"structTileRendererDebugStats_1_1AsyncReadbackState.html":[1,0,293,0],
+"structTileRendererDebugStats_1_1AsyncReadbackState.html#acbcf73ab1edfce1096a8b0199ee8bdba":[1,0,293,0,0],
+"structTileRendererDebugStats_1_1AsyncReadbackState.html#afb7f1050b831bd67b56854519a482f2b":[1,0,293,0,1],
+"structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html":[1,0,292,0],
 "structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html#a093cf069e317245789e07dfa06a2d318":[1,0,292,0,5],
 "structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html#a6256fa5628a0e2616ebaccd67e05fc0a":[1,0,292,0,1],
 "structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html#a870243c526bbd4dbf6c7b1139cff138e":[1,0,292,0,3],
@@ -239,15 +249,5 @@ var NAVTREEINDEX59 =
 "structgs__count__provenance_1_1Sample.html#a182d022501132ba53ad325e56ec83669":[1,0,12,0,5],
 "structgs__count__provenance_1_1Sample.html#a744f480e702eab57010e4f351d2f4ba4":[0,0,18,0,4],
 "structgs__count__provenance_1_1Sample.html#a744f480e702eab57010e4f351d2f4ba4":[1,0,12,0,4],
-"structgs__count__provenance_1_1Sample.html#ab55ea89e956460ff41a26ae51abc8028":[0,0,18,0,1],
-"structgs__count__provenance_1_1Sample.html#ab55ea89e956460ff41a26ae51abc8028":[1,0,12,0,1],
-"structgs__count__provenance_1_1Sample.html#ac8f27d4d667a77b798abbadc8095b5ae":[0,0,18,0,0],
-"structgs__count__provenance_1_1Sample.html#ac8f27d4d667a77b798abbadc8095b5ae":[1,0,12,0,0],
-"structgs__count__provenance_1_1Sample.html#ad85f1d0461aef308fb7f83b6d46cb42b":[0,0,18,0,2],
-"structgs__count__provenance_1_1Sample.html#ad85f1d0461aef308fb7f83b6d46cb42b":[1,0,12,0,2],
-"structgs__embedded__splats_1_1Place.html":[0,0,20,0],
-"structgs__embedded__splats_1_1Place.html":[1,0,13,0],
-"structgs__embedded__splats_1_1Place.html#a5d0ddb80c29d1957a5060e3f1b91bded":[0,0,20,0,2],
-"structgs__embedded__splats_1_1Place.html#a5d0ddb80c29d1957a5060e3f1b91bded":[1,0,13,0,2],
-"structgs__embedded__splats_1_1Place.html#abac8f59574c43177e85001d1442ceedf":[0,0,20,0,3]
+"structgs__count__provenance_1_1Sample.html#ab55ea89e956460ff41a26ae51abc8028":[0,0,18,0,1]
 };

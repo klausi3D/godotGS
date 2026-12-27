@@ -8,6 +8,7 @@ var structGaussianSplatting_1_1SphereEffectorRenderData =
     [ "frequency", "structGaussianSplatting_1_1SphereEffectorRenderData.html#a0e7f94d85527fe10e7171a5ccbf29444", null ],
     [ "opacity_strength", "structGaussianSplatting_1_1SphereEffectorRenderData.html#a414e613fe919314d92cc0e3a36eef06c", null ],
     [ "radius", "structGaussianSplatting_1_1SphereEffectorRenderData.html#a117604ab964a3133594b09448298b608", null ],
+    [ "steady_push", "structGaussianSplatting_1_1SphereEffectorRenderData.html#a703e1483e1ed98e55abb35cf2b6d27cb", null ],
     [ "strength", "structGaussianSplatting_1_1SphereEffectorRenderData.html#a712c16ec90fe9c29c6c1fd4b19757050", null ],
     [ "target_opacity", "structGaussianSplatting_1_1SphereEffectorRenderData.html#a1c4f1812b6b69e130764400781d8840d", null ]
 ];

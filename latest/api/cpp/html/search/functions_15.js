@@ -58,7 +58,7 @@ var searchData=
   ['update_5fregion_5foverrides_55',['update_region_overrides',['../classGaussianSplatSceneDirector.html#a7d495e3467f2a35c479c1155b73c4c24',1,'GaussianSplatSceneDirector']]],
   ['update_5frender_5fcache_5fsignature_56',['update_render_cache_signature',['../classOutputCompositor.html#a49875f604a995e23f70f35cb5d6329ae',1,'OutputCompositor']]],
   ['update_5frenderer_5fstate_5funiforms_57',['update_renderer_state_uniforms',['../classInteractiveStateManager.html#abdcfa461f894cdfec1ed8ea7a69f2313',1,'InteractiveStateManager']]],
-  ['update_5fsphere_5feffector_58',['update_sphere_effector',['../classGaussianSplatSceneDirector.html#a9371a63414f131f899cc0696106125af',1,'GaussianSplatSceneDirector']]],
+  ['update_5fsphere_5feffector_58',['update_sphere_effector',['../classGaussianSplatSceneDirector.html#a72c09627ac6887bdf0c6acea4bb23c3c',1,'GaussianSplatSceneDirector']]],
   ['update_5fsplat_5faudit_5fbuffer_59',['update_splat_audit_buffer',['../structTileRendererDebugStats.html#aa4e92851250d38397bbb38859d683a73',1,'TileRendererDebugStats']]],
   ['update_5fsplats_60',['update_splats',['../classGaussianSplatNode3D.html#a2af381f1f0f7e84889bff13424a70f2a',1,'GaussianSplatNode3D']]],
   ['update_5fstate_61',['update_state',['../structTileAdaptiveController.html#a721ee617a16e861a59fa15a173acce93',1,'TileAdaptiveController']]],

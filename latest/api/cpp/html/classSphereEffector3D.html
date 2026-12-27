@@ -113,6 +113,9 @@ Public Types</h2></td></tr>
 , <a class="el" href="#a91be2453bf9f6f6033462cb56dc506fda371d9d51781cab45bef1f341fec1f73b">SCOPE_SUBTREE</a> = 1
 , <a class="el" href="#a91be2453bf9f6f6033462cb56dc506fda79b246839c95f513054467194119594f">SCOPE_EXPLICIT_ROOT</a> = 2
  }</td></tr>
+<tr class="memitem:a20b18eb0b677bd223df93738a1b49c82" id="r_a20b18eb0b677bd223df93738a1b49c82"><td class="memItemLeft" align="right" valign="top">enum &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a20b18eb0b677bd223df93738a1b49c82">PositionMode</a> { <a class="el" href="#a20b18eb0b677bd223df93738a1b49c82a2ac1a445b462e8c0cb05032b1b6ea4f5">POSITION_MODE_WOBBLE</a> = 0
+, <a class="el" href="#a20b18eb0b677bd223df93738a1b49c82a592a662777878cb28e4195f8d731e8ba">POSITION_MODE_STEADY_PUSH</a> = 1
+ }</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
@@ -128,6 +131,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a69db7b942e8d1773691777e255c8ea79" id="r_a69db7b942e8d1773691777e255c8ea79"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a69db7b942e8d1773691777e255c8ea79">get_falloff</a> () const</td></tr>
 <tr class="memitem:a6bfc57623e46fce3d379202faa2de7d6" id="r_a6bfc57623e46fce3d379202faa2de7d6"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6bfc57623e46fce3d379202faa2de7d6">set_frequency</a> (float p_frequency)</td></tr>
 <tr class="memitem:ae16844cf406825047b3dbba26863c251" id="r_ae16844cf406825047b3dbba26863c251"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae16844cf406825047b3dbba26863c251">get_frequency</a> () const</td></tr>
+<tr class="memitem:a6377a176f3b088519eb9627a229a1fc9" id="r_a6377a176f3b088519eb9627a229a1fc9"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6377a176f3b088519eb9627a229a1fc9">set_position_mode</a> (<a class="el" href="#a20b18eb0b677bd223df93738a1b49c82">PositionMode</a> p_mode)</td></tr>
+<tr class="memitem:a95c87569a56a0f3859f297dc70a0c045" id="r_a95c87569a56a0f3859f297dc70a0c045"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a20b18eb0b677bd223df93738a1b49c82">PositionMode</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a95c87569a56a0f3859f297dc70a0c045">get_position_mode</a> () const</td></tr>
 <tr class="memitem:aa3fae59edf3e2dbc491997236237e6e4" id="r_aa3fae59edf3e2dbc491997236237e6e4"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa3fae59edf3e2dbc491997236237e6e4">set_affect_position</a> (bool p_affect_position)</td></tr>
 <tr class="memitem:ad6143a39eb22cf2bb9b41230b6ed2638" id="r_ad6143a39eb22cf2bb9b41230b6ed2638"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad6143a39eb22cf2bb9b41230b6ed2638">is_affecting_position</a> () const</td></tr>
 <tr class="memitem:aa129c2ef73fcd4f2773c654caac1ae2f" id="r_aa129c2ef73fcd4f2773c654caac1ae2f"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa129c2ef73fcd4f2773c654caac1ae2f">set_affect_opacity</a> (bool p_affect_opacity)</td></tr>
@@ -160,6 +165,24 @@ Static Protected Member Functions</h2></td></tr>
 <div class="textblock"><p>Authorable scene node that describes one sphere effector for <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> splat effects. </p>
 <p>The node only owns authoring/state for now. Scene-director integration and GPU binding are handled elsewhere so the node can stay serialization-safe and editor-friendly. </p>
 </div><a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Member Enumeration Documentation</h2>
+<a id="a20b18eb0b677bd223df93738a1b49c82" name="a20b18eb0b677bd223df93738a1b49c82"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a20b18eb0b677bd223df93738a1b49c82">&#9670;&#160;</a></span>PositionMode</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum <a class="el" href="#a20b18eb0b677bd223df93738a1b49c82">SphereEffector3D::PositionMode</a></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a20b18eb0b677bd223df93738a1b49c82a2ac1a445b462e8c0cb05032b1b6ea4f5" name="a20b18eb0b677bd223df93738a1b49c82a2ac1a445b462e8c0cb05032b1b6ea4f5"></a>POSITION_MODE_WOBBLE&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a20b18eb0b677bd223df93738a1b49c82a592a662777878cb28e4195f8d731e8ba" name="a20b18eb0b677bd223df93738a1b49c82a592a662777878cb28e4195f8d731e8ba"></a>POSITION_MODE_STEADY_PUSH&#160;</td><td class="fielddoc"></td></tr>
+</table>
+
+</div>
+</div>
 <a id="a91be2453bf9f6f6033462cb56dc506fd" name="a91be2453bf9f6f6033462cb56dc506fd"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a91be2453bf9f6f6033462cb56dc506fd">&#9670;&#160;</a></span>ScopeMode</h2>
 
@@ -434,6 +457,31 @@ Static Protected Member Functions</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">float SphereEffector3D::get_opacity_strength </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a95c87569a56a0f3859f297dc70a0c045" name="a95c87569a56a0f3859f297dc70a0c045"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a95c87569a56a0f3859f297dc70a0c045">&#9670;&#160;</a></span>get_position_mode()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="#a20b18eb0b677bd223df93738a1b49c82">PositionMode</a> SphereEffector3D::get_position_mode </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td> const</td>
@@ -785,6 +833,23 @@ Static Protected Member Functions</h2></td></tr>
           <td class="memname">void SphereEffector3D::set_opacity_strength </td>
           <td>(</td>
           <td class="paramtype">float</td>          <td class="paramname"><span class="paramname"><em>p_opacity_strength</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a6377a176f3b088519eb9627a229a1fc9" name="a6377a176f3b088519eb9627a229a1fc9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6377a176f3b088519eb9627a229a1fc9">&#9670;&#160;</a></span>set_position_mode()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void SphereEffector3D::set_position_mode </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#a20b18eb0b677bd223df93738a1b49c82">PositionMode</a></td>          <td class="paramname"><span class="paramname"><em>p_mode</em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
