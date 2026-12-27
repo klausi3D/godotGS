@@ -534,6 +534,89 @@ class DepthAtThePixel(unittest.TestCase):
             self.assertTrue(exceeds(offset, 0.3, 1.9 * offset, False))
             self.assertFalse(exceeds(offset, 0.3, 2.1 * offset, False))
 
+    # A floor splat (sigma 4 x 1.2 x 4 mm) seen from `distance` at `grazing` degrees, focal 351.9 px (960x540, fov 75). Returns
+    # the raw projected covariance (xx, xy, yy, px^2), the covariance of screen position and depth, the floor normal (towards the
+    # camera) and the depth of one pixel, in the depth frame (x, y right and down the screen, t the depth; the centre on the axis).
+    @staticmethod
+    def _floor_splat(distance, grazing, scales=(0.004, 0.0012, 0.004), focal=351.9):
+        g = math.radians(grazing)
+        axes = ((1.0, 0.0, 0.0), (0.0, -math.cos(g), -math.sin(g)), (0.0, -math.sin(g), math.cos(g)))  # width, normal, along the view
+        cov3 = [[sum(axes[k][i] * axes[k][j] * scales[k] ** 2 for k in range(3)) for j in range(3)] for i in range(3)]
+        jac = ((focal / distance, 0.0, 0.0), (0.0, focal / distance, 0.0))  # the centre is on the axis: no depth column
+        screen = [[sum(jac[a][i] * cov3[i][j] * jac[b][j] for i in range(3) for j in range(3)) for b in range(2)] for a in range(2)]
+        depth = [sum(jac[a][i] * cov3[i][2] for i in range(3)) for a in range(2)]
+        return (screen[0][0], screen[0][1], screen[1][1]), depth, axes[1], distance / focal
+
+    def test_a_floor_below_a_pixel_stays_under_a_rug_just_above_it(self) -> None:
+        # Lane R's rug at 6 m: 12.7 % of a rug 2 cm above a floor of sub-pixel splats was covered by the floor, in stripes that
+        # follow the floor's pattern. The slope came from the dilated covariance, so the widened footprint lay at the depth of the
+        # centre and passed the clip in the pixels where the rug's surface is farther away. Every pixel of the drawn ellipse
+        # (3 sigma of the dilated covariance, low pass 0.3 px^2) must stay behind the rug.
+        self.assertEqual(self._pixels_in_front_of_the_rug(dilated=False), (0, 1536))
+        # The dilated covariance, as before: the same pixels then show the floor in front of the rug.
+        self.assertGreater(self._pixels_in_front_of_the_rug(dilated=True)[0], 50)  # 99 of 1536
+
+    def _pixels_in_front_of_the_rug(self, dilated):
+        program = glsl.load(TILE_PROJECTION_COMMON, {})
+        slope_of, exceeds = program.fn("gs_depth_slope"), program.fn("gs_depth_offset_exceeds")
+        vec2, vec3 = program.namespace["vec2"], program.namespace["vec3"]
+        checked, in_front = 0, 0
+        for distance, grazing in ((3.0, 10.0), (3.0, 45.0), (6.0, 15.0), (6.0, 25.0), (6.0, 45.0), (8.0, 25.0), (9.0, 25.0), (9.0, 45.0)):
+            raw, depth, normal, per_pixel = self._floor_splat(distance, grazing)
+            xx, xy, yy = raw[0] + 0.3, raw[1], raw[2] + 0.3
+            slope = slope_of(vec3(xx, xy, yy) if dilated else vec3(*raw), vec2(*depth), per_pixel)
+            half = math.sqrt((xx - yy) ** 2 / 4.0 + xy * xy)
+            major, minor = (xx + yy) / 2.0 + half, (xx + yy) / 2.0 - half
+            angle = 0.5 * math.atan2(2.0 * xy, xx - yy)
+            gap = 0.02  # the rug's top surface, 2 cm above the floor
+            plane = sum(n * c for n, c in zip(normal, (0.0, 0.0, distance + gap * normal[2]))) + gap * (normal[0] ** 2 + normal[1] ** 2)
+            for step in range(48):
+                turn = step * math.pi / 24.0
+                for reach in (0.25, 0.5, 0.75, 1.0):
+                    u, v = 3.0 * reach * math.sqrt(major) * math.cos(turn), 3.0 * reach * math.sqrt(minor) * math.sin(turn)
+                    dx, dy = u * math.cos(angle) - v * math.sin(angle), u * math.sin(angle) + v * math.cos(angle)
+                    ray = (dx * per_pixel / distance, dy * per_pixel / distance, 1.0)  # direction with unit depth
+                    rug = plane / sum(n * r for n, r in zip(normal, ray))  # the depth of the rug's surface at that pixel
+                    offset = slope.x * dx + slope.y * dy
+                    self.assertLess(rug, normal[2] * distance / sum(n * r for n, r in zip(normal, ray)))  # in front of the floor
+                    in_front += not exceeds(offset, distance, rug - distance, False)
+                    checked += 1
+        return in_front, checked
+
+    def test_binning_takes_the_slope_before_the_dilation(self) -> None:
+        binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        body = binning[binning.index("vec3 project_gaussian_2d("):]
+        body = body[:body.index("\n}\n")]
+        capture = body.index("vec3 raw_cov = vec3(cov2d[0][0], cov2d[0][1], cov2d[1][1]);")
+        self.assertLess(capture, body.index("cov2d[0][0] += low_pass_filter;"))
+        self.assertEqual(body.count("raw_cov ="), 1)
+        self.assertIn("depth_slope = gs_depth_slope(raw_cov, screen_depth_cov, ", body)
+        self.assertEqual(body.count("depth_slope ="), 2)  # the default 0 and the one above
+
+    def test_the_depth_slope_is_bounded_and_finite(self) -> None:
+        program = glsl.load(TILE_PROJECTION_COMMON, {})
+        slope_of = program.fn("gs_depth_slope")
+        vec2, vec3 = program.namespace["vec2"], program.namespace["vec3"]
+        limit = float(program.namespace["GS_DEPTH_SLOPE_MAX_COT"])
+        size = lambda s: math.hypot(s.x, s.y)
+        # A flat splat almost edge-on: the raw covariance is nearly singular and the plane's slope is cot(0.2 deg) x depth per pixel.
+        for grazing in (0.2, 1.0, 3.0):
+            raw, depth, _, per_pixel = self._floor_splat(6.0, grazing, scales=(0.004, 1e-7, 0.004))
+            got = slope_of(vec3(*raw), vec2(*depth), per_pixel)
+            plane = per_pixel / math.tan(math.radians(grazing))
+            with self.subTest(grazing=grazing):
+                self.assertLessEqual(size(got), limit * per_pixel * (1.0 + 1e-5))
+                self.assertAlmostEqual(size(got), min(plane, limit * per_pixel), delta=0.01 * min(plane, limit * per_pixel))
+                self.assertLess(got.y, 0.0)  # it keeps its direction: farther up the screen (y runs down)
+        # Seen face on and above a pixel, the slope is the plane's, unchanged by the limit.
+        raw, depth, _, per_pixel = self._floor_splat(1.0, 60.0, scales=(0.04, 0.0012, 0.04))
+        got = slope_of(vec3(*raw), vec2(*depth), per_pixel)
+        self.assertAlmostEqual(got.y, -per_pixel / math.tan(math.radians(60.0)), delta=0.02 * per_pixel)
+        for broken in ((0.0, 0.0, 0.0), (1.0, 1.0, 1.0), (-1.0, 0.0, 2.0), (math.nan, 0.0, 1.0)):
+            with self.subTest(cov=broken):
+                got = slope_of(vec3(*broken), vec2(0.5, 0.5), 0.01)
+                self.assertEqual((got.x, got.y), (0.0, 0.0))
+
 
 class PayloadScreenCentreIsExact(unittest.TestCase):
     """#1153: packHalf2x16 in pixels snapped centres to 1 px above x = 1024."""
