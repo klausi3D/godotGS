@@ -417,6 +417,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Editing the splats of a shown world from a thread no longer ends the program**. A world that is drawn from memory without a
+  tree, for example one with more than 300,000 splats, could end the program when a script made it smaller at the wrong moment.
 - **Splats no longer cover a flat mesh that lies on them** (#1922). A rug 2 cm above a splat floor was covered by up to 77 % of the
   floor's colour, and a picture on a splat wall, a door or the feet of a character were covered in the same way when seen at an
   angle. The renderer compared the depth of the mesh with the centre of each splat; now it also uses the depth of the splat at the pixel.
