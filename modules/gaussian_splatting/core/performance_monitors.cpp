@@ -269,23 +269,13 @@ void GaussianSplattingPerformanceMonitors::_register_monitor_definitions(Perform
                 callable_mp(this, &GaussianSplattingPerformanceMonitors::_get_vram_device_textures_mb) },
 
         // Nothing fills these since the chunk-streaming route is gone: they always read 0. They stay registered only because
-        // the open-world proof and the qa_stream_* scenes still read them by name.
-        { "gaussian_splatting/streaming_monitor_ready", unfilled },
-        { "gaussian_splatting/streaming_runtime_capacity_zero", unfilled },
-        { "gaussian_splatting/streaming_runtime_buffer_invalid", unfilled },
-        { "gaussian_splatting/streaming_total_chunks", unfilled },
-        { "gaussian_splatting/streaming_visible_chunks", unfilled },
+        // the open-world proof still reads them by name.
         { "gaussian_splatting/streaming_loaded_chunks", unfilled },
         { "gaussian_splatting/streaming_atlas_published_chunks", unfilled },
         { "gaussian_splatting/streaming_chunks_loaded_this_frame", unfilled },
         { "gaussian_splatting/streaming_chunks_evicted_this_frame", unfilled },
-        { "gaussian_splatting/streaming_visible_count", unfilled },
-        { "gaussian_splatting/streaming_upload_frame_cap_hit", unfilled },
-        { "gaussian_splatting/streaming_upload_bandwidth_cap_hit", unfilled },
-        { "gaussian_splatting/streaming_chunk_load_cap_hit", unfilled },
         { "gaussian_splatting/streaming_vram_chunk_cap_hit", unfilled },
         { "gaussian_splatting/streaming_queue_pressure_active", unfilled },
-        { "gaussian_splatting/vram_evicted_this_frame", unfilled },
     };
 
     registered_monitor_ids.clear();

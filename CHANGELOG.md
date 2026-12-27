@@ -86,7 +86,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Removed: the monitors, statistics and overlay rows of the chunk-streaming route.** Nothing has filled them since that route is
   gone. The monitors and statistics had fixed values, mostly 0, and the overlay rows read n/a.
-  - **69 performance monitors** `gaussian_splatting/...`. A script that calls `Performance.get_custom_monitor()` with one of these names
+  - **79 performance monitors** `gaussian_splatting/...`. A script that calls `Performance.get_custom_monitor()` with one of these names
     gets an error now; ask `Performance.has_custom_monitor()` first. Removed:
     `vram_current_usage_mb`, `vram_budget_mb`, `vram_usage_percent`, `vram_current_max_chunks`, `vram_loaded_chunks`,
     `vram_loaded_this_frame`, `vram_budget_warning_active`, `vram_regulation_adjustments`, `vram_thrashing_events`,
@@ -106,13 +106,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `chunk_pack_jobs_in_flight`, `chunk_total_capacity_mb`, `pack_avg_time_ms`, `pack_max_time_ms`, `pack_jobs_completed`,
     `upload_mb_this_frame`, `upload_chunks_this_frame`, `lod_min_chunk_distance`, `lod_max_chunk_distance`,
     `lod_avg_chunk_distance`, `lod_reduction_ratio_pct`, `lod_level_0_chunk_count`, `lod_sh_band_3_chunk_count`,
-    `lod_sh_band_4_chunk_count`, `sh_compression_raw_mb`, `sh_compression_compressed_mb`, `sh_compression_ratio_pct`.
-  - These 16 monitors stay registered for now because test scenes of this repository read them. They always read 0:
+    `lod_sh_band_4_chunk_count`, `sh_compression_raw_mb`, `sh_compression_compressed_mb`, `sh_compression_ratio_pct`,
     `streaming_monitor_ready`, `streaming_runtime_capacity_zero`, `streaming_runtime_buffer_invalid`,
-    `streaming_total_chunks`, `streaming_visible_chunks`, `streaming_loaded_chunks`, `streaming_atlas_published_chunks`,
-    `streaming_chunks_loaded_this_frame`, `streaming_chunks_evicted_this_frame`, `streaming_visible_count`,
-    `streaming_upload_frame_cap_hit`, `streaming_upload_bandwidth_cap_hit`, `streaming_chunk_load_cap_hit`,
-    `streaming_vram_chunk_cap_hit`, `streaming_queue_pressure_active`, `vram_evicted_this_frame`.
+    `streaming_total_chunks`, `streaming_visible_chunks`, `streaming_visible_count`, `streaming_upload_frame_cap_hit`,
+    `streaming_upload_bandwidth_cap_hit`, `streaming_chunk_load_cap_hit`, `vram_evicted_this_frame`.
+  - These 6 monitors stay registered for now because the open-world proof of this repository reads them. They always read 0:
+    `streaming_loaded_chunks`, `streaming_atlas_published_chunks`, `streaming_chunks_loaded_this_frame`,
+    `streaming_chunks_evicted_this_frame`, `streaming_vram_chunk_cap_hit`, `streaming_queue_pressure_active`.
   - **34 keys of `GaussianSplatRenderer.get_render_stats()`**:
     `streaming_diagnostics_category`, `streaming_diagnostics_reason`,
     `streaming_diagnostics_fingerprint`, `streaming_diagnostics_has_failure`, `streaming_cap_tier_preset`,
