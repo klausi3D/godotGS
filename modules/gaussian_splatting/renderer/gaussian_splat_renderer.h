@@ -972,6 +972,27 @@ public:
     // can already be freed (rendering_server_default.cpp memdeletes it without nulling), and no refusal is retained.
     void release_hlod_resources(bool p_renderer_teardown = false);
     void release_hlod_bundle(GaussianRenderFacadeState::HlodBundle &r_bundle);
+    // #1933: the world that is to replace the drawn one, packed by a worker. It is uploaded in portions beside the drawn one, one
+    // for each request_incoming_world_upload(). READY: whoever submits its snapshot now gets it shown whole in the next frame.
+    // REFUSED: it does not fit beside the drawn world, or something else had to be built. Null gives it up. Any thread.
+    enum class IncomingWorldState { NONE, LOADING, READY, REFUSED };
+    static constexpr uint64_t INCOMING_WORLD_UPLOAD_BYTES = uint64_t(8) << 20; // For each frame.
+    // Whether a world with these numbers (gs_hlod_world_preparation::header_of) would be shown whole if it were submitted with the
+    // settings of now. A refusal is left to the submission, which reports it. Waits for the render thread, as a submission does.
+    bool would_show_world_whole(const Ref<GaussianSplatHlodRuntimeData> &p_header);
+    bool draws_hlod_world() const { return hlod_world_drawn.load(std::memory_order_acquire); }
+    void set_incoming_world(const std::shared_ptr<const gs_hlod_pack::PackedWorld> &p_world);
+    IncomingWorldState get_incoming_world_state() const;
+    void request_incoming_world_upload();
+    void _advance_incoming_world(); // The others too: render thread.
+    bool _upload_incoming_world();
+    int hlod_next_world_max_splats(const GaussianSplatHlodRuntimeData &p_world);
+    void _drop_incoming_world(IncomingWorldState p_state = IncomingWorldState::NONE);
+    void _refuse_incoming_world() { _drop_incoming_world(IncomingWorldState::REFUSED); }
+    mutable Mutex incoming_world_mutex;
+    std::shared_ptr<const gs_hlod_pack::PackedWorld> incoming_world; // Under the mutex, like its state.
+    IncomingWorldState incoming_world_state = IncomingWorldState::NONE;
+    std::atomic<bool> hlod_world_drawn{ false };
     bool is_hlod_prepared_contract_current() const;
     // r_branch (optional): the check that decided a FULL_REBUILD (render stat hlod_last_rebuild_reason).
     gs_hlod_bundle::ContractChangeDecision hlod_prepared_contract_change(const char **r_branch = nullptr) const;

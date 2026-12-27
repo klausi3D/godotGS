@@ -192,7 +192,7 @@ Ref<GaussianSplatRenderer> GaussianSplatWorld3D::get_renderer() const {
 }
 
 PackedStringArray GaussianSplatWorld3D::get_island_names() {
-    const Vector<IslandPlacement> islands = _read_island_manifest(world, island_errors);
+    const Vector<IslandPlacement> islands = _read_island_manifest(get_world(), island_errors);
     PackedStringArray names;
     for (const IslandPlacement &island : islands) { names.push_back(island.name); }
     return names;
@@ -201,7 +201,7 @@ PackedStringArray GaussianSplatWorld3D::get_island_names() {
 Array GaussianSplatWorld3D::create_island_nodes(Node *p_parent) {
     Array created;
     ERR_FAIL_COND_V_MSG(!Thread::is_main_thread(), created, "Island nodes must be created on the main thread.");
-    const Vector<IslandPlacement> islands = _read_island_manifest(world, island_errors);
+    const Vector<IslandPlacement> islands = _read_island_manifest(get_world(), island_errors);
     Node *parent = p_parent ? p_parent : this;
     for (const IslandPlacement &island : islands) {
         bool exists = false;
@@ -404,6 +404,7 @@ void GaussianSplatWorld3D::_notification(int p_what) {
                 const Callable callback = callable_mp(this, &GaussianSplatWorld3D::_on_frame_pre_draw);
                 if (rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->disconnect(SNAME("frame_pre_draw"), callback); }
             }
+            _take_over_next_world(); // Back in the tree, the node shows the world it has.
             _unregister_shared_renderer();
             if (waiting_for_world_slot) {
                 // Back in the tree, perhaps in another World3D, it asks again like a world that was drawn.
@@ -495,6 +496,7 @@ void GaussianSplatWorld3D::_notification(int p_what) {
             // A resubmit already queued on the main MessageQueue needs no such
             // care: flush() skips a call whose target object is gone
             // (core/object/message_queue.cpp:260-270).
+            _drop_next_world();
             _set_world_resource_changed_connection(world, false);
             _release_gaussian_base();
             renderer.unref();
@@ -515,6 +517,10 @@ void GaussianSplatWorld3D::_notification(int p_what) {
         case NOTIFICATION_VISIBILITY_CHANGED: {
             if (SceneTree::is_fti_enabled() && is_inside_world() && is_visible_in_tree()) {
                 _push_drawn_transform(get_global_transform()); // Hidden nodes get no interpolated poses.
+            }
+            if (next_world.active && is_inside_tree() && !is_visible_in_tree()) {
+                next_world.at_once = true;
+                _withdraw_next_world();
             }
             _update_render_instance();
             // #1719: the render instance alone does not hide the world: the renderer it shares with visible node instances
@@ -540,6 +546,41 @@ void GaussianSplatWorld3D::_notification(int p_what) {
 }
 
 void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
+    if (p_world.is_valid() && p_world == next_world.world) {
+        return; // It is on its way.
+    }
+    if (p_world.is_valid() && next_world.world.is_valid() && p_world == world) {
+        // Back to the world that is still drawn.
+        const NextWorld dropped = next_world;
+        _drop_next_world();
+        if (dropped.drawn_changed || world_resource_resubmit_pending.load()) {
+            _set_world_now(p_world); // Drawn as it was before the change.
+            return;
+        }
+        if (hlod_submitted_snapshot.is_valid()) { hlod_submitted_snapshot->keep_until_replaced.store(dropped.drawn_kept); }
+        _regions_may_have_changed();
+        update_configuration_warnings();
+        return;
+    }
+    if (!_prepare_next_world(p_world)) {
+        _set_world_now(p_world);
+    }
+}
+
+void GaussianSplatWorld3D::_set_world_now(const Ref<GaussianSplatWorld> &p_world) {
+    if (p_world == world) {
+        _take_over_next_world(); // The tree after an edit.
+    } else {
+        _drop_next_world();
+    }
+    _assign_world(p_world);
+    if (is_inside_tree()) {
+        apply_world();
+    }
+    update_configuration_warnings(); // The new world's format; a cleared world submits nothing that would update them.
+}
+
+void GaussianSplatWorld3D::_assign_world(const Ref<GaussianSplatWorld> &p_world) {
     // #862: the director stores a *snapshot* of the resource's payload. The Refs
     // this node hands to submit_world_submission() in _register_shared_renderer()
     // below are copied into the SharedWorld's WorldSubmissionRecord by
@@ -562,10 +603,147 @@ void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
     _set_world_resource_changed_connection(world, true);
     _regions_may_have_changed();
     bounds_dirty = true;
-    if (is_inside_tree()) {
+}
+
+bool GaussianSplatWorld3D::_can_prepare() const {
+    // In the editor an assignment is undone, saved and inspected as a whole, and there is no game to stutter.
+    return is_inside_tree() && !Engine::get_singleton()->is_editor_hint() && is_visible_in_tree() && world.is_valid() && hlod_world_placed &&
+            hlod_submitted_snapshot.is_valid() && !waiting_for_world_slot && renderer.is_valid() && renderer->draws_hlod_world() &&
+            gs_hlod_world_placement::transform_supported(get_global_transform());
+}
+
+bool GaussianSplatWorld3D::_prepare_next_world(const Ref<GaussianSplatWorld> &p_world) {
+    // A paged world shows its coarsest level first and has nothing to pack. One without a tree has to be baked before (#1933).
+    if (p_world.is_null() || p_world == world || !_can_prepare() || !p_world->has_hlod_tree() ||
+            !p_world->has_resident_gaussian_data() || !p_world->is_hlod_payload_current() ||
+            p_world->get_gaussian_data()->get_animation_state_machine().is_valid()) {
+        return false;
+    }
+    if (!get_global_transform().is_equal_approx(Transform3D()) &&
+            gs::settings::get_bool(ProjectSettings::get_singleton(), "rendering/gaussian_splatting/world/strict_identity_transform", false)) {
+        return false; // apply_world() refuses it.
+    }
+    // Refused for its size or its tree: at once and by the submission, as ever.
+    if (!renderer->would_show_world_whole(gs_hlod_world_preparation::header_of(p_world))) {
+        return false;
+    }
+    const NextWorld replaced = next_world;
+    const bool waited = replaced.world.is_valid();
+    _drop_next_world();
+    hlod_rebuild.cancel(); // The drawn world goes: its edits are not shown any more.
+    next_world.active = true;
+    next_world.drawn_changed = waited && replaced.drawn_changed;
+    next_world.drawn_kept = waited ? replaced.drawn_kept : hlod_submitted_snapshot->keep_until_replaced.load();
+    // The game may clear or change the world that goes. It is drawn as it was until the next one is there.
+    hlod_submitted_snapshot->keep_until_replaced.store(true);
+    next_world.world = p_world;
+    next_world.metadata = p_world->get_metadata();
+    _update_hlod_edit_state();
+    return true;
+}
+
+bool GaussianSplatWorld3D::_prepare_edited_world(const gs_hlod_resident_auto_tree::Build &p_edit) {
+    if (next_world.active || p_edit.snapshot.is_null() || Engine::get_singleton()->is_editor_hint() || !_can_prepare()) {
+        return false;
+    }
+    next_world.active = true;
+    next_world.edit = p_edit;
+    return true;
+}
+
+// Once a frame, before it is drawn.
+void GaussianSplatWorld3D::_advance_next_world() {
+    using State = GaussianSplatRenderer::IncomingWorldState;
+    world_disposal.collect();
+    if (!next_world.active) {
+        // Shown in the last frame, which took it over. What is left, after a refusal, goes now.
+        if (renderer_has_next_world) { _withdraw_next_world(); }
+        gs_hlod_world_preparation::Preparation::Result dropped;
+        world_preparation.take(dropped);
+        return;
+    }
+    if (!next_world.started) {
+        gs_hlod_world_preparation::Preparation::Result dropped;
+        world_preparation.take(dropped); // Of a world that was replaced before it was ready.
+        gs_hlod_pack::Params params;
+        params.relative = true;
+        params.quantized = g_quantization_config.per_chunk_quantization;
+        params.position_bits = MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX);
+        params.scale_bits = MIN(g_quantization_config.scale_bits, GS_QUANTIZED_BITS_MAX);
+        next_world.started = world_preparation.start(next_world.world, next_world.edit.snapshot, params);
+        return;
+    }
+    if (!next_world.uploading) {
+        if (!world_preparation.take(next_world.prepared)) { return; }
+        if (next_world.prepared.packed && !next_world.at_once && _can_prepare()) {
+            next_world.uploading = renderer_has_next_world = true;
+            renderer->set_incoming_world(next_world.prepared.packed);
+            return;
+        }
+        _show_next_world(); // Also a refused world: its submission reports it.
+        return;
+    }
+    if (!next_world.at_once && renderer->get_incoming_world_state() == State::LOADING) {
+        renderer->request_incoming_world_upload();
+    } else {
+        _show_next_world();
+    }
+}
+
+void GaussianSplatWorld3D::_show_next_world() {
+    gs_hlod_world_preparation::Disposal::Load old;
+    Ref<GaussianSplatWorld> old_tree = hlod_auto_tree_world;
+    Ref<GaussianSplatHlodRuntimeData> old_snapshot = hlod_submitted_snapshot;
+    old.packed = next_world.prepared.packed;
+    const bool edited = next_world.world.is_null();
+    old.kept.push_back(world);
+    if (!_take_over_next_world()) { return; }
+    if (edited) {
+        _flush_world_resource_resubmit();
+    } else {
         apply_world();
     }
-    update_configuration_warnings(); // The new world's format; a cleared world submits nothing that would update them.
+    update_configuration_warnings();
+    if (old_snapshot.is_valid() && !old_snapshot->is_paged() && old_snapshot != hlod_submitted_snapshot) {
+        // A tree of this node's own making is known to nobody else, and neither are its splats.
+        if (old_tree.is_valid() && old_snapshot->source_world == old_tree) {
+            if (old_tree != hlod_auto_tree_world) { old.data.push_back(old_tree); }
+        } else {
+            old.kept.push_back(old_snapshot->source_world);
+            old.kept.push_back(old_snapshot->source_data);
+        }
+        old.data.push_back(old_snapshot);
+    }
+    old_snapshot.unref(); // Not the last one to let go.
+    old_tree.unref();
+    world_disposal.add(std::move(old));
+}
+
+bool GaussianSplatWorld3D::_take_over_next_world() {
+    if (!next_world.active) { return false; }
+    const NextWorld next = next_world;
+    next_world = NextWorld();
+    if (!next.uploading) { world_preparation.cancel(); }
+    if (next.world.is_valid()) {
+        _assign_world(next.world);
+        hlod_next_snapshot = next.prepared.snapshot;
+    } else {
+        _accept_hlod_rebuild(next.edit);
+    }
+    return true;
+}
+
+void GaussianSplatWorld3D::_drop_next_world() {
+    hlod_next_snapshot.unref();
+    if (!next_world.active) { return; }
+    next_world = NextWorld();
+    world_preparation.cancel();
+    _withdraw_next_world();
+}
+
+void GaussianSplatWorld3D::_withdraw_next_world() {
+    if (renderer_has_next_world && renderer.is_valid()) { renderer->set_incoming_world(nullptr); }
+    renderer_has_next_world = false;
 }
 
 void GaussianSplatWorld3D::_set_world_resource_changed_connection(const Ref<GaussianSplatWorld> &p_world, bool p_connect) {
@@ -663,6 +841,10 @@ void GaussianSplatWorld3D::_flush_world_resource_resubmit() {
     // been freed (core/object/message_queue.cpp:260-270), so a node deleted with a
     // resubmit in flight is not a hazard.
     world_resource_resubmit_pending.store(false);
+    if (next_world.world.is_valid()) {
+        next_world.drawn_changed = true; // The drawn world goes. set_world() submits it if it stays after all.
+        return;
+    }
 
     // Only touch this node's cached bounds and render instance when a resubmit
     // actually happened. A node that was never applied (auto_apply_on_ready =
@@ -759,6 +941,7 @@ void GaussianSplatWorld3D::set_opacity(float p_opacity) {
 }
 
 void GaussianSplatWorld3D::apply_world() {
+    _take_over_next_world();
     // Applying the world again is what bakes the automatic in-core tree again after a refusal (one-route PR-6).
     low_pass_world_answer = gs_low_pass::WorldAnswer(); // Decided again as well (#1737).
     // A candidate still current for its source is kept (a reparent re-applies without a second bake).
@@ -772,6 +955,8 @@ void GaussianSplatWorld3D::apply_world() {
 }
 
 void GaussianSplatWorld3D::clear_world() {
+    _take_over_next_world();
+    hlod_next_snapshot.unref();
     _unregister_shared_renderer();
     // Explicit user intent to deactivate: unlike EXIT_TREE's teardown (which
     // must be transparently restored on tree re-entry, see #517), this is a
@@ -850,7 +1035,7 @@ Error GaussianSplatWorld3D::bake_transform(const String &p_path) {
     ERR_FAIL_COND_V_MSG(world.is_null(), ERR_UNCONFIGURED, "GaussianSplatWorld3D.bake_transform(): the node has no world.");
     const bool in_tree = is_inside_tree();
     const Transform3D transform = in_tree ? get_global_transform() : get_transform();
-    const Ref<GaussianSplatWorld> baked = create_transformed_world(world, transform, p_path);
+    const Ref<GaussianSplatWorld> baked = create_transformed_world(get_world(), transform, p_path);
     if (baked.is_null()) {
         return FAILED;
     }
@@ -878,7 +1063,7 @@ Error GaussianSplatWorld3D::bake_transform(const String &p_path) {
         reset_physics_interpolation();
     }
     // After the transform, so the new world is submitted once and in its place.
-    set_world(baked);
+    _set_world_now(baked); // The old world would be in the wrong place while the new one is prepared.
     return OK;
 }
 
@@ -988,6 +1173,7 @@ bool GaussianSplatWorld3D::_resubmit_world_submission_if_registered() {
         return false;
     }
 
+    _take_over_next_world();
     _register_shared_renderer();
     return true;
 }
@@ -1126,6 +1312,9 @@ void GaussianSplatWorld3D::_check_hlod_auto_tree_source() {
     // the source resubmits (deferred and coalesced like a `changed` emission), which leaves or rebuilds the candidate. An
     // in-place edit of the splats (a new content revision) starts a bake on a worker instead. This runs once a frame, so all
     // edits of a frame, and all that come while a bake runs, are in one bake.
+    if (next_world.active && next_world.world.is_valid()) {
+        return; // The drawn world goes.
+    }
     _take_hlod_rebuild();
     if (hlod_auto_tree_world.is_null() || world.is_null()) {
         return;
@@ -1135,13 +1324,16 @@ void GaussianSplatWorld3D::_check_hlod_auto_tree_source() {
     if (data.is_null() || data->get_animation_state_machine().is_valid() || !gs_hlod_resident_auto_tree::applies(**world) ||
             key.world != hlod_auto_tree_key.world || key.data != hlod_auto_tree_key.data) {
         _queue_world_resource_resubmit();
-    } else if (key != hlod_auto_tree_key && key != hlod_rebuild_refused && !hlod_rebuild.is_running()) {
+    } else if (key != (next_world.active ? next_world.edit.key : hlod_auto_tree_key) && key != hlod_rebuild_refused && !hlod_rebuild.is_running()) {
         hlod_rebuild.start(world, gs_hlod_resident_auto_tree::effective_background_budget(), gs_hlod_resident_auto_tree::effective_options());
     }
 }
 
 void GaussianSplatWorld3D::_take_hlod_rebuild() {
     gs_hlod_resident_auto_tree::Build build;
+    if (next_world.active) {
+        return; // One after the other: the state before is shown first.
+    }
     if (!hlod_rebuild.take(build) || build.cancelled || hlod_auto_tree_world.is_null() ||
             build.key.world != hlod_auto_tree_key.world || build.key.data != hlod_auto_tree_key.data) {
         return;
@@ -1157,6 +1349,13 @@ void GaussianSplatWorld3D::_take_hlod_rebuild() {
     }
     // Newer than what is drawn, even if the splats changed again meanwhile: then the next bake follows, and under steady edits
     // the picture lags behind them but never stands still.
+    if (!_prepare_edited_world(build)) {
+        _accept_hlod_rebuild(build);
+        _queue_world_resource_resubmit();
+    }
+}
+
+void GaussianSplatWorld3D::_accept_hlod_rebuild(const gs_hlod_resident_auto_tree::Build &build) {
     hlod_auto_tree_world = build.world;
     hlod_auto_tree_key = build.key;
     hlod_auto_tree_warned = String();
@@ -1166,7 +1365,6 @@ void GaussianSplatWorld3D::_take_hlod_rebuild() {
     gs_hlod_resident_auto_tree::last_build_usec().store(build.wall_usec, std::memory_order_relaxed);
     print_verbose(vformat("[GaussianSplatWorld3D] '%s': HLOD tree after an edit baked on a worker in %d ms.", String(get_path()),
             int64_t(build.wall_usec / 1000u)));
-    _queue_world_resource_resubmit();
 }
 
 void GaussianSplatWorld3D::_set_hlod_submitted_snapshot(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot) {
@@ -1184,6 +1382,10 @@ void GaussianSplatWorld3D::_set_hlod_submitted_snapshot(const Ref<GaussianSplatH
 }
 
 GaussianSplatWorld3D::EditStatus GaussianSplatWorld3D::get_edit_status() const {
+    return next_world.world.is_valid() ? EDIT_STATUS_UPDATING : _get_drawn_edit_status();
+}
+
+GaussianSplatWorld3D::EditStatus GaussianSplatWorld3D::_get_drawn_edit_status() const {
     const Ref<GaussianData> data = hlod_world_placed && world.is_valid() ? world->get_gaussian_data() : Ref<GaussianData>();
     if (data.is_null()) {
         return EDIT_STATUS_NOT_TRACKED;
@@ -1229,7 +1431,7 @@ void GaussianSplatWorld3D::_update_hlod_edit_state() {
     }
     const bool own_tree = data.is_valid() && hlod_auto_tree_world.is_null() && world->has_hlod_tree();
     const bool baked = own_tree && !world->is_hlod_payload_current();
-    const bool outdated = baked || (own_tree && get_edit_status() != EDIT_STATUS_SHOWN) ||
+    const bool outdated = baked || (own_tree && _get_drawn_edit_status() != EDIT_STATUS_SHOWN) ||
             (data.is_valid() && hlod_auto_tree_world.is_valid() && (gs_hlod_resident_auto_tree::source_key(**world) != hlod_auto_tree_key ||
                     hlod_submitted_snapshot.is_null() || hlod_submitted_snapshot->source_world != hlod_auto_tree_world));
     if (outdated && !hlod_outdated_counted) {
@@ -1260,6 +1462,7 @@ void GaussianSplatWorld3D::_on_frame_pre_draw() {
                            "before the edit until the next edit, bake or apply_world() tries it again.",
                 String(get_path()), hlod_submission_refused_reason.is_empty() ? String() : vformat(" (%s)", hlod_submission_refused_reason)));
     }
+    _advance_next_world();
     _check_hlod_auto_tree_source();
     _update_hlod_edit_state();
     _update_deformation_visibility_margin();
@@ -1276,6 +1479,9 @@ void GaussianSplatWorld3D::_on_world_slot_free() {
 void GaussianSplatWorld3D::_on_world_slot_lost() {
     const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
     if (!director || !director->is_world_waiting(get_instance_id())) { return; }
+    _take_over_next_world(); // It asks for its turn with the world it has.
+    hlod_next_snapshot.unref();
+    _withdraw_next_world();
     waiting_for_world_slot = true;
     hlod_world_placed = false;
     _refresh_render_instance_placement();
@@ -1390,6 +1596,9 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         const Ref<GaussianSplatHlodRuntimeData> &drawn = hlod_submitted_snapshot.is_valid() ? hlod_submitted_snapshot : hlod_edited_snapshot;
         if (route_world != world && hlod_rebuild_snapshot.is_valid()) {
             submission.hlod_snapshot = hlod_rebuild_snapshot; // Captured on the worker that baked the tree.
+        } else if (route_world == world && hlod_next_snapshot.is_valid() && hlod_next_snapshot->source_world == world &&
+                world->is_hlod_runtime_snapshot_current(**hlod_next_snapshot)) {
+            submission.hlod_snapshot = hlod_next_snapshot; // Captured on the worker that prepared this world.
         } else if (route_world == world && world->has_hlod_tree() && world->has_resident_gaussian_data() && !world->is_hlod_payload_current() &&
                 world->get_gaussian_data()->get_animation_state_machine().is_null() && drawn.is_valid() && !drawn->is_paged() &&
                 drawn->source_world == world) {
@@ -1527,6 +1736,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     was_world_submission_active = true;
     _set_hlod_submitted_snapshot(submission.hlod_snapshot); // The renderer has the same one.
     if (submission.hlod_snapshot.is_valid()) {
+        hlod_next_snapshot.unref();
         hlod_rebuild_snapshot.unref(); // Only now: after a refusal the next submission takes it, and does not copy the splats here.
     }
     _update_hlod_edit_state();
@@ -1813,7 +2023,10 @@ void GaussianSplatWorld3D::_sync_gaussian_storage() {
     }
 
 #ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
-    storage->gaussian_set_renderer(gaussian_base, renderer);
+    // Only a change: it asks the renderer for bounds, which reads every splat of the world, and the node sets its own below.
+    if (storage->gaussian_get_renderer(gaussian_base) != renderer) {
+        storage->gaussian_set_renderer(gaussian_base, renderer);
+    }
 #endif
     // Local bounds for the scene cull, which applies the instance transform; world bounds for
     // the HLOD shadow refresh, which holds only the slot (#1548).
@@ -1853,8 +2066,8 @@ void GaussianSplatWorld3D::set_hlod_tau_px(float p_tau) {
     _settings_changed();
 }
 
-int GaussianSplatWorld3D::get_region_id(const StringName &p_name) const { return GSRegionOverrideState::region_id(world.is_valid() ? world->get_metadata() : Dictionary(), p_name); }
-PackedStringArray GaussianSplatWorld3D::get_region_names() const { return GSRegionOverrideState::region_names(world.is_valid() ? world->get_metadata() : Dictionary()); }
+int GaussianSplatWorld3D::get_region_id(const StringName &p_name) const { return GSRegionOverrideState::region_id(_assigned_metadata(), p_name); }
+PackedStringArray GaussianSplatWorld3D::get_region_names() const { return GSRegionOverrideState::region_names(_assigned_metadata()); }
 void GaussianSplatWorld3D::_sync_region_overrides() {
     region_overrides->set_manifest(world.is_valid() ? world->get_metadata() : Dictionary());
     if (auto *director = GaussianSplatSceneDirector::get_singleton()) { director->update_region_overrides(get_instance_id(), region_overrides); }
@@ -1878,7 +2091,8 @@ bool GaussianSplatWorld3D::_write_region_field(const StringName &p_region, const
     if (!layout_changed) { return true; }
     _sync_region_overrides();
     if (p_region != StringName()) {
-        if (world.is_valid() && p_value.get_type() != Variant::NIL && region_overrides->unresolved_regions().has(p_region)) {
+        if (world.is_valid() && p_value.get_type() != Variant::NIL && region_overrides->unresolved_regions().has(p_region) &&
+                (next_world.world.is_null() || GSRegionOverrideState::region_id(next_world.metadata, p_region) < 0)) {
             WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s': the world has no region named '%s'; the value is kept but has no effect.", get_name(), p_region));
         }
         update_configuration_warnings();

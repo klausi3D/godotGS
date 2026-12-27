@@ -33,7 +33,8 @@ static uint32_t shader_chunk_index(const PackedGaussianQuantized &p_record) {
 	return (word4 >> 16u) | ((word28 & 0xFFFFu) << 16u);
 }
 
-static uint32_t word_at(const PackedGaussianQuantized &p_record, size_t p_offset) {
+template <typename T>
+static uint32_t word_at(const T &p_record, size_t p_offset) {
 	uint32_t word = 0;
 	memcpy(&word, reinterpret_cast<const uint8_t *>(&p_record) + p_offset, sizeof(uint32_t));
 	return word;
@@ -94,6 +95,80 @@ TEST_CASE("[GaussianSplatting][HLOD][D1][WorldIO] a quantized node pack keeps no
 			CHECK((word_at(records[i], 28) >> 16u) == 0u);
 		}
 		node.topology.payload_count = 0;
+	}
+}
+
+#if defined(_MSC_VER)
+#define GS_TEST_NOINLINE __declspec(noinline)
+#else
+#define GS_TEST_NOINLINE __attribute__((noinline))
+#endif
+
+// Leaves a pattern on the stack below the caller, where the temporaries of the next call will lie.
+static GS_TEST_NOINLINE uint32_t dirty_the_stack(uint8_t p_pattern) {
+	volatile uint8_t below[16384];
+	for (uint32_t i = 0; i < sizeof(below); ++i) { below[i] = p_pattern; }
+	return below[p_pattern];
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][D1][WorldIO] a packed node is the same in every byte whatever the memory held before (#1933)") {
+	const uint32_t splats = 4u;
+	GaussianSplatHlodRuntimeData data;
+	GS_NEED(gs_resize_or_fail(data.nodes, 1, "pack bytes node"));
+	data.leaf_count = splats;
+	data.nodes.write[0].topology.payload_count = splats;
+	Gaussian gaussians[splats];
+	for (uint32_t i = 0; i < splats; ++i) {
+		gaussians[i].position = Vector3(float(i) * 0.5f, 1.0f, 2.0f);
+		gaussians[i].scale = Vector3(0.125f, 0.0625f, 0.25f);
+	}
+	gs_hlod_pack::PayloadView view;
+	view.gaussians = gaussians;
+	struct Packed {
+		PackedGaussian raw[splats];
+		PackedGaussianQuantized quantized[splats];
+		ChunkMetaGPU meta;
+		ChunkQuantizationGPU quant;
+	};
+	for (const bool quantized : { false, true }) {
+		CAPTURE(quantized);
+		gs_hlod_pack::Params params;
+		params.quantized = quantized;
+		params.position_bits = 16;
+		params.scale_bits = 12;
+		Packed packed[2];
+		Vector<ChunkMetaGPU> table; // What the tables of a bundle are filled with before the nodes are packed.
+		table.resize(2);
+		const uint8_t patterns[2] = { 0x5A, 0xA5 };
+		for (int k = 0; k < 2; ++k) {
+			memset(static_cast<void *>(&packed[k]), patterns[k], sizeof(Packed));
+			SHCompressionMetrics metrics;
+			gs_hlod_pack::Output out;
+			out.raw = quantized ? nullptr : packed[k].raw;
+			out.quantized = quantized ? packed[k].quantized : nullptr;
+			out.meta = &packed[k].meta;
+			out.quant = quantized ? &packed[k].quant : nullptr;
+			out.metrics = &metrics;
+			dirty_the_stack(patterns[k]);
+			GS_NEED(gs_hlod_pack::pack_node(data, 0, params, 0u, out, &view));
+			memset(static_cast<void *>(table.ptrw()), patterns[k], size_t(table.size()) * sizeof(ChunkMetaGPU));
+			dirty_the_stack(patterns[k]);
+			table.fill(ChunkMetaGPU{});
+			for (uint32_t offset = 0; offset < sizeof(ChunkMetaGPU); offset += 4u) {
+				CAPTURE(offset);
+				CHECK(word_at(table[1], offset) == 0u);
+			}
+		}
+		for (uint32_t offset = 0; offset < sizeof(ChunkMetaGPU); offset += 4u) {
+			CAPTURE(offset);
+			CHECK(word_at(packed[0].meta, offset) == word_at(packed[1].meta, offset));
+		}
+		if (quantized) {
+			CHECK(memcmp(&packed[0].quant, &packed[1].quant, sizeof(ChunkQuantizationGPU)) == 0);
+			CHECK(memcmp(packed[0].quantized, packed[1].quantized, sizeof(packed[0].quantized)) == 0);
+		} else {
+			CHECK(memcmp(packed[0].raw, packed[1].raw, sizeof(packed[0].raw)) == 0);
+		}
 	}
 }
 

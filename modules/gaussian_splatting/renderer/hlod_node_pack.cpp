@@ -2,6 +2,7 @@
 #include "splat_identity.h"
 
 #include "../core/gaussian_dc_display.h"
+#include "../core/gs_vector_alloc.h"
 
 #include "core/os/mutex.h"
 #include "core/templates/hash_set.h"
@@ -191,6 +192,59 @@ bool pack_node(const GaussianSplatHlodRuntimeData &p_data, uint32_t p_node, cons
 		}
 	}
 	return true;
+}
+
+bool pack_world(const GaussianSplatHlodRuntimeData &p_data, const Params &p_params, const WorldOutput &p_out, const std::atomic<bool> *p_cancelled) {
+	SHCompressionMetrics metrics;
+	const uint32_t node_count = uint32_t(p_data.nodes.size());
+	for (uint32_t n = 0; n < node_count; ++n) {
+		const auto &node = p_data.nodes[n];
+		if (!p_params.relative && !node.topology.is_leaf()) {
+			continue;
+		}
+		if (p_cancelled && p_cancelled->load(std::memory_order_relaxed)) {
+			return false;
+		}
+		const uint32_t first = uint32_t(node.topology.payload_first);
+		Output out;
+		out.raw = p_params.quantized ? nullptr : p_out.raw + first;
+		out.quantized = p_params.quantized ? p_out.quantized + first : nullptr;
+		out.meta = p_out.meta + n;
+		out.quant = p_params.quantized ? p_out.quant + n : nullptr;
+		out.metrics = &metrics;
+		if (!pack_node(p_data, n, p_params, first, out)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+std::shared_ptr<const PackedWorld> make_packed_world(const Ref<GaussianSplatHlodRuntimeData> &p_data, const Params &p_params,
+		const std::atomic<bool> *p_cancelled) {
+	if (p_data.is_null() || p_data->is_paged() || p_data->has_edits()) {
+		return nullptr;
+	}
+	const std::shared_ptr<PackedWorld> world = std::make_shared<PackedWorld>();
+	world->data = p_data;
+	world->params = p_params;
+	world->records = p_data->leaf_count + (p_params.relative ? p_data->parent_count : 0);
+	const int64_t nodes = p_data->nodes.size();
+	if (!gs_resize_or_fail(world->meta, nodes, "HLOD prepared metadata") ||
+			(p_params.quantized ? (!gs_resize_or_fail(world->quantized, world->records, "HLOD prepared quantized") ||
+										  !gs_resize_or_fail(world->quant, nodes, "HLOD prepared quantization"))
+								: !gs_resize_or_fail(world->raw, world->records, "HLOD prepared raw"))) {
+		return nullptr;
+	}
+	world->meta.fill(ChunkMetaGPU{});
+	if (p_params.quantized) {
+		world->quant.fill(ChunkQuantizationGPU{});
+	}
+	WorldOutput out;
+	out.raw = p_params.quantized ? nullptr : world->raw.ptrw();
+	out.quantized = p_params.quantized ? world->quantized.ptrw() : nullptr;
+	out.meta = world->meta.ptrw();
+	out.quant = p_params.quantized ? world->quant.ptrw() : nullptr;
+	return pack_world(**p_data, p_params, out, p_cancelled) ? world : nullptr;
 }
 
 } // namespace gs_hlod_pack

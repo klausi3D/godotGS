@@ -264,7 +264,7 @@
 		<method name="apply_world">
 			<return type="void" />
 			<description>
-				Loads the assigned GaussianSplatWorld resource into the renderer and uploads all splat data to the GPU. Must be called after [method set_world] unless [member auto_apply_on_ready] is enabled.
+				Loads the assigned GaussianSplatWorld resource into the renderer and uploads all splat data to the GPU. Must be called after [method set_world] unless [member auto_apply_on_ready] is enabled. If a world assigned to [member world] is still being prepared, this shows it in the next frame.
 			</description>
 		</method>
 		<method name="clear_world">
@@ -283,6 +283,7 @@
 	<members>
 		<member name="world" type="GaussianSplatWorld" setter="set_world" getter="get_world">
 			The GaussianSplatWorld resource containing merged splat datasets to render.
+			If the node already draws a world, one with an HLOD tree and with its splats in memory is prepared on a worker and uploaded in portions over the next frames. Until it is complete, the old world stays in the picture and [method GaussianSplatSceneDirector.intersect_ray] answers for the old one. This property returns the new world at once. [method get_edit_status] is [constant EDIT_STATUS_UPDATING] until the new world is drawn, and [signal edit_status_changed] tells when it is. A change of the node meanwhile, such as its transform or [member rendering/opacity], applies to both, some at the price of showing the new world at once. To show it at once, call [method apply_world]. Meanwhile both worlds take up memory. If they do not fit in the budget of the HLOD route together, the new world is uploaded in one frame, as is any other world: one that is streamed from its file, one without an HLOD tree, and every world in the editor or while the node is hidden.
 		</member>
 		<member name="auto_apply_on_ready" type="bool" setter="set_auto_apply_on_ready" getter="is_auto_apply_on_ready" default="true">
 			When enabled, the world is automatically applied when the node enters the tree.
@@ -352,7 +353,7 @@
 			The picture has all committed edits.
 		</constant>
 		<constant name="EDIT_STATUS_UPDATING" value="2" enum="EditStatus">
-			A worker bakes a new HLOD tree for the edited splats, or a new tree is not drawn yet, as directly after [method GaussianSplatWorld.bake_hlod]. The world is drawn as it was before the edit, and [method GaussianSplatSceneDirector.intersect_ray] answers for the world as it is drawn.
+			A worker bakes a new HLOD tree for the edited splats, or a new tree is not drawn yet, as directly after [method GaussianSplatWorld.bake_hlod]. Also while a world assigned to [member world] is prepared. The world is drawn as it was before the edit or the assignment, and [method GaussianSplatSceneDirector.intersect_ray] answers for the world as it is drawn.
 		</constant>
 		<constant name="EDIT_STATUS_FAILED" value="3" enum="EditStatus">
 			The new tree was refused, by the bake or by the renderer, and a warning says so. The world is drawn as it was before the edit. The next edit, for a world with a tree of its own the next [method GaussianSplatWorld.bake_hlod], or [method apply_world] tries again. When the renderer refuses the tree, the status stays [constant EDIT_STATUS_UPDATING] for two drawn frames: a renderer that was only busy is asked again within that time.
