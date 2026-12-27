@@ -89,8 +89,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The old picture stays until the new one is complete. `world` returns the new world at once, `get_edit_status()` is
   `EDIT_STATUS_UPDATING` until it is drawn, `edit_status_changed` tells when, and rays meet the drawn world. `apply_world()` still
   shows it at once. Until it is shown, both worlds need memory.
-  - **Not for** paged worlds, which is what an import gives: replacing one by another takes no long frame, but the picture is empty
-    for 2 to 3 frames and coarse for a while after that (#1683).
+  - **A paged world, which is what an import gives,** is loaded beside the drawn one, too: what the views show of it, and it is
+    shown as soon as that is there. One second after its coarsest level is loaded it is shown in any case, then coarser at first. The
+    picture was empty for 2 to 4 frames before. It needs room in the route's budget beside the old world, or it comes as before.
   - **As before, in one frame:** worlds without an HLOD tree, worlds that do not fit in the route's budget beside the drawn one,
     the first world of a node, hidden nodes and the editor.
 - **Removed: the monitors, statistics and overlay rows of the chunk-streaming route.** Nothing has filled them since that route is
