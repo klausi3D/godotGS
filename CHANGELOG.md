@@ -14,6 +14,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Loaded levels can be switched by visibility**. A hidden `GaussianSplatWorld3D` makes way for a visible one in the same
   World3D and comes back when it is shown again. Its GPU memory goes to the visible one, so a level loaded ahead still uploads
   its first splats when it is shown. Two levels shown in turns within half a second do not rebuild every time.
+- **Splat worlds can be colour graded.** Assign a `ColorGradingResource` to `rendering/color_grading` on a
+  `GaussianSplatWorld3D`. The grade follows the node through level changes, and adjusting it updates the picture without
+  rebuilding the world. See [Color Grading Quick Start](docs/features/color-grading-quick-start.md).
 - **A node's transform can be baked into its splat world.** The HLOD route places a world by rotation, translation and one
   uniform scale only. With a non-uniform scale, a shear or a reflection it is not drawn (see below). The node says so, and **Bake Transform Into World...** in its inspector writes a new
   world file with the transform applied to every splat. From a script: `GaussianSplatWorld3D.bake_transform()` and
@@ -477,6 +480,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Right-sized streaming persistent buffer (#344)
 
 ### Fixed
+
+- **The Hue Shift slider shows the degree sign correctly** in the colour grading Inspector (Refs #1214).
 
 - **Large PLY loads report when they would use too much memory** (#762). The error gives the estimated peak and the load budget
   before the splats are allocated, and suggests freeing memory, splitting or downsampling the scan, or importing a paged world.
