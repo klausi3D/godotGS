@@ -1556,8 +1556,10 @@ void main() {
     const bool kept_by_count = false;
 #endif
     if (subpixel_weight > 0.0) {
-        const float full_opacity = clamp(deformation.opacity * region_emissive_opacity.w * instance.params.x * params.opacity_multiplier *
-                size_fade * aspect_fade * lens_fade, 0.0, 1.0);
+        // The real product: an opacity multiplier above 1 (up to 8) makes it larger than 1. Clamping it here made keep too small,
+        // and the boosted alpha then saturated at the raster's 0.99 (#1957 review). The drawn alpha is clamped below.
+        const float full_opacity = max(deformation.opacity * region_emissive_opacity.w * instance.params.x * params.opacity_multiplier *
+                size_fade * aspect_fade * lens_fade, 0.0);
         if (full_opacity > 0.0) {
             const float sigma_ratio = sqrt(max(low_pass_rescale, 0.0) * sqrt(1.0 / max(conic.x * conic.z - conic.y * conic.y, 1e-12))) /
                     min_allowed_radius;
@@ -1589,6 +1591,34 @@ void main() {
         if (!kept_by_count && min(shaded_peak + GS_RASTER_ALPHA_THRESHOLD * 0.5, 1.0) <= GS_RASTER_ALPHA_THRESHOLD / fast_exp_guard) {
             GS_DEBUG_INCREMENT(radius_reject);
             return;
+        }
+    }
+    // The thinning's 1/keep and the rim can raise the peak above the base opacity that effective_sigma, the ellipse and the
+    // tile range were built from (opacity-aware bounds, above); the tightening below only shrinks them, so such a splat was
+    // cut at a tile edge (#1957 review). Widen them to the raised peak, with the same formula, before COUNT stores the
+    // footprint EMIT uses. A splat whose peak did not rise keeps its bounds bit for bit.
+    if (gs_is_opacity_aware_culling_enabled() && subpixel_weight > 0.0) {
+        const float opacity_product = max(max(g.opacity, deformation.opacity) * region_emissive_opacity.w * instance.params.x *
+                params.opacity_multiplier, 0.0);
+        const float bound_peak = min(opacity_product, 1.0);
+        const float raised_peak = min(opacity_product * alpha_rescale_proj, 1.0);
+        if (raised_peak > bound_peak) {
+            const float widened_sigma = compute_opacity_aware_sigma(raised_peak, min(gs_get_visibility_threshold(), GS_RASTER_ALPHA_THRESHOLD),
+                    max_sigma);
+            if (widened_sigma > effective_sigma && effective_sigma > 0.0) {
+                ellipse_half_extent *= widened_sigma / effective_sigma;
+                ellipse_sigma2 = widened_sigma * widened_sigma;
+                bbox_min = screen_pos - ellipse_half_extent;
+                bbox_max = screen_pos + ellipse_half_extent;
+                footprint_pad = max(ellipse_half_extent.x, ellipse_half_extent.y) * 0.02;
+                tile_pad = max(base_pad, footprint_pad);
+                padded_min = bbox_min - vec2(tile_pad);
+                padded_max = bbox_max + vec2(tile_pad);
+                min_tile_x = clamp(int(floor(padded_min.x * inv_tile)), 0, tile_extent.x);
+                max_tile_x = clamp(int(ceil(padded_max.x * inv_tile)), 0, tile_extent.x);
+                min_tile_y = clamp(int(floor(padded_min.y * inv_tile)), 0, tile_extent.y);
+                max_tile_y = clamp(int(ceil(padded_max.y * inv_tile)), 0, tile_extent.y);
+            }
         }
     }
 

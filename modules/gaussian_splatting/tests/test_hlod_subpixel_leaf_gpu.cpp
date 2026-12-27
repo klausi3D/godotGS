@@ -101,9 +101,9 @@ static double c_reference_coverage(int p_x0, int p_x1, int p_y0, int p_y1, bool 
 	return sum / (64.0 * double((p_x1 - p_x0) * (p_y1 - p_y0)));
 }
 
+static Ref<GaussianSplatWorld> paged_world(const LocalVector<Gaussian> &p_splats, const String &p_path);
+
 static Ref<GaussianSplatWorld> fine_leaf_world(const String &p_path) {
-	Ref<GaussianData> data;
-	data.instantiate();
 	LocalVector<Gaussian> splats;
 	splats.resize(A_SIDE * A_SIDE + B_SIDE * B_SIDE + C_COLS * C_ROWS);
 	for (uint32_t i = 0; i < splats.size(); ++i) {
@@ -130,6 +130,14 @@ static Ref<GaussianSplatWorld> fine_leaf_world(const String &p_path) {
 			g.sh_dc = Color(1.5f, -1.5f, -1.5f, 1.0f); // Red.
 		}
 	}
+	return paged_world(splats, p_path);
+}
+
+// Bakes the splats into an HLOD tree with the root cell [0, 64) m forced, writes it as a paged world and loads it back.
+static Ref<GaussianSplatWorld> paged_world(const LocalVector<Gaussian> &p_splats, const String &p_path) {
+	Ref<GaussianData> data;
+	data.instantiate();
+	LocalVector<Gaussian> splats = p_splats;
 	LocalVector<Vector3> sh;
 	data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
 	GaussianData::SaveSnapshot snapshot;
@@ -383,6 +391,197 @@ static void subpixel_leaf_case(bool p_antialiased) {
 				" (allowed ", allowed, ", what splats of an ordinary size show)");
 	}
 	cleanup();
+}
+
+// The #1957 review cases. One world of the given splats in the root cell [0, 64) m, one view looking down -z from p_camera,
+// the world node's opacity (the renderer's opacity multiplier) set to p_opacity. p_body(draw) gets draw(tiny): it sets the
+// renderer's tiny_splat_screen_radius, draws until the world draws and its drawn set has not changed for longer than a level
+// cross-fade, and returns the pixels (RGBA8, rows from the top; empty when it never settled, after a FAIL).
+template <typename TBody>
+static void review_view_case(const LocalVector<Gaussian> &p_splats, const Size2i &p_view, float p_fov, const Vector3 &p_camera,
+		float p_opacity, const Variant &p_low_pass, TBody p_body) {
+	ScopedDefault low_pass("rendering/gaussian_splatting/rasterization/antialiasing_compensation", p_low_pass);
+	SceneTree *tree = SceneTree::get_singleton();
+	TestGaussianSplatting::GsTestPresentTarget target{ p_view };
+	if (!tree || !tree->get_root() || !target.is_valid()) { FAIL("WorldSceneTree GPU harness required: ", target.get_failure()); return; }
+	const bool quantized_before = g_quantization_config.per_chunk_quantization;
+	g_quantization_config.per_chunk_quantization = false;
+	GaussianSplatManager *manager = GaussianSplatManager::get_singleton();
+	GaussianSplatManager *owned_manager = manager ? nullptr : memnew(GaussianSplatManager);
+	if (owned_manager) { manager = owned_manager; }
+	RenderingDevice *previous_device = manager->set_primary_rendering_device_for_testing(RenderingDevice::get_singleton());
+	GaussianSplatSceneDirector *owned_director = GaussianSplatSceneDirector::get_singleton() ? nullptr : memnew(GaussianSplatSceneDirector);
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_subpixel_review_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	GaussianSplatWorld3D *node = nullptr;
+	Ref<GaussianSplatRenderer> renderer;
+	const auto cleanup = [&]() {
+		renderer.unref();
+		if (node) {
+			tree->get_root()->remove_child(node);
+			memdelete(node);
+			node = nullptr;
+			tree->process(0.0);
+		}
+		if (owned_director) { memdelete(owned_director); owned_director = nullptr; }
+		manager->set_primary_rendering_device_for_testing(previous_device);
+		if (owned_manager) { memdelete(owned_manager); owned_manager = nullptr; }
+		g_quantization_config.per_chunk_quantization = quantized_before;
+		DirAccess::remove_absolute(path);
+	};
+	Ref<GaussianSplatWorld> world = paged_world(p_splats, path);
+	if (world.is_null()) { cleanup(); FAIL("the world could not be baked, written or loaded as a paged world"); return; }
+	node = memnew(GaussianSplatWorld3D);
+	node->set_auto_apply_on_ready(false);
+	node->set_world(world);
+	node->set_opacity(p_opacity);
+	tree->get_root()->add_child(node);
+	tree->process(0.0);
+	node->apply_world();
+	renderer = node->get_renderer();
+	if (renderer.is_null()) { cleanup(); FAIL("World3D did not obtain its shared renderer"); return; }
+	RenderSceneDataRD scene_data;
+	RenderDataRD render_data;
+	scene_data.cam_transform = Transform3D(Basis(), p_camera);
+	scene_data.cam_projection.set_perspective(p_fov, float(p_view.x) / float(p_view.y), 0.1f, 200.0f);
+	render_data.scene_data = &scene_data;
+	render_data.render_buffers = target.get_buffers();
+	const auto &state = renderer->get_resource_state();
+	const auto draw = [&](float p_tiny) {
+		renderer->set_tiny_splat_screen_radius(p_tiny);
+		Vector<uint8_t> pixels;
+		String digest;
+		int steady = 0;
+		const auto settled = TestGaussianSplatting::gs_pump_until([&]() {
+			tree->process(0.0);
+			pixels.clear();
+			if (target.clear_to_black()) {
+				renderer->render_scene_instance(&render_data);
+				pixels = target.read_pixels();
+			}
+			TestGaussianSplatting::gs_end_real_frame(renderer->get_device_state().rd);
+			const bool drew = state.hlod_frame_active && state.hlod_reason == String("active") && state.hlod_world_draw_records > 0;
+			const String now = state.hlod_cut_telemetry.drawn_digest;
+			steady = drew && !now.is_empty() && now == digest && !state.hlod_pending_candidate.active ? steady + 1 : 0;
+			digest = now;
+			return steady >= int(gs_hlod_runtime::kDefaultFadeFrames) + 8;
+		});
+		if (!settled.ready()) { FAIL("the view never settled: ", settled.describe()); return Vector<uint8_t>(); }
+		if (pixels.size() != int64_t(p_view.x) * p_view.y * 4) { FAIL("the view's pixels could not be read"); return Vector<uint8_t>(); }
+		return pixels;
+	};
+	p_body(draw);
+	cleanup();
+}
+
+// Mean of a channel over a rectangle (half-open), as codes in [0, 1], or in linear light when p_srgb.
+static double mean_linear(const Vector<uint8_t> &p_pixels, int p_width, int p_c, int p_x0, int p_x1, int p_y0, int p_y1, bool p_srgb) {
+	double sum = 0.0;
+	for (int y = p_y0; y < p_y1; ++y) {
+		for (int x = p_x0; x < p_x1; ++x) {
+			const double c = double(p_pixels[(int64_t(y) * p_width + x) * 4 + p_c]) / 255.0;
+			sum += p_srgb ? (c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4)) : c;
+		}
+	}
+	return sum / double((p_x1 - p_x0) * (p_y1 - p_y0));
+}
+
+// #1957 review (P2, opacity multiplier). A plane of sub-pixel splats (sigma 0.2 px, 1 px apart, opacity 0.9) on an antialiased
+// row with the world's opacity at 8: each splat's compensated peak is 0.9 x 8 x 0.04 / 0.34 = 0.85, too opaque to carry 1/keep,
+// so the thinning must keep all of them. With the opacity product clamped to 1 before keep was chosen, keep came out at
+// (0.2 / 0.3)^2 = 0.44 and the boosted alpha saturated at 0.99: the plane lost about a quarter of its coverage. The oracle is
+// the same plane with the thinning off (tiny_splat_screen_radius 0.05, every splat drawn energy-corrected), in the same run.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] sub-pixel thinning keeps its energy at an opacity multiplier of 8 (#1957)") {
+	constexpr int SIDE = 24;
+	constexpr double SIGMA_PX = 0.2, OPACITY = 0.9, MULTIPLIER = 8.0;
+	const double ppm = pixels_per_metre(); // The 64 x 64 view at 40 m, 70 degrees.
+	LocalVector<Gaussian> splats;
+	splats.resize(SIDE * SIDE);
+	for (uint32_t i = 0; i < splats.size(); ++i) {
+		Gaussian &g = splats[i];
+		const int x = int(i) % SIDE, y = int(i) / SIDE;
+		g.rotation = Quaternion();
+		g.opacity = float(OPACITY);
+		g.position = Vector3(A_CENTRE + float((x - 0.5 * (SIDE - 1)) / ppm), A_CENTRE + float((y - 0.5 * (SIDE - 1)) / ppm), PLANE_Z);
+		g.scale = Vector3(1.0f, 1.0f, 1.0f) * float(SIGMA_PX / ppm);
+		g.sh_dc = Color(-1.5f, 1.5f, -1.5f, 1.0f); // Green.
+	}
+	// Premise: the splats are in the ramp (raw minor radius under 0.3 + 0.7 px at the opacity-aware sigma of the clamped
+	// opacity, 1) and too opaque to thin: drawn / 0.5 > 1.
+	const double radius_px = SIGMA_PX * std::sqrt(2.0 * std::log(255.0));
+	const double drawn = OPACITY * MULTIPLIER * SIGMA_PX * SIGMA_PX / (SIGMA_PX * SIGMA_PX + 0.3);
+	CHECK_MESSAGE(radius_px < 1.0, "premise: the splats' raw minor radius ", radius_px, " px is not inside the sub-pixel ramp");
+	CHECK_MESSAGE(drawn > 0.5, "premise: the compensated peak ", drawn, " could carry a thinning");
+	review_view_case(splats, VIEW, FOV_DEGREES, Vector3(A_CENTRE, A_CENTRE, PLANE_Z + DISTANCE), float(MULTIPLIER), Variant(1), [&](const auto &p_draw) {
+		const Vector<uint8_t> thinned = p_draw(0.3f);
+		if (thinned.is_empty()) { return; }
+		const Vector<uint8_t> unthinned = p_draw(0.05f);
+		if (unthinned.is_empty()) { return; }
+		// The plane covers 24 x 24 px around the centre; its inner 16 x 16. Both pictures share the target and its transfer, so
+		// the ratio is taken on the codes: drawn whole, the two are the same picture; the defect made the thinned one about a
+		// quarter darker in linear light, more than a tenth in sRGB codes.
+		const double a = mean_linear(thinned, VIEW.x, 1, 24, 40, 24, 40, false), b = mean_linear(unthinned, VIEW.x, 1, 24, 40, 24, 40, false);
+		MESSAGE("plane green code, thinning on: ", a * 255.0, ", thinning off: ", b * 255.0, " (", a / MAX(b, 1e-9), " x)");
+		// At the multiplier 1 the same plane covers about a fifth (code under 0.5 in either transfer); at 8 about 0.84.
+		CHECK_MESSAGE(b > 0.6, "control: the plane drawn whole is dark (code ", b * 255.0, "): the opacity multiplier is not in effect");
+		CHECK_MESSAGE(std::abs(a / MAX(b, 1e-9) - 1.0) < 0.03, "with the opacity multiplier at 8 the thinned plane is ", a / MAX(b, 1e-9),
+				" x as bright as the same plane drawn whole");
+	});
+}
+
+// #1957 review (P2, tile edge). With tiny_splat_screen_radius 10 a splat of sigma 4 px and opacity 0.1 is in the ramp (raw
+// minor radius 4 x 2.545 = 10.18 px) and is thinned with keep 1/4, so a kept splat's peak rises to about 0.39. The ellipse
+// and the tile range were built from the opacity 0.1 (10.3 px); the 1/255 contour of the raised peak reaches about 12 px.
+// Each splat sits 10.8 px left of a tile edge (x = 5.2 mod 16), so the first column of the next tile has alpha about 0.0078
+// (2/255): it must be lit, not cut at the tile edge. 16 splats 48 px apart (the thinning keeps about 4); the oracle is the
+// splats' own footprint (low-pass 0.3 px^2, oblique projection), checked only where it is at least 1.5/255.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] a thinned splat whose peak rises is not cut at a tile edge (#1957)") {
+	const Size2i view(192, 192);
+	constexpr float FOV = 20.0f;
+	constexpr double SIGMA_PX = 4.0, OPACITY = 0.1;
+	const double focal = 0.5 * double(view.y) / std::tan(0.5 * double(FOV) * Math::PI / 180.0), ppm = focal / double(DISTANCE);
+	const double xs[4] = { 21.2, 69.2, 117.2, 165.2 }, ys[4] = { 24.0, 72.0, 120.0, 168.0 }; // ys mirror onto themselves
+	LocalVector<Gaussian> splats;
+	splats.resize(16);
+	for (uint32_t i = 0; i < 16; ++i) {
+		Gaussian &g = splats[i];
+		g.rotation = Quaternion();
+		g.opacity = float(OPACITY);
+		// Screen x = W/2 + (X - camera x) ppm, rows downwards: screen y = H/2 - (Y - camera y) ppm.
+		g.position = Vector3(A_CENTRE + float((xs[i % 4] - 0.5 * view.x) / ppm), A_CENTRE - float((ys[i / 4] - 0.5 * view.y) / ppm), PLANE_Z);
+		g.scale = Vector3(1.0f, 1.0f, 1.0f) * float(SIGMA_PX / ppm);
+		g.sh_dc = Color(-1.5f, 1.5f, -1.5f, 1.0f); // Green.
+	}
+	const double sigma_bound = std::sqrt(2.0 * std::log(OPACITY * 255.0));
+	CHECK_MESSAGE((SIGMA_PX * sigma_bound > 10.0 && SIGMA_PX * sigma_bound < 10.7), "premise: the raw minor radius ", SIGMA_PX * sigma_bound,
+			" px is not in the ramp of the edge 10");
+	review_view_case(splats, view, FOV, Vector3(A_CENTRE, A_CENTRE, PLANE_Z + DISTANCE), 1.0f, Variant(), [&](const auto &p_draw) {
+		const Vector<uint8_t> pixels = p_draw(10.0f);
+		if (pixels.is_empty()) { return; }
+		const auto green = [&](int p_x, int p_y) { return int(pixels[(int64_t(p_y) * view.x + p_x) * 4 + 1]); };
+		int kept = 0, required = 0, cut = 0;
+		for (int i = 0; i < 16; ++i) {
+			const double u = xs[i % 4], v = ys[i / 4];
+			if (green(int(u), int(v)) == 0) { continue; } // Dropped by the thinning.
+			++kept;
+			// The footprint as the binner sees it: oblique EWA (see oblique_footprint()) plus the 0.3 px^2 low-pass.
+			const double a = (u - 0.5 * view.x) / focal, b = (v - 0.5 * view.y) / focal, s2 = SIGMA_PX * SIGMA_PX;
+			const double xx = s2 * (1.0 + a * a) + 0.3, xy = s2 * a * b, yy = s2 * (1.0 + b * b) + 0.3, det = xx * yy - xy * xy;
+			// The kept peak with keep 1/4 (premise above: keep is the floor, the drawn opacity / 0.5 stays under it).
+			const double peak = MIN(4.0 * OPACITY * std::sqrt(s2 * s2 / det), 1.0);
+			const int tile_x = (int(u) / 16 + 1) * 16; // The first column of the next tile.
+			for (int y = int(v) - 6; y <= int(v) + 6; ++y) {
+				const double dx = tile_x + 0.5 - u, dy = y + 0.5 - v;
+				const double alpha = peak * std::exp(-0.5 * (yy * dx * dx - 2.0 * xy * dx * dy + xx * dy * dy) / det);
+				if (alpha < 1.5 / 255.0) { continue; }
+				++required;
+				cut += green(tile_x, y) == 0 ? 1 : 0;
+			}
+		}
+		MESSAGE("kept ", kept, " of 16 splats; ", required, " pixels past the tile edge must be lit, ", cut, " are black");
+		CHECK_MESSAGE((kept > 0 && kept < 16), "premise: the thinning kept ", kept, " of 16 splats");
+		CHECK_MESSAGE(required > 0, "premise: no pixel past the tile edge reaches 1.5/255");
+		CHECK_MESSAGE(cut == 0, cut, " of ", required, " pixels past the tile edge are black: the splat was cut at the tile edge");
+	});
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] a leaf of sub-pixel splats beside a coarse sibling is drawn, not dropped splat by splat (#1851)") {
