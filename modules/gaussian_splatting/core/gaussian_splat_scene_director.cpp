@@ -513,7 +513,8 @@ void GaussianSplatSceneDirector::_verify_drawn_state(const SharedWorld &p_world,
         if (a.effector_id != b.effector_id || a.transform != b.transform || a.radius != b.radius || a.strength != b.strength ||
                 a.falloff != b.falloff || a.frequency != b.frequency || a.opacity_strength != b.opacity_strength ||
                 a.target_opacity != b.target_opacity || a.layer_mask != b.layer_mask || a.scope_root_id != b.scope_root_id ||
-                a.affect_position != b.affect_position || a.affect_opacity != b.affect_opacity) { what = "effector"; }
+                a.affect_position != b.affect_position || a.affect_opacity != b.affect_opacity ||
+                a.steady_push != b.steady_push) { what = "effector"; }
     }
     const LocalVector<InstanceRecord> &live = p_world.instance_store.records(), &drawn = p_drawn.instance_store.records();
     if (live.size() != drawn.size()) { what = "number of objects"; }
@@ -2992,16 +2993,16 @@ uint32_t GaussianSplatSceneDirector::get_instance_count_for_renderer(const Gauss
 void GaussianSplatSceneDirector::register_sphere_effector(ObjectID p_effector_id, const Transform3D &p_transform,
 		float p_radius, float p_strength, float p_falloff, float p_frequency, bool p_enabled,
 		bool p_affect_position, bool p_affect_opacity, float p_opacity_strength, float p_target_opacity,
-		uint32_t p_layer_mask, uint32_t p_scope_mode, ObjectID p_scope_root_id, int32_t p_priority) {
+		uint32_t p_layer_mask, uint32_t p_scope_mode, ObjectID p_scope_root_id, int32_t p_priority, bool p_steady_push) {
 	update_sphere_effector(p_effector_id, p_transform, p_radius, p_strength, p_falloff, p_frequency,
 			p_enabled, p_affect_position, p_affect_opacity, p_opacity_strength, p_target_opacity,
-			p_layer_mask, p_scope_mode, p_scope_root_id, p_priority);
+			p_layer_mask, p_scope_mode, p_scope_root_id, p_priority, p_steady_push);
 }
 
 void GaussianSplatSceneDirector::update_sphere_effector(ObjectID p_effector_id, const Transform3D &p_transform,
 		float p_radius, float p_strength, float p_falloff, float p_frequency, bool p_enabled,
 		bool p_affect_position, bool p_affect_opacity, float p_opacity_strength, float p_target_opacity,
-		uint32_t p_layer_mask, uint32_t p_scope_mode, ObjectID p_scope_root_id, int32_t p_priority) {
+		uint32_t p_layer_mask, uint32_t p_scope_mode, ObjectID p_scope_root_id, int32_t p_priority, bool p_steady_push) {
 	_ensure_deformation_pre_draw_connected();
 	if (p_effector_id == ObjectID()) {
 		return;
@@ -3107,6 +3108,10 @@ void GaussianSplatSceneDirector::update_sphere_effector(ObjectID p_effector_id, 
 			record.affect_opacity = p_affect_opacity;
 			dirty = true;
 		}
+		if (record.steady_push != p_steady_push) {
+			record.steady_push = p_steady_push;
+			dirty = true;
+		}
 		if (record.layer_mask != p_layer_mask) {
 			record.layer_mask = p_layer_mask;
 			dirty = true;
@@ -3145,6 +3150,7 @@ void GaussianSplatSceneDirector::update_sphere_effector(ObjectID p_effector_id, 
 	record.enabled = p_enabled;
 	record.affect_position = p_affect_position;
 	record.affect_opacity = p_affect_opacity;
+	record.steady_push = p_steady_push;
 
 	// append() stamps registration_serial (from the store-owned counter) and the
 	// lookup slot before storing the copy, matching the prior inline order.

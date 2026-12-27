@@ -216,7 +216,7 @@ static bool _build_effector_payload_from_scene_bindings(const GaussianSplatRende
         r_spheres[i][1] = selection.center.y;
         r_spheres[i][2] = selection.center.z;
         r_spheres[i][3] = radius;
-        r_configs[i][0] = 1.0f;
+        r_configs[i][0] = selection.steady_push ? GS_SPHERE_EFFECTOR_STEADY_PUSH : GS_SPHERE_EFFECTOR_WOBBLE;
         r_configs[i][1] = selection.strength;
         r_configs[i][2] = MAX(selection.falloff, 0.001f);
         r_configs[i][3] = MAX(selection.frequency, 0.1f);

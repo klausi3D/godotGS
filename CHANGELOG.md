@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Sphere effectors can hold splats in a pushed position.** Choose Steady Push on `SphereEffector3D` and animate its
+  strength, radius or position. Splat worlds can opt in with `effectors_enabled` and a world-scope effector, without
+  a semantic bake. Existing effectors use Wobble. See [Sphere Effector Workflow](docs/api/sphere_effector_workflow.md).
 - **Loaded levels can be switched by visibility**. A hidden `GaussianSplatWorld3D` makes way for a visible one in the same
   World3D and comes back when it is shown again. Its GPU memory goes to the visible one, so a level loaded ahead still uploads
   its first splats when it is shown. Two levels shown in turns within half a second do not rebuild every time.

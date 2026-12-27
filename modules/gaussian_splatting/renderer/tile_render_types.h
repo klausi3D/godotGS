@@ -69,6 +69,7 @@ struct SphereEffectorRenderData {
 	bool affect_opacity = false;
 	float opacity_strength = 1.0f;
 	float target_opacity = 0.0f;
+	bool steady_push = false;
 };
 
 struct TileAdaptiveSettings {

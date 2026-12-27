@@ -122,6 +122,20 @@ TEST_CASE("[GaussianSplatting][HLOD][Deformation] sphere effector anim factor is
 	CHECK(max_factor > 0.9f); // and the positive half
 }
 
+TEST_CASE("[GaussianSplatting][HLOD][Deformation] steady sphere push follows the falloff and does not change with time") {
+	using namespace GaussianSplatting::DeformationCPUMirror;
+
+	const Vector3 center;
+	const Vector3 inside(0.75f, 0.0f, 0.0f);
+	const Vector3 outside(1.25f, 0.0f, 0.0f);
+	const SphereAnimSample first = sphere_effector_anim_sample(inside, center, 1.0f, 2.0f, 1.3f, 0.0f, true);
+	const SphereAnimSample later = sphere_effector_anim_sample(inside, center, 1.0f, 2.0f, 1.3f, 0.35f, true);
+	CHECK(first.position_factor == doctest::Approx(0.0625f)); // (1 - 0.75)^2: no jump at the edge.
+	CHECK(later.position_factor == first.position_factor);
+	CHECK(sphere_effector_anim_sample(inside, center, 1.0f, 0.001f, 1.3f, 0.0f, true).position_factor > 0.99f); // Nearly the full distance everywhere.
+	CHECK(sphere_effector_anim_sample(outside, center, 1.0f, 2.0f, 1.3f, 0.35f, true).position_factor == 0.0f);
+}
+
 TEST_CASE("[GaussianSplatting][HLOD][Deformation] sphere effector phase is spatially coherent across neighbours") {
 	using namespace GaussianSplatting::DeformationCPUMirror;
 
