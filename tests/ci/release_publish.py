@@ -207,6 +207,10 @@ class GitHubApi:
             if exc.code == 404 and method == "GET":
                 return None
             detail = exc.read().decode("utf-8", "replace")[:500]
+            # The commits endpoint answers 422, not 404, for a ref that does not exist. Any other 422 stays an error.
+            if (exc.code == 422 and method == "GET" and url.startswith(self._url("commits/"))
+                    and "No commit found for SHA" in detail):
+                return None
             if exc.code in (403, 404) and (
                 (method == "POST" and url == self._url("releases"))
                 or (method == "PATCH" and url.startswith(self._url("releases/")))

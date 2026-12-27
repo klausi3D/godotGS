@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import io
+import json
 import re
 import sys
 import tempfile
@@ -191,6 +192,21 @@ class Publish(_Case):
             self.publish()
         self.assertEqual(self.api.calls, [])
         self.assert_public_state_unchanged()
+
+    def _tag_commit_answered(self, status: int, message: str) -> Optional[str]:
+        api = rp.GitHubApi("owner/repo", "fake-token")
+        body = io.BytesIO(json.dumps({"message": message, "status": str(status)}).encode("utf-8"))
+        answer = urllib.error.HTTPError(api._url("commits"), status, "error", None, body)
+        with mock.patch.object(rp.urllib.request, "urlopen", side_effect=answer):
+            return api.tag_commit(TAG)
+
+    def test_a_missing_tag_has_no_commit(self) -> None:
+        # The answer of api.github.com for a tag that does not exist, as for every new nightly.
+        self.assertIsNone(self._tag_commit_answered(422, f"No commit found for SHA: tags/{TAG}"))
+
+    def test_another_422_for_a_tag_stays_an_error(self) -> None:
+        with self.assertRaisesRegex(rp.PublishError, "answered 422"):
+            self._tag_commit_answered(422, "Validation Failed")
 
     def test_release_permission_error_names_workflow_drift(self) -> None:
         api = rp.GitHubApi("owner/repo", "fake-token")
