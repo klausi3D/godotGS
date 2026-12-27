@@ -52,9 +52,7 @@ bool deserialize_records(const PackedByteArray &p_bytes, Vector<StreamingChunkBa
 // Walk every Gaussian once, compute per-chunk center / max_radius / bounds,
 // and stash the results on the asset so runtime registration can skip the
 // O(N) pass. p_include_primary controls whether to also bake the Morton-sorted
-// primary source-index remap; for per-asset registration paths this is false
-// (see GaussianStreamingSystem::_build_chunks_for_data; build_primary_spatial
-// is false for non-primary assets).
+// primary source-index remap. The runtime reader, the chunk-streaming route, is deleted.
 void bake_streaming_chunks_for_asset(
         Ref<GaussianSplatAsset> p_asset,
         const Ref<GaussianData> &p_data,

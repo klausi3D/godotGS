@@ -55,8 +55,7 @@ struct GaussianSplatStreamingConfig {
 	// GaussianSplatNodeQualityHelper::apply_streaming_config_values() but never
 	// read by any production code path (its only would-be consumer, a
 	// test-only script streaming class, was removed in #1763). The production
-	// render path drives GPU uploads via explicit per-frame calls through
-	// RenderDataOrchestrator and streaming_config_overrides, which do not
+	// render path drives GPU uploads via explicit per-frame calls, which do not
 	// consult this flag. Do not rely on this field until it is wired into the
 	// production streaming path.
 	bool enable_async_loading = true;

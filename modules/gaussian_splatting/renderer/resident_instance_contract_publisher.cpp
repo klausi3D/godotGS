@@ -22,6 +22,7 @@
 #include "gpu_sorting_config.h"
 #include "instance_pipeline_contract.h"
 #include "quantization_config.h"
+#include "../core/gs_chunk_constants.h"
 #include "../core/streaming_quantization.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../interfaces/gpu_sorting_pipeline.h"
@@ -182,7 +183,7 @@ static bool _upload_typed_storage_buffer(GaussianSplatRenderer *p_renderer, Rend
 			}
 			uint32_t offset = 0;
 			while (offset < uint32_t(chunk.indices.size())) {
-				const uint32_t split_count = MIN<uint32_t>(GaussianStreamingSystem::CHUNK_SIZE,
+				const uint32_t split_count = MIN<uint32_t>(gs_chunk::CHUNK_SIZE,
 						uint32_t(chunk.indices.size()) - offset);
 				ResidentChunkDescriptor descriptor;
 				descriptor.bounds = chunk.bounds;
@@ -211,8 +212,8 @@ static bool _upload_typed_storage_buffer(GaussianSplatRenderer *p_renderer, Rend
 	}
 
 	const LocalVector<Gaussian> &gaussians = p_asset.data->get_gaussian_storage();
-	for (uint32_t start = 0; start < total_count; start += GaussianStreamingSystem::CHUNK_SIZE) {
-		const uint32_t count = MIN<uint32_t>(GaussianStreamingSystem::CHUNK_SIZE, total_count - start);
+	for (uint32_t start = 0; start < total_count; start += gs_chunk::CHUNK_SIZE) {
+		const uint32_t count = MIN<uint32_t>(gs_chunk::CHUNK_SIZE, total_count - start);
 		ResidentChunkDescriptor descriptor;
 		descriptor.start_idx = start;
 		descriptor.count = count;
@@ -244,8 +245,7 @@ DeviceVramLedger &refresh_device_vram_ledger(GaussianRenderFacadeState::Resource
 
 // PR-11a-3c3 (plan section 2.3, B1): the HLOD route's ledger, limited to the route budget G = min(setting, L)
 // (gs_hlod_budget::route_budget) and, in a test build, to the test override (test_set_hlod_route_limit_override, which since
-// c3 binds the publication as well as the frame). Every HLOD caller prices through this; the chunk route keeps L
-// (report_chunk_route_to_device_vram_ledger). The limit it configures is the G the route is held to (hlod_budget_g_bytes).
+// c3 binds the publication as well as the frame). Every HLOD caller prices through this. The limit it configures is the G the route is held to (hlod_budget_g_bytes).
 uint64_t hlod_route_limit_clamp(const GaussianRenderFacadeState::ResourceState &p_state) {
     uint64_t clamp = p_state.hlod_budget_g_setting_mb > 0 ? gs_hlod_budget::sat_mul(uint64_t(p_state.hlod_budget_g_setting_mb), gs_hlod_budget::MIB) : 0u;
 #ifdef TESTS_ENABLED
@@ -1127,7 +1127,7 @@ bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, St
 				chunk_meta.flags = asset_meta.flags;
 				chunk_meta.sh_limit = CLAMP(asset.data->get_sh_degree(), 0u, 4u);
                 chunk_meta.reserved_node_y = chunk_index;
-                chunk_meta.reserved_node_z = gs_splat_identity::world_local_bits(GaussianStreamingSystem::CHUNK_SIZE);
+                chunk_meta.reserved_node_z = gs_splat_identity::world_local_bits(gs_chunk::CHUNK_SIZE);
 				chunk_meta_cpu.push_back(chunk_meta);
 
 				AssetChunkIndexGPU chunk_index_gpu = {};
@@ -1381,7 +1381,7 @@ bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, St
 	}
 	buffers.instance_count_buffer = resource_state.instance_count_buffer;
 
-	// Mirror the render_streaming_orchestrator pattern: forward the persistent
+	// Forward the persistent
 	// per-renderer instance_grading_buffer RID through the local `buffers`
 	// snapshot so it survives publish_instance_pipeline_contract() below. The
 	// subsequent update_instance_grading_buffer() call (~line 687) refreshes
@@ -1662,7 +1662,7 @@ void hlod_warn_tail_overflow(GaussianRenderFacadeState::ResourceState &p_state, 
 }
 
 // Packs every distinct node asset the rows name, whole, in ascending asset id order, as the resident atlas packs a
-// node asset (contiguous chunks of GaussianStreamingSystem::CHUNK_SIZE, raw or per-chunk quantized). No thinning: an
+// node asset (contiguous chunks of gs_chunk::CHUNK_SIZE, raw or per-chunk quantized). No thinning: an
 // object is drawn whole or refused (the budget rule), never partially. False with the reason on any failure.
 bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_registered, const gs_hlod_bundle::Rows &p_rows,
         uint32_t p_node_count, bool p_quantized, HlodInstancePayload &r_payload, String &r_reason) {
@@ -1756,7 +1756,7 @@ bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_r
             chunk_meta.atlas_base = uint32_t(base);
             chunk_meta.splat_count = chunk.count;
             chunk_meta.reserved_node_y = asset.chunk_count; // Asset-local, independent of other assets' table offsets.
-            chunk_meta.reserved_node_z = gs_splat_identity::world_local_bits(GaussianStreamingSystem::CHUNK_SIZE) |
+            chunk_meta.reserved_node_z = gs_splat_identity::world_local_bits(gs_chunk::CHUNK_SIZE) |
                     (index_bits << GS_CHUNK_INDEX_BITS_SHIFT);
             const Vector3 chunk_center = chunk.bounds.get_center();
             for (int a = 0; a < 3; ++a) { chunk_meta.bounds_center_local[a] = chunk_center[a]; }
@@ -4441,16 +4441,6 @@ static void report_hlod_ledger_categories(GaussianRenderFacadeState::ResourceSta
             owned.live_bytes(RouteOwnedLedger::TRANSPARENT_ORDER));
     ledger.report(DeviceVramLedger::OBJECT_ATLAS, p_state.resident_atlas_gaussian_buffer_size);
     ledger.report(DeviceVramLedger::SHADOW_CASTER, p_shadow_caster_bytes);
-}
-
-void GaussianSplatRenderer::report_chunk_route_to_device_vram_ledger(uint64_t p_chunk_bytes) {
-    RenderingDevice *rd = get_device_state().rd;
-    if (!rd) { return; }
-    // Report-only until Step C (D-11): nothing on the chunk route reads this ledger. MEMORY_BUFFERS is a counter read; the
-    // HLOD upper bound would also reconcile the tile texture ledger, which the chunk route does not need.
-    DeviceVramLedger &ledger = refresh_device_vram_ledger(get_resource_state(), rd);
-    ledger.observe_device_bytes(rd->get_memory_usage(RD::MEMORY_BUFFERS));
-    ledger.report(DeviceVramLedger::CHUNK_POOL, p_chunk_bytes);
 }
 
 bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_render_buffers, String &r_reason, bool p_internal_composite) {
@@ -9065,13 +9055,6 @@ void GaussianSplatRenderer::reconcile_hlod_committed_edit() {
     if (state.hlod_committed_edit.is_valid() &&
             (state.hlod_edit_owner_key != state.hlod_owner_key || state.hlod_edit_world_key != state.hlod_world_key)) {
         release_hlod_committed_edit(); // A different node or a different world: the edit does not apply.
-    }
-}
-
-void GaussianSplatRenderer::apply_hlod_edit_backend_override(bool p_committed_here, FrameBackendPlan &r_plan) {
-    if (p_committed_here) {
-        r_plan.prefer_resident_backend = true;
-        r_plan.should_attempt_streaming_bootstrap = false; // Do not even build the legacy streaming system for it (F-4).
     }
 }
 

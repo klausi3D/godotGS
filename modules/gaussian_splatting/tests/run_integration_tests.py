@@ -87,8 +87,7 @@ class IntegrationTestRunner:
         test_files = [
             "test_integration.cpp",
             "test_lod_system.cpp",
-            "test_gpu_sorting.cpp",
-            "test_gpu_streaming.cpp"
+            "test_gpu_sorting.cpp"
         ]
 
         start_time = time.perf_counter()

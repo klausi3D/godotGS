@@ -20,7 +20,7 @@
 #include "../../core/gaussian_data.h"
 #include "../../core/gaussian_splat_asset.h"
 #include "../../core/gaussian_splat_manager.h"
-#include "../../core/gaussian_streaming.h"
+#include "../../core/streaming_chunk_payload_source.h"
 #include "../gaussian_gpu_layout.h"
 #include <cstdint>
 
@@ -77,11 +77,9 @@ struct SortStageSummary {
 struct StreamingState {
 	// Compatibility setting: the production upload pipeline does not use this flag.
 	bool async_upload_enabled = true;
-	Ref<GaussianStreamingSystem> current_streaming_system;
 	ObjectID registered_gaussian_data_id = ObjectID(); // The data shared_dynamic_asset_handle was acquired for.
 	GaussianSplatManager::SharedDynamicAssetHandle shared_dynamic_asset_handle;
 	Ref<ChunkPayloadSource> pending_payload_source;
-	uint64_t last_streaming_init_attempt_frame = 0;
 };
 
 struct SortingState {

@@ -27,7 +27,8 @@
 #include "../lod/hlod_auto_route.h"
 #include "../core/gaussian_splat_manager.h"
 #include "../core/gaussian_splat_world.h"
-#include "../core/gaussian_streaming.h"
+#include "../core/gs_chunk_constants.h"
+#include "../core/streaming_chunk_payload_source.h"
 #include "../core/gs_project_settings.h"
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "../renderer/gaussian_gpu_layout.h"
@@ -1943,185 +1944,201 @@ TEST_CASE("[GaussianSplatting] Active quality tier still fills pipeline keys lef
     g_pipeline_feature_set.load_from_project_settings();
 }
 
-TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Upload processing rescues stranded async pack work") {
+// Drives the resident direct publisher; moved here from test_gpu_streaming.cpp with the chunk route's deletion, stays until
+// that publisher is deleted. The route's own proof is "Depth pass culls the splats of a placed object" (test_shared_route_contracts.cpp).
+TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Instance depth Stage-B applies frustum/screen/distance culling") {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
+        FAIL("Rendering server unavailable");
         return;
     }
 
     ScopedGaussianManagerPipeline manager_scope;
     GaussianSplatManager *manager = manager_scope.get();
     if (manager == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: GaussianSplatManager unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
+        FAIL("GaussianSplatManager unavailable");
         return;
     }
 
     ScopedRenderingDeviceLease device_lease;
-    RenderingDevice *primary_rd = device_lease.acquire(rs, manager);
-    if (primary_rd == nullptr) {
-        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering device unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
+    RenderingDevice *primary_device = device_lease.acquire(rs, manager);
+    if (primary_device == nullptr) {
+        FAIL("Primary rendering device unavailable");
         return;
     }
+    ProjectSettings *project_settings = ProjectSettings::get_singleton();
+    if (!project_settings) {
+        FAIL("ProjectSettings unavailable");
+        return;
+    }
+    const String instance_pipeline_setting = "rendering/gaussian_splatting/instance_pipeline/enabled";
+    ScopedProjectSetting instance_pipeline_guard(project_settings, instance_pipeline_setting);
+    project_settings->set_setting(instance_pipeline_setting, true);
+    project_settings->emit_signal("settings_changed");
 
-    const uint32_t full_chunk_count = GaussianStreamingSystem::CHUNK_SIZE;
-    const uint32_t tail_chunk_count = 128;
+    const uint32_t total_gaussians = 8192;
     LocalVector<Gaussian> gaussians;
-    fill_gaussians(gaussians, full_chunk_count + tail_chunk_count);
+    gaussians.resize(total_gaussians);
+    const uint32_t inside_count = total_gaussians / 2;
+    for (uint32_t i = 0; i < total_gaussians; i++) {
+        Gaussian &g = gaussians[i];
+        g = Gaussian{};
+        const bool inside_frustum_band = i < inside_count;
+        const float band_x = inside_frustum_band ? -0.8f : 30.0f;
+        const float local_x = float(i % 64) * 0.025f;
+        const float local_y = (float((i / 64) % 64) - 32.0f) * 0.03f;
+        g.position = Vector3(band_x + local_x, local_y, -10.0f);
+        // At depth 10 and a 512px viewport, the 64px tiny threshold removes
+        // the small splats but retains large splats in both spatial bands.
+        const float radius_scale = (i % 2) == 0 ? 1.0f : 0.06f;
+        g.scale = Vector3(radius_scale, radius_scale, radius_scale);
+        g.rotation = Quaternion();
+        g.opacity = 1.0f;
+        g.sh_dc = Color(1.0f, 1.0f, 1.0f, 1.0f);
+        g.normal = Vector3(0, 1, 0);
+        g.area = 0.01f;
+        g.brush_axes = Vector2(1.0f, 0.0f);
+        g.painterly_meta = gaussian_pack_painterly_meta(0);
+    }
 
     Ref<::GaussianData> data;
     data.instantiate();
     data->set_gaussians(gaussians);
-
-    Ref<GaussianStreamingSystem> streaming_system;
-    streaming_system.instantiate();
-    CHECK(streaming_system.is_valid());
-    if (!streaming_system.is_valid()) {
+    // World submissions intentionally disable per-splat Stage-B filters. The
+    // resident atlas-shaped instance contract exercises the same depth shader
+    // with those filters enabled, without that world-only exemption.
+    Ref<GaussianSplatRenderer> renderer;
+    renderer.instantiate(primary_device);
+    CHECK(renderer.is_valid());
+    if (!renderer.is_valid()) {
+        FAIL("Stage-B renderer unavailable");
         return;
     }
-    streaming_system->initialize_with_device(data, primary_rd);
+    renderer->initialize();
+    const Error set_data_error = renderer->set_gaussian_data(data);
+    CHECK(set_data_error == OK);
+    if (set_data_error != OK) {
+        FAIL("Stage-B renderer could not accept its fixture");
+        return;
+    }
+    renderer->set_max_splats(total_gaussians);
 
-    StreamingUploadPipeline &upload_pipeline = streaming_system->_internal_get_upload_pipeline();
-    upload_pipeline.stop_pack_threads(*streaming_system.ptr());
-    upload_pipeline.async_pack_enabled = true;
+    renderer->set_lod_enabled(true);
+    renderer->set_lod_bias(1.0f);
+    renderer->set_lod_min_screen_size(0.0f);
+    renderer->set_lod_max_distance(0.0f);
+    renderer->set_tiny_splat_screen_radius(0.0f);
+    renderer->set_frustum_culling(false);
 
-    CHECK_MESSAGE(upload_pipeline.queue_chunk_load(*streaming_system.ptr(), 0, 0),
-            "Expected chunk load request to enqueue async pack work for the primary asset");
-    CHECK(streaming_system->get_pending_pack_jobs() == 1);
-    CHECK(streaming_system->get_pending_upload_jobs() == 0);
-    CHECK(streaming_system->get_loaded_chunks() == 0);
+    Transform3D cam_transform;
+    Projection projection;
+    projection.set_perspective(60.0f, 1.0f, 0.1f, 200.0f);
 
-    upload_pipeline.process_upload_queue(*streaming_system.ptr());
+    bool rendered_sample = false;
+    auto render_sample = [&]() {
+        rendered_sample = renderer->render_for_view(cam_transform, projection, RID(), Size2i(512, 512));
+        return rendered_sample;
+    };
 
-    CHECK_MESSAGE(streaming_system->get_loaded_chunks() == 1,
-            "Expected upload processing to synchronously rescue one stranded pack job into a completed chunk load");
-    CHECK(streaming_system->get_chunks_loaded_this_frame() == 1);
-    CHECK(streaming_system->get_pending_pack_jobs() == 0);
-    CHECK(streaming_system->get_pending_upload_jobs() == 0);
-    CHECK(upload_pipeline._test_get_sync_snapshot_gaussian_size() == full_chunk_count);
-    const uint32_t initial_snapshot_capacity = upload_pipeline._test_get_sync_snapshot_gaussian_capacity();
-    CHECK(initial_snapshot_capacity >= full_chunk_count);
+    uint32_t baseline_visible = 0;
+    const auto instance_pipeline_ready = gs_pump_until([&]() {
+        if (!render_sample()) {
+            return false;
+        }
+        const uint32_t visible = renderer->get_visible_splat_count();
+        if (renderer->has_instance_pipeline_buffers() && renderer->has_rendered_content() && visible > 0) {
+            baseline_visible = visible;
+            return true;
+        }
+        return false;
+    });
 
-    CHECK_MESSAGE(upload_pipeline.queue_chunk_load(*streaming_system.ptr(), 0, 1),
-            "Expected tail chunk load request to enqueue async pack work for the primary asset");
-    upload_pipeline.process_upload_queue(*streaming_system.ptr());
-
-    CHECK(streaming_system->get_loaded_chunks() == 2);
-    CHECK(streaming_system->get_pending_pack_jobs() == 0);
-    CHECK(streaming_system->get_pending_upload_jobs() == 0);
-    CHECK(upload_pipeline._test_get_sync_snapshot_gaussian_size() == tail_chunk_count);
-    CHECK(upload_pipeline._test_get_sync_snapshot_gaussian_capacity() >= initial_snapshot_capacity);
-
-    upload_pipeline.process_upload_queue(*streaming_system.ptr());
-    CHECK(streaming_system->get_loaded_chunks() == 2);
-    CHECK(streaming_system->get_pending_pack_jobs() == 0);
-    CHECK(streaming_system->get_pending_upload_jobs() == 0);
-}
-
-TEST_CASE("[GaussianSplatting] Sync pack rescue does not steal worker-owned pack jobs") {
-    GaussianStreamingSystem streaming_system;
-    StreamingUploadPipeline &upload_pipeline = streaming_system._internal_get_upload_pipeline();
-
-    upload_pipeline._test_set_async_pack_queue_owner(true);
-    CHECK(upload_pipeline._test_has_async_pack_queue_owner());
-    upload_pipeline._test_enqueue_dummy_pack_job();
-
-    CHECK(upload_pipeline._test_promote_pack_jobs_sync(1) == 0);
-    CHECK(upload_pipeline.get_pack_queue_depth_cached() == 1);
-    CHECK(upload_pipeline.get_upload_queue_depth_cached() == 0);
-}
-
-TEST_CASE("[GaussianSplatting] Chunk meta upload planner keeps compact dirty spans incremental") {
-    LocalVector<uint32_t> dirty_indices;
-    dirty_indices.push_back(4);
-    dirty_indices.push_back(5);
-    dirty_indices.push_back(6);
-    dirty_indices.push_back(20);
-    dirty_indices.push_back(21);
-
-    const StreamingGlobalAtlasRegistry::ChunkMetaUploadPlan plan =
-            StreamingGlobalAtlasRegistry::_test_plan_chunk_meta_uploads(dirty_indices, 128);
-
-    CHECK(plan.dirty_count == 5);
-    CHECK(plan.contiguous_range_count == 2);
-    CHECK_FALSE(plan.full_update);
-}
-
-TEST_CASE("[GaussianSplatting] Chunk meta upload planner escalates fragmented churn to a full upload") {
-    LocalVector<uint32_t> dirty_indices;
-    for (uint32_t i = 0; i < 16; i++) {
-        dirty_indices.push_back(i * 2);
+    if (!instance_pipeline_ready.ready()) {
+        FAIL("Instance pipeline did not become ready in Stage-B culling regression test ", instance_pipeline_ready.describe());
+        return;
+    }
+    const auto &instance_buffers = renderer->get_instance_pipeline_buffers();
+    CHECK(rendered_sample);
+    CHECK_FALSE(instance_buffers.world_submission_active);
+    CHECK(renderer->get_instance_backend_policy() == GaussianRenderPipeline::InstanceBackendPolicy::RESIDENT);
+    CHECK(renderer->is_instance_contract_ready());
+    const String cull_route = renderer->get_render_stats().get("cull_route_uid", String());
+    CHECK(cull_route == String(RenderRouteUID::INSTANCE_CULL_GPU));
+    if (instance_buffers.world_submission_active ||
+            renderer->get_instance_backend_policy() != GaussianRenderPipeline::InstanceBackendPolicy::RESIDENT ||
+            !renderer->is_instance_contract_ready() || cull_route != String(RenderRouteUID::INSTANCE_CULL_GPU)) {
+        FAIL("Stage-B fixture did not select its non-world instance contract");
+        return;
     }
 
-    const StreamingGlobalAtlasRegistry::ChunkMetaUploadPlan plan =
-            StreamingGlobalAtlasRegistry::_test_plan_chunk_meta_uploads(dirty_indices, 128);
+    renderer->set_frustum_culling(true);
+    uint32_t frustum_visible = baseline_visible;
+    const auto frustum_culled = gs_pump_until([&]() {
+        if (!render_sample()) {
+            return false;
+        }
+        frustum_visible = renderer->get_visible_splat_count();
+        return frustum_visible < baseline_visible;
+    });
+    if (!frustum_culled.ready()) {
+        FAIL("Frustum culling did not reduce the visible count ", frustum_culled.describe());
+        return;
+    }
+    CHECK(rendered_sample);
 
-    CHECK(plan.dirty_count == 16);
-    CHECK(plan.contiguous_range_count == 16);
-    CHECK(plan.full_update);
-}
+    renderer->set_frustum_culling(false);
+    const auto frustum_reset = gs_pump_until([&]() {
+        return render_sample() && renderer->get_visible_splat_count() == baseline_visible;
+    });
+    if (!frustum_reset.ready()) {
+        FAIL("Disabling frustum culling did not restore the baseline count ", frustum_reset.describe());
+        return;
+    }
+    renderer->set_tiny_splat_screen_radius(64.0f);
+    uint32_t tiny_visible = baseline_visible;
+    const auto tiny_culled = gs_pump_until([&]() {
+        if (!render_sample()) {
+            return false;
+        }
+        tiny_visible = renderer->get_visible_splat_count();
+        return tiny_visible < baseline_visible;
+    });
+    if (!tiny_culled.ready()) {
+        FAIL("Tiny-splat culling did not reduce the visible count ", tiny_culled.describe());
+        return;
+    }
+    CHECK(rendered_sample);
 
-TEST_CASE("[GaussianSplatting] Upload coalescing planner batches contiguous full-slot uploads") {
-    LocalVector<StreamingUploadPipeline::UploadCoalescingCandidate> candidates;
+    renderer->set_tiny_splat_screen_radius(0.0f);
+    const auto tiny_reset = gs_pump_until([&]() {
+        return render_sample() && renderer->get_visible_splat_count() == baseline_visible;
+    });
+    if (!tiny_reset.ready()) {
+        FAIL("Disabling tiny-splat culling did not restore the baseline count ", tiny_reset.describe());
+        return;
+    }
+    renderer->set_lod_max_distance(15.0f);
+    uint32_t distance_visible = baseline_visible;
+    const auto distance_culled = gs_pump_until([&]() {
+        if (!render_sample()) {
+            return false;
+        }
+        distance_visible = renderer->get_visible_splat_count();
+        return distance_visible < baseline_visible && distance_visible > 0;
+    });
+    if (!distance_culled.ready()) {
+        FAIL("Distance culling did not leave a reduced non-zero visible count ", distance_culled.describe());
+        return;
+    }
+    CHECK(rendered_sample);
 
-    // #1088: buffer_slot is the first atlas page of each chunk's run; a full-size chunk's run is
-    // ATLAS_PAGES_PER_MAX_CHUNK pages, so back-to-back runs start that many pages apart.
-    const uint32_t run_pages = GaussianStreamingSystem::ATLAS_PAGES_PER_MAX_CHUNK;
-    StreamingUploadPipeline::UploadCoalescingCandidate first;
-    first.buffer_slot = 10 * run_pages;
-    first.page_count = run_pages;
-    first.packed_count = GaussianStreamingSystem::CHUNK_SIZE;
-    candidates.push_back(first);
+    CHECK(frustum_visible < baseline_visible);
+    CHECK(tiny_visible < baseline_visible);
+    CHECK(tiny_visible > 0);
+    CHECK(distance_visible < baseline_visible);
+    CHECK(distance_visible > 0);
 
-    StreamingUploadPipeline::UploadCoalescingCandidate second;
-    second.buffer_slot = 11 * run_pages;
-    second.page_count = run_pages;
-    second.packed_count = GaussianStreamingSystem::CHUNK_SIZE;
-    candidates.push_back(second);
-
-    StreamingUploadPipeline::UploadCoalescingCandidate tail;
-    tail.buffer_slot = 12 * run_pages;
-    tail.page_count = 1;
-    tail.packed_count = 128;
-    candidates.push_back(tail);
-
-    const uint64_t slot_bytes = uint64_t(GaussianStreamingSystem::CHUNK_SIZE) * sizeof(PackedGaussian);
-    const StreamingUploadPipeline::UploadCoalescingPlan plan =
-            StreamingUploadPipeline::_test_plan_coalesced_upload_batch(candidates, slot_bytes * 2);
-
-    CHECK(plan.coalesced_job_count == 2);
-    CHECK(plan.total_bytes == slot_bytes * 2);
-}
-
-TEST_CASE("[GaussianSplatting] Upload coalescing planner stops at partial or noncontiguous uploads") {
-    LocalVector<StreamingUploadPipeline::UploadCoalescingCandidate> candidates;
-
-    const uint32_t run_pages = GaussianStreamingSystem::ATLAS_PAGES_PER_MAX_CHUNK;
-    StreamingUploadPipeline::UploadCoalescingCandidate first;
-    first.buffer_slot = 20 * run_pages;
-    first.page_count = run_pages;
-    first.packed_count = GaussianStreamingSystem::CHUNK_SIZE;
-    candidates.push_back(first);
-
-    StreamingUploadPipeline::UploadCoalescingCandidate partial;
-    partial.buffer_slot = 21 * run_pages;
-    partial.page_count = run_pages;
-    partial.packed_count = GaussianStreamingSystem::CHUNK_SIZE;
-    partial.bytes_uploaded = sizeof(PackedGaussian);
-    candidates.push_back(partial);
-
-    StreamingUploadPipeline::UploadCoalescingCandidate gap;
-    gap.buffer_slot = 23 * run_pages;
-    gap.page_count = run_pages;
-    gap.packed_count = GaussianStreamingSystem::CHUNK_SIZE;
-    candidates.push_back(gap);
-
-    const uint64_t slot_bytes = uint64_t(GaussianStreamingSystem::CHUNK_SIZE) * sizeof(PackedGaussian);
-    const StreamingUploadPipeline::UploadCoalescingPlan plan =
-            StreamingUploadPipeline::_test_plan_coalesced_upload_batch(candidates, slot_bytes * 4);
-
-    CHECK(plan.coalesced_job_count == 1);
-    CHECK(plan.total_bytes == slot_bytes);
+    renderer.unref();
 }
 
 // PR-Q4 (#906): "[GaussianSplatting][RequiresGPU] Resident-selected failure does not pivot into streaming" is
@@ -2226,7 +2243,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] RenderScen
     // Control: the same scene without the override draws, with no refusal and a GPU sort.
     project_settings->set_setting(force_cpu_setting, false);
     {
-        GsTestRouteRender control(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE * 2), Size2i(128, 128),
+        GsTestRouteRender control(GsRouteCase::C2B_WORLD, route_pipeline_payload(gs_chunk::CHUNK_SIZE * 2), Size2i(128, 128),
                 Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f)), route_pipeline_projection(70.0f, 1.0f, 100.0f), "forced CPU sort control");
         control.use_real_frames();
         if (!control.warm_up()) {
@@ -2243,7 +2260,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] RenderScen
     }
 
     project_settings->set_setting(force_cpu_setting, true);
-    GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE * 2), Size2i(128, 128),
+    GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(gs_chunk::CHUNK_SIZE * 2), Size2i(128, 128),
             Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f)), route_pipeline_projection(70.0f, 1.0f, 100.0f), "forced CPU sort");
     route.use_real_frames();
     if (!route.warm_up()) {
@@ -2837,7 +2854,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Production
     project_settings->set_setting(gate_splats_setting, 1);
     project_settings->set_setting(gate_budget_setting, 1000.0f);
 
-    GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE * 2), Size2i(128, 128),
+    GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(gs_chunk::CHUNK_SIZE * 2), Size2i(128, 128),
             Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f)), route_pipeline_projection(70.0f, 1.0f, 100.0f), "production metrics");
     route.use_real_frames();
     if (!route.warm_up()) {
@@ -2989,7 +3006,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Cull ro
     }
     renderer->initialize();
 
-    const uint32_t total_gaussians = GaussianStreamingSystem::CHUNK_SIZE * 2;
+    const uint32_t total_gaussians = gs_chunk::CHUNK_SIZE * 2;
     LocalVector<Gaussian> gaussians;
     fill_gaussians(gaussians, total_gaussians);
 
@@ -3172,7 +3189,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage r
     }
     renderer->initialize();
 
-    const uint32_t total_gaussians = GaussianStreamingSystem::CHUNK_SIZE * 2;
+    const uint32_t total_gaussians = gs_chunk::CHUNK_SIZE * 2;
     LocalVector<Gaussian> gaussians;
     fill_gaussians(gaussians, total_gaussians);
 
@@ -3359,12 +3376,6 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] A rende
         CHECK_MESSAGE(String(stats.get(stage, String())) == String("skipped"), stage, " ", String(stats.get(stage, String())));
     }
     renderer->force_sort_for_view(scene_data.cam_transform); // The other former entrance.
-    CHECK(int64_t(renderer->get_render_stats().get("chunk_route_entries", int64_t(-1))) == 0);
-    // The zero above means something only if an entry is counted, at each of the three entrances.
-    for (int entrance = 0; entrance < 3; ++entrance) {
-        CHECK_FALSE(renderer->test_force_chunk_route_entry(entrance));
-        CHECK_MESSAGE(int64_t(renderer->get_render_stats().get("chunk_route_entries", int64_t(-1))) == entrance + 1, "entrance ", entrance);
-    }
 }
 
 TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] A world streamed from its file is refused by name and never enters the chunk route") {
@@ -3413,7 +3424,6 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] A world
             "route_uid ", String(stats.get("route_uid", String())));
     CHECK_FALSE(renderer->has_rendered_content());
     CHECK(renderer->get_visible_splat_count() == 0);
-    CHECK(int64_t(stats.get("chunk_route_entries", int64_t(-1))) == 0);
 
     // Another world that is refused for another reason is named as well, once.
     GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
@@ -3479,7 +3489,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Serial 
     }
     renderer->initialize();
 
-    const uint32_t total_gaussians = GaussianStreamingSystem::CHUNK_SIZE * 2;
+    const uint32_t total_gaussians = gs_chunk::CHUNK_SIZE * 2;
     LocalVector<Gaussian> gaussians;
     fill_gaussians(gaussians, total_gaussians);
 
@@ -3913,7 +3923,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Raster out
         GsTestPresentTargetConfig target{ Size2i(512, 288), Size2i(512, 288) };
         target.internal_format = hdr ? RD::DATA_FORMAT_R16G16B16A16_SFLOAT : RD::DATA_FORMAT_R8G8B8A8_UNORM;
         const String label = hdr ? "HDR view" : "LDR view";
-        GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE * 2), target,
+        GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(gs_chunk::CHUNK_SIZE * 2), target,
                 Transform3D(Basis(), Vector3(0.0f, 0.0f, 6.0f + float(hdr))), route_pipeline_projection(65.0f, 16.0f / 9.0f, 200.0f), label);
         if (!route.is_valid()) {
             FAIL(label, ": ", route.get_failure());
@@ -3949,7 +3959,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Final outp
     // the negative control: false, false, and the target is untouched. A format conversion needs RendererRD::CopyEffects,
     // which the GPU harness does not have, so the targets have the final output's format.
     const Vector2i resolution(128, 64);
-    GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE), Size2i(resolution),
+    GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(gs_chunk::CHUNK_SIZE), Size2i(resolution),
             Transform3D(Basis(), Vector3(0.0f, 0.0f, 6.0f)), route_pipeline_projection(65.0f, 16.0f / 9.0f, 200.0f), "final output copy");
     route.use_real_frames();
     if (!route.warm_up()) {
@@ -4091,7 +4101,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Tile rende
     project_settings->set_setting(composite_depth_setting, true);
 
     const Vector2i resolution(320, 180);
-    GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE), resolution,
+    GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(gs_chunk::CHUNK_SIZE), resolution,
             Transform3D(Basis(), Vector3(0.0f, 0.0f, 6.0f)), route_pipeline_projection(65.0f, 16.0f / 9.0f, 200.0f), "viewport composite");
     route.use_real_frames();
     if (!route.warm_up()) {
@@ -4125,7 +4135,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Scene comp
     ScopedProjectSetting composite_depth_guard(project_settings, composite_depth_setting);
     project_settings->set_setting(composite_depth_setting, true);
 
-    GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE), GsTestPresentTargetConfig{ Size2i(320, 180), Size2i(320, 180) },
+    GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(gs_chunk::CHUNK_SIZE), GsTestPresentTargetConfig{ Size2i(320, 180), Size2i(320, 180) },
             Transform3D(Basis(), Vector3(0.0f, 0.0f, 6.0f)), route_pipeline_projection(65.0f, 16.0f / 9.0f, 200.0f), "composite");
     route.use_real_frames();
     if (!route.warm_up()) {
@@ -4176,7 +4186,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Scene comp
     ScopedProjectSetting composite_depth_guard(project_settings, composite_depth_setting);
     project_settings->set_setting(composite_depth_setting, true);
 
-    GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE), GsTestPresentTargetConfig{ Size2i(320, 180), Size2i(320, 180) },
+    GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(gs_chunk::CHUNK_SIZE), GsTestPresentTargetConfig{ Size2i(320, 180), Size2i(320, 180) },
             Transform3D(Basis(), Vector3(0.0f, 0.0f, 6.0f)), route_pipeline_projection(65.0f, 16.0f / 9.0f, 200.0f), "composite");
     route.use_real_frames();
     if (!route.warm_up()) {
@@ -4230,7 +4240,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Scene comp
     ScopedProjectSetting composite_depth_guard(project_settings, composite_depth_setting);
     project_settings->set_setting(composite_depth_setting, true);
 
-    GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE), GsTestPresentTargetConfig{ Size2i(320, 180), Size2i(640, 360), RS::VIEWPORT_SCALING_3D_MODE_FSR },
+    GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(gs_chunk::CHUNK_SIZE), GsTestPresentTargetConfig{ Size2i(320, 180), Size2i(640, 360), RS::VIEWPORT_SCALING_3D_MODE_FSR },
             Transform3D(Basis(), Vector3(0.0f, 0.0f, 6.0f)), route_pipeline_projection(65.0f, 16.0f / 9.0f, 200.0f), "composite");
     route.use_real_frames();
     if (!route.warm_up()) {
@@ -4874,13 +4884,11 @@ TEST_CASE("[GaussianSplatting] a file-backed payload is accepted and described, 
 	CHECK(renderer->set_file_backed_payload_source(source) == OK);
 	CHECK(renderer->get_scene_state().gaussian_data.is_null());
 	CHECK(renderer->get_scene_state().payload_source_splat_count == 32);
-	CHECK(renderer->get_streaming_state().current_streaming_system.is_null());
 	const Dictionary stats = renderer->get_render_stats();
 	CHECK(String(stats.get(StringName("payload_mode"), String())) == String("streamable_uncompressed"));
 	CHECK(bool(stats.get(StringName("payload_streamable"), false)));
 	CHECK(bool(stats.get(StringName("payload_source_active"), false)));
 	CHECK_FALSE(bool(stats.get(StringName("resident_payload_active"), true)));
-	CHECK(int64_t(stats.get(StringName("chunk_route_entries"), int64_t(-1))) == 0);
 }
 
 TEST_CASE("[GaussianSplatting][Pipeline] InstancePipelineBuffers propagates world_submission_active flag") {
@@ -4900,187 +4908,6 @@ TEST_CASE("[GaussianSplatting][Pipeline] InstancePipelineInputs propagates world
 
 	inputs.world_submission_active = true;
 	CHECK(inputs.world_submission_active);
-}
-
-TEST_CASE("[GaussianSplatting][Pipeline] ChunkCullingStats tracks resident_chunks separately from loaded_chunks") {
-	StreamingVisibilityController::ChunkCullingStats stats;
-	CHECK(stats.loaded_chunks == 0);
-	CHECK(stats.resident_chunks == 0);
-
-	// Simulate: 3 CPU-loaded, only 2 atlas-resident.
-	stats.loaded_chunks = 3;
-	stats.resident_chunks = 2;
-	CHECK(stats.loaded_chunks == 3);
-	CHECK(stats.resident_chunks == 2);
-
-	// Reset clears both.
-	stats.reset();
-	CHECK(stats.loaded_chunks == 0);
-	CHECK(stats.resident_chunks == 0);
-}
-
-TEST_CASE("[GaussianSplatting][Pipeline] Chunk culling stats scope loaded counts to primary chunks") {
-	LocalVector<Gaussian> primary_gaussians;
-	fill_gaussians(primary_gaussians, GaussianStreamingSystem::CHUNK_SIZE + 128);
-	Ref<::GaussianData> primary_data;
-	primary_data.instantiate();
-	primary_data->set_gaussians(primary_gaussians);
-
-	Ref<GaussianStreamingSystem> system;
-	system.instantiate();
-	system->initialize(primary_data);
-	system->_test_reset_atlas_allocator(8 * GaussianStreamingSystem::ATLAS_PAGES_PER_MAX_CHUNK);
-
-	LocalVector<GaussianStreamingTypes::StreamingChunk> &primary_chunks = system->_test_get_primary_chunks();
-	REQUIRE(primary_chunks.size() >= 1);
-
-	system->_test_mark_chunk_loaded_for_eviction(0, 0, true, 1, 1, 10.0f);
-
-	LocalVector<Gaussian> secondary_gaussians;
-	fill_gaussians(secondary_gaussians, 128);
-	Ref<::GaussianData> secondary_data;
-	secondary_data.instantiate();
-	secondary_data->set_gaussians(secondary_gaussians);
-	system->register_asset(42, secondary_data);
-	system->_test_mark_chunk_loaded_for_eviction(42, 0, true, 1, 1, 10.0f);
-
-	CHECK(system->get_loaded_chunks() == 2);
-
-	Projection projection;
-	projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-	Transform3D camera_transform;
-	camera_transform.origin = Vector3(0.0f, 0.0f, 10.0f);
-	system->_test_get_visibility_controller().update_chunk_visibility(*system.ptr(), camera_transform, projection);
-
-	const Dictionary scoped_stats = system->get_chunk_culling_stats();
-	CHECK(uint32_t(int(scoped_stats["total_chunks"])) == primary_chunks.size());
-	CHECK(int(scoped_stats["loaded_chunks"]) == 1);
-	CHECK(int(scoped_stats["resident_chunks"]) == 1);
-	CHECK(int(scoped_stats["loaded_chunks"]) <= int(scoped_stats["total_chunks"]));
-	CHECK(int(scoped_stats["resident_chunks"]) <= int(scoped_stats["total_chunks"]));
-}
-
-TEST_CASE("[GaussianSplatting][Pipeline] StreamingGlobalAtlasRegistry exposes atlas_published_chunk_count") {
-	StreamingGlobalAtlasRegistry registry;
-	CHECK(registry.get_atlas_published_chunks() == 0);
-}
-
-// ---------------------------------------------------------------------------
-// Spatial grid visibility discovery (Issue #4)
-// ---------------------------------------------------------------------------
-
-TEST_CASE("[GaussianSplatting][Pipeline] ChunkSpatialGrid build produces correct cell coverage") {
-	// Create 4 chunks at known positions.
-	GaussianStreamingTypes::StreamingChunk chunks[4];
-	chunks[0].bounds = AABB(Vector3(0, 0, 0), Vector3(10, 10, 10));
-	chunks[0].center = Vector3(5, 5, 5);
-	chunks[1].bounds = AABB(Vector3(100, 0, 0), Vector3(10, 10, 10));
-	chunks[1].center = Vector3(105, 5, 5);
-	chunks[2].bounds = AABB(Vector3(0, 0, 100), Vector3(10, 10, 10));
-	chunks[2].center = Vector3(5, 5, 105);
-	chunks[3].bounds = AABB(Vector3(100, 0, 100), Vector3(10, 10, 10));
-	chunks[3].center = Vector3(105, 5, 105);
-
-	ChunkSpatialGrid grid;
-	grid.build(chunks, 4);
-
-	CHECK(grid.is_built());
-	CHECK(grid.built_for_chunk_count == 4);
-	CHECK(grid.dim_x >= 1);
-	CHECK(grid.dim_y >= 1);
-	CHECK(grid.dim_z >= 1);
-	CHECK(grid.cell_size > 0.0f);
-
-	// Query the full world bounds — should return all 4 chunks.
-	LocalVector<uint32_t> results;
-	grid.query_aabb(grid.world_bounds, results);
-	// De-dup to count unique indices.
-	bool seen[4] = { false, false, false, false };
-	uint32_t unique = 0;
-	for (uint32_t i = 0; i < results.size(); i++) {
-		CHECK(results[i] < 4);
-		if (!seen[results[i]]) {
-			seen[results[i]] = true;
-			unique++;
-		}
-	}
-	CHECK(unique == 4);
-}
-
-TEST_CASE("[GaussianSplatting][Pipeline] ChunkSpatialGrid query_aabb returns bounded subset") {
-	// 100 chunks spread along the X axis at 20-unit intervals.
-	const uint32_t N = 100;
-	LocalVector<GaussianStreamingTypes::StreamingChunk> chunks;
-	chunks.resize(N);
-	for (uint32_t i = 0; i < N; i++) {
-		float x = float(i) * 20.0f;
-		chunks[i].bounds = AABB(Vector3(x, 0, 0), Vector3(10, 10, 10));
-		chunks[i].center = Vector3(x + 5, 5, 5);
-	}
-
-	ChunkSpatialGrid grid;
-	grid.build(chunks.ptr(), N);
-	CHECK(grid.is_built());
-
-	// Query a small AABB covering only the first ~5 chunks.
-	AABB small_query(Vector3(-5, -5, -5), Vector3(100, 20, 20));
-	LocalVector<uint32_t> results;
-	grid.query_aabb(small_query, results);
-
-	// De-dup.
-	LocalVector<uint8_t> visited;
-	visited.resize(N);
-	memset(visited.ptr(), 0, N);
-	uint32_t unique = 0;
-	for (uint32_t i = 0; i < results.size(); i++) {
-		if (!visited[results[i]]) {
-			visited[results[i]] = 1;
-			unique++;
-		}
-	}
-
-	// Should find far fewer than all 100 chunks.
-	CHECK(unique < N);
-	CHECK(unique >= 4); // at least the first few chunks in the query range
-}
-
-TEST_CASE("[GaussianSplatting][Pipeline] ChunkSpatialGrid query_nearby returns local chunks") {
-	// 3 chunks: one at origin, one nearby, one far.
-	GaussianStreamingTypes::StreamingChunk chunks[3];
-	chunks[0].bounds = AABB(Vector3(0, 0, 0), Vector3(10, 10, 10));
-	chunks[0].center = Vector3(5, 5, 5);
-	chunks[1].bounds = AABB(Vector3(20, 0, 0), Vector3(10, 10, 10));
-	chunks[1].center = Vector3(25, 5, 5);
-	chunks[2].bounds = AABB(Vector3(5000, 0, 0), Vector3(10, 10, 10));
-	chunks[2].center = Vector3(5005, 5, 5);
-
-	ChunkSpatialGrid grid;
-	grid.build(chunks, 3);
-	CHECK(grid.is_built());
-
-	// Query nearby the origin with radius=1 cell.
-	LocalVector<uint32_t> nearby;
-	grid.query_nearby(Vector3(5, 5, 5), 1, nearby);
-
-	// Should find at least chunk 0 (at origin) but not chunk 2 (far away).
-	bool found_0 = false;
-	bool found_2 = false;
-	for (uint32_t i = 0; i < nearby.size(); i++) {
-		if (nearby[i] == 0) {
-			found_0 = true;
-		}
-		if (nearby[i] == 2) {
-			found_2 = true;
-		}
-	}
-	CHECK(found_0);
-	CHECK_FALSE(found_2);
-}
-
-TEST_CASE("[GaussianSplatting][Pipeline] Spatial grid threshold gates grid usage") {
-	// Verify that the SPATIAL_GRID_MIN_CHUNKS threshold is a sensible guard.
-	CHECK(StreamingVisibilityController::SPATIAL_GRID_MIN_CHUNKS > 0);
-	CHECK(StreamingVisibilityController::SPATIAL_GRID_MIN_CHUNKS <= 128);
 }
 
 // ---------------------------------------------------------------------------
@@ -5136,33 +4963,6 @@ TEST_CASE("[GaussianSplatting][Pipeline] InMemoryChunkPayloadSource indexed snap
 	CHECK(snapshot[0].position.is_equal_approx(gaussians[5].position));
 	CHECK(snapshot[1].position.is_equal_approx(gaussians[10].position));
 	CHECK(snapshot[2].position.is_equal_approx(gaussians[20].position));
-}
-
-TEST_CASE("[GaussianSplatting][Pipeline] Streaming system set_chunk_payload_source and detach_source_data") {
-	LocalVector<Gaussian> gaussians;
-	fill_gaussians(gaussians, 256);
-	Ref<::GaussianData> data;
-	data.instantiate();
-	data->set_gaussians(gaussians);
-
-	Ref<InMemoryChunkPayloadSource> source;
-	source.instantiate();
-	source->set_data(data);
-
-	Ref<GaussianStreamingSystem> system;
-	system.instantiate();
-	system->initialize(data);
-
-	// Set payload source on primary asset (id=0).
-	system->set_chunk_payload_source(0, source);
-
-	// Detach should succeed now that a payload source is set.
-	system->detach_source_data(0);
-
-	// After detach, the streaming system's internal data ref should be gone,
-	// but the payload source should still be valid for chunk reads.
-	CHECK(source->is_valid());
-	CHECK(source->get_count() == 256);
 }
 
 // ---------------------------------------------------------------------------

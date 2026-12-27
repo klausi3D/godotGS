@@ -1948,18 +1948,6 @@ class CoverageWiring(unittest.TestCase):
         self.assertIn("img.save_png(dir.path_join(file))", gd)
         self.assertIn('_result["screenshots"]', gd)
 
-    def test_the_engine_publishes_every_coverage_key(self) -> None:
-        core = ROOT / "modules" / "gaussian_splatting" / "core"
-        keys = (core / "streaming_analytics_frame.h").read_text(encoding="utf-8")
-        surface = (core / "streaming_diagnostics_surface.cpp").read_text(encoding="utf-8")
-        for name in ps.COVERAGE_COLUMNS:
-            self.assertIn(f"X({name})", keys, name)
-            self.assertIn(f"analytics[AK::{name}] =", surface, name)
-        build = (core / "gaussian_streaming.cpp").read_text(encoding="utf-8")
-        body = build[build.index("void GaussianStreamingSystem::_build_visible_chunk_list()"):]
-        body = body[:body.index("\n}\n")]
-        self.assertIn("scheduler.last_needed_not_resident_chunk_count = needed_not_resident_chunks;", body)
-
     def test_the_probe_judges_moving_rows_with_the_manifest(self) -> None:
         src = (HERE / "run_probe.py").read_text(encoding="utf-8")
         self.assertIn("summarise_path(trace, run, path, gt, args.passes, manifest)", src)

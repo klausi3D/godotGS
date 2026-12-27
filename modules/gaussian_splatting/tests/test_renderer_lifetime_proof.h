@@ -85,7 +85,6 @@
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_manager.h"
 #include "../core/gaussian_splat_scene_director.h"
-#include "../core/gaussian_streaming.h"
 #include "../interfaces/render_device_manager.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/tile_renderer.h"
@@ -667,8 +666,7 @@ TEST_CASE("[GaussianSplatting][Renderer][Lifetime][SceneTree][RequiresGPU] rende
 
 // ---------------------------------------------------------------------------
 // Scenario B: failed_init — a renderer without a graphics device is initialized, asked for frames and destroyed; assert clean
-// teardown. Skip-via-emit if a device is present. (Until 2026-12-23: GaussianStreamingSystem::initialize() without a device,
-// which "Initialize without device emits at most one ERR_PRINT" checks in the strict [Streaming Pipeline] lane.)
+// teardown. Skip-via-emit if a device is present.
 // ---------------------------------------------------------------------------
 TEST_CASE("[GaussianSplatting][Renderer][Lifetime][FailedInit] failed_init lifetime proof") {
 	// Tag is intentionally NOT [RequiresGPU]; this scenario asserts the
@@ -680,9 +678,7 @@ TEST_CASE("[GaussianSplatting][Renderer][Lifetime][FailedInit] failed_init lifet
 	// singleton — as before — meant the renderer could obtain a device via
 	// the manager/RenderingServer path and the assertions below
 	// would then target the wrong branch.
-	// Mirrors the pattern PR #383 shipped in
-	// test_gaussian_streaming_lifecycle.cpp:810-820. (Codex PR #386
-	// review, P2.)
+	// (Codex PR #386 review, P2.)
 	bool has_device = RenderingDevice::get_singleton() != nullptr;
 	const char *which_device = "RD singleton";
 	if (!has_device) {

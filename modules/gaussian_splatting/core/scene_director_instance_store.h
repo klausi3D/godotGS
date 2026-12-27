@@ -85,11 +85,7 @@ struct GaussianSplatSceneDirector::AssetRecord {
 // single world_mutex, preserving the one ThreadOwnedMutex ownership record
 // the renderer-contract-boundary guard depends on.
 //
-// InstanceRecord::last_lod deliberately stays inside the record and is
-// written in place by the render-thread LOD walk
-// (update_instance_lods_for_renderer). That LOD cache belongs to a later
-// slice (S9), so the store exposes mutable_records() for the walk and hands
-// out const views everywhere else.
+// InstanceRecord::last_lod stays 0: the walk that changed it went with the chunk route.
 class GaussianSplatSceneDirector::InstanceStore {
 public:
     // --- instance queries ---

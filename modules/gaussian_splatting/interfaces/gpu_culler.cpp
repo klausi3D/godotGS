@@ -261,8 +261,7 @@ void GPUCuller::update_culling_settings() {
     }
 
     // #1087: these feed lod_cached_*; a project-setting/tier change must refresh the
-    // cache, or the depth pass keeps the old cut while streaming already follows the
-    // new value (GaussianSplatRenderer::get_streaming_load_distance_limit()).
+    // cache, or the depth pass keeps the old cut.
     if (!culling_config.lod_min_screen_size_override &&
             !Math::is_equal_approx(culling_config.lod_min_screen_size, min_screen_setting)) {
         culling_config.lod_min_screen_size = min_screen_setting;

@@ -245,8 +245,8 @@ var _proof_queue_pressure_frames := 0
 var _proof_queue_pressure_candidate_frames := 0
 # #1086: needed-set accounting, kept per window so the proof metrics cover the same
 # frames as the proof window (steady_overall when it has samples). "Needed" is the
-# engine's set of visible chunks inside the load distance; see needed_chunks in
-# streaming_diagnostics_surface.cpp.
+# engine's set of visible chunks inside the load distance; the engine part
+# (needed_chunks) went with the chunk-streaming route.
 var _proof_needed_set_available := false
 var _proof_needed_set_all: Dictionary = {}
 var _proof_needed_set_steady: Dictionary = {}

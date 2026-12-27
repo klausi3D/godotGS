@@ -27,7 +27,6 @@
 // Forward declarations
 class GaussianData;
 class GaussianSplatAsset;
-class GaussianStreamingSystem;
 class ColorGradingResource;
 struct StaticChunk;
 

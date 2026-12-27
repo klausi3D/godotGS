@@ -319,7 +319,6 @@ func _run_refused_file() -> void:
 	var stats := _renderer.get_render_stats()
 	_check(lit == 0, "refused file: %d lit pixels" % lit)
 	_check(str(stats.get("hlod_reason", "")) == "hlod_file_backed_world_needs_paged_package", "refused file: reason '%s'" % stats.get("hlod_reason", ""))
-	_check(int(stats.get("chunk_route_entries", -1)) == 0, "the chunk route was entered (%s)" % stats.get("chunk_route_entries", "missing"))
 	metrics["refused_file_lit_pixels"] = lit
 
 

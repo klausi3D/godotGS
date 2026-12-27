@@ -52,7 +52,7 @@
 #include "hlod_contract_lifecycle.h"
 #include "hlod_shadow_refresh.h"
 #include "hlod_route_exit.h"
-#include "../core/gaussian_streaming.h"
+#include "../core/streaming_chunk_payload_source.h"
 #include "tile_renderer.h"
 #include "gpu_performance_monitor.h"
 #include "render_frame_context_manager.h"
@@ -96,7 +96,6 @@ class RenderDeviceOrchestrator;
 class RenderDebugStateOrchestrator;
 class RenderDiagnosticsOrchestrator;
 class RenderSortingOrchestrator;
-class RenderStreamingOrchestrator;
 class RenderQualityOrchestrator;
 class RenderConfigOrchestrator;
 class RenderInstancingOrchestrator;
@@ -232,14 +231,6 @@ public:
     struct RuntimeFidelityPolicy {
         bool preserve_source_fidelity = false;
         uint32_t runtime_budget_splats = 0;
-    };
-
-    // Only the unreachable chunk orchestrator still takes this; it goes with that file (one-route PR-13).
-    struct FrameBackendPlan {
-        RuntimeFidelityPolicy runtime_policy;
-        bool streaming_requested = false;
-        bool prefer_resident_backend = false;
-        bool should_attempt_streaming_bootstrap = false;
     };
 
     // Defined in core/ so the scene director's headers can name them without this header.
@@ -592,7 +583,6 @@ public:
     std::unique_ptr<RenderDebugStateOrchestrator> debug_state_orchestrator;
     std::unique_ptr<RenderDiagnosticsOrchestrator> diagnostics_orchestrator;
     std::unique_ptr<RenderSortingOrchestrator> sorting_orchestrator;
-    std::unique_ptr<RenderStreamingOrchestrator> streaming_orchestrator;
     std::unique_ptr<RenderQualityOrchestrator> quality_orchestrator;
     std::unique_ptr<RenderConfigOrchestrator> config_orchestrator;
     std::unique_ptr<RenderInstancingOrchestrator> instancing_orchestrator;
@@ -727,15 +717,6 @@ public:
     void _prepare_render_frame_context(RenderDataRD *p_render_data, const Transform3D &p_world_to_camera_transform,
             const Projection &p_projection, const Projection &p_render_projection, bool p_defer_render_buffers_commit,
             RenderFrameContext &r_context);
-    void _run_pipeline_entry(const RenderFrameContext &p_frame_context,
-            bool p_has_render_data, const String &p_cull_skip_reason, const String &p_sort_skip_reason,
-            RenderFallbackReason p_cull_skip_reason_code, RenderFallbackReason p_sort_skip_reason_code,
-            bool p_set_skip_metrics, bool p_clear_cull_state_on_skip);
-    void _run_cull_sort_pipeline_frame(RenderDataRD *p_render_data, const Transform3D &p_world_to_camera_transform,
-            const Projection &p_projection, const Projection &p_render_projection, RenderSceneBuffersRD *p_render_buffers,
-            bool p_has_render_data, const String &p_cull_skip_reason, const String &p_sort_skip_reason,
-            RenderFallbackReason p_cull_skip_reason_code, RenderFallbackReason p_sort_skip_reason_code,
-            bool p_set_skip_metrics, bool p_clear_cull_state_on_skip);
     void _set_instance_backend_diagnostics(InstanceBackendPolicy p_backend_policy, const String &p_reason,
             bool p_contract_ready, const String &p_contract_shape = "atlas_emulation");
     bool _publish_resident_direct_data_contract(String *r_reason = nullptr);
@@ -986,8 +967,6 @@ public:
     void publish_hlod_world_admission_reason();
     mutable Mutex hlod_admission_reason_mutex;
     String hlod_admission_reason_published;
-    // The chunk route's frame report into the device ledger (report-only until Step C, ADR D-11). Render thread.
-    void report_chunk_route_to_device_vram_ledger(uint64_t p_chunk_bytes);
     // p_renderer_teardown: called from _teardown_resources(). It must not query the rendering server; RSG::rasterizer
     // can already be freed (rendering_server_default.cpp memdeletes it without nulling), and no refusal is retained.
     void release_hlod_resources(bool p_renderer_teardown = false);
@@ -1195,7 +1174,6 @@ public:
     void reconcile_hlod_committed_edit();
     void release_hlod_committed_edit();
     // An edited world has exactly one route: the HLOD streamed one (or nothing). Never an alternate backend.
-    static void apply_hlod_edit_backend_override(bool p_committed_here, FrameBackendPlan &r_plan);
 
     // How the HLOD publish attempt builds a route (package F1). A committed edit is served by the streamer only: it forces
     // streaming, and where streaming is unsupported, or the edit could not be laid over this capture, NO route is built
@@ -1332,15 +1310,6 @@ public:
     void update_pipeline_features(RenderingDevice *p_device);
     CullStageOutput cull_for_view(const Transform3D &p_world_to_camera_transform, const Projection &p_projection, const Size2i &p_viewport_size) {
         return _cull_for_view(p_world_to_camera_transform, p_projection, p_viewport_size);
-    }
-    void run_cull_sort_pipeline_frame(RenderDataRD *p_render_data, const Transform3D &p_world_to_camera_transform,
-            const Projection &p_projection, const Projection &p_render_projection, RenderSceneBuffersRD *p_render_buffers,
-            bool p_has_render_data, const String &p_cull_skip_reason, const String &p_sort_skip_reason,
-            RenderFallbackReason p_cull_skip_reason_code, RenderFallbackReason p_sort_skip_reason_code,
-            bool p_set_skip_metrics, bool p_clear_cull_state_on_skip) {
-        _run_cull_sort_pipeline_frame(p_render_data, p_world_to_camera_transform, p_projection, p_render_projection,
-                p_render_buffers, p_has_render_data, p_cull_skip_reason, p_sort_skip_reason,
-                p_cull_skip_reason_code, p_sort_skip_reason_code, p_set_skip_metrics, p_clear_cull_state_on_skip);
     }
 
     /// @}
@@ -1528,16 +1497,6 @@ public:
     }
 
     /**
-     * @brief Distance beyond which no splat is drawn (LOD max distance / LOD bias), or 0 when unbounded.
-     * Streaming bounds chunk demand by it, so no chunk is loaded that cannot be drawn (#1087).
-     */
-    float get_streaming_load_distance_limit() const {
-        if (subsystem_state.gpu_culler.is_null()) {
-            return 0.0f; // #722 terminal-state default: unbounded
-        }
-        return GPUCuller::compute_effective_max_distance(subsystem_state.gpu_culler->get_config());
-    }
-    /**
      * @brief The HLOD cut's distance limit (renderer/hlod_view_distance_limit.h): lod_max_distance as the world set it
      * (GaussianSplatWorld3D max_render_distance), not divided by lod_bias, which acts through tau on that route; 0 when
      * LOD is off or no distance is set.
@@ -1549,25 +1508,6 @@ public:
         const auto &config = subsystem_state.gpu_culler->get_config();
         return config.lod_enabled && config.lod_max_distance > 0.0f ? config.lod_max_distance : 0.0f;
     }
-    /**
-     * @brief Re-reads the culler's LOD settings (as the sort pass does each frame) and returns the
-     * resulting load distance limit, so streaming and the draw pass use the same value this frame.
-     */
-    float refresh_streaming_load_distance_limit() {
-        if (subsystem_state.gpu_culler.is_null()) {
-            return 0.0f;
-        }
-        subsystem_state.gpu_culler->update_culling_settings();
-        subsystem_state.gpu_culler->update_lod_cache();
-        // The chunk route (until C1b) keeps the old default load distance: a max distance of 0 means
-        // kChunkRouteDefaultLoadDistance there, so an untouched old world does not start loading without a bound (#1815).
-        auto config = subsystem_state.gpu_culler->get_config();
-        if (!(config.lod_max_distance > 0.0f)) {
-            config.lod_max_distance = kChunkRouteDefaultLoadDistance;
-        }
-        return GPUCuller::compute_effective_max_distance(config);
-    }
-    static constexpr float kChunkRouteDefaultLoadDistance = 1000.0f;
     /** @brief Test hook: follow the project/tier LOD max distance instead of a per-renderer override. */
     void test_clear_lod_max_distance_override() {
         if (subsystem_state.gpu_culler.is_valid()) {
@@ -2411,8 +2351,6 @@ public:
      * @param p_chunks Vector of static chunk definitions.
      */
     void set_static_chunks(const Vector<StaticChunk> &p_chunks) override;
-    void set_streaming_config_overrides(const GaussianStreamingSystem::ConfigOverrides &p_overrides);
-    GaussianStreamingSystem::ConfigOverrides get_streaming_config_overrides() const;
 
     /** @brief Clears all static chunk definitions. */
     void clear_static_chunks();
@@ -2506,7 +2444,6 @@ public:
     void test_disable_rasterizer();
     bool test_copy_final_output(RID p_source, RID p_destination, const Size2i &p_viewport_size);
     void test_force_disable_streaming();
-    bool test_force_chunk_route_entry(int p_entrance); // Proves that chunk_route_entries counts; 0 bootstrap, 1 frame, 2 tick.
     bool test_has_output_compositor() const;
     RID test_get_cached_render_depth() const;
     uint32_t test_get_output_blit_variant_count() const;

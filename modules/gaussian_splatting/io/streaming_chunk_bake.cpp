@@ -3,7 +3,7 @@
 #include "../core/gaussian_data.h"
 #include "../core/gs_vector_alloc.h"
 #include "../core/gaussian_splat_asset.h"
-#include "../core/gaussian_streaming.h"
+#include "../core/gs_chunk_constants.h"
 #include "../core/streaming_quantization.h"
 
 #include <cstring>
@@ -64,7 +64,7 @@ void bake_streaming_chunks_for_asset(
         return;
     }
 
-    const uint32_t chunk_size = GaussianStreamingSystem::CHUNK_SIZE;
+    const uint32_t chunk_size = gs_chunk::CHUNK_SIZE;
     const uint32_t splat_count = uint32_t(total);
     const uint32_t num_chunks = (splat_count + chunk_size - 1) / chunk_size;
 
@@ -79,9 +79,7 @@ void bake_streaming_chunks_for_asset(
         return;
     }
 
-    // Per-asset registration path does NOT consume Morton-sorted primary
-    // source indices (see gaussian_streaming.cpp build_primary_spatial=false
-    // at the call site); keep them empty unless explicitly asked.
+    // Keep the Morton-sorted primary source indices empty unless explicitly asked.
     PackedInt32Array primary_indices;
     if (p_include_primary_morton) {
         // Reserved for future primary-spatial bakes. Per the current plan,

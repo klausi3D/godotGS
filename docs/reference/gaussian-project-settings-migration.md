@@ -79,6 +79,7 @@ the table have no such record and are not listed.
 | `compression/max_chunk_size` | loaded/validated by `QuantizationConfig` but unused in chunk construction | [#482](https://github.com/klausi3D/godotGS/issues/482) |
 | `compression/min_chunk_size` | loaded only for a cosmetic compression-ratio log line | [#482](https://github.com/klausi3D/godotGS/issues/482) |
 | `debug/enable_mainloop_probes` | registered but never read | — |
+| `debug/layout_hint_validation_strict` | alias of `streaming/layout_hint_validation_strict`, removed with it | — |
 | `max_gpu_buffer_count` | registered but never read | — |
 | `pipeline/enable_two_stage_sort` | configured feature not implemented; value never consumed | [#481](https://github.com/klausi3D/godotGS/issues/481) |
 | `pipeline/sh_amortization_disable_on_visibility_change` | validated by `PipelineFeatureSet` but never reaches `render_params` | [#487](https://github.com/klausi3D/godotGS/issues/487) |
@@ -87,6 +88,7 @@ the table have no such record and are not listed.
 | `sorting/hybrid_trigger_elements` | configured feature not implemented; value never consumed | [#480](https://github.com/klausi3D/godotGS/issues/480) |
 | `sorting/onesweep_max_elements` | read/sanitized but the AUTO selector uses only the two documented strategy boundaries | — (incoherent under the 2-boundary AUTO model) |
 | `streaming/async_io_enabled` | registered but never read | — |
+| `streaming/layout_hint_validation_strict` | checked the layout of the chunk-streaming route, whose code is deleted | — |
 | `streaming/sh_progressive_load` | configured feature not implemented; value never consumed | [#483](https://github.com/klausi3D/godotGS/issues/483) |
 | `data/use_float16_storage` | selected a Float16 GPU layout that no shader could read; `is_float16_storage_enabled()` had zero callers | — (the layout saved nothing: it narrowed fields then padded back to the same 144 bytes) |
 | `data/float16_positions` | fed only the above; never reached any shader | — |
@@ -116,7 +118,6 @@ canonical key by renaming it manually — the value is not auto-migrated on save
 | `sorting/target_sort_time_ms` | `diagnostics/sort_target_time_ms` | it is a diagnostics/telemetry target, not a sorting control ([#168](https://github.com/klausi3D/godotGS/issues/168)) |
 | `gpu_sorting/target_sort_time_ms` | `diagnostics/sort_target_time_ms` | older spelling of the same key; `sorting/…` is the intermediate alias ([#168](https://github.com/klausi3D/godotGS/issues/168)) |
 | `pipeline/enable_all_experimental` | `pipeline/enable_all_pipeline_experimental` | old name wrongly implied engine-wide scope ([#169](https://github.com/klausi3D/godotGS/issues/169)) |
-| `debug/layout_hint_validation_strict` | `streaming/layout_hint_validation_strict` | control belongs to the streaming layout path, not generic debug ([#173](https://github.com/klausi3D/godotGS/issues/173)) |
 
 Read precedence for the target-sort-time family is
 `diagnostics/sort_target_time_ms` → `sorting/target_sort_time_ms` →

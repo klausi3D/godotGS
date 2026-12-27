@@ -52,15 +52,15 @@ From a raw capture to a running scene, godotGS keeps the splatting workflow insi
 
     <span class="gs-card-meta">hlod · paged worlds · one route</span>
 
--   __Chunk streaming (older route)__
+-   __Streaming__
 
     ---
 
-    Streamed worlds without an HLOD tree still use fixed-size chunks with distance-based LOD. This route is scheduled for removal.
+    Which files are read from the disk while the game runs, and which are loaded whole.
 
-    [Streaming system →](streaming.md)
+    [Streaming →](streaming.md)
 
-    <span class="gs-card-meta">chunks · distance lod</span>
+    <span class="gs-card-meta">file formats · memory</span>
 
 -   __Animate splats__
 
