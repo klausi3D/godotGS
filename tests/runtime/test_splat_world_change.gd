@@ -1056,7 +1056,9 @@ func _halves(color: Color, left: int, right: int) -> GaussianSplatWorld:
 	file.close()
 	var loader := PLYLoader.new()
 	var loaded := loader.load_file(path)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	for left_over in [path, path.get_basename() + ".gsplatcache"]: # The loader writes the second one.
+		if FileAccess.file_exists(left_over):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(left_over))
 	if loaded != OK:
 		return null
 	var world := GaussianSplatWorld.new()
