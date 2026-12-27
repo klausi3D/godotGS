@@ -49,8 +49,6 @@ struct Capture {
 	LocalVector<Vector3> sh;
 	uint32_t first_order = 0;
 	uint32_t high_order = 0;
-	uint64_t decode_nsec = 0;
-	uint64_t second_take_nsec = 0;
 };
 
 struct CaptureRun {
@@ -73,8 +71,6 @@ struct CaptureRun {
 				capture.ok = self->source->capture_chunk_snapshot(range.first, range.count,
 						capture.gaussians, capture.sh, capture.first_order, capture.high_order);
 			}
-			capture.decode_nsec = self->source->take_thread_last_capture_decode_nsec();
-			capture.second_take_nsec = self->source->take_thread_last_capture_decode_nsec();
 		}
 	}
 };
@@ -91,12 +87,9 @@ inline bool check_payload(const Fixture &p_fixture, const Range &p_range, const 
 	}
 	CHECK(p_capture.first_order == p_fixture.sh_first_order);
 	CHECK(p_capture.high_order == p_fixture.sh_high_order);
-	CHECK(p_capture.second_take_nsec == 0u);
 	if (p_range.count == 0u) {
-		CHECK(p_capture.decode_nsec == 0u);
 		return true;
 	}
-	CHECK(p_capture.decode_nsec > 0u);
 	LocalVector<Gaussian> expected;
 	LocalVector<Vector3> expected_sh;
 	expected.resize(p_range.count);
@@ -294,8 +287,6 @@ inline void identity(bool p_verify_digest) {
 			}
 		}
 		check_stats(fixture, *run.source.ptr(), p_verify_digest, worker);
-		// A worker's per-thread decode sample cannot leak to the calling main thread.
-		CHECK(run.source->take_thread_last_capture_decode_nsec() == 0u);
 	}
 }
 

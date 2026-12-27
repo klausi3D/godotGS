@@ -8,12 +8,6 @@
 #include <cstring>
 #include <utility>
 
-namespace {
-// K9's per-thread, take-once span is shared across source instances on a thread,
-// matching the original chunk source. It is not worker wall latency or zstd time.
-thread_local uint64_t last_capture_decode_nsec = 0;
-} // namespace
-
 PayloadPageStore::~PayloadPageStore() {
 	shutdown();
 }
@@ -682,7 +676,6 @@ Error PayloadPageStore::decode_gsq_page(const StoredPage &p_page, DecoderLease &
 		return error;
 	}
 	r_page.digest_status = p_verify_decoded_digest ? DIGEST_CHECKED : DIGEST_SKIPPED;
-	last_capture_decode_nsec += decode_nsec;
 	{
 		MutexLock lock(mutex);
 		counters.pages_verified++;
@@ -762,7 +755,6 @@ Error PayloadPageStore::decode_gsq_subrange(const StoredPage &p_page, DecoderLea
 		counters.last_failure_reason = r_reason;
 		return error;
 	}
-	last_capture_decode_nsec += decode_nsec;
 	{
 		MutexLock lock(mutex);
 		counters.pages_verified++;
@@ -809,10 +801,7 @@ void PayloadPageStore::record_decoded_content(uint64_t p_id, const Gaussian *p_g
 	}
 }
 
-void PayloadPageStore::begin_capture(bool p_reset_decode_span) {
-	if (p_reset_decode_span) {
-		last_capture_decode_nsec = 0;
-	}
+void PayloadPageStore::begin_capture() {
 	MutexLock lock(mutex);
 	counters.captures++;
 	if (Thread::is_main_thread()) { ++counters.captures_on_main_thread; }
@@ -828,12 +817,6 @@ void PayloadPageStore::end_capture(bool p_success, const String &p_reason, bool 
 		if (p_reason == "v4_payload_digest_mismatch") { counters.digest_verification_failures++; }
 		counters.last_failure_reason = p_reason;
 	}
-}
-
-uint64_t PayloadPageStore::take_thread_last_capture_decode_nsec() {
-	const uint64_t nsec = last_capture_decode_nsec;
-	last_capture_decode_nsec = 0;
-	return nsec;
 }
 
 #ifdef TESTS_ENABLED

@@ -43,8 +43,7 @@
 //   1. The index is bounded by the vector's own size(). A failed resize shrinks the
 //      bound along with the buffer, so the write stays in range. NOTE this covers the
 //      write only: a *later* indexed read against a different bound can still trap
-//      (see the pair in gaussian_streaming.cpp vs render_streaming_orchestrator.cpp,
-//      where one traps and one does not, for exactly this reason).
+//      if the reader does not check it too.
 //   2. The count is a compile-time constant that does not scale with scene, asset or
 //      file data (a literal, or a fixed ring-buffer capacity). The index then cannot
 //      exceed what a successful resize produced, and a failure means the allocator
