@@ -64,11 +64,15 @@ using GaussianSplatting::InstancePipelineContract::InvariantViolationReason;
 constexpr uint32_t kPrimaryResidentAssetId = 0u;
 
 struct ResidentChunkDescriptor {
-	AABB bounds;
+	AABB bounds; // Of a static chunk only, see bounds_of().
 	Vector<uint32_t> source_indices;
 	uint32_t start_idx = 0;
 	uint32_t count = 0;
 	bool source_index_remapped = false;
+
+	// Of the splats copied for this chunk. A script may edit the live storage at any time, also from a thread of its own: only the
+	// copy, which is made under the lock of the data, is read here.
+	AABB bounds_of(const LocalVector<Gaussian> &p_copied) const;
 };
 
 struct ResidentAssetDescriptor {
@@ -109,6 +113,10 @@ static AABB _compute_contiguous_chunk_bounds(const LocalVector<Gaussian> &p_gaus
 		size = Vector3(0.001f, 0.001f, 0.001f);
 	}
 	return AABB(min_pos, size);
+}
+
+AABB ResidentChunkDescriptor::bounds_of(const LocalVector<Gaussian> &p_copied) const {
+	return source_index_remapped ? bounds : _compute_contiguous_chunk_bounds(p_copied, 0, p_copied.size());
 }
 
 static GaussianDCEncoding _resolve_data_dc_encoding(const Ref<GaussianData> &p_data) {
@@ -210,13 +218,11 @@ static bool _upload_typed_storage_buffer(GaussianSplatRenderer *p_renderer, Rend
 		return true;
 	}
 
-	const LocalVector<Gaussian> &gaussians = p_asset.data->get_gaussian_storage();
 	for (uint32_t start = 0; start < total_count; start += GaussianStreamingSystem::CHUNK_SIZE) {
 		const uint32_t count = MIN<uint32_t>(GaussianStreamingSystem::CHUNK_SIZE, total_count - start);
 		ResidentChunkDescriptor descriptor;
 		descriptor.start_idx = start;
 		descriptor.count = count;
-		descriptor.bounds = _compute_contiguous_chunk_bounds(gaussians, start, count);
 		r_chunks.push_back(descriptor);
 	}
 	return true;
@@ -937,6 +943,12 @@ bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, St
 			if (chunk_descriptors.is_empty()) {
 				continue;
 			}
+#ifdef TESTS_ENABLED
+			if (std::function<void()> edit = std::move(resource_state.resident_test_before_chunk_copy)) {
+				resource_state.resident_test_before_chunk_copy = nullptr;
+				edit();
+			}
+#endif
 
 			AssetMetaGPU asset_meta = {};
 			asset_meta.lod_count = 1;
@@ -988,6 +1000,7 @@ bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, St
 					return false;
 				}
 
+				const AABB chunk_bounds = descriptor.bounds_of(gaussian_snapshot); // Of the whole chunk, before it is thinned.
 				// Importance-ordered LOD: when the atlas is over the VRAM budget, keep the top
 				// splats of THIS chunk (by the culler's opacity*scale importance) so every
 				// spatial region keeps its most important splats -- preserves coverage on
@@ -1116,8 +1129,8 @@ bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, St
 				// quantization_buffer.chunks[quant_base]. quant_count is 1 (one bounds set/chunk).
 				chunk_meta.quant_base = quantize_atlas ? quant_id : 0u;
 				chunk_meta.quant_count = quantize_atlas ? 1u : 0u;
-				const Vector3 chunk_center = descriptor.bounds.get_center();
-				const Vector3 chunk_half = descriptor.bounds.size * 0.5f;
+				const Vector3 chunk_center = chunk_bounds.get_center();
+				const Vector3 chunk_half = chunk_bounds.size * 0.5f;
 				chunk_meta.bounds_center_local[0] = chunk_center.x;
 				chunk_meta.bounds_center_local[1] = chunk_center.y;
 				chunk_meta.bounds_center_local[2] = chunk_center.z;
@@ -1758,9 +1771,10 @@ bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_r
             chunk_meta.reserved_node_y = asset.chunk_count; // Asset-local, independent of other assets' table offsets.
             chunk_meta.reserved_node_z = gs_splat_identity::world_local_bits(GaussianStreamingSystem::CHUNK_SIZE) |
                     (index_bits << GS_CHUNK_INDEX_BITS_SHIFT);
-            const Vector3 chunk_center = chunk.bounds.get_center();
+            const AABB chunk_bounds = chunk.bounds_of(gaussians);
+            const Vector3 chunk_center = chunk_bounds.get_center();
             for (int a = 0; a < 3; ++a) { chunk_meta.bounds_center_local[a] = chunk_center[a]; }
-            chunk_meta.bounds_radius_local = (chunk.bounds.size * 0.5f).length();
+            chunk_meta.bounds_radius_local = (chunk_bounds.size * 0.5f).length();
             chunk_meta.asset_id = descriptor_asset.dense_asset_id;
             chunk_meta.lod_level = 0;
             chunk_meta.flags = meta.flags;

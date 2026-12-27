@@ -552,6 +552,65 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 			" views with ", refusal);
 }
 
+// A script may edit the splats of a world drawn from memory at any time, also from a thread of its own. Here it does so between
+// the layout of the chunks and the copy of their splats. The bounds in the chunk table, which the culler reads, must be those of
+// the splats that were copied. Read from the live storage they are those of the state before, and a count that shrinks meanwhile
+// ends the program.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] a world drawn from memory: splats edited during the publication have the bounds of what is drawn") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	struct NoAutoTree {
+		gs_hlod_resident_auto_tree::Budget none;
+		NoAutoTree() {
+			none.max_splats = 0;
+			gs_hlod_resident_auto_tree::set_budget_override_for_test(&none);
+		}
+		~NoAutoTree() { gs_hlod_resident_auto_tree::set_budget_override_for_test(nullptr); }
+	} no_auto_tree;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, false);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	auto &state = renderer->get_resource_state();
+	View view(target);
+	const Ref<GaussianData> data = scene.world->get_gaussian_data();
+	const auto move_all = [&](float p_z) {
+		PackedVector3Array positions;
+		for (int i = 0; i < data->get_count(); ++i) { positions.push_back(Vector3(-0.5f + float(i) * 0.25f, 0.125f, p_z)); }
+		data->set_positions(positions);
+	};
+	const auto drawn_chunk = [&](ChunkMetaGPU &r_chunk) {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		const Vector<uint8_t> bytes = state.resident_chunk_meta_buffer.is_valid() ? rd->buffer_get_data(state.resident_chunk_meta_buffer) : Vector<uint8_t>();
+		end_frame(renderer);
+		if (bytes.size() != int64_t(sizeof(ChunkMetaGPU))) { return false; }
+		memcpy(&r_chunk, bytes.ptr(), sizeof(ChunkMetaGPU));
+		return true;
+	};
+	ChunkMetaGPU chunk;
+	if (!drawn_chunk(chunk)) { FAIL("premise: one chunk drawn from memory, reason ", state.hlod_reason); return; }
+	CHECK_MESSAGE(chunk.bounds_center_local[2] == doctest::Approx(-4.0f), "premise: the first state, z ", chunk.bounds_center_local[2]);
+
+	const uint64_t packs = state.resident_atlas_pack_count;
+	int edits = 0;
+	state.resident_test_before_chunk_copy = [&]() {
+		++edits;
+		move_all(-12.0f);
+	};
+	move_all(-8.0f); // A new state, so the next frame publishes again.
+	const bool drawn = drawn_chunk(chunk);
+	state.resident_test_before_chunk_copy = nullptr;
+	if (!drawn) { FAIL("the edited world was not published"); return; }
+	CHECK_MESSAGE((edits == 1 && state.resident_atlas_pack_count == packs + 1), "premise: one publication with the edit in it, edits ", edits);
+	CHECK_MESSAGE(chunk.bounds_center_local[2] == doctest::Approx(-12.0f), "the splats are at z -12, their bounds at ", chunk.bounds_center_local[2]);
+	CHECK(chunk.splat_count == 5u);
+}
+
 // Forcing control for the sort-capacity condition (PR-11a-3b-1): the sort buffers are released before frame 0, so only the
 // route's own allocation can make that frame draw. Without the release, a sorter refresh could have sized them already and
 // a route that never sizes its buffers for a whole-tree world without objects would still look green.

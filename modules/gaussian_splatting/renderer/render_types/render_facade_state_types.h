@@ -42,6 +42,7 @@
 #include "../gpu_performance_monitor.h"
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 
 class RendererSceneRenderRD;
@@ -841,6 +842,8 @@ struct ResourceState {
     // often publish_hlod_bundle() was asked to bind a stale bundle (its FULL_REBUILD release). The brake never asks it to.
     bool hlod_test_brake_saw_stale_bundle = false;
     uint64_t hlod_test_stale_bundle_bind_refusals = 0;
+    // Called once, after the chunks of an asset are laid out and before their splats are copied: the moment a script may edit them.
+    std::function<void()> resident_test_before_chunk_copy;
     // Lowers the HLOD route's device-ledger limit (0 = off) so a runtime scenario can force a memory refusal. Never raises it.
     std::atomic<uint64_t> hlod_test_route_limit_override{ 0 };
     std::atomic<bool> hlod_test_own_view_grids{ false }; // Every view gets a grid of its own size at once: none is kept for a smaller one (#1844).
