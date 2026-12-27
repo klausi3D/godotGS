@@ -5727,7 +5727,8 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // A paged snapshot holds no payload at all: it can only ever stream, and where streaming cannot activate
         // there is no whole-tree or canonical copy to fall back to, so it is refused with the reason.
         const char *streaming_unsupported = hlod_streaming_unsupported_reason(&rows.instances[gs_hlod_bundle::WORLD_ROW]);
-        const bool should_stream = ResidentAtlasBudget::hlod_should_stream(whole_atlas_bytes, atlas_limit, whole_fits);
+        // A root that makes room for a larger grid is a pool again: the whole tree would take that room.
+        const bool should_stream = resize_root || ResidentAtlasBudget::hlod_should_stream(whole_atlas_bytes, atlas_limit, whole_fits);
         if (streaming_unsupported != nullptr && (input->is_paged() || (should_stream && !state.hlod_committed_edit.is_valid()))) {
             // Not reached for a world a node submits: the node asks the same question of the same row and does not submit such a
             // world (gs_hlod_world_placement::transform_supported()). Never silent if it ever is.
@@ -5747,6 +5748,16 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             return Outcome::ROUTE_REFUSED; // An edited world the route cannot serve: Package F1 decides the frame (F-2).
         }
         const bool streaming = route == HlodRouteDecision::BUILD_STREAMED;
+        if (refining && !streaming && rows_latched) {
+            // The whole tree fits beside the small pool by now. This frame's light view cast its shadows from the pool, which draws
+            // once more; the refinement stays due, and the next light view leaves the rows unlatched.
+            request_unlatched_rows();
+            rebuild_beside = false;
+            state.hlod_pending_rebuild_reason = String();
+            state.hlod_reason = "hlod_repriced_refine_postponed";
+            r_retry = true;
+            return Outcome::ROUTE_REFUSED;
+        }
         const uint32_t sort_capacity = relative_capacity;
         if (!ensure_sort_capacity(sort_capacity)) { return beside_brake(BrakeCause::SORT_ALLOCATION_FAILED); }
         // Sort allocation may have consumed headroom since route selection. Price the pool and reserve the
@@ -6451,7 +6462,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             state.hlod_repriced_root_prime_usec_max = MAX(state.hlod_repriced_root_prime_usec_max, state.hlod_repriced_root_prime_usec_last);
         }
         if (refining) {
-            if (!candidate.streamer->is_base_resident()) {
+            if (streaming && !candidate.streamer->is_base_resident()) { // A whole tree has no streamer and is complete.
                 candidate.streamer->shutdown();
                 if (candidate.page_store) { candidate.page_store->shutdown(); }
                 release_hlod_bundle(candidate.relative);

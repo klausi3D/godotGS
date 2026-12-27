@@ -3730,6 +3730,187 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	}
 }
 
+// A world whose whole tree has no room while the world before it retires is streamed in a small pool first. Once those bytes are
+// gone the whole tree fits beside that pool, and the refinement of the pool builds it: a bundle without a streamer.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a world exchanged under a tight G is streamed first and is whole once the old one has retired") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const Ref<GaussianSplatWorld> first = dense_wall_world(70000u);
+	const Ref<GaussianSplatWorld> second = dense_wall_world(70000u);
+	if (first->bake_hlod() != OK || second->bake_hlod() != OK) { FAIL("a world could not be baked"); return; }
+	for (const bool light : { false, true }) {
+		CAPTURE(light);
+		Scene scene(false);
+		scene.add_world(second);
+		Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+		View view(target);
+		const String failure = pump_until_active(scene.tree, renderer, view);
+		if (!failure.is_empty()) { FAIL(failure); return; }
+		const auto &state = renderer->get_resource_state();
+		struct ClearOverride {
+			Ref<GaussianSplatRenderer> renderer;
+			~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+		} clear_override{ renderer };
+		const gs_light_view_cut::FrameCascades sun = latching_sun();
+		const auto frame = [&]() {
+			if (light) { renderer->prepare_hlod_light_views(sun); } // Latches the rows before the main view, in every frame.
+			return render_frame(scene.tree, renderer, target, view).world;
+		};
+		const auto draws = [&](const Ref<GaussianSplatWorld> &p_world) {
+			return state.hlod_frame_active && state.hlod_prepared_snapshot.is_valid() && state.hlod_prepared_snapshot->source_world == p_world;
+		};
+		int64_t expected = 0; // Lit pixels of the second world with room for everything.
+		const auto ample = TestGaussianSplatting::gs_pump_until([&]() {
+			expected = frame();
+			return draws(second) && !state.hlod_streaming;
+		}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 8);
+		if (!ample.ready() || expected <= 0) { FAIL("premise: the second world does not draw whole under the real G ", ample.describe()); return; }
+		scene.world_node->set_world(first);
+		scene.world_node->apply_world();
+		const auto settled = TestGaussianSplatting::gs_pump_until([&]() {
+			frame();
+			return draws(first) && !state.hlod_streaming && state.hlod_route_ledger.retiring_bytes() == 0 &&
+					(!light || state.hlod_light_view_stats.ready == 1);
+		}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 8);
+		if (!settled.ready()) { FAIL("premise: the first world does not settle (", state.hlod_reason, ") ", settled.describe()); return; }
+		// Room for what is there and half of another atlas.
+		const uint64_t atlas = uint64_t(state.hlod_prepared_snapshot->leaf_count + state.hlod_prepared_snapshot->parent_count) * sizeof(PackedGaussian);
+		const uint64_t tight = state.hlod_route_ledger.total() + atlas / 2u;
+		renderer->test_set_hlod_route_limit_override(int64_t(tight));
+		gs_hlod_budget::Classes probe;
+		if (!probe_classes(renderer, second, probe)) { FAIL("premise: the world alone does not fit whole under G = ", tight); return; }
+		const uint64_t refines = state.hlod_repriced_refines;
+		scene.world_node->set_world(second);
+		scene.world_node->apply_world();
+		int64_t lit = 0;
+		int streamed = 0, gone = 0;
+		bool was_lit = false, was_streamed = false;
+		uint64_t peak = 0, small_bundle = 0, exchange_peak = 0, exchange_bytes = 0;
+		const auto whole = TestGaussianSplatting::gs_pump_until([&]() {
+			renderer->test_reset_hlod_route_peak();
+			small_bundle = state.hlod_relative.bytes;
+			lit = frame();
+			peak = MAX(peak, state.hlod_route_ledger.peak_bytes());
+			if (was_streamed && draws(second) && !state.hlod_streaming && exchange_peak == 0) { // The frame that has both bundles.
+				exchange_peak = state.hlod_route_ledger.peak_bytes();
+				exchange_bytes = small_bundle + state.hlod_relative.bytes;
+			}
+			was_streamed = draws(second) && state.hlod_streaming;
+			streamed += draws(second) && state.hlod_streaming ? 1 : 0;
+			gone += was_lit && lit <= 0 ? 1 : 0;
+			was_lit = was_lit || (draws(second) && lit > 0);
+			return draws(second) && !state.hlod_streaming && state.hlod_route_ledger.retiring_bytes() == 0;
+		});
+		CHECK_MESSAGE(whole.ready(), "the world is not whole under G = ", tight, " (streaming ", state.hlod_streaming, ", ", state.hlod_reason, ") ", whole.describe());
+		CHECK_MESSAGE(streamed > 0, "premise: the world was never streamed under G = ", tight);
+		CHECK_MESSAGE(gone == 0, "the new world went away again in ", gone, " frames");
+		CHECK_MESSAGE(lit == expected, "the world lights ", lit, " pixels, ", expected, " with room for everything");
+		CHECK_MESSAGE((exchange_peak >= exchange_bytes && exchange_bytes > 0), "premise: the frame of the exchange was measured with ", exchange_peak, " bytes, both bundles have ", exchange_bytes);
+		CHECK_MESSAGE(exchange_peak <= tight, "route peak ", exchange_peak, " over G ", tight, " while both bundles are there");
+		CHECK_MESSAGE(peak <= tight, "route peak ", peak, " over G ", tight);
+		CHECK(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE);
+		CHECK(state.hlod_streamer.is_null());
+		CHECK_FALSE(bool(state.hlod_page_store));
+		CHECK(state.hlod_stream_atlas_records == 0u);
+		CHECK_FALSE(state.hlod_repriced_refine_frame.is_set());
+		CHECK(state.hlod_repriced_refines == refines + 1u);
+		const uint64_t builds = state.hlod_bundle_builds;
+		for (int i = 0; i < 8; ++i) { CHECK(frame() == expected); }
+		CHECK_MESSAGE(state.hlod_bundle_builds == builds, "it was built again ", state.hlod_bundle_builds - builds, " times");
+		MESSAGE("streamed for ", streamed, " frames, route peak ", peak, ", in the exchange ", exchange_peak, ", under G ", tight);
+	}
+}
+
+// The second way there: a view was larger for a while, and G shrinks. The world is streamed until the large grid is given back.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a world streamed because G shrank after a large view is whole once the large grid is gone") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const Ref<GaussianSplatWorld> world = dense_wall_world(70000u);
+	if (world->bake_hlod() != OK) { FAIL("the world could not be baked"); return; }
+	TestGaussianSplatting::GsTestPresentTarget large(Size2i(512, 512));
+	if (!large.is_valid()) { FAIL("the large target could not be created"); return; }
+	Scene scene(false);
+	scene.add_world(world);
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	const auto &state = renderer->get_resource_state();
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	View small_view(target), large_view(large);
+	const String failure = pump_until_active(scene.tree, renderer, small_view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	int64_t expected = 0;
+	for (int i = 0; i < 12; ++i) { expected = render_frame(scene.tree, renderer, target, small_view).world; }
+	const uint64_t small_bytes = state.hlod_route_ledger.total();
+	for (int i = 0; i < 12; ++i) { render_frame(scene.tree, renderer, large, large_view); }
+	const uint64_t large_bytes = state.hlod_route_ledger.total();
+	for (int i = 0; i < 12; ++i) { render_frame(scene.tree, renderer, target, small_view); }
+	if (expected <= 0 || large_bytes <= small_bytes || state.hlod_streaming) { FAIL("premise: ", expected, " lit pixels, ", small_bytes, " and ", large_bytes, " bytes"); return; }
+	const uint64_t tight = small_bytes + (large_bytes - small_bytes) / 2u;
+	renderer->test_set_hlod_route_limit_override(int64_t(tight));
+	int streamed = 0;
+	int64_t lit = 0;
+	const auto whole = TestGaussianSplatting::gs_pump_until([&]() {
+		renderer->test_reset_hlod_route_peak();
+		lit = render_frame(scene.tree, renderer, target, small_view).world;
+		if (state.hlod_streaming && state.hlod_frame_active) {
+			++streamed;
+		} else if (streamed > 0 && state.hlod_frame_active) {
+			CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= tight, "route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", tight, " while both bundles are there");
+			return true;
+		}
+		return false;
+	});
+	CHECK_MESSAGE(whole.ready(), "the world is not whole under G = ", tight, " (streaming ", state.hlod_streaming, ", ", state.hlod_reason, ") ", whole.describe());
+	CHECK_MESSAGE(streamed > 0, "premise: the world was never streamed under G = ", tight);
+	CHECK(state.hlod_streamer.is_null());
+	CHECK(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE);
+	CHECK_MESSAGE(lit == expected, "the world lights ", lit, " pixels, ", expected, " before");
+	for (int i = 0; i < 8; ++i) { CHECK(render_frame(scene.tree, renderer, target, small_view).world == expected); }
+}
+
+// K3 TEMP: a view that grows and shrinks again.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] K3TEMP grow and shrink") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const Ref<GaussianSplatWorld> world = dense_wall_world(70000u);
+	if (world->bake_hlod() != OK) { FAIL("bake"); return; }
+	const int percent = OS::get_singleton()->get_environment("K3_PERCENT").to_int();
+	const int side = OS::get_singleton()->get_environment("K3_SIDE").to_int();
+	TestGaussianSplatting::GsTestPresentTarget large(Size2i(side, side));
+	if (!large.is_valid()) { FAIL("target"); return; }
+	Scene scene(false);
+	scene.add_world(world);
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("renderer"); return; }
+	const auto &state = renderer->get_resource_state();
+	View small_view(target), large_view(large);
+	const String failure = pump_until_active(scene.tree, renderer, small_view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	for (int i = 0; i < 12; ++i) { render_frame(scene.tree, renderer, target, small_view); }
+	const uint64_t small_total = state.hlod_route_ledger.total();
+	for (int i = 0; i < 12; ++i) { render_frame(scene.tree, renderer, large, large_view); }
+	const uint64_t large_total = state.hlod_route_ledger.total();
+	for (int i = 0; i < 12; ++i) { render_frame(scene.tree, renderer, target, small_view); }
+	const uint64_t g = small_total + (large_total - small_total) / 100u * percent;
+	renderer->test_set_hlod_route_limit_override(int64_t(g));
+	String trace;
+	String last;
+	const auto step = [&](const char *p_what, TestGaussianSplatting::GsTestPresentTarget &p_target, View &p_view, int p_frames) {
+		for (int i = 0; i < p_frames; ++i) {
+			const FrameLight light = render_frame(scene.tree, renderer, p_target, p_view);
+			const String now = vformat("%s streaming %s lit %s builds %d admission %s %s", p_what, state.hlod_streaming, light.world > 0, int64_t(state.hlod_bundle_builds), gs_hlod_budget::world_admission_name(state.hlod_world_admission), state.hlod_reason);
+			if (now != last) { print_line(vformat("K3 %d%% %d: %s", percent, i, now)); }
+			last = now;
+		}
+	};
+	print_line(vformat("K3 %d%% small %d large %d g %d", percent, small_total, large_total, g));
+	step("small", target, small_view, 20);
+	step("large", large, large_view, 40);
+	step("small again", target, small_view, 60);
+	renderer->test_set_hlod_route_limit_override(0);
+}
+
 } // namespace TestHlodRouteBudget
 
 extern "C" int test_hlod_route_budget_gpu_cpp_force_link() { return 0; }
