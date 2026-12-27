@@ -1362,64 +1362,106 @@ struct Resources {
     }
 };
 
-TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU] A2 frozen colliding identities keep identical history under opposite EMIT orders") {
+// Replaces "A2 frozen colliding identities keep identical history under opposite EMIT orders" (#1957): that case ran the
+// sub-pixel history's slot/key statements, and the history is gone; the binning shader now thins sub-pixel splats by a hash
+// of their stable identity and keeps no state between frames (#1851). The property stays guarded: a splat's keep decision
+// depends on its identity only, not on the atlas slot it occupies, so when slots are reused by other identities (every
+// slot of pass 0 holds another identity in pass 1, dispatched in the opposite order) each identity is kept or dropped as
+// before. This executes the production statements: the identity defines of gs_splat_identity.glsl, gs_hash_u32, the salt,
+// the statements from `uint subpixel_identity` to `uint subpixel_key`, and the keep comparison, at keep 0.5.
+TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU] sub-pixel thinning keeps the same splats by identity when their atlas slots are reused in either order") {
     RenderingDevice *rd = RenderingDevice::get_singleton();
-    if (!rd) { FAIL("GpuSorting RD required for A2 history collision readback"); return; }
+    if (!rd) { FAIL("GpuSorting RD required for the sub-pixel thinning identity readback"); return; }
     Resources resources{ rd, {} };
     TileBinningShaderRD production;
     Vector<String> variants; variants.push_back(String()); production.initialize(variants);
     const RID version = production.version_create();
-    if (!version.is_valid()) { FAIL("A2 production binning source unavailable"); return; }
+    if (!version.is_valid()) { FAIL("production binning source unavailable"); return; }
     const Vector<String> stages = production.version_build_variant_stage_sources(version, 0);
     production.version_free(version);
-    if (stages.size() <= RD::SHADER_STAGE_COMPUTE) { FAIL("A2 production compute stage missing"); return; }
+    if (stages.size() <= RD::SHADER_STAGE_COMPUTE) { FAIL("production compute stage missing"); return; }
     const String body = stages[RD::SHADER_STAGE_COMPUTE];
-    int first = body.find("    uint history_idx =");
-    if (first < 0) { FAIL("A2 history expression missing from real binning shader"); return; }
-    const String conditional = "#if defined(GS_HLOD_RELATIVE_PAYLOAD)\n";
+    // The stage source carries no comments: the define logic starts after the include guard.
+    const String guard = "#define GS_SPLAT_IDENTITY_GLSL\n";
+    const int defines = body.find(guard) < 0 ? -1 : body.find(guard) + guard.length();
+    const int defines_end = defines < 0 ? -1 : body.find("uint gs_identity_hash_u32(uint v) {", defines);
+    if (defines < 0 || defines_end <= defines) { FAIL("production identity defines (gs_splat_identity.glsl) missing"); return; }
+    const int helpers = body.find("uint gs_hash_u32(uint v) {");
+    const int helpers_end = body.find("bool gs_should_distance_cull(", helpers);
+    if (helpers < 0 || helpers_end <= helpers) { FAIL("production hash helper missing"); return; }
+    const int salt = body.find("const uint GS_SUBPIXEL_THINNING_SALT =");
+    const int salt_end = body.find("\n", salt);
+    if (salt < 0 || salt_end <= salt) { FAIL("production thinning salt missing"); return; }
+    int first = body.find("    uint subpixel_identity =");
+    if (first < 0) { FAIL("production thinning identity statement missing"); return; }
+    const String conditional = "#ifdef GS_ADDRESS_HISTORY\n";
     const int preceding = body.rfind(conditional, first);
     if (preceding >= 0 && body.substr(preceding + conditional.length(), first - preceding - conditional.length()).strip_edges().is_empty()) {
         first = preceding;
     }
-    const int last = body.find("    uint history_packed =", first);
-    if (last <= first) { FAIL("A2 history expression end missing"); return; }
-    // Execute the actual production slot/key expressions. One invocation at a
-    // time forces both legal last-writer orders, so red does not depend on GPU scheduling.
-    const String source = String("#version 450\n#define GS_HLOD_RELATIVE_PAYLOAD 1\n") +
-            "layout(local_size_x=1) in;\nlayout(set=0,binding=0,std430) buffer H { uint entries[]; } history;\n" +
-            "layout(push_constant,std430) uniform P { uvec4 v; } p;\nvoid main() {\n" +
-            "uint gaussian_idx=p.v.x; uint identity_hash=p.v.y; uint history_size=17u;\n" +
-            body.substr(first, last - first) +
-            "atomicExchange(history.entries[history_idx], (history_key << 1u) | 1u); }\n";
-    String error;
-    const RID shader = resources.keep(ShaderCompilationHelper::compile_shader_on_device(rd, source, "a2_history_collision", Vector<String>(), &error));
-    if (!shader.is_valid()) { FAIL("A2 collision shader failed: ", error.utf8().get_data()); return; }
-    const RID pipeline = resources.keep(rd->compute_pipeline_create(shader));
-    const RID history = resources.buffer(17 * sizeof(uint32_t));
-    const RID set = resources.set(shader, history);
-    if (!pipeline.is_valid() || !history.is_valid() || !set.is_valid()) { FAIL("A2 collision resources missing"); return; }
-    Vector<uint8_t> frames[2];
-    for (uint32_t pass = 0; pass < 2; ++pass) {
-        if (rd->buffer_clear(history, 0, 17 * sizeof(uint32_t)) != OK) { FAIL("A2 history reset failed"); return; }
-        for (uint32_t step = 0; step < 2; ++step) {
-            const bool second = (step ^ pass) != 0;
-            // 1 and 18 collide under identity_hash % 17, despite distinct atlas records.
-            const uint32_t push[4] = { second ? 6u : 2u, second ? 18u : 1u, 0u, 0u };
-            const RD::ComputeListID list = rd->compute_list_begin();
-            rd->compute_list_bind_compute_pipeline(list, pipeline);
-            rd->compute_list_bind_uniform_set(list, set, 0);
-            rd->compute_list_set_push_constant(list, push, sizeof(push));
-            rd->compute_list_dispatch(list, 1, 1, 1);
-            rd->compute_list_end();
+    const int key = body.find("    uint subpixel_key =", first);
+    const int last = key < 0 ? -1 : body.find("\n", key);
+    if (last <= first) { FAIL("production thinning key statement missing"); return; }
+    const String compare_text = "float(subpixel_key >> 8u) * (1.0 / 16777216.0) >= keep";
+    const int compare = body.find(compare_text, last);
+    if (compare < 0) { FAIL("production keep comparison missing"); return; }
+    // [0] production (the HLOD route), [1] the forcing control: the test-only address identity (GS_TEST_ADDRESS_IDENTITY
+    // under GS_TESTS_ENABLED, the production define logic above), which keys the thinning on the atlas slot.
+    constexpr uint32_t N = 256;
+    Vector<uint8_t> dropped[2][2];
+    for (int control = 0; control < 2; ++control) {
+        const String source = String("#version 450\n#define GS_HLOD_RELATIVE_PAYLOAD 1\n") +
+                (control ? "#define GS_TESTS_ENABLED 1\n#define GS_TEST_ADDRESS_IDENTITY 1\n" : "") +
+                body.substr(defines, defines_end - defines) + "\n" +
+                "layout(local_size_x=1) in;\nlayout(set=0,binding=0,std430) buffer O { uint entries[]; } dropped;\n" +
+                "layout(push_constant,std430) uniform P { uvec4 v; } p;\n" +
+                body.substr(helpers, helpers_end - helpers) + body.substr(salt, salt_end - salt) + "\n" +
+                "struct GsTestRef { uint instance_id; };\nvoid main() {\n" +
+                "uint identity = p.v.y; uint gaussian_idx = p.v.x; uint identity_hash = 0x9e3779b9u * (identity + 1u);\n" +
+                "GsTestRef splat_ref = GsTestRef(0u); float keep = 0.5;\n" +
+                body.substr(first, last - first) + "\n" +
+                "dropped.entries[identity] = uint(" + compare_text + "); }\n";
+        String error;
+        const RID shader = resources.keep(ShaderCompilationHelper::compile_shader_on_device(rd, source, "subpixel_thinning_identity", Vector<String>(), &error));
+        if (!shader.is_valid()) { FAIL("thinning identity shader failed: ", error.utf8().get_data()); return; }
+        const RID pipeline = resources.keep(rd->compute_pipeline_create(shader));
+        const RID out = resources.buffer(N * sizeof(uint32_t));
+        const RID set = resources.set(shader, out);
+        if (!pipeline.is_valid() || !out.is_valid() || !set.is_valid()) { FAIL("thinning identity resources missing"); return; }
+        for (uint32_t pass = 0; pass < 2; ++pass) {
+            if (rd->buffer_clear(out, 0, N * sizeof(uint32_t)) != OK) { FAIL("thinning identity reset failed"); return; }
+            // One invocation per dispatch, so the order is forced: pass 0 dispatches identity 0 .. 255 in slots 1024 ..
+            // 1279; pass 1 dispatches identity 255 .. 0, and identity i takes the slot identity 255 - i had in pass 0.
+            for (uint32_t step = 0; step < N; ++step) {
+                const uint32_t identity = pass ? N - 1u - step : step;
+                const uint32_t slot = 1024u + (pass ? N - 1u - identity : identity);
+                const uint32_t push[4] = { slot, identity, 0u, 0u };
+                const RD::ComputeListID list = rd->compute_list_begin();
+                rd->compute_list_bind_compute_pipeline(list, pipeline);
+                rd->compute_list_bind_uniform_set(list, set, 0);
+                rd->compute_list_set_push_constant(list, push, sizeof(push));
+                rd->compute_list_dispatch(list, 1, 1, 1);
+                rd->compute_list_end();
+            }
+            dropped[control][pass] = rd->buffer_get_data(out);
+            if (dropped[control][pass].size() != int(N * sizeof(uint32_t))) { FAIL("full thinning readback required"); return; }
         }
-        frames[pass] = rd->buffer_get_data(history);
-        if (frames[pass].size() != 17 * int(sizeof(uint32_t))) { FAIL("A2 full history readback required"); return; }
     }
-    CHECK(frames[0] == frames[1]);
-    uint32_t a = 0, b = 0;
-    memcpy(&a, frames[0].ptr() + 2 * sizeof(uint32_t), sizeof(a));
-    memcpy(&b, frames[0].ptr() + 6 * sizeof(uint32_t), sizeof(b));
-    CHECK(a == 3u); CHECK(b == 37u);
+    const auto count = [&](const Vector<uint8_t> &p_bytes) {
+        uint32_t n = 0;
+        for (uint32_t i = 0; i < N; ++i) { uint32_t v = 0; memcpy(&v, p_bytes.ptr() + i * sizeof(uint32_t), sizeof(v)); n += v != 0u ? 1u : 0u; }
+        return n;
+    };
+    const uint32_t dropped_count = count(dropped[0][0]);
+    MESSAGE("keep 0.5: ", N - dropped_count, " of ", N, " identities kept, ", dropped_count, " dropped; address-keyed control: ",
+            count(dropped[1][0]), " and ", count(dropped[1][1]), " dropped in the two passes");
+    // Not empty: a shader that keeps or drops every splat is red. At keep 0.5 about half of 256 are dropped (8 sigma = 64).
+    CHECK_MESSAGE((dropped_count >= 64 && dropped_count <= 192), "the thinning dropped ", dropped_count, " of ", N, " identities at keep 0.5");
+    CHECK_MESSAGE(count(dropped[0][1]) == dropped_count, "the second pass dropped ", count(dropped[0][1]), " identities, the first ", dropped_count);
+    // Control: keyed on the slot, the reused slots change which identities are dropped, so this harness sees placement.
+    CHECK_MESSAGE(dropped[1][0] != dropped[1][1], "control: address keying gives the same decisions after the slots are reused");
+    // Production: each identity keeps its decision when its slot changes and the order is reversed.
+    CHECK_MESSAGE(dropped[0][0] == dropped[0][1], "the thinning decision of an identity changed when its atlas slot was reused");
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU] A2 reassigned range is cleared before same-frame history READ and EMIT") {

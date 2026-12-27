@@ -117,7 +117,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/cpu-batch/logs"
           # module-tests matches the PR lanes (dev_build); build and ooc-bake use the optimized producer.
           if [ "$CPU_BATCH_JOB" = "module-tests" ]; then
-            flags="dev_build=yes cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50"
+            flags="dev_build=yes cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=35"
           else
             flags="optimize=speed_trace dev_build=no cache_path=/opt/actions-runner/godotgs-scons-cache-opt cache_limit=15"
           fi
