@@ -598,8 +598,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		};
 		for (int i = 0; i < direct.size(); ++i) {
 			const int64_t size = direct[i].size();
-			CHECK_MESSAGE((size != 0 && size == prepared[i].size()), layout[i].name, ": ", size, " and ", prepared[i].size(), " bytes");
-			if (size != prepared[i].size()) { continue; }
+			if (size == 0 || size != prepared[i].size()) { FAIL(layout[i].name, ": ", size, " and ", prepared[i].size(), " bytes"); return; }
 			// Every byte, and on a difference the first word of it: which record, and where in the record.
 			int64_t at = 0;
 			while (at < size && direct[i][at] == prepared[i][at]) { ++at; }
