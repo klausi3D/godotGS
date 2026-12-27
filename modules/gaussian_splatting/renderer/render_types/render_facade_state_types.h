@@ -42,6 +42,7 @@
 #include "../gpu_performance_monitor.h"
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 
 class RendererSceneRenderRD;
@@ -607,6 +608,8 @@ struct ResourceState {
     // Contract installs (render_data_orchestrator.cpp) validate their max_splats and LOD mode as one pair before anything is
     // installed; the setters they call afterwards do not validate the half pair again.
     bool hlod_budget_applying_contract = false;
+    // #1876: while a renderer is restored that has nothing to draw. set_max_splats() then keeps a sorter that is small enough.
+    bool restoring_without_data = false;
     uint64_t hlod_bundle_builds = 0; // Prepared bundle (re)builds (cumulative).
     // PR-11a-3b-1: publications whose bundle identity or readiness changed under them and that rebuilt once in the same
     // frame instead of leaving the frame to the resident direct publisher (cumulative; render stat hlod_same_frame_rebuilds).
@@ -835,6 +838,8 @@ struct ResourceState {
     // often publish_hlod_bundle() was asked to bind a stale bundle (its FULL_REBUILD release). The brake never asks it to.
     bool hlod_test_brake_saw_stale_bundle = false;
     uint64_t hlod_test_stale_bundle_bind_refusals = 0;
+    // Called once, after the chunks of an asset are laid out and before their splats are copied: the moment a script may edit them.
+    std::function<void()> resident_test_before_chunk_copy;
     // Lowers the HLOD route's device-ledger limit (0 = off) so a runtime scenario can force a memory refusal. Never raises it.
     std::atomic<uint64_t> hlod_test_route_limit_override{ 0 };
     std::atomic<bool> hlod_test_own_view_grids{ false }; // Every view gets a grid of its own size at once: none is kept for a smaller one (#1844).

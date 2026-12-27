@@ -37,8 +37,10 @@ const BUDGET_MB := 144 # Of the full level: the big world fits it alone, but not
 const BIG_WORLD := 400_000 # Splats.
 const MEMORY_WORLD := 60_000 # Splats, about 13 MB of buffers that stayed behind.
 const MEMORY_LIMIT_MB := 1.0
+const GIVEN_BACK_MB := 10.0 # At least this much of the 13 MB must be gone without a level.
 const MEMORY_ROUNDS := 5
-const CLEARED_LIMIT_MB := 160.0 # Above the drawn level: the sorter for 5 million splats, and what the last frame used.
+const REPLACED_LIMIT_MB := 160.0 # Above the drawn level.
+const TREELESS_WORLD := 320_000 # Splats: up to 300,000 the node builds a tree by itself, and the small sorter holds fewer.
 const OBJECT_SPLATS := 100_000 # About 14 MB each.
 
 var _report := GsRuntimeReport.new(SCENARIO)
@@ -76,7 +78,7 @@ func _check(condition: bool, reason: String) -> bool:
 
 
 # A ball of one colour at the origin, in memory or as a paged file.
-func _resource(color: Color, count := 1500) -> GaussianSplatWorld:
+func _resource(color: Color, count := 1500, tree := true) -> GaussianSplatWorld:
 	var positions := PackedVector3Array()
 	var scales := PackedVector3Array()
 	var rotations: Array[Quaternion] = []
@@ -102,6 +104,8 @@ func _resource(color: Color, count := 1500) -> GaussianSplatWorld:
 	data.set_spherical_harmonics(sh)
 	var world := GaussianSplatWorld.new()
 	world.gaussian_data = data
+	if not tree:
+		return world
 	if world.bake_hlod() != OK:
 		return null
 	if not _paged:
@@ -539,6 +543,7 @@ func _run_memory() -> bool:
 	var worlds: Array[GaussianSplatWorld] = [_resource(COLORS[0], MEMORY_WORLD), _resource(COLORS[1], MEMORY_WORLD)]
 	if not _check(not worlds.has(null), "a world could not be built"):
 		return false
+	var cleared_mb := 0.0
 	for change in ["freed", "cleared", "cleared by a thread", "replaced"]:
 		var label: String = "memory, %s%s" % [change, ", paged" if _paged else ""]
 		var kept: GaussianSplatWorld3D = null
@@ -584,8 +589,142 @@ func _run_memory() -> bool:
 				return false
 			if change == "freed" and not _check(absf(gone[round] - gone[1]) <= MEMORY_LIMIT_MB, "%s: a freed level leaves buffers behind, %s MB" % [label, gone]):
 				return false
-		if not _check(gone.max() <= drawn[1] + CLEARED_LIMIT_MB, "%s: too much is left without a level, %s MB beside %s MB" % [label, gone, drawn]):
+		# "replaced": the node is never without a level, so "gone" is the level that is drawn, the larger first one too.
+		var limit: float = drawn[1] + (REPLACED_LIMIT_MB if change == "replaced" else -GIVEN_BACK_MB)
+		if not _check(gone.max() <= limit, "%s: too much is left without a level, %s MB beside %s MB" % [label, gone, drawn]):
 			return false
+		if change == "cleared":
+			cleared_mb = gone.max()
+		elif change == "cleared by a thread" and not _check(gone.max() <= cleared_mb + MEMORY_LIMIT_MB, "%s: more is left than after clear_world() on the main thread, %s MB beside %s MB" % [label, gone, cleared_mb]):
+			return false
+	return true
+
+
+# What stays or follows must not suffer when a world goes: an object beside it, and the next world on the same node.
+func _run_neighbours() -> bool:
+	var worlds: Array[GaussianSplatWorld] = [_resource(COLORS[0], MEMORY_WORLD), _resource(COLORS[1], MEMORY_WORLD)]
+	if not _check(not worlds.has(null), "a world could not be built"):
+		return false
+	for change in ["object, world cleared", "object, world cleared by a thread", "world replaced", "world cleared and set in one frame"]:
+		var label: String = change + (", paged" if _paged else "")
+		var node := GaussianSplatWorld3D.new()
+		node.world = worlds[0]
+		node.set_meta("color", 0)
+		_stage.add_child(node)
+		if not await _shown("", node):
+			return false
+		var object: GaussianSplatNode3D = null
+		if change.begins_with("object"):
+			object = _object()
+			var blue := PackedFloat32Array()
+			for i in range(OBJECT_SPLATS):
+				blue.append_array([-1.7, -1.7, 1.7])
+			object.splat_asset.set_sh_dc_coefficients(blue)
+			object.position = Vector3(0.0, 0.0, 1.0) # Between the camera and the world.
+			_stage.add_child(object)
+			var object_limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
+			while _seen(get_root()) != 2:
+				await GsRuntimeReport.frame_drawn()
+				if not _check(Time.get_ticks_msec() < object_limit, "%s: the object is not in the image" % label):
+					return false
+		for i in range(10):
+			await GsRuntimeReport.frame_drawn()
+		var builds := _bundle_builds(node)
+		if change.ends_with("by a thread"):
+			var thread := Thread.new()
+			thread.start(func() -> void:
+				Thread.set_thread_safety_checks_enabled(false)
+				node.clear_world())
+			while thread.is_alive():
+				await process_frame
+			thread.wait_to_finish()
+		elif change != "world replaced":
+			node.clear_world()
+		if object == null:
+			node.world = worlds[1]
+			node.apply_world()
+		# Every frame until the right colour is there, and 30 more. In them it must stay.
+		var expected := 1 if object == null else 2
+		var limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
+		var dark := 0
+		var frames := 0
+		var steady := 0
+		while steady < 30:
+			await GsRuntimeReport.frame_drawn()
+			var seen := _seen(get_root())
+			frames += 1
+			dark += 1 if seen == -1 else 0
+			if not _check(Time.get_ticks_msec() < limit, "%s: colour %d is not in the image after %d frames, but %d" % [label, expected, frames, seen]):
+				return false
+			if not _check(steady == 0 or seen == expected, "%s: colour %d went away again, frame %d has %d" % [label, expected, frames, seen]):
+				return false
+			steady = steady + 1 if seen == expected else 0
+		_metrics[label] = {"dark_frames": dark, "builds": _bundle_builds(node) - builds, "frames_until_shown": frames - 29}
+		# The next world from a file is not in the image until its first splats are loaded.
+		if not _check(dark == 0 or (_paged and object == null), "%s: %d dark frames" % [label, dark]):
+			return false
+		node.queue_free()
+		if object != null:
+			object.queue_free()
+		for i in range(4):
+			await GsRuntimeReport.frame_drawn()
+	return true
+
+
+func _sorter(node: GaussianSplatWorld3D) -> int:
+	return int(node.get_renderer().get_render_stats().get("gpu_sorter_max_elements", 0))
+
+
+# clear_world() keeps the small sorter of a world in memory (one from a file has a large one). Data without a tree that follow need a larger one (#1876).
+func _run_treeless() -> bool:
+	var small := _resource(COLORS[1], MEMORY_WORLD)
+	var treeless := _resource(COLORS[2], TREELESS_WORLD, false)
+	if not _check(small != null and treeless != null, "a world could not be built"):
+		return false
+	var node: GaussianSplatWorld3D
+	var held := 0
+	var label := "data without a tree after clear_world()" # Drawn directly from memory.
+	var drawn: Array[int] = [] # On a new node, then on a cleared one.
+	for cleared in [false, true]:
+		node = GaussianSplatWorld3D.new()
+		node.world = small if cleared else treeless
+		node.set_meta("color", 1 if cleared else 2)
+		_stage.add_child(node)
+		if cleared: # Twice: the second clear_world() leaves the small sorter and the limit that the data bring, too.
+			if not await _shown("", node):
+				return false
+			node.clear_world()
+			await GsRuntimeReport.frame_drawn()
+			var renderer: GaussianSplatRenderer = node.get_renderer()
+			renderer.set_max_splats(TREELESS_WORLD)
+			node.world = small
+			node.apply_world()
+			if not await _shown("", node):
+				return false
+			node.clear_world()
+			await GsRuntimeReport.frame_drawn()
+			held = _sorter(node)
+			if not _check(renderer.get_max_splats() == TREELESS_WORLD and held > 0 and held < TREELESS_WORLD, "%s: not the case that is meant, limit %d, sorter %d" % [label, renderer.get_max_splats(), held]):
+				return false
+			node.world = treeless
+			node.set_meta("color", 2)
+			node.apply_world()
+		if not await _shown("", node):
+			return false
+		for i in range(20):
+			await GsRuntimeReport.frame_drawn()
+		if not _check(node.get_renderer().get_max_splats() == TREELESS_WORLD, "%s: the limit is %d" % [label, node.get_renderer().get_max_splats()]):
+			return false
+		var stats: Dictionary = node.get_renderer().get_render_stats()
+		if not _check(stats.get("hlod_active") == false, "%s: the data got a tree" % label):
+			return false
+		drawn.append(int(stats.get("visible_splats", 0)))
+		node.queue_free()
+		for i in range(4):
+			await GsRuntimeReport.frame_drawn()
+	_metrics[label] = drawn
+	if not _check(drawn[0] > held and drawn[1] == drawn[0], "%s: %d splats are drawn, on a new node %d" % [label, drawn[1], drawn[0]]):
+		return false
 	return true
 
 
@@ -627,6 +766,10 @@ func _run() -> void:
 		if not await _run_switching():
 			return
 		if not await _run_memory():
+			return
+		if not await _run_neighbours():
+			return
+		if not paged and not await _run_treeless():
 			return
 		if paged and not (await _run_full_level(false) and await _run_full_level(true)):
 			return

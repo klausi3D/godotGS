@@ -688,6 +688,16 @@ func _run_budget() -> void:
 			_check(int(after["hlod_transparent_order_refusals"]) == 1, "budget_refused: asked %s times, not once" % after["hlod_transparent_order_refusals"])
 			_check(order_bytes.call(after) == 0, "budget_refused: textures although they were refused")
 			await _close_budget_view()
+
+			# Glass in the first picture, with room for the smallest pool and the textures, but not for the first pool beside them and what
+			# still waits to be freed. The textures are given up, and asked for again when the pool stands and those bytes are free
+			# (#1949), not after RETRY_MSEC.
+			world = _budget_view(resource, smallest + ceili(textures / 1048576.0) + half, true)
+			start = Time.get_ticks_msec()
+			after = await _budget_frames("budget_given_up", world, sorted, 60, true)
+			_check(int(after["hlod_transparent_order_refusals"]) == 1, "budget_given_up: forcing premise: the textures were given up %s times, not once" % after["hlod_transparent_order_refusals"])
+			_check(Time.get_ticks_msec() - start < RETRY_MSEC / 2, "budget_given_up: the glass was right after %d ms" % (Time.get_ticks_msec() - start))
+			await _close_budget_view()
 	_set_budget(0)
 	DirAccess.remove_absolute(path)
 	_forced_fallbacks += _by_reason("route_budget_refused") + _by_reason("route_budget_waits") - maxi(counted, 0)

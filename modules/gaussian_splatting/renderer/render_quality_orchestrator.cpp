@@ -1,5 +1,6 @@
 #include "render_quality_orchestrator.h"
 
+#include "../interfaces/gpu_sorting_pipeline.h"
 #include "../interfaces/gs_raster_thresholds.h"
 #include "../logger/gs_logger.h"
 #include "core/error/error_macros.h"
@@ -305,6 +306,17 @@ void RenderQualityOrchestrator::set_max_splats(int p_count) {
 	performance_settings.max_splats = p_count;
 	GaussianSplatRenderer::FrameStateProvider state_provider(renderer);
 	GaussianSplatRenderer::IFrameMutationAccess &state_mut = state_provider;
+	if (renderer->get_resource_state().restoring_without_data) {
+		// #1876: clear_world() gives the old max_splats back, 5 million by default. The sorter for that took 17 ms and 114 MB,
+		// for nothing. The next world or object makes the one that is there bigger when it is published.
+		// The pipeline is asked, not gpu_sorter: the publisher makes the sorter bigger without telling the sorting state.
+		const Ref<GPUSortingPipeline> &pipeline = renderer->get_subsystem_state().sorting_pipeline;
+		const uint32_t held = pipeline.is_valid() ? pipeline->get_max_elements() : 0u;
+		if (held > 0 && held <= uint32_t(p_count)) {
+			state_mut.get_sorting_state_mut().gpu_sorter = pipeline->get_sorter();
+			return;
+		}
+	}
 	state_mut.get_sorting_state_mut().sorter_needs_rebuild = true;
 	(renderer->*runtime_ports.refresh_gpu_sorter)("set_max_splats");
 }

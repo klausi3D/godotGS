@@ -469,6 +469,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `payload_mode` `empty` and `total_splats` 0 while it was drawn. Now `payload_mode` is `hlod_paged_v4`, as in
   `GaussianSplatWorld.get_payload_mode()`, `payload_streamable` and `payload_source_active` are `true`,
   `payload_resident_only_reason` is empty, and `total_splats` is the number of splats in the file.
+- **Glass in the first picture of a splat world is right within moments, also with a tight memory budget**. With little room in
+  `rendering/gaussian_splatting/hlod/route_vram_budget_mb` the splats could cover the glass for a minute after the start (#1949)
+- **Editing the splats of a shown world from a thread no longer ends the program**. A world that is drawn from memory without a
+  tree, for example one with more than 300,000 splats, could end the program when a script made it smaller at the wrong moment.
 - **Splats no longer cover a flat mesh that lies on them** (#1922). A rug 2 cm above a splat floor was covered by up to 77 % of the
   floor's colour, and a picture on a splat wall, a door or the feet of a character were covered in the same way when seen at an
   angle. The renderer compared the depth of the mesh with the centre of each splat; now it also uses the depth of the splat at the pixel.
@@ -539,6 +543,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A splat world gives its GPU memory back with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, every level that was freed, cleared or replaced left its buffers behind, about
   230 bytes for each splat. ([#1858](https://github.com/klausi3D/godotGS/issues/1858))
+- **`GaussianSplatWorld3D.clear_world()` lowers the GPU memory and no longer stops the picture**. It built a sorter for 5 million splats
+  that nothing used: about 17 ms and 114 MB. Called from another thread, it could
+  leave a copy of the splats behind until the next world.
+  ([#1876](https://github.com/klausi3D/godotGS/issues/1876))
 - **The release candidate gate reads the runtime report and the production evidence summary** (#1863). It only compared their
   file hashes, so a release could pass with a runtime report in which every test had failed. Now every GDScript scenario
   of the `release-ci` profile must have passed on the release commit, every readiness flag must be true, a report that
