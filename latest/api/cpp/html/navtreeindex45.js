@@ -1,5 +1,11 @@
 var NAVTREEINDEX45 =
 {
+"structGaussianSplatting_1_1DepthSortOrderStatsGPU.html#a4f3be76f7aa5f6d7e4aa082ca4628349":[0,0,12,40,3],
+"structGaussianSplatting_1_1DepthSortOrderStatsGPU.html#a4f3be76f7aa5f6d7e4aa082ca4628349":[1,0,9,39,3],
+"structGaussianSplatting_1_1DepthSortOrderStatsGPU.html#a666f5af90f1b4356aa445116ba1fda13":[0,0,12,40,2],
+"structGaussianSplatting_1_1DepthSortOrderStatsGPU.html#a666f5af90f1b4356aa445116ba1fda13":[1,0,9,39,2],
+"structGaussianSplatting_1_1DepthSortOrderStatsGPU.html#a692caa42349d56ef2921b4ec1046bc0d":[0,0,12,40,1],
+"structGaussianSplatting_1_1DepthSortOrderStatsGPU.html#a692caa42349d56ef2921b4ec1046bc0d":[1,0,9,39,1],
 "structGaussianSplatting_1_1DepthSortOrderStatsGPU.html#aee783f4d13933acbeccbb8e16bdaf4db":[0,0,12,40,0],
 "structGaussianSplatting_1_1DepthSortOrderStatsGPU.html#aee783f4d13933acbeccbb8e16bdaf4db":[1,0,9,39,0],
 "structGaussianSplatting_1_1GaussianData.html":[0,0,12,10],
@@ -243,11 +249,5 @@ var NAVTREEINDEX45 =
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html#aa9823cd61a0286c2131f9a5b02921324":[0,0,12,16,1,0,2],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html#aa9823cd61a0286c2131f9a5b02921324":[1,0,9,15,1,0,2],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html#ab37c8b10160054ce73e7a680e86200e4":[0,0,12,16,1,0,3],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html#ab37c8b10160054ce73e7a680e86200e4":[1,0,9,15,1,0,3],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html#af5c6533736f0d65db9def3eb902f9bfc":[0,0,12,16,1,0,1],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html#af5c6533736f0d65db9def3eb902f9bfc":[1,0,9,15,1,0,1],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult.html":[0,0,12,16,2],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult.html":[1,0,9,15,2],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult.html#a026286897f0d8ed8511bdc7b61525c45":[0,0,12,16,2,2],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult.html#a026286897f0d8ed8511bdc7b61525c45":[1,0,9,15,2,2]
+"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html#ab37c8b10160054ce73e7a680e86200e4":[1,0,9,15,1,0,3]
 };

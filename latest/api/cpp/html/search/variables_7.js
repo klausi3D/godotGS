@@ -80,7 +80,7 @@ var searchData=
   ['gpu_5fvisible_5findices_5fbuffer_77',['gpu_visible_indices_buffer',['../structGPUCuller_1_1CullingState.html#a10eeb3da672a0604d4e5d68f988eb1eb',1,'GPUCuller::CullingState']]],
   ['gpu_5fvisible_5findices_5fcount_78',['gpu_visible_indices_count',['../structGPUCuller_1_1CullingState.html#a4bd73a9aa9d93ab2751e8e269b048da5',1,'GPUCuller::CullingState']]],
   ['gpu_5fvisible_5findices_5fdevice_79',['gpu_visible_indices_device',['../structGPUCuller_1_1CullingState.html#abb08a68bc3be14e5acb8b0c9f0ddbb34',1,'GPUCuller::CullingState']]],
-  ['grading_80',['grading',['../structgs__hlod__bundle_1_1Rows.html#ab9639e115dec2ecc9efc6c24f7112020',1,'gs_hlod_bundle::Rows']]],
+  ['grading_80',['grading',['../structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#ace4c3f48bd7b9d26e4e5ca91ee943cbd',1,'GaussianSplatSceneDirector::WorldSubmissionRecord::grading'],['../structgs__hlod__bundle_1_1Rows.html#ab9639e115dec2ecc9efc6c24f7112020',1,'gs_hlod_bundle::Rows::grading']]],
   ['grading_5fgeneration_81',['grading_generation',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a7aa09411450fc0b936df5ddda95aa2e1',1,'GaussianRenderFacadeState::ResourceState::HlodPendingCandidate']]],
   ['grid_5fsize_82',['grid_size',['../structGaussianSplatRenderer_1_1RasterStageInput.html#af8986be1944f6a38e265d0910931402b',1,'GaussianSplatRenderer::RasterStageInput::grid_size'],['../structGaussianSplatting_1_1TileRenderParams.html#a411fe758c7a362ad49212af2f2611af0',1,'GaussianSplatting::TileRenderParams::grid_size']]],
   ['ground_5fflatten_5fshift_83',['ground_flatten_shift',['../structgs__world__generator_1_1Params.html#a4d0c9e1efdfba119a7af2f472d8c6513',1,'gs_world_generator::Params']]],

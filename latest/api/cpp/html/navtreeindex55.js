@@ -1,5 +1,11 @@
 var NAVTREEINDEX55 =
 {
+"structPackedGaussian.html#a3697bf34a3c5860218afbdc37cc5d7fb":[1,0,209,2],
+"structPackedGaussian.html#a394844fbda496967b691fc0e131617aa":[1,0,209,6],
+"structPackedGaussian.html#a7390cb3986a67841e43f5c39008b5f9b":[1,0,209,4],
+"structPackedGaussian.html#a739e4376777d650c0c6fef846dc10fe0":[1,0,209,1],
+"structPackedGaussian.html#a9a2d441dac7f01c15f42d33a8767e2fe":[1,0,209,5],
+"structPackedGaussian.html#aa039c1bdbd2e806909fff61af98817b7":[1,0,209,0],
 "structPackedGaussianQuantized.html":[1,0,210],
 "structPackedGaussianQuantized.html#a2ff771ae251de67092e736d4ecc2f1c2":[1,0,210,3],
 "structPackedGaussianQuantized.html#a661fbe52eca77e599f0621adb211d3f2":[1,0,210,2],
@@ -243,11 +249,5 @@ var NAVTREEINDEX55 =
 "structRasterOverflowStats.html#aa775db42fbc1f2b7e1a0b52f2e90d49e":[1,0,225,18],
 "structRasterOverflowStats.html#aaf358b695239d7faf3efe4a0780d2406":[1,0,225,7],
 "structRasterOverflowStats.html#abad15adcc9c5475a37d6db174d68b387":[1,0,225,5],
-"structRasterOverflowStats.html#ac8409858373369d39f669eb70ff37e5e":[1,0,225,9],
-"structRasterOverflowStats.html#ad442a4a26b5e7681c77e9a93cb1bf2b1":[1,0,225,4],
-"structRasterOverflowStats.html#ad56ff9691f70441869a256a90dd31e35":[1,0,225,12],
-"structRasterOverflowStats.html#adc9068d730fd4458de9bd3c1cfa3ba3d":[1,0,225,6],
-"structRasterOverflowStats.html#ae39a56221b87cad386180ed0cc512b9c":[1,0,225,1],
-"structRasterOverflowStats.html#af16248682d3a92c17e5343a8cc0f53f5":[1,0,225,15],
-"structRasterParams.html":[1,0,226]
+"structRasterOverflowStats.html#ac8409858373369d39f669eb70ff37e5e":[1,0,225,9]
 };

@@ -1,5 +1,11 @@
 var NAVTREEINDEX46 =
 {
+"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html#af5c6533736f0d65db9def3eb902f9bfc":[0,0,12,16,1,0,1],
+"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html#af5c6533736f0d65db9def3eb902f9bfc":[1,0,9,15,1,0,1],
+"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult.html":[0,0,12,16,2],
+"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult.html":[1,0,9,15,2],
+"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult.html#a026286897f0d8ed8511bdc7b61525c45":[0,0,12,16,2,2],
+"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult.html#a026286897f0d8ed8511bdc7b61525c45":[1,0,9,15,2,2],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult.html#a06492453da7b2315c141101412431b21":[0,0,12,16,2,1],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult.html#a06492453da7b2315c141101412431b21":[1,0,9,15,2,1],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult.html#a1fb591ac5985cc50d5c3bb70c8a6c4c6":[0,0,12,16,2,5],
@@ -243,11 +249,5 @@ var NAVTREEINDEX46 =
 "structGaussianSplatting_1_1SortOrderContractVerdict.html#a6293d77196762b97d8ed416ce7a8305a":[0,0,12,39,2],
 "structGaussianSplatting_1_1SortOrderContractVerdict.html#a6293d77196762b97d8ed416ce7a8305a":[1,0,9,38,2],
 "structGaussianSplatting_1_1SortOrderContractVerdict.html#a8b043da55fb4c86323b263f512bc5eb4":[0,0,12,39,0],
-"structGaussianSplatting_1_1SortOrderContractVerdict.html#a8b043da55fb4c86323b263f512bc5eb4":[1,0,9,38,0],
-"structGaussianSplatting_1_1SortPaddingInfo.html":[0,0,12,42],
-"structGaussianSplatting_1_1SortPaddingInfo.html":[1,0,9,41],
-"structGaussianSplatting_1_1SortPaddingInfo.html#a1a93a5a17c97757bf5187d9fed326b27":[0,0,12,42,1],
-"structGaussianSplatting_1_1SortPaddingInfo.html#a1a93a5a17c97757bf5187d9fed326b27":[1,0,9,41,1],
-"structGaussianSplatting_1_1SortPaddingInfo.html#a8b51610a087e9f1fedbfe6734a2bceb0":[0,0,12,42,0],
-"structGaussianSplatting_1_1SortPaddingInfo.html#a8b51610a087e9f1fedbfe6734a2bceb0":[1,0,9,41,0]
+"structGaussianSplatting_1_1SortOrderContractVerdict.html#a8b043da55fb4c86323b263f512bc5eb4":[1,0,9,38,0]
 };

@@ -1,5 +1,11 @@
 var NAVTREEINDEX69 =
 {
+"structgs__shadow__caster_1_1LightFrameStats_1_1Light.html":[1,0,34,8,0],
+"structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#a0f52c20be49198d646e31c02bcf1d616":[0,0,48,8,0,8],
+"structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#a0f52c20be49198d646e31c02bcf1d616":[1,0,34,8,0,8],
+"structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#a1a841123655371c1282b89c95102939d":[0,0,48,8,0,4],
+"structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#a1a841123655371c1282b89c95102939d":[1,0,34,8,0,4],
+"structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#a224edfab94bf8a91e68fdb3e8c3b9e62":[0,0,48,8,0,7],
 "structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#a224edfab94bf8a91e68fdb3e8c3b9e62":[1,0,34,8,0,7],
 "structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#a5065d183ad7a651ebfdb8d7d0170009f":[0,0,48,8,0,6],
 "structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#a5065d183ad7a651ebfdb8d7d0170009f":[1,0,34,8,0,6],
@@ -243,11 +249,5 @@ var NAVTREEINDEX69 =
 "structgs__shadow__light__view_1_1Content.html#aaa71b5237da0cf4159619f7d8d1cfa3d":[1,0,36,2,6],
 "structgs__shadow__light__view_1_1Content.html#aca78db0cde5917aab6e31cccd7028dff":[0,0,50,2,11],
 "structgs__shadow__light__view_1_1Content.html#aca78db0cde5917aab6e31cccd7028dff":[1,0,36,2,11],
-"structgs__shadow__light__view_1_1Content.html#ae1b0450f67e370c3bcea5d3f2d096964":[0,0,50,2,4],
-"structgs__shadow__light__view_1_1Content.html#ae1b0450f67e370c3bcea5d3f2d096964":[1,0,36,2,4],
-"structgs__shadow__light__view_1_1Content.html#ae6fe0c9b9f0fe07abb8d419f3f95ceb2":[0,0,50,2,1],
-"structgs__shadow__light__view_1_1Content.html#ae6fe0c9b9f0fe07abb8d419f3f95ceb2":[1,0,36,2,1],
-"structgs__shadow__light__view_1_1Content.html#aeef5bbeb9be0282bcd2407a9455c0110":[0,0,50,2,7],
-"structgs__shadow__light__view_1_1Content.html#aeef5bbeb9be0282bcd2407a9455c0110":[1,0,36,2,7],
-"structgs__shadow__light__view_1_1Content.html#af26dde2e1f6b8777cb6ba46525a7465f":[0,0,50,2,12]
+"structgs__shadow__light__view_1_1Content.html#ae1b0450f67e370c3bcea5d3f2d096964":[0,0,50,2,4]
 };

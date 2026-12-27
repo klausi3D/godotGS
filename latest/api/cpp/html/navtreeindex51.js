@@ -1,5 +1,11 @@
 var NAVTREEINDEX51 =
 {
+"structGaussianSplatting_1_1TileRenderStats.html#a4efe1f28869bef4ce595570211789a8a":[0,0,12,73,8],
+"structGaussianSplatting_1_1TileRenderStats.html#a4efe1f28869bef4ce595570211789a8a":[1,0,9,72,8],
+"structGaussianSplatting_1_1TileRenderStats.html#a586242a0143616daddc389e611289c87":[0,0,12,73,31],
+"structGaussianSplatting_1_1TileRenderStats.html#a586242a0143616daddc389e611289c87":[1,0,9,72,31],
+"structGaussianSplatting_1_1TileRenderStats.html#a64907b9ba84d74d103c4ed1a9df56ed0":[0,0,12,73,30],
+"structGaussianSplatting_1_1TileRenderStats.html#a64907b9ba84d74d103c4ed1a9df56ed0":[1,0,9,72,30],
 "structGaussianSplatting_1_1TileRenderStats.html#a655650b11a0e60c45859d14347ff755c":[0,0,12,73,16],
 "structGaussianSplatting_1_1TileRenderStats.html#a655650b11a0e60c45859d14347ff755c":[1,0,9,72,16],
 "structGaussianSplatting_1_1TileRenderStats.html#a65c7378bab3dd656f82c79da67f66bf8":[0,0,12,73,21],
@@ -243,11 +249,5 @@ var NAVTREEINDEX51 =
 "structGaussianSplatting_1_1TileShaderResources.html#a6a4a99a96e11d1ea9459a0fcb8e2fe6a":[0,0,12,58,20],
 "structGaussianSplatting_1_1TileShaderResources.html#a6a4a99a96e11d1ea9459a0fcb8e2fe6a":[1,0,9,57,20],
 "structGaussianSplatting_1_1TileShaderResources.html#a7462ff362a795ae041ec51add2cf4aa8":[0,0,12,58,5],
-"structGaussianSplatting_1_1TileShaderResources.html#a7462ff362a795ae041ec51add2cf4aa8":[1,0,9,57,5],
-"structGaussianSplatting_1_1TileShaderResources.html#a82b42a657415c64204f50f93743b8a60":[0,0,12,58,0],
-"structGaussianSplatting_1_1TileShaderResources.html#a82b42a657415c64204f50f93743b8a60":[1,0,9,57,0],
-"structGaussianSplatting_1_1TileShaderResources.html#a9beaa3c4c4c3677b7618d7a7ef442592":[0,0,12,58,34],
-"structGaussianSplatting_1_1TileShaderResources.html#a9beaa3c4c4c3677b7618d7a7ef442592":[1,0,9,57,34],
-"structGaussianSplatting_1_1TileShaderResources.html#a9fd7f527bcf133daf770f58447aae2ef":[0,0,12,58,29],
-"structGaussianSplatting_1_1TileShaderResources.html#a9fd7f527bcf133daf770f58447aae2ef":[1,0,9,57,29]
+"structGaussianSplatting_1_1TileShaderResources.html#a7462ff362a795ae041ec51add2cf4aa8":[1,0,9,57,5]
 };

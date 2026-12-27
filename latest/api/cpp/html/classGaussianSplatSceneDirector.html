@@ -194,6 +194,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:aff0f797af7a49ee62965ad82a47fefd6" id="r_aff0f797af7a49ee62965ad82a47fefd6"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aff0f797af7a49ee62965ad82a47fefd6">collect_hlod_shadow_caster_keys_for_renderer</a> (const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer, LocalVector&lt; uint64_t &gt; &amp;r_keys) const</td></tr>
 <tr class="memitem:a279cebee6c3e517ee0fe088ac13e7783" id="r_a279cebee6c3e517ee0fe088ac13e7783"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a279cebee6c3e517ee0fe088ac13e7783">collect_unprepared_instances_for_renderer</a> (const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer, const LocalVector&lt; uint64_t &gt; &amp;p_prepared_keys, LocalVector&lt; Plane &gt; &amp;r_spheres) const</td></tr>
 <tr class="memitem:a7b70bf65e73924b428f09ed94ebb8c1b" id="r_a7b70bf65e73924b428f09ed94ebb8c1b"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7b70bf65e73924b428f09ed94ebb8c1b">set_world_submission_casts_shadow</a> (ObjectID p_owner_id, bool p_casts_shadow)</td></tr>
+<tr class="memitem:a071deca1270a33522584bcaf20330028" id="r_a071deca1270a33522584bcaf20330028"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a071deca1270a33522584bcaf20330028">update_world_submission_color_grading</a> (ObjectID p_owner_id, const Ref&lt; <a class="el" href="classColorGradingResource.html">ColorGradingResource</a> &gt; &amp;p_grading)</td></tr>
 <tr class="memitem:a5e584a47d1d6cec6983fbae1aa378361" id="r_a5e584a47d1d6cec6983fbae1aa378361"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5e584a47d1d6cec6983fbae1aa378361">set_world_submission_visible</a> (ObjectID p_owner_id, bool p_visible)</td></tr>
 <tr class="memitem:ade8251cba1456b7514ba096cb56f208e" id="r_ade8251cba1456b7514ba096cb56f208e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ade8251cba1456b7514ba096cb56f208e">is_hlod_world_visible_for_renderer</a> (const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer) const</td></tr>
 <tr class="memitem:ad59796412c3554ffb65ab4b63c49e17e" id="r_ad59796412c3554ffb65ab4b63c49e17e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad59796412c3554ffb65ab4b63c49e17e">update_world_submission_transform</a> (ObjectID p_owner_id, const Transform3D &amp;p_transform)</td></tr>
@@ -2354,6 +2355,27 @@ Static Protected Member Functions</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_steady_push</em></span><span class="paramdefsep"> = </span><span class="paramdefval">false</span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a071deca1270a33522584bcaf20330028" name="a071deca1270a33522584bcaf20330028"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a071deca1270a33522584bcaf20330028">&#9670;&#160;</a></span>update_world_submission_color_grading()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatSceneDirector::update_world_submission_color_grading </td>
+          <td>(</td>
+          <td class="paramtype">ObjectID</td>          <td class="paramname"><span class="paramname"><em>p_owner_id</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const Ref&lt; <a class="el" href="classColorGradingResource.html">ColorGradingResource</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_grading</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

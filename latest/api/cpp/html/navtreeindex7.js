@@ -181,8 +181,9 @@ var NAVTREEINDEX7 =
 "classGaussianSplatSceneDirector.html":[1,0,134],
 "classGaussianSplatSceneDirector.html#a0023b9b67986e1c984ddb9ead91eb2c3":[1,0,134,68],
 "classGaussianSplatSceneDirector.html#a03424b91d2d3a5971404d9f8cac9c163":[1,0,134,30],
+"classGaussianSplatSceneDirector.html#a071deca1270a33522584bcaf20330028":[1,0,134,88],
 "classGaussianSplatSceneDirector.html#a0c0cbeacf9428b2b3ce384078266718f":[1,0,134,38],
-"classGaussianSplatSceneDirector.html#a0e026ec456e93f6e8512ce7bb0485a82":[1,0,134,88],
+"classGaussianSplatSceneDirector.html#a0e026ec456e93f6e8512ce7bb0485a82":[1,0,134,89],
 "classGaussianSplatSceneDirector.html#a13c25f4b8129f8837bcbedb6228998bf":[1,0,134,85],
 "classGaussianSplatSceneDirector.html#a162c3e5409620a89bd6bc480ac78462c":[1,0,134,70],
 "classGaussianSplatSceneDirector.html#a1b25531b65b6f9c9ac44564508acf6a3":[1,0,134,24],
@@ -240,7 +241,7 @@ var NAVTREEINDEX7 =
 "classGaussianSplatSceneDirector.html#ac3a963ecc4ab509a8648b4337aa5d76f":[1,0,134,78],
 "classGaussianSplatSceneDirector.html#ac83e6134b9753fb5be0d692e1a937340":[1,0,134,58],
 "classGaussianSplatSceneDirector.html#ace2df6b17ba706ea6716e9c7137c2b65":[1,0,134,65],
-"classGaussianSplatSceneDirector.html#ad59796412c3554ffb65ab4b63c49e17e":[1,0,134,89],
+"classGaussianSplatSceneDirector.html#ad59796412c3554ffb65ab4b63c49e17e":[1,0,134,90],
 "classGaussianSplatSceneDirector.html#ad7227bfadaad50b23a859c3dd0dc7a7c":[1,0,134,34],
 "classGaussianSplatSceneDirector.html#ad72f38c3102960d3202cdff722349a94":[1,0,134,19],
 "classGaussianSplatSceneDirector.html#ad72f38c3102960d3202cdff722349a94a18a213328c50ddf3f959ce85dab417f6":[1,0,134,19,0],
@@ -248,6 +249,5 @@ var NAVTREEINDEX7 =
 "classGaussianSplatSceneDirector.html#ad72f38c3102960d3202cdff722349a94a8b98b652be00e31d0b9fa8a44ac95756":[1,0,134,19,2],
 "classGaussianSplatSceneDirector.html#adaac4ff4973dcd2469561ca0c169e916":[1,0,134,26],
 "classGaussianSplatSceneDirector.html#adbb17467d1e76f0df297f62253237260":[1,0,134,40],
-"classGaussianSplatSceneDirector.html#adc529618765e4ee5f2878722dafe6881":[1,0,134,47],
-"classGaussianSplatSceneDirector.html#addfc6f16fb986248aad64cc4cc6615a1":[1,0,134,27]
+"classGaussianSplatSceneDirector.html#adc529618765e4ee5f2878722dafe6881":[1,0,134,47]
 };

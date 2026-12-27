@@ -1,5 +1,11 @@
 var NAVTREEINDEX52 =
 {
+"structGaussianSplatting_1_1TileShaderResources.html#a82b42a657415c64204f50f93743b8a60":[0,0,12,58,0],
+"structGaussianSplatting_1_1TileShaderResources.html#a82b42a657415c64204f50f93743b8a60":[1,0,9,57,0],
+"structGaussianSplatting_1_1TileShaderResources.html#a9beaa3c4c4c3677b7618d7a7ef442592":[0,0,12,58,34],
+"structGaussianSplatting_1_1TileShaderResources.html#a9beaa3c4c4c3677b7618d7a7ef442592":[1,0,9,57,34],
+"structGaussianSplatting_1_1TileShaderResources.html#a9fd7f527bcf133daf770f58447aae2ef":[0,0,12,58,29],
+"structGaussianSplatting_1_1TileShaderResources.html#a9fd7f527bcf133daf770f58447aae2ef":[1,0,9,57,29],
 "structGaussianSplatting_1_1TileShaderResources.html#aa032f0bc73a3e8509d37879cc6c2a5cd":[0,0,12,58,4],
 "structGaussianSplatting_1_1TileShaderResources.html#aa032f0bc73a3e8509d37879cc6c2a5cd":[1,0,9,57,4],
 "structGaussianSplatting_1_1TileShaderResources.html#aa45ec27e123f9f69ba8fdd8cdcfaddce":[0,0,12,58,11],
@@ -243,11 +249,5 @@ var NAVTREEINDEX52 =
 "structGsSplatShadowCaster_1_1Inputs.html#a2e06a3257a6d36e07b978791e34f10ec":[1,0,160,1,4],
 "structGsSplatShadowCaster_1_1Inputs.html#a3be47e0ac4959e09fa0d7578ea38d512":[1,0,160,1,3],
 "structGsSplatShadowCaster_1_1Inputs.html#a5fa413e7b7dc39f10479e9c717386a25":[1,0,160,1,0],
-"structGsSplatShadowCaster_1_1Inputs.html#a63d6aa029bc2ff65c7b22ea2dc522a99":[1,0,160,1,10],
-"structGsSplatShadowCaster_1_1Inputs.html#a69f75bf16a090277793a8fb58e7d5392":[1,0,160,1,8],
-"structGsSplatShadowCaster_1_1Inputs.html#a780decaf4951dfdfa935a26e31eab038":[1,0,160,1,2],
-"structGsSplatShadowCaster_1_1Inputs.html#a81ab06b91faeb8ae6184fc1fe70f5632":[1,0,160,1,17],
-"structGsSplatShadowCaster_1_1Inputs.html#a9055ac89a0320a3b4876f9b83c1678b8":[1,0,160,1,7],
-"structGsSplatShadowCaster_1_1Inputs.html#a9fbfa7a12729e558a9d843c6014157f3":[1,0,160,1,6],
-"structGsSplatShadowCaster_1_1Inputs.html#aa5652053e89d63be4506de56abb92e53":[1,0,160,1,5]
+"structGsSplatShadowCaster_1_1Inputs.html#a63d6aa029bc2ff65c7b22ea2dc522a99":[1,0,160,1,10]
 };

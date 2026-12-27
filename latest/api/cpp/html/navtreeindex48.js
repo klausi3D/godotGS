@@ -1,5 +1,11 @@
 var NAVTREEINDEX48 =
 {
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a7fcd7c0f8c02bb96a34fbf0e1f1a207e":[0,0,12,78,8],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a7fcd7c0f8c02bb96a34fbf0e1f1a207e":[1,0,9,77,8],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a866b99fc34677588f1f8e919242ec216":[0,0,12,78,26],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a866b99fc34677588f1f8e919242ec216":[1,0,9,77,26],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a8cec8bbee686f407458dd5a6b2776476":[0,0,12,78,38],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a8cec8bbee686f407458dd5a6b2776476":[1,0,9,77,38],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a914cf73c67b75c16c16d561fd9cd9989":[0,0,12,78,7],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a914cf73c67b75c16c16d561fd9cd9989":[1,0,9,77,7],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a942ebd74baf934acab5442f11659a627":[0,0,12,78,31],
@@ -243,11 +249,5 @@ var NAVTREEINDEX48 =
 "structGaussianSplatting_1_1TileOrderControlGPU.html#a84a3ac7e3c18c551f738b2bdea00ef31":[0,0,12,47,0],
 "structGaussianSplatting_1_1TileOrderControlGPU.html#a84a3ac7e3c18c551f738b2bdea00ef31":[1,0,9,46,0],
 "structGaussianSplatting_1_1TileOrderControlGPU.html#abbc20befd018082878c086fa5dde70b1":[0,0,12,47,2],
-"structGaussianSplatting_1_1TileOrderControlGPU.html#abbc20befd018082878c086fa5dde70b1":[1,0,9,46,2],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html":[0,0,12,46],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html":[1,0,9,45],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html#a7702bb6957336013ab49b0824cc9e5c8":[0,0,12,46,4],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html#a7702bb6957336013ab49b0824cc9e5c8":[1,0,9,45,4],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html#a7d9b7b2f4b99c48973d555138f11c9d9":[0,0,12,46,6],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html#a7d9b7b2f4b99c48973d555138f11c9d9":[1,0,9,45,6]
+"structGaussianSplatting_1_1TileOrderControlGPU.html#abbc20befd018082878c086fa5dde70b1":[1,0,9,46,2]
 };

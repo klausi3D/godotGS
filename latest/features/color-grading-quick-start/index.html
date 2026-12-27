@@ -5202,7 +5202,8 @@
 For exact fields and API lookup, use <a href="../../reference/color-grading/">Color Grading Reference</a> as the technical complement.</p>
 </div>
 <h2 id="purpose">Purpose<a class="headerlink" href="#purpose" title="Permanent link">¶</a></h2>
-<p>Use <code>ColorGradingResource</code> on <code>GaussianSplatNode3D</code> for real-time grading and optional baking into SH DC color data.</p>
+<p>Use <code>ColorGradingResource</code> on <code>GaussianSplatNode3D</code> or <code>GaussianSplatWorld3D</code> for real-time grading. Baking into SH DC color data is available on objects created with <code>set_splat_data()</code>.</p>
+<p>The grade stays on the world node when you hide it, change its <code>world</code> resource, or rebuild the renderer. Edit the assigned resource to update the visible world without rebuilding it.</p>
 <h2 id="usage">Usage<a class="headerlink" href="#usage" title="Permanent link">¶</a></h2>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
 <thead>
@@ -5215,8 +5216,8 @@ For exact fields and API lookup, use <a href="../../reference/color-grading/">Co
 <tbody>
 <tr>
 <td>1</td>
-<td>Assign a <code>ColorGradingResource</code> to <code>rendering/color_grading</code> on the node.</td>
-<td><code>GaussianSplatNode3D::set_color_grading</code></td>
+<td>Assign a <code>ColorGradingResource</code> to <code>rendering/color_grading</code> on the object or world node.</td>
+<td><code>GaussianSplatNode3D::set_color_grading</code>, <code>GaussianSplatWorld3D::set_color_grading</code></td>
 </tr>
 <tr>
 <td>2</td>
@@ -5249,7 +5250,7 @@ For exact fields and API lookup, use <a href="../../reference/color-grading/">Co
 </figure>
 <figure>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../../assets/images/screenshots/editor-color-grading-inspector.webp" data-desc-position="bottom"><img alt="The Inspector editing a ColorGradingResource: Enabled on, Exposure 0.25, Contrast 1.15, Saturation 1.35, Temperature 15, Tint 0." class="gs-shot gs-shot--natural" height="285" loading="lazy" src="../../assets/images/screenshots/editor-color-grading-inspector.webp" width="265"></a></p>
-<figcaption>The same values in the Inspector. The crop stops above the Hue Shift row, whose degree unit currently shows as garbled characters (<a href="https://github.com/klausi3D/godotGS/issues/1214">#1214</a>).</figcaption>
+<figcaption>The same values in the Inspector.</figcaption>
 </figure>
 <h2 id="api">API<a class="headerlink" href="#api" title="Permanent link">¶</a></h2>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
@@ -5264,15 +5265,15 @@ For exact fields and API lookup, use <a href="../../reference/color-grading/">Co
 <tbody>
 <tr>
 <td><code>rendering/color_grading</code></td>
-<td>Node property</td>
-<td>Stores the grading resource used by the renderer.</td>
-<td><code>GaussianSplatNode3D::_bind_methods</code></td>
+<td><code>ColorGradingResource</code></td>
+<td>Saves the grade with the node. A world node keeps its grade when its <code>world</code> resource changes.</td>
+<td><code>GaussianSplatNode3D::_bind_methods</code>, <code>GaussianSplatWorld3D::_bind_methods</code></td>
 </tr>
 <tr>
 <td><code>set_color_grading(grading)</code></td>
 <td>Method</td>
-<td>Updates node state and marks render state dirty for re-upload.</td>
-<td><code>GaussianSplatNode3D::set_color_grading</code></td>
+<td>Assigns a live grade. Edit the resource to adjust it in place, or pass <code>null</code> to clear it.</td>
+<td><code>GaussianSplatNode3D::set_color_grading</code>, <code>GaussianSplatWorld3D::set_color_grading</code></td>
 </tr>
 <tr>
 <td><code>bake_color_grading()</code></td>
@@ -5364,13 +5365,13 @@ For exact fields and API lookup, use <a href="../../reference/color-grading/">Co
 </tr>
 <tr>
 <td>Renderer upload</td>
-<td>Renderer writes grading values into render params each frame.</td>
-<td><code>TileRenderer::TileRenderParamsBuilder::build_params</code></td>
+<td>The director supplies one grading row for the world and one for each drawn object in the HLOD instance buffer.</td>
+<td><code>GaussianSplatSceneDirector::build_hlod_instance_rows_for_renderer</code></td>
 </tr>
 <tr>
 <td>GPU layout</td>
-<td>Render params include two <code>vec4</code> grading fields, <code>color_grading_primary</code> and <code>color_grading_secondary</code>.</td>
-<td><code>TileRenderParamsGPU</code> in <code>modules/gaussian_splatting/renderer/gaussian_gpu_layout.h</code>, <code>modules/gaussian_splatting/shaders/includes/gs_render_params.glsl</code></td>
+<td>Each row contains two <code>vec4</code> grading fields, <code>primary</code> and <code>secondary</code>.</td>
+<td><code>InstanceGradingGPU</code> in <code>modules/gaussian_splatting/renderer/gaussian_gpu_layout.h</code></td>
 </tr>
 <tr>
 <td>Shader application</td>
@@ -5432,7 +5433,7 @@ For exact fields and API lookup, use <a href="../../reference/color-grading/">Co
 <td>Inspector changes have no visible effect</td>
 <td>Grading is disabled or resource is not assigned.</td>
 <td>Set <code>enabled = true</code> and re-check the node property assignment.</td>
-<td><code>ColorGradingResource::_bind_methods</code>, <code>TileRenderer::TileRenderParamsBuilder::build_params</code></td>
+<td><code>ColorGradingResource::set_enabled</code>, <code>GaussianSplatSceneDirector::fill_instance_grading_entry</code></td>
 </tr>
 <tr>
 <td>Colors look graded twice after manual workflow changes</td>
@@ -5474,7 +5475,7 @@ For exact fields and API lookup, use <a href="../../reference/color-grading/">Co
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-10-10
+    Source updated: 2026-12-27
   </span>
 
     
