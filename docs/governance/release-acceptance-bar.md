@@ -726,7 +726,8 @@ this document.
 > open-world asset — left this list on 2026-09-17 (#1016). **Four of them moved to the
 > Public Alpha list below**: #320, #786, #883 and the 50M asset. They are not resolved and
 > nothing about them changed; the envelope moved underneath them. **#318 closed** the same
-> day, so it moved nowhere.
+> day, so it moved nowhere. (Later: the scene of #786 was deleted and replaced, see the Public
+> Alpha table.)
 
 **Blocking v1.0, from the bar itself:**
 

@@ -1255,7 +1255,8 @@ jobs:
         # that pass today. The other summary.json keys are REPORTED, NOT
         # ENFORCED until #1241 makes them pass: 943_ready (tier_1m baseline,
         # including the #883 advisory ratio), 871_ready (needs an executed,
-        # un-quarantined streaming QA scene; all are quarantined, #786) and
+        # un-quarantined streaming QA scene; qa_stream_paged_world is the
+        # first, and moving the key is a decision of its own) and
         # 902_ready (their conjunction). These are legacy tracker labels, not
         # GitHub issues #943/#871/#902. Moving a key from $reported into
         # $required is the only allowed direction;

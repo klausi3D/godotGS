@@ -1991,7 +1991,7 @@ class SimilarityScorerTest(unittest.TestCase):
             if any("ssim" in name for name in entry["metrics"]):
                 scored.append(entry)
                 entry["metrics"]["similarity_scorer"] = scorer
-        self.assertEqual(len(scored), 3, "the scenes that score similarity changed; check this test")
+        self.assertEqual(len(scored), 4, "the scenes that score similarity changed; check this test")
         stale = sorted(
             entry["scene"]
             for entry in baseline["results"]

@@ -8,6 +8,7 @@
       "brightness values after light in linear space (#1861)": "GitHub Actions run 51939450834 (self-hosted RTX 3080), the Baseline QA run of f42f0dd72f2: 11 scenes, all passed, none skipped, 0 regressions. Taken from it, 36 values that no rule compares: capture_luma_range_*, capture_luma_variance_* and capture_non_background_samples_* of the four qa_visual_diff_* and qa_sh_rotation_* scenes (30), and the luma_variance and present_ratio of the three configurations of qa_composite_production_defaults (6). They are brighter because light is added in linear space and twice as strong by default; the present_ratio fell because that scene now has a black background. Every other value is unchanged.",
       "the original nine scenes": "the pre-existing golden run, except for the values named in the other entries here",
       "one-route PR-1 (#1571) path pins": "15 path-identity pins of four node-only scenes (qa_sh_rotation_instance, qa_visual_diff_instance, qa_sort_depth_order, qa_sort_multi_instance) were edited by hand to the values of a local QA run of #1571 (Windows, RTX 3090), which match the values GPU CI run 46053303468 reported for the same head: these scenes now take the HLOD route as an objects-only bundle (ADR one-route section 12.7), so their cull reason names the CPU HLOD view admission and the static-frame cached-render reuse of the canonical route no longer applies (raster compute, not cached; #1572). Every other value of these entries, every SSIM and capture metric included, is unchanged: base and #1571 measured identical SSIM on all of them in the same local session. Nothing was regenerated wholesale, for the reasons given in why_not_regenerated.",
+      "res://scenes/qa/qa_stream_paged_world.tscn": "GitHub Actions runs 52058996304 and 52059013555 (self-hosted RTX 3080), two dispatched Baseline QA runs of 372f2681efa. The scene failed in both, as it has to without a reference picture; the other 11 scenes passed with 0 regressions. Both runs saved byte-identical pictures. The first one is the reference tests/visual_baselines/qa_stream_paged_world_1920x1080.png. Every metric except the ssim_* ones and similarity_scorer comes from the runs. ssim_min was not measured in a run: it is the picture of the second run scored against the first one with calculate_ssim() afterwards. ssim_threshold and similarity_scorer are the constants of scripts/qa_test_base.gd, and the message is the one the scene prints for these values.",
       "similarity scores and capture metrics (#1864)": "GitHub Actions run 51880778956 (self-hosted RTX 3080), a dispatched Baseline QA run of a344fb3b857: 11 scenes, all passed, none skipped, 0 regressions. Taken from it: the ssim_* metrics and similarity_scorer of qa_sort_tie_breaker, qa_visual_diff_instance and qa_sh_rotation_instance, the capture_* metrics of the four qa_visual_diff_* and qa_sh_rotation_* scenes that the entry for #1861 does not name, and the message of the two scenes whose text names the threshold. capture_luma_range_00 fell from 0.567 to 0.408 because the scenes now draw the imported asset, see docs/testing/setup-guide.md. Every other value is unchanged."
     },
     "why": "This file is an ASSEMBLED reference, not the transcript of a single run. Two QA scenes were added by separate PRs, and no single run existed that contained both at the time each was baselined. The summary counters below are therefore correct for the CONTENTS of this file, but start_time, end_time and duration_s describe only the original nine-scene golden run and must not be read as timings for the whole file.",
@@ -336,6 +337,22 @@
       "skipped": false
     },
     {
+      "message": "SSIM 1.0000 to the reference (threshold 0.9975), 24 reads during the flight",
+      "metrics": {
+        "reads_during_flight": 24,
+        "selected_parents": 4,
+        "selected_splats": 137118,
+        "similarity_scorer": "rgb-min-content-box4-v2",
+        "source_splat_count": 140550,
+        "ssim_min": 1.0,
+        "ssim_threshold": 0.9975,
+        "streamed_from_package": true
+      },
+      "passed": true,
+      "scene": "res://scenes/qa/qa_stream_paged_world.tscn",
+      "skipped": false
+    },
+    {
       "message": "SSIM min=1.0000 avg=1.0000 over 1 angle(s) (threshold 0.9975)",
       "metrics": {
         "angles_tested": [
@@ -438,10 +455,10 @@
     "duration_s": 157.529,
     "end_time": 170.908,
     "failed": 0,
-    "passed": 11,
+    "passed": 12,
     "quarantined": 1,
     "skipped": 0,
     "start_time": 13.379,
-    "total_tests": 11
+    "total_tests": 12
   }
 }
