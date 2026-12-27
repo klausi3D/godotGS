@@ -104,10 +104,10 @@ A default is shown as the C++ expression passed at registration (for example a n
 
 | Coverage | Count |
 | --- | ---: |
-| Keys in the manifest | 202 |
+| Keys in the manifest | 200 |
 | Registered by the module at startup | 190 |
-| Read by the module but not registered | 7 |
-| Deprecated aliases (read only, never registered) | 5 |
+| Read by the module but not registered | 6 |
+| Deprecated aliases (read only, never registered) | 4 |
 
 ### Registered keys
 Registered through `GLOBAL_DEF(...)`, `GLOBAL_DEF_RST(...)` or `ProjectSettings::set_initial_value(...)`, grouped by key prefix.
@@ -1390,7 +1390,7 @@ Registered through `GLOBAL_DEF(...)`, `GLOBAL_DEF_RST(...)` or `ProjectSettings:
     </tr>
     <tr>
       <td><pre><code>rendering/gaussian_splatting/streaming/vram_budget_mb</code></pre></td>
-      <td><pre><code>STREAMING_UNKNOWN_CAPACITY_FALLBACK_VRAM_BUDGET_MB</code></pre></td>
+      <td><pre><code>2048</code></pre></td>
       <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
     </tr>
     <tr>
@@ -1451,14 +1451,12 @@ Listed in the manifest and read by module code, but not registered: they do not 
 | `rendering/gaussian_splatting/debug/force_unclustered_lights` | none |
 | `rendering/gaussian_splatting/debug/splat_audit_sample_count` | none |
 | `rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb` | ResidentInstanceContractPublisher hlod_owned_cap_for (ResidentAtlasBudget::hlod_owned_cap_bytes) |
-| `rendering/gaussian_splatting/streaming/layout_hint_validation_strict` | StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.layout_hint_validation_strict |
 
 ### Deprecated aliases
 Old key spellings still read when a project sets them explicitly; see the [migration notes](gaussian-project-settings-migration.md).
 
 | Setting | Manifest note |
 | --- | --- |
-| `rendering/gaussian_splatting/debug/layout_hint_validation_strict` | Deprecated read-only alias (#173) of the canonical streaming/layout_hint_validation_strict. Consulted only when the canonical key is not explicitly set, and emits a one-time deprecation WARN. Kept for project.godot compatibility. |
 | `rendering/gaussian_splatting/gpu_sorting/target_sort_time_ms` | Older deprecated alias (#168): renamed to diagnostics/sort_target_time_ms (the sorting/ spelling is the intermediate alias). Still read as a read-only fallback with a one-time deprecation warning. |
 | `rendering/gaussian_splatting/lod/debug_visualization` | Deprecated alias (#167): renamed to lod/diagnostic_logging. Still read as a read-only fallback (with a one-time deprecation warning) so existing project.godot files keep working; not auto-migrated on save, so rename it to the canonical key to stop the warning. |
 | `rendering/gaussian_splatting/pipeline/enable_all_experimental` | Deprecated alias (#169): renamed to pipeline/enable_all_pipeline_experimental (the old name wrongly implied engine-wide scope). Still read as a read-only fallback (with a one-time deprecation warning) so existing project.godot files keep working; not auto-migrated on save, so rename it to the canonical key to stop the warning. |

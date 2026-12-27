@@ -37,8 +37,8 @@ is skipped with a typed reason, and nothing else is tried in the same frame.
 
 ## Backend (resident)
 
-Worlds and `GaussianSplatNode3D` both publish a resident hint. The older chunk-streaming route is gone from the renderer. Its
-classes are still in the tree, but nothing draws with them; they go in a later change.
+Worlds and `GaussianSplatNode3D` both publish a resident hint. The older chunk-streaming route and its
+classes are removed. Its project settings are still registered without effect; they go in a later change.
 
 Related sources:
 

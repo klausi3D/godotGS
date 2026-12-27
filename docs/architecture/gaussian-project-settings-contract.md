@@ -200,16 +200,11 @@ general runtime controls.
   methods, the `ADD_PROPERTY` / `bind_method` / doc-class `<member>` + `<method>`
   entries, and the manifest entry were all deleted. It was `debug_only` and not in
   the public API baseline, so no retirement record was needed. No runtime effect.
-- **De-duplicated:** `streaming/layout_hint_validation_strict` is now the
-  **canonical** layout-hint strict-validation toggle;
-  `debug/layout_hint_validation_strict` is a read-only **deprecated alias**. The
-  resolver (`gs_layout_hint::_layout_hint_strict_validation_enabled`) reads the
-  canonical when explicitly set, else the deprecated alias with a one-time `WARN`,
-  else the default (`false`). Neither key is `GLOBAL_DEF`-registered, so
-  `has_setting()` is true only when a `project.godot` explicitly carries the key.
-  Setting **either** key still enables strict validation, so this is
-  behavior-neutral for a project that sets one key. The alias is flagged
-  `deprecated_alias` in the manifest and added to `public_settings`.
+- **De-duplicated, and removed since:** `streaming/layout_hint_validation_strict` and
+  its read-only alias `debug/layout_hint_validation_strict`. They were never
+  `GLOBAL_DEF`-registered, and only the chunk-streaming route read them, so they went
+  with its code. Both keys are in `retired_settings`; a project that still sets one
+  gets the warning about removed settings at startup.
 - **Labeled (editor-visible):** the pure profiling/debug/validation levers below are
   registered with `GLOBAL_DEF` and are clearly labeled in the manifest by `scope`
   (debug / diagnostic) + notes so they no longer read as general runtime controls.

@@ -86,7 +86,7 @@ The code-level contract is not just “a gaussian buffer plus instances.” It a
 - `chunk_meta_buffer` carries per-chunk bounds and addressing.
 - `instance_buffer` references assets by dense asset ID, not by original asset identity.
 
-Those buffers are currently sourced from `GaussianStreamingSystem::get_global_atlas_state()` in [gaussian_streaming.h](../../modules/gaussian_splatting/core/gaussian_streaming.h) and [streaming_global_atlas_registry.h](../../modules/gaussian_splatting/core/streaming_global_atlas_registry.h).
+Those buffers were sourced from `GaussianStreamingSystem::get_global_atlas_state()` in `gaussian_streaming.h` (removed) and `streaming_global_atlas_registry.h` (removed).
 
 ## Chosen Stage 2B Contract
 
