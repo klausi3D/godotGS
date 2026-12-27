@@ -79,9 +79,7 @@ void bake_streaming_chunks_for_asset(
         return;
     }
 
-    // Per-asset registration path does NOT consume Morton-sorted primary
-    // source indices (see gaussian_streaming.cpp build_primary_spatial=false
-    // at the call site); keep them empty unless explicitly asked.
+    // Keep the Morton-sorted primary source indices empty unless explicitly asked.
     PackedInt32Array primary_indices;
     if (p_include_primary_morton) {
         // Reserved for future primary-spatial bakes. Per the current plan,

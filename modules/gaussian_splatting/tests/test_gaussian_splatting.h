@@ -46,7 +46,6 @@
 // and omission from it is not a defect.
 #include "test_gaussian_data.h"
 #include "test_data_authority_hardening.h"
-#include "test_gpu_streaming.h"
 #include "test_gpu_sorting.h"
 #include "test_render_device_manager_ownership.h"
 #include "test_compute_infrastructure.h"
@@ -57,15 +56,12 @@
 #include "visual_compare.h"
 #include "test_output_compositor_composite_hazard.h"
 #include "test_logger_rate_limit.h"
-#include "test_vram_budget_regulator.h"
 #include "test_resident_atlas_budget.h"
 #include "test_device_vram_ledger.h"
 #include "test_hlod_route_clock.h"
 #include "test_hlod_route_policy.h"
 #include "test_hlod_source_counters.h"
 #include "test_renderer_registry.h"
-#include "test_streaming_pool_growth_policy.h"
-#include "test_async_stall_fallback_policy.h"
 #include "test_gaussian_importance.h"
 #include "test_gaussian_importance_prune.h"
 #include "test_gaussian_splat_asset_prune.h"
@@ -130,10 +126,6 @@
 #include "test_gaussian_thumbnail_generator.h"
 #include "generate_synthetic_ply_fixtures.h"
 
-	extern "C" int test_gpu_streaming_cpp_force_link();
-	static const volatile int test_gpu_streaming_cpp_force_link_anchor = test_gpu_streaming_cpp_force_link();
-	extern "C" int test_gaussian_streaming_lifecycle_cpp_force_link();
-	static const volatile int test_gaussian_streaming_lifecycle_cpp_force_link_anchor = test_gaussian_streaming_lifecycle_cpp_force_link();
 	// #178: standalone test .cpp objects (compiled separately into the module
 	// static lib) are silently linker-dropped by MSVC unless a symbol they export
 	// is referenced. Each anchor below forces its object into the link so its

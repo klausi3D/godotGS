@@ -121,8 +121,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Setting one from a script while the game runs has no effect any more either. An export now also ends with an error for a project
   that had set the first one to `false`, if it packs a large world without a tree or a world with an animation state machine.
   `get_render_stats()` no longer has `requested_route_policy` and `requested_route_policy_source`.
+- **Breaking: the script classes `GaussianStreamingSystem` and `VRAMBudgetRegulator` are removed**, without a replacement, together
+  with the code of the chunk-streaming route. A script that names one no longer compiles; remove the code, also where it
+  loaded data ahead. Worlds load through the HLOD route: assign the world to a `GaussianSplatWorld3D`, and the route reads what the
+  camera needs from the disk. Alpha API, removed without deprecation (docs/development/api-stability.md).
 - **The chunk-streaming route no longer draws anything**. The HLOD route draws every world it can; the renderer does not
-  start the older route any more. Its files and settings are still there and go in a later change.
+  start the older route any more, and its code is gone. Its settings are still there and go in a later change.
   - A world streamed from an old file (version 3 loaded without the importer, or an import made before version 8) is **not
     drawn**. The node and the export say so; `hlod_reason` is `hlod_file_backed_world_needs_paged_package` or
     `hlod_file_backed_tree_needs_paged_bake`. Open the project once so that the editor imports the file again, or write a

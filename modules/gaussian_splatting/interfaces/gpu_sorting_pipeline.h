@@ -103,8 +103,7 @@ public:
         last_instance_count.source_valid = true;
     }
 #ifdef TESTS_ENABLED
-    // Test-only accessors. Mirror the pattern used in core/gaussian_streaming.h
-    // (search for `_test_*`). Replaced the `#define private public` macro that
+    // Test-only accessors. Replaced the `#define private public` macro that
     // test_gpu_sorting_pipeline_readback used to reach this state directly —
     // the macro leaks into transitively-included core templates and triggers
     // GCC ODR errors on Linux.

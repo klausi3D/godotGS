@@ -5,7 +5,7 @@
  * Extracted verbatim from gaussian_splat_scene_director.cpp to shrink that
  * god-file. All functions here are GaussianSplatSceneDirector member methods
  * declared in gaussian_splat_scene_director.h — this is a partial-class
- * translation unit, mirroring the streaming_lod_policy.cpp pattern. No new
+ * translation unit. No new
  * declarations are introduced.
  *
  * Contains the render-thread payload builder, the renderer-facing payload /

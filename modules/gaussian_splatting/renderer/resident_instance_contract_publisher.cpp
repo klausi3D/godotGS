@@ -245,8 +245,7 @@ DeviceVramLedger &refresh_device_vram_ledger(GaussianRenderFacadeState::Resource
 
 // PR-11a-3c3 (plan section 2.3, B1): the HLOD route's ledger, limited to the route budget G = min(setting, L)
 // (gs_hlod_budget::route_budget) and, in a test build, to the test override (test_set_hlod_route_limit_override, which since
-// c3 binds the publication as well as the frame). Every HLOD caller prices through this; the chunk route keeps L
-// (report_chunk_route_to_device_vram_ledger). The limit it configures is the G the route is held to (hlod_budget_g_bytes).
+// c3 binds the publication as well as the frame). Every HLOD caller prices through this. The limit it configures is the G the route is held to (hlod_budget_g_bytes).
 uint64_t hlod_route_limit_clamp(const GaussianRenderFacadeState::ResourceState &p_state) {
     uint64_t clamp = p_state.hlod_budget_g_setting_mb > 0 ? gs_hlod_budget::sat_mul(uint64_t(p_state.hlod_budget_g_setting_mb), gs_hlod_budget::MIB) : 0u;
 #ifdef TESTS_ENABLED

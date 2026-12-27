@@ -1,4 +1,3 @@
-#include "../core/gaussian_streaming.h"
 #include "test_lod_system.h"
 #include "../lod/hierarchical_splat_structure.h"
 #include "../core/gaussian_data.h"
@@ -649,8 +648,7 @@ TEST_CASE("[GaussianSplatting] LOD max-distance setting changes refresh the draw
 }
 
 TEST_CASE("[GaussianSplatting][Config] A runtime lod/max_distance change reaches the culler without any streaming system") {
-    // Only GaussianStreamingSystem used to reload g_lod_config, so a renderer without one (resident
-    // and HLOD routes) kept culling at the distance read at startup.
+    // Only the deleted chunk route used to reload g_lod_config, so every other renderer kept culling at the distance read at startup.
     ProjectSettings *ps = ProjectSettings::get_singleton();
     if (!ps) {
         FAIL("ProjectSettings unavailable for the runtime LOD reload premise");

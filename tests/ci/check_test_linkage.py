@@ -20,8 +20,7 @@ exports no symbol anything references. The static initializer is dropped with th
 object, so the cases compile clean but NEVER register and NEVER run. The module's
 test count is silently inflated by every such file.
 
-The established defence (see `test_gpu_streaming.cpp` /
-`test_gaussian_streaming_lifecycle.cpp`) is a `force_link` anchor: the `.cpp`
+The established defence (see `test_shared_route_contracts.cpp`) is a `force_link` anchor: the `.cpp`
 defines `extern "C" int <name>_force_link() { return 0; }` and the auto-included
 aggregator header `tests/test_gaussian_splatting.h` *calls* it from a file-scope
 initializer, forcing the linker to keep the object (and thus its `TEST_CASE`
@@ -433,7 +432,7 @@ def main() -> int:
                 f"{name}: declares {n_cases} TEST_CASE(s) but has no force_link anchor "
                 f"referenced from {AGGREGATOR_HEADER.name} -> its object is silently "
                 "linker-dropped and its cases NEVER run. Add a force_link anchor "
-                "(mirror test_gpu_streaming.cpp) after verifying the cases pass, or add "
+                "(mirror test_shared_route_contracts.cpp) after verifying the cases pass, or add "
                 "a KNOWN_UNLINKED entry with a reason + tracking issue."
             )
             continue

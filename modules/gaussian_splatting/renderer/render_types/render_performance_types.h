@@ -16,7 +16,6 @@
 #include "core/variant/dictionary.h"
 #include "render_pipeline_io_types.h"
 #include "../gpu_pass_timing.h"
-#include "../../core/streaming_analytics_frame.h"
 #include <cstdint>
 #include <memory>
 
@@ -272,16 +271,12 @@ inline void PerformanceMetrics::reset_gpu_readback_state() {
 struct PerformanceState {
 	PerformanceMetrics metrics;
 	LocalVector<SortFrameMetrics> sort_metrics_history;
-	// The streaming stage's per-frame state. While this is set it wins over metrics.streaming_state, and its
-	// Dictionary is only built when something reads it.
-	std::shared_ptr<StreamingAnalyticsFrame> streaming_state_frame;
 
 	Dictionary resolve_streaming_state() const {
-		return streaming_state_frame ? streaming_state_frame->resolve() : metrics.streaming_state;
+		return metrics.streaming_state;
 	}
 	void set_streaming_state(const Dictionary &p_state) {
 		metrics.streaming_state = p_state;
-		streaming_state_frame.reset();
 	}
 };
 

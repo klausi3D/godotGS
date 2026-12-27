@@ -146,7 +146,7 @@ but never reached `render_params` (only `enable_sh_amortization` and
 `sh_amortization_divisor` do); the unbuilt SH-recompute-on-visibility-change
 feature is tracked in #487. `min_chunk_size`/`max_chunk_size` were loaded, clamped,
 and validated by `QuantizationConfig`, but chunk construction uses the fixed
-`GaussianStreamingSystem::CHUNK_SIZE` (65536); `min_chunk_size` fed only a cosmetic
+`gs_chunk::CHUNK_SIZE` (65536); `min_chunk_size` fed only a cosmetic
 compression-ratio estimate whose amortized per-chunk overhead over a 64K-splat
 chunk is negligible and was dropped. Adaptive/variable chunk sizing is tracked in
 #482. Their registrations, config fields/members, and manifest entries were

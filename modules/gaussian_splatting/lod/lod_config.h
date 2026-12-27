@@ -62,8 +62,7 @@ struct LODConfig {
     bool opacity_fade_enabled = true; // Fade opacity at distance
 
     // Diagnostics
-    // Gates a periodic LOD diagnostic log line (streaming_diagnostics_surface.cpp)
-    // and the LOD config-summary print. This is a LOG gate, not a visual toggle —
+    // Gates the LOD config-summary print. This is a LOG gate, not a visual toggle —
     // it does not render LOD level colors. Canonical project key (#167):
     // lod/diagnostic_logging (old lod/debug_visualization kept as a read-only alias).
     bool diagnostic_logging = false;

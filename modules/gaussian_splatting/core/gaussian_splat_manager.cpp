@@ -10,7 +10,6 @@
 #include "gs_project_settings.h"
 #include "module_string_names.h"
 #include "quality_tier_config.h"
-#include "streaming_vram_regulator.h"
 #include "../interfaces/gs_raster_thresholds.h"
 #include "../renderer/sorting_settings_utils.h"
 #include "../nodes/gaussian_splat_node_3d.h"
@@ -1066,7 +1065,7 @@ void GaussianSplatManager::initialize_module() {
 	GLOBAL_DEF("rendering/gaussian_splatting/streaming/queue_pressure_candidate_scan_throttle_min_queue_depth", 1);
 	GLOBAL_DEF("rendering/gaussian_splatting/streaming/queue_pressure_visible_scan_cap", 1024);
 	GLOBAL_DEF("rendering/gaussian_splatting/streaming/queue_pressure_prefetch_scan_cap", 1024);
-	// Synchronous-fallback load pump (streaming_upload_pipeline.cpp). When async
+	// Synchronous-fallback load pump (of the deleted chunk route). When async
 	// packing cannot keep up, up to N chunks upload synchronously per frame; the
 	// runtime hard-caps this at SchedulerState::MAX_SYNC_FALLBACK_LOADS_PER_FRAME (8).
 	// The fallback queue trips once it exceeds max_sync_fallback_queue_size. Both
@@ -1095,9 +1094,7 @@ void GaussianSplatManager::initialize_module() {
 	GLOBAL_DEF("rendering/gaussian_splatting/streaming/validate_upload_payload_checksums", false);
 
 	// VRAM budget auto-regulation settings for streaming system (H3DGS-style).
-	// Default to the unknown-capacity fallback; larger budgets should come from
-	// explicit project overrides, runtime overrides, or quality tiers.
-	GLOBAL_DEF("rendering/gaussian_splatting/streaming/vram_budget_mb", STREAMING_UNKNOWN_CAPACITY_FALLBACK_VRAM_BUDGET_MB);
+	GLOBAL_DEF("rendering/gaussian_splatting/streaming/vram_budget_mb", 2048);
 	GLOBAL_DEF("rendering/gaussian_splatting/streaming/auto_regulate_enabled", true);
 	GLOBAL_DEF("rendering/gaussian_splatting/streaming/vram_warning_threshold_percent", 85);
 	GLOBAL_DEF("rendering/gaussian_splatting/streaming/min_chunks_in_vram", 4);

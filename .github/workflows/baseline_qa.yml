@@ -202,7 +202,6 @@ jobs:
             const renderStreamingPrefixes = [
               "modules/gaussian_splatting/renderer/",
               "modules/gaussian_splatting/shaders/",
-              "modules/gaussian_splatting/core/gaussian_streaming",
             ];
             // The two slow streaming scenarios (Resident HLOD Main View, GPU
             // Streaming Stress) run on PRs that can affect streaming, HLOD or the
