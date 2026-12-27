@@ -642,6 +642,57 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= uint64_t(tight), "route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", tight);
 }
 
+// #1933: a splat object comes after the last upload and before the exchange. The atlas has no room for it, so the bundle
+// allocates one of its own, and until its release has passed the uploaded one counts like everything else on the card.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: an uploaded world that a new object no longer fits stays counted (#1933)") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const Ref<GaussianSplatWorld> first = dense_wall_world(70000u);
+	const Ref<GaussianSplatWorld> second = dense_wall_world(70000u);
+	REQUIRE(first->bake_hlod() == OK);
+	REQUIRE(second->bake_hlod() == OK);
+	Scene scene(false);
+	scene.add_world(first);
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	for (int i = 0; i < 8; ++i) { render_frame(scene.tree, renderer, target, view); } // Nothing retires any more.
+	// Room for the drawn bundle, one more like it and half an atlas: not for a third atlas.
+	const uint64_t atlas = uint64_t(state.hlod_prepared_snapshot->leaf_count + state.hlod_prepared_snapshot->parent_count) * sizeof(PackedGaussian);
+	const int64_t tight = int64_t(state.hlod_route_ledger.total() + state.hlod_relative.bytes + atlas / 2u);
+	renderer->test_set_hlod_route_limit_override(tight);
+	renderer->test_reset_hlod_route_peak();
+	scene.world_node->set_world(second);
+	const auto loaded = TestGaussianSplatting::gs_pump_until([&]() {
+		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+		render_frame(scene.tree, renderer, target, view);
+		return state.hlod_incoming.is_complete();
+	});
+	REQUIRE_MESSAGE(loaded.ready(), "premise: the world was not uploaded beside the drawn one under G = ", tight, " ", loaded.describe());
+	REQUIRE_MESSAGE(state.hlod_prepared_snapshot->source_world == first, "premise: the exchange came before the object");
+	const RID uploaded = state.hlod_incoming.atlas.owned[0];
+	scene.add_object();
+	scene.tree->process(0.0);
+	int dark = 0;
+	const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
+		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		dark += light.world <= 0 ? 1 : 0;
+		return light.world > 0 && light.object > 0 && state.hlod_frame_active && state.hlod_prepared_snapshot.is_valid() &&
+				state.hlod_prepared_snapshot->source_world == second;
+	});
+	CHECK_MESSAGE(shown.ready(), "the world and the new object were not shown under G = ", tight, " (", state.hlod_reason, ") ", shown.describe());
+	CHECK_MESSAGE(state.hlod_relative.buffers.atlas_gaussian_buffer != uploaded, "premise: the uploaded atlas had room for the object");
+	CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= uint64_t(tight), "route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", tight);
+	MESSAGE("streamed ", state.hlod_streaming, ", frames without the world: ", dark);
+}
+
 // #1933: a world whose splats are edited while the worker is about to copy them no longer fits its tree. The node then does and says
 // what it does for such a world that is applied at once, and the old one does not stay as if nothing had happened.
 TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a world that fails while it is prepared ends as one that is applied at once (#1933)") {

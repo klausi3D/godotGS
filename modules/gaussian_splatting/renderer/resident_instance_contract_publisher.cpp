@@ -1931,8 +1931,7 @@ bool hlod_build_bundle(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd,
     // #1933: a world that a worker packed needs no packing here, and one that is uploaded too brings its atlas along.
     const gs_hlod_pack::PackedWorld *packed = !p_streaming && p_incoming && p_incoming->packed &&
             p_incoming->packed->is_for(p_world.data, pack_params) ? p_incoming->packed.get() : nullptr;
-    const bool uploaded = packed && p_incoming->is_complete() && p_incoming->atlas_records == total_records &&
-            p_incoming->atlas.device_id == p_rd->get_device_instance_id();
+    const bool uploaded = packed && p_incoming->can_give_atlas(p_world.data, pack_params, total_records, p_rd->get_device_instance_id());
     const uint32_t initial_records = p_streaming || uploaded ? 0u : uint32_t(total_records);
     if (!gs_resize_or_fail(metadata, table_count, "HLOD candidate metadata") ||
             !gs_resize_or_fail(indices, table_count, "HLOD candidate indices") ||
@@ -5839,6 +5838,19 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         }
         // A world that comes later gives way to what this frame has to build.
         if (state.hlod_incoming.packed && state.hlod_incoming.packed->data != input) { _refuse_incoming_world(); }
+        // An atlas that this frame's bundle cannot take over (a splat object came or went since the upload) goes, and counts until
+        // its retirement has passed. What the worker packed is still good.
+        gs_hlod_pack::Params pack_params;
+        pack_params.relative = true;
+        pack_params.quantized = quantized;
+        pack_params.position_bits = position_bits;
+        pack_params.scale_bits = scale_bits;
+        if (state.hlod_incoming.atlas.owned_count != 0 &&
+                !state.hlod_incoming.can_give_atlas(input.ptr(), pack_params,
+                        uint64_t(input->leaf_count) + input->parent_count + MAX(region.records, region.reserved_records), rd->get_device_instance_id())) {
+            release_hlod_bundle(state.hlod_incoming.atlas);
+            state.hlod_incoming.uploaded_records = 0;
+        }
         const uint32_t row_count = rows.count();
         uint64_t device_bytes = 0;
         if (
@@ -5858,7 +5870,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // the device until its frame delay has passed, so the new pool goes beside it. What the view still allocates is added, in
         // every attempt (#1716).
         const auto repriced_measurement = [&](uint64_t &r_bytes) {
-            r_bytes -= MIN(r_bytes, state.hlod_incoming.atlas.bytes); // The candidate's own atlas, uploaded already: its price has it.
+            r_bytes -= MIN(r_bytes, state.hlod_incoming.atlas.bytes); // The candidate takes it over, and its price has it.
             r_bytes = gs_hlod_budget::sat_add(r_bytes, MAX(state.hlod_attempt_view_need_bytes,
                                                                state.hlod_frame_over_budget_repricing ? state.hlod_frame_over_budget_growth_bytes : 0u));
         };
