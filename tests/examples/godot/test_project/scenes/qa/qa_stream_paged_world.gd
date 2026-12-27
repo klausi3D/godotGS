@@ -147,6 +147,9 @@ func _enter(step: Step) -> void:
 func _on_test_frame(_delta: float) -> void:
 	if _finished:
 		return
+	if _out_of_time():
+		_finish(false, _out_of_time_message())
+		return
 	if _step == Step.FLIGHT:
 		_flight_frame += 1
 		_camera.position = CAMERA_FROM.lerp(CAMERA_TO, float(_flight_frame) / FLIGHT_FRAMES)
@@ -155,19 +158,30 @@ func _on_test_frame(_delta: float) -> void:
 		return
 	var renderer := _world_node.get_renderer()
 	var stats: Dictionary = renderer.get_render_stats() if renderer != null else {}
+	# The deadline comes first: a world that comes to rest too late has failed.
+	if Time.get_ticks_msec() >= _step_deadline:
+		_finish(false, "%s: the world did not come to rest in %d ms (active %s, reason '%s', loading %s, wanted %s, pages %s of %s)" % [
+			"before the flight" if _step == Step.FIRST_PICTURE else "after the flight", WAIT_MSEC,
+			stats.get("hlod_active", "?"), stats.get("hlod_reason", "?"), stats.get("hlod_stream_loading_nodes", "?"),
+			stats.get("hlod_stream_desired_nodes", "?"), stats.get("hlod_stream_pages_resident", "?"),
+			stats.get("hlod_stream_pages_capacity", "?")])
+		return
 	if not _settled(stats):
-		if Time.get_ticks_msec() >= _step_deadline:
-			_finish(false, "%s: the world did not come to rest in %d ms (active %s, reason '%s', loading %s, wanted %s, pages %s of %s)" % [
-				"before the flight" if _step == Step.FIRST_PICTURE else "after the flight", WAIT_MSEC,
-				stats.get("hlod_active", "?"), stats.get("hlod_reason", "?"), stats.get("hlod_stream_loading_nodes", "?"),
-				stats.get("hlod_stream_desired_nodes", "?"), stats.get("hlod_stream_pages_resident", "?"),
-				stats.get("hlod_stream_pages_capacity", "?")])
 		return
 	if _step == Step.FIRST_PICTURE:
 		_reads_before_flight = int(stats["hlod_stream_payload_reads_total"])
 		_enter(Step.FLIGHT)
 		return
 	_judge(stats)
+
+
+## The base class checks test_duration only after a frame, so a frame that ends the test has to check it itself.
+func _out_of_time() -> bool:
+	return Time.get_ticks_msec() / 1000.0 - start_time >= test_duration
+
+
+func _out_of_time_message() -> String:
+	return "no picture was judged within %.0f s" % test_duration
 
 
 ## Nothing is loading or wanted, and the cut has not changed for SETTLE_FRAMES frames.
@@ -210,6 +224,8 @@ func _judge(stats: Dictionary) -> void:
 		problem = "there is no reference picture %s" % path
 	else:
 		problem = _compare(Image.load_from_file(path), image)
+	if problem.is_empty() and _out_of_time():
+		problem = _out_of_time_message()
 	if problem.is_empty():
 		_finish(true, "SSIM %.4f to the reference (threshold %.4f), %d reads during the flight" % [
 			result_metrics["ssim_min"], SSIM_MIN_SIMILARITY, reads])
@@ -245,7 +261,7 @@ func _on_test_complete() -> void:
 	if not _finished:
 		_finished = true
 		_test_result = false
-		_test_message = "no picture was judged within %.0f s" % test_duration
+		_test_message = _out_of_time_message()
 	_world_node.clear_world()
 	_world_node.world = null
 
