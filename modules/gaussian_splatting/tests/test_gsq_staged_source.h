@@ -3,8 +3,8 @@
 // Codec-aware staged source (BV-C5b; docs/architecture/adr-beyond-vram-worlds.md D-12 "Decode
 // location", §3.1, §3.4 step 5). CPU only; no GPU.
 //
-// A plain v3 + bit 7 world loaded for streaming keeps only its page directory. The async pack
-// workers read the pages through the source's PayloadReadService, verify and decode them and
+// A plain v3 + bit 7 world loaded for streaming keeps only its page directory. Worker threads
+// read the pages through the source's PayloadReadService, verify and decode them and
 // pack 176 B PackedGaussians that equal the packing of the resident decode. The source's
 // telemetry proves the path: every page was decoded on a worker thread, none on the main thread,
 // and every page read went through the read service. A damaged page fails its capture with the
@@ -12,12 +12,9 @@
 
 #include "test_macros.h"
 
-#include "gs_test_pump.h"
 #include "test_gs_world_paged_chunks.h"
 
-#include "../core/gaussian_streaming.h"
 #include "../core/streaming_gsq_chunk_payload_source.h"
-#include "../core/streaming_upload_pipeline.h"
 #include "../renderer/gaussian_gpu_layout.h"
 
 #include "core/io/dir_access.h"
@@ -49,26 +46,29 @@ inline uint64_t gss_page_stored_bytes(const PackedByteArray &p_bytes, uint32_t p
 	return TestGSWorldPagedChunks::pc_u32(p_bytes, entry + 8);
 }
 
-// Waits until a pack worker prepared the upload at the head of the queue and copies its payload.
-inline bool gss_take_prepared(StreamingUploadPipeline &p_uploads, Vector<PackedGaussian> &r_packed) {
-	const auto prepared = TestGaussianSplatting::gs_pump_until([&]() {
-		Thread::yield();
-		MutexLock lock(p_uploads.pack_mutex);
-		if (p_uploads.upload_queue_read_idx < p_uploads.upload_queue.size()) {
-			StreamingUploadPipeline::PendingChunkUpload *job = p_uploads.upload_queue[p_uploads.upload_queue_read_idx];
-			if (job && !job->packed_data.is_empty()) {
-				r_packed = job->packed_data;
-				return true;
-			}
+// One capture of p_start..p_start + p_count on its own thread, packed there like the resident payload.
+struct GssWorkerCapture {
+	Ref<GsqPagedChunkPayloadSource> source;
+	uint32_t start = 0;
+	uint32_t count = 0;
+	bool ok = false;
+	uint64_t decode_nsec = 0;
+	Vector<PackedGaussian> packed;
+
+	static void work(void *p_user) {
+		GssWorkerCapture &self = *static_cast<GssWorkerCapture *>(p_user);
+		LocalVector<Gaussian> gaussians;
+		LocalVector<Vector3> sh;
+		uint32_t first_order = 0;
+		uint32_t high_order = 0;
+		if (!self.source->capture_chunk_snapshot(self.start, self.count, gaussians, sh, first_order, high_order)) {
+			return;
 		}
-		return false;
-	});
-	if (!prepared.ready()) {
-		FAIL("no pack worker prepared the paged-GSQ chunk ", prepared.describe());
-		return false;
+		self.decode_nsec = self.source->take_thread_last_capture_decode_nsec();
+		SHCompressionMetrics metrics;
+		self.ok = pack_gaussians_range(gaussians, 0, self.count, self.packed, metrics, sh.ptr(), first_order, high_order);
 	}
-	return true;
-}
+};
 
 struct GssRange {
 	uint32_t start;
@@ -79,7 +79,7 @@ struct GssRange {
 
 } // namespace TestGsqStagedSource
 
-TEST_CASE("[GaussianSplatting][WorldIO] paged GSQ chunks (bit 7): pack workers read pages through the PayloadReadService and decode them off the main thread (BV-C5b)") {
+TEST_CASE("[GaussianSplatting][WorldIO] paged GSQ chunks (bit 7): worker captures read pages through the PayloadReadService and decode them off the main thread (BV-C5b)") {
 	using namespace TestGsqStagedSource;
 	using namespace TestGSWorldPagedChunks;
 	const String dir = TestGSWorldWriter::ww_dir("gsq_staged");
@@ -143,18 +143,6 @@ TEST_CASE("[GaussianSplatting][WorldIO] paged GSQ chunks (bit 7): pack workers r
 	CHECK(source->get_decode_stats_struct().pages_decoded == 0u);
 	CHECK(source->get_decode_stats_struct().reads.submitted == 0u);
 
-	// Placeholder resident data of the right size whose splats differ from the world's, so a pack
-	// that bypassed the payload source could not reproduce the reference bytes.
-	Ref<GaussianData> placeholder;
-	placeholder.instantiate();
-	{
-		LocalVector<Gaussian> filler;
-		filler.resize(14000u);
-		placeholder->set_gaussians(filler);
-	}
-	Ref<GaussianStreamingSystem> system;
-	system.instantiate();
-	LocalVector<GaussianStreamingTypes::StreamingChunk> &chunks = system->_test_get_primary_chunks();
 	// Whole chunk 0 (pages 0-2), whole chunk 2 (pages 3-4) and a range across the page 0/1 boundary.
 	const GssRange ranges[] = {
 		{ 0u, 9000u, 0u, 2u },
@@ -162,18 +150,6 @@ TEST_CASE("[GaussianSplatting][WorldIO] paged GSQ chunks (bit 7): pack workers r
 		{ 4000u, 200u, 0u, 1u },
 	};
 	const uint32_t range_count = 3u;
-	chunks.resize(range_count);
-	for (uint32_t i = 0; i < range_count; i++) {
-		chunks[i] = GaussianStreamingTypes::StreamingChunk();
-		chunks[i].start_idx = ranges[i].start;
-		chunks[i].count = ranges[i].count;
-		chunks[i].effective_count = ranges[i].count;
-		chunks[i].is_visible = true;
-		chunks[i].buffer_slot = UINT32_MAX;
-	}
-	system->_test_begin_device_free_load_scan(placeholder, range_count);
-	system->set_chunk_payload_source(0, source);
-	StreamingUploadPipeline &uploads = system->_internal_get_upload_pipeline();
 
 	uint32_t packed_rounds = 0;
 	uint64_t expected_splats = 0;
@@ -182,20 +158,24 @@ TEST_CASE("[GaussianSplatting][WorldIO] paged GSQ chunks (bit 7): pack workers r
 	for (uint32_t i = 0; i < range_count; i++) {
 		const GssRange &range = ranges[i];
 		CAPTURE(i);
-		uploads.start_pack_threads(*system.ptr());
-		if (!uploads.pack_thread_running.load(std::memory_order_acquire)) {
-			FAIL("the pack workers did not start");
+		GssWorkerCapture capture;
+		capture.source = source;
+		capture.start = range.start;
+		capture.count = range.count;
+		Thread worker;
+		worker.start(GssWorkerCapture::work, &capture);
+		if (!worker.is_started()) {
+			FAIL("the capture worker did not start");
 			break;
 		}
-		system->begin_frame();
-		Vector<PackedGaussian> packed;
-		const bool queued = uploads.queue_chunk_load(*system.ptr(), 0, i);
-		CHECK(queued);
-		const bool prepared = queued && gss_take_prepared(uploads, packed);
-		uploads.stop_pack_threads(*system.ptr());
-		if (!prepared) {
+		worker.wait_to_finish();
+		if (!capture.ok) {
+			FAIL("the worker capture failed");
 			break;
 		}
+		const Vector<PackedGaussian> &packed = capture.packed;
+		// Each capture decodes at least one 808-splat page with SH degree 3; its time belongs to the thread that captured.
+		CHECK(capture.decode_nsec > 0u);
 		packed_rounds++;
 		for (uint32_t p = range.first_page; p <= range.last_page; p++) {
 			expected_pages++;
@@ -220,20 +200,8 @@ TEST_CASE("[GaussianSplatting][WorldIO] paged GSQ chunks (bit 7): pack workers r
 		}
 		CHECK(memcmp(packed.ptr(), expected.ptr(), sizeof(PackedGaussian) * range.count) == 0);
 	}
-	{
-		// BV-K9 (#1387): the pipeline records the GSQ decode as its own stage, once per capture,
-		// apart from the read; before, decode had no producer and its time sat in "read".
-		const StreamingLatencyHistogram::Snapshot decode_hist = uploads.telemetry.decode_latency.read();
-		const StreamingLatencyHistogram::Snapshot read_hist = uploads.telemetry.read_latency.read();
-		CHECK(read_hist.samples == uint64_t(packed_rounds));
-		CHECK(decode_hist.samples == uint64_t(packed_rounds));
-		// Each capture decodes at least one 808-splat page with SH degree 3, which takes > 1 us.
-		CHECK(decode_hist.total_usec > 0u);
-		// Taken on the pack worker right after its capture: nothing is left for this thread.
-		CHECK(source->take_thread_last_capture_decode_nsec() == 0u);
-	}
-	system->_test_end_device_free_load_scan();
-	system.unref();
+	// Taken on the worker right after its capture: nothing is left for this thread.
+	CHECK(source->take_thread_last_capture_decode_nsec() == 0u);
 
 	// Telemetry: the async path ran, and nothing ran instead of it.
 	const GsqPagedChunkPayloadSource::DecodeStats stats = source->get_decode_stats_struct();

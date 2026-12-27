@@ -12,7 +12,6 @@
 #include "core/gaussian_splat_scene_director.h"
 #include "core/gaussian_splat_config_registry.h"
 #include "core/gs_retired_settings.h"
-#include "core/gaussian_streaming.h"
 #include "core/module_string_names.h"
 #include "core/streaming_chunk_payload_source.h"
 #include "core/streaming_gsq_chunk_payload_source.h"
@@ -106,12 +105,10 @@ void initialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
             GDREGISTER_CLASS(GaussianData);
             GDREGISTER_CLASS(GaussianSplatAsset);
             GDREGISTER_CLASS(GaussianSplatWorld);
-            GDREGISTER_CLASS(GaussianStreamingSystem);
             GDREGISTER_ABSTRACT_CLASS(ChunkPayloadSource);
             GDREGISTER_CLASS(InMemoryChunkPayloadSource);
             GDREGISTER_CLASS(StagedFileChunkPayloadSource);
             GDREGISTER_CLASS(GsqPagedChunkPayloadSource);
-            GDREGISTER_CLASS(VRAMBudgetRegulator);
             GDREGISTER_CLASS(GaussianSplatWorldGenerator);
             GDREGISTER_CLASS(GaussianSplatHlodAutoTree);
 

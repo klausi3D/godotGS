@@ -84,17 +84,9 @@ GaussianSplatRenderer                               renderer/gaussian_splat_rend
 │                                                      5 resident_* contract buffers
 ├── data orchestrator (RenderDataOrchestrator)
 │   └── streaming_state (StreamingState)            renderer/render_types/render_state_types.h
-│       ├── Ref<GaussianStreamingSystem> current_streaming_system
 │       └── shared_dynamic_asset_handle (handed back to the manager on teardown)
 └── sorting orchestrator (RenderSortingOrchestrator)
     └── sorting_state (SortingState)                ── Ref<IGPUSorter> gpu_sorter
-
-GaussianStreamingSystem                             core/gaussian_streaming.h
-├── persistent_buffer (RID; chunks occupy buffer_slot ranges inside it)
-├── quantization_buffer (plain member)
-├── upload_pipeline (StreamingUploadPipeline: pack threads, pending uploads)
-└── global_atlas_registry (StreamingGlobalAtlasRegistry)
-    └── asset_meta_buffer, chunk_meta_buffer, asset_chunk_index_buffer
 
 TileRenderer                                        renderer/tile_renderer.h
 ├── TileRenderTargets, TileShaderResources, TileGlobalSortResources (Ref<IGPUSorter> sorter)
@@ -253,8 +245,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      `instance_count_buffer`) and five resident contract buffers (`resident_atlas_gaussian_buffer`,
      `resident_asset_meta_buffer`, `resident_asset_chunk_index_buffer`,
      `resident_chunk_meta_buffer`, `resident_quantization_buffer`).
-   - In `RenderDataOrchestrator`: `StreamingState` (`memory_stream`, `current_streaming_system`,
-     `shared_dynamic_asset_handle`).
+   - In `RenderDataOrchestrator`: `StreamingState` (`shared_dynamic_asset_handle`).
    - In `RenderSortingOrchestrator`: `SortingState` (`gpu_sorter`).
 3. **Created where:**
    - The constructor `GaussianSplatRenderer(RenderingDevice *)`, under
@@ -262,7 +253,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      `GaussianSplatSceneDirector::RendererLifecycleOwner::create()`.
    - The constructor eagerly instantiates every `SubsystemState` sub-owner except `rasterizer`,
      including `device_manager`, which it also initializes.
-   - `memory_stream` is created in the `RenderDataOrchestrator` constructor.
    - `tile_renderer_state.renderer` and `rasterizer` are created in
      `RenderResourceOrchestrator::create_gpu_resources_safe()`, which also builds the sorter and its
      sort buffers through `refresh_gpu_sorter()`.
@@ -283,20 +273,18 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      4. `shadow_blit_state.clear(rd)`.
      5. TileRenderer: `_forget_tile_renderer_outputs()`, `cleanup()`, `unref()`.
      6. `test_data_state.mesh_instances.clear()`.
-     7. `current_streaming_system.unref()`.
-     8. `memory_stream->shutdown()`, then `unref()`.
-     9. `_invalidate_static_chunk_caches(true)`.
-     10. `gpu_culler`, `interactive_state_manager`, `debug_overlay_system`: `shutdown()` then
+     7. `_invalidate_static_chunk_caches(true)`.
+     8. `gpu_culler`, `interactive_state_manager`, `debug_overlay_system`: `shutdown()` then
          `unref()` each, in that order.
-     11. `sorting_pipeline`: rebind sink and host context, `release_sort_buffers()`,
+     9. `sorting_pipeline`: rebind sink and host context, `release_sort_buffers()`,
          `shutdown()`, `unref()`.
-     12. `gpu_sorter->shutdown()`, then `unref()`.
-     13. `_release_resident_contract_buffers()`: frees the five resident contract buffers
+     10. `gpu_sorter->shutdown()`, then `unref()`.
+     11. `_release_resident_contract_buffers()`: frees the five resident contract buffers
          through their recorded owner (an RID with no owner is just nulled), then zeroes the
          atlas counters.
-     14. Only if the device is non-null: `_free_owned_resource()` on the eight
+     12. Only if the device is non-null: `_free_owned_resource()` on the eight
          instance-pipeline buffers and then the five TestData buffers.
-     15. `device_manager->shutdown()`, snapshot its counts for the lifetime fixture, then
+     13. `device_manager->shutdown()`, snapshot its counts for the lifetime fixture, then
          `unref()`. The device manager is released last.
 
      `painterly_material`, `overflow_auto_tuner`, `rasterizer` and the orchestrators are
@@ -386,80 +374,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 6. **Known leak vectors / open gaps:** the unbounded framebuffer-cache vector from the first
    version was fixed by #388. The eviction is in `_evict_oldest_cached_framebuffer_if_needed()`
    and `_evict_oldest_framebuffer_validation_if_needed()`.
-
-### GaussianStreamingSystem
-
-1. **Owner identity:** `GaussianStreamingSystem` (`core/gaussian_streaming.h`), a `RefCounted`.
-2. **What it owns:**
-   - `persistent_buffer` and its right-sizing counters (`streaming_initial_capacity`,
-     `streaming_current_capacity`, `streaming_max_capacity`, `streaming_grow_count`).
-   - Chunks hold no RID of their own. A `StreamingChunk` (`core/streaming_asset_types.h`) records
-     a `buffer_slot` inside `persistent_buffer` and its `upload_device`.
-   - Quantization state is plain members (`quantization_buffer`, `quantization_buffer_size`,
-     `quantization_gpu_data`, …). There is no `StreamingQuantization` aggregate.
-     `_release_quantization_buffer()` is defined in `core/gaussian_streaming.cpp`.
-   - The `frame_data[RING_BUFFER_FRAMES]` ring (3 frames), `atlas_allocator` (CPU slot
-     bookkeeping), `global_atlas_registry`, and `upload_pipeline` (`StreamingUploadPipeline`,
-     which owns the pack threads and pending uploads).
-3. **Created where:**
-   - The constructor runs first.
-   - `GaussianStreamingSystem::initialize()` allocates `persistent_buffer` under
-     `GS_STARTUP_SCOPE("streaming_persistent_buffer_alloc")`, then builds the atlas registry
-     (`streaming_atlas_build_cpu`) and syncs it to the GPU (`streaming_atlas_sync_gpu`).
-   - `initialize_empty()` also allocates `persistent_buffer`.
-   - `_grow_persistent_buffer()` grows it.
-4. **Destroyed where:**
-   - `~GaussianStreamingSystem()` runs, in order:
-     1. `_layout_hint_reset_state(this)`.
-     2. `_stop_pack_threads()`, which delegates to `upload_pipeline`.
-     3. `_clear_pending_uploads()`.
-     4. Resolve `rd`: `primary_device_override`, then `last_upload_device`, then
-        `GaussianSplatManager::get_primary_rendering_device()`, else null.
-     5. `_release_persistent_buffer(rd, "destructor")`.
-     6. `global_atlas_registry.cleanup(rd)`.
-     7. `_release_quantization_buffer(rd, "destructor", false)`.
-
-     The per-chunk free loop of the first version no longer exists.
-   - **Idempotent:** yes. `_release_persistent_buffer()` returns early on an invalid RID and
-     always clears the RID and size. `_release_quantization_buffer()` returns early on an
-     invalid RID.
-5. **Threading / locking:** pack threads are stopped first, in the destructor. Whether the rest
-   of the system is single-threaded is **unverified**.
-6. **Known leak vectors / open gaps:** if `rd` cannot be resolved,
-   `_release_persistent_buffer()` and `_release_quantization_buffer()` each `WARN_PRINT` and drop
-   the RID without freeing it. The upstream owner that destroyed the device first is charged with
-   the leak.
-
-### StreamingGlobalAtlasRegistry
-
-1. **Owner identity:** `StreamingGlobalAtlasRegistry`
-   (`core/streaming_global_atlas_registry.h`). It is not `RefCounted`. It is stored by value as
-   `GaussianStreamingSystem::global_atlas_registry` and is a friend of that class.
-2. **What it owns:**
-   - `asset_meta_buffer`, `chunk_meta_buffer` and `asset_chunk_index_buffer`, each with a size
-     member.
-   - CPU mirrors (`asset_meta_cpu`, `chunk_meta_cpu`, `asset_chunk_index_cpu`) and dirty
-     tracking.
-   - `global_atlas_state` (`GlobalAtlasState`). It republishes those RIDs plus
-     `atlas_gaussian_buffer` and `quantization_buffer`, which are borrowed aliases of the parent
-     system's buffers and not owned by the registry.
-3. **Created where:** `StreamingGlobalAtlasRegistry::sync_to_gpu()`, called from
-   `GaussianStreamingSystem::initialize()`, `initialize_empty()` and
-   `_run_streaming_frame_pipeline()`.
-4. **Destroyed where:**
-   - `StreamingGlobalAtlasRegistry::cleanup(RenderingDevice *)` is called from the parent's
-     destructor, and from the re-initialization paths in `initialize()` / `initialize_empty()`
-     after a `safe_submit_and_sync`.
-   - Its order:
-     1. Release the three buffers. Each is freed only if valid; with a null device it
-        `WARN_PRINT`s instead of freeing. Each RID and size is then reset.
-     2. Clear the CPU mirrors and dirty state.
-     3. Zero `global_atlas_state` and the per-asset maxima.
-   - **Idempotent:** yes (an `is_valid()` guard per buffer).
-5. **Threading / locking:** owned exclusively by `GaussianStreamingSystem`. No locking of its
-   own.
-6. **Known leak vectors / open gaps:** the parent's null-device case. Handles are dropped with a
-   warning per buffer, not silently.
 
 ### DeferredDeletionQueue
 
@@ -701,20 +615,17 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
   | `sorter_create_variant` | `RadixSort::create_variant()` |
   | `first_frame_raster_pipeline_create` | `TileRenderer::TileRasterizerStage::dispatch_tile_rasterizer()` |
   | `shader_compile_binning`, `shader_compile_prefix`, `shader_compile_raster` | `ShaderCompilationManager::compile_binning_shaders()` / `compile_prefix_shaders()` / `compile_raster_shaders()` |
-  | `streaming_persistent_buffer_alloc`, `streaming_atlas_build_cpu`, `streaming_atlas_sync_gpu` | `GaussianStreamingSystem::initialize()` |
   | `asset_prefetch_parallel` | `GaussianSplatAsset::prefetch_gaussian_data_parallel()` |
   | `asset_populate_gaussian_data` | `GaussianSplatAsset::populate_gaussian_data()` |
   | `ply_payload_parse` | `PLYLoader::load_file()` |
 
 - **Null-device destruction.** Several release paths drop handles when they have no device:
-  - `~GaussianStreamingSystem` and `StreamingGlobalAtlasRegistry::cleanup` drop RIDs with a
-    `WARN_PRINT`.
   - `GPUCuller::_release_resources()` drops its handles silently when `resource_device` is null.
   - The sorters' stale-device branches zero RIDs by design.
   - `TileRenderer::cleanup()` drops buffer handles only when it was never initialized or has
     already been cleaned up.
 
-  The first two become leaks when the device is destroyed before its users.
+  The first one becomes a leak when the device is destroyed before its users.
 
 ## Thread-safety contracts
 

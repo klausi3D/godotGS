@@ -129,16 +129,6 @@
         "message|d82ae4f00b|d01f5b2037"
       ]
     },
-    "modules/gaussian_splatting/tests/test_gpu_streaming.h": {
-      "owner": "gaussian-splatting-module",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/595",
-      "conversion_slice": "GS-595-B",
-      "count": 2,
-      "sites": [
-        "message|21c0ee7601|983e4e1494",
-        "message|9084aefcf9|983e4e1494"
-      ]
-    },
     "modules/gaussian_splatting/tests/test_integration.cpp": {
       "owner": "gaussian-splatting-module",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/595",

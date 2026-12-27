@@ -16,9 +16,7 @@ The tests are organized using Godot's built-in **doctest** framework:
 - `test_gaussian_splatting.h` - Main test header that includes all test suites
 - Registration rule: doctest suites that should survive module static-library linking must be included from `test_gaussian_splatting.h`; standalone `.cpp` compilation alone is not a reliable registration path.
 - `test_gaussian_data.h` - Tests for core Gaussian data structures
-- `test_gpu_streaming.h` - Streaming-system tests (dense-id remap, atlas stride, Stage-B culling)
 - `test_gpu_sorting.h` - Tests for GPU-based sorting algorithms
-- `test_gpu_streaming.cpp` - `[Streaming Pipeline]` scenarios for `GaussianStreamingSystem` (chunk snapshots, residency, eviction, atlas publication)
 - `test_gpu_sorting.cpp` - Detailed GPU sorter correctness, performance, and stress coverage
 - `test_phase1_integration.cpp` - Additional `[GaussianSplatting][Phase1]` coverage for renderer setup and editor workflows
 - `test_integration.cpp` - Component wiring smoke test under `[Gaussian Splatting Integration]`
@@ -114,7 +112,6 @@ The Python supervisor drives `--gs-gpu-test` in **per-batch subprocesses** so a 
 | `OutputCompositor` | `*OutputCompositor*][RequiresGPU]*` | Active, **required** (promoted #724) |
 | `TileRenderer` | `*TileRenderer*][RequiresGPU]*` | Active (3 cases, #641) |
 | `GpuSorting` | `*Sort*][RequiresGPU]*` | Active, **required** (promoted #744) — gates the #508 `[GPUSortPipeline]` overflow-sticky case AND the three `[GpuSort]` sort-order oracles retagged in #622 (Bitonic + 32-bit/8-bit Radix); `check_gpu_harness_proofs.py` pins that coverage. The `.cpp` order tests remain linker-dropped (#622/#631); the former `GPU Sorting Performance` timing benchmark is deleted (PR-Q5, #906) |
-| `Streaming` | `*[Streaming][RequiresGPU]*` | Active, advisory — selects `Stage-B instance depth culling toggles`, the one case left of the three retagged `[Streaming]` in #908; the other two, the `MemoryStream` batch and the #917 waiver went with `GaussianMemoryStream` (#1763) |
 | `Integration` | `*Integration*][RequiresGPU]*` | Active (1 of 2 cases, #641) |
 | `RendererPipeline` | *(named cases)* | Active, **required** |
 | `Lifetime` | *(named cases)* | Active, **required** |
@@ -128,7 +125,7 @@ The Python supervisor drives `--gs-gpu-test` in **per-batch subprocesses** so a 
 | `RouteSHSceneTree` | `*[GaussianSplatting][SHRoute][SceneTree][RequiresGPU]*` | Active, **required** (#1618) — the SH colour readbacks on the one route, moved out of `RendererSceneTree` to keep both under their 180 s budget |
 | `RoutePipelineSceneTree` | `*[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU]*` | Active, **required** (PR-11a-3a) — the ten former path (b) bare-renderer cases (forced CPU sort, production metrics, raster output, final output copy, viewport composite, scene composite, debug projection) on the one route, on a real present target |
 
-`REQUIRED_BATCHES = {"CompositorHazard", "RendererPipeline", "Lifetime", "OutputCompositor", "RendererSceneTree", "RouteSHSceneTree", "RoutePipelineSceneTree", "StreamingPipeline", "WorldSceneTree", "RouteBudgetSceneTree", "StreamedPromiseSceneTree", "RecordStorageSceneTree", "SceneDirectorSceneTree", "GpuSorting", "HlodResize"}` (the four SceneTree/OutputCompositor batches promoted in #724, `GpuSorting` in #744, `StreamingPipeline` in #1195, `HlodResize` with the HLOD D1 resize fix, `RouteSHSceneTree` in #1618, `RouteBudgetSceneTree` split from `WorldSceneTree` in #1716). The set is asserted at import time; an empty filter on a required batch fails the gate, and any hollow (zero-assertion) case in a required batch fails it per-case (#696). `NodeSceneTree` is deliberately advisory — its wall time is only ~1.6× under budget on the shared runner and would be a flaky required gate until #630's contention variance is resolved.
+`REQUIRED_BATCHES = {"CompositorHazard", "RendererPipeline", "Lifetime", "OutputCompositor", "RendererSceneTree", "RouteSHSceneTree", "RoutePipelineSceneTree", "WorldSceneTree", "RouteBudgetSceneTree", "StreamedPromiseSceneTree", "RecordStorageSceneTree", "SceneDirectorSceneTree", "GpuSorting", "HlodResize"}` (the four SceneTree/OutputCompositor batches promoted in #724, `GpuSorting` in #744, `HlodResize` with the HLOD D1 resize fix, `RouteSHSceneTree` in #1618, `RouteBudgetSceneTree` split from `WorldSceneTree` in #1716). The set is asserted at import time; an empty filter on a required batch fails the gate, and any hollow (zero-assertion) case in a required batch fails it per-case (#696). `NodeSceneTree` is deliberately advisory — its wall time is only ~1.6× under budget on the shared runner and would be a flaky required gate until #630's contention variance is resolved.
 
 Invocation:
 
@@ -157,7 +154,7 @@ See also the contributor docs in `docs/testing/setup-guide.md` for how this lane
 **To run specific tests:**
 - For all Gaussian Splatting tests: `--test-case="*GaussianSplatting*"`
 - For a specific test suite only: `--test-suite="[GaussianSplatting]"`
-- For a specific test case: `--test-case="[GaussianSplatting][Streaming][RequiresGPU] Stage-B instance depth culling toggles"`
+- For a specific test case: `--test-case="[GaussianSplatting] GaussianData basic operations"`
 
 **Note:** The `[Gaussian Splatting Integration]` suite tests don't have the `[GaussianSplatting]` tag, so run them separately with `--test-suite="[Gaussian Splatting Integration]"` or use the `run_tests.bat` script which runs both.
 
@@ -198,7 +195,6 @@ The script builds the Windows editor with tests enabled and then runs `--test-ca
 
 ### Unit Tests
 - **GaussianData basics and layout** – `[GaussianSplatting] GaussianData basic operations` exercises creation, resizing, AABB computation, and empty/single-splat cases, while `[GaussianSplatting] Gaussian structure memory layout` checks GPU-friendly alignment.【F:modules/gaussian_splatting/tests/test_gaussian_data.h†L17-L134】
-- **Streaming system** – `test_gpu_streaming.h` covers the `GaussianStreamingSystem` dense-id remap, atlas stride and stride-flip cases and the Stage-B depth-culling toggles. (The `GaussianMemoryStream` cases were deleted with that class, #1763.)
 - **GPU Sorting** – `[GaussianSplatting] GPU Bitonic Sorting` covers initialization, correctness for different sizes, and non-power-of-two inputs. (The former `GPU Sorting Performance` CPU-clock benchmark is deleted, PR-Q5, #906.)【F:modules/gaussian_splatting/tests/test_gpu_sorting.h†L109-L242】【F:modules/gaussian_splatting/tests/test_gpu_sorting.h†L243-L473】
 
 ### Integration Tests

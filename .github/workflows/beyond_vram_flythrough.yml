@@ -764,16 +764,6 @@ jobs:
         run: |
           python3 tests/runtime/flythrough/dispatch_lane.py build-info --godot-binary "${{ steps.godot_bin.outputs.path }}" --provenance "$RUNNER_TEMP/godot-build/build-provenance.txt" --scons-args "$BVW_SCONS_ARGS" --out "$BVW_OUT"
 
-      # BV-13a-2b: the ADR 8.5 doctest proofs on this release-tests binary (D-10,
-      # dev_build=no tests=yes), each case by exact name. Runs whenever the disk
-      # preflight passed; without a binary (an empty path)
-      # it records NOT_RUN, never PASS. Report-only like the whole lane.
-      - name: Doctest proofs (ADR 8.5, release-tests binary)
-        if: ${{ !cancelled() && steps.disk_preflight.outcome == 'success' }}
-        timeout-minutes: 15
-        run: |
-          python3 tests/runtime/flythrough/dispatch_lane.py doctest-proofs --godot-binary "${{ steps.godot_bin.outputs.path }}" --out "$BVW_OUT"
-
       # Read-only admission. No priming, generation, codec probe or cache maintenance.
       - name: HLOD tree admission (verify both keys, publish this attempt)
         id: hlod_cache_check

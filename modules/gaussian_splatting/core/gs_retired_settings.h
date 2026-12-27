@@ -19,6 +19,7 @@ inline constexpr Entry LIST[] = {
 	{ "compression/max_chunk_size", nullptr },
 	{ "compression/min_chunk_size", nullptr },
 	{ "debug/enable_mainloop_probes", nullptr },
+	{ "debug/layout_hint_validation_strict", nullptr },
 	{ "lod/hlod_runtime_cut_enabled", nullptr },
 	{ "max_gpu_buffer_count", nullptr },
 	{ "pipeline/enable_two_stage_sort", nullptr },
@@ -28,12 +29,13 @@ inline constexpr Entry LIST[] = {
 	{ "sorting/hybrid_trigger_elements", nullptr },
 	{ "sorting/onesweep_max_elements", nullptr },
 	{ "streaming/async_io_enabled", nullptr },
+	{ "streaming/layout_hint_validation_strict", nullptr },
 	{ "streaming/route_policy", nullptr },
 	{ "streaming/sh_progressive_load", nullptr },
 };
 
-// Settings that are still registered, but that only the chunk-streaming route read. No world is drawn on that route any more, so
-// they do nothing; its files and these settings go together later. test_config_validation.h requires every registered
+// Settings that are still registered, but that only the chunk-streaming route read. Its code is deleted, so they do nothing; they
+// go in a later change. test_config_validation.h requires every registered
 // streaming/ setting to be here.
 inline constexpr Entry CHUNK_ROUTE_LIST[] = {
 	{ "lod/blend_distance", nullptr },

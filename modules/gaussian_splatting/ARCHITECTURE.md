@@ -15,7 +15,6 @@ Related docs: [MEMORY_SUBSYSTEM](MEMORY_SUBSYSTEM.md), [READING_ORDER](READING_O
 
 ### Core (`core/`)
 - `gaussian_data.*` - Splat data storage (positions, colors, SH coefficients)
-- `gaussian_streaming.*` - Chunk-based streaming with VRAM budget management (T8 refactor)
 - `gaussian_splat_manager.*` - Global singleton, device management, config registry
 - `gaussian_splat_scene_director.*` - Multi-instance coordination and registry
 - `gaussian_splat_world.*` - World-scale owner for streaming assets
@@ -39,20 +38,20 @@ Related docs: [MEMORY_SUBSYSTEM](MEMORY_SUBSYSTEM.md), [READING_ORDER](READING_O
 - `output_compositor.{cpp,h}` - Implements `IOutputCompositor`. Owns the scratch-copy compute path (see Output Compositing below).
 
 ### Logger (`logger/`)
-- `startup_trace.{cpp,h}` - RAII timer system `GS_STARTUP_SCOPE(name)`. Each `[StartupTrace]` line emits at the start of an asset's first rendered frame, attributing time across 16 scope sites (`module_register`, `manager_construct`, `device_request_primary`, `device_request_shared`, `renderer_construct`, `shader_compile_binning/prefix/raster`, `sorter_create_variant`, `streaming_persistent_buffer_alloc`, `streaming_atlas_build_cpu/sync_gpu`, `first_frame_raster_pipeline_create`, `ply_payload_parse`, `asset_populate_gaussian_data`, `asset_prefetch_parallel`). Thread-safe accumulator with `flush_one_pending()` under mutex and per-asset-open `sealed_traces` snapshots; drained at `execute_frame_entry`. Gated by the `rendering/gaussian_splatting/diagnostics/startup_trace` project setting (default on, registered in `register_types.cpp`). Arming sites are `GaussianSplatNode3D`'s four `begin_asset_open()` call sites (PLY-migration `set`, in-place reload `_load_asset`, drag-drop, and direct `set_splat_asset()` assignment while already in-tree) - NOT `load_from_file` or leaf loaders, to avoid arming headless contexts (#342).
+- `startup_trace.{cpp,h}` - RAII timer system `GS_STARTUP_SCOPE(name)`. Each `[StartupTrace]` line emits at the start of an asset's first rendered frame, attributing time across 15 scope sites (`module_register`, `manager_construct`, `device_request_primary`, `device_request_shared`, `renderer_construct`, `shader_compile_binning/prefix/raster`, `sorter_create_variant`, `first_frame_raster_pipeline_create`, `ply_payload_parse`, `asset_populate_gaussian_data`, `asset_prefetch_parallel`). Thread-safe accumulator with `flush_one_pending()` under mutex and per-asset-open `sealed_traces` snapshots; drained at `execute_frame_entry`. Gated by the `rendering/gaussian_splatting/diagnostics/startup_trace` project setting (default on, registered in `register_types.cpp`). Arming sites are `GaussianSplatNode3D`'s four `begin_asset_open()` call sites (PLY-migration `set`, in-place reload `_load_asset`, drag-drop, and direct `set_splat_asset()` assignment while already in-tree) - NOT `load_from_file` or leaf loaders, to avoid arming headless contexts (#342).
 - `gs_logger.*`, `gs_debug_trace.*`, `logging_config.h` - Module logging plumbing.
 
 ### Memory Subsystem (shared)
-- `core/streaming_upload_pipeline.*` - Pack threads and the upload queue into the streaming persistent buffer
 - `renderer/deferred_deletion_queue.h` - Frame-delayed RID frees owned by the renderer's resource state
-- `core/gaussian_streaming.*` - VRAM budget regulation and eviction policy
+- `renderer/hlod_node_streamer.*` - Node uploads of streamed worlds, within the route budget
+- `renderer/device_vram_ledger.h` - The one owner of the module's share of the device memory
 - See [MEMORY_SUBSYSTEM](MEMORY_SUBSYSTEM.md) for the full budget/config flow
 
 ## Data Flow
 
 1. `GaussianSplatNode3D` registers data and instance transforms through `GaussianSplatSceneDirector` (`core/gaussian_splat_scene_director.*`).
-2. `GaussianData` and `GaussianSplatAsset` feed the `GaussianStreamingSystem` (`core/gaussian_streaming.*`) for visibility, eviction, and upload decisions.
-3. `GaussianSplatRenderer` coordinates GPU residency through the streaming system's upload pipeline (`core/streaming_upload_pipeline.*`) and the resident atlas, and prepares sorting inputs.
+2. Worlds and nodes become rows of one bundle on the HLOD route (`lod/hlod_*`); `renderer/hlod_node_streamer.*` loads the nodes of a streamed world on demand.
+3. `GaussianSplatRenderer` publishes the instance contract (`renderer/resident_instance_contract_publisher.*`) and prepares sorting inputs.
 4. `RenderPipelineStages` (`renderer/render_pipeline_stages.*`) executes cull -> sort -> raster -> composite, delegating to the orchestrators from T9.
 5. `TileRenderer` (`renderer/tile_renderer.*`) writes color/depth targets, and `RenderOutputOrchestrator` (`renderer/render_output_orchestrator.*`) composites into the active viewport or `RenderSceneBuffersRD` via `OutputCompositor`.
 
@@ -70,17 +69,6 @@ The fix (PR #332, squash `83634ecfbc`) is a scratch-copy path:
 - The direct-copy and graphics-fallback fallback paths set `OutputCopyResult::depth_test_honored = false` when the caller requested depth testing but the chosen path cannot honor it - so consumers don't get a false-positive `true`.
 
 When modifying compositor code: never sample the destination image bound for writing in the same dispatch. Route reads through the scratch sampled texture.
-
-## State Structs (from T8 Refactor)
-
-The streaming system in `core/gaussian_streaming.h` uses state structs and companion classes for clear separation. `VisibilityState` and `BudgetState` are now `using` aliases onto types defined in the extracted headers below, not structs defined in `gaussian_streaming.h` itself:
-- `VisibilityState` - alias for `StreamingVisibilityController` (`core/streaming_visibility_controller.h`); chunk culling, camera tracking, LOD blending
-- `StreamingEvictionController` - LRU eviction, hysteresis tracking (extracted to `core/streaming_eviction_controller.h`)
-- `StreamingUploadPipeline` - Async pack threads, upload bandwidth (extracted to `core/streaming_upload_pipeline.h`)
-- `BudgetState` - alias for `GaussianStreamingTypes::BudgetState` (defined in `core/streaming_runtime_state.h`); VRAM regulation, loaded chunk tracking
-
-### Right-sized persistent buffer (PR #344)
-`core/gaussian_streaming.cpp` and `core/streaming_atlas.cpp` now size the streaming persistent buffer to actual scene need rather than a fixed upper bound. `streaming_upload_pipeline.cpp` and `render_diagnostics_orchestrator.cpp` surface the right-sized allocation through diagnostics. `_grow_persistent_buffer` preserves prior contents via `buffer_copy` and uses the `atlas_allocator.resize_preserve` path to keep existing allocations valid across growth.
 
 ## Shader Compilation
 

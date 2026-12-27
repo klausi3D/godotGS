@@ -1,5 +1,6 @@
 extern "C" int test_d3_5_telemetry_cpp_force_link() { return 0; }
 
+#include "../core/streaming_gsq_chunk_payload_source.h"
 #include "gs_hlod_page_store_test_fixture.h"
 #include "gs_hlod_publication_capture.h"
 #include "gs_payload_page_store_test_fixture.h"
@@ -741,32 +742,6 @@ TEST_CASE("[GaussianSplatting][HLOD][WorldIO][D3Telemetry] D3-5 real chunk expor
 		report[checked ? "checked" : "skipped"] = record;
 		common(stats, "chunk", uint64_t(run.source->get_instance_id()));
 		CHECK(String(stats.get("digest_status", "absent")) == (checked ? "checked" : "skipped"));
-		Ref<GaussianStreamingSystem> streaming;
-		streaming.instantiate();
-		if (streaming.is_null()) { FAIL("D3-6 chunk runtime owner allocation failed"); return; }
-		const uint32_t asset_id = streaming->_test_register_primary_asset_for_chunks();
-		auto *asset = streaming->_test_get_asset_state(asset_id);
-		if (!asset) { FAIL("D3-6 actual chunk primary asset is absent"); return; }
-		asset->payload_source = run.source;
-		// The renderer no longer runs a streaming system, so the block is read from its owner.
-		const Dictionary block = streaming->get_payload_telemetry();
-		Dictionary queues, retained, ready;
-		if (!dictionary(block, "queue_observations", queues) || !dictionary(queues, "retained", retained) ||
-				!dictionary(queues, "ready", ready)) { return; }
-		CHECK(String(block.get("route", "")) == "chunk");
-		CHECK(number(block, "source_generation") == int64_t(uint64_t(run.source->get_instance_id())));
-		CHECK(String(retained.get("owner", "")) == "payload_read_service");
-		CHECK(String(ready.get("owner", "")) == "chunk_upload_window");
-		CHECK(number(retained, "byte_bound") > 0);
-		CHECK(number(retained, "peak_bytes") > 0);
-		CHECK(number(retained, "peak_jobs") > 0);
-		CHECK(number(ready, "bytes") == 0);
-		CHECK(number(ready, "jobs") == 0);
-		CHECK(ready.has("byte_bound"));
-		CHECK(ready.get("byte_bound", -1).get_type() == Variant::NIL);
-		CHECK(String(ready.get("byte_bound_reason", "")).length() > 0);
-		CHECK(number(block, "stale_generation_publications") == 0);
-		CHECK(number(block, "admission_waits") == 0);
 	}
 	capture("d3_5_chunk_test_results.json", report);
 }

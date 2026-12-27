@@ -783,7 +783,6 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		return state.hlod_reason == String("hlod_file_backed_world_needs_paged_package") && refused_light.world == 0;
 	});
 	CHECK_MESSAGE(refused.ready(), "file-backed world: not refused and dark (reason ", state.hlod_reason, ", lit ", refused_light.world, ") ", refused.describe());
-	CHECK(state.chunk_route_entries == 0u);
 
 	scene.world_node->set_world(tree_world);
 	scene.world_node->apply_world();

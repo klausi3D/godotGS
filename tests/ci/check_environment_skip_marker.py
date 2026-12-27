@@ -121,8 +121,7 @@ assumed:
 runtime by `run_module_tests.py`. `WARN_PRINT` does not go through doctest; it
 reaches the stream as Godot's own `WARNING: <text>` framing, and counting that
 shape at runtime would also count ordinary logging (38 `WARN_PRINT`/`ERR_PRINT`
-literals engine-wide mention skipping, including this module's own
-`gaussian_streaming.cpp` "[Streaming] Skipping Morton sort…"; a captured sample
+literals engine-wide mention skipping; a captured sample
 contains a renderer line reading "…collected but skipped because no renderer can
 be attached"). At an allowance of 0, one false positive fails a lane, so the
 runtime detector deliberately does not look.

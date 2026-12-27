@@ -121,7 +121,6 @@ def get_doc_classes():
         "GaussianSplatWorld",
         "GaussianSplatWorld3D",
         "GaussianSplatWorldGenerator",
-        "GaussianStreamingSystem",
         "GsqPagedChunkPayloadSource",
         "IGPUSorter",
         "IGaussianLoader",
@@ -133,7 +132,6 @@ def get_doc_classes():
         "SPZLoader",
         "SphereEffector3D",
         "StagedFileChunkPayloadSource",
-        "VRAMBudgetRegulator",
     ]
 
 

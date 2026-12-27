@@ -222,7 +222,6 @@ GDS_TESTS: Dict[str, Path] = {
     "Engine Capability Sanity": RUNTIME_DIR / "test_engine_capabilities.gd",
     "Scene Effector Runtime Controls": RUNTIME_DIR / "test_scene_effector_runtime_controls.gd",
     "World Streaming Gate": RUNTIME_DIR / "test_world_streaming_gate.gd",
-    "Streaming Residency API": RUNTIME_DIR / "test_streaming_residency_api.gd",
     "Streaming GPU Tier Budget Contract": RUNTIME_DIR / "test_streaming_gpu_tier_budget_contract.gd",
     "Canonical Node Asset Render": RUNTIME_DIR / "test_canonical_node_asset_render.gd",
     "Data Flow Recent Window": RUNTIME_DIR / "test_data_flow_recent_window.gd",
@@ -329,9 +328,6 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     "GDScript: World Streaming Gate": ScenarioFixtureContract(
         GDS_TESTS["World Streaming Gate"],
         ("res://tests/fixtures/test_splats.ply",),
-    ),
-    "GDScript: Streaming Residency API": ScenarioFixtureContract(
-        GDS_TESTS["Streaming Residency API"], ()
     ),
     "GDScript: Streaming GPU Tier Budget Contract": ScenarioFixtureContract(
         GDS_TESTS["Streaming GPU Tier Budget Contract"], ()

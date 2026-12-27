@@ -7,7 +7,8 @@
 #include "gaussian_splat_scene_director.h"
 #include "scene_director_deferred_work.h"
 #include "scene_director_instance_store.h"
-#include "scene_director_lod_cache.h"
+#include "gaussian_splat_scene_director.h"
+#include "scene_director_instance_store.h"
 #include "scene_director_renderer_lifecycle.h"
 #include "scene_director_sphere_effector_store.h"
 #include "scene_director_submission_store.h"
@@ -32,7 +33,6 @@ struct GaussianSplatSceneDirector::SharedWorld {
     };
     mutable DeformationVisibilityCache deformation_visibility_cache;
     // #610 S9: the per-instance LOD-walk memoization + the walk itself.
-    LODCacheOwner lod_cache_owner;
 
     // The rest is used in GaussianSplatSceneDirector::drawn_worlds only: what the render thread reads while it draws.
     bool drawn = false;

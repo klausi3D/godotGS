@@ -407,22 +407,6 @@ MODULE_TEST_FILTERS: tuple[tuple[str, tuple[str, ...], tuple[str, ...], bool], .
     ("TileRenderer", ("*[TileRenderer]*",), ("*][RequiresGPU]*",), False),
     # #1337/#1763: the advisory "GPU Memory Stream" lane ("*Triple Buffering*") selected one
     # zero-assertion case; that case was deleted with the GaussianMemoryStream class.
-    # #1166: PROMOTED to strict. This lane holds every #1087 (distance bound) and
-    # #1088 (atlas pages, byte budget, evict-until-fit) host test; as an advisory
-    # lane a failure printed "advisory lane, continuing" and CI stayed green.
-    # Only this lane is promoted here; [Synthetic], [untagged], [Renderer],
-    # and TileRenderer (and the opt-in [requires-RD]
-    # catalogue) stay advisory
-    # until their known failures / zero coverage are laned or quarantined
-    # (docs/architecture/adr-advisory-lane-ledger.md). Held in place by
-    # StreamingPipelineStrictPromotionTests in test_check_test_lane_coverage.py.
-    #
-    # #1195: GPU cases now execute in the REQUIRED StreamingPipeline batch
-    # (37/37 cases on source 2a6929071d7, no hollow coverage or RID leaks).
-    # Keep all host regressions strict here; the derived coverage contract above
-    # requires every case to reach strict CPU OR required GPU, including excludes.
-    # No skip allowance is added: an unavailable prerequisite fails its GPU case.
-    ("Streaming Pipeline", ("*[Streaming Pipeline]*",), ("*][RequiresGPU]*",), True),
 )
 # #1123: lanes whose cases write files. lane name -> (environment variable the case
 # reads its output directory from, that directory's default relative to the Godot
@@ -571,9 +555,7 @@ HISTORY_ARTIFACT_MATCH_COUNT_RE = re.compile(r"Matched blob entries:\s*(\d+)")
 # does not go through doctest -- it reaches the stream as Godot's own
 # `WARNING: <text>` framing. A runtime branch for that shape was evaluated and
 # REJECTED: 38 WARN_PRINT/ERR_PRINT literals engine-wide mention skipping,
-# including in this module's own hot path
-# (gaussian_streaming.cpp "[Streaming] Skipping Morton sort..."), and the
-# captured fixture itself contains a production line reading "...will be
+# and the captured fixture itself contains a production line reading "...will be
 # collected but skipped because no renderer can be attached." Counting those
 # would manufacture skip markers out of ordinary logging and fail lanes for no
 # reason. Static-only is the deliberate, documented resolution; the full shape

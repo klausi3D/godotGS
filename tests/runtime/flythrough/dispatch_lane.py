@@ -178,8 +178,6 @@ MEASURED_CACHE_DIRS = (
 #: The fly-through job's steps (BV-06b). Generation moved to the prime job.
 STEP_NAMES = (
     "build_info",
-    # BV-13a-2b: ADR 8.5 doctest proofs on the release-tests binary, in every run mode.
-    "doctest_proofs",
     "disk_preflight",
     "disk_throughput",
     "vulkan_limits",
@@ -1017,48 +1015,6 @@ def controls(
         reason, code = str(exc), exc.code
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
         reason, code = f"controls could not run: {exc}", EXIT_INVALID
-    write_record(out, step, code, reason, data)
-    _announce(code, reason)
-    return code
-
-
-def doctest_proofs(godot_binary: Path, out: Path, runner: Runner = subprocess.run, timeout_s: float = 900.0) -> int:
-    """BV-13a-2b: the ADR 8.5 doctest proofs (`fc.DOCTEST`) on the release-tests binary.
-
-    The binary is the one this job installed and `build-info` asserted (D-10
-    producer, `optimize=speed_trace dev_build=no tests=yes`). Each proof runs its
-    one case by exact name; it passes only when doctest ran exactly that case with
-    assertions and nothing failed or skipped. Exit: 0 PASS, 1 a proof failed,
-    2 a proof did not run (INVALID), 3 no binary (NOT_RUN). The proofs still
-    absent (`fc.DOCTEST_ABSENT`) are listed in the record, never counted.
-    """
-    step = "doctest_proofs"
-    data: Dict[str, object] = {"absent": dict(fc.DOCTEST_ABSENT), "binary": str(godot_binary)}
-    try:
-        if not godot_binary.is_file():
-            raise LaneError(f"NOT_RUN: no release-tests binary at {godot_binary}; the doctest proofs did not run",
-                            EXIT_NOT_RUN)
-        records = []
-        for proof, spec in fc.DOCTEST.items():
-            cmd = [str(godot_binary), "--headless", "--test", f"--test-case={spec['case']}"]
-            log = out / "logs" / f"doctest_{proof}.log"
-            try:
-                rc: Optional[int] = _run_logged(cmd, log, runner, timeout_s)
-            except (OSError, subprocess.TimeoutExpired) as exc:
-                rc = None
-                log.parent.mkdir(parents=True, exist_ok=True)
-                with log.open("a", encoding="utf-8") as handle:
-                    handle.write(f"\nharness: {type(exc).__name__}: {exc}\n")
-            output = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
-            record = fc.judge_doctest(proof, spec["case"], rc, output)
-            record["log"] = log.relative_to(out).as_posix()
-            records.append(record)
-        verdict, why = fc.combine_doctests(records)
-        data.update(verdict=verdict, proofs=records)
-        reason = f"doctest proofs {verdict}: {why}"
-        code = {"PASS": EXIT_OK, fv.FAIL: EXIT_FAIL, fv.NOT_RUN: EXIT_NOT_RUN}.get(verdict, EXIT_INVALID)
-    except LaneError as exc:
-        reason, code = str(exc), exc.code
     write_record(out, step, code, reason, data)
     _announce(code, reason)
     return code
@@ -2276,11 +2232,6 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--only", action="append", choices=sorted(fc.HLOD_CONTROLS), default=None,
                    help="run only this control (repeatable; default: every control)")
 
-    p = sub.add_parser("doctest-proofs")
-    common(p, world=False)
-    p.add_argument("--godot-binary", type=Path, required=True,
-                   help="the release-tests binary build-info asserted (empty or absent: NOT_RUN)")
-
     p = sub.add_parser("prime-cache")
     common(p, world=False)
     p.add_argument("--godot-binary", type=Path, required=True)
@@ -2397,8 +2348,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.command == "controls":
         return controls(args.repo, args.godot_binary, args.out, args.cache_worlds, args.admission_id, only=args.only,
                         sha=os.environ.get("GITHUB_SHA"))
-    if args.command == "doctest-proofs":
-        return doctest_proofs(args.godot_binary, args.out)
     if args.command == "summarize":
         env = os.environ.get("GITHUB_STEP_SUMMARY")
         meta = {

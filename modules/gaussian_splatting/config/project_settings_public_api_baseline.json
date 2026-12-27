@@ -152,6 +152,7 @@
     "rendering/gaussian_splatting/streaming/chunk_frustum_culling_enabled",
     "rendering/gaussian_splatting/streaming/chunk_frustum_padding",
     "rendering/gaussian_splatting/streaming/eviction_hysteresis_frames",
+    "rendering/gaussian_splatting/streaming/layout_hint_validation_strict",
     "rendering/gaussian_splatting/streaming/max_chunk_loads_per_frame",
     "rendering/gaussian_splatting/streaming/max_chunks_in_vram",
     "rendering/gaussian_splatting/streaming/max_evictions_per_frame",
@@ -215,6 +216,14 @@
       "removed_in": "1.0",
       "reason": "registered but never read; no runtime effect",
       "migration": "none - setting had no effect; remove any project.godot entry",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/debug/layout_hint_validation_strict",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "deprecated alias of streaming/layout_hint_validation_strict, which only the deleted chunk-streaming route read",
+      "migration": "none - delete the setting",
       "replacement": null
     },
     {
@@ -287,6 +296,14 @@
       "removed_in": "1.0",
       "reason": "registered but never read; no runtime effect",
       "migration": "none - setting had no effect; remove any project.godot entry",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/streaming/layout_hint_validation_strict",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "only the deleted chunk-streaming route read it",
+      "migration": "none - delete the setting",
       "replacement": null
     },
     {

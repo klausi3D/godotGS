@@ -802,11 +802,6 @@ uint32_t GPUSortingPipeline::get_max_elements() const {
     return 0;
 }
 
-uint32_t GPUSortingPipeline::get_instance_sorter_capacity() const {
-    return gpu_sorter.is_valid() ? gpu_sorter->get_max_elements()
-            : (last_fallback_sorter_valid ? last_fallback_sorter_max_elements : 0);
-}
-
 void GPUSortingPipeline::release_buffers() {
     RenderingDevice *resource_device = sort_resource_device ? sort_resource_device : rd;
     RouteRetireScope retire_scope(resource_device, retired_buffer_bytes, retire_scope_depth, [this]() { return _route_live_bytes(); });

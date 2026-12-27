@@ -245,7 +245,6 @@ RenderSortingOrchestrator::RenderSortingOrchestrator(const Dependencies &p_depen
 }
 
 static uint64_t _mix_sort_buffer_generation(uint64_t p_generation, uint64_t p_value) {
-	// Same mixer as the streaming contract fingerprint (render_streaming_orchestrator.cpp).
 	uint64_t x = p_generation + 0x9e3779b97f4a7c15ULL;
 	x ^= p_value + (x << 6) + (x >> 2);
 	return x;

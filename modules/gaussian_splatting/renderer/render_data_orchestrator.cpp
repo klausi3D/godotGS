@@ -220,11 +220,6 @@ void RenderDataOrchestrator::clear_static_chunks() {
 	cull_state.visible_static_chunk_indices.clear();
 }
 
-void RenderDataOrchestrator::set_streaming_config_overrides(
-		const GaussianStreamingSystem::ConfigOverrides &p_overrides) {
-	streaming_config_overrides = p_overrides;
-}
-
 namespace {
 std::atomic<bool> gaussian_data_deprecation_shown{ false };
 } // namespace
@@ -397,15 +392,6 @@ void GaussianSplatRenderer::clear_static_chunks() {
 	data_orchestrator->clear_static_chunks();
 }
 
-void GaussianSplatRenderer::set_streaming_config_overrides(
-		const GaussianStreamingSystem::ConfigOverrides &p_overrides) {
-	data_orchestrator->set_streaming_config_overrides(p_overrides);
-}
-
-GaussianStreamingSystem::ConfigOverrides GaussianSplatRenderer::get_streaming_config_overrides() const {
-	return data_orchestrator ? data_orchestrator->get_streaming_config_overrides() : GaussianStreamingSystem::ConfigOverrides();
-}
-
 void GaussianSplatRenderer::publish_unsaved_hlod_edits() {
 	const auto &state = get_resource_state();
 	unsaved_hlod_edits.store(state.hlod_committed_edit.is_valid() || (state.hlod_streamer.is_valid() && state.hlod_streamer->is_edit_staged()),
@@ -437,7 +423,6 @@ GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot GaussianSplatRenderer
 	snapshot.max_splats = get_max_splats();
 	snapshot.view_max_splats = get_resource_state().hlod_view_splat_cap_clamped == snapshot.max_splats
 			? get_resource_state().hlod_view_splat_cap : 0;
-	snapshot.streaming_overrides = get_streaming_config_overrides();
 	snapshot.has_active_world_submission = world_submission_contract_active;
 	snapshot.has_desired_residency_hint = world_submission_has_residency_hint;
 	snapshot.desired_residency_hint = world_submission_residency_hint;
@@ -528,7 +513,10 @@ Error GaussianSplatRenderer::_restore_world_submission_runtime_state(const World
 	get_resource_state().hlod_budget_applying_contract = true; // Validated above as a pair: the setters do not re-check.
 	set_lod_enabled(p_snapshot.lod_enabled);
 	apply_world_submission_settings(p_snapshot, GaussianSplatWorldSubmissionSettings::ALL_VALUES);
+	get_resource_state().restoring_without_data = p_snapshot.hlod_snapshot.is_null() && p_snapshot.gaussian_data.is_null() &&
+			p_snapshot.payload_source.is_null();
 	set_max_splats(MAX(1, p_snapshot.max_splats));
+	get_resource_state().restoring_without_data = false;
 	get_resource_state().hlod_budget_applying_contract = false;
 
 	const bool has_resident_data =
@@ -580,7 +568,11 @@ Error GaussianSplatRenderer::_restore_world_submission_runtime_state(const World
 	}
 
 	ResourceState &resource_state = get_resource_state();
-	if (!has_active_world_submission) { release_hlod_resources(); }
+	if (!has_active_world_submission) {
+		release_hlod_resources();
+		// #1876: a frame between the end of the submission and this restore may have packed the splats as data without a tree.
+		clear_instance_pipeline_buffers();
+	}
 	resource_state.hlod_snapshot = has_active_world_submission ? p_snapshot.hlod_snapshot : Ref<GaussianSplatHlodRuntimeData>();
 	resource_state.hlod_reason = p_snapshot.hlod_reason;
 	resource_state.hlod_owner_key = p_snapshot.hlod_owner_key;
@@ -745,7 +737,6 @@ void GaussianSplatRenderer::apply_world_submission_settings(const GaussianSplatW
 	if (p_values & Settings::FRUSTUM_CULLING) { set_frustum_culling(p_settings.frustum_culling); }
 	if (p_values & Settings::ASYNC_UPLOAD_ENABLED) { set_async_upload_enabled(p_settings.async_upload_enabled); }
 	if (p_values & Settings::OPACITY_MULTIPLIER) { set_opacity_multiplier(p_settings.opacity_multiplier); }
-	if (p_values & Settings::STREAMING_OVERRIDES) { set_streaming_config_overrides(p_settings.streaming_overrides); }
 	if (p_values & Settings::HLOD_TAU_PX) { get_resource_state().hlod_tau_px = p_settings.hlod_tau_px; }
 	if (p_values & (Settings::LOD_BIAS | Settings::LOD_MAX_DISTANCE | Settings::FRUSTUM_CULLING)) {
 		_invalidate_static_chunk_caches(false); // They decide which splats are in the sorted list (sort/static_cache_enabled).
@@ -766,4 +757,5 @@ void GaussianSplatRenderer::_clear_world_submission_contract() {
 	data_orchestrator->access_streaming_state_mutable().pending_payload_source.unref();
 	apply_submission_payload(Ref<GaussianData>());
 	clear_static_chunks();
+	clear_instance_pipeline_buffers(); // As in the restore above (#1876).
 }

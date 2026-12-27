@@ -121,8 +121,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Setting one from a script while the game runs has no effect any more either. An export now also ends with an error for a project
   that had set the first one to `false`, if it packs a large world without a tree or a world with an animation state machine.
   `get_render_stats()` no longer has `requested_route_policy` and `requested_route_policy_source`.
+- **Breaking: the script classes `GaussianStreamingSystem` and `VRAMBudgetRegulator` are removed**, without a replacement, together
+  with the code of the chunk-streaming route. A script that names one no longer compiles; remove the code, also where it
+  loaded data ahead. Worlds load through the HLOD route: assign the world to a `GaussianSplatWorld3D`, and the route reads what the
+  camera needs from the disk. Alpha API, removed without deprecation (docs/development/api-stability.md).
 - **The chunk-streaming route no longer draws anything**. The HLOD route draws every world it can; the renderer does not
-  start the older route any more. Its files and settings are still there and go in a later change.
+  start the older route any more, and its code is gone. Its settings are still there and go in a later change.
   - A world streamed from an old file (version 3 loaded without the importer, or an import made before version 8) is **not
     drawn**. The node and the export say so; `hlod_reason` is `hlod_file_backed_world_needs_paged_package` or
     `hlod_file_backed_tree_needs_paged_bake`. Open the project once so that the editor imports the file again, or write a
@@ -420,6 +424,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   energy of splats up to 1 px. The frame costs about the same as before. Such areas show a fine grain and some shimmer while
   the camera moves; the real fix is in the HLOD tree (#1883). `cull/tiny_splat_screen_radius` is now the edge of the
   thinning (a standard deviation; a radius of about three times the value); values below 0.1 turn the thinning off.
+- **Editing the splats of a shown world from a thread no longer ends the program**. A world that is drawn from memory without a
+  tree, for example one with more than 300,000 splats, could end the program when a script made it smaller at the wrong moment.
 - **Splats no longer cover a flat mesh that lies on them** (#1922). A rug 2 cm above a splat floor was covered by up to 77 % of the
   floor's colour, and a picture on a splat wall, a door or the feet of a character were covered in the same way when seen at an
   angle. The renderer compared the depth of the mesh with the centre of each splat; now it also uses the depth of the splat at the pixel.
@@ -490,6 +496,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A splat world gives its GPU memory back with a separate render thread**. With `rendering/driver/threads/thread_model`
   set to separate, as in the starter template, every level that was freed, cleared or replaced left its buffers behind, about
   230 bytes for each splat. ([#1858](https://github.com/klausi3D/godotGS/issues/1858))
+- **`GaussianSplatWorld3D.clear_world()` lowers the GPU memory and no longer stops the picture**. It built a sorter for 5 million splats
+  that nothing used: about 17 ms and 114 MB. Called from another thread, it could
+  leave a copy of the splats behind until the next world.
+  ([#1876](https://github.com/klausi3D/godotGS/issues/1876))
 - **The release candidate gate reads the runtime report and the production evidence summary** (#1863). It only compared their
   file hashes, so a release could pass with a runtime report in which every test had failed. Now every GDScript scenario
   of the `release-ci` profile must have passed on the release commit, every readiness flag must be true, a report that
