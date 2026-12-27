@@ -1,5 +1,7 @@
 var NAVTREEINDEX69 =
 {
+"structgs__shadow__face__cull_1_1DecodedSupport.html":[0,0,48,0],
+"structgs__shadow__face__cull_1_1DecodedSupport.html":[1,0,34,0],
 "structgs__shadow__face__cull_1_1DecodedSupport.html#a4523def58c85c565839b0acd389d07e5":[0,0,48,0,1],
 "structgs__shadow__face__cull_1_1DecodedSupport.html#a4523def58c85c565839b0acd389d07e5":[1,0,34,0,1],
 "structgs__shadow__face__cull_1_1DecodedSupport.html#a8a0b72235c54a600b76ee3719d3ceb80":[0,0,48,0,0],
@@ -247,7 +249,5 @@ var NAVTREEINDEX69 =
 "structgs__shadow__refresh_1_1PublishedContent.html#ab952237398e1421ed78d002f57c526a0":[0,0,50,1,1],
 "structgs__shadow__refresh_1_1PublishedContent.html#ab952237398e1421ed78d002f57c526a0":[1,0,36,1,1],
 "structgs__shadow__refresh_1_1PublishedContent.html#ae8f0ba691a4b9fbf3304f71541db9c20":[0,0,50,1,3],
-"structgs__shadow__refresh_1_1PublishedContent.html#ae8f0ba691a4b9fbf3304f71541db9c20":[1,0,36,1,3],
-"structgs__shadow__refresh_1_1SpatialRecord.html":[0,0,50,2],
-"structgs__shadow__refresh_1_1SpatialRecord.html":[1,0,36,2]
+"structgs__shadow__refresh_1_1PublishedContent.html#ae8f0ba691a4b9fbf3304f71541db9c20":[1,0,36,1,3]
 };

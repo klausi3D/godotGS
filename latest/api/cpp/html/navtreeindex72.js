@@ -1,5 +1,7 @@
 var NAVTREEINDEX72 =
 {
+"structgs__world__rewrite_1_1Report.html#ac8bfcf450c003420f505440f53efcfc5":[0,0,60,2,3],
+"structgs__world__rewrite_1_1Report.html#ac8bfcf450c003420f505440f53efcfc5":[1,0,44,2,3],
 "structgs__world__rewrite_1_1StagingDir.html":[0,0,60,0],
 "structgs__world__rewrite_1_1StagingDir.html":[1,0,44,0],
 "structgs__world__rewrite_1_1StagingDir.html#a47e85f65b23a12b8a61e525cf7c7259f":[0,0,60,0,0],
@@ -247,7 +249,5 @@ var NAVTREEINDEX72 =
 "structgs__world__writer_1_1V4SpillRecord.html#ae37a9fdf3a0c1a8e7378ba90199548e1":[0,0,62,12,2],
 "structgs__world__writer_1_1V4SpillRecord.html#ae37a9fdf3a0c1a8e7378ba90199548e1":[1,0,46,12,2],
 "structgs__world__writer_1_1V4SpillRecord.html#af8799825db12c53db147919d69955c6b":[0,0,62,12,7],
-"structgs__world__writer_1_1V4SpillRecord.html#af8799825db12c53db147919d69955c6b":[1,0,46,12,7],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html":[0,0,62,15,0],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html":[1,0,46,15,0]
+"structgs__world__writer_1_1V4SpillRecord.html#af8799825db12c53db147919d69955c6b":[1,0,46,12,7]
 };

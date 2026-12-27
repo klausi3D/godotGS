@@ -1,5 +1,7 @@
 var NAVTREEINDEX53 =
 {
+"structHlodLevelRecordStatsGPU.html#a9290f8912dda5b87b0d772f059fa1424":[1,0,166,0],
+"structHlodNodeStreamer_1_1Buffers.html":[1,0,167,1],
 "structHlodNodeStreamer_1_1Buffers.html#a039e288d22272e0817c48d0a7a8bab71":[1,0,167,1,4],
 "structHlodNodeStreamer_1_1Buffers.html#a0e59dc1ad4a3c8bd7f84dbc4faa6376e":[1,0,167,1,2],
 "structHlodNodeStreamer_1_1Buffers.html#a4067f22458f19b15205b7c83db3dff4c":[1,0,167,1,3],
@@ -247,7 +249,5 @@ var NAVTREEINDEX53 =
 "structNodeResidency_1_1Config.html#af1470558d533db89ef9796071de7ff95":[1,0,202,1,7],
 "structNodeResidency_1_1EditedLeaf.html":[1,0,202,6],
 "structNodeResidency_1_1EditedLeaf.html#a186602a823dbc9e9f7c93b8b7606e1b6":[1,0,202,6,0],
-"structNodeResidency_1_1EditedLeaf.html#afdcea851e52698be0103e488e99fb657":[1,0,202,6,1],
-"structNodeResidency_1_1EvictionEvent.html":[1,0,202,5],
-"structNodeResidency_1_1EvictionEvent.html#ab774356ebbc066ac1c4741c25292ccc0":[1,0,202,5,0]
+"structNodeResidency_1_1EditedLeaf.html#afdcea851e52698be0103e488e99fb657":[1,0,202,6,1]
 };

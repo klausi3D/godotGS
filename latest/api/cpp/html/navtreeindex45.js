@@ -1,5 +1,7 @@
 var NAVTREEINDEX45 =
 {
+"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a7d69aed6e384678349b94219761c1b9e":[0,0,12,11,2],
+"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a7d69aed6e384678349b94219761c1b9e":[1,0,9,10,2],
 "structGaussianSplatting_1_1GaussianSplatLODConfig.html#a938656d9f47e33c1fddd37146d2df188":[0,0,12,11,8],
 "structGaussianSplatting_1_1GaussianSplatLODConfig.html#a938656d9f47e33c1fddd37146d2df188":[1,0,9,10,8],
 "structGaussianSplatting_1_1GaussianSplatLODConfig.html#a9fa88a4cfcf831e5884765904b5b7814":[0,0,12,11,13],
@@ -247,7 +249,5 @@ var NAVTREEINDEX45 =
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1TreeStats.html#adda03c60ef3192ae4e5328e012e0c28e":[0,0,12,16,4,2],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1TreeStats.html#adda03c60ef3192ae4e5328e012e0c28e":[1,0,9,15,4,2],
 "structGaussianSplatting_1_1HlodLevelRecordSample.html":[0,0,12,30],
-"structGaussianSplatting_1_1HlodLevelRecordSample.html":[1,0,9,29],
-"structGaussianSplatting_1_1HlodLevelRecordSample.html#a0f12e80eff698ab5fd6b0497c8047625":[0,0,12,30,0],
-"structGaussianSplatting_1_1HlodLevelRecordSample.html#a0f12e80eff698ab5fd6b0497c8047625":[1,0,9,29,0]
+"structGaussianSplatting_1_1HlodLevelRecordSample.html":[1,0,9,29]
 };

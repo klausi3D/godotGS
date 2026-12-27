@@ -1,5 +1,7 @@
 var NAVTREEINDEX73 =
 {
+"structgs__world__writer_1_1WriterV4_1_1Impl.html":[0,0,62,15,0],
+"structgs__world__writer_1_1WriterV4_1_1Impl.html":[1,0,46,15,0],
 "structgs__world__writer_1_1WriterV4_1_1Impl.html#a163d0e5db8fb4620b123938e25c52f86":[0,0,62,15,0,30],
 "structgs__world__writer_1_1WriterV4_1_1Impl.html#a163d0e5db8fb4620b123938e25c52f86":[1,0,46,15,0,30],
 "structgs__world__writer_1_1WriterV4_1_1Impl.html#a23183813c2541a39c62f7876a3a57b78":[0,0,62,15,0,11],
@@ -247,7 +249,5 @@ var NAVTREEINDEX73 =
 "structspz_1_1SpzExtensionCoordinateSystemAdobe.html#a998f123c99205e82ea9636478e15b685":[0,0,68,0,1],
 "structspz_1_1SpzExtensionCoordinateSystemAdobe.html#a998f123c99205e82ea9636478e15b685":[1,0,49,0,1],
 "structspz_1_1SpzExtensionCoordinateSystemAdobe.html#a9c3e8d03c308448e26dd5da9fb6969c6":[0,0,68,0,6],
-"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#a9c3e8d03c308448e26dd5da9fb6969c6":[1,0,49,0,6],
-"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ab93de4773700f295990c10845f8f353a":[0,0,68,0,4],
-"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ab93de4773700f295990c10845f8f353a":[1,0,49,0,4]
+"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#a9c3e8d03c308448e26dd5da9fb6969c6":[1,0,49,0,6]
 };

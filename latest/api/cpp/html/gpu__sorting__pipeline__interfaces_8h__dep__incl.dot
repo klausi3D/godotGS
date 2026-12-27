@@ -143,6 +143,7 @@ digraph "gpu_sorting_pipeline_interfaces.h"
   Node50 -> Node7 [id="edge87_Node000050_Node000007",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node50 -> Node8 [id="edge88_Node000050_Node000008",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node50 -> Node9 [id="edge89_Node000050_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node50 -> Node22 [id="edge90_Node000050_Node000022",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node50 -> Node23 [id="edge91_Node000050_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node50 -> Node35 [id="edge90_Node000050_Node000035",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node50 -> Node22 [id="edge91_Node000050_Node000022",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node50 -> Node23 [id="edge92_Node000050_Node000023",dir="back",color="steelblue1",style="solid",tooltip=" "];
 }

@@ -1,5 +1,7 @@
 var NAVTREEINDEX56 =
 {
+"structRasterPerformance.html#a00807986b8ed5481b664d29eb058da29":[1,0,227,25],
+"structRasterPerformance.html#a22271726564e3bc843ecec4f43746529":[1,0,227,18],
 "structRasterPerformance.html#a23e29b615c87038d48c5eebadf72a231":[1,0,227,3],
 "structRasterPerformance.html#a2a870a5f7fbcbbb1dd27c98d560eb421":[1,0,227,28],
 "structRasterPerformance.html#a372d155309df978ca78bbfc6d6540b29":[1,0,227,23],
@@ -247,7 +249,5 @@ var NAVTREEINDEX56 =
 "structResidentAtlasBudget_1_1SubsetPlan.html":[1,0,48,0],
 "structResidentAtlasBudget_1_1SubsetPlan.html#a23633fee3dc1924173c22edbba9e2096":[0,0,66,0,1],
 "structResidentAtlasBudget_1_1SubsetPlan.html#a23633fee3dc1924173c22edbba9e2096":[1,0,48,0,1],
-"structResidentAtlasBudget_1_1SubsetPlan.html#a2b883c5ca4386d5977a8cc3b9a292aeb":[0,0,66,0,3],
-"structResidentAtlasBudget_1_1SubsetPlan.html#a2b883c5ca4386d5977a8cc3b9a292aeb":[1,0,48,0,3],
-"structResidentAtlasBudget_1_1SubsetPlan.html#a905a021f8a62abb8aade9fb3355bfa41":[0,0,66,0,2]
+"structResidentAtlasBudget_1_1SubsetPlan.html#a2b883c5ca4386d5977a8cc3b9a292aeb":[0,0,66,0,3]
 };

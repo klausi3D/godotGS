@@ -947,8 +947,8 @@
     {
       "deletion_commit": null,
       "display_path": "CHANGELOG.md",
-      "last_touch_commit": "6029144c4007c49603f84d1d8b4d1c440bb7f510",
-      "lines_added": 572,
+      "last_touch_commit": "67e52fc0721b7d327cf03d4c84804420a8cc47ec",
+      "lines_added": 576,
       "lines_deleted": 2518,
       "new_path": "CHANGELOG.md",
       "old_path": "CHANGELOG.md",
@@ -2638,7 +2638,7 @@
       ]
     },
     "fork_base_commit": "876b290332ec6f2e6d173d08162a02aa7e6ca46d",
-    "head_commit": "6029144c4007c49603f84d1d8b4d1c440bb7f510",
+    "head_commit": "67e52fc0721b7d327cf03d4c84804420a8cc47ec",
     "head_ref": "HEAD",
     "label": "Godot 4.5 stable fork-point commit",
     "rename_threshold": "70%",

@@ -1,5 +1,7 @@
 var NAVTREEINDEX74 =
 {
+"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ab93de4773700f295990c10845f8f353a":[0,0,68,0,4],
+"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ab93de4773700f295990c10845f8f353a":[1,0,49,0,4],
 "structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ade51e4344dbbea634638c714843e67be":[0,0,68,0,2],
 "structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ade51e4344dbbea634638c714843e67be":[1,0,49,0,2],
 "structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html":[0,0,68,7],

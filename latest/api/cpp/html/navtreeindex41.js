@@ -1,5 +1,7 @@
 var NAVTREEINDEX41 =
 {
+"structGaussianRenderState_1_1CullStageOutput.html#a055a8efaf83cf6ddbb82e02fd4438862":[1,0,7,1,3],
+"structGaussianRenderState_1_1CullStageOutput.html#a340221c31627a1f141f61991e3447f7a":[0,0,9,1,0],
 "structGaussianRenderState_1_1CullStageOutput.html#a340221c31627a1f141f61991e3447f7a":[1,0,7,1,0],
 "structGaussianRenderState_1_1CullStageOutput.html#a3f7f01b22206f5b0c7f3368af31f24b7":[0,0,9,1,2],
 "structGaussianRenderState_1_1CullStageOutput.html#a3f7f01b22206f5b0c7f3368af31f24b7":[1,0,7,1,2],
@@ -247,7 +249,5 @@ var NAVTREEINDEX41 =
 "structGaussianSplatHlodTree.html#a03849c985e469f4a3cc4d0c5b386fdb9":[1,0,112,8],
 "structGaussianSplatHlodTree.html#a06aed18e58e279c32bb36aa185cb3cf1":[1,0,112,11],
 "structGaussianSplatHlodTree.html#a16bc44c640ffd669426b5ba53f7a7597":[1,0,112,17],
-"structGaussianSplatHlodTree.html#a20ed53994934d6f4a15502ab62cfe15e":[1,0,112,16],
-"structGaussianSplatHlodTree.html#a3b613677fb09c0b3a17fd37c5ccd23df":[1,0,112,15],
-"structGaussianSplatHlodTree.html#a3e1564f6b1f57d954e0ad01fd705a8a2":[1,0,112,3]
+"structGaussianSplatHlodTree.html#a20ed53994934d6f4a15502ab62cfe15e":[1,0,112,16]
 };
