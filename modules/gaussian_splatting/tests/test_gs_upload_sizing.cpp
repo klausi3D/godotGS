@@ -1,8 +1,6 @@
 extern "C" int test_gs_upload_sizing_cpp_force_link() { return 0; }
 
-#include "../core/gaussian_streaming.h"
 #include "../core/gs_upload_sizing.h"
-#include "../core/streaming_upload_pipeline.h"
 #include "../renderer/gaussian_gpu_layout.h"
 
 #include "test_macros.h"
@@ -176,70 +174,6 @@ TEST_CASE("[GaussianSplatting][WorldIO][D3Sizing] Record byte products reject ov
 	CHECK(large.valid);
 	CHECK(large.bytes == 48);
 	CHECK(large.is_final);
-}
-
-TEST_CASE("[GaussianSplatting][WorldIO][D3Sizing] Chunk sizing wrappers match the frozen pre-extraction formulas") {
-	// Frozen from f8395daf7cbc00f096313e2ff118d17a5af07c70. Do not obtain these
-	// expected values through GSUploadSizing: this protects caller identity.
-	const uint32_t settings[] = { 0, 1, 2, 3, 8, 16, UINT32_MAX };
-	const uint32_t cpus[] = { 0, 1, 2, 3, 4, 8, 12, 16, 32, 64 };
-	for (uint32_t setting : settings) {
-		for (uint32_t cpu : cpus) {
-			CAPTURE(setting);
-			CAPTURE(cpu);
-			const uint32_t expected = setting == 0 ? 0 : MIN(setting, MAX(2u, cpu / 2u));
-			CHECK(StreamingUploadPipeline::compute_pack_worker_count(setting, cpu) == expected);
-		}
-	}
-	const uint32_t staging_mb[] = { 0, 1, 8, 32, 128, UINT32_MAX };
-	const uint32_t frames[] = { 0, 1, 2, 3, 8, UINT32_MAX };
-	for (uint32_t mb : staging_mb) {
-		for (uint32_t frame_count : frames) {
-			CAPTURE(mb);
-			CAPTURE(frame_count);
-			const uint64_t expected = mb == 0 || frame_count == 0 ? 0 : uint64_t(mb) * 1024 * 1024 / frame_count;
-			CHECK(StreamingUploadPipeline::compute_staging_upload_clamp_bytes(mb, frame_count) == expected);
-		}
-	}
-	const uint32_t workers[] = { 0, 1, 2, 3, 4, 8, 16, UINT32_MAX };
-	const uint32_t jobs[] = { 0, 1, 4, 8, 16, 64, UINT32_MAX };
-	for (uint32_t worker : workers) {
-		for (uint32_t max_jobs : jobs) {
-			CAPTURE(worker);
-			CAPTURE(max_jobs);
-			const uint32_t expected = worker <= 1 ? 4u : (max_jobs == 0 ? 1u : CLAMP(max_jobs / worker, 1u, 4u));
-			CHECK(StreamingUploadPipeline::compute_pack_dequeue_batch(worker, max_jobs) == expected);
-		}
-	}
-	const uint64_t full_chunk = uint64_t(GaussianStreamingSystem::CHUNK_SIZE) * sizeof(PackedGaussian);
-	// Existing finite inputs do not overflow the reference's two-frame product.
-	// Helper overflow boundaries are checked independently above.
-	const uint64_t frame_limits[] = { 0, 1, full_chunk / 2 - 1, full_chunk / 2, full_chunk,
-		full_chunk * 3, uint64_t(128) * 1024 * 1024, UINT64_MAX / 2, UINT64_MAX };
-	for (uint64_t limit : frame_limits) {
-		for (uint32_t max_jobs : jobs) {
-			CAPTURE(limit);
-			CAPTURE(max_jobs);
-			const uint32_t expected = limit == 0 || limit == UINT64_MAX ? 0 :
-					MAX(max_jobs, uint32_t(MIN<uint64_t>(limit * 2 / full_chunk, UINT32_MAX)));
-			CHECK(StreamingUploadPipeline::compute_max_ready_upload_jobs(limit, max_jobs) == expected);
-		}
-	}
-	GaussianStreamingSystem system;
-	StreamingUploadPipeline &uploads = system._internal_get_upload_pipeline();
-	const uint64_t configured[] = { 0, 1, full_chunk, uint64_t(32) * 1024 * 1024, UINT32_MAX };
-	const uint64_t clamps[] = { 0, 1, full_chunk / 2, uint64_t(64) * 1024 * 1024, UINT64_MAX };
-	for (uint64_t setting : configured) {
-		for (uint64_t clamp : clamps) {
-			CAPTURE(setting);
-			CAPTURE(clamp);
-			uploads.max_upload_bytes_per_frame = setting;
-			uploads.upload_staging_clamp_bytes_per_frame = clamp;
-			const uint64_t configured_limit = setting == 0 ? UINT64_MAX : setting;
-			const uint64_t expected = clamp == 0 ? configured_limit : MIN(configured_limit, clamp);
-			CHECK(uploads.get_frame_upload_limit_bytes() == expected);
-		}
-	}
 }
 
 } // namespace TestGSUploadSizing

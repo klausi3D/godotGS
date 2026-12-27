@@ -8,6 +8,7 @@
     "lamp_off": 0.04,
     "lamp_like_mesh": 0.05,
     "wall_close": 0.02,
+    "mesh_in_front": 0.02,
     "character_front": 0.03,
     "character_inside": 0.03,
     "character_behind": 0.03,

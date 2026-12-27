@@ -33,10 +33,6 @@
       "chunks[0].indices|CHECK_EQ|b9fc6246ef",
       "gaussians|CHECK_EQ|c33274867a"
     ],
-    "modules/gaussian_splatting/tests/test_gaussian_streaming_lifecycle.cpp": [
-      "asset_chunks|REQUIRE|0f378e5bf4",
-      "refreshed_chunks|REQUIRE|d68b307967"
-    ],
     "modules/gaussian_splatting/tests/test_gpu_sorting_pipeline_readback.h": [
       "sort_state.snapshot_indices|REQUIRE|6279d39faa"
     ],

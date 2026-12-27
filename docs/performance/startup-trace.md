@@ -87,9 +87,6 @@ new init code in `GS_STARTUP_SCOPE("name")`. Current phases (roughly ordered):
 | `sorter_create_variant` | `renderer/gpu_sorter.cpp` | Per-config sorter shader instantiation. |
 | `sorter_block_kernels` | `renderer/gpu_sorter.cpp` | RadixSort block-path kernels for 64-bit keys (six compiles per sorter build). |
 | `sorter_block_probe` | `renderer/gpu_sorter.cpp` | Block scatter subgroup-layout probe: one dispatch and readback per device, a cache lookup after that. |
-| `streaming_persistent_buffer_alloc` | `core/gaussian_streaming.cpp` | Right-sized persistent storage buffer allocation. |
-| `streaming_atlas_build_cpu` | `core/gaussian_streaming.cpp` | CPU-side atlas layout. |
-| `streaming_atlas_sync_gpu` | `core/gaussian_streaming.cpp` | Atlas GPU upload. |
 | `first_frame_raster_pipeline_create` | `renderer/tile_render_rasterizer_stage.cpp` | Should be ~0 with `init/eager_raster_pipeline=true`. |
 | `ply_payload_parse` | `io/ply_loader.cpp` | PLY-side parse. |
 | `asset_prefetch_parallel` | `core/gaussian_splat_asset.cpp` | `GaussianSplatAsset::prefetch_gaussian_data_parallel()`: materializing several assets' runtime data on worker threads. |

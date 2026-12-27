@@ -647,9 +647,8 @@ Error ResourceImporterPLY::import(ResourceUID::ID p_source_id, const String &p_s
         import_metadata[StringName("memory_breakdown_mb")] = memory_stats;
     }
 
-    // Phase B.1: bake per-chunk spatial bookkeeping so runtime
-    // GaussianStreamingSystem::_build_chunks_for_data can skip the per-splat
-    // pass on scene load. Materialize from the asset's post-transform arrays
+    // Phase B.1: bake per-chunk spatial bookkeeping. Only the deleted
+    // chunk-streaming route read it at runtime. Materialize from the asset's post-transform arrays
     // rather than the loader's `gaussian_data`: sort_by_opacity, density
     // merge, max_splats, AND importance prune reorder/reduce splats before they
     // are written to the asset, so baking from the pre-transform layout would

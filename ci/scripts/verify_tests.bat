@@ -26,13 +26,6 @@ if exist "%TEST_DIR%\test_gaussian_data.h" (
     exit /b 1
 )
 
-if exist "%TEST_DIR%\test_gpu_streaming.h" (
-    echo [OK] test_gpu_streaming.h
-) else (
-    echo [MISSING] test_gpu_streaming.h
-    exit /b 1
-)
-
 if exist "%TEST_DIR%\test_gpu_sorting.h" (
     echo [OK] test_gpu_sorting.h
 ) else (

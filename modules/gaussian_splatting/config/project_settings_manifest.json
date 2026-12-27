@@ -448,13 +448,6 @@
       "test_coverage": "inventory_only"
     },
     {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.layout_hint_validation_strict",
-      "key": "rendering/gaussian_splatting/debug/layout_hint_validation_strict",
-      "notes": "Deprecated read-only alias (#173) of the canonical streaming/layout_hint_validation_strict. Consulted only when the canonical key is not explicitly set, and emits a one-time deprecation WARN. Kept for project.godot compatibility.",
-      "publicness": "deprecated_alias",
-      "test_coverage": "covered"
-    },
-    {
       "effective_state": "GaussianSplatSettingsManager::DebugOverlaySettings.show_density_heatmap",
       "key": "rendering/gaussian_splatting/debug/show_density_heatmap",
       "publicness": "debug_only",
@@ -875,9 +868,9 @@
       "test_coverage": "partial"
     },
     {
-      "effective_state": "gs::settings::get_hlod_paged_materialize_ram_budget_bytes (GaussianSplatWorld::materialize_paged_resident, GaussianSplatWorld3D demotion)",
+      "effective_state": "gs::settings::get_hlod_paged_materialize_ram_budget_bytes (gs_world_transform_bake)",
       "key": "rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb",
-      "notes": "MF-1 (ADR beyond-VRAM I-8: no silent whole-world materialization): the CPU memory, in MiB, that loading a V4 paged world into memory may peak at (about twice the payload). The world node loads a paged world into memory only when the renderer demotes the world. A node transform that the route cannot place loads nothing: such a world is not drawn. GaussianSplatWorld3D.bake_transform() holds a bake in memory to the same budget. Above the budget the world stays paged and is not loaded: the demotion is refused with a warning and the world keeps the HLOD route. 0 (or negative) = never load a paged world into memory. Default 2048. A per-view refusal (orthographic, multi-view/XR) never demotes or loads a world. Read at each submission and demotion.",
+      "notes": "MF-1 (ADR beyond-VRAM I-8: no silent whole-world materialization): the CPU memory, in MiB, that loading a V4 paged world into memory may peak at (about twice the payload). Only GaussianSplatWorld3D.bake_transform() and create_transformed_world() load one, for a bake in memory; a node that shows a paged world never does. Above the budget the bake goes through the disk if it has a file to write, and is refused otherwise. 0 (or negative) = never load a paged world into memory. Default 2048. Read at each bake.",
       "test_coverage": "partial"
     },
     {
@@ -1197,13 +1190,6 @@
       "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.eviction_hysteresis_frames",
       "key": "rendering/gaussian_splatting/streaming/eviction_hysteresis_frames",
       "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.layout_hint_validation_strict",
-      "key": "rendering/gaussian_splatting/streaming/layout_hint_validation_strict",
-      "notes": "Canonical layout-hint strict-validation toggle (#173). The older debug/layout_hint_validation_strict spelling is retained as a read-only deprecated alias. Runtime-only guardrail key kept internal until ownership and reload semantics are formalized.",
-      "publicness": "internal",
-      "test_coverage": "covered"
     },
     {
       "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.max_chunk_loads_per_frame",

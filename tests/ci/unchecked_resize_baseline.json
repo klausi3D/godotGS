@@ -72,8 +72,6 @@
     "modules/gaussian_splatting/renderer/render_sorting_orchestrator.cpp::RenderSortingOrchestrator::benchmark_sorting_performance::value_data.resize(sorter_capacity*sizeof(uint32_t))",
     "modules/gaussian_splatting/renderer/render_sorting_orchestrator.cpp::RenderSortingOrchestrator::run_sort_benchmark::key_data.resize(sorter_capacity*sizeof(float))",
     "modules/gaussian_splatting/renderer/render_sorting_orchestrator.cpp::RenderSortingOrchestrator::run_sort_benchmark::value_data.resize(sorter_capacity*sizeof(uint32_t))",
-    "modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp::RenderStreamingOrchestrator::sync_instance_pipeline_assets::layout_hints.resize(static_chunks.size())",
-    "modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp::RenderStreamingOrchestrator::sync_instance_pipeline_assets::seen.resize(chunk.indices.size())",
     "modules/gaussian_splatting/renderer/resident_instance_contract_publisher.cpp::_upload_typed_storage_buffer::upload_bytes.resize(required_size)",
     "modules/gaussian_splatting/renderer/resident_instance_contract_publisher.cpp::publish_resident_direct_data_contract::asset_meta_cpu.resize(next_dense_id)",
     "modules/gaussian_splatting/renderer/spirv_disk_cache.cpp::SPIRVDiskCache::try_load::r_spirv.resize((int)len)",

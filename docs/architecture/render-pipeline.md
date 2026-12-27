@@ -5,7 +5,6 @@ This document describes the runtime render pipeline in detail: frame entry, rout
 ## Canonical Pipeline Entry Points
 
 - Frame entry: [../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp](../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp) (`render_scene_instance`)
-- Streaming path orchestration: [../../modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp](../../modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp)
 - Instancing execution mode decisions: [../../modules/gaussian_splatting/renderer/render_instancing_orchestrator.cpp](../../modules/gaussian_splatting/renderer/render_instancing_orchestrator.cpp)
 - Stage runner interface: [../../modules/gaussian_splatting/renderer/render_pipeline_stages.h](../../modules/gaussian_splatting/renderer/render_pipeline_stages.h)
 - Stage implementations: [../../modules/gaussian_splatting/renderer/render_pipeline_stages.cpp](../../modules/gaussian_splatting/renderer/render_pipeline_stages.cpp)
@@ -13,29 +12,10 @@ This document describes the runtime render pipeline in detail: frame entry, rout
 
 ## Frame Execution Flow
 
-### Route Decisions
+### Route Decision
 
-The renderer tests resident preference first. Only its **No** branch continues to the second decision.
-
-<figure class="gs-flow" markdown="1">
-  <ol class="gs-flow__steps" aria-label="Backend decisions in priority order">
-    <li>
-      <strong>Prefer resident?</strong>
-      <ul class="gs-flow__branches">
-        <li><small>Yes: resident attempt<br>Accepted: shared stages<br>Rejected: typed skip</small></li>
-        <li><small>No: check the streaming request</small></li>
-      </ul>
-    </li>
-    <li>
-      <strong>Streaming requested?</strong>
-      <ul class="gs-flow__branches">
-        <li><small>Yes: streaming readiness<br>Ready: shared stages<br>Not ready: typed skip</small></li>
-        <li><small>No: explicit resident attempt<br>Accepted: shared stages<br>Rejected: no frame, no typed skip</small></li>
-      </ul>
-    </li>
-  </ol>
-  <figcaption>A rejected preferred-resident attempt or an unavailable/rejected streaming path ends this frame. Neither falls back to the other backend in the same frame. See <a href="#execution-details">Execution Details</a> for the calls and diagnostics.</figcaption>
-</figure>
+There is one route, and no setting chooses it. `render_scene_instance` tries the resident frame. If it is not feasible, the frame
+is skipped with a typed reason, and nothing else is tried in the same frame.
 
 ### Shared Stages
 
@@ -45,30 +25,25 @@ The renderer tests resident preference first. Only its **No** branch continues t
     <li><strong><a href="#sort-stage">Sort</a></strong><small>Prepare sorted indices</small></li>
     <li><strong><a href="#raster-and-composite">Raster / composite</a></strong><small>Prepare and integrate output</small></li>
   </ol>
-  <figcaption>Stage order, not a guarantee of dispatch or completed output: individual stages can skip or reject work. Resident execution drives the sequence per instance pass; streaming uses one frame entry.</figcaption>
+  <figcaption>Stage order, not a guarantee of dispatch or completed output: individual stages can skip or reject work. The sequence runs once per instance pass.</figcaption>
 </figure>
 
 ### Execution Details
 
 1. `GaussianSplatRenderer::render_scene_instance` initializes per-frame state and camera/view context.
-2. The renderer builds the frame's backend plan (`build_frame_backend_plan`) and picks exactly one route:
-   - **Resident, tried first** when `FrameBackendPlan::prefer_resident_backend` is set. `_try_render_resident_frame` publishes the resident instance contract (`_publish_resident_direct_data_contract`, backed by `ResidentInstanceContractPublisher`), then calls `render_instanced`. If the contract cannot be published, the frame is skipped with a typed `resident_not_feasible` route. Streaming is not tried on the same frame.
-   - **Streaming** when streaming is requested and ready. `RenderStreamingOrchestrator::render_streaming_frame` publishes the streaming instance contract, checks readiness, and then runs `_run_cull_sort_pipeline_frame`, which enters `RenderPipelineStages::execute_frame_entry`. If streaming was requested but is not ready, or the orchestrator rejects the frame, the frame is skipped with a typed streaming-not-ready route. It never falls through to the resident route.
-   - **Resident, explicit policy**: if streaming was not requested at all, the renderer calls `_render_resident_frame`, which runs the same resident attempt but discards its result. If that attempt fails, the frame is not rendered, but no typed skip route is published: there is no route decision, no `publish_route_skip_stage_metrics` call, and `route_uid` stays at the frame-start `COMMON.UNSET.ROUTE`. Only a failed contract publish records a reason, through the instance-backend diagnostics.
-3. `RenderPipelineStages` runs the same stage sequence on both routes: cull (`execute_cull_stage`), sort (`execute_sort_stage`), then raster/composite (`render_sorted_splats_with_context`). The resident route drives it per instance pass from `RenderInstancingOrchestrator::render_instanced`. The streaming route drives it once from `execute_frame_entry`.
+2. `_try_render_resident_frame` publishes the instance contract (`_publish_resident_direct_data_contract` in `resident_instance_contract_publisher.cpp`): the HLOD route for a world it can take, otherwise the payload in memory. Then it calls `render_instanced`. If the contract cannot be published, the frame is skipped with a typed `resident_not_feasible` route and one warning for each reason.
+3. `RenderPipelineStages` runs the stage sequence: cull (`execute_cull_stage`), sort (`execute_sort_stage`), then raster/composite (`render_sorted_splats_with_context`). `RenderInstancingOrchestrator::render_instanced` drives it per instance pass.
 4. Output and diagnostics are finalized.
 
 ## Backend (resident)
 
-There is one route, and no project setting chooses it. `GaussianSplatRenderer::render_scene_instance` builds the frame's plan with
-`build_frame_backend_plan`; worlds and `GaussianSplatNode3D` both publish a resident hint. If the backend is not feasible, the
-frame is skipped with a typed reason and nothing else is tried in the same frame (`single_route_per_frame`). The code of the
-older chunk-streaming route is still in the tree, but nothing starts it; it goes in a later change.
+Worlds and `GaussianSplatNode3D` both publish a resident hint. The older chunk-streaming route and its
+classes are removed. Its project settings are still registered without effect; they go in a later change.
 
 Related sources:
 
-- [../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp](../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp) (`build_frame_backend_plan`)
-- [../../modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp](../../modules/gaussian_splatting/renderer/render_streaming_orchestrator.cpp)
+- [../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp](../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp) (`render_scene_instance`)
+- [../../modules/gaussian_splatting/renderer/resident_instance_contract_publisher.cpp](../../modules/gaussian_splatting/renderer/resident_instance_contract_publisher.cpp)
 
 ## Stage Contracts
 

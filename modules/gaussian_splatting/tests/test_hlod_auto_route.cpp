@@ -187,12 +187,12 @@ struct RouteCase {
 	bool moved = false; // a rigid, non-identity world transform (translation + rotation + uniform scale; one-route PR-8)
 	bool non_rigid = false; // a world transform with a non-uniform scale
 	int apply_again = 0; // more submissions of the same world, as a moving node makes them
+	const Transform3D *placement = nullptr; // the node's transform, if not null
 	bool mixed_dc = false; // the tree's node mixes DC encodings
 	bool quantized = false; // per-chunk quantization on (g_quantization_config) while the world submits
 	bool wind = false;
 	GaussianSplatWorld3D::WindMode wind_mode = GaussianSplatWorld3D::WIND_MODE_AUTO;
 	bool effectors = false;
-	String demote_cause; // non-empty: then call the submission's demotion callback with it, as the renderer's request does
 	String import_refusal; // non-empty: the file has an .import that names this refusal, as an automatic import leaves it
 	bool import_logged = false; // the import said so in this session
 	int64_t materialize_budget_mb = -1; // >= 0: lod/hlod_paged_materialize_ram_budget_mb for the case; -1: left as it is
@@ -256,8 +256,6 @@ struct RouteResult {
 	bool still_paged = false;
 	String configuration_warnings; // what the scene tree shows
 	int world_count = 0;
-	bool had_demotion_callback = false; // the first submission carried the node's demotion callback
-	bool before_had_snapshot = false; // the first submission (before demote_cause) carried a snapshot
 	// One-route PR-6: the node submitted a private auto-tree candidate, and the source world after the submission.
 	bool auto_tree_candidate = false;
 	bool source_has_tree = false;
@@ -266,7 +264,6 @@ struct RouteResult {
 	uint64_t file_backed_refusals = 0;
 	uint64_t file_backed_world_refusals = 0; // The same for a world without a tree (file_backed_world_refusals()).
 	int file_backed_warnings = 0;
-	int fallback_errors = 0; // errors that a paged world could not be loaded into memory, over the case
 	int import_refusal_warnings = 0; // warnings that name the import's refusal, over the case
 	int transform_errors = 0; // errors that name the node's transform, over the case
 	int tree_less_warnings = 0; // warnings that a streamed world has no tree, over the case
@@ -276,15 +273,11 @@ struct RouteResult {
 struct ScopedFileBackedWarnings : public ErrorHandlerList {
 	int count = 0;
 	int tree_less = 0;
-	int fallback_errors = 0; // that a paged world could not be loaded into memory
 	int import_refusal = 0;
 	int transform = 0; // that name the node's transform, with the transform's key
 	static void capture(void *p_userdata, const char *, const char *, int, const char *p_error, const char *p_message, bool,
 			ErrorHandlerType p_type) {
 		const String text = String::utf8(p_error ? p_error : "") + String::utf8(p_message ? p_message : "");
-		if (p_type == ERR_HANDLER_ERROR && text.contains("Paged-world fallback failed")) {
-			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->fallback_errors;
-		}
 		if (p_type != ERR_HANDLER_WARNING && p_type != ERR_HANDLER_ERROR) { return; } // An old file is an error: nothing draws it.
 		if (p_type == ERR_HANDLER_ERROR && text.contains("(hlod_world_transform_unsupported): This node's transform")) {
 			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->transform;
@@ -366,25 +359,13 @@ static RouteResult run_case(const RouteCase &p_case) {
 		if (p_case.moved) {
 			world_node->set_transform(Transform3D(Basis(Vector3(0.0f, 1.0f, 0.0f), 0.7f).scaled(Vector3(1.5f, 1.5f, 1.5f)), Vector3(1.0f, 0.0f, 0.0f)));
 		}
+		if (p_case.placement) { world_node->set_transform(*p_case.placement); }
 		if (p_case.non_rigid) { world_node->set_scale(Vector3(1.0f, 2.0f, 1.0f)); }
 		root->add_child(world_node);
 		tree->process(0.0);
 		world_node->apply_world();
 		for (int i = 0; i < p_case.apply_again; ++i) { world_node->apply_world(); }
-		bool submitted = director->get_world_submission(world_node->get_instance_id(), &result.submission);
-		result.had_demotion_callback = submitted && result.submission.hlod_demotion_callback.is_valid();
-		result.before_had_snapshot = submitted && result.submission.hlod_snapshot.is_valid();
-		if (submitted && !p_case.demote_cause.is_empty()) {
-			if (!result.had_demotion_callback) {
-				result.failure = "the submission carries no demotion callback";
-				submitted = false;
-			} else {
-				// The main-thread half of the renderer's request (the director queues exactly this call).
-				result.submission.hlod_demotion_callback.call(p_case.demote_cause);
-				result.submission = GaussianSplatSceneDirector::WorldSubmission();
-				submitted = director->get_world_submission(world_node->get_instance_id(), &result.submission);
-			}
-		}
+		const bool submitted = director->get_world_submission(world_node->get_instance_id(), &result.submission);
 		if (!submitted) {
 			if (result.failure.is_empty()) { result.failure = "the world submitted nothing"; }
 		} else {
@@ -419,13 +400,11 @@ static RouteResult run_case(const RouteCase &p_case) {
 	result.file_backed_world_refusals = gs_hlod_auto_route::file_backed_world_refusals().load() - file_backed_world_before;
 	result.file_backed_warnings = file_backed_warnings.count;
 	result.tree_less_warnings = file_backed_warnings.tree_less;
-	result.fallback_errors = file_backed_warnings.fallback_errors;
 	result.has_snapshot = result.submission.hlod_snapshot.is_valid();
 	result.snapshot_paged = result.has_snapshot && result.submission.hlod_snapshot->is_paged();
 	if (p_case.mixed_dc) { result.mixed_colour_error = mixed_colour_error(result.submission.hlod_snapshot, 4); }
 	result.submission.hlod_snapshot.unref();
 	result.submission.payload_source.unref();
-	result.submission.hlod_demotion_callback = Callable();
 	world.unref();
 	if (!path.is_empty()) { DirAccess::remove_absolute(path); }
 	if (!p_case.import_refusal.is_empty()) { DirAccess::remove_absolute(path + ".import"); }
@@ -570,7 +549,6 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 				CHECK_MESSAGE(s.desired_residency_hint == RESIDENT, what);
 				CHECK_MESSAGE(r.hlod_world_submission, what);
 				CHECK_MESSAGE(r.still_paged == (tree == Tree::PAGED), what);
-				CHECK_MESSAGE(r.had_demotion_callback, what); // the renderer can demote it
 			}
 		}
 	}
@@ -673,109 +651,10 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 
 namespace TestHlodAutoRoute {
 
-TEST_CASE("[GaussianSplatting][HLOD] automatic route: the demotion state machine - which refusals demote, once per snapshot") {
-	using gs_hlod_auto_route::DemotionLatch;
-	using gs_hlod_auto_route::RefusalInputs;
-	using gs_hlod_auto_route::RefusalStage;
-	using gs_hlod_auto_route::demotion_cause;
-	auto cause = [](RefusalStage p_stage, const char *p_reason, bool p_main, bool p_no_copy, bool p_edit, bool p_view_only = false) -> String {
-		RefusalInputs in;
-		in.stage = p_stage;
-		in.reason = p_reason;
-		in.main_view = p_main;
-		in.no_canonical_copy = p_no_copy;
-		in.committed_edit = p_edit;
-		in.view_only = p_view_only;
-		const char *c = demotion_cause(in);
-		return c ? String(c) : String();
-	};
-	const RefusalStage F = RefusalStage::FRAME, P = RefusalStage::PUBLISH;
-	// Per frame, on a streamed or paged world (no canonical copy), in the main view: the view domains and late domains.
-	// Wind and effectors refuse nothing (above); their former key deformation_or_instance_domain is emitted by no source,
-	// so its mappings are gone (one-route PR-2; tests/ci/test_hlod_refusal_table.py keeps every mapping live).
-	// PR-11b (OD-4a): the gate's key belongs to the view only (orthographic, multi-view/XR, no render target); painterly,
-	// which shared it and demoted under painterly_enabled, is refused renderer-wide. MF-1: a view never demotes, whatever
-	// else holds: it would move the world off the route for every view and load a paged world into memory.
-	CHECK(cause(F, "unsupported_view_or_material", true, true, false).is_empty());
-	CHECK(cause(F, "unsupported_view_or_material", true, true, false, true).is_empty());
-	CHECK(cause(P, "unsupported_view_or_material", true, true, false, false).is_empty());
-	CHECK(cause(F, "deformation_or_instance_domain", true, true, false).is_empty());
-	CHECK(cause(F, "hlod_paged_deformation_or_instance_domain", true, true, false).is_empty());
-	// One-route PR-7 (OD-3): no source emits the LOD-off keys any more, so nothing demotes for them.
-	CHECK(cause(F, "lod_disabled_canonical_leaves", true, true, false).is_empty());
-	CHECK(cause(F, "hlod_paged_lod_disabled", true, true, false).is_empty());
-	CHECK(cause(F, "hlod_lod_off_leaves_not_admitted", true, true, false).is_empty()); // A refused leaves cut never demotes.
-	// Never: a whole-tree world (its canonical copy draws the frame), a shadow or manual pass, an edited world, a transient
-	// or budget refusal, no reason.
-	CHECK(cause(F, "unsupported_view_or_material", true, false, false).is_empty());
-	CHECK(cause(F, "unsupported_view_or_material", false, true, false).is_empty());
-	CHECK(cause(F, "unsupported_view_or_material", true, true, true).is_empty());
-	for (const char *transient : { "tile_device_unavailable", "resource_ledger_unavailable", "hlod_world_submission_lost",
-				 "hlod_paged_world_submission_lost", "hlod_instance_rows_inconsistent", "active" }) {
-		CHECK_MESSAGE(cause(F, transient, true, true, false).is_empty(), transient);
-		CHECK_MESSAGE(cause(P, transient, true, true, false).is_empty(), transient);
-	}
-	CHECK(cause(F, nullptr, true, true, false).is_empty());
-	// At publish, a paged world or one too large for its whole tree, in a setup that cannot stream.
-	CHECK(cause(P, "lod_disabled_canonical_leaves", true, true, false).is_empty());
-	CHECK(cause(P, "shadow_instance_filter", true, true, false).is_empty()); // deleted with the canonical shadow pass
-	CHECK(cause(P, "deformation_or_instance_domain", true, true, false).is_empty());
-	CHECK(cause(P, "unsupported_instance_transform_domain", true, true, false) == "unsupported_instance_transform_domain");
-	CHECK(cause(P, "unsupported_view_or_material", true, false, false).is_empty()); // a whole tree that fits builds and draws
-	CHECK(cause(P, "unsupported_view_or_material", true, true, true).is_empty());
-	CHECK(cause(P, "unsupported_instance_transform_domain", true, false, false).is_empty());
-	CHECK(cause(P, "unsupported_instance_transform_domain", true, true, true).is_empty());
-	CHECK(cause(F, "unsupported_instance_transform_domain", true, true, false).is_empty());
-	// The latch: the first demoting refusal asks, later frames do not; a new snapshot re-arms it.
-	DemotionLatch latch;
-	CHECK_FALSE(latch.request(nullptr));
-	CHECK_FALSE(latch.requested);
-	CHECK(latch.request("unsupported_view_or_material"));
-	CHECK(latch.requested);
-	CHECK(latch.cause == String("unsupported_view_or_material"));
-	CHECK_FALSE(latch.request("unsupported_instance_transform_domain"));
-	CHECK(latch.cause == String("unsupported_view_or_material"));
-	latch.rearm();
-	CHECK_FALSE(latch.requested);
-	CHECK(latch.cause.is_empty());
-	CHECK(latch.request("unsupported_instance_transform_domain"));
-	// A demoted world plans no snapshot and no reason of its own (the node states hlod_auto_route_demoted:<cause>).
-	WorldInputs in;
-	in.has_hlod_tree = true;
-	in.resident_payload = true;
-	in.demoted = true;
-	for (bool paged : { false, true }) {
-		in.paged = paged;
-		const WorldPlan plan = plan_world(in);
-		CHECK_FALSE(plan.capture_snapshot);
-		CHECK(plan.reason.is_empty());
-	}
-}
-
-TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: a demoted world resubmits on the route it has without the automatic route and stays there") {
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: a quantized tree that mixes DC encodings takes the route") {
 	const int32_t RESIDENT = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
-	for (Tree tree : { Tree::RESIDENT, Tree::PAGED }) {
-		// The node takes any cause the renderer asks for (today only unsupported_instance_transform_domain; a view
-		// never asks, MF-1); this one is the gate's key, kept as a generic cause.
-		RouteCase c;
-		c.tree = tree;
-		c.nodes = 2;
-		c.demote_cause = "unsupported_view_or_material";
-		const RouteResult r = run_case(c);
-		const String what = vformat("tree=%d", int(tree));
-		if (!r.ok) { FAIL(what, ": ", r.failure); return; }
-		CHECK_MESSAGE(r.before_had_snapshot, what);
-		CHECK_MESSAGE(!r.has_snapshot, what);
-		CHECK_MESSAGE(r.submission.hlod_reason == String("hlod_auto_route_demoted:unsupported_view_or_material"), what);
-		CHECK_MESSAGE(!r.submission.hlod_demotion_callback.is_valid(), what); // nothing left to demote
-		// Drawn from memory; a paged world loaded its payload into memory.
-		CHECK_MESSAGE(r.submission.desired_residency_hint == RESIDENT, what);
-		CHECK_MESSAGE(!r.still_paged, what);
-		CHECK_MESSAGE(r.world_count > 0, what);
-	}
 	{
 		// Decision N5: a quantized tree that mixes DC encodings takes the route like any other; a paged package stays paged.
-		// Before, it was demoted at submission and loaded into memory for the chunk route.
 		RouteCase c;
 		c.tree = Tree::PAGED;
 		c.mixed_dc = true;
@@ -798,7 +677,6 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		if (!r.ok) { FAIL("paged mixed dc unquantized: ", r.failure); return; }
 		CHECK(r.has_snapshot);
 		CHECK_MESSAGE(r.mixed_colour_error < 1.0e-4, r.mixed_colour_error);
-		CHECK(r.had_demotion_callback);
 		RouteCase q;
 		q.tree = Tree::PAGED;
 		q.quantized = true;
@@ -819,171 +697,6 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		CHECK(r.submission.hlod_reason.is_empty());
 		CHECK(r.submission.desired_residency_hint == RESIDENT);
 	}
-}
-
-// MF-1 (production review 2026-11-25, ADR beyond-VRAM I-8): the one way by which the node loads a V4 paged world into
-// memory (a demotion) is held to lod/hlod_paged_materialize_ram_budget_mb. Over the budget the world stays paged and says so; it never loads. On a base
-// without the budget every case below loads the payload (still_paged false): red by assertion.
-TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: a paged world never loads into memory beyond the RAM budget") {
-	{
-		RouteCase c;
-		c.tree = Tree::PAGED;
-		c.demote_cause = "unsupported_instance_transform_domain";
-		// 1. Budget 0 (never load): the demotion is refused, the world keeps its HLOD route (the refused frames draw nothing, with
-		// their own reason) instead of being demoted to a route that draws nothing for good.
-		RouteCase over = c;
-		over.materialize_budget_mb = 0;
-		over.apply_again = 2;
-		const RouteResult r = run_case(over);
-		if (!r.ok) { FAIL("over the budget: ", r.failure); return; }
-		CHECK_MESSAGE(r.still_paged, "a paged world loaded its payload into memory beyond the RAM budget");
-		CHECK(r.world_count == 0);
-		CHECK(r.has_snapshot);
-		CHECK_MESSAGE(!r.submission.hlod_reason.begins_with(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX), r.submission.hlod_reason);
-		// 2. The legal route (discrimination): the same case at the default budget loads the small fixture.
-		const RouteResult d = run_case(c);
-		if (!d.ok) { FAIL("default budget: ", d.failure); return; }
-		CHECK_MESSAGE(!d.still_paged, "the default budget refused a fixture of a few splats");
-		CHECK(d.world_count > 0);
-	}
-	{
-		// The budget concerns loading only: a resident world with a tree demotes as before at budget 0 (nothing to load).
-		RouteCase c;
-		c.tree = Tree::RESIDENT;
-		c.demote_cause = "unsupported_instance_transform_domain";
-		c.materialize_budget_mb = 0;
-		const RouteResult r = run_case(c);
-		if (!r.ok) { FAIL("resident demotion: ", r.failure); return; }
-		CHECK_FALSE(r.has_snapshot);
-		CHECK(r.submission.hlod_reason == String("hlod_auto_route_demoted:unsupported_instance_transform_domain"));
-		CHECK(r.world_count > 0);
-	}
-}
-
-} // namespace TestHlodAutoRoute
-
-namespace TestHlodAutoRoute {
-
-TEST_CASE("[GaussianSplatting][HLOD] automatic route: installing a replacement snapshot re-arms the demotion latch, before the held one is overwritten") {
-	using gs_hlod_auto_route::DemotionLatch;
-	using gs_hlod_auto_route::install_snapshot;
-	Ref<RefCounted> first;
-	first.instantiate();
-	Ref<RefCounted> replacement;
-	replacement.instantiate();
-	Ref<RefCounted> held;
-	DemotionLatch latch;
-	CHECK(install_snapshot(held, first, latch));
-	CHECK(held == first);
-	CHECK(latch.request("unsupported_view_or_material"));
-	// The same snapshot again (a same-input resubmission): still requested, never every frame.
-	CHECK_FALSE(install_snapshot(held, first, latch));
-	CHECK(latch.requested);
-	// A replacement world on the same renderer (no demoted resubmission between): re-armed, a later refusal asks again.
-	CHECK(install_snapshot(held, replacement, latch));
-	CHECK(held == replacement);
-	CHECK_FALSE(latch.requested);
-	CHECK(latch.request("unsupported_view_or_material"));
-	// The demoted world resubmits without a snapshot: the latch and its cause stay (the render stat reports it).
-	CHECK(install_snapshot(held, Ref<RefCounted>(), latch));
-	CHECK(held.is_null());
-	CHECK(latch.requested);
-	CHECK(latch.cause == String("unsupported_view_or_material"));
-	// apply_world() again: a new snapshot re-arms it.
-	CHECK(install_snapshot(held, first, latch));
-	CHECK_FALSE(latch.requested);
-	CHECK(latch.cause.is_empty());
-}
-
-// A demotion request belongs to the submission whose snapshot was refused. Codex P2 on #1309: a request queued from the
-// render thread and delivered after set_world()/apply_world() demoted the newly applied submission instead (a supported
-// replacement world moved off the HLOD route for good, a paged one loaded into memory). Two halves: the director queues
-// only for the record's own snapshot, and the node drops a call bound to an older submission generation.
-TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: a demotion request for a replaced submission is dropped") {
-	SceneTree *tree = SceneTree::get_singleton();
-	Window *root = tree ? tree->get_root() : nullptr;
-	ProjectSettings *ps = ProjectSettings::get_singleton();
-	if (!root || !ps || root->get_world_3d().is_null()) { FAIL("SceneTree root with a World3D required"); return; }
-	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
-	const bool owns_director = director == nullptr;
-	if (owns_director) { director = memnew(GaussianSplatSceneDirector); }
-	const String CAUSE = "unsupported_view_or_material";
-	const String DEMOTED = String("hlod_auto_route_demoted:") + CAUSE;
-	const RID scenario = root->get_world_3d()->get_scenario();
-	for (Tree kind : { Tree::RESIDENT, Tree::PAGED }) {
-		const String what = vformat("tree=%d", int(kind));
-		String path, replacement_path;
-		Ref<GaussianSplatWorld> world = load_world(kind, path);
-		Ref<GaussianSplatWorld> replacement = load_world(kind, replacement_path);
-		GaussianSplatWorld3D *world_node = nullptr;
-		if (world.is_null() || replacement.is_null()) {
-			FAIL(what, ": world fixture save/load failed");
-		} else {
-			world_node = memnew(GaussianSplatWorld3D);
-			world_node->set_auto_apply_on_ready(false);
-			world_node->set_world(world);
-			root->add_child(world_node);
-			tree->process(0.0);
-			world_node->apply_world();
-			const uint64_t owner = uint64_t(world_node->get_instance_id());
-			auto submitted = [&](GaussianSplatSceneDirector::WorldSubmission &r_s) {
-				r_s = GaussianSplatSceneDirector::WorldSubmission();
-				return director->get_world_submission(world_node->get_instance_id(), &r_s);
-			};
-			GaussianSplatSceneDirector::WorldSubmission first;
-			if (!submitted(first) || first.hlod_snapshot.is_null() || !first.hlod_demotion_callback.is_valid()) {
-				FAIL(what, ": the world did not take the HLOD route (reason ", first.hlod_reason, ")");
-			} else {
-				// 1. The exact race: the renderer's request is queued for the current snapshot, then apply_world() runs
-				//    before the deferred call is delivered. The replacement submission keeps its snapshot.
-				CHECK_MESSAGE(director->test_request_hlod_auto_route_demotion_for_scenario(scenario, owner, first.hlod_snapshot, CAUSE), what);
-				world_node->apply_world();
-				MessageQueue::get_singleton()->flush();
-				GaussianSplatSceneDirector::WorldSubmission second;
-				CHECK_MESSAGE(submitted(second), what);
-				CHECK_MESSAGE(second.hlod_snapshot.is_valid(), String(what + ": a request queued before apply_world() demoted its replacement"));
-				CHECK_MESSAGE(second.hlod_reason != DEMOTED, what);
-				CHECK_MESSAGE(second.hlod_snapshot != first.hlod_snapshot, what);
-				if (kind == Tree::PAGED) {
-					CHECK_MESSAGE(world->has_hlod_paged_source(), String(what + ": a stale request loaded the paged world into memory"));
-				}
-				// 2. The renderer still holds the replaced snapshot (the new contract has not reached it): the director
-				//    queues nothing for the new submission.
-				CHECK_FALSE_MESSAGE(director->test_request_hlod_auto_route_demotion_for_scenario(scenario, owner, first.hlod_snapshot, CAUSE), what);
-				CHECK_FALSE_MESSAGE(director->test_request_hlod_auto_route_demotion_for_scenario(scenario, owner, Ref<GaussianSplatHlodRuntimeData>(), CAUSE), what);
-				// 3. The previous submission's callback, called directly, is dropped as well.
-				first.hlod_demotion_callback.call(CAUSE);
-				GaussianSplatSceneDirector::WorldSubmission after_stale;
-				CHECK_MESSAGE((submitted(after_stale) && after_stale.hlod_snapshot.is_valid() && after_stale.hlod_reason != DEMOTED), what);
-				// 4. A replacement world (set_world()) with a request of the old world in flight: the same.
-				CHECK_MESSAGE(director->test_request_hlod_auto_route_demotion_for_scenario(scenario, owner, after_stale.hlod_snapshot, CAUSE), what);
-				world_node->set_world(replacement);
-				MessageQueue::get_singleton()->flush();
-				GaussianSplatSceneDirector::WorldSubmission replaced;
-				CHECK_MESSAGE((submitted(replaced) && replaced.hlod_snapshot.is_valid() && replaced.hlod_reason != DEMOTED), String(what + ": a request of the old world demoted the replacement"));
-				if (kind == Tree::PAGED) {
-					CHECK_MESSAGE(replacement->has_hlod_paged_source(), String(what + ": a stale request loaded the replacement paged world into memory"));
-				}
-				// 5. A request for the current submission still demotes it (discrimination: the drop is not a blanket no).
-				CHECK_MESSAGE(director->test_request_hlod_auto_route_demotion_for_scenario(scenario, owner, replaced.hlod_snapshot, CAUSE), what);
-				MessageQueue::get_singleton()->flush();
-				GaussianSplatSceneDirector::WorldSubmission demoted;
-				CHECK_MESSAGE((submitted(demoted) && demoted.hlod_snapshot.is_null() && demoted.hlod_reason == DEMOTED), String(what + ": a current request did not demote"));
-				first = second = after_stale = replaced = demoted = GaussianSplatSceneDirector::WorldSubmission();
-			}
-		}
-		if (world_node) {
-			root->remove_child(world_node);
-			memdelete(world_node);
-		}
-		tree->process(0.0);
-		MessageQueue::get_singleton()->flush();
-		world.unref();
-		replacement.unref();
-		if (!path.is_empty()) { DirAccess::remove_absolute(path); }
-		if (!replacement_path.is_empty()) { DirAccess::remove_absolute(replacement_path); }
-	}
-	if (owns_director) { memdelete(director); }
 }
 
 } // namespace TestHlodAutoRoute
@@ -1090,6 +803,34 @@ TEST_CASE("[GaussianSplatting][HLOD] world placement (one-route PR-8): the world
 	broken = row;
 	broken.rotation[3] *= 3.0f; // Not a unit quaternion.
 	CHECK_FALSE(wp::row_supported(broken));
+}
+
+// The node asks about its transform, the renderer about the row computed from it. A world the node submits and the renderer
+// refuses would vanish without a word from its node.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] world placement: a node refuses a transform whose row the renderer would refuse") {
+	// The first axis is just above the smallest scale (1e-12) and the others are within the tolerance (1e-4) below it. The
+	// row holds the mean of the three, which is too small.
+	const Transform3D lost(Basis().scaled(Vector3(1.00005e-12f, 0.99996e-12f, 0.99996e-12f)), Vector3(3, -2, 7));
+	InstanceDataGPU row = {};
+	wp::fill_row(lost, row);
+	CHECK(wp::placeable(lost)); // The transform alone would pass.
+	CHECK_FALSE(wp::row_supported(row));
+	CHECK_FALSE(wp::transform_supported(lost));
+	// A world at such a transform is not drawn, and its node says so.
+	using TestHlodAutoRoute::RouteCase;
+	using TestHlodAutoRoute::RouteResult;
+	using TestHlodAutoRoute::Tree;
+	using TestHlodAutoRoute::run_case;
+	for (Tree tree : { Tree::RESIDENT, Tree::PAGED }) {
+		RouteCase c;
+		c.tree = tree;
+		c.placement = &lost;
+		const RouteResult r = run_case(c);
+		if (!r.ok) { FAIL("tree=", int(tree), ": ", r.failure); return; }
+		CHECK_FALSE(r.has_snapshot);
+		CHECK_MESSAGE(r.submission.hlod_reason == String("hlod_world_transform_unsupported"), r.submission.hlod_reason);
+		CHECK_FALSE(r.configuration_warnings.is_empty());
+	}
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] world placement (one-route PR-8): a moved world's retained offsets are re-formed for the current row") {
@@ -1353,14 +1094,13 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tre
 		CHECK_MESSAGE(r.source_data_unchanged, what);
 		CHECK_MESSAGE(art::refusals().load() == refusals_before, what);
 		// C2b: the automatic in-core tree, then the automatic route - a snapshot, the resident backend, the world's HLOD
-		// submission whatever the nodes, and the renderer can demote it.
+		// submission whatever the nodes.
 		if (!r.has_snapshot) { FAIL(what, ": no HLOD snapshot, reason ", s.hlod_reason); continue; }
 		CHECK_MESSAGE(r.auto_tree_candidate, what);
 		CHECK_MESSAGE(!r.snapshot_paged, what);
 		CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
 		CHECK_MESSAGE(s.desired_residency_hint == RESIDENT, what);
 		CHECK_MESSAGE(r.hlod_world_submission, what);
-		CHECK_MESSAGE(r.had_demotion_callback, what);
 		CHECK_MESSAGE(art::builds().load() == builds_before + 1, what);
 		CHECK_MESSAGE((s.gaussian_data.is_valid() && s.gaussian_data->get_count() == 4), what);
 	}
@@ -2449,9 +2189,6 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensa
 	expect("merged world, edited", true, true);
 	scene.node->apply_world();
 	expect("merged world, applied again", true, true);
-	// A demotion keeps it as well.
-	s.hlod_demotion_callback.call("unsupported_view_or_material");
-	expect("merged world, demoted", false, true);
 	auto scale = [&](const Vector3 &p_scale) {
 		scene.node->set_scale(p_scale);
 		SceneTree::get_singleton()->flush_transform_notifications(); // As the next frame does.
@@ -2489,26 +2226,6 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensa
 	scene.flush();
 	expect("merged world, replaced while stretched", false, false, false);
 	scale(Vector3(1, 1, 1));
-	// Nor is one replaced while demoted, whether the new one has merged levels or not.
-	scene.node->apply_world();
-	expect("merged world, before the second demotion", true, true);
-	s.hlod_demotion_callback.call("unsupported_view_or_material");
-	expect("merged world, demoted again", false, true);
-	scene.world->set_gaussian_data(TestHlodAutoRoute::wall_data(large));
-	scene.flush();
-	expect("demoted world, replaced by a scan without levels", false, false);
-	edit(0.25f);
-	expect("demoted world without levels, edited", false, false);
-	{
-		const Ref<GaussianSplatWorld> levels = memnew(GaussianSplatWorld);
-		levels->set_gaussian_data(TestHlodAutoRoute::wall_data(large));
-		CHECK(levels->bake_hlod() == OK);
-		GaussianSplatHlodTree tree = levels->get_hlod_tree();
-		scene.world->set_gaussian_data(levels->get_gaussian_data());
-		scene.world->set_hlod_tree(std::move(tree));
-		scene.flush();
-		expect("demoted world, replaced by one with merged levels", false, true);
-	}
 	// A replaced payload is decided anew, in both directions.
 	scene.node->apply_world();
 	scene.world->set_gaussian_data(TestHlodAutoRoute::wall_data(small));
@@ -2521,7 +2238,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensa
 	scene.flush();
 	expect("merged world again", true, true);
 	// A streamed file can bring a tree along that the HLOD route does not take: its levels decide all the same.
-	// A paged world has no payload object until a demotion loads it: its own tree decides before and after.
+	// A paged world has no payload object: its own tree decides.
 	{
 		String path;
 		Ref<GaussianSplatWorld> paged = TestHlodAutoRoute::load_world(TestHlodAutoRoute::Tree::PAGED, path, false, large);
@@ -2530,12 +2247,6 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensa
 		scene.node->apply_world();
 		expect("paged world", true, true);
 		CHECK(paged->get_gaussian_data().is_null());
-		s.hlod_demotion_callback.call("unsupported_view_or_material");
-		expect("paged world, demoted", false, true);
-		CHECK(paged->get_gaussian_data().is_valid());
-		paged->set_gaussian_data(TestHlodAutoRoute::wall_data(large));
-		scene.flush();
-		expect("paged world, demoted and replaced by a scan without levels", false, false);
 		s = GaussianSplatSceneDirector::WorldSubmission();
 		scene.node->set_world(scene.world);
 		paged.unref();

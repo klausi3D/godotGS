@@ -557,7 +557,6 @@ void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
         hlod_uncommitted_warned = false;
         hlod_auto_route_warned_reason = String();
         hlod_route_problem_warned = gs_hlod_world_route_check::Problem::NONE;
-        paged_fallback_failed_reason = String();
     }
     world = p_world;
     _set_world_resource_changed_connection(world, true);
@@ -760,9 +759,7 @@ void GaussianSplatWorld3D::set_opacity(float p_opacity) {
 }
 
 void GaussianSplatWorld3D::apply_world() {
-    // Applying the world again is what re-promotes a demoted world to the automatic HLOD route, and what bakes the
-    // automatic in-core tree again after a refusal (one-route PR-6).
-    hlod_auto_route_demoted_cause = String();
+    // Applying the world again is what bakes the automatic in-core tree again after a refusal (one-route PR-6).
     low_pass_world_answer = gs_low_pass::WorldAnswer(); // Decided again as well (#1737).
     // A candidate still current for its source is kept (a reparent re-applies without a second bake).
     if (hlod_auto_tree_refusal != gs_hlod_resident_auto_tree::Refusal::NONE) {
@@ -945,33 +942,6 @@ Dictionary GaussianSplatWorld3D::_build_desired_renderer_overrides() const {
     const int desired_max_splats = max_splat_count > 0 ? max_splat_count : int(tier_config.max_splats);
     overrides[StringName("max_splats")] = int64_t(MAX(gs::GS_MIN_MAX_SPLAT_COUNT, MIN(int(tier_config.max_splats), desired_max_splats)));
 
-    Dictionary streaming_overrides;
-    streaming_overrides[StringName("override_prefetch")] = true;
-    streaming_overrides[StringName("predictive_prefetch_enabled")] = ps->get_setting(
-            "rendering/gaussian_splatting/streaming/predictive_prefetch_enabled", true);
-    float base_prefetch = ps->get_setting(
-            "rendering/gaussian_splatting/streaming/prefetch_lookahead_distance", 10.0f);
-    // The chunk route's prefetch keeps the old default: 0 (no limit, the default since #1815) means 1,000 m here.
-    float max_distance = max_render_distance > 0.0f ? max_render_distance : GaussianSplatRenderer::kChunkRouteDefaultLoadDistance;
-    float computed_prefetch = max_distance > 0.0f ? max_distance * tier_config.load_ahead_factor : base_prefetch;
-    streaming_overrides[StringName("prefetch_lookahead_distance")] = (double)MAX(0.0f, computed_prefetch);
-
-    streaming_overrides[StringName("override_vram_budget")] = true;
-    VRAMBudgetConfig vram_config = VRAMBudgetConfig::load_from_project_settings();
-    // Tier caps the budget (acts as maximum), but respect project settings if lower
-    // Ensure minimum of 64MB to avoid degenerate configurations
-    vram_config.budget_mb = MAX(64u, MIN(vram_config.budget_mb, tier_config.max_gpu_memory_mb));
-    vram_config.min_chunks = MIN(vram_config.min_chunks, vram_config.max_chunks);
-    streaming_overrides[StringName("vram_budget_mb")] = int64_t(vram_config.budget_mb);
-    streaming_overrides[StringName("vram_min_chunks")] = int64_t(vram_config.min_chunks);
-    streaming_overrides[StringName("vram_max_chunks")] = int64_t(vram_config.max_chunks);
-
-    const String world_path = world.is_valid() ? world->get_path() : String();
-    if (!world_path.is_empty() && world_path.get_extension().to_lower() == "gsplatworld") {
-        streaming_overrides[StringName("override_io_source")] = true;
-    }
-
-    overrides[StringName("streaming")] = streaming_overrides;
     return overrides;
 }
 
@@ -1081,44 +1051,6 @@ void GaussianSplatWorld3D::_apply_world_internal() {
     }
 }
 
-bool GaussianSplatWorld3D::_mark_hlod_auto_route_demoted(const String &p_cause) {
-    if (!hlod_auto_route_demoted_cause.is_empty() || p_cause.is_empty() || !is_inside_tree() || world.is_null()) {
-        return false;
-    }
-    if (world->has_hlod_paged_source()) {
-        // MF-1 (ADR beyond-VRAM I-8): a demoted paged world loads its payload into memory. Never beyond the RAM budget: over
-        // it the demotion is refused and the world keeps its HLOD route; the refused frames draw no world splats, with their
-        // reason, and the route serves the world again once the setup ends (no permanent loss of the main view).
-        const uint64_t budget = gs::settings::get_hlod_paged_materialize_ram_budget_bytes(ProjectSettings::get_singleton());
-        uint64_t peak = 0;
-        if (!world->get_paged_materialize_peak_bytes(peak) || peak > budget) {
-            if (hlod_paged_materialize_refused_warned != p_cause) {
-                hlod_paged_materialize_refused_warned = p_cause;
-                WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' stays on the HLOD route (%s): leaving it would load the V4 paged world "
-                                   "into memory (peak %d MiB), above rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb "
-                                   "(%d MiB). Frames the route refuses draw no world splats (render stat hlod_reason).",
-                        String(get_path()), p_cause, int64_t(peak >> 20), int64_t(budget >> 20)));
-            }
-            return false;
-        }
-    }
-    hlod_auto_route_demoted_cause = p_cause;
-    WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' leaves the HLOD route (%s): the route cannot serve this setup. It now draws "
-                       "on the route it has without the automatic HLOD route (a V4 paged world loads its payload into memory, within "
-                       "lod/hlod_paged_materialize_ram_budget_mb) until apply_world() runs again.", String(get_path()), p_cause));
-    return true;
-}
-
-void GaussianSplatWorld3D::_on_hlod_auto_route_demoted(const String &p_cause, uint64_t p_generation) {
-    // A request for an older submission: the snapshot it refused is gone, and the current one was not refused.
-    if (p_generation != hlod_auto_route_submission_generation) {
-        return;
-    }
-    if (_mark_hlod_auto_route_demoted(p_cause)) {
-        _resubmit_world_submission_if_registered();
-    }
-}
-
 bool GaussianSplatWorld3D::_hlod_auto_tree_wanted(bool p_rigid_transform) const {
 #ifdef TESTS_ENABLED
     // One-route PR-6 base-behaviour switch (red proof): without the auto tree a resident world without a tree submits
@@ -1127,10 +1059,8 @@ bool GaussianSplatWorld3D::_hlod_auto_tree_wanted(bool p_rigid_transform) const 
         return false;
     }
 #endif
-    // Only where the automatic route would take the world once it has a tree: a demotion and a transform the
-    // route cannot place keep the route the world has without a tree, with no bake.
-    return world.is_valid() && hlod_auto_route_demoted_cause.is_empty() && p_rigid_transform &&
-            gs_hlod_resident_auto_tree::applies(**world);
+    // Only where the automatic route would take the world once it has a tree: no bake for a transform the route cannot place.
+    return world.is_valid() && p_rigid_transform && gs_hlod_resident_auto_tree::applies(**world);
 }
 
 void GaussianSplatWorld3D::_forget_hlod_auto_tree() {
@@ -1395,47 +1325,6 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     if (submission.scenario.is_valid()) {
         last_known_scenario = submission.scenario;
     }
-    bool paged_fallback_refused = false; // MF-1: the paged fallback below was refused over the RAM budget.
-    if (world->has_hlod_paged_source()) {
-        // Package E1 fallback: a demoted world (lod/hlod_auto_route.h) loads its payload into memory, within
-        // lod/hlod_paged_materialize_ram_budget_mb, and takes the ordinary resident route. Per-view limits (orthographic, XR)
-        // are not a reason: the route is usable and those frames draw nothing, with a reason key (the renderer never demotes
-        // for them either). Nor is a transform the route cannot place: such a world is not drawn, see below.
-        ProjectSettings *ps = ProjectSettings::get_singleton();
-        if (!hlod_auto_route_demoted_cause.is_empty()) {
-            const String fallback_reason = String(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX) + hlod_auto_route_demoted_cause;
-            String materialize_reason;
-            // MF-1 (ADR beyond-VRAM I-8): never beyond the explicit RAM budget. Over it the world stays paged and draws no
-            // world splats here, with the reason; the HLOD route cannot serve this setup either, so no snapshot is taken.
-            const uint64_t budget = gs::settings::get_hlod_paged_materialize_ram_budget_bytes(ps);
-#ifdef TOOLS_ENABLED
-            const bool edited_before = world->is_edited();
-#endif
-            const Error materialize_error = world->materialize_paged_resident(budget, materialize_reason);
-#ifdef TOOLS_ENABLED
-            // Loading is no change of the user, but every node that shows this world just saw it as one.
-            if (!edited_before) { world->set_edited(false); }
-#endif
-            if (materialize_error != OK) {
-                const bool over_budget = materialize_reason == "hlod_paged_materialize_over_ram_budget";
-                uint64_t peak = 0;
-                world->get_paged_materialize_peak_bytes(peak);
-                // Once per world and cause: a moving node submits its world again and again.
-                if (paged_fallback_failed_reason != materialize_reason) {
-                    paged_fallback_failed_reason = materialize_reason;
-                    ERR_PRINT(vformat("[GaussianSplatWorld3D] '%s': Paged-world fallback failed (%s): %s%s", String(get_path()), fallback_reason, materialize_reason,
-                            over_budget ? vformat(" (peak %d MiB, rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb %d MiB); the "
-                                                  "world draws no splats",
-                                                  int64_t(peak >> 20), int64_t(budget >> 20))
-                                        : String()));
-                }
-                submission.hlod_reason = over_budget ? materialize_reason : String("hlod_paged_materialize_failed");
-                paged_fallback_refused = over_budget;
-            } else {
-                submission.hlod_reason = fallback_reason;
-            }
-        }
-    }
     const Transform3D world_transform = get_global_transform(); // The route follows the node's own pose, never one between two ticks.
     bool rigid_transform = gs_hlod_world_placement::transform_supported(world_transform);
 #ifdef TESTS_ENABLED
@@ -1479,7 +1368,6 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     route_inputs.file_backed = route_world->has_chunk_payload_source() && !route_world->has_resident_gaussian_data();
     route_inputs.rigid_transform = rigid_transform;
     submission.transform = _get_drawn_transform();
-    route_inputs.demoted = !hlod_auto_route_demoted_cause.is_empty();
     gs_hlod_auto_route::WorldPlan route_plan = gs_hlod_auto_route::plan_world(route_inputs);
     if (!rigid_transform && route_plan.reason.is_empty()) { // A world without a tree: the plan names no transform for it.
         route_plan.reason = "hlod_world_transform_unsupported";
@@ -1495,11 +1383,9 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         ++gs_hlod_auto_route::file_backed_world_refusals(); // Warned below by its cause (gs_hlod_world_route_check).
     }
     if (submission.hlod_reason.is_empty()) {
-        submission.hlod_reason = route_inputs.demoted
-                ? String(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX) + hlod_auto_route_demoted_cause
-                : route_plan.reason; // A paged fallback above keeps its own, more specific reason.
+        submission.hlod_reason = route_plan.reason; // A refused automatic tree keeps its own, more specific reason.
     }
-    if (route_plan.capture_snapshot && !paged_fallback_refused) {
+    if (route_plan.capture_snapshot) {
         Error snapshot_error = OK;
         const Ref<GaussianSplatHlodRuntimeData> &drawn = hlod_submitted_snapshot.is_valid() ? hlod_submitted_snapshot : hlod_edited_snapshot;
         if (route_world != world && hlod_rebuild_snapshot.is_valid()) {
@@ -1553,13 +1439,11 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         import_note = gs_hlod_world_route_check::import_note(**world);
         return !import_note.refusal.is_empty() && !gs_hlod_world_route_check::first_log_of_import_refusal(world->get_path(), import_note.refusal);
     };
-    // A world the automatic route concerns but that does not take it says so once per cause (the paged fallback above
-    // printed its own warning; an auto-tree refusal warned in _refuse_hlod_auto_tree()). The reason is also the render
-    // stat hlod_reason.
+    // A world the automatic route concerns but that does not take it says so once per cause (an auto-tree refusal
+    // warned in _refuse_hlod_auto_tree()). The reason is also the render stat hlod_reason.
     if (submission.hlod_snapshot.is_null() && !submission.hlod_reason.is_empty() && !submission.hlod_reason.begins_with("hlod_paged_") &&
             submission.hlod_reason != "hlod_world_transform_unsupported" && !file_backed_without_tree && !route_inputs.import_failed &&
             !submission.hlod_reason.begins_with("hlod_auto_tree_") &&
-            !submission.hlod_reason.begins_with(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX) &&
             submission.hlod_reason != hlod_auto_route_warned_reason) {
         hlod_auto_route_warned_reason = submission.hlod_reason;
         if (submission.hlod_reason == gs_hlod_auto_route::FILE_BACKED_TREE_REASON) {
@@ -1610,13 +1494,6 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     submission.desired_renderer_overrides = _build_desired_renderer_overrides();
     asked_lod_enabled = submission.desired_renderer_overrides["lod_enabled"];
     asked_max_splats = submission.desired_renderer_overrides["max_splats"];
-    // Every submission is a new generation, with or without a snapshot: a request still in flight for the previous one
-    // is stale from here on.
-    ++hlod_auto_route_submission_generation;
-    if (submission.hlod_snapshot.is_valid()) {
-        submission.hlod_demotion_callback = callable_mp(this, &GaussianSplatWorld3D::_on_hlod_auto_route_demoted)
-                .bind(hlod_auto_route_submission_generation);
-    }
     submission.slot_free_callback = callable_mp(this, &GaussianSplatWorld3D::_on_world_slot_free);
     submission.slot_lost_callback = callable_mp(this, &GaussianSplatWorld3D::_on_world_slot_lost);
     // What a later move needs to know (_on_global_transform_changed): whether this submission places the world, and
@@ -1653,7 +1530,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         hlod_rebuild_snapshot.unref(); // Only now: after a refusal the next submission takes it, and does not copy the splats here.
     }
     _update_hlod_edit_state();
-    // A route switch (a rigidity flip, a demotion) moves the culling bounds between the node's placement
+    // A route switch (a rigidity flip) moves the culling bounds between the node's placement
     // and the authored payload.
     _refresh_render_instance_placement();
     _ensure_renderer();

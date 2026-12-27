@@ -977,7 +977,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		CHECK(renderer->get_resource_state().hlod_refused_views == views_before + FRAMES);
 		CHECK_MESSAGE(warnings.count == 1, "one warning per world and key, got ", warnings.count);
 	}
-	// The world keeps its route (a view refusal never demotes it): back at the origin it draws again.
+	// The world keeps its route : back at the origin it draws again.
 	CHECK(renderer->get_resource_state().hlod_snapshot.is_valid());
 	director->set_world_origin(gs_world_frame::PreciseCoord());
 	const String recovered = pump_until_active(scene.tree, renderer, view);
@@ -1333,7 +1333,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		CHECK_MESSAGE(!renderer->has_rendered_content(), name);
 		CHECK_MESSAGE(target.count_lit_pixels() == 0, name, ": the refused view drew splats (lit pixels ", target.count_lit_pixels(), ")");
 		CHECK_MESSAGE(renderer->get_visible_splat_count() == 0, name);
-		// The world keeps its route: the refusal is the view's, never a demotion.
+		// The world keeps its route: the refusal is the view's.
 		CHECK_MESSAGE(state.hlod_snapshot.is_valid(), name);
 	}
 }
@@ -1840,7 +1840,6 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 					if (!alone.ready()) { FAIL(what, ": the world alone never drew (reason ", state.hlod_reason, ") ", alone.describe()); }
 				}
 				CHECK_MESSAGE(state.hlod_frame_active == !refused, what, " alone: HLOD route active ", state.hlod_frame_active);
-				CHECK(state.chunk_route_entries == 0u);
 				GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
 				object->set_splat_asset(object_asset());
 				object->set_position(Vector3(0.0f, -1.5f, -4.0f));

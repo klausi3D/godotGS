@@ -100,8 +100,7 @@ private:
     PackedFloat32Array stroke_ages;                 // Painterly stroke age metadata
 
     // Streaming chunk bake (Phase B.1 startup optimization). Baked at import
-    // so GaussianStreamingSystem::_build_chunks_for_data can skip the per-
-    // splat center / bounds loop. Serialized as raw byte blobs of POD records
+    // for the chunk-streaming route, which is deleted; nothing reads it at runtime. Serialized as raw byte blobs of POD records
     // (see io/streaming_chunk_bake.h). streaming_chunk_size_used == 0 means
     // "no bake present" so old caches fall through to the runtime compute path.
     PackedByteArray streaming_chunk_records;

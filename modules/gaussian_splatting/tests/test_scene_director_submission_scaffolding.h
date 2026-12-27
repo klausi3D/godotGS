@@ -272,21 +272,6 @@ TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][Requir
 	CHECK(restored_renderer_state.async_upload_enabled == baseline_renderer_state.async_upload_enabled);
 	CHECK(restored_renderer_state.opacity_multiplier == doctest::Approx(baseline_renderer_state.opacity_multiplier));
 	CHECK(restored_renderer_state.max_splats == baseline_renderer_state.max_splats);
-	CHECK(restored_renderer_state.streaming_overrides.override_prefetch == baseline_renderer_state.streaming_overrides.override_prefetch);
-	CHECK(restored_renderer_state.streaming_overrides.predictive_prefetch_enabled ==
-			baseline_renderer_state.streaming_overrides.predictive_prefetch_enabled);
-	CHECK(restored_renderer_state.streaming_overrides.prefetch_lookahead_distance ==
-			doctest::Approx(baseline_renderer_state.streaming_overrides.prefetch_lookahead_distance));
-	CHECK(restored_renderer_state.streaming_overrides.override_vram_budget ==
-			baseline_renderer_state.streaming_overrides.override_vram_budget);
-	CHECK(restored_renderer_state.streaming_overrides.vram_budget_config.budget_mb ==
-			baseline_renderer_state.streaming_overrides.vram_budget_config.budget_mb);
-	CHECK(restored_renderer_state.streaming_overrides.vram_budget_config.min_chunks ==
-			baseline_renderer_state.streaming_overrides.vram_budget_config.min_chunks);
-	CHECK(restored_renderer_state.streaming_overrides.vram_budget_config.max_chunks ==
-			baseline_renderer_state.streaming_overrides.vram_budget_config.max_chunks);
-	CHECK(restored_renderer_state.streaming_overrides.override_io_source ==
-			baseline_renderer_state.streaming_overrides.override_io_source);
 	CHECK(restored_renderer_state.has_active_world_submission == baseline_renderer_state.has_active_world_submission);
 	CHECK(restored_renderer_state.has_desired_residency_hint == baseline_renderer_state.has_desired_residency_hint);
 	CHECK(restored_renderer_state.desired_residency_hint == baseline_renderer_state.desired_residency_hint);
@@ -352,15 +337,6 @@ TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][Requir
 	submission_a.desired_renderer_overrides[StringName("async_upload_enabled")] = false;
 	submission_a.desired_renderer_overrides[StringName("opacity_multiplier")] = 0.4f;
 	submission_a.desired_renderer_overrides[StringName("max_splats")] = int64_t(4);
-	Dictionary submission_a_streaming;
-	submission_a_streaming[StringName("override_prefetch")] = true;
-	submission_a_streaming[StringName("predictive_prefetch_enabled")] = false;
-	submission_a_streaming[StringName("prefetch_lookahead_distance")] = 24.0f;
-	submission_a_streaming[StringName("override_vram_budget")] = true;
-	submission_a_streaming[StringName("vram_budget_mb")] = int64_t(64);
-	submission_a_streaming[StringName("vram_min_chunks")] = int64_t(1);
-	submission_a_streaming[StringName("vram_max_chunks")] = int64_t(4);
-	submission_a.desired_renderer_overrides[StringName("streaming")] = submission_a_streaming;
 
 	GaussianSplatSceneDirector::WorldSubmission submission_b;
 	submission_b.owner_id = owner->get_instance_id();
@@ -368,9 +344,6 @@ TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][Requir
 	submission_b.gaussian_data = stage1a_make_submission_test_data(3, 30.0f);
 	submission_b.static_chunks.push_back(stage1a_make_submission_test_chunk(1));
 	submission_b.desired_renderer_overrides[StringName("lod_bias")] = 0.25f;
-	Dictionary submission_b_streaming;
-	submission_b_streaming[StringName("prefetch_lookahead_distance")] = 18.0f;
-	submission_b.desired_renderer_overrides[StringName("streaming")] = submission_b_streaming;
 
 	CHECK(director->submit_world_submission(submission_a));
 	CHECK(director->submit_world_submission(submission_b));
@@ -382,18 +355,6 @@ TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][Requir
 	CHECK(renderer->get_opacity_multiplier() == doctest::Approx(baseline_renderer_state.opacity_multiplier));
 	CHECK(renderer->get_max_splats() == 3);
 
-	const GaussianStreamingSystem::ConfigOverrides streaming_overrides = renderer->get_streaming_config_overrides();
-	CHECK(streaming_overrides.override_prefetch == baseline_renderer_state.streaming_overrides.override_prefetch);
-	CHECK(streaming_overrides.predictive_prefetch_enabled ==
-			baseline_renderer_state.streaming_overrides.predictive_prefetch_enabled);
-	CHECK(streaming_overrides.prefetch_lookahead_distance == doctest::Approx(18.0f));
-	CHECK(streaming_overrides.override_vram_budget == baseline_renderer_state.streaming_overrides.override_vram_budget);
-	CHECK(streaming_overrides.vram_budget_config.budget_mb ==
-			baseline_renderer_state.streaming_overrides.vram_budget_config.budget_mb);
-	CHECK(streaming_overrides.vram_budget_config.min_chunks ==
-			baseline_renderer_state.streaming_overrides.vram_budget_config.min_chunks);
-	CHECK(streaming_overrides.vram_budget_config.max_chunks ==
-			baseline_renderer_state.streaming_overrides.vram_budget_config.max_chunks);
 
 	director->release_world_submission(owner->get_instance_id());
 
@@ -486,18 +447,7 @@ TEST_CASE("[GaussianSplatting][World][SceneTree] World node forwards desired ove
 	CHECK_FALSE((bool)submission.desired_renderer_overrides[StringName("async_upload_enabled")]);
 	CHECK(float(submission.desired_renderer_overrides[StringName("opacity_multiplier")]) == doctest::Approx(0.35f));
 
-	const Dictionary streaming_overrides = submission.desired_renderer_overrides[StringName("streaming")];
-	CHECK((bool)streaming_overrides[StringName("override_prefetch")]);
-	CHECK_FALSE((bool)streaming_overrides[StringName("predictive_prefetch_enabled")]);
-	CHECK(float(streaming_overrides[StringName("prefetch_lookahead_distance")]) == doctest::Approx(12.0f));
-	CHECK((bool)streaming_overrides[StringName("override_vram_budget")]);
-	CHECK(int64_t(streaming_overrides[StringName("vram_budget_mb")]) == 256);
-	CHECK(int64_t(streaming_overrides[StringName("vram_min_chunks")]) == 2);
-	CHECK(int64_t(streaming_overrides[StringName("vram_max_chunks")]) == 32);
-	CHECK((bool)streaming_overrides[StringName("override_io_source")]);
-	// io_source_path was removed: only the override_io_source flag is published now. Any string
-	// payload is dropped by the director because no runtime consumer reads it.
-	CHECK(!streaming_overrides.has(StringName("io_source_path")));
+	CHECK_FALSE(submission.desired_renderer_overrides.has(StringName("streaming"))); // The chunk route's overrides.
 
 	if (renderer.is_valid()) {
 		int32_t residency_hint = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING;
@@ -537,21 +487,6 @@ TEST_CASE("[GaussianSplatting][World][SceneTree] World node forwards desired ove
 		CHECK(restored_renderer_state.async_upload_enabled == baseline_renderer_state.async_upload_enabled);
 		CHECK(restored_renderer_state.opacity_multiplier == doctest::Approx(baseline_renderer_state.opacity_multiplier));
 		CHECK(restored_renderer_state.max_splats == baseline_renderer_state.max_splats);
-		CHECK(restored_renderer_state.streaming_overrides.override_prefetch == baseline_renderer_state.streaming_overrides.override_prefetch);
-		CHECK(restored_renderer_state.streaming_overrides.predictive_prefetch_enabled ==
-				baseline_renderer_state.streaming_overrides.predictive_prefetch_enabled);
-		CHECK(restored_renderer_state.streaming_overrides.prefetch_lookahead_distance ==
-				doctest::Approx(baseline_renderer_state.streaming_overrides.prefetch_lookahead_distance));
-		CHECK(restored_renderer_state.streaming_overrides.override_vram_budget ==
-				baseline_renderer_state.streaming_overrides.override_vram_budget);
-		CHECK(restored_renderer_state.streaming_overrides.vram_budget_config.budget_mb ==
-				baseline_renderer_state.streaming_overrides.vram_budget_config.budget_mb);
-		CHECK(restored_renderer_state.streaming_overrides.vram_budget_config.min_chunks ==
-				baseline_renderer_state.streaming_overrides.vram_budget_config.min_chunks);
-		CHECK(restored_renderer_state.streaming_overrides.vram_budget_config.max_chunks ==
-				baseline_renderer_state.streaming_overrides.vram_budget_config.max_chunks);
-		CHECK(restored_renderer_state.streaming_overrides.override_io_source ==
-				baseline_renderer_state.streaming_overrides.override_io_source);
 		CHECK(restored_renderer_state.has_active_world_submission == baseline_renderer_state.has_active_world_submission);
 		CHECK(restored_renderer_state.has_desired_residency_hint == baseline_renderer_state.has_desired_residency_hint);
 		CHECK(restored_renderer_state.desired_residency_hint == baseline_renderer_state.desired_residency_hint);
@@ -1216,27 +1151,8 @@ TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Local-device insta
 	tree->process(0.0);
 }
 
-// #1115: what turning tier streaming budgets OFF does to a world's renderer.
-//
-// A world contract is always built from the renderer's PRE-WORLD state:
-// submit_world_submission() hands SubmissionStore::build_contract() the record's
-// renderer_restore_state, and build_contract() starts the streaming overrides
-// from it, overwriting only the keys the submission carries
-// (core/gaussian_splat_scene_director.cpp). With tier budgets disabled,
-// GaussianSplatWorld3D::_build_desired_renderer_overrides() submits no
-// "streaming" block, so the tier-derived prefetch and VRAM overrides must be
-// dropped and the renderer must return to the streaming overrides it had before
-// the world arrived. That is what disabling the setting means everywhere else
-// too (core/streaming_tier_cap_policy.h, apply_quality_tier_limits()).
-//
-// This case used to assert the opposite -- that the tier overrides SURVIVE the
-// toggle. It was written (37096a9a73a) when a resubmit only overwrote the keys
-// it carried; #229 (7c9a815f030) rebuilt every contract from the restore state,
-// and the case, which asserted only where a renderer existed and was in no lane,
-// failed 10/10 unseen. Re-enabling the setting must bring the tier overrides
-// back: that half proves the resubmissions really reached the renderer, so the
-// "dropped" half cannot pass because nothing happened.
-TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Disabling tier streaming budgets returns the world renderer to its pre-world streaming overrides") {
+// quality/tier_apply_streaming_budgets still decides whether the tier caps a world's splats.
+TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Disabling the tier budgets gives the world its own splat cap back") {
 	SceneTree *tree = SceneTree::get_singleton();
 	if (tree == nullptr) {
 		FAIL("SceneTree singleton required; the world node below cannot be entered into a tree");
@@ -1261,12 +1177,8 @@ TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Disabling tier str
 
 	ProjectSettingGuard tier_preset_guard(project_settings, "rendering/gaussian_splatting/quality/tier_preset");
 	ProjectSettingGuard tier_apply_guard(project_settings, "rendering/gaussian_splatting/quality/tier_apply_streaming_budgets");
-	ProjectSettingGuard predictive_guard(project_settings, "rendering/gaussian_splatting/streaming/predictive_prefetch_enabled");
-	ProjectSettingGuard prefetch_guard(project_settings, "rendering/gaussian_splatting/streaming/prefetch_lookahead_distance");
 	project_settings->set_setting("rendering/gaussian_splatting/quality/tier_preset", "low");
 	project_settings->set_setting("rendering/gaussian_splatting/quality/tier_apply_streaming_budgets", true);
-	project_settings->set_setting("rendering/gaussian_splatting/streaming/predictive_prefetch_enabled", false);
-	project_settings->set_setting("rendering/gaussian_splatting/streaming/prefetch_lookahead_distance", 6.0f);
 
 	Ref<GaussianSplatWorld> world_resource;
 	world_resource.instantiate();
@@ -1278,12 +1190,10 @@ TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Disabling tier str
 	GaussianSplatWorld3D *node = memnew(GaussianSplatWorld3D);
 	node->set_auto_apply_on_ready(false);
 	node->set_world(world_resource);
-	node->set_max_render_distance(80.0f);
+	node->set_max_splat_count(500000);
 	root->add_child(node);
 	tree->process(0.0);
 
-	// NOTIFICATION_READY binds the shared renderer before any world is applied,
-	// so this snapshot is the state the world's contracts are built on.
 	Ref<GaussianSplatRenderer> renderer = node->get_renderer();
 	if (renderer.is_null()) {
 		root->remove_child(node);
@@ -1295,55 +1205,21 @@ TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Disabling tier str
 		FAIL("renderer unavailable in a [SceneTree][RequiresGPU] case; the world contract under test never runs");
 		return;
 	}
-	const GaussianStreamingSystem::ConfigOverrides pre_world =
-			renderer->snapshot_world_submission_runtime_state().streaming_overrides;
+	// The view's cap: what the world and the objects beside it may draw together, before the world's own five splats bound it.
+	const auto view_cap = [&]() { return renderer->snapshot_world_submission_runtime_state().view_max_splats; };
 
 	node->apply_world();
 	CHECK(node->get_renderer() == renderer);
+	CHECK(view_cap() == 300000); // The "low" tier's cap; the node asks for more.
 
-	// Tier budgets ON: the "low" tier's prefetch (80 x load_ahead_factor 0.15)
-	// and VRAM overrides reach the renderer.
-	const GaussianStreamingSystem::ConfigOverrides tiered = renderer->get_streaming_config_overrides();
-	CHECK(tiered.override_prefetch);
-	CHECK_FALSE(tiered.predictive_prefetch_enabled);
-	CHECK(tiered.prefetch_lookahead_distance == doctest::Approx(12.0f));
-	CHECK(tiered.override_vram_budget);
-	// The pre-world state must be distinguishable from the tier overrides, or
-	// "returned to the pre-world state" and "kept the tier overrides" below
-	// would be the same observation.
-	const bool pre_world_distinguishable = pre_world.override_prefetch != tiered.override_prefetch ||
-			pre_world.override_vram_budget != tiered.override_vram_budget;
-	CHECK_MESSAGE(pre_world_distinguishable,
-			"the pre-world streaming overrides already equal the tier overrides; this case cannot discriminate");
-
-	// Tier budgets OFF, then a resubmit.
 	project_settings->set_setting("rendering/gaussian_splatting/quality/tier_apply_streaming_budgets", false);
-	node->set_max_render_distance(120.0f);
+	node->apply_world();
+	CHECK(view_cap() == 500000);
 
-	GaussianSplatSceneDirector::WorldSubmission submission;
-	CHECK(director->get_world_submission(node->get_instance_id(), &submission));
-	CHECK_FALSE(submission.desired_renderer_overrides.has(StringName("streaming")));
-
-	const GaussianStreamingSystem::ConfigOverrides untiered = renderer->get_streaming_config_overrides();
-	CHECK(untiered.override_prefetch == pre_world.override_prefetch);
-	CHECK(untiered.predictive_prefetch_enabled == pre_world.predictive_prefetch_enabled);
-	CHECK(untiered.prefetch_lookahead_distance == doctest::Approx(pre_world.prefetch_lookahead_distance));
-	CHECK(untiered.override_vram_budget == pre_world.override_vram_budget);
-	CHECK(untiered.vram_budget_config.budget_mb == pre_world.vram_budget_config.budget_mb);
-	CHECK(untiered.vram_budget_config.min_chunks == pre_world.vram_budget_config.min_chunks);
-	CHECK(untiered.vram_budget_config.max_chunks == pre_world.vram_budget_config.max_chunks);
-	CHECK(untiered.override_io_source == pre_world.override_io_source);
-
-	// Tier budgets ON again: the overrides come back, at the new distance
-	// (100 x 0.15).
+	// On again: the cap comes back, so the case above did not pass because a submission never arrived.
 	project_settings->set_setting("rendering/gaussian_splatting/quality/tier_apply_streaming_budgets", true);
-	node->set_max_render_distance(100.0f);
-
-	const GaussianStreamingSystem::ConfigOverrides retiered = renderer->get_streaming_config_overrides();
-	CHECK(retiered.override_prefetch);
-	CHECK(retiered.prefetch_lookahead_distance == doctest::Approx(15.0f));
-	CHECK(retiered.override_vram_budget);
-	CHECK(retiered.vram_budget_config.budget_mb == tiered.vram_budget_config.budget_mb);
+	node->apply_world();
+	CHECK(view_cap() == 300000);
 
 	root->remove_child(node);
 	memdelete(node);

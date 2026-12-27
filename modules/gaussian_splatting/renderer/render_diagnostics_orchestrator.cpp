@@ -1804,7 +1804,6 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_edit_event"] = resource_state.hlod_edit_event;
     stats["hlod_edit_probe"] = resource_state.hlod_edit_probe_result;
     stats["hlod_edit_forced_frames"] = int64_t(resource_state.hlod_edit_forced_frames);
-    stats["chunk_route_entries"] = int64_t(resource_state.chunk_route_entries);
     stats["hlod_edit_rebuilds"] = int64_t(resource_state.hlod_edit_rebuilds);
     stats["hlod_edit_blank_frames"] = int64_t(resource_state.hlod_edit_blank_frames);
     stats["hlod_edit_committed_revision"] = resource_state.hlod_committed_edit.is_valid() ? int64_t(resource_state.hlod_committed_edit->edit_revision) : int64_t(0);
@@ -2271,8 +2270,6 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             ? gs_splat_identity::world_layout(resource_state.hlod_snapshot->nodes.size(), resource_state.hlod_snapshot->max_node_payload_count)
             : gs_splat_identity::WorldLayout{};
     world_tie.append_stats(stats);
-    stats["hlod_auto_route_demotions"] = int64_t(resource_state.hlod_auto_route_demotions);
-    stats["hlod_auto_route_demotion_cause"] = resource_state.hlod_auto_route_demotion.cause;
     stats["hlod_owned_byte_upper_bound"] = int64_t(ledger_snapshot.admitted_device_bytes);
     stats["hlod_selected_nodes"] = resource_state.hlod_selected_nodes;
     const auto &resize = resource_state.hlod_resize;

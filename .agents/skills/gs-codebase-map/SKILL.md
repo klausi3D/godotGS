@@ -28,7 +28,7 @@ Project work lives in `modules/gaussian_splatting/`. Everything else is upstream
 ## Large files: never read whole
 
 Many sources and test headers are 1.5k–7k lines (for example
-`tests/test_renderer_pipeline.h`, `core/gaussian_streaming.cpp`,
+`tests/test_renderer_pipeline.h`, `renderer/hlod_node_streamer.cpp`,
 `renderer/tile_renderer.cpp`, `renderer/gpu_sorter.cpp`). To get a current ranking,
 run:
 

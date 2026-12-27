@@ -5,7 +5,6 @@
   "files": {
     "modules/gaussian_splatting/tests/test_config_validation.h": [
       "project_settings|!= nullptr|5819a5763f",
-      "project_settings|!= nullptr|5819a5763f",
       "project_settings|!= nullptr|a19a19800c",
       "project_settings|!= nullptr|ca01a2abb5",
       "ps|!= nullptr|d5d8a0936e"
@@ -147,20 +146,10 @@
       "resident_loaded|is_valid()|d6d72c1143",
       "source_backed|is_valid()|c10f693618"
     ],
-    "modules/gaussian_splatting/tests/test_gaussian_streaming_lifecycle.cpp": [
-      "asset|!= nullptr|1c7d5d3c5f",
-      "refreshed_asset|!= nullptr|12925b91f3"
-    ],
     "modules/gaussian_splatting/tests/test_gpu_culler_hierarchy.h": [
       "culler|is_valid()|29f924d10f",
       "state.hierarchical_structure|!= nullptr|a4f1872113",
       "state.hierarchical_structure|!= nullptr|f354f42a24"
-    ],
-    "modules/gaussian_splatting/tests/test_gpu_streaming.cpp": [
-      "asset|!= nullptr|d7b1cbbb61"
-    ],
-    "modules/gaussian_splatting/tests/test_gpu_streaming.h": [
-      "sys|is_valid()|90185f1f55"
     ],
     "modules/gaussian_splatting/tests/test_integration.cpp": [
       "data|is_valid()|f4ffbe1a9e",
@@ -235,7 +224,6 @@
     ],
     "modules/gaussian_splatting/tests/test_renderer_pipeline.h": [
       "compositor|is_valid()|2e20168b57",
-      "source|is_valid()|0f0786475d",
       "source|is_valid()|2ecb92e11c"
     ],
     "modules/gaussian_splatting/tests/test_scene_director_asset_id_collision.h": [
@@ -349,14 +337,6 @@
       "asset|is_valid()|a8b1988e97",
       "data|is_valid()|d7efb53b94",
       "f|is_valid()|fa1a722d74"
-    ],
-    "modules/gaussian_splatting/tests/test_vram_budget_regulator.h": [
-      "project_settings|!= nullptr|e4a3df5eb2",
-      "project_settings|!= nullptr|e4a3df5eb2",
-      "project_settings|!= nullptr|e4a3df5eb2",
-      "regulator|is_valid()|4fedc2fe4c",
-      "regulator|is_valid()|4fedc2fe4c",
-      "regulator|is_valid()|ac41cd22df"
     ],
     "modules/gaussian_splatting/tests/visual_compare.h": [
       "loaded|is_valid()|d3971cb9d0"

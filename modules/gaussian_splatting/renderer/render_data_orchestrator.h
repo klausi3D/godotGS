@@ -1,7 +1,7 @@
 #ifndef GAUSSIAN_RENDER_DATA_ORCHESTRATOR_H
 #define GAUSSIAN_RENDER_DATA_ORCHESTRATOR_H
 
-#include "../core/gaussian_streaming.h"
+#include "../core/streaming_chunk_payload_source.h"
 #include "../interfaces/gpu_culler.h"
 // Full include (not forward-decl) is required: this header declares a
 // pointer-to-member-function `void (GaussianSplatRenderer::*)()` in
@@ -48,19 +48,16 @@ public:
 	void reset_buffers_for_new_data();
 	void set_static_chunks(const Vector<StaticChunk> &p_chunks);
 	void clear_static_chunks();
-	void set_streaming_config_overrides(const GaussianStreamingSystem::ConfigOverrides &p_overrides);
 	const GaussianRenderState::SceneState &get_scene_state() const { return scene_state; }
 	GaussianRenderState::SceneState &access_scene_state_mutable() { return scene_state; }
 	const GaussianRenderState::StreamingState &get_streaming_state() const { return streaming_state; }
 	GaussianRenderState::StreamingState &access_streaming_state_mutable() { return streaming_state; }
-	const GaussianStreamingSystem::ConfigOverrides &get_streaming_config_overrides() const { return streaming_config_overrides; }
 
 private:
 	GaussianSplatRenderer *renderer = nullptr;
 	const GaussianRenderDebug::DebugConfig *debug_config = nullptr;
 	GaussianRenderState::SceneState scene_state;
 	GaussianRenderState::StreamingState streaming_state;
-	GaussianStreamingSystem::ConfigOverrides streaming_config_overrides;
 	ReleaseSharedDynamicAssetFn release_shared_dynamic_asset;
 	InvalidateStaticChunkCachesFn invalidate_static_chunk_caches;
 	RuntimePorts runtime_ports;

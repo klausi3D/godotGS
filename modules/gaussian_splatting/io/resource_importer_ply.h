@@ -56,7 +56,7 @@ public:
     //       instead of text .tres to avoid multi-hundred-MB text parsing during
     //       scene loads.
     //   v7: per-chunk streaming bake (start_idx/count/center/max_radius/bounds)
-    //       now stored on the asset so GaussianStreamingSystem::register_asset
+    //       now stored on the asset so the chunk-streaming route (deleted since)
     //       can skip the per-splat center/bounds pass on scene load. Old
     //       caches without the bake fall through to the runtime compute path
     //       (no breakage), but reimporting recovers the ~7-9s startup win on
