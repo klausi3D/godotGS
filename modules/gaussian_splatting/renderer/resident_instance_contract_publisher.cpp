@@ -5290,11 +5290,10 @@ bool GaussianSplatRenderer::_advance_incoming_stream() {
     RenderingDevice *rd = get_device_state().rd;
     if (!rd || !state.hlod_prepared_snapshot.is_valid() || state.hlod_objects_only) { return false; }
     if (!_is_incoming_stream_current()) {
-        // The first request, or the settings changed.
+        // The first request, or the settings changed, or it had to give way. The longest wait counts from its first coarsest level.
         hlod_release_candidate(this, incoming.stream);
         incoming.views = gs_hlod_runtime::ViewSet();
         incoming.seen.clear();
-        incoming.root_usec = gs_hlod_route_clock::WallTime();
         // The drawn world is being rebuilt beside itself (a splat object came, say): this one comes after it.
         return state.hlod_pending_candidate.active || _open_incoming_stream();
     }
