@@ -385,12 +385,8 @@ TEST_CASE("[GaussianSplatting][World][SceneTree] World node forwards desired ove
 	REQUIRE(project_settings != nullptr);
 	ProjectSettingGuard tier_preset_guard(project_settings, "rendering/gaussian_splatting/quality/tier_preset");
 	ProjectSettingGuard tier_apply_guard(project_settings, "rendering/gaussian_splatting/quality/tier_apply_streaming_budgets");
-	ProjectSettingGuard predictive_guard(project_settings, "rendering/gaussian_splatting/streaming/predictive_prefetch_enabled");
-	ProjectSettingGuard prefetch_guard(project_settings, "rendering/gaussian_splatting/streaming/prefetch_lookahead_distance");
 	project_settings->set_setting("rendering/gaussian_splatting/quality/tier_preset", "low");
 	project_settings->set_setting("rendering/gaussian_splatting/quality/tier_apply_streaming_budgets", true);
-	project_settings->set_setting("rendering/gaussian_splatting/streaming/predictive_prefetch_enabled", false);
-	project_settings->set_setting("rendering/gaussian_splatting/streaming/prefetch_lookahead_distance", 6.0f);
 
 	Ref<GaussianSplatWorld> world_resource;
 	world_resource.instantiate();

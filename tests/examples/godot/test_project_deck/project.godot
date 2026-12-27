@@ -39,13 +39,6 @@ gaussian_splatting/gpu_sorting/enable_compute_raster=true
 gaussian_splatting/lod/max_distance=60.0
 gaussian_splatting/lod/base_threshold=5.0
 
-; --- Streaming (low budgets of the older route; no effect) ---
-gaussian_splatting/streaming/vram_budget_mb=512
-gaussian_splatting/streaming/pack_worker_threads=1
-gaussian_splatting/streaming/max_visible_chunk_scan_per_frame=256
-gaussian_splatting/streaming/max_prefetch_chunk_scan_per_frame=128
-gaussian_splatting/streaming/auto_regulate_enabled=true
-
 ; --- Disable expensive features ---
 gaussian_splatting/animation/wind_enabled=false
 gaussian_splatting/effects/max_effectors=0

@@ -176,23 +176,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   loaded data ahead. Worlds load through the HLOD route: assign the world to a `GaussianSplatWorld3D`, and the route reads what the
   camera needs from the disk. Alpha API, removed without deprecation (docs/development/api-stability.md).
 - **The chunk-streaming route no longer draws anything**. The HLOD route draws every world it can; the renderer does not
-  start the older route any more, and its code is gone. Its settings are still there and go in a later change.
+  start the older route any more, and its code and its settings are gone.
   - A world streamed from an old file (version 3 loaded without the importer, or an import made before version 8) is **not
     drawn**. The node and the export say so; `hlod_reason` is `hlod_file_backed_world_needs_paged_package` or
     `hlod_file_backed_tree_needs_paged_bake`. Open the project once so that the editor imports the file again, or write a
     package with `GaussianSplatWorld.bake_hlod()` and then `save_hlod_paged()`.
   - A world in memory without a tree and with more than 300,000 splats is drawn directly from memory, thinned with a warning
     if it does not fit the budget. Save it as a `.gsplatworld` and import it, or call `bake_hlod()`.
-  - **Settings of that route have no effect any more, also explicit limits.** A project with
+  - **The 41 settings of that route are removed, also explicit limits.** A project that still sets them loads normally. One with
     `streaming/vram_budget_mb = 1024` is no longer held to 1 GiB. Set `rendering/gaussian_splatting/hlod/route_vram_budget_mb`
     instead (0, the default, is the limit of the graphics card). No value is carried over; one warning at startup lists those that a
-    project changed. All below `rendering/gaussian_splatting/`:
+    project still sets. `lod/debug_visualization`, the older name of `lod/diagnostic_logging`, is removed as well. All below `rendering/gaussian_splatting/`:
     - `streaming/`: `async_pack_enabled`, `auto_regulate_enabled`, `chunk_frustum_culling_enabled`, `chunk_frustum_padding`, `eviction_hysteresis_frames`, `max_chunk_loads_per_frame`, `max_chunks_in_vram`, `max_evictions_per_frame`, `max_pack_jobs_in_flight`, `max_prefetch_chunk_scan_per_frame`, `max_prefetch_loads_per_frame`, `max_sync_fallback_loads_per_frame`, `max_sync_fallback_queue_size`, `max_upload_mb_per_frame`, `max_upload_mb_per_second`, `max_upload_mb_per_slice`, `max_visible_chunk_scan_per_frame`, `min_chunks_in_vram`, `pack_worker_threads`, `predictive_prefetch_enabled`, `prefetch_lookahead_distance`, `queue_pressure_candidate_scan_throttle_enabled`, `queue_pressure_candidate_scan_throttle_min_queue_depth`, `queue_pressure_prefetch_scan_cap`, `queue_pressure_visible_scan_cap`, `regulation_step_percent`, `validate_upload_payload_checksums`, `vram_budget_mb`, `vram_warning_threshold_percent`, `zero_visible_recovery_cooldown_frames`, `zero_visible_recovery_log_interval_frames`, `zero_visible_recovery_mode`, `zero_visible_recovery_trigger_frames`
     - `lod/`: `blend_distance`, `blend_enabled`, `diagnostic_logging`, `hysteresis_zone`, `num_levels`, `opacity_fade_enabled`, `sh_reduction_enabled`, `splat_skip_enabled`
     - The property `rendering/async_upload_enabled` of `GaussianSplatWorld3D` has no effect either.
   - A frame without anything to draw reports `COMMON.SKIP.RESIDENT_NOT_FEASIBLE.*` instead of `COMMON.SKIP.STREAMING_NOT_READY.*`.
-  - The `streaming_*`, `chunk_*`, `vram_*` (without `vram_device_*`) and `lod_*` performance monitors of that route read zero;
-    `lod_splat_skip_factor` and `lod_opacity_multiplier` read 1.
   - A ray query past a world that is only in an old file no longer reports `partial`, because nothing of that world is still to come.
 - **A world whose import fails is empty, and says why**. The importer wrote the old format for such a source, which nothing draws any
   more. Now the import reports an error and writes a world without splats, so scenes keep their reference. `GaussianSplatWorld3D` and

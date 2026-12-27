@@ -13,12 +13,6 @@ struct QualityTierConfig {
 	float load_ahead_factor = 0.0f;
 	float unload_factor = 1.0f;
 	uint32_t max_concurrent_loads = 0;
-	uint32_t streaming_upload_mb_per_frame = 0;
-	uint32_t streaming_upload_mb_per_slice = 0;
-	uint32_t streaming_upload_mb_per_second = 0;
-	uint32_t streaming_vram_budget_mb = 0;
-	uint32_t streaming_min_chunks_in_vram = 0;
-	uint32_t streaming_max_chunks_in_vram = 0;
 	bool enable_packed_stage_data = false;
 	bool enable_tighter_bounds = false;
 	bool enable_sh_amortization = false;

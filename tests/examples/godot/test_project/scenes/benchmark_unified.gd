@@ -41,12 +41,8 @@ const MONITOR_KEYS: Array[String] = [
 const PROJECT_SETTING_KEYS := [
 	"rendering/gaussian_splatting/instance_pipeline/enabled",
 	"rendering/gaussian_splatting/quality/tier_apply_streaming_budgets",
-	"rendering/gaussian_splatting/streaming/vram_budget_mb",
-	"rendering/gaussian_splatting/streaming/max_chunk_loads_per_frame",
-	"rendering/gaussian_splatting/streaming/pack_worker_threads",
 	"rendering/gaussian_splatting/lod/max_distance",
 	"rendering/gaussian_splatting/lod/bias",
-	"rendering/gaussian_splatting/lod/hysteresis_zone",
 	"rendering/gaussian_splatting/lighting/direct_light_scale",
 	"rendering/gaussian_splatting/lighting/indirect_sh_scale",
 	"rendering/gaussian_splatting/lighting/shadow_strength",
@@ -471,7 +467,6 @@ func _apply_base_project_settings() -> void:
 	_set_project_setting("rendering/gaussian_splatting/effects/sphere_effector_enabled", false)
 	_set_project_setting("rendering/gaussian_splatting/lod/max_distance", 50.0)
 	_set_project_setting("rendering/gaussian_splatting/lod/bias", 1.0)
-	_set_project_setting("rendering/gaussian_splatting/lod/hysteresis_zone", 0.5)
 
 func _restore_project_settings() -> void:
 	if _settings_restored:

@@ -59,15 +59,10 @@ MIN_NONBLACK_PIXELS = 64
 # near < nearest depth and farthest corner distance < far for the AABB grown by 5 m.
 DEFAULT_FAR_CLAMP = 1000.0
 
-# Quality settings pinned for every arm (ADR 5.1: no LOD, no SH reduction, no cache,
-# no jitter). Recorded in each arm's telemetry together with every other rendering
+# Quality settings pinned for every arm (ADR 5.1: no LOD, no cache, no jitter). Recorded in each arm's telemetry together with every other rendering
 # setting; the harness requires all arms' settings to be identical.
 PINNED_SETTINGS: Dict[str, Any] = {
     "lod/enabled": False,
-    "lod/sh_reduction_enabled": False,
-    "lod/splat_skip_enabled": False,
-    "lod/opacity_fade_enabled": False,
-    "lod/blend_enabled": False,
     "import/use_gsplatworld_cache": False,
 }
 

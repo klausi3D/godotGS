@@ -106,6 +106,17 @@ unlike the keys above, it has **no `retired_settings[]` record** (that list only
 tracks retired *baseline* keys). No migration is needed; remove any
 `project.godot` entry or node override.
 
+## Settings of the chunk-streaming route
+
+The route is deleted, and all `streaming/*` settings went with it, as did `lod/blend_distance`, `lod/blend_enabled`,
+`lod/diagnostic_logging` (with its older name `lod/debug_visualization`), `lod/hysteresis_zone`, `lod/num_levels`,
+`lod/opacity_fade_enabled`, `lod/sh_reduction_enabled` and `lod/splat_skip_enabled`. Nothing read them any more. A project
+that still sets one loads normally and gets one warning at startup that lists them; delete them from `project.godot`.
+
+| Removed key | Use instead |
+| --- | --- |
+| `streaming/vram_budget_mb` | `hlod/route_vram_budget_mb` (0, the default, is the limit of the graphics card). The value is not carried over. |
+
 ## Renamed keys (read-only deprecated aliases)
 
 The old key still works as a read-only fallback and logs a one-time deprecation
@@ -114,7 +125,6 @@ canonical key by renaming it manually — the value is not auto-migrated on save
 
 | Old key (`rendering/gaussian_splatting/…`) | Canonical key (`rendering/gaussian_splatting/…`) | Why renamed |
 | --- | --- | --- |
-| `lod/debug_visualization` | `lod/diagnostic_logging` | name implied a visual overlay; it only toggles diagnostic logging ([#167](https://github.com/klausi3D/godotGS/issues/167)) |
 | `sorting/target_sort_time_ms` | `diagnostics/sort_target_time_ms` | it is a diagnostics/telemetry target, not a sorting control ([#168](https://github.com/klausi3D/godotGS/issues/168)) |
 | `gpu_sorting/target_sort_time_ms` | `diagnostics/sort_target_time_ms` | older spelling of the same key; `sorting/…` is the intermediate alias ([#168](https://github.com/klausi3D/godotGS/issues/168)) |
 | `pipeline/enable_all_experimental` | `pipeline/enable_all_pipeline_experimental` | old name wrongly implied engine-wide scope ([#169](https://github.com/klausi3D/godotGS/issues/169)) |

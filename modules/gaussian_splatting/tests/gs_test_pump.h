@@ -22,8 +22,7 @@ namespace TestGaussianSplatting {
 // A renderer case has to advance the pipeline before it can assert on it. The
 // obvious way to do that -- render a FIXED number of frames and then assert --
 // is a race, because the conditions being waited on are satisfied by
-// ASYNCHRONOUS work (the streaming async-pack worker threads;
-// `rendering/gaussian_splatting/streaming/async_pack_enabled` defaults to true)
+// ASYNCHRONOUS work (worker threads that read and pack payloads)
 // rather than by the frames themselves. The frames only poll.
 //
 // #879 measured that directly on the "World-backed RenderSceneInstance drives
