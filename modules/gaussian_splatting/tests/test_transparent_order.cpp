@@ -210,6 +210,36 @@ TEST_CASE("[GaussianSplatting][TransparentOrder] The reserve outlives glass that
 	CHECK_FALSE(order.may_ask(8, 6001));
 }
 
+// #1949: glass in the first picture of a world stayed behind the splats for a minute, although the memory was free a moment later.
+TEST_CASE("[GaussianSplatting][TransparentOrder] Given up while freed bytes are still in use, the textures are asked for once more when they are gone") {
+	const uint64_t hold = RetryHold::HOLD_MSEC;
+	gs_hlod_budget::TransparentOrder order;
+	order.give_up(true, 1000);
+	CHECK_FALSE(order.may_ask(7, 1001));
+	order.settled(1100);
+	CHECK(order.may_ask(7, 1100));
+	order.reserve_bytes = 50;
+	order.asked_msec = 1100;
+	CHECK_FALSE(order.reserve_expired(1101)); // What it asks for now is not dropped as a refused one.
+
+	order.give_up(true, 1200); // Again: the memory is short.
+	order.settled(1300);
+	CHECK_FALSE(order.may_ask(7, 1300));
+	CHECK_FALSE(order.may_ask(7, 1200 + hold - 1));
+	CHECK(order.may_ask(7, 1200 + hold));
+
+	gs_hlod_budget::TransparentOrder full;
+	full.give_up(false, 1000); // Nothing is on its way.
+	full.settled(1100);
+	CHECK_FALSE(full.may_ask(7, 1100));
+
+	gs_hlod_budget::TransparentOrder refused;
+	refused.give_up(true, 1000);
+	refused.refuse(7, 1050); // Counted with what the device holds: no room.
+	refused.settled(1100);
+	CHECK_FALSE(refused.may_ask(7, 1100));
+}
+
 TEST_CASE("[GaussianSplatting][TransparentOrder] After a failed texture a view waits before it tries again") {
 	RetryHold hold;
 	CHECK(hold.may_try(0));
