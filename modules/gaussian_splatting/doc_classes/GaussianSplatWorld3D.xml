@@ -12,6 +12,10 @@
 	<tutorials>
 	</tutorials>
 	<methods>
+        <method name="get_edit_status" qualifiers="const">
+            <return type="int" enum="GaussianSplatWorld3D.EditStatus" />
+            <description>Returns what is drawn of the committed edits of the splats of a world in memory ([member GaussianSplatWorld.gaussian_data]). It is up to date directly after [method GaussianData.commit_runtime_changes]. [b]Experimental:[/b] the name may change before version 1.0.</description>
+        </method>
         <method name="get_region_id" qualifiers="const">
             <return type="int" />
             <param index="0" name="name" type="StringName" />
@@ -332,7 +336,30 @@
 			Global opacity for all splats.
 		</member>
 	</members>
+	<signals>
+		<signal name="edit_status_changed">
+			<param index="0" name="status" type="int" />
+			<description>
+				Emitted when [method get_edit_status] has another value, also when a world is shown for the first time.
+			</description>
+		</signal>
+	</signals>
 	<constants>
+		<constant name="EDIT_STATUS_NOT_TRACKED" value="0" enum="EditStatus">
+			The node draws no world in memory on the HLOD route.
+		</constant>
+		<constant name="EDIT_STATUS_SHOWN" value="1" enum="EditStatus">
+			The picture has all committed edits.
+		</constant>
+		<constant name="EDIT_STATUS_UPDATING" value="2" enum="EditStatus">
+			A worker bakes a new HLOD tree for the edited splats, or a new tree is not drawn yet, as directly after [method GaussianSplatWorld.bake_hlod]. The world is drawn as it was before the edit, and [method GaussianSplatSceneDirector.intersect_ray] answers for the world as it is drawn.
+		</constant>
+		<constant name="EDIT_STATUS_FAILED" value="3" enum="EditStatus">
+			The new tree was refused, by the bake or by the renderer, and a warning says so. The world is drawn as it was before the edit. The next edit, for a world with a tree of its own the next [method GaussianSplatWorld.bake_hlod], or [method apply_world] tries again. When the renderer refuses the tree, the status stays [constant EDIT_STATUS_UPDATING] for two drawn frames: a renderer that was only busy is asked again within that time.
+		</constant>
+		<constant name="EDIT_STATUS_NEEDS_BAKE" value="4" enum="EditStatus">
+			The world has an HLOD tree of its own and is drawn as it was before the edit until [method GaussianSplatWorld.bake_hlod] is called.
+		</constant>
 		<constant name="WIND_MODE_AUTO" value="0" enum="WindMode">
 			Default. Inherits enabled project wind per splat using its baked wind weight when semantic data is valid. Legacy splats have zero wind weight, so a world without semantic data stays still.
 		</constant>

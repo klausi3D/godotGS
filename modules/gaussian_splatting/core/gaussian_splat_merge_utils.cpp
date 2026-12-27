@@ -420,7 +420,7 @@ bool gaussian_splat_merge_sources(const Vector<GaussianSplatMergeSource> &source
             Quaternion local_rotation = _safe_quaternion_from_asset(asset_rotations, splat);
             rotations.set(target_index, world_rotation * local_rotation);
 
-            Vector3 local_normal = splat < (uint32_t)asset_normals.size() ? asset_normals[splat] : Vector3(0, 1, 0);
+            Vector3 local_normal = splat < (uint32_t)asset_normals.size() ? asset_normals[splat] : Vector3();
             Vector3 world_normal = rotation_basis.xform(local_normal).normalized();
             normal_ptr[target_index] = world_normal;
 

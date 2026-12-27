@@ -564,8 +564,15 @@ def _make_builtins(half_rounding: str) -> dict[str, Any]:
                     a.c[2] * b.c[0] - a.c[0] * b.c[2],
                     a.c[0] * b.c[1] - a.c[1] * b.c[0]])
 
+    def normalize(v: Vec) -> Vec:
+        length = math.sqrt(sum(x * x for x in v.c))
+        if length == 0.0:
+            raise GlslUndefinedBehaviour("normalize() of a zero vector")
+        return Vec([x / length for x in v.c])
+
     return {
         "cross": cross,
+        "normalize": normalize,
         "float": _float,
         "int": _int,
         "uint": _uint,

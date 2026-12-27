@@ -404,6 +404,135 @@ SCREEN_CENTRES = [
 ] + [(7.0 + i * 3.7131, 2160.0 - i * 1.9173) for i in range(0, 2000, 7)]
 
 
+class DepthAtThePixel(unittest.TestCase):
+    """#1922: the clip against the scene depth compared the centre of a splat, so a floor covered a mesh lying on it."""
+
+    @staticmethod
+    def _packed(program, slope, normal=(0.0, 0.6, 0.8), opacity=0.75):
+        vec2, vec3 = program.namespace["vec2"], program.namespace["vec3"]
+        payload = program.struct("ProjectedGaussian")()
+        program.fn("gs_pack_projected_gaussian")(
+            payload, vec2(1919.4, 1079.6), 12.5, opacity, vec3(0.25, 0.5, 1.0), vec3(*normal), vec3(0.125, -0.0625, 0.5),
+            glsl.U32(4321), vec2(*slope))
+        return payload
+
+    def test_the_slope_survives_the_payload(self) -> None:
+        for label, defines, _ in PAYLOAD_LAYOUTS:
+            program = glsl.load(TILE_PROJECTION_COMMON, defines)
+            unpack = program.fn("gs_projected_gaussian_depth_slope")
+            sizes = [0.0, 1e-9] + [2.0 ** e * f for e in range(-20, 12) for f in (1.0, 1.37, 1.99999)] + [4095.0]
+            for size in sizes:
+                for x, y in ((1.0, 0.3), (-1.0, 0.0), (0.017, -1.0), (-1.0, -1.0)):
+                    want = (x * size, y * size)
+                    got = unpack(self._packed(program, want))
+                    # Half a step: 1/4095 of the larger component, and of 2^-20 below the smallest scale.
+                    bound = max(size, 2.0 ** -20) / 4095.0 * 1.001
+                    with self.subTest(layout=label, slope=want):
+                        self.assertLessEqual(abs(got.x - want[0]), bound)
+                        self.assertLessEqual(abs(got.y - want[1]), bound)
+            zero = unpack(self._packed(program, (0.0, 0.0)))
+            self.assertEqual((zero.x, zero.y), (0.0, 0.0))  # exactly the depth of the centre
+
+    def test_a_slope_out_of_range_never_drops_more(self) -> None:
+        for label, defines, _ in PAYLOAD_LAYOUTS:
+            program = glsl.load(TILE_PROJECTION_COMMON, defines)
+            unpack = program.fn("gs_projected_gaussian_depth_slope")
+            with self.subTest(layout=label):
+                got = unpack(self._packed(program, (-8.0e6, 4.0e6)))
+                self.assertAlmostEqual(got.x, -4095.0, delta=1.0)
+                self.assertAlmostEqual(got.y, 2047.5, delta=1.0)
+                for broken in ((math.nan, 1.0), (1.0, math.inf), (-math.inf, math.nan)):
+                    got = unpack(self._packed(program, broken))
+                    self.assertEqual((got.x, got.y), (0.0, 0.0))
+
+    def test_slope_normal_opacity_and_grid_flag_do_not_touch_each_other(self) -> None:
+        for label, defines, _ in PAYLOAD_LAYOUTS:
+            program = glsl.load(TILE_PROJECTION_COMMON, {**defines, "GS_HLOD_RELATIVE_PAYLOAD": "1"})
+            slope_of, normal_of = program.fn("gs_projected_gaussian_depth_slope"), program.fn("gs_projected_gaussian_normal")
+            unpack = program.fn("gs_unpack_projected_gaussian")
+            word, flag = int(program.namespace["GS_GRID_FLAG_WORD"]), int(program.namespace["GS_GRID_FLAG"])
+            opacity_of = lambda payload: unpack(payload, None, None, None, None, None, None)[3]
+            slopes = ((0.0, 0.0), (4095.0, 4095.0), (-4095.0, -4095.0), (1e-6, -1e-6), (-0.03125, 0.75))
+            normals = ((0.0, 0.0, 1.0), (0.0, 0.0, -1.0), (-1.0, 0.0, 0.0), (0.6, -0.48, -0.64))
+            plain_slope = {s: slope_of(self._packed(program, s)).c for s in slopes}
+            plain_normal = {n: normal_of(self._packed(program, (0.0, 0.0), n)).c for n in normals}
+            for slope in slopes:
+                for normal in normals:
+                    for step in (0, 1, 128, 255):
+                        payload = self._packed(program, slope, normal, step / 255.0)
+                        with self.subTest(layout=label, slope=slope, normal=normal, opacity=step):
+                            self.assertEqual(int(payload.data[word]) & flag, 0)
+                            for _ in range(2):  # without and with the shadow grid flag
+                                self.assertEqual(slope_of(payload).c, plain_slope[slope])
+                                self.assertEqual(normal_of(payload).c, plain_normal[normal])
+                                self.assertEqual(opacity_of(payload), step / 255.0)
+                                payload.data[word] |= glsl.U32(flag)
+
+    def test_the_normal_stays_within_a_tenth_of_a_degree(self) -> None:
+        for label, defines, _ in PAYLOAD_LAYOUTS:
+            program = glsl.load(TILE_PROJECTION_COMMON, defines)
+            unpack, worst, count = program.fn("gs_projected_gaussian_normal"), 0.0, 700
+            for i in range(count):  # points spread evenly over the whole sphere
+                z = 1.0 - (2.0 * i + 1.0) / count
+                ring, turn = math.sqrt(1.0 - z * z), i * 2.399963
+                want = (ring * math.cos(turn), ring * math.sin(turn), z)
+                got = unpack(self._packed(program, (0.0, 0.0), want)).c
+                self.assertAlmostEqual(math.sqrt(sum(v * v for v in got)), 1.0, places=6)
+                cross = (got[1] * want[2] - got[2] * want[1], got[2] * want[0] - got[0] * want[2], got[0] * want[1] - got[1] * want[0])
+                self.assertGreater(sum(a * b for a, b in zip(got, want)), 0.0)
+                worst = max(worst, math.degrees(math.asin(min(1.0, math.sqrt(sum(v * v for v in cross))))))
+            with self.subTest(layout=label):
+                self.assertLess(worst, 0.1)
+            for broken in ((0.0, 0.0, 0.0), (math.nan, 0.0, 1.0), (0.0, math.inf, 0.0)):
+                with self.subTest(layout=label, normal=broken):
+                    self.assertEqual(tuple(unpack(self._packed(program, (0.0, 0.0), broken)).c), (0.0, 0.0, 1.0))
+
+    def test_a_flat_splat_is_compared_at_the_plane_it_lies_in(self) -> None:
+        exceeds = glsl.load(TILE_PROJECTION_COMMON, {}).fn("gs_depth_offset_exceeds")
+        focal, compared = 350.0, 0
+        for centre in (0.8, 3.0, 40.0):
+            for tilt in (0.0, 0.3, -1.0, 2.5):  # depth of the plane per unit of height
+                for pixels in (-30.0, -4.0, 5.0, 25.0):
+                    # The plane through (0, centre): depth = centre + tilt * y, seen along y = depth * pixels / focal.
+                    exact = centre / (1.0 - tilt * pixels / focal)
+                    # The slope at the centre is d(depth)/d(pixel) = tilt * centre / focal.
+                    offset = tilt * centre / focal * pixels
+                    behind = exact - centre
+                    with self.subTest(centre=centre, tilt=tilt, pixels=pixels):
+                        self.assertFalse(exceeds(offset, centre, abs(behind) * 1.001 + 1e-6, False))
+                        if behind > 0.0:
+                            self.assertTrue(exceeds(offset, centre, behind * 0.999, False))
+                            self.assertTrue(exceeds(offset, centre, offset * 0.999, True))
+                            self.assertFalse(exceeds(offset, centre, offset * 1.001, True))
+                            compared += 1
+        self.assertGreater(compared, 10)
+
+    def test_the_depth_given_to_glass_is_the_depth_the_mesh_is_compared_with(self) -> None:
+        # #1859 sorts glass against the depth of the splat surface. A second formula for it would sort a pane and a mesh in the
+        # same place differently.
+        program = glsl.load(TILE_PROJECTION_COMMON, {})
+        exceeds, behind_centre = program.fn("gs_depth_offset_exceeds"), program.fn("gs_depth_behind_centre")
+        for orthographic in (False, True):
+            for centre in (0.06, 0.8, 3.0, 40.0):
+                for share in (-3.0, -0.6, -0.01, 0.0, 0.01, 0.4, 0.49, 0.51, 0.9, 1.0, 3.0):
+                    offset = share * centre
+                    behind = behind_centre(offset, centre, orthographic)
+                    with self.subTest(orthographic=orthographic, centre=centre, offset=offset):
+                        if orthographic:
+                            self.assertAlmostEqual(behind, offset, places=9)
+                        else:
+                            self.assertGreater(centre + behind, 0.0)  # never behind the camera
+                        margin = 1e-6 * centre
+                        self.assertTrue(exceeds(offset, centre, behind - margin, orthographic))
+                        self.assertFalse(exceeds(offset, centre, behind + margin, orthographic))
+
+    def test_a_splat_that_is_large_for_its_distance_stays_near_its_own_extent(self) -> None:
+        exceeds = glsl.load(TILE_PROJECTION_COMMON, {}).fn("gs_depth_offset_exceeds")
+        for offset in (0.29, 0.31, 0.9):  # the centre is 0.3 away
+            self.assertTrue(exceeds(offset, 0.3, 1.9 * offset, False))
+            self.assertFalse(exceeds(offset, 0.3, 2.1 * offset, False))
+
+
 class PayloadScreenCentreIsExact(unittest.TestCase):
     """#1153: packHalf2x16 in pixels snapped centres to 1 px above x = 1024."""
 
@@ -412,11 +541,12 @@ class PayloadScreenCentreIsExact(unittest.TestCase):
         payload = program.struct("ProjectedGaussian")()
         program.fn("gs_pack_projected_gaussian")(
             payload, vec2(*centre), 12.5, 0.75, vec3(0.25, 0.5, 1.0), vec3(0.0, 0.6, 0.8),
-            vec3(0.125, -0.0625, 0.5), glsl.U32(4321))
+            vec3(0.125, -0.0625, 0.5), glsl.U32(4321), vec2(-0.03125, 0.75))
         for index, word in enumerate(payload.data):
             self.assertIsInstance(word, glsl.U32, f"payload word {index} was never written")
-        result = program.fn("gs_unpack_projected_gaussian")(payload, None, None, None, None, None, None, None)
-        _ret, screen_pos, depth, opacity, color, normal, conic, global_idx = result
+        result = program.fn("gs_unpack_projected_gaussian")(payload, None, None, None, None, None, None)
+        _ret, screen_pos, depth, opacity, color, conic, global_idx = result
+        normal = program.fn("gs_projected_gaussian_normal")(payload)
         return payload, screen_pos, depth, opacity, color, normal, conic, global_idx
 
     def test_glsl_payload_word_count_matches_the_host_mirror(self) -> None:
@@ -517,22 +647,25 @@ class HlodReceiverGrid(unittest.TestCase):
             vec2, vec3, u = program.namespace["vec2"], program.namespace["vec3"], glsl.U32
             program.fn("gs_pack_projected_gaussian")(
                 payload, vec2(0.5, 0.125), 12.5, 0.75, vec3(3.0, 0.5, 1.0), vec3(0.0, 0.6, 0.8),
-                vec3(0.125, -0.06247, 0.5), u(4321))
+                vec3(0.125, -0.06247, 0.5), u(4321), vec2(-0.03125, 0.75))
             unpack = program.fn("gs_unpack_projected_gaussian")
-            before = unpack(payload, None, None, None, None, None, None, None)
+            before = unpack(payload, None, None, None, None, None, None)
+            normal, slope = program.fn("gs_projected_gaussian_normal"), program.fn("gs_projected_gaussian_depth_slope")
+            normal_before, slope_before = normal(payload).c, slope(payload).c
             flag = int(program.namespace["GS_GRID_FLAG_WORD"])
             with self.subTest(layout=label):
-                self.assertEqual(flag, len(payload.data) - 2)
-                self.assertEqual(int(payload.data[flag]) >> 24, 0)
+                self.assertEqual(flag, len(payload.data) - 2)  # screen Y follows
+                self.assertEqual((int(payload.data[flag]) >> 24) & 1, 0)
                 payload.data[flag] |= program.namespace["GS_GRID_FLAG"]
                 payload.data[2] = u(8191)
-                after = unpack(payload, None, None, None, None, None, None, None)
-                self.assertEqual(int(payload.data[flag]) >> 24, 1)
+                after = unpack(payload, None, None, None, None, None, None)
+                self.assertEqual((int(payload.data[flag]) >> 24) & 1, 1)
                 self.assertEqual(after[1].c, before[1].c)
                 self.assertEqual(after[2:4], before[2:4])
                 self.assertEqual(after[5].c, before[5].c)
-                self.assertEqual(after[6].c, before[6].c)
-                self.assertEqual(int(after[7]), 4321)
+                self.assertEqual(int(after[6]), 4321)
+                self.assertEqual(normal(payload).c, normal_before)
+                self.assertEqual(slope(payload).c, slope_before)
 
     def test_one_receiver_approaches_both_edges_of_each_capacity_band_smoothly(self):
         for label, defines, _ in PAYLOAD_LAYOUTS:

@@ -2,6 +2,8 @@
 
 #include "gaussian_splat_world.h"
 
+#include <algorithm>
+
 bool gs_hlod_runtime::allocation_bytes(uint64_t p_count, uint64_t p_stride, uint64_t &r_bytes, uint64_t p_size_limit) {
 	r_bytes = 0;
 	if (p_count == 0) {
@@ -55,13 +57,36 @@ void GaussianSplatHlodRuntimeData::prepare_placement_reserve(uint32_t p_page_spl
 	placement_reserve_prepared = true;
 }
 
-bool GaussianSplatHlodRuntimeData::index_in_edited_leaf(uint64_t p_index) const {
+bool GaussianSplatHlodRuntimeData::sort_edited_by_base() {
+	if (edited_by_base.resize(edited.size()) != OK) {
+		return false;
+	}
+	uint32_t *order = edited_by_base.ptrw();
 	for (int64_t i = 0; i < edited.size(); ++i) {
-		if (p_index >= edited[i].base_first && p_index - edited[i].base_first < edited[i].base_count) {
-			return true;
+		order[i] = uint32_t(i);
+	}
+	const EditedLeaf *leaf = edited.ptr();
+	std::sort(order, order + edited.size(), [leaf](uint32_t p_a, uint32_t p_b) { return leaf[p_a].base_first < leaf[p_b].base_first; });
+	return true;
+}
+
+// Called for every splat that is read by its index. The ranges are leaves of one tree, so they do not overlap.
+bool GaussianSplatHlodRuntimeData::index_in_edited_leaf(uint64_t p_index) const {
+	ERR_FAIL_COND_V_MSG(edited_by_base.size() != edited.size(), true, "`edited` was changed without sort_edited_by_base(), so no payload index can be trusted.");
+	int64_t low = 0, high = edited_by_base.size(); // the first range that begins after p_index
+	while (low < high) {
+		const int64_t middle = low + (high - low) / 2;
+		if (edited[edited_by_base[middle]].base_first <= p_index) {
+			low = middle + 1;
+		} else {
+			high = middle;
 		}
 	}
-	return false;
+	if (low == 0) {
+		return false;
+	}
+	const EditedLeaf &leaf = edited[edited_by_base[low - 1]];
+	return p_index - leaf.base_first < leaf.base_count;
 }
 
 const Gaussian &GaussianSplatHlodRuntimeData::gaussian(uint64_t p_index) const {

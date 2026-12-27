@@ -30,7 +30,6 @@ uint64_t hlod_world_key = 0;
     uint32_t wind_mode = INSTANCE_WIND_SEMANTIC_INHERIT;
     bool scene_effectors_enabled = false;
     bool has_merged_levels = true; // WorldSubmission::has_merged_levels.
-    Callable hlod_demotion_callback;
     Callable slot_free_callback; // WorldSubmission: needed when this world makes way and waits.
     Callable slot_lost_callback;
     uint64_t hidden_msec = 0; // When it was last hidden, 0 for never.

@@ -287,6 +287,50 @@ TEST_CASE("[GaussianSplatting][SPZ] colour bytes decode to the reference SH DC, 
     DirAccess::remove_absolute(path);
 }
 
+TEST_CASE("[GaussianSplatting][SPZ] SPZ has no normals: every splat loads and imports with a zero one (#1862)") {
+    using namespace TestGaussianSplattingSPZ;
+
+    // Zero makes the renderer light a splat by its thinnest axis. The loader used to store the constant (0, 0, 1).
+    const String path = _spz_fixture_path("no_normals");
+    LocalVector<TestGaussianSplatting::SyntheticSpzSplat> splats = _make_spz_splats(3);
+    splats[1].rotation = Quaternion(Vector3(1, 0, 0), Math::deg_to_rad(90.0f));
+    REQUIRE(TestGaussianSplatting::write_synthetic_spz(path, splats));
+    SPZLoader loader;
+    CHECK(loader.load_file(path) == OK);
+    const Ref<GaussianData> data = loader.get_gaussian_data();
+    if (data.is_null() || data->get_count() != 3) {
+        FAIL("SPZLoader must produce the three fixture splats");
+        DirAccess::remove_absolute(path);
+        return;
+    }
+    for (int i = 0; i < 3; i++) {
+        CHECK_MESSAGE(data->get_gaussian(i).normal == Vector3(),
+                vformat("splat %d has the normal %s", i, data->get_gaussian(i).normal));
+    }
+
+#ifdef TOOLS_ENABLED
+    const String save_base_path = path.get_basename() + "_asset";
+    Ref<ResourceImporterSPZ> importer;
+    importer.instantiate();
+    HashMap<StringName, Variant> options;
+    options.insert(StringName("quality/preset"), String("ultra"));
+    options.insert(StringName("preview/generate_thumbnail"), false);
+    CHECK(importer->import(ResourceUID::INVALID_ID, path, save_base_path, options, nullptr, nullptr, nullptr) == OK);
+    const Ref<GaussianSplatAsset> asset = ResourceLoader::load(save_base_path + String(".res"));
+    if (asset.is_valid()) {
+        const PackedVector3Array normals = asset->get_normal_vectors();
+        CHECK_EQ(normals.size(), 3);
+        for (const Vector3 &normal : normals) {
+            CHECK(normal == Vector3());
+        }
+    } else {
+        FAIL("ResourceImporterSPZ must write a loadable GaussianSplatAsset");
+    }
+    DirAccess::remove_absolute(save_base_path + ".res");
+#endif // TOOLS_ENABLED
+    DirAccess::remove_absolute(path);
+}
+
 TEST_CASE("[GaussianSplatting][SPZ] same f_dc via SPZ and PLY loads to the same sh_dc (#1056)") {
     using namespace TestGaussianSplattingSPZ;
 

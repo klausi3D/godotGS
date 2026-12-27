@@ -107,13 +107,8 @@ struct ResourceState {
     // hlod_view_multiview_unsupported: the renderer-wide skip (#1160) and the route's own gate. Render thread.
     uint64_t hlod_multiview_refused_views = 0;
     // PR-11a-1: the refusal keys already warned about for the current world (one warning per world and reason). Cleared when
-    // a different snapshot is installed (render_data_orchestrator.cpp, gs_hlod_auto_route::install_snapshot()). Render thread.
+    // a different snapshot is installed (render_data_orchestrator.cpp). Render thread.
     HashSet<String> hlod_refusal_warned_reasons;
-    // The automatic route's sticky demotion (lod/hlod_auto_route.h): one request per submitted snapshot (re-armed when a
-    // new snapshot is installed, gs_hlod_auto_route::install_snapshot()), and the total of requests this renderer queued.
-    // Render thread.
-    gs_hlod_auto_route::DemotionLatch hlod_auto_route_demotion;
-    uint64_t hlod_auto_route_demotions = 0;
     float hlod_tau_px = 0.0f;
     uint64_t hlod_owner_key = 0;
     Ref<GaussianSplatHlodRuntimeData> hlod_prepared_snapshot;

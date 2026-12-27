@@ -18,9 +18,11 @@ and is true ONLY when all of these hold:
 * the report exists, parses, and holds the scenario with status `passed`;
 * the proof ran in all three scenes (`whole`, `paged`, `no_world`);
 * in each scene, with painterly on: the refusal reason is the one key, the
-  refusal counter rose by at least 9 over the 10 stable frames, there were 0
-  route demotions, the route stayed `active`, and the content was drawn (the
-  wall for the two world scenes, the object for `no_world`).
+  refusal counter rose by at least 9 over the 10 stable frames, the
+  route stayed `active`, and the content was drawn (the wall for the two world
+  scenes, the object for `no_world`);
+* the `paged` world still streams with painterly on (`hlod_streaming`), so it
+  neither left its route nor was loaded into memory.
 
 The verdict also repeats the `commit` and `godot_version` of the report, null when it has none.
 They do not decide `ready`: the release candidate gate compares them with the candidate (#1863).
@@ -91,10 +93,10 @@ def evaluate(report_path: Path) -> Dict[str, Any]:
         delta = _int(on.get("refused_delta"))
         if delta is None or delta < MIN_REFUSED_DELTA:
             reasons.append(f"{scene}: refusal counter rose by {on.get('refused_delta')!r}, need >= {MIN_REFUSED_DELTA}")
-        if _int(on.get("demotions")) != 0:
-            reasons.append(f"{scene}: demotions = {on.get('demotions')!r}, need 0")
         if on.get("hlod_reason") != "active":
             reasons.append(f"{scene}: hlod_reason = {on.get('hlod_reason')!r}, need 'active'")
+        if scene == "paged" and on.get("hlod_streaming") is not True:
+            reasons.append(f"{scene}: hlod_streaming = {on.get('hlod_streaming')!r}, need True (the world left its route)")
         counts = on.get("counts") if isinstance(on.get("counts"), dict) else {}
         drawn_key = "instance" if scene == "no_world" else "wall"
         drawn = _int(counts.get(drawn_key))

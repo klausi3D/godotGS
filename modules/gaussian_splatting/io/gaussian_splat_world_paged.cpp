@@ -1438,6 +1438,14 @@ Dictionary gs_world_paged::package_metadata(const Dictionary &p_world) {
 }
 
 Error GaussianSplatHlodPagedSource::write_package(const GaussianSplatWorld &p_world, const String &p_path, String &r_reason) {
+	{
+		// The snapshot has the splats without them, so the file would silently lack what the user just did.
+		const Ref<GaussianData> data = p_world.get_gaussian_data();
+		if (data.is_valid() && data->has_modifications()) {
+			r_reason = "v4_uncommitted_edits: GaussianData.commit_runtime_changes() or revert_runtime_changes() first";
+			return ERR_UNAVAILABLE;
+		}
+	}
 	Ref<GaussianSplatHlodRuntimeData> snap;
 	{
 		const Error capture = p_world.capture_hlod_runtime_snapshot(snap, r_reason);

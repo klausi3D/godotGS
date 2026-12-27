@@ -1436,7 +1436,7 @@ HlodNodeStreamer::EditStageResult HlodNodeStreamer::stage_edit(const Ref<Gaussia
 	if (p_edited.is_null() || data.is_null() || p_edited->source_world != data->source_world || p_edited->source_epoch != data->source_epoch ||
 			p_edited->source_revision != data->source_revision || p_edited->nodes.size() != data->nodes.size() ||
 			p_edited->edit_revision != data->edit_revision + 1 || p_edited->is_paged() != data->is_paged() ||
-			p_edited->high_order_count != data->high_order_count || (cfg.quantized && !p_edited->quantized_eligible)) {
+			p_edited->high_order_count != data->high_order_count) {
 		return EDIT_REJECTED_DATA;
 	}
 	LocalVector<uint32_t> edited_nodes;

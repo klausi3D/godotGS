@@ -17,9 +17,7 @@
 // data[1] carries the per-splat linear depth as RAW fp32 (floatBitsToUint). It used to be
 // f16-packed, but the f16 far-field quantization (~2.4e-4 x depth range) exceeds the
 // composite's depth_epsilon and caused silhouette shimmer when depth-testing splats
-// against mesh depth. Opacity + flags moved to the free high 16 bits of the normal-z
-// word (data[8] full / data[7] packed) -- gs_unpack_normal reads only the low half of
-// that word.
+// against mesh depth. Opacity sits in the high half of GS_PG_OPACITY_WORD.
 //
 // The screen centre is RAW fp32 too (#1153): x in data[0], y in the last word
 // (GS_PG_SCREEN_Y_WORD). It used to be packHalf2x16 in pixels, whose spacing is 1 px for
@@ -28,13 +26,23 @@
 // viewport-normalised unorm16 would have kept the stride but clamps off-screen centres,
 // which large splats overlapping the screen edge legitimately have. Strides: 40 B full,
 // 36 B packed (host mirror: TileProjectionLayout in renderer/tile_render_types.h).
+//
+// Two words hold three things, because a longer payload costs memory that a tight budget does not have (#1922):
+//   GS_PG_NORMAL_WORD:  bits 0-23 normal (octahedral, 2 x 12), bits 24-31 depth slope bits 0-7
+//   GS_PG_OPACITY_WORD: bits 0-15 depth slope bits 8-23, bits 16-23 opacity, bit 24 GS_GRID_FLAG, bits 25-31 depth slope bits 24-30
+// The depth slope is how the view depth of the splat changes across the screen, in world units per pixel along x and y. data[1]
+// is the depth of the centre only; gs_splat_behind_scene() (tile_raster_common.glsl) needs the depth at the pixel.
 #ifdef GS_PACKED_STAGE_DATA
 #define GS_PG_SCREEN_Y_WORD 8
+#define GS_PG_NORMAL_WORD 6
+#define GS_PG_OPACITY_WORD 7
 struct ProjectedGaussian {
     uint data[9];
 };
 #else
 #define GS_PG_SCREEN_Y_WORD 9
+#define GS_PG_NORMAL_WORD 7
+#define GS_PG_OPACITY_WORD 8
 struct ProjectedGaussian {
     uint data[10];
 };
@@ -47,7 +55,7 @@ struct ProjectedGaussian {
 const uint GS_GRID_WORDS = 7u;
 const uint GS_GRID_MAX_SLOTS = 8192u;
 const uint GS_GRID_FLAG = 1u << 24u;
-const uint GS_GRID_FLAG_WORD = uint(GS_PG_SCREEN_Y_WORD) - 1u;
+const uint GS_GRID_FLAG_WORD = uint(GS_PG_OPACITY_WORD);
 const float GS_GRID_STEP = 0.7;
 
 // Round the visible count up to a power of two to bound the shadow grid table.
@@ -84,14 +92,66 @@ float gs_shadow_grid_weight(uint visible, uint capacity, uint demand) {
 }
 #endif
 
-// Pack the Z normal component (low 16 bits, half) plus opacity (unorm8) and 8 bits of
-// flags (high 16 bits) into one 32-bit word. Replaces the separate gs_pack_normal_zw +
-// depth-word opacity: the high half of the normal-z word was unused, and reclaiming it
-// frees data[1] to carry raw fp32 depth (see header comment).
-uint gs_pack_normal_z_opacity_flags(vec3 normal, float opacity, uint flags) {
-    uint z_bits = packHalf2x16(vec2(normal.z, 0.0)) & 0xFFFFu;
-    uint opacity_bits = uint(clamp(opacity, 0.0, 1.0) * 255.0 + 0.5) & 0xFFu;
-    return z_bits | (opacity_bits << 16u) | ((flags & 0xFFu) << 24u);
+// Pack a unit normal as octahedral 2 x 12 bits, at most 0.06 degrees off. Only tile_resolve.glsl reads it: its per-pixel lighting,
+// which no route uses (direct_lighting_mode is 1), and the debug view of the shadows. A zero or
+// non-finite normal becomes +Z, towards the camera.
+uint gs_pack_normal_oct24(vec3 normal) {
+    if (any(isnan(normal)) || any(isinf(normal))) {
+        normal = vec3(0.0, 0.0, 1.0);
+    }
+    float sum = abs(normal.x) + abs(normal.y) + abs(normal.z);
+    if (sum < 1e-6) {
+        normal = vec3(0.0, 0.0, 1.0);
+        sum = 1.0;
+    }
+    float x = normal.x / sum;
+    float y = normal.y / sum;
+    if (normal.z < 0.0) {
+        float folded_x = 1.0 - abs(y);
+        float folded_y = 1.0 - abs(x);
+        if (x < 0.0) { folded_x = -folded_x; }
+        if (y < 0.0) { folded_y = -folded_y; }
+        x = folded_x;
+        y = folded_y;
+    }
+    uint x_bits = uint(floor(clamp(x, -1.0, 1.0) * 2047.0 + 2048.5));
+    uint y_bits = uint(floor(clamp(y, -1.0, 1.0) * 2047.0 + 2048.5));
+    return x_bits | (y_bits << 12u);
+}
+
+// Unpack the low 24 bits of a word written by gs_pack_normal_oct24 into a unit vector.
+vec3 gs_unpack_normal_oct24(uint packed) {
+    float x = (float(packed & 0xFFFu) - 2048.0) / 2047.0;
+    float y = (float((packed >> 12u) & 0xFFFu) - 2048.0) / 2047.0;
+    float z = 1.0 - abs(x) - abs(y);
+    float fold = max(-z, 0.0);
+    if (x >= 0.0) { x -= fold; } else { x += fold; }
+    if (y >= 0.0) { y -= fold; } else { y += fold; }
+    return normalize(vec3(x, y, z));
+}
+
+// Pack the depth slope into 31 bits: 13 bits per component on a common scale of 2^(e - 19), and the 5-bit e in bits 26-30. The
+// error of a component is at most 1/4095 of the larger one. A slope above the range is shortened and keeps its direction, so
+// it can only drop less; a non-finite one becomes 0, the depth of the centre.
+uint gs_pack_depth_slope(vec2 slope) {
+    if (any(isnan(slope)) || any(isinf(slope))) {
+        slope = vec2(0.0, 0.0);
+    }
+    float largest = max(abs(slope.x), abs(slope.y));
+    if (largest > 4095.0) {
+        slope = slope * (4095.0 / largest);
+        largest = 4095.0;
+    }
+    uint e = clamp(floatBitsToUint(largest) >> 23u, 107u, 138u) - 107u; // the power of two at or below `largest`, from 2^-20
+    float steps = 4095.0 / uintBitsToFloat((e + 108u) << 23u);
+    uint x_bits = uint(floor(clamp(slope.x * steps, -4095.0, 4095.0) + 4096.5));
+    uint y_bits = uint(floor(clamp(slope.y * steps, -4095.0, 4095.0) + 4096.5));
+    return x_bits | (y_bits << 13u) | (e << 26u);
+}
+
+vec2 gs_unpack_depth_slope(uint packed) {
+    float quantum = uintBitsToFloat((((packed >> 26u) & 31u) + 108u) << 23u) / 4095.0;
+    return vec2(float(packed & 0x1FFFu) - 4096.0, float((packed >> 13u) & 0x1FFFu) - 4096.0) * quantum;
 }
 
 // Round an fp16 bit pattern to nearest (ties to even) at `drop_bits` below its mantissa
@@ -154,11 +214,6 @@ uint gs_pack_color_r11g11b10(vec3 color) {
     return r11 | (g11 << 11u) | (b10 << 22u);
 }
 
-// Pack the X/Y normal components into one 32-bit word.
-uint gs_pack_normal_xy(vec3 normal) {
-    return packHalf2x16(normal.xy);
-}
-
 // Legacy function kept for API compatibility.
 //
 // IMPORTANT: this packs `global_idx` into the high 16 bits and the rasterizer
@@ -176,12 +231,6 @@ uint gs_pack_conic_y_and_index(float conic_y, uint global_idx) {
     uint conic_y_bits = packHalf2x16(vec2(conic_y, 0.0)) & 0xFFFFu;
     uint idx_bits = (global_idx & 0xFFFFu);
     return conic_y_bits | (idx_bits << 16u);
-}
-
-// Unpack opacity and flags from the high 16 bits of the normal-z word.
-void gs_unpack_opacity_flags(uint packed, out float opacity, out uint flags) {
-    opacity = float((packed >> 16u) & 0xFFu) / 255.0;
-    flags = (packed >> 24u) & 0xFFu;
 }
 
 // Unpack the tile color payload back into linear RGB.
@@ -207,23 +256,27 @@ vec3 gs_unpack_color_r11g11b10(uint packed) {
     return vec3(rg, b);
 }
 
-// Unpack the normal payload back into a 3D normal vector.
-vec3 gs_unpack_normal(uint packed_xy, uint packed_zw) {
-    vec2 xy = unpackHalf2x16(packed_xy);
-    vec2 zw = unpackHalf2x16(packed_zw);
-    return vec3(xy, zw.x);
-}
-
 // Legacy function kept for API compatibility
 void gs_unpack_conic_y_and_index(uint packed, out float conic_y, out uint global_idx) {
     conic_y = unpackHalf2x16(packed & 0xFFFFu).x;
     global_idx = (packed >> 16u) & 0xFFFFu;
 }
 
+// The normal of a payload. Unpacked where a pixel uses it: most splats of a tile do not reach a given pixel.
+vec3 gs_projected_gaussian_normal(ProjectedGaussian pg) {
+    return gs_unpack_normal_oct24(pg.data[GS_PG_NORMAL_WORD]);
+}
+
+// The depth slope of a payload, from its three places.
+vec2 gs_projected_gaussian_depth_slope(ProjectedGaussian pg) {
+    uint opacity_word = pg.data[GS_PG_OPACITY_WORD];
+    return gs_unpack_depth_slope((pg.data[GS_PG_NORMAL_WORD] >> 24u) | ((opacity_word & 0xFFFFu) << 8u) | ((opacity_word >> 25u) << 24u));
+}
+
 // Unpack a projected Gaussian payload into raster-friendly fields.
 void gs_unpack_projected_gaussian(in ProjectedGaussian pg,
         out vec2 screen_pos, out float depth, out float opacity,
-        out vec3 color, out vec3 normal, out vec3 conic, out uint global_idx) {
+        out vec3 color, out vec3 conic, out uint global_idx) {
     screen_pos = vec2(uintBitsToFloat(pg.data[0]), uintBitsToFloat(pg.data[GS_PG_SCREEN_Y_WORD]));
 
     depth = uintBitsToFloat(pg.data[1]);
@@ -232,25 +285,20 @@ void gs_unpack_projected_gaussian(in ProjectedGaussian pg,
 
     conic.x = uintBitsToFloat(pg.data[3]);
     conic.z = uintBitsToFloat(pg.data[4]);
+    opacity = float((pg.data[GS_PG_OPACITY_WORD] >> 16u) & 0xFFu) / 255.0;
 
-    uint flags;
 #ifdef GS_PACKED_STAGE_DATA
     gs_unpack_conic_y_and_index(pg.data[5], conic.y, global_idx);
-    // gs_unpack_normal reads only the low half of data[7]; opacity/flags live in its high half.
-    normal = gs_unpack_normal(pg.data[6], pg.data[7]);
-    gs_unpack_opacity_flags(pg.data[7], opacity, flags);
 #else
     conic.y = uintBitsToFloat(pg.data[5]);
     global_idx = pg.data[6];
-    normal = gs_unpack_normal(pg.data[7], pg.data[8]);
-    gs_unpack_opacity_flags(pg.data[8], opacity, flags);
 #endif
 }
 
-// Pack raster-ready projected Gaussian fields into the payload layout.
+// Pack raster-ready projected Gaussian fields into the payload layout. The shadow grid flag starts at 0.
 void gs_pack_projected_gaussian(out ProjectedGaussian pg,
         vec2 screen_pos, float depth, float opacity,
-        vec3 color, vec3 normal, vec3 conic, uint global_idx) {
+        vec3 color, vec3 normal, vec3 conic, uint global_idx, vec2 depth_slope) {
     pg.data[0] = floatBitsToUint(screen_pos.x);
     pg.data[GS_PG_SCREEN_Y_WORD] = floatBitsToUint(screen_pos.y);
     pg.data[1] = floatBitsToUint(depth);
@@ -259,14 +307,38 @@ void gs_pack_projected_gaussian(out ProjectedGaussian pg,
     pg.data[4] = floatBitsToUint(conic.z);
 #ifdef GS_PACKED_STAGE_DATA
     pg.data[5] = gs_pack_conic_y_and_index(conic.y, global_idx);
-    pg.data[6] = gs_pack_normal_xy(normal);
-    pg.data[7] = gs_pack_normal_z_opacity_flags(normal, opacity, 0u);
 #else
     pg.data[5] = floatBitsToUint(conic.y);
     pg.data[6] = global_idx;
-    pg.data[7] = gs_pack_normal_xy(normal);
-    pg.data[8] = gs_pack_normal_z_opacity_flags(normal, opacity, 0u);
 #endif
+    uint slope_bits = gs_pack_depth_slope(depth_slope);
+    uint opacity_bits = uint(clamp(opacity, 0.0, 1.0) * 255.0 + 0.5) & 0xFFu;
+    pg.data[GS_PG_NORMAL_WORD] = gs_pack_normal_oct24(normal) | ((slope_bits & 0xFFu) << 24u);
+    pg.data[GS_PG_OPACITY_WORD] = ((slope_bits >> 8u) & 0xFFFFu) | (opacity_bits << 16u) | ((slope_bits >> 24u) << 25u);
+}
+
+// #1922: is the depth of a splat at a pixel more than `room` behind the depth of its centre? `offset` is the depth slope of the
+// payload times the distance of the pixel from the centre: the conditional mean of the projected Gaussian.
+//
+// Under perspective 1 / depth, not depth, is linear on a plane, so a flat splat is offset * centre / (centre - offset) behind its
+// centre. The offset is bounded by the depth extent of the splat, so that factor differs from 1 only for a splat that is large for
+// its distance; there it is held at 2. Written without the division.
+bool gs_depth_offset_exceeds(float offset, float centre, float room, bool orthographic) {
+    float remaining = max(centre - offset, 0.5 * centre);
+    if (orthographic) {
+        remaining = centre;
+    }
+    return offset * centre > room * remaining;
+}
+
+// How far the splat lies behind the depth of its centre at that pixel, in world units; negative in front of it. The same offset and
+// the same limits as in gs_depth_offset_exceeds().
+float gs_depth_behind_centre(float offset, float centre, bool orthographic) {
+    float remaining = max(centre - offset, 0.5 * centre);
+    if (orthographic) {
+        remaining = centre;
+    }
+    return offset * centre / max(remaining, 1e-6);
 }
 
 // Compute the linear index for a tile/slot pair in the projection buffer.

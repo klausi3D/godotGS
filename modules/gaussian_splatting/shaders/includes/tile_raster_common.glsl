@@ -92,6 +92,29 @@ float gs_scene_clip_limit(vec2 pixel_center) {
     return (abs(view_z) - params.near_plane) / denom + params.scene_depth_clip_config.y;
 }
 
+// #1922: is the splat behind the scene depth at this pixel, `delta` pixels from its centre? Only for splats whose centre passed
+// the clip limit, so this never draws a splat that the centre test drops, and the sorted early exit of that test stays valid.
+bool gs_splat_behind_scene(ProjectedGaussian payload, vec2 delta, float linear_depth, float scene_clip_limit) {
+    if (scene_clip_limit >= GS_SCENE_CLIP_DISABLED) {
+        return false; // no mesh at this pixel
+    }
+    float offset = dot(gs_projected_gaussian_depth_slope(payload), delta);
+    float near_far_range = max(params.far_plane - params.near_plane, 1e-4);
+    float centre = params.near_plane + linear_depth * near_far_range;
+    float room = (scene_clip_limit - linear_depth) * near_far_range;
+    return gs_depth_offset_exceeds(offset, centre, room, abs(params.projection_matrix[2][3]) < 0.5);
+}
+
+// The depth of the splat at the pixel `delta` pixels from its centre, normalized like linear_depth: what gs_splat_behind_scene()
+// compares. For the depth of the splat surface, against which transparent objects are sorted (#1859, #1922).
+float gs_splat_depth_at_pixel(ProjectedGaussian payload, vec2 delta, float linear_depth) {
+    float offset = dot(gs_projected_gaussian_depth_slope(payload), delta);
+    float near_far_range = max(params.far_plane - params.near_plane, 1e-4);
+    float centre = params.near_plane + linear_depth * near_far_range;
+    float behind = gs_depth_behind_centre(offset, centre, abs(params.projection_matrix[2][3]) < 0.5);
+    return clamp(linear_depth + behind / near_far_range, 0.0, 1.0);
+}
+
 // Dithering constants for 8-bit output quantization artifact mitigation
 // For R8G8B8A8_UNORM (8-bit per channel), 1 LSB = 1/255
 // Use slightly more than 1 LSB for effective banding reduction
@@ -402,10 +425,9 @@ bool gs_rasterize_splat_batch(
         float linear_depth;
         float base_opacity;
         vec3 unpacked_color;
-        vec3 unpacked_normal;
         vec3 conic;
         uint stored_global_idx;
-        gs_unpack_projected_gaussian(payload, screen_px, linear_depth, base_opacity, unpacked_color, unpacked_normal, conic, stored_global_idx);
+        gs_unpack_projected_gaussian(payload, screen_px, linear_depth, base_opacity, unpacked_color, conic, stored_global_idx);
 
         if (stored_global_idx != sorted_idx) {
 #ifdef GS_COLLECT_RASTER_STATS
@@ -480,6 +502,12 @@ bool gs_rasterize_splat_batch(
             continue;
         }
 
+        // #1922: the clip above compares the centre of the splat. Seen at an angle, the splat can lie behind the mesh at this
+        // pixel although its centre is nearer. Last of the rejections, so only a splat that would be drawn here pays for it.
+        if (gs_splat_behind_scene(payload, diff, linear_depth, scene_clip_limit)) {
+            continue;
+        }
+
 #ifdef GS_HLOD_RELATIVE_PAYLOAD
         if ((payload.data[GS_GRID_FLAG_WORD] & GS_GRID_FLAG) != 0u &&
                 !gs_grid_colour(sorted_idx, payload.data[2], diff, conic, unpacked_color)) {
@@ -532,9 +560,9 @@ bool gs_rasterize_splat_batch(
         bool below_half = final_color.a < 0.5;
         final_color.a = clamp(final_color.a + blend_alpha, 0.0, 1.0);
         if (below_half && final_color.a >= 0.5) {
-            half_depth = linear_depth;
+            half_depth = gs_splat_depth_at_pixel(payload, diff, linear_depth);
         }
-        final_normal += unpacked_normal * blend_alpha;
+        final_normal += gs_projected_gaussian_normal(payload) * blend_alpha;
         weighted_depth += linear_depth * blend_alpha;
         final_depth = has_depth ? min(final_depth, linear_depth) : linear_depth;
         has_depth = true;
@@ -678,10 +706,9 @@ void gs_rasterize_pixel(vec2 frag_coord, uint range_start, uint splat_count, uin
         float linear_depth;
         float base_opacity;
         vec3 unpacked_color;
-        vec3 unpacked_normal;
         vec3 conic;
         uint stored_global_idx;
-        gs_unpack_projected_gaussian(payload, screen_px, linear_depth, base_opacity, unpacked_color, unpacked_normal, conic, stored_global_idx);
+        gs_unpack_projected_gaussian(payload, screen_px, linear_depth, base_opacity, unpacked_color, conic, stored_global_idx);
 
         if (stored_global_idx != sorted_idx) {
 #ifdef GS_COLLECT_RASTER_STATS
@@ -800,6 +827,12 @@ void gs_rasterize_pixel(vec2 frag_coord, uint range_start, uint splat_count, uin
             continue;
         }
 
+        // #1922: the clip above compares the centre of the splat. Seen at an angle, the splat can lie behind the mesh at this
+        // pixel although its centre is nearer. Last of the rejections, so only a splat that would be drawn here pays for it.
+        if (gs_splat_behind_scene(payload, diff, linear_depth, scene_clip_limit)) {
+            continue;
+        }
+
         // Apply dithering to break up quantization banding from R11G11B10 color compression
         // Note: pixel_dither is hoisted outside loop since it only depends on pixel position
 #ifdef GS_HLOD_RELATIVE_PAYLOAD
@@ -865,9 +898,9 @@ void gs_rasterize_pixel(vec2 frag_coord, uint range_start, uint splat_count, uin
         bool below_half = final_color.a < 0.5;
         final_color.a = clamp(final_color.a + blend_alpha, 0.0, 1.0);
         if (below_half && final_color.a >= 0.5) {
-            half_depth = linear_depth;
+            half_depth = gs_splat_depth_at_pixel(payload, diff, linear_depth);
         }
-        final_normal += unpacked_normal * blend_alpha;
+        final_normal += gs_projected_gaussian_normal(payload) * blend_alpha;
         weighted_depth += linear_depth * blend_alpha;
 
         final_depth = has_depth ? min(final_depth, linear_depth) : linear_depth;

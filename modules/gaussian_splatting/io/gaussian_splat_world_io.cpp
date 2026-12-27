@@ -18,6 +18,7 @@
 #include "../core/gaussian_splat_world.h"
 #include "../core/streaming_gsq_chunk_payload_source.h"
 #include "../interfaces/gpu_culler.h"
+#include "../lod/hlod_world_route_check.h"
 #include "../logger/gs_logger.h"
 #include "gs_atomic_file_writer.h"
 #include "gsq/gsq_codec.h"
@@ -2342,6 +2343,11 @@ String ResourceFormatLoaderGaussianSplatWorld::get_resource_type(const String &p
 }
 
 Error ResourceFormatSaverGaussianSplatWorld::save(const Ref<Resource> &p_resource, const String &p_path, uint32_t p_flags) {
+	// Its file may be the source, whose splats can still be repaired (#1874). Not in save_with_payload_mode(), with which the
+	// importer writes this world.
+	const GaussianSplatWorld *saved = Object::cast_to<GaussianSplatWorld>(*p_resource);
+	ERR_FAIL_COND_V_MSG(saved && gs_hlod_world_route_check::import_failure(*saved).failed, ERR_UNAVAILABLE,
+			vformat("'%s' was not written: this world is empty, because its import failed. Repair the source and import it again.", p_path));
 	return save_with_payload_mode(p_resource, p_path, SAVE_PAYLOAD_PRESERVE, p_flags);
 }
 

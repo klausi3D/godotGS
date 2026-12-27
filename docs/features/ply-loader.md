@@ -39,7 +39,7 @@ Only the methods below are callable from GDScript. `PLYLoader::get_property_defi
 | `scale_0,scale_1,scale_2` | Yes | Scale is decoded with `exp`. | `PLYLoader::parse_binary_data`, `PLYLoader::parse_ascii_data` |
 | `rot_0..rot_3` | Yes | Rotation is read as quaternion (`rot_0` = w) and normalized. | `PLYLoader::parse_binary_data`, `PLYLoader::parse_ascii_data` |
 | `opacity` | Yes | Opacity is decoded as sigmoid from logit. | `PLYLoader::parse_binary_data`, `PLYLoader::parse_ascii_data` |
-| `nx,ny,nz` | No | Loaded as per-splat shading normals. They do **not** set 2D mode: stock 3DGS PLYs carry them as zeros. Only a `comment gs_2d_mode` header line sets the (metadata-only) 2D flag. | `PLYLoader::parse_header`, `PLYLoader::parse_binary_data` |
+| `nx,ny,nz` | No | Loaded as per-splat shading normals. Without all three columns, or with zeros, a splat has a zero normal, and real-time lights use its thinnest axis instead. The editor import does not keep normals: an imported asset always has zeros. They do **not** set 2D mode: stock 3DGS PLYs carry them as zeros. Only a `comment gs_2d_mode` header line sets the (metadata-only) 2D flag. | `PLYLoader::parse_header`, `PLYLoader::parse_binary_data` |
 | `palette_id,brush_override_id,brush_axis_u,brush_axis_v,stroke_age` | No | Painterly metadata is loaded when present and written on save. | `PLYLoader::parse_binary_data`, `GaussianData::save_to_file` |
 | `f_rest_*` | No | Higher-order SH is repacked from channel-major to coefficient-major RGB on load. It is not written by `GaussianData.save_to_file()`. | `PLYLoader::assemble_sh_coefficients` |
 

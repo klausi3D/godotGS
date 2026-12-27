@@ -11,8 +11,17 @@
  */
 
 #include "gaussian_data.h"
+#include "gaussian_dc_display.h"
 #include "core/math/math_funcs.h"
 #include "core/os/time.h"
+
+#include <cstring>
+
+// The colours of the runtime overlay (edit_state.runtime_colors), of the brush and of the undo state are visible colours. sh_dc is
+// a coefficient whose meaning depends on the encoding of the splat, so it is converted where the two meet.
+static Color _shown_color(const Gaussian &p_gaussian) {
+    return gaussian_dc_to_display(p_gaussian.sh_dc, gaussian_get_dc_encoding(p_gaussian.render_meta));
+}
 
 // ---------------------------------------------------------------------------
 // Internal helpers (lock must already be held by the caller).
@@ -199,7 +208,7 @@ void GaussianData::commit_runtime_changes() {
                 if (i < edit_state.runtime_colors.size() &&
                     i < edit_state.runtime_color_flags.size() &&
                     edit_state.runtime_color_flags[i]) {
-                    gaussians[i].sh_dc = edit_state.runtime_colors[i];
+                    gaussians[i].sh_dc = gaussian_display_to_dc(edit_state.runtime_colors[i], gaussian_get_dc_encoding(gaussians[i].render_meta));
                     changed = true;
                 }
                 if (i < edit_state.runtime_opacities.size() &&
@@ -314,7 +323,7 @@ void GaussianData::apply_brush_stroke(const Vector3 &p_center, float p_radius, c
                 continue;
             }
 
-            Color base_color = gaussians[i].sh_dc;
+            Color base_color = _shown_color(gaussians[i]);
             if (i < edit_state.runtime_colors.size() && i < edit_state.runtime_color_flags.size() && edit_state.runtime_color_flags[i]) {
                 base_color = edit_state.runtime_colors[i];
             }
@@ -366,6 +375,12 @@ Dictionary GaussianData::capture_brush_affected_state(const Vector3 &p_center, f
     PackedInt32Array indices;
     PackedColorArray colors;
     PackedFloat32Array opacities;
+    // What restore_brush_stroke() needs to give back a splat without an overlay exactly: the stored coefficient, and which
+    // overlays there were.
+    PackedColorArray base_colors;
+    PackedByteArray color_overlays;
+    PackedByteArray opacity_overlays;
+    PackedByteArray modified;
 
     const float radius_sq = p_radius * p_radius;
     const uint32_t count = gaussians.size();
@@ -379,27 +394,27 @@ Dictionary GaussianData::capture_brush_affected_state(const Vector3 &p_center, f
         indices.push_back(i);
 
         // Capture the effective color (runtime overlay if present, else base).
-        if (i < edit_state.runtime_colors.size() &&
-                i < edit_state.runtime_color_flags.size() &&
-                edit_state.runtime_color_flags[i]) {
-            colors.push_back(edit_state.runtime_colors[i]);
-        } else {
-            colors.push_back(gaussians[i].sh_dc);
-        }
+        const bool color_overlay = i < edit_state.runtime_colors.size() && i < edit_state.runtime_color_flags.size() &&
+                edit_state.runtime_color_flags[i];
+        colors.push_back(color_overlay ? edit_state.runtime_colors[i] : _shown_color(gaussians[i]));
+        base_colors.push_back(gaussians[i].sh_dc);
+        color_overlays.push_back(color_overlay);
+        modified.push_back(i < edit_state.modified_flags.size() && edit_state.modified_flags[i]);
 
         // Capture the effective opacity.
-        if (i < edit_state.runtime_opacities.size() &&
-                i < edit_state.runtime_opacity_flags.size() &&
-                edit_state.runtime_opacity_flags[i]) {
-            opacities.push_back(edit_state.runtime_opacities[i]);
-        } else {
-            opacities.push_back(gaussians[i].opacity);
-        }
+        const bool opacity_overlay = i < edit_state.runtime_opacities.size() && i < edit_state.runtime_opacity_flags.size() &&
+                edit_state.runtime_opacity_flags[i];
+        opacities.push_back(opacity_overlay ? edit_state.runtime_opacities[i] : gaussians[i].opacity);
+        opacity_overlays.push_back(opacity_overlay);
     }
 
     state["indices"] = indices;
     state["colors"] = colors;
     state["opacities"] = opacities;
+    state["base_colors"] = base_colors;
+    state["color_overlays"] = color_overlays;
+    state["opacity_overlays"] = opacity_overlays;
+    state["modified"] = modified;
     return state;
 }
 
@@ -415,6 +430,16 @@ void GaussianData::restore_brush_stroke(const Dictionary &p_saved_state) {
     ERR_FAIL_COND(indices.size() != colors.size());
     ERR_FAIL_COND(indices.size() != opacities.size());
 
+    // A splat that had no overlay before the stroke loses the one of the stroke, so that a commit does not touch it: a converted
+    // colour would differ in the last bits. If the stroke was committed in between, the old values become an overlay. So do those
+    // of a state without these keys, from an earlier version.
+    const PackedColorArray base_colors = p_saved_state.get("base_colors", PackedColorArray());
+    const PackedByteArray color_overlays = p_saved_state.get("color_overlays", PackedByteArray());
+    const PackedByteArray opacity_overlays = p_saved_state.get("opacity_overlays", PackedByteArray());
+    const PackedByteArray modified = p_saved_state.get("modified", PackedByteArray());
+    const bool exact = base_colors.size() == indices.size() && color_overlays.size() == indices.size() &&
+            opacity_overlays.size() == indices.size() && modified.size() == indices.size();
+
     {
         RWLockWrite lock(data_rwlock);
         ERR_FAIL_COND(gaussians.is_empty());
@@ -424,8 +449,35 @@ void GaussianData::restore_brush_stroke(const Dictionary &p_saved_state) {
             int idx = indices[i];
             ERR_FAIL_INDEX(idx, (int)gaussians.size());
 
-            _set_runtime_color_locked(idx, colors[i]);
-            _set_runtime_opacity_locked(idx, opacities[i]);
+            const Gaussian &g = gaussians[idx];
+            const Color base_color = exact ? base_colors[i] : Color();
+            const float base_opacity = opacities[i];
+            const auto has_flag = [idx](const LocalVector<bool> &p_flags) { return uint32_t(idx) < p_flags.size() && p_flags[idx]; };
+            if (exact && !color_overlays[i] && memcmp(&g.sh_dc, &base_color, sizeof(Color)) == 0) {
+                if (has_flag(edit_state.runtime_color_flags)) {
+                    edit_state.runtime_color_flags[idx] = false;
+                }
+            } else {
+                _set_runtime_color_locked(idx, colors[i]);
+            }
+            if (exact && !opacity_overlays[i] && memcmp(&g.opacity, &base_opacity, sizeof(float)) == 0) {
+                if (has_flag(edit_state.runtime_opacity_flags)) {
+                    edit_state.runtime_opacity_flags[idx] = false;
+                }
+            } else {
+                _set_runtime_opacity_locked(idx, opacities[i]);
+            }
+            if (exact && !modified[i] && has_flag(edit_state.modified_flags) && !has_flag(edit_state.runtime_position_flags) &&
+                    !has_flag(edit_state.runtime_color_flags) && !has_flag(edit_state.runtime_opacity_flags)) {
+                edit_state.modified_flags[idx] = false;
+            }
+        }
+        bool any_modified = false;
+        for (uint32_t i = 0; i < edit_state.modified_flags.size() && !any_modified; i++) {
+            any_modified = edit_state.modified_flags[i];
+        }
+        if (!any_modified) {
+            _clear_runtime_modifications_locked(); // Nothing is left to commit, and has_modifications() says so.
         }
     }
 

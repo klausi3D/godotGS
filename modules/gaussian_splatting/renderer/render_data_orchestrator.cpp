@@ -517,8 +517,8 @@ Error GaussianSplatRenderer::_restore_world_submission_runtime_state(const World
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
     const bool world_replaced = get_resource_state().hlod_snapshot != p_snapshot.hlod_snapshot;
     if (world_replaced) { release_hlod_resources(); }
-    if (gs_hlod_auto_route::install_snapshot(get_resource_state().hlod_snapshot, p_snapshot.hlod_snapshot,
-                get_resource_state().hlod_auto_route_demotion) && p_snapshot.hlod_snapshot.is_valid()) {
+    get_resource_state().hlod_snapshot = p_snapshot.hlod_snapshot;
+    if (world_replaced && p_snapshot.hlod_snapshot.is_valid()) {
         get_resource_state().hlod_refusal_warned_reasons.clear(); // PR-11a-1: one refusal warning per world and reason.
     }
     apply_hlod_world_admission(p_snapshot.hlod_snapshot, admission);
@@ -604,7 +604,7 @@ Error GaussianSplatRenderer::_restore_world_submission_runtime_state(const World
 
 Error GaussianSplatRenderer::_apply_world_submission_contract(const WorldSubmissionContract &p_contract) {
     // PR-11a-3c2 (plan section 2.2, K5): the contract's max_splats and LOD mode are checked against its world's real cut as
-    // one pair BEFORE anything of it is installed (install_snapshot below); a pair the coarsest cut cannot hold changes
+    // one pair BEFORE anything of it is installed (below); a pair the coarsest cut cannot hold changes
     // nothing and the submission is refused (the director rolls it back), keyed in max_splats_last_refusal.
     {
         String reason;
@@ -657,9 +657,8 @@ Error GaussianSplatRenderer::_apply_world_submission_contract(const WorldSubmiss
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
     const bool world_replaced = get_resource_state().hlod_snapshot != p_contract.hlod_snapshot;
     if (world_replaced) { release_hlod_resources(); }
-    // Before the held snapshot is overwritten: a replacement re-arms the demotion latch (lod/hlod_auto_route.h).
-    if (gs_hlod_auto_route::install_snapshot(get_resource_state().hlod_snapshot, p_contract.hlod_snapshot,
-                get_resource_state().hlod_auto_route_demotion) && p_contract.hlod_snapshot.is_valid()) {
+    get_resource_state().hlod_snapshot = p_contract.hlod_snapshot;
+    if (world_replaced && p_contract.hlod_snapshot.is_valid()) {
         get_resource_state().hlod_refusal_warned_reasons.clear(); // PR-11a-1: one refusal warning per world and reason.
     }
     apply_hlod_world_admission(p_contract.hlod_snapshot, admission);
