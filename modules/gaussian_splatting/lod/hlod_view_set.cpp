@@ -225,7 +225,9 @@ static float demand_priority(const GaussianSplatHlodRuntimeData &p_data, const C
 	if (p_group.kind == TRANSITION_ROOT || p_group.kind == TRANSITION_BOOTSTRAP) { return std::numeric_limits<float>::infinity(); }
 	if (p_group.kind != TRANSITION_REFINEMENT || p_group.parent >= uint32_t(p_data.nodes.size())) { return 0.0f; }
 	const double e = refinement_error_pixels(p_data, p_request, p_group.parent);
-	return std::isfinite(e) ? float(e) : 0.0f;
+	if (!std::isfinite(e)) { return 0.0f; }
+	// As in the selection. Far below the infinity of the frontiers: an error is at most some thousand pixels.
+	return float(p_request.outdated_first && p_data.is_outdated(p_group.parent) ? MIN(e, 1e6) * kOutdatedPriority : e);
 }
 
 // A new edit revision (package F1) invalidates a slot's hysteresis exactly like a new source revision does; an

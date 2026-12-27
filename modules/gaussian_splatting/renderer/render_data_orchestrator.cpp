@@ -66,16 +66,6 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 
 	if (incoming_data_id != streaming_state.registered_gaussian_data_id) {
 		release_shared_dynamic_asset();
-	}
-
-	if (streaming_state.registered_gaussian_buffer.is_valid() &&
-			incoming_data_id != streaming_state.registered_gaussian_data_id) {
-		renderer->forget_resource_owner(streaming_state.registered_gaussian_buffer);
-		GaussianSplatManager *manager = GaussianSplatManager::get_singleton();
-		if (manager) {
-			manager->unregister_gaussian_buffer(streaming_state.registered_gaussian_buffer);
-		}
-		streaming_state.registered_gaussian_buffer = RID();
 		streaming_state.registered_gaussian_data_id = ObjectID();
 	}
 
@@ -130,8 +120,6 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 							state_view.get_rendering_device());
 				if (streaming_state.shared_dynamic_asset_handle.is_valid()) {
 					using_shared_dynamic = true;
-					streaming_state.registered_gaussian_buffer =
-						streaming_state.shared_dynamic_asset_handle.gaussian_buffer;
 					streaming_state.registered_gaussian_data_id =
 						scene_state.gaussian_data->get_instance_id();
 				} else {
@@ -148,24 +136,6 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 				sorting_state.sort_buffers_pipeline_managed = false;
 				if (subsystem_state_view.sorting_pipeline.is_valid()) {
 					subsystem_state_view.sorting_pipeline->clear_external_sort_indices();
-				}
-			}
-
-			bool needs_registration = !streaming_state.registered_gaussian_buffer.is_valid() ||
-					streaming_state.registered_gaussian_data_id !=
-					scene_state.gaussian_data->get_instance_id();
-
-			if (needs_registration) {
-				if (GaussianSplatManager *manager = GaussianSplatManager::get_singleton()) {
-					RID shared_buffer = manager->register_gaussian_buffer(scene_state.gaussian_data);
-					if (shared_buffer.is_valid()) {
-						streaming_state.registered_gaussian_buffer = shared_buffer;
-						streaming_state.registered_gaussian_data_id =
-							scene_state.gaussian_data->get_instance_id();
-					} else {
-						streaming_state.registered_gaussian_buffer = RID();
-						streaming_state.registered_gaussian_data_id = ObjectID();
-					}
 				}
 			}
 		}
@@ -547,8 +517,8 @@ Error GaussianSplatRenderer::_restore_world_submission_runtime_state(const World
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
     const bool world_replaced = get_resource_state().hlod_snapshot != p_snapshot.hlod_snapshot;
     if (world_replaced) { release_hlod_resources(); }
-    if (gs_hlod_auto_route::install_snapshot(get_resource_state().hlod_snapshot, p_snapshot.hlod_snapshot,
-                get_resource_state().hlod_auto_route_demotion) && p_snapshot.hlod_snapshot.is_valid()) {
+    get_resource_state().hlod_snapshot = p_snapshot.hlod_snapshot;
+    if (world_replaced && p_snapshot.hlod_snapshot.is_valid()) {
         get_resource_state().hlod_refusal_warned_reasons.clear(); // PR-11a-1: one refusal warning per world and reason.
     }
     apply_hlod_world_admission(p_snapshot.hlod_snapshot, admission);
@@ -627,7 +597,7 @@ Error GaussianSplatRenderer::_restore_world_submission_runtime_state(const World
 
 Error GaussianSplatRenderer::_apply_world_submission_contract(const WorldSubmissionContract &p_contract) {
     // PR-11a-3c2 (plan section 2.2, K5): the contract's max_splats and LOD mode are checked against its world's real cut as
-    // one pair BEFORE anything of it is installed (install_snapshot below); a pair the coarsest cut cannot hold changes
+    // one pair BEFORE anything of it is installed (below); a pair the coarsest cut cannot hold changes
     // nothing and the submission is refused (the director rolls it back), keyed in max_splats_last_refusal.
     {
         String reason;
@@ -680,9 +650,8 @@ Error GaussianSplatRenderer::_apply_world_submission_contract(const WorldSubmiss
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
     const bool world_replaced = get_resource_state().hlod_snapshot != p_contract.hlod_snapshot;
     if (world_replaced) { release_hlod_resources(); }
-    // Before the held snapshot is overwritten: a replacement re-arms the demotion latch (lod/hlod_auto_route.h).
-    if (gs_hlod_auto_route::install_snapshot(get_resource_state().hlod_snapshot, p_contract.hlod_snapshot,
-                get_resource_state().hlod_auto_route_demotion) && p_contract.hlod_snapshot.is_valid()) {
+    get_resource_state().hlod_snapshot = p_contract.hlod_snapshot;
+    if (world_replaced && p_contract.hlod_snapshot.is_valid()) {
         get_resource_state().hlod_refusal_warned_reasons.clear(); // PR-11a-1: one refusal warning per world and reason.
     }
     apply_hlod_world_admission(p_contract.hlod_snapshot, admission);

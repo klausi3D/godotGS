@@ -12,8 +12,10 @@
 #include "gs_shadow_caster.h"
 #include "hlod_source_counters.h"
 #include "tile_renderer.h"
+#include "transparent_order_stats.h"
 #include "../lod/hlod_auto_route.h"
 #include "../lod/hlod_resident_auto_tree.h"
+#include "../lod/hlod_runtime_edit_state.h"
 
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
@@ -1904,10 +1906,17 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         f_terms["overlap"] = int64_t(classes.overlap);
         f_terms["overlap_records"] = int64_t(classes.inputs.overlap_records);
         f_terms["shadow_caster"] = int64_t(classes.inputs.shadow_caster_bytes);
+        f_terms["transparent_order"] = int64_t(classes.inputs.transparent_order_bytes);
         f_terms["cpu_view"] = int64_t(classes.inputs.cpu_view_bytes);
         f_terms["view_pixels"] = int64_t(classes.inputs.view_pixels);
         f_terms["splat_reserve"] = int64_t(classes.inputs.splat_reserve);
         stats["hlod_budget_f_terms"] = f_terms;
+        const auto &order = resource_state.hlod_transparent_order;
+        stats["hlod_transparent_order_reserve_bytes"] = int64_t(order.reserve_bytes);
+        stats["hlod_transparent_order_refusals"] = int64_t(order.refusals);
+        stats["hlod_transparent_order_waits"] = int64_t(order.waits);
+        stats["hlod_transparent_order_pool_yields"] = int64_t(order.pool_yields);
+        stats["hlod_transparent_order_releases"] = int64_t(order.releases);
         stats["hlod_device_guard_frames"] = int64_t(resource_state.hlod_device_guard_frames);
         stats["hlod_capacity_mismatch_frames"] = int64_t(resource_state.hlod_capacity_mismatch_frames);
         // PR-11a-3c4: G at run time, the FRAME_OVER_BUDGET brake, its backoff latch and the pool hysteresis.
@@ -1961,6 +1970,13 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     // One-route PR-6 (OD-1): automatic in-core trees of resident worlds without a tree, baked and refused (over the budget,
     // a failed bake or snapshot, an edited source; hlod_auto_tree_* keys), and the wall time of the last bake. Process-wide.
     stats["hlod_auto_tree_builds_total"] = int64_t(gs_hlod_resident_auto_tree::builds().load(std::memory_order_relaxed));
+    stats["hlod_auto_tree_background_builds_total"] = int64_t(gs_hlod_resident_auto_tree::background_builds().load(std::memory_order_relaxed));
+    // Worlds whose splats a game edits (lod/hlod_runtime_edit_state.h).
+    stats["hlod_uncommitted_edit_worlds"] = gs_hlod_runtime_edit_state::uncommitted.now.load(std::memory_order_relaxed);
+    stats["hlod_uncommitted_edit_worlds_total"] = int64_t(gs_hlod_runtime_edit_state::uncommitted.total.load(std::memory_order_relaxed));
+    stats["hlod_outdated_worlds"] = gs_hlod_runtime_edit_state::outdated.now.load(std::memory_order_relaxed);
+    stats["hlod_outdated_worlds_total"] = int64_t(gs_hlod_runtime_edit_state::outdated.total.load(std::memory_order_relaxed));
+    stats["hlod_last_outdated_usec"] = int64_t(gs_hlod_runtime_edit_state::last_outdated_usec.load(std::memory_order_relaxed));
     stats["hlod_auto_tree_refusals_total"] = int64_t(gs_hlod_resident_auto_tree::refusals().load(std::memory_order_relaxed));
     stats["hlod_auto_tree_last_build_usec"] = int64_t(gs_hlod_resident_auto_tree::last_build_usec().load(std::memory_order_relaxed));
     // N1 (#1549): world submissions whose HLOD tree is over a file-backed payload (hlod_file_backed_tree_needs_paged_bake;
@@ -2015,8 +2031,11 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             stats["lights_dropped"] = int64_t(resource_state.lights_dropped);
         }
     }
+    gs_transparent_order::stats().append_to_dictionary(stats); // #1859. Process-wide, all views.
     stats["hlod_world_overlap_growths"] = int64_t(resource_state.hlod_world_overlap_growths);
     stats["hlod_overlap_growth_failures"] = int64_t(resource_state.hlod_overlap_growth_failures);
+    stats["hlod_overlap_shrinks"] = int64_t(resource_state.hlod_record_shrink.count);
+    stats["hlod_overlap_shrink_failures"] = int64_t(resource_state.hlod_record_shrink.failures);
     stats["hlod_bundle_builds"] = int64_t(resource_state.hlod_bundle_builds);
     // PR-11a-3c2 (plan section 2.2): the route's splat reserve K_res (0 off the route), how it was fixed, the max_splats
     // values refused (and the last key), and what the validation against the world's real cut cost.
@@ -2252,12 +2271,11 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             ? gs_splat_identity::world_layout(resource_state.hlod_snapshot->nodes.size(), resource_state.hlod_snapshot->max_node_payload_count)
             : gs_splat_identity::WorldLayout{};
     world_tie.append_stats(stats);
-    stats["hlod_auto_route_demotions"] = int64_t(resource_state.hlod_auto_route_demotions);
-    stats["hlod_auto_route_demotion_cause"] = resource_state.hlod_auto_route_demotion.cause;
     stats["hlod_owned_byte_upper_bound"] = int64_t(ledger_snapshot.admitted_device_bytes);
     stats["hlod_selected_nodes"] = resource_state.hlod_selected_nodes;
     const auto &resize = resource_state.hlod_resize;
     stats["hlod_resize_target"] = resource_state.hlod_view_extent.drawn;
+    stats["hlod_resize_grid"] = resource_state.hlod_view_extent.allocated; // Larger than the target while a smaller view uses it.
     stats["hlod_resize_raster"] = resize.raster == Vector2i() ? resource_state.hlod_view_extent.drawn : resize.raster;
     stats["hlod_resize_scaled"] = resize.raster != Vector2i();
     stats["hlod_resize_composited"] = resize.composite;

@@ -91,6 +91,7 @@
 			<param index="11" name="is_2d_mode" type="bool" default="false" />
 			<description>
 				Creates a Gaussian splat dataset from raw arrays and assigns it to this node. Only [param positions] is required; all other arrays default to empty or sensible values. This is the programmatic alternative to loading a PLY file.
+				[param normals] are in object space and only matter for real-time lights. Without them, or for a zero normal, a light uses the thinnest axis of the splat. A round splat (all three scales equal, as when [param scales] is empty) has none and uses its Y axis: a light from above reaches it, a light from the side does not. Pass normals to choose the direction yourself.
 				[param is_2d_mode] only sets the metadata-only [member GaussianData.2d_mode] flag; it does not change how the splats are rendered, and a one-time warning says so when it is [code]true[/code].
 			</description>
 		</method>
@@ -646,7 +647,7 @@
 			How far the object's own colour is replaced by [member tint], from [code]0[/code] (not at all) to [code]1[/code] (completely).
 		</member>
 		<member name="emission" type="Color" setter="set_emissive" getter="get_emissive" default="Color(0, 0, 0, 1)">
-			Light the whole object gives off, added after lighting. Components above [code]1[/code] glow brighter; they are clamped to 0 to 65504 on GPU upload. Regions follow it unless they have an emission of their own.
+			Light the whole object gives off, added after lighting in linear light, like the emission color of a [StandardMaterial3D]. Components above [code]1[/code] glow brighter; they are clamped to 0 to 65504 on GPU upload. Regions follow it unless they have an emission of their own.
 		</member>
 		<member name="quality/preset" type="int" setter="set_quality_preset" getter="get_quality_preset" enum="GaussianSplatNode3D.QualityPreset" default="1">
 			The quality preset controlling LOD, distance, and splat count tradeoffs.

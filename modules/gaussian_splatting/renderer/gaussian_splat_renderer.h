@@ -959,7 +959,17 @@ public:
     // and the view sizes only; changes nothing. Without a RenderingDevice the kind is UNKNOWN (hlod_budget_no_device).
     // p_setting_mb: the G setting to admit under (PR-11a-3c4, a run-time change); -1 reads the project setting.
     gs_hlod_budget::WorldDecision admit_hlod_world(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats, int64_t p_setting_mb = -1,
-            const Vector2i &p_view = Vector2i()); // `p_view`: priced for a grid of this size instead of the held one.
+            const Vector2i &p_view = Vector2i(), // `p_view`: priced for a grid of this size instead of the held one.
+            uint64_t p_transparent_order_bytes = UINT64_MAX); // UINT64_MAX: the reserve of now, or none if the world fits only without it.
+    // #1859: whether a view may allocate `p_new_bytes` more for the textures that sort the splats against transparent objects.
+    // They are part of the route's budget: a streamed pool gives way, beside the drawing one, if that is enough. False: not in this
+    // picture, for the reason in r_fallback, and nothing may be allocated. Render thread, before the splats of the view are drawn.
+    bool admit_transparent_order(const RenderSceneBuffersRD *p_buffers, uint64_t p_new_bytes, gs_transparent_order::Fallback &r_fallback);
+    // The textures that were made after it: `p_texture` is one of them, and lives as long as they do.
+    void note_transparent_order(const RenderSceneBuffersRD *p_buffers, const StringName &p_scope, RID p_texture, uint64_t p_bytes);
+    bool hlod_reserve_transparent_order(uint64_t p_bytes);
+    void hlod_tend_transparent_order();
+    void hlod_give_up_transparent_order(); // The world, a view or an object needs the memory. Freed at the next publication.
     // PR-11a-3c4 (plan section 2.4): a changed G setting re-admits the installed world; refused, G_old stays (keyed).
     void readmit_hlod_world_for_budget_change();
     // Review P-m6 (plan section 2.3, R_F = max(seed, measured)): an overlap demand above R_F re-admits the installed world
@@ -1019,6 +1029,9 @@ public:
     bool hlod_repriced_refinement_due() const;
     bool hlod_root_fits_beside(uint64_t p_view_bytes, uint64_t p_released_bytes = 0) const;
     bool hlod_root_fits_without_grid(const Vector2i &p_drawn) const;
+    uint32_t hlod_record_storage_wanted() const;
+    bool hlod_record_exchange_fits(uint32_t p_records) const;
+    void finish_hlod_record_shrink(uint32_t p_world_records);
     bool hlod_grid_in_the_way(const Vector2i &p_drawn) const { return !hlod_root_fits_beside(0) && hlod_root_fits_without_grid(p_drawn); }
     void hlod_leave_view_grid();
     // The live compositor's frame number (RendererCompositor::begin_frame advances it once per server frame), or 0 where no
@@ -1207,9 +1220,6 @@ public:
     void hlod_edit_probe_step();
 #endif
     const char *hlod_streaming_unsupported_reason(const InstanceDataGPU *p_instance) const;
-    // The automatic route's sticky demotion (lod/hlod_auto_route.h): when the refusal is one that demotes, asks the world's
-    // node, once per submitted snapshot, to resubmit the world without its snapshot. True when the request was queued.
-    bool request_hlod_auto_route_demotion(const gs_hlod_auto_route::RefusalInputs &p_refusal);
 
     void publish_instance_pipeline_contract(const InstancePipelineBuffers &p_buffers,
             const PublishedInstanceAssetRemap &p_remap, InstanceBackendPolicy p_backend_policy,
@@ -2480,6 +2490,8 @@ public:
     // startup. A HLOD bundle built with the other value rebuilds (resources_changed "quantization"). Returns the previous
     // value. Main thread, between scenes: the render thread reads the global on its next bundle decision.
     static bool test_set_per_chunk_quantization(bool p_enabled);
+    // Test-only (#1859): the gs_transparent_order::OrderTexture that cannot be made from now on, in any view; -1 for none.
+    static void test_set_transparent_order_failing_texture(int p_texture);
     // Test-only (Codex P1 on #1571): runs once, right after the objects-only publisher collected its rows, so a test can
     // edit a node in the window between the row collection and the generation the bundle records for those rows.
     std::function<void()> test_hlod_objects_only_after_rows;

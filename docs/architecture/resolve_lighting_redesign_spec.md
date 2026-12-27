@@ -3,8 +3,10 @@
 **Status**: design, not implemented
 
 > **Status note, verified 2026-10-01.** Still not implemented. The `shadow_normal` / `h_normal`
-> flips and the `sh_occlusion = max(sh_occlusion, 1.0 - shadow)` coupling are still in
-> `gs_accumulate_directional_lights()` (`shaders/includes/gs_lighting_common.glsl`). Two
+> flips and the coupling of `sh_occlusion` to the shadow are still in
+> `gs_accumulate_directional_lights()` (`shaders/includes/gs_lighting_common.glsl`). Since #1860
+> the coupling also carries the light's brightness; see
+> [Shadows on the captured colour](lighting-system.md#shadows-on-the-captured-colour). Two
 > things have changed since this spec was written:
 >
 > - **No route runs the resolve-mode path.** Since #1078, every route uses per-splat direct

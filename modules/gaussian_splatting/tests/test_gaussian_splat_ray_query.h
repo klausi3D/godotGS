@@ -540,7 +540,7 @@ TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] partial is set only by a wor
 		CHECK_FALSE(scene.result->is_partial());
 	}
 	// Nor does one submitted without splats, which keeps its bounds: GaussianSplatWorld3D does that for a transform nothing can
-	// place, whatever reason it names, and for a paged world that could not be loaded.
+	// place, whatever reason it names.
 	const auto submit_empty = [&](const String &p_reason) {
 		GaussianSplatSceneDirector::WorldSubmission submission;
 		submission.owner_id = owner->get_instance_id();
@@ -553,7 +553,7 @@ TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] partial is set only by a wor
 	CHECK(submit_empty("hlod_paged_materialize_over_ram_budget"));
 	CHECK(scene.pick_z());
 	CHECK_FALSE(scene.result->is_partial());
-	for (const char *reason : { "hlod_world_transform_unsupported", "hlod_auto_route_demoted:some_cause" }) {
+	for (const char *reason : { "hlod_world_transform_unsupported", "some_other_reason" }) {
 		CAPTURE(String(reason));
 		owner->set_scale(Vector3(1, 2, 1));
 		CHECK(submit_empty(reason));

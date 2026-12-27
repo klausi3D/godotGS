@@ -51,6 +51,12 @@ inline PoolChoice choose_pool(const PoolChange &p_in) {
 	return later ? PoolChoice::RELEASE_FIRST : PoolChoice::WAIT;
 }
 
+// Room that came free since the pool was last priced: an unloaded object or world, a larger budget, a smaller storage. A pool that
+// lacks pages is priced again for it, once per such step: small swings ask for nothing.
+inline bool pool_room_grew(uint64_t p_room, uint64_t p_room_at_last_price, uint64_t p_limit) {
+	return p_room > p_room_at_last_price && p_room - p_room_at_last_price >= MAX<uint64_t>(1u, p_limit / 100u * MARGIN_PERCENT);
+}
+
 // A whole tree needs no streamed claims. Recheck just the class arithmetic
 // on a stream decision, including when a previously fitting root is lost.
 inline WorldDecision admit_with_page_claims(const Classes &p_base, const WorldInputs &p_world,
@@ -146,6 +152,28 @@ inline bool pool_holds_splat_reserve(const Classes &p_classes, uint64_t p_stride
 	const uint64_t k = p_classes.inputs.splat_reserve;
 	const uint64_t need = k / p_page_splats + uint64_t(k % p_page_splats != 0u);
 	return gs_hlod_bundle::place_object_tail(UINT64_MAX, pages, p_tail_percent).world_pages >= sat_add(need, p_root_pages);
+}
+
+// The overlap records of a streamed view under a budget that does not hold both: every page of the world and all records the view may
+// ask for (`p_wished.overlap_records`, within the overlap cap). The records first, as long as the pages of max_splats (K, the complete
+// root and the object tail) fit beside them; else both wishes are cut in the same proportion. UINT64_MAX: both fit. 0: no room at all.
+// p_fixed_bytes: what the bundle holds besides its pages. The share follows from the budget, the view's size, max_splats and the
+// objects, never from the camera: a scene that moves builds nothing.
+inline uint64_t shared_overlap_records(const ClassInputs &p_wished, uint64_t p_stride, uint32_t p_page_splats, uint64_t p_page_bookkeeping_bytes,
+		uint64_t p_root_pages, uint64_t p_world_pages, uint32_t p_tail_percent, uint64_t p_fixed_bytes) {
+	const Classes wished = budget_classes(p_wished);
+	ClassInputs none = p_wished;
+	none.overlap_records = 0;
+	const Classes bare = budget_classes(none);
+	if (!p_page_splats || !bare.frame_fits) { return 0u; }
+	const uint64_t cost = sat_add(sat_mul(p_page_splats, sat_add(p_stride, p_wished.scratch_bytes_per_record)), p_page_bookkeeping_bytes);
+	const uint64_t room = bare.w - MIN(bare.w, p_fixed_bytes), records = wished.overlap;
+	if (sat_add(records, sat_mul(p_world_pages, cost)) <= room) { return UINT64_MAX; }
+	const uint64_t drawn = sat_add(p_wished.splat_reserve / p_page_splats + uint64_t(p_wished.splat_reserve % p_page_splats != 0u), p_root_pages);
+	const uint32_t rest = 100u - MIN(p_tail_percent, 90u);
+	const uint64_t pages = sat_mul(MIN(p_world_pages, sat_mul(drawn, 100u) / rest + 1u), cost);
+	if (sat_add(records, pages) <= room) { return wished.overlap_records; }
+	return overlap_records_within(uint64_t(double(room) * (double(records) / (double(records) + double(pages)))), p_wished.overlap_sort);
 }
 
 static constexpr uint64_t TEXTURE_ALIGNMENT_SLACK_BYTES = 8u * 65536u;

@@ -33,12 +33,12 @@
 //   data[4]: conic.z as float32
 //   data[5]: conic.y as float32
 //   data[6]: global_idx as uint32
-//   data[7]: normal.xy as half2
-//   data[8]: normal.z as half (low 16) + opacity (unorm8) + flags (uint8) (high 16)
+//   data[7]: normal, octahedral 2 x 12 bits (low 24) + depth slope, bits 0-7 (high 8)
+//   data[8]: depth slope, bits 8-23 (low 16) + opacity (unorm8) + shadow grid flag (bit 24) + depth slope, bits 24-30 (high 7)
 //   data[9]: screen Y as raw float32 (pixels)
 //
 // Packed layout (36 bytes, optional): conic.y packed as float16 + 16-bit global_idx;
-// normal.z+opacity+flags share data[7]; screen Y in data[8]. Lower precision and limited
+// the words of the normal, slope and opacity are data[6] and data[7]; screen Y in data[8]. Lower precision and limited
 // to 16-bit indices, so it is gated at runtime.
 struct TileProjectionLayout {
 	struct alignas(4) Payload {
@@ -815,7 +815,7 @@ struct TileRenderParams {
 	uint32_t debug_splat_audit_sample_count = 64;
 	bool output_is_premultiplied = false;
 	float opacity_multiplier = 1.0f;
-	float direct_light_scale = 0.5f;
+	float direct_light_scale = 1.0f;
 	float indirect_sh_scale = 1.0f;
 	float shadow_strength = 1.0f;
 	float shadow_receiver_bias_scale = 0.2f;

@@ -112,6 +112,7 @@ public:
 
     RID get_output_texture() const;
     RID get_depth_texture() const;
+    RID get_normal_depth_texture() const { return render_targets.normal_texture; }
     RenderingDevice *get_output_texture_owner() const;
     RenderingDevice *get_depth_texture_owner() const;
     bool has_depth_output() const { return render_targets.depth_texture.is_valid(); }
@@ -233,6 +234,13 @@ public:
     // of this request and its own demands.
     uint32_t get_hlod_overlap_overflow_request() const;
     void settle_hlod_overlap_overflow();
+    // #1727: the records the last counted frame wanted, 0 unless it was drawn at `p_since_serial` or later.
+    uint32_t get_hlod_overlap_measured_records(uint64_t p_since_serial) const;
+    bool has_hlod_overlap_measurement(uint64_t p_since_serial) const; // Such a frame was counted, be it with 0 records. A view with nothing to draw is not counted.
+    uint64_t get_frame_serial() const { return frame_state.current_frame_serial; }
+    uint32_t get_hlod_overlap_shrink_failures() const { return global_sort_resources.shrink_failure_count; } // Since the last success.
+    // Exchanges the record storage for a smaller one, new before old (TileGlobalSortResources::shrink_records).
+    bool shrink_hlod_overlap_storage(uint32_t p_records) { return global_sort_resources.shrink_records(p_records); }
     // What ensure_hlod_overlap_capacity did. Only GREW changed the storage to hold the request.
     enum class HlodOverlapGrowth : uint8_t {
         HELD, // A usable storage already holds the request: nothing was allocated.

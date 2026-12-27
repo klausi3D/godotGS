@@ -44,6 +44,18 @@ using namespace gs_hlod_bundle;
 		} \
 	} while (0)
 
+TEST_CASE("[GaussianSplatting][HLOD] a pool is priced again only for a real step of free room") {
+	using gs_hlod_budget::pool_room_grew;
+	static constexpr uint64_t G = 1000;
+	const uint64_t step = G / 100u * gs_hlod_budget::MARGIN_PERCENT;
+	CHECK(pool_room_grew(100 + step, 100, G));
+	CHECK_FALSE(pool_room_grew(100 + step - 1, 100, G)); // A small swing.
+	CHECK_FALSE(pool_room_grew(100, 100, G)); // The same room, frame after frame.
+	CHECK_FALSE(pool_room_grew(0, 100, G)); // Less room.
+	CHECK_FALSE(pool_room_grew(G, UINT64_MAX, G)); // Not settled yet.
+	CHECK_FALSE(pool_room_grew(0, 0, 0));
+}
+
 // The one decision about a drawing pool: limit 1000, a page of the coarsest cut costs its bytes, the drawing pool holds 400.
 TEST_CASE("[GaussianSplatting][HLOD] what becomes of the drawing pool: full, coarsest, wait or release first") {
 	using gs_hlod_budget::PoolChange;
@@ -354,6 +366,26 @@ TEST_CASE("[GaussianSplatting][HLOD] a view uses a held grid that is large enoug
 	CHECK_FALSE(gives_grid_back(false, GRID_KEEP_USEC, true, false));
 	CHECK(gives_grid_back(false, late, true, false));
 	CHECK_FALSE(gives_grid_back(false, late, false, false)); // Nothing would come of it but a coarser picture.
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] the record storage a view needs: its limit beside every loaded object, never below what was measured, spare from a quarter on") {
+	using namespace gs_hlod_bundle;
+	CHECK(record_storage_target(1000000, 0.0, 0, UINT32_MAX) == world_plus_objects_overlap_growth(1000000, 0.0));
+	CHECK(record_storage_target(1000000, 50000.0, 0, UINT32_MAX) >= world_plus_objects_overlap_records(1000000, 50000.0)); // Nothing it is given back for grows it again.
+	CHECK(record_storage_target(1000000, 0.0, 2000000, UINT32_MAX) == 2500000);
+	CHECK_FALSE(record_storage_is_spare(world_demand_overlap_growth(2000000), record_storage_target(1000000, 0.0, 2000000, UINT32_MAX))); // What a growth takes is not given back.
+	CHECK(record_storage_target(1000000, 0.0, UINT32_MAX, UINT32_MAX) == UINT32_MAX);
+	CHECK(record_storage_target(1000000, 0.0, 2000000, 1500000) == 1500000); // The budget's cap.
+	CHECK_FALSE(record_storage_is_spare(1249999, 1000000));
+	CHECK(record_storage_is_spare(1250000, 1000000));
+	CHECK_FALSE(record_storage_is_spare(1250000, 0)); // Unknown.
+	CHECK(record_storage_is_spare(UINT32_MAX, 3000000000u)); // No overflow.
+	uint64_t wait = RECORD_STORAGE_SPARE_USEC;
+	for (int i = 0; i < 3; ++i) { wait = record_storage_next_wait(wait, 5000000); }
+	CHECK(wait == 8 * RECORD_STORAGE_SPARE_USEC);
+	for (int i = 0; i < 70; ++i) { wait = record_storage_next_wait(wait, 5000000); }
+	CHECK(wait == RECORD_STORAGE_CALM_USEC);
+	CHECK(record_storage_next_wait(wait, RECORD_STORAGE_CALM_USEC) == RECORD_STORAGE_SPARE_USEC); // Calm again.
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] a streamed overlap step protects K and charges the bound grid once") {

@@ -52,6 +52,8 @@ class GaussianSplatStorage {
 		AABB aabb;
 		// World-space bounds, for consumers that hold only the slot RID (HLOD shadow refresh).
 		AABB world_aabb;
+		// How far wind and effectors can move a splat out of world_aabb, in world units.
+		real_t world_margin = 0.0;
 		bool casts_shadow = false;
 	};
 
@@ -89,6 +91,9 @@ public:
 	AABB gaussian_get_aabb(RID p_rid) const;
 	void gaussian_set_world_aabb(RID p_rid, const AABB &p_aabb);
 	AABB gaussian_get_world_aabb(RID p_rid) const;
+	void gaussian_set_world_margin(RID p_rid, real_t p_margin);
+	// The world bounds with that margin: no splat is drawn outside them. Bounds without a surface (unknown) stay as they are.
+	AABB gaussian_get_drawn_world_aabb(RID p_rid) const;
 	void gaussian_set_casts_shadow(RID p_rid, bool p_casts_shadow);
 	bool gaussian_get_casts_shadow(RID p_rid) const;
 #ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED

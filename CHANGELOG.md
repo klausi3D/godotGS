@@ -59,7 +59,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   import option yet. See [Collision](docs/features/collision.md)
 - **Walking on large splat worlds**. `GaussianSplatCollisionBaker.bake_world()` bakes a paged world into collision tiles, and
   the new node `GaussianSplatCollision3D` loads them around characters and other bodies on worker threads. Missing tiles and
-  tiles from another version of the world are reported by error and signal
+  tiles from another version of the world are reported by error and signal. Only one bake at a time works in a folder. After a
+  crash during a bake, the error message names the subfolder to delete
 - **Splat objects follow Godot's physics interpolation**. With `physics/common/physics_interpolation` on, a
   `GaussianSplatNode3D` on a physics body is drawn at the body's interpolated pose in every frame, like a mesh, with its
   shadow and its wind. Before, it jumped from tick to tick beside smoothly moving meshes. `reset_physics_interpolation()`
@@ -83,6 +84,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Loading a splat world no longer uploads its splats twice.** The renderer packed every world in memory into a second GPU
+  buffer that nothing read. It cost loading time on the main thread and 176 bytes of GPU memory per splat.
+  - `total_gaussians`, `total_memory_mb` and `buffer_count` of `GaussianSplatManager.get_global_stats()` counted that buffer. Now
+    they count the GPU buffers that dynamic assets share and nothing else, so they are 0 for a scene with splat worlds only.
+    `get_render_stats()` of the renderer has the splats that are drawn. Both debug displays name the line "Dynamic asset buffers".
+  - The error that names the first invalid splat (for example `Gaussian[17] has invalid scale`) comes when a world without an
+    HLOD tree gets its tree. A world in memory that already has a tree, from `bake_hlod()`, no longer prints it when it is shown.
 - **A `GaussianSplatWorld3D` with a non-uniform scale, a shear or a reflection is not drawn.** The HLOD route cannot place such a
   world. It was drawn as if the node had no transform, so it stood in the wrong place, and it disappeared next to a splat object. A
   paged world was also loaded into memory whole. Now it is never drawn wrong: the node prints an error once and shows a warning in the scene tree.
@@ -100,9 +108,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     Bake once, in the editor, and save the scene: the file must not exist yet, and `res://` cannot be written in an exported game.
     Rotation, translation and one positive scale for all three axes need nothing of this and may change every frame.
   - `hlod_reason` is `hlod_world_transform_unsupported`, now for a paged world too; `hlod_paged_non_rigid_world_transform` is gone. A
-    world that is not on the HLOD route for another reason keeps that reason: one in an old file, one whose import failed, or one
-    that left the route (`hlod_auto_route_demoted:<cause>`).
+    world that is not on the HLOD route for another reason keeps that reason: one in an old file or one whose import failed.
   - A ray query (`GaussianSplatSceneDirector.intersect_ray()`) ignores such a world and does not report `partial` for it.
+- **A world no longer leaves the HLOD route while it is shown, and a node never loads a paged world into memory.** The two causes
+  that were left could not occur any more. The render stats `hlod_auto_route_demotions` and `hlod_auto_route_demotion_cause` and the
+  `hlod_reason` value `hlod_auto_route_demoted:<cause>` are gone.
+  - A world at an extreme scale (about 1e-15 or 7e12) could pass the node's check and fail the renderer's. The node now asks both
+    and says that the world is not drawn.
 - **Two project settings are removed**: `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` and
   `rendering/gaussian_splatting/streaming/route_policy`. They chose between two routes, and there is one. A project that still sets
   one gets a warning at startup. With the first one set to `false`, a world was drawn from memory; now it takes the HLOD route.
@@ -132,9 +144,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   more. Now the import reports an error and writes a world without splats, so scenes keep their reference. `GaussianSplatWorld3D` and
   the export name the reason, `hlod_reason` is `hlod_world_import_failed`, and a script finds it in
   `GaussianSplatWorld.metadata["gs_import_failure"]`. Saving a scene, `ResourceSaver`,
-  `save_hlod_paged()` and `save_to_file()` refuse to write the empty world, so they leave the source alone. One gap is left: a script
-  that first gives the world new data (`world.gaussian_data = GaussianData.new()`) and then calls `save_to_file()` with the path of
-  the source replaces it (#1874).
+  `save_hlod_paged()` and `save_to_file()` refuse to write the empty world, so they leave the source alone, also after a script
+  gave the world new data without splats (#1874).
   - Damaged files and Git LFS pointers whose file was not fetched are handled the same way. Their import failed before, and a scene
     that was saved then lost its world.
   - Repair the source and import it again: the world appears without a change to the scenes. After a full disk or a busy file the next
@@ -164,6 +175,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Still no package, but an empty world and an error that says why: worlds whose tree has instances, damaged files, worlds with more than 16 MiB
     of metadata (island ids do not count), with too many different regions in one place, or with a splat extremely far away, and
     imports that run out of memory, time or disk space.
+- **A game can edit the splats of a shown world without losing the world.** This is for worlds in memory
+  (`GaussianSplatWorld.gaussian_data`) up to 300,000 splats that have no HLOD tree of their own. After
+  `GaussianData.commit_runtime_changes()` or a setter, the world left the HLOD route until `apply_world()` baked its tree again
+  on the main thread, and beside splat objects it disappeared. Now a worker bakes the new tree, once for all edits of a frame,
+  and the world before the edit is drawn until that is complete. A world that comes back to the screen earlier, for example
+  after another one had its place, shows its state before the edit for that moment, too.
+  - A world with a tree from `bake_hlod()` is drawn as it was before the edit until `bake_hlod()` runs again. It disappeared
+    before.
+  - Edits that are not committed (`set_runtime_*`, `apply_brush_stroke()`) are not drawn, as before, but they no longer take the
+    world off the HLOD route.
+  - `GaussianSplatWorld3D.get_edit_status()` and the signal `edit_status_changed` say what is drawn of an edit, so a script can wait
+    for it. Experimental.
+  - `save_hlod_paged()` refuses a world with edits that are not committed.
+  - Render stats: `hlod_outdated_worlds` (worlds drawn as before an edit) and `hlod_uncommitted_edit_worlds`, each with a
+    `_total`, `hlod_last_outdated_usec`, and `hlod_auto_tree_background_builds_total`. The node warns when a bake is refused.
+    The refusal `hlod_auto_tree_source_edited` is gone.
+- **Colors of runtime edits are visible colors now.** `GaussianData.set_runtime_color()`, `apply_color_range()` and
+  `apply_brush_stroke()` wrote the color into the splat as a coefficient, so `Color.BLACK` became a middle grey, and the same color
+  looked different on splats with another encoding. `commit_runtime_changes()` converts it now. *What to do:* a script that
+  subtracted 0.5 to make up for it must pass the color itself. Splats with the legacy encoding can only show values between -0.25
+  and 1.25; others become the nearest one.
+  - Undoing a brush stroke (`restore_brush_stroke()`) before a commit gives back the exact splats and leaves no edit behind.
+- `GaussianSplatWorld.save_hlod_paged()` says what to do when a world is over the 1 GiB limit in memory, not only its key
+  (`hlod_cpu_admission_limit`).
 - `GaussianSplatHlodAutoTree.build()` keeps the metadata a project stored in a world. It dropped every key but `regions` and
   `islands`. The only key that stays behind is `gs_generator`, the digests of a generated plain file.
 - **Merged HLOD levels lose much less of the light of the leaves they replace** (#1741). An interior splat now carries
@@ -311,8 +346,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a 1 GiB bake reservation and a 5 s deadline. Larger worlds are baked offline (`bake_hlod()` or the D2 auto tree).
   Over the budget, or when the bake or its snapshot fails, the world keeps its route and says why: `hlod_reason` is one of the `hlod_auto_tree_*` keys
   (docs/reference/hlod_refusal_owners.json), counted in the render stat `hlod_auto_tree_refusals_total`, and the node warns
-  once. An in-place edit of the payload after the bake leaves the tree (`hlod_auto_tree_source_edited`) until
-  `apply_world()`. Render stats `hlod_auto_tree_builds_total` and `hlod_auto_tree_last_build_usec` report the bakes.
+  once. Render stats `hlod_auto_tree_builds_total` and `hlod_auto_tree_last_build_usec` report the bakes.
   Streamed worlds without a tree (C2a) are unchanged.
 - **A `GaussianSplatWorld3D` with a rigid transform takes the HLOD route, placed by it** (one-route ADR §12.7, PR-8,
   CLN-RT03-1). Rotation, translation and a positive uniform scale used to refuse the route with
@@ -357,9 +391,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     or a tree the runtime does not admit. If the world node sees the setup when it
     submits the world, the world is drawn directly from memory, without the HLOD route. It reports the
     cause in the render stat `hlod_reason` (`hlod_auto_route_unavailable:<cause>` or the admission
-    reason) and prints a warning. A world with a transform the route cannot place is not drawn, see above. A V4 paged package loads its payload into memory instead, as
-    before.
-  - Sticky demotion: some refusals only appear once the world is on the HLOD route, for example an orthographic,
+    reason) and prints a warning. A world with a transform the route cannot place is not drawn, see above. A V4 paged package is never loaded into memory for it.
+  - Sticky demotion (removed by now, see above): some refusals only appear once the world is on the HLOD route, for example an orthographic,
     multi-view (XR) or painterly view. Others are a domain that starts later (painterly, the shadow instance filter,
     effector nodes, wind). If the world has no copy that serves
     the frame (a streamed or V4 paged world, or one too large for its whole tree), the first such refusal demotes it to
@@ -387,11 +420,66 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   energy of splats up to 1 px. The frame costs about the same as before. Such areas show a fine grain and some shimmer while
   the camera moves; the real fix is in the HLOD tree (#1883). `cull/tiny_splat_screen_radius` is now the edge of the
   thinning (a standard deviation; a radius of about three times the value); values below 0.1 turn the thinning off.
+- **Splats no longer cover a flat mesh that lies on them** (#1922). A rug 2 cm above a splat floor was covered by up to 77 % of the
+  floor's colour, and a picture on a splat wall, a door or the feet of a character were covered in the same way when seen at an
+  angle. The renderer compared the depth of the mesh with the centre of each splat; now it also uses the depth of the splat at the pixel.
+  A pane of glass close to splats is sorted by the same depth.
+- **The visual QA check sees colour, depth order and brightness**. The similarity score of the QA scenes compared brightness
+  only, on a small copy, averaged with the empty background: swapped colours, a reversed depth order or 30 percent less light
+  passed. It now scores red, green and blue over the drawn part only, and a scene needs 0.9975 instead of 0.95 or 0.98. The new
+  score found that the QA world file was about 1.5 times as bright as the same splats on a node; the file is baked again.
+  The sample scene `public_evaluator.tscn` draws the same file and is darker now, too. The scenes that score now render at
+  1920x1080 in any window. The stored QA scores are measured again with the new check. See
+  [How the QA scenes score similarity](docs/testing/setup-guide.md#how-the-qa-scenes-score-similarity) (#1864)
+- **Splats from a file without normals are lit by their own shape again** (#1862). A `.spz` file, or a `.ply` file without
+  `nx`, `ny` and `nz`, that was loaded with `load_from_file()` gave every splat the normal (0, 0, 1), and splats that a
+  script made without normals got (0, 1, 0). A real-time light then lit all of them as if they faced the same way, also in
+  worlds that were baked from them. They now have a zero normal, which means "none", and the renderer takes the thinnest
+  axis of each splat, as it always did for imported files.
+  - *Files that you must make again:* a `.gsplatworld` or `.res` file that was made from such a source keeps the wrong
+    normals, because they look like real ones. The same holds for a node that `set_splat_data()` filled and that is stored in
+    a scene. Bake or save it again from its source. **On a rotated node such a file can look worse than before this update**:
+    the error in the next entry often hid the wrong normals there, and now the light on it is flat. The log warns once for each
+    world on the HLOD route that looks like such a file: all normals are the same, but the splats do not lie that way. A world
+    that was turned before it was saved, a world off that route and a single object are not recognised.
+  - *Round splats* have no thinnest axis. Without a normal they now take their Y axis; the renderer took X before, so a sun
+    from above did not light round splats in imported files. Splats that a script made without scales or rotations look the
+    same as before. Set normals if round splats should be lit from the side.
+  - `.ply` and `.spz` files need nothing: an old `.gsplatcache` is read again from its source. A look that was tuned to the
+    old light can change.
+- **Stored normals turn with their node only** (#1862). As soon as a `GaussianSplatNode3D` or a world was rotated, each stored
+  normal was also turned by the rotation of its own splat, so the light on it became noise.
+- The Normals style of the asset thumbnail is no longer empty for splats without normals (#1862). A picture that is in the
+  thumbnail cache already stays until the cache is cleared.
+- **Glass, water and particles in front of splats are no longer painted over.** In Forward+, a transparent object in front of
+  splats now blends over them, and a refraction shader sees them. Splats in front of a transparent object look as before, soft
+  edges included, and so do all pictures without a transparent object. One limit remains: where an object reaches both in front
+  of and behind splats that are half transparent, the picture is an approximation. The Mobile renderer still paints splats over
+  transparent objects. See [Known limitations](docs/development/known-public-alpha-limitations.md). (#1859)
 - **A changing resolution no longer makes a streamed splat world dark or coarse** (#1844). With dynamic resolution or a changing
   `scaling_3d_scale` under a tight memory budget the page pool was built anew at every change: at 1920 x 1080 with 500 MiB, 202 of
   300 pictures showed no splats. A view that fits into the memory it had at a larger size now draws into a part of it, and nothing
   is built. The larger textures are given back ten seconds after the last view that needed them, or at once when the world needs the
   room.
+- **A large streamed splat world gives sorting memory back after a larger view** (#1727). The buffers that sort the splats only
+  ever grew: a short look from close by, or a time at a higher resolution, kept its memory for as long as the world was drawn.
+  Once the view has settled, they are exchanged for smaller ones, if both fit beside each other. A view that keeps growing and
+  shrinking does so less and less often. This covers streamed worlds that may draw about 700,000 splats or more (`max_splats` and
+  the world's own size). Smaller worlds, worlds loaded as a whole and scenes with splat objects only keep their buffers as before.
+- **A streamed splat world gets its detail back once there is room again** (#1903, #1900). A world that replaced another one, or
+  that was loaded again under a tight `route_vram_budget_mb`, could stay coarse for good: its memory for detail was sized while
+  the old world still held its own, and never sized again. It now grows when enough room has come free.
+- **A streamed splat world shows more detail under a tight `route_vram_budget_mb`** (#1939). The memory for loaded detail and the
+  memory that sorts the splats now share what the budget leaves, by what the view really costs. Before, a large view could stay
+  coarse beside mostly empty memory, and a higher `max_splats` could draw fewer splats. More splats take more time to draw. Under
+  such a budget `max_splats` is an upper bound. Without a budget, and where everything fits, nothing changes.
+- A world that was refused under a tight `route_vram_budget_mb` because its price was taken for the project's window stayed dark for
+  good, also when it was drawn in a much smaller view, for example after it was loaded again. It is now asked again when the size of
+  its view changes. (#1934)
+- An edited streamed world could take a lower `route_vram_budget_mb` and then stay dark for good: the frame that released its old
+  pages also released the view's own buffers, which cost more the second time. They now stay when the world fits beside them. (#1928)
+- An edited streamed world that had taken a lower `route_vram_budget_mb` could stay dark after the next change of a setting
+  (#1899).
 - `duplicate()` of a `GaussianSplatWorld` gave an empty world, and `duplicate()` of a `GaussianData` one without splats
   (#1801). The copy now has the splats, the HLOD tree and the file sources. After `duplicate(true)` its splats are its own.
 - Baking a world whose PLY side data has regions or wind, but no islands, no longer reserves 512 bytes per splat for the holes
@@ -417,6 +505,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The `overlap_sort_*` render stats describe the overlap sort**. They could describe the depth pre-sort (32-bit
   keys) instead, and stayed stale in frames without the pre-sort. They now come from the tile renderer's overlap sorter first.
 - The HLOD cut honours `max_render_distance`: its far plane moves in to the limit along the view direction, so nodes entirely beyond it are no longer selected, streamed, charged to the overlap budget and drawn. Orthographic views and shadow views have no limit; nodes cross the limit whole, without a fade, so a coarse node that reaches inside the limit is drawn completely. The depth pass no longer also culls the world's splats by distance; that second limit divided by `lod_bias` and also cut orthographic views. Placed objects in the same view keep their per-splat distance limit.
+- **A dim or switched-off light no longer leaves black shadows on splats**. The shadow of a light took the captured colour of a
+  splat away without regard to the light's energy: a sun all of it, a lamp as much as its distance allows. So a lamp dimmed to
+  0 still left a dark spot (#1860). The shadow now removes only the share that the light's energy and colour give: for a white
+  sun all of it from energy 0.5 on, half at energy 0.25, nothing at 0. A light colour with no channel at full brightness counts
+  like a lower energy. White lights of energy 0.5 or more keep their shadows; with weaker or darker lights the shadows on
+  splats get lighter, and with physical light units the exposed brightness counts. The shadow of a negative light removes no
+  colour any more. Large splats of a world now keep the sharp, per-pixel edge of the sun's shadow inside the shadow of a lamp,
+  too. [The rule](docs/architecture/lighting-system.md#shadows-on-the-captured-colour).
 - **Fading a splat world keeps its shadow and no longer loads the world again in every frame**. Changing `opacity`,
   `hlod_tau_px`, `lod_bias`, the render distance, frustum culling, wind or effectors of a `GaussianSplatWorld3D` submitted
   the whole world again. The shadow was missing for as long as the value changed.
@@ -433,6 +529,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the tree or is cleared. That also holds if the memory budget has no room for both. Until then a warning names both nodes.
   The drawn world keeps its place when it is reparented, or cleared and set again in one go. A world that moves to a
   `SubViewport` with its own World3D is drawn there; before, it kept the renderer of the old one.
+- **Lights brighten splats as they brighten meshes**. The light of a lamp or sun was added to the display-encoded colour of a splat,
+  so splats turned white at normal energies: a light grey of 0.8 at energy 0.5, a medium grey of 0.5 at energy 2 (#1861). Light,
+  ambient light, shadows and region emission now work in linear light, as on a mesh. With the new default they reach white at 0.66 and 3.7,
+  twice the energy adds twice the light, and lamps fall off as on the mesh beside them. **Lit scenes with splats change:**
+  - **The default of `direct_light_scale` is 1 instead of 0.5**, so a light adds as much to a splat as to a mesh. A project that
+    never set it gets the new value; set 0.5 for half of the light.
+  - With the captured colour on (`indirect_sh_scale` 1, the default) lights add less and wash out less, also with the new default.
+    If you had lowered `direct_light_scale` or your lights against the white, raise them again.
+  - With `indirect_sh_scale` 0 or little more, dim light and ambient light get **brighter**: at `direct_light_scale` 1 a sun of
+    energy 0.25 shows the light grey as 0.42 and no longer as 0.20. Light stronger than a sun of energy 1 gets less bright there.
+    If you had raised your lights until splats matched the meshes, lower them again.
+  - Shadows get lighter, full ones too, wherever ambient light, a dim lamp or a part of the captured colour is left in them.
+  - The colour of `set_emissive()` is now read as an encoded colour, like the emission colour of a mesh material, and added in
+    linear light. The same values give a different picture, also without lights: the glow adds less on splats that are not black.
+
+  Scenes without lights, shadows and emission keep every pixel, except for ambient light with `indirect_sh_scale` below 1.
+  Splats still get no brighter than white, so they do not glow like a mesh in strong light.
+  [How light is added](docs/architecture/lighting-system.md#light-in-linear-space).
 - **Saving a scene no longer overwrites the source file of an imported world**. After a `.gsplatworld` was imported again
   while a scene showed it, the next scene save wrote the loaded world over the source file. A world imported as a paged V4
   package has no splats in memory, so an empty world of about 240 bytes replaced the source; a streamable import replaced it

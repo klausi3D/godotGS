@@ -15,6 +15,7 @@ extern "C" int test_hlod_world_kinds_cpp_force_link() { return 0; }
 #include "../io/gaussian_splat_world_io.h"
 #include "../io/gs_world_rewrite.h"
 #include "../lod/hlod_edit.h"
+#include "../lod/hlod_resident_auto_tree.h"
 #include "../lod/lod_config.h"
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
@@ -45,7 +46,7 @@ extern "C" int test_hlod_world_kinds_cpp_force_link() { return 0; }
 
 // The two kinds of world only the chunk route took (deletion plan v2 steps 2.4 and 2.7): a world whose node has a
 // non-uniform scale, a shear or a reflection (its transform is baked into the splats, core/gs_world_transform_bake.h), and
-// a quantized world that mixes DC encodings (renderer/hlod_node_pack.h, admit_mixed_dc()).
+// a quantized world that mixes DC encodings (renderer/hlod_node_pack.h).
 namespace TestHlodWorldKinds {
 
 // The production SH basis, compiled from the shader include.
@@ -1048,14 +1049,14 @@ TEST_CASE("[GaussianSplatting][HLOD] duplicate() of a splat world has the splats
 				opacities.resize(300);
 				opacities.fill(0.25f);
 				data->set_opacities(opacities);
-				if (kind == Kind::TREE) { CHECK(snapshot->is_current()); }
+				if (kind == Kind::TREE) { CHECK(source->is_hlod_payload_current()); }
 				CHECK(source->get_gaussian_data()->get_gaussian(7).opacity != 0.25f);
 				opacities.fill(0.75f);
 				source->get_gaussian_data()->set_opacities(opacities);
 				CHECK(data->get_gaussian(7).opacity == 0.25f);
 				if (kind == Kind::TREE) {
-					CHECK_FALSE(copy_snapshot->is_current()); // The tree of the copy knows that its splats changed.
-					CHECK_FALSE(snapshot->is_current()); // Now the original's as well.
+					CHECK_FALSE(copy->is_hlod_payload_current()); // The tree of the copy knows that its splats changed.
+					CHECK_FALSE(source->is_hlod_payload_current()); // Now the original's as well.
 				}
 			}
 			if (deep) {
@@ -1095,7 +1096,6 @@ TEST_CASE("[GaussianSplatting][HLOD] mixed DC: a quantized node that mixes encod
 	Ref<GaussianSplatHlodRuntimeData> snapshot;
 	String reason;
 	KIND_NEED(world->capture_hlod_runtime_snapshot(snapshot, reason) == OK);
-	CHECK_FALSE(snapshot->quantized_eligible); // The capture still says so; once this fails, admit_mixed_dc() can go.
 	double worst = 0.0;
 	// Packs a node of p_snapshot quantized and compares the colours it shows with those of p_gaussians.
 	const auto pack = [&](const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_node, const Gaussian *p_gaussians) {
@@ -1145,7 +1145,6 @@ TEST_CASE("[GaussianSplatting][HLOD] mixed DC: a quantized node that mixes encod
 	const Ref<GaussianSplatWorld> plain = world_of(data_of(splats, 0), Kind::TREE, String());
 	KIND_NEED(plain.is_valid());
 	KIND_NEED(plain->capture_hlod_runtime_snapshot(snapshot, reason) == OK);
-	CHECK(snapshot->quantized_eligible);
 	gs_hlod_runtime::LeafEdit edit;
 	while (snapshot->nodes[edit.node].topology.child_count != 0u) { ++edit.node; }
 	CHECK(snapshot->nodes[edit.node].homogeneous_dc);
@@ -1158,10 +1157,27 @@ TEST_CASE("[GaussianSplatting][HLOD] mixed DC: a quantized node that mixes encod
 	Ref<GaussianSplatHlodRuntimeData> edited;
 	KIND_NEED(gs_hlod_runtime::make_edited_snapshot(snapshot, 0, &edit, 1, edited, reason) == gs_hlod_runtime::EditStatus::OK);
 	CHECK_FALSE(edited->nodes[edit.node].homogeneous_dc);
-	CHECK(edited->quantized_eligible); // the world stays on the route
 	worst = 0.0;
 	KIND_NEED(pack(edited, int(edit.node), edit.gaussians.ptr()));
 	CHECK(worst < 1.0e-6);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] world kinds: a world without a tree names its first invalid splat when it gets one") {
+	RandomPCG rng(0x92u);
+	LocalVector<Splat> splats;
+	for (int i = 0; i < 30; ++i) { splats.push_back(random_splat(rng, 0.0f)); }
+	const auto errors_of = [&]() {
+		const Ref<GaussianSplatWorld> world = world_of(data_of(splats, 0), Kind::RESIDENT, String());
+		const CapturedWarnings captured;
+		gs_hlod_resident_auto_tree::build(world, gs_hlod_resident_auto_tree::Budget(), gs_hlod_resident_auto_tree::BuildOptions());
+		return captured.errors;
+	};
+	CHECK_MESSAGE(!errors_of().contains("Gaussian["), "valid splats are reported");
+	splats[17].g.scale.y = -0.1f;
+	splats[21].g.opacity = 1.5f;
+	const String errors = errors_of();
+	CHECK_MESSAGE(errors.contains("Gaussian[17] has invalid scale"), "a negative scale is not named: ", errors);
+	CHECK_MESSAGE(!errors.contains("Gaussian[21]"), "more than the first invalid splat is named: ", errors);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1470,6 +1486,43 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] world kinds:
 				}
 			}
 		}
+	}
+}
+
+// The route uploads what it draws while it draws. Handing the splats over must not upload a copy of all of them.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] world kinds: a world that replaces another one does not upload all its splats when it is applied") {
+	if (!gpu_ready()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	const RouteDefaults settings;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	const auto buffers = [&]() { return int64_t(rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS)); };
+	RandomPCG rng(0x93u);
+	LocalVector<Splat> splats;
+	for (int i = 0; i < 20000; ++i) { splats.push_back(random_splat(rng, 0.0f)); }
+	const int64_t copy = int64_t(splats.size()) * int64_t(sizeof(PackedGaussian));
+	{
+		// The oracle sees such a copy.
+		const Ref<GaussianData> data = data_of(splats, 0);
+		const int64_t before = buffers();
+		const RID buffer = data->create_gpu_buffer(rd);
+		const int64_t grown = buffers() - before;
+		if (buffer.is_valid()) { rd->free(buffer); }
+		if (grown < copy) { FAIL("forcing premise: a copy of ", copy, " B changed the device memory by ", grown, " B"); return; }
+	}
+	for (const Kind kind : { Kind::RESIDENT, Kind::TREE }) {
+		const String what = kind == Kind::TREE ? "a world with a tree" : "a world without a tree";
+		const Transform3D place(Basis(), Vector3(0.0f, 1.2f, -5.0f));
+		Stage stage(world_of(data_of(splats, 0), kind, String()), place);
+		if (stage.drawn(false, what + ", the first").bytes.is_empty()) { return; }
+		const Ref<GaussianSplatWorld> next = world_of(data_of(splats, 0), kind, String());
+		const int64_t before = buffers();
+		stage.world_node->set_world(next);
+		stage.world_node->apply_world();
+		const int64_t grown = buffers() - before;
+		MESSAGE(what, ": ", grown, " B more in buffers after apply_world(), a copy of its splats has ", copy, " B");
+		CHECK_MESSAGE(grown < copy / 2, what, " was uploaded when it was applied: ", grown, " B more, its splats have ", copy, " B");
+		if (stage.drawn(false, what + ", the second").bytes.is_empty()) { return; }
+		const Dictionary stats = stage.manager->get_global_stats();
+		CHECK_MESSAGE((int(stats["buffer_count"]) == 0 && int64_t(stats["total_gaussians"]) == 0), what, ": the manager counts ", int(stats["buffer_count"]), " buffers without a dynamic asset");
 	}
 }
 

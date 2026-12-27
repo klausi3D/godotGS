@@ -226,6 +226,7 @@ void main() {
     vec4 final_color = vec4(0.0);
     float final_depth = 1.0;
     float weighted_depth = 0.0;
+    float half_depth = -1.0; // Below zero until the coverage reaches one half.
     vec3 final_normal = vec3(0.0);
     bool has_depth = false;
     bool pixel_saturated = false;
@@ -285,7 +286,7 @@ void main() {
             pixel_saturated = gs_rasterize_splat_batch(
                     pixel_center, batch_size, scene_clip_limit, lod_blend, pixel_dither,
                     highlight_strength, outline_width, render_state,
-                    final_color, final_depth, weighted_depth, final_normal, has_depth
+                    final_color, final_depth, weighted_depth, half_depth, final_normal, has_depth
 #ifdef GS_COLLECT_RASTER_STATS
                     ,
                     sample_raster_stats, raster_stats
@@ -410,7 +411,10 @@ void main() {
         if (dot(normal_candidate, normal_candidate) > 1e-6) {
             output_normal = normalize(normal_candidate);
         }
-        lighting_depth = clamp(weighted_depth / coverage_alpha, 0.0, 1.0);
+        // The depth where the front-to-back coverage reaches one half (the mean if it never does). A few percent of far splats
+        // behind a nearly solid surface must not pull this depth away from the surface: Godot's transparent objects are
+        // sorted against it (#1859).
+        lighting_depth = clamp(half_depth >= 0.0 ? half_depth : weighted_depth / coverage_alpha, 0.0, 1.0);
     }
     imageStore(out_color_image, pixel, clamp(final_color, vec4(0.0), vec4(1.0)));
     imageStore(out_depth_image, pixel, vec4(depth_out, 0.0, 0.0, 0.0));

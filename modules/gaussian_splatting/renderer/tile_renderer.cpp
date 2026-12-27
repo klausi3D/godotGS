@@ -1658,7 +1658,7 @@ GaussianSplatting::TileRenderParams::TileRenderParams() {
 	alpha_floor = 0.0f;
 	force_solid_coverage = false;
 	opacity_multiplier = 1.0f;
-	direct_light_scale = 0.5f;
+	direct_light_scale = 1.0f;
 	indirect_sh_scale = 1.0f;
 	shadow_strength = 1.0f;
 	shadow_receiver_bias_scale = 0.2f;
@@ -4268,6 +4268,15 @@ uint32_t TileRenderer::get_hlod_overlap_overflow_request() const {
     // As grow_hlod_overlap_storage(): 3/2 of the measured demand, clamped like the allocation.
     const uint32_t needed = clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(uint64_t(overflow.last_unclamped_total) * 3u / 2u, UINT32_MAX)));
     return needed > global_sort_resources.capacity ? needed : 0u;
+}
+
+bool TileRenderer::has_hlod_overlap_measurement(uint64_t p_since_serial) const {
+    const auto &overflow = async_readback.overflow_state;
+    return overflow.first_frame_complete && overflow.sampled_frame_serial >= p_since_serial;
+}
+
+uint32_t TileRenderer::get_hlod_overlap_measured_records(uint64_t p_since_serial) const {
+    return has_hlod_overlap_measurement(p_since_serial) ? async_readback.overflow_state.sampled_records : 0u;
 }
 
 void TileRenderer::settle_hlod_overlap_overflow() {

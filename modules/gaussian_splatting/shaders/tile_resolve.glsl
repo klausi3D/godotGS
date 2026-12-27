@@ -263,7 +263,8 @@ void main() {
     // by every route after #1078: all producers set mode 1 via
     // apply_lighting_to_render_params(). Known defects: black silhouette contours
     // (lighting at the blended depth/normal) and no shadow input (receiver bias
-    // hard-wired to 0 below). Kept for evaluation against mode 1: #1083.
+    // hard-wired to 0 below), and linear light added to the sRGB-encoded colour
+    // (#1861 fixed only the binning pass). Kept for evaluation against mode 1: #1083.
     bool resolve_direct = (lighting_mode == 0u);
     if (params.debug_overlay_flags.w > 0.5 && resolve_direct) {
         base_color = vec3(0.7);  // Neutral grey to see lighting clearly
@@ -272,6 +273,7 @@ void main() {
     vec3 final_rgb = base_color * base_scale;
     float shadow_strength = clamp(params.shadow_strength.x, 0.0, 1.0);
     bool shadow_sampling_enabled = shadow_strength > 0.0;
+    float shadow_occlusion = 0.0; // Only the binning pass reads it.
     float sh_occlusion = 0.0;
 
     // Apply lighting to pixels with valid depth and non-zero alpha
@@ -344,7 +346,7 @@ void main() {
         uint light_mask = params.light_counts.w;
         gs_accumulate_directional_lights(view_pos, normal, receiver_bias, shadow_sampling_enabled,
                 light_mask, h_normal_base, h_view, h_albedo, roughness, metallic, f0, alpha, uv,
-                energy_compensation, diffuse_light, specular_light, sh_occlusion);
+                energy_compensation, diffuse_light, specular_light, shadow_occlusion, sh_occlusion);
 
         bool use_clustered = gs_use_clustered_lights();
         bool shadow_modulate_sh = shadow_strength > 0.0;

@@ -135,7 +135,7 @@ inline bool record_support(const gs_shadow_refresh::Geometry &p_geometry, uint32
 			return true;
 		}
 		Transform3D placement;
-		if (!gs_hlod_world_placement::row_transform(p_data, placement) || !gs_hlod_world_placement::transform_supported(placement)) {
+		if (!gs_hlod_world_placement::row_transform(p_data, placement) || !gs_hlod_world_placement::placeable(placement)) {
 			return false;
 		}
 		const AABB mapped = placement.xform(p_geometry.bounds);

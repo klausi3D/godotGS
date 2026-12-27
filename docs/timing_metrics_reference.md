@@ -166,6 +166,19 @@ the tile passes had GPU timestamps. Cull, projection, the depth pre-sort and the
 | `resolve` | `TileResolve_` | tile resolve |
 | `composite` | `GSComposite_` | compute composite into the engine frame |
 
+Two extra passes run only when a transparent object is not wholly behind the splats (#1859). They have
+entries in `gpu_pass_timing.extra_passes`, not in `passes`, and are in no coherent mask:
+
+| Pass | Prefix | What it brackets |
+| --- | --- | --- |
+| `splat_depth` | `GSSplatDepth_` | depth of one renderer's splats, after its composite |
+| `transparent_order` | `GSTransparentOrder_` | blend of the splat layer, depth gate, depth texture, second draw of the objects around the splats |
+
+The reported GPU time of a frame includes them, and is not reported as valid for a frame in which one of them ran without
+being measured. `coherent_total_ms` and `gpu_coherent_total_ms` do **not** include them. For such a frame,
+`coherent_total_excludes_passes` names them and `coherent_total_with_extra_passes_ms` is the sum with them. The clear
+of the splat layer and the copies made before the composite are in neither pass.
+
 Not bracketed: the graphics-fallback composite, the CPU HLOD cut (it has no GPU cull), and passes recorded on a
 RenderingDevice other than the tile renderer's submission device. They read as not measured, never as 0 ms.
 

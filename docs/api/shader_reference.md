@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `160` documented functions, `43` undocumented functions, `72` documented uniform fields, `94` undocumented uniform fields.
+Coverage summary: `172` documented functions, `44` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -177,6 +177,32 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
 </table>
 
 
+## gs_splat_scene_depth.glsl
+
+`modules/gaussian_splatting/shaders/gs_splat_scene_depth.glsl`
+
+### Functions
+
+<table>
+  <thead>
+    <tr>
+      <th>Function</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><pre><code>main()</code></pre></td>
+      <td>Vertex entry point for the full-screen quad of the splat depth passes.</td>
+    </tr>
+    <tr>
+      <td><pre><code>main()</code></pre></td>
+      <td>Fragment entry point: writes a raw (reversed) depth where the splats cover enough of the pixel.</td>
+    </tr>
+  </tbody>
+</table>
+
+
 ## color_grading_binning.glsl
 
 `modules/gaussian_splatting/shaders/includes/color_grading_binning.glsl`
@@ -201,7 +227,7 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     </tr>
     <tr>
       <td><pre><code>apply_color_grading_binning(vec3 color, uint instance_id)</code></pre></td>
-      <td>Apply color grading to splat color (binning stage) Operates in linear color space, before R11G11B10 packing. The grading parameters are fetched per-instance from instance_grading_buffer, which the binning shader binds alongside instance_buffer at binding 20.</td>
+      <td>Apply color grading to splat color (binning stage) Operates on the splat's own sRGB-encoded colour, before any light of the scene, so lights shine on the graded colour. The grading parameters are fetched per-instance from instance_grading_buffer, which the binning shader binds alongside instance_buffer at binding 20.</td>
     </tr>
   </tbody>
 </table>
@@ -446,6 +472,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>gs_compute_receiver_bias(float representative_radius)</code></pre></td>
       <td>Computes the canonical receiver bias for shadow sampling. Per the contract documented in gs_render_params.glsl:77-80 and gaussian_gpu_layout.h:456-459: shadow_bias_config.x is the scale-by-radius multiplier, .y is the minimum bias, .z is the optional maximum clamp (>0.0 enables it). Pass representative_radius = max(g.scale.x, g.scale.y, g.scale.z) from the per-splat path. Pass 0.0 from paths without a radius source — the result collapses to the .y minimum, clamped by .z.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_captured_light_share(vec3 p_light_color)</code></pre></td>
+      <td>The largest share of a splat's captured colour that the shadow of this light may remove, 0 to 1 (#1860). p_light_color is the light's linear colour times its energy, as Godot hands it to the shaders: with exposure, distance fade and, without physical light units, a factor of PI. Divided by PI it is the brightness of a white surface that faces the light, before distance attenuation. The strongest channel counts, so a tint with one channel at 1 changes nothing. The captured light of a scan has an unknown share from each light, so this is a model and not a measurement: see "Shadows on the captured colour" in docs/architecture/lighting-system.md. A negative light brings no light and gets no share.</td>
     </tr>
   </tbody>
 </table>
@@ -1048,6 +1078,14 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td><pre><code>srgb_to_linear_exact(vec3 color)</code></pre></td>
       <td>Shared sRGB transfer functions for the composite paths. EXACT piecewise sRGB EOTF (IEC 61966-2-1). Used by every composite that injects the splat raster/painterly output -- premultiplied, display-referred, sRGB-encoded LDR (contract in interfaces/output_compositor_interfaces.h) -- into the LINEAR pre-tonemap internal scene buffer. It must be the exact inverse of the engine tonemapper's linear_to_srgb encode (tonemap.glsl uses the exact piecewise OETF), so 8-bit source content round-trips bit-stably through decode -> linear tonemap -> encode. The fast polynomial srgb_to_linear in viewport_blit.glsl carries ~0.4% error (~1 LSB), which measurably eats 1-LSB margins on this round trip (QA tie-break margin), so the source decode must use this function and not the approximation. sRGB decode does NOT commute with alpha premultiplication: callers holding a premultiplied sample must unpremultiply, decode, then re-premultiply.</td>
     </tr>
+    <tr>
+      <td><pre><code>gs_splat_to_linear(vec3 color)</code></pre></td>
+      <td>Decodes a splat's colour to linear light, so that light can be added to it (#1861). The curve is that of srgb_to_linear_exact(), but without a clamp: a lit colour may exceed 1 until the raster target clips it, and a sum below 0 (a negative light) stays below 0. Callers check for NaN and Inf first, because pow() and max() may hide them.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_linear_to_splat(vec3 color)</code></pre></td>
+      <td>The inverse of gs_splat_to_linear().</td>
+    </tr>
   </tbody>
 </table>
 
@@ -1187,8 +1225,16 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td>Bound the contribution near exhaustion on either side of a power of two. At saturation even entries that received a slot use the original centre colour.</td>
     </tr>
     <tr>
-      <td><pre><code>gs_pack_normal_z_opacity_flags(vec3 normal, float opacity, uint flags)</code></pre></td>
-      <td>Pack the Z normal component (low 16 bits, half) plus opacity (unorm8) and 8 bits of flags (high 16 bits) into one 32-bit word. Replaces the separate gs_pack_normal_zw + depth-word opacity: the high half of the normal-z word was unused, and reclaiming it frees data[1] to carry raw fp32 depth (see header comment).</td>
+      <td><pre><code>gs_pack_normal_oct24(vec3 normal)</code></pre></td>
+      <td>Pack a unit normal as octahedral 2 x 12 bits, at most 0.06 degrees off. Only tile_resolve.glsl reads it: its per-pixel lighting, which no route uses (direct_lighting_mode is 1), and the debug view of the shadows. A zero or non-finite normal becomes +Z, towards the camera.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_unpack_normal_oct24(uint packed)</code></pre></td>
+      <td>Unpack the low 24 bits of a word written by gs_pack_normal_oct24 into a unit vector.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_pack_depth_slope(vec2 slope)</code></pre></td>
+      <td>Pack the depth slope into 31 bits: 13 bits per component on a common scale of 2^(e - 19), and the 5-bit e in bits 26-30. The error of a component is at most 1/4095 of the larger one. A slope above the range is shortened and keeps its direction, so it can only drop less; a non-finite one becomes 0, the depth of the centre.</td>
     </tr>
     <tr>
       <td><pre><code>gs_round_f16_for_shift(uint h, uint drop_bits)</code></pre></td>
@@ -1211,28 +1257,32 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td>Pack linear RGB into the tile color payload format. Callers must pass a finite colour (see gs_color_is_finite).</td>
     </tr>
     <tr>
-      <td><pre><code>gs_pack_normal_xy(vec3 normal)</code></pre></td>
-      <td>Pack the X/Y normal components into one 32-bit word.</td>
-    </tr>
-    <tr>
       <td><pre><code>gs_pack_conic_y_and_index(float conic_y, uint global_idx)</code></pre></td>
       <td>Legacy function kept for API compatibility. IMPORTANT: this packs `global_idx` into the high 16 bits and the rasterizer (tile_raster_common.glsl, `if (stored_global_idx != sorted_idx) continue;`) will silently reject any visible splat whose actual global_idx exceeds UINT16_MAX = 65535. Callers must ensure `enable_packed_stage_data` is only used when the packed-stage payload count is <= 65535. Runtime enforcement is the TileRenderer disable gate (renderer/tile_renderer.cpp ~ line 415), which has the scene payload count; PipelineFeatureSet only carries the shared PACKED_STAGE_MAX_TOTAL_SPLATS = 65535 capability constant. The GS_PACKED_STAGE_DATA define is emitted only after the TileRenderer gate. Do not relax these without redesigning the packed payload to carry a full 32-bit global_idx.</td>
-    </tr>
-    <tr>
-      <td><pre><code>gs_unpack_opacity_flags(uint packed, out float opacity, out uint flags)</code></pre></td>
-      <td>Unpack opacity and flags from the high 16 bits of the normal-z word.</td>
     </tr>
     <tr>
       <td><pre><code>gs_unpack_color_r11g11b10(uint packed)</code></pre></td>
       <td>Unpack the tile color payload back into linear RGB.</td>
     </tr>
     <tr>
-      <td><pre><code>gs_unpack_normal(uint packed_xy, uint packed_zw)</code></pre></td>
-      <td>Unpack the normal payload back into a 3D normal vector.</td>
-    </tr>
-    <tr>
       <td><pre><code>gs_unpack_conic_y_and_index(uint packed, out float conic_y, out uint global_idx)</code></pre></td>
       <td>Legacy function kept for API compatibility</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_projected_gaussian_normal(ProjectedGaussian pg)</code></pre></td>
+      <td>The normal of a payload. Unpacked where a pixel uses it: most splats of a tile do not reach a given pixel.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_projected_gaussian_depth_slope(ProjectedGaussian pg)</code></pre></td>
+      <td>The depth slope of a payload, from its three places.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_depth_offset_exceeds(float offset, float centre, float room, bool orthographic)</code></pre></td>
+      <td>#1922: is the depth of a splat at a pixel more than `room` behind the depth of its centre? `offset` is the depth slope of the payload times the distance of the pixel from the centre: the conditional mean of the projected Gaussian. Under perspective 1 / depth, not depth, is linear on a plane, so a flat splat is offset * centre / (centre - offset) behind its centre. The offset is bounded by the depth extent of the splat, so that factor differs from 1 only for a splat that is large for its distance; there it is held at 2. Written without the division.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_depth_behind_centre(float offset, float centre, bool orthographic)</code></pre></td>
+      <td>How far the splat lies behind the depth of its centre at that pixel, in world units; negative in front of it. The same offset and the same limits as in gs_depth_offset_exceeds().</td>
     </tr>
     <tr>
       <td><pre><code>tile_projection_index(uint tile_index, uint slot_index)</code></pre></td>
@@ -1259,6 +1309,14 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>gs_scene_clip_limit(vec2 pixel_center)</code></pre></td>
       <td>Once-per-pixel scene-depth clip limit in the payload's normalized linear-depth space. A splat whose fp32 payload linear_depth exceeds this limit is behind the opaque scene geometry at this pixel and must contribute nothing. Conversion chain (one fetch, NEAREST, size-mapped like the Slice-A composite fix): raw NDC scene depth -> positive view-space z via the SCENE projection's linearize mul/add (perspective) or near/far (ortho) — the exact formulas the composite uses in viewport_blit.glsl — then normalized with the GS raster's near/far pair (params.near_plane/far_plane), because THAT pair defined the payload linear_depth at binning time (tile_binning.glsl). eps_norm is the composite's view-space depth-epsilon contract pre-divided by (far - near). Background bypass: a raw depth equal to the far-plane clear value (0.0 or 1.0 depending on reversed-Z, matching is_scene_background_depth's raw check in the composite) means "no mesh here" -> no clip. This is exact regardless of any near/far mismatch between the GS and scene projections.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_splat_behind_scene(ProjectedGaussian payload, vec2 delta, float linear_depth, float scene_clip_limit)</code></pre></td>
+      <td>#1922: is the splat behind the scene depth at this pixel, `delta` pixels from its centre? Only for splats whose centre passed the clip limit, so this never draws a splat that the centre test drops, and the sorted early exit of that test stays valid.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_splat_depth_at_pixel(ProjectedGaussian payload, vec2 delta, float linear_depth)</code></pre></td>
+      <td>The depth of the splat at the pixel `delta` pixels from its centre, normalized like linear_depth: what gs_splat_behind_scene() compares. For the depth of the splat surface, against which transparent objects are sorted (#1859, #1922).</td>
     </tr>
     <tr>
       <td><pre><code>gs_dither_noise(vec2 frag_coord)</code></pre></td>
@@ -1290,7 +1348,7 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     </tr>
     <tr>
       <td><pre><code>gs_grid_colour(uint owner, uint slot, vec2 delta, vec3 conic, out vec3 colour)</code></pre></td>
-      <td>Check the slot owner and bilinearly interpolate visibility for a depth-tested pixel. Blend the result with the original HDR centre colour as capacity runs low.</td>
+      <td>Check the slot owner and bilinearly interpolate visibility for a depth-tested pixel. The two end colours are linear light (#1861), the result is encoded like the centre colour. Blend with the original HDR centre colour as capacity runs low.</td>
     </tr>
     <tr>
       <td><pre><code>gs_get_visible_gaussian_count()</code></pre></td>
@@ -1339,8 +1397,16 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td>Pack quantized spherical-harmonic metadata for the renderer.</td>
     </tr>
     <tr>
-      <td><pre><code>project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale)</code></pre></td>
-      <td>Project a Gaussian into screen space and derive its 2D covariance. `alpha_rescale` is the Mip-Splatting α-rescale companion (Yu et al. 2024 §3.3), sqrt(det(Σ_raw) / det(Σ_filtered)). The host decides per instance row (`compensate` = GS_INSTANCE_FLAG_ANTIALIASED, core/gs_low_pass_compensation.h): assets trained with antialiasing (#1173; gsplat `rasterize_mode="antialiased"`) and classic scans without merged HLOD levels (#1737). Classic training expects the uncompensated dilation at its own resolution, where the two differ little; seen from farther away the fixed 0.3 px² covers too much of the scene. Defaults to 1.0 on early-return paths so non-rendering splats are unaffected.</td>
+      <td><pre><code>project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale, out vec2 depth_slope)</code></pre></td>
+      <td>Project a Gaussian into screen space and derive its 2D covariance. `alpha_rescale` is the Mip-Splatting α-rescale companion (Yu et al. 2024 §3.3), sqrt(det(Σ_raw) / det(Σ_filtered)). The host decides per instance row (`compensate` = GS_INSTANCE_FLAG_ANTIALIASED, core/gs_low_pass_compensation.h): assets trained with antialiasing (#1173; gsplat `rasterize_mode="antialiased"`) and classic scans without merged HLOD levels (#1737). Classic training expects the uncompensated dilation at its own resolution, where the two differ little; seen from farther away the fixed 0.3 px² covers too much of the scene. Defaults to 1.0 on early-return paths so non-rendering splats are unaffected. depth_slope (#1922): change of the view depth across the screen, in world units per pixel. The mean depth of a Gaussian at the screen offset d from its centre is centre depth + dot(depth_slope, d), the conditional mean of its projected covariance.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_receiver_shape(vec3 scale, vec3 point, vec3 conic, out GsReceiverShape shape)</code></pre></td>
+      <td>The cheap part of the grid's conditions: a flat splat with a usable ellipse in front of the camera. The caller asks this before it forms the two end colours, so that a large round splat does not pay for a second light loop.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_light_splat(vec3 p_captured, float p_removed, vec3 p_light)</code></pre></td>
+      <td>Light on a splat, in linear light like on a mesh (#1861). p_captured is the splat's own colour, sRGB-encoded; p_removed is the share of it that shadows remove; p_light is all light that the scene adds, in linear light. Returns the encoded colour for blending. A splat without light and shadow keeps its colour bit by bit.</td>
     </tr>
     <tr>
       <td><pre><code>main()</code></pre></td>

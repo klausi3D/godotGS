@@ -50,6 +50,11 @@ Production direct lighting is per splat and runs in the binning pass,
 at its own position, using scene data, light buffers, shadow helpers and a radius-scaled receiver
 bias. The result is baked into the splat colour before resolve.
 
+The shading normal of a splat is its stored normal, in object space, turned by the instance only. A zero normal means that
+the source has none; the pass then takes the splat's thinnest axis, turned by the splat and the instance. A round splat has
+no thinnest axis and takes Y, so a light from above reaches it and a light from the side does not. Loaders must
+store zero, never a constant direction, for a source without normals (#1862).
+
 `lighting_mode.x` (`direct_lighting_mode`) selects which pass adds direct light. The two passes
 own disjoint modes, and there is no "both" mode:
 
@@ -62,7 +67,8 @@ own disjoint modes, and there is no "both" mode:
 - `0`: resolve-time. [tile_resolve.glsl](../../modules/gaussian_splatting/shaders/tile_resolve.glsl)
   adds direct light per pixel and binning bakes none. No route selects this mode since #1078, and
   it has known defects. It lights at the blended depth and normal, which gives black silhouette
-  contours, and it has no shadow input because its receiver bias is fixed at 0. It is kept only
+  contours, it has no shadow input because its receiver bias is fixed at 0, and it still adds linear
+  light to the display-encoded colour (#1861 fixed only mode 1). It is kept only
   for evaluation against mode 1 (#1083). `0` is also the struct default of
   `TileRenderParams::direct_lighting_mode`, which is why the applier writes the mode explicitly.
 
@@ -71,6 +77,60 @@ Field semantics are defined on `TileRenderParamsGPU::lighting_mode` in
 mirrored in `shaders/includes/gs_render_params.glsl`. The
 [resolve-mode lighting redesign spec](resolve_lighting_redesign_spec.md) targets mode 0, which
 production does not run.
+
+## Light in linear space
+
+A splat's colour is display-encoded (sRGB), because the training blends splats like that, and they keep blending like that. Light
+is linear. Since [#1861](https://github.com/klausi3D/godotGS/issues/1861) the binning pass brings the two together the way a
+mesh material does (`gs_light_splat()` in `tile_binning.glsl`):
+
+```text
+own colour = indirect_sh_scale * graded and tinted colour                        (encoded)
+albedo     = to_linear(graded and tinted colour, clamped to 0..1)
+light      = direct_light_scale * direct(albedo) + ambient * albedo * weight + to_linear(region emission)
+result     = to_encoded(to_linear(own colour) * (1 - removed by shadows) + light)
+```
+
+- **A splat that gets no light and no shadow skips this.** Its colour keeps every bit, so an unlit scene looks exactly as before.
+- **Compared with a mesh.** With `direct_light_scale` 1 and `indirect_sh_scale` 0 a splat wall shows the light alone. It agrees
+  with a matt mesh (no specular) of the same colour within 4/255 per channel, for a sun, omni and spot lamps and flat ambient
+  light, from energy 0.25 until white. `tests/runtime/test_splat_light_linear.gd` measures it.
+  Splats have no specular highlight; on a mesh with roughness 1 and Godot's default specular it is up to 2 % of the picture
+  value. A splat has one light for its whole area, the light of its centre.
+- **The defaults add the whole light.** `direct_light_scale` and `indirect_sh_scale` are 1, so a splat shows its captured colour
+  plus what a mesh would get. Up to #1861 `direct_light_scale` was 0.5. In the test room GS-ROOM-1 the light of a lamp on a splat
+  wall and the shadow of a character match the mesh with 1 and miss the limits of the room with 0.5. A scan already contains the
+  light of its capture; set a lower value if your lights make it too bright.
+
+| Captured colour | Facing a sun of energy 0.5 | 1 | 2 | White from energy |
+| --- | --- | --- | --- | --- |
+| 0.5 | 0.60 (was 0.63) | 0.69 (was 0.75) | 0.82 (was 1) | 3.7 (was 2) |
+| 0.8 | 0.96 (was 1) | 1 (was 1) | 1 (was 1) | 0.66 (was 0.5) |
+
+"Was" is the picture before #1861 with its default of 0.5.
+
+- **The captured colour is not an albedo.** It is the albedo times the light of the capture, seen from the current direction.
+  The shader has nothing better, so it takes that colour as the albedo. A part of the scan that was in shade gets less added
+  light than its material would, and a coloured light of the capture stays in the added light. The error is as large as the
+  light of the capture was uneven; an overcast capture suits relighting best.
+- **Order.** Colour grading and tint act first, on the encoded colour, so lights shine on the graded colour. `indirect_sh_scale`
+  scales the encoded colour, too: 0.5 leaves about a fifth of the light. Both are unchanged, because they also shape unlit
+  scenes.
+- **Region emission** (`set_emissive()`) is a colour like the emission of a mesh material: it is decoded to linear and added last. On
+  a black splat the picture shows exactly that colour. On other splats it adds less than before, when it was added to the
+  encoded colour.
+- **Large splats** take the sun's shadow per pixel. The two end colours are stored in linear light, and the raster encodes
+  their mix, so the soft edge of a shadow follows the same rule as light and shadow around it.
+
+### Splats stop at white
+
+One splat may be brighter than 1, up to the limit of its packed colour. The picture of all splats may not: the raster writes
+RGBA8, and the composite decodes that to at most 1.0 in the scene buffer. A mesh writes to the same RGBA16F scene buffer without
+that limit. With the linear tonemapper both end at white. With another tonemapper a mesh above 1.0 still gets brighter: under a
+sun of energy 8 and the Filmic tonemapper with white 6, the mesh of the test reaches 0.99 and the splats stay at 0.83. For the
+same reason glow finds more in the mesh. Raising the limit needs an RGBA16F raster and resolve target (8 instead of 4 bytes per
+pixel), a second variant of the compute raster, which writes only RGBA8, and a composite that decodes above 1. That is a
+change of its own.
 
 ## Clustered vs Unclustered Lights
 
@@ -88,6 +148,56 @@ Shadow factors are computed per light type in [../../modules/gaussian_splatting/
 - directional: `gs_directional_shadow`
 - omni: `gs_omni_shadow_factor`
 - spot: `gs_spot_shadow_factor`
+
+A `SubViewport` has a shadow map of 2048 for omni and spot lights by default and the main window one of 4096, so the edges
+of lamp shadows can differ a little between them, on splats as on meshes, until `positional_shadow_atlas_size` is the same.
+
+### Shadows on the captured colour
+
+A splat already carries the light of its capture in its colour. A shadow in the scene therefore has to do two things: hold
+back the light that Godot adds, and take away the part of the captured colour that stands for the same light. How large that
+part is, nobody knows: a scan does not say how much of its light came from the sun. The shader uses this model
+([#1860](https://github.com/klausi3D/godotGS/issues/1860)):
+
+```text
+light share   = clamp(strongest channel of (linear light colour * energy) / 0.5, 0, 1)
+removed       = shadow_strength * max over all lights of (shadow * attenuation * light share)
+captured part = captured colour * (1 - removed)      (in linear light)
+```
+
+`light share` is `gs_captured_light_share()`, and `shadow` is 0 in the light and 1 in full shadow, times the light's shadow
+opacity. In words:
+
+- **Energy 0.5 is the reference** (`GS_CAPTURED_LIGHT_REFERENCE_ENERGY`). From there on, a full shadow of a white sun removes
+  all captured colour. Below it, the shadow gets lighter in proportion: half at energy 0.25, a fifth at 0.1, nothing at 0. There
+  is no step. The number is a choice and not a measurement: 0.5 is the weakest sun that the project's own shadow tests are
+  set up with. The quick-start scene has Godot's default of 1 and the starter template 2, so all of them look as they did
+  before this rule.
+- **Energy means brightness on screen.** The value is the light's colour times its energy as Godot hands it to the shaders:
+  after the camera's exposure and the light's distance fade. With physical light units it is the exposed brightness of a white
+  surface that faces the light. Godot's default sun of 100,000 lux has 1.04 there with the default physical camera.
+- **Colour counts by its strongest channel, in linear light.** A warm sun with one channel at 1 counts like a white one. A
+  darker colour counts like less energy, and by more than its value in the inspector suggests: grey 0.8 counts as 0.6 and grey
+  0.5 as 0.21. A sun of energy 0.5 and grey 0.8 therefore removes 60 %, and one of energy 1 still removes everything. A black
+  light removes nothing.
+- **Lamps** also lose their share with distance, and spot lights towards their rim. Above the reference their reach does not
+  grow.
+- **Several lights do not add up.** The light that would remove the most decides. A weaker light in the same place changes
+  nothing, and no combination removes more than the captured colour. Two lights of energy 0.25 in the same place remove
+  half, not everything.
+- **A negative light** was not in the capture. It darkens where it shines, and its shadow removes nothing.
+- `direct_light_scale` scales only the light that Godot adds, not the share. With `direct_light_scale` at 0 a sun
+  still puts shadows on a scan, without lighting it a second time.
+
+What a shadow removes of the captured colour is replaced by the environment's flat ambient colour, with the same weight
+([#1055](https://github.com/klausi3D/godotGS/issues/1055); sky ambient is open in
+[#1061](https://github.com/klausi3D/godotGS/issues/1061)). Large splats take the shadow of a single sun per pixel, between a
+lit and a dark colour. Both follow the same rule: the lit one with the lamps alone, the dark one with the full shadow of the
+sun as well. So a lamp never switches the per-pixel shadow on or off, and the edge of the sun's shadow does not jump when a
+lamp beside it fades to 0. Since #1861 the removal works in linear light: half of a captured 0.7 shows as 0.51 and not as 0.35.
+
+The numbers of this rule are tested on the shader source in `tests/ci/test_shader_host_numerics.py`, and the image in
+`tests/runtime/test_splat_shadow_light_energy.gd`.
 
 ### Directional Shadow Atlas Path
 

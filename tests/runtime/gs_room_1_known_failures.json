@@ -8,6 +8,7 @@
     "lamp_off": 0.04,
     "lamp_like_mesh": 0.05,
     "wall_close": 0.02,
+    "mesh_in_front": 0.02,
     "character_front": 0.03,
     "character_inside": 0.03,
     "character_behind": 0.03,
@@ -18,26 +19,6 @@
   },
   "limits_owner_ok": {},
   "known_failures": [
-    {
-      "check": "glass_in_front",
-      "issue": "#1859",
-      "seen": "The glass is gone wherever splats are behind it."
-    },
-    {
-      "check": "particles_in_front",
-      "issue": "#1859",
-      "seen": "The particles are gone wherever splats are behind them."
-    },
-    {
-      "check": "lamp_off",
-      "issue": "#1860",
-      "seen": "The dark shadows of the lamps stay on the floor and the plant."
-    },
-    {
-      "check": "lamp_like_mesh",
-      "issue": "#1861",
-      "seen": "Near a lamp the splat wall is brighter than a mesh wall."
-    },
     {
       "check": "wall_close",
       "issue": "#1554",

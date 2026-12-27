@@ -11,6 +11,7 @@
 #include "../device_vram_ledger.h"
 #include "../hlod_budget_classes.h"
 #include "../hlod_view_texture_costs.h"
+#include "../hlod_transparent_order_budget.h"
 #include "../hlod_route_clock.h"
 #include "../hlod_route_exit.h"
 #include "../hlod_route_policy.h"
@@ -106,13 +107,8 @@ struct ResourceState {
     // hlod_view_multiview_unsupported: the renderer-wide skip (#1160) and the route's own gate. Render thread.
     uint64_t hlod_multiview_refused_views = 0;
     // PR-11a-1: the refusal keys already warned about for the current world (one warning per world and reason). Cleared when
-    // a different snapshot is installed (render_data_orchestrator.cpp, gs_hlod_auto_route::install_snapshot()). Render thread.
+    // a different snapshot is installed (render_data_orchestrator.cpp). Render thread.
     HashSet<String> hlod_refusal_warned_reasons;
-    // The automatic route's sticky demotion (lod/hlod_auto_route.h): one request per submitted snapshot (re-armed when a
-    // new snapshot is installed, gs_hlod_auto_route::install_snapshot()), and the total of requests this renderer queued.
-    // Render thread.
-    gs_hlod_auto_route::DemotionLatch hlod_auto_route_demotion;
-    uint64_t hlod_auto_route_demotions = 0;
     float hlod_tau_px = 0.0f;
     uint64_t hlod_owner_key = 0;
     Ref<GaussianSplatHlodRuntimeData> hlod_prepared_snapshot;
@@ -299,6 +295,9 @@ struct ResourceState {
     // served from it draws nothing with an hlod_edit_* reason (ADR 14.5: no submission after a confirmed edit may
     // redisplay the old content). Cleared when a different world is prepared.
     Ref<GaussianSplatHlodRuntimeData> hlod_committed_edit;
+    // The pages the views and the whole of an edited world needed when its last streamer went (#1899). 0: not known.
+    uint64_t hlod_edited_base_views = 0, hlod_edited_base_world = 0;
+    uint64_t hlod_edited_base_source = 0; // The source world they belong to.
     uint64_t hlod_edit_owner_key = 0;
     uint64_t hlod_world_key = 0;
     uint64_t hlod_edit_world_key = 0;
@@ -367,6 +366,7 @@ struct ResourceState {
     // this - hlod_retired_bytes). Sampled on every measurement (GaussianSplatRenderer::get_hlod_owned_byte_upper_bound), so it
     // is mutable for that const reader. Render thread.
     mutable RouteOwnedLedger hlod_route_ledger;
+    mutable gs_hlod_budget::TransparentOrder hlod_transparent_order;
     uint64_t hlod_bundle_allocated_bytes = 0;
     // The device-wide measurement of the last sample (the guard's input, and the foreign share next to the peak).
     mutable uint64_t hlod_device_bytes_last = 0;
@@ -399,7 +399,8 @@ struct ResourceState {
     // The snapshot a world admission refused (no world route for it until another snapshot, G or max_splats).
     uint64_t hlod_world_admission_refused_snapshot = 0;
     // Lane G (audit Codex-6): what the refused admission priced besides G: the objects (the prepared bundle's asset generation
-    // and region) and max_splats. A change of it admits the refused world again (readmit_hlod_world_for_budget_change).
+    // and region) and max_splats. A change of it admits the refused world again (readmit_hlod_world_for_budget_change), and so
+    // does another size of its view (hlod_budget_classes.inputs.view_pixels, #1934).
     uint64_t hlod_world_admission_refused_pricing = 0;
     // PR-11a-3c3: the device-wide guard. Frames whose device-wide measurement was above L: the route held and grew nothing.
     uint64_t hlod_device_guard_frames = 0;
@@ -508,6 +509,8 @@ struct ResourceState {
     // The streamed pool's reserve G - W as last applied, and the G it was applied under.
     uint64_t hlod_pool_reserve_bytes = UINT64_MAX;
     uint64_t hlod_pool_reserve_g = 0;
+    bool hlod_pool_budget_lowered = false; // This pool replaced one of the same world under a larger G; its refinement keeps that.
+    uint64_t hlod_pool_settled_room = UINT64_MAX; // Free under G once this pool's price was settled (pool_room_grew). UINT64_MAX: not yet.
     uint64_t hlod_pool_reserve_view_pixels = 0; // Review P-L3: the view pixels of the classes the reserve was applied with.
     uint64_t hlod_budget_pool_stride_bytes = 0; // Review P-M1: a pool record's atlas stride and per-record scratch.
     uint64_t hlod_budget_pool_scratch_bytes_per_record = 0;
@@ -655,6 +658,18 @@ struct ResourceState {
     // Codex F3: overlap growths (world demand or objects' estimate) that were attempted and refused by the allocator
     // (pre-flight, sorter build, buffers, grow backoff); the storage stayed as it was. Cumulative. Render thread only.
     uint64_t hlod_overlap_growth_failures = 0;
+    // #1727: the record storage is replaced by a smaller one (GaussianSplatRenderer::shrink_hlod_record_storage).
+    struct RecordStorageShrink {
+        gs_hlod_route_clock::WallTime spare_since; // Unset: the storage has the size its view needs, or the view is not settled.
+        gs_hlod_route_clock::WallTime pool_waits_since; // A larger pool waits for the exchange, however often it was put off.
+        uint64_t since_serial = 0; // The tile renderer's frame then: older measurements are of another view.
+        bool drew_nothing = false; // The last main view had neither world nor objects to draw: 0 records, though no count was made.
+        uint32_t target = 0; // What the last main view needs, whatever its storage holds. 0: unknown.
+        uint32_t left_records = UINT32_MAX; // Its size after the last exchange, until it grows again.
+        gs_hlod_route_clock::WallTime exchanged; // The last exchange.
+        uint64_t spare_usec = gs_hlod_bundle::RECORD_STORAGE_SPARE_USEC; // How long it has to be spare: gs_hlod_bundle::record_storage_next_wait().
+        uint64_t count = 0, failures = 0;
+    } hlod_record_shrink;
     gs_hlod_route_clock::RendererFrame hlod_instance_view_frame{ 0 }; // Renderer frame counter of the view these counters describe.
     LocalVector<DrawnNodeGPU> hlod_instance_draws; // Scratch: this view's instance records (also drawn by an idle bundle).
     // Splat shadow casters (#1095, #1163; renderer/hlod_shadow_caster_plan.h). The record names the draw list the last

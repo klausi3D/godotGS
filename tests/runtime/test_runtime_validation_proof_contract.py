@@ -2757,13 +2757,17 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Wind Pushes Splats Into View"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Objects At Rest"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Shadows In An Omni Lamp"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Shadows Follow Light Energy"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Normals In Sunlight"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Light Matches Meshes"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Transparent Objects And Splats"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Old World Imports Survive An Upgrade"), 1)
 
     def test_profile_wiring_deletions_fail_through_config_loader(self) -> None:
         original = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))
         for scenario in ("Resident HLOD Main View", "Streamed HLOD Resize Views", "Moving Nodes On HLOD Route",
                 "Animated Splat Regions", "Splats Follow Physics Interpolation", "Splat World Change", "Splat Worlds And Effectors Follow Physics Interpolation", "Wind Pushes Splats Into View", "Splat Objects At Rest",
-                "Splat Shadows In An Omni Lamp", "Old World Imports Survive An Upgrade"):
+                "Splat Shadows In An Omni Lamp", "Splat Shadows Follow Light Energy", "Splat Normals In Sunlight", "Splat Light Matches Meshes", "Transparent Objects And Splats", "Old World Imports Survive An Upgrade"):
             for profile in ("streaming-gpu-ci", "release-ci"):
                 with self.subTest(profile=profile, scenario=scenario), tempfile.TemporaryDirectory() as tmp:
                     mutated = copy.deepcopy(original)
@@ -2884,13 +2888,16 @@ class HlodMainViewProjectWiringTests(unittest.TestCase):
                     self.assertEqual(Path(command[command.index("--path") + 1]), project)
                     self.assertEqual(Path(command[command.index("--script") + 1]), script)
 
-    def test_world_streaming_gate_never_runs_in_the_project_manager(self) -> None:
-        # The gate reads "dark" from the window. The project manager lit all of it on every run whose GPU harness step had
-        # not left a project.godot in the repository root, so the command is pinned here.
-        _, launch = self._run(scenario="World Streaming Gate")
-        command = launch.call_args.args[1]
-        self.assertEqual(Path(command[command.index("--path") + 1]), ROOT / "tests/runtime/hlod_main_view_project")
-        self.assertEqual(Path(command[command.index("--script") + 1]), runtime_validation.GDS_TESTS["World Streaming Gate"])
+    def test_the_streaming_cases_never_run_in_the_project_manager(self) -> None:
+        # Both read the window, and the stress case times its frames. The project manager lit all of the window and slowed the
+        # frames on every run whose GPU harness step had not left a project.godot in the repository root, so the commands are
+        # pinned here.
+        for scenario in ("World Streaming Gate", "HLOD Streaming Stress"):
+            with self.subTest(scenario=scenario):
+                _, launch = self._run(scenario=scenario)
+                command = launch.call_args.args[1]
+                self.assertEqual(Path(command[command.index("--path") + 1]), ROOT / "tests/runtime/hlod_main_view_project")
+                self.assertEqual(Path(command[command.index("--script") + 1]), runtime_validation.GDS_TESTS[scenario])
 
     def test_other_scenarios_keep_their_existing_no_project_command(self) -> None:
         _, launch = self._run(scenario="Engine Capability Sanity")

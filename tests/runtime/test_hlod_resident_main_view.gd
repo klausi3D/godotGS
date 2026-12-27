@@ -1442,17 +1442,15 @@ func _wi_wait_hlod_active(world_node: GaussianSplatWorld3D, deadline: int, what:
 		stable = stable + 1 if str(st.get("hlod_reason", "")) == "active" and int(st.get("hlod_world_draw_records", 0)) > 0 else 0
 	if not _check(stable >= 5, "%s: the paged world never became active in perspective (reason=%s)" % [what, st.get("hlod_reason", "MISSING")]):
 		return {}
-	for key in ["hlod_auto_route_demotions", "hlod_auto_route_demotion_cause", "sorted_splats"]:
-		if not _check(st.has(key), "%s: missing renderer field %s" % [what, key]):
-			return {}
+	if not _check(st.has("sorted_splats"), "%s: missing renderer field sorted_splats" % what):
+		return {}
 	return st
 
 
 # Pumps frames in the orthographic view until 10 consecutive frames show the paged world drawn on its HLOD route (one-route
-# PR-9: the orthographic view takes the relative cut): the reason active, world draw records, the demotion counter still at
-# p_demotions, the world still paged (nothing loaded into memory) and the wall at the centre pixel. The deadline binds the
+# PR-9: the orthographic view takes the relative cut): the reason active, world draw records, the world still paged (nothing loaded into memory) and the wall at the centre pixel. The deadline binds the
 # pass. {} on failure.
-func _wi_wait_ortho_view(world_node: GaussianSplatWorld3D, world: GaussianSplatWorld, deadline: int, p_demotions: int, what: String) -> Dictionary:
+func _wi_wait_ortho_view(world_node: GaussianSplatWorld3D, world: GaussianSplatWorld, deadline: int, what: String) -> Dictionary:
 	var drawn := 0
 	var last := {}
 	var cls_center := ""
@@ -1467,11 +1465,9 @@ func _wi_wait_ortho_view(world_node: GaussianSplatWorld3D, world: GaussianSplatW
 			drawn = 0
 			continue
 		last = renderer.get_render_stats()
-		for key in ["hlod_reason", "hlod_refused_views", "hlod_auto_route_demotions", "hlod_world_draw_records"]:
+		for key in ["hlod_reason", "hlod_refused_views", "hlod_world_draw_records"]:
 			if not _check(last.has(key), "%s: missing renderer field %s" % [what, key]):
 				return {}
-		if not _check(int(last["hlod_auto_route_demotions"]) == p_demotions and not str(last["hlod_reason"]).begins_with("hlod_auto_route_demoted:"), "%s: the orthographic view demoted the world (reason=%s demotions=%s, expected %d)" % [what, last["hlod_reason"], last["hlod_auto_route_demotions"], p_demotions]):
-			return {}
 		cls_center = _wi_classify(get_root().get_texture().get_image().get_pixel(WI_SIZE.x / 2, WI_SIZE.y / 2))
 		var ok: bool = str(last["hlod_reason"]) == "active" and int(last["hlod_world_draw_records"]) > 0 and cls_center == "wall"
 		drawn = drawn + 1 if ok else 0
@@ -1482,7 +1478,7 @@ func _wi_wait_ortho_view(world_node: GaussianSplatWorld3D, world: GaussianSplatW
 
 # MF-1 (production review 2026-11-25; ADR beyond-VRAM I-8) and one-route PR-9. A paged world has no canonical copy. An
 # orthographic main view used to be refused by the route (no world splats, loudly); since PR-9 it takes the relative cut
-# like a perspective view, so it draws the paged world, still paged (never loaded into memory) and never demoted. The
+# like a perspective view, so it draws the paged world, still paged (never loaded into memory). The
 # perspective view after it and a replacement paged world on the same node and renderer behave the same. No nodes: on the
 # canonical routes the world row is dropped when nodes exist (follow-up F1).
 func _wi_run_ortho_view() -> bool:
@@ -1508,12 +1504,11 @@ func _wi_run_ortho_view() -> bool:
 	var st := await _wi_wait_hlod_active(world_node, deadline, "ortho")
 	if st.is_empty():
 		return false
-	var demotions_before := int(st["hlod_auto_route_demotions"])
 	if not _check(st.has("hlod_refused_views"), "ortho: missing renderer field hlod_refused_views"):
 		return false
 	var summary := {"perspective": st.duplicate()}
 	camera.set_orthogonal(12.0, 0.1, 100.0)
-	var last := await _wi_wait_ortho_view(world_node, world, deadline, demotions_before, "ortho")
+	var last := await _wi_wait_ortho_view(world_node, world, deadline, "ortho")
 	if last.is_empty():
 		return false
 	var path := "user://hlod_world_instances_ortho_relative_%d.png" % OS.get_process_id()
@@ -1521,13 +1516,13 @@ func _wi_run_ortho_view() -> bool:
 		return false
 	summary["ortho_relative"] = last.duplicate()
 	summary["image_ortho"] = ProjectSettings.globalize_path(path)
-	# Not sticky: perspective again, the world takes the HLOD route again, still paged and never demoted.
+	# Not sticky: perspective again, the world takes the HLOD route again, still paged.
 	camera.set_perspective(60.0, 0.1, 100.0)
 	var after := await _wi_wait_hlod_active(world_node, deadline, "ortho perspective again")
 	if after.is_empty():
 		return false
-	if not _check(int(after["hlod_auto_route_demotions"]) == demotions_before and world.has_hlod_paged_source() and not world.has_resident_gaussian_data() \
-			and _wi_classify(get_root().get_texture().get_image().get_pixel(WI_SIZE.x / 2, WI_SIZE.y / 2)) == "wall", "ortho: perspective after the orthographic view is not the paged HLOD route (demotions=%s paged=%s)" % [after["hlod_auto_route_demotions"], world.has_hlod_paged_source()]):
+	if not _check(world.has_hlod_paged_source() and not world.has_resident_gaussian_data() \
+			and _wi_classify(get_root().get_texture().get_image().get_pixel(WI_SIZE.x / 2, WI_SIZE.y / 2)) == "wall", "ortho: perspective after the orthographic view is not the paged HLOD route (paged=%s)" % [world.has_hlod_paged_source()]):
 		return false
 	summary["perspective_after"] = after.duplicate()
 	# A replacement paged world on the same node (set_world() applies it): it takes the HLOD route, in perspective.
@@ -1538,12 +1533,12 @@ func _wi_run_ortho_view() -> bool:
 	var replaced := await _wi_wait_hlod_active(world_node, deadline, "ortho replacement")
 	if replaced.is_empty():
 		return false
-	if not _check(int(replaced["hlod_auto_route_demotions"]) == demotions_before and replacement.has_hlod_paged_source(), "ortho replacement: demoted in perspective (demotions=%s paged=%s)" % [replaced["hlod_auto_route_demotions"], replacement.has_hlod_paged_source()]):
+	if not _check(replacement.has_hlod_paged_source(), "ortho replacement: not paged in perspective (paged=%s)" % [replacement.has_hlod_paged_source()]):
 		return false
 	summary["replacement_perspective"] = replaced.duplicate()
-	# A second orthographic view after the replacement draws the replacement the same way, and still demotes nothing.
+	# A second orthographic view after the replacement draws the replacement the same way.
 	camera.set_orthogonal(12.0, 0.1, 100.0)
-	var again := await _wi_wait_ortho_view(world_node, replacement, deadline, demotions_before, "ortho replacement")
+	var again := await _wi_wait_ortho_view(world_node, replacement, deadline, "ortho replacement")
 	if again.is_empty():
 		return false
 	summary["replacement_ortho_relative"] = again.duplicate()
@@ -4076,6 +4071,8 @@ func _run_resident_auto_tree_proof() -> bool:
 	if not _check(not world.has_hlod_tree() and world.gaussian_data == data and world.has_resident_gaussian_data(),
 			"auto tree: the submitted world resource was modified"):
 		return false
+	if not await _run_resident_edit_proof(world_node, renderer, data, sh, n, summary):
+		return false
 	# One-route PR-7 (OD-3) on the automatic tree: LOD off draws the auto tree's leaves cut on the HLOD route - every source
 	# splat (the in-core tree's leaves hold the source payload), no parent. Own wall-clock bound, checked after each frame.
 	var lod_off_deadline := Time.get_ticks_msec() + AT_TIMEOUT_MSEC
@@ -4097,6 +4094,84 @@ func _run_resident_auto_tree_proof() -> bool:
 	scene.queue_free()
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
+	return true
+
+
+# A game edits the splats of the shown world: the left half turns red. A worker bakes the new tree and the world before the edit
+# is drawn until then. In every frame the right half keeps its colour, and the left half is grey or red, never something else.
+func _run_resident_edit_proof(world_node: GaussianSplatWorld3D, renderer: GaussianSplatRenderer, data: GaussianData, sh: PackedFloat32Array, n: int, summary: Dictionary) -> bool:
+	var left := Vector2i(WI_SIZE.x / 2 - 30, WI_SIZE.y / 2)
+	var right := Vector2i(WI_SIZE.x / 2 + 30, WI_SIZE.y / 2)
+	var image := get_root().get_texture().get_image()
+	var grey := _wi_classify(image.get_pixelv(left))
+	if not _check(grey == "other" and _wi_classify(image.get_pixelv(right)) == grey, "edit: the slab is not grey on both sides before the edit"):
+		return false
+	var before := renderer.get_render_stats()
+	var red := _wi_dc(Color(1.0, 0.0, 0.0))
+	var edited := sh.duplicate()
+	for iz in range(n):
+		for ix in range(n / 2):
+			for channel in range(3):
+				edited[(iz * n + ix) * 3 + channel] = red[channel]
+	data.set_spherical_harmonics(edited)
+	var deadline := Time.get_ticks_msec() + AT_TIMEOUT_MSEC
+	var red_frames := 0
+	var grey_frames := 0
+	var empty_frames := 0
+	var st := {}
+	while red_frames < AT_FRAMES:
+		await GsRuntimeReport.frame_drawn()
+		st = renderer.get_render_stats()
+		if not _check(Time.get_ticks_msec() < deadline, "edit: the edited world was not drawn in time (red=%d grey=%d empty=%d outdated=%s reason=%s)" % [
+				red_frames, grey_frames, empty_frames, st.get("hlod_outdated_worlds", "MISSING"), st.get("hlod_reason", "MISSING")]):
+			return false
+		image = get_root().get_texture().get_image()
+		var l := _wi_classify(image.get_pixelv(left))
+		var r := _wi_classify(image.get_pixelv(right))
+		if l == "background" and r == "background":
+			empty_frames += 1
+			continue
+		if not _check(r == grey and (l == grey or l == "wall"), "edit: a frame with neither the old nor the new world (left %s, right %s)" % [l, r]):
+			return false
+		if not _check(red_frames == 0 or l == "wall", "edit: the world before the edit came back"):
+			return false
+		red_frames += 1 if l == "wall" else 0
+		grey_frames += 1 if l == grey else 0
+	summary["edit_grey_frames"] = grey_frames
+	summary["edit_empty_frames"] = empty_frames
+	summary["edit_outdated_usec"] = int(st.get("hlod_last_outdated_usec", -1))
+	for key in ["hlod_auto_tree_builds_total", "hlod_auto_tree_background_builds_total"]:
+		if not _check(int(st.get(key, -1)) == int(before.get(key, -2)) + 1, "edit: %s did not count one bake on a worker (%s -> %s)" % [key, before.get(key, "MISSING"), st.get(key, "MISSING")]):
+			return false
+	if not _check(int(st.get("hlod_outdated_worlds", -1)) == 0 and int(st.get("hlod_outdated_worlds_total", -1)) == int(before.get("hlod_outdated_worlds_total", -2)) + 1,
+			"edit: the time without the edit was not reported (%s worlds, %s in total)" % [st.get("hlod_outdated_worlds", "MISSING"), st.get("hlod_outdated_worlds_total", "MISSING")]):
+		return false
+	if not _check(empty_frames == 0, "edit: %d frames without a world" % empty_frames):
+		return false
+	# A transform that nothing can place, until the world is gone, and back: the edit is still there.
+	deadline = Time.get_ticks_msec() + AT_TIMEOUT_MSEC
+	world_node.scale = Vector3(1, 2, 1)
+	var gone := false
+	while not gone:
+		await GsRuntimeReport.frame_drawn()
+		if not _check(Time.get_ticks_msec() < deadline, "edit: the stretched world is still drawn"):
+			return false
+		image = get_root().get_texture().get_image()
+		gone = _wi_classify(image.get_pixelv(left)) == "background" and _wi_classify(image.get_pixelv(right)) == "background"
+	world_node.scale = Vector3.ONE
+	red_frames = 0
+	while red_frames < AT_FRAMES:
+		await GsRuntimeReport.frame_drawn()
+		if not _check(Time.get_ticks_msec() < deadline, "edit: the world did not come back after it was stretched"):
+			return false
+		image = get_root().get_texture().get_image()
+		var l := _wi_classify(image.get_pixelv(left))
+		var r := _wi_classify(image.get_pixelv(right))
+		if red_frames == 0 and l == "background" and r == "background":
+			continue
+		if not _check(l == "wall" and r == grey, "edit: lost after the world was stretched (left %s, right %s)" % [l, r]):
+			return false
+		red_frames += 1
 	return true
 
 
@@ -4911,7 +4986,7 @@ func _run_light_view_eviction_proof(deadline: int, summary: Dictionary) -> bool:
 
 # PR-11b (owner decision OD-4a): the screen-space painterly pass is not ported. Painterly is refused renderer-wide with
 # one reason key, and the frame draws exactly what it draws without painterly: the world and the objects on the HLOD
-# route, never an empty frame, never a demotion, never a paged world loaded into memory. Three scenes: a whole-tree
+# route, never an empty frame, never a paged world loaded into memory. Three scenes: a whole-tree
 # world with an object, a V4 paged world, and an object without a world. Each runs painterly off, then on, at the same
 # pose, and judges the on frames against the off frames.
 # The paged scene has no object: an object node re-pushes its own painterly flag whenever it re-applies its renderer
@@ -4924,7 +4999,7 @@ const PR_TIMEOUT_MSEC := 90_000
 const PR_STABLE_FRAMES := 10
 const PR_REFUSAL := "painterly_pending_per_splat_stylisation"
 const PR_STAT_KEYS := ["frame_count", "hlod_reason", "hlod_world_draw_records", "hlod_instance_draw_records",
-		"hlod_auto_route_demotions", "hlod_streaming", "painterly_enabled", "painterly_refusal_reason",
+		"hlod_streaming", "painterly_enabled", "painterly_refusal_reason",
 		"painterly_refused_frames", "stage_raster_painterly"]
 # A pixel differs when a channel moves by more than 2/255. The painterly frames may differ from the off frames by at
 # most this share of the frame: the setting has no effect, and the pass this replaces moved far more than this.
@@ -5068,7 +5143,7 @@ func _pr_run(mode: String) -> bool:
 			"refused_frames": off_last["painterly_refused_frames"], "counts": off_counts},
 			"on": {"hlod_reason": on_last["hlod_reason"], "refusal": on_last["painterly_refusal_reason"],
 			"refused_frames": on_last["painterly_refused_frames"], "refused_delta": refused_delta,
-			"stage_raster_painterly": on_last["stage_raster_painterly"], "demotions": on_last["hlod_auto_route_demotions"],
+			"stage_raster_painterly": on_last["stage_raster_painterly"],
 			"hlod_streaming": on_last["hlod_streaming"], "counts": on_counts},
 			"differing_pixels": differing, "pixels": pixels}
 	_metrics["painterly_refusal_" + mode] = summary
@@ -5084,10 +5159,8 @@ func _pr_run(mode: String) -> bool:
 		return false
 	if not _check(not bool(on_last["stage_raster_painterly"]), "%s: stage_raster_painterly reports the removed pass" % what):
 		return false
-	# The world keeps its route (no demotion; a paged world stays paged and streams) and the frame is not empty.
+	# The world keeps its route (a paged world stays paged and streams) and the frame is not empty.
 	if with_world:
-		if not _check(int(on_last["hlod_auto_route_demotions"]) == int(off_last["hlod_auto_route_demotions"]), "%s: painterly demoted the world (%s)" % [what, str(summary)]):
-			return false
 		if not _check(int(on_counts["wall"]) >= pixels / 4, "%s: the world is not drawn under painterly (%s)" % [what, str(summary)]):
 			return false
 		if mode == "paged" and not _check(world.has_hlod_paged_source() and bool(on_last["hlod_streaming"]), "%s: the paged world left the streamed route (%s)" % [what, str(summary)]):

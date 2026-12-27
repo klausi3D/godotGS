@@ -39,6 +39,21 @@ float gs_compute_receiver_bias(float representative_radius) {
     return bias;
 }
 
+// From this light energy on, a full shadow removes all of a splat's captured colour (#1860). It is the weakest sun that the
+// project's shadow tests are set up with, so they, the quick-start scene (1) and the starter template (2) look as before.
+const float GS_CAPTURED_LIGHT_REFERENCE_ENERGY = 0.5;
+
+// The largest share of a splat's captured colour that the shadow of this light may remove, 0 to 1 (#1860).
+// p_light_color is the light's linear colour times its energy, as Godot hands it to the shaders: with exposure, distance
+// fade and, without physical light units, a factor of PI. Divided by PI it is the brightness of a white surface that faces
+// the light, before distance attenuation. The strongest channel counts, so a tint with one channel at 1 changes nothing.
+// The captured light of a scan has an unknown share from each light, so this is a model and not a measurement: see "Shadows
+// on the captured colour" in docs/architecture/lighting-system.md. A negative light brings no light and gets no share.
+float gs_captured_light_share(vec3 p_light_color) {
+    float strongest = max(p_light_color.r, max(p_light_color.g, p_light_color.b));
+    return clamp(strongest / (GS_CAPTURED_LIGHT_REFERENCE_ENERGY * M_PI), 0.0, 1.0);
+}
+
 void gs_get_cluster_params(vec2 pixel_pos, vec3 view_pos, out uint cluster_offset, out uint cluster_z,
         out uint cluster_type_size, out uint max_cluster_element_count_div_32) {
     uint cluster_shift = params.cluster_config.x;
@@ -63,10 +78,11 @@ void gs_get_cluster_params(vec2 pixel_pos, vec3 view_pos, out uint cluster_offse
     cluster_z = uint(clamp((-view_pos.z / scene_data_block.data.z_far) * 32.0, 0.0, 31.0));
 }
 
+// shadow_occlusion is the plain shadow, sh_occlusion the part of the captured colour that the shadows remove.
 void gs_accumulate_directional_lights(vec3 view_pos, vec3 normal, float receiver_bias, bool shadow_sampling_enabled,
         uint light_mask, hvec3 h_normal_base, hvec3 h_view, hvec3 h_albedo, half roughness, half metallic, hvec3 f0,
         half alpha, vec2 uv, hvec3 energy_compensation, inout hvec3 diffuse_light, inout hvec3 specular_light,
-        inout float sh_occlusion) {
+        inout float shadow_occlusion, inout float sh_occlusion) {
     uint dir_count = min(scene_data_block.data.directional_light_count, uint(MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS));
     for (uint i = 0u; i < dir_count; ++i) {
         DirectionalLightData light = directional_lights.data[i];
@@ -81,7 +97,8 @@ void gs_accumulate_directional_lights(vec3 view_pos, vec3 normal, float receiver
         float shadow = shadow_sampling_enabled
                 ? gs_directional_shadow(i, view_pos, shadow_normal, scene_data_block.data.taa_frame_count, receiver_bias)
                 : 1.0;
-        sh_occlusion = max(sh_occlusion, 1.0 - shadow);
+        shadow_occlusion = max(shadow_occlusion, 1.0 - shadow);
+        sh_occlusion = max(sh_occlusion, (1.0 - shadow) * gs_captured_light_share(light.color * light.energy));
         hvec3 light_dir = normalize(hvec3(light_dir_f));
         hvec3 light_color = hvec3(light.color) * half(light.energy);
         hvec3 h_normal = h_normal_base;
@@ -125,7 +142,8 @@ void gs_accumulate_clustered_omni_spot_sh_occlusion(uint cluster_offset, uint cl
             float omni_shadow = shadow_sampling_enabled
                     ? gs_omni_shadow_factor(omni_index, view_pos, shadow_normal, scene_data_block.data.taa_frame_count, omni_atten)
                     : 1.0;
-            sh_occlusion = max(sh_occlusion, (1.0 - omni_shadow) * clamp(omni_atten, 0.0, 1.0));
+            sh_occlusion = max(sh_occlusion, (1.0 - omni_shadow) * clamp(omni_atten, 0.0, 1.0) *
+                    gs_captured_light_share(omni_lights.data[omni_index].color));
             if (sh_occlusion >= 1.0) {
                 break;
             }
@@ -157,7 +175,8 @@ void gs_accumulate_clustered_omni_spot_sh_occlusion(uint cluster_offset, uint cl
             float spot_shadow = shadow_sampling_enabled
                     ? gs_spot_shadow_factor(spot_index, view_pos, shadow_normal, scene_data_block.data.taa_frame_count, spot_atten)
                     : 1.0;
-            sh_occlusion = max(sh_occlusion, (1.0 - spot_shadow) * clamp(spot_atten, 0.0, 1.0));
+            sh_occlusion = max(sh_occlusion, (1.0 - spot_shadow) * clamp(spot_atten, 0.0, 1.0) *
+                    gs_captured_light_share(spot_lights.data[spot_index].color));
             if (sh_occlusion >= 1.0) {
                 break;
             }
@@ -186,7 +205,8 @@ void gs_accumulate_unclustered_omni_spot_sh_occlusion(vec3 view_pos, vec3 normal
         float omni_shadow = shadow_sampling_enabled
                 ? gs_omni_shadow_factor(i, view_pos, shadow_normal, scene_data_block.data.taa_frame_count, omni_atten)
                 : 1.0;
-        sh_occlusion = max(sh_occlusion, (1.0 - omni_shadow) * clamp(omni_atten, 0.0, 1.0));
+        sh_occlusion = max(sh_occlusion, (1.0 - omni_shadow) * clamp(omni_atten, 0.0, 1.0) *
+                gs_captured_light_share(omni_lights.data[i].color));
     }
 
     uint spot_count = min(params.light_counts.y, uint(GS_MAX_SPOT_LIGHTS));
@@ -205,7 +225,8 @@ void gs_accumulate_unclustered_omni_spot_sh_occlusion(vec3 view_pos, vec3 normal
         float spot_shadow = shadow_sampling_enabled
                 ? gs_spot_shadow_factor(i, view_pos, shadow_normal, scene_data_block.data.taa_frame_count, spot_atten)
                 : 1.0;
-        sh_occlusion = max(sh_occlusion, (1.0 - spot_shadow) * clamp(spot_atten, 0.0, 1.0));
+        sh_occlusion = max(sh_occlusion, (1.0 - spot_shadow) * clamp(spot_atten, 0.0, 1.0) *
+                gs_captured_light_share(spot_lights.data[i].color));
     }
 }
 

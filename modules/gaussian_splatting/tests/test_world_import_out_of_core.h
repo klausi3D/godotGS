@@ -1225,8 +1225,36 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] no way to save writes the empty wo
 		CHECK(ResourceSaver::save(world, dir.dir.path_join(extension)) != OK);
 	}
 	CHECK_MESSAGE(errors.all.contains("its import failed"), errors.all);
+	// A script gives it data in memory, but no splats (#1874).
+	Ref<GaussianData> no_splats;
+	no_splats.instantiate();
+	world->set_gaussian_data(no_splats);
+	IMPORT_NEED(gs_hlod_world_route_check::import_failure(**world).failed);
+	for (const String &path : { dir.input, dir.dir.path_join("new.gsplatworld") }) {
+		CAPTURE(path);
+		errors.all = String();
+		CHECK(world->save_to_file(path) == ERR_UNAVAILABLE);
+		CHECK_MESSAGE(errors.all.contains("because its import failed"), errors.all);
+		CHECK(ResourceSaver::save(world, path) != OK);
+		CHECK(world->save_hlod_paged(path) != OK);
+	}
 	CHECK(FileAccess::get_sha256(dir.input) == source);
 	CHECK(names(dir.dir) == before);
+	// With splats it is a world like any other.
+	const Splats splats = make_splats(300, true);
+	Ref<GaussianData> data;
+	data.instantiate();
+	data->set_gaussian_payload(splats.gaussians, splats.sh, 3, 12, false, false);
+	world->set_gaussian_data(data);
+	const String repaired = dir.dir.path_join("repaired.gsplatworld");
+	CHECK(world->save_to_file(repaired) == OK);
+	const Ref<GaussianSplatWorld> read = load_world(repaired);
+	CHECK((read.is_valid() && read->get_splat_count() == 300u));
+	// And if a script empties it later, that is no failed import.
+	CHECK_FALSE(world->get_metadata().has("gs_import_failure"));
+	world->set_gaussian_data(no_splats);
+	CHECK_FALSE(gs_hlod_world_route_check::import_failure(**world).failed);
+	CHECK(world->save_to_file(dir.dir.path_join("emptied.gsplatworld")) == OK);
 }
 
 // 5,000,000 splats need more than the 1 GiB of the snapshot. This file only says that it has them, so an importer that loads

@@ -88,9 +88,8 @@ appears, and no scene has to change. Until then:
 
 - `GaussianSplatWorld3D` shows the reason in the scene tree, and a running game prints it once per world as an error.
 - An export reports the world and ends with exit code 1, unless the file is excluded from it.
-- Saving the scene, `ResourceSaver`, `save_hlod_paged()` and `save_to_file()` refuse to write the empty world over the source. Do
-  not give it new data in a script (`world.gaussian_data = ...`) and save it to that path: this is not refused yet
-  ([#1874](https://github.com/klausi3D/godotGS/issues/1874)).
+- Saving the scene, `ResourceSaver`, `save_hlod_paged()` and `save_to_file()` refuse to write the empty world, over the source or
+  to another path. If a script gives it data with splats (`world.gaussian_data = ...`), it can be saved like any other world.
 - A script finds the reason in the world itself, also in an exported game:
 
 ```gdscript

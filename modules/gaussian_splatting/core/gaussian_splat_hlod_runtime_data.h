@@ -6,6 +6,8 @@
 #include "gaussian_splat_world_frame.h"
 #include "../io/gaussian_splat_world_paged.h"
 
+#include <atomic>
+
 // Detached, same-generation input to the bounded resident runtime. Publication is by Ref;
 // after capture succeeds every payload below is immutable. The source resource is retained,
 // but no pointer into its mutable tree or GaussianData storage is borrowed.
@@ -52,6 +54,10 @@ public:
 	Ref<Resource> source_world;
 	Ref<GaussianData> source_data;
 	uint64_t source_epoch = 0;
+	// Set by GaussianSplatWorld3D when the world has a newer state that cannot be submitted yet (a busy render thread, or an edit
+	// right after bake_hlod()). The snapshot has its own copy of all it draws, so it stays current until another one replaces it;
+	// without this the world would be gone for those frames.
+	std::atomic<bool> keep_until_replaced{ false };
 	uint64_t source_revision = 0;
 	uint64_t owner_key = 0;
 	uint64_t owned_cpu_bytes = 0;
@@ -62,7 +68,6 @@ public:
 	uint32_t sh_degree = 0;
 	bool mode_2d = false;
 	bool antialiased = false;
-	bool quantized_eligible = true;
 	GaussianData::SaveSnapshot leaves;
 	Vector<Node> nodes;
 	// Prepared before publication; immutable readers (including render/streaming threads) never update this cache.
@@ -87,7 +92,9 @@ public:
 	// convention (absolute float32 positions). Every ancestor of an edited leaf is STALE: its baked payload no longer
 	// represents its children, so the selector must never draw it or use it as a fallback until a rebake (package F2)
 	// replaces it. edit_revision is 0 for an unedited snapshot and rises by exactly one per accepted edit.
-	enum EditState : uint8_t { EDIT_CLEAN = 0, EDIT_LEAF = 1, EDIT_STALE = 2 };
+	// OUTDATED (ADR 14.5.2) is the weaker state: the node shows the world before the edit, and may be loaded and drawn.
+	// CutRequest::outdated_first can refine such nodes before others.
+	enum EditState : uint8_t { EDIT_CLEAN = 0, EDIT_LEAF = 1, EDIT_STALE = 2, EDIT_OUTDATED = 3 };
 	struct EditedLeaf {
 		uint32_t node = 0;
 		uint64_t revision = 0; // The edit that last replaced this leaf's payload.
@@ -104,6 +111,8 @@ public:
 	ObjectID edit_parent_id;
 	Vector<uint8_t> edit_state; // Empty (no edits) or one EditState per node.
 	Vector<EditedLeaf> edited; // Sorted by node.
+	Vector<uint32_t> edited_by_base; // The indices of `edited` in the order of base_first, which is not the order of the nodes.
+	bool sort_edited_by_base(); // After every change of `edited`, or every read of a payload index fails. False: no memory.
 
 	bool has_edits() const { return edit_revision != 0 && !edit_state.is_empty(); }
 	// True when payload index `p_index` lies in the base range of an edited leaf (the accessors below refuse it).
@@ -112,6 +121,7 @@ public:
 	// which serves an edited leaf from its overlay) and never through a raw payload index.
 	EditState node_edit_state(uint32_t p_node) const { return p_node < uint32_t(edit_state.size()) ? EditState(edit_state[p_node]) : EDIT_CLEAN; }
 	bool is_stale(uint32_t p_node) const { return node_edit_state(p_node) == EDIT_STALE; }
+	bool is_outdated(uint32_t p_node) const { return node_edit_state(p_node) == EDIT_OUTDATED; }
 	// The replacement payload of an edited leaf, or null.
 	const EditedLeaf *find_edited(uint32_t p_node) const;
 	// Content identity of one node for NodeVersion: the source revision for an untouched node, a value that also

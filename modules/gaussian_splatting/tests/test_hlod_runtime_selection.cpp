@@ -64,6 +64,178 @@ TEST_CASE("[GaussianSplatting][HLOD] runtime cut covers leaves with deterministi
 	CHECK(dropped.selected_count == 0);
 	CHECK(dropped.selected_splats == 0);
 }
+// `edited` is in the order of the nodes, and the splats of the leaves need not be.
+TEST_CASE("[GaussianSplatting][HLOD] the splats of edited leaves are found when the nodes are in another order than their splats") {
+	GaussianSplatHlodRuntimeData data;
+	const uint64_t first[] = { 40, 0, 90, 20 };
+	const uint32_t count[] = { 10, 5, 1, 20 };
+	CHECK_FALSE(data.index_in_edited_leaf(0)); // Without edits.
+	for (int i = 0; i < 4; ++i) {
+		GaussianSplatHlodRuntimeData::EditedLeaf leaf;
+		leaf.node = uint32_t(i);
+		leaf.base_first = first[i];
+		leaf.base_count = count[i];
+		data.edited.push_back(leaf);
+	}
+	// Without the order nothing says that a splat is not edited.
+	ERR_PRINT_OFF;
+	CHECK(data.index_in_edited_leaf(5));
+	ERR_PRINT_ON;
+	CHECK(data.sort_edited_by_base());
+	for (uint64_t index = 0; index < 100; ++index) {
+		bool expected = false;
+		for (int i = 0; i < 4; ++i) { expected |= index >= first[i] && index < first[i] + count[i]; }
+		CHECK_MESSAGE(data.index_in_edited_leaf(index) == expected, "splat ", index);
+	}
+}
+// ADR 14.5.2: ancestors of an edited leaf that still show the world before the edit.
+TEST_CASE("[GaussianSplatting][HLOD] runtime cut refines outdated nodes first, within the same caps, and changes nothing without them") {
+	using gs_hlod_runtime::CutHistory;
+	struct Cut {
+		CutHistory::Result result;
+		std::vector<uint32_t> nodes, demand;
+	};
+	const auto select = [](const GaussianSplatHlodRuntimeData &p_data, const gs_hlod_runtime::CutRequest &p_request) {
+		Cut cut;
+		CutHistory history;
+		if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return cut; }
+		cut.result = history.select(p_data, p_request);
+		for (uint32_t i = 0; i < cut.result.selected_count; ++i) { cut.nodes.push_back(history.selected_node(i)); }
+		for (uint32_t i = 0; i < history.demand_count(); ++i) { cut.demand.push_back(history.demand_node(i)); }
+		return cut;
+	};
+	const auto same = [](const Cut &a, const Cut &b) {
+		return a.result.status == b.result.status && a.result.selected_splats == b.result.selected_splats &&
+				a.result.estimated_records == b.result.estimated_records && a.result.budget_bound == b.result.budget_bound &&
+				a.nodes == b.nodes && a.demand == b.demand;
+	};
+	GaussianSplatHlodRuntimeData clean, leaf_only, outdated;
+	tree(clean);
+	tree(leaf_only);
+	tree(outdated);
+	for (auto *data : { &leaf_only, &outdated }) {
+		data->edit_revision = 1;
+		data->edit_state.resize(7);
+		data->edit_state.fill(GaussianSplatHlodRuntimeData::EDIT_CLEAN);
+		data->edit_state.write[5] = GaussianSplatHlodRuntimeData::EDIT_LEAF; // A child of node 2.
+	}
+	outdated.edit_state.write[0] = outdated.edit_state.write[2] = GaussianSplatHlodRuntimeData::EDIT_OUTDATED;
+	outdated.prepare_placement_reserve();
+	CHECK(outdated.placement_node_pages == clean.placement_node_pages); // They have their pages like other nodes.
+
+	// The budget admits one of the two groups. Without an edit the first in the order gets it, with one the edited.
+	auto r = request();
+	r.splat_budget = 10;
+	CHECK(same(select(clean, r), select(outdated, r))); // Only a view that asks for it.
+	r.outdated_first = true;
+	CHECK(select(clean, r).nodes == std::vector<uint32_t>{ 2, 3, 4 });
+	const Cut edited = select(outdated, r);
+	CHECK(edited.nodes == std::vector<uint32_t>{ 1, 5, 6 });
+	CHECK(edited.result.status == CutHistory::COMPLETE);
+	CHECK(edited.result.selected_splats == 10);
+	// The same for what is asked of the disk.
+	uint8_t resident[7] = { 1, 1, 1, 0, 0, 0, 0 };
+	auto missing = r;
+	missing.resident = resident;
+	missing.resident_count = 7;
+	CHECK(select(clean, missing).demand == std::vector<uint32_t>{ 3, 4 });
+	CHECK(select(outdated, missing).demand == std::vector<uint32_t>{ 5, 6 });
+	// No room for the edited group: it stays coarse and is drawn, nothing is empty and no cap is passed.
+	r.splat_budget = 4;
+	const Cut coarse = select(outdated, r);
+	CHECK(coarse.result.status == CutHistory::COMPLETE);
+	CHECK(coarse.nodes == std::vector<uint32_t>{ 1, 2 });
+	{
+		// An edited group that does not fit is skipped. The next one gets the budget, as it does without the edit.
+		GaussianSplatHlodRuntimeData large;
+		tree(large);
+		large.edit_revision = 1;
+		large.edit_state = outdated.edit_state;
+		large.nodes.write[5].topology.payload_count = large.nodes.write[6].topology.payload_count = 40;
+		large.prepare_placement_reserve();
+		auto small = request();
+		small.outdated_first = true;
+		small.splat_budget = 10;
+		const Cut skipped = select(large, small);
+		CHECK(skipped.nodes == std::vector<uint32_t>{ 2, 3, 4 });
+		CHECK(skipped.result.budget_bound);
+	}
+	{
+		// A parked view goes on drawing what it has while the edited group is loaded.
+		uint8_t loaded[7] = { 1, 1, 1, 1, 1, 0, 0 };
+		auto parked = request();
+		parked.stationary_stream = true;
+		parked.resident = loaded;
+		parked.resident_count = 7;
+		const Cut before = select(outdated, parked);
+		parked.outdated_first = true;
+		const Cut during = select(outdated, parked);
+		CHECK(before.nodes == std::vector<uint32_t>{ 2, 3, 4 });
+		CHECK(during.nodes == before.nodes);
+		CHECK(during.demand == std::vector<uint32_t>{ 5, 6 });
+	}
+	// Fine enough as it is: an edit alone is no reason to refine.
+	auto far_away = request();
+	far_away.tau_pixels = 1000;
+	CHECK(select(outdated, far_away).nodes == std::vector<uint32_t>{ 0 });
+
+	// Over many caps, tolerances and loaded sets: a snapshot without outdated nodes gives the cut and the demand of today, and
+	// where no cap decides the order, an outdated one does too.
+	uint32_t compared = 0, reordered = 0;
+	for (uint32_t loaded = 0; loaded < 128; ++loaded) {
+		for (uint32_t splats : { 2u, 4u, 8u, 10u, 12u, 16u, 100u }) {
+			for (double tau : { 0.5, 1.0, 15.0, 17.0, 25.0, 45.0 }) {
+				for (bool fade : { false, true }) {
+					uint8_t ready[7];
+					for (int i = 0; i < 7; ++i) { ready[i] = uint8_t((loaded >> i) & 1u); }
+					auto c = request();
+					c.splat_budget = splats;
+					c.tau_pixels = tau;
+					c.crossfade = fade;
+					c.resident = ready;
+					c.resident_count = 7;
+					const Cut today = select(clean, c), leaf = select(leaf_only, c);
+					CHECK_MESSAGE(same(today, select(outdated, c)), "not asked for: loaded ", loaded, " splats ", splats, " tau ", tau);
+					c.outdated_first = true;
+					const Cut old = select(outdated, c);
+					CHECK_MESSAGE(same(today, leaf), "loaded ", loaded, " splats ", splats, " tau ", tau);
+					CHECK_MESSAGE(old.result.selected_splats <= splats, "loaded ", loaded, " splats ", splats, " tau ", tau);
+					CHECK_MESSAGE((old.result.status == today.result.status || splats < 100), "loaded ", loaded, " splats ", splats, " tau ", tau);
+					if (splats == 100) { CHECK_MESSAGE(old.nodes == today.nodes, "loaded ", loaded, " tau ", tau); }
+					++compared;
+					reordered += old.nodes != today.nodes ? 1u : 0u;
+				}
+			}
+		}
+	}
+	MESSAGE("compared ", compared, " requests, the edit changed ", reordered);
+	CHECK(reordered > 0);
+	// The other caps hold as well: nodes, records and pages.
+	const double all_records = select(clean, request()).result.estimated_records;
+	uint32_t bound = 0;
+	for (uint32_t node_budget = 1; node_budget <= 7; ++node_budget) {
+		for (double share : { 0.3, 0.6, 0.9, 1.3, 10.0 }) {
+			for (uint64_t pages : { uint64_t(0), uint64_t(3), uint64_t(6), uint64_t(8), uint64_t(12) }) {
+				auto c = request();
+				c.node_budget = node_budget;
+				c.record_budget = MAX(1.0, all_records * share);
+				c.page_splats = pages ? 2 : 0;
+				c.page_budget = pages;
+				const Cut today = select(clean, c);
+				c.outdated_first = true;
+				const Cut old = select(outdated, c);
+				CHECK_MESSAGE(old.result.status == today.result.status, "nodes ", node_budget, " share ", share, " pages ", pages);
+				CHECK_MESSAGE(old.result.selected_count <= node_budget, "nodes ", node_budget, " share ", share, " pages ", pages);
+				if (old.result.status == CutHistory::COMPLETE) {
+					CHECK_MESSAGE(old.result.estimated_records <= c.record_budget, "nodes ", node_budget, " share ", share, " pages ", pages);
+				}
+				CHECK_MESSAGE((pages == 0 || old.result.status != CutHistory::COMPLETE || old.result.demanded_closure_pages <= pages), "nodes ", node_budget, " share ", share, " pages ", pages);
+				bound += old.nodes != std::vector<uint32_t>{ 3, 4, 5, 6 } ? 1u : 0u;
+			}
+		}
+	}
+	CHECK(bound > 0);
+}
 TEST_CASE("[GaussianSplatting][HLOD] runtime cut retains complete parent on unavailable child and rejects invalid arithmetic") {
 	GaussianSplatHlodRuntimeData data;
 	tree(data);
