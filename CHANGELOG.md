@@ -475,6 +475,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Large PLY loads report when they would use too much memory** (#762). The error gives the estimated peak and the load budget
+  before the splats are allocated, and suggests freeing memory, splitting or downsampling the scan, or importing a paged world.
 - **No more crash when a splat world is exchanged with a tight memory budget.** If the new world did not fit in the route's budget
   while the old one was still being freed, it was streamed first, and the program crashed a few frames later, when it would have
   fitted whole. The same could happen after a view had been larger for a while and the budget shrank.
