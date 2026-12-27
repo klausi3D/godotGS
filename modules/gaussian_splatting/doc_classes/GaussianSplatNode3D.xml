@@ -112,7 +112,7 @@
 			<return type="void" />
 			<param index="0" name="bias" type="float" />
 			<description>
-				Sets the LOD bias multiplier (0.1 to 4.0). Higher values keep more splats visible at greater distances.
+				Sets [member quality/lod_bias]. A higher value can cull small or distant splats sooner.
 			</description>
 		</method>
 		<method name="get_lod_bias">
@@ -653,10 +653,10 @@
 			The quality preset controlling LOD, distance, and splat count tradeoffs.
 		</member>
 		<member name="quality/lod_bias" type="float" setter="set_lod_bias" getter="get_lod_bias" default="1.0">
-			LOD bias multiplier (0.1 to 4.0). Higher values keep more splats visible at distance.
+			LOD bias multiplier (0.1 to 4.0). With LOD enabled, the renderer multiplies the minimum screen size by this value and divides a positive [member quality/max_render_distance] by it. For example, a bias of [code]2[/code] reduces a 100 m per-splat limit to 50 m. Choose the Custom preset to edit this value.
 		</member>
 		<member name="quality/max_render_distance" type="float" setter="set_max_render_distance" getter="get_max_render_distance" default="1000.0">
-			Maximum rendering distance in meters. While LOD is enabled, splats farther than this distance divided by the LOD bias are not drawn, and streamed chunks whose bounds lie entirely beyond that distance are neither discovered nor loaded. Exception: predictive prefetch, which loads chunks around the camera's predicted position, measures the same limit from that position rather than from the camera. With LOD disabled or a value of [code]0[/code] there is no limit: streaming then discovers chunks up to the camera's far plane or 10,000 m, whichever is nearer.
+			Maximum rendering distance in meters. At runtime the node checks its bounds against this distance. With LOD enabled, the renderer also checks each object splat against the distance divided by [member quality/lod_bias]. A value of [code]0[/code] disables the distance limit. When a [GaussianSplatWorld3D] supplies the shared renderer's settings, the per-splat test uses the world's distance and bias.
 		</member>
 		<member name="quality/max_splat_count" type="int" setter="set_max_splat_count" getter="get_max_splat_count" default="1000000">
 			Maximum number of splats to render per frame. The limit is renderer-wide, so it applies only while this node owns its shared renderer's settings. While a [GaussianSplatWorld3D] on the same renderer has a renderable submission (in-memory, file-backed or paged data), the world's [member GaussianSplatWorld3D.quality/max_splat_count] applies instead, together with the world's LOD, frustum culling and async upload settings. When that submission ends, for example because the world is removed, the node takes the settings back on its next update.
