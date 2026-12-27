@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `172` documented functions, `44` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
+Coverage summary: `173` documented functions, `44` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -1277,8 +1277,12 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td>The depth slope of a payload, from its three places.</td>
     </tr>
     <tr>
+      <td><pre><code>gs_depth_slope(vec3 raw_cov, vec2 screen_depth_cov, float depth_per_pixel)</code></pre></td>
+      <td>#1922: the depth slope of a splat, in depth per pixel, from its projected covariance BEFORE the low-pass dilation: the conditional mean of the depth across the screen, raw_cov^-1 * screen_depth_cov (raw_cov = (xx, xy, yy) in px^2, screen_depth_cov in px x depth). The dilation widens a splat far below a pixel without changing its depth; a slope from the dilated covariance shrinks by about sigma^2 / (sigma^2 + 0.3), so the widened footprint lay at the depth of the centre and a floor showed through a rug just above it. The slope from the raw covariance continues the splat's own plane under the widened footprint. It is held at GS_DEPTH_SLOPE_MAX_COT x depth_per_pixel (the depth of one pixel's width at the splat's distance over the focal length), so a splat seen edge-on, whose raw covariance is nearly singular, keeps a bounded slope; a non-finite one becomes 0.</td>
+    </tr>
+    <tr>
       <td><pre><code>gs_depth_offset_exceeds(float offset, float centre, float room, bool orthographic)</code></pre></td>
-      <td>#1922: is the depth of a splat at a pixel more than `room` behind the depth of its centre? `offset` is the depth slope of the payload times the distance of the pixel from the centre: the conditional mean of the projected Gaussian. Under perspective 1 / depth, not depth, is linear on a plane, so a flat splat is offset * centre / (centre - offset) behind its centre. The offset is bounded by the depth extent of the splat, so that factor differs from 1 only for a splat that is large for its distance; there it is held at 2. Written without the division.</td>
+      <td>#1922: is the depth of a splat at a pixel more than `room` behind the depth of its centre? `offset` is the depth slope of the payload (gs_depth_slope) times the distance of the pixel from the centre. Under perspective 1 / depth, not depth, is linear on a plane, so a flat splat is offset * centre / (centre - offset) behind its centre. That factor differs from 1 only where the offset is a sizeable part of the distance; there it is held at 2. Written without the division.</td>
     </tr>
     <tr>
       <td><pre><code>gs_depth_behind_centre(float offset, float centre, bool orthographic)</code></pre></td>
@@ -1398,7 +1402,7 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     </tr>
     <tr>
       <td><pre><code>project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale, out vec2 depth_slope)</code></pre></td>
-      <td>Project a Gaussian into screen space and derive its 2D covariance. `alpha_rescale` is the Mip-Splatting α-rescale companion (Yu et al. 2024 §3.3), sqrt(det(Σ_raw) / det(Σ_filtered)). The host decides per instance row (`compensate` = GS_INSTANCE_FLAG_ANTIALIASED, core/gs_low_pass_compensation.h): assets trained with antialiasing (#1173; gsplat `rasterize_mode="antialiased"`) and classic scans without merged HLOD levels (#1737). Classic training expects the uncompensated dilation at its own resolution, where the two differ little; seen from farther away the fixed 0.3 px² covers too much of the scene. Defaults to 1.0 on early-return paths so non-rendering splats are unaffected. depth_slope (#1922): change of the view depth across the screen, in world units per pixel. The mean depth of a Gaussian at the screen offset d from its centre is centre depth + dot(depth_slope, d), the conditional mean of its projected covariance.</td>
+      <td>Project a Gaussian into screen space and derive its 2D covariance. `alpha_rescale` is the Mip-Splatting α-rescale companion (Yu et al. 2024 §3.3), sqrt(det(Σ_raw) / det(Σ_filtered)). The host decides per instance row (`compensate` = GS_INSTANCE_FLAG_ANTIALIASED, core/gs_low_pass_compensation.h): assets trained with antialiasing (#1173; gsplat `rasterize_mode="antialiased"`) and classic scans without merged HLOD levels (#1737). Classic training expects the uncompensated dilation at its own resolution, where the two differ little; seen from farther away the fixed 0.3 px² covers too much of the scene. Defaults to 1.0 on early-return paths so non-rendering splats are unaffected. depth_slope (#1922): change of the view depth across the screen, in world units per pixel. The mean depth of a Gaussian at the screen offset d from its centre is centre depth + dot(depth_slope, d), the conditional mean of its projected covariance before the low-pass dilation (gs_depth_slope), held at a grazing limit.</td>
     </tr>
     <tr>
       <td><pre><code>gs_receiver_shape(vec3 scale, vec3 point, vec3 conic, out GsReceiverShape shape)</code></pre></td>
