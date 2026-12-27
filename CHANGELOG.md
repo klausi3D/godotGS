@@ -469,6 +469,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `payload_mode` `empty` and `total_splats` 0 while it was drawn. Now `payload_mode` is `hlod_paged_v4`, as in
   `GaussianSplatWorld.get_payload_mode()`, `payload_streamable` and `payload_source_active` are `true`,
   `payload_resident_only_reason` is empty, and `total_splats` is the number of splats in the file.
+- **Reading a performance monitor can no longer meet a text that is being replaced** (#1030). With a separate render thread
+  (`rendering/driver/threads/thread_model`), the `gaussian_splatting/...` monitors looked at two texts of the renderer before
+  they waited for the frame being drawn. They now look at numbers only.
 - **Glass in the first picture of a splat world is right within moments, also with a tight memory budget**. With little room in
   `rendering/gaussian_splatting/hlod/route_vram_budget_mb` the splats could cover the glass for a minute after the start (#1949)
 - **Editing the splats of a shown world from a thread no longer ends the program**. A world that is drawn from memory without a

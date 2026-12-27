@@ -34,9 +34,10 @@ static uint64_t _monitor_snapshot_cache_key(const GaussianSplatRenderer *p_rende
     const GaussianSplatRenderer::DebugState &debug_state = p_renderer->get_debug_state();
     const GaussianSplatRenderer::PerformanceMetrics &metrics = p_renderer->get_performance_state().metrics;
 
+    // Numbers only. Nothing has waited for the render thread yet, and it may be replacing the strings, lists and dictionaries
+    // of these states right now (#1030). The route strings are covered by the change number.
     uint64_t key = frame_state.frame_counter;
-    key = _combine_monitor_cache_key(key, static_cast<uint64_t>(debug_state.route_uid.hash()));
-    key = _combine_monitor_cache_key(key, static_cast<uint64_t>(debug_state.sort_route_uid.hash()));
+    key = _combine_monitor_cache_key(key, p_renderer->get_monitor_change_number());
     key = _combine_monitor_cache_key(key, debug_state.last_stage_metrics_valid ? 1ULL : 0ULL);
     if (debug_state.last_stage_metrics_valid) {
         const float stage_cull_ms = _sanitize_ms(debug_state.last_stage_metrics.cull.cull_time_ms);
@@ -177,6 +178,11 @@ int GaussianSplattingPerformanceMonitors::test_read_renderers() const {
         live += renderer->get_instance_id().is_valid() ? 1 : 0;
     }
     return live;
+}
+
+String GaussianSplattingPerformanceMonitors::test_read_route_uid() const {
+    const ReadScope scope(this);
+    return _get_route_uid();
 }
 #endif
 

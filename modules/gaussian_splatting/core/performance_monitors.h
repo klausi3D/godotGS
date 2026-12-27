@@ -94,6 +94,7 @@ public:
 
 #ifdef TESTS_ENABLED
     int test_read_renderers() const; // Reads a member of every registered renderer; how many there are. Any thread.
+    String test_read_route_uid() const; // What the monitor of that name returns.
     void test_hold_renderers(LocalVector<Ref<GaussianSplatRenderer>> &r_held) const;
 #endif
 

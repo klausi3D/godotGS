@@ -28,6 +28,7 @@
 #include "../core/gaussian_splat_manager.h"
 #include "../core/gaussian_splat_world.h"
 #include "../core/gs_chunk_constants.h"
+#include "../core/performance_monitors.h"
 #include "../core/streaming_chunk_payload_source.h"
 #include "../core/gs_project_settings.h"
 #include "../nodes/gaussian_splat_world_3d.h"
@@ -1274,6 +1275,45 @@ TEST_CASE("[GaussianSplatting] Multiview viewports are refused with a skip route
 	scene_data.view_count = 1;
 	renderer->render_scene_instance(&render_data);
 	CHECK(int64_t(renderer->get_render_stats().get("hlod_multiview_refused_views", -1)) == 2);
+}
+
+// The monitors keep their last answer until a number moves. They must not look at the route strings to find out: nothing has
+// waited for the render thread at that point, and it may be replacing them (#1030). The read of a freed string is a race that
+// no run shows reliably, so this checks what follows from it: a string that changed alone goes unnoticed, and every way in
+// which the renderer changes it is noticed, also a skipped frame, which does not advance frame_counter.
+TEST_CASE("[GaussianSplatting] The route monitor follows the route without reading the renderer's strings first (#1030)") {
+	GaussianSplattingPerformanceMonitors::create_singleton();
+	const GaussianSplattingPerformanceMonitors *monitors = GaussianSplattingPerformanceMonitors::get_singleton();
+	Ref<GaussianSplatRenderer> renderer;
+	renderer.instantiate();
+	if (!monitors || !renderer.is_valid()) { FAIL("no monitors or no renderer"); return; }
+	if (monitors->get_monitor_source_info().splat_renderer != renderer->get_instance_id()) {
+		FAIL("the monitors do not report this renderer");
+		return;
+	}
+
+	RenderSceneDataRD scene_data;
+	scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
+	scene_data.view_count = 2;
+	RenderDataRD render_data;
+	render_data.scene_data = &scene_data;
+	const String refused = RenderRouteUID::COMMON_SKIP_MULTIVIEW_UNSUPPORTED;
+	renderer->render_scene_instance(&render_data);
+	CHECK(monitors->test_read_route_uid() == refused);
+
+	renderer->get_debug_state().route_uid = "TEST.ALONE";
+	CHECK_MESSAGE(monitors->test_read_route_uid() == refused, "the monitor has read the string before it waited");
+
+	// A skipped frame with another route. All other numbers of the key stay as they were.
+	const uint64_t frames = renderer->get_frame_state().frame_counter;
+	renderer->render_scene_instance(&render_data);
+	renderer->get_debug_state().route_uid = "TEST.SKIPPED_FRAME";
+	CHECK(renderer->get_frame_state().frame_counter == frames);
+	CHECK(monitors->test_read_route_uid() == "TEST.SKIPPED_FRAME");
+
+	renderer->get_debug_state().route_uid = "TEST.FORCED_SORT";
+	renderer->force_sort_for_view(Transform3D());
+	CHECK(monitors->test_read_route_uid() == "TEST.FORCED_SORT");
 }
 
 TEST_CASE("[GaussianSplatting] Instanced readiness gate requires quantization buffer when enabled") {
