@@ -592,8 +592,25 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 				state.hlod_route_ledger.live_bytes(RouteOwnedLedger::BUNDLE), " bytes, the bundle ", state.hlod_relative.bytes);
 		CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= state.hlod_budget_g_bytes, "route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", state.hlod_budget_g_bytes);
 		const Vector<Vector<uint8_t>> prepared = buffers();
+		const struct { const char *name; int64_t record; } layout[] = {
+			{ "atlas", int64_t(quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian)) }, { "chunk_meta", int64_t(sizeof(ChunkMetaGPU)) },
+			{ "asset_chunk_index", int64_t(sizeof(AssetChunkIndexGPU)) }, { "asset_meta", int64_t(sizeof(AssetMetaGPU)) }, { "quantization", int64_t(sizeof(ChunkQuantizationGPU)) }
+		};
 		for (int i = 0; i < direct.size(); ++i) {
-			CHECK_MESSAGE((!direct[i].is_empty() && direct[i] == prepared[i]), "buffer ", i, " differs (", direct[i].size(), " and ", prepared[i].size(), " bytes)");
+			const int64_t size = direct[i].size();
+			CHECK_MESSAGE((size != 0 && size == prepared[i].size()), layout[i].name, ": ", size, " and ", prepared[i].size(), " bytes");
+			if (size != prepared[i].size()) { continue; }
+			// Every byte, and on a difference the first word of it: which record, and where in the record.
+			int64_t at = 0;
+			while (at < size && direct[i][at] == prepared[i][at]) { ++at; }
+			at -= at % 4;
+			uint32_t words[2] = {};
+			if (at < size) {
+				memcpy(&words[0], direct[i].ptr() + at, sizeof(uint32_t));
+				memcpy(&words[1], prepared[i].ptr() + at, sizeof(uint32_t));
+			}
+			CHECK_MESSAGE(at == size, layout[i].name, " differs first in record ", at / layout[i].record, " at byte ", at % layout[i].record, " of ", layout[i].record,
+					": ", words[0], " applied at once, ", words[1], " prepared");
 		}
 	}
 }
