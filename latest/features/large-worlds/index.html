@@ -5713,7 +5713,7 @@ exports a synthetic paged world and checks each row of this table in the exporte
 <tbody>
 <tr>
 <td>Detail threshold</td>
-<td><code>quality/hlod_tau_px</code> on <code>GaussianSplatWorld3D</code>. <code>0</code> uses the project setting <code>rendering/gaussian_splatting/lod/hlod_tau_px</code> (default <code>1</code> pixel). <code>quality/lod_bias</code> scales it.</td>
+<td><code>quality/hlod_tau_px</code> on <code>GaussianSplatWorld3D</code>. <code>0</code> uses the project setting <code>rendering/gaussian_splatting/lod/hlod_tau_px</code> (default <code>1</code> pixel). <code>quality/lod_bias</code> scales it. Below 1.5 pixels per splat a finer level is not loaded, whatever the threshold; for every leaf, switch LOD off (<code>quality/lod_enabled = false</code>) if the memory holds them.</td>
 </tr>
 <tr>
 <td>Level transitions</td>
