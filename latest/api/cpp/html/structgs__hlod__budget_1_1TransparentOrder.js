@@ -1,11 +1,15 @@
 var structgs__hlod__budget_1_1TransparentOrder =
 [
     [ "View", "structgs__hlod__budget_1_1TransparentOrder_1_1View.html", "structgs__hlod__budget_1_1TransparentOrder_1_1View" ],
+    [ "give_up", "structgs__hlod__budget_1_1TransparentOrder.html#aa466b80c45850dd772b89e13547292d8", null ],
     [ "may_ask", "structgs__hlod__budget_1_1TransparentOrder.html#a550ee990ad4d990e6030c4e6520e22bb", null ],
     [ "pool_replaced", "structgs__hlod__budget_1_1TransparentOrder.html#a887c51c1c88693e37805431f9a2d090a", null ],
     [ "refuse", "structgs__hlod__budget_1_1TransparentOrder.html#ac63ef0bb26949e90981420d44fa32d2c", null ],
     [ "reserve_expired", "structgs__hlod__budget_1_1TransparentOrder.html#a3e18e1d9fc773c8586e697c521ebf4ed", null ],
+    [ "settled", "structgs__hlod__budget_1_1TransparentOrder.html#adcf3b0ef5d52d70833e6e0fe617fe2f5", null ],
     [ "stop_waiting", "structgs__hlod__budget_1_1TransparentOrder.html#a04ce9deed6c281ca2dbff671df4c8afb", null ],
+    [ "ask_when_free", "structgs__hlod__budget_1_1TransparentOrder.html#a8990f350f4fb6cf1cc0ee86518010fa0", null ],
+    [ "asked_early_msec", "structgs__hlod__budget_1_1TransparentOrder.html#a371497f1251b1f46ad206d7b846390a2", null ],
     [ "asked_msec", "structgs__hlod__budget_1_1TransparentOrder.html#a1b73d3aded0509dbe594d9dd5da5ad28", null ],
     [ "freed_bytes", "structgs__hlod__budget_1_1TransparentOrder.html#add02ab84756d08f63a92c24ec2575af6", null ],
     [ "gave_way", "structgs__hlod__budget_1_1TransparentOrder.html#a0288834e536349318d894b6f57ed502a", null ],

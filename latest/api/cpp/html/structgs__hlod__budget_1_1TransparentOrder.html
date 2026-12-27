@@ -108,6 +108,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a550ee990ad4d990e6030c4e6520e22bb" id="r_a550ee990ad4d990e6030c4e6520e22bb"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a550ee990ad4d990e6030c4e6520e22bb">may_ask</a> (uint64_t p_price, uint64_t p_now_msec) const</td></tr>
 <tr class="memitem:a04ce9deed6c281ca2dbff671df4c8afb" id="r_a04ce9deed6c281ca2dbff671df4c8afb"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a04ce9deed6c281ca2dbff671df4c8afb">stop_waiting</a> ()</td></tr>
 <tr class="memitem:ac63ef0bb26949e90981420d44fa32d2c" id="r_ac63ef0bb26949e90981420d44fa32d2c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac63ef0bb26949e90981420d44fa32d2c">refuse</a> (uint64_t p_price, uint64_t p_now_msec)</td></tr>
+<tr class="memitem:aa466b80c45850dd772b89e13547292d8" id="r_aa466b80c45850dd772b89e13547292d8"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa466b80c45850dd772b89e13547292d8">give_up</a> (bool p_settling, uint64_t p_now_msec)</td></tr>
+<tr class="memitem:adcf3b0ef5d52d70833e6e0fe617fe2f5" id="r_adcf3b0ef5d52d70833e6e0fe617fe2f5"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adcf3b0ef5d52d70833e6e0fe617fe2f5">settled</a> (uint64_t p_now_msec)</td></tr>
 <tr class="memitem:a887c51c1c88693e37805431f9a2d090a" id="r_a887c51c1c88693e37805431f9a2d090a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a887c51c1c88693e37805431f9a2d090a">pool_replaced</a> ()</td></tr>
 <tr class="memitem:a3e18e1d9fc773c8586e697c521ebf4ed" id="r_a3e18e1d9fc773c8586e697c521ebf4ed"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3e18e1d9fc773c8586e697c521ebf4ed">reserve_expired</a> (uint64_t p_now_msec) const</td></tr>
 </table><table class="memberdecls">
@@ -124,12 +126,43 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a1b73d3aded0509dbe594d9dd5da5ad28" id="r_a1b73d3aded0509dbe594d9dd5da5ad28"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1b73d3aded0509dbe594d9dd5da5ad28">asked_msec</a> = 0</td></tr>
 <tr class="memitem:a5a458179c8b179f0d6f5552f0c609a6f" id="r_a5a458179c8b179f0d6f5552f0c609a6f"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__transparent__order_1_1RetryHold.html">gs_transparent_order::RetryHold</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5a458179c8b179f0d6f5552f0c609a6f">hold</a></td></tr>
 <tr class="memitem:a7e721c7d40efc97900311b555e56226c" id="r_a7e721c7d40efc97900311b555e56226c"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7e721c7d40efc97900311b555e56226c">refused_price</a> = 0</td></tr>
+<tr class="memitem:a8990f350f4fb6cf1cc0ee86518010fa0" id="r_a8990f350f4fb6cf1cc0ee86518010fa0"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8990f350f4fb6cf1cc0ee86518010fa0">ask_when_free</a> = false</td></tr>
+<tr class="memitem:a371497f1251b1f46ad206d7b846390a2" id="r_a371497f1251b1f46ad206d7b846390a2"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a371497f1251b1f46ad206d7b846390a2">asked_early_msec</a> = 0</td></tr>
 <tr class="memitem:ad4450cfb287ad1b266b9bae5bff69644" id="r_ad4450cfb287ad1b266b9bae5bff69644"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad4450cfb287ad1b266b9bae5bff69644">refusals</a> = 0</td></tr>
 <tr class="memitem:a03252c7257cb6d182575932f1b3e60a9" id="r_a03252c7257cb6d182575932f1b3e60a9"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a03252c7257cb6d182575932f1b3e60a9">waits</a> = 0</td></tr>
 <tr class="memitem:a73b10f1f0276bf84435be334876bc732" id="r_a73b10f1f0276bf84435be334876bc732"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a73b10f1f0276bf84435be334876bc732">pool_yields</a> = 0</td></tr>
 <tr class="memitem:ae2680fa1ef00d8d6e2332a883361bb1b" id="r_ae2680fa1ef00d8d6e2332a883361bb1b"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae2680fa1ef00d8d6e2332a883361bb1b">releases</a> = 0</td></tr>
 </table>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
+<a id="aa466b80c45850dd772b89e13547292d8" name="aa466b80c45850dd772b89e13547292d8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa466b80c45850dd772b89e13547292d8">&#9670;&#160;</a></span>give_up()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void gs_hlod_budget::TransparentOrder::give_up </td>
+          <td>(</td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_settling</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_now_msec</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a550ee990ad4d990e6030c4e6520e22bb" name="a550ee990ad4d990e6030c4e6520e22bb"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a550ee990ad4d990e6030c4e6520e22bb">&#9670;&#160;</a></span>may_ask()</h2>
 
@@ -238,6 +271,31 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="adcf3b0ef5d52d70833e6e0fe617fe2f5" name="adcf3b0ef5d52d70833e6e0fe617fe2f5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#adcf3b0ef5d52d70833e6e0fe617fe2f5">&#9670;&#160;</a></span>settled()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void gs_hlod_budget::TransparentOrder::settled </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_now_msec</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a04ce9deed6c281ca2dbff671df4c8afb" name="a04ce9deed6c281ca2dbff671df4c8afb"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a04ce9deed6c281ca2dbff671df4c8afb">&#9670;&#160;</a></span>stop_waiting()</h2>
 
@@ -264,6 +322,34 @@ Public Attributes</h2></td></tr>
 </div>
 </div>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
+<a id="a8990f350f4fb6cf1cc0ee86518010fa0" name="a8990f350f4fb6cf1cc0ee86518010fa0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8990f350f4fb6cf1cc0ee86518010fa0">&#9670;&#160;</a></span>ask_when_free</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod_budget::TransparentOrder::ask_when_free = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a371497f1251b1f46ad206d7b846390a2" name="a371497f1251b1f46ad206d7b846390a2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a371497f1251b1f46ad206d7b846390a2">&#9670;&#160;</a></span>asked_early_msec</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_budget::TransparentOrder::asked_early_msec = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a1b73d3aded0509dbe594d9dd5da5ad28" name="a1b73d3aded0509dbe594d9dd5da5ad28"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a1b73d3aded0509dbe594d9dd5da5ad28">&#9670;&#160;</a></span>asked_msec</h2>
 
