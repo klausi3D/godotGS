@@ -622,7 +622,8 @@ const float GS_ORTHO_MIN_FOCAL_PX_PER_UNIT = 1e-6;
 // seen from farther away the fixed 0.3 px² covers too much of the scene.
 // Defaults to 1.0 on early-return paths so non-rendering splats are unaffected.
 // depth_slope (#1922): change of the view depth across the screen, in world units per pixel. The mean depth of a Gaussian at the
-// screen offset d from its centre is centre depth + dot(depth_slope, d), the conditional mean of its projected covariance.
+// screen offset d from its centre is centre depth + dot(depth_slope, d), the conditional mean of its projected covariance before the
+// low-pass dilation (gs_depth_slope), held at a grazing limit.
 vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale, out vec2 depth_slope) {
     depth_slope = vec2(0.0);
     raw_min_radius = 0.0;  // Default: will be set after valid cov2d computation
@@ -867,6 +868,7 @@ vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out m
     // inner scope so both consumers can reuse the same value.
     float det_raw = cov2d[0][0] * cov2d[1][1] - cov2d[0][1] * cov2d[0][1];
     det_raw = max(det_raw, 1e-8);
+    vec3 raw_cov = vec3(cov2d[0][0], cov2d[0][1], cov2d[1][1]); // the depth slope below is taken before the dilation
 
     // SUBPIXEL CULLING (#797): minor eigenvalue from PRE-low-pass cov2d.
     // The low-pass filter adds a minimum variance floor for stability, which can
@@ -896,13 +898,12 @@ vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out m
     float inv_det = 1.0 / det;
     vec3 conic = vec3(cov2d[1][1] * inv_det, -cov2d[0][1] * inv_det, cov2d[0][0] * inv_det);
 
-    // Covariance of screen position and depth, times the inverse of the screen covariance. Depth is -view z. The perspective J
-    // above is the negated Jacobian, the orthographic one is not, so the sign cancels in the first case only. The conic of
-    // this function belongs to the covariance the slope comes from, which bounds the offset inside the drawn ellipse to the
-    // depth extent of the splat; main() may rebuild the conic for a clamped radius.
+    // Covariance of screen position and depth, times the inverse of the screen covariance before the dilation (gs_depth_slope).
+    // Depth is -view z. The perspective J above is the negated Jacobian, the orthographic one is not, so the sign cancels in the
+    // first case only. |J[0][0]| and |J[1][1]| are the pixels per world unit at the splat (focal / depth, or the orthographic
+    // focal), so their smaller one gives the depth of one pixel for the slope's limit.
     vec2 screen_depth_cov = (J * cov3d[2]).xy * (gs_is_ortho ? -1.0 : 1.0);
-    depth_slope = vec2(conic.x * screen_depth_cov.x + conic.y * screen_depth_cov.y,
-            conic.y * screen_depth_cov.x + conic.z * screen_depth_cov.y);
+    depth_slope = gs_depth_slope(raw_cov, screen_depth_cov, 1.0 / max(min(abs(J[0][0]), abs(J[1][1])), 1e-6));
     return conic;
 }
 

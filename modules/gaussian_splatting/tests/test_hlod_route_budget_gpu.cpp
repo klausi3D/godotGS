@@ -39,6 +39,7 @@
 #include "core/error/error_macros.h"
 #include "core/io/dir_access.h"
 #include "core/os/os.h"
+#include "core/os/thread.h"
 #include "scene/main/scene_tree.h"
 #include "servers/display_server.h"
 #include "scene/main/viewport.h"
@@ -46,6 +47,9 @@
 #include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_scene_data_rd.h"
 #include "servers/rendering/rendering_server_globals.h"
+
+#include <atomic>
+#include <memory>
 
 namespace TestHlodRouteBudget {
 
@@ -795,6 +799,59 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	CHECK(outcomes[0].reason == outcomes[1].reason);
 	CHECK(outcomes[0].warnings == outcomes[1].warnings);
 	CHECK(outcomes[0].said == outcomes[1].said);
+}
+
+// #1960: the node is cleared right after the exchange. The packed records of the shown world wait for their worker by then and are
+// the last to know it. A script may know the world and its splats, so both have to end on the main thread all the same.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a world cleared right after its exchange is freed on the main thread (#1960)") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	struct End {
+		std::atomic<int> on_main{ 0 }, elsewhere{ 0 };
+		int count() const { return on_main.load() + elsewhere.load(); }
+	};
+	const std::shared_ptr<End> world_end = std::make_shared<End>(), data_end = std::make_shared<End>();
+	struct Watch : public RefCounted { // Goes with the object that holds it as metadata.
+		std::shared_ptr<End> end;
+		~Watch() { ++(Thread::is_main_thread() ? end->on_main : end->elsewhere); }
+	};
+	const auto watch = [](Object *p_object, const std::shared_ptr<End> &p_end) {
+		Watch *watching = memnew(Watch);
+		watching->end = p_end;
+		p_object->set_meta(SNAME("watch"), Ref<RefCounted>(watching));
+	};
+	const Ref<GaussianSplatWorld> first = baked_wall_world();
+	Ref<GaussianSplatWorld> second = dense_wall_world(20000u);
+	REQUIRE(second->bake_hlod() == OK);
+	watch(second.ptr(), world_end);
+	watch(second->get_gaussian_data().ptr(), data_end);
+	Scene scene(false);
+	scene.add_world(first);
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	scene.world_node->set_world(second);
+	REQUIRE_MESSAGE(scene.world_node->get_edit_status() == GaussianSplatWorld3D::EDIT_STATUS_UPDATING, "premise: the world was not prepared");
+	// Cleared in the very frame of the exchange, before it is drawn: the renderer lets go as early as it can.
+	const auto exchanged = TestGaussianSplatting::gs_pump_until([&]() {
+		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+		if (scene.world_node->get_edit_status() != GaussianSplatWorld3D::EDIT_STATUS_UPDATING) { return true; }
+		render_frame(scene.tree, renderer, target, view);
+		return false;
+	});
+	if (!exchanged.ready()) { FAIL("premise: the world was not exchanged ", exchanged.describe()); return; }
+	second.unref();
+	scene.world_node->set_world(Ref<GaussianSplatWorld>());
+	CHECK_MESSAGE(world_end->count() == 0, "premise: nothing held the world after the node was cleared");
+	const auto freed = TestGaussianSplatting::gs_pump_until([&]() {
+		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+		render_frame(scene.tree, renderer, target, view);
+		return world_end->count() > 0 && data_end->count() > 0;
+	});
+	CHECK_MESSAGE(freed.ready(), "the world or its splats were not freed ", freed.describe());
+	CHECK_MESSAGE(world_end->elsewhere.load() == 0, "the world ended on a worker");
+	CHECK_MESSAGE(data_end->elsewhere.load() == 0, "the splats of the world ended on a worker");
 }
 
 // N-c3-3 (plan B11): bytes the route frees stay counted until the device frees them. The device frees a resource when the

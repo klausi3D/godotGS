@@ -34,9 +34,10 @@ static uint64_t _monitor_snapshot_cache_key(const GaussianSplatRenderer *p_rende
     const GaussianSplatRenderer::DebugState &debug_state = p_renderer->get_debug_state();
     const GaussianSplatRenderer::PerformanceMetrics &metrics = p_renderer->get_performance_state().metrics;
 
+    // Numbers only. Nothing has waited for the render thread yet, and it may be replacing the strings, lists and dictionaries
+    // of these states right now (#1030). The route strings are covered by the change number.
     uint64_t key = frame_state.frame_counter;
-    key = _combine_monitor_cache_key(key, static_cast<uint64_t>(debug_state.route_uid.hash()));
-    key = _combine_monitor_cache_key(key, static_cast<uint64_t>(debug_state.sort_route_uid.hash()));
+    key = _combine_monitor_cache_key(key, p_renderer->get_monitor_change_number());
     key = _combine_monitor_cache_key(key, debug_state.last_stage_metrics_valid ? 1ULL : 0ULL);
     if (debug_state.last_stage_metrics_valid) {
         const float stage_cull_ms = _sanitize_ms(debug_state.last_stage_metrics.cull.cull_time_ms);
@@ -178,6 +179,11 @@ int GaussianSplattingPerformanceMonitors::test_read_renderers() const {
     }
     return live;
 }
+
+String GaussianSplattingPerformanceMonitors::test_read_route_uid() const {
+    const ReadScope scope(this);
+    return _get_route_uid();
+}
 #endif
 
 bool GaussianSplattingPerformanceMonitors::_is_telemetry_active() const {
@@ -269,23 +275,13 @@ void GaussianSplattingPerformanceMonitors::_register_monitor_definitions(Perform
                 callable_mp(this, &GaussianSplattingPerformanceMonitors::_get_vram_device_textures_mb) },
 
         // Nothing fills these since the chunk-streaming route is gone: they always read 0. They stay registered only because
-        // the open-world proof and the qa_stream_* scenes still read them by name.
-        { "gaussian_splatting/streaming_monitor_ready", unfilled },
-        { "gaussian_splatting/streaming_runtime_capacity_zero", unfilled },
-        { "gaussian_splatting/streaming_runtime_buffer_invalid", unfilled },
-        { "gaussian_splatting/streaming_total_chunks", unfilled },
-        { "gaussian_splatting/streaming_visible_chunks", unfilled },
+        // the open-world proof still reads them by name.
         { "gaussian_splatting/streaming_loaded_chunks", unfilled },
         { "gaussian_splatting/streaming_atlas_published_chunks", unfilled },
         { "gaussian_splatting/streaming_chunks_loaded_this_frame", unfilled },
         { "gaussian_splatting/streaming_chunks_evicted_this_frame", unfilled },
-        { "gaussian_splatting/streaming_visible_count", unfilled },
-        { "gaussian_splatting/streaming_upload_frame_cap_hit", unfilled },
-        { "gaussian_splatting/streaming_upload_bandwidth_cap_hit", unfilled },
-        { "gaussian_splatting/streaming_chunk_load_cap_hit", unfilled },
         { "gaussian_splatting/streaming_vram_chunk_cap_hit", unfilled },
         { "gaussian_splatting/streaming_queue_pressure_active", unfilled },
-        { "gaussian_splatting/vram_evicted_this_frame", unfilled },
     };
 
     registered_monitor_ids.clear();
