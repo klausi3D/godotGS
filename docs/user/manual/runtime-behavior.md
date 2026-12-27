@@ -12,7 +12,16 @@ This page explains what artists usually observe while navigating a splat scene, 
 
 ## The Performance Overlay
 
-The sample project's main scene and scenes made from the project template include a performance overlay, a `GaussianSplatPerformanceOverlay` node. It reports frame timing, the time each GPU pass took, visibility, device memory, and the splat node or world it watches (Inspector › Target Path). Press F3 to hide it. Inspector › Hide Key changes the key, and Inspector › Sections picks what it shows.
+The sample project's main scene and scenes made from the project template include a
+`GaussianSplatPerformanceOverlay` node. It shows frame timing, GPU pass times,
+visibility, device memory and the splat node or world selected in **Target Path**.
+Press F3 to hide it. In the Inspector, use **Hide Key** to change the shortcut
+and **Sections** to choose what to display.
+
+In **GPU PASSES**, `n/a` means a timing is unavailable. A measured zero is valid.
+Each row shows the latest valid sample for that pass, so rows can come from
+different frames. Use **Pass total (same-frame timestamps)** for the combined
+time of one frame. **Frame total age** tells you how many frames behind it is.
 
 <figure markdown="1">
 ![The performance overlay over a captured scene of a white bicycle leaning on a park bench. Left column: FRAME (FPS 25.2), CAMERA, GPU PASSES (overlap sort 22.556 ms, rasterize 8.798 ms, pass total 36.340 ms) and HOST STAGES. Right column: VISIBILITY, DEVICE VRAM (6909.6 MB), LOD, STREAMING, NODE (total splats 6.08M) and MANAGER. The footer reads F3: hide.](../../assets/images/screenshots/runtime-overlay-bicycle.webp){ .gs-shot width="1280" height="720" loading="lazy" }
