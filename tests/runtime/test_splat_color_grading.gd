@@ -154,8 +154,10 @@ func _run() -> void:
 		quit(1)
 		return
 	var renderer := world.get_renderer()
+	# The instance ID of the prepared world: any number but 0, negative too. And how often its buffers were built.
 	var source: int = renderer.get_render_stats().get("hlod_source_generation", 0)
-	_check(source > 0, "The baseline must use a prepared world")
+	var builds: int = renderer.get_render_stats().get("hlod_bundle_builds", 0)
+	_check(source != 0 and builds > 0, "The baseline must use a prepared world")
 
 	var object_grade := ColorGradingResource.new()
 	object_grade.exposure = 1.0
@@ -188,8 +190,8 @@ func _run() -> void:
 	_patch(image, OBJECT_AT, _pixel(baseline, OBJECT_AT), "Object reset")
 	_patch(image, WORLD_AT, _pixel(baseline, WORLD_AT), "World reset")
 	_check(image.get_data() == baseline.get_data(), "Resetting both grades must restore the first picture")
-	_check(world.get_renderer() == renderer and renderer.get_render_stats().get("hlod_source_generation", 0) == source,
-			"Grading must keep the prepared world")
+	_check(world.get_renderer() == renderer and renderer.get_render_stats().get("hlod_source_generation", 0) == source and
+			renderer.get_render_stats().get("hlod_bundle_builds", 0) == builds, "Grading must not build the world again")
 	if _failed:
 		quit(1)
 	else:
