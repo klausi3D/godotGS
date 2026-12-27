@@ -64,13 +64,14 @@ void f(Performance *perf) {
 """
 
 
-def _synthetic_registry() -> str:
+def _synthetic_registry(count: int = guard.EXPECTED_MONITOR_COUNT) -> str:
     """A minimal performance_monitors.cpp shaped like the real one.
 
-    The guard refuses to run on fewer than 50 parsed ids, so the fixture has to
-    carry a realistic table; `registered_one` is the id the "clean" test reads.
+    The guard refuses to run unless it parses exactly EXPECTED_MONITOR_COUNT
+    ids, so the fixture carries that many; `registered_one` is the id the
+    "clean" test reads.
     """
-    ids = ["registered_one"] + ["filler_monitor_%02d" % i for i in range(60)]
+    ids = ["registered_one"] + ["filler_monitor_%02d" % i for i in range(count - 1)]
     rows = "\n".join(
         '        { "gaussian_splatting/%s", callable_mp(this, &X::_get_%s) },' % (i, i)
         for i in ids)
@@ -583,6 +584,21 @@ theme_override_styles/panel = null
         code, messages = self.fx.run()
         self.assertEqual(code, 2, messages)
         self.assertTrue(any("not found" in m or "derivation" in m for m in messages), messages)
+
+    def _run_with_monitor_count(self, count: int) -> None:
+        self.fx.write("/".join(guard.MONITOR_REGISTRY), _synthetic_registry(count))
+        code, messages = self.fx.run()
+        self.assertEqual(code, 2, messages)
+        self.assertTrue(
+            any("%d monitor ids parsed" % count in m
+                and "EXPECTED_MONITOR_COUNT is %d" % guard.EXPECTED_MONITOR_COUNT in m
+                for m in messages), messages)
+
+    def test_one_monitor_too_few_is_an_error_not_a_pass(self) -> None:
+        self._run_with_monitor_count(guard.EXPECTED_MONITOR_COUNT - 1)
+
+    def test_one_monitor_too_many_is_an_error_not_a_pass(self) -> None:
+        self._run_with_monitor_count(guard.EXPECTED_MONITOR_COUNT + 1)
 
     def test_missing_monitor_registry_is_an_error_not_a_pass(self) -> None:
         self.fx.root.joinpath(*guard.MONITOR_REGISTRY).unlink()

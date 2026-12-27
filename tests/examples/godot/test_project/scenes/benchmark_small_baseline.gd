@@ -16,7 +16,6 @@ const MONITOR_KEYS: Array[String] = [
 	"gaussian_splatting/gpu_time_raster_ms",
 	"gaussian_splatting/visible_splats",
 	"gaussian_splatting/overflow_tile_count",
-	"gaussian_splatting/streaming_vram_usage_mb",
 ]
 
 const PROJECT_SETTING_KEYS := [
@@ -238,7 +237,7 @@ func _build_report() -> Dictionary:
 	overall["stage_raster_status"] = renderer_stats.get("stage_raster_status", "")
 
 	var settings_now := _collect_current_project_settings()
-	var score: float = BenchmarkMetricsUtil.compute_score(overall, _monitor_max)
+	var score: float = BenchmarkMetricsUtil.compute_score(overall)
 	var recommendations: Array[Dictionary] = BenchmarkMetricsUtil.build_recommendations({
 		"overall": overall,
 		"monitor_max": _monitor_max,

@@ -84,6 +84,56 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Removed: the monitors, statistics and overlay rows of the chunk-streaming route.** Nothing has filled them since that route is
+  gone. The monitors and statistics had fixed values, mostly 0, and the overlay rows read n/a.
+  - **69 performance monitors** `gaussian_splatting/...`. A script that calls `Performance.get_custom_monitor()` with one of these names
+    gets an error now; ask `Performance.has_custom_monitor()` first. Removed:
+    `vram_current_usage_mb`, `vram_budget_mb`, `vram_usage_percent`, `vram_current_max_chunks`, `vram_loaded_chunks`,
+    `vram_loaded_this_frame`, `vram_budget_warning_active`, `vram_regulation_adjustments`, `vram_thrashing_events`,
+    `streaming_invalid_camera_inputs`, `streaming_resident_chunks`, `streaming_frustum_culled_chunks`,
+    `streaming_vram_usage_mb`, `streaming_buffer_capacity_splats`, `streaming_effective_splat_count`,
+    `streaming_visible_change_ratio`, `streaming_lod_blend_factor`, `streaming_sh_band_level`, `streaming_bytes_uploaded_mb`,
+    `streaming_buffer_switches`, `streaming_effective_upload_cap_mb_per_frame`,
+    `streaming_effective_upload_cap_mb_per_slice`, `streaming_effective_upload_cap_mb_per_second`,
+    `streaming_effective_vram_budget_mb`, `streaming_effective_vram_max_chunks`, `lod_current_level`,
+    `lod_distance_multiplier`, `lod_target_distance`, `lod_hysteresis_zone`, `lod_blend_distance`,
+    `lod_transitions_this_frame`, `lod_splat_skip_factor`, `lod_opacity_multiplier`, `lod_effective_count_after_skip`,
+    `lod_chunk_blend_factors_avg`, `lod_chunks_in_transition`, `lod_quality_degradation_active`,
+    `memory_stream_total_bytes_uploaded_mb`, `memory_stream_total_bytes_downloaded_mb`, `memory_stream_buffer_switches`,
+    `memory_stream_stalls`, `memory_stream_stall_percent`, `memory_stream_pool_hits`, `memory_stream_pool_misses`,
+    `memory_stream_pool_hit_rate_pct`, `memory_stream_peak_memory_mb`, `chunk_prefetch_hits`, `chunk_prefetch_misses`,
+    `chunk_prefetch_efficiency_pct`, `chunk_camera_velocity`, `chunk_average_load_time_ms`, `chunk_upload_queue_depth`,
+    `chunk_pack_jobs_in_flight`, `chunk_total_capacity_mb`, `pack_avg_time_ms`, `pack_max_time_ms`, `pack_jobs_completed`,
+    `upload_mb_this_frame`, `upload_chunks_this_frame`, `lod_min_chunk_distance`, `lod_max_chunk_distance`,
+    `lod_avg_chunk_distance`, `lod_reduction_ratio_pct`, `lod_level_0_chunk_count`, `lod_sh_band_3_chunk_count`,
+    `lod_sh_band_4_chunk_count`, `sh_compression_raw_mb`, `sh_compression_compressed_mb`, `sh_compression_ratio_pct`.
+  - These 16 monitors stay registered for now because test scenes of this repository read them. They always read 0:
+    `streaming_monitor_ready`, `streaming_runtime_capacity_zero`, `streaming_runtime_buffer_invalid`,
+    `streaming_total_chunks`, `streaming_visible_chunks`, `streaming_loaded_chunks`, `streaming_atlas_published_chunks`,
+    `streaming_chunks_loaded_this_frame`, `streaming_chunks_evicted_this_frame`, `streaming_visible_count`,
+    `streaming_upload_frame_cap_hit`, `streaming_upload_bandwidth_cap_hit`, `streaming_chunk_load_cap_hit`,
+    `streaming_vram_chunk_cap_hit`, `streaming_queue_pressure_active`, `vram_evicted_this_frame`.
+  - **34 keys of `GaussianSplatRenderer.get_render_stats()`**:
+    `streaming_diagnostics_category`, `streaming_diagnostics_reason`,
+    `streaming_diagnostics_fingerprint`, `streaming_diagnostics_has_failure`, `streaming_cap_tier_preset`,
+    `streaming_cap_tier_active`, `streaming_effective_upload_cap_mb_per_frame`,
+    `streaming_effective_upload_cap_mb_per_slice`, `streaming_effective_upload_cap_mb_per_second`,
+    `streaming_effective_vram_budget_mb`, `streaming_effective_vram_min_chunks`, `streaming_effective_vram_max_chunks`,
+    `streaming_requested_vram_budget_mb`, `streaming_cap_source_upload_mb_per_frame`,
+    `streaming_cap_source_upload_mb_per_slice`, `streaming_cap_source_upload_mb_per_second`,
+    `streaming_cap_source_vram_budget_mb`, `streaming_requested_cap_source_vram_budget_mb`,
+    `streaming_cap_source_vram_min_chunks`, `streaming_cap_source_vram_max_chunks`,
+    `streaming_vram_budget_capacity_verified`, `streaming_vram_budget_unknown_capacity_fallback`,
+    `streaming_vram_budget_unverified`, `streaming_upload_frame_cap_hit`, `streaming_upload_slice_cap_hit`,
+    `streaming_upload_bandwidth_cap_hit`, `streaming_chunk_load_cap_hit`, `streaming_vram_chunk_cap_hit`,
+    `streaming_queue_pressure_active`, `streaming_queue_pressure_frames`, `streaming_vram_cap_hit_frames`,
+    `streaming_initial_capacity`, `streaming_current_capacity`, `streaming_grow_count`.
+    In `device_vram_ledger`, `report_only_overruns` and `live.chunk_pool` are gone.
+  - **`GaussianSplatPerformanceOverlay`** has no LOD, streaming and SH compression sections and no streaming rows under device VRAM.
+    The constants `SECTION_LOD`, `SECTION_STREAMING` and `SECTION_SH_COMPRESSION` are gone, `SECTION_ALL` and `SECTION_DEFAULT`
+    are 1599. The other constants keep their values, so saved scenes load unchanged. `get_snapshot()` has no `lod`,
+    `streaming` and `sh_compression` entries, and `device_vram` has no `streaming_*` keys.
+  - The numbers of the route that draws are in `get_render_stats()` under `hlod_*`.
 - **Loading a splat world no longer uploads its splats twice.** The renderer packed every world in memory into a second GPU
   buffer that nothing read. It cost loading time on the main thread and 176 bytes of GPU memory per splat.
   - `total_gaussians`, `total_memory_mb` and `buffer_count` of `GaussianSplatManager.get_global_stats()` counted that buffer. Now
@@ -126,23 +176,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   loaded data ahead. Worlds load through the HLOD route: assign the world to a `GaussianSplatWorld3D`, and the route reads what the
   camera needs from the disk. Alpha API, removed without deprecation (docs/development/api-stability.md).
 - **The chunk-streaming route no longer draws anything**. The HLOD route draws every world it can; the renderer does not
-  start the older route any more, and its code is gone. Its settings are still there and go in a later change.
+  start the older route any more, and its code and its settings are gone.
   - A world streamed from an old file (version 3 loaded without the importer, or an import made before version 8) is **not
     drawn**. The node and the export say so; `hlod_reason` is `hlod_file_backed_world_needs_paged_package` or
     `hlod_file_backed_tree_needs_paged_bake`. Open the project once so that the editor imports the file again, or write a
     package with `GaussianSplatWorld.bake_hlod()` and then `save_hlod_paged()`.
   - A world in memory without a tree and with more than 300,000 splats is drawn directly from memory, thinned with a warning
     if it does not fit the budget. Save it as a `.gsplatworld` and import it, or call `bake_hlod()`.
-  - **Settings of that route have no effect any more, also explicit limits.** A project with
+  - **The 41 settings of that route are removed, also explicit limits.** A project that still sets them loads normally. One with
     `streaming/vram_budget_mb = 1024` is no longer held to 1 GiB. Set `rendering/gaussian_splatting/hlod/route_vram_budget_mb`
     instead (0, the default, is the limit of the graphics card). No value is carried over; one warning at startup lists those that a
-    project changed. All below `rendering/gaussian_splatting/`:
+    project still sets. `lod/debug_visualization`, the older name of `lod/diagnostic_logging`, is removed as well. All below `rendering/gaussian_splatting/`:
     - `streaming/`: `async_pack_enabled`, `auto_regulate_enabled`, `chunk_frustum_culling_enabled`, `chunk_frustum_padding`, `eviction_hysteresis_frames`, `max_chunk_loads_per_frame`, `max_chunks_in_vram`, `max_evictions_per_frame`, `max_pack_jobs_in_flight`, `max_prefetch_chunk_scan_per_frame`, `max_prefetch_loads_per_frame`, `max_sync_fallback_loads_per_frame`, `max_sync_fallback_queue_size`, `max_upload_mb_per_frame`, `max_upload_mb_per_second`, `max_upload_mb_per_slice`, `max_visible_chunk_scan_per_frame`, `min_chunks_in_vram`, `pack_worker_threads`, `predictive_prefetch_enabled`, `prefetch_lookahead_distance`, `queue_pressure_candidate_scan_throttle_enabled`, `queue_pressure_candidate_scan_throttle_min_queue_depth`, `queue_pressure_prefetch_scan_cap`, `queue_pressure_visible_scan_cap`, `regulation_step_percent`, `validate_upload_payload_checksums`, `vram_budget_mb`, `vram_warning_threshold_percent`, `zero_visible_recovery_cooldown_frames`, `zero_visible_recovery_log_interval_frames`, `zero_visible_recovery_mode`, `zero_visible_recovery_trigger_frames`
     - `lod/`: `blend_distance`, `blend_enabled`, `diagnostic_logging`, `hysteresis_zone`, `num_levels`, `opacity_fade_enabled`, `sh_reduction_enabled`, `splat_skip_enabled`
     - The property `rendering/async_upload_enabled` of `GaussianSplatWorld3D` has no effect either.
   - A frame without anything to draw reports `COMMON.SKIP.RESIDENT_NOT_FEASIBLE.*` instead of `COMMON.SKIP.STREAMING_NOT_READY.*`.
-  - The `streaming_*`, `chunk_*`, `vram_*` (without `vram_device_*`) and `lod_*` performance monitors of that route read zero;
-    `lod_splat_skip_factor` and `lod_opacity_multiplier` read 1.
   - A ray query past a world that is only in an old file no longer reports `partial`, because nothing of that world is still to come.
 - **A world whose import fails is empty, and says why**. The importer wrote the old format for such a source, which nothing draws any
   more. Now the import reports an error and writes a world without splats, so scenes keep their reference. `GaussianSplatWorld3D` and
@@ -417,6 +465,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`get_render_stats()` describes a paged world correctly** (#1878). A `.gsplatworld` imported by the editor was reported with
+  `payload_mode` `empty` and `total_splats` 0 while it was drawn. Now `payload_mode` is `hlod_paged_v4`, as in
+  `GaussianSplatWorld.get_payload_mode()`, `payload_streamable` and `payload_source_active` are `true`,
+  `payload_resident_only_reason` is empty, and `total_splats` is the number of splats in the file.
 - **Glass in the first picture of a splat world is right within moments, also with a tight memory budget**. With little room in
   `rendering/gaussian_splatting/hlod/route_vram_budget_mb` the splats could cover the glass for a minute after the start (#1949)
 - **Areas of very small splats are no longer black** (#1851). The HLOD cut can draw a node whose splats are all far below a

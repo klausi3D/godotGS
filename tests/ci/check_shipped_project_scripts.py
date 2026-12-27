@@ -192,6 +192,12 @@ GODOT3_THEME_PREFIXES = {
 # them. Both are asserted to exist; a rename must fail the guard, not empty it.
 MONITOR_REGISTRY = ("modules", "gaussian_splatting", "core", "performance_monitors.cpp")
 MONITOR_REGISTRY_FUNCTION = "_register_monitor_definitions"
+# How many monitors that table registers, compared for equality. A lower bound
+# lets rows get lost: a parser that sees only part of the table, or a deleted
+# row, stays unnoticed until the bound is reached. With the exact number a
+# single row more or less fails. Change it only together with the table, in the
+# same diff and with a justification; never change it to make the guard pass.
+EXPECTED_MONITOR_COUNT = 45
 MONITOR_PREFIX = "gaussian_splatting/"
 # ANY literal that starts with the prefix, complete or not. Deliberately not
 # restricted to id-shaped tails: `"gaussian_splatting/%s"` and the bare
@@ -323,7 +329,7 @@ def read_registered_monitor_ids(root: Path) -> tuple[set[str], str | None]:
     """Derive the registered monitor ids from the C++ registry.
 
     Returns (ids, error). `error` is non-None when the registry, the
-    enumerating function, or a plausible number of ids could not be found --
+    enumerating function, or exactly EXPECTED_MONITOR_COUNT ids could not be found --
     in which case the caller must fail, not silently accept every read.
     """
     path = root.joinpath(*MONITOR_REGISTRY)
@@ -339,10 +345,13 @@ def read_registered_monitor_ids(root: Path) -> tuple[set[str], str | None]:
     end = text.find("\nvoid GaussianSplattingPerformanceMonitors::", start + 1)
     body = text[start:end if end > 0 else len(text)]
     ids = {m for m in MONITOR_LITERAL_RE.findall(body)}
-    if len(ids) < 50:
-        return ids, ("only %d monitor ids parsed out of %s(); the table shape "
-                     "changed and the derivation can no longer see it"
-                     % (len(ids), MONITOR_REGISTRY_FUNCTION))
+    if len(ids) != EXPECTED_MONITOR_COUNT:
+        return ids, ("%d monitor ids parsed out of %s(), but "
+                     "EXPECTED_MONITOR_COUNT is %d. Either the table shape changed "
+                     "and the derivation no longer sees every row, or a monitor was "
+                     "added or removed: then update the number in the same diff as "
+                     "the table, with a justification in review"
+                     % (len(ids), MONITOR_REGISTRY_FUNCTION, EXPECTED_MONITOR_COUNT))
     return ids, None
 
 

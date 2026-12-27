@@ -210,16 +210,7 @@ String fmt_text(const Variant &p_v) {
 }
 
 Variant monitor(const GaussianSplatPerformanceOverlay::ReportInputs &p_in, const char *p_id) {
-	const Variant value = stat(p_in.monitors, p_id);
-	// These legacy monitors use numeric -1 for unavailable data so the remote
-	// debugger can consume them. Reports encode the same absence as null / n/a.
-	const StringName id(p_id);
-	if ((id == "gaussian_splatting/memory_stream_total_bytes_uploaded_mb" ||
-			id == "gaussian_splatting/memory_stream_stall_percent") &&
-			(value.get_type() == Variant::INT || value.get_type() == Variant::FLOAT) && double(value) < 0.0) {
-		return Variant();
-	}
-	return value;
+	return stat(p_in.monitors, p_id);
 }
 
 void header(Vector<String> &r_lines, const char *p_title) {
@@ -239,17 +230,6 @@ String bbcode_escape(const String &p_text) {
 String no_target_line(const GaussianSplatPerformanceOverlay::ReportInputs &p_in) {
 	return vformat(U"no splat node or world to describe — %s (%s)", NA,
 			p_in.target_problem.is_empty() ? String("none found") : bbcode_escape(p_in.target_problem));
-}
-
-bool streaming_ready(const GaussianSplatPerformanceOverlay::ReportInputs &p_in) {
-	return p_in.streaming_monitors_match && flag(monitor(p_in, "gaussian_splatting/streaming_monitor_ready")) == 1;
-}
-
-String streaming_absent_reason(const GaussianSplatPerformanceOverlay::ReportInputs &p_in) {
-	if (!p_in.streaming_monitors_match && !p_in.monitor_mismatch.is_empty()) {
-		return p_in.monitor_mismatch;
-	}
-	return "no streaming system attached";
 }
 
 // ---------------------------------------------------------------- FRAME ----
@@ -466,10 +446,8 @@ void section_visibility(const GaussianSplatPerformanceOverlay::ReportInputs &p_i
 		return;
 	}
 
-	// The renderer's whole splat source. On a resident scene that is what is
-	// resident; on a file-backed streaming route it is the full source count
-	// (payload_source_splat_count), not what is loaded -- STREAMING shows that
-	// ("effective"). So it is labelled for what it is.
+	// The renderer's whole splat source: for a world that is read from its file,
+	// every splat in the file, not what is loaded. So it is labelled for what it is.
 	const Variant total = stat(st, "total_splats");
 	r_lines.push_back(vformat("Total splats (source): %s", fmt_count(total)));
 	s["total_splats"] = total;
@@ -581,217 +559,7 @@ void section_device_vram(const GaussianSplatPerformanceOverlay::ReportInputs &p_
 	s["device_total_mb"] = total;
 	s["device_buffers_mb"] = buffers;
 	s["device_textures_mb"] = textures;
-
-	s["streaming_usage_mb"] = Variant();
-	s["streaming_budget_mb"] = Variant();
-	s["streaming_usage_percent"] = Variant();
-	s["streaming_budget_warning_active"] = Variant();
-	s["streaming_evicted_this_frame"] = Variant();
-	s["streaming_thrashing_events"] = Variant();
-	if (!streaming_ready(p_in)) {
-		r_lines.push_back(vformat("Streaming VRAM budget: %s (%s)", NA, streaming_absent_reason(p_in)));
-		r_snap["device_vram"] = s;
-		return;
-	}
-	const Variant usage = monitor(p_in, "gaussian_splatting/vram_current_usage_mb");
-	const Variant budget = monitor(p_in, "gaussian_splatting/vram_budget_mb");
-	const Variant percent = monitor(p_in, "gaussian_splatting/vram_usage_percent");
-	String warning;
-	if (flag(monitor(p_in, "gaussian_splatting/vram_budget_warning_active")) > 0) {
-		warning = U"[color=orange]⚠ WARNING[/color] ";
-	}
-	String percent_text = NA;
-	if (!is_na(percent)) {
-		const double p = double(percent);
-		const String t = vformat("%.1f%%", p);
-		percent_text = p < 60.0 ? t : vformat("[color=%s]%s[/color]", p < 80.0 ? "yellow" : (p < 95.0 ? "orange" : "red"), t);
-	}
-	r_lines.push_back(vformat("%sStreaming budget: %s / %s MB (%s)", warning, fmt_num(usage, 1), fmt_num(budget, 1), percent_text));
-	r_lines.push_back(vformat("Evicted this frame: %s | thrashing events: %s",
-			fmt_count(monitor(p_in, "gaussian_splatting/vram_evicted_this_frame")),
-			fmt_count(monitor(p_in, "gaussian_splatting/vram_thrashing_events"))));
-	s["streaming_usage_mb"] = usage;
-	s["streaming_budget_mb"] = budget;
-	s["streaming_usage_percent"] = percent;
-	s["streaming_budget_warning_active"] = monitor(p_in, "gaussian_splatting/vram_budget_warning_active");
-	s["streaming_evicted_this_frame"] = monitor(p_in, "gaussian_splatting/vram_evicted_this_frame");
-	s["streaming_thrashing_events"] = monitor(p_in, "gaussian_splatting/vram_thrashing_events");
 	r_snap["device_vram"] = s;
-}
-
-// Snapshot key -> custom monitor, for every monitor-backed row the LOD,
-// STREAMING and SH COMPRESSION sections display: get_snapshot() returns all of
-// them (null when the panel shows n/a), not a subset.
-struct SnapshotMonitorRow {
-	const char *key;
-	const char *monitor_id;
-};
-const SnapshotMonitorRow LOD_SNAPSHOT_ROWS[] = {
-	{ "level", "gaussian_splatting/lod_current_level" },
-	{ "reduction_pct", "gaussian_splatting/lod_reduction_ratio_pct" },
-	{ "min_chunk_distance", "gaussian_splatting/lod_min_chunk_distance" },
-	{ "avg_chunk_distance", "gaussian_splatting/lod_avg_chunk_distance" },
-	{ "max_chunk_distance", "gaussian_splatting/lod_max_chunk_distance" },
-	{ "splat_skip_factor", "gaussian_splatting/lod_splat_skip_factor" },
-	{ "opacity_multiplier", "gaussian_splatting/lod_opacity_multiplier" },
-	{ "chunks_in_transition", "gaussian_splatting/lod_chunks_in_transition" },
-	{ "quality_degradation_active", "gaussian_splatting/lod_quality_degradation_active" },
-};
-const SnapshotMonitorRow STREAMING_SNAPSHOT_ROWS[] = {
-	{ "visible_chunks", "gaussian_splatting/streaming_visible_chunks" },
-	{ "loaded_chunks", "gaussian_splatting/streaming_loaded_chunks" },
-	{ "total_chunks", "gaussian_splatting/streaming_total_chunks" },
-	{ "resident_chunks", "gaussian_splatting/streaming_resident_chunks" },
-	{ "chunks_loaded_this_frame", "gaussian_splatting/streaming_chunks_loaded_this_frame" },
-	{ "chunks_evicted_this_frame", "gaussian_splatting/streaming_chunks_evicted_this_frame" },
-	{ "buffer_capacity_splats", "gaussian_splatting/streaming_buffer_capacity_splats" },
-	{ "effective_splat_count", "gaussian_splatting/streaming_effective_splat_count" },
-	{ "total_uploaded_mb", "gaussian_splatting/memory_stream_total_bytes_uploaded_mb" },
-	{ "upload_queue_depth", "gaussian_splatting/chunk_upload_queue_depth" },
-	{ "upload_cap_mb_per_frame", "gaussian_splatting/streaming_effective_upload_cap_mb_per_frame" },
-	{ "upload_cap_mb_per_slice", "gaussian_splatting/streaming_effective_upload_cap_mb_per_slice" },
-	{ "upload_cap_mb_per_second", "gaussian_splatting/streaming_effective_upload_cap_mb_per_second" },
-	{ "vram_budget_mb", "gaussian_splatting/streaming_effective_vram_budget_mb" },
-	{ "vram_max_chunks", "gaussian_splatting/streaming_effective_vram_max_chunks" },
-	{ "upload_frame_cap_hit", "gaussian_splatting/streaming_upload_frame_cap_hit" },
-	{ "upload_bandwidth_cap_hit", "gaussian_splatting/streaming_upload_bandwidth_cap_hit" },
-	{ "chunk_load_cap_hit", "gaussian_splatting/streaming_chunk_load_cap_hit" },
-	{ "vram_chunk_cap_hit", "gaussian_splatting/streaming_vram_chunk_cap_hit" },
-	{ "queue_pressure_active", "gaussian_splatting/streaming_queue_pressure_active" },
-	{ "stall_percent", "gaussian_splatting/memory_stream_stall_percent" },
-};
-const SnapshotMonitorRow SH_SNAPSHOT_ROWS[] = {
-	{ "raw_mb", "gaussian_splatting/sh_compression_raw_mb" },
-	{ "compressed_mb", "gaussian_splatting/sh_compression_compressed_mb" },
-	{ "ratio_pct", "gaussian_splatting/sh_compression_ratio_pct" },
-};
-
-template <size_t N>
-void snapshot_monitor_rows(const GaussianSplatPerformanceOverlay::ReportInputs &p_in, const SnapshotMonitorRow (&p_rows)[N], bool p_ready, Dictionary &r_section) {
-	for (const SnapshotMonitorRow &row : p_rows) {
-		r_section[row.key] = p_ready ? monitor(p_in, row.monitor_id) : Variant();
-	}
-}
-
-// ------------------------------------------------------------------ LOD ----
-void section_lod(const GaussianSplatPerformanceOverlay::ReportInputs &p_in, Vector<String> &r_lines, Dictionary &r_snap) {
-	header(r_lines, "LOD");
-	Dictionary s;
-	if (!streaming_ready(p_in)) {
-		// Every LOD monitor is streaming-gated, and two return 1 / 1.0 with no
-		// renderer at all -- exactly what a live reading looks like.
-		r_lines.push_back(vformat(U"%s — all rows %s", streaming_absent_reason(p_in), NA));
-		snapshot_monitor_rows(p_in, LOD_SNAPSHOT_ROWS, false, s);
-		r_snap["lod"] = s;
-		return;
-	}
-	const Variant reduction = monitor(p_in, "gaussian_splatting/lod_reduction_ratio_pct");
-	String reduction_text = NA;
-	if (!is_na(reduction)) {
-		const double r = double(reduction);
-		reduction_text = vformat("[color=%s]%.1f%%[/color]", r < 25.0 ? "green" : (r < 50.0 ? "yellow" : (r < 75.0 ? "orange" : "red")), r);
-	}
-	const Variant level = monitor(p_in, "gaussian_splatting/lod_current_level");
-	r_lines.push_back(vformat("Level (avg): %s | reduction: %s", fmt_count(level), reduction_text));
-	r_lines.push_back(vformat("Chunk distance: min %s | avg %s | max %s",
-			fmt_num(monitor(p_in, "gaussian_splatting/lod_min_chunk_distance"), 1),
-			fmt_num(monitor(p_in, "gaussian_splatting/lod_avg_chunk_distance"), 1),
-			fmt_num(monitor(p_in, "gaussian_splatting/lod_max_chunk_distance"), 1)));
-	r_lines.push_back(vformat("Splat skip: %sx | opacity: %s | transitioning: %s chunks",
-			fmt_count(monitor(p_in, "gaussian_splatting/lod_splat_skip_factor")),
-			fmt_num(monitor(p_in, "gaussian_splatting/lod_opacity_multiplier"), 2),
-			fmt_count(monitor(p_in, "gaussian_splatting/lod_chunks_in_transition"))));
-	if (flag(monitor(p_in, "gaussian_splatting/lod_quality_degradation_active")) > 0) {
-		r_lines.push_back(U"[color=orange]⚠ Quality degradation active (VRAM pressure)[/color]");
-	}
-	snapshot_monitor_rows(p_in, LOD_SNAPSHOT_ROWS, true, s);
-	r_snap["lod"] = s;
-}
-
-// ------------------------------------------------------------ STREAMING ----
-void section_streaming(const GaussianSplatPerformanceOverlay::ReportInputs &p_in, Vector<String> &r_lines, Dictionary &r_snap) {
-	header(r_lines, "STREAMING");
-	Dictionary s;
-	if (!streaming_ready(p_in)) {
-		r_lines.push_back(vformat(U"%s — all rows %s", streaming_absent_reason(p_in), NA));
-		snapshot_monitor_rows(p_in, STREAMING_SNAPSHOT_ROWS, false, s);
-		r_snap["streaming"] = s;
-		return;
-	}
-	const Variant visible = monitor(p_in, "gaussian_splatting/streaming_visible_chunks");
-	const Variant loaded = monitor(p_in, "gaussian_splatting/streaming_loaded_chunks");
-	const Variant total = monitor(p_in, "gaussian_splatting/streaming_total_chunks");
-	r_lines.push_back(vformat("Chunks: visible %s | loaded %s / %s | resident %s", fmt_count(visible), fmt_count(loaded),
-			fmt_count(total), fmt_count(monitor(p_in, "gaussian_splatting/streaming_resident_chunks"))));
-	r_lines.push_back(vformat("This frame: +%s loaded | -%s evicted",
-			fmt_count(monitor(p_in, "gaussian_splatting/streaming_chunks_loaded_this_frame")),
-			fmt_count(monitor(p_in, "gaussian_splatting/streaming_chunks_evicted_this_frame"))));
-	r_lines.push_back(vformat("Buffer capacity: %s splats | effective: %s",
-			fmt_count(monitor(p_in, "gaussian_splatting/streaming_buffer_capacity_splats")),
-			fmt_count(monitor(p_in, "gaussian_splatting/streaming_effective_splat_count"))));
-	r_lines.push_back(vformat("Uploaded: %s MB total | queue depth %s",
-			fmt_num(monitor(p_in, "gaussian_splatting/memory_stream_total_bytes_uploaded_mb"), 2),
-			fmt_count(monitor(p_in, "gaussian_splatting/chunk_upload_queue_depth"))));
-	r_lines.push_back(vformat("Caps: frame %s MB | slice %s MB | %s MB/s",
-			fmt_num(monitor(p_in, "gaussian_splatting/streaming_effective_upload_cap_mb_per_frame"), 0),
-			fmt_num(monitor(p_in, "gaussian_splatting/streaming_effective_upload_cap_mb_per_slice"), 0),
-			fmt_num(monitor(p_in, "gaussian_splatting/streaming_effective_upload_cap_mb_per_second"), 0)));
-	r_lines.push_back(vformat("VRAM cap: %s MB | max chunks %s",
-			fmt_num(monitor(p_in, "gaussian_splatting/streaming_effective_vram_budget_mb"), 0),
-			fmt_count(monitor(p_in, "gaussian_splatting/streaming_effective_vram_max_chunks"))));
-
-	PackedStringArray markers;
-	if (flag(monitor(p_in, "gaussian_splatting/streaming_upload_frame_cap_hit")) > 0) {
-		markers.push_back("upload/frame");
-	}
-	if (flag(monitor(p_in, "gaussian_splatting/streaming_upload_bandwidth_cap_hit")) > 0) {
-		markers.push_back("upload/bandwidth");
-	}
-	if (flag(monitor(p_in, "gaussian_splatting/streaming_chunk_load_cap_hit")) > 0) {
-		markers.push_back("chunk-load");
-	}
-	if (flag(monitor(p_in, "gaussian_splatting/streaming_vram_chunk_cap_hit")) > 0) {
-		markers.push_back("vram");
-	}
-	if (flag(monitor(p_in, "gaussian_splatting/streaming_queue_pressure_active")) > 0) {
-		markers.push_back("queue");
-	}
-	if (!markers.is_empty()) {
-		r_lines.push_back(vformat("[color=orange]Pressure: %s[/color]", String(", ").join(markers)));
-	}
-	const Variant stall = monitor(p_in, "gaussian_splatting/memory_stream_stall_percent");
-	String stall_text = NA;
-	if (!is_na(stall)) {
-		// Higher is worse.
-		stall_text = double(stall) > 5.0 ? vformat("[color=orange]%.1f%%[/color]", double(stall)) : vformat("%.1f%%", double(stall));
-	}
-	r_lines.push_back(vformat("Pipeline stalls: %s", stall_text));
-	snapshot_monitor_rows(p_in, STREAMING_SNAPSHOT_ROWS, true, s);
-	r_snap["streaming"] = s;
-}
-
-// ------------------------------------------------------- SH COMPRESSION ----
-void section_sh_compression(const GaussianSplatPerformanceOverlay::ReportInputs &p_in, Vector<String> &r_lines, Dictionary &r_snap) {
-	header(r_lines, "SH COMPRESSION");
-	Dictionary s;
-	if (!streaming_ready(p_in)) {
-		r_lines.push_back(vformat(U"%s — all rows %s", streaming_absent_reason(p_in), NA));
-		snapshot_monitor_rows(p_in, SH_SNAPSHOT_ROWS, false, s);
-		r_snap["sh_compression"] = s;
-		return;
-	}
-	const Variant raw = monitor(p_in, "gaussian_splatting/sh_compression_raw_mb");
-	const Variant compressed = monitor(p_in, "gaussian_splatting/sh_compression_compressed_mb");
-	const Variant ratio = monitor(p_in, "gaussian_splatting/sh_compression_ratio_pct");
-	r_lines.push_back(vformat(U"Raw: %s MB → compressed: %s MB", fmt_num(raw, 2), fmt_num(compressed, 2)));
-	String ratio_text = NA;
-	if (!is_na(ratio)) {
-		// Higher is better: a healthy ratio must not be painted in a warning colour.
-		ratio_text = vformat("[color=%s]%.1f%%[/color]", double(ratio) > 50.0 ? "green" : "yellow", double(ratio));
-	}
-	r_lines.push_back(vformat("Ratio: %s", ratio_text));
-	snapshot_monitor_rows(p_in, SH_SNAPSHOT_ROWS, true, s);
-	r_snap["sh_compression"] = s;
 }
 
 // ----------------------------------------------------------------- NODE ----
@@ -896,15 +664,6 @@ void GaussianSplatPerformanceOverlay::build_report(const ReportInputs &p_in, Vec
 	if (sec & SECTION_DEVICE_VRAM) {
 		section_device_vram(p_in, r_lines, r_snapshot);
 	}
-	if (sec & SECTION_LOD) {
-		section_lod(p_in, r_lines, r_snapshot);
-	}
-	if (sec & SECTION_STREAMING) {
-		section_streaming(p_in, r_lines, r_snapshot);
-	}
-	if (sec & SECTION_SH_COMPRESSION) {
-		section_sh_compression(p_in, r_lines, r_snapshot);
-	}
 	if (sec & SECTION_NODE) {
 		section_node(p_in, r_lines, r_snapshot);
 	}
@@ -999,7 +758,7 @@ void GaussianSplatPerformanceOverlay::_bind_methods() {
 
 	ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, "target_path", PROPERTY_HINT_NODE_PATH_VALID_TYPES, "GaussianSplatNode3D,GaussianSplatWorld3D"), "set_target_path", "get_target_path");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "update_interval", PROPERTY_HINT_RANGE, "0.25,2.0,0.05,suffix:s"), "set_update_interval", "get_update_interval");
-	ADD_PROPERTY(PropertyInfo(Variant::INT, "sections", PROPERTY_HINT_FLAGS, "Frame,Camera,GPU Passes,Host Stages,Visibility,Device VRAM,LOD,Streaming,SH Compression,Node,Manager"), "set_sections", "get_sections");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "sections", PROPERTY_HINT_FLAGS, "Frame,Camera,GPU Passes,Host Stages,Visibility,Device VRAM,Node:512,Manager:1024"), "set_sections", "get_sections");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "corner", PROPERTY_HINT_ENUM, "Top Left,Top Right,Bottom Left,Bottom Right"), "set_corner", "get_corner");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "hide_key"), "set_hide_key", "get_hide_key");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "title"), "set_title", "get_title");
@@ -1016,9 +775,6 @@ void GaussianSplatPerformanceOverlay::_bind_methods() {
 	BIND_BITFIELD_FLAG(SECTION_HOST_STAGES);
 	BIND_BITFIELD_FLAG(SECTION_VISIBILITY);
 	BIND_BITFIELD_FLAG(SECTION_DEVICE_VRAM);
-	BIND_BITFIELD_FLAG(SECTION_LOD);
-	BIND_BITFIELD_FLAG(SECTION_STREAMING);
-	BIND_BITFIELD_FLAG(SECTION_SH_COMPRESSION);
 	BIND_BITFIELD_FLAG(SECTION_NODE);
 	BIND_BITFIELD_FLAG(SECTION_MANAGER);
 	BIND_BITFIELD_FLAG(SECTION_ALL);
@@ -1215,7 +971,6 @@ static void gs_overlay_read_renderer_side_into(const Ref<GaussianSplatRenderer> 
 	GaussianSplatPerformanceOverlay::read_monitors(monitors_in, p_renderer.ptr());
 	r_out["monitors"] = monitors_in.monitors;
 	r_out["tile_monitors_match"] = monitors_in.tile_monitors_match;
-	r_out["streaming_monitors_match"] = monitors_in.streaming_monitors_match;
 	r_out["monitor_mismatch"] = monitors_in.monitor_mismatch;
 }
 
@@ -1283,7 +1038,6 @@ void GaussianSplatPerformanceOverlay::_read_renderer_side(ReportInputs &r_in, co
 	r_in.render_stats = out.get("render_stats", Dictionary());
 	r_in.monitors = out.get("monitors", Dictionary());
 	r_in.tile_monitors_match = out.get("tile_monitors_match", false);
-	r_in.streaming_monitors_match = out.get("streaming_monitors_match", false);
 	r_in.monitor_mismatch = out.get("monitor_mismatch", String());
 }
 
@@ -1428,7 +1182,6 @@ void GaussianSplatPerformanceOverlay::read_monitors(ReportInputs &r_in, const Ga
 	}
 	r_in.tile_monitors_match = info.splat_renderer_count == 1 && info.tile_renderer_count == 1 &&
 			info.splat_renderer == p_target_renderer->get_instance_id();
-	r_in.streaming_monitors_match = info.streaming_splat_renderer == p_target_renderer->get_instance_id();
 	if (!r_in.tile_monitors_match) {
 		r_in.monitor_mismatch = info.splat_renderer_count > 1
 				? vformat("monitors are ambiguous across %d renderers", info.splat_renderer_count)
@@ -1445,61 +1198,6 @@ void GaussianSplatPerformanceOverlay::read_monitors(ReportInputs &r_in, const Ga
 		read("gaussian_splatting/tile_count");
 		read("gaussian_splatting/aggregated_count");
 		read("gaussian_splatting/overflow_tile_count");
-	}
-
-	if (!r_in.streaming_monitors_match || !(r_in.sections & (SECTION_DEVICE_VRAM | SECTION_LOD | SECTION_STREAMING | SECTION_SH_COMPRESSION))) {
-		return;
-	}
-	read("gaussian_splatting/streaming_monitor_ready");
-	if (flag(stat(r_in.monitors, "gaussian_splatting/streaming_monitor_ready")) != 1) {
-		return;
-	}
-	if (r_in.sections & SECTION_DEVICE_VRAM) {
-		read("gaussian_splatting/vram_current_usage_mb");
-		read("gaussian_splatting/vram_budget_mb");
-		read("gaussian_splatting/vram_usage_percent");
-		read("gaussian_splatting/vram_budget_warning_active");
-		read("gaussian_splatting/vram_evicted_this_frame");
-		read("gaussian_splatting/vram_thrashing_events");
-	}
-	if (r_in.sections & SECTION_LOD) {
-		read("gaussian_splatting/lod_reduction_ratio_pct");
-		read("gaussian_splatting/lod_current_level");
-		read("gaussian_splatting/lod_min_chunk_distance");
-		read("gaussian_splatting/lod_avg_chunk_distance");
-		read("gaussian_splatting/lod_max_chunk_distance");
-		read("gaussian_splatting/lod_splat_skip_factor");
-		read("gaussian_splatting/lod_opacity_multiplier");
-		read("gaussian_splatting/lod_chunks_in_transition");
-		read("gaussian_splatting/lod_quality_degradation_active");
-	}
-	if (r_in.sections & SECTION_STREAMING) {
-		read("gaussian_splatting/streaming_visible_chunks");
-		read("gaussian_splatting/streaming_loaded_chunks");
-		read("gaussian_splatting/streaming_total_chunks");
-		read("gaussian_splatting/streaming_resident_chunks");
-		read("gaussian_splatting/streaming_chunks_loaded_this_frame");
-		read("gaussian_splatting/streaming_chunks_evicted_this_frame");
-		read("gaussian_splatting/streaming_buffer_capacity_splats");
-		read("gaussian_splatting/streaming_effective_splat_count");
-		read("gaussian_splatting/memory_stream_total_bytes_uploaded_mb");
-		read("gaussian_splatting/chunk_upload_queue_depth");
-		read("gaussian_splatting/streaming_effective_upload_cap_mb_per_frame");
-		read("gaussian_splatting/streaming_effective_upload_cap_mb_per_slice");
-		read("gaussian_splatting/streaming_effective_upload_cap_mb_per_second");
-		read("gaussian_splatting/streaming_effective_vram_budget_mb");
-		read("gaussian_splatting/streaming_effective_vram_max_chunks");
-		read("gaussian_splatting/streaming_upload_frame_cap_hit");
-		read("gaussian_splatting/streaming_upload_bandwidth_cap_hit");
-		read("gaussian_splatting/streaming_chunk_load_cap_hit");
-		read("gaussian_splatting/streaming_vram_chunk_cap_hit");
-		read("gaussian_splatting/streaming_queue_pressure_active");
-		read("gaussian_splatting/memory_stream_stall_percent");
-	}
-	if (r_in.sections & SECTION_SH_COMPRESSION) {
-		read("gaussian_splatting/sh_compression_raw_mb");
-		read("gaussian_splatting/sh_compression_compressed_mb");
-		read("gaussian_splatting/sh_compression_ratio_pct");
 	}
 }
 

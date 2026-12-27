@@ -166,16 +166,6 @@ void GaussianData::_bind_methods() {
     ClassDB::bind_method(D_METHOD("restore_brush_stroke", "saved_state"), &GaussianData::restore_brush_stroke);
 }
 
-void GaussianData::set_streaming_chunk_bake(const PackedByteArray &p_records,
-        const PackedInt32Array &p_primary_indices,
-        const PackedByteArray &p_quantization,
-        uint32_t p_chunk_size_used) {
-    streaming_chunk_records = p_records;
-    streaming_primary_source_indices = p_primary_indices;
-    streaming_quantization_records = p_quantization;
-    streaming_chunk_size_used = p_chunk_size_used;
-}
-
 void GaussianData::_on_gaussian_storage_changed() {
     RWLockWrite lock(data_rwlock);
     _on_gaussian_storage_changed_locked();
@@ -187,17 +177,9 @@ void GaussianData::_on_gaussian_storage_changed() {
 // animation caches are the only derived state that genuinely went stale.
 void GaussianData::_invalidate_derived_caches_locked() {
     octree.clear();
-    _invalidate_streaming_bake_locked();
     // Per-property bulk mutators (set_positions/scales/rotations/opacities/
     // set_spherical_harmonics) overwrite fields the per-index delta cannot represent.
     _invalidate_incremental_delta_locked();
-}
-
-void GaussianData::_invalidate_streaming_bake_locked() {
-    streaming_chunk_records = PackedByteArray();
-    streaming_primary_source_indices = PackedInt32Array();
-    streaming_quantization_records = PackedByteArray();
-    streaming_chunk_size_used = 0;
 }
 
 void GaussianData::_invalidate_incremental_delta_locked() {
@@ -236,7 +218,6 @@ void GaussianData::_on_gaussian_storage_changed_locked() {
 
     _clear_runtime_modifications_locked();
     _clear_brush_strokes_locked();
-    _invalidate_streaming_bake_locked();
 
     {
         MutexLock anim_lock(animation_cache_mutex);
@@ -338,7 +319,6 @@ void GaussianData::set_gaussian_payload(const LocalVector<Gaussian> &p_gaussians
 
     _clear_runtime_modifications_locked();
     _clear_brush_strokes_locked();
-    _invalidate_streaming_bake_locked();
     octree.clear();
 
     {
@@ -498,7 +478,6 @@ uint32_t GaussianData::prune_by_importance(double p_keep_ratio, float p_importan
     octree.clear();
     _clear_runtime_modifications_locked();
     _clear_brush_strokes_locked();
-    _invalidate_streaming_bake_locked();
     {
         MutexLock anim_lock(animation_cache_mutex);
         animated_positions_cache.clear();
@@ -588,7 +567,6 @@ void GaussianData::set_gaussian(int p_index, const Gaussian &p_gaussian) {
     if (incremental_saver.is_valid() && !incremental_saver->is_applying()) {
         incremental_saver->record_splat_change((uint32_t)p_index, old_gaussian, p_gaussian);
     }
-    _invalidate_streaming_bake_locked();
     _bump_content_revision();
 }
 
@@ -935,7 +913,6 @@ void GaussianData::set_spherical_harmonics(const PackedFloat32Array &p_sh_data) 
     for (uint32_t i = 0; i < gaussian_count; i++) {
         _set_spherical_harmonics_locked(i, data_ptr + i * floats_per_gaussian, floats_per_gaussian);
     }
-    _invalidate_streaming_bake_locked();
     // PERSIST-001: SH coefficients (high-order + first-order layout) are outside the
     // per-index delta contract, so a bulk SH assignment cannot be recorded -- fail closed.
     _invalidate_incremental_delta_locked();
@@ -1164,7 +1141,6 @@ void GaussianData::_set_spherical_harmonics_locked(int p_index, const float *p_c
 void GaussianData::set_spherical_harmonics(int p_index, const float *p_coeffs, int p_count) {
     RWLockWrite lock(data_rwlock);
     _set_spherical_harmonics_locked(p_index, p_coeffs, p_count);
-    _invalidate_streaming_bake_locked();
     // PERSIST-001: a per-index SH edit changes coefficients outside the per-index delta
     // contract (which serializes only sh_dc), so it cannot be recorded -- fail closed.
     _invalidate_incremental_delta_locked();

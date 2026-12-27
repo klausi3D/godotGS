@@ -137,7 +137,8 @@ warning nor the error appears; the scene then stores no world for the node:
 world.set_meta("_skip_save_", true)
 ```
 
-- The import metadata reads `output_format` `paged_v4` and `payload_mode` `paged_hlod`.
+- The import metadata reads `output_format` `paged_v4` and `payload_mode` `paged_hlod`. `GaussianSplatWorld.get_payload_mode()` and
+  the renderer's `get_render_stats()["payload_mode"]` call the same thing `hlod_paged_v4`.
   `paged_v4_builder` is `out_of_core` or `in_memory`, with `paged_v4_in_memory_reason`.
 - **Values.** An uncompressed source keeps opacity, colour, spherical harmonics, region and wind of every splat exactly. A
   position may move by one rounding step, about a ten-millionth of the size of the splat's tree cell.

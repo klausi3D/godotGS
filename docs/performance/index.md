@@ -307,25 +307,6 @@ When to disable: only if you suspect a stale or corrupt blob is being served
 Toggle the setting to `false`, restart, and the next compile will run from
 source. The cache is safe to delete by hand at any time.
 
-### Streaming persistent buffer sizing
-
-The streaming path allocates a single persistent GPU storage buffer sized
-once at asset init. It is now sized from the actual asset's chunk count plus
-a 25 percent headroom (with a floor of `STREAMING_DEFAULT_MIN_CHUNKS_IN_VRAM`
-and a ceiling at the regulated `effective_max_chunks`), rather than always
-allocating the full regulated maximum. Eviction pressure can grow the buffer
-on demand via `_grow_persistent_buffer()`, which copies the live region to a
-larger allocation in-place.
-
-Surfaced metrics (read via `RenderDiagnosticsOrchestrator`):
-
-- `streaming_initial_capacity` - atlas pages (1,024 splats each) reserved on init (#1088)
-- `streaming_current_capacity` - atlas pages the persistent buffer currently holds (#1088)
-- `streaming_grow_count` - times the buffer has grown since init
-
-See [Memory Subsystem Guide](../../modules/gaussian_splatting/MEMORY_SUBSYSTEM.md)
-for the budget regulator and eviction policy that drive growth.
-
 ### First-frame raster pipeline pre-create
 
 `rendering/gaussian_splatting/init/eager_raster_pipeline` (bool, default `true`).

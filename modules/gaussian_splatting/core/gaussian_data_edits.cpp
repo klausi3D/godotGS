@@ -226,7 +226,6 @@ void GaussianData::commit_runtime_changes() {
 
         _clear_runtime_modifications_locked();
         if (committed_changes) {
-            _invalidate_streaming_bake_locked();
             _bump_content_revision();
         }
     }

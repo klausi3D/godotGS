@@ -6,10 +6,6 @@
 
 #include <cstring>
 
-uint64_t GsqPagedChunkPayloadSource::take_thread_last_capture_decode_nsec() const {
-	return page_store.take_thread_last_capture_decode_nsec();
-}
-
 void GsqPagedChunkPayloadSource::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_decode_stats"), &GsqPagedChunkPayloadSource::get_decode_stats);
 }
@@ -279,7 +275,7 @@ bool GsqPagedChunkPayloadSource::capture_indexed_chunk_snapshot(const uint32_t *
 	if (p_indices == nullptr && p_count > 0u) {
 		r_gaussians.clear();
 		r_sh_high_order.clear();
-		page_store.begin_capture(false);
+		page_store.begin_capture();
 		return _fail("gsq_capture_out_of_range: null index list");
 	}
 	return _capture(p_indices, 0, p_count, r_gaussians, r_sh_high_order, r_sh_first_order_count, r_sh_high_order_count);
