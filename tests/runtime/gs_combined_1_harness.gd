@@ -48,7 +48,7 @@ const STATS_KEYS := [
 	"sort_dispatches_frame", "sort_dispatch_frame", "sorted_splats", "stage_sort_sorted_count",
 	"cull_route_uid", "sort_route_uid", "route_uid", "selected_route_uid", "world_submission",
 	"cull_visible_static_chunks", "cull_static_chunk_total", "payload_mode", "payload_streamable",
-	"vram_cap_hit_frames", "vram_chunk_cap_hit", "gpu_memory_usage_mb",
+	"vram_cap_hit_frames", "vram_chunk_cap_hit",
 	"stage_cull_status", "stage_sort_status", "stage_raster_status", "stage_composite_status",
 ]
 # #1709: the route's memory, copied from the first warm-up frame on (warmup.memory) and into every recorded frame. The reallocations
@@ -1065,6 +1065,10 @@ func _resolve_timing(stats: Dictionary) -> Dictionary:
 						break
 			if out.has(key):
 				break
+	if out.has("gpu_frame_ms"):
+		var value: Variant = out["gpu_frame_ms"]
+		if not bool(out.get("gpu_frame_valid", false)) or value == null or not is_finite(float(value)):
+			out["gpu_frame_ms"] = null
 	return {"values": out, "sources": sources}
 
 

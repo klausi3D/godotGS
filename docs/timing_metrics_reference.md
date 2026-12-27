@@ -8,18 +8,18 @@ The module registers its custom monitors with Godot's `Performance` singleton un
 prefix (`GaussianSplattingPerformanceMonitors::_register_monitor_definitions()`). The timing-related monitors are:
 
 - `telemetry_active`: lifecycle flag (`1` when at least one Gaussian renderer is registered, `0` when telemetry is inactive).
-- `gpu_time_cull_ms`: cull stage duration from stage metrics (fallback: culling summary).
-- `gpu_time_sort_ms`: the GPU timestamp of the tile overlap sort when the current sample is valid
-  (`is_last_gpu_overlap_sort_time_valid()`); otherwise falls back to the stage-metrics sort time, or the frame sort
-  time when stage metrics are invalid. The fallback values are CPU submit times and under-report the GPU sort.
+- `cpu_cull_time_ms`: CPU cull-stage duration from the stage metrics or culling summary. On HLOD this is the CPU
+  preparation time for view admission, selection and draw upload.
+- `cpu_setup_time_ms`: TileRenderer CPU setup time.
+- `gpu_time_sort_ms`: GPU timestamp duration of the tile overlap sort.
 - `gpu_time_overlap_count_ms`: tile overlap-COUNT pass GPU timestamp duration.
 - `gpu_time_binning_ms`: tile binning GPU timestamp duration.
 - `gpu_time_prefix_ms`: tile prefix-sum GPU timestamp duration.
 - `gpu_time_raster_ms`: tile raster GPU timestamp duration.
 - `gpu_time_resolve_ms`: tile resolve GPU timestamp duration.
-- `gpu_time_frame_ms`: total GPU frame duration for the tile renderer path.
+- `gpu_time_frame_ms`: the renderer’s measured sum of GPU passes for one frame.
 
-The registered set also contains non-timing monitors (counts, memory, streaming state); the authoritative list is
+The registered set also contains non-timing monitors (counts and device memory); the authoritative list is
 `_register_monitor_definitions()`.
 
 `route_uid` and `sort_route_uid` are **not** `Performance` monitors. They are keys of the production metrics
@@ -45,15 +45,15 @@ When `telemetry_active == 0`, monitor consumers should treat route/timing/stat c
 
 ## Non-placeholder behavior
 
-Timing values now preserve the last valid sample until a newer timestamp sample is available.
-This prevents per-frame resets to `0.0` from being interpreted as real timings when timestamp
-readback is temporarily delayed.
+GPU timing custom monitors return `-1` when their timestamp sample is invalid or absent.
+Skip negative samples before comparing or aggregating them and write missing timings as `null` in JSON.
+A measured zero is a valid sample. The Gaussian splat overlay shows `n/a` for missing timings and displays
+the same-frame total separately because individual pass rows can resolve from different frames.
+The editor's profiler shows them as -1.
 
-Expected `0.0` cases:
-
-- No active renderer is registered.
-- The pass did not run (for example, no visible splats).
-- No valid sample has ever been captured yet.
+Raw render diagnostics include a validity flag with each timing. Only use the millisecond value when its flag
+is true. `gpu_frame_completion_percent` (also `gpu_performance.frame_completion_percent` in the diagnostics
+snapshot) is the share of tracked submitted frames that have completed.
 
 ## Freshness fields
 

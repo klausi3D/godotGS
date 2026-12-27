@@ -12,7 +12,7 @@ const CAMERA_ORBIT_SPEED := 0.35
 
 const MONITOR_KEYS: Array[String] = [
 	"gaussian_splatting/gpu_time_frame_ms",
-	"gaussian_splatting/gpu_time_cull_ms",
+	"gaussian_splatting/cpu_cull_time_ms",
 	"gaussian_splatting/gpu_time_raster_ms",
 	"gaussian_splatting/visible_splats",
 	"gaussian_splatting/overflow_tile_count",
@@ -183,7 +183,12 @@ func _sample_metrics(delta: float) -> void:
 		var key := monitor_id.trim_prefix("gaussian_splatting/")
 		if not Performance.has_custom_monitor(monitor_id):
 			continue
-		var value := float(Performance.get_custom_monitor(monitor_id))
+		var sample: Variant = Performance.get_custom_monitor(monitor_id)
+		if sample == null:
+			continue
+		var value := float(sample)
+		if not is_finite(value) or value < 0.0: # -1: not measured.
+			continue
 		if not _monitor_max.has(key) or value > float(_monitor_max[key]):
 			_monitor_max[key] = value
 
@@ -240,7 +245,7 @@ func _build_report() -> Dictionary:
 	var score: float = BenchmarkMetricsUtil.compute_score(overall)
 	var recommendations: Array[Dictionary] = BenchmarkMetricsUtil.build_recommendations({
 		"overall": overall,
-		"monitor_max": _monitor_max,
+		"monitor_max": BenchmarkMetricsUtil.report_monitor_peaks(_monitor_max, MONITOR_KEYS),
 		"project_settings": settings_now,
 	})
 
@@ -256,7 +261,7 @@ func _build_report() -> Dictionary:
 		"baseline_ply_path": baseline_asset_path,
 		"node_visible_splats_max": _max_node_visible_splats,
 		"overall": overall,
-		"monitor_max": _monitor_max,
+		"monitor_max": BenchmarkMetricsUtil.report_monitor_peaks(_monitor_max, MONITOR_KEYS),
 		"project_settings": settings_now,
 		"score": score,
 		"recommendations": recommendations,

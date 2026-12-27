@@ -90,6 +90,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Gaussian splat performance tools distinguish measured timings from missing samples.** GPU timing monitors return
+  `-1` for unavailable samples. Benchmark JSON records them as `null`, and the performance overlay shows `n/a`.
+  The overlay adds Cull, Projection, Pre-sort, Composite, Splat depth and Transparent order rows.
+  The debug HUD shows the tile renderer’s total device
+  allocation in MiB.
+- **Performance telemetry names changed.** `gaussian_splatting/gpu_time_cull_ms` is now
+  `gaussian_splatting/cpu_cull_time_ms`. The diagnostics keys `gpu_utilization_percent` and
+  `gpu_performance.utilization_percent` are now `gpu_frame_completion_percent` and
+  `gpu_performance.frame_completion_percent`. They report the percentage of tracked submitted frames that completed.
+- **Unused performance telemetry was removed.** The diagnostic fields `buffer_upload_time_ms`,
+  `uploaded_splat_count`, `gpu_memory_usage_mb` and the raster timing field `submission_cpu_ms` had no producer.
+  The retired chunk route’s custom monitors were removed: `gaussian_splatting/streaming_loaded_chunks`,
+  `gaussian_splatting/streaming_atlas_published_chunks`, `gaussian_splatting/streaming_chunks_loaded_this_frame`,
+  `gaussian_splatting/streaming_chunks_evicted_this_frame`, `gaussian_splatting/streaming_vram_chunk_cap_hit`, and
+  `gaussian_splatting/streaming_queue_pressure_active`.
+
 - **A world with its splats in memory is replaced without a long frame.** When a `GaussianSplatWorld3D` that draws a world gets
   another baked one, or a new tree after an edit, a worker prepares it and it is uploaded in portions of at most 8 MiB per frame.
   The old picture stays until the new one is complete. `world` returns the new world at once, `get_edit_status()` is
