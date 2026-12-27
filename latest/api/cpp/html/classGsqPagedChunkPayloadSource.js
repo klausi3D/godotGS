@@ -16,6 +16,5 @@ var classGsqPagedChunkPayloadSource =
     [ "get_sh_degree", "classGsqPagedChunkPayloadSource.html#abd37d3f8025cac7914da1fd087a798f4", null ],
     [ "is_decoded_digest_verified", "classGsqPagedChunkPayloadSource.html#a2322fd7c7f89535a9cfb4c0ce91a7077", null ],
     [ "is_valid", "classGsqPagedChunkPayloadSource.html#a78bb3f446227ad3c96dbd1c24f9225cf", null ],
-    [ "set_verify_decoded_digest", "classGsqPagedChunkPayloadSource.html#a28f2a94d1bb2ed45196f9a7a032449d1", null ],
-    [ "take_thread_last_capture_decode_nsec", "classGsqPagedChunkPayloadSource.html#a2481b65034ea3b5bde29fe6836c9763a", null ]
+    [ "set_verify_decoded_digest", "classGsqPagedChunkPayloadSource.html#a28f2a94d1bb2ed45196f9a7a032449d1", null ]
 ];

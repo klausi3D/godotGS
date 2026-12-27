@@ -13,6 +13,5 @@ var structDeviceVramLedger_1_1Snapshot =
     [ "pending", "structDeviceVramLedger_1_1Snapshot.html#a536ad61d9cf668422aaf4b1fa29da1f9", null ],
     [ "pending_bytes", "structDeviceVramLedger_1_1Snapshot.html#a43fe00455e0b24e1c131bf91c4b6a935", null ],
     [ "refused_reservations", "structDeviceVramLedger_1_1Snapshot.html#a7966571e879d01999a74013f2c13c202", null ],
-    [ "report_only_overruns", "structDeviceVramLedger_1_1Snapshot.html#af86e2148da108b04f5e1d46bac297c5c", null ],
     [ "unattributed_bytes", "structDeviceVramLedger_1_1Snapshot.html#a7d1117b795ad702d99376cd40f4a56d4", null ]
 ];

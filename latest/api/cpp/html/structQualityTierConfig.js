@@ -15,12 +15,6 @@ var structQualityTierConfig =
     [ "sh_amortization_divisor", "structQualityTierConfig.html#a7fe918e0769bb2601b71c1a047f6b40e", null ],
     [ "sh_bands", "structQualityTierConfig.html#a71e2a5204692487e5ec95906bec497c2", null ],
     [ "stream_budget_ms", "structQualityTierConfig.html#aa2dfc221563b5fcdedf6775859258a06", null ],
-    [ "streaming_max_chunks_in_vram", "structQualityTierConfig.html#aa330b4144463f4c90b67d9d0b07c59c9", null ],
-    [ "streaming_min_chunks_in_vram", "structQualityTierConfig.html#a13196f25922a6b46c72f47c7b49fcb50", null ],
-    [ "streaming_upload_mb_per_frame", "structQualityTierConfig.html#ab33d61564e9aa50efc6ee8241a81b334", null ],
-    [ "streaming_upload_mb_per_second", "structQualityTierConfig.html#a9ad5d0da7cf57f74ef9157d5a6fae1e6", null ],
-    [ "streaming_upload_mb_per_slice", "structQualityTierConfig.html#a36fc5816cd4266237f49496d809eb5b8", null ],
-    [ "streaming_vram_budget_mb", "structQualityTierConfig.html#a62fbd4ec208b77092e6e1cdbb45e6bc1", null ],
     [ "target_gpu_memory_mb", "structQualityTierConfig.html#ae4b0761998c8c79513847bcfec76a66d", null ],
     [ "unload_factor", "structQualityTierConfig.html#a5b2b4ab0207bb24a027c27a9692ed3f7", null ]
 ];

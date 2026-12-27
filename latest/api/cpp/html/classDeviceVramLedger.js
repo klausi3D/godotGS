@@ -13,7 +13,6 @@ var classDeviceVramLedger =
       [ "OBJECT_ATLAS", "classDeviceVramLedger.html#af151b5f82a39fd1a2c08722b03ae96f6a7db74e8cedb6c3096647fce9450ab788", null ],
       [ "INSTANCE_REGION", "classDeviceVramLedger.html#af151b5f82a39fd1a2c08722b03ae96f6a6cf59a47c7b674d41f711013bed3e984", null ],
       [ "SHADOW_CASTER", "classDeviceVramLedger.html#af151b5f82a39fd1a2c08722b03ae96f6aa633521688ebe28619a31f4f0c253b64", null ],
-      [ "CHUNK_POOL", "classDeviceVramLedger.html#af151b5f82a39fd1a2c08722b03ae96f6abcb17cc54fcd13f45223a4c499d7144c", null ],
       [ "CATEGORY_COUNT", "classDeviceVramLedger.html#af151b5f82a39fd1a2c08722b03ae96f6a1b86c2b34e6d3c0282210cb2f34afddf", null ]
     ] ],
     [ "StreamedAtlasBound", "classDeviceVramLedger.html#ac6a45c5dc489780183955a5cc15aeb69", [

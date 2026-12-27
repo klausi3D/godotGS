@@ -108,13 +108,12 @@ var searchData=
   ['average_5fnon_5fempty_5fsplats_105',['average_non_empty_splats',['../structGaussianSplatting_1_1TileDensityMetrics.html#ab54f76ca443cae6474b18b29f8dd194a',1,'GaussianSplatting::TileDensityMetrics']]],
   ['average_5fsplats_5fper_5ftile_106',['average_splats_per_tile',['../structRasterStats.html#a3164451a0c9609875a7912a18485cf6d',1,'RasterStats::average_splats_per_tile'],['../structGaussianSplatting_1_1TileRenderStats.html#a121325b4c25c030ff7d4d7233ba71e6b',1,'GaussianSplatting::TileRenderStats::average_splats_per_tile']]],
   ['avg_5fcolor_107',['avg_color',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html#a18b33d9b66cf14deee3fb322a3c09b49',1,'GaussianSplatting::HierarchicalSplatStructure::OctreeNode::Stats']]],
-  ['avg_5fdistance_108',['avg_distance',['../structLODDebugStats.html#a1da2a0b7f59c95bb4ed030fec4f43cca',1,'LODDebugStats']]],
-  ['avg_5fframe_5ftime_5fms_109',['avg_frame_time_ms',['../structGaussianRenderPerformance_1_1PerformanceMetrics.html#aa12232256872b3aea04b5b0d15d810fe',1,'GaussianRenderPerformance::PerformanceMetrics']]],
-  ['avg_5fframe_5fto_5fframe_5fms_110',['avg_frame_to_frame_ms',['../structGaussianRenderPerformance_1_1PerformanceMetrics.html#a806e87dfd985b0a0ba3b21a583def73f',1,'GaussianRenderPerformance::PerformanceMetrics']]],
-  ['avg_5fopacity_111',['avg_opacity',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html#af5c6533736f0d65db9def3eb902f9bfc',1,'GaussianSplatting::HierarchicalSplatStructure::OctreeNode::Stats']]],
-  ['avg_5frelative_5ferror_112',['avg_relative_error',['../structFloat16Utils_1_1Float16ConversionStats.html#a12ff77e42158b25d8b56c0078c499a8d',1,'Float16Utils::Float16ConversionStats']]],
-  ['avg_5fsize_113',['avg_size',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#aed4d1b9ed32a70e8c955faee77965997',1,'GaussianSplatting::HierarchicalSplatStructure::OctreeNode']]],
-  ['avg_5fsort_5ftime_5fms_114',['avg_sort_time_ms',['../structSortingMetrics.html#a032be040f2a785300dcbec06b584687a',1,'SortingMetrics']]],
-  ['avg_5fsplats_5fper_5fleaf_115',['avg_splats_per_leaf',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1TreeStats.html#a33f53256bbb04b77e57aa66cb21d3843',1,'GaussianSplatting::HierarchicalSplatStructure::TreeStats']]],
-  ['axes_116',['axes',['../structgs__collision_1_1Footprint.html#a002265f58affcd2a3d8d7eaa713fcccd',1,'gs_collision::Footprint']]]
+  ['avg_5fframe_5ftime_5fms_108',['avg_frame_time_ms',['../structGaussianRenderPerformance_1_1PerformanceMetrics.html#aa12232256872b3aea04b5b0d15d810fe',1,'GaussianRenderPerformance::PerformanceMetrics']]],
+  ['avg_5fframe_5fto_5fframe_5fms_109',['avg_frame_to_frame_ms',['../structGaussianRenderPerformance_1_1PerformanceMetrics.html#a806e87dfd985b0a0ba3b21a583def73f',1,'GaussianRenderPerformance::PerformanceMetrics']]],
+  ['avg_5fopacity_110',['avg_opacity',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html#af5c6533736f0d65db9def3eb902f9bfc',1,'GaussianSplatting::HierarchicalSplatStructure::OctreeNode::Stats']]],
+  ['avg_5frelative_5ferror_111',['avg_relative_error',['../structFloat16Utils_1_1Float16ConversionStats.html#a12ff77e42158b25d8b56c0078c499a8d',1,'Float16Utils::Float16ConversionStats']]],
+  ['avg_5fsize_112',['avg_size',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#aed4d1b9ed32a70e8c955faee77965997',1,'GaussianSplatting::HierarchicalSplatStructure::OctreeNode']]],
+  ['avg_5fsort_5ftime_5fms_113',['avg_sort_time_ms',['../structSortingMetrics.html#a032be040f2a785300dcbec06b584687a',1,'SortingMetrics']]],
+  ['avg_5fsplats_5fper_5fleaf_114',['avg_splats_per_leaf',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1TreeStats.html#a33f53256bbb04b77e57aa66cb21d3843',1,'GaussianSplatting::HierarchicalSplatStructure::TreeStats']]],
+  ['axes_115',['axes',['../structgs__collision_1_1Footprint.html#a002265f58affcd2a3d8d7eaa713fcccd',1,'gs_collision::Footprint']]]
 ];

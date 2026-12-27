@@ -167,14 +167,14 @@ digraph "scene_director_renderer_lifecycle.h"
   Node60 [id="Node000060",label="thread_owned_mutex.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$thread__owned__mutex_8h.html",tooltip=" "];
   Node60 -> Node5 [id="edge114_Node000060_Node000005",color="steelblue1",style="solid",tooltip=" "];
   Node2 -> Node61 [id="edge115_Node000002_Node000061",color="steelblue1",style="solid",tooltip=" "];
-  Node61 [id="Node000061",label="../lod/lod_config.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$lod__config_8h.html",tooltip="Distance-based LOD configuration for Gaussian Splatting streaming."];
-  Node2 -> Node63 [id="edge116_Node000002_Node000063",color="steelblue1",style="solid",tooltip=" "];
-  Node63 [id="Node000063",label="../interfaces/gpu_culler.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gpu__culler_8h.html",tooltip=" "];
-  Node63 -> Node23 [id="edge117_Node000063_Node000023",color="steelblue1",style="solid",tooltip=" "];
-  Node63 -> Node21 [id="edge118_Node000063_Node000021",color="steelblue1",style="solid",tooltip=" "];
-  Node63 -> Node40 [id="edge119_Node000063_Node000040",color="steelblue1",style="solid",tooltip=" "];
-  Node63 -> Node9 [id="edge120_Node000063_Node000009",color="steelblue1",style="solid",tooltip=" "];
-  Node63 -> Node10 [id="edge121_Node000063_Node000010",color="steelblue1",style="solid",tooltip=" "];
-  Node63 -> Node34 [id="edge122_Node000063_Node000034",color="steelblue1",style="solid",tooltip=" "];
+  Node61 [id="Node000061",label="../lod/lod_config.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$lod__config_8h.html",tooltip="Distances of the Gaussian Splatting LOD, from the project settings."];
+  Node2 -> Node62 [id="edge116_Node000002_Node000062",color="steelblue1",style="solid",tooltip=" "];
+  Node62 [id="Node000062",label="../interfaces/gpu_culler.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gpu__culler_8h.html",tooltip=" "];
+  Node62 -> Node23 [id="edge117_Node000062_Node000023",color="steelblue1",style="solid",tooltip=" "];
+  Node62 -> Node21 [id="edge118_Node000062_Node000021",color="steelblue1",style="solid",tooltip=" "];
+  Node62 -> Node40 [id="edge119_Node000062_Node000040",color="steelblue1",style="solid",tooltip=" "];
+  Node62 -> Node9 [id="edge120_Node000062_Node000009",color="steelblue1",style="solid",tooltip=" "];
+  Node62 -> Node10 [id="edge121_Node000062_Node000010",color="steelblue1",style="solid",tooltip=" "];
+  Node62 -> Node34 [id="edge122_Node000062_Node000034",color="steelblue1",style="solid",tooltip=" "];
   Node2 -> Node8 [id="edge123_Node000002_Node000008",color="steelblue1",style="solid",tooltip=" "];
 }

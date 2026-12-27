@@ -1862,17 +1862,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#streaming" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        streaming
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#world" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5698,17 +5687,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#streaming" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        streaming
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#world" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5869,10 +5847,10 @@ those refs resolves. The <a href="../gaussian-project-settings-migration/">migra
 describe each recorded removal.
 A recorded removal is still a removal, and during the alpha it may happen in any
 release, with or without a deprecated alias first.</p>
-<p><strong>Settings without effect (manual annotation, 2026-12-25).</strong> The older chunk-streaming route draws nothing any more. All
-<code>rendering/gaussian_splatting/streaming/*</code> settings do nothing, and neither do <code>lod/blend_distance</code>, <code>lod/blend_enabled</code>,
-<code>lod/diagnostic_logging</code>, <code>lod/hysteresis_zone</code>, <code>lod/num_levels</code>, <code>lod/opacity_fade_enabled</code>, <code>lod/sh_reduction_enabled</code> and
-<code>lod/splat_skip_enabled</code>. For a memory limit set <code>hlod/route_vram_budget_mb</code>. The engine warns at startup if a project changed one.</p>
+<p><strong>Removed settings (manual annotation, 2026-12-27).</strong> The chunk-streaming route is gone, and with it all
+<code>rendering/gaussian_splatting/streaming/*</code> settings and <code>lod/blend_distance</code>, <code>lod/blend_enabled</code>, <code>lod/diagnostic_logging</code>,
+<code>lod/hysteresis_zone</code>, <code>lod/num_levels</code>, <code>lod/opacity_fade_enabled</code>, <code>lod/sh_reduction_enabled</code> and <code>lod/splat_skip_enabled</code>.
+For a memory limit set <code>hlod/route_vram_budget_mb</code>. The engine warns at startup if a project still sets one.</p>
 <p><strong>Culling status (manual annotation, 2026-04-26).</strong> Per-key state of the
 <code>rendering/gaussian_splatting/culling/*</code> settings:</p>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
@@ -5917,7 +5895,7 @@ default the culler already used.</p>
 deleted per <a href="https://github.com/klausi3D/godotGS/issues/293">#293</a>; see
 <a href="../../architecture/culling-and-hierarchy/">../architecture/culling-and-hierarchy.md</a>
 for historical context and
-<a href="https://github.com/klausi3D/godotGS/blob/bda10ee3dcf3754d26296d58ef3e3ee5c2d54607/docs/architecture/tier2_cluster_culling_spec.md">../architecture/tier2_cluster_culling_spec.md</a>
+<a href="https://github.com/klausi3D/godotGS/blob/493d88822401237d7639a897a1586ad4d6587200/docs/architecture/tier2_cluster_culling_spec.md">../architecture/tier2_cluster_culling_spec.md</a>
 for the future-rewrite spec.</p>
 <p><strong>Logging levels (manual annotation, 2026-07-12; #172).</strong> The Gaussian logger
 uses one severity ordering, from most to least quiet:
@@ -5985,11 +5963,11 @@ A default is shown as the C++ expression passed at registration (for example a n
 <tbody>
 <tr>
 <td>Keys in the manifest</td>
-<td style="text-align: right;">200</td>
+<td style="text-align: right;">158</td>
 </tr>
 <tr>
 <td>Registered by the module at startup</td>
-<td style="text-align: right;">190</td>
+<td style="text-align: right;">149</td>
 </tr>
 <tr>
 <td>Read by the module but not registered</td>
@@ -5997,7 +5975,7 @@ A default is shown as the C++ expression passed at registration (for example a n
 </tr>
 <tr>
 <td>Deprecated aliases (read only, never registered)</td>
-<td style="text-align: right;">4</td>
+<td style="text-align: right;">3</td>
 </tr>
 </tbody>
 </table></div>
@@ -6762,21 +6740,6 @@ A default is shown as the C++ expression passed at registration (for example a n
       <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
     </tr>
     <tr>
-      <td><pre><code>rendering/gaussian_splatting/lod/blend_distance</code></pre></td>
-      <td><pre><code>5.0f</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/lod/blend_enabled</code></pre></td>
-      <td><pre><code>true</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/lod/diagnostic_logging</code></pre></td>
-      <td><pre><code>false</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
-    </tr>
-    <tr>
       <td><pre><code>rendering/gaussian_splatting/lod/enabled</code></pre></td>
       <td><pre><code>true</code></pre></td>
       <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
@@ -6797,11 +6760,6 @@ A default is shown as the C++ expression passed at registration (for example a n
       <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
     </tr>
     <tr>
-      <td><pre><code>rendering/gaussian_splatting/lod/hysteresis_zone</code></pre></td>
-      <td><pre><code>0.5f</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
-    </tr>
-    <tr>
       <td><pre><code>rendering/gaussian_splatting/lod/importance_threshold</code></pre></td>
       <td><pre><code>-1.0f</code></pre></td>
       <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
@@ -6814,26 +6772,6 @@ A default is shown as the C++ expression passed at registration (for example a n
     <tr>
       <td><pre><code>rendering/gaussian_splatting/lod/min_screen_size_pixels</code></pre></td>
       <td><pre><code>1.5f</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/lod/num_levels</code></pre></td>
-      <td><pre><code>4</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/lod/opacity_fade_enabled</code></pre></td>
-      <td><pre><code>true</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/lod/sh_reduction_enabled</code></pre></td>
-      <td><pre><code>true</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/lod/splat_skip_enabled</code></pre></td>
-      <td><pre><code>true</code></pre></td>
       <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
     </tr>
   </tbody>
@@ -7108,184 +7046,6 @@ A default is shown as the C++ expression passed at registration (for example a n
   </tbody>
 </table></div>
 
-<h4 id="streaming">streaming<a class="headerlink" href="#streaming" title="Permanent link">¶</a></h4>
-<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
-  <thead>
-    <tr>
-      <th>Setting</th>
-      <th>Default (as registered)</th>
-      <th>Registered in</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/async_pack_enabled</code></pre></td>
-      <td><pre><code>true</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/auto_regulate_enabled</code></pre></td>
-      <td><pre><code>true</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/chunk_frustum_culling_enabled</code></pre></td>
-      <td><pre><code>true</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/chunk_frustum_padding</code></pre></td>
-      <td><pre><code>1.5f</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/eviction_hysteresis_frames</code></pre></td>
-      <td><pre><code>5</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/max_chunk_loads_per_frame</code></pre></td>
-      <td><pre><code>16</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/max_chunks_in_vram</code></pre></td>
-      <td><pre><code>128</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/max_evictions_per_frame</code></pre></td>
-      <td><pre><code>4</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/max_pack_jobs_in_flight</code></pre></td>
-      <td><pre><code>8</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/max_prefetch_chunk_scan_per_frame</code></pre></td>
-      <td><pre><code>4096</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/max_prefetch_loads_per_frame</code></pre></td>
-      <td><pre><code>6</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/max_sync_fallback_loads_per_frame</code></pre></td>
-      <td><pre><code>1</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/max_sync_fallback_queue_size</code></pre></td>
-      <td><pre><code>2048</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/max_upload_mb_per_frame</code></pre></td>
-      <td><pre><code>128</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/max_upload_mb_per_second</code></pre></td>
-      <td><pre><code>0</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/max_upload_mb_per_slice</code></pre></td>
-      <td><pre><code>16</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/max_visible_chunk_scan_per_frame</code></pre></td>
-      <td><pre><code>4096</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/min_chunks_in_vram</code></pre></td>
-      <td><pre><code>4</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/pack_worker_threads</code></pre></td>
-      <td><pre><code>8</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/predictive_prefetch_enabled</code></pre></td>
-      <td><pre><code>true</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/prefetch_lookahead_distance</code></pre></td>
-      <td><pre><code>10.0f</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/queue_pressure_candidate_scan_throttle_enabled</code></pre></td>
-      <td><pre><code>true</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/queue_pressure_candidate_scan_throttle_min_queue_depth</code></pre></td>
-      <td><pre><code>1</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/queue_pressure_prefetch_scan_cap</code></pre></td>
-      <td><pre><code>1024</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/queue_pressure_visible_scan_cap</code></pre></td>
-      <td><pre><code>1024</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/regulation_step_percent</code></pre></td>
-      <td><pre><code>1.0f</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/validate_upload_payload_checksums</code></pre></td>
-      <td><pre><code>false</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/vram_budget_mb</code></pre></td>
-      <td><pre><code>2048</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/vram_warning_threshold_percent</code></pre></td>
-      <td><pre><code>85</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/zero_visible_recovery_cooldown_frames</code></pre></td>
-      <td><pre><code>30</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/zero_visible_recovery_log_interval_frames</code></pre></td>
-      <td><pre><code>120</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/zero_visible_recovery_mode</code></pre></td>
-      <td><pre><code>1</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/streaming/zero_visible_recovery_trigger_frames</code></pre></td>
-      <td><pre><code>16</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
-  </tbody>
-</table></div>
-
 <h4 id="world">world<a class="headerlink" href="#world" title="Permanent link">¶</a></h4>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
   <thead>
@@ -7353,10 +7113,6 @@ A default is shown as the C++ expression passed at registration (for example a n
 <tr>
 <td><code>rendering/gaussian_splatting/gpu_sorting/target_sort_time_ms</code></td>
 <td>Older deprecated alias (#168): renamed to diagnostics/sort_target_time_ms (the sorting/ spelling is the intermediate alias). Still read as a read-only fallback with a one-time deprecation warning.</td>
-</tr>
-<tr>
-<td><code>rendering/gaussian_splatting/lod/debug_visualization</code></td>
-<td>Deprecated alias (#167): renamed to lod/diagnostic_logging. Still read as a read-only fallback (with a one-time deprecation warning) so existing project.godot files keep working; not auto-migrated on save, so rename it to the canonical key to stop the warning.</td>
 </tr>
 <tr>
 <td><code>rendering/gaussian_splatting/pipeline/enable_all_experimental</code></td>

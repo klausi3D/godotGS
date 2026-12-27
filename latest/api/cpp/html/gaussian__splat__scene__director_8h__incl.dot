@@ -167,15 +167,15 @@ digraph "gaussian_splat_scene_director.h"
   Node59 [id="Node000059",label="thread_owned_mutex.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$thread__owned__mutex_8h.html",tooltip=" "];
   Node59 -> Node4 [id="edge114_Node000059_Node000004",color="steelblue1",style="solid",tooltip=" "];
   Node1 -> Node60 [id="edge115_Node000001_Node000060",color="steelblue1",style="solid",tooltip=" "];
-  Node60 [id="Node000060",label="../lod/lod_config.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$lod__config_8h.html",tooltip="Distance-based LOD configuration for Gaussian Splatting streaming."];
+  Node60 [id="Node000060",label="../lod/lod_config.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$lod__config_8h.html",tooltip="Distances of the Gaussian Splatting LOD, from the project settings."];
   Node60 -> Node55 [id="edge116_Node000060_Node000055",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node62 [id="edge117_Node000001_Node000062",color="steelblue1",style="solid",tooltip=" "];
-  Node62 [id="Node000062",label="../interfaces/gpu_culler.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gpu__culler_8h.html",tooltip=" "];
-  Node62 -> Node22 [id="edge118_Node000062_Node000022",color="steelblue1",style="solid",tooltip=" "];
-  Node62 -> Node20 [id="edge119_Node000062_Node000020",color="steelblue1",style="solid",tooltip=" "];
-  Node62 -> Node39 [id="edge120_Node000062_Node000039",color="steelblue1",style="solid",tooltip=" "];
-  Node62 -> Node8 [id="edge121_Node000062_Node000008",color="steelblue1",style="solid",tooltip=" "];
-  Node62 -> Node9 [id="edge122_Node000062_Node000009",color="steelblue1",style="solid",tooltip=" "];
-  Node62 -> Node33 [id="edge123_Node000062_Node000033",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node61 [id="edge117_Node000001_Node000061",color="steelblue1",style="solid",tooltip=" "];
+  Node61 [id="Node000061",label="../interfaces/gpu_culler.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gpu__culler_8h.html",tooltip=" "];
+  Node61 -> Node22 [id="edge118_Node000061_Node000022",color="steelblue1",style="solid",tooltip=" "];
+  Node61 -> Node20 [id="edge119_Node000061_Node000020",color="steelblue1",style="solid",tooltip=" "];
+  Node61 -> Node39 [id="edge120_Node000061_Node000039",color="steelblue1",style="solid",tooltip=" "];
+  Node61 -> Node8 [id="edge121_Node000061_Node000008",color="steelblue1",style="solid",tooltip=" "];
+  Node61 -> Node9 [id="edge122_Node000061_Node000009",color="steelblue1",style="solid",tooltip=" "];
+  Node61 -> Node33 [id="edge123_Node000061_Node000033",color="steelblue1",style="solid",tooltip=" "];
   Node1 -> Node7 [id="edge124_Node000001_Node000007",color="steelblue1",style="solid",tooltip=" "];
 }

@@ -5439,7 +5439,8 @@ warning nor the error appears; the scene then stores no world for the node:</p>
 <div class="highlight"><pre><span></span><code><span class="n">world</span><span class="o">.</span><span class="n">set_meta</span><span class="p">(</span><span class="s2">"_skip_save_"</span><span class="p">,</span><span class="w"> </span><span class="bp">true</span><span class="p">)</span>
 </code></pre></div>
 <ul>
-<li>The import metadata reads <code>output_format</code> <code>paged_v4</code> and <code>payload_mode</code> <code>paged_hlod</code>.
+<li>The import metadata reads <code>output_format</code> <code>paged_v4</code> and <code>payload_mode</code> <code>paged_hlod</code>. <code>GaussianSplatWorld.get_payload_mode()</code> and
+  the renderer's <code>get_render_stats()["payload_mode"]</code> call the same thing <code>hlod_paged_v4</code>.
   <code>paged_v4_builder</code> is <code>out_of_core</code> or <code>in_memory</code>, with <code>paged_v4_in_memory_reason</code>.</li>
 <li><strong>Values.</strong> An uncompressed source keeps opacity, colour, spherical harmonics, region and wind of every splat exactly. A
   position may move by one rounding step, about a ten-millionth of the size of the splat's tree cell.

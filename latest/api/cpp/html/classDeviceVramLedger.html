@@ -114,7 +114,6 @@ Public Types</h2></td></tr>
 , <a class="el" href="#af151b5f82a39fd1a2c08722b03ae96f6a6cf59a47c7b674d41f711013bed3e984">INSTANCE_REGION</a>
 , <br />
 &#160;&#160;<a class="el" href="#af151b5f82a39fd1a2c08722b03ae96f6aa633521688ebe28619a31f4f0c253b64">SHADOW_CASTER</a>
-, <a class="el" href="#af151b5f82a39fd1a2c08722b03ae96f6abcb17cc54fcd13f45223a4c499d7144c">CHUNK_POOL</a>
 , <a class="el" href="#af151b5f82a39fd1a2c08722b03ae96f6a1b86c2b34e6d3c0282210cb2f34afddf">CATEGORY_COUNT</a>
 <br />
  }</td></tr>
@@ -153,7 +152,6 @@ Static Public Member Functions</h2></td></tr>
 <tr class="memitem:a161163895e76e59abc69725ec0b38ec9" id="r_a161163895e76e59abc69725ec0b38ec9"><td class="memItemLeft" align="right" valign="top">static uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a161163895e76e59abc69725ec0b38ec9">atlas_limit_for_device</a> (uint64_t p_device_bytes, uint32_t p_override_mb, uint64_t p_staging_ceiling_bytes=<a class="el" href="#a0b9cba01849d434edcf2cc71ac21fd86">kResidentStagingCeilingBytes</a>, double p_share=<a class="el" href="#a87357f8b1ed941116e49a3ac30c2f39e">kGsDeviceShare</a>, uint64_t p_min_trusted_bytes=<a class="el" href="#a86fa10fbce43146d61fd8f4db1d0a91c">kMinTrustedDeviceBytes</a>)</td></tr>
 <tr class="memitem:a537f9e40c684bdb98174149c7a6a730d" id="r_a537f9e40c684bdb98174149c7a6a730d"><td class="memItemLeft" align="right" valign="top">static uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a537f9e40c684bdb98174149c7a6a730d">gs_limit_for_device</a> (uint64_t p_device_bytes, uint64_t p_fixed_cap_bytes, double p_share=<a class="el" href="#a87357f8b1ed941116e49a3ac30c2f39e">kGsDeviceShare</a>, uint64_t p_min_trusted_bytes=<a class="el" href="#a86fa10fbce43146d61fd8f4db1d0a91c">kMinTrustedDeviceBytes</a>)</td></tr>
 <tr class="memitem:a64ae9fe0a48c574562eb31aec62ce44a" id="r_a64ae9fe0a48c574562eb31aec62ce44a"><td class="memItemLeft" align="right" valign="top">static const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a64ae9fe0a48c574562eb31aec62ce44a">category_name</a> (<a class="el" href="#af151b5f82a39fd1a2c08722b03ae96f6">Category</a> p_category)</td></tr>
-<tr class="memitem:ad1a7fa26e0c665be0c30203c6451e0a6" id="r_ad1a7fa26e0c665be0c30203c6451e0a6"><td class="memItemLeft" align="right" valign="top">static bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad1a7fa26e0c665be0c30203c6451e0a6">is_enforced</a> (<a class="el" href="#af151b5f82a39fd1a2c08722b03ae96f6">Category</a> p_category)</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-attribs" class="groupheader"><a id="pub-static-attribs" name="pub-static-attribs"></a>
 Static Public Attributes</h2></td></tr>
@@ -184,7 +182,6 @@ Static Public Attributes</h2></td></tr>
 <tr><td class="fieldname"><a id="af151b5f82a39fd1a2c08722b03ae96f6a7db74e8cedb6c3096647fce9450ab788" name="af151b5f82a39fd1a2c08722b03ae96f6a7db74e8cedb6c3096647fce9450ab788"></a>OBJECT_ATLAS&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="af151b5f82a39fd1a2c08722b03ae96f6a6cf59a47c7b674d41f711013bed3e984" name="af151b5f82a39fd1a2c08722b03ae96f6a6cf59a47c7b674d41f711013bed3e984"></a>INSTANCE_REGION&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="af151b5f82a39fd1a2c08722b03ae96f6aa633521688ebe28619a31f4f0c253b64" name="af151b5f82a39fd1a2c08722b03ae96f6aa633521688ebe28619a31f4f0c253b64"></a>SHADOW_CASTER&#160;</td><td class="fielddoc"></td></tr>
-<tr><td class="fieldname"><a id="af151b5f82a39fd1a2c08722b03ae96f6abcb17cc54fcd13f45223a4c499d7144c" name="af151b5f82a39fd1a2c08722b03ae96f6abcb17cc54fcd13f45223a4c499d7144c"></a>CHUNK_POOL&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="af151b5f82a39fd1a2c08722b03ae96f6a1b86c2b34e6d3c0282210cb2f34afddf" name="af151b5f82a39fd1a2c08722b03ae96f6a1b86c2b34e6d3c0282210cb2f34afddf"></a>CATEGORY_COUNT&#160;</td><td class="fielddoc"></td></tr>
 </table>
 
@@ -516,31 +513,6 @@ Static Public Attributes</h2></td></tr>
   </td>
   <td class="mlabels-right">
 <span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="ad1a7fa26e0c665be0c30203c6451e0a6" name="ad1a7fa26e0c665be0c30203c6451e0a6"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ad1a7fa26e0c665be0c30203c6451e0a6">&#9670;&#160;</a></span>is_enforced()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool DeviceVramLedger::is_enforced </td>
-          <td>(</td>
-          <td class="paramtype"><a class="el" href="#af151b5f82a39fd1a2c08722b03ae96f6">Category</a></td>          <td class="paramname"><span class="paramname"><em>p_category</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel static">static</span></span>  </td>
   </tr>
 </table>
 </div><div class="memdoc">

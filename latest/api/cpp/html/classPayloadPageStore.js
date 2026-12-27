@@ -23,7 +23,7 @@ var classPayloadPageStore =
     [ "PayloadPageStore", "classPayloadPageStore.html#ac0ef7e736f9c36c66554b02c24518c02", null ],
     [ "~PayloadPageStore", "classPayloadPageStore.html#a2e71ed61218ebcc7fc659df12002a396", null ],
     [ "PayloadPageStore", "classPayloadPageStore.html#af90eaa5215f6dc8eb746088bbb37877e", null ],
-    [ "begin_capture", "classPayloadPageStore.html#ad381c369e8e84f5651364c241967e2fd", null ],
+    [ "begin_capture", "classPayloadPageStore.html#a553d9181f120c148c1883e1c5e6564b8", null ],
     [ "cancel_requester", "classPayloadPageStore.html#a94eb2de7bff7655db7848dabb65f2a2f", null ],
     [ "decode_gsq_page", "classPayloadPageStore.html#a4b363d6784680da4e6862fdbcd9d36f6", null ],
     [ "decode_gsq_subrange", "classPayloadPageStore.html#af1107be89066d7dfd9f2cc82e2a03ca3", null ],
@@ -38,7 +38,6 @@ var classPayloadPageStore =
     [ "shutdown", "classPayloadPageStore.html#ab7c9d38c5ac976782d7aedae56240f31", null ],
     [ "start", "classPayloadPageStore.html#a09b0f37dfcdf51179dd923e459b1af97", null ],
     [ "stats", "classPayloadPageStore.html#acd05381bdf034a39973e6732c2e96c0b", null ],
-    [ "take_thread_last_capture_decode_nsec", "classPayloadPageStore.html#ae4495ad3cfb93a57fa34b85c675ff4d3", null ],
     [ "uses_retained_admission", "classPayloadPageStore.html#ae72bb77ac26cfd21b7561be8b8f13932", null ],
     [ "wait", "classPayloadPageStore.html#af673bb0d2953f40a2239a00a3cca78f4", null ]
 ];

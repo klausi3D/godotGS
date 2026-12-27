@@ -5285,7 +5285,7 @@ chunk is negligible and was dropped. Adaptive/variable chunk sizing is tracked i
 <h1 id="482-their-registrations-config-fieldsmembers-and-manifest-entries-were">482. Their registrations, config fields/members, and manifest entries were<a class="headerlink" href="#482-their-registrations-config-fieldsmembers-and-manifest-entries-were" title="Permanent link">¶</a></h1>
 <p>deleted; each is now a <code>removed</code> entry in <code>retired_settings</code> (kept in
 <code>public_settings</code> for public API history). This change is behavior-neutral.</p>
-<p>Renamed in settings-hygiene closeout slice S7 (renames): three misleadingly-named
+<p>Renamed in settings-hygiene closeout slice S7 (renames): two misleadingly-named
 public keys were renamed to truthful names, each keeping the old spelling as a
 read-only <strong>deprecated alias</strong> so existing <code>project.godot</code> files keep working. The
 effective value is unchanged: the canonical key wins when explicitly set,
@@ -5295,11 +5295,8 @@ default with no warning. The deprecated alias is <strong>not</strong> automatica
 save — rename it to the canonical key manually in <code>project.godot</code> to stop the
 warning.</p>
 <ul>
-<li><code>lod/debug_visualization</code> → <code>lod/diagnostic_logging</code> (#167). It is a diagnostic
-  LOG-gate (it gates a periodic LOD diagnostic log line and the config-summary
-  print), not a visual toggle — it never rendered LOD level colors. The C++ member
-  was renamed to <code>diagnostic_logging</code>; the <code>debug_visualization</code> key in the bound
-  LOD stats dictionary is kept for telemetry back-compat.</li>
+<li><code>lod/debug_visualization</code> → <code>lod/diagnostic_logging</code> (#167) was the third. Both are removed since, with the
+  chunk-streaming route.</li>
 <li><code>sorting/target_sort_time_ms</code> → <code>diagnostics/sort_target_time_ms</code> (#168). It is a
   telemetry-only logging target (the <code>meets_target</code> reference and reported
   <code>target_ms</code>), not adaptive. The canonical key now accepts <strong>two</strong> older spellings
@@ -5441,16 +5438,6 @@ Status, verified against the code on 2026-10-01:</p>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td><code>rendering/gaussian_splatting/streaming/max_sync_fallback_loads_per_frame</code></td>
-<td>Registered (<code>GLOBAL_DEF</code>, #473)</td>
-<td><code>GaussianSplatManager::initialize_module()</code> (<code>core/gaussian_splat_manager.cpp</code>)</td>
-</tr>
-<tr>
-<td><code>rendering/gaussian_splatting/streaming/max_sync_fallback_queue_size</code></td>
-<td>Registered (<code>GLOBAL_DEF</code>, #473)</td>
-<td><code>GaussianSplatManager::initialize_module()</code> (<code>core/gaussian_splat_manager.cpp</code>)</td>
-</tr>
 <tr>
 <td><code>rendering/gaussian_splatting/lod/importance_threshold</code></td>
 <td>Registered (<code>GLOBAL_DEF</code>, #473)</td>

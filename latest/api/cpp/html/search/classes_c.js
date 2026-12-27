@@ -14,6 +14,5 @@ var searchData=
   ['limits_11',['Limits',['../structgs__world__writer_1_1Limits.html',1,'gs_world_writer']]],
   ['liststats_12',['ListStats',['../structgs__shadow__face__cull_1_1ListStats.html',1,'gs_shadow_face_cull']]],
   ['lodconfig_13',['LODConfig',['../structLODConfig.html',1,'']]],
-  ['loddebugstats_14',['LODDebugStats',['../structLODDebugStats.html',1,'']]],
-  ['lodstats_15',['LODStats',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult_1_1LODStats.html',1,'GaussianSplatting::HierarchicalSplatStructure::QueryResult']]]
+  ['lodstats_14',['LODStats',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1QueryResult_1_1LODStats.html',1,'GaussianSplatting::HierarchicalSplatStructure::QueryResult']]]
 ];

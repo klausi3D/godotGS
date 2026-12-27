@@ -96,7 +96,6 @@ var structGaussianRenderPerformance_1_1PerformanceMetrics =
     [ "sort_input_build_time_ms", "structGaussianRenderPerformance_1_1PerformanceMetrics.html#af0b8557404815aa4b2f69e2d863f8dea", null ],
     [ "sort_submission_time_ms", "structGaussianRenderPerformance_1_1PerformanceMetrics.html#ad9be41611e6422c4c14c0553ddca7708", null ],
     [ "sort_wait_time_ms", "structGaussianRenderPerformance_1_1PerformanceMetrics.html#ae720df4bbe8514aa2d669b42423c4e4b", null ],
-    [ "streaming_state", "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a8bf45ce00c506ec3ee4f9b088b752abf", null ],
     [ "tile_overlap_sort_cpu_dispatch_ms", "structGaussianRenderPerformance_1_1PerformanceMetrics.html#af8ccccab3e6581e03391d6f42110e168", null ],
     [ "tile_overlap_sort_cpu_dispatch_valid", "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a1145458f165b89b50e6eb8fa3899b402", null ],
     [ "tile_prefix_cpu_sync_fallback_ms", "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a49ff8df985b0c75a6343eebf91d291fa", null ],

@@ -22,7 +22,6 @@ var structGaussianSplatPerformanceOverlay_1_1ReportInputs =
     [ "recent_valid", "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#abf71623a1a5ebf0689b8a7a9bd274b97", null ],
     [ "render_stats", "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a38e1bafbe98e4e0bfdbb306076022417", null ],
     [ "sections", "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a6ccdadab9b370e3bde7ec41daa3650e1", null ],
-    [ "streaming_monitors_match", "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#ac68535d61ae144dacbc151c6133e2a4d", null ],
     [ "target_kind", "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a61d01d51542faf831071d6d611fddbc6", null ],
     [ "target_name", "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a474d56595a71bc81f9daeaa77c10ba32", null ],
     [ "target_problem", "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a1a59f34a4f3a39b20f91cfd631bf2e8a", null ],

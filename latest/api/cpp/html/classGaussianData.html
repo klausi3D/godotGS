@@ -177,15 +177,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:afdff5a1464d01d3ace46807bb189d4fe" id="r_afdff5a1464d01d3ace46807bb189d4fe"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afdff5a1464d01d3ace46807bb189d4fe">populate_from_asset</a> (const Ref&lt; class <a class="el" href="classGaussianSplatAsset.html">GaussianSplatAsset</a> &gt; &amp;p_asset)</td></tr>
 <tr class="memitem:ab48440a6cf6bca72465a1116d08bcc71" id="r_ab48440a6cf6bca72465a1116d08bcc71"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab48440a6cf6bca72465a1116d08bcc71">save_to_file</a> (const String &amp;p_path, bool p_include_painterly_fields=false) const</td></tr>
 <tr class="memdesc:ab48440a6cf6bca72465a1116d08bcc71"><td class="mdescLeft">&#160;</td><td class="mdescRight">Saves current <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> data to a binary PLY file.  <br /></td></tr>
-<tr id="pub-methods-4" class="groupHeader"><td colspan="2"><div class="groupHeader">Streaming Chunk Bake (Phase B.1)</div></td></tr>
-<tr class="memitem:a64ae8fa19104a110eacc8c216def2a43" id="r_a64ae8fa19104a110eacc8c216def2a43"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a64ae8fa19104a110eacc8c216def2a43">set_streaming_chunk_bake</a> (const PackedByteArray &amp;p_records, const PackedInt32Array &amp;p_primary_indices, const PackedByteArray &amp;p_quantization, uint32_t p_chunk_size_used)</td></tr>
-<tr class="memitem:a8405b2f665a174895391d33faddf2d61" id="r_a8405b2f665a174895391d33faddf2d61"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8405b2f665a174895391d33faddf2d61">has_baked_streaming_chunks</a> () const</td></tr>
-<tr class="memitem:a6d4b80722c75cb583b759c3ab9b4b7db" id="r_a6d4b80722c75cb583b759c3ab9b4b7db"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6d4b80722c75cb583b759c3ab9b4b7db">has_baked_primary_source_indices</a> () const</td></tr>
-<tr class="memitem:ae197ec91c9760182f614b49ae3fc6854" id="r_ae197ec91c9760182f614b49ae3fc6854"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae197ec91c9760182f614b49ae3fc6854">get_baked_chunk_size</a> () const</td></tr>
-<tr class="memitem:ab41583234b38e8a0d80c30baf6c01c30" id="r_ab41583234b38e8a0d80c30baf6c01c30"><td class="memItemLeft" align="right" valign="top">const PackedByteArray &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab41583234b38e8a0d80c30baf6c01c30">get_streaming_chunk_records_raw</a> () const</td></tr>
-<tr class="memitem:a135a4cd1da14ac15371be1c9a61cf8df" id="r_a135a4cd1da14ac15371be1c9a61cf8df"><td class="memItemLeft" align="right" valign="top">const PackedInt32Array &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a135a4cd1da14ac15371be1c9a61cf8df">get_streaming_primary_source_indices_raw</a> () const</td></tr>
-<tr class="memitem:aa1441d073bc6c737c4f95f1e7bd30392" id="r_aa1441d073bc6c737c4f95f1e7bd30392"><td class="memItemLeft" align="right" valign="top">const PackedByteArray &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa1441d073bc6c737c4f95f1e7bd30392">get_streaming_quantization_records_raw</a> () const</td></tr>
-<tr id="pub-methods-5" class="groupHeader"><td colspan="2"><div class="groupHeader">Spherical Harmonics</div></td></tr>
+<tr id="pub-methods-4" class="groupHeader"><td colspan="2"><div class="groupHeader">Spherical Harmonics</div></td></tr>
 <tr class="memitem:ae5b19bcdee1e8b698dec28bd068d3626" id="r_ae5b19bcdee1e8b698dec28bd068d3626"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae5b19bcdee1e8b698dec28bd068d3626">get_sh_degree</a> () const</td></tr>
 <tr class="memdesc:ae5b19bcdee1e8b698dec28bd068d3626"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the spherical harmonics degree (0-3).  <br /></td></tr>
 <tr class="memitem:a9e1da0eb1564050ddf29fad869716986" id="r_a9e1da0eb1564050ddf29fad869716986"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9e1da0eb1564050ddf29fad869716986">get_sh_first_order_count</a> () const</td></tr>
@@ -198,7 +190,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:a459b1532f09fdcab284d8b3b461001b4"><td class="mdescLeft">&#160;</td><td class="mdescRight">Retrieves all SH coefficients for a single <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a>.  <br /></td></tr>
 <tr class="memitem:a9cf77b686bd7ccfe07d51e38b82b84c7" id="r_a9cf77b686bd7ccfe07d51e38b82b84c7"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9cf77b686bd7ccfe07d51e38b82b84c7">has_full_sh</a> () const</td></tr>
 <tr class="memdesc:a9cf77b686bd7ccfe07d51e38b82b84c7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if higher-order SH coefficients are available.  <br /></td></tr>
-<tr id="pub-methods-6" class="groupHeader"><td colspan="2"><div class="groupHeader">Statistics</div></td></tr>
+<tr id="pub-methods-5" class="groupHeader"><td colspan="2"><div class="groupHeader">Statistics</div></td></tr>
 <tr class="memitem:adfcfa614bde920e0d1107afeeb6fd43a" id="r_adfcfa614bde920e0d1107afeeb6fd43a"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adfcfa614bde920e0d1107afeeb6fd43a">get_count</a> () const</td></tr>
 <tr class="memdesc:adfcfa614bde920e0d1107afeeb6fd43a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the number of Gaussians in this resource.  <br /></td></tr>
 <tr class="memitem:aa47c149d7b68ba8dd72d89aa30ab3057" id="r_aa47c149d7b68ba8dd72d89aa30ab3057"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa47c149d7b68ba8dd72d89aa30ab3057">get_content_revision</a> () const</td></tr>
@@ -208,14 +200,14 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:a2bdd3d2c4b5f0194bd403e1568222fcb"><td class="mdescLeft">&#160;</td><td class="mdescRight">Recomputes and returns the AABB (use when data has changed).  <br /></td></tr>
 <tr class="memitem:a31aecc3891546a5a17ca2193dde05cff" id="r_a31aecc3891546a5a17ca2193dde05cff"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a31aecc3891546a5a17ca2193dde05cff">get_memory_usage</a> () const</td></tr>
 <tr class="memdesc:a31aecc3891546a5a17ca2193dde05cff"><td class="mdescLeft">&#160;</td><td class="mdescRight">Estimates memory usage in bytes.  <br /></td></tr>
-<tr id="pub-methods-7" class="groupHeader"><td colspan="2"><div class="groupHeader">GPU Buffer Management</div></td></tr>
+<tr id="pub-methods-6" class="groupHeader"><td colspan="2"><div class="groupHeader">GPU Buffer Management</div></td></tr>
 <tr class="memitem:a2827515ee638a8e6a49fb5117a2d8033" id="r_a2827515ee638a8e6a49fb5117a2d8033"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2827515ee638a8e6a49fb5117a2d8033">create_gpu_buffer</a> (RenderingDevice *p_rd=nullptr) const</td></tr>
 <tr class="memdesc:a2827515ee638a8e6a49fb5117a2d8033"><td class="mdescLeft">&#160;</td><td class="mdescRight">Creates a GPU buffer containing all <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> data.  <br /></td></tr>
 <tr class="memitem:a5b346238fa0d39ba60380f35f2aecd33" id="r_a5b346238fa0d39ba60380f35f2aecd33"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5b346238fa0d39ba60380f35f2aecd33">update_gpu_buffer</a> (RID p_buffer, RenderingDevice *p_rd=nullptr) const</td></tr>
 <tr class="memdesc:a5b346238fa0d39ba60380f35f2aecd33"><td class="mdescLeft">&#160;</td><td class="mdescRight">Updates an existing GPU buffer with current data.  <br /></td></tr>
 <tr class="memitem:a1bae684385faf13217d37701ba246119" id="r_a1bae684385faf13217d37701ba246119"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1bae684385faf13217d37701ba246119">validate_gpu_payload</a> (String *r_error_message=nullptr) const</td></tr>
 <tr class="memdesc:a1bae684385faf13217d37701ba246119"><td class="mdescLeft">&#160;</td><td class="mdescRight">Validates that the current payload is finite and within GPU-safe ranges.  <br /></td></tr>
-<tr id="pub-methods-8" class="groupHeader"><td colspan="2"><div class="groupHeader">Runtime Modification API</div></td></tr>
+<tr id="pub-methods-7" class="groupHeader"><td colspan="2"><div class="groupHeader">Runtime Modification API</div></td></tr>
 <tr><td colspan="2" class="ititle"><div class="groupText"><p>Non-destructive overlay system for editor painting and live editing. </p>
 </div></td></tr>
 <tr class="memitem:a147996ee92e19eb412441cbaf0904adc" id="r_a147996ee92e19eb412441cbaf0904adc"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a147996ee92e19eb412441cbaf0904adc">set_runtime_position</a> (int p_idx, const Vector3 &amp;p_pos)</td></tr>
@@ -246,7 +238,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:adcf459a49a4806ef7975b501a3521e55"><td class="mdescLeft">&#160;</td><td class="mdescRight">Restores previously captured brush stroke state (for undo).  <br /></td></tr>
 <tr class="memitem:adeebec03e72fffb9c917c580d740eb3e" id="r_adeebec03e72fffb9c917c580d740eb3e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adeebec03e72fffb9c917c580d740eb3e">has_modifications</a> () const</td></tr>
 <tr class="memdesc:adeebec03e72fffb9c917c580d740eb3e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if there are uncommitted runtime modifications.  <br /></td></tr>
-<tr id="pub-methods-9" class="groupHeader"><td colspan="2"><div class="groupHeader">Animation System</div></td></tr>
+<tr id="pub-methods-8" class="groupHeader"><td colspan="2"><div class="groupHeader">Animation System</div></td></tr>
 <tr><td colspan="2" class="ititle"><div class="groupText"><p>Integration with GaussianAnimationStateMachine for animated splats. </p>
 </div></td></tr>
 <tr class="memitem:a29208d3741d83f397385ce099fa003bd" id="r_a29208d3741d83f397385ce099fa003bd"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a29208d3741d83f397385ce099fa003bd">set_animation_state_machine</a> (const Ref&lt; <a class="el" href="classGaussianSplatting_1_1GaussianAnimationStateMachine.html">GaussianSplatting::GaussianAnimationStateMachine</a> &gt; &amp;p_animation)</td></tr>
@@ -275,7 +267,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:a9b7610502811d651ae5f0928e4156ed9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Gets the animated scale for a <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a>.  <br /></td></tr>
 <tr class="memitem:a08fee53150c6c8876a2c2f2a94ba1572" id="r_a08fee53150c6c8876a2c2f2a94ba1572"><td class="memItemLeft" align="right" valign="top">Quaternion&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a08fee53150c6c8876a2c2f2a94ba1572">get_animated_rotation</a> (int p_index, float p_time=-1.0f) const</td></tr>
 <tr class="memdesc:a08fee53150c6c8876a2c2f2a94ba1572"><td class="mdescLeft">&#160;</td><td class="mdescRight">Gets the animated rotation for a <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a>.  <br /></td></tr>
-<tr id="pub-methods-10" class="groupHeader"><td colspan="2"><div class="groupHeader">Color Grading Baking</div></td></tr>
+<tr id="pub-methods-9" class="groupHeader"><td colspan="2"><div class="groupHeader">Color Grading Baking</div></td></tr>
 <tr class="memitem:ab92acfa907ddeb24f3590f6dc4917c72" id="r_ab92acfa907ddeb24f3590f6dc4917c72"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab92acfa907ddeb24f3590f6dc4917c72">bake_color_grading</a> (const Ref&lt; class <a class="el" href="classColorGradingResource.html">ColorGradingResource</a> &gt; &amp;p_grading)</td></tr>
 <tr class="memdesc:ab92acfa907ddeb24f3590f6dc4917c72"><td class="mdescLeft">&#160;</td><td class="mdescRight">Bakes color grading into the <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> SH DC coefficients.  <br /></td></tr>
 <tr class="memitem:a11f19f2c6d8040456f446b9b025333f4" id="r_a11f19f2c6d8040456f446b9b025333f4"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a11f19f2c6d8040456f446b9b025333f4">restore_original_colors</a> ()</td></tr>
@@ -1136,31 +1128,6 @@ Spatial Queries</h2></td></tr>
 
 </div>
 </div>
-<a id="ae197ec91c9760182f614b49ae3fc6854" name="ae197ec91c9760182f614b49ae3fc6854"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae197ec91c9760182f614b49ae3fc6854">&#9670;&#160;</a></span>get_baked_chunk_size()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">uint32_t GaussianData::get_baked_chunk_size </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="a07edf78326a614edd9edc57ec407f9a2" name="a07edf78326a614edd9edc57ec407f9a2"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a07edf78326a614edd9edc57ec407f9a2">&#9670;&#160;</a></span>get_baked_grading()</h2>
 
@@ -1577,81 +1544,6 @@ Spatial Queries</h2></td></tr>
 
 </div>
 </div>
-<a id="ab41583234b38e8a0d80c30baf6c01c30" name="ab41583234b38e8a0d80c30baf6c01c30"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab41583234b38e8a0d80c30baf6c01c30">&#9670;&#160;</a></span>get_streaming_chunk_records_raw()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">const PackedByteArray &amp; GaussianData::get_streaming_chunk_records_raw </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a135a4cd1da14ac15371be1c9a61cf8df" name="a135a4cd1da14ac15371be1c9a61cf8df"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a135a4cd1da14ac15371be1c9a61cf8df">&#9670;&#160;</a></span>get_streaming_primary_source_indices_raw()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">const PackedInt32Array &amp; GaussianData::get_streaming_primary_source_indices_raw </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="aa1441d073bc6c737c4f95f1e7bd30392" name="aa1441d073bc6c737c4f95f1e7bd30392"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa1441d073bc6c737c4f95f1e7bd30392">&#9670;&#160;</a></span>get_streaming_quantization_records_raw()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">const PackedByteArray &amp; GaussianData::get_streaming_quantization_records_raw </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="a19e835cdff702787fef16c6e688cc6f2" name="a19e835cdff702787fef16c6e688cc6f2"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a19e835cdff702787fef16c6e688cc6f2">&#9670;&#160;</a></span>has_animation()</h2>
 
@@ -1668,56 +1560,6 @@ Spatial Queries</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Returns true if an animation state machine is assigned. </p>
-
-</div>
-</div>
-<a id="a6d4b80722c75cb583b759c3ab9b4b7db" name="a6d4b80722c75cb583b759c3ab9b4b7db"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a6d4b80722c75cb583b759c3ab9b4b7db">&#9670;&#160;</a></span>has_baked_primary_source_indices()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool GaussianData::has_baked_primary_source_indices </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a8405b2f665a174895391d33faddf2d61" name="a8405b2f665a174895391d33faddf2d61"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a8405b2f665a174895391d33faddf2d61">&#9670;&#160;</a></span>has_baked_streaming_chunks()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool GaussianData::has_baked_streaming_chunks </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
 
 </div>
 </div>
@@ -1915,7 +1757,7 @@ Spatial Queries</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The number of splats kept after pruning.</dd></dl>
 <p>Import-time contribution-aware reduction, reusing the shared #420 metric (<span class="tt"><a class="el" href="namespaceResidentAtlasBudget.html#a61588b5acf908dc32f1f43df890f1a7b">ResidentAtlasBudget::gaussian_importance()</a></span> + <span class="tt">select_top_k_indices()</span>). The keep-set is the intersection of two ranked keep-sets: the <span class="tt">round(count * keep_ratio)</span> highest-importance splats (floored to 1) AND the subset of those whose importance is <span class="tt">&gt;= threshold</span>. Both keep lists are ascending source indices, so the intersection is ascending and compaction is forward-in-place. If the intersection is empty, the single highest-importance splat is kept (with a warning) so an asset is never pruned to zero.</p>
-<dl class="section user"><dt>Note: <b>No-op fast path (default, lossless):</b> when <span class="tt">p_keep_ratio &gt;= 1.0</span> AND</dt><dd><span class="tt">p_importance_threshold &lt;= 0.0</span>, returns the current count WITHOUT touching storage (byte-identical output, content revision unchanged). Deterministic: identical input + options yield identical output (ascending-index tie-break in <span class="tt">select_top_k_indices()</span>). Compacts the <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> payload and its strided high-order SH block together; runtime overlays, brush history, octree, streaming bake, and animation caches are invalidated. </dd></dl>
+<dl class="section user"><dt>Note: <b>No-op fast path (default, lossless):</b> when <span class="tt">p_keep_ratio &gt;= 1.0</span> AND</dt><dd><span class="tt">p_importance_threshold &lt;= 0.0</span>, returns the current count WITHOUT touching storage (byte-identical output, content revision unchanged). Deterministic: identical input + options yield identical output (ascending-index tie-break in <span class="tt">select_top_k_indices()</span>). Compacts the <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> payload and its strided high-order SH block together; runtime overlays, brush history, octree and animation caches are invalidated. </dd></dl>
 
 </div>
 </div>
@@ -2699,37 +2541,6 @@ Spatial Queries</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>p_count</em></span>&#160;)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a64ae8fa19104a110eacc8c216def2a43" name="a64ae8fa19104a110eacc8c216def2a43"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a64ae8fa19104a110eacc8c216def2a43">&#9670;&#160;</a></span>set_streaming_chunk_bake()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">void GaussianData::set_streaming_chunk_bake </td>
-          <td>(</td>
-          <td class="paramtype">const PackedByteArray &amp;</td>          <td class="paramname"><span class="paramname"><em>p_records</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">const PackedInt32Array &amp;</td>          <td class="paramname"><span class="paramname"><em>p_primary_indices</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">const PackedByteArray &amp;</td>          <td class="paramname"><span class="paramname"><em>p_quantization</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_chunk_size_used</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

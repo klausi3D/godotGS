@@ -1619,6 +1619,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#settings-of-the-chunk-streaming-route" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings of the chunk-streaming route
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#renamed-keys-read-only-deprecated-aliases" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5068,6 +5079,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#settings-of-the-chunk-streaming-route" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings of the chunk-streaming route
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#renamed-keys-read-only-deprecated-aliases" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5373,6 +5395,25 @@ methods). Its only gate had already been deleted, so the toggle was inert
 unlike the keys above, it has <strong>no <code>retired_settings[]</code> record</strong> (that list only
 tracks retired <em>baseline</em> keys). No migration is needed; remove any
 <code>project.godot</code> entry or node override.</p>
+<h2 id="settings-of-the-chunk-streaming-route">Settings of the chunk-streaming route<a class="headerlink" href="#settings-of-the-chunk-streaming-route" title="Permanent link">¶</a></h2>
+<p>The route is deleted, and all <code>streaming/*</code> settings went with it, as did <code>lod/blend_distance</code>, <code>lod/blend_enabled</code>,
+<code>lod/diagnostic_logging</code> (with its older name <code>lod/debug_visualization</code>), <code>lod/hysteresis_zone</code>, <code>lod/num_levels</code>,
+<code>lod/opacity_fade_enabled</code>, <code>lod/sh_reduction_enabled</code> and <code>lod/splat_skip_enabled</code>. Nothing read them any more. A project
+that still sets one loads normally and gets one warning at startup that lists them; delete them from <code>project.godot</code>.</p>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>Removed key</th>
+<th>Use instead</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>streaming/vram_budget_mb</code></td>
+<td><code>hlod/route_vram_budget_mb</code> (0, the default, is the limit of the graphics card). The value is not carried over.</td>
+</tr>
+</tbody>
+</table></div>
 <h2 id="renamed-keys-read-only-deprecated-aliases">Renamed keys (read-only deprecated aliases)<a class="headerlink" href="#renamed-keys-read-only-deprecated-aliases" title="Permanent link">¶</a></h2>
 <p>The old key still works as a read-only fallback and logs a one-time deprecation
 warning (see <a href="#deprecation-lifecycle">Deprecation lifecycle</a>). Move to the
@@ -5386,11 +5427,6 @@ canonical key by renaming it manually — the value is not auto-migrated on save
 </tr>
 </thead>
 <tbody>
-<tr>
-<td><code>lod/debug_visualization</code></td>
-<td><code>lod/diagnostic_logging</code></td>
-<td>name implied a visual overlay; it only toggles diagnostic logging (<a href="https://github.com/klausi3D/godotGS/issues/167">#167</a>)</td>
-</tr>
 <tr>
 <td><code>sorting/target_sort_time_ms</code></td>
 <td><code>diagnostics/sort_target_time_ms</code></td>

@@ -92,12 +92,10 @@ $(function(){initNavTree('lod__config_8h.html','',''); });
 </div><!--header-->
 <div class="contents">
 
-<p>Distance-based LOD configuration for <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> Splatting streaming.  
+<p>Distances of the <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> Splatting LOD, from the project settings.  
 <a href="#details">More...</a></p>
 <div class="textblock"><code>#include &quot;core/string/ustring.h&quot;</code><br />
 <code>#include &quot;core/config/project_settings.h&quot;</code><br />
-<code>#include &quot;core/math/math_funcs.h&quot;</code><br />
-<code>#include &lt;cfloat&gt;</code><br />
 </div><div class="textblock"><div class="dynheader">
 Include dependency graph for lod_config.h:</div>
 <div class="dyncontent">
@@ -115,10 +113,6 @@ This graph shows which files directly or indirectly include this file:</div>
 Classes</h2></td></tr>
 <tr class="memitem:LODConfig" id="r_LODConfig"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structLODConfig.html">LODConfig</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Runtime configuration for distance-based LOD selection.  <a href="structLODConfig.html#details">More...</a><br /></td></tr>
-<tr class="memitem:ChunkLODMetadata" id="r_ChunkLODMetadata"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structChunkLODMetadata.html">ChunkLODMetadata</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">LOD metadata stored per streaming chunk.  <a href="structChunkLODMetadata.html#details">More...</a><br /></td></tr>
-<tr class="memitem:LODDebugStats" id="r_LODDebugStats"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structLODDebugStats.html">LODDebugStats</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Debug statistics for LOD system monitoring.  <a href="structLODDebugStats.html#details">More...</a><br /></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-define-members" class="groupheader"><a id="define-members" name="define-members"></a>
 Macros</h2></td></tr>
@@ -127,14 +121,8 @@ Macros</h2></td></tr>
 <tr class="memitem:a7af22889287cd7b42be97d8424b02243" id="r_a7af22889287cd7b42be97d8424b02243"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7af22889287cd7b42be97d8424b02243">LOD_CONFIG_HLOD_CROSSFADE_PATH</a>&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;hlod_crossfade_enabled&quot;</td></tr>
 <tr class="memitem:a85e5796dc8f5b05fb6acd699d8061362" id="r_a85e5796dc8f5b05fb6acd699d8061362"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a85e5796dc8f5b05fb6acd699d8061362">LOD_CONFIG_HLOD_PAGED_MATERIALIZE_RAM_BUDGET_PATH</a>&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;hlod_paged_materialize_ram_budget_mb&quot;</td></tr>
 <tr class="memitem:a4605320e8481d12923019e2e60b6a687" id="r_a4605320e8481d12923019e2e60b6a687"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4605320e8481d12923019e2e60b6a687">LOD_CONFIG_ENABLED_PATH</a>&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;enabled&quot;</td></tr>
-<tr class="memitem:a64c89640b3924e4bcf483ad76ee5f52d" id="r_a64c89640b3924e4bcf483ad76ee5f52d"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a64c89640b3924e4bcf483ad76ee5f52d">LOD_CONFIG_NUM_LEVELS_PATH</a>&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;num_levels&quot;</td></tr>
 <tr class="memitem:a5267e731b1e2a184e49141f0fd879857" id="r_a5267e731b1e2a184e49141f0fd879857"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5267e731b1e2a184e49141f0fd879857">LOD_CONFIG_MAX_DISTANCE_PATH</a>&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;max_distance&quot;</td></tr>
 <tr class="memitem:adfe19497858a41051e02b130fddd44a3" id="r_adfe19497858a41051e02b130fddd44a3"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adfe19497858a41051e02b130fddd44a3">LOD_CONFIG_BASE_THRESHOLD_PATH</a>&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;base_threshold&quot;</td></tr>
-<tr class="memitem:ac781fcd9712a36c9e844f51f4c007c7c" id="r_ac781fcd9712a36c9e844f51f4c007c7c"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac781fcd9712a36c9e844f51f4c007c7c">LOD_CONFIG_SPLAT_SKIP_ENABLED_PATH</a>&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;splat_skip_enabled&quot;</td></tr>
-<tr class="memitem:afab55a48724c5469a0acbd0c63b75f63" id="r_afab55a48724c5469a0acbd0c63b75f63"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afab55a48724c5469a0acbd0c63b75f63">LOD_CONFIG_SH_REDUCTION_ENABLED_PATH</a>&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;sh_reduction_enabled&quot;</td></tr>
-<tr class="memitem:a3ac9f04f3cb4806302f085c82cd83b77" id="r_a3ac9f04f3cb4806302f085c82cd83b77"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3ac9f04f3cb4806302f085c82cd83b77">LOD_CONFIG_OPACITY_FADE_ENABLED_PATH</a>&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;opacity_fade_enabled&quot;</td></tr>
-<tr class="memitem:aedc36535a86406be45587ed80ef65e98" id="r_aedc36535a86406be45587ed80ef65e98"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aedc36535a86406be45587ed80ef65e98">LOD_CONFIG_DIAGNOSTIC_LOGGING_PATH</a>&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;diagnostic_logging&quot;</td></tr>
-<tr class="memitem:a01a7e93a048367ac37d570ec1555a790" id="r_a01a7e93a048367ac37d570ec1555a790"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a01a7e93a048367ac37d570ec1555a790">LOD_CONFIG_DEBUG_VISUALIZATION_PATH</a>&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;debug_visualization&quot;</td></tr>
 <tr class="memitem:a232523f4cbc2af63c69da0ebd103f632" id="r_a232523f4cbc2af63c69da0ebd103f632"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a232523f4cbc2af63c69da0ebd103f632">LOD_CONFIG_MIN_SCREEN_SIZE_PIXELS_PATH</a>&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;min_screen_size_pixels&quot;</td></tr>
 <tr class="memitem:a4d10bd508a8f5696d1c0c7ad5f9ccd5d" id="r_a4d10bd508a8f5696d1c0c7ad5f9ccd5d"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4d10bd508a8f5696d1c0c7ad5f9ccd5d">LOD_CONFIG_BIAS_PATH</a>&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;bias&quot;</td></tr>
 </table><table class="memberdecls">
@@ -149,14 +137,7 @@ Variables</h2></td></tr>
 <tr class="memitem:a80944222400e3e4f8a826e052619f881" id="r_a80944222400e3e4f8a826e052619f881"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structLODConfig.html">LODConfig</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a80944222400e3e4f8a826e052619f881">g_lod_config</a></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>Distance-based LOD configuration for <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> Splatting streaming. </p>
-<p>Implements the Octree-GS LOD selection formula: L = floor(min(max(log2(d_max/d), 0), K-1))</p>
-<p>Where: d = distance from camera to chunk/splat d_max = maximum render distance K = number of LOD levels L = selected LOD level (0 = highest detail, K-1 = lowest)</p>
-<p>LOD reduction strategies:</p><ul>
-<li>Splat skipping: Skip every Nth splat based on LOD level</li>
-<li>SH band reduction: Use fewer spherical harmonics bands at distance</li>
-<li>Opacity fade: Reduce opacity for distant splats </li>
-</ul>
+<div class="textblock"><p>Distances of the <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> Splatting LOD, from the project settings. </p>
 </div><a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
 <a id="adfe19497858a41051e02b130fddd44a3" name="adfe19497858a41051e02b130fddd44a3"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#adfe19497858a41051e02b130fddd44a3">&#9670;&#160;</a></span>LOD_CONFIG_BASE_THRESHOLD_PATH</h2>
@@ -180,34 +161,6 @@ Variables</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">#define LOD_CONFIG_BIAS_PATH&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;bias&quot;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a01a7e93a048367ac37d570ec1555a790" name="a01a7e93a048367ac37d570ec1555a790"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a01a7e93a048367ac37d570ec1555a790">&#9670;&#160;</a></span>LOD_CONFIG_DEBUG_VISUALIZATION_PATH</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define LOD_CONFIG_DEBUG_VISUALIZATION_PATH&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;debug_visualization&quot;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="aedc36535a86406be45587ed80ef65e98" name="aedc36535a86406be45587ed80ef65e98"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aedc36535a86406be45587ed80ef65e98">&#9670;&#160;</a></span>LOD_CONFIG_DIAGNOSTIC_LOGGING_PATH</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define LOD_CONFIG_DIAGNOSTIC_LOGGING_PATH&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;diagnostic_logging&quot;</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -298,34 +251,6 @@ Variables</h2></td></tr>
 
 </div>
 </div>
-<a id="a64c89640b3924e4bcf483ad76ee5f52d" name="a64c89640b3924e4bcf483ad76ee5f52d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a64c89640b3924e4bcf483ad76ee5f52d">&#9670;&#160;</a></span>LOD_CONFIG_NUM_LEVELS_PATH</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define LOD_CONFIG_NUM_LEVELS_PATH&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;num_levels&quot;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a3ac9f04f3cb4806302f085c82cd83b77" name="a3ac9f04f3cb4806302f085c82cd83b77"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a3ac9f04f3cb4806302f085c82cd83b77">&#9670;&#160;</a></span>LOD_CONFIG_OPACITY_FADE_ENABLED_PATH</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define LOD_CONFIG_OPACITY_FADE_ENABLED_PATH&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;opacity_fade_enabled&quot;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="a9527cdac90c61c6d209d4c6772945450" name="a9527cdac90c61c6d209d4c6772945450"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a9527cdac90c61c6d209d4c6772945450">&#9670;&#160;</a></span>LOD_CONFIG_SECTION</h2>
 
@@ -334,34 +259,6 @@ Variables</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">#define LOD_CONFIG_SECTION&#160;&#160;&#160;&quot;rendering/gaussian_splatting/lod/&quot;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="afab55a48724c5469a0acbd0c63b75f63" name="afab55a48724c5469a0acbd0c63b75f63"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#afab55a48724c5469a0acbd0c63b75f63">&#9670;&#160;</a></span>LOD_CONFIG_SH_REDUCTION_ENABLED_PATH</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define LOD_CONFIG_SH_REDUCTION_ENABLED_PATH&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;sh_reduction_enabled&quot;</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="ac781fcd9712a36c9e844f51f4c007c7c" name="ac781fcd9712a36c9e844f51f4c007c7c"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac781fcd9712a36c9e844f51f4c007c7c">&#9670;&#160;</a></span>LOD_CONFIG_SPLAT_SKIP_ENABLED_PATH</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define LOD_CONFIG_SPLAT_SKIP_ENABLED_PATH&#160;&#160;&#160;<a class="el" href="#a9527cdac90c61c6d209d4c6772945450">LOD_CONFIG_SECTION</a> &quot;splat_skip_enabled&quot;</td>
         </tr>
       </table>
 </div><div class="memdoc">
