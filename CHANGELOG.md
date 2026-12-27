@@ -477,6 +477,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **No more crash when a splat world is exchanged with a tight memory budget.** If the new world did not fit in the route's budget
   while the old one was still being freed, it was streamed first, and the program crashed a few frames later, when it would have
   fitted whole. The same could happen after a view had been larger for a while and the budget shrank.
+- **A splat world is freed on the main thread also when its node is cleared right after an exchange.** Before, a worker could free
+  it, together with its splats, if the game held neither any more.
 - **`get_render_stats()` describes a paged world correctly** (#1878). A `.gsplatworld` imported by the editor was reported with
   `payload_mode` `empty` and `total_splats` 0 while it was drawn. Now `payload_mode` is `hlod_paged_v4`, as in
   `GaussianSplatWorld.get_payload_mode()`, `payload_streamable` and `payload_source_active` are `true`,
