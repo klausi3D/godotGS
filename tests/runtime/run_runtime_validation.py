@@ -222,7 +222,6 @@ GDS_TESTS: Dict[str, Path] = {
     "Engine Capability Sanity": RUNTIME_DIR / "test_engine_capabilities.gd",
     "Scene Effector Runtime Controls": RUNTIME_DIR / "test_scene_effector_runtime_controls.gd",
     "World Streaming Gate": RUNTIME_DIR / "test_world_streaming_gate.gd",
-    "Streaming Residency API": RUNTIME_DIR / "test_streaming_residency_api.gd",
     "Streaming GPU Tier Budget Contract": RUNTIME_DIR / "test_streaming_gpu_tier_budget_contract.gd",
     "Canonical Node Asset Render": RUNTIME_DIR / "test_canonical_node_asset_render.gd",
     "Data Flow Recent Window": RUNTIME_DIR / "test_data_flow_recent_window.gd",
@@ -241,6 +240,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Splat Objects At Rest": RUNTIME_DIR / "test_splat_rest_cost.gd",
     "Splat Shadows In An Omni Lamp": RUNTIME_DIR / "test_splat_omni_shadow_faces.gd",
     "Splat Shadows Follow Light Energy": RUNTIME_DIR / "test_splat_shadow_light_energy.gd",
+    "Splat Normals In Sunlight": RUNTIME_DIR / "test_splat_normals_lighting.gd",
     "Splat Light Matches Meshes": RUNTIME_DIR / "test_splat_light_linear.gd",
     "Transparent Objects And Splats": RUNTIME_DIR / "test_splat_transparent_order.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
@@ -270,6 +270,7 @@ WIND_EDGE_SCENARIO = "Wind Pushes Splats Into View"
 REST_COST_SCENARIO = "Splat Objects At Rest"
 OMNI_SHADOW_SCENARIO = "Splat Shadows In An Omni Lamp"
 SHADOW_ENERGY_SCENARIO = "Splat Shadows Follow Light Energy"
+NORMALS_SCENARIO = "Splat Normals In Sunlight"
 LIGHT_LINEAR_SCENARIO = "Splat Light Matches Meshes"
 TRANSPARENT_ORDER_SCENARIO = "Transparent Objects And Splats"
 WORLD_UPGRADE_SCENARIO = "Old World Imports Survive An Upgrade"
@@ -327,9 +328,6 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     "GDScript: World Streaming Gate": ScenarioFixtureContract(
         GDS_TESTS["World Streaming Gate"],
         ("res://tests/fixtures/test_splats.ply",),
-    ),
-    "GDScript: Streaming Residency API": ScenarioFixtureContract(
-        GDS_TESTS["Streaming Residency API"], ()
     ),
     "GDScript: Streaming GPU Tier Budget Contract": ScenarioFixtureContract(
         GDS_TESTS["Streaming GPU Tier Budget Contract"], ()
@@ -399,6 +397,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Splat Shadows Follow Light Energy": ScenarioFixtureContract(
         GDS_TESTS["Splat Shadows Follow Light Energy"], ()
+    ),
+    "GDScript: Splat Normals In Sunlight": ScenarioFixtureContract(
+        GDS_TESTS["Splat Normals In Sunlight"], ()
     ),
     "GDScript: Splat Light Matches Meshes": ScenarioFixtureContract(
         GDS_TESTS["Splat Light Matches Meshes"], ()
@@ -1945,7 +1946,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     if script in {GDS_TESTS[name] for name in (
             HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_CHANGING_RESOLUTION_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
             ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
-            REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, SHADOW_ENERGY_SCENARIO, LIGHT_LINEAR_SCENARIO, TRANSPARENT_ORDER_SCENARIO, WORLD_UPGRADE_SCENARIO, WORLD_STREAMING_GATE_SCENARIO,
+            REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, SHADOW_ENERGY_SCENARIO, NORMALS_SCENARIO, LIGHT_LINEAR_SCENARIO, TRANSPARENT_ORDER_SCENARIO, WORLD_UPGRADE_SCENARIO, WORLD_STREAMING_GATE_SCENARIO,
             HLOD_STREAMING_STRESS_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
@@ -2230,6 +2231,7 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (REST_COST_SCENARIO, "test_splat_rest_cost.gd"),
             (OMNI_SHADOW_SCENARIO, "test_splat_omni_shadow_faces.gd"),
             (SHADOW_ENERGY_SCENARIO, "test_splat_shadow_light_energy.gd"),
+            (NORMALS_SCENARIO, "test_splat_normals_lighting.gd"),
             (LIGHT_LINEAR_SCENARIO, "test_splat_light_linear.gd"),
             (TRANSPARENT_ORDER_SCENARIO, "test_splat_transparent_order.gd"),
             (WORLD_UPGRADE_SCENARIO, "test_world_upgrade.gd")):

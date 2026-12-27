@@ -102,32 +102,22 @@ TEST_CASE("[GaussianSplatting][SceneTree] Shared renderer shadow subset follows 
 
 	LocalVector<InstanceDataGPU> all_instances;
 	LocalVector<InstanceDataGPU> shadow_instances;
-	LocalVector<InstanceAssetRegistration> all_assets;
-	LocalVector<InstanceAssetRegistration> shadow_assets;
 
 	director->build_instance_buffer_for_renderer(renderer_a.ptr(), all_instances);
 	director->build_instance_buffer_for_renderer(renderer_a.ptr(), shadow_instances, true);
-	director->collect_instance_assets_for_renderer(renderer_a.ptr(), all_assets);
-	director->collect_instance_assets_for_renderer(renderer_a.ptr(), shadow_assets, true);
 
 	CHECK_EQ(all_instances.size(), 2);
 	CHECK_EQ(shadow_instances.size(), 1);
-	CHECK_EQ(all_assets.size(), 2);
-	CHECK_EQ(shadow_assets.size(), 1);
 
 	node_b->set_cast_shadow(false);
 	tree->process(0.0);
 	director->build_instance_buffer_for_renderer(renderer_a.ptr(), shadow_instances, true);
-	director->collect_instance_assets_for_renderer(renderer_a.ptr(), shadow_assets, true);
 	CHECK_EQ(shadow_instances.size(), 0);
-	CHECK_EQ(shadow_assets.size(), 0);
 
 	node_a->set_cast_shadow(true);
 	tree->process(0.0);
 	director->build_instance_buffer_for_renderer(renderer_a.ptr(), shadow_instances, true);
-	director->collect_instance_assets_for_renderer(renderer_a.ptr(), shadow_assets, true);
 	CHECK_EQ(shadow_instances.size(), 1);
-	CHECK_EQ(shadow_assets.size(), 1);
 
 	root->remove_child(node_b);
 	root->remove_child(node_a);
@@ -138,7 +128,6 @@ TEST_CASE("[GaussianSplatting][SceneTree] Shared renderer shadow subset follows 
 // Pins the stable-superset semantics of collect_registered_assets_for_renderer(): it must
 // return every retained asset regardless of visibility or cast_shadow flips, so the resident
 // publisher's atlas membership stays stable while the player walks around. The instance
-// buffer + the visibility-pruned collect_instance_assets_for_renderer() above keep handling
 // per-frame visibility filtering.
 TEST_CASE("[GaussianSplatting][SceneTree] collect_registered_assets_for_renderer is stable across visibility and cast_shadow flips") {
 	SceneTree *tree = SceneTree::get_singleton();
@@ -187,12 +176,6 @@ TEST_CASE("[GaussianSplatting][SceneTree] collect_registered_assets_for_renderer
 	tree->process(0.0);
 	director->collect_registered_assets_for_renderer(renderer.ptr(), registered);
 	CHECK_EQ(registered.size(), 2);
-
-	// And the visibility-pruned helper must still drop the invisible instance — the two
-	// collection methods serve different consumers and must keep their distinct semantics.
-	LocalVector<InstanceAssetRegistration> visible_only;
-	director->collect_instance_assets_for_renderer(renderer.ptr(), visible_only);
-	CHECK_EQ(visible_only.size(), 1);
 
 	root->remove_child(node_b);
 	root->remove_child(node_a);

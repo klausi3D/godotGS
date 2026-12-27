@@ -112,10 +112,6 @@ public:
         // The world has merged HLOD levels (gs_low_pass::WorldAnswer): the automatic low-pass compensation leaves it out.
         // True until the submitter knows better.
         bool has_merged_levels = true;
-        // The automatic HLOD route's sticky demotion (lod/hlod_auto_route.h): called deferred, on the main thread, with the
-        // cause when the renderer finds that the route cannot serve this world. Empty: the world is never demoted. The
-        // node binds its submission generation to it and drops a call that arrives for an older submission.
-        Callable hlod_demotion_callback;
         // A scenario draws one world. Called deferred, on the main thread, when it is this world's turn after it was refused
         // because another one is drawn; the owner submits again then (see waiting_worlds).
         Callable slot_free_callback;
@@ -195,8 +191,6 @@ public:
 	// consumer draws only visible && !frustum_culled. A flip invalidates exactly as a visibility flip does.
 	void set_instance_frustum_culled(ObjectID p_node_id, bool p_frustum_culled);
 	void unregister_instance(ObjectID p_node_id);
-    void update_instance_lods_for_renderer(const GaussianSplatRenderer *p_renderer, const Vector3 &p_camera_pos,
-            const LODConfig &p_lod_config, float p_hysteresis_zone);
     void update_region_overrides(ObjectID p_owner, const Ref<GSRegionOverrideState> &p_state);
     struct RegionOverrideSource { uint64_t placement; LocalVector<RegionOverrideGPU> entries; }; // GSRegionOverrideState::snapshot().
     void collect_region_overrides(const GaussianSplatRenderer *p_renderer, LocalVector<RegionOverrideSource> &r_sources) const;
@@ -289,8 +283,6 @@ public:
 	static void notify_renderer_debug_hud_sources_changed(GaussianSplatRenderer *p_renderer);
 
     uint64_t get_instance_asset_generation_for_renderer(const GaussianSplatRenderer *p_renderer) const;
-    // The canonical consumers' asset generation (InstanceStore::canonical_asset_generation(): asset changes and frustum flips).
-    uint64_t get_instance_canonical_asset_generation_for_renderer(const GaussianSplatRenderer *p_renderer) const;
     void register_sphere_effector(ObjectID p_effector_id, const Transform3D &p_transform,
             float p_radius, float p_strength, float p_falloff, float p_frequency,
             bool p_enabled = true, bool p_affect_position = true, bool p_affect_opacity = false,
@@ -338,14 +330,8 @@ public:
     void unregister_instance_submission(ObjectID p_node_id);
     bool get_instance_submission(ObjectID p_node_id, InstanceSubmission *r_submission) const;
 
-	void collect_instance_assets_for_renderer(const GaussianSplatRenderer *p_renderer, LocalVector<InstanceAssetRegistration> &out,
-			bool p_shadow_casters_only = false) const;
-	// Like collect_instance_assets_for_renderer(), but returns every asset retained by this
-	// renderer's shared world regardless of any instance's current visibility or shadow-casting
-	// state. Used by the resident contract publisher so the resident atlas is a stable superset
-	// of registered content -- visibility/casts_shadow flips never mutate atlas membership and
-	// therefore never trigger a full atlas repack. Streaming and renderer-quality callers that
-	// must react to per-frame visibility keep using collect_instance_assets_for_renderer().
+	// Every asset retained by this renderer's shared world, whatever any instance's visibility or shadow casting. The resident
+	// atlas is a stable superset of the registered content, so such a flip never repacks it.
 	void collect_registered_assets_for_renderer(const GaussianSplatRenderer *p_renderer,
 			LocalVector<InstanceAssetRegistration> &out) const;
     // Runtime world-submission path. Applies the submitted payload to the shared renderer and
@@ -481,9 +467,6 @@ public:
     // Test-only: has_hlod_world_submission / build_hlod_instance_rows_for_renderer for the world of a scenario (same
     // code, located by scenario; rows use a null renderer-default grading). No RenderingDevice needed.
     bool test_has_hlod_world_submission_for_scenario(const RID &p_scenario, uint64_t p_owner) const;
-    // Test-only: request_hlod_auto_route_demotion for the world of a scenario (same staleness check, located by scenario).
-    bool test_request_hlod_auto_route_demotion_for_scenario(const RID &p_scenario, uint64_t p_owner,
-            const Ref<GaussianSplatHlodRuntimeData> &p_refused_snapshot, const String &p_cause);
     void test_build_hlod_instance_rows_for_scenario(const RID &p_scenario, LocalVector<InstanceDataGPU> &r_rows,
             LocalVector<InstanceGradingGPU> &r_grading, LocalVector<uint64_t> &r_asset_ids, LocalVector<uint64_t> &r_instance_keys,
             bool p_empty_world_row = false) const;
@@ -521,11 +504,6 @@ public:
     // The HLOD route's world: an active world submission owned by `p_owner` (ADR one-route-many-producers, PR1b). Node
     // instances no longer make it exclusive: they join the route as rows 1..N (build_hlod_instance_rows_for_renderer).
     bool has_hlod_world_submission(const GaussianSplatRenderer *p_renderer, uint64_t p_owner) const;
-    // The automatic HLOD route's sticky demotion: queues the active world submission's demotion callback (deferred, main
-    // thread) when p_owner still owns it and p_refused_snapshot is still its submitted snapshot (a refusal of a snapshot
-    // a newer submission replaced is stale). Any thread; the callback is called outside world_mutex. True when queued.
-    bool request_hlod_auto_route_demotion(const GaussianSplatRenderer *p_renderer, uint64_t p_owner,
-            const Ref<GaussianSplatHlodRuntimeData> &p_refused_snapshot, const String &p_cause);
     // The HLOD route's rows: row 0 is the world's identity row (asset 0), then one row per visible node instance with
     // asset data, in instance-store order, built exactly as build_instance_buffer_for_renderer builds a node row.
     // `r_asset_ids` and `r_instance_keys` are parallel: each row's 64-bit asset id and the stable key of its instance
@@ -620,7 +598,6 @@ private:
     struct WorldSubmissionRecord; // scene_director_submission_store.h
     class SubmissionStore;
     class RendererLifecycleOwner; // scene_director_renderer_lifecycle.h
-    class LODCacheOwner; // scene_director_lod_cache.h
     struct SharedWorld; // scene_director_world_registry.h
 
     // Public only so their bookkeeping can be tested directly; defined in scene_director_deferred_work.h.
@@ -815,10 +792,6 @@ private:
             const LocalVector<SphereEffectorSelection> &p_payload);
     // The two row shapes shared by build_instance_buffer_for_renderer and build_hlod_instance_rows_for_renderer.
     static bool _world_has_hlod_submission(const SharedWorld *p_world, uint64_t p_owner);
-    // The demotion callback to queue for a refusal of p_refused_snapshot, or an empty Callable when the request is stale
-    // (another owner, or a newer submission with another snapshot). world_mutex held by the caller.
-    static Callable _hlod_demotion_callback_locked(const SharedWorld *p_world, uint64_t p_owner,
-            const Ref<GaussianSplatHlodRuntimeData> &p_refused_snapshot);
     // world_mutex held by the caller.
     static void _build_hlod_instance_rows_locked(const SharedWorld *p_world, const Ref<ColorGradingResource> &p_renderer_default,
             LocalVector<InstanceDataGPU> &r_rows, LocalVector<InstanceGradingGPU> &r_grading, LocalVector<uint64_t> &r_asset_ids,

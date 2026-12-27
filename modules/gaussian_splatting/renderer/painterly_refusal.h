@@ -7,7 +7,7 @@
 //
 // - The painterly settings stay settable (GaussianSplatRenderer painterly/*, painterly_material; the node's
 //   painterly/*), but they change nothing: the raster never takes the painterly path, and painterly is no route
-//   refusal, demotion or paged-world materialization reason any more. The world and the objects draw as without it.
+//   refusal or paged-world materialization reason any more. The world and the objects draw as without it.
 // - While painterly is enabled, get_render_stats() reports painterly_refusal_reason = PAINTERLY_REFUSAL_REASON and
 //   counts the raster passes that requested painterly and drew without it (painterly_refused_frames). The legacy
 //   stat stage_raster_painterly stays and is always false.

@@ -451,13 +451,11 @@ public:
     bool test_read_tile_order_stats(GaussianSplatting::TileOrderStatsGPU &r_stats) const;
     bool test_tile_order_stats_buffer_valid() const { return debug_stats.tile_order_stats_buffer.is_valid(); }
     bool _test_uses_address_identity() const { return shader_resources.tile_binning_pipeline.is_valid() && test_address_identity_enabled; }
-    // Test-only accessors. Mirror the pattern used in core/gaussian_streaming.h
-    // (search for `_test_*`). Replaced the `#define private public` macro that
+    // Test-only accessors. Replaced the `#define private public` macro that
     // test_tile_async_readback_freshness.cpp and
     // test_tile_prefix_scan_renderer_limit.cpp used to reach this state
     // directly — the macro leaks into transitively-included core templates and
-    // triggers GCC ODR errors of the same family that recently broke
-    // test_gaussian_streaming_lifecycle.cpp on Linux CI. The returned type
+    // triggers GCC ODR errors on Linux CI. The returned type
     // names are private nested types of TileRenderer; callers use `auto &` to
     // bind without naming the inaccessible identifier.
     auto &_test_async_readback() { return async_readback; }

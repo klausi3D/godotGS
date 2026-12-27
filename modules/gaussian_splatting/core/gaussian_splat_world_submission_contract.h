@@ -10,7 +10,6 @@
 
 #include "gaussian_data.h"
 #include "gaussian_splat_hlod_runtime_data.h"
-#include "gaussian_streaming.h"
 #include "streaming_chunk_payload_source.h"
 #include "../interfaces/gpu_culler.h"
 
@@ -23,16 +22,14 @@ struct GaussianSplatWorldSubmissionSettings {
         FRUSTUM_CULLING = 4,
         ASYNC_UPLOAD_ENABLED = 8,
         OPACITY_MULTIPLIER = 16,
-        STREAMING_OVERRIDES = 32,
-        HLOD_TAU_PX = 64,
-        ALL_VALUES = 127,
+        HLOD_TAU_PX = 32,
+        ALL_VALUES = 63,
     };
     float lod_bias = 1.0f;
     float lod_max_distance = 0.0f;
     bool frustum_culling = true;
     bool async_upload_enabled = true;
     float opacity_multiplier = 1.0f;
-    GaussianStreamingSystem::ConfigOverrides streaming_overrides;
     float hlod_tau_px = 0.0f;
 };
 

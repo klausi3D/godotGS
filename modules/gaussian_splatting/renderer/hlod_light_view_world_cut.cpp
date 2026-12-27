@@ -171,7 +171,7 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 	Transform3D world_frame_transform;
 	gs_world_frame::PrecisePlacement placement;
 	if (common == WorldRefusal::NONE && (!gs_hlod_world_placement::row_transform(world_row, world_frame_transform) ||
-			!gs_hlod_world_placement::transform_supported(world_frame_transform) ||
+			!gs_hlod_world_placement::placeable(world_frame_transform) ||
 			!gs_hlod_world_placement::row_placement(world_row, origin, placement))) {
 		common = WorldRefusal::FAILED;
 		common_reason = "unsupported_instance_transform_domain";

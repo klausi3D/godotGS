@@ -110,7 +110,7 @@ def _captured_doctest(name: str) -> str:
 
 
 # The positive input is CAPTURED from the producer, not constructed: the verbatim stdout of
-#   bin/godot.linuxbsd.editor.x86_64 --headless --test "--test-case=<fc.DOCTEST['C-thrash']['case']>"
+#   bin/godot.linuxbsd.editor.x86_64 --headless --test "--test-case=<CASE below>"
 # on the release-tests binary (dev_build=no tests=yes) built from ccccd7b5880dcd86076ae6f294ffa9a8cc6da6e4,
 # from GPU lane run 42827730602 (artifact beyond-vram-flythrough-A-42827730602-1, logs/doctest_C-thrash.log,
 # sha256 2a55edcace328f6f2776347920b26371a63641bb134b47e631ff3aa444b49c2b). The lane judged it PASS with
@@ -128,7 +128,9 @@ def _one_case(text: str, failed: int = 0, assertions: int = 6) -> str:
 
 
 class DoctestProofs(unittest.TestCase):
-    CASE = fc.DOCTEST["C-thrash"]["case"]
+    # The case went with the chunk-streaming route. Its captured output stays as the real one-case input of judge_doctest(),
+    # which the lane still uses for the real-scan identity proof.
+    CASE = "[GaussianSplatting][VRAMBudgetRegulator] BV-08a thrash is visible-set refetch in a wall-clock window (C-thrash)"
 
     def judge(self, text: str, rc: int = 0) -> dict:
         return fc.judge_doctest("C-thrash", self.CASE, rc, text)
@@ -162,72 +164,6 @@ class DoctestProofs(unittest.TestCase):
                          fv.INVALID, "a self-skip counted as passed is not a proof")
         self.assertEqual(self.judge("")["status"], fv.INVALID)
         self.assertEqual(self.judge(real.split("[doctest] Status")[0])["status"], fv.INVALID, "truncated summary")
-
-    def test_combine(self) -> None:
-        self.assertEqual(fc.combine_doctests([])[0], fv.NOT_RUN)
-        ok, bad, broken = {"proof": "a", "status": "PASS"}, {"proof": "b", "status": fv.FAIL, "reason": "x"}, \
-            {"proof": "c", "status": fv.INVALID, "reason": "y"}
-        self.assertEqual(fc.combine_doctests([ok])[0], "PASS")
-        self.assertEqual(fc.combine_doctests([ok, bad])[0], fv.FAIL)
-        self.assertEqual(fc.combine_doctests([ok, bad, broken])[0], fv.INVALID)
-        self.assertEqual(fc.combine_doctests([ok, {"proof": "d"}])[0], fv.INVALID)
-
-    def test_every_case_is_defined_once_by_exact_name_and_needs_no_gpu(self) -> None:
-        for proof, spec in fc.DOCTEST.items():
-            source = (ROOT / spec["file"]).read_text(encoding="utf-8")
-            self.assertEqual(source.count(f'TEST_CASE("{spec["case"]}")'), 1, proof)
-            self.assertFalse(set("*?,") & set(spec["case"]), "a wildcard or a comma would widen the filter")
-            self.assertNotIn("RequiresGPU", spec["case"])
-        self.assertTrue({"G7", "G8", "G9", "G3", "G2a"} <= set(fc.DOCTEST_ABSENT))
-        self.assertFalse(set(fc.DOCTEST) & set(fc.DOCTEST_ABSENT))
-
-    def step(self, binary: Path, output: Optional[str], rc: int = 0, raise_exc: Optional[Exception] = None):
-        calls = []
-
-        def runner(cmd, **kw):
-            calls.append(cmd)
-            if raise_exc is not None:
-                raise raise_exc
-            kw["stdout"].write(output)
-            return subprocess.CompletedProcess(cmd, rc)
-
-        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
-            out = Path(tmp) / "out"
-            if binary.name == "godot":
-                binary = Path(tmp) / "godot"
-                binary.write_text("", encoding="utf-8")
-            code = lane.doctest_proofs(binary, out, runner=runner)
-            record = json.loads((out / "steps" / "doctest_proofs.json").read_text(encoding="utf-8"))
-        return code, record, calls
-
-    def test_the_step_runs_each_case_by_name_on_the_binary(self) -> None:
-        code, record, calls = self.step(Path("godot"), _captured_doctest(C_THRASH_CAPTURE))
-        self.assertEqual(code, lane.EXIT_OK, record)
-        self.assertEqual(calls[0][1:], ["--headless", "--test", f"--test-case={self.CASE}"])
-        self.assertEqual(record["data"]["verdict"], "PASS")
-        self.assertEqual(record["data"]["proofs"][0]["assertions"], 6)
-        self.assertIn("G7", record["data"]["absent"])
-        code, record, _ = self.step(Path("godot"), _captured_doctest("doctest_env_skip_sample.txt"))
-        self.assertEqual(code, lane.EXIT_INVALID)
-        code, record, _ = self.step(Path("godot"), None, raise_exc=subprocess.TimeoutExpired("godot", 900))
-        self.assertEqual((code, record["status"]), (lane.EXIT_INVALID, "INVALID"))
-
-    def test_no_binary_is_not_run(self) -> None:
-        for binary in (Path("does-not-exist"), Path("")):
-            code, record, calls = self.step(binary, "")
-            self.assertEqual((code, record["status"], calls), (lane.EXIT_NOT_RUN, "NOT_RUN", []))
-            self.assertIn("no release-tests binary", record["reason"])
-
-    def test_the_workflow_runs_the_proofs_on_the_installed_binary_in_every_mode(self) -> None:
-        text = (ROOT / ".github" / "workflows" / "beyond_vram_flythrough.yml").read_text(encoding="utf-8")
-        job = text[text.index("\n  flythrough:\n"):]
-        step = job[job.index("- name: Doctest proofs"):]
-        step = step[:step.index("\n      - name:", 1)]
-        self.assertIn('dispatch_lane.py doctest-proofs --godot-binary "${{ steps.godot_bin.outputs.path }}"', step)
-        self.assertNotIn("continue-on-error", step)
-        self.assertLess(job.index("dispatch_lane.py build-info "), job.index("dispatch_lane.py doctest-proofs "))
-        self.assertIn("doctest_proofs", lane.STEP_NAMES)
-        self.assertIn("dev_build=no tests=yes", text[:text.index("jobs:")])
 
 
 class Wiring(unittest.TestCase):

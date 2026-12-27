@@ -11,7 +11,6 @@
       ],
       "gd_tests": [
         "Streaming GPU Tier Budget Contract",
-        "Streaming Residency API",
         "Monitor Lifecycle Hardening",
         "GS Combined Occluder Geometry",
         "Splat Collision",
@@ -37,7 +36,6 @@
         "Engine Capability Sanity",
         "Scene Effector Runtime Controls",
         "World Streaming Gate",
-        "Streaming Residency API",
         "Canonical Node Asset Render",
         "Data Flow Recent Window",
         "Pipeline Trace Freshness",
@@ -53,6 +51,7 @@
         "Splat Objects At Rest",
         "Splat Shadows In An Omni Lamp",
         "Splat Shadows Follow Light Energy",
+        "Splat Normals In Sunlight",
         "Splat Light Matches Meshes",
         "Transparent Objects And Splats",
         "Old World Imports Survive An Upgrade"
@@ -79,7 +78,6 @@
       "gd_tests": [
         "HLOD Streaming Stress",
         "World Streaming Gate",
-        "Streaming Residency API",
         "Resident HLOD Main View",
         "Streamed HLOD Resize Views",
         "Streamed HLOD Live Output",
@@ -93,6 +91,7 @@
         "Splat Objects At Rest",
         "Splat Shadows In An Omni Lamp",
         "Splat Shadows Follow Light Energy",
+        "Splat Normals In Sunlight",
         "Splat Light Matches Meshes",
         "Transparent Objects And Splats",
         "Old World Imports Survive An Upgrade"
@@ -120,8 +119,7 @@
       "cpp_tests": [],
       "gd_tests": [
         "HLOD Streaming Stress",
-        "World Streaming Gate",
-        "Streaming Residency API"
+        "World Streaming Gate"
       ],
       "godot_args": [],
       "fail_on_skip": true

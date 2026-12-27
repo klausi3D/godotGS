@@ -48,8 +48,9 @@ python3 tests/runtime/run_runtime_validation.py --godot-binary <path to godot> \
 ```
 
 It runs three scenes (`whole`, `paged`, `no_world`). With painterly on, each scene must report the one
-refusal key, a refusal counter that rose by at least 9 over 10 stable frames, 0 route demotions, the route
-`active`, and drawn content (the wall in the two world scenes, the object in `no_world`).
+refusal key, a refusal counter that rose by at least 9 over 10 stable frames, the route
+`active`, and drawn content (the wall in the two world scenes, the object in `no_world`). The world in `paged`
+must still stream (`hlod_streaming`).
 
 ## 4) Readiness verdict (`815_ready`)
 

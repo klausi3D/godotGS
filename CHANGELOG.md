@@ -108,17 +108,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     Bake once, in the editor, and save the scene: the file must not exist yet, and `res://` cannot be written in an exported game.
     Rotation, translation and one positive scale for all three axes need nothing of this and may change every frame.
   - `hlod_reason` is `hlod_world_transform_unsupported`, now for a paged world too; `hlod_paged_non_rigid_world_transform` is gone. A
-    world that is not on the HLOD route for another reason keeps that reason: one in an old file, one whose import failed, or one
-    that left the route (`hlod_auto_route_demoted:<cause>`).
+    world that is not on the HLOD route for another reason keeps that reason: one in an old file or one whose import failed.
   - A ray query (`GaussianSplatSceneDirector.intersect_ray()`) ignores such a world and does not report `partial` for it.
+- **A world no longer leaves the HLOD route while it is shown, and a node never loads a paged world into memory.** The two causes
+  that were left could not occur any more. The render stats `hlod_auto_route_demotions` and `hlod_auto_route_demotion_cause` and the
+  `hlod_reason` value `hlod_auto_route_demoted:<cause>` are gone.
+  - A world at an extreme scale (about 1e-15 or 7e12) could pass the node's check and fail the renderer's. The node now asks both
+    and says that the world is not drawn.
 - **Two project settings are removed**: `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` and
   `rendering/gaussian_splatting/streaming/route_policy`. They chose between two routes, and there is one. A project that still sets
   one gets a warning at startup. With the first one set to `false`, a world was drawn from memory; now it takes the HLOD route.
   Setting one from a script while the game runs has no effect any more either. An export now also ends with an error for a project
   that had set the first one to `false`, if it packs a large world without a tree or a world with an animation state machine.
   `get_render_stats()` no longer has `requested_route_policy` and `requested_route_policy_source`.
+- **Breaking: the script classes `GaussianStreamingSystem` and `VRAMBudgetRegulator` are removed**, without a replacement, together
+  with the code of the chunk-streaming route. A script that names one no longer compiles; remove the code, also where it
+  loaded data ahead. Worlds load through the HLOD route: assign the world to a `GaussianSplatWorld3D`, and the route reads what the
+  camera needs from the disk. Alpha API, removed without deprecation (docs/development/api-stability.md).
 - **The chunk-streaming route no longer draws anything**. The HLOD route draws every world it can; the renderer does not
-  start the older route any more. Its files and settings are still there and go in a later change.
+  start the older route any more, and its code is gone. Its settings are still there and go in a later change.
   - A world streamed from an old file (version 3 loaded without the importer, or an import made before version 8) is **not
     drawn**. The node and the export say so; `hlod_reason` is `hlod_file_backed_world_needs_paged_package` or
     `hlod_file_backed_tree_needs_paged_bake`. Open the project once so that the editor imports the file again, or write a
@@ -387,9 +395,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     or a tree the runtime does not admit. If the world node sees the setup when it
     submits the world, the world is drawn directly from memory, without the HLOD route. It reports the
     cause in the render stat `hlod_reason` (`hlod_auto_route_unavailable:<cause>` or the admission
-    reason) and prints a warning. A world with a transform the route cannot place is not drawn, see above. A V4 paged package loads its payload into memory instead, as
-    before.
-  - Sticky demotion: some refusals only appear once the world is on the HLOD route, for example an orthographic,
+    reason) and prints a warning. A world with a transform the route cannot place is not drawn, see above. A V4 paged package is never loaded into memory for it.
+  - Sticky demotion (removed by now, see above): some refusals only appear once the world is on the HLOD route, for example an orthographic,
     multi-view (XR) or painterly view. Others are a domain that starts later (painterly, the shadow instance filter,
     effector nodes, wind). If the world has no copy that serves
     the frame (a streamed or V4 paged world, or one too large for its whole tree), the first such refusal demotes it to
@@ -412,6 +419,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Editing the splats of a shown world from a thread no longer ends the program**. A world that is drawn from memory without a
   tree, for example one with more than 300,000 splats, could end the program when a script made it smaller at the wrong moment.
+- **Splats no longer cover a flat mesh that lies on them** (#1922). A rug 2 cm above a splat floor was covered by up to 77 % of the
+  floor's colour, and a picture on a splat wall, a door or the feet of a character were covered in the same way when seen at an
+  angle. The renderer compared the depth of the mesh with the centre of each splat; now it also uses the depth of the splat at the pixel.
+  A pane of glass close to splats is sorted by the same depth.
 - **The visual QA check sees colour, depth order and brightness**. The similarity score of the QA scenes compared brightness
   only, on a small copy, averaged with the empty background: swapped colours, a reversed depth order or 30 percent less light
   passed. It now scores red, green and blue over the drawn part only, and a scene needs 0.9975 instead of 0.95 or 0.98. The new
@@ -419,6 +430,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The sample scene `public_evaluator.tscn` draws the same file and is darker now, too. The scenes that score now render at
   1920x1080 in any window. The stored QA scores are measured again with the new check. See
   [How the QA scenes score similarity](docs/testing/setup-guide.md#how-the-qa-scenes-score-similarity) (#1864)
+- **Splats from a file without normals are lit by their own shape again** (#1862). A `.spz` file, or a `.ply` file without
+  `nx`, `ny` and `nz`, that was loaded with `load_from_file()` gave every splat the normal (0, 0, 1), and splats that a
+  script made without normals got (0, 1, 0). A real-time light then lit all of them as if they faced the same way, also in
+  worlds that were baked from them. They now have a zero normal, which means "none", and the renderer takes the thinnest
+  axis of each splat, as it always did for imported files.
+  - *Files that you must make again:* a `.gsplatworld` or `.res` file that was made from such a source keeps the wrong
+    normals, because they look like real ones. The same holds for a node that `set_splat_data()` filled and that is stored in
+    a scene. Bake or save it again from its source. **On a rotated node such a file can look worse than before this update**:
+    the error in the next entry often hid the wrong normals there, and now the light on it is flat. The log warns once for each
+    world on the HLOD route that looks like such a file: all normals are the same, but the splats do not lie that way. A world
+    that was turned before it was saved, a world off that route and a single object are not recognised.
+  - *Round splats* have no thinnest axis. Without a normal they now take their Y axis; the renderer took X before, so a sun
+    from above did not light round splats in imported files. Splats that a script made without scales or rotations look the
+    same as before. Set normals if round splats should be lit from the side.
+  - `.ply` and `.spz` files need nothing: an old `.gsplatcache` is read again from its source. A look that was tuned to the
+    old light can change.
+- **Stored normals turn with their node only** (#1862). As soon as a `GaussianSplatNode3D` or a world was rotated, each stored
+  normal was also turned by the rotation of its own splat, so the light on it became noise.
+- The Normals style of the asset thumbnail is no longer empty for splats without normals (#1862). A picture that is in the
+  thumbnail cache already stays until the cache is cleared.
 - **Glass, water and particles in front of splats are no longer painted over.** In Forward+, a transparent object in front of
   splats now blends over them, and a refraction shader sees them. Splats in front of a transparent object look as before, soft
   edges included, and so do all pictures without a transparent object. One limit remains: where an object reaches both in front

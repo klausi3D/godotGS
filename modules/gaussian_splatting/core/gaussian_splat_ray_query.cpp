@@ -888,7 +888,7 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 	}
 	ray_world_cache->start_loading();
 
-	// A world without a tree is drawn from memory where it was authored, whatever its node's transform. Its splats are not tested.
+	// A world without a tree is drawn from memory where it was authored. Its splats are not tested.
 	if (world_pickable && world_target.node_id.is_null()) {
 		p_result->partial = _world_chunk_before(world_chunks, world_bounds, Ray(from, segment), limit);
 	}

@@ -144,29 +144,6 @@ BATCHES: tuple[BatchSpec, ...] = (
     BatchSpec("HlodResize", ("*[HLOD][Resize][RequiresGPU]*",)),
     # The MemoryStream batch was removed with the GaussianMemoryStream class (#1763): every case it
     # selected exercised that class and was deleted with it.
-    # #908: this batch matched 0 cases from its introduction until T4 -- its filter
-    # needs the token BEFORE `][RequiresGPU]`, and the three test_gpu_streaming.h
-    # cases carried it only in the descriptive tail (Stage-B not at all). T4 retagged
-    # them [GaussianSplatting][Streaming][RequiresGPU]; first-ever execution measured
-    # on an RTX 3090 (Vulkan, dev binary at fa9e86c1bf8 + the retag): 3 cases selected,
-    # 48 assertions, case_assert_audit_ok, zero_assertion_cases=[], 0.965 s wall vs the
-    # 60 s default (~62x headroom). "Stage-B instance depth culling toggles" passes its
-    # pre-device assertions and then environment-skips at the primary-RenderingDevice
-    # check (a counted #595 inventory site) -- its culling substance does not yet execute
-    # under this harness's local-device bootstrap; that limit is stated here rather
-    # than papered over. NOT promoted: ADR §5.5 promotion evidence is recorded AT
-    # promotion, separately.
-    #
-    # #1763: "GPU Memory Streaming" and the #917-waived "GPU Memory Streaming
-    # Performance" were deleted with the GaussianMemoryStream class they exercised, and
-    # the #917 waiver and this batch's exclude went with them. Stage-B is the batch's
-    # one remaining case.
-    BatchSpec("Streaming", ("*[Streaming][RequiresGPU]*",)),
-    # #1195: REQUIRED, coupled with the strict headless lane's GPU exclusion.
-    # 2026-10-05, source 2a6929071d7: 37/37 cases, 5313/5313 assertions,
-    # complete per-case audit, no hollow cases or RID leaks; 13.528s / 60s.
-    # Exact binary and evidence limits: adr-advisory-lane-ledger.md (#1195).
-    BatchSpec("StreamingPipeline", ("*[Streaming Pipeline]*[RequiresGPU]*",)),
     # #641: the sync-policy device-contract tests in
     # modules/gaussian_splatting/tests/test_integration.cpp. They need a real
     # local RenderingDevice, which only this harness provides; before #641 they
@@ -263,7 +240,6 @@ BATCHES: tuple[BatchSpec, ...] = (
             "*Instanced render skips callbacks when readiness preconditions fail*",
             "*Instance buffer upload uses the published renderer-side remap*",
             "*Instance buffer upload keeps low-32-bit-colliding submission ids on distinct dense slots*",
-            "*Upload processing rescues stranded async pack work*",
             "*Global CPU cull telemetry ignores missing registered legacy buffer state*",
             "*Strict global sort forces a real CPU sort when the camera-stable fallback buffer is missing*",
             "*Camera-stable frame without a reusable sorted buffer forces a real sort when strict sort is disabled*",
@@ -278,6 +254,8 @@ BATCHES: tuple[BatchSpec, ...] = (
             # #1667 item 1: force_cpu_sort is refused only where the instance pipeline sorts (has_sort_buffers), not on
             # every published contract. Bracket-free exact phrase.
             "*Forced CPU sort runs when a published instance contract cannot sort*",
+            # Moved from the StreamingPipeline batch, which went with the chunk-streaming route. Bracket-free phrase.
+            "*Instance depth Stage-B applies frustum/screen/distance culling*",
     ), timeout_seconds=180),
     # Lifetime batch: the renderer/RID leak + shutdown-lifetime proof scenarios that
     # carry #352's "zero rid_leak_bytes" evidence. Re-enabled now that the --gs-gpu-test
@@ -515,7 +493,7 @@ BATCHES: tuple[BatchSpec, ...] = (
 # skip — anyone touching the renderer should see immediate signal.
 #
 # RendererPipeline carries #351's route/stage cascade failure-injection coverage
-# (resident, streaming, serial). It is required so a rename/removal of those tests
+# (resident, serial). It is required so a rename/removal of those tests
 # fails the gate loudly instead of silently dropping the route-contract coverage.
 #
 # Lifetime carries #352's renderer GPU-resource leak / shutdown-lifetime proof
@@ -553,12 +531,8 @@ BATCHES: tuple[BatchSpec, ...] = (
 # (#630), and noisy required gates get waived — which is how coverage is lost permanently.
 # It stays advisory until its wall time is consistently well under budget across several
 # quiet green master runs, or #630 removes the contention variance. This is a deliberate
-# non-promotion, not an oversight. (Streaming is also NOT promoted: it runs the one
-# remaining #908-retagged [Streaming] case (Stage-B; the other two were deleted with
-# GaussianMemoryStream, #1763), but it has no proven-green promotion evidence ADR §5.5 requires —
-# >0 cases, >0 assertions, case_assert_audit_ok, zero hollow cases, recorded wall-time
-# headroom — recorded AT promotion on this runner.
-# GpuSorting is NOT empty — its `*Sort*][RequiresGPU]*`
+# non-promotion, not an oversight.
+# (GpuSorting is NOT empty — its `*Sort*][RequiresGPU]*`
 # filter matches the #508 `[GPUSortPipeline][RequiresGPU]` sticky-overflow test AND, since #622,
 # the three [GpuSort] sort-ORDER oracles in test_gpu_sorting.h — so it carries real, asserting
 # GPU coverage of sort-order correctness. It is REQUIRED (added #744, see the set below).)
@@ -574,7 +548,6 @@ REQUIRED_BATCHES: frozenset[str] = frozenset({
     "RouteSHSceneTree",
     # PR-11a-3a: the ten path (b) cases on the one route; required, so a rename or an emptied filter fails the gate.
     "RoutePipelineSceneTree",
-    "StreamingPipeline",  # #1195: every device-dependent Streaming Pipeline case must execute
     "WorldSceneTree",
     # #1716: moved out of WorldSceneTree (required); the move keeps the empty-batch, hollow-case and RID-leak checks.
     "RouteBudgetSceneTree",

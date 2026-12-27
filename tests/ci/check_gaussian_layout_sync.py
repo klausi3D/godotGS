@@ -642,7 +642,6 @@ INDIRECT_DISPATCH_HOST_STRUCT_MIRRORS: tuple[tuple[Path, str], ...] = (
 # `IndirectDispatch`/`InstanceCount` blocks bound to buffers the host creates with
 # `sizeof(GaussianSplatting::IndirectDispatchLayout)`, the three `InstanceIndirectDispatch`
 # views of the instance-pipeline indirect-count buffer (created with that same sizeof at
-# renderer/render_streaming_orchestrator.cpp and
 # renderer/resident_instance_contract_publisher.cpp), and the four `IndirectCount` blocks in
 # gpu_sorter.cpp's embedded radix-sort shaders. Three of those four (histogram, workgroup
 # prefix, scatter) are PREFIX views that declare only `dispatch_xyz[3] + element_count`; a

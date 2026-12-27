@@ -88,29 +88,6 @@ HLOD_CONTROL_TIMEOUT_S = 540
 #: V10h is judged on the cold main probe only; the controls run on a warm tree.
 HLOD_EXEMPT = (*EXEMPT_FROM_EVALUABLE, "V10h-cold")
 
-#: ADR 8.5 proofs that are doctests, run by the lane's `doctest_proofs` step on the
-#: release-tests producer binary (D-10: `optimize=speed_trace dev_build=no tests=yes`):
-#: name -> the exact doctest case (no wildcard, so the filter selects that case alone)
-#: and the file that defines it.
-DOCTEST: Dict[str, Dict[str, str]] = {
-    "C-thrash": {
-        "case": "[GaussianSplatting][VRAMBudgetRegulator] BV-08a thrash is visible-set refetch in a "
-                "wall-clock window (C-thrash)",
-        "file": "modules/gaussian_splatting/tests/test_vram_budget_regulator.h",
-    },
-}
-
-#: ADR 8.5 release-build doctest mutation proofs whose counter or fault injection does not
-#: exist yet. Listed, never counted as passing (ADR 8.1: absent until the prerequisite).
-DOCTEST_ABSENT: Dict[str, str] = {
-    "G7": "no retire counter with an injected-fault doctest; G7 is absent from the thresholds (BV-14)",
-    "G8": "no generation counter is published; G8 is absent from the thresholds",
-    "G9": "no invariant / read / decode counter on the flat route; G9 is absent from the thresholds",
-    "G3": "HLOD arm (M3)",
-    "G2a": "no injected budget-overrun doctest yet; G2a is judged live from peak VRAM over the effective budget",
-    "G10h-a": "HLOD arm renderer overflow (BV-16c, M3)",
-}
-
 _DOCTEST_CASES = re.compile(
     r"\[doctest\] test cases:\s*(\d+)\s*\|\s*(\d+)\s+passed\s*\|\s*(\d+)\s+failed(?:\s*\|\s*(\d+)\s+skipped)?")
 _DOCTEST_ASSERTIONS = re.compile(r"\[doctest\] assertions:\s*(\d+)\s*\|\s*(\d+)\s+passed\s*\|\s*(\d+)\s+failed")
@@ -143,18 +120,6 @@ def judge_doctest(proof: str, case: str, exit_code: Optional[int], output: str) 
         rec.update(status="PASS", reason=f"{rec['assertions']} assertions passed")
     return rec
 
-
-def combine_doctests(records: Sequence[dict]) -> Tuple[str, str]:
-    """INVALID (a proof that did not run) > FAIL (a proof that failed) > PASS; nothing run: NOT_RUN."""
-    if not records:
-        return fv.NOT_RUN, "no doctest proof ran"
-    for verdict in (fv.INVALID, fv.FAIL):
-        bad = [r for r in records if r.get("status") == verdict]
-        if bad:
-            return verdict, "; ".join(f"{r['proof']}: {r['reason']}" for r in bad)
-    if any(r.get("status") != "PASS" for r in records):
-        return fv.INVALID, "a proof without a known status"
-    return "PASS", f"{len(records)} doctest proofs passed on the release-tests binary"
 
 _REASON_CODE = re.compile(r"^([A-Za-z0-9_]+)")
 

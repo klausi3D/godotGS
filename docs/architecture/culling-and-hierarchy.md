@@ -10,10 +10,8 @@ stack (`ClusterCuller`, `ClusterBuilder`, `cluster_cull.glsl`) was deleted; see
 
 ## Current coarse culling path: GPU instance/chunk frustum cull
 
-Both production routes publish the same atlas-shaped instance contract and run the same cull
-stage. The resident route reaches it through `RenderInstancingOrchestrator::render_instanced`, once
-per instance pass. The streaming route reaches it through
-`RenderStreamingOrchestrator::render_streaming_frame` and `RenderPipelineStages::execute_frame_entry`
+The renderer publishes one atlas-shaped instance contract and runs one cull stage. It gets there through
+`RenderInstancingOrchestrator::render_instanced`, once per instance pass
 (see [Render pipeline architecture](render-pipeline.md)). The coarse cull is a GPU frustum test
 over the chunks of the published contract (see
 [Resident-instanced renderer contract](gaussian-resident-instanced-contract.md)).

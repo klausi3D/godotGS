@@ -26,7 +26,7 @@ struct WorldInputs {
 	// Loading its whole payload into memory to take the route anyway would be the unbounded full load the paged format
 	// exists to avoid.
 	bool resident_payload = false;
-	bool paged = false; // GaussianSplatWorld::has_hlod_paged_source(), after the paged fallback load (if any) ran
+	bool paged = false; // GaussianSplatWorld::has_hlod_paged_source()
 	// The splats are only in a file of the old streamable format or in a plain GSQ file (a chunk payload source, no
 	// payload in memory).
 	bool file_backed = false;
@@ -35,9 +35,6 @@ struct WorldInputs {
 	// Non-uniform scale, shear and reflections are refused with hlod_world_transform_unsupported; the node names the remedy
 	// (GaussianSplatWorld3D.bake_transform(), core/gs_world_transform_bake.h).
 	bool rigid_transform = true;
-	// The node was demoted (see "Sticky demotion" below): it keeps the route it had without the automatic route until
-	// it is applied again. The cause is the caller's; the plan only needs to know.
-	bool demoted = false;
 };
 
 struct WorldPlan {
@@ -47,8 +44,6 @@ struct WorldPlan {
 	String reason;
 };
 
-// Prefix of the reason of a demoted world (the cause follows).
-static constexpr const char *AUTO_ROUTE_DEMOTED_PREFIX = "hlod_auto_route_demoted:";
 // The reason of a world whose HLOD tree is over a file-backed payload (see WorldInputs::resident_payload). The world is
 // not drawn; a V4 paged package of it takes the HLOD route
 // (GaussianSplatWorld.save_hlod_paged()). Counted by file_backed_tree_refusals() (render stat
@@ -98,103 +93,12 @@ inline WorldPlan plan_world(const WorldInputs &p_in) {
 	if (!(p_in.has_hlod_tree && p_in.resident_payload) && !p_in.paged) {
 		return plan;
 	}
-	if (p_in.demoted) {
-		return plan; // The caller states hlod_auto_route_demoted:<cause>; a paged world loaded its payload for it.
-	}
 	if (!p_in.rigid_transform) {
 		plan.reason = "hlod_world_transform_unsupported";
 		return plan;
 	}
 	plan.capture_snapshot = true;
 	return plan;
-}
-
-// Sticky demotion. Some refusals only appear once the world is on the route. (Quantization over a tree with mixed DC encodings
-// was one until decision N5: such a tree packs quantized, renderer/hlod_node_pack.h. Painterly, a domain that started after the submission, demoted here until PR-11b; OD-4a refuses it
-// renderer-wide and it never moves a world off the route.) Where the world has a canonical copy
-// that serves the frame (a whole-tree resident bundle) the publisher's own fallback draws it. Where it has none (a
-// streamed or paged world), or where that copy is a resident one the atlas budget thins (a world too large for its whole
-// tree), the world would draw less than without the automatic route. Such a refusal demotes the world: the renderer asks
-// once, the node resubmits it without a snapshot (a paged world loads its payload into memory, within
-// lod/hlod_paged_materialize_ram_budget_mb; over it the node refuses the demotion and the world keeps this route), and it
-// stays on that route until it is applied again. A view the route does not serve (orthographic, multi-view/XR) never
-// demotes: see RefusalInputs::view_only. Re-promotion is a follow-up. A request belongs to the snapshot that was refused: the
-// director queues it only while that snapshot is still the world's submitted one, and the node accepts it only for the
-// submission generation the callback was bound to, so a set_world()/apply_world() in between makes it stale.
-enum class RefusalStage {
-	FRAME, // a per-view refusal in prepare_hlod_frame()
-	PUBLISH, // a refusal while the bundle is published (try_publish_hlod_resident_contract())
-};
-
-struct RefusalInputs {
-	RefusalStage stage = RefusalStage::FRAME;
-	const char *reason = nullptr;
-	bool main_view = true; // FRAME: the pass is the camera's main view (shadow and manual passes never demote)
-	// The world has no canonical copy that serves the frame: it streams (FRAME), or it is paged or too large for its
-	// whole tree (PUBLISH).
-	bool no_canonical_copy = false;
-	bool committed_edit = false; // an edited world is served by the streamer only; it is never demoted to unedited data
-	// FRAME: the refusal is a property of this view (orthographic, multi-view/XR, no render target), not of the world's
-	// setup. MF-1 (production review 2026-11-25): such a refusal never demotes. Demoting for one view moved the world off
-	// the HLOD route for every view until apply_world(), and loaded a paged world's whole payload into memory. The refused
-	// view draws no world splats, loudly (hlod_reason, hlod_last_refusal_reason, hlod_refused_views, a warning); the other
-	// views keep the route. Serving these views on the route itself is follow-up F5.
-	bool view_only = false;
-};
-
-// The cause to demote for, or nullptr.
-inline const char *demotion_cause(const RefusalInputs &p_in) {
-	if (p_in.reason == nullptr || p_in.committed_edit) {
-		return nullptr;
-	}
-	const String reason = p_in.reason;
-	if (!p_in.no_canonical_copy) {
-		return nullptr;
-	}
-	if (p_in.stage == RefusalStage::FRAME) {
-		if (!p_in.main_view) {
-			return nullptr;
-		}
-		// unsupported_view_or_material is a property of the view (orthographic, multi-view/XR, no render target) since
-		// PR-11b removed painterly from that gate: a view never demotes (MF-1).
-		return nullptr;
-	}
-	// PUBLISH: GaussianSplatRenderer::hlod_streaming_unsupported_reason() keys.
-	if (reason == "unsupported_instance_transform_domain") { return "unsupported_instance_transform_domain"; }
-	return nullptr;
-}
-
-// One demotion request per submitted snapshot: the first refusal asks, later frames do not ask again. A new snapshot
-// (the world applied again, or replaced) re-arms it (install_snapshot()).
-struct DemotionLatch {
-	bool requested = false;
-	String cause;
-	bool request(const char *p_cause) {
-		if (requested || p_cause == nullptr) {
-			return false;
-		}
-		requested = true;
-		cause = p_cause;
-		return true;
-	}
-	void rearm() {
-		requested = false;
-		cause = String();
-	}
-};
-
-// The renderer installs a submitted snapshot into r_held. The comparison with the held snapshot is the only way to see a
-// replacement, so it runs here, before r_held is overwritten: a different, valid snapshot re-arms the latch (a demoted
-// world resubmits without one, which keeps the latch and its cause). Returns whether the snapshot changed. Templated on
-// the reference type so that the order is a CPU doctest.
-template <typename TSnapshotRef>
-inline bool install_snapshot(TSnapshotRef &r_held, const TSnapshotRef &p_next, DemotionLatch &r_latch) {
-	const bool changed = r_held != p_next;
-	if (changed && p_next.is_valid()) {
-		r_latch.rearm();
-	}
-	r_held = p_next;
-	return changed;
 }
 
 } // namespace gs_hlod_auto_route

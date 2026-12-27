@@ -822,7 +822,7 @@ PackedVector3Array GaussianSplatAsset::get_normal_vectors() const {
         if (available >= int(i * 3 + 3) && read != nullptr) {
             write[i] = Vector3(read[i * 3 + 0], read[i * 3 + 1], read[i * 3 + 2]);
         } else {
-            write[i] = Vector3(0.0f, 1.0f, 0.0f);
+            write[i] = Vector3(); // None: the renderer lights by the thinnest axis (#1862).
         }
     }
 
@@ -1747,7 +1747,7 @@ bool GaussianSplatAsset::populate_gaussian_data(Ref<::GaussianData> &r_data) con
     // bails at `floats_per_gaussian < 3` for the empty input. So the setter simply returns,
     // the next one runs, and this function used to return true at the bottom regardless.
     // The result was a payload still carrying GaussianData::resize()'s defaults for the
-    // failed lane -- sh_dc = Color(1,1,1,1), normal = (0,1,0), scale = (1,1,1) -- reported
+    // failed lane -- sh_dc = Color(1,1,1,1), normal = (0,0,0), scale = (1,1,1) -- reported
     // as a SUCCESS. get_gaussian_data() then CACHES it (so every later call returns the
     // defaulted payload without retrying) and the scene director's DYNAMIC path installs it
     // as the record's data. The SH buffer is the one to worry about first: it is the largest
