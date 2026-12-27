@@ -1106,6 +1106,10 @@ TEST_CASE("[GaussianSplatting][Node] Debug draw mode defaults to Off (#1220)") {
 
 TEST_CASE("[GaussianSplatting][Node] Legacy Painterly properties stay hidden and survive a packed scene (#1919)") {
     ScopedTestNode<GaussianSplatNode3D> node(memnew(GaussianSplatNode3D));
+    if (!node) {
+        FAIL("Could not create the splat node");
+        return;
+    }
     node->set_name("Splats");
     for (bool enabled : { false, true }) {
         node->set_enable_painterly(enabled);
@@ -1125,7 +1129,10 @@ TEST_CASE("[GaussianSplatting][Node] Legacy Painterly properties stay hidden and
     // Use the serialized keys and non-default values so a missing binding loses data.
     Ref<PainterlyMaterial> material;
     material.instantiate();
-    REQUIRE(material.is_valid());
+    if (material.is_null()) {
+        FAIL("Could not create the legacy Painterly material");
+        return;
+    }
     node->set("painterly/material", material);
     node->set("painterly/seed", 42);
     node->set("painterly/edge_threshold", 0.25f);
@@ -1135,10 +1142,24 @@ TEST_CASE("[GaussianSplatting][Node] Legacy Painterly properties stay hidden and
 
     Ref<PackedScene> scene;
     scene.instantiate();
-    REQUIRE(scene->pack(node.get()) == OK);
+    if (scene.is_null()) {
+        FAIL("Could not create the packed scene");
+        return;
+    }
+    if (scene->pack(node.get()) != OK) {
+        FAIL("Could not pack the splat node with its Painterly properties");
+        return;
+    }
     ScopedTestNode<Node> root(scene->instantiate());
+    if (!root) {
+        FAIL("Could not instantiate the packed scene");
+        return;
+    }
     const GaussianSplatNode3D *loaded = Object::cast_to<GaussianSplatNode3D>(root.get());
-    REQUIRE(loaded != nullptr);
+    if (!loaded) {
+        FAIL("The packed scene root is not a GaussianSplatNode3D");
+        return;
+    }
     CHECK(loaded->is_painterly_enabled());
     CHECK(loaded->get_painterly_seed() == 42);
     CHECK(loaded->get_edge_threshold() == 0.25f);
