@@ -30,26 +30,73 @@ LINUX = sys.platform.startswith("linux")
 MAIN, COMBINED = old.FOLDERS
 
 
+# Names that the producers really wrote, copied from their output (tests/AGENTS.md: no invented producer output).
+#
+# From the GPU runner (Linux): paths in the log of the nightly Baseline QA run 52033369584, 2026-12-27, master 7c817e9c49b,
+# and in the records of the nightly GS-COMBINED-1 run 52075516034, 2026-12-27, master 493d8882240.
+RUNNER_OTHER = {
+    MAIN: ("resident_hlod_main_view_138703.png", "resident_hlod_main_view_ortho_138703.png",
+           "hlod_shadow_casters_whole_cast_first_138703.png", "hlod_world_instances_whole_B_138703.png",
+           "hlod_world_transform_T1_again_138703.png", "painterly_refusal_paged_on_138703.png"),
+    COMBINED: ("gs_combined_1/A/frame_000.png", "gs_combined_1/B/frame_599.png"),
+}
+# From the folders of the same name on a development machine (Windows, RTX 3090), listed on 2026-12-27.
+# GS-COMBINED-1: runs of 2026-12-26 with the engine builds 6512d1be9 and ff8961799 (from the logs in the folder).
+# Main view: files of 2026-12-24 to 2026-12-27; the logs there name only the last builds, 493d88822 and 604230e60.
+#
+# NOT captured on Linux: no log or artifact of the runner that we have names a file of the shader caches, of vulkan/ or of
+# logs/. Their names come from the same engine code on both systems; the runner's GPU gives another pipelines.* name.
+# If a name differs there, `list` shows it as unexpected and `delete` refuses.
+DESKTOP_OTHER = {
+    MAIN: ("logs/godot.log", "logs/godot2026-12-27T16.12.09.log",
+           "vulkan/pipelines.forward_plus.nvidia_geforce_rtx_3090.cache",
+           "shader_cache/BestFitNormalShaderRD/00dc060c26781c28c05603f68f8d5e89f4c9279e35b06fefad20b221f782c06f/"
+           "087916079fba7c625e62b0c2cca570e0fb87c99a.vulkan.cache",
+           "gsplat_spirv_cache/bb055787ba4e61f1/009526fd9f36a23c.spv"),
+    COMBINED: ("logs/godot2026-12-26T05.41.58.log", "vulkan/pipelines.forward_plus.nvidia_geforce_rtx_3090.cache",
+               "shader_cache/GiShaderRD/799a0f6b0f7239f141c7666a478f6952b6ea013f51d9f94b499b36d5c28eb218/"
+               "087916079fba7c625e62b0c2cca570e0fb87c99a.vulkan.cache",
+               "gsplat_spirv_cache/bb055787ba4e61f1/fdb68b70efa8dc12.spv",
+               "gs_combined_1/A/record.json", "gs_combined_1/A/character_reference_000.png"),
+}
+DESKTOP_WORLDS = {
+    MAIN: ("hlod_wind_54896.gsplatworld", "hlod_world_instances_63212_6788548.gsplatworld",
+           "hlod_shadow_casters_54896_45518992.gsplatworld", "hlod_light_view_world_54896_27415558.gsplatworld",
+           "plain_streamed_node_only_63212_2092425.gsplatworld", "world_change_8792_2249249.gsplatworld",
+           "world_change_8792_29503594.gsplatcache", "normals_60860_14601175.manifest.json", "region_animation_39588.ply",
+           "region_animation_39588.gsplatcache",
+           "world_upgrade_52308/.godot/imported/not_finite.gsplatworld-ee68847e9d407374a14e609bc582e933.gsplatworld"),
+    COMBINED: ("gs_combined_1/A/world_26012_8980882.gsplatworld", "gs_combined_1/A/world_26012_8980882.manifest.json",
+               "gs_combined_1/B/world_100244_1664622.gsplatworld"),
+}
+
+
 class Names(unittest.TestCase):
-    def test_worlds(self) -> None:
-        for folder, names in {
-            MAIN: ("hlod_wind_41.gsplatworld", "hlod_wind_41_99.gsplatworld", "hlod_world_instances_41_99.gsplatworld",
-                   "plain_streamed_node_only_41_99.gsplatworld", "world_change_41_99.gsplatcache", "region_animation_41.ply",
-                   "normals_41_99.manifest.json", "normals_41_99.spz", "world_streaming_gate_chunks_41_99.gsplatworld",
-                   "world_change_41_99.gsplatworld.tmp.123.0", "hlod_streaming_stress_41/plain.gsplatworld",
-                   "hlod_streaming_stress_41/.gs_auto_tree_41_99_0/v4_12_3", ".gs_auto_tree_41_99_0/order.raw",
-                   "world_upgrade_41_v7/.godot/imported/not_finite.gsplatworld-" + "a" * 32 + ".gsplatworld"),
-            COMBINED: ("gs_combined_1/A/world_41_99.gsplatworld", "gs_combined_1/B/plain_41_99.gsplatworld",
-                       "gs_combined_1/A/world_41_99.manifest.json", "gs_combined_1/A/.gs_auto_tree_41_99_0/frontier_3.raw"),
-        }.items():
+    def test_real_worlds(self) -> None:
+        for folder, names in DESKTOP_WORLDS.items():
             for name in names:
                 self.assertEqual(old.classify(folder, name), old.WORLD, name)
 
-    def test_known_files_that_stay(self) -> None:
-        for folder, name in ((MAIN, "hlod_shadow_casters_whole_cast_41.png"), (MAIN, "logs/godot.log"),
-                             (MAIN, "shader_cache/SkyShaderRD/0af/0bf.vulkan.cache"), (COMBINED, "gs_combined_1/A/record.json"),
-                             (COMBINED, "gs_combined_1/B/frame_012.png"), (COMBINED, "vulkan/pipelines.forward_plus.x_1.cache")):
-            self.assertNotIn(old.classify(folder, name), (old.WORLD, old.UNKNOWN), name)
+    def test_real_files_that_stay(self) -> None:
+        for source in (RUNNER_OTHER, DESKTOP_OTHER):
+            for folder, names in source.items():
+                for name in names:
+                    self.assertNotIn(old.classify(folder, name), (old.WORLD, old.UNKNOWN), name)
+
+    def test_constructed_worlds(self) -> None:
+        """Our policy for files of runs that were killed, and of versions of the scenes that left no file to copy.
+
+        Built from the format strings in the code that runner_old_worlds.py names. This is no proof that such a file looks so.
+        """
+        for folder, names in {
+            MAIN: ("hlod_wind_41_99.gsplatworld", "normals_41_99.spz", "world_streaming_gate_chunks_41_99.gsplatworld",
+                   "world_change_41_99.gsplatworld.tmp.123.0", "hlod_streaming_stress_41/plain.gsplatworld",
+                   "hlod_streaming_stress_41/.gs_auto_tree_41_99_0/v4_12_3", ".gs_auto_tree_41_99_0/order.raw",
+                   "world_upgrade_41_v7/plain.gsplatworld"),
+            COMBINED: ("gs_combined_1/B/plain_41_99.gsplatworld", "gs_combined_1/A/.gs_auto_tree_41_99_0/frontier_3.raw"),
+        }.items():
+            for name in names:
+                self.assertEqual(old.classify(folder, name), old.WORLD, name)
 
     def test_everything_else_is_unexpected(self) -> None:
         for folder, name in ((MAIN, "scan.gsplatworld"), (MAIN, "house.ply"), (MAIN, "world_change_41_99.gsplatworld.bak"),
@@ -86,6 +133,16 @@ class Workflow(unittest.TestCase):
         self.assertEqual(data["permissions"], {"contents": "read"})
         for step in data["jobs"]["old-test-worlds"]["steps"]:
             self.assertNotIn("${{", step.get("run", ""), "inputs reach the shell only through env")
+
+    def test_runs_after_a_failed_disk_preflight_but_not_without_a_checkout(self) -> None:
+        # That the preflight itself still fails the job, and is not conditional: WorkflowContract in test_runner_disk_hygiene.py.
+        job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["old-test-worlds"]
+        steps = job["steps"]
+        checkout = next(step for step in steps if step.get("uses", "").startswith("actions/checkout@"))
+        worlds = [step for step in steps if "runner_old_worlds.py" in step.get("run", "")]
+        self.assertEqual(checkout.get("id"), "checkout")
+        self.assertEqual([step.get("if") for step in worlds], ["${{ !cancelled() && steps.checkout.outcome == 'success' }}"])
+        self.assertFalse([step for step in (job, *steps) if "continue-on-error" in step], "a failed step must leave the job red")
 
     def test_delete_only_from_master(self) -> None:
         with mock.patch.object(old.sys, "platform", "linux"), mock.patch.object(old, "run") as run, \

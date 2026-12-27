@@ -853,7 +853,8 @@ the preflight stops before the build can never make room there; that is why `sta
 The limit is stated in the script and in each workflow, and the test compares them. No job
 deletes what is already in `~/.local/share/godot/app_userdata`. Only `runner_maintenance.yml`, started by hand, can: in the
 folders of two projects, and only files older than the run whose names our scenes give to test worlds. It deletes nothing if
-there is an unexpected file, a link or another file system in one of them (`tests/ci/runner_old_worlds.py`). `beyond_vram_flythrough.yml`
+there is an unexpected file, a link or another file system in one of them (`tests/ci/runner_old_worlds.py`). It also runs
+after a failed disk preflight, because these worlds can be the reason for it; the job stays red then. `beyond_vram_flythrough.yml`
 still writes there: it keeps its warm shader caches until the flight of 2027-01-02 has run
 (`HOME_USER_DATA_WORKFLOWS` in the script). Export templates and editor data would also belong in
 that folder; no job needs any, the export smoke test names its template in the preset.

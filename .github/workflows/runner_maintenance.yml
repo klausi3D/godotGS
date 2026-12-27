@@ -46,6 +46,7 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: git config --global --get-all safe.directory | grep -qxF '*' || git config --global --add safe.directory '*'
       - uses: actions/checkout@v4
+        id: checkout
         with:
           path: repo
           fetch-depth: 1
@@ -54,7 +55,10 @@ jobs:
       # Runner disk hygiene: rationale in tests/ci/runner_disk_hygiene.py.
       - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
         run: python3 tests/ci/runner_disk_hygiene.py start
+      # Also after a failed disk preflight: these worlds can be the reason for it, and this step needs no build space. The job
+      # stays red then, and the limit is the same for every job. Without a checkout there is no script to run.
       - name: List or delete the old test worlds
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         env:
           MAINTENANCE_MODE: ${{ inputs.mode }}
           MAINTENANCE_APPROVED_PATH: ${{ inputs.approved_path }}
