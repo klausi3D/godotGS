@@ -19,11 +19,6 @@
       <td><code>GaussianSplatManager::get_global_stats</code></td>
     </tr>
     <tr>
-      <td>Deprecated / no-op: sets the reported <code>gpu_sorting_enabled</code> flag only; does not change the sort path.</td>
-      <td><code>set_gpu_sorting_enabled(enabled)</code></td>
-      <td><code>GaussianSplatManager::set_gpu_sorting_enabled</code></td>
-    </tr>
-    <tr>
       <td>Enable multi-threaded shared submission device.</td>
       <td><code>set_shared_submission_device_enabled(enabled)</code></td>
       <td><code>GaussianSplatManager::set_shared_submission_device_enabled</code></td>
@@ -53,13 +48,6 @@ This class does not expose any enums through `BIND_ENUM_CONSTANT`.
   </thead>
   <tbody>
     <tr>
-      <td><code>gpu_sorting_enabled</code></td>
-      <td><code>bool</code></td>
-      <td><code>set_gpu_sorting_enabled</code>, <code>is_gpu_sorting_enabled</code></td>
-      <td><strong>Deprecated / no-op.</strong> Reported for compatibility but does <em>not</em> change the sort path — GPU sorting is always used when available. To force CPU sorting use <code>rendering/gaussian_splatting/sorting/force_cpu_sort</code>. Initialized from the <code>rendering/gaussian_splatting/gpu_sorting_enabled</code> project setting.</td>
-      <td><code>GaussianSplatManager::initialize_module</code></td>
-    </tr>
-    <tr>
       <td><code>shared_submission_device_enabled</code></td>
       <td><code>bool</code></td>
       <td><code>set_shared_submission_device_enabled</code>, <code>is_shared_submission_device_enabled</code></td>
@@ -81,18 +69,8 @@ This class does not expose any enums through `BIND_ENUM_CONSTANT`.
   <tbody>
     <tr>
       <td><code>get_global_stats() -> Dictionary</code></td>
-      <td>Returns a Dictionary with keys: <code>total_gaussians</code> (int), <code>total_memory_mb</code> (float), <code>buffer_count</code> (int) (these three count the GPU buffers that dynamic assets share, not the splats of worlds and other assets), <code>gpu_sorting_enabled</code> (bool), <code>shared_submission_device_enabled</code> (bool), <code>sorting</code> (Dictionary from <code>get_sorting_config()</code>), <code>reported_gaussians</code> (int), <code>reported_memory_mb</code> (float), <code>ray_query_world_cache_mb</code> (float, CPU memory used to test rays against splat worlds, a load in progress included), <code>ray_query_world_cache_limit_mb</code> (float), <code>node_instance_values_sent</code> (int) and <code>node_frustums_built</code> (int). The last two count the work of all <code>GaussianSplatNode3D</code> since the start: values sent to the RenderingServer, to which nodes at rest add nothing, and camera frustums built to cull them. Thread-safe via resource maps mutex.</td>
+      <td>Returns a Dictionary with keys: <code>total_gaussians</code> (int), <code>total_memory_mb</code> (float), <code>buffer_count</code> (int) (these three count the GPU buffers that dynamic assets share, not the splats of worlds and other assets), <code>shared_submission_device_enabled</code> (bool), <code>sorting</code> (Dictionary from <code>get_sorting_config()</code>), <code>reported_gaussians</code> (int), <code>reported_memory_mb</code> (float), <code>ray_query_world_cache_mb</code> (float, CPU memory used to test rays against splat worlds, a load in progress included), <code>ray_query_world_cache_limit_mb</code> (float), <code>node_instance_values_sent</code> (int) and <code>node_frustums_built</code> (int). The last two count the work of all <code>GaussianSplatNode3D</code> since the start: values sent to the RenderingServer, to which nodes at rest add nothing, and camera frustums built to cull them. Thread-safe via resource maps mutex.</td>
       <td><code>GaussianSplatManager::get_global_stats</code></td>
-    </tr>
-    <tr>
-      <td><code>set_gpu_sorting_enabled(enabled: bool)</code></td>
-      <td><strong>Deprecated / no-op.</strong> Sets the reported <code>gpu_sorting_enabled</code> flag but does not change the sort path (GPU sorting is always used when available). Use <code>rendering/gaussian_splatting/sorting/force_cpu_sort</code> to force CPU sorting.</td>
-      <td><code>GaussianSplatManager::initialize_module</code></td>
-    </tr>
-    <tr>
-      <td><code>is_gpu_sorting_enabled() -> bool</code></td>
-      <td>Returns the reported <code>gpu_sorting_enabled</code> flag (deprecated; does not reflect the actual sort path, which always uses GPU sorting when available).</td>
-      <td><code>GaussianSplatManager::is_gpu_sorting_enabled</code></td>
     </tr>
     <tr>
       <td><code>set_shared_submission_device_enabled(enabled: bool)</code></td>
@@ -132,11 +110,6 @@ extends Node
 
 func _ready() -> void:
     var manager = Engine.get_singleton("GaussianSplatManager")
-
-    # gpu_sorting_enabled is a deprecated reported flag; setting it does NOT
-    # change the sort path. To force CPU sorting, set the project setting
-    # rendering/gaussian_splatting/sorting/force_cpu_sort instead.
-    manager.set_gpu_sorting_enabled(false)  # sets the reported flag only
 
     # Check current sorting algorithm thresholds
     var sort_cfg: Dictionary = manager.get_sorting_config()

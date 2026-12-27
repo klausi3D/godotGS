@@ -15,19 +15,6 @@
 				Returns a dictionary containing module-wide performance statistics. Keys include [code]"total_gaussians"[/code] (splats), [code]"total_memory_mb"[/code] (their size in memory) and [code]"buffer_count"[/code] of the GPU buffers that dynamic [GaussianSplatAsset]s share. They do not count the splats of worlds and of other assets, so they are [code]0[/code] while those are drawn; use [method GaussianSplatRenderer.get_render_stats] for what a renderer draws. [code]"ray_query_world_cache_mb"[/code] is the CPU memory that [method GaussianSplatSceneDirector.intersect_ray] currently uses for splat worlds, including a load in progress, and [code]"ray_query_world_cache_limit_mb"[/code] its limit. [code]"node_instance_values_sent"[/code] and [code]"node_frustums_built"[/code] count the work of all [GaussianSplatNode3D] since the start: values sent to the [RenderingServer], to which nodes at rest add nothing, and camera frustums built to cull them.
 			</description>
 		</method>
-		<method name="set_gpu_sorting_enabled">
-			<return type="void" />
-			<param index="0" name="enabled" type="bool" />
-			<description>
-				Deprecated / no-op. Sets the reported [member gpu_sorting_enabled] flag but does not change the sort path; GPU sorting is always used when available. To force CPU sorting, set the [code]rendering/gaussian_splatting/sorting/force_cpu_sort[/code] project setting.
-			</description>
-		</method>
-		<method name="is_gpu_sorting_enabled">
-			<return type="bool" />
-			<description>
-				Deprecated / no-op. Returns the reported [member gpu_sorting_enabled] flag; it does not reflect the actual sort path (GPU sorting is always used when available).
-			</description>
-		</method>
 		<method name="set_shared_submission_device_enabled">
 			<return type="void" />
 			<param index="0" name="enabled" type="bool" />
@@ -49,9 +36,6 @@
 		</method>
 	</methods>
 	<members>
-		<member name="gpu_sorting_enabled" type="bool" setter="set_gpu_sorting_enabled" getter="is_gpu_sorting_enabled" default="true">
-			Deprecated / no-op. Reported for compatibility but does not change the sort path; GPU sorting is always used when available. To force CPU sorting, set the [code]rendering/gaussian_splatting/sorting/force_cpu_sort[/code] project setting.
-		</member>
 		<member name="shared_submission_device_enabled" type="bool" setter="set_shared_submission_device_enabled" getter="is_shared_submission_device_enabled" default="false">
 			Controls whether a shared RenderingDevice is created for multi-threaded GPU submission across renderer instances.
 		</member>

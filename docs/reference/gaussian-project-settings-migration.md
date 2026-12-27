@@ -133,11 +133,17 @@ Read precedence for the target-sort-time family is
 `diagnostics/sort_target_time_ms` → `sorting/target_sort_time_ms` →
 `gpu_sorting/target_sort_time_ms` → default; the first explicitly set key wins.
 
-## Deprecated no-op kept for ABI
+## Removed manager flag
 
-| Key | Status |
-| --- | --- |
-| `gpu_sorting_enabled` | Deprecated no-op. GPU sorting is always used when available; no renderer consults this flag. It stays registered and bound for ABI stability and warns when set. To force CPU sorting, use `sorting/force_cpu_sort`. |
+Delete `rendering/gaussian_splatting/gpu_sorting_enabled` from `project.godot`.
+The engine lists it in the startup warning for retired settings. This flag only
+reported its stored value and never selected a sorting algorithm.
+
+In code that uses `GaussianSplatManager`, remove the old `gpu_sorting_enabled` property,
+`set_gpu_sorting_enabled()`, `is_gpu_sorting_enabled()` and the `gpu_sorting_enabled`
+entry of `get_global_stats()`. There is no equivalent flag. For the requested
+sorting policy, use `get_sorting_config()`. The policy can differ from the actual
+sort path, for example when the instance pipeline refuses forced CPU sorting.
 
 ## Ownership boundaries (intentionally not global settings)
 

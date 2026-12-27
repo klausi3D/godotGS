@@ -20,6 +20,7 @@ inline constexpr Entry LIST[] = {
 	{ "compression/min_chunk_size", nullptr },
 	{ "debug/enable_mainloop_probes", nullptr },
 	{ "debug/layout_hint_validation_strict", nullptr },
+	{ "gpu_sorting_enabled", nullptr },
 	{ "lod/blend_distance", nullptr },
 	{ "lod/blend_enabled", nullptr },
 	{ "lod/debug_visualization", nullptr },

@@ -14,6 +14,7 @@
 #include "gs_test_setting_guard.h"
 #include "../core/gaussian_splat_config_registry.h"
 #include "../core/gs_retired_settings.h"
+#include "../core/quality_tier_config.h"
 #include "../core/gaussian_splat_manager.h"
 #include "../renderer/gpu_sorting_config.h"
 #include "../renderer/pipeline_feature_set.h"
@@ -56,6 +57,121 @@ TEST_CASE("[GaussianSplatting][Config] GPUSortingConfig default values pass vali
 
 	CHECK(config.validate());
 	CHECK(config.get_validation_errors().is_empty());
+}
+
+TEST_CASE("[GaussianSplatting][Config] Project Settings expose common controls and constrain preset and lighting edits") {
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	REQUIRE(ps != nullptr);
+
+	// Inspect the final property list seen by the editor. has_setting alone can
+	// also be true for a raw project.godot entry with no editor metadata.
+	const String prefix = "rendering/gaussian_splatting/";
+	List<PropertyInfo> properties;
+	ps->get_property_list(&properties);
+	HashMap<String, PropertyInfo> settings;
+	for (const PropertyInfo &property : properties) {
+		if (property.name.begins_with(prefix)) {
+			settings.insert(property.name.trim_prefix(prefix), property);
+		}
+	}
+
+	const char *basic[] = {
+		"animation/wind_enabled", "animation/wind_frequency", "animation/wind_strength",
+		"composite/depth_test", "composite/per_splat_depth_clip", "editor/hot_reload_enabled",
+		"gpu_sorting/gpu_preset", "import/use_gsplatworld_cache",
+		"lighting/direct_light_scale", "lighting/indirect_sh_scale", "lighting/shadow_strength",
+		"quality/tier_preset", "rasterization/antialiasing_compensation",
+		"rasterization/low_pass_filter", "resident/atlas_vram_budget_override_mb",
+	};
+	for (const char *key : basic) {
+		CAPTURE(key);
+		const PropertyInfo *property = settings.getptr(key);
+		REQUIRE(property != nullptr);
+		CHECK((property->usage & PROPERTY_USAGE_EDITOR) != 0);
+		CHECK((property->usage & PROPERTY_USAGE_EDITOR_BASIC_SETTING) != 0);
+	}
+	REQUIRE(settings.has("debug/enable_frame_logging"));
+	CHECK((settings["debug/enable_frame_logging"].usage & PROPERTY_USAGE_EDITOR_BASIC_SETTING) == 0);
+
+	struct LightingControl {
+		const char *key;
+		float initial;
+		const char *range;
+	};
+	const LightingControl lighting[] = {
+		{ "lighting/direct_light_scale", 1.0f, "0,4,0.01" },
+		{ "lighting/indirect_sh_scale", 1.0f, "0,4,0.01" },
+		{ "lighting/shadow_strength", 1.0f, "0,1,0.01" },
+		{ "lighting/shadow_receiver_bias_scale", 0.2f, "0,1,0.001,or_greater" },
+		{ "lighting/shadow_receiver_bias_min", 0.0f, "0,1,0.0001,or_greater" },
+		{ "lighting/shadow_receiver_bias_max", 0.0f, "0,1,0.0001,or_greater" },
+	};
+	for (const LightingControl &control : lighting) {
+		CAPTURE(control.key);
+		const PropertyInfo *property = settings.getptr(control.key);
+		REQUIRE(property != nullptr);
+		CHECK((property->usage & PROPERTY_USAGE_EDITOR) != 0);
+		CHECK(property->type == Variant::FLOAT);
+		CHECK(property->hint == PROPERTY_HINT_RANGE);
+		CHECK(property->hint_string == control.range);
+		const Variant initial = ps->property_get_revert(prefix + control.key);
+		REQUIRE(initial.get_type() == Variant::FLOAT);
+		CHECK(Math::is_equal_approx(float(initial), control.initial));
+	}
+
+	struct Choice {
+		const char *key;
+		Variant::Type type;
+		const char *options;
+	};
+	const Choice choices[] = {
+		{ "quality/tier_preset", Variant::STRING, "custom,low,medium,high,desktop_1080p,desktop_4k,rtx_3090_1080p,rtx_3090_4k,steam_deck" },
+		{ "gpu_sorting/gpu_preset", Variant::STRING, "custom,low,medium,high,ultra" },
+		{ "gpu_sorting/subgroup_prefix_mode", Variant::INT, "Auto,Force Off" },
+		{ "sorting/force_algorithm", Variant::INT, "Auto,Radix,Bitonic,OneSweep" },
+		{ "composite/scene_depth_policy", Variant::INT, "Strict,Relaxed" },
+	};
+	for (const Choice &choice : choices) {
+		CAPTURE(choice.key);
+		const PropertyInfo *property = settings.getptr(choice.key);
+		REQUIRE(property != nullptr);
+		CHECK((property->usage & PROPERTY_USAGE_EDITOR) != 0);
+		CHECK(property->type == choice.type);
+		CHECK(property->hint == PROPERTY_HINT_ENUM);
+		CHECK(property->hint_string == choice.options);
+
+		// Preset menus store strings verbatim. Check every non-custom choice
+		// against the corresponding parser, including the device presets.
+		if (choice.type == Variant::STRING) {
+			for (const String &preset : property->hint_string.split(",")) {
+				if (preset == "custom") {
+					continue;
+				}
+				CAPTURE(preset);
+				if (property->name == GPUSortingConfig::GPU_PRESET_PATH) {
+					GPUSortingConfig config;
+					CHECK(config.apply_preset(preset));
+				} else {
+					QualityTierConfig config;
+					CHECK(get_quality_tier_config(preset, config));
+				}
+			}
+		}
+	}
+}
+
+TEST_CASE("[GaussianSplatting][Config] The retired GPU sorting flag is absent from settings and the manager API") {
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	REQUIRE(ps != nullptr);
+	CHECK_FALSE(ps->has_setting("rendering/gaussian_splatting/gpu_sorting_enabled"));
+	CHECK_FALSE(ClassDB::has_property("GaussianSplatManager", "gpu_sorting_enabled"));
+	CHECK_FALSE(ClassDB::has_method("GaussianSplatManager", "set_gpu_sorting_enabled"));
+	CHECK_FALSE(ClassDB::has_method("GaussianSplatManager", "is_gpu_sorting_enabled"));
+	GaussianSplatManager *manager = GaussianSplatManager::get_singleton();
+	REQUIRE(manager != nullptr);
+	const Dictionary stats = manager->get_global_stats();
+	CHECK(stats.has("sorting"));
+	CHECK_FALSE(stats.has("gpu_sorting_enabled"));
 }
 
 TEST_CASE("[GaussianSplatting][Config] Hidden runtime-affecting ProjectSettings are registered with stable defaults") {

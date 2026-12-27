@@ -82,6 +82,12 @@
     "rendering/gaussian_splatting/import/gsplatworld_compression_enabled",
     "rendering/gaussian_splatting/import/use_gsplatworld_cache",
     "rendering/gaussian_splatting/init/eager_raster_pipeline",
+    "rendering/gaussian_splatting/lighting/direct_light_scale",
+    "rendering/gaussian_splatting/lighting/indirect_sh_scale",
+    "rendering/gaussian_splatting/lighting/shadow_receiver_bias_max",
+    "rendering/gaussian_splatting/lighting/shadow_receiver_bias_min",
+    "rendering/gaussian_splatting/lighting/shadow_receiver_bias_scale",
+    "rendering/gaussian_splatting/lighting/shadow_strength",
     "rendering/gaussian_splatting/lod/base_threshold",
     "rendering/gaussian_splatting/lod/bias",
     "rendering/gaussian_splatting/lod/blend_distance",
@@ -224,6 +230,14 @@
       "removed_in": "1.0",
       "reason": "deprecated alias of streaming/layout_hint_validation_strict, which only the deleted chunk-streaming route read",
       "migration": "none - delete the setting",
+      "replacement": null
+    },
+    {
+      "key": "rendering/gaussian_splatting/gpu_sorting_enabled",
+      "status": "removed",
+      "removed_in": "1.0",
+      "reason": "reported a flag with no effect on sorting",
+      "migration": "delete the project key and remove uses of the corresponding manager property, accessors and statistics field",
       "replacement": null
     },
     {

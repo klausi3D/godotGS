@@ -32,8 +32,6 @@ func _log_runtime_configuration() -> void:
         for key in config.keys():
             _gs_log_info("  - %s: %s" % [key, config[key]], "bootstrap_sorting_entry_%s" % key)
 
-    if gaussian_manager.has_method("is_gpu_sorting_enabled"):
-        _gs_log_info("[GaussianBootstrap] GPU sorting enabled: %s" % gaussian_manager.is_gpu_sorting_enabled(), "bootstrap_gpu_sorting")
     if gaussian_manager.has_method("is_shared_submission_device_enabled"):
         _gs_log_info("[GaussianBootstrap] Shared submission device enabled: %s" % gaussian_manager.is_shared_submission_device_enabled(), "bootstrap_shared_submission")
 
