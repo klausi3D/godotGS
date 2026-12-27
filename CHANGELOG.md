@@ -410,6 +410,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Editing the splats of a shown world from a thread no longer ends the program**. A world that is drawn from memory without a
+  tree, for example one with more than 300,000 splats, could end the program when a script made it smaller at the wrong moment.
 - **The visual QA check sees colour, depth order and brightness**. The similarity score of the QA scenes compared brightness
   only, on a small copy, averaged with the empty background: swapped colours, a reversed depth order or 30 percent less light
   passed. It now scores red, green and blue over the drawn part only, and a scene needs 0.9975 instead of 0.95 or 0.98. The new
