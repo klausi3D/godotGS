@@ -675,7 +675,7 @@ func _sorter(node: GaussianSplatWorld3D) -> int:
 	return int(node.get_renderer().get_render_stats().get("gpu_sorter_max_elements", 0))
 
 
-# clear_world() keeps the small sorter of the world. Data without a tree that follow need a larger one (#1876).
+# clear_world() keeps the small sorter of a world in memory (one from a file has a large one). Data without a tree that follow need a larger one (#1876).
 func _run_treeless() -> bool:
 	var small := _resource(COLORS[1], MEMORY_WORLD)
 	var treeless := _resource(COLORS[2], TREELESS_WORLD, false)
@@ -769,7 +769,7 @@ func _run() -> void:
 			return
 		if not await _run_neighbours():
 			return
-		if paged and not await _run_treeless():
+		if not paged and not await _run_treeless():
 			return
 		if paged and not (await _run_full_level(false) and await _run_full_level(true)):
 			return
