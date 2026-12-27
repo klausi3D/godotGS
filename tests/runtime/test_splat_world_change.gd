@@ -928,6 +928,121 @@ func _run_exchange() -> bool:
 	return await _turns("freed while a world is loaded", -1, 0)
 
 
+# A flat square of one colour whose left and right halves are the regions "left" and "right", with the given IDs.
+func _halves(color: Color, left: int, right: int) -> GaussianSplatWorld:
+	const SIDE := 240
+	var header := "ply\nformat binary_little_endian 1.0\nelement vertex %d\n" % (SIDE * SIDE)
+	for name in ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2", "opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"]:
+		header += "property float %s\n" % name
+	header += "property int region_id\nend_header\n"
+	var path := "user://world_change_%d_%d.ply" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return null
+	file.store_buffer(header.to_ascii_buffer())
+	for i in range(SIDE * SIDE):
+		var at := (Vector2((i % SIDE + 0.5) / SIDE - 0.5, (i / SIDE + 0.5) / SIDE - 0.5) * 2.0 * RADIUS * 1024.0).round() / 1024.0
+		var size := log(3.0 * RADIUS / SIDE)
+		for value in [at.x, at.y, 0.0, color.r * 3.0 - 1.5, color.g * 3.0 - 1.5, color.b * 3.0 - 1.5, 5.0, size, size, size, 1.0, 0.0, 0.0, 0.0]:
+			file.store_float(value)
+		file.store_32(left if at.x < 0.0 else right)
+	file.close()
+	var loader := PLYLoader.new()
+	var loaded := loader.load_file(path)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	if loaded != OK:
+		return null
+	var world := GaussianSplatWorld.new()
+	world.gaussian_data = loader.get_gaussian_data()
+	var metadata := world.get_metadata()
+	metadata["regions"] = [{"id": left, "name": "left"}, {"id": right, "name": "right"}]
+	world.set_metadata(metadata)
+	return world if world.bake_hlod() == OK else null
+
+
+# What is at `x` (in radii) on the square: an index into COLORS, -1 for nothing, -2 for anything else.
+func _at(image: Image, x: float) -> int:
+	var c := image.get_pixelv(Vector2i(_camera.unproject_position(Vector3(x * RADIUS, 0.0, 0.0))))
+	if maxf(c.r, maxf(c.g, c.b)) < 0.05:
+		return -1
+	for i in range(3):
+		if c[i] > 0.3 and c[i] > 2.0 * maxf(c[(i + 1) % 3], c[(i + 2) % 3]):
+			return i
+	return -2
+
+
+# The colour of the node, a region and an effector change while a world is loaded. That holds for the drawn world at once, and for
+# the new one from its first frame. The IDs of the two regions are the other way round in the new world.
+func _run_changes_meanwhile() -> bool:
+	var red := _halves(COLORS[0], 1, 2)
+	var green := _halves(COLORS[1], 2, 1)
+	if not _check(red != null and green != null, "a world with regions could not be built"):
+		return false
+	var node := GaussianSplatWorld3D.new()
+	node.world = red
+	node.effectors_enabled = true # Off by default for a world.
+	_stage.add_child(node)
+	var effector := SphereEffector3D.new()
+	effector.position = Vector3(-0.5 * RADIUS, 0.0, 0.0)
+	effector.scope_mode = SphereEffector3D.SCOPE_WORLD
+	effector.radius = 0.45 * RADIUS
+	effector.falloff = 0.01 # A hard edge: with a soft one the splats beside the middle still cover it.
+	effector.affect_position = false
+	effector.affect_opacity = true
+	effector.target_opacity = 0.0
+	effector.enabled = false
+	_stage.add_child(effector)
+	# What to do, what to undo it with, and what is left and right in the old and in the new world.
+	var cases := {
+		"colour": [func() -> void:
+			node.tint = COLORS[2]
+			node.tint_strength = 1.0, func() -> void: node.tint_strength = 0.0, [2, 2], [2, 2]],
+		"region": [func() -> void: node.set("regions/left/opacity", 0.0), func() -> void: node.set("regions/left/opacity", null), [-1, 0], [-1, 1]],
+		"effector": [func() -> void: effector.enabled = true, func() -> void: effector.enabled = false, [-1, 0], [-1, 1]],
+	}
+	for label in cases:
+		node.world = red
+		node.apply_world()
+		for i in range(20):
+			await GsRuntimeReport.frame_drawn()
+		var image := get_root().get_texture().get_image()
+		if not _check(_at(image, -0.5) == 0 and _at(image, 0.5) == 0, "%s: the premise is wrong, the old world is not in the image" % label):
+			return false
+		node.world = green
+		await GsRuntimeReport.frame_drawn()
+		if not _check(node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_UPDATING, "%s: the premise is wrong, the new world is there already" % label):
+			return false
+		cases[label][0].call()
+		var late := 1 if GsRuntimeReport.has_render_thread() else 0 # The image can be one frame behind.
+		var old_frames := 0
+		var new_frames := 0
+		var frame := 0
+		var limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
+		while new_frames < 10:
+			var loading := node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_UPDATING
+			await GsRuntimeReport.frame_drawn()
+			var shown := node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_SHOWN
+			image = get_root().get_texture().get_image()
+			var seen := [_at(image, -0.5), _at(image, 0.5)]
+			var right: bool = seen == cases[label][3] if shown else seen == cases[label][2]
+			if shown and loading and late: # The frame of the exchange.
+				right = right or seen == cases[label][2]
+			if not _check(right or frame < late, "%s changed while a world is loaded: frame %d shows %s, the new world is %s" % [label, frame, seen, "there" if shown else "still to come"]):
+				return false
+			old_frames += int(not shown)
+			new_frames += int(shown)
+			frame += 1
+			if not _check(Time.get_ticks_msec() < limit, "%s: the new world never came" % label):
+				return false
+		if not _check(old_frames >= 2, "%s: the premise is wrong, the old world was there for %d frames only" % [label, old_frames]):
+			return false
+		_metrics["frames_until_shown"]["%s changed meanwhile" % label] = old_frames
+		cases[label][1].call()
+	node.free()
+	effector.free()
+	return await _turns("after the changes", -1, 1)
+
+
 func _run() -> void:
 	_deadline = Time.get_ticks_msec() + TIMEOUT_MSEC
 	if not _check(RenderingServer.get_rendering_device() != null and not OS.has_feature("headless"), "Native RD runtime required"):
@@ -969,7 +1084,7 @@ func _run() -> void:
 			return
 		if not await _run_neighbours():
 			return
-		if not paged and not await _run_exchange():
+		if not paged and not (await _run_exchange() and await _run_changes_meanwhile()):
 			return
 		if not paged and not await _run_treeless():
 			return
