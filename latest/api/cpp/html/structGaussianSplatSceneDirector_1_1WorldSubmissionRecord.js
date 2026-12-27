@@ -9,7 +9,6 @@ var structGaussianSplatSceneDirector_1_1WorldSubmissionRecord =
     [ "has_desired_residency_hint", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a66cb95931e093c790be25d029413b75e", null ],
     [ "has_merged_levels", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#ae9e068db7cde412580e801a6fc8b26cd", null ],
     [ "hidden_msec", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#ac19db914bef536ddab8a651e89c7504d", null ],
-    [ "hlod_demotion_callback", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a001f28ab5ce3a7c9dd87f1f9392c5888", null ],
     [ "hlod_reason", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a8ffbe7764f061de92775e4a75dbeeb02", null ],
     [ "hlod_snapshot", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a97345d6dfad51e30fb0042e6a101d0c7", null ],
     [ "hlod_tau_px", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a8f41b2aebe6b46f089b003f09232e550", null ],

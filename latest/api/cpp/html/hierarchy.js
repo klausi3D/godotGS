@@ -146,7 +146,6 @@ var hierarchy =
     [ "GaussianSplatSceneDirector::DeferredRendererWork", "classGaussianSplatSceneDirector_1_1DeferredRendererWork.html", null ],
     [ "GsSplatShadowCaster::DeformationUniform", "structGsSplatShadowCaster_1_1DeformationUniform.html", null ],
     [ "GaussianSplatSceneDirector::SharedWorld::DeformationVisibilityCache", "structGaussianSplatSceneDirector_1_1SharedWorld_1_1DeformationVisibilityCache.html", null ],
-    [ "gs_hlod_auto_route::DemotionLatch", "structgs__hlod__auto__route_1_1DemotionLatch.html", null ],
     [ "RenderConfigOrchestrator::Dependencies", "structRenderConfigOrchestrator_1_1Dependencies.html", null ],
     [ "RenderDataOrchestrator::Dependencies", "structRenderDataOrchestrator_1_1Dependencies.html", null ],
     [ "RenderDebugStateOrchestrator::Dependencies", "structRenderDebugStateOrchestrator_1_1Dependencies.html", null ],
@@ -605,7 +604,6 @@ var hierarchy =
       [ "TileRenderer", "classTileRenderer.html", null ],
       [ "VRAMBudgetRegulator", "classVRAMBudgetRegulator.html", null ]
     ] ],
-    [ "gs_hlod_auto_route::RefusalInputs", "structgs__hlod__auto__route_1_1RefusalInputs.html", null ],
     [ "RegionOverrideGPU", "structRegionOverrideGPU.html", null ],
     [ "GaussianSplatSceneDirector::RegionOverrideSource", "structGaussianSplatSceneDirector_1_1RegionOverrideSource.html", null ],
     [ "GSRegionOverrideState::RegionProperties", "structGSRegionOverrideState_1_1RegionProperties.html", null ],

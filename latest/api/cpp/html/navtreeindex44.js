@@ -1,15 +1,5 @@
 var NAVTREEINDEX44 =
 {
-"structGaussianSplatHlodBakeStats.html#a11e2cb5f5e03df35de29c51b6fea2e97":[1,0,112,3],
-"structGaussianSplatHlodBakeStats.html#a662380aabb1a8962ed9145dddb32fc21":[1,0,112,4],
-"structGaussianSplatHlodBakeStats.html#a6a1242c65a43b2bf51125e31590214b3":[1,0,112,5],
-"structGaussianSplatHlodBakeStats.html#aad131133dc5c766370a97e061554a8eb":[1,0,112,2],
-"structGaussianSplatHlodBakeStats.html#ab3befb58b087d9cd5fbbbc64a14a8d68":[1,0,112,1],
-"structGaussianSplatHlodBakeStats.html#acad930714783bcfdf6491357105499b8":[1,0,112,6],
-"structGaussianSplatHlodBakeStats.html#ad5bb33f8a0cf94c76c360b148f495cc8":[1,0,112,0],
-"structGaussianSplatHlodCell.html":[1,0,113],
-"structGaussianSplatHlodCell.html#a15f05bc39f7a58289d837eed3ce9a3cb":[1,0,113,3],
-"structGaussianSplatHlodCell.html#a297308bc85ff5212759c7dbcf6b4ce7e":[1,0,113,0],
 "structGaussianSplatHlodCell.html#a949bdb4486453b32d9699b7c9df33b49":[1,0,113,2],
 "structGaussianSplatHlodCell.html#ad054c5529242ff3460954786f493a157":[1,0,113,1],
 "structGaussianSplatHlodCell.html#ad58d6f0d1220eb239e80cb327ab6507e":[1,0,113,4],
@@ -249,5 +239,15 @@ var NAVTREEINDEX44 =
 "structGaussianSplatRenderer_1_1CullStageInput.html#ad605354d687009cc228abdd61df2bd0d":[1,0,138,7,5],
 "structGaussianSplatRenderer_1_1FrameBackendPlan.html":[1,0,138,1],
 "structGaussianSplatRenderer_1_1FrameBackendPlan.html#a1ac4d745e2f67ba4dab197f921e6109b":[1,0,138,1,0],
-"structGaussianSplatRenderer_1_1FrameBackendPlan.html#a418528507e64438bb8d2ff22a32b3a96":[1,0,138,1,1]
+"structGaussianSplatRenderer_1_1FrameBackendPlan.html#a418528507e64438bb8d2ff22a32b3a96":[1,0,138,1,1],
+"structGaussianSplatRenderer_1_1FrameBackendPlan.html#a97596662a2d6f755007234e2904dcb98":[1,0,138,1,3],
+"structGaussianSplatRenderer_1_1FrameBackendPlan.html#aa27a143bd815a48f1bedf5a0894c59ec":[1,0,138,1,2],
+"structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html":[1,0,138,12],
+"structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#a06011d3a7384863806a7cbf39804a092":[1,0,138,12,4],
+"structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#a22304452cee2a363e29dd628f9970605":[1,0,138,12,1],
+"structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#a23fb1b44ea2966276d006e06a3a08d0b":[1,0,138,12,0],
+"structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#a7ce87c5607c83df83070f0cf9de37756":[1,0,138,12,2],
+"structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#a90e4f32990d6c9cb2a9c1f7819f446fe":[1,0,138,12,3],
+"structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#ab4b631dbd6edbf8f09691a83e2f70954":[1,0,138,12,6],
+"structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#ad5c064388924ee2661dcc4286d7a473f":[1,0,138,12,5]
 };

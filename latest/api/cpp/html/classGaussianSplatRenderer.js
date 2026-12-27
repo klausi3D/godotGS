@@ -478,7 +478,6 @@ var classGaussianSplatRenderer =
     [ "render_shadow_depth_map", "classGaussianSplatRenderer.html#a8821a159ba806bbcc786fa6818841097", null ],
     [ "render_sorted_splats", "classGaussianSplatRenderer.html#a8ccfa520dd681c68a9c76121b09708dd", null ],
     [ "report_chunk_route_to_device_vram_ledger", "classGaussianSplatRenderer.html#aaa5f4c14685a592c6ded21855b583d76", null ],
-    [ "request_hlod_auto_route_demotion", "classGaussianSplatRenderer.html#a1ece320cf854e2ca47b607c10615c767", null ],
     [ "reset_authoritative_route_decision", "classGaussianSplatRenderer.html#a1f85371ca10ff6803ca8d74c697a7411", null ],
     [ "resize_sort_state_byte_vectors", "classGaussianSplatRenderer.html#a83ef700b267504f4ad7dd90bdd3431c6", null ],
     [ "restore_world_submission_runtime_state", "classGaussianSplatRenderer.html#a5156b50c0c0cb1636fcced22a7716282", null ],

@@ -128,6 +128,7 @@ var namespaces_dup =
     [ "gs_hlod_world_placement", "namespacegs__hlod__world__placement.html", [
       [ "fill_row", "namespacegs__hlod__world__placement.html#af6606fa1bc7daf30a1b437f875063c1e", null ],
       [ "identity_row", "namespacegs__hlod__world__placement.html#abfd44a4c1d6458b280f88449a96e2974", null ],
+      [ "placeable", "namespacegs__hlod__world__placement.html#af5e10ac89c6741e2e448fc6150f02dd6", null ],
       [ "reform_offset", "namespacegs__hlod__world__placement.html#a11878fa428cd481ad7ae098a5f7672e6", null ],
       [ "row_is_identity", "namespacegs__hlod__world__placement.html#a321dd70abf707d4f55bbb534bcf9cd7f", null ],
       [ "row_placement", "namespacegs__hlod__world__placement.html#aa67b411f1c1c1d98555d045f55804158", null ],

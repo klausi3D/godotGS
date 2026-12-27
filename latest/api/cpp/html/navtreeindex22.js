@@ -1,7 +1,5 @@
 var NAVTREEINDEX22 =
 {
-"functions_func_e.html":[1,3,1,5],
-"functions_func_f.html":[1,3,1,6],
 "functions_func_g.html":[1,3,1,7],
 "functions_func_h.html":[1,3,1,8],
 "functions_func_i.html":[1,3,1,9],
@@ -249,5 +247,7 @@ var NAVTREEINDEX22 =
 "gaussian__splat__dynamic__instance__3d_8cpp.html":[2,0,0,0,8,9],
 "gaussian__splat__dynamic__instance__3d_8h.html":[2,0,0,0,8,10],
 "gaussian__splat__dynamic__instance__3d_8h_source.html":[2,0,0,0,8,10],
-"gaussian__splat__gizmo__plugin_8cpp.html":[2,0,0,0,3,16]
+"gaussian__splat__gizmo__plugin_8cpp.html":[2,0,0,0,3,16],
+"gaussian__splat__gizmo__plugin_8h.html":[2,0,0,0,3,17],
+"gaussian__splat__gizmo__plugin_8h_source.html":[2,0,0,0,3,17]
 };

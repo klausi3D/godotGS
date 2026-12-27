@@ -275,9 +275,7 @@ var annotated_dup =
     ] ],
     [ "gs_hlod_auto_route", "namespacegs__hlod__auto__route.html", [
       [ "WorldInputs", "structgs__hlod__auto__route_1_1WorldInputs.html", "structgs__hlod__auto__route_1_1WorldInputs" ],
-      [ "WorldPlan", "structgs__hlod__auto__route_1_1WorldPlan.html", "structgs__hlod__auto__route_1_1WorldPlan" ],
-      [ "RefusalInputs", "structgs__hlod__auto__route_1_1RefusalInputs.html", "structgs__hlod__auto__route_1_1RefusalInputs" ],
-      [ "DemotionLatch", "structgs__hlod__auto__route_1_1DemotionLatch.html", "structgs__hlod__auto__route_1_1DemotionLatch" ]
+      [ "WorldPlan", "structgs__hlod__auto__route_1_1WorldPlan.html", "structgs__hlod__auto__route_1_1WorldPlan" ]
     ] ],
     [ "gs_hlod_budget", "namespacegs__hlod__budget.html", [
       [ "ObjectAdmissionInputs", "structgs__hlod__budget_1_1ObjectAdmissionInputs.html", "structgs__hlod__budget_1_1ObjectAdmissionInputs" ],

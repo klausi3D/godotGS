@@ -1,7 +1,5 @@
 var NAVTREEINDEX24 =
 {
-"gpu__sorting__pipeline__interfaces_8h.html#af90f621375407c832ea0ac76182cfa7ba45de8a00d77faa4078a3e80a7759baf7":[2,0,0,0,4,9,10,2],
-"gpu__sorting__pipeline__interfaces_8h.html#af90f621375407c832ea0ac76182cfa7bab9e14d9b2886bcff408b85aefa780419":[2,0,0,0,4,9,10,0],
 "gpu__sorting__pipeline__interfaces_8h.html#af90f621375407c832ea0ac76182cfa7bae942f322499ca486eb7eeb6fa5ef3a99":[2,0,0,0,4,9,10,1],
 "gpu__sorting__pipeline__interfaces_8h_source.html":[2,0,0,0,4,9],
 "gs__atomic__file__transaction_8cpp.html":[2,0,0,0,5,14],
@@ -249,5 +247,7 @@ var NAVTREEINDEX24 =
 "interactive__state__manager_8h_source.html":[2,0,0,0,4,14],
 "io__settings__utils_8h.html":[2,0,0,0,5,36],
 "io__settings__utils_8h_source.html":[2,0,0,0,5,36],
-"keyframe__interpolator_8cpp.html":[2,0,0,0,0,2]
+"keyframe__interpolator_8cpp.html":[2,0,0,0,0,2],
+"keyframe__interpolator_8h.html":[2,0,0,0,0,3],
+"keyframe__interpolator_8h_source.html":[2,0,0,0,0,3]
 };

@@ -96,77 +96,14 @@ $(function(){initNavTree('namespacegs__hlod__auto__route.html','',''); });
 Classes</h2></td></tr>
 <tr class="memitem:WorldInputs" id="r_WorldInputs"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__auto__route_1_1WorldInputs.html">WorldInputs</a></td></tr>
 <tr class="memitem:WorldPlan" id="r_WorldPlan"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__auto__route_1_1WorldPlan.html">WorldPlan</a></td></tr>
-<tr class="memitem:RefusalInputs" id="r_RefusalInputs"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__auto__route_1_1RefusalInputs.html">RefusalInputs</a></td></tr>
-<tr class="memitem:DemotionLatch" id="r_DemotionLatch"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__auto__route_1_1DemotionLatch.html">DemotionLatch</a></td></tr>
-</table><table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-enum-members" class="groupheader"><a id="enum-members" name="enum-members"></a>
-Enumerations</h2></td></tr>
-<tr class="memitem:a0aaf9173c339d854241848338cb671c0" id="r_a0aaf9173c339d854241848338cb671c0"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0aaf9173c339d854241848338cb671c0">RefusalStage</a> { <a class="el" href="#a0aaf9173c339d854241848338cb671c0ac57e921596445b99ab85558984966184">FRAME</a>
-, <a class="el" href="#a0aaf9173c339d854241848338cb671c0a155fe93b6325d234ef591bc6a7915a32">PUBLISH</a>
- }</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
 <tr class="memitem:a1185229b3a1c4b83fabcb1a2d24cc8b0" id="r_a1185229b3a1c4b83fabcb1a2d24cc8b0"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; uint64_t &gt; &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1185229b3a1c4b83fabcb1a2d24cc8b0">file_backed_world_refusals</a> ()</td></tr>
 <tr class="memitem:a18d535744ea0402248b78ce01521b825" id="r_a18d535744ea0402248b78ce01521b825"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; uint64_t &gt; &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a18d535744ea0402248b78ce01521b825">file_backed_tree_refusals</a> ()</td></tr>
 <tr class="memitem:ad258e99192b3cf6360247aaf4ebbc27a" id="r_ad258e99192b3cf6360247aaf4ebbc27a"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__auto__route_1_1WorldPlan.html">WorldPlan</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad258e99192b3cf6360247aaf4ebbc27a">plan_world</a> (const <a class="el" href="structgs__hlod__auto__route_1_1WorldInputs.html">WorldInputs</a> &amp;p_in)</td></tr>
-<tr class="memitem:acb3d4238bb77ec64c51d016d7e207d7e" id="r_acb3d4238bb77ec64c51d016d7e207d7e"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acb3d4238bb77ec64c51d016d7e207d7e">demotion_cause</a> (const <a class="el" href="structgs__hlod__auto__route_1_1RefusalInputs.html">RefusalInputs</a> &amp;p_in)</td></tr>
-<tr class="memitem:a891749955feb7afab6c35b13d2ea5746" id="r_a891749955feb7afab6c35b13d2ea5746"><td class="memTemplParams" colspan="2">template&lt;typename TSnapshotRef&gt; </td></tr>
-<tr class="memitem:a891749955feb7afab6c35b13d2ea5746 template"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a891749955feb7afab6c35b13d2ea5746">install_snapshot</a> (TSnapshotRef &amp;r_held, const TSnapshotRef &amp;p_next, <a class="el" href="structgs__hlod__auto__route_1_1DemotionLatch.html">DemotionLatch</a> &amp;r_latch)</td></tr>
 </table>
-<a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Enumeration Type Documentation</h2>
-<a id="a0aaf9173c339d854241848338cb671c0" name="a0aaf9173c339d854241848338cb671c0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a0aaf9173c339d854241848338cb671c0">&#9670;&#160;</a></span>RefusalStage</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">enum class <a class="el" href="#a0aaf9173c339d854241848338cb671c0">gs_hlod_auto_route::RefusalStage</a></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel strong">strong</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-<table class="fieldtable">
-<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a0aaf9173c339d854241848338cb671c0ac57e921596445b99ab85558984966184" name="a0aaf9173c339d854241848338cb671c0ac57e921596445b99ab85558984966184"></a>FRAME&#160;</td><td class="fielddoc"></td></tr>
-<tr><td class="fieldname"><a id="a0aaf9173c339d854241848338cb671c0a155fe93b6325d234ef591bc6a7915a32" name="a0aaf9173c339d854241848338cb671c0a155fe93b6325d234ef591bc6a7915a32"></a>PUBLISH&#160;</td><td class="fielddoc"></td></tr>
-</table>
-
-</div>
-</div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
-<a id="acb3d4238bb77ec64c51d016d7e207d7e" name="acb3d4238bb77ec64c51d016d7e207d7e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#acb3d4238bb77ec64c51d016d7e207d7e">&#9670;&#160;</a></span>demotion_cause()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">const char * gs_hlod_auto_route::demotion_cause </td>
-          <td>(</td>
-          <td class="paramtype">const <a class="el" href="structgs__hlod__auto__route_1_1RefusalInputs.html">RefusalInputs</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_in</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="a18d535744ea0402248b78ce01521b825" name="a18d535744ea0402248b78ce01521b825"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a18d535744ea0402248b78ce01521b825">&#9670;&#160;</a></span>file_backed_tree_refusals()</h2>
 
@@ -206,42 +143,6 @@ Functions</h2></td></tr>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a891749955feb7afab6c35b13d2ea5746" name="a891749955feb7afab6c35b13d2ea5746"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a891749955feb7afab6c35b13d2ea5746">&#9670;&#160;</a></span>install_snapshot()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<div class="memtemplate">
-template&lt;typename TSnapshotRef&gt; </div>
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool gs_hlod_auto_route::install_snapshot </td>
-          <td>(</td>
-          <td class="paramtype">TSnapshotRef &amp;</td>          <td class="paramname"><span class="paramname"><em>r_held</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">const TSnapshotRef &amp;</td>          <td class="paramname"><span class="paramname"><em>p_next</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype"><a class="el" href="structgs__hlod__auto__route_1_1DemotionLatch.html">DemotionLatch</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_latch</em></span>&#160;)</td>
         </tr>
       </table>
   </td>

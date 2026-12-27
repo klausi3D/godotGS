@@ -1,7 +1,5 @@
 var NAVTREEINDEX12 =
 {
-"classIGPUSorter.html#afb614c3ab4bbe202fa79f64d1725e652":[1,0,181,27],
-"classIGPUSorter.html#afc2c0d8cedc6bd83579aab6a9c743d4f":[1,0,181,23],
 "classIGPUSortingPipeline.html":[1,0,182],
 "classIGPUSortingPipeline.html#a069a3e2ffc27e3f384584f388586bb2f":[1,0,182,22],
 "classIGPUSortingPipeline.html#a2760f45e1ac376cca28895536075c6bf":[1,0,182,14],
@@ -249,5 +247,7 @@ var NAVTREEINDEX12 =
 "classInMemoryChunkPayloadSource.html#ae5759c9fde9fb30af7e680564a1a238b":[1,0,185,6],
 "classInMemoryChunkPayloadSource.html#aec1df0f8c7b686ec251e7323612d132f":[1,0,185,9],
 "classInMemoryChunkPayloadSource.html#afa5edbbea8834e6012c7acfa9e68c633":[1,0,185,8],
-"classInteractiveStateManager.html":[1,0,191]
+"classInteractiveStateManager.html":[1,0,191],
+"classInteractiveStateManager.html#a04de330ee23b8b692f5ef2615faf6edc":[1,0,191,39],
+"classInteractiveStateManager.html#a091784128d7f242e1f2b3696039785cc":[1,0,191,51]
 };

@@ -1,7 +1,5 @@
 var NAVTREEINDEX10 =
 {
-"classGaussianSplatting_1_1GaussianSceneSerializer.html#a3e55d89d8c1863c466c637631470744a":[1,0,9,22,22],
-"classGaussianSplatting_1_1GaussianSceneSerializer.html#a4ffd08fe131b19ef0b2873c2dfe867bc":[0,0,12,23,2],
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#a4ffd08fe131b19ef0b2873c2dfe867bc":[1,0,9,22,2],
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#a5b741d7ed2dc45f56f378fcbcd191b62":[0,0,12,23,25],
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#a5b741d7ed2dc45f56f378fcbcd191b62":[1,0,9,22,25],
@@ -249,5 +247,7 @@ var NAVTREEINDEX10 =
 "classGaussianStreamingSystem.html#aa53ce8e1cde93bfecb5014116bc0743c":[1,0,151,98],
 "classGaussianStreamingSystem.html#aa7189edadb36329f81bf6394dc9a26dc":[1,0,151,37],
 "classGaussianStreamingSystem.html#aa7afd4c7bfb5026a14f8ad8b46cd9c6c":[1,0,151,38],
-"classGaussianStreamingSystem.html#aaf34bc756858b402903913dd2bc155db":[1,0,151,44]
+"classGaussianStreamingSystem.html#aaf34bc756858b402903913dd2bc155db":[1,0,151,44],
+"classGaussianStreamingSystem.html#aaf777df34d4beeab0722d448f7b87afa":[1,0,151,13],
+"classGaussianStreamingSystem.html#ab0bf438c66a1fed9b46b4cade22034a3":[1,0,151,17]
 };

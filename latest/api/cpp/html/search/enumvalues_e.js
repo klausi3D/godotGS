@@ -28,7 +28,7 @@ var searchData=
   ['positions_25',['Positions',['../namespacespz.html#a96226cbb1e742a06bd39b9ca66f5aaf0a3160eb21973806e4291c3979d4aa242e',1,'spz']]],
   ['primary_26',['PRIMARY',['../namespacegs__layout__hint.html#a651c26a81d5b9e7ab63a9a4c31d1407da428429ba9ea83e4841036fb0508fd6dc',1,'gs_layout_hint::PRIMARY'],['../render__streaming__orchestrator_8cpp.html#a4c2404175eb3c3e43d1d8767e42cab4ca428429ba9ea83e4841036fb0508fd6dc',1,'PRIMARY:&#160;render_streaming_orchestrator.cpp']]],
   ['publication_5ffailed_27',['PUBLICATION_FAILED',['../namespacegs__hlod__route__exit.html#a0269ebc544884b71a170c6d594e63e0aa8c68a4a2662eaf43547ac0ef77f93208',1,'gs_hlod_route_exit']]],
-  ['publish_28',['PUBLISH',['../classGaussianSplatRenderer.html#ad801730a70db42af2115a33da7309193a155fe93b6325d234ef591bc6a7915a32',1,'GaussianSplatRenderer::PUBLISH'],['../namespacegs__hlod__auto__route.html#a0aaf9173c339d854241848338cb671c0a155fe93b6325d234ef591bc6a7915a32',1,'gs_hlod_auto_route::PUBLISH']]],
+  ['publish_28',['PUBLISH',['../classGaussianSplatRenderer.html#ad801730a70db42af2115a33da7309193a155fe93b6325d234ef591bc6a7915a32',1,'GaussianSplatRenderer']]],
   ['publish_5fwithout_5fedited_5fworld_29',['PUBLISH_WITHOUT_EDITED_WORLD',['../classGaussianSplatRenderer.html#ad801730a70db42af2115a33da7309193a4d1cf868976157c9bcf8f41306824be6',1,'GaussianSplatRenderer']]],
   ['published_30',['PUBLISHED',['../namespacegs__hlod__route__exit.html#ab36c1a60604699cd4d7f23e914455347a8bc67a0b36a16f2162b37ca61ad99089',1,'gs_hlod_route_exit']]]
 ];

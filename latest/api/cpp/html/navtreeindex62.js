@@ -1,17 +1,5 @@
 var NAVTREEINDEX62 =
 {
-"structResourceOwnerMismatchContract_1_1Inputs.html#a3da395fa16986b846ef8259e1352788b":[1,0,266,0,3],
-"structResourceOwnerMismatchContract_1_1Inputs.html#aa3dd64de1e27b1117b97bd2f31a477c0":[1,0,266,0,0],
-"structSHCompressionMetrics.html":[1,0,274],
-"structSHCompressionMetrics.html#a3e49ff84e5005d26b578e102f0bcc80e":[1,0,274,1],
-"structSHCompressionMetrics.html#a7c8a695faa1a0acec1a11b9a411f53d1":[1,0,274,0],
-"structSHCompressionMetrics.html#a9f9d0156536676ff63fde3e02f6b4a17":[1,0,274,2],
-"structSHCompressionMetrics.html#ad8ab71ece81f1eedf39e3b1ca397ec14":[1,0,274,3],
-"structSHCompressionMetrics.html#add332ab02fcbcff702eb039d7475a82b":[1,0,274,4],
-"structSHConfig.html":[1,0,275],
-"structSHConfig.html#a4a03b4e6b6b4776e5b8c887c6a6d1b87":[1,0,275,3],
-"structSHConfig.html#a53af17e15102e3657bc14e30cbff6b91":[1,0,275,0],
-"structSHConfig.html#a5d1141fe904aa023d4fbef2196ff2b53":[1,0,275,1],
 "structSHConfig.html#a62d49517c1baf3d93a284a8b300359f4":[1,0,275,6],
 "structSHConfig.html#a715d2721e7bc8a40a3d8b29164f2ee7f":[1,0,275,5],
 "structSHConfig.html#a99fe2f0357c0793e9ebbff93698c3973":[1,0,275,7],
@@ -249,5 +237,17 @@ var NAVTREEINDEX62 =
 "structStreamingQueuePressureController_1_1ScanBudgetInput.html#a0131d1101babdc19e09fe84b7200e055":[1,0,304,0,3],
 "structStreamingQueuePressureController_1_1ScanBudgetInput.html#a17bf1bf9e08f7e40790eb2d2ada341bf":[1,0,304,0,0],
 "structStreamingQueuePressureController_1_1ScanBudgetInput.html#a3abec082e0acaae4a66e46fdcb84ccab":[1,0,304,0,2],
-"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a40ec51ffa4bdd96bb2563362ed5e34d3":[1,0,304,0,5]
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a40ec51ffa4bdd96bb2563362ed5e34d3":[1,0,304,0,5],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a4296adcc14a0a8692d615de97343334f":[1,0,304,0,6],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a83ae4de0981483b14633740089f0f7b8":[1,0,304,0,4],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#af764edea42c38a3d6df05a1c65ceee50":[1,0,304,0,1],
+"structStreamingQueuePressureController_1_1ScanBudgetResult.html":[1,0,304,1],
+"structStreamingQueuePressureController_1_1ScanBudgetResult.html#a9f2a9ebcfe165c5f39aa8da22f241aa4":[1,0,304,1,0],
+"structStreamingQueuePressureController_1_1ScanBudgetResult.html#aadaf2d60812abdbc40999cbfe7f438b6":[1,0,304,1,1],
+"structStreamingQueuePressureController_1_1ScanBudgetResult.html#ab11656c7f63b30ca90f90509dc6458e5":[1,0,304,1,2],
+"structStreamingQueuePressureController_1_1VisibleScanStarvationInput.html":[1,0,304,4],
+"structStreamingQueuePressureController_1_1VisibleScanStarvationInput.html#a1d6b9f80a2c0d9075f91c9845b1dad5e":[1,0,304,4,1],
+"structStreamingQueuePressureController_1_1VisibleScanStarvationInput.html#a31830c5cc42fa29223d18bb925aae3d6":[1,0,304,4,2],
+"structStreamingQueuePressureController_1_1VisibleScanStarvationInput.html#aa37a229c6a37c5ac2ce90bd09dc7c627":[1,0,304,4,0],
+"structStreamingTelemetryAdapter_1_1QueuePressureSnapshot.html":[1,0,305,0]
 };

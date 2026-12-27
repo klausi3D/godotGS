@@ -1,7 +1,5 @@
 var NAVTREEINDEX17 =
 {
-"classStagedFileChunkPayloadSource.html#a6d5b7560f561217899be96a3a8a22f34":[1,0,296,27],
-"classStagedFileChunkPayloadSource.html#a738a85e1748b247f96b272c9e72af2ee":[1,0,296,12],
 "classStagedFileChunkPayloadSource.html#a794b6a3ebfa795522611591382c2ea98":[1,0,296,28],
 "classStagedFileChunkPayloadSource.html#a9509634b1bea4f759c6f85402e908e45":[1,0,296,34],
 "classStagedFileChunkPayloadSource.html#a964f6cd8ded86d0cd1c7a975a73274e5":[1,0,296,8],
@@ -249,5 +247,7 @@ var NAVTREEINDEX17 =
 "classTileRasterizer.html#ad7c2954858025d6d8e3af1bbe6620a58":[1,0,313,31],
 "classTileRasterizer.html#ad946caecfc42275efc0514dfd81d80d1":[1,0,313,38],
 "classTileRasterizer.html#ae4084b54d68043de0cb7699dae83ba49":[1,0,313,1],
-"classTileRasterizer.html#ae581ff30b4326b097dc4da5ab168a7e8":[1,0,313,18]
+"classTileRasterizer.html#ae581ff30b4326b097dc4da5ab168a7e8":[1,0,313,18],
+"classTileRasterizer.html#ae6ab7b2413b1863c221f15ad8b7e3fea":[1,0,313,29],
+"classTileRasterizer.html#ae81f02919851060a89906af2e77a9962":[1,0,313,14]
 };

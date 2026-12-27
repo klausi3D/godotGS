@@ -1,11 +1,5 @@
 var NAVTREEINDEX31 =
 {
-"namespacespz.html#aa034a7cf825dfb26806700d4186637e8":[0,0,73,18],
-"namespacespz.html#aa034a7cf825dfb26806700d4186637e8a4cdb5917259112f772f5a222a5f4dc3f":[0,0,73,18,1],
-"namespacespz.html#aa034a7cf825dfb26806700d4186637e8a7f5c1dd161cda9deb87802520607fc40":[0,0,73,18,0],
-"namespacespz.html#aa0f7509928c4a400a44aafd9a8d740ec":[0,0,73,65],
-"namespacespz.html#aa14aeb62eccdf6587ce8426188d15651":[0,0,73,76],
-"namespacespz.html#aa16f1bb87fdb64d0e9e7313fc319da34":[0,0,73,21],
 "namespacespz.html#aa555f48581c8228534eca221a9b2ed97":[0,0,73,31],
 "namespacespz.html#aa5a41400c0c1e272e5ffab41ffdc891e":[0,0,73,49],
 "namespacespz.html#aa90c74c0e31a33acd1a4ba6e3c0d15de":[0,0,73,50],
@@ -249,5 +243,11 @@ var NAVTREEINDEX31 =
 "scene__director__renderer__lifecycle_8h.html":[2,0,0,0,2,95],
 "scene__director__renderer__lifecycle_8h_source.html":[2,0,0,0,2,95],
 "scene__director__sphere__effector__store_8h.html":[2,0,0,0,2,96],
-"scene__director__sphere__effector__store_8h_source.html":[2,0,0,0,2,96]
+"scene__director__sphere__effector__store_8h_source.html":[2,0,0,0,2,96],
+"scene__director__sphere__effectors_8cpp.html":[2,0,0,0,2,97],
+"scene__director__submission__store_8h.html":[2,0,0,0,2,98],
+"scene__director__submission__store_8h_source.html":[2,0,0,0,2,98],
+"scene__director__world__registry_8h.html":[2,0,0,0,2,99],
+"scene__director__world__registry_8h_source.html":[2,0,0,0,2,99],
+"sh__config_8cpp.html":[2,0,0,0,11,104]
 };

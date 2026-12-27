@@ -1,11 +1,5 @@
 var NAVTREEINDEX32 =
 {
-"scene__director__sphere__effectors_8cpp.html":[2,0,0,0,2,97],
-"scene__director__submission__store_8h.html":[2,0,0,0,2,98],
-"scene__director__submission__store_8h_source.html":[2,0,0,0,2,98],
-"scene__director__world__registry_8h.html":[2,0,0,0,2,99],
-"scene__director__world__registry_8h_source.html":[2,0,0,0,2,99],
-"sh__config_8cpp.html":[2,0,0,0,11,104],
 "sh__config_8cpp.html#a2638ccf61f1126e66c7538caebc441df":[2,0,0,0,11,104,0],
 "sh__config_8cpp.html#abb8c416df92980405ced3cd2b502a976":[2,0,0,0,11,104,1],
 "sh__config_8cpp.html#afd4263cdf6d82ae6987db3a1406dac15":[2,0,0,0,11,104,2],
@@ -249,5 +243,11 @@ var NAVTREEINDEX32 =
 "structChunkSpatialGrid.html#a1f25080485700a41d3a1fbeba77a8dc6":[1,0,71,3],
 "structChunkSpatialGrid.html#a2a54c6e68d85fc49b550bd934dbf9fd5":[1,0,71,0],
 "structChunkSpatialGrid.html#a2b9bd958f89f526d9116a43d9815b5a8":[1,0,71,11],
-"structChunkSpatialGrid.html#a3ee47aa36d23c96a699eea5fe147eb9d":[1,0,71,6]
+"structChunkSpatialGrid.html#a3ee47aa36d23c96a699eea5fe147eb9d":[1,0,71,6],
+"structChunkSpatialGrid.html#a54232812cccb802cb4c29592f1675725":[1,0,71,10],
+"structChunkSpatialGrid.html#a5f86be01e4e11010f5912ab5ac825cfe":[1,0,71,7],
+"structChunkSpatialGrid.html#a629288cf0589a2c96c6721ee23eac79b":[1,0,71,8],
+"structChunkSpatialGrid.html#a6bc399aa52e137e1d9ae3d52b733e49d":[1,0,71,12],
+"structChunkSpatialGrid.html#a6dcc83ac3f117af00225d4253bed1264":[1,0,71,2],
+"structChunkSpatialGrid.html#a6e8e4b271213dbb5b8832bb95719dbc3":[1,0,71,4]
 };

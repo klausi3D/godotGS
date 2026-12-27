@@ -1,17 +1,5 @@
 var NAVTREEINDEX64 =
 {
-"structTilePrefixScanStage.html#a53327882cd260df1b35fa3ac2933abadaa7ff97a766840dc2ab063e3f385215f8":[1,0,311,2,2],
-"structTilePrefixScanStage.html#a53327882cd260df1b35fa3ac2933abadab362fb9f2c317492e7ba67a75be8ab03":[1,0,311,2,1],
-"structTilePrefixScanStage.html#a5f835a81d2bc1f4b3c1885c3c492aabb":[1,0,311,17],
-"structTilePrefixScanStage.html#a6dbdbde9f627e3d18a14e5dfafe90830":[1,0,311,15],
-"structTilePrefixScanStage.html#a74e7b09cefa031dcc61a9d6bcdb3e5ef":[1,0,311,5],
-"structTilePrefixScanStage.html#a751c326a74e550e3b6102fa688cf1b00":[1,0,311,12],
-"structTilePrefixScanStage.html#a7c65859c60e2ba657d575199b57ad169":[1,0,311,8],
-"structTilePrefixScanStage.html#a83c41a38ae37e76e0baa09196c650f34":[1,0,311,23],
-"structTilePrefixScanStage.html#aa094e4f280e63242f1e3cc475f86ee45":[1,0,311,10],
-"structTilePrefixScanStage.html#ab3728b23514f21f8b257c73ef67533a6":[1,0,311,6],
-"structTilePrefixScanStage.html#acaafb3ff27c59526b8dac44147a9a424":[1,0,311,24],
-"structTilePrefixScanStage.html#adfd4ac0672700b754efb403e299f6893":[1,0,311,7],
 "structTilePrefixScanStage.html#ae6f4747c938f0f105274abc4b9370331":[1,0,311,18],
 "structTilePrefixScanStage.html#aea197d25f2da002c1646c091143b3cee":[1,0,311,13],
 "structTilePrefixScanStage.html#afa0ead945dbfb619e868de1f83ed3a9b":[1,0,311,22],
@@ -249,5 +237,17 @@ var NAVTREEINDEX64 =
 "structTileResolveStage_1_1ResolvePushConstants.html#a55e72600b7cfcf8d4e497f71035b2efd":[1,0,319,0,4],
 "structTileResolveStage_1_1ResolvePushConstants.html#a7cc4edffadcfc910b9f7a895751f9d67":[1,0,319,0,9],
 "structTileResolveStage_1_1ResolvePushConstants.html#a9a1cb4330efde702b11fb0a5f9db0af4":[1,0,319,0,7],
-"structTileResolveStage_1_1ResolvePushConstants.html#ab29e1360229ee34519469aafeede8cca":[1,0,319,0,0]
+"structTileResolveStage_1_1ResolvePushConstants.html#ab29e1360229ee34519469aafeede8cca":[1,0,319,0,0],
+"structTileResolveStage_1_1ResolvePushConstants.html#ab720c4e1f2e55ac907631a17211d859a":[1,0,319,0,8],
+"structTileResolveStage_1_1ResolvePushConstants.html#ac4b673b2943759960a026f6af46857f6":[1,0,319,0,2],
+"structTileResolveStage_1_1ResolvePushConstants.html#ae2784d2b42def416dc491170c7b9b31f":[1,0,319,0,6],
+"structTileResolveStage_1_1ResolvePushConstants.html#ae66373d0b5e8a8d3c56ab3b0555791c9":[1,0,319,0,10],
+"structTileShaderCompilation_1_1CompilationResult.html":[0,0,75,1],
+"structTileShaderCompilation_1_1CompilationResult.html":[1,0,54,1],
+"structTileShaderCompilation_1_1CompilationResult.html#a99aa5293150c6e4fb2138ff120a84339":[0,0,75,1,0],
+"structTileShaderCompilation_1_1CompilationResult.html#a99aa5293150c6e4fb2138ff120a84339":[1,0,54,1,0],
+"structTileShaderCompilation_1_1CompilationResult.html#aad665899df2a74525a4e87955176ab0e":[0,0,75,1,1],
+"structTileShaderCompilation_1_1CompilationResult.html#aad665899df2a74525a4e87955176ab0e":[1,0,54,1,1],
+"structTileShaderCompilation_1_1CompilationResult.html#ae6740ce7d33a5486c67863172cb10269":[0,0,75,1,3],
+"structTileShaderCompilation_1_1CompilationResult.html#ae6740ce7d33a5486c67863172cb10269":[1,0,54,1,3]
 };
