@@ -479,6 +479,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   fitted whole. The same could happen after a view had been larger for a while and the budget shrank.
 - **A splat world is freed on the main thread also when its node is cleared right after an exchange.** Before, a worker could free
   it, together with its splats, if the game held neither any more.
+- **A floor of small splats no longer shows through a rug or a mat lying on it, seen from a few metres away.** The depth of a
+  splat at a pixel came from its footprint widened for antialiasing, so the widened part of a splat smaller than a pixel lay at
+  the depth of its centre and covered the mesh in stripes. It now comes from the splat's own footprint, held at a limit for
+  splats seen edge-on. In a generated test scene, a rug 6 m away was covered by 12.98 % before and 0.00 % now.
 - **`get_render_stats()` describes a paged world correctly** (#1878). A `.gsplatworld` imported by the editor was reported with
   `payload_mode` `empty` and `total_splats` 0 while it was drawn. Now `payload_mode` is `hlod_paged_v4`, as in
   `GaussianSplatWorld.get_payload_mode()`, `payload_streamable` and `payload_source_active` are `true`,

@@ -317,12 +317,41 @@ void gs_pack_projected_gaussian(out ProjectedGaussian pg,
     pg.data[GS_PG_OPACITY_WORD] = ((slope_bits >> 8u) & 0xFFFFu) | (opacity_bits << 16u) | ((slope_bits >> 24u) << 25u);
 }
 
+// The steepest depth slope a splat keeps, as the cotangent of the angle between its plane and the view ray: a plane seen at
+// about 3.6 degrees. Only a splat seen almost edge-on reaches it.
+const float GS_DEPTH_SLOPE_MAX_COT = 16.0;
+
+// #1922: the depth slope of a splat, in depth per pixel, from its projected covariance BEFORE the low-pass dilation: the conditional
+// mean of the depth across the screen, raw_cov^-1 * screen_depth_cov (raw_cov = (xx, xy, yy) in px^2, screen_depth_cov in px x depth).
+// The dilation widens a splat far below a pixel without changing its depth; a slope from the dilated covariance shrinks by about
+// sigma^2 / (sigma^2 + 0.3), so the widened footprint lay at the depth of the centre and a floor showed through a rug just above it.
+// The slope from the raw covariance continues the splat's own plane under the widened footprint. It is held at
+// GS_DEPTH_SLOPE_MAX_COT x depth_per_pixel (the depth of one pixel's width at the splat's distance over the focal length), so a
+// splat seen edge-on, whose raw covariance is nearly singular, keeps a bounded slope; a non-finite one becomes 0.
+vec2 gs_depth_slope(vec3 raw_cov, vec2 screen_depth_cov, float depth_per_pixel) {
+    float det = raw_cov.x * raw_cov.z - raw_cov.y * raw_cov.y;
+    if (!(det > 0.0)) {
+        return vec2(0.0, 0.0);
+    }
+    vec2 slope = vec2(raw_cov.z * screen_depth_cov.x - raw_cov.y * screen_depth_cov.y,
+            raw_cov.x * screen_depth_cov.y - raw_cov.y * screen_depth_cov.x) / det;
+    if (any(isnan(slope)) || any(isinf(slope))) {
+        return vec2(0.0, 0.0);
+    }
+    float limit = GS_DEPTH_SLOPE_MAX_COT * max(depth_per_pixel, 0.0);
+    float size = sqrt(slope.x * slope.x + slope.y * slope.y);
+    if (size > limit) {
+        slope = slope * (limit / size); // size > limit >= 0
+    }
+    return slope;
+}
+
 // #1922: is the depth of a splat at a pixel more than `room` behind the depth of its centre? `offset` is the depth slope of the
-// payload times the distance of the pixel from the centre: the conditional mean of the projected Gaussian.
+// payload (gs_depth_slope) times the distance of the pixel from the centre.
 //
 // Under perspective 1 / depth, not depth, is linear on a plane, so a flat splat is offset * centre / (centre - offset) behind its
-// centre. The offset is bounded by the depth extent of the splat, so that factor differs from 1 only for a splat that is large for
-// its distance; there it is held at 2. Written without the division.
+// centre. That factor differs from 1 only where the offset is a sizeable part of the distance; there it is held at 2. Written
+// without the division.
 bool gs_depth_offset_exceeds(float offset, float centre, float room, bool orthographic) {
     float remaining = max(centre - offset, 0.5 * centre);
     if (orthographic) {
