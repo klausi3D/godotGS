@@ -976,15 +976,24 @@ public:
     // REFUSED: it does not fit beside the drawn world, or something else had to be built. Null gives it up. Any thread.
     enum class IncomingWorldState { NONE, LOADING, READY, REFUSED };
     static constexpr uint64_t INCOMING_WORLD_UPLOAD_BYTES = uint64_t(8) << 20; // For each frame.
-    // Whether a world with these numbers (gs_hlod_world_preparation::header_of) would be shown whole if it were submitted with the
-    // settings of now. A refusal is left to the submission, which reports it. Waits for the render thread, as a submission does.
-    bool would_show_world_whole(const Ref<GaussianSplatHlodRuntimeData> &p_header);
+    // A paged world (#1683) is READY as soon as what every view shows of it is loaded, and at the latest this long after its
+    // coarsest level is.
+    static constexpr uint64_t INCOMING_WORLD_MAX_WAIT_USEC = 1000000;
+    // Whether a world with these numbers (gs_hlod_world_preparation::header_of, or a paged world's snapshot) would be shown if it
+    // were submitted with the settings of now, one in memory as a whole. A refusal is left to the submission, which reports it.
+    // Waits for the render thread, as a submission does.
+    bool would_show_world(const Ref<GaussianSplatHlodRuntimeData> &p_header);
     bool draws_hlod_world() const { return hlod_world_drawn.load(std::memory_order_acquire); }
     void set_incoming_world(const std::shared_ptr<const gs_hlod_pack::PackedWorld> &p_world);
     IncomingWorldState get_incoming_world_state() const;
     void request_incoming_world_upload();
     void _advance_incoming_world(); // The others too: render thread.
     bool _upload_incoming_world();
+    bool _advance_incoming_stream(); // The same for a paged world. False: refused.
+    bool _open_incoming_stream();
+    bool _is_incoming_stream_current() const;
+    void _load_incoming_view(uint64_t p_view_key, const gs_hlod_runtime::SelectionSnapshot &p_drawn, const gs_hlod_runtime::ViewSpec &p_spec);
+    void _commit_incoming_stream();
     int hlod_next_world_max_splats(const GaussianSplatHlodRuntimeData &p_world);
     void _drop_incoming_world(IncomingWorldState p_state = IncomingWorldState::NONE);
     void _refuse_incoming_world() { _drop_incoming_world(IncomingWorldState::REFUSED); }

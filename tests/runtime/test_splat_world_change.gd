@@ -48,6 +48,7 @@ const TREELESS_WORLD := 320_000 # Splats: up to 300,000 the node builds a tree b
 const OBJECT_SPLATS := 100_000 # About 14 MB each.
 const EXCHANGE_WORLD := 120_000 # Splats: uploaded in more than one frame.
 const WHOLE_TREE_SETTING := "rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb"
+const PAGED_BUDGET_MB := 80 # Enough for one world from _tiles(), not for two.
 const TILES_SIDE := 300
 const TILES_RADIUS := 0.8
 const LOADING_FRAMES := 3 # At least: one to prepare the new world, two to upload it.
@@ -785,11 +786,16 @@ func _picture() -> PackedByteArray:
 	return image.get_data()
 
 
+# What the node says while it draws the world assigned last. One from a file has no edits to follow.
+func _status_shown(node: GaussianSplatWorld3D) -> int:
+	return GaussianSplatWorld3D.EDIT_STATUS_SHOWN if node.world.has_resident_gaussian_data() else GaussianSplatWorld3D.EDIT_STATUS_NOT_TRACKED
+
+
 # Draws one frame and waits for its image. Returns whether `node` said, after everything that was done before this frame was drawn,
 # that the world assigned last is the one it shows: the image must be of that world exactly, with a render thread, too.
 func _drawn_as_shown(node: GaussianSplatWorld3D) -> bool:
 	var said: Array[bool] = [] # The node's own handler was connected before: it runs first.
-	var listen := func() -> void: said.append(node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_SHOWN)
+	var listen := func() -> void: said.append(node.get_edit_status() == _status_shown(node))
 	RenderingServer.frame_pre_draw.connect(listen)
 	await GsRuntimeReport.frame_drawn()
 	RenderingServer.frame_pre_draw.disconnect(listen)
@@ -803,10 +809,11 @@ func _exchange(label: String, node: GaussianSplatWorld3D, color: int, change: Ca
 	var signals: Array[int] = []
 	var listen := func(status: int) -> void: signals.append(status)
 	node.edit_status_changed.connect(listen)
-	var expected: Array[int] = [GaussianSplatWorld3D.EDIT_STATUS_UPDATING, GaussianSplatWorld3D.EDIT_STATUS_SHOWN]
-	if node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_UPDATING: # Said already.
-		expected.pop_front()
+	var expected: Array[int] = []
+	if node.get_edit_status() != GaussianSplatWorld3D.EDIT_STATUS_UPDATING: # Else it was said already.
+		expected.append(GaussianSplatWorld3D.EDIT_STATUS_UPDATING)
 	change.call()
+	expected.append(_status_shown(node))
 	if not _check(node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_UPDATING, "%s: the node does not say that the new world is still to come" % label):
 		return false
 	var pictures: Array[PackedByteArray] = []
@@ -1168,6 +1175,87 @@ func _run_paged_exchange() -> bool:
 	return await _turns("paged, freed", -1, 1)
 
 
+# What the budget, the splat objects and the file do while a paged world is loaded beside the drawn one.
+func _run_paged_exchange_disturbed() -> bool:
+	var worlds: Array[GaussianSplatWorld] = []
+	for color in COLORS:
+		worlds.append(_tiles(color))
+	_paged = false
+	var memory := _resource(COLORS[0], EXCHANGE_WORLD)
+	_paged = true
+	var node := GaussianSplatWorld3D.new()
+	_stage.add_child(node)
+	for drawn in ["a world in memory", "a paged world"]:
+		node.world = memory if drawn == "a world in memory" else worlds[0]
+		node.set_meta("color", 0)
+		if not await _shown("before the objects, " + drawn, node):
+			return false
+		for i in range(30):
+			await GsRuntimeReport.frame_drawn()
+		# A splat object comes two frames after the assignment, and goes again in the next exchange.
+		var objects := [_object()]
+		var comes := func(frame: int) -> void:
+			if frame == 2:
+				_stage.add_child(objects[0])
+		if await _never_empty("paged, an object comes beside " + drawn, 0, 1, func() -> void: node.world = worlds[1], comes) < 0:
+			return false
+		var goes := func(frame: int) -> void:
+			if frame == 2:
+				objects.pop_back().queue_free()
+		if await _never_empty("paged, an object goes beside " + drawn, 1, 2, func() -> void: node.world = worlds[2], goes) < 0:
+			return false
+		node.world = null
+		if not await _turns("between the worlds, " + drawn, -1, 4):
+			return false
+	# The coarsest level cannot be read: the drawn world goes, as with a world that nobody loaded ahead, and does not stand for ever.
+	node.world = worlds[0]
+	node.set_meta("color", 0)
+	if not await _shown("before the unreadable world", node):
+		return false
+	var damaged := _tiles(COLORS[1])
+	var file := FileAccess.open(_paths[-1], FileAccess.READ_WRITE)
+	if not _check(file != null, "the file of a world cannot be damaged"):
+		return false
+	var zeros := PackedByteArray()
+	zeros.resize(int(file.get_length() / 2))
+	file.seek(file.get_length() - zeros.size())
+	file.store_buffer(zeros)
+	file.close()
+	node.world = damaged
+	var limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
+	while _seen(get_root()) == 0:
+		await GsRuntimeReport.frame_drawn()
+		if not _check(Time.get_ticks_msec() < limit, "the drawn world stays although the next one cannot be read"):
+			return false
+	node.world = worlds[2]
+	node.set_meta("color", 2)
+	if not await _shown("after the unreadable world", node):
+		return false
+	# No room for both: the new one comes nevertheless, and the old one is not seen again.
+	_set_budget(PAGED_BUDGET_MB)
+	for i in range(60):
+		await GsRuntimeReport.frame_drawn()
+	if not _check(_seen(get_root()) == 2, "the premise is wrong, the world alone does not fit the budget"):
+		return false
+	node.world = worlds[1]
+	limit = mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
+	var empty := 0
+	var steady := 0
+	while steady < 30:
+		await GsRuntimeReport.frame_drawn()
+		var seen := _seen(get_root())
+		empty += 1 if seen == -1 else 0
+		if not _check(seen == 1 or (steady == 0 and (seen == -1 or (seen == 2 and empty == 0))), "a small budget: colour %d after %d empty frames" % [seen, empty]):
+			return false
+		if not _check(Time.get_ticks_msec() < limit, "a small budget: the new world is not shown"):
+			return false
+		steady = steady + 1 if seen == 1 else 0
+	_metrics["empty_frames_small_budget"] = empty
+	_set_budget(0)
+	node.queue_free()
+	return await _turns("after a small budget, freed", -1, 1)
+
+
 # The shadow of the world on a wall, and a second view, from the first frame of the new world on.
 func _run_exchange_in_all_views(paged_worlds: bool) -> bool:
 	var label := "all views, paged" if paged_worlds else "all views"
@@ -1367,7 +1455,7 @@ func _run() -> void:
 			return
 		if not paged and not (await _run_exchange() and await _run_changes_meanwhile()):
 			return
-		if paged and not await _run_paged_exchange():
+		if paged and not (await _run_paged_exchange() and await _run_paged_exchange_disturbed()):
 			return
 		if not await _run_exchange_in_all_views(paged):
 			return

@@ -240,10 +240,21 @@ struct ResourceState {
         HlodBundle atlas; // Owns the atlas buffer alone.
         uint64_t atlas_records = 0; // The world's, and the tail for the splat objects.
         uint32_t uploaded_records = 0;
-        bool is_complete() const { return packed && atlas.owned_count != 0 && uploaded_records == packed->records; }
+        // #1683: a paged world is read while it is drawn. It loads what the views show in a candidate of its own, which is committed
+        // when the world is submitted.
+        HlodPendingCandidate stream;
+        gs_hlod_runtime::ViewSet views; // What the views of the drawn world would show of it.
+        struct View {
+            uint64_t key = 0;
+            bool complete = false;
+        };
+        LocalVector<View> seen; // The views since the last request.
+        gs_hlod_route_clock::WallTime root_usec; // Since then its coarsest level can be drawn.
+        bool stream_complete = false;
+        bool is_complete() const { return packed && (stream_complete || (atlas.owned_count != 0 && uploaded_records == packed->records)); }
         // Whether a whole-tree bundle of this many records takes the atlas over. Only then it is not on the card twice.
         bool can_give_atlas(const GaussianSplatHlodRuntimeData *p_data, const gs_hlod_pack::Params &p_params, uint64_t p_records, uint64_t p_device) const {
-            return is_complete() && packed->is_for(p_data, p_params) && atlas_records == p_records && atlas.device_id == p_device;
+            return is_complete() && atlas.owned_count != 0 && packed->is_for(p_data, p_params) && atlas_records == p_records && atlas.device_id == p_device;
         }
     };
     HlodIncomingWorld hlod_incoming;
