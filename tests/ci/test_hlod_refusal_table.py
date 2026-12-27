@@ -182,8 +182,6 @@ def emitted_reason_literals():
             found.update(re.findall(LITERAL, stmt))
         for stmt in re.findall(r"\bfallback\(([^;]*);", text):
             found.update(re.findall(LITERAL, stmt))
-    found.update(returned_literals(body(publisher, "static const char *hlod_paged_reason_key("),
-                                   "hlod_paged_reason_key()", allowed_other=("p_base",)))
     found.update(streaming_unsupported_keys())
     return found
 
@@ -285,7 +283,7 @@ class HlodRefusalTable(unittest.TestCase):
         publish = body(publisher, "bool GaussianSplatRenderer::publish_hlod_bundle(bool p_relative) {")
         self.assertIn("if (!p_relative) { return idle_hlod_bundle(); }", publish)
         prepare = body(publisher, "bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_context) {")
-        signature = "auto fallback = [&](const char *p_reason, bool p_view_only = false) {"
+        signature = "auto fallback = [&](const char *p_reason) {"
         fallback = body(prepare[prepare.index(signature):], signature)
         self.assertIn("idle_hlod_bundle(with_instances, instance_draws_origin_revision)", fallback)
         self.assertNotIn("hlod_streaming", fallback, "the fallback must idle for a whole-tree world too")
@@ -316,20 +314,15 @@ class HlodRefusalTable(unittest.TestCase):
         gate = prepare[prepare.index("get_view_count() != 1) {"):]
         gate = gate[:gate.index("}")]
         self.assertIn("++state.hlod_multiview_refused_views;", gate)
-        self.assertIn("return fallback(HLOD_VIEW_MULTIVIEW_UNSUPPORTED, true);", gate)
+        self.assertIn("return fallback(HLOD_VIEW_MULTIVIEW_UNSUPPORTED);", gate)
         # The generic view gate no longer tests the view count: exactly one get_view_count() test in the frame.
         self.assertEqual(prepare.count("get_view_count()"), 1)
 
-    def test_demotion_and_paged_key_mappings_only_name_emitted_reasons(self):
-        emitted = emitted_reason_literals()
-        demotion = body(strip_comments(AUTO_ROUTE.read_text(encoding="utf-8")), "inline const char *demotion_cause(")
-        inputs = set(re.findall(r"\breason\s*==\s*" + LITERAL, demotion))
-        self.assertTrue(inputs, "the parser no longer sees demotion_cause()'s mappings")
-        self.assertEqual(sorted(inputs - emitted), [], "demotion_cause() maps reasons no source emits")
-        paged = body(strip_comments(PUBLISHER.read_text(encoding="utf-8")), "static const char *hlod_paged_reason_key(")
-        paged_inputs = set(re.findall(r"\bbase\s*==\s*" + LITERAL, paged))
-        self.assertTrue(paged_inputs, "the parser no longer sees hlod_paged_reason_key()'s mappings")
-        self.assertEqual(sorted(paged_inputs - emitted), [], "hlod_paged_reason_key() maps reasons no source emits")
+    def test_a_world_does_not_leave_the_route_while_shown(self):
+        # The sticky demotion is gone (#1556): it loaded a whole paged world into memory on the main thread.
+        for path in (PUBLISHER, RENDERER, WORLD_3D, AUTO_ROUTE, MODULE / "core/gaussian_splat_scene_director.cpp"):
+            self.assertNotIn("demot", strip_comments(path.read_text(encoding="utf-8")), str(path))
+        self.assertNotIn("materialize_paged_resident", strip_comments(WORLD_3D.read_text(encoding="utf-8")))
 
     def test_max_splats_refusals_are_wired_and_published(self):
         # PR-11a-3c2: every key is produced through max_splats_refusal_reason() by the validation and the reserve admission,

@@ -465,32 +465,6 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] import source gua
 		free_node(node);
 		tree->process(0.0);
 	}
-	for (const bool edited_before : { false, true }) { // A paged world that one node loads into memory while another shows it.
-		ImportedWorld file(true);
-		if (!file.ready(true)) {
-			FAIL("fixture");
-			break;
-		}
-		GaussianSplatWorld3D *other = add_node(file.world, Vector3(1, 1, 1));
-		GaussianSplatWorld3D *loading = add_node(file.world, Vector3(1, 1, 1));
-		file.world->set_edited(edited_before);
-		const SilencedErrors silenced;
-		loading->apply_world();
-		{ // The renderer moves this node off the HLOD route, so it loads the payload.
-			GaussianSplatSceneDirector::WorldSubmission submission;
-			if (!GaussianSplatSceneDirector::get_singleton()->get_world_submission(loading->get_instance_id(), &submission) ||
-					!submission.hlod_demotion_callback.is_valid()) {
-				FAIL("the paged world did not take the HLOD route");
-			} else {
-				submission.hlod_demotion_callback.call("unsupported_view_or_material");
-			}
-		}
-		CHECK_MESSAGE(file.world->has_resident_gaussian_data(), "the node did not load the payload");
-		CHECK_MESSAGE(file.world->is_edited() == edited_before, "edited before ", edited_before);
-		free_node(loading);
-		free_node(other);
-		tree->process(0.0);
-	}
 	if (owned) { memdelete(owned); }
 }
 #endif // TOOLS_ENABLED

@@ -108,9 +108,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     Bake once, in the editor, and save the scene: the file must not exist yet, and `res://` cannot be written in an exported game.
     Rotation, translation and one positive scale for all three axes need nothing of this and may change every frame.
   - `hlod_reason` is `hlod_world_transform_unsupported`, now for a paged world too; `hlod_paged_non_rigid_world_transform` is gone. A
-    world that is not on the HLOD route for another reason keeps that reason: one in an old file, one whose import failed, or one
-    that left the route (`hlod_auto_route_demoted:<cause>`).
+    world that is not on the HLOD route for another reason keeps that reason: one in an old file or one whose import failed.
   - A ray query (`GaussianSplatSceneDirector.intersect_ray()`) ignores such a world and does not report `partial` for it.
+- **A world no longer leaves the HLOD route while it is shown, and a node never loads a paged world into memory.** The two causes
+  that were left could not occur any more. The render stats `hlod_auto_route_demotions` and `hlod_auto_route_demotion_cause` and the
+  `hlod_reason` value `hlod_auto_route_demoted:<cause>` are gone.
+  - A world at an extreme scale (about 1e-15 or 7e12) could pass the node's check and fail the renderer's. The node now asks both
+    and says that the world is not drawn.
 - **Two project settings are removed**: `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` and
   `rendering/gaussian_splatting/streaming/route_policy`. They chose between two routes, and there is one. A project that still sets
   one gets a warning at startup. With the first one set to `false`, a world was drawn from memory; now it takes the HLOD route.
@@ -387,9 +391,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     or a tree the runtime does not admit. If the world node sees the setup when it
     submits the world, the world is drawn directly from memory, without the HLOD route. It reports the
     cause in the render stat `hlod_reason` (`hlod_auto_route_unavailable:<cause>` or the admission
-    reason) and prints a warning. A world with a transform the route cannot place is not drawn, see above. A V4 paged package loads its payload into memory instead, as
-    before.
-  - Sticky demotion: some refusals only appear once the world is on the HLOD route, for example an orthographic,
+    reason) and prints a warning. A world with a transform the route cannot place is not drawn, see above. A V4 paged package is never loaded into memory for it.
+  - Sticky demotion (removed by now, see above): some refusals only appear once the world is on the HLOD route, for example an orthographic,
     multi-view (XR) or painterly view. Others are a domain that starts later (painterly, the shadow instance filter,
     effector nodes, wind). If the world has no copy that serves
     the frame (a streamed or V4 paged world, or one too large for its whole tree), the first such refusal demotes it to

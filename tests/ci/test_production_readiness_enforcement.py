@@ -661,7 +661,7 @@ def _painterly_scene(scene: str) -> Dict[str, Any]:
     return {
         "off": {"hlod_reason": "active", "refusal": "", "refused_frames": 0, "counts": dict(on_counts)},
         "on": {"hlod_reason": "active", "refusal": "painterly_pending_per_splat_stylisation",
-               "refused_frames": 10, "refused_delta": 9, "stage_raster_painterly": False, "demotions": 0,
+               "refused_frames": 10, "refused_delta": 9, "stage_raster_painterly": False,
                "hlod_streaming": scene == "paged", "counts": on_counts},
         "differing_pixels": 0, "pixels": 4096,
     }
@@ -722,10 +722,12 @@ class PainterlyRefusalReadinessTests(unittest.TestCase):
     def test_each_further_requirement_fails_closed(self) -> None:
         mutations = {
             "a scene missing": lambda m: m.pop("painterly_refusal_no_world"),
-            "a demotion": lambda m: m["painterly_refusal_whole"]["on"].update(demotions=1),
             "world not drawn": lambda m: m["painterly_refusal_paged"]["on"]["counts"].update(wall=0),
             "object not drawn without a world": lambda m: m["painterly_refusal_no_world"]["on"]["counts"].update(instance=0),
             "route not active": lambda m: m["painterly_refusal_whole"]["on"].update(hlod_reason="unsupported_view_or_material"),
+            "paged world no longer streams": lambda m: m["painterly_refusal_paged"]["on"].update(hlod_streaming=False),
+            "paged streaming not reported": lambda m: m["painterly_refusal_paged"]["on"].pop("hlod_streaming"),
+            "paged streaming not a bool": lambda m: m["painterly_refusal_paged"]["on"].update(hlod_streaming="true"),
             "counter below 9": lambda m: m["painterly_refusal_no_world"]["on"].update(refused_delta=8),
         }
         for name, mutate in mutations.items():
