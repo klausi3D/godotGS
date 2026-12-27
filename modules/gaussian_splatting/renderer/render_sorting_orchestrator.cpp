@@ -1565,6 +1565,7 @@ GaussianRenderState::SortStageSummary RenderSortingOrchestrator::sort_gaussians_
 }
 
 void RenderSortingOrchestrator::force_sort_for_view(const Transform3D &p_world_to_camera_transform) {
+	renderer->note_monitor_change(); // Writes sort_route_uid outside a frame.
 	if (!renderer->ensure_rendering_device("force_sort_for_view")) {
 		return;
 	}
