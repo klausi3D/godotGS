@@ -1991,7 +1991,7 @@ class SimilarityScorerTest(unittest.TestCase):
             if any("ssim" in name for name in entry["metrics"]):
                 scored.append(entry)
                 entry["metrics"]["similarity_scorer"] = scorer
-        self.assertEqual(len(scored), 3, "the scenes that score similarity changed; check this test")
+        self.assertEqual(len(scored), 4, "the scenes that score similarity changed; check this test")
         stale = sorted(
             entry["scene"]
             for entry in baseline["results"]
@@ -2016,7 +2016,11 @@ class SimilarityScorerTest(unittest.TestCase):
         uses = [source for source, text in qa_texts.items() if "= SSIM_MIN_SIMILARITY" in text]
         self.assertEqual(
             sorted(uses),
-            ["res://scenes/qa/qa_sort_tie_breaker.gd", ROUTE_CAPTURE_SCRIPT],
+            [
+                "res://scenes/qa/qa_sort_tie_breaker.gd",
+                "res://scenes/qa/qa_stream_paged_world.gd",
+                ROUTE_CAPTURE_SCRIPT,
+            ],
             "a scene that scores similarity must take its threshold from qa_test_base.gd",
         )
         for source in uses:
@@ -2327,6 +2331,11 @@ QA_NON_LITERAL_LOADS = {
         "loads the scenes listed in test_scenes, which are this closure's own roots",
     ("res://scripts/qa_route_capture_base.gd", "Image.load_from_file(ref_path)"):
         "reads back the PNG capture the reference route wrote (_capture_path), not a splat fixture",
+    ("res://scenes/qa/qa_stream_paged_world.gd",
+     'ResourceLoader.load(_package, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)'):
+        "loads the .gsplatworld package the scene itself generated and saved just before",
+    ("res://scenes/qa/qa_stream_paged_world.gd", "Image.load_from_file(path)"):
+        "reads the committed reference picture (REFERENCE_NAME, a PNG), not a splat fixture",
 }
 
 

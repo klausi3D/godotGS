@@ -86,7 +86,7 @@ The workflow for adding a baseline:
    `<baseline>.actual.png` (gitignored, and a tracked one is a hard failure
    via `tracked_actual_png_allowed: false`).
 
-**Coverage is still one image.** Growing it beyond the hazard repro — sort
+**The harness still compares one image.** Growing it beyond the hazard repro — sort
 order, lighting, multi-instance, quantized A/B — is the remaining half of
 #522 and is what P0 #184 needs.
 
@@ -96,8 +96,21 @@ order, lighting, multi-instance, quantized A/B — is the remaining half of
 `tests/ci/baselines/qa_results.json` are a **different** mechanism that also
 uses the word "baseline". That one runs GDScript scenes on a real display and
 compares a JSON *metric* snapshot (SSIM figures, pixel dominance, and exact
-path-identity strings like `route_uid`); it holds no golden images. It was
-activated as a blocking lane by #522. Nothing in this directory is used by it.
+path-identity strings like `route_uid`). It was activated as a blocking lane by #522.
+
+One of its scenes does use this directory. `qa_stream_paged_world` compares its final picture with
+`qa_stream_paged_world_1920x1080.png`, by the similarity score and the threshold of the QA scenes (0.9975, see
+`docs/testing/setup-guide.md`), not by the tolerances above. It has no update mode. Without the reference, or with a
+different picture, the scene fails and writes `qa_stream_paged_world_1920x1080.actual.png` here.
+
+To make its reference after a deliberate change:
+
+1. Dispatch `baseline_qa.yml` on the branch, twice: `gh workflow run baseline_qa.yml --ref <branch>`.
+2. Take the `.actual.png` of both runs from the artifact `gpu-harness-visual-diffs`. Look at them, and compare them with
+   each other: two starts of the program must give the same picture.
+3. Commit one of them without `.actual` in its name.
+
+The size is fixed: the threshold holds only for pictures of 1920x1080.
 
 ## Related
 

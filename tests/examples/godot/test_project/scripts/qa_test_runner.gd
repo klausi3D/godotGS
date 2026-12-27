@@ -23,6 +23,7 @@ var test_scenes: Array[String] = [
 	"res://scenes/qa/qa_visual_diff_instance.tscn",
 	"res://scenes/qa/qa_sh_rotation_world.tscn",
 	"res://scenes/qa/qa_sh_rotation_instance.tscn",
+	"res://scenes/qa/qa_stream_paged_world.tscn",
 	# AFTER THE ROUTE-COMPARISON PAIRS ON PURPOSE. These scenes change
 	# process-global render configuration -- composite/depth_test, the viewport's
 	# 3D scaling, the gaussian_splatting/lighting scales -- rather than reading
@@ -50,10 +51,6 @@ var test_scenes: Array[String] = [
 ## appropriate order, and removing its quarantine entry. The quarantine table
 ## reports exclusions; it does not schedule scenes for execution.
 const QUARANTINED_SCENES := {
-	"res://scenes/qa/qa_stream_visual_smoke.tscn":
-		"#786: streaming/visual readiness is never reached (luma variance 0.00009 vs the "
-		+ "0.0002 gate) reproducibly across runs. Likely the same subsystem as #787, "
-		+ "where GPU Streaming Stress crashes with STATUS_STACK_BUFFER_OVERRUN.",
 	"res://scenes/qa/qa_performance_budget.tscn":
 		"#523/#778: asserts an absolute frame-time budget, which on a shared "
 		+ "self-hosted runner building dev_build=yes (-O0) measures the machine, not "
@@ -75,13 +72,6 @@ const QUARANTINED_SCENES := {
 		+ "assertion; it does not relocate it — and the sentence must not be cited to "
 		+ "move another perf assertion out of a blocking lane, because it already was "
 		+ "once (#883).",
-	"res://scenes/qa/qa_stream_multi_asset.tscn":
-		"Pre-existing: disabled until the runtime surface can prove true "
-		+ "resident/streaming coexistence.",
-	"res://scenes/qa/qa_stream_chunk_loading.tscn":
-		"Pre-existing: streaming monitors not populated.",
-	"res://scenes/qa/qa_stream_eviction_churn.tscn":
-		"Pre-existing: streaming monitors not populated.",
 }
 
 var results: Array[Dictionary] = []
@@ -202,7 +192,7 @@ func _on_test_completed(passed: bool, message: String):
 	_cleanup_current_test()
 	_run_next_test()
 
-## A scene that self-skips (e.g. qa_stream_visual_smoke when there is no
+## A scene that self-skips (e.g. qa_stream_paged_world when there is no
 ## non-headless viewport) reports passed=true, because from its own point of
 ## view nothing went wrong. Recorded that way it is indistinguishable from a
 ## scene that ran and verified something — so the suite could report all-green

@@ -2444,6 +2444,93 @@ TEST_CASE("[GaussianSplatting][RenderThread] no frame begins while a thread of t
 	}
 }
 
+// A thread of the game changes a setting while a frame is drawn. The renderer gets it between two frames, not in the middle (#1877).
+TEST_CASE("[GaussianSplatting][RenderThread] a setting that a thread of the game changes is not written while a frame is drawn (#1877)") {
+	WorldRelease test;
+	if (!test.server.is_valid()) { FAIL("no threaded RenderingServer: ", test.server.get_failure()); return; }
+	test.own.director->test_set_renderer_for_scenario(test.scenario, Ref<GaussianSplatRenderer>()); // Without a device it would refuse the world.
+	if (!test.submit(16)) { FAIL("a world without a renderer is refused"); return; }
+	test.own.director->test_set_renderer_for_scenario(test.scenario, test.renderer);
+	RenderingServer::get_singleton()->sync();
+	const float before = test.renderer->get_resource_state().hlod_tau_px;
+	GaussianSplatSceneDirector::WorldSettings settings;
+	settings.hlod_tau_px = before + 3.0f;
+	std::atomic<bool> go_on{ false };
+	RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&hold_render_thread).bind(uint64_t(&go_on)));
+	bool taken = false;
+	{ GameThread loader([&]() { taken = test.own.director->update_world_submission_settings(test.submission.owner_id, settings); }); }
+	CHECK(taken);
+	CHECK_MESSAGE(test.renderer->get_resource_state().hlod_tau_px == before, "it was written while the frame was drawn");
+	go_on = true;
+	RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+	CHECK_MESSAGE(test.renderer->get_resource_state().hlod_tau_px == before + 3.0f, "the next frame does not have it");
+}
+
+// A loading screen turns the render loop off and frees the level at once, while the last frame is still drawn. The device frees
+// nothing for another thread, so whatever the renderer frees there is lost (#1877).
+struct RendererEnd {
+	static inline std::atomic<int> ends{ 0 }, elsewhere{ 0 }, beside_frame{ 0 }, blocked{ 0 };
+	static inline std::atomic<bool> frame_done{ false };
+	static void look() {
+		++ends;
+		if (!RenderingServer::get_singleton()->is_on_render_thread()) { ++elsewhere; }
+		if (!frame_done.load()) { ++beside_frame; }
+		// A frame needs this lock. Whoever waits for the render thread with it held stops the game for ever.
+		if (!GaussianSplatSceneDirector::get_singleton()->test_world_mutex_free_within(2000)) { ++blocked; }
+	}
+	RendererEnd() {
+		ends = elsewhere = beside_frame = blocked = 0;
+		GaussianSplatRenderer::test_on_teardown = &look;
+	}
+	~RendererEnd() { GaussianSplatRenderer::test_on_teardown = nullptr; }
+};
+TEST_CASE("[GaussianSplatting][RenderThread] a renderer ends on the render thread and after the frame, also while the render loop is off (#1877)") {
+	for (const bool loop : { true, false }) {
+		for (const bool from_a_thread : { false, true }) {
+			for (const String &way : { String("the last reference goes"), String("the scenario ends"), String("the world is no longer used") }) {
+				WorldRelease test;
+				if (!test.server.is_valid()) { FAIL("no threaded RenderingServer: ", test.server.get_failure()); return; }
+				const String what = vformat("%s, %s, loop %s", way,
+						from_a_thread ? "a thread of the game" : "main thread", loop ? "on" : "off");
+				Ref<GaussianSplatRenderer> last = test.renderer;
+				test.renderer.unref();
+				const bool director_has_it = way != "the last reference goes";
+				if (director_has_it) {
+					last.unref();
+				} else {
+					test.own.director->test_set_renderer_for_scenario(test.scenario, Ref<GaussianSplatRenderer>());
+				}
+				RendererEnd look;
+				RendererEnd::frame_done = false;
+				RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&hold_render_thread).bind(uint64_t(&RendererEnd::frame_done)));
+				RenderingServer::get_singleton()->set_render_loop_enabled(loop);
+				{
+					GameThread frame([]() {
+						OS::get_singleton()->delay_usec(100000);
+						RendererEnd::frame_done = true;
+					});
+					const auto end = [&]() {
+						last.unref();
+						if (way == "the scenario ends") { test.own.director->teardown_world_for_scenario(test.scenario); }
+						if (way == "the world is no longer used") { test.own.director->try_prune_world_if_unused(test.scenario); }
+					};
+					if (from_a_thread) {
+						GameThread loader(end);
+					} else {
+						end();
+					}
+				}
+				RenderingServer::get_singleton()->sync();
+				RenderingServer::get_singleton()->set_render_loop_enabled(true);
+				CHECK_MESSAGE(RendererEnd::ends.load() == 1, what, ": ", RendererEnd::ends.load(), " renderers ended");
+				CHECK_MESSAGE(RendererEnd::elsewhere.load() == 0, what, ": on another thread");
+				CHECK_MESSAGE(RendererEnd::beside_frame.load() == 0, what, ": beside the frame");
+				CHECK_MESSAGE(RendererEnd::blocked.load() == 0, what, ": waits for the render thread with world_mutex held");
+			}
+		}
+	}
+}
+
 // A frame that is being drawn writes the strings, lists and dictionaries that a query copies: that crashed the engine (#1030).
 // Every public query of the renderer that returns such values has to wait for the frame first.
 TEST_CASE("[GaussianSplatting][RenderThread] a query of the renderer's statistics waits for the frame that is being drawn (#1030)") {

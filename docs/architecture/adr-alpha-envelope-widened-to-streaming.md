@@ -233,6 +233,9 @@ weight.
 
 ### 5.2 Streaming has no passing QA-scene coverage at all
 
+**Later:** the four scenes below were deleted. `qa_stream_paged_world.tscn` replaces them and runs. This section
+keeps the state of the decision.
+
 Every streaming QA scene in the project is quarantined
 (`tests/examples/godot/test_project/scripts/qa_test_runner.gd:51-84`):
 
