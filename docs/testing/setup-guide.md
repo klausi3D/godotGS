@@ -84,7 +84,8 @@ The score does not see:
   resolution and scaled up again scores 0.9992, 0.9986 and 0.9976, so it passes.
 - **A small difference around the backdrop.** Where both pictures are within 0.04 of the corner colour, nothing is
   scored, so they can differ by up to 0.08 (20 of 255 steps) there.
-- **An error that both captures share,** because it compares two renders of the same run.
+- **An error that both captures share,** because it compares two renders of the same run. Only
+  `qa_stream_paged_world` compares with a committed picture (`tests/visual_baselines/README.md`).
 
 For the two rows of missing splats and the reversed order, the splats were changed and rendered again. For the
 reversed order, each splat was moved along its view ray and scaled with the distance, so it covers the same
@@ -105,11 +106,11 @@ scores of the same scorer. The committed scores come from the current scorer
 1. Dispatch `baseline_qa.yml` on the branch: `gh workflow run baseline_qa.yml --ref <branch>`. It measures the
    scenes on the GPU runner. No workflow writes this baseline, and `baseline_mode=update` refreshes only the
    golden images of the GPU harness.
-2. Check in the artifact `baseline-qa-gpu-results` that the three scenes pass and look at what else differs.
+2. Check in the artifact `baseline-qa-gpu-results` that the four scenes that score similarity pass and look at what else differs.
    `capture_luma_range_00` of the four `qa_visual_diff_*` and `qa_sh_rotation_*` scenes must be about 0.408, as in
    the committed baseline. If it is not, find the cause before you accept the new scores.
 3. Copy from its `tests/ci/qa_results.json` into `tests/ci/baselines/qa_results.json`: the `ssim_*` metrics and
-   `similarity_scorer` of the three scenes, and the `capture_*` metrics of the four scenes in step 2. No check compares
+   `similarity_scorer` of these four scenes, and the `capture_*` metrics of the four scenes in step 2. No check compares
    the `capture_*` values, but they show which picture the scores belong to. Name the run under `provenance` and commit
    it for review.
 

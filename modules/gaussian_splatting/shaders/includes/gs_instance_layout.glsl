@@ -131,6 +131,7 @@ struct ChunkMetaGPU {
     uint reserved_node_y; // Baked node id / asset-local chunk id, independent of atlas placement.
     uint reserved_node_z; // World local-index bit width; bit 8 = canonical singleton;
                           // from GS_CHUNK_INDEX_BITS_SHIFT: bits of the asset's splat index (HLOD instances).
+    uint _tail_padding;   // Zero.
 };
 const uint GS_CHUNK_INDEX_BITS_SHIFT = 16u;
 

@@ -268,6 +268,7 @@ struct alignas(16) ChunkMetaGPU {
     uint32_t reserved_node_y; // Baked node id (world) / asset-local chunk id (instances).
     uint32_t reserved_node_z; // World local-index bit width; bit 8 = canonical singleton;
                               // from GS_CHUNK_INDEX_BITS_SHIFT: bits of the asset's splat index (HLOD instances).
+    uint32_t _tail_padding;   // Named, so ChunkMetaGPU{} zeroes it: unnamed, the upload carried whatever the memory held.
 };
 
 static_assert(alignof(ChunkMetaGPU) == 16, "ChunkMetaGPU must be 16-byte aligned");
@@ -280,6 +281,7 @@ static_assert(offsetof(ChunkMetaGPU, page_table_ref) == 48, "ChunkMetaGPU.page_t
 static constexpr uint32_t GS_CHUNK_INDEX_BITS_SHIFT = 16u;
 static_assert(offsetof(ChunkMetaGPU, reserved_node_y) == 52, "ChunkMetaGPU.reserved_node_y offset mismatch");
 static_assert(offsetof(ChunkMetaGPU, reserved_node_z) == 56, "ChunkMetaGPU.reserved_node_z offset mismatch");
+static_assert(offsetof(ChunkMetaGPU, _tail_padding) + sizeof(uint32_t) == sizeof(ChunkMetaGPU), "ChunkMetaGPU must have no unnamed padding");
 
 // Global chunk index indirection (dense).
 struct AssetChunkIndexGPU {

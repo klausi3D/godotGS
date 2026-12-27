@@ -303,7 +303,7 @@ while world_node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_UPDATING:
 | Status | Meaning |
 | --- | --- |
 | `EDIT_STATUS_SHOWN` | The picture has all committed edits. |
-| `EDIT_STATUS_UPDATING` | A worker bakes the new tree, or a new tree is not drawn yet. |
+| `EDIT_STATUS_UPDATING` | A worker bakes the new tree, or a new tree is not drawn yet. Also while another world assigned to the node is prepared. |
 | `EDIT_STATUS_FAILED` | The bake was refused, or the renderer refused the new tree. A warning says so. The next edit, `bake_hlod()` or `apply_world()` tries again. A refusal by the renderer shows after two drawn frames, because a busy renderer is asked again first. |
 | `EDIT_STATUS_NEEDS_BAKE` | The world has a tree of its own. Call `GaussianSplatWorld.bake_hlod()`. |
 | `EDIT_STATUS_NOT_TRACKED` | The node draws no world in memory on the HLOD route. |
