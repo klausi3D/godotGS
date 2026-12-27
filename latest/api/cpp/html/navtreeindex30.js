@@ -1,5 +1,8 @@
 var NAVTREEINDEX30 =
 {
+"sort__benchmark__metrics_8h_source.html":[2,0,0,0,11,107],
+"sort__fallback__policy_8h.html":[2,0,0,0,11,108],
+"sort__fallback__policy_8h_source.html":[2,0,0,0,11,108],
 "sort__order__contract_8h.html":[2,0,0,0,11,109],
 "sort__order__contract_8h_source.html":[2,0,0,0,11,109],
 "sorting__config_8cpp.html":[2,0,0,0,11,110],
@@ -246,8 +249,5 @@ var NAVTREEINDEX30 =
 "structDeviceVramLedger_1_1Snapshot.html#a7966571e879d01999a74013f2c13c202":[1,0,77,1,12],
 "structDeviceVramLedger_1_1Snapshot.html#a7d1117b795ad702d99376cd40f4a56d4":[1,0,77,1,13],
 "structDeviceVramLedger_1_1Snapshot.html#aef1418a2d8d2cc11cb3999ef1e69f4ae":[1,0,77,1,4],
-"structDeviceVramLedger_1_1StreamedAtlasLimit.html":[1,0,77,0],
-"structDeviceVramLedger_1_1StreamedAtlasLimit.html#a6cd94d406926b8e2725d79a3f8945b9e":[1,0,77,0,0],
-"structDeviceVramLedger_1_1StreamedAtlasLimit.html#ad0d0e299fc108d5c6a6f20c72b411dd0":[1,0,77,0,1],
-"structDrawnNodeGPU.html":[1,0,78]
+"structDeviceVramLedger_1_1StreamedAtlasLimit.html":[1,0,77,0]
 };

@@ -1,5 +1,8 @@
 var NAVTREEINDEX29 =
 {
+"namespacespz.html#a67c1be9865450ad45220eb8bc7143a6c":[0,0,68,79],
+"namespacespz.html#a6f8b1a0c01ae2ff10a0031e95bb2f200":[0,0,68,44],
+"namespacespz.html#a714b4558b518542c1fe8aa1163faf0f0":[0,0,68,24],
 "namespacespz.html#a761efccd96552117249ca35a2f57c3c1":[0,0,68,15],
 "namespacespz.html#a77bfcd0afb7034aafb8119fb579ebbd1":[0,0,68,64],
 "namespacespz.html#a7a319b0bfe2b42d2175e6e0d7958512f":[0,0,68,53],
@@ -246,8 +249,5 @@ var NAVTREEINDEX29 =
 "shader__compilation__helper_8h_source.html":[2,0,0,0,11,105],
 "shader__compilation__types_8h.html":[2,0,0,0,11,106],
 "shader__compilation__types_8h_source.html":[2,0,0,0,11,106],
-"sort__benchmark__metrics_8h.html":[2,0,0,0,11,107],
-"sort__benchmark__metrics_8h_source.html":[2,0,0,0,11,107],
-"sort__fallback__policy_8h.html":[2,0,0,0,11,108],
-"sort__fallback__policy_8h_source.html":[2,0,0,0,11,108]
+"sort__benchmark__metrics_8h.html":[2,0,0,0,11,107]
 };

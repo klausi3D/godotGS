@@ -1,5 +1,8 @@
 var NAVTREEINDEX31 =
 {
+"structDeviceVramLedger_1_1StreamedAtlasLimit.html#a6cd94d406926b8e2725d79a3f8945b9e":[1,0,77,0,0],
+"structDeviceVramLedger_1_1StreamedAtlasLimit.html#ad0d0e299fc108d5c6a6f20c72b411dd0":[1,0,77,0,1],
+"structDrawnNodeGPU.html":[1,0,78],
 "structDrawnNodeGPU.html#a30b1ebc78929a2e5800af9a7b2721bfb":[1,0,78,2],
 "structDrawnNodeGPU.html#ad3a7df88c1f97c530a9bb770b25f6b92":[1,0,78,1],
 "structDrawnNodeGPU.html#ad3f498133ae685fa8a93ba763f1f9504":[1,0,78,3],
@@ -246,8 +249,5 @@ var NAVTREEINDEX31 =
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#a55c13014b793544c09415943cad1e71a":[1,0,149,0,3],
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#a6a1836411d0bb5bc763e30ffb8fcdfad":[1,0,149,0,11],
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#a77ccd170aaeba8b8ecc5aa30aeff37fd":[1,0,149,0,9],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#a7f162dbced367b8a6f727b7d4417d134":[1,0,149,0,20],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#a817ff51e06b9d4c025a28cd66f5bc9de":[1,0,149,0,8],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#a82178251e5af326b5d0a3247323981b4":[1,0,149,0,16],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#a86c6ea6e4ee47ae7d82840e849eba558":[1,0,149,0,4]
+"structGPUSortingPipeline_1_1InstancePipelineInputs.html#a7f162dbced367b8a6f727b7d4417d134":[1,0,149,0,20]
 };

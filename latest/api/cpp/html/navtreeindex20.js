@@ -1,5 +1,8 @@
 var NAVTREEINDEX20 =
 {
+"classgs__world__writer_1_1Writer.html#add23bd668db2f06544a017a9a0b3f9b1":[1,0,46,6,15],
+"classgs__world__writer_1_1Writer.html#ae9ab2c038f155a0e9e510f0ca1207b3c":[0,0,62,6,4],
+"classgs__world__writer_1_1Writer.html#ae9ab2c038f155a0e9e510f0ca1207b3c":[1,0,46,6,4],
 "classgs__world__writer_1_1Writer.html#aefd48590249f3c170bfa46bf5a4e2543":[0,0,62,6,8],
 "classgs__world__writer_1_1Writer.html#aefd48590249f3c170bfa46bf5a4e2543":[1,0,46,6,8],
 "classgs__world__writer_1_1Writer.html#afb6a7ed5221f55c841767868855675e6":[0,0,62,6,17],
@@ -246,8 +249,5 @@ var NAVTREEINDEX20 =
 "gaussian__data__loader_8cpp.html#a84d9a0f1c5e92df507bbc54d739763e1":[2,0,0,0,5,1,0],
 "gaussian__data__loader_8h.html":[2,0,0,0,5,2],
 "gaussian__data__loader_8h.html#a84d9a0f1c5e92df507bbc54d739763e1":[2,0,0,0,5,2,1],
-"gaussian__data__loader_8h_source.html":[2,0,0,0,5,2],
-"gaussian__data__octree_8cpp.html":[2,0,0,0,2,8],
-"gaussian__dc__display_8h.html":[2,0,0,0,2,9],
-"gaussian__dc__display_8h.html#a08f4d26cbb367a72e4101621b66fb244":[2,0,0,0,2,9,2]
+"gaussian__data__loader_8h_source.html":[2,0,0,0,5,2]
 };

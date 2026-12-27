@@ -665,6 +665,7 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:ac7528c8a0b61f74b9784756656e9b1f9" id="r_ac7528c8a0b61f74b9784756656e9b1f9"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac7528c8a0b61f74b9784756656e9b1f9">contracts_running</a> = 0</td></tr>
 <tr class="memitem:a2a2f152b48404277dd4db6ba88084aab" id="r_a2a2f152b48404277dd4db6ba88084aab"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; int &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2a2f152b48404277dd4db6ba88084aab">last_refused_max_splats</a> { 0 }</td></tr>
 <tr class="memitem:a608934d202de4fd94bbe69698c042485" id="r_a608934d202de4fd94bbe69698c042485"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; bool &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a608934d202de4fd94bbe69698c042485">last_refused_lod_off</a> { false }</td></tr>
+<tr class="memitem:abefe543a4c323829b23a8b2f4938c45b" id="r_abefe543a4c323829b23a8b2f4938c45b"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; uint64_t &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abefe543a4c323829b23a8b2f4938c45b">monitor_change_number</a> { 0 }</td></tr>
 <tr class="memitem:ac60434f253f34cea25b420ee82756e97" id="r_ac60434f253f34cea25b420ee82756e97"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; bool &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac60434f253f34cea25b420ee82756e97">unsaved_hlod_edits</a> { false }</td></tr>
 <tr class="memitem:a96a7ff9eeaa5178b74b2877c29d3d729" id="r_a96a7ff9eeaa5178b74b2877c29d3d729"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a0ca53c175a37080729b24cdeb573438a">ShadowBlitState</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a96a7ff9eeaa5178b74b2877c29d3d729">shadow_blit_state</a></td></tr>
 <tr class="memitem:afbc3b193e6b4cd591c992262501f12a6" id="r_afbc3b193e6b4cd591c992262501f12a6"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatRenderer_1_1ShadowRenderResult.html">ShadowRenderResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afbc3b193e6b4cd591c992262501f12a6">last_shadow_render_result</a></td></tr>
@@ -867,6 +868,8 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:a62276273e662919f645b417b19f37c55" id="r_a62276273e662919f645b417b19f37c55"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="#abd468b36e1ee28088f5c9469dcb78d41">RenderRouteDecision</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a62276273e662919f645b417b19f37c55">get_authoritative_route_decision</a> () const</td></tr>
 <tr class="memitem:a0d4f7b9a228245c6166b3ef1ef76dd68" id="r_a0d4f7b9a228245c6166b3ef1ef76dd68"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0d4f7b9a228245c6166b3ef1ef76dd68">set_authoritative_route_decision</a> (const <a class="el" href="#abd468b36e1ee28088f5c9469dcb78d41">RenderRouteDecision</a> &amp;p_decision)</td></tr>
 <tr class="memitem:a1f85371ca10ff6803ca8d74c697a7411" id="r_a1f85371ca10ff6803ca8d74c697a7411"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1f85371ca10ff6803ca8d74c697a7411">reset_authoritative_route_decision</a> ()</td></tr>
+<tr class="memitem:ada928a99f6c276737565ed9bcef300b7" id="r_ada928a99f6c276737565ed9bcef300b7"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ada928a99f6c276737565ed9bcef300b7">get_monitor_change_number</a> () const</td></tr>
+<tr class="memitem:aeac318c68445a23f84118cf54f2b3395" id="r_aeac318c68445a23f84118cf54f2b3395"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aeac318c68445a23f84118cf54f2b3395">note_monitor_change</a> ()</td></tr>
 <tr class="memitem:a8eabc423bbb45a1fbc485648b4d942d9" id="r_a8eabc423bbb45a1fbc485648b4d942d9"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8eabc423bbb45a1fbc485648b4d942d9">publish_route_skip_stage_metrics</a> (const String &amp;p_route_uid, <a class="el" href="namespaceGaussianRenderPipeline.html#a4cc6fc4e7e3c1a4cebd403986a7dda57">InstanceBackendPolicy</a> p_backend_policy, const String &amp;p_cull_route_reason, const String &amp;p_cull_stage_reason, <a class="el" href="namespaceGaussianRenderPipeline.html#ac9ecc7299776a37b03192d26f3ad8a27">RenderFallbackReason</a> p_fallback_reason)</td></tr>
 <tr class="memitem:acbe666f567447ff681cae8264b06da7a" id="r_acbe666f567447ff681cae8264b06da7a"><td class="memItemLeft" align="right" valign="top">const String &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acbe666f567447ff681cae8264b06da7a">get_instance_contract_shape</a> () const</td></tr>
 <tr class="memitem:ab1384a3ae8ca8796d5553b192f5a3658" id="r_ab1384a3ae8ca8796d5553b192f5a3658"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab1384a3ae8ca8796d5553b192f5a3658">is_instance_contract_ready</a> () const</td></tr>
@@ -6384,6 +6387,31 @@ Usage</h2>
 
 </div>
 </div>
+<a id="ada928a99f6c276737565ed9bcef300b7" name="ada928a99f6c276737565ed9bcef300b7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ada928a99f6c276737565ed9bcef300b7">&#9670;&#160;</a></span>get_monitor_change_number()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianSplatRenderer::get_monitor_change_number </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a46852f3dcb2762845d49e266bce28bbf" name="a46852f3dcb2762845d49e266bce28bbf"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a46852f3dcb2762845d49e266bce28bbf">&#9670;&#160;</a></span>get_monitor_streaming_snapshot()</h2>
 
@@ -9723,6 +9751,31 @@ Usage</h2>
           <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_reason</em></span>&#160;)</td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aeac318c68445a23f84118cf54f2b3395" name="aeac318c68445a23f84118cf54f2b3395"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aeac318c68445a23f84118cf54f2b3395">&#9670;&#160;</a></span>note_monitor_change()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatRenderer::note_monitor_change </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>
@@ -13946,6 +13999,20 @@ Usage</h2>
       <table class="memname">
         <tr>
           <td class="memname"><a class="el" href="structGaussianSplatRenderer_1_1ShadowRenderResult.html">ShadowRenderResult</a> GaussianSplatRenderer::last_shadow_render_result</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="abefe543a4c323829b23a8b2f4938c45b" name="abefe543a4c323829b23a8b2f4938c45b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abefe543a4c323829b23a8b2f4938c45b">&#9670;&#160;</a></span>monitor_change_number</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::atomic&lt;uint64_t&gt; GaussianSplatRenderer::monitor_change_number { 0 }</td>
         </tr>
       </table>
 </div><div class="memdoc">

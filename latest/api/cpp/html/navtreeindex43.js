@@ -1,5 +1,8 @@
 var NAVTREEINDEX43 =
 {
+"structGaussianSplatSceneDirector_1_1InstanceRecord.html#a91ef77bf264b22e951466a395f1d3c0d":[1,0,133,8,6],
+"structGaussianSplatSceneDirector_1_1InstanceRecord.html#aa02a4627825be0a45c6256d551da6e6e":[1,0,133,8,8],
+"structGaussianSplatSceneDirector_1_1InstanceRecord.html#aa50c996abadfaae6f7f75f9d586bf387":[1,0,133,8,29],
 "structGaussianSplatSceneDirector_1_1InstanceRecord.html#aab43741f9b741e3ecf8e48b771073de6":[1,0,133,8,16],
 "structGaussianSplatSceneDirector_1_1InstanceRecord.html#ab24d77fa25bcafc19dc6050ecfe4b7e3":[1,0,133,8,26],
 "structGaussianSplatSceneDirector_1_1InstanceRecord.html#ab5b68141d8275ddb6de30bf97ec6e460":[1,0,133,8,3],
@@ -246,8 +249,5 @@ var NAVTREEINDEX43 =
 "structGaussianSplatting_1_1AnimationClip.html#ad3ff870ccb03e21933d97e131da61734":[0,0,12,5,7],
 "structGaussianSplatting_1_1AnimationClip.html#ad3ff870ccb03e21933d97e131da61734":[1,0,9,4,7],
 "structGaussianSplatting_1_1AnimationClip.html#ae068571e82a5ebf9cfadc0d6b20bf2a6":[0,0,12,5,6],
-"structGaussianSplatting_1_1AnimationClip.html#ae068571e82a5ebf9cfadc0d6b20bf2a6":[1,0,9,4,6],
-"structGaussianSplatting_1_1AnimationClip.html#af0eae758214d07accfb85293fa228b80":[0,0,12,5,8],
-"structGaussianSplatting_1_1AnimationClip.html#af0eae758214d07accfb85293fa228b80":[1,0,9,4,8],
-"structGaussianSplatting_1_1AnimationClip.html#af55dc4b25b8ff2cf24a23be415717365":[0,0,12,5,0]
+"structGaussianSplatting_1_1AnimationClip.html#ae068571e82a5ebf9cfadc0d6b20bf2a6":[1,0,9,4,6]
 };

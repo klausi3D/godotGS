@@ -1,5 +1,8 @@
 var NAVTREEINDEX73 =
 {
+"structgs__world__writer_1_1WriterV4_1_1Impl_1_1Segment.html#a1cbb5fcde69032f8ade56c151c7f8ede":[0,0,62,15,0,1,5],
+"structgs__world__writer_1_1WriterV4_1_1Impl_1_1Segment.html#a1cbb5fcde69032f8ade56c151c7f8ede":[1,0,46,15,0,1,5],
+"structgs__world__writer_1_1WriterV4_1_1Impl_1_1Segment.html#a797fd5210f6f12201f45a42e1ab856e7":[0,0,62,15,0,1,3],
 "structgs__world__writer_1_1WriterV4_1_1Impl_1_1Segment.html#a797fd5210f6f12201f45a42e1ab856e7":[1,0,46,15,0,1,3],
 "structgs__world__writer_1_1WriterV4_1_1Impl_1_1Segment.html#a8cc61070b7e091b8eee53a3c1add9294":[0,0,62,15,0,1,4],
 "structgs__world__writer_1_1WriterV4_1_1Impl_1_1Segment.html#a8cc61070b7e091b8eee53a3c1add9294":[1,0,46,15,0,1,4],
@@ -246,8 +249,5 @@ var NAVTREEINDEX73 =
 "tile__render__debug__stats_8cpp.html":[2,0,0,0,11,129],
 "tile__render__order_8cpp.html":[2,0,0,0,11,130],
 "tile__render__prefix__scan_8cpp.html":[2,0,0,0,11,131],
-"tile__render__rasterizer__stage_8cpp.html":[2,0,0,0,11,132],
-"tile__render__resolve_8cpp.html":[2,0,0,0,11,133],
-"tile__render__resources_8cpp.html":[2,0,0,0,11,134],
-"tile__render__resources_8h.html":[2,0,0,0,11,135]
+"tile__render__rasterizer__stage_8cpp.html":[2,0,0,0,11,132]
 };

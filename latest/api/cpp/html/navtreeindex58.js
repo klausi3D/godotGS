@@ -1,5 +1,8 @@
 var NAVTREEINDEX58 =
 {
+"structTileRasterizerStage.html#a93beb5bab84d453f1cfb33aecee036a5":[1,0,289,24],
+"structTileRasterizerStage.html#aa21bbf03a366d0b20e76ac5d9e5bae0d":[1,0,289,40],
+"structTileRasterizerStage.html#aa5178f519b16445fdc2f864e887bd46e":[1,0,289,13],
 "structTileRasterizerStage.html#abb6a3280d452b127cbd81043dcb26670":[1,0,289,7],
 "structTileRasterizerStage.html#abc8a11d76dee587f23d8670cc3ce1216":[1,0,289,6],
 "structTileRasterizerStage.html#abe276c4ecf41c6a61a371a15615d30fa":[1,0,289,34],
@@ -246,8 +249,5 @@ var NAVTREEINDEX58 =
 "structgs_1_1settings_1_1GSLightingSettings.html#afd45c1b3ae8f692ac7b20812ab2a9c17":[0,0,15,0,2,3],
 "structgs_1_1settings_1_1GSLightingSettings.html#afd45c1b3ae8f692ac7b20812ab2a9c17":[1,0,10,0,2,3],
 "structgs_1_1settings_1_1GSSphereEffectorSettings.html":[0,0,15,0,0],
-"structgs_1_1settings_1_1GSSphereEffectorSettings.html":[1,0,10,0,0],
-"structgs_1_1settings_1_1GSSphereEffectorSettings.html#a1ee6202ea45a3bed5842cf7801e02aea":[0,0,15,0,0,10],
-"structgs_1_1settings_1_1GSSphereEffectorSettings.html#a1ee6202ea45a3bed5842cf7801e02aea":[1,0,10,0,0,10],
-"structgs_1_1settings_1_1GSSphereEffectorSettings.html#a338fec168ba12b6e76ef7304402cc91b":[0,0,15,0,0,7]
+"structgs_1_1settings_1_1GSSphereEffectorSettings.html":[1,0,10,0,0]
 };

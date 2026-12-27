@@ -1,5 +1,8 @@
 var NAVTREEINDEX40 =
 {
+"structGaussianRenderPipeline_1_1RasterStageOutput.html#a770189de2d4763189e908a9c481322b7":[0,0,7,9,0],
+"structGaussianRenderPipeline_1_1RasterStageOutput.html#a770189de2d4763189e908a9c481322b7":[1,0,6,9,0],
+"structGaussianRenderPipeline_1_1RasterStageOutput.html#a9171bbb6771f8e1d73345c2759e96a7a":[0,0,7,9,3],
 "structGaussianRenderPipeline_1_1RasterStageOutput.html#a9171bbb6771f8e1d73345c2759e96a7a":[1,0,6,9,3],
 "structGaussianRenderPipeline_1_1RasterStageOutput.html#aa46f8400c921d1613dc1f824ab416bc1":[0,0,7,9,5],
 "structGaussianRenderPipeline_1_1RasterStageOutput.html#aa46f8400c921d1613dc1f824ab416bc1":[1,0,6,9,5],
@@ -246,8 +249,5 @@ var NAVTREEINDEX40 =
 "structGaussianRenderState_1_1SortStageSummary.html#a9d289b77167d4515ceb1a7533e444ec0":[0,0,9,2,5],
 "structGaussianRenderState_1_1SortStageSummary.html#a9d289b77167d4515ceb1a7533e444ec0":[1,0,7,2,5],
 "structGaussianRenderState_1_1SortStageSummary.html#ad6a981cbb58eb942c3cdb7bf4d86eea9":[0,0,9,2,0],
-"structGaussianRenderState_1_1SortStageSummary.html#ad6a981cbb58eb942c3cdb7bf4d86eea9":[1,0,7,2,0],
-"structGaussianRenderState_1_1SortStageSummary.html#af5394017bdce4a601661521f77252cec":[0,0,9,2,2],
-"structGaussianRenderState_1_1SortStageSummary.html#af5394017bdce4a601661521f77252cec":[1,0,7,2,2],
-"structGaussianRenderState_1_1SortStageSummary.html#afdc665c53c73328bb07b7ce1e4d7f8a6":[0,0,9,2,4]
+"structGaussianRenderState_1_1SortStageSummary.html#ad6a981cbb58eb942c3cdb7bf4d86eea9":[1,0,7,2,0]
 };

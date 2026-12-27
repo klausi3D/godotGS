@@ -1,5 +1,8 @@
 var NAVTREEINDEX23 =
 {
+"gs__world__writer_8h_source.html":[2,0,0,0,5,31],
+"gs__world__writer__v4_8cpp.html":[2,0,0,0,5,32],
+"gs__world__writer__v4_8h.html":[2,0,0,0,5,33],
 "gs__world__writer__v4_8h_source.html":[2,0,0,0,5,33],
 "gsq__codec_8cpp.html":[2,0,0,0,5,0,0],
 "gsq__codec_8h.html":[2,0,0,0,5,0,1],
@@ -246,8 +249,5 @@ var NAVTREEINDEX23 =
 "namespaceGaussianSHRotation_1_1detail.html#ad734015f3f1ae644ea38155f79555845":[0,0,10,0,1],
 "namespaceGaussianSHRotation_1_1detail.html#aef036a4c356f103f60d36e54e5768c7c":[0,0,10,0,2],
 "namespaceGaussianSplatSourcePath.html":[0,0,11],
-"namespaceGaussianSplatting.html":[0,0,12],
-"namespaceGaussianSplatting.html#a00c95599047b9feec787475781225887":[0,0,12,95],
-"namespaceGaussianSplatting.html#a00c95599047b9feec787475781225887a0dda3249de3efdf2a6a33708ec5aa1c3":[0,0,12,95,2],
-"namespaceGaussianSplatting.html#a00c95599047b9feec787475781225887a392253eaea22aafdb199bc238bafc082":[0,0,12,95,1]
+"namespaceGaussianSplatting.html":[0,0,12]
 };

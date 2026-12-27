@@ -1,5 +1,8 @@
 var NAVTREEINDEX22 =
 {
+"gaussian__splat__world__io_8h_source.html":[2,0,0,0,5,11],
+"gaussian__splat__world__paged_8cpp.html":[2,0,0,0,5,12],
+"gaussian__splat__world__paged_8h.html":[2,0,0,0,5,13],
 "gaussian__splat__world__paged_8h_source.html":[2,0,0,0,5,13],
 "gaussian__splat__world__submission__contract_8h.html":[2,0,0,0,2,65],
 "gaussian__splat__world__submission__contract_8h_source.html":[2,0,0,0,2,65],
@@ -246,8 +249,5 @@ var NAVTREEINDEX22 =
 "gs__world__transform__bake_8h.html":[2,0,0,0,2,75],
 "gs__world__transform__bake_8h_source.html":[2,0,0,0,2,75],
 "gs__world__writer_8cpp.html":[2,0,0,0,5,30],
-"gs__world__writer_8h.html":[2,0,0,0,5,31],
-"gs__world__writer_8h_source.html":[2,0,0,0,5,31],
-"gs__world__writer__v4_8cpp.html":[2,0,0,0,5,32],
-"gs__world__writer__v4_8h.html":[2,0,0,0,5,33]
+"gs__world__writer_8h.html":[2,0,0,0,5,31]
 };
