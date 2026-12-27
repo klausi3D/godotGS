@@ -612,7 +612,10 @@ const float GS_ORTHO_MIN_FOCAL_PX_PER_UNIT = 1e-6;
 // the uncompensated dilation at its own resolution, where the two differ little;
 // seen from farther away the fixed 0.3 px² covers too much of the scene.
 // Defaults to 1.0 on early-return paths so non-rendering splats are unaffected.
-vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale) {
+// depth_slope (#1922): change of the view depth across the screen, in world units per pixel. The mean depth of a Gaussian at the
+// screen offset d from its centre is centre depth + dot(depth_slope, d), the conditional mean of its projected covariance.
+vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale, out vec2 depth_slope) {
+    depth_slope = vec2(0.0);
     raw_min_radius = 0.0;  // Default: will be set after valid cov2d computation
     alpha_rescale = 1.0;   // Default: passes through unchanged on rejection paths
     linear_depth = 1.0;
@@ -882,7 +885,16 @@ vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out m
     alpha_rescale = compensate ? sqrt(clamp(det_raw / det, 0.0, 1.0)) : 1.0;
 
     float inv_det = 1.0 / det;
-    return vec3(cov2d[1][1] * inv_det, -cov2d[0][1] * inv_det, cov2d[0][0] * inv_det);
+    vec3 conic = vec3(cov2d[1][1] * inv_det, -cov2d[0][1] * inv_det, cov2d[0][0] * inv_det);
+
+    // Covariance of screen position and depth, times the inverse of the screen covariance. Depth is -view z. The perspective J
+    // above is the negated Jacobian, the orthographic one is not, so the sign cancels in the first case only. The conic of
+    // this function belongs to the covariance the slope comes from, which bounds the offset inside the drawn ellipse to the
+    // depth extent of the splat; main() may rebuild the conic for a clamped radius.
+    vec2 screen_depth_cov = (J * cov3d[2]).xy * (gs_is_ortho ? -1.0 : 1.0);
+    depth_slope = vec2(conic.x * screen_depth_cov.x + conic.y * screen_depth_cov.y,
+            conic.y * screen_depth_cov.x + conic.z * screen_depth_cov.y);
+    return conic;
 }
 
 #if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
@@ -1196,8 +1208,9 @@ void main() {
     float linear_depth;
     float raw_min_radius_proj;  // Pre-low-pass-filter minor radius for subpixel culling (#797)
     float alpha_rescale_proj;   // Mip-Splatting α-rescale companion to the cov2d low-pass.
+    vec2 depth_slope;           // Depth per pixel for the clip against the scene depth (#1922)
     bool compensate_low_pass = (instance_flags & GS_INSTANCE_FLAG_ANTIALIASED) != 0u;
-    vec3 conic = project_gaussian_2d(g, compensate_low_pass, screen_pos, cov2d, linear_depth, raw_min_radius_proj, alpha_rescale_proj);
+    vec3 conic = project_gaussian_2d(g, compensate_low_pass, screen_pos, cov2d, linear_depth, raw_min_radius_proj, alpha_rescale_proj, depth_slope);
     if (conic == vec3(0.0)) {
         // Counter already incremented in project_gaussian_2d
         return;
@@ -1936,7 +1949,7 @@ void main() {
 
     // Pack ProjectedGaussian payload using the active layout (packed or full).
     ProjectedGaussian payload;
-    gs_pack_projected_gaussian(payload, screen_pos, linear_depth, base_opacity, sh_color, normal_view, conic, global_idx);
+    gs_pack_projected_gaussian(payload, screen_pos, linear_depth, base_opacity, sh_color, normal_view, conic, global_idx, depth_slope);
 #if defined(GS_GAME_1_CAPTURE) && defined(GS_HLOD_RELATIVE_PAYLOAD)
     uint game_slot = gs_game_1_slot(selected.chunk_id, local_splat_index, splat_ref.instance_id);
     if (game_slot != 0xffffffffu && gs_game_1.header.y != 0u && gs_game_1.samples[game_slot].meta.x == 0u) {

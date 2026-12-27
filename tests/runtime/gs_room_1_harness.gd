@@ -332,8 +332,40 @@ func _references() -> void:
 	await _save("references", "shadow_without")
 	_cast(true)
 
+	await _mesh_in_front()
 	await _lamp_on_wall()
 	await _without_exhibit()
+	_show_all()
+
+
+# A mesh a few centimetres in front of splats, seen at an angle: a rug on the splat floor, also with an orthographic camera, and the
+# door in the splat wall (in _without_exhibit). The splats are behind the mesh everywhere, so it looks the same without them.
+# Then the same rug 2 cm under the splat floor. Now the splats hide it, so the floor looks the same without the rug.
+func _mesh_in_front() -> void:
+	_show_all()
+	_hide_lamps(true)
+	_hide_extras()
+	_room.character.visible = false
+	_look(Vector3(0.6, 1.6, 3.6), 0.0, -35.0)
+	for view in ["rug", "rug_orthographic"]:
+		if view == "rug_orthographic":
+			_room.camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+			_room.camera.size = 1.8
+			_look(Vector3(0.6, 1.0, 3.2), 0.0, -35.0) # Its lowest rays start behind it, and must not start behind the front wall.
+		_room.world.visible = true
+		_stand_in([[Vector3(0.6, 0.01, 2.0), Vector3(0.9, 0.02, 0.9), Color(0.75, 0.15, 0.5)]])
+		await _save("references", view + "_with_splats")
+		_room.world.visible = false
+		await _save("references", view + "_alone")
+		_mesh.visible = false
+		await _save("references", view + "_none")
+		_stand_in([[Vector3(0.6, -0.03, 2.0), Vector3(0.9, 0.02, 0.9), Color(0.75, 0.15, 0.5)]])
+		await _save("references", view + "_under_alone")
+		_room.world.visible = true
+		await _save("references", view + "_under_with_splats")
+		_mesh.visible = false
+		await _save("references", view + "_under_none")
+	_room.camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	_show_all()
 
 
@@ -370,6 +402,13 @@ func _without_exhibit() -> void:
 	_hide_extras()
 	_at_window()
 	await _save("references", "exhibit_without")
+	# The door for `mesh_in_front`. Here, because a scan fills its whole box, and from this view the box stands in front of a part of the door.
+	_hide_lamps(true)
+	_overview()
+	_region("door", Rect2(Room.DOOR.x - 0.475, Room.DOOR.y - 1.05, 0.95, 2.1), Room.DOOR.z + 0.03, 0.05)
+	await _save("references", "door_with_splats")
+	_room.world.visible = false
+	await _save("references", "door_alone")
 	_room.files[0] = full
 	_room.enter(0)
 	_show_all()
