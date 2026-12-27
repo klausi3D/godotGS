@@ -241,6 +241,10 @@ struct ResourceState {
         uint64_t atlas_records = 0; // The world's, and the tail for the splat objects.
         uint32_t uploaded_records = 0;
         bool is_complete() const { return packed && atlas.owned_count != 0 && uploaded_records == packed->records; }
+        // Whether a whole-tree bundle of this many records takes the atlas over. Only then it is not on the card twice.
+        bool can_give_atlas(const GaussianSplatHlodRuntimeData *p_data, const gs_hlod_pack::Params &p_params, uint64_t p_records, uint64_t p_device) const {
+            return is_complete() && packed->is_for(p_data, p_params) && atlas_records == p_records && atlas.device_id == p_device;
+        }
     };
     HlodIncomingWorld hlod_incoming;
     uint64_t hlod_committed_world = 0; // Snapshot instance id of the last committed world bundle; a release keeps it.

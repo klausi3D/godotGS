@@ -751,6 +751,18 @@ func _picture() -> PackedByteArray:
 	return image.get_data()
 
 
+# Draws one frame and waits for its image. Returns whether `node` said, after everything that was done before this frame was drawn,
+# that the world assigned last is the one it shows: the image must be of that world exactly, with a render thread, too.
+func _drawn_as_shown(node: GaussianSplatWorld3D) -> bool:
+	var said: Array[bool] = [] # The node's own handler was connected before: it runs first.
+	var listen := func() -> void: said.append(node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_SHOWN)
+	RenderingServer.frame_pre_draw.connect(listen)
+	await GsRuntimeReport.frame_drawn()
+	RenderingServer.frame_pre_draw.disconnect(listen)
+	_check(said.size() == 1, "%d frames were drawn instead of one" % said.size())
+	return said.size() == 1 and said[0]
+
+
 # Watches every frame from `change` on, until the node says that the new world is shown and ten frames longer.
 func _exchange(label: String, node: GaussianSplatWorld3D, color: int, change: Callable, shows_old := true) -> bool:
 	var old := _picture()
@@ -766,11 +778,11 @@ func _exchange(label: String, node: GaussianSplatWorld3D, color: int, change: Ca
 	var pictures: Array[PackedByteArray] = []
 	var said_at := -1
 	var limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
-	while said_at < 0 or pictures.size() < said_at + 10:
-		await GsRuntimeReport.frame_drawn()
+	while said_at < 0 or pictures.size() < said_at + 11:
+		var says_shown := await _drawn_as_shown(node)
 		pictures.append(_picture())
-		if said_at < 0 and node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_SHOWN:
-			said_at = pictures.size()
+		if said_at < 0 and says_shown:
+			said_at = pictures.size() - 1
 		if not _check(Time.get_ticks_msec() < limit, "%s: the new world is not shown after %d frames" % [label, pictures.size()]):
 			return false
 	node.edit_status_changed.disconnect(listen)
@@ -790,8 +802,7 @@ func _exchange(label: String, node: GaussianSplatWorld3D, color: int, change: Ca
 	_metrics["frames_until_shown"][label] = first_new
 	if not _check(not shows_old or first_new >= LOADING_FRAMES, "%s: the new world was not loaded beside the old one, it came in frame %d" % [label, first_new]):
 		return false
-	# With a render thread, the frame that a script sees can be one behind.
-	if not _check(absi(said_at - 1 - first_new) <= 1, "%s: shown in frame %d, but the node said so in frame %d" % [label, first_new, said_at - 1]):
+	if not _check(said_at == first_new, "%s: shown in frame %d, but the node said so in frame %d" % [label, first_new, said_at]):
 		return false
 	return _check(signals == expected, "%s: edit_status_changed said %s" % [label, signals])
 
@@ -1181,21 +1192,16 @@ func _run_changes_meanwhile() -> bool:
 		if not _check(node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_UPDATING, "%s: the premise is wrong, the new world is there already" % label):
 			return false
 		cases[label][0].call()
-		var late := 1 if GsRuntimeReport.has_render_thread() else 0 # The image can be one frame behind.
 		var old_frames := 0
 		var new_frames := 0
 		var frame := 0
 		var limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
 		while new_frames < 10:
-			var loading := node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_UPDATING
-			await GsRuntimeReport.frame_drawn()
-			var shown := node.get_edit_status() == GaussianSplatWorld3D.EDIT_STATUS_SHOWN
+			var shown := await _drawn_as_shown(node)
 			image = get_root().get_texture().get_image()
 			var seen := [_at(image, -0.5), _at(image, 0.5)]
 			var right: bool = seen == cases[label][3] if shown else seen == cases[label][2]
-			if shown and loading and late: # The frame of the exchange.
-				right = right or seen == cases[label][2]
-			if not _check(right or frame < late, "%s changed while a world is loaded: frame %d shows %s, the new world is %s" % [label, frame, seen, "there" if shown else "still to come"]):
+			if not _check(right, "%s changed while a world is loaded: frame %d shows %s, the new world is %s" % [label, frame, seen, "there" if shown else "still to come"]):
 				return false
 			old_frames += int(not shown)
 			new_frames += int(shown)
