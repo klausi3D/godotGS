@@ -821,12 +821,17 @@ Every self-hosted Linux job also runs `tests/ci/runner_disk_hygiene.py`:
   `gs_*` or `gs-*` that this user owns and whose newest modification is older
   than 8 hours (plus `bvw-shared-layers-t0-*` scratch beside the world cache);
   prunes the world cache under its own `flock`, taken without waiting (a held lock
-  skips the pruning and says so); then the **disk preflight**: fewer than 40 GiB
+  skips the pruning and says so); cuts the object cache of the developer builds
+  (`/opt/actions-runner/godotgs-scons-cache`) back to its `cache_limit` of 35 GiB, least
+  recently used objects first, unless a running process names that cache; then the
+  **disk preflight**: fewer than 40 GiB
   free on the workspace, the job TMPDIR, `/tmp` or `/opt/actions-runner` fails the
   step red with the measured numbers. 40 GiB = 11 GiB object tree of a full
   `tests=yes` build + 11 GiB SCons cache overshoot before its `atexit` pruning +
   4 GiB binaries and artifacts + 4 GiB test outputs + 10 GiB reserve. Lanes that
-  write worlds keep their own larger `df` refusals on top.
+  write worlds keep their own larger `df` refusals on top. With fewer than 60 GiB free it
+  also lists the size of each folder in `/opt/actions-runner` and of two levels of `_work`
+  (names of folders only; what is not measured after 60 s is reported as not measured).
 - **`finish`**, the last step, `if: always()` on the step (never on the job):
   removes the job TMPDIR and sweeps `/tmp` again.
 
@@ -838,7 +843,10 @@ only the per-fingerprint `gs-game-1-T0-v4-raw` keys accumulate) and interrupted
 writes (no `.complete`) older than 8 hours. `tests/ci/test_runner_disk_hygiene.py`
 (guard phase) derives the self-hosted Linux jobs, requires both steps in that
 shape and every job timeout below the bound, and tests the deletion rules on real
-directories. Not covered: `~/.local/share/godot/app_userdata` (per-project shader
+directories. SCons itself cuts its cache only when it ends (`clean_cache` in `methods.py`), so a job that
+the preflight stops before the build can never make room there; that is why `start` does it.
+The limit is stated in the script and in each workflow, and the test compares them. Not
+covered: `~/.local/share/godot/app_userdata` (per-project shader
 and pipeline caches and logs of the runtime lanes), which nothing here deletes.
 
 ## Build cache of the hosted jobs
