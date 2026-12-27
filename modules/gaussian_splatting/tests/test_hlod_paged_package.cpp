@@ -10,6 +10,7 @@ extern "C" int test_hlod_paged_package_cpp_force_link() { return 0; }
 #include "../io/gaussian_splat_world_paged.h"
 #include "../io/resource_importer_gsplatworld.h"
 #include "../io/gsq/gsq_codec.h"
+#include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/hlod_node_pack.h"
 #include "../renderer/hlod_node_streamer.h"
 #include "core/crypto/crypto_core.h"
@@ -193,6 +194,35 @@ static bool same_gaussian(const Gaussian &p_a, const Gaussian &p_b) {
 		if (p_a.sh_1[k] != p_b.sh_1[k]) { return false; }
 	}
 	return true;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO] the render statistics describe a paged world as the world does (#1878)") {
+	Fixture fx;
+	if (!build_fixture(fx, 20000, 0, 0.0f, "stats")) { return; }
+	ResourceFormatLoaderGaussianSplatWorld loader;
+	Ref<GaussianSplatWorld> loaded = loader.load(fx.path);
+	GS_NEED(loaded.is_valid());
+	Ref<GaussianSplatHlodRuntimeData> paged;
+	String reason;
+	GS_NEED(loaded->capture_hlod_runtime_snapshot(paged, reason) == OK);
+	GS_NEED(paged.is_valid() && paged->is_paged());
+	Ref<GaussianSplatRenderer> renderer;
+	renderer.instantiate();
+	GS_NEED(renderer.is_valid());
+	// Nothing to draw yet, and only then "empty".
+	Dictionary stats = renderer->get_render_stats();
+	CHECK(String(stats.get("payload_mode", String())) == "empty");
+	CHECK(int64_t(stats.get("total_splats", -1)) == 0);
+
+	renderer->get_resource_state().hlod_snapshot = paged;
+	stats = renderer->get_render_stats();
+	CHECK(String(stats.get("payload_mode", String())) == loaded->get_payload_mode());
+	CHECK(bool(stats.get("payload_streamable", false)) == loaded->is_streamable_payload());
+	CHECK(bool(stats.get("payload_source_active", false)));
+	CHECK_FALSE(bool(stats.get("resident_payload_active", true)));
+	CHECK(String(stats.get("payload_resident_only_reason", "missing")).is_empty());
+	CHECK(int64_t(stats.get("total_splats", -1)) == int64_t(loaded->get_splat_count()));
+	renderer->get_resource_state().hlod_snapshot.unref();
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO] a V4 package round-trips: identity, metrics and every node payload match the resident snapshot") {

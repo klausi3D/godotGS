@@ -158,7 +158,6 @@ void initialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
             if (!gaussian_splat_manager_singleton) {
                 gaussian_splat_manager_singleton = memnew(GaussianSplatManager);
                 gaussian_splat_manager_singleton->initialize_module();
-                gs_retired_settings::warn_if_chunk_route_set(ProjectSettings::get_singleton());
 
                 Engine::Singleton singleton_info;
                 singleton_info.name = "GaussianSplatManager";

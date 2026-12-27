@@ -228,12 +228,9 @@ public:
 			uint32_t p_count, uint32_t p_sh_degree, Gaussian *r_gaussians, Vector3 *r_sh, String &r_reason,
 			bool p_enclosing_digest_verified = false);
 	// Adapter capture boundary; page decode counts stay separate from captures.
-	// Thread-local decode span is reset at begin and taken exactly once after end.
-	// The adapter's legacy null-index refusal counts a capture without resetting it.
-	void begin_capture(bool p_reset_decode_span = true);
+	void begin_capture();
 	// Transport cancellation is already counted by the read service, not as a failed capture.
 	void end_capture(bool p_success, const String &p_reason, bool p_cancelled = false);
-	uint64_t take_thread_last_capture_decode_nsec();
 
 #ifdef TESTS_ENABLED
 	// Configure before start(), like the underlying read-service seam.

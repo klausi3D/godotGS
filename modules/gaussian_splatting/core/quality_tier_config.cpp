@@ -1,32 +1,5 @@
 #include "quality_tier_config.h"
 
-static void _set_streaming_caps_low(QualityTierConfig &r_out) {
-	r_out.streaming_upload_mb_per_frame = 32;
-	r_out.streaming_upload_mb_per_slice = 8;
-	r_out.streaming_upload_mb_per_second = 256;
-	r_out.streaming_vram_budget_mb = 2048;
-	r_out.streaming_min_chunks_in_vram = 2;
-	r_out.streaming_max_chunks_in_vram = 32;
-}
-
-static void _set_streaming_caps_medium(QualityTierConfig &r_out) {
-	r_out.streaming_upload_mb_per_frame = 64;
-	r_out.streaming_upload_mb_per_slice = 12;
-	r_out.streaming_upload_mb_per_second = 768;
-	r_out.streaming_vram_budget_mb = 6144;
-	r_out.streaming_min_chunks_in_vram = 4;
-	r_out.streaming_max_chunks_in_vram = 96;
-}
-
-static void _set_streaming_caps_high(QualityTierConfig &r_out) {
-	r_out.streaming_upload_mb_per_frame = 128;
-	r_out.streaming_upload_mb_per_slice = 16;
-	r_out.streaming_upload_mb_per_second = 0;
-	r_out.streaming_vram_budget_mb = 12288;
-	r_out.streaming_min_chunks_in_vram = 4;
-	r_out.streaming_max_chunks_in_vram = 128;
-}
-
 static bool _fill_quality_tier_config(const String &p_preset, QualityTierConfig &r_out) {
 	if (p_preset == "low" || p_preset == "tier_low") {
 		r_out.name = "low";
@@ -37,7 +10,6 @@ static bool _fill_quality_tier_config(const String &p_preset, QualityTierConfig 
 		r_out.load_ahead_factor = 0.15f;
 		r_out.unload_factor = 0.95f;
 		r_out.max_concurrent_loads = 1;
-		_set_streaming_caps_low(r_out);
 		r_out.enable_packed_stage_data = false;
 		r_out.enable_tighter_bounds = true;
 		r_out.enable_sh_amortization = true;
@@ -55,7 +27,6 @@ static bool _fill_quality_tier_config(const String &p_preset, QualityTierConfig 
 		r_out.load_ahead_factor = 0.25f;
 		r_out.unload_factor = 1.05f;
 		r_out.max_concurrent_loads = 2;
-		_set_streaming_caps_medium(r_out);
 		r_out.enable_packed_stage_data = false;
 		r_out.enable_tighter_bounds = true;
 		r_out.enable_sh_amortization = true;
@@ -73,7 +44,6 @@ static bool _fill_quality_tier_config(const String &p_preset, QualityTierConfig 
 		r_out.load_ahead_factor = 0.35f;
 		r_out.unload_factor = 1.2f;
 		r_out.max_concurrent_loads = 3;
-		_set_streaming_caps_high(r_out);
 		r_out.enable_packed_stage_data = false;
 		r_out.enable_tighter_bounds = true;
 		r_out.enable_sh_amortization = true;
@@ -91,7 +61,6 @@ static bool _fill_quality_tier_config(const String &p_preset, QualityTierConfig 
 		r_out.load_ahead_factor = 0.45f;
 		r_out.unload_factor = 1.2f;
 		r_out.max_concurrent_loads = 6;
-		_set_streaming_caps_high(r_out);
 		r_out.enable_packed_stage_data = false;
 		r_out.enable_tighter_bounds = true;
 		r_out.enable_sh_amortization = true;
@@ -109,7 +78,6 @@ static bool _fill_quality_tier_config(const String &p_preset, QualityTierConfig 
 		r_out.load_ahead_factor = 0.35f;
 		r_out.unload_factor = 1.1f;
 		r_out.max_concurrent_loads = 4;
-		_set_streaming_caps_high(r_out);
 		r_out.enable_packed_stage_data = false;
 		r_out.enable_tighter_bounds = true;
 		r_out.enable_sh_amortization = true;
@@ -128,7 +96,6 @@ static bool _fill_quality_tier_config(const String &p_preset, QualityTierConfig 
 		r_out.load_ahead_factor = 0.35f;
 		r_out.unload_factor = 1.2f;
 		r_out.max_concurrent_loads = 3;
-		_set_streaming_caps_high(r_out);
 		r_out.enable_packed_stage_data = false;
 		r_out.enable_tighter_bounds = true;
 		r_out.enable_sh_amortization = true;
@@ -146,7 +113,6 @@ static bool _fill_quality_tier_config(const String &p_preset, QualityTierConfig 
 		r_out.load_ahead_factor = 0.25f;
 		r_out.unload_factor = 1.05f;
 		r_out.max_concurrent_loads = 2;
-		_set_streaming_caps_medium(r_out);
 		r_out.enable_packed_stage_data = false;
 		r_out.enable_tighter_bounds = true;
 		r_out.enable_sh_amortization = true;
@@ -164,7 +130,6 @@ static bool _fill_quality_tier_config(const String &p_preset, QualityTierConfig 
 		r_out.load_ahead_factor = 0.15f;
 		r_out.unload_factor = 0.95f;
 		r_out.max_concurrent_loads = 1;
-		_set_streaming_caps_low(r_out);
 		r_out.enable_packed_stage_data = false;
 		r_out.enable_tighter_bounds = true;
 		r_out.enable_sh_amortization = true;

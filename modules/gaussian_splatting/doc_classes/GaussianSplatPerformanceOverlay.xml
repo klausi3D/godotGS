@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <class name="GaussianSplatPerformanceOverlay" inherits="CanvasLayer" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
 	<brief_description>
-		The runtime performance overlay for Gaussian Splatting: frame pacing, GPU pass timings, visibility, VRAM, LOD and streaming.
+		The runtime performance overlay for Gaussian Splatting: frame pacing, GPU pass timings, visibility and VRAM.
 	</brief_description>
 	<description>
 		Add this node to any scene to show a performance panel. With no configuration it finds the [GaussianSplatNode3D] or [GaussianSplatWorld3D] to describe on its own: the first one in tree order that has a renderer and is rendered in the same [World3D] as the viewport the overlay draws into ([member CanvasLayer.custom_viewport] when set, otherwise its own viewport), preferring the one the process-global custom monitors currently track. Set [member target_path] or call [method set_target] to choose one explicitly. The camera rows describe that viewport's current [Camera3D].
@@ -28,7 +28,7 @@
 		<method name="get_snapshot" qualifiers="const">
 			<return type="Dictionary" />
 			<description>
-				Returns the values shown by the most recent refresh, as a [Dictionary] of sections ([code]"frame"[/code], [code]"camera"[/code], [code]"gpu_passes"[/code], [code]"host_stages"[/code], [code]"visibility"[/code], [code]"device_vram"[/code], [code]"lod"[/code], [code]"streaming"[/code], [code]"sh_compression"[/code], [code]"node"[/code], [code]"manager"[/code]), each mapping row keys to values. A value that the panel shows as [code]n/a[/code] is [code]null[/code], never [code]0[/code]. Only enabled [member sections] are present.
+				Returns the values shown by the most recent refresh, as a [Dictionary] of sections ([code]"frame"[/code], [code]"camera"[/code], [code]"gpu_passes"[/code], [code]"host_stages"[/code], [code]"visibility"[/code], [code]"device_vram"[/code], [code]"node"[/code], [code]"manager"[/code]), each mapping row keys to values. A value that the panel shows as [code]n/a[/code] is [code]null[/code], never [code]0[/code]. Only enabled [member sections] are present.
 			</description>
 		</method>
 		<method name="get_target" qualifiers="const">
@@ -63,8 +63,8 @@
 		</member>
 		<member name="layer" type="int" setter="set_layer" getter="get_layer" overrides="CanvasLayer" default="100" />
 		<member name="process_mode" type="int" setter="set_process_mode" getter="get_process_mode" overrides="Node" enum="Node.ProcessMode" default="3" />
-		<member name="sections" type="int" setter="set_sections" getter="get_sections" default="1791">
-			Which sections the panel shows, as a combination of [enum Section] flags. By default every section except SH compression is shown.
+		<member name="sections" type="int" setter="set_sections" getter="get_sections" default="1599">
+			Which sections the panel shows, as a combination of [enum Section] flags. By default every section is shown.
 		</member>
 		<member name="target_path" type="NodePath" setter="set_target_path" getter="get_target_path" default="NodePath(&quot;&quot;)">
 			Optional path to the [GaussianSplatNode3D] or [GaussianSplatWorld3D] to describe. When empty, the overlay discovers its target on its own.
@@ -105,16 +105,7 @@
 			Resident splats, cull results by domain, tile rejects and overlap-record usage.
 		</constant>
 		<constant name="SECTION_DEVICE_VRAM" value="32" enum="Section" is_bitfield="true">
-			RenderingDevice memory, and the streaming VRAM budget when streaming is active.
-		</constant>
-		<constant name="SECTION_LOD" value="64" enum="Section" is_bitfield="true">
-			Streaming LOD state.
-		</constant>
-		<constant name="SECTION_STREAMING" value="128" enum="Section" is_bitfield="true">
-			Chunk streaming state, upload caps and pressure.
-		</constant>
-		<constant name="SECTION_SH_COMPRESSION" value="256" enum="Section" is_bitfield="true">
-			Spherical-harmonics compression ratio (streaming only).
+			RenderingDevice memory.
 		</constant>
 		<constant name="SECTION_NODE" value="512" enum="Section" is_bitfield="true">
 			The target node: splat count, last update time and the (read-only) raster policy.
@@ -122,11 +113,11 @@
 		<constant name="SECTION_MANAGER" value="1024" enum="Section" is_bitfield="true">
 			Buffers registered with [GaussianSplatManager].
 		</constant>
-		<constant name="SECTION_ALL" value="2047" enum="Section" is_bitfield="true">
+		<constant name="SECTION_ALL" value="1599" enum="Section" is_bitfield="true">
 			Every section.
 		</constant>
-		<constant name="SECTION_DEFAULT" value="1791" enum="Section" is_bitfield="true">
-			Every section except SH compression.
+		<constant name="SECTION_DEFAULT" value="1599" enum="Section" is_bitfield="true">
+			Every section.
 		</constant>
 	</constants>
 </class>

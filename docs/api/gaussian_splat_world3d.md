@@ -9,7 +9,7 @@ Use `GaussianSplatWorld3D` to render merged multi-asset Gaussian splat worlds fr
 
 The node shows a configuration warning, and prints the same text once, when the HLOD route cannot draw its world: a world in the old streamable format, a streamed world without an HLOD tree, a world in memory that is too large for the automatic tree, or splats with an animation state machine. The first two are not drawn. The other two are drawn from memory, and only while no splat object is visible in the scene. See [Large worlds](../features/large-worlds.md#how-a-world-gets-onto-the-hlod-route).
 
-Check `get_renderer().get_render_stats()` (a `GaussianSplatRenderer` shared by the Gaussian nodes of this `World3D`) for `payload_mode`, `payload_streamable`, `payload_source_active`, `resident_payload_active`, and `payload_resident_only_reason` when debugging whether a world is actually out-of-core streamable.
+Check `get_renderer().get_render_stats()` (a `GaussianSplatRenderer` shared by the Gaussian nodes of this `World3D`) for `payload_mode`, `payload_streamable`, `payload_source_active`, `resident_payload_active`, and `payload_resident_only_reason` to see where the splats come from. For the imported world above, `payload_mode` is `hlod_paged_v4`, the value of `GaussianSplatWorld.get_payload_mode()`, `payload_streamable` is `true`, and `total_splats` is the number of splats in its file.
 
 ## Usage
 <table>

@@ -56,13 +56,12 @@ public:
 		SECTION_HOST_STAGES = 1 << 3,
 		SECTION_VISIBILITY = 1 << 4,
 		SECTION_DEVICE_VRAM = 1 << 5,
-		SECTION_LOD = 1 << 6,
-		SECTION_STREAMING = 1 << 7,
-		SECTION_SH_COMPRESSION = 1 << 8,
+		// Bits 6 to 8 belonged to removed sections. They stay free, so that saved scenes keep their meaning.
 		SECTION_NODE = 1 << 9,
 		SECTION_MANAGER = 1 << 10,
-		SECTION_ALL = (1 << 11) - 1,
-		SECTION_DEFAULT = SECTION_ALL & ~SECTION_SH_COMPRESSION,
+		SECTION_ALL = SECTION_FRAME | SECTION_CAMERA | SECTION_GPU_PASSES | SECTION_HOST_STAGES | SECTION_VISIBILITY |
+				SECTION_DEVICE_VRAM | SECTION_NODE | SECTION_MANAGER,
+		SECTION_DEFAULT = SECTION_ALL,
 	};
 
 	/// Statistics are polled once per refresh window, and a window is never
@@ -145,7 +144,6 @@ public:
 		// Custom monitors, keyed by full id; an absent key is "not read / not registered".
 		Dictionary monitors;
 		bool tile_monitors_match = false;
-		bool streaming_monitors_match = false;
 		String monitor_mismatch;
 
 		// MANAGER
@@ -190,7 +188,7 @@ private:
 	Label *title_label = nullptr;
 	// One label per section slot in each column. A refresh re-sets only the
 	// sections whose text changed, so a static section is never relaid out.
-	static constexpr int SECTION_SLOTS = 11;
+	static constexpr int SECTION_SLOTS = 8;
 	Vector<RichTextLabel *> section_labels[2];
 	Vector<String> section_texts[2];
 	Label *footer_label = nullptr;

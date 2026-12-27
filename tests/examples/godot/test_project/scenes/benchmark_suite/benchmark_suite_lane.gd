@@ -24,22 +24,6 @@ const MONITOR_KEYS: Array[String] = [
 	"gaussian_splatting/gpu_time_raster_ms",
 	"gaussian_splatting/visible_splats",
 	"gaussian_splatting/overflow_tile_count",
-	"gaussian_splatting/streaming_total_chunks",
-	"gaussian_splatting/streaming_visible_chunks",
-	"gaussian_splatting/streaming_loaded_chunks",
-	"gaussian_splatting/streaming_resident_chunks",
-	"gaussian_splatting/streaming_atlas_published_chunks",
-	"gaussian_splatting/streaming_vram_usage_mb",
-	"gaussian_splatting/streaming_chunks_loaded_this_frame",
-	"gaussian_splatting/streaming_chunks_evicted_this_frame",
-	"gaussian_splatting/streaming_visible_count",
-	"gaussian_splatting/streaming_visible_change_ratio",
-	"gaussian_splatting/streaming_upload_bandwidth_cap_hit",
-	"gaussian_splatting/streaming_chunk_load_cap_hit",
-	"gaussian_splatting/streaming_queue_pressure_active",
-	"gaussian_splatting/lod_current_level",
-	"gaussian_splatting/lod_transitions_this_frame",
-	"gaussian_splatting/lod_reduction_ratio_pct",
 ]
 
 const PROJECT_SETTING_KEYS := [
@@ -56,17 +40,10 @@ const PROJECT_SETTING_KEYS := [
 	"rendering/gaussian_splatting/gpu_sorting/tile_bits",
 	"rendering/gaussian_splatting/gpu_sorting/depth_bits",
 	"rendering/gaussian_splatting/gpu_sorting/enable_tie_breaker",
-	"rendering/gaussian_splatting/lod/splat_skip_enabled",
-	"rendering/gaussian_splatting/lod/sh_reduction_enabled",
-	"rendering/gaussian_splatting/lod/opacity_fade_enabled",
 	"rendering/gaussian_splatting/cull/overflow_autotune_enabled",
 	"rendering/gaussian_splatting/rasterization/low_pass_filter",
-	"rendering/gaussian_splatting/streaming/vram_budget_mb",
-	"rendering/gaussian_splatting/streaming/max_chunk_loads_per_frame",
-	"rendering/gaussian_splatting/streaming/pack_worker_threads",
 	"rendering/gaussian_splatting/lod/max_distance",
 	"rendering/gaussian_splatting/lod/bias",
-	"rendering/gaussian_splatting/lod/hysteresis_zone",
 	"rendering/gaussian_splatting/lighting/direct_light_scale",
 	"rendering/gaussian_splatting/lighting/indirect_sh_scale",
 	"rendering/gaussian_splatting/lighting/shadow_strength",
@@ -148,12 +125,6 @@ const RENDER_TELEMETRY_KEYS := [
 	"gpu_timing_frames_behind",
 	"gpu_timeline_inflight_frames",
 	"gpu_pass_breakdown_available",
-	"streaming_queue_pressure_active",
-	"streaming_queue_pressure_frames",
-	"streaming_vram_cap_hit_frames",
-	"streaming_upload_bandwidth_cap_hit",
-	"streaming_chunk_load_cap_hit",
-	"streaming_vram_chunk_cap_hit",
 	"stage_sort_reason",
 	"stage_raster_reason",
 	"stage_cull_time_ms",
@@ -529,9 +500,6 @@ func _config_for_preset(preset: String) -> Dictionary:
 				"sort_key_bits": 64,
 				"sort_tile_bits": 32,
 				"sort_depth_bits": 32,
-				"splat_skip_enabled": false,
-				"sh_reduction_enabled": false,
-				"opacity_fade_enabled": false,
 				"distance_cull_enabled": false,
 				"distance_cull_start": 4000.0,
 				"distance_cull_max_rate": 0.0,
@@ -658,9 +626,6 @@ func _config_for_preset(preset: String) -> Dictionary:
 				"orbit_radius": 26.0,
 				"orbit_height": 9.0,
 				"orbit_speed": 0.14,
-				"splat_skip_enabled": false,
-				"sh_reduction_enabled": false,
-				"opacity_fade_enabled": false,
 				"distance_cull_enabled": false,
 				"distance_cull_start": 1000.0,
 				"distance_cull_max_rate": 0.0,
@@ -688,9 +653,6 @@ func _config_for_preset(preset: String) -> Dictionary:
 				"camera_near": 0.03,
 				"camera_far": 400.0,
 				"camera_fov": 55.0,
-				"splat_skip_enabled": false,
-				"sh_reduction_enabled": false,
-				"opacity_fade_enabled": false,
 				"distance_cull_enabled": false,
 				"distance_cull_start": 500.0,
 				"distance_cull_max_rate": 0.0,
@@ -723,9 +685,6 @@ func _config_for_preset(preset: String) -> Dictionary:
 				"camera_near": 0.01,
 				"camera_far": 300.0,
 				"camera_fov": 70.0,
-				"splat_skip_enabled": false,
-				"sh_reduction_enabled": false,
-				"opacity_fade_enabled": false,
 				"distance_cull_enabled": false,
 				"distance_cull_start": 500.0,
 				"distance_cull_max_rate": 0.0,
@@ -760,9 +719,6 @@ func _config_for_preset(preset: String) -> Dictionary:
 				"camera_near": 0.02,
 				"camera_far": 1800.0,
 				"camera_fov": 42.0,
-				"splat_skip_enabled": false,
-				"sh_reduction_enabled": false,
-				"opacity_fade_enabled": false,
 				"distance_cull_enabled": false,
 				"distance_cull_start": 2500.0,
 				"distance_cull_max_rate": 0.0,
@@ -795,9 +751,6 @@ func _config_for_preset(preset: String) -> Dictionary:
 				"camera_near": 0.03,
 				"camera_far": 500.0,
 				"camera_fov": 60.0,
-				"splat_skip_enabled": false,
-				"sh_reduction_enabled": false,
-				"opacity_fade_enabled": false,
 				"distance_cull_enabled": false,
 				"distance_cull_start": 600.0,
 				"distance_cull_max_rate": 0.0,
@@ -1628,13 +1581,13 @@ func _build_report() -> Dictionary:
 		score_monitor_max = _steady_monitor_max
 
 	var settings_now := _collect_current_project_settings()
-	var score: float = BenchmarkMetricsUtil.compute_score(score_summary, score_monitor_max)
+	var score: float = BenchmarkMetricsUtil.compute_score(score_summary)
 	var warmup_score = null
 	if BenchmarkMetricsUtil.has_samples(warmup_overall):
-		warmup_score = BenchmarkMetricsUtil.compute_score(warmup_overall, _warmup_monitor_max)
+		warmup_score = BenchmarkMetricsUtil.compute_score(warmup_overall)
 	var steady_score = null
 	if BenchmarkMetricsUtil.has_samples(steady_overall):
-		steady_score = BenchmarkMetricsUtil.compute_score(steady_overall, _steady_monitor_max)
+		steady_score = BenchmarkMetricsUtil.compute_score(steady_overall)
 	var recommendations: Array[Dictionary] = BenchmarkMetricsUtil.build_recommendations({
 		"overall": score_summary,
 		"monitor_max": score_monitor_max,
@@ -1769,18 +1722,8 @@ func _apply_lane_project_settings(config: Dictionary) -> void:
 	_set_project_setting("rendering/gaussian_splatting/gpu_sorting/tile_bits", int(config.get("sort_tile_bits", _setting_snapshot_value_or_default("rendering/gaussian_splatting/gpu_sorting/tile_bits", 16))))
 	_set_project_setting("rendering/gaussian_splatting/gpu_sorting/depth_bits", int(config.get("sort_depth_bits", _setting_snapshot_value_or_default("rendering/gaussian_splatting/gpu_sorting/depth_bits", 16))))
 	_set_project_setting("rendering/gaussian_splatting/gpu_sorting/enable_tie_breaker", bool(config.get("sort_enable_tie_breaker", _setting_snapshot_value_or_default("rendering/gaussian_splatting/gpu_sorting/enable_tie_breaker", false))))
-	var splat_skip_default := bool(_setting_snapshot_value_or_default("rendering/gaussian_splatting/lod/splat_skip_enabled", true))
-	var sh_reduction_default := bool(_setting_snapshot_value_or_default("rendering/gaussian_splatting/lod/sh_reduction_enabled", true))
-	var opacity_fade_default := bool(_setting_snapshot_value_or_default("rendering/gaussian_splatting/lod/opacity_fade_enabled", true))
-	_set_project_setting("rendering/gaussian_splatting/lod/splat_skip_enabled", bool(config.get("splat_skip_enabled", splat_skip_default)))
-	_set_project_setting("rendering/gaussian_splatting/lod/sh_reduction_enabled", bool(config.get("sh_reduction_enabled", sh_reduction_default)))
-	_set_project_setting("rendering/gaussian_splatting/lod/opacity_fade_enabled", bool(config.get("opacity_fade_enabled", opacity_fade_default)))
-	_set_project_setting("rendering/gaussian_splatting/streaming/vram_budget_mb", 1024)
-	_set_project_setting("rendering/gaussian_splatting/streaming/max_chunk_loads_per_frame", 16)
-	_set_project_setting("rendering/gaussian_splatting/streaming/pack_worker_threads", 4)
 	_set_project_setting("rendering/gaussian_splatting/lod/max_distance", float(config.get("lod_max_distance", 500.0)))
 	_set_project_setting("rendering/gaussian_splatting/lod/bias", float(config.get("lod_bias", 1.1)))
-	_set_project_setting("rendering/gaussian_splatting/lod/hysteresis_zone", 0.6)
 	var direct_light_default := float(_setting_snapshot_value_or_default("rendering/gaussian_splatting/lighting/direct_light_scale", 1.0))
 	var indirect_sh_default := float(_setting_snapshot_value_or_default("rendering/gaussian_splatting/lighting/indirect_sh_scale", 0.0))
 	var shadow_strength_default := float(_setting_snapshot_value_or_default("rendering/gaussian_splatting/lighting/shadow_strength", 0.0))

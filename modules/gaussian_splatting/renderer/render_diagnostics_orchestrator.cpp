@@ -274,11 +274,17 @@ static void _append_raster_specialization_metrics(const GaussianSplatRenderer::P
 	r_metrics["raster_pipeline_reformats"] = static_cast<int64_t>(p_perf.raster_pipeline_reformats);
 }
 
-static uint32_t _resolve_production_total_splats(const GaussianSplatRenderer::SceneState &p_scene_state) {
+// A paged world (V4) holds no splats in memory and has no chunk source: the leaf count of its tree is its splat count (#1878).
+static bool _is_paged_world(const GaussianSplatRenderer::ResourceState &p_resource_state) {
+	return p_resource_state.hlod_snapshot.is_valid() && p_resource_state.hlod_snapshot->is_paged();
+}
+
+static uint32_t _resolve_production_total_splats(const GaussianSplatRenderer::SceneState &p_scene_state,
+		const GaussianSplatRenderer::ResourceState &p_resource_state) {
 	if (p_scene_state.gaussian_data.is_valid()) {
 		return p_scene_state.gaussian_data->get_count();
 	}
-	return p_scene_state.payload_source_splat_count;
+	return _is_paged_world(p_resource_state) ? p_resource_state.hlod_snapshot->leaf_count : p_scene_state.payload_source_splat_count;
 }
 
 static void _resolve_production_stage_times(const GaussianSplatRenderer::StageMetrics &p_stage_metrics,
@@ -444,7 +450,7 @@ static Dictionary _build_production_metrics_snapshot(GaussianSplatRenderer &p_re
 	const auto &debug_state = state_view.get_debug_state_view();
 	uint32_t visible_splats = frame_state.visible_splat_count.load(std::memory_order_acquire);
 	const auto &scene_state = state_view.get_scene_state();
-	uint32_t total_splats = _resolve_production_total_splats(scene_state);
+	uint32_t total_splats = _resolve_production_total_splats(scene_state, state_view.get_resource_state_view());
 	float cull_ms = 0.0f;
 	float sort_ms = 0.0f;
 	float raster_ms = 0.0f;
@@ -618,85 +624,6 @@ static void _append_telemetry_extras(const GaussianSplatRenderer &p_renderer,
 	r_metrics["route_uid"] = debug_state.route_uid;
 	r_metrics["sort_route_uid"] = debug_state.sort_route_uid;
 	_append_raster_specialization_metrics(perf, r_metrics);
-
-	const Dictionary streaming_state = state_view.get_performance_state_view().resolve_streaming_state();
-	if (!streaming_state.is_empty()) {
-		r_metrics["streaming_state"] = streaming_state;
-		Dictionary streaming_diagnostics;
-		if (streaming_state.has("diagnostics")) {
-			streaming_diagnostics = streaming_state["diagnostics"];
-			r_metrics["streaming_diagnostics"] = streaming_diagnostics;
-		}
-		r_metrics["streaming_diagnostics_category"] = streaming_state.get("diagnostics_category", String("ok"));
-		r_metrics["streaming_diagnostics_reason"] = streaming_state.get("diagnostics_reason", String("healthy"));
-		r_metrics["streaming_diagnostics_fingerprint"] = streaming_state.get("diagnostics_fingerprint", String("ok"));
-		r_metrics["streaming_diagnostics_has_failure"] = streaming_state.get("diagnostics_has_failure", false);
-		r_metrics["streaming_cap_tier_preset"] = streaming_state.get("cap_tier_preset", String("custom"));
-		r_metrics["streaming_cap_tier_active"] = streaming_state.get("cap_tier_active", false);
-		r_metrics["streaming_effective_upload_cap_mb_per_frame"] = streaming_state.get("effective_upload_cap_mb_per_frame", int64_t(0));
-		r_metrics["streaming_effective_upload_cap_mb_per_slice"] = streaming_state.get("effective_upload_cap_mb_per_slice", int64_t(0));
-		r_metrics["streaming_effective_upload_cap_mb_per_second"] = streaming_state.get("effective_upload_cap_mb_per_second", int64_t(0));
-		r_metrics["streaming_effective_vram_budget_mb"] = streaming_state.get("effective_vram_budget_mb", int64_t(0));
-		r_metrics["streaming_effective_vram_min_chunks"] = streaming_state.get("effective_vram_min_chunks", int64_t(0));
-		r_metrics["streaming_effective_vram_max_chunks"] = streaming_state.get("effective_vram_max_chunks", int64_t(0));
-		r_metrics["streaming_requested_vram_budget_mb"] = streaming_state.get("requested_vram_budget_mb", int64_t(0));
-		r_metrics["streaming_cap_source_upload_mb_per_frame"] = streaming_state.get("cap_source_upload_mb_per_frame", String("project_default"));
-		r_metrics["streaming_cap_source_upload_mb_per_slice"] = streaming_state.get("cap_source_upload_mb_per_slice", String("project_default"));
-		r_metrics["streaming_cap_source_upload_mb_per_second"] = streaming_state.get("cap_source_upload_mb_per_second", String("project_default"));
-		r_metrics["streaming_cap_source_vram_budget_mb"] = streaming_state.get("cap_source_vram_budget_mb", String("project_default"));
-		r_metrics["streaming_requested_cap_source_vram_budget_mb"] = streaming_state.get("requested_cap_source_vram_budget_mb", String("project_default"));
-		r_metrics["streaming_cap_source_vram_min_chunks"] = streaming_state.get("cap_source_vram_min_chunks", String("project_default"));
-		r_metrics["streaming_cap_source_vram_max_chunks"] = streaming_state.get("cap_source_vram_max_chunks", String("project_default"));
-		r_metrics["streaming_vram_budget_capacity_verified"] = streaming_state.get("vram_budget_capacity_verified", false);
-		r_metrics["streaming_vram_budget_unknown_capacity_fallback"] = streaming_state.get("vram_budget_unknown_capacity_fallback", false);
-		r_metrics["streaming_vram_budget_unverified"] = streaming_state.get("vram_budget_unverified", false);
-		r_metrics["streaming_upload_frame_cap_hit"] = streaming_state.get("upload_frame_cap_hit", false);
-		r_metrics["streaming_upload_slice_cap_hit"] = streaming_state.get("upload_slice_cap_hit", false);
-		r_metrics["streaming_upload_bandwidth_cap_hit"] = streaming_state.get("upload_bandwidth_cap_hit", false);
-		r_metrics["streaming_chunk_load_cap_hit"] = streaming_state.get("chunk_load_cap_hit", false);
-		r_metrics["streaming_vram_chunk_cap_hit"] = streaming_state.get("vram_chunk_cap_hit", false);
-		r_metrics["streaming_queue_pressure_active"] = streaming_state.get("queue_pressure_active", false);
-		r_metrics["streaming_queue_pressure_frames"] = streaming_diagnostics.get("queue_pressure_frames", int64_t(0));
-		r_metrics["streaming_vram_cap_hit_frames"] = streaming_diagnostics.get("vram_cap_hit_frames", int64_t(0));
-		r_metrics["streaming_initial_capacity"] = streaming_state.get("streaming_initial_capacity", int64_t(0));
-		r_metrics["streaming_current_capacity"] = streaming_state.get("streaming_current_capacity", int64_t(0));
-		r_metrics["streaming_grow_count"] = streaming_state.get("streaming_grow_count", int64_t(0));
-	} else {
-		r_metrics["streaming_diagnostics_category"] = String("unknown");
-		r_metrics["streaming_diagnostics_reason"] = String("unavailable");
-		r_metrics["streaming_diagnostics_fingerprint"] = String("unavailable");
-		r_metrics["streaming_diagnostics_has_failure"] = false;
-		r_metrics["streaming_cap_tier_preset"] = String("custom");
-		r_metrics["streaming_cap_tier_active"] = false;
-		r_metrics["streaming_effective_upload_cap_mb_per_frame"] = static_cast<int64_t>(0);
-		r_metrics["streaming_effective_upload_cap_mb_per_slice"] = static_cast<int64_t>(0);
-		r_metrics["streaming_effective_upload_cap_mb_per_second"] = static_cast<int64_t>(0);
-		r_metrics["streaming_effective_vram_budget_mb"] = static_cast<int64_t>(0);
-		r_metrics["streaming_effective_vram_min_chunks"] = static_cast<int64_t>(0);
-		r_metrics["streaming_effective_vram_max_chunks"] = static_cast<int64_t>(0);
-		r_metrics["streaming_requested_vram_budget_mb"] = static_cast<int64_t>(0);
-		r_metrics["streaming_cap_source_upload_mb_per_frame"] = String("project_default");
-		r_metrics["streaming_cap_source_upload_mb_per_slice"] = String("project_default");
-		r_metrics["streaming_cap_source_upload_mb_per_second"] = String("project_default");
-		r_metrics["streaming_cap_source_vram_budget_mb"] = String("project_default");
-		r_metrics["streaming_requested_cap_source_vram_budget_mb"] = String("project_default");
-		r_metrics["streaming_cap_source_vram_min_chunks"] = String("project_default");
-		r_metrics["streaming_cap_source_vram_max_chunks"] = String("project_default");
-		r_metrics["streaming_vram_budget_capacity_verified"] = false;
-		r_metrics["streaming_vram_budget_unknown_capacity_fallback"] = false;
-		r_metrics["streaming_vram_budget_unverified"] = false;
-		r_metrics["streaming_upload_frame_cap_hit"] = false;
-		r_metrics["streaming_upload_slice_cap_hit"] = false;
-		r_metrics["streaming_upload_bandwidth_cap_hit"] = false;
-		r_metrics["streaming_chunk_load_cap_hit"] = false;
-		r_metrics["streaming_vram_chunk_cap_hit"] = false;
-		r_metrics["streaming_queue_pressure_active"] = false;
-		r_metrics["streaming_queue_pressure_frames"] = static_cast<int64_t>(0);
-		r_metrics["streaming_vram_cap_hit_frames"] = static_cast<int64_t>(0);
-		r_metrics["streaming_initial_capacity"] = static_cast<int64_t>(0);
-		r_metrics["streaming_current_capacity"] = static_cast<int64_t>(0);
-		r_metrics["streaming_grow_count"] = static_cast<int64_t>(0);
-	}
 
 	if (subsystem_state.rasterizer.is_valid()) {
 		Vector2i tile_grid = subsystem_state.rasterizer->get_tile_grid_size();
@@ -1392,7 +1319,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 		_merge_dictionary(stats, telemetry);
 	} else {
 		stats["visible_splats"] = frame_state.visible_splat_count.load(std::memory_order_acquire);
-		stats["total_splats"] = scene_state.gaussian_data.is_valid() ? scene_state.gaussian_data->get_count() : scene_state.payload_source_splat_count;
+		stats["total_splats"] = _resolve_production_total_splats(scene_state, resource_state);
 		stats["sort_time_ms"] = frame_state.sort_time_ms;
 		stats["render_time_ms"] = frame_state.render_time_ms;
 		stats["frame_count"] = frame_state.frame_counter;
@@ -1611,9 +1538,12 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 	stats["sort_route_label"] = GaussianRenderRouteLabels::describe_sort_route_uid(normalized_sort_route_uid);
 	stats["cull_route_label"] = GaussianRenderRouteLabels::describe_cull_route_uid(normalized_cull_route_uid);
 	const bool resident_payload_active = scene_state.gaussian_data.is_valid() && scene_state.gaussian_data->get_count() > 0;
-	const bool payload_source_active = !resident_payload_active && scene_state.payload_source_splat_count > 0;
-	const String payload_mode = payload_source_active ? String("streamable_uncompressed")
-			: (resident_payload_active ? String("resident_only") : String("empty"));
+	const bool paged_world_active = !resident_payload_active && _is_paged_world(resource_state);
+	const bool payload_source_active = paged_world_active || (!resident_payload_active && scene_state.payload_source_splat_count > 0);
+	// The same names as GaussianSplatWorld::get_payload_mode().
+	const String payload_mode = paged_world_active ? String("hlod_paged_v4")
+			: (payload_source_active ? String("streamable_uncompressed")
+			: (resident_payload_active ? String("resident_only") : String("empty")));
 	const String payload_resident_only_reason = payload_source_active ? String()
 			: (resident_payload_active ? String("resident_payload_no_file_source") : String("no_renderable_payload"));
 	stats["payload_mode"] = payload_mode;
@@ -1639,7 +1569,6 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         ledger["pending_bytes"] = int64_t(ledger_snapshot.pending_bytes);
         ledger["headroom_bytes"] = int64_t(ledger_snapshot.headroom_bytes);
         ledger["refused_reservations"] = int64_t(ledger_snapshot.refused_reservations);
-        ledger["report_only_overruns"] = int64_t(ledger_snapshot.report_only_overruns);
         Dictionary ledger_live;
         for (uint32_t i = 0; i < DeviceVramLedger::CATEGORY_COUNT; ++i) {
             ledger_live[DeviceVramLedger::category_name(DeviceVramLedger::Category(i))] = int64_t(ledger_snapshot.live[i]);
@@ -2817,7 +2746,6 @@ GaussianSplatRenderer::MonitorStreamingSnapshot GaussianSplatRenderer::get_monit
 	FrameStateProvider state_provider(static_cast<const GaussianSplatRenderer *>(this));
 	const IFrameStateView &state_view = state_provider;
 	const DebugState &debug_state = state_view.get_debug_state_view();
-	const SceneState &scene_state = state_view.get_scene_state();
 	const FrameState &frame_state = state_view.get_frame_state_view();
 	const PerformanceMetrics &metrics = state_view.get_performance_state_view().metrics;
 
@@ -2838,10 +2766,5 @@ GaussianSplatRenderer::MonitorStreamingSnapshot GaussianSplatRenderer::get_monit
 	snapshot.metrics_visible_after_culling = metrics.visible_after_culling;
 	snapshot.metrics_rendered_splat_count = metrics.rendered_splat_count;
 	snapshot.frame_visible_splat_count = frame_state.visible_splat_count.load(std::memory_order_acquire);
-	snapshot.has_streaming_data = (scene_state.gaussian_data.is_valid() && scene_state.gaussian_data->get_count() > 0) ||
-			scene_state.payload_source_splat_count > 0 ||
-			scene_state.active_asset.is_valid();
-
-	// has_streaming_system stays false: the chunk route does not run. Its monitors read zero until they go with it.
 	return snapshot;
 }

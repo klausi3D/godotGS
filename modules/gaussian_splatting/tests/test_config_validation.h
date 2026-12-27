@@ -65,33 +65,21 @@ TEST_CASE("[GaussianSplatting][Config] Hidden runtime-affecting ProjectSettings 
 	const StringName renderdoc_key("rendering/gaussian_splatting/renderdoc_compatibility");
 	const StringName depth_test_key("rendering/gaussian_splatting/composite/depth_test");
 	const StringName effector_frequency_key("rendering/gaussian_splatting/effects/sphere_effector_frequency");
-	const StringName vram_budget_key("rendering/gaussian_splatting/streaming/vram_budget_mb");
 
 	CHECK(ps->has_setting(renderdoc_key));
 	CHECK(ps->has_setting(depth_test_key));
 	CHECK(ps->has_setting(effector_frequency_key));
-	CHECK(ps->has_setting(vram_budget_key));
 
 	CHECK_FALSE(bool(ps->get_setting(renderdoc_key)));
 	CHECK(bool(ps->get_setting(depth_test_key)));
 	CHECK(Math::is_equal_approx(double(ps->get_setting(effector_frequency_key)), 2.0));
-	if (ps->property_can_revert(vram_budget_key)) {
-		CHECK(int64_t(ps->property_get_revert(vram_budget_key)) == 2048);
-	}
 
 	// Formerly-hidden keys registered in slice 1 (issues #163 / #172). Defaults
 	// must equal the code defaults the raw reads previously fell back to, so
 	// registration stays behavior-neutral.
-	const StringName sync_loads_key("rendering/gaussian_splatting/streaming/max_sync_fallback_loads_per_frame");
-	const StringName sync_queue_key("rendering/gaussian_splatting/streaming/max_sync_fallback_queue_size");
 	const StringName lod_importance_key("rendering/gaussian_splatting/lod/importance_threshold");
 
-	CHECK(ps->has_setting(sync_loads_key));
-	CHECK(ps->has_setting(sync_queue_key));
 	CHECK(ps->has_setting(lod_importance_key));
-
-	CHECK(int64_t(ps->get_setting(sync_loads_key)) == 1);
-	CHECK(int64_t(ps->get_setting(sync_queue_key)) == 2048);
 	// -1 sentinel = "auto" (leave importance_cull_threshold to the runtime
 	// auto-tuner); registration stays behavior-neutral. Only >= 0 pins a value.
 	CHECK(Math::is_equal_approx(double(ps->get_setting(lod_importance_key)), -1.0));
@@ -324,49 +312,6 @@ TEST_CASE("[GaussianSplatting][Config][Sort] diagnostics/sort_target_time_ms hon
 		project_settings->set_setting(sorting_alias, 3.25f);
 		project_settings->set_setting(gpu_sorting_alias, 1.75f);
 		CHECK(gs::sorting_settings::get_target_sort_time_ms(project_settings, 2.0f) == doctest::Approx(3.25f));
-	}
-}
-
-TEST_CASE("[GaussianSplatting][Config][Lod] lod/diagnostic_logging honors the debug_visualization alias (#167)") {
-	ProjectSettings *project_settings = ProjectSettings::get_singleton();
-	REQUIRE(project_settings != nullptr);
-	register_lod_project_settings(); // ensure the canonical key is registered (idempotent)
-
-	const String canonical_path = "rendering/gaussian_splatting/lod/diagnostic_logging";
-	const String deprecated_path = "rendering/gaussian_splatting/lod/debug_visualization";
-	ProjectSettingGuard canonical_guard(project_settings, canonical_path);
-	ProjectSettingGuard deprecated_guard(project_settings, deprecated_path);
-
-	auto reset_all = [&]() {
-		if (project_settings->has_setting(canonical_path)) {
-			project_settings->set_setting(canonical_path, false); // canonical is builtin; restore default
-		}
-		if (project_settings->has_setting(deprecated_path)) {
-			project_settings->clear(deprecated_path);
-		}
-	};
-	auto load_flag = [&]() {
-		LODConfig config;
-		config.load_from_project_settings();
-		return config.diagnostic_logging;
-	};
-
-	SUBCASE("(a) default: neither key set -> false") {
-		reset_all();
-		CHECK_FALSE(load_flag());
-	}
-
-	SUBCASE("(b) deprecated debug_visualization alias enables diagnostic logging") {
-		reset_all();
-		project_settings->set_setting(deprecated_path, true);
-		CHECK(load_flag());
-	}
-
-	SUBCASE("(c) explicit canonical wins over the deprecated alias") {
-		reset_all();
-		project_settings->set_setting(canonical_path, true);
-		project_settings->set_setting(deprecated_path, false);
-		CHECK(load_flag());
 	}
 }
 
@@ -925,88 +870,71 @@ TEST_CASE("[GaussianSplatting][Config] Startup lists a removed project setting t
 	CHECK(capture.captured_containing("all worlds take the HLOD route now"));
 }
 
-// A memory limit that silently does nothing is worse than none.
-TEST_CASE("[GaussianSplatting][Config] Startup lists every setting of the chunk-streaming route that a project changed, in one warning") {
+// A project from before the removals may set all of them. A memory limit that silently does nothing is worse than none.
+TEST_CASE("[GaussianSplatting][Config] An old project that sets every removed setting starts with one warning that lists them all") {
 	ProjectSettings *project_settings = ProjectSettings::get_singleton();
 	if (project_settings == nullptr) {
 		FAIL("ProjectSettings unavailable for the premise");
 		return;
 	}
 	const String prefix = "rendering/gaussian_splatting/";
-	HashSet<String> listed;
-	for (const gs_retired_settings::Entry &entry : gs_retired_settings::CHUNK_ROUTE_LIST) {
-		CAPTURE(String(entry.key));
-		CHECK_MESSAGE(project_settings->has_setting(prefix + entry.key), "not registered any more: it belongs into LIST");
-		listed.insert(prefix + entry.key);
-	}
 	List<PropertyInfo> registered;
 	project_settings->get_property_list(&registered);
-	int streaming = 0;
 	for (const PropertyInfo &property : registered) {
-		if (property.name.begins_with(prefix + "streaming/")) {
-			++streaming;
-			CHECK_MESSAGE(listed.has(property.name), property.name, " is registered, but nobody tells the project that it does nothing");
-		}
+		CHECK_MESSAGE(!property.name.begins_with(prefix + "streaming/"), property.name, " is registered, but nothing streams chunks any more");
 	}
-	CHECK(streaming > 20);
 
-	const auto warnings = [&]() {
+	LocalVector<String> keys;
+	for (const gs_retired_settings::Entry &entry : gs_retired_settings::LIST) {
+		const String key = prefix + entry.key;
+		CAPTURE(key);
+		CHECK_FALSE(project_settings->has_setting(key));
+		project_settings->set_setting(key, 1);
+		keys.push_back(key);
+	}
+	Vector<String> messages;
+	{
 		ScopedPortabilityWarningCapture capture;
-		gs_retired_settings::warn_if_chunk_route_set(project_settings);
-		return capture.messages;
-	};
-	const String budget = prefix + "streaming/vram_budget_mb", upload = prefix + "streaming/max_upload_mb_per_frame", levels = prefix + "lod/num_levels";
-	ProjectSettingGuard budget_guard(project_settings, budget);
-	ProjectSettingGuard upload_guard(project_settings, upload);
-	ProjectSettingGuard levels_guard(project_settings, levels);
-	for (const String &key : { budget, upload, levels }) {
-		project_settings->set_setting(key, project_settings->property_get_revert(key));
+		GaussianSplatConfigRegistry::initialize_all();
+		messages = capture.messages;
 	}
-	const auto before = warnings();
-	for (int i = 0; i < int(before.size()); ++i) { // the test project may set others
-		CHECK_FALSE((before[i].contains(budget) || before[i].contains(upload) || before[i].contains(levels)));
+	for (const String &key : keys) {
+		project_settings->set_setting(key, Variant()); // removes it
 	}
-	project_settings->set_setting(budget, 1024);
-	project_settings->set_setting(levels, 2);
-	const auto after = warnings();
-	CHECK(after.size() == 1);
-	if (after.size() == 1) {
-		CHECK(after[0].contains(budget + " (use " + prefix + "hlod/route_vram_budget_mb)"));
-		CHECK(after[0].contains(levels));
-		CHECK_FALSE(after[0].contains(upload));
+
+	CHECK(messages.size() == 1);
+	if (messages.size() == 1) {
+		const String text = messages[0] + "\n";
+		for (const String &key : keys) {
+			CAPTURE(key);
+			CHECK((text.contains("\n  " + key + "\n") || text.contains("\n  " + key + " (")));
+		}
+		CHECK(text.contains("streaming/vram_budget_mb (use " + prefix + "hlod/route_vram_budget_mb)"));
 	}
 }
 
 // A limit for phones only is as dead as any other, and the desktop editor is where its author reads the warning.
-TEST_CASE("[GaussianSplatting][Config] Startup lists a setting of the chunk-streaming route that is changed only for another platform") {
+TEST_CASE("[GaussianSplatting][Config] Startup names the live setting for a removed one that is set only for another platform") {
 	ProjectSettings *project_settings = ProjectSettings::get_singleton();
 	if (project_settings == nullptr) {
 		FAIL("ProjectSettings unavailable for the premise");
 		return;
 	}
 	const String prefix = "rendering/gaussian_splatting/", feature = ".gs_test_feature";
-	const String budget = prefix + "streaming/vram_budget_mb", upload = prefix + "streaming/max_upload_mb_per_frame";
+	const String budget = prefix + "streaming/vram_budget_mb";
 	const String live = prefix + "hlod/route_vram_budget_mb";
 	const String longer = budget + "_other"; // Begins with the name of a listed setting, but is not one.
-	ProjectSettingGuard budget_guard(project_settings, budget);
 	ProjectSettingGuard override_guard(project_settings, budget + feature);
-	ProjectSettingGuard upload_guard(project_settings, upload);
-	ProjectSettingGuard upload_override_guard(project_settings, upload + feature);
 	ProjectSettingGuard live_guard(project_settings, live + feature);
 	ProjectSettingGuard longer_guard(project_settings, longer + feature);
-	project_settings->set_setting(budget, project_settings->property_get_revert(budget));
 	project_settings->set_setting(budget + feature, 1024);
-	project_settings->set_setting(upload, project_settings->property_get_revert(upload));
-	project_settings->set_setting(upload + feature, project_settings->property_get_revert(upload)); // the default changes nothing
 	project_settings->set_setting(live + feature, 1024); // still works
 	project_settings->set_setting(longer + feature, 1024);
 
 	ScopedPortabilityWarningCapture capture;
-	gs_retired_settings::warn_if_chunk_route_set(project_settings);
+	gs_retired_settings::warn_if_set(project_settings);
 	CHECK(capture.messages.size() == 1);
 	CHECK(capture.captured_containing("\n  " + budget + feature + " (use " + live + ")"));
-	CHECK_FALSE(capture.captured_containing("\n  " + budget + " ")); // the setting itself has its default
-	CHECK_FALSE(capture.captured_containing(upload));
 	CHECK_FALSE(capture.captured_containing(live + feature));
 	CHECK_FALSE(capture.captured_containing(longer));
 }
@@ -1755,100 +1683,6 @@ TEST_CASE("[GaussianSplatting][Config] SortKeyConfig bit allocation consistency"
 		config.depth_bits = 16;
 		CHECK(config.tile_bits + config.depth_bits == config.key_bits);
 	}
-}
-
-// =============================================================================
-// Live LODConfig validation
-// =============================================================================
-
-TEST_CASE("[GaussianSplatting][Config] LODConfig calculate_lod_level handles disabled and near-zero distances") {
-	LODConfig config;
-	config.reset_to_defaults();
-	config.enabled = false;
-
-	CHECK(config.calculate_lod_level(0.0f) == 0);
-	CHECK(config.calculate_lod_level(25.0f) == 0);
-	CHECK(config.calculate_lod_level(100.0f) == 0);
-
-	config.enabled = true;
-
-	CHECK(config.calculate_lod_level(0.0f) == 0);
-	CHECK(config.calculate_lod_level(0.0001f) == 0);
-	CHECK(config.calculate_lod_level(0.001f) == 0);
-	CHECK(config.calculate_lod_level(12.5f) == 0);
-}
-
-TEST_CASE("[GaussianSplatting][Config] LODConfig calculate_lod_level boundary mapping is explicit") {
-	LODConfig config;
-	config.reset_to_defaults();
-	config.enabled = true;
-	config.num_levels = 4;
-	config.max_distance = 100.0f;
-	config.base_threshold = 10.0f;
-
-	CHECK(config.calculate_lod_level(24.9999f) == 0);
-	CHECK_MESSAGE(config.calculate_lod_level(25.0f) == 1,
-			"Exact 25.0 enters LOD 1 because calculate_lod_level() is driven by max_distance/num_levels.");
-	CHECK(config.calculate_lod_level(25.0001f) == 1);
-	CHECK(config.calculate_lod_level(49.9999f) == 1);
-	CHECK_MESSAGE(config.calculate_lod_level(50.0f) == 2,
-			"Exact 50.0 enters LOD 2 under the current live floor/clamp mapping.");
-	CHECK(config.calculate_lod_level(50.0001f) == 2);
-	CHECK(config.calculate_lod_level(99.9999f) == 2);
-	CHECK_MESSAGE(config.calculate_lod_level(100.0f) == 3,
-			"Exact max_distance lands on the farthest LOD level in the live implementation.");
-	CHECK(config.calculate_lod_level(100.0001f) == 3);
-	CHECK(config.calculate_lod_level(1000.0f) == 3);
-}
-
-TEST_CASE("[GaussianSplatting][Config] LODConfig distance thresholds follow base-threshold progression") {
-	LODConfig config;
-	config.reset_to_defaults();
-	config.base_threshold = 10.0f;
-	config.max_distance = 100.0f;
-
-	CHECK(config.get_distance_threshold(-1) == doctest::Approx(10.0f));
-	CHECK(config.get_distance_threshold(0) == doctest::Approx(10.0f));
-	CHECK(config.get_distance_threshold(1) == doctest::Approx(20.0f));
-	CHECK(config.get_distance_threshold(2) == doctest::Approx(40.0f));
-	CHECK(config.get_distance_threshold(3) == doctest::Approx(80.0f));
-	CHECK_MESSAGE(config.get_distance_threshold(4) == doctest::Approx(100.0f),
-			"Distance thresholds double from base_threshold and clamp at max_distance.");
-}
-
-TEST_CASE("[GaussianSplatting][Config] LODConfig helper mappings match the live implementation") {
-	LODConfig config;
-	config.reset_to_defaults();
-	config.base_threshold = 10.0f;
-	config.max_distance = 100.0f;
-
-	CHECK(config.get_splat_skip_factor(0) == 1);
-	CHECK(config.get_splat_skip_factor(1) == 2);
-	CHECK(config.get_splat_skip_factor(2) == 4);
-	CHECK(config.get_splat_skip_factor(3) == 8);
-
-	config.splat_skip_enabled = false;
-	CHECK(config.get_splat_skip_factor(3) == 1);
-	config.splat_skip_enabled = true;
-
-	CHECK(config.get_sh_band_for_lod(0) == 3);
-	CHECK(config.get_sh_band_for_lod(1) == 2);
-	CHECK(config.get_sh_band_for_lod(2) == 1);
-	CHECK(config.get_sh_band_for_lod(3) == 0);
-	CHECK(config.get_sh_band_for_lod(4) == 0);
-
-	config.sh_reduction_enabled = false;
-	CHECK(config.get_sh_band_for_lod(3) == 3);
-	config.sh_reduction_enabled = true;
-
-	CHECK(config.get_opacity_multiplier(0.0f) == doctest::Approx(1.0f));
-	CHECK(config.get_opacity_multiplier(10.0f) == doctest::Approx(1.0f));
-	CHECK(config.get_opacity_multiplier(55.0f) == doctest::Approx(0.5f));
-	CHECK(config.get_opacity_multiplier(100.0f) == doctest::Approx(0.0f));
-	CHECK(config.get_opacity_multiplier(120.0f) == doctest::Approx(0.0f));
-
-	config.opacity_fade_enabled = false;
-	CHECK(config.get_opacity_multiplier(55.0f) == doctest::Approx(1.0f));
 }
 
 // =============================================================================

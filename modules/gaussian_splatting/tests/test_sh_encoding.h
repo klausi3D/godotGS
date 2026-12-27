@@ -19,7 +19,6 @@
 #include "../renderer/quantization_config.h"
 #include "../renderer/sh_config.h"
 #include "../renderer/splat_ref_encoding.h"
-#include "../lod/lod_config.h"
 
 #include "core/math/projection.h"
 #include "core/math/transform_3d.h"
@@ -128,7 +127,7 @@ TEST_CASE("[GaussianSplatting][SHEncoding] Production SH metadata bounds compact
     }
 }
 
-TEST_CASE("[GaussianSplatting][SHEncoding] SH4 config and relative LOD quality remain observable") {
+TEST_CASE("[GaussianSplatting][SHEncoding] SH4 config validates every degree") {
     SHConfig config;
     CHECK(config.sh_bands == SH_BAND_4);
     CHECK(config.validate());
@@ -141,27 +140,6 @@ TEST_CASE("[GaussianSplatting][SHEncoding] SH4 config and relative LOD quality r
     }
     config.reset_to_defaults();
     CHECK(config.sh_bands == SH_BAND_4);
-    LODConfig lod;
-    lod.sh_reduction_enabled = true;
-    for (int maximum = 0; maximum <= 4; maximum++) {
-        for (int level = 0; level < 8; level++) {
-            CHECK(lod.get_sh_band_for_lod(level, maximum) == MAX(0, maximum - level));
-        }
-    }
-    lod.sh_reduction_enabled = false;
-    CHECK(lod.get_sh_band_for_lod(7, 4) == 4);
-    CHECK(lod.get_sh_band_for_lod(7, 3) == 3);
-    CHECK(lod.get_sh_band_for_lod(7) == 3); // Existing standalone caller contract.
-    ChunkLODMetadata chunks[2];
-    chunks[0].sh_band_level = 4;
-    chunks[1].sh_band_level = 3;
-    LODDebugStats stats;
-    stats.update_from_chunks(chunks, 2);
-    CHECK(stats.sh_band_counts[4] == 1);
-    CHECK(stats.sh_band_counts[3] == 1);
-    CHECK(stats.to_string().contains("SH4:1"));
-    stats.reset();
-    CHECK(stats.sh_band_counts[4] == 0);
 }
 
 TEST_CASE("[GaussianSplatting][SHEncoding] Visible reference carries bounded per-chunk SH quality") {

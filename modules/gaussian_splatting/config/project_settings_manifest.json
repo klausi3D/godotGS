@@ -173,14 +173,6 @@
       "visibility": "editor_visible"
     },
     {
-      "owner": "Streaming pipeline/visibility/VRAM regulators",
-      "prefix": "rendering/gaussian_splatting/streaming/",
-      "publicness": "public",
-      "reload_semantics": "settings_changed",
-      "scope": "runtime",
-      "visibility": "editor_visible"
-    },
-    {
       "owner": "GaussianSplatWorld3D",
       "prefix": "rendering/gaussian_splatting/world/",
       "publicness": "public",
@@ -834,29 +826,6 @@
       "test_coverage": "inventory_only"
     },
     {
-      "effective_state": "LODConfig/GPUCuller.blend_distance",
-      "key": "rendering/gaussian_splatting/lod/blend_distance",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "LODConfig/GPUCuller.blend_enabled",
-      "key": "rendering/gaussian_splatting/lod/blend_enabled",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "LODConfig/GPUCuller.diagnostic_logging",
-      "key": "rendering/gaussian_splatting/lod/debug_visualization",
-      "notes": "Deprecated alias (#167): renamed to lod/diagnostic_logging. Still read as a read-only fallback (with a one-time deprecation warning) so existing project.godot files keep working; not auto-migrated on save, so rename it to the canonical key to stop the warning.",
-      "publicness": "deprecated_alias",
-      "test_coverage": "covered"
-    },
-    {
-      "effective_state": "LODConfig/GPUCuller.diagnostic_logging",
-      "key": "rendering/gaussian_splatting/lod/diagnostic_logging",
-      "notes": "Canonical diagnostic LOG-GATE (#167): gates a periodic LOD diagnostic log line and the LOD config-summary print. NOT a visual toggle (it does not render LOD level colors). Renamed from the misleading lod/debug_visualization, which is kept as a read-only deprecated alias.",
-      "test_coverage": "covered"
-    },
-    {
       "effective_state": "LODConfig/GPUCuller.enabled",
       "key": "rendering/gaussian_splatting/lod/enabled",
       "test_coverage": "inventory_only"
@@ -886,11 +855,6 @@
       "test_coverage": "partial"
     },
     {
-      "effective_state": "LODConfig/GPUCuller.hysteresis_zone",
-      "key": "rendering/gaussian_splatting/lod/hysteresis_zone",
-      "test_coverage": "inventory_only"
-    },
-    {
       "effective_state": "LODConfig/GPUCuller.importance_threshold",
       "key": "rendering/gaussian_splatting/lod/importance_threshold",
       "notes": "Registered in register_lod_project_settings() (lod/lod_config.cpp) with a float range hint. Default is a -1 sentinel = 'auto': GPUCuller leaves importance_cull_threshold to the runtime overflow auto-tuner (the raw read used to fall back to the tuned member); only an explicit override (>= 0) pins a fixed threshold, so registration is behavior-neutral. Global baseline behind the per-renderer cull/importance_threshold (#163).",
@@ -904,26 +868,6 @@
     {
       "effective_state": "LODConfig/GPUCuller.min_screen_size_pixels",
       "key": "rendering/gaussian_splatting/lod/min_screen_size_pixels",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "LODConfig/GPUCuller.num_levels",
-      "key": "rendering/gaussian_splatting/lod/num_levels",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "LODConfig/GPUCuller.opacity_fade_enabled",
-      "key": "rendering/gaussian_splatting/lod/opacity_fade_enabled",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "LODConfig/GPUCuller.sh_reduction_enabled",
-      "key": "rendering/gaussian_splatting/lod/sh_reduction_enabled",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "LODConfig/GPUCuller.splat_skip_enabled",
-      "key": "rendering/gaussian_splatting/lod/splat_skip_enabled",
       "test_coverage": "inventory_only"
     },
     {
@@ -1165,173 +1109,6 @@
       "scope": "debug",
       "test_coverage": "inventory_only",
       "visibility": "editor_visible"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.async_pack_enabled",
-      "key": "rendering/gaussian_splatting/streaming/async_pack_enabled",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.auto_regulate_enabled",
-      "key": "rendering/gaussian_splatting/streaming/auto_regulate_enabled",
-      "test_coverage": "covered"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.chunk_frustum_culling_enabled",
-      "key": "rendering/gaussian_splatting/streaming/chunk_frustum_culling_enabled",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.chunk_frustum_padding",
-      "key": "rendering/gaussian_splatting/streaming/chunk_frustum_padding",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.eviction_hysteresis_frames",
-      "key": "rendering/gaussian_splatting/streaming/eviction_hysteresis_frames",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.max_chunk_loads_per_frame",
-      "key": "rendering/gaussian_splatting/streaming/max_chunk_loads_per_frame",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.max_chunks_in_vram",
-      "key": "rendering/gaussian_splatting/streaming/max_chunks_in_vram",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.max_evictions_per_frame",
-      "key": "rendering/gaussian_splatting/streaming/max_evictions_per_frame",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.max_pack_jobs_in_flight",
-      "key": "rendering/gaussian_splatting/streaming/max_pack_jobs_in_flight",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.max_prefetch_chunk_scan_per_frame",
-      "key": "rendering/gaussian_splatting/streaming/max_prefetch_chunk_scan_per_frame",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.max_prefetch_loads_per_frame",
-      "key": "rendering/gaussian_splatting/streaming/max_prefetch_loads_per_frame",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.max_sync_fallback_loads_per_frame",
-      "key": "rendering/gaussian_splatting/streaming/max_sync_fallback_loads_per_frame",
-      "notes": "Registered in the manager streaming block (core/gaussian_splat_manager.cpp) with an int range hint; default 1 mirrors SchedulerState::DEFAULT_SYNC_FALLBACK_LOADS_PER_FRAME (the read hard-caps at 8) so registration is behavior-neutral (#163).",
-      "test_coverage": "partial"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.max_sync_fallback_queue_size",
-      "key": "rendering/gaussian_splatting/streaming/max_sync_fallback_queue_size",
-      "notes": "Registered in the manager streaming block (core/gaussian_splat_manager.cpp) with an int range hint; default 2048 mirrors SchedulerState::DEFAULT_SYNC_FALLBACK_QUEUE_SIZE (the read floors at 64) so registration is behavior-neutral (#163).",
-      "test_coverage": "partial"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.max_upload_mb_per_frame",
-      "key": "rendering/gaussian_splatting/streaming/max_upload_mb_per_frame",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.max_upload_mb_per_second",
-      "key": "rendering/gaussian_splatting/streaming/max_upload_mb_per_second",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.max_upload_mb_per_slice",
-      "key": "rendering/gaussian_splatting/streaming/max_upload_mb_per_slice",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.max_visible_chunk_scan_per_frame",
-      "key": "rendering/gaussian_splatting/streaming/max_visible_chunk_scan_per_frame",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.min_chunks_in_vram",
-      "key": "rendering/gaussian_splatting/streaming/min_chunks_in_vram",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.pack_worker_threads",
-      "key": "rendering/gaussian_splatting/streaming/pack_worker_threads",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.predictive_prefetch_enabled",
-      "key": "rendering/gaussian_splatting/streaming/predictive_prefetch_enabled",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.prefetch_lookahead_distance",
-      "key": "rendering/gaussian_splatting/streaming/prefetch_lookahead_distance",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.queue_pressure_candidate_scan_throttle_enabled",
-      "key": "rendering/gaussian_splatting/streaming/queue_pressure_candidate_scan_throttle_enabled",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.queue_pressure_candidate_scan_throttle_min_queue_depth",
-      "key": "rendering/gaussian_splatting/streaming/queue_pressure_candidate_scan_throttle_min_queue_depth",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.queue_pressure_prefetch_scan_cap",
-      "key": "rendering/gaussian_splatting/streaming/queue_pressure_prefetch_scan_cap",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.queue_pressure_visible_scan_cap",
-      "key": "rendering/gaussian_splatting/streaming/queue_pressure_visible_scan_cap",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.regulation_step_percent",
-      "key": "rendering/gaussian_splatting/streaming/regulation_step_percent",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.validate_upload_payload_checksums",
-      "key": "rendering/gaussian_splatting/streaming/validate_upload_payload_checksums",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.vram_budget_mb",
-      "key": "rendering/gaussian_splatting/streaming/vram_budget_mb",
-      "test_coverage": "covered"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.vram_warning_threshold_percent",
-      "key": "rendering/gaussian_splatting/streaming/vram_warning_threshold_percent",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.zero_visible_recovery_cooldown_frames",
-      "key": "rendering/gaussian_splatting/streaming/zero_visible_recovery_cooldown_frames",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.zero_visible_recovery_log_interval_frames",
-      "key": "rendering/gaussian_splatting/streaming/zero_visible_recovery_log_interval_frames",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.zero_visible_recovery_mode",
-      "key": "rendering/gaussian_splatting/streaming/zero_visible_recovery_mode",
-      "test_coverage": "inventory_only"
-    },
-    {
-      "effective_state": "StreamingUploadPipeline/StreamingVisibilityController/VRAMBudgetRegulator.zero_visible_recovery_trigger_frames",
-      "key": "rendering/gaussian_splatting/streaming/zero_visible_recovery_trigger_frames",
-      "test_coverage": "inventory_only"
     },
     {
       "effective_state": "GaussianSplatWorld3D.strict_identity_transform",

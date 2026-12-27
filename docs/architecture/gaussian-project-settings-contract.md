@@ -153,7 +153,7 @@ chunk is negligible and was dropped. Adaptive/variable chunk sizing is tracked i
 deleted; each is now a `removed` entry in `retired_settings` (kept in
 `public_settings` for public API history). This change is behavior-neutral.
 
-Renamed in settings-hygiene closeout slice S7 (renames): three misleadingly-named
+Renamed in settings-hygiene closeout slice S7 (renames): two misleadingly-named
 public keys were renamed to truthful names, each keeping the old spelling as a
 read-only **deprecated alias** so existing `project.godot` files keep working. The
 effective value is unchanged: the canonical key wins when explicitly set,
@@ -163,11 +163,8 @@ default with no warning. The deprecated alias is **not** automatically migrated 
 save — rename it to the canonical key manually in `project.godot` to stop the
 warning.
 
-- `lod/debug_visualization` → `lod/diagnostic_logging` (#167). It is a diagnostic
-  LOG-gate (it gates a periodic LOD diagnostic log line and the config-summary
-  print), not a visual toggle — it never rendered LOD level colors. The C++ member
-  was renamed to `diagnostic_logging`; the `debug_visualization` key in the bound
-  LOD stats dictionary is kept for telemetry back-compat.
+- `lod/debug_visualization` → `lod/diagnostic_logging` (#167) was the third. Both are removed since, with the
+  chunk-streaming route.
 - `sorting/target_sort_time_ms` → `diagnostics/sort_target_time_ms` (#168). It is a
   telemetry-only logging target (the `meets_target` reference and reported
   `target_ms`), not adaptive. The canonical key now accepts **two** older spellings
@@ -249,8 +246,6 @@ Status, verified against the code on 2026-10-01:
 
 | Key | Status | Where |
 | --- | --- | --- |
-| `rendering/gaussian_splatting/streaming/max_sync_fallback_loads_per_frame` | Registered (`GLOBAL_DEF`, #473) | `GaussianSplatManager::initialize_module()` (`core/gaussian_splat_manager.cpp`) |
-| `rendering/gaussian_splatting/streaming/max_sync_fallback_queue_size` | Registered (`GLOBAL_DEF`, #473) | `GaussianSplatManager::initialize_module()` (`core/gaussian_splat_manager.cpp`) |
 | `rendering/gaussian_splatting/lod/importance_threshold` | Registered (`GLOBAL_DEF`, #473) | `register_lod_project_settings()` (`lod/lod_config.cpp`) |
 | `rendering/gaussian_splatting/cull/frustum_plane_slack` | **Still unregistered.** It is a raw read with a fallback, clamped to `1.0..8.0` | `GPUCuller::update_culling_settings()` (`interfaces/gpu_culler.cpp`) |
 
