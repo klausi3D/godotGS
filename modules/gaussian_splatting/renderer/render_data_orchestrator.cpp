@@ -745,6 +745,7 @@ void GaussianSplatRenderer::apply_world_submission_settings(const GaussianSplatW
 
 void GaussianSplatRenderer::_clear_world_submission_contract() {
     release_hlod_resources();
+    _refuse_incoming_world(); // Nothing is drawn that it could wait beside.
     release_hlod_committed_edit(); // The edited snapshot keeps the world, its leaves and a V4 package alive.
     unsaved_hlod_edits.store(false, std::memory_order_release); // The streamer went with the resources.
     get_resource_state().hlod_snapshot.unref();

@@ -233,6 +233,16 @@ struct ResourceState {
         bool waits() const { return active && streamer.is_null(); }
     };
     HlodPendingCandidate hlod_pending_candidate;
+    // #1933: a world packed on a worker and uploaded in portions beside the bundle that is drawn. It is no candidate: nothing of it
+    // is published before its world is submitted, and the bundle built for it then takes the atlas over. Render thread.
+    struct HlodIncomingWorld {
+        std::shared_ptr<const gs_hlod_pack::PackedWorld> packed;
+        HlodBundle atlas; // Owns the atlas buffer alone.
+        uint64_t atlas_records = 0; // The world's, and the tail for the splat objects.
+        uint32_t uploaded_records = 0;
+        bool is_complete() const { return packed && atlas.owned_count != 0 && uploaded_records == packed->records; }
+    };
+    HlodIncomingWorld hlod_incoming;
     uint64_t hlod_committed_world = 0; // Snapshot instance id of the last committed world bundle; a release keeps it.
     // During a streamed resize a camera can render into the existing grid
     // while the requested grid and the old atlas cannot coexist. The full
