@@ -999,23 +999,15 @@ renumbers itself from 1 on the docs site.
 | Item | What it is |
 | --- | --- |
 | **#320** | `O(total_chunks)` work in streaming visibility, LOD, eviction and atlas registry. |
-| **#786** | `qa_stream_visual_smoke` never reaches visual readiness on a real GPU (luma variance 0.00009 against a 0.0002 gate, reproducibly). The scene is quarantined. |
+| **#786** | `qa_stream_visual_smoke` never reaches visual readiness on a real GPU (luma variance 0.00009 against a 0.0002 gate, reproducibly). The scene is deleted; `qa_stream_paged_world` replaces it. |
 | **#883** | GPU streaming stress `frame_p95_to_avg_ratio` 3.69 on an idle runner. |
 | *(no issue)* | The **50M chunked open-world asset** must become a passing lane, not a contract. |
 
-**Streaming's QA coverage is entirely switched off.** All four streaming QA scenes are
-quarantined at `tests/examples/godot/test_project/scripts/qa_test_runner.gd:51-84`:
-`qa_stream_visual_smoke` (#786), `qa_stream_multi_asset` ("until the runtime surface can
-prove true resident/streaming coexistence"), `qa_stream_chunk_loading` and
-`qa_stream_eviction_churn` (both "streaming monitors not populated"). The last three carry
-no issue number. **Un-quarantining them is now alpha work rather than v1.0 work.**
-
-Recording them as accepted alpha limitations under §8 is **not** an equivalent route, and
-an earlier revision of this section wrongly offered it as one. A switched-off scene is a
-coverage gap, not a user-facing defect: it has no symptom a user can hit and no workaround,
-and it cannot satisfy the limitations page's fifth admission bullet — evidence that the
-limitation does not hide a renderer correctness failure — because a disabled scene is
-exactly the thing that could be hiding one. The three unnumbered entries need issues first.
+**Streaming has one QA scene.** `qa_stream_paged_world` flies through a paged world and compares the
+final picture with a committed reference. It replaces four scenes that were written for the chunk route and
+stayed quarantined until they were deleted: `qa_stream_visual_smoke` (#786), `qa_stream_multi_asset`,
+`qa_stream_chunk_loading` and `qa_stream_eviction_churn`. Loading and eviction are checked by the runtime
+tests `World Streaming Gate` and `HLOD Streaming Stress`.
 
 **#928 is closed** by #988. What remains of its symptom is upstream and
 disclosed as #989 (§8.1).
