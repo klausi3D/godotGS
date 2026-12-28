@@ -4,8 +4,6 @@
 #ifdef TOOLS_ENABLED
 
 #include "editor/inspector/editor_inspector.h"
-#include "core/math/color.h"
-#include "core/math/vector3.h"
 #include "core/templates/hash_set.h"
 #include "core/variant/callable.h"
 #include "../core/gaussian_splat_asset.h"
@@ -15,8 +13,6 @@ class GaussianSplatNode3D;
 class Label;
 class Container;
 class CheckButton;
-class SpinBox;
-class ColorPickerButton;
 class OptionButton;
 
 // Custom property editor for GaussianData
@@ -61,17 +57,7 @@ public:
 class GaussianSplatNodeInspectorPlugin : public EditorInspectorPlugin {
     GDCLASS(GaussianSplatNodeInspectorPlugin, EditorInspectorPlugin);
 
-    struct BrushSessionState {
-        Vector3 center = Vector3();
-        double radius = 1.5;
-        double strength = 0.5;
-        double hardness = 1.0;
-        Color color = Color(1.0, 0.8, 0.6, 1.0);
-        bool has_center = false;
-    };
-
     GaussianEditorPlugin *editor_plugin = nullptr;
-    BrushSessionState brush_session_state;
 
     // #839 round 3: the set of debug/* property paths for which parse_begin()
     // ACTUALLY built a replacement control, recorded while it builds them.
@@ -110,14 +96,6 @@ class GaussianSplatNodeInspectorPlugin : public EditorInspectorPlugin {
     void _on_debug_draw_mode_selected(int p_index, ObjectID p_node_id, OptionButton *p_source);
     void _on_runtime_preview_toggled(bool p_pressed, ObjectID p_node_id, OptionButton *p_preview_mode);
     void _on_residency_hud_toggled(bool p_pressed, ObjectID p_node_id);
-    void _on_brush_center_changed(double p_value, int p_axis);
-    void _on_brush_radius_changed(double p_value);
-    void _on_brush_strength_changed(double p_value);
-    void _on_brush_hardness_changed(double p_value);
-    void _on_brush_color_changed(const Color &p_color);
-    void _on_apply_brush_pressed(ObjectID p_node_id, SpinBox *p_cx, SpinBox *p_cy, SpinBox *p_cz, SpinBox *p_radius, SpinBox *p_strength, SpinBox *p_hardness, ColorPickerButton *p_color);
-    void _on_commit_brush_pressed(ObjectID p_node_id);
-    void _on_revert_brush_pressed(ObjectID p_node_id);
     void _on_bake_color_grading_pressed(ObjectID p_node_id);
     void _on_restore_color_grading_pressed(ObjectID p_node_id);
 

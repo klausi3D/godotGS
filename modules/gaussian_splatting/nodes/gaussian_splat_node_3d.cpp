@@ -156,19 +156,7 @@ void GaussianSplatNode3D::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_painterly_seed"), &GaussianSplatNode3D::get_painterly_seed);
     ADD_PROPERTY(PropertyInfo(Variant::INT, "painterly/seed", PROPERTY_HINT_RANGE, "0,65535,1"), "set_painterly_seed", "get_painterly_seed");
 
-    // #997/#851: `painterly/material` was authored in four places across the
-    // shipped demo scenes (tests/examples/godot/test_project/scenes/
-    // testlevel.tscn:405,553,558 and ancient_corinth.tscn:116) against a
-    // property that was never bound, so Godot discarded it at scene load and
-    // painterly silently rendered the baseline. Binding it repairs
-    // already-authored intent; it is not new API surface.
-    //
-    // Only ancient_corinth.tscn starts rendering painterly as a result.
-    // testlevel.tscn's three GaussianSplatNode3D share one World3D, so
-    // _is_renderer_shared_with_other_content() is true there and
-    // apply_renderer_settings() forces painterly off and skips the material
-    // push entirely. That is #329's P2 contract, not a defect of this binding,
-    // and it is unchanged here.
+    // Existing scenes reference PainterlyMaterial subresources through this property (#997).
     ClassDB::bind_method(D_METHOD("set_painterly_material", "material"), &GaussianSplatNode3D::set_painterly_material);
     ClassDB::bind_method(D_METHOD("get_painterly_material"), &GaussianSplatNode3D::get_painterly_material);
     ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "painterly/material", PROPERTY_HINT_RESOURCE_TYPE, "PainterlyMaterial"),
@@ -651,34 +639,22 @@ void GaussianSplatNode3D::_notification(int p_what) {
 }
 
 void GaussianSplatNode3D::_validate_property(PropertyInfo &p_property) const {
+    // The painterly pass is gone. Keep authored values when resaving an old scene.
+    if (p_property.name.begins_with("painterly/")) {
+        p_property.usage = PROPERTY_USAGE_NO_EDITOR;
+        return;
+    }
+
+    // Only the renderer-wide quality controls are hidden on non-owner peers.
+    // Debug overlays work on a shared renderer as the union over all peers (#831).
     if (_is_renderer_shared_with_other_content(renderer)) {
-        // Color grading stays visible on every node even when the renderer is
-        // shared: each node pushes its own grading to the renderer (last
-        // write wins until per-submission grading lands). Painterly and
-        // renderer-wide quality knobs (lod_bias, max_splats) remain
-        // renderer-wide and are hidden here on non-owner peers — see
-        // gaussian_splat_node_helpers.cpp for the ownership/silent-drop logic
-        // these match.
-        //
-        // The four debug overlay toggles are deliberately NOT in this list
-        // since #831: they are pushed as the union over all peers, so they
-        // work on a shared renderer and must stay editable. Hiding them was
-        // the visible half of a suppression that made them unreachable in
-        // every scene with more than one splat node.
-        if (p_property.name.begins_with("painterly/") ||
-                p_property.name == "quality/lod_bias" ||
+        if (p_property.name == "quality/lod_bias" ||
                 p_property.name == "quality/max_splat_count") {
             p_property.usage = PROPERTY_USAGE_NO_EDITOR;
             return;
         }
     }
 
-    // Hide painterly settings if disabled
-    if (!enable_painterly) {
-        if (p_property.name.begins_with("painterly/") && p_property.name != "painterly/enabled") {
-            p_property.usage = PROPERTY_USAGE_NO_EDITOR;
-        }
-    }
     // Hide per-instance wind controls unless override is enabled.
     if (!wind_override_enabled) {
         if (p_property.name == "rendering/wind_enabled" ||
@@ -1364,7 +1340,7 @@ void GaussianSplatNode3D::set_painterly_material(const Ref<PainterlyMaterial> &p
     // the node is alone again -- the user has to assign it a second time.
     // That is the existing contract for the five painterly scalars and is
     // matched deliberately rather than quietly diverged from; the inspector
-    // hides `painterly/*` on a shared renderer (_validate_property) so the
+    // hides `painterly/*` on every node (_validate_property) so the
     // editor path cannot hit it silently. Widening this is a separate change
     // that should move all six together.
     if (_is_renderer_shared_with_other_content(renderer)) {
