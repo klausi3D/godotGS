@@ -51,6 +51,75 @@ void _remove_ply_fixture(const String &p_path) {
 
 } // namespace
 
+struct PLYLoaderMemoryTestAccess {
+    static void set_budget(uint64_t p_bytes) { PLYLoader::load_budget_override = p_bytes; }
+    static uint64_t budget() { return PLYLoader::get_load_budget_bytes(); }
+    static uint64_t peak_for_count(PLYLoader &p_loader, int p_count, uint64_t p_buffer_bytes) {
+        p_loader.header.vertex_count = p_count;
+        p_loader.header.sh_rest_per_channel = 24;
+        return p_loader.get_decode_peak_bytes(p_buffer_bytes, 0);
+    }
+};
+
+TEST_CASE("[GaussianSplatting][PLY] #762 compact PLY is refused before expanding past the load budget") {
+    constexpr int vertex_count = 64;
+    for (const bool binary : { true, false }) {
+        CAPTURE(binary);
+        const String path = _make_ply_fixture_path(binary ? "budget_binary" : "budget_ascii");
+        Ref<FileAccess> file = FileAccess::open(path, FileAccess::WRITE);
+        if (file.is_null()) {
+            FAIL("Could not create compact PLY fixture");
+            return;
+        }
+        file->store_string(vformat("ply\nformat %s 1.0\nelement vertex %d\n"
+                                   "property uchar x\nproperty uchar y\nproperty uchar z\nend_header\n",
+                binary ? "binary_little_endian" : "ascii", vertex_count));
+        for (int i = 0; i < vertex_count; ++i) {
+            if (binary) {
+                file->store_8(i);
+                file->store_8(0);
+                file->store_8(0);
+            } else {
+                file->store_line(vformat("%d 0 0", i));
+            }
+        }
+        file.unref();
+
+        constexpr uint64_t small_budget = 1024;
+        constexpr uint64_t splat_bytes = uint64_t(vertex_count) * sizeof(Gaussian);
+        CHECK(FileAccess::get_size(path) < int64_t(small_budget));
+        CHECK(splat_bytes > small_budget);
+        // Even a budget that fits every expanded splat must pay for decoding.
+        for (const uint64_t budget : { small_budget, splat_bytes }) {
+            CAPTURE(budget);
+            PLYLoader refused;
+            PLYLoaderMemoryTestAccess::set_budget(budget);
+            const Error error = refused.load_file(path);
+            PLYLoaderMemoryTestAccess::set_budget(0);
+            CHECK(error == ERR_OUT_OF_MEMORY);
+            CHECK(refused.get_splat_count() == 0);
+        }
+
+        PLYLoader control;
+        CHECK(control.load_file(path) == OK);
+        CHECK(control.get_splat_count() == vertex_count);
+        _remove_ply_fixture(path);
+        DirAccess::remove_absolute(path.get_basename() + ".gsplatcache");
+    }
+}
+
+TEST_CASE("[GaussianSplatting][PLY] #762 peak memory estimate holds at the PLY count limit") {
+    constexpr int count = 1 << 30; // Largest vertex count parse_header accepts.
+    constexpr uint64_t decode_bytes = 16ull * 1024 * 1024;
+    constexpr uint64_t expected = uint64_t(count) * (sizeof(Gaussian) + 2 * 21 * sizeof(Vector3)) + decode_bytes;
+    PLYLoader loader;
+    CHECK(PLYLoaderMemoryTestAccess::peak_for_count(loader, count, decode_bytes) == expected);
+    CHECK(PLYLoaderMemoryTestAccess::peak_for_count(loader, count, UINT64_MAX) == UINT64_MAX);
+    // A machine may use at least half of its memory for a load, however full it is right now.
+    const int64_t physical = OS::get_singleton()->get_memory_info().get("physical", -1);
+    CHECK(PLYLoaderMemoryTestAccess::budget() >= (physical > 0 ? uint64_t(physical) / 2 : UINT64_MAX));
+}
+
 TEST_CASE("[GaussianSplatting][PLY] parse minimal binary PLY") {
     // Write test PLY to temp file
     const String path = _make_ply_fixture_path("minimal");

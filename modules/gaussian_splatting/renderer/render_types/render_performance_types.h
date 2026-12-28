@@ -47,10 +47,7 @@ struct SortFrameMetrics {
 };
 
 struct PerformanceMetrics {
-	float buffer_upload_time_ms = 0.0f;
 	float culling_time_ms = 0.0f;
-	float gpu_memory_usage_mb = 0.0f;
-	uint32_t uploaded_splat_count = 0;
 	uint32_t rendered_splat_count = 0;
 	int64_t rendered_splat_count_source_frame = -1;
 	bool using_real_data = false;
@@ -118,7 +115,7 @@ struct PerformanceMetrics {
 	bool used_hierarchical_culling = false;
 	uint64_t sort_cache_hits = 0;
 	uint64_t sort_cache_misses = 0;
-	float gpu_utilization = 0.0f;
+	float gpu_frame_completion_percent = 0.0f;
 	float gpu_frame_time_ms = 0.0f;
 	bool gpu_frame_time_valid = false;
 	float gpu_tile_overlap_count_time_ms = 0.0f;
@@ -260,7 +257,7 @@ inline void PerformanceMetrics::reset_gpu_timeline_metrics() {
 }
 
 inline void PerformanceMetrics::reset_gpu_readback_state() {
-	gpu_utilization = 0.0f;
+	gpu_frame_completion_percent = 0.0f;
 	gpu_timing_frame_serial = 0;
 	gpu_timing_frames_behind = 0;
 	tile_sort_sync_fallback_count = 0;

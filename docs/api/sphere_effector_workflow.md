@@ -20,6 +20,24 @@ This branch supports scene-authored sphere effectors for Gaussian splats through
 
 ProjectSettings under `rendering/gaussian_splatting/effects/*` remain available as a backward-compatible fallback when a scene does not author any active `SphereEffector3D` nodes. That fallback stays on the legacy single-global-effector path, so `rendering/gaussian_splatting/effects/max_effectors` is still clamped to `0..1` there even though scene-authored bindings can fill a larger renderer budget.
 
+## Steady Push
+
+Set `position_mode = SphereEffector3D.POSITION_MODE_STEADY_PUSH` and enable
+`affect_position`. A splat whose rest position is inside the radius moves
+radially and holds that offset: by `strength` metres at the centre, less towards
+the edge, as `falloff` says. With a `falloff` near 0 the whole sphere moves by
+nearly the full distance, with a hard edge. Negative strength pulls inward. Strength zero restores the rest position.
+Animate `strength`, `radius`, or the effector's `position` with an
+`AnimationPlayer` or change them from a script during play.
+Existing scenes and the project fallback use Wobble.
+
+On a `GaussianSplatWorld3D`, enable `effectors_enabled` and set the effector's
+`scope_mode` to `SphereEffector3D.SCOPE_WORLD`. Steady Push works without a
+semantic bake and with wind off. The world opt-in defaults to off. With an
+active push, the world uses the full displacement margin for its camera and
+shadow cuts, which can retain extra nodes and casters. Scenes with zero active
+effectors skip per-splat effector work.
+
 ## What Works In Game
 
 - Wind-only animation on selected splat nodes through node-local wind override.

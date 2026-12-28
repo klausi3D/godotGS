@@ -8,9 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Sphere effectors can hold splats in a pushed position.** Choose Steady Push on `SphereEffector3D` and animate its
+  strength, radius or position. Splat worlds can opt in with `effectors_enabled` and a world-scope effector, without
+  a semantic bake. Existing effectors use Wobble. See [Sphere Effector Workflow](docs/api/sphere_effector_workflow.md).
 - **Loaded levels can be switched by visibility**. A hidden `GaussianSplatWorld3D` makes way for a visible one in the same
   World3D and comes back when it is shown again. Its GPU memory goes to the visible one, so a level loaded ahead still uploads
   its first splats when it is shown. Two levels shown in turns within half a second do not rebuild every time.
+- **Splat worlds can be colour graded.** Assign a `ColorGradingResource` to `rendering/color_grading` on a
+  `GaussianSplatWorld3D`. The grade follows the node through level changes, and adjusting it updates the picture without
+  rebuilding the world. See [Color Grading Quick Start](docs/features/color-grading-quick-start.md).
 - **A node's transform can be baked into its splat world.** The HLOD route places a world by rotation, translation and one
   uniform scale only. With a non-uniform scale, a shear or a reflection it is not drawn (see below). The node says so, and **Bake Transform Into World...** in its inspector writes a new
   world file with the transform applied to every splat. From a script: `GaussianSplatWorld3D.bake_transform()` and
@@ -83,6 +89,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `GaussianSplatHlodAutoTree.build()` leaves splats marked as islands in the world when `ignore_island_marks` is on.
 
 ### Changed
+
+- **Gaussian splat performance tools distinguish measured timings from missing samples.** GPU timing monitors return
+  `-1` for unavailable samples. Benchmark JSON records them as `null`, and the performance overlay shows `n/a`.
+  The overlay adds Cull, Projection, Pre-sort, Composite, Splat depth and Transparent order rows.
+  The debug HUD shows the tile renderer’s total device
+  allocation in MiB.
+- **Performance telemetry names changed.** `gaussian_splatting/gpu_time_cull_ms` is now
+  `gaussian_splatting/cpu_cull_time_ms`. The diagnostics keys `gpu_utilization_percent` and
+  `gpu_performance.utilization_percent` are now `gpu_frame_completion_percent` and
+  `gpu_performance.frame_completion_percent`. They report the percentage of tracked submitted frames that completed.
+- **Unused performance telemetry was removed.** The diagnostic fields `buffer_upload_time_ms`,
+  `uploaded_splat_count`, `gpu_memory_usage_mb` and the raster timing field `submission_cpu_ms` had no producer.
+  The retired chunk route’s custom monitors were removed: `gaussian_splatting/streaming_loaded_chunks`,
+  `gaussian_splatting/streaming_atlas_published_chunks`, `gaussian_splatting/streaming_chunks_loaded_this_frame`,
+  `gaussian_splatting/streaming_chunks_evicted_this_frame`, `gaussian_splatting/streaming_vram_chunk_cap_hit`, and
+  `gaussian_splatting/streaming_queue_pressure_active`.
 
 - **A world with its splats in memory is replaced without a long frame.** When a `GaussianSplatWorld3D` that draws a world gets
   another baked one, or a new tree after an edit, a worker prepares it and it is uploaded in portions of at most 8 MiB per frame.
@@ -475,6 +497,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The Hue Shift slider shows the degree sign correctly** in the colour grading Inspector (Refs #1214).
+
+- **Large PLY loads report when they would use too much memory** (#762). The error gives the estimated peak and the load budget
+  before the splats are allocated, and suggests freeing memory, splitting or downsampling the scan, or importing a paged world.
 - **No more crash when a splat world is exchanged with a tight memory budget.** If the new world did not fit in the route's budget
   while the old one was still being freed, it was streamed first, and the program crashed a few frames later, when it would have
   fitted whole. The same could happen after a view had been larger for a while and the budget shrank.

@@ -26,6 +26,10 @@ public:
         SCOPE_SUBTREE = 1,
         SCOPE_EXPLICIT_ROOT = 2,
     };
+    enum PositionMode {
+        POSITION_MODE_WOBBLE = 0,
+        POSITION_MODE_STEADY_PUSH = 1,
+    };
 
 private:
     bool enabled = false;
@@ -33,6 +37,7 @@ private:
     float strength = 0.0f;
     float falloff = 2.0f;
     float frequency = 2.0f;
+    PositionMode position_mode = POSITION_MODE_WOBBLE;
     bool affect_position = true;
     bool affect_opacity = false;
     float opacity_strength = 1.0f;
@@ -78,6 +83,9 @@ public:
     void set_frequency(float p_frequency);
     float get_frequency() const { return frequency; }
 
+    void set_position_mode(PositionMode p_mode);
+    PositionMode get_position_mode() const { return position_mode; }
+
     void set_affect_position(bool p_affect_position);
     bool is_affecting_position() const { return affect_position; }
 
@@ -106,5 +114,6 @@ public:
 };
 
 VARIANT_ENUM_CAST(SphereEffector3D::ScopeMode);
+VARIANT_ENUM_CAST(SphereEffector3D::PositionMode);
 
 #endif // SPHERE_EFFECTOR_3D_H

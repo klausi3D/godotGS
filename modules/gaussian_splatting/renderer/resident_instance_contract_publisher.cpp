@@ -7520,9 +7520,14 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     uint32_t scene_effector_count = 0;
     director->build_sphere_effector_payload_for_renderer(this, wind_effectors, &scene_effector_count);
     double effector_push = 0.0;
-    for (const auto &effector : wind_effectors) {
+    uint32_t steady_push_mask = 0;
+    for (uint32_t slot = 0; slot < wind_effectors.size(); ++slot) {
+        const auto &effector = wind_effectors[slot];
         if (effector.enabled && effector.affect_position && effector.radius > 0.0f && std::isfinite(effector.strength)) {
             effector_push += std::abs(double(effector.strength));
+            if (effector.steady_push && effector.strength != 0.0f) {
+                steady_push_mask |= 1u << slot;
+            }
         }
     }
     const auto project_effector = gs::settings::get_sphere_effector_settings(ps);
@@ -8367,6 +8372,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         }
         instance.caps = spec.caps;
         instance.displacement_margin = wind_rows.count() > 0 && row_displaced(wind_rows.instances[0]) ? wind_d_max : 0.0;
+        instance.steady_push_active = steady_push_mask != 0 && gs_wind::row_has_effectors(wind_rows.instances[0], steady_push_mask);
 #ifdef TESTS_ENABLED
         // FORCING control: leaves the runtime scenario's visible-image assertion intact.
         if (OS::get_singleton()->get_environment("GODOTGS_TEST_DISABLE_WIND_BOUND_INFLATION") == "1") {

@@ -100,15 +100,11 @@ inline float effective_wind_temporal_frequency(float global_frequency, WindMode 
 	return base;
 }
 
-// Mirror of gs_compute_sphere_effector_weight() after #1 (sphere position
-// sway). Returns a signed temporal factor in [-1, 1] so splats oscillate
-// through rest, and couples the phase to a low-frequency spatial term so
-// neighbouring splats stay in phase — no per-splat random jitter. Callers
-// use the returned factor multiplied by the spatial influence (returned as
-// `spatial_influence`) to drive position deformation.
+// Mirrors the spatial and temporal factors in gs_apply_sphere_effectors().
 struct SphereAnimSample {
 	float spatial_influence; // 0..1, steady spatial falloff envelope
-	float anim_factor; // -1..1, signed temporal pulse used by position
+	float anim_factor; // Signed temporal pulse for wobble, one for steady push inside the sphere.
+	float position_factor; // Before the row response and, for wobble, the wind weighting and fade.
 };
 
 inline SphereAnimSample sphere_effector_anim_sample(
@@ -117,8 +113,9 @@ inline SphereAnimSample sphere_effector_anim_sample(
 		float radius,
 		float falloff,
 		float frequency,
-		float time_seconds) {
-	SphereAnimSample out = { 0.0f, 0.0f };
+		float time_seconds,
+		bool steady_push = false) {
+	SphereAnimSample out = {};
 	if (radius <= 1e-6f) {
 		return out;
 	}
@@ -130,11 +127,17 @@ inline SphereAnimSample sphere_effector_anim_sample(
 	const float normalized = CLAMP(1.0f - (distance_to_center / radius), 0.0f, 1.0f);
 	const float falloff_safe = MAX(falloff, 0.001f);
 	out.spatial_influence = Math::pow(normalized, falloff_safe);
+	if (steady_push) {
+		out.anim_factor = 1.0f;
+		out.position_factor = out.spatial_influence;
+		return out;
+	}
 	const float freq_safe = frequency > 0.0f ? frequency : 2.0f;
 	const float spatial_coeff = 1.0f / MAX(radius, 1e-3f);
 	const float spatial_phase = delta.dot(Vector3(spatial_coeff, spatial_coeff, spatial_coeff));
 	const float anim_phase = time_seconds * freq_safe * 6.28318530718f + spatial_phase + wind_phase_noise(world_position);
 	out.anim_factor = Math::sin(anim_phase);
+	out.position_factor = out.spatial_influence * out.anim_factor;
 	return out;
 }
 

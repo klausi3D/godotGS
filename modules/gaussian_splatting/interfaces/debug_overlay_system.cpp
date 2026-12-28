@@ -159,6 +159,8 @@ DebugOverlayQueryView DebugOverlaySystem::build_query_view(const GaussianSplatRe
     query_view.subsystem_state = &state_view.get_subsystem_state_view();
     query_view.submission_device = const_cast<GaussianSplatRenderer *>(p_renderer)->get_submission_device();
     query_view.main_rendering_device = p_renderer->get_main_rendering_device();
+    const Ref<TileRenderer> tile = p_renderer->get_tile_renderer();
+    query_view.tile_resource_device = tile.is_valid() ? tile->get_active_device() : nullptr;
     return query_view;
 }
 
@@ -615,7 +617,11 @@ void DebugOverlaySystem::rebuild_renderer_performance_hud_lines(const DebugOverl
                 debug_state.hud_lines.push_back(vformat("IO Error (%s): %s", failed_label, failed_io->validation_error));
             }
         }
-        debug_state.hud_lines.push_back(vformat("GPU Memory: %.2f MB", performance_state.metrics.gpu_memory_usage_mb));
+        RenderingDevice *tile_device = p_query_view.tile_resource_device;
+        const uint64_t device_bytes = tile_device ? tile_device->get_memory_usage(RenderingDevice::MEMORY_TOTAL) : 0;
+        debug_state.hud_lines.push_back(device_bytes > 0
+                ? vformat("Device GPU memory (total): %.2f MiB", double(device_bytes) / (1024.0 * 1024.0))
+                : String("Device GPU memory (total): n/a"));
 
         const Dictionary binning = get_binning_debug_counters();
         if (!binning.is_empty()) {

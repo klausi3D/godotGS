@@ -27,6 +27,7 @@ inline void fill_frame_params(const GaussianSplatRenderer *p_renderer, double p_
 			dst.strength = src.strength;
 			dst.falloff = src.falloff;
 			dst.frequency = src.frequency;
+			dst.steady_push = src.steady_push;
 			dst.affect_position = src.affect_position;
 			dst.affect_opacity = src.affect_opacity;
 			dst.opacity_strength = src.opacity_strength;
