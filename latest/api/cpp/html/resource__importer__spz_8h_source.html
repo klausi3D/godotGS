@@ -105,71 +105,76 @@ $(function(){initNavTree('resource__importer__spz_8h_source.html','',''); });
 <div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span> </div>
 <div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="keyword">public</span>:</div>
 <div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span>    <span class="keyword">virtual</span> String get_importer_name() <span class="keyword">const override</span>;</div>
-<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span>    <span class="keyword">virtual</span> String get_visible_name() <span class="keyword">const override</span>;</div>
-<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span>    <span class="keyword">virtual</span> <span class="keywordtype">void</span> get_recognized_extensions(List&lt;String&gt; *p_extensions) <span class="keyword">const override</span>;</div>
-<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span>    <span class="keyword">virtual</span> String get_save_extension() <span class="keyword">const override</span>;</div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span>    <span class="keyword">virtual</span> String get_resource_type() <span class="keyword">const override</span>;</div>
-<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span>    <span class="keyword">virtual</span> <span class="keywordtype">int</span> get_preset_count() <span class="keyword">const override</span>;</div>
-<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span>    <span class="keyword">virtual</span> String get_preset_name(<span class="keywordtype">int</span> p_idx) <span class="keyword">const override</span>;</div>
-<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span>    <span class="keyword">virtual</span> <span class="keywordtype">void</span> get_import_options(<span class="keyword">const</span> String &amp;p_path, List&lt;ImportOption&gt; *r_options, <span class="keywordtype">int</span> p_preset = 0) <span class="keyword">const override</span>;</div>
-<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span>    <span class="keyword">virtual</span> <span class="keywordtype">bool</span> get_option_visibility(<span class="keyword">const</span> String &amp;p_path, <span class="keyword">const</span> String &amp;p_option, <span class="keyword">const</span> HashMap&lt;StringName, Variant&gt; &amp;p_options) <span class="keyword">const override</span>;</div>
-<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span> </div>
-<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span>    <span class="keyword">virtual</span> Error <span class="keyword">import</span>(ResourceUID::ID p_source_id, <span class="keyword">const</span> String &amp;p_source_file, <span class="keyword">const</span> String &amp;p_save_path,</div>
-<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span>            <span class="keyword">const</span> HashMap&lt;StringName, Variant&gt; &amp;p_options, List&lt;String&gt; *r_platform_variants,</div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span>            List&lt;String&gt; *r_gen_files = <span class="keyword">nullptr</span>, Variant *r_metadata = <span class="keyword">nullptr</span>) <span class="keyword">override</span>;</div>
-<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span> </div>
-<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span>    <span class="keyword">virtual</span> <span class="keywordtype">bool</span> can_import_threaded()<span class="keyword"> const override </span>{ <span class="keywordflow">return</span> <span class="keyword">true</span>; }</div>
-<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span>    <span class="keyword">virtual</span> <span class="keywordtype">bool</span> has_advanced_options() <span class="keyword">const override</span>;</div>
-<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span>    <span class="keyword">virtual</span> <span class="keywordtype">void</span> show_advanced_options(<span class="keyword">const</span> String &amp;p_path) <span class="keyword">override</span>;</div>
-<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span> </div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>    <span class="comment">// See ResourceImporterPLY::get_format_version() for the bump rationale.</span></div>
-<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span>    <span class="comment">// SPZ assets share the GaussianSplatAsset deserialization path.</span></div>
-<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span>    <span class="comment">//   v4: SH bands 1-3 propagated into the asset (same fix applied to PLY at v4).</span></div>
-<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>    <span class="comment">//   v5: imported GaussianSplatAsset payloads are saved as binary .res</span></div>
-<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>    <span class="comment">//       instead of text .tres to avoid multi-hundred-MB text parsing during</span></div>
-<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>    <span class="comment">//       scene loads.</span></div>
-<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>    <span class="comment">//   v6: per-chunk streaming bake baked at import; see ResourceImporterPLY</span></div>
-<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>    <span class="comment">//       v7 comment for the runtime fast path it unlocks.</span></div>
-<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span>    <span class="comment">//   v7: GS-PERF-PRUNE slice 2b (issue #456) wires opt-in importance pruning</span></div>
-<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span>    <span class="comment">//       (processing/prune_ratio + processing/prune_importance_threshold) into</span></div>
-<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>    <span class="comment">//       the importer. Pruning changes the saved array lengths and the baked</span></div>
-<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span>    <span class="comment">//       streaming-chunk records, so an asset imported by v4-v6 whose .import</span></div>
-<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>    <span class="comment">//       enables a prune option holds the un-pruned arrays in its .res and must</span></div>
-<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>    <span class="comment">//       re-import; bumping the format version makes Godot&#39;s scanner re-run</span></div>
-<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span>    <span class="comment">//       import() automatically. Because pruning is opt-in and Ultra stays</span></div>
-<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span>    <span class="comment">//       byte-identical, no shipped asset silently changes on the bump. (SPZ</span></div>
-<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>    <span class="comment">//       has no raw-decode cache to worry about; it decompresses on each load.)</span></div>
-<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>    <span class="comment">//   v8: the importer now rejects SPZ assets with a non-finite (NaN/Inf)</span></div>
-<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span>    <span class="comment">//       position/scale/rotation/opacity in ANY splat (issue #518). An asset</span></div>
-<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span>    <span class="comment">//       imported by v4-v7 from such an SPZ holds poisoned splats in its .res;</span></div>
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>    <span class="comment">//       bumping the format version makes Godot re-run import() automatically</span></div>
-<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>    <span class="comment">//       so it fails loudly instead of shipping the NaN to the GPU.</span></div>
-<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span>    <span class="comment">//   v9: SPZ v2 rotations are decoded with the reference unsigned 127.5</span></div>
-<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span>    <span class="comment">//       offset, (byte - 127.5) / 127.5, instead of int8 / 127 (issue #1154).</span></div>
-<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span>    <span class="comment">//       An asset imported by v4-v8 from a v2 file holds wrong orientations</span></div>
-<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>    <span class="comment">//       in its .res (the identity became a 180-degree turn); bumping the</span></div>
-<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span>    <span class="comment">//       format version makes Godot re-run import() automatically. v3 files</span></div>
-<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span>    <span class="comment">//       decode unchanged. (The colour ADR planned 8-&gt;9 for the SPZ DC decode;</span></div>
-<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span>    <span class="comment">//       that change takes the next free number.)</span></div>
-<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span>    <span class="comment">//  v10: SPZ colour bytes are decoded as the reference SH DC coefficient,</span></div>
-<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span>    <span class="comment">//       sh_dc = SH_C0 * (byte / 255 - 0.5) / 0.15, instead of byte / 255</span></div>
-<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span>    <span class="comment">//       (issue #1056; colour ADR adr-splat-colour-encoding.md section 4, which</span></div>
-<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span>    <span class="comment">//       planned this as 8 -&gt; 9 before #1154 took 9). The output colours of</span></div>
-<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span>    <span class="comment">//       every SPZ import change, so every .res written by v4-v9 rendered about</span></div>
-<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span>    <span class="comment">//       +0.5 too bright and must be re-imported.</span></div>
-<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span>    <span class="comment">//  v11: a max_splats cap at density_multiplier 1.0 thins by a uniform stride</span></div>
-<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span>    <span class="comment">//       instead of keeping a file-order prefix (issue #1155; same change as</span></div>
-<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span>    <span class="comment">//       ResourceImporterPLY v12). Only assets imported under such a cap change.</span></div>
-<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span>    <span class="comment">//  v12: pinned official SPZ v1-4 decoding (#1201), preserved SH0-4 and</span></div>
-<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span>    <span class="comment">//       antialiased training metadata require reimport.</span></div>
-<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span>    <span class="keyword">virtual</span> <span class="keywordtype">int</span> get_format_version()<span class="keyword"> const override </span>{ <span class="keywordflow">return</span> 12; }</div>
-<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span> </div>
-<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span>    ResourceImporterSPZ();</div>
-<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span>};</div>
-<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span> </div>
-<div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span><span class="preprocessor">#endif </span><span class="comment">// TOOLS_ENABLED</span></div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span>    <span class="keyword">virtual</span> String get_import_settings_string() <span class="keyword">const override</span>;</div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span>    <span class="keyword">virtual</span> <span class="keywordtype">bool</span> are_import_settings_valid(<span class="keyword">const</span> String &amp;p_path, <span class="keyword">const</span> Dictionary &amp;p_meta) <span class="keyword">const override</span>;</div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span>    <span class="keyword">virtual</span> String get_visible_name() <span class="keyword">const override</span>;</div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span>    <span class="keyword">virtual</span> <span class="keywordtype">void</span> get_recognized_extensions(List&lt;String&gt; *p_extensions) <span class="keyword">const override</span>;</div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span>    <span class="keyword">virtual</span> String get_save_extension() <span class="keyword">const override</span>;</div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span>    <span class="keyword">virtual</span> String get_resource_type() <span class="keyword">const override</span>;</div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span>    <span class="keyword">virtual</span> <span class="keywordtype">int</span> get_preset_count() <span class="keyword">const override</span>;</div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span>    <span class="keyword">virtual</span> String get_preset_name(<span class="keywordtype">int</span> p_idx) <span class="keyword">const override</span>;</div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span>    <span class="keyword">virtual</span> <span class="keywordtype">void</span> get_import_options(<span class="keyword">const</span> String &amp;p_path, List&lt;ImportOption&gt; *r_options, <span class="keywordtype">int</span> p_preset = 0) <span class="keyword">const override</span>;</div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span>    <span class="keyword">virtual</span> <span class="keywordtype">void</span> handle_compatibility_options(HashMap&lt;StringName, Variant&gt; &amp;p_import_params) <span class="keyword">const override</span>;</div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span>    <span class="keyword">virtual</span> <span class="keywordtype">bool</span> get_option_visibility(<span class="keyword">const</span> String &amp;p_path, <span class="keyword">const</span> String &amp;p_option, <span class="keyword">const</span> HashMap&lt;StringName, Variant&gt; &amp;p_options) <span class="keyword">const override</span>;</div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span> </div>
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span>    <span class="keyword">virtual</span> Error <span class="keyword">import</span>(ResourceUID::ID p_source_id, <span class="keyword">const</span> String &amp;p_source_file, <span class="keyword">const</span> String &amp;p_save_path,</div>
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span>            <span class="keyword">const</span> HashMap&lt;StringName, Variant&gt; &amp;p_options, List&lt;String&gt; *r_platform_variants,</div>
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span>            List&lt;String&gt; *r_gen_files = <span class="keyword">nullptr</span>, Variant *r_metadata = <span class="keyword">nullptr</span>) <span class="keyword">override</span>;</div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span> </div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>    <span class="keyword">virtual</span> <span class="keywordtype">bool</span> can_import_threaded()<span class="keyword"> const override </span>{ <span class="keywordflow">return</span> <span class="keyword">true</span>; }</div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>    <span class="keyword">virtual</span> <span class="keywordtype">bool</span> has_advanced_options() <span class="keyword">const override</span>;</div>
+<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span>    <span class="keyword">virtual</span> <span class="keywordtype">void</span> show_advanced_options(<span class="keyword">const</span> String &amp;p_path) <span class="keyword">override</span>;</div>
+<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span> </div>
+<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>    <span class="comment">// See ResourceImporterPLY::get_format_version() for the bump rationale.</span></div>
+<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>    <span class="comment">// SPZ assets share the GaussianSplatAsset deserialization path.</span></div>
+<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>    <span class="comment">//   v4: SH bands 1-3 propagated into the asset (same fix applied to PLY at v4).</span></div>
+<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>    <span class="comment">//   v5: imported GaussianSplatAsset payloads are saved as binary .res</span></div>
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>    <span class="comment">//       instead of text .tres to avoid multi-hundred-MB text parsing during</span></div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span>    <span class="comment">//       scene loads.</span></div>
+<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span>    <span class="comment">//   v6: per-chunk streaming bake baked at import; see ResourceImporterPLY</span></div>
+<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>    <span class="comment">//       v7 comment for the runtime fast path it unlocks.</span></div>
+<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span>    <span class="comment">//   v7: GS-PERF-PRUNE slice 2b (issue #456) wires opt-in importance pruning</span></div>
+<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span>    <span class="comment">//       (processing/prune_ratio + processing/prune_importance_threshold) into</span></div>
+<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>    <span class="comment">//       the importer. Pruning changes the saved array lengths and the baked</span></div>
+<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span>    <span class="comment">//       streaming-chunk records, so an asset imported by v4-v6 whose .import</span></div>
+<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span>    <span class="comment">//       enables a prune option holds the un-pruned arrays in its .res and must</span></div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>    <span class="comment">//       re-import; bumping the format version makes Godot&#39;s scanner re-run</span></div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>    <span class="comment">//       import() automatically. Because pruning is opt-in and Ultra stays</span></div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span>    <span class="comment">//       byte-identical, no shipped asset silently changes on the bump. (SPZ</span></div>
+<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span>    <span class="comment">//       has no raw-decode cache to worry about; it decompresses on each load.)</span></div>
+<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span>    <span class="comment">//   v8: the importer now rejects SPZ assets with a non-finite (NaN/Inf)</span></div>
+<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span>    <span class="comment">//       position/scale/rotation/opacity in ANY splat (issue #518). An asset</span></div>
+<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span>    <span class="comment">//       imported by v4-v7 from such an SPZ holds poisoned splats in its .res;</span></div>
+<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span>    <span class="comment">//       bumping the format version makes Godot re-run import() automatically</span></div>
+<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span>    <span class="comment">//       so it fails loudly instead of shipping the NaN to the GPU.</span></div>
+<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>    <span class="comment">//   v9: SPZ v2 rotations are decoded with the reference unsigned 127.5</span></div>
+<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span>    <span class="comment">//       offset, (byte - 127.5) / 127.5, instead of int8 / 127 (issue #1154).</span></div>
+<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span>    <span class="comment">//       An asset imported by v4-v8 from a v2 file holds wrong orientations</span></div>
+<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span>    <span class="comment">//       in its .res (the identity became a 180-degree turn); bumping the</span></div>
+<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span>    <span class="comment">//       format version makes Godot re-run import() automatically. v3 files</span></div>
+<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span>    <span class="comment">//       decode unchanged. (The colour ADR planned 8-&gt;9 for the SPZ DC decode;</span></div>
+<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span>    <span class="comment">//       that change takes the next free number.)</span></div>
+<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span>    <span class="comment">//  v10: SPZ colour bytes are decoded as the reference SH DC coefficient,</span></div>
+<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span>    <span class="comment">//       sh_dc = SH_C0 * (byte / 255 - 0.5) / 0.15, instead of byte / 255</span></div>
+<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span>    <span class="comment">//       (issue #1056; colour ADR adr-splat-colour-encoding.md section 4, which</span></div>
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span>    <span class="comment">//       planned this as 8 -&gt; 9 before #1154 took 9). The output colours of</span></div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span>    <span class="comment">//       every SPZ import change, so every .res written by v4-v9 rendered about</span></div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span>    <span class="comment">//       +0.5 too bright and must be re-imported.</span></div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span>    <span class="comment">//  v11: a max_splats cap at density_multiplier 1.0 thins by a uniform stride</span></div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span>    <span class="comment">//       instead of keeping a file-order prefix (issue #1155; same change as</span></div>
+<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span>    <span class="comment">//       ResourceImporterPLY v12). Only assets imported under such a cap change.</span></div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span>    <span class="comment">//  v12: pinned official SPZ v1-4 decoding (#1201), preserved SH0-4 and</span></div>
+<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span>    <span class="comment">//       antialiased training metadata require reimport.</span></div>
+<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span>    <span class="comment">//  v13: reimport assets to drop no-op compression options and recalculate</span></div>
+<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span>    <span class="comment">//       the float-array memory estimate (#1303). Raw decoding is unchanged.</span></div>
+<div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span>    <span class="keyword">virtual</span> <span class="keywordtype">int</span> get_format_version()<span class="keyword"> const override </span>{ <span class="keywordflow">return</span> 13; }</div>
 <div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span> </div>
-<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span><span class="preprocessor">#endif </span><span class="comment">// RESOURCE_IMPORTER_SPZ_H</span></div>
+<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>    ResourceImporterSPZ();</div>
+<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span>};</div>
+<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span> </div>
+<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span><span class="preprocessor">#endif </span><span class="comment">// TOOLS_ENABLED</span></div>
+<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span> </div>
+<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span><span class="preprocessor">#endif </span><span class="comment">// RESOURCE_IMPORTER_SPZ_H</span></div>
 <div class="ttc" id="agaussian__splat__asset_8h_html"><div class="ttname"><a href="gaussian__splat__asset_8h.html">gaussian_splat_asset.h</a></div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->

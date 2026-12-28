@@ -1,5 +1,7 @@
 var NAVTREEINDEX24 =
 {
+"namespaceGSUploadSizing.html#a6b8b774ff258268a87af2c543260293f":[0,0,64,4],
+"namespaceGSUploadSizing.html#a70dd042c1e3fbbcb5ed2cedc49a8e9d0":[0,0,64,3],
 "namespaceGSUploadSizing.html#a75527a2a6b0705a789731108e62cdc8b":[0,0,64,2],
 "namespaceGSUploadSizing.html#a9d869aed45703979c713fed740df9938":[0,0,64,7],
 "namespaceGSUploadSizing.html#add079d85f76a3f4cd201b1768bad8ee1":[0,0,64,1],
@@ -247,7 +249,5 @@ var NAVTREEINDEX24 =
 "namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba77a1b8f96651a40cd34ee34b572a266e":[0,0,12,2,11,8],
 "namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba815a7d8a30c91b5956f128641d57d97b":[0,0,12,2,11,11],
 "namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba9cb4f7f6036aac32619986d2d53b142b":[0,0,12,2,11,10],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16cabab327aaa3dbdb17a3aeb460122adad7e0":[0,0,12,2,11,12],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16cabac220219f8bf381ada1f36c338bb6f2aa":[0,0,12,2,11,1],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16cabafe3684c12d06505c5c9b413ce4134125":[0,0,12,2,11,3]
+"namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16cabab327aaa3dbdb17a3aeb460122adad7e0":[0,0,12,2,11,12]
 };

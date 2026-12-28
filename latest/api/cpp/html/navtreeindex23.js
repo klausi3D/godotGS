@@ -1,5 +1,7 @@
 var NAVTREEINDEX23 =
 {
+"gs__logger_8h.html#a6ae492dfebbffa99e3a2dcec60c07432":[2,0,0,0,7,3,19],
+"gs__logger_8h.html#a6c79d404a5e5e59e7412436d690fb958":[2,0,0,0,7,3,14],
 "gs__logger_8h.html#a6e7eb1432e44b7c754581fb1eea2fe57":[2,0,0,0,7,3,38],
 "gs__logger_8h.html#a6fd44ce05e671eb108755872285a0854":[2,0,0,0,7,3,15],
 "gs__logger_8h.html#a72fd4b1f7d7f1fd86f7d5f76f9843088":[2,0,0,0,7,3,32],
@@ -247,7 +249,5 @@ var NAVTREEINDEX23 =
 "namespaceGPUSortingConstants.html#add1c3e8e25f968cd13d455603455feeb":[0,0,14,2],
 "namespaceGSUploadSizing.html":[0,0,64],
 "namespaceGSUploadSizing.html#a0ed288aaaf7273fc3cbad41de6eba76d":[0,0,64,5],
-"namespaceGSUploadSizing.html#a51c85a867fb9dee09ae4b49616654387":[0,0,64,6],
-"namespaceGSUploadSizing.html#a6b8b774ff258268a87af2c543260293f":[0,0,64,4],
-"namespaceGSUploadSizing.html#a70dd042c1e3fbbcb5ed2cedc49a8e9d0":[0,0,64,3]
+"namespaceGSUploadSizing.html#a51c85a867fb9dee09ae4b49616654387":[0,0,64,6]
 };

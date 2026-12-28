@@ -1,8 +1,5 @@
 var NAVTREEINDEX58 =
 {
-"structTileAsyncReadback_1_1AsyncTileCountsState.html#a4a965644afb7b9a9d3edc1278a149415":[1,0,286,1,1],
-"structTileAsyncReadback_1_1AsyncTileCountsState.html#a4e1b27a96ebed7587d1a2fcc753df6fa":[1,0,286,1,4],
-"structTileAsyncReadback_1_1AsyncTileCountsState.html#a6cc97690d0313d125749db53ed45ef42":[1,0,286,1,2],
 "structTileBinningStage.html":[1,0,287],
 "structTileBinningStage.html#a07f5b6525bde06673aa0bdcc05915d8c":[1,0,287,13],
 "structTileBinningStage.html#a0d4ac1d82fba825efde573d9ae6e86b6":[1,0,287,28],
@@ -249,5 +246,8 @@ var NAVTREEINDEX58 =
 "structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html#a870243c526bbd4dbf6c7b1139cff138e":[1,0,292,0,3],
 "structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html#a969ae7eca431a6e739f0927c185e1a0d":[1,0,292,0,4],
 "structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html#ada7d2dcbe2ee9961a724626066171334":[1,0,292,0,0],
-"structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html#ae6a3bb024069b9fa02af6c83be4c6559":[1,0,292,0,2]
+"structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html#ae6a3bb024069b9fa02af6c83be4c6559":[1,0,292,0,2],
+"structTileRenderer_1_1RenderResult.html":[1,0,292,1],
+"structTileRenderer_1_1RenderResult.html#a2de1f4c3d2ba96ba1aaa5f3087c5a073":[1,0,292,1,0],
+"structTileRenderer_1_1RenderResult.html#a59b58eab90e654d10918fd110ad7f2c3":[1,0,292,1,2]
 };

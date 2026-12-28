@@ -10,10 +10,5 @@ var structGaussianImportPresetDefinition =
     [ "include_statistics", "structGaussianImportPresetDefinition.html#ac90ed7a008a11b7a9d3fb423df792e51", null ],
     [ "max_splats", "structGaussianImportPresetDefinition.html#a3ad57e62ef0f80ac88193757bfe7f9b6", null ],
     [ "optimize_for_gpu", "structGaussianImportPresetDefinition.html#af5f162b0de04c3a16c318f32a1f415c3", null ],
-    [ "pack_opacity", "structGaussianImportPresetDefinition.html#a052efd2ecafbbfb496451adb9b854981", null ],
-    [ "quantize_colors", "structGaussianImportPresetDefinition.html#ad27f0d5cf9133770500d00687861378c", null ],
-    [ "quantize_positions", "structGaussianImportPresetDefinition.html#a8f6e8bc450bb6d947863b55cd781992c", null ],
-    [ "quantize_rotations", "structGaussianImportPresetDefinition.html#a19795df6becf469f9b051e626d053348", null ],
-    [ "quantize_scales", "structGaussianImportPresetDefinition.html#a0686c794d43a98c24670181622dd3cea", null ],
     [ "thumbnail_style", "structGaussianImportPresetDefinition.html#ad5c13acd412466e1090df5f481246b4f", null ]
 ];

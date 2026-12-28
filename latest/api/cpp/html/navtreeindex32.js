@@ -1,5 +1,7 @@
 var NAVTREEINDEX32 =
 {
+"structGPUPerformanceMonitor_1_1SummaryMetrics.html":[1,0,147,1],
+"structGPUPerformanceMonitor_1_1SummaryMetrics.html#a03fa35f7adf0912eb1d60063442f180d":[1,0,147,1,1],
 "structGPUPerformanceMonitor_1_1SummaryMetrics.html#a0644dfa2934af4da06af7e1bec7c4a78":[1,0,147,1,0],
 "structGPUPerformanceMonitor_1_1SummaryMetrics.html#a283da8bc60725690603a173488fee89a":[1,0,147,1,3],
 "structGPUPerformanceMonitor_1_1SummaryMetrics.html#a328bc13d04e725c7942ece3213303c3b":[1,0,147,1,4],
@@ -143,19 +145,14 @@ var NAVTREEINDEX32 =
 "structGaussianData_1_1ChunkSnapshotMetadata.html#ae4630f96a75caa74c8f82724281d48df":[1,0,85,1,2],
 "structGaussianData_1_1ChunkSnapshotMetadata.html#ae8829ed28c5290293711658fc0f4fd1c":[1,0,85,1,1],
 "structGaussianImportPresetDefinition.html":[1,0,88],
-"structGaussianImportPresetDefinition.html#a052efd2ecafbbfb496451adb9b854981":[1,0,88,10],
-"structGaussianImportPresetDefinition.html#a0686c794d43a98c24670181622dd3cea":[1,0,88,14],
 "structGaussianImportPresetDefinition.html#a1854d4d63625f056067b6b46879af6b8":[1,0,88,2],
-"structGaussianImportPresetDefinition.html#a19795df6becf469f9b051e626d053348":[1,0,88,13],
 "structGaussianImportPresetDefinition.html#a39bdd18ceca90aeedba44d110ba42460":[1,0,88,3],
 "structGaussianImportPresetDefinition.html#a3ad57e62ef0f80ac88193757bfe7f9b6":[1,0,88,8],
 "structGaussianImportPresetDefinition.html#a7d1e769044ee1e3202c1c441ebbaef38":[1,0,88,4],
-"structGaussianImportPresetDefinition.html#a8f6e8bc450bb6d947863b55cd781992c":[1,0,88,12],
 "structGaussianImportPresetDefinition.html#a95e1a6e9be86c361de3507ccc92025e8":[1,0,88,1],
 "structGaussianImportPresetDefinition.html#aab30a2b5b9ca752345a2848db6b0bfca":[1,0,88,5],
 "structGaussianImportPresetDefinition.html#ac90ed7a008a11b7a9d3fb423df792e51":[1,0,88,7],
-"structGaussianImportPresetDefinition.html#ad27f0d5cf9133770500d00687861378c":[1,0,88,11],
-"structGaussianImportPresetDefinition.html#ad5c13acd412466e1090df5f481246b4f":[1,0,88,15],
+"structGaussianImportPresetDefinition.html#ad5c13acd412466e1090df5f481246b4f":[1,0,88,10],
 "structGaussianImportPresetDefinition.html#adee111a76bec18a83e2cfc648b56b785":[1,0,88,6],
 "structGaussianImportPresetDefinition.html#ae50a83435cfd0bc7b7b9a63984770386":[1,0,88,0],
 "structGaussianImportPresetDefinition.html#af5f162b0de04c3a16c318f32a1f415c3":[1,0,88,9],
@@ -249,5 +246,8 @@ var NAVTREEINDEX32 =
 "structGaussianRenderDebug_1_1DebugConfigBase.html#a28b79e0834e06e99b01b94f40d6ddd01":[1,0,2,1,24],
 "structGaussianRenderDebug_1_1DebugConfigBase.html#a2c5537ad32aa4ac5b10f8e3a7d1cefa5":[0,0,3,1,5],
 "structGaussianRenderDebug_1_1DebugConfigBase.html#a2c5537ad32aa4ac5b10f8e3a7d1cefa5":[1,0,2,1,5],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a345d722b7d1ec011e07f49542c3b85cb":[0,0,3,1,28]
+"structGaussianRenderDebug_1_1DebugConfigBase.html#a345d722b7d1ec011e07f49542c3b85cb":[0,0,3,1,28],
+"structGaussianRenderDebug_1_1DebugConfigBase.html#a345d722b7d1ec011e07f49542c3b85cb":[1,0,2,1,28],
+"structGaussianRenderDebug_1_1DebugConfigBase.html#a3b3eaea493636ecab26885d820e2be55":[0,0,3,1,4],
+"structGaussianRenderDebug_1_1DebugConfigBase.html#a3b3eaea493636ecab26885d820e2be55":[1,0,2,1,4]
 };
