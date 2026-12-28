@@ -1822,6 +1822,21 @@ class RendererReleaseGateTests(unittest.TestCase):
             failures,
         )
 
+    def test_candidate_measured_gpu_time_must_be_finite(self) -> None:
+        for sample in (float("nan"), float("inf"), float("-inf"), None, 0.0, 1.25):
+            with self.subTest(sample=sample):
+                failures = checker._validate_candidate_benchmark_lane(
+                    "static_baseline",
+                    {"gpu_timing_available": True, "gpu_time_frame_ms": sample},
+                    (),
+                    {},
+                    None,
+                )
+                self.assertEqual(
+                    any("has invalid GPU time" in failure for failure in failures),
+                    sample != 1.25,
+                )
+
     def test_candidate_benchmark_lane_passes_with_351_fields(self) -> None:
         # #351 E3 positive proof: a lane row carrying route_uid / stage_statuses /
         # fallback_counters passes the candidate gate when the manifest's

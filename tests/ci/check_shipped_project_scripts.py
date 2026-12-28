@@ -197,7 +197,7 @@ MONITOR_REGISTRY_FUNCTION = "_register_monitor_definitions"
 # row, stays unnoticed until the bound is reached. With the exact number a
 # single row more or less fails. Change it only together with the table, in the
 # same diff and with a justification; never change it to make the guard pass.
-EXPECTED_MONITOR_COUNT = 35
+EXPECTED_MONITOR_COUNT = 29
 MONITOR_PREFIX = "gaussian_splatting/"
 # ANY literal that starts with the prefix, complete or not. Deliberately not
 # restricted to id-shaped tails: `"gaussian_splatting/%s"` and the bare

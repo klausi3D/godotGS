@@ -41,7 +41,6 @@ public:
         uint64_t frame_id = 0;
         uint64_t submit_frame_index = 0;  // Renamed from submit_timeline_value for clarity
         uint64_t complete_frame_index = 0; // Renamed from complete_timeline_value for clarity
-        float completion_rate = 0.0f;     // Renamed from gpu_utilization for accuracy
         uint32_t stall_count = 0;
         uint64_t total_stall_ns = 0;
         uint64_t last_observed_frame = 0; // Renamed from last_observed_timeline
@@ -50,7 +49,6 @@ public:
         // Deprecated accessors for backwards compatibility
         uint64_t get_submit_timeline_value() const { return submit_frame_index; }
         uint64_t get_complete_timeline_value() const { return complete_frame_index; }
-        float get_gpu_utilization() const { return completion_rate; }
     };
 
     struct SummaryMetrics {
@@ -81,8 +79,6 @@ public:
     // Returns cached completion rate (ratio of completed to submitted frames).
     // Thread-safe: protected by mutex.
     float get_cached_completion_rate();
-    // Deprecated: Use get_cached_completion_rate instead. Name was misleading.
-    float get_gpu_utilization_async() { return get_cached_completion_rate(); }
 
     // Detects frames that have exceeded the stall threshold without completion.
     // The RID parameter is ignored (retained for API compatibility).

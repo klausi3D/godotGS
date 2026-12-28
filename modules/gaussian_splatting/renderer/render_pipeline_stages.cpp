@@ -323,6 +323,7 @@ static uint64_t _hash_scene_effector_selection(const GaussianSplatSceneDirector:
 	p_seed = _hash_bool(p_selection.enabled, p_seed);
 	p_seed = _hash_bool(p_selection.affect_position, p_seed);
 	p_seed = _hash_bool(p_selection.affect_opacity, p_seed);
+	p_seed = _hash_bool(p_selection.steady_push, p_seed);
 	return p_seed;
 }
 
@@ -390,6 +391,7 @@ static uint32_t _populate_scene_effector_payload_for_renderer(const GaussianSpla
 		entry.strength = payload[i].strength;
 		entry.falloff = payload[i].falloff;
 		entry.frequency = payload[i].frequency;
+		entry.steady_push = payload[i].steady_push;
 		entry.affect_position = payload[i].affect_position;
 		entry.affect_opacity = payload[i].affect_opacity;
 		entry.opacity_strength = payload[i].opacity_strength;

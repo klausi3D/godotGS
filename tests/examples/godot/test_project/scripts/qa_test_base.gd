@@ -240,7 +240,8 @@ func capture_viewport() -> Image:
 func get_custom_monitor_value(monitor_id: String):
 	if not Performance.has_custom_monitor(monitor_id):
 		return null
-	return Performance.get_custom_monitor(monitor_id)
+	var value: Variant = Performance.get_custom_monitor(monitor_id)
+	return null if value is float and not is_finite(value) else value
 
 ## Thresholds for "did this capture contain a rendered image at all".
 ##

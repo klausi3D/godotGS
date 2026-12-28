@@ -261,6 +261,19 @@
 				Returns the current opacity value.
 			</description>
 		</method>
+		<method name="set_color_grading">
+			<return type="void" />
+			<param index="0" name="grading" type="ColorGradingResource" />
+			<description>
+				Assigns the live color grading for this world's splats. Pass [code]null[/code] to clear the grade.
+			</description>
+		</method>
+		<method name="get_color_grading">
+			<return type="ColorGradingResource" />
+			<description>
+				Returns the assigned color grading resource, or [code]null[/code] if none is set.
+			</description>
+		</method>
 		<method name="apply_world">
 			<return type="void" />
 			<description>
@@ -301,7 +314,7 @@
 			Nonnegative wind weight for this world's row. Multiplies project wind strength and the per-splat wind weight selected by [member wind_mode]. Zero disables wind displacement for this world. Does not change instance row weights.
 		</member>
 		<member name="effectors_enabled" type="bool" setter="set_effectors_enabled" getter="is_effectors_enabled" default="false">
-			Opts this world's row into position and opacity effects from world-scope scene sphere effectors, or the project sphere-effector fallback when no scene payload exists. Independent of [member wind_mode]. Disabled by default for legacy worlds without baked semantics. Instance rows retain their own effector masks and scope filters.
+			Opts this world's row into position and opacity effects from world-scope scene sphere effectors, or the project sphere-effector fallback when no scene payload exists. Disabled by default. [constant SphereEffector3D.POSITION_MODE_STEADY_PUSH] works without baked semantics and is independent of [member wind_mode]. An active steady push grows the world bounds used for camera and shadow selection. Instance rows use their own effector masks and scope filters.
 		</member>
 		<member name="tint" type="Color" setter="set_tint_color" getter="get_tint_color" default="Color(1, 1, 1, 1)">
 			The colour the whole world is tinted with, before lighting. Has no effect while [member tint_strength] is [code]0[/code]. Regions follow it unless they have a tint of their own.
@@ -336,6 +349,9 @@
 		</member>
 		<member name="rendering/opacity" type="float" setter="set_opacity" getter="get_opacity" default="1.0">
 			Global opacity for all splats.
+		</member>
+		<member name="rendering/color_grading" type="ColorGradingResource" setter="set_color_grading" getter="get_color_grading">
+			Color grading applied to this node's world splats before scene lighting. Assigning, editing, or clearing the resource updates the rendered color without rebuilding the world. The grade is saved with the node and applies to any resource assigned to [member world].
 		</member>
 	</members>
 	<signals>

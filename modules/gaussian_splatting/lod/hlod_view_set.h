@@ -86,9 +86,9 @@ struct SnapshotInstance {
 	// World placement (precise): rigid plus uniform scale; anything else is refused. The selection frame
 	// transform is derived from it and the snapshot origin in double.
 	gs_world_frame::PrecisePlacement placement;
-	// W-S: frame-global maximum displacement in WORLD units, applied only to wind-enabled rows. Zero
-	// preserves the original selector input. Uniform instance scale is removed before inflating local bounds.
+	// Frame-global maximum displacement in world units. Uniform instance scale is removed for local bounds.
 	double displacement_margin = 0.0;
+	bool steady_push_active = false; // Its displacement is independent of baked wind weights.
 	// This instance's share of every view's caps. Admission requires the sum over instances to fit
 	// the view's caps, so a view never exceeds what was reserved for it. A shared cut across
 	// instances needs the top-level tree (ADR 6.9, slice S2b) and is deferred.
@@ -352,6 +352,7 @@ private:
 		uint64_t displacement_source_revision = 0;
 		uint64_t displacement_edit_revision = 0;
 		double displacement_local_margin = -1.0;
+		bool displacement_steady_push_active = false;
 	};
 	// Latest accepted target per active view. A positive-size member needs
 	// at least one atlas page, irrespective of how large the hierarchy is.

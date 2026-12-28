@@ -1550,6 +1550,7 @@ PATH_GATED_GUARD_SELF_TESTS: tuple[Path, ...] = (
     ROOT / "tests" / "ci" / "test_preflight_runner_gpu_environment.py",
     ROOT / "tests" / "ci" / "test_runner_gpu_contention.py",
     ROOT / "tests" / "ci" / "test_runner_disk_hygiene.py",
+    ROOT / "tests" / "ci" / "test_runner_old_worlds.py",
 )
 GUARD_SELF_TESTS_ENV = "GS_GUARD_SELF_TESTS"
 # Populated by _configure_guard_self_tests(); empty means "run everything".
@@ -2792,6 +2793,23 @@ def _run_runner_disk_hygiene_guard() -> tuple[bool, list[str]]:
         return False, output_lines
 
     return True, ["Runner disk hygiene guard passed."]
+
+
+def _run_runner_old_worlds_guard() -> tuple[bool, list[str]]:
+    """Guard: the maintenance run deletes only old test worlds, only in its two folders.
+
+    Tests the name patterns, the path check and the deletion of tests/ci/runner_old_worlds.py in a throwaway folder,
+    and that runner_maintenance.yml only lists unless `delete` was chosen.
+    """
+    script = ROOT / "tests" / "ci" / "test_runner_old_worlds.py"
+    if not script.is_file():
+        return False, [f"Missing test of the runner maintenance: {script.relative_to(ROOT)}"]
+
+    code, out, err = _run_command([sys.executable, str(script)])
+    if code != 0:
+        output_lines = [line for line in (out + err).splitlines() if line.strip()]
+        return False, output_lines or [f"Runner maintenance test failed with exit code {code}."]
+    return True, ["Runner maintenance test passed."]
 
 
 def _run_beyond_vram_dispatch_lane_guard() -> tuple[bool, list[str]]:
@@ -4975,6 +4993,12 @@ def _run_optional_message_guards(cli_args: argparse.Namespace) -> int | None:
             _run_runner_disk_hygiene_guard,
             "Runner disk hygiene guard failed.",
             "Runner disk hygiene guard passed.",
+        ),
+        (
+            True,
+            _run_runner_old_worlds_guard,
+            "Runner maintenance test failed.",
+            "Runner maintenance test passed.",
         ),
         (
             True,

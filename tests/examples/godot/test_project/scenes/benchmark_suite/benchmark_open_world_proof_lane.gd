@@ -109,13 +109,9 @@ func _sample_metrics(delta: float) -> void:
 		var vis_count := int(renderer.get_visible_splat_count()) if renderer.has_method("get_visible_splat_count") else -1
 		var stats: Dictionary = renderer.get_render_stats() if renderer.has_method("get_render_stats") else {}
 		var vis_after_cull: int = int(stats.get("visible_after_culling", -1))
-		var uploaded: int = int(stats.get("uploaded_splat_count", -1))
-		var atlas_pub := -1
-		if Performance.has_custom_monitor("gaussian_splatting/streaming_atlas_published_chunks"):
-			atlas_pub = int(Performance.get_custom_monitor("gaussian_splatting/streaming_atlas_published_chunks"))
 		if _diag8_count < 30 or _diag8_count % 60 == 0:
-			print("[DIAG-BENCH-VIS] vis_splat_count=%d vis_after_cull=%d uploaded=%d atlas_pub_chunks=%d max_total=%d max_node=%d" % [
-				vis_count, vis_after_cull, uploaded, atlas_pub, _max_total_visible_splats, _max_node_visible_splats])
+			print("[DIAG-BENCH-VIS] vis_splat_count=%d vis_after_cull=%d max_total=%d max_node=%d" % [
+				vis_count, vis_after_cull, _max_total_visible_splats, _max_node_visible_splats])
 		_diag8_count += 1
 
 

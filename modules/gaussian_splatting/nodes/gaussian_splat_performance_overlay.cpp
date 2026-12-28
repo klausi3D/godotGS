@@ -107,9 +107,7 @@ namespace {
 
 const char *NA = "n/a";
 
-// GPU passes whose timestamps the renderer resolves, in pipeline order:
-// label, snapshot key, get_render_stats() time key, validity key. `gpu_frame_ms`
-// is the sum of exactly these six, which is the identity checked below.
+// Each row shows the latest valid timestamp for that pass. Rows can come from different frames.
 struct GpuPassRow {
 	const char *label;
 	const char *snapshot_key;
@@ -117,16 +115,19 @@ struct GpuPassRow {
 	const char *valid_key;
 };
 const GpuPassRow GPU_PASSES[] = {
+	{ "Cull", "cull_ms", "gpu_cull_ms", "gpu_cull_valid" },
+	{ "Projection", "projection_ms", "gpu_projection_ms", "gpu_projection_valid" },
+	{ "Pre-sort", "presort_ms", "gpu_presort_ms", "gpu_presort_valid" },
 	{ "Overlap count", "overlap_count_ms", "gpu_overlap_count_ms", "gpu_overlap_count_valid" },
 	{ "Prefix scan", "prefix_ms", "gpu_prefix_ms", "gpu_prefix_valid" },
 	{ "Overlap emit", "overlap_emit_ms", "gpu_overlap_emit_ms", "gpu_overlap_emit_valid" },
 	{ "Overlap sort", "overlap_sort_ms", "gpu_overlap_sort_ms", "gpu_overlap_sort_valid" },
 	{ "Rasterize", "raster_ms", "gpu_raster_ms", "gpu_raster_valid" },
 	{ "Resolve", "resolve_ms", "gpu_resolve_ms", "gpu_resolve_valid" },
+	{ "Composite", "composite_ms", "gpu_composite_ms", "gpu_composite_valid" },
+	{ "Splat depth", "splat_depth_ms", "gpu_splat_depth_ms", "gpu_splat_depth_valid" },
+	{ "Transparent order", "transparent_order_ms", "gpu_transparent_order_ms", "gpu_transparent_order_valid" },
 };
-
-// Tolerance for the pass-sum identity: the renderer sums the same six floats.
-const double SUM_EPSILON_MS = 0.0005;
 
 bool is_na(const Variant &p_v) {
 	return p_v.get_type() == Variant::NIL;
@@ -141,7 +142,7 @@ Variant stat(const Dictionary &p_d, const char *p_key) {
 Variant valid_ms(const Dictionary &p_d, const char *p_time_key, const char *p_valid_key) {
 	const Variant t = stat(p_d, p_time_key);
 	const Variant v = stat(p_d, p_valid_key);
-	if (is_na(t) || is_na(v) || !bool(v)) {
+	if (!t.is_num() || !bool(v) || !Math::is_finite(double(t)) || double(t) < 0.0) {
 		return Variant();
 	}
 	return double(t);
@@ -340,53 +341,24 @@ void section_gpu_passes(const GaussianSplatPerformanceOverlay::ReportInputs &p_i
 		return;
 	}
 
-	double sum_ms = 0.0;
-	bool all_valid = true;
-	bool any_valid = false;
 	for (const GpuPassRow &row : GPU_PASSES) {
 		const Variant value = valid_ms(st, row.time_key, row.valid_key);
-		if (is_na(value)) {
-			all_valid = false;
-		} else {
-			any_valid = true;
-			sum_ms += double(value);
-		}
 		r_lines.push_back(vformat("%s: %s", row.label, fmt_ms(value)));
 		s[row.snapshot_key] = value;
 	}
 
 	const Variant reported = valid_ms(st, "gpu_frame_ms", "gpu_frame_valid");
-	if (!all_valid) {
-		r_lines.push_back(vformat("Pass total: %s (a pass above is %s, so the rows do not sum)", fmt_ms(reported), NA));
-	} else if (is_na(reported)) {
-		r_lines.push_back(vformat("Pass total: %s | rows sum to %s", NA, fmt_plain_ms(sum_ms)));
-	} else {
-		const double delta = Math::abs(double(reported) - sum_ms);
-		if (delta <= SUM_EPSILON_MS) {
-			r_lines.push_back(vformat("Pass total: %s (= sum of the six rows)", fmt_ms(reported)));
-		} else {
-			r_lines.push_back(vformat(U"Pass total: %s | rows sum to %s | [color=orange]Δ %.4f ms[/color]",
-					fmt_ms(reported), fmt_plain_ms(sum_ms), delta));
-		}
-	}
+	r_lines.push_back(vformat("Pass total (same-frame timestamps): %s", fmt_ms(reported)));
 	s["pass_total_ms"] = reported;
 
-	// The validity flags are sticky (~2 s), so print how far behind the rows may
-	// be. `gpu_timing_frames_behind` is zero-initialised: before any pass has
-	// resolved, "resolved this frame" beside six n/a rows would be a lie.
+	// The age belongs to the coherent total. Each pass has its own sample lifetime.
 	const Variant behind = stat(st, "gpu_timing_frames_behind");
-	if (!any_valid) {
-		r_lines.push_back(vformat("Timing age: %s (no pass has resolved yet)", NA));
+	if (is_na(reported) || is_na(behind)) {
+		r_lines.push_back(vformat("Frame total age: %s", NA));
 		s["timing_frames_behind"] = Variant();
-	} else if (is_na(behind)) {
-		r_lines.push_back(vformat("Timing age: %s", NA));
-		s["timing_frames_behind"] = Variant();
-	} else if (int64_t(behind) == 0) {
-		r_lines.push_back("Timing age: resolved this frame");
-		s["timing_frames_behind"] = int64_t(0);
 	} else {
-		r_lines.push_back(vformat("Timing age: %d frame(s) behind (flags are sticky to ~2 s)", int64_t(behind)));
-		s["timing_frames_behind"] = int64_t(behind);
+		r_lines.push_back(vformat("Frame total age: %d frame(s) behind", int64_t(behind)));
+		s["timing_frames_behind"] = behind;
 	}
 
 	const Variant route = stat(st, "route_uid");

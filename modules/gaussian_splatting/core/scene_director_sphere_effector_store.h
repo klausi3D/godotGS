@@ -28,6 +28,7 @@ struct GaussianSplatSceneDirector::SphereEffectorRecord {
     bool enabled = true;
     bool affect_position = true;
     bool affect_opacity = false;
+    bool steady_push = false;
 };
 
 // #610 S4: SphereEffectorStore owns the per-scenario sphere-effector

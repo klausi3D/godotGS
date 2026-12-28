@@ -32,7 +32,7 @@ const CAMERA_KEYS := [
 
 const MONITOR_KEYS: Array[String] = [
 	"gaussian_splatting/gpu_time_frame_ms",
-	"gaussian_splatting/gpu_time_cull_ms",
+	"gaussian_splatting/cpu_cull_time_ms",
 	"gaussian_splatting/gpu_time_raster_ms",
 	"gaussian_splatting/visible_splats",
 	"gaussian_splatting/overflow_tile_count",
@@ -318,7 +318,12 @@ func _sample_metrics(delta: float) -> void:
 		var key := monitor_id.trim_prefix("gaussian_splatting/")
 		if not Performance.has_custom_monitor(monitor_id):
 			continue
-		var value := float(Performance.get_custom_monitor(monitor_id))
+		var sample: Variant = Performance.get_custom_monitor(monitor_id)
+		if sample == null:
+			continue
+		var value := float(sample)
+		if not is_finite(value) or value < 0.0: # -1: not measured.
+			continue
 		if not _monitor_max.has(key) or value > float(_monitor_max[key]):
 			_monitor_max[key] = value
 		var phase_monitor_max: Dictionary = phase_data.get("monitor_max", {})
@@ -382,7 +387,7 @@ func _build_report() -> Dictionary:
 		summary["name"] = name
 		summary["start_s"] = float(phase.get("start_s", 0.0))
 		summary["end_s"] = float(phase.get("end_s", 0.0))
-		summary["monitor_max"] = runtime.get("monitor_max", {})
+		summary["monitor_max"] = BenchmarkMetricsUtil.report_monitor_peaks(runtime.get("monitor_max", {}), MONITOR_KEYS)
 		phase_summaries.append(summary)
 
 	var overall: Dictionary = BenchmarkMetricsUtil.summarize_samples(_overall_frame_ms, _overall_fps)
@@ -397,7 +402,7 @@ func _build_report() -> Dictionary:
 	var score: float = BenchmarkMetricsUtil.compute_score(overall)
 	var recommendations: Array[Dictionary] = BenchmarkMetricsUtil.build_recommendations({
 		"overall": overall,
-		"monitor_max": _monitor_max,
+		"monitor_max": BenchmarkMetricsUtil.report_monitor_peaks(_monitor_max, MONITOR_KEYS),
 		"project_settings": settings_now,
 	})
 
@@ -410,7 +415,7 @@ func _build_report() -> Dictionary:
 		"platform": OS.get_name(),
 		"phase_summaries": phase_summaries,
 		"overall": overall,
-		"monitor_max": _monitor_max,
+		"monitor_max": BenchmarkMetricsUtil.report_monitor_peaks(_monitor_max, MONITOR_KEYS),
 		"project_settings": settings_now,
 		"score": score,
 		"recommendations": recommendations,
