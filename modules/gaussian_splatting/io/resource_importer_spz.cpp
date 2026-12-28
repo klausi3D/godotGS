@@ -204,6 +204,14 @@ void ResourceImporterSPZ::get_import_options(const String &p_path, List<ImportOp
     r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, String(OPTION_INCLUDE_MEMORY)), preset.include_memory_estimate));
 }
 
+void ResourceImporterSPZ::handle_compatibility_options(HashMap<StringName, Variant> &p_import_params) const {
+    // Preserve the old sidecar value before the editor adds general/asset_type's default.
+    const StringName legacy = SNAME("asset_type");
+    if (p_import_params.has(legacy) && !p_import_params.has(OPTION_ASSET_TYPE)) {
+        p_import_params.replace_key(legacy, OPTION_ASSET_TYPE);
+    }
+}
+
 bool ResourceImporterSPZ::get_option_visibility(const String &p_path, const String &p_option,
         const HashMap<StringName, Variant> &p_options) const {
     (void)p_path;

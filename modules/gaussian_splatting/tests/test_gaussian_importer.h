@@ -23,6 +23,7 @@
 #include "../nodes/gaussian_splat_node_3d.h"
 
 #include "core/io/compression.h"
+#include "core/io/config_file.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
@@ -1663,6 +1664,51 @@ TEST_CASE("[GaussianSplatting][Importer] SPZ importer basic configuration") {
     for (int i = 0; i < importer->get_preset_count(); i++) {
         CHECK(!importer->get_preset_name(i).is_empty());
     }
+}
+
+TEST_CASE("[GaussianSplatting][Importer] Legacy PLY and SPZ options survive editor defaults and sidecar rewrite") {
+    Ref<ResourceImporterPLY> ply;
+    ply.instantiate();
+    Ref<ResourceImporterSPZ> spz;
+    spz.instantiate();
+
+    auto check_option = [](ResourceImporter *p_importer, const String &p_path, const String &p_old, const String &p_new,
+                                const Variant &p_legacy_value, const Variant &p_explicit_value) {
+        List<ResourceImporter::ImportOption> options;
+        p_importer->get_import_options(p_path, &options);
+        for (bool mixed : { false, true }) {
+            INFO(vformat("%s, option %s, explicit current key: %s", p_path, p_new, mixed));
+            HashMap<StringName, Variant> params;
+            params[p_old] = p_legacy_value;
+            if (mixed) {
+                params[p_new] = p_explicit_value;
+            }
+
+            // EditorFileSystem migrates existing params, mixes in defaults and saves only advertised options.
+            p_importer->handle_compatibility_options(params);
+            CHECK(params.has(p_new));
+            Ref<ConfigFile> saved;
+            saved.instantiate();
+            for (const ResourceImporter::ImportOption &opt : options) {
+                if (!params.has(opt.option.name)) {
+                    params[opt.option.name] = opt.default_value;
+                }
+                saved->set_value("params", opt.option.name, params[opt.option.name]);
+            }
+            Ref<ConfigFile> loaded;
+            loaded.instantiate();
+            if (loaded->parse(saved->encode_to_text()) != OK || !loaded->has_section_key("params", p_new)) {
+                FAIL("The rewritten import options must contain the current key.");
+                return;
+            }
+            CHECK_FALSE(loaded->has_section_key("params", p_old));
+            CHECK(loaded->get_value("params", p_new) == (mixed ? p_explicit_value : p_legacy_value));
+        }
+    };
+    check_option(ply.ptr(), "res://test.ply", "asset_type", "general/asset_type", 1, 0);
+    check_option(spz.ptr(), "res://test.spz", "asset_type", "general/asset_type", 1, 0);
+    check_option(ply.ptr(), "res://test.ply", "validate_required_properties", "validation/validate_required_properties", false, true);
+    check_option(ply.ptr(), "res://test.ply", "warn_missing_optional", "validation/warn_missing_optional", false, true);
 }
 
 TEST_CASE("[GaussianSplatting][Importer] PLY and SPZ presets omit no-op compression options") {

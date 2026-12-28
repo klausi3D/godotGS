@@ -231,6 +231,18 @@ void ResourceImporterPLY::get_import_options(const String &p_path, List<ImportOp
     r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, String(OPTION_INCLUDE_MEMORY)), preset.include_memory_estimate));
 }
 
+void ResourceImporterPLY::handle_compatibility_options(HashMap<StringName, Variant> &p_import_params) const {
+    // The editor fills absent options with defaults before import() can see the legacy names.
+    auto migrate = [&](const StringName &p_legacy, const StringName &p_current) {
+        if (p_import_params.has(p_legacy) && !p_import_params.has(p_current)) {
+            p_import_params.replace_key(p_legacy, p_current);
+        }
+    };
+    migrate(OPTION_ASSET_TYPE_LEGACY, OPTION_ASSET_TYPE);
+    migrate(OPTION_VALIDATE_LEGACY, OPTION_VALIDATE);
+    migrate(OPTION_WARN_MISSING_LEGACY, OPTION_WARN_MISSING);
+}
+
 bool ResourceImporterPLY::get_option_visibility(const String &p_path, const String &p_option,
         const HashMap<StringName, Variant> &p_options) const {
     (void)p_path;
