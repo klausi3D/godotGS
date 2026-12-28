@@ -282,17 +282,6 @@ GaussianSplatManager::GaussianSplatManager() {
     }
 
     // Initialize module configuration from project settings.
-    // DEPRECATED / NO-OP: gpu_sorting_enabled is reported for compatibility (bound
-    // property + get_global_stats) but does NOT gate the sort path -- no renderer
-    // reads it; GPU sorting is always used when available. To force CPU sorting use
-    // rendering/gaussian_splatting/sorting/force_cpu_sort. The member/property are
-    // kept for ABI; warn once if a project explicitly disables it expecting an effect.
-    if (ps->has_setting("rendering/gaussian_splatting/gpu_sorting_enabled")) {
-        gpu_sorting_enabled = ps->get_setting("rendering/gaussian_splatting/gpu_sorting_enabled");
-        if (!gpu_sorting_enabled) {
-            WARN_PRINT_ONCE("rendering/gaussian_splatting/gpu_sorting_enabled is deprecated and has no effect on the sort path; GPU sorting is always used when available. Use rendering/gaussian_splatting/sorting/force_cpu_sort to force CPU sorting.");
-        }
-    }
     if (ps->has_setting("rendering/gaussian_splatting/shared_submission_device_enabled")) {
         shared_submission_device_enabled = ps->get_setting("rendering/gaussian_splatting/shared_submission_device_enabled");
     }
@@ -671,14 +660,11 @@ GaussianSplatManager::~GaussianSplatManager() {
 void GaussianSplatManager::_bind_methods() {
     // Bind methods for GDScript access
     ClassDB::bind_method(D_METHOD("get_global_stats"), &GaussianSplatManager::get_global_stats);
-    ClassDB::bind_method(D_METHOD("set_gpu_sorting_enabled", "enabled"), &GaussianSplatManager::set_gpu_sorting_enabled);
-    ClassDB::bind_method(D_METHOD("is_gpu_sorting_enabled"), &GaussianSplatManager::is_gpu_sorting_enabled);
     ClassDB::bind_method(D_METHOD("set_shared_submission_device_enabled", "enabled"), &GaussianSplatManager::set_shared_submission_device_enabled);
     ClassDB::bind_method(D_METHOD("is_shared_submission_device_enabled"), &GaussianSplatManager::is_shared_submission_device_enabled);
     ClassDB::bind_method(D_METHOD("get_sorting_config"), &GaussianSplatManager::get_sorting_config);
 
     // Properties
-    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "gpu_sorting_enabled"), "set_gpu_sorting_enabled", "is_gpu_sorting_enabled");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "shared_submission_device_enabled"),
             "set_shared_submission_device_enabled", "is_shared_submission_device_enabled");
 }
@@ -828,7 +814,6 @@ Dictionary GaussianSplatManager::get_global_stats() const {
     stats["total_gaussians"] = total_gaussians;
     stats["total_memory_mb"] = total_memory_usage / (1024.0 * 1024.0);
     stats["buffer_count"] = dynamic_asset_cache.size();
-    stats["gpu_sorting_enabled"] = gpu_sorting_enabled;
     stats["shared_submission_device_enabled"] = shared_submission_device_enabled;
     stats["sorting"] = get_sorting_config();
     stats["reported_gaussians"] = last_reported_gaussians;
@@ -840,10 +825,6 @@ Dictionary GaussianSplatManager::get_global_stats() const {
     stats["node_instance_values_sent"] = GaussianSplatRenderInstance::get_forwarded_count();
     stats["node_frustums_built"] = GaussianSplatNode3D::get_frustums_built();
     return stats;
-}
-
-void GaussianSplatManager::set_gpu_sorting_enabled(bool p_enabled) {
-    gpu_sorting_enabled = p_enabled;
 }
 
 void GaussianSplatManager::set_shared_submission_device_enabled(bool p_enabled) {
@@ -866,37 +847,53 @@ Dictionary GaussianSplatManager::get_sorting_config() const {
 void GaussianSplatManager::initialize_module() {
 	ProjectSettings *ps = ProjectSettings::get_singleton();
 	// Register project settings
-	GLOBAL_DEF("rendering/gaussian_splatting/gpu_sorting_enabled", true);
 	GLOBAL_DEF("rendering/gaussian_splatting/shared_submission_device_enabled", false);
 	GLOBAL_DEF("rendering/gaussian_splatting/renderdoc_compatibility", false);
 	// Phase 4 startup-time fix: pre-create the graphics raster pipeline at TileRenderer init
 	// using the orchestrator's "probable" color format. Removes the first-frame hitch from
 	// in-render render_pipeline_create. The lazy reformat path catches format mismatches.
 	GLOBAL_DEF("rendering/gaussian_splatting/init/eager_raster_pipeline", true);
-	GLOBAL_DEF("rendering/gaussian_splatting/composite/depth_test", true);
+	GLOBAL_DEF_BASIC("rendering/gaussian_splatting/composite/depth_test", true);
 	// Per-splat scene-depth clip (compositing slice D): clip splats behind opaque meshes
 	// inside the raster accumulation (mid-cloud mesh<->splat interleave). Subordinate to
 	// composite/depth_test; disabling restores the exact whole-pixel composite behavior.
-	GLOBAL_DEF("rendering/gaussian_splatting/composite/per_splat_depth_clip", true);
+	GLOBAL_DEF_BASIC("rendering/gaussian_splatting/composite/per_splat_depth_clip", true);
     // Scene composite depth policy: 0=strict (skip frame if depth contract is missing), 1=relaxed (allow no-depth blend fallback).
-    GLOBAL_DEF("rendering/gaussian_splatting/composite/scene_depth_policy", 0);
+    GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/gaussian_splatting/composite/scene_depth_policy",
+            PROPERTY_HINT_ENUM, "Strict,Relaxed"), 0);
+
+    // Register before the editor opens, even if the project has never created a renderer.
+    // Ranges mirror apply_lighting_to_render_params(). Bias has no upper clamp.
+    GLOBAL_DEF_BASIC(PropertyInfo(Variant::FLOAT, "rendering/gaussian_splatting/lighting/direct_light_scale",
+            PROPERTY_HINT_RANGE, "0,4,0.01"), 1.0f);
+    GLOBAL_DEF_BASIC(PropertyInfo(Variant::FLOAT, "rendering/gaussian_splatting/lighting/indirect_sh_scale",
+            PROPERTY_HINT_RANGE, "0,4,0.01"), 1.0f);
+    GLOBAL_DEF_BASIC(PropertyInfo(Variant::FLOAT, "rendering/gaussian_splatting/lighting/shadow_strength",
+            PROPERTY_HINT_RANGE, "0,1,0.01"), 1.0f);
+    GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/gaussian_splatting/lighting/shadow_receiver_bias_scale",
+            PROPERTY_HINT_RANGE, "0,1,0.001,or_greater"), 0.2f);
+    GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/gaussian_splatting/lighting/shadow_receiver_bias_min",
+            PROPERTY_HINT_RANGE, "0,1,0.0001,or_greater"), 0.0f);
+    GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/gaussian_splatting/lighting/shadow_receiver_bias_max",
+            PROPERTY_HINT_RANGE, "0,1,0.0001,or_greater"), 0.0f);
+
     // When true, GaussianSplatWorld3D rejects (ERR_PRINT + no submission) any
     // non-identity global transform instead of warning once and continuing.
     // World assets are authored in world space; this gate makes the authoring
     // invariant explicit for debug/QA builds.
     GLOBAL_DEF("rendering/gaussian_splatting/world/strict_identity_transform", false);
     // Cache PLY loads into a sibling .gsplatcache file for faster subsequent loads.
-    GLOBAL_DEF("rendering/gaussian_splatting/import/use_gsplatworld_cache", true);
+    GLOBAL_DEF_BASIC("rendering/gaussian_splatting/import/use_gsplatworld_cache", true);
     // Disable by default to avoid heavy gzip decompression cost on large cache-hit loads.
     GLOBAL_DEF("rendering/gaussian_splatting/import/gsplatworld_compression_enabled", false);
-    GLOBAL_DEF("rendering/gaussian_splatting/editor/hot_reload_enabled", true);
+    GLOBAL_DEF_BASIC("rendering/gaussian_splatting/editor/hot_reload_enabled", true);
     GLOBAL_DEF("rendering/gaussian_splatting/editor/hot_reload_poll_interval_sec", 1.0f);
-    GLOBAL_DEF("rendering/gaussian_splatting/animation/wind_enabled", false);
+    GLOBAL_DEF_BASIC("rendering/gaussian_splatting/animation/wind_enabled", false);
     GLOBAL_DEF("rendering/gaussian_splatting/animation/wind_direction_x", 1.0f);
     GLOBAL_DEF("rendering/gaussian_splatting/animation/wind_direction_y", 0.0f);
     GLOBAL_DEF("rendering/gaussian_splatting/animation/wind_direction_z", 0.0f);
-    GLOBAL_DEF("rendering/gaussian_splatting/animation/wind_strength", 0.0f);
-    GLOBAL_DEF("rendering/gaussian_splatting/animation/wind_frequency", 1.0f);
+    GLOBAL_DEF_BASIC("rendering/gaussian_splatting/animation/wind_strength", 0.0f);
+    GLOBAL_DEF_BASIC("rendering/gaussian_splatting/animation/wind_frequency", 1.0f);
     GLOBAL_DEF("rendering/gaussian_splatting/animation/wind_spatial_frequency", 0.1f);
     GLOBAL_DEF("rendering/gaussian_splatting/animation/wind_time_scale", 1.0f);
     GLOBAL_DEF("rendering/gaussian_splatting/effects/max_effectors", 1);
@@ -923,7 +920,7 @@ void GaussianSplatManager::initialize_module() {
     // The PROPERTY_HINT_RANGE floor matches the runtime clamp in
     // painterly_renderer.cpp and tile_render_stages.cpp so the editor UI cannot
     // expose a value the runtime would clamp away.
-    GLOBAL_DEF_RST(
+    GLOBAL_DEF_RST_BASIC(
             PropertyInfo(Variant::FLOAT,
                     "rendering/gaussian_splatting/rasterization/low_pass_filter",
                     PROPERTY_HINT_RANGE,
@@ -933,7 +930,7 @@ void GaussianSplatManager::initialize_module() {
     // Opacity compensation for the low-pass above (#1173, #1737): alpha *= sqrt(det(cov2d) / det(cov2d + low_pass)).
     // Rule and modes: gs_low_pass_compensation.h. The key was a bool; stored false/true read as modes 0/1.
     // Restart-required: nodes resolve it when they register or change params.
-    GLOBAL_DEF_RST(PropertyInfo(Variant::INT,
+    GLOBAL_DEF_RST_BASIC(PropertyInfo(Variant::INT,
                     "rendering/gaussian_splatting/rasterization/antialiasing_compensation",
                     PROPERTY_HINT_ENUM, "Automatic,Always (Unless Recorded Classic),Off"),
             0); // gs_low_pass::MODE_AUTOMATIC
@@ -1019,7 +1016,8 @@ void GaussianSplatManager::initialize_module() {
 	GLOBAL_DEF("rendering/gaussian_splatting/diagnostics/perf_gate_budget_ms", 16.0f);
 
 	// Quality tier presets (hardware-level defaults).
-	GLOBAL_DEF("rendering/gaussian_splatting/quality/tier_preset", "custom");
+	GLOBAL_DEF_BASIC(PropertyInfo(Variant::STRING, "rendering/gaussian_splatting/quality/tier_preset",
+			PROPERTY_HINT_ENUM, "custom,low,medium,high,desktop_1080p,desktop_4k,rtx_3090_1080p,rtx_3090_4k,steam_deck"), "custom");
 	GLOBAL_DEF("rendering/gaussian_splatting/quality/tier_apply_pipeline_toggles", true);
 	GLOBAL_DEF("rendering/gaussian_splatting/quality/tier_apply_streaming_budgets", true);
 	// NOTE: Render-quality seeding (SH bands, LOD distances, quantization) is
@@ -1036,7 +1034,7 @@ void GaussianSplatManager::initialize_module() {
 	//     clamp on real-scan content. See renderer/resident_atlas_budget.h.
 	//   A streamed HLOD world's atlas (BV-17) is a share of the device ledger by default; >0 pins it
 	//     in either direction, clamped to one storage buffer. See renderer/device_vram_ledger.h.
-	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb",
+	GLOBAL_DEF_BASIC(PropertyInfo(Variant::INT, "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb",
 			PROPERTY_HINT_RANGE, "0,8192,1"), 0);
 
 	// Sorting configuration settings from master
@@ -1051,11 +1049,9 @@ void GaussianSplatManager::initialize_module() {
 	gs::sorting_settings::register_canonical_target_sort_time_setting(ps, 2.0f);
 	sorting_target_ms = MAX(0.0f, gs::sorting_settings::get_target_sort_time_ms(ps, sorting_target_ms));
     GLOBAL_DEF("rendering/gaussian_splatting/sorting/log_metrics", sorting_log_metrics);
-    GLOBAL_DEF("rendering/gaussian_splatting/sorting/force_algorithm", 0);
+    GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/gaussian_splatting/sorting/force_algorithm",
+            PROPERTY_HINT_ENUM, "Auto,Radix,Bitonic,OneSweep"), 0);
     GLOBAL_DEF("rendering/gaussian_splatting/sorting/force_cpu_sort", false);
-
-    // Note: set_custom_property_info signature has changed in Godot 4
-    // The property info is now set through GLOBAL_DEF
 }
 
 void GaussianSplatManager::finalize_module() {

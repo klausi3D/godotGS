@@ -58,7 +58,6 @@ renderer/rendering_method="forward_plus"
 driver/threads/thread_model=2
 anti_aliasing/quality/msaa_3d=1
 environment/defaults/default_environment="res://scenes/environment.tres"
-gaussian_splatting/gpu_sorting_enabled=true
 gaussian_splatting/culling/octree_max_depth=8
 gaussian_splatting/culling/min_gaussians_per_leaf=32
 gaussian_splatting/lod/min_screen_size_pixels=1.5

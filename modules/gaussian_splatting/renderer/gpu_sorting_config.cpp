@@ -701,7 +701,8 @@ void initialize_gpu_sorting_config() {
 	ProjectSettings *ps = ProjectSettings::get_singleton();
 
 	// Register settings with GLOBAL_DEF so they can be read from project.godot
-	GLOBAL_DEF(GPUSortingConfig::GPU_PRESET_PATH, "high");
+	GLOBAL_DEF_BASIC(PropertyInfo(Variant::STRING, GPUSortingConfig::GPU_PRESET_PATH,
+			PROPERTY_HINT_ENUM, "custom,low,medium,high,ultra"), "high");
 	gs::sorting_settings::register_canonical_target_sort_time_setting(ps, 2.0f);
 	GLOBAL_DEF(GPUSortingConfig::MAX_ELEMENTS_PATH, 50000000);
     // max_overlap_records uses 0 as an "auto" sentinel: 0 inherits the active
@@ -741,10 +742,8 @@ void initialize_gpu_sorting_config() {
     // not a rendering control; labeled diagnostic in the manifest, editor-visible (see
     // the NO_EDITOR note above / #491). See #173.
     GLOBAL_DEF(GPUSortingConfig::ENABLE_STAGE_TIMESTAMPS_PATH, g_gpu_sorting_config.enable_stage_timestamps);
-    // subgroup_prefix_mode is a user-facing compatibility/workaround lever (force the
-    // subgroup radix-prefix path on/off for driver quirks), so it deliberately stays
-    // editor-visible. See #173.
-    GLOBAL_DEF(GPUSortingConfig::SUBGROUP_PREFIX_MODE_PATH, int(g_gpu_sorting_config.subgroup_prefix_mode));
+    GLOBAL_DEF(PropertyInfo(Variant::INT, GPUSortingConfig::SUBGROUP_PREFIX_MODE_PATH,
+            PROPERTY_HINT_ENUM, "Auto,Force Off"), int(g_gpu_sorting_config.subgroup_prefix_mode));
 #ifdef DEBUG_ENABLED
     // Debug-only prefix readback/validation and timestamp-preservation levers (each
     // forces a synchronous GPU stall), registered in DEBUG builds only and labeled

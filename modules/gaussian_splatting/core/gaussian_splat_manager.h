@@ -147,7 +147,6 @@ private:
     float last_frame_time_ms = 0.0f;
 
     // Module configuration
-    bool gpu_sorting_enabled = true;
     bool shared_submission_device_enabled = false;
 
     // RenderDoc compatibility mode - when enabled, skips creating local devices
@@ -397,18 +396,6 @@ public:
 
     /// @name Configuration
     /// @{
-
-    /**
-     * @brief Deprecated / no-op: sets the reported gpu_sorting_enabled flag only.
-     * @param p_enabled Stored and reported, but does NOT change the sort path (GPU
-     *        sorting is always used when available). Use the project setting
-     *        rendering/gaussian_splatting/sorting/force_cpu_sort to force CPU sorting.
-     */
-    void set_gpu_sorting_enabled(bool p_enabled);
-
-    /** @brief Returns the reported gpu_sorting_enabled flag (deprecated no-op; does
-     *  not reflect the actual sort path). */
-    bool is_gpu_sorting_enabled() const { return gpu_sorting_enabled; }
 
     /**
      * @brief Enables or disables the shared submission device.

@@ -24,7 +24,7 @@ Primary global lighting controls are initialized under `rendering/gaussian_splat
 - `shadow_receiver_bias_min`
 - `shadow_receiver_bias_max`
 
-Defaults are set by the file-static `_initialize_lighting_project_settings_defaults()` in `gaussian_splat_renderer.cpp`. The values are read through `gs::settings::get_lighting_settings()` in [gs_project_settings.h](../../modules/gaussian_splatting/core/gs_project_settings.h).
+`GaussianSplatManager::initialize_module()` registers all six defaults before a renderer is needed. The values are read through `gs::settings::get_lighting_settings()` in [gs_project_settings.h](../../modules/gaussian_splatting/core/gs_project_settings.h).
 
 ### Node Controls (Per-Node)
 

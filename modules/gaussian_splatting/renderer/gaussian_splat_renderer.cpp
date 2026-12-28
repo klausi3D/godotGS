@@ -199,50 +199,6 @@ static uint8_t _sh_band_to_coeff_limit(int p_band) {
     return static_cast<uint8_t>((clamped + 1) * (clamped + 1));
 }
 
-static void _initialize_lighting_project_settings_defaults() {
-    ProjectSettings *ps = ProjectSettings::get_singleton();
-    if (!ps) {
-        return;
-    }
-
-    static const StringName direct_light_scale_path("rendering/gaussian_splatting/lighting/direct_light_scale");
-    static const StringName indirect_sh_scale_path("rendering/gaussian_splatting/lighting/indirect_sh_scale");
-    static const StringName shadow_strength_path("rendering/gaussian_splatting/lighting/shadow_strength");
-    static const StringName shadow_bias_scale_path("rendering/gaussian_splatting/lighting/shadow_receiver_bias_scale");
-    static const StringName shadow_bias_min_path("rendering/gaussian_splatting/lighting/shadow_receiver_bias_min");
-    static const StringName shadow_bias_max_path("rendering/gaussian_splatting/lighting/shadow_receiver_bias_max");
-
-    if (!ps->has_setting(direct_light_scale_path)) {
-        ps->set_setting(direct_light_scale_path, 1.0f); // GS_CI_ALLOW_RENDER_PATH_SETTING_MUTATION
-    }
-    ps->set_initial_value(direct_light_scale_path, 1.0f);
-
-    if (!ps->has_setting(indirect_sh_scale_path)) {
-        ps->set_setting(indirect_sh_scale_path, 1.0f); // GS_CI_ALLOW_RENDER_PATH_SETTING_MUTATION
-    }
-    ps->set_initial_value(indirect_sh_scale_path, 1.0f);
-
-    if (!ps->has_setting(shadow_strength_path)) {
-        ps->set_setting(shadow_strength_path, 1.0f); // GS_CI_ALLOW_RENDER_PATH_SETTING_MUTATION
-    }
-    ps->set_initial_value(shadow_strength_path, 1.0f);
-
-    if (!ps->has_setting(shadow_bias_scale_path)) {
-        ps->set_setting(shadow_bias_scale_path, 0.2f); // GS_CI_ALLOW_RENDER_PATH_SETTING_MUTATION
-    }
-    ps->set_initial_value(shadow_bias_scale_path, 0.2f);
-
-    if (!ps->has_setting(shadow_bias_min_path)) {
-        ps->set_setting(shadow_bias_min_path, 0.0f); // GS_CI_ALLOW_RENDER_PATH_SETTING_MUTATION
-    }
-    ps->set_initial_value(shadow_bias_min_path, 0.0f);
-
-    if (!ps->has_setting(shadow_bias_max_path)) {
-        ps->set_setting(shadow_bias_max_path, 0.0f); // GS_CI_ALLOW_RENDER_PATH_SETTING_MUTATION
-    }
-    ps->set_initial_value(shadow_bias_max_path, 0.0f);
-}
-
 class FrameLogSettingsRegistry {
 public:
     static FrameLogSettingsRegistry &get_singleton() {
@@ -824,7 +780,6 @@ GaussianSplatRenderer::GaussianSplatRenderer(RenderingDevice *p_device) {
         }
     }
 
-    _initialize_lighting_project_settings_defaults();
     render_thread_dispatcher = std::make_unique<RenderThreadDispatcher>();
 
     // Initialize modular interface subsystems (Phase 8 migration)

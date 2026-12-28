@@ -2274,18 +2274,41 @@ class StableSplatIdentityTests(unittest.TestCase):
 
 class LightScaleDefault(unittest.TestCase):
     def test_every_place_that_states_the_default_light_scale_says_the_same(self) -> None:
-        # The registered project setting and the three host fallbacks. A fallback that differs changes the light in a project
-        # that never set the value, for example under the painterly route.
+        # GLOBAL_DEF registers both the value for projects without an override and the
+        # editor's revert value. Existing projects keep their explicit values. Pin the
+        # pre-migration defaults independently of the registration and all three fallbacks.
         module = ROOT / "modules/gaussian_splatting"
-        places = {
-            "core/gs_project_settings.h": r"float direct_light_scale = ([0-9.]+)f;",
-            "renderer/tile_render_types.h": r"float direct_light_scale = ([0-9.]+)f;",
-            "renderer/tile_renderer.cpp": r"\n\tdirect_light_scale = ([0-9.]+)f;",
-            "renderer/gaussian_splat_renderer.cpp": r"(?:set_setting|set_initial_value)\(direct_light_scale_path, ([0-9.]+)f\)",
+
+        def code(path):
+            return re.sub(r"//[^\n]*|/\*.*?\*/", " ", (module / path).read_text(encoding="utf-8"), flags=re.S)
+
+        self.assertIn("gaussian_splat_manager_singleton->initialize_module();", code("register_types.cpp"))
+        manager = code("core/gaussian_splat_manager.cpp")
+        begin = manager.index("void GaussianSplatManager::initialize_module()")
+        end = manager.index("void GaussianSplatManager::finalize_module()", begin)
+        prefix = "rendering/gaussian_splatting/lighting/"
+        # Do not let a late renderer write reintroduce a competing initial value.
+        self.assertNotIn(prefix, code("renderer/gaussian_splat_renderer.cpp"))
+        fallbacks = {
+            "core/gs_project_settings.h": code("core/gs_project_settings.h"),
+            "renderer/tile_render_types.h": code("renderer/tile_render_types.h"),
+            "renderer/tile_renderer.cpp": code("renderer/tile_renderer.cpp"),
         }
-        found = {path: re.findall(pattern, (module / path).read_text(encoding="utf-8")) for path, pattern in places.items()}
-        self.assertEqual({path: len(values) for path, values in found.items()}, {path: 2 if "splat_renderer" in path else 1 for path in places})
-        self.assertEqual({value for values in found.values() for value in values}, {"1.0"})
+        defaults = {
+            "direct_light_scale": "1.0", "indirect_sh_scale": "1.0", "shadow_strength": "1.0",
+            "shadow_receiver_bias_scale": "0.2", "shadow_receiver_bias_min": "0.0", "shadow_receiver_bias_max": "0.0",
+        }
+        for field, expected in defaults.items():
+            with self.subTest(field=field):
+                key = f'"{prefix}{field}"'
+                self.assertEqual(manager.count(key), 1)
+                registration = (rf"\bGLOBAL_DEF(?:_BASIC)?\(\s*PropertyInfo\(\s*Variant::FLOAT,\s*{key},"
+                                r'\s*PROPERTY_HINT_RANGE,\s*"[^"]+"\s*\),\s*([0-9.]+)f\s*\);')
+                self.assertEqual(re.findall(registration, manager[begin:end]), [expected])
+                for path, source in fallbacks.items():
+                    declaration = r"float\s+" if path.endswith(".h") else ""
+                    pattern = rf"^\s*{declaration}{field}\s*=\s*([0-9.]+)f;"
+                    self.assertEqual(re.findall(pattern, source, flags=re.M), [expected], path)
 
 
 class PerspectiveFocalNumerics(unittest.TestCase):

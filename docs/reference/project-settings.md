@@ -6,12 +6,8 @@
 > deprecation period (maintainer decision, 2026-09-27; a deprecation lifecycle begins at
 > v1.0); see [API Stability](../development/api-stability.md). The `publicness` field in
 > `modules/gaussian_splatting/config/project_settings_manifest.json` does not change
-> that: it is a v1.0 classification exercise in progress. As of `12f2feb61da` (counts
-> hand-copied; the manifest is the authority), 153 of the 193 settings resolve to
-> `public`, 150 of them by inheriting a family default rather than by a decision about
-> that key, and 139 of the 193 are `test_coverage: inventory_only`, with nothing
-> verifying they do anything. Read `public` as "the bucket this key's family defaults to
-> today", not as "supported".
+> that: it is a v1.0 classification exercise in progress. Most keys inherit their classification from a family default.
+> Check the manifest for each setting's owner, visibility and test coverage.
 >
 > `modules/gaussian_splatting/config/project_settings_public_api_baseline.json` is a
 > **change record**, not a promise either. Its guard compares the baseline against the
@@ -23,6 +19,16 @@
 > describe each recorded removal.
 > A recorded removal is still a removal, and during the alpha it may happen in any
 > release, with or without a deprecated alias first.
+>
+> **Finding the controls.** In Project Settings, open **Rendering → Gaussian Splatting**.
+> With Advanced Settings off, choose the quality tier and GPU sorting preset, tune direct light,
+> captured light and shadow strength, or adjust wind, depth testing, antialiasing, the atlas
+> memory budget, import caching and hot reload. The six lighting controls are available even
+> before a scene creates a renderer. Turn on Advanced Settings for shadow receiver bias,
+> scene depth policy, forced sorting algorithm and subgroup prefix mode.
+>
+> The old `gpu_sorting_enabled` project setting and manager flag are gone. See the
+> [migration notes](gaussian-project-settings-migration.md#removed-manager-flag) for script changes.
 >
 > **Removed settings (manual annotation, 2026-12-27).** The chunk-streaming route is gone, and with it all
 > `rendering/gaussian_splatting/streaming/*` settings and `lod/blend_distance`, `lod/blend_enabled`, `lod/diagnostic_logging`,
@@ -104,8 +110,8 @@ A default is shown as the C++ expression passed at registration (for example a n
 
 | Coverage | Count |
 | --- | ---: |
-| Keys in the manifest | 158 |
-| Registered by the module at startup | 149 |
+| Keys in the manifest | 157 |
+| Registered by the module at startup | 148 |
 | Read by the module but not registered | 6 |
 | Deprecated aliases (read only, never registered) | 3 |
 
@@ -123,11 +129,6 @@ Registered through `GLOBAL_DEF(...)`, `GLOBAL_DEF_RST(...)` or `ProjectSettings:
     </tr>
   </thead>
   <tbody>
-    <tr>
-      <td><pre><code>rendering/gaussian_splatting/gpu_sorting_enabled</code></pre></td>
-      <td><pre><code>true</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
-    </tr>
     <tr>
       <td><pre><code>rendering/gaussian_splatting/renderdoc_compatibility</code></pre></td>
       <td><pre><code>false</code></pre></td>
@@ -836,32 +837,32 @@ Registered through `GLOBAL_DEF(...)`, `GLOBAL_DEF_RST(...)` or `ProjectSettings:
     <tr>
       <td><pre><code>rendering/gaussian_splatting/lighting/direct_light_scale</code></pre></td>
       <td><pre><code>1.0f</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp</code></pre></td>
+      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
     </tr>
     <tr>
       <td><pre><code>rendering/gaussian_splatting/lighting/indirect_sh_scale</code></pre></td>
       <td><pre><code>1.0f</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp</code></pre></td>
+      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
     </tr>
     <tr>
       <td><pre><code>rendering/gaussian_splatting/lighting/shadow_receiver_bias_max</code></pre></td>
       <td><pre><code>0.0f</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp</code></pre></td>
+      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
     </tr>
     <tr>
       <td><pre><code>rendering/gaussian_splatting/lighting/shadow_receiver_bias_min</code></pre></td>
       <td><pre><code>0.0f</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp</code></pre></td>
+      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
     </tr>
     <tr>
       <td><pre><code>rendering/gaussian_splatting/lighting/shadow_receiver_bias_scale</code></pre></td>
       <td><pre><code>0.2f</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp</code></pre></td>
+      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
     </tr>
     <tr>
       <td><pre><code>rendering/gaussian_splatting/lighting/shadow_strength</code></pre></td>
       <td><pre><code>1.0f</code></pre></td>
-      <td><pre><code>modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp</code></pre></td>
+      <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
     </tr>
   </tbody>
 </table>
