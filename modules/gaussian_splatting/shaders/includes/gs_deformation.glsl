@@ -171,55 +171,14 @@ float gs_row_deformation_bound(float encoded_mode, float row_intensity, vec4 ins
     return gs_wind_displacement_bound(strength, intensity, max_push);
 }
 
-// Returns the steady spatial influence (0..1) for the point relative to the
-// effector sphere. `out_anim_factor` carries the signed temporal pulse
-// (-1..1) driven by `frequency`. Position deformation multiplies by it so
-// splats oscillate *through* rest (wind-like sway) rather than breathing
-// one-sidedly outward; opacity deformation ignores it so dissolve is a
-// steady spatial envelope rather than a flicker at `frequency` Hz.
-//
-// The phase blends `time_seconds * frequency` with a low-frequency spatial
-// term anchored to the effector center: this keeps neighboring splats
-// correlated (coherent travelling wave across the sphere) instead of
-// per-splat random phases that visually read as noise. The spatial
-// coefficient is scaled by 1/radius so one full wavelength is comparable
-// to the effector diameter â€” large enough that the whole influence region
-// pulses together, small enough that there's still visible motion across
-// the volume.
-float gs_compute_sphere_effector_weight(vec3 world_position, vec4 effector_sphere, vec4 effector_config,
-        float time_seconds, float rest_position_phase, out vec3 out_direction, out float out_anim_factor) {
-    out_direction = vec3(0.0, 1.0, 0.0);
-    out_anim_factor = 0.0;
-    if (effector_config.x <= 0.5) {
-        return 0.0;
-    }
-
-    float radius = effector_sphere.w;
-    if (radius <= 1e-6) {
-        return 0.0;
-    }
-
-    vec3 delta = world_position - effector_sphere.xyz;
-    float distance_to_center = length(delta);
-    if (distance_to_center >= radius) {
-        return 0.0;
-    }
-
-    float normalized = clamp(1.0 - (distance_to_center / radius), 0.0, 1.0);
-    float falloff = max(effector_config.z, 0.001);
-    float influence = pow(normalized, falloff);
-    float anim_freq = effector_config.w > 0.0 ? effector_config.w : 2.0;
-    // Spatial phase anchored to the effector center. Coefficient 1/radius
-    // gives wavelength â‰ˆ 2Ï€Â·radius, so a travelling wave crosses the
-    // sphere every few oscillations rather than standing-waving inside.
+// A coherent travelling wave anchored to the effector centre. Only wobble
+// uses this signed factor. Opacity uses the spatial falloff alone.
+float gs_sphere_effector_wobble(vec3 delta, float radius, float frequency, float time_seconds,
+        float rest_position_phase) {
+    float anim_freq = frequency > 0.0 ? frequency : 2.0;
     float spatial_phase = dot(delta, vec3(1.0 / max(radius, 1e-3)));
     float anim_phase = time_seconds * anim_freq * 6.28318530718 + spatial_phase + rest_position_phase;
-    out_anim_factor = sin(anim_phase);
-
-    if (distance_to_center > 1e-6) {
-        out_direction = delta / distance_to_center;
-    }
-    return influence;
+    return sin(anim_phase);
 }
 
 GSDeformationResult gs_apply_sphere_effectors(vec3 world_position,
@@ -243,6 +202,7 @@ GSDeformationResult gs_apply_sphere_effectors(vec3 world_position,
     }
 
     float position_scale = max(instance_effect_config.x, 0.0) * clamp(deformation_fade, 0.0, 1.0) * splat_weight;
+    float steady_position_scale = max(instance_effect_config.x, 0.0);
     float opacity_scale = max(instance_effect_config.y, 0.0);
     uint instance_effector_mask = gs_decode_instance_scene_effector_mask(instance_effect_config, effector_meta);
     vec3 total_position_delta = vec3(0.0);
@@ -263,22 +223,31 @@ GSDeformationResult gs_apply_sphere_effectors(vec3 world_position,
             continue;
         }
 
-        vec3 direction;
-        float anim_factor;
-        float weight = gs_compute_sphere_effector_weight(world_position, effector_sphere, effector_config,
-                time_seconds, rest_position_phase, direction, anim_factor);
-        if (weight <= 0.0) {
+        vec3 delta = world_position - effector_sphere.xyz;
+        float radius = effector_sphere.w;
+        float distance_to_center = length(delta);
+        if (distance_to_center >= radius) {
             continue;
         }
 
+        // config.x encodes the mode in the existing enabled lane (0/1/2).
+        bool steady_push = effector_config.x > 1.5;
+        bool affect_opacity = effector_opacity_config.y > 0.5 && opacity_scale > 0.0;
+        float normalized = clamp(1.0 - distance_to_center / radius, 0.0, 1.0);
+        float weight = pow(normalized, max(effector_config.z, 0.001));
+
         float strength = effector_config.y;
-        if (effector_opacity_config.x > 0.5 && position_scale > 0.0 && abs(strength) > 1e-8) {
-            // Position deformation carries the temporal pulse so motion feels
-            // wind-like. Opacity deliberately omits `anim_factor` below.
-            total_position_delta += direction * (strength * weight * anim_factor * position_scale);
+        float response = steady_push ? steady_position_scale : position_scale;
+        if (effector_opacity_config.x > 0.5 && response > 0.0 && abs(strength) > 1e-8) {
+            strength *= weight;
+            if (!steady_push) {
+                strength *= gs_sphere_effector_wobble(delta, radius, effector_config.w, time_seconds, rest_position_phase);
+            }
+            vec3 direction = distance_to_center > 1e-6 ? delta / distance_to_center : vec3(0.0, 1.0, 0.0);
+            total_position_delta += direction * (strength * response);
         }
 
-        if (effector_opacity_config.y > 0.5 && opacity_scale > 0.0) {
+        if (affect_opacity) {
             float opacity_strength = clamp(effector_opacity_config.z, 0.0, 1.0);
             float response_weight = clamp(opacity_strength * opacity_scale, 0.0, 1.0);
             if (response_weight > 0.0) {

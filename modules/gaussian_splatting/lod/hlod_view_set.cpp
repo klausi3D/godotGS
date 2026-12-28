@@ -57,12 +57,13 @@ uint64_t bits_of(double p_value) {
 // Everything that changes how a node's error is measured or blended (tau, tile area, displacement margin, band and
 // fade semantics). A change makes the previous frames meaningless: the refinement stamps and the temporal fade history
 // are both dropped (a configuration selected under another threshold is not blended from).
-uint64_t refinement_policy_hash(const ViewSpec &p_spec, double p_local_margin) {
+uint64_t refinement_policy_hash(const ViewSpec &p_spec, double p_local_margin, bool p_steady_push_active) {
 	uint64_t h = 0x484c4f44u;
 	h = mix(h, bits_of(p_spec.tau_pixels));
 	h = mix(h, bits_of(p_spec.resolvable_pixels));
 	h = mix(h, bits_of(p_spec.tile_area));
 	h = mix(h, bits_of(p_local_margin));
+	if (p_steady_push_active) { h = mix(h, 1u); }
 	if (p_spec.crossfade) { h = mix(h, 0x58464144u); } // Band semantics differ (ADR 6.7); unchanged hash when off.
 	if (p_spec.fade_frames) { h = mix(h, 0x46414445u ^ p_spec.fade_frames); } // Fade length (S6b).
 	if (p_spec.orthographic) { h = mix(h, 0x4f525448u); } // PR-9: another error metric; unchanged hash for perspective.
@@ -400,6 +401,7 @@ bool ViewSet::prepare_slots(View &r_view, const SelectionSnapshot &p_snapshot) c
 					slot.displacement_source_revision = old.displacement_source_revision;
 					slot.displacement_edit_revision = old.displacement_edit_revision;
 					slot.displacement_local_margin = old.displacement_local_margin;
+					slot.displacement_steady_push_active = old.displacement_steady_push_active;
 					reused = true;
 					break;
 				}
@@ -466,7 +468,8 @@ bool ViewSet::prepare_displacement_bounds(InstanceSlot &r_slot, const SnapshotIn
 	const GaussianSplatHlodRuntimeData &source = *p_asset.data.ptr();
 	if (r_slot.displacement_data.is_valid() && r_slot.displacement_source == p_asset.data &&
 			r_slot.displacement_source_revision == source.source_revision && r_slot.displacement_edit_revision == source.edit_revision &&
-			r_slot.displacement_local_margin == local_margin) { return true; }
+			r_slot.displacement_local_margin == local_margin &&
+			r_slot.displacement_steady_push_active == p_instance.steady_push_active) { return true; }
 	if (r_slot.displacement_data.is_null()) { r_slot.displacement_data.instantiate(); }
 	GaussianSplatHlodRuntimeData &bounds = *r_slot.displacement_data.ptr();
 	if (!gs_resize_or_fail(bounds.nodes, source.nodes.size(), "HLOD displaced selection nodes")) { return false; }
@@ -487,7 +490,8 @@ bool ViewSet::prepare_displacement_bounds(InstanceSlot &r_slot, const SnapshotIn
 		// Every main/shadow cut uses this cached derivative before publication. Repair here so even a
 		// manually submitted nonpaged snapshot is safe, without mutating shared immutable content.
 		restore_nonpaged_wind_metadata(source, i, node.topology);
-		const double node_margin = gs_wind::node_displacement_bound(local_margin, node.topology.max_wind_weight, node.topology.is_semantic_valid());
+		const double node_margin = p_instance.steady_push_active ? local_margin :
+				gs_wind::node_displacement_bound(local_margin, node.topology.max_wind_weight, node.topology.is_semantic_valid());
 		// The existing cut uses an enclosing sphere for culling and near-surface screen error. Growing
 		// each AABB axis by m is enclosed by growing its sphere by sqrt(3)*m, at every hierarchy level.
 		const double radius = double(original.topology.radius) + std::sqrt(3.0) * node_margin;
@@ -557,6 +561,7 @@ bool ViewSet::prepare_displacement_bounds(InstanceSlot &r_slot, const SnapshotIn
 	r_slot.displacement_source_revision = source.source_revision;
 	r_slot.displacement_edit_revision = source.edit_revision;
 	r_slot.displacement_local_margin = local_margin;
+	r_slot.displacement_steady_push_active = p_instance.steady_push_active;
 	return true;
 }
 
@@ -873,7 +878,8 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 			const SnapshotInstance &inst = p_snapshot.instances[order[i]];
 			const SnapshotAsset &asset = p_snapshot.assets[inst.asset_index];
 			InstanceSlot &slot = view.slots.write[i];
-			const uint64_t policy = refinement_policy_hash(*spec, inst.displacement_margin > 0.0 ? slot.displacement_local_margin : 0.0);
+			const uint64_t policy = refinement_policy_hash(*spec, inst.displacement_margin > 0.0 ? slot.displacement_local_margin : 0.0,
+					inst.displacement_margin > 0.0 && inst.steady_push_active);
 			// Record caps are not part of it (cap_policy_hash): a tracked share advances as each step is paid, and neither that
 			// nor the switch between motion and rest is a policy change.
 			const uint64_t cap_policy = cap_policy_hash(inst.caps);

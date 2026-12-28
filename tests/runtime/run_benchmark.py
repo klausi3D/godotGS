@@ -1799,7 +1799,7 @@ def _run_lane(
     report: dict[str, Any] | None = None
     if lane_json.exists():
         try:
-            report = json.loads(lane_json.read_text(encoding="utf-8"))
+            report = json.loads(lane_json.read_text(encoding="utf-8"), parse_constant=lambda _: None)
         except json.JSONDecodeError:
             report = None
 
@@ -1929,8 +1929,12 @@ def _run_lane(
             # overall-schema name "gpu_time_frame_source"; fall back to it so produced reports
             # carry the explicit "unavailable" marker instead of a null source.
             gpu_frame_time_source = _report_renderer_metric(report, "gpu_time_frame_source")
-        gpu_frame_estimate_ms = _report_renderer_metric(report, "gpu_frame_estimate_ms")
-        gpu_time_frame_ms = _report_renderer_metric(report, "gpu_frame_time_ms")
+        gpu_frame_estimate_ms = _metric_as_float(_report_renderer_metric(report, "gpu_frame_estimate_ms"))
+        overall = report.get("overall")
+        if isinstance(overall, dict) and "gpu_time_frame_ms" in overall:
+            gpu_time_frame_ms = _metric_as_float(overall["gpu_time_frame_ms"])
+        elif _report_renderer_metric(report, "gpu_frame_time_valid") is True:
+            gpu_time_frame_ms = _metric_as_float(_report_renderer_metric(report, "gpu_frame_time_ms"))
         node_visible_splats_max = report.get("node_visible_splats_max")
         node_total_visible_splats_max = report.get("node_total_visible_splats_max")
         node_primary_visible_splats_max = report.get("node_primary_visible_splats_max")
@@ -2520,7 +2524,7 @@ def main() -> int:
             f"route_fb={result.get('sort_total_route_fallback_count', 'n/a')} "
             f"sort_ms={result.get('stage_sort_time_ms', 'n/a')} raster_ms={result.get('stage_raster_time_ms', 'n/a')} "
             f"visible={result.get('node_total_visible_splats_max', result.get('node_visible_splats_max', 'n/a'))} "
-            f"gpu_ms={result.get('gpu_time_frame_ms', 'n/a')} "
+            f"gpu_ms={result['gpu_time_frame_ms'] if result.get('gpu_time_frame_ms') is not None else 'n/a'} "
             f"gpu_src={result.get('gpu_frame_time_source', 'n/a')} "
             f"effective_preset={result.get('effective_quality_preset', 'n/a')} "
             f"effective_max_splats={result.get('effective_max_splats', 'n/a')} "
@@ -2561,7 +2565,8 @@ def main() -> int:
                     actual_mode = _normalize_execution_mode_token(result.get("instancing_execution_mode", ""))
                     instancing_mode_match = actual_mode == args.benchmark_instancing_mode
             if require_gpu_timestamps:
-                gpu_timing_match = bool(result.get("gpu_timing_available"))
+                gpu_time_ms = result.get("gpu_time_frame_ms")
+                gpu_timing_match = result.get("gpu_timing_available") is True and gpu_time_ms is not None and gpu_time_ms > 0.0
             if visual_reference_enforced:
                 capture_count_for_reference = int(result.get("capture_count") or 0)
                 matched = int(result.get("capture_reference_match_count") or 0)

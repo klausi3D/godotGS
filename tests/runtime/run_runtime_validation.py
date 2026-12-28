@@ -221,6 +221,7 @@ GDS_TESTS: Dict[str, Path] = {
     "HLOD Streaming Stress": RUNTIME_DIR / "test_hlod_streaming_stress.gd",
     "Engine Capability Sanity": RUNTIME_DIR / "test_engine_capabilities.gd",
     "Scene Effector Runtime Controls": RUNTIME_DIR / "test_scene_effector_runtime_controls.gd",
+    "Steady Effector Push On Splats": RUNTIME_DIR / "test_splat_effector_push.gd",
     "World Streaming Gate": RUNTIME_DIR / "test_world_streaming_gate.gd",
     "Streaming GPU Tier Budget Contract": RUNTIME_DIR / "test_streaming_gpu_tier_budget_contract.gd",
     "Canonical Node Asset Render": RUNTIME_DIR / "test_canonical_node_asset_render.gd",
@@ -233,6 +234,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Streamed HLOD Changing Resolution": RUNTIME_DIR / "test_hlod_changing_resolution.gd",
     "Moving Nodes On HLOD Route": RUNTIME_DIR / "test_hlod_moving_nodes.gd",
     "Animated Splat Regions": RUNTIME_DIR / "test_splat_region_animation.gd",
+    "Splat Color Grading": RUNTIME_DIR / "test_splat_color_grading.gd",
     "Splats Follow Physics Interpolation": RUNTIME_DIR / "test_splat_physics_interpolation.gd",
     "Wind Pushes Splats Into View": RUNTIME_DIR / "test_splat_wind_edge.gd",
     "Splat World Change": RUNTIME_DIR / "test_splat_world_change.gd",
@@ -263,10 +265,12 @@ HLOD_LIVE_OUTPUT_SCENARIO = "Streamed HLOD Live Output"
 HLOD_CHANGING_RESOLUTION_SCENARIO = "Streamed HLOD Changing Resolution"
 HLOD_MOVING_NODES_SCENARIO = "Moving Nodes On HLOD Route"
 ANIMATED_REGIONS_SCENARIO = "Animated Splat Regions"
+COLOR_GRADING_SCENARIO = "Splat Color Grading"
 PHYSICS_INTERPOLATION_SCENARIO = "Splats Follow Physics Interpolation"
 WORLD_CHANGE_SCENARIO = "Splat World Change"
 WORLD_EFFECTOR_INTERPOLATION_SCENARIO = "Splat Worlds And Effectors Follow Physics Interpolation"
 WIND_EDGE_SCENARIO = "Wind Pushes Splats Into View"
+EFFECTOR_PUSH_SCENARIO = "Steady Effector Push On Splats"
 REST_COST_SCENARIO = "Splat Objects At Rest"
 OMNI_SHADOW_SCENARIO = "Splat Shadows In An Omni Lamp"
 SHADOW_ENERGY_SCENARIO = "Splat Shadows Follow Light Energy"
@@ -377,6 +381,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     "GDScript: Animated Splat Regions": ScenarioFixtureContract(
         GDS_TESTS["Animated Splat Regions"], ()
     ),
+    "GDScript: Splat Color Grading": ScenarioFixtureContract(
+        GDS_TESTS[COLOR_GRADING_SCENARIO], ()
+    ),
     "GDScript: Splats Follow Physics Interpolation": ScenarioFixtureContract(
         GDS_TESTS["Splats Follow Physics Interpolation"], ()
     ),
@@ -388,6 +395,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Wind Pushes Splats Into View": ScenarioFixtureContract(
         GDS_TESTS["Wind Pushes Splats Into View"], ()
+    ),
+    "GDScript: Steady Effector Push On Splats": ScenarioFixtureContract(
+        GDS_TESTS[EFFECTOR_PUSH_SCENARIO], ()
     ),
     "GDScript: Splat Objects At Rest": ScenarioFixtureContract(
         GDS_TESTS["Splat Objects At Rest"], ()
@@ -1945,8 +1955,9 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     project_path = config.project_path
     if script in {GDS_TESTS[name] for name in (
             HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_CHANGING_RESOLUTION_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
+            COLOR_GRADING_SCENARIO,
             ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
-            REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, SHADOW_ENERGY_SCENARIO, NORMALS_SCENARIO, LIGHT_LINEAR_SCENARIO, TRANSPARENT_ORDER_SCENARIO, WORLD_UPGRADE_SCENARIO, WORLD_STREAMING_GATE_SCENARIO,
+            EFFECTOR_PUSH_SCENARIO, REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, SHADOW_ENERGY_SCENARIO, NORMALS_SCENARIO, LIGHT_LINEAR_SCENARIO, TRANSPARENT_ORDER_SCENARIO, WORLD_UPGRADE_SCENARIO, WORLD_STREAMING_GATE_SCENARIO,
             HLOD_STREAMING_STRESS_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
@@ -1977,7 +1988,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
             command.extend(["--audio-driver", "Dummy"])
     if script in (GDS_TESTS[HLOD_MOVING_NODES_SCENARIO], GDS_TESTS[ANIMATED_REGIONS_SCENARIO], GDS_TESTS[PHYSICS_INTERPOLATION_SCENARIO],
             GDS_TESTS[WORLD_CHANGE_SCENARIO], GDS_TESTS[WORLD_EFFECTOR_INTERPOLATION_SCENARIO],
-            GDS_TESTS[WIND_EDGE_SCENARIO], GDS_TESTS[REST_COST_SCENARIO]):
+            GDS_TESTS[WIND_EDGE_SCENARIO], GDS_TESTS[EFFECTOR_PUSH_SCENARIO], GDS_TESTS[REST_COST_SCENARIO]):
         # One frame is one animation step; the scenarios refuse any other step.
         command.extend(["--fixed-fps", "60"])
     script_arg: Path
@@ -2224,10 +2235,12 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (HLOD_CHANGING_RESOLUTION_SCENARIO, "test_hlod_changing_resolution.gd"),
             (HLOD_MOVING_NODES_SCENARIO, "test_hlod_moving_nodes.gd"),
             (ANIMATED_REGIONS_SCENARIO, "test_splat_region_animation.gd"),
+            (COLOR_GRADING_SCENARIO, "test_splat_color_grading.gd"),
             (PHYSICS_INTERPOLATION_SCENARIO, "test_splat_physics_interpolation.gd"),
             (WORLD_CHANGE_SCENARIO, "test_splat_world_change.gd"),
             (WORLD_EFFECTOR_INTERPOLATION_SCENARIO, "test_world_effector_physics_interpolation.gd"),
             (WIND_EDGE_SCENARIO, "test_splat_wind_edge.gd"),
+            (EFFECTOR_PUSH_SCENARIO, "test_splat_effector_push.gd"),
             (REST_COST_SCENARIO, "test_splat_rest_cost.gd"),
             (OMNI_SHADOW_SCENARIO, "test_splat_omni_shadow_faces.gd"),
             (SHADOW_ENERGY_SCENARIO, "test_splat_shadow_light_energy.gd"),

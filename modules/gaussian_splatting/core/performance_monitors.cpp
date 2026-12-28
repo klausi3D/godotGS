@@ -17,12 +17,12 @@ static float _sanitize_ms(float p_value) {
     return p_value;
 }
 
-static float _prefer_direct_or_fallback(float p_direct_ms, float p_fallback_ms) {
-    const float direct = _sanitize_ms(p_direct_ms);
-    if (direct > 0.0f) {
-        return direct;
-    }
-    return _sanitize_ms(p_fallback_ms);
+// Not measured is -1, as for the memory figures of OS: a GPU time is never negative. NaN would be drawn as a huge number by the
+// editor's profiler, and null is an error for the debugger.
+static constexpr float NOT_MEASURED_MS = -1.0f;
+
+static Variant _measured_gpu_ms(bool p_valid, float p_ms) {
+    return p_valid && Math::is_finite(p_ms) && p_ms >= 0.0f ? Variant(p_ms) : Variant(NOT_MEASURED_MS);
 }
 
 static uint64_t _combine_monitor_cache_key(uint64_t p_seed, uint64_t p_value) {
@@ -41,11 +41,8 @@ static uint64_t _monitor_snapshot_cache_key(const GaussianSplatRenderer *p_rende
     key = _combine_monitor_cache_key(key, debug_state.last_stage_metrics_valid ? 1ULL : 0ULL);
     if (debug_state.last_stage_metrics_valid) {
         const float stage_cull_ms = _sanitize_ms(debug_state.last_stage_metrics.cull.cull_time_ms);
-        const float stage_sort_ms = _sanitize_ms(debug_state.last_stage_metrics.sort.sort_time_ms);
         key = _combine_monitor_cache_key(key,
                 static_cast<uint64_t>(Math::round(stage_cull_ms * 1000.0f)));
-        key = _combine_monitor_cache_key(key,
-                static_cast<uint64_t>(Math::round(stage_sort_ms * 1000.0f)));
     }
     key = _combine_monitor_cache_key(key, metrics.gpu_timing_frame_serial);
     key = _combine_monitor_cache_key(key, metrics.visible_after_culling);
@@ -196,13 +193,10 @@ void GaussianSplattingPerformanceMonitors::_register_monitor_definitions(Perform
         Callable callable;
     };
 
-    const Callable unfilled = callable_mp(this, &GaussianSplattingPerformanceMonitors::_get_unfilled);
     const MonitorDefinition monitor_definitions[] = {
         // GPU Timing Monitors
         { "gaussian_splatting/gpu_time_frame_ms",
                 callable_mp(this, &GaussianSplattingPerformanceMonitors::_get_gpu_frame_time_ms) },
-        { "gaussian_splatting/gpu_time_cull_ms",
-                callable_mp(this, &GaussianSplattingPerformanceMonitors::_get_gpu_cull_time_ms) },
         { "gaussian_splatting/gpu_time_sort_ms",
                 callable_mp(this, &GaussianSplattingPerformanceMonitors::_get_gpu_sort_time_ms) },
         { "gaussian_splatting/gpu_time_overlap_count_ms",
@@ -221,6 +215,9 @@ void GaussianSplattingPerformanceMonitors::_register_monitor_definitions(Perform
                 callable_mp(this, &GaussianSplattingPerformanceMonitors::_get_telemetry_active) },
         { "gaussian_splatting/cpu_setup_time_ms",
                 callable_mp(this, &GaussianSplattingPerformanceMonitors::_get_cpu_setup_time_ms) },
+
+        { "gaussian_splatting/cpu_cull_time_ms",
+                callable_mp(this, &GaussianSplattingPerformanceMonitors::_get_cpu_cull_time_ms) },
 
         // Projection Statistics Monitors
         { "gaussian_splatting/visible_splats",
@@ -273,15 +270,6 @@ void GaussianSplattingPerformanceMonitors::_register_monitor_definitions(Perform
                 callable_mp(this, &GaussianSplattingPerformanceMonitors::_get_vram_device_buffers_mb) },
         { "gaussian_splatting/vram_device_textures_mb",
                 callable_mp(this, &GaussianSplattingPerformanceMonitors::_get_vram_device_textures_mb) },
-
-        // Nothing fills these since the chunk-streaming route is gone: they always read 0. They stay registered only because
-        // the open-world proof still reads them by name.
-        { "gaussian_splatting/streaming_loaded_chunks", unfilled },
-        { "gaussian_splatting/streaming_atlas_published_chunks", unfilled },
-        { "gaussian_splatting/streaming_chunks_loaded_this_frame", unfilled },
-        { "gaussian_splatting/streaming_chunks_evicted_this_frame", unfilled },
-        { "gaussian_splatting/streaming_vram_chunk_cap_hit", unfilled },
-        { "gaussian_splatting/streaming_queue_pressure_active", unfilled },
     };
 
     registered_monitor_ids.clear();
@@ -292,13 +280,15 @@ void GaussianSplattingPerformanceMonitors::_register_monitor_definitions(Perform
 }
 
 void GaussianSplattingPerformanceMonitors::_add_monitor(Performance *p_perf, const StringName &p_id, const Callable &p_getter) {
-    if (p_perf->has_custom_monitor(p_id)) {
-        p_perf->remove_custom_monitor(p_id);
+    if (p_perf) {
+        if (p_perf->has_custom_monitor(p_id)) {
+            p_perf->remove_custom_monitor(p_id);
+        }
+        Vector<Variant> args;
+        args.push_back(int(getters.size()));
+        p_perf->add_custom_monitor(p_id, callable_mp(this, &GaussianSplattingPerformanceMonitors::_read), args);
     }
-    Vector<Variant> args;
-    args.push_back(int(getters.size()));
     getters.push_back(p_getter);
-    p_perf->add_custom_monitor(p_id, callable_mp(this, &GaussianSplattingPerformanceMonitors::_read), args);
     registered_monitor_ids.push_back(p_id);
 }
 
@@ -324,7 +314,7 @@ void GaussianSplattingPerformanceMonitors::initialize_monitors() {
 
 void GaussianSplattingPerformanceMonitors::cleanup_monitors() {
     Performance *perf = Performance::get_singleton();
-    if (perf) {
+    if (perf && monitors_registered) {
         for (const StringName &monitor_id : registered_monitor_ids) {
             if (perf->has_custom_monitor(monitor_id)) {
                 perf->remove_custom_monitor(monitor_id);
@@ -343,16 +333,50 @@ void GaussianSplattingPerformanceMonitors::cleanup_monitors() {
 // GPU Timing Monitor Getters
 // ============================================================================
 
-float GaussianSplattingPerformanceMonitors::_get_gpu_frame_time_ms() const {
-    const float direct = view().renderer ? view().renderer->get_last_gpu_frame_time_ms() : 0.0f;
-    GaussianSplatRenderer *renderer = _get_active_splat_renderer();
-    const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-            _streaming_snapshot_for_monitors(renderer);
-    const float fallback = renderer ? snapshot.metrics_gpu_frame_time_ms : 0.0f;
-    return _prefer_direct_or_fallback(direct, fallback);
+Variant GaussianSplattingPerformanceMonitors::_get_gpu_frame_time_ms() const {
+    const TileRenderer *renderer = view().renderer;
+    return renderer ? _measured_gpu_ms(renderer->is_last_gpu_frame_time_valid(), renderer->get_last_gpu_frame_time_ms()) : Variant(NOT_MEASURED_MS);
 }
 
-float GaussianSplattingPerformanceMonitors::_get_gpu_cull_time_ms() const {
+Variant GaussianSplattingPerformanceMonitors::_get_gpu_sort_time_ms() const {
+    const TileRenderer *renderer = view().renderer;
+    return renderer ? _measured_gpu_ms(renderer->is_last_gpu_overlap_sort_time_valid(), renderer->get_last_gpu_overlap_sort_time_ms()) : Variant(NOT_MEASURED_MS);
+}
+
+Variant GaussianSplattingPerformanceMonitors::_get_gpu_overlap_count_time_ms() const {
+    const TileRenderer *renderer = view().renderer;
+    return renderer ? _measured_gpu_ms(renderer->is_last_gpu_overlap_count_time_valid(), renderer->get_last_gpu_overlap_count_time_ms()) : Variant(NOT_MEASURED_MS);
+}
+
+Variant GaussianSplattingPerformanceMonitors::_get_gpu_binning_time_ms() const {
+    const TileRenderer *renderer = view().renderer;
+    return renderer ? _measured_gpu_ms(renderer->is_last_gpu_binning_time_valid(), renderer->get_last_gpu_binning_time_ms()) : Variant(NOT_MEASURED_MS);
+}
+
+Variant GaussianSplattingPerformanceMonitors::_get_gpu_prefix_time_ms() const {
+    const TileRenderer *renderer = view().renderer;
+    return renderer ? _measured_gpu_ms(renderer->is_last_gpu_prefix_time_valid(), renderer->get_last_gpu_prefix_time_ms()) : Variant(NOT_MEASURED_MS);
+}
+
+Variant GaussianSplattingPerformanceMonitors::_get_gpu_raster_time_ms() const {
+    const TileRenderer *renderer = view().renderer;
+    return renderer ? _measured_gpu_ms(renderer->is_last_gpu_raster_time_valid(), renderer->get_last_gpu_raster_time_ms()) : Variant(NOT_MEASURED_MS);
+}
+
+Variant GaussianSplattingPerformanceMonitors::_get_gpu_resolve_time_ms() const {
+    const TileRenderer *renderer = view().renderer;
+    return renderer ? _measured_gpu_ms(renderer->is_last_gpu_resolve_time_valid(), renderer->get_last_gpu_resolve_time_ms()) : Variant(NOT_MEASURED_MS);
+}
+
+// ============================================================================
+// CPU Timing Monitor Getters
+// ============================================================================
+
+float GaussianSplattingPerformanceMonitors::_get_cpu_setup_time_ms() const {
+    return view().renderer ? view().renderer->get_last_setup_cpu_ms() : 0.0f;
+}
+
+float GaussianSplattingPerformanceMonitors::_get_cpu_cull_time_ms() const {
     GaussianSplatRenderer *renderer = _get_active_splat_renderer();
     if (!renderer) {
         return 0.0f;
@@ -365,79 +389,6 @@ float GaussianSplattingPerformanceMonitors::_get_gpu_cull_time_ms() const {
     }
 
     return _sanitize_ms(snapshot.metrics_culling_time_ms);
-}
-
-float GaussianSplattingPerformanceMonitors::_get_gpu_sort_time_ms() const {
-    // Prefer the REAL GPU overlap-sort timestamp (timing_state.last_overlap_sort_gpu_ms, resolved
-    // from the dedicated sort timestamp via resolve_gpu_timestamps_async). The streaming snapshot's
-    // stage/frame_sort_time_ms is the CPU command-SUBMIT time (sub-0.1ms), which massively
-    // under-reports: the overlap sort is the dominant GPU pass (measured ~7.8ms at 1.7M splats),
-    // and surfacing the submit time here was the metric-aliasing bug.
-    // Gate the direct GPU value on its validity flag (per codex review): on a frame with no sort
-    // dispatch (empty view, early-exit), last_overlap_sort_gpu_ms keeps its previous value, so an
-    // un-gated read could let a stale ~7.8ms win over the current fallback. When invalid, fall back.
-    const float direct = (view().renderer && view().renderer->is_last_gpu_overlap_sort_time_valid())
-            ? view().renderer->get_last_gpu_overlap_sort_time_ms()
-            : 0.0f;
-    GaussianSplatRenderer *renderer = _get_active_splat_renderer();
-    if (!renderer) {
-        return _sanitize_ms(direct);
-    }
-    const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-            _streaming_snapshot_for_monitors(renderer);
-    const float fallback = snapshot.stage_metrics_valid ? snapshot.stage_sort_time_ms : snapshot.frame_sort_time_ms;
-    return _prefer_direct_or_fallback(direct, fallback);
-}
-
-float GaussianSplattingPerformanceMonitors::_get_gpu_overlap_count_time_ms() const {
-    // Real GPU time of the overlap-COUNT pass. Captured before the mid-frame buffer_get_data flush,
-    // so (unlike the post-flush passes) it resolves reliably in steady state. Surfacing it de-aliases
-    // the dashboard: binning/emit and count are distinct passes, not the same number.
-    return view().renderer ? _sanitize_ms(view().renderer->get_last_gpu_overlap_count_time_ms()) : 0.0f;
-}
-
-float GaussianSplattingPerformanceMonitors::_get_gpu_binning_time_ms() const {
-    const float direct = view().renderer ? view().renderer->get_last_gpu_binning_time_ms() : 0.0f;
-    GaussianSplatRenderer *renderer = _get_active_splat_renderer();
-    const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-            _streaming_snapshot_for_monitors(renderer);
-    const float fallback = renderer ? snapshot.metrics_gpu_tile_binning_time_ms : 0.0f;
-    return _prefer_direct_or_fallback(direct, fallback);
-}
-
-float GaussianSplattingPerformanceMonitors::_get_gpu_prefix_time_ms() const {
-    const float direct = view().renderer ? view().renderer->get_last_gpu_prefix_time_ms() : 0.0f;
-    GaussianSplatRenderer *renderer = _get_active_splat_renderer();
-    const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-            _streaming_snapshot_for_monitors(renderer);
-    const float fallback = renderer ? snapshot.metrics_gpu_tile_prefix_time_ms : 0.0f;
-    return _prefer_direct_or_fallback(direct, fallback);
-}
-
-float GaussianSplattingPerformanceMonitors::_get_gpu_raster_time_ms() const {
-    const float direct = view().renderer ? view().renderer->get_last_gpu_raster_time_ms() : 0.0f;
-    GaussianSplatRenderer *renderer = _get_active_splat_renderer();
-    const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-            _streaming_snapshot_for_monitors(renderer);
-    const float fallback = renderer ? snapshot.metrics_gpu_tile_raster_time_ms : 0.0f;
-    return _prefer_direct_or_fallback(direct, fallback);
-}
-
-float GaussianSplattingPerformanceMonitors::_get_gpu_resolve_time_ms() const {
-    const float direct = view().renderer ? view().renderer->get_last_gpu_resolve_time_ms() : 0.0f;
-    GaussianSplatRenderer *renderer = _get_active_splat_renderer();
-    const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-            _streaming_snapshot_for_monitors(renderer);
-    const float fallback = renderer ? snapshot.metrics_gpu_tile_resolve_time_ms : 0.0f;
-    return _prefer_direct_or_fallback(direct, fallback);
-}
-
-// ============================================================================
-// CPU Timing Monitor Getters
-// ============================================================================
-
-float GaussianSplattingPerformanceMonitors::_get_cpu_setup_time_ms() const {
-    return view().renderer ? view().renderer->get_last_setup_cpu_ms() : 0.0f;
 }
 
 int GaussianSplattingPerformanceMonitors::_get_telemetry_active() const {

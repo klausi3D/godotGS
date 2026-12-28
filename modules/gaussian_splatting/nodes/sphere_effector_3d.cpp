@@ -43,6 +43,10 @@ void SphereEffector3D::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_frequency"), &SphereEffector3D::get_frequency);
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "frequency", PROPERTY_HINT_RANGE, "0.1,16.0,0.01,or_greater,suffix:Hz"), "set_frequency", "get_frequency");
 
+    ClassDB::bind_method(D_METHOD("set_position_mode", "mode"), &SphereEffector3D::set_position_mode);
+    ClassDB::bind_method(D_METHOD("get_position_mode"), &SphereEffector3D::get_position_mode);
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "position_mode", PROPERTY_HINT_ENUM, "Wobble,Steady Push"), "set_position_mode", "get_position_mode");
+
     ClassDB::bind_method(D_METHOD("set_affect_position", "affect_position"), &SphereEffector3D::set_affect_position);
     ClassDB::bind_method(D_METHOD("is_affecting_position"), &SphereEffector3D::is_affecting_position);
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "affect_position"), "set_affect_position", "is_affecting_position");
@@ -88,6 +92,8 @@ void SphereEffector3D::_bind_methods() {
     BIND_ENUM_CONSTANT(SCOPE_WORLD);
     BIND_ENUM_CONSTANT(SCOPE_SUBTREE);
     BIND_ENUM_CONSTANT(SCOPE_EXPLICIT_ROOT);
+    BIND_ENUM_CONSTANT(POSITION_MODE_WOBBLE);
+    BIND_ENUM_CONSTANT(POSITION_MODE_STEADY_PUSH);
 }
 
 void SphereEffector3D::_validate_property(PropertyInfo &p_property) const {
@@ -212,7 +218,8 @@ void SphereEffector3D::_sync_with_director() {
             layer_mask,
             uint32_t(scope_mode),
             scope_root_id,
-            priority);
+            priority,
+            position_mode == POSITION_MODE_STEADY_PUSH);
 }
 
 void SphereEffector3D::_unregister_from_director() {
@@ -275,6 +282,15 @@ void SphereEffector3D::set_frequency(float p_frequency) {
     }
 
     frequency = sanitized;
+    _sync_with_director();
+}
+
+void SphereEffector3D::set_position_mode(PositionMode p_mode) {
+    ERR_FAIL_COND(p_mode != POSITION_MODE_WOBBLE && p_mode != POSITION_MODE_STEADY_PUSH);
+    if (position_mode == p_mode) {
+        return;
+    }
+    position_mode = p_mode;
     _sync_with_director();
 }
 

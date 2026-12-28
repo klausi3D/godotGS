@@ -62,10 +62,10 @@ inline bool wind_active_on_casting_row(const gs::settings::GSWindSettings &p_set
 	return direction.length_squared() > 1.0e-12f;
 }
 
-inline bool row_has_effectors(const InstanceDataGPU &p_row) {
+inline bool row_has_effectors(const InstanceDataGPU &p_row, uint32_t p_slot_mask = UINT32_MAX) {
 	uint32_t mask = 0;
 	std::memcpy(&mask, &p_row.effect_params[2], sizeof(mask));
-	return mask != 0 && p_row.effect_params[0] > 0.0f;
+	return (mask & p_slot_mask) != 0 && p_row.effect_params[0] > 0.0f;
 }
 
 inline double frame_displacement_bound(const gs::settings::GSWindSettings &p_settings,

@@ -3357,7 +3357,6 @@ void TileRenderer::_queue_submission(RenderingDevice *p_device, bool p_requires_
 				timing_state.overlap_sort_gpu_timing_valid ||
 				timing_state.raster_gpu_timing_valid ||
 				timing_state.resolve_gpu_timing_valid;
-		timing_state.last_submission_cpu_ms = 0.0f;
 	}
 }
 

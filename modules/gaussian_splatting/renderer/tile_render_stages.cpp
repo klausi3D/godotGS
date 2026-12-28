@@ -71,7 +71,7 @@ static bool _pack_effector_slot(const GaussianSplatting::SphereEffectorRenderDat
 	r_sphere[1] = p_source.center.y;
 	r_sphere[2] = p_source.center.z;
 	r_sphere[3] = radius;
-	r_config[0] = 1.0f;
+	r_config[0] = p_source.steady_push ? GS_SPHERE_EFFECTOR_STEADY_PUSH : GS_SPHERE_EFFECTOR_WOBBLE;
 	r_config[1] = _sanitize_effector_float(p_source.strength, 0.0f);
 	r_config[2] = MAX(0.001f, _sanitize_effector_float(p_source.falloff, 2.0f));
 	r_config[3] = MAX(0.1f, _sanitize_effector_float(p_source.frequency, 2.0f));

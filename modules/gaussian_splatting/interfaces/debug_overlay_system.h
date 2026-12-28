@@ -37,6 +37,7 @@ private:
     const GaussianSplatRenderer::SubsystemState *subsystem_state = nullptr;
     RenderingDevice *submission_device = nullptr;
     RenderingDevice *main_rendering_device = nullptr;
+    RenderingDevice *tile_resource_device = nullptr;
 
     friend class DebugOverlaySystem;
 };

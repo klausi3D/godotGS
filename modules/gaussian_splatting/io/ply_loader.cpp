@@ -65,6 +65,14 @@ static constexpr int SH_FIRST_ORDER_COEFFS = 3;
 static constexpr int SH_HIGH_ORDER_COEFFS = SH_MAX_REST_PER_CHANNEL - SH_FIRST_ORDER_COEFFS;
 static constexpr float SH_C0 = 0.28209479177387814f;
 
+// What a load may take at its peak (#762): the free memory, and never less than half of what the machine has, because the system can
+// make room by paging out other programs. The estimate it is compared with holds everything that is live at the same time, so
+// nothing is halved for a second copy, as GaussianSceneSerializer::get_load_allocation_budget_bytes() has to.
+static uint64_t _ply_load_budget_bytes(int64_t p_free, int64_t p_physical) {
+    const uint64_t budget = MAX(p_free > 0 ? uint64_t(p_free) : 0u, p_physical > 0 ? uint64_t(p_physical) / 2 : 0u);
+    return budget > 0 ? budget : UINT64_MAX; // Unknown: load as ever.
+}
+
 // Byte size of a fixed-size (non-list) PLY scalar property type, or 0 for an
 // unknown/unsupported type. Shared by the vertex-property decoder and the
 // preceding-element stride accounting added for issue #512 so both use one
@@ -168,6 +176,18 @@ static bool _cached_gaussian_data_matches(const Ref<::GaussianData> &p_cached_da
 }
 
 } // namespace
+
+#ifdef TESTS_ENABLED
+uint64_t PLYLoader::load_budget_override = 0;
+#endif
+
+uint64_t PLYLoader::get_load_budget_bytes() {
+#ifdef TESTS_ENABLED
+    if (load_budget_override != 0) { return load_budget_override; }
+#endif
+    const Dictionary memory = OS::get_singleton()->get_memory_info();
+    return _ply_load_budget_bytes(memory.get("free", -1), memory.get("physical", -1));
+}
 
 PLYLoader::PLYLoader() {
     gaussian_data.instantiate();
@@ -517,6 +537,42 @@ Error PLYLoader::parse_header(Ref<FileAccess> file) {
     return OK;
 }
 
+uint64_t PLYLoader::get_decode_peak_bytes(uint64_t p_buffer_bytes, uint64_t p_semantic_buffer_bytes) const {
+    // parse_header limits count to 2^30 and higher SH to 21 Vector3s per splat.
+    // Gaussian already holds DC and first order. The higher-order setter
+    // copies its staging vector into the resource on the first vertex.
+    const uint64_t count = header.vertex_count;
+    const uint64_t sh_bytes = count * MAX(0, header.sh_rest_per_channel - SH_FIRST_ORDER_COEFFS) * sizeof(Vector3);
+    const uint64_t resident_bytes = MAX(count, uint64_t(2)) * sizeof(Gaussian) + sh_bytes;
+    const uint64_t island_bytes = find_property_index("island_id") >= 0 ? next_power_of_2(count * sizeof(int32_t)) : 0;
+    // The semantic pass runs after the vertex decode buffer and SH staging
+    // have been freed. Add the larger phase and saturate for oversized rows.
+    const uint64_t decode_extra = sh_bytes + MIN(p_buffer_bytes, UINT64_MAX - sh_bytes);
+    const uint64_t semantic_extra = island_bytes + MIN(p_semantic_buffer_bytes, UINT64_MAX - island_bytes);
+    return resident_bytes + MIN(MAX(decode_extra, semantic_extra), UINT64_MAX - resident_bytes);
+}
+
+Error PLYLoader::check_decode_budget(uint64_t p_peak_bytes, uint64_t p_budget_bytes) const {
+    if (p_peak_bytes > p_budget_bytes) {
+        GS_LOG_ERROR_DEFAULT(vformat(
+                "[PLY] Loading %d splats needs up to %s bytes of memory. The load budget is %s bytes. "
+                "Free memory and retry, split or downsample the PLY before importing, or use an uncompressed "
+                "version 3 .gsplatworld as the source for paged import.",
+                header.vertex_count, uitos(p_peak_bytes), uitos(p_budget_bytes)));
+        return ERR_OUT_OF_MEMORY;
+    }
+    // The per-splat SH setter has its own signed byte limit.
+    const uint64_t sh_count = uint64_t(header.vertex_count) * MAX(0, header.sh_rest_per_channel - SH_FIRST_ORDER_COEFFS);
+    if (sh_count > INT_MAX / sizeof(Vector3)) {
+        GS_LOG_ERROR_DEFAULT(vformat(
+                "[PLY] Higher-order SH needs %s bytes. The decoder's storage limit is %d bytes. "
+                "Split or downsample the PLY before importing.",
+                uitos(sh_count * sizeof(Vector3)), INT_MAX));
+        return ERR_OUT_OF_MEMORY;
+    }
+    return OK;
+}
+
 bool PLYLoader::try_load_cache(const String &p_source_path, uint64_t p_source_size, uint64_t p_source_mtime) {
     if (p_source_path.is_empty()) {
         return false;
@@ -526,6 +582,12 @@ bool PLYLoader::try_load_cache(const String &p_source_path, uint64_t p_source_si
     // not treat PLY caches as standalone importable resources.
     const String cache_path = _get_ply_cache_path(p_source_path);
     if (!FileAccess::exists(cache_path)) {
+        return false;
+    }
+    // A resident cache read stages a full copy before publishing it. If that
+    // does not fit, let the raw decoder try with its own working-set estimate.
+    const uint64_t cache_staging_bytes = MAX(uint64_t(header.vertex_count), uint64_t(2)) * sizeof(Gaussian);
+    if (get_decode_peak_bytes(cache_staging_bytes, cache_staging_bytes) > get_load_budget_bytes()) {
         return false;
     }
 
@@ -730,6 +792,26 @@ Error PLYLoader::parse_binary_data(Ref<FileAccess> file) {
         return ERR_FILE_CORRUPT;
     }
 
+    const uint64_t target_chunk_bytes = 16ull * 1024 * 1024;
+    const uint64_t max_vertices_per_chunk = MAX(uint64_t(1), target_chunk_bytes / uint64_t(vertex_size));
+    const uint64_t chunk_bytes = MIN(max_vertices_per_chunk, uint64_t(header.vertex_count)) * uint64_t(vertex_size);
+    const uint64_t budget = get_load_budget_bytes();
+    // CowData rounds the byte buffer's capacity up to a power of two.
+    const bool read_in_bulk = required_payload_bytes <= INT_MAX &&
+            get_decode_peak_bytes(next_power_of_2(required_payload_bytes), 0) <= budget;
+    const uint64_t buffer_bytes = read_in_bulk ? required_payload_bytes : chunk_bytes;
+    const Error admission = check_decode_budget(get_decode_peak_bytes(next_power_of_2(buffer_bytes), 0), budget);
+    if (admission != OK) {
+        return admission;
+    }
+
+    Vector<uint8_t> buffer;
+    if (buffer.resize(buffer_bytes) != OK) {
+        return ERR_OUT_OF_MEMORY;
+    }
+    // Decode into fresh storage so an earlier load cannot retain a larger SH
+    // layout or vector capacity through resize().
+    gaussian_data.instantiate();
     gaussian_data->resize(header.vertex_count);
 
     // Precompute frequently used property indices (avoid per-vertex scans)
@@ -912,29 +994,18 @@ Error PLYLoader::parse_binary_data(Ref<FileAccess> file) {
     // offset is always well defined here.
     file->seek(header.vertex_data_offset);
 
-    const uint64_t total_bytes = uint64_t(vertex_size) * uint64_t(header.vertex_count);
-    const uint64_t max_bulk_bytes = static_cast<uint64_t>(INT_MAX);
-    const uint64_t target_chunk_bytes = 16ull * 1024ull * 1024ull;
-    uint64_t max_vertices_per_chunk = target_chunk_bytes / uint64_t(vertex_size);
-    if (max_vertices_per_chunk == 0) {
-        max_vertices_per_chunk = 1;
-    }
-
-    if (total_bytes <= max_bulk_bytes) {
-        Vector<uint8_t> bulk_buffer;
-        bulk_buffer.resize(static_cast<int>(total_bytes));
-        const uint64_t read = file->get_buffer(bulk_buffer.ptrw(), total_bytes);
-        if (read != total_bytes) {
+    if (read_in_bulk) {
+        const uint64_t read = file->get_buffer(buffer.ptrw(), buffer_bytes);
+        if (read != buffer_bytes) {
             return ERR_FILE_CORRUPT;
         }
 
-        const uint8_t *data = bulk_buffer.ptr();
+        const uint8_t *data = buffer.ptr();
         for (int i = 0; i < header.vertex_count; i++) {
             const uint8_t *vertex = data + uint64_t(i) * uint64_t(vertex_size);
             parse_vertex(i, vertex);
         }
     } else {
-        Vector<uint8_t> chunk_buffer;
         int remaining = header.vertex_count;
         int base_index = 0;
         while (remaining > 0) {
@@ -943,13 +1014,12 @@ Error PLYLoader::parse_binary_data(Ref<FileAccess> file) {
                     : static_cast<uint64_t>(remaining);
             const int batch_vertices = static_cast<int>(batch_vertices_u);
             const uint64_t batch_bytes = uint64_t(batch_vertices) * uint64_t(vertex_size);
-            chunk_buffer.resize(static_cast<int>(batch_bytes));
-            const uint64_t read = file->get_buffer(chunk_buffer.ptrw(), batch_bytes);
+            const uint64_t read = file->get_buffer(buffer.ptrw(), batch_bytes);
             if (read != batch_bytes) {
                 return ERR_FILE_CORRUPT;
             }
 
-            const uint8_t *data = chunk_buffer.ptr();
+            const uint8_t *data = buffer.ptr();
             for (int local = 0; local < batch_vertices; local++) {
                 const uint8_t *vertex = data + uint64_t(local) * uint64_t(vertex_size);
                 parse_vertex(base_index + local, vertex);
@@ -964,6 +1034,7 @@ Error PLYLoader::parse_binary_data(Ref<FileAccess> file) {
 }
 
 Error PLYLoader::parse_ascii_data(Ref<FileAccess> file) {
+    uint64_t longest_row_bytes = 0;
     // Skip the data rows of any elements declared before `vertex` (issue #512)
     // FIRST, so the payload-extent check below (issue #583) measures only the
     // bytes actually available to the vertex block — not the preceding element's
@@ -975,7 +1046,9 @@ Error PLYLoader::parse_ascii_data(Ref<FileAccess> file) {
         if (file->eof_reached()) {
             return ERR_FILE_CORRUPT;
         }
+        const uint64_t row_start = file->get_position();
         file->get_line();
+        longest_row_bytes = MAX(longest_row_bytes, file->get_position() - row_start);
     }
 
     // Issue #583: prove a plausible payload extent BEFORE resize() allocates and
@@ -1035,7 +1108,9 @@ Error PLYLoader::parse_ascii_data(Ref<FileAccess> file) {
             if (file->eof_reached()) {
                 break; // short body: fewer rows than declared (parser fails here too)
             }
+            const uint64_t row_start = file->get_position();
             const String line = file->get_line().strip_edges();
+            longest_row_bytes = MAX(longest_row_bytes, file->get_position() - row_start);
             const Vector<String> values = line.split_spaces();
             if (values.size() < required_props) {
                 break; // deficient row: parser rejects at values.size() < properties.size()
@@ -1082,6 +1157,15 @@ Error PLYLoader::parse_ascii_data(Ref<FileAccess> file) {
         }
     }
 
+    // Both ASCII passes hold one row at a time. Allow for UTF-32, string
+    // copies, token objects and their individually rounded allocations.
+    constexpr uint64_t row_expansion = 64;
+    const uint64_t row_scratch = MIN(longest_row_bytes, UINT64_MAX / row_expansion) * row_expansion;
+    const Error admission = check_decode_budget(get_decode_peak_bytes(row_scratch, row_scratch), get_load_budget_bytes());
+    if (admission != OK) {
+        return admission;
+    }
+    gaussian_data.instantiate();
     gaussian_data->resize(header.vertex_count);
 
     // Normal columns are loaded as per-splat shading normals when present.

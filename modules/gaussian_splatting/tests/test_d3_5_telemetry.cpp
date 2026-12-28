@@ -87,9 +87,7 @@ static void common(const Dictionary &p_block, const char *p_route, uint64_t p_ge
 	CHECK(number(p_block, "decode_nsec") == number(p_block, "verify_nsec") + number(p_block, "decode_remainder_nsec") + digest_nsec);
 	// #1441: no GPU measurement exists for this CPU producer. Measured CPU queue
 	// bytes may be zero; an unavailable VRAM measurement may not masquerade as 0.
-	if (p_block.has("gpu_memory_usage_mb")) {
-		CHECK(p_block["gpu_memory_usage_mb"].get_type() == Variant::NIL);
-	}
+	CHECK_FALSE(p_block.has("gpu_memory_usage_mb"));
 }
 
 static void capture(const char *p_name, const Dictionary &p_report) {

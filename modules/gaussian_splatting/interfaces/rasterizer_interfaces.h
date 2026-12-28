@@ -207,7 +207,6 @@ struct RasterStats {
 struct RasterPerformance {
     float tile_assignment_ms = 0.0f;
     float rasterization_ms = 0.0f;
-    float submission_cpu_ms = 0.0f;
     float overlap_count_gpu_ms = 0.0f;
     bool overlap_count_gpu_valid = false;
     float binning_gpu_ms = 0.0f;
