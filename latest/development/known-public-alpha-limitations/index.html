@@ -5876,7 +5876,7 @@ fixed them.</p>
 <td>Active</td>
 </tr>
 <tr>
-<td>A world and a <code>GaussianSplatNode3D</code> in one scene: one of them renders nothing</td>
+<td>A world outside the HLOD route can disappear when a splat object becomes visible</td>
 <td><a href="https://github.com/klausi3D/godotGS/issues/788">#788</a></td>
 <td>Active</td>
 </tr>
@@ -6238,12 +6238,15 @@ walks all records of its tile, so the densest tile sets the length of the raster
 Splats also receive shadows from meshes.</p>
 <p>What does not work yet:</p>
 <ul>
-<li><strong>Only on the HLOD route.</strong> It is the default. A renderer that cannot take it casts no splat shadow and says so in the
+<li><strong>Only on the HLOD route.</strong> This includes worlds and objects with quantized splats. A renderer that cannot take it casts no splat shadow and says so in the
   render stat <code>shadow_route_not_hlod_reason</code>.</li>
 <li><strong>Faint splats cast nothing.</strong> A splat casts only where its own opacity reaches 0.5.</li>
 <li><strong>Omni lights in dual-paraboloid mode</strong> get no splat shadows. Use the cube mode, which is Godot's default.</li>
-<li><strong>A splat world casts into spot and omni lights only what the camera sees of it.</strong> Splat objects also cast from outside the
-  view.</li>
+<li><strong>Spot and cube omni lights</strong> use the main view's selection of world splats. A world caster
+  outside that selection can be missing. Directional cascades select their own world splats.
+  Individual splat objects can cast from outside the camera view.</li>
+<li><strong>After switching paged worlds</strong>, a directional shadow can start coarse while the light's
+  pages load (<a href="https://github.com/klausi3D/godotGS/issues/1978">#1978</a>).</li>
 <li><strong>Large splats close to an omni light</strong> can darken too much of what the neighbouring sides of the light see, for example
   with a lamp inside a lantern made of splats (<a href="https://github.com/klausi3D/godotGS/issues/1803">#1803</a>).</li>
 <li><strong>With no splat object in view at all</strong>, the shadows of objects outside the view can vanish
@@ -6392,12 +6395,21 @@ mode is unstable.</p>
 <h2 id="gaussiansplatworld3d">GaussianSplatWorld3D<a class="headerlink" href="#gaussiansplatworld3d" title="Permanent link">¶</a></h2>
 <h3 id="a-gaussiansplatworld3d-that-is-not-on-the-hlod-route-disappears-next-to-a-gaussiansplatnode3d-788">A <code>GaussianSplatWorld3D</code> that is not on the HLOD route disappears next to a <code>GaussianSplatNode3D</code> (<a href="https://github.com/klausi3D/godotGS/issues/788">#788</a>)<a class="headerlink" href="#a-gaussiansplatworld3d-that-is-not-on-the-hlod-route-disappears-next-to-a-gaussiansplatnode3d-788" title="Permanent link">¶</a></h3>
 <p><strong>Status: Active for worlds off the HLOD route.</strong></p>
-<p>An imported world and the splat objects of a scene are drawn together, on the HLOD route. A world in memory that has no HLOD
-tree and is too large for the automatic one, or whose data has an animation state machine, is drawn from memory only while no
-splat object is visible. A world streamed from an old file is not drawn at all. The world node shows a configuration warning
-with the cause and what to do in each case.</p>
-<p><strong>Workaround:</strong> import the world, or bake a tree with <code>GaussianSplatWorld.bake_hlod()</code>. See
-<a href="../../features/large-worlds/#how-a-world-gets-onto-the-hlod-route">Large worlds</a>.</p>
+<p>A world with an HLOD tree over splats in memory, or a paged HLOD package,
+can render alongside individual splat objects. Check the world node's
+configuration warning if the world disappears.</p>
+<ul>
+<li><strong>Visible until a splat object appears.</strong> An in-memory world can miss the
+  HLOD route if it has an animation state machine or the automatic tree build
+  fails. This includes worlds without a tree that exceed the automatic build
+  limit or carry PLY semantics. Remove the unused state machine or bake a tree
+  with <code>GaussianSplatWorld.bake_hlod()</code>, as appropriate.</li>
+<li><strong>Missing even on its own.</strong> The renderer cannot draw the old file-backed
+  streaming format directly. Import the <code>.gsplatworld</code> as a paged package.</li>
+<li><strong>Over budget.</strong> A world refused for lack of GPU memory can leave only the
+  objects visible. Check the reported reason and try a paged world.</li>
+</ul>
+<p>See <a href="../../features/large-worlds/#how-a-world-gets-onto-the-hlod-route">Large worlds</a>.</p>
 <h3 id="any-payload-change-costs-a-full-resubmit-about-21-s-at-1m-splats-1008">Any payload change costs a full resubmit — about 2.1 s at 1M splats (<a href="https://github.com/klausi3D/godotGS/issues/1008">#1008</a>)<a class="headerlink" href="#any-payload-change-costs-a-full-resubmit-about-21-s-at-1m-splats-1008" title="Permanent link">¶</a></h3>
 <p><strong>Status: Active.</strong></p>
 <p>Changing <code>gaussian_data</code>, <code>bounds</code>, <code>metadata</code>, <code>lod_bias</code>, <code>max_render_distance</code> or
@@ -6566,6 +6578,22 @@ the "Painterly is refused" entry above).</p>
 </thead>
 <tbody>
 <tr>
+<td><a href="https://github.com/klausi3D/godotGS/issues/788">#788</a></td>
+<td>A world and a splat object cannot appear together.</td>
+<td><a href="https://github.com/klausi3D/godotGS/commit/78d80bd88e1"><code>78d80bd88e1</code></a></td>
+<td>2026-11-04</td>
+<td>HLOD draws them together. See <a href="#gaussiansplatworld3d">GaussianSplatWorld3D</a> for the remaining limits.</td>
+<td><code>2de91c850ff</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/klausi3D/godotGS/issues/1095">#1095</a></td>
+<td>Splat objects cast no shadows.</td>
+<td><a href="https://github.com/klausi3D/godotGS/pull/1316">#1316</a></td>
+<td>2026-11-06</td>
+<td>HLOD worlds and objects cast directional shadows. See <a href="#rendering">Rendering</a> for light types and remaining gaps.</td>
+<td><code>2de91c850ff</code></td>
+</tr>
+<tr>
 <td><a href="https://github.com/klausi3D/godotGS/issues/1030">#1030</a></td>
 <td><code>get_statistics()</code> can crash the engine when it is polled in every frame.</td>
 <td>The change that added this row</td>
@@ -6626,7 +6654,7 @@ the "Painterly is refused" entry above).</p>
 <td>With <code>rendering/cast_shadow</code> on and a shadowed <code>DirectionalLight3D</code>, the splat shadow pass rasterizes nothing and blits the main camera's splat depth into every cascade: the splats shadow themselves and go dark, a camera-following dark shape appears on the ground, and a hidden node keeps casting. The starter template ships that configuration and rendered its cloud at a mean luma of 0.31 against 0.88 with the light's shadows off.</td>
 <td><a href="https://github.com/klausi3D/godotGS/pull/1113">#1113</a> (#1095 slice 1, commit <code>7a9b170fe6f</code>)</td>
 <td>2026-10-03</td>
-<td>Issue closed 2026-10-03. <code>GaussianSplatRenderer::render_shadow_depth_map</code> blits only a depth image its own pass rasterized (<code>rastered_splat_count &gt; 0</code>, not a cached reuse or painterly output, the rasterizer's current depth target at the atlas-rect size); otherwise it returns <code>SHADOW_SKIP_NO_CASTER_RASTERED</code> and writes nothing. <a href="https://github.com/klausi3D/godotGS/issues/1089#issuecomment-5972398702">Closing comment</a>: on the template, splat luma 0.31 → 0.88 (equal to shadows off), false floor-shadow pixels 23,248 → 0, mesh shadows unchanged, and a two-omni-light check showed no cross-light depth copy. Splats now cast no shadows at all; that is the Rendering entry "Splats cast no shadows" (#1095).</td>
+<td>Issue closed 2026-10-03. <code>GaussianSplatRenderer::render_shadow_depth_map</code> blits only a depth image its own pass rasterized (<code>rastered_splat_count &gt; 0</code>, not a cached reuse or painterly output, the rasterizer's current depth target at the atlas-rect size); otherwise it returns <code>SHADOW_SKIP_NO_CASTER_RASTERED</code> and writes nothing. <a href="https://github.com/klausi3D/godotGS/issues/1089#issuecomment-5972398702">Closing comment</a>: on the template, splat luma 0.31 → 0.88 (equal to shadows off), false floor-shadow pixels 23,248 → 0, mesh shadows unchanged, and a two-omni-light check showed no cross-light depth copy. At that commit splats cast no shadows. See the current <a href="#rendering">Rendering</a> entry for #1095.</td>
 <td><code>ab74e332aa8</code></td>
 </tr>
 <tr>
@@ -6675,7 +6703,7 @@ the "Painterly is refused" entry above).</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-27
+    Source updated: 2026-12-28
   </span>
 
     

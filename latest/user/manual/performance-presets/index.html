@@ -1295,54 +1295,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
-  <a href="#start-with-this-order" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Start With This Order
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#available-presets" class="md-nav__link">
     <span class="md-ellipsis">
       
         Available Presets
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#what-changes-between-presets" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        What Changes Between Presets
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#hardware-expectations" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Hardware Expectations
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#choosing-a-preset" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Choosing a Preset
       
     </span>
   </a>
@@ -1361,10 +1317,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#practical-order" class="md-nav__link">
+  <a href="#tuning-a-world" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Practical Order
+        Tuning a world
       
     </span>
   </a>
@@ -5055,54 +5011,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
-  <a href="#start-with-this-order" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Start With This Order
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#available-presets" class="md-nav__link">
     <span class="md-ellipsis">
       
         Available Presets
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#what-changes-between-presets" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        What Changes Between Presets
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#hardware-expectations" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Hardware Expectations
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#choosing-a-preset" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Choosing a Preset
       
     </span>
   </a>
@@ -5121,10 +5033,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#practical-order" class="md-nav__link">
+  <a href="#tuning-a-world" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Practical Order
+        Tuning a world
       
     </span>
   </a>
@@ -5183,143 +5095,78 @@
 
 
 <h1 id="performance-presets">Performance Presets<a class="headerlink" href="#performance-presets" title="Permanent link">¶</a></h1>
-<p>Use presets before touching advanced controls. They are the safest way to get a stable starting point.</p>
-<h2 id="start-with-this-order">Start With This Order<a class="headerlink" href="#start-with-this-order" title="Permanent link">¶</a></h2>
-<ol>
-<li><code>Balanced</code></li>
-<li><code>Performance</code> if frame rate is unstable</li>
-<li><code>Quality</code> if image quality is too low and the GPU has headroom</li>
-<li><code>Custom</code> only after one of the built-in presets is already close</li>
-</ol>
+<p>Select a <code>GaussianSplatNode3D</code> and open <strong>Quality → Preset</strong> in the Inspector.
+Start with <strong>Balanced</strong>. Compare the same camera movement and lighting before
+and after each change. Look at nearby detail, distant edges and frame time.</p>
 <h2 id="available-presets">Available Presets<a class="headerlink" href="#available-presets" title="Permanent link">¶</a></h2>
+<p>These are the values the node requests before project limits apply.</p>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
 <thead>
 <tr>
 <th>Preset</th>
-<th>Best for</th>
-<th>Trade-off</th>
+<th style="text-align: right;">Max Splat Count</th>
+<th style="text-align: right;">LOD Bias</th>
+<th>When to try it</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>Performance</td>
-<td>Integrated GPUs, low-memory systems, and first stability checks</td>
-<td>Lowest detail, strongest frame-rate bias</td>
+<td style="text-align: right;">200,000</td>
+<td style="text-align: right;">2.0</td>
+<td>Frame time is too high.</td>
 </tr>
 <tr>
 <td>Balanced</td>
-<td>Most evaluations and day-to-day editing</td>
-<td>Middle ground between quality and stability</td>
+<td style="text-align: right;">500,000</td>
+<td style="text-align: right;">1.0</td>
+<td>First comparison.</td>
 </tr>
 <tr>
 <td>Quality</td>
-<td>Strong discrete GPUs and visual review passes</td>
-<td>Highest GPU pressure</td>
+<td style="text-align: right;">1,000,000</td>
+<td style="text-align: right;">0.75</td>
+<td>Fine detail is missing and there is GPU headroom.</td>
 </tr>
 <tr>
 <td>Custom</td>
-<td>Targeted tuning after a preset gets close</td>
-<td>Requires manual validation</td>
+<td style="text-align: right;">Current value</td>
+<td style="text-align: right;">Current value</td>
+<td>Tune one control at a time.</td>
 </tr>
 </tbody>
 </table></div>
-<h2 id="what-changes-between-presets">What Changes Between Presets<a class="headerlink" href="#what-changes-between-presets" title="Permanent link">¶</a></h2>
-<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
-<thead>
-<tr>
-<th>Area</th>
-<th>Performance</th>
-<th>Balanced</th>
-<th>Quality</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Visible density</td>
-<td>Lower</td>
-<td>Medium</td>
-<td>Higher</td>
-</tr>
-<tr>
-<td>Distance detail</td>
-<td>Shorter</td>
-<td>Moderate</td>
-<td>Longer</td>
-</tr>
-<tr>
-<td>Streaming pressure</td>
-<td>Lowest</td>
-<td>Moderate</td>
-<td>Highest</td>
-</tr>
-<tr>
-<td>Stability bias</td>
-<td>Strongest</td>
-<td>Balanced</td>
-<td>Lowest</td>
-</tr>
-</tbody>
-</table></div>
-<h2 id="hardware-expectations">Hardware Expectations<a class="headerlink" href="#hardware-expectations" title="Permanent link">¶</a></h2>
-<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
-<thead>
-<tr>
-<th>Preset</th>
-<th>Typical hardware fit</th>
-<th>VRAM expectation</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Performance</td>
-<td>Integrated GPUs or smaller discrete GPUs</td>
-<td>Lowest</td>
-</tr>
-<tr>
-<td>Balanced</td>
-<td>Mid-range discrete GPUs</td>
-<td>Medium</td>
-</tr>
-<tr>
-<td>Quality</td>
-<td>Higher-end discrete GPUs</td>
-<td>Highest</td>
-</tr>
-<tr>
-<td>Custom</td>
-<td>Depends on the final settings</td>
-<td>User-defined</td>
-</tr>
-</tbody>
-</table></div>
-<p>These expectations cover the splat system only. The engine, the scene, and any other rendering features still consume additional VRAM.</p>
-<h2 id="choosing-a-preset">Choosing a Preset<a class="headerlink" href="#choosing-a-preset" title="Permanent link">¶</a></h2>
-<p>Start with <strong>Balanced</strong>. Change only when the result gives you a reason:</p>
-<ul>
-<li>Unstable frame rate: try <strong>Performance</strong>.</li>
-<li>Insufficient detail, with GPU headroom: try <strong>Quality</strong>.</li>
-<li>A specific control still needs adjustment: switch to <strong>Custom</strong> and tune one setting at a time.</li>
-</ul>
+<p>The count is a budget. A frame may draw fewer splats. The preset does not set
+<strong>Max Render Distance</strong> or guarantee a particular frame rate or memory use.</p>
 <h2 id="when-to-use-custom">When to Use Custom<a class="headerlink" href="#when-to-use-custom" title="Permanent link">¶</a></h2>
-<p>Switch to <code>Custom</code> when:</p>
-<ul>
-<li>a specific parameter combination matters more than the built-in trade-offs</li>
-<li>you are profiling one setting at a time</li>
-<li>the project targets a known hardware profile and you need a tuned configuration</li>
-</ul>
-<p>When <code>Custom</code> is active, start from the settings that already work and change one control at a time.</p>
-<h2 id="practical-order">Practical Order<a class="headerlink" href="#practical-order" title="Permanent link">¶</a></h2>
-<ol>
-<li>Preset</li>
-<li>Max splat count</li>
-<li>Render distance</li>
-<li>Advanced streaming or sorting controls only if needed</li>
-</ol>
+<p>Select <strong>Custom</strong> before editing <strong>LOD Bias</strong> or <strong>Max Splat Count</strong>. The other
+presets reapply their own values. The Inspector also hides both controls when
+the node shares a renderer with other splat content. There is no independent
+budget for each object on a shared renderer.</p>
+<p>If the count changes after you set it, check <code>rendering/gaussian_splatting/quality/tier_preset</code>
+in <a href="../../../reference/project-settings/">Project Settings</a>. With
+<code>tier_apply_streaming_budgets</code> enabled, a project tier can lower the count
+and write the lower value back to the node. Check the Output panel for a
+tier warning.</p>
+<h2 id="tuning-a-world">Tuning a world<a class="headerlink" href="#tuning-a-world" title="Permanent link">¶</a></h2>
+<p>A <code>GaussianSplatWorld3D</code> has its own <strong>Quality</strong> controls. For a world with
+hierarchical level of detail (HLOD), start with <code>quality/hlod_tau_px</code>. Zero
+uses the project threshold. The renderer multiplies the threshold by LOD Bias.
+A larger threshold allows coarser detail. A smaller one asks for finer detail,
+subject to the available budget.</p>
+<p>If a lower splat budget cannot fit even the coarsest complete view of a world,
+the renderer can refuse the change and keep the previous limit.
+See <a href="../../../features/large-worlds/">Large Worlds</a> for how detail and memory
+limits interact.</p>
 <h2 id="when-vram-is-the-limit">When VRAM Is the Limit<a class="headerlink" href="#when-vram-is-the-limit" title="Permanent link">¶</a></h2>
-<p>If the scene runs out of VRAM rather than frame time, the project setting <code>rendering/gaussian_splatting/compression/per_chunk_quantization</code> trades VRAM for extra GPU work per splat. Its default, <code>-1</code>, follows the quality tier in <code>rendering/gaussian_splatting/quality/tier_preset</code>; with the default <code>custom</code> tier it is off. Read <a href="../../../performance/gs_quantization_tradeoff/">Per-chunk quantization: the VRAM ↔ compute tradeoff</a> before you enable it.</p>
+<p>The project setting <code>rendering/gaussian_splatting/compression/per_chunk_quantization</code>
+can reduce the size of splat records at the cost of extra GPU work. Measure
+device memory and frame time together. Read <a href="../../../performance/gs_quantization_tradeoff/">Per-chunk quantization</a>
+before enabling it.</p>
 <h2 id="validate-changes">Validate Changes<a class="headerlink" href="#validate-changes" title="Permanent link">¶</a></h2>
 <ul>
-<li>Use <a href="../../../reference/build-test-ci/">Build / Test / CI Command Reference</a> when you need the maintained validation commands.</li>
+<li><a href="../runtime-behavior/">Runtime behavior and performance overlay</a></li>
+<li><a href="../../../reference/build-test-ci/">Build / Test / CI Command Reference</a></li>
 </ul>
 
 
@@ -5341,7 +5188,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-10-14
+    Source updated: 2026-12-28
   </span>
 
     
