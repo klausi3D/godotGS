@@ -31,6 +31,7 @@ private:
 
 protected:
     static void _bind_methods() {}
+    virtual void draw_influence_outline(EditorNode3DGizmo *p_gizmo, const Vector<Vector3> &p_lines);
 
 public:
     GaussianSplatGizmoPlugin();

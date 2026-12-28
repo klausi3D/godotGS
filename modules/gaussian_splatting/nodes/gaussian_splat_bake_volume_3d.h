@@ -15,7 +15,10 @@ protected:
 public:
     void set_volume_size(const Vector3 &p_size);
     Vector3 get_volume_size() const { return volume_size; }
-    void set_hull_points(const PackedVector3Array &p_points) { hull_points = p_points; }
+    void set_hull_points(const PackedVector3Array &p_points) {
+        hull_points = p_points;
+        update_gizmos();
+    }
     PackedVector3Array get_hull_points() const { return hull_points; }
     Dictionary get_bake_descriptor(const Transform3D &p_bake_from_world = Transform3D()) const;
 };
