@@ -103,14 +103,14 @@ Use `GaussianSplatAsset` to store, serialize, and exchange Gaussian splat data a
       <td><code>import/compression_flags</code></td>
       <td><code>int (CompressionFlags)</code></td>
       <td><code>set_compression_flags</code>, <code>get_compression_flags</code></td>
-      <td>Bitfield hint: <code>Positions,Colors,Scales,Rotations</code>.</td>
+      <td>Legacy metadata preserved for saved resources and scripts. Hidden in the Inspector. New imports set the flags to zero. They never compressed the stored arrays.</td>
       <td><code>GaussianSplatAsset::set_compression_flags</code></td>
     </tr>
     <tr>
       <td><code>import/metadata</code></td>
       <td><code>Dictionary</code></td>
       <td><code>set_import_metadata</code>, <code>get_import_metadata</code></td>
-      <td>Stores import pipeline metadata. Automatically includes splat count, quality preset, and compression flags.</td>
+      <td>Includes splat count, quality preset, and legacy compression flags. When enabled, <code>memory_estimate_mb</code> counts the position, color, scale, and rotation arrays only (56 bytes per splat, reported in MiB). It excludes spherical harmonics, separate opacity logits, and GPU buffers.</td>
       <td><code>GaussianSplatAsset::set_import_metadata</code></td>
     </tr>
     <tr>
@@ -415,9 +415,6 @@ func create_procedural_asset() -> GaussianSplatAsset:
     asset.set_positions(positions)
     asset.set_colors(colors)
     asset.set_import_quality_preset("high")
-    asset.set_compression_flags(
-        GaussianSplatAsset.COMPRESSION_POSITIONS | GaussianSplatAsset.COMPRESSION_COLORS
-    )
 
     # Write to user://; res:// is read-only in exported projects.
     var save_err := asset.save_to_file("user://procedural.ply")

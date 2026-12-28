@@ -26,26 +26,6 @@ static String _asset_type_to_string(int p_type) {
     }
 }
 
-static String _format_compression_flags(uint32_t p_flags) {
-    PackedStringArray parts;
-    if (p_flags & GaussianSplatAsset::COMPRESSION_POSITIONS) {
-        parts.push_back(TTR("Positions"));
-    }
-    if (p_flags & GaussianSplatAsset::COMPRESSION_COLORS) {
-        parts.push_back(TTR("Colors"));
-    }
-    if (p_flags & GaussianSplatAsset::COMPRESSION_SCALES) {
-        parts.push_back(TTR("Scales"));
-    }
-    if (p_flags & GaussianSplatAsset::COMPRESSION_ROTATIONS) {
-        parts.push_back(TTR("Rotations"));
-    }
-    if (parts.is_empty()) {
-        return TTR("None");
-    }
-    return String(", ").join(parts);
-}
-
 static bool _has_reason_text(const String &p_reason) {
     return !p_reason.is_empty() && p_reason != "not_evaluated";
 }
@@ -262,12 +242,6 @@ String format_asset_metadata_summary(const Ref<GaussianSplatAsset> &p_asset, con
         text += vformat(TTR("Max Splats: %d"), max_splats) + "\n";
     }
 
-    text += vformat(TTR("Compression: %s"), _format_compression_flags(p_asset->get_compression_flags())) + "\n";
-
-    bool pack_opacity = dict_get_bool(metadata, StringName("pack_opacity"),
-            dict_get_bool(options, StringName("compression/pack_opacity"), false));
-    text += vformat(TTR("Pack Opacity: %s"), _bool_to_text(pack_opacity)) + "\n";
-
     bool normalize_opacity = dict_get_bool(metadata, StringName("normalize_opacity"),
             dict_get_bool(options, StringName("processing/normalize_opacity"), true));
     text += vformat(TTR("Normalize Opacity: %s"), _bool_to_text(normalize_opacity)) + "\n";
@@ -276,17 +250,14 @@ String format_asset_metadata_summary(const Ref<GaussianSplatAsset> &p_asset, con
             dict_get_bool(options, StringName("processing/sort_by_opacity"), false));
     text += vformat(TTR("Sort by Opacity: %s"), _bool_to_text(sort_by_opacity)) + "\n";
 
-    double memory_estimate = metadata.get(StringName("memory_estimate_mb"), 0.0);
-    if (memory_estimate > 0.0) {
-        text += vformat(TTR("Estimated Memory: %.2f MB"), memory_estimate) + "\n";
-        Dictionary breakdown = metadata.get(StringName("memory_breakdown_mb"), Dictionary());
-        if (!breakdown.is_empty()) {
-            double positions_mb = breakdown.get(StringName("positions_mb"), 0.0);
-            double colors_mb = breakdown.get(StringName("colors_mb"), 0.0);
-            double scales_mb = breakdown.get(StringName("scales_mb"), 0.0);
-            double rotations_mb = breakdown.get(StringName("rotations_mb"), 0.0);
-            text += vformat(TTR("Memory Breakdown (MB): P %.2f | C %.2f | S %.2f | R %.2f"), positions_mb, colors_mb, scales_mb,
-                           rotations_mb) + "\n";
+    // Earlier importers discounted the estimate for compression flags that never changed the arrays.
+    if (metadata.has(StringName("memory_estimate_mb")) || metadata.has(StringName("memory_estimate_bytes"))) {
+        text += GaussianThumbnailGenerator::format_memory_estimate(splat_count) + "\n";
+        if (metadata.has(StringName("memory_breakdown_mb"))) {
+            const Dictionary breakdown = GaussianThumbnailGenerator::compute_memory_statistics(splat_count);
+            text += vformat(TTR("Memory Breakdown (MiB): P %.2f | C %.2f | S %.2f | R %.2f"),
+                    breakdown[StringName("positions_mb")], breakdown[StringName("colors_mb")],
+                    breakdown[StringName("scales_mb")], breakdown[StringName("rotations_mb")]) + "\n";
         }
     }
 

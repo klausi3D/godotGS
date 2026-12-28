@@ -4,6 +4,15 @@
 #include "core/string/string_name.h"
 #include "core/string/translation.h"
 
+int gaussian_import_splat_count(int p_original_count, int p_max_splats, double p_density) {
+    if (p_original_count <= 0) {
+        return 0;
+    }
+    const int limit = p_max_splats > 0 ? MIN(p_original_count, p_max_splats) : p_original_count;
+    const int sampled = int(Math::round(p_original_count * CLAMP(p_density, 0.1, 1.0)));
+    return CLAMP(sampled, 1, limit);
+}
+
 static Vector<GaussianImportPresetDefinition> &_gaussian_import_presets() {
     static Vector<GaussianImportPresetDefinition> presets;
     if (presets.is_empty()) {
@@ -19,11 +28,6 @@ static Vector<GaussianImportPresetDefinition> &_gaussian_import_presets() {
         ultra.density_multiplier = 1.0;
         ultra.enable_lod = true;
         ultra.optimize_for_gpu = true;
-        ultra.quantize_positions = false;
-        ultra.quantize_colors = false;
-        ultra.quantize_scales = false;
-        ultra.quantize_rotations = false;
-        ultra.pack_opacity = false;
         ultra.thumbnail_style = 2; // normals style
         ultra.include_statistics = true;
         ultra.include_memory_estimate = true;
@@ -38,11 +42,6 @@ static Vector<GaussianImportPresetDefinition> &_gaussian_import_presets() {
         mobile.density_multiplier = 0.4;
         mobile.enable_lod = true;
         mobile.optimize_for_gpu = true;
-        mobile.quantize_positions = true;
-        mobile.quantize_colors = true;
-        mobile.quantize_scales = true;
-        mobile.quantize_rotations = true;
-        mobile.pack_opacity = true;
         mobile.thumbnail_style = 1; // density
         mobile.include_statistics = true;
         mobile.include_memory_estimate = true;
@@ -57,11 +56,6 @@ static Vector<GaussianImportPresetDefinition> &_gaussian_import_presets() {
         desktop.density_multiplier = 0.7;
         desktop.enable_lod = true;
         desktop.optimize_for_gpu = true;
-        desktop.quantize_positions = true;
-        desktop.quantize_colors = false;
-        desktop.quantize_scales = true;
-        desktop.quantize_rotations = false;
-        desktop.pack_opacity = false;
         desktop.thumbnail_style = 0; // color
         desktop.include_statistics = true;
         desktop.include_memory_estimate = true;
@@ -76,11 +70,6 @@ static Vector<GaussianImportPresetDefinition> &_gaussian_import_presets() {
         high.density_multiplier = 1.0;
         high.enable_lod = true;
         high.optimize_for_gpu = true;
-        high.quantize_positions = false;
-        high.quantize_colors = false;
-        high.quantize_scales = false;
-        high.quantize_rotations = false;
-        high.pack_opacity = false;
         high.thumbnail_style = 0;
         high.include_statistics = true;
         high.include_memory_estimate = true;
@@ -95,11 +84,6 @@ static Vector<GaussianImportPresetDefinition> &_gaussian_import_presets() {
         development.density_multiplier = 1.0;
         development.enable_lod = false;
         development.optimize_for_gpu = false;
-        development.quantize_positions = false;
-        development.quantize_colors = false;
-        development.quantize_scales = false;
-        development.quantize_rotations = false;
-        development.pack_opacity = false;
         development.thumbnail_style = 3; // heatmap
         development.include_statistics = true;
         development.include_memory_estimate = true;

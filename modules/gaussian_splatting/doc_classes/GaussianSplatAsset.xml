@@ -4,7 +4,7 @@
 		Imported Gaussian splat asset resource.
 	</brief_description>
 	<description>
-		The [Resource] produced by importing a PLY or SPZ Gaussian capture. It stores the decoded - optionally quantized and pruned - dataset together with import metadata, and can populate a runtime [GaussianData] for rendering. (Native [code].gsplatworld[/code] worlds load as [GaussianSplatWorld] instead.)
+		The [Resource] produced by importing a PLY or SPZ Gaussian capture. It stores the decoded, optionally pruned dataset together with import metadata, and can populate a runtime [GaussianData] for rendering. (Native [code].gsplatworld[/code] worlds load as [GaussianSplatWorld] instead.)
 	</description>
 	<tutorials>
 	</tutorials>
@@ -188,6 +188,7 @@
 		<member name="data/stroke_ages" type="PackedFloat32Array" setter="set_stroke_ages" getter="get_stroke_ages" default="PackedFloat32Array()">
 		</member>
 		<member name="import/compression_flags" type="int" setter="set_compression_flags" getter="get_compression_flags" default="0">
+			Legacy import metadata kept for saved assets and scripts. These flags do not compress the stored attributes or reduce memory use. New imports set them to zero.
 		</member>
 		<member name="import/metadata" type="Dictionary" setter="set_import_metadata" getter="get_import_metadata" default="{}">
 		</member>

@@ -69,7 +69,9 @@ private:
 public:
     Ref<Image> generate_thumbnail_image(const Ref<GaussianSplatAsset> &p_asset, int p_size, ThumbnailStyle p_style) const;
     Ref<Texture2D> generate_thumbnail(const Ref<GaussianSplatAsset> &p_asset, int p_size, ThumbnailStyle p_style) const;
-    Dictionary compute_memory_statistics(uint32_t p_splat_count, uint32_t p_compression_flags, bool p_pack_opacity) const;
+    // Estimate only the four base attribute arrays, excluding SH, opacity logits and other data.
+    static Dictionary compute_memory_statistics(uint32_t p_splat_count);
+    static String format_memory_estimate(uint32_t p_splat_count);
     int get_cache_entry_count() const;
     Dictionary get_cache_statistics() const;
     void clear_cache();

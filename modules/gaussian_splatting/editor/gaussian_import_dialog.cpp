@@ -104,7 +104,6 @@ void GaussianImportDialog::_build_ui() {
     root->add_child(tabs);
 
     tabs->add_child(_create_quality_tab());
-    tabs->add_child(_create_compression_tab());
     tabs->add_child(_create_preview_tab());
     tabs->add_child(_create_metadata_tab());
 }
@@ -200,41 +199,6 @@ VBoxContainer *GaussianImportDialog::_create_quality_tab() {
     sort_checkbox->set_text(TTR("Sort Splats by Opacity"));
     sort_checkbox->connect("toggled", callable_mp(this, &GaussianImportDialog::_on_settings_changed).unbind(1));
     tab->add_child(sort_checkbox);
-
-    return tab;
-}
-
-VBoxContainer *GaussianImportDialog::_create_compression_tab() {
-    VBoxContainer *tab = memnew(VBoxContainer);
-    tab->set_name(TTR("Compression"));
-    tab->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-
-    compress_positions_checkbox = memnew(CheckBox);
-    compress_positions_checkbox->set_text(TTR("Quantize Positions"));
-    compress_positions_checkbox->connect("toggled", callable_mp(this, &GaussianImportDialog::_on_settings_changed).unbind(1));
-    tab->add_child(compress_positions_checkbox);
-
-    compress_colors_checkbox = memnew(CheckBox);
-    compress_colors_checkbox->set_text(TTR("Quantize Colors"));
-    compress_colors_checkbox->connect("toggled", callable_mp(this, &GaussianImportDialog::_on_settings_changed).unbind(1));
-    tab->add_child(compress_colors_checkbox);
-
-    compress_scales_checkbox = memnew(CheckBox);
-    compress_scales_checkbox->set_text(TTR("Quantize Scales"));
-    compress_scales_checkbox->connect("toggled", callable_mp(this, &GaussianImportDialog::_on_settings_changed).unbind(1));
-    tab->add_child(compress_scales_checkbox);
-
-    compress_rotations_checkbox = memnew(CheckBox);
-    compress_rotations_checkbox->set_text(TTR("Quantize Rotations"));
-    compress_rotations_checkbox->connect("toggled", callable_mp(this, &GaussianImportDialog::_on_settings_changed).unbind(1));
-    tab->add_child(compress_rotations_checkbox);
-
-    pack_opacity_checkbox = memnew(CheckBox);
-    pack_opacity_checkbox->set_text(TTR("Pack Opacity (Deprecated)"));
-    pack_opacity_checkbox->set_disabled(true);
-    pack_opacity_checkbox->set_tooltip_text(TTR("Deprecated option retained for compatibility. It is ignored during import."));
-    pack_opacity_checkbox->connect("toggled", callable_mp(this, &GaussianImportDialog::_on_settings_changed).unbind(1));
-    tab->add_child(pack_opacity_checkbox);
 
     return tab;
 }
@@ -409,10 +373,6 @@ void GaussianImportDialog::_update_format_specific_controls() {
     // SPZ format features:
     // - SPZ is a fixed format with consistent structure. Validation is built-in
     //   and these options are not applicable.
-    // - SPZ already uses internal compression (fixed-point positions, smallest-
-    //   three quaternions, 8-bit alphas/colors). Additional quantization options
-    //   in this dialog may have diminished benefit.
-    //
     const bool show_ply_options = source_is_ply;
 
     if (validate_checkbox) {
@@ -459,11 +419,6 @@ void GaussianImportDialog::_apply_preset_defaults(const GaussianImportPresetDefi
     current_config.density_multiplier = p_preset.density_multiplier;
     current_config.enable_lod = p_preset.enable_lod;
     current_config.optimize_for_gpu = p_preset.optimize_for_gpu;
-    current_config.quantize_positions = p_preset.quantize_positions;
-    current_config.quantize_colors = p_preset.quantize_colors;
-    current_config.quantize_scales = p_preset.quantize_scales;
-    current_config.quantize_rotations = p_preset.quantize_rotations;
-    current_config.pack_opacity = false;
     current_config.generate_thumbnail = true;
     current_config.thumbnail_style = p_preset.thumbnail_style;
     current_config.thumbnail_size = p_preset.default_thumbnail_size;
@@ -514,21 +469,6 @@ void GaussianImportDialog::_apply_configuration_to_ui() {
     }
     if (sort_checkbox) {
         sort_checkbox->set_pressed(current_config.sort_by_opacity);
-    }
-    if (compress_positions_checkbox) {
-        compress_positions_checkbox->set_pressed(current_config.quantize_positions);
-    }
-    if (compress_colors_checkbox) {
-        compress_colors_checkbox->set_pressed(current_config.quantize_colors);
-    }
-    if (compress_scales_checkbox) {
-        compress_scales_checkbox->set_pressed(current_config.quantize_scales);
-    }
-    if (compress_rotations_checkbox) {
-        compress_rotations_checkbox->set_pressed(current_config.quantize_rotations);
-    }
-    if (pack_opacity_checkbox) {
-        pack_opacity_checkbox->set_pressed(current_config.pack_opacity);
     }
     if (thumbnail_checkbox) {
         thumbnail_checkbox->set_pressed(current_config.generate_thumbnail);
@@ -582,16 +522,6 @@ void GaussianImportDialog::_configuration_from_dictionary(ImportConfiguration &r
             r_config.normalize_opacity = bool(value);
         } else if (key == "processing/sort_by_opacity") {
             r_config.sort_by_opacity = bool(value);
-        } else if (key == "compression/quantize_positions") {
-            r_config.quantize_positions = bool(value);
-        } else if (key == "compression/quantize_colors") {
-            r_config.quantize_colors = bool(value);
-        } else if (key == "compression/quantize_scales") {
-            r_config.quantize_scales = bool(value);
-        } else if (key == "compression/quantize_rotations") {
-            r_config.quantize_rotations = bool(value);
-        } else if (key == "compression/pack_opacity") {
-            r_config.pack_opacity = bool(value);
         } else if (key == "preview/generate_thumbnail") {
             r_config.generate_thumbnail = bool(value);
         } else if (key == "preview/thumbnail_style") {
@@ -620,10 +550,6 @@ Dictionary GaussianImportDialog::_configuration_to_dictionary(const ImportConfig
     pairs.push_back({ StringName("validation/warn_missing_optional"), p_config.warn_missing_optional });
     pairs.push_back({ StringName("processing/normalize_opacity"), p_config.normalize_opacity });
     pairs.push_back({ StringName("processing/sort_by_opacity"), p_config.sort_by_opacity });
-    pairs.push_back({ StringName("compression/quantize_positions"), p_config.quantize_positions });
-    pairs.push_back({ StringName("compression/quantize_colors"), p_config.quantize_colors });
-    pairs.push_back({ StringName("compression/quantize_scales"), p_config.quantize_scales });
-    pairs.push_back({ StringName("compression/quantize_rotations"), p_config.quantize_rotations });
     pairs.push_back({ StringName("preview/generate_thumbnail"), p_config.generate_thumbnail });
     pairs.push_back({ StringName("preview/thumbnail_style"), p_config.thumbnail_style });
     pairs.push_back({ StringName("preview/thumbnail_size"), p_config.thumbnail_size });
@@ -671,19 +597,6 @@ void GaussianImportDialog::_update_configuration_from_ui() {
     if (sort_checkbox) {
         current_config.sort_by_opacity = sort_checkbox->is_pressed();
     }
-    if (compress_positions_checkbox) {
-        current_config.quantize_positions = compress_positions_checkbox->is_pressed();
-    }
-    if (compress_colors_checkbox) {
-        current_config.quantize_colors = compress_colors_checkbox->is_pressed();
-    }
-    if (compress_scales_checkbox) {
-        current_config.quantize_scales = compress_scales_checkbox->is_pressed();
-    }
-    if (compress_rotations_checkbox) {
-        current_config.quantize_rotations = compress_rotations_checkbox->is_pressed();
-    }
-    current_config.pack_opacity = false;
     if (thumbnail_checkbox) {
         current_config.generate_thumbnail = thumbnail_checkbox->is_pressed();
     }
@@ -712,10 +625,6 @@ void GaussianImportDialog::_update_customization_flag() {
     differs |= !Math::is_equal_approx(current_config.density_multiplier, preset.density_multiplier);
     differs |= current_config.enable_lod != preset.enable_lod;
     differs |= current_config.optimize_for_gpu != preset.optimize_for_gpu;
-    differs |= current_config.quantize_positions != preset.quantize_positions;
-    differs |= current_config.quantize_colors != preset.quantize_colors;
-    differs |= current_config.quantize_scales != preset.quantize_scales;
-    differs |= current_config.quantize_rotations != preset.quantize_rotations;
     differs |= current_config.thumbnail_style != preset.thumbnail_style;
     differs |= current_config.thumbnail_size != preset.default_thumbnail_size;
     differs |= current_config.generate_thumbnail != true; // Presets default to generating thumbnails.
@@ -753,15 +662,15 @@ void GaussianImportDialog::_update_preview() {
     }
 }
 
-static int _compute_final_splat_count(int p_original, const GaussianImportDialog::ImportConfiguration &p_config) {
-    int final_count = p_original;
-    if (p_config.max_splats > 0) {
-        final_count = MIN(final_count, p_config.max_splats);
-    }
-    final_count = MIN(final_count, int(Math::round(p_original * p_config.density_multiplier)));
-    final_count = MAX(final_count, 0);
-    return final_count;
+#ifdef TESTS_ENABLED
+String GaussianImportDialog::_test_get_stats_text() const {
+    return splat_summary_label->get_text();
 }
+
+String GaussianImportDialog::_test_get_memory_text() const {
+    return memory_label->get_text();
+}
+#endif
 
 void GaussianImportDialog::_update_statistics() {
     if (!splat_summary_label) {
@@ -774,7 +683,7 @@ void GaussianImportDialog::_update_statistics() {
     }
 
     const int original_count = preview_asset->get_splat_count();
-    const int final_count = _compute_final_splat_count(original_count, current_config);
+    const int final_count = gaussian_import_splat_count(original_count, current_config.max_splats, current_config.density_multiplier);
     const GaussianImportPresetDefinition &preset = gaussian_get_import_preset_by_name(current_config.preset);
 
     String display_name = preset.display_name;
@@ -804,24 +713,8 @@ void GaussianImportDialog::_update_memory_estimate() {
     }
 
     const int original_count = preview_asset->get_splat_count();
-    const int final_count = _compute_final_splat_count(original_count, current_config);
-    uint32_t compression_flags = 0;
-    if (current_config.quantize_positions) {
-        compression_flags |= GaussianSplatAsset::COMPRESSION_POSITIONS;
-    }
-    if (current_config.quantize_colors) {
-        compression_flags |= GaussianSplatAsset::COMPRESSION_COLORS;
-    }
-    if (current_config.quantize_scales) {
-        compression_flags |= GaussianSplatAsset::COMPRESSION_SCALES;
-    }
-    if (current_config.quantize_rotations) {
-        compression_flags |= GaussianSplatAsset::COMPRESSION_ROTATIONS;
-    }
-
-    Dictionary stats = thumbnail_generator->compute_memory_statistics(final_count, compression_flags, false);
-    double total_mb = stats.get(StringName("total_mb"), 0.0);
-    memory_label->set_text(vformat(TTR("Estimated Memory: %.2f MB"), total_mb));
+    const int final_count = gaussian_import_splat_count(original_count, current_config.max_splats, current_config.density_multiplier);
+    memory_label->set_text(GaussianThumbnailGenerator::format_memory_estimate(final_count));
 }
 
 void GaussianImportDialog::_update_comparison() {

@@ -40,11 +40,6 @@ namespace {
 #define OPTION_SORT_OPACITY SNAME("processing/sort_by_opacity")
 #define OPTION_PRUNE_RATIO SNAME("processing/prune_ratio")
 #define OPTION_PRUNE_IMPORTANCE_THRESHOLD SNAME("processing/prune_importance_threshold")
-#define OPTION_QUANTIZE_POSITIONS SNAME("compression/quantize_positions")
-#define OPTION_QUANTIZE_COLORS SNAME("compression/quantize_colors")
-#define OPTION_QUANTIZE_SCALES SNAME("compression/quantize_scales")
-#define OPTION_QUANTIZE_ROTATIONS SNAME("compression/quantize_rotations")
-#define OPTION_PACK_OPACITY SNAME("compression/pack_opacity")
 #define OPTION_GENERATE_THUMBNAIL SNAME("preview/generate_thumbnail")
 #define OPTION_THUMBNAIL_STYLE SNAME("preview/thumbnail_style")
 #define OPTION_THUMBNAIL_SIZE SNAME("preview/thumbnail_size")
@@ -93,16 +88,6 @@ static String _get_string_option(const HashMap<StringName, Variant> &p_options, 
     return p_default;
 }
 
-static int _compute_final_splat_count(int p_original_count, int p_max_splats, double p_density) {
-    int final_count = p_original_count;
-    if (p_max_splats > 0) {
-        final_count = MIN(final_count, p_max_splats);
-    }
-    final_count = MIN(final_count, int(Math::round(p_original_count * p_density)));
-    final_count = MAX(final_count, 1);
-    return final_count;
-}
-
 // #1155: name the limit that set a reduced count, for the import log. Both can
 // bind at once (e.g. max_splats equal to round(original * density)).
 static String _describe_count_limit(int p_original_count, int p_final_count, int p_max_splats, double p_density) {
@@ -133,29 +118,24 @@ static Gaussian _merge_gaussian_range(const Ref<::GaussianData> &p_data, const i
     return g;
 }
 
-static uint32_t _build_compression_flags(bool p_positions, bool p_colors, bool p_scales, bool p_rotations) {
-    uint32_t flags = GaussianSplatAsset::COMPRESSION_NONE;
-    if (p_positions) {
-        flags |= GaussianSplatAsset::COMPRESSION_POSITIONS;
-    }
-    if (p_colors) {
-        flags |= GaussianSplatAsset::COMPRESSION_COLORS;
-    }
-    if (p_scales) {
-        flags |= GaussianSplatAsset::COMPRESSION_SCALES;
-    }
-    if (p_rotations) {
-        flags |= GaussianSplatAsset::COMPRESSION_ROTATIONS;
-    }
-    return flags;
-}
-
 } // namespace
 
 ResourceImporterPLY::ResourceImporterPLY() {}
 
 String ResourceImporterPLY::get_importer_name() const {
     return "gaussian_splat_ply";
+}
+
+String ResourceImporterPLY::get_import_settings_string() const {
+    // Change the editor's startup settings hash whenever this importer changes format.
+    return "format_version=" + itos(get_format_version());
+}
+
+bool ResourceImporterPLY::are_import_settings_valid(const String &p_path, const Dictionary &p_meta) const {
+    (void)p_path;
+    // The fast filesystem cache check receives metadata, not the top-level importer_version.
+    const Variant version = p_meta.get(StringName("importer_format_version"), Variant());
+    return version.get_type() == Variant::INT && int64_t(version) == get_format_version();
 }
 
 String ResourceImporterPLY::get_visible_name() const {
@@ -236,14 +216,6 @@ void ResourceImporterPLY::get_import_options(const String &p_path, List<ImportOp
             PropertyInfo(Variant::FLOAT, String(OPTION_PRUNE_IMPORTANCE_THRESHOLD), PROPERTY_HINT_RANGE, "0.0,10.0,0.001"),
             0.0));
 
-    r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, String(OPTION_QUANTIZE_POSITIONS)), preset.quantize_positions));
-
-    r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, String(OPTION_QUANTIZE_COLORS)), preset.quantize_colors));
-
-    r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, String(OPTION_QUANTIZE_SCALES)), preset.quantize_scales));
-
-    r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, String(OPTION_QUANTIZE_ROTATIONS)), preset.quantize_rotations));
-
     r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, String(OPTION_GENERATE_THUMBNAIL)), true));
 
     r_options->push_back(ImportOption(
@@ -257,6 +229,18 @@ void ResourceImporterPLY::get_import_options(const String &p_path, List<ImportOp
     r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, String(OPTION_INCLUDE_STATS)), preset.include_statistics));
 
     r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, String(OPTION_INCLUDE_MEMORY)), preset.include_memory_estimate));
+}
+
+void ResourceImporterPLY::handle_compatibility_options(HashMap<StringName, Variant> &p_import_params) const {
+    // The editor fills absent options with defaults before import() can see the legacy names.
+    auto migrate = [&](const StringName &p_legacy, const StringName &p_current) {
+        if (p_import_params.has(p_legacy) && !p_import_params.has(p_current)) {
+            p_import_params.replace_key(p_legacy, p_current);
+        }
+    };
+    migrate(OPTION_ASSET_TYPE_LEGACY, OPTION_ASSET_TYPE);
+    migrate(OPTION_VALIDATE_LEGACY, OPTION_VALIDATE);
+    migrate(OPTION_WARN_MISSING_LEGACY, OPTION_WARN_MISSING);
 }
 
 bool ResourceImporterPLY::get_option_visibility(const String &p_path, const String &p_option,
@@ -343,26 +327,17 @@ Error ResourceImporterPLY::import(ResourceUID::ID p_source_id, const String &p_s
     prune_ratio = CLAMP(prune_ratio, 0.0, 1.0);
     double prune_threshold_opt = _get_double_option(p_options, OPTION_PRUNE_IMPORTANCE_THRESHOLD, 0.0);
     float prune_importance_threshold = float(MAX(prune_threshold_opt, 0.0));
-    bool quantize_positions = _get_bool_option(p_options, OPTION_QUANTIZE_POSITIONS, StringName(), preset.quantize_positions);
-    bool quantize_colors = _get_bool_option(p_options, OPTION_QUANTIZE_COLORS, StringName(), preset.quantize_colors);
-    bool quantize_scales = _get_bool_option(p_options, OPTION_QUANTIZE_SCALES, StringName(), preset.quantize_scales);
-    bool quantize_rotations = _get_bool_option(p_options, OPTION_QUANTIZE_ROTATIONS, StringName(), preset.quantize_rotations);
-    const Variant *legacy_pack_opacity_value = p_options.getptr(OPTION_PACK_OPACITY);
-    const bool legacy_pack_opacity_requested = legacy_pack_opacity_value && bool(*legacy_pack_opacity_value);
-    if (legacy_pack_opacity_requested) {
-        WARN_PRINT_ONCE("[ResourceImporterPLY] compression/pack_opacity is deprecated and ignored.");
-    }
     bool generate_thumbnail = _get_bool_option(p_options, OPTION_GENERATE_THUMBNAIL, StringName(), true);
     int thumbnail_style = _get_int_option(p_options, OPTION_THUMBNAIL_STYLE, StringName(), preset.thumbnail_style);
     int thumbnail_size = _get_int_option(p_options, OPTION_THUMBNAIL_SIZE, StringName(), preset.default_thumbnail_size);
     bool include_stats = _get_bool_option(p_options, OPTION_INCLUDE_STATS, StringName(), preset.include_statistics);
     bool include_memory = _get_bool_option(p_options, OPTION_INCLUDE_MEMORY, StringName(), preset.include_memory_estimate);
-    bool customized = _get_bool_option(p_options, OPTION_CUSTOMIZED, StringName(), false) || legacy_pack_opacity_requested;
+    bool customized = _get_bool_option(p_options, OPTION_CUSTOMIZED, StringName(), false);
 
     thumbnail_style = CLAMP(thumbnail_style, 0, 3);
     thumbnail_size = CLAMP(thumbnail_size, 32, 512);
 
-    int final_count = _compute_final_splat_count(original_count, max_splats, density_multiplier);
+    int final_count = gaussian_import_splat_count(original_count, max_splats, density_multiplier);
     // #1155: any reduction, whether max_splats or density_multiplier set the
     // count, is a uniform stride over the index order (source order, or
     // opacity-descending with sort_by_opacity). It used to apply only when
@@ -563,8 +538,6 @@ Error ResourceImporterPLY::import(ResourceUID::ID p_source_id, const String &p_s
     // (1.0 / 0.0) -> saved_count == final_count, Ultra byte-identity preserved.
     const int saved_count = int(asset->prune_by_importance(prune_ratio, prune_importance_threshold));
 
-    uint32_t compression_flags = _build_compression_flags(quantize_positions, quantize_colors, quantize_scales, quantize_rotations);
-    asset->set_compression_flags(compression_flags);
     Ref<Image> thumbnail;
     if (generate_thumbnail) {
         Ref<GaussianThumbnailGenerator> generator;
@@ -589,11 +562,6 @@ Error ResourceImporterPLY::import(ResourceUID::ID p_source_id, const String &p_s
     option_dict[OPTION_SORT_OPACITY] = sort_by_opacity;
     option_dict[OPTION_PRUNE_RATIO] = prune_ratio;
     option_dict[OPTION_PRUNE_IMPORTANCE_THRESHOLD] = prune_importance_threshold;
-    option_dict[OPTION_QUANTIZE_POSITIONS] = quantize_positions;
-    option_dict[OPTION_QUANTIZE_COLORS] = quantize_colors;
-    option_dict[OPTION_QUANTIZE_SCALES] = quantize_scales;
-    option_dict[OPTION_QUANTIZE_ROTATIONS] = quantize_rotations;
-    option_dict[OPTION_PACK_OPACITY] = legacy_pack_opacity_requested;
     option_dict[OPTION_GENERATE_THUMBNAIL] = generate_thumbnail;
     option_dict[OPTION_THUMBNAIL_STYLE] = thumbnail_style;
     option_dict[OPTION_THUMBNAIL_SIZE] = thumbnail_size;
@@ -602,6 +570,7 @@ Error ResourceImporterPLY::import(ResourceUID::ID p_source_id, const String &p_s
     option_dict[OPTION_CUSTOMIZED] = customized;
 
     Dictionary import_metadata;
+    import_metadata[StringName("importer_format_version")] = get_format_version();
     if (!semantic_side.is_empty()) { import_metadata["gs_ply_semantics"] = semantic_side; }
     import_metadata[StringName("source_file")] = p_source_file;
     import_metadata[StringName("dc_encoding")] = "linear_rgb";
@@ -628,7 +597,6 @@ Error ResourceImporterPLY::import(ResourceUID::ID p_source_id, const String &p_s
     import_metadata[StringName("warn_missing_optional")] = warn_missing;
     import_metadata[StringName("normalize_opacity")] = normalize_opacity;
     import_metadata[StringName("sort_by_opacity")] = sort_by_opacity;
-    import_metadata[StringName("compression_flags")] = int(compression_flags);
     import_metadata[StringName("options")] = option_dict;
     import_metadata[StringName("thumbnail_generated")] = generate_thumbnail;
     import_metadata[StringName("thumbnail_style")] = thumbnail_style;
@@ -640,9 +608,7 @@ Error ResourceImporterPLY::import(ResourceUID::ID p_source_id, const String &p_s
         import_metadata[StringName("loader_statistics")] = loader->get_load_statistics();
     }
     if (include_memory) {
-        Ref<GaussianThumbnailGenerator> generator;
-        generator.instantiate();
-        Dictionary memory_stats = generator->compute_memory_statistics(saved_count, compression_flags, false);
+        Dictionary memory_stats = GaussianThumbnailGenerator::compute_memory_statistics(saved_count);
         import_metadata[StringName("memory_estimate_mb")] = memory_stats.get(StringName("total_mb"), 0.0);
         import_metadata[StringName("memory_breakdown_mb")] = memory_stats;
     }

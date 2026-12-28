@@ -935,7 +935,7 @@ TEST_CASE("[GaussianSplatting][SPZ][ReferenceAdapter] imported SH4 antialias met
     }
     CHECK(data->get_antialiased());
     CHECK(data->get_sh_high_order_coefficients_ptr()[20].is_equal_approx(splats[0].sh[23]));
-    CHECK_EQ(importer->get_format_version(), 12);
+    CHECK_EQ(importer->get_format_version(), 13); // #1303 refreshes import options and memory metadata.
     DirAccess::remove_absolute(path);
     DirAccess::remove_absolute(destination + ".res");
 #endif
