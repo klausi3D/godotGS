@@ -217,16 +217,11 @@ Notes on individual rows:
 - **C7 has to prove that it streamed and evicted.** The run fails, as a run, unless all
   of these hold:
   - `payload_streamable` is true;
-  - `gaussian_splatting/streaming_chunks_loaded_this_frame`
-    (`modules/gaussian_splatting/core/performance_monitors.cpp:336-337`) is non-zero on
-    at least one frame during the path, which shows loads directly rather than
-    inferring them;
-  - `gaussian_splatting/streaming_chunks_evicted_this_frame` (`:338-339`) is non-zero on
-    at least one frame.
+  - active-renderer evidence directly records at least one load on the path;
+  - active-renderer evidence directly records at least one eviction on the path.
 
-  Record the per-frame series of both monitors, and of
-  `gaussian_splatting/streaming_loaded_chunks`. A streaming run that quietly ran
-  resident, never loaded, or never evicted, has not exercised what the Streaming dimension judges.
+  Retain the observations for loads, evictions and residency over the path. C7 remains
+  incomplete while the active route cannot supply the required lifecycle evidence.
   The path must return to a previously loaded region whose chunks were demonstrably
   evicted. Retain a chronological trace identifying the region/chunks, the original
   loaded frame, their eviction, and the reload of those same chunks on return.
@@ -553,8 +548,7 @@ Field rules:
     space, the four hashed A-only control captures, swap noise floor, measured
     before/after difference and replay conditions, plus the required
     resident-backend/payload stats for both judged captures;
-  - for C7: the per-frame series of `streaming_chunks_loaded_this_frame`,
-    `streaming_chunks_evicted_this_frame` and `streaming_loaded_chunks`, plus the
+  - for C7: the active-renderer observations of loads, evictions and residency, plus the
     region/chunk lifecycle trace and its linked pre-departure and post-reload frame
     ids, both at the recorded shared camera pose. While the active-renderer
     lifecycle signal is unavailable, this field is `null` with the dependency

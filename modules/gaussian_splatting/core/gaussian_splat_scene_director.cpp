@@ -513,7 +513,8 @@ void GaussianSplatSceneDirector::_verify_drawn_state(const SharedWorld &p_world,
         if (a.effector_id != b.effector_id || a.transform != b.transform || a.radius != b.radius || a.strength != b.strength ||
                 a.falloff != b.falloff || a.frequency != b.frequency || a.opacity_strength != b.opacity_strength ||
                 a.target_opacity != b.target_opacity || a.layer_mask != b.layer_mask || a.scope_root_id != b.scope_root_id ||
-                a.affect_position != b.affect_position || a.affect_opacity != b.affect_opacity) { what = "effector"; }
+                a.affect_position != b.affect_position || a.affect_opacity != b.affect_opacity ||
+                a.steady_push != b.steady_push) { what = "effector"; }
     }
     const LocalVector<InstanceRecord> &live = p_world.instance_store.records(), &drawn = p_drawn.instance_store.records();
     if (live.size() != drawn.size()) { what = "number of objects"; }
@@ -1441,6 +1442,8 @@ void GaussianSplatSceneDirector::SubmissionStore::store_submission(WorldSubmissi
 	r_record.bounds = p_submission.bounds;
 	r_record.metadata = p_submission.metadata;
     r_record.region_overrides = p_submission.region_overrides;
+	r_record.color_grading = p_submission.color_grading;
+	fill_instance_grading_entry(r_record.color_grading, r_record.grading);
 	r_record.has_desired_residency_hint = p_submission.has_desired_residency_hint;
 	r_record.desired_residency_hint = p_submission.desired_residency_hint;
 	r_record.desired_renderer_overrides = p_submission.desired_renderer_overrides;
@@ -1485,6 +1488,7 @@ void GaussianSplatSceneDirector::_copy_world_submission_record(const SharedWorld
 	r_submission->bounds = p_record.bounds;
 	r_submission->metadata = p_record.metadata;
     r_submission->region_overrides = p_record.region_overrides;
+	r_submission->color_grading = p_record.color_grading;
 	r_submission->has_desired_residency_hint = p_record.has_desired_residency_hint;
 	r_submission->desired_residency_hint = p_record.desired_residency_hint;
 	r_submission->desired_renderer_overrides = p_record.desired_renderer_overrides;
@@ -2432,6 +2436,19 @@ bool GaussianSplatSceneDirector::update_world_submission_transform(ObjectID p_ow
 	return true;
 }
 
+bool GaussianSplatSceneDirector::update_world_submission_color_grading(ObjectID p_owner_id, const Ref<ColorGradingResource> &p_grading) {
+	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+	SharedWorld *world = _find_world_for_world_submission(p_owner_id);
+	if (!world) {
+		return false;
+	}
+	WorldSubmissionRecord &record = world->submission_store.mutable_record();
+	record.color_grading = p_grading;
+	fill_instance_grading_entry(p_grading, record.grading);
+	world->instance_store.bump_generation_same_margin();
+	return true;
+}
+
 bool GaussianSplatSceneDirector::update_world_submission_settings(ObjectID p_owner_id, const WorldSettings &p_settings) {
 	ContractOrderLock submission_lock(world_submission_apply_mutex); // As submit_world_submission(): the renderer gets what the record says.
 	Ref<GaussianSplatRenderer> renderer;
@@ -2543,7 +2560,7 @@ void GaussianSplatSceneDirector::_build_hlod_instance_rows_locked(const SharedWo
 		}
 	}
 	r_rows.push_back(world_row);
-	r_grading.push_back(_grading_of(world, nullptr, renderer_default));
+	r_grading.push_back(p_empty_world_row ? _grading_of(world, nullptr, renderer_default) : _world_grading_of(world, renderer_default));
 	r_asset_ids.push_back(0ULL);
 	r_instance_keys.push_back(0ULL);
 	// Rows 1..N: the visible node instances with data, with the same skip rule and the same row and grading content as
@@ -2748,6 +2765,12 @@ InstanceGradingGPU GaussianSplatSceneDirector::_grading_of(const SharedWorld *p_
 	return grading;
 }
 
+InstanceGradingGPU GaussianSplatSceneDirector::_world_grading_of(const SharedWorld *p_world,
+		const Ref<ColorGradingResource> &p_renderer_default) {
+	const WorldSubmissionRecord &record = p_world->submission_store.get_record();
+	return record.color_grading.is_valid() ? record.grading : _grading_of(p_world, nullptr, p_renderer_default);
+}
+
 void GaussianSplatSceneDirector::build_instance_grading_buffer_for_renderer(const GaussianSplatRenderer *p_renderer,
 		LocalVector<InstanceGradingGPU> &out, bool p_shadow_casters_only) const {
 	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
@@ -2772,7 +2795,7 @@ void GaussianSplatSceneDirector::build_instance_grading_buffer_for_renderer(cons
 	if (world->instance_store.is_empty()) {
 		if (world->submission_store.is_active() &&
 				SubmissionStore::record_has_renderable_payload(world->submission_store.get_record())) {
-			out.push_back(_grading_of(world, nullptr, renderer_default));
+			out.push_back(_world_grading_of(world, renderer_default));
 		}
 		return;
 	}
@@ -2900,8 +2923,12 @@ uint64_t GaussianSplatSceneDirector::compute_color_grading_signature_for_rendere
 		return seed;
 	}
 
+	const WorldSubmissionRecord &world_record = world->submission_store.get_record();
+	if (world_record.active && world_record.visible && world_record.color_grading.is_valid() &&
+			(!p_shadow_casters_only || world_record.casts_shadow)) {
+		mix_grading(world_record.color_grading, world_record.grading);
+	}
 	if (world->instance_store.is_empty()) {
-		// World-submission shim uses the renderer default; already mixed.
 		return seed;
 	}
 
@@ -2992,16 +3019,16 @@ uint32_t GaussianSplatSceneDirector::get_instance_count_for_renderer(const Gauss
 void GaussianSplatSceneDirector::register_sphere_effector(ObjectID p_effector_id, const Transform3D &p_transform,
 		float p_radius, float p_strength, float p_falloff, float p_frequency, bool p_enabled,
 		bool p_affect_position, bool p_affect_opacity, float p_opacity_strength, float p_target_opacity,
-		uint32_t p_layer_mask, uint32_t p_scope_mode, ObjectID p_scope_root_id, int32_t p_priority) {
+		uint32_t p_layer_mask, uint32_t p_scope_mode, ObjectID p_scope_root_id, int32_t p_priority, bool p_steady_push) {
 	update_sphere_effector(p_effector_id, p_transform, p_radius, p_strength, p_falloff, p_frequency,
 			p_enabled, p_affect_position, p_affect_opacity, p_opacity_strength, p_target_opacity,
-			p_layer_mask, p_scope_mode, p_scope_root_id, p_priority);
+			p_layer_mask, p_scope_mode, p_scope_root_id, p_priority, p_steady_push);
 }
 
 void GaussianSplatSceneDirector::update_sphere_effector(ObjectID p_effector_id, const Transform3D &p_transform,
 		float p_radius, float p_strength, float p_falloff, float p_frequency, bool p_enabled,
 		bool p_affect_position, bool p_affect_opacity, float p_opacity_strength, float p_target_opacity,
-		uint32_t p_layer_mask, uint32_t p_scope_mode, ObjectID p_scope_root_id, int32_t p_priority) {
+		uint32_t p_layer_mask, uint32_t p_scope_mode, ObjectID p_scope_root_id, int32_t p_priority, bool p_steady_push) {
 	_ensure_deformation_pre_draw_connected();
 	if (p_effector_id == ObjectID()) {
 		return;
@@ -3107,6 +3134,10 @@ void GaussianSplatSceneDirector::update_sphere_effector(ObjectID p_effector_id, 
 			record.affect_opacity = p_affect_opacity;
 			dirty = true;
 		}
+		if (record.steady_push != p_steady_push) {
+			record.steady_push = p_steady_push;
+			dirty = true;
+		}
 		if (record.layer_mask != p_layer_mask) {
 			record.layer_mask = p_layer_mask;
 			dirty = true;
@@ -3145,6 +3176,7 @@ void GaussianSplatSceneDirector::update_sphere_effector(ObjectID p_effector_id, 
 	record.enabled = p_enabled;
 	record.affect_position = p_affect_position;
 	record.affect_opacity = p_affect_opacity;
+	record.steady_push = p_steady_push;
 
 	// append() stamps registration_serial (from the store-owned counter) and the
 	// lookup slot before storing the copy, matching the prior inline order.
@@ -3414,6 +3446,9 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 					previous_record.scene_effectors_enabled != candidate_record.scene_effectors_enabled) {
 				// Row-only edits refresh prepared HLOD/resident rows without repacking the immutable asset payload.
 				world->instance_store.bump_generation();
+			} else if (previous_record.color_grading != candidate_record.color_grading ||
+					memcmp(&previous_record.grading, &candidate_record.grading, sizeof(InstanceGradingGPU)) != 0) {
+				world->instance_store.bump_generation_same_margin();
 			}
 			world->submission_store.mutable_record() = candidate_record;
 			_drop_unused_ray_leaves();

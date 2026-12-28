@@ -4,6 +4,7 @@
 // SubmissionStore (S5) of GaussianSplatSceneDirector (#610). Only the code that works on it includes this header;
 // gaussian_splat_scene_director.h carries the forward declaration.
 
+#include "../resources/color_grading_resource.h"
 #include "gaussian_splat_scene_director.h"
 #include "gaussian_splat_world_submission_contract.h"
 
@@ -19,6 +20,9 @@ uint64_t hlod_world_key = 0;
     AABB bounds;
     Dictionary metadata;
     Ref<GSRegionOverrideState> region_overrides;
+    Ref<ColorGradingResource> color_grading;
+    // Frozen when submitted or edited under world_mutex, then published with the world row.
+    InstanceGradingGPU grading = {};
     bool has_desired_residency_hint = false;
     int32_t desired_residency_hint = SUBMISSION_RESIDENCY_HINT_RESIDENT;
     Dictionary desired_renderer_overrides;

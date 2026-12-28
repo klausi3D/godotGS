@@ -222,13 +222,12 @@ The tests enforce these performance targets:
 
 ## Raster Performance Metric Semantics
 
-`RasterPerformance` currently mixes CPU and GPU timing fields. The naming contract is:
+`RasterPerformance` carries GPU timestamp durations and high-level renderer timings.
 
-- `submission_cpu_ms`: CPU wall-clock time spent recording/submitting tile raster work for the frame.
 - `*_gpu_ms` fields (`binning_gpu_ms`, `prefix_gpu_ms`, `raster_gpu_ms`, `resolve_gpu_ms`, `frame_gpu_ms`): GPU execution timings from timestamp queries (possibly delayed by a few frames).
 - `tile_assignment_ms` and `rasterization_ms`: high-level renderer timings retained for backward compatibility.
 
-When diagnosing regressions, compare `submission_cpu_ms` against `*_gpu_ms` rather than treating it as a GPU metric.
+Read a GPU duration only when its matching validity flag is set. Compare it with a named CPU measurement such as `overlap_sort_cpu_dispatch_ms` when diagnosing dispatch costs.
 
 ## Troubleshooting
 

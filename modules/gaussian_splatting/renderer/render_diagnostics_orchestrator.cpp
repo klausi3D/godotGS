@@ -160,6 +160,10 @@ static Array _production_metrics_contract() {
 	keys.push_back("gpu_presort_valid");
 	keys.push_back("gpu_composite_ms");
 	keys.push_back("gpu_composite_valid");
+	keys.push_back("gpu_splat_depth_ms");
+	keys.push_back("gpu_splat_depth_valid");
+	keys.push_back("gpu_transparent_order_ms");
+	keys.push_back("gpu_transparent_order_valid");
 	keys.push_back("gpu_coherent_frame_serial");
 	keys.push_back("gpu_coherent_pass_mask");
 	keys.push_back("gpu_coherent_total_ms");
@@ -383,6 +387,10 @@ static void _append_production_gpu_metrics(Dictionary &r_metrics,
 		r_metrics["gpu_presort_omitted"] = presort_omitted;
 		r_metrics["gpu_composite_ms"] = pt.ms[PASS_COMPOSITE];
 		r_metrics["gpu_composite_valid"] = pt.valid[PASS_COMPOSITE];
+		r_metrics["gpu_splat_depth_ms"] = pt.ms[PASS_SPLAT_DEPTH];
+		r_metrics["gpu_splat_depth_valid"] = pt.valid[PASS_SPLAT_DEPTH];
+		r_metrics["gpu_transparent_order_ms"] = pt.ms[PASS_TRANSPARENT_ORDER];
+		r_metrics["gpu_transparent_order_valid"] = pt.valid[PASS_TRANSPARENT_ORDER];
 		r_metrics["gpu_coherent_frame_serial"] = static_cast<int64_t>(pt.coherent_frame_serial);
 		r_metrics["gpu_coherent_pass_mask"] = static_cast<int64_t>(pt.coherent_pass_mask);
 		r_metrics["gpu_coherent_total_ms"] = pt.coherent_total_ms;
@@ -508,12 +516,9 @@ static void _append_telemetry_extras(const GaussianSplatRenderer &p_renderer,
 	r_metrics["peak_frame_time_ms"] = perf.peak_frame_time_ms;
 	r_metrics["cull_projection_contract_mismatches"] = static_cast<int64_t>(perf.cull_projection_contract_mismatch_count);
 	r_metrics["raster_pipeline_reformats"] = static_cast<int64_t>(perf.raster_pipeline_reformats);
-	r_metrics["buffer_upload_time_ms"] = perf.buffer_upload_time_ms;
 	r_metrics["culling_time_ms"] = perf.culling_time_ms;
 	r_metrics["cull_route_uid"] = _normalize_cull_route_uid_for_stats(perf.cull_route_uid);
 	r_metrics["cull_route_reason"] = perf.cull_route_reason;
-	r_metrics["gpu_memory_usage_mb"] = perf.gpu_memory_usage_mb;
-	r_metrics["uploaded_splat_count"] = static_cast<int64_t>(perf.uploaded_splat_count);
 	r_metrics["rendered_splat_count"] = static_cast<int64_t>(perf.rendered_splat_count);
 	r_metrics["rendered_splat_count_source_frame"] = perf.rendered_splat_count_source_frame;
 	r_metrics["using_real_data"] = perf.using_real_data;
@@ -546,7 +551,7 @@ static void _append_telemetry_extras(const GaussianSplatRenderer &p_renderer,
 	r_metrics["used_hierarchical_culling"] = perf.used_hierarchical_culling;
 	r_metrics["sort_cache_hits"] = static_cast<int64_t>(perf.sort_cache_hits);
 	r_metrics["sort_cache_misses"] = static_cast<int64_t>(perf.sort_cache_misses);
-	r_metrics["gpu_utilization_percent"] = perf.gpu_utilization;
+	r_metrics["gpu_frame_completion_percent"] = perf.gpu_frame_completion_percent;
 	r_metrics["gpu_frame_time_ms"] = perf.gpu_frame_time_ms;
 	r_metrics["gpu_frame_time_valid"] = perf.gpu_frame_time_valid;
 	r_metrics["gpu_tile_overlap_count_time_ms"] = perf.gpu_tile_overlap_count_time_ms;
@@ -2664,7 +2669,7 @@ Dictionary RenderDiagnosticsOrchestrator::get_runtime_diagnostic_snapshot() cons
 
 	Dictionary gpu_performance;
 	const auto &perf = performance_state.metrics;
-	gpu_performance["utilization_percent"] = perf.gpu_utilization;
+	gpu_performance["frame_completion_percent"] = perf.gpu_frame_completion_percent;
 	gpu_performance["frame_gpu_ms"] = perf.gpu_frame_time_ms;
 	gpu_performance["frame_gpu_valid"] = perf.gpu_frame_time_valid;
 	gpu_performance["overlap_count_gpu_ms"] = perf.gpu_tile_overlap_count_time_ms;
@@ -2754,15 +2759,8 @@ GaussianSplatRenderer::MonitorStreamingSnapshot GaussianSplatRenderer::get_monit
 	snapshot.stage_metrics_valid = debug_state.last_stage_metrics_valid;
 	if (debug_state.last_stage_metrics_valid) {
 		snapshot.stage_cull_time_ms = debug_state.last_stage_metrics.cull.cull_time_ms;
-		snapshot.stage_sort_time_ms = debug_state.last_stage_metrics.sort.sort_time_ms;
 	}
-	snapshot.frame_sort_time_ms = frame_state.sort_time_ms;
-	snapshot.metrics_gpu_frame_time_ms = metrics.gpu_frame_time_ms;
 	snapshot.metrics_culling_time_ms = metrics.culling_time_ms;
-	snapshot.metrics_gpu_tile_binning_time_ms = metrics.gpu_tile_binning_time_ms;
-	snapshot.metrics_gpu_tile_prefix_time_ms = metrics.gpu_tile_prefix_time_ms;
-	snapshot.metrics_gpu_tile_raster_time_ms = metrics.gpu_tile_raster_time_ms;
-	snapshot.metrics_gpu_tile_resolve_time_ms = metrics.gpu_tile_resolve_time_ms;
 	snapshot.metrics_visible_after_culling = metrics.visible_after_culling;
 	snapshot.metrics_rendered_splat_count = metrics.rendered_splat_count;
 	snapshot.frame_visible_splat_count = frame_state.visible_splat_count.load(std::memory_order_acquire);

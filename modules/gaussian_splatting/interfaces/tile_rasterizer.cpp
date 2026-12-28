@@ -643,7 +643,6 @@ RasterPerformance TileRasterizer::get_performance() const {
 
     perf.tile_assignment_ms = tile_renderer->get_tile_assignment_time();
     perf.rasterization_ms = tile_renderer->get_rasterization_time();
-    perf.submission_cpu_ms = tile_renderer->get_last_submission_cpu_ms();
     perf.overlap_count_gpu_ms = tile_renderer->get_last_gpu_overlap_count_time_ms();
     perf.overlap_count_gpu_valid = tile_renderer->is_last_gpu_overlap_count_time_valid();
     perf.binning_gpu_ms = tile_renderer->get_last_gpu_binning_time_ms();

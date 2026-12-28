@@ -3,6 +3,7 @@
 
 #include "gaussian_splat_drawn_pose.h"
 #include "scene/3d/node_3d.h"
+#include "../resources/color_grading_resource.h"
 #include "../resources/gaussian_splat_region_override.h"
 #include "core/math/aabb.h"
 
@@ -195,6 +196,8 @@ private:
     bool use_frustum_culling = true;
     bool async_upload_enabled = true;
     float opacity = 1.0f;
+    Ref<ColorGradingResource> color_grading;
+    void _on_color_grading_changed();
 
     void _ensure_renderer();
     Dictionary _build_desired_renderer_overrides() const;
@@ -354,6 +357,8 @@ public:
 
     void set_opacity(float p_opacity);
     float get_opacity() const { return opacity; }
+    void set_color_grading(const Ref<ColorGradingResource> &p_grading);
+    Ref<ColorGradingResource> get_color_grading() const { return color_grading; }
 
     void apply_world();
     void clear_world();

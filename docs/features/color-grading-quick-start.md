@@ -6,13 +6,15 @@
 
 ## Purpose
 
-Use `ColorGradingResource` on `GaussianSplatNode3D` for real-time grading and optional baking into SH DC color data.
+Use `ColorGradingResource` on `GaussianSplatNode3D` or `GaussianSplatWorld3D` for real-time grading. Baking into SH DC color data is available on objects created with `set_splat_data()`.
+
+The grade stays on the world node when you hide it, change its `world` resource, or rebuild the renderer. Edit the assigned resource to update the visible world without rebuilding it.
 
 ## Usage
 
 | Step | Action | Implementation reference |
 | --- | --- | --- |
-| 1 | Assign a `ColorGradingResource` to `rendering/color_grading` on the node. | `GaussianSplatNode3D::set_color_grading` |
+| 1 | Assign a `ColorGradingResource` to `rendering/color_grading` on the object or world node. | `GaussianSplatNode3D::set_color_grading`, `GaussianSplatWorld3D::set_color_grading` |
 | 2 | Tune `exposure`, `contrast`, `saturation`, `temperature`, `tint`, and `hue_shift` on the resource. | `ColorGradingResource::_bind_methods` |
 | 3 | Keep `enabled = true` for real-time grading in tile binning. | `ColorGradingResource::_bind_methods`, `apply_color_grading_binning()` in `modules/gaussian_splatting/shaders/includes/color_grading_binning.glsl` |
 | 4 | Optional, `set_splat_data()` nodes only: run `bake_color_grading()` or click `Bake Color Grading` to write grading into base SH DC values. A `splat_asset` node returns `ERR_UNAVAILABLE`; see [Baking limitation](#baking-limitation). | `GaussianSplatNode3D::bake_color_grading_snapshot`, `GaussianSplatNodeInspectorPlugin::parse_begin` |
@@ -31,15 +33,15 @@ Baking works only on a node whose splats come from `set_splat_data()`. A node th
 
 <figure markdown="1">
 ![The Inspector editing a ColorGradingResource: Enabled on, Exposure 0.25, Contrast 1.15, Saturation 1.35, Temperature 15, Tint 0.](../assets/images/screenshots/editor-color-grading-inspector.webp){ .gs-shot .gs-shot--natural width="265" height="285" loading="lazy" }
-<figcaption markdown="span">The same values in the Inspector. The crop stops above the Hue Shift row, whose degree unit currently shows as garbled characters ([#1214](https://github.com/klausi3D/godotGS/issues/1214)).</figcaption>
+<figcaption markdown="span">The same values in the Inspector.</figcaption>
 </figure>
 
 ## API
 
 | Item | Type | Behavior | Implementation reference |
 | --- | --- | --- | --- |
-| `rendering/color_grading` | Node property | Stores the grading resource used by the renderer. | `GaussianSplatNode3D::_bind_methods` |
-| `set_color_grading(grading)` | Method | Updates node state and marks render state dirty for re-upload. | `GaussianSplatNode3D::set_color_grading` |
+| `rendering/color_grading` | `ColorGradingResource` | Saves the grade with the node. A world node keeps its grade when its `world` resource changes. | `GaussianSplatNode3D::_bind_methods`, `GaussianSplatWorld3D::_bind_methods` |
+| `set_color_grading(grading)` | Method | Assigns a live grade. Edit the resource to adjust it in place, or pass `null` to clear it. | `GaussianSplatNode3D::set_color_grading`, `GaussianSplatWorld3D::set_color_grading` |
 | `bake_color_grading()` | Method | Applies grading on CPU to SH DC coefficients and disables grading to avoid double-application. Returns `ERR_UNAVAILABLE` on a `splat_asset` node (see [Baking limitation](#baking-limitation)) and `ERR_UNCONFIGURED` without a grading resource or without any splat data. | `GaussianSplatNode3D::bake_color_grading_snapshot`, `GaussianData::bake_color_grading` |
 | `restore_color_grading()` | Method | Restores original SH DC coefficients and re-enables grading. Returns `Error`: `OK`, `ERR_UNAVAILABLE` on a `splat_asset` node, or `ERR_INVALID_DATA` if the data was replaced since the bake (nothing restored, grading stays disabled). | `GaussianSplatNode3D::restore_color_grading` |
 | `is_color_grading_baked()` | Method | Reports whether bake state is active in `GaussianData`. | `GaussianSplatNode3D::is_color_grading_baked`, `GaussianData::is_color_grading_baked` |
@@ -57,8 +59,8 @@ Baking works only on a node whose splats come from `set_splat_data()`. A node th
 | Pipeline step | Behavior | Implementation reference |
 | --- | --- | --- |
 | Resource registration | `ColorGradingResource` is already registered at module init. | `initialize_gaussian_splatting_module` in `modules/gaussian_splatting/register_types.cpp` |
-| Renderer upload | Renderer writes grading values into render params each frame. | `TileRenderer::TileRenderParamsBuilder::build_params` |
-| GPU layout | Render params include two `vec4` grading fields, `color_grading_primary` and `color_grading_secondary`. | `TileRenderParamsGPU` in `modules/gaussian_splatting/renderer/gaussian_gpu_layout.h`, `modules/gaussian_splatting/shaders/includes/gs_render_params.glsl` |
+| Renderer upload | The director supplies one grading row for the world and one for each drawn object in the HLOD instance buffer. | `GaussianSplatSceneDirector::build_hlod_instance_rows_for_renderer` |
+| GPU layout | Each row contains two `vec4` grading fields, `primary` and `secondary`. | `InstanceGradingGPU` in `modules/gaussian_splatting/renderer/gaussian_gpu_layout.h` |
 | Shader application | Tile binning applies grading after SH evaluation, including cached SH path. | `apply_color_grading_binning()` in `modules/gaussian_splatting/shaders/includes/color_grading_binning.glsl`, called from `modules/gaussian_splatting/shaders/tile_binning.glsl` |
 
 ## Examples
@@ -97,7 +99,7 @@ func restore_grading() -> void:
 | --- | --- | --- | --- |
 | `bake_color_grading()` returns `ERR_UNAVAILABLE` | The node renders a `splat_asset`; baking is not supported there (see [Baking limitation](#baking-limitation)). | Nothing to fix: keep the grading resource enabled, the live grade already applies. Bake only `set_splat_data()` nodes. | `GaussianSplatNode3D::bake_color_grading_snapshot` |
 | `bake_color_grading()` returns `ERR_UNCONFIGURED` | No grading resource, or the node has no splat data at all. | Assign `rendering/color_grading`, and supply data through `set_splat_data()`. | `GaussianSplatNode3D::bake_color_grading_snapshot` |
-| Inspector changes have no visible effect | Grading is disabled or resource is not assigned. | Set `enabled = true` and re-check the node property assignment. | `ColorGradingResource::_bind_methods`, `TileRenderer::TileRenderParamsBuilder::build_params` |
+| Inspector changes have no visible effect | Grading is disabled or resource is not assigned. | Set `enabled = true` and re-check the node property assignment. | `ColorGradingResource::set_enabled`, `GaussianSplatSceneDirector::fill_instance_grading_entry` |
 | Colors look graded twice after manual workflow changes | Grading remained enabled after custom bake flow. | Disable grading after bake or call node bake API which already disables it. | `GaussianSplatNode3D::bake_color_grading_snapshot` |
 | Restore does not bring back expected base colors | No previous bake state was recorded. | Bake once before expecting restore behavior. | `GaussianData::restore_original_colors` |
 | `restore_color_grading()` returns `ERR_INVALID_DATA` | `set_splat_data()` replaced the node's data after the bake, so the saved colors no longer match. Nothing was restored. | Re-supply the original data, or leave grading disabled. | `GaussianData::restore_original_colors` |

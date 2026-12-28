@@ -79,6 +79,7 @@ public:
 
     struct WorldSubmission {
         Ref<GSRegionOverrideState> region_overrides;
+        Ref<ColorGradingResource> color_grading;
         Ref<GaussianSplatHlodRuntimeData> hlod_snapshot;
         String hlod_reason;
         float hlod_tau_px = 0.0f;
@@ -149,6 +150,7 @@ public:
         bool enabled = false;
         bool affect_position = true;
         bool affect_opacity = false;
+        bool steady_push = false;
     };
 
     static GaussianSplatSceneDirector *get_singleton();
@@ -288,13 +290,13 @@ public:
             bool p_enabled = true, bool p_affect_position = true, bool p_affect_opacity = false,
             float p_opacity_strength = 1.0f, float p_target_opacity = 0.0f, uint32_t p_layer_mask = 1u,
             uint32_t p_scope_mode = SPHERE_EFFECTOR_SCOPE_SUBTREE,
-            ObjectID p_scope_root_id = ObjectID(), int32_t p_priority = 0);
+            ObjectID p_scope_root_id = ObjectID(), int32_t p_priority = 0, bool p_steady_push = false);
     void update_sphere_effector(ObjectID p_effector_id, const Transform3D &p_transform,
             float p_radius, float p_strength, float p_falloff, float p_frequency,
             bool p_enabled = true, bool p_affect_position = true, bool p_affect_opacity = false,
             float p_opacity_strength = 1.0f, float p_target_opacity = 0.0f, uint32_t p_layer_mask = 1u,
             uint32_t p_scope_mode = SPHERE_EFFECTOR_SCOPE_SUBTREE,
-            ObjectID p_scope_root_id = ObjectID(), int32_t p_priority = 0);
+            ObjectID p_scope_root_id = ObjectID(), int32_t p_priority = 0, bool p_steady_push = false);
     void unregister_sphere_effector(ObjectID p_effector_id);
     // Build the renderer's effector payload. When `r_total_scene_effectors` is
     // non-null, it also returns the raw effector count for this renderer's
@@ -521,6 +523,7 @@ public:
             const LocalVector<uint64_t> &p_prepared_keys, LocalVector<Plane> &r_spheres) const;
     // The world node's cast_shadow changed: update the active submission in place (no resubmission, no bundle rebuild).
     void set_world_submission_casts_shadow(ObjectID p_owner_id, bool p_casts_shadow);
+    bool update_world_submission_color_grading(ObjectID p_owner_id, const Ref<ColorGradingResource> &p_grading);
     // #1719: the world node's visibility in the tree changed: update the active submission in place (no resubmission, no
     // bundle rebuild). The HLOD route then draws and casts no world record until it is visible again.
     void set_world_submission_visible(ObjectID p_owner_id, bool p_visible);
@@ -756,6 +759,7 @@ private:
     static void _verify_drawn_state(const SharedWorld &p_world, const SharedWorld &p_drawn);
 #endif
     static InstanceGradingGPU _grading_of(const SharedWorld *p_world, const InstanceRecord *p_record, const Ref<ColorGradingResource> &p_renderer_default);
+    static InstanceGradingGPU _world_grading_of(const SharedWorld *p_world, const Ref<ColorGradingResource> &p_renderer_default);
     void _connect_publish_last(); // Nodes write in frame_pre_draw, too: the publication has to come after them.
     static bool _is_drawing_thread(); // A render thread of its own, not the main thread that also draws.
     // Splat indices of intersect_ray(), built on first use. Main thread only, so not under world_mutex.

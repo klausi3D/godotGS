@@ -77,12 +77,16 @@ inline bool is_null(const Dictionary &p_section, const char *p_key) {
 	return p_section.has(p_key) && p_section[p_key].get_type() == Variant::NIL;
 }
 
-inline const char *const PASS_TIME_KEYS[] = { "gpu_overlap_count_ms", "gpu_prefix_ms", "gpu_overlap_emit_ms",
-	"gpu_overlap_sort_ms", "gpu_raster_ms", "gpu_resolve_ms" };
-inline const char *const PASS_VALID_KEYS[] = { "gpu_overlap_count_valid", "gpu_prefix_valid", "gpu_overlap_emit_valid",
-	"gpu_overlap_sort_valid", "gpu_raster_valid", "gpu_resolve_valid" };
-inline const char *const PASS_SNAPSHOT_KEYS[] = { "overlap_count_ms", "prefix_ms", "overlap_emit_ms", "overlap_sort_ms",
-	"raster_ms", "resolve_ms" };
+inline const char *const PASS_TIME_KEYS[] = { "gpu_overlap_count_ms", "gpu_prefix_ms", "gpu_overlap_emit_ms", "gpu_overlap_sort_ms", "gpu_raster_ms",
+	"gpu_resolve_ms", "gpu_cull_ms", "gpu_projection_ms", "gpu_presort_ms",
+	"gpu_composite_ms", "gpu_splat_depth_ms", "gpu_transparent_order_ms" };
+inline const char *const PASS_VALID_KEYS[] = { "gpu_overlap_count_valid", "gpu_prefix_valid", "gpu_overlap_emit_valid", "gpu_overlap_sort_valid", "gpu_raster_valid",
+	"gpu_resolve_valid", "gpu_cull_valid", "gpu_projection_valid", "gpu_presort_valid",
+	"gpu_composite_valid", "gpu_splat_depth_valid", "gpu_transparent_order_valid" };
+inline const char *const PASS_SNAPSHOT_KEYS[] = { "overlap_count_ms", "prefix_ms", "overlap_emit_ms", "overlap_sort_ms", "raster_ms",
+	"resolve_ms", "cull_ms", "projection_ms", "presort_ms",
+	"composite_ms", "splat_depth_ms", "transparent_order_ms" };
+inline constexpr int PASS_ROW_COUNT = sizeof(PASS_SNAPSHOT_KEYS) / sizeof(PASS_SNAPSHOT_KEYS[0]);
 
 } // namespace gs_overlay_test
 
@@ -206,8 +210,7 @@ TEST_CASE("[GaussianSplatting][Node][PerformanceOverlay] A GPU pass row is shown
 	in.sections = gs_overlay_test::Overlay::SECTION_GPU_PASSES;
 	in.has_target = true;
 	in.target_name = "Splat";
-	double sum = 0.0;
-	for (int i = 0; i < 6; i++) {
+	for (int i = 0; i < gs_overlay_test::PASS_ROW_COUNT; i++) {
 		in.render_stats[gs_overlay_test::PASS_TIME_KEYS[i]] = 1.0 + i;
 		// Every other pass is valid: a stale value with a cleared flag must not show.
 		in.render_stats[gs_overlay_test::PASS_VALID_KEYS[i]] = (i % 2) == 0;
@@ -220,7 +223,7 @@ TEST_CASE("[GaussianSplatting][Node][PerformanceOverlay] A GPU pass row is shown
 	Dictionary snap;
 	gs_overlay_test::Overlay::build_report(in, lines, snap);
 	Dictionary gpu = gs_overlay_test::section(snap, "gpu_passes");
-	for (int i = 0; i < 6; i++) {
+	for (int i = 0; i < gs_overlay_test::PASS_ROW_COUNT; i++) {
 		const char *key = gs_overlay_test::PASS_SNAPSHOT_KEYS[i];
 		if ((i % 2) == 0) {
 			CHECK_MESSAGE(double(gpu[key]) == doctest::Approx(1.0 + i), key);
@@ -228,29 +231,20 @@ TEST_CASE("[GaussianSplatting][Node][PerformanceOverlay] A GPU pass row is shown
 			CHECK_MESSAGE(gs_overlay_test::is_null(gpu, key), key);
 		}
 	}
-	// Some pass is n/a, so the rows cannot sum to the total; the text says so.
-	CHECK(gs_overlay_test::joined(lines).contains("do not sum"));
+	// The coherent total is independent of the latest per-pass samples.
+	CHECK(double(gpu["pass_total_ms"]) == doctest::Approx(21.0));
+	CHECK(gs_overlay_test::joined(lines).contains("same-frame timestamps"));
 	CHECK(int64_t(gpu["timing_frames_behind"]) == 3);
 
-	// All six valid and summing to the total: the identity is stated.
-	for (int i = 0; i < 6; i++) {
-		in.render_stats[gs_overlay_test::PASS_VALID_KEYS[i]] = true;
-		sum += 1.0 + i;
-	}
-	in.render_stats["gpu_frame_ms"] = sum;
-	gs_overlay_test::Overlay::build_report(in, lines, snap);
-	gpu = gs_overlay_test::section(snap, "gpu_passes");
-	CHECK(double(gpu["pass_total_ms"]) == doctest::Approx(sum));
-	CHECK(gs_overlay_test::joined(lines).contains("= sum of the six rows"));
-
 	// No pass resolved yet: the zero-initialised frames-behind is not "this frame".
-	for (int i = 0; i < 6; i++) {
+	for (int i = 0; i < gs_overlay_test::PASS_ROW_COUNT; i++) {
 		in.render_stats[gs_overlay_test::PASS_VALID_KEYS[i]] = false;
 	}
 	in.render_stats["gpu_frame_valid"] = false;
 	in.render_stats["gpu_timing_frames_behind"] = 0;
 	gs_overlay_test::Overlay::build_report(in, lines, snap);
 	gpu = gs_overlay_test::section(snap, "gpu_passes");
+	CHECK(gs_overlay_test::is_null(gpu, "pass_total_ms"));
 	CHECK(gs_overlay_test::is_null(gpu, "timing_frames_behind"));
 	CHECK_FALSE(gs_overlay_test::joined(lines).contains("resolved this frame"));
 }
@@ -672,7 +666,7 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Performance overlay shows
 	// own validity flag is set". This case's own claims are target selection,
 	// world filtering and monitor ambiguity, which need no resolved timestamps.
 	const Dictionary gpu = gs_overlay_test::section(snap, "gpu_passes");
-	for (int i = 0; i < 6; i++) {
+	for (int i = 0; i < gs_overlay_test::PASS_ROW_COUNT; i++) {
 		const char *key = gs_overlay_test::PASS_SNAPSHOT_KEYS[i];
 		const bool valid = bool(stats.get(gs_overlay_test::PASS_VALID_KEYS[i], false));
 		if (valid) {

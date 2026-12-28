@@ -16,11 +16,10 @@ const SETTINGS_APPLY_INTERVAL := 0.1
 ## Issue #669: distinct non-zero exit code for "the lane refused to benchmark a
 ## missing or undersized fixture", so callers can tell it apart from a crash.
 const ABORT_EXIT_CODE := 3
-const STREAMING_VRAM_CHUNK_CAP_MONITOR := "gaussian_splatting/streaming_vram_chunk_cap_hit"
 
 const MONITOR_KEYS: Array[String] = [
 	"gaussian_splatting/gpu_time_frame_ms",
-	"gaussian_splatting/gpu_time_cull_ms",
+	"gaussian_splatting/cpu_cull_time_ms",
 	"gaussian_splatting/gpu_time_raster_ms",
 	"gaussian_splatting/visible_splats",
 	"gaussian_splatting/overflow_tile_count",
@@ -209,8 +208,6 @@ var _proof_first_visible_ms := -1.0
 var _proof_visibility_metric_available := false
 var _proof_queue_pressure_available := false
 var _proof_streaming_state_available := false
-var _proof_residency_available := false
-var _proof_chunk_monitor_available := false
 var _proof_vram_cap_hit_available := false
 var _proof_queue_pressure_frames := 0
 var _proof_queue_pressure_candidate_frames := 0
@@ -222,21 +219,13 @@ var _proof_needed_set_available := false
 var _proof_needed_set_all: Dictionary = {}
 var _proof_needed_set_steady: Dictionary = {}
 var _proof_vram_cap_hit_frames := 0
-var _proof_chunk_loads_per_frame: Array = []
-var _proof_chunk_evictions_per_frame: Array = []
 # The same per-frame samples restricted to the steady window (#1016). The run-wide
 # arrays above still back the per-frame avg/p95/max; these back the turnover TOTALS,
 # which must cover the window the report labels as the proof window. Summing the
 # full run let a world that churned only while populating during warm-up, and then
 # stopped streaming, satisfy the chunk_loads_total / chunk_evictions_total floors.
-var _proof_steady_chunk_loads_per_frame: Array = []
-var _proof_steady_chunk_evictions_per_frame: Array = []
-var _proof_last_uploaded_splats := 0
 var _proof_last_total_splats := 0
 var _proof_last_visible_splats := 0
-var _proof_atlas_published_available := false
-var _proof_last_loaded_chunks := 0
-var _proof_last_atlas_published_chunks := 0
 
 func apply_benchmark_contract(contract: Dictionary) -> void:
 	_pending_contract = contract.duplicate(true)
@@ -391,8 +380,6 @@ func _setup_runtime_state() -> void:
 	_proof_visibility_metric_available = false
 	_proof_queue_pressure_available = false
 	_proof_streaming_state_available = false
-	_proof_residency_available = false
-	_proof_chunk_monitor_available = false
 	_proof_vram_cap_hit_available = false
 	_proof_queue_pressure_frames = 0
 	_proof_queue_pressure_candidate_frames = 0
@@ -400,11 +387,6 @@ func _setup_runtime_state() -> void:
 	_proof_needed_set_all = _new_needed_set_window()
 	_proof_needed_set_steady = _new_needed_set_window()
 	_proof_vram_cap_hit_frames = 0
-	_proof_chunk_loads_per_frame.clear()
-	_proof_chunk_evictions_per_frame.clear()
-	_proof_steady_chunk_loads_per_frame.clear()
-	_proof_steady_chunk_evictions_per_frame.clear()
-	_proof_last_uploaded_splats = 0
 	_proof_last_total_splats = 0
 	_proof_last_visible_splats = 0
 
@@ -1032,7 +1014,12 @@ func _sample_metrics(delta: float) -> void:
 		var key := monitor_id.trim_prefix("gaussian_splatting/")
 		if not Performance.has_custom_monitor(monitor_id):
 			continue
-		var value := float(Performance.get_custom_monitor(monitor_id))
+		var sample: Variant = Performance.get_custom_monitor(monitor_id)
+		if sample == null:
+			continue
+		var value := float(sample)
+		if not is_finite(value) or value < 0.0: # -1: not measured.
+			continue
 		_update_monitor_peak(_monitor_max, key, value)
 		if _elapsed_s < benchmark_warmup:
 			_update_monitor_peak(_warmup_monitor_max, key, value)
@@ -1119,54 +1106,17 @@ func _sample_proof_metrics(stats: Dictionary) -> void:
 		if _proof_first_visible_ms < 0.0 and visible > 0:
 			_proof_first_visible_ms = _elapsed_s * 1000.0
 
-	# The renderer resets uploaded_splat_count but nothing writes it, so its 0 is not a measurement:
-	# uploaded_splats is null in the proof unless the counter ever moves (#1697).
-	var uploaded := _read_stat_int_max(stats, ["uploaded_splat_count"], 0)
-	var total := _read_stat_int_max(stats, ["total_splats", "uploaded_splat_count"], -1)
+	var total := _read_stat_int_max(stats, ["total_splats"], -1)
 	if total > 0:
-		_proof_residency_available = true
-		_proof_last_uploaded_splats = uploaded
 		_proof_last_total_splats = total
-
-	# Same warm-up boundary as _sample_metrics, which decides what steady_overall is.
-	var in_steady_window := _elapsed_s >= benchmark_warmup
-	if Performance.has_custom_monitor("gaussian_splatting/streaming_chunks_loaded_this_frame"):
-		_proof_chunk_monitor_available = true
-		var loads := float(Performance.get_custom_monitor("gaussian_splatting/streaming_chunks_loaded_this_frame"))
-		_proof_chunk_loads_per_frame.append(loads)
-		if in_steady_window:
-			_proof_steady_chunk_loads_per_frame.append(loads)
-	if Performance.has_custom_monitor("gaussian_splatting/streaming_chunks_evicted_this_frame"):
-		_proof_chunk_monitor_available = true
-		var evictions := float(Performance.get_custom_monitor("gaussian_splatting/streaming_chunks_evicted_this_frame"))
-		_proof_chunk_evictions_per_frame.append(evictions)
-		if in_steady_window:
-			_proof_steady_chunk_evictions_per_frame.append(evictions)
-
-	if Performance.has_custom_monitor("gaussian_splatting/streaming_loaded_chunks"):
-		_proof_atlas_published_available = true
-		_proof_last_loaded_chunks = int(Performance.get_custom_monitor("gaussian_splatting/streaming_loaded_chunks"))
-	if Performance.has_custom_monitor("gaussian_splatting/streaming_atlas_published_chunks"):
-		_proof_atlas_published_available = true
-		_proof_last_atlas_published_chunks = int(Performance.get_custom_monitor("gaussian_splatting/streaming_atlas_published_chunks"))
-
-	var queue_pressure_active := false
-	if Performance.has_custom_monitor("gaussian_splatting/streaming_queue_pressure_active"):
-		_proof_queue_pressure_available = true
-		queue_pressure_active = float(Performance.get_custom_monitor("gaussian_splatting/streaming_queue_pressure_active")) > 0.0
-
-	var vram_cap_monitor_hit := false
-	if Performance.has_custom_monitor(STREAMING_VRAM_CHUNK_CAP_MONITOR):
-		_proof_vram_cap_hit_available = true
-		vram_cap_monitor_hit = int(Performance.get_custom_monitor(STREAMING_VRAM_CHUNK_CAP_MONITOR)) > 0
 
 	var stream_state: Dictionary = {}
 	if stats.has("streaming_state") and stats["streaming_state"] is Dictionary:
 		stream_state = stats["streaming_state"]
 	if not stream_state.is_empty():
 		_proof_streaming_state_available = true
-		_proof_queue_pressure_available = true
-		queue_pressure_active = queue_pressure_active or bool(stream_state.get("queue_pressure_active", false))
+		_proof_queue_pressure_available = _proof_queue_pressure_available or stream_state.has("queue_pressure_active")
+		var queue_pressure_active := bool(stream_state.get("queue_pressure_active", false))
 		var diagnostics: Dictionary = {}
 		if stream_state.has("diagnostics") and stream_state["diagnostics"] is Dictionary:
 			diagnostics = stream_state["diagnostics"]
@@ -1197,12 +1147,8 @@ func _sample_proof_metrics(stats: Dictionary) -> void:
 			)
 		if vram_cap_hit != null:
 			_proof_vram_cap_hit_available = true
-			vram_cap_monitor_hit = vram_cap_monitor_hit or bool(vram_cap_hit)
-	elif queue_pressure_active:
-		_proof_queue_pressure_frames += 1
-
-	if vram_cap_monitor_hit:
-		_proof_vram_cap_hit_frames += 1
+			if bool(vram_cap_hit):
+				_proof_vram_cap_hit_frames += 1
 
 func _new_needed_set_window() -> Dictionary:
 	return {
@@ -1262,35 +1208,6 @@ func _accumulate_needed_set_window(window: Dictionary, stream_state: Dictionary)
 		if bool(stream_state["scheduler_visible_scan_starved"]):
 			window["scan_starved_frames"] = int(window.get("scan_starved_frames", 0)) + 1
 
-func _proof_metric_summary(samples: Array) -> Dictionary:
-	if samples.is_empty():
-		return {
-			"avg": null,
-			"p95": null,
-			"max": null,
-			# null, not 0: no samples means the run measured nothing, which must stay
-			# distinguishable from a run that measured zero chunk turnover (#1016).
-			"total": null,
-			"sample_count": 0,
-		}
-	var total := 0.0
-	var max_value := 0.0
-	for value in samples:
-		var sample := float(value)
-		total += sample
-		max_value = maxf(max_value, sample)
-	return {
-		"avg": total / float(samples.size()),
-		"p95": BenchmarkMetricsUtil.percentile(samples, 95.0),
-		"max": max_value,
-		# Cumulative over the samples passed in, not per-frame; _build_proof_metrics
-		# passes the proof-window samples for the *_total fields. Chunk turnover over a whole traversal is the
-		# thing that distinguishes streaming from a static scene wearing a streaming
-		# label; per-frame avg/p95/max cannot express "the working set turned over once".
-		"total": total,
-		"sample_count": samples.size(),
-	}
-
 func _build_proof_metrics(overall: Dictionary, steady_overall: Dictionary, renderer_stats: Dictionary) -> Dictionary:
 	var proof_summary: Dictionary = overall
 	var proof_window := "overall"
@@ -1298,16 +1215,6 @@ func _build_proof_metrics(overall: Dictionary, steady_overall: Dictionary, rende
 		proof_summary = steady_overall
 		proof_window = "steady_overall"
 
-	var chunk_loads_summary := _proof_metric_summary(_proof_chunk_loads_per_frame)
-	var chunk_evictions_summary := _proof_metric_summary(_proof_chunk_evictions_per_frame)
-	# Turnover totals cover the proof window, not the run (#1016): when the window is
-	# steady_overall, warm-up churn must not count toward the floors the release gate
-	# reads. With no steady samples the window is "overall" and the run arrays are it.
-	var chunk_loads_window_summary := chunk_loads_summary
-	var chunk_evictions_window_summary := chunk_evictions_summary
-	if proof_window == "steady_overall":
-		chunk_loads_window_summary = _proof_metric_summary(_proof_steady_chunk_loads_per_frame)
-		chunk_evictions_window_summary = _proof_metric_summary(_proof_steady_chunk_evictions_per_frame)
 	var proof_samples := int(proof_summary.get("sample_count", 0))
 	var avg_frame_ms := float(proof_summary.get("avg_frame_ms", 0.0))
 	var p95_frame_ms := float(proof_summary.get("p95_frame_ms", 0.0))
@@ -1369,28 +1276,28 @@ func _build_proof_metrics(overall: Dictionary, steady_overall: Dictionary, rende
 			starvation_eligible_frames if int(needed_window.get("starvation_frames_seen", 0)) > 0 else null
 		),
 		"vram_cap_hit_frames": _proof_vram_cap_hit_frames if _proof_vram_cap_hit_available else null,
-		"chunk_loads_per_frame_avg": chunk_loads_summary.get("avg"),
-		"chunk_loads_per_frame_p95": chunk_loads_summary.get("p95"),
-		"chunk_loads_per_frame_max": chunk_loads_summary.get("max"),
-		"chunk_loads_per_frame_samples": chunk_loads_summary.get("sample_count"),
-		"chunk_loads_total": chunk_loads_window_summary.get("total"),
-		"chunk_evictions_per_frame_avg": chunk_evictions_summary.get("avg"),
-		"chunk_evictions_per_frame_p95": chunk_evictions_summary.get("p95"),
-		"chunk_evictions_per_frame_max": chunk_evictions_summary.get("max"),
-		"chunk_evictions_per_frame_samples": chunk_evictions_summary.get("sample_count"),
-		"chunk_evictions_total": chunk_evictions_window_summary.get("total"),
-		"uploaded_splats": _proof_last_uploaded_splats if _proof_residency_available and _proof_last_uploaded_splats > 0 else null,
-		"total_splats": _proof_last_total_splats if _proof_residency_available else null,
+		"chunk_loads_per_frame_avg": null,
+		"chunk_loads_per_frame_p95": null,
+		"chunk_loads_per_frame_max": null,
+		"chunk_loads_per_frame_samples": 0,
+		"chunk_loads_total": null,
+		"chunk_evictions_per_frame_avg": null,
+		"chunk_evictions_per_frame_p95": null,
+		"chunk_evictions_per_frame_max": null,
+		"chunk_evictions_per_frame_samples": 0,
+		"chunk_evictions_total": null,
+		"uploaded_splats": null,
+		"total_splats": _proof_last_total_splats if _proof_last_total_splats > 0 else null,
 		"visible_splats": _proof_last_visible_splats if _proof_visibility_metric_available else null,
-		"loaded_chunks": _proof_last_loaded_chunks if _proof_atlas_published_available else null,
-		"atlas_published_chunks": _proof_last_atlas_published_chunks if _proof_atlas_published_available else null,
+		"loaded_chunks": null,
+		"atlas_published_chunks": null,
 		"visibility_telemetry_available": _proof_visibility_metric_available,
-		"atlas_published_telemetry_available": _proof_atlas_published_available,
+		"atlas_published_telemetry_available": false,
 		"streaming_state_telemetry_available": _proof_streaming_state_available,
 		# residency_ratio, no_progress_frames and scan_starved_frames all come from the
-		# engine's needed-set telemetry; uploaded/total splats above keep their own gate.
+		# engine's needed-set telemetry.
 		"residency_telemetry_available": _proof_needed_set_available,
-		"chunk_monitor_telemetry_available": _proof_chunk_monitor_available,
+		"chunk_monitor_telemetry_available": false,
 		"queue_pressure_telemetry_available": _proof_queue_pressure_available,
 		"vram_cap_telemetry_available": _proof_vram_cap_hit_available,
 		"renderer_stat_keys": renderer_stats.keys(),
@@ -1472,27 +1379,6 @@ func _finish_benchmark() -> void:
 
 	print("[BENCH-LANE] complete | lane=%s press Esc to quit, R to rerun." % lane_id)
 
-## Issue #669: true when the renderer resolved at least one real per-pass GPU
-## timestamp. Mirrors the module's own `gpu_pass_breakdown_available` roll-up
-## (render_streaming_orchestrator.cpp) so the two agree on what "GPU timing
-## resolved" means. CPU-side dispatch/sync fallbacks are deliberately excluded:
-## they are not GPU timestamps.
-func _has_resolved_gpu_pass_timing(renderer_stats: Dictionary) -> bool:
-	if bool(renderer_stats.get("gpu_pass_breakdown_available", false)):
-		return true
-	const PASS_VALID_KEYS := [
-		"gpu_tile_overlap_count_time_valid",
-		"gpu_tile_overlap_emit_time_valid",
-		"gpu_tile_overlap_sort_time_valid",
-		"gpu_tile_prefix_time_valid",
-		"gpu_tile_raster_time_valid",
-		"gpu_tile_resolve_time_valid",
-	]
-	for key_variant in PASS_VALID_KEYS:
-		if bool(renderer_stats.get(str(key_variant), false)):
-			return true
-	return false
-
 func _build_report() -> Dictionary:
 	var overall: Dictionary = BenchmarkMetricsUtil.summarize_samples(_frame_ms, _fps)
 	var warmup_overall: Dictionary = BenchmarkMetricsUtil.summarize_samples(_warmup_frame_ms, _warmup_fps)
@@ -1514,50 +1400,17 @@ func _build_report() -> Dictionary:
 	# #351: the renderer publishes all four cascade stage statuses; emit composite too so
 	# the candidate stage_statuses roll-up is non-null for real lanes (codex #418).
 	overall["stage_composite_status"] = renderer_stats.get("stage_composite_status", "")
-	if renderer_stats.has("gpu_frame_time_ms"):
-		var gpu_frame_ms := float(renderer_stats.get("gpu_frame_time_ms", 0.0))
-		var gpu_frame_estimate := float(renderer_stats.get("gpu_frame_estimate_ms", 0.0))
-		# Issue #669: `gpu_frame_time_source` and `gpu_timing_available` had NO producer
-		# anywhere in the module, so these reads always fell through to their defaults and
-		# reported "unavailable"/false even when per-pass timestamps resolved correctly and
-		# summed to the frame total. That reads as a measured negative — a reader discounts
-		# otherwise-valid data — which is worse than an absent field.
-		#
-		# The renderer does publish a real signal for this: `gpu_frame_time_valid`
-		# (render_diagnostics_orchestrator.cpp, render_streaming_orchestrator.cpp). Derive
-		# from that, and fall back to the per-pass validity flags so a resolved pass
-		# breakdown is not reported as "no GPU timing".
-		# `gpu_frame_estimate_ms` has no producer either, so the previous
-		# "substitute the estimate when the source is stage_estimate" branch was
-		# unreachable. It is not resurrected here: the estimate stays reported in its
-		# own field and `gpu_time_frame_ms` stays strictly measured, so a lane can
-		# never present an estimate as a measurement.
-		#
-		# The source is deliberately three-state. `check_renderer_release_gates.py`
-		# requires an explicit "unavailable" marker whenever timing is not available,
-		# so anything not backed by a real timestamp must report exactly that.
-		# A positive frame time is required before claiming availability, in either
-		# direction: check_renderer_release_gates.py treats available=true with a
-		# non-positive gpu_time_frame_ms as an invalid lane, and "available" with
-		# nothing to report would be a second flavour of the #669 defect.
-		var gpu_frame_ms_usable := gpu_frame_ms > 0.0
-		var gpu_frame_valid := bool(renderer_stats.get("gpu_frame_time_valid", false))
-		var gpu_frame_source := "unavailable"
-		if gpu_frame_ms_usable:
-			if gpu_frame_valid:
-				gpu_frame_source = "gpu_timestamp"
-			elif _has_resolved_gpu_pass_timing(renderer_stats):
-				gpu_frame_source = "gpu_pass_timestamps"
-		var gpu_timing_ok := gpu_frame_source != "unavailable"
-		overall["gpu_time_frame_ms"] = gpu_frame_ms
-		overall["gpu_time_frame_estimate_ms"] = gpu_frame_estimate
-		overall["gpu_time_frame_source"] = gpu_frame_source
-		overall["gpu_frame_time_source"] = gpu_frame_source
-		overall["gpu_timing_available"] = gpu_timing_ok
-	if renderer_stats.has("stage_cull_time_ms"):
-		overall["gpu_time_cull_ms"] = float(renderer_stats.get("stage_cull_time_ms", 0.0))
-	if renderer_stats.has("gpu_tile_raster_time_ms"):
-		overall["gpu_time_raster_ms"] = float(renderer_stats.get("gpu_tile_raster_time_ms", 0.0))
+	var gpu_frame_ms: Variant = BenchmarkMetricsUtil.measured_renderer_metric(renderer_stats, "gpu_frame_time_ms")
+	var gpu_timing_ok := gpu_frame_ms != null and float(gpu_frame_ms) > 0.0
+	var gpu_frame_source := "gpu_timestamp" if gpu_timing_ok else "unavailable"
+	overall["gpu_time_frame_ms"] = gpu_frame_ms
+	overall["gpu_time_frame_estimate_ms"] = BenchmarkMetricsUtil.measured_renderer_metric(renderer_stats, "gpu_frame_estimate_ms")
+	overall["gpu_time_frame_source"] = gpu_frame_source
+	overall["gpu_frame_time_source"] = gpu_frame_source
+	overall["gpu_timing_available"] = gpu_timing_ok
+	if bool(renderer_stats.get("stage_metrics_valid", false)) and renderer_stats.has("stage_cull_time_ms"):
+		overall["cpu_cull_time_ms"] = renderer_stats["stage_cull_time_ms"]
+	overall["gpu_time_raster_ms"] = BenchmarkMetricsUtil.measured_renderer_metric(renderer_stats, "gpu_tile_raster_time_ms")
 	if renderer_stats.has("instance_pipeline_execution_mode"):
 		overall["instance_pipeline_execution_mode"] = renderer_stats.get("instance_pipeline_execution_mode", "")
 	if renderer_stats.has("instance_pipeline_execution_path"):
@@ -1568,7 +1421,7 @@ func _build_report() -> Dictionary:
 	for key_variant in RENDER_TELEMETRY_KEYS:
 		var key := str(key_variant)
 		if renderer_stats.has(key):
-			var value: Variant = renderer_stats.get(key)
+			var value: Variant = BenchmarkMetricsUtil.measured_renderer_metric(renderer_stats, key)
 			overall[key] = value
 			renderer_telemetry[key] = value
 
@@ -1590,7 +1443,7 @@ func _build_report() -> Dictionary:
 		steady_score = BenchmarkMetricsUtil.compute_score(steady_overall)
 	var recommendations: Array[Dictionary] = BenchmarkMetricsUtil.build_recommendations({
 		"overall": score_summary,
-		"monitor_max": score_monitor_max,
+		"monitor_max": BenchmarkMetricsUtil.report_monitor_peaks(score_monitor_max, MONITOR_KEYS),
 		"project_settings": settings_now,
 	})
 	var visual_summary := _build_visual_summary()
@@ -1631,10 +1484,10 @@ func _build_report() -> Dictionary:
 		"steady_overall": steady_overall,
 		"renderer_telemetry": renderer_telemetry,
 		"score_source": score_source,
-		"monitor_max": _monitor_max,
-		"warmup_monitor_max": _warmup_monitor_max,
-		"steady_monitor_max": _steady_monitor_max,
-		"score_monitor_max": score_monitor_max,
+		"monitor_max": BenchmarkMetricsUtil.report_monitor_peaks(_monitor_max, MONITOR_KEYS),
+		"warmup_monitor_max": BenchmarkMetricsUtil.report_monitor_peaks(_warmup_monitor_max, MONITOR_KEYS),
+		"steady_monitor_max": BenchmarkMetricsUtil.report_monitor_peaks(_steady_monitor_max, MONITOR_KEYS),
+		"score_monitor_max": BenchmarkMetricsUtil.report_monitor_peaks(score_monitor_max, MONITOR_KEYS),
 		"project_settings": settings_now,
 		"score": score,
 		"warmup_score": warmup_score,
@@ -1666,7 +1519,7 @@ func _write_report(report: Dictionary) -> void:
 func _print_headless_summary(report: Dictionary) -> void:
 	var overall: Dictionary = report.get("overall", {})
 	var steady: Dictionary = report.get("steady_overall", {})
-	print("[BENCH-LANE] Summary | lane=%s mode=%s score=%.1f avg_fps=%.1f p1_fps=%.1f steady_p1_fps=%.1f p99_ms=%.2f gpu_ms=%.3f gpu_src=%s warmup_frames=%d steady_frames=%d visible_max=%d" % [
+	print("[BENCH-LANE] Summary | lane=%s mode=%s score=%.1f avg_fps=%.1f p1_fps=%.1f steady_p1_fps=%.1f p99_ms=%.2f gpu_ms=%s gpu_src=%s warmup_frames=%d steady_frames=%d visible_max=%d" % [
 		lane_id,
 		instancing_mode,
 		float(report.get("score", 0.0)),
@@ -1674,7 +1527,7 @@ func _print_headless_summary(report: Dictionary) -> void:
 		float(overall.get("p1_fps", 0.0)),
 		float(steady.get("p1_fps", 0.0)),
 		float(overall.get("p99_frame_ms", 0.0)),
-		float(overall.get("gpu_time_frame_ms", 0.0)),
+		"%.3f" % float(overall["gpu_time_frame_ms"]) if overall.get("gpu_time_frame_ms") != null else "n/a",
 		str(overall.get("gpu_time_frame_source", "unavailable")),
 		int(report.get("warmup_frame_count", 0)),
 		int(report.get("steady_frame_count", 0)),

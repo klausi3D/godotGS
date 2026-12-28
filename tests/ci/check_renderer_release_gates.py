@@ -2783,8 +2783,7 @@ def _candidate_lane_gpu_timing_failures(lane_id: str, row: dict[str, Any]) -> li
     failures: list[str] = []
     gpu_time = row.get("gpu_time_frame_ms")
     gpu_available = row.get("gpu_timing_available")
-    gpu_time_is_number = isinstance(gpu_time, (int, float)) and not isinstance(gpu_time, bool)
-    if gpu_available is True and (not gpu_time_is_number or gpu_time <= 0):
+    if gpu_available is True and (not _is_json_number(gpu_time) or gpu_time <= 0):
         failures.append(f"candidate benchmark lane {lane_id} has invalid GPU time")
     # The selected-route runner (run_benchmark.py) emits the timing source as
     # "gpu_frame_time_source"; the in-engine benchmark suite's overall block emits the same
