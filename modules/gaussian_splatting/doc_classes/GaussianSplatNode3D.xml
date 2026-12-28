@@ -7,7 +7,7 @@
 		GaussianSplatNode3D is the primary scene node for integrating Gaussian Splatting into Godot projects. It handles asset-backed loading, quality preset management, level-of-detail control, wind simulation, color grading, and debug visualization. The node participates in the shared scene renderer registry and supports both editor preview and runtime rendering. Use [member splat_asset] for asset-backed workflows or [method set_splat_data] for procedural/runtime data.
 		[b]Regions.[/b] An asset whose splats carry region IDs can be recoloured, lit up and hidden region by region. Every region named in the asset's manifest ([method get_region_names]) appears in the inspector as a set of properties [code]regions/&lt;name&gt;/&lt;value&gt;[/code] with the values of [GaussianSplatRegionOverride]: [code]tint[/code], [code]tint_strength[/code], [code]emission[/code] (there called [code]emissive[/code]), [code]opacity[/code], [code]wind_enabled[/code], [code]cast_shadow[/code] and [code]highlight[/code]. They can be set with [method Object.set], keyed in an [AnimationPlayer] and are saved with the scene. A region without a name is addressed by its ID, for example [code]regions/3/tint[/code]. A value that was never set follows the whole object ([member tint], [member tint_strength], [member emission]); setting it to [code]null[/code], or reverting it in the inspector, makes it follow the object again. Values set for a name that the asset does not have are kept, have no effect and raise a configuration warning.
 		[codeblock]
-		$Lamp.set("regions/red/emission", Color(4, 0.5, 0))
+		$Lamp.set("regions/red/emission", Color(1, 0.5, 0))
 		create_tween().tween_property($Lamp, "regions/red/emission", Color.BLACK, 0.5)
 		[/codeblock]
 	</description>
@@ -112,7 +112,7 @@
 			<return type="void" />
 			<param index="0" name="bias" type="float" />
 			<description>
-				Sets the LOD bias multiplier (0.1 to 4.0). Higher values keep more splats visible at greater distances.
+				Sets [member quality/lod_bias]. A higher value can cull small or distant splats sooner.
 			</description>
 		</method>
 		<method name="get_lod_bias">
@@ -647,16 +647,16 @@
 			How far the object's own colour is replaced by [member tint], from [code]0[/code] (not at all) to [code]1[/code] (completely).
 		</member>
 		<member name="emission" type="Color" setter="set_emissive" getter="get_emissive" default="Color(0, 0, 0, 1)">
-			Light the whole object gives off, added after lighting in linear light, like the emission color of a [StandardMaterial3D]. Components above [code]1[/code] glow brighter; they are clamped to 0 to 65504 on GPU upload. Regions follow it unless they have an emission of their own.
+			Colour added to the splats in linear light, even in shadow. It does not illuminate other objects. Components are clamped to 0 to 65504 on GPU upload. The splat image is clipped to 0 to 1 before compositing, so values above [code]1[/code] cannot produce an HDR highlight above white. Regions inherit this colour unless they have their own emission.
 		</member>
 		<member name="quality/preset" type="int" setter="set_quality_preset" getter="get_quality_preset" enum="GaussianSplatNode3D.QualityPreset" default="1">
 			The quality preset controlling LOD, distance, and splat count tradeoffs.
 		</member>
 		<member name="quality/lod_bias" type="float" setter="set_lod_bias" getter="get_lod_bias" default="1.0">
-			LOD bias multiplier (0.1 to 4.0). Higher values keep more splats visible at distance.
+			LOD bias multiplier (0.1 to 4.0). With LOD enabled, the renderer multiplies the minimum screen size by this value and divides a positive [member quality/max_render_distance] by it. For example, a bias of [code]2[/code] reduces a 100 m per-splat limit to 50 m. Choose the Custom preset to edit this value.
 		</member>
 		<member name="quality/max_render_distance" type="float" setter="set_max_render_distance" getter="get_max_render_distance" default="1000.0">
-			Maximum rendering distance in meters. While LOD is enabled, splats farther than this distance divided by the LOD bias are not drawn, and streamed chunks whose bounds lie entirely beyond that distance are neither discovered nor loaded. Exception: predictive prefetch, which loads chunks around the camera's predicted position, measures the same limit from that position rather than from the camera. With LOD disabled or a value of [code]0[/code] there is no limit: streaming then discovers chunks up to the camera's far plane or 10,000 m, whichever is nearer.
+			Maximum rendering distance in meters. At runtime the node checks its bounds against this distance. With LOD enabled, the renderer also checks each object splat against the distance divided by [member quality/lod_bias]. A value of [code]0[/code] disables the distance limit. When a [GaussianSplatWorld3D] supplies the shared renderer's settings, the per-splat test uses the world's distance and bias.
 		</member>
 		<member name="quality/max_splat_count" type="int" setter="set_max_splat_count" getter="get_max_splat_count" default="1000000">
 			Maximum number of splats to render per frame. The limit is renderer-wide, so it applies only while this node owns its shared renderer's settings. While a [GaussianSplatWorld3D] on the same renderer has a renderable submission (in-memory, file-backed or paged data), the world's [member GaussianSplatWorld3D.quality/max_splat_count] applies instead, together with the world's LOD, frustum culling and async upload settings. When that submission ends, for example because the world is removed, the node takes the settings back on its next update.

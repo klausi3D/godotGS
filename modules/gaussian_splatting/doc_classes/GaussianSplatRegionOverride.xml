@@ -5,7 +5,8 @@
         Assign this resource with [method GaussianSplatWorld3D.set_region_override] or [method GaussianSplatNode3D.set_region_override]. The CPU stores float values; emission and opacity are packed to half precision on GPU upload. Emissive components are clamped to the fp16 maximum, 65504, on upload; the Resource retains its float values.
         Volume region IDs are NOT stable across edits. Game code must resolve regions by name through [method GaussianSplatWorld3D.get_region_id] or [method GaussianSplatNode3D.get_region_id], never use hard-coded numeric IDs. Region 0 is the whole-asset default, inherited by regions without an explicit override. Overrides stay resident across payload eviction and apply to every LOD.
     </description>
-    <tutorials />
+    <tutorials>
+    </tutorials>
     <members>
         <member name="tint" type="Color" setter="set_tint" getter="get_tint" default="Color(1, 1, 1, 1)">Target SH color before lighting.</member>
         <member name="tint_strength" type="float" setter="set_tint_strength" getter="get_tint_strength" default="0.0">Blend from the SH color to [member tint], clamped to 0 to 1 on upload.</member>

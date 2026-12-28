@@ -187,7 +187,7 @@
 			<return type="void" />
 			<param index="0" name="bias" type="float" />
 			<description>
-				Sets the LOD bias multiplier (0.1 to 4.0). Higher values keep more splats visible.
+				Sets the LOD bias multiplier (0.1 to 4.0). A higher value raises the effective [member quality/hlod_tau_px] threshold, allowing coarser world detail.
 			</description>
 		</method>
 		<method name="get_lod_bias">
@@ -323,7 +323,7 @@
 			How far the world's own colour is replaced by [member tint], from [code]0[/code] (not at all) to [code]1[/code] (completely).
 		</member>
 		<member name="emission" type="Color" setter="set_emissive" getter="get_emissive" default="Color(0, 0, 0, 1)">
-			Light the whole world gives off, added after lighting in linear light, like the emission color of a [StandardMaterial3D]. Components above [code]1[/code] glow brighter; they are clamped to 0 to 65504 on GPU upload. Regions follow it unless they have an emission of their own.
+			Colour added to the splats in linear light, even in shadow. It does not illuminate other objects. Components are clamped to 0 to 65504 on GPU upload. The splat image is clipped to 0 to 1 before compositing, so values above [code]1[/code] cannot produce an HDR highlight above white. Regions inherit this colour unless they have their own emission.
 		</member>
 		<member name="quality/lod_enabled" type="bool" setter="set_lod_enabled" getter="is_lod_enabled" default="true">
 			Enables level-of-detail culling. With it off, a world on the HLOD route stays on that route and draws its leaves only, at full detail. If those leaves do not fit the view's caps, the view draws no world splats (its node instances still draw) and reports [code]hlod_reason[/code] [code]hlod_lod_off_leaves_not_admitted[/code] and the render stat [code]hlod_lod_off_not_admitted_frames[/code]; it never draws a thinner cut.
@@ -335,7 +335,8 @@
 			LOD bias multiplier (0.1 to 4.0).
 		</member>
 		<member name="quality/max_render_distance" type="float" setter="set_max_render_distance" getter="get_max_render_distance" default="0.0">
-			Maximum rendering distance in meters. [code]0[/code], the default, is no limit. While LOD is enabled, streamed world chunks whose bounds lie entirely beyond this distance divided by the LOD bias are neither loaded nor drawn. On the HLOD route the limit is the value as set, not divided by the LOD bias (the bias acts through [member quality/hlod_tau_px] there): a plane at that distance along the view direction, and a node whose bounds lie entirely beyond it is neither selected, loaded nor drawn (with frustum culling on), so towards the edges of the view somewhat more than the distance is kept. Nodes cross the limit whole, so they appear and disappear at it without a fade, and no splat is culled on its own by distance: a node that reaches inside the limit is drawn completely, so its splats can appear beyond the limit by up to the size of that node's bounds. Coarse nodes are the largest, so far from the camera this can be much more than a leaf's size. The HLOD route applies no limit to orthographic views (the editor's orthographic views stand about 2,000 m back) and none to shadow views, so casters beyond the limit still cast shadows into the view. Placed objects drawn next to this world use the same value as a per-splat limit instead: a splat farther from the camera than this distance divided by the LOD bias is dropped, in orthographic views too. The limit is per chunk: the streamed-world route does not cull individual splats by distance, so a chunk that reaches inside the limit is drawn whole. Exception: predictive prefetch, which loads chunks around the camera's predicted position, measures the same limit from that position rather than from the camera. With LOD disabled or a value of [code]0[/code] there is no limit: streaming then discovers chunks up to the camera's far plane or 10,000 m, whichever is nearer.
+			Maximum rendering distance in meters. The default [code]0[/code] or disabling LOD removes this limit. With frustum culling enabled, the HLOD renderer skips world nodes whose bounds lie entirely beyond a plane this far along the view direction. It keeps nodes that straddle the plane whole, so splats can remain visible beyond the limit. The limit does not apply to the world's orthographic or shadow views. The world uses the distance as set. Its [member quality/lod_bias] scales the pixel threshold instead.
+			Placed objects sharing the world renderer use a per-splat limit equal to this distance divided by [member quality/lod_bias], including in orthographic views.
 		</member>
 		<member name="quality/max_splat_count" type="int" setter="set_max_splat_count" getter="get_max_splat_count" default="1000000">
 			Maximum number of splats rendered per frame.

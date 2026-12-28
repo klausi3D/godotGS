@@ -11,36 +11,25 @@ that is not a commitment, and the next rename or removal may skip it. A deprecat
 lifecycle begins at v1.0, for the surface classified `public` then, together with the
 stability promise the [release acceptance bar](../governance/release-acceptance-bar.md)
 describes in §7.
-That covers **every class this module registers** with Godot's ClassDB (33 at the time of
-writing), their methods, properties and signals, the **two engine singletons**
-(`GaussianSplatManager` and `GaussianSplatSceneDirector`), and **every project setting**
-under `rendering/gaussian_splatting/`. Counts in this page are as of `b915afc51c5` and are
-hand-copied; the authority is
-`modules/gaussian_splatting/config/project_settings_manifest.json` and
-`register_types.cpp`, not this sentence.
+
+This covers all classes registered in `modules/gaussian_splatting/register_types.cpp`,
+their methods, properties and signals, the engine singletons
+`GaussianSplatManager` and `GaussianSplatSceneDirector`, and every project setting
+under `rendering/gaussian_splatting/`. See the [project settings reference](../reference/project-settings.md)
+for individual keys.
 
 It also covers the on-disk formats. A project saved or imported with one release may not
 open, may not import, or may not render the same way under the next.
 
-This is a deliberate choice, not an oversight. A bounded public surface with a promise we
-keep is a v1.0 deliverable; promising stability over a surface this size today would be a
-promise we could not keep, and a broken promise is worse than none.
-
 ## What `publicness` in the settings manifest means right now
 
-`modules/gaussian_splatting/config/project_settings_manifest.json` carries a `publicness`
-field per setting. Most settings do not set it directly — it is inherited from the longest
-matching family prefix, and 21 of the 23 families default to `public`. So of the 193
-settings, **43 carry the field literally and 153 resolve to `public`**; only the `debug/`
-and `lighting/` families inherit anything else.
+Use `modules/gaussian_splatting/config/project_settings_manifest.json` for the
+inventory in the version you run. Look up the exact key first. If it omits
+`publicness`, use the family with the longest matching prefix.
 
-**During the alpha that classification is an in-progress exercise and confers no stability
-promise.** 139 of the 193 are recorded as `test_coverage: inventory_only` — present in the
-inventory with nothing verifying they do anything. Classifying all 193 explicitly, and
-giving every `public` one behavioural coverage, is v1.0 work.
-
-Read the `publicness` field as "which bucket this setting is expected to land in", not as
-"this setting is supported".
+During the alpha, `public` is a proposed classification for v1.0. It carries
+no stability guarantee. Check `test_coverage` separately. The value
+`inventory_only` records the key without verifying its effect.
 
 ## What to do about it
 

@@ -38,7 +38,7 @@ fixed them.
 | Transparent objects around soft splats, and on Mobile or XR | [#1859](https://github.com/klausi3D/godotGS/issues/1859) | Mitigated |
 | Painterly is refused: the screen-space pass was removed | [#997](https://github.com/klausi3D/godotGS/issues/997) (closed) | Active (by design) |
 | `get_statistics()` waits for the running frame with a separate render thread | [#1030](https://github.com/klausi3D/godotGS/issues/1030) | Active |
-| A world and a `GaussianSplatNode3D` in one scene: one of them renders nothing | [#788](https://github.com/klausi3D/godotGS/issues/788) | Active |
+| A world outside the HLOD route can disappear when a splat object becomes visible | [#788](https://github.com/klausi3D/godotGS/issues/788) | Active |
 | A world payload change costs a full resubmit | [#1008](https://github.com/klausi3D/godotGS/issues/1008) | Active |
 | Editing a world's metadata in place does not reach the renderer | [#1002](https://github.com/klausi3D/godotGS/issues/1002) | Mitigated |
 | World bounds are never re-derived once set | [#1003](https://github.com/klausi3D/godotGS/issues/1003) | Active |
@@ -361,12 +361,15 @@ Splats also receive shadows from meshes.
 
 What does not work yet:
 
-- **Only on the HLOD route.** It is the default. A renderer that cannot take it casts no splat shadow and says so in the
+- **Only on the HLOD route.** This includes worlds and objects with quantized splats. A renderer that cannot take it casts no splat shadow and says so in the
   render stat `shadow_route_not_hlod_reason`.
 - **Faint splats cast nothing.** A splat casts only where its own opacity reaches 0.5.
 - **Omni lights in dual-paraboloid mode** get no splat shadows. Use the cube mode, which is Godot's default.
-- **A splat world casts into spot and omni lights only what the camera sees of it.** Splat objects also cast from outside the
-  view.
+- **Spot and cube omni lights** use the main view's selection of world splats. A world caster
+  outside that selection can be missing. Directional cascades select their own world splats.
+  Individual splat objects can cast from outside the camera view.
+- **After switching paged worlds**, a directional shadow can start coarse while the light's
+  pages load ([#1978](https://github.com/klausi3D/godotGS/issues/1978)).
 - **Large splats close to an omni light** can darken too much of what the neighbouring sides of the light see, for example
   with a lamp inside a lantern made of splats ([#1803](https://github.com/klausi3D/godotGS/issues/1803)).
 - **With no splat object in view at all**, the shadows of objects outside the view can vanish
@@ -547,13 +550,21 @@ The per-frame render-thread syncs that #1092 reported are fixed by #1094 (see
 
 **Status: Active for worlds off the HLOD route.**
 
-An imported world and the splat objects of a scene are drawn together, on the HLOD route. A world in memory that has no HLOD
-tree and is too large for the automatic one, or whose data has an animation state machine, is drawn from memory only while no
-splat object is visible. A world streamed from an old file is not drawn at all. The world node shows a configuration warning
-with the cause and what to do in each case.
+A world with an HLOD tree over splats in memory, or a paged HLOD package,
+can render alongside individual splat objects. Check the world node's
+configuration warning if the world disappears.
 
-**Workaround:** import the world, or bake a tree with `GaussianSplatWorld.bake_hlod()`. See
-[Large worlds](../features/large-worlds.md#how-a-world-gets-onto-the-hlod-route).
+- **Visible until a splat object appears.** An in-memory world can miss the
+  HLOD route if it has an animation state machine or the automatic tree build
+  fails. This includes worlds without a tree that exceed the automatic build
+  limit or carry PLY semantics. Remove the unused state machine or bake a tree
+  with `GaussianSplatWorld.bake_hlod()`, as appropriate.
+- **Missing even on its own.** The renderer cannot draw the old file-backed
+  streaming format directly. Import the `.gsplatworld` as a paged package.
+- **Over budget.** A world refused for lack of GPU memory can leave only the
+  objects visible. Check the reported reason and try a paged world.
+
+See [Large worlds](../features/large-worlds.md#how-a-world-gets-onto-the-hlod-route).
 
 ### Any payload change costs a full resubmit — about 2.1 s at 1M splats ([#1008](https://github.com/klausi3D/godotGS/issues/1008))
 
@@ -779,6 +790,8 @@ the "Painterly is refused" entry above).
 
 | Issue | What this page used to say | Fixed by | Date | Now | Checked at |
 | --- | --- | --- | --- | --- | --- |
+| [#788](https://github.com/klausi3D/godotGS/issues/788) | A world and a splat object cannot appear together. | [`78d80bd88e1`](https://github.com/klausi3D/godotGS/commit/78d80bd88e1) | 2026-11-04 | HLOD draws them together. See [GaussianSplatWorld3D](#gaussiansplatworld3d) for the remaining limits. | `2de91c850ff` |
+| [#1095](https://github.com/klausi3D/godotGS/issues/1095) | Splat objects cast no shadows. | [#1316](https://github.com/klausi3D/godotGS/pull/1316) | 2026-11-06 | HLOD worlds and objects cast directional shadows. See [Rendering](#rendering) for light types and remaining gaps. | `2de91c850ff` |
 | [#1030](https://github.com/klausi3D/godotGS/issues/1030) | `get_statistics()` can crash the engine when it is polled in every frame. | The change that added this row | 2026-12-24 | With a separate render thread, the queries of the renderer that return dictionaries, lists or texts wait for the running frame and return copies. 8 of 9 test runs crashed before, 0 of 9 with the wait; the copies were added after those runs. | The change that added this row |
 | [#997](https://github.com/klausi3D/godotGS/issues/997) | The painterly material cannot be assigned from a scene, because `GaussianSplatNode3D` does not bind `painterly/material`. The demo scenes' assignment is discarded at load, and no in-repo test exercises the painterly GPU path. | [#1028](https://github.com/klausi3D/godotGS/pull/1028) | 2026-09-20 | `GaussianSplatNode3D` binds `painterly/material` and pushes it to the renderer. The `Painterly Material Render` runtime scenario fails when painterly does not run. What is still open is listed under Rendering as **Mitigated**. Issue closed 2026-10-01. | `eff00db450c` |
 | [#1018](https://github.com/klausi3D/godotGS/issues/1018) | Per-node wind freezes mid-sway under painterly, because `wind_time_seconds` is never advanced. | [#1033](https://github.com/klausi3D/godotGS/pull/1033) | 2026-09-20 | `PainterlyRenderer::populate_painterly_gbuffer` calls `apply_wind_to_render_params`, and `tests/ci/check_render_param_family_producers.py` fails if a producer stops doing so. Issue closed 2026-10-01. | `eff00db450c` |
@@ -786,7 +799,7 @@ the "Painterly is refused" entry above).
 | [#851](https://github.com/klausi3D/godotGS/issues/851) | Painterly ignores scene lighting: it assigns none of the lighting, shadow or light-cluster fields and leaves `direct_lighting_mode` at `0`, so lights, shadows and the `lighting/*` project settings have no effect on a painterly frame. Named as a §11 alpha blocker. | [#1078](https://github.com/klausi3D/godotGS/pull/1078) | 2026-10-01 | `PainterlyRenderer::populate_painterly_gbuffer` calls `apply_lighting_to_render_params`, the writer the baseline uses, which sets `direct_lighting_mode = 1`. Issue closed 2026-10-01. No PR-gating guard covers the lighting writer yet ([#1079](https://github.com/klausi3D/godotGS/issues/1079), item 3). | `eff00db450c` |
 | [#1077](https://github.com/klausi3D/godotGS/issues/1077) | The starter template exits abnormally at shutdown under its `thread_model=2` (`RenderingDevice::free` off the render thread; exit 127/139 or `0xC0000409`). After #1133 fixed that crash, one `RenderingDevice::finalize ... can only be called from the render thread` error remained at every quit, with exit 0. Named as a §11 alpha blocker (item 11) from 2026-10-03. | [#1133](https://github.com/klausi3D/godotGS/pull/1133), [#1145](https://github.com/klausi3D/godotGS/pull/1145) | 2026-10-02 and 2026-10-04 | Issue closed. #1145 backports upstream godotengine/godot#123391, which hands the main `RenderingDevice` back to the main thread after the render thread exits, so `finalize()` runs. [Independent re-run](https://github.com/klausi3D/godotGS/pull/1145#pullrequestreview-5404840280): base 3 of 3 runs with the error, exits 0/139/0; fix 0 of 3, exit 0 in all three, no `ObjectDB` leak. NVIDIA / Vulkan / Windows only. No automated lane asserts it yet (#1148). | `0e78f528537` |
 | [#1092](https://github.com/klausi3D/godotGS/issues/1092) | Every `GaussianSplatNode3D` re-queries the viewport's render target and texture every frame, which under `thread_model=2` forces two render-thread syncs per frame: the starter template ran at 43 FPS with 768 splats and 24 FPS with a 252k-splat scan. The workaround was `thread_model=1`. | [#1094](https://github.com/klausi3D/godotGS/pull/1094) | 2026-10-01 | The node re-queries only when the viewport or its size changes. Measured on #1094 (optimized build, RTX 3090, 1280×720, vsync 60 Hz, `thread_model=2`): the template went from 44.1–46.8 to 59.1–59.8 FPS with no sync warnings. Issue closed 2026-10-04. The 252k-splat scan went from 24.3–25.4 to 29.3–31.9 FPS, still below vsync; the closing comment puts that remaining cost outside this sync defect. The scan was not measured under `thread_model=1`, so whether `thread_model=2` still costs it anything is unknown. | `eff00db450c` |
-| [#1089](https://github.com/klausi3D/godotGS/issues/1089) | With `rendering/cast_shadow` on and a shadowed `DirectionalLight3D`, the splat shadow pass rasterizes nothing and blits the main camera's splat depth into every cascade: the splats shadow themselves and go dark, a camera-following dark shape appears on the ground, and a hidden node keeps casting. The starter template ships that configuration and rendered its cloud at a mean luma of 0.31 against 0.88 with the light's shadows off. | [#1113](https://github.com/klausi3D/godotGS/pull/1113) (#1095 slice 1, commit `7a9b170fe6f`) | 2026-10-03 | Issue closed 2026-10-03. `GaussianSplatRenderer::render_shadow_depth_map` blits only a depth image its own pass rasterized (`rastered_splat_count > 0`, not a cached reuse or painterly output, the rasterizer's current depth target at the atlas-rect size); otherwise it returns `SHADOW_SKIP_NO_CASTER_RASTERED` and writes nothing. [Closing comment](https://github.com/klausi3D/godotGS/issues/1089#issuecomment-5972398702): on the template, splat luma 0.31 → 0.88 (equal to shadows off), false floor-shadow pixels 23,248 → 0, mesh shadows unchanged, and a two-omni-light check showed no cross-light depth copy. Splats now cast no shadows at all; that is the Rendering entry "Splats cast no shadows" (#1095). | `ab74e332aa8` |
+| [#1089](https://github.com/klausi3D/godotGS/issues/1089) | With `rendering/cast_shadow` on and a shadowed `DirectionalLight3D`, the splat shadow pass rasterizes nothing and blits the main camera's splat depth into every cascade: the splats shadow themselves and go dark, a camera-following dark shape appears on the ground, and a hidden node keeps casting. The starter template ships that configuration and rendered its cloud at a mean luma of 0.31 against 0.88 with the light's shadows off. | [#1113](https://github.com/klausi3D/godotGS/pull/1113) (#1095 slice 1, commit `7a9b170fe6f`) | 2026-10-03 | Issue closed 2026-10-03. `GaussianSplatRenderer::render_shadow_depth_map` blits only a depth image its own pass rasterized (`rastered_splat_count > 0`, not a cached reuse or painterly output, the rasterizer's current depth target at the atlas-rect size); otherwise it returns `SHADOW_SKIP_NO_CASTER_RASTERED` and writes nothing. [Closing comment](https://github.com/klausi3D/godotGS/issues/1089#issuecomment-5972398702): on the template, splat luma 0.31 → 0.88 (equal to shadows off), false floor-shadow pixels 23,248 → 0, mesh shadows unchanged, and a two-omni-light check showed no cross-light depth copy. At that commit splats cast no shadows. See the current [Rendering](#rendering) entry for #1095. | `ab74e332aa8` |
 | [#1002](https://github.com/klausi3D/godotGS/issues/1002) | An emptied world does not reach the renderer: `GaussianSplatWorld::clear()` emits no `changed`, so the director keeps the old payload and the old content stays on screen. Workaround: assign an empty `GaussianData` instead. | [#1197](https://github.com/klausi3D/godotGS/pull/1197) | on merge of #1197 | `GaussianSplatWorld::clear()` emits `changed` once, after its full reset. The world node resubmits the empty world, and `GaussianSplatRenderer::apply_world_submission_contract` drops a zero-splat payload. A `[Node][SceneTree]` test asserts that after `clear()` the director's record holds no payload. The renderer step is checked in code only, with no GPU run. The metadata path is still open; it is the Mitigated entry under GaussianSplatWorld3D. | `d365a082576` |
 | [#1079](https://github.com/klausi3D/godotGS/issues/1079) | Painterly ignores sphere effectors and per-splat depth clipping: `PainterlyRenderer::populate_painterly_gbuffer` set only a subset of the render parameters, so `SphereEffector3D` did nothing under painterly and occlusion against meshes relied only on the painterly composite's depth test. | Not fixed: obsolete. The pass was deleted in [#1611](https://github.com/klausi3D/godotGS/pull/1611) (PR-11b-2a, OD-4a) | 2026-12-04 | `PainterlyRenderer` and the painterly composite are gone; painterly is refused and the baseline producer draws the frame, so effectors and per-splat depth clipping apply as without painterly. The issue is still open on GitHub; closing it is the owner's call. | `502d2011a11` |
 | [#1001](https://github.com/klausi3D/godotGS/issues/1001) | The painterly composite's `blend_strength` is a no-op: `PainterlyRenderer::composite_painterly_output` assigned it the literal `1.0f`. | Not fixed: obsolete. The pass was deleted in [#1611](https://github.com/klausi3D/godotGS/pull/1611) (PR-11b-2a, OD-4a) | 2026-12-04 | `PainterlyRenderer`, `shaders/painterly_composite.glsl` and its push constant are gone, so there is no composite and no `blend_strength`. The issue is still open on GitHub; closing it is the owner's call. | `502d2011a11` |
