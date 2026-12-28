@@ -93,7 +93,7 @@ def _strip_cpp_comments(text: str) -> str:
 # shows up as a deliberate edit to a reviewed constant rather than as a
 # one-line append buried in a 40-entry dict. Bump it only together with a real
 # justification for the new entry; never bump it to make the guard pass.
-EXPECTED_NOT_RESET_COUNT = 39
+EXPECTED_NOT_RESET_COUNT = 36
 # The reason string is the whole point of an entry (it is what a reviewer reads
 # to judge the exemption), so it is validated rather than trusted to be filled
 # in: an empty or placeholder reason fails the guard.
@@ -123,10 +123,7 @@ NOT_RESET_FIELDS: dict[str, str] = {
     "frame_to_frame_time_ms": "derived from last_frame_start_usec each frame",
     "last_frame_start_usec": "frame-pacing anchor carried between frames",
     # --- Written fresh each frame by the producing stage (no stale-carry) ---
-    "buffer_upload_time_ms": "set by the buffer-upload stage each frame",
     "culling_time_ms": "set by the cull stage each frame",
-    "gpu_memory_usage_mb": "set by resource accounting each frame",
-    "uploaded_splat_count": "set by the buffer-upload stage each frame",
     "rendered_splat_count": "set by the raster stage each frame",
     "using_real_data": "set by apply_data_source_plan each frame",
     "data_source": "set by apply_data_source_plan each frame",

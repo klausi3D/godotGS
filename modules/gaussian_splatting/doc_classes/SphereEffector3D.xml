@@ -5,6 +5,7 @@
 	</brief_description>
 	<description>
 		An authorable 3D node that defines a sphere effector - a region that deforms or modulates nearby splats (for example their position and opacity response). Effectors placed in the scene are aggregated and applied by the renderer.
+		Animate [member strength], [member radius], or [member Node3D.position] with an [AnimationPlayer] or change them from a script. A [GaussianSplatWorld3D] receives world-scope effectors when its [member GaussianSplatWorld3D.effectors_enabled] is enabled.
 		An effector on a physics body follows physics interpolation ([member ProjectSettings.physics/common/physics_interpolation]), like a mesh. A hidden effector still acts, but moves from tick to tick.
 	</description>
 	<tutorials>
@@ -24,12 +25,17 @@
 		<member name="enabled" type="bool" setter="set_enabled" getter="is_enabled" default="false">
 		</member>
 		<member name="falloff" type="float" setter="set_falloff" getter="get_falloff" default="2.0">
+			Exponent of the falloff from the centre (full effect) to [member radius] (none), for position and opacity. Near [code]0[/code], the whole sphere gets nearly the full effect, with a hard edge.
 		</member>
 		<member name="frequency" type="float" setter="set_frequency" getter="get_frequency" default="2.0">
+			Wobble frequency in cycles per second.
 		</member>
 		<member name="layer_mask" type="int" setter="set_layer_mask" getter="get_layer_mask" default="1">
 		</member>
 		<member name="opacity_strength" type="float" setter="set_opacity_strength" getter="get_opacity_strength" default="1.0">
+		</member>
+		<member name="position_mode" type="int" setter="set_position_mode" getter="get_position_mode" enum="SphereEffector3D.PositionMode" default="0">
+			Controls how [member affect_position] moves splats. The opacity channel uses its own settings in both modes.
 		</member>
 		<member name="priority" type="int" setter="set_priority" getter="get_priority" default="0">
 		</member>
@@ -40,6 +46,7 @@
 		<member name="scope_root" type="NodePath" setter="set_scope_root" getter="get_scope_root" default="NodePath(&quot;&quot;)">
 		</member>
 		<member name="strength" type="float" setter="set_strength" getter="get_strength" default="0.0">
+			Displacement in metres at the centre. [member falloff] reduces it towards the edge. In steady push mode, a positive value pushes outwards and a negative value pulls inwards. A value of [code]0[/code] gives the rest position.
 		</member>
 		<member name="target_opacity" type="float" setter="set_target_opacity" getter="get_target_opacity" default="0.0">
 		</member>
@@ -50,6 +57,12 @@
 		<constant name="SCOPE_SUBTREE" value="1" enum="ScopeMode">
 		</constant>
 		<constant name="SCOPE_EXPLICIT_ROOT" value="2" enum="ScopeMode">
+		</constant>
+		<constant name="POSITION_MODE_WOBBLE" value="0" enum="PositionMode">
+			Oscillate around the rest position using [member frequency], [member falloff], and the splat's wind weight.
+		</constant>
+		<constant name="POSITION_MODE_STEADY_PUSH" value="1" enum="PositionMode">
+			Keep splats whose rest positions lie inside [member radius] displaced by [member strength], reduced by [member falloff] towards the edge. Displacement is independent of time, camera distance and semantic wind weights. A splat at the exact centre is displaced along world up.
 		</constant>
 	</constants>
 </class>

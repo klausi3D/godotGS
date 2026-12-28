@@ -52,6 +52,6 @@ void ColorGradingResource::_bind_methods() {
 	// Hue Shift
 	ClassDB::bind_method(D_METHOD("set_hue_shift", "hue_shift"), &ColorGradingResource::set_hue_shift);
 	ClassDB::bind_method(D_METHOD("get_hue_shift"), &ColorGradingResource::get_hue_shift);
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "hue_shift", PROPERTY_HINT_RANGE, "-180.0,180.0,1.0,suffix:°"),
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "hue_shift", PROPERTY_HINT_RANGE, U"-180.0,180.0,1.0,suffix:\u00B0"),
 			"set_hue_shift", "get_hue_shift");
 }

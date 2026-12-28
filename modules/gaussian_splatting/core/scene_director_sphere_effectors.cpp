@@ -163,6 +163,7 @@ void GaussianSplatSceneDirector::_build_sorted_sphere_effector_payload(const Sha
 		candidate.selection.strength = record.strength;
 		candidate.selection.falloff = record.falloff;
 		candidate.selection.frequency = record.frequency;
+		candidate.selection.steady_push = record.steady_push;
 		candidate.selection.opacity_strength = record.opacity_strength;
 		candidate.selection.target_opacity = record.target_opacity;
 		candidate.selection.layer_mask = record.layer_mask;

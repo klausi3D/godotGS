@@ -65,7 +65,8 @@ String light_view_test_env(const char *p_name) {
 
 } // namespace
 
-real_t GaussianSplatRenderer::hlod_world_row_displacement_margin() const {
+real_t GaussianSplatRenderer::hlod_world_row_displacement_margin(bool &r_steady_push_active) const {
+	r_steady_push_active = false;
 	const auto &state = get_resource_state();
 	const auto &rows = state.hlod_instance_row_data.instances;
 	if (rows.is_empty()) { return 0; }
@@ -77,11 +78,16 @@ real_t GaussianSplatRenderer::hlod_world_row_displacement_margin() const {
 	GaussianSplatting::pack_deformation_effectors(params, effects.effector_meta, effects.effector_spheres,
 			effects.effector_configs, effects.effector_opacity_configs);
 	double effector_push = 0.0;
+	uint32_t steady_push_mask = 0;
 	for (uint32_t slot = 0; slot < uint32_t(effects.effector_meta[0]); ++slot) {
 		if (effects.effector_configs[slot][0] > 0.5f && effects.effector_opacity_configs[slot][0] > 0.5f) {
 			effector_push += std::abs(double(effects.effector_configs[slot][1]));
+			if (effects.effector_configs[slot][0] == GS_SPHERE_EFFECTOR_STEADY_PUSH && effects.effector_configs[slot][1] != 0.0f) {
+				steady_push_mask |= 1u << slot;
+			}
 		}
 	}
+	r_steady_push_active = steady_push_mask != 0 && gs_wind::row_has_effectors(rows[0], steady_push_mask);
 	const double margin = gs_wind::frame_displacement_bound(wind, &rows[0], 1, effector_push, effects.effector_meta[3] <= 0.5f);
 	if (!std::isfinite(margin)) { return -1; }
 	real_t rounded = real_t(margin);
@@ -176,7 +182,8 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 		common = WorldRefusal::FAILED;
 		common_reason = "unsupported_instance_transform_domain";
 	}
-	const real_t margin = common == WorldRefusal::NONE ? hlod_world_row_displacement_margin() : real_t(0);
+	bool steady_push_active = false;
+	const real_t margin = common == WorldRefusal::NONE ? hlod_world_row_displacement_margin(steady_push_active) : real_t(0);
 	if (common == WorldRefusal::NONE && !(margin >= 0)) {
 		common = WorldRefusal::FAILED;
 		common_reason = "hlod_wind_bound_invalid";
@@ -317,6 +324,7 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 			instance.caps = light_caps;
 			instance.caps.splat_budget = cut.splat_cap; // Far cascades coarsen first.
 			instance.displacement_margin = double(margin);
+			instance.steady_push_active = steady_push_active;
 			RenderFrameContextManager::HlodLightViewIdentity identity;
 			identity.viewport = p_frame.viewport_id;
 			identity.light = cascade.light_id;

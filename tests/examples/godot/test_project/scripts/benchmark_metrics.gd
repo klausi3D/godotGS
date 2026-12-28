@@ -114,7 +114,6 @@ const RENDER_PERF_STATS_FIELDS := [
 	"total_splats",
 	"sorted_splats",
 	"rendered_splat_count",
-	"uploaded_splat_count",
 	"visible_after_culling",
 	"culling_candidate_count",
 	"culled_by_frustum",
@@ -353,11 +352,30 @@ static func _csv_scalar(value: Variant) -> Variant:
 		_:
 			return JSON.stringify(value)
 
+## Full renderer stats pair GPU durations with a validity flag.
+static func measured_renderer_metric(stats: Dictionary, key: String) -> Variant:
+	var value: Variant = stats.get(key)
+	if value is float and not is_finite(value):
+		return null
+	if key.begins_with("gpu_") and key.ends_with("_ms"):
+		var valid_key := key.trim_suffix("_ms") + "_valid"
+		if (key.ends_with("_time_ms") or stats.has(valid_key)) and not bool(stats.get(valid_key, false)):
+			return null
+	return value
+
+static func report_monitor_peaks(peaks: Dictionary, monitor_ids: Array[String]) -> Dictionary:
+	var report := peaks.duplicate()
+	for id in monitor_ids:
+		var key := id.trim_prefix("gaussian_splatting/")
+		if key.begins_with("gpu_time_"):
+			report[key] = peaks.get(key)
+	return report
+
 static func _copy_scalar_key(source: Dictionary, target: Dictionary, key: String, target_key: String = "") -> void:
 	if not source.has(key):
 		return
 	var out_key := target_key if not target_key.is_empty() else key
-	target[out_key] = _csv_scalar(source.get(key))
+	target[out_key] = _csv_scalar(measured_renderer_metric(source, key))
 
 static func _copy_scalar_keys(source: Dictionary, target: Dictionary, keys: Array) -> void:
 	for key_variant in keys:
@@ -469,6 +487,10 @@ static func capture_render_perf_row(renderer: Object, context: Dictionary = {}, 
 			_copy_scalar_keys(stats, row, RENDER_PERF_STATS_FIELDS)
 			_copy_nested_metric_source(stats, row, "production_metrics")
 			_copy_nested_metric_source(stats, row, "telemetry")
+			for key_variant in RENDER_PERF_STATS_FIELDS:
+				var key := str(key_variant)
+				if stats.has(key) and key.begins_with("gpu_") and key.ends_with("_ms"):
+					row[key] = measured_renderer_metric(stats, key)
 			_set_raster_profile_from_row(row)
 	_copy_sort_metrics(renderer, row)
 	_copy_pipeline_trace(renderer, row, bool(options.get("include_pipeline_trace_dump", false)))

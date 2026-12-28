@@ -322,7 +322,6 @@ public:
 	uint32_t get_global_sort_sorter_grow_failure_count() const { return global_sort_resources.sorter_grow_failure_count; }
 	uint64_t get_global_sort_sorter_grow_recoveries() const { return global_sort_resources.sorter_grow_recoveries; }
 	uint32_t get_raster_pipeline_reformat_count() const { return perf_metrics.raster_pipeline_reformats; }
-	float get_last_submission_cpu_ms() const { return timing_state.last_submission_cpu_ms; }
 	float get_last_gpu_frame_time_ms() const { return timing_state.last_frame_gpu_ms; }
 	bool is_last_gpu_frame_time_valid() const { return timing_state.frame_gpu_timing_valid; }
 	float get_last_gpu_overlap_count_time_ms() const { return timing_state.last_overlap_count_gpu_ms; }

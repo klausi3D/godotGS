@@ -20,7 +20,84 @@
 
 #include <atomic>
 
+struct GaussianSplattingPerformanceMonitorsTestAccess {
+	GaussianSplattingPerformanceMonitors monitors;
+
+	GaussianSplattingPerformanceMonitorsTestAccess() {
+		monitors._register_monitor_definitions(nullptr);
+	}
+
+	bool has(const StringName &p_id) const {
+		return monitors.registered_monitor_ids.has(p_id);
+	}
+
+	Variant read(const StringName &p_id) const {
+		return monitors._read(int(monitors.registered_monitor_ids.find(p_id)));
+	}
+
+	void add(TileRenderer *p_tile) {
+		monitors.tile_renderers.add(p_tile);
+	}
+};
+
 namespace TestRendererRegistry {
+
+TEST_CASE("[Gaussian Diagnostics][TileRenderer][RequiresGPU] Performance monitor only reports measured GPU timings") {
+	REQUIRE_RENDERING_DEVICE_SINGLETON(); // A TileRenderer cannot be constructed without one.
+	GaussianSplattingPerformanceMonitorsTestAccess monitors;
+	const StringName frame("gaussian_splatting/gpu_time_frame_ms");
+	const StringName sort("gaussian_splatting/gpu_time_sort_ms");
+	if (!monitors.has(frame) || !monitors.has(sort)) {
+		FAIL("Expected frame and sort monitors to be registered");
+		return;
+	}
+
+	CHECK(double(monitors.read(frame)) == -1.0);
+	CHECK(double(monitors.read(sort)) == -1.0);
+
+	Ref<TileRenderer> tile;
+	tile.instantiate();
+	monitors.add(tile.ptr());
+	auto &timing = tile->_test_timing_state();
+	timing.last_frame_gpu_ms = 9.0f;
+	timing.last_overlap_sort_gpu_ms = 4.0f;
+	timing.frame_gpu_timing_valid = true;
+	timing.overlap_sort_gpu_timing_valid = true;
+	CHECK(double(monitors.read(frame)) == doctest::Approx(9.0));
+	CHECK(double(monitors.read(sort)) == doctest::Approx(4.0));
+
+	timing.frame_gpu_timing_valid = false;
+	timing.overlap_sort_gpu_timing_valid = false;
+	const Variant missing_frame = monitors.read(frame);
+	const Variant missing_sort = monitors.read(sort);
+	CHECK(missing_frame.get_type() == Variant::FLOAT);
+	CHECK(double(missing_frame) == -1.0);
+	CHECK(missing_sort.get_type() == Variant::FLOAT);
+	CHECK(double(missing_sort) == -1.0);
+
+	timing.last_frame_gpu_ms = 0.0f;
+	timing.frame_gpu_timing_valid = true;
+	const Variant measured_zero = monitors.read(frame);
+	CHECK(measured_zero.get_type() == Variant::FLOAT);
+	CHECK(double(measured_zero) == 0.0);
+}
+
+TEST_CASE("[Gaussian Diagnostics] Performance monitor registry drops producerless values") {
+	GaussianSplattingPerformanceMonitorsTestAccess monitors;
+	CHECK(monitors.has("gaussian_splatting/telemetry_active"));
+	for (const char *id : {
+				 "gaussian_splatting/streaming_loaded_chunks",
+				 "gaussian_splatting/streaming_atlas_published_chunks",
+				 "gaussian_splatting/streaming_chunks_loaded_this_frame",
+				 "gaussian_splatting/streaming_chunks_evicted_this_frame",
+				 "gaussian_splatting/streaming_vram_chunk_cap_hit",
+				 "gaussian_splatting/streaming_queue_pressure_active",
+		 }) {
+		CHECK_FALSE_MESSAGE(monitors.has(id), id);
+	}
+	CHECK_FALSE(monitors.has("gaussian_splatting/gpu_time_cull_ms"));
+	CHECK(monitors.has("gaussian_splatting/cpu_cull_time_ms"));
+}
 
 // Registers as the renderers do: first thing in its life, last thing before its end. Counts what a reader gets at both moments.
 class Probe : public RefCounted {

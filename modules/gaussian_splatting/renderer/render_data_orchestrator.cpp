@@ -84,7 +84,6 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 	performance_state.metrics.data_source = GaussianSplatRenderer::SplatDataSource::kSourceNone;
 	performance_state.metrics.using_real_data = false;
 	performance_state.metrics.data_source_error = String();
-	performance_state.metrics.uploaded_splat_count = 0;
 	performance_state.metrics.raster_path = "unknown";
 
 	if (!scene_state.gaussian_data.is_valid()) {
@@ -166,7 +165,6 @@ Error RenderDataOrchestrator::set_file_backed_payload_source(const Ref<ChunkPayl
 	performance_state.metrics.data_source = GaussianSplatRenderer::SplatDataSource::kSourceNone;
 	performance_state.metrics.using_real_data = false;
 	performance_state.metrics.data_source_error = String();
-	performance_state.metrics.uploaded_splat_count = 0;
 	performance_state.metrics.raster_path = "unknown";
 
 	reset_buffers_for_new_data();

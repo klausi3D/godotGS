@@ -380,7 +380,7 @@ TEST_CASE("[Gaussian Diagnostics][PerformanceMetrics][Reset] reset helpers resto
     m.gpu_timeline_stall_ms = 53.0f;
     m.gpu_timeline_last_value = 54;
     // reset_gpu_readback_state group:
-    m.gpu_utilization = 0.60f;
+    m.gpu_frame_completion_percent = 0.60f;
     m.gpu_timing_frame_serial = 61;
     m.gpu_timing_frames_behind = 62;
     m.tile_sort_sync_fallback_count = 63;
@@ -446,7 +446,7 @@ TEST_CASE("[Gaussian Diagnostics][PerformanceMetrics][Reset] reset helpers resto
     CHECK(m.gpu_timeline_stall_count == fresh.gpu_timeline_stall_count);
     CHECK(m.gpu_timeline_stall_ms == doctest::Approx(fresh.gpu_timeline_stall_ms));
     CHECK(m.gpu_timeline_last_value == fresh.gpu_timeline_last_value);
-    CHECK(m.gpu_utilization == doctest::Approx(fresh.gpu_utilization));
+    CHECK(m.gpu_frame_completion_percent == doctest::Approx(fresh.gpu_frame_completion_percent));
     CHECK(m.gpu_timing_frame_serial == fresh.gpu_timing_frame_serial);
     CHECK(m.gpu_timing_frames_behind == fresh.gpu_timing_frames_behind);
     CHECK(m.tile_sort_sync_fallback_count == fresh.tile_sort_sync_fallback_count);
@@ -466,9 +466,7 @@ TEST_CASE("[Gaussian Diagnostics][PerformanceMetrics][Reset] per-frame resets ne
     m.avg_frame_time_ms = 9.03f;
     m.peak_frame_time_ms = 9.04f;
     m.last_frame_start_usec = 905;
-    m.uploaded_splat_count = 906;
     m.rendered_splat_count = 907;
-    m.buffer_upload_time_ms = 9.08f;
     m.culling_time_ms = 9.09f;
     m.data_source = "sentinel_source";
     m.raster_path = "sentinel_path";
@@ -489,9 +487,7 @@ TEST_CASE("[Gaussian Diagnostics][PerformanceMetrics][Reset] per-frame resets ne
     CHECK(m.avg_frame_time_ms == doctest::Approx(9.03f));
     CHECK(m.peak_frame_time_ms == doctest::Approx(9.04f));
     CHECK(m.last_frame_start_usec == 905);
-    CHECK(m.uploaded_splat_count == 906);
     CHECK(m.rendered_splat_count == 907);
-    CHECK(m.buffer_upload_time_ms == doctest::Approx(9.08f));
     CHECK(m.culling_time_ms == doctest::Approx(9.09f));
     CHECK(m.data_source == String("sentinel_source"));
     CHECK(m.raster_path == String("sentinel_path"));

@@ -100,6 +100,8 @@ func _shot(path: String, scale := 1.0) -> String:
 func _row(stats: Dictionary) -> Dictionary:
 	var ids = stats.get("hlod_drawn_node_ids")
 	var fades = stats.get("hlod_drawn_node_fades")  # null on a binary without the cross-fade
+	var frame_ms: Variant = stats.get("gpu_frame_time_ms")
+	var coherent_ms: Variant = (stats.get("gpu_pass_timing", {}) as Dictionary).get("coherent_total_ms") if stats.get("gpu_pass_timing") is Dictionary else null
 	return {
 		"frame": Engine.get_frames_drawn(),
 		"hlod_active": stats.get("hlod_active"),
@@ -116,8 +118,8 @@ func _row(stats: Dictionary) -> Dictionary:
 		"hlod_stream_uploaded_this_frame": stats.get("hlod_stream_uploaded_this_frame"),
 		"hlod_stream_evicted_total": stats.get("hlod_stream_evicted_total"),
 		"hlod_stream_requested_this_frame": stats.get("hlod_stream_requested_this_frame"),
-		"gpu_pass_coherent_total_ms": (stats.get("gpu_pass_timing", {}) as Dictionary).get("coherent_total_ms") if stats.get("gpu_pass_timing") is Dictionary else null,
-		"gpu_frame_time_ms": stats.get("gpu_frame_time_ms"),
+		"gpu_pass_coherent_total_ms": coherent_ms if coherent_ms != null and is_finite(float(coherent_ms)) else null,
+		"gpu_frame_time_ms": frame_ms if bool(stats.get("gpu_frame_time_valid", false)) and frame_ms != null and is_finite(float(frame_ms)) else null,
 		"gpu_frame_time_valid": stats.get("gpu_frame_time_valid"),
 		"drawn_node_ids": (Array(ids) if ids is PackedInt32Array else null),
 		"drawn_node_fades": (Array(fades) if fades is PackedFloat32Array else null),
