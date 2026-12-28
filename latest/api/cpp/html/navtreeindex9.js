@@ -1,7 +1,5 @@
 var NAVTREEINDEX9 =
 {
-"classGaussianSplattingPerformanceMonitors.html#aecdac0c477913bf04b1e2d7f0f0054ea":[1,0,137,2],
-"classGaussianSplattingPerformanceMonitors.html#af59edc5c79f38438cc17bd172f650972":[1,0,137,8],
 "classGaussianSplatting_1_1CameraCutDetector.html":[0,0,12,25],
 "classGaussianSplatting_1_1CameraCutDetector.html":[1,0,9,24],
 "classGaussianSplatting_1_1CameraCutDetector.html#a2d31229056ffc60e155d3ceae580f087":[0,0,12,25,1],
@@ -249,5 +247,7 @@ var NAVTREEINDEX9 =
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#a8c161752acca764bda58ba03ad2b65ea":[0,0,12,20,11],
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#a8c161752acca764bda58ba03ad2b65ea":[1,0,9,19,11],
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#aa1f167a2aaed8af3973b3ce14bae92d5":[0,0,12,20,14],
-"classGaussianSplatting_1_1GaussianSceneSerializer.html#aa1f167a2aaed8af3973b3ce14bae92d5":[1,0,9,19,14]
+"classGaussianSplatting_1_1GaussianSceneSerializer.html#aa1f167a2aaed8af3973b3ce14bae92d5":[1,0,9,19,14],
+"classGaussianSplatting_1_1GaussianSceneSerializer.html#aa22d771fe51faa9d2885251b606ed10d":[0,0,12,20,16],
+"classGaussianSplatting_1_1GaussianSceneSerializer.html#aa22d771fe51faa9d2885251b606ed10d":[1,0,9,19,16]
 };

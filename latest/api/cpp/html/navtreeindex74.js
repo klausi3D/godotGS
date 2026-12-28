@@ -1,7 +1,5 @@
 var NAVTREEINDEX74 =
 {
-"structspz_1_1PackedGaussian.html#a4f8fa459311a6f2e3550debacbd6b3bf":[1,0,50,2,1],
-"structspz_1_1PackedGaussian.html#a643383357b54c792fe21042dd007b261":[0,0,69,2,8],
 "structspz_1_1PackedGaussian.html#a643383357b54c792fe21042dd007b261":[1,0,50,2,8],
 "structspz_1_1PackedGaussian.html#a9a55855355527eb73a51493849d991af":[0,0,69,2,5],
 "structspz_1_1PackedGaussian.html#a9a55855355527eb73a51493849d991af":[1,0,50,2,5],

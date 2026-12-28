@@ -1,7 +1,5 @@
 var NAVTREEINDEX53 =
 {
-"structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a2b5d1f9eaf820c97e439fee2974e03ce":[1,0,154,1,1],
-"structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a54804ca46ba8dd01cec9f68df1c9e340":[1,0,154,1,9],
 "structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a62e04e2679b6eb89ee4eafa6d603eba1":[1,0,154,1,0],
 "structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a92487aa30f16490fa851c361925b41fa":[1,0,154,1,7],
 "structGsqPagedChunkPayloadSource_1_1DecodeStats.html#aab0ffc3569bd94193caa45ee21770983":[1,0,154,1,8],
@@ -249,5 +247,7 @@ var NAVTREEINDEX53 =
 "structInteractiveUniformData.html#aa04fb0825c9d83be8b7c86b3bb4dfd82":[1,0,185,6],
 "structInteractiveUniformData.html#ab6355db1bb5cc1c6b6310a33bc9cadd8":[1,0,185,3],
 "structInteractiveUniformData.html#abe738d268fc2d79321582f53321fc8ad":[1,0,185,2],
-"structInteractiveUniformData.html#ac7cd2f4221c4736a233420808a1ac3bb":[1,0,185,0]
+"structInteractiveUniformData.html#ac7cd2f4221c4736a233420808a1ac3bb":[1,0,185,0],
+"structLODConfig.html":[1,0,201],
+"structLODConfig.html#a0e9afe203aa3de42de4880b7b94a7d4e":[1,0,201,2]
 };

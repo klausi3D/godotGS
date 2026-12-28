@@ -142,10 +142,6 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a9967e070362c47cc73b8d1550fcbaf63" id="r_a9967e070362c47cc73b8d1550fcbaf63"><td class="memItemLeft" align="right" valign="top">Dictionary&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9967e070362c47cc73b8d1550fcbaf63">get_global_stats</a> () const</td></tr>
 <tr class="memdesc:a9967e070362c47cc73b8d1550fcbaf63"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns global statistics as a Dictionary.  <br /></td></tr>
 <tr id="pub-methods-3" class="groupHeader"><td colspan="2"><div class="groupHeader">Configuration</div></td></tr>
-<tr class="memitem:a1f1c72fe1d0e3aee08493c1f8b86b5de" id="r_a1f1c72fe1d0e3aee08493c1f8b86b5de"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1f1c72fe1d0e3aee08493c1f8b86b5de">set_gpu_sorting_enabled</a> (bool p_enabled)</td></tr>
-<tr class="memdesc:a1f1c72fe1d0e3aee08493c1f8b86b5de"><td class="mdescLeft">&#160;</td><td class="mdescRight">Deprecated / no-op: sets the reported gpu_sorting_enabled flag only.  <br /></td></tr>
-<tr class="memitem:a762fafc695db1331f982ad977b3b96ea" id="r_a762fafc695db1331f982ad977b3b96ea"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a762fafc695db1331f982ad977b3b96ea">is_gpu_sorting_enabled</a> () const</td></tr>
-<tr class="memdesc:a762fafc695db1331f982ad977b3b96ea"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the reported gpu_sorting_enabled flag (deprecated no-op; does not reflect the actual sort path).  <br /></td></tr>
 <tr class="memitem:aa1d30f9dd0bafcdf5b6d5e67e25d9c6f" id="r_aa1d30f9dd0bafcdf5b6d5e67e25d9c6f"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa1d30f9dd0bafcdf5b6d5e67e25d9c6f">set_shared_submission_device_enabled</a> (bool p_enabled)</td></tr>
 <tr class="memdesc:aa1d30f9dd0bafcdf5b6d5e67e25d9c6f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Enables or disables the shared submission device.  <br /></td></tr>
 <tr class="memitem:afa644a794e6a8551cfb3f15648b742d1" id="r_afa644a794e6a8551cfb3f15648b742d1"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afa644a794e6a8551cfb3f15648b742d1">is_shared_submission_device_enabled</a> () const</td></tr>
@@ -677,33 +673,6 @@ Friends</h2></td></tr>
 
 </div>
 </div>
-<a id="a762fafc695db1331f982ad977b3b96ea" name="a762fafc695db1331f982ad977b3b96ea"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a762fafc695db1331f982ad977b3b96ea">&#9670;&#160;</a></span>is_gpu_sorting_enabled()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool GaussianSplatManager::is_gpu_sorting_enabled </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p>Returns the reported gpu_sorting_enabled flag (deprecated no-op; does not reflect the actual sort path). </p>
-
-</div>
-</div>
 <a id="aa81227d99e9fc9ffa9b6dd7cb8ac04ec" name="aa81227d99e9fc9ffa9b6dd7cb8ac04ec"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aa81227d99e9fc9ffa9b6dd7cb8ac04ec">&#9670;&#160;</a></span>is_shared_submission_device()</h2>
 
@@ -852,31 +821,6 @@ Friends</h2></td></tr>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">p_handle</td><td>Handle returned by <a class="el" href="#a8173b6e8b07c7f8cfcbe50d78ec73d37" title="Acquires a shared dynamic asset handle with GPU buffers.">acquire_dynamic_asset()</a>. </td></tr>
-  </table>
-  </dd>
-</dl>
-
-</div>
-</div>
-<a id="a1f1c72fe1d0e3aee08493c1f8b86b5de" name="a1f1c72fe1d0e3aee08493c1f8b86b5de"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1f1c72fe1d0e3aee08493c1f8b86b5de">&#9670;&#160;</a></span>set_gpu_sorting_enabled()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">void GaussianSplatManager::set_gpu_sorting_enabled </td>
-          <td>(</td>
-          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_enabled</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p>Deprecated / no-op: sets the reported gpu_sorting_enabled flag only. </p>
-<dl class="params"><dt>Parameters</dt><dd>
-  <table class="params">
-    <tr><td class="paramname">p_enabled</td><td>Stored and reported, but does NOT change the sort path (GPU sorting is always used when available). Use the project setting rendering/gaussian_splatting/sorting/force_cpu_sort to force CPU sorting. </td></tr>
   </table>
   </dd>
 </dl>

@@ -1,7 +1,5 @@
 var NAVTREEINDEX19 =
 {
-"classgs__hlod__runtime_1_1NodeResidency.html#a2e075a6c101dd04c9fd8a6337f9ba8de":[1,0,25,1,40],
-"classgs__hlod__runtime_1_1NodeResidency.html#a2f1d3cb84fd179e4cf6261425345cdd4":[0,0,34,1,32],
 "classgs__hlod__runtime_1_1NodeResidency.html#a2f1d3cb84fd179e4cf6261425345cdd4":[1,0,25,1,32],
 "classgs__hlod__runtime_1_1NodeResidency.html#a330da4928979c9e92f9fd600f4317c78":[0,0,34,1,18],
 "classgs__hlod__runtime_1_1NodeResidency.html#a330da4928979c9e92f9fd600f4317c78":[1,0,25,1,18],
@@ -249,5 +247,7 @@ var NAVTREEINDEX19 =
 "classgs__transparent__order_1_1SplatBounds.html#a4e6b886709f227239308f988f0cc503b":[1,0,40,1,1],
 "classgs__transparent__order_1_1SplatBounds.html#a66b2e0ec8c3fe8790b907516dc5fd53c":[0,0,55,1,2],
 "classgs__transparent__order_1_1SplatBounds.html#a66b2e0ec8c3fe8790b907516dc5fd53c":[1,0,40,1,2],
-"classgs__world__frame_1_1OriginShiftHook.html":[0,0,58,2]
+"classgs__world__frame_1_1OriginShiftHook.html":[0,0,58,2],
+"classgs__world__frame_1_1OriginShiftHook.html":[1,0,42,2],
+"classgs__world__frame_1_1OriginShiftHook.html#a3fcbea4705f5dfd34dd4e53907c61547":[0,0,58,2,1]
 };

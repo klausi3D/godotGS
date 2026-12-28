@@ -1,7 +1,5 @@
 var NAVTREEINDEX59 =
 {
-"structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html#ada7d2dcbe2ee9961a724626066171334":[1,0,292,0,0],
-"structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html#ae6a3bb024069b9fa02af6c83be4c6559":[1,0,292,0,2],
 "structTileRenderer_1_1RenderResult.html":[1,0,292,1],
 "structTileRenderer_1_1RenderResult.html#a2de1f4c3d2ba96ba1aaa5f3087c5a073":[1,0,292,1,0],
 "structTileRenderer_1_1RenderResult.html#a59b58eab90e654d10918fd110ad7f2c3":[1,0,292,1,2],
@@ -249,5 +247,7 @@ var NAVTREEINDEX59 =
 "structgs__embedded__splats_1_1Place.html#abac8f59574c43177e85001d1442ceedf":[1,0,13,0,3],
 "structgs__embedded__splats_1_1Place.html#aceeb26fe6fa157b3728a3810c3d07174":[0,0,20,0,0],
 "structgs__embedded__splats_1_1Place.html#aceeb26fe6fa157b3728a3810c3d07174":[1,0,13,0,0],
-"structgs__embedded__splats_1_1Place.html#ae7749e53cd03f56267b18dfaade50a55":[0,0,20,0,1]
+"structgs__embedded__splats_1_1Place.html#ae7749e53cd03f56267b18dfaade50a55":[0,0,20,0,1],
+"structgs__embedded__splats_1_1Place.html#ae7749e53cd03f56267b18dfaade50a55":[1,0,13,0,1],
+"structgs__embedded__splats_1_1Search.html":[0,0,20,1]
 };
