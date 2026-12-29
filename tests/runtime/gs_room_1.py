@@ -694,7 +694,7 @@ def check_inspection(pictures: Path, section: str) -> bool:
     return all((pictures / name).read_bytes().startswith(b"\x89PNG\r\n\x1a\n") for name in expected)
 
 
-def _fly(args, work: Path, out: Path, scan: str) -> dict:
+def _fly(args, work: Path, out: Path, scan: str, *, deck_probe: bool = False) -> dict:
     from gs_room_1_flight_report import summarize
 
     worlds, _ = make_worlds(args.binary, work, scan)
@@ -708,8 +708,12 @@ def _fly(args, work: Path, out: Path, scan: str) -> dict:
             "recreate_world": args.recreate_world, "inspect": args.inspect,
             "free": args.free, "section": args.section, "stall_frame": args.stall_frame,
             "warmup_timeout_ms": args.warmup_timeout_ms}
+    driver = ()
+    if deck_probe:
+        plan["deck_probe"] = True
+        driver = ("--rendering-driver", "vulkan")
     (work / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
-    command = godot(args.binary, work, "--audio-driver", "Dummy", "--render-thread", "safe",
+    command = godot(args.binary, work, *driver, "--audio-driver", "Dummy", "--render-thread", "safe",
                     "--log-file", str(work / "engine.log"), "--resolution", f"{width}x{height}",
                     "--script", str(HERE / "gs_room_1_flight.gd"), "--", "--plan", str(work / "plan.json"))
     if args.deck:

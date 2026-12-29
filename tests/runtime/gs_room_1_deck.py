@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Optional GS-ROOM-1 Vulkan probe for the Steam Deck preset. Requires NumPy and a display to capture.
+
+  python tests/runtime/gs_room_1_deck.py --binary <editor> --out <new-folder>
+  python tests/runtime/gs_room_1_deck.py --binary <editor> --out <other-folder> --free
+  python tests/runtime/gs_room_1_deck.py --record <generated-flight.json>
+
+The generated flight advances 5,520 steps at 60 scene Hz. Its 92 scene seconds
+take about 184 wall seconds at the 30 fps cap. The engine limiter contributes
+to post-draw intervals. --free removes that cap without skipping any draws.
+A strict budget exceedance includes pacing jitter. GS timestamps cover only
+the splat passes. Neither clock measures Present or verifies Deck hardware.
+
+Exit 0 means data recorded or analyzed, irrespective of overruns. A previous
+full synthetic flight can be analyzed at its own settings, without rerunning
+Godot or rechecking images. No scan inputs, engine logs or images are exported.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import gs_room_1_flight_report as flight
+
+TARGET_HZ = 30
+
+
+def _timing(rows, start, key, distribution):
+    measured = [row for row in rows if row[key] is not None]
+    if not measured:
+        return {"samples": 0, "missing": len(rows), "over_budget": None}
+    return {
+        "samples": len(measured), "missing": len(rows) - len(measured),
+        "over_budget": sum(row[key] > 1000 / TARGET_HZ for row in measured),
+        **{k: distribution[k] for k in ("p50", "p95", "p99", "max")},
+        "slowest": [{"frame": r["frame"], "phase": r["phase"], "ms": r[key],
+                     "scene_s": r["frame"] / flight.HZ, "wall_s": (r["boundary_usec"] - start) / 1e6}
+                    for r in sorted(measured, key=lambda row: row[key], reverse=True)[:3]],
+    }
+
+
+def analyze(record, *, capture=None, free=False):
+    """Reuse the full serial, cooldown, switch, coverage and loss checks before counting."""
+    if (not isinstance(record, dict) or record.get("content") != "generated"
+            or record.get("inspection") is not False or record.get("keep_world_node") is not True):
+        raise ValueError("expected an unmodified full generated flight")
+    summary = flight.summarize(record)
+    if not summary["overall"]:
+        raise ValueError("incomplete or inconsistent measurements")
+    size, cap = record.get("size"), record.get("fps_cap")
+    outdoor = record["phases"]["outdoor"]
+    # A missing read starts at -1 in outdoor.gd. Never report that as a count.
+    copies, admitted, refused = (outdoor[key] if flight._integer(outdoor.get(key)) else None
+                                 for key in ("copies", "max_admitted", "max_refused"))
+    if (not isinstance(size, list) or len(size) != 2 or not all(type(v) is int and v > 0 for v in size)
+            or not flight._integer(cap) or type(record.get("deck_preset")) is not bool):
+        raise ValueError("invalid run settings")
+    active = (record["deck_preset"] and size == [1280, 800] and copies == 100 and cap in (0, TARGET_HZ)
+              and record.get("preset_before") is True and record.get("preset_after") is True)
+    errors = summary["errors"].copy()
+    if copies is None:
+        errors.append("missing outdoor copy count")
+    if capture is not None or record["deck_preset"]:
+        if admitted is None or refused is None:
+            errors.append("missing outdoor admission or refusal peak")
+        if admitted == 0:
+            errors.append("no outdoor admission observed")
+        if refused:
+            errors.append("outdoor object refusal observed")
+    if capture is not None:
+        if not active or cap != (0 if free else TARGET_HZ):
+            errors.append("preset readback mismatch")
+        if not capture["complete"]:
+            errors.append("flight including engine and picture checks incomplete")
+
+    rows = record["frames"]
+    mode = "ANALYZED" if capture is None else "RECORDED"
+    checks = "NOT RECHECKED" if capture is None else ("RECORDED" if capture["complete"] else "INCOMPLETE")
+    result = {
+        "schema": "gs-room-1/deck-probe/v1", "status": "INCOMPLETE" if errors else mode,
+        "errors": errors, "content": "generated", "size": size, "fps_cap": cap, "outdoor_copies": copies,
+        "outdoor_max_admitted": admitted, "outdoor_max_refused": refused,
+        "outdoor_scope": "Copies count spawned nodes. Independent renderer peaks sampled from spawn onward "
+                         "may come from different frames. Per-copy visibility and continuous admission are unmeasured.",
+        "preset_readback": "1280x800 Vulkan Forward+ MSAA off" if active else "UNVERIFIED",
+        "steam_deck_hardware": "UNVERIFIED", "present": "NOT MEASURED",
+        "engine_and_picture_checks": checks,
+        "frames": len(rows), "scene_hz": flight.HZ, "scene_s": len(rows) / flight.HZ,
+        "wall_s": (record["end_usec"] - record["start_usec"]) / 1e6,
+        "target_hz": TARGET_HZ, "budget_ms": 1000 / TARGET_HZ,
+        "scope": "Post-draw intervals include pacing and scene updates. GS GPU times cover splat passes only.",
+        "gpu_coverage": summary["overall"]["gpu_coverage"],
+    }
+    for key, length in (("commit", 40), ("binary_sha256", 64)):
+        value = record.get(key)
+        if isinstance(value, str) and len(value) == length and re.fullmatch("[0-9a-fA-F]+", value):
+            result[key] = value
+    for field, key in (("process_post_draw_ms", "frame_ms"), ("gs_gpu_ms", "gpu_ms")):
+        clock = result[field] = _timing(rows, record["start_usec"], key, summary["overall"][key])
+        phases = {name: data[key]["p95"] if data[key] else None for name, data in summary["phases"].items()}
+        clock["phase_p95"] = phases
+        measured = [name for name, value in phases.items() if value is not None]
+        clock["worst_phase_by_p95"] = max(measured, key=phases.get) if measured else None
+    return result
+
+
+def _capture(binary, free):
+    import gs_room_1 as room
+
+    # Bypass scan_path entirely, including the optional GS_ROOM_SCAN environment variable.
+    options = argparse.Namespace(binary=binary, deck=True, size=None, free=free, section="", stall_frame=-1,
+                                 inspect=False, recreate_world=False, reflection_probe=False, timeout=1500,
+                                 warmup_timeout_ms=60000)
+    with tempfile.TemporaryDirectory(prefix="gs-room-1-preset-") as directory:
+        work = Path(directory)
+        raw = work / "results"
+        raw.mkdir()
+        summary = room._fly(options, work, raw, scan="", deck_probe=True)
+        record = json.loads((raw / "flight.json").read_bytes())
+        result = analyze(record, capture=summary, free=free)
+        # Reuse the flight's numeric allowlist so diagnostics, log text and paths stay temporary.
+        filtered = room.private_record(record)
+        filtered.update(content="generated", preset_before=record.get("preset_before") is True,
+                        preset_after=record.get("preset_after") is True)
+        return result, filtered
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--binary")
+    source.add_argument("--record", type=Path)
+    parser.add_argument("--out", type=Path, help="new or empty folder, required for capture")
+    parser.add_argument("--free", action="store_true", help="capture without the 30 fps cap")
+    args = parser.parse_args(argv)
+    if (args.record and args.free) or (args.binary is not None and not args.out):
+        parser.error("--free applies only to capture, which requires --out")
+    out = args.out
+    try:
+        if out:
+            out.mkdir(parents=True, exist_ok=True)
+            if any(out.iterdir()):
+                parser.error("output folder must be empty")
+        if args.record:
+            result = analyze(json.loads(args.record.read_bytes()))
+        else:
+            binary = shutil.which(args.binary)
+            if not binary:
+                raise FileNotFoundError()
+            result, record = _capture(str(Path(binary).resolve()), args.free)
+            with (out / "flight.json").open("x", encoding="utf-8") as file:
+                json.dump(record, file, allow_nan=False)
+    except (OSError, ValueError, TypeError, KeyError, subprocess.TimeoutExpired) as error:
+        # Never pass through file names, engine messages or malformed input.
+        result = {"status": "UNAVAILABLE", "reason": type(error).__name__}
+    text = json.dumps(result, indent=2, allow_nan=False)
+    if out:
+        try:
+            with (out / "summary.json").open("x", encoding="utf-8") as file:
+                file.write(text + "\n")
+        except OSError:
+            return 1
+    print(text)
+    return 0 if result["status"] in ("ANALYZED", "RECORDED") else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
