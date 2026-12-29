@@ -10,6 +10,10 @@ extends SceneTree
 # With -- limited, keep the 12 MiB atlas limit throughout the same-size run.
 # With -- same (63 MiB), switch both nodes together at frames 27 and 56
 # to new shared assets of unchanged size, first green and then red.
+# With -- approach or -- resize (72 MiB), keep the shared asset, but halve the
+# camera distance or enlarge the window at frame 27. The spare atlas space must
+# give way to the larger view: both objects draw again within YIELD_FRAMES.
+# Add control as a second argument on a build that never takes the space.
 # These are the earliest switch frames. Keep checking the same view until
 # its asynchronous samples arrive before switching to the next asset.
 const GsRuntimeReport := preload("gs_runtime_report.gd")
@@ -23,6 +27,8 @@ const REGROW_START := 56
 const REGROW_END := 104
 const EXTRA_ROWS := 60
 const MAX_REFUSALS := 3
+const YIELD_FRAMES := 12
+const YIELD_STEADY := 30
 const CENTRE_PX := 80
 const PROBE_COUNT := 29 * 29
 const LIVE := "hlod_route_live_bytes_by_source"
@@ -53,7 +59,10 @@ var _wide := OS.get_cmdline_user_args().has("wide")
 var _limited := OS.get_cmdline_user_args().has("limited")
 var _same := OS.get_cmdline_user_args().has("same") or _limited or _wide
 var _three_phases := _regrow or _same
-var _budget_mb := 63 if _three_phases else 65
+var _approach := OS.get_cmdline_user_args().has("approach")
+var _yield := _approach or OS.get_cmdline_user_args().has("resize")
+var _control := OS.get_cmdline_user_args().has("control")
+var _budget_mb := 63 if _three_phases else (72 if _yield else 65)
 var _budget_bytes := _budget_mb * 1048576
 var _frame := 0
 var _deadline := 0
@@ -99,21 +108,21 @@ func _asset(m_per_px: float, green: bool, extra_rows := 0) -> GaussianSplatAsset
 	return asset
 
 
-func _patch(image: Image, x_centre: int) -> Dictionary:
+func _patch(image: Image, x_centre: int, y_centre := 192) -> Dictionary:
 	var red := 0
 	var green := 0
 	var dark := 0
-	for y in range(136, 249, 4):
+	for y in range(y_centre - 56, y_centre + 57, 4):
 		for x in range(x_centre - 56, x_centre + 57, 4):
 			var c := image.get_pixel(x, y)
 			red += int(c.r >= 0.5 and maxf(c.g, c.b) <= 0.1)
 			green += int(c.g >= 0.5 and maxf(c.r, c.b) <= 0.1)
 			dark += int(c.v < 0.1)
-	return {"red": red, "green": green, "dark": dark, "centre": image.get_pixel(x_centre, 192).to_html()}
+	return {"red": red, "green": green, "dark": dark, "centre": image.get_pixel(x_centre, y_centre).to_html()}
 
 
 func _finish(reason: String) -> void:
-	if reason.is_empty() and (not _metrics.has("a_last") or not _metrics.has("b_scratch") \
+	if reason.is_empty() and not _yield and (not _metrics.has("a_last") or not _metrics.has("b_scratch") \
 			or (_three_phases and not _metrics.has("c_scratch")) or _metrics["drain_draws"] == 0):
 		reason = "Missing draw window, scratch evidence or final readbacks"
 	_metrics["error"] = reason
@@ -292,8 +301,9 @@ func _main() -> void:
 	if RenderingServer.get_rendering_device() == null or OS.has_feature("headless"):
 		_finish("Native RD required")
 		return
-	if OS.get_cmdline_user_args().size() > 1 or (not _three_phases and not OS.get_cmdline_user_args().is_empty()):
-		_finish("Expected no argument, same, limited, wide, regrow or fallback")
+	if OS.get_cmdline_user_args().size() > 1 + int(_yield and _control) \
+			or (not _three_phases and not _yield and not OS.get_cmdline_user_args().is_empty()):
+		_finish("Expected no argument, same, limited, wide, regrow, fallback, approach [control] or resize [control]")
 		return
 	if _three_phases:
 		_metrics["c_draws"] = 0
@@ -332,6 +342,9 @@ func _main() -> void:
 	root.add_child(_right)
 	_deadline = Time.get_ticks_msec() + 60000
 	var problem := await _window("a", BEFORE)
+	if _yield:
+		_finish(await _larger_view(camera) if problem.is_empty() else problem)
+		return
 	if problem.is_empty():
 		if _same:
 			_left.splat_asset = replacement
@@ -347,6 +360,61 @@ func _main() -> void:
 	if problem.is_empty():
 		problem = await _drain()
 	_finish(problem)
+
+
+# The mandatory storage of a larger view comes before the optional atlas space.
+func _larger_view(camera: Camera3D) -> String:
+	var reserved: Variant = _metrics["last"]["reserved"]
+	_metrics["mode"] = OS.get_cmdline_user_args()
+	_metrics["reserved_before"] = reserved
+	if not reserved is int or reserved != (0 if _control else 2 * COUNT):
+		return "Premise: unexpected spare atlas space before the larger view"
+	var view := VIEW
+	var centre := CENTRE_PX
+	if _approach:
+		camera.position.z *= 0.5
+		centre *= 2
+	else:
+		view = Vector2i(656, 400)
+		centre = roundi(centre * float(view.y) / VIEW.y)
+		root.size = view
+	var gap := 0
+	var steady := 0
+	var reasons := {}
+	while steady < YIELD_STEADY and Time.get_ticks_msec() < _deadline:
+		await GsRuntimeReport.frame_drawn()
+		_frame += 1
+		var image := root.get_texture().get_image()
+		var s := _left.get_renderer().get_render_stats()
+		if image == null or image.get_size() != view:
+			return "Wrong image size"
+		if not s.get("hlod_route_peak_bytes") is int or s["hlod_route_peak_bytes"] > _budget_bytes or s.get("hlod_budget_g_bytes") != _budget_bytes:
+			return "Frame %d: over budget or no ledger" % _frame
+		var left := _patch(image, view.x / 2 - centre, view.y / 2)
+		var right := _patch(image, view.x / 2 + centre, view.y / 2)
+		var losses := 0
+		for key in LOSSES:
+			if not s.get(key) is int:
+				return "Missing loss counter " + key
+			losses += s[key]
+		var complete: bool = left["red"] == PROBE_COUNT and right["red"] == PROBE_COUNT and s.get("hlod_active") == true
+		_metrics["view_last"] = {"frame": _frame, "left": left, "right": right, "reason": s.get("hlod_reason"), "losses": losses,
+				"reserved": s.get("hlod_object_tail_reserved_records"), "overlap": s.get("hlod_overlap_capacity_records"),
+				"owned": s.get("hlod_route_owned_bytes"), "peak": s["hlod_route_peak_bytes"], "rebuild": s.get("hlod_last_rebuild_reason")}
+		if complete:
+			steady += 1
+			_report.ok()
+			continue
+		if steady > 0:
+			return "Frame %d: a complete view was lost again" % _frame
+		gap += 1
+		var key := str(s.get("hlod_reason"))
+		reasons[key] = reasons.get(key, 0) + 1
+		_metrics["gap_frames"] = gap
+		_metrics["gap_reasons"] = reasons
+		if gap > YIELD_FRAMES:
+			return "Both objects did not draw again within %d frames" % YIELD_FRAMES
+	return "" if steady >= YIELD_STEADY else "Timed out"
 
 
 func _window(phase: String, minimum: int) -> String:

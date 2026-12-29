@@ -120,6 +120,8 @@ struct ResourceState {
     bool hlod_objects_only = false;
     uint64_t hlod_objects_only_generation = 0;
     uint64_t hlod_objects_only_serial = 0;
+    // The view was refused grid, overlap or scratch beside the optional atlas reserve of a shared pair: rebuild without the reserve.
+    bool hlod_placement_reserve_yields = false;
     // PR-11a-3b-2: the objects-only bundle was built for a frame whose world route is open but cannot serve it (the edited
     // world's F-2 frame, or the emergency brake): it draws the node instances without the world. Its contract stays current
     // while the world route is open; the next frame's world attempt releases it first. Cleared with the bundle.

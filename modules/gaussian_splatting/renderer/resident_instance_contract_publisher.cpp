@@ -2304,6 +2304,7 @@ void GaussianSplatRenderer::release_hlod_resources(bool p_renderer_teardown) {
         state.hlod_page_store.reset();
     }
     release_hlod_bundle(state.hlod_relative);
+    state.hlod_placement_reserve_yields = false;
     state.device_vram_ledger.clear_hlod_reports();
     // The record storage outlives the bundle. What the last view needed of it does not count for the next one. The wait after an
     // exchange that did not last stays: a rebuild must not end it.
@@ -2501,6 +2502,7 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
     const uint32_t relative_capacity = held ? state.hlod_relative_capacity : hlod_splat_capacity(world.leaves(),
             world.present() ? world.generation : HLOD_OBJECTS_ONLY_RESERVE_KEY, region, world.present());
     if (relative_capacity != state.hlod_relative_capacity) { return resources_changed("capacity"); }
+    if (state.hlod_placement_reserve_yields) { return resources_changed("placement_reserve_yields"); }
     const bool streaming = state.hlod_streaming;
     const uint32_t sort_capacity = relative_capacity;
     const SortBufferHandles sort = subsystem_state.sorting_pipeline->get_buffer_handles();
@@ -8093,6 +8095,11 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     auto optional_headroom = [&](uint64_t p_mandatory) -> uint64_t {
         return device_guard || budget_hold ? 0u : ResidentAtlasBudget::hlod_optional_growth_headroom(route_limit, route_bytes, p_mandatory);
     };
+    // What a view must have comes before the optional reserve of a shared pair. Bytes that still retire are waited for first.
+    const auto placement_reserve_yields = [&]() {
+        if (state.hlod_objects_only && state.hlod_instance_region.reserved_records && !device_guard && !budget_hold &&
+                !state.hlod_route_ledger.retiring_bytes()) { state.hlod_placement_reserve_yields = true; }
+    };
     // #1472: the world's overlap seed, from its drawn budget and no longer from every leaf; the same value at every use
     // below and in provision_hlod_route_frame().
     const uint32_t world_overlap_seed = tile->clamp_hlod_overlap_records(
@@ -8550,6 +8557,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                         });
             }
             TileRenderer::HlodOverlapGrowth growth = tile->ensure_hlod_overlap_capacity(exact, offered, room);
+            if (growth == TileRenderer::HlodOverlapGrowth::REFUSED_HEADROOM) { placement_reserve_yields(); }
             struct Single {
                 uint32_t exact, padded;
                 bool world;
@@ -8697,6 +8705,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 wanted_bytes, state.device_vram_ledger.headroom());
         if (action == ResidentAtlasBudget::HlodViewGridAction::REFUSE_MEMORY) {
             if (state.hlod_incoming.stream.active) { _refuse_incoming_world(); } // The view goes first.
+            placement_reserve_yields();
             // Plan section 2.4 (resize growth): a streamed pool shrinks for the grid first. The next publication re-prices it
             // with these bytes counted (try_publish_hlod_resident_contract); this view is refused until then.
             if (state.hlod_streaming) {
@@ -8787,6 +8796,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 if (!exchange_object_records(initial.original_exact)) { return fallback("resource_ledger_unavailable"); }
             }
         }
+        if (denied_scratch) { placement_reserve_yields(); }
         return fallback("tile_capacity_warmup_or_memory_limit");
     }
     if (first_replacement) { initial = {}; }
