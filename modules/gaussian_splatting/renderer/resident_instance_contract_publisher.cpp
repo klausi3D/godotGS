@@ -8097,7 +8097,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     };
     // What a view must have comes before the optional reserve of a shared pair. Bytes that still retire are waited for first.
     const auto placement_reserve_yields = [&]() {
-        if (state.hlod_objects_only && state.hlod_instance_region.reserved_records && !device_guard && !budget_hold &&
+        if (state.hlod_objects_only && state.hlod_instance_region.reserved_records && !budget_hold &&
                 !state.hlod_route_ledger.retiring_bytes()) { state.hlod_placement_reserve_yields = true; }
     };
     // #1472: the world's overlap seed, from its drawn budget and no longer from every leaf; the same value at every use
@@ -8557,7 +8557,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                         });
             }
             TileRenderer::HlodOverlapGrowth growth = tile->ensure_hlod_overlap_capacity(exact, offered, room);
-            if (growth == TileRenderer::HlodOverlapGrowth::REFUSED_HEADROOM) { placement_reserve_yields(); }
+            // Under the device guard overlap growth is refused with or without the reserve. The grid and the scratch are not.
+            if (growth == TileRenderer::HlodOverlapGrowth::REFUSED_HEADROOM && !device_guard) { placement_reserve_yields(); }
             struct Single {
                 uint32_t exact, padded;
                 bool world;
