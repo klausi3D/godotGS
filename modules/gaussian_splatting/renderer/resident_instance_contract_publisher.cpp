@@ -15,6 +15,7 @@
 #include "hlod_projection_indices.h"
 #include "hlod_world_placement.h"
 #include "hlod_objects_only.h"
+#include "hlod_object_coverage.h"
 #include "../core/gs_low_pass_compensation.h"
 #include "hlod_route_exit.h"
 #include "hlod_lod_off_cut.h"
@@ -1709,6 +1710,7 @@ bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_r
         asset.first_chunk = r_payload.region.chunk_count;
         asset.first_record = r_payload.region.records;
         const AABB bounds = data->get_aabb();
+        gs_hlod_bundle::ObjectCoverage coverage(bounds);
         asset.bounds_center = bounds.get_center();
         asset.bounds_radius = (bounds.size * 0.5f).length();
         AssetMetaGPU meta = {};
@@ -1787,6 +1789,7 @@ bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_r
                 double s[3] = { std::fabs(double(g.scale.x)), std::fabs(double(g.scale.y)), std::fabs(double(g.scale.z)) };
                 std::sort(s, s + 3);
                 asset.footprint += 36.0 * s[1] * s[2];
+                coverage.add(g.position, s[1] * s[2], g.opacity);
             }
             asset.max_chunk_splats = MAX(asset.max_chunk_splats, chunk.count);
             ++asset.chunk_count;
@@ -1795,6 +1798,12 @@ bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_r
             r_payload.region.records += chunk.count;
         }
         if (!std::isfinite(asset.footprint)) { r_reason = "hlod_instance_footprint_invalid"; return false; }
+        // All chunks of this asset share the hint. The draw's project/renderer override is evaluated later.
+        if (coverage.dense()) {
+            for (uint32_t j = 0; j < asset.chunk_count; ++j) {
+                r_payload.chunk_meta[asset.first_chunk + j].flags |= GS_GPU_CHUNK_FLAG_DENSE_OBJECT;
+            }
+        }
         meta.chunk_index_count = asset.chunk_count;
         meta.lod_ranges[0].base = asset.first_chunk;
         meta.lod_ranges[0].count = asset.chunk_count;

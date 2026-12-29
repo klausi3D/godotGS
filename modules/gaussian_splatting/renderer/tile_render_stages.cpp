@@ -352,7 +352,7 @@ TileRenderParamsGPU TileRenderer::TileRenderParamsBuilder::build_params(const Re
 	// [0, 0.99] so callers cannot accidentally cull every splat (1.0 would
 	// reject all opacities since the test is opacity <= alpha_clip).
 	params.opacity_culling_config[2] = CLAMP(p_params.alpha_clip, 0.0f, 0.99f);
-	params.opacity_culling_config[3] = 0.0f; // reserved
+	params.opacity_culling_config[3] = p_params.automatic_object_coverage ? 1.0f : 0.0f;
 	// LOD blending configuration (LODGE technique)
 	params.lod_blend_config[0] = p_params.lod_blend_factor;
 	params.lod_blend_config[1] = p_params.lod_blend_enabled ? 1.0f : 0.0f;

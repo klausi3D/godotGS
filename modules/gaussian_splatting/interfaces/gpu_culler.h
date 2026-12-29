@@ -50,6 +50,8 @@ public:
         float lod_max_distance = 150.0f;
         bool lod_bias_override = false;
         bool lod_min_screen_size_override = false;
+        bool lod_auto_object_size = false;
+        bool tiny_radius_override = false; // Even an explicit 0.3 px requests a hard cutoff.
         bool lod_max_distance_override = false;
         float lod_cached_min_screen_threshold = 0.0f;
         float lod_cached_max_distance = 0.0f;
@@ -87,6 +89,11 @@ public:
         float distance_cull_max_rate = 0.5f;
     };
 
+    static bool use_automatic_object_coverage(const CullingConfig &p_config) {
+        return p_config.lod_enabled && p_config.lod_auto_object_size && !p_config.lod_min_screen_size_override &&
+                Math::is_equal_approx(p_config.lod_bias, 1.0f) && Math::is_equal_approx(p_config.lod_project_bias, 1.0f);
+    }
+
     struct CullingState {
         LocalVector<uint32_t> culled_indices;
         LocalVector<float> culled_distances_sq;
@@ -104,7 +111,7 @@ public:
         float cull_time_ms = 0.0f;
         int culling_octree_max_depth = 8;
         uint32_t culling_min_gaussians = 32;
-        float tiny_splat_screen_radius_px = 0.3f; // drop subpixel splats (minor axis < 0.3px) to prevent tile overflow (#797)
+        float tiny_splat_screen_radius_px = 0.3f; // Sampling edge and, outside automatic dense coverage, a depth cutoff.
         float tiny_splat_screen_radius_baseline = 0.3f;
         // Overflow auto-tuner: DISABLED by default (January 2025)
         // The auto-tuner's feedback loop caused exponential splat decay bug:

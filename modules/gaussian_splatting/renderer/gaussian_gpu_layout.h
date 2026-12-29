@@ -40,6 +40,7 @@ inline Vector3 gs_decode_sh_snorm10(uint32_t p_packed, float p_scale) {
 }
 static constexpr uint32_t GS_GPU_ASSET_FLAG_IS_2D = 1u << 0u;
 static constexpr uint32_t GS_GPU_ASSET_FLAG_DC_LINEAR_RGB = 1u << 1u;
+static constexpr uint32_t GS_GPU_CHUNK_FLAG_DENSE_OBJECT = 1u << 2u; // HLOD object chunks only.
 
 inline uint32_t gs_pack_sh_metadata(uint32_t p_stored_first, uint32_t p_stored_high, uint32_t p_encoded_total,
         GaussianDCEncoding p_dc_encoding, uint32_t p_sh_encoding) {
@@ -509,7 +510,7 @@ struct alignas(16) TileRenderParamsGPU {
     float sh_decode_config[4];
     // Opacity-aware culling (FlashGS): x=enabled (bool), y=visibility_threshold (tau),
     // z=alpha_clip (optional per-splat hard cull at projection),
-    // w=reserved
+    // w=automatic coverage for dense placed objects
     // When enabled, splat radii are calculated as: r = sqrt(2 * ln(alpha/tau) * lambda_max)
     // This reduces tile-Gaussian pairs by ~94% for low-opacity splats
     float opacity_culling_config[4];
@@ -730,7 +731,8 @@ struct alignas(16) InstanceDepthParamsGPU {
     float camera_position_ortho[4]; // xyz = camera position, w = orthographic flag (1.0 or 0.0)
     float cull_screen_distance[4]; // x = pixel_scale_y, y = tiny_splat_radius_px, z = min_screen_threshold_px, w = max_distance_sq
     float cull_frustum_radius[4]; // x = radius_multiplier, y = frustum_plane_slack, z = enable_frustum, w = instance SH policy (gs_pack_instance_sh_policy)
-    // x = the records the atlas buffer holds (0 = unknown: the shader falls back to the array length); yzw unused.
+    // x = the records the atlas buffer holds (0 = unknown: the shader falls back to the array length); y = automatic object size filter,
+    // z = allow dense objects to bypass the default tiny radius in the depth pass, w unused.
     // depth_compute.glsl bounds the HLOD page lookup with it instead of atlas_gaussian_buffer.gaussians.length(): on the
     // RTX 3090 (Windows, Vulkan) the array length of an atlas binding above 2^31 bytes is wrong and every splat was
     // rejected (BV-17). The other shaders that share this UBO declare only its prefix.
