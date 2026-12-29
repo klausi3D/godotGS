@@ -28,17 +28,14 @@ needs BOTH a `no_assertions_reason` string in the payload AND an unexpired entry
 `issue_url`, `owner`, `expires_utc`); an entry whose scenario reports `assertions > 0`
 fails as stale and must be removed in the same change.
 
-**Advisory ladder (step 1, current):** a clean exit with NO marker classifies as the
-advisory status `no_completion_marker` — visible in the report, counted in
-`summary["no_completion_marker"]`, printed as `[ADVISORY]`, and not a failure. The
-fail-closed flip (step 2) is a later PR gated on a measurable soak: **5 consecutive runs
-of each CI-invoked profile (`headless-ci`, `streaming-gpu-ci`, `release-ci`), each
-preserved report showing `no_completion_marker == 0` with a marker recorded for every
-scenario the profile selected**, plus a code-level assertion that the soaked profiles'
-union covers all 11 GDScript registry scenarios. The two C++ scenarios run in no CI lane
-(`--skip-cpp` is universal), so their arming evidence is a recorded run without
-`--skip-cpp` produced by the flip PR itself. Full contract and the step-2
-assertion-floor obligation (ratchet against the immutable review base, per #914 A1):
+**A missing marker is a failure.** Only a profile that sets `fail_on_skip` to `false` and
+needs no renderer proof still records the advisory status `no_completion_marker`; no shipped
+CI profile does. Two more checks keep absence from passing: every GDScript registry scenario
+must be selected by at least one CI profile (`headless-ci`, `streaming-gpu-ci`, `release-ci`
+or `gs-combined-1`), and a run that executes no scenario fails. The two C++ scenarios run in
+no CI lane (`--skip-cpp` is universal). Per-scenario assertion minimums are not pinned yet;
+one assertion is enough today. Full contract and the assertion-floor obligation (ratchet
+against the immutable review base, per #914 A1):
 `run_runtime_validation.py`'s module docstring and
 `docs/architecture/adr-phase1-guard-hardening.md` section 4.
 

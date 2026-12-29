@@ -1226,7 +1226,7 @@ class ProjectPathContainmentIsEnforcedTests(unittest.TestCase):
                         "ensure_synthetic_assets",
                         side_effect=lambda binary: prepared.append(binary),
                     ), \
-                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[]), \
+                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[_passed_result()]), \
                     contextlib.redirect_stdout(buffer):
                 code = runtime_validation.main()
         return code, prepared, buffer.getvalue()
@@ -1292,7 +1292,7 @@ class SyntheticAssetFloorWiringTests(unittest.TestCase):
                         "ensure_synthetic_assets",
                         side_effect=lambda binary: calls.append(binary),
                     ), \
-                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[]), \
+                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[_passed_result()]), \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(runtime_validation.main(), 0)
 
@@ -1314,7 +1314,7 @@ class SyntheticAssetFloorWiringTests(unittest.TestCase):
             ]
             with mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(runtime_validation, "ensure_synthetic_assets") as prep, \
-                    mock.patch.object(runtime_validation, "run_cpp_harnesses", return_value=[]) as cpp, \
+                    mock.patch.object(runtime_validation, "run_cpp_harnesses", return_value=[_passed_result()]) as cpp, \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(runtime_validation.main(), 0)
 
@@ -1337,7 +1337,7 @@ class SyntheticAssetFloorWiringTests(unittest.TestCase):
             ]
             with mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(runtime_validation, "ensure_synthetic_assets") as prep, \
-                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[]) as gd, \
+                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[_passed_result()]) as gd, \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(runtime_validation.main(), 0)
 
@@ -1381,7 +1381,7 @@ class SyntheticAssetFloorWiringTests(unittest.TestCase):
             ]
             with mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(runtime_validation, "ensure_synthetic_assets") as prep, \
-                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[]), \
+                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[_passed_result()]), \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(runtime_validation.main(), 0)
 
@@ -2056,6 +2056,12 @@ def _raw_result(name: str, *, exit_code: int = 0, stdout: str = "", stderr: str 
         stdout=stdout,
         stderr=stderr,
     )
+
+
+def _passed_result(name: str = "Stubbed Scenario"):
+    result = _raw_result(name)
+    result.status = "passed"
+    return result
 
 
 def _classify(result, allowlist=None, *, fail_on_skip=True):
@@ -2857,6 +2863,40 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
             _raw_result("Resident HLOD Main View", stdout="[RUNTIME_SKIP] missing GPU\n"),
             fail_on_skip=False, allow_skip_tests={"Resident HLOD Main View"})
         self.assertEqual(result.status, "failed")
+
+    def test_every_registered_scenario_runs_in_a_ci_profile(self) -> None:
+        shipped = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))
+        runtime_validation._validate_every_scenario_has_a_ci_profile(shipped)
+        for scenario in runtime_validation.GDS_TESTS:
+            config = json.loads(json.dumps(shipped))
+            for profile in config["profiles"].values():
+                profile["gd_tests"] = [name for name in profile.get("gd_tests", []) if name != scenario]
+            with self.subTest(scenario=scenario), self.assertRaises(ValueError) as raised:
+                runtime_validation._validate_every_scenario_has_a_ci_profile(config)
+            if all(config["profiles"][name]["gd_tests"] for name in runtime_validation.CI_PROFILES):
+                self.assertIn(scenario, str(raised.exception))
+        for name in runtime_validation.CI_PROFILES:
+            config = json.loads(json.dumps(shipped))
+            config["profiles"][name]["gd_tests"] = []
+            with self.subTest(empty=name), self.assertRaisesRegex(ValueError, name):
+                runtime_validation._validate_every_scenario_has_a_ci_profile(config)
+
+    def test_loading_the_shipped_config_checks_ci_coverage(self) -> None:
+        with mock.patch.dict(runtime_validation.GDS_TESTS, {"Orphaned Scenario": SCRIPT}), \
+                self.assertRaisesRegex(ValueError, "No CI profile runs: Orphaned Scenario"):
+            runtime_validation._load_scenario_config(runtime_validation.DEFAULT_SCENARIO_CONFIG)
+
+    def test_a_run_without_any_scenario_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "report.json"
+            argv = [str(SCRIPT), "--profile", "headless-ci", "--skip-cpp", "--skip-gd", "--report-path", str(report)]
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(runtime_validation, "_source_commit", return_value=None), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(runtime_validation.main(), 1)
+            result = json.loads(report.read_text(encoding="utf-8"))
+            self.assertEqual([row["name"] for row in result["tests"]], ["Required Scenario Execution"])
+            self.assertEqual(result["failed"], 1)
 
     def test_full_required_profile_cannot_omit_execution(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

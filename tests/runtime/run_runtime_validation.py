@@ -59,10 +59,10 @@ uploads its own):
      (headless-ci, streaming-gpu-ci, release-ci) whose preserved report shows
      `summary["no_completion_marker"] == 0` and a completion marker recorded
      for every scenario that profile selected.
-  2. Union coverage: the soaked profiles must between them select all
-     GDS_TESTS scenarios; the flip PR asserts this in code, derived from
-     runtime_scenarios.json and GDS_TESTS, failing loudly and naming any
-     orphaned scenario.
+  2. Union coverage: the soaked profiles and gs-combined-1 (which alone
+     selects its two variants) must between them select all GDS_TESTS
+     scenarios. _validate_every_scenario_has_a_ci_profile() checks this at
+     config load and names any orphaned scenario.
 
 The two C++ scenarios run in no CI lane (--skip-cpp is universal); their arming
 evidence is a recorded run without --skip-cpp produced by the flip PR itself
@@ -294,6 +294,8 @@ GS_COMBINED_1_SCENARIOS = {"GS-COMBINED-1 Variant A": "A", "GS-COMBINED-1 Varian
 # The harness's CPU occlusion test on its own, headless: it judges no image.
 GS_COMBINED_1_OCCLUDERS = "GS Combined Occluder Geometry"
 GS_COMBINED_1_PROFILE = "gs-combined-1"
+# The profiles that CI runs. Together they must select every GDScript scenario.
+CI_PROFILES = ("headless-ci", *HLOD_REQUIRED_PROFILES, GS_COMBINED_1_PROFILE)
 GS_COMBINED_1_PROJECT = RUNTIME_DIR / "gs_combined_1_project"
 GS_COMBINED_1_VERDICT = RUNTIME_DIR / "gs_combined_1_verdict.py"
 GS_COMBINED_1_GPU_STATE = RUNTIME_DIR / "gs_combined_1_gpu_state.py"
@@ -2287,6 +2289,20 @@ def _validate_gs_combined_1_profile_wiring(config: Dict[str, object]) -> None:
         raise ValueError(f"{GS_COMBINED_1_PROFILE} must run on gpu-vulkan with fail_on_skip.")
 
 
+def _validate_every_scenario_has_a_ci_profile(config: Dict[str, object]) -> None:
+    # #891: a scenario that no CI profile selects never runs, and a run without it is green.
+    profiles = config.get("profiles", {})
+    covered = set()
+    for name in CI_PROFILES:
+        profile = profiles.get(name) if isinstance(profiles, dict) else None
+        if not isinstance(profile, dict) or not profile.get("gd_tests"):
+            raise ValueError(f"Required CI profile {name} is missing or selects no GDScript scenario.")
+        covered.update(profile["gd_tests"])
+    orphans = sorted(set(GDS_TESTS) - covered)
+    if orphans:
+        raise ValueError(f"No CI profile runs: {', '.join(orphans)}.")
+
+
 def _load_scenario_config(path: Path) -> Dict[str, object]:
     with path.open("r", encoding="utf-8") as handle:
         raw = json.load(handle)
@@ -2354,6 +2370,7 @@ def _load_scenario_config(path: Path) -> Dict[str, object]:
     if path.resolve() == DEFAULT_SCENARIO_CONFIG.resolve():
         _validate_hlod_profile_wiring(raw)
         _validate_gs_combined_1_profile_wiring(raw)
+        _validate_every_scenario_has_a_ci_profile(raw)
 
     return raw
 
@@ -3005,6 +3022,12 @@ def main() -> int:
                 reason = f"Required {scenario} result missing or duplicated in the {GS_COMBINED_1_PROFILE} profile."
                 all_results.append(TestResult(name=f"Required {scenario} Execution", command=[],
                     duration=0.0, exit_code=1, stdout="", stderr=reason, reasons=[reason]))
+
+    if not all_results:
+        # "Nothing ran" is not "everything passed".
+        reason = "No runtime scenario was executed."
+        all_results.append(TestResult(name="Required Scenario Execution", command=[],
+            duration=0.0, exit_code=1, stdout="", stderr=reason, reasons=[reason]))
 
     summary = summarise(all_results)
     summary["schema"] = REPORT_SCHEMA
