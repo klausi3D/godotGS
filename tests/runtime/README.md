@@ -254,7 +254,8 @@ The Deck preset on a PC does not establish hardware support. Splat reflections r
 The chrome sphere normally reflects a procedural sky. Use `--reflection-probe` to reproduce
 the extra views from a real probe. A missing render texture fails the run.
 The door swaps assets on the existing world node. `--recreate-world` instead tears down
-the node as in the original room. Frames without world draws, source drops and record losses
+the node as in the original room. The last losses of the old node cannot be read then, so such a
+run always ends INCOMPLETE; its times remain in the report. Frames without world draws, source drops and record losses
 are reported separately and prevent a clean result. Loss readbacks arrive some draws late, so the
 flight keeps drawing after the last timed draw until two more have completed (`drop_tail`).
 The outdoor section needs every spawned object admitted at its peak and none refused. This
