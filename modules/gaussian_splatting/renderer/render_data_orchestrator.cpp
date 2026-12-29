@@ -641,6 +641,7 @@ Error GaussianSplatRenderer::_apply_world_submission_contract(const WorldSubmiss
     }
     const bool world_replaced = get_resource_state().hlod_snapshot != p_contract.hlod_snapshot;
     if (world_replaced && !_handoff_incoming_draw_outputs(p_contract.hlod_snapshot, p_contract.hlod_owner_key, admission)) {
+        world_handoff_refused.store(true);
         WARN_PRINT("[GaussianSplatRenderer] Paged world draw handoff unavailable. The installed world keeps drawing.");
         return ERR_UNAVAILABLE;
     }
