@@ -2318,6 +2318,12 @@ TEST_CASE("[GaussianSplatting][RenderThread] sorting strategy changes publish a 
 	ps->emit_signal("settings_changed");
 	read(Algorithm::BITONIC, 97);
 	CHECK(SortingStrategyConfig::load_from_project_settings().force_algorithm == Algorithm::BITONIC);
+	// A script edits a setting and creates the first splat node in the same call: settings_changed is
+	// still queued when the renderer initializes, but its sorter has to see the edit.
+	ps->set_setting(algorithm.key, int(Algorithm::RADIX));
+	ps->set_setting(history.key, 83);
+	test.renderer->initialize();
+	read(Algorithm::RADIX, 83);
 }
 
 TEST_CASE("[GaussianSplatting][RenderThread] sorting reload never changes live GPU settings on the caller or after a refusal") {

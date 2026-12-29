@@ -30,6 +30,7 @@ using GaussianSplatting::ScopedGpuMarker;
 #include "core/math/math_defs.h"
 #include "core/math/math_funcs.h"
 #include "core/os/os.h"
+#include "core/os/thread.h"
 #include "core/variant/variant.h"
 #include "core/templates/hash_set.h"
 #include "core/math/random_pcg.h"
@@ -1397,6 +1398,11 @@ String GaussianSplatRenderer::get_resident_backend_reason() const {
 
 void GaussianSplatRenderer::initialize() {
     const uint64_t init_start_usec = OS::get_singleton() ? OS::get_singleton()->get_ticks_usec() : 0;
+    // ProjectSettings queues settings_changed. Publish an edit made in this same call sweep now,
+    // or the first sorter is built from the previous snapshot and keeps it.
+    if (Thread::is_main_thread() && ProjectSettings::get_singleton()) {
+        SortingStrategyConfig::initialize_from_project_settings();
+    }
     bool dispatch_submitted = false;
     if (_dispatch_call_on_render_thread_blocking(
                 callable_mp(this, &GaussianSplatRenderer::_initialize_on_render_thread),
