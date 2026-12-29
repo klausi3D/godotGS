@@ -158,7 +158,13 @@ class NearSheetNumerics(unittest.TestCase):
         eigen = src.index("EigenInfo eigen = compute_eigen(cov2d, sheet_depth, viewport_size);")
         count = src.index("gs_store_binning_footprint(global_idx", eigen)
         self.assertIn("size_fade * aspect_fade * lens_fade", src[eigen:count])
-        self.assertIn("size_fade * aspect_fade * lens_fade", src[count:])
+        # COUNT and EMIT now share the post-effector peak. Verify the fades
+        # on that value and both consumers, not a second copy of the formula.
+        peak = src.index("float base_opacity = clamp(deformation.opacity *", eigen, count)
+        end = src.index(";", peak, count)
+        self.assertIn("size_fade * aspect_fade * lens_fade * alpha_rescale_proj", src[peak:end])
+        self.assertIn("gs_pack_opacity_unorm8(base_opacity) <= 1u", src[end:count])
+        self.assertIn("gs_pack_projected_gaussian(payload, screen_pos, linear_depth, base_opacity,", src[count:])
 
     def _periodic_cell(self, size, distance, sheet=True, yaw=0):
         # Local linearization only. All neighbours share one Jacobian and
