@@ -4132,7 +4132,8 @@ class OpenWorldProofContentValidationTests(unittest.TestCase):
 class OpenWorldHlodProofTests(unittest.TestCase):
     """The shipped manifest's limits against the captured proof of run 51779591857 (decision N12).
 
-    The file is `open_world_proof.py`'s output for that run's artifact, not hand-written."""
+    The file is the current producer's output for the reduced capture. Its moving
+    drop window is missing. Only synthetic boundary tests supply those values."""
 
     PROOF = ROOT / "tests" / "ci" / "fixtures" / "open_world_proof_hlod.json"
     REL = "artifacts/open_world_proof.json"
@@ -4143,7 +4144,11 @@ class OpenWorldHlodProofTests(unittest.TestCase):
         self.root = Path(temporary.name)
         manifest = checker._load_json(ROOT / "docs/reference/renderer_release_gate_manifest.json")
         self.validator = manifest["artifact_requirements"]["content_validators"]["open_world_proof"]
-        self.document = json.loads(self.PROOF.read_text(encoding="utf-8"))
+        self.captured = json.loads(self.PROOF.read_text(encoding="utf-8"))
+        self.document = copy.deepcopy(self.captured)
+        # Controlled positive case from the reduced capture. Never a real accepted run.
+        self.document["measured"].update(minimum_readback_samples_while_moving=1, overlap_drops_while_moving=0,
+                                         raster_tile_cap_drop_events_while_moving=0, sampled_dropped_records_while_moving=0)
         self.commit = self.document["binary_commit"]
 
     def failures(self) -> list[str]:
@@ -4152,8 +4157,26 @@ class OpenWorldHlodProofTests(unittest.TestCase):
             self.root, "open_world_proof", {"path": self.REL, "godot_binary_commit": self.commit}, self.validator
         )
 
-    def test_the_captured_run_is_accepted(self) -> None:
+    def test_only_a_measured_clean_motion_window_can_support_the_proof(self) -> None:
         self.assertEqual(self.failures(), [])
+        self.document["schema"] = "godotgs-open-world-proof-hlod/1"
+        self.assertTrue(any("schema" in f for f in self.failures()))
+        self.document = self.captured
+        self.assertTrue(any("overlap_drops_while_moving" in f and "not measured" in f for f in self.failures()))
+
+    def test_no_checkpoint_result_can_hide_lost_or_unmeasured_moving_records(self) -> None:
+        for window in ("while_moving", "at_checkpoints"):
+            samples = f"minimum_readback_samples_{window}"
+            self.assertGreaterEqual(self.validator["minimum_values"][samples], 1)
+            for key in ("overlap_drops", "raster_tile_cap_drop_events", "sampled_dropped_records"):
+                field = f"{key}_{window}"
+                self.assertEqual(self.validator["maximum_values"][field], 0)
+                for bad in (1, -1, 0.0, False, None):
+                    with mock.patch.dict(self.document["measured"], {field: bad}):
+                        self.assertTrue(any(field in f for f in self.failures()), (field, bad))
+            for bad in (0, 1.5, True, None):
+                with mock.patch.dict(self.document["measured"], {samples: bad}):
+                    self.assertTrue(any(samples in f for f in self.failures()), (samples, bad))
 
     def test_limits_are_never_below_the_chunk_proofs(self) -> None:
         minimums, maximums = self.validator["minimum_values"], self.validator["maximum_values"]

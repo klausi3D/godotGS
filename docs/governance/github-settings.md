@@ -63,7 +63,8 @@ All of this must be true first:
 
 1. The owner has decided the three rows that cannot become green by themselves (2026-12-25; the reasons are in
    `tests/runtime/gs_combined_1_expectations.json`):
-   - S1 asks for a lamp shadow drawing in every frame, but Godot keeps a lamp's shadow. Without a new rule it stays red.
+   - For S1 the owner decided on 2026-12-28 to accept each lamp's last shadow drawing at rest and require a redraw
+     when an object moves. See [the S1 decision](../architecture/adr-one-route-many-producers.md#93-assertions-every-frame-unless-stated).
    - A6 compares colours in pixels that show two surfaces. Without a new rule it stays red.
    - V1 (split screen) has no job. It must be built, or taken out of the required version.
 2. The gate is met in both variants on `master` in five nightly runs in a row (proposed number): `gate_met` is `true` and

@@ -4634,19 +4634,38 @@ class LaneTimeoutTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "SIGTERM handling is POSIX only")
     def test_sigterm_to_the_runner_kills_the_lane_tree(self) -> None:
         """A cancelled CI job (SIGTERM) must not leave the lane's session running."""
+        self._assert_sigterm_cleanup(during_launch=False)
+
+    @unittest.skipIf(os.name == "nt", "SIGTERM handling is POSIX only")
+    def test_sigterm_before_popen_returns_kills_the_lane_tree(self) -> None:
+        """Cancel after the real child starts, before the runner owns its handle."""
+        self._assert_sigterm_cleanup(during_launch=True)
+
+    def _assert_sigterm_cleanup(self, *, during_launch: bool) -> None:
         runner_code = (
-            "import os, sys\n"
+            "import os, signal, sys\n"
             "sys.path.insert(0, sys.argv[1])\n"
             "import run_module_tests as h\n"
             "h._install_sigterm_handler()\n"
+            "if sys.argv[3] == 'launch':\n"
+            "    popen = h.subprocess.Popen\n"
+            "    def cancel_during_launch(*args, **kwargs):\n"
+            "        child = popen(*args, **kwargs)\n"
+            "        with open(sys.argv[2], 'w') as f:\n"
+            "            f.write(str(child.pid))\n"
+            "        os.kill(os.getpid(), signal.SIGTERM)\n"
+            "        return child\n"
+            "    h.subprocess.Popen = cancel_during_launch\n"
             "lane = [sys.executable, '-c', \"import os, sys, time; "
-            "open(sys.argv[1], 'w').write(str(os.getpid())); time.sleep(%d)\", sys.argv[2]]\n"
+            "sys.argv[2] == 'running' and open(sys.argv[1], 'w').write(str(os.getpid())); "
+            "time.sleep(%d)\", sys.argv[2], sys.argv[3]]\n"
             "h._run_lane_process(lane, cwd=os.getcwd(), env=None, timeout_sec=600)\n" % self.HANG_SEC
         )
         with tempfile.TemporaryDirectory() as temp_dir:
             pid_file = Path(temp_dir) / "lane.pid"
             runner = subprocess.Popen(
-                [sys.executable, "-B", "-c", runner_code, str(ROOT / "tests" / "ci"), str(pid_file)],
+                [sys.executable, "-B", "-c", runner_code, str(ROOT / "tests" / "ci"), str(pid_file),
+                 "launch" if during_launch else "running"],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
@@ -4654,7 +4673,8 @@ class LaneTimeoutTests(unittest.TestCase):
             self.addCleanup(runner.kill)
             lane_pid = self._wait_for_pid_file(pid_file)
             self.addCleanup(lambda: os.kill(lane_pid, signal.SIGKILL) if not self._pid_is_gone(lane_pid) else None)
-            runner.send_signal(signal.SIGTERM)
+            if not during_launch:
+                runner.send_signal(signal.SIGTERM)
             self.assertEqual(runner.wait(timeout=20), 128 + signal.SIGTERM)
             deadline = time.monotonic() + 10
             while not self._pid_is_gone(lane_pid) and time.monotonic() < deadline:

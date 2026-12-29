@@ -20,7 +20,7 @@ const IDLE_COUNTERS := [
 	"hlod_stream_requested_this_frame", "hlod_stream_uploaded_this_frame",
 ]
 
-# Cumulative per renderer. overflow_drop_events is sticky and covers every channel,
+# Cumulative per renderer. overflow_drop_events is sticky and covers the binning and raster cap losses,
 # also for draws between two readbacks. The record total covers sampled draws only.
 const DROP_COUNTERS := [
 	"drop_signal_samples", "overflow_drop_events", "raster_tile_cap_drop_events", "sampled_dropped_records_total",
