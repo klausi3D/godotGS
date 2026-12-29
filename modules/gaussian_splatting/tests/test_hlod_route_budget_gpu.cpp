@@ -699,6 +699,40 @@ enum class PagedExchange {
 	LOWER_NOW, LOWER_FIRST, LOWER_REFUSED, DONOR_FAILED, LOWER_ROOM, LOWER_AFTER_READY,
 	LOWER_AFTER_RECLAIM, LOWER_AFTER_LOADING_RECLAIM, OTHER_CAPACITY
 };
+// The smallest limit, in steps, under which the renderer that drew `p_first` draws `p_second` once nothing else is loaded. It is
+// measured, because it depends on the grid, the scratch and the allocation sizes of the device. 0: none was found.
+static uint64_t smallest_limit_after(const Ref<GaussianSplatWorld> &p_first, const Ref<GaussianSplatWorld> &p_second, uint64_t p_from, uint64_t p_step,
+		TestGaussianSplatting::GsTestPresentTarget &p_target) {
+	Scene scene(false, true);
+	scene.add_empty_world_node();
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { return 0; }
+	View view(p_target);
+	const auto &state = renderer->get_resource_state();
+	uint64_t limit = 0;
+	for (uint64_t steps = 0; steps <= 40 && limit == 0; ++steps) {
+		const auto draws = [&](const Ref<GaussianSplatWorld> &p_world, uint64_t p_limit, int p_frames) {
+			renderer->test_set_hlod_route_limit_override(int64_t(p_limit));
+			scene.world_node->set_world(p_world);
+			scene.world_node->apply_world();
+			for (int frame = 0; frame < p_frames; ++frame) {
+				RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+				if (render_frame(scene.tree, renderer, p_target, view).world > 0 && state.hlod_frame_active && state.hlod_world_draw_records > 0 &&
+						state.hlod_route_ledger.retiring_bytes() == 0) { return true; }
+			}
+			return false;
+		};
+		const uint64_t tried = p_from + steps * p_step;
+		if (!draws(p_first, 0, 600)) { break; }
+		scene.world_node->set_world(Ref<GaussianSplatWorld>());
+		scene.tree->process(0.0);
+		if (draws(p_second, tried, 60)) { limit = tried; }
+		scene.world_node->set_world(Ref<GaussianSplatWorld>());
+		scene.tree->process(0.0);
+	}
+	renderer->test_set_hlod_route_limit_override(0);
+	return limit;
+}
 static void check_paged_exchange(PagedExchange p_exchange) {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	const String stem = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_paged_exchange_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
@@ -732,22 +766,29 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 	const uint64_t outputs = uint64_t(draw.max_visible_splats) * (sizeof(SplatRefGPU) + sizeof(uint32_t));
 	if (!outputs || !rd->buffer_is_valid(refs) || !rd->buffer_is_valid(entries)) { FAIL("no draw outputs"); return; }
 	// The wanted world is drawn before the deadline, without another call of the game, and the
-	// old one until then. p_gap: only the submission without the exchange may leave frames without a world.
+	// old one until then. p_gap: only the submission without the exchange may leave frames without a world. That gap lasts
+	// until the first attempt the brake's backoff allows after the retire window of the old bundle (frame delay + 1), and then
+	// the load of the first pages, which depends on the disk: at most the 60 frames after which the route no longer waits for a page.
 	const auto arrives = [&](const Ref<GaussianSplatHlodRuntimeData> &p_donor, bool p_gap) {
-		int frames = 0, dark = 0;
+		int frames = 0, dark = 0, loading = 0;
 		const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
 			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
 			const FrameLight light = render_frame(scene.tree, renderer, target, view);
 			++frames;
 			dark += light.world <= 0 ? 1 : 0;
+			loading += light.world <= 0 && state.hlod_reason == String("hlod_stream_loading") ? 1 : 0;
 			if (state.hlod_snapshot == p_donor) { CHECK(light.world > 0); }
 			return light.world > 0 && state.hlod_world_draw_records > 0 && state.hlod_prepared_snapshot.is_valid() &&
 					state.hlod_prepared_snapshot->source_world == second;
 		});
-		MESSAGE("paged exchange after a refusal: ", frames, " frames, ", dark, " without a world");
+		MESSAGE("paged exchange after a refusal: ", frames, " frames, ", dark, " without a world, ", loading, " of them loading");
 		CHECK_MESSAGE(shown.ready(), "the refused world never arrived: ", state.hlod_reason, " ", shown.describe());
 		CHECK(scene.world_node->get_world() == second);
 		if (!p_gap) { CHECK(dark == 0); }
+		int due = 0;
+		for (uint32_t streak = 1; due < int(rd->get_frame_delay()) + 1; ++streak) { due += int(gs_hlod_route_policy::BRAKE_BACKOFF.wait(streak)); }
+		CHECK_MESSAGE(dark - loading <= due, (dark - loading), " frames without a world before the load, at most ", due, " at frame delay ", rd->get_frame_delay());
+		CHECK_MESSAGE(loading <= 60, loading, " frames without a world during the load");
 	};
 	if (separate) {
 		const auto before = state.hlod_snapshot;
@@ -1018,8 +1059,12 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 	if (donor.is_null()) { FAIL("missing world to lend the draw outputs"); return; }
 	if (p_exchange == PagedExchange::OTHER_CAPACITY) {
 		// The outputs of the drawn world are too small for the next one, and a second pair does not fit beside them. Without the
-		// drawn bundle the next world fits.
-		renderer->test_set_hlod_route_limit_override(int64_t(state.hlod_route_ledger.total() + state.hlod_relative.bytes / 10u * 9u));
+		// drawn bundle the next world fits: one step above the smallest limit it draws under.
+		const uint64_t step = state.hlod_relative.bytes / 10u;
+		const uint64_t alone = smallest_limit_after(first, second, state.hlod_route_ledger.total(), step, target);
+		REQUIRE_MESSAGE(alone > 0, "premise: found no limit under which the next world draws alone");
+		MESSAGE("other capacity: the next world draws alone at the drawn one's bytes + ", alone - state.hlod_route_ledger.total(), ", step ", step);
+		renderer->test_set_hlod_route_limit_override(int64_t(alone + step));
 		ScopedWarnings refused("Paged world draw handoff unavailable");
 		ERR_PRINT_OFF;
 		scene.world_node->set_world(second);
