@@ -971,6 +971,11 @@ class OverlapDrops(unittest.TestCase):
         no_cols = ps.Trace(["row"], "q", [(0,)], 0)
         self.assertIn("older probe", ps.overlap_drops(no_cols, [0])["reason"])
 
+    def test_a_completed_readback_without_a_loss_counter_is_not_clean(self) -> None:
+        for counter in ("overflow_drop_events", "raster_tile_cap_drop_events", "sampled_dropped_records_total"):
+            tr = _drop_trace([{"drop_signal_samples": 1, counter: -1}])
+            self.assertEqual(ps.overlap_drops(tr, [0])["status"], ps.MISSING, counter)
+
     def test_a_counter_that_went_backwards_is_invalid(self) -> None:
         tr = _drop_trace(self.ROWS)
         idx = tr.index["sampled_overlap_records_total"]

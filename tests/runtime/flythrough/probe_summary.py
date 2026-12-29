@@ -854,10 +854,30 @@ def hlod_coverage(trace: Trace, moving: Sequence[int], measured: Sequence[int]) 
         hit = sum(1 for v in values if v > 0)
         return {"frames_gt0": hit, "share_gt0": hit / len(moving), "max": max(values, default=0)}
 
+    # Wall-clock intervals ending at moving rows, as in frame_intervals(). A hold, a
+    # missing route frame or a fully refined row ends a run, even within the same pass.
+    waiting = frames(column["hlod_stream_desired_nodes"])
+    waiting.update(total_usec=None, longest_run_usec=None)
+    if "t_usec" in trace.index and moving[0] > 0:
+        ticks = trace.col("t_usec")
+        total = longest = streak = 0
+        previous = -1
+        for i, wanted in zip(running, column["hlod_stream_desired_nodes"]):
+            elapsed = ticks[i] - ticks[i - 1]
+            if elapsed <= 0:
+                break
+            if wanted > 0:
+                streak = elapsed + (streak if previous == i - 1 else 0)
+                total += elapsed
+                longest = max(longest, streak)
+                previous = i
+        else:
+            waiting.update(total_usec=total, longest_run_usec=longest)
+
     return {"status": OK, "moving_frames": len(moving),
             "frames_without_world": len(moving) - len(running) + sum(1 for d in column["hlod_stream_drawn_nodes"] if d <= 0),
             "drawn_without_data": frames(column["hlod_stream_nonresident_drawn"]),
-            "waiting_for_detail": frames(column["hlod_stream_desired_nodes"]),
+            "waiting_for_detail": waiting,
             "page_budget": {"min": min(budget), "max": max(budget), "rows": len(budget)} if budget else None}
 
 
@@ -913,7 +933,8 @@ def overlap_drops(trace: Trace, rows: Sequence[int]) -> Dict[str, object]:
 
     - MISSING when the trace has no drop columns (an older probe), no selected row carries them
       (the renderer did not publish them), or ``drop_signal_samples`` did not advance in the rows:
-      no readback completed, so zero drops would be unproven (absence of a signal is no pass).
+      no readback completed, so zero drops would be unproven. A readback row missing a loss
+      counter likewise cannot establish zero losses.
     - INVALID when a counter went backwards (the renderer was recreated): the window cannot be summed.
     - OK otherwise. ``drop_events`` counts readback intervals with a drop on any channel;
       ``sampled_dropped_records`` is a lower bound (frames between two samples are not counted).
@@ -927,6 +948,7 @@ def overlap_drops(trace: Trace, rows: Sequence[int]) -> Dict[str, object]:
     selected = set(rows)
     sums: Dict[str, int] = {}
     with_signal = 0
+    readbacks = set()
     for name in DROP_COUNTERS:
         inc, backwards = _counter_increments(trace, name)
         bad = [i for i in backwards if i in selected]
@@ -935,6 +957,10 @@ def overlap_drops(trace: Trace, rows: Sequence[int]) -> Dict[str, object]:
         sums[name] = sum(v for i, v in inc.items() if i in selected)
         if name == "drop_signal_samples":
             with_signal = sum(1 for i in selected if i in inc)
+            readbacks = {i for i in selected if inc.get(i, 0) > 0}
+    for name in ("overflow_drop_events", "raster_tile_cap_drop_events", "sampled_dropped_records_total"):
+        if any(trace.get(trace.rows[i], name) < 0 for i in readbacks):
+            return {"status": MISSING, "reason": f"a completed readback lacks {name}"}
     if with_signal == 0:
         return {"status": MISSING, "reason": "no selected row carries the drop telemetry (the renderer did not publish it)"}
     if sums["drop_signal_samples"] <= 0:
