@@ -135,8 +135,20 @@ private:
         // Of the world that is still drawn, for the way back to it.
         bool drawn_changed = false; // Its resource emitted `changed`, and that was not submitted.
         bool drawn_kept = false; // Its snapshot's keep_until_replaced, before this world was assigned.
+        int handoff_retries = 0;
     };
     NextWorld next_world;
+    // The renderer refused to exchange the paged world it draws for `world`, and draws the old one. Before the next frame the new one
+    // is prepared again. After HANDOFF_RETRIES times it is submitted like one that nobody prepared, which can leave a short gap.
+    static constexpr int HANDOFF_RETRIES = 3;
+    struct HandoffRetry {
+        bool refused = false;
+        int retries = 0;
+        Ref<GaussianSplatWorld> drawn;
+        bool drawn_changed = false; // As in NextWorld.
+        bool drawn_kept = false;
+    };
+    HandoffRetry handoff_retry;
     gs_hlod_world_preparation::Preparation world_preparation;
     gs_hlod_world_preparation::Disposal world_disposal;
     Ref<GaussianSplatHlodRuntimeData> hlod_next_snapshot; // Of a world with its own tree, for the submission that shows it.
@@ -247,6 +259,7 @@ private:
     bool _can_prepare() const;
     void _advance_next_world();
     void _show_next_world();
+    void _retry_refused_handoff();
     bool _take_over_next_world(); // `world` and its tree become the next one's, without a submission. False: there is none.
     void _drop_next_world();
     void _withdraw_next_world(); // From the renderer.

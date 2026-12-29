@@ -8060,7 +8060,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                     overlap_now, 0u,
                     gs_hlod_budget::sat_add(hlod_route_streams(state, route_limit)
                                     ? hlod_view_need(state, tile, subsystem_state.output_compositor.ptr(), get_device_state().rd, grid_size)
-                                    : tile->estimate_hlod_texture_bytes_for_viewport(grid_size),
+                                    : full_grid_price(),
                             pending_seed_bytes));
         }
         // Each admitted view (and this one, if it is new) is charged its history and draw records against the same
