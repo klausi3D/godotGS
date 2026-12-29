@@ -3,8 +3,8 @@
 
 The completion-marker classes below are the discrimination proof for T3
 (#891): `passed` must be reachable only from a well-formed, correctly-bound
-[RUNTIME_PASS] marker, a clean exit without one must classify as the advisory
-`no_completion_marker` status (never `passed`), and a forged marker -- wrong
+[RUNTIME_PASS] marker, a clean exit without one fails required runs and
+remains visible in advisory runs, and a forged marker -- wrong
 scenario name, malformed payload, duplicate lines, untracked zero-assertion
 claims -- must classify as `failed`. Restoring the pre-#891 pass-as-fall-through
 turns several of these RED; that is the point.
@@ -1849,6 +1849,15 @@ class RuntimeRendererProofContractTests(unittest.TestCase):
         self.assertEqual(summary["passed"], 1)
         self.assertEqual(summary["failure_reasons"], [])
 
+    def test_proof_metrics_without_completion_cannot_claim_success(self) -> None:
+        metrics = {"renderer_proof_kind": "canonical_node_asset", "renderer_proof_status": "passed"}
+        for status in ("failed", "skipped", runtime_validation.NO_COMPLETION_MARKER_STATUS):
+            with self.subTest(status=status):
+                result = _result("Canonical Node Asset Render", metrics, status=status)
+                summary = runtime_validation._build_renderer_proof_summary([result], required=True)
+                self.assertEqual(summary["status"], "failed")
+                self.assertEqual(summary["passed"], 0)
+
     def test_required_renderer_proof_fails_when_unavailable(self) -> None:
         summary = runtime_validation._build_renderer_proof_summary(
             [
@@ -2049,10 +2058,10 @@ def _raw_result(name: str, *, exit_code: int = 0, stdout: str = "", stderr: str 
     )
 
 
-def _classify(result, allowlist=None):
+def _classify(result, allowlist=None, *, fail_on_skip=True):
     return runtime_validation._classify_result(
         result,
-        fail_on_skip=True,
+        fail_on_skip=fail_on_skip,
         allow_skip_tests=set(),
         zero_assertion_allowlist=allowlist or {},
     )
@@ -2085,11 +2094,26 @@ class CompletionMarkerClassificationTests(unittest.TestCase):
         Restoring the pre-#891 fall-through (`result.status = "passed"`) turns
         this RED -- mutation direction (a) of the acceptance evidence.
         """
-        result = _classify(_raw_result("Interactive State", stdout="ran fine\n"))
+        result = _classify(_raw_result("Interactive State", stdout="ran fine\n"), fail_on_skip=False)
         self.assertEqual(result.status, runtime_validation.NO_COMPLETION_MARKER_STATUS)
         self.assertNotEqual(result.status, "passed")
         self.assertTrue(result.reasons, "advisory result must carry a printed reason")
         self.assertEqual(result.completion.get("marker_present"), False)
+
+    def test_silence_fails_required_checks_even_when_a_skip_would_be_allowed(self) -> None:
+        for output in ("", "ran fine\n", "   \n"):
+            with self.subTest(output=output):
+                result = runtime_validation._classify_result(
+                    _raw_result("Interactive State", stdout=output), fail_on_skip=True,
+                    allow_skip_tests={"Interactive State"}, zero_assertion_allowlist=_allow_entry("Interactive State"))
+                self.assertEqual(result.status, "failed")
+                self.assertIs(result.completion["marker_present"], False)
+                self.assertIn("completion marker", result.reasons[0])
+                summary = runtime_validation.summarise([result])
+                self.assertEqual(runtime_validation._validate_summary_schema(summary), [])
+                if output.strip():
+                    summary["tests"][0]["output_tail"] = []
+                    self.assertTrue(runtime_validation._validate_summary_schema(summary))
 
     def test_valid_marker_is_passed_and_records_assertions(self) -> None:
         result = _classify(
@@ -2143,7 +2167,8 @@ class CompletionMarkerClassificationTests(unittest.TestCase):
         pass. Only a line beginning with the marker (the shape both real
         emitters produce, verified against captured producer output) counts."""
         echoed = f"engine log: {_marker('Interactive State', 12)}"
-        result = _classify(_raw_result("Interactive State", stdout=echoed))
+        self.assertEqual(_classify(_raw_result("Interactive State", stdout=echoed)).status, "failed")
+        result = _classify(_raw_result("Interactive State", stdout=echoed), fail_on_skip=False)
         self.assertEqual(result.status, runtime_validation.NO_COMPLETION_MARKER_STATUS)
         self.assertNotEqual(result.status, "passed")
 
@@ -2325,7 +2350,7 @@ class ZeroAssertionAllowlistTests(unittest.TestCase):
 
 class CompletionSummarySchemaTests(unittest.TestCase):
     def test_advisory_status_is_schema_legal_and_counted(self) -> None:
-        result = _classify(_raw_result("Interactive State", stdout="ran\n"))
+        result = _classify(_raw_result("Interactive State", stdout="ran\n"), fail_on_skip=False)
         summary = runtime_validation.summarise([result])
         self.assertEqual(summary["no_completion_marker"], 1)
         self.assertEqual(summary["failed"], 0)
@@ -2350,7 +2375,7 @@ class CompletionSummarySchemaTests(unittest.TestCase):
         self.assertTrue(any("completion" in error for error in errors))
 
     def test_buckets_must_partition_the_total(self) -> None:
-        result = _classify(_raw_result("Interactive State", stdout="ran\n"))
+        result = _classify(_raw_result("Interactive State", stdout="ran\n"), fail_on_skip=False)
         summary = runtime_validation.summarise([result])
         summary["no_completion_marker"] = 0  # scenario now counted nowhere
         errors = runtime_validation._validate_summary_schema(summary)
@@ -2365,18 +2390,20 @@ class CompletionSummarySchemaTests(unittest.TestCase):
 
 
 class AdvisoryLadderEndToEndTests(unittest.TestCase):
-    """ADR section 4.7 item 2: both exit-expression terms cleared in ONE run.
+    """Run the actual CLI and report path with only the external producers stubbed."""
 
-    Drives main() with run_command stubbed, so the scenario 'ran, produced no
-    completion marker' end to end: recorded in the report, counted in the
-    summary, printed, summary['failed'] == 0, schema_valid true, exit code 0.
-    Deleting the advisory branch (or re-adding the pass fall-through) flips
-    these assertions -- they are the wiring-level mutation oracle.
-    """
-
-    def _run_main(self, stdout_for_scenario) -> tuple[int, dict, str]:
+    def _run_main(self, stdout_for_scenario, *, profile="headless-ci", flags=("--fail-on-skip",),
+                  cpp=False) -> tuple[int, dict, str]:
         with tempfile.TemporaryDirectory() as tmp:
             report_path = Path(tmp) / "report.json"
+            config_path = Path(tmp) / "scenarios.json"
+            config = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))
+            profiles = config["profiles"]
+            profiles["implicit"] = dict(profiles["headless-ci"])
+            del profiles["implicit"]["fail_on_skip"]
+            profiles["diagnostic"] = dict(profiles["headless-ci"], fail_on_skip=False)
+            profiles["proof-required"] = dict(profiles["diagnostic"], requires_renderer_proof=True)
+            config_path.write_text(json.dumps(config), encoding="utf-8")
 
             def fake_run_command(name, command, *, cwd, timeout):
                 return runtime_validation.TestResult(
@@ -2390,17 +2417,21 @@ class AdvisoryLadderEndToEndTests(unittest.TestCase):
 
             argv = [
                 "run_runtime_validation.py",
-                "--profile",
-                "headless-ci",
-                "--skip-cpp",
-                "--fail-on-skip",
+                "--scenario-config", str(config_path),
+                "--profile", profile,
+                "--skip-gd" if cpp else "--skip-cpp",
+                *flags,
                 "--godot-binary",
                 "fake-godot",
                 "--report-path",
                 str(report_path),
             ]
             printed = io.StringIO()
-            with mock.patch.object(runtime_validation, "ensure_synthetic_assets", lambda *_args: None), \
+            with mock.patch.object(runtime_validation, "_source_commit", return_value=None), \
+                    mock.patch.object(runtime_validation, "_godot_version", return_value=None), \
+                    mock.patch.object(runtime_validation, "compile_cpp_test", return_value=Path(tmp) / "stub"), \
+                    mock.patch.object(runtime_validation, "ensure_build_dir"), \
+                    mock.patch.object(runtime_validation, "ensure_synthetic_assets", lambda *_args: None), \
                     mock.patch.object(runtime_validation, "_godot_binary_is_available", lambda binary: None), \
                     mock.patch.object(runtime_validation, "run_command", fake_run_command), \
                     mock.patch.object(sys, "argv", argv), \
@@ -2410,8 +2441,8 @@ class AdvisoryLadderEndToEndTests(unittest.TestCase):
             return exit_code, report, printed.getvalue()
 
     def test_missing_marker_is_advisory_recorded_and_does_not_fail_the_run(self) -> None:
-        exit_code, report, output = self._run_main(lambda name: "scenario ran, said nothing\n")
-        self.assertEqual(exit_code, 0, "ladder step 1 must not fail the run")
+        exit_code, report, output = self._run_main(lambda name: "", profile="diagnostic", flags=())
+        self.assertEqual(exit_code, 0, "an explicitly advisory profile must stay advisory")
         self.assertEqual(report["failed"], 0)
         self.assertTrue(report["schema_valid"], report.get("schema_errors"))
         self.assertGreater(report["no_completion_marker"], 0)
@@ -2419,6 +2450,31 @@ class AdvisoryLadderEndToEndTests(unittest.TestCase):
         self.assertEqual(statuses, {runtime_validation.NO_COMPLETION_MARKER_STATUS})
         self.assertNotIn("passed", statuses)
         self.assertIn("[ADVISORY]", output, "an advisory result must be visibly printed")
+
+    def test_missing_marker_fails_required_runs_with_and_without_cli_switch(self) -> None:
+        for profile, flags in (("headless-ci", ("--fail-on-skip",)), ("headless-ci", ()),
+                               ("headless-ci", ("--allow-skips",)), ("diagnostic", ("--fail-on-skip",)),
+                               ("proof-required", ()), ("implicit", ())):
+            for cpp in (False, True):
+                with self.subTest(profile=profile, flags=flags, cpp=cpp):
+                    code, report, output = self._run_main(lambda name: "", profile=profile, flags=flags, cpp=cpp)
+                    self.assertEqual(code, 1)
+                    self.assertTrue(report["schema_valid"], report["schema_errors"])
+                    self.assertGreater(report["total"], 0)
+                    self.assertEqual(report["failed"], report["total"])
+                    self.assertEqual(report["no_completion_marker"], 0)
+                    self.assertNotIn("[ADVISORY]", output)
+                    for row in report["tests"]:
+                        self.assertEqual(row["status"], "failed")
+                        self.assertEqual(row["exit_code"], 0)
+                        self.assertIs(row["completion"]["marker_present"], False)
+                        self.assertEqual(row["output_tail"], [])
+
+    def test_explicit_skip_remains_distinct_from_silence(self) -> None:
+        code, report, _ = self._run_main(lambda name: "[RUNTIME_SKIP] unavailable", flags=("--allow-skips",))
+        self.assertEqual(code, 0)
+        self.assertGreater(report["skipped"], 0)
+        self.assertEqual(report["skipped"], report["total"])
 
     def test_bound_markers_pass_end_to_end(self) -> None:
         exit_code, report, _output = self._run_main(lambda name: _marker(name, 3) + "\n")
