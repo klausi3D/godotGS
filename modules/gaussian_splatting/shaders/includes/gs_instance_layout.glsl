@@ -41,6 +41,14 @@ vec3 gs_hlod_level_tint_color(vec3 p_color, uint p_level) {
 #define GS_MAX_SPHERE_EFFECTORS 4
 #endif
 
+// #1227: validate the axes after instance scaling, in both colour and shadow views.
+// A sheet's thickness can be arbitrarily small. Even if its square rounds to zero,
+// the two tangents still span an ellipse. Both projections regularize in pixel
+// space and never divide by a 3D scale. Ordered bounds exclude NaN and infinity.
+bool gs_valid_drawn_scale(vec3 scale) {
+    return all(greaterThan(scale, vec3(0.0))) && all(lessThanEqual(scale, vec3(100.0)));
+}
+
 // Per-instance data (std430, 16-byte aligned).
 struct InstanceDataGPU {
     vec4 rotation;           // quat (x,y,z,w)

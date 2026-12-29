@@ -39,7 +39,7 @@ constexpr double MIN_TILE_SIZE = 1.0; // Of a file that is read. The bake makes 
 constexpr double MAX_TILE_SIZE = 1e6;
 constexpr real_t MIN_FACE_AREA = 1e-7; // Twice the area in square meters. Physics cannot use a triangle without one.
 constexpr int MANY_TILE_TRIANGLES = 20000; // About 300 per square meter. Above it, a physics tick can miss 60 per second.
-constexpr uint32_t BAKE_VERSION = 1; // Part of the bake key: raise it when the same input gives different tiles.
+constexpr uint32_t BAKE_VERSION = 2; // Part of the bake key: raise it when the same input gives different tiles.
 
 struct Leaf {
 	uint32_t node = 0;

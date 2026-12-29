@@ -302,7 +302,7 @@ TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] Rotation and scale follow wh
 
 TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] The raster's scale limits apply after the node's scale") {
 	RAY_QUERY_SCENE(scene);
-	// The raster refuses a splat whose drawn scale leaves [1e-6, 100] (tile_binning.glsl, project_gaussian_2d).
+	// The raster refuses a splat whose drawn scale leaves (0, 100] (tile_binning.glsl, project_gaussian_2d).
 	// Sigma 200 in the asset, 2 as drawn: drawn, so hit.
 	GaussianSplatNode3D *small = scene.add({ make_splat(Vector3(), 1.0f, Vector3(200, 200, 200)) }, Vector3(10, 0, 0));
 	small->set_scale(Vector3(0.01, 0.01, 0.01));
@@ -318,6 +318,43 @@ TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] The raster's scale limits ap
 	large->set_scale(Vector3(400, 400, 400));
 	CHECK(scene.pick_z(0, 30));
 	CHECK(scene.result->get_collider() == large);
+}
+
+TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] A thin visible sheet can be picked across its face") {
+	RAY_QUERY_SCENE(scene);
+	for (float thickness : { 1e-7f, 1e-20f }) {
+		CAPTURE(thickness);
+		GaussianSplatNode3D *sheet = scene.add({ make_splat(Vector3(), 1.0f, Vector3(1, 1, thickness)) });
+		// With the second thickness the ray starts 1e21 sigma from the sheet.
+		CHECK(scene.pick(Vector3(0.5, 0, 10), Vector3(0.5, 0, -9)));
+		CHECK(scene.result->get_collider() == sheet);
+		CHECK(scene.result->get_distance() == doctest::Approx(10.0));
+		CHECK_FALSE(scene.pick_z(3.0, 0));
+		sheet->set_visible(false);
+	}
+}
+
+TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] A grazing ray can enter a sheet whose squared thickness underflows float") {
+	RAY_QUERY_SCENE(scene);
+	const float thickness = 1e-24f;
+	scene.add({ make_splat(Vector3(), 1.0f, Vector3(1, 1, thickness)) });
+	const Vector3 from(-2, 0, 0.5f * thickness);
+	const Vector3 to(2, 0, 0.5f * thickness);
+	// At half a sigma off the plane, alpha = 0.99 * exp(-0.125) = 0.87367.
+	scene.parameters->set_alpha_threshold(0.87);
+	CHECK(scene.pick(from, to));
+	CHECK(scene.result->get_distance() == doctest::Approx(2.0));
+	scene.parameters->set_alpha_threshold(0.88);
+	CHECK_FALSE(scene.pick(from, to));
+}
+
+TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] A ray through the centre hits even with two tiny axes") {
+	RAY_QUERY_SCENE(scene);
+	scene.add({ make_splat(Vector3(), 1.0f, Vector3(1, 1e-20f, 1e-20f)) });
+	CHECK(scene.pick(Vector3(0, 10, 10), Vector3(0, -1, -1)));
+	CHECK(scene.result->get_position().is_zero_approx());
+	// The same line translated by two sigma along the long axis has alpha below 0.5.
+	CHECK_FALSE(scene.pick(Vector3(2, 10, 10), Vector3(2, -1, -1)));
 }
 
 TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] Hidden objects are not hit") {

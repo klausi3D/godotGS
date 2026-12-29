@@ -655,13 +655,12 @@ vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out m
     // Original: abs(length(q) - 1.0) > 0.1, i.e., length in [0.9, 1.1]
     // Squared: length² in [0.81, 1.21]
     float quat_length_sq = dot(g.rotation, g.rotation);
-    if (quat_length_sq < 0.81 || quat_length_sq > 1.21) {
+    if (!(quat_length_sq >= 0.81 && quat_length_sq <= 1.21)) {
         GS_DEBUG_INCREMENT(quaternion_reject);
         return vec3(0.0); // Invalid quaternion
     }
 
-    // Validate scale values are reasonable
-    if (any(lessThan(g.scale, vec3(1e-6))) || any(greaterThan(g.scale, vec3(100.0)))) {
+    if (!gs_valid_drawn_scale(g.scale)) {
         GS_DEBUG_INCREMENT(scale_reject);
         return vec3(0.0); // Invalid scale
     }

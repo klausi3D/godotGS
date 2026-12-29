@@ -205,6 +205,16 @@ inline double object_share_records(double p_view_cap, double p_storage, double p
 struct OverlapWorldNeed {
 	uint64_t world_records = 0; // The world's need the route last sized the storage for.
 	uint64_t storage_records = 0; // The storage capacity right after that sizing (0: never sized).
+	uint64_t source_world = 0; // Resource instance ID of the committed world, independent of snapshot epochs. Render thread only.
+
+	// A retained sorter is still available, but its last world's share above this admission is not
+	// demand of the replacement. Clearing storage_records would instead charge the entire sorter again.
+	void commit_world(uint64_t p_source_world, uint64_t p_admitted_records) {
+		if (source_world && p_source_world && source_world != p_source_world) {
+			world_records = MIN(world_records, p_admitted_records);
+		}
+		source_world = p_source_world;
+	}
 };
 // The world's own record need this frame: the tracked need while the storage is still the one the route last sized.
 // Any other storage (the first frame, a measured-overflow growth, a new device) is read whole as the world's: at most one

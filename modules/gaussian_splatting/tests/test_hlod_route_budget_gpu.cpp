@@ -1538,6 +1538,143 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	CHECK_MESSAGE(active.ready(), "the route did not return after the bytes retired (reason ", state.hlod_reason, ") ", active.describe());
 }
 
+// A small paged world has no speculative view window. Retain the sorter the real view grew for
+// the world and object, then price the same scene without its earlier peak. Only R_F is short this time.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a retained sorter still needs admission for the visible object") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_joint_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct RemovePackage {
+		String path;
+		~RemovePackage() { DirAccess::remove_absolute(path); }
+	} remove_package{ path };
+	Ref<GaussianSplatWorld> paged = paged_wall_world(path);
+	if (paged.is_null()) { FAIL("the paged wall could not be loaded"); return; }
+	Scene scene(true, true);
+	scene.add_world(paged);
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	auto &state = renderer->get_resource_state();
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	const Ref<GaussianSplatHlodRuntimeData> snapshot = state.hlod_snapshot;
+	if (tile.is_null() || snapshot.is_null()) { FAIL("missing tile renderer or snapshot"); return; }
+	// Isolate the admission change from the physical capacity. Price the installed world
+	// at its seed with today's view, object and device costs. Keep the actual demand history.
+	const uint64_t peak = state.hlod_overlap_demand_peak_records;
+	state.hlod_overlap_demand_peak_records = 0;
+	const auto initial = renderer->admit_hlod_world(snapshot, renderer->get_max_splats());
+	state.hlod_overlap_demand_peak_records = peak;
+	REQUIRE(initial.kind == gs_hlod_budget::WorldAdmission::STREAM);
+	REQUIRE(initial.classes.g == state.hlod_budget_classes.g);
+	const uint32_t held = tile->get_allocated_overlap_capacity();
+	const uint64_t world = state.hlod_overlap_world_need.world_records;
+	const uint32_t wanted = gs_hlod_bundle::world_plus_objects_overlap_records(world, state.hlod_instance_reserve_records);
+	REQUIRE(state.hlod_streaming);
+	REQUIRE(state.hlod_instance_admitted_objects == 1u);
+	REQUIRE(state.hlod_overlap_world_need.storage_records == held);
+	REQUIRE(world <= initial.classes.overlap_records);
+	REQUIRE(initial.classes.overlap_records < wanted);
+	REQUIRE(wanted <= held);
+	REQUIRE(state.hlod_world_overlap_demand_records == 0u);
+	REQUIRE(state.hlod_overlap_readmit_snapshot == uint64_t(snapshot->get_instance_id()));
+	REQUIRE(state.hlod_overlap_readmit_peak_records >= wanted);
+	REQUIRE_FALSE(state.hlod_overlap_readmit_refused);
+
+	renderer->apply_hlod_world_admission(snapshot, initial);
+	const uint64_t admissions = state.hlod_overlap_readmissions;
+	const uint64_t bounded = state.hlod_overlap_rf_bound_frames;
+	const uint64_t growths = state.hlod_instance_overlap_growths;
+	// Exercise the suppression window of an already refused peak. Physical slack cannot override it.
+	state.hlod_overlap_readmit_refused = true;
+	const FrameLight bounded_frame = render_frame(scene.tree, renderer, target, view);
+	CHECK(bounded_frame.object > 0);
+	CHECK(state.hlod_overlap_rf_bound_frames == bounded + 1);
+	CHECK(state.hlod_overlap_readmissions == admissions);
+	CHECK(state.hlod_budget_classes.overlap_records == initial.classes.overlap_records);
+	CHECK(state.hlod_world_overlap_budget_records == double(initial.classes.overlap_records) - state.hlod_instance_reserve_records);
+	CHECK(tile->get_allocated_overlap_capacity() == held);
+	REQUIRE(state.hlod_world_overlap_demand_records == 0u); // No pending world request may do the object's work.
+
+	state.hlod_overlap_readmit_refused = false;
+	const FrameLight first = render_frame(scene.tree, renderer, target, view);
+	CHECK(first.world > 0);
+	CHECK(first.object > 0);
+	CHECK(state.hlod_overlap_readmissions == admissions + 1);
+	CHECK(state.hlod_budget_classes.g == initial.classes.g);
+	CHECK(state.hlod_budget_classes.overlap_records >= wanted);
+	CHECK(state.hlod_world_overlap_budget_records >= double(world));
+	CHECK(state.hlod_instance_overlap_growths == growths);
+	CHECK(tile->get_allocated_overlap_capacity() == held);
+	CHECK(state.hlod_route_ledger.total() <= initial.classes.g);
+	render_frame(scene.tree, renderer, target, view);
+	CHECK(state.hlod_overlap_readmissions == admissions + 1);
+}
+
+// Two real paged worlds use the same sorter. The smaller one's demand must include its object
+// immediately, without pricing the first world's record share a second time.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a retained sorter does not carry the previous world's overlap demand") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const String prefix = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_switch_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct RemovePackages {
+		String first, second;
+		~RemovePackages() {
+			DirAccess::remove_absolute(first);
+			DirAccess::remove_absolute(second);
+		}
+	} files{ prefix + "_a.gsplatworld", prefix + "_b.gsplatworld" };
+	const Ref<GaussianSplatWorld> first = paged_wall_world(files.first, 128);
+	const Ref<GaussianSplatWorld> second = paged_wall_world(files.second);
+	if (first.is_null() || second.is_null()) { FAIL("the paged walls could not be loaded"); return; }
+	Scene scene(true, true);
+	scene.add_world(first);
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	if (tile.is_null()) { FAIL("missing tile renderer"); return; }
+	const uint32_t held = tile->get_allocated_overlap_capacity();
+	const uint64_t previous = state.hlod_overlap_world_need.world_records;
+	const uint64_t previous_world = state.hlod_committed_world;
+	REQUIRE(state.hlod_streaming);
+	REQUIRE(previous_world != 0u);
+	REQUIRE(state.hlod_overlap_world_need.source_world == uint64_t(first->get_instance_id()));
+	REQUIRE(state.hlod_instance_admitted_objects == 1u);
+	REQUIRE(state.hlod_overlap_world_need.storage_records == held);
+
+	scene.world_node->set_world(second);
+	scene.world_node->apply_world();
+	const uint64_t seed = state.hlod_budget_classes.overlap_records;
+	REQUIRE(seed == gs_hlod_bundle::world_overlap_seed_records(5u, 5));
+	REQUIRE(seed < previous);
+	FrameLight light;
+	const auto drawn = TestGaussianSplatting::gs_pump_until([&]() {
+		light = render_frame(scene.tree, renderer, target, view);
+		return state.hlod_frame_active && state.hlod_prepared_snapshot.is_valid() && state.hlod_prepared_snapshot->source_world == second;
+	});
+	if (!drawn.ready()) { FAIL("replacement did not draw: ", state.hlod_reason, " ", drawn.describe()); return; }
+	REQUIRE(state.hlod_streaming);
+	REQUIRE(state.hlod_committed_world != previous_world);
+	REQUIRE(state.hlod_overlap_world_need.source_world == uint64_t(second->get_instance_id()));
+	REQUIRE(renderer->get_tile_renderer() == tile);
+	REQUIRE(state.hlod_instance_admitted_objects == 1u);
+	const uint32_t wanted = gs_hlod_bundle::world_plus_objects_overlap_records(seed, state.hlod_instance_reserve_records);
+	REQUIRE(wanted > seed);
+	REQUIRE(wanted + wanted / 10u < previous);
+	CHECK(light.world > 0);
+	CHECK(light.object > 0);
+	CHECK(tile->get_allocated_overlap_capacity() == held);
+	CHECK(state.hlod_overlap_world_need.world_records == seed);
+	CHECK(state.hlod_overlap_demand_peak_records == wanted);
+	CHECK(state.hlod_budget_classes.overlap_records >= wanted);
+	CHECK(state.hlod_budget_classes.overlap_records <= wanted + wanted / 10u);
+	CHECK(state.hlod_route_ledger.total() <= state.hlod_budget_classes.g);
+}
+
 // A retiring allocation can put the ledger over G without changing the streamed world's admission.
 // Retain a real sorter larger than R_F and compare the same view before and during the hold.
 TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a held streamed frame keeps its admitted overlap limit") {

@@ -183,6 +183,21 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] Rays hit a baked slanted pl
 	}
 }
 
+TEST_CASE("[GaussianSplatting][Collision][SceneTree] A visible sheet thinner than a micrometre still blocks a ray") {
+	Vector<Gaussian> sheet;
+	add_sheet(sheet, Vector3(), Vector3(0, 0, 1), 0.6);
+	for (int i = 0; i < sheet.size(); i++) {
+		sheet.write[i].scale.z = 1e-8f;
+	}
+	const Vector<Vector3> faces = bake_points(sheet, GaussianSplatCollisionBaker::KIND_TRIMESH);
+	CHECK(Math::abs(cast_ray(faces, Vector3(0, 0, 1), Vector3(0, 0, -1)) - 1.0) < SHEET_LIMIT);
+
+	gs_collision::Footprint footprint;
+	for (float invalid : { 0.0f, -1e-8f, 101.0f, float(NAN), float(INFINITY) }) {
+		CHECK_FALSE(footprint.setup({ Vector3(), Vector3(1, invalid, 1), Quaternion(), 1.0f }, VOXEL));
+	}
+}
+
 TEST_CASE("[GaussianSplatting][Collision][SceneTree] Splats much larger than a voxel keep a thin surface") {
 	for (const Vector3 &normal : { Vector3(0, 1, 0), Vector3(3, 1, 2).normalized() }) {
 		for (const real_t size : { 1.0 * VOXEL, 3.0 * VOXEL }) {
