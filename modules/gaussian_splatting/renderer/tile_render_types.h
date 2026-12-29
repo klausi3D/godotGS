@@ -201,6 +201,9 @@ struct TileOverflowSampleContext {
 	uint32_t tiles_x = 0;
 	uint32_t total_tiles = 0;
 	uint32_t raster_tile_cap = 0;
+#ifdef TESTS_ENABLED
+	uint32_t raster_continuation_limit = 0; // #1541: sampled compute route only.
+#endif
 };
 
 // #1457/#1461: one SAMPLED frame that lost overlap records (overflow_splats_clamped != 0).

@@ -4068,29 +4068,218 @@ TEST_CASE("[GaussianSplatting][TileRenderer][RequiresGPU] HLOD content generatio
 // exported per-tile record maximum must see the 6000-record tile, above the cap in the second.
 TEST_CASE("[GaussianSplatting][TileRenderer][RequiresGPU] A tile past the per-tile raster cap raises the production drop telemetry (#1137)") {
     REQUIRE_RENDERING_DEVICE_SINGLETON();
-    // Fail-closed device idiom of the #586 cases below (an environment skip may not be added).
-    // Declared before the Ref so it destructs LAST (~TileRenderer runs cleanup() on it).
-    ScopedLocalRD local_rd_scope;
-    RenderingDevice *local_device = local_rd_scope.rd;
-    if (local_device == nullptr) {
-        FAIL("Could not create a local RenderingDevice from the harness-bootstrapped singleton. "
-             "This [RequiresGPU] case must run under tests/ci/run_gpu_harness.py.");
-        return;
-    }
-
-    auto run_phase = [&](int64_t p_cap, bool p_expect_drop) {
-        Ref<TileRendererRegressionTest> regression_test;
-        regression_test.instantiate();
-        TileRendererRegressionTest::TestResult result =
-                regression_test->test_raster_tile_cap_dense_tile(local_device, 6000u, p_cap, p_expect_drop, 4096u);
-        regression_test.unref(); // before local_rd_scope frees local_device
-        if (!result.passed) {
-            MESSAGE(result.error_message);
+    // Keep the handler through ScopedLocalRD destruction, when RenderingDevice
+    // reports RIDs still owned. The expected cap warning proves it was listening.
+    ScopedTileWarningCapture lifetime;
+    {
+        // Fail-closed device idiom of the #586 cases below (an environment skip may not be added).
+        // The local device must outlive both renderers.
+        ScopedLocalRD local_rd_scope;
+        RenderingDevice *local_device = local_rd_scope.rd;
+        if (local_device == nullptr) {
+            FAIL("Could not create a local RenderingDevice from the harness-bootstrapped singleton. "
+                 "This [RequiresGPU] case must run under tests/ci/run_gpu_harness.py.");
+            return;
         }
-        return result.passed;
+
+        // The sorter frees its buffers and kernels only on a device known
+        // to be live. Return the borrowed slot before ScopedLocalRD frees it.
+        ScopedTileCaptureManagerDevice manager_device(local_device);
+        if (!manager_device.is_valid()) {
+            FAIL("Dense tile regression requires the GPU-sorter manager/device lifetime contract.");
+            return;
+        }
+
+        auto run_phase = [&](int64_t p_cap, bool p_expect_drop) {
+            Ref<TileRendererRegressionTest> regression_test;
+            regression_test.instantiate();
+            TileRendererRegressionTest::TestResult result =
+                    regression_test->test_raster_tile_cap_dense_tile(local_device, 6000u, p_cap, p_expect_drop, 4096u);
+            regression_test.unref(); // before local_rd_scope frees local_device
+            if (!result.passed) {
+                MESSAGE(result.error_message);
+            }
+            return result.passed;
+        };
+        CHECK(run_phase(8192, false)); // control: same tile, below the cap
+        CHECK(run_phase(4096, true));
+    }
+    CHECK(lifetime.captured_containing("Per-tile raster cap reached"));
+    CHECK_FALSE(lifetime.captured_containing(" RID of type "));
+    CHECK_FALSE(lifetime.captured_containing(" RIDs of type "));
+}
+
+#include "gs_test_pump.h"
+
+// #1541: one tile, a dense red foreground on the left, and only the
+// farthest 128 records light the green marker on the right. Merely changing
+// the drop counters cannot reproduce the reference marker.
+TEST_CASE("[GaussianSplatting][TileRenderer][RequiresGPU] Bounded raster continuation spends only saved pixel work and reports the unpaid tail (#1541)") {
+    REQUIRE_RENDERING_DEVICE_SINGLETON();
+    ScopedLocalRD device;
+    RenderingDevice *rd = device.rd;
+    ProjectSettings *ps = ProjectSettings::get_singleton();
+    if (!rd || !ps) { FAIL("Raster continuation requires a local RenderingDevice and ProjectSettings"); return; }
+    ScopedTileCaptureManagerDevice manager(rd);
+    if (!manager.is_valid()) { FAIL("Missing manager for the local device"); return; }
+    struct Restore {
+        const String key = "GS_TEST_RASTER_CONTINUATION";
+        const bool present = OS::get_singleton()->has_environment(key);
+        const String previous = OS::get_singleton()->get_environment(key);
+        ~Restore() {
+            if (present) { OS::get_singleton()->set_environment(key, previous); }
+            else { OS::get_singleton()->unset_environment(key); }
+            g_gpu_sorting_config.load_from_project_settings();
+        }
+    } restore;
+    ProjectSettingGuard preset(ps, GPUSortingConfig::GPU_PRESET_PATH);
+    ProjectSettingGuard cap(ps, GPUSortingConfig::MAX_RASTER_SPLATS_PER_TILE_PATH);
+    ps->set_setting(GPUSortingConfig::GPU_PRESET_PATH, "high");
+    constexpr int SIZE = 16;
+    constexpr uint32_t TAIL = 128;
+    const auto run = [&](uint32_t p_front, uint32_t p_cap, bool p_continue, bool p_compute, uint32_t p_min_loss, uint32_t p_max_loss,
+                             bool p_full_height = false) -> int {
+        OS::get_singleton()->set_environment(restore.key, p_continue ? "1" : "0");
+        ps->set_setting(GPUSortingConfig::MAX_RASTER_SPLATS_PER_TILE_PATH, int64_t(p_cap));
+        g_gpu_sorting_config.load_from_project_settings();
+        const uint32_t count = p_front + TAIL;
+        Vector<Gaussian> splats;
+        splats.resize(count);
+        for (uint32_t i = 0; i < count; ++i) {
+            const bool marker = i >= p_front;
+            const float z = -5.0f - float(i) / float(count);
+            const float unit = -2.0f * z * Math::tan(Math::deg_to_rad(30.0f)) / float(SIZE);
+            const uint32_t columns = p_full_height ? 7u : 6u;
+            const float x = marker ? 13.5f : 1.5f + float(i % columns);
+            const float y = marker ? 8.0f : (p_full_height ? 0.5f + float((i / columns) % 16u) : 2.5f + float((i / columns) % 12u));
+            Gaussian g = {};
+            g.position = Vector3((x - 8.0f) * unit, (y - 8.0f) * unit, z);
+            g.scale = Vector3(0.85f, 0.85f, 0.85f) * unit;
+            g.opacity = 0.8f;
+            g.rotation = Quaternion();
+            g.normal = Vector3(0, 0, 1);
+            g.brush_axes = Vector2(1, 1);
+            g.area = g.scale.x * g.scale.y;
+            g.sh_dc = marker ? Color(0, 1, 0) : Color(1, 0, 0);
+            splats.write[i] = g;
+        }
+        Ref<TileRendererRegressionTest> fixture;
+        fixture.instantiate();
+        struct Scene {
+            RenderingDevice *device;
+            RID atlas, indices, capture;
+            InstancePipelineTestInputs inputs;
+            ~Scene() {
+                inputs.free(device);
+                if (capture.is_valid()) { device->free(capture); }
+                if (atlas.is_valid()) { device->free(atlas); }
+                if (indices.is_valid()) { device->free(indices); }
+            }
+        } scene{ rd, fixture->create_test_gaussian_buffer(rd, splats), fixture->create_test_sorted_indices(rd, count), RID(),
+            create_instance_pipeline_test_inputs(rd, count) };
+        if (!scene.atlas.is_valid() || !scene.indices.is_valid() || !scene.inputs.is_valid()) {
+            FAIL_CHECK("Failed to allocate raster continuation inputs");
+            return -1;
+        }
+        // A Vulkan extension view has no driver-side creation extent or layer
+        // count for texture_get_copyable_layout(). Copy on the drawing RD and
+        // read back only an ordinary, fully specified texture it allocated.
+        RD::TextureFormat capture_format;
+        capture_format.format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
+        capture_format.texture_type = RD::TEXTURE_TYPE_2D;
+        capture_format.width = SIZE;
+        capture_format.height = SIZE;
+        capture_format.depth = 1;
+        capture_format.array_layers = 1;
+        capture_format.mipmaps = 1;
+        capture_format.samples = RD::TEXTURE_SAMPLES_1;
+        capture_format.usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT;
+        scene.capture = rd->texture_create(capture_format, RD::TextureView());
+        if (!scene.capture.is_valid() || !rd->texture_is_valid(scene.capture)) {
+            FAIL_CHECK("Failed to allocate local raster readback texture");
+            return -1;
+        }
+        Ref<TileRenderer> tile;
+        tile.instantiate();
+        if (tile->initialize(rd, Vector2i(SIZE, SIZE), SIZE) != OK) { FAIL_CHECK("Tile renderer initialization failed"); return -1; }
+        // The marker is a premultiplied raster contribution. Publish that
+        // attachment directly so the one-record case cannot be normalized by resolve.
+        tile->set_resolve_debug_mode(TileRenderer::RESOLVE_DEBUG_INPUT);
+        auto params = make_render_params(scene.atlas, scene.indices, count, SIZE, SIZE, SIZE);
+        bind_instance_pipeline_inputs(params, scene.inputs, count);
+        params.distance_cull_enabled = false;
+        params.enable_direct_lighting = false;
+        params.compute_raster_policy = p_compute ? GaussianSplatting::ComputeRasterPolicy::ForceOn : GaussianSplatting::ComputeRasterPolicy::ForceOff;
+        ScopedTileWarningCapture warnings;
+        Vector<uint8_t> pixels;
+        bool rendered = true;
+        const auto sampled = TestGaussianSplatting::gs_pump_until([&]() {
+            ++params.frame_serial;
+            const RID output = tile->render(rd, params);
+            // render() publishes the main device RID when sharing is enabled.
+            // Its local alias is the source of the GPU copy only.
+            RenderingDevice *owner = tile->get_output_texture_owner();
+            const RID local = tile->_test_local_raster_color(rd);
+            rendered = output.is_valid() && owner && owner->texture_is_valid(output) &&
+                    local.is_valid() && rd->texture_is_valid(local) &&
+                    tile->_test_raster_metrics().last_raster_used_compute == p_compute;
+            if (rendered) {
+                const RD::TextureFormat source = rd->texture_get_format(local);
+                rendered = source.format == capture_format.format && source.width == SIZE && source.height == SIZE &&
+                        source.depth == 1 && source.mipmaps == 1 && source.array_layers == 1 && source.samples == RD::TEXTURE_SAMPLES_1 &&
+                        rd->texture_copy(local, scene.capture, Vector3(), Vector3(), Vector3(SIZE, SIZE, 1), 0, 0, 0, 0) == OK &&
+                        read_texture_pixels(rd, scene.capture, pixels) && pixels.size() == SIZE * SIZE * 4;
+            }
+            return !rendered || tile->get_drop_signal_samples() >= 2;
+        });
+        if (!sampled.ready() || !rendered) {
+            FAIL_CHECK("No measured output on the requested raster path: ", sampled.describe());
+            return -1;
+        }
+        Dictionary stats;
+        tile->append_drop_frame_telemetry(stats);
+        const uint32_t loss = tile->get_sampled_dropped_records();
+        const int marker = pixels[(8 * SIZE + 13) * 4 + 1];
+        MESSAGE("raster continuation: compute ", p_compute, ", enabled ", p_continue, ", records ", count, ", cap ", p_cap,
+                ", loss ", loss, ", green ", marker);
+        CHECK(tile->get_raster_tile_cap() == p_cap);
+        CHECK(int64_t(stats.get("sampled_max_tile_records", -1)) == int64_t(count));
+        CHECK(tile->get_binning_drop_events() == 0u);
+        CHECK(loss >= p_min_loss);
+        CHECK(loss <= p_max_loss);
+        CHECK((tile->get_raster_tile_cap_drop_events() > 0) == (p_min_loss > 0));
+        CHECK(warnings.captured_containing("Per-tile raster cap reached") == (p_min_loss > 0));
+        CHECK(pixels[(8 * SIZE + 4) * 4] > 0u);
+        if (p_min_loss > 0) {
+            CHECK(warnings.captured_containing(p_compute && p_continue ?
+                    "test compute continuation active" : "test compute continuation inactive"));
+            const auto &drop = tile->get_last_drop_frame();
+            CHECK(drop.max_tile_records == count);
+            CHECK(drop.raster_cap_dropped_records == loss);
+            CHECK(drop.raster_truncated_tiles == 1u);
+        } else {
+            CHECK(tile->get_sampled_dropped_records_total() == 0u);
+        }
+        return marker;
     };
-    CHECK(run_phase(8192, false)); // control: same tile, below the cap
-    CHECK(run_phase(4096, true));
+    constexpr uint32_t CAP = 4113; // The first continuation starts inside a shared-cache window.
+    const int reference = run(CAP, 8192u, false, true, 0, 0);
+    const int baseline = run(CAP, CAP, false, true, TAIL, TAIL);
+    CHECK(baseline >= 0);
+    CHECK(reference > baseline);
+    CHECK(run(CAP, CAP, true, true, 0, 0) == reference);
+    CHECK(run(CAP, CAP, true, false, TAIL, TAIL) < reference); // Fragment remains capped.
+    // No earlier batch freed any work. A blanket cap increase fails here.
+    CHECK(run(777u, 777u, true, true, TAIL, TAIL) == baseline);
+    // After 1024 records the full-height strip saturates 9-10 of 16 columns.
+    // Only the 1025th record saves work: 144..160 visits, enough for exactly
+    // one more load and 96..112 live pixels. Any positive credit unlocking the
+    // whole tail would falsely light the complete marker and lose no records.
+    const int partial = run(1025u, 1025u, true, true, TAIL - 1u, TAIL - 1u, true);
+    CHECK(partial > baseline);
+    CHECK(partial < reference);
+    // Even a tile with spare work cannot traverse more than twice the cap.
+    CHECK(run(2u * CAP, CAP, true, true, TAIL, CAP + TAIL - 1u) == baseline);
 }
 
 // #1137 review (P2), on a real device through the real instance pipeline (fail-closed device
@@ -4823,7 +5012,6 @@ TEST_CASE("[GaussianSplatting][Sort][LowPass][RequiresGPU] A scan's sub-pixel sp
 #include "../core/gaussian_splat_scene_director.h"
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "../renderer/gaussian_splat_renderer.h"
-#include "gs_test_pump.h"
 #include "../renderer/hlod_node_streamer.h"
 
 TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU][C][SceneTree] R2 same-frame tint survives far eviction near with deferred-upload control") {

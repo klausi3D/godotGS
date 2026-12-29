@@ -489,6 +489,11 @@ public:
     }
     void _test_fail_next_raster_dispatch(int p_mode = 1) { test_fail_next_raster_dispatch = p_mode; }
     bool _test_raster_failure_pending() const { return test_fail_next_raster_dispatch; }
+    // The local view of the raster attachment, before resolve. The public
+    // output RID may belong to a different device when the image is shared.
+    RID _test_local_raster_color(RenderingDevice *p_device) const {
+        return render_targets.output_texture_local_owner == p_device ? render_targets.output_texture : RID();
+    }
     const TilePerformanceMetrics &_test_raster_metrics() const { return perf_metrics; }
     static Vector<uint64_t> _test_instance_pipeline_binding_generation_trace(
             const Vector<RenderParams> &p_params_sequence);
@@ -646,6 +651,10 @@ private:
     // The per-tile raster cap compiled into the raster shaders as GS_MAX_RASTER_SPLATS_PER_TILE
     // (single source for the define, the render stats and the #1137 cap warning).
     static uint32_t _get_effective_raster_tile_cap();
+#ifdef TESTS_ENABLED
+    bool test_raster_continuation = false;
+    uint32_t _test_raster_continuation_limit() const;
+#endif
     void _ensure_global_projection_buffer(uint32_t p_visible_count);
     void _ensure_global_sort_resources(uint32_t p_visible_count, bool p_growth_headroom = false);
 	bool _update_global_tile_ranges(const RID &p_gaussian_buffer, const RID &p_sorted_indices, RenderingDevice *p_device,

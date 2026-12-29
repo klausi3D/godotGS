@@ -140,7 +140,11 @@ shared uint gs_shared_range_start;
 shared uint gs_shared_splat_count;
 shared uint gs_shared_total_splat_count;
 shared uint gs_shared_original_splat_count;
+#ifdef GS_TEST_RASTER_CONTINUATION_LIMIT
+shared uint gs_shared_active_pixels;
+#else
 shared uint gs_shared_all_saturated;
+#endif
 #ifdef GS_TILE_RASTER_SHARED_PAYLOAD
 shared ProjectedGaussian gs_shared_projected_gaussians[SPLATS_PER_TILE];
 #endif
@@ -200,6 +204,7 @@ void main() {
     uint splat_count = gs_shared_total_splat_count;
     uint original_splat_count = gs_shared_original_splat_count;
 #ifdef GS_MAX_RASTER_SPLATS_PER_TILE
+#ifndef GS_TEST_RASTER_CONTINUATION_LIMIT
     if (gl_LocalInvocationIndex == 0 && splat_count > uint(GS_MAX_RASTER_SPLATS_PER_TILE)) {
         atomicAdd(overflow_stats.overflow_tile_count, 1u);
         atomicAdd(overflow_stats.overflow_splats_clamped, splat_count - uint(GS_MAX_RASTER_SPLATS_PER_TILE));
@@ -208,7 +213,17 @@ void main() {
         // Raise the resident C4b drop signal so production warns instead of dropping silently.
         atomicOr(overflow_stats.overflow_drop_signal, GS_OVERFLOW_DROP_RASTER_TILE_CAP);
     }
+#endif
     splat_count = min(splat_count, uint(GS_MAX_RASTER_SPLATS_PER_TILE));
+#ifdef GS_TEST_RASTER_CONTINUATION_LIMIT
+    // #1541: charge each sorted load once and every pixel that can inspect
+    // it once. Even a pixel finishing mid-batch pays for that entire batch.
+    // Edge tiles receive no credit for out-of-viewport invocations.
+    ivec2 extent = clamp(ivec2(params.viewport_size) - ivec2(gl_WorkGroupID.xy * gl_WorkGroupSize.xy),
+            ivec2(0), ivec2(gl_WorkGroupSize.xy));
+    uint active_pixels = uint(extent.x * extent.y);
+    uint budget = splat_count * (active_pixels + 1u);
+#endif
 #endif
     uint local_invocations = gl_WorkGroupSize.x * gl_WorkGroupSize.y;
     uint local_index = gl_LocalInvocationIndex;
@@ -248,7 +263,7 @@ void main() {
     gs_reset_raster_stats(raster_stats);
 #endif
 
-    for (uint batch_start = 0u; batch_start < splat_count; batch_start += uint(SPLATS_PER_TILE)) {
+    for (uint batch_start = 0u; batch_start < splat_count;) {
         uint batch_end = min(batch_start + uint(SPLATS_PER_TILE), splat_count);
         uint batch_size = batch_end - batch_start;
 
@@ -265,9 +280,13 @@ void main() {
         // flag while a lagging invocation had not read it yet; that invocation then
         // left the loop alone and the rest of the workgroup reached barrier() in
         // non-uniform control flow (undefined behaviour). The reset still precedes
-        // the next barrier, which orders it before this batch's atomicAnd writes.
+        // the next barrier, which orders it before this batch's atomic writes.
         if (gl_LocalInvocationIndex == 0) {
+#ifdef GS_TEST_RASTER_CONTINUATION_LIMIT
+            gs_shared_active_pixels = 0u;
+#else
             gs_shared_all_saturated = 1u;
+#endif
         }
 
         for (uint i = local_index; i < batch_size; i += local_invocations) {
@@ -293,16 +312,53 @@ void main() {
 #endif
                     );
             if (!pixel_saturated) {
+#ifdef GS_TEST_RASTER_CONTINUATION_LIMIT
+                atomicAdd(gs_shared_active_pixels, 1u);
+#else
                 atomicAnd(gs_shared_all_saturated, 0u);
+#endif
             }
         }
         barrier();
 
-        // Workgroup-wide early exit: all pixels are alpha-saturated
+        // The active count is workgroup-uniform after the barrier. Its next
+        // reset, like the default flag's, follows the next iteration's barrier.
+#ifdef GS_TEST_RASTER_CONTINUATION_LIMIT
+        if (gs_shared_active_pixels == 0u) {
+            // No new credit for an early exit. Keep reporting the original
+            // cap tail unless we actually loaded further sorted records.
+            splat_count = min(splat_count, max(batch_end, uint(GS_MAX_RASTER_SPLATS_PER_TILE)));
+            break;
+        }
+        if (gs_shared_total_splat_count > uint(GS_MAX_RASTER_SPLATS_PER_TILE) &&
+                batch_start < uint(GS_MAX_RASTER_SPLATS_PER_TILE)) {
+            budget -= batch_size * (active_pixels + 1u);
+            active_pixels = gs_shared_active_pixels;
+            if (batch_end == uint(GS_MAX_RASTER_SPLATS_PER_TILE)) {
+                // Extend once. The active set can only shrink. Charging the
+                // entire continuation at its current size bounds all visits.
+                uint paid_end = batch_end + budget / (active_pixels + 1u);
+                splat_count = min(gs_shared_total_splat_count, min(paid_end, uint(GS_TEST_RASTER_CONTINUATION_LIMIT)));
+            }
+        }
+        // An explicit cap may end partway through the shared cache window.
+        batch_start = batch_end;
+#else
         if (gs_shared_all_saturated != 0u) {
             break;
         }
+        batch_start += uint(SPLATS_PER_TILE);
+#endif
     }
+#ifdef GS_TEST_RASTER_CONTINUATION_LIMIT
+    // Only the readable suffix is a raster loss. Availability was charged above.
+    if (gl_LocalInvocationIndex == 0 && gs_shared_total_splat_count > splat_count) {
+        atomicAdd(overflow_stats.overflow_tile_count, 1u);
+        atomicAdd(overflow_stats.overflow_splats_clamped, gs_shared_total_splat_count - splat_count);
+        atomicAdd(overflow_stats.raster_cap_dropped_records, gs_shared_total_splat_count - splat_count);
+        atomicOr(overflow_stats.overflow_drop_signal, GS_OVERFLOW_DROP_RASTER_TILE_CAP);
+    }
+#endif
 
     // Out-of-viewport threads participated in barriers above; now exit.
     if (!in_viewport) {
