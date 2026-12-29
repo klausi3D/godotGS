@@ -37,6 +37,8 @@ struct SortingStrategyConfig {
     bool is_algorithm_forced() const;
     String get_forced_algorithm_name() const;
 
+    // Module setup publishes the initial snapshot and subscribes to settings_changed.
+    static void initialize_from_project_settings();
     static SortingStrategyConfig load_from_project_settings();
 };
 

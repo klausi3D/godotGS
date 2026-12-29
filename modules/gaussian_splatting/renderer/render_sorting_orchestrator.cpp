@@ -1,6 +1,7 @@
 #include "render_sorting_orchestrator.h"
 
 #include "../core/gs_vector_alloc.h" // #798: gs_resize_or_fail() for resize-then-ptrw() outputs
+#include "../core/module_string_names.h"
 #include "gaussian_splat_renderer.h"
 #include "hlod_drawn_node.h"
 #include "render_debug_state_orchestrator.h"
@@ -11,6 +12,7 @@
 #include "core/math/quaternion.h"
 #include "core/templates/sort_array.h"
 #include "core/os/os.h"
+#include "core/os/thread.h"
 #include "core/string/ustring.h"
 #include "servers/rendering/rendering_device.h"
 #include "../interfaces/gpu_culler.h"
@@ -1606,28 +1608,40 @@ void GaussianSplatRenderer::initialize_sorting() {
 }
 
 void GaussianSplatRenderer::reload_gpu_sorting_config_from_project_settings() {
-	g_gpu_sorting_config.load_from_project_settings();
-	if (!g_gpu_sorting_config.validate()) {
+	// Prepare a private value before dispatch. No ProjectSettings access or lock
+	// spans the wait, and a refused dispatch leaves the live sorter untouched.
+	ERR_FAIL_COND_MSG(!ProjectSettings::get_singleton() || !gs::get_module_string_names(),
+			"Cannot reload GPU sorting outside module lifetime.");
+	ERR_FAIL_COND_MSG(!RenderingServer::get_singleton() && !Thread::is_main_thread(),
+			"Cannot dispatch GPU sorting reload without a rendering server.");
+	GPUSortingConfig config;
+	config.load_from_project_settings();
+	if (!config.validate()) {
 		GS_LOG_GPU_SORT_ERROR(vformat("[GPU Sort] Invalid runtime sorting config; restoring defaults: %s",
-				g_gpu_sorting_config.get_validation_errors()));
-		g_gpu_sorting_config.reset_to_defaults();
+				config.get_validation_errors()));
+		config.reset_to_defaults();
 	} else {
 		// #634: valid but possibly non-portable (e.g. radix_bits=8 x workgroup_size=512
 		// needs 18 KB scatter shared memory). Warn on the reachable path; the runtime
 		// probe already degrades gracefully, so this stays a non-fatal warning.
-		const String portability_warnings = g_gpu_sorting_config.get_portability_warnings();
+		const String portability_warnings = config.get_portability_warnings();
 		if (!portability_warnings.is_empty()) {
 			GS_LOG_GPU_SORT_WARN(vformat("[GPU Sort] %s", portability_warnings));
 		}
 	}
-	if (sorting_orchestrator) {
-		SortingState &sorting_state = get_sorting_state();
-		sorting_state.sorter_needs_rebuild = true;
-	}
-	if (subsystem_state.sorting_pipeline.is_valid()) {
-		subsystem_state.sorting_pipeline->mark_sorter_dirty();
-	}
-	refresh_gpu_sorter("reload_gpu_sorting_config_from_project_settings");
+	const Error err = _run_contract_on_render_thread([this, config]() {
+		g_gpu_sorting_config = config;
+		if (sorting_orchestrator) {
+			SortingState &sorting_state = get_sorting_state();
+			sorting_state.sorter_needs_rebuild = true;
+		}
+		if (subsystem_state.sorting_pipeline.is_valid()) {
+			subsystem_state.sorting_pipeline->mark_sorter_dirty();
+		}
+		refresh_gpu_sorter("reload_gpu_sorting_config_from_project_settings");
+		return OK;
+	}, true);
+	ERR_FAIL_COND_MSG(err != OK, "GPU sorting configuration reload refused by the render thread.");
 }
 
 Array GaussianSplatRenderer::run_sort_benchmark(const PackedInt32Array &p_sizes) {
