@@ -211,6 +211,11 @@ void TileRenderer::TileRendererDebugStats::poll_overflow_drop_signal(RenderingDe
         overflow_signal_context.tiles_x = owner.grid_state.tiles_x;
         overflow_signal_context.total_tiles = owner.grid_state.total_tiles;
         overflow_signal_context.raster_tile_cap = TileRenderer::_get_effective_raster_tile_cap();
+#ifdef TESTS_ENABLED
+        if (owner.perf_metrics.last_raster_used_compute) {
+            overflow_signal_context.raster_continuation_limit = owner._test_raster_continuation_limit();
+        }
+#endif
         const uint32_t signal_offset = static_cast<uint32_t>(offsetof(OverflowStatsSnapshot, overflow_drop_signal));
         p_device->buffer_clear(overflow_statistics_buffer, signal_offset, sizeof(uint32_t));
     }
@@ -279,14 +284,20 @@ void TileRenderer::TileRendererDebugStats::on_overflow_signal_readback(const Vec
         // Warned once per renderer (on its first event), not once per process, so every
         // renderer that loses content says so.
         if (first_raster_cap_event) {
+            String test_mode;
+#ifdef TESTS_ENABLED
+            test_mode = context.raster_continuation_limit > 0u ?
+                    vformat(" (test compute continuation active, upper bound %d)", context.raster_continuation_limit) :
+                    " (test compute continuation inactive)";
+#endif
             WARN_PRINT(vformat("[TileRenderer] Per-tile raster cap reached: a %dx%d px tile held more than "
-                    "%d overlap records, and the records past the cap (the farthest ones) were not drawn "
+                    "%d overlap records%s, and some of the farthest records were not drawn "
                     "(sampled frame: %d tiles truncated by the rasterizer, %d records dropped in all). Dense far views show tile-shaped holes. "
                     "Raise rendering/gaussian_splatting/gpu_sorting/max_raster_splats_per_tile (0 = the "
                     "gpu_preset's value, maximum 65536) or reduce splat density. Shown once per renderer; "
                     "see raster_tile_cap_drop_events in get_overflow_stats() for the running total.",
                     owner.config_state.tile_size, owner.config_state.tile_size,
-                    int(TileRenderer::_get_effective_raster_tile_cap()),
+                    int(context.raster_tile_cap), test_mode,
                     int(sample.overflow_tile_count), int(sample.overflow_splats_clamped)));
         }
     }

@@ -1694,6 +1694,10 @@ TileRenderer::TileRenderer() : debug_stats(*this), params_builder(*this), prefix
         resolve_stage(*this), adaptive_controller(*this), async_readback(*this), global_sort_resources(*this),
         uniform_buffers(*this), projection_buffers(*this), sh_cache_buffers(*this), subpixel_history_buffers(*this),
         subpixel_visibility_buffers(*this), shader_resources(*this), resource_controller(*this), render_targets(*this) {
+#ifdef TESTS_ENABLED
+    // #1541: latch once per renderer, including for its asynchronous diagnostics.
+    test_raster_continuation = OS::get_singleton()->get_environment("GS_TEST_RASTER_CONTINUATION") == "1";
+#endif
     adaptive_controller.reset_state(config_state.tile_size);
     device_context.resource_rd = nullptr;
     device_context.submission_rd = nullptr;
@@ -2638,10 +2642,24 @@ uint32_t TileRenderer::_get_effective_raster_tile_cap() {
 	return CLAMP<uint32_t>(g_gpu_sorting_config.max_raster_splats_per_tile, 256u, 131072u);
 }
 
+#ifdef TESTS_ENABLED
+uint32_t TileRenderer::_test_raster_continuation_limit() const {
+	const uint32_t cap = _get_effective_raster_tile_cap();
+	return test_raster_continuation && cap < 65536u ? MIN(2u * cap, 65536u) : 0u;
+}
+#endif
+
 Vector<String> TileRenderer::_build_raster_shader_defines() const {
 	Vector<String> defines = _build_common_shader_defines(false);
 	defines.push_back(vformat("#define GS_TILE_SPLAT_CAPACITY %d\n", MAX_SPLATS_PER_TILE));
 	defines.push_back(vformat("#define GS_MAX_RASTER_SPLATS_PER_TILE %d\n", _get_effective_raster_tile_cap()));
+#ifdef TESTS_ENABLED
+	// #1541: a local compute-only experiment, never a preset override.
+	// Keep both the shader cache key and capture metadata tied to this arm.
+	if (const uint32_t limit = _test_raster_continuation_limit()) {
+		defines.push_back(vformat("#define GS_TEST_RASTER_CONTINUATION_LIMIT %d\n", limit));
+	}
+#endif
 	// Per-splat scene-depth clip (slice D): the raster needs the sort key width to pick
 	// break vs continue on the first behind-mesh splat. 64-bit keys pack the exact fp32
 	// payload depth (traversal strictly non-decreasing in the compared value -> break is

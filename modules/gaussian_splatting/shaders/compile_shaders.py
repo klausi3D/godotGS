@@ -41,12 +41,35 @@ ISSUE_DROP_ACCOUNTING = "#1457"
 # #1457: the rasterizers' writers of overflow_splats_clamped. The last pattern inspects every
 # atomicAdd on that word, not one: only the shared availability-clamp count and the per-tile cap
 # overage may be added (tile binning counts its own drops, once, in tile_binning.glsl).
+_RASTER_WRITE = r"atomicAdd\s*\(\s*overflow_stats\s*\.\s*overflow_splats_clamped\s*,"
 RASTER_DROP_SINGLE_COUNT_PATTERNS = (
     r"gs_raster_unreadable_written_records\(range_start, total_splat_count,\s*"
     r"indirect_dispatch\.element_count, record_count\)",
     r"atomicAdd\(overflow_stats\.overflow_splats_clamped, unreadable_records\);",
+    r"atomicAdd\(overflow_stats\.overflow_splats_clamped, splat_count - uint\(GS_MAX_RASTER_SPLATS_PER_TILE\)\);",
+    r"\A(?!(?:[\s\S]*?" + _RASTER_WRITE + r"){3})",
     r"\A(?![\s\S]*atomicAdd\(overflow_stats\.overflow_splats_clamped,"
     r"(?!\s*(?:unreadable_records|splat_count - uint\(GS_MAX_RASTER_SPLATS_PER_TILE\))\);))",
+)
+
+# #1541: compute has two mutually exclusive cap writers. Require the exact
+# guarded formulas AND exactly three writes in the whole source (availability,
+# default, tests-only). No extra writer, even of an otherwise valid expression.
+_RASTER_CAP_WRITER = (
+    r"\s*atomicAdd\(overflow_stats\.overflow_tile_count, 1u\);\s*"
+    + _RASTER_WRITE + r"\s*(?P<loss>{loss})\);\s*"
+    r"atomicAdd\(overflow_stats\.raster_cap_dropped_records, (?P=loss)\);\s*"
+    r"atomicOr\(overflow_stats\.overflow_drop_signal, GS_OVERFLOW_DROP_RASTER_TILE_CAP\);"
+    r"\s*\}\s*#endif"
+)
+RASTER_COMPUTE_DROP_PATTERNS = RASTER_DROP_SINGLE_COUNT_PATTERNS[:2] + (
+    r"\A(?!(?:[\s\S]*?" + _RASTER_WRITE + r"){4})",
+    r"#ifndef GS_TEST_RASTER_CONTINUATION_LIMIT\s*"
+    r"if \(gl_LocalInvocationIndex == 0 && splat_count > uint\(GS_MAX_RASTER_SPLATS_PER_TILE\)\) \{"
+    + _RASTER_CAP_WRITER.replace("{loss}", r"splat_count - uint\(GS_MAX_RASTER_SPLATS_PER_TILE\)"),
+    r"#ifdef GS_TEST_RASTER_CONTINUATION_LIMIT\s*"
+    r"if \(gl_LocalInvocationIndex == 0 && gs_shared_total_splat_count > splat_count\) \{"
+    + _RASTER_CAP_WRITER.replace("{loss}", r"gs_shared_total_splat_count - splat_count"),
 )
 
 SECTION_TAG_RE = re.compile(r"^\s*#\[(compute|vertex|fragment)\]\s*$")
@@ -1505,7 +1528,7 @@ ABI_CONTRACTS: tuple[ValidationContract, ...] = (
             ),
             FilePatternSet(
                 path=SHADERS_DIR / "tile_rasterizer_compute.glsl",
-                patterns=RASTER_DROP_SINGLE_COUNT_PATTERNS,
+                patterns=RASTER_COMPUTE_DROP_PATTERNS,
             ),
             FilePatternSet(
                 path=SHADERS_DIR / "tile_rasterizer.glsl",
@@ -1898,6 +1921,9 @@ def _run_contract_set(name: str, contracts: tuple[ValidationContract, ...]) -> t
                 continue
 
             text = file_set.path.read_text(encoding="utf-8")
+            if contract.key == "overlap_drop_single_count":
+                # #1457: a commented-out availability or cap writer cannot count.
+                text = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", " ", text)
             for pattern in file_set.patterns:
                 if re.search(pattern, text, re.MULTILINE) is None:
                     contract_ok = False

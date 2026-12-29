@@ -18,6 +18,7 @@ import contextlib
 import importlib.util
 import io
 import re
+import runpy
 import sys
 import tempfile
 import unittest
@@ -384,6 +385,61 @@ class HlodLevelStatsMirrorTests(unittest.TestCase):
         host_h = self._mutate(self.host_h, "sizeof(HlodLevelRecordStatsGPU) == 128", "sizeof(HlodLevelRecordStatsGPU) == 132")
         failures = self._run(host_h=host_h)
         self.assertTrue(any("size 128 != host contract 132" in f for f in failures), failures)
+
+
+class RasterDropAccountingTests(unittest.TestCase):
+    """#1457/#1541: mutate the live shader text, using the matrix's actual ABI contract."""
+
+    def test_only_the_guarded_compute_writer_can_charge_the_continuation_tail(self) -> None:
+        matrix = runpy.run_path(str(ROOT / "modules/gaussian_splatting/shaders/compile_shaders.py"))
+        contract, = (c for c in matrix["ABI_CONTRACTS"] if c.key == "overlap_drop_single_count")
+        shaders = matrix["SHADERS_DIR"]
+        compute = shaders / "tile_rasterizer_compute.glsl"
+        fragment = shaders / "tile_rasterizer.glsl"
+        source = {f.path: f.path.read_text(encoding="utf-8") for f in contract.files}
+
+        def accepts(path: Path, text: str) -> bool:
+            with mock.patch.dict(source, {path: text}), mock.patch.object(
+                Path, "read_text", lambda self, **kwargs: source[self]
+            ), contextlib.redirect_stdout(io.StringIO()):
+                ok, _ = matrix["_run_contract_set"]("ABI", (contract,))
+                return ok
+
+        self.assertTrue(accepts(compute, source[compute]))
+        default = "splat_count - uint(GS_MAX_RASTER_SPLATS_PER_TILE)"
+        residual = "gs_shared_total_splat_count - splat_count"
+        for path, before, after in (
+            (compute, default, residual),
+            (compute, residual, default),
+            (compute, "raster_cap_dropped_records, " + residual, "raster_cap_dropped_records, 0u"),
+            (compute, "#ifndef GS_TEST_RASTER_CONTINUATION_LIMIT", "#ifdef GS_TEST_RASTER_CONTINUATION_LIMIT"),
+            (fragment, default, residual),
+        ):
+            with self.subTest(path=path.name, replaced=before):
+                self.assertIn(before, source[path])
+                self.assertFalse(accepts(path, source[path].replace(before, after)))
+        double_count = "atomicAdd(overflow_stats.overflow_splats_clamped, " + residual + ");"
+        self.assertIn(double_count, source[compute])
+        self.assertFalse(accepts(compute, source[compute].replace(double_count, double_count * 2)))
+
+        availability = "atomicAdd(overflow_stats.overflow_splats_clamped, unreadable_records);"
+        for path in (compute, fragment):
+            with self.subTest(path=path.name, commented="availability"):
+                self.assertIn(availability, source[path])
+                self.assertFalse(accepts(path, source[path].replace(availability, "// " + availability)))
+
+        for path, header in (
+            (compute, "#ifndef GS_TEST_RASTER_CONTINUATION_LIMIT"),
+            (compute, "#ifdef GS_TEST_RASTER_CONTINUATION_LIMIT"),
+            (fragment, "#ifdef GS_MAX_RASTER_SPLATS_PER_TILE"),
+        ):
+            with self.subTest(path=path.name, commented=header):
+                text = source[path]
+                start = text.rindex(header)
+                end = text.index("#endif", start) + len("#endif")
+                block = text[start:end]
+                self.assertIn("overflow_splats_clamped", block)
+                self.assertFalse(accepts(path, text[:start] + "/*" + block + "*/" + text[end:]))
 
 
 if __name__ == "__main__":
