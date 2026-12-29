@@ -19,6 +19,8 @@ const CHARACTER_PATH := Vector3(1.8, 0.0, 1.0) # He walks along z through the cu
 const EYE := 1.6
 const HALF := [Vector2(2.75, 3.75), Vector2(5.7, 5.7)] # How far a player can go in the room and in the yard.
 
+var keep_world_node := false
+var pending_level := -1
 var playing := true # The harness switches it off before the node enters the tree.
 var files: PackedStringArray = [] # Two .gsplatworld files.
 var level := -1
@@ -98,6 +100,43 @@ static func baked(path: String) -> String:
 
 
 func enter(index: int) -> void:
+	var incoming := ResourceLoader.load(files[index], "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE) as GaussianSplatWorld
+	if incoming == null:
+		problem = "cannot load " + files[index]
+		push_error(problem)
+		return
+	if keep_world_node and world != null:
+		# Assigning the resource on the running node lets the renderer prepare
+		# the incoming root while the previous world can still be drawn.
+		world.world = incoming
+		pending_level = index
+		# The world node handles frame_pre_draw first. Keep the old camera and
+		# furniture together until the node actually publishes its replacement.
+		RenderingServer.frame_pre_draw.connect(_follow_world)
+	else:
+		_show_level(index, incoming)
+
+
+func _follow_world() -> void:
+	var status := world.get_edit_status()
+	if status == GaussianSplatWorld3D.EDIT_STATUS_UPDATING:
+		return
+	RenderingServer.frame_pre_draw.disconnect(_follow_world)
+	var next := pending_level
+	pending_level = -1
+	if status in [GaussianSplatWorld3D.EDIT_STATUS_FAILED, GaussianSplatWorld3D.EDIT_STATUS_NEEDS_BAKE]:
+		problem = "world switch failed"
+		return
+	_show_level(next, null)
+	# frame_pre_draw follows the ordinary transform flush. Without this the
+	# renderer can cull the new world from outside its walls for one frame.
+	camera.force_update_transform()
+	# Newly attached lights, meshes and the particle emitter need their first
+	# world transform before rendering and frozen particle pre-processing.
+	stage.propagate_call(&"force_update_transform")
+
+
+func _show_level(index: int, incoming: GaussianSplatWorld) -> void:
 	if stage != null:
 		remove_child(stage)
 		stage.queue_free()
@@ -107,12 +146,13 @@ func enter(index: int) -> void:
 	lamps.clear()
 	bulbs.clear()
 	limbs.clear()
-	world = GaussianSplatWorld3D.new()
-	world.world = ResourceLoader.load(files[index], "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
-	if world.world == null:
-		problem = "cannot load " + files[index]
-		push_error(problem)
-	stage.add_child(world)
+	if incoming != null:
+		world = GaussianSplatWorld3D.new()
+		world.world = incoming
+		if keep_world_node:
+			add_child(world)
+		else:
+			stage.add_child(world)
 	_add_lamps()
 	_add_character()
 	_add_door()
@@ -120,7 +160,7 @@ func enter(index: int) -> void:
 		_add_furniture()
 		_add_glass()
 		_add_particles()
-		_place(Vector3(0.0, EYE, 3.4), 0.0, -0.08)
+		_place(Vector3(0.0, EYE, 2.4 if incoming == null else 3.4), 0.0, -0.08)
 	else:
 		_place(Vector3(0.0, EYE, 4.5), 0.0, -0.1)
 
