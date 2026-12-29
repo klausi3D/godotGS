@@ -5,6 +5,7 @@
   capture  takes the fixed pictures
   compare  puts two capture folders side by side, with a difference picture and numbers
   check    takes the pictures and their references and judges them
+  flight   records all nine sections of the scripted flight or just one of them
 
 The splats are generated unless --scan or GS_ROOM_SCAN names a real scan (a .ply, only ever read). Needs numpy.
 They need a display; tests/runtime/README.md says how to run them without one.
@@ -596,10 +597,186 @@ def command_compare(args) -> int:
     return 0
 
 
+def flight_object(path: Path) -> None:
+    """A small sphere with a view-dependent colour. All copies use exactly the same asset."""
+    splats = content.Splats()
+    for i in range(1000):
+        y = 1 - (i + 0.5) / 500
+        a = i * np.pi * (3 - np.sqrt(5))
+        r = np.sqrt(1 - y * y)
+        p = (r * np.cos(a), y, r * np.sin(a))
+        splats.add(tuple(0.18 * v for v in p), (0.014,) * 3, (0.7, 0.4 + 0.2 * y, 0.25))
+    content.write_ply(path, splats, rest=9)
+    names, count, offset = content.read_header(path)
+    data = np.fromfile(path, dtype="<f4", offset=offset).reshape(count, len(names))
+    for k, coefficient in enumerate((0.2, 0.05, 0.38, -0.15, 0.3, -0.12, -0.04, -0.1, -0.35)):
+        data[:, names.index(f"f_rest_{k}")] = coefficient
+    with path.open("r+b") as stream:
+        stream.seek(offset)
+        data.tofile(stream)
+
+
+def flight_pictures(record: dict, pictures: Path, summary: dict) -> None:
+    """Check both repeatability and visible contribution. An empty view can repeat perfectly."""
+    images = {key: read_png(pictures / f"{key}.png") for key in ("start", "return", "exhibit", "shell")}
+    w, h = record["size"]
+    x, y, right, bottom = record["exhibit_rect"]
+    if (not (0 <= x < right <= w and 0 <= y < bottom <= h) or min(right - x, bottom - y) < BLOCK
+            or any(image.shape[:2] != (h, w) for image in images.values())):
+        raise ValueError("invalid image or exhibit area")
+    for key in ("start", "return"):
+        if np.ptp(images[key][:, :, :3].reshape(-1, 3), axis=0).max() == 0:
+            summary["errors"].append(f"{key} is a uniform image")
+    changed = apart(images["exhibit"], images["shell"])[y:bottom, x:right] > 0.1
+    _, limits = read_known()
+    summary["pictures"] = {}
+    for key, value in (("exhibit", 1.0 - float(changed.mean())),
+                       ("stands_still", worst_block(apart(images["start"], images["return"])))):
+        summary["pictures"][key] = {"value": value, "limit": limits[key]}
+        if value > limits[key]:
+            summary["errors"].append(f"{key} exceeds its GS-ROOM-1 limit")
+
+
+def private_record(record: dict) -> dict:
+    """Only fixed keys and numeric measurements leave the temporary project.
+
+    Renderer diagnostics and phase-specific text are deliberately excluded.
+    Validate the structure again using the reduced record.
+    """
+    from gs_room_1_flight_report import PHASES
+
+    def numbers(source, keys):
+        return {key: source[key] for key in keys.split()
+                if key in source and type(source[key]) in (int, float, bool, type(None))}
+
+    if (record.get("schema") != "gs-room-1/flight/v1" or record.get("problem") != ""
+            or record.get("frame_basis") != "post_draw_to_post_draw" or record.get("complete") is not True
+            or not set(record["phases"]).issubset(PHASES) or record.get("section") not in ("", *PHASES)):
+        raise ValueError("invalid private capture")
+    timing = ("submission gpu_timing_frame_serial gpu_coherent_frame_serial gpu_timing_frames_behind "
+              "gpu_frame_ms gpu_frame_valid")
+    result = numbers(record, "submission_before complete keep_world_node inspection render_thread fps_cap scene_hz stall_frame "
+                             "warmup_ms start_usec end_usec deck_preset")
+    result.update(schema=record["schema"], problem="", frame_basis=record["frame_basis"], content="private",
+                  section=record["section"], frames=[], phases={})
+    result["timing_cooldown"] = [numbers(row, timing) for row in record["timing_cooldown"]]
+    for key in ("binary_sha256", "commit"):
+        if re.fullmatch(r"[a-fA-F0-9]{40}|[a-fA-F0-9]{64}", record.get(key, "")):
+            result[key] = record[key]
+    for key in ("size", "exhibit_rect"):
+        if isinstance(record.get(key), list) and all(type(i) is int for i in record[key]):
+            result[key] = record[key]
+    for name, phase in record["phases"].items():
+        result["phases"][name] = numbers(phase, "complete request_local_frame observed_local_frame copies "
+                                               "max_admitted max_refused spawn_local_frame")
+    for row in record["frames"]:
+        if row.get("phase") not in PHASES:
+            raise ValueError("unexpected private phase")
+        values = numbers(row, "frame local_frame level boundary_usec frame_ms drawn_frames submission gpu_frame "
+                              "gpu_ms gpu_valid drawn_splats source_generation pending_level pages_resident pages_in_flight "
+                              "dropped_sources drop_signal_samples raster_tile_cap_drop_events sampled_dropped_records_total "
+                              "memory_mib viewport_gpu_ms viewport_cpu_ms")
+        values.update(numbers(row, timing))
+        result["frames"].append(dict(values, phase=row["phase"]))
+    return result
+
+
+def check_inspection(pictures: Path, section: str) -> bool:
+    from gs_room_1_flight_report import PHASES, HZ
+
+    markers = (0, 330, 615, 900, 1140, 1380, 1530, 1590, 1760, 1950, 2070, 2190, 2310, 2550, 2610, 2870,
+               3170, 3400, 3520, 3650, 3790, 4000, 4139, 4140, 4141, 4150, 4290, 4520, 4799, 4800, 4810,
+               5100, 5279, 5280, 5281, 5290, 5519)
+    begin, end = PHASES[section] if section else (0, 92)
+    expected = {f"scene_{frame:04d}.png" for frame in markers if begin * HZ <= frame < end * HZ}
+    if not expected or {p.name for p in pictures.glob("scene_*.png")} != expected:
+        return False
+    return all((pictures / name).read_bytes().startswith(b"\x89PNG\r\n\x1a\n") for name in expected)
+
+
+def _fly(args, work: Path, out: Path, scan: str) -> dict:
+    from gs_room_1_flight_report import summarize
+
+    worlds, _ = make_worlds(args.binary, work, scan)
+    pictures = work / "pictures"
+    pictures.mkdir()
+    obj = work / "ball.ply"
+    flight_object(obj)
+    width, height = args.size or ([1280, 800] if args.deck else [1280, 720])
+    plan = {"out": str(work), "pictures": str(pictures), "worlds": [str(w) for w in worlds[:2]],
+            "shell": str(worlds[2]), "object": str(obj), "private": bool(scan), "deck": args.deck, "reflection_probe": args.reflection_probe,
+            "recreate_world": args.recreate_world, "inspect": args.inspect,
+            "free": args.free, "section": args.section, "stall_frame": args.stall_frame,
+            "warmup_timeout_ms": args.warmup_timeout_ms}
+    (work / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    command = godot(args.binary, work, "--audio-driver", "Dummy", "--render-thread", "safe",
+                    "--log-file", str(work / "engine.log"), "--resolution", f"{width}x{height}",
+                    "--script", str(HERE / "gs_room_1_flight.gd"), "--", "--plan", str(work / "plan.json"))
+    if args.deck:
+        config = work / "project" / "project.godot"
+        config.write_text(config.read_text(encoding="utf-8").replace("msaa_3d=2", "msaa_3d=0"), encoding="utf-8")
+    done = subprocess.run(command, timeout=args.timeout, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if not scan:
+        (out / "godot.log").write_bytes(done.stdout)
+    record = json.loads((work / "flight.json").read_text(encoding="utf-8"))
+    binary = Path(args.binary)
+    if binary.name.endswith(".console.exe"):
+        binary = binary.with_name(binary.name.removesuffix(".console.exe") + ".exe")
+    record.update(binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
+                  content="private" if scan else "generated", deck_preset=args.deck)
+    if scan:
+        record = private_record(record)
+    summary = summarize(record, section=args.section, stall_frame=args.stall_frame)
+    if done.returncode or b"ERROR:" in done.stdout:
+        summary["errors"].append("Godot reported errors or exited unsuccessfully")
+    if record.get("keep_world_node") is not (not args.recreate_world):
+        summary["errors"].append("wrong world switch mode")
+    if record.get("fps_cap") != (0 if args.free else 30 if args.deck else 60):
+        summary["errors"].append("unexpected frame rate cap")
+    if record.get("size") != [width, height]:
+        summary["errors"].append("window size differs from the requested resolution")
+    if not args.section and record.get("complete"):
+        flight_pictures(record, pictures, summary)
+    if not scan and (not args.section or args.inspect):
+        shutil.copytree(pictures, out / "pictures")
+    if args.inspect:
+        summary["inspection"] = "Readbacks during capture invalidate timing comparisons."
+        if not record.get("inspection") or not check_inspection(pictures, args.section):
+            summary["errors"].append("missing inspection pictures")
+    (out / "flight.json").write_text(json.dumps(record, allow_nan=False), encoding="utf-8")
+    summary["complete"] = summary["complete"] and not summary["errors"]
+    return summary
+
+
+def command_flight(args) -> int:
+    out, scan = args.out.resolve(), scan_path(args)
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        raise ForeignFolder("flight requires a new or empty output directory")
+    out.mkdir(parents=True, exist_ok=True)
+    if args.inspect and scan:
+        summary = {"complete": False, "errors": ["inspection pictures require generated content"]}
+    elif args.size and min(args.size) < BLOCK:
+        summary = {"complete": False, "errors": ["image too small"]}
+    elif args.require_scan and not scan:
+        summary = {"complete": False, "errors": ["a real scan is required"]}
+    else:
+        try:
+            with tempfile.TemporaryDirectory(prefix="gs-room-1-flight-") as folder:
+                summary = _fly(args, Path(folder), out, scan)
+        except (NotRun, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
+            # Even an opt-in to publish pictures from a separate room check never applies here.
+            summary = {"complete": False, "errors": [type(exc).__name__ if scan else str(exc)]}
+    summary["status"] = ("PARTIAL" if args.section else "RECORDED") if summary["complete"] else (
+        "NOT RUN" if not summary.get("overall") else "INCOMPLETE")
+    (out / "summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    print("GS-ROOM-1 flight", args.section or "full", summary["status"], " | ".join(summary["errors"][:5]))
+    return 0 if summary["complete"] and not summary["errors"] else 1
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name, run in (("play", command_play), ("capture", command_capture), ("check", command_check), ("compare", command_compare)):
+    for name, run in (("flight", command_flight), ("play", command_play), ("capture", command_capture), ("check", command_check), ("compare", command_compare)):
         sub = commands.add_parser(name)
         sub.set_defaults(run=run)
         if name == "compare":
@@ -610,6 +787,17 @@ def main(argv=None) -> int:
         sub.add_argument("--out", type=Path, required=name != "play", help="folder for the pictures" + (f"; default {PLAY_PICTURES}" if name == "play" else "; new, empty, or from an earlier run"))
         sub.add_argument("--scan", default="", help="a real scan (.ply); needs a tests=yes binary. Default: $GS_ROOM_SCAN, else a generated plant")
         sub.add_argument("--timeout", type=float, default=1500, help="seconds for Godot")
+        if name == "flight":
+            sub.add_argument("--section", default="", choices="still_sh light_shadow glass_reflect color interact effects door outdoor return".split())
+            sub.add_argument("--require-scan", action="store_true")
+            sub.add_argument("--size", type=int, nargs=2, metavar=("WIDTH", "HEIGHT"))
+            sub.add_argument("--deck", action="store_true", help="1280x800, MSAA off, 100 copies and 30 fps cap")
+            sub.add_argument("--free", action="store_true", help="uncapped rendering, same scene steps")
+            sub.add_argument("--inspect", action="store_true", help="generated scene pictures during motion, no valid performance comparison")
+            sub.add_argument("--recreate-world", action="store_true", help="compare replacing the node with changing the world in place")
+            sub.add_argument("--reflection-probe", action="store_true", help="diagnose unsupported reflection views (#1555)")
+            sub.add_argument("--stall-frame", type=int, default=-1, help="inject 80 ms at the zero-based flight frame")
+            sub.add_argument("--warmup-timeout-ms", type=int, default=60000)
         if name == "check":
             sub.add_argument("--require-scan", action="store_true", help="NOT RUN without a real scan (the nightly run)")
             sub.add_argument("--frames", type=int, default=600)
