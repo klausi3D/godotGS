@@ -106,6 +106,8 @@ TEST_EVIDENCE_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_test_evidence_guards
 TEST_EVIDENCE_GUARD_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_check_test_evidence_guards.py"
 GS_GAME_1_VERDICT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_game_1_verdict.py"
 GS_GAME_1_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_game_1_contract.py"
+GS_ROOM_1_FLIGHT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_room_1_flight.py"
+GS_ROOM_1_FLIGHT_REPORT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_room_1_flight_report.py"
 EXPORT_SMOKE_PRESET_STATE_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_export_smoke_preset_state.py"
 # BV-06a: the beyond-VRAM dispatch lane helper and its workflow wiring.
 BEYOND_VRAM_DISPATCH_LANE_TEST_SCRIPT = ROOT / "tests" / "runtime" / "flythrough" / "test_dispatch_lane.py"
@@ -2651,6 +2653,19 @@ def _run_gs_game_1_tests() -> tuple[bool, list[str]]:
     return ok, messages
 
 
+def _run_gs_room_1_flight_tests() -> tuple[bool, list[str]]:
+    """Guard: the GS-ROOM-1 flight evaluation's own unit tests; static, no GPU, no Godot, skip-free."""
+    messages = []
+    for script in (GS_ROOM_1_FLIGHT_TEST_SCRIPT, GS_ROOM_1_FLIGHT_REPORT_TEST_SCRIPT):
+        if not script.is_file():
+            return False, [f"Missing GS-ROOM-1 flight suite: {script.relative_to(ROOT)}"]
+        code, out, err = _run_command([sys.executable, str(script)])
+        messages.extend(line for line in (out + err).splitlines() if line.strip())
+        if code != 0 or _UNITTEST_OK_SUMMARY.search((out + "\n" + err).rstrip("\r\n")) is None:
+            return False, messages + [f"{script.name} has no complete, nonempty success summary without skips."]
+    return True, messages
+
+
 def _run_gs_combined_1_verdict_guard() -> tuple[bool, list[str]]:
     """Guard: the GS-COMBINED-1 verdict module's own unit test (ADR one-route section 9).
 
@@ -4957,6 +4972,12 @@ def _run_optional_message_guards(cli_args: argparse.Namespace) -> int | None:
             _run_gs_game_1_tests,
             "GS-GAME-1 verdict/contracts failed.",
             "GS-GAME-1 verdict/contracts passed.",
+        ),
+        (
+            True,
+            _run_gs_room_1_flight_tests,
+            "GS-ROOM-1 flight tests failed.",
+            "GS-ROOM-1 flight tests passed.",
         ),
         (
             True,

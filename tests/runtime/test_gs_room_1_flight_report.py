@@ -37,10 +37,15 @@ def section_data(phase):
         row.update(observation(900 + i))
         row.update(phase=phase, frame=frame, drawn_splats=14160, dropped_sources=0,
                    source_generation=-10 - level, level=level, drop_signal_samples=i // 2,
-                   raster_tile_cap_drop_events=0, sampled_dropped_records_total=0)
+                   overflow_drop_events=0, raster_tile_cap_drop_events=0, sampled_dropped_records_total=0)
+    result = {"complete": True}
+    if phase == "outdoor":
+        result.update(copies=120, max_admitted=120, max_refused=0)
+    tail = {key: rows[-1][key] for key in report.DROP_COUNTERS}
+    tail["drop_signal_samples"] += 2
     return {"schema": "gs-room-1/flight/v1", "complete": True, "problem": "", "section": phase,
             "scene_hz": 60, "stall_frame": -1, "frame_basis": "post_draw_to_post_draw", "render_thread": False,
-            "warmup_ms": 400, "phases": {phase: {"complete": True}}, "frames": rows, "keep_world_node": True,
+            "warmup_ms": 400, "phases": {phase: result}, "frames": rows, "keep_world_node": True, "drop_tail": tail,
             "submission_before": 899, "timing_cooldown": [observation(900 + len(rows) + i) for i in range(3)],
             "start_usec": 100_000, "end_usec": rows[-1]["boundary_usec"]}
 
@@ -75,12 +80,14 @@ class FlightMeasurements(unittest.TestCase):
         rows = samples([10] * 4)
         self.assertIsNone(report._drops(rows))
         for row in rows:
-            row.update(drop_signal_samples=3, raster_tile_cap_drop_events=0, sampled_dropped_records_total=0)
+            row.update(drop_signal_samples=3, overflow_drop_events=0, raster_tile_cap_drop_events=0, sampled_dropped_records_total=0)
         self.assertIsNone(report._drops(rows))
-        rows[2].update(drop_signal_samples=4, raster_tile_cap_drop_events=1, sampled_dropped_records_total=18)
-        rows[3].update(level=1, drop_signal_samples=12, raster_tile_cap_drop_events=12, sampled_dropped_records_total=90)
-        self.assertEqual(report._drops(rows, keep_world_node=False), {"drop_signal_samples": 1, "raster_tile_cap_drop_events": 1,
-                                             "sampled_dropped_records_total": 18})
+        rows[2].update(drop_signal_samples=4, overflow_drop_events=2, raster_tile_cap_drop_events=1, sampled_dropped_records_total=18)
+        rows[3].update(level=1, drop_signal_samples=12, overflow_drop_events=13,
+                       raster_tile_cap_drop_events=12, sampled_dropped_records_total=90)
+        self.assertEqual(report._drops(rows, keep_world_node=False), {
+            "drop_signal_samples": 1, "overflow_drop_events": 2, "raster_tile_cap_drop_events": 1,
+            "sampled_dropped_records_total": 18})
 
     def test_incomplete_or_wrong_scope(self):
         for bad in (None, {}, {"schema": "gs-room-1/flight/v1", "complete": False},
@@ -144,20 +151,63 @@ class FlightMeasurements(unittest.TestCase):
     def test_loss_on_switch_and_absent_or_stalled_readbacks(self):
         record = section_data("door")
         rows = record["frames"]
-        for key in ("sampled_dropped_records_total", "raster_tile_cap_drop_events"):
-            for row in rows[300:]:
+        tail = record["drop_tail"]
+        # Each counter alone. A binning loss on an unsampled draw shows only in overflow_drop_events.
+        for key in ("overflow_drop_events", "sampled_dropped_records_total", "raster_tile_cap_drop_events"):
+            for row in rows[300:] + [tail]:
                 row[key] = 1
             result = report.summarize(record, section="door")
             self.assertEqual(result["overall"]["drops"][key], 1)
             self.assertIn("sampled record losses", result["errors"])
-            for row in rows[300:]:
+            for row in rows[300:] + [tail]:
                 row[key] = 0
+        self.assertTrue(report.summarize(record, section="door")["complete"])
         for row in rows:
             row["drop_signal_samples"] = 42
         self.assertFalse(report.summarize(record, section="door")["complete"])
         rows[-1]["drop_signal_samples"] = 43
         del rows[300]["raster_tile_cap_drop_events"]
         self.assertFalse(report.summarize(record, section="door")["complete"])
+
+    def test_losses_reported_after_the_last_draw(self):
+        for section in ("door", "outdoor"):
+            for key in ("overflow_drop_events", "sampled_dropped_records_total", "raster_tile_cap_drop_events"):
+                with self.subTest(section=section, key=key):
+                    record = section_data(section)
+                    record["drop_tail"][key] += 1
+                    self.assertEqual(report.summarize(record, section=section)["errors"],
+                                     ["record losses reported after the last draw"])
+
+    def test_tail_needs_two_later_readbacks(self):
+        record = section_data("door")
+        last = record["frames"][-1]
+        good = record["drop_tail"]
+        samples_at_end = last["drop_signal_samples"]
+        for bad in (None, {}, dict(good, drop_signal_samples=samples_at_end),
+                    dict(good, drop_signal_samples=samples_at_end + 1), dict(good, overflow_drop_events=None),
+                    dict(good, drop_signal_samples=samples_at_end - 1)):
+            with self.subTest(tail=bad):
+                record["drop_tail"] = bad
+                self.assertEqual(report.summarize(record, section="door")["errors"],
+                                 ["missing loss readbacks after the last draw"])
+        # Even with no readback in the final 20 draws, two later ones close the window.
+        for row in record["frames"][-20:]:
+            row["drop_signal_samples"] = samples_at_end - 10
+        record["drop_tail"] = dict(good, drop_signal_samples=samples_at_end - 8)
+        self.assertTrue(report.summarize(record, section="door")["complete"])
+
+    def test_outdoor_needs_every_object_admitted(self):
+        record = section_data("outdoor")
+        self.assertTrue(report.summarize(record, section="outdoor")["complete"])
+        good = record["phases"]["outdoor"]
+        for bad in (dict(max_admitted=0), dict(max_admitted=-1, max_refused=-1), dict(max_admitted=1),
+                    dict(max_admitted=119), dict(max_admitted=121), dict(max_refused=1), dict(max_refused=None),
+                    dict(copies=0, max_admitted=0), dict(copies=None)):
+            with self.subTest(**bad):
+                record["phases"]["outdoor"] = dict(good, **bad)
+                errors = report.summarize(record, section="outdoor")["errors"]
+                self.assertEqual(len(errors), 1)
+                self.assertTrue(errors[0].startswith("outdoor: "))
 
     def test_yard_persists_through_outdoor_and_return_approach(self):
         outdoor = section_data("outdoor")

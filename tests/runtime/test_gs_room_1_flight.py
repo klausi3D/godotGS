@@ -45,16 +45,27 @@ class FlightChecks(unittest.TestCase):
         self.assertEqual([p.name for p in (self.root / "out").iterdir()], ["summary.json"])
         self.assertNotIn(name, (self.root / "out" / "summary.json").read_text())
 
+    def test_timeout_of_a_generated_run_does_not_write_the_command_line(self):
+        command = ["synthetic-binary", "--path", str(self.root)]
+        with patch.object(room, "make_worlds", side_effect=room.subprocess.TimeoutExpired(command, 5)):
+            self.assertNotEqual(self.invoke()[0], 0)
+        summary = (self.root / "out" / "summary.json").read_text()
+        self.assertIn("TimeoutExpired", summary)
+        self.assertNotIn("synthetic-binary", summary)
+
     def test_private_diagnostics_are_never_passed_through(self):
         token = "synthetic-secret"
         row = {"phase": "door", "submission": 501, "gpu_ms": 2.5, "world_state": {"route": token},
-               "frame": 4140, "source_generation": token, token: 0}
+               "frame": 4140, "source_generation": token, "overflow_drop_events": 3, token: 0}
         record = {"schema": "gs-room-1/flight/v1", "section": "door", "problem": "", "complete": True,
                   "phases": {"door": {"complete": True, "extra": token}}, "frames": [row], "timing_cooldown": [row],
+                  "drop_tail": {"drop_signal_samples": 9, "overflow_drop_events": 4, "raster_tile_cap_drop_events": token, token: 1},
                   "frame_basis": "post_draw_to_post_draw", "adapter": token, "commit": token, token: 1}
         filtered = room.private_record(record)
         self.assertNotIn(token, repr(filtered))
         self.assertEqual(filtered["frames"][0]["frame"], 4140)
+        self.assertEqual(filtered["frames"][0]["overflow_drop_events"], 3)
+        self.assertEqual(filtered["drop_tail"], {"drop_signal_samples": 9, "overflow_drop_events": 4})
         self.assertEqual(filtered["timing_cooldown"], [{"submission": 501}])
         self.assertEqual(filtered["phases"]["door"], {"complete": True})
 
