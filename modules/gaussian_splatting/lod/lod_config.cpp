@@ -153,7 +153,9 @@ void register_lod_project_settings() {
     GLOBAL_DEF(LOD_CONFIG_BASE_THRESHOLD_PATH, -1.0f);
 
     // Legacy LOD settings (kept for compatibility)
-    GLOBAL_DEF(LOD_CONFIG_MIN_SCREEN_SIZE_PIXELS_PATH, 1.5f);
+    // Placed objects have no coarser cut to fill a rejected pixel-sized surface.
+    // This diameter is independent of the resolution limit for world refinement.
+    GLOBAL_DEF(LOD_CONFIG_MIN_SCREEN_SIZE_PIXELS_PATH, 1.0f);
     GLOBAL_DEF(LOD_CONFIG_BIAS_PATH, 1.0f);
     GLOBAL_DEF(LOD_CONFIG_HLOD_TAU_PATH, 1.0f);
     // S6 (ADR 6.7): the HLOD parent -> children switch is an opacity cross-fade over the refinement band. false restores

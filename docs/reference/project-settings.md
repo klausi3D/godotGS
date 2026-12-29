@@ -920,7 +920,7 @@ Registered through `GLOBAL_DEF(...)`, `GLOBAL_DEF_RST(...)` or `ProjectSettings:
     </tr>
     <tr>
       <td><pre><code>rendering/gaussian_splatting/lod/min_screen_size_pixels</code></pre></td>
-      <td><pre><code>1.5f</code></pre></td>
+      <td><pre><code>1.0f</code></pre></td>
       <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
     </tr>
   </tbody>

@@ -90,6 +90,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Placed splat objects keep more detail at a distance.** The default for
+  `rendering/gaussian_splatting/lod/min_screen_size_pixels` drops from 1.5 to 1.0. Projects without a saved
+  override inherit the new value and may draw more splats. Set it to 1.5 to restore the previous cutoff.
+  Smaller splats can still disappear together. The HLOD refinement limit for worlds is unchanged.
 - **Gaussian splat performance tools distinguish measured timings from missing samples.** GPU timing monitors return
   `-1` for unavailable samples. Benchmark JSON records them as `null`, and the performance overlay shows `n/a`.
   The overlay adds Cull, Projection, Pre-sort, Composite, Splat depth and Transparent order rows.
@@ -496,6 +500,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Right-sized streaming persistent buffer (#344)
 
 ### Fixed
+
+- **Splat objects can reappear on the first frame back in view.** A delayed count of zero from a previous
+  pass no longer suppresses fresh GPU work in the HLOD main view. The renderer reports sampled overlap
+  records from these passes separately in `sampled_unpaired_overlap_records_total`.
 
 - **The Hue Shift slider shows the degree sign correctly** in the colour grading Inspector (Refs #1214).
 

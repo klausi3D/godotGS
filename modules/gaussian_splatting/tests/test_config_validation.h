@@ -1876,6 +1876,7 @@ TEST_CASE("[GaussianSplatting][Config] CullingConfig default values are sensible
 	// Numeric defaults should be positive where expected
 	CHECK(config.lod_bias > 0.0f);
 	CHECK(config.lod_min_screen_size > 0.0f);
+	CHECK(config.lod_min_screen_size == doctest::Approx(1.0f));
 	CHECK(config.lod_max_distance > 0.0f);
 	CHECK(config.cull_radius_multiplier > 0.0f);
 	CHECK(config.cull_frustum_plane_slack >= 0.0f);
