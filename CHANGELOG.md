@@ -92,7 +92,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Placed splat objects keep more detail at a distance.** The default for
   `rendering/gaussian_splatting/lod/min_screen_size_pixels` is now automatic (`-1`). At neutral LOD bias,
-  placed objects with dense, evenly distributed splats can stay visible below the usual one-pixel cutoff.
+  flat, axis-aligned, evenly filled placed sheets can stay visible below the usual one-pixel cutoff.
+  Other placed objects, real scans among them, still disappear at that distance.
   Projects without a saved override may draw more splats. Set a fixed diameter such as `1.0` or `1.5` to
   apply the cutoff to all placed objects. Dense objects in automatic mode can also pass below the
   default 0.3-pixel radius. Explicit radius limits, overflow protection and world HLOD selection still apply.
