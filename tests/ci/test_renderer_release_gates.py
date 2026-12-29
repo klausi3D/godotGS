@@ -4537,7 +4537,10 @@ class CandidateReportContentTests(unittest.TestCase):
                 report = self.runtime_report(statuses={"World Streaming Gate": status})
                 self.assert_refused(group, report, "every scenario must pass", f"'World Streaming Gate' is '{status}'")
         nothing = self.runtime_report("--profile", "smoke", "--skip-gd")
-        self.assertEqual((nothing["total"], nothing["failed"], nothing["schema_valid"]), (0, 0, True))
+        self.assertEqual((nothing["total"], nothing["failed"], nothing["schema_valid"]), (1, 1, True))
+        self.assert_refused(group, nothing, "passed=0")
+        # The runner reports an empty run as a failure since #891. The gate refuses an empty report on its own.
+        nothing.update(total=0, failed=0, tests=[])
         self.assert_refused(group, nothing, "nothing was run")
 
     def test_a_partial_or_foreign_runtime_report_is_refused(self) -> None:
