@@ -1774,9 +1774,11 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         GaussianSplatSceneDirector::WorldSubmission drawn;
         hlod_world_placed = director->get_world_submission(get_instance_id(), &drawn) && drawn.hlod_snapshot.is_valid();
         if (drawn.hlod_snapshot.is_valid()) {
-            // Also when bake_hlod() replaced its tree, but only for the world this node still has. The snapshot of a world it had
-            // before is current as long as that world does not change, and an earlier mark must not outlive the change of worlds.
-            drawn.hlod_snapshot->keep_until_replaced.store(drawn.hlod_snapshot->source_world == world);
+            // The director still draws this exact snapshot. Its source may have been
+            // cleared while preparing the replacement, which can itself have changed
+            // since READY. Only a successful replacement ends the existing hold.
+            const bool held = drawn.hlod_snapshot == hlod_submitted_snapshot && drawn.hlod_snapshot->keep_until_replaced.load();
+            drawn.hlod_snapshot->keep_until_replaced.store(held || drawn.hlod_snapshot->source_world == world);
         }
         _set_hlod_submitted_snapshot(drawn.hlod_snapshot);
         _update_hlod_edit_state();

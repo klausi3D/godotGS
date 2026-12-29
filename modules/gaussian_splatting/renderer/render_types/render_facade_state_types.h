@@ -192,6 +192,7 @@ struct ResourceState {
         bool bridge_root = false; // Holds the root only: the pool of full size is priced once the old one is gone.
         bool refinement = false; // That pool.
         uint64_t refine_reserve = UINT64_MAX; // hlod_repriced_reserve_bytes from its commit on (UINT64_MAX: left as it is).
+        bool donor_root = false; // Shrinks the drawing pool before a paged replacement under a lower G.
         bool borrows_outputs = false; // Takes the kept bundle's draw outputs over at its commit (HlodDrawHandoff).
         HlodBundle relative;
         bool streaming = false;
@@ -250,6 +251,10 @@ struct ResourceState {
         };
         LocalVector<View> seen; // The views since the last request.
         gs_hlod_route_clock::WallTime root_usec; // Since then its coarsest level can be drawn.
+        // The rejected lower G applies only when the replacement and all retiring bytes fit it together.
+        uint64_t lower_g = 0;
+        gs_hlod_route_clock::WallTime lower_since;
+        bool donor_started = false;
         bool stream_complete = false;
         bool is_complete() const { return packed && (stream_complete || (atlas.owned_count != 0 && uploaded_records == packed->records)); }
         // Whether a whole-tree bundle of this many records takes the atlas over. Only then it is not on the card twice.
@@ -434,6 +439,13 @@ struct ResourceState {
     // PR-11a-3c4 (plan section 2.4): G at run time. A changed setting re-admits the installed world; a refused change keeps
     // G_old (hlod_budget_change_refused:<class>) until the setting changes again.
     int64_t hlod_budget_g_refused_setting_mb = -1;
+    // A smaller pool is prepared under the installed limit. Keep that limit
+    // until the released pool has actually retired.
+    struct BudgetReduction {
+        uint64_t target = 0;
+        gs_hlod_route_clock::WallTime since;
+        bool started = false;
+    } hlod_reduction;
     String hlod_budget_change_last_refusal;
     uint64_t hlod_budget_change_refusals = 0;
     uint64_t hlod_budget_readmissions = 0;

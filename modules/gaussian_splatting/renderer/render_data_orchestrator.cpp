@@ -495,10 +495,14 @@ Error GaussianSplatRenderer::_restore_world_submission_runtime_state(const World
             return ERR_OUT_OF_MEMORY;
         }
     }
+    const bool world_replaced = get_resource_state().hlod_snapshot != p_snapshot.hlod_snapshot;
+    if (world_replaced && !_handoff_incoming_draw_outputs(p_snapshot.hlod_snapshot, p_snapshot.hlod_owner_key, admission)) {
+        WARN_PRINT("[GaussianSplatRenderer] Paged world draw handoff unavailable. The installed world keeps drawing.");
+        return ERR_UNAVAILABLE;
+    }
     clear_max_splats_refusal_latch(); // A new contract: values refused under the old one are asked again.
     // A failed/empty replacement must not leave a prepared route available to
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
-    const bool world_replaced = get_resource_state().hlod_snapshot != p_snapshot.hlod_snapshot;
     if (world_replaced) { release_hlod_resources(); }
     get_resource_state().hlod_snapshot = p_snapshot.hlod_snapshot;
     if (world_replaced && p_snapshot.hlod_snapshot.is_valid()) {
@@ -635,10 +639,14 @@ Error GaussianSplatRenderer::_apply_world_submission_contract(const WorldSubmiss
             return ERR_OUT_OF_MEMORY;
         }
     }
+    const bool world_replaced = get_resource_state().hlod_snapshot != p_contract.hlod_snapshot;
+    if (world_replaced && !_handoff_incoming_draw_outputs(p_contract.hlod_snapshot, p_contract.hlod_owner_key, admission)) {
+        WARN_PRINT("[GaussianSplatRenderer] Paged world draw handoff unavailable. The installed world keeps drawing.");
+        return ERR_UNAVAILABLE;
+    }
     clear_max_splats_refusal_latch(); // A new contract: values refused under the old one are asked again.
     // A failed/empty replacement must not leave a prepared route available to
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
-    const bool world_replaced = get_resource_state().hlod_snapshot != p_contract.hlod_snapshot;
     if (world_replaced) { release_hlod_resources(); }
     get_resource_state().hlod_snapshot = p_contract.hlod_snapshot;
     if (world_replaced && p_contract.hlod_snapshot.is_valid()) {

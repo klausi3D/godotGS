@@ -158,6 +158,9 @@ public:
         return uint64_t(projection_buffers.projection_buffer_size) + subpixel_history_buffers.subpixel_history_size +
                 subpixel_visibility_buffers.subpixel_visibility_size + sh_cache_buffers.sh_color_cache_size;
     }
+    // A previous world's larger projection may prevent a lower G. Allocate the
+    // replacement beside it and retain the old RID on any failure.
+    bool shrink_hlod_projection(uint32_t p_capacity, uint64_t p_headroom);
     // The projection buffer's part of it. A grid resize keeps it (_ensure_resources).
     uint64_t get_hlod_projection_live_bytes() const {
         return projection_buffers.projection_buffer.is_valid() ? uint64_t(projection_buffers.projection_buffer_size) : 0u;
