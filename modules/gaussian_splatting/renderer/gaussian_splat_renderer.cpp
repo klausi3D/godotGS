@@ -2689,7 +2689,69 @@ void GaussianSplatRenderer::_finish_skipped_scene_instance_frame(const StageMetr
     }
 }
 
+#ifdef TESTS_ENABLED
+bool GaussianSplatRenderer::test_set_split_viewports(RID p_left, RID p_right) {
+    // Resolve the two viewport RIDs once, outside the capture lock. The render path sees
+    // render targets, while the process-wide composite ledger uses render-buffer ObjectIDs.
+    RenderingServer *rs = RenderingServer::get_singleton();
+    RID left_target;
+    RID right_target;
+    if (rs && p_left.is_valid() && p_right.is_valid() && p_left != p_right) {
+        left_target = rs->viewport_get_render_target(p_left);
+        right_target = rs->viewport_get_render_target(p_right);
+    }
+    return test_split_views.configure(p_left.get_id(), p_right.get_id(), left_target.get_id(), right_target.get_id());
+}
+
+Array GaussianSplatRenderer::test_get_split_view_stats() {
+    return test_split_views.take(gs_hlod_sources::splat_composites());
+}
+
+void GaussianSplatRenderer::_test_record_split_view(RenderDataRD *p_data, uint64_t p_before) {
+    if (!p_data || p_data->render_buffers.is_null()) {
+        return;
+    }
+    const RenderSceneBuffersRD *buffers = Object::cast_to<RenderSceneBuffersRD>(p_data->render_buffers.ptr());
+    if (!buffers) {
+        return;
+    }
+    const auto &state = get_resource_state();
+    test_split_views.record(state.main_view_server_frame, buffers->get_render_target().get_id(), state.main_view_viewport_id,
+            [&](gs_hlod_sources::SplitViewCapture::Row &row) {
+                const auto &frame = get_frame_state();
+                if (!p_data->scene_data || frame.main_view_frame_counter != p_before + 1 ||
+                        state.main_view_viewport_id != uint64_t(buffers->get_instance_id()) ||
+                        !state.hlod_main_view_sequence || state.hlod_view_counters.main_view_sequence != state.hlod_main_view_sequence) {
+                    return false;
+                }
+                row.camera = p_data->scene_data->cam_transform;
+                row.frame_count = frame.frame_counter;
+                row.main_view_frame_count = frame.main_view_frame_counter;
+                row.sort_dispatch_frame = get_sorting_state().sort_dispatch_frame;
+                row.sort_dispatches = get_sorting_state().sort_dispatches_frame;
+                row.hlod_reason = state.hlod_reason;
+                row.world_records = state.hlod_world_draw_records;
+                row.instance_records = state.hlod_instance_draw_records;
+                row.sources = state.hlod_view_counters;
+                return true;
+            });
+}
+#endif
+
 void GaussianSplatRenderer::render_scene_instance(RenderDataRD *p_render_data) {
+#ifdef TESTS_ENABLED
+    // Capture on return, after settle_hlod_view_sources(), before the next view starts.
+    struct CaptureOnExit {
+        GaussianSplatRenderer *owner;
+        RenderDataRD *data;
+        uint64_t before;
+        ~CaptureOnExit() {
+            if (owner) {
+                owner->_test_record_split_view(data, before);
+            }
+        }
+    } capture{ test_split_views.active() ? this : nullptr, p_render_data, get_frame_state().main_view_frame_counter };
+#endif
     note_monitor_change();
     publish_unsaved_hlod_edits();
     struct PublishAfterFrame { // On every return.

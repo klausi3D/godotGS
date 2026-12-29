@@ -60,6 +60,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import json
 import math
 import sys
@@ -143,7 +144,7 @@ ASSERTIONS: Tuple[Tuple[str, str, int, str], ...] = (
     ("L1", "lights", FAMILY_MIN_FRAMES, "directional light ROI luminance follows its intensity ramp (Pearson r >= 0.95)"),
     ("L2", "lights", FAMILY_MIN_FRAMES, "each omni light ROI luminance follows its intensity ramp (Pearson r >= 0.95)"),
     ("L3", "lights", FAMILY_MIN_FRAMES, "lights_dropped == 0"),
-    ("S1", "shadows", FAMILY_MIN_FRAMES, "shadow_casters_rastered[light] > 0 for every shadowed light, NO_CASTER_RASTERED == 0, no light face rastered nothing without an empty-face proof"),
+    ("S1", "shadows", FAMILY_MIN_FRAMES, "shadow_casters_rastered[light] > 0 on the latest draw per light, fresh redraws on roof motion, NO_CASTER_RASTERED == 0, no light face rastered nothing without an empty-face proof"),
     ("S2", "shadows", FAMILY_MIN_FRAMES, "mesh floor under a splat object: receiver ROI luminance ratio <= 0.6"),
     ("S3", "shadows", FAMILY_MIN_FRAMES, "splat ground under a mesh: receiver ROI luminance ratio <= 0.6"),
     ("S4", "shadows", FAMILY_MIN_FRAMES, "splat object over the splat world: receiver ROI luminance ratio <= 0.6"),
@@ -152,7 +153,7 @@ ASSERTIONS: Tuple[Tuple[str, str, int, str], ...] = (
     ("P1", "performance", FAMILY_MIN_FRAMES, "frame-coherent p95 against GR-15 (report-only)"),
     ("P2", "performance", FAMILY_MIN_FRAMES, "frame-coherent p99 against GR-15 (report-only)"),
     ("P3", "performance", FAMILY_MIN_FRAMES, "HARD: timing complete for >= 99 % of frames, no stale timestamp reported valid"),
-    ("V1", "multi_view", 1, "split screen: A1-A4 per half (variant job)"),
+    ("V1", "multi_view", FAMILY_MIN_FRAMES, "split screen: A1-A4 per half (variant job)"),
 )
 ASSERTION_IDS = tuple(a[0] for a in ASSERTIONS)
 REPORT_ONLY = frozenset({"P1", "P2"})
@@ -642,67 +643,145 @@ def _eval_l3(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
     return [] if dropped == 0 else ["value:lights_dropped"]
 
 
-def _eval_s1(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str]]:
-    codes: List[str] = []
-    casters, code = _stat(frame, "shadow_casters_rastered")
-    if code:
-        codes.append(code)
-    elif not isinstance(casters, dict):
-        codes.append("nan_or_type:shadow_casters_rastered")
-    else:
-        for light in SHADOWED_LIGHTS:
-            value = _number(casters.get(light))
-            if value is None:
-                codes.append("missing:shadow_casters_rastered[light]")
-                break
-            if value <= 0:
-                codes.append("value:shadow_casters_rastered[light]<=0")
-                break
-    no_caster, code = _stat_number(frame, "shadow_no_caster_rastered")
-    if code:
-        codes.append(code)
-    elif no_caster != 0:
-        codes.append("value:NO_CASTER_RASTERED")
-    codes.extend(_s1_face_codes(frame, casters if isinstance(casters, dict) else {}))
-    return codes
-
-
 S1_FACE_KEYS = ("passes", "cast_passes", "no_caster_passes", "proven_empty_passes")
 
 
-def _s1_face_codes(frame: Dict[str, Any], casters: Dict[str, Any]) -> List[str]:
-    """S1 per light face (one-route ADR 12.7, PR-3); only ever adds failures to S1.
+def _s1_light(light, casters, face) -> List[str]:
+    """One actual drawing. A refused, missing or unproved empty face cannot be cached."""
+    codes = []
+    total = _number(casters)
+    if total is None:
+        codes.append("missing:shadow_casters_rastered[light]")
+    elif total <= 0:
+        codes.append("value:shadow_casters_rastered[light]<=0")
+    if not isinstance(face, dict):
+        return codes + ["missing:shadow_light_faces[light]"]
+    values = [_number(face.get(key)) for key in S1_FACE_KEYS]
+    if any(v is None or not v.is_integer() for v in values):
+        return codes + ["missing:shadow_light_faces[light]"]
+    passes, cast, no_caster, proven = values
+    kind, expected = ("omni_cube", 6) if light in OMNI_LIGHTS else ("directional", 4)
+    if face.get("type") != kind or passes != expected or cast != passes or not 0 <= proven <= no_caster <= passes:
+        codes.append("value:shadow_light_faces_inconsistent")
+    if no_caster > proven:
+        codes.append("value:shadow_face_dropped")
+    if proven == passes:
+        codes.append("value:shadow_light_all_faces_proven_empty")
+    return codes
 
-    A face whose per-view caster list proved it empty submits 0 casters with its own
-    outcome (proven_empty_passes). Any other face that submitted nothing
-    (no_caster_passes - proven_empty_passes) is a dropped face and fails S1 even when
-    the light's other faces cast. A light whose every face was proven empty still
-    fails the caster predicate above; it is reported with its own code as well.
+
+def _s1_draw(stats, previous, origin, last, draws) -> List[str]:
+    """Only a complete current snapshot can establish that a lamp did not redraw.
+
+    last maps a light to the renderer serial of its last successful draw. The caller
+    starts each control with an empty map. A new attempt replaces even a good result.
     """
-    faces, code = _stat(frame, "shadow_light_faces")
-    if code:
-        return [code]
-    if not isinstance(faces, dict):
-        return ["nan_or_type:shadow_light_faces"]
+    codes = []
+    serial = _number(stats.get("shadow_light_frame"))
+    frame = _number(stats.get("frame_count"))
+    if (serial is None or serial < 0 or serial != _number(previous.get("frame_count"))
+            or serial != _number(stats.get("shadow_caster_frame")) or frame is None or frame <= serial):
+        codes.append("stale:shadow_light_frame")
+    ids = stats.get("shadow_light_ids")
+    if (not isinstance(ids, dict) or set(ids) != set(SHADOWED_LIGHTS)
+            or not all(isinstance(v, str) and v.isdigit() and v != "0" for v in ids.values())
+            or len(set(ids.values())) != len(ids) or ids != origin.get("shadow_light_ids")
+            or not stats.get("shadow_run") or stats["shadow_run"] != origin.get("shadow_run")):
+        codes.append("missing:shadow_light_identity")
+    for key in ("shadow_no_caster_rastered", "shadow_light_overflow_passes", "shadow_caster_passes_refused"):
+        value = _number(stats.get(key))
+        if value is None:
+            codes.append("missing:" + key)
+        elif value != 0:
+            codes.append("value:NO_CASTER_RASTERED" if key == "shadow_no_caster_rastered" else "value:" + key)
+    casters = stats.get("shadow_casters_rastered")
+    faces = stats.get("shadow_light_faces")
+    if not isinstance(casters, dict) or not isinstance(faces, dict):
+        last.clear()
+        return codes + ["missing:shadow_casters_rastered" if not isinstance(casters, dict) else "missing:shadow_light_faces"]
+    # Independent HLOD totals make losing both named rows for a redraw visible.
+    total = passes = 0
+    light_codes = []
     for light in SHADOWED_LIGHTS:
+        if light in last and light not in casters and light not in faces:
+            continue
+        last.pop(light, None)
         face = faces.get(light)
-        if not isinstance(face, dict):
-            return ["missing:shadow_light_faces[light]"]
-        values = [_number(face.get(key)) for key in S1_FACE_KEYS]
-        if any(v is None for v in values):
-            return ["missing:shadow_light_faces[light]"]
-        passes, cast, no_caster, proven = values
-        if not (0 <= proven <= no_caster <= passes and 0 <= cast <= passes):
-            return ["value:shadow_light_faces_inconsistent"]
-        codes: List[str] = []
-        if no_caster - proven > 0:
-            codes.append("value:shadow_face_dropped")
-        total = _number(casters.get(light))
-        if total is not None and total <= 0 and passes > 0 and proven == passes:
-            codes.append("value:shadow_light_all_faces_proven_empty")
-        if codes:
-            return codes
-    return []
+        total += _number(casters.get(light)) or 0
+        if isinstance(face, dict):
+            passes += _number(face.get("cast_passes")) or 0
+        failures = _s1_light(light, casters.get(light), face)
+        if failures:
+            light_codes.extend(failures)
+        elif light in OMNI_LIGHTS:
+            last[light] = serial
+            draws[light] += 1
+    for key, expected in (("shadow_casters_rastered_total", total), ("shadow_caster_passes_cast", passes)):
+        actual = _number(stats.get(key))
+        if actual != expected:
+            codes.append(("missing:" if actual is None else "value:") + key)
+    if codes:
+        last.clear()
+    return sorted(set(codes + light_codes))
+
+
+def _eval_s1(record, frames, fresh):
+    """Prove motion and restoration before accepting a cached omni shadow, within one record."""
+    def mapping(value):
+        return value if isinstance(value, dict) else {}
+
+    probe = mapping(record["warmup"].get("shadow_probe"))
+    before = mapping(probe.get("before"))
+    origin = mapping(before.get("stats"))
+    rest = mapping(origin.get("shadow_roof_x"))
+    previous = origin
+    engine = _number(before.get("engine_frame"))
+    main = _number(origin.get(FRAME_SERIAL_KEY))
+    last = {}
+    controls = []
+    if not record.get("scenario") or probe.get("scenario") != record["scenario"]:
+        controls.append("missing:shadow_probe")
+    draws = dict.fromkeys(OMNI_LIGHTS, 0)
+    for phase in ("moved", "restored"):
+        sample = mapping(probe.get(phase))
+        stats = mapping(sample.get("stats"))
+        positions = mapping(stats.get("shadow_roof_x"))
+        for light in OMNI_LIGHTS:
+            x = _number(rest.get(light))
+            if x is None or _number(positions.get(light)) != x + (0.25 if phase == "moved" else 0):
+                controls.append("missing:shadow_roof_motion:" + light)
+        if (engine is None or main is None or _number(sample.get("engine_frame")) != engine + 1
+                or _number(stats.get(FRAME_SERIAL_KEY)) != main + 1):
+            controls.append("stale:shadow_probe")
+        engine = _number(sample.get("engine_frame"))
+        main = _number(stats.get(FRAME_SERIAL_KEY))
+        last.clear()
+        controls.extend(_s1_draw(stats, previous, origin, last, draws))
+        previous = stats
+    anchor = mapping(record.get("serial_before"))
+    if engine != _number(anchor.get("engine_frame")) or main != _number(anchor.get(FRAME_SERIAL_KEY)):
+        controls.append("stale:shadow_probe")
+    if controls:
+        last.clear()
+    counts = {}
+    failing = 0
+    for frame, ok in zip(frames, fresh):
+        stats = mapping(frame.get("stats"))
+        if not ok:
+            last.clear()
+        else:
+            codes = _s1_draw(stats, previous, origin, last, draws)
+            if stats.get("shadow_roof_x") != rest:
+                codes.append("value:shadow_roof_changed")
+                last.clear()
+            if codes:
+                failing += 1
+                for code in codes:
+                    counts[code] = counts.get(code, 0) + 1
+        previous = stats
+    detail = {"code_frames": counts, "probe_codes": sorted(set(controls)), "omni_draws_including_probe": draws,
+              "last_omni_shadow_frame": last}
+    return sorted(set(controls) | set(counts)), failing, detail
 
 
 def _make_s_eval(setup_id: str) -> FrameEval:
@@ -805,7 +884,7 @@ def _eval_b1(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
 FRAME_EVALUATORS: Dict[str, FrameEval] = {
     "A1": _eval_a1, "A2": _eval_a2, "A3": _eval_a3, "A4": _eval_a4, "A5": _eval_a5,
     "A6": _eval_a6, "C1": _make_c_eval("front"), "C2": _make_c_eval("inside"),
-    "C3": _make_c_eval("behind"), "L3": _eval_l3, "S1": _eval_s1,
+    "C3": _make_c_eval("behind"), "L3": _eval_l3,
     "S2": _make_s_eval("S2"), "S3": _make_s_eval("S3"), "S4": _make_s_eval("S4"),
     "B1": _eval_b1,
 }
@@ -900,51 +979,82 @@ def _percentile(sorted_values: Sequence[float], q: float) -> float:
     return sorted_values[index]
 
 
-def timing_series(frames, fresh) -> Dict[str, Any]:
-    """P-family source: per-frame `gpu_frame_ms` with its serial, validity and lag.
+def timing_series(record, fresh) -> Dict[str, Any]:
+    """Join delayed GPU results to the submissions of the 600 judged main views.
 
-    Complete: fresh stats, reported valid, finite time, lag in [0, 3], and a
-    serial that advanced past the previous frame's. Stale: reported valid with a
-    serial that did NOT advance -- a sticky/frozen timestamp claiming to be new
-    (#530). Incomplete frames are honest gaps (allowed up to 1 %); one stale
-    frame fails the hard check.
+    All three counters advance once per draw in this single-view fixture. They
+    have independent origins. Only the GPU submission and timestamp IDs share
+    a clock. A warm-up or cooldown submission can never fill a hole.
     """
+    frames = record["frames"]
+    cooldown = record.get("timing_cooldown")
+    codes = set()
+    if not isinstance(cooldown, list) or len(cooldown) != P_MAX_FRAMES_BEHIND:
+        codes.add("missing:timing_cooldown")
+        cooldown = []
+    before = record.get("serial_before")
+    counters = ("engine_frame", FRAME_SERIAL_KEY, "gs_game_1_submission_frame")
+    anchors = [before.get(k) for k in counters] if isinstance(before, dict) else []
+    anchored = bool(anchors) and all(type(v) is int and v >= 0 for v in anchors)
+    if not anchored:
+        codes.add("missing:gpu_submission_anchor")
+
     complete: List[float] = []
-    stale = 0
-    missing = 0
-    previous_serial: Optional[float] = None
-    for frame, ok in zip(frames, fresh):
-        valid, vcode = _stat(frame, "gpu_frame_valid")
-        ms, mcode = _stat_number(frame, "gpu_frame_ms")
-        serial, scode = _stat_number(frame, "gpu_timing_frame_serial")
-        behind, bcode = _stat_number(frame, "gpu_timing_frames_behind")
-        if vcode or mcode or scode or bcode:
-            missing += 1
+    submitted = set()
+    stale = missing = 0
+    previous = 0
+    required = {"gpu_frame_valid", "gpu_frame_ms", "gpu_timing_frame_serial",
+                "gpu_timing_frames_behind", "gpu_coherent_frame_serial", "gs_game_1_submission_frame"}
+    for index, frame in enumerate(frames + cooldown):
+        stats = frame.get("stats") if isinstance(frame, dict) else None
+        if not isinstance(stats, dict) or not required.issubset(stats):
+            if index < len(frames):
+                missing += 1
+            codes.add("missing:gpu_timing_keys")
             continue
-        advanced = previous_serial is None or serial > previous_serial
-        if valid is True and not advanced:
+        submission = stats["gs_game_1_submission_frame"]
+        current = (frame.get("engine_frame"), stats.get(FRAME_SERIAL_KEY), submission)
+        if not anchored or any(type(v) is not int or v != base + index + 1 for v, base in zip(current, anchors)):
+            codes.add("invalid:gpu_submission_sequence")
+            continue
+        if index < len(frames) and fresh[index]:
+            submitted.add(submission)
+
+        valid = stats["gpu_frame_valid"]
+        serial = stats["gpu_timing_frame_serial"]
+        behind = stats["gpu_timing_frames_behind"]
+        coherent = stats["gpu_coherent_frame_serial"]
+        if not all(type(v) is int and v >= 0 for v in (serial, behind, coherent)):
+            codes.add("invalid:gpu_timing_identity")
+            continue
+        if valid is False:  # FrameTotalGate can hold an old result, with null ms in the record.
+            continue
+        ms = _number(stats["gpu_frame_ms"])
+        if serial <= previous:
             stale += 1
-        elif ok and valid is True and 0 <= behind <= P_MAX_FRAMES_BEHIND and ms > 0:
+            codes.add("stale:gpu_timing_frame_serial")
+            continue
+        if (valid is not True or ms is None or ms <= 0 or serial != coherent
+                or behind > P_MAX_FRAMES_BEHIND or submission - serial != behind):
+            codes.add("invalid:gpu_timing_identity")
+            continue
+        previous = serial
+        if serial in submitted:
             complete.append(ms)
-        previous_serial = serial if previous_serial is None else max(previous_serial, serial)
-    return {"complete_ms": complete, "stale": stale, "missing": missing}
 
-
-def _eval_p(assertion: str, record, frames, fresh) -> Tuple[int, List[str], Dict[str, Any]]:
-    series = timing_series(frames, fresh)
-    complete = series["complete_ms"]
     ratio = len(complete) / FRAMES_REQUIRED
-    detail: Dict[str, Any] = {"complete_frames": len(complete), "stale_frames": series["stale"],
-                              "missing_frames": series["missing"], "complete_ratio": ratio}
+    if ratio < P_TIMING_COMPLETE_MIN:
+        codes.add("value:timing_complete<99%")
+    detail = {"complete_frames": len(complete), "stale_frames": stale, "missing_frames": missing,
+              "complete_ratio": ratio, "scope": "GS GPU pass total only. CPU, whole viewport and Present unmeasured."}
+    return {"complete_ms": complete, "codes": sorted(codes), "detail": detail}
+
+
+def _eval_p(assertion: str, record, series) -> Tuple[int, List[str], Dict[str, Any]]:
+    complete = series["complete_ms"]
+    detail = dict(series["detail"])
     if assertion == "P3":
-        codes: List[str] = []
-        if series["missing"]:
-            codes.append("missing:gpu_timing_keys")
-        if series["stale"]:
-            codes.append("stale:gpu_timing_frame_serial")
-        if ratio < P_TIMING_COMPLETE_MIN:
-            codes.append("value:timing_complete<99%")
-        return FRAMES_REQUIRED - series["missing"], codes, detail
+        return len(complete), series["codes"], detail
     if not complete:
         return 0, ["missing:gpu_frame_ms"], detail
     gpu = str(record.get("gpu_class", ""))
@@ -963,16 +1073,195 @@ def _eval_p(assertion: str, record, frames, fresh) -> Tuple[int, List[str], Dict
     if record.get("build_optimized") is not True:
         # A dev (-O0) build measures the build, not the renderer.
         codes.append("invalid:build_not_optimized")
-    if series["stale"] or ratio < P_TIMING_COMPLETE_MIN:
+    if series["codes"]:
         codes.append("invalid:timing_not_frame_coherent")
     return len(complete), codes, detail
 
 
+# V1 is a separate draw sequence in the same process. Its two viewport rows share
+# one renderer's main-view clock, but the order of the two draws is not prescribed.
+SPLIT_SIZE = [1280, 720]
+SPLIT_TESTS = ("A1", "A2", "A3", "A4")
+
+
+def _split_clock(rows, viewport_ids):
+    """Return one pair's independent clocks in draw order, including for the warmup anchor."""
+    if not all(isinstance(row, dict) and row.get("viewport_id") == viewport
+               for row, viewport in zip(rows, viewport_ids)):
+        return None
+    if not all(type(row.get(key)) is int and row[key] >= 0
+               for row in rows for key in ("engine_frame", "server_frame", FRAME_SERIAL_KEY, "frame_count")):
+        return None
+    first, last = sorted(rows, key=lambda row: row[FRAME_SERIAL_KEY])
+    if (first["engine_frame"] != last["engine_frame"] or first["server_frame"] != last["server_frame"]
+            or first[FRAME_SERIAL_KEY] + 1 != last[FRAME_SERIAL_KEY] or first["frame_count"] >= last["frame_count"]):
+        return None
+    return first, last
+
+
+def _split_reference(side, index):
+    """Reconstruct the two look-at transforms independently of the captured camera data."""
+    t = (240 if 240 <= index < 360 else index) / 60.0
+    eye = (0.3 * math.sin(math.tau * t / 10) + (-0.3 if side == 0 else 0.3),
+           1.8 + 0.15 * math.sin(math.tau * t / 7), 2.0)
+    # Back points from CAMERA_TARGET to the eye. Right = normalized(UP x back).
+    x, y, z = eye[0], eye[1] - 1.4, eye[2] + 10
+    h, length = math.hypot(x, z), math.hypot(x, y, z)
+    right = (z / h, 0.0, -x / h)
+    back = (x / length, y / length, z / length)
+    up = (-x * y / (length * h), h / length, -y * z / (length * h))
+    return t, eye + right + up + back
+
+
+def _matches_vector(values, expected, tolerance):
+    return (isinstance(values, list) and len(values) == len(expected)
+            and all(_number(v) is not None and abs(v - ref) <= tolerance for v, ref in zip(values, expected)))
+
+
+def _split_projection(probe, t, pose):
+    # Rebuild the A4 card trajectory and probe ray from the scene specification.
+    # Allow float32 transform and projection roundoff, well below a single pixel.
+    k = probe["probe"]
+    card_z = -12 + 0.4 * math.sin(math.tau * (t / 2.5 + k / 8))
+    if _number(probe.get("card_z")) is None or abs(probe["card_z"] - card_z) > 1e-5:
+        return False
+    if probe.get("cpu_front") == "excluded":
+        return True  # Exclusions have no pixel. _eval_a4 enforces the minimum coverage.
+    if abs(card_z + 12) < 0.05 or probe.get("cpu_front") != ("object" if card_z > -12 else "world"):
+        return False
+    delta = (-4.2 + 1.2 * k - 0.2 - pose[0], 1.8 - pose[1], card_z - pose[2])
+    x, y, z = (sum(v * axis for v, axis in zip(delta, pose[i:i + 3])) for i in (3, 6, 9))
+    width, height = SPLIT_SIZE
+    scale = height / (-2 * z * math.tan(math.radians(75 / 2)))
+    return _matches_vector(probe.get("screen"), (width / 2 + x * scale, height / 2 - y * scale), 0.01)
+
+
+def _split_frame_codes(frame, side, index, viewport, black, observed):
+    codes = []
+    stats = frame.get("stats")
+    if (not isinstance(stats, dict) or stats.get("viewport_id") != viewport
+            or frame.get("viewport_id") != viewport):
+        codes.append("value:viewport_id")
+    if (type(frame.get("frame")) is not int or frame["frame"] != index or not isinstance(stats, dict)
+            or type(stats.get("server_frame")) is not int or stats["server_frame"] != frame.get("server_frame")):
+        codes.append(STALE_CODE)
+    t, pose = _split_reference(side, index)
+    if (_number(frame.get("t")) is None or abs(frame["t"] - t) >= 1e-5
+            or not all(_matches_vector(frame.get(key), pose, 1e-4) for key in ("camera", "rendered_camera"))):
+        codes.append("value:camera")
+    digest = frame.get("frame_digest")
+    if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+        codes.append("missing:frame_digest")
+    elif digest in black:
+        codes.append("value:black_image")
+    else:
+        # A frozen image may repeat during the fixed-input segment only.
+        step = 240 if 240 <= index < 360 else index
+        if observed.setdefault(digest, (side, step)) != (side, step):
+            codes.append("stale:frame_digest")
+    mask = frame.get("frustum_objects")
+    if (not isinstance(mask, list) or not all(type(i) is int and 0 <= i < A5_OBJECTS for i in mask)
+            or len(set(mask)) != len(mask)):
+        codes.append("value:frustum_objects")
+    probes = frame.get("a4_probes")
+    if not isinstance(probes, list) or not all(isinstance(p, dict) and type(p.get("probe")) is int
+                                               and p["probe"] == k for k, p in enumerate(probes)):
+        codes.append("value:a4_probe_ids")
+    else:
+        if any(p.get("viewport_id") != viewport or type(p.get("server_frame")) is not int
+               or p["server_frame"] != stats["server_frame"] for p in probes):
+            codes.append("value:a4_probe_source")
+        if not all(_split_projection(p, t, pose) for p in probes):
+            codes.append("value:a4_projection")
+        # A varying alpha channel can hide a black RGB image from the two
+        # exact digests. Check the measured colour samples independently.
+        samples = [probe.get(key) for probe in probes if probe.get("cpu_front") != "excluded"
+                   for key in ("pixel", "object_ref", "world_ref")]
+        if samples and all(rgb == [0, 0, 0] for rgb in samples):
+            codes.append("value:black_probe_set")
+    return codes
+
+
 def _eval_v1(record, frames, fresh) -> Tuple[int, List[str], Dict[str, Any]]:
     split = record.get("split_screen")
-    if not isinstance(split, dict):
+    if split is None:
         return 0, ["missing:split_screen_job"], {}
-    return 0, ["missing:split_screen_evaluator"], {}
+    if (not isinstance(split, dict) or split.get("schema") != "gs-combined-1/split/v1"
+            or split.get("variant") != record.get("variant") or split.get("complete") is not True
+            or split.get("problem") != "" or split.get("size") != SPLIT_SIZE
+            or split.get("frames_requested") != FRAMES_REQUIRED):
+        return 0, ["record:split_screen"], {}
+    views = split.get("views")
+    if (not isinstance(views, list) or len(views) != 2 or not all(
+            isinstance(view, dict) and isinstance(view.get("frames"), list)
+            and len(view["frames"]) == FRAMES_REQUIRED for view in views)):
+        return 0, ["record:split_views"], {}
+    ids = [view.get("viewport_id") for view in views]
+    worlds = [view.get("world_id") for view in views]
+    if (not all(isinstance(i, str) and i.isascii() and i.isdigit() and i[0] != "0" for i in ids + worlds)
+            or ids[0] == ids[1] or worlds[0] != worlds[1]):
+        return 0, ["value:split_view_ids"], {}
+    anchor = _split_clock([v.get("serial_before") for v in views], ids)
+    if not anchor:
+        return 0, [STALE_CODE, "missing:split_anchor"], {}
+
+    # Only the engine and main-view clocks are recorded during cooldown.
+    cooldown = record.get("timing_cooldown")
+    last_main = {"engine_frame": frames[-1].get("engine_frame"), FRAME_SERIAL_KEY: _stat(frames[-1], FRAME_SERIAL_KEY)[0]}
+    if (not isinstance(cooldown, list) or len(cooldown) != P_MAX_FRAMES_BEHIND
+            or not all(fresh_frames({"frames": cooldown, "serial_before": last_main}))
+            or anchor[0]["engine_frame"] <= cooldown[-1]["engine_frame"]
+            or anchor[0][FRAME_SERIAL_KEY] <= cooldown[-1]["stats"][FRAME_SERIAL_KEY]):
+        return 0, [STALE_CODE, "invalid:split_after_cooldown"], {}
+
+    black = {hashlib.sha256(bytes((0, 0, 0, alpha)) * math.prod(SPLIT_SIZE)).hexdigest() for alpha in (0, 255)}
+    counts = [{aid: 0 for aid in SPLIT_TESTS} for _ in views]
+    errors: Dict[str, int] = {}
+    failed = set()
+    previous = anchor[1]
+    observed = {}
+
+    def fail(index, code):
+        failed.add(index)
+        errors[code] = errors.get(code, 0) + 1
+
+    for index, pair in enumerate(zip(views[0]["frames"], views[1]["frames"])):
+        if not all(isinstance(frame, dict) for frame in pair):
+            fail(index, "record:split_frame")
+            continue
+        rows = [dict(frame["stats"], engine_frame=frame.get("engine_frame"))
+                if isinstance(frame.get("stats"), dict) else None for frame in pair]
+        clock = _split_clock(rows, ids)
+        if (not clock or clock[0][FRAME_SERIAL_KEY] != anchor[1][FRAME_SERIAL_KEY] + 2 * index + 1
+                or clock[0]["server_frame"] != anchor[1]["server_frame"] + index + 1
+                or clock[0]["engine_frame"] != anchor[1]["engine_frame"] + index + 1
+                or clock[0]["frame_count"] <= previous["frame_count"]):
+            fail(index, STALE_CODE)
+            continue
+        previous = clock[1]
+        if pair[0].get("frame_digest") == pair[1].get("frame_digest"):
+            fail(index, "value:duplicated_view_image")
+            continue
+        for side, frame in enumerate(pair):
+            invalid = _split_frame_codes(frame, side, index, ids[side], black, observed)
+            for code in invalid:
+                fail(index, code if code == STALE_CODE else f"view{side}:{code}")
+            if invalid:
+                continue
+            for aid in SPLIT_TESTS:
+                codes = FRAME_EVALUATORS[aid](frame, record)
+                if codes is None:
+                    continue
+                counts[side][aid] += 1
+                for code in codes:
+                    fail(index, f"view{side}:{aid}:{code}")
+
+    # Report the least-covered family, never the sum or average across halves.
+    evaluated = min(n for view in counts for n in view.values())
+    gaps = [f"view{side}:{aid}:coverage:below_minimum" for side, view in enumerate(counts)
+            for aid, n in view.items() if n < FAMILY_MIN_FRAMES]
+    detail = {"viewport_ids": ids, "coverage": counts, "code_frames": errors, "failing_frames": len(failed)}
+    return evaluated, sorted(list(errors) + gaps), detail
 
 
 def _log_codes(log_text: Optional[str]) -> List[str]:
@@ -998,6 +1287,7 @@ def evaluate_assertions(record: Dict[str, Any], log_text: Optional[str]) -> Dict
     frames: List[Dict[str, Any]] = record["frames"]
     fresh = fresh_frames(record)
     fresh_count = fresh.count(True)
+    timings = timing_series(record, fresh)
     for aid, _family, minimum, _text in ASSERTIONS:
         codes: List[str] = []
         detail: Dict[str, Any] = {}
@@ -1019,14 +1309,20 @@ def evaluate_assertions(record: Dict[str, Any], log_text: Optional[str]) -> Dict
                         counts[c] = counts.get(c, 0) + 1
             codes = sorted(counts)
             detail["code_frames"] = counts
+        elif aid == "S1":
+            evaluated = fresh_count
+            codes, failing, detail = _eval_s1(record, frames, fresh)
         elif aid in ("L1", "L2"):
             evaluated, codes, detail = _eval_lights(frames, fresh, ("directional",) if aid == "L1" else OMNI_LIGHTS)
         elif aid == "T1":
             evaluated, codes, detail = _eval_t1(record, frames, fresh)
         elif aid in ("P1", "P2", "P3"):
-            evaluated, codes, detail = _eval_p(aid, record, frames, fresh)
+            evaluated, codes, detail = _eval_p(aid, record, timings)
         elif aid == "V1":
             evaluated, codes, detail = _eval_v1(record, frames, fresh)
+            failing = detail.get("failing_frames", 0)
+            if record.get("split_screen") is not None:
+                codes = sorted(set(codes) | set(_log_codes(log_text)))
         else:  # pragma: no cover - registry and dispatch are tested to match
             raise AssertionError(aid)
         if aid == "B1":
@@ -1343,6 +1639,10 @@ def markdown_table(verdicts: Sequence[Dict[str, Any]]) -> str:
         fr = v.get("freshness") or {}
         lines.append(f"Variant {v['variant']}: fresh frames {fr.get('fresh_frames')}/{fr.get('required')} "
                      f"(serial {fr.get('serial_key')}, stale {fr.get('stale_frames')})")
+        timing = v["assertions"]["P3"]["detail"]
+        if timing:
+            lines.append(f"Variant {v['variant']}: P3 {timing['complete_frames']}/{FRAMES_REQUIRED} matched. "
+                         f"{timing['scope']}")
         b1 = v["assertions"]["B1"]["detail"]
         shown = {k: "missing" if b1.get(k) is None else f"{b1[k]:.0f}"
                  for k in ("device_bytes", "baseline_bytes", "ledger_bytes", "unexplained_bytes", "retiring_bytes")}

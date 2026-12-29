@@ -10,7 +10,7 @@ PHASES = {
     "color": (32, 42), "interact": (42, 56), "effects": (56, 64),
     "door": (64, 72), "outdoor": (72, 86), "return": (86, 92),
 }
-# Cumulative renderer counters. overflow_drop_events is sticky and covers every channel, also for
+# Cumulative renderer counters. overflow_drop_events is sticky and covers binning and raster cap losses, also for
 # draws between two readbacks. sampled_dropped_records_total is only a lower bound.
 DROP_COUNTERS = ("drop_signal_samples", "overflow_drop_events", "raster_tile_cap_drop_events",
                  "sampled_dropped_records_total")

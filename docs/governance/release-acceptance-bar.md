@@ -384,12 +384,15 @@ via `--artifact-sha`.
 >   without data, and all 16 checkpoints reached the detail the error limit asks for: nothing
 >   wanted, nothing missed, and no memory or splat limit that cut the detail short.
 > * **It stayed within its means:** the first checkpoint was complete within 3.5 s of the cold
->   start, no overlap records were dropped at a checkpoint, and the route stayed within its GPU
->   memory limit.
+>   start and the route stayed within its GPU memory limit.
+> * **No measured overlap losses.** In each repetition, both motion and checkpoint windows need
+>   completed readbacks. Neither may show drop events, raster tile cap losses or sampled lost
+>   records. The gate requires schema `godotgs-open-world-proof-hlod/2`.
 >
-> It does not judge how often a moving frame still showed a coarser node. The file reports that
-> number. Until N12 the artifact was the chunk route's `open_world_corridor_proof` lane report;
-> its checks and what replaces each are in
+> The file reports frames and time waiting for finer nodes and counts available screenshot
+> files. These observations have no acceptance threshold. The gate does no image comparison.
+> Until N12 the artifact was the chunk route's `open_world_corridor_proof` lane report.
+> Its checks and what replaces each are in
 > [the ADR](../architecture/adr-open-world-proof-content-validation.md), section 7.
 >
 > `--mode contract` also fails if one of the three validators is removed from the

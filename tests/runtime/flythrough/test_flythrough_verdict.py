@@ -821,6 +821,14 @@ class HlodCoverageRecord(unittest.TestCase):
         self.assertEqual(got["waiting_for_detail"]["frames_gt0"], 2)
         self.assertEqual(got["page_budget"], {"min": 40, "max": 50, "rows": 3})
 
+    def test_detail_duration_uses_wall_intervals_and_breaks_at_stops_and_stale_stats(self) -> None:
+        rows = [(t, 1, 8, 0, wanted, 50, frame) for t, wanted, frame in
+                [(0, 0, 1), (12, 1, 2), (23, 3, 3), (53, 1, 4), (70, 2, 5), (110, 2, 5), (125, 1, 6)]]
+        trace = ps.Trace(["t_usec", *ps.HLOD_COVERAGE_COLUMNS], "q" * 7, rows, 0)
+        wait = ps.hlod_coverage(trace, [1, 2, 4, 5, 6], range(len(rows)))["waiting_for_detail"]
+        self.assertEqual((wait["frames_gt0"], wait["total_usec"], wait["longest_run_usec"]), (4, 55, 23))
+        self.assertIsNone(self.record([(1, 9, 0, 1, 50)])["waiting_for_detail"]["total_usec"])
+
     def test_a_route_that_drops_out_is_dark_not_unmeasured(self) -> None:
         # As recorded when the route is switched off in flight: hlod_active is 0 and every other column is empty.
         got = self.record([(1, 9, 0, 0, 50), (0, -1, -1, -1, -1, -1), (0, -1, -1, -1, -1, -1)])
