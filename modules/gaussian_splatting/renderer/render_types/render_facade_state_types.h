@@ -18,6 +18,7 @@
 #include "../hlod_node_streamer.h"
 #include "../hlod_cut_telemetry.h"
 #include "../hlod_world_instances.h"
+#include "../hlod_objects_only.h"
 #include "../hlod_shadow_caster_plan.h"
 #include "../hlod_shadow_refresh.h"
 #include "../hlod_shadow_face_cull.h"
@@ -709,6 +710,7 @@ struct ResourceState {
         uint64_t spare_usec = gs_hlod_bundle::RECORD_STORAGE_SPARE_USEC; // How long it has to be spare: gs_hlod_bundle::record_storage_next_wait().
         uint64_t count = 0, failures = 0;
     } hlod_record_shrink;
+    gs_hlod_objects_only::FirstOverlapReturn hlod_first_overlap_return; // Render thread only. Bundle release clears its samples.
     gs_hlod_route_clock::RendererFrame hlod_instance_view_frame{ 0 }; // Renderer frame counter of the view these counters describe.
     LocalVector<DrawnNodeGPU> hlod_instance_draws; // Scratch: this view's instance records (also drawn by an idle bundle).
     // Splat shadow casters (#1095, #1163; renderer/hlod_shadow_caster_plan.h). The record names the draw list the last

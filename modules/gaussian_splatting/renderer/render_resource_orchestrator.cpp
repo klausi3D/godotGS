@@ -268,7 +268,6 @@ void RenderResourceOrchestrator::create_gpu_resources_safe() {
 #endif
 		local_tile_renderer_state.renderer.instantiate();
 		local_tile_renderer_state.renderer->set_performance_monitor(&local_tile_renderer_state.gpu_performance_monitor);
-		Size2i default_viewport(1280, 720);
 #ifdef DEBUG_ENABLED
 		if (log_enabled) {
 			GS_LOG_RENDERER_DEBUG(vformat("[GPU-RESOURCES] Calling TileRenderer::initialize with rd=%s",
@@ -280,13 +279,17 @@ void RenderResourceOrchestrator::create_gpu_resources_safe() {
 		// color attachment format. If the live framebuffer ends up using a different
 		// format on first frame, the lazy reformat path will tick raster_pipeline_reformats
 		// and rebuild. The size hint just gates whether we attempt the pre-create.
-		Size2i eager_target_size = default_viewport;
-		RD::DataFormat eager_color_format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
+		// Defer the grid to the first real view. A placeholder grid would
+		// retire beside that view's targets and sort buffers under the same G.
+		const Size2i eager_target_size(1280, 720);
+		const RD::DataFormat eager_color_format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
+		// Build the same global-sort shader variant the first view requests.
+		local_tile_renderer_state.renderer->enter_hlod_route_sort_mode();
 		Error init_err = local_tile_renderer_state.renderer->initialize(
 				device_state->rd,
-				default_viewport,
+				Size2i(),
 				TileRenderer::DEFAULT_TILE_SIZE,
-				RD::DATA_FORMAT_R8G8B8A8_UNORM,
+				eager_color_format,
 				device_state->rd,
 				eager_target_size,
 				eager_color_format);
