@@ -684,7 +684,7 @@ void TileProjectionBuffers::reset_state() {
 	shrink_candidate_frames = 0;
 }
 
-void TileProjectionBuffers::ensure_projection_buffer(uint32_t p_visible_count) {
+void TileProjectionBuffers::ensure_projection_buffer(uint32_t p_visible_count, bool p_exact) {
 	RenderingDevice *device = owner._get_resource_device();
 	if (!device) {
 		return;
@@ -697,7 +697,7 @@ void TileProjectionBuffers::ensure_projection_buffer(uint32_t p_visible_count) {
 	}
 
 	uint32_t target_capacity = 0;
-	const uint64_t required_bytes64 = owner._compute_projection_buffer_bytes(p_visible_count, target_capacity);
+	const uint64_t required_bytes64 = owner._compute_projection_buffer_bytes(p_visible_count, target_capacity, p_exact);
 	if (required_bytes64 > UINT32_MAX) {
 		GS_LOG_ERROR_DEFAULT(vformat("[TileRenderer] Global projection buffer exceeds RD limits (capacity=%u, bytes=%s)",
 				target_capacity, String::num_uint64(required_bytes64)));

@@ -4,11 +4,16 @@ extends SceneTree
 # frame 27. Run with --path tests/runtime/hlod_main_view_project --fixed-fps 60
 # and --script <absolute path to this file> on a native RenderingDevice.
 # Append -- regrow to share a larger red asset at frame 56 under 63 MiB.
+# With -- fallback, initially cap the atlas itself at 12 MiB, then lift
+# that cap for the split. Exercise retirement and regrowth under the same G.
+# With -- wide, larger screen footprints need the space for tile sorting.
+# With -- limited, keep the 12 MiB atlas limit throughout the same-size run.
 # With -- same (63 MiB), switch both nodes together at frames 27 and 56
 # to new shared assets of unchanged size, first green and then red.
 # These are the earliest switch frames. Keep checking the same view until
 # its asynchronous samples arrive before switching to the next asset.
 const GsRuntimeReport := preload("gs_runtime_report.gd")
+const ATLAS_LIMIT := "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb"
 const VIEW := Vector2i(640, 384)
 const SIDE := 256
 const COUNT := SIDE * SIDE
@@ -42,8 +47,11 @@ var _right := GaussianSplatNode3D.new()
 var _report := GsRuntimeReport.new("Standalone Atlas Replacement")
 var _renderer_id := 0
 var _previous := {}
-var _regrow := OS.get_cmdline_user_args().has("regrow")
-var _same := OS.get_cmdline_user_args().has("same")
+var _fallback := OS.get_cmdline_user_args().has("fallback")
+var _regrow := OS.get_cmdline_user_args().has("regrow") or _fallback
+var _wide := OS.get_cmdline_user_args().has("wide")
+var _limited := OS.get_cmdline_user_args().has("limited")
+var _same := OS.get_cmdline_user_args().has("same") or _limited or _wide
 var _three_phases := _regrow or _same
 var _budget_mb := 63 if _three_phases else 65
 var _budget_bytes := _budget_mb * 1048576
@@ -71,6 +79,7 @@ func _asset(m_per_px: float, green: bool, extra_rows := 0) -> GaussianSplatAsset
 	var colours := PackedFloat32Array()
 	var opacity := PackedFloat32Array()
 	var scales := PackedFloat32Array()
+	var radius := 0.018 if _wide else 0.0075
 	var dc := PackedFloat32Array([-2.0, 2.0, -2.0] if green else [2.0, -2.0, -2.0])
 	# In regrow, C repeats the first 60 rows at unchanged screen extent.
 	for y in range(SIDE + extra_rows):
@@ -79,7 +88,7 @@ func _asset(m_per_px: float, green: bool, extra_rows := 0) -> GaussianSplatAsset
 			rotations.append_array([1.0, 0.0, 0.0, 0.0])
 			colours.append_array(dc)
 			opacity.append(5.0)
-			scales.append_array([0.0075, 0.0075, 0.000002])
+			scales.append_array([radius, radius, 0.000002])
 	var asset := GaussianSplatAsset.new()
 	asset.set_splat_count(COUNT + extra_rows * SIDE)
 	asset.set_positions(positions)
@@ -167,8 +176,8 @@ func _ledger(s: Dictionary, refused: bool) -> String:
 
 
 func _refused(s: Dictionary, row: Dictionary) -> String:
-	if _same:
-		return "Same-size replacement must draw without a refusal"
+	if not _fallback:
+		return "Replacement must draw without a refusal"
 	if _phase == "a" or _metrics[_phase + "_draws"] != 0 or _refusals.size() - _earlier_refusals >= MAX_REFUSALS:
 		return "Refusal outside the initial replacement window"
 	if s.get("hlod_reason") != "hlod_candidate_memory_limit" \
@@ -201,11 +210,17 @@ func _draw(s: Dictionary, row: Dictionary) -> String:
 	var bundle: int = s["hlod_bundle_device_bytes"]
 	if bundle <= 0 or row["live_scratch"] <= 0:
 		return "Missing live bundle or scratch"
-	if _same:
+	var reserved: Variant = s.get("hlod_object_tail_reserved_records")
+	if _wide or _limited or (_fallback and _phase == "a"):
+		if reserved != 0:
+			return "Unexpected spare atlas at the expense of the first view"
+	elif not _fallback and _phase != "a" and reserved != 2 * COUNT:
+		return "Missing paid atlas space for the shared pair"
+	if not _fallback:
 		var initial: Dictionary = _metrics.get("a_first", row)
 		if row["live_scratch"] != initial["live_scratch"] or row["retiring_scratch"] != 0 \
 				or row["freed_scratch"] != initial["freed_scratch"]:
-			return "Scratch changed during same-size replacement"
+			return "Scratch changed inside the shared reserve"
 	elif _phase == "b" and row["live_scratch"] >= _prior["live_scratch"]:
 		return "Scratch did not shrink for B"
 	elif _phase == "c" and row["live_scratch"] <= _prior["live_scratch"]:
@@ -242,6 +257,7 @@ func _observe(frame: int) -> String:
 			"left": _patch(image, 320 - CENTRE_PX), "right": _patch(image, 320 + CENTRE_PX),
 			"drawn_left": drawn.get(_left.get_instance_id()), "drawn_right": drawn.get(_right.get_instance_id()),
 			"owned": s.get("hlod_route_owned_bytes"), "peak": s.get("hlod_route_peak_bytes"),
+			"reserved": s.get("hlod_object_tail_reserved_records"), "overlap": s.get("hlod_overlap_capacity_records"),
 			"bundle": s.get("hlod_bundle_device_bytes"), "retiring": s.get("hlod_route_retiring_bytes"),
 			"ledger_samples": s.get(SAMPLES), "readbacks": s.get(READS), "records": s.get(RECORDS)}
 	if _same:
@@ -262,7 +278,7 @@ func _observe(frame: int) -> String:
 	row["skipped_retries"] = s[SKIPPED]
 	if s["hlod_emergency_brake_frames"] != _refusals.size() + int(refused):
 		return "Unaccounted emergency brake"
-	if _same and not refused and (drawn.size() != 2 or s[SKIPPED] != 0):
+	if not _fallback and not refused and (drawn.size() != 2 or s[SKIPPED] != 0):
 		return "Expected exactly two draws and no skipped retries"
 	problem = _refused(s, row) if refused else _draw(s, row)
 	if not problem.is_empty():
@@ -276,12 +292,14 @@ func _main() -> void:
 	if RenderingServer.get_rendering_device() == null or OS.has_feature("headless"):
 		_finish("Native RD required")
 		return
-	if _same and OS.get_cmdline_user_args().size() != 1:
-		_finish("Use same as the only argument")
+	if OS.get_cmdline_user_args().size() > 1 or (not _three_phases and not OS.get_cmdline_user_args().is_empty()):
+		_finish("Expected no argument, same, limited, wide, regrow or fallback")
 		return
 	if _three_phases:
 		_metrics["c_draws"] = 0
 	ProjectSettings.set_setting("rendering/gaussian_splatting/hlod/route_vram_budget_mb", _budget_mb)
+	if _fallback or _limited:
+		ProjectSettings.set_setting(ATLAS_LIMIT, 12)
 	ProjectSettings.emit_signal("settings_changed")
 	root.size = VIEW
 	var camera := Camera3D.new()
@@ -298,7 +316,7 @@ func _main() -> void:
 	var third: GaussianSplatAsset = _asset(m_per_px, false, EXTRA_ROWS if _regrow else 0) if _three_phases else null
 	var replacement := _asset(m_per_px, true)
 	if _same:
-		_metrics["mode"] = "same"
+		_metrics["mode"] = OS.get_cmdline_user_args()[0]
 		if initial == replacement or initial == third or replacement == third:
 			_finish("Expected three distinct shared assets")
 			return
@@ -317,6 +335,9 @@ func _main() -> void:
 	if problem.is_empty():
 		if _same:
 			_left.splat_asset = replacement
+		if _fallback:
+			ProjectSettings.set_setting(ATLAS_LIMIT, 0)
+			ProjectSettings.emit_signal("settings_changed")
 		_right.splat_asset = replacement
 		problem = await _window("b", REGROW_START - 1 - BEFORE if _three_phases else AFTER)
 	if problem.is_empty() and _three_phases:
@@ -354,6 +375,15 @@ func _window(phase: String, minimum: int) -> String:
 			continue
 		if Time.get_ticks_msec() >= _deadline:
 			break
+		# CPU draw counts cannot prove the extra rows reached the GPU.
+		# C repeats 60 of 256 rows at identical positions. Require at least
+		# 20% more tile records per fresh sample than A after the first read.
+		var samples: int = _previous[READS] - first_read["readbacks"]
+		var records: int = _previous[RECORDS] - first_read["records"]
+		var per_sample := float(records) / samples
+		_metrics[phase + "_records_per_sample"] = per_sample
+		if phase == "c" and _regrow and per_sample < 1.20 * _metrics["a_records_per_sample"]:
+			return "Missing GPU overlap growth for the larger object"
 		var refused := _refusals.size() - _earlier_refusals
 		if _metrics[phase + "_draws"] + refused != _frame - start:
 			return "Incomplete draw window in " + phase
@@ -400,7 +430,7 @@ func _drain() -> String:
 		var problem := _observe(_frame)
 		if not problem.is_empty():
 			return "Frame %d: %s" % [_frame, problem]
-		if _same:
+		if not _fallback:
 			if first_read.is_empty() and _previous[READS] > last["readbacks"]:
 				first_read = _metrics["last"]
 				_metrics["first_drain_read"] = first_read

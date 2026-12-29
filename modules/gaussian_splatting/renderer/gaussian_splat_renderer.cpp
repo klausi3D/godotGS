@@ -2615,7 +2615,13 @@ bool GaussianSplatRenderer::_try_render_resident_frame(RenderDataRD *p_render_da
         get_resource_state().hlod_frame_without_render_target = !has_render_target;
     }
     String resident_contract_reason = "resident_contract_published";
+    auto &placement_view = get_resource_state().hlod_placement_view;
+    if (has_director_instances && !get_resource_state().has_hlod_prepared_bundle() && !get_resource_state().hlod_frame_without_render_target &&
+            get_resource_state().hlod_snapshot.is_null() && get_resource_state().hlod_provision_reason.is_empty()) {
+        placement_view = { p_world_to_camera_transform.affine_inverse(), build_cull_projection(p_render_data, p_projection), true };
+    }
     const bool resident_contract_ready = _publish_resident_direct_data_contract(&resident_contract_reason);
+    placement_view.valid = false;
     get_resource_state().hlod_frame_without_render_target = false;
     _set_instance_backend_diagnostics(InstanceBackendPolicy::RESIDENT,
             resident_contract_ready ? String("resident_contract_published") : resident_contract_reason,

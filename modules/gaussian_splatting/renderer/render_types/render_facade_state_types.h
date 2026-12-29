@@ -351,6 +351,12 @@ struct ResourceState {
     uint64_t hlod_view_no_render_target_frames = 0;
     // Set by the renderer for the duration of one publication when the frame has no usable render target. Render thread.
     bool hlod_frame_without_render_target = false;
+    // Available only while publishing the first standalone main view.
+    struct PlacementView {
+        Transform3D camera;
+        Projection projection;
+        bool valid = false;
+    } hlod_placement_view;
     String hlod_edit_event;
     String hlod_edit_probe_result;
     bool hlod_edit_probe_done = false;

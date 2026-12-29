@@ -798,6 +798,8 @@ struct TileRenderParams {
 	int debug_frame_log_frequency = 0;
 	ComputeRasterPolicy compute_raster_policy = ComputeRasterPolicy::Default;
 	bool request_packed_stage_data = false;
+	// Standalone placement admission prices its own projection growth.
+	bool exact_projection_capacity = false;
 	bool request_tighter_bounds = false;
 	bool request_sh_amortization = false;
 	uint32_t sh_amortization_divisor = 1;

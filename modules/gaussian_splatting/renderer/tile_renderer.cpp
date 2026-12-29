@@ -2926,14 +2926,14 @@ uint32_t TileRenderer::_get_projection_stride() const {
 	return render_settings.enable_packed_stage_data ? TileProjectionLayout::STRIDE_PACKED : TileProjectionLayout::STRIDE_FULL;
 }
 
-uint64_t TileRenderer::_compute_projection_buffer_bytes(uint32_t p_visible_count, uint32_t &r_capacity) {
+uint64_t TileRenderer::_compute_projection_buffer_bytes(uint32_t p_visible_count, uint32_t &r_capacity, bool p_exact) {
 	const uint32_t required_elements = MAX<uint32_t>(p_visible_count, 1u);
 
 	uint32_t target_capacity = 1u;
 	while (target_capacity < required_elements && target_capacity < (1u << 31)) {
 		target_capacity <<= 1u;
 	}
-	if (target_capacity < required_elements) {
+	if (p_exact || target_capacity < required_elements) {
 		target_capacity = required_elements;
 	}
 
@@ -4438,7 +4438,7 @@ bool TileRenderer::_plan_hlod_scratch(const RenderParams &p_params, HlodScratchP
     // per node): the frame sizes the history by the larger of the two (_validate_and_configure_settings), so admit it so.
     r_plan.history_entries = MAX(total, visible);
     uint32_t projection_capacity = 0;
-    _compute_projection_buffer_bytes(visible, projection_capacity);
+    _compute_projection_buffer_bytes(visible, projection_capacity, p_params.exact_projection_capacity);
     r_plan.projection_bytes = uint64_t(projection_capacity) *
             (r_plan.packed ? TileProjectionLayout::STRIDE_PACKED : TileProjectionLayout::STRIDE_FULL);
     r_plan.history_bytes = uint64_t(r_plan.history_entries) * sizeof(uint32_t);
@@ -4538,7 +4538,9 @@ bool TileRenderer::prepare_hlod_scratch(const RenderParams &p_params, uint64_t p
         if (packed_changed) { projection_buffers.release(_get_resource_device()); }
         _invalidate_descriptor_cache();
     }
-    if (projection_buffers.projection_buffer_size < projection_bytes) { _ensure_global_projection_buffer(visible); }
+    if (projection_buffers.projection_buffer_size < projection_bytes) {
+        projection_buffers.ensure_projection_buffer(visible, p_params.exact_projection_capacity);
+    }
     if (subpixel_history_buffers.subpixel_history_size < history_bytes) { subpixel_history_buffers.ensure_history_buffer(history_entries); }
     if (subpixel_visibility_buffers.subpixel_visibility_size < visibility_bytes) { subpixel_visibility_buffers.ensure_visibility_buffer(visible); }
     if (sh && sh_cache_buffers.sh_color_cache_size < sh_bytes) {
