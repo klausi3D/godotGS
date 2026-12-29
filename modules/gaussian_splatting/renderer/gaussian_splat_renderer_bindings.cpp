@@ -882,6 +882,8 @@ void GaussianSplatRenderer::_bind_methods() {
 #ifdef TESTS_ENABLED
     ClassDB::bind_method(D_METHOD("test_set_hlod_publication_failure", "failure", "one_shot"), &GaussianSplatRenderer::test_set_hlod_publication_failure, DEFVAL(false));
     ClassDB::bind_method(D_METHOD("test_get_hlod_publication_failure_hits"), &GaussianSplatRenderer::test_get_hlod_publication_failure_hits);
+    ClassDB::bind_method(D_METHOD("test_set_split_viewports", "left", "right"), &GaussianSplatRenderer::test_set_split_viewports);
+    ClassDB::bind_method(D_METHOD("test_get_split_view_stats"), &GaussianSplatRenderer::test_get_split_view_stats);
     ClassDB::bind_method(D_METHOD("test_set_hlod_route_limit_override", "bytes"), &GaussianSplatRenderer::test_set_hlod_route_limit_override);
     ClassDB::bind_method(D_METHOD("test_set_hlod_own_view_grids", "enabled"), &GaussianSplatRenderer::test_set_hlod_own_view_grids);
     ClassDB::bind_method(D_METHOD("test_get_hlod_view_grid"), &GaussianSplatRenderer::test_get_hlod_view_grid);

@@ -50,6 +50,9 @@
 #include "core/variant/dictionary.h"
 #include "gaussian_gpu_layout.h"
 #include "hlod_contract_lifecycle.h"
+#ifdef TESTS_ENABLED
+#include "hlod_split_view_capture.h"
+#endif
 #include "hlod_shadow_refresh.h"
 #include "hlod_route_exit.h"
 #include "../core/streaming_chunk_payload_source.h"
@@ -654,6 +657,8 @@ public:
     void _clear_world_submission_contract();
     void _release_resident_contract_buffers();
 #ifdef TESTS_ENABLED
+    gs_hlod_sources::SplitViewCapture test_split_views;
+    void _test_record_split_view(RenderDataRD *p_data, uint64_t p_before);
     void _test_dispatch_noop_callback(uint64_t p_request_id);
     // Each queued Callable retains this request independently of the renderer.
     // The box holds no renderer, device or Callable reference, so there is no cycle.
@@ -2404,6 +2409,8 @@ public:
     // payload does not pack (rows_refusal).
     void test_set_hlod_publication_failure(int p_failure, bool p_one_shot = false);
     void test_set_hlod_route_limit_override(int64_t p_bytes);
+    bool test_set_split_viewports(RID p_left, RID p_right);
+    Array test_get_split_view_stats(); // Consume once after drawing both views. Empty on incomplete or duplicate views.
     void test_set_hlod_own_view_grids(bool p_enabled); // ResourceState::hlod_test_own_view_grids.
     Vector2i test_get_hlod_view_grid() const; // The size of the grid that is allocated now.
     void test_fill_instance_sort_cache(); // As after a sorted frame, with sort/static_cache_enabled.

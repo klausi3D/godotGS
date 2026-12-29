@@ -8,6 +8,7 @@
 #include "../renderer/gpu_pass_timing.h"
 #include "../renderer/hlod_drawn_node.h"
 #include "../renderer/hlod_source_counters.h"
+#include "../renderer/hlod_split_view_capture.h"
 
 namespace TestHlodSourceCounters {
 
@@ -100,6 +101,76 @@ TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] the splat composite count i
 	counter.observe(9, 101 + gs_hlod_sources::SplatCompositeCounter::FRAMES);
 	CHECK(counter.count(9, 101 + gs_hlod_sources::SplatCompositeCounter::FRAMES) == 0);
 	CHECK(counter.count(9, 101) == -1);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] split views keep their own draws and count even later composites") {
+	gs_hlod_sources::SplitViewCapture capture;
+	gs_hlod_sources::SplatCompositeCounter ledger;
+	CHECK_FALSE(capture.active());
+	CHECK(capture.configure(10, 20, 100, 200));
+	gs_hlod_sources::ViewCounters live;
+	live.object_splats_valid = true;
+	live.row_keys.push_back(0);
+	live.row_keys.push_back(17);
+	live.row_drawn_splats.push_back(0);
+	live.row_drawn_splats.push_back(51);
+	auto snapshot = [&](gs_hlod_sources::SplitViewCapture::Row &r_row) {
+		r_row.sources = live;
+		return true;
+	};
+	// Draw right first. The next view uses the same live counter and overwrites it.
+	capture.record(7, 200, 2000, snapshot);
+	ledger.note(2000, 7);
+	live.row_drawn_splats[1] = 62;
+	capture.record(7, 100, 1000, snapshot);
+	ledger.note(1000, 7);
+	ledger.note(2000, 7);
+	const Array rows = capture.take(ledger);
+	if (rows.size() != 2) {
+		FAIL("The pair must contain both views.");
+		return;
+	}
+	const Dictionary right = rows[0];
+	const Dictionary left = rows[1];
+	CHECK(int64_t(right.get("viewport_id", -1)) == 20);
+	CHECK(int64_t(left.get("viewport_id", -1)) == 10);
+	CHECK(int64_t(right.get("server_frame", -1)) == 7);
+	CHECK(int64_t(left.get("server_frame", -1)) == 7);
+	CHECK(int64_t(right.get("splat_composite_passes_frame", -1)) == 2);
+	CHECK(int64_t(left.get("splat_composite_passes_frame", -1)) == 1);
+	const Dictionary right_draws = right.get("object_drawn_splats_by_instance", Dictionary());
+	const Dictionary left_draws = left.get("object_drawn_splats_by_instance", Dictionary());
+	CHECK(int64_t(right_draws.get(17, -1)) == 51);
+	CHECK(int64_t(left_draws.get(17, -1)) == 62);
+	CHECK(capture.take(ledger).is_empty());
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] missing, stale or duplicate views cannot produce a split pair") {
+	gs_hlod_sources::SplitViewCapture capture;
+	gs_hlod_sources::SplatCompositeCounter ledger;
+	auto valid = [](gs_hlod_sources::SplitViewCapture::Row &) { return true; };
+	CHECK_FALSE(capture.configure(10, 10, 100, 200));
+	CHECK_FALSE(capture.configure(10, 20, 100, 100));
+	CHECK(capture.configure(10, 20, 100, 200));
+	capture.record(7, 100, 1000, valid);
+	capture.record(8, 200, 2000, valid);
+	capture.record(8, 300, 3000, valid); // Unregistered target.
+	CHECK(capture.take(ledger).is_empty());
+	capture.record(9, 100, 1000, valid);
+	capture.record(9, 100, 1000, valid);
+	capture.record(9, 200, 2000, valid);
+	CHECK(capture.take(ledger).is_empty());
+	capture.record(10, 100, 1000, valid);
+	capture.record(10, 200, 1000, valid); // Same render buffers.
+	CHECK(capture.take(ledger).is_empty());
+	capture.record(11, 100, 1000, valid);
+	capture.record(11, 200, 2000, [](gs_hlod_sources::SplitViewCapture::Row &) { return false; });
+	CHECK(capture.take(ledger).is_empty());
+	capture.record(12, 100, 1000, valid);
+	capture.record(12, 200, 2000, valid);
+	CHECK(capture.configure(0, 0, 0, 0));
+	CHECK_FALSE(capture.active());
+	CHECK(capture.take(ledger).is_empty());
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] lights over the unclustered caps are counted") {
