@@ -1534,7 +1534,7 @@ def _candidate_report_binding_failures(
     ]
 
 
-_OPEN_WORLD_HLOD_PROOF_SCHEMA = "godotgs-open-world-proof-hlod/1"
+_OPEN_WORLD_HLOD_PROOF_SCHEMA = "godotgs-open-world-proof-hlod/2"
 
 
 def _open_world_hlod_flythrough_proof_content_failures(
@@ -1572,6 +1572,8 @@ def _open_world_hlod_flythrough_proof_content_failures(
                 failures.append(f"candidate artifact {group} content validator {key}.{field} is {limit!r}, not a finite number")
             elif not _is_json_number(value):
                 failures.append(f"candidate artifact {group} measured.{field} is {value!r}: it was not measured")
+            elif field.endswith(("_while_moving", "_at_checkpoints")) and (type(value) is not int or value < 0):
+                failures.append(f"candidate artifact {group} measured.{field} is {value!r}, not a nonnegative count")
             elif breaks(value, limit):
                 failures.append(f"candidate artifact {group} measured.{field} is {value}, {word} {limit}")
     return failures

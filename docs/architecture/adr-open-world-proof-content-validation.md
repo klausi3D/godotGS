@@ -206,7 +206,7 @@ breaches five of its six correctness limits, the weekly step failed on 2026-12-1
 HLOD proof judges that the world is complete in every frame and fully detailed at every checkpoint, but not
 how coarse a moving frame is.
 
-**Shown to discriminate.** The run of 2026-12-24 (51450846529, `90ef4140441`) is accepted: 6,907 nodes evicted in
+The run of 2026-12-24 (51450846529, `90ef4140441`) met the original N12 criteria. It recorded 6,907 nodes evicted in
 the weaker repetition, 16 of 16 checkpoints complete, first checkpoint after 1.65 s. Its starved control flight (node pool of
 256 MB) is complete at none of 8 checkpoints: a limit cut the detail short at all of them, and only one also reports a missed
 refinement. The run of 2026-12-16 (49744007910,
@@ -214,6 +214,23 @@ refinement. The run of 2026-12-16 (49744007910,
 
 The corridor handler and its tests stay until the chunk route is deleted. The limits are the maintainer's to
 change; `tests/ci/test_renderer_release_gates.py` keeps them from falling below the chunk proof's.
+
+### Proposed extension for motion evidence
+
+Schema `godotgs-open-world-proof-hlod/2` applies the same zero-loss requirement separately to motion
+and checkpoints. Each repetition must supply a completed asynchronous readback in each window.
+The gate reads the minimum sample count across repetitions and the sums of drop intervals, raster
+tile cap intervals and sampled lost records. These counts can overlap. A missing window gives null
+and the gate refuses older proofs. The lane's G10 still judges checkpoints only.
+
+A drop belongs to the window where the readback arrived. This can be later than the frame with
+the loss. Sampled lost records are a lower bound. A clean sample cannot prove every pixel correct.
+
+The proof also reports moving frames that wanted finer nodes, the sum of the wall-clock intervals
+ending at those rows and the longest uninterrupted run. Stops, missing route frames and repetition
+boundaries separate runs. These times include probe overhead and do not measure an individual
+node's load latency. Screenshot counts cover files listed by the probe with a PNG signature when
+the proof was written. Neither those counts nor the wait times grade image quality.
 
 ## 8. Amendment 2026-12-25: the runtime report and the evidence summary are read too (#1863)
 

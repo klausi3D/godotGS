@@ -2820,15 +2820,87 @@ class OpenWorldProof(_TempCase):
             (out / "controls" / flythrough_controls.CONTROLS_FILE).write_text(json.dumps(self.controls), encoding="utf-8")
             if self.controls["verdict"] != "PASS":
                 lane.write_record(out, "controls", lane.EXIT_INVALID, "a control did not fire")
-        with redirect_stdout(io.StringIO()):
+        self.output = io.StringIO()
+        with redirect_stdout(self.output):
             lane.summarize(out, meta={"tier": "A", "sha": self.build_info["provenance"]["commit"],
                                       "run_id": "51779591857", "run_attempt": "1"})
         return json.loads((out / open_world_proof.OPEN_WORLD_PROOF_FILE).read_text(encoding="utf-8"))
+
+    def motion(self, *increments: dict) -> None:
+        """Exercise the real reducer on constructed counter increments, independently of checkpoint counters."""
+        from test_probe_lane import _drop_trace  # noqa: PLC0415
+        for record, inc in zip(self.passes, increments):
+            trace = _drop_trace([{"drop_signal_samples": 1, **inc}])
+            record["overlap_drops_moving"] = rp.ps.overlap_drops(trace, [0])
+
+    def test_moving_drops_alone_reach_the_proof_and_job_summary(self) -> None:
+        self.motion({}, {"drop_signal_samples": 200, "overflow_drop_events": 172,
+                         "raster_tile_cap_drop_events": 172, "sampled_dropped_records_total": 1115000})
+        proof = self.summarized()
+        self.assertTrue(proof["proven"]["lane_verdict_pass"])
+        measured = proof["measured"]
+        self.assertEqual(measured["overlap_drops_at_checkpoints"], 0)
+        self.assertEqual(measured["overlap_drops_while_moving"], 172)
+        self.assertEqual(measured["raster_tile_cap_drop_events_while_moving"], 172)
+        self.assertEqual(measured["sampled_dropped_records_while_moving"], 1115000)
+        self.assertEqual(measured["minimum_readback_samples_while_moving"], 1)
+        self.assertIn("Moving | DROPS OBSERVED", self.output.getvalue())
+        self.assertIn("Checkpoints | NO DROPS OBSERVED", self.output.getvalue())
+
+    def test_each_window_needs_a_readback_in_every_pass(self) -> None:
+        self.motion({}, {})
+        self.assertEqual(self.build()["measured"]["overlap_drops_while_moving"], 0)
+        for key, suffix in (("overlap_drops_moving", "while_moving"), ("overlap_drops_checkpoints", "at_checkpoints")):
+            window = self.passes[1][key]
+            for bad in (0, -1, True, 0.5, None):
+                with mock.patch.dict(window, readback_samples=bad):
+                    self.assertIsNone(self.build()["measured"][f"overlap_drops_{suffix}"], (key, bad))
+            for bad in (-1, False, None, "0"):
+                with mock.patch.dict(window, raster_tile_cap_drop_events=bad):
+                    self.assertIsNone(self.build()["measured"][f"raster_tile_cap_drop_events_{suffix}"], (key, bad))
+            with mock.patch.dict(window, status=rp.ps.MISSING):
+                self.assertIsNone(self.build()["measured"][f"minimum_readback_samples_{suffix}"])
+
+    def test_detail_duration_adds_time_but_never_joins_repetitions(self) -> None:
+        for record, dt in zip(self.passes, (500, 300)):
+            trace = rp.ps.Trace(["t_usec", *rp.ps.HLOD_COVERAGE_COLUMNS], "q" * 7,
+                                [(0, 1, 2, 0, 0, 9, 0), (dt, 1, 2, 0, 1, 9, 1)], 0)
+            record["hlod_coverage"] = rp.ps.hlod_coverage(trace, [1], [1])
+        reported = self.build()["reported_only"]
+        self.assertEqual(reported["moving_frames_waiting_for_detail"], 2)
+        self.assertEqual(reported["waiting_for_detail_total_usec"], 800)
+        self.assertEqual(reported["waiting_for_detail_longest_run_usec"], 500)
+
+    def test_screenshot_plan_and_checkpoint_files_cannot_prove_moving_captures(self) -> None:
+        out = self.tmp / "images"
+        images = out / "probe" / "A" / "screenshots"
+        images.mkdir(parents=True)
+        names = ["p0_C1.png", "p0_s01_row0000400.png"]
+        self.world["flythrough"]["screenshots"] = rp.screenshot_record(
+            {"dir": str(images), "moving_every_n": 400, "taken": [{"file": name} for name in names]})
+        (out / "probe" / "summary.json").write_text(json.dumps(self.summary), encoding="utf-8")
+
+        def counts() -> tuple:
+            path = open_world_proof.write(out, "A")
+            shots = json.loads(path.read_text(encoding="utf-8"))["reported_only"]["screenshots"]
+            return shots["status"], shots["checkpoints"], shots["moving"]
+
+        icon = ROOT / "tests" / "data" / "images" / "icon.png"
+        shutil.copyfile(icon, images / names[0])
+        self.assertEqual(counts(), ("INCOMPLETE", 1, 0))
+        (images / names[1]).write_bytes(b"bad")
+        self.assertEqual(counts(), ("INCOMPLETE", 1, 0))
+        shutil.copyfile(icon, images / names[1])
+        self.assertEqual(counts(), ("PRESENT", 1, 1))
 
     def test_the_gate_fixture_is_this_producers_output(self) -> None:
         committed = json.loads(self.PROOF.read_text(encoding="utf-8"))
         self.assertEqual(self.summarized(), committed)
         self.assertEqual(set(committed["proven"].values()), {True})
+        # The reduced capture omits moving drop counters, per-frame clocks and image records.
+        self.assertIsNone(committed["measured"]["overlap_drops_while_moving"])
+        self.assertIsNone(committed["reported_only"]["waiting_for_detail_total_usec"])
+        self.assertIn("Moving | UNMEASURED", self.output.getvalue())
 
     def test_a_run_that_the_lane_does_not_accept_proves_nothing(self) -> None:
         """Every value is within its limit in these cases; the flags alone refuse the run."""
@@ -2846,6 +2918,7 @@ class OpenWorldProof(_TempCase):
         }
         for name, (mutate, flags) in cases.items():
             self.load()
+            self.motion({}, {})
             mutate()
             proof = self.summarized()
             self.assertEqual({k for k, v in proof["proven"].items() if v is not True}, flags, name)
