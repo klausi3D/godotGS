@@ -5496,13 +5496,26 @@ breaches five of its six correctness limits, the weekly step failed on 2026-12-1
 <p><strong>What gets weaker.</strong> The chunk proof judged how much of the needed detail was resident while moving. The
 HLOD proof judges that the world is complete in every frame and fully detailed at every checkpoint, but not
 how coarse a moving frame is.</p>
-<p><strong>Shown to discriminate.</strong> The run of 2026-12-24 (51450846529, <code>90ef4140441</code>) is accepted: 6,907 nodes evicted in
+<p>The run of 2026-12-24 (51450846529, <code>90ef4140441</code>) met the original N12 criteria. It recorded 6,907 nodes evicted in
 the weaker repetition, 16 of 16 checkpoints complete, first checkpoint after 1.65 s. Its starved control flight (node pool of
 256 MB) is complete at none of 8 checkpoints: a limit cut the detail short at all of them, and only one also reports a missed
 refinement. The run of 2026-12-16 (49744007910,
 <code>48be4340fa0</code>) is refused: refinements were missing at 14 of 16 checkpoints.</p>
 <p>The corridor handler and its tests stay until the chunk route is deleted. The limits are the maintainer's to
 change; <code>tests/ci/test_renderer_release_gates.py</code> keeps them from falling below the chunk proof's.</p>
+<h3 id="proposed-extension-for-motion-evidence">Proposed extension for motion evidence<a class="headerlink" href="#proposed-extension-for-motion-evidence" title="Permanent link">¶</a></h3>
+<p>Schema <code>godotgs-open-world-proof-hlod/2</code> applies the same zero-loss requirement separately to motion
+and checkpoints. Each repetition must supply a completed asynchronous readback in each window.
+The gate reads the minimum sample count across repetitions and the sums of drop intervals, raster
+tile cap intervals and sampled lost records. These counts can overlap. A missing window gives null
+and the gate refuses older proofs. The lane's G10 still judges checkpoints only.</p>
+<p>A drop belongs to the window where the readback arrived. This can be later than the frame with
+the loss. Sampled lost records are a lower bound. A clean sample cannot prove every pixel correct.</p>
+<p>The proof also reports moving frames that wanted finer nodes, the sum of the wall-clock intervals
+ending at those rows and the longest uninterrupted run. Stops, missing route frames and repetition
+boundaries separate runs. These times include probe overhead and do not measure an individual
+node's load latency. Screenshot counts cover files listed by the probe with a PNG signature when
+the proof was written. Neither those counts nor the wait times grade image quality.</p>
 <h2 id="8-amendment-2026-12-25-the-runtime-report-and-the-evidence-summary-are-read-too-1863">8. Amendment 2026-12-25: the runtime report and the evidence summary are read too (#1863)<a class="headerlink" href="#8-amendment-2026-12-25-the-runtime-report-and-the-evidence-summary-are-read-too-1863" title="Permanent link">¶</a></h2>
 <p><strong>Proposed.</strong> Section 3 gave <code>open_world_proof</code> a content validator and left the other groups hashed only. A runtime
 report in which every scenario had failed and an evidence summary with every readiness flag false were accepted.</p>
@@ -5550,7 +5563,7 @@ report names no commit. A waiver has no expiry. Both reports name the commit of 
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-26
+    Source updated: 2026-12-29
   </span>
 
     
