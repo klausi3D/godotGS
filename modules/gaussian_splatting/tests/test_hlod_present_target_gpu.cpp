@@ -100,7 +100,7 @@ static Ref<GaussianData> wall_data() {
 }
 
 // p_count > 4 (final review M-A): further rows of eight, 0.01 apart; the first four splats are the default object's.
-static Ref<GaussianSplatAsset> object_asset(uint32_t p_count = 4) {
+static Ref<GaussianSplatAsset> object_asset(uint32_t p_count = 4, const Vector3 &p_dc = Vector3(1, 1, 1)) {
 	Ref<GaussianSplatAsset> asset;
 	asset.instantiate();
 	asset->set_splat_count(p_count);
@@ -111,7 +111,7 @@ static Ref<GaussianSplatAsset> object_asset(uint32_t p_count = 4) {
 		positions.push_back(0.0f);
 		for (int a = 0; a < 3; ++a) {
 			scales.push_back(0.05f);
-			dc.push_back(1.0f);
+			dc.push_back(p_dc[a]);
 		}
 		rotations.push_back(0.0f);
 		rotations.push_back(0.0f);
@@ -2326,6 +2326,100 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 			}
 		}
 	}
+	paged.unref();
+	DirAccess::remove_absolute(path);
+	if (had_tail) { ps->set_setting(TAIL_KEY, prev_tail); } else { ps->clear(TAIL_KEY); }
+}
+
+// A hot reload keeps the asset ID. If admission refuses B and compares the remaining IDs alone, A stays red.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a same-ID reload draws new pixels in the frame that refuses a new object") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ps) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	static const char *TAIL_KEY = "rendering/gaussian_splatting/hlod/object_tail_reservation_percent";
+	const bool had_tail = ps->has_setting(TAIL_KEY);
+	const Variant prev_tail = had_tail ? ps->get_setting(TAIL_KEY) : Variant();
+	ps->set_setting(TAIL_KEY, 100);
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_reload_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	Ref<GaussianSplatWorld> paged = paged_wall_world(path);
+	const auto run = [&]() {
+		if (paged.is_null()) { FAIL("could not load the paged wall"); return; }
+		Scene scene(true, false, paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+		if (renderer.is_null()) { FAIL("shared renderer required: ", scene.failure); return; }
+		const Ref<GaussianSplatAsset> asset = object_asset(4, Vector3(2, -2, -2));
+		scene.object = memnew(GaussianSplatNode3D);
+		scene.object->set_splat_asset(asset);
+		scene.object->set_position(Vector3(0, -1.5f, -4));
+		scene.tree->get_root()->add_child(scene.object);
+		View view(target);
+		const auto &state = renderer->get_resource_state();
+		const auto draw = [&]() {
+			if (!target.clear_to_black()) { FAIL("could not clear the present target"); return false; }
+			renderer->render_scene_instance(&view.render);
+			return end_frame(renderer) && state.hlod_frame_active && state.hlod_world_draw_records > 0;
+		};
+		const auto ready = TestGaussianSplatting::gs_pump_until([&]() {
+			scene.tree->process(0.0);
+			return draw() && state.hlod_instance_region.records == 4 && state.hlod_route_ledger.retiring_bytes() == 0 &&
+					lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) > 0;
+		});
+		if (!ready.ready() || !state.hlod_streaming || state.hlod_instance_region.reserved_records < 8 || state.hlod_relative.quantized) {
+			FAIL("expected a streamed wall with A and room in its raw tail for A+B: ", state.hlod_reason, " ", ready.describe());
+			return;
+		}
+		// Three disjoint bands: A below the wall, the wall itself, B above it.
+		const auto check_image = [&](bool p_green) {
+			const Vector<uint8_t> pixels = target.read_pixels();
+			if (pixels.is_empty()) { FAIL("present target readback failed"); return; }
+			int red = 0, green = 0;
+			for (int i = OBJECT_ROWS_BEGIN * VIEW_SIZE.x * 4; i < OBJECT_ROWS_END * VIEW_SIZE.x * 4; i += 4) {
+				if (pixels[i] > 2 * pixels[i + 1]) { ++red; }
+				if (pixels[i + 1] > 2 * pixels[i]) { ++green; }
+			}
+			CHECK_MESSAGE((p_green ? green > 0 && red == 0 : red > 0 && green == 0), "A: red ", red, ", green ", green);
+			CHECK(lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) > 0);
+			CHECK(lit_pixels_in_rows(target, WORLD_ROWS_END, VIEW_SIZE.y) == 0);
+		};
+		check_image(false);
+		const uint64_t builds = state.hlod_bundle_builds;
+		const uint64_t refusals = state.hlod_object_admission_refusals;
+		const uint64_t atlas = uint64_t(state.hlod_relative.buffers.atlas_gaussian_count) * sizeof(PackedGaussian);
+		if (asset->copy_from(object_asset(4, Vector3(-2, 2, -2))) != OK) { FAIL("hot reload failed"); return; }
+		GaussianSplatNode3D *added = memnew(GaussianSplatNode3D);
+		added->set_splat_asset(object_asset());
+		added->set_position(Vector3(0, 1.75f, -4));
+		scene.tree->get_root()->add_child(added);
+		scene.tree->process(0.0);
+		uint64_t live = 0;
+		if (!renderer->get_hlod_owned_byte_upper_bound(live) || state.hlod_relative.bytes <= atlas) {
+			FAIL("could not price the retained atlas and replacement tables");
+		} else {
+			// A alone needs exactly its old tables beside the live bundle. B needs another row and scratch.
+			renderer->test_set_hlod_object_admission_limit_override(int64_t(live + state.hlod_relative.bytes - atlas));
+			CHECK(draw());
+			CHECK(state.hlod_object_admission_refusals == refusals + 1);
+			CHECK(renderer->get_hlod_instance_refusal(uint64_t(added->get_instance_id())) == String("hlod_instance_over_route_budget"));
+			CHECK(renderer->get_hlod_instance_refusal(uint64_t(scene.object->get_instance_id())).is_empty());
+			CHECK(state.hlod_bundle_builds == builds);
+			check_image(true);
+			renderer->test_set_hlod_object_admission_limit_override(0);
+			// Positive control: the same B in the same view lights its band once the retry can afford it.
+			const auto admitted = TestGaussianSplatting::gs_pump_until([&]() {
+				scene.tree->process(0.0);
+				return draw() && renderer->get_hlod_instance_refusal(uint64_t(added->get_instance_id())).is_empty() &&
+						lit_pixels_in_rows(target, WORLD_ROWS_END, VIEW_SIZE.y) > 0;
+			});
+			CHECK_MESSAGE(admitted.ready(), "B never drew after lifting the limit: ", state.hlod_reason, " ", admitted.describe());
+		}
+		scene.tree->get_root()->remove_child(added);
+		memdelete(added);
+	};
+	run();
 	paged.unref();
 	DirAccess::remove_absolute(path);
 	if (had_tail) { ps->set_setting(TAIL_KEY, prev_tail); } else { ps->clear(TAIL_KEY); }

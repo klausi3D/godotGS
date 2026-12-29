@@ -4,6 +4,8 @@ extends SceneTree
 # frame 27. Run with --path tests/runtime/hlod_main_view_project --fixed-fps 60
 # and --script <absolute path to this file> on a native RenderingDevice.
 # Append -- regrow to share a larger red asset at frame 56 under 63 MiB.
+# With -- same (63 MiB), switch both nodes together at frames 27 and 56
+# to new shared assets of unchanged size, first green and then red.
 # These are the earliest switch frames. Keep checking the same view until
 # its asynchronous samples arrive before switching to the next asset.
 const GsRuntimeReport := preload("gs_runtime_report.gd")
@@ -41,7 +43,9 @@ var _report := GsRuntimeReport.new("Standalone Atlas Replacement")
 var _renderer_id := 0
 var _previous := {}
 var _regrow := OS.get_cmdline_user_args().has("regrow")
-var _budget_mb := 63 if _regrow else 65
+var _same := OS.get_cmdline_user_args().has("same")
+var _three_phases := _regrow or _same
+var _budget_mb := 63 if _three_phases else 65
 var _budget_bytes := _budget_mb * 1048576
 var _frame := 0
 var _deadline := 0
@@ -68,7 +72,7 @@ func _asset(m_per_px: float, green: bool, extra_rows := 0) -> GaussianSplatAsset
 	var opacity := PackedFloat32Array()
 	var scales := PackedFloat32Array()
 	var dc := PackedFloat32Array([-2.0, 2.0, -2.0] if green else [2.0, -2.0, -2.0])
-	# C repeats the first 60 rows so demand grows at unchanged screen extent.
+	# In regrow, C repeats the first 60 rows at unchanged screen extent.
 	for y in range(SIDE + extra_rows):
 		for x in range(SIDE):
 			positions.append_array([(x - 128) * 0.5 * m_per_px, (y % SIDE - 128) * 0.5 * m_per_px, 0.0])
@@ -101,7 +105,7 @@ func _patch(image: Image, x_centre: int) -> Dictionary:
 
 func _finish(reason: String) -> void:
 	if reason.is_empty() and (not _metrics.has("a_last") or not _metrics.has("b_scratch") \
-			or (_regrow and not _metrics.has("c_scratch")) or _metrics["drain_draws"] == 0):
+			or (_three_phases and not _metrics.has("c_scratch")) or _metrics["drain_draws"] == 0):
 		reason = "Missing draw window, scratch evidence or final readbacks"
 	_metrics["error"] = reason
 	_metrics["refusals"] = _refusals
@@ -163,6 +167,8 @@ func _ledger(s: Dictionary, refused: bool) -> String:
 
 
 func _refused(s: Dictionary, row: Dictionary) -> String:
+	if _same:
+		return "Same-size replacement must draw without a refusal"
 	if _phase == "a" or _metrics[_phase + "_draws"] != 0 or _refusals.size() - _earlier_refusals >= MAX_REFUSALS:
 		return "Refusal outside the initial replacement window"
 	if s.get("hlod_reason") != "hlod_candidate_memory_limit" \
@@ -180,23 +186,29 @@ func _refused(s: Dictionary, row: Dictionary) -> String:
 
 
 func _draw(s: Dictionary, row: Dictionary) -> String:
-	var assets := 2 if _phase == "b" else 1
-	var count := 80896 if _phase == "c" else COUNT
+	var assets := 2 if _phase == "b" and not _same else 1
+	var count := 80896 if _phase == "c" and _regrow else COUNT
 	if s.get("hlod_reason") != "active" or s.get("route_skip_reason") != "none" \
 			or s["main_view_frame_count"] != row["frame"] - _refusals.size() or s["splat_composite_passes_frame"] != 1 \
 			or s.get("dropped_sources") != 0 or s.get("sort_input_sources") != ["objects"] \
 			or s.get("hlod_instance_assets") != assets or s.get("hlod_instance_region_records") != assets * count \
 			or s.get("hlod_instance_admitted_objects") != 2 or s.get("hlod_instance_refused_objects") != 0:
 		return "Incomplete atlas, source or main view"
-	if row["drawn_left"] != count or row["drawn_right"] != count or row["left"]["red"] != PROBE_COUNT \
+	if row["drawn_left"] != count or row["drawn_right"] != count \
+			or row["left"]["green" if _same and _phase == "b" else "red"] != PROBE_COUNT \
 			or row["right"]["green" if _phase == "b" else "red"] != PROBE_COUNT:
 		return "Missing draw or incorrect colour"
 	var bundle: int = s["hlod_bundle_device_bytes"]
 	if bundle <= 0 or row["live_scratch"] <= 0:
 		return "Missing live bundle or scratch"
-	if _phase == "b" and row["live_scratch"] >= _prior["live_scratch"]:
+	if _same:
+		var initial: Dictionary = _metrics.get("a_first", row)
+		if row["live_scratch"] != initial["live_scratch"] or row["retiring_scratch"] != 0 \
+				or row["freed_scratch"] != initial["freed_scratch"]:
+			return "Scratch changed during same-size replacement"
+	elif _phase == "b" and row["live_scratch"] >= _prior["live_scratch"]:
 		return "Scratch did not shrink for B"
-	if _phase == "c" and row["live_scratch"] <= _prior["live_scratch"]:
+	elif _phase == "c" and row["live_scratch"] <= _prior["live_scratch"]:
 		return "Scratch did not grow for C"
 	if _metrics[_phase + "_draws"] == 0:
 		_metrics[_phase + "_first"] = row
@@ -219,8 +231,11 @@ func _observe(frame: int) -> String:
 		return "Missing image or shared renderer"
 	if frame == 1:
 		_renderer_id = renderer.get_instance_id()
-	if renderer.get_instance_id() != _renderer_id or (_left.splat_asset == _right.splat_asset) == (_phase == "b"):
+	var shared := _same or _phase != "b"
+	if renderer.get_instance_id() != _renderer_id or (_left.splat_asset == _right.splat_asset) != shared:
 		return "Renderer or asset identity mismatch"
+	if _same and (_left.splat_asset == null or _left.splat_asset.get_instance_id() != _metrics["asset_ids"][_phase]):
+		return "Wrong shared asset for " + _phase
 	var s := renderer.get_render_stats()
 	var drawn: Dictionary = s.get("object_drawn_splats_by_instance", {})
 	var row := {"frame": frame, "phase": _phase, "main": s.get("main_view_frame_count"), "reason": s.get("hlod_reason"),
@@ -229,6 +244,9 @@ func _observe(frame: int) -> String:
 			"owned": s.get("hlod_route_owned_bytes"), "peak": s.get("hlod_route_peak_bytes"),
 			"bundle": s.get("hlod_bundle_device_bytes"), "retiring": s.get("hlod_route_retiring_bytes"),
 			"ledger_samples": s.get(SAMPLES), "readbacks": s.get(READS), "records": s.get(RECORDS)}
+	if _same:
+		row["assets"] = s.get("hlod_instance_assets")
+		row["region_records"] = s.get("hlod_instance_region_records")
 	_metrics["last"] = row
 	if not s.get("hlod_active") is bool or image.get_pixel(10, 10).v >= 0.1 or image.get_pixel(320, 192).v >= 0.1:
 		return "Missing route state or invalid background"
@@ -244,6 +262,8 @@ func _observe(frame: int) -> String:
 	row["skipped_retries"] = s[SKIPPED]
 	if s["hlod_emergency_brake_frames"] != _refusals.size() + int(refused):
 		return "Unaccounted emergency brake"
+	if _same and not refused and (drawn.size() != 2 or s[SKIPPED] != 0):
+		return "Expected exactly two draws and no skipped retries"
 	problem = _refused(s, row) if refused else _draw(s, row)
 	if not problem.is_empty():
 		return problem
@@ -256,7 +276,10 @@ func _main() -> void:
 	if RenderingServer.get_rendering_device() == null or OS.has_feature("headless"):
 		_finish("Native RD required")
 		return
-	if _regrow:
+	if _same and OS.get_cmdline_user_args().size() != 1:
+		_finish("Use same as the only argument")
+		return
+	if _three_phases:
 		_metrics["c_draws"] = 0
 	ProjectSettings.set_setting("rendering/gaussian_splatting/hlod/route_vram_budget_mb", _budget_mb)
 	ProjectSettings.emit_signal("settings_changed")
@@ -272,8 +295,15 @@ func _main() -> void:
 	camera.make_current()
 	var m_per_px := 2.0 * camera.position.z * tan(deg_to_rad(camera.fov * 0.5)) / VIEW.y
 	var initial := _asset(m_per_px, false)
-	var third: GaussianSplatAsset = _asset(m_per_px, false, EXTRA_ROWS) if _regrow else null
+	var third: GaussianSplatAsset = _asset(m_per_px, false, EXTRA_ROWS if _regrow else 0) if _three_phases else null
 	var replacement := _asset(m_per_px, true)
+	if _same:
+		_metrics["mode"] = "same"
+		if initial == replacement or initial == third or replacement == third:
+			_finish("Expected three distinct shared assets")
+			return
+		_metrics["asset_ids"] = {"a": initial.get_instance_id(), "b": replacement.get_instance_id(),
+				"c": third.get_instance_id()}
 	_left.position.x = -CENTRE_PX * m_per_px
 	_right.position.x = CENTRE_PX * m_per_px
 	_left.splat_asset = initial
@@ -285,9 +315,11 @@ func _main() -> void:
 	_deadline = Time.get_ticks_msec() + 60000
 	var problem := await _window("a", BEFORE)
 	if problem.is_empty():
+		if _same:
+			_left.splat_asset = replacement
 		_right.splat_asset = replacement
-		problem = await _window("b", REGROW_START - 1 - BEFORE if _regrow else AFTER)
-	if problem.is_empty() and _regrow:
+		problem = await _window("b", REGROW_START - 1 - BEFORE if _three_phases else AFTER)
+	if problem.is_empty() and _three_phases:
 		_left.splat_asset = third
 		_right.splat_asset = third
 		problem = await _window("c", REGROW_END - REGROW_START + 1)
@@ -356,10 +388,11 @@ func _scratch_transition(last: Dictionary) -> String:
 func _drain() -> String:
 	# One sticky readback can already be in flight. Two more completions
 	# cover the final measured draw. Keep checking both fields until then.
-	var final_phase := "c" if _regrow else "b"
+	var final_phase := "c" if _three_phases else "b"
 	if _phase != final_phase or not _metrics.has(final_phase + "_last"):
 		return "Incomplete replacement sequence"
 	var last: Dictionary = _metrics[final_phase + "_last"]
+	var first_read := {}
 	_draining = true
 	while Time.get_ticks_msec() < _deadline:
 		await GsRuntimeReport.frame_drawn()
@@ -367,6 +400,12 @@ func _drain() -> String:
 		var problem := _observe(_frame)
 		if not problem.is_empty():
 			return "Frame %d: %s" % [_frame, problem]
+		if _same:
+			if first_read.is_empty() and _previous[READS] > last["readbacks"]:
+				first_read = _metrics["last"]
+				_metrics["first_drain_read"] = first_read
+			if first_read.is_empty() or _previous[READS] <= first_read["readbacks"] or _previous[RECORDS] <= first_read["records"]:
+				continue
 		if _previous[READS] >= last["readbacks"] + 2 and _previous[RECORDS] > last["records"] \
 				and _previous["hlod_route_retiring_bytes"] == 0 and Time.get_ticks_msec() < _deadline:
 			return ""

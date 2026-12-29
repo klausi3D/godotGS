@@ -1,6 +1,7 @@
 #ifndef GS_HLOD_WORLD_INSTANCES_H
 #define GS_HLOD_WORLD_INSTANCES_H
 
+#include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_world_frame.h"
 #include "../lod/hlod_runtime_selection.h"
 #include "core/math/plane.h"
@@ -53,6 +54,14 @@ struct InstanceAsset {
 	double footprint = 0.0;
 	Vector3 bounds_center; // Asset-local.
 	float bounds_radius = 0.0f;
+	// The director can replace GaussianData under the same asset_id. Revisions are local to one GaussianData.
+	uint64_t data_id = 0;
+	uint64_t data_revision = 0;
+
+	void capture_source(const GaussianData &p_data) {
+		data_id = uint64_t(p_data.get_instance_id());
+		data_revision = p_data.get_content_revision();
+	}
 };
 
 struct InstanceRegion {
@@ -80,6 +89,21 @@ struct InstanceRegion {
 		return (lo < assets.size() && assets[lo].asset_id == p_asset_id) ? int(lo) : -1;
 	}
 };
+
+// Holding out new assets may leave the same IDs but new payloads and coverage hints in the admitted set.
+inline bool can_reuse_instance_region(const InstanceRegion &p_prepared, const InstanceRegion &p_candidate,
+		const LocalVector<uint64_t> &p_held_out) {
+	uint32_t admitted = 0;
+	for (const InstanceAsset &asset : p_candidate.assets) {
+		if (p_held_out.has(asset.asset_id)) { continue; }
+		const int index = p_prepared.find(asset.asset_id);
+		if (index < 0 || asset.data_id == 0) { return false; }
+		const InstanceAsset &packed = p_prepared.assets[index];
+		if (packed.data_id != asset.data_id || packed.data_revision != asset.data_revision) { return false; }
+		++admitted;
+	}
+	return admitted == p_prepared.assets.size();
+}
 
 // Dense id of an asset in a bundle with this region, or UINT32_MAX when the bundle does not pack it.
 inline uint32_t dense_id_for_asset(uint64_t p_asset_id, const InstanceRegion &p_region) {
