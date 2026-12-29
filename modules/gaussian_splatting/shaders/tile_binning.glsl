@@ -611,6 +611,111 @@ uint gs_build_quantized_sh_metadata(uint encoded_total, bool dc_linear_rgb) {
 // degenerate projection matrix.
 const float GS_ORTHO_MIN_FOCAL_PX_PER_UNIT = 1e-6;
 
+// #1554: when only the off-screen tail of a thin sheet crosses the near
+// floor, linearise the visible part. Never translate a centre toward the eye.
+// The ellipse, depth slope and coverage tests all use the same local support.
+float gs_visible_sheet(vec3 scale, mat3 basis, vec3 point, vec2 focal, float gap, float trace_px,
+        float old_weight, float raw_sigma, float raw_minor, float low_pass, inout mat3 covariance,
+        inout mat3 jacobian, inout vec2 screen,
+        inout float linear_depth, inout float anchor_opacity, inout vec3 anchor_shift) {
+    float depth = -point.z;
+    int thin = scale.x < scale.y ? 0 : 1;
+    if (scale.z < scale[thin]) {
+        thin = 2;
+    }
+    int u = (thin + 1) % 3;
+    int v = (thin + 2) % 3;
+    vec3 n = normalize(cross(basis[u], basis[v]));
+    float sigma_n = abs(dot(n, basis[thin])) * scale[thin];
+    vec2 half_view = 0.5 * params.viewport_size;
+    vec2 ray = point.xy / depth;
+    vec2 principal = ray + (half_view - screen) / focal;
+    float max_dot = abs(dot(n, vec3(principal, -1.0))) + dot(abs(n.xy), half_view / abs(focal));
+    float plane = dot(n, point);
+    float depth_floor = depth - gap;
+    float incidence = gs_sheet_incidence_weight(n, point);
+    if (!(incidence > 0.0 && sigma_n > 0.0 && max_dot > 0.0)) {
+        return old_weight;
+    }
+
+    // On the side approaching the eye, the visible part can already be
+    // asymmetric while the centre is still inside the viewport. Express
+    // the two side planes in tangent sigma units. Blend by the squared
+    // components of the tilt, avoiding a dominant-axis switch at corners.
+    vec3 tu = basis[u] * scale[u];
+    vec3 tv = basis[v] * scale[v];
+    vec2 side = sign(n.xy * plane);
+    vec2 z = side * principal + half_view / abs(focal);
+    vec3 side_x = vec3(side.x, 0.0, z.x);
+    vec3 side_y = vec3(0.0, side.y, z.y);
+    vec2 tilt = n.xy * n.xy / max(dot(n.xy, n.xy), GAUSSIAN_EPSILON);
+    vec2 move = tilt.x * gs_sheet_side_shift(dot(side_x, point), vec2(dot(side_x, tu), dot(side_x, tv))) +
+            tilt.y * gs_sheet_side_shift(dot(side_y, point), vec2(dot(side_y, tu), dot(side_y, tv)));
+    vec3 tangent = tu * move.x + tv * move.y;
+    float width = max(sigma_n, depth / min(abs(focal.x), abs(focal.y)));
+    float edge_weight = gs_sheet_edge_weight(depth, depth - tangent.z, params.far_plane, width, plane / depth);
+
+    // Every partial move on a receding tangent projects onto the same
+    // segment. Constrain its endpoint before awarding any shift credit.
+    if (edge_weight > 0.0) {
+        // The primary edge follows the tilt. Include clipping by the other
+        // pair of sides along the tangent of constant depth. In tangent
+        // sigma coordinates this is perpendicular to (tu.z, tv.z), which
+        // is nonzero for a receding move. Preserve the tested Z exactly.
+        vec2 lateral = normalize(vec2(tv.z, -tu.z));
+        vec2 span = tu.xy * lateral.x + tv.xy * lateral.y;
+        float cross_move = gs_sheet_cross_residual(point, tangent, principal, half_view / abs(focal), span, tilt);
+        move += lateral * cross_move;
+        tangent.xy += span * cross_move;
+        vec2 delta_px = (tangent.xy + ray * tangent.z) * focal / (depth - tangent.z);
+        edge_weight *= gs_sheet_view_weight(screen, params.viewport_size, delta_px, low_pass);
+    }
+
+    // Check clearance against the original slab throughout. Only the
+    // portion actually moving away may use its candidate centre depth,
+    // and the accepted anchor must independently pass the same check.
+    float visible = gs_sheet_visible_weight(scale, trace_px, gap, depth_floor, abs(plane), sigma_n, max_dot);
+    float target = gs_sheet_visible_weight(scale, trace_px, gap - tangent.z, depth_floor, abs(plane), sigma_n, max_dot);
+    // A shifted centre can have a larger near-gap weight even after the
+    // old support is clear. Fade that extra contribution to zero before
+    // the caller skips this path at MAX_SIGMA + 1.
+    float sigma_z = sqrt(covariance[2][2]);
+    float offset = length(move);
+    float transfer = gs_sheet_anchor(offset, edge_weight).x *
+            (1.0 - smoothstep(MAX_SIGMA * sigma_z, (MAX_SIGMA + 1.0) * sigma_z, gap));
+    float correction = max(visible * incidence - old_weight, transfer * (target * incidence - old_weight));
+    correction *= smoothstep(0.0, MAX_SIGMA * sigma_n, gap);
+    correction *= gs_sheet_entry_weight(trace_px, raw_minor, params.tiny_splat_screen_radius, low_pass);
+    if (!(correction > 0.0)) {
+        return old_weight;
+    }
+    vec3 proposal = point + gs_sheet_anchor(offset, correction * edge_weight).x * tangent;
+    float shift_px = length((proposal.xy / -proposal.z - ray) * focal);
+    correction *= gs_sheet_local_weight(raw_sigma, min(params.viewport_size.x, params.viewport_size.y), shift_px, low_pass);
+    if (!(correction > 0.0)) {
+        return old_weight;
+    }
+    if (edge_weight > 0.0) {
+        vec3 anchor = gs_sheet_anchor(offset, correction * edge_weight);
+        anchor_shift = anchor.x * tangent;
+        point += anchor_shift;
+        depth = -point.z;
+        screen += (point.xy / depth - ray) * focal;
+        linear_depth = clamp((depth - params.near_plane) / max(params.far_plane - params.near_plane, 1e-4), 0.0, 1.0);
+        anchor_opacity = anchor.z;
+        covariance *= anchor.y * anchor.y;
+        float actual = gs_sheet_visible_weight(scale, trace_px, depth - depth_floor, depth_floor, abs(plane), sigma_n, max_dot);
+        correction = clamp(actual * gs_sheet_incidence_weight(n, point) - old_weight, 0.0, correction);
+        jacobian[0][0] = -focal.x / depth;
+        jacobian[1][1] = -focal.y / depth;
+        jacobian[2].xy = clamp(-focal * point.xy / (depth * depth), vec2(-1e4), vec2(1e4));
+    }
+    vec3 column = covariance[2];
+    float contraction = gs_sheet_secant(depth, sqrt(column.z), correction, abs(plane) / max_dot);
+    covariance -= outerProduct(column, column) * (contraction / column.z);
+    return old_weight + correction;
+}
+
 // Project a Gaussian into screen space and derive its 2D covariance.
 //
 // `alpha_rescale` is the Mip-Splatting α-rescale companion (Yu et al. 2024 §3.3),
@@ -624,7 +729,12 @@ const float GS_ORTHO_MIN_FOCAL_PX_PER_UNIT = 1e-6;
 // depth_slope (#1922): change of the view depth across the screen, in world units per pixel. The mean depth of a Gaussian at the
 // screen offset d from its centre is centre depth + dot(depth_slope, d), the conditional mean of its projected covariance before the
 // low-pass dilation (gs_depth_slope), held at a grazing limit.
-vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale, out vec2 depth_slope) {
+vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth,
+        out float raw_min_radius, out float alpha_rescale, out vec3 anchor_shift, out float anchor_opacity,
+        out vec2 depth_slope, out float sheet_depth) {
+    anchor_shift = vec3(0.0);
+    anchor_opacity = 1.0;
+    sheet_depth = 0.0;
     depth_slope = vec2(0.0);
     raw_min_radius = 0.0;  // Default: will be set after valid cov2d computation
     alpha_rescale = 1.0;   // Default: passes through unchanged on rejection paths
@@ -772,6 +882,7 @@ vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out m
     linear_depth = clamp((positive_depth - params.near_plane) / near_far_range, 0.0, 1.0);
 
     mat3 J;
+    float projection_gap = 0.0;
     if (gs_is_ortho) {
         // Orthographic EWA Jacobian (#1156): screen = focal * view.xy + const, so
         // d(screen)/d(view) = diag(focal_x, focal_y) with no depth column and no
@@ -805,6 +916,7 @@ vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out m
         }
 
         float safe_depth = max(clamped_depth, min_safe_depth);
+        projection_gap = positive_depth - min_safe_depth;
 
         // Diagnostic: track when safe_depth differs significantly from actual depth
         float depth_diff = safe_depth - positive_depth;
@@ -867,7 +979,7 @@ vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out m
     // inner scope so both consumers can reuse the same value.
     float det_raw = cov2d[0][0] * cov2d[1][1] - cov2d[0][1] * cov2d[0][1];
     det_raw = max(det_raw, 1e-8);
-    vec3 raw_cov = vec3(cov2d[0][0], cov2d[0][1], cov2d[1][1]); // the depth slope below is taken before the dilation
+
 
     // SUBPIXEL CULLING (#797): minor eigenvalue from PRE-low-pass cov2d.
     // The low-pass filter adds a minimum variance floor for stability, which can
@@ -879,10 +991,52 @@ vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out m
         raw_min_radius = sqrt(lambda_min_raw);
     }
 
+    float low_pass_filter = clamp(params.low_pass_filter, 0.05, 2.0);
+    float trace_px = (cov2d[0][0] + low_pass_filter) + (cov2d[1][1] + low_pass_filter);
+    sheet_depth = gs_sheet_depth_weight(g.scale, cov3d[2][2], projection_gap, trace_px);
+    if (sheet_depth > 0.0) {
+        // Only a thin candidate has a unique shortest principal axis.
+        vec3 normal = g.scale.x < g.scale.y ? rotation[0] : rotation[1];
+        if (g.scale.z < min(g.scale.x, g.scale.y)) {
+            normal = rotation[2];
+        }
+        sheet_depth *= gs_sheet_incidence_weight(view_rot * normal, view_pos.xyz);
+    }
+
+    // Preserve the original extreme-eigenvalue rejection and the subpixel path.
+    // The local correction is unnecessary when the full support already clears.
+    if (projection_gap > 0.0 && cov3d[2][2] > 0.0 &&
+            projection_gap < (MAX_SIGMA + 1.0) * sqrt(cov3d[2][2]) &&
+            raw_min_radius > max(1.0, params.tiny_splat_screen_radius) && trace_px < GS_SHEET_TRACE_LIMIT &&
+            params.jacobian_diag_flags.z <= 0.5 && params.jacobian_diag_flags.y <= 0.5) {
+        float thin = min(g.scale.x, min(g.scale.y, g.scale.z));
+        // Cheap upper bound on the centre depth after any in-support move.
+        float possible_gap = projection_gap + MAX_SIGMA * sqrt(cov3d[2][2]);
+        if (gs_sheet_depth_weight(g.scale, thin * thin, possible_gap, trace_px) > 0.0) {
+            float raw_sigma = sqrt(max(trace_px - raw_min_radius * raw_min_radius - low_pass_filter, 0.0));
+            float local_weight = gs_visible_sheet(g.scale, view_rot * rotation, view_pos.xyz, vec2(focal_x, focal_y),
+                    projection_gap, trace_px, sheet_depth, raw_sigma, raw_min_radius, low_pass_filter, cov3d, J, screen_pos,
+                    linear_depth, anchor_opacity, anchor_shift);
+            if (local_weight > sheet_depth || anchor_shift != vec3(0.0)) {
+                sheet_depth = local_weight;
+                cov_proj = J * cov3d * transpose(J);
+                vec3 local_cov = vec3(cov_proj[0][0], cov_proj[0][1], cov_proj[1][1]);
+                if (any(isnan(local_cov)) || any(isinf(local_cov)) || any(isnan(screen_pos)) || any(isinf(screen_pos))) {
+                    GS_DEBUG_INCREMENT(covariance_nan_reject);
+                    return vec3(0.0);
+                }
+                det_raw = max(local_cov.x * local_cov.z - local_cov.y * local_cov.y, 1e-8);
+                float mid = 0.5 * (local_cov.x + local_cov.z);
+                raw_min_radius = min(raw_min_radius, sqrt(max(mid - sqrt(max(mid * mid - det_raw, 0.0)), 1e-8)));
+                cov2d = mat2(cov_proj);
+            }
+        }
+    }
+
+    vec3 raw_cov = vec3(cov2d[0][0], cov2d[0][1], cov2d[1][1]); // the depth slope below is taken before the dilation
     // Low-pass filter (added to cov2d diagonal): the screen-space dilation every
     // reference adds (Inria/gsplat/aras-p: 0.3 px²). The α-rescale companion below
     // applies only to the rows the host flagged.
-    float low_pass_filter = clamp(params.low_pass_filter, 0.05, 2.0);
     cov2d[0][0] += low_pass_filter;
     cov2d[1][1] += low_pass_filter;
 
@@ -1221,7 +1375,13 @@ void main() {
     vec2 depth_slope;           // Depth per pixel for the clip against the scene depth (#1922)
     bool compensate_low_pass = (instance_flags & GS_INSTANCE_FLAG_ANTIALIASED) != 0u;
     // The rescale is always computed: without the flag an instance uses it only for its sub-pixel splats (#1851, below).
-    vec3 conic = project_gaussian_2d(g, true, screen_pos, cov2d, linear_depth, raw_min_radius_proj, alpha_rescale_proj, depth_slope);
+    float sheet_depth;
+    vec3 anchor_shift;
+    float anchor_opacity;
+    vec3 conic = project_gaussian_2d(g, true, screen_pos, cov2d, linear_depth, raw_min_radius_proj, alpha_rescale_proj,
+            anchor_shift, anchor_opacity, depth_slope, sheet_depth);
+    g.opacity *= anchor_opacity;
+    deformation.opacity *= anchor_opacity;
     const float low_pass_rescale = alpha_rescale_proj;
     if (!compensate_low_pass) {
         alpha_rescale_proj = 1.0;
@@ -1262,7 +1422,9 @@ void main() {
     // is reintroduced, the raster-side alpha threshold must tighten in lockstep
     // (e.g. by deriving GS_RASTER_ALPHA_THRESHOLD from a paired uniform).
     // Flag wiring kept for telemetry and tier-preset compatibility.
-    EigenInfo eigen = compute_eigen(cov2d);
+    vec2 viewport_size = max(params.viewport_size, vec2(1.0));
+    float viewport_diag = length(viewport_size);
+    EigenInfo eigen = compute_eigen(cov2d, sheet_depth, viewport_size);
 
     // Check for skip signal from compute_eigen (astronomically large covariance)
     if (eigen.radius0 <= 0.0 || eigen.radius1 <= 0.0) {
@@ -1398,16 +1560,15 @@ void main() {
         alpha_rescale_proj = mix(1.0, low_pass_rescale, subpixel_weight);
     }
 
-    // Soft fade for very large splats: reduces blocky close-up artifacts without dropping tiles entirely.
-    // Use gentle fade (to 70%) starting at much larger radii to avoid making objects see-through.
-    const float FADE_START_RADIUS = float(TILE_SIZE) * 16.0;  // 128px - start fade for very large splats
-    const float FADE_END_RADIUS = float(TILE_SIZE) * 32.0;    // 256px - fully faded
-    float fade_t = smoothstep(FADE_START_RADIUS, FADE_END_RADIUS, max_radius);
-    float size_fade = mix(1.0, 0.7, fade_t);  // Gentle fade to 70% opacity, not 15%
+    // Blend out both volume heuristics with the same confidence as the
+    // covariance cap. Measure them on the old volume radius: enlarging a
+    // surface footprint must not make it *darker* in the transition.
+    float volume_radius = min(max_radius, GS_VOLUME_MAX_SIGMA_PX * effective_sigma);
+    float volume_weight = 1.0 - eigen.sheet_weight;
+    float fade_t = smoothstep(float(TILE_SIZE) * 16.0, float(TILE_SIZE) * 32.0, volume_radius);
+    float size_fade = mix(1.0, 0.7, fade_t * volume_weight);
 
     // Clamp extreme radii, but never below what's needed to cover the viewport.
-    // This avoids screen-edge cutoffs when the camera is inside/near large splats.
-    vec2 viewport_size = max(params.viewport_size, vec2(1.0));
     vec2 far_edge = max(screen_pos, viewport_size - screen_pos);
     float viewport_cover_radius = length(far_edge);
     float max_allowed_radius = max(float(TILE_SIZE) * 20.0, viewport_cover_radius);
@@ -1437,12 +1598,11 @@ void main() {
 
     // Suppress near-camera giant splats that create "lens dirt/fireflies" overlays.
     // Keep this soft (opacity fade) so close-up transitions remain stable.
-    float viewport_diag = length(viewport_size);
     float close_radius_start = max(float(TILE_SIZE) * 8.0, viewport_diag * 0.22);
     float close_radius_end = max(close_radius_start + float(TILE_SIZE) * 4.0, viewport_diag * 0.55);
-    float radius_pressure = smoothstep(close_radius_start, close_radius_end, max_radius);
+    float radius_pressure = smoothstep(close_radius_start, close_radius_end, min(volume_radius, max_radius));
     float near_pressure = 1.0 - smoothstep(0.006, 0.03, linear_depth);
-    float lens_fade = 1.0 - (radius_pressure * near_pressure);
+    float lens_fade = 1.0 - (radius_pressure * near_pressure) * volume_weight;
     if (lens_fade <= 0.02) {
         GS_DEBUG_INCREMENT(radius_reject);
         return;
@@ -1665,6 +1825,11 @@ void main() {
 
 #ifdef GS_TILE_GLOBAL_SORT_COUNT_PASS
     // Pass 1: count overlaps per tile (no keys/values emitted).
+#ifdef GS_PACKED_STAGE_DATA
+    // #1554: for large sheets, one half subnormal step in the cross term
+    // can move the contour across a tile. Count and store the raster conic.
+    conic.y = unpackHalf2x16(gs_pack_conic_y_and_index(conic.y, 0u)).x;
+#endif
     // #1393: hand EMIT the exact footprint this loop counts with (see gs_store_binning_footprint).
     // The loop below uses the same local values, which round-trip the stored bits exactly.
     gs_store_binning_footprint(global_idx, screen_pos, conic, ellipse_sigma2, raw_min_radius_px,
@@ -1775,6 +1940,9 @@ void main() {
     vec3 sh_albedo = clamp(sh_color, vec3(0.0), vec3(1.0)); // Encoded; decoded below, where a light asks for it.
 
     vec3 view_pos_scene = (scene_data_block.data.view_matrix * vec4(g.position, GS_POSITION_FRAME_W)).xyz;
+    // The local lights, directional centre sample and receiver grid all
+    // use the point whose projection the rasterizer subtracts at each pixel.
+    view_pos_scene += anchor_shift;
     vec3 view_dir_scene = normalize(-view_pos_scene);
     uint normal_mode = uint(params.lighting_config.w + 0.5);
     vec3 normal_view = view_dir_scene;
@@ -2011,9 +2179,6 @@ void main() {
         return;
     }
 
-    // Pack ProjectedGaussian payload using the active layout (packed or full).
-    ProjectedGaussian payload;
-    gs_pack_projected_gaussian(payload, screen_pos, linear_depth, base_opacity, sh_color, normal_view, conic, global_idx, depth_slope);
 #if defined(GS_GAME_1_CAPTURE) && defined(GS_HLOD_RELATIVE_PAYLOAD)
     uint game_slot = gs_game_1_slot(selected.chunk_id, local_splat_index, splat_ref.instance_id);
     if (game_slot != 0xffffffffu && gs_game_1.header.y != 0u && gs_game_1.samples[game_slot].meta.x == 0u) {
@@ -2041,7 +2206,16 @@ void main() {
     ivec2 fp_tile_max = ivec2(0); // empty range unless COUNT stored one
     if (counted) {
         gs_load_binning_footprint(global_idx, fp_center, fp_conic, fp_sigma2, fp_raw_min_radius, fp_tile_min, fp_tile_max);
+#ifdef GS_PACKED_STAGE_DATA
+        // Use the counted conic for the payload too. Recomputing it in a
+        // separate pipeline could round the cross term to the adjacent half.
+        conic = fp_conic;
+#endif
     }
+
+    // Pack ProjectedGaussian payload using the active layout (packed or full).
+    ProjectedGaussian payload;
+    gs_pack_projected_gaussian(payload, screen_pos, linear_depth, base_opacity, sh_color, normal_view, conic, global_idx, depth_slope);
 #ifdef GS_HLOD_RELATIVE_PAYLOAD
     if (grid_ready && counted) {
         uint visible = instance_indirect.element_count;
