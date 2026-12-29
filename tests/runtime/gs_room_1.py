@@ -643,7 +643,7 @@ def private_record(record: dict) -> dict:
     Renderer diagnostics and phase-specific text are deliberately excluded.
     Validate the structure again using the reduced record.
     """
-    from gs_room_1_flight_report import PHASES
+    from gs_room_1_flight_report import DROP_COUNTERS, PHASES
 
     def numbers(source, keys):
         return {key: source[key] for key in keys.split()
@@ -659,7 +659,9 @@ def private_record(record: dict) -> dict:
                              "warmup_ms start_usec end_usec deck_preset")
     result.update(schema=record["schema"], problem="", frame_basis=record["frame_basis"], content="private",
                   section=record["section"], frames=[], phases={})
+    drops = " ".join(DROP_COUNTERS)
     result["timing_cooldown"] = [numbers(row, timing) for row in record["timing_cooldown"]]
+    result["drop_tail"] = numbers(record["drop_tail"], drops)
     for key in ("binary_sha256", "commit"):
         if re.fullmatch(r"[a-fA-F0-9]{40}|[a-fA-F0-9]{64}", record.get(key, "")):
             result[key] = record[key]
@@ -674,9 +676,9 @@ def private_record(record: dict) -> dict:
             raise ValueError("unexpected private phase")
         values = numbers(row, "frame local_frame level boundary_usec frame_ms drawn_frames submission gpu_frame "
                               "gpu_ms gpu_valid drawn_splats source_generation pending_level pages_resident pages_in_flight "
-                              "dropped_sources drop_signal_samples raster_tile_cap_drop_events sampled_dropped_records_total "
-                              "memory_mib viewport_gpu_ms viewport_cpu_ms")
+                              "dropped_sources memory_mib viewport_gpu_ms viewport_cpu_ms")
         values.update(numbers(row, timing))
+        values.update(numbers(row, drops))
         result["frames"].append(dict(values, phase=row["phase"]))
     return result
 
@@ -769,7 +771,9 @@ def command_flight(args) -> int:
                 summary = _fly(args, Path(folder), out, scan)
         except (NotRun, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
             # Even an opt-in to publish pictures from a separate room check never applies here.
-            summary = {"complete": False, "errors": [type(exc).__name__ if scan else str(exc)]}
+            # A timeout's text is the whole local command line.
+            private = scan or isinstance(exc, subprocess.TimeoutExpired)
+            summary = {"complete": False, "errors": [type(exc).__name__ if private else str(exc)]}
     summary["status"] = ("PARTIAL" if args.section else "RECORDED") if summary["complete"] else (
         "NOT RUN" if not summary.get("overall") else "INCOMPLETE")
     (out / "summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n", encoding="utf-8")

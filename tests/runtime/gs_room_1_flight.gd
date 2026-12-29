@@ -20,6 +20,12 @@ const IDLE_COUNTERS := [
 	"hlod_stream_requested_this_frame", "hlod_stream_uploaded_this_frame",
 ]
 
+# Cumulative per renderer. overflow_drop_events is sticky and covers every channel,
+# also for draws between two readbacks. The record total covers sampled draws only.
+const DROP_COUNTERS := [
+	"drop_signal_samples", "overflow_drop_events", "raster_tile_cap_drop_events", "sampled_dropped_records_total",
+]
+
 var _plan: Dictionary
 var _room: Room
 var _record := {"schema": "gs-room-1/flight/v1", "complete": false, "problem": "", "frames": [], "phases": {}}
@@ -137,6 +143,8 @@ func _fly() -> bool:
 	if _plan.get("deck_probe", false):
 		_record["preset_after"] = _preset_active()
 	await _drain()
+	if not await _drain_drops():
+		return false
 	if not full:
 		return true
 	if _room.level != 0 or not _room.camera.transform.is_equal_approx(start):
@@ -301,9 +309,8 @@ func _sample_stats(row: Dictionary) -> void:
 	row["pages_resident"] = stats.get("hlod_stream_pages_resident")
 	row["pages_in_flight"] = stats.get("hlod_stream_pages_in_flight")
 	row["dropped_sources"] = stats.get("dropped_sources")
-	# Cumulative per renderer. The record count covers all channels. Zero
-	# drops is meaningful only across an increase of drop_signal_samples.
-	for key in ["drop_signal_samples", "raster_tile_cap_drop_events", "sampled_dropped_records_total"]:
+	# Zero drops is meaningful only across an increase of drop_signal_samples.
+	for key in DROP_COUNTERS:
 		row[key] = stats.get(key)
 	var memory := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)
 	row["memory_mib"] = memory / 1048576.0 if memory > 0 else null
@@ -355,3 +362,24 @@ func _drain() -> void:
 		var observation := {}
 		_observe_gpu(_stats(), observation, false)
 		_record["timing_cooldown"].append(observation)
+
+
+# Loss readbacks are asynchronous, one at a time. The first to complete after the
+# last timed draw may have been copied before it. The second was copied after it.
+func _drain_drops() -> bool:
+	var last: Variant = _record["frames"].back()["drop_signal_samples"]
+	if not last is int:
+		return _fail("no loss readback counter at the last draw")
+	var deadline := Time.get_ticks_msec() + int(_plan["warmup_timeout_ms"])
+	while true:
+		await RenderingServer.frame_post_draw
+		var stats := _stats()
+		var tail := {}
+		for key in DROP_COUNTERS:
+			tail[key] = stats.get(key)
+		_record["drop_tail"] = tail
+		if Time.get_ticks_msec() >= deadline:
+			break
+		if tail["drop_signal_samples"] is int and tail["drop_signal_samples"] >= last + 2:
+			return true
+	return _fail("timeout waiting for two loss readbacks after the last draw")

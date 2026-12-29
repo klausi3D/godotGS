@@ -10,6 +10,10 @@ PHASES = {
     "color": (32, 42), "interact": (42, 56), "effects": (56, 64),
     "door": (64, 72), "outdoor": (72, 86), "return": (86, 92),
 }
+# Cumulative renderer counters. overflow_drop_events is sticky and covers every channel, also for
+# draws between two readbacks. sampled_dropped_records_total is only a lower bound.
+DROP_COUNTERS = ("drop_signal_samples", "overflow_drop_events", "raster_tile_cap_drop_events",
+                 "sampled_dropped_records_total")
 
 
 def _integer(value):
@@ -44,7 +48,7 @@ def _distribution(rows, key, start):
 def _drops(rows, keep_world_node=True):
     # A level assignment on the same renderer retains its cumulative counters.
     # A missing read or a counter reset leaves the window unverified.
-    keys = ("drop_signal_samples", "raster_tile_cap_drop_events", "sampled_dropped_records_total")
+    keys = DROP_COUNTERS
     if not all(_integer(row.get(k)) for row in rows for k in keys):
         return None
     totals = dict.fromkeys(keys, 0)
@@ -56,6 +60,30 @@ def _drops(rows, keep_world_node=True):
         for key in keys:
             totals[key] += right[key] - left[key]
     return totals if totals["drop_signal_samples"] else None
+
+
+def _drop_tail(last, tail):
+    """Counter increases after the last draw, or None unless two later readbacks completed.
+
+    One readback is in flight at a time: the first may predate the last draw, the second cannot."""
+    if not isinstance(tail, dict) or not all(_integer(row.get(k)) for row in (last, tail) for k in DROP_COUNTERS):
+        return None
+    added = {k: tail[k] - last[k] for k in DROP_COUNTERS}
+    return added if added["drop_signal_samples"] >= 2 and min(added.values()) >= 0 else None
+
+
+def _losses(drops):
+    return any(drops[k] for k in DROP_COUNTERS if k != "drop_signal_samples")
+
+
+def _admission_error(outdoor):
+    """The script counts the nodes it created. Only the renderer's peaks show that it accepted them."""
+    copies, admitted, refused = (outdoor.get(k) for k in ("copies", "max_admitted", "max_refused"))
+    if not all(_integer(v) for v in (copies, admitted, refused)):
+        return "outdoor: missing object count or admission peaks"
+    if not 0 < copies == admitted or refused:
+        return f"outdoor: {admitted} of {copies} objects admitted, {refused} refused"
+    return None
 
 
 def _contribution(rows):
@@ -252,7 +280,16 @@ def summarize(record: dict, *, section: str = "", stall_frame: int = -1) -> dict
     drops = overall["drops"]
     if drops is None or any(window["drops"] is None for window in report["phases"].values()):
         errors.append("missing or non-advancing drop readbacks")
-    if drops and (drops["sampled_dropped_records_total"] or drops["raster_tile_cap_drop_events"]):
+    if drops and _losses(drops):
         errors.append("sampled record losses")
+    tail = report["drop_tail"] = _drop_tail(rows[-1], record.get("drop_tail"))
+    if tail is None:
+        errors.append("missing loss readbacks after the last draw")
+    elif _losses(tail):
+        errors.append("record losses reported after the last draw")
+    if "outdoor" in schedule:
+        problem = _admission_error(phases["outdoor"])
+        if problem:
+            errors.append(problem)
     report["complete"] = not errors
     return report
