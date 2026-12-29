@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `173` documented functions, `44` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
+Coverage summary: `173` documented functions, `45` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
