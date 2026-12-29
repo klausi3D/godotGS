@@ -49,6 +49,8 @@ const OBJECT_SPLATS := 100_000 # About 14 MB each.
 const EXCHANGE_WORLD := 120_000 # Splats: uploaded in more than one frame.
 const WHOLE_TREE_SETTING := "rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb"
 const PAGED_BUDGET_MB := 80 # Enough for one world from _tiles(), not for two.
+const OTHER_SIZE_SIDE := 120 # A paged world so small that its draw outputs cannot serve one from _tiles().
+const OTHER_SIZE_BUDGET_MB := 60 # Enough for either of the two, with one pair of outputs.
 const SAMPLE_EIGHTHS := [2, 3, 4, 5, 6] # Across the inner half of each axis.
 const TILES_SIDE := 300
 const TILES_RADIUS := 0.8
@@ -1316,29 +1318,31 @@ func _run_paged_exchange_disturbed() -> bool:
 
 # Control for the live budget change above. A fresh World3D gets the limit before either
 # square is installed. No previous level's retiring allocations should be in the measurement.
-func _run_fixed_budget_exchange() -> bool:
-	_set_budget(PAGED_BUDGET_MB)
+# With another `blue_side` the two worlds need draw outputs of different sizes. Under a `megabytes` without room for both pairs the
+# renderer refuses the exchange every time, and the green world has to come nevertheless.
+func _run_fixed_budget_exchange(megabytes := PAGED_BUDGET_MB, blue_side := TILES_SIDE, metric := "fixed_budget_transition") -> bool:
+	_set_budget(megabytes)
 	var view := SubViewport.new()
 	view.own_world_3d = true
 	view.size = VIEW
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_stage.add_child(view)
 	_add_view(view)
-	var blue := _tiles(COLORS[2])
+	var blue := _tiles(COLORS[2], blue_side)
 	var green := _tiles(COLORS[1])
 	if not _check(blue != null and green != null, "fixed budget: could not build both paged worlds"):
 		return false
 	var node := GaussianSplatWorld3D.new()
 	node.world = blue
 	view.add_child(node)
-	var budget := PAGED_BUDGET_MB * 1024 * 1024
+	var budget := megabytes * 1024 * 1024
 	var count := SAMPLE_EIGHTHS.size() * SAMPLE_EIGHTHS.size()
 	var totals := {}
 	var transition := {
 		"requested_budget_bytes": budget, "frames": 0, "points_per_frame": count, "point_totals": totals,
 		"all_points_black_frames": 0, "affected_frames": [], "first_green_center": null, "unclassified_center_frames": 0,
 	}
-	_metrics["fixed_budget_transition"] = transition
+	_metrics[metric] = transition
 	var limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
 	var steady := 0
 	while steady < STEADY_FRAMES:
@@ -1346,7 +1350,7 @@ func _run_fixed_budget_exchange() -> bool:
 		var seen := _seen(view)
 		var stats := _small_budget_stats(node)
 		transition["before"] = stats
-		if not _check(Time.get_ticks_msec() < limit, "fixed budget: blue world did not settle within 80 MiB"):
+		if not _check(Time.get_ticks_msec() < limit, "fixed budget: blue world did not settle within %d MiB" % megabytes):
 			return false
 		var live = stats["hlod_route_live_bytes"]
 		var ready: bool = seen == 2 and stats["hlod_active"] == true and stats["hlod_budget_g_bytes"] == budget \
@@ -1374,7 +1378,7 @@ func _run_fixed_budget_exchange() -> bool:
 			transition["first_green_center"] = {"frame": transition["frames"], "stats": stats}
 		if seen == -1:
 			transition["unclassified_center_frames"] += 1
-		if not _check(stats["hlod_budget_g_bytes"] == budget, "fixed budget: expected 80 MiB, got %s bytes" % stats["hlod_budget_g_bytes"]):
+		if not _check(stats["hlod_budget_g_bytes"] == budget, "fixed budget: expected %d MiB, got %s bytes" % [megabytes, stats["hlod_budget_g_bytes"]]):
 			return false
 		var still_blue: bool = seen == 2 and transition["unclassified_center_frames"] == 0
 		if not _check(seen == 1 or (steady == 0 and (seen == -1 or still_blue)), "fixed budget: unexpected colour %d" % seen):
@@ -1591,7 +1595,8 @@ func _run() -> void:
 			return
 		if paged and not (await _run_paged_exchange() and await _run_paged_exchange_disturbed()):
 			return
-		if paged and not await _run_fixed_budget_exchange():
+		if paged and not (await _run_fixed_budget_exchange()
+				and await _run_fixed_budget_exchange(OTHER_SIZE_BUDGET_MB, OTHER_SIZE_SIDE, "other_size_transition")):
 			return
 		if not await _run_exchange_in_all_views(paged):
 			return
