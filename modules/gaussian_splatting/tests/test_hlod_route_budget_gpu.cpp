@@ -815,7 +815,7 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
 		for (int frame = 0; frame < 8; ++frame) {
 			CHECK(render_frame(scene.tree, renderer, target, view).world > 0);
-			REQUIRE(state.hlod_prepared_snapshot.is_valid());
+			if (state.hlod_prepared_snapshot.is_null()) { FAIL("missing prepared world after handoff"); return; }
 			CHECK(state.hlod_prepared_snapshot->source_world == second);
 			CHECK(state.hlod_budget_g_bytes == 240 * gs_hlod_budget::MIB);
 			CHECK(state.hlod_route_ledger.peak_samples() > 0);
@@ -833,7 +833,7 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		const uint64_t old_g = state.hlod_budget_g_bytes;
 		const auto &ledger = state.hlod_route_ledger;
 		const auto tile = renderer->get_tile_renderer();
-		REQUIRE(tile.is_valid());
+		if (tile.is_null()) { FAIL("missing tile renderer for budget reduction"); return; }
 		const uint64_t projection = tile->get_hlod_projection_live_bytes();
 		REQUIRE(projection > 0);
 		if (refused) {
@@ -986,12 +986,16 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		return;
 	}
 	const uint64_t tight = state.hlod_route_ledger.total() + outputs - 1;
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
 	renderer->test_set_hlod_route_limit_override(int64_t(tight));
 	renderer->test_reset_hlod_route_peak();
 
 	using Incoming = GaussianSplatRenderer::IncomingWorldState;
 	const auto donor = state.hlod_snapshot;
-	REQUIRE(donor.is_valid());
+	if (donor.is_null()) { FAIL("missing world to lend the draw outputs"); return; }
 	const bool change_target = p_exchange == PagedExchange::TARGET_CHANGED || p_exchange == PagedExchange::TARGET_CHANGED_AFTER_REFUSAL;
 	if (p_exchange == PagedExchange::DONOR_CLEARED || change_target) {
 		ScopedWarnings refused("Paged world draw handoff unavailable");
@@ -1011,7 +1015,7 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		if (change_target) {
 			// A new epoch makes the node capture a different snapshot for submission.
 			const auto prepared = state.hlod_incoming.stream.snapshot;
-			REQUIRE(prepared.is_valid());
+			if (prepared.is_null()) { FAIL("incoming world has no prepared snapshot"); return; }
 			REQUIRE(prepared->is_current());
 			if (p_exchange == PagedExchange::TARGET_CHANGED_AFTER_REFUSAL) {
 				renderer->_refuse_incoming_world(); // The current view needed the space after READY.
@@ -1049,18 +1053,16 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 			CHECK(state.hlod_world_draw_records > 0);
 			CHECK(state.hlod_route_ledger.peak_bytes() <= tight);
 		}
-		renderer->test_set_hlod_route_limit_override(0);
 		return;
 	}
 	if (p_exchange == PagedExchange::BROKEN_ROOT) {
 		// Damage the root envelope after opening the catalog. Only a real page read sees it.
 		const auto source = second->get_hlod_paged_source();
-		REQUIRE_FALSE(source->get_nodes().is_empty());
+		if (source.is_null() || source->get_nodes().is_empty()) { FAIL("missing root page for the corruption test"); return; }
 		const uint64_t offset = source->get_nodes()[0].offset;
 		{
 			Ref<FileAccess> package = FileAccess::open(files.second, FileAccess::READ_WRITE);
-			REQUIRE(package.is_valid());
-			REQUIRE(offset < package->get_length());
+			if (package.is_null() || offset >= package->get_length()) { FAIL("cannot access the root page in the test package"); return; }
 			package->seek(offset);
 			const uint8_t magic = package->get_8();
 			package->seek(offset);
@@ -1084,7 +1086,6 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		});
 		CHECK_MESSAGE(reported.ready(), "broken root did not take the normal error path: ", state.hlod_reason, " ", reported.describe());
 		CHECK(failed_beside);
-		renderer->test_set_hlod_route_limit_override(0);
 		return;
 	}
 
@@ -1193,7 +1194,6 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		CHECK(owners == 1);
 		CHECK(rd->buffer_is_valid(rid));
 	}
-	renderer->test_set_hlod_route_limit_override(0);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange reuses draw outputs without a dark frame") {
