@@ -4456,6 +4456,28 @@ uint64_t TileRenderer::get_hlod_scratch_outstanding_bytes(const RenderParams &p_
     return _plan_hlod_scratch(p_params, plan) ? plan.extra : UINT64_MAX;
 }
 
+bool TileRenderer::retire_blocking_hlod_projection(const RenderParams &p_params, uint64_t p_live, uint64_t p_limit) {
+    RenderingDevice *rd = _get_resource_device();
+    const uint64_t held = get_hlod_projection_live_bytes();
+    HlodScratchPlan plan;
+    if (!rd || !held || held > p_live || !projection_buffers.projection_buffer_owner.matches(rd) ||
+            !_plan_hlod_scratch(p_params, plan)) { return false; }
+    // A layout change (e.g. crossing the packed atlas index limit) or
+    // growth already charges the whole new projection in plan.extra.
+    // Only a reusable, oversized projection needs an explicit rebuild price.
+    const uint64_t retained = p_live - held;
+    const bool reusable = !plan.packed_changed && held >= plan.projection_bytes;
+    const uint64_t rebuild = plan.extra + (reusable ? plan.projection_bytes : 0u);
+    if ((p_live <= p_limit && plan.extra <= p_limit - p_live) ||
+            retained > p_limit || rebuild > p_limit - retained) { return false; }
+
+    RouteRetireScope retire_scope(rd, hlod_scratch_retired_bytes, hlod_scratch_retire_depth,
+            [this]() { return get_hlod_scratch_live_bytes(); });
+    projection_buffers.release(rd);
+    _invalidate_descriptor_cache();
+    return true;
+}
+
 bool TileRenderer::prepare_hlod_scratch(const RenderParams &p_params, uint64_t p_headroom, uint64_t *r_denied_bytes) {
     if (r_denied_bytes) { *r_denied_bytes = 0; }
     RouteRetireScope retire_scope(_get_resource_device(), hlod_scratch_retired_bytes, hlod_scratch_retire_depth,

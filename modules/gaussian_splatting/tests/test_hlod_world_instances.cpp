@@ -10,6 +10,7 @@ extern "C" int test_hlod_world_instances_cpp_force_link() { return 0; }
 #include "../renderer/gpu_sorter.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/hlod_world_instances.h"
+#include "../renderer/hlod_projection_indices.h"
 #include "../renderer/hlod_objects_only.h"
 #include "../renderer/hlod_route_exit.h"
 #include "../renderer/gs_wind_bounds.h"
@@ -214,6 +215,22 @@ TEST_CASE("[GaussianSplatting][HLOD] a funded world refinement advances without 
 	recognize_funded_world_demand(huge, double(UINT32_MAX), 0.0, UINT32_MAX, UINT32_MAX, 0u);
 	recognize_funded_world_demand(huge, demand, double(UINT32_MAX), UINT32_MAX, UINT32_MAX, 0u);
 	CHECK(huge.world_records == prior);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] packed projection indices include repeated object rows") {
+	InstanceRegion region;
+	CHECK(packed_projection_indices_fit(65535, 262144, region)); // World only.
+	CHECK_FALSE(packed_projection_indices_fit(65536, 100, region));
+	region.records = 65535;
+	region.row_splats = 2u * 65535;
+	CHECK_FALSE(packed_projection_indices_fit(65535, 131070, region));
+	CHECK(packed_projection_indices_fit(65535, 65535, region)); // Draw cap.
+	region.records = 30000;
+	region.row_splats = 60000;
+	CHECK(packed_projection_indices_fit(35535, 131072, region));
+	CHECK_FALSE(packed_projection_indices_fit(35536, 131072, region));
+	region.row_splats = UINT64_MAX;
+	CHECK_FALSE(packed_projection_indices_fit(35535, 131072, region));
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] standalone scratch covers every row without spending the future reserve") {
