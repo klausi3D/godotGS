@@ -94,7 +94,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `rendering/gaussian_splatting/lod/min_screen_size_pixels` is now automatic (`-1`). At neutral LOD bias,
   placed objects with dense, evenly distributed splats can stay visible below the usual one-pixel cutoff.
   Projects without a saved override may draw more splats. Set a fixed diameter such as `1.0` or `1.5` to
-  apply the cutoff to all placed objects. The tiny-radius filter and the world HLOD cut still apply.
+  apply the cutoff to all placed objects. Dense objects in automatic mode can also pass below the
+  default 0.3-pixel radius. Explicit radius limits, overflow protection and world HLOD selection still apply.
 - **Gaussian splat performance tools distinguish measured timings from missing samples.** GPU timing monitors return
   `-1` for unavailable samples. Benchmark JSON records them as `null`, and the performance overlay shows `n/a`.
   The overlay adds Cull, Projection, Pre-sort, Composite, Splat depth and Transparent order rows.
