@@ -99,6 +99,7 @@ BENCHMARK_ASSET_GUARD_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_check_ben
 # contract in test_run_module_tests_lane_ledger.py can derive that a wired
 # runner actually reaches these contract-test files.
 RUNTIME_VALIDATION_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_runtime_validation_proof_contract.py"
+GS_COMBINED_1_PANELS_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_combined_1_panels.py"
 GS_COMBINED_1_VERDICT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_combined_1_verdict.py"
 # Audit 2026-12-13 (Lane H): the unittest-footer contract of _run_command, and the static test-evidence guards.
 UNITTEST_SUMMARY_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_run_module_tests_unittest_summary.py"
@@ -2651,6 +2652,18 @@ def _run_gs_game_1_tests() -> tuple[bool, list[str]]:
     return ok, messages
 
 
+def _run_gs_combined_1_panels_tests() -> tuple[bool, list[str]]:
+    """Check synthetic GS combined 1 panels evidence without a GPU."""
+    script = GS_COMBINED_1_PANELS_TEST_SCRIPT
+    if not script.is_file():
+        return False, [f"Missing {script.relative_to(ROOT)}"]
+    code, out, err = _run_command([sys.executable, str(script)])
+    output = (out + "\n" + err).rstrip("\r\n")
+    if code != 0 or _UNITTEST_OK_SUMMARY.search(output) is None:
+        return False, output.splitlines() + [f"{script.name} must pass a nonempty suite without skips."]
+    return True, output.splitlines()
+
+
 def _run_gs_combined_1_verdict_guard() -> tuple[bool, list[str]]:
     """Guard: the GS-COMBINED-1 verdict module's own unit test (ADR one-route section 9).
 
@@ -4957,6 +4970,12 @@ def _run_optional_message_guards(cli_args: argparse.Namespace) -> int | None:
             _run_gs_game_1_tests,
             "GS-GAME-1 verdict/contracts failed.",
             "GS-GAME-1 verdict/contracts passed.",
+        ),
+        (
+            True,
+            _run_gs_combined_1_panels_tests,
+            "GS combined 1 panels tests failed.",
+            "GS combined 1 panels tests passed (synthetic images only).",
         ),
         (
             True,

@@ -13,6 +13,7 @@ Run directly or via ``python tests/ci/run_module_tests.py --guard-only``.
 from __future__ import annotations
 
 import copy
+import hashlib
 import importlib.util
 import json
 import math
@@ -64,11 +65,17 @@ def _frame(i: int, variant: str) -> dict:
         "route_skip_reason": "none",
         "dropped_sources": 0,
         "lights_dropped": 0,
+        "shadow_light_frame": 999 + i, "shadow_caster_frame": 999 + i,
+        "shadow_run": "run-" + variant,
+        "shadow_light_ids": {light: str(n + 1) for n, light in enumerate(V.SHADOWED_LIGHTS)},
+        "shadow_roof_x": {light: n + (0.25 if i == -2 else 0) for n, light in enumerate(V.OMNI_LIGHTS)},
         "shadow_casters_rastered": {light: 100 for light in V.SHADOWED_LIGHTS},
-        "shadow_no_caster_rastered": 0,
+        "shadow_no_caster_rastered": 0, "shadow_light_overflow_passes": 0, "shadow_caster_passes_refused": 0,
+        "shadow_casters_rastered_total": 500, "shadow_caster_passes_cast": 28,
         # One proven-empty face per light (a cascade or cube face the casters never reach) is a legitimate outcome.
-        "shadow_light_faces": {light: {"passes": 4, "cast_passes": 4, "no_caster_passes": 1, "proven_empty_passes": 1}
-                               for light in V.SHADOWED_LIGHTS},
+        "shadow_light_faces": {light: {"passes": passes, "cast_passes": passes, "no_caster_passes": 1,
+                                       "proven_empty_passes": 1, "type": "omni_cube" if passes == 6 else "directional"}
+                               for light, passes in zip(V.SHADOWED_LIGHTS, [4, 6, 6, 6, 6])},
         "ledger_bytes": 1_000_000,
         "device_allocated_bytes": 1_510_000,  # 500,000 of it is Godot's own (device_baseline)
         "ledger_budget_bytes": 2_000_000,
@@ -78,7 +85,10 @@ def _frame(i: int, variant: str) -> dict:
         "sort_dispatch_frame": 1000 + i - 1,
         "gpu_frame_ms": 8.0 + (i % 7) * 0.1,
         "gpu_frame_valid": True,
-        "gpu_timing_frame_serial": 5000 + i,
+        # Submission IDs are independent of both main-view and pass counts.
+        "gs_game_1_submission_frame": 5000 + i,
+        "gpu_coherent_frame_serial": 4998 + i,
+        "gpu_timing_frame_serial": 4998 + i,
         "gpu_timing_frames_behind": 2,
     }
     stats.update({"hlod_reason": "active", "hlod_world_draw_records": 1, "hlod_instance_draw_records": 32})
@@ -116,19 +126,78 @@ def _frame(i: int, variant: str) -> dict:
 
 
 def passing_record(variant: str = "B") -> dict:
+    scenario = "GS-COMBINED-1 Variant " + variant
+    probe = {phase: _frame(i, variant) for i, phase in enumerate(("before", "moved", "restored"), -3)}
     return {
+        "scenario": scenario,
         "schema": V.SCHEMA, "variant": variant, "frames_requested": 600,
         "segments": {"frozen": [240, 360]}, "taa_enabled": False,
         "gpu_class": "rtx3090", "build_optimized": True,
         "split_screen": None,
-        "warmup": {"ready": True, "frames": 40, "msec": 500, "timeout_msec": 240000},
+        "warmup": {"ready": True, "frames": 40, "msec": 500, "timeout_msec": 240000,
+                   "shadow_probe": {"scenario": scenario, **probe}},
         "device_baseline": {"stable": True, "frames": 121, "msec": 90, "timeout_msec": 120000, "splat_nodes": 0,
                             "splat_renderer_alive": 0, "splat_renderer_alive_with_splats": 1, "buffer_bytes": 500_000},
-        "serial_before": {"main_view_frame_count": 1999, "engine_frame": 299},
+        "serial_before": {"main_view_frame_count": 1999, "engine_frame": 299, "gs_game_1_submission_frame": 4999},
+        "timing_cooldown": [_frame(i, variant) for i in range(600, 603)],
         "objects": {"pick_colors": {"42": [0.2, 0.9, 0.3], "43": [1.0, 0.75, 0.1], "44": [0.5, 0.2, 0.9]}},
         "world_fence_color": [0.9, 0.1, 0.1],
         "frames": [_frame(i, variant) for i in range(600)],
     }
+
+
+def _split_samples(side, viewport, server_frame, t):
+    """Build the synthetic cameras and probe rays by yaw/pitch rotation."""
+    x = 0.3 * math.sin(math.tau * t / 10) + (-0.3 if side == 0 else 0.3)
+    y = 1.8 + 0.15 * math.sin(math.tau * t / 7)
+    yaw = math.atan2(x, 12)
+    pitch = math.atan2(y - 1.4, math.hypot(x, 12))
+    sy, cy, sp, cp = math.sin(yaw), math.cos(yaw), math.sin(pitch), math.cos(pitch)
+    pose = [x, y, 2.0, cy, 0, -sy, -sy * sp, cp, -cy * sp, sy * cp, sp, cy * cp]
+    probes = []
+    for k in range(8):
+        z = -12 + 0.4 * math.sin(math.tau * (t / 2.5 + k / 8))
+        probe = {"probe": k, "card_z": z, "viewport_id": viewport, "server_frame": server_frame}
+        probes.append(probe)
+        if abs(z + 12) < 0.05:
+            probe.update(cpu_front="excluded", excluded="coplanar")
+            continue
+        dx, dy, dz = -4.4 + 1.2 * k - x, 1.8 - y, z - 2
+        across, back = cy * dx - sy * dz, sy * dx + cy * dz
+        vertical, depth = cp * dy - sp * back, -(sp * dy + cp * back)
+        scale = 360 / (math.tan(math.radians(37.5)) * depth)
+        obj, world = [0.1, 0.35, 1.0], [0.9, 0.1, 0.1]
+        probe.update(screen=[640 + scale * across, 360 - scale * vertical],
+                     cpu_front="object" if z > -12 else "world", object_ref=obj, world_ref=world,
+                     pixel=list(obj if z > -12 else world))
+    return pose, probes
+
+
+def _with_split(record):
+    """Construct two synthetic sequences after the main run and its cooldown."""
+    views = []
+    for side, viewport in enumerate(("101", "102")):
+        before = {"server_frame": 100, "engine_frame": 1000, "viewport_id": viewport,
+                  "main_view_frame_count": 3000 + side, "frame_count": 4000 + side}
+        frames = []
+        for i, original in enumerate(record["frames"]):
+            t = (240 if 240 <= i < 360 else i) / 60
+            pose, probes = _split_samples(side, viewport, 101 + i, t)
+            # Change the draw order and allow intervening shadow passes.
+            order = (i + side) % 2
+            serial = 4010 + i * 5 + order
+            stats = dict(original["stats"], viewport_id=viewport, server_frame=101 + i,
+                         main_view_frame_count=3002 + 2 * i + order, frame_count=serial, sort_dispatch_frame=serial - 1)
+            stats["object_drawn_splats"] = list(original["stats"]["object_drawn_splats"])
+            frames.append({"frame": i, "engine_frame": 1001 + i, "server_frame": 101 + i, "viewport_id": viewport,
+                           "camera": pose, "rendered_camera": list(pose), "t": t, "stats": stats,
+                           "frame_digest": hashlib.sha256(f"{side}:{t}".encode()).hexdigest(),
+                           "frustum_objects": list(range(32)), "a4_probes": probes})
+        views.append({"viewport_id": viewport, "world_id": "44", "serial_before": before, "frames": frames})
+    record["split_screen"] = {"schema": "gs-combined-1/split/v1", "variant": record["variant"],
+                              "complete": True, "problem": "", "size": [1280, 720], "frames_requested": 600,
+                              "views": views}
+    return record
 
 
 def _states(record, blocked=None, log=CLEAN_LOG):
@@ -176,25 +245,18 @@ class PassingRecordTests(unittest.TestCase):
     def test_constructed_passing_record_meets_everything_but_v1(self):
         states, v = _states(passing_record())
         not_live = {aid: s for aid, s in states.items() if s != "live-pass"}
-        # V1 (split screen) has no evaluator yet, so it can never pass: the gate cannot be met
-        # without it, which is the point.
+        # Omitting the second capture must never count as a split-screen pass.
         self.assertEqual(not_live, {"V1": "live-fail"})
         self.assertFalse(v["gate_met"])
 
     def test_gate_met_requires_every_row_and_no_blocks(self):
-        record = passing_record()
-        record["split_screen"] = {"halves": []}
-        original = V._eval_v1
-        try:
-            V._eval_v1 = lambda record, frames, fresh: (1, [], {})
-            states, v = _states(record)
-            self.assertTrue(v["gate_met"], states)
-            blocked = {"A": {}, "B": {"A1": {"issue": "#1", "reason": "x", "expected_failures": ["missing:x"]}}}
-            _, v2 = _states(record, blocked)
-            self.assertFalse(v2["gate_met"])
-            self.assertEqual(v2["stale_blocks"], ["A1"])
-        finally:
-            V._eval_v1 = original
+        record = _with_split(passing_record())
+        states, v = _states(record)
+        self.assertTrue(v["gate_met"], states)
+        blocked = {"A": {}, "B": {"A1": {"issue": "#1", "reason": "x", "expected_failures": ["missing:x"]}}}
+        _, v2 = _states(record, blocked)
+        self.assertFalse(v2["gate_met"])
+        self.assertEqual(v2["stale_blocks"], ["A1"])
 
     def test_both_variants_have_to_be_on_the_hlod_route(self):
         for variant in V.VARIANTS:
@@ -203,6 +265,123 @@ class PassingRecordTests(unittest.TestCase):
                 record = _all_frames(passing_record(variant), lambda f: f["stats"].pop(key))
                 states, v = _states(record)
                 self.assertEqual((states[aid], v["assertions"][aid]["codes"]), ("live-fail", [f"missing:{key}"]), (variant, key))
+
+
+class SplitScreenTests(unittest.TestCase):
+    def setUp(self):
+        self.record = _with_split(passing_record("A"))
+        self.split = self.record["split_screen"]
+        self.left, self.right = self.split["views"]
+
+    def _row(self, log=CLEAN_LOG):
+        return V.evaluate_assertions(self.record, log)["V1"]
+
+    def test_two_views_and_log_are_required(self):
+        row = self._row()
+        self.assertEqual((row["evaluated"], row["required"], row["codes"]), (600, 590, []))
+        self.assertIn("value:log:frame_skipped", self._row("Frame skipped")["codes"])
+        self.assertIn("missing:log", self._row(None)["codes"])
+        self.right["frames"].pop()
+        self.assertIn("record:split_views", self._row()["codes"])
+        self.split["views"].pop()
+        self.assertIn("record:split_views", self._row()["codes"])
+        del self.record["split_screen"]
+        self.assertEqual(self._row()["codes"], ["coverage:below_minimum", "missing:split_screen_job"])
+
+    def test_each_half_is_checked_even_if_the_other_passes(self):
+        self.left["frames"][11]["stats"]["object_drawn_splats"][18] = 0
+        self.right["frames"][12]["stats"]["sort_input_sources"] = ["world"]
+        self.left["frames"][13]["stats"]["dropped_sources"] = 1
+        self.right["frames"][14]["a4_probes"][4]["pixel"] = [0, 0, 0]
+        row = self._row()
+        self.assertEqual(row["failing_frames"], 4)
+        self.assertCountEqual(row["codes"], ["view0:A1:value:object_drawn_splats[i]<=0",
+                                             "view1:A2:value:sort_input_sources", "view0:A3:value:dropped_sources",
+                                             "view1:A4:value:a4_world_front_mismatch"])
+
+    def test_coverage_is_per_half_per_family(self):
+        for frame in self.left["frames"][:10]:
+            frame["frustum_objects"] = []
+        for frame in self.right["frames"][10:20]:
+            for probe in frame["a4_probes"][:3]:
+                probe["cpu_front"] = "excluded"
+        self.assertEqual(self._row()["codes"], [])
+        for probe in self.right["frames"][20]["a4_probes"][:3]:
+            probe["cpu_front"] = "excluded"
+        row = self._row()
+        self.assertEqual(row["detail"]["coverage"][1]["A4"], 589)
+        self.assertIn("coverage:below_minimum", row["codes"])
+        self.assertIn("view1:A4:coverage:below_minimum", row["codes"])
+
+    def test_probes_cannot_be_shared_across_views_or_frames(self):
+        frames = self.right["frames"]
+        frames[1]["a4_probes"] = self.left["frames"][1]["a4_probes"]
+        frames[2]["a4_probes"] = frames[0]["a4_probes"]
+        # The frozen interval has identical geometry. A stale sample still fails.
+        frames[251]["a4_probes"] = frames[250]["a4_probes"]
+        row = self._row()
+        self.assertEqual(row["failing_frames"], 3)
+        self.assertIn("view1:value:a4_probe_source", row["codes"])
+
+    def test_geometry_is_independent_of_source_tags_and_reported_cameras(self):
+        frames = self.right["frames"]
+        for probe in self.left["frames"][1]["a4_probes"]:
+            frames[1]["a4_probes"][probe["probe"]] = dict(probe, viewport_id=self.right["viewport_id"])
+        frames[2]["a4_probes"] = [dict(p, server_frame=frames[2]["server_frame"]) for p in frames[0]["a4_probes"]]
+        frames[3]["a4_probes"][1].pop("screen")
+        frames[4]["a4_probes"][1]["card_z"] += 0.01
+        probe = frames[5]["a4_probes"][1]
+        probe.update(cpu_front="world", pixel=probe["world_ref"])
+        for key in ("camera", "rendered_camera"):
+            frames[6][key][3:] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+        row = self._row()
+        self.assertEqual(row["failing_frames"], 6)
+        self.assertCountEqual(row["codes"], ["view1:value:a4_projection", "view1:value:camera"])
+
+    def test_split_starts_after_cooldown_on_both_clocks(self):
+        for key, offset in (("engine_frame", 98), ("main_view_frame_count", 398)):
+            rows = [view["serial_before"] for view in (self.left, self.right)]
+            rows.extend(frame if key == "engine_frame" else frame["stats"]
+                        for view in (self.left, self.right) for frame in view["frames"])
+            for row in rows:
+                row[key] -= offset
+            self.assertIn(V.STALE_CODE, self._row()["codes"], key)
+            for row in rows:
+                row[key] += offset
+        self.record["timing_cooldown"][-1]["engine_frame"] -= 1
+        self.assertIn(V.STALE_CODE, self._row()["codes"])
+        del self.record["timing_cooldown"]
+        self.assertIn(V.STALE_CODE, self._row()["codes"])
+
+    def test_wrong_viewport_or_camera_and_black_half(self):
+        frames = self.right["frames"]
+        frames[1]["viewport_id"] = self.left["viewport_id"]
+        frames[2]["rendered_camera"] = self.left["frames"][2]["camera"]
+        frames[3]["frame_digest"] = hashlib.sha256(bytes([0, 0, 0, 255]) * (1280 * 720)).hexdigest()
+        frames[4]["frame_digest"] = self.left["frames"][4]["frame_digest"]
+        frames[5]["frame_digest"] = frames[0]["frame_digest"]
+        for probe in frames[6]["a4_probes"]:
+            probe.update(pixel=[0] * 3, object_ref=[0] * 3, world_ref=[0] * 3)
+        self.assertCountEqual(self._row()["codes"], ["view1:value:viewport_id", "view1:value:camera",
+                                                     "view1:value:black_image", "value:duplicated_view_image",
+                                                     "view1:stale:frame_digest", "view1:value:black_probe_set"])
+        self.right["viewport_id"] = self.left["viewport_id"]
+        self.assertIn("value:split_view_ids", self._row()["codes"])
+
+    def test_one_counter_cannot_stand_in_for_two_or_hide_a_stale_pair(self):
+        frames = self.right["frames"]
+        frames[0]["stats"] = self.left["frames"][0]["stats"]
+        del frames[1]["stats"]["main_view_frame_count"]
+        frames[2]["server_frame"] += 1
+        frames[3]["stats"]["server_frame"] -= 1
+        frames[4]["engine_frame"] -= 1
+        frames[5]["stats"]["main_view_frame_count"] = self.left["frames"][5]["stats"]["main_view_frame_count"]
+        for view in (self.left, self.right):
+            view["frames"][6]["stats"]["main_view_frame_count"] += 1000000
+        row = self._row()
+        self.assertEqual((row["codes"], row["failing_frames"]), ([V.STALE_CODE], 7))
+        del self.left["serial_before"]
+        self.assertIn(V.STALE_CODE, self._row()["codes"])
 
 
 class FailClosedTests(unittest.TestCase):
@@ -265,6 +444,96 @@ class FailClosedTests(unittest.TestCase):
         self.assertEqual(V.fresh_frames(record).count(False), 2)
 
 
+class ShadowRedrawTests(unittest.TestCase):
+    @staticmethod
+    def _idle(frame, *lights):
+        stats = frame["stats"]
+        for light in lights:
+            stats["shadow_casters_rastered_total"] -= stats["shadow_casters_rastered"].pop(light)
+            stats["shadow_caster_passes_cast"] -= stats["shadow_light_faces"].pop(light)["cast_passes"]
+
+    def _cached(self, variant="A"):
+        record = passing_record(variant)
+        for frame in record["frames"]:
+            self._idle(frame, *(light for light in V.OMNI_LIGHTS if light != "omni_1" or frame["frame"] not in (32, 360)))
+        return record
+
+    def test_idle_omnis_and_two_redraws_preserve_other_assertions(self):
+        for variant in V.VARIANTS:
+            baseline = V.evaluate_assertions(passing_record(variant), CLEAN_LOG)
+            actual = V.evaluate_assertions(self._cached(variant), CLEAN_LOG)
+            row = actual.pop("S1")
+            baseline.pop("S1")
+            self.assertEqual(actual, baseline)
+            self.assertEqual((row["evaluated"], row["codes"]), (600, []))
+            self.assertEqual(row["detail"]["last_omni_shadow_frame"],
+                             {"omni_0": 998, "omni_1": 1359, "omni_2": 998, "omni_3": 998})
+
+    def test_motion_requires_fresh_draws_on_both_legs_and_each_lamp(self):
+        for phase in ("moved", "restored"):
+            for mutate in (lambda f: self._idle(f, "omni_2"),
+                           lambda f: f["stats"]["shadow_roof_x"].update(omni_2=2.125),
+                           lambda f: f["stats"].update(shadow_light_frame=995),
+                           lambda f: f.update(engine_frame=297),
+                           lambda f: f["stats"]["shadow_light_faces"]["omni_2"].update(cast_passes=5)):
+                with self.subTest(phase=phase, mutate=mutate):
+                    record = passing_record()
+                    mutate(record["warmup"]["shadow_probe"][phase])
+                    row = V.evaluate_assertions(record, CLEAN_LOG)["S1"]
+                    self.assertTrue(row["codes"] and row["detail"]["probe_codes"], row)
+
+    def test_a_redraw_cannot_hide_behind_the_cache(self):
+        for mutate in (lambda s: s["shadow_casters_rastered"].pop("omni_1"),
+                       lambda s: s["shadow_light_faces"].pop("omni_1"),
+                       lambda s: (s["shadow_casters_rastered"].pop("omni_1"), s["shadow_light_faces"].pop("omni_1")),
+                       lambda s: s["shadow_casters_rastered"].update(omni_1=0),
+                       lambda s: s["shadow_light_faces"]["omni_1"].update(passes=5, cast_passes=5),
+                       lambda s: s["shadow_light_faces"]["omni_1"].update(proven_empty_passes=0),
+                       lambda s: s.update(shadow_light_overflow_passes=1),
+                       lambda s: s.update(shadow_caster_passes_refused=1),
+                       lambda s: s.update(shadow_light_frame=1030),
+                       lambda s: s.pop("shadow_casters_rastered_total")):
+            with self.subTest(mutate=mutate):
+                record = self._cached()
+                mutate(record["frames"][32]["stats"])
+                row = V.evaluate_assertions(record, CLEAN_LOG)["S1"]
+                self.assertTrue(row["codes"], row)
+                self.assertGreater(row["failing_frames"], 1)  # No fallback to the last good drawing.
+
+    def test_bad_redraw_is_replaced_only_by_that_lamps_next_draw(self):
+        record = self._cached()
+        record["frames"][32]["stats"]["shadow_light_faces"]["omni_1"].update(proven_empty_passes=0)
+        row = V.evaluate_assertions(record, CLEAN_LOG)["S1"]
+        self.assertIn("value:shadow_face_dropped", row["codes"])
+        self.assertEqual(row["failing_frames"], 360 - 32)
+        self.assertEqual(row["detail"]["last_omni_shadow_frame"]["omni_1"], 1359)
+
+    def test_no_reuse_across_runs_scenarios_or_lamps(self):
+        self.assertEqual(_states(self._cached())[0]["S1"], "live-pass")
+        for mutate in (lambda r: r["warmup"].pop("shadow_probe"),
+                       lambda r: r["warmup"].update(shadow_probe=passing_record("B")["warmup"]["shadow_probe"]),
+                       lambda r: r["warmup"]["shadow_probe"].update(scenario="other"),
+                       lambda r: r["frames"][0]["stats"].update(shadow_run="other"),
+                       lambda r: r["frames"][5]["stats"]["shadow_light_ids"].update(omni_0="3", omni_1="2"),
+                       lambda r: r["frames"][5]["stats"]["shadow_roof_x"].update(omni_1=0.25),
+                       lambda r: self._idle(r["frames"][5], "directional")):
+            with self.subTest(mutate=mutate):
+                record = self._cached()
+                mutate(record)
+                states, _ = _states(record)
+                self.assertEqual(states["S1"], "live-fail")
+                self.assertEqual(states["S2"], "live-pass")
+
+    def test_harness_records_real_roof_motion_and_current_stats(self):
+        harness = (ROOT / "tests/runtime/gs_combined_1_harness.gd").read_text(encoding="utf-8")
+        run = harness.split("func _run()", 1)[1]
+        self.assertIn("_omni_roofs[k].global_position.x", harness)
+        self.assertIn("_omni_roofs[k].position = rest[k] + Vector3.RIGHT", run)
+        self.assertIn('_omni_roofs[k].position = rest[k]\n', run)
+        self.assertIn('warm["shadow_probe"] = probe', run)
+        self.assertIn('copied.merge(_shadow_snapshot(stats))', run)
+
+
 class FrameIdentityTests(unittest.TestCase):
     """#1519: freshness keys on the main-view serial, never on the renderer pass serial."""
 
@@ -274,6 +543,8 @@ class FrameIdentityTests(unittest.TestCase):
         # canonical cascade passes plus the main view advance `frame_count` by 5 per frame.
         for frame in record["frames"]:
             i = frame["frame"]
+            previous = 999 if i == 0 else record["frames"][i - 1]["stats"]["frame_count"]
+            frame["stats"].update(shadow_light_frame=previous, shadow_caster_frame=previous)
             frame["stats"]["frame_count"] = 1000 + per_frame * i
             frame["stats"]["sort_dispatch_frame"] = 1000 + per_frame * i - 1
         return record
@@ -934,6 +1205,79 @@ class PerformanceTests(unittest.TestCase):
         record["gpu_class"] = "unknown"
         self.assertEqual(_states(record)[0]["P1"], "live-fail")
 
+    def test_only_timings_of_judged_submissions_reach_percentiles(self):
+        record = passing_record()
+        # At lag two, the first two results predate the run and the last two arrive in cooldown.
+        for i, frame in enumerate(record["frames"] + record["timing_cooldown"]):
+            frame["stats"]["gpu_frame_ms"] = 1.0 + i
+        states, v = _states(record)
+        self.assertEqual(states["P3"], "live-pass")
+        self.assertEqual(v["assertions"]["P3"]["detail"]["complete_frames"], 600)
+        self.assertEqual(v["assertions"]["P1"]["detail"]["measured_ms"], 572)
+        self.assertEqual(v["assertions"]["P2"]["detail"]["measured_ms"], 596)
+        # A hole in the last sample cannot be backfilled by a cooldown submission.
+        record["timing_cooldown"][1]["stats"].update(gpu_frame_valid=False, gpu_frame_ms=None)
+        self.assertEqual(_states(record)[1]["assertions"]["P3"]["detail"]["complete_frames"], 599)
+
+    def test_maximum_lag_needs_the_last_cooldown_result(self):
+        record = passing_record()
+        for frame in record["frames"] + record["timing_cooldown"]:
+            stats = frame["stats"]
+            stats["gpu_timing_frames_behind"] = 3
+            stats["gpu_timing_frame_serial"] -= 1
+            stats["gpu_coherent_frame_serial"] -= 1
+        states, v = _states(record)
+        self.assertEqual(states["P3"], "live-pass")
+        self.assertEqual(v["assertions"]["P3"]["detail"]["complete_frames"], 600)
+        record["timing_cooldown"][-1]["stats"].update(gpu_frame_valid=False, gpu_frame_ms=None)
+        self.assertEqual(_states(record)[1]["assertions"]["P3"]["detail"]["complete_frames"], 599)
+
+    def test_consistent_but_displaced_gpu_counters_need_the_warmup_anchor(self):
+        record = passing_record()
+        for frame in record["frames"] + record["timing_cooldown"]:
+            for key in ("gs_game_1_submission_frame", "gpu_timing_frame_serial", "gpu_coherent_frame_serial"):
+                frame["stats"][key] += 1
+        self.assertEqual(_states(record)[0]["P3"], "live-fail")
+        del record["serial_before"]["gs_game_1_submission_frame"]
+        self.assertEqual(_states(record)[0]["P3"], "live-fail")
+
+    def test_shifted_series_invalidates_all_performance_assertions(self):
+        for delta in (1, 1_000_000, -1):
+            with self.subTest(delta=delta):
+                record = passing_record()
+                for frame in record["frames"] + record["timing_cooldown"]:
+                    frame["stats"]["gpu_timing_frame_serial"] += delta
+                states, _ = _states(record)
+                for aid in ("P1", "P2", "P3"):
+                    self.assertEqual(states[aid], "live-fail")
+
+    def test_even_one_impossible_observation_is_not_an_allowed_gap(self):
+        for key, value in (("gs_game_1_submission_frame", 5001), ("gpu_timing_frames_behind", 1),
+                           ("gpu_timing_frames_behind", 2.5), ("gpu_timing_frame_serial", 0),
+                           ("gpu_coherent_frame_serial", 5001), ("gpu_frame_valid", 1)):
+            with self.subTest(key=key):
+                record = passing_record()
+                record["frames"][2]["stats"][key] = value
+                self.assertEqual(_states(record)[0]["P3"], "live-fail")
+
+    def test_missing_or_unverified_cooldown_is_not_an_allowed_gap(self):
+        for change in ("missing", "short", "stale", "duplicate", "submission"):
+            with self.subTest(change=change):
+                record = passing_record()
+                tail = record["timing_cooldown"]
+                if change == "missing":
+                    del record["timing_cooldown"]
+                elif change == "short":
+                    tail.pop()
+                elif change == "stale":
+                    tail[0]["engine_frame"] -= 1
+                elif change == "duplicate":
+                    tail[1]["stats"].update(gpu_timing_frame_serial=5598, gpu_coherent_frame_serial=5598,
+                                            gpu_timing_frames_behind=3)
+                else:
+                    del tail[0]["stats"]["gs_game_1_submission_frame"]
+                self.assertEqual(_states(record)[0]["P3"], "live-fail")
+
     def test_one_stale_timestamp_fails_p3(self):
         record = passing_record()
         frames = record["frames"]
@@ -945,10 +1289,12 @@ class PerformanceTests(unittest.TestCase):
 
     def test_incomplete_timing_up_to_one_percent(self):
         record = passing_record()
-        for f in record["frames"][:6]:
-            f["stats"]["gpu_frame_valid"] = False
-        self.assertEqual(_states(record)[0]["P3"], "live-pass")
-        record["frames"][6]["stats"]["gpu_frame_valid"] = False
+        for f in record["frames"][2:8]:
+            f["stats"].update(gpu_frame_valid=False, gpu_frame_ms=None)
+        states, v = _states(record)
+        self.assertEqual(states["P3"], "live-pass")
+        self.assertEqual(v["assertions"]["P3"]["detail"]["complete_frames"], 594)
+        record["frames"][8]["stats"]["gpu_frame_valid"] = False
         states, v = _states(record)
         self.assertEqual(states["P3"], "live-fail")
         self.assertIn("value:timing_complete<99%", v["assertions"]["P3"]["codes"])
@@ -1061,6 +1407,27 @@ class ExpectationsLoaderTests(unittest.TestCase):
         for variant in loaded.values():
             for entry in variant.values():
                 self.assertRegex(entry["issue"], r"^#\d+$")
+
+    def test_v1_requires_both_views_in_each_variant(self):
+        loaded = V.load_expectations(json.loads(EXPECTATIONS_PATH.read_text(encoding="utf-8")))
+        for variant in V.VARIANTS:
+            with self.subTest(variant=variant):
+                record = _with_split(passing_record(variant))
+                states, verdict = _states(record, loaded)
+                self.assertEqual(states["V1"], "live-pass")
+                self.assertTrue(verdict["gate_met"])
+                # If the capture is disconnected, the missing job is a regression.
+                split = record.pop("split_screen")
+                states, verdict = _states(record, loaded)
+                self.assertEqual(states["V1"], "live-fail")
+                self.assertIn("V1", verdict["regressions"])
+                self.assertFalse(verdict["gate_met"])
+                record["split_screen"] = split
+                split["views"].pop()
+                states, verdict = _states(record, loaded)
+                self.assertEqual(states["V1"], "live-fail")
+                self.assertIn("V1", verdict["regressions"])
+                self.assertFalse(verdict["gate_met"])
 
     def test_s2_is_live_in_variant_b(self):
         # CI run 42876253541: variant B rasters 192384 splat casters per frame and S2 passes on
@@ -1177,6 +1544,8 @@ class ReportTests(unittest.TestCase):
     def test_markdown_lists_every_assertion(self):
         _, v = _states(passing_record())
         table = V.markdown_table([v])
+        self.assertIn("P3 600/600 matched", table)
+        self.assertIn("CPU, whole viewport and Present unmeasured", table)
         for aid in V.ASSERTION_IDS:
             self.assertIn(f"| {aid} |", table)
 
