@@ -36,7 +36,8 @@ def model():
             rows[i].update(observation(900 + i))
             rows[i].update(frame=i, phase=phase, local_frame=i - begin * 60, gpu_ms=gpu[i],
                            level=level, source_generation=7 + level, drawn_splats=10, dropped_sources=0,
-                           drop_signal_samples=i, sampled_dropped_records_total=0, raster_tile_cap_drop_events=0)
+                           drop_signal_samples=i, overflow_drop_events=0, sampled_dropped_records_total=0,
+                           raster_tile_cap_drop_events=0)
     for i, row in enumerate((rows + cooldown)[2:-1]):
         row["gpu_frame_ms"] = gpu[i]
     rows[-1].update(gpu_valid=False, gpu_frame=None, gpu_ms=None)
@@ -49,6 +50,8 @@ def model():
               "start_usec": 100_000, "end_usec": rows[-1]["boundary_usec"], "size": [1280, 800],
               "fps_cap": 30, "deck_preset": True, "preset_before": True, "preset_after": True}
     record["phases"]["outdoor"].update(copies=100, max_admitted=100, max_refused=0)
+    record["drop_tail"] = {key: rows[-1][key] for key in deck.flight.DROP_COUNTERS}
+    record["drop_tail"]["drop_signal_samples"] += 2
     return record
 
 
@@ -84,6 +87,26 @@ class DeckProbe(unittest.TestCase):
             self.assertEqual((report["outdoor_max_admitted"], report["outdoor_max_refused"]), (100, 2))
             self.assertIn("outdoor object refusal observed", report["errors"])
 
+    def test_a_lighter_scene_is_not_the_preset(self):
+        record = model()
+        for admitted in (1, 99):
+            record["phases"]["outdoor"]["max_admitted"] = admitted
+            for capture in (None, {"complete": True}):
+                with self.subTest(admitted=admitted, capture=capture):
+                    report = deck.analyze(record, capture=capture)
+                    self.assertEqual(report["status"], "INCOMPLETE")
+                    self.assertEqual(report["outdoor_max_admitted"], admitted)
+
+    def test_late_or_unread_record_losses(self):
+        for change in ({"overflow_drop_events": 1}, {"drop_signal_samples": 5519}):
+            with self.subTest(**change):
+                record = model()
+                record["drop_tail"].update(change)
+                self.assertEqual(deck.analyze(record, capture={"complete": True})["status"], "INCOMPLETE")
+        record = model()
+        del record["drop_tail"]
+        self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+
     def test_missing_outdoor_signal_is_not_zero_refusals(self):
         record = model()
         outdoor = record["phases"]["outdoor"]
@@ -103,10 +126,11 @@ class DeckProbe(unittest.TestCase):
         record = model()
         del record["preset_before"], record["preset_after"]
         record.update(deck_preset=False, size=[1280, 720], fps_cap=60)
-        record["phases"]["outdoor"].update(copies=120, max_admitted=111, max_refused=4)
-        report = deck.analyze(record)
-        self.assertEqual(report["status"], "ANALYZED")
-        self.assertEqual(report["preset_readback"], "UNVERIFIED")
+        for admitted, refused, status in ((120, 0, "ANALYZED"), (111, 4, "INCOMPLETE")):
+            record["phases"]["outdoor"].update(copies=120, max_admitted=admitted, max_refused=refused)
+            report = deck.analyze(record)
+            self.assertEqual(report["status"], status)
+            self.assertEqual(report["preset_readback"], "UNVERIFIED")
 
     def test_requested_preset_is_not_a_readback(self):
         record = model()
@@ -165,6 +189,7 @@ class DeckProbe(unittest.TestCase):
             self.assertFalse(scan or options.section or options.inspect)
             record = model()
             record.update(fps_cap=0, adapter="sensitive", commit="sensitive", diagnostic="sensitive")
+            record["drop_tail"]["diagnostic"] = "sensitive"
             (raw / "flight.json").write_text(json.dumps(record))
             (raw / "godot.log").write_text("sensitive")
             return {"complete": True}

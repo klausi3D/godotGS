@@ -108,6 +108,7 @@ GS_GAME_1_VERDICT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_game_1_ver
 GS_GAME_1_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_game_1_contract.py"
 GS_ROOM_1_FLIGHT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_room_1_flight.py"
 GS_ROOM_1_FLIGHT_REPORT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_room_1_flight_report.py"
+GS_ROOM_1_DECK_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_room_1_deck.py"
 EXPORT_SMOKE_PRESET_STATE_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_export_smoke_preset_state.py"
 # BV-06a: the beyond-VRAM dispatch lane helper and its workflow wiring.
 BEYOND_VRAM_DISPATCH_LANE_TEST_SCRIPT = ROOT / "tests" / "runtime" / "flythrough" / "test_dispatch_lane.py"
@@ -2654,9 +2655,9 @@ def _run_gs_game_1_tests() -> tuple[bool, list[str]]:
 
 
 def _run_gs_room_1_flight_tests() -> tuple[bool, list[str]]:
-    """Guard: the GS-ROOM-1 flight evaluation's own unit tests; static, no GPU, no Godot, skip-free."""
+    """Guard: the GS-ROOM-1 flight and Deck preset evaluations' own unit tests; static, no GPU, no Godot, skip-free."""
     messages = []
-    for script in (GS_ROOM_1_FLIGHT_TEST_SCRIPT, GS_ROOM_1_FLIGHT_REPORT_TEST_SCRIPT):
+    for script in (GS_ROOM_1_FLIGHT_TEST_SCRIPT, GS_ROOM_1_FLIGHT_REPORT_TEST_SCRIPT, GS_ROOM_1_DECK_TEST_SCRIPT):
         if not script.is_file():
             return False, [f"Missing GS-ROOM-1 flight suite: {script.relative_to(ROOT)}"]
         code, out, err = _run_command([sys.executable, str(script)])
