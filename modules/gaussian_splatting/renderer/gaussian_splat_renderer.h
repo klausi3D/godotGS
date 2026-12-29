@@ -1008,6 +1008,9 @@ public:
     // Nonzero for a discarded independent pool, including one still loading.
     // Its target can still be submitted at the same or a larger G.
     uint64_t incoming_refused_pool_g = 0;
+    // The last submission failed only because its paged world could not take over the draw outputs. Read once by whoever submitted it.
+    std::atomic<bool> world_handoff_refused{ false };
+    bool take_world_handoff_refusal() { return world_handoff_refused.exchange(false); }
     std::atomic<bool> hlod_world_drawn{ false };
     bool is_hlod_prepared_contract_current() const;
     // r_branch (optional): the check that decided a FULL_REBUILD (render stat hlod_last_rebuild_reason).
