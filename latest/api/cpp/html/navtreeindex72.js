@@ -1,5 +1,7 @@
 var NAVTREEINDEX72 =
 {
+"structgs__world__paged_1_1HeaderFields.html":[0,0,60,1],
+"structgs__world__paged_1_1HeaderFields.html":[1,0,44,1],
 "structgs__world__paged_1_1HeaderFields.html#a06c8a7f7a3f876b1f8341889df1318b3":[0,0,60,1,6],
 "structgs__world__paged_1_1HeaderFields.html#a06c8a7f7a3f876b1f8341889df1318b3":[1,0,44,1,6],
 "structgs__world__paged_1_1HeaderFields.html#a1db3330b5dbae3c8ddb911e78a2fd46f":[0,0,60,1,5],
@@ -247,7 +249,5 @@ var NAVTREEINDEX72 =
 "structgs__world__writer_1_1Report.html#a8fe640c0417878362bc7992da57efbf0":[0,0,63,4,10],
 "structgs__world__writer_1_1Report.html#a8fe640c0417878362bc7992da57efbf0":[1,0,47,4,10],
 "structgs__world__writer_1_1Report.html#aa4f9249a918a74bd3f7b8b9411c2966b":[0,0,63,4,2],
-"structgs__world__writer_1_1Report.html#aa4f9249a918a74bd3f7b8b9411c2966b":[1,0,47,4,2],
-"structgs__world__writer_1_1Report.html#aafeeb2f74d9df269048ff399ad51b6f3":[0,0,63,4,12],
-"structgs__world__writer_1_1Report.html#aafeeb2f74d9df269048ff399ad51b6f3":[1,0,47,4,12]
+"structgs__world__writer_1_1Report.html#aa4f9249a918a74bd3f7b8b9411c2966b":[1,0,47,4,2]
 };

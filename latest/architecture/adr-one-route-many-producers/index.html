@@ -6757,7 +6757,7 @@ executes nothing fails.</p>
 <tr>
 <td>S1–S4</td>
 <td>Shadows</td>
-<td><code>shadow_casters_rastered[light] &gt; 0</code> for every shadowed light every frame; receiver ROI luminance ratio ≤ 0.6 in the three setups; <code>NO_CASTER_RASTERED == 0</code></td>
+<td><code>shadow_casters_rastered[light] &gt; 0</code> on the latest draw of each shadowed light (S1 below); receiver ROI luminance ratio ≤ 0.6 in the three setups; <code>NO_CASTER_RASTERED == 0</code></td>
 </tr>
 <tr>
 <td>B1</td>
@@ -6781,6 +6781,12 @@ executes nothing fails.</p>
 </tr>
 </tbody>
 </table></div>
+<p><strong>S1 cached shadows (owner decision 2026-12-28, #1424).</strong> The sun must draw every frame. Each omni lamp may
+keep its own last measured shadow while Godot reuses it. After the scene is ready the harness moves the four
+shadow-casting roofs 25 cm within their respective lamps' ranges for one draw, then restores them for a second draw.
+Both draws must be fresh and complete for each lamp. The restored draw starts that lamp's history for this run.
+A later drawing replaces it even if the new one fails. A missing measurement, a partial redraw or a face without
+casters or proof of emptiness fails S1. The 600 measured frames and all receiver limits stay the same.</p>
 <p><strong>B1 baseline (owner decision 2026-12-14).</strong> <code>device_allocated_bytes</code> counts every device buffer, Godot's own
 included; alone they are 8 % of variant B, so the ledger could never meet 2 %. The harness therefore measures them in
 every run: same renderer, resolution, lights, meshes and shadows, before the first splat node exists. B1 compares the
@@ -7499,7 +7505,7 @@ PR-2. PR-10 follows OD-4. PR-11 comes after PR-1, PR-2 and PR-6 to PR-10. Then P
 </tbody>
 </table></div>
 <ul>
-<li><strong>Also decided:</strong> the S1 omni lights (cached positional shadows) stay red for now; no gate changes.</li>
+<li><strong>Also decided:</strong> the S1 omni lights stayed red at that point. The later decision is in section 9.3.</li>
 <li><strong>Decided by:</strong> the owner, 2026-11-27, in the coordination session.</li>
 <li><strong>Confirmation:</strong> the PR that adds this section is opened from the owner's account (<code>klausi3D</code>), as
   every agent PR here is, so an approving review cannot be obtained. The confirmation is the one
@@ -8308,7 +8314,7 @@ result. <code>route_policy</code> goes only together with the chunk route. Chang
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-27
+    Source updated: 2026-12-29
   </span>
 
     

@@ -1,5 +1,7 @@
 var NAVTREEINDEX65 =
 {
+"structgs__hlod__resident__auto__tree_1_1BuildOptions.html":[0,0,30,3],
+"structgs__hlod__resident__auto__tree_1_1BuildOptions.html":[1,0,22,3],
 "structgs__hlod__resident__auto__tree_1_1BuildOptions.html#a437981ea07e7c639d5c7c55204909a5f":[0,0,30,3,0],
 "structgs__hlod__resident__auto__tree_1_1BuildOptions.html#a437981ea07e7c639d5c7c55204909a5f":[1,0,22,3,0],
 "structgs__hlod__resident__auto__tree_1_1SourceKey.html":[0,0,30,1],
@@ -247,7 +249,5 @@ var NAVTREEINDEX65 =
 "structgs__hlod__runtime_1_1NodeResidency_1_1EditedLeaf.html":[0,0,34,1,6],
 "structgs__hlod__runtime_1_1NodeResidency_1_1EditedLeaf.html":[1,0,25,1,6],
 "structgs__hlod__runtime_1_1NodeResidency_1_1EditedLeaf.html#a186602a823dbc9e9f7c93b8b7606e1b6":[0,0,34,1,6,0],
-"structgs__hlod__runtime_1_1NodeResidency_1_1EditedLeaf.html#a186602a823dbc9e9f7c93b8b7606e1b6":[1,0,25,1,6,0],
-"structgs__hlod__runtime_1_1NodeResidency_1_1EditedLeaf.html#afdcea851e52698be0103e488e99fb657":[0,0,34,1,6,1],
-"structgs__hlod__runtime_1_1NodeResidency_1_1EditedLeaf.html#afdcea851e52698be0103e488e99fb657":[1,0,25,1,6,1]
+"structgs__hlod__runtime_1_1NodeResidency_1_1EditedLeaf.html#a186602a823dbc9e9f7c93b8b7606e1b6":[1,0,25,1,6,0]
 };

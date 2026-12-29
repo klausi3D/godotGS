@@ -1,5 +1,7 @@
 var NAVTREEINDEX64 =
 {
+"structgs__hlod__bundle_1_1ContractChange.html#aa58f74f5c433e241ca671af79605bfd0":[0,0,25,1,0],
+"structgs__hlod__bundle_1_1ContractChange.html#aa58f74f5c433e241ca671af79605bfd0":[1,0,18,1,0],
 "structgs__hlod__bundle_1_1ContractChange.html#ad62f840becec71c3ce723d2ff1078ebe":[0,0,25,1,7],
 "structgs__hlod__bundle_1_1ContractChange.html#ad62f840becec71c3ce723d2ff1078ebe":[1,0,18,1,7],
 "structgs__hlod__bundle_1_1ContractChange.html#ae3f77d5b43cbf8319358a7539edbf5aa":[0,0,25,1,3],
@@ -247,7 +249,5 @@ var NAVTREEINDEX64 =
 "structgs__hlod__resident__auto__tree_1_1Build.html#af6c5389b00782ee9fa0548a4a7c9e413":[0,0,30,2,2],
 "structgs__hlod__resident__auto__tree_1_1Build.html#af6c5389b00782ee9fa0548a4a7c9e413":[1,0,22,2,2],
 "structgs__hlod__resident__auto__tree_1_1Build.html#afb7827b3195cc2afe3fe0076eb95ae1a":[0,0,30,2,8],
-"structgs__hlod__resident__auto__tree_1_1Build.html#afb7827b3195cc2afe3fe0076eb95ae1a":[1,0,22,2,8],
-"structgs__hlod__resident__auto__tree_1_1BuildOptions.html":[0,0,30,3],
-"structgs__hlod__resident__auto__tree_1_1BuildOptions.html":[1,0,22,3]
+"structgs__hlod__resident__auto__tree_1_1Build.html#afb7827b3195cc2afe3fe0076eb95ae1a":[1,0,22,2,8]
 };

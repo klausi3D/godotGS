@@ -1,5 +1,7 @@
 var NAVTREEINDEX40 =
 {
+"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a1e082a5dc95855376b0db49a865bf7b5":[0,0,7,7,24],
+"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a1e082a5dc95855376b0db49a865bf7b5":[1,0,6,7,24],
 "structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a20700e081f6c3c5966699c395e95e24f":[0,0,7,7,2],
 "structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a20700e081f6c3c5966699c395e95e24f":[1,0,6,7,2],
 "structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a2c0910a7d343ab74bcb59f8580569407":[0,0,7,7,25],
@@ -247,7 +249,5 @@ var NAVTREEINDEX40 =
 "structGaussianRenderPipeline_1_1StageMetrics.html#ac25e9e3b79aab639987889c7f4483ab3":[0,0,7,10,19],
 "structGaussianRenderPipeline_1_1StageMetrics.html#ac25e9e3b79aab639987889c7f4483ab3":[1,0,6,10,19],
 "structGaussianRenderPipeline_1_1StageMetrics.html#ac506095c7d234530c3ae1ccefc7757c2":[0,0,7,10,11],
-"structGaussianRenderPipeline_1_1StageMetrics.html#ac506095c7d234530c3ae1ccefc7757c2":[1,0,6,10,11],
-"structGaussianRenderPipeline_1_1StageResult.html":[0,0,7,2],
-"structGaussianRenderPipeline_1_1StageResult.html":[1,0,6,2]
+"structGaussianRenderPipeline_1_1StageMetrics.html#ac506095c7d234530c3ae1ccefc7757c2":[1,0,6,10,11]
 };

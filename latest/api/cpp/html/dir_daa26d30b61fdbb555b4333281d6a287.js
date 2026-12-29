@@ -52,6 +52,7 @@ var dir_daa26d30b61fdbb555b4333281d6a287 =
     [ "hlod_shadow_light_view.h", "hlod__shadow__light__view_8h.html", "hlod__shadow__light__view_8h" ],
     [ "hlod_shadow_refresh.h", "hlod__shadow__refresh_8h.html", "hlod__shadow__refresh_8h" ],
     [ "hlod_source_counters.h", "hlod__source__counters_8h.html", "hlod__source__counters_8h" ],
+    [ "hlod_split_view_capture.h", "hlod__split__view__capture_8h.html", null ],
     [ "hlod_transparent_order_budget.h", "hlod__transparent__order__budget_8h.html", "hlod__transparent__order__budget_8h" ],
     [ "hlod_view_distance_limit.h", "hlod__view__distance__limit_8h.html", "hlod__view__distance__limit_8h" ],
     [ "hlod_view_texture_costs.h", "hlod__view__texture__costs_8h.html", "hlod__view__texture__costs_8h" ],

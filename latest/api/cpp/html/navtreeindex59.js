@@ -1,5 +1,7 @@
 var NAVTREEINDEX59 =
 {
+"structTileRenderer_1_1RenderResult.html#a2de1f4c3d2ba96ba1aaa5f3087c5a073":[1,0,292,1,0],
+"structTileRenderer_1_1RenderResult.html#a59b58eab90e654d10918fd110ad7f2c3":[1,0,292,1,2],
 "structTileRenderer_1_1RenderResult.html#a6f611980afe4f889779cf00120d15486":[1,0,292,1,1],
 "structTileRenderer_1_1RenderResult.html#a718ea12c0b7188082ee2608d4d19a93e":[1,0,292,1,5],
 "structTileRenderer_1_1RenderResult.html#a776c53311faf16f54d9e72728f47e5c3":[1,0,292,1,4],
@@ -247,7 +249,5 @@ var NAVTREEINDEX59 =
 "structgs__embedded__splats_1_1Place.html#ae7749e53cd03f56267b18dfaade50a55":[0,0,20,0,1],
 "structgs__embedded__splats_1_1Place.html#ae7749e53cd03f56267b18dfaade50a55":[1,0,13,0,1],
 "structgs__embedded__splats_1_1Search.html":[0,0,20,1],
-"structgs__embedded__splats_1_1Search.html":[1,0,13,1],
-"structgs__embedded__splats_1_1Search.html#a651575a7ab7a479517267e5a3b42dcd1":[0,0,20,1,0],
-"structgs__embedded__splats_1_1Search.html#a651575a7ab7a479517267e5a3b42dcd1":[1,0,13,1,0]
+"structgs__embedded__splats_1_1Search.html":[1,0,13,1]
 };
