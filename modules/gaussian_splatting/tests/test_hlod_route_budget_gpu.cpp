@@ -700,33 +700,53 @@ enum class PagedExchange {
 	LOWER_AFTER_RECLAIM, LOWER_AFTER_LOADING_RECLAIM, OTHER_CAPACITY
 };
 // The smallest limit, in steps, under which the renderer that drew `p_first` draws `p_second` once nothing else is loaded. It is
-// measured, because it depends on the grid, the scratch and the allocation sizes of the device. 0: none was found.
+// measured, because it depends on the grid, the scratch and the allocation sizes of the device. Only a limit that the route refuses counts
+// as too small. A load that is not finished in time says nothing about its limit and ends the search. 0: none was found, r_failure says why.
 static uint64_t smallest_limit_after(const Ref<GaussianSplatWorld> &p_first, const Ref<GaussianSplatWorld> &p_second, uint64_t p_from, uint64_t p_step,
-		TestGaussianSplatting::GsTestPresentTarget &p_target) {
+		TestGaussianSplatting::GsTestPresentTarget &p_target, String &r_failure) {
 	Scene scene(false, true);
 	scene.add_empty_world_node();
 	Ref<GaussianSplatRenderer> renderer = scene.renderer();
-	if (renderer.is_null()) { return 0; }
+	if (renderer.is_null()) { r_failure = "the world node did not obtain its renderer"; return 0; }
 	View view(p_target);
 	const auto &state = renderer->get_resource_state();
+	enum class Outcome { DRAWN, REFUSED, UNFINISHED };
+	r_failure = "every limit tried was refused";
 	uint64_t limit = 0;
 	for (uint64_t steps = 0; steps <= 40 && limit == 0; ++steps) {
-		const auto draws = [&](const Ref<GaussianSplatWorld> &p_world, uint64_t p_limit, int p_frames) {
+		const auto draws = [&](const Ref<GaussianSplatWorld> &p_world, uint64_t p_limit) {
+			// Refused is final once nothing retires any more and the route has said so in 60 frames running.
+			static constexpr int REFUSED_FRAMES = 60;
 			renderer->test_set_hlod_route_limit_override(int64_t(p_limit));
 			scene.world_node->set_world(p_world);
 			scene.world_node->apply_world();
-			for (int frame = 0; frame < p_frames; ++frame) {
+			bool drawn = false;
+			int refused = 0;
+			const auto decided = TestGaussianSplatting::gs_pump_until([&]() {
 				RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
-				if (render_frame(scene.tree, renderer, p_target, view).world > 0 && state.hlod_frame_active && state.hlod_world_draw_records > 0 &&
-						state.hlod_route_ledger.retiring_bytes() == 0) { return true; }
-			}
-			return false;
+				const FrameLight light = render_frame(scene.tree, renderer, p_target, view);
+				const bool settled = state.hlod_route_ledger.retiring_bytes() == 0;
+				drawn = settled && light.world > 0 && state.hlod_frame_active && state.hlod_world_draw_records > 0;
+				const bool refuses = state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED ||
+						state.hlod_reason == String("hlod_candidate_memory_limit");
+				refused = settled && refuses ? refused + 1 : 0;
+				return drawn || refused >= REFUSED_FRAMES;
+			});
+			if (decided.ready()) { return drawn ? Outcome::DRAWN : Outcome::REFUSED; }
+			r_failure = vformat("under a limit of %d bytes the world was neither drawn nor refused (%s) %s", int64_t(p_limit), state.hlod_reason, decided.describe());
+			return Outcome::UNFINISHED;
 		};
 		const uint64_t tried = p_from + steps * p_step;
-		if (!draws(p_first, 0, 600)) { break; }
+		const Outcome before = draws(p_first, 0);
+		if (before != Outcome::DRAWN) {
+			if (before == Outcome::REFUSED) { r_failure = "the first world was refused without a limit"; }
+			break;
+		}
 		scene.world_node->set_world(Ref<GaussianSplatWorld>());
 		scene.tree->process(0.0);
-		if (draws(p_second, tried, 60)) { limit = tried; }
+		const Outcome alone = draws(p_second, tried);
+		if (alone == Outcome::UNFINISHED) { break; }
+		if (alone == Outcome::DRAWN) { limit = tried; }
 		scene.world_node->set_world(Ref<GaussianSplatWorld>());
 		scene.tree->process(0.0);
 	}
@@ -1069,8 +1089,9 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		// The outputs of the drawn world are too small for the next one, and a second pair does not fit beside them. Without the
 		// drawn bundle the next world fits: one step above the smallest limit it draws under.
 		const uint64_t step = state.hlod_relative.bytes / 10u;
-		const uint64_t alone = smallest_limit_after(first, second, state.hlod_route_ledger.total(), step, target);
-		REQUIRE_MESSAGE(alone > 0, "premise: found no limit under which the next world draws alone");
+		String failure;
+		const uint64_t alone = smallest_limit_after(first, second, state.hlod_route_ledger.total(), step, target, failure);
+		if (alone == 0) { FAIL("premise: found no limit under which the next world draws alone: ", failure); return; }
 		MESSAGE("other capacity: the next world draws alone at the drawn one's bytes + ", alone - state.hlod_route_ledger.total(), ", step ", step);
 		renderer->test_set_hlod_route_limit_override(int64_t(alone + step));
 		ScopedWarnings refused("Paged world draw handoff unavailable");
