@@ -3419,7 +3419,21 @@ static void hlod_note_view_cost(GaussianRenderFacadeState::ResourceState &p_stat
 // What a grid of exactly this size and layout and its scratch were measured to cost, with room for a new alignment. 0: never measured.
 static uint64_t hlod_measured_view_bytes(const GaussianRenderFacadeState::ResourceState &p_state, const Vector2i &p_size) {
     const uint64_t textures = p_state.hlod_requested_layout.extent == p_size ? p_state.hlod_view_texture_costs.outstanding(p_state.hlod_requested_layout, false) : 0u;
-    return textures ? gs_hlod_budget::sat_add(gs_hlod_budget::sat_add(textures, 2u * gs_hlod_budget::TEXTURE_ALIGNMENT_SLACK_BYTES), hlod_grid_buffer_bytes(p_size, 16u)) : 0u;
+    return textures ? gs_hlod_budget::sat_add(gs_hlod_budget::sat_add(gs_hlod_budget::sat_add(textures, p_state.hlod_output_copy_bytes), 2u * gs_hlod_budget::TEXTURE_ALIGNMENT_SLACK_BYTES),
+            hlod_grid_buffer_bytes(p_size, 16u)) : 0u;
+}
+
+// A view composited after the scene writes to its output image and reads a copy of it (OutputCompositor). That copy is allocated with the
+// first picture, after the first pool. 0: the splats go into the internal image, whose copy the view's measurement has.
+static uint64_t hlod_output_copy_bytes(const RenderSceneBuffersRD &p_buffers, RenderingDevice *p_rd, RD::DataFormat p_internal) {
+    RendererRD::TextureStorage *storage = RendererRD::TextureStorage::get_singleton();
+    if (!storage || p_buffers.get_view_count() != 1 || p_buffers.get_internal_size() != p_buffers.get_target_size() ||
+            p_buffers.get_scaling_3d_mode() != RS::VIEWPORT_SCALING_3D_MODE_OFF || !p_buffers.get_render_target().is_valid()) { return 0u; }
+    const RID output = storage->render_target_get_rd_texture(p_buffers.get_render_target());
+    if (!output.is_valid() || !p_rd->texture_is_valid(output)) { return 0u; }
+    const RD::TextureFormat format = p_rd->texture_get_format(output);
+    return format.format == p_internal ? 0u : gs_hlod_budget::sat_add(gs_hlod_budget::sat_mul(uint64_t(format.width) * format.height,
+            RD::get_image_format_pixel_size(format.format)), gs_hlod_budget::TEXTURE_ALIGNMENT_SLACK_BYTES);
 }
 
 // #1716, #1760: what a view still has to allocate, while the old grid remains
@@ -4772,6 +4786,7 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
     const RD::TextureFormat destination = rd->texture_get_format(color);
     state.hlod_requested_layout = { rd->get_device_instance_id(), size, tile->get_hlod_grid_format(),
         destination.format, destination.is_resolve_buffer, destination.is_discardable };
+    state.hlod_output_copy_bytes = p_internal_composite ? 0u : hlod_output_copy_bytes(*p_render_buffers, rd, destination.format);
     // The compositor scratch is a pool entry that eviction, a resize or a device change can drop: keep it present (a pool
     // hit when it is) and the ledger live.
     // Review H1 (PR #1677 round 1, K2): a view of another size than the grid allocates its compositor scratch and, in
@@ -4802,7 +4817,10 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
             state.hlod_streamer.is_valid() && state.hlod_streamer->is_base_resident() && state.hlod_streamer->get_data() == state.hlod_snapshot;
     // #1716: the scratch of sizes no view uses any more (up to VIEWPORT_BLIT_SCRATCH_MAX_PER_KIND per format after a drag) is
     // released when the size changes. Its bytes stay in the route's total until the device has freed them.
-    if (grid_now != Vector2i(size.x, size.y)) {
+    // The copy of the size before was in use until then and is unused two frames later: asked for again, or it stays for good (#2012).
+    if (grid_now != Vector2i(size.x, size.y)) { state.hlod_view_size_changed_frame = state.hlod_requested_view_server_frame; }
+    if (state.hlod_view_size_changed_frame.is_set() && state.hlod_requested_view_server_frame.is_set() &&
+            state.hlod_requested_view_server_frame.since(state.hlod_view_size_changed_frame) <= 2u) {
         state.hlod_scratch_sizes_released += compositor->release_unused_hlod_scratch(rd, state.hlod_requested_view_server_frame);
     }
     if (grid_now != Vector2i(size.x, size.y) && state.hlod_snapshot.is_valid()) {
