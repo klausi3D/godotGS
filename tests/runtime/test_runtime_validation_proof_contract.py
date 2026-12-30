@@ -2421,6 +2421,8 @@ class MinimumAssertionsTests(unittest.TestCase):
     def test_no_minimum_is_lower_than_at_the_review_base(self) -> None:
         # The runner passes the PR base. Outside a PR this is origin/master, where nothing can differ.
         ref = os.environ.get("GS_RUNTIME_MINIMUMS_BASE_REF", "").strip() or "origin/master"
+        if ref == "not-compared-here":
+            self.skipTest("a --skip-guards run may have no history; agentic-pr-gate compares")
         path = runtime_validation.DEFAULT_SCENARIO_CONFIG
         shown = subprocess.run(["git", "show", f"{ref}:{path.relative_to(ROOT).as_posix()}"],
                                cwd=ROOT, capture_output=True, encoding="utf-8", check=False)
