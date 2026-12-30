@@ -6,6 +6,7 @@
 #include "gaussian_resource_preview_generator.h"
 #include "editor/editor_node.h"
 #include "editor/editor_interface.h"
+#include "editor/editor_undo_redo_manager.h"
 #include "editor/gui/editor_file_dialog.h"
 #include "core/config/project_settings.h"
 #include "scene/gui/label.h"
@@ -14,6 +15,8 @@
 #include "../core/gaussian_splat_source_path.h"
 #include "../io/gaussian_import_source_guard.h"
 #include "../nodes/gaussian_splat_node_3d.h"
+#include "../nodes/gaussian_splat_world_3d.h"
+#include "../resources/gaussian_splat_region_override.h"
 #include "gaussian_thumbnail_generator.h"
 #include "../logger/gs_logger.h"
 #include "core/math/math_funcs.h"
@@ -23,6 +26,22 @@
 static const int DEFAULT_THUMBNAIL_SIZE = 128;
 
 namespace {
+
+// #1857: EditorInspector::_edit_set records the effective value before calling its hooks. Writing that
+// value back would create an override on an inherited field. Append a reset to the same undo action,
+// after the value and before the inspector refresh. MERGE_ENDS keeps the first edit's undo operations.
+static void _append_inherited_region_undo(Object *p_manager, Object *p_object, const String &p_property, const Variant &) {
+    if (!Object::cast_to<GaussianSplatNode3D>(p_object) && !Object::cast_to<GaussianSplatWorld3D>(p_object)) {
+        return;
+    }
+    StringName region, field;
+    if (!GSRegionOverrideState::split_property(p_property, region, field) || p_object->property_can_revert(p_property)) {
+        return; // A field with its own value keeps it, even when it matches the node's value.
+    }
+    EditorUndoRedoManager *manager = Object::cast_to<EditorUndoRedoManager>(p_manager);
+    ERR_FAIL_NULL(manager);
+    manager->add_undo_property(p_object, p_property, Variant());
+}
 
 static int64_t _dict_get_int(const Dictionary &p_dict, const StringName &p_key, int64_t p_default = 0) {
     return GaussianEditorServices::dict_get_int(p_dict, p_key, p_default);
@@ -215,6 +234,7 @@ void GaussianEditorPlugin::_notification(int p_what) {
     switch (p_what) {
         case NOTIFICATION_ENTER_TREE: {
             _initialize_editor_ui_once();
+            add_undo_redo_inspector_hook_callback(callable_mp_static(&_append_inherited_region_undo));
 
             if (editor_integration.is_valid()) {
                 editor_integration->setup(this, import_dialog);
@@ -284,6 +304,7 @@ void GaussianEditorPlugin::_notification(int p_what) {
             set_process(true);
         } break;
         case NOTIFICATION_EXIT_TREE: {
+            remove_undo_redo_inspector_hook_callback(callable_mp_static(&_append_inherited_region_undo));
             if (world_transform_plugin.is_valid()) {
                 remove_inspector_plugin(world_transform_plugin);
                 world_transform_plugin.unref();
