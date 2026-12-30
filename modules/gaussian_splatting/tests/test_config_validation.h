@@ -24,6 +24,7 @@
 #include "../core/gaussian_splat_hlod_tree.h"
 #include "../core/gaussian_splat_quality_config.h"
 #include "../interfaces/gpu_culler.h"
+#include "../renderer/hlod_object_coverage.h"
 #include "../lod/lod_config.h"
 
 #include <iterator>
@@ -1863,6 +1864,51 @@ TEST_CASE("[GaussianSplatting][Config] GaussianSplatStreamingConfig defaults mat
 // =============================================================================
 // CullingConfig Validation Tests (GPUCuller::CullingConfig)
 // =============================================================================
+
+TEST_CASE("[GaussianSplatting][Config] Automatic object coverage needs distributed opaque support") {
+	using gs_hlod_bundle::ObjectCoverage;
+	const AABB bounds(Vector3(), Vector3(1, 1, 0));
+	ObjectCoverage sheet(bounds);
+	ObjectCoverage sparse(bounds);
+	ObjectCoverage cluster(bounds);
+	ObjectCoverage transparent(bounds);
+	ObjectCoverage outliers(bounds);
+	ObjectCoverage stacks(bounds);
+	ObjectCoverage fine_stacks(bounds);
+	ObjectCoverage stripes(bounds);
+	ObjectCoverage diagonal(bounds);
+	ObjectCoverage upright(AABB(Vector3(), Vector3(0, 1, 1)));
+	const double sigma = 0.45 / 64;
+	for (int y = 0; y < 64; ++y) {
+		for (int x = 0; x < 64; ++x) {
+			const Vector3 point((x + 0.5) / 64, (y + 0.5) / 64, 0);
+			sheet.add(point, sigma * sigma, 1);
+			upright.add(Vector3(0, point.x, point.y), sigma * sigma, 1);
+			sparse.add(point, sigma * sigma * 0.1, 1);
+			cluster.add(point * 0.5, sigma * sigma, 1);
+			// Full mass in every cell, collapsed to one point or one line.
+			const real_t stacked_x = (x / 4 + 0.5) / 16;
+			stacks.add(Vector3((x / 8 + 0.5) / 8, (y / 8 + 0.5) / 8, 0), sigma * sigma, 1);
+			fine_stacks.add(Vector3(stacked_x, (y / 4 + 0.5) / 16, 0), sigma * sigma, 1);
+			stripes.add(Vector3(stacked_x, point.y, 0), sigma * sigma, 1);
+			diagonal.add(Vector3(point.x, (y - y % 4 + x % 4 + 0.5) / 64, 0), sigma * sigma, 1);
+			transparent.add(point, sigma * sigma, 0.01f);
+			if (x % 8 == 0 && y % 8 == 0) {
+				outliers.add(point, 1.0, 1);
+			}
+		}
+	}
+	CHECK(sheet.dense());
+	CHECK(upright.dense());
+	CHECK_FALSE(sparse.dense());
+	CHECK_FALSE(cluster.dense());
+	CHECK_FALSE(stacks.dense());
+	CHECK_FALSE(fine_stacks.dense());
+	CHECK_FALSE(stripes.dense());
+	CHECK_FALSE(diagonal.dense());
+	CHECK_FALSE(transparent.dense());
+	CHECK_FALSE(outliers.dense());
+}
 
 TEST_CASE("[GaussianSplatting][Config] CullingConfig default values are sensible") {
 	GPUCuller::CullingConfig config;

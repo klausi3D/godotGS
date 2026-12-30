@@ -828,6 +828,9 @@ GaussianSplatRenderer::GaussianSplatRenderer(RenderingDevice *p_device) {
     // will be called when device becomes available
     subsystem_state.overflow_auto_tuner.instantiate();
     subsystem_state.overflow_auto_tuner->set_baselines(subsystem_state.gpu_culler->get_config().importance_cull_baseline, subsystem_state.gpu_culler->get_state().tiny_splat_screen_radius_baseline);
+    // A new tuner has no overflow history. Start at the renderer's actual
+    // radius so the first recovery step cannot introduce a harder cutoff.
+    subsystem_state.overflow_auto_tuner->reset_to_baselines();
 
     // Test splat buffers remain empty until explicitly populated for debugging.
     test_data_state.positions.clear();

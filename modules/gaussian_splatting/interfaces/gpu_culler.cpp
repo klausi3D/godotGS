@@ -246,7 +246,9 @@ void GPUCuller::update_culling_settings() {
         }
     }
 
-    min_screen_setting = MAX(0.0f, min_screen_setting);
+    // Keep an explicit project value of 1.0 distinct from the automatic one-pixel baseline.
+    culling_config.lod_auto_object_size = min_screen_setting == -1.0f;
+    min_screen_setting = culling_config.lod_auto_object_size ? 1.0f : MAX(0.0f, min_screen_setting);
     max_distance_setting = MAX(0.0f, max_distance_setting);
     culling_config.lod_project_bias = MAX(0.001f, project_bias_setting);
     if (!culling_config.importance_cull_override) {

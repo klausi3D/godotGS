@@ -80,6 +80,90 @@ class LowPassCompensationNumerics(unittest.TestCase):
         self.assertGreater(self.ratio(10000. ** 2, 10000.3 ** 2), .9999)
 
 
+class DenseTileNumerics(unittest.TestCase):
+    """#1972: the tile range of a dense, small object's splats, and the peak that COUNT and EMIT share for them."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.shader = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        cls.cutoff = glsl.load(INCLUDES_DIR / "gs_alpha_threshold.glsl").namespace["GS_RASTER_ALPHA_THRESHOLD"]
+
+    def test_count_and_emit_share_the_faded_peak(self):
+        src = self.shader
+        eigen = src.index("EigenInfo eigen = compute_eigen(")
+        count = src.index("gs_store_binning_footprint(global_idx", eigen)
+        # COUNT and EMIT now share the post-effector peak. Verify the fades
+        # on that value and both consumers, not a second copy of the formula.
+        peak = src.index("float base_opacity = clamp(deformation.opacity *", eigen, count)
+        end = src.index(";", peak, count)
+        self.assertIn("size_fade * aspect_fade * lens_fade * alpha_rescale_proj", src[peak:end])
+        self.assertIn("gs_pack_opacity_unorm8(base_opacity) <= 1u", src[end:count])
+        self.assertIn("gs_pack_projected_gaussian(payload, screen_pos, linear_depth, base_opacity,", src[count:])
+
+    def test_dense_tiles_keep_every_raster_sample(self):
+        src = self.shader
+        start = src.index("ivec4 gs_dense_pixel_tiles(")
+        code = (INCLUDES_DIR / "gs_alpha_threshold.glsl").read_text(encoding="utf-8")
+        code += "\n" + src[start:src.index("// #1393:", start)]
+        # COUNT hands the reduced bounds to EMIT together with the centre and conic.
+        count = src.index("// Pass 1: count overlaps")
+        store = src.index("gs_store_binning_footprint(global_idx", count)
+        self.assertIn("gs_dense_pixel_tiles(screen_pos, conic, raster_q,", src[count:store])
+        self.assertIn("raster_q = tight_sigma * tight_sigma;", src[:count])
+        load = src.index("gs_load_binning_footprint(global_idx", store)
+        pack = src.index("gs_pack_projected_gaussian(payload,", load)
+        lights = src.index("vec2 uv = screen_pos /", count)
+        capture = src.index("gs_game_1.samples[game_slot].screen =", count)
+        self.assertIn("screen_pos = fp_center;", src[load:min(lights, capture, pack)])
+        for size in (8, 16):
+            program = glsl.GlslProgram(code, {"TILE_SIZE": str(size)})
+            test_range = program.fn("gs_dense_pixel_tiles")
+            q_limit = program.namespace["GS_RASTER_ALPHA_REJECT_Q"]
+            grid = program.namespace["ivec4"](0, 0, 2, 2)
+
+            def bounds(centre, conic, original):
+                return test_range(centre, conic, q_limit, original)
+
+            v2, v3 = program.namespace["vec2"], program.namespace["vec3"]
+            # The continuous ellipse overlaps the adjacent tile. Its nearest
+            # sample is 2 px away, outside the 1.665 px raster support.
+            mid = 1.5 * size
+            for x, y in ((size + 1.5, mid), (2 * size - 1.5, mid),
+                         (mid, size + 1.5), (mid, 2 * size - 1.5)):
+                self.assertEqual(bounds(v2(x, y), v3(4, 0, 4), grid), program.namespace["ivec4"](1))
+            for matrix in ((4, 0, 4), (3, -1.5, 5), (5, 1.5, 3), (16, 0, 16), (1, 0, 1), (9.3, -7.9037, 9.3)):
+                a, b, c = matrix
+                # The packed payload rounds the cross term to half precision after COUNT chose the tiles.
+                b = struct.unpack("e", struct.pack("e", b))[0]
+                for x, y in ((size + dx, size + dy) for dx in (-2.75, -1.5, 0, 1.5, 2.75)
+                             for dy in (-1.25, 0, 1.25)):
+                    box = bounds(v2(x, y), v3(*matrix), grid)
+                    for px, py in itertools.product(range(3 * size), repeat=2):
+                        dx, dy = px + 0.5 - x, py + 0.5 - y
+                        if a * dx * dx + 2 * b * dx * dy + c * dy * dy <= q_limit:
+                            self.assertTrue(box.x <= px // size <= box.z and box.y <= py // size <= box.w,
+                                            (matrix, x, y, px, py, box))
+            # The nearest pixel can shade after UNORM8 rounding even when its
+            # quadratic lies outside the pre-quantization opacity contour.
+            self.assertLess(0.01 * math.exp(-1), self.cutoff)
+            self.assertGreater((3 / 255) * math.exp(-1), self.cutoff)
+            guarded = 2 * math.log((0.01 + self.cutoff * 0.5) / self.cutoff)
+            centre = v2(size + 0.5 - math.sqrt(2), mid + 0.5)
+            self.assertEqual(test_range(centre, v3(1, 0, 1), guarded, grid).z, 1)
+            self.assertEqual(test_range(centre, v3(1, 0, 1), 2 * math.log(0.01 / self.cutoff), grid).z, 0)
+            self.assertEqual(test_range(v2(mid), v3(4, 0, 4), 0.0, grid), program.namespace["ivec4"](1))
+            # At the hard raster limit both sides still include the boundary
+            # sample. An extra half-pixel inset would lose these contributions.
+            reach = math.sqrt(q_limit / 4)
+            self.assertEqual(bounds(v2(size - 0.5 + reach, mid), v3(4, 0, 4), grid).x, 0)
+            self.assertEqual(bounds(v2(2 * size + 0.5 - reach, mid), v3(4, 0, 4), grid).z, 2)
+            # A clipped footprint cannot wrap its unsigned tile coordinates.
+            for off, tile in ((-100, 0), (100, 2)):
+                self.assertEqual(bounds(v2(off), v3(4, 0, 4), grid), program.namespace["ivec4"](tile))
+            for matrix in ((1, 1, 1), (0, 0, 2), (64, 0, 2), (1, -3, 1)):
+                self.assertEqual(bounds(v2(mid), v3(*matrix), grid), grid)
+
+
 class CRegionOverrideNumerics(unittest.TestCase):
     def test_detached_world_resource_change_checks_queue_before_latching(self):
         source = (SHADERS_DIR.parent / "nodes/gaussian_splat_world_3d.cpp").read_text(encoding="utf-8")
@@ -417,6 +501,41 @@ class DepthAtThePixel(unittest.TestCase):
             payload, vec2(1919.4, 1079.6), 12.5, opacity, vec3(0.25, 0.5, 1.0), vec3(*normal), vec3(0.125, -0.0625, 0.5),
             glsl.U32(4321), vec2(*slope))
         return payload
+
+    def test_dense_rejection_matches_raster_opacity_at_the_rounding_boundary(self) -> None:
+        # A foreground sheet in one tile hid the red surface behind it while
+        # its peak was between 1.496 and 1.5 UNORM8 steps. Exercise the actual
+        # COUNT predicate and the packed value the raster will read.
+        src = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        start = src.index("if (dense_auto && !kept_by_count && ") + len("if (")
+        condition = src[start:src.index(") {", start)]
+        self.assertLess(start, src.index("gs_store_binning_footprint(global_idx"))
+        code = TILE_PROJECTION_COMMON.read_text(encoding="utf-8") + "\n"
+        code += (INCLUDES_DIR / "gs_alpha_threshold.glsl").read_text(encoding="utf-8") + "\n"
+        code += "bool rejects(bool dense_auto, bool kept_by_count, float shaded_peak, float base_opacity) { return " + condition + "; }"
+        for layout, defines, _ in PAYLOAD_LAYOUTS:
+            program = glsl.GlslProgram(code, {**defines, "GS_HLOD_RELATIVE_PAYLOAD": "1"})
+            rejects = program.fn("rejects")
+            unpack = program.fn("gs_unpack_projected_gaussian")
+            for step in (0, 0.5, 1, 1.495, 1.497, 1.4999, 1.5, 1.5001, 2, 128, 255):
+                with self.subTest(layout=layout, step=step):
+                    peak = _f32(step / 255.0)
+                    payload = self._packed(program, (0.0, 0.0), opacity=peak)
+                    opacity = unpack(payload, None, None, None, None, None, None)[3]
+                    self.assertEqual(opacity <= program.namespace["GS_RASTER_ALPHA_THRESHOLD"], step < 1.5)
+                    self.assertEqual(rejects(True, False, peak, peak), step < 1.5)
+                    self.assertFalse(rejects(True, True, peak, peak))
+                    self.assertFalse(rejects(False, False, peak, peak))
+
+            # An opacity effector halves the peak. The conservative bound
+            # still rounds to two, but the raster receives only one step.
+            with self.subTest(layout=layout, effector=0.5):
+                bound = _f32(2.085 / 255.0)
+                payload = self._packed(program, (0.0, 0.0), opacity=bound * 0.5)
+                opacity = unpack(payload, None, None, None, None, None, None)[3]
+                self.assertEqual(opacity, 1.0 / 255.0)
+                self.assertTrue(rejects(True, False, bound, bound * 0.5))
+                self.assertFalse(rejects(True, True, bound, bound * 0.5))
 
     def test_the_slope_survives_the_payload(self) -> None:
         for label, defines, _ in PAYLOAD_LAYOUTS:

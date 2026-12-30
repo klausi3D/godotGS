@@ -80,10 +80,6 @@ WAIVERS: dict[str, tuple[str, tuple[str, ...]]] = {
     # is hashed, so the flag itself carries no additional cache-relevant state
     # (see gpu_culler.cpp: `if (!<knob>_override) <knob> = <setting>;`).
     "lod_bias_override": ("override flag; the resolved lod_bias is hashed", ("lod_bias",)),
-    "lod_min_screen_size_override": (
-        "override flag; the resolved lod_min_screen_size is hashed",
-        ("lod_min_screen_size",),
-    ),
     "lod_max_distance_override": (
         "override flag; the resolved lod_max_distance is hashed",
         ("lod_max_distance",),
@@ -121,10 +117,6 @@ WAIVERS: dict[str, tuple[str, tuple[str, ...]]] = {
         "viewport size is keyed independently in the OutputCompositor cache",
         (),
     ),
-    # Dead field: set from the rendering/gaussian_splatting/lod/bias project setting
-    # (gpu_culler.cpp) but never read anywhere; no output effect. Tracked for
-    # wire-or-retire (production-readiness charter F6).
-    "lod_project_bias": ("dead field; set from the lod/bias setting but never read", ()),
 }
 
 
