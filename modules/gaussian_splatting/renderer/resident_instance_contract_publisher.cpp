@@ -3424,15 +3424,18 @@ static uint64_t hlod_measured_view_bytes(const GaussianRenderFacadeState::Resour
 }
 
 // A view composited after the scene writes to its output image and reads a copy of it (OutputCompositor). That copy is allocated with the
-// first picture, after the first pool. 0: the splats go into the internal image, whose copy the view's measurement has.
-static uint64_t hlod_output_copy_bytes(const RenderSceneBuffersRD &p_buffers, RenderingDevice *p_rd, RD::DataFormat p_internal) {
+// first picture, after the first pool. 0: the splats go into the internal image, whose copy the view's measurement has, or the copy is
+// there already: the ledger counts it, and a pool that follows a lowered budget would leave its room free a second time (#2012).
+static uint64_t hlod_output_copy_bytes(const RenderSceneBuffersRD &p_buffers, const OutputCompositor *p_compositor, RenderingDevice *p_rd, RD::DataFormat p_internal) {
     RendererRD::TextureStorage *storage = RendererRD::TextureStorage::get_singleton();
     if (!storage || p_buffers.get_view_count() != 1 || p_buffers.get_internal_size() != p_buffers.get_target_size() ||
             p_buffers.get_scaling_3d_mode() != RS::VIEWPORT_SCALING_3D_MODE_OFF || !p_buffers.get_render_target().is_valid()) { return 0u; }
     const RID output = storage->render_target_get_rd_texture(p_buffers.get_render_target());
     if (!output.is_valid() || !p_rd->texture_is_valid(output)) { return 0u; }
     const RD::TextureFormat format = p_rd->texture_get_format(output);
-    return format.format == p_internal ? 0u : gs_hlod_budget::sat_add(gs_hlod_budget::sat_mul(uint64_t(format.width) * format.height,
+    if (format.format == p_internal || (p_compositor && p_compositor->get_hlod_scratch_bytes_for_extent(p_rd, Size2i(format.width, format.height),
+                                                format.format, format.is_resolve_buffer, format.is_discardable) != 0u)) { return 0u; }
+    return gs_hlod_budget::sat_add(gs_hlod_budget::sat_mul(uint64_t(format.width) * format.height,
             RD::get_image_format_pixel_size(format.format)), gs_hlod_budget::TEXTURE_ALIGNMENT_SLACK_BYTES);
 }
 
@@ -4794,7 +4797,7 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
     const RD::TextureFormat destination = rd->texture_get_format(color);
     state.hlod_requested_layout = { rd->get_device_instance_id(), size, tile->get_hlod_grid_format(),
         destination.format, destination.is_resolve_buffer, destination.is_discardable };
-    state.hlod_output_copy_bytes = p_internal_composite ? 0u : hlod_output_copy_bytes(*p_render_buffers, rd, destination.format);
+    state.hlod_output_copy_bytes = p_internal_composite ? 0u : hlod_output_copy_bytes(*p_render_buffers, compositor, rd, destination.format);
     // The compositor scratch is a pool entry that eviction, a resize or a device change can drop: keep it present (a pool
     // hit when it is) and the ledger live.
     // Review H1 (PR #1677 round 1, K2): a view of another size than the grid allocates its compositor scratch and, in
