@@ -136,8 +136,12 @@ func _fly() -> bool:
 	if not await _picture("start", full):
 		return false
 	_record["warmup_ms"] = (Time.get_ticks_usec() - started) / 1000.0
+	if _plan.get("deck_probe", false):
+		_record["preset_before"] = _preset_active()
 	if not await _measure():
 		return false
+	if _plan.get("deck_probe", false):
+		_record["preset_after"] = _preset_active()
 	await _drain()
 	if not await _drain_drops():
 		return false
@@ -149,6 +153,16 @@ func _fly() -> bool:
 		return false
 	await process_frame
 	return await _exhibit()
+
+
+# Read back the optional probe's effective settings outside the timed interval.
+# Device identity and presentation cadence are outside this measurement.
+func _preset_active() -> bool:
+	return (RenderingServer.get_current_rendering_driver_name() == "vulkan"
+			and RenderingServer.get_current_rendering_method() == "forward_plus"
+			and root.size == Vector2i(1280, 800) and root.scaling_3d_scale == 1.0
+			and root.msaa_3d == Viewport.MSAA_DISABLED
+			and Engine.max_fps == (0 if _plan["free"] else 30))
 
 
 func _exhibit() -> bool:

@@ -47,18 +47,18 @@ def _distribution(rows, key, start):
 
 def _drops(rows, keep_world_node=True):
     # A level assignment on the same renderer retains its cumulative counters.
-    # A missing read or a counter reset leaves the window unverified.
+    # A missing read or a counter reset leaves the window unverified. A recreated world node has a new
+    # renderer that counts from zero, so all it has counted by its first row is new.
     keys = DROP_COUNTERS
     if not all(_integer(row.get(k)) for row in rows for k in keys):
         return None
     totals = dict.fromkeys(keys, 0)
     for left, right in zip(rows, rows[1:]):
-        if not keep_world_node and left["level"] != right["level"]:
-            continue
-        if any(right[k] < left[k] for k in keys):
+        new_renderer = not keep_world_node and left["level"] != right["level"]
+        if not new_renderer and any(right[k] < left[k] for k in keys):
             return None
         for key in keys:
-            totals[key] += right[key] - left[key]
+            totals[key] += right[key] - (0 if new_renderer else left[key])
     return totals if totals["drop_signal_samples"] else None
 
 
@@ -282,6 +282,8 @@ def summarize(record: dict, *, section: str = "", stall_frame: int = -1) -> dict
         errors.append("missing or non-advancing drop readbacks")
     if drops and _losses(drops):
         errors.append("sampled record losses")
+    if not keep_world_node and any(a["level"] != b["level"] for a, b in zip(rows, rows[1:])):
+        errors.append("losses of the last draws before a recreated world cannot be read")
     tail = report["drop_tail"] = _drop_tail(rows[-1], record.get("drop_tail"))
     if tail is None:
         errors.append("missing loss readbacks after the last draw")

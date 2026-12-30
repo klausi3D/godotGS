@@ -85,9 +85,10 @@ class FlightMeasurements(unittest.TestCase):
         rows[2].update(drop_signal_samples=4, overflow_drop_events=2, raster_tile_cap_drop_events=1, sampled_dropped_records_total=18)
         rows[3].update(level=1, drop_signal_samples=12, overflow_drop_events=13,
                        raster_tile_cap_drop_events=12, sampled_dropped_records_total=90)
+        # The new renderer counts from zero: its 12 readbacks and 13 events by its first row are all new.
         self.assertEqual(report._drops(rows, keep_world_node=False), {
-            "drop_signal_samples": 1, "overflow_drop_events": 2, "raster_tile_cap_drop_events": 1,
-            "sampled_dropped_records_total": 18})
+            "drop_signal_samples": 1 + 12, "overflow_drop_events": 2 + 13, "raster_tile_cap_drop_events": 1 + 12,
+            "sampled_dropped_records_total": 18 + 90})
 
     def test_incomplete_or_wrong_scope(self):
         for bad in (None, {}, {"schema": "gs-room-1/flight/v1", "complete": False},
@@ -168,6 +169,22 @@ class FlightMeasurements(unittest.TestCase):
         rows[-1]["drop_signal_samples"] = 43
         del rows[300]["raster_tile_cap_drop_events"]
         self.assertFalse(report.summarize(record, section="door")["complete"])
+
+    def test_a_recreated_world_is_never_certified(self):
+        unread = "losses of the last draws before a recreated world cannot be read"
+        for lost in (0, 1):
+            record = section_data("door")
+            record["keep_world_node"] = False
+            rows = record["frames"]
+            incoming = [row for row in rows if row["level"]]
+            for i, row in enumerate(incoming):
+                row.update(drop_signal_samples=i // 2, overflow_drop_events=lost)
+            record["drop_tail"] = {key: rows[-1][key] for key in report.DROP_COUNTERS}
+            record["drop_tail"]["drop_signal_samples"] += 2
+            result = report.summarize(record, section="door")
+            self.assertEqual(result["overall"]["drops"]["overflow_drop_events"], lost)
+            self.assertEqual(result["errors"], ["sampled record losses", unread][1 - lost:])
+            self.assertFalse(result["complete"])
 
     def test_losses_reported_after_the_last_draw(self):
         for section in ("door", "outdoor"):
