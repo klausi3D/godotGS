@@ -4828,11 +4828,14 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
             state.hlod_streamer.is_valid() && state.hlod_streamer->is_base_resident() && state.hlod_streamer->get_data() == state.hlod_snapshot;
     // #1716: the scratch of sizes no view uses any more (up to VIEWPORT_BLIT_SCRATCH_MAX_PER_KIND per format after a drag) is
     // released when the size changes. Its bytes stay in the route's total until the device has freed them.
-    // The copy of the size before was in use until then and is unused two frames later: asked for again, or it stays for good (#2012).
-    if (grid_now != Vector2i(size.x, size.y)) { state.hlod_view_size_changed_frame = state.hlod_requested_view_server_frame; }
-    if (state.hlod_view_size_changed_frame.is_set() && state.hlod_requested_view_server_frame.is_set() &&
-            state.hlod_requested_view_server_frame.since(state.hlod_view_size_changed_frame) <= 2u) {
+    // The copy of the size before was in use until then. Once the size has stood still for two frames nothing uses it: asked for again, or
+    // it stays for good (#2012). Not while the size still changes: the bytes that retire would take the room of the next grid.
+    auto &size_changed = state.hlod_view_size_changed_frame;
+    const bool other_size = grid_now != Vector2i(size.x, size.y);
+    if (other_size) { size_changed = state.hlod_requested_view_server_frame; }
+    if (other_size || (size_changed.is_set() && state.hlod_requested_view_server_frame.is_set() && state.hlod_requested_view_server_frame.since(size_changed) >= 2u)) {
         state.hlod_scratch_sizes_released += compositor->release_unused_hlod_scratch(rd, state.hlod_requested_view_server_frame);
+        if (!other_size) { size_changed = {}; }
     }
     if (grid_now != Vector2i(size.x, size.y) && state.hlod_snapshot.is_valid()) {
         uint64_t route_bytes = 0, view_pixels = 0;
