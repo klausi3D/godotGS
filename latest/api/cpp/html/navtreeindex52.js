@@ -1,6 +1,5 @@
 var NAVTREEINDEX52 =
 {
-"structGaussianSplatting_1_1TileShaderResources.html#ad5a13034f5708f5062afed77d3a65cd1":[1,0,9,57,21],
 "structGaussianSplatting_1_1TileShaderResources.html#ad7571668b200065585e97c19ff17c317":[0,0,12,58,30],
 "structGaussianSplatting_1_1TileShaderResources.html#ad7571668b200065585e97c19ff17c317":[1,0,9,57,30],
 "structGaussianSplatting_1_1TileShaderResources.html#aec19bd0fd315bb363e7828d54b505cbe":[0,0,12,58,1],
@@ -249,5 +248,6 @@ var NAVTREEINDEX52 =
 "structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a1a660b8d3541bfcea5009e0ded60acd7":[1,0,154,1,5],
 "structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a1c013988f2f7f0bfe5d76bf73ee89a9f":[1,0,154,1,11],
 "structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a21b153f16dc2ac6c4a9f0d0b16ef78e7":[1,0,154,1,6],
-"structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a294dae9fac7b24388d758d6e04937190":[1,0,154,1,10]
+"structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a294dae9fac7b24388d758d6e04937190":[1,0,154,1,10],
+"structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a2b5d1f9eaf820c97e439fee2974e03ce":[1,0,154,1,1]
 };

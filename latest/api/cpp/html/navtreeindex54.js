@@ -1,6 +1,5 @@
 var NAVTREEINDEX54 =
 {
-"structLODConfig.html":[1,0,201],
 "structLODConfig.html#a0e9afe203aa3de42de4880b7b94a7d4e":[1,0,201,2],
 "structLODConfig.html#a8d44c16844a60a019c7927e2d4272abb":[1,0,201,3],
 "structLODConfig.html#ab20f618d4d1bb48eb6556ca8130169a4":[1,0,201,6],
@@ -249,5 +248,6 @@ var NAVTREEINDEX54 =
 "structPackedGaussianQuantized.html#ac44bcb5da5cd716c375f4cc2cf80ef63":[1,0,210,0],
 "structPackedGaussianQuantized.html#adc23d4344d06b9922288c732a0494a0b":[1,0,210,11],
 "structPackedGaussianQuantized.html#ae21c8d66fec1c8f228276fc69666947a":[1,0,210,8],
-"structPackedGaussianQuantized.html#aecd63fc9b48bdd4def5e3bf2fcffa564":[1,0,210,13]
+"structPackedGaussianQuantized.html#aecd63fc9b48bdd4def5e3bf2fcffa564":[1,0,210,13],
+"structPackedGaussianQuantized.html#af63c9d92beca143ce98794d4923f9038":[1,0,210,1]
 };

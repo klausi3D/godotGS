@@ -35,7 +35,6 @@ var namespacegs__collision =
     [ "MAX_SIMPLIFY_ATTEMPTS", "namespacegs__collision.html#a7512d412d5c85e8c54f02aef81c26095", null ],
     [ "MAX_SURFACE_FACES", "namespacegs__collision.html#a564ca70f84a542ae4eee108a7f87ad13", null ],
     [ "MAX_VOXEL_VISITS", "namespacegs__collision.html#a6d2503d7d746d197f04e60b5c8cc85bb", null ],
-    [ "MIN_DRAWN_SCALE", "namespacegs__collision.html#a417ced2c69bc7798236fcb1ff96ceab0", null ],
     [ "MIN_SEPARATION", "namespacegs__collision.html#aaf992ab218f9f42c2723b489853516e0", null ],
     [ "SURFACE_REACH", "namespacegs__collision.html#add2ab145fe499db81c011cda20b63cda", null ]
 ];

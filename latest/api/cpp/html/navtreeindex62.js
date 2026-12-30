@@ -1,6 +1,5 @@
 var NAVTREEINDEX62 =
 {
-"structgs__hlod_1_1TiledBakeChunkInfo.html":[1,0,15,29],
 "structgs__hlod_1_1TiledBakeChunkInfo.html#a47bb27a019e49e5b3bdb3cd17246e0e2":[0,0,22,29,1],
 "structgs__hlod_1_1TiledBakeChunkInfo.html#a47bb27a019e49e5b3bdb3cd17246e0e2":[1,0,15,29,1],
 "structgs__hlod_1_1TiledBakeChunkInfo.html#a5b41bba72daf7d8eb397614cd660e00c":[0,0,22,29,0],
@@ -249,5 +248,6 @@ var NAVTREEINDEX62 =
 "structgs__hlod__budget_1_1ClassInputs.html#ada353526bde28a4ba4e277907cf2da89":[1,0,17,4,12],
 "structgs__hlod__budget_1_1ClassInputs.html#af1ba8dd27e0bc020a2e5413ba8c3e2d8":[0,0,24,4,1],
 "structgs__hlod__budget_1_1ClassInputs.html#af1ba8dd27e0bc020a2e5413ba8c3e2d8":[1,0,17,4,1],
-"structgs__hlod__budget_1_1Classes.html":[0,0,24,5]
+"structgs__hlod__budget_1_1Classes.html":[0,0,24,5],
+"structgs__hlod__budget_1_1Classes.html":[1,0,17,5]
 };

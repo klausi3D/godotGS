@@ -1043,7 +1043,7 @@ var searchData=
   ['source_5fsize_1040',['source_size',['../structOutputCopyResult.html#a50dc7e78d2eb595743b230e33400af2d',1,'OutputCopyResult']]],
   ['source_5ftexture_1041',['source_texture',['../structOutputCopyParams.html#a556ac6456f104dfce0e1aa3b38f8f0c3',1,'OutputCopyParams::source_texture'],['../structFramebufferCopyParams.html#ad647a9f991ce27472f03a4f6c3871cbf',1,'FramebufferCopyParams::source_texture']]],
   ['source_5fvalid_1042',['source_valid',['../structgs__count__provenance_1_1Sample.html#a744f480e702eab57010e4f351d2f4ba4',1,'gs_count_provenance::Sample']]],
-  ['source_5fworld_1043',['source_world',['../classGaussianSplatHlodRuntimeData.html#a545d35622907155bfa47df15d0decde3',1,'GaussianSplatHlodRuntimeData']]],
+  ['source_5fworld_1043',['source_world',['../classGaussianSplatHlodRuntimeData.html#a545d35622907155bfa47df15d0decde3',1,'GaussianSplatHlodRuntimeData::source_world'],['../structgs__hlod__bundle_1_1OverlapWorldNeed.html#abd95f37743c5dc09b9af84c5d32bcbf8',1,'gs_hlod_bundle::OverlapWorldNeed::source_world']]],
   ['sourcekey_1044',['SourceKey',['../structgs__hlod__resident__auto__tree_1_1SourceKey.html',1,'gs_hlod_resident_auto_tree']]],
   ['sourcemode_1045',['SourceMode',['../namespacegs__world__writer.html#adc52b2dcc2862b5bc18113b929072021',1,'gs_world_writer']]],
   ['sources_1046',['sources',['../structgs__collision_1_1SurfaceMesh.html#a1fda3f34f87adf226ef179d6ab4ca7db',1,'gs_collision::SurfaceMesh']]],
