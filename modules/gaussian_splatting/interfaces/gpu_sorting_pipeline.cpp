@@ -2056,10 +2056,6 @@ bool GPUSortingPipeline::_sort_instance_pipeline(const Transform3D &p_cam_transf
         const GPUCuller::CullingState &cull_state = gpu_culler->get_state();
         viewport_size = cull_config.last_cull_viewport_size;
         tiny_splat_screen_radius = MAX(cull_state.tiny_splat_screen_radius_px, 0.0f);
-        params.atlas_info[1] = inputs.hlod_relative && GPUCuller::use_automatic_object_coverage(cull_config) ? 1u : 0u;
-        // A raised overflow threshold must still be able to reduce the load.
-        params.atlas_info[2] = params.atlas_info[1] && !cull_config.tiny_radius_override &&
-                cull_state.tiny_splat_screen_radius_px == cull_state.tiny_splat_screen_radius_baseline ? 1u : 0u;
         min_screen_threshold = cull_config.lod_enabled ? MAX(cull_config.lod_cached_min_screen_threshold, 0.0f) : 0.0f;
         max_distance_sq = cull_config.lod_enabled ? MAX(cull_config.lod_cached_max_distance_sq, 0.0f) : 0.0f;
         radius_multiplier = MAX(cull_config.cull_radius_multiplier, 0.0f);

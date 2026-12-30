@@ -138,7 +138,7 @@
 			<return type="void" />
 			<param index="0" name="pixels" type="float" />
 			<description>
-				Sets a fixed minimum projected diameter in pixels for placed splats. Setting [code]1.0[/code] explicitly disables the automatic exception for dense surfaces. See [member lod_min_screen_size].
+				Sets the minimum projected screen size in pixels. Splats smaller than this threshold are culled. World nodes drawn by the HLOD route are exempt: their cut already chooses a level by the size of its splats.
 			</description>
 		</method>
 		<method name="get_lod_min_screen_size">
@@ -229,7 +229,7 @@
 			<return type="void" />
 			<param index="0" name="pixels" type="float" />
 			<description>
-				Sets the projected radius cutoff in pixels for placed splats. The depth pass skips this cutoff for HLOD world nodes. See [member cull/tiny_splat_screen_radius] for its separate effect on subpixel sampling.
+				Sets the screen-space radius threshold below which splats are considered too small to render and are culled. For world nodes drawn by the HLOD route the depth pass skips this test, because their cut already chooses a level by the size of its splats; the binning pass still applies it to a splat's minor radius.
 			</description>
 		</method>
 		<method name="get_tiny_splat_screen_radius">
@@ -1077,7 +1077,7 @@
 			LOD bias multiplier. Higher values keep more splats visible at distance.
 		</member>
 		<member name="lod_min_screen_size" type="float" setter="set_lod_min_screen_size" getter="get_lod_min_screen_size" default="1.0">
-			Minimum projected diameter in pixels for placed splats. The automatic project setting [code]rendering/gaussian_splatting/lod/min_screen_size_pixels = -1[/code] reports a baseline of [code]1.0[/code]. With neutral LOD bias it can retain dense surfaces below this size. A nonnegative project value or an explicit call to [method set_lod_min_screen_size] sets a fixed cutoff. A separately specified tiny-radius filter still applies. HLOD worlds use their own level selection.
+			Minimum projected screen size in pixels below which splats are culled. World nodes drawn by the HLOD route are exempt: their cut already chooses a level by the size of its splats.
 		</member>
 		<member name="lod_max_distance" type="float" setter="set_lod_max_distance" getter="get_lod_max_distance" default="500.0">
 			Maximum distance from camera beyond which splats are culled (divided by the LOD bias, and only while LOD is enabled). Streaming applies the same limit to chunk demand: a chunk whose bounds lie entirely beyond it is neither discovered nor loaded. On the streamed-world route the per-splat distance cut is off, so there the limit applies per chunk only. [code]0[/code] disables the limit.
@@ -1097,9 +1097,8 @@
 		<member name="cull/far_tolerance" type="float" setter="set_cull_far_tolerance" getter="get_cull_far_tolerance" default="0.01">
 			Far-plane culling tolerance.
 		</member>
-		<member name="cull/tiny_splat_screen_radius" type="float" setter="set_tiny_splat_screen_radius" getter="get_tiny_splat_screen_radius" default="0.3">
-			Screen radius in pixels below which splats are culled in the depth pass. For world nodes drawn by the HLOD route the depth pass skips this test, because their cut already chooses a level by the size of its splats. The binning pass does not drop small splats. It thins splats whose mean standard deviation on screen is below this value, which is a radius of up to about three times this value: it draws a share of at least a quarter, chosen by each splat's stable identity, with the opacity scaled so the area keeps its brightness. From this minor radius up to 0.7 px above it, it also corrects the energy that the screen-space low-pass adds. Values below 0.1 disable thinning.
-			With automatic [member lod_min_screen_size] and neutral bias, dense placed surfaces also skip thinning, including above one pixel in diameter. This keeps more contributions and can increase tile work. The default radius then controls low-pass energy correction without cutting away these surfaces. Calling [method set_tiny_splat_screen_radius] explicitly (even with [code]0.3[/code]) or raising the threshold through overflow auto-tuning applies the radius cutoff in the depth pass. Set an explicit [member lod_min_screen_size] to retain the usual thinning rule.
+		<member name="cull/tiny_splat_screen_radius" type="float" setter="set_tiny_splat_screen_radius" getter="get_tiny_splat_screen_radius" default="0.5">
+			Screen radius in pixels below which splats are culled in the depth pass. For world nodes drawn by the HLOD route the depth pass skips this test, because their cut already chooses a level by the size of its splats. The binning pass does not drop small splats. It thins splats whose mean standard deviation on screen is below this value, which is a radius of up to about three times this value: it draws a share of at least a quarter, chosen by each splat's stable identity, with the opacity scaled so the area keeps its brightness. From this minor radius up to 0.7 px above it, it also corrects the energy that the screen-space low-pass adds. Values below 0.1 turn the thinning off, so every small splat is drawn.
 		</member>
 		<member name="cull/opacity_aware_culling" type="bool" setter="set_opacity_aware_culling" getter="is_opacity_aware_culling" default="false">
 			When enabled, nearly transparent splats are culled earlier.

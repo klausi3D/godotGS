@@ -837,7 +837,6 @@ struct TileRenderParams {
 	float alpha_floor = 0.0f;
 	bool force_solid_coverage = false;
 	float cull_far_tolerance = 0.05f;
-	bool automatic_object_coverage = false;
 	float tiny_splat_screen_radius = 0.3f;  // Drop subpixel splats to prevent tile overflow (#797)
 	float max_conic_aspect = 10.0f;
 	float low_pass_filter = gs::RASTER_LOW_PASS_FILTER_DEFAULT; // Screen-space low-pass added to cov2d in projection (px^2)

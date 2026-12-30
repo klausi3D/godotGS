@@ -512,29 +512,6 @@ uvec2 gs_pack_sort_key(uint tile_idx, float linear_depth, uint global_idx) {
 #endif
 #endif
 
-// A tile's first and last samples lie half a pixel inside its edges.
-// Restrict only small, well-conditioned footprints. For every displacement d,
-// q >= (min(a,c) - abs(b)) * dot(d,d). Use the raster's hard quadratic
-// reject or its guarded peak-alpha bound, never the pre-quantization
-// opacity contour. At up to 65536 px,
-// 1/32 px covers several FP32 coordinate steps and the arithmetic error for
-// these bounded coefficients. Leave the existing conservative range otherwise.
-ivec4 gs_dense_pixel_tiles(vec2 center, vec3 conic, float raster_q, ivec4 tiles) {
-    float lower = min(conic.x, conic.z) - abs(conic.y);
-    if (!(lower >= 1.0 && max(conic.x, conic.z) <= 16.0 &&
-            abs(center.x) <= 65536.0 && abs(center.y) <= 65536.0)) {
-        return tiles;
-    }
-    const float slack = 1.0 / 32.0;
-    // Bound the radius from below by half a pixel so the packed tile
-    // interval cannot invert even for a very faint splat.
-    float extent = max(sqrt(raster_q / lower) - 0.5, 0.0) + slack;
-    ivec2 first = ivec2(floor((center - vec2(extent)) / float(TILE_SIZE)));
-    ivec2 last = ivec2(floor((center + vec2(extent)) / float(TILE_SIZE)));
-    // Keep both bounds on the grid for the unsigned 16-bit footprint pack.
-    return ivec4(clamp(first, tiles.xy, tiles.zw), clamp(last, tiles.xy, tiles.zw));
-}
-
 // #1393: `precise` forbids FMA contraction here. COUNT and EMIT are separately compiled pipelines
 // that run this test on the same footprint bits; without it a driver may fuse differently in each
 // and a tile-boundary pair could be counted in one pass and not the other.
@@ -1128,8 +1105,6 @@ void main() {
         return;
     }
     ChunkMetaGPU selected_node = chunk_meta_buffer.chunk_meta[selected.chunk_id];
-    bool dense_auto = params.opacity_culling_config.w > 0.5 && selected.level == GS_DRAWN_NODE_LEVEL_NONE &&
-            (selected_node.flags & GS_CHUNK_FLAG_DENSE_OBJECT) != 0u;
     uint reverse_slot = 0xffffffffu;
     if (selected_node.page_table_ref != 0u) {
         uint physical_page = gaussian_idx >> GS_HLOD_PAGE_SHIFT;
@@ -1590,14 +1565,7 @@ void main() {
                     min_allowed_radius;
             const float drawn_opacity = full_opacity * alpha_rescale_proj;
             // An edge under MIN_SPLAT_RADIUS (0 included) turns the thinning off: every splat is drawn, energy-corrected.
-            // Sampling a dense sheet leaves dark pinholes under motion even when
-            // the average opacity is correct. Keep its full, energy-corrected set.
-            bool thinning = params.tiny_splat_screen_radius >= MIN_SPLAT_RADIUS;
-#if defined(GS_HLOD_RELATIVE_PAYLOAD)
-            if (dense_auto) {
-                thinning = false;
-            }
-#endif
+            const bool thinning = params.tiny_splat_screen_radius >= MIN_SPLAT_RADIUS;
             const float keep = thinning ? clamp(max(clamp(sigma_ratio * sigma_ratio, GS_SUBPIXEL_MIN_KEEP, 1.0),
                     drawn_opacity / GS_SUBPIXEL_MAX_THINNED_OPACITY), 0.0, 1.0) : 1.0;
             if (keep < 1.0) {
@@ -1610,11 +1578,6 @@ void main() {
                     1.0 / full_opacity);
         }
     }
-    // Use the same faded, post-effector peak for admission and packing.
-    // The conservative bound can stay high when an effector lowers opacity.
-    float base_opacity = clamp(deformation.opacity * region_emissive_opacity.w * instance.params.x * params.opacity_multiplier *
-            size_fade * aspect_fade * lens_fade * alpha_rescale_proj, 0.0, 0.99);
-
     // A splat whose brightest pixel stays under the raster's threshold is not binned: the raster would shade none of its
     // pixels (same peak, unorm8 half-step and fast-exp guard as the opacity-aware bound below), so the picture is unchanged.
     {
@@ -1624,16 +1587,6 @@ void main() {
         const float fast_exp_guard = 1.0625;
 #else
         const float fast_exp_guard = 1.0;
-#endif
-#if defined(GS_HLOD_RELATIVE_PAYLOAD)
-        // A rounded payload code of one or less cannot survive the raster
-        // opacity test even at full LOD blend. Leaving a gap below the rounding
-        // boundary lets an invisible foreground exhaust a tile. As with the
-        // thinning test, COUNT owns admission even if EMIT rounds differently.
-        if (dense_auto && !kept_by_count && gs_pack_opacity_unorm8(base_opacity) <= 1u) {
-            GS_DEBUG_INCREMENT(radius_reject);
-            return;
-        }
 #endif
         if (!kept_by_count && min(shaded_peak + GS_RASTER_ALPHA_THRESHOLD * 0.5, 1.0) <= GS_RASTER_ALPHA_THRESHOLD / fast_exp_guard) {
             GS_DEBUG_INCREMENT(radius_reject);
@@ -1669,10 +1622,9 @@ void main() {
         }
     }
 
-    float raster_q = GS_RASTER_ALPHA_REJECT_Q;
     // Item 8 (cut raw_total_records at COUNT/EMIT time). effective_sigma is derived from
     // BASE opacity (pre-fade) for radius-consistency, so it OVER-bounds splats the raster
-    // fades down: the rendered peak alpha (base_opacity above) folds in
+    // fades down: the rendered peak alpha (base_opacity below, :~1147) folds in
     // size/aspect/lens fades + the Mip-Splatting rescale. Tighten ellipse_sigma2 to the
     // true rendered-peak contour so fewer (tile,splat) pairs enter the global sort (which
     // is the #1 GPU cost). Finalized HERE in common code, strictly BEFORE the COUNT/EMIT
@@ -1708,23 +1660,11 @@ void main() {
 #endif
         float tight_sigma = compute_opacity_aware_sigma(raster_peak_opacity,
                 GS_RASTER_ALPHA_THRESHOLD / fast_exp_alpha_guard, max_sigma);
-        // The base ellipse can be smaller than the support after UNORM8
-        // rounding. Keep the separately guarded bound for the pixel test.
-        raster_q = tight_sigma * tight_sigma;
         ellipse_sigma2 = min(ellipse_sigma2, tight_sigma * tight_sigma);
     }
 
 #ifdef GS_TILE_GLOBAL_SORT_COUNT_PASS
     // Pass 1: count overlaps per tile (no keys/values emitted).
-#ifdef GS_HLOD_RELATIVE_PAYLOAD
-    if (dense_auto) {
-        ivec4 tiles = gs_dense_pixel_tiles(screen_pos, conic, raster_q, ivec4(min_tile_x, min_tile_y, max_tile_x, max_tile_y));
-        min_tile_x = tiles.x;
-        min_tile_y = tiles.y;
-        max_tile_x = tiles.z;
-        max_tile_y = tiles.w;
-    }
-#endif
     // #1393: hand EMIT the exact footprint this loop counts with (see gs_store_binning_footprint).
     // The loop below uses the same local values, which round-trip the stored bits exactly.
     gs_store_binning_footprint(global_idx, screen_pos, conic, ellipse_sigma2, raw_min_radius_px,
@@ -1754,6 +1694,13 @@ void main() {
     }
     return;
 #endif
+
+    // Use the fade computed earlier for opacity; we already skipped if nearly invisible.
+    // alpha_rescale_proj is the Mip-Splatting companion to the low-pass cov2d dilation
+    // applied inside project_gaussian_2d. It is 1.0 for rows without
+    // GS_INSTANCE_FLAG_ANTIALIASED (#1173, #1737).
+    float base_opacity = clamp(deformation.opacity * region_emissive_opacity.w * instance.params.x * params.opacity_multiplier *
+            size_fade * aspect_fade * lens_fade * alpha_rescale_proj, 0.0, 0.99);
 
     // Evaluate SH for view-dependent color using configurable band level.
     // #1063: the reference (Inria 3DGS computeColorFromSH, forward.cu) evaluates the basis with
@@ -1859,30 +1806,6 @@ void main() {
     // Per-splat receiver bias to reduce self-shadowing (scaled by splat radius).
     float splat_radius = max(g.scale.x, max(g.scale.y, g.scale.z));
     float receiver_bias = gs_compute_receiver_bias(splat_radius);
-
-#ifdef GS_TILE_GLOBAL_SORT_EMIT_PASS
-    // #1393: bin from COUNT's footprint, read before the payload overwrites the slot. A splat COUNT
-    // did not reach its count loop with reserved nothing, so it emits nothing (it is still shaded
-    // nowhere, as before: without records the raster never visits it).
-    bool counted = subpixel_visibility.visible[global_idx] == GS_BINNING_FOOTPRINT_STORED;
-    vec2 fp_center = vec2(0.0);
-    vec3 fp_conic = vec3(0.0);
-    float fp_sigma2 = 0.0;
-    float fp_raw_min_radius = 0.0;
-    ivec2 fp_tile_min = ivec2(1);
-    ivec2 fp_tile_max = ivec2(0); // empty range unless COUNT stored one
-    if (counted) {
-        gs_load_binning_footprint(global_idx, fp_center, fp_conic, fp_sigma2, fp_raw_min_radius, fp_tile_min, fp_tile_max);
-#ifdef GS_HLOD_RELATIVE_PAYLOAD
-        // Use the counted centre for light clusters and capture as well as
-        // the raster, even if the two pipelines round projection differently.
-        if (dense_auto) {
-            screen_pos = fp_center;
-            conic = fp_conic;
-        }
-#endif
-    }
-#endif
 
     uint lighting_mode = params.lighting_mode.x;
     float sh_base_scale = (lighting_mode == 0u) ? 1.0 : params.lighting_config.y;
@@ -2106,6 +2029,19 @@ void main() {
 #endif
 
 #ifdef GS_TILE_GLOBAL_SORT_EMIT_PASS
+    // #1393: bin from COUNT's footprint, read before the payload overwrites the slot. A splat COUNT
+    // did not reach its count loop with reserved nothing, so it emits nothing (it is still shaded
+    // nowhere, as before: without records the raster never visits it).
+    bool counted = subpixel_visibility.visible[global_idx] == GS_BINNING_FOOTPRINT_STORED;
+    vec2 fp_center = vec2(0.0);
+    vec3 fp_conic = vec3(0.0);
+    float fp_sigma2 = 0.0;
+    float fp_raw_min_radius = 0.0;
+    ivec2 fp_tile_min = ivec2(1);
+    ivec2 fp_tile_max = ivec2(0); // empty range unless COUNT stored one
+    if (counted) {
+        gs_load_binning_footprint(global_idx, fp_center, fp_conic, fp_sigma2, fp_raw_min_radius, fp_tile_min, fp_tile_max);
+    }
 #ifdef GS_HLOD_RELATIVE_PAYLOAD
     if (grid_ready && counted) {
         uint visible = instance_indirect.element_count;

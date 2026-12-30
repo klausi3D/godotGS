@@ -24,7 +24,6 @@ struct FidelityOverrideSnapshot {
 	// global each cull and undo the forced full-fidelity values.
 	bool opacity_aware_culling_override = false;
 	bool visibility_threshold_override = false;
-	bool tiny_radius_override = false;
 	bool distance_cull_enabled = true;
 	float distance_cull_start = 30.0f;
 	float distance_cull_max_rate = 0.5f;
@@ -59,7 +58,6 @@ static void _apply_source_fidelity_overrides(uint64_t p_renderer_key, GPUCuller 
 			snapshot.distance_cull_max_rate = config.distance_cull_max_rate;
 			snapshot.importance_threshold = config.importance_cull_threshold;
 			snapshot.importance_baseline = config.importance_cull_baseline;
-			snapshot.tiny_radius_override = config.tiny_radius_override;
 			snapshot.tiny_radius = state.tiny_splat_screen_radius_px;
 			snapshot.tiny_baseline = state.tiny_splat_screen_radius_baseline;
 			snapshot.valid = true;
@@ -101,7 +99,6 @@ static void _apply_source_fidelity_overrides(uint64_t p_renderer_key, GPUCuller 
 	config.importance_cull_threshold = snapshot->importance_threshold;
 	config.importance_cull_baseline = snapshot->importance_baseline;
 	config.cull_params_dirty = true;
-	config.tiny_radius_override = snapshot->tiny_radius_override;
 	state.tiny_splat_screen_radius_px = snapshot->tiny_radius;
 	state.tiny_splat_screen_radius_baseline = snapshot->tiny_baseline;
 	g_fidelity_override_snapshots.erase(p_renderer_key);
@@ -207,7 +204,6 @@ void RenderQualityOrchestrator::set_cull_far_tolerance(float p_tolerance) {
 }
 
 void RenderQualityOrchestrator::set_tiny_splat_screen_radius(float p_pixels) {
-	gpu_culler->get_config().tiny_radius_override = true;
 	float clamped = MAX(0.0f, p_pixels);
 	if (!Math::is_equal_approx(gpu_culler->get_state().tiny_splat_screen_radius_px, clamped)) {
 		gpu_culler->get_state().tiny_splat_screen_radius_px = clamped;

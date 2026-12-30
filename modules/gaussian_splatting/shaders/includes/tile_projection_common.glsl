@@ -295,11 +295,6 @@ void gs_unpack_projected_gaussian(in ProjectedGaussian pg,
 #endif
 }
 
-// The binning rejection and the raster payload must round at the same boundary.
-uint gs_pack_opacity_unorm8(float opacity) {
-    return uint(clamp(opacity, 0.0, 1.0) * 255.0 + 0.5) & 0xFFu;
-}
-
 // Pack raster-ready projected Gaussian fields into the payload layout. The shadow grid flag starts at 0.
 void gs_pack_projected_gaussian(out ProjectedGaussian pg,
         vec2 screen_pos, float depth, float opacity,
@@ -317,7 +312,7 @@ void gs_pack_projected_gaussian(out ProjectedGaussian pg,
     pg.data[6] = global_idx;
 #endif
     uint slope_bits = gs_pack_depth_slope(depth_slope);
-    uint opacity_bits = gs_pack_opacity_unorm8(opacity);
+    uint opacity_bits = uint(clamp(opacity, 0.0, 1.0) * 255.0 + 0.5) & 0xFFu;
     pg.data[GS_PG_NORMAL_WORD] = gs_pack_normal_oct24(normal) | ((slope_bits & 0xFFu) << 24u);
     pg.data[GS_PG_OPACITY_WORD] = ((slope_bits >> 8u) & 0xFFFFu) | (opacity_bits << 16u) | ((slope_bits >> 24u) << 25u);
 }

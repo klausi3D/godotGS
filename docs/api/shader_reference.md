@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `176` documented functions, `44` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
+Coverage summary: `174` documented functions, `44` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -790,7 +790,7 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>opacity_culling_config</code></pre></td>
       <td><pre><code>vec4</code></pre></td>
-      <td>Opacity-aware culling (FlashGS optimization): x=enabled (1.0=true), y=visibility_threshold (tau), z=alpha_clip (optional per-splat hard cull at projection), w=automatic coverage for dense placed objects When enabled, splat radii are calculated as: r = sqrt(2 * ln(alpha/tau) * lambda_max) This reduces tile-Gaussian pairs by ~94% for low-opacity splats</td>
+      <td>Opacity-aware culling (FlashGS optimization): x=enabled (1.0=true), y=visibility_threshold (tau), z=alpha_clip (optional per-splat hard cull at projection), w=reserved When enabled, splat radii are calculated as: r = sqrt(2 * ln(alpha/tau) * lambda_max) This reduces tile-Gaussian pairs by ~94% for low-opacity splats</td>
     </tr>
     <tr>
       <td><pre><code>lod_blend_config</code></pre></td>
@@ -1281,10 +1281,6 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td>The depth slope of a payload, from its three places.</td>
     </tr>
     <tr>
-      <td><pre><code>gs_pack_opacity_unorm8(float opacity)</code></pre></td>
-      <td>The binning rejection and the raster payload must round at the same boundary.</td>
-    </tr>
-    <tr>
       <td><pre><code>gs_depth_slope(vec3 raw_cov, vec2 screen_depth_cov, float depth_per_pixel)</code></pre></td>
       <td>#1922: the depth slope of a splat, in depth per pixel, from its projected covariance BEFORE the low-pass dilation: the conditional mean of the depth across the screen, raw_cov^-1 * screen_depth_cov (raw_cov = (xx, xy, yy) in px^2, screen_depth_cov in px x depth). The dilation widens a splat far below a pixel without changing its depth; a slope from the dilated covariance shrinks by about sigma^2 / (sigma^2 + 0.3), so the widened footprint lay at the depth of the centre and a floor showed through a rug just above it. The slope from the raw covariance continues the splat's own plane under the widened footprint. It is held at GS_DEPTH_SLOPE_MAX_COT x depth_per_pixel (the depth of one pixel's width at the splat's distance over the focal length), so a splat seen edge-on, whose raw covariance is nearly singular, keeps a bounded slope; a non-finite one becomes 0.</td>
     </tr>
@@ -1395,10 +1391,6 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>gs_get_visible_gaussian_count()</code></pre></td>
       <td>Return the number of visible Gaussians scheduled for this dispatch.</td>
-    </tr>
-    <tr>
-      <td><pre><code>gs_dense_pixel_tiles(vec2 center, vec3 conic, float raster_q, ivec4 tiles)</code></pre></td>
-      <td>A tile's first and last samples lie half a pixel inside its edges. Restrict only small, well-conditioned footprints. For every displacement d, q >= (min(a,c) - abs(b)) * dot(d,d). Use the raster's hard quadratic reject or its guarded peak-alpha bound, never the pre-quantization opacity contour. At up to 65536 px, 1/32 px covers several FP32 coordinate steps and the arithmetic error for these bounded coefficients. Leave the existing conservative range otherwise.</td>
     </tr>
     <tr>
       <td><pre><code>gs_conic_quadratic(vec2 d, vec3 conic)</code></pre></td>

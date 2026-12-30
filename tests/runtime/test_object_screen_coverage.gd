@@ -8,12 +8,6 @@ extends SceneTree
 # Both can miss single probes: the sub-pixel thinning picks its splats by the
 # node's object id (#2016). GPU CI runs test_object_screen_coverage_unthinned.gd
 # and test_object_screen_return.gd, the same two checks without the thinning.
-# Use -- 160 far to keep both fields visible below 1 px with project defaults.
-# Use -- 63 distant to cross the default 0.3 px radius under a tight route budget.
-# Use -- 160 tile to check a red tile behind a dense subpixel foreground.
-# Use -- 63 tune for the same trip with overflow feedback enabled from frame 2.
-# Use -- 63 radius to set the same radius explicitly at a fixed pose.
-# Use -- 160 still to switch between automatic and fixed 1 px at the same pose.
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const VIEW := Vector2i(640, 384)
 const SIDE := 256
@@ -44,9 +38,6 @@ var _asset_id := 0
 var _renderer_id := 0
 var _budget_mb := 160
 var _reentry := false
-var _far_trip := false
-var _distant := false
-var _tile := false
 var _previous := {}
 var _report := GsRuntimeReport.new(_scenario())
 var _metrics := {"checked_motion": 0, "drain": 0, "probes_per_field": PROBES,
@@ -69,10 +60,7 @@ func _init() -> void:
 	call_deferred("_main")
 
 
-func _asset(m_per_px: float, foreground := false) -> GaussianSplatAsset:
-	var pitch := 0.00011 if foreground else 0.5 * m_per_px
-	var sigma := 0.00006 if foreground else SIGMA
-	var colour := PackedFloat32Array([-2.0, 2.0, -2.0] if foreground else [2.0, -2.0, -2.0])
+func _asset(m_per_px: float) -> GaussianSplatAsset:
 	var positions := PackedFloat32Array()
 	var rotations := PackedFloat32Array()
 	var colours := PackedFloat32Array()
@@ -80,11 +68,11 @@ func _asset(m_per_px: float, foreground := false) -> GaussianSplatAsset:
 	var scales := PackedFloat32Array()
 	for y in range(SIDE):
 		for x in range(SIDE):
-			positions.append_array([(x - 128) * pitch, (y - 128) * pitch, 0.0])
+			positions.append_array([(x - 128) * 0.5 * m_per_px, (y - 128) * 0.5 * m_per_px, 0.0])
 			rotations.append_array([1.0, 0.0, 0.0, 0.0])
-			colours.append_array(colour)
+			colours.append_array([2.0, -2.0, -2.0])
 			opacity.append(5.0)
-			scales.append_array([sigma, sigma, 0.000002])
+			scales.append_array([SIGMA, SIGMA, 0.000002])
 	var asset := GaussianSplatAsset.new()
 	asset.set_splat_count(COUNT)
 	asset.set_positions(positions)
@@ -109,8 +97,7 @@ func _distance(frame: int) -> float:
 	if _reentry:
 		return 4.10 if (frame - 1) % 16 < 8 else 4.20
 	var t := float(frame - 1) / (FRAMES - 1)
-	var travel := 5.15 if _distant else (2.55 if _far_trip else 0.75)
-	return 2.45 + travel * (1.0 - absf(2.0 * t - 1.0))
+	return 2.45 + 0.75 * (1.0 - absf(2.0 * t - 1.0))
 
 
 func _field(image: Image, centre: int, magnification: float) -> int:
@@ -168,10 +155,9 @@ func _check_stats(s: Dictionary, frame: int) -> String:
 			or s["hlod_route_live_bytes"] <= 0 or s["hlod_route_live_bytes"] + s["hlod_route_retiring_bytes"] != owned \
 			or owned > peak or peak > s["hlod_budget_g_bytes"]:
 		return "Stale or inconsistent ledger or over budget"
-	var assets := 2 if _tile else 1
 	if s.get("hlod_active") != true or s.get("hlod_reason") != "active" or s.get("route_skip_reason") != "none" \
 			or s.get("dropped_sources") != 0 or s.get("sort_input_sources") != ["objects"] \
-			or s.get("hlod_instance_assets") != assets or s.get("hlod_instance_region_records") != assets * COUNT \
+			or s.get("hlod_instance_assets") != 1 or s.get("hlod_instance_region_records") != COUNT \
 			or s.get("hlod_instance_visible_objects") != 2 or s.get("hlod_instance_admitted_objects") != 2 \
 			or s.get("hlod_instance_refused_objects") != 0:
 		return "Missing object admission"
@@ -199,7 +185,7 @@ func _observe(frame: int) -> String:
 		return "Wrong camera or distance"
 	var s := renderer.get_render_stats()
 	var magnification := REFERENCE_Z / z
-	# Geometric reference only. All continuous trips use the project defaults.
+	# Geometric reference only. The original trip uses the project defaults.
 	var diameter := 6.0 * SIGMA * VIEW.y / (2.0 * tan(deg_to_rad(_camera.fov * 0.5)) * z)
 	var row := {"frame": frame, "distance": z, "diameter_px": diameter, "main": s.get("main_view_frame_count"),
 			"left_red": _field(image, -CENTRE_PX, magnification), "right_red": _field(image, CENTRE_PX, magnification),
@@ -235,7 +221,7 @@ func _observe(frame: int) -> String:
 			return "Incomplete red field or incorrect gap or background"
 		_previous = s
 	if frame <= FRAMES:
-		var cutoff := 0.6 if _distant else (1.0 if _reentry or _far_trip else 1.5)
+		var cutoff := 1.0 if _reentry else 1.5
 		var crossed: bool = frame > 1 and (prior["diameter_px"] < cutoff) != (diameter < cutoff)
 		if crossed:
 			_metrics["crossings"].append(frame)
@@ -253,10 +239,6 @@ func _observe(frame: int) -> String:
 		if crossed or frame in [1, 34, 35, FRAMES]:
 			_metrics["samples"].append(row)
 		_metrics["below_1_5_px"] += int(diameter < 1.5)
-		if _distant:
-			_metrics["below_0_6_px"] += int(diameter < cutoff)
-		elif _far_trip:
-			_metrics["below_1_px"] += int(diameter < 1.0)
 		_metrics["checked_motion"] += 1
 	else:
 		_metrics["drain"] += 1
@@ -264,112 +246,15 @@ func _observe(frame: int) -> String:
 	return ""
 
 
-# The renderer reports 1 px in both modes. Keep the camera, asset and renderer
-# fixed so none of them can invalidate a stale result on a mode change.
-func _check_still(radius: bool) -> void:
-	const KEY := "rendering/gaussian_splatting/lod/min_screen_size_pixels"
-	var distance := 7.5 if radius else 4.2
-	_camera.position.z = distance
-	var scale := REFERENCE_Z / _camera.position.z
-	var samples := []
-	_metrics = {"mode": "radius" if radius else "still", "samples": samples, "budget_mib": _budget_mb}
-	for frame in range(1, 17):
-		if radius:
-			# Setting the default value explicitly must invalidate the cached
-			# result. Keep the LOD threshold automatic for this whole probe.
-			if frame == 5:
-				_left.get_renderer().set_tiny_splat_screen_radius(0.3)
-			elif frame == 9:
-				_left.get_renderer().set_tiny_splat_screen_radius(0.0)
-			elif frame == 13:
-				_left.get_renderer().set_tiny_splat_screen_radius(0.3)
-		elif frame == 5 or frame == 9:
-			ProjectSettings.set_setting(KEY, 1.0 if frame == 5 else -1.0)
-			ProjectSettings.emit_signal("settings_changed")
-		elif frame == 13:
-			_left.get_renderer().set_lod_min_screen_size(1.0)
-		await GsRuntimeReport.frame_drawn()
-		var image := root.get_texture().get_image()
-		var renderer := _left.get_renderer()
-		if renderer == null or renderer != _right.get_renderer() or image == null or image.get_size() != VIEW:
-			_finish("Missing renderer or image")
-			return
-		if frame == 1:
-			_renderer_id = renderer.get_instance_id()
-		if renderer.get_instance_id() != _renderer_id or _left.splat_asset == null \
-				or _left.splat_asset.get_instance_id() != _asset_id or _left.splat_asset != _right.splat_asset \
-				or root.get_camera_3d() != _camera or not is_equal_approx(_camera.position.z, distance) \
-				or not is_equal_approx(renderer.get_lod_min_screen_size(), 1.0):
-			_finish("Renderer, camera, asset or resolved diameter changed")
-			return
-		if radius and not is_equal_approx(renderer.get_tiny_splat_screen_radius(), 0.0 if frame >= 9 and frame <= 12 else 0.3):
-			_finish("Unexpected tiny radius")
-			return
-		var expected := frame <= 4 or (frame >= 9 and frame <= 12)
-		var left := _field(image, -CENTRE_PX, scale)
-		var right := _field(image, CENTRE_PX, scale)
-		var stats := renderer.get_render_stats()
-		samples.append({"frame": frame, "expect_red": expected, "left_red": left, "right_red": right})
-		if stats.get("hlod_active") != true or stats.get("hlod_instance_admitted_objects") != 2 \
-				or stats.get("main_view_frame_count") != frame or not _background(image, scale):
-			_finish("Frame %d: missing admitted view or incorrect background" % frame)
-			return
-		if (expected and (left != PROBES or right != PROBES)) or (not expected and not _black_fields(image)):
-			_finish("Frame %d: wrong image after cutoff mode change" % frame)
-			return
-		_report.ok()
-	_finish("")
-
-
-# The near sheet covers less than one tile. Even at its peak each
-# splat packs to an opacity the raster skips. Counting those records
-# would exhaust the tile and hide the red surface behind it.
-func _check_tile() -> void:
-	_metrics = {"mode": "tile", "budget_mib": _budget_mb, "tiles_checked": 0}
-	for frame in range(1, 17):
-		await GsRuntimeReport.frame_drawn()
-		var image := root.get_texture().get_image()
-		var renderer := _left.get_renderer()
-		if renderer == null or renderer != _right.get_renderer() or image == null or image.get_size() != VIEW:
-			_finish("Missing renderer or image")
-			return
-		var stats := renderer.get_render_stats()
-		var issue := _check_stats(stats, frame)
-		var red := 0
-		for y in range(176, 192):
-			for x in range(240, 256):
-				var c := image.get_pixel(x, y)
-				red += int(c.r >= 0.5 and maxf(c.g, c.b) <= 0.1)
-		_metrics["last_red"] = red
-		_metrics["last_read"] = stats.get(READS)
-		_metrics["records"] = stats.get(RECORDS)
-		if not issue.is_empty() or red != 256 or image.get_pixel(320, 192).v >= 0.1:
-			_finish("Frame %d: red pixels %d/256. %s" % [frame, red, issue])
-			return
-		if frame > 1 and (stats[READS] <= _previous[READS] or stats[RECORDS] <= _previous[RECORDS]):
-			_finish("Missing overlap readback")
-			return
-		_previous = stats
-		_metrics["tiles_checked"] += 1
-		_report.ok()
-	_finish("")
-
-
 func _main() -> void:
 	if RenderingServer.get_rendering_device() == null or OS.has_feature("headless"):
 		_finish("Native RD required")
 		return
 	var args := _arguments()
-	_tile = args.size() == 2 and args[1] == "tile"
-	var tune := args.size() == 2 and args[1] == "tune"
-	var radius := args.size() == 2 and args[1] == "radius"
-	var still := radius or (args.size() == 2 and args[1] == "still")
 	if not args.is_empty():
 		_reentry = args.size() == 2 and args[1] == "reentry"
-		_distant = tune or (args.size() == 2 and args[1] == "distant")
-		_far_trip = args.size() == 2 and args[1] == "far"
-		if (args.size() != 1 and not _reentry and not _far_trip and not _distant and not still and not _tile) or not args[0].is_valid_int() or args[0].to_int() <= 0:
-			_finish("Expected a positive route budget in MiB and optionally reentry, far, distant, tune, tile, radius or still")
+		if (args.size() != 1 and not _reentry) or not args[0].is_valid_int() or args[0].to_int() <= 0:
+			_finish("Expected a positive route budget in MiB and optionally reentry")
 			return
 		_budget_mb = args[0].to_int()
 	if _reentry:
@@ -378,12 +263,6 @@ func _main() -> void:
 		_metrics["returns"] = []
 		_metrics["delayed_zero_returns"] = []
 		ProjectSettings.set_setting("rendering/gaussian_splatting/lod/min_screen_size_pixels", 1.0)
-	elif _distant:
-		_metrics["mode"] = "tune" if tune else "distant"
-		_metrics["below_0_6_px"] = 0
-	elif _far_trip:
-		_metrics["mode"] = "far"
-		_metrics["below_1_px"] = 0
 	_metrics["budget_mib"] = _budget_mb
 	ProjectSettings.set_setting("rendering/gaussian_splatting/hlod/route_vram_budget_mb", _budget_mb)
 	ProjectSettings.emit_signal("settings_changed")
@@ -403,30 +282,17 @@ func _main() -> void:
 	_right.position.x = CENTRE_PX * m_per_px
 	_left.splat_asset = asset
 	_right.splat_asset = asset
-	if _tile:
-		# Project the foreground centre onto (248, 184), at z = 2.7 m.
-		var pitch := m_per_px * 2.7 / REFERENCE_Z
-		_right.position = Vector3(-72.0 * pitch, 8.0 * pitch, 0.5)
-		_right.splat_asset = _asset(m_per_px, true)
 	if GsRuntimeReport.has_render_thread():
 		await process_frame
 	root.add_child(_left)
 	root.add_child(_right)
 	_entered()
-	if _tile:
-		await _check_tile()
-		return
-	if still:
-		await _check_still(radius)
-		return
 	var deadline := Time.get_ticks_msec() + 60000
 	var frame := 0
 	var motion_end := {}
 	var first_read := {}
 	while Time.get_ticks_msec() < deadline:
 		frame += 1
-		if tune and frame == 2:
-			_left.get_renderer().set_overflow_autotune_enabled(true)
 		if frame <= FRAMES:
 			_camera.position.z = _distance(frame)
 		await GsRuntimeReport.frame_drawn()
@@ -434,21 +300,9 @@ func _main() -> void:
 		if not problem.is_empty():
 			_finish("Frame %d: %s" % [frame, problem])
 			return
-		if tune:
-			var renderer := _left.get_renderer()
-			_metrics["tiny_radius"] = renderer.get_tiny_splat_screen_radius()
-			if renderer.is_overflow_autotune_enabled() != (frame >= 2) or not is_equal_approx(_metrics["tiny_radius"], 0.3):
-				_finish("Frame %d: unexpected overflow feedback or changed baseline without overflow" % frame)
-				return
 		if frame == FRAMES:
 			if _metrics["checked_motion"] != FRAMES or _metrics["crossings"].size() != (8 if _reentry else 2):
 				_finish("Incomplete trip across the cutoff")
-				return
-			if _distant and (_metrics["crossings"] != [30, 40] or _metrics["below_0_6_px"] != 10):
-				_finish("Expected both fields below 0.6 px on frames 30 through 39")
-				return
-			if _far_trip and (_metrics["crossings"] != [24, 46] or _metrics["below_1_px"] != 22):
-				_finish("Expected subpixel coverage on frames 24 through 45")
 				return
 			if _reentry and (_metrics["black_frames"] != 32 or _metrics["returns"] != [17, 33, 49, 65]):
 				_finish("Missing black frames or immediate returns")

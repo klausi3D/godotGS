@@ -855,8 +855,7 @@
     {
       "effective_state": "LODConfig/GPUCuller.min_screen_size_pixels",
       "key": "rendering/gaussian_splatting/lod/min_screen_size_pixels",
-      "notes": "Automatic (-1) uses a one-pixel diameter and can retain dense placed surfaces below it at neutral bias. Any nonnegative setting or renderer override requests a fixed threshold. See test_object_screen_coverage.gd (far and reentry).",
-      "test_coverage": "partial"
+      "test_coverage": "inventory_only"
     },
     {
       "effective_state": "gs_logger cached startup state.command_buffer",
