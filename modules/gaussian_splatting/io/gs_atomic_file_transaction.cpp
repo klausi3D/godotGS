@@ -15,6 +15,7 @@
 #else
 #include <cerrno>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -137,7 +138,7 @@ void GSAtomicFileTransaction::_remove_temp_native() {
 	native_temp_path = String();
 }
 
-Error GSAtomicFileTransaction::begin(const String &p_final_path) {
+Error GSAtomicFileTransaction::begin(const String &p_final_path, TargetPolicy p_policy) {
 	if (state == State::OPEN) {
 		return ERR_ALREADY_IN_USE;
 	}
@@ -157,6 +158,20 @@ Error GSAtomicFileTransaction::begin(const String &p_final_path) {
 
 #if defined(WINDOWS_ENABLED)
 	native_final_path = _gs_atomic_win_native_path(p_final_path);
+	if (p_policy == TargetPolicy::WRITABLE_REGULAR) {
+		const Char16String target = native_final_path.utf16();
+		const DWORD attrs = GetFileAttributesW((LPCWSTR)target.get_data());
+		if (attrs == INVALID_FILE_ATTRIBUTES) {
+			const DWORD code = GetLastError();
+			if (code != ERROR_FILE_NOT_FOUND) {
+				return _fail(_gs_txn_map_os_error(code, ERR_FILE_CANT_OPEN), "GetFileAttributesW(destination)", code);
+			}
+		} else if (attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE | FILE_ATTRIBUTE_REPARSE_POINT)) {
+			return _fail(ERR_FILE_BAD_PATH, "destination is a directory, device or reparse point", 0);
+		} else if (attrs & FILE_ATTRIBUTE_READONLY) {
+			return _fail(ERR_FILE_NO_PERMISSION, "read-only destination", 0);
+		}
+	}
 	const String native_temp = _gs_atomic_win_native_path(temp_path);
 	const Char16String w = native_temp.utf16();
 	// CREATE_NEW: never truncate or adopt an existing file. FILE_SHARE_READ lets a
@@ -172,6 +187,27 @@ Error GSAtomicFileTransaction::begin(const String &p_final_path) {
 	native_temp_path = native_temp;
 #else
 	native_final_path = _gs_txn_globalize(p_final_path);
+	mode_t mode = 0666;
+	struct stat previous = {};
+	bool replacing = false;
+	if (p_policy == TargetPolicy::WRITABLE_REGULAR) {
+		const CharString target = native_final_path.utf8();
+		if (::lstat(target.get_data(), &previous) == 0) {
+			// A rename can replace a FIFO, a link (even a dangling one), or
+			// a file the caller cannot write. Only replace writable regular files.
+			if (!S_ISREG(previous.st_mode)) {
+				return _fail(ERR_FILE_BAD_PATH, "destination is a link or not a regular file", 0);
+			}
+			if (!(previous.st_mode & 0222) || ::access(target.get_data(), W_OK) != 0) {
+				return _fail(ERR_FILE_NO_PERMISSION, "destination is not writable", EACCES);
+			}
+			replacing = true;
+			mode = previous.st_mode & 0777;
+		} else if (errno != ENOENT) {
+			const int code = errno;
+			return _fail(_gs_txn_map_os_error(code, ERR_FILE_CANT_OPEN), "lstat(destination)", code);
+		}
+	}
 	const String native_temp = _gs_txn_globalize(temp_path);
 	const CharString c = native_temp.utf8();
 	int flags = O_RDWR | O_CREAT | O_EXCL; // O_RDWR for read_at()
@@ -180,7 +216,7 @@ Error GSAtomicFileTransaction::begin(const String &p_final_path) {
 #endif
 	int fd = -1;
 	do {
-		fd = ::open(c.get_data(), flags, 0666);
+		fd = ::open(c.get_data(), flags, mode);
 	} while (fd < 0 && errno == EINTR);
 	if (fd < 0) {
 		const int code = errno;
@@ -188,6 +224,15 @@ Error GSAtomicFileTransaction::begin(const String &p_final_path) {
 	}
 	native_fd = fd;
 	native_temp_path = native_temp;
+	if (replacing) {
+		struct stat created = {};
+		if (::fstat(fd, &created) != 0) {
+			return _fail(ERR_FILE_CANT_OPEN, "fstat(temp)", errno);
+		}
+		if (created.st_uid != previous.st_uid || created.st_gid != previous.st_gid) {
+			return _fail(ERR_FILE_NO_PERMISSION, "replacement would change owner or group", 0);
+		}
+	}
 #endif
 	state = State::OPEN;
 	return OK;

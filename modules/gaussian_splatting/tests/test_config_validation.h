@@ -2199,9 +2199,7 @@ TEST_CASE("[GaussianSplatting][Config] AUTO sorting thresholds are tunable and r
 		ProjectSettingGuard bitonic_guard(project_settings, bitonic_path);
 		ProjectSettingGuard radix_guard(project_settings, radix_path);
 
-		// Ensure the SortingStrategyConfig cache-invalidation callback is connected
-		// (it connects lazily on the first load); otherwise the settings_changed
-		// emit below is a no-op and the cached config stays stale.
+		// Read the initial snapshot before testing what settings_changed publishes.
 		SortingStrategyConfig::load_from_project_settings();
 
 		// Non-default, well-ordered boundaries (survive SortingStrategyConfig::sanitize).

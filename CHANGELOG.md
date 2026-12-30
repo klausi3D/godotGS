@@ -504,10 +504,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **Splat objects can reappear on the first frame back in view.** A delayed count of zero from a previous
-  pass no longer suppresses fresh GPU work in the HLOD main view. The renderer reports sampled overlap
-  records from these passes separately in `sampled_unpaired_overlap_records_total`.
-
+- **A streamed splat world gets its memory for the real window from the start.** An unused 1280 x 720 buffer took part of a tight
+  memory budget while the world loaded. Without it, a world that has to share a small budget shows more detail after loading. A
+  world whose view leaves it no room is now drawn or refused by name, not left dark without a reason (Refs #2012).
+- **A splat object swapped right after loading appears at once, also with a tight memory budget.** Before, the first picture after
+  the swap could lack the new object. The first picture of an object made of large splats could lack some of them (Refs #1975).
+- **Splat objects come back when one of two that share an asset gets another one, also with a tight memory budget.** Before, both
+  could stay invisible: buffers of the old picture blocked the new one. Both can still be missing for up to three frames
+  (Refs #1975).
+- **Two splat objects that share a large asset are both drawn completely with `enable_packed_stage_data`.** Before, one of them
+  could lose splats when the two drew more than 65,535 splats together. The setting is off by default (Refs #1975).
+- **Splats are back in the first picture after an empty view.** Before, a splat object that came back into range, or a region of
+  a world that was shown again, was missing in the first picture. `get_render_stats()` counts the overlap records of such pictures
+  separately in `sampled_unpaired_overlap_records_total` (Refs #1972, #1963).
 - **The Hue Shift slider shows the degree sign correctly** in the colour grading Inspector (Refs #1214).
 
 - **Large PLY loads report when they would use too much memory** (#762). The error gives the estimated peak and the load budget

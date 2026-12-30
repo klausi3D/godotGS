@@ -697,36 +697,56 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 enum class PagedExchange {
 	COMPLETE, DONOR_CLEARED, TARGET_CHANGED, TARGET_CHANGED_AFTER_REFUSAL, BROKEN_ROOT,
 	LOWER_NOW, LOWER_FIRST, LOWER_REFUSED, DONOR_FAILED, LOWER_ROOM, LOWER_AFTER_READY,
-	LOWER_AFTER_RECLAIM, LOWER_AFTER_LOADING_RECLAIM, OTHER_CAPACITY
+	LOWER_AFTER_RECLAIM, LOWER_AFTER_LOADING_RECLAIM, OTHER_CAPACITY, RETRY_REFUSED, LAST_TRY_REFUSED
 };
 // The smallest limit, in steps, under which the renderer that drew `p_first` draws `p_second` once nothing else is loaded. It is
-// measured, because it depends on the grid, the scratch and the allocation sizes of the device. 0: none was found.
+// measured, because it depends on the grid, the scratch and the allocation sizes of the device. Only a limit that the route refuses counts
+// as too small. A load that is not finished in time says nothing about its limit and ends the search. 0: none was found, r_failure says why.
 static uint64_t smallest_limit_after(const Ref<GaussianSplatWorld> &p_first, const Ref<GaussianSplatWorld> &p_second, uint64_t p_from, uint64_t p_step,
-		TestGaussianSplatting::GsTestPresentTarget &p_target) {
+		TestGaussianSplatting::GsTestPresentTarget &p_target, String &r_failure) {
 	Scene scene(false, true);
 	scene.add_empty_world_node();
 	Ref<GaussianSplatRenderer> renderer = scene.renderer();
-	if (renderer.is_null()) { return 0; }
+	if (renderer.is_null()) { r_failure = "the world node did not obtain its renderer"; return 0; }
 	View view(p_target);
 	const auto &state = renderer->get_resource_state();
+	enum class Outcome { DRAWN, REFUSED, UNFINISHED };
+	r_failure = "every limit tried was refused";
 	uint64_t limit = 0;
 	for (uint64_t steps = 0; steps <= 40 && limit == 0; ++steps) {
-		const auto draws = [&](const Ref<GaussianSplatWorld> &p_world, uint64_t p_limit, int p_frames) {
+		const auto draws = [&](const Ref<GaussianSplatWorld> &p_world, uint64_t p_limit) {
+			// Refused is final once nothing retires any more and the route has said so in 60 frames running.
+			static constexpr int REFUSED_FRAMES = 60;
 			renderer->test_set_hlod_route_limit_override(int64_t(p_limit));
 			scene.world_node->set_world(p_world);
 			scene.world_node->apply_world();
-			for (int frame = 0; frame < p_frames; ++frame) {
+			bool drawn = false;
+			int refused = 0;
+			const auto decided = TestGaussianSplatting::gs_pump_until([&]() {
 				RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
-				if (render_frame(scene.tree, renderer, p_target, view).world > 0 && state.hlod_frame_active && state.hlod_world_draw_records > 0 &&
-						state.hlod_route_ledger.retiring_bytes() == 0) { return true; }
-			}
-			return false;
+				const FrameLight light = render_frame(scene.tree, renderer, p_target, view);
+				const bool settled = state.hlod_route_ledger.retiring_bytes() == 0;
+				drawn = settled && light.world > 0 && state.hlod_frame_active && state.hlod_world_draw_records > 0;
+				const bool refuses = state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED ||
+						state.hlod_reason == String("hlod_candidate_memory_limit");
+				refused = settled && refuses ? refused + 1 : 0;
+				return drawn || refused >= REFUSED_FRAMES;
+			});
+			if (decided.ready()) { return drawn ? Outcome::DRAWN : Outcome::REFUSED; }
+			r_failure = vformat("under a limit of %d bytes the world was neither drawn nor refused (%s) %s", int64_t(p_limit), state.hlod_reason, decided.describe());
+			return Outcome::UNFINISHED;
 		};
 		const uint64_t tried = p_from + steps * p_step;
-		if (!draws(p_first, 0, 600)) { break; }
+		const Outcome before = draws(p_first, 0);
+		if (before != Outcome::DRAWN) {
+			if (before == Outcome::REFUSED) { r_failure = "the first world was refused without a limit"; }
+			break;
+		}
 		scene.world_node->set_world(Ref<GaussianSplatWorld>());
 		scene.tree->process(0.0);
-		if (draws(p_second, tried, 60)) { limit = tried; }
+		const Outcome alone = draws(p_second, tried);
+		if (alone == Outcome::UNFINISHED) { break; }
+		if (alone == Outcome::DRAWN) { limit = tried; }
 		scene.world_node->set_world(Ref<GaussianSplatWorld>());
 		scene.tree->process(0.0);
 	}
@@ -893,6 +913,7 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		const bool first_lower = p_exchange == PagedExchange::LOWER_FIRST;
 		const uint64_t old_g = state.hlod_budget_g_bytes;
 		const auto &ledger = state.hlod_route_ledger;
+		const uint64_t held = ledger.total();
 		const auto tile = renderer->get_tile_renderer();
 		if (tile.is_null()) { FAIL("missing tile renderer for budget reduction"); return; }
 		const uint64_t projection = tile->get_hlod_projection_live_bytes();
@@ -925,13 +946,16 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		const uint64_t refusals = state.hlod_budget_change_refusals;
 		const uint64_t waits = state.hlod_candidate_blocking_waits;
 		const uint64_t assets = state.hlod_instance_asset_generation;
-		int dark = 0, over_target = 0, green = 0;
+		// On its own a lowered G applies at once (ADR 13.5), and the pool gives way within the margin of it. Only a waiting next
+		// world keeps G_old until the room is there.
+		const uint64_t allowed = held + requested / 100u * gs_hlod_budget::MARGIN_PERCENT;
+		int dark = 0, over_target = 0, green = 0, waited = 0;
 		bool staged = false, donor = false, assigned = false, accepted = false;
 		uint32_t root = 0;
 		settings.budget.set(mb);
 		if (p_exchange == PagedExchange::DONOR_FAILED) {
-			// Start the budget change on its own. B arrives while A's new
-			// root is still loading, and that root fails the actual read.
+			// B is assigned in the step that lowers the budget. A's new root is
+			// still loading for it, and that root fails the actual read.
 			using Incoming = GaussianSplatRenderer::IncomingWorldState;
 			struct ReleaseWorkers {
 				std::atomic<bool> &hold;
@@ -948,15 +972,15 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 				CHECK(draw.splat_ref_buffer == refs);
 				CHECK(draw.hlod_draw_entry_buffer == entries);
 			};
+			scene.world_node->set_world(second);
+			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
 			const auto pending = TestGaussianSplatting::gs_pump_until([&]() {
 				draw_old();
 				return state.hlod_pending_candidate.donor_root && state.hlod_pending_candidate.test_held;
 			});
 			REQUIRE_MESSAGE(pending.ready(), pending.describe());
 			const auto loading = state.hlod_pending_candidate.streamer;
-			REQUIRE(loading.is_valid());
-			scene.world_node->set_world(second);
-			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+			if (loading.is_null()) { FAIL("the replacement pool of the drawn world has no streamer"); return; }
 			REQUIRE(renderer->get_incoming_world_state() == Incoming::LOADING);
 			REQUIRE_FALSE(state.hlod_incoming.stream.active);
 			HlodNodeStreamer::TestControl broken;
@@ -1007,11 +1031,13 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 			donor = donor || state.hlod_pending_candidate.donor_root;
 			CHECK(ledger.peak_samples() > 0);
 			CHECK(ledger.peak_bytes() >= ledger.total());
-			CHECK_MESSAGE(ledger.peak_bytes() <= state.hlod_budget_g_bytes, "peak ", ledger.peak_bytes(), ", G ", state.hlod_budget_g_bytes);
+			const uint64_t most = first_lower ? allowed : state.hlod_budget_g_bytes;
+			CHECK_MESSAGE(ledger.peak_bytes() <= most, "peak ", ledger.peak_bytes(), " over ", most, ", G ", state.hlod_budget_g_bytes);
+			waited += state.hlod_budget_g_bytes != requested ? 1 : 0;
 			if (ledger.total() > requested) {
 				++over_target;
 				CHECK(state.hlod_snapshot == before);
-				CHECK(state.hlod_budget_g_bytes == old_g);
+				if (!first_lower) { CHECK(state.hlod_budget_g_bytes == old_g); }
 			}
 			accepted = accepted || state.hlod_budget_g_bytes == requested;
 			if (accepted) { CHECK(state.hlod_budget_g_bytes == requested); }
@@ -1030,14 +1056,16 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 			} else {
 				CHECK(green == 0);
 			}
-			return green >= 8 && ledger.retiring_bytes() == 0 && (first_lower || state.hlod_stream_atlas_records > root);
+			return green >= 8 && ledger.retiring_bytes() == 0 && state.hlod_stream_atlas_records > root;
 		});
 		MESSAGE("paged exchange: requested ", requested, ", prior G ", old_g, ", over target while pending ", over_target,
 				", dark ", dark, ", first pool ", root, ", final pool ", state.hlod_stream_atlas_records, ", last build ", state.hlod_last_rebuild_reason);
 		CHECK_MESSAGE(shown.ready(), "new wall or its larger pool did not arrive: ", state.hlod_reason, " ", shown.describe());
 		CHECK(assigned);
 		CHECK(accepted);
-		CHECK(donor);
+		if (first_lower) { CHECK_MESSAGE(waited <= 1, "the budget waited ", waited, " frames"); }
+		CHECK(donor == !first_lower);
+		CHECK_MESSAGE(ledger.total() <= requested, "the route holds ", ledger.total(), " bytes in the end");
 		CHECK(staged);
 		CHECK(over_target > 0);
 		CHECK(dark == 0);
@@ -1061,8 +1089,9 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		// The outputs of the drawn world are too small for the next one, and a second pair does not fit beside them. Without the
 		// drawn bundle the next world fits: one step above the smallest limit it draws under.
 		const uint64_t step = state.hlod_relative.bytes / 10u;
-		const uint64_t alone = smallest_limit_after(first, second, state.hlod_route_ledger.total(), step, target);
-		REQUIRE_MESSAGE(alone > 0, "premise: found no limit under which the next world draws alone");
+		String failure;
+		const uint64_t alone = smallest_limit_after(first, second, state.hlod_route_ledger.total(), step, target, failure);
+		if (alone == 0) { FAIL("premise: found no limit under which the next world draws alone: ", failure); return; }
 		MESSAGE("other capacity: the next world draws alone at the drawn one's bytes + ", alone - state.hlod_route_ledger.total(), ", step ", step);
 		renderer->test_set_hlod_route_limit_override(int64_t(alone + step));
 		ScopedWarnings refused("Paged world draw handoff unavailable");
@@ -1076,7 +1105,8 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		return;
 	}
 	const bool change_target = p_exchange == PagedExchange::TARGET_CHANGED || p_exchange == PagedExchange::TARGET_CHANGED_AFTER_REFUSAL;
-	if (p_exchange == PagedExchange::DONOR_CLEARED || change_target) {
+	const bool hold_ends = p_exchange == PagedExchange::RETRY_REFUSED || p_exchange == PagedExchange::LAST_TRY_REFUSED;
+	if (p_exchange == PagedExchange::DONOR_CLEARED || change_target || hold_ends) {
 		ScopedWarnings refused("Paged world draw handoff unavailable");
 		scene.world_node->set_world(second);
 		REQUIRE(donor->keep_until_replaced.load());
@@ -1128,6 +1158,51 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		CHECK(state.hlod_snapshot == donor);
 		CHECK(donor->is_current());
 		CHECK(state.hlod_world_draw_records > 0);
+		if (hold_ends) {
+			// The hold is for the retries of the exchange. A submission refused for another reason ends it, be it of the first retry
+			// or the plain one after the last: nothing tries that one again, and the cleared world must not stay on the screen.
+			const int handoffs = p_exchange == PagedExchange::LAST_TRY_REFUSED ? 4 : 1; // The first try and three more.
+			while (refused.count < handoffs) {
+				const int before = refused.count;
+				const auto again = TestGaussianSplatting::gs_pump_until([&]() {
+					RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+					CHECK(render_frame(scene.tree, renderer, target, view).world > 0);
+					return renderer->get_incoming_world_state() == Incoming::READY;
+				});
+				if (!again.ready()) { FAIL("retry ", before, " never staged: ", again.describe()); return; }
+				// Not the budget the submission is admitted under. It refuses the handoff also when the retry has outputs of its own.
+				state.hlod_incoming.lower_g = 1;
+				ERR_PRINT_OFF;
+				RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+				ERR_PRINT_ON;
+				if (refused.count != before + 1) { FAIL("premise: retry ", before, " was not refused"); return; }
+				CHECK(donor->keep_until_replaced.load());
+			}
+			GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+			director->test_fail_next_world_submission(ERR_INVALID_PARAMETER);
+			const auto asked = TestGaussianSplatting::gs_pump_until([&]() {
+				CHECK(donor->is_current());
+				CHECK(render_frame(scene.tree, renderer, target, view).world > 0);
+				ERR_PRINT_OFF;
+				RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+				ERR_PRINT_ON;
+				return director->test_next_submission_error == OK;
+			});
+			if (!asked.ready()) {
+				director->test_fail_next_world_submission(OK);
+				FAIL("the refused world was not submitted again: ", asked.describe());
+				return;
+			}
+			CHECK(refused.count == handoffs);
+			CHECK(scene.world_node->get_world() == second);
+			CHECK(state.hlod_snapshot == donor);
+			CHECK_FALSE(donor->keep_until_replaced.load());
+			CHECK_FALSE(donor->is_current());
+			scene.world_node->apply_world(); // The game asks again.
+			arrives(donor, true);
+			CHECK(state.hlod_route_ledger.peak_bytes() <= tight);
+			return;
+		}
 		arrives(donor, false);
 		CHECK(state.hlod_route_ledger.peak_bytes() <= tight);
 		return;
@@ -1281,7 +1356,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	check_paged_exchange(PagedExchange::LOWER_NOW);
 }
 
-TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange after lowering G keeps retiring storage under the active limit") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange after lowering G applies the new limit at once and stays within the margin") {
 	check_paged_exchange(PagedExchange::LOWER_FIRST);
 }
 
@@ -1311,6 +1386,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 
 TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange keeps a cleared donor after a refused handoff") {
 	check_paged_exchange(PagedExchange::DONOR_CLEARED);
+	check_paged_exchange(PagedExchange::RETRY_REFUSED);
+	check_paged_exchange(PagedExchange::LAST_TRY_REFUSED);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange keeps the cleared donor when target metadata changes after READY") {
@@ -2028,6 +2105,10 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	scene.world_node->set_world(world);
 	scene.world_node->apply_world();
 	scene.tree->process(0.0);
+	// #2012: the first grid is the first view's. One made for no view takes memory and is priced as if a view had drawn it.
+	if (renderer->get_tile_renderer().is_null()) { FAIL("premise: the install created no tile renderer"); return; }
+	CHECK_MESSAGE(renderer->get_tile_renderer()->get_provisioned_viewport() == Vector2i(), "a tile grid of ",
+			String(renderer->get_tile_renderer()->get_provisioned_viewport()), " before the first view");
 	CHECK_MESSAGE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED, "admission at install ",
 			gs_hlod_budget::world_admission_name(state.hlod_world_admission));
 	CHECK_MESSAGE(state.hlod_world_admission_reason == String("hlod_world_over_budget_class:coarsest_cut_exceeds_world_class"),
@@ -3181,6 +3262,95 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	REQUIRE_MESSAGE(state.hlod_streamer.ptr() == streamer, "forcing premise: the pool was rebuilt, the object did not come and go in place");
 	CHECK_MESSAGE(with_object >= before + object_bytes, "the root's pool was not priced with the object");
 	CHECK_MESSAGE(state.hlod_root_pool_bytes + object_bytes <= with_object, "the root's pool is still priced with the object that left");
+}
+
+// #2012: a small view A and a large view B, and room for the coarsest cut beside A only. The case above lets A settle first. Here both ask for
+// a new world from the first frame, or A joins while B is dark. B is refused alone and by name, whichever asks first and with or without an
+// object: the world must not be refused for the size of B while A asks for it as well.
+// Mutations, red: the world refused for the largest view of two; a refused world admitted again for the largest view only.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a new world that fits one of two views draws there from the start, and the other view is refused alone") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_two_new_views_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct RemovePackage {
+		String path;
+		~RemovePackage() { DirAccess::remove_absolute(path); }
+	} remove_package{ path };
+	const Ref<GaussianSplatWorld> paged = paged_wall_world(path, 65536);
+	if (paged.is_null()) { FAIL("the V4 package could not be written or loaded as a paged world"); return; }
+	static constexpr int FRAMES = 40, ALONE = 120, BUDGET_MB = 96;
+	enum { A = 1, B = 2 };
+	const struct {
+		String name;
+		int alone; // The views of the frames before `together`.
+		bool together, b_first;
+	} arms[] = { { "A alone", A, false, false }, { "B alone", B, false, false }, { "A before B", 0, true, false }, { "B before A", 0, true, true }, { "A joins B", B, true, true } };
+	ScopedSetting budget(BUDGET_KEY, BUDGET_MB);
+	for (int object = 0; object < 2; ++object) {
+		for (const auto &arm : arms) {
+			const String name = arm.name + (object ? ", with an object" : ", without an object");
+			Scene scene(object != 0, true);
+			scene.add_world(paged);
+			const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+			if (renderer.is_null()) { FAIL(name, ": no renderer"); return; }
+			const auto &state = renderer->get_resource_state();
+			TestGaussianSplatting::GsTestPresentTarget targets[2] = { TestGaussianSplatting::GsTestPresentTarget(VIEW_SIZE), TestGaussianSplatting::GsTestPresentTarget(Size2i(1280, 1280)) };
+			if (!targets[0].is_valid() || !targets[1].is_valid()) { FAIL(name, ": present target: ", targets[0].get_failure(), targets[1].get_failure()); return; }
+			View views[2] = { View(targets[0]), View(targets[1]) };
+			bool world[2] = {};
+			String reason[2];
+			const auto frame = [&](int p_views) {
+				scene.tree->process(0.0);
+				for (int i = 0; i < 2; ++i) {
+					const int v = arm.b_first ? 1 - i : i;
+					world[v] = false;
+					if (!(p_views & (v == 0 ? A : B)) || !targets[v].clear_to_black()) { continue; }
+					renderer->render_scene_instance(&views[v].render);
+					reason[v] = state.hlod_reason;
+					world[v] = state.hlod_world_draw_records > 0 && lit_pixels_in_rows(targets[v], targets[v].get_size().y / 3, targets[v].get_size().y) > 0;
+				}
+				advance_device_frame();
+			};
+			int drawn_b = 0;
+			if (arm.alone == B) {
+				for (int i = 0; i < ALONE; ++i) {
+					frame(B);
+					drawn_b += world[1] ? 1 : 0;
+				}
+				REQUIRE_MESSAGE(drawn_b == 0, name, ": forcing premise: the world fits beside B, it drew ", drawn_b, " frames");
+				CHECK_MESSAGE((!reason[1].is_empty() && reason[1] != String("active")), name, ": B is dark without a reason");
+				if (!arm.together) { continue; }
+			}
+			const int views_asked = arm.together ? A | B : A;
+			int settled = 0;
+			const auto returned = TestGaussianSplatting::gs_pump_until([&]() {
+				frame(views_asked);
+				drawn_b += world[1] ? 1 : 0;
+				settled = world[0] ? settled + 1 : 0;
+				return settled >= 8;
+			});
+			const bool draws = returned.ready();
+			MESSAGE(name, ": A draws ", draws, " after ", returned.frames, " frames (", reason[0], "), B drew ", drawn_b, " (", reason[1], "), world ",
+					String(gs_hlod_budget::world_admission_name(state.hlod_world_admission)), " ", state.hlod_world_admission_reason);
+			if (!arm.together) {
+				REQUIRE_MESSAGE(draws, name, ": forcing premise: the world does not fit beside A (", state.hlod_reason, ")");
+				continue;
+			}
+			CHECK_MESSAGE(draws, name, ": A stays dark (", reason[0], ")");
+			if (!draws) { continue; }
+			int dark_a = 0, unnamed = 0;
+			for (int i = 0; i < FRAMES; ++i) {
+				frame(views_asked);
+				dark_a += world[0] ? 0 : 1;
+				drawn_b += world[1] ? 1 : 0;
+				unnamed += reason[1] == String("hlod_view_size_memory_limit") ? 0 : 1;
+			}
+			CHECK_MESSAGE(dark_a == 0, name, ": A was dark in ", dark_a, " of ", FRAMES, " frames");
+			CHECK_MESSAGE(drawn_b == 0, name, ": forcing premise: B fits beside A, it drew ", drawn_b, " frames");
+			CHECK_MESSAGE(unnamed == 0, name, ": B was refused under another name in ", unnamed, " frames (", reason[1], ")");
+			CHECK_MESSAGE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM, name, ": the world was refused for both");
+			CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= uint64_t(BUDGET_MB) << 20, name, ": route peak ", state.hlod_route_ledger.peak_bytes(), " over G");
+		}
+	}
 }
 
 // #1716: the one refinement of a re-priced pool meets a resize. The grid the larger view needs came into the refinement's

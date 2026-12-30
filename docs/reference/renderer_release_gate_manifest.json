@@ -239,7 +239,7 @@
       },
       {
         "name": "RouteBudgetSceneTree",
-        "minimum_test_cases": 74,
+        "minimum_test_cases": 75,
         "allow_skips": false,
         "allow_timeout": false,
         "allow_rid_leaks": false,
@@ -472,6 +472,8 @@
           "nodes_loaded": 1000,
           "nodes_evicted": 1000,
           "moving_frames": 1000,
+          "minimum_readback_samples_while_moving": 1,
+          "minimum_readback_samples_at_checkpoints": 1,
           "checkpoints": 16
         },
         "maximum_values": {
@@ -480,6 +482,11 @@
           "checkpoints_not_complete": 0,
           "cold_start_s": 3.5,
           "overlap_drops_at_checkpoints": 0,
+          "overlap_drops_while_moving": 0,
+          "raster_tile_cap_drop_events_at_checkpoints": 0,
+          "raster_tile_cap_drop_events_while_moving": 0,
+          "sampled_dropped_records_at_checkpoints": 0,
+          "sampled_dropped_records_while_moving": 0,
           "vram_share_of_limit": 1.0,
           "exit_code": 0
         }
