@@ -86,6 +86,7 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "hlod_emergency_brake_reason", "structGaussianRenderFacadeState_1_1ResourceState.html#a97642024a620915133a03eb2373977dc", null ],
     [ "hlod_emergency_brake_warned_causes", "structGaussianRenderFacadeState_1_1ResourceState.html#a06c6e07e0bc957b864baf61ff1e328a1", null ],
     [ "hlod_estimated_records", "structGaussianRenderFacadeState_1_1ResourceState.html#a374df7c03e3e2cfc68dc11c814b880fa", null ],
+    [ "hlod_first_overlap_return", "structGaussianRenderFacadeState_1_1ResourceState.html#a5ddfb6af0ed29b3bb48befe480d9da04", null ],
     [ "hlod_frame_active", "structGaussianRenderFacadeState_1_1ResourceState.html#ad1df657e4c9237f66ca3c2b27d12d30c", null ],
     [ "hlod_frame_over_budget_frames", "structGaussianRenderFacadeState_1_1ResourceState.html#aa6141dda73a166c100fee069d8c37ab8", null ],
     [ "hlod_frame_over_budget_growth_bytes", "structGaussianRenderFacadeState_1_1ResourceState.html#a2138654a35e456da7d8919ccc4cb0c6d", null ],

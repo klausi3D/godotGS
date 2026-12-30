@@ -1,5 +1,14 @@
 var NAVTREEINDEX41 =
 {
+"structGaussianRenderPipeline_1_1StageMetrics.html#a051a898adcea62fccb36f2a8c202b0a9":[0,0,7,10,9],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a051a898adcea62fccb36f2a8c202b0a9":[1,0,6,10,9],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a1296a4f066c88af771c049f20188575e":[0,0,7,10,2],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a1296a4f066c88af771c049f20188575e":[1,0,6,10,2],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a19ba0b5e413cb832cd5eb63c444ea635":[0,0,7,10,14],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a19ba0b5e413cb832cd5eb63c444ea635":[1,0,6,10,14],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a1fc7c6c43a20916b1d4632458e627c87":[0,0,7,10,18],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a1fc7c6c43a20916b1d4632458e627c87":[1,0,6,10,18],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a33e6e54cb1588bd75224e18e83034d88":[0,0,7,10,7],
 "structGaussianRenderPipeline_1_1StageMetrics.html#a33e6e54cb1588bd75224e18e83034d88":[1,0,6,10,7],
 "structGaussianRenderPipeline_1_1StageMetrics.html#a3f4c3d88b16da6da1079adab17ec7776":[0,0,7,10,1],
 "structGaussianRenderPipeline_1_1StageMetrics.html#a3f4c3d88b16da6da1079adab17ec7776":[1,0,6,10,1],
@@ -240,14 +249,5 @@ var NAVTREEINDEX41 =
 "structGaussianSplatAsset_1_1PayloadSnapshot.html#aa996c3e698d761857c71ae55c55626d9":[1,0,91,0,5],
 "structGaussianSplatAsset_1_1PayloadSnapshot.html#aac07ac22ad51240ec408a3d271aca6c3":[1,0,91,0,13],
 "structGaussianSplatAsset_1_1PayloadSnapshot.html#ab0f1592556ddf944144213ab741b5303":[1,0,91,0,9],
-"structGaussianSplatAsset_1_1PayloadSnapshot.html#ab6377c573ba929720b8e0c64048c042d":[1,0,91,0,17],
-"structGaussianSplatAsset_1_1PayloadSnapshot.html#abe40b7f7bc781fbf14b7cb73e59b0b24":[1,0,91,0,20],
-"structGaussianSplatAsset_1_1PayloadSnapshot.html#abff1365f9c7f8f940b14d8ec74805624":[1,0,91,0,1],
-"structGaussianSplatAsset_1_1PayloadSnapshot.html#ac6c984119bb5fb1bc137df29791e0886":[1,0,91,0,21],
-"structGaussianSplatAsset_1_1PayloadSnapshot.html#acd9c25bc3f52c53c9c109a440b1dd755":[1,0,91,0,3],
-"structGaussianSplatAsset_1_1PayloadSnapshot.html#ad52f023895ea4de11bbe3bb816b73cb5":[1,0,91,0,14],
-"structGaussianSplatAsset_1_1PayloadSnapshot.html#adcba55325dc9c7cc049badaec4f0422a":[1,0,91,0,10],
-"structGaussianSplatAsset_1_1PayloadSnapshot.html#ae2c8f8eceed7b4afa62c259d58e505e3":[1,0,91,0,18],
-"structGaussianSplatAsset_1_1PayloadSnapshot.html#af422cf8c58782a104c0e461e2170851c":[1,0,91,0,7],
-"structGaussianSplatAsset_1_1PayloadSnapshot.html#af76677bc66bc172a72b22c1dbfcf17b3":[1,0,91,0,8]
+"structGaussianSplatAsset_1_1PayloadSnapshot.html#ab6377c573ba929720b8e0c64048c042d":[1,0,91,0,17]
 };

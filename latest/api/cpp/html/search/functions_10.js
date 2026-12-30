@@ -96,7 +96,7 @@ var searchData=
   ['prepare_5fhlod_5fframe_93',['prepare_hlod_frame',['../classGaussianSplatRenderer.html#a1f317102714da2bf2286b7476c613f0b',1,'GaussianSplatRenderer']]],
   ['prepare_5fhlod_5flight_5fview_5fcasters_94',['prepare_hlod_light_view_casters',['../classGaussianSplatRenderer.html#af5532882d3981b8208f8113370d293dc',1,'GaussianSplatRenderer']]],
   ['prepare_5fhlod_5flight_5fviews_95',['prepare_hlod_light_views',['../classGaussianSplatRenderer.html#ad40bb384b372efcc68e3acac83fe1de2',1,'GaussianSplatRenderer']]],
-  ['prepare_5fhlod_5fscratch_96',['prepare_hlod_scratch',['../classTileRenderer.html#a6c56141486974d3a3d3c15a1530a78aa',1,'TileRenderer']]],
+  ['prepare_5fhlod_5fscratch_96',['prepare_hlod_scratch',['../classTileRenderer.html#aba1de5ec119873674dad6734181eda60',1,'TileRenderer']]],
   ['prepare_5fhlod_5fshadow_5flight_97',['prepare_hlod_shadow_light',['../classGaussianSplatRenderer.html#adfcd4ef421d9a95f5f0a4b043634dc9a',1,'GaussianSplatRenderer']]],
   ['prepare_5flight_98',['prepare_light',['../namespacegs__shadow__refresh.html#a1ef7911a754a0a2915224a8b1e55ee07',1,'gs_shadow_refresh']]],
   ['prepare_5fnext_5ftile_5fcounts_5fbuffer_99',['prepare_next_tile_counts_buffer',['../structGaussianSplatting_1_1TileGlobalSortResources.html#a6c77966c9aac4850ecd6db1e25440715',1,'GaussianSplatting::TileGlobalSortResources']]],

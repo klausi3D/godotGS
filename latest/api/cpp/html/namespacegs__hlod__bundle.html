@@ -149,6 +149,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a7667be2d4b50290bc4ab701ec5885ed7" id="r_a7667be2d4b50290bc4ab701ec5885ed7"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7667be2d4b50290bc4ab701ec5885ed7">rows_refusal</a> (const <a class="el" href="structgs__hlod__bundle_1_1Rows.html">Rows</a> &amp;p_rows, uint64_t p_node_count, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_region)</td></tr>
 <tr class="memitem:a516dfc9247839f48e871303ca79883ad" id="r_a516dfc9247839f48e871303ca79883ad"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a516dfc9247839f48e871303ca79883ad">pack_instance_rows</a> (const <a class="el" href="structgs__hlod__bundle_1_1Rows.html">Rows</a> &amp;p_rows, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_region, LocalVector&lt; <a class="el" href="structInstanceDataGPU.html">InstanceDataGPU</a> &gt; &amp;r_packed)</td></tr>
 <tr class="memitem:a851658f14e579b533b96e30e59fbca30" id="r_a851658f14e579b533b96e30e59fbca30"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a851658f14e579b533b96e30e59fbca30">bundle_bytes</a> (uint64_t p_node_count, uint64_t p_records, bool p_relative, bool p_quantized, uint32_t p_capacity, uint32_t p_rows, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_region)</td></tr>
+<tr class="memitem:a98b7edd190e339e93e6ce86f3ff4cb9e" id="r_a98b7edd190e339e93e6ce86f3ff4cb9e"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a98b7edd190e339e93e6ce86f3ff4cb9e">draw_splat_bound</a> (uint32_t p_capacity, bool p_objects_only, uint64_t p_row_splats)</td></tr>
 <tr class="memitem:a73e1a358a0b3d8534bec90592ed9f75f" id="r_a73e1a358a0b3d8534bec90592ed9f75f"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a73e1a358a0b3d8534bec90592ed9f75f">world_floor_splats</a> (uint64_t p_cap)</td></tr>
 <tr class="memitem:a0e682feb207966eb2fb925bc9c069d6c" id="r_a0e682feb207966eb2fb925bc9c069d6c"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0e682feb207966eb2fb925bc9c069d6c">world_keep_splats</a> (uint64_t p_cap, uint64_t p_world_min)</td></tr>
 <tr class="memitem:af97b4304b12b777669c0901bb216e89b" id="r_af97b4304b12b777669c0901bb216e89b"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af97b4304b12b777669c0901bb216e89b">object_share_splats</a> (uint64_t p_cap, bool p_world_present=true, uint64_t p_world_min=<a class="el" href="#a0501278f9c17f1e4e3dd9f8d72790338">WORLD_MIN_UNKNOWN</a>)</td></tr>
@@ -603,6 +604,40 @@ Variables</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_region</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a98b7edd190e339e93e6ce86f3ff4cb9e" name="a98b7edd190e339e93e6ce86f3ff4cb9e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a98b7edd190e339e93e6ce86f3ff4cb9e">&#9670;&#160;</a></span>draw_splat_bound()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_bundle::draw_splat_bound </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_capacity</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_objects_only</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_row_splats</em></span>&#160;)</td>
         </tr>
       </table>
   </td>

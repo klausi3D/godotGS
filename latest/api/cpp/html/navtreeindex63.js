@@ -1,5 +1,17 @@
 var NAVTREEINDEX63 =
 {
+"structgs__hlod__auto__route_1_1WorldInputs.html#ab526d247a90e7e371a3cad3dd5d039ea":[1,0,16,0,0],
+"structgs__hlod__auto__route_1_1WorldInputs.html#abea030547d8053b856760a74243e2c4e":[0,0,23,0,2],
+"structgs__hlod__auto__route_1_1WorldInputs.html#abea030547d8053b856760a74243e2c4e":[1,0,16,0,2],
+"structgs__hlod__auto__route_1_1WorldPlan.html":[0,0,23,1],
+"structgs__hlod__auto__route_1_1WorldPlan.html":[1,0,16,1],
+"structgs__hlod__auto__route_1_1WorldPlan.html#a417d729a4cb57c792a749bbaa38be0d9":[0,0,23,1,1],
+"structgs__hlod__auto__route_1_1WorldPlan.html#a417d729a4cb57c792a749bbaa38be0d9":[1,0,16,1,1],
+"structgs__hlod__auto__route_1_1WorldPlan.html#a6ccdfeba0a577c0f8932199bb048c703":[0,0,23,1,0],
+"structgs__hlod__auto__route_1_1WorldPlan.html#a6ccdfeba0a577c0f8932199bb048c703":[1,0,16,1,0],
+"structgs__hlod__budget_1_1ClassInputs.html":[0,0,24,4],
+"structgs__hlod__budget_1_1ClassInputs.html":[1,0,17,4],
+"structgs__hlod__budget_1_1ClassInputs.html#a1546fdfb2a4d7ed883e098d4d90a6cf8":[0,0,24,4,11],
 "structgs__hlod__budget_1_1ClassInputs.html#a1546fdfb2a4d7ed883e098d4d90a6cf8":[1,0,17,4,11],
 "structgs__hlod__budget_1_1ClassInputs.html#a1a916dd045696f5ba92ff15532c39349":[0,0,24,4,15],
 "structgs__hlod__budget_1_1ClassInputs.html#a1a916dd045696f5ba92ff15532c39349":[1,0,17,4,15],
@@ -237,17 +249,5 @@ var NAVTREEINDEX63 =
 "structgs__hlod__budget_1_1WorldDecision.html":[1,0,17,7],
 "structgs__hlod__budget_1_1WorldDecision.html#a3daf0166f2b4ad4a0a122eac56defd55":[0,0,24,7,6],
 "structgs__hlod__budget_1_1WorldDecision.html#a3daf0166f2b4ad4a0a122eac56defd55":[1,0,17,7,6],
-"structgs__hlod__budget_1_1WorldDecision.html#a3defea7c3f17b25091d0fd5d32fa0086":[0,0,24,7,4],
-"structgs__hlod__budget_1_1WorldDecision.html#a3defea7c3f17b25091d0fd5d32fa0086":[1,0,17,7,4],
-"structgs__hlod__budget_1_1WorldDecision.html#a42c5ced520b729392d90e5474aeff25c":[0,0,24,7,0],
-"structgs__hlod__budget_1_1WorldDecision.html#a42c5ced520b729392d90e5474aeff25c":[1,0,17,7,0],
-"structgs__hlod__budget_1_1WorldDecision.html#a7475270a9622681ad96818b9e194bd0c":[0,0,24,7,2],
-"structgs__hlod__budget_1_1WorldDecision.html#a7475270a9622681ad96818b9e194bd0c":[1,0,17,7,2],
-"structgs__hlod__budget_1_1WorldDecision.html#a89c1400e04b43d779673ff13f9f5da73":[0,0,24,7,5],
-"structgs__hlod__budget_1_1WorldDecision.html#a89c1400e04b43d779673ff13f9f5da73":[1,0,17,7,5],
-"structgs__hlod__budget_1_1WorldDecision.html#ab0fba4e05d940b987f3d46d3b2120844":[0,0,24,7,1],
-"structgs__hlod__budget_1_1WorldDecision.html#ab0fba4e05d940b987f3d46d3b2120844":[1,0,17,7,1],
-"structgs__hlod__budget_1_1WorldDecision.html#ab8c73e90059580717584e366c3d0002b":[0,0,24,7,7],
-"structgs__hlod__budget_1_1WorldDecision.html#ab8c73e90059580717584e366c3d0002b":[1,0,17,7,7],
-"structgs__hlod__budget_1_1WorldDecision.html#aedceb8c6b4c5b1b6237348f3fc9f80e7":[0,0,24,7,3]
+"structgs__hlod__budget_1_1WorldDecision.html#a3defea7c3f17b25091d0fd5d32fa0086":[0,0,24,7,4]
 };

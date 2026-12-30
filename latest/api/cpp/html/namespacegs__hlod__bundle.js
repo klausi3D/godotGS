@@ -39,6 +39,7 @@ var namespacegs__hlod__bundle =
     [ "creation_host_staged_bytes", "namespacegs__hlod__bundle.html#af9f720af74313a654566d6ebebb0157e", null ],
     [ "dense_id_for_asset", "namespacegs__hlod__bundle.html#ac12c9dcf8bad844866d0e79a1277306b", null ],
     [ "dense_id_for_asset", "namespacegs__hlod__bundle.html#a3b584f5a796f2a4fe8de8d645f053a13", null ],
+    [ "draw_splat_bound", "namespacegs__hlod__bundle.html#a98b7edd190e339e93e6ce86f3ff4cb9e", null ],
     [ "hlod_contract_change_action", "namespacegs__hlod__bundle.html#ac0f506feec3593adc65f3b8f7a324e6b", null ],
     [ "instance_camera_offset", "namespacegs__hlod__bundle.html#a16414fbf154011e40982799ac0ee909e", null ],
     [ "object_share_records", "namespacegs__hlod__bundle.html#ae1e3300ff5045890136755c3b4799836", null ],

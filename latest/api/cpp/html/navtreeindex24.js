@@ -1,5 +1,11 @@
 var NAVTREEINDEX24 =
 {
+"namespaceFloat16Utils.html#a903afad91fbd4d91037278650ab40f93":[0,0,0,5],
+"namespaceFloat16Utils.html#ac7ef3328689ec4454c045d0189581802":[0,0,0,14],
+"namespaceFloat16Utils.html#ad30d586c7e86fd0f72477d89a49f2b3f":[0,0,0,11],
+"namespaceFloat16Utils.html#ad74af289a4b62d599a589458b924fa54":[0,0,0,2],
+"namespaceFloat16Utils.html#ae5d01234485d894f18b0a592646136d7":[0,0,0,16],
+"namespaceFloat16Utils.html#ae94e3aaedc72714f65e0ddef18b30f08":[0,0,0,7],
 "namespaceFloat16Utils.html#afbd8cadebbee8d40ded6edf3a4196859":[0,0,0,8],
 "namespaceGPUSortingConstants.html":[0,0,14],
 "namespaceGPUSortingConstants.html#a275b1787bebeb947be42da11d9fcf2b6":[0,0,14,1],
@@ -243,11 +249,5 @@ var NAVTREEINDEX24 =
 "namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a769b871c128ce6a6bc68887e94807b66ae41d2bb3cc851f91f4aa4ed715ba274b":[0,0,12,0,7,8],
 "namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a76e241213c4d35bc36d98de27f9821e7":[0,0,12,0,12],
 "namespaceGaussianSplatting_1_1ComputeInfrastructure.html#aa0127815ac941876da1579b8048ddb84":[0,0,12,0,8],
-"namespaceGaussianSplatting_1_1ComputeInfrastructure.html#ab69c2bdf4111bc0616e63505a6de1fca":[0,0,12,0,15],
-"namespaceGaussianSplatting_1_1ComputeInfrastructure.html#ab73496c57820b8d001d6c25f9e978ade":[0,0,12,0,9],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html":[0,0,12,2],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a07d2ebc7d843be2821ed2085ce182f15":[0,0,12,2,20],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a0cfe181a3b715bcf64388c19f655d58b":[0,0,12,2,30],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a22d53e8de109bffd29e1141ce410b990":[0,0,12,2,25],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16cab":[0,0,12,2,11]
+"namespaceGaussianSplatting_1_1ComputeInfrastructure.html#ab69c2bdf4111bc0616e63505a6de1fca":[0,0,12,0,15]
 };

@@ -12,6 +12,7 @@ var hlod__world__instances_8h =
     [ "gs_hlod_bundle::append_instance_draws", "namespacegs__hlod__bundle.html#ad739b0403060b68c090f07981bdd0b2c", null ],
     [ "gs_hlod_bundle::bundle_bytes", "namespacegs__hlod__bundle.html#a851658f14e579b533b96e30e59fbca30", null ],
     [ "gs_hlod_bundle::dense_id_for_asset", "namespacegs__hlod__bundle.html#a3b584f5a796f2a4fe8de8d645f053a13", null ],
+    [ "gs_hlod_bundle::draw_splat_bound", "namespacegs__hlod__bundle.html#a98b7edd190e339e93e6ce86f3ff4cb9e", null ],
     [ "gs_hlod_bundle::instance_camera_offset", "namespacegs__hlod__bundle.html#a16414fbf154011e40982799ac0ee909e", null ],
     [ "gs_hlod_bundle::object_share_records", "namespacegs__hlod__bundle.html#ae1e3300ff5045890136755c3b4799836", null ],
     [ "gs_hlod_bundle::object_share_records", "namespacegs__hlod__bundle.html#a6b9847f6bcac53659df7f0c213f0f635", null ],

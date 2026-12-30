@@ -1,5 +1,9 @@
 var structTileAsyncReadback_1_1AsyncOverflowState =
 [
+    [ "expire", "structTileAsyncReadback_1_1AsyncOverflowState.html#ac57ab98f63abbdd11bd1af30bbbae077", null ],
+    [ "on_readback", "structTileAsyncReadback_1_1AsyncOverflowState.html#a726990ac7e60d94191ceff4346d4fada", null ],
+    [ "async_frame_serial", "structTileAsyncReadback_1_1AsyncOverflowState.html#a8620b3ae2be7298a1588ba2c9d833d39", null ],
+    [ "async_records", "structTileAsyncReadback_1_1AsyncOverflowState.html#a9cdb24753dab1f98b23dd58744b93014", null ],
     [ "count_cpu_draw_domain_count", "structTileAsyncReadback_1_1AsyncOverflowState.html#a6b82a2bc2744c993a5f82344de2d93d1", null ],
     [ "first_frame_complete", "structTileAsyncReadback_1_1AsyncOverflowState.html#a590d8adafdf013389ded0010963d732e", null ],
     [ "last_unclamped_total", "structTileAsyncReadback_1_1AsyncOverflowState.html#ad7d4599c9c6129d5e8b6328001c00300", null ],

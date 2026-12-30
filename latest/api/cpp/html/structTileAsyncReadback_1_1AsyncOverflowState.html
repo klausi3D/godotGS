@@ -94,6 +94,11 @@ $(function(){initNavTree('structTileAsyncReadback_1_1AsyncOverflowState.html',''
 
 <p><code>#include &lt;<a class="el" href="tile__render__async__readback_8h_source.html">tile_render_async_readback.h</a>&gt;</code></p>
 <table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
+Public Member Functions</h2></td></tr>
+<tr class="memitem:ac57ab98f63abbdd11bd1af30bbbae077" id="r_ac57ab98f63abbdd11bd1af30bbbae077"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac57ab98f63abbdd11bd1af30bbbae077">expire</a> (uint64_t p_serial)</td></tr>
+<tr class="memitem:a726990ac7e60d94191ceff4346d4fada" id="r_a726990ac7e60d94191ceff4346d4fada"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a726990ac7e60d94191ceff4346d4fada">on_readback</a> (const Vector&lt; uint8_t &gt; &amp;p_data, uint64_t p_request_frame_serial)</td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
 <tr class="memitem:a1b37a26286c7dee259122f81174d593a" id="r_a1b37a26286c7dee259122f81174d593a"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1b37a26286c7dee259122f81174d593a">pending_readback</a> = false</td></tr>
@@ -104,10 +109,87 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a6b82a2bc2744c993a5f82344de2d93d1" id="r_a6b82a2bc2744c993a5f82344de2d93d1"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6b82a2bc2744c993a5f82344de2d93d1">count_cpu_draw_domain_count</a> = 0</td></tr>
 <tr class="memitem:a3446a6d8740cc21f250ad0dd4f85f600" id="r_a3446a6d8740cc21f250ad0dd4f85f600"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3446a6d8740cc21f250ad0dd4f85f600">requested_cpu_draw_domain_count</a> = 0</td></tr>
 <tr class="memitem:a36c2024524a86c21a0e0aef200ae86dd" id="r_a36c2024524a86c21a0e0aef200ae86dd"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a36c2024524a86c21a0e0aef200ae86dd">sampled_records</a> = 0</td></tr>
+<tr class="memitem:a9cdb24753dab1f98b23dd58744b93014" id="r_a9cdb24753dab1f98b23dd58744b93014"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9cdb24753dab1f98b23dd58744b93014">async_records</a> = 0</td></tr>
+<tr class="memitem:a8620b3ae2be7298a1588ba2c9d833d39" id="r_a8620b3ae2be7298a1588ba2c9d833d39"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8620b3ae2be7298a1588ba2c9d833d39">async_frame_serial</a> = 0</td></tr>
 <tr class="memitem:ad85e9f72209d49bec564fde3a7071632" id="r_ad85e9f72209d49bec564fde3a7071632"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad85e9f72209d49bec564fde3a7071632">sampled_frame_serial</a> = 0</td></tr>
 <tr class="memitem:ae03292670e9f55b3a3df4cc9172d1a6d" id="r_ae03292670e9f55b3a3df4cc9172d1a6d"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae03292670e9f55b3a3df4cc9172d1a6d">sampled_cpu_draw_domain_count</a> = 0</td></tr>
 </table>
+<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
+<a id="ac57ab98f63abbdd11bd1af30bbbae077" name="ac57ab98f63abbdd11bd1af30bbbae077"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac57ab98f63abbdd11bd1af30bbbae077">&#9670;&#160;</a></span>expire()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool TileAsyncReadback::AsyncOverflowState::expire </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_serial</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a726990ac7e60d94191ceff4346d4fada" name="a726990ac7e60d94191ceff4346d4fada"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a726990ac7e60d94191ceff4346d4fada">&#9670;&#160;</a></span>on_readback()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void TileAsyncReadback::AsyncOverflowState::on_readback </td>
+          <td>(</td>
+          <td class="paramtype">const Vector&lt; uint8_t &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_data</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_request_frame_serial</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
+<a id="a8620b3ae2be7298a1588ba2c9d833d39" name="a8620b3ae2be7298a1588ba2c9d833d39"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8620b3ae2be7298a1588ba2c9d833d39">&#9670;&#160;</a></span>async_frame_serial</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t TileAsyncReadback::AsyncOverflowState::async_frame_serial = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a9cdb24753dab1f98b23dd58744b93014" name="a9cdb24753dab1f98b23dd58744b93014"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9cdb24753dab1f98b23dd58744b93014">&#9670;&#160;</a></span>async_records</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t TileAsyncReadback::AsyncOverflowState::async_records = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a6b82a2bc2744c993a5f82344de2d93d1" name="a6b82a2bc2744c993a5f82344de2d93d1"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a6b82a2bc2744c993a5f82344de2d93d1">&#9670;&#160;</a></span>count_cpu_draw_domain_count</h2>
 

@@ -295,7 +295,9 @@ var annotated_dup =
     ] ],
     [ "gs_hlod_objects_only", "namespacegs__hlod__objects__only.html", [
       [ "Inputs", "structgs__hlod__objects__only_1_1Inputs.html", "structgs__hlod__objects__only_1_1Inputs" ],
-      [ "Plan", "structgs__hlod__objects__only_1_1Plan.html", "structgs__hlod__objects__only_1_1Plan" ]
+      [ "Plan", "structgs__hlod__objects__only_1_1Plan.html", "structgs__hlod__objects__only_1_1Plan" ],
+      [ "FirstOverlap", "structgs__hlod__objects__only_1_1FirstOverlap.html", "structgs__hlod__objects__only_1_1FirstOverlap" ],
+      [ "FirstOverlapReturn", "structgs__hlod__objects__only_1_1FirstOverlapReturn.html", "structgs__hlod__objects__only_1_1FirstOverlapReturn" ]
     ] ],
     [ "gs_hlod_pack", "namespacegs__hlod__pack.html", [
       [ "Params", "structgs__hlod__pack_1_1Params.html", "structgs__hlod__pack_1_1Params" ],

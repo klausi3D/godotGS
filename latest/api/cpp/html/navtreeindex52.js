@@ -1,5 +1,14 @@
 var NAVTREEINDEX52 =
 {
+"structGaussianSplatting_1_1TileShaderResources.html#a425899479d36dd5eaa65bf134b978f0b":[0,0,12,58,33],
+"structGaussianSplatting_1_1TileShaderResources.html#a425899479d36dd5eaa65bf134b978f0b":[1,0,9,57,33],
+"structGaussianSplatting_1_1TileShaderResources.html#a433a6071370054aab50c5c514936fc5b":[0,0,12,58,24],
+"structGaussianSplatting_1_1TileShaderResources.html#a433a6071370054aab50c5c514936fc5b":[1,0,9,57,24],
+"structGaussianSplatting_1_1TileShaderResources.html#a4a489badcfa86831819ba17012dafdc1":[0,0,12,58,10],
+"structGaussianSplatting_1_1TileShaderResources.html#a4a489badcfa86831819ba17012dafdc1":[1,0,9,57,10],
+"structGaussianSplatting_1_1TileShaderResources.html#a4fc48b50b8a4c0d9a4d01e6f92e303e4":[0,0,12,58,9],
+"structGaussianSplatting_1_1TileShaderResources.html#a4fc48b50b8a4c0d9a4d01e6f92e303e4":[1,0,9,57,9],
+"structGaussianSplatting_1_1TileShaderResources.html#a5063bc3b4cd9d40077d1d69878292f56":[0,0,12,58,16],
 "structGaussianSplatting_1_1TileShaderResources.html#a5063bc3b4cd9d40077d1d69878292f56":[1,0,9,57,16],
 "structGaussianSplatting_1_1TileShaderResources.html#a53aa76d6c9366b1d67924201eb3588aa":[0,0,12,58,32],
 "structGaussianSplatting_1_1TileShaderResources.html#a53aa76d6c9366b1d67924201eb3588aa":[1,0,9,57,32],
@@ -240,14 +249,5 @@ var NAVTREEINDEX52 =
 "structGaussianSplatting_1_1TileUniformBuffers.html#aff511037709f5c2d94f6e3eb64dd94a0":[0,0,12,60,10],
 "structGaussianSplatting_1_1TileUniformBuffers.html#aff511037709f5c2d94f6e3eb64dd94a0":[1,0,9,59,10],
 "structGsSplatSceneDepthPush.html":[1,0,159],
-"structGsSplatSceneDepthPush.html#a025e68089476acfbb298c2904c64a2d6":[1,0,159,6],
-"structGsSplatSceneDepthPush.html#a0786450e7e4fbe8899e6f86ddcdc1d20":[1,0,159,1],
-"structGsSplatSceneDepthPush.html#a4feb7795c23c63e45c35c63c04452e45":[1,0,159,7],
-"structGsSplatSceneDepthPush.html#a9b5ec5ea31afb7c9efd3092c0a9681e2":[1,0,159,5],
-"structGsSplatSceneDepthPush.html#a9efbe65dc9b629da88068657101587e2":[1,0,159,3],
-"structGsSplatSceneDepthPush.html#ad7cb60c4f7cd7afb5b6fd84843404d72":[1,0,159,2],
-"structGsSplatSceneDepthPush.html#aee5a4d243e70352c4de6c3fe9c956375":[1,0,159,0],
-"structGsSplatSceneDepthPush.html#affc3226a9ba5608c598e5507b1e05cca":[1,0,159,4],
-"structGsSplatShadowCaster_1_1DeformationUniform.html":[1,0,160,0],
-"structGsSplatShadowCaster_1_1DeformationUniform.html#a142f66d4662e3bf143aedf00b95ddadc":[1,0,160,0,4]
+"structGsSplatSceneDepthPush.html#a025e68089476acfbb298c2904c64a2d6":[1,0,159,6]
 };

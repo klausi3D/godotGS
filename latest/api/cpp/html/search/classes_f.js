@@ -26,6 +26,6 @@ var searchData=
   ['overlapoverflowrecoveryplan_23',['OverlapOverflowRecoveryPlan',['../structGaussianSplatting_1_1OverlapOverflowRecoveryPlan.html',1,'GaussianSplatting']]],
   ['overlapsort_24',['OverlapSort',['../structgs__hlod__budget_1_1OverlapSort.html',1,'gs_hlod_budget']]],
   ['overlapworldneed_25',['OverlapWorldNeed',['../structgs__hlod__bundle_1_1OverlapWorldNeed.html',1,'gs_hlod_bundle']]],
-  ['owner_26',['Owner',['../structgs__shadow__refresh_1_1Owner.html',1,'gs_shadow_refresh']]],
+  ['owner_26',['Owner',['../structgs__hlod__objects__only_1_1FirstOverlapReturn_1_1Owner.html',1,'gs_hlod_objects_only::FirstOverlapReturn::Owner'],['../structgs__shadow__refresh_1_1Owner.html',1,'gs_shadow_refresh::Owner']]],
   ['ownerstats_27',['OwnerStats',['../structgs__hlod__runtime_1_1NodeResidency_1_1OwnerStats.html',1,'gs_hlod_runtime::NodeResidency::OwnerStats'],['../structNodeResidency_1_1OwnerStats.html',1,'NodeResidency::OwnerStats']]]
 ];
