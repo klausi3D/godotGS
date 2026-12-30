@@ -509,6 +509,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Splat objects come back when one of two that share an asset gets another one, also with a tight memory budget.** Before, both
   could stay invisible: buffers of the old picture blocked the new one. Both can still be missing for up to three frames
   (Refs #1975).
+- **Splat objects that all share one asset no longer vanish when it is swapped for one of the same size with a tight memory
+  budget.** Before, they could be missing for up to three frames. An asset with a different number of splats can still leave
+  such a gap (Refs #1975).
+- **A splat asset that is reloaded shows its new content even when a new object does not fit in the memory budget in the same
+  frame.** Before, the old content could stay in the picture (Refs #1975).
 - **Two splat objects that share a large asset are both drawn completely with `enable_packed_stage_data`.** Before, one of them
   could lose splats when the two drew more than 65,535 splats together. The setting is off by default (Refs #1975).
 - **Splats are back in the first picture after an empty view.** Before, a splat object that came back into range, or a region of

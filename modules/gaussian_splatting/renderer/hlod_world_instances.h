@@ -90,7 +90,7 @@ struct InstanceRegion {
 	}
 };
 
-// Holding out new assets may leave the same IDs but new payloads and coverage hints in the admitted set.
+// Holding out new assets may leave the same IDs but new payloads in the admitted set.
 inline bool can_reuse_instance_region(const InstanceRegion &p_prepared, const InstanceRegion &p_candidate,
 		const LocalVector<uint64_t> &p_held_out) {
 	uint32_t admitted = 0;
