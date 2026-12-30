@@ -4409,12 +4409,13 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		}
 	} second;
 	second.parent = scene.parent;
-	// 2 m wide each, side by side: a splat of 0.08 m is about one pixel in the small view.
+	// 2 m wide each, side by side, and far enough away that the larger view fits the overlap storage already held: only its
+	// grid needs room.
 	int side = 0;
 	for (GaussianSplatNode3D *node : { scene.object, second.node }) {
 		node->set_splat_asset(asset);
 		node->set_scale(Vector3(8, 8, 8));
-		node->set_position(Vector3(side++ ? 0.1f : -2.2f, -2.3f, -4.0f));
+		node->set_position(Vector3(side++ ? 0.1f : -2.2f, -2.3f, -11.0f));
 	}
 	scene.parent->add_child(second.node);
 	Ref<GaussianSplatRenderer> renderer = scene.renderer();
@@ -4435,8 +4436,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 			renderer->test_set_hlod_route_limit_override(0);
 		}
 	} clear{ renderer };
-	// No byte is free, so any new grid needs the spare space.
-	const uint64_t limit = ledger.total();
+	// Room for the small buffers of another view, but not for its grid.
+	const uint64_t limit = ledger.total() + gs_hlod_budget::MIB;
 	renderer->test_set_hlod_route_limit_override(int64_t(limit));
 	renderer->test_set_hlod_foreign_device_bytes(int64_t(DeviceVramLedger::gs_limit_for_device(rd->get_device_memory_budget(),
 			GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT)));
@@ -4445,12 +4446,14 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	REQUIRE_MESSAGE(state.hlod_device_guard_frames > guarded, "premise: the guard did not trip");
 	REQUIRE_MESSAGE(state.hlod_instance_region.reserved_records == reserved, "premise: the guard alone took the spare space");
 	renderer->test_reset_hlod_route_peak();
-	TestGaussianSplatting::GsTestPresentTarget larger(Size2i(VIEW_SIZE.x + 64, VIEW_SIZE.y + 32));
+	TestGaussianSplatting::GsTestPresentTarget larger(Size2i(VIEW_SIZE.x * 4, VIEW_SIZE.y * 4));
 	REQUIRE_MESSAGE(larger.is_valid(), "present target: ", larger.get_failure());
 	View larger_view(larger);
+	const uint64_t resizes = state.hlod_device_guard_grid_resizes;
 	int dark = 0, drawn = 0;
 	const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
-		const bool lit = render_frame(scene.tree, renderer, larger, larger_view).object > 0 && state.hlod_frame_active;
+		render_frame(scene.tree, renderer, larger, larger_view);
+		const bool lit = lit_pixels_in_rows(larger, OBJECT_ROWS_BEGIN * 4, OBJECT_ROWS_END * 4) > 0 && state.hlod_frame_active;
 		drawn = lit ? drawn + 1 : 0;
 		dark += lit ? 0 : 1;
 		return drawn >= 8;
@@ -4460,6 +4463,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	CHECK_MESSAGE(shown.ready(), "the pair never drew in the larger view: ", state.hlod_reason, " ", shown.describe());
 	CHECK_MESSAGE(dark <= 1 + due, "the pair was dark in ", dark, " frames: at most the refused one and ", due, " until the rebuild is due");
 	CHECK_MESSAGE(dark > 0, "premise: the larger view fitted beside the spare space");
+	CHECK_MESSAGE(state.hlod_device_guard_grid_resizes > resizes, "premise: no grid was resized under the guard");
 	CHECK(state.hlod_instance_region.reserved_records == 0);
 	CHECK(state.hlod_device_guard_frames > guarded + 1u);
 	CHECK_MESSAGE(ledger.peak_bytes() <= limit, "route peak ", ledger.peak_bytes(), " over ", limit);
