@@ -46,7 +46,7 @@ public:
         bool gpu_culling_enabled = true;
         bool temporal_coherence = true;
 
-        float lod_min_screen_size = 1.5f;
+        float lod_min_screen_size = 1.0f;
         float lod_max_distance = 150.0f;
         bool lod_bias_override = false;
         bool lod_min_screen_size_override = false;

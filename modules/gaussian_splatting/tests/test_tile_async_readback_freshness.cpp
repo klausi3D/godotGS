@@ -154,6 +154,52 @@ TEST_CASE("[TileRenderer][RequiresGPU] Async tile-count readback ignores short p
 	CHECK(state.cached_counts[1] == 13);
 }
 
+// Host only: exercise the request and its real callback without constructing
+// TileRenderer (and thus ShaderRD). A refused view never reaches the prefix pass.
+TEST_CASE("[TileRenderer] A denied scratch frame expires a lost COUNT without fabricating a sample") {
+	auto state = TileRenderer::_test_overflow_state();
+	state.pending_readback = true;
+	state.requested_frame_serial = 41;
+	state.requested_cpu_draw_domain_count = 123;
+	CHECK_FALSE(state.expire(40));
+	CHECK_FALSE(state.expire(49));
+	CHECK(state.pending_readback);
+	CHECK(state.requested_cpu_draw_domain_count == 123u);
+	REQUIRE(state.expire(50));
+	CHECK_FALSE(state.pending_readback);
+	CHECK(state.requested_frame_serial == 0u);
+	CHECK(state.requested_cpu_draw_domain_count == 0u);
+	CHECK_FALSE(state.expire(51));
+	const Vector<uint8_t> lost = _make_overflow_readback_payload(9, 1, 2048);
+	state.on_readback(lost, 41);
+	CHECK_FALSE(state.first_frame_complete);
+	CHECK_FALSE(state.overflow_detected);
+	CHECK(state.async_frame_serial == 0u);
+	CHECK(state.sampled_frame_serial == 0u);
+
+	state.pending_readback = true;
+	state.requested_frame_serial = 52;
+	state.requested_cpu_draw_domain_count = 456;
+	state.on_readback(lost, 41);
+	CHECK(state.pending_readback);
+	CHECK(state.requested_frame_serial == 52u);
+	CHECK_FALSE(state.first_frame_complete);
+	state.on_readback(_make_overflow_readback_payload(17, 0, 17), 52);
+	CHECK(state.first_frame_complete);
+	CHECK_FALSE(state.overflow_detected);
+	CHECK(state.async_frame_serial == 52u);
+	CHECK(state.async_records == 17u);
+	CHECK(state.sampled_cpu_draw_domain_count == 456u);
+
+	state.pending_readback = true;
+	state.requested_frame_serial = 53;
+	REQUIRE(state.expire(62));
+	state.on_readback(lost, 53);
+	CHECK(state.async_frame_serial == 52u);
+	CHECK(state.async_records == 17u);
+	CHECK(state.sampled_frame_serial == 52u);
+}
+
 // Force-link anchor (#178): a doctest TEST_CASE registers via a file-scope static
 // initializer; MSVC drops this whole object from the module static library when
 // nothing references it, silently discarding the cases. test_gaussian_splatting.h

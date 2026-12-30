@@ -161,13 +161,17 @@ public:
     // A previous world's larger projection may prevent a lower G. Allocate the
     // replacement beside it and retain the old RID on any failure.
     bool shrink_hlod_projection(uint32_t p_capacity, uint64_t p_headroom);
+    // Only after a refused standalone replacement. No allocation or credit
+    // until the normal admission observes the old buffer actually retired.
+    bool retire_blocking_hlod_projection(const RenderParams &p_params, uint64_t p_live, uint64_t p_limit);
     // The projection buffer's part of it. A grid resize keeps it (_ensure_resources).
     uint64_t get_hlod_projection_live_bytes() const {
         return projection_buffers.projection_buffer.is_valid() ? uint64_t(projection_buffers.projection_buffer_size) : 0u;
     }
     uint64_t get_region_override_neutral_bytes() const { return neutral_region_overrides.bytes(); }
     uint32_t get_allocated_overlap_capacity() const { return _get_effective_overlap_capacity(); }
-    bool prepare_hlod_scratch(const RenderParams &p_params, uint64_t p_headroom);
+    // Reports only refusal of a valid scratch plan specifically for insufficient headroom.
+    bool prepare_hlod_scratch(const RenderParams &p_params, uint64_t p_headroom, uint64_t *r_denied_bytes = nullptr);
     // What prepare_hlod_scratch(p_params, ..) would charge against its headroom right now (0 when the scratch is already
     // allocated for these params; UINT64_MAX when the params can never be admitted). Same plan as the admission itself,
     // so the HLOD route can reserve the outstanding scratch before any optional growth spends the headroom.
@@ -241,6 +245,13 @@ public:
     uint32_t get_hlod_overlap_measured_records(uint64_t p_since_serial) const;
     bool has_hlod_overlap_measurement(uint64_t p_since_serial) const; // Such a frame was counted, be it with 0 records. A view with nothing to draw is not counted.
     uint64_t get_frame_serial() const { return frame_state.current_frame_serial; }
+    // A generation token only. The RID and its lifetime stay with the tile sorter.
+    uint64_t get_hlod_overlap_keys_id() const;
+    uint64_t get_hlod_overlap_live_storage_bytes() const;
+    void expire_overlap_readback(uint64_t p_serial);
+    uint64_t get_hlod_pending_overlap_serial() const { return async_readback.overflow_state.requested_frame_serial; }
+    uint64_t get_hlod_async_overlap_serial() const { return async_readback.overflow_state.async_frame_serial; }
+    uint32_t get_hlod_async_overlap_records() const { return async_readback.overflow_state.async_records; }
     uint32_t get_hlod_overlap_shrink_failures() const { return global_sort_resources.shrink_failure_count; } // Since the last success.
     // Exchanges the record storage for a smaller one, new before old (TileGlobalSortResources::shrink_records).
     bool shrink_hlod_overlap_storage(uint32_t p_records) { return global_sort_resources.shrink_records(p_records); }
@@ -461,6 +472,7 @@ public:
     // names are private nested types of TileRenderer; callers use `auto &` to
     // bind without naming the inaccessible identifier.
     auto &_test_async_readback() { return async_readback; }
+    static auto _test_overflow_state() { return TileAsyncReadback::AsyncOverflowState(); }
     RID _test_projection_buffer(uint32_t &r_stride) const {
         r_stride = _get_projection_stride();
         return projection_buffers.projection_buffer;

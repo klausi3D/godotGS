@@ -195,7 +195,8 @@ static_assert(offsetof(TileOverflowStatsSnapshot, overflow_drop_signal) + sizeof
 // #1457/#1461: host context of one drop-signal sample, captured when its readback is issued.
 struct TileOverflowSampleContext {
 	uint64_t frame_serial = 0;
-	uint32_t binning_splats = 0; // 0: the sampled frame ran no tile binning
+	uint32_t binning_splats = 0; // Last CPU sample, possibly zero even when indirect binning ran.
+	bool indirect_binning = false; // Current HLOD scan and GPU count buffers at the time of the poll.
 	// Record capacity the sampled frame's prefix scan clamped to (0: no scan was built).
 	uint32_t overlap_allocation_records = 0;
 	uint32_t tiles_x = 0;
@@ -530,6 +531,8 @@ struct TileDiagnosticsState {
 	mutable uint64_t sampled_dropped_records_total = 0;
 	mutable uint64_t sampled_overlap_records_total = 0;
 	mutable uint64_t sampled_overlap_splats_total = 0;
+	// GPU records without a positive CPU splat sample. Excluded from the records-per-splat pair.
+	mutable uint64_t sampled_unpaired_overlap_records_total = 0;
 	// #1457/#1461: what the same readback says about the frames that lost records.
 	//  - sampled_max_tile_records: the most recently sampled frame's largest per-tile record
 	//    reservation (drop or no drop).
@@ -555,8 +558,8 @@ struct TileDiagnosticsState {
 		sampled_dropped_records = p_sample.overflow_splats_clamped;
 		sampled_raster_truncated_tiles = p_sample.overflow_tile_count;
 		sampled_drop_frame_serial = p_context.frame_serial;
-		// #1393: cumulative totals over the sampled frames. Records and splats are added only for a
-		// frame that ran tile binning (its splats were recorded at the poll), so the pair stays matched.
+		// #1393: the paired totals require a positive splat sample captured at the poll.
+		// An indirect pass can emit records while the delayed CPU count is still zero.
 		drop_signal_samples++;
 		sampled_dropped_records_total += p_sample.overflow_splats_clamped;
 		sampled_raster_cap_dropped_records_total += p_sample.raster_cap_dropped_records;
@@ -566,6 +569,8 @@ struct TileDiagnosticsState {
 		if (p_context.binning_splats > 0u) {
 			sampled_overlap_records_total += p_sample.overflow_splats_aggregated;
 			sampled_overlap_splats_total += p_context.binning_splats;
+		} else if (p_context.indirect_binning && p_context.overlap_allocation_records > 0u) {
+			sampled_unpaired_overlap_records_total += p_sample.overflow_splats_aggregated;
 		}
 		if ((drop_signal & ~OVERFLOW_DROP_SIGNAL_RASTER_TILE_CAP) != 0u) {
 			binning_drop_events++;
@@ -601,7 +606,7 @@ struct TileDiagnosticsState {
 			frame.max_tile_x = tile_index % p_context.tiles_x;
 			frame.max_tile_y = tile_index / p_context.tiles_x;
 		}
-		frame.allocation_measured = p_context.binning_splats > 0u && p_context.overlap_allocation_records > 0u;
+		frame.allocation_measured = (p_context.binning_splats > 0u || p_context.indirect_binning) && p_context.overlap_allocation_records > 0u;
 		frame.overlap_allocation_records = frame.allocation_measured ? p_context.overlap_allocation_records : 0u;
 		frame.raster_tile_cap = p_context.raster_tile_cap;
 		last_drop_frame = frame;
@@ -612,6 +617,7 @@ struct TileDiagnosticsState {
 	// "not_measured", never 0.
 	void append_drop_frame_telemetry(Dictionary &r_stats) const {
 		const String not_measured = "not_measured";
+		r_stats["sampled_unpaired_overlap_records_total"] = static_cast<int64_t>(sampled_unpaired_overlap_records_total);
 		r_stats["sampled_raster_cap_dropped_records_total"] = static_cast<int64_t>(sampled_raster_cap_dropped_records_total);
 		if (drop_signal_samples > 0u) {
 			r_stats["sampled_max_tile_records"] = static_cast<int64_t>(sampled_max_tile_records);
@@ -662,7 +668,7 @@ struct TileDiagnosticsState {
 	// Record capacity the current frame's prefix scan was built with (0 = none this frame);
 	// consumed by the frame's drop-signal poll like last_overlap_binning_splats.
 	mutable uint32_t last_prefix_scan_capacity = 0;
-	// Splats the current frame dispatched to tile binning (0 = no binning this frame); consumed by
+	// CPU splat count submitted to tile binning (may lag the GPU); consumed by
 	// the frame's drop-signal poll so a sample pairs its records with its own frame's splats.
 	uint32_t last_overlap_binning_splats = 0;
 	bool runtime_statistics_enabled = false;

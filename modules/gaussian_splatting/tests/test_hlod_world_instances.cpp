@@ -12,6 +12,7 @@ extern "C" int test_hlod_world_instances_cpp_force_link() { return 0; }
 #include "../renderer/sorting_config.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/hlod_world_instances.h"
+#include "../renderer/hlod_projection_indices.h"
 #include "../renderer/hlod_objects_only.h"
 #include "../renderer/hlod_route_exit.h"
 #include "../renderer/gs_wind_bounds.h"
@@ -216,6 +217,229 @@ TEST_CASE("[GaussianSplatting][HLOD] a funded world refinement advances without 
 	recognize_funded_world_demand(huge, double(UINT32_MAX), 0.0, UINT32_MAX, UINT32_MAX, 0u);
 	recognize_funded_world_demand(huge, demand, double(UINT32_MAX), UINT32_MAX, UINT32_MAX, 0u);
 	CHECK(huge.world_records == prior);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] packed projection indices include repeated object rows") {
+	InstanceRegion region;
+	CHECK(packed_projection_indices_fit(65535, 262144, region)); // World only.
+	CHECK_FALSE(packed_projection_indices_fit(65536, 100, region));
+	region.records = 65535;
+	region.row_splats = 2u * 65535;
+	CHECK_FALSE(packed_projection_indices_fit(65535, 131070, region));
+	CHECK(packed_projection_indices_fit(65535, 65535, region)); // Draw cap.
+	region.records = 30000;
+	region.row_splats = 60000;
+	CHECK(packed_projection_indices_fit(35535, 131072, region));
+	CHECK_FALSE(packed_projection_indices_fit(35536, 131072, region));
+	region.row_splats = UINT64_MAX;
+	CHECK_FALSE(packed_projection_indices_fit(35535, 131072, region));
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] standalone scratch covers every row without spending the future reserve") {
+	const uint32_t capacity = splat_reserve(220000u, 500000u);
+	CHECK(capacity == 500000u);
+	CHECK(draw_splat_bound(capacity, true, 220000u) == 220000u);
+	// Two instances of the same asset can both draw.
+	CHECK(draw_splat_bound(capacity, true, 2u * 220000u) == 440000u);
+	CHECK(draw_splat_bound(capacity, true, 3u * 220000u) == capacity);
+	CHECK(draw_splat_bound(capacity, true, uint64_t(UINT32_MAX) + 1u) == capacity);
+	CHECK(draw_splat_bound(capacity, false, 220000u) == capacity);
+	CHECK(draw_splat_bound(capacity, true, 0u) == capacity);
+	CHECK(draw_splat_bound(0u, true, 1u) == 0u);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] first standalone object overlap uses only funded slack (#1227)") {
+	// First view of test_flat_splat_projection.gd: both halves in one asset,
+	// bounds expanded by three sigma. EMIT measured 124776 records.
+	InstanceAsset asset;
+	asset.splat_count = 2u * 156u * 160u;
+	asset.footprint = double(asset.splat_count) * 36.0 * 0.01 * 0.01;
+	asset.bounds_radius = Vector3(1.456f, 0.650f, 0.000006f).length();
+	Projection projection;
+	projection.set_perspective(48.0f, 640.0f / 384.0f, 0.1f, 100.0f);
+	Plane planes[6];
+	for (int i = 0; i < 6; ++i) { planes[i] = projection.get_projection_plane(Projection::Planes(i)); }
+	double importance = 0.0, demand = 0.0;
+	GS_NEED(object_view_demand(asset, Vector3(0, 0, -3.2f), 1.0f, planes, true, Vector3(),
+			double(projection.columns[1][1]) * 192.0, 256.0, importance, demand));
+	const uint32_t exact = world_plus_objects_overlap_records(0u, demand);
+	const uint32_t padded = world_plus_objects_overlap_growth(0u, demand);
+	CHECK(exact == 105727u);
+	CHECK(padded == 158590u);
+	CHECK(exact < 124776u);
+
+	gs_hlod_objects_only::FirstOverlap first;
+	const auto funded = [&](uint32_t p_records) { return p_records <= padded; };
+	CHECK(first.offer(exact, padded, funded) == exact);
+	first.objects_only = true;
+	CHECK(first.offer(exact, padded, funded) == padded);
+	CHECK(first.offer(exact, padded, funded) >= 124776u);
+	CHECK(first.offer(exact, padded, [&](uint32_t p_records) { return p_records < padded; }) == exact);
+	// The billed sorter can fit before grid provisioning while leaving the
+	// view permanently short. Price its pixels, grid buffers and the remaining
+	// mandatory work first, including a resize from a smaller prebuilt grid.
+	const gs_hlod_budget::OverlapSort sort;
+	const uint64_t exact_bytes = gs_hlod_budget::overlap_storage_bytes(exact, sort);
+	const uint64_t padded_bytes = gs_hlod_budget::overlap_storage_bytes(padded, sort);
+	const auto grid_buffers = [](uint32_t p_tiles) { return p_tiles * 16u + (p_tiles / 256u + 1u) * 8u + 64u; };
+	const uint64_t full_grid = 1920u * 1080u * gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE + grid_buffers(120u * 68u);
+	for (uint64_t old_buffers : { 0u, grid_buffers(80u * 45u) }) {
+		const uint64_t mandatory = old_buffers + 1024u * 1024u + 4096u;
+		const auto offer = [&](uint64_t p_room) {
+			return first.offer(exact, padded, [&](uint32_t p_records) {
+				return first.fits(p_room, full_grid, mandatory, gs_hlod_budget::overlap_storage_bytes(p_records, sort));
+			});
+		};
+		const uint64_t tight = full_grid + mandatory + exact_bytes;
+		CHECK(padded_bytes < tight);
+		CHECK(first.fits(tight, full_grid, mandatory, exact_bytes));
+		CHECK(offer(tight) == exact);
+		CHECK(offer(full_grid + mandatory + padded_bytes - 1u) == exact);
+		CHECK(offer(full_grid + mandatory + padded_bytes) == padded);
+		CHECK(offer(0u) == exact);
+	}
+	for (auto flag : { &first.world_submitted, &first.world_omitted, &first.handoff }) {
+		*flag = true;
+		CHECK(first.offer(exact, padded, funded) == exact);
+		*flag = false;
+	}
+	first.retiring_bytes = 1;
+	CHECK(first.offer(exact, padded, funded) == exact);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] only unused first-object slack returns after two distinct counts from its original view") {
+	using Return = gs_hlod_objects_only::FirstOverlapReturn;
+	constexpr uint32_t exact = 408673, padded = 613009, measured = 293000;
+	Return::Owner owner;
+	owner.device = 1;
+	owner.keys = 2;
+	owner.bundle = 3;
+	owner.rows = 4;
+	owner.buffers = 5;
+	owner.target = 6;
+	owner.extent = Vector2i(640, 384);
+	owner.tile_size = 16;
+	owner.instance = 7;
+	owner.splats = 50000;
+	owner.splat_cap = 65536;
+	CHECK(Return::single_static_object(2, 1, false, false));
+	CHECK_FALSE(Return::single_static_object(3, 1, false, false));
+	CHECK_FALSE(Return::single_static_object(3, 2, false, false));
+	CHECK_FALSE(Return::single_static_object(2, 0, false, false));
+	CHECK_FALSE(Return::single_static_object(2, 1, true, false));
+	CHECK_FALSE(Return::single_static_object(2, 1, false, true));
+	Return first;
+	auto partial = owner;
+	partial.splat_cap = owner.splats - 1u;
+	first.start(partial, exact, padded, padded, 10);
+	CHECK(first.exact == 0u);
+	first.start(owner, exact, padded, exact, 10); // Allocator took the exact fallback.
+	CHECK(first.exact == 0u);
+	first.start(owner, exact, padded, padded, 10);
+	CHECK_FALSE(first.ready(owner, padded, exact, 11, 10, 0, 0));
+	CHECK_FALSE(first.ready(owner, padded, exact, 12, 0, 10, measured));
+	CHECK_FALSE(first.ready(owner, padded, exact, 13, 12, 10, measured));
+	REQUIRE(first.exact == exact);
+
+	Return second = first;
+	CHECK(second.ready(owner, padded, exact, 14, 0, 12, measured));
+	CHECK(second.exact == exact);
+	const gs_hlod_budget::OverlapSort sort;
+	const uint64_t replacement = gs_hlod_budget::overlap_storage_bytes(exact, sort);
+	const uint64_t mandatory = 65536u;
+	CHECK_FALSE(gs_hlod_objects_only::FirstOverlap::fits(replacement + mandatory - 1u, 0, mandatory, replacement));
+	CHECK(gs_hlod_objects_only::FirstOverlap::fits(replacement + mandatory, 0, mandatory, replacement));
+
+	for (uint32_t peak : { 0u, exact, exact + 1u, padded }) {
+		Return changed = first;
+		CHECK_FALSE(changed.ready(owner, padded, exact, 14, 0, 12, peak));
+		CHECK_FALSE(changed.ready(owner, padded, exact, 15, 0, 14, measured));
+	}
+	Return flat;
+	flat.start(owner, 105727u, 158590u, 158590u, 10);
+	CHECK_FALSE(flat.ready(owner, 158590u, 105727u, 11, 0, 10, 124776u));
+	CHECK(flat.exact == 0u); // A later small sample cannot erase that peak.
+	for (auto field : { &Return::Owner::device, &Return::Owner::keys, &Return::Owner::bundle, &Return::Owner::rows,
+				 &Return::Owner::buffers, &Return::Owner::target, &Return::Owner::instance, &Return::Owner::splats, &Return::Owner::splat_cap }) {
+		Return changed = first;
+		auto other = owner;
+		++(other.*field);
+		CHECK_FALSE(changed.ready(other, padded, exact, 14, 0, 12, measured));
+		CHECK(changed.exact == 0u);
+	}
+	for (uint64_t stale : { 0u, 10u, 13u }) {
+		Return changed = first;
+		CHECK_FALSE(changed.ready(owner, padded, exact, 14, 0, stale, measured));
+		CHECK(changed.exact == 0u);
+	}
+	second = first;
+	CHECK_FALSE(second.ready(partial, padded, exact, 14, 12, 10, measured));
+	CHECK_FALSE(second.ready(owner, padded, exact, 15, 0, 12, measured)); // Restoring the cap cannot restore the evidence.
+	auto moved = owner;
+	moved.placement.origin.x += 1;
+	second = first;
+	CHECK_FALSE(second.ready(moved, padded, exact, 14, 0, 12, measured));
+	moved = owner;
+	moved.camera.origin.x += 1;
+	second = first;
+	CHECK_FALSE(second.ready(moved, padded, exact, 14, 0, 12, measured));
+	second = first;
+	CHECK_FALSE(second.ready(owner, padded, exact + 1u, 14, 12, 10, measured));
+	CHECK(second.exact == 0u);
+	second = first;
+	CHECK_FALSE(second.ready(owner, padded + 1u, exact, 14, 0, 12, measured));
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] only a scratch refusal of the first new object can reclaim retained initial padding") {
+	using Return = gs_hlod_objects_only::FirstOverlapReturn;
+	constexpr uint32_t exact = 408673, padded = 613009;
+	Return::Owner a;
+	a.device = a.keys = a.buffers = a.target = 1;
+	a.instance = a.bundle = a.build = a.assets = a.asset_id = 2;
+	a.splats = 50000;
+	a.splat_cap = 65536;
+	auto b = a;
+	b.bundle = b.build = b.assets = b.asset_id = 3;
+	b.splats = 90000;
+	b.splat_cap = 131072;
+	Return first;
+	first.start(a, exact, padded, padded, 10);
+	CHECK_FALSE(first.replacement(b, padded, exact));
+	CHECK_FALSE(first.ready(a, padded, exact, 12, 0, 10, exact + 1u));
+	CHECK_FALSE(first.replacement(b, padded, exact)); // A's samples are unusable, but A is still installed.
+	first.forget_samples();
+	CHECK(first.replacement(b, padded, exact));
+	CHECK_FALSE(first.replacement(a, padded, exact));
+	CHECK_FALSE(first.replacement(b, padded, 0));
+	CHECK_FALSE(first.replacement(b, padded, exact + 1u));
+	CHECK_FALSE(first.replacement(b, padded + 1u, exact));
+	CHECK_FALSE(first.ready(b, padded, exact, 13, 0, 12, 100000u));
+	for (auto field : { &Return::Owner::device, &Return::Owner::keys, &Return::Owner::buffers, &Return::Owner::target, &Return::Owner::build }) {
+		auto other = b;
+		++(other.*field);
+		CHECK_FALSE(first.replacement(other, padded, exact));
+	}
+	auto same = b;
+	same.assets = a.assets;
+	CHECK_FALSE(first.replacement(same, padded, exact));
+	same = b;
+	same.asset_id = a.asset_id;
+	same.splats = a.splats;
+	CHECK_FALSE(first.replacement(same, padded, exact));
+	same = b;
+	same.splat_cap = same.splats - 1u;
+	CHECK_FALSE(first.replacement(same, padded, exact));
+
+	// The replacement needs 80 of 100 free bytes, with 20 other mandatory.
+	// Its predecessor's 130 bytes will free 50 net, just enough for scratch.
+	CHECK(Return::resolves_denial(100, 130, 150, 130, 80));
+	CHECK_FALSE(Return::resolves_denial(100, 100, 120, 130, 80)); // No scratch refusal.
+	CHECK_FALSE(Return::resolves_denial(100, 130, 150, 129, 80)); // Still short after retirement.
+	CHECK_FALSE(Return::resolves_denial(99, 130, 150, 200, 80)); // Both sorters cannot coexist.
+	CHECK_FALSE(Return::resolves_denial(100, 130, 150, 0, 80));
+	CHECK_FALSE(Return::resolves_denial(100, 130, 150, 130, 0));
+	CHECK_FALSE(Return::resolves_denial(100, 130, UINT64_MAX, 130, 80));
+	CHECK_FALSE(Return::resolves_denial(100, 130, 129, 130, 80));
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] a first joint overlap request can use its own fully funded window") {

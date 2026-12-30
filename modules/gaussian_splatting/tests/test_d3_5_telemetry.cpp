@@ -492,6 +492,39 @@ TEST_CASE("[GaussianSplatting][D3Telemetry] D3-7 drop-frame export carries the p
 	CHECK(diagnostics.overflow_drop_events == 2u);
 }
 
+TEST_CASE("[GaussianSplatting][D3Telemetry] HLOD overlap records survive a delayed zero without inventing a splat count") {
+	GaussianSplatting::TileDiagnosticsState diagnostics;
+	GaussianSplatting::TileOverflowSampleContext context;
+	GaussianSplatting::TileOverflowStatsSnapshot sample;
+	sample.overflow_splats_aggregated = 73;
+	context.overlap_allocation_records = 512;
+	diagnostics.record_overflow_sample(sample, context); // No evidence of binning.
+	CHECK(diagnostics.sampled_unpaired_overlap_records_total == 0u);
+
+	context.indirect_binning = true;
+	context.overlap_allocation_records = 0;
+	diagnostics.record_overflow_sample(sample, context);
+	CHECK(diagnostics.sampled_unpaired_overlap_records_total == 0u);
+
+	context.overlap_allocation_records = 512;
+	sample.overflow_splats_clamped = 1;
+	diagnostics.record_overflow_sample(sample, context);
+	CHECK(diagnostics.sampled_overlap_records_total == 0u);
+	CHECK(diagnostics.sampled_overlap_splats_total == 0u);
+	Dictionary stats;
+	diagnostics.append_drop_frame_telemetry(stats);
+	CHECK(number(stats, "sampled_unpaired_overlap_records_total") == 73);
+	Dictionary frame;
+	CHECK(dictionary(stats, "drop_frame", frame));
+	CHECK(number(frame, "overlap_allocation_records") == 512);
+
+	context.binning_splats = 11;
+	diagnostics.record_overflow_sample(sample, context);
+	CHECK(diagnostics.sampled_overlap_records_total == 73u);
+	CHECK(diagnostics.sampled_overlap_splats_total == 11u);
+	CHECK(diagnostics.sampled_unpaired_overlap_records_total == 73u);
+}
+
 TEST_CASE("[GaussianSplatting][D3Telemetry] D1 distance-cull drops are counted and exported, never silent") {
 	using GaussianSplatting::TileOverflowSampleContext;
 	using GaussianSplatting::TileOverflowStatsSnapshot;
