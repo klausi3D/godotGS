@@ -33,9 +33,13 @@ needs no renderer proof still records the advisory status `no_completion_marker`
 CI profile does. Two more checks keep absence from passing: every GDScript registry scenario
 must be selected by at least one CI profile (`headless-ci`, `streaming-gpu-ci`, `release-ci`
 or `gs-combined-1`), and a run that executes no scenario fails. The two C++ scenarios run in
-no CI lane (`--skip-cpp` is universal). Per-scenario assertion minimums are not pinned yet;
-one assertion is enough today. Full contract and the assertion-floor obligation (ratchet
-against the immutable review base, per #914 A1):
+no CI lane (`--skip-cpp` is universal).
+
+**A scenario needs a minimum number of assertions.** `minimum_assertions` in
+`runtime_scenarios.json` has an entry for every scenario, about half of the lowest count of
+recent clean CI runs; with fewer assertions the scenario fails. A new scenario needs an
+entry. To lower one, add a record with `scenario`, `minimum` and `reason` to
+`minimum_assertions_lowered`: the contract test compares the list with the PR base. Full contract:
 `run_runtime_validation.py`'s module docstring and
 `docs/architecture/adr-phase1-guard-hardening.md` section 4.
 

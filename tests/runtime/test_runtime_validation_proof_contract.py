@@ -2073,6 +2073,9 @@ def _classify(result, allowlist=None, *, fail_on_skip=True):
     )
 
 
+MINIMUMS = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))["minimum_assertions"]
+
+
 def _marker(scenario: str, assertions, extra: dict | None = None) -> str:
     payload = {"scenario": scenario, "assertions": assertions}
     payload.update(extra or {})
@@ -2354,6 +2357,78 @@ class ZeroAssertionAllowlistTests(unittest.TestCase):
                 )
 
 
+def _unrecorded_lower_minimums(base: dict, head: dict) -> list[str]:
+    """Minimums that `head` lowers against `base` without a new record that names the new value."""
+    records = [record for record in head["minimum_assertions_lowered"]
+               if record not in base.get("minimum_assertions_lowered", [])]
+    problems = []
+    for name, old in base.get("minimum_assertions", {}).items():
+        new = head["minimum_assertions"].get(name)
+        # A scenario that is gone has no minimum; the loader refuses one that is only missing here.
+        if new is None or new >= old:
+            continue
+        if not any(record.get("scenario") == name and record.get("minimum") == new
+                   and str(record.get("reason", "")).strip() for record in records):
+            problems.append(f"{name}: {old} -> {new}")
+    return problems
+
+
+class MinimumAssertionsTests(unittest.TestCase):
+    """#891, #914 A1: a scenario cannot lose most of its assertions unnoticed."""
+
+    def test_the_shipped_config_needs_a_positive_minimum_for_every_scenario(self) -> None:
+        shipped = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))
+        name = "Interactive State"
+
+        def broken(change) -> dict:
+            config = copy.deepcopy(shipped)
+            change(config["minimum_assertions"])
+            return config
+
+        no_field = {key: value for key, value in shipped.items() if key != "minimum_assertions"}
+        for label, config in (
+            ("no field", no_field),
+            ("missing entry", broken(lambda m: m.pop(name))),
+            ("unknown entry", broken(lambda m: m.update({"No Such Scenario": 1}))),
+            ("zero", broken(lambda m: m.update({name: 0}))),
+            ("bool", broken(lambda m: m.update({name: True}))),
+            ("text", broken(lambda m: m.update({name: "5"}))),
+        ):
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "scenarios.json"
+                path.write_text(json.dumps(config), encoding="utf-8")
+                with mock.patch.object(runtime_validation, "DEFAULT_SCENARIO_CONFIG", path), \
+                        self.assertRaisesRegex(ValueError, "minimum_assertions"):
+                    runtime_validation._load_scenario_config(path)
+
+    def test_a_lower_minimum_needs_a_new_record(self) -> None:
+        base = {"minimum_assertions": {"A": 10, "B": 5}, "minimum_assertions_lowered": []}
+        record = {"scenario": "A", "minimum": 7, "reason": "half of the scene moved to B"}
+
+        def problems(minimums, records=(), base=base) -> list[str]:
+            return _unrecorded_lower_minimums(
+                base, {"minimum_assertions": minimums, "minimum_assertions_lowered": list(records)})
+
+        self.assertEqual(problems({"A": 10, "B": 6, "C": 1}), [])
+        self.assertEqual(problems({"A": 10}), [])
+        self.assertEqual(problems({"A": 7, "B": 5}), ["A: 10 -> 7"])
+        self.assertEqual(problems({"A": 7, "B": 5}, [record]), [])
+        for wrong in ({"scenario": "B"}, {"minimum": 8}, {"reason": " "}):
+            self.assertEqual(problems({"A": 7, "B": 5}, [{**record, **wrong}]), ["A: 10 -> 7"])
+        used = {**base, "minimum_assertions_lowered": [record]}
+        self.assertEqual(problems({"A": 7, "B": 5}, [record], used), ["A: 10 -> 7"], "an old record counts once")
+
+    def test_no_minimum_is_lower_than_at_the_review_base(self) -> None:
+        # The runner passes the PR base. Outside a PR this is origin/master, where nothing can differ.
+        ref = os.environ.get("GS_RUNTIME_MINIMUMS_BASE_REF", "").strip() or "origin/master"
+        path = runtime_validation.DEFAULT_SCENARIO_CONFIG
+        shown = subprocess.run(["git", "show", f"{ref}:{path.relative_to(ROOT).as_posix()}"],
+                               cwd=ROOT, capture_output=True, encoding="utf-8", check=False)
+        self.assertEqual(shown.returncode, 0, f"cannot read the minimums at the review base {ref}: {shown.stderr}")
+        head = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(_unrecorded_lower_minimums(json.loads(shown.stdout), head), [])
+
+
 class CompletionSummarySchemaTests(unittest.TestCase):
     def test_advisory_status_is_schema_legal_and_counted(self) -> None:
         result = _classify(_raw_result("Interactive State", stdout="ran\n"), fail_on_skip=False)
@@ -2483,14 +2558,25 @@ class AdvisoryLadderEndToEndTests(unittest.TestCase):
         self.assertEqual(report["skipped"], report["total"])
 
     def test_bound_markers_pass_end_to_end(self) -> None:
-        exit_code, report, _output = self._run_main(lambda name: _marker(name, 3) + "\n")
+        exit_code, report, _output = self._run_main(lambda name: _marker(name, MINIMUMS[name]) + "\n")
         self.assertEqual(exit_code, 0)
         self.assertEqual(report["no_completion_marker"], 0)
         self.assertEqual(report["failed"], 0)
         self.assertEqual(report["passed"], report["total"])
         self.assertTrue(report["schema_valid"], report.get("schema_errors"))
         for entry in report["tests"]:
-            self.assertEqual(entry["completion"].get("assertions"), 3)
+            self.assertEqual(entry["completion"].get("assertions"), MINIMUMS[entry["name"]])
+
+    def test_too_few_assertions_fail_end_to_end(self) -> None:
+        for cpp in (False, True):
+            with self.subTest(cpp=cpp):
+                code, report, _ = self._run_main(lambda name: _marker(name, MINIMUMS[name] - 1), cpp=cpp)
+                self.assertEqual(code, 1)
+                self.assertGreater(report["total"], 0)
+                self.assertEqual(report["failed"], report["total"])
+                self.assertTrue(report["schema_valid"], report["schema_errors"])
+                for row in report["tests"]:
+                    self.assertIn(f"at least {MINIMUMS[row['name']]} are required", row["reasons"][0])
 
     def test_forged_marker_fails_end_to_end(self) -> None:
         exit_code, report, _output = self._run_main(

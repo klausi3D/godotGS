@@ -100,6 +100,7 @@ BENCHMARK_ASSET_GUARD_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_check_ben
 # contract in test_run_module_tests_lane_ledger.py can derive that a wired
 # runner actually reaches these contract-test files.
 RUNTIME_VALIDATION_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_runtime_validation_proof_contract.py"
+RUNTIME_MINIMUMS_BASE_ENV = "GS_RUNTIME_MINIMUMS_BASE_REF"
 GS_COMBINED_1_PANELS_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_combined_1_panels.py"
 GS_COMBINED_1_VERDICT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_combined_1_verdict.py"
 # Audit 2026-12-13 (Lane H): the unittest-footer contract of _run_command, and the static test-evidence guards.
@@ -3060,6 +3061,14 @@ def _run_runtime_validation_contract_guard(
     if selected is not None and not without_test_support:
         env["GODOT_BINARY"] = selected
         env[PRODUCER_CAPTURE_REQUIRED_ENV] = "1"
+
+    # The assertion minimums are compared with the review base (#891, #914 A1).
+    base_ref, base_failures = _environment_skip_base_ref()
+    if base_failures:
+        return False, base_failures
+    env.pop(RUNTIME_MINIMUMS_BASE_ENV, None)
+    if base_ref:
+        env[RUNTIME_MINIMUMS_BASE_ENV] = base_ref
 
     code, out, err = _run_command([sys.executable, str(script)], env=env)
     if code != 0:

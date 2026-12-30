@@ -68,14 +68,12 @@ The two C++ scenarios run in no CI lane (--skip-cpp is universal); their arming
 evidence is a recorded run without --skip-cpp produced by the flip PR itself
 (ADR section 4.6.2), never the soak.
 
-Assertion-floor forward reference (#914 amendment A1): step 2 pins the
-per-scenario assertion counts observed during the soak as a shrink-only floor.
-That floor does not exist at this step, so the A1 self-certification hole (one
-diff lowering the floor while removing assertions) is not exploitable yet; the
-flip PR that creates the floor MUST ratchet it against the immutable review
-base (the `git show "$GS_PR_BASE_SHA:<floor file>"` pattern used by
-agentic_pr_gate.yml, failing closed when the base copy cannot be resolved),
-never against its own head. The ADR text amendment itself is tracked on #914.
+Assertion minimums (#891, #914 amendment A1): `minimum_assertions` of
+runtime_scenarios.json holds a coarse minimum per scenario, about half of the
+lowest count of recent clean CI runs, because exact counts vary between clean
+runs. A scenario that passes with fewer assertions fails. A new scenario needs an
+entry. The contract test compares the list with the immutable review base: a
+lower minimum needs a new record in `minimum_assertions_lowered`.
 """
 
 from __future__ import annotations
@@ -2356,6 +2354,36 @@ def _validate_every_scenario_has_a_ci_profile(config: Dict[str, object]) -> None
         raise ValueError(f"No CI profile runs: {', '.join(orphans)}.")
 
 
+def _validate_minimum_assertions(config: Dict[str, object]) -> None:
+    minimums = config.get("minimum_assertions")
+    if not isinstance(minimums, dict):
+        raise ValueError("Scenario config field 'minimum_assertions' must be an object.")
+    expected = (set(GDS_TESTS) | set(CPP_TESTS)) - set(_load_zero_assertion_allowlist(config))
+    if set(minimums) != expected:
+        raise ValueError(
+            f"minimum_assertions: missing {sorted(expected - set(minimums))}, "
+            f"unknown {sorted(set(minimums) - expected)}."
+        )
+    wrong = sorted(name for name, value in minimums.items() if type(value) is not int or value < 1)
+    if wrong:
+        raise ValueError(f"minimum_assertions must be integers of at least 1: {', '.join(wrong)}.")
+
+
+def _apply_minimum_assertions(results: List[TestResult], minimums: Dict[str, int]) -> None:
+    """Fail a scenario that passed with far fewer assertions than its CI runs show."""
+    for result in results:
+        minimum = minimums.get(result.name)
+        if result.status != "passed" or minimum is None:
+            continue
+        assertions = result.completion["assertions"]
+        if assertions < minimum:
+            result.status = "failed"
+            result.reasons = [
+                f"Only {assertions} assertions, at least {minimum} are required "
+                "(minimum_assertions in runtime_scenarios.json)."
+            ]
+
+
 def _load_scenario_config(path: Path) -> Dict[str, object]:
     with path.open("r", encoding="utf-8") as handle:
         raw = json.load(handle)
@@ -2424,6 +2452,7 @@ def _load_scenario_config(path: Path) -> Dict[str, object]:
         _validate_hlod_profile_wiring(raw)
         _validate_gs_combined_1_profile_wiring(raw)
         _validate_every_scenario_has_a_ci_profile(raw)
+        _validate_minimum_assertions(raw)
 
     return raw
 
@@ -3052,6 +3081,8 @@ def main() -> int:
                 zero_assertion_allowlist=zero_assertion_allowlist,
             )
         )
+
+    _apply_minimum_assertions(all_results, scenario_config.get("minimum_assertions", {}))
 
     # A full required profile must not go green when its execution wiring drops
     # the migrated positive scenario. Named local subsets remain subsets.

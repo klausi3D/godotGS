@@ -4506,9 +4506,10 @@ class CandidateReportContentTests(unittest.TestCase):
                     name=name, command=["godot", "--script", name], duration=1.0, exit_code=int(status == "failed"),
                     stdout="output\n", stderr="", status=status, reasons=[] if status == "passed" else [status],
                     metrics=proof if name == self.PROOF_SCENARIO else {},
-                    completion={"marker_present": True, "assertions": 3}))
+                    completion={"marker_present": True, "assertions": minimums[name]}))
             return results
 
+        minimums = json.loads(self.runner.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))["minimum_assertions"]
         self.commit = self.head
         out = self.root / "runtime.json"
         argv = ["run", "--profile", "release-ci", "--skip-cpp", "--report-path", str(out),
