@@ -11,6 +11,7 @@ whether the run was the right one (world, camera path, card) or whether its cont
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
@@ -18,7 +19,17 @@ import flythrough_controls as fc
 import flythrough_verdict as fv
 
 OPEN_WORLD_PROOF_FILE = "open_world_proof.json"
-SCHEMA = "godotgs-open-world-proof-hlod/1"
+SCHEMA = "godotgs-open-world-proof-hlod/2"
+DROP_WINDOWS = (
+    ("overlap_drops_moving", "while_moving", "Moving"),
+    ("overlap_drops_checkpoints", "at_checkpoints", "Checkpoints"),
+)
+DROP_METRICS = (
+    ("readback_samples", "minimum_readback_samples", min),
+    ("drop_events", "overlap_drops", sum),
+    ("raster_tile_cap_drop_events", "raster_tile_cap_drop_events", sum),
+    ("sampled_dropped_records", "sampled_dropped_records", sum),
+)
 
 
 def _load(path: Path) -> dict:
@@ -46,11 +57,42 @@ def _ok(record: dict) -> dict:
     return record
 
 
-def _drops(record: dict) -> int:
-    """Dropped-record intervals at the checkpoints; a window without a readback is not a zero."""
-    if record["status"] != "OK" or record["readback_samples"] <= 0:
-        raise KeyError("overlap_drops_checkpoints")
-    return record["drop_events"]
+def _count(record: dict, key: str) -> int:
+    value = record[key]
+    if type(value) is not int or value < 0:
+        raise ValueError(key)
+    return value
+
+
+def _drops(record: dict, key: str) -> int:
+    """Every repetition needs an actual readback in the window being scored."""
+    if _count(_ok(record), "readback_samples") == 0:
+        raise ValueError("readback_samples")
+    return _count(record, key)
+
+
+def _screenshots(record: Optional[dict], directory: Optional[Path]) -> dict:
+    """Count only named, present PNGs at proof time. This does not inspect their content."""
+    files = record.get("files") if isinstance(record, dict) else None
+    if not isinstance(files, list) or directory is None or not directory.is_dir():
+        return {"status": "UNAVAILABLE", "moving": None, "checkpoints": None}
+    moving = checkpoints = 0
+    for name in set(f for f in files if isinstance(f, str)):
+        if not re.fullmatch(r"p[0-9]+_(C[0-9]+|s[0-9]+_row[0-9]+)\.png", name):
+            continue
+        try:
+            with (directory / name).open("rb") as stream:
+                if stream.read(8) != b"\x89PNG\r\n\x1a\n":
+                    continue
+        except OSError:
+            continue
+        if "_row" in name:
+            moving += 1
+        else:
+            checkpoints += 1
+    complete = files and moving + checkpoints == len(files) and record.get("status") == "OK"
+    return {"status": "PRESENT" if complete else "INCOMPLETE", "moving": moving,
+            "checkpoints": checkpoints, "moving_every_n": record.get("moving_every_n")}
 
 
 def _controls_fired(controls: dict) -> bool:
@@ -71,7 +113,7 @@ def _world_verified(world: dict, cache_check: dict) -> bool:
 
 
 def build(summary: dict, build_info: dict, steps: Dict[str, dict], tier: str, lane: dict, controls: dict,
-          meta: Optional[Dict[str, str]] = None) -> dict:
+          meta: Optional[Dict[str, str]] = None, *, screenshot_dir: Optional[Path] = None) -> dict:
     world = _value(lambda: summary["worlds"][tier]) or {}
     passes = _value(lambda: world["flythrough"]["passes"]) or []
     checkpoints = [c for p in passes for c in p.get("checkpoints") or []]
@@ -82,6 +124,14 @@ def build(summary: dict, build_info: dict, steps: Dict[str, dict], tier: str, la
 
     def over_checkpoints(count: Callable[[dict], bool]) -> Any:
         return _value(lambda: sum(1 for c in checkpoints if count(c))) if checkpoints else None
+
+    drop_metrics = {}
+    for window, suffix, _ in DROP_WINDOWS:
+        for field, name, combine in DROP_METRICS:
+            drop_metrics[f"{name}_{suffix}"] = per_pass(lambda p: _drops(p[window], field), combine)
+
+    def detail_wait(key: str, combine: Callable[[list], int]) -> Optional[int]:
+        return per_pass(lambda p: _count(_ok(p["hlod_coverage"])["waiting_for_detail"], key), combine)
 
     owned = _value(lambda: _metric(diagnostics["hlod_route_owned_bytes"]) / _metric(diagnostics["hlod_ledger_limit_bytes"]))
     return {
@@ -114,21 +164,49 @@ def build(summary: dict, build_info: dict, steps: Dict[str, dict], tier: str, la
             "checkpoints_not_complete": over_checkpoints(
                 lambda c: c["evidence_verdict"] != "VALID" or c["settled"] is not True or fv.hlod_stop_gap(c) is not None),
             "cold_start_s": _value(lambda: _metric(passes[0]["checkpoints"][0]["settle_s"])),
-            "overlap_drops_at_checkpoints": per_pass(lambda p: _drops(p["overlap_drops_checkpoints"]), sum),
+            **drop_metrics,
             "vram_share_of_limit": owned,
             "exit_code": _value(lambda: world["process"]["exit_code"]),
         },
         "reported_only": {
-            "moving_frames_waiting_for_detail": per_pass(
-                lambda p: _ok(p["hlod_coverage"])["waiting_for_detail"]["frames_gt0"], sum),
+            "moving_frames_waiting_for_detail": detail_wait("frames_gt0", sum),
+            "waiting_for_detail_total_usec": detail_wait("total_usec", sum),
+            "waiting_for_detail_longest_run_usec": detail_wait("longest_run_usec", max),
+            "screenshots": _screenshots(_value(lambda: world["flythrough"]["screenshots"]), screenshot_dir),
         },
     }
+
+
+def markdown(proof: dict) -> str:
+    """Surface observations even when the report-only lane itself is green."""
+    lines = ["### Open-world proof", "",
+             "Readbacks are attributed when observed. Sampled record losses are lower bounds.", "",
+             "| Window | Observation | Min samples per pass | Drop intervals | Raster cap intervals | Sampled records lost |",
+             "| --- | --- | --- | --- | --- | --- |"]
+    for _, suffix, label in DROP_WINDOWS:
+        values = [proof["measured"][f"{name}_{suffix}"] for _, name, _ in DROP_METRICS]
+        state = "DROPS OBSERVED" if any(values[1:]) else "UNMEASURED" if None in values else "NO DROPS OBSERVED"
+        lines.append(f"| {label} | {state} | " + " | ".join("—" if v is None else str(v) for v in values) + " |")
+    reported = proof["reported_only"]
+    shots = reported["screenshots"]
+
+    def show(value: Any) -> str:
+        return "unmeasured" if value is None else str(value)
+
+    lines += ["", "Reported only",
+              f"- Moving frames waiting for detail: {show(reported['moving_frames_waiting_for_detail'])}. "
+              f"Total time (µs): {show(reported['waiting_for_detail_total_usec'])}. "
+              f"Longest run (µs): {show(reported['waiting_for_detail_longest_run_usec'])}.",
+              f"- Screenshot files ({shots['status']}): moving {show(shots['moving'])}, "
+              f"checkpoints {show(shots['checkpoints'])}. Image content was not evaluated."]
+    return "\n".join(lines)
 
 
 def write(out: Path, tier: str, meta: Optional[Dict[str, str]] = None) -> Path:
     steps = {name: _load(out / "steps" / f"{name}.json") for name in ("cache_check", "contention")}
     proof = build(_load(out / "probe" / "summary.json"), _load(out / "build_info.json"), steps, tier,
-                  _load(out / "verdict.json"), _load(out / "controls" / fc.CONTROLS_FILE), meta)
+                  _load(out / "verdict.json"), _load(out / "controls" / fc.CONTROLS_FILE), meta,
+                  screenshot_dir=out / "probe" / tier / "screenshots")
     path = out / OPEN_WORLD_PROOF_FILE
     path.write_text(json.dumps(proof, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path

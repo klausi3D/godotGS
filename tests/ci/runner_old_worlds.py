@@ -85,6 +85,7 @@ OTHER_FILES: Dict[str, Tuple[Tuple[str, str], ...]] = {
     MAIN_VIEW: _ENGINE + (
         ("picture", r"(?:resident_hlod_main_view|hlod_world_instances|hlod_shadow_casters|hlod_world_transform"
                     r"|painterly_refusal)(?:_\w+)?\.png"),
+        ("picture", r"flat_splat_projection/flat_-?\d+\.png"),
     ),
     COMBINED: _ENGINE + (
         ("picture", r"gs_combined_1/[AB]/(?:frame|character_reference)_\d+\.png"),
@@ -93,7 +94,7 @@ OTHER_FILES: Dict[str, Tuple[Tuple[str, str], ...]] = {
 }
 #: Folder names that may be in the public log.
 KNOWN_FOLDERS = re.compile(
-    r"gs_combined_1(?:/[AB])?|shader_cache(?:/\w+ShaderRD)?|gsplat_spirv_cache(?:/[0-9a-f]+)?|vulkan|logs"
+    r"gs_combined_1(?:/[AB])?|shader_cache(?:/\w+ShaderRD)?|gsplat_spirv_cache(?:/[0-9a-f]+)?|vulkan|logs|flat_splat_projection"
     r"|hlod_streaming_stress_\d+|world_upgrade_\d+(?:_v\d+)?(?:/\.godot)?|(?:hlod_streaming_stress_\d+/)?\.gs_auto_tree_\d+_\d+_\d+"
 )
 #: Extensions that may be in the public log.

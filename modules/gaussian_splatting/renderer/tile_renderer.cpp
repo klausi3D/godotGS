@@ -4365,6 +4365,26 @@ uint64_t TileRenderer::get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, b
     return growth;
 }
 
+bool TileRenderer::shrink_hlod_projection(uint32_t p_capacity, uint64_t p_headroom) {
+    RenderingDevice *rd = _get_resource_device();
+    if (!rd || !p_capacity || !projection_buffers.projection_buffer_owner.matches(rd)) { return false; }
+    uint32_t capacity = 0;
+    const uint64_t bytes = _compute_projection_buffer_bytes(p_capacity, capacity);
+    if (bytes >= get_hlod_projection_live_bytes()) { return true; }
+    if (bytes > p_headroom) { return false; }
+    RouteRetireScope retire_scope(rd, hlod_scratch_retired_bytes, hlod_scratch_retire_depth,
+            [this]() { return get_hlod_scratch_live_bytes(); });
+    TileProjectionBuffers smaller(*this);
+    smaller.ensure_projection_buffer(p_capacity);
+    if (!smaller.projection_buffer.is_valid()) { return false; }
+    projection_buffers.release(rd);
+    projection_buffers.projection_buffer = smaller.projection_buffer;
+    projection_buffers.projection_buffer_size = smaller.projection_buffer_size;
+    projection_buffers.projection_buffer_owner.set(rd);
+    smaller.reset_state();
+    return true;
+}
+
 bool TileRenderer::_plan_hlod_scratch(const RenderParams &p_params, HlodScratchPlan &r_plan) {
     // Resolve the CURRENT route's layout before admission, not the last pass's
     // settings. A canonical leaf atlas can fit packed indices while the all-node

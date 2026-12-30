@@ -38,6 +38,7 @@
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
 #include "core/io/dir_access.h"
+#include "core/io/file_access.h"
 #include "core/os/os.h"
 #include "core/os/thread.h"
 #include "scene/main/scene_tree.h"
@@ -309,6 +310,31 @@ struct ScopedWarnings : public ErrorHandlerList {
 		add_error_handler(this);
 	}
 	~ScopedWarnings() { remove_error_handler(this); }
+};
+
+// A rejected submission follows the renderer warning with this exact director error.
+// ERR_PRINT_OFF silences the expected log only around the attempted submission.
+// Count other errors in that window too, so no unrelated failure goes unnoticed.
+struct ScopedExchangeErrors : public ErrorHandlerList {
+	int expected = 0;
+	int unexpected = 0;
+	static void capture(void *p_userdata, const char *, const char *, int, const char *p_error, const char *p_message, bool,
+			ErrorHandlerType p_type) {
+		if (p_type != ERR_HANDLER_ERROR) { return; }
+		auto *self = static_cast<ScopedExchangeErrors *>(p_userdata);
+		const String message = String::utf8(p_error ? p_error : "") + String::utf8(p_message ? p_message : "");
+		if (message.contains(vformat("[GaussianSplatSceneDirector] Failed to apply world submission contract (err=%d).", int(ERR_UNAVAILABLE)))) {
+			++self->expected;
+		} else {
+			++self->unexpected;
+		}
+	}
+	ScopedExchangeErrors() {
+		errfunc = capture;
+		userdata = this;
+		add_error_handler(this);
+	}
+	~ScopedExchangeErrors() { remove_error_handler(this); }
 };
 
 // A wall world with its tree baked, so the snapshot the node submits and the one a probe admits are the same tree.
@@ -664,6 +690,720 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	CHECK_MESSAGE(refused, "premise: both worlds fit under G = ", tight);
 	CHECK_FALSE(uploaded);
 	CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= uint64_t(tight), "route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", tight);
+}
+
+// Exercise the real frame_pre_draw path with either a tight budget (the
+// worlds share outputs) or distinct capacities with room for both pairs.
+enum class PagedExchange {
+	COMPLETE, DONOR_CLEARED, TARGET_CHANGED, TARGET_CHANGED_AFTER_REFUSAL, BROKEN_ROOT,
+	LOWER_NOW, LOWER_FIRST, LOWER_REFUSED, DONOR_FAILED, LOWER_ROOM, LOWER_AFTER_READY,
+	LOWER_AFTER_RECLAIM, LOWER_AFTER_LOADING_RECLAIM, OTHER_CAPACITY, RETRY_REFUSED, LAST_TRY_REFUSED
+};
+// The smallest limit, in steps, under which the renderer that drew `p_first` draws `p_second` once nothing else is loaded. It is
+// measured, because it depends on the grid, the scratch and the allocation sizes of the device. Only a limit that the route refuses counts
+// as too small. A load that is not finished in time says nothing about its limit and ends the search. 0: none was found, r_failure says why.
+static uint64_t smallest_limit_after(const Ref<GaussianSplatWorld> &p_first, const Ref<GaussianSplatWorld> &p_second, uint64_t p_from, uint64_t p_step,
+		TestGaussianSplatting::GsTestPresentTarget &p_target, String &r_failure) {
+	Scene scene(false, true);
+	scene.add_empty_world_node();
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { r_failure = "the world node did not obtain its renderer"; return 0; }
+	View view(p_target);
+	const auto &state = renderer->get_resource_state();
+	enum class Outcome { DRAWN, REFUSED, UNFINISHED };
+	r_failure = "every limit tried was refused";
+	uint64_t limit = 0;
+	for (uint64_t steps = 0; steps <= 40 && limit == 0; ++steps) {
+		const auto draws = [&](const Ref<GaussianSplatWorld> &p_world, uint64_t p_limit) {
+			// Refused is final once nothing retires any more and the route has said so in 60 frames running.
+			static constexpr int REFUSED_FRAMES = 60;
+			renderer->test_set_hlod_route_limit_override(int64_t(p_limit));
+			scene.world_node->set_world(p_world);
+			scene.world_node->apply_world();
+			bool drawn = false;
+			int refused = 0;
+			const auto decided = TestGaussianSplatting::gs_pump_until([&]() {
+				RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+				const FrameLight light = render_frame(scene.tree, renderer, p_target, view);
+				const bool settled = state.hlod_route_ledger.retiring_bytes() == 0;
+				drawn = settled && light.world > 0 && state.hlod_frame_active && state.hlod_world_draw_records > 0;
+				const bool refuses = state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED ||
+						state.hlod_reason == String("hlod_candidate_memory_limit");
+				refused = settled && refuses ? refused + 1 : 0;
+				return drawn || refused >= REFUSED_FRAMES;
+			});
+			if (decided.ready()) { return drawn ? Outcome::DRAWN : Outcome::REFUSED; }
+			r_failure = vformat("under a limit of %d bytes the world was neither drawn nor refused (%s) %s", int64_t(p_limit), state.hlod_reason, decided.describe());
+			return Outcome::UNFINISHED;
+		};
+		const uint64_t tried = p_from + steps * p_step;
+		const Outcome before = draws(p_first, 0);
+		if (before != Outcome::DRAWN) {
+			if (before == Outcome::REFUSED) { r_failure = "the first world was refused without a limit"; }
+			break;
+		}
+		scene.world_node->set_world(Ref<GaussianSplatWorld>());
+		scene.tree->process(0.0);
+		const Outcome alone = draws(p_second, tried);
+		if (alone == Outcome::UNFINISHED) { break; }
+		if (alone == Outcome::DRAWN) { limit = tried; }
+		scene.world_node->set_world(Ref<GaussianSplatWorld>());
+		scene.tree->process(0.0);
+	}
+	renderer->test_set_hlod_route_limit_override(0);
+	return limit;
+}
+static void check_paged_exchange(PagedExchange p_exchange) {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const String stem = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_paged_exchange_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct Packages {
+		String first, second;
+		~Packages() {
+			DirAccess::remove_absolute(first);
+			DirAccess::remove_absolute(second);
+		}
+	} files{ stem + "_a.gsplatworld", stem + "_b.gsplatworld" };
+	const bool reclaim_loading = p_exchange == PagedExchange::LOWER_AFTER_LOADING_RECLAIM;
+	const bool late = p_exchange == PagedExchange::LOWER_AFTER_READY || p_exchange == PagedExchange::LOWER_AFTER_RECLAIM || reclaim_loading;
+	const bool separate = p_exchange == PagedExchange::LOWER_ROOM || late;
+	if (separate) { settings.budget.set(256); }
+	const Ref<GaussianSplatWorld> first = paged_wall_world(files.first, p_exchange == PagedExchange::OTHER_CAPACITY ? 20000 : 90000);
+	const Ref<GaussianSplatWorld> second = paged_wall_world(files.second, separate ? 20000 : 90000);
+	if (first.is_null() || second.is_null()) { FAIL("could not load both paged walls"); return; }
+	Scene scene(false, true);
+	scene.add_world(first);
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("missing World3D renderer"); return; }
+	View view(target);
+	auto &state = renderer->get_resource_state();
+	const auto settled = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		return light.world > 0 && state.hlod_streaming && state.hlod_frame_active && state.hlod_route_ledger.retiring_bytes() == 0;
+	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 8);
+	if (!settled.ready()) { FAIL("first wall did not settle: ", state.hlod_reason, " ", settled.describe()); return; }
+	auto &draw = state.hlod_relative.buffers;
+	const RID refs = draw.splat_ref_buffer, entries = draw.hlod_draw_entry_buffer;
+	const uint64_t outputs = uint64_t(draw.max_visible_splats) * (sizeof(SplatRefGPU) + sizeof(uint32_t));
+	if (!outputs || !rd->buffer_is_valid(refs) || !rd->buffer_is_valid(entries)) { FAIL("no draw outputs"); return; }
+	// The wanted world is drawn before the deadline, without another call of the game, and the
+	// old one until then. p_gap: only the submission without the exchange may leave frames without a world. That gap lasts
+	// until the first attempt the brake's backoff allows after the retire window of the old bundle (frame delay + 1), and then
+	// the load of the first pages, which depends on the disk: at most the 60 frames after which the route no longer waits for a page.
+	const auto arrives = [&](const Ref<GaussianSplatHlodRuntimeData> &p_donor, bool p_gap) {
+		int frames = 0, dark = 0, loading = 0;
+		const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
+			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+			const FrameLight light = render_frame(scene.tree, renderer, target, view);
+			++frames;
+			dark += light.world <= 0 ? 1 : 0;
+			loading += light.world <= 0 && state.hlod_reason == String("hlod_stream_loading") ? 1 : 0;
+			if (state.hlod_snapshot == p_donor) { CHECK(light.world > 0); }
+			return light.world > 0 && state.hlod_world_draw_records > 0 && state.hlod_prepared_snapshot.is_valid() &&
+					state.hlod_prepared_snapshot->source_world == second;
+		});
+		MESSAGE("paged exchange after a refusal: ", frames, " frames, ", dark, " without a world, ", loading, " of them loading");
+		CHECK_MESSAGE(shown.ready(), "the refused world never arrived: ", state.hlod_reason, " ", shown.describe());
+		CHECK(scene.world_node->get_world() == second);
+		if (!p_gap) { CHECK(dark == 0); }
+		int due = 0;
+		for (uint32_t streak = 1; due < int(rd->get_frame_delay()) + 1; ++streak) { due += int(gs_hlod_route_policy::BRAKE_BACKOFF.wait(streak)); }
+		CHECK_MESSAGE(dark - loading <= due, (dark - loading), " frames without a world before the load, at most ", due, " at frame delay ", rd->get_frame_delay());
+		CHECK_MESSAGE(loading <= 60, loading, " frames without a world during the load");
+	};
+	if (separate) {
+		const auto before = state.hlod_snapshot;
+		const uint64_t old_g = 256 * gs_hlod_budget::MIB;
+		REQUIRE(state.hlod_budget_g_bytes == old_g);
+		if (!late) { settings.budget.set(240); }
+		scene.world_node->set_world(second);
+		if (reclaim_loading) {
+			// The first pre-draw allocates the independent pair. Do not
+			// poll the root or wait for READY before reclaiming it.
+			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+			REQUIRE(renderer->get_incoming_world_state() == GaussianSplatRenderer::IncomingWorldState::LOADING);
+			REQUIRE_FALSE(state.hlod_incoming.stream_complete);
+			uint64_t owned = 0;
+			REQUIRE(renderer->get_hlod_owned_byte_upper_bound(owned));
+			REQUIRE(owned > 80 * gs_hlod_budget::MIB);
+		} else {
+			const auto ready = TestGaussianSplatting::gs_pump_until([&]() {
+				RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+				CHECK(render_frame(scene.tree, renderer, target, view).world > 0);
+				CHECK(state.hlod_snapshot == before);
+				CHECK(state.hlod_budget_g_bytes == old_g);
+				CHECK(state.hlod_route_ledger.peak_bytes() <= old_g);
+				CHECK_FALSE(state.hlod_pending_candidate.donor_root);
+				return renderer->get_incoming_world_state() == GaussianSplatRenderer::IncomingWorldState::READY;
+			});
+			REQUIRE_MESSAGE(ready.ready(), ready.describe());
+		}
+		auto &next = state.hlod_incoming.stream;
+		REQUIRE(next.active);
+		REQUIRE_FALSE(next.borrows_outputs);
+		REQUIRE(next.relative_capacity != draw.max_visible_splats);
+		const RID next_refs = next.relative.buffers.splat_ref_buffer, next_entries = next.relative.buffers.hlod_draw_entry_buffer;
+		REQUIRE(next_refs != refs);
+		REQUIRE(next_entries != entries);
+		REQUIRE(rd->buffer_is_valid(next_refs));
+		REQUIRE(rd->buffer_is_valid(next_entries));
+		if (late) {
+			// A smaller limit cannot make the allocated bundles fit, even
+			// if the view reclaimed the pool before submission.
+			REQUIRE(state.hlod_route_ledger.total() > 80 * gs_hlod_budget::MIB);
+			if (p_exchange == PagedExchange::LOWER_AFTER_RECLAIM || reclaim_loading) {
+				const uint64_t reclaimed = next.relative.bytes;
+				REQUIRE(reclaimed > 0);
+				renderer->_refuse_incoming_world();
+				REQUIRE(renderer->get_incoming_world_state() == GaussianSplatRenderer::IncomingWorldState::REFUSED);
+				REQUIRE_FALSE(state.hlod_incoming.stream.active);
+				REQUIRE_FALSE(bool(state.hlod_incoming.packed));
+				uint64_t owned = 0;
+				REQUIRE(renderer->get_hlod_owned_byte_upper_bound(owned));
+				REQUIRE(state.hlod_route_ledger.retiring_bytes() >= reclaimed);
+				REQUIRE(owned > 80 * gs_hlod_budget::MIB);
+			}
+			settings.budget.set(80);
+			ScopedWarnings rejected("Paged world draw handoff unavailable");
+			ScopedExchangeErrors errors;
+			ERR_PRINT_OFF;
+			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+			ERR_PRINT_ON;
+#ifdef GS_SILENCE_LOGS
+			CHECK(errors.expected == 0);
+#else
+			CHECK(errors.expected == 1);
+#endif
+			CHECK(errors.unexpected == 0);
+			CHECK(rejected.count == 1);
+			CHECK(state.hlod_snapshot == before);
+			CHECK(state.hlod_prepared_snapshot == before);
+			CHECK(state.hlod_budget_g_bytes == old_g);
+			CHECK(draw.splat_ref_buffer == refs);
+			CHECK(draw.hlod_draw_entry_buffer == entries);
+			CHECK(render_frame(scene.tree, renderer, target, view).world > 0);
+			CHECK(state.hlod_route_ledger.total() <= state.hlod_budget_g_bytes);
+			arrives(before, true);
+			CHECK(state.hlod_budget_g_bytes == 80 * gs_hlod_budget::MIB);
+			return;
+		}
+		auto replacement = renderer->snapshot_world_submission_runtime_state();
+		replacement.hlod_snapshot = next.snapshot;
+		next.relative.buffers.splat_ref_buffer = RID();
+		const Error invalid = renderer->restore_world_submission_runtime_state(replacement);
+		next.relative.buffers.splat_ref_buffer = next_refs;
+		REQUIRE(invalid == ERR_UNAVAILABLE);
+		REQUIRE(state.hlod_snapshot == before);
+		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+		for (int frame = 0; frame < 8; ++frame) {
+			CHECK(render_frame(scene.tree, renderer, target, view).world > 0);
+			if (state.hlod_prepared_snapshot.is_null()) { FAIL("missing prepared world after handoff"); return; }
+			CHECK(state.hlod_prepared_snapshot->source_world == second);
+			CHECK(state.hlod_budget_g_bytes == 240 * gs_hlod_budget::MIB);
+			CHECK(state.hlod_route_ledger.peak_samples() > 0);
+			CHECK(state.hlod_route_ledger.peak_bytes() <= state.hlod_budget_g_bytes);
+			CHECK(draw.splat_ref_buffer == next_refs);
+			CHECK(draw.hlod_draw_entry_buffer == next_entries);
+			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+		}
+		return;
+	}
+	if (p_exchange == PagedExchange::LOWER_NOW || p_exchange == PagedExchange::LOWER_FIRST ||
+			p_exchange == PagedExchange::LOWER_REFUSED || p_exchange == PagedExchange::DONOR_FAILED) {
+		const bool refused = p_exchange == PagedExchange::LOWER_REFUSED;
+		const bool first_lower = p_exchange == PagedExchange::LOWER_FIRST;
+		const uint64_t old_g = state.hlod_budget_g_bytes;
+		const auto &ledger = state.hlod_route_ledger;
+		const uint64_t held = ledger.total();
+		const auto tile = renderer->get_tile_renderer();
+		if (tile.is_null()) { FAIL("missing tile renderer for budget reduction"); return; }
+		const uint64_t projection = tile->get_hlod_projection_live_bytes();
+		REQUIRE(projection > 0);
+		if (refused) {
+			// A larger previous cut left its projection behind. The current pool
+			// alone cannot make enough room, even if it gives up every page.
+			TileRenderer::RenderParams previous;
+			previous.viewport_size = tile->get_provisioned_viewport();
+			previous.total_gaussians = draw.atlas_gaussian_count;
+			previous.max_visible_splats = 4u * draw.max_visible_splats;
+			REQUIRE(tile->prepare_hlod_scratch(previous, old_g - ledger.total()));
+			const auto grown = TestGaussianSplatting::gs_pump_until([&]() {
+				CHECK(render_frame(scene.tree, renderer, target, view).world > 0);
+				return ledger.retiring_bytes() == 0;
+			}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 8);
+			REQUIRE(grown.ready());
+			REQUIRE(tile->get_hlod_projection_live_bytes() > projection);
+			REQUIRE_FALSE(tile->shrink_hlod_projection(draw.max_visible_splats, 0));
+			REQUIRE(tile->get_hlod_projection_live_bytes() > projection);
+		}
+		const uint64_t frame = ledger.total() - state.hlod_relative.bytes;
+		const int64_t mb = int64_t((frame + (refused ? 0u : state.hlod_relative.bytes / 2u)) >> 20);
+		const uint64_t requested = uint64_t(mb) << 20;
+		REQUIRE(requested < ledger.total());
+		REQUIRE(ledger.total() < old_g);
+		const auto before = state.hlod_snapshot;
+		REQUIRE(before.is_valid());
+		REQUIRE(renderer->admit_hlod_world(before, renderer->get_max_splats(), mb).kind == gs_hlod_budget::WorldAdmission::STREAM);
+		const uint64_t refusals = state.hlod_budget_change_refusals;
+		const uint64_t waits = state.hlod_candidate_blocking_waits;
+		const uint64_t assets = state.hlod_instance_asset_generation;
+		// On its own a lowered G applies at once (ADR 13.5), and the pool gives way within the margin of it. Only a waiting next
+		// world keeps G_old until the room is there.
+		const uint64_t allowed = held + requested / 100u * gs_hlod_budget::MARGIN_PERCENT;
+		int dark = 0, over_target = 0, green = 0, waited = 0;
+		bool staged = false, donor = false, assigned = false, accepted = false;
+		uint32_t root = 0;
+		settings.budget.set(mb);
+		if (p_exchange == PagedExchange::DONOR_FAILED) {
+			// B is assigned in the step that lowers the budget. A's new root is
+			// still loading for it, and that root fails the actual read.
+			using Incoming = GaussianSplatRenderer::IncomingWorldState;
+			struct ReleaseWorkers {
+				std::atomic<bool> &hold;
+				~ReleaseWorkers() { hold.store(false); }
+			} workers{ state.hlod_test_hold_candidate_workers };
+			workers.hold.store(true);
+			const auto draw_old = [&]() {
+				CHECK(render_frame(scene.tree, renderer, target, view).world > 0);
+				CHECK(state.hlod_snapshot == before);
+				CHECK(state.hlod_prepared_snapshot == before);
+				CHECK(state.hlod_budget_g_bytes == old_g);
+				CHECK(ledger.total() > requested);
+				CHECK(ledger.peak_bytes() <= old_g);
+				CHECK(draw.splat_ref_buffer == refs);
+				CHECK(draw.hlod_draw_entry_buffer == entries);
+			};
+			scene.world_node->set_world(second);
+			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+			const auto pending = TestGaussianSplatting::gs_pump_until([&]() {
+				draw_old();
+				return state.hlod_pending_candidate.donor_root && state.hlod_pending_candidate.test_held;
+			});
+			REQUIRE_MESSAGE(pending.ready(), pending.describe());
+			const auto loading = state.hlod_pending_candidate.streamer;
+			if (loading.is_null()) { FAIL("the replacement pool of the drawn world has no streamer"); return; }
+			REQUIRE(renderer->get_incoming_world_state() == Incoming::LOADING);
+			REQUIRE_FALSE(state.hlod_incoming.stream.active);
+			HlodNodeStreamer::TestControl broken;
+			broken.fail_validation = true;
+			REQUIRE(loading->_test_set_control(broken) == OK);
+			const auto failed = TestGaussianSplatting::gs_pump_until([&]() {
+				draw_old();
+				return loading->base_failed();
+			});
+			REQUIRE_MESSAGE(failed.ready(), failed.describe());
+			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+			REQUIRE(renderer->get_incoming_world_state() == Incoming::REFUSED);
+			REQUIRE_FALSE(state.hlod_pending_candidate.active);
+			ScopedWarnings rejected("Paged world draw handoff unavailable");
+			ScopedExchangeErrors errors;
+			ERR_PRINT_OFF;
+			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+			ERR_PRINT_ON;
+#ifdef GS_SILENCE_LOGS
+			CHECK(errors.expected == 0);
+#else
+			CHECK(errors.expected == 1);
+#endif
+			CHECK(errors.unexpected == 0);
+			CHECK(rejected.count == 1);
+			CHECK(scene.world_node->get_world() == second);
+			CHECK(before->keep_until_replaced.load());
+			draw_old();
+			CHECK(state.hlod_candidate_blocking_waits == waits);
+			workers.hold.store(false);
+			arrives(before, true);
+			CHECK(state.hlod_budget_g_bytes == requested);
+			return;
+		}
+		const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
+			// Each peak belongs to a single draw. A legal peak under G_old must
+			// never hide a violation under the accepted smaller limit.
+			renderer->test_reset_hlod_route_peak();
+			if (!assigned && (p_exchange == PagedExchange::LOWER_NOW || (first_lower && accepted) || (refused && state.hlod_budget_change_refusals > refusals))) {
+				scene.world_node->set_world(second);
+				assigned = true;
+			}
+			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+			donor = donor || state.hlod_pending_candidate.donor_root;
+			staged = staged || state.hlod_incoming.stream.active;
+			const FrameLight light = render_frame(scene.tree, renderer, target, view);
+			dark += light.world <= 0 || !state.hlod_frame_active || !state.hlod_world_draw_records ? 1 : 0;
+			donor = donor || state.hlod_pending_candidate.donor_root;
+			CHECK(ledger.peak_samples() > 0);
+			CHECK(ledger.peak_bytes() >= ledger.total());
+			const uint64_t most = first_lower ? allowed : state.hlod_budget_g_bytes;
+			CHECK_MESSAGE(ledger.peak_bytes() <= most, "peak ", ledger.peak_bytes(), " over ", most, ", G ", state.hlod_budget_g_bytes);
+			waited += state.hlod_budget_g_bytes != requested ? 1 : 0;
+			if (ledger.total() > requested) {
+				++over_target;
+				CHECK(state.hlod_snapshot == before);
+				if (!first_lower) { CHECK(state.hlod_budget_g_bytes == old_g); }
+			}
+			accepted = accepted || state.hlod_budget_g_bytes == requested;
+			if (accepted) { CHECK(state.hlod_budget_g_bytes == requested); }
+			CHECK(state.hlod_instance_asset_generation == assets);
+			if (state.hlod_prepared_snapshot.is_valid() && state.hlod_prepared_snapshot->source_world == second) {
+				CHECK(state.hlod_budget_g_bytes == requested);
+				if (++green == 1) {
+					root = state.hlod_stream_atlas_records;
+					// When G changed before the request, the next world
+					// can afford a separate pair of outputs.
+					if (!first_lower) {
+						CHECK(draw.splat_ref_buffer == refs);
+						CHECK(draw.hlod_draw_entry_buffer == entries);
+					}
+				}
+			} else {
+				CHECK(green == 0);
+			}
+			return green >= 8 && ledger.retiring_bytes() == 0 && state.hlod_stream_atlas_records > root;
+		});
+		MESSAGE("paged exchange: requested ", requested, ", prior G ", old_g, ", over target while pending ", over_target,
+				", dark ", dark, ", first pool ", root, ", final pool ", state.hlod_stream_atlas_records, ", last build ", state.hlod_last_rebuild_reason);
+		CHECK_MESSAGE(shown.ready(), "new wall or its larger pool did not arrive: ", state.hlod_reason, " ", shown.describe());
+		CHECK(assigned);
+		CHECK(accepted);
+		if (first_lower) { CHECK_MESSAGE(waited <= 1, "the budget waited ", waited, " frames"); }
+		CHECK(donor == !first_lower);
+		CHECK_MESSAGE(ledger.total() <= requested, "the route holds ", ledger.total(), " bytes in the end");
+		CHECK(staged);
+		CHECK(over_target > 0);
+		CHECK(dark == 0);
+		CHECK(state.hlod_candidate_blocking_waits == waits);
+		CHECK(state.hlod_budget_change_refusals == refusals + uint64_t(refused));
+		CHECK(tile->get_hlod_projection_live_bytes() == projection);
+		return;
+	}
+	const uint64_t tight = state.hlod_route_ledger.total() + outputs - 1;
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	renderer->test_set_hlod_route_limit_override(int64_t(tight));
+	renderer->test_reset_hlod_route_peak();
+
+	using Incoming = GaussianSplatRenderer::IncomingWorldState;
+	const auto donor = state.hlod_snapshot;
+	if (donor.is_null()) { FAIL("missing world to lend the draw outputs"); return; }
+	if (p_exchange == PagedExchange::OTHER_CAPACITY) {
+		// The outputs of the drawn world are too small for the next one, and a second pair does not fit beside them. Without the
+		// drawn bundle the next world fits: one step above the smallest limit it draws under.
+		const uint64_t step = state.hlod_relative.bytes / 10u;
+		String failure;
+		const uint64_t alone = smallest_limit_after(first, second, state.hlod_route_ledger.total(), step, target, failure);
+		if (alone == 0) { FAIL("premise: found no limit under which the next world draws alone: ", failure); return; }
+		MESSAGE("other capacity: the next world draws alone at the drawn one's bytes + ", alone - state.hlod_route_ledger.total(), ", step ", step);
+		renderer->test_set_hlod_route_limit_override(int64_t(alone + step));
+		ScopedWarnings refused("Paged world draw handoff unavailable");
+		ERR_PRINT_OFF;
+		scene.world_node->set_world(second);
+		arrives(donor, true);
+		ERR_PRINT_ON;
+		CHECK(uint64_t(draw.max_visible_splats) * (sizeof(SplatRefGPU) + sizeof(uint32_t)) > outputs);
+		CHECK_MESSAGE(refused.count >= 1, "premise: the exchange was never refused");
+		CHECK_MESSAGE(refused.count <= 4, "refused ", refused.count, " times: the first try and at most three more");
+		return;
+	}
+	const bool change_target = p_exchange == PagedExchange::TARGET_CHANGED || p_exchange == PagedExchange::TARGET_CHANGED_AFTER_REFUSAL;
+	const bool hold_ends = p_exchange == PagedExchange::RETRY_REFUSED || p_exchange == PagedExchange::LAST_TRY_REFUSED;
+	if (p_exchange == PagedExchange::DONOR_CLEARED || change_target || hold_ends) {
+		ScopedWarnings refused("Paged world draw handoff unavailable");
+		scene.world_node->set_world(second);
+		REQUIRE(donor->keep_until_replaced.load());
+		const auto ready = TestGaussianSplatting::gs_pump_until([&]() {
+			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+			if (state.hlod_incoming.stream.borrows_outputs && first->has_hlod_paged_source()) {
+				first->clear(); // Allowed during preparation, before the node assigns the new world.
+			}
+			CHECK(render_frame(scene.tree, renderer, target, view).world > 0);
+			return renderer->get_incoming_world_state() == Incoming::READY;
+		});
+		if (!ready.ready()) { FAIL("replacement never staged: ", ready.describe()); return; }
+		REQUIRE_FALSE(first->has_hlod_paged_source());
+		REQUIRE(state.hlod_incoming.stream.borrows_outputs);
+		if (change_target) {
+			// A new epoch makes the node capture a different snapshot for submission.
+			const auto prepared = state.hlod_incoming.stream.snapshot;
+			if (prepared.is_null()) { FAIL("incoming world has no prepared snapshot"); return; }
+			REQUIRE(prepared->is_current());
+			if (p_exchange == PagedExchange::TARGET_CHANGED_AFTER_REFUSAL) {
+				renderer->_refuse_incoming_world(); // The current view needed the space after READY.
+				REQUIRE(renderer->get_incoming_world_state() == Incoming::REFUSED);
+				REQUIRE_FALSE(state.hlod_incoming.stream.active);
+			}
+			Dictionary metadata = second->get_metadata().duplicate(true);
+			metadata["changed_after_ready"] = true;
+			second->set_metadata(metadata);
+			REQUIRE_FALSE(prepared->is_current());
+		} else {
+			++state.hlod_incoming.stream.grading_generation; // Invalidate READY just before submission through the director.
+		}
+		{
+			ScopedExchangeErrors errors;
+			ERR_PRINT_OFF;
+			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+			ERR_PRINT_ON;
+#ifdef GS_SILENCE_LOGS
+			CHECK(errors.expected == 0);
+#else
+			CHECK(errors.expected == 1);
+#endif
+			CHECK(errors.unexpected == 0);
+		}
+		REQUIRE(refused.count == 1);
+		CHECK(scene.world_node->get_world() == second);
+		CHECK(donor->keep_until_replaced.load());
+		CHECK(render_frame(scene.tree, renderer, target, view).world > 0);
+		CHECK(state.hlod_prepared_snapshot == donor);
+		CHECK(state.hlod_snapshot == donor);
+		CHECK(donor->is_current());
+		CHECK(state.hlod_world_draw_records > 0);
+		if (hold_ends) {
+			// The hold is for the retries of the exchange. A submission refused for another reason ends it, be it of the first retry
+			// or the plain one after the last: nothing tries that one again, and the cleared world must not stay on the screen.
+			const int handoffs = p_exchange == PagedExchange::LAST_TRY_REFUSED ? 4 : 1; // The first try and three more.
+			while (refused.count < handoffs) {
+				const int before = refused.count;
+				const auto again = TestGaussianSplatting::gs_pump_until([&]() {
+					RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+					CHECK(render_frame(scene.tree, renderer, target, view).world > 0);
+					return renderer->get_incoming_world_state() == Incoming::READY;
+				});
+				if (!again.ready()) { FAIL("retry ", before, " never staged: ", again.describe()); return; }
+				// Not the budget the submission is admitted under. It refuses the handoff also when the retry has outputs of its own.
+				state.hlod_incoming.lower_g = 1;
+				ERR_PRINT_OFF;
+				RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+				ERR_PRINT_ON;
+				if (refused.count != before + 1) { FAIL("premise: retry ", before, " was not refused"); return; }
+				CHECK(donor->keep_until_replaced.load());
+			}
+			GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+			director->test_fail_next_world_submission(ERR_INVALID_PARAMETER);
+			const auto asked = TestGaussianSplatting::gs_pump_until([&]() {
+				CHECK(donor->is_current());
+				CHECK(render_frame(scene.tree, renderer, target, view).world > 0);
+				ERR_PRINT_OFF;
+				RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+				ERR_PRINT_ON;
+				return director->test_next_submission_error == OK;
+			});
+			if (!asked.ready()) {
+				director->test_fail_next_world_submission(OK);
+				FAIL("the refused world was not submitted again: ", asked.describe());
+				return;
+			}
+			CHECK(refused.count == handoffs);
+			CHECK(scene.world_node->get_world() == second);
+			CHECK(state.hlod_snapshot == donor);
+			CHECK_FALSE(donor->keep_until_replaced.load());
+			CHECK_FALSE(donor->is_current());
+			scene.world_node->apply_world(); // The game asks again.
+			arrives(donor, true);
+			CHECK(state.hlod_route_ledger.peak_bytes() <= tight);
+			return;
+		}
+		arrives(donor, false);
+		CHECK(state.hlod_route_ledger.peak_bytes() <= tight);
+		return;
+	}
+	if (p_exchange == PagedExchange::BROKEN_ROOT) {
+		// Damage the root envelope after opening the catalog. Only a real page read sees it.
+		const auto source = second->get_hlod_paged_source();
+		if (source.is_null() || source->get_nodes().is_empty()) { FAIL("missing root page for the corruption test"); return; }
+		const uint64_t offset = source->get_nodes()[0].offset;
+		{
+			Ref<FileAccess> package = FileAccess::open(files.second, FileAccess::READ_WRITE);
+			if (package.is_null() || offset >= package->get_length()) { FAIL("cannot access the root page in the test package"); return; }
+			package->seek(offset);
+			const uint8_t magic = package->get_8();
+			package->seek(offset);
+			REQUIRE(package->store_8(magic ^ 1u));
+			package->flush();
+			REQUIRE(package->get_error() == OK);
+		}
+		scene.world_node->set_world(second);
+		bool failed_beside = false;
+		const auto reported = TestGaussianSplatting::gs_pump_until([&]() {
+			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+			const auto &stream = state.hlod_incoming.stream;
+			if (stream.borrows_outputs && stream.streamer.is_valid() && stream.streamer->root_failed()) {
+				failed_beside = true;
+				CHECK(state.hlod_snapshot == donor);
+			}
+			const FrameLight light = render_frame(scene.tree, renderer, target, view);
+			CHECK(state.hlod_route_ledger.peak_bytes() <= tight);
+			return state.hlod_snapshot.is_valid() && state.hlod_snapshot->source_world == second &&
+					state.hlod_reason == "hlod_stream_root_load_failed" && state.hlod_world_draw_records == 0 && light.world == 0;
+		});
+		CHECK_MESSAGE(reported.ready(), "broken root did not take the normal error path: ", state.hlod_reason, " ", reported.describe());
+		CHECK(failed_beside);
+		return;
+	}
+
+	// A changed capacity or missing output must not earn credit. Alter only the description
+	// during the synchronous admission probe, restoring it before drawing another frame.
+	auto header = std::make_shared<gs_hlod_pack::PackedWorld>();
+	String reason;
+	if (second->capture_hlod_runtime_snapshot(header->data, reason) != OK) { FAIL(reason); return; }
+	auto replacement = renderer->snapshot_world_submission_runtime_state();
+	replacement.hlod_snapshot = header->data;
+	for (bool mismatch : { true, false }) {
+		const uint32_t capacity = draw.max_visible_splats;
+		if (mismatch) { draw.max_visible_splats = capacity - 1; }
+		else { draw.splat_ref_buffer = RID(); }
+		renderer->set_incoming_world(header);
+		draw.max_visible_splats = capacity;
+		draw.splat_ref_buffer = refs;
+		REQUIRE(renderer->get_incoming_world_state() == Incoming::REFUSED);
+		REQUIRE(renderer->restore_world_submission_runtime_state(replacement) == ERR_UNAVAILABLE);
+		CHECK(state.hlod_snapshot == donor);
+		CHECK(state.hlod_prepared_snapshot == donor);
+		CHECK(state.hlod_streamer.is_valid());
+		renderer->set_incoming_world(nullptr);
+	}
+	scene.world_node->set_world(second);
+	bool staged = false, restarted = false, restaged = false, transferred = false;
+	int dark = 0;
+	const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
+		// After the forced rebuild, wait with the old world drawing until the discarded
+		// atlas retires, so the retry has exactly the original budget.
+		if (!restarted || state.hlod_route_ledger.retiring_bytes() == 0) {
+			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+		}
+		auto &incoming = state.hlod_incoming.stream;
+		if (incoming.active && incoming.borrows_outputs && (!staged || (restarted && !restaged))) {
+			staged = true;
+			restaged = restarted;
+			CHECK_FALSE(incoming.relative.buffers.splat_ref_buffer.is_valid());
+			CHECK_FALSE(incoming.relative.buffers.hlod_draw_entry_buffer.is_valid());
+			CHECK(draw.splat_ref_buffer == refs);
+			CHECK(draw.hlod_draw_entry_buffer == entries);
+		}
+		if (state.hlod_snapshot != donor && !transferred) {
+			transferred = true;
+			CHECK(incoming.active);
+			CHECK_FALSE(incoming.borrows_outputs);
+			CHECK(incoming.relative.buffers.splat_ref_buffer == refs);
+			CHECK(incoming.relative.buffers.hlod_draw_entry_buffer == entries);
+		}
+		if (!restarted && incoming.borrows_outputs && renderer->get_incoming_world_state() == Incoming::READY) {
+			restarted = true;
+			GaussianSplatRenderer::WorldSubmissionContract contract;
+			contract.hlod_snapshot = incoming.snapshot;
+			contract.hlod_owner_key = state.hlod_owner_key;
+			contract.max_splats = renderer->get_max_splats();
+			const auto rejected = [&]() {
+				CHECK(renderer->apply_world_submission_contract(contract) == ERR_UNAVAILABLE);
+				CHECK(state.hlod_snapshot == donor);
+				CHECK(state.hlod_prepared_snapshot == donor);
+				CHECK(state.hlod_streamer.is_valid());
+				CHECK(draw.splat_ref_buffer == refs);
+				CHECK(draw.hlod_draw_entry_buffer == entries);
+			};
+			// A stale region, changed packing and a missing output must each veto the
+			// transfer, even if READY was observed just before the change.
+			++incoming.instance_asset_generation;
+			rejected();
+			--incoming.instance_asset_generation;
+			++incoming.grading_generation;
+			rejected();
+			--incoming.grading_generation;
+			incoming.quantized = !incoming.quantized;
+			rejected();
+			incoming.quantized = !incoming.quantized;
+			--draw.max_visible_splats;
+			rejected();
+			++draw.max_visible_splats;
+			draw.hlod_draw_entry_buffer = RID();
+			CHECK(renderer->apply_world_submission_contract(contract) == ERR_UNAVAILABLE);
+			draw.hlod_draw_entry_buffer = entries;
+			CHECK(incoming.borrows_outputs);
+			renderer->_restart_incoming_stream();
+			CHECK_FALSE(state.hlod_incoming.is_complete());
+			CHECK(renderer->get_incoming_world_state() == Incoming::LOADING);
+			rejected(); // A submission already queued when the rebuild began.
+		}
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		dark += light.world <= 0 || !state.hlod_frame_active || !state.hlod_world_draw_records ? 1 : 0;
+		CHECK(state.hlod_budget_g_bytes == tight);
+		CHECK(state.hlod_route_ledger.peak_bytes() <= tight);
+		return state.hlod_frame_active && state.hlod_prepared_snapshot.is_valid() && state.hlod_prepared_snapshot->source_world == second;
+	});
+	MESSAGE("paged exchange: storage shrinks ", state.hlod_record_shrink.count, ", bundle builds ", state.hlod_bundle_builds,
+			", last build ", state.hlod_last_rebuild_reason, ", dark ", dark);
+	CHECK_MESSAGE(shown.ready(), "second wall did not draw: ", state.hlod_reason, " ", shown.describe());
+	CHECK(staged);
+	CHECK(restarted);
+	CHECK_MESSAGE(restaged, "draw outputs not staged again, storage shrinks ", state.hlod_record_shrink.count);
+	CHECK(transferred);
+	CHECK_MESSAGE(dark == 0, dark, " frames without a world");
+	CHECK_MESSAGE(draw.splat_ref_buffer == refs, "last build ", state.hlod_last_rebuild_reason, ", builds ", state.hlod_bundle_builds);
+	CHECK(draw.hlod_draw_entry_buffer == entries);
+	for (RID rid : { refs, entries }) {
+		uint32_t owners = 0;
+		for (uint32_t i = 0; i < state.hlod_relative.owned_count; ++i) { owners += state.hlod_relative.owned[i] == rid; }
+		CHECK(owners == 1);
+		CHECK(rd->buffer_is_valid(rid));
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange reuses draw outputs without a dark frame") {
+	check_paged_exchange(PagedExchange::COMPLETE);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange lowers G at submission and grows beyond the root") {
+	check_paged_exchange(PagedExchange::LOWER_NOW);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange after lowering G applies the new limit at once and stays within the margin") {
+	check_paged_exchange(PagedExchange::LOWER_FIRST);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange after a refused reduction replaces oversized projection beside the donor") {
+	check_paged_exchange(PagedExchange::LOWER_REFUSED);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange with different capacities keeps separate outputs when lowering from 256 to 240 MiB") {
+	check_paged_exchange(PagedExchange::LOWER_ROOM);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange with separate outputs refuses a cut from 256 to 80 MiB after READY") {
+	check_paged_exchange(PagedExchange::LOWER_AFTER_READY);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange refuses a cut from 256 to 80 MiB after a view reclaimed the separate READY pool") {
+	check_paged_exchange(PagedExchange::LOWER_AFTER_RECLAIM);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange refuses a cut from 256 to 80 MiB after a view reclaimed the separate LOADING pool") {
+	check_paged_exchange(PagedExchange::LOWER_AFTER_LOADING_RECLAIM);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange submitted during a failed budget reduction keeps the drawing world") {
+	check_paged_exchange(PagedExchange::DONOR_FAILED);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange keeps a cleared donor after a refused handoff") {
+	check_paged_exchange(PagedExchange::DONOR_CLEARED);
+	check_paged_exchange(PagedExchange::RETRY_REFUSED);
+	check_paged_exchange(PagedExchange::LAST_TRY_REFUSED);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange keeps the cleared donor when target metadata changes after READY") {
+	check_paged_exchange(PagedExchange::TARGET_CHANGED);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange keeps the cleared donor when target metadata changes after refusal") {
+	check_paged_exchange(PagedExchange::TARGET_CHANGED_AFTER_REFUSAL);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange with different capacities and no room for both draws the new world after the refusals") {
+	check_paged_exchange(PagedExchange::OTHER_CAPACITY);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange reports a broken root instead of keeping the donor") {
+	check_paged_exchange(PagedExchange::BROKEN_ROOT);
 }
 
 // #1933: a splat object comes after the last upload and before the exchange. The atlas has no room for it, so the bundle
@@ -1536,6 +2276,143 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		return state.hlod_frame_active && next.world > 0;
 	});
 	CHECK_MESSAGE(active.ready(), "the route did not return after the bytes retired (reason ", state.hlod_reason, ") ", active.describe());
+}
+
+// A small paged world has no speculative view window. Retain the sorter the real view grew for
+// the world and object, then price the same scene without its earlier peak. Only R_F is short this time.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a retained sorter still needs admission for the visible object") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_joint_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct RemovePackage {
+		String path;
+		~RemovePackage() { DirAccess::remove_absolute(path); }
+	} remove_package{ path };
+	Ref<GaussianSplatWorld> paged = paged_wall_world(path);
+	if (paged.is_null()) { FAIL("the paged wall could not be loaded"); return; }
+	Scene scene(true, true);
+	scene.add_world(paged);
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	auto &state = renderer->get_resource_state();
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	const Ref<GaussianSplatHlodRuntimeData> snapshot = state.hlod_snapshot;
+	if (tile.is_null() || snapshot.is_null()) { FAIL("missing tile renderer or snapshot"); return; }
+	// Isolate the admission change from the physical capacity. Price the installed world
+	// at its seed with today's view, object and device costs. Keep the actual demand history.
+	const uint64_t peak = state.hlod_overlap_demand_peak_records;
+	state.hlod_overlap_demand_peak_records = 0;
+	const auto initial = renderer->admit_hlod_world(snapshot, renderer->get_max_splats());
+	state.hlod_overlap_demand_peak_records = peak;
+	REQUIRE(initial.kind == gs_hlod_budget::WorldAdmission::STREAM);
+	REQUIRE(initial.classes.g == state.hlod_budget_classes.g);
+	const uint32_t held = tile->get_allocated_overlap_capacity();
+	const uint64_t world = state.hlod_overlap_world_need.world_records;
+	const uint32_t wanted = gs_hlod_bundle::world_plus_objects_overlap_records(world, state.hlod_instance_reserve_records);
+	REQUIRE(state.hlod_streaming);
+	REQUIRE(state.hlod_instance_admitted_objects == 1u);
+	REQUIRE(state.hlod_overlap_world_need.storage_records == held);
+	REQUIRE(world <= initial.classes.overlap_records);
+	REQUIRE(initial.classes.overlap_records < wanted);
+	REQUIRE(wanted <= held);
+	REQUIRE(state.hlod_world_overlap_demand_records == 0u);
+	REQUIRE(state.hlod_overlap_readmit_snapshot == uint64_t(snapshot->get_instance_id()));
+	REQUIRE(state.hlod_overlap_readmit_peak_records >= wanted);
+	REQUIRE_FALSE(state.hlod_overlap_readmit_refused);
+
+	renderer->apply_hlod_world_admission(snapshot, initial);
+	const uint64_t admissions = state.hlod_overlap_readmissions;
+	const uint64_t bounded = state.hlod_overlap_rf_bound_frames;
+	const uint64_t growths = state.hlod_instance_overlap_growths;
+	// Exercise the suppression window of an already refused peak. Physical slack cannot override it.
+	state.hlod_overlap_readmit_refused = true;
+	const FrameLight bounded_frame = render_frame(scene.tree, renderer, target, view);
+	CHECK(bounded_frame.object > 0);
+	CHECK(state.hlod_overlap_rf_bound_frames == bounded + 1);
+	CHECK(state.hlod_overlap_readmissions == admissions);
+	CHECK(state.hlod_budget_classes.overlap_records == initial.classes.overlap_records);
+	CHECK(state.hlod_world_overlap_budget_records == double(initial.classes.overlap_records) - state.hlod_instance_reserve_records);
+	CHECK(tile->get_allocated_overlap_capacity() == held);
+	REQUIRE(state.hlod_world_overlap_demand_records == 0u); // No pending world request may do the object's work.
+
+	state.hlod_overlap_readmit_refused = false;
+	const FrameLight first = render_frame(scene.tree, renderer, target, view);
+	CHECK(first.world > 0);
+	CHECK(first.object > 0);
+	CHECK(state.hlod_overlap_readmissions == admissions + 1);
+	CHECK(state.hlod_budget_classes.g == initial.classes.g);
+	CHECK(state.hlod_budget_classes.overlap_records >= wanted);
+	CHECK(state.hlod_world_overlap_budget_records >= double(world));
+	CHECK(state.hlod_instance_overlap_growths == growths);
+	CHECK(tile->get_allocated_overlap_capacity() == held);
+	CHECK(state.hlod_route_ledger.total() <= initial.classes.g);
+	render_frame(scene.tree, renderer, target, view);
+	CHECK(state.hlod_overlap_readmissions == admissions + 1);
+}
+
+// Two real paged worlds use the same sorter. The smaller one's demand must include its object
+// immediately, without pricing the first world's record share a second time.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a retained sorter does not carry the previous world's overlap demand") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const String prefix = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_switch_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct RemovePackages {
+		String first, second;
+		~RemovePackages() {
+			DirAccess::remove_absolute(first);
+			DirAccess::remove_absolute(second);
+		}
+	} files{ prefix + "_a.gsplatworld", prefix + "_b.gsplatworld" };
+	const Ref<GaussianSplatWorld> first = paged_wall_world(files.first, 128);
+	const Ref<GaussianSplatWorld> second = paged_wall_world(files.second);
+	if (first.is_null() || second.is_null()) { FAIL("the paged walls could not be loaded"); return; }
+	Scene scene(true, true);
+	scene.add_world(first);
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	if (tile.is_null()) { FAIL("missing tile renderer"); return; }
+	const uint32_t held = tile->get_allocated_overlap_capacity();
+	const uint64_t previous = state.hlod_overlap_world_need.world_records;
+	const uint64_t previous_world = state.hlod_committed_world;
+	REQUIRE(state.hlod_streaming);
+	REQUIRE(previous_world != 0u);
+	REQUIRE(state.hlod_overlap_world_need.source_world == uint64_t(first->get_instance_id()));
+	REQUIRE(state.hlod_instance_admitted_objects == 1u);
+	REQUIRE(state.hlod_overlap_world_need.storage_records == held);
+
+	scene.world_node->set_world(second);
+	scene.world_node->apply_world();
+	const uint64_t seed = state.hlod_budget_classes.overlap_records;
+	REQUIRE(seed == gs_hlod_bundle::world_overlap_seed_records(5u, 5));
+	REQUIRE(seed < previous);
+	FrameLight light;
+	const auto drawn = TestGaussianSplatting::gs_pump_until([&]() {
+		light = render_frame(scene.tree, renderer, target, view);
+		return state.hlod_frame_active && state.hlod_prepared_snapshot.is_valid() && state.hlod_prepared_snapshot->source_world == second;
+	});
+	if (!drawn.ready()) { FAIL("replacement did not draw: ", state.hlod_reason, " ", drawn.describe()); return; }
+	REQUIRE(state.hlod_streaming);
+	REQUIRE(state.hlod_committed_world != previous_world);
+	REQUIRE(state.hlod_overlap_world_need.source_world == uint64_t(second->get_instance_id()));
+	REQUIRE(renderer->get_tile_renderer() == tile);
+	REQUIRE(state.hlod_instance_admitted_objects == 1u);
+	const uint32_t wanted = gs_hlod_bundle::world_plus_objects_overlap_records(seed, state.hlod_instance_reserve_records);
+	REQUIRE(wanted > seed);
+	REQUIRE(wanted + wanted / 10u < previous);
+	CHECK(light.world > 0);
+	CHECK(light.object > 0);
+	CHECK(tile->get_allocated_overlap_capacity() == held);
+	CHECK(state.hlod_overlap_world_need.world_records == seed);
+	CHECK(state.hlod_overlap_demand_peak_records == wanted);
+	CHECK(state.hlod_budget_classes.overlap_records >= wanted);
+	CHECK(state.hlod_budget_classes.overlap_records <= wanted + wanted / 10u);
+	CHECK(state.hlod_route_ledger.total() <= state.hlod_budget_classes.g);
 }
 
 // A retiring allocation can put the ledger over G without changing the streamed world's admission.

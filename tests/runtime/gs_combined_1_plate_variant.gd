@@ -17,6 +17,11 @@ var _plate_args := {}
 var _plate_frames := {}
 
 
+# Plates only use the single-view sequence. They do not require a tests-enabled binary.
+func _requires_split_screen() -> bool:
+	return false
+
+
 func _plate() -> Dictionary:
 	if not _plate_args.is_empty():
 		return _plate_args

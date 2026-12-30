@@ -39,8 +39,7 @@ constexpr double KERNEL = 0.5; // Blur in voxels: the standard deviation added t
 constexpr double CUTOFF_SQUARED = 9.0; // Splats end at three (blurred) standard deviations.
 constexpr double SURFACE_REACH = 0.6; // Half a voxel, plus a tolerance so that rounding opens no hole.
 constexpr double MAX_OPACITY = 0.99; // tile_binning.glsl clamps the base opacity to it.
-constexpr float MIN_DRAWN_SCALE = 1e-6f; // tile_binning.glsl, project_gaussian_2d: outside this range nothing is drawn.
-constexpr float MAX_DRAWN_SCALE = 100.0f;
+constexpr float MAX_DRAWN_SCALE = 100.0f; // gs_valid_drawn_scale: (0, 100] on every axis.
 constexpr double DEGENERATE_AREA = 1e-4; // Twice the area, in voxel faces.
 // Corners stand at least this far outside the splats. Parts about one voxel thick, such as posts, would otherwise collapse to a
 // line or a sheet without a side, depending on where they lie in the grid.

@@ -234,6 +234,46 @@ and writes `verdict.md`.
 `capture` and `check` need a new or empty `--out` folder, or one of an earlier run, whose results they replace. Every report
 names the commit and the digest of the binary, and `compare` warns when both sides come from the same build.
 
+**Scripted flight.** Use a new, empty output directory for each run.
+
+```bash
+python3 tests/runtime/gs_room_1.py flight --binary <binary> --out <new-folder>
+python3 tests/runtime/gs_room_1.py flight --binary <binary> --out <another-folder> --section interact --free
+```
+
+The full flight has 5,520 draws. Scene time advances by 1/60 s per draw, even below 60 fps.
+The nine sections begin at scene seconds 0 (still and SH), 10 (light and shadow), 22 (glass),
+32 (colour), 42 (interaction), 56 (effects), 64 (door), 72 (outdoor) and 86 (return).
+A single section retains its absolute frame numbers and is labelled partial.
+The default is 1280×720 with a 60 fps cap. Use `--size WIDTH HEIGHT` to change the resolution,
+`--free` to remove the cap, or `--deck` for 1280×800, no MSAA, 100 outdoor objects and a 30 fps cap.
+The Deck preset on a PC does not establish hardware support. Splat reflections remain unsupported (#1555).
+The chrome sphere normally reflects a procedural sky. Use `--reflection-probe` to reproduce
+the extra views from a real probe. A missing render texture fails the run.
+The door swaps assets on the existing world node. `--recreate-world` instead tears down
+the node as in the original room. The last losses of the old node cannot be read then, so such a
+run always ends INCOMPLETE; its times remain in the report. Frames without world draws, source drops and record losses
+are reported separately and prevent a clean result. Loss readbacks arrive some draws late, so the
+flight keeps drawing after the last timed draw until two more have completed (`drop_tail`).
+The outdoor section needs every spawned object admitted at its peak and none refused. This
+says nothing about how each object looks or whether it was admitted in every frame.
+
+The flight uses the safe render thread model for synchronous draw boundaries. After an idle,
+stable warmup, `flight.json` records consecutive post-draw intervals including scene updates.
+These are not display presentation times. GS GPU timings join by submission ID, including
+delayed results collected after the flight. Viewport timings have no frame identity.
+`summary.json` reports nearest-rank percentiles, maxima, draw rate, coverage and video memory
+reported by Godot. Missing or unmatched samples count against 99% GPU coverage.
+A complete capture is not a performance verdict. Use `--stall-frame 300` to check detection
+of an injected 80 ms delay or `--warmup-timeout-ms 1` to force a warmup failure.
+
+Use `--inspect` on a separate generated run for pictures during motion. Extra readbacks invalidate timing comparisons.
+A full run checks the return view against the entrance and the exhibit against an empty room
+outside the timed interval. These checks do not prove every effect was visible during motion.
+Use `--require-scan` to forbid the generated substitute. With a real scan the flight retains
+no pictures, scan names, paths or engine logs in its output, even when picture upload is enabled
+for other commands.
+
 **The splats.** Without a scan the room holds a generated plant, and every report says "generated room (not a scan)". With
 `--scan <file.ply>` or `GS_ROOM_SCAN` a real scan stands in its place; the nightly run needs one and says NOT RUN without
 it, also when the file is one that `gs_room_1_content.py` made. The scan is only read. Where it stands comes from

@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `173` documented functions, `44` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
+Coverage summary: `174` documented functions, `44` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -400,6 +400,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>gs_hlod_level_tint_color(vec3 p_color, uint p_level)</code></pre></td>
       <td>HLOD level debug view (RenderParams.debug_hlod_level_tint). Palette by node height: 0 (leaf) green, 1 blue, 2 yellow, 3 orange, 4 red, 5+ purple. The splat's own luminance modulates the tint so structure stays readable. Object draws (GS_DRAWN_NODE_LEVEL_NONE) keep their colour.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_valid_drawn_scale(vec3 scale)</code></pre></td>
+      <td>#1227: validate the axes after instance scaling, in both colour and shadow views. A sheet's thickness can be arbitrarily small. Even if its square rounds to zero, the two tangents still span an ellipse. Both projections regularize in pixel space and never divide by a 3D scale. Ordered bounds exclude NaN and infinity.</td>
     </tr>
   </tbody>
 </table>

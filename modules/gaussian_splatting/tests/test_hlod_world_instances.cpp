@@ -8,6 +8,8 @@ extern "C" int test_hlod_world_instances_cpp_force_link() { return 0; }
 #include "../core/gs_project_settings.h"
 #include "../nodes/sphere_effector_3d.h"
 #include "../renderer/gpu_sorter.h"
+#include "../renderer/gpu_sorting_config.h"
+#include "../renderer/sorting_config.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/hlod_world_instances.h"
 #include "../renderer/hlod_objects_only.h"
@@ -1297,6 +1299,21 @@ TEST_CASE("[GaussianSplatting][HLOD] world plus objects over the view cap: the w
 	CHECK(object_share_records(3.0e6, 1.0e6, 9.0e5) == doctest::Approx(5.0e5)); // A big world need keeps half.
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] a retained sorter keeps active demand across snapshots of the same world") {
+	OverlapWorldNeed need{ 40000u, 100000u };
+	need.commit_world(11u, 50000u);
+	need.commit_world(11u, 10000u); // Another snapshot while the world still needs 40k.
+	CHECK(world_overlap_need(need, 100000u, 10000u) == 40000u);
+	need.commit_world(12u, 10000u);
+	CHECK(need.storage_records == 100000u);
+	CHECK(world_overlap_need(need, 100000u, 10000u) == 10000u);
+	CHECK(world_overlap_need(need, 100000u, 18000u) == 18000u); // A larger seed still counts.
+	CHECK(world_overlap_need(need, 150000u, 10000u) == 150000u); // Actual storage growth still counts.
+	need.world_records = 32000u;
+	need.commit_world(12u, 10000u);
+	CHECK(need.world_records == 32000u); // A subsequent demand of the replacement survives.
+}
+
 // Codex P1 on #1308: the storage the route grew for the objects is not the world's need. Read as such, a stationary
 // view added the same object estimate on top of it again every frame and regrew the overlap storage (reallocating it and
 // rebuilding the sorter) until the record cap or the ledger headroom stopped it. This drives the publisher's sequence
@@ -2271,6 +2288,89 @@ struct GameThread { // A thread of the game, or of the loader.
 	}
 };
 static void take_world_away(WorldRelease &r_test) { r_test.own.director->release_world_submission(r_test.submission.owner_id); }
+
+// Keep these runtime edits in memory and restore builtin/override status as well as the value.
+struct SortSetting {
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	String key;
+	Variant saved;
+	int order;
+	explicit SortSetting(const String &p_key) :
+			key(p_key), saved(ps->get_setting(key)), order(ps->has_setting(key) ? ps->get_order(key) : -1) {}
+	~SortSetting() {
+		ps->set_setting(key, saved);
+		if (order >= 0) { ps->set_order(key, order); }
+		ps->emit_signal("settings_changed");
+	}
+};
+
+TEST_CASE("[GaussianSplatting][RenderThread] sorting strategy changes publish a complete snapshot before the next render-thread read") {
+	WorldRelease test;
+	if (!test.server.is_valid()) { FAIL("no threaded RenderingServer: ", test.server.get_failure()); return; }
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	GS_NEED(ps);
+	SortSetting algorithm("rendering/gaussian_splatting/sorting/force_algorithm");
+	SortSetting history("rendering/gaussian_splatting/sorting/history_size");
+	using Algorithm = SortingStrategyConfig::ForcedAlgorithm;
+	const auto read = [&](Algorithm p_algorithm, uint32_t p_history) {
+		SortingStrategyConfig observed;
+		CHECK(test.renderer->_run_contract_on_render_thread([&]() {
+			observed = SortingStrategyConfig::load_from_project_settings();
+			return OK;
+		}, true) == OK);
+		test.expect("read strategy");
+		CHECK(observed.force_algorithm == p_algorithm);
+		CHECK(observed.history_size == p_history);
+	};
+	ps->set_setting(algorithm.key, int(Algorithm::RADIX));
+	ps->set_setting(history.key, 71);
+	ps->emit_signal("settings_changed");
+	// The next edit is still in progress. A lazy refresh on the render thread
+	// would combine its first field with the last published history size.
+	ps->set_setting(algorithm.key, int(Algorithm::BITONIC));
+	read(Algorithm::RADIX, 71);
+	ps->set_setting(history.key, 97);
+	ps->emit_signal("settings_changed");
+	read(Algorithm::BITONIC, 97);
+	CHECK(SortingStrategyConfig::load_from_project_settings().force_algorithm == Algorithm::BITONIC);
+	// A script edits a setting and creates the first splat node in the same call: settings_changed is
+	// still queued when the renderer initializes, but its sorter has to see the edit.
+	ps->set_setting(algorithm.key, int(Algorithm::RADIX));
+	ps->set_setting(history.key, 83);
+	test.renderer->initialize();
+	read(Algorithm::RADIX, 83);
+}
+
+TEST_CASE("[GaussianSplatting][RenderThread] sorting reload never changes live GPU settings on the caller or after a refusal") {
+	WorldRelease test;
+	if (!test.server.is_valid()) { FAIL("no threaded RenderingServer: ", test.server.get_failure()); return; }
+	GS_NEED(ProjectSettings::get_singleton());
+	SortSetting strict(GPUSortingConfig::STRICT_GLOBAL_SORT_PATH);
+	const GPUSortingConfig saved = g_gpu_sorting_config;
+	strict.ps->set_setting(strict.key, !saved.strict_global_sort);
+
+	const uint64_t timeout = test.renderer->test_get_render_thread_dispatch_timeout_usec();
+	test.renderer->test_set_render_thread_dispatch_timeout_usec(10000);
+	std::atomic<bool> go_on{ false };
+	RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&hold_render_thread).bind(uint64_t(&go_on)));
+	test.renderer->reload_gpu_sorting_config_from_project_settings();
+	CHECK(g_gpu_sorting_config.strict_global_sort == saved.strict_global_sort);
+	CHECK(WorldRelease::releases.load() == 0);
+	go_on = true;
+	RenderingServer::get_singleton()->sync();
+	CHECK(g_gpu_sorting_config.strict_global_sort == saved.strict_global_sort);
+	CHECK(WorldRelease::releases.load() == 0);
+	test.renderer->test_set_render_thread_dispatch_timeout_usec(timeout);
+
+	test.renderer->reload_gpu_sorting_config_from_project_settings();
+	test.expect("main thread requests sorting reload");
+	CHECK(g_gpu_sorting_config.strict_global_sort != saved.strict_global_sort);
+	strict.ps->set_setting(strict.key, saved.strict_global_sort);
+	{ GameThread loader([&]() { test.renderer->reload_gpu_sorting_config_from_project_settings(); }); }
+	test.expect("game worker requests sorting reload");
+	CHECK(g_gpu_sorting_config.strict_global_sort == saved.strict_global_sort);
+	g_gpu_sorting_config = saved;
+}
 
 TEST_CASE("[GaussianSplatting][RenderThread] the GPU data of a world goes on the render thread, and nobody waits for that with world_mutex held (#1858)") {
 	WorldRelease test;

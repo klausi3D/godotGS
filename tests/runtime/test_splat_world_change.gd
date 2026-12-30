@@ -49,6 +49,9 @@ const OBJECT_SPLATS := 100_000 # About 14 MB each.
 const EXCHANGE_WORLD := 120_000 # Splats: uploaded in more than one frame.
 const WHOLE_TREE_SETTING := "rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb"
 const PAGED_BUDGET_MB := 80 # Enough for one world from _tiles(), not for two.
+const OTHER_SIZE_SIDE := 120 # A paged world so small that its draw outputs cannot serve one from _tiles().
+const OTHER_SIZE_BUDGET_MB := 60 # Enough for either of the two, with one pair of outputs.
+const SAMPLE_EIGHTHS := [2, 3, 4, 5, 6] # Across the inner half of each axis.
 const TILES_SIDE := 300
 const TILES_RADIUS := 0.8
 const LOADING_FRAMES := 3 # At least: one to prepare the new world, two to upload it.
@@ -159,7 +162,10 @@ func _add_view(parent: Node) -> Camera3D:
 
 # The colour in the middle of a view: an index into COLORS, or -1 for none of them.
 func _seen(view: Viewport) -> int:
-	var c := view.get_texture().get_image().get_pixel(VIEW.x / 2, VIEW.y / 2)
+	return _seen_color(view.get_texture().get_image().get_pixel(VIEW.x / 2, VIEW.y / 2))
+
+
+func _seen_color(c: Color) -> int:
 	for i in range(3):
 		if c[i] > 0.3 and c[i] > 2.0 * maxf(c[(i + 1) % 3], c[(i + 2) % 3]):
 			return i
@@ -1177,6 +1183,37 @@ func _run_paged_exchange() -> bool:
 	return await _turns("paged, freed", -1, 1)
 
 
+# The installed route's counters at readback. The renderer does not expose the incoming pool's refusal reason.
+func _small_budget_stats(node: GaussianSplatWorld3D) -> Dictionary:
+	var renderer: GaussianSplatRenderer = node.get_renderer()
+	var stats: Dictionary = renderer.get_render_stats() if renderer != null else {}
+	var sample := {}
+	for key in ["main_view_frame_count", "hlod_budget_g_bytes", "hlod_budget_admission", "hlod_budget_admission_reason",
+			"hlod_budget_change_refusals", "hlod_budget_change_last_refusal", "hlod_budget_readmissions",
+			"hlod_stream_pages_capacity", "hlod_stream_pages_resident", "hlod_route_live_bytes_by_source", "hlod_route_retiring_bytes_by_source",
+			"hlod_route_live_bytes", "hlod_route_retiring_bytes", "hlod_active", "hlod_reason", "hlod_bundle_builds",
+			"hlod_world_draw_records", "hlod_stream_loading_frames", "hlod_stream_resident_nodes", "hlod_stream_drawn_nodes"]:
+		sample[key] = stats.get(key)
+	return sample
+
+
+# The middle half of the viewport is inside both squares. Use the same near-black threshold as _at().
+# A centre pixel without a dominant colour need not mean that even these 25 points are all dark.
+func _small_budget_points(image: Image) -> Dictionary:
+	var points := {"black": 0, "mixed": 0, "red": 0, "green": 0, "blue": 0}
+	for y in SAMPLE_EIGHTHS:
+		for x in SAMPLE_EIGHTHS:
+			var c := image.get_pixel(x * VIEW.x / 8, y * VIEW.y / 8)
+			var index := _seen_color(c)
+			if index >= 0:
+				points[["red", "green", "blue"][index]] += 1
+			elif maxf(c.r, maxf(c.g, c.b)) < 0.05:
+				points["black"] += 1
+			else:
+				points["mixed"] += 1
+	return points
+
+
 # What the budget, the splat objects and the file do while a paged world is loaded beside the drawn one.
 func _run_paged_exchange_disturbed() -> bool:
 	var worlds: Array[GaussianSplatWorld] = []
@@ -1239,13 +1276,34 @@ func _run_paged_exchange_disturbed() -> bool:
 		await GsRuntimeReport.frame_drawn()
 	if not _check(_seen(get_root()) == 2, "the premise is wrong, the world alone does not fit the budget"):
 		return false
+	var point_count := SAMPLE_EIGHTHS.size() * SAMPLE_EIGHTHS.size()
+	var transition := {
+		"requested_budget_bytes": PAGED_BUDGET_MB * 1024 * 1024, "before": _small_budget_stats(node),
+		"frames": 0, "points_per_frame": point_count, "point_totals": {}, "all_points_black_frames": 0,
+		"affected_frames": [], "first_green_center": null,
+	}
+	_metrics["small_budget_transition"] = transition
 	node.world = worlds[1]
 	limit = mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
 	var empty := 0
 	var steady := 0
 	while steady < 30:
 		await GsRuntimeReport.frame_drawn()
-		var seen := _seen(get_root())
+		var image := get_root().get_texture().get_image()
+		var seen := _seen_color(image.get_pixel(VIEW.x / 2, VIEW.y / 2))
+		var points := _small_budget_points(image)
+		transition["frames"] += 1 # One-based from the first draw after assignment.
+		var totals: Dictionary = transition["point_totals"]
+		for key in points:
+			totals[key] = int(totals.get(key, 0)) + int(points[key])
+		if points["black"] == point_count:
+			transition["all_points_black_frames"] += 1
+		if points["green"] != point_count and points["blue"] != point_count:
+			transition["affected_frames"].append({
+				"frame": transition["frames"], "center": seen, "points": points, "stats": _small_budget_stats(node),
+			})
+		if seen == 1 and steady == 0:
+			transition["first_green_center"] = {"frame": transition["frames"], "stats": _small_budget_stats(node)}
 		empty += 1 if seen == -1 else 0
 		if not _check(seen == 1 or (steady == 0 and (seen == -1 or (seen == 2 and empty == 0))), "a small budget: colour %d after %d empty frames" % [seen, empty]):
 			return false
@@ -1256,6 +1314,84 @@ func _run_paged_exchange_disturbed() -> bool:
 	_set_budget(0)
 	node.queue_free()
 	return await _turns("after a small budget, freed", -1, 1)
+
+
+# Control for the live budget change above. A fresh World3D gets the limit before either
+# square is installed. No previous level's retiring allocations should be in the measurement.
+# With another `blue_side` the two worlds need draw outputs of different sizes. Under a `megabytes` without room for both pairs the
+# renderer refuses the exchange every time, and the green world has to come nevertheless.
+func _run_fixed_budget_exchange(megabytes := PAGED_BUDGET_MB, blue_side := TILES_SIDE, metric := "fixed_budget_transition") -> bool:
+	_set_budget(megabytes)
+	var view := SubViewport.new()
+	view.own_world_3d = true
+	view.size = VIEW
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_stage.add_child(view)
+	_add_view(view)
+	var blue := _tiles(COLORS[2], blue_side)
+	var green := _tiles(COLORS[1])
+	if not _check(blue != null and green != null, "fixed budget: could not build both paged worlds"):
+		return false
+	var node := GaussianSplatWorld3D.new()
+	node.world = blue
+	view.add_child(node)
+	var budget := megabytes * 1024 * 1024
+	var count := SAMPLE_EIGHTHS.size() * SAMPLE_EIGHTHS.size()
+	var totals := {}
+	var transition := {
+		"requested_budget_bytes": budget, "frames": 0, "points_per_frame": count, "point_totals": totals,
+		"all_points_black_frames": 0, "affected_frames": [], "first_green_center": null, "unclassified_center_frames": 0,
+	}
+	_metrics[metric] = transition
+	var limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
+	var steady := 0
+	while steady < STEADY_FRAMES:
+		await GsRuntimeReport.frame_drawn()
+		var seen := _seen(view)
+		var stats := _small_budget_stats(node)
+		transition["before"] = stats
+		if not _check(Time.get_ticks_msec() < limit, "fixed budget: blue world did not settle within %d MiB" % megabytes):
+			return false
+		var live = stats["hlod_route_live_bytes"]
+		var ready: bool = seen == 2 and stats["hlod_active"] == true and stats["hlod_budget_g_bytes"] == budget \
+				and stats["hlod_route_retiring_bytes"] == 0 and live is int and live > 0 and live <= budget
+		steady = steady + 1 if ready else 0
+	node.world = green
+	limit = mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
+	steady = 0
+	while steady < 30:
+		await GsRuntimeReport.frame_drawn()
+		var image := view.get_texture().get_image()
+		var seen := _seen_color(image.get_pixel(VIEW.x / 2, VIEW.y / 2))
+		var points := _small_budget_points(image)
+		var stats := _small_budget_stats(node)
+		transition["frames"] += 1
+		for key in points:
+			totals[key] = int(totals.get(key, 0)) + int(points[key])
+		if points["black"] == count:
+			transition["all_points_black_frames"] += 1
+		if points["green"] != count and points["blue"] != count:
+			transition["affected_frames"].append({
+				"frame": transition["frames"], "center": seen, "points": points, "stats": stats,
+			})
+		if seen == 1 and steady == 0:
+			transition["first_green_center"] = {"frame": transition["frames"], "stats": stats}
+		if seen == -1:
+			transition["unclassified_center_frames"] += 1
+		if not _check(stats["hlod_budget_g_bytes"] == budget, "fixed budget: expected %d MiB, got %s bytes" % [megabytes, stats["hlod_budget_g_bytes"]]):
+			return false
+		var still_blue: bool = seen == 2 and transition["unclassified_center_frames"] == 0
+		if not _check(seen == 1 or (steady == 0 and (seen == -1 or still_blue)), "fixed budget: unexpected colour %d" % seen):
+			return false
+		if not _check(Time.get_ticks_msec() < limit, "fixed budget: green world did not appear"):
+			return false
+		steady = steady + 1 if seen == 1 else 0
+	node.queue_free()
+	await GsRuntimeReport.frame_drawn()
+	var cleared := _seen(view) == -1
+	view.queue_free()
+	_set_budget(0)
+	return _check(cleared, "fixed budget: world still visible after freeing the node")
 
 
 # The shadow of the world on a wall, and a second view, from the first frame of the new world on.
@@ -1458,6 +1594,9 @@ func _run() -> void:
 		if not paged and not (await _run_exchange() and await _run_changes_meanwhile()):
 			return
 		if paged and not (await _run_paged_exchange() and await _run_paged_exchange_disturbed()):
+			return
+		if paged and not (await _run_fixed_budget_exchange()
+				and await _run_fixed_budget_exchange(OTHER_SIZE_BUDGET_MB, OTHER_SIZE_SIDE, "other_size_transition")):
 			return
 		if not await _run_exchange_in_all_views(paged):
 			return

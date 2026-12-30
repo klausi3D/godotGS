@@ -36,6 +36,27 @@ class ClassifyChangeTest(unittest.TestCase):
     def test_renderer_path_is_r2(self):
         self.assertEqual(self._cls(["modules/gaussian_splatting/renderer/gpu_sorter.cpp"]), "R2")
 
+    def test_gpu_interfaces_are_r2(self):
+        # #1017: classify each file alone. One R2 file in a batch can hide an R1 sibling.
+        root = ROOT / "modules/gaussian_splatting/interfaces"
+        paths = sorted(
+            p.relative_to(ROOT).as_posix() for p in root.rglob("*") if p.is_file() and p.suffix in {".cpp", ".h"}
+        )
+        self.assertTrue(paths, "no GPU interface sources found")
+        for path in paths + ["modules/gaussian_splatting/interfaces/nested/sorter.h"]:
+            with self.subTest(path=path):
+                self.assertEqual(self._cls([path]), "R2")
+        self.assertEqual(self._cls(["modules/gaussian_splatting/interfaces_extra/x.cpp"]), "R1")
+
+    def test_removing_the_interface_rule_reproduces_the_r1_fallthrough(self):
+        policy = copy.deepcopy(POLICY)
+        for rule in policy["classification"]["rules"]:
+            if rule["class"] == "R2":
+                rule["path_globs"] = [g for g in rule["path_globs"] if g != "modules/gaussian_splatting/interfaces/**"]
+        paths = ["modules/gaussian_splatting/interfaces/output_compositor.cpp"]
+        self.assertEqual(classify.classify_paths(paths, policy)[0], "R1")
+        self.assertEqual(self._cls(paths), "R2")
+
     def test_shaders_path_is_r2(self):
         self.assertEqual(self._cls(["modules/gaussian_splatting/shaders/raster.glsl"]), "R2")
 
