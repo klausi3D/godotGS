@@ -5,6 +5,9 @@ extends SceneTree
 # --path tests/runtime/hlod_main_view_project --script <absolute path>.
 # Optional argument after -- is a route budget in MiB.
 # Use -- 160 reentry for four disappearances and immediate returns at 1 px.
+# Both can miss single probes: the sub-pixel thinning picks its splats by the
+# node's object id (#2016). GPU CI runs test_object_screen_coverage_unthinned.gd
+# and test_object_screen_return.gd, the same two checks without the thinning.
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const VIEW := Vector2i(640, 384)
 const SIDE := 256
@@ -36,9 +39,21 @@ var _renderer_id := 0
 var _budget_mb := 160
 var _reentry := false
 var _previous := {}
-var _report := GsRuntimeReport.new("Object Screen Coverage")
+var _report := GsRuntimeReport.new(_scenario())
 var _metrics := {"checked_motion": 0, "drain": 0, "probes_per_field": PROBES,
 		"below_1_5_px": 0, "crossings": [], "samples": []}
+
+
+func _scenario() -> String:
+	return "Object Screen Coverage"
+
+
+func _arguments() -> PackedStringArray:
+	return OS.get_cmdline_user_args()
+
+
+func _entered() -> void:
+	pass
 
 
 func _init() -> void:
@@ -235,7 +250,7 @@ func _main() -> void:
 	if RenderingServer.get_rendering_device() == null or OS.has_feature("headless"):
 		_finish("Native RD required")
 		return
-	var args := OS.get_cmdline_user_args()
+	var args := _arguments()
 	if not args.is_empty():
 		_reentry = args.size() == 2 and args[1] == "reentry"
 		if (args.size() != 1 and not _reentry) or not args[0].is_valid_int() or args[0].to_int() <= 0:
@@ -271,6 +286,7 @@ func _main() -> void:
 		await process_frame
 	root.add_child(_left)
 	root.add_child(_right)
+	_entered()
 	var deadline := Time.get_ticks_msec() + 60000
 	var frame := 0
 	var motion_end := {}
