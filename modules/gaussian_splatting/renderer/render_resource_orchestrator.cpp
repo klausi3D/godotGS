@@ -279,17 +279,15 @@ void RenderResourceOrchestrator::create_gpu_resources_safe() {
 		// color attachment format. If the live framebuffer ends up using a different
 		// format on first frame, the lazy reformat path will tick raster_pipeline_reformats
 		// and rebuild. The size hint just gates whether we attempt the pre-create.
-		// Defer the grid to the first real view. A placeholder grid would
-		// retire beside that view's targets and sort buffers under the same G.
-		const Size2i eager_target_size(1280, 720);
-		const RD::DataFormat eager_color_format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
-		// Build the same global-sort shader variant the first view requests.
-		local_tile_renderer_state.renderer->enter_hlod_route_sort_mode();
+		Size2i eager_target_size(1280, 720);
+		RD::DataFormat eager_color_format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
+		// No grid yet: the first view allocates one of its own size. Until then the main window's size prices the view (ADR
+		// "one route, many producers"). An unused grid would stand in for it and hold memory beside the grid of the first view.
 		Error init_err = local_tile_renderer_state.renderer->initialize(
 				device_state->rd,
 				Size2i(),
 				TileRenderer::DEFAULT_TILE_SIZE,
-				eager_color_format,
+				RD::DATA_FORMAT_R8G8B8A8_UNORM,
 				device_state->rd,
 				eager_target_size,
 				eager_color_format);

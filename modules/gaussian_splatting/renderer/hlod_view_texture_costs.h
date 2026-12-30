@@ -23,8 +23,8 @@ inline ViewExtent view_extent(const Vector2i &p_requested, const Vector2i &p_hel
 // How long a grid outlasts the last view that filled it.
 static constexpr uint64_t GRID_KEEP_USEC = 10000000;
 // Never while a view of this frame or the last one fills it. At once when the world has room only without it. Otherwise after a while, if
-// it is worth it: the smaller grid fits beside it, or the view lacks pages, which only the larger grid's room can give it. Then the picture
-// is coarse for a moment and finer after it. Without a need tidying up is not worth that.
+// it is worth it: the smaller grid fits beside it, or the view lacks pages, which only the larger grid's room can give it, and the pool
+// could not give way for the smaller grid first (provision_hlod_route_frame). Without a need tidying up is not worth it.
 inline bool gives_grid_back(bool p_filled_lately, uint64_t p_unfilled_usec, bool p_worth_it, bool p_in_the_way) {
 	return !p_filled_lately && (p_in_the_way || (p_unfilled_usec > GRID_KEEP_USEC && p_worth_it));
 }

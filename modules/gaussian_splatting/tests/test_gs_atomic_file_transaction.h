@@ -13,11 +13,19 @@
 
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
+#include "core/io/resource_uid.h"
 #include "core/os/os.h"
 
 #include <cstring>
+#if defined(UNIX_ENABLED) && !defined(WEB_ENABLED)
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace TestGSAtomicFileTransaction {
+
+// Test-only stop after the direct PLY exporter has written its first block.
+extern thread_local bool interrupt_ply_write;
 
 inline String txn_path(const String &p_suffix) {
 	static uint32_t s_seq = 0;
@@ -81,6 +89,179 @@ inline Error txn_append(GSAtomicFileTransaction &p_txn, const PackedByteArray &p
 }
 
 } // namespace TestGSAtomicFileTransaction
+
+TEST_CASE("[GaussianSplatting][AtomicWrite][PLY] interrupted direct export preserves a valid PLY and retry replaces it") {
+	using namespace TestGSAtomicFileTransaction;
+	const String path = txn_path("interrupted").get_basename() + ".ply";
+	Ref<::GaussianData> data;
+	data.instantiate();
+	Gaussian g = {};
+	g.scale = Vector3(0.1f, 0.1f, 0.1f);
+	g.opacity = 0.5f;
+	g.rotation = Quaternion();
+	g.render_meta = gaussian_set_dc_encoding(0u, GAUSSIAN_DC_ENCODING_LINEAR_RGB);
+	LocalVector<Gaussian> splats;
+	splats.push_back(g);
+	data->set_gaussians(splats);
+	if (data->save_to_file(path) != OK) {
+		FAIL("Cannot create the original PLY");
+		return;
+	}
+	const PackedByteArray original = txn_read_raw(path);
+	if (original.is_empty()) {
+		DirAccess::remove_absolute(path);
+		FAIL("Cannot read the original PLY");
+		return;
+	}
+
+	// Over 100 KiB of rows, crossing the 64 KiB block boundary.
+	for (int i = 1; i < 2048; ++i) {
+		g.position.x = float(i);
+		splats.push_back(g);
+	}
+	data->set_gaussians(splats);
+	interrupt_ply_write = true;
+	const Error interrupted = data->save_to_file(path);
+	const bool reached_write = !interrupt_ply_write;
+	interrupt_ply_write = false;
+	CHECK(reached_write);
+	CHECK(interrupted == ERR_FILE_CANT_WRITE);
+	CHECK(txn_read_raw(path) == original);
+	CHECK(txn_count_temps(path) == 0);
+
+	Ref<::GaussianData> reloaded;
+	reloaded.instantiate();
+	CHECK(reloaded->load_from_file(path) == OK);
+	CHECK(reloaded->get_count() == 1);
+	DirAccess::remove_absolute(path.get_basename() + ".gsplatcache");
+
+	CHECK(data->save_to_file(path) == OK);
+	CHECK(txn_count_temps(path) == 0);
+	if (reloaded->load_from_file(path) == OK && reloaded->get_count() == 2048) {
+		CHECK(reloaded->get_gaussian(2047).position.x == 2047.0f);
+	} else {
+		FAIL("The complete replacement must reload as 2048 splats");
+	}
+	DirAccess::remove_absolute(path);
+	DirAccess::remove_absolute(path.get_basename() + ".gsplatcache");
+}
+
+TEST_CASE("[GaussianSplatting][AtomicWrite][PLY] direct export resolves UID and backslash paths before staging") {
+	using namespace TestGSAtomicFileTransaction;
+	ResourceUID *uids = ResourceUID::get_singleton();
+	if (!uids) {
+		FAIL("ResourceUID is required to exercise UID exports");
+		return;
+	}
+	const String dir = txn_path("uid_dir");
+	if (DirAccess::make_dir_absolute(dir) != OK) {
+		FAIL("Cannot create PLY test directory");
+		return;
+	}
+	Ref<::GaussianData> data;
+	data.instantiate();
+	const String path = dir.path_join("uid.ply");
+	ResourceUID::ID id = 1000000;
+	while (uids->has_id(id)) {
+		++id;
+	}
+	uids->add_id(id, path);
+	const String uid = uids->id_to_text(id);
+	const Error saved = data->save_to_file(uid);
+	uids->remove_id(id);
+	CHECK(saved == OK);
+	CHECK_FALSE(txn_read_raw(path).is_empty());
+	CHECK(data->save_to_file(uid) == ERR_FILE_BAD_PATH);
+	CHECK(DirAccess::remove_absolute(path) == OK);
+
+	CHECK(data->save_to_file(dir + "\\uid.ply") == OK);
+	CHECK_FALSE(txn_read_raw(path).is_empty());
+	CHECK(DirAccess::remove_absolute(path) == OK);
+	CHECK(DirAccess::remove_absolute(dir) == OK);
+}
+
+#if defined(UNIX_ENABLED) && !defined(WEB_ENABLED)
+TEST_CASE("[GaussianSplatting][AtomicWrite][PLY] direct export refuses symlinks and FIFOs") {
+	using namespace TestGSAtomicFileTransaction;
+	Ref<::GaussianData> data;
+	data.instantiate();
+	const String path = txn_path("special");
+	const String target = txn_path("link_target");
+	const PackedByteArray original = txn_pattern(32, 1);
+	if (!txn_write_raw(target, original)) {
+		FAIL("Cannot create target for symlink");
+		return;
+	}
+	const CharString name = path.utf8();
+	struct stat info = {};
+	if (::symlink(target.utf8().get_data(), name.get_data()) == 0) {
+		CHECK(data->save_to_file(path) == ERR_FILE_BAD_PATH);
+		CHECK(::lstat(name.get_data(), &info) == 0);
+		CHECK(S_ISLNK(info.st_mode));
+		CHECK(txn_read_raw(target) == original);
+		CHECK(::unlink(name.get_data()) == 0);
+	} else {
+		FAIL("Cannot create symlink");
+	}
+	DirAccess::remove_absolute(target);
+
+	if (::mkfifo(name.get_data(), 0600) == 0) {
+		CHECK(data->save_to_file(path) == ERR_FILE_BAD_PATH);
+		CHECK(::lstat(name.get_data(), &info) == 0);
+		CHECK(S_ISFIFO(info.st_mode));
+		CHECK(::unlink(name.get_data()) == 0);
+	} else {
+		FAIL("Cannot create FIFO");
+	}
+	CHECK(txn_count_temps(path) == 0);
+}
+#endif
+
+#if defined(WINDOWS_ENABLED) || (defined(UNIX_ENABLED) && !defined(WEB_ENABLED))
+TEST_CASE("[GaussianSplatting][AtomicWrite][PLY] direct export respects destination permissions") {
+	using namespace TestGSAtomicFileTransaction;
+	const String path = txn_path("permissions");
+	const PackedByteArray original = txn_pattern(32, 2);
+	if (!txn_write_raw(path, original)) {
+		FAIL("Cannot create file for PLY permission checks");
+		return;
+	}
+	Ref<::GaussianData> data;
+	data.instantiate();
+#ifdef WINDOWS_ENABLED
+	CHECK(FileAccess::set_read_only_attribute(path, true) == OK);
+#else
+	const CharString name = path.utf8();
+	CHECK(::chmod(name.get_data(), 0444) == 0);
+#endif
+	CHECK(data->save_to_file(path) == ERR_FILE_NO_PERMISSION);
+	CHECK(txn_read_raw(path) == original);
+#ifdef WINDOWS_ENABLED
+	CHECK(FileAccess::set_read_only_attribute(path, false) == OK);
+#else
+	CHECK(::chmod(name.get_data(), 0600) == 0);
+	// A chmod after publication would be too late. Check the empty temp too.
+	GSAtomicFileTransaction probe;
+	if (probe.begin(path, GSAtomicFileTransaction::TargetPolicy::WRITABLE_REGULAR) == OK) {
+		struct stat staged = {};
+		CHECK(::lstat(probe.get_temp_path().utf8().get_data(), &staged) == 0);
+		CHECK((staged.st_mode & 0777) == 0600);
+		probe.abort();
+	} else {
+		FAIL("Cannot stage a replacement for a private PLY");
+	}
+#endif
+	CHECK(data->save_to_file(path) == OK);
+	CHECK(txn_read_raw(path) != original);
+#ifndef WINDOWS_ENABLED
+	struct stat info = {};
+	CHECK(::lstat(name.get_data(), &info) == 0);
+	CHECK((info.st_mode & 0777) == 0600);
+#endif
+	CHECK(txn_count_temps(path) == 0);
+	CHECK(DirAccess::remove_absolute(path) == OK);
+}
+#endif
 
 TEST_CASE("[GaussianSplatting][AtomicWrite][Transaction][BV02] commit publishes appended bytes and the header rewrite") {
 	using namespace TestGSAtomicFileTransaction;

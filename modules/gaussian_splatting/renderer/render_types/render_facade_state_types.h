@@ -516,6 +516,8 @@ struct ResourceState {
     gs_hlod_budget::ViewTextureLayout hlod_previous_single_view_layout;
     bool hlod_single_view_this_frame = false;
     gs_hlod_budget::ViewTextureCosts hlod_view_texture_costs;
+    uint64_t hlod_output_copy_bytes = 0; // The copy of its output image that a view composited there still has to allocate, beside the internal one.
+    gs_hlod_route_clock::ServerFrame hlod_view_size_changed_frame; // The last server frame whose view asked for another grid than the held one, until the copies of the size before are released.
     gs_hlod_budget::ViewExtent hlod_view_extent; // Of the last provisioned frame. Review P-H2: `allocated` is a backoff latch key.
     gs_hlod_route_clock::ServerFrame hlod_grid_filled_frame; // The last server frame in which a view filled the grid,
     gs_hlod_route_clock::WallTime hlod_grid_filled_time; // and when that was.
