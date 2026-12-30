@@ -3805,6 +3805,12 @@ static bool hlod_can_reduce_paged_pool(const GaussianRenderFacadeState::Resource
             p_state.hlod_snapshot->is_paged() && p_state.hlod_committed_edit.is_null() && !p_state.hlod_snapshot->has_edits();
 }
 
+// A changed epoch can give the same requested world another snapshot after the
+// stream was discarded. Preserve the refusal across recapture, until withdrawal.
+static uint64_t hlod_handoff_world_id(const GaussianSplatHlodRuntimeData &p_target) {
+    return p_target.source_world.is_valid() ? uint64_t(p_target.source_world->get_instance_id()) : uint64_t(p_target.get_instance_id());
+}
+
 void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
     using namespace gs_hlod_budget;
     auto &state = get_resource_state();
@@ -3816,7 +3822,14 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
     ProjectSettings *ps = ProjectSettings::get_singleton();
     const int64_t setting = ps ? int64_t(gs::settings::get_int(ps, ROUTE_VRAM_BUDGET_SETTING, 0)) : 0;
     auto &reduction = state.hlod_reduction;
-    if (reduction.target && reduction.target != sat_mul(uint64_t(MAX<int64_t>(0, setting)), MIB)) {
+    // Only an exchange keeps G_old until the room is there: a next world waits, or its draw handoff was refused and not withdrawn yet.
+    // Without one a changed G applies at once, and the pool gives way within the margin (ADR 13.5).
+    bool next_world = false;
+    {
+        MutexLock lock(incoming_world_mutex);
+        next_world = incoming_world || (incoming_handoff_world != 0 && incoming_handoff_world != hlod_handoff_world_id(**snapshot));
+    }
+    if (reduction.target && (!next_world || reduction.target != sat_mul(uint64_t(MAX<int64_t>(0, setting)), MIB))) {
         if (state.hlod_pending_candidate.donor_root) { hlod_drop_pending_candidate(this, false); }
         reduction = {};
     }
@@ -3925,7 +3938,7 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
             // submission may install it, even after the donor has shrunk.
             exchange();
             return;
-        } else if (can_bridge && owned_before > state.hlod_budget_g_bytes) {
+        } else if (can_bridge && next_world && owned_before > state.hlod_budget_g_bytes) {
             // A fresh admission can fit although the currently installed pool
             // does not. Keep G_old while its replacement loads and it retires.
             exchange();
@@ -5228,12 +5241,6 @@ bool GaussianSplatRenderer::would_show_world(const Ref<GaussianSplatHlodRuntimeD
     }, true) == OK;
 }
 
-// A changed epoch can give the same requested world another snapshot after the
-// stream was discarded. Preserve the refusal across recapture, until withdrawal.
-static uint64_t hlod_handoff_world_id(const GaussianSplatHlodRuntimeData &p_target) {
-    return p_target.source_world.is_valid() ? uint64_t(p_target.source_world->get_instance_id()) : uint64_t(p_target.get_instance_id());
-}
-
 // A pool with a known record count has a known projection layout. Price
 // its actual outstanding allocations, including any layout switch.
 static uint64_t hlod_stream_scratch_growth(const Ref<TileRenderer> &p_tile, const PipelineFeatureSet &p_features,
@@ -5548,7 +5555,8 @@ bool GaussianSplatRenderer::_advance_incoming_stream() {
         _restart_incoming_stream();
         // The drawn world is being rebuilt beside itself (a splat object came, say): this one comes after it.
         auto &pending = state.hlod_pending_candidate;
-        if (pending.donor_root && pending.streamer.is_valid() && pending.streamer->base_failed()) {
+        // Its data cannot be read: this world does not wait for it, whichever change asked for that pool.
+        if (pending.active && pending.streamer.is_valid() && pending.streamer->base_failed()) {
             hlod_drop_pending_candidate(this, true);
             return false;
         }
