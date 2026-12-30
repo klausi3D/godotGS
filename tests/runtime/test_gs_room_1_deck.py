@@ -49,9 +49,9 @@ def model():
               "submission_before": 899, "timing_cooldown": cooldown, "keep_world_node": True,
               "start_usec": 100_000, "end_usec": rows[-1]["boundary_usec"], "size": [1280, 800],
               "fps_cap": 30, "deck_preset": True, "preset_before": True, "preset_after": True}
-    # Independent counters. Other passes can advance the renderer between main views.
+    # One main pass per draw. Submission serials have an independent origin.
     pairs = [dict(local_frame=row["local_frame"], submission=row["submission"], main_view=501 + i,
-                  camera_frame=800 + 2 * i, view_frame=800 + 2 * i, active=True,
+                  camera_frame=500 + i, view_frame=500 + i, active=True,
                   visible=60 if i == 0 else 100, admitted=60 if i == 0 else 100, refused=0)
              for i, row in enumerate(rows[4800:5160])]
     record["phases"]["outdoor"].update(copies=100, max_admitted=100, max_refused=0,
@@ -104,6 +104,26 @@ class DeckProbe(unittest.TestCase):
         for sample in samples:
             sample["submission"] += 1
         self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+
+    def test_matching_camera_and_view_ids_must_belong_to_the_completed_main_view(self):
+        record = model()
+        outdoor = record["phases"]["outdoor"]
+        samples = outdoor["admission_samples"]
+        self.assertEqual(deck.analyze(record)["status"], "ANALYZED")
+        for offset in (-1, 1, 1_000_000):
+            with self.subTest(offset=offset):
+                for sample in samples:
+                    prior = sample["main_view"] - 1
+                    sample.update(camera_frame=prior + offset, view_frame=prior + offset)
+                self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+        for before in (500, 0, 2**32 - len(samples)):
+            with self.subTest(before=before):
+                outdoor["main_before_spawn"] = before
+                for prior, sample in enumerate(samples, before):
+                    sample.update(main_view=prior + 1, camera_frame=prior, view_frame=prior)
+                if before == 500:
+                    samples[0].update(camera_frame=0, view_frame=0)
+                self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
 
     def test_strict_budget_and_clock_identity(self):
         report = deck.analyze(model())

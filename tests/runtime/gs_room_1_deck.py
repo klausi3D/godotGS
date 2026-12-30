@@ -36,33 +36,36 @@ PAIR_FIELDS = ("local_frame", "submission", "main_view", "camera_frame", "view_f
 
 
 def _outdoor_pairs(outdoor, rows, copies, errors):
-    """Join to the independently validated flight. Main views and renderer passes have different clocks."""
+    """Bind the camera and admission counters to each completed outdoor draw."""
     expected = {r["local_frame"]: r for r in rows
                 if r["phase"] == "outdoor" and r["local_frame"] >= OUTDOOR_SPAWN}
     before = outdoor.get("main_before_spawn")
     samples = outdoor.get("admission_samples")
     if (not expected or copies is None or not flight._integer(outdoor.get("spawn_local_frame"))
-            or outdoor["spawn_local_frame"] != OUTDOOR_SPAWN or not flight._integer(before)
+            or outdoor["spawn_local_frame"] != OUTDOOR_SPAWN or not flight._integer(before) or not before
             or not isinstance(samples, list)):
         errors.append("missing outdoor admission series or spawn anchor")
         return 0, len(expected), None
 
     pairs = []
     partial = []
-    previous_local = previous_view = -1
+    previous_local = -1
     for sample in samples:
         if (not isinstance(sample, dict) or sample.get("active") is not True
                 or not all(flight._integer(sample.get(key)) for key in PAIR_FIELDS)):
             continue
         local = sample["local_frame"]
-        # Both renderer IDs are captured before pass completion. Shadow passes can
-        # advance that counter too. Only completed main views must advance by one.
+        # This single-camera flight runs one pipeline pass per main view. Shadows
+        # no longer run that pipeline (RenderFrameContextManager::FrameState).
+        # Camera and HLOD IDs precede completion. Both uint32 counters advance
+        # at completion. Submission has its own origin in the flight record.
+        prior = before + local - OUTDOOR_SPAWN
         if (local <= previous_local or local not in expected or sample["submission"] != expected[local]["submission"]
-                or sample["main_view"] != before + 1 + local - OUTDOOR_SPAWN
-                or sample["view_frame"] != sample["camera_frame"] or sample["view_frame"] <= previous_view
+                or sample["main_view"] != prior + 1 or sample["main_view"] >= 2**32
+                or sample["view_frame"] != prior or sample["camera_frame"] != prior
                 or sample["visible"] != sample["admitted"] + sample["refused"]):
             continue
-        previous_local, previous_view = local, sample["view_frame"]
+        previous_local = local
         pairs.append((sample["admitted"], sample["refused"]))
         if sample["admitted"] < copies or sample["refused"]:
             partial.append({"frame": expected[local]["frame"], "visible": sample["visible"],
