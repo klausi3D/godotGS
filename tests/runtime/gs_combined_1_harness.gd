@@ -438,6 +438,10 @@ func _input_digest(t: float, shadow_probe := false) -> String:
 	var parts := [_camera.global_transform, t, Engine.time_scale, "wind:none", "effectors:none"]
 	for i in range(_objects.size()):
 		var n: GaussianSplatNode3D = _objects[i]
+		if shadow_probe:
+			var asset := n.get_splat_asset()
+			parts.append([n.get_instance_id(), n.is_visible_in_tree(), n.get_cast_shadow(),
+					asset.get_instance_id() if asset != null else null])
 		if shadow_probe and i >= SHADOW_BALL_FIRST and i < SHADOW_BALL_FIRST + _omnis.size():
 			parts.append(n.global_transform.basis) # The snapshot measures these four translations separately.
 		else:
@@ -1537,7 +1541,14 @@ func _run() -> void:
 		rest.append(roof.position)
 	var probe := {}
 	while stable < roof_start + 2:
-		await RenderingServer.frame_post_draw
+		if GsRuntimeReport.has_render_thread():
+			# A queued post-draw can refer to an older pose. Wait for this
+			# submission and drain it before sampling counters or moving again.
+			await RenderingServer.frame_pre_draw
+			await GsRuntimeReport.frame_drawn()
+			RenderingServer.force_sync()
+		else:
+			await RenderingServer.frame_post_draw
 		if _world_rays_ready == ERR_BUSY:
 			_world_rays_ready = _prepare_world_rays()
 		serial_before = {}
@@ -1568,7 +1579,11 @@ func _run() -> void:
 			break
 		stable = stable + 1 if ready else 0
 		if stable == WARMUP_STABLE_FRAMES:
-			probe = {"scenario": _scenario_name(), "splats": []}
+			# Pin the lamp assignments to the scene's independent object order.
+			var object_ids := []
+			for obj in _objects:
+				object_ids.append(str(obj.get_instance_id()))
+			probe = {"scenario": _scenario_name(), "splats": [], "object_ids": object_ids}
 		if stable >= WARMUP_STABLE_FRAMES and stable < roof_start:
 			probe["splats"].append(_shadow_ball_snapshot(st))
 			_set_shadow_balls(stable - WARMUP_STABLE_FRAMES)

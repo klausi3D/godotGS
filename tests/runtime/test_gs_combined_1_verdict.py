@@ -130,6 +130,9 @@ def passing_record(variant: str = "B") -> dict:
     probe = {phase: _frame(i, variant) for i, phase in enumerate(("before", "moved", "restored"), -3)}
     # Construct the S1 motion contract. Home, park all, each lamp's two
     # individual legs, home again at the start of the existing roof probe.
+    probe["object_ids"] = [str(41 + i) for i in range(32)]
+    home = ((-31, -0.4219641, -13.9193954), (3, -0.300888, -21.8322937),
+            (-18.5, -0.4631592, -20.979985), (16, -0.8064, -18.3072872))
     probe["splats"] = [_frame(i, variant) for i in range(-13, -3)]
     for step, sample in enumerate(probe["splats"] + [probe["before"]]):
         sample["fixed_digest"] = hashlib.sha256(scenario.encode()).hexdigest()
@@ -137,7 +140,7 @@ def passing_record(variant: str = "B") -> dict:
         for k, light in enumerate(V.OMNI_LIGHTS):
             position = [0, 0, 1]
             if step in (0, 10):
-                position = [k, 0, -15]
+                position = list(home[k])
             elif step in (2, 4, 6, 8) and k == step // 2 - 1:
                 position[0] = 0.5
             sample["balls"][light] = {"id": str(50 + k), "offset": position, "range": 3, "active": True}
@@ -507,6 +510,28 @@ class ShadowRedrawTests(unittest.TestCase):
                     self.assertIn("missing:shadow_splat_redraw:" + light, detail["probe_codes"])
                     self.assertEqual(codes, detail["probe_codes"])
 
+    def test_splat_probe_rejects_consistently_wrong_anchors(self):
+        baseline = self._cached()["warmup"]
+        for defect, code in (("bad hex", "missing:shadow_splat_anchor"), ("zero", "missing:shadow_splat_anchor"),
+                             ("missing order", "missing:shadow_splat_identity"),
+                             ("swap", "missing:shadow_splat_caster:omni_0"),
+                             ("home", "value:shadow_splat_motion:omni_0")):
+            with self.subTest(defect=defect):
+                record = {"warmup": copy.deepcopy(baseline), "scenario": baseline["shadow_probe"]["scenario"]}
+                probe = record["warmup"]["shadow_probe"]
+                if defect == "missing order":
+                    probe.pop("object_ids")
+                for sample in probe["splats"] + [probe["before"]]:
+                    a, b = sample["balls"]["omni_0"], sample["balls"]["omni_1"]
+                    if defect in ("bad hex", "zero"):
+                        sample["fixed_digest"] = ("z" if defect == "bad hex" else "0") * 64
+                    elif defect == "swap":
+                        a["id"], b["id"] = b["id"], a["id"]
+                    elif defect == "home" and math.hypot(*a["offset"]) > a["range"]:
+                        # The same wrong position at both ends is still outside the lamp.
+                        a["offset"][0] += 1
+                self.assertIn(code, V._eval_s1(record, [], [])[0])
+
     def test_splat_probe_needs_measured_isolated_motion_and_current_cube_faces(self):
         baseline = self._cached()["warmup"]
         for mutate, code in (
@@ -610,6 +635,15 @@ class ShadowRedrawTests(unittest.TestCase):
         self.assertIn('ball.global_position - lamp.global_position', harness)
         self.assertIn('ball.get_cast_shadow() and ball.is_visible_in_tree()', harness)
         self.assertIn('_objects[index].transform = Content.object_transform(index, 0.0)', harness)
+        digest = harness.split("func _input_digest(", 1)[1].split("func ", 1)[0]
+        self.assertIn("n.is_visible_in_tree(), n.get_cast_shadow()", digest)
+        self.assertIn("n.get_splat_asset()", digest)
+        self.assertIn("asset.get_instance_id()", digest)
+        self.assertIn("object_ids.append(str(obj.get_instance_id()))", run)
+        warmup = run.split("while stable < roof_start + 2:", 1)[1].split('warm["shadow_probe"]', 1)[0]
+        self.assertLess(warmup.index("await RenderingServer.frame_pre_draw"), warmup.index("await GsRuntimeReport.frame_drawn()"))
+        self.assertLess(warmup.index("await GsRuntimeReport.frame_drawn()"), warmup.index("RenderingServer.force_sync()"))
+        self.assertLess(warmup.index("RenderingServer.force_sync()"), warmup.index("r.get_render_stats()"))
         self.assertIn('copied.merge(_shadow_snapshot(stats))', run)
 
 
