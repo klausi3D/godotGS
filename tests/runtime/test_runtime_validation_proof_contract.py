@@ -2762,6 +2762,8 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splat Light Matches Meshes"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Flat Splat Projection"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Transparent Objects And Splats"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Standalone Object Replacement"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Early Standalone Object Replacement"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Old World Imports Survive An Upgrade"), 1)
 
     def test_profile_wiring_deletions_fail_through_config_loader(self) -> None:
@@ -2769,7 +2771,8 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
         for scenario in ("Resident HLOD Main View", "Streamed HLOD Resize Views", "Moving Nodes On HLOD Route",
                 "Animated Splat Regions", "Splats Follow Physics Interpolation", "Splat World Change", "Splat Worlds And Effectors Follow Physics Interpolation",
                 "Wind Pushes Splats Into View", "Steady Effector Push On Splats", "Splat Objects At Rest",
-                "Splat Shadows In An Omni Lamp", "Splat Shadows Follow Light Energy", "Splat Normals In Sunlight", "Splat Light Matches Meshes", "Flat Splat Projection", "Transparent Objects And Splats", "Old World Imports Survive An Upgrade"):
+                "Splat Shadows In An Omni Lamp", "Splat Shadows Follow Light Energy", "Splat Normals In Sunlight", "Splat Light Matches Meshes", "Flat Splat Projection", "Transparent Objects And Splats",
+                "Standalone Object Replacement", "Early Standalone Object Replacement", "Old World Imports Survive An Upgrade"):
             for profile in ("streaming-gpu-ci", "release-ci"):
                 with self.subTest(profile=profile, scenario=scenario), tempfile.TemporaryDirectory() as tmp:
                     mutated = copy.deepcopy(original)

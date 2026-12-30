@@ -500,6 +500,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A streamed splat world gets its memory for the real window from the start.** An unused 1280 x 720 buffer took part of a tight
   memory budget while the world loaded. Without it, a world that has to share a small budget shows more detail after loading. A
   world whose view leaves it no room is now drawn or refused by name, not left dark without a reason (Refs #2012).
+- **A splat object swapped right after loading appears at once, also with a tight memory budget.** The new object could stay
+  invisible, because its predecessor had claimed storage it did not use. Flat splats no longer lack parts of their first picture
+  (Refs #1975).
 - **The Hue Shift slider shows the degree sign correctly** in the colour grading Inspector (Refs #1214).
 
 - **Large PLY loads report when they would use too much memory** (#762). The error gives the estimated peak and the load budget
