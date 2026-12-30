@@ -163,6 +163,14 @@ inline uint64_t bundle_bytes(uint64_t p_node_count, uint64_t p_records, bool p_r
 			6 * sizeof(uint32_t) + 2 * sizeof(GaussianSplatting::IndirectDispatchLayout);
 }
 
+// The bundle retains K_res for future admissions. A standalone draw can
+// emit at most one reference per splat of each registered row, even if the
+// GPU draws every row. Count repeated instances separately. Never infer this
+// bound from the atlas size, frustum visibility or a delayed GPU count.
+inline uint32_t draw_splat_bound(uint32_t p_capacity, bool p_objects_only, uint64_t p_row_splats) {
+	return p_objects_only && p_row_splats && p_row_splats < p_capacity ? uint32_t(p_row_splats) : p_capacity;
+}
+
 // The world's share of a splat cap: ceil(cap * F). The objects' share is the rest. PR-11a-3c2: only the fallback of a
 // world whose coarsest cut is not known yet (WORLD_MIN_UNKNOWN below); a validated world keeps its coarsest cut instead.
 inline uint64_t world_floor_splats(uint64_t p_cap) {

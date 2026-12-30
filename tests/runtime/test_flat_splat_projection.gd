@@ -17,11 +17,17 @@ const ANGLES := [0, 20, 40, 55, 30, -15, -45]
 const HALF_SEPARATION := 0.79
 const THIN := 1.0e-8
 const CONTROL := 2.0e-6
+const POPULATION := 2 * 156 * 160
+const LOSS_COUNTERS := ["overflow_drop_events", "binning_budget_drop_events", "binning_tile_range_drop_events",
+		"raster_tile_cap_drop_events", "sampled_dropped_records_total", "sampled_raster_cap_dropped_records_total",
+		"drop_frame_samples"]
 
 var _report := GsRuntimeReport.new("Flat Splat Projection")
 var _camera := Camera3D.new()
 var _splats := GaussianSplatNode3D.new()
 var _failures: Array[String] = []
+var _renderer_id := 0
+var _last_stats := {}
 var _views: Array[Dictionary] = []
 
 
@@ -64,7 +70,31 @@ func _check(condition: bool, failure: String) -> void:
 		_failures.append(failure)
 
 
-func _observe(image: Image, angle: int) -> void:
+# The cumulative drop signals belong to one renderer. Reject replacements,
+# missed views and resets, including during the final readback drain.
+func _sample() -> Dictionary:
+	var renderer := _splats.get_renderer()
+	if renderer == null:
+		_failures.append("Lost renderer")
+		return {}
+	var stats := renderer.get_render_stats()
+	var frame: Variant = stats.get("main_view_frame_count")
+	if _renderer_id == 0:
+		_renderer_id = renderer.get_instance_id()
+	_check(renderer.get_instance_id() == _renderer_id, "Renderer changed")
+	_check(frame is int and frame == _last_stats.get("main_view_frame_count", 0) + 1, "Missing main-view draw")
+	var drawn: Dictionary = stats.get("object_drawn_splats_by_instance", {})
+	_check(drawn.get(_splats.get_instance_id()) == POPULATION, "Incomplete object draw")
+	for key in LOSS_COUNTERS + ["drop_signal_samples", "sampled_overlap_records_total"]:
+		var value: Variant = stats.get(key)
+		if not value is int or value < _last_stats.get(key, 0):
+			_failures.append("Missing or reset counter: " + key)
+			return {}
+	_last_stats = stats
+	return stats
+
+
+func _observe(image: Image, angle: int) -> Dictionary:
 	# A control image alone cannot exclude two empty or stale frames. Probe
 	# points at least 7 sigma inside or outside the known control boundary.
 	var correct := 0
@@ -96,22 +126,23 @@ func _observe(image: Image, angle: int) -> void:
 	# silhouette (pixel centres and raster dithering). Missing interiors fail.
 	_check(iou >= 0.96, "%d degrees: mirrored mask IoU %.4f, thin=%d control=%d" % [angle, iou, thin, control])
 	var renderer := _splats.get_renderer()
-	var stats := renderer.get_render_stats()
+	var stats := _sample()
+	if stats.is_empty():
+		return {}
 	var profile: Dictionary = renderer.get_runtime_diagnostic_snapshot().get("raster_profile", {})
 	_check(profile.get("raster_path") == "compute", "%d degrees: compute raster required" % angle)
-	_views.append({"angle": angle, "thin": thin, "control": control, "iou": iou, "correct_probes": correct,
+	return {"angle": angle, "thin": thin, "control": control, "iou": iou, "correct_probes": correct,
 		"probes": probes, "raster": profile.get("raster_path"), "route": stats.get("hlod_reason"),
-		"instance_splats": stats.get("hlod_instance_region_records")})
+		"instance_splats": stats.get("hlod_instance_region_records"), "frame": stats.get("main_view_frame_count"),
+		"capacity": stats.get("hlod_overlap_capacity_records"),
+		"submission": stats.get("production_metrics", {}).get("gs_game_1_submission_frame")}
 
 
 # Loss is independent of the silhouette checks. An event is a read interval
 # with at least one drop. Record counts cover sampled frames only. Both are
 # cumulative for this renderer, including warm-up and the final held pose.
 func _overlap_report() -> Dictionary:
-	var renderer := _splats.get_renderer()
-	if renderer == null:
-		return {"status": "not_measured"}
-	var stats := renderer.get_render_stats()
+	var stats := _last_stats
 	var start := int(stats.get("drop_signal_samples", -1))
 	if start < 0:
 		return {"status": "not_measured"}
@@ -120,20 +151,32 @@ func _overlap_report() -> Dictionary:
 	var deadline := Time.get_ticks_msec() + 5000
 	while int(stats.get("drop_signal_samples", -1)) < start + 2 and Time.get_ticks_msec() < deadline:
 		await GsRuntimeReport.frame_drawn()
-		stats = renderer.get_render_stats()
+		stats = _sample()
+		if stats.is_empty():
+			return {"status": "incomplete"}
 	var samples := int(stats.get("drop_signal_samples", -1))
 	if samples <= 0:
 		return {"status": "not_measured"}
 	var complete := samples >= start + 2 and Time.get_ticks_msec() < deadline
 	var report := {"status": "sampled" if complete else "incomplete", "drop_signal_samples": samples}
-	for key in ["overflow_drop_events", "binning_budget_drop_events", "binning_tile_range_drop_events",
-			"raster_tile_cap_drop_events", "sampled_dropped_records_total", "sampled_overlap_records_total",
-			"sampled_raster_cap_dropped_records_total", "drop_frame_samples", "drop_frame"]:
+	for key in LOSS_COUNTERS + ["sampled_overlap_records_total", "drop_frame"]:
 		report[key] = stats.get(key, "not_measured")
 	return report
 
 
+# Always-on events are sticky across the interval. Sample counts alone
+# cannot rule out drops in between readbacks.
+func _check_overlap(report: Dictionary) -> void:
+	_check(report["status"] == "sampled", "Incomplete overlap readback")
+	var total: Variant = report.get("sampled_overlap_records_total")
+	_check(total is int and total > 0, "No overlap work sampled")
+	for key in LOSS_COUNTERS:
+		var value: Variant = report.get(key)
+		_check(value is int and value == 0, "Expected zero %s, got %s" % [key, value])
+
+
 func _run() -> void:
+	var first := {}
 	var output := OS.get_environment("GODOTGS_FLAT_IMAGES")
 	if output.is_empty():
 		output = ProjectSettings.globalize_path("user://flat_splat_projection")
@@ -158,10 +201,20 @@ func _run() -> void:
 			if _splats.get_renderer() == null:
 				continue
 			var image := get_root().get_texture().get_image()
+			# Capture the first submitted draw even when its centre is blank.
+			# Waiting for colour alone can hide a clipped first frame.
+			if first.is_empty():
+				var stats := _splats.get_renderer().get_render_stats()
+				var drawn: Dictionary = stats.get("object_drawn_splats_by_instance", {})
+				if drawn.get(_splats.get_instance_id(), 0) > 0 and image != null and image.get_size() == VIEW:
+					first = _observe(image, 0)
+					_check(first.get("frame") == 1 and first.get("instance_splats") == POPULATION, "Missing full first draw")
+					_check(image.save_png(output.path_join("first.png")) == OK, "Could not save first draw")
 			var centre := Vector2i(_camera.unproject_position(Vector3(HALF_SEPARATION, 0, 0)))
 			if image != null and image.get_size() == VIEW and _red(image.get_pixelv(centre)):
 				ready = Time.get_ticks_msec() < deadline
 				break
+		_check(not first.is_empty(), "Missing first object submission")
 		_check(ready, "Control did not draw within 60 seconds")
 		if ready:
 			for angle: int in ANGLES:
@@ -173,12 +226,14 @@ func _run() -> void:
 					_failures.append("Missing frame at %d degrees" % angle)
 					break
 				_check(frame.save_png(output.path_join("flat_%d.png" % angle)) == OK, "Could not save frame at %d degrees" % angle)
-				_observe(frame, angle)
+				_views.append(_observe(frame, angle))
 	_check(_views.size() == ANGLES.size() and _views.size() > 1, "Missing camera views")
 	var overlap := {"status": "not_measured"}
 	if not _views.is_empty():
 		overlap = await _overlap_report()
-	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify({"views": _views, "output": output, "overlap": overlap})])
+	_check_overlap(overlap)
+	print("%s %s" % [GsRuntimeReport.METRICS_MARKER,
+			JSON.stringify({"first": first, "views": _views, "output": output, "overlap": overlap})])
 	if not _failures.is_empty():
 		push_error("%s %s" % [GsRuntimeReport.FAIL_MARKER, "; ".join(_failures)])
 		quit(1)

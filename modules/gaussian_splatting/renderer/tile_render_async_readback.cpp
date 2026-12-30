@@ -5,28 +5,36 @@
 
 #include <cstring>
 
-void TileRenderer::TileAsyncReadback::on_overflow_flag_readback(const Vector<uint8_t> &p_data, uint64_t p_request_frame_serial) {
-    if (!overflow_state.pending_readback || overflow_state.requested_frame_serial != p_request_frame_serial) {
+void TileRenderer::expire_overlap_readback(uint64_t p_serial) {
+    if (async_readback.overflow_state.expire(p_serial)) {
+        WARN_PRINT_ONCE("[TileRenderer] Async overlap readback timed out. Retrying on the next COUNT.");
+    }
+}
+
+void TileRenderer::TileAsyncReadback::AsyncOverflowState::on_readback(const Vector<uint8_t> &p_data, uint64_t p_request_frame_serial) {
+    if (!pending_readback || requested_frame_serial != p_request_frame_serial) {
         return;
     }
 
     // Callback for async readback from indirect buffer (element_count onwards).
     // Layout matches IndirectDispatchLayout (element_count, overflow_flag, unclamped_total).
-    const uint32_t sampled_domain = overflow_state.requested_cpu_draw_domain_count;
-    overflow_state.requested_cpu_draw_domain_count = 0;
-    overflow_state.pending_readback = false;
-    overflow_state.requested_frame_serial = 0;
+    const uint32_t sampled_domain = requested_cpu_draw_domain_count;
+    requested_cpu_draw_domain_count = 0;
+    pending_readback = false;
+    requested_frame_serial = 0;
     if (p_data.size() < int(GaussianSplatting::kIndirectDispatchElementCountReadbackSize)) {
         WARN_PRINT_ONCE("[TileRenderer] Async overlap readback returned insufficient data; retaining previous overlap estimate");
         return;
     }
     const uint32_t *data = reinterpret_cast<const uint32_t *>(p_data.ptr());
-    overflow_state.overflow_detected = (data[1] != 0);
-    overflow_state.last_unclamped_total = data[2];
-    overflow_state.sampled_records = data[2];
-    overflow_state.sampled_frame_serial = p_request_frame_serial;
-    overflow_state.sampled_cpu_draw_domain_count = sampled_domain;
-    overflow_state.first_frame_complete = true;
+    overflow_detected = (data[1] != 0);
+    last_unclamped_total = data[2];
+    sampled_records = data[2];
+    sampled_frame_serial = p_request_frame_serial;
+    async_records = data[2];
+    async_frame_serial = p_request_frame_serial;
+    sampled_cpu_draw_domain_count = sampled_domain;
+    first_frame_complete = true;
 }
 
 void TileRenderer::TileAsyncReadback::on_tile_counts_readback(const Vector<uint8_t> &p_data, uint64_t p_request_frame_serial) {

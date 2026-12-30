@@ -703,9 +703,10 @@ func _run_budget() -> void:
 			# still waits to be freed: the grid of the first pool, when the view had another shape. The textures are given up, and asked
 			# for again when the pool stands and those bytes are free (#1949), not after RETRY_MSEC.
 			world = _budget_view(resource, smallest + ceili(textures / 1048576.0) + half, true, BUDGET_OTHER_VIEW)
-			start = Time.get_ticks_msec()
-			while int(world.get_renderer().get_render_stats().get("hlod_bundle_builds", 0)) == 0 and Time.get_ticks_msec() < start + STARTUP_MSEC:
+			var limit := mini(_deadline, Time.get_ticks_msec() + STARTUP_MSEC)
+			while int(world.get_renderer().get_render_stats().get("hlod_bundle_builds", 0)) == 0 and Time.get_ticks_msec() < limit:
 				await GsRuntimeReport.frame_drawn()
+			_check(Time.get_ticks_msec() <= limit, "budget_given_up: forcing premise: the first pool was not built in time")
 			_check(int(world.get_renderer().get_render_stats()["hlod_bundle_builds"]) == 1, "budget_given_up: forcing premise: the first pool was not built for the other shape")
 			_viewport.size = BUDGET_VIEW
 			start = Time.get_ticks_msec()

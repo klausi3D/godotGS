@@ -468,15 +468,7 @@ bool TileRenderer::TilePrefixScanStage::update_global_tile_ranges(const RID &p_g
 
 	uint32_t total_records = 0;
 	if (!allow_sync_readback) {
-		if (owner.async_readback.overflow_state.pending_readback) {
-			const uint64_t request_frame = owner.async_readback.overflow_state.requested_frame_serial;
-			if (request_frame > 0 && owner.frame_state.current_frame_serial > request_frame + 8u) {
-				WARN_PRINT_ONCE("[TileRenderer] Async overlap readback timed out; retrying request");
-				owner.async_readback.overflow_state.pending_readback = false;
-				owner.async_readback.overflow_state.requested_frame_serial = 0;
-				owner.async_readback.overflow_state.requested_cpu_draw_domain_count = 0;
-			}
-		}
+		owner.expire_overlap_readback(owner.frame_state.current_frame_serial);
 
 		// GPU-driven path: issue async readback for overflow detection (one frame latency).
 		// The indirect buffer layout matches IndirectDispatchLayout (element_count onwards).

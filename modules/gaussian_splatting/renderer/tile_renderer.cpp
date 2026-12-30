@@ -1758,7 +1758,7 @@ void TileRenderer::set_perf_capture_raster_shader_counters_enabled(bool p_enable
 
 void TileRenderer::_on_overflow_flag_readback(const Vector<uint8_t> &p_data, int64_t p_request_frame_serial) {
     const uint64_t frame_serial = p_request_frame_serial > 0 ? uint64_t(p_request_frame_serial) : 0;
-    async_readback.on_overflow_flag_readback(p_data, frame_serial);
+    async_readback.overflow_state.on_readback(p_data, frame_serial);
 }
 
 void TileRenderer::_on_debug_counters_readback(const Vector<uint8_t> &p_data) {
@@ -4269,6 +4269,27 @@ uint32_t TileRenderer::get_hlod_overlap_overflow_request() const {
     return needed > global_sort_resources.capacity ? needed : 0u;
 }
 
+uint64_t TileRenderer::get_hlod_overlap_keys_id() const {
+    const auto &sort = global_sort_resources;
+    const SortKeyConfig desired = _get_effective_sort_key_config();
+    if (!_hlod_overlap_capacity_usable(sort.capacity) || desired.key_bits != sort.key_config.key_bits ||
+            desired.tile_bits != sort.key_config.tile_bits || desired.depth_bits != sort.key_config.depth_bits ||
+            desired.enable_tie_breaker != sort.key_config.enable_tie_breaker) {
+        return 0;
+    }
+    return sort.keys_buffer.get_id();
+}
+
+uint64_t TileRenderer::get_hlod_overlap_live_storage_bytes() const {
+    const auto &sort = global_sort_resources;
+    RenderingDevice *rd = _get_resource_device();
+    uint64_t bytes = 0;
+    if (!rd || !sort.buffer_owner.matches(rd) || !get_hlod_overlap_keys_id() ||
+            !rd->buffer_is_valid(sort.keys_buffer) || !rd->buffer_is_valid(sort.values_buffer) ||
+            !sort.sorter->get_allocated_buffer_bytes(bytes)) { return 0; }
+    return bytes + sort.keys_bytes_live + sort.values_bytes_live;
+}
+
 bool TileRenderer::has_hlod_overlap_measurement(uint64_t p_since_serial) const {
     const auto &overflow = async_readback.overflow_state;
     return overflow.first_frame_complete && overflow.sampled_frame_serial >= p_since_serial;
@@ -4425,7 +4446,8 @@ uint64_t TileRenderer::get_hlod_scratch_outstanding_bytes(const RenderParams &p_
     return _plan_hlod_scratch(p_params, plan) ? plan.extra : UINT64_MAX;
 }
 
-bool TileRenderer::prepare_hlod_scratch(const RenderParams &p_params, uint64_t p_headroom) {
+bool TileRenderer::prepare_hlod_scratch(const RenderParams &p_params, uint64_t p_headroom, uint64_t *r_denied_bytes) {
+    if (r_denied_bytes) { *r_denied_bytes = 0; }
     RouteRetireScope retire_scope(_get_resource_device(), hlod_scratch_retired_bytes, hlod_scratch_retire_depth,
             [this]() { return get_hlod_scratch_live_bytes(); });
     HlodScratchPlan plan;
@@ -4454,6 +4476,7 @@ bool TileRenderer::prepare_hlod_scratch(const RenderParams &p_params, uint64_t p
     const uint64_t visibility_bytes = plan.visibility_bytes;
     // The caller rechecks the actual ledger before publishing the cut.
     if (plan.extra > p_headroom) {
+        if (r_denied_bytes) { *r_denied_bytes = plan.extra; }
         // #1716: the layout was switched while a pool that left no room for a second projection buffer draws. The buffer of the
         // old layout serves no frame any more: released, its bytes retire and a later frame allocates the new one within the
         // headroom. Kept, the same refusal would repeat for good.
