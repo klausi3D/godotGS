@@ -8139,14 +8139,15 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     if (view_limit && tile->get_allocated_overlap_capacity() > rf_records) {
         fund_view_records(MIN(tile->get_allocated_overlap_capacity(), overlap_cap));
     }
-    // p_view: asked for by a complete cut within its limit, which fund_view_records() has already priced.
-    auto request_overlap = [&](uint32_t p_exact, uint32_t p_padded, bool p_view = false) {
+    // p_priced: already priced, not measured. A complete cut's wish within its limit (fund_view_records()), or the target of the admission.
+    // Counted as a demand, a target that holds the 10 % above the last peak raised the peak by them with every new admission (#2012).
+    auto request_overlap = [&](uint32_t p_exact, uint32_t p_padded, bool p_priced = false) {
         const uint64_t peak_world = state.hlod_snapshot.is_valid() ? uint64_t(state.hlod_snapshot->get_instance_id()) : 0u;
         if (state.hlod_overlap_demand_peak_snapshot != peak_world) {
             state.hlod_overlap_demand_peak_snapshot = peak_world;
             state.hlod_overlap_demand_peak_records = 0;
         }
-        if (!p_view) {
+        if (!p_priced) {
             state.hlod_overlap_demand_peak_records = MAX<uint64_t>(state.hlod_overlap_demand_peak_records, p_exact);
             if (p_exact > rf_records && readmit_hlod_world_for_overlap_demand()) { rf_records = rf_records_of(); }
         }
@@ -8169,7 +8170,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     const uint32_t target_records = state.hlod_streaming ? hlod_overlap_target(state, tile, route_limit, world_overlap_seed) : 0u;
     if (hlod_pregrow_overlap(world_overlap_seed) && target_records > tile->get_allocated_overlap_capacity() &&
             tile->get_hlod_overlap_storage_bytes(target_records) <= overlap_headroom) {
-        world_demand_grows = request_overlap(target_records, target_records);
+        world_demand_grows = request_overlap(target_records, target_records, true);
         world_exact = demand_exact;
         world_padded = demand_padded;
     }
