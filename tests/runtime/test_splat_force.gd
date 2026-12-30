@@ -120,10 +120,20 @@ func _run() -> void:
 	_field.hide()
 	if not await _check("hidden", 1):
 		return
+	if not _metrics.north.visible or not _metrics.north.enabled or _metrics.hidden.visible or not _metrics.hidden.enabled:
+		_fail("Expected the active sphere to change from visible to hidden")
+		return
+	_report.ok()
 	if not args.has("hide"):
 		_field.enabled = false
 	if not await _check("returned", -1):
 		return
+	# The hide control deliberately leaves the sphere enabled. Only its
+	# displaced pixels should fail the return check above.
+	if _metrics.returned.visible or _metrics.returned.enabled != args.has("hide"):
+		_fail("Unexpected field flags after the return attempt")
+		return
+	_report.ok()
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify(_metrics)])
 	_report.emit_pass()
 	quit(0)
