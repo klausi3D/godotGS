@@ -49,6 +49,7 @@ var namespacegs__hlod__bundle =
     [ "object_view_demand", "namespacegs__hlod__bundle.html#a8ed97c0f8b91cd089fefa3fddd29a406", null ],
     [ "pack_instance_rows", "namespacegs__hlod__bundle.html#a516dfc9247839f48e871303ca79883ad", null ],
     [ "pack_instance_rows", "namespacegs__hlod__bundle.html#a4e841ec1dae151d4e89b6a8394f18635", null ],
+    [ "packed_projection_indices_fit", "namespacegs__hlod__bundle.html#ade51593e63eddf31e162636293a10fce", null ],
     [ "place_object_tail", "namespacegs__hlod__bundle.html#a8c54fd38cbbaba9b9ce02489c4160d19", null ],
     [ "prepared_rows_action", "namespacegs__hlod__bundle.html#a40fc17a3d3c3e96b93d1dc87fc4a4dfc", null ],
     [ "publish_instance_tail", "namespacegs__hlod__bundle.html#a0e3538bc81af8f0f84a3c98a96208849", null ],

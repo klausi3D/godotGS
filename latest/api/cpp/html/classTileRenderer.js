@@ -200,6 +200,7 @@ var classTileRenderer =
     [ "resize", "classTileRenderer.html#a16b0229f6d91821c1613039250a25a36", null ],
     [ "resize", "classTileRenderer.html#a6614ca4b749ccf6971d28efd83221e49", null ],
     [ "resolve_gpu_timestamps_async", "classTileRenderer.html#ad10aaf8b97db18fbf65a401ed69ee2d5", null ],
+    [ "retire_blocking_hlod_projection", "classTileRenderer.html#ae8fa654b19f3501a36ef52ad1253be9d", null ],
     [ "set_adaptive_settings", "classTileRenderer.html#a8ce4a3b982148378bfbeb1eab794cc76", null ],
     [ "set_contract_main_device", "classTileRenderer.html#a533768816e7de4fcb5fac306dac82469", null ],
     [ "set_debug_binning_counters_enabled", "classTileRenderer.html#ac9874317f7febefd04bebb93a683f3c8", null ],

@@ -1,5 +1,9 @@
 var NAVTREEINDEX57 =
 {
+"structRenderPipelineStages_1_1RasterCompositeStage.html":[1,0,242,4],
+"structRenderPipelineStages_1_1RasterCompositeStage.html#a40ea309a2e4ef506251e85ab52b0921e":[1,0,242,4,2],
+"structRenderPipelineStages_1_1RasterCompositeStage.html#a4474fa63133c19f0a8736216eda647f7":[1,0,242,4,1],
+"structRenderPipelineStages_1_1RasterCompositeStage.html#a5408a5762118e8a865b994b32ea41059":[1,0,242,4,0],
 "structRenderPipelineStages_1_1RasterCompositeStage.html#a5c67a8327c48539aa32558a2342e4225":[1,0,242,4,4],
 "structRenderPipelineStages_1_1RasterCompositeStage.html#a95cd4fd058bee5e95e696951beebacfb":[1,0,242,4,3],
 "structRenderPipelineStages_1_1RasterCompositeStage.html#af502ef52c0abc6abced32812fd4defd5":[1,0,242,4,5],
@@ -245,9 +249,5 @@ var NAVTREEINDEX57 =
 "structStaticChunk.html#ad5eef0884e63900d7019d52de4e2f54e":[1,0,283,2],
 "structStreamingChunkBakeRecord.html":[1,0,284],
 "structStreamingChunkBakeRecord.html#a2f4791aa289a3e5370c67e261f638e52":[1,0,284,0],
-"structStreamingChunkBakeRecord.html#a31b06a47b8b4133925b87b80dc995daa":[1,0,284,2],
-"structStreamingChunkBakeRecord.html#a65636ed7ebc6e6102437abd8b1d4a357":[1,0,284,4],
-"structStreamingChunkBakeRecord.html#a94f84f328cd9dfee330c3c964f1d6b6b":[1,0,284,3],
-"structStreamingChunkBakeRecord.html#ab58cbca42c151f6587952465b6231031":[1,0,284,1],
-"structTileAdaptiveController.html":[1,0,285]
+"structStreamingChunkBakeRecord.html#a31b06a47b8b4133925b87b80dc995daa":[1,0,284,2]
 };

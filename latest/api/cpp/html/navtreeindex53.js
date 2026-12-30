@@ -1,5 +1,9 @@
 var NAVTREEINDEX53 =
 {
+"structGaussianSplatting_1_1TileUniformBuffers.html#aff511037709f5c2d94f6e3eb64dd94a0":[0,0,12,60,10],
+"structGaussianSplatting_1_1TileUniformBuffers.html#aff511037709f5c2d94f6e3eb64dd94a0":[1,0,9,59,10],
+"structGsSplatSceneDepthPush.html":[1,0,159],
+"structGsSplatSceneDepthPush.html#a025e68089476acfbb298c2904c64a2d6":[1,0,159,6],
 "structGsSplatSceneDepthPush.html#a0786450e7e4fbe8899e6f86ddcdc1d20":[1,0,159,1],
 "structGsSplatSceneDepthPush.html#a4feb7795c23c63e45c35c63c04452e45":[1,0,159,7],
 "structGsSplatSceneDepthPush.html#a9b5ec5ea31afb7c9efd3092c0a9681e2":[1,0,159,5],
@@ -245,9 +249,5 @@ var NAVTREEINDEX53 =
 "structInstanceAssetRegistration.html#abdf30a815af65dcf4177e41b1edabf7a":[1,0,179,0],
 "structInstanceAssetRegistration.html#ae2d7607fc642432a080fd4dd8c13bacd":[1,0,179,1],
 "structInstanceCullParamsGPU.html":[1,0,180],
-"structInstanceCullParamsGPU.html#a0037458dcebc9af1b44e2e467af15cd5":[1,0,180,5],
-"structInstanceCullParamsGPU.html#a095dc81bf077903066a66a82329375ba":[1,0,180,3],
-"structInstanceCullParamsGPU.html#a0dac54e3c5de90e05ae3c64739bbd000":[1,0,180,6],
-"structInstanceCullParamsGPU.html#a80e72d0283147d54687d84eae1aaf895":[1,0,180,2],
-"structInstanceCullParamsGPU.html#ab8f1f6a3748dabb096f4c0ad79e2de53":[1,0,180,1]
+"structInstanceCullParamsGPU.html#a0037458dcebc9af1b44e2e467af15cd5":[1,0,180,5]
 };
