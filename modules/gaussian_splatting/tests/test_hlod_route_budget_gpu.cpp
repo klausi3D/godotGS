@@ -697,7 +697,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 enum class PagedExchange {
 	COMPLETE, DONOR_CLEARED, TARGET_CHANGED, TARGET_CHANGED_AFTER_REFUSAL, BROKEN_ROOT,
 	LOWER_NOW, LOWER_FIRST, LOWER_REFUSED, DONOR_FAILED, LOWER_ROOM, LOWER_AFTER_READY,
-	LOWER_AFTER_RECLAIM, LOWER_AFTER_LOADING_RECLAIM, OTHER_CAPACITY
+	LOWER_AFTER_RECLAIM, LOWER_AFTER_LOADING_RECLAIM, OTHER_CAPACITY, RETRY_REFUSED, LAST_TRY_REFUSED
 };
 // The smallest limit, in steps, under which the renderer that drew `p_first` draws `p_second` once nothing else is loaded. It is
 // measured, because it depends on the grid, the scratch and the allocation sizes of the device. Only a limit that the route refuses counts
@@ -1105,7 +1105,8 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		return;
 	}
 	const bool change_target = p_exchange == PagedExchange::TARGET_CHANGED || p_exchange == PagedExchange::TARGET_CHANGED_AFTER_REFUSAL;
-	if (p_exchange == PagedExchange::DONOR_CLEARED || change_target) {
+	const bool hold_ends = p_exchange == PagedExchange::RETRY_REFUSED || p_exchange == PagedExchange::LAST_TRY_REFUSED;
+	if (p_exchange == PagedExchange::DONOR_CLEARED || change_target || hold_ends) {
 		ScopedWarnings refused("Paged world draw handoff unavailable");
 		scene.world_node->set_world(second);
 		REQUIRE(donor->keep_until_replaced.load());
@@ -1157,6 +1158,51 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		CHECK(state.hlod_snapshot == donor);
 		CHECK(donor->is_current());
 		CHECK(state.hlod_world_draw_records > 0);
+		if (hold_ends) {
+			// The hold is for the retries of the exchange. A submission refused for another reason ends it, be it of the first retry
+			// or the plain one after the last: nothing tries that one again, and the cleared world must not stay on the screen.
+			const int handoffs = p_exchange == PagedExchange::LAST_TRY_REFUSED ? 4 : 1; // The first try and three more.
+			while (refused.count < handoffs) {
+				const int before = refused.count;
+				const auto again = TestGaussianSplatting::gs_pump_until([&]() {
+					RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+					CHECK(render_frame(scene.tree, renderer, target, view).world > 0);
+					return renderer->get_incoming_world_state() == Incoming::READY;
+				});
+				if (!again.ready()) { FAIL("retry ", before, " never staged: ", again.describe()); return; }
+				// Not the budget the submission is admitted under. It refuses the handoff also when the retry has outputs of its own.
+				state.hlod_incoming.lower_g = 1;
+				ERR_PRINT_OFF;
+				RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+				ERR_PRINT_ON;
+				if (refused.count != before + 1) { FAIL("premise: retry ", before, " was not refused"); return; }
+				CHECK(donor->keep_until_replaced.load());
+			}
+			GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+			director->test_fail_next_world_submission(ERR_INVALID_PARAMETER);
+			const auto asked = TestGaussianSplatting::gs_pump_until([&]() {
+				CHECK(donor->is_current());
+				CHECK(render_frame(scene.tree, renderer, target, view).world > 0);
+				ERR_PRINT_OFF;
+				RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+				ERR_PRINT_ON;
+				return director->test_next_submission_error == OK;
+			});
+			if (!asked.ready()) {
+				director->test_fail_next_world_submission(OK);
+				FAIL("the refused world was not submitted again: ", asked.describe());
+				return;
+			}
+			CHECK(refused.count == handoffs);
+			CHECK(scene.world_node->get_world() == second);
+			CHECK(state.hlod_snapshot == donor);
+			CHECK_FALSE(donor->keep_until_replaced.load());
+			CHECK_FALSE(donor->is_current());
+			scene.world_node->apply_world(); // The game asks again.
+			arrives(donor, true);
+			CHECK(state.hlod_route_ledger.peak_bytes() <= tight);
+			return;
+		}
 		arrives(donor, false);
 		CHECK(state.hlod_route_ledger.peak_bytes() <= tight);
 		return;
@@ -1340,6 +1386,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 
 TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange keeps a cleared donor after a refused handoff") {
 	check_paged_exchange(PagedExchange::DONOR_CLEARED);
+	check_paged_exchange(PagedExchange::RETRY_REFUSED);
+	check_paged_exchange(PagedExchange::LAST_TRY_REFUSED);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange keeps the cleared donor when target metadata changes after READY") {
