@@ -1,5 +1,8 @@
 var NAVTREEINDEX55 =
 {
+"structPackedGaussianQuantized.html#af63c9d92beca143ce98794d4923f9038":[1,0,210,1],
+"structPackedGaussianQuantized.html#af7458dd0caf2802772d45e0777769a2d":[1,0,210,10],
+"structPackedSphericalHarmonics.html":[1,0,211],
 "structPackedSphericalHarmonics.html#aa95e0a0f86965e209f621cd8eb456a46":[1,0,211,0],
 "structPackedSphericalHarmonics.html#ada6e22655e1b6ec81bc9f78148998f84":[1,0,211,1],
 "structPackedSphericalHarmonics.html#af5c46f064aebed402a3ce34e9d42f1cf":[1,0,211,2],
@@ -246,8 +249,5 @@ var NAVTREEINDEX55 =
 "structRasterParams.html#a646ae625a996f658614cc75c24837dbb":[1,0,226,14],
 "structRasterParams.html#a68a5c9f0dc3b543b8497298fb10df99d":[1,0,226,29],
 "structRasterParams.html#a6b2fac17403ea6b50b78ad81a04ddcde":[1,0,226,23],
-"structRasterParams.html#a6f1e2cad698e6c4dfb58a06bb5ea0c7c":[1,0,226,34],
-"structRasterParams.html#a760977b5c445e7c75f7706266b76619c":[1,0,226,28],
-"structRasterParams.html#a76defabf206601e65cf4de6ee4cb32d0":[1,0,226,20],
-"structRasterParams.html#a77e9b389721fa6c60c5b3ae28b06af0b":[1,0,226,1]
+"structRasterParams.html#a6f1e2cad698e6c4dfb58a06bb5ea0c7c":[1,0,226,34]
 };

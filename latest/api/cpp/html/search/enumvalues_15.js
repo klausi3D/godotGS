@@ -11,5 +11,6 @@ var searchData=
   ['within_5freserve_8',['WITHIN_RESERVE',['../classGaussianSplatRenderer.html#ac0faac5bc9d69bf9c35ede587e9f9eadaffddbdb263825bd3c6df8180482e908e',1,'GaussianSplatRenderer']]],
   ['world_9',['WORLD',['../namespacegs__shadow__light__view.html#a5acca9a0e3e4ebe854c830486c30a67ba5289492cf082446ca4a6eec9f72f1ec3',1,'gs_shadow_light_view']]],
   ['world_5fdevice_5fsource_5fchanged_10',['WORLD_DEVICE_SOURCE_CHANGED',['../namespacegs__hlod__bundle.html#ade33512ce6b6d854bb1b8ed4965ad05da7f177ebb68b9d91c9a1e973540245ea2',1,'gs_hlod_bundle']]],
-  ['writing_11',['WRITING',['../namespacegs__world__writer.html#af2f092b0d82a0132fb9ec7afd85671e6aa8ae3f8747543dc53054e6ccbb5fcb1b',1,'gs_world_writer']]]
+  ['writable_5fregular_11',['WRITABLE_REGULAR',['../classGSAtomicFileTransaction.html#a63250b103f4a86fa543901cace682e01a026459ee32939797fd14aef53b15b9a4',1,'GSAtomicFileTransaction']]],
+  ['writing_12',['WRITING',['../namespacegs__world__writer.html#af2f092b0d82a0132fb9ec7afd85671e6aa8ae3f8747543dc53054e6ccbb5fcb1b',1,'gs_world_writer']]]
 ];

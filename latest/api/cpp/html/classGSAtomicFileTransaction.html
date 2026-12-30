@@ -105,6 +105,9 @@ Public Types</h2></td></tr>
 &#160;&#160;<a class="el" href="#aeed58611bb5ab01eb0f118d07d5e842bab9e14d9b2886bcff408b85aefa780419">FAILED</a>
 <br />
  }</td></tr>
+<tr class="memitem:a63250b103f4a86fa543901cace682e01" id="r_a63250b103f4a86fa543901cace682e01"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a63250b103f4a86fa543901cace682e01">TargetPolicy</a> { <a class="el" href="#a63250b103f4a86fa543901cace682e01a560a2dd6f6744646473b3b19e1fe96d7">REPLACE</a>
+, <a class="el" href="#a63250b103f4a86fa543901cace682e01a026459ee32939797fd14aef53b15b9a4">WRITABLE_REGULAR</a>
+ }</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
@@ -114,7 +117,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a953d3fc393d8f2046ad3a97870d713d3" id="r_a953d3fc393d8f2046ad3a97870d713d3"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classGSAtomicFileTransaction.html">GSAtomicFileTransaction</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a953d3fc393d8f2046ad3a97870d713d3">operator=</a> (const <a class="el" href="classGSAtomicFileTransaction.html">GSAtomicFileTransaction</a> &amp;)=delete</td></tr>
 <tr class="memitem:a2f5fc38c3ef8cff470f3cabaf6b934eb" id="r_a2f5fc38c3ef8cff470f3cabaf6b934eb"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2f5fc38c3ef8cff470f3cabaf6b934eb">GSAtomicFileTransaction</a> (<a class="el" href="classGSAtomicFileTransaction.html">GSAtomicFileTransaction</a> &amp;&amp;)=delete</td></tr>
 <tr class="memitem:abd70aa778b5150fdce8bbb48ce2ccb48" id="r_abd70aa778b5150fdce8bbb48ce2ccb48"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classGSAtomicFileTransaction.html">GSAtomicFileTransaction</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abd70aa778b5150fdce8bbb48ce2ccb48">operator=</a> (<a class="el" href="classGSAtomicFileTransaction.html">GSAtomicFileTransaction</a> &amp;&amp;)=delete</td></tr>
-<tr class="memitem:a8d6f2b2d075cecaf6349e7a6f31d841b" id="r_a8d6f2b2d075cecaf6349e7a6f31d841b"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8d6f2b2d075cecaf6349e7a6f31d841b">begin</a> (const String &amp;p_final_path)</td></tr>
+<tr class="memitem:afa16a82562307fa9a605e4f5f52eb5c8" id="r_afa16a82562307fa9a605e4f5f52eb5c8"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afa16a82562307fa9a605e4f5f52eb5c8">begin</a> (const String &amp;p_final_path, <a class="el" href="#a63250b103f4a86fa543901cace682e01">TargetPolicy</a> p_policy=<a class="el" href="#a63250b103f4a86fa543901cace682e01a560a2dd6f6744646473b3b19e1fe96d7">TargetPolicy::REPLACE</a>)</td></tr>
 <tr class="memitem:a82496e355cf2d99c98d5f48a6ba36196" id="r_a82496e355cf2d99c98d5f48a6ba36196"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a82496e355cf2d99c98d5f48a6ba36196">append</a> (const uint8_t *p_data, uint64_t p_size)</td></tr>
 <tr class="memitem:a1c3302587604cfe137ea73e1cdf0b892" id="r_a1c3302587604cfe137ea73e1cdf0b892"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1c3302587604cfe137ea73e1cdf0b892">write_at</a> (uint64_t p_offset, const uint8_t *p_data, uint64_t p_size)</td></tr>
 <tr class="memitem:af06ad2cf800a07aeb601d906b33b4960" id="r_af06ad2cf800a07aeb601d906b33b4960"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af06ad2cf800a07aeb601d906b33b4960">read_at</a> (uint64_t p_offset, uint8_t *r_data, uint64_t p_size)</td></tr>
@@ -155,6 +158,32 @@ Public Member Functions</h2></td></tr>
 <tr><td class="fieldname"><a id="aeed58611bb5ab01eb0f118d07d5e842ba1c372d13f50af5ca9a935ebc78006e82" name="aeed58611bb5ab01eb0f118d07d5e842ba1c372d13f50af5ca9a935ebc78006e82"></a>COMMITTED&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="aeed58611bb5ab01eb0f118d07d5e842ba4e6c860e5da10e31c5fd9cb76ddc2025" name="aeed58611bb5ab01eb0f118d07d5e842ba4e6c860e5da10e31c5fd9cb76ddc2025"></a>ABORTED&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="aeed58611bb5ab01eb0f118d07d5e842bab9e14d9b2886bcff408b85aefa780419" name="aeed58611bb5ab01eb0f118d07d5e842bab9e14d9b2886bcff408b85aefa780419"></a>FAILED&#160;</td><td class="fielddoc"></td></tr>
+</table>
+
+</div>
+</div>
+<a id="a63250b103f4a86fa543901cace682e01" name="a63250b103f4a86fa543901cace682e01"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a63250b103f4a86fa543901cace682e01">&#9670;&#160;</a></span>TargetPolicy</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="#a63250b103f4a86fa543901cace682e01">GSAtomicFileTransaction::TargetPolicy</a></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel strong">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a63250b103f4a86fa543901cace682e01a560a2dd6f6744646473b3b19e1fe96d7" name="a63250b103f4a86fa543901cace682e01a560a2dd6f6744646473b3b19e1fe96d7"></a>REPLACE&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a63250b103f4a86fa543901cace682e01a026459ee32939797fd14aef53b15b9a4" name="a63250b103f4a86fa543901cace682e01a026459ee32939797fd14aef53b15b9a4"></a>WRITABLE_REGULAR&#160;</td><td class="fielddoc"></td></tr>
 </table>
 
 </div>
@@ -291,8 +320,8 @@ Public Member Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="a8d6f2b2d075cecaf6349e7a6f31d841b" name="a8d6f2b2d075cecaf6349e7a6f31d841b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a8d6f2b2d075cecaf6349e7a6f31d841b">&#9670;&#160;</a></span>begin()</h2>
+<a id="afa16a82562307fa9a605e4f5f52eb5c8" name="afa16a82562307fa9a605e4f5f52eb5c8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afa16a82562307fa9a605e4f5f52eb5c8">&#9670;&#160;</a></span>begin()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -300,8 +329,12 @@ Public Member Functions</h2></td></tr>
         <tr>
           <td class="memname">Error GSAtomicFileTransaction::begin </td>
           <td>(</td>
-          <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_final_path</em></span></td><td>)</td>
+          <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_final_path</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype"><a class="el" href="#a63250b103f4a86fa543901cace682e01">TargetPolicy</a></td>          <td class="paramname"><span class="paramname"><em>p_policy</em></span><span class="paramdefsep"> = </span><span class="paramdefval"><a class="el" href="#a63250b103f4a86fa543901cace682e01a560a2dd6f6744646473b3b19e1fe96d7">TargetPolicy::REPLACE</a></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

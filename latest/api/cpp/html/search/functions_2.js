@@ -17,7 +17,7 @@ var searchData=
   ['bake_5fworld_14',['bake_world',['../classGaussianSplatCollisionBaker.html#a6b9cdc4efde9cb6a2c935e96648f28bb',1,'GaussianSplatCollisionBaker::bake_world()'],['../namespacegs__hlod.html#adff2e145a6fd60d91ca6ee4a9b0160e7',1,'gs_hlod::bake_world()']]],
   ['bakes_5fin_5fmemory_15',['bakes_in_memory',['../namespacegs__world__transform__bake.html#a727bf176e34603e6105bc8914b9b4adb',1,'gs_world_transform_bake']]],
   ['base_5ffailed_16',['base_failed',['../classHlodNodeStreamer.html#a61333f97b509f4ac95cbbf82768e0373',1,'HlodNodeStreamer']]],
-  ['begin_17',['begin',['../classGaussianSplatRayWorldCache.html#ab7a4ed828a94c44395550513a4c10ae9',1,'GaussianSplatRayWorldCache::begin()'],['../classGSAtomicFileTransaction.html#a8d6f2b2d075cecaf6349e7a6f31d841b',1,'GSAtomicFileTransaction::begin()'],['../structgs__hlod__sources_1_1ViewCounters.html#a61838ace16023a943528543a86a19e6e',1,'gs_hlod_sources::ViewCounters::begin()']]],
+  ['begin_17',['begin',['../classGaussianSplatRayWorldCache.html#ab7a4ed828a94c44395550513a4c10ae9',1,'GaussianSplatRayWorldCache::begin()'],['../classGSAtomicFileTransaction.html#afa16a82562307fa9a605e4f5f52eb5c8',1,'GSAtomicFileTransaction::begin()'],['../structgs__hlod__sources_1_1ViewCounters.html#a61838ace16023a943528543a86a19e6e',1,'gs_hlod_sources::ViewCounters::begin()']]],
   ['begin_5fasset_5fopen_18',['begin_asset_open',['../classGSStartupTrace.html#a7aa4d0e195a054316f43b9c4034e576f',1,'GSStartupTrace']]],
   ['begin_5fattempt_19',['begin_attempt',['../classgs__hlod__route__clock_1_1RouteClock.html#a15b48aa316d0c27279a099a3c9b24733',1,'gs_hlod_route_clock::RouteClock']]],
   ['begin_5fcapture_20',['begin_capture',['../classPayloadPageStore.html#a553d9181f120c148c1883e1c5e6564b8',1,'PayloadPageStore']]],

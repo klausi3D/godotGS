@@ -7,13 +7,17 @@ var classGSAtomicFileTransaction =
       [ "ABORTED", "classGSAtomicFileTransaction.html#aeed58611bb5ab01eb0f118d07d5e842ba4e6c860e5da10e31c5fd9cb76ddc2025", null ],
       [ "FAILED", "classGSAtomicFileTransaction.html#aeed58611bb5ab01eb0f118d07d5e842bab9e14d9b2886bcff408b85aefa780419", null ]
     ] ],
+    [ "TargetPolicy", "classGSAtomicFileTransaction.html#a63250b103f4a86fa543901cace682e01", [
+      [ "REPLACE", "classGSAtomicFileTransaction.html#a63250b103f4a86fa543901cace682e01a560a2dd6f6744646473b3b19e1fe96d7", null ],
+      [ "WRITABLE_REGULAR", "classGSAtomicFileTransaction.html#a63250b103f4a86fa543901cace682e01a026459ee32939797fd14aef53b15b9a4", null ]
+    ] ],
     [ "GSAtomicFileTransaction", "classGSAtomicFileTransaction.html#a1ba1d0e1b71d8ad9e547e9c709bb0eed", null ],
     [ "~GSAtomicFileTransaction", "classGSAtomicFileTransaction.html#a5edf6971efc0d04a6bb1d5670934aade", null ],
     [ "GSAtomicFileTransaction", "classGSAtomicFileTransaction.html#a0465c5fad7977d892fe352de9a994f92", null ],
     [ "GSAtomicFileTransaction", "classGSAtomicFileTransaction.html#a2f5fc38c3ef8cff470f3cabaf6b934eb", null ],
     [ "abort", "classGSAtomicFileTransaction.html#a77d9c2bbf74f41e33a4c707648f7e3bf", null ],
     [ "append", "classGSAtomicFileTransaction.html#a82496e355cf2d99c98d5f48a6ba36196", null ],
-    [ "begin", "classGSAtomicFileTransaction.html#a8d6f2b2d075cecaf6349e7a6f31d841b", null ],
+    [ "begin", "classGSAtomicFileTransaction.html#afa16a82562307fa9a605e4f5f52eb5c8", null ],
     [ "commit", "classGSAtomicFileTransaction.html#af9c308931982f298ecc0d7e8513c7dba", null ],
     [ "flush_to_storage", "classGSAtomicFileTransaction.html#ab1373532e868e31e11391da12217b6ca", null ],
     [ "get_error", "classGSAtomicFileTransaction.html#a4492b2514fb49de0bdde56b84e19fc8e", null ],
