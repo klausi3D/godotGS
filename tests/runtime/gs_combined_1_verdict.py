@@ -144,7 +144,7 @@ ASSERTIONS: Tuple[Tuple[str, str, int, str], ...] = (
     ("L1", "lights", FAMILY_MIN_FRAMES, "directional light ROI luminance follows its intensity ramp (Pearson r >= 0.95)"),
     ("L2", "lights", FAMILY_MIN_FRAMES, "each omni light ROI luminance follows its intensity ramp (Pearson r >= 0.95)"),
     ("L3", "lights", FAMILY_MIN_FRAMES, "lights_dropped == 0"),
-    ("S1", "shadows", FAMILY_MIN_FRAMES, "shadow_casters_rastered[light] > 0 on the latest draw per light, fresh redraws on roof motion, NO_CASTER_RASTERED == 0, no light face rastered nothing without an empty-face proof"),
+    ("S1", "shadows", FAMILY_MIN_FRAMES, "shadow_casters_rastered[light] > 0 on the latest draw per light, fresh redraws on splat-only and roof motion, NO_CASTER_RASTERED == 0, no light face rastered nothing without an empty-face proof"),
     ("S2", "shadows", FAMILY_MIN_FRAMES, "mesh floor under a splat object: receiver ROI luminance ratio <= 0.6"),
     ("S3", "shadows", FAMILY_MIN_FRAMES, "splat ground under a mesh: receiver ROI luminance ratio <= 0.6"),
     ("S4", "shadows", FAMILY_MIN_FRAMES, "splat object over the splat world: receiver ROI luminance ratio <= 0.6"),
@@ -725,6 +725,71 @@ def _s1_draw(stats, previous, origin, last, draws) -> List[str]:
     return sorted(set(codes + light_codes))
 
 
+def _s1_splat_probe(probe, before, origin, draws):
+    """#2009: require the affected lamp's own draw on both legs of a splat-only move.
+
+    The sequence is home, parked, one out/back pair per lamp, then home again
+    in the roof control's 'before' frame. Derive which lamp moved from the
+    prescribed sequence, independently check the measured offsets, and never
+    substitute a draw from another lamp or an earlier frame.
+    """
+    samples = probe.get("splats")
+    if not isinstance(samples, list) or len(samples) != 2 + 2 * len(OMNI_LIGHTS):
+        return ["missing:shadow_splat_probe"]
+    fixed = before.get("fixed_digest")
+    home = before.get("balls")
+    if (not isinstance(fixed, str) or len(fixed) != 64 or not isinstance(home, dict)
+            or any(not isinstance(home.get(light), dict) for light in OMNI_LIGHTS)):
+        return ["missing:shadow_splat_anchor"]
+    ids = [home[light].get("id") for light in OMNI_LIGHTS]
+    if not all(isinstance(v, str) and v.isdigit() and v != "0" for v in ids) or len(set(ids)) != len(ids):
+        return ["missing:shadow_splat_identity"]
+    codes = []
+    last = {}
+    previous = {}
+    engine = main = None
+    for step, sample in enumerate(samples + [before]):
+        if not isinstance(sample, dict) or not isinstance(sample.get("stats"), dict):
+            return ["missing:shadow_splat_probe"]
+        stats = sample["stats"]
+        if (sample.get("fixed_digest") != fixed or stats.get("shadow_roof_x") != origin.get("shadow_roof_x")
+                or stats.get("shadow_light_ids") != origin.get("shadow_light_ids")
+                or stats.get("shadow_run") != origin.get("shadow_run")):
+            codes.append("value:shadow_splat_scene_changed")
+        balls = sample.get("balls")
+        if not isinstance(balls, dict) or set(balls) != set(OMNI_LIGHTS):
+            return ["missing:shadow_splat_balls"]
+        for k, light in enumerate(OMNI_LIGHTS):
+            ball = balls[light]
+            if (not isinstance(ball, dict) or ball.get("active") is not True
+                    or ball.get("id") != ids[k] or _number(ball.get("range")) != 3.0):
+                codes.append("missing:shadow_splat_caster:" + light)
+                continue
+            expected = home[light].get("offset") if step in (0, len(samples)) else [
+                0.5 if step == 2 + 2 * k else 0.0, 0.0, 1.0]
+            if not _close(ball.get("offset"), expected, 1e-5):
+                codes.append("value:shadow_splat_motion:" + light)
+            elif step == 0 and math.hypot(*expected) <= ball["range"]:
+                codes.append("value:shadow_splat_home:" + light)
+        if step:
+            if (engine is None or main is None or _number(sample.get("engine_frame")) != engine + 1
+                    or _number(stats.get(FRAME_SERIAL_KEY)) != main + 1):
+                codes.append("stale:shadow_splat_probe")
+            # Entry and exit change all four lights. During the isolated
+            # moves only one lamp must replace its cached shadow.
+            affected = OMNI_LIGHTS if step in (1, len(samples)) else (OMNI_LIGHTS[(step - 2) // 2],)
+            for light in affected:
+                last.pop(light, None)
+            codes.extend(_s1_draw(stats, previous, origin, last, draws))
+            for light in affected:
+                if light not in last:
+                    codes.append("missing:shadow_splat_redraw:" + light)
+        previous = stats
+        engine = _number(sample.get("engine_frame"))
+        main = _number(stats.get(FRAME_SERIAL_KEY))
+    return codes
+
+
 def _eval_s1(record, frames, fresh):
     """Prove motion and restoration before accepting a cached omni shadow, within one record."""
     def mapping(value):
@@ -742,6 +807,7 @@ def _eval_s1(record, frames, fresh):
     if not record.get("scenario") or probe.get("scenario") != record["scenario"]:
         controls.append("missing:shadow_probe")
     draws = dict.fromkeys(OMNI_LIGHTS, 0)
+    splat_controls = _s1_splat_probe(probe, before, origin, draws)
     for phase in ("moved", "restored"):
         sample = mapping(probe.get(phase))
         stats = mapping(sample.get("stats"))
@@ -763,6 +829,9 @@ def _eval_s1(record, frames, fresh):
         controls.append("stale:shadow_probe")
     if controls:
         last.clear()
+    # A bad splat-only control fails S1 in its own right. The subsequent
+    # roof control redraws every lamp and independently seeds gameplay.
+    controls.extend(splat_controls)
     counts = {}
     failing = 0
     for frame, ok in zip(frames, fresh):
