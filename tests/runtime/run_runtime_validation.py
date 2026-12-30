@@ -40,15 +40,15 @@ completion evaluation. Within completion evaluation:
     every run (not only runs that select the exempted scenario) and no longer
     exempts. Unknown scenario names in the allowlist fail config validation
     (membership is pinned).
-  - No [RUNTIME_PASS] marker at all is recorded with the advisory status
-    `no_completion_marker` (ladder step 1). It is visible in the report,
-    counted in the summary (`summary["no_completion_marker"]`), printed by the
-    summary printer, and does NOT fail the run: the status is added to the
-    summary-schema vocabulary, is excluded from `summary["failed"]`, and so
-    satisfies both terms of the exit expression (failed == 0 and schema_valid)
-    at once. The fail-closed flip (ladder step 2) is a LATER PR gated on the
-    soak below; at the flip this status becomes a failure with reason
-    "no completion marker" and is removed from the schema vocabulary.
+  - A missing [RUNTIME_PASS] marker fails C++ and GDScript runs by default.
+    An explicitly advisory profile (fail_on_skip=false, no required renderer
+    proof) retains the counted `no_completion_marker` status unless invoked
+    with --fail-on-skip. Allowing explicit skips cannot waive completion.
+
+Before rollout the ADR section 4.6 evidence below is still required. Strict
+enforcement covers headless-ci, streaming-gpu-ci and release-ci, so each
+would leave the advisory phase. A missing report contributes no evidence.
+Check each report's test list and total against the selection at its commit.
 
 Soak criterion for the fail-closed flip (ADR section 4.6, settled Q4) -- measured
 over the per-profile report artifacts preserved by CI (distinct --report-path
@@ -59,23 +59,21 @@ uploads its own):
      (headless-ci, streaming-gpu-ci, release-ci) whose preserved report shows
      `summary["no_completion_marker"] == 0` and a completion marker recorded
      for every scenario that profile selected.
-  2. Union coverage: the soaked profiles must between them select all 11
-     GDS_TESTS scenarios; the flip PR asserts this in code, derived from
-     runtime_scenarios.json and GDS_TESTS, failing loudly and naming any
-     orphaned scenario.
+  2. Union coverage: the soaked profiles and gs-combined-1 (which alone
+     selects its two variants) must between them select all GDS_TESTS
+     scenarios. _validate_every_scenario_has_a_ci_profile() checks this at
+     config load and names any orphaned scenario.
 
 The two C++ scenarios run in no CI lane (--skip-cpp is universal); their arming
 evidence is a recorded run without --skip-cpp produced by the flip PR itself
 (ADR section 4.6.2), never the soak.
 
-Assertion-floor forward reference (#914 amendment A1): step 2 pins the
-per-scenario assertion counts observed during the soak as a shrink-only floor.
-That floor does not exist at this step, so the A1 self-certification hole (one
-diff lowering the floor while removing assertions) is not exploitable yet; the
-flip PR that creates the floor MUST ratchet it against the immutable review
-base (the `git show "$GS_PR_BASE_SHA:<floor file>"` pattern used by
-agentic_pr_gate.yml, failing closed when the base copy cannot be resolved),
-never against its own head. The ADR text amendment itself is tracked on #914.
+Assertion minimums (#891, #914 amendment A1): `minimum_assertions` of
+runtime_scenarios.json holds a coarse minimum per scenario, about half of the
+lowest count of recent clean CI runs, because exact counts vary between clean
+runs. A scenario that passes with fewer assertions fails. A new scenario needs an
+entry. The contract test compares the list with the immutable review base: a
+lower minimum needs a new record in `minimum_assertions_lowered`.
 """
 
 from __future__ import annotations
@@ -120,12 +118,7 @@ METRICS_MARKER = "[RUNTIME_METRICS]"
 # T3 (#891): the positive completion marker. See the module docstring for the
 # full contract; emitted by scenarios via tests/runtime/gs_runtime_report.gd.
 PASS_MARKER = "[RUNTIME_PASS]"
-# Ladder step 1 advisory status for "ran, exited 0, produced no completion
-# marker". Recorded and printed, counted in summary["no_completion_marker"],
-# part of the summary-schema vocabulary, and NOT counted as failed. The
-# fail-closed flip (ADR section 4.6 step 2) turns this into a failure and
-# removes the status from the vocabulary (no producer remains after the flip:
-# allowlisted zero-assertion scenarios classify as "passed").
+# Retained only for advisory runs. Required runs count a missing marker once, as failed.
 NO_COMPLETION_MARKER_STATUS = "no_completion_marker"
 # Names the report shape for the release candidate gate (check_renderer_release_gates.py).
 REPORT_SCHEMA = "godotgs-runtime-validation/1"
@@ -195,6 +188,7 @@ class GodotRunConfig:
     fail_on_skip: bool
     allow_skip_tests: tuple[str, ...]
     project_path: Optional[Path]
+    require_completion: bool = False
 
 
 @dataclass(frozen=True)
@@ -316,6 +310,8 @@ GS_COMBINED_1_SCENARIOS = {"GS-COMBINED-1 Variant A": "A", "GS-COMBINED-1 Varian
 # The harness's CPU occlusion test on its own, headless: it judges no image.
 GS_COMBINED_1_OCCLUDERS = "GS Combined Occluder Geometry"
 GS_COMBINED_1_PROFILE = "gs-combined-1"
+# The profiles that CI runs. Together they must select every GDScript scenario.
+CI_PROFILES = ("headless-ci", *HLOD_REQUIRED_PROFILES, GS_COMBINED_1_PROFILE)
 GS_COMBINED_1_PROJECT = RUNTIME_DIR / "gs_combined_1_project"
 GS_COMBINED_1_VERDICT = RUNTIME_DIR / "gs_combined_1_verdict.py"
 GS_COMBINED_1_GPU_STATE = RUNTIME_DIR / "gs_combined_1_gpu_state.py"
@@ -677,12 +673,12 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--fail-on-skip",
         action="store_true",
-        help="Treat runtime skip markers as failures.",
+        help="Treat runtime skip markers and missing completion markers as failures.",
     )
     parser.add_argument(
         "--allow-skips",
         action="store_true",
-        help="Allow runtime skip markers without failing the run.",
+        help="Allow explicit runtime skips. Required profiles still need completion for other scenarios.",
     )
     parser.add_argument(
         "--allow-skip-test",
@@ -830,6 +826,8 @@ def _evaluate_completion(
         result: TestResult,
         combined_output: str,
         zero_assertion_allowlist: Dict[str, Dict[str, object]],
+        *,
+        required: bool,
 ) -> TestResult:
     """Apply the completion-marker contract (module docstring) to a clean run.
 
@@ -845,13 +843,9 @@ def _evaluate_completion(
         return result
 
     if not payloads:
-        # Ladder step 1 (advisory): recorded, counted, printed -- not a failure.
-        result.status = NO_COMPLETION_MARKER_STATUS
-        result.reasons = [
-            "No [RUNTIME_PASS] completion marker was emitted; the scenario ran but proved "
-            "nothing it reported. Advisory until the fail-closed flip (ADR "
-            "adr-phase1-guard-hardening.md section 4.6)."
-        ]
+        result.status = "failed" if required else NO_COMPLETION_MARKER_STATUS
+        result.completion["silent"] = not combined_output.strip()
+        result.reasons = ["No [RUNTIME_PASS] completion marker was emitted."]
         return result
 
     if len(payloads) > 1:
@@ -934,6 +928,7 @@ def _classify_base_result(
         fail_on_skip: bool,
         allow_skip_tests: set[str],
         zero_assertion_allowlist: Optional[Dict[str, Dict[str, object]]] = None,
+        require_completion: bool = False,
 ) -> TestResult:
     combined_output = f"{result.stdout}\n{result.stderr}"
     result.metrics = _extract_metrics_payload(combined_output)
@@ -979,6 +974,7 @@ def _classify_base_result(
         result,
         combined_output,
         zero_assertion_allowlist if zero_assertion_allowlist is not None else {},
+        required=fail_on_skip or require_completion,
     )
 
 
@@ -1595,8 +1591,9 @@ def _classify_result(
         fail_on_skip: bool,
         allow_skip_tests: set[str],
         zero_assertion_allowlist: Optional[Dict[str, Dict[str, object]]] = None,
+        require_completion: bool = False,
 ) -> TestResult:
-    result = _classify_base_result(result, fail_on_skip=fail_on_skip,
+    result = _classify_base_result(result, fail_on_skip=fail_on_skip, require_completion=require_completion,
         allow_skip_tests=allow_skip_tests, zero_assertion_allowlist=zero_assertion_allowlist)
     if result.name in GS_COMBINED_1_SCENARIOS:
         return _classify_gs_combined_1(result)
@@ -1892,6 +1889,10 @@ def run_cpp_harnesses(
         selected_tests: Iterable[str],
         cpp_build_config: CppBuildConfig,
         zero_assertion_allowlist: Optional[Dict[str, Dict[str, object]]] = None,
+        *,
+        fail_on_skip: bool,
+        require_completion: bool,
+        allow_skip_tests: tuple[str, ...],
 ) -> List[TestResult]:
     try:
         cpp_tests = _resolve_named_test_map(CPP_TESTS, selected_tests, kind="C++ runtime test")
@@ -1931,8 +1932,9 @@ def run_cpp_harnesses(
         results.append(
             _classify_result(
                 result,
-                fail_on_skip=False,
-                allow_skip_tests=set(),
+                fail_on_skip=fail_on_skip,
+                require_completion=require_completion,
+                allow_skip_tests=set(allow_skip_tests),
                 zero_assertion_allowlist=zero_assertion_allowlist,
             )
         )
@@ -2344,6 +2346,50 @@ def _validate_gs_combined_1_profile_wiring(config: Dict[str, object]) -> None:
         raise ValueError(f"{GS_COMBINED_1_PROFILE} must run on gpu-vulkan with fail_on_skip.")
 
 
+def _validate_every_scenario_has_a_ci_profile(config: Dict[str, object]) -> None:
+    # #891: a scenario that no CI profile selects never runs, and a run without it is green.
+    profiles = config.get("profiles", {})
+    covered = set()
+    for name in CI_PROFILES:
+        profile = profiles.get(name) if isinstance(profiles, dict) else None
+        if not isinstance(profile, dict) or not profile.get("gd_tests"):
+            raise ValueError(f"Required CI profile {name} is missing or selects no GDScript scenario.")
+        covered.update(profile["gd_tests"])
+    orphans = sorted(set(GDS_TESTS) - covered)
+    if orphans:
+        raise ValueError(f"No CI profile runs: {', '.join(orphans)}.")
+
+
+def _validate_minimum_assertions(config: Dict[str, object]) -> None:
+    minimums = config.get("minimum_assertions")
+    if not isinstance(minimums, dict):
+        raise ValueError("Scenario config field 'minimum_assertions' must be an object.")
+    expected = (set(GDS_TESTS) | set(CPP_TESTS)) - set(_load_zero_assertion_allowlist(config))
+    if set(minimums) != expected:
+        raise ValueError(
+            f"minimum_assertions: missing {sorted(expected - set(minimums))}, "
+            f"unknown {sorted(set(minimums) - expected)}."
+        )
+    wrong = sorted(name for name, value in minimums.items() if type(value) is not int or value < 1)
+    if wrong:
+        raise ValueError(f"minimum_assertions must be integers of at least 1: {', '.join(wrong)}.")
+
+
+def _apply_minimum_assertions(results: List[TestResult], minimums: Dict[str, int]) -> None:
+    """Fail a scenario that passed with far fewer assertions than its CI runs show."""
+    for result in results:
+        minimum = minimums.get(result.name)
+        if result.status != "passed" or minimum is None:
+            continue
+        assertions = result.completion["assertions"]
+        if assertions < minimum:
+            result.status = "failed"
+            result.reasons = [
+                f"Only {assertions} assertions, at least {minimum} are required "
+                "(minimum_assertions in runtime_scenarios.json)."
+            ]
+
+
 def _load_scenario_config(path: Path) -> Dict[str, object]:
     with path.open("r", encoding="utf-8") as handle:
         raw = json.load(handle)
@@ -2411,6 +2457,8 @@ def _load_scenario_config(path: Path) -> Dict[str, object]:
     if path.resolve() == DEFAULT_SCENARIO_CONFIG.resolve():
         _validate_hlod_profile_wiring(raw)
         _validate_gs_combined_1_profile_wiring(raw)
+        _validate_every_scenario_has_a_ci_profile(raw)
+        _validate_minimum_assertions(raw)
 
     return raw
 
@@ -2519,7 +2567,8 @@ def _build_renderer_proof_summary(
             }
         )
 
-    passed = [entry for entry in proof_tests if entry["proof_status"] == "passed"]
+    # A positive metrics line cannot substitute for scenario completion.
+    passed = [entry for entry in proof_tests if entry["proof_status"] == "passed" and entry["result_status"] == "passed"]
     unavailable = [
         entry
         for entry in proof_tests
@@ -2530,6 +2579,7 @@ def _build_renderer_proof_summary(
         entry
         for entry in proof_tests
         if str(entry["proof_status"]) in {"failed", "failure", "error"}
+        or (entry["proof_status"] == "passed" and entry["result_status"] != "passed")
     ]
 
     failure_reasons: List[str] = []
@@ -2642,13 +2692,15 @@ def _validate_summary_schema(summary: Dict[str, object]) -> List[str]:
         # #787: a failing scenario that produced output must carry it. Without this the key
         # could regress to an always-empty list and the summary would look well-formed while
         # losing the only diagnostic a crashed run ever emits. Timeouts and launch failures are
-        # exempt: the harness synthesizes those reasons itself and the child may genuinely have
-        # emitted nothing.
+        # exempt, as is a clean exit with explicitly observed silence (#891). A
+        # diagnostic without a completion marker must still retain its tail.
         elif (
             status == "failed"
             and not output_tail
             and test_entry.get("reasons")
             and exit_code not in HARNESS_SYNTHESIZED_EXIT_CODES
+            and not (exit_code == 0 and isinstance(completion, dict)
+                     and completion.get("marker_present") is False and completion.get("silent") is True)
         ):
             errors.append(f"{prefix}.output_tail must not be empty for a failed scenario.")
 
@@ -2755,6 +2807,7 @@ def run_gd_tests(
             _classify_result(
                 result,
                 fail_on_skip=config.fail_on_skip,
+                require_completion=config.require_completion,
                 allow_skip_tests=allow_skip_tests,
                 zero_assertion_allowlist=zero_assertion_allowlist,
             )
@@ -2787,8 +2840,7 @@ def summarise(results: List[TestResult]) -> Dict[str, object]:
         "passed": sum(1 for r in results if r.status == "passed"),
         "failed": sum(1 for r in results if r.status == "failed"),
         "skipped": sum(1 for r in results if r.status == "skipped"),
-        # T3 (#891): advisory "ran, proved nothing" count. Deliberately NOT part
-        # of "failed" during ladder step 1; the soak reads this field.
+        # Advisory cases only. Strict failures retain completion.marker_present=false.
         "no_completion_marker": sum(
             1 for r in results if r.status == NO_COMPLETION_MARKER_STATUS
         ),
@@ -2837,8 +2889,7 @@ def _print_summary(summary: Dict[str, object]) -> None:
     ]
     for entry in advisory_tests:
         print(
-            "[runtime] [ADVISORY] {name}: ran with no [RUNTIME_PASS] completion marker; "
-            "this becomes a failure at the fail-closed flip (ADR section 4.6 step 2).".format(
+            "[runtime] [ADVISORY] {name}: ran with no [RUNTIME_PASS] completion marker.".format(
                 name=entry.get("name"),
             )
         )
@@ -2947,6 +2998,9 @@ def main() -> int:
         timeout=gd_timeout,
         extra_args=tuple(profile_godot_args) + tuple(args.godot_arg),
         fail_on_skip=fail_on_skip,
+        # Only an explicit advisory profile can opt out. Losing a CLI flag or
+        # deleting a profile field must never waive proof of completion.
+        require_completion=requires_renderer_proof or profile_config.get("fail_on_skip") is not False,
         allow_skip_tests=allow_skip_tests,
         project_path=project_path,
     )
@@ -3018,6 +3072,9 @@ def main() -> int:
                 timeout=cpp_timeout,
                 selected_tests=selected_cpp_tests,
                 cpp_build_config=cpp_build_config,
+                fail_on_skip=gd_config.fail_on_skip,
+                require_completion=gd_config.require_completion,
+                allow_skip_tests=gd_config.allow_skip_tests,
                 zero_assertion_allowlist=zero_assertion_allowlist,
             )
         )
@@ -3030,6 +3087,8 @@ def main() -> int:
                 zero_assertion_allowlist=zero_assertion_allowlist,
             )
         )
+
+    _apply_minimum_assertions(all_results, scenario_config.get("minimum_assertions", {}))
 
     # A full required profile must not go green when its execution wiring drops
     # the migrated positive scenario. Named local subsets remain subsets.
@@ -3053,6 +3112,12 @@ def main() -> int:
                 reason = f"Required {scenario} result missing or duplicated in the {GS_COMBINED_1_PROFILE} profile."
                 all_results.append(TestResult(name=f"Required {scenario} Execution", command=[],
                     duration=0.0, exit_code=1, stdout="", stderr=reason, reasons=[reason]))
+
+    if not all_results:
+        # "Nothing ran" is not "everything passed".
+        reason = "No runtime scenario was executed."
+        all_results.append(TestResult(name="Required Scenario Execution", command=[],
+            duration=0.0, exit_code=1, stdout="", stderr=reason, reasons=[reason]))
 
     summary = summarise(all_results)
     summary["schema"] = REPORT_SCHEMA

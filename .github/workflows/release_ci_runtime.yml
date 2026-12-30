@@ -280,7 +280,7 @@ jobs:
         with:
           name: release-ci-runtime-validation-report
           path: repo/tests/runtime/runtime_validation_report.json
-          if-no-files-found: warn
+          if-no-files-found: error
 
       - name: Summarize release-ci runtime evidence
         if: ${{ always() && steps.godot_bin.outcome == 'success' }}
