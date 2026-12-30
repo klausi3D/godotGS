@@ -145,6 +145,9 @@ func _observe(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2i, cas
 	var peak := 0
 	var transferred := 0
 	var atlas := {}
+	# The pool gives way at most once for the grid of a smaller view (#2012).
+	var gave_way := 0
+	var pages := int(before.get("hlod_stream_pages_capacity", -1))
 	while idle < 10:
 		var row := await _shadow_frame(view, node)
 		var kept := Time.get_ticks_msec() < settled_from
@@ -156,6 +159,11 @@ func _observe(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2i, cas
 		if not _check(frame > 0 and stats.get("frame_count") == frame + 1, "%s: missing or stale frame" % at):
 			return false
 		frame += 1
+		if previous == WIDE and size == SIDE:
+			gave_way += 1 if int(stats.get("hlod_stream_pages_capacity", -1)) < pages else 0
+			pages = int(stats.get("hlod_stream_pages_capacity", -1))
+			if not _check(pages > 0 and gave_way <= 1, "%s: the pool gave way %d times for one change of size, now %d pages" % [at, gave_way, pages]):
+				return false
 		if not _check(row["drawn"] and row["streaming"] and stats.get("hlod_budget_admission") == "stream", "%s: world did not draw (%s)" % [at, row]):
 			return false
 		if not _check(stats.get("hlod_budget_g_bytes") == LIMIT and 0 < row["owned"] and row["owned"] <= row["peak"] and row["peak"] <= LIMIT, "%s: bad ledger (%s)" % [at, row]):
@@ -200,7 +208,7 @@ func _observe(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2i, cas
 		if previous == WIDE and not _check(int(before.get("hlod_stream_pages_capacity", -1)) > 0 and int(last_cut["pages"]) > int(before["hlod_stream_pages_capacity"]), "%s: pool never grew back" % label):
 			return false
 	_metrics["samples"][label] = {"cut": last_cut, "atlas": atlas, "frames": frame - first, "native_idle": idle,
-			"scaled": scaled, "shadow_transfers": transferred, "peak": peak}
+			"scaled": scaled, "shadow_transfers": transferred, "peak": peak, "pool_gave_way": gave_way}
 	return true
 
 

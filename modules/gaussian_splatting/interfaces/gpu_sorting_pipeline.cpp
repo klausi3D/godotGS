@@ -646,6 +646,15 @@ SortKeyConfig GPUSortingPipeline::_instance_sort_key_config() const {
     return sort_key_config;
 }
 
+// A radix sort of the instance pipeline: its buffers per element and per workgroup, and its fixed ones (bins, block digits).
+static uint64_t _radix_sort_bytes(RenderingDevice *p_rd, uint64_t p_elements) {
+    const uint32_t key_bits = SortKeyConfig::from_settings().key_bits;
+    const uint64_t bytes = GPUSortingConstants::overlap_sort_total_bytes(p_elements, g_gpu_sorting_config.radix_bits,
+            RadixSort::device_workgroup_size(p_rd), key_bits);
+    // get_allocated_buffer_bytes() counts the pipeline's own keys at 8 B, whatever the sorter's key width.
+    return bytes == GPUSortingConstants::SORT_PATH_SIZE_UNSUPPORTED || key_bits > 32 ? bytes : bytes + p_elements * sizeof(uint32_t);
+}
+
 bool GPUSortingPipeline::estimate_buffer_bytes(uint32_t p_capacity, uint64_t &r_bytes) const {
     r_bytes = 0;
     const uint64_t padded = GaussianSplatting::get_sort_padding(MAX(p_capacity, 1u)).padded_elements;
@@ -653,12 +662,27 @@ bool GPUSortingPipeline::estimate_buffer_bytes(uint32_t p_capacity, uint64_t &r_
     const bool known = get_allocated_buffer_bytes(current);
     const uint64_t current_capacity = MAX<uint64_t>(get_max_elements(), sort_buffer_capacity);
     if (!known || current_capacity == 0 || current == 0) {
-        // No sorter yet: keys (8 B), indices (4 B) and a radix sorter's ping-pong copies of both, per padded element.
-        r_bytes = padded * 24u;
+        r_bytes = first_sort_bytes(rd, p_capacity);
+        return true;
+    }
+    // The bytes held are scaled to the padding. A step of twice the size or more counts what a radix sorter needs whatever its size once.
+    const bool same_size = current_capacity <= padded && padded < 2u * current_capacity;
+    const uint64_t held = _radix_sort_bytes(rd, current_capacity), wanted = _radix_sort_bytes(rd, padded);
+    if (!same_size && Object::cast_to<RadixSort>(gpu_sorter.ptr()) && held != GPUSortingConstants::SORT_PATH_SIZE_UNSUPPORTED &&
+            wanted != GPUSortingConstants::SORT_PATH_SIZE_UNSUPPORTED) {
+        r_bytes = current >= held ? wanted + (current - held) : wanted - MIN(wanted, held - current);
         return true;
     }
     r_bytes = (current * padded + current_capacity - 1u) / current_capacity;
     return true;
+}
+
+uint64_t GPUSortingPipeline::first_sort_bytes(RenderingDevice *p_rd, uint32_t p_capacity) {
+    const uint64_t padded = GaussianSplatting::get_sort_padding(MAX(p_capacity, 1u)).padded_elements;
+    const uint64_t radix = _radix_sort_bytes(p_rd, padded);
+    if (radix == GPUSortingConstants::SORT_PATH_SIZE_UNSUPPORTED) { return padded * 24u; } // Keys, indices and a copy of both.
+    // The sorter's indirect count and dispatch arguments, and the depth parameters.
+    return radix + 2u * GaussianSplatting::kIndirectDispatchHeaderSize + sizeof(InstanceDepthParamsGPU);
 }
 
 bool GPUSortingPipeline::rebuild_sorter_beside(uint32_t p_capacity) {
