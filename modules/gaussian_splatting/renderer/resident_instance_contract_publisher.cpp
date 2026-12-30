@@ -3822,12 +3822,12 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
     ProjectSettings *ps = ProjectSettings::get_singleton();
     const int64_t setting = ps ? int64_t(gs::settings::get_int(ps, ROUTE_VRAM_BUDGET_SETTING, 0)) : 0;
     auto &reduction = state.hlod_reduction;
-    // Only an exchange keeps G_old until the room is there: a next world waits, or its draw handoff was refused and not withdrawn yet.
+    // Only an exchange keeps G_old until the room is there: a next paged world waits, or its draw handoff was refused and not withdrawn yet.
     // Without one a changed G applies at once, and the pool gives way within the margin (ADR 13.5).
     bool next_world = false;
     {
         MutexLock lock(incoming_world_mutex);
-        next_world = incoming_world || (incoming_handoff_world != 0 && incoming_handoff_world != hlod_handoff_world_id(**snapshot));
+        next_world = (incoming_world && incoming_world->data->is_paged()) || (incoming_handoff_world != 0 && incoming_handoff_world != hlod_handoff_world_id(**snapshot));
     }
     if (reduction.target && (!next_world || reduction.target != sat_mul(uint64_t(MAX<int64_t>(0, setting)), MIB))) {
         if (state.hlod_pending_candidate.donor_root) { hlod_drop_pending_candidate(this, false); }

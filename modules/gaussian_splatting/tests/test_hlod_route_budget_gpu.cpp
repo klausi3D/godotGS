@@ -893,6 +893,7 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		const bool first_lower = p_exchange == PagedExchange::LOWER_FIRST;
 		const uint64_t old_g = state.hlod_budget_g_bytes;
 		const auto &ledger = state.hlod_route_ledger;
+		const uint64_t held = ledger.total();
 		const auto tile = renderer->get_tile_renderer();
 		if (tile.is_null()) { FAIL("missing tile renderer for budget reduction"); return; }
 		const uint64_t projection = tile->get_hlod_projection_live_bytes();
@@ -925,13 +926,16 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		const uint64_t refusals = state.hlod_budget_change_refusals;
 		const uint64_t waits = state.hlod_candidate_blocking_waits;
 		const uint64_t assets = state.hlod_instance_asset_generation;
-		int dark = 0, over_target = 0, green = 0;
+		// On its own a lowered G applies at once (ADR 13.5), and the pool gives way within the margin of it. Only a waiting next
+		// world keeps G_old until the room is there.
+		const uint64_t allowed = held + requested / 100u * gs_hlod_budget::MARGIN_PERCENT;
+		int dark = 0, over_target = 0, green = 0, waited = 0;
 		bool staged = false, donor = false, assigned = false, accepted = false;
 		uint32_t root = 0;
 		settings.budget.set(mb);
 		if (p_exchange == PagedExchange::DONOR_FAILED) {
-			// Start the budget change on its own. B arrives while A's new
-			// root is still loading, and that root fails the actual read.
+			// B is assigned in the step that lowers the budget. A's new root is
+			// still loading for it, and that root fails the actual read.
 			using Incoming = GaussianSplatRenderer::IncomingWorldState;
 			struct ReleaseWorkers {
 				std::atomic<bool> &hold;
@@ -948,6 +952,8 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 				CHECK(draw.splat_ref_buffer == refs);
 				CHECK(draw.hlod_draw_entry_buffer == entries);
 			};
+			scene.world_node->set_world(second);
+			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
 			const auto pending = TestGaussianSplatting::gs_pump_until([&]() {
 				draw_old();
 				return state.hlod_pending_candidate.donor_root && state.hlod_pending_candidate.test_held;
@@ -955,8 +961,6 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 			REQUIRE_MESSAGE(pending.ready(), pending.describe());
 			const auto loading = state.hlod_pending_candidate.streamer;
 			REQUIRE(loading.is_valid());
-			scene.world_node->set_world(second);
-			RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
 			REQUIRE(renderer->get_incoming_world_state() == Incoming::LOADING);
 			REQUIRE_FALSE(state.hlod_incoming.stream.active);
 			HlodNodeStreamer::TestControl broken;
@@ -1007,11 +1011,13 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 			donor = donor || state.hlod_pending_candidate.donor_root;
 			CHECK(ledger.peak_samples() > 0);
 			CHECK(ledger.peak_bytes() >= ledger.total());
-			CHECK_MESSAGE(ledger.peak_bytes() <= state.hlod_budget_g_bytes, "peak ", ledger.peak_bytes(), ", G ", state.hlod_budget_g_bytes);
+			const uint64_t most = first_lower ? allowed : state.hlod_budget_g_bytes;
+			CHECK_MESSAGE(ledger.peak_bytes() <= most, "peak ", ledger.peak_bytes(), " over ", most, ", G ", state.hlod_budget_g_bytes);
+			waited += state.hlod_budget_g_bytes != requested ? 1 : 0;
 			if (ledger.total() > requested) {
 				++over_target;
 				CHECK(state.hlod_snapshot == before);
-				CHECK(state.hlod_budget_g_bytes == old_g);
+				if (!first_lower) { CHECK(state.hlod_budget_g_bytes == old_g); }
 			}
 			accepted = accepted || state.hlod_budget_g_bytes == requested;
 			if (accepted) { CHECK(state.hlod_budget_g_bytes == requested); }
@@ -1030,14 +1036,16 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 			} else {
 				CHECK(green == 0);
 			}
-			return green >= 8 && ledger.retiring_bytes() == 0 && (first_lower || state.hlod_stream_atlas_records > root);
+			return green >= 8 && ledger.retiring_bytes() == 0 && state.hlod_stream_atlas_records > root;
 		});
 		MESSAGE("paged exchange: requested ", requested, ", prior G ", old_g, ", over target while pending ", over_target,
 				", dark ", dark, ", first pool ", root, ", final pool ", state.hlod_stream_atlas_records, ", last build ", state.hlod_last_rebuild_reason);
 		CHECK_MESSAGE(shown.ready(), "new wall or its larger pool did not arrive: ", state.hlod_reason, " ", shown.describe());
 		CHECK(assigned);
 		CHECK(accepted);
-		CHECK(donor);
+		if (first_lower) { CHECK_MESSAGE(waited <= 1, "the budget waited ", waited, " frames"); }
+		CHECK(donor == !first_lower);
+		CHECK_MESSAGE(ledger.total() <= requested, "the route holds ", ledger.total(), " bytes in the end");
 		CHECK(staged);
 		CHECK(over_target > 0);
 		CHECK(dark == 0);
@@ -1281,7 +1289,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	check_paged_exchange(PagedExchange::LOWER_NOW);
 }
 
-TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange after lowering G keeps retiring storage under the active limit") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: paged world exchange after lowering G applies the new limit at once and stays within the margin") {
 	check_paged_exchange(PagedExchange::LOWER_FIRST);
 }
 
