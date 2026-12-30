@@ -6651,6 +6651,14 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                     pool_classes.inputs.overlap_sort.key_bits = tile->get_hlod_overlap_sort_key_bits();
                     const uint32_t seed = tile->clamp_hlod_overlap_records(gs_hlod_bundle::world_overlap_seed_records(
                             input->leaf_count, hlod_overlap_seed_budget(input)));
+                    const gs_hlod_budget::ClassInputs &taken = state.hlod_budget_classes.inputs;
+                    if (taken.view_pixels == pool_pixels && taken.view_bytes < grid) {
+                        // The admission took the world at min(48, measured) bytes per pixel of this very view. Where the full rate leaves
+                        // no room for the root, the pool is priced like that too: else the world is admitted and never drawn (#2012).
+                        const uint64_t root = gs_hlod_budget::sat_mul(root_pages_min, gs_hlod_budget::sat_add(gs_hlod_budget::sat_mul(stream_config.page_splats,
+                                record_stride + pool_classes.inputs.scratch_bytes_per_record), page_bookkeeping_bytes));
+                        if (gs_hlod_budget::pool_classes_for_view(pool_classes.inputs, grid, pool_pixels, seed).w < root) { grid = taken.view_bytes; }
+                    }
                     pool_classes = gs_hlod_budget::pool_classes_for_view(pool_classes.inputs, grid, pool_pixels, seed);
                     if (seed != UINT32_MAX) {
                         const uint32_t first_growth = tile->clamp_hlod_overlap_records(gs_hlod_bundle::world_demand_overlap_growth(seed + 1u));
@@ -6808,6 +6816,17 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                                 route_limit > outstanding_f_all ? route_limit - outstanding_f_all : 0u, bytes, scratch_fixed,
                                 scratch_per_record, page_bookkeeping_bytes) >= root_pages_min;
             };
+            // Before the first view the window stands in for it. A world that fits beside a grid of that size and not beside the one its view
+            // got, or not beside what the device holds, is refused as for a lowered budget (#2012). Another view, budget or object set admits it again.
+            const auto refuse_unfit_world = [&]() {
+                if (!admitted || rebuild_beside || state.hlod_frame_over_budget_repricing || pool_pixels == 0) { return; }
+                gs_hlod_budget::WorldDecision decision = admit_hlod_world(input, get_max_splats(), state.hlod_budget_g_setting_mb, state.hlod_view_extent.allocated);
+                if (decision.kind == gs_hlod_budget::WorldAdmission::STREAM && state.hlod_route_ledger.retiring_bytes() == 0 && !hlod_root_fits_beside(0u)) {
+                    decision.kind = gs_hlod_budget::WorldAdmission::REFUSED;
+                    decision.refusal = gs_hlod_budget::WorldRefusal::COARSEST_CUT_EXCEEDS_WORLD_CLASS;
+                }
+                if (decision.kind == gs_hlod_budget::WorldAdmission::REFUSED) { apply_hlod_world_admission(input, decision); }
+            };
             const auto refuse_view = [&]() {
                 ++state.hlod_view_need_refusals;
                 state.hlod_reason = "hlod_view_size_memory_limit";
@@ -6937,6 +6956,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 state.hlod_stream_atlas_limit_bytes = 0;
                 state.hlod_stream_atlas_limit_bound = uint8_t(stream_atlas.bound);
                 if (only_the_view_does_not_fit()) { return refuse_view(); }
+                refuse_unfit_world();
                 state.hlod_reason = "hlod_stream_atlas_no_ledger_share";
                 return beside_brake(BrakeCause::STREAM_ATLAS_NO_LEDGER_SHARE);
             }
@@ -6991,6 +7011,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 instance_payload.region.reserved_records = region.records;
             }
             if (pages < root_pages && only_the_view_does_not_fit()) { return refuse_view(); }
+            if (pages < root_pages) { refuse_unfit_world(); }
             // A pool without room for the root cannot draw the world: refused for memory (objects-only), never an allocation
             // failure of the streamer.
             if (pages > 0 && pages < root_pages) {
