@@ -248,6 +248,9 @@ GDS_TESTS: Dict[str, Path] = {
     "Transparent Objects And Splats": RUNTIME_DIR / "test_splat_transparent_order.gd",
     "Standalone Object Replacement": RUNTIME_DIR / "test_standalone_object_replacement.gd",
     "Early Standalone Object Replacement": RUNTIME_DIR / "test_standalone_object_replacement_early.gd",
+    "Standalone Atlas Replacement": RUNTIME_DIR / "test_standalone_atlas_replacement.gd",
+    "Standalone Atlas Regrow": RUNTIME_DIR / "test_standalone_atlas_regrow.gd",
+    "Shared Asset Packed Projection": RUNTIME_DIR / "test_shared_asset_packed_projection.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "Splat Collision": RUNTIME_DIR / "test_splat_collision.gd",
     "Splat World Collision": RUNTIME_DIR / "test_splat_world_collision.gd",
@@ -283,6 +286,9 @@ FLAT_SPLAT_SCENARIO = "Flat Splat Projection"
 TRANSPARENT_ORDER_SCENARIO = "Transparent Objects And Splats"
 OBJECT_REPLACEMENT_SCENARIO = "Standalone Object Replacement"
 EARLY_OBJECT_REPLACEMENT_SCENARIO = "Early Standalone Object Replacement"
+ATLAS_REPLACEMENT_SCENARIO = "Standalone Atlas Replacement"
+ATLAS_REGROW_SCENARIO = "Standalone Atlas Regrow"
+PACKED_PROJECTION_SCENARIO = "Shared Asset Packed Projection"
 WORLD_UPGRADE_SCENARIO = "Old World Imports Survive An Upgrade"
 WORLD_STREAMING_GATE_SCENARIO = "World Streaming Gate"
 HLOD_STREAMING_STRESS_SCENARIO = "HLOD Streaming Stress"
@@ -431,6 +437,15 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Early Standalone Object Replacement": ScenarioFixtureContract(
         GDS_TESTS["Early Standalone Object Replacement"], ()
+    ),
+    "GDScript: Standalone Atlas Replacement": ScenarioFixtureContract(
+        GDS_TESTS["Standalone Atlas Replacement"], ()
+    ),
+    "GDScript: Standalone Atlas Regrow": ScenarioFixtureContract(
+        GDS_TESTS["Standalone Atlas Regrow"], ()
+    ),
+    "GDScript: Shared Asset Packed Projection": ScenarioFixtureContract(
+        GDS_TESTS["Shared Asset Packed Projection"], ()
     ),
     # Its editor project (imported_source_editor_project/) writes every source file from fixed seeds.
     "GDScript: Imported Splat Sources Survive Scene Save": ScenarioFixtureContract(
@@ -1973,7 +1988,8 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
             COLOR_GRADING_SCENARIO,
             ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
             EFFECTOR_PUSH_SCENARIO, REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, SHADOW_ENERGY_SCENARIO, NORMALS_SCENARIO, LIGHT_LINEAR_SCENARIO, TRANSPARENT_ORDER_SCENARIO, WORLD_UPGRADE_SCENARIO, WORLD_STREAMING_GATE_SCENARIO,
-            HLOD_STREAMING_STRESS_SCENARIO, FLAT_SPLAT_SCENARIO, OBJECT_REPLACEMENT_SCENARIO, EARLY_OBJECT_REPLACEMENT_SCENARIO)}:
+            HLOD_STREAMING_STRESS_SCENARIO, FLAT_SPLAT_SCENARIO, OBJECT_REPLACEMENT_SCENARIO, EARLY_OBJECT_REPLACEMENT_SCENARIO,
+            ATLAS_REPLACEMENT_SCENARIO, ATLAS_REGROW_SCENARIO, PACKED_PROJECTION_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
         # an explicit caller project still has precedence.
@@ -2004,7 +2020,8 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     if script in (GDS_TESTS[HLOD_MOVING_NODES_SCENARIO], GDS_TESTS[ANIMATED_REGIONS_SCENARIO], GDS_TESTS[PHYSICS_INTERPOLATION_SCENARIO],
             GDS_TESTS[WORLD_CHANGE_SCENARIO], GDS_TESTS[WORLD_EFFECTOR_INTERPOLATION_SCENARIO],
             GDS_TESTS[WIND_EDGE_SCENARIO], GDS_TESTS[EFFECTOR_PUSH_SCENARIO], GDS_TESTS[REST_COST_SCENARIO],
-            GDS_TESTS[OBJECT_REPLACEMENT_SCENARIO], GDS_TESTS[EARLY_OBJECT_REPLACEMENT_SCENARIO]):
+            GDS_TESTS[OBJECT_REPLACEMENT_SCENARIO], GDS_TESTS[EARLY_OBJECT_REPLACEMENT_SCENARIO],
+            GDS_TESTS[ATLAS_REPLACEMENT_SCENARIO], GDS_TESTS[ATLAS_REGROW_SCENARIO], GDS_TESTS[PACKED_PROJECTION_SCENARIO]):
         # One frame is one animation step; the scenarios refuse any other step.
         command.extend(["--fixed-fps", "60"])
     script_arg: Path
@@ -2266,6 +2283,9 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (TRANSPARENT_ORDER_SCENARIO, "test_splat_transparent_order.gd"),
             (OBJECT_REPLACEMENT_SCENARIO, "test_standalone_object_replacement.gd"),
             (EARLY_OBJECT_REPLACEMENT_SCENARIO, "test_standalone_object_replacement_early.gd"),
+            (ATLAS_REPLACEMENT_SCENARIO, "test_standalone_atlas_replacement.gd"),
+            (ATLAS_REGROW_SCENARIO, "test_standalone_atlas_regrow.gd"),
+            (PACKED_PROJECTION_SCENARIO, "test_shared_asset_packed_projection.gd"),
             (WORLD_UPGRADE_SCENARIO, "test_world_upgrade.gd")):
         source = RUNTIME_DIR / source_name
         if GDS_TESTS.get(scenario) != source or not source.is_file():

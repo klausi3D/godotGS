@@ -59,6 +59,9 @@
         "Transparent Objects And Splats",
         "Standalone Object Replacement",
         "Early Standalone Object Replacement",
+        "Standalone Atlas Replacement",
+        "Standalone Atlas Regrow",
+        "Shared Asset Packed Projection",
         "Old World Imports Survive An Upgrade"
       ],
       "godot_args": [],
@@ -104,6 +107,9 @@
         "Transparent Objects And Splats",
         "Standalone Object Replacement",
         "Early Standalone Object Replacement",
+        "Standalone Atlas Replacement",
+        "Standalone Atlas Regrow",
+        "Shared Asset Packed Projection",
         "Old World Imports Survive An Upgrade"
       ],
       "godot_args": [],

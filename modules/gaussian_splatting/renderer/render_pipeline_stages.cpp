@@ -6,6 +6,7 @@
 #include "gaussian_gpu_layout.h"
 #include "gpu_pass_timing.h"
 #include "hlod_source_counters.h"
+#include "hlod_projection_indices.h"
 
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
@@ -2542,6 +2543,12 @@ Error RenderPipelineStages::RasterStage::render_tile_fallback(const Size2i &p_vi
 	// Apply debug options
 	if (pipeline && pipeline->debug_state_orchestrator) {
 		pipeline->debug_state_orchestrator->apply_debug_options_to_render_params(render_params);
+	}
+	if (render_params.hlod_relative && render_params.request_packed_stage_data &&
+			!gs_hlod_bundle::packed_projection_indices_fit(render_params.total_gaussians, render_params.max_visible_splats,
+					renderer->get_resource_state().hlod_instance_region)) {
+		WARN_PRINT_ONCE("[TileRenderer] HLOD atlas or projected instance indices exceed the packed range. Using full projection payloads.");
+		render_params.request_packed_stage_data = false;
 	}
 
 	// Culling configuration (tile binning)

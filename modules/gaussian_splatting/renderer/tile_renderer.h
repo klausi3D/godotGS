@@ -161,6 +161,9 @@ public:
     // A previous world's larger projection may prevent a lower G. Allocate the
     // replacement beside it and retain the old RID on any failure.
     bool shrink_hlod_projection(uint32_t p_capacity, uint64_t p_headroom);
+    // Only after a refused standalone replacement. No allocation or credit
+    // until the normal admission observes the old buffer actually retired.
+    bool retire_blocking_hlod_projection(const RenderParams &p_params, uint64_t p_live, uint64_t p_limit);
     // The projection buffer's part of it. A grid resize keeps it (_ensure_resources).
     uint64_t get_hlod_projection_live_bytes() const {
         return projection_buffers.projection_buffer.is_valid() ? uint64_t(projection_buffers.projection_buffer_size) : 0u;
