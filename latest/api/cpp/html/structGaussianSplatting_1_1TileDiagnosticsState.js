@@ -43,6 +43,7 @@ var structGaussianSplatting_1_1TileDiagnosticsState =
     [ "sampled_overlap_splats_total", "structGaussianSplatting_1_1TileDiagnosticsState.html#a7cca4fb2e163737b39586da0d1a2c90f", null ],
     [ "sampled_raster_cap_dropped_records_total", "structGaussianSplatting_1_1TileDiagnosticsState.html#a6798ab3ed3f939dc4b3052f4268c49df", null ],
     [ "sampled_raster_truncated_tiles", "structGaussianSplatting_1_1TileDiagnosticsState.html#a5200915c0cd9cac741d4406810d5b548", null ],
+    [ "sampled_unpaired_overlap_records_total", "structGaussianSplatting_1_1TileDiagnosticsState.html#a0200c6912db246bd22304d3fb7387b11", null ],
     [ "sort_key_32bit_engaged", "structGaussianSplatting_1_1TileDiagnosticsState.html#a9f76320c198298513d1a93076743d35c", null ],
     [ "tile_density_snapshot", "structGaussianSplatting_1_1TileDiagnosticsState.html#a3424148b171cb9a1d2b6a1884c3f74df", null ]
 ];

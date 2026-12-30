@@ -1,5 +1,9 @@
 var NAVTREEINDEX54 =
 {
+"structInstanceAssetRegistration.html#abdf30a815af65dcf4177e41b1edabf7a":[1,0,179,0],
+"structInstanceAssetRegistration.html#ae2d7607fc642432a080fd4dd8c13bacd":[1,0,179,1],
+"structInstanceCullParamsGPU.html":[1,0,180],
+"structInstanceCullParamsGPU.html#a0037458dcebc9af1b44e2e467af15cd5":[1,0,180,5],
 "structInstanceCullParamsGPU.html#a095dc81bf077903066a66a82329375ba":[1,0,180,3],
 "structInstanceCullParamsGPU.html#a0dac54e3c5de90e05ae3c64739bbd000":[1,0,180,6],
 "structInstanceCullParamsGPU.html#a80e72d0283147d54687d84eae1aaf895":[1,0,180,2],
@@ -245,9 +249,5 @@ var NAVTREEINDEX54 =
 "structOverflowAutoTuneConfig.html":[1,0,207],
 "structOverflowAutoTuneConfig.html#a1119390eeff1a3bb2ce451f3bf02b84e":[1,0,207,13],
 "structOverflowAutoTuneConfig.html#a123e14670e7e0ebf79e1d948566d7d2c":[1,0,207,2],
-"structOverflowAutoTuneConfig.html#a52e0831a4b4889620c030fc6f06b64d0":[1,0,207,12],
-"structOverflowAutoTuneConfig.html#a6602208167a76cae59cc629f2a5b25a7":[1,0,207,0],
-"structOverflowAutoTuneConfig.html#a6b6830a4e1e99c9841e906aed2cccfe4":[1,0,207,1],
-"structOverflowAutoTuneConfig.html#a88fcf09efaf7c757d5dc8e5be55a92ad":[1,0,207,11],
-"structOverflowAutoTuneConfig.html#a9c063f7ec07338a24b2618faeb1126d9":[1,0,207,14]
+"structOverflowAutoTuneConfig.html#a52e0831a4b4889620c030fc6f06b64d0":[1,0,207,12]
 };

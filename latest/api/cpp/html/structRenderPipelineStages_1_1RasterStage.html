@@ -104,9 +104,9 @@ Public Types</h2></td></tr>
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
 <tr class="memitem:aaa7a448e9ea8a93ec992707ec1cfc5a0" id="r_aaa7a448e9ea8a93ec992707ec1cfc5a0"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaa7a448e9ea8a93ec992707ec1cfc5a0">RasterStage</a> (<a class="el" href="classRenderPipelineStages.html">RenderPipelineStages</a> *p_pipeline, <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer)</td></tr>
-<tr class="memitem:af1d5720ce1bbe4d27c3bea321ff56fbc" id="r_af1d5720ce1bbe4d27c3bea321ff56fbc"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af1d5720ce1bbe4d27c3bea321ff56fbc">render_tile_fallback</a> (const Size2i &amp;p_viewport_size, const Size2i &amp;p_grid_size, RD::DataFormat p_target_format, const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Projection &amp;p_render_projection, RenderDataRD *p_render_data, uint32_t p_sorted_splat_count, <a class="el" href="namespaceGaussianRenderState.html#ad57abd2c957c18ec4a26fa4e3a8525f8">GaussianSplatRenderer::IndexDomain</a> p_sorted_index_domain, const <a class="el" href="classGaussianSplatRenderer_1_1IFrameStateView.html">GaussianSplatRenderer::IFrameStateView</a> &amp;p_state_view, <a class="el" href="classGaussianSplatRenderer_1_1IFrameMutationAccess.html">GaussianSplatRenderer::IFrameMutationAccess</a> &amp;p_mutation_access, RID &amp;r_color_output, RID &amp;r_depth_output, uint32_t &amp;r_rastered_splat_count)</td></tr>
+<tr class="memitem:ab8616f1e3e6ff1a61424840b6f03b827" id="r_ab8616f1e3e6ff1a61424840b6f03b827"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab8616f1e3e6ff1a61424840b6f03b827">render_tile_fallback</a> (const Size2i &amp;p_viewport_size, const Size2i &amp;p_grid_size, RD::DataFormat p_target_format, const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Projection &amp;p_render_projection, RenderDataRD *p_render_data, uint32_t p_sorted_splat_count, <a class="el" href="namespaceGaussianRenderState.html#ad57abd2c957c18ec4a26fa4e3a8525f8">GaussianSplatRenderer::IndexDomain</a> p_sorted_index_domain, const <a class="el" href="classGaussianSplatRenderer_1_1IFrameStateView.html">GaussianSplatRenderer::IFrameStateView</a> &amp;p_state_view, <a class="el" href="classGaussianSplatRenderer_1_1IFrameMutationAccess.html">GaussianSplatRenderer::IFrameMutationAccess</a> &amp;p_mutation_access, RID &amp;r_color_output, RID &amp;r_depth_output, uint32_t &amp;r_rastered_splat_count, bool p_indirect_work)</td></tr>
 <tr class="memitem:a493b53ee108ba1afe081f1803acdc890" id="r_a493b53ee108ba1afe081f1803acdc890"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a493b53ee108ba1afe081f1803acdc890">try_reuse_cached_render</a> (const <a class="el" href="structGaussianSplatRenderer_1_1RasterStageInput.html">GaussianSplatRenderer::RasterStageInput</a> &amp;p_input, <a class="el" href="classGaussianSplatRenderer.html#ae54af27b94801611f42f281b28c052ec">GaussianSplatRenderer::RasterStageOutput</a> &amp;r_output)</td></tr>
-<tr class="memitem:a9833a8172a46ba691f8a1efee046b096" id="r_a9833a8172a46ba691f8a1efee046b096"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a4cb415cca0d8d780e930c183fc9c4580">StageResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9833a8172a46ba691f8a1efee046b096">render_baseline_stage</a> (const <a class="el" href="structGaussianSplatRenderer_1_1RasterStageInput.html">GaussianSplatRenderer::RasterStageInput</a> &amp;p_input, <a class="el" href="classGaussianSplatRenderer.html#ae54af27b94801611f42f281b28c052ec">GaussianSplatRenderer::RasterStageOutput</a> &amp;r_output, const <a class="el" href="#a4cb415cca0d8d780e930c183fc9c4580">StageResult</a> &amp;p_fallback_context, uint64_t p_frame_start_usec)</td></tr>
+<tr class="memitem:a2b6f7000125f3418ec05ec01362a244f" id="r_a2b6f7000125f3418ec05ec01362a244f"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a4cb415cca0d8d780e930c183fc9c4580">StageResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2b6f7000125f3418ec05ec01362a244f">render_baseline_stage</a> (const <a class="el" href="structGaussianSplatRenderer_1_1RasterStageInput.html">GaussianSplatRenderer::RasterStageInput</a> &amp;p_input, <a class="el" href="classGaussianSplatRenderer.html#ae54af27b94801611f42f281b28c052ec">GaussianSplatRenderer::RasterStageOutput</a> &amp;r_output, const <a class="el" href="#a4cb415cca0d8d780e930c183fc9c4580">StageResult</a> &amp;p_fallback_context, uint64_t p_frame_start_usec, bool p_indirect_work)</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
@@ -159,8 +159,8 @@ Public Attributes</h2></td></tr>
 </div>
 </div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
-<a id="a9833a8172a46ba691f8a1efee046b096" name="a9833a8172a46ba691f8a1efee046b096"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a9833a8172a46ba691f8a1efee046b096">&#9670;&#160;</a></span>render_baseline_stage()</h2>
+<a id="a2b6f7000125f3418ec05ec01362a244f" name="a2b6f7000125f3418ec05ec01362a244f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2b6f7000125f3418ec05ec01362a244f">&#9670;&#160;</a></span>render_baseline_stage()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -183,15 +183,20 @@ Public Attributes</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_frame_start_usec</em></span>&#160;)</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_frame_start_usec</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_indirect_work</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
 </div>
 </div>
-<a id="af1d5720ce1bbe4d27c3bea321ff56fbc" name="af1d5720ce1bbe4d27c3bea321ff56fbc"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af1d5720ce1bbe4d27c3bea321ff56fbc">&#9670;&#160;</a></span>render_tile_fallback()</h2>
+<a id="ab8616f1e3e6ff1a61424840b6f03b827" name="ab8616f1e3e6ff1a61424840b6f03b827"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab8616f1e3e6ff1a61424840b6f03b827">&#9670;&#160;</a></span>render_tile_fallback()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -264,7 +269,12 @@ Public Attributes</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">uint32_t &amp;</td>          <td class="paramname"><span class="paramname"><em>r_rastered_splat_count</em></span>&#160;)</td>
+          <td class="paramtype">uint32_t &amp;</td>          <td class="paramname"><span class="paramname"><em>r_rastered_splat_count</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_indirect_work</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
