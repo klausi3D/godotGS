@@ -3264,6 +3264,95 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	CHECK_MESSAGE(state.hlod_root_pool_bytes + object_bytes <= with_object, "the root's pool is still priced with the object that left");
 }
 
+// #2012: a small view A and a large view B, and room for the coarsest cut beside A only. The case above lets A settle first. Here both ask for
+// a new world from the first frame, or A joins while B is dark. B is refused alone and by name, whichever asks first and with or without an
+// object: the world must not be refused for the size of B while A asks for it as well.
+// Mutations, red: the world refused for the largest view of two; a refused world admitted again for the largest view only.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a new world that fits one of two views draws there from the start, and the other view is refused alone") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_two_new_views_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct RemovePackage {
+		String path;
+		~RemovePackage() { DirAccess::remove_absolute(path); }
+	} remove_package{ path };
+	const Ref<GaussianSplatWorld> paged = paged_wall_world(path, 65536);
+	if (paged.is_null()) { FAIL("the V4 package could not be written or loaded as a paged world"); return; }
+	static constexpr int FRAMES = 40, ALONE = 120, BUDGET_MB = 96;
+	enum { A = 1, B = 2 };
+	const struct {
+		String name;
+		int alone; // The views of the frames before `together`.
+		bool together, b_first;
+	} arms[] = { { "A alone", A, false, false }, { "B alone", B, false, false }, { "A before B", 0, true, false }, { "B before A", 0, true, true }, { "A joins B", B, true, true } };
+	ScopedSetting budget(BUDGET_KEY, BUDGET_MB);
+	for (int object = 0; object < 2; ++object) {
+		for (const auto &arm : arms) {
+			const String name = arm.name + (object ? ", with an object" : ", without an object");
+			Scene scene(object != 0, true);
+			scene.add_world(paged);
+			const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+			if (renderer.is_null()) { FAIL(name, ": no renderer"); return; }
+			const auto &state = renderer->get_resource_state();
+			TestGaussianSplatting::GsTestPresentTarget targets[2] = { TestGaussianSplatting::GsTestPresentTarget(VIEW_SIZE), TestGaussianSplatting::GsTestPresentTarget(Size2i(1280, 1280)) };
+			if (!targets[0].is_valid() || !targets[1].is_valid()) { FAIL(name, ": present target: ", targets[0].get_failure(), targets[1].get_failure()); return; }
+			View views[2] = { View(targets[0]), View(targets[1]) };
+			bool world[2] = {};
+			String reason[2];
+			const auto frame = [&](int p_views) {
+				scene.tree->process(0.0);
+				for (int i = 0; i < 2; ++i) {
+					const int v = arm.b_first ? 1 - i : i;
+					world[v] = false;
+					if (!(p_views & (v == 0 ? A : B)) || !targets[v].clear_to_black()) { continue; }
+					renderer->render_scene_instance(&views[v].render);
+					reason[v] = state.hlod_reason;
+					world[v] = state.hlod_world_draw_records > 0 && lit_pixels_in_rows(targets[v], targets[v].get_size().y / 3, targets[v].get_size().y) > 0;
+				}
+				advance_device_frame();
+			};
+			int drawn_b = 0;
+			if (arm.alone == B) {
+				for (int i = 0; i < ALONE; ++i) {
+					frame(B);
+					drawn_b += world[1] ? 1 : 0;
+				}
+				REQUIRE_MESSAGE(drawn_b == 0, name, ": forcing premise: the world fits beside B, it drew ", drawn_b, " frames");
+				CHECK_MESSAGE((!reason[1].is_empty() && reason[1] != String("active")), name, ": B is dark without a reason");
+				if (!arm.together) { continue; }
+			}
+			const int views_asked = arm.together ? A | B : A;
+			int settled = 0;
+			const auto returned = TestGaussianSplatting::gs_pump_until([&]() {
+				frame(views_asked);
+				drawn_b += world[1] ? 1 : 0;
+				settled = world[0] ? settled + 1 : 0;
+				return settled >= 8;
+			});
+			const bool draws = returned.ready();
+			MESSAGE(name, ": A draws ", draws, " after ", returned.frames, " frames (", reason[0], "), B drew ", drawn_b, " (", reason[1], "), world ",
+					String(gs_hlod_budget::world_admission_name(state.hlod_world_admission)), " ", state.hlod_world_admission_reason);
+			if (!arm.together) {
+				REQUIRE_MESSAGE(draws, name, ": forcing premise: the world does not fit beside A (", state.hlod_reason, ")");
+				continue;
+			}
+			CHECK_MESSAGE(draws, name, ": A stays dark (", reason[0], ")");
+			if (!draws) { continue; }
+			int dark_a = 0, unnamed = 0;
+			for (int i = 0; i < FRAMES; ++i) {
+				frame(views_asked);
+				dark_a += world[0] ? 0 : 1;
+				drawn_b += world[1] ? 1 : 0;
+				unnamed += reason[1] == String("hlod_view_size_memory_limit") ? 0 : 1;
+			}
+			CHECK_MESSAGE(dark_a == 0, name, ": A was dark in ", dark_a, " of ", FRAMES, " frames");
+			CHECK_MESSAGE(drawn_b == 0, name, ": forcing premise: B fits beside A, it drew ", drawn_b, " frames");
+			CHECK_MESSAGE(unnamed == 0, name, ": B was refused under another name in ", unnamed, " frames (", reason[1], ")");
+			CHECK_MESSAGE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM, name, ": the world was refused for both");
+			CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= uint64_t(BUDGET_MB) << 20, name, ": route peak ", state.hlod_route_ledger.peak_bytes(), " over G");
+		}
+	}
+}
+
 // #1716: the one refinement of a re-priced pool meets a resize. The grid the larger view needs came into the refinement's
 // decision in the middle of the frame, or only in the price behind it: the frame released the pool it was about to draw, and
 // the refinement was spent on a pool no larger than the one it replaced. The pool is never given up for it: no dark frame, no

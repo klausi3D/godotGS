@@ -3839,6 +3839,11 @@ static Vector2i hlod_largest_asking_view(const GaussianRenderFacadeState::Resour
     }
     return asking;
 }
+// Two views of different size in this frame or the last: the one without room is refused alone (ADR 13.5), never the world for both.
+static bool hlod_two_view_sizes(const GaussianRenderFacadeState::ResourceState &p_state) {
+    return p_state.hlod_two_view_sizes_frame.is_set() && p_state.hlod_requested_view_server_frame.is_set() &&
+            p_state.hlod_requested_view_server_frame.since(p_state.hlod_two_view_sizes_frame) <= 1u;
+}
 static uint64_t hlod_admission_pixels(const Vector2i &p_view) {
     return uint64_t(gs_hlod_budget::quantize_view_extent(p_view.x)) * uint64_t(gs_hlod_budget::quantize_view_extent(p_view.y));
 }
@@ -3890,10 +3895,12 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
     const Vector2i drawn = state.hlod_view_extent.drawn;
     const bool spare_grid = state.hlod_view_extent.allocated != drawn && drawn.x > 0 && drawn.y > 0 && !hlod_grid_filled_lately(state);
     // A world installed before its view is known is priced for the window. Refused, it is admitted again for the view that asks for it,
-    // the largest one of this frame and the last, and then only when that size changes (#1934).
-    const Vector2i asking = spare_grid ? drawn : hlod_largest_asking_view(state);
+    // the largest one of this frame and the last, and then only when that size changes (#1934). Of two sizes the smaller one asks too.
+    const bool two_sizes = hlod_two_view_sizes(state);
+    const Vector2i asking = spare_grid ? drawn : (two_sizes ? state.hlod_view_extent.allocated : hlod_largest_asking_view(state));
+    const uint64_t asking_pixels = hlod_admission_pixels(asking), refused_pixels = state.hlod_budget_classes.inputs.view_pixels;
     const bool view_changed = refused && region_current && asking.x > 0 && asking.y > 0 &&
-            hlod_admission_pixels(asking) != state.hlod_budget_classes.inputs.view_pixels;
+            (two_sizes ? asking_pixels < refused_pixels : asking_pixels != refused_pixels);
     if (!g_changed && !pricing_changed && !view_changed) { return; }
     WorldDecision decision = admit_hlod_world(snapshot, get_max_splats(), setting, refused ? asking : Vector2i());
     if (decision.drops_transparent_order) {
@@ -4709,6 +4716,7 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
         if (!state.hlod_grid_filled_frame.is_set() || (one_view ? wide && high : wide || high)) {
             state.hlod_grid_filled_frame = server_frame;
             state.hlod_grid_filled_time = now;
+            resize.gave_way = Vector2i();
         }
         const bool filled_lately = !server_frame.is_set() || server_frame.since(state.hlod_grid_filled_frame) <= 1u;
         const uint64_t unfilled_usec = now.since(state.hlod_grid_filled_time);
@@ -4722,10 +4730,13 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
         const bool in_the_way = !filled_lately && hlod_grid_in_the_way(requested);
         const bool late = !filled_lately && unfilled_usec > gs_hlod_budget::GRID_KEEP_USEC, beside = late && fits_beside();
         // The view's own grid does not fit beside the larger one: the pool gives way first, to its coarsest one, while the view draws on
-        // in the larger grid, as for a lowered budget. A pool that cannot give way says so (release_first); then the grid goes first.
-        const bool pool_first = late && lacks_pages && !beside && !in_the_way && state.hlod_world_draw_records > 0 && resize.release_first != held;
-        resize.shrink_pool = pool_first && !state.hlod_pending_candidate.active && state.hlod_route_ledger.retiring_bytes() == 0;
-        bool give_back = gs_hlod_budget::gives_grid_back(filled_lately, unfilled_usec, beside || (lacks_pages && !pool_first), in_the_way);
+        // in the larger grid, as for a lowered budget. A pool that cannot give way says so (release_first); then the grid goes first. So it
+        // does where the bytes of a pool that gave way have retired and there is still no room: never a second time.
+        const bool gave_way = held != Vector2i() && resize.gave_way == held;
+        const bool settled = !state.hlod_pending_candidate.active && state.hlod_route_ledger.retiring_bytes() == 0;
+        resize.pool_first = late && !beside && !in_the_way && state.hlod_world_draw_records > 0 && resize.release_first != held && (gave_way ? !settled : lacks_pages);
+        resize.shrink_pool = resize.pool_first && !gave_way && settled;
+        bool give_back = gs_hlod_budget::gives_grid_back(filled_lately, unfilled_usec, beside || ((lacks_pages || gave_way) && !resize.pool_first), in_the_way);
 #ifdef TESTS_ENABLED
         give_back = give_back || state.hlod_test_own_view_grids.load(std::memory_order_acquire);
 #endif
@@ -4838,8 +4849,9 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
             state.hlod_streamer.is_valid() && state.hlod_streamer->is_base_resident() && state.hlod_streamer->get_data() == state.hlod_snapshot;
     // #1716: the scratch of sizes no view uses any more (up to VIEWPORT_BLIT_SCRATCH_MAX_PER_KIND per format after a drag) is
     // released when the size changes. Its bytes stay in the route's total until the device has freed them.
-    // The copy of the size before was in use until then. Once the size has stood still for two frames nothing uses it: asked for again, or
-    // it stays for good (#2012). Not while the size still changes: the bytes that retire would take the room of the next grid.
+    // The copy of the size before was in use until then. Asked for again once the size has stood still for two frames, or a smaller copy
+    // stays for good (#2012). A larger one serves the smaller view and stays. Not while the size still changes: the bytes that retire
+    // would take the room of the next grid.
     auto &size_changed = state.hlod_view_size_changed_frame;
     const bool other_size = grid_now != Vector2i(size.x, size.y);
     if (other_size) { size_changed = state.hlod_requested_view_server_frame; }
@@ -5048,8 +5060,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     const bool replacing = state.hlod_pending_candidate.holds_accepted() && state.hlod_pending_candidate.pool_reserve_g == g;
     // A view the root does not fit beside gains nothing from a re-pricing, and another view draws from this pool: the view is
     // refused by name (prepare_hlod_frame) and the pool stays. A single view is re-priced as before (owner decision 17).
-    const bool two_view_sizes = state.hlod_two_view_sizes_frame.is_set() && state.hlod_requested_view_server_frame.is_set() &&
-            state.hlod_requested_view_server_frame.since(state.hlod_two_view_sizes_frame) <= 1u;
+    const bool two_view_sizes = hlod_two_view_sizes(state);
     const bool hopeless_growth = owned_known && growth > 0 && state.hlod_streaming && two_view_sizes && !hlod_root_fits_beside(growth);
     state.hlod_view_growth_refused_frames += hopeless_growth ? 1u : 0u;
     const bool grows_over = owned_known && growth > 0 && state.hlod_streaming && !hopeless_growth && (live_now > g || growth > g - live_now);
@@ -6197,7 +6208,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         rebuild_reason = change.reason;
         rebuild_branch_name = rebuild_branch;
         const bool refinement_due = p_retry_allowed && !state.hlod_pending_candidate.active && change.action != gs_hlod_bundle::ContractChangeAction::FULL_REBUILD && keep_beside() &&
-                state.hlod_resize.raster == Vector2i() && !state.hlod_incoming.stream.active && !state.hlod_incoming.lower_g && !state.hlod_reduction.target && hlod_repriced_refinement_due();
+                state.hlod_resize.raster == Vector2i() && !state.hlod_resize.pool_first && !state.hlod_incoming.stream.active && !state.hlod_incoming.lower_g && !state.hlod_reduction.target && hlod_repriced_refinement_due();
         if (change.action == gs_hlod_bundle::ContractChangeAction::FULL_REBUILD) {
             state.hlod_pending_rebuild_reason = String(gs_hlod_bundle::contract_change_reason_name(change.reason)) + ":" + rebuild_branch;
         }
@@ -6225,6 +6236,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             // The held grid is already in the ledger. Only a primed root
             // may replace this pool until the native grid is affordable.
             resize_root = refining = rebuild_beside = true;
+            if (state.hlod_resize.pool_first) { state.hlod_resize.gave_way = state.hlod_view_extent.allocated; }
             rebuild_reason = gs_hlod_bundle::ContractChangeReason::RESOURCES_CHANGED;
             state.hlod_pending_rebuild_reason = "resize_root";
         } else if (refinement_due && rows_latched && !state.hlod_resize.eligible) {
@@ -6866,9 +6878,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             };
             // Before the first view the window stands in for it. A world that fits beside a grid of that size and not beside the one its view
             // got, or not beside what the device holds, is refused as for a lowered budget (#2012). Another view, budget or object set admits it again.
+            // Only for a view that was alone in this frame and the last: beside another one it is refused alone.
             const auto refuse_unfit_world = [&]() {
-                if (!admitted || rebuild_beside || state.hlod_frame_over_budget_repricing || pool_pixels == 0) { return; }
-                const Vector2i asking = hlod_largest_asking_view(state);
+                const Vector2i asking = state.hlod_view_extent.allocated;
+                if (!admitted || rebuild_beside || state.hlod_frame_over_budget_repricing || pool_pixels == 0 || hlod_two_view_sizes(state) ||
+                        state.hlod_largest_view_size != asking || state.hlod_largest_view_size_before != asking) { return; }
                 gs_hlod_budget::WorldDecision decision = admit_hlod_world(input, get_max_splats(), state.hlod_budget_g_setting_mb, asking);
                 if (decision.kind == gs_hlod_budget::WorldAdmission::STREAM && state.hlod_route_ledger.retiring_bytes() == 0 && !hlod_root_fits_beside(0u)) {
                     decision.kind = gs_hlod_budget::WorldAdmission::REFUSED;
