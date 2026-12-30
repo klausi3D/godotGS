@@ -3594,8 +3594,11 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     TileRenderer::get_hlod_scratch_reservation(k, scratch_fixed, scratch_per_record);
     in.scratch_bytes_per_record = scratch_per_record;
     in.fixed_scratch_bytes = scratch_fixed;
-    in.sort_bytes = uint64_t(k) * 24u; // As GPUSortingPipeline::estimate_buffer_bytes without a sorter.
-    if (subsystem_state.sorting_pipeline.is_valid()) { subsystem_state.sorting_pipeline->estimate_buffer_bytes(k, in.sort_bytes); }
+    if (subsystem_state.sorting_pipeline.is_valid()) {
+        subsystem_state.sorting_pipeline->estimate_buffer_bytes(k, in.sort_bytes);
+    } else {
+        in.sort_bytes = GPUSortingPipeline::first_sort_bytes(rd, k);
+    }
     // R_F (review P-m6, plan section 2.3): max(the seed at K_res, the demand the frames of this world measured), clamped to
     // the configured cap and, in budget_classes(), to a quarter of G. Pure: the measured demand is read, record_demand is not.
     const uint64_t overlap_seed = gs_hlod_bundle::world_overlap_seed_records(data.leaf_count, int(MIN<uint32_t>(k, INT32_MAX)));
