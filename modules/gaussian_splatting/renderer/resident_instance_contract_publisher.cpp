@@ -3829,6 +3829,11 @@ static Vector2i hlod_largest_asking_view(const GaussianRenderFacadeState::Resour
     }
     return asking;
 }
+// Two views of different size in this frame or the last: the one without room is refused alone (ADR 13.5), never the world for both.
+static bool hlod_two_view_sizes(const GaussianRenderFacadeState::ResourceState &p_state) {
+    return p_state.hlod_two_view_sizes_frame.is_set() && p_state.hlod_requested_view_server_frame.is_set() &&
+            p_state.hlod_requested_view_server_frame.since(p_state.hlod_two_view_sizes_frame) <= 1u;
+}
 static uint64_t hlod_admission_pixels(const Vector2i &p_view) {
     return uint64_t(gs_hlod_budget::quantize_view_extent(p_view.x)) * uint64_t(gs_hlod_budget::quantize_view_extent(p_view.y));
 }
@@ -3880,10 +3885,12 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
     const Vector2i drawn = state.hlod_view_extent.drawn;
     const bool spare_grid = state.hlod_view_extent.allocated != drawn && drawn.x > 0 && drawn.y > 0 && !hlod_grid_filled_lately(state);
     // A world installed before its view is known is priced for the window. Refused, it is admitted again for the view that asks for it,
-    // the largest one of this frame and the last, and then only when that size changes (#1934).
-    const Vector2i asking = spare_grid ? drawn : hlod_largest_asking_view(state);
+    // the largest one of this frame and the last, and then only when that size changes (#1934). Of two sizes the smaller one asks too.
+    const bool two_sizes = hlod_two_view_sizes(state);
+    const Vector2i asking = spare_grid ? drawn : (two_sizes ? state.hlod_view_extent.allocated : hlod_largest_asking_view(state));
+    const uint64_t asking_pixels = hlod_admission_pixels(asking), refused_pixels = state.hlod_budget_classes.inputs.view_pixels;
     const bool view_changed = refused && region_current && asking.x > 0 && asking.y > 0 &&
-            hlod_admission_pixels(asking) != state.hlod_budget_classes.inputs.view_pixels;
+            (two_sizes ? asking_pixels < refused_pixels : asking_pixels != refused_pixels);
     if (!g_changed && !pricing_changed && !view_changed) { return; }
     WorldDecision decision = admit_hlod_world(snapshot, get_max_splats(), setting, refused ? asking : Vector2i());
     if (decision.drops_transparent_order) {
@@ -5043,8 +5050,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     const bool replacing = state.hlod_pending_candidate.holds_accepted() && state.hlod_pending_candidate.pool_reserve_g == g;
     // A view the root does not fit beside gains nothing from a re-pricing, and another view draws from this pool: the view is
     // refused by name (prepare_hlod_frame) and the pool stays. A single view is re-priced as before (owner decision 17).
-    const bool two_view_sizes = state.hlod_two_view_sizes_frame.is_set() && state.hlod_requested_view_server_frame.is_set() &&
-            state.hlod_requested_view_server_frame.since(state.hlod_two_view_sizes_frame) <= 1u;
+    const bool two_view_sizes = hlod_two_view_sizes(state);
     const bool hopeless_growth = owned_known && growth > 0 && state.hlod_streaming && two_view_sizes && !hlod_root_fits_beside(growth);
     state.hlod_view_growth_refused_frames += hopeless_growth ? 1u : 0u;
     const bool grows_over = owned_known && growth > 0 && state.hlod_streaming && !hopeless_growth && (live_now > g || growth > g - live_now);
@@ -6862,9 +6868,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             };
             // Before the first view the window stands in for it. A world that fits beside a grid of that size and not beside the one its view
             // got, or not beside what the device holds, is refused as for a lowered budget (#2012). Another view, budget or object set admits it again.
+            // Only for a view that was alone in this frame and the last: beside another one it is refused alone.
             const auto refuse_unfit_world = [&]() {
-                if (!admitted || rebuild_beside || state.hlod_frame_over_budget_repricing || pool_pixels == 0) { return; }
-                const Vector2i asking = hlod_largest_asking_view(state);
+                const Vector2i asking = state.hlod_view_extent.allocated;
+                if (!admitted || rebuild_beside || state.hlod_frame_over_budget_repricing || pool_pixels == 0 || hlod_two_view_sizes(state) ||
+                        state.hlod_largest_view_size != asking || state.hlod_largest_view_size_before != asking) { return; }
                 gs_hlod_budget::WorldDecision decision = admit_hlod_world(input, get_max_splats(), state.hlod_budget_g_setting_mb, asking);
                 if (decision.kind == gs_hlod_budget::WorldAdmission::STREAM && state.hlod_route_ledger.retiring_bytes() == 0 && !hlod_root_fits_beside(0u)) {
                     decision.kind = gs_hlod_budget::WorldAdmission::REFUSED;
