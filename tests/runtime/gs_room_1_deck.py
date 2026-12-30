@@ -13,7 +13,9 @@ the splat passes. Neither clock measures Present or verifies Deck hardware.
 
 Exit 0 means data recorded or analyzed, irrespective of overruns. A previous
 full synthetic flight can be analyzed at its own settings, without rerunning
-Godot or rechecking images. No scan inputs, engine logs or images are exported.
+Godot or rechecking images. Deck records need post-draw admission samples
+from spawn onward. Peak-only Deck records are INCOMPLETE. No scan inputs,
+engine logs or images are exported.
 """
 
 from __future__ import annotations
@@ -29,6 +31,47 @@ from pathlib import Path
 import gs_room_1_flight_report as flight
 
 TARGET_HZ = 30
+OUTDOOR_SPAWN = 480  # Contract with outdoor.gd. A record cannot shorten the required window.
+PAIR_FIELDS = ("local_frame", "submission", "main_view", "camera_frame", "view_frame", "visible", "admitted", "refused")
+
+
+def _outdoor_pairs(outdoor, rows, copies, errors):
+    """Join to the independently validated flight. Main views and renderer passes have different clocks."""
+    expected = {r["local_frame"]: r for r in rows
+                if r["phase"] == "outdoor" and r["local_frame"] >= OUTDOOR_SPAWN}
+    before = outdoor.get("main_before_spawn")
+    samples = outdoor.get("admission_samples")
+    if (not expected or copies is None or not flight._integer(outdoor.get("spawn_local_frame"))
+            or outdoor["spawn_local_frame"] != OUTDOOR_SPAWN or not flight._integer(before)
+            or not isinstance(samples, list)):
+        errors.append("missing outdoor admission series or spawn anchor")
+        return 0, len(expected), None
+
+    pairs = []
+    partial = []
+    previous_local = previous_view = -1
+    for sample in samples:
+        if (not isinstance(sample, dict) or sample.get("active") is not True
+                or not all(flight._integer(sample.get(key)) for key in PAIR_FIELDS)):
+            continue
+        local = sample["local_frame"]
+        # Both renderer IDs are captured before pass completion. Shadow passes can
+        # advance that counter too. Only completed main views must advance by one.
+        if (local <= previous_local or local not in expected or sample["submission"] != expected[local]["submission"]
+                or sample["main_view"] != before + 1 + local - OUTDOOR_SPAWN
+                or sample["view_frame"] != sample["camera_frame"] or sample["view_frame"] <= previous_view
+                or sample["visible"] != sample["admitted"] + sample["refused"]):
+            continue
+        previous_local, previous_view = local, sample["view_frame"]
+        pairs.append((sample["admitted"], sample["refused"]))
+        if sample["admitted"] < copies or sample["refused"]:
+            partial.append({"frame": expected[local]["frame"], "visible": sample["visible"],
+                            "admitted": sample["admitted"], "refused": sample["refused"]})
+    if len(samples) != len(expected) or len(pairs) != len(expected):
+        errors.append("missing, extra, inconsistent or stale outdoor admission samples")
+    elif (max(a for a, _ in pairs), max(r for _, r in pairs)) != (outdoor.get("max_admitted"), outdoor.get("max_refused")):
+        errors.append("outdoor admission peaks disagree with samples")
+    return len(pairs), len(expected), partial if pairs else None
 
 
 def _timing(rows, start, key, distribution):
@@ -64,9 +107,11 @@ def analyze(record, *, capture=None, free=False):
     active = (record["deck_preset"] and size == [1280, 800] and copies == 100 and cap in (0, TARGET_HZ)
               and record.get("preset_before") is True and record.get("preset_after") is True)
     errors = summary["errors"].copy()
+    pairs = expected = partial = None
     if copies is None:
         errors.append("missing outdoor copy count")
     if capture is not None or record["deck_preset"]:
+        pairs, expected, partial = _outdoor_pairs(outdoor, record["frames"], copies, errors)
         if admitted is None or refused is None:
             errors.append("missing outdoor admission or refusal peak")
         if admitted == 0:
@@ -86,8 +131,13 @@ def analyze(record, *, capture=None, free=False):
         "schema": "gs-room-1/deck-probe/v1", "status": "INCOMPLETE" if errors else mode,
         "errors": errors, "content": "generated", "size": size, "fps_cap": cap, "outdoor_copies": copies,
         "outdoor_max_admitted": admitted, "outdoor_max_refused": refused,
-        "outdoor_scope": "Copies count spawned nodes. Independent renderer peaks sampled from spawn onward "
-                         "may come from different frames. Per-copy visibility and continuous admission are unmeasured.",
+        "outdoor_pairs": pairs, "outdoor_expected_pairs": expected,
+        "outdoor_partial_frames": partial,
+        "outdoor_fewer_candidate_frames": sum(p["visible"] < copies for p in partial) if partial is not None else None,
+        "outdoor_refusal_frames": sum(p["refused"] > 0 for p in partial) if partial is not None else None,
+        "outdoor_scope": "Copies count spawned nodes. Peaks can come from different frames. Partial frames list "
+                         "valid readings below the copy count or with refusals. Visible counts view candidates, "
+                         "not pixels. Per-copy identity and visibility are unmeasured.",
         "preset_readback": "1280x800 Vulkan Forward+ MSAA off" if active else "UNVERIFIED",
         "steam_deck_hardware": "UNVERIFIED", "present": "NOT MEASURED",
         "engine_and_picture_checks": checks,
@@ -126,6 +176,16 @@ def _capture(binary, free):
         result = analyze(record, capture=summary, free=free)
         # Reuse the flight's numeric allowlist so diagnostics, log text and paths stay temporary.
         filtered = room.private_record(record)
+        # Preserve numeric evidence for offline reanalysis without copying arbitrary diagnostics.
+        source = record["phases"]["outdoor"]
+        outdoor = filtered["phases"]["outdoor"]
+        if flight._integer(source.get("main_before_spawn")):
+            outdoor["main_before_spawn"] = source["main_before_spawn"]
+        if isinstance(source.get("admission_samples"), list):
+            outdoor["admission_samples"] = [
+                {key: row[key] for key in (*PAIR_FIELDS, "active") if type(row.get(key)) in (int, bool)}
+                if isinstance(row, dict) else {} for row in source["admission_samples"]
+            ]
         filtered.update(content="generated", preset_before=record.get("preset_before") is True,
                         preset_after=record.get("preset_after") is True)
         return result, filtered
