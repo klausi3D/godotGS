@@ -1,0 +1,21 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://demo.tscn" id="1_demo"]
+[ext_resource type="Script" path="res://field.gd" id="2_field"]
+
+[node name="FieldDemo" type="Node3D"]
+script = ExtResource("2_field")
+
+[node name="Demo" parent="." instance=ExtResource("1_demo")]
+
+[node name="Controls" type="Node3D" parent="."]
+
+[node name="Push" type="SphereEffector3D" parent="."]
+position = Vector3(1.1, 0, 0)
+radius = 0.25
+strength = 0.6
+falloff = 1.0
+position_mode = 1
+scope_mode = 2
+scope_root = NodePath("../Demo/Star")
+enabled = true
