@@ -251,6 +251,8 @@ GDS_TESTS: Dict[str, Path] = {
     "Standalone Atlas Replacement": RUNTIME_DIR / "test_standalone_atlas_replacement.gd",
     "Standalone Atlas Regrow": RUNTIME_DIR / "test_standalone_atlas_regrow.gd",
     "Shared Asset Packed Projection": RUNTIME_DIR / "test_shared_asset_packed_projection.gd",
+    "Object Screen Coverage Unthinned": RUNTIME_DIR / "test_object_screen_coverage_unthinned.gd",
+    "Object Screen Return": RUNTIME_DIR / "test_object_screen_return.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "Splat Collision": RUNTIME_DIR / "test_splat_collision.gd",
     "Splat World Collision": RUNTIME_DIR / "test_splat_world_collision.gd",
@@ -289,6 +291,8 @@ EARLY_OBJECT_REPLACEMENT_SCENARIO = "Early Standalone Object Replacement"
 ATLAS_REPLACEMENT_SCENARIO = "Standalone Atlas Replacement"
 ATLAS_REGROW_SCENARIO = "Standalone Atlas Regrow"
 PACKED_PROJECTION_SCENARIO = "Shared Asset Packed Projection"
+OBJECT_COVERAGE_SCENARIO = "Object Screen Coverage Unthinned"
+OBJECT_RETURN_SCENARIO = "Object Screen Return"
 WORLD_UPGRADE_SCENARIO = "Old World Imports Survive An Upgrade"
 WORLD_STREAMING_GATE_SCENARIO = "World Streaming Gate"
 HLOD_STREAMING_STRESS_SCENARIO = "HLOD Streaming Stress"
@@ -446,6 +450,12 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Shared Asset Packed Projection": ScenarioFixtureContract(
         GDS_TESTS["Shared Asset Packed Projection"], ()
+    ),
+    "GDScript: Object Screen Coverage Unthinned": ScenarioFixtureContract(
+        GDS_TESTS["Object Screen Coverage Unthinned"], ()
+    ),
+    "GDScript: Object Screen Return": ScenarioFixtureContract(
+        GDS_TESTS["Object Screen Return"], ()
     ),
     # Its editor project (imported_source_editor_project/) writes every source file from fixed seeds.
     "GDScript: Imported Splat Sources Survive Scene Save": ScenarioFixtureContract(
@@ -1989,7 +1999,8 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
             ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
             EFFECTOR_PUSH_SCENARIO, REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, SHADOW_ENERGY_SCENARIO, NORMALS_SCENARIO, LIGHT_LINEAR_SCENARIO, TRANSPARENT_ORDER_SCENARIO, WORLD_UPGRADE_SCENARIO, WORLD_STREAMING_GATE_SCENARIO,
             HLOD_STREAMING_STRESS_SCENARIO, FLAT_SPLAT_SCENARIO, OBJECT_REPLACEMENT_SCENARIO, EARLY_OBJECT_REPLACEMENT_SCENARIO,
-            ATLAS_REPLACEMENT_SCENARIO, ATLAS_REGROW_SCENARIO, PACKED_PROJECTION_SCENARIO)}:
+            ATLAS_REPLACEMENT_SCENARIO, ATLAS_REGROW_SCENARIO, PACKED_PROJECTION_SCENARIO,
+            OBJECT_COVERAGE_SCENARIO, OBJECT_RETURN_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
         # an explicit caller project still has precedence.
@@ -2021,7 +2032,8 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
             GDS_TESTS[WORLD_CHANGE_SCENARIO], GDS_TESTS[WORLD_EFFECTOR_INTERPOLATION_SCENARIO],
             GDS_TESTS[WIND_EDGE_SCENARIO], GDS_TESTS[EFFECTOR_PUSH_SCENARIO], GDS_TESTS[REST_COST_SCENARIO],
             GDS_TESTS[OBJECT_REPLACEMENT_SCENARIO], GDS_TESTS[EARLY_OBJECT_REPLACEMENT_SCENARIO],
-            GDS_TESTS[ATLAS_REPLACEMENT_SCENARIO], GDS_TESTS[ATLAS_REGROW_SCENARIO], GDS_TESTS[PACKED_PROJECTION_SCENARIO]):
+            GDS_TESTS[ATLAS_REPLACEMENT_SCENARIO], GDS_TESTS[ATLAS_REGROW_SCENARIO], GDS_TESTS[PACKED_PROJECTION_SCENARIO],
+            GDS_TESTS[OBJECT_COVERAGE_SCENARIO], GDS_TESTS[OBJECT_RETURN_SCENARIO]):
         # One frame is one animation step; the scenarios refuse any other step.
         command.extend(["--fixed-fps", "60"])
     script_arg: Path
@@ -2286,6 +2298,8 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (ATLAS_REPLACEMENT_SCENARIO, "test_standalone_atlas_replacement.gd"),
             (ATLAS_REGROW_SCENARIO, "test_standalone_atlas_regrow.gd"),
             (PACKED_PROJECTION_SCENARIO, "test_shared_asset_packed_projection.gd"),
+            (OBJECT_COVERAGE_SCENARIO, "test_object_screen_coverage_unthinned.gd"),
+            (OBJECT_RETURN_SCENARIO, "test_object_screen_return.gd"),
             (WORLD_UPGRADE_SCENARIO, "test_world_upgrade.gd")):
         source = RUNTIME_DIR / source_name
         if GDS_TESTS.get(scenario) != source or not source.is_file():

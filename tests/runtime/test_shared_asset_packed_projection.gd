@@ -53,6 +53,7 @@ func _main() -> void:
 		return
 	# The switch is read at start-up. Read it again for this renderer.
 	renderer.reload_pipeline_feature_set()
+	_deadline = Time.get_ticks_msec() + 60000
 	var problem := await _look("one", 1)
 	if problem.is_empty():
 		root.add_child(_right)
@@ -60,12 +61,17 @@ func _main() -> void:
 	_finish(problem)
 
 
-# The second node may need a few frames to enter. From the first frame with
-# both nodes drawn, every frame of the window must show both completely.
+# A node may need some time to enter. Wait for it by the clock, not by a number
+# of frames. From the first frame with all nodes drawn, every frame of the
+# window must show them completely. A frame that ends after the deadline does
+# not count.
 func _look(phase: String, nodes: int) -> String:
 	var checked := 0
-	for frame in range(1, 2 * WINDOW + 1):
+	var frame := 0
+	var last := "no frame was drawn"
+	while Time.get_ticks_msec() < _deadline:
 		await GsRuntimeReport.frame_drawn()
+		frame += 1
 		var image := root.get_texture().get_image()
 		var s := _left.get_renderer().get_render_stats()
 		var drawn: Dictionary = s.get("object_drawn_splats_by_instance", {})
@@ -73,6 +79,7 @@ func _look(phase: String, nodes: int) -> String:
 				"packed": s.get("raster_feature_packed_stage_data"), "reason": s.get("hlod_reason"),
 				"records": s.get("hlod_instance_region_records"), "drawn": drawn.values()}
 		_metrics[phase] = row
+		last = "hlod_reason %s, %d nodes drawn" % [row["reason"], drawn.size()]
 		if checked == 0 and (s.get("hlod_reason") != "active" or drawn.size() != nodes):
 			continue
 		if s.get("hlod_reason") != "active" or row["records"] != SHARED or row["drawn"] != ([SHARED] if nodes == 1 else [SHARED, SHARED]):
@@ -83,8 +90,11 @@ func _look(phase: String, nodes: int) -> String:
 			return "%s, frame %d: packed payloads are not in use" % [phase, frame]
 		if row["left"]["red"] != PROBE_COUNT or row["right"]["red" if nodes == 2 else "dark"] != PROBE_COUNT:
 			return "%s, frame %d: missing or misplaced splats" % [phase, frame]
+		if Time.get_ticks_msec() >= _deadline:
+			break
 		checked += 1
 		_report.ok()
 		if checked == WINDOW:
 			return ""
-	return "%s: too few complete frames" % phase
+	return "%s: timed out after %d frames waiting for %d drawn nodes in %d complete frames, got %d. Last frame: %s" % [
+			phase, frame, nodes, WINDOW, checked, last]

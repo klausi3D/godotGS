@@ -52,6 +52,30 @@ static GaussianSplatRenderer::StageResult _make_stage_result(
 	return result;
 }
 
+// A zero read back from an earlier pass cannot veto this pass's depth/compaction.
+// Only a fresh HLOD dispatch supplies both GPU counts. Keep the CPU sample and
+// its source frame intact, including when the actual GPU count is also zero.
+static bool _has_current_hlod_dispatch(const GaussianSplatRenderer *p_renderer,
+		const GaussianSplatRenderer::RenderFrameContext &p_context) {
+	if (p_context.pass_kind != GaussianSplatRenderer::RenderPassKind::MAIN_VIEW || !p_context.metrics ||
+			!p_renderer->has_instance_pipeline_buffers()) {
+		return false;
+	}
+	const auto &stage = p_context.metrics->sort_result;
+	const auto &sort = p_renderer->get_sorting_state();
+	const auto &buffers = p_renderer->get_instance_pipeline_buffers();
+	return stage.status == GaussianSplatRenderer::StageResult::StageStatus::SUCCESS && !stage.is_error &&
+			stage.route_uid == RenderRouteUID::INSTANCE_SORT_GPU &&
+			stage.input_domain == GaussianSplatRenderer::IndexDomain::CHUNK_REF &&
+			stage.output_domain == GaussianSplatRenderer::IndexDomain::SPLAT_REF &&
+			sort.sort_dispatch_frame == p_context.frame_id && sort.sort_dispatches_frame > 0 &&
+			sort.sorted_splat_count_source_frame != int64_t(p_context.frame_id) &&
+			buffers.hlod_relative && buffers.hlod_draw_count > 0 && buffers.max_visible_chunks > 0 &&
+			buffers.max_chunk_splats > 0 && buffers.max_visible_splats > 0 &&
+			GaussianSplatting::InstancePipelineContract::has_sort_buffers(buffers) &&
+			GaussianSplatting::InstancePipelineContract::has_raster_buffers(buffers);
+}
+
 static String _stage_status_label(GaussianSplatRenderer::StageResult::StageStatus p_status) {
 	switch (p_status) {
 		case GaussianSplatRenderer::StageResult::StageStatus::SUCCESS:
@@ -1940,12 +1964,12 @@ struct RenderPipelineStages::RasterStage {
 				RenderDataRD *p_render_data, uint32_t p_sorted_splat_count, GaussianSplatRenderer::IndexDomain p_sorted_index_domain,
 				const GaussianSplatRenderer::IFrameStateView &p_state_view,
 				GaussianSplatRenderer::IFrameMutationAccess &p_mutation_access,
-				RID &r_color_output, RID &r_depth_output, uint32_t &r_rastered_splat_count);
+				RID &r_color_output, RID &r_depth_output, uint32_t &r_rastered_splat_count, bool p_indirect_work);
 	bool try_reuse_cached_render(const GaussianSplatRenderer::RasterStageInput &p_input,
 			GaussianSplatRenderer::RasterStageOutput &r_output);
 	StageResult render_baseline_stage(const GaussianSplatRenderer::RasterStageInput &p_input,
 			GaussianSplatRenderer::RasterStageOutput &r_output, const StageResult &p_fallback_context,
-			uint64_t p_frame_start_usec);
+			uint64_t p_frame_start_usec, bool p_indirect_work);
 };
 
 struct RenderPipelineStages::CompositeStage {
@@ -2055,7 +2079,7 @@ struct RenderPipelineStages::RasterCompositeStage {
 					GaussianSplatRenderer::RenderFallbackReason::RASTER_REUSED_CACHED_RENDER);
 		} else {
 			r_raster_result = raster_stage->render_baseline_stage(raster_input, r_raster_output, StageResult(),
-					p_frame_start_usec);
+					p_frame_start_usec, raster_input.sorted_splat_count == 0 && _has_current_hlod_dispatch(renderer, p_context));
 		}
 		stamp_stage_result_contract(r_raster_result, "raster", String(),
 				raster_input.sorted_index_domain, GaussianSplatRenderer::IndexDomain::UNKNOWN,
@@ -2265,7 +2289,7 @@ Error RenderPipelineStages::RasterStage::render_tile_fallback(const Size2i &p_vi
 		RenderDataRD *p_render_data, uint32_t p_sorted_splat_count, GaussianSplatRenderer::IndexDomain p_sorted_index_domain,
 		const GaussianSplatRenderer::IFrameStateView &p_state_view,
 		GaussianSplatRenderer::IFrameMutationAccess &p_mutation_access,
-		RID &r_color_output, RID &r_depth_output, uint32_t &r_rastered_splat_count) {
+		RID &r_color_output, RID &r_depth_output, uint32_t &r_rastered_splat_count, bool p_indirect_work) {
 	r_rastered_splat_count = 0;
 	const GaussianSplatRenderer::IFrameStateView &state_view = p_state_view;
 	GaussianSplatRenderer::SubsystemState &subsystem_state = p_mutation_access.get_subsystem_state_mut();
@@ -2586,7 +2610,7 @@ Error RenderPipelineStages::RasterStage::render_tile_fallback(const Size2i &p_vi
 	}
 
 	// Handle zero splat count
-	if (render_params.splat_count == 0) {
+	if (render_params.splat_count == 0 && !p_indirect_work) {
 		performance_state.metrics.raster_path = "none";
 		performance_state.metrics.raster_path_reason = "No raster work";
 		performance_state.metrics.raster_compute_allowed =
@@ -2751,7 +2775,7 @@ bool RenderPipelineStages::RasterStage::try_reuse_cached_render(const GaussianSp
 RenderPipelineStages::StageResult RenderPipelineStages::RasterStage::render_baseline_stage(
 		const GaussianSplatRenderer::RasterStageInput &p_input,
 		GaussianSplatRenderer::RasterStageOutput &r_output, const StageResult &p_fallback_context,
-		uint64_t p_frame_start_usec) {
+		uint64_t p_frame_start_usec, bool p_indirect_work) {
 	GaussianSplatRenderer::FrameStateProvider fallback_provider(renderer);
 	const GaussianSplatRenderer::IFrameStateView &state_view =
 			p_input.state_view ? *p_input.state_view : fallback_provider;
@@ -2765,7 +2789,7 @@ RenderPipelineStages::StageResult RenderPipelineStages::RasterStage::render_base
 	Error fallback_err = render_tile_fallback(p_input.viewport_size, p_input.grid_size, p_input.viewport_format,
 			p_input.world_to_camera_transform, p_input.projection, p_input.render_projection,
 			p_input.render_data, p_input.sorted_splat_count, p_input.sorted_index_domain,
-			state_view, state_mut, r_output.color, r_output.depth, r_output.rastered_splat_count);
+			state_view, state_mut, r_output.color, r_output.depth, r_output.rastered_splat_count, p_indirect_work);
 	r_output.raster_path = performance_state.metrics.raster_path;
 	uint64_t fallback_end = OS::get_singleton()->get_ticks_usec();
 	const float render_time_ms = (fallback_end - fallback_start) / 1000.0f;
@@ -3089,7 +3113,7 @@ void RenderPipelineStages::render_sorted_splats_with_context(const GaussianSplat
 		composite_validation.record_event = false;
 		_finalize_stage_io(renderer, "composite", composite_io, composite_validation);
 	};
-	if (current_visible == 0) {
+	if (current_visible == 0 && !_has_current_hlod_dispatch(renderer, p_context)) {
 		performance_state.metrics.raster_path = "none";
 		_record_pipeline_event(renderer, "raster", "skip: no visible splats", current_visible, 0, false,
 				GaussianSplatRenderer::RenderFallbackReason::NO_VISIBLE_SPLATS,

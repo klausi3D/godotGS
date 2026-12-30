@@ -2767,6 +2767,8 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Standalone Atlas Replacement"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Standalone Atlas Regrow"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Shared Asset Packed Projection"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Object Screen Coverage Unthinned"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Object Screen Return"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Old World Imports Survive An Upgrade"), 1)
 
     def test_profile_wiring_deletions_fail_through_config_loader(self) -> None:
@@ -2776,7 +2778,7 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
                 "Wind Pushes Splats Into View", "Steady Effector Push On Splats", "Splat Objects At Rest",
                 "Splat Shadows In An Omni Lamp", "Splat Shadows Follow Light Energy", "Splat Normals In Sunlight", "Splat Light Matches Meshes", "Flat Splat Projection", "Transparent Objects And Splats",
                 "Standalone Object Replacement", "Early Standalone Object Replacement", "Standalone Atlas Replacement", "Standalone Atlas Regrow", "Shared Asset Packed Projection",
-                "Old World Imports Survive An Upgrade"):
+                "Object Screen Coverage Unthinned", "Object Screen Return", "Old World Imports Survive An Upgrade"):
             for profile in ("streaming-gpu-ci", "release-ci"):
                 with self.subTest(profile=profile, scenario=scenario), tempfile.TemporaryDirectory() as tmp:
                     mutated = copy.deepcopy(original)
