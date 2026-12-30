@@ -1240,8 +1240,9 @@ no owner decision.
   - A view that fits in both directions into the grid the last view was given draws into a part of it. Nothing is allocated, no pool
     is built, and the picture is the one of a grid of its own, pixel by pixel (64-bit sort keys, up to 65,536 tiles).
   - `provision_hlod_route_frame()` alone decides this. A larger grid is given back at once when the coarsest pool fits only without
-    it. Ten seconds after the last view that filled it, it goes if the smaller one fits beside it or the view lacks pages. It stays
-    while a view of this frame or the last one fills it.
+    it. Ten seconds after the last view that filled it, it goes if the smaller one fits beside it. If it does not and the view
+    lacks pages, the pool gives way first, to its coarsest one, and the view stays lit in the larger grid. Only a pool that cannot
+    give way lets the grid go first. It stays while a view of this frame or the last one fills it.
   - A lowered budget is not refused because of a grid the present view does not fill. The smaller grid is allocated under the old
     budget first, and the view stays lit. Where it finds no room, the pool gives way first. **Known gap (#1870):** where that is
     not enough either, the larger grid goes before the smaller one is there, and two frames are dark (measured: 2560 x 1440, then
@@ -1292,7 +1293,8 @@ no owner decision.
     scratch and the shadow caster that are allocated after it. The CPU view reservation is never in
     the route ledger and always counts as outstanding (P-M1).
   - `R_F = max(seed at K_res, measured demand)`. The measured demand is the largest overlap request
-    of the installed world's frames (`hlod_overlap_demand_peak_records`, kept per world). An admitted
+    of the installed world's frames (`hlod_overlap_demand_peak_records`, kept per world). The target an
+    admission has priced already is asked for too, but is no measured demand (#2012). An admitted
     world's overlap storage grows at most to `R_F`; a larger request is bounded and counted
     (`hlod_overlap_rf_bound_frames`), and the next admission of the same world prices the measured
     demand (P-m6).
