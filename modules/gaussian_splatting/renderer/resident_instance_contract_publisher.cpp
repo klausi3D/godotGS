@@ -3817,6 +3817,19 @@ static bool hlod_grid_filled_lately(const GaussianRenderFacadeState::ResourceSta
             p_state.hlod_requested_view_server_frame.since(p_state.hlod_grid_filled_frame) <= 1u;
 }
 
+// The largest view of this frame and the last. A refused world is admitted again when what an admission prices for it changes: compared
+// in the rounded pixels of the admission, never with those of a view.
+static Vector2i hlod_largest_asking_view(const GaussianRenderFacadeState::ResourceState &p_state) {
+    Vector2i asking = p_state.hlod_view_extent.allocated;
+    for (const Vector2i &size : { p_state.hlod_largest_view_size, p_state.hlod_largest_view_size_before }) {
+        if (int64_t(size.x) * size.y > int64_t(asking.x) * asking.y) { asking = size; }
+    }
+    return asking;
+}
+static uint64_t hlod_admission_pixels(const Vector2i &p_view) {
+    return uint64_t(gs_hlod_budget::quantize_view_extent(p_view.x)) * uint64_t(gs_hlod_budget::quantize_view_extent(p_view.y));
+}
+
 static bool hlod_can_reduce_paged_pool(const GaussianRenderFacadeState::ResourceState &p_state) {
     return p_state.hlod_streaming && !p_state.hlod_objects_only && p_state.hlod_snapshot.is_valid() &&
             p_state.hlod_snapshot->is_paged() && p_state.hlod_committed_edit.is_null() && !p_state.hlod_snapshot->has_edits();
@@ -3865,14 +3878,9 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
     const bool spare_grid = state.hlod_view_extent.allocated != drawn && drawn.x > 0 && drawn.y > 0 && !hlod_grid_filled_lately(state);
     // A world installed before its view is known is priced for the window. Refused, it is admitted again for the view that asks for it,
     // the largest one of this frame and the last, and then only when that size changes (#1934).
-    Vector2i asking = spare_grid ? drawn : state.hlod_view_extent.allocated;
-    if (!spare_grid) {
-        for (const Vector2i &size : { state.hlod_largest_view_size, state.hlod_largest_view_size_before }) {
-            if (int64_t(size.x) * size.y > int64_t(asking.x) * asking.y) { asking = size; }
-        }
-    }
+    const Vector2i asking = spare_grid ? drawn : hlod_largest_asking_view(state);
     const bool view_changed = refused && region_current && asking.x > 0 && asking.y > 0 &&
-            uint64_t(quantize_view_extent(asking.x)) * uint64_t(quantize_view_extent(asking.y)) != state.hlod_budget_classes.inputs.view_pixels;
+            hlod_admission_pixels(asking) != state.hlod_budget_classes.inputs.view_pixels;
     if (!g_changed && !pricing_changed && !view_changed) { return; }
     WorldDecision decision = admit_hlod_world(snapshot, get_max_splats(), setting, refused ? asking : Vector2i());
     if (decision.drops_transparent_order) {
@@ -6673,13 +6681,15 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                     pool_classes.inputs.overlap_sort.key_bits = tile->get_hlod_overlap_sort_key_bits();
                     const uint32_t seed = tile->clamp_hlod_overlap_records(gs_hlod_bundle::world_overlap_seed_records(
                             input->leaf_count, hlod_overlap_seed_budget(input)));
-                    const gs_hlod_budget::ClassInputs &taken = state.hlod_budget_classes.inputs;
-                    if (taken.view_pixels == pool_pixels && taken.view_bytes < grid) {
-                        // The admission took the world at min(48, measured) bytes per pixel of this very view. Where the full rate leaves
-                        // no room for the root, the pool is priced like that too: else the world is admitted and never drawn (#2012).
+                    if (!pool_classes.inputs.view_measured) {
+                        // The admission takes a world at min(48, measured) bytes per pixel. Where the full rate leaves no room for the root,
+                        // the pool is priced like that too, for the pixels it allocates (the admission rounds them up): else the world is
+                        // admitted and never drawn (#2012).
                         const uint64_t root = gs_hlod_budget::sat_mul(root_pages_min, gs_hlod_budget::sat_add(gs_hlod_budget::sat_mul(stream_config.page_splats,
                                 record_stride + pool_classes.inputs.scratch_bytes_per_record), page_bookkeeping_bytes));
-                        if (gs_hlod_budget::pool_classes_for_view(pool_classes.inputs, grid, pool_pixels, seed).w < root) { grid = taken.view_bytes; }
+                        if (gs_hlod_budget::pool_classes_for_view(pool_classes.inputs, grid, pool_pixels, seed).w < root) {
+                            grid = MIN(grid, hlod_view_bytes_for_size(tile, subsystem_state.output_compositor.ptr(), rd, view, pool_pixels));
+                        }
                     }
                     pool_classes = gs_hlod_budget::pool_classes_for_view(pool_classes.inputs, grid, pool_pixels, seed);
                     if (seed != UINT32_MAX) {
@@ -6842,10 +6852,12 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             // got, or not beside what the device holds, is refused as for a lowered budget (#2012). Another view, budget or object set admits it again.
             const auto refuse_unfit_world = [&]() {
                 if (!admitted || rebuild_beside || state.hlod_frame_over_budget_repricing || pool_pixels == 0) { return; }
-                gs_hlod_budget::WorldDecision decision = admit_hlod_world(input, get_max_splats(), state.hlod_budget_g_setting_mb, state.hlod_view_extent.allocated);
+                const Vector2i asking = hlod_largest_asking_view(state);
+                gs_hlod_budget::WorldDecision decision = admit_hlod_world(input, get_max_splats(), state.hlod_budget_g_setting_mb, asking);
                 if (decision.kind == gs_hlod_budget::WorldAdmission::STREAM && state.hlod_route_ledger.retiring_bytes() == 0 && !hlod_root_fits_beside(0u)) {
                     decision.kind = gs_hlod_budget::WorldAdmission::REFUSED;
                     decision.refusal = gs_hlod_budget::WorldRefusal::COARSEST_CUT_EXCEEDS_WORLD_CLASS;
+                    decision.classes.inputs.view_pixels = hlod_admission_pixels(asking); // Not the exact ones: the next frame would admit it again.
                 }
                 if (decision.kind == gs_hlod_budget::WorldAdmission::REFUSED) { apply_hlod_world_admission(input, decision); }
             };

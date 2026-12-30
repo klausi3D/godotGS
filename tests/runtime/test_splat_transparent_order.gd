@@ -50,6 +50,7 @@ const BESIDE := 48 # The transparent object beside the splats covers columns lef
 const RETRY_MSEC := 60_000 # RetryHold::HOLD_MSEC: a view without a texture tries again after this time.
 const BUDGET_VIEW := Vector2i(1024, 1024) # The textures take 20 MiB there.
 const BUDGET_OTHER_VIEW := Vector2i(1152, 648) # Does not hold BUDGET_VIEW, so that needs a grid of its own.
+const BUDGET_ROUNDED_VIEWS: Array[Vector2i] = [Vector2i(1280, 800), Vector2i(1920, 1080)] # The admission prices 1280x896 and 1920x1152.
 const BUDGET_WALL := 512 # Splats in a row.
 const BUDGET_ROOMY_MB := 1024
 const BUDGET_TOGGLE_MSEC := 30_000
@@ -598,24 +599,32 @@ func _budget_frames(label: String, world: GaussianSplatWorld3D, until: Callable,
 	return stats
 
 
-# The smallest budget, in steps of `step`, with which the world is still drawn. 0: not found.
-func _smallest_budget(resource: GaussianSplatWorld, from: int, step: int) -> int:
+# The smallest budget, in steps of `step`, with which the world is still drawn. 0: not found. The one below it refuses the world once,
+# and it stays refused.
+func _smallest_budget(resource: GaussianSplatWorld, from: int, step: int, size := BUDGET_VIEW) -> int:
 	var smallest := 0
 	var megabytes := from
 	while megabytes > 0:
-		var world := _budget_view(resource, megabytes, false)
+		var world := _budget_view(resource, megabytes, false, size)
 		var limit := mini(_deadline, Time.get_ticks_msec() + STARTUP_MSEC)
 		var drawn := 0
 		var refused := 0
 		while drawn < 12 and refused < 12:
 			await GsRuntimeReport.frame_drawn()
-			var there := _viewport.get_texture().get_image().get_pixelv(BUDGET_VIEW / 2).r > 0.4
+			var there := _viewport.get_texture().get_image().get_pixelv(size / 2).r > 0.4
 			drawn = drawn + 1 if there else 0
 			refused = refused + 1 if not there and world.get_renderer().get_render_stats()["hlod_budget_admission"] == "refused" else 0
 			if Time.get_ticks_msec() > limit:
-				_check(false, "budget: neither drawn nor refused in time with %d MiB" % megabytes)
+				_check(false, "budget: neither drawn nor refused in time with %d MiB in a view of %s" % [megabytes, size])
 				await _close_budget_view()
 				return 0
+		if refused >= 12:
+			var back := 0
+			for i in 120:
+				await GsRuntimeReport.frame_drawn()
+				back += 1 if world.get_renderer().get_render_stats()["hlod_budget_admission"] != "refused" else 0
+			var refusals := int(world.get_renderer().get_render_stats()["hlod_budget_admission_refusals"])
+			_check(back == 0 and refusals == 1, "budget: with %d MiB in a view of %s, the world was refused %d times and admitted again in %d of 120 pictures" % [megabytes, size, refusals, back])
 		await _close_budget_view()
 		if refused >= 12:
 			return smallest
@@ -704,6 +713,13 @@ func _run_budget() -> void:
 			_check(int(after["hlod_transparent_order_refusals"]) == 1, "budget_given_up: forcing premise: the textures were given up %s times, not once" % after["hlod_transparent_order_refusals"])
 			_check(Time.get_ticks_msec() - start < RETRY_MSEC / 2, "budget_given_up: the glass was right after %d ms" % (Time.get_ticks_msec() - start))
 			await _close_budget_view()
+
+		# Views with other sides than the admission prices: a world is drawn or refused in them too (#2012).
+		for size in BUDGET_ROUNDED_VIEWS:
+			var from := tight + ceili((size.x * size.y - pixels) * 48 / 1048576.0)
+			var least := await _smallest_budget(resource, from, half, size)
+			_metrics["budget_smallest_mb_%dx%d" % [size.x, size.y]] = least
+			_check(least > 0, "budget: forcing premise: no budget is too small for a view of %s" % size)
 	_set_budget(0)
 	DirAccess.remove_absolute(path)
 	_forced_fallbacks += _by_reason("route_budget_refused") + _by_reason("route_budget_waits") - maxi(counted, 0)
