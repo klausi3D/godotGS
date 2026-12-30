@@ -3303,6 +3303,37 @@ class BaselineQaJobScopeTests(unittest.TestCase):
         self.assertIsNone(re.search(r"\bdraft\b", self.jobs["gpu-tests"]["if"]),
                           "the decision belongs in the changes job, where it is reported")
 
+    @unittest.skipUnless(shutil.which("node"), "executing the changes job's script requires node")
+    def test_gpu_interfaces_request_production_evidence(self):
+        # #1017: the whole module already ran the GPU harness. Production evidence
+        # has its own switch, including for a rename out of the watched directory.
+        prefix = "modules/gaussian_splatting/interfaces/"
+        for event in ("pull_request", "merge_group"):
+            for change in (
+                {"filename": prefix + "gpu_sorting_pipeline.cpp"},
+                {"filename": "docs/moved.md", "previous_filename": prefix + "nested/compositor.h"},
+            ):
+                with self.subTest(event=event, change=change):
+                    flags = self._decide(event, [change])
+                    self.assertTrue(flags["run_gpu"])
+                    self.assertIs(flags.get("run_evidence"), True)
+            # Removing the assignment leaves runEvidence at its initial true.
+            other = self._decide(event, [{"filename": "modules/gaussian_splatting/interfaces_extra/x.cpp"}])
+            self.assertTrue(other["run_gpu"])
+            self.assertIs(other.get("run_evidence"), False)
+
+    def test_production_evidence_decision_reaches_the_collector(self):
+        # A correct decision in the JavaScript alone cannot start the collector.
+        self.assertEqual(self.jobs["changes"]["outputs"].get("run_evidence"), "${{ steps.decide.outputs.run_evidence }}")
+        job = self.jobs["gpu-tests"]
+        evidence = [step for step in job["steps"] if step.get("id") == "evidence"]
+        self.assertEqual(len(evidence), 1)
+        self.assertEqual(
+            " ".join(evidence[0].get("if", "").split()),
+            "${{ always() && needs.changes.outputs.run_evidence == 'true' && steps.godot_binary.outcome == 'success' }}",
+        )
+        self.assertRegex(evidence[0].get("run", ""), r"(?m)^\s*\./tests/ci/collect_production_evidence\.ps1\b")
+
     def test_the_gpu_job_runs_no_hosted_only_script(self):
         """Every tests/ script the filter keeps off the GPU runner is unused there."""
         job = self.jobs["gpu-tests"]

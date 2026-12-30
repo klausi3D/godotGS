@@ -22,11 +22,13 @@ const Content := preload("gs_combined_1_content.gd")
 
 const SCENARIOS := {"A": "GS-COMBINED-1 Variant A", "B": "GS-COMBINED-1 Variant B"}
 const FRAMES := 600
+const TIMING_COOLDOWN := 3  # Verdict P_MAX_FRAMES_BEHIND, the last submission's full reporting window.
 const FROZEN_START := 240
 const FROZEN_FRAMES := 120
 const STEP := 1.0 / 60.0
 const VIEW_SIZE := Vector2i(1280, 720)
 const WARMUP_TIMEOUT_MSEC := 240_000
+const WARMUP_STABLE_FRAMES := 30
 const RUN_TIMEOUT_MSEC := 900_000
 const BASELINE_TIMEOUT_MSEC := 120_000
 const BASELINE_STABLE_FRAMES := 120
@@ -38,7 +40,7 @@ const SCREENSHOT_FRAMES := [0, 100, 199, 240, 300, 399, 450, 599]
 const STATS_KEYS := [
 	"frame_count", "main_view_frame_count", "world_drawn_splats", "object_drawn_splats", "sort_input_sources",
 	"splat_composite_passes_frame", "route_skip_reason", "dropped_sources", "lights_dropped",
-	"shadow_casters_rastered", "shadow_no_caster_rastered", "shadow_light_frame", "shadow_light_pass_kinds", "ledger_bytes", "device_allocated_bytes",
+	"shadow_light_pass_kinds", "ledger_bytes", "device_allocated_bytes",
 	"ledger_budget_bytes", "silent_truncation_frames",
 	"hlod_reason", "hlod_active", "hlod_world_draw_records", "hlod_instance_draw_records",
 	"hlod_instance_admitted_objects", "hlod_instance_refused_objects", "hlod_instance_visible_objects",
@@ -63,6 +65,8 @@ const MEMORY_KEYS := [
 # P family: frame time plus its serial and lag. Resolved top-level first, then in the
 # nested dictionaries the renderer also publishes; the source is written to the record.
 const TIMING_KEYS := {
+	"gs_game_1_submission_frame": ["gs_game_1_submission_frame"],  # TESTS_ENABLED. Same clock as the GPU results.
+	"gpu_coherent_frame_serial": ["gpu_coherent_frame_serial"],
 	"gpu_frame_ms": ["gpu_frame_ms", "frame_gpu_ms", "gpu_frame_time_ms"],
 	"gpu_frame_valid": ["gpu_frame_valid", "frame_gpu_valid", "gpu_frame_time_valid"],
 	"gpu_timing_frame_serial": ["gpu_timing_frame_serial", "timing_frame_serial"],
@@ -85,6 +89,7 @@ var _skeleton: Skeleton3D
 var _character_root: Node3D
 var _sun: DirectionalLight3D
 var _omnis: Array = []
+var _omni_roofs: Array[MeshInstance3D] = []
 var _s3_mesh: MeshInstance3D
 var _cursor_px := Vector2.ZERO
 var _world_rays_ready := ERR_UNAVAILABLE  # prepare_ray_query_region()'s last answer for the whole world.
@@ -117,6 +122,10 @@ func _output_dir() -> String:
 
 func _on_screenshot(_frame: int, _path: String) -> void:
 	pass
+
+
+func _requires_split_screen() -> bool:
+	return true
 
 
 func _record_extras() -> Dictionary:
@@ -321,6 +330,7 @@ func _build_scene() -> void:
 		roof.position = ground - Content.SUN_DIRECTION * (Content.OMNI_ROOF_HEIGHT / -Content.SUN_DIRECTION.y)
 		roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		_scene.add_child(roof)
+		_omni_roofs.append(roof)
 	var floor_mi := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Content.S2_FLOOR_SIZE
@@ -1102,6 +1112,25 @@ func _request_capture(rd: RenderingDevice, frame: int) -> String:
 	return ""
 
 
+# Preserve the last judged viewport for the synchronous cross-check. Reading it back here would
+# discard pending timestamps, and reading the viewport after cooldown would compare different draws.
+func _save_last_view(rd: RenderingDevice) -> RID:
+	var texture := RenderingServer.texture_get_rd_texture(get_root().get_texture().get_rid())
+	var format := RDTextureFormat.new()
+	format.format = RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM  # Checked by _request_capture.
+	format.width = VIEW_SIZE.x
+	format.height = VIEW_SIZE.y
+	format.usage_bits = RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
+	var saved := rd.texture_create(format, RDTextureView.new())
+	if not saved.is_valid():
+		return RID()
+	var extent := Vector3(VIEW_SIZE.x, VIEW_SIZE.y, 1)
+	if rd.texture_copy(texture, saved, Vector3.ZERO, Vector3.ZERO, extent, 0, 0, 0, 0) != OK:
+		rd.free_rid(saved)
+		return RID()
+	return saved
+
+
 # Called between two frames: the compression runs on a worker thread, so it adds no GPU idle time there.
 func _store_capture(bytes: PackedByteArray, frame: int) -> void:
 	_capture_tasks.append(WorkerThreadPool.add_task(_compress_capture.bind(bytes, frame)))
@@ -1129,7 +1158,7 @@ func _captured_image(frame: int, format: Image.Format) -> Image:
 
 # The image rows of every recorded frame. Each frame's inputs are applied again and must give the digest recorded while the
 # frame was drawn: the CPU reference (camera, objects, skeleton) is then the one the image shows. No frame is drawn here.
-# `reference` is a synchronous get_image() of the last frame; its asynchronous copy must hold the same bytes.
+# `reference` is a synchronous readback of the saved last frame. Its asynchronous copy must hold the same bytes.
 func _measure_captures(frames: Array, reference: Image, deadline: int, shots: Dictionary) -> String:
 	if reference == null or reference.get_size() != VIEW_SIZE:
 		return "viewport capture missing at frame %d" % (frames.size() - 1)
@@ -1143,7 +1172,7 @@ func _measure_captures(frames: Array, reference: Image, deadline: int, shots: Di
 		if img == null:
 			return "viewport capture missing at frame %d" % f
 		if f == frames.size() - 1 and img.get_data() != reference.get_data():
-			return "the asynchronous capture of frame %d differs from get_image()" % f
+			return "the asynchronous capture of frame %d differs from the synchronous readback" % f
 		_apply_inputs(f, rec["t"])
 		if _input_digest(rec["t"]) != rec["input_digest"]:
 			return "the inputs of frame %d could not be reproduced for its measurement" % f
@@ -1174,7 +1203,230 @@ func _measure_captures(frames: Array, reference: Image, deadline: int, shots: Di
 
 
 # ------------------------------------------------------------------------------------------
+# Required V1 capture. The timed main run, including its delayed GPU results,
+# is over before either SubViewport exists. Only the two children draw the world.
+# The window shows the pair; the probes read each full-resolution source texture.
+
+
+func _split_view(side: int) -> SubViewport:
+	var view := SubViewport.new()
+	view.world_3d = root.find_world_3d()
+	view.size = VIEW_SIZE
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	view.msaa_3d = Viewport.MSAA_DISABLED
+	view.use_taa = false
+	_scene.add_child(view)
+	var camera := Camera3D.new()
+	camera.fov = _camera.fov
+	camera.near = _camera.near
+	camera.far = _camera.far
+	view.add_child(camera)
+	camera.make_current()
+	var panel := TextureRect.new()
+	panel.texture = view.get_texture()
+	panel.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	panel.size = Vector2(VIEW_SIZE) * 0.5
+	panel.position = Vector2(side * panel.size.x, panel.size.y * 0.5)
+	_scene.add_child(panel)
+	return view
+
+
+static func _split_pose(xf: Transform3D) -> Array:
+	var pose := []
+	for v in [xf.origin, xf.basis.x, xf.basis.y, xf.basis.z]:
+		pose.append_array([v.x, v.y, v.z])
+	return pose
+
+
+func _split_stats(renderer: GaussianSplatRenderer) -> Dictionary:
+	# A single consuming read per server frame. Rendering order need not match
+	# screen order. Never fill gaps from the renderer's last-view counters.
+	var pair: Array = renderer.call("test_get_split_view_stats")
+	var by_id := {}
+	for row in pair:
+		if not row.has("viewport_id") or not row.has("server_frame"):
+			return {}
+		var key := str(row["viewport_id"])
+		if by_id.has(key):
+			return {}
+		row["viewport_id"] = key
+		by_id[key] = row
+	return by_id
+
+
+func _split_sample(view: Dictionary, camera: Camera3D, image: Image, frame: int, t: float,
+		engine_frame: int, pose: Array, stats: Dictionary) -> String:
+	var row := {"frame": frame, "t": t, "engine_frame": engine_frame, "camera": pose,
+			"viewport_id": stats["viewport_id"], "server_frame": stats["server_frame"], "stats": stats}
+	if stats.get("camera_transform") is Transform3D:
+		row["rendered_camera"] = _split_pose(stats["camera_transform"])
+	stats.erase("camera_transform")
+	var by_instance: Variant = stats.get("object_drawn_splats_by_instance")
+	if by_instance is Dictionary:
+		var drawn := []
+		for obj in _objects:
+			drawn.append(by_instance.get(obj.get_instance_id()))
+		stats["object_drawn_splats"] = drawn
+	stats.erase("object_drawn_splats_by_instance")
+	image.convert(Image.FORMAT_RGBA8)
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(image.get_data())
+	row["frame_digest"] = ctx.finish().hex_encode()
+	# The same CPU geometry and occlusion test as A1/A4, projected from
+	# this camera. Nothing yields while the helpers use this view.
+	var main := _camera
+	_camera = camera
+	_build_sphere_cache()
+	row["frustum_objects"] = _frustum_objects()
+	row["a4_probes"] = _measure_a4(image, _character_boxes())
+	# Exclusions also belong to one camera and one draw, even when poses repeat.
+	var viewport_id := str(camera.get_viewport().get_viewport_rid().get_id())
+	for probe in row["a4_probes"]:
+		probe["viewport_id"] = viewport_id
+		probe["server_frame"] = row["server_frame"]
+	_camera = main
+	view["frames"].append(row)
+	if frame in SCREENSHOT_FRAMES:
+		var path := "%s/split_%s_%03d.png" % [_out_dir, view["viewport_id"], frame]
+		if image.save_png(path) != OK:
+			return "cannot save " + path
+		view["screenshots"][str(frame)] = path
+	return ""
+
+
+func _split_frames(renderer: GaussianSplatRenderer, views: Array[SubViewport], run: Dictionary) -> String:
+	var records: Array = run["views"]
+	var deadline := Time.get_ticks_msec() + WARMUP_TIMEOUT_MSEC
+	var stable := 0
+	var frame := 0
+	while frame < FRAMES:
+		var warming := stable < WARMUP_STABLE_FRAMES
+		var frozen := frame >= FROZEN_START and frame < FROZEN_START + FROZEN_FRAMES
+		var t := (FROZEN_START if frozen else frame) * STEP
+		_apply_inputs(frame, t)
+		for side in 2:
+			# Stay within the reference camera's sweep. Even in the frozen
+			# segment the eyes are 60 cm apart and look at the same target.
+			var eye := _camera.global_position
+			eye.x = 0.5 * (eye.x + (2 * side - 1) * Content.CAMERA_SWAY.x)
+			views[side].get_camera_3d().look_at_from_position(eye, Content.CAMERA_TARGET)
+		await RenderingServer.frame_pre_draw
+		var engine_frame := Engine.get_frames_drawn()
+		var poses := []
+		for view in views:
+			poses.append(_split_pose(view.get_camera_3d().global_transform))
+		await GsRuntimeReport.frame_drawn()
+		var images: Array[Image] = []
+		for view in views:
+			var image := view.get_texture().get_image()
+			if image == null or image.get_size() != VIEW_SIZE:
+				return "missing or wrong-sized viewport image at frame %d" % frame
+			images.append(image)
+		# Capture what the window displayed, including panel placement and scaling,
+		# on the same draw as both source images.
+		if not warming and frame in SCREENSHOT_FRAMES:
+			var texture := root.get_texture()
+			var window: Image = texture.get_image() if texture != null else null
+			if window == null or window.is_empty() or window.get_size() != VIEW_SIZE:
+				return "missing or wrong-sized split window image at frame %d" % frame
+			var path := "%s/split_root_%03d.png" % [_out_dir, frame]
+			if window.save_png(path) != OK:
+				return "cannot save " + path
+			run["screenshots"][str(frame)] = path
+		var pair := _split_stats(renderer)
+		if Time.get_ticks_msec() > deadline:
+			return "split warm-up timed out" if warming else "split run timed out at frame %d" % frame
+		var left: String = records[0]["viewport_id"]
+		var right: String = records[1]["viewport_id"]
+		var paired: bool = pair.size() == 2 and pair.has(left) and pair.has(right) and pair[left]["server_frame"] == pair[right]["server_frame"]
+		if warming:
+			var ready: bool = paired
+			for stats in pair.values():
+				ready = ready and int(stats.get("hlod_world_draw_records", 0)) > 0 and int(stats.get("hlod_instance_draw_records", 0)) > 0
+			stable = stable + 1 if ready else 0
+			if stable == WARMUP_STABLE_FRAMES:
+				for record in records:
+					var stats: Dictionary = pair[record["viewport_id"]]
+					var serial := _copy_keys(stats, ["viewport_id", "server_frame", "frame_count", "main_view_frame_count"])
+					serial["engine_frame"] = engine_frame
+					record["serial_before"] = serial
+				deadline = Time.get_ticks_msec() + RUN_TIMEOUT_MSEC
+		else:
+			if not paired:
+				return "no matching server-frame pair at frame %d" % frame
+			for side in 2:
+				var record: Dictionary = records[side]
+				var problem := _split_sample(record, views[side].get_camera_3d(), images[side], frame, t,
+						engine_frame, poses[side], pair[record["viewport_id"]])
+				if problem != "":
+					return problem
+			frame += 1
+		# With a render thread frame_drawn() already waited for this tick.
+		if not GsRuntimeReport.has_render_thread():
+			await process_frame
+	return ""
+
+
+func _split_screen(renderer: GaussianSplatRenderer) -> Dictionary:
+	var run := {"schema": "gs-combined-1/split/v1", "variant": _variant_id, "complete": false,
+			"problem": "split capture unavailable", "size": [VIEW_SIZE.x, VIEW_SIZE.y], "frames_requested": FRAMES,
+			"views": [], "screenshots": {}}
+	if renderer == null or not renderer.has_method("test_set_split_viewports") or not renderer.has_method("test_get_split_view_stats"):
+		run["problem"] = "split capture requires the per-view counters of a tests-enabled build"
+		return run
+	await process_frame
+	root.disable_3d = true
+	var views: Array[SubViewport] = [_split_view(0), _split_view(1)]
+	for view in views:
+		run["views"].append({"viewport_id": str(view.get_viewport_rid().get_id()),
+				"world_id": str(view.find_world_3d().scenario.get_id()), "frames": [], "screenshots": {}})
+	if renderer.call("test_set_split_viewports", views[0].get_viewport_rid(), views[1].get_viewport_rid()) == true:
+		run["problem"] = await _split_frames(renderer, views, run)
+		renderer.call("test_set_split_viewports", RID(), RID())
+		run["complete"] = run["problem"] == ""
+	return run
+
+
+# ------------------------------------------------------------------------------------------
 # Run
+
+
+# Current frame only. Godot names a light by scene instance RID. Keep a missing entry absent,
+# a malformed one visible and a changed RID distinct from the lamp that warmed the atlas.
+func _shadow_snapshot(stats: Dictionary) -> Dictionary:
+	var out := _copy_keys(stats, ["frame_count", "main_view_frame_count", "shadow_light_frame", "shadow_caster_frame",
+			"shadow_caster_passes_cast", "shadow_caster_passes_refused", "shadow_no_caster_rastered", "shadow_light_overflow_passes"])
+	if stats.has("shadow_casters_rastered"):
+		out["shadow_casters_rastered_total"] = stats["shadow_casters_rastered"]
+	var lights := {"directional": _sun}
+	var roof_x := {}
+	for k in range(_omnis.size()):
+		var label := "omni_%d" % k
+		lights[label] = _omnis[k]
+		roof_x[label] = _omni_roofs[k].global_position.x
+	out["shadow_run"] = _world_stamp
+	out["shadow_roof_x"] = roof_x
+	var ids := {}
+	var per_light = stats.get("shadow_casters_rastered_per_light")
+	var kinds = stats.get("shadow_light_pass_kinds")
+	var named := {}
+	var faces := {}
+	for label in lights:
+		var light: Light3D = lights[label]
+		var rid := light.get_instance().get_id()
+		if light.shadow_enabled:
+			ids[label] = str(rid) # Preserve all bits across JSON.
+		if per_light is Dictionary and per_light.has(rid):
+			named[label] = per_light[rid]
+		if kinds is Dictionary and kinds.has(rid):
+			faces[label] = kinds[rid]
+	out["shadow_light_ids"] = ids
+	if per_light is Dictionary:
+		out["shadow_casters_rastered"] = named
+	if kinds is Dictionary:
+		out["shadow_light_faces"] = faces
+	return out
 
 
 func _run() -> void:
@@ -1234,7 +1486,13 @@ func _run() -> void:
 	# (#1519), so the first recorded frame is never fresh by default. Absent key stays absent.
 	var serial_before := {}
 	_world_rays_ready = _prepare_world_rays()
-	while stable < 30:
+	# After readiness, move each shadow-casting roof within its own lamp's range for one
+	# draw and restore it for the next. Keep both draws outside the 600 gameplay frames.
+	var rest: Array[Vector3] = []
+	for roof in _omni_roofs:
+		rest.append(roof.position)
+	var probe := {}
+	while stable < WARMUP_STABLE_FRAMES + 2:
 		await RenderingServer.frame_post_draw
 		if _world_rays_ready == ERR_BUSY:
 			_world_rays_ready = _prepare_world_rays()
@@ -1245,17 +1503,30 @@ func _run() -> void:
 			break
 		warm["frames"] += 1
 		var r := _renderer()
+		var st: Dictionary = r.get_render_stats() if r != null else {}
+		if stable == WARMUP_STABLE_FRAMES:
+			probe["moved"] = {"engine_frame": Engine.get_frames_drawn(), "stats": _shadow_snapshot(st)}
+			for k in range(_omni_roofs.size()):
+				_omni_roofs[k].position = rest[k]
 		if r == null:
+			stable = 0
 			continue
-		var st := r.get_render_stats()
 		warm["memory"].append(_copy_keys(st, MEMORY_KEYS))
-		serial_before = {"engine_frame": Engine.get_frames_drawn()}
+		serial_before = {"engine_frame": Engine.get_frames_drawn(),
+				"gs_game_1_submission_frame": _resolve_timing(st)["values"].get("gs_game_1_submission_frame")}
 		if st.has("main_view_frame_count"):
 			serial_before["main_view_frame_count"] = st["main_view_frame_count"]
 		var ready := r.has_rendered_content() and _world_rays_ready != ERR_BUSY
 		ready = ready and str(st.get("hlod_reason", "")) == "active" and int(st.get("hlod_world_draw_records", 0)) > 0 and int(st.get("hlod_instance_draw_records", 0)) > 0
 		stable = stable + 1 if ready else 0
-	warm["ready"] = stable >= 30
+		if stable == WARMUP_STABLE_FRAMES:
+			probe = {"scenario": _scenario_name(), "before": {"engine_frame": Engine.get_frames_drawn(), "stats": _shadow_snapshot(st)}}
+			for k in range(_omni_roofs.size()):
+				_omni_roofs[k].position = rest[k] + Vector3.RIGHT * 0.25
+		elif stable == WARMUP_STABLE_FRAMES + 2:
+			probe["restored"] = {"engine_frame": Engine.get_frames_drawn(), "stats": _shadow_snapshot(st)}
+	warm["shadow_probe"] = probe
+	warm["ready"] = stable >= WARMUP_STABLE_FRAMES + 2
 	if not warm["ready"]:
 		_fail("warm-up not ready within %d ms (%d frames, %d stable): the world and objects never both drew in time" % [WARMUP_TIMEOUT_MSEC, warm["frames"], stable])
 		return
@@ -1282,18 +1553,7 @@ func _run() -> void:
 			stats_keys_frame0 = stats.keys()
 		var copied := _copy_keys(stats, STATS_KEYS)
 		copied.merge(_copy_keys(stats, MEMORY_KEYS))
-		# S1 uses fixture light names; the engine keys by scene instance RID (Light3D.get_instance()).
-		# Keep missing lights absent so the verdict diagnoses missing evidence instead of a fabricated zero.
-		if stats.has("shadow_casters_rastered_per_light") and stats["shadow_casters_rastered_per_light"] is Dictionary:
-			if copied.has("shadow_casters_rastered"):
-				copied["shadow_casters_rastered_total"] = copied["shadow_casters_rastered"]
-			var per_light: Dictionary = stats["shadow_casters_rastered_per_light"]
-			var named := {}
-			for light_name in shadow_light_ids:
-				var light_id: int = shadow_light_ids[light_name]
-				if per_light.has(light_id):
-					named[light_name] = per_light[light_id]
-			copied["shadow_casters_rastered"] = named
+		copied.merge(_shadow_snapshot(stats))
 		# A1 (#1313): the renderer keys each object's drawn splats by the node's instance id; the verdict indexes them by
 		# the harness's object order (the frustum mask's indices). An object the renderer did not report stays null (missing).
 		if stats.has("object_drawn_splats_by_instance") and stats["object_drawn_splats_by_instance"] is Dictionary:
@@ -1303,21 +1563,6 @@ func _run() -> void:
 				var key: int = obj.get_instance_id()
 				drawn.append(by_instance[key] if by_instance.has(key) else null)
 			copied["object_drawn_splats"] = drawn
-		# S1 per light face (PR-3): each named light's pass outcomes, so the verdict can tell a face proven empty by its
-		# view list from a face that rastered nothing without proof. Missing lights or keys stay absent (never zero).
-		if stats.has("shadow_light_pass_kinds") and stats["shadow_light_pass_kinds"] is Dictionary:
-			var kinds: Dictionary = stats["shadow_light_pass_kinds"]
-			var faces := {}
-			for light_name in shadow_light_ids:
-				var light_id: int = shadow_light_ids[light_name]
-				if kinds.has(light_id) and kinds[light_id] is Dictionary:
-					var kind: Dictionary = kinds[light_id]
-					var face := {}
-					for face_key in ["passes", "cast_passes", "no_caster_passes", "proven_empty_passes"]:
-						if kind.has(face_key):
-							face[face_key] = kind[face_key]
-					faces[light_name] = face
-			copied["shadow_light_faces"] = faces
 		var timing := _resolve_timing(stats)
 		for key in timing["values"]:
 			copied[key] = timing["values"][key]
@@ -1330,9 +1575,30 @@ func _run() -> void:
 			return
 		rec["input_digest"] = _input_digest(t)
 		frames.append(rec)
-	# The one synchronous readback, after the last recorded frame: it completes every pending copy, and it is the control
-	# of the asynchronous copies. It costs no timing: no later view would have read the timestamps it discards.
-	var measure_error := _measure_captures(frames, get_root().get_texture().get_image(), deadline, shots)
+	var saved := _save_last_view(rd)
+	if not saved.is_valid():
+		_fail("could not save the last viewport for the synchronous capture check")
+		return
+	# These draws only observe delayed results. No new inputs, judged frames or capture samples.
+	var timing_cooldown := []
+	for i in range(TIMING_COOLDOWN):
+		await RenderingServer.frame_post_draw
+		if Time.get_ticks_msec() > deadline:
+			rd.free_rid(saved)
+			_fail("run exceeded its wall-clock bound at timing cooldown %d" % i)
+			return
+		var stats: Dictionary = renderer.get_render_stats() if renderer != null else {}
+		var observation: Dictionary = _resolve_timing(stats)["values"]
+		observation.merge(_copy_keys(stats, ["main_view_frame_count"]))
+		timing_cooldown.append({"engine_frame": Engine.get_frames_drawn(), "stats": observation})
+	# Only now can a synchronous readback flush the device and finish any pending copies.
+	var reference_bytes := rd.texture_get_data(saved, 0)
+	rd.free_rid(saved)
+	if reference_bytes.size() != VIEW_SIZE.x * VIEW_SIZE.y * 4:
+		_fail("could not read back the last saved viewport")
+		return
+	var reference := Image.create_from_data(VIEW_SIZE.x, VIEW_SIZE.y, false, Image.FORMAT_RGBA8, reference_bytes)
+	var measure_error := _measure_captures(frames, reference, deadline, shots)
 	if measure_error != "":
 		_fail(measure_error)
 		return
@@ -1369,10 +1635,13 @@ func _run() -> void:
 		"serial_before": serial_before,
 		"stats_keys_frame0": stats_keys_frame0,
 		"timing_sources": timing_sources,
+		"timing_cooldown": timing_cooldown,
 		"screenshots": shots,
 		"frames": frames,
 	}
 	_record.merge(_record_extras())
+	if _requires_split_screen():
+		_record["split_screen"] = await _split_screen(renderer)
 	var record_path := "%s/record.json" % _out_dir
 	var fa := FileAccess.open(record_path, FileAccess.WRITE)
 	if fa == null:
@@ -1380,6 +1649,9 @@ func _run() -> void:
 		return
 	fa.store_string(JSON.stringify(_record))
 	fa.close()
+	if _requires_split_screen() and _record.get("split_screen", {}).get("complete") != true:
+		_fail("split screen: %s" % _record.get("split_screen", {}).get("problem", "missing capture"))
+		return
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify({
 		"gs_combined_1_status": "record_complete", "variant": _variant_id, "record_path": record_path,
 		"frames": frames.size(), "warmup": warm, "world_streamed": world["streamed"], "gpu_adapter": adapter,

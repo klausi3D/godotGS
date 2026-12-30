@@ -244,7 +244,10 @@ GDS_TESTS: Dict[str, Path] = {
     "Splat Shadows Follow Light Energy": RUNTIME_DIR / "test_splat_shadow_light_energy.gd",
     "Splat Normals In Sunlight": RUNTIME_DIR / "test_splat_normals_lighting.gd",
     "Splat Light Matches Meshes": RUNTIME_DIR / "test_splat_light_linear.gd",
+    "Flat Splat Projection": RUNTIME_DIR / "test_flat_splat_projection.gd",
     "Transparent Objects And Splats": RUNTIME_DIR / "test_splat_transparent_order.gd",
+    "Standalone Object Replacement": RUNTIME_DIR / "test_standalone_object_replacement.gd",
+    "Early Standalone Object Replacement": RUNTIME_DIR / "test_standalone_object_replacement_early.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "Splat Collision": RUNTIME_DIR / "test_splat_collision.gd",
     "Splat World Collision": RUNTIME_DIR / "test_splat_world_collision.gd",
@@ -276,7 +279,10 @@ OMNI_SHADOW_SCENARIO = "Splat Shadows In An Omni Lamp"
 SHADOW_ENERGY_SCENARIO = "Splat Shadows Follow Light Energy"
 NORMALS_SCENARIO = "Splat Normals In Sunlight"
 LIGHT_LINEAR_SCENARIO = "Splat Light Matches Meshes"
+FLAT_SPLAT_SCENARIO = "Flat Splat Projection"
 TRANSPARENT_ORDER_SCENARIO = "Transparent Objects And Splats"
+OBJECT_REPLACEMENT_SCENARIO = "Standalone Object Replacement"
+EARLY_OBJECT_REPLACEMENT_SCENARIO = "Early Standalone Object Replacement"
 WORLD_UPGRADE_SCENARIO = "Old World Imports Survive An Upgrade"
 WORLD_STREAMING_GATE_SCENARIO = "World Streaming Gate"
 HLOD_STREAMING_STRESS_SCENARIO = "HLOD Streaming Stress"
@@ -414,8 +420,17 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     "GDScript: Splat Light Matches Meshes": ScenarioFixtureContract(
         GDS_TESTS["Splat Light Matches Meshes"], ()
     ),
+    "GDScript: Flat Splat Projection": ScenarioFixtureContract(
+        GDS_TESTS["Flat Splat Projection"], ()
+    ),
     "GDScript: Transparent Objects And Splats": ScenarioFixtureContract(
         GDS_TESTS["Transparent Objects And Splats"], ()
+    ),
+    "GDScript: Standalone Object Replacement": ScenarioFixtureContract(
+        GDS_TESTS["Standalone Object Replacement"], ()
+    ),
+    "GDScript: Early Standalone Object Replacement": ScenarioFixtureContract(
+        GDS_TESTS["Early Standalone Object Replacement"], ()
     ),
     # Its editor project (imported_source_editor_project/) writes every source file from fixed seeds.
     "GDScript: Imported Splat Sources Survive Scene Save": ScenarioFixtureContract(
@@ -1958,7 +1973,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
             COLOR_GRADING_SCENARIO,
             ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
             EFFECTOR_PUSH_SCENARIO, REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, SHADOW_ENERGY_SCENARIO, NORMALS_SCENARIO, LIGHT_LINEAR_SCENARIO, TRANSPARENT_ORDER_SCENARIO, WORLD_UPGRADE_SCENARIO, WORLD_STREAMING_GATE_SCENARIO,
-            HLOD_STREAMING_STRESS_SCENARIO)}:
+            HLOD_STREAMING_STRESS_SCENARIO, FLAT_SPLAT_SCENARIO, OBJECT_REPLACEMENT_SCENARIO, EARLY_OBJECT_REPLACEMENT_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
         # an explicit caller project still has precedence.
@@ -1988,7 +2003,8 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
             command.extend(["--audio-driver", "Dummy"])
     if script in (GDS_TESTS[HLOD_MOVING_NODES_SCENARIO], GDS_TESTS[ANIMATED_REGIONS_SCENARIO], GDS_TESTS[PHYSICS_INTERPOLATION_SCENARIO],
             GDS_TESTS[WORLD_CHANGE_SCENARIO], GDS_TESTS[WORLD_EFFECTOR_INTERPOLATION_SCENARIO],
-            GDS_TESTS[WIND_EDGE_SCENARIO], GDS_TESTS[EFFECTOR_PUSH_SCENARIO], GDS_TESTS[REST_COST_SCENARIO]):
+            GDS_TESTS[WIND_EDGE_SCENARIO], GDS_TESTS[EFFECTOR_PUSH_SCENARIO], GDS_TESTS[REST_COST_SCENARIO],
+            GDS_TESTS[OBJECT_REPLACEMENT_SCENARIO], GDS_TESTS[EARLY_OBJECT_REPLACEMENT_SCENARIO]):
         # One frame is one animation step; the scenarios refuse any other step.
         command.extend(["--fixed-fps", "60"])
     script_arg: Path
@@ -2246,7 +2262,10 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (SHADOW_ENERGY_SCENARIO, "test_splat_shadow_light_energy.gd"),
             (NORMALS_SCENARIO, "test_splat_normals_lighting.gd"),
             (LIGHT_LINEAR_SCENARIO, "test_splat_light_linear.gd"),
+            (FLAT_SPLAT_SCENARIO, "test_flat_splat_projection.gd"),
             (TRANSPARENT_ORDER_SCENARIO, "test_splat_transparent_order.gd"),
+            (OBJECT_REPLACEMENT_SCENARIO, "test_standalone_object_replacement.gd"),
+            (EARLY_OBJECT_REPLACEMENT_SCENARIO, "test_standalone_object_replacement_early.gd"),
             (WORLD_UPGRADE_SCENARIO, "test_world_upgrade.gd")):
         source = RUNTIME_DIR / source_name
         if GDS_TESTS.get(scenario) != source or not source.is_file():

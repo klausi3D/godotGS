@@ -2245,17 +2245,7 @@ Error TileRenderer::_ensure_resources(const Vector2i &p_size, int p_tile_size, R
 		// next to the new ones for the frame delay at every step of a window drag. What it holds is never read: a frame's COUNT and
 		// EMIT write a splat's slot before any of its overlap records exist.
 		debug_stats.free_buffers(device);
-		// initialize() can pre-create the raster pipeline from a format hint
-		// before any targets exist. The first grid has nothing to destroy.
-		// Dispatch checks the real framebuffer format before using the hint.
-		const bool first_grid = grid_state.allocated_size == Vector2i() && !render_targets.tile_framebuffer.is_valid() &&
-				!render_targets.output_texture.is_valid() && !render_targets.depth_texture.is_valid() && !render_targets.normal_texture.is_valid() &&
-				!render_targets.output_texture_external.is_valid() && !render_targets.depth_texture_external.is_valid() &&
-				!render_targets.resolved_texture.is_valid() && !render_targets.resolved_depth_texture.is_valid() &&
-				!render_targets.resolved_texture_external.is_valid() && !render_targets.resolved_depth_texture_external.is_valid();
-		if (!first_grid || !shader_resources.tile_raster_pipeline.is_valid()) {
-			_destroy_output_textures();
-		}
+		_destroy_output_textures();
 		render_targets.depth_texture_copy_compatible = false;
 
         _update_tile_dimensions(p_size, allocated);
