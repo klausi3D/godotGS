@@ -1,5 +1,12 @@
 var NAVTREEINDEX24 =
 {
+"namespaceFloat16Utils.html#afbd8cadebbee8d40ded6edf3a4196859":[0,0,0,8],
+"namespaceGPUSortingConstants.html":[0,0,14],
+"namespaceGPUSortingConstants.html#a275b1787bebeb947be42da11d9fcf2b6":[0,0,14,1],
+"namespaceGPUSortingConstants.html#a386910878e8a6f080fb15ab25765dd35":[0,0,14,6],
+"namespaceGPUSortingConstants.html#a4f06ef675f58099e57864a2ff554232e":[0,0,14,0],
+"namespaceGPUSortingConstants.html#a71a65d19d1b332d57880c962ce201ee8":[0,0,14,3],
+"namespaceGPUSortingConstants.html#a8be0606e65c1d0ae544dd5ca8e4bd729":[0,0,14,4],
 "namespaceGPUSortingConstants.html#abb04a6e7836b1cee8774df6774487e2a":[0,0,14,5],
 "namespaceGPUSortingConstants.html#add1c3e8e25f968cd13d455603455feeb":[0,0,14,2],
 "namespaceGSUploadSizing.html":[0,0,64],
@@ -242,12 +249,5 @@ var NAVTREEINDEX24 =
 "namespaceGaussianSplatting_1_1GpuPassTiming.html#a07d2ebc7d843be2821ed2085ce182f15":[0,0,12,2,20],
 "namespaceGaussianSplatting_1_1GpuPassTiming.html#a0cfe181a3b715bcf64388c19f655d58b":[0,0,12,2,30],
 "namespaceGaussianSplatting_1_1GpuPassTiming.html#a22d53e8de109bffd29e1141ce410b990":[0,0,12,2,25],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16cab":[0,0,12,2,11],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba0b2a6261a7e97c49e966126ea4b01a6e":[0,0,12,2,11,0],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba1064347ccf7a6765caf9993dededbf51":[0,0,12,2,11,2],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba2772e873bc541100d7ea56c3c75307ff":[0,0,12,2,11,9],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba3315c8a1690c4c48efaeab9526bdc0e5":[0,0,12,2,11,13],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba3492d880bcf33d50cf5d8cfdfac8d235":[0,0,12,2,11,6],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba353a216c4ad11a22fc6f81b0f3da4649":[0,0,12,2,11,7],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16caba3d0662b106d915ae28b9405ade35bd5c":[0,0,12,2,11,5]
+"namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16cab":[0,0,12,2,11]
 };

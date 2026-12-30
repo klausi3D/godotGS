@@ -1,5 +1,12 @@
 var NAVTREEINDEX20 =
 {
+"classgs__transparent__order_1_1SplatBounds.html":[1,0,40,1],
+"classgs__transparent__order_1_1SplatBounds.html#a4d1254b8c1e13b97c9ba68b06b523145":[0,0,55,1,0],
+"classgs__transparent__order_1_1SplatBounds.html#a4d1254b8c1e13b97c9ba68b06b523145":[1,0,40,1,0],
+"classgs__transparent__order_1_1SplatBounds.html#a4e6b886709f227239308f988f0cc503b":[0,0,55,1,1],
+"classgs__transparent__order_1_1SplatBounds.html#a4e6b886709f227239308f988f0cc503b":[1,0,40,1,1],
+"classgs__transparent__order_1_1SplatBounds.html#a66b2e0ec8c3fe8790b907516dc5fd53c":[0,0,55,1,2],
+"classgs__transparent__order_1_1SplatBounds.html#a66b2e0ec8c3fe8790b907516dc5fd53c":[1,0,40,1,2],
 "classgs__world__frame_1_1OriginShiftHook.html":[0,0,58,2],
 "classgs__world__frame_1_1OriginShiftHook.html":[1,0,42,2],
 "classgs__world__frame_1_1OriginShiftHook.html#a3fcbea4705f5dfd34dd4e53907c61547":[0,0,58,2,1],
@@ -242,12 +249,5 @@ var NAVTREEINDEX20 =
 "functions_vars_c.html":[1,3,2,3],
 "functions_vars_d.html":[1,3,2,4],
 "functions_vars_e.html":[1,3,2,5],
-"functions_vars_f.html":[1,3,2,6],
-"functions_vars_g.html":[1,3,2,7],
-"functions_vars_h.html":[1,3,2,8],
-"functions_vars_i.html":[1,3,2,9],
-"functions_vars_j.html":[1,3,2,10],
-"functions_vars_k.html":[1,3,2,11],
-"functions_vars_l.html":[1,3,2,12],
-"functions_vars_m.html":[1,3,2,13]
+"functions_vars_f.html":[1,3,2,6]
 };

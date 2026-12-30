@@ -7,6 +7,7 @@ var structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate =
     [ "borrows_outputs", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a4a425d48403d54622968517cdbe56cbf", null ],
     [ "bridge_root", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a90f85c32a4c37037aa70fffce546d9f4", null ],
     [ "device_id", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a6bf894037f403890e0c53514c37e67a5", null ],
+    [ "donor_root", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#af5947ab1356491b0d88bdb9ae4e6fffc", null ],
     [ "edited", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a7e5120fac5faf9fdde65305c5456a989", null ],
     [ "frames", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#ad02113c7af668a88c730ad04871fd7e7", null ],
     [ "grading_generation", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a7aa09411450fc0b936df5ddda95aa2e1", null ],

@@ -231,5 +231,7 @@ var searchData=
   ['low_228',['low',['../structgs__collision_1_1Footprint.html#a5ccc6da102ccc136437ed906684e6df3',1,'gs_collision::Footprint']]],
   ['low_5fend_5fmode_229',['low_end_mode',['../structGaussianRenderConfig_1_1PainterlyConfig.html#a32056404258797195761263c266c67ba',1,'GaussianRenderConfig::PainterlyConfig']]],
   ['low_5fpass_5ffilter_230',['low_pass_filter',['../structRasterParams.html#a76defabf206601e65cf4de6ee4cb32d0',1,'RasterParams::low_pass_filter'],['../structTileRenderParamsGPU.html#a9949b7b64bd54ece12c5bd943d8cd090',1,'TileRenderParamsGPU::low_pass_filter'],['../structGaussianSplatting_1_1TileRenderParams.html#a7a2ad5917b9fb18ba275966cea6486cc',1,'GaussianSplatting::TileRenderParams::low_pass_filter']]],
-  ['low_5futilization_5fframes_231',['low_utilization_frames',['../structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html#ada7d2dcbe2ee9961a724626066171334',1,'TileRenderer::AdaptiveOverlapBudgetRuntimeState']]]
+  ['low_5futilization_5fframes_231',['low_utilization_frames',['../structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html#ada7d2dcbe2ee9961a724626066171334',1,'TileRenderer::AdaptiveOverlapBudgetRuntimeState']]],
+  ['lower_5fg_232',['lower_g',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld.html#a1cb03fe04065ce001f3171552b4b9854',1,'GaussianRenderFacadeState::ResourceState::HlodIncomingWorld']]],
+  ['lower_5fsince_233',['lower_since',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld.html#afb7a57e40e2c9ef62fe5b7412c6725a4',1,'GaussianRenderFacadeState::ResourceState::HlodIncomingWorld']]]
 ];

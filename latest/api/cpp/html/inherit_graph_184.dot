@@ -5,5 +5,5 @@ digraph "Graphical Class Hierarchy"
   edge [fontname=Helvetica,fontsize=10,labelfontname=Helvetica,labelfontsize=10];
   node [fontname=Helvetica,fontsize=10,shape=box,height=0.2,width=0.4];
   rankdir="LR";
-  Node0 [id="Node000000",label="GaussianSplatting::\lDepthSortOrderStatsGPU",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$structGaussianSplatting_1_1DepthSortOrderStatsGPU.html",tooltip=" "];
+  Node0 [id="Node000000",label="GaussianSplatting::\lDepthSortOrderControlGPU",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$structGaussianSplatting_1_1DepthSortOrderControlGPU.html",tooltip=" "];
 }

@@ -36,6 +36,7 @@ var hierarchy =
     [ "gs_hlod::bake_bounds::BoundsAccumulator", "structgs__hlod_1_1bake__bounds_1_1BoundsAccumulator.html", null ],
     [ "gs_hlod::BoundsAccumulator", "structgs__hlod_1_1BoundsAccumulator.html", null ],
     [ "gs_hlod_resident_auto_tree::Budget", "structgs__hlod__resident__auto__tree_1_1Budget.html", null ],
+    [ "GaussianRenderFacadeState::ResourceState::BudgetReduction", "structGaussianRenderFacadeState_1_1ResourceState_1_1BudgetReduction.html", null ],
     [ "GaussianSplatting::BufferOwnership", "structGaussianSplatting_1_1BufferOwnership.html", null ],
     [ "HlodNodeStreamer::Buffers", "structHlodNodeStreamer_1_1Buffers.html", null ],
     [ "gs_hlod_resident_auto_tree::Build", "structgs__hlod__resident__auto__tree_1_1Build.html", null ],

@@ -1,5 +1,12 @@
 var NAVTREEINDEX21 =
 {
+"functions_vars_g.html":[1,3,2,7],
+"functions_vars_h.html":[1,3,2,8],
+"functions_vars_i.html":[1,3,2,9],
+"functions_vars_j.html":[1,3,2,10],
+"functions_vars_k.html":[1,3,2,11],
+"functions_vars_l.html":[1,3,2,12],
+"functions_vars_m.html":[1,3,2,13],
 "functions_vars_n.html":[1,3,2,14],
 "functions_vars_o.html":[1,3,2,15],
 "functions_vars_p.html":[1,3,2,16],
@@ -242,12 +249,5 @@ var NAVTREEINDEX21 =
 "gaussian__splat__manager_8cpp.html":[2,0,0,0,2,47],
 "gaussian__splat__manager_8cpp.html#a1dc1bedaaa68c7c0737a2a1c4408b804":[2,0,0,0,2,47,1],
 "gaussian__splat__manager_8cpp.html#a8cab600c00e305409dbaa012757099f2":[2,0,0,0,2,47,0],
-"gaussian__splat__manager_8h.html":[2,0,0,0,2,48],
-"gaussian__splat__manager_8h_source.html":[2,0,0,0,2,48],
-"gaussian__splat__merge__utils_8cpp.html":[2,0,0,0,2,49],
-"gaussian__splat__merge__utils_8cpp.html#a3002d3560cbc804058caf4e3db322691":[2,0,0,0,2,49,0],
-"gaussian__splat__merge__utils_8h.html":[2,0,0,0,2,50],
-"gaussian__splat__merge__utils_8h.html#a3002d3560cbc804058caf4e3db322691":[2,0,0,0,2,50,2],
-"gaussian__splat__merge__utils_8h_source.html":[2,0,0,0,2,50],
-"gaussian__splat__node__3d_8cpp.html":[2,0,0,0,8,11]
+"gaussian__splat__manager_8h.html":[2,0,0,0,2,48]
 };

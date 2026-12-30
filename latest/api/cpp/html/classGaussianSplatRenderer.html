@@ -719,6 +719,9 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:a29c4c13909b046a7de6c264a26bcc454" id="r_a29c4c13909b046a7de6c264a26bcc454"><td class="memItemLeft" align="right" valign="top">Mutex&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a29c4c13909b046a7de6c264a26bcc454">incoming_world_mutex</a></td></tr>
 <tr class="memitem:ad3686d95d371d99d6f39c4d3e76c1cc9" id="r_ad3686d95d371d99d6f39c4d3e76c1cc9"><td class="memItemLeft" align="right" valign="top">std::shared_ptr&lt; const <a class="el" href="structgs__hlod__pack_1_1PackedWorld.html">gs_hlod_pack::PackedWorld</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad3686d95d371d99d6f39c4d3e76c1cc9">incoming_world</a></td></tr>
 <tr class="memitem:a19bba8b353393a5af3e5a40a24021da2" id="r_a19bba8b353393a5af3e5a40a24021da2"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a5b4886b6f86429e231f7ecab54d4a15a">IncomingWorldState</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a19bba8b353393a5af3e5a40a24021da2">incoming_world_state</a> = <a class="el" href="#a5b4886b6f86429e231f7ecab54d4a15aab50339a10e1de285ac99d4c3990b8693">IncomingWorldState::NONE</a></td></tr>
+<tr class="memitem:a526187faae02ade9f5cccd7e9ef3671a" id="r_a526187faae02ade9f5cccd7e9ef3671a"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a526187faae02ade9f5cccd7e9ef3671a">incoming_handoff_world</a> = 0</td></tr>
+<tr class="memitem:ab7d275db56f11bc026dcc85cf03a98e0" id="r_ab7d275db56f11bc026dcc85cf03a98e0"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab7d275db56f11bc026dcc85cf03a98e0">incoming_refused_pool_g</a> = 0</td></tr>
+<tr class="memitem:a1270e8760c30a001891a7a9844e30eaa" id="r_a1270e8760c30a001891a7a9844e30eaa"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; bool &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1270e8760c30a001891a7a9844e30eaa">world_handoff_refused</a> { false }</td></tr>
 <tr class="memitem:a8031886403c1f267fc147c9cce8d5e27" id="r_a8031886403c1f267fc147c9cce8d5e27"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; bool &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8031886403c1f267fc147c9cce8d5e27">hlod_world_drawn</a> { false }</td></tr>
 <tr class="memitem:a4e19071902b1e1b381d7d22b7014c6ed" id="r_a4e19071902b1e1b381d7d22b7014c6ed"><td class="memItemLeft" align="right" valign="top">static constexpr uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4e19071902b1e1b381d7d22b7014c6ed">INCOMING_WORLD_UPLOAD_BYTES</a> = uint64_t(8) &lt;&lt; 20</td></tr>
 <tr class="memitem:a6e462229768983d8c3711c0382c2b373" id="r_a6e462229768983d8c3711c0382c2b373"><td class="memItemLeft" align="right" valign="top">static constexpr uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6e462229768983d8c3711c0382c2b373">INCOMING_WORLD_MAX_WAIT_USEC</a> = 1000000</td></tr>
@@ -804,13 +807,16 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:ad460788af2f0e847b143af50198b93d4" id="r_ad460788af2f0e847b143af50198b93d4"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad460788af2f0e847b143af50198b93d4">_advance_incoming_world</a> ()</td></tr>
 <tr class="memitem:a99dd44d2e68bf09fbd0dc9340bffdda7" id="r_a99dd44d2e68bf09fbd0dc9340bffdda7"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a99dd44d2e68bf09fbd0dc9340bffdda7">_upload_incoming_world</a> ()</td></tr>
 <tr class="memitem:adb6f0d2ee2210bd8fd77fd849f529ac8" id="r_adb6f0d2ee2210bd8fd77fd849f529ac8"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adb6f0d2ee2210bd8fd77fd849f529ac8">_advance_incoming_stream</a> ()</td></tr>
-<tr class="memitem:ab3a11d74f4821ab1127e50acb287f64d" id="r_ab3a11d74f4821ab1127e50acb287f64d"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab3a11d74f4821ab1127e50acb287f64d">_open_incoming_stream</a> ()</td></tr>
+<tr class="memitem:a4a7d34d1c47fcb171c109b53eca98db8" id="r_a4a7d34d1c47fcb171c109b53eca98db8"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4a7d34d1c47fcb171c109b53eca98db8">_open_paged_stream</a> (bool p_donor_root)</td></tr>
 <tr class="memitem:a82e4bdc72ab545a99492fbcee4314c5f" id="r_a82e4bdc72ab545a99492fbcee4314c5f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a82e4bdc72ab545a99492fbcee4314c5f">_is_incoming_stream_current</a> () const</td></tr>
+<tr class="memitem:a4940b06390c01b7e0fa83edc91c4b1fa" id="r_a4940b06390c01b7e0fa83edc91c4b1fa"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4940b06390c01b7e0fa83edc91c4b1fa">_restart_incoming_stream</a> ()</td></tr>
+<tr class="memitem:aa658d4c3dfdc680df9cbf28bddbf689e" id="r_aa658d4c3dfdc680df9cbf28bddbf689e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa658d4c3dfdc680df9cbf28bddbf689e">_handoff_incoming_draw_outputs</a> (const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;p_target, uint64_t p_owner, const <a class="el" href="structgs__hlod__budget_1_1WorldDecision.html">gs_hlod_budget::WorldDecision</a> &amp;p_admission)</td></tr>
 <tr class="memitem:a75113641096f70a008070df410d38b87" id="r_a75113641096f70a008070df410d38b87"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a75113641096f70a008070df410d38b87">_load_incoming_view</a> (uint64_t p_view_key, const <a class="el" href="structgs__hlod__runtime_1_1SelectionSnapshot.html">gs_hlod_runtime::SelectionSnapshot</a> &amp;p_drawn, const <a class="el" href="structgs__hlod__runtime_1_1ViewSpec.html">gs_hlod_runtime::ViewSpec</a> &amp;p_spec)</td></tr>
 <tr class="memitem:abbf110cc1ca8bc545d6834abe3ad922d" id="r_abbf110cc1ca8bc545d6834abe3ad922d"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abbf110cc1ca8bc545d6834abe3ad922d">_commit_incoming_stream</a> ()</td></tr>
 <tr class="memitem:aa5e6c27ccf6ed7c5c92480b4cb0ced28" id="r_aa5e6c27ccf6ed7c5c92480b4cb0ced28"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa5e6c27ccf6ed7c5c92480b4cb0ced28">hlod_next_world_max_splats</a> (const <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &amp;p_world)</td></tr>
 <tr class="memitem:a1d405cf309d15274495315aa7a76cd71" id="r_a1d405cf309d15274495315aa7a76cd71"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1d405cf309d15274495315aa7a76cd71">_drop_incoming_world</a> (<a class="el" href="#a5b4886b6f86429e231f7ecab54d4a15a">IncomingWorldState</a> p_state=<a class="el" href="#a5b4886b6f86429e231f7ecab54d4a15aab50339a10e1de285ac99d4c3990b8693">IncomingWorldState::NONE</a>)</td></tr>
 <tr class="memitem:a251a4da0109e59bc7aed040a8d67f82d" id="r_a251a4da0109e59bc7aed040a8d67f82d"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a251a4da0109e59bc7aed040a8d67f82d">_refuse_incoming_world</a> ()</td></tr>
+<tr class="memitem:ab364b69d717cccc70b418e8557a9f601" id="r_ab364b69d717cccc70b418e8557a9f601"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab364b69d717cccc70b418e8557a9f601">take_world_handoff_refusal</a> ()</td></tr>
 <tr class="memitem:a7005972d9281105a82c770d58cd8b839" id="r_a7005972d9281105a82c770d58cd8b839"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7005972d9281105a82c770d58cd8b839">is_hlod_prepared_contract_current</a> () const</td></tr>
 <tr class="memitem:aa9dd2af7671643c227d7e1d4320f3570" id="r_aa9dd2af7671643c227d7e1d4320f3570"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__bundle_1_1ContractChangeDecision.html">gs_hlod_bundle::ContractChangeDecision</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa9dd2af7671643c227d7e1d4320f3570">hlod_prepared_contract_change</a> (const char **r_branch=nullptr) const</td></tr>
 <tr class="memitem:a312d921338f4bc40e285fd65ca813225" id="r_a312d921338f4bc40e285fd65ca813225"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a312d921338f4bc40e285fd65ca813225">refresh_hlod_instance_region</a> ()</td></tr>
@@ -2521,6 +2527,32 @@ Usage</h2>
 
 </div>
 </div>
+<a id="aa658d4c3dfdc680df9cbf28bddbf689e" name="aa658d4c3dfdc680df9cbf28bddbf689e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa658d4c3dfdc680df9cbf28bddbf689e">&#9670;&#160;</a></span>_handoff_incoming_draw_outputs()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatRenderer::_handoff_incoming_draw_outputs </td>
+          <td>(</td>
+          <td class="paramtype">const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_target</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_owner</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__budget_1_1WorldDecision.html">gs_hlod_budget::WorldDecision</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_admission</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="aeb4770387dfc3c7acfddbbb18d5e63d8" name="aeb4770387dfc3c7acfddbbb18d5e63d8"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aeb4770387dfc3c7acfddbbb18d5e63d8">&#9670;&#160;</a></span>_hlod_shadow_route_refusal()</h2>
 
@@ -2699,16 +2731,16 @@ Usage</h2>
 
 </div>
 </div>
-<a id="ab3a11d74f4821ab1127e50acb287f64d" name="ab3a11d74f4821ab1127e50acb287f64d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab3a11d74f4821ab1127e50acb287f64d">&#9670;&#160;</a></span>_open_incoming_stream()</h2>
+<a id="a4a7d34d1c47fcb171c109b53eca98db8" name="a4a7d34d1c47fcb171c109b53eca98db8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4a7d34d1c47fcb171c109b53eca98db8">&#9670;&#160;</a></span>_open_paged_stream()</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">bool GaussianSplatRenderer::_open_incoming_stream </td>
+          <td class="memname">bool GaussianSplatRenderer::_open_paged_stream </td>
           <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_donor_root</em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
@@ -2926,6 +2958,23 @@ Usage</h2>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">RenderSceneBuffersRD *</td>          <td class="paramname"><span class="paramname"><em>p_render_buffers</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a4940b06390c01b7e0fa83edc91c4b1fa" name="a4940b06390c01b7e0fa83edc91c4b1fa"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4940b06390c01b7e0fa83edc91c4b1fa">&#9670;&#160;</a></span>_restart_incoming_stream()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatRenderer::_restart_incoming_stream </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -13286,6 +13335,31 @@ Usage</h2>
 
 </div>
 </div>
+<a id="ab364b69d717cccc70b418e8557a9f601" name="ab364b69d717cccc70b418e8557a9f601"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab364b69d717cccc70b418e8557a9f601">&#9670;&#160;</a></span>take_world_handoff_refusal()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatRenderer::take_world_handoff_refusal </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a1b66813136cc32b41363616731ccaaa9" name="a1b66813136cc32b41363616731ccaaa9"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a1b66813136cc32b41363616731ccaaa9">&#9670;&#160;</a></span>test_clear_lod_max_distance_override()</h2>
 
@@ -14199,6 +14273,34 @@ Usage</h2>
 
 </div>
 </div>
+<a id="a526187faae02ade9f5cccd7e9ef3671a" name="a526187faae02ade9f5cccd7e9ef3671a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a526187faae02ade9f5cccd7e9ef3671a">&#9670;&#160;</a></span>incoming_handoff_world</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianSplatRenderer::incoming_handoff_world = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ab7d275db56f11bc026dcc85cf03a98e0" name="ab7d275db56f11bc026dcc85cf03a98e0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab7d275db56f11bc026dcc85cf03a98e0">&#9670;&#160;</a></span>incoming_refused_pool_g</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianSplatRenderer::incoming_refused_pool_g = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ad3686d95d371d99d6f39c4d3e76c1cc9" name="ad3686d95d371d99d6f39c4d3e76c1cc9"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ad3686d95d371d99d6f39c4d3e76c1cc9">&#9670;&#160;</a></span>incoming_world</h2>
 
@@ -14787,6 +14889,20 @@ Usage</h2>
       <table class="memname">
         <tr>
           <td class="memname">std::atomic&lt;bool&gt; GaussianSplatRenderer::unsaved_hlod_edits { false }</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a1270e8760c30a001891a7a9844e30eaa" name="a1270e8760c30a001891a7a9844e30eaa"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1270e8760c30a001891a7a9844e30eaa">&#9670;&#160;</a></span>world_handoff_refused</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::atomic&lt;bool&gt; GaussianSplatRenderer::world_handoff_refused { false }</td>
         </tr>
       </table>
 </div><div class="memdoc">

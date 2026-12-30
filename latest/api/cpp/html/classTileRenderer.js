@@ -210,6 +210,7 @@ var classTileRenderer =
     [ "set_resolve_use_texel_fetch", "classTileRenderer.html#a76f0cbd22dd9304a7ddad3687c0a914b", null ],
     [ "settle_hlod_overlap_overflow", "classTileRenderer.html#a8f6736c48ced973269c8f3698ed7b6d7", null ],
     [ "shrink_hlod_overlap_storage", "classTileRenderer.html#a7f6c392cd45211fdb6a5c0330e36985f", null ],
+    [ "shrink_hlod_projection", "classTileRenderer.html#af036f6269c628931a61c8d0904979f93", null ],
     [ "track_output_resources", "classTileRenderer.html#a70697028b53d7d23c235c32a34a59dc4", null ],
     [ "GaussianSplatting::TileGlobalSortResources", "classTileRenderer.html#ab06a2ce3c6d293b419188295b07a07c7", null ],
     [ "GaussianSplatting::TileProjectionBuffers", "classTileRenderer.html#aff457304904abeb382abb1ff1456c42b", null ],

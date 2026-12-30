@@ -327,7 +327,9 @@ var searchData=
   ['low_5fend_5fmode_324',['low_end_mode',['../structGaussianRenderConfig_1_1PainterlyConfig.html#a32056404258797195761263c266c67ba',1,'GaussianRenderConfig::PainterlyConfig']]],
   ['low_5fpass_5ffilter_325',['low_pass_filter',['../structRasterParams.html#a76defabf206601e65cf4de6ee4cb32d0',1,'RasterParams::low_pass_filter'],['../structTileRenderParamsGPU.html#a9949b7b64bd54ece12c5bd943d8cd090',1,'TileRenderParamsGPU::low_pass_filter'],['../structGaussianSplatting_1_1TileRenderParams.html#a7a2ad5917b9fb18ba275966cea6486cc',1,'GaussianSplatting::TileRenderParams::low_pass_filter']]],
   ['low_5futilization_5fframes_326',['low_utilization_frames',['../structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html#ada7d2dcbe2ee9961a724626066171334',1,'TileRenderer::AdaptiveOverlapBudgetRuntimeState']]],
-  ['lub_327',['LUB',['../namespacespz.html#a19b51669532d1278d8601657d1097df6a6b7678d7653d110d7c0a9b8c72c2dd4b',1,'spz']]],
-  ['luf_328',['LUF',['../namespacespz.html#a19b51669532d1278d8601657d1097df6ad84ae51df70f21738b169a4a0d26fb8f',1,'spz']]],
-  ['lz4_329',['LZ4',['../namespaceGaussianSplatting.html#a99553b051a5a76e68522bc7a274e8e70aca0c64c0de8f56bc573828ea6d764594',1,'GaussianSplatting']]]
+  ['lower_5fg_327',['lower_g',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld.html#a1cb03fe04065ce001f3171552b4b9854',1,'GaussianRenderFacadeState::ResourceState::HlodIncomingWorld']]],
+  ['lower_5fsince_328',['lower_since',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodIncomingWorld.html#afb7a57e40e2c9ef62fe5b7412c6725a4',1,'GaussianRenderFacadeState::ResourceState::HlodIncomingWorld']]],
+  ['lub_329',['LUB',['../namespacespz.html#a19b51669532d1278d8601657d1097df6a6b7678d7653d110d7c0a9b8c72c2dd4b',1,'spz']]],
+  ['luf_330',['LUF',['../namespacespz.html#a19b51669532d1278d8601657d1097df6ad84ae51df70f21738b169a4a0d26fb8f',1,'spz']]],
+  ['lz4_331',['LZ4',['../namespaceGaussianSplatting.html#a99553b051a5a76e68522bc7a274e8e70aca0c64c0de8f56bc573828ea6d764594',1,'GaussianSplatting']]]
 ];

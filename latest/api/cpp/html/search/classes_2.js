@@ -11,10 +11,11 @@ var searchData=
   ['bounds_8',['Bounds',['../structGaussianSplatRayIndexCache_1_1Bounds.html',1,'GaussianSplatRayIndexCache']]],
   ['boundsaccumulator_9',['BoundsAccumulator',['../structgs__hlod_1_1bake__bounds_1_1BoundsAccumulator.html',1,'gs_hlod::bake_bounds::BoundsAccumulator'],['../structgs__hlod_1_1BoundsAccumulator.html',1,'gs_hlod::BoundsAccumulator']]],
   ['budget_10',['Budget',['../structgs__hlod__resident__auto__tree_1_1Budget.html',1,'gs_hlod_resident_auto_tree']]],
-  ['bufferownership_11',['BufferOwnership',['../structGaussianSplatting_1_1BufferOwnership.html',1,'GaussianSplatting']]],
-  ['buffers_12',['Buffers',['../structHlodNodeStreamer_1_1Buffers.html',1,'HlodNodeStreamer']]],
-  ['build_13',['Build',['../structgs__hlod__resident__auto__tree_1_1Build.html',1,'gs_hlod_resident_auto_tree']]],
-  ['buildoptions_14',['BuildOptions',['../structgs__hlod__resident__auto__tree_1_1BuildOptions.html',1,'gs_hlod_resident_auto_tree']]],
-  ['buildparams_15',['BuildParams',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html',1,'GaussianSplatting::HierarchicalSplatStructure']]],
-  ['builtpage_16',['BuiltPage',['../structgs__gsq_1_1BuiltPage.html',1,'gs_gsq']]]
+  ['budgetreduction_11',['BudgetReduction',['../structGaussianRenderFacadeState_1_1ResourceState_1_1BudgetReduction.html',1,'GaussianRenderFacadeState::ResourceState']]],
+  ['bufferownership_12',['BufferOwnership',['../structGaussianSplatting_1_1BufferOwnership.html',1,'GaussianSplatting']]],
+  ['buffers_13',['Buffers',['../structHlodNodeStreamer_1_1Buffers.html',1,'HlodNodeStreamer']]],
+  ['build_14',['Build',['../structgs__hlod__resident__auto__tree_1_1Build.html',1,'gs_hlod_resident_auto_tree']]],
+  ['buildoptions_15',['BuildOptions',['../structgs__hlod__resident__auto__tree_1_1BuildOptions.html',1,'gs_hlod_resident_auto_tree']]],
+  ['buildparams_16',['BuildParams',['../structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html',1,'GaussianSplatting::HierarchicalSplatStructure']]],
+  ['builtpage_17',['BuiltPage',['../structgs__gsq_1_1BuiltPage.html',1,'gs_gsq']]]
 ];
