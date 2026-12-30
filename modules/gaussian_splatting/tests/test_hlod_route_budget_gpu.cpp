@@ -2105,6 +2105,10 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	scene.world_node->set_world(world);
 	scene.world_node->apply_world();
 	scene.tree->process(0.0);
+	// #2012: the first grid is the first view's. One made for no view takes memory and is priced as if a view had drawn it.
+	if (renderer->get_tile_renderer().is_null()) { FAIL("premise: the install created no tile renderer"); return; }
+	CHECK_MESSAGE(renderer->get_tile_renderer()->get_provisioned_viewport() == Vector2i(), "a tile grid of ",
+			String(renderer->get_tile_renderer()->get_provisioned_viewport()), " before the first view");
 	CHECK_MESSAGE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED, "admission at install ",
 			gs_hlod_budget::world_admission_name(state.hlod_world_admission));
 	CHECK_MESSAGE(state.hlod_world_admission_reason == String("hlod_world_over_budget_class:coarsest_cut_exceeds_world_class"),
