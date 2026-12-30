@@ -1,5 +1,13 @@
 var NAVTREEINDEX66 =
 {
+"structgs__hlod__runtime_1_1NodeKey.html#ac14ceaf87f68f879c3c77c4c8994de0c":[1,0,25,7,6],
+"structgs__hlod__runtime_1_1NodeKey.html#ad9c9969aee3ee0db7e2965c7ac4888ad":[0,0,34,7,4],
+"structgs__hlod__runtime_1_1NodeKey.html#ad9c9969aee3ee0db7e2965c7ac4888ad":[1,0,25,7,4],
+"structgs__hlod__runtime_1_1NodeKey.html#af2b02185c698dbce36ac4cbfe0a4572a":[0,0,34,7,7],
+"structgs__hlod__runtime_1_1NodeKey.html#af2b02185c698dbce36ac4cbfe0a4572a":[1,0,25,7,7],
+"structgs__hlod__runtime_1_1NodeKey.html#afe7258aae34ec4a14b8c29267b146d9b":[0,0,34,7,1],
+"structgs__hlod__runtime_1_1NodeKey.html#afe7258aae34ec4a14b8c29267b146d9b":[1,0,25,7,1],
+"structgs__hlod__runtime_1_1NodeResidency_1_1Config.html":[0,0,34,1,1],
 "structgs__hlod__runtime_1_1NodeResidency_1_1Config.html":[1,0,25,1,1],
 "structgs__hlod__runtime_1_1NodeResidency_1_1Config.html#a1c01e4d40f43a3007a7b66f776392bc1":[0,0,34,1,1,0],
 "structgs__hlod__runtime_1_1NodeResidency_1_1Config.html#a1c01e4d40f43a3007a7b66f776392bc1":[1,0,25,1,1,0],
@@ -241,13 +249,5 @@ var NAVTREEINDEX66 =
 "structgs__hlod__runtime_1_1ResidencyBudget.html#a7661f2bae07a9ebe4bd0eef2d254fd95":[1,0,25,13,3],
 "structgs__hlod__runtime_1_1ResidencyBudget.html#a78e0916db69110cd3c24265d9c7f2185":[0,0,34,13,4],
 "structgs__hlod__runtime_1_1ResidencyBudget.html#a78e0916db69110cd3c24265d9c7f2185":[1,0,25,13,4],
-"structgs__hlod__runtime_1_1ResidencyBudget.html#a930346237ba766716294d46d27e0b12c":[0,0,34,13,1],
-"structgs__hlod__runtime_1_1ResidencyBudget.html#a930346237ba766716294d46d27e0b12c":[1,0,25,13,1],
-"structgs__hlod__runtime_1_1SelectionSnapshot.html":[0,0,34,14],
-"structgs__hlod__runtime_1_1SelectionSnapshot.html":[1,0,25,14],
-"structgs__hlod__runtime_1_1SelectionSnapshot.html#a5cfcecec98f84be27d67c2d3d5fbc265":[0,0,34,14,4],
-"structgs__hlod__runtime_1_1SelectionSnapshot.html#a5cfcecec98f84be27d67c2d3d5fbc265":[1,0,25,14,4],
-"structgs__hlod__runtime_1_1SelectionSnapshot.html#a5f1b86725dedaada40d6e3d67c43e574":[0,0,34,14,3],
-"structgs__hlod__runtime_1_1SelectionSnapshot.html#a5f1b86725dedaada40d6e3d67c43e574":[1,0,25,14,3],
-"structgs__hlod__runtime_1_1SelectionSnapshot.html#ac2451b2208f893200153a8ae5a42227e":[0,0,34,14,6]
+"structgs__hlod__runtime_1_1ResidencyBudget.html#a930346237ba766716294d46d27e0b12c":[0,0,34,13,1]
 };

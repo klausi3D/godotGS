@@ -1,5 +1,13 @@
 var NAVTREEINDEX69 =
 {
+"structgs__shadow__caster_1_1LightFrameStats.html":[1,0,34,8],
+"structgs__shadow__caster_1_1LightFrameStats.html#a0667477979924935d0d0a9ab5c123f04":[0,0,48,8,8],
+"structgs__shadow__caster_1_1LightFrameStats.html#a0667477979924935d0d0a9ab5c123f04":[1,0,34,8,8],
+"structgs__shadow__caster_1_1LightFrameStats.html#a227aa80a42e04ad0e6ee184c2a684599":[0,0,48,8,7],
+"structgs__shadow__caster_1_1LightFrameStats.html#a227aa80a42e04ad0e6ee184c2a684599":[1,0,34,8,7],
+"structgs__shadow__caster_1_1LightFrameStats.html#a49628508b760ca7c3cd8dd70e38e41dc":[0,0,48,8,4],
+"structgs__shadow__caster_1_1LightFrameStats.html#a49628508b760ca7c3cd8dd70e38e41dc":[1,0,34,8,4],
+"structgs__shadow__caster_1_1LightFrameStats.html#a4e4430b57f98f81c165e02ab7bd3a574":[0,0,48,8,5],
 "structgs__shadow__caster_1_1LightFrameStats.html#a4e4430b57f98f81c165e02ab7bd3a574":[1,0,34,8,5],
 "structgs__shadow__caster_1_1LightFrameStats.html#a675315b87353bba8a611cecee7b0949e":[0,0,48,8,2],
 "structgs__shadow__caster_1_1LightFrameStats.html#a675315b87353bba8a611cecee7b0949e":[1,0,34,8,2],
@@ -241,13 +249,5 @@ var NAVTREEINDEX69 =
 "structgs__shadow__light__view_1_1Content.html#a2f33c7ec5575335ad31e7d5d3f9045a8":[1,0,36,2,15],
 "structgs__shadow__light__view_1_1Content.html#a6dcecc4af0d196160a21405dfb600f98":[0,0,50,2,10],
 "structgs__shadow__light__view_1_1Content.html#a6dcecc4af0d196160a21405dfb600f98":[1,0,36,2,10],
-"structgs__shadow__light__view_1_1Content.html#a78281e6432554f8cd4922aa7d9cfa4c7":[0,0,50,2,9],
-"structgs__shadow__light__view_1_1Content.html#a78281e6432554f8cd4922aa7d9cfa4c7":[1,0,36,2,9],
-"structgs__shadow__light__view_1_1Content.html#a7ca62c9230f225b1fb789bb1bd066780":[0,0,50,2,5],
-"structgs__shadow__light__view_1_1Content.html#a7ca62c9230f225b1fb789bb1bd066780":[1,0,36,2,5],
-"structgs__shadow__light__view_1_1Content.html#a801aa564a3aa3ce4934c6bf2a13c929f":[0,0,50,2,8],
-"structgs__shadow__light__view_1_1Content.html#a801aa564a3aa3ce4934c6bf2a13c929f":[1,0,36,2,8],
-"structgs__shadow__light__view_1_1Content.html#a80b39e7f27603aba00ac8591c5b4bd55":[0,0,50,2,0],
-"structgs__shadow__light__view_1_1Content.html#a80b39e7f27603aba00ac8591c5b4bd55":[1,0,36,2,0],
-"structgs__shadow__light__view_1_1Content.html#a8f9d367947c1f3c47432a6952fb3ff99":[0,0,50,2,13]
+"structgs__shadow__light__view_1_1Content.html#a78281e6432554f8cd4922aa7d9cfa4c7":[0,0,50,2,9]
 };

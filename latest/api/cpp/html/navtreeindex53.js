@@ -1,5 +1,13 @@
 var NAVTREEINDEX53 =
 {
+"structGsSplatShadowCaster_1_1DeformationUniform.html#a182bacf0f0c25c1dd5de1a0e13ac62f7":[1,0,160,0,3],
+"structGsSplatShadowCaster_1_1DeformationUniform.html#a1e76cfed594037bdfdf02b3e0e96da60":[1,0,160,0,5],
+"structGsSplatShadowCaster_1_1DeformationUniform.html#a6c2f2d55797e37957b6ae3bd145afe86":[1,0,160,0,1],
+"structGsSplatShadowCaster_1_1DeformationUniform.html#a6d2a5911671cdb9878ef76cf3880630d":[1,0,160,0,0],
+"structGsSplatShadowCaster_1_1DeformationUniform.html#a8eee593d7892662950e1ae8cc47f2853":[1,0,160,0,6],
+"structGsSplatShadowCaster_1_1DeformationUniform.html#ade9f82d07b8a4a0a47fd155ea0d38a0d":[1,0,160,0,2],
+"structGsSplatShadowCaster_1_1Inputs.html":[1,0,160,1],
+"structGsSplatShadowCaster_1_1Inputs.html#a1d91c203917731feca8e1d5704bf35a2":[1,0,160,1,15],
 "structGsSplatShadowCaster_1_1Inputs.html#a1f9997016c486f83bd2202b64f578f98":[1,0,160,1,14],
 "structGsSplatShadowCaster_1_1Inputs.html#a2e06a3257a6d36e07b978791e34f10ec":[1,0,160,1,4],
 "structGsSplatShadowCaster_1_1Inputs.html#a3be47e0ac4959e09fa0d7578ea38d512":[1,0,160,1,3],
@@ -241,13 +249,5 @@ var NAVTREEINDEX53 =
 "structInstanceDataGPU.html#a51038d0774f763b021388ec71ae502ee":[1,0,181,3],
 "structInstanceDataGPU.html#a57d3c3dd96254c9ac10166dc684e0ef7":[1,0,181,0],
 "structInstanceDataGPU.html#a5ade9c354f7898e6c0775845034b0032":[1,0,181,6],
-"structInstanceDataGPU.html#a6b812ac956ff3a9cb2f6c580dd6e8c33":[1,0,181,2],
-"structInstanceDataGPU.html#a7034730a0dfe514d7275db89974ba943":[1,0,181,7],
-"structInstanceDataGPU.html#a7d4d4088ad8f087a6629304590a92ffb":[1,0,181,8],
-"structInstanceDataGPU.html#ac7dc1d7b2a3b665ed6d4dad3c2cd735f":[1,0,181,5],
-"structInstanceDataGPU.html#aee590e2119d4746a47edc2f06446fb3d":[1,0,181,4],
-"structInstanceDepthParamsGPU.html":[1,0,182],
-"structInstanceDepthParamsGPU.html#a0a346eda5bb7ea23de27d6f5d0821303":[1,0,182,5],
-"structInstanceDepthParamsGPU.html#a0e0db9e8919f63cc22fade1db7156d1c":[1,0,182,8],
-"structInstanceDepthParamsGPU.html#a15af96ee800b9353a2dc297e380f70fe":[1,0,182,11]
+"structInstanceDataGPU.html#a6b812ac956ff3a9cb2f6c580dd6e8c33":[1,0,181,2]
 };

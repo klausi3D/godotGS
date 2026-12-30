@@ -1,5 +1,13 @@
 var NAVTREEINDEX60 =
 {
+"structgs__collision_1_1Voxel.html#a3004e4e83a470e774754e7460139423f":[1,0,11,0,0],
+"structgs__collision_1_1VoxelBox.html":[0,0,17,3],
+"structgs__collision_1_1VoxelBox.html":[1,0,11,3],
+"structgs__collision_1_1VoxelBox.html#a1e531a9772770e188c7273f1c2f1fa94":[0,0,17,3,2],
+"structgs__collision_1_1VoxelBox.html#a1e531a9772770e188c7273f1c2f1fa94":[1,0,11,3,2],
+"structgs__collision_1_1VoxelBox.html#a724d66c20ec85e3f4431e9167a193928":[0,0,17,3,0],
+"structgs__collision_1_1VoxelBox.html#a724d66c20ec85e3f4431e9167a193928":[1,0,11,3,0],
+"structgs__collision_1_1VoxelBox.html#ae81f21cf6474577dde06f3aaa4dd1425":[0,0,17,3,1],
 "structgs__collision_1_1VoxelBox.html#ae81f21cf6474577dde06f3aaa4dd1425":[1,0,11,3,1],
 "structgs__count__provenance_1_1Sample.html":[0,0,18,0],
 "structgs__count__provenance_1_1Sample.html":[1,0,12,0],
@@ -241,13 +249,5 @@ var NAVTREEINDEX60 =
 "structgs__hlod_1_1InteriorBakeScratch.html#a5d0d2e42a1371abfbc74b4c05141d852":[1,0,15,15,3],
 "structgs__hlod_1_1InteriorBakeScratch.html#ab7438c3fedc316e116b1b67c72c64d78":[0,0,22,15,2],
 "structgs__hlod_1_1InteriorBakeScratch.html#ab7438c3fedc316e116b1b67c72c64d78":[1,0,15,15,2],
-"structgs__hlod_1_1InteriorBakeScratch.html#ac1d2722d729f197d268629f511478c9b":[0,0,22,15,1],
-"structgs__hlod_1_1InteriorBakeScratch.html#ac1d2722d729f197d268629f511478c9b":[1,0,15,15,1],
-"structgs__hlod_1_1InteriorBakeScratch.html#ad4fd212d83a33a2ea38429c42f785a13":[0,0,22,15,0],
-"structgs__hlod_1_1InteriorBakeScratch.html#ad4fd212d83a33a2ea38429c42f785a13":[1,0,15,15,0],
-"structgs__hlod_1_1MergeCellEntry.html":[0,0,22,12],
-"structgs__hlod_1_1MergeCellEntry.html":[1,0,15,12],
-"structgs__hlod_1_1MergeCellEntry.html#a11fce90a90c30dca4b6556d0487d5409":[0,0,22,12,2],
-"structgs__hlod_1_1MergeCellEntry.html#a11fce90a90c30dca4b6556d0487d5409":[1,0,15,12,2],
-"structgs__hlod_1_1MergeCellEntry.html#a1b51cced6b34552f2ae27cfd9c5373db":[0,0,22,12,3]
+"structgs__hlod_1_1InteriorBakeScratch.html#ac1d2722d729f197d268629f511478c9b":[0,0,22,15,1]
 };

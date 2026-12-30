@@ -1,5 +1,13 @@
 var NAVTREEINDEX41 =
 {
+"structGaussianRenderPipeline_1_1StageMetrics.html#a33e6e54cb1588bd75224e18e83034d88":[1,0,6,10,7],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a3f4c3d88b16da6da1079adab17ec7776":[0,0,7,10,1],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a3f4c3d88b16da6da1079adab17ec7776":[1,0,6,10,1],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a3f592b402db3a3884922afa8fc8fdb80":[0,0,7,10,6],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a3f592b402db3a3884922afa8fc8fdb80":[1,0,6,10,6],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a4439e4bd251c1d52109fe17440d7aa45":[0,0,7,10,20],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a4439e4bd251c1d52109fe17440d7aa45":[1,0,6,10,20],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a690f6c42ab1839e1c35ed67c282f0b4c":[0,0,7,10,0],
 "structGaussianRenderPipeline_1_1StageMetrics.html#a690f6c42ab1839e1c35ed67c282f0b4c":[1,0,6,10,0],
 "structGaussianRenderPipeline_1_1StageMetrics.html#a6ba47034194a3d38fa04a4af819a03dd":[0,0,7,10,13],
 "structGaussianRenderPipeline_1_1StageMetrics.html#a6ba47034194a3d38fa04a4af819a03dd":[1,0,6,10,13],
@@ -241,13 +249,5 @@ var NAVTREEINDEX41 =
 "structGaussianSplatAsset_1_1PayloadSnapshot.html#adcba55325dc9c7cc049badaec4f0422a":[1,0,91,0,10],
 "structGaussianSplatAsset_1_1PayloadSnapshot.html#ae2c8f8eceed7b4afa62c259d58e505e3":[1,0,91,0,18],
 "structGaussianSplatAsset_1_1PayloadSnapshot.html#af422cf8c58782a104c0e461e2170851c":[1,0,91,0,7],
-"structGaussianSplatAsset_1_1PayloadSnapshot.html#af76677bc66bc172a72b22c1dbfcf17b3":[1,0,91,0,8],
-"structGaussianSplatAsset_1_1PayloadSnapshot.html#af86859b427743b57cd45f9458eca3845":[1,0,91,0,16],
-"structGaussianSplatAsset_1_1PayloadSnapshot.html#afc83f4265c06169d9149d81756ec3080":[1,0,91,0,11],
-"structGaussianSplatHlodBakeStats.html":[1,0,106],
-"structGaussianSplatHlodBakeStats.html#a11e2cb5f5e03df35de29c51b6fea2e97":[1,0,106,3],
-"structGaussianSplatHlodBakeStats.html#a662380aabb1a8962ed9145dddb32fc21":[1,0,106,4],
-"structGaussianSplatHlodBakeStats.html#a6a1242c65a43b2bf51125e31590214b3":[1,0,106,5],
-"structGaussianSplatHlodBakeStats.html#aad131133dc5c766370a97e061554a8eb":[1,0,106,2],
-"structGaussianSplatHlodBakeStats.html#ab3befb58b087d9cd5fbbbc64a14a8d68":[1,0,106,1]
+"structGaussianSplatAsset_1_1PayloadSnapshot.html#af76677bc66bc172a72b22c1dbfcf17b3":[1,0,91,0,8]
 };

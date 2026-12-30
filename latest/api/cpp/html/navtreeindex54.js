@@ -1,5 +1,13 @@
 var NAVTREEINDEX54 =
 {
+"structInstanceDataGPU.html#a7034730a0dfe514d7275db89974ba943":[1,0,181,7],
+"structInstanceDataGPU.html#a7d4d4088ad8f087a6629304590a92ffb":[1,0,181,8],
+"structInstanceDataGPU.html#ac7dc1d7b2a3b665ed6d4dad3c2cd735f":[1,0,181,5],
+"structInstanceDataGPU.html#aee590e2119d4746a47edc2f06446fb3d":[1,0,181,4],
+"structInstanceDepthParamsGPU.html":[1,0,182],
+"structInstanceDepthParamsGPU.html#a0a346eda5bb7ea23de27d6f5d0821303":[1,0,182,5],
+"structInstanceDepthParamsGPU.html#a0e0db9e8919f63cc22fade1db7156d1c":[1,0,182,8],
+"structInstanceDepthParamsGPU.html#a15af96ee800b9353a2dc297e380f70fe":[1,0,182,11],
 "structInstanceDepthParamsGPU.html#a15e11e3b0d60a7f6215789809bca1e38":[1,0,182,0],
 "structInstanceDepthParamsGPU.html#a2783e2881020c2654e858e2845b2bd62":[1,0,182,3],
 "structInstanceDepthParamsGPU.html#a33a4d8d068f47a9484dd0b287f60f6ba":[1,0,182,4],
@@ -241,13 +249,5 @@ var NAVTREEINDEX54 =
 "structPLYLoader_1_1PLYHeader.html#a41c568c83f8afbf47d0a7f6394c3bef5":[1,0,217,1,2],
 "structPLYLoader_1_1PLYHeader.html#a45c903db51106468675df71d9304bc39":[1,0,217,1,4],
 "structPLYLoader_1_1PLYHeader.html#a4e0a3f9c0b49a41c6f4b295fff79ca73":[1,0,217,1,5],
-"structPLYLoader_1_1PLYHeader.html#a54994ee96dc510753081210e3e60e98e":[1,0,217,1,6],
-"structPLYLoader_1_1PLYHeader.html#a5f8cd45e3409324ea89c4beed7d2a4ed":[1,0,217,1,3],
-"structPLYLoader_1_1PLYHeader.html#a8affbc43ce8835ab535ccd79a8e9bc5c":[1,0,217,1,1],
-"structPLYLoader_1_1PLYHeader.html#acf4ad77f1dee7358f904c0bbb8865f96":[1,0,217,1,8],
-"structPLYLoader_1_1PLYHeader.html#adf3f09e2e167cf7cd876f6769a738434":[1,0,217,1,7],
-"structPLYLoader_1_1PLYHeader.html#af23b74c6698f9c0139838b23aaef8916":[1,0,217,1,0],
-"structPLYLoader_1_1PLYProperty.html":[1,0,217,0],
-"structPLYLoader_1_1PLYProperty.html#a2c081259f1165d13eef9bec9264e7845":[1,0,217,0,0],
-"structPLYLoader_1_1PLYProperty.html#ac11f59f584f27b390f7925f601284ee7":[1,0,217,0,3]
+"structPLYLoader_1_1PLYHeader.html#a54994ee96dc510753081210e3e60e98e":[1,0,217,1,6]
 };

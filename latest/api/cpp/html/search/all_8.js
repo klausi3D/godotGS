@@ -283,7 +283,7 @@ var searchData=
   ['gaussiansplatworldsubmissioncontract_280',['GaussianSplatWorldSubmissionContract',['../structGaussianSplatWorldSubmissionContract.html',1,'']]],
   ['gaussiansplatworldsubmissionruntimestatesnapshot_281',['GaussianSplatWorldSubmissionRuntimeStateSnapshot',['../structGaussianSplatWorldSubmissionRuntimeStateSnapshot.html',1,'']]],
   ['gaussiansplatworldsubmissionsettings_282',['GaussianSplatWorldSubmissionSettings',['../structGaussianSplatWorldSubmissionSettings.html',1,'']]],
-  ['gave_5fway_283',['gave_way',['../structgs__hlod__budget_1_1TransparentOrderRequest.html#af9078b8e2b5ae2e6ef0547644bd82683',1,'gs_hlod_budget::TransparentOrderRequest::gave_way'],['../structgs__hlod__budget_1_1TransparentOrder.html#a0288834e536349318d894b6f57ed502a',1,'gs_hlod_budget::TransparentOrder::gave_way']]],
+  ['gave_5fway_283',['gave_way',['../structgs__hlod__budget_1_1TransparentOrderRequest.html#af9078b8e2b5ae2e6ef0547644bd82683',1,'gs_hlod_budget::TransparentOrderRequest::gave_way'],['../structgs__hlod__budget_1_1TransparentOrder.html#a0288834e536349318d894b6f57ed502a',1,'gs_hlod_budget::TransparentOrder::gave_way'],['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#a9bb2f468167df1ad92705b8e834109f6',1,'GaussianRenderFacadeState::ResourceState::HlodResize::gave_way']]],
   ['gen_5fsha_284',['gen_sha',['../structgs__world__generator_1_1Report.html#a217050f2bbd328734dcdcb93ba054b75',1,'gs_world_generator::Report']]],
   ['general_285',['GENERAL',['../namespacegs__logger.html#a7f049102602d82ca033df79a6f25c106ab61773b9b3968a9988d765d728985862',1,'gs_logger']]],
   ['generate_286',['generate',['../classGaussianSplatWorldGenerator.html#a864fd0e237130c40a5d075d5e8a07e92',1,'GaussianSplatWorldGenerator']]],

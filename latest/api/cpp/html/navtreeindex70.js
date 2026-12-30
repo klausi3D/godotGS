@@ -1,5 +1,13 @@
 var NAVTREEINDEX70 =
 {
+"structgs__shadow__light__view_1_1Content.html#a78281e6432554f8cd4922aa7d9cfa4c7":[1,0,36,2,9],
+"structgs__shadow__light__view_1_1Content.html#a7ca62c9230f225b1fb789bb1bd066780":[0,0,50,2,5],
+"structgs__shadow__light__view_1_1Content.html#a7ca62c9230f225b1fb789bb1bd066780":[1,0,36,2,5],
+"structgs__shadow__light__view_1_1Content.html#a801aa564a3aa3ce4934c6bf2a13c929f":[0,0,50,2,8],
+"structgs__shadow__light__view_1_1Content.html#a801aa564a3aa3ce4934c6bf2a13c929f":[1,0,36,2,8],
+"structgs__shadow__light__view_1_1Content.html#a80b39e7f27603aba00ac8591c5b4bd55":[0,0,50,2,0],
+"structgs__shadow__light__view_1_1Content.html#a80b39e7f27603aba00ac8591c5b4bd55":[1,0,36,2,0],
+"structgs__shadow__light__view_1_1Content.html#a8f9d367947c1f3c47432a6952fb3ff99":[0,0,50,2,13],
 "structgs__shadow__light__view_1_1Content.html#a8f9d367947c1f3c47432a6952fb3ff99":[1,0,36,2,13],
 "structgs__shadow__light__view_1_1Content.html#a9b83c5b08886a9951da8e1132aac6a13":[0,0,50,2,14],
 "structgs__shadow__light__view_1_1Content.html#a9b83c5b08886a9951da8e1132aac6a13":[1,0,36,2,14],
@@ -241,13 +249,5 @@ var NAVTREEINDEX70 =
 "structgs__world__frame_1_1PreciseCoord.html#a4a1abd0ce2b0cde752181b9aa0e988b1":[1,0,42,0,5],
 "structgs__world__frame_1_1PreciseCoord.html#a4e437e79a209a92f9f425902e29617ae":[0,0,58,0,2],
 "structgs__world__frame_1_1PreciseCoord.html#a4e437e79a209a92f9f425902e29617ae":[1,0,42,0,2],
-"structgs__world__frame_1_1PreciseCoord.html#a51f8f6d2e2b30b7bcd07e43a117d93bc":[0,0,58,0,1],
-"structgs__world__frame_1_1PreciseCoord.html#a51f8f6d2e2b30b7bcd07e43a117d93bc":[1,0,42,0,1],
-"structgs__world__frame_1_1PreciseCoord.html#a5f069eafff53bc0089793ee6f945d809":[0,0,58,0,6],
-"structgs__world__frame_1_1PreciseCoord.html#a5f069eafff53bc0089793ee6f945d809":[1,0,42,0,6],
-"structgs__world__frame_1_1PreciseCoord.html#ac1fa08c6e48d8fa435966ba7165cadfa":[0,0,58,0,4],
-"structgs__world__frame_1_1PreciseCoord.html#ac1fa08c6e48d8fa435966ba7165cadfa":[1,0,42,0,4],
-"structgs__world__frame_1_1PrecisePlacement.html":[0,0,58,1],
-"structgs__world__frame_1_1PrecisePlacement.html":[1,0,42,1],
-"structgs__world__frame_1_1PrecisePlacement.html#a00646fbe4f7a193595e72f89db316bad":[0,0,58,1,0]
+"structgs__world__frame_1_1PreciseCoord.html#a51f8f6d2e2b30b7bcd07e43a117d93bc":[0,0,58,0,1]
 };

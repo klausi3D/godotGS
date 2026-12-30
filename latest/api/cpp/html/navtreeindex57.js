@@ -1,5 +1,13 @@
 var NAVTREEINDEX57 =
 {
+"structRenderPipelineStages_1_1RasterStage.html#aaa7a448e9ea8a93ec992707ec1cfc5a0":[1,0,242,2,1],
+"structRenderPipelineStages_1_1RasterStage.html#af1d5720ce1bbe4d27c3bea321ff56fbc":[1,0,242,2,3],
+"structRenderPipelineStages_1_1SortStage.html":[1,0,242,1],
+"structRenderPipelineStages_1_1SortStage.html#a0756fa1847fb8f918facab554e967f6d":[1,0,242,1,0],
+"structRenderPipelineStages_1_1SortStage.html#a8089e86e23e77eb4af7d262e42275f82":[1,0,242,1,3],
+"structRenderPipelineStages_1_1SortStage.html#a912f3f3b206663b18ac978e511a8be43":[1,0,242,1,1],
+"structRenderPipelineStages_1_1SortStage.html#aa56da731f459fcf042d2c9cd2d8025c6":[1,0,242,1,2],
+"structRenderPipelineStages_1_1SortStage.html#ae4f239c2e955bb72f51fe6d016a18c49":[1,0,242,1,4],
 "structRenderQualityOrchestrator_1_1Dependencies.html":[1,0,243,1],
 "structRenderQualityOrchestrator_1_1Dependencies.html#a1a42c9ca6a131829cb5c745f0c595e3d":[1,0,243,1,1],
 "structRenderQualityOrchestrator_1_1Dependencies.html#a76654a26c0ea27ed5f3eac44e9640b90":[1,0,243,1,3],
@@ -241,13 +249,5 @@ var NAVTREEINDEX57 =
 "structTileAdaptiveController.html#a95859628ede51f78edae09f084fa9b5d":[1,0,285,12],
 "structTileAdaptiveController.html#a9f92e82292e6f7d9993a33385f3a4b79":[1,0,285,9],
 "structTileAdaptiveController.html#aa1e368986e588561d5851598251b6322":[1,0,285,3],
-"structTileAdaptiveController.html#aadb5f195f3c4e3e3cb9daa18dad1921d":[1,0,285,2],
-"structTileAdaptiveController.html#abe9b131282070bd1773164e825dd8d10":[1,0,285,1],
-"structTileAdaptiveController.html#ae5ebfe3a5885c0155df7d3ce3a1ba31b":[1,0,285,13],
-"structTileAdaptiveController.html#ae747cfe1f202e23a068d8cd86027b101":[1,0,285,5],
-"structTileAdaptiveController.html#afd76478b00a27fbcf6fc7e6ac5f7fd3f":[1,0,285,4],
-"structTileAdaptiveController_1_1AdaptiveState.html":[1,0,285,0],
-"structTileAdaptiveController_1_1AdaptiveState.html#a0a7d68fc41fd080f04836f4da238cf82":[1,0,285,0,4],
-"structTileAdaptiveController_1_1AdaptiveState.html#a6f183d3d0e1d39339d2e652dc7e4579c":[1,0,285,0,0],
-"structTileAdaptiveController_1_1AdaptiveState.html#ab3efc832409eb3e7ae4d402bec85aa71":[1,0,285,0,2]
+"structTileAdaptiveController.html#aadb5f195f3c4e3e3cb9daa18dad1921d":[1,0,285,2]
 };

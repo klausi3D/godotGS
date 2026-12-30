@@ -1,5 +1,13 @@
 var NAVTREEINDEX64 =
 {
+"structgs__hlod__budget_1_1WorldDecision.html#aedceb8c6b4c5b1b6237348f3fc9f80e7":[1,0,17,7,3],
+"structgs__hlod__budget_1_1WorldInputs.html":[0,0,24,6],
+"structgs__hlod__budget_1_1WorldInputs.html":[1,0,17,6],
+"structgs__hlod__budget_1_1WorldInputs.html#a1b131a3accf873a46f7d6224f1944b8d":[0,0,24,6,3],
+"structgs__hlod__budget_1_1WorldInputs.html#a1b131a3accf873a46f7d6224f1944b8d":[1,0,17,6,3],
+"structgs__hlod__budget_1_1WorldInputs.html#a22f673b4a1ffd9c9142ce46b495832f4":[0,0,24,6,2],
+"structgs__hlod__budget_1_1WorldInputs.html#a22f673b4a1ffd9c9142ce46b495832f4":[1,0,17,6,2],
+"structgs__hlod__budget_1_1WorldInputs.html#a4632d6e219ada3e8d41d5f6b3524c4d5":[0,0,24,6,1],
 "structgs__hlod__budget_1_1WorldInputs.html#a4632d6e219ada3e8d41d5f6b3524c4d5":[1,0,17,6,1],
 "structgs__hlod__budget_1_1WorldInputs.html#adc780846b4a3e11e24ac6020cae6c9cf":[0,0,24,6,0],
 "structgs__hlod__budget_1_1WorldInputs.html#adc780846b4a3e11e24ac6020cae6c9cf":[1,0,17,6,0],
@@ -241,13 +249,5 @@ var NAVTREEINDEX64 =
 "structgs__hlod__pack_1_1WorldOutput.html#ac724723b91e3276c5822e8f9fccacefc":[1,0,21,3,0],
 "structgs__hlod__resident__auto__tree_1_1BackgroundBuild_1_1Job.html":[0,0,30,4,0],
 "structgs__hlod__resident__auto__tree_1_1BackgroundBuild_1_1Job.html":[1,0,22,4,0],
-"structgs__hlod__resident__auto__tree_1_1BackgroundBuild_1_1Job.html#a02c0b3bd50a383edbfb5d95a22c811de":[0,0,30,4,0,0],
-"structgs__hlod__resident__auto__tree_1_1BackgroundBuild_1_1Job.html#a02c0b3bd50a383edbfb5d95a22c811de":[1,0,22,4,0,0],
-"structgs__hlod__resident__auto__tree_1_1BackgroundBuild_1_1Job.html#a76ae25cc54289d537ee1971f0240ce44":[0,0,30,4,0,4],
-"structgs__hlod__resident__auto__tree_1_1BackgroundBuild_1_1Job.html#a76ae25cc54289d537ee1971f0240ce44":[1,0,22,4,0,4],
-"structgs__hlod__resident__auto__tree_1_1BackgroundBuild_1_1Job.html#ad86458e113e3c61afd54908e78042249":[0,0,30,4,0,2],
-"structgs__hlod__resident__auto__tree_1_1BackgroundBuild_1_1Job.html#ad86458e113e3c61afd54908e78042249":[1,0,22,4,0,2],
-"structgs__hlod__resident__auto__tree_1_1BackgroundBuild_1_1Job.html#ae6464ea0dce19c67085420f008064103":[0,0,30,4,0,1],
-"structgs__hlod__resident__auto__tree_1_1BackgroundBuild_1_1Job.html#ae6464ea0dce19c67085420f008064103":[1,0,22,4,0,1],
-"structgs__hlod__resident__auto__tree_1_1BackgroundBuild_1_1Job.html#afdc21f58a23689ba5783178a5d50e50d":[0,0,30,4,0,3]
+"structgs__hlod__resident__auto__tree_1_1BackgroundBuild_1_1Job.html#a02c0b3bd50a383edbfb5d95a22c811de":[0,0,30,4,0,0]
 };

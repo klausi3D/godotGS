@@ -1,5 +1,13 @@
 var NAVTREEINDEX45 =
 {
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1UniformBindingContract.html#ae46d6359bc7c7eac4829dd75aa3cd06c":[1,0,9,0,3,3],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1UniformBindingContract.html#af9da00cc57004b1297dbdf0291927318":[0,0,12,0,3,2],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1UniformBindingContract.html#af9da00cc57004b1297dbdf0291927318":[1,0,9,0,3,2],
+"structGaussianSplatting_1_1DepthSortOrderControlGPU.html":[0,0,12,41],
+"structGaussianSplatting_1_1DepthSortOrderControlGPU.html":[1,0,9,40],
+"structGaussianSplatting_1_1DepthSortOrderControlGPU.html#a68d3887aab89230604269710dc63c240":[0,0,12,41,2],
+"structGaussianSplatting_1_1DepthSortOrderControlGPU.html#a68d3887aab89230604269710dc63c240":[1,0,9,40,2],
+"structGaussianSplatting_1_1DepthSortOrderControlGPU.html#a752137e4d2275e2c632ee0c9a29bf54d":[0,0,12,41,1],
 "structGaussianSplatting_1_1DepthSortOrderControlGPU.html#a752137e4d2275e2c632ee0c9a29bf54d":[1,0,9,40,1],
 "structGaussianSplatting_1_1DepthSortOrderControlGPU.html#ab12497ea4720281e0346ffaac919ba41":[0,0,12,41,0],
 "structGaussianSplatting_1_1DepthSortOrderControlGPU.html#ab12497ea4720281e0346ffaac919ba41":[1,0,9,40,0],
@@ -241,13 +249,5 @@ var NAVTREEINDEX45 =
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#aa8e05d3f26faa7e11d1b9c3e99b92e56":[1,0,9,15,1,7],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#ab1c3d19c3885e59854553ddac463429e":[0,0,12,16,1,9],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#ab1c3d19c3885e59854553ddac463429e":[1,0,9,15,1,9],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#ab3de74b788454194fd188eeaa0f54ec0":[0,0,12,16,1,3],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#ab3de74b788454194fd188eeaa0f54ec0":[1,0,9,15,1,3],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#aca05c2c5988d33b95d9c5203be005be5":[0,0,12,16,1,10],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#aca05c2c5988d33b95d9c5203be005be5":[1,0,9,15,1,10],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#aed4d1b9ed32a70e8c955faee77965997":[0,0,12,16,1,4],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#aed4d1b9ed32a70e8c955faee77965997":[1,0,9,15,1,4],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#afafefd2a02faf03c8fc6316e9ce7add1":[0,0,12,16,1,5],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#afafefd2a02faf03c8fc6316e9ce7add1":[1,0,9,15,1,5],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html":[0,0,12,16,1,0]
+"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#ab3de74b788454194fd188eeaa0f54ec0":[0,0,12,16,1,3]
 };

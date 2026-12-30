@@ -1,5 +1,13 @@
 var NAVTREEINDEX67 =
 {
+"structgs__hlod__runtime_1_1ResidencyBudget.html#a930346237ba766716294d46d27e0b12c":[1,0,25,13,1],
+"structgs__hlod__runtime_1_1SelectionSnapshot.html":[0,0,34,14],
+"structgs__hlod__runtime_1_1SelectionSnapshot.html":[1,0,25,14],
+"structgs__hlod__runtime_1_1SelectionSnapshot.html#a5cfcecec98f84be27d67c2d3d5fbc265":[0,0,34,14,4],
+"structgs__hlod__runtime_1_1SelectionSnapshot.html#a5cfcecec98f84be27d67c2d3d5fbc265":[1,0,25,14,4],
+"structgs__hlod__runtime_1_1SelectionSnapshot.html#a5f1b86725dedaada40d6e3d67c43e574":[0,0,34,14,3],
+"structgs__hlod__runtime_1_1SelectionSnapshot.html#a5f1b86725dedaada40d6e3d67c43e574":[1,0,25,14,3],
+"structgs__hlod__runtime_1_1SelectionSnapshot.html#ac2451b2208f893200153a8ae5a42227e":[0,0,34,14,6],
 "structgs__hlod__runtime_1_1SelectionSnapshot.html#ac2451b2208f893200153a8ae5a42227e":[1,0,25,14,6],
 "structgs__hlod__runtime_1_1SelectionSnapshot.html#ac357fd172701e8c8c2d546ccb9a776e2":[0,0,34,14,5],
 "structgs__hlod__runtime_1_1SelectionSnapshot.html#ac357fd172701e8c8c2d546ccb9a776e2":[1,0,25,14,5],
@@ -241,13 +249,5 @@ var NAVTREEINDEX67 =
 "structgs__hlod__world__preparation_1_1Preparation_1_1Result.html#ad72f47614e429edd4d2babebabff6904":[1,0,28,0,0,4],
 "structgs__hlod__world__preparation_1_1Preparation_1_1Result.html#ae3c829a80bb4efca9479b9a974c9cdb7":[0,0,39,0,0,0],
 "structgs__hlod__world__preparation_1_1Preparation_1_1Result.html#ae3c829a80bb4efca9479b9a974c9cdb7":[1,0,28,0,0,0],
-"structgs__hlod__world__route__check_1_1ImportFailure.html":[0,0,40,0],
-"structgs__hlod__world__route__check_1_1ImportFailure.html":[1,0,29,0],
-"structgs__hlod__world__route__check_1_1ImportFailure.html#a30e502db2ffe5bbf208d25fbb6d1e69f":[0,0,40,0,2],
-"structgs__hlod__world__route__check_1_1ImportFailure.html#a30e502db2ffe5bbf208d25fbb6d1e69f":[1,0,29,0,2],
-"structgs__hlod__world__route__check_1_1ImportFailure.html#a3fb98b06f54c3d70a91125b79cdcfa54":[0,0,40,0,0],
-"structgs__hlod__world__route__check_1_1ImportFailure.html#a3fb98b06f54c3d70a91125b79cdcfa54":[1,0,29,0,0],
-"structgs__hlod__world__route__check_1_1ImportFailure.html#a87ae47214c8fb65108d1ca413b5ef0b0":[0,0,40,0,5],
-"structgs__hlod__world__route__check_1_1ImportFailure.html#a87ae47214c8fb65108d1ca413b5ef0b0":[1,0,29,0,5],
-"structgs__hlod__world__route__check_1_1ImportFailure.html#aae648494c9407499471d03d832eadc00":[0,0,40,0,4]
+"structgs__hlod__world__route__check_1_1ImportFailure.html":[0,0,40,0]
 };

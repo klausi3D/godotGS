@@ -1,5 +1,13 @@
 var NAVTREEINDEX48 =
 {
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a5200915c0cd9cac741d4406810d5b548":[1,0,9,77,42],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a6798ab3ed3f939dc4b3052f4268c49df":[0,0,12,78,41],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a6798ab3ed3f939dc4b3052f4268c49df":[1,0,9,77,41],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a7171fcf98033deb8418497f04d4eec83":[0,0,12,78,13],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a7171fcf98033deb8418497f04d4eec83":[1,0,9,77,13],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a724009439da2558006a420453e0b05e6":[0,0,12,78,2],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a724009439da2558006a420453e0b05e6":[1,0,9,77,2],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a7712d8bce4d33a9a9ce79ec092d37db8":[0,0,12,78,14],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a7712d8bce4d33a9a9ce79ec092d37db8":[1,0,9,77,14],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a798446ba6b414a6eb2c93a0c59b9195a":[0,0,12,78,0],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a798446ba6b414a6eb2c93a0c59b9195a":[1,0,9,77,0],
@@ -241,13 +249,5 @@ var NAVTREEINDEX48 =
 "structGaussianSplatting_1_1TileLightingClusterABIConfig.html#abde32fbf588aed1e59ef1a682b2bdc5c":[1,0,9,43,2],
 "structGaussianSplatting_1_1TileLightingClusterABIConfig.html#ad33cf68591c2c77e7f616460ea4cb57b":[0,0,12,44,4],
 "structGaussianSplatting_1_1TileLightingClusterABIConfig.html#ad33cf68591c2c77e7f616460ea4cb57b":[1,0,9,43,4],
-"structGaussianSplatting_1_1TileLightingClusterABIConfig.html#af35a635d2d476b9d9ba2df0ef38c294a":[0,0,12,44,1],
-"structGaussianSplatting_1_1TileLightingClusterABIConfig.html#af35a635d2d476b9d9ba2df0ef38c294a":[1,0,9,43,1],
-"structGaussianSplatting_1_1TileLightingClusterABIConfig.html#af7d5ed9d4a4b1c5eb65be6ccc0b48262":[0,0,12,44,3],
-"structGaussianSplatting_1_1TileLightingClusterABIConfig.html#af7d5ed9d4a4b1c5eb65be6ccc0b48262":[1,0,9,43,3],
-"structGaussianSplatting_1_1TileLightingSetABI.html":[0,0,12,45],
-"structGaussianSplatting_1_1TileLightingSetABI.html":[1,0,9,44],
-"structGaussianSplatting_1_1TileOrderControlGPU.html":[0,0,12,47],
-"structGaussianSplatting_1_1TileOrderControlGPU.html":[1,0,9,46],
-"structGaussianSplatting_1_1TileOrderControlGPU.html#a362fc47abc03be8c0fc86bf3f1ed20f8":[0,0,12,47,3]
+"structGaussianSplatting_1_1TileLightingClusterABIConfig.html#af35a635d2d476b9d9ba2df0ef38c294a":[0,0,12,44,1]
 };

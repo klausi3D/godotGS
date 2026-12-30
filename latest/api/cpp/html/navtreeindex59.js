@@ -1,5 +1,13 @@
 var NAVTREEINDEX59 =
 {
+"structTileRendererDebugStats.html#a9838607badcb424fd668a1e99512c039":[1,0,293,25],
+"structTileRendererDebugStats.html#a9e00c10b62aaf933564e1c4a0bd854a8":[1,0,293,16],
+"structTileRendererDebugStats.html#aa1b66a5895c050f6a729cbd7ab682361":[1,0,293,14],
+"structTileRendererDebugStats.html#aa4e92851250d38397bbb38859d683a73":[1,0,293,23],
+"structTileRendererDebugStats.html#aa5b7a7b71bae3321f35f65eca0be6872":[1,0,293,15],
+"structTileRendererDebugStats.html#aa7d2aecb5afc8a7e8702f658f003c339":[1,0,293,57],
+"structTileRendererDebugStats.html#aaad60188ce8c3c69a639acdc3bdaa150":[1,0,293,41],
+"structTileRendererDebugStats.html#aad3650cea19a05aed07e6487a08d3a19":[1,0,293,26],
 "structTileRendererDebugStats.html#aaeddaadb3960c8ad39d2bff5a3b08bc4":[1,0,293,11],
 "structTileRendererDebugStats.html#ab8de39032ecf9bdca71ea0b8fb4712c1":[1,0,293,59],
 "structTileRendererDebugStats.html#abe457e38b08a7ccd7fbc0ff29b8dc9bb":[1,0,293,17],
@@ -241,13 +249,5 @@ var NAVTREEINDEX59 =
 "structgs__collision_1_1Voxel.html":[1,0,11,0],
 "structgs__collision_1_1Voxel.html#a0c181a59ff7388a9f9e1e8c3096c5c32":[0,0,17,0,1],
 "structgs__collision_1_1Voxel.html#a0c181a59ff7388a9f9e1e8c3096c5c32":[1,0,11,0,1],
-"structgs__collision_1_1Voxel.html#a3004e4e83a470e774754e7460139423f":[0,0,17,0,0],
-"structgs__collision_1_1Voxel.html#a3004e4e83a470e774754e7460139423f":[1,0,11,0,0],
-"structgs__collision_1_1VoxelBox.html":[0,0,17,3],
-"structgs__collision_1_1VoxelBox.html":[1,0,11,3],
-"structgs__collision_1_1VoxelBox.html#a1e531a9772770e188c7273f1c2f1fa94":[0,0,17,3,2],
-"structgs__collision_1_1VoxelBox.html#a1e531a9772770e188c7273f1c2f1fa94":[1,0,11,3,2],
-"structgs__collision_1_1VoxelBox.html#a724d66c20ec85e3f4431e9167a193928":[0,0,17,3,0],
-"structgs__collision_1_1VoxelBox.html#a724d66c20ec85e3f4431e9167a193928":[1,0,11,3,0],
-"structgs__collision_1_1VoxelBox.html#ae81f21cf6474577dde06f3aaa4dd1425":[0,0,17,3,1]
+"structgs__collision_1_1Voxel.html#a3004e4e83a470e774754e7460139423f":[0,0,17,0,0]
 };

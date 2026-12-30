@@ -1,5 +1,13 @@
 var NAVTREEINDEX63 =
 {
+"structgs__hlod__budget_1_1ClassInputs.html#a1546fdfb2a4d7ed883e098d4d90a6cf8":[1,0,17,4,11],
+"structgs__hlod__budget_1_1ClassInputs.html#a1a916dd045696f5ba92ff15532c39349":[0,0,24,4,15],
+"structgs__hlod__budget_1_1ClassInputs.html#a1a916dd045696f5ba92ff15532c39349":[1,0,17,4,15],
+"structgs__hlod__budget_1_1ClassInputs.html#a28586c62e03d650353023fbc4dceaedf":[0,0,24,4,9],
+"structgs__hlod__budget_1_1ClassInputs.html#a28586c62e03d650353023fbc4dceaedf":[1,0,17,4,9],
+"structgs__hlod__budget_1_1ClassInputs.html#a58c1447c0fd1c0b8fdc50c4c82e7ee2f":[0,0,24,4,10],
+"structgs__hlod__budget_1_1ClassInputs.html#a58c1447c0fd1c0b8fdc50c4c82e7ee2f":[1,0,17,4,10],
+"structgs__hlod__budget_1_1ClassInputs.html#a70c488224859a7d81e808c3ba081d1bd":[0,0,24,4,2],
 "structgs__hlod__budget_1_1ClassInputs.html#a70c488224859a7d81e808c3ba081d1bd":[1,0,17,4,2],
 "structgs__hlod__budget_1_1ClassInputs.html#a77427021e8b979fd7227932a83c1b3b1":[0,0,24,4,8],
 "structgs__hlod__budget_1_1ClassInputs.html#a77427021e8b979fd7227932a83c1b3b1":[1,0,17,4,8],
@@ -241,13 +249,5 @@ var NAVTREEINDEX63 =
 "structgs__hlod__budget_1_1WorldDecision.html#ab0fba4e05d940b987f3d46d3b2120844":[1,0,17,7,1],
 "structgs__hlod__budget_1_1WorldDecision.html#ab8c73e90059580717584e366c3d0002b":[0,0,24,7,7],
 "structgs__hlod__budget_1_1WorldDecision.html#ab8c73e90059580717584e366c3d0002b":[1,0,17,7,7],
-"structgs__hlod__budget_1_1WorldDecision.html#aedceb8c6b4c5b1b6237348f3fc9f80e7":[0,0,24,7,3],
-"structgs__hlod__budget_1_1WorldDecision.html#aedceb8c6b4c5b1b6237348f3fc9f80e7":[1,0,17,7,3],
-"structgs__hlod__budget_1_1WorldInputs.html":[0,0,24,6],
-"structgs__hlod__budget_1_1WorldInputs.html":[1,0,17,6],
-"structgs__hlod__budget_1_1WorldInputs.html#a1b131a3accf873a46f7d6224f1944b8d":[0,0,24,6,3],
-"structgs__hlod__budget_1_1WorldInputs.html#a1b131a3accf873a46f7d6224f1944b8d":[1,0,17,6,3],
-"structgs__hlod__budget_1_1WorldInputs.html#a22f673b4a1ffd9c9142ce46b495832f4":[0,0,24,6,2],
-"structgs__hlod__budget_1_1WorldInputs.html#a22f673b4a1ffd9c9142ce46b495832f4":[1,0,17,6,2],
-"structgs__hlod__budget_1_1WorldInputs.html#a4632d6e219ada3e8d41d5f6b3524c4d5":[0,0,24,6,1]
+"structgs__hlod__budget_1_1WorldDecision.html#aedceb8c6b4c5b1b6237348f3fc9f80e7":[0,0,24,7,3]
 };

@@ -1,5 +1,13 @@
 var NAVTREEINDEX52 =
 {
+"structGaussianSplatting_1_1TileShaderResources.html#a5063bc3b4cd9d40077d1d69878292f56":[1,0,9,57,16],
+"structGaussianSplatting_1_1TileShaderResources.html#a53aa76d6c9366b1d67924201eb3588aa":[0,0,12,58,32],
+"structGaussianSplatting_1_1TileShaderResources.html#a53aa76d6c9366b1d67924201eb3588aa":[1,0,9,57,32],
+"structGaussianSplatting_1_1TileShaderResources.html#a59455bb7185b14fb5bb7d1c18c78345b":[0,0,12,58,31],
+"structGaussianSplatting_1_1TileShaderResources.html#a59455bb7185b14fb5bb7d1c18c78345b":[1,0,9,57,31],
+"structGaussianSplatting_1_1TileShaderResources.html#a5b28eb2108e1959f3b4f27c2c2a02eba":[0,0,12,58,6],
+"structGaussianSplatting_1_1TileShaderResources.html#a5b28eb2108e1959f3b4f27c2c2a02eba":[1,0,9,57,6],
+"structGaussianSplatting_1_1TileShaderResources.html#a6297a696a410ca8aa8b8fae04a178376":[0,0,12,58,7],
 "structGaussianSplatting_1_1TileShaderResources.html#a6297a696a410ca8aa8b8fae04a178376":[1,0,9,57,7],
 "structGaussianSplatting_1_1TileShaderResources.html#a631e6875208f373fa10be2af882ed80e":[0,0,12,58,23],
 "structGaussianSplatting_1_1TileShaderResources.html#a631e6875208f373fa10be2af882ed80e":[1,0,9,57,23],
@@ -241,13 +249,5 @@ var NAVTREEINDEX52 =
 "structGsSplatSceneDepthPush.html#aee5a4d243e70352c4de6c3fe9c956375":[1,0,159,0],
 "structGsSplatSceneDepthPush.html#affc3226a9ba5608c598e5507b1e05cca":[1,0,159,4],
 "structGsSplatShadowCaster_1_1DeformationUniform.html":[1,0,160,0],
-"structGsSplatShadowCaster_1_1DeformationUniform.html#a142f66d4662e3bf143aedf00b95ddadc":[1,0,160,0,4],
-"structGsSplatShadowCaster_1_1DeformationUniform.html#a182bacf0f0c25c1dd5de1a0e13ac62f7":[1,0,160,0,3],
-"structGsSplatShadowCaster_1_1DeformationUniform.html#a1e76cfed594037bdfdf02b3e0e96da60":[1,0,160,0,5],
-"structGsSplatShadowCaster_1_1DeformationUniform.html#a6c2f2d55797e37957b6ae3bd145afe86":[1,0,160,0,1],
-"structGsSplatShadowCaster_1_1DeformationUniform.html#a6d2a5911671cdb9878ef76cf3880630d":[1,0,160,0,0],
-"structGsSplatShadowCaster_1_1DeformationUniform.html#a8eee593d7892662950e1ae8cc47f2853":[1,0,160,0,6],
-"structGsSplatShadowCaster_1_1DeformationUniform.html#ade9f82d07b8a4a0a47fd155ea0d38a0d":[1,0,160,0,2],
-"structGsSplatShadowCaster_1_1Inputs.html":[1,0,160,1],
-"structGsSplatShadowCaster_1_1Inputs.html#a1d91c203917731feca8e1d5704bf35a2":[1,0,160,1,15]
+"structGsSplatShadowCaster_1_1DeformationUniform.html#a142f66d4662e3bf143aedf00b95ddadc":[1,0,160,0,4]
 };

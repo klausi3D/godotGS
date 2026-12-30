@@ -1,5 +1,13 @@
 var NAVTREEINDEX72 =
 {
+"structgs__world__generator_1_1Report.html":[1,0,43,9],
+"structgs__world__generator_1_1Report.html#a0a143156d1c7a57e196a7aa0a364949f":[0,0,59,9,12],
+"structgs__world__generator_1_1Report.html#a0a143156d1c7a57e196a7aa0a364949f":[1,0,43,9,12],
+"structgs__world__generator_1_1Report.html#a0c8efcc08dde98b98a2399ba457503c0":[0,0,59,9,11],
+"structgs__world__generator_1_1Report.html#a0c8efcc08dde98b98a2399ba457503c0":[1,0,43,9,11],
+"structgs__world__generator_1_1Report.html#a13067c0c1674a81fb3b43daf5a0ed1ea":[0,0,59,9,3],
+"structgs__world__generator_1_1Report.html#a13067c0c1674a81fb3b43daf5a0ed1ea":[1,0,43,9,3],
+"structgs__world__generator_1_1Report.html#a217050f2bbd328734dcdcb93ba054b75":[0,0,59,9,7],
 "structgs__world__generator_1_1Report.html#a217050f2bbd328734dcdcb93ba054b75":[1,0,43,9,7],
 "structgs__world__generator_1_1Report.html#a2e359f9399cd198549c29784376f1da3":[0,0,59,9,2],
 "structgs__world__generator_1_1Report.html#a2e359f9399cd198549c29784376f1da3":[1,0,43,9,2],
@@ -241,13 +249,5 @@ var NAVTREEINDEX72 =
 "structgs__world__writer_1_1Progress.html#a5a662c201f5a6a08f2a61ebcb3e437fb":[1,0,47,3,1],
 "structgs__world__writer_1_1Progress.html#a86712415ac2bb6d7a4558606c43589e1":[0,0,63,3,6],
 "structgs__world__writer_1_1Progress.html#a86712415ac2bb6d7a4558606c43589e1":[1,0,47,3,6],
-"structgs__world__writer_1_1Progress.html#aaffa7304f717b458206e0d9be6bf3535":[0,0,63,3,5],
-"structgs__world__writer_1_1Progress.html#aaffa7304f717b458206e0d9be6bf3535":[1,0,47,3,5],
-"structgs__world__writer_1_1Progress.html#ac7e0625ff1e4d675e71302d18f0ae27e":[0,0,63,3,7],
-"structgs__world__writer_1_1Progress.html#ac7e0625ff1e4d675e71302d18f0ae27e":[1,0,47,3,7],
-"structgs__world__writer_1_1Progress.html#adba28ede70d2dbcf6cf13c6c407754d5":[0,0,63,3,3],
-"structgs__world__writer_1_1Progress.html#adba28ede70d2dbcf6cf13c6c407754d5":[1,0,47,3,3],
-"structgs__world__writer_1_1Report.html":[0,0,63,4],
-"structgs__world__writer_1_1Report.html":[1,0,47,4],
-"structgs__world__writer_1_1Report.html#a2002320e34f84305ac1e6d5ee4f664eb":[0,0,63,4,13]
+"structgs__world__writer_1_1Progress.html#aaffa7304f717b458206e0d9be6bf3535":[0,0,63,3,5]
 };

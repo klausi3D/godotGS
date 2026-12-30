@@ -3,6 +3,8 @@ var structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize =
     [ "cancelled", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#a5865e82460e861e1aad353191632ccc8", null ],
     [ "composite", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#a4d260750a6d25de9d8e709dd1f8915e0", null ],
     [ "eligible", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#ab36a889135d7d42a85f6e07cb8e9ab17", null ],
+    [ "gave_way", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#a9bb2f468167df1ad92705b8e834109f6", null ],
+    [ "pool_first", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#ac761ce1f772d0350c496089b6834f8b7", null ],
     [ "raster", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#ade0304588c130e554bd478c5e18417a6", null ],
     [ "release_first", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#af4e3b04d571f1a94a41b0a0170d5a89f", null ],
     [ "retry", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#ad7387ddacf851513767d762d473e6cd0", null ],

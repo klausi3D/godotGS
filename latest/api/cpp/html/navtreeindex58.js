@@ -1,5 +1,13 @@
 var NAVTREEINDEX58 =
 {
+"structTileAdaptiveController.html#abe9b131282070bd1773164e825dd8d10":[1,0,285,1],
+"structTileAdaptiveController.html#ae5ebfe3a5885c0155df7d3ce3a1ba31b":[1,0,285,13],
+"structTileAdaptiveController.html#ae747cfe1f202e23a068d8cd86027b101":[1,0,285,5],
+"structTileAdaptiveController.html#afd76478b00a27fbcf6fc7e6ac5f7fd3f":[1,0,285,4],
+"structTileAdaptiveController_1_1AdaptiveState.html":[1,0,285,0],
+"structTileAdaptiveController_1_1AdaptiveState.html#a0a7d68fc41fd080f04836f4da238cf82":[1,0,285,0,4],
+"structTileAdaptiveController_1_1AdaptiveState.html#a6f183d3d0e1d39339d2e652dc7e4579c":[1,0,285,0,0],
+"structTileAdaptiveController_1_1AdaptiveState.html#ab3efc832409eb3e7ae4d402bec85aa71":[1,0,285,0,2],
 "structTileAdaptiveController_1_1AdaptiveState.html#aca2155aa05f1ed964d303610fceb4eed":[1,0,285,0,3],
 "structTileAdaptiveController_1_1AdaptiveState.html#adbdf7bd9ef78959876b8d158adb825e4":[1,0,285,0,1],
 "structTileAdaptiveController_1_1AdaptiveState.html#af0dc97cd31ff71bd8bc844ee13831c39":[1,0,285,0,5],
@@ -241,13 +249,5 @@ var NAVTREEINDEX58 =
 "structTileRendererDebugStats.html#a8f9f7ae7f3fc94d5f8d799366d6b08b3":[1,0,293,49],
 "structTileRendererDebugStats.html#a906420e62ab4f1a4eaac2c55cc5e5c52":[1,0,293,52],
 "structTileRendererDebugStats.html#a919372bb0ff8f348b560e2143545ecb6":[1,0,293,5],
-"structTileRendererDebugStats.html#a9237680eff696aa0184356953f58c020":[1,0,293,55],
-"structTileRendererDebugStats.html#a9838607badcb424fd668a1e99512c039":[1,0,293,25],
-"structTileRendererDebugStats.html#a9e00c10b62aaf933564e1c4a0bd854a8":[1,0,293,16],
-"structTileRendererDebugStats.html#aa1b66a5895c050f6a729cbd7ab682361":[1,0,293,14],
-"structTileRendererDebugStats.html#aa4e92851250d38397bbb38859d683a73":[1,0,293,23],
-"structTileRendererDebugStats.html#aa5b7a7b71bae3321f35f65eca0be6872":[1,0,293,15],
-"structTileRendererDebugStats.html#aa7d2aecb5afc8a7e8702f658f003c339":[1,0,293,57],
-"structTileRendererDebugStats.html#aaad60188ce8c3c69a639acdc3bdaa150":[1,0,293,41],
-"structTileRendererDebugStats.html#aad3650cea19a05aed07e6487a08d3a19":[1,0,293,26]
+"structTileRendererDebugStats.html#a9237680eff696aa0184356953f58c020":[1,0,293,55]
 };
