@@ -49,6 +49,7 @@ const SMALL_VIEW := Vector2i(160, 160)
 const BESIDE := 48 # The transparent object beside the splats covers columns left of this one only.
 const RETRY_MSEC := 60_000 # RetryHold::HOLD_MSEC: a view without a texture tries again after this time.
 const BUDGET_VIEW := Vector2i(1024, 1024) # The textures take 20 MiB there.
+const BUDGET_OTHER_VIEW := Vector2i(1152, 648) # Does not hold BUDGET_VIEW, so that needs a grid of its own.
 const BUDGET_WALL := 512 # Splats in a row.
 const BUDGET_ROOMY_MB := 1024
 const BUDGET_TOGGLE_MSEC := 30_000
@@ -533,10 +534,10 @@ func _streamed_wall(path: String) -> GaussianSplatWorld:
 	return ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
 
 
-func _budget_view(resource: GaussianSplatWorld, megabytes: int, glass: bool) -> GaussianSplatWorld3D:
+func _budget_view(resource: GaussianSplatWorld, megabytes: int, glass: bool, size := BUDGET_VIEW) -> GaussianSplatWorld3D:
 	_set_budget(megabytes)
 	var sub := SubViewport.new()
-	sub.size = BUDGET_VIEW
+	sub.size = size
 	sub.own_world_3d = true
 	sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	get_root().add_child(sub)
@@ -690,9 +691,14 @@ func _run_budget() -> void:
 			await _close_budget_view()
 
 			# Glass in the first picture, with room for the smallest pool and the textures, but not for the first pool beside them and what
-			# still waits to be freed. The textures are given up, and asked for again when the pool stands and those bytes are free
-			# (#1949), not after RETRY_MSEC.
-			world = _budget_view(resource, smallest + ceili(textures / 1048576.0) + half, true)
+			# still waits to be freed: the grid of the first pool, when the view had another shape. The textures are given up, and asked
+			# for again when the pool stands and those bytes are free (#1949), not after RETRY_MSEC.
+			world = _budget_view(resource, smallest + ceili(textures / 1048576.0) + half, true, BUDGET_OTHER_VIEW)
+			start = Time.get_ticks_msec()
+			while int(world.get_renderer().get_render_stats().get("hlod_bundle_builds", 0)) == 0 and Time.get_ticks_msec() < start + STARTUP_MSEC:
+				await GsRuntimeReport.frame_drawn()
+			_check(int(world.get_renderer().get_render_stats()["hlod_bundle_builds"]) == 1, "budget_given_up: forcing premise: the first pool was not built for the other shape")
+			_viewport.size = BUDGET_VIEW
 			start = Time.get_ticks_msec()
 			after = await _budget_frames("budget_given_up", world, sorted, 60, true)
 			_check(int(after["hlod_transparent_order_refusals"]) == 1, "budget_given_up: forcing premise: the textures were given up %s times, not once" % after["hlod_transparent_order_refusals"])
