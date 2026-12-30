@@ -1299,6 +1299,21 @@ TEST_CASE("[GaussianSplatting][HLOD] world plus objects over the view cap: the w
 	CHECK(object_share_records(3.0e6, 1.0e6, 9.0e5) == doctest::Approx(5.0e5)); // A big world need keeps half.
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] a retained sorter keeps active demand across snapshots of the same world") {
+	OverlapWorldNeed need{ 40000u, 100000u };
+	need.commit_world(11u, 50000u);
+	need.commit_world(11u, 10000u); // Another snapshot while the world still needs 40k.
+	CHECK(world_overlap_need(need, 100000u, 10000u) == 40000u);
+	need.commit_world(12u, 10000u);
+	CHECK(need.storage_records == 100000u);
+	CHECK(world_overlap_need(need, 100000u, 10000u) == 10000u);
+	CHECK(world_overlap_need(need, 100000u, 18000u) == 18000u); // A larger seed still counts.
+	CHECK(world_overlap_need(need, 150000u, 10000u) == 150000u); // Actual storage growth still counts.
+	need.world_records = 32000u;
+	need.commit_world(12u, 10000u);
+	CHECK(need.world_records == 32000u); // A subsequent demand of the replacement survives.
+}
+
 // Codex P1 on #1308: the storage the route grew for the objects is not the world's need. Read as such, a stationary
 // view added the same object estimate on top of it again every frame and regrew the overlap storage (reallocating it and
 // rebuilding the sorter) until the record cap or the ledger headroom stopped it. This drives the publisher's sequence

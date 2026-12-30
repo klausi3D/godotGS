@@ -130,12 +130,12 @@ bool _is_indexable(const Gaussian &p_gaussian) {
 	return length_squared >= 0.81f && length_squared <= 1.21f;
 }
 
-// The raster refuses a splat whose scale, times the node's scale, leaves [1e-6, 100]. Float, as the shader computes it.
+// The raster refuses a splat whose scale, times the node's scale, leaves (0, 100]. Float, as the shader computes it.
 template <typename Splat>
 bool _drawn_at_scale(const Splat &p_gaussian, float p_node_scale) {
 	for (int axis = 0; axis < 3; axis++) {
 		const float scale = p_gaussian.scale[axis] * p_node_scale;
-		if (!(scale >= 1e-6f && scale <= 100.0f)) {
+		if (!(scale > 0.0f && scale <= 100.0f)) {
 			return false;
 		}
 	}
@@ -183,23 +183,26 @@ struct Ray {
 template <typename Splat>
 bool _splat_on_ray(const Splat &p_gaussian, const Ray &p_ray, double p_opacity_scale, double &r_parameter, double &r_alpha) {
 	const Basis basis(p_gaussian.rotation.normalized());
-	double origin[3];
-	double direction[3];
+	double offset[3];
+	double inverse_scale[3];
+	for (int axis = 0; axis < 3; axis++) {
+		offset[axis] = p_ray.origin[axis] - double(p_gaussian.position[axis]);
+		inverse_scale[axis] = 1.0 / double(p_gaussian.scale[axis]);
+	}
 	double direction_squared = 0.0;
 	double origin_dot_direction = 0.0;
 	for (int axis = 0; axis < 3; axis++) {
 		const Vector3 column = basis.get_column(axis);
-		const double inverse_scale = 1.0 / double(p_gaussian.scale[axis]);
-		origin[axis] = 0.0;
-		direction[axis] = 0.0;
+		double origin = 0.0;
+		double direction = 0.0;
 		for (int i = 0; i < 3; i++) {
-			origin[axis] += (p_ray.origin[i] - double(p_gaussian.position[i])) * double(column[i]);
-			direction[axis] += p_ray.direction[i] * double(column[i]);
+			origin += offset[i] * double(column[i]);
+			direction += p_ray.direction[i] * double(column[i]);
 		}
-		origin[axis] *= inverse_scale;
-		direction[axis] *= inverse_scale;
-		direction_squared += direction[axis] * direction[axis];
-		origin_dot_direction += origin[axis] * direction[axis];
+		origin *= inverse_scale[axis];
+		direction *= inverse_scale[axis];
+		direction_squared += direction * direction;
+		origin_dot_direction += origin * direction;
 	}
 	if (!(direction_squared > 0.0)) {
 		return false;
@@ -208,10 +211,25 @@ bool _splat_on_ray(const Splat &p_gaussian, const Ray &p_ray, double p_opacity_s
 	if (!(r_parameter >= 0.0 && r_parameter <= 1.0)) {
 		return false;
 	}
+	// Distance to the line in sigma units: |origin x direction| / |direction|.
+	// Evaluating origin + t * direction can miss a direct hit by thousands of sigma
+	// when even two axes are thin. Cross before rotation and scaling so a line through
+	// the centre stays so. Compensate the rounded second product in each difference.
+	double cross[3];
+	for (int axis = 0; axis < 3; axis++) {
+		const int u = (axis + 1) % 3;
+		const int v = (axis + 2) % 3;
+		const double product = offset[v] * p_ray.direction[u];
+		cross[axis] = std::fma(offset[u], p_ray.direction[v], -product) + std::fma(-offset[v], p_ray.direction[u], product);
+	}
+	const double length = std::sqrt(direction_squared);
 	double q = 0.0;
 	for (int axis = 0; axis < 3; axis++) {
-		const double offset = origin[axis] + r_parameter * direction[axis];
-		q += offset * offset;
+		const Vector3 column = basis.get_column(axis);
+		const double area = cross[0] * column.x + cross[1] * column.y + cross[2] * column.z;
+		// In the local basis, component i of the cross product scales with the other two axes.
+		const double distance = area * inverse_scale[(axis + 1) % 3] * inverse_scale[(axis + 2) % 3] / length;
+		q += distance * distance;
 	}
 	if (q > GaussianSplatRayIndex::REJECT_Q) {
 		return false;
@@ -270,8 +288,12 @@ uint32_t GaussianSplatRayIndex::_build_range(const Gaussian *p_gaussians, LocalV
 			const Basis basis(g.rotation.normalized());
 			for (int axis = 0; axis < 3; axis++) {
 				// Exact half extent of the cut-off ellipsoid on this axis, plus a margin for the float rounding.
-				const Vector3 row = basis.rows[axis] * g.scale;
-				const float extent = float(MAX_SIGMA) * row.length() * 1.00001f + Math::abs(float(g.position[axis])) * 1e-6f;
+				// Squaring a positive thickness such as 1e-24 in float would flatten this box to zero.
+				const Vector3 &row = basis.rows[axis];
+				const double x = double(row.x) * g.scale.x;
+				const double y = double(row.y) * g.scale.y;
+				const double z = double(row.z) * g.scale.z;
+				const float extent = float(MAX_SIGMA * std::sqrt(x * x + y * y + z * z) * 1.00001 + std::abs(double(g.position[axis])) * 1e-6);
 				node.min[axis] = MIN(node.min[axis], float(g.position[axis]) - extent);
 				node.max[axis] = MAX(node.max[axis], float(g.position[axis]) + extent);
 			}

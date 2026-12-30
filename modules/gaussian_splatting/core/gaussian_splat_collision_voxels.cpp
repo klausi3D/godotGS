@@ -16,7 +16,7 @@ bool Footprint::setup(const Splat &p_splat, double p_voxel_size) {
 		return false;
 	}
 	for (int axis = 0; axis < 3; axis++) {
-		if (!(p_splat.scale[axis] >= MIN_DRAWN_SCALE && p_splat.scale[axis] <= MAX_DRAWN_SCALE)) {
+		if (!(p_splat.scale[axis] > 0.0f && p_splat.scale[axis] <= MAX_DRAWN_SCALE)) {
 			return false;
 		}
 	}

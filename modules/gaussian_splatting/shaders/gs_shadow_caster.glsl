@@ -251,15 +251,15 @@ void main() {
     vec3 local_scale = atlas_gaussian_buffer.gaussians[atlas_index].scale;
     vec4 local_rotation = atlas_gaussian_buffer.gaussians[atlas_index].rotation;
 #endif
+    uint instance_flags = instance.ids.y;
+    float uniform_scale = abs(instance.translation_scale.w);
+    vec3 scale = (instance_flags & GS_INSTANCE_FLAG_SCALE_IDENTITY) != 0u ? local_scale : local_scale * uniform_scale;
     float quat_length_sq = dot(local_rotation, local_rotation);
-    if (!(quat_length_sq >= 0.81 && quat_length_sq <= 1.21) || any(lessThan(local_scale, vec3(1e-6))) ||
-            any(greaterThan(local_scale, vec3(100.0)))) {
+    if (!(quat_length_sq >= 0.81 && quat_length_sq <= 1.21) || !gs_valid_drawn_scale(scale)) {
         gs_caster_reject();
         return;
     }
 
-    uint instance_flags = instance.ids.y;
-    float uniform_scale = abs(instance.translation_scale.w);
     vec3 frame_position = gs_hlod_camera_relative_position(local_position, instance_flags, instance.rotation,
             uniform_scale, gs_caster_camera_offset(drawn.instance_id, drawn.camera_offset.xyz,
                     instance.translation_scale.xyz, deformation_params.frame_anchor.xyz));
@@ -293,7 +293,6 @@ void main() {
         gs_caster_reject();
         return;
     }
-    vec3 scale = (instance_flags & GS_INSTANCE_FLAG_SCALE_IDENTITY) != 0u ? local_scale : local_scale * uniform_scale;
     vec4 rotation = (instance_flags & GS_INSTANCE_FLAG_ROTATION_IDENTITY) != 0u
             ? local_rotation
             : gs_caster_quat_mul(instance.rotation, local_rotation);

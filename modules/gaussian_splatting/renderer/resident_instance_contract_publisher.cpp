@@ -5483,7 +5483,16 @@ void GaussianSplatRenderer::commit_hlod_candidate(ResourceState::HlodPendingCand
     state.hlod_prepared_snapshot = p_candidate.snapshot;
     if (p_candidate.snapshot.is_valid()) {
         const uint64_t world = uint64_t(p_candidate.snapshot->get_instance_id());
-        if (state.hlod_committed_world != world) { state.hlod_record_shrink.left_records = UINT32_MAX; } // Its first growth undoes no exchange.
+        if (state.hlod_committed_world != world) {
+            state.hlod_record_shrink.left_records = UINT32_MAX; // Its first growth undoes no exchange.
+            // Only a committed replacement can retire the old world's demand. A staged handoff,
+            // a refusal or a new snapshot of the same resource leaves its active share alone.
+            const uint64_t source = p_candidate.snapshot->owner_key;
+            const bool admitted_stream = state.hlod_streaming && source == state.hlod_world_key &&
+                    state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM &&
+                    state.hlod_budget_classes.g == state.hlod_budget_g_bytes;
+            state.hlod_overlap_world_need.commit_world(source, admitted_stream ? state.hlod_budget_classes.overlap_records : UINT64_MAX);
+        }
         state.hlod_committed_world = world;
     }
     state.hlod_instance_generation = p_candidate.instance_generation;
@@ -7903,8 +7912,11 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         world_record_need = double(world_need);
         if (!demands.is_empty()) {
             const uint32_t wanted = gs_hlod_bundle::world_plus_objects_overlap_records(world_need, demand_records);
-            // Grow with slack (moving objects must not reallocate it on every small rise), else exactly to the requirement.
-            if (tile->clamp_hlod_overlap_records(wanted) > tile->get_allocated_overlap_capacity()) {
+            // A streamed cut uses min(storage, R_F) minus the objects. Ask for the joint demand even
+            // when only the admission is short, as for the world above. request_overlap keeps a refusal
+            // binding and reports no growth when the retained sorter already holds the request.
+            const uint32_t held = tile->get_allocated_overlap_capacity();
+            if (tile->clamp_hlod_overlap_records(wanted) > held || (streamed_admission && wanted > rf_records && wanted <= held)) {
                 objects_grow = request_overlap(wanted, gs_hlod_bundle::world_plus_objects_overlap_growth(world_need, demand_records));
                 if (objects_grow) {
                     objects_exact = request_exact;
