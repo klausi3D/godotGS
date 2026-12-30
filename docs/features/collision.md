@@ -184,7 +184,7 @@ Suppose you have checked that a flat path continues across a gap in the bake. In
 2. Put the support alone on an unused collision layer, here layer 3. Clear its collision mask. Keep the baked world on layer 1. Enable layers 1 and 3 in the character's collision mask.
 3. Walk across both joins. Cast rays down just inside and outside each edge using only layer 3. Only the inside rays should hit. With both layers enabled, check that the neighbouring opening still lets the character fall. Clear layer 3 in the character's mask to check the original bake again.
 
-To try the example from a source checkout, run `tests/runtime/diagnose_splat_floor.gd` as described at the top of the script. Append `patch` after `godot` or `jolt` to test the same path before and after adding the box. The report keeps the original walk in `thin_unassisted` and the supported walk in `thin`. The box belongs to the scene and leaves the baked tiles unchanged.
+To try the example from a source checkout, run `tests/runtime/diagnose_splat_floor.gd` as described at the top of the script. With just `godot` or `jolt`, the diagnostic exits with code 1 when it reproduces the fall on the thin path. Append `dense` for the solid control or `patch` to test the weak path before and after adding the box. Both controls should exit with code 0 and still detect a fall in the real opening. The report keeps the original walk in `thin_unassisted` and the supported walk in `thin`. The box belongs to the scene and leaves the baked tiles unchanged.
 
 ## Settings
 
