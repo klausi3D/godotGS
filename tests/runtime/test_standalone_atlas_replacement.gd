@@ -3,7 +3,8 @@ extends SceneTree
 # Two nodes initially share one atlas entry. Replace only the right asset at
 # frame 27. Run with --path tests/runtime/hlod_main_view_project --fixed-fps 60
 # and --script <absolute path to this file> on a native RenderingDevice.
-# Append -- regrow to share a larger red asset at frame 56 under 63 MiB.
+# test_standalone_atlas_regrow.gd shares a larger red asset at frame 56
+# under 63 MiB.
 # These are the earliest switch frames. Keep checking the same view until
 # its asynchronous samples arrive before switching to the next asset.
 const GsRuntimeReport := preload("gs_runtime_report.gd")
@@ -37,10 +38,10 @@ const LOSSES := [
 
 var _left := GaussianSplatNode3D.new()
 var _right := GaussianSplatNode3D.new()
-var _report := GsRuntimeReport.new("Standalone Atlas Replacement")
+var _report := GsRuntimeReport.new(_scenario())
 var _renderer_id := 0
 var _previous := {}
-var _regrow := OS.get_cmdline_user_args().has("regrow")
+var _regrow := _regrows()
 var _budget_mb := 63 if _regrow else 65
 var _budget_bytes := _budget_mb * 1048576
 var _frame := 0
@@ -53,6 +54,14 @@ var _earlier_refusals := 0
 var _backoff_seen := false
 var _metrics := {"budget_mib": _budget_mb, "probes_per_side": PROBE_COUNT, "a_draws": 0, "b_draws": 0,
 		"drain_draws": 0, "fresh_ledger_frames": 0, "backoff_without_measurement": 0}
+
+
+func _scenario() -> String:
+	return "Standalone Atlas Replacement"
+
+
+func _regrows() -> bool:
+	return false
 
 
 func _init() -> void:
