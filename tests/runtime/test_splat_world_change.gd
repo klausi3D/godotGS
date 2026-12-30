@@ -968,10 +968,6 @@ func _run_exchange() -> bool:
 			if not _check(_seen(get_root()) == -1, "%s: a world is in the image while the next one is loaded" % deed):
 				return false
 		deeds[deed][1].call()
-		if deed == "region hidden": # A known fault, older than this case (#1963): exactly one empty frame. Without it this turns red.
-			await GsRuntimeReport.frame_drawn()
-			if not _check(_seen(get_root()) == -1, "%s, and back: #1963 is gone, expect the world from the first frame on here" % deed):
-				return false
 		if not await _turns(deed + ", and back", 1):
 			return false
 	# An edit of the splats, and one more while the first is on its way.

@@ -207,6 +207,9 @@ void TileRenderer::TileRendererDebugStats::poll_overflow_drop_signal(RenderingDe
         overflow_signal_readback.pending = true;
         overflow_signal_context = GaussianSplatting::TileOverflowSampleContext();
         overflow_signal_context.binning_splats = p_binning_splats;
+        const auto &buffers = owner.instance_pipeline_buffers;
+        overflow_signal_context.indirect_binning = p_overlap_allocation_records > 0 && buffers.hlod_relative &&
+                buffers.indirect_count_buffer.is_valid() && buffers.indirect_dispatch_buffer.is_valid();
         overflow_signal_context.overlap_allocation_records = p_overlap_allocation_records;
         overflow_signal_context.tiles_x = owner.grid_state.tiles_x;
         overflow_signal_context.total_tiles = owner.grid_state.total_tiles;

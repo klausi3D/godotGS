@@ -313,6 +313,9 @@ public:
 		if (!_setup_diagnostics_and_params()) {
 			return RID();
 		}
+		// A rejected pass can exit before the poll consumes its scan context.
+		renderer.diagnostics.last_prefix_scan_capacity = 0u;
+		renderer.diagnostics.last_overlap_binning_splats = 0u;
 		if (!_execute_global_sort_pipeline()) {
 			return RID();
 		}
@@ -478,7 +481,8 @@ private:
 #endif
 		}
 
-		if (params.splat_count == 0 && params.sorted_indices.is_valid() && params.total_gaussians > 0) {
+		if (params.splat_count == 0 && params.sorted_indices.is_valid() && params.total_gaussians > 0 &&
+				!(params.hlod_relative && params.instance_indirect_dispatch_buffer.is_valid() && params.max_visible_splats > 0)) {
 			WARN_PRINT_ONCE(vformat("[TileRenderer] Zero splat_count with non-empty sorted indices (total_gaussians=%d, buffer_id=%d)",
 					params.total_gaussians, params.sorted_indices.get_id()));
 		}

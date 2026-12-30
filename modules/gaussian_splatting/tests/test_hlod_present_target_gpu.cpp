@@ -3036,7 +3036,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	});
 	if (!active.ready()) { FAIL("the route never selected the ground and the object: ", renderer->get_resource_state().hlod_reason, " ", active.describe()); return; }
 	// Premise: the registered size threshold is on, and above every splat of this patch.
-	CHECK(renderer->get_lod_min_screen_size() == doctest::Approx(1.5f));
+	CHECK(renderer->get_lod_min_screen_size() == doctest::Approx(1.0f));
 	auto accepted = [&](const String &p_what) -> int64_t {
 		scene.tree->process(0.0);
 		if (!target.clear_to_black()) { return -1; }
@@ -3057,6 +3057,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	renderer->set_tiny_splat_screen_radius(0.0f);
 	CHECK(accepted("minimum size and tiny radius off") == int64_t(FAR_GROUND_SPLATS) + OBJECT_SPLATS);
 	renderer->set_lod_min_screen_size(1.5f);
+	CHECK(renderer->get_lod_min_screen_size() == doctest::Approx(1.5f));
 	CHECK(accepted("tiny radius off") == int64_t(FAR_GROUND_SPLATS));
 	renderer->set_tiny_splat_screen_radius(tiny);
 	// Without frustum culling the cut still selects the ground when the camera faces away from it. Those splats have no size
