@@ -532,8 +532,11 @@ Error _write_text_file(const String &p_path, const String &p_text) {
         return ERR_CANT_CREATE;
     }
 
-    file->store_string(p_text);
-    file.unref();
+    if (!file->store_string(p_text)) {
+        file.unref();
+        _remove_user_file(p_path);
+        return ERR_FILE_CANT_WRITE;
+    }
     return OK;
 }
 
@@ -2168,10 +2171,10 @@ end_header
 0 0 0 1 2 3
 )";
 
-    Ref<FileAccess> file = FileAccess::open(source_path, FileAccess::WRITE);
-    REQUIRE(file.is_valid());
-    file->store_string(k_malformed_ascii_ply);
-    file.unref();
+    if (_write_text_file(source_path, k_malformed_ascii_ply) != OK) {
+        FAIL("Failed to write the malformed ASCII PLY fixture.");
+        return;
+    }
 
     Ref<PLYLoader> loader;
     loader.instantiate();
@@ -2186,10 +2189,10 @@ TEST_CASE("[GaussianSplatting][Importer][MalformedCorpus] GaussianSplatAsset::lo
     // Behavior change: unknown raw extensions previously fell through to the PLY loader.
     // They now hard-fail with ERR_FILE_UNRECOGNIZED instead of probing loosely.
     const String source_path = "user://gaussian_asset_unknown_ext.xyz";
-    Ref<FileAccess> file = FileAccess::open(source_path, FileAccess::WRITE);
-    REQUIRE(file.is_valid());
-    file->store_string("not a real splat file");
-    file.unref();
+    if (_write_text_file(source_path, "not a real splat file") != OK) {
+        FAIL("Failed to write the unknown-extension fixture.");
+        return;
+    }
 
     Ref<GaussianSplatAsset> asset;
     asset.instantiate();

@@ -712,6 +712,15 @@ class HarnessWiringTests(unittest.TestCase):
             self.assertIn(hook, plate)
         self.assertNotIn("gs_combined_1_plate_variant", self.read("tests/runtime/run_runtime_validation.py"))
 
+    def test_only_the_plate_skips_the_split_capture(self):
+        harness = self.read("tests/runtime/gs_combined_1_harness.gd")
+        plate = self.read("tests/runtime/gs_combined_1_plate_variant.gd")
+        self.assertIn("func _requires_split_screen() -> bool:\n\treturn true\n", harness)
+        self.assertIn("func _requires_split_screen() -> bool:\n\treturn false\n", plate)
+        self.assertIn('\n\tif _requires_split_screen():\n\t\t_record["split_screen"] = await _split_screen(renderer)\n', harness)
+        for variant in ("a", "b"):
+            self.assertNotIn("_requires_split_screen", self.read(f"tests/runtime/test_gs_combined_1_variant_{variant}.gd"))
+
     def test_pop_capture_lights_and_game_1_png_are_opt_in(self):
         capture = self.read("tests/runtime/hlod_pop/hlod_pop_capture.gd")
         self.assertIn('if _plan.has("lights"):\n\t\tvar refused := _add_lights(', capture)

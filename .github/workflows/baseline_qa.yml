@@ -197,10 +197,11 @@ jobs:
               "SConstruct",
               "methods.py",
             ];
-            // Production evidence collector (moved unchanged from the former
-            // gaussian_production_gates.yml gpu-evidence-requirement job).
+            // Production evidence collector. The GPU sorter, culler, rasterizer
+            // and compositor live under interfaces/ (#1017).
             const renderStreamingPrefixes = [
               "modules/gaussian_splatting/renderer/",
+              "modules/gaussian_splatting/interfaces/",
               "modules/gaussian_splatting/shaders/",
             ];
             // The two slow streaming scenarios (Resident HLOD Main View, GPU
