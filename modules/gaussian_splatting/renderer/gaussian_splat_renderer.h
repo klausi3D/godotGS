@@ -996,8 +996,10 @@ public:
     void _advance_incoming_world(); // The others too: render thread.
     bool _upload_incoming_world();
     bool _advance_incoming_stream(); // The same for a paged world. False: refused.
-    bool _open_incoming_stream();
+    bool _open_paged_stream(bool p_donor_root);
     bool _is_incoming_stream_current() const;
+    void _restart_incoming_stream();
+    bool _handoff_incoming_draw_outputs(const Ref<GaussianSplatHlodRuntimeData> &p_target, uint64_t p_owner, const gs_hlod_budget::WorldDecision &p_admission);
     void _load_incoming_view(uint64_t p_view_key, const gs_hlod_runtime::SelectionSnapshot &p_drawn, const gs_hlod_runtime::ViewSpec &p_spec);
     void _commit_incoming_stream();
     int hlod_next_world_max_splats(const GaussianSplatHlodRuntimeData &p_world);
@@ -1006,6 +1008,14 @@ public:
     mutable Mutex incoming_world_mutex;
     std::shared_ptr<const gs_hlod_pack::PackedWorld> incoming_world; // Under the mutex, like its state.
     IncomingWorldState incoming_world_state = IncomingWorldState::NONE;
+    // Under incoming_world_mutex. The target resource of a refused draw handoff, until withdrawn.
+    uint64_t incoming_handoff_world = 0;
+    // Nonzero for a discarded independent pool, including one still loading.
+    // Its target can still be submitted at the same or a larger G.
+    uint64_t incoming_refused_pool_g = 0;
+    // The last submission failed only because its paged world could not take over the draw outputs. Read once by whoever submitted it.
+    std::atomic<bool> world_handoff_refused{ false };
+    bool take_world_handoff_refusal() { return world_handoff_refused.exchange(false); }
     std::atomic<bool> hlod_world_drawn{ false };
     bool is_hlod_prepared_contract_current() const;
     // r_branch (optional): the check that decided a FULL_REBUILD (render stat hlod_last_rebuild_reason).

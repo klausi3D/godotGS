@@ -676,7 +676,8 @@ void GaussianSplatWorld3D::_advance_next_world() {
         if (renderer_has_next_world) { _withdraw_next_world(); }
         gs_hlod_world_preparation::Preparation::Result dropped;
         world_preparation.take(dropped);
-        return;
+        _retry_refused_handoff();
+        if (!next_world.active) { return; }
     }
     if (!next_world.started) {
         gs_hlod_world_preparation::Preparation::Result dropped;
@@ -719,6 +720,24 @@ void GaussianSplatWorld3D::_advance_next_world() {
     }
 }
 
+void GaussianSplatWorld3D::_retry_refused_handoff() {
+    const HandoffRetry retry = handoff_retry;
+    handoff_retry = HandoffRetry();
+    if (!retry.refused || world.is_null()) { return; }
+    const Ref<GaussianSplatWorld> wanted = world;
+    if (renderer.is_valid()) { renderer->set_incoming_world(nullptr); } // Ends the hold too: a plain submission is accepted again.
+    if (retry.retries < HANDOFF_RETRIES && retry.drawn.is_valid()) {
+        _assign_world(retry.drawn);
+        if (_prepare_next_world(wanted)) {
+            next_world.handoff_retries = retry.retries + 1;
+            next_world.drawn_changed = retry.drawn_changed;
+            next_world.drawn_kept = retry.drawn_kept;
+            return;
+        }
+    }
+    _set_world_now(wanted);
+}
+
 void GaussianSplatWorld3D::_show_next_world() {
     gs_hlod_world_preparation::Disposal::Load old;
     Ref<GaussianSplatWorld> old_tree = hlod_auto_tree_world;
@@ -759,6 +778,7 @@ bool GaussianSplatWorld3D::_take_over_next_world() {
     next_world = NextWorld();
     if (!next.uploading) { world_preparation.cancel(); }
     if (next.world.is_valid()) {
+        handoff_retry = { false, next.handoff_retries, world, next.drawn_changed, next.drawn_kept };
         _assign_world(next.world);
         hlod_next_snapshot = next.prepared.snapshot;
     } else {
@@ -769,6 +789,7 @@ bool GaussianSplatWorld3D::_take_over_next_world() {
 
 void GaussianSplatWorld3D::_drop_next_world() {
     hlod_next_snapshot.unref();
+    handoff_retry = HandoffRetry();
     if (!next_world.active) { return; }
     next_world = NextWorld();
     world_preparation.cancel();
@@ -1438,7 +1459,7 @@ void GaussianSplatWorld3D::_set_hlod_submitted_snapshot(const Ref<GaussianSplatH
 }
 
 GaussianSplatWorld3D::EditStatus GaussianSplatWorld3D::get_edit_status() const {
-    return next_world.world.is_valid() ? EDIT_STATUS_UPDATING : _get_drawn_edit_status();
+    return next_world.world.is_valid() || handoff_retry.refused ? EDIT_STATUS_UPDATING : _get_drawn_edit_status();
 }
 
 GaussianSplatWorld3D::EditStatus GaussianSplatWorld3D::_get_drawn_edit_status() const {
@@ -1766,7 +1787,10 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     // whether its transform could be placed at all.
     hlod_world_placed = submission.hlod_snapshot.is_valid();
     submitted_transform_supported = route_inputs.rigid_transform;
-    if (!director->submit_world_submission(submission)) {
+    const bool submitted = director->submit_world_submission(submission);
+    const bool handoff_refused = renderer.is_valid() && renderer->take_world_handoff_refusal();
+    if (!submitted) {
+        handoff_retry.refused = handoff_refused;
         // Refused, but what this node submitted before can still be drawn: it goes on following the node.
         hlod_submission_refused = route_world == world ? gs_hlod_resident_auto_tree::source_key(**world) : hlod_auto_tree_key;
         hlod_submission_refused_reason = submission.hlod_reason;
@@ -1776,7 +1800,10 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         if (drawn.hlod_snapshot.is_valid()) {
             // Also when bake_hlod() replaced its tree, but only for the world this node still has. The snapshot of a world it had
             // before is current as long as that world does not change, and an earlier mark must not outlive the change of worlds.
-            drawn.hlod_snapshot->keep_until_replaced.store(drawn.hlod_snapshot->source_world == world);
+            // Only a refused draw handoff keeps that mark: the exchange is tried again before the next frame, and the game may have
+            // cleared the drawn world meanwhile.
+            const bool held = handoff_refused && drawn.hlod_snapshot == hlod_submitted_snapshot && drawn.hlod_snapshot->keep_until_replaced.load();
+            drawn.hlod_snapshot->keep_until_replaced.store(held || drawn.hlod_snapshot->source_world == world);
         }
         _set_hlod_submitted_snapshot(drawn.hlod_snapshot);
         _update_hlod_edit_state();
@@ -1788,6 +1815,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         return;
     }
 
+    handoff_retry = HandoffRetry();
     _sync_region_overrides(); // More regions move the tables of the splat objects behind the world's: their rows have to follow.
     waiting_for_world_slot = warned_waiting_for_world_slot = false;
     was_world_submission_active = true;
@@ -1923,6 +1951,7 @@ void GaussianSplatWorld3D::fti_update_servers_xform() {
 
 void GaussianSplatWorld3D::_unregister_shared_renderer() {
     hlod_rebuild.cancel(); // Nothing asks for the result, or for a turn, while the node draws nothing.
+    handoff_retry = HandoffRetry();
     hlod_world_placed = false;
     _update_hlod_edit_state(); // It draws nothing, so nothing of it is outdated.
     GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
