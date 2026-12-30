@@ -4684,9 +4684,13 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
         };
         const auto &cut = state.hlod_cut_telemetry;
         const bool lacks_pages = state.hlod_streaming && cut.valid && cut.page_report.page_refused_groups != 0;
-        bool give_back = gs_hlod_budget::gives_grid_back(filled_lately, unfilled_usec,
-                !filled_lately && unfilled_usec > gs_hlod_budget::GRID_KEEP_USEC && (lacks_pages || fits_beside()),
-                !filled_lately && hlod_grid_in_the_way(requested));
+        const bool in_the_way = !filled_lately && hlod_grid_in_the_way(requested);
+        const bool late = !filled_lately && unfilled_usec > gs_hlod_budget::GRID_KEEP_USEC, beside = late && fits_beside();
+        // The view's own grid does not fit beside the larger one: the pool gives way first, to its coarsest one, while the view draws on
+        // in the larger grid, as for a lowered budget. A pool that cannot give way says so (release_first); then the grid goes first.
+        const bool pool_first = late && lacks_pages && !beside && !in_the_way && state.hlod_world_draw_records > 0 && resize.release_first != held;
+        resize.shrink_pool = pool_first && !state.hlod_pending_candidate.active && state.hlod_route_ledger.retiring_bytes() == 0;
+        bool give_back = gs_hlod_budget::gives_grid_back(filled_lately, unfilled_usec, beside || (lacks_pages && !pool_first), in_the_way);
 #ifdef TESTS_ENABLED
         give_back = give_back || state.hlod_test_own_view_grids.load(std::memory_order_acquire);
 #endif
