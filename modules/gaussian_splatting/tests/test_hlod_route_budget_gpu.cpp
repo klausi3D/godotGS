@@ -960,7 +960,7 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 			});
 			REQUIRE_MESSAGE(pending.ready(), pending.describe());
 			const auto loading = state.hlod_pending_candidate.streamer;
-			REQUIRE(loading.is_valid());
+			if (loading.is_null()) { FAIL("the replacement pool of the drawn world has no streamer"); return; }
 			REQUIRE(renderer->get_incoming_world_state() == Incoming::LOADING);
 			REQUIRE_FALSE(state.hlod_incoming.stream.active);
 			HlodNodeStreamer::TestControl broken;
