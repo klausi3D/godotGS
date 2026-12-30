@@ -1,8 +1,10 @@
 #include "gpu_sorting_config.h"
 #include "gpu_sorting_constants.h"
 #include "sorting_settings_utils.h"
+#include "sorting_config.h"
 #include "core/config/project_settings.h"
 #include "core/os/os.h"
+#include "core/os/thread.h"
 #include "../logger/gs_logger.h"
 
 namespace {
@@ -128,7 +130,11 @@ void GPUSortingConfig::load_from_project_settings() {
     }
 
     // Load individual settings (custom configuration)
-    target_sort_time_ms = gs::sorting_settings::get_target_sort_time_ms(ps, 2.0f);
+    // Resolving legacy aliases inspects ProjectSettings metadata (including
+    // is_builtin_setting) which, unlike get_setting, is not locked. Off the
+    // main thread use the last published value of this logging target.
+    target_sort_time_ms = Thread::is_main_thread() ? gs::sorting_settings::get_target_sort_time_ms(ps, 2.0f)
+                                                  : SortingStrategyConfig::load_from_project_settings().target_sort_time_ms;
     bool has_elements = ps->has_setting(MAX_ELEMENTS_PATH);
     // 0 is the "auto" sentinel (see initialize_gpu_sorting_config); a project
     // that does not pin a budget falls back to the historical 100M default.
@@ -773,6 +779,7 @@ void initialize_gpu_sorting_config() {
             GS_LOG_GPU_SORT_WARN(portability_warnings);
         }
     }
+    SortingStrategyConfig::initialize_from_project_settings();
 }
 
 void log_sorting_performance(uint32_t element_count, float sort_time_ms, const String &algorithm) {

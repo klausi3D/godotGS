@@ -413,11 +413,18 @@ executes nothing fails.
 | A6 | Picking | `pick` returns the target whenever it is under the cursor; `partial` only for non-resident regions |
 | C1–C3 | Compositing | Character mask in front, inside and behind foliage against a depth-prepass reference |
 | L1–L3 | Lights | Each light's ROI luminance follows its intensity ramp (Pearson r ≥ 0.95); `lights_dropped == 0` |
-| S1–S4 | Shadows | `shadow_casters_rastered[light] > 0` for every shadowed light every frame; receiver ROI luminance ratio ≤ 0.6 in the three setups; `NO_CASTER_RASTERED == 0` |
+| S1–S4 | Shadows | `shadow_casters_rastered[light] > 0` on the latest draw of each shadowed light (S1 below); receiver ROI luminance ratio ≤ 0.6 in the three setups; `NO_CASTER_RASTERED == 0` |
 | B1 | Budget | Ledger sum equals the device allocation less Godot's own measured baseline within 2 % (note below), stays within budget; `silent_truncation_frames == 0` |
 | T1 | Stability | A 120-frame **frozen-scene** segment with TAA off. Every time-dependent input is frozen for the segment: the camera, object transforms and scripted paths, character animation, light intensities and positions, wind and effectors, and the scene time handed to shaders. Pass: 0 frames differ from the segment's first frame. The harness asserts that the inputs really were frozen (their per-frame digests are equal); a segment whose inputs changed is INVALID, not a pass |
 | P1–P3 | Performance | Frame-coherent p95/p99 against GR-15. Report-only until the BV calibration, but with a **hard** validity check that timing is complete for ≥ 99 % of frames |
 | V1 | Multi-view (variant job) | Split screen: A1–A4 per half |
+
+**S1 cached shadows (owner decision 2026-12-28, #1424).** The sun must draw every frame. Each omni lamp may
+keep its own last measured shadow while Godot reuses it. After the scene is ready the harness moves the four
+shadow-casting roofs 25 cm within their respective lamps' ranges for one draw, then restores them for a second draw.
+Both draws must be fresh and complete for each lamp. The restored draw starts that lamp's history for this run.
+A later drawing replaces it even if the new one fails. A missing measurement, a partial redraw or a face without
+casters or proof of emptiness fails S1. The 600 measured frames and all receiver limits stay the same.
 
 **B1 baseline (owner decision 2026-12-14).** `device_allocated_bytes` counts every device buffer, Godot's own
 included; alone they are 8 % of variant B, so the ledger could never meet 2 %. The harness therefore measures them in
@@ -1001,7 +1008,7 @@ PR-2. PR-10 follows OD-4. PR-11 comes after PR-1, PR-2 and PR-6 to PR-10. Then P
 | OD-4 | Painterly: port per-splat stylisation, or refuse it? | Refused explicitly on the one route for now; stylisation is ported only on real demand (PR-10). |
 | OD-5 | Reflection probes when the legacy composite is deleted? | Decided later, with PR-14. |
 
-- **Also decided:** the S1 omni lights (cached positional shadows) stay red for now; no gate changes.
+- **Also decided:** the S1 omni lights stayed red at that point. The later decision is in section 9.3.
 - **Decided by:** the owner, 2026-11-27, in the coordination session.
 - **Confirmation:** the PR that adds this section is opened from the owner's account (`klausi3D`), as
   every agent PR here is, so an approving review cannot be obtained. The confirmation is the one

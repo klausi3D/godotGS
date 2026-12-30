@@ -13,9 +13,11 @@
 
 #include "gaussian_data.h"
 #include "gaussian_splat_asset.h"
-#include "core/io/file_access.h"
+#include "core/io/file_access_memory.h"
+#include "core/io/resource_uid.h"
 #include "core/math/math_funcs.h"
 #include "../io/gaussian_data_loader.h"
+#include "../io/gs_atomic_file_transaction.h"
 #include "../logger/gs_logger.h"
 #include <cmath>
 
@@ -375,6 +377,13 @@ Error GaussianData::populate_from_asset(const Ref<GaussianSplatAsset> &p_asset) 
     return OK;
 }
 
+#ifdef TESTS_ENABLED
+// Inject a failure only in the calling thread, after a real partial write.
+namespace TestGSAtomicFileTransaction {
+thread_local bool interrupt_ply_write = false;
+}
+#endif
+
 Error GaussianData::save_to_file(const String &p_path, bool p_include_painterly_fields) const {
     // One coherent snapshot under the read lock (#774 / #1170): the payload, the
     // SH band counts and the high-order sidecar must come from the same revision,
@@ -445,10 +454,57 @@ Error GaussianData::save_to_file(const String &p_path, bool p_include_painterly_
                 p_path, legacy_bias_splats, int64_t(snapshot.gaussians.size())));
     }
 
-    Ref<FileAccess> file = FileAccess::open(p_path, FileAccess::WRITE);
-    if (file.is_null()) {
+    // Keep FileAccess's binary encoding, but only in a bounded memory block.
+    // The destination is replaced only after every block, sync and close succeeded.
+    // Resolve the destination before deriving its sibling, since a UID with
+    // a temporary suffix no longer identifies the resource.
+    String target = p_path.replace_char('\\', '/');
+    if (target.begins_with("uid://")) {
+        ResourceUID *uids = ResourceUID::get_singleton();
+        if (!uids || !uids->has_id(uids->text_to_id(target))) {
+            GS_LOG_WARN_DEFAULT("Cannot export PLY to an unknown UID: " + target);
+            return ERR_FILE_BAD_PATH;
+        }
+        target = ResourceUID::ensure_path(target).replace_char('\\', '/');
+    }
+    if (target.is_empty() || target.begins_with("pipe://")) {
+        return ERR_FILE_BAD_PATH;
+    }
+    GSAtomicFileTransaction output;
+    const Error opened = output.begin(target, GSAtomicFileTransaction::TargetPolicy::WRITABLE_REGULAR);
+    if (opened != OK) {
+        GS_LOG_WARN_DEFAULT(output.get_error_message());
+        return opened;
+    }
+    Vector<uint8_t> block;
+    if (block.resize(64 * 1024) != OK) {
+        return ERR_OUT_OF_MEMORY;
+    }
+    Ref<FileAccessMemory> file;
+    file.instantiate();
+    if (file->open_custom(block.ptrw(), block.size()) != OK) {
         return ERR_FILE_CANT_WRITE;
     }
+    auto append_block = [&]() -> Error {
+        // FileAccessMemory saturates at capacity on a short store. Check it
+        // before any seek, which would otherwise clear that error.
+        if (file->get_error() != OK) {
+            GS_LOG_WARN_DEFAULT("PLY export exceeded its encoding buffer.");
+            return ERR_FILE_CANT_WRITE;
+        }
+        if (output.append(block.ptr(), file->get_position()) != OK) {
+            GS_LOG_WARN_DEFAULT(output.get_error_message());
+            return ERR_FILE_CANT_WRITE;
+        }
+#ifdef TESTS_ENABLED
+        if (TestGSAtomicFileTransaction::interrupt_ply_write) {
+            TestGSAtomicFileTransaction::interrupt_ply_write = false;
+            return ERR_FILE_CANT_WRITE;
+        }
+#endif
+        file->seek(0);
+        return OK;
+    };
 
     const int count = snapshot.gaussians.size();
 
@@ -574,6 +630,14 @@ Error GaussianData::save_to_file(const String &p_path, bool p_include_painterly_
             file->store_float(g.brush_axes.y);
             file->store_float(g.stroke_age);
         }
+
+        // Leave room for the next complete row (at most 372 bytes, including
+        // normals, degree-4 SH and painterly fields).
+        if (file->get_length() - file->get_position() < 1024) {
+            if (append_block() != OK) {
+                return ERR_FILE_CANT_WRITE;
+            }
+        }
     }
 
     if (invalid_scale_components > 0 || invalid_opacity_values > 0) {
@@ -582,11 +646,11 @@ Error GaussianData::save_to_file(const String &p_path, bool p_include_painterly_
                 p_path, invalid_scale_components, invalid_opacity_values));
     }
 
-    const Error io_error = file->get_error();
-    if (io_error != OK) {
-        GS_LOG_WARN_DEFAULT(vformat(
-                "[GaussianData] save_to_file write verification failed for %s (error=%d)",
-                p_path, (int)io_error));
+    if (append_block() != OK) {
+        return ERR_FILE_CANT_WRITE;
+    }
+    if (output.commit() != OK) {
+        GS_LOG_WARN_DEFAULT(output.get_error_message());
         return ERR_FILE_CANT_WRITE;
     }
 
