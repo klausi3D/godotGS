@@ -96,7 +96,7 @@ func _exercise() -> void:
 	if _player == null or _other == null:
 		return
 	# Release the last spawn reservation. Only the two followers now want tiles.
-	if not _check(_terrain.prepare_region(AABB(Vector3(-100, 0, 0), Vector3.ONE)) == OK, "Could not release spawn region"):
+	if not _release_region():
 		return
 	await physics_frame
 	if not await _land():
@@ -136,6 +136,11 @@ func _spawn_at(x: float) -> CharacterBody3D:
 	return actor
 
 
+func _release_region() -> bool:
+	# prepare_region keeps its last request pinned. Move it off the world.
+	return _check(_terrain.prepare_region(AABB(Vector3(-100, 0, 0), Vector3.ONE)) == OK, "Could not release region")
+
+
 func _camera_is_remote() -> bool:
 	return root.get_camera_3d() == _camera and _camera.position == _spot(CAMERA_X) + Vector3.UP and not _hit(CAMERA_X)
 
@@ -155,18 +160,36 @@ func _land() -> bool:
 	return _check(_player.is_on_floor() and _other_supported() and _hit(_player.position.x), "Both actors must land")
 
 
+func _wait_across() -> bool:
+	# A cold ray turning into a hit must come from the follower, before any
+	# explicit request could bring in the next tile.
+	var deadline := Time.get_ticks_msec() + DEADLINE_MSEC
+	while not _hit(ACROSS) and Time.get_ticks_msec() < deadline:
+		await physics_frame
+	if not _check(Time.get_ticks_msec() < deadline and _hit(ACROSS), "No neighbouring tile before deadline"):
+		return false
+	# A floor at y=0 can occupy two vertical cells. Its top surface alone
+	# can answer a ray even while the lower cell or a later part is missing.
+	# Wait for every intersecting tile on both sides of the border.
+	var box := AABB(_spot(ACROSS), Vector3.ZERO).grow(1.2)
+	var ready := _terrain.prepare_region(box)
+	_metrics["border_initial_status"] = ready
+	while ready == ERR_BUSY and Time.get_ticks_msec() < deadline:
+		await physics_frame
+		ready = _terrain.prepare_region(box)
+	if not _check(ready == OK and _hit(ACROSS) and _other_supported() and _terrain.is_follower_supported(_player)
+			and Time.get_ticks_msec() < deadline, "Incomplete floor across tile boundary", {"status": ready}):
+		return false
+	return _release_region()
+
+
 func _border() -> bool:
 	_part = "border"
-	var deadline := Time.get_ticks_msec() + DEADLINE_MSEC
-	# Approach the border, then let the follower's radius bring in the next
-	# tile. Do not make passage depend on the speed of worker threads.
 	var x := _player.position.x
 	var neighbour_ready := false
 	for tick in roundi(1.6 * Engine.physics_ticks_per_second):
 		if x > 6.0 and not neighbour_ready:
-			while not _hit(ACROSS) and Time.get_ticks_msec() < deadline:
-				await physics_frame
-			if not _check(Time.get_ticks_msec() < deadline and _hit(ACROSS), "No neighbouring tile before deadline"):
+			if not await _wait_across():
 				return false
 			neighbour_ready = true
 		_walk(_player, Vector3.RIGHT)
