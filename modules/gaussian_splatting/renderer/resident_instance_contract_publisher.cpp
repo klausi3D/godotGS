@@ -4699,6 +4699,7 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
         if (!state.hlod_grid_filled_frame.is_set() || (one_view ? wide && high : wide || high)) {
             state.hlod_grid_filled_frame = server_frame;
             state.hlod_grid_filled_time = now;
+            resize.gave_way = Vector2i();
         }
         const bool filled_lately = !server_frame.is_set() || server_frame.since(state.hlod_grid_filled_frame) <= 1u;
         const uint64_t unfilled_usec = now.since(state.hlod_grid_filled_time);
@@ -4712,10 +4713,13 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
         const bool in_the_way = !filled_lately && hlod_grid_in_the_way(requested);
         const bool late = !filled_lately && unfilled_usec > gs_hlod_budget::GRID_KEEP_USEC, beside = late && fits_beside();
         // The view's own grid does not fit beside the larger one: the pool gives way first, to its coarsest one, while the view draws on
-        // in the larger grid, as for a lowered budget. A pool that cannot give way says so (release_first); then the grid goes first.
-        const bool pool_first = late && lacks_pages && !beside && !in_the_way && state.hlod_world_draw_records > 0 && resize.release_first != held;
-        resize.shrink_pool = pool_first && !state.hlod_pending_candidate.active && state.hlod_route_ledger.retiring_bytes() == 0;
-        bool give_back = gs_hlod_budget::gives_grid_back(filled_lately, unfilled_usec, beside || (lacks_pages && !pool_first), in_the_way);
+        // in the larger grid, as for a lowered budget. A pool that cannot give way says so (release_first); then the grid goes first. So it
+        // does where the bytes of a pool that gave way have retired and there is still no room: never a second time.
+        const bool gave_way = held != Vector2i() && resize.gave_way == held;
+        const bool settled = !state.hlod_pending_candidate.active && state.hlod_route_ledger.retiring_bytes() == 0;
+        resize.pool_first = late && !beside && !in_the_way && state.hlod_world_draw_records > 0 && resize.release_first != held && (gave_way ? !settled : lacks_pages);
+        resize.shrink_pool = resize.pool_first && !gave_way && settled;
+        bool give_back = gs_hlod_budget::gives_grid_back(filled_lately, unfilled_usec, beside || ((lacks_pages || gave_way) && !resize.pool_first), in_the_way);
 #ifdef TESTS_ENABLED
         give_back = give_back || state.hlod_test_own_view_grids.load(std::memory_order_acquire);
 #endif
@@ -4828,8 +4832,9 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
             state.hlod_streamer.is_valid() && state.hlod_streamer->is_base_resident() && state.hlod_streamer->get_data() == state.hlod_snapshot;
     // #1716: the scratch of sizes no view uses any more (up to VIEWPORT_BLIT_SCRATCH_MAX_PER_KIND per format after a drag) is
     // released when the size changes. Its bytes stay in the route's total until the device has freed them.
-    // The copy of the size before was in use until then. Once the size has stood still for two frames nothing uses it: asked for again, or
-    // it stays for good (#2012). Not while the size still changes: the bytes that retire would take the room of the next grid.
+    // The copy of the size before was in use until then. Asked for again once the size has stood still for two frames, or a smaller copy
+    // stays for good (#2012). A larger one serves the smaller view and stays. Not while the size still changes: the bytes that retire
+    // would take the room of the next grid.
     auto &size_changed = state.hlod_view_size_changed_frame;
     const bool other_size = grid_now != Vector2i(size.x, size.y);
     if (other_size) { size_changed = state.hlod_requested_view_server_frame; }
@@ -6187,7 +6192,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         rebuild_reason = change.reason;
         rebuild_branch_name = rebuild_branch;
         const bool refinement_due = p_retry_allowed && !state.hlod_pending_candidate.active && change.action != gs_hlod_bundle::ContractChangeAction::FULL_REBUILD && keep_beside() &&
-                state.hlod_resize.raster == Vector2i() && !state.hlod_incoming.stream.active && !state.hlod_incoming.lower_g && !state.hlod_reduction.target && hlod_repriced_refinement_due();
+                state.hlod_resize.raster == Vector2i() && !state.hlod_resize.pool_first && !state.hlod_incoming.stream.active && !state.hlod_incoming.lower_g && !state.hlod_reduction.target && hlod_repriced_refinement_due();
         if (change.action == gs_hlod_bundle::ContractChangeAction::FULL_REBUILD) {
             state.hlod_pending_rebuild_reason = String(gs_hlod_bundle::contract_change_reason_name(change.reason)) + ":" + rebuild_branch;
         }
@@ -6215,6 +6220,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             // The held grid is already in the ledger. Only a primed root
             // may replace this pool until the native grid is affordable.
             resize_root = refining = rebuild_beside = true;
+            if (state.hlod_resize.pool_first) { state.hlod_resize.gave_way = state.hlod_view_extent.allocated; }
             rebuild_reason = gs_hlod_bundle::ContractChangeReason::RESOURCES_CHANGED;
             state.hlod_pending_rebuild_reason = "resize_root";
         } else if (refinement_due && rows_latched && !state.hlod_resize.eligible) {

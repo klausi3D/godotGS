@@ -276,6 +276,9 @@ struct ResourceState {
         Vector2i release_first;
         bool eligible = false;
         bool shrink_pool = false;
+        // The pool gives way before the larger grid `gave_way`, once for each grid a view fills: it is not refined before the view has its own.
+        bool pool_first = false;
+        Vector2i gave_way;
         bool composite = false;
         uint64_t scaled_frames = 0;
         uint64_t roots = 0;
