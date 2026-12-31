@@ -1971,7 +1971,7 @@ static RID grid_texture_of(Stage &p_stage) {
 
 // Dynamic resolution, as games use it: 100 and 80 percent, a new size every seven frames, under budgets that have no room for a second grid.
 // The object is there before the world, and every world after the first is a later one of this process.
-TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a changing resolution draws the world in every picture, at full detail, and builds no pool") {
+TEST_CASE("[GaussianSplatting][HLOD][World][KeptGrid][SceneTree][RequiresGPU] kept grid: a changing resolution draws the world in every picture, at full detail, and builds no pool") {
 	struct Row {
 		Size2i size, small;
 		int64_t mb;
@@ -2032,7 +2032,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 
 // The part of a larger grid holds exactly the picture of a grid of its own, the partly covered tiles at the right and lower edge included.
 // Exact for the 64-bit sort keys and for grids of up to 65,536 tiles; above, the grid's size takes bits from the order of equal depths.
-TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a view in the grid of a larger one shows the picture of a fresh view, pixel by pixel") {
+TEST_CASE("[GaussianSplatting][HLOD][World][KeptGrid][SceneTree][RequiresGPU] kept grid: a view in the grid of a larger one shows the picture of a fresh view, pixel by pixel") {
 	const Size2i small(1530, 861); // Neither a multiple of the tile size.
 	for (const int policy : { 2, 1 }) { // ComputeRasterPolicy::ForceOff, ForceOn.
 		const String what = policy == 1 ? "compute raster" : "fragment raster";
@@ -2072,7 +2072,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 }
 
 // A refused world still draws its objects. That frame does not go through the pricing, so it must not replace the grid either.
-TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: beside a refused world a changing resolution draws the objects into the grid that is there") {
+TEST_CASE("[GaussianSplatting][HLOD][World][KeptGrid][SceneTree][RequiresGPU] kept grid: beside a refused world a changing resolution draws the objects into the grid that is there") {
 	ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 230);
 	Stage stage(true);
 	if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
@@ -2099,7 +2099,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 }
 
 // A grid that was replaced without its tile buffers: every following frame of the same size was refused, although splats were selected.
-TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a grid that changed outside a priced frame does not leave the pictures empty") {
+TEST_CASE("[GaussianSplatting][HLOD][World][KeptGrid][SceneTree][RequiresGPU] kept grid: a grid that changed outside a priced frame does not leave the pictures empty") {
 	Stage stage(true);
 	if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
 	const Transform3D camera = stage.scene_data.cam_transform;
@@ -2119,7 +2119,7 @@ static void hold_grid_clock(Stage &p_stage);
 // The larger grid is given back: ten seconds after the last view that filled it, if the smaller one fits beside it, and for a budget that
 // has room for the world only without it. The world stays in the picture, but for one step: where neither the smaller grid nor, after it gave
 // way, the coarsest pool leaves room under the old budget, the larger grid has to go first and two frames are dark until its bytes retired.
-TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a smaller view gives the larger grid back, late or for a lowered budget, and stays lit") {
+TEST_CASE("[GaussianSplatting][HLOD][World][KeptGrid][SceneTree][RequiresGPU] kept grid: a smaller view gives the larger grid back, late or for a lowered budget, and stays lit") {
 	ScopedSetting budget(gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 0);
 	Stage stage(true);
 	if (!stage.failure.is_empty()) { FAIL(stage.failure); return; }
