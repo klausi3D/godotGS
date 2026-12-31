@@ -325,6 +325,20 @@ class DeckProbe(unittest.TestCase):
             with self.assertRaises(StopBeforeGodot):
                 room.main(["flight", "--binary", sys.executable, "--out", output])
 
+    def test_complete_capture_survives_the_filter_offline(self):
+        # Covers the filter and the exit code only. The record format of the real flight is
+        # checked by gs_room_1_deck_integration.py, which needs an editor and a display.
+        for stall in (-1, 4800):
+            def fake(options, work, raw, scan, *, deck_probe):
+                (raw / "flight.json").write_text(json.dumps(model(stall_frame=stall)))
+                return {"complete": True}
+
+            flag = [] if stall < 0 else ["--stall-frame", str(stall)]
+            with self.subTest(stall=stall), tempfile.TemporaryDirectory() as folder, \
+                    patch.object(room, "_fly", side_effect=fake), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(deck.main(["--binary", sys.executable, "--out", folder, *flag]), 0)
+                self.assertEqual(deck.main(["--record", str(Path(folder) / "flight.json"), *flag]), 0)
+
     def test_incomplete_capture_is_filtered_and_stays_incomplete_offline(self):
         def fake_flight(options, work, raw, scan, *, deck_probe):
             self.assertTrue(deck_probe and options.deck and options.free)
