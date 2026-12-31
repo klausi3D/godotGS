@@ -121,6 +121,7 @@ struct GsOmniReceiver {
     float other_occlusion;
 };
 
+// Start a receiver with no selected omni and no background occlusion.
 GsOmniReceiver gs_empty_receiver() {
     GsOmniReceiver receiver;
     receiver.index = 0u;
@@ -131,16 +132,19 @@ GsOmniReceiver gs_empty_receiver() {
     return receiver;
 }
 
+// Use the same attenuation cutoff as the omni shadow atlas sampler.
 bool gs_omni_reaches(float attenuation) {
     return attenuation > float(HALF_FLT_MIN);
 }
 
+// Rank shadow-casting omnis by incident light before centre visibility.
 float gs_omni_score(vec3 color, float attenuation, float opacity) {
     if (!gs_omni_reaches(attenuation) || opacity <= 0.001) { return 0.0; }
     vec3 magnitude = abs(color);
     return max(magnitude.r, max(magnitude.g, magnitude.b)) * attenuation * opacity;
 }
 
+// Keep the strongest omni for grid sampling and retain the other shadows at the centre.
 void gs_consider_omni(inout GsOmniReceiver receiver, uint index, float visibility, float attenuation,
         float removed, float previous_occlusion) {
     float score = gs_omni_score(omni_lights.data[index].color, attenuation, omni_lights.data[index].shadow_opacity);
