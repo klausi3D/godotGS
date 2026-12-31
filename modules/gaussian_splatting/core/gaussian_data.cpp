@@ -1235,6 +1235,9 @@ AABB GaussianData::get_aabb() const {
 }
 
 AABB GaussianData::_get_aabb_locked() const {
+#ifdef TESTS_ENABLED
+    test_aabb_scans.fetch_add(1, std::memory_order_relaxed);
+#endif
     if (gaussians.is_empty()) {
         return AABB();
     }

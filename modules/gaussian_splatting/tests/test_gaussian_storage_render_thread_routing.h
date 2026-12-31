@@ -53,6 +53,8 @@
 
 #include "gs_test_storage_fixture.h"
 
+#include "../core/gaussian_data.h"
+#include "../core/gaussian_splat_scene_director.h"
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "../renderer/gaussian_splat_renderer.h"
@@ -173,6 +175,73 @@ TEST_CASE("[GaussianSplatting][Lifetime][SceneTree] GaussianSplatWorld3D unsets 
 	CHECK_FALSE(fixture.storage->owns_gaussian(base));
 
 	memdelete(world_node);
+}
+
+// The renderer of a splat object is that of the world beside it, and to set it in the slot reads every splat of that world.
+TEST_CASE("[GaussianSplatting][Node][SceneTree] A splat object reads the splats of the world beside it only when its renderer changes (#2049)") {
+	SceneTree *tree = SceneTree::get_singleton();
+	if (!tree || !tree->get_root()) {
+		FAIL("SceneTree with a root window required (provided by the [SceneTree] tag)");
+		return;
+	}
+	StorageRoutingFixture fixture;
+	const String install_error = fixture.install();
+	if (!install_error.is_empty()) {
+		FAIL(install_error.utf8().get_data());
+		return;
+	}
+	GaussianSplatSceneDirector *owned_director = GaussianSplatSceneDirector::get_singleton() ? nullptr : memnew(GaussianSplatSceneDirector);
+	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+	const RID scenario = tree->get_root()->find_world_3d()->get_scenario();
+	Ref<GaussianData> world_splats;
+	world_splats.instantiate();
+	world_splats->resize(1000);
+	Ref<GaussianSplatAsset> object;
+	object.instantiate();
+	object->set_splat_count(1);
+	object->set_positions(PackedFloat32Array({ 0.0f, 0.0f, 0.0f }));
+	object->set_scales(PackedFloat32Array({ 0.1f, 0.1f, 0.1f }));
+	object->set_rotations(PackedFloat32Array({ 0.0f, 0.0f, 0.0f, 1.0f }));
+	object->set_colors(PackedColorArray({ Color(1, 1, 1) }));
+	Ref<GaussianSplatRenderer> renderer;
+	renderer.instantiate();
+	(void)renderer->apply_submission_payload(world_splats);
+	// force_update() is what process_gaussian_render() runs in every frame, only that one stops without a device.
+	const auto scans_since = [&](uint32_t p_before) { return world_splats->test_aabb_scans.load() - p_before; };
+
+	// Without a device the scene has no renderer yet, so the slot starts without one.
+	GaussianSplatNode3D *node = memnew(GaussianSplatNode3D);
+	tree->get_root()->add_child(node);
+	node->set_splat_asset(object);
+	node->force_update();
+	RID slot;
+	const bool bound = count_instances_with_gaussian_base(RID(), &slot) == 1;
+	CHECK(bound);
+	CHECK(fixture.storage->gaussian_get_renderer(slot).is_null());
+
+	// The renderer comes while the slot is in use.
+	uint32_t before = world_splats->test_aabb_scans.load();
+	director->test_set_renderer_for_scenario(scenario, renderer);
+	node->force_update();
+	CHECK_MESSAGE(fixture.storage->gaussian_get_renderer(slot) == renderer, "a new renderer must reach the slot in use");
+	CHECK_MESSAGE(scans_since(before) == 1, "control: the change is counted, scans: ", scans_since(before));
+
+	before = world_splats->test_aabb_scans.load();
+	for (int frame = 0; frame < 5; ++frame) { node->force_update(); }
+	CHECK_MESSAGE(scans_since(before) == 0, "frames without a change must not read the world, scans in 5 frames: ", scans_since(before));
+	CHECK_MESSAGE(fixture.storage->gaussian_get_aabb(slot) == node->get_aabb(), "the slot has the bounds of the object, not of the world");
+
+	// Out and in again: another slot, which gets the renderer too.
+	tree->get_root()->remove_child(node);
+	tree->get_root()->add_child(node);
+	node->force_update();
+	CHECK(count_instances_with_gaussian_base(RID(), &slot) == 1);
+	CHECK_MESSAGE(fixture.storage->gaussian_get_renderer(slot) == renderer, "a new slot must get the renderer");
+
+	tree->get_root()->remove_child(node);
+	memdelete(node);
+	director->test_set_renderer_for_scenario(scenario, Ref<GaussianSplatRenderer>());
+	if (owned_director) { memdelete(owned_director); }
 }
 
 // Storage hardening. The reference-count checks are deterministic. The
