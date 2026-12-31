@@ -1274,6 +1274,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Check the floor of a capture">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#support-just-one-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Support just one path
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5121,6 +5138,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Check the floor of a capture">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#support-just-one-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Support just one path
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5445,6 +5479,14 @@
 <li>Let the surface end where the real ground ends, so that holes and drops stay open.</li>
 </ol>
 <p>If the baked shape sticks out of your surface and holds characters up, leave it out there: keep only your own surface, or put the two on different collision layers.</p>
+<h3 id="support-just-one-path">Support just one path<a class="headerlink" href="#support-just-one-path" title="Permanent link">¶</a></h3>
+<p>Suppose you have checked that a flat path continues across a gap in the bake. In this example the missing stretch runs from X = 4 to 8 m and Z = 4 to 5 m. The baked ground at each end is 1 cm above Y = 0. A real opening beside the path must stay open.</p>
+<ol>
+<li>Add a <code>StaticBody3D</code> named <code>ThinPathSupport</code> at <code>(6, -0.04, 4.5)</code>. Give it a <code>CollisionShape3D</code> at the local origin with a <code>BoxShape3D</code> of size <code>(4, 0.1, 1)</code>. The top of the box meets both ends at Y = 0.01 m.</li>
+<li>Put the support alone on an unused collision layer, here layer 3. Clear its collision mask. Keep the baked world on layer 1. Enable layers 1 and 3 in the character's collision mask.</li>
+<li>Walk across both joins. Cast rays down just inside and outside each edge using only layer 3. Only the inside rays should hit. With both layers enabled, check that the neighbouring opening still lets the character fall. Clear layer 3 in the character's mask to check the original bake again.</li>
+</ol>
+<p>To try the example from a source checkout, run <code>tests/runtime/diagnose_splat_floor.gd</code> as described at the top of the script. With just <code>godot</code> or <code>jolt</code>, the diagnostic exits with code 1 when it reproduces the fall on the thin path. Append <code>dense</code> for the solid control or <code>patch</code> to test the weak path before and after adding the box. Both controls should exit with code 0 and still detect a fall in the real opening. The report keeps the original walk in <code>thin_unassisted</code> and the supported walk in <code>thin</code>. The box belongs to the scene and leaves the baked tiles unchanged.</p>
 <h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">¶</a></h2>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
 <thead>
@@ -5489,7 +5531,7 @@
 <tbody>
 <tr>
 <td>Bodies fall through holes in the floor</td>
-<td>Raise <code>voxel_size</code>, or lower <code>alpha_threshold</code>. Close large gaps in the scan with a box shape.</td>
+<td>Raise <code>voxel_size</code>, or lower <code>alpha_threshold</code>. Support only verified stretches of missing floor with a box shape. Keep real openings clear.</td>
 </tr>
 <tr>
 <td><code>ERR_UNAVAILABLE</code> from <code>bake_world()</code></td>
@@ -5550,7 +5592,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-26
+    Source updated: 2026-12-31
   </span>
 
     
