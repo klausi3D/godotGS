@@ -100,30 +100,111 @@ func _difference(a: Color, b: Color) -> float:
 
 
 func _patch(image: Image, at: Vector3, expected: Color, label: String) -> void:
+	if not _check(image != null and not image.is_empty(), label + ": missing frame"):
+		return
 	var drawn := _pixel(image, at)
 	var message := "%s drew %s, expected %s (RGB tolerance %.4f)" % [label, drawn, expected, TOLERANCE]
 	if _check(_difference(drawn, expected) <= TOLERANCE, message):
 		print(message)
 
 
-func _baseline(world: GaussianSplatWorld3D) -> Image:
+func _stable_picture(world: GaussianSplatWorld3D, object_color: Color, world_color: Color, phase: String) -> Image:
 	var deadline := Time.get_ticks_msec() + STARTUP_MSEC
 	var previous: Image
+	var last: Image
 	while Time.get_ticks_msec() < deadline:
 		await GsRuntimeReport.frame_drawn()
 		var image := get_root().get_texture().get_image()
 		var renderer := world.get_renderer()
 		var stats := renderer.get_render_stats() if renderer != null else {}
 		if image == null or image.is_empty() or stats.get("hlod_reason") != "active":
+			previous = null
 			continue
-		if _difference(_pixel(image, OBJECT_AT), BASE) > TOLERANCE or _difference(_pixel(image, WORLD_AT), BASE) > TOLERANCE:
+		last = image
+		if _difference(_pixel(image, OBJECT_AT), object_color) > TOLERANCE or _difference(_pixel(image, WORLD_AT), world_color) > TOLERANCE:
+			previous = null
 			continue
 		if previous != null and image.get_data() == previous.get_data() and Time.get_ticks_msec() < deadline:
 			_report.ok()
 			return image
 		previous = image
-	_check(false, "World and object did not draw a stable ungraded picture on HLOD")
+	if last != null:
+		_patch(last, OBJECT_AT, object_color, phase + " last object")
+		_patch(last, WORLD_AT, world_color, phase + " last world")
+	_check(false, phase + ": world and object did not draw the expected stable picture on HLOD")
 	return null
+
+
+func _save_scene(scene: Node3D, world: GaussianSplatWorld, path: String, world_path: String) -> bool:
+	# The resident HLOD payload needs its own world file. The asset and grades are scene subresources.
+	if not _check(world.save_to_file(world_path) == OK, "Could not save the synthetic HLOD world"):
+		return false
+	world.resource_path = world_path
+	var packed := PackedScene.new()
+	if not _check(packed.pack(scene) == OK, "Could not pack the two graded walls"):
+		return false
+	return _check(ResourceSaver.save(packed, path) == OK, "Could not save the graded scene")
+
+
+func _check_reload(path: String, old_world: GaussianSplatWorld, old_object_grade: ColorGradingResource,
+		old_world_grade: ColorGradingResource) -> bool:
+	var packed := ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE_DEEP) as PackedScene
+	if not _check(packed != null, "Could not reload the scene from disk"):
+		return false
+	var scene := packed.instantiate()
+	if not _check(scene != null, "Could not instantiate the reloaded scene"):
+		return false
+	get_root().add_child(scene)
+	var object := scene.get_node_or_null("Object") as GaussianSplatNode3D
+	var world := scene.get_node_or_null("World") as GaussianSplatWorld3D
+	if not _check(object != null and object.splat_asset != null and world != null and world.world != null and
+			world.world != old_world, "Missing asset or missing freshly loaded world"):
+		return false
+	var object_grade := object.get(GRADING) as ColorGradingResource
+	var world_grade := world.get(GRADING) as ColorGradingResource
+	if not _check(object_grade != null and world_grade != null and object_grade != world_grade and
+			object_grade != old_object_grade and world_grade != old_world_grade, "Expected two new grading resources"):
+		return false
+	if not _check(object_grade.enabled and object_grade.exposure == -1.0 and world_grade.enabled and world_grade.exposure == 1.0,
+			"Reload must preserve active grades (object -1 EV, world +1 EV)"):
+		return false
+
+	# Keep the oracle independent of the loaded values. A swap of the GPU rows must fail.
+	var image := await _stable_picture(world, _expected(-1.0), _expected(1.0), "Reload")
+	if image == null:
+		return false
+	_patch(image, OBJECT_AT, _expected(-1.0), "Reloaded object")
+	_patch(image, WORLD_AT, _expected(1.0), "Reloaded world")
+
+	object_grade.enabled = false
+	await GsRuntimeReport.frame_drawn()
+	image = get_root().get_texture().get_image()
+	_patch(image, OBJECT_AT, BASE, "Reloaded object disabled")
+	_patch(image, WORLD_AT, _expected(1.0), "Reloaded world still graded")
+
+	world_grade.enabled = false
+	await GsRuntimeReport.frame_drawn()
+	image = get_root().get_texture().get_image()
+	_patch(image, OBJECT_AT, BASE, "Reloaded object still neutral")
+	_patch(image, WORLD_AT, BASE, "Reloaded world disabled")
+	return not _failed
+
+
+func _check_manual_bake() -> bool:
+	# Only manual data supports baking. Check the reversible state, not visual parity with live grading (#1124).
+	var manual := GaussianSplatNode3D.new()
+	get_root().add_child(manual)
+	manual.set_splat_data(PackedVector3Array([Vector3.ZERO]), PackedColorArray([BASE]))
+	var grade := ColorGradingResource.new()
+	grade.exposure = 1.0
+	manual.set(GRADING, grade)
+	if not _check(grade.enabled and not manual.is_color_grading_baked(), "Manual grading must start live"):
+		return false
+	if not _check(manual.bake_color_grading() == OK and manual.is_color_grading_baked() and not grade.enabled,
+			"Baking manual data must disable live grading"):
+		return false
+	return _check(manual.restore_color_grading() == OK and not manual.is_color_grading_baked() and grade.enabled,
+			"Restoring manual data must re-enable live grading")
 
 
 func _run() -> void:
@@ -147,9 +228,16 @@ func _run() -> void:
 		world.free()
 		quit(1)
 		return
-	get_root().add_child(world)
-	get_root().add_child(object)
-	var baseline := await _baseline(world)
+	var scene := Node3D.new()
+	scene.name = "Walls"
+	world.name = "World"
+	object.name = "Object"
+	scene.add_child(world)
+	scene.add_child(object)
+	world.owner = scene
+	object.owner = scene
+	get_root().add_child(scene)
+	var baseline := await _stable_picture(world, BASE, BASE, "Baseline")
 	if baseline == null:
 		quit(1)
 		return
@@ -183,6 +271,14 @@ func _run() -> void:
 	_patch(image, OBJECT_AT, _expected(-1.0), "Object resource edit")
 	_patch(image, WORLD_AT, _expected(1.0), "World resource edit")
 
+	var path := "user://grading_%d_%d.tscn" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var world_path := path.get_basename() + ".gsplatworld"
+	if not _check(not FileAccess.file_exists(path) and not FileAccess.file_exists(world_path),
+			"Temporary grading paths already in use"):
+		quit(1)
+		return
+	var saved := _save_scene(scene, world.world, path, world_path)
+	# Reset before unloading so the last picture cannot satisfy the reload oracle.
 	object.set(GRADING, null)
 	world.set(GRADING, null)
 	await GsRuntimeReport.frame_drawn()
@@ -192,7 +288,16 @@ func _run() -> void:
 	_check(image.get_data() == baseline.get_data(), "Resetting both grades must restore the first picture")
 	_check(world.get_renderer() == renderer and renderer.get_render_stats().get("hlod_source_generation", 0) == source and
 			renderer.get_render_stats().get("hlod_bundle_builds", 0) == builds, "Grading must not build the world again")
-	if _failed:
+
+	var old_world := world.world
+	scene.free()
+	var reloaded := false
+	if saved and not _failed:
+		reloaded = await _check_reload(path, old_world, object_grade, world_grade)
+	for file in [path, world_path]:
+		if FileAccess.file_exists(file):
+			_check(DirAccess.remove_absolute(file) == OK, "Could not remove temporary grading fixture")
+	if _failed or not reloaded or not _check_manual_bake():
 		quit(1)
 	else:
 		_report.emit_pass()
