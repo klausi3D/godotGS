@@ -22,12 +22,14 @@ states, and assert that a refusal leaves every byte on disk untouched.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1083,7 +1085,46 @@ class PagedWorldPckEncryptionTests(unittest.TestCase):
 class PagedWorldVerdictTests(unittest.TestCase):
     """The paged-world verdict needs positive evidence for each expectation (#1632)."""
 
-    STREAMED = {"status": "passed", "reads_after_move": 3, "hlod_reason": "active", "read_failures": 0}
+    STREAMED = {
+        "status": "passed", "hlod_reason": "active", "read_failures": 0,
+        "world_paged": True, "world_resident_payload": False,
+        "first_settled": True, "first_reads": 3, "first_lit_samples": 16,
+        "second_frames": 9, "second_reads": 6, "reads_after_move": 3, "second_lit_frames": 5,
+        "second_lit_run": [{"frame": i, "reads": min(i, 6), "lit": 16} for i in range(5, 10)],
+    }
+
+    def test_only_a_continuous_lit_run_after_new_reads_counts(self) -> None:
+        for index, key, value in ((0, "reads", 3), (2, "frame", 6), (2, "lit", 15),
+                                  (3, "reads", 5), (4, "lit", 0), (4, "reads", 7)):
+            with self.subTest(index=index, key=key, value=value):
+                run = [dict(row) for row in self.STREAMED["second_lit_run"]]
+                run[index][key] = value
+                self.assertIsNotNone(smoke.paged_world_verdict("stream", 0, dict(self.STREAMED, second_lit_run=run), ""))
+
+    def test_missing_or_contradictory_evidence_fails(self) -> None:
+        for key, value in (
+            ("second_lit_run", None), ("second_lit_run", self.STREAMED["second_lit_run"][1:]),
+            ("world_paged", False), ("world_resident_payload", True),
+            ("second_frames", 10), ("second_lit_frames", 4), ("first_settled", False),
+            ("first_lit_samples", 0), ("first_reads", -1), ("reads_after_move", 2),
+            ("reads_after_move", "3"), ("read_failures", False),
+        ):
+            with self.subTest(key=key, value=value):
+                metrics = dict(self.STREAMED, **{key: value})
+                self.assertIsNotNone(smoke.paged_world_verdict("stream", 0, metrics, ""))
+
+    def test_runner_rejects_a_successful_exit_with_a_dark_last_frame(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp) / "game.exe"
+            game.touch()
+            game.with_suffix(".pck").touch()
+            for lit, expected in ((16, smoke.EXIT_PASS), (0, smoke.EXIT_FAIL)):
+                metrics = dict(self.STREAMED, second_lit_samples_max=100)
+                metrics["second_lit_run"] = [dict(row) for row in self.STREAMED["second_lit_run"]]
+                metrics["second_lit_run"][-1]["lit"] = lit
+                output = f"{smoke.METRICS_MARKER} {json.dumps(metrics)}"
+                with patch.object(smoke, "_run", return_value=smoke.CommandResult([], 0, output, "")):
+                    self.assertEqual(smoke._run_paged_world_probe(game, game.parent, "none", 10), expected)
 
     def test_a_streamed_world_passes(self) -> None:
         self.assertIsNone(smoke.paged_world_verdict("stream", 0, dict(self.STREAMED), ""))
