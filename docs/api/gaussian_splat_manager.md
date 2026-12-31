@@ -69,7 +69,7 @@ This class does not expose any enums through `BIND_ENUM_CONSTANT`.
   <tbody>
     <tr>
       <td><code>get_global_stats() -> Dictionary</code></td>
-      <td>Returns a Dictionary with keys: <code>total_gaussians</code> (int), <code>total_memory_mb</code> (float), <code>buffer_count</code> (int) (these three count the GPU buffers that dynamic assets share, not the splats of worlds and other assets), <code>shared_submission_device_enabled</code> (bool), <code>sorting</code> (Dictionary from <code>get_sorting_config()</code>), <code>reported_gaussians</code> (int), <code>reported_memory_mb</code> (float), <code>ray_query_world_cache_mb</code> (float, CPU memory used to test rays against splat worlds, a load in progress included), <code>ray_query_world_cache_limit_mb</code> (float), <code>node_instance_values_sent</code> (int) and <code>node_frustums_built</code> (int). The last two count the work of all <code>GaussianSplatNode3D</code> since the start: values sent to the RenderingServer, to which nodes at rest add nothing, and camera frustums built to cull them. Thread-safe via resource maps mutex.</td>
+      <td>Returns a Dictionary with keys: <code>total_gaussians</code> (int), <code>total_memory_mb</code> (float), <code>buffer_count</code> (int) (these three are always 0, because the manager holds no splat buffers; they stay for scripts that read them), <code>shared_submission_device_enabled</code> (bool), <code>sorting</code> (Dictionary from <code>get_sorting_config()</code>), <code>reported_gaussians</code> (int), <code>reported_memory_mb</code> (float), <code>ray_query_world_cache_mb</code> (float, CPU memory used to test rays against splat worlds, a load in progress included), <code>ray_query_world_cache_limit_mb</code> (float), <code>node_instance_values_sent</code> (int) and <code>node_frustums_built</code> (int). The last two count the work of all <code>GaussianSplatNode3D</code> since the start: values sent to the RenderingServer, to which nodes at rest add nothing, and camera frustums built to cull them. Thread-safe via resource maps mutex.</td>
       <td><code>GaussianSplatManager::get_global_stats</code></td>
     </tr>
     <tr>
@@ -100,9 +100,8 @@ extends Node
 func _ready() -> void:
     var manager = Engine.get_singleton("GaussianSplatManager")
     var stats: Dictionary = manager.get_global_stats()
-    print("Splats in shared dynamic buffers: ", stats["total_gaussians"])
-    print("Their size: %.1f MB" % stats["total_memory_mb"])
-    print("Buffer Count: ", stats["buffer_count"])
+    print("Instance values sent by nodes: ", stats["node_instance_values_sent"])
+    print("Ray query cache: %.1f MB" % stats["ray_query_world_cache_mb"])
 ```
 
 ```gdscript
@@ -129,7 +128,7 @@ func _ready() -> void:
   <tbody>
     <tr>
       <td><code>get_global_stats()</code> shows zero <code>total_gaussians</code>.</td>
-      <td>Normal unless a dynamic asset is in use: only the GPU buffers that dynamic assets share are counted. For the splats a renderer draws, read <code>get_render_stats()</code> of <code>GaussianSplatRenderer</code>.</td>
+      <td>Always so: the manager holds no splat buffers. For the splats a renderer draws, read <code>get_render_stats()</code> of <code>GaussianSplatRenderer</code>.</td>
       <td><code>GaussianSplatManager::get_global_stats</code></td>
     </tr>
     <tr>

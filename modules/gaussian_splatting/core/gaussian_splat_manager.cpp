@@ -232,12 +232,6 @@ GaussianSplatManager::GaussianSplatManager() {
 
     main_thread_dispatch_pending.clear();
 
-    {
-        GS_LOCK_ORDER_GUARD(GaussianSplatManager::LOCK_LEVEL_RESOURCE_MAPS, "resource_maps_mutex");
-        MutexLock resource_lock(resource_maps_mutex);
-        dynamic_asset_owner_devices.clear();
-    }
-
     // Check for RenderDoc before creating local devices
     // RenderDoc does NOT support multiple Vulkan devices in a single instance
 	// See: https://github.com/baldurk/renderdoc/issues/2961
@@ -294,51 +288,6 @@ GaussianSplatManager::GaussianSplatManager() {
     sorting_log_metrics = _get_bool_setting(ps, "rendering/gaussian_splatting/sorting/log_metrics", sorting_log_metrics);
     sorting_force_algorithm = CLAMP(_get_int_setting(ps, "rendering/gaussian_splatting/sorting/force_algorithm", sorting_force_algorithm), 0, 3);
     sorting_force_cpu_sort = _get_bool_setting(ps, "rendering/gaussian_splatting/sorting/force_cpu_sort", sorting_force_cpu_sort);
-}
-
-void GaussianSplatManager::_release_registered_resources() {
-    GS_LOCK_ORDER_GUARD(GaussianSplatManager::LOCK_LEVEL_RESOURCE_MAPS, "resource_maps_mutex");
-    MutexLock resource_lock(resource_maps_mutex);
-
-    if (registered_resources_released && dynamic_asset_cache.is_empty()) {
-        return;
-    }
-
-    HashMap<RID, DynamicAssetEntry> remaining_dynamic_asset_cache;
-    HashMap<RID, RenderingDevice *> remaining_dynamic_owner_devices;
-
-    for (KeyValue<RID, DynamicAssetEntry> &E : dynamic_asset_cache) {
-        DynamicAssetEntry &entry = E.value;
-        if (!entry.gaussian_buffer.is_valid()) {
-            continue;
-        }
-        RenderingDevice *owner_device = nullptr;
-        if (RenderingDevice *const *owner_ptr = dynamic_asset_owner_devices.getptr(E.key)) {
-            owner_device = *owner_ptr;
-        }
-        if (!owner_device) {
-            ERR_PRINT(vformat("[GaussianSplatManager] Missing owner device for dynamic asset buffer %s during shutdown",
-                    String::num_uint64(entry.gaussian_buffer.get_id())));
-            remaining_dynamic_asset_cache.insert(E.key, E.value);
-            continue;
-        }
-        owner_device->free(entry.gaussian_buffer);
-    }
-    for (const KeyValue<RID, DynamicAssetEntry> &E : remaining_dynamic_asset_cache) {
-        if (RenderingDevice *const *owner_ptr = dynamic_asset_owner_devices.getptr(E.key)) {
-            remaining_dynamic_owner_devices.insert(E.key, *owner_ptr);
-        }
-    }
-    dynamic_asset_cache = remaining_dynamic_asset_cache;
-    dynamic_asset_owner_devices = remaining_dynamic_owner_devices;
-
-    if (!dynamic_asset_cache.is_empty()) {
-        GS_LOG_WARN_DEFAULT(vformat("[GaussianSplatManager] Deferred shutdown release for %d dynamic assets due to missing owner metadata",
-                dynamic_asset_cache.size()));
-    }
-
-    registered_resources_released = dynamic_asset_cache.is_empty();
-    _recalculate_totals_unlocked();
 }
 
 bool GaussianSplatManager::_dispatch_local_device_destroy_on_render_thread(RenderingDevice *p_primary, RenderingDevice *p_shared) {
@@ -646,10 +595,6 @@ GaussianSplatManager::~GaussianSplatManager() {
         MutexLock lock(active_nodes_mutex);
         active_nodes.clear();
     }
-    // Sequential: resource_maps_mutex (level 2) acquired/released inside,
-    // then local_device_destroy_dispatch_mutex (level 4) acquired/released inside.
-    // No nesting — each lock scope is independent.
-    _release_registered_resources();
     _destroy_local_devices();
 
     if (singleton == this) {
@@ -669,135 +614,11 @@ void GaussianSplatManager::_bind_methods() {
             "set_shared_submission_device_enabled", "is_shared_submission_device_enabled");
 }
 
-void GaussianSplatManager::_recalculate_totals_unlocked() {
-    total_gaussians = 0;
-    total_memory_usage = 0;
-
-    for (const KeyValue<RID, DynamicAssetEntry> &E : dynamic_asset_cache) {
-        total_gaussians += E.value.gaussian_count;
-        total_memory_usage += E.value.memory_usage;
-    }
-}
-
-GaussianSplatManager::SharedDynamicAssetHandle GaussianSplatManager::acquire_dynamic_asset(
-        const Ref<GaussianSplatAsset> &p_asset, const Ref<::GaussianData> &p_gaussian_data, RenderingDevice *p_rd) {
-    SharedDynamicAssetHandle handle;
-
-    ERR_FAIL_COND_V(p_asset.is_null(), handle);
-    ERR_FAIL_COND_V(p_gaussian_data.is_null(), handle);
-
-    RID asset_rid = p_asset->get_rid();
-    if (!asset_rid.is_valid()) {
-        asset_rid = RID::from_uint64((uint64_t)p_asset->get_instance_id());
-    }
-    ERR_FAIL_COND_V_MSG(!asset_rid.is_valid(), handle, "GaussianSplatAsset must provide a valid RID or instance identifier");
-
-    RenderingDevice *owner_device = p_rd ? p_rd : get_primary_rendering_device();
-    ERR_FAIL_NULL_V_MSG(owner_device, handle, "RenderingDevice unavailable for dynamic asset buffer allocation");
-
-    GS_LOCK_ORDER_GUARD(GaussianSplatManager::LOCK_LEVEL_RESOURCE_MAPS, "resource_maps_mutex");
-    MutexLock resource_lock(resource_maps_mutex);
-
-    DynamicAssetEntry *entry = dynamic_asset_cache.getptr(asset_rid);
-    if (!entry) {
-        DynamicAssetEntry new_entry;
-        dynamic_asset_cache.insert(asset_rid, new_entry);
-        entry = dynamic_asset_cache.getptr(asset_rid);
-    }
-
-    ERR_FAIL_NULL_V(entry, handle);
-
-    RenderingDevice *tracked_owner_device = nullptr;
-    if (RenderingDevice *const *owner_ptr = dynamic_asset_owner_devices.getptr(asset_rid)) {
-        tracked_owner_device = *owner_ptr;
-    }
-    if (entry->gaussian_buffer.is_valid()) {
-        ERR_FAIL_NULL_V_MSG(tracked_owner_device, handle,
-                "[GaussianSplatManager] Missing owner device for existing dynamic asset buffer");
-    }
-
-    uint32_t desired_count = p_gaussian_data->get_count();
-    const bool owner_changed = entry->gaussian_buffer.is_valid() && tracked_owner_device != owner_device;
-    ERR_FAIL_COND_V_MSG(owner_changed && entry->ref_count > 0, handle,
-            "[GaussianSplatManager] Cannot migrate dynamic asset buffer owner while handles are still in use");
-    bool needs_upload = !entry->gaussian_buffer.is_valid() || entry->gaussian_count != desired_count || owner_changed;
-
-    if (needs_upload) {
-        if (entry->gaussian_buffer.is_valid()) {
-            tracked_owner_device->free(entry->gaussian_buffer);
-            entry->gaussian_buffer = RID();
-            dynamic_asset_owner_devices.erase(asset_rid);
-        }
-        entry->gaussian_buffer = p_gaussian_data->create_gpu_buffer(owner_device);
-        entry->gaussian_count = desired_count;
-        entry->memory_usage = (uint64_t)p_gaussian_data->get_memory_usage();
-        if (!entry->gaussian_buffer.is_valid()) {
-            entry->gaussian_count = 0;
-            entry->memory_usage = 0;
-            dynamic_asset_owner_devices.erase(asset_rid);
-        } else {
-            dynamic_asset_owner_devices.insert(asset_rid, owner_device);
-            registered_resources_released = false;
-        }
-    }
-
-    if (!entry->gaussian_buffer.is_valid()) {
-        return handle;
-    }
-
-    entry->ref_count++;
-
-    handle.asset_rid = asset_rid;
-    handle.gaussian_buffer = entry->gaussian_buffer;
-    handle.gaussian_count = entry->gaussian_count;
-
-    _recalculate_totals_unlocked();
-
-    return handle;
-}
-
-void GaussianSplatManager::release_dynamic_asset(const SharedDynamicAssetHandle &p_handle) {
-    if (!p_handle.is_valid()) {
-        return;
-    }
-
-    GS_LOCK_ORDER_GUARD(GaussianSplatManager::LOCK_LEVEL_RESOURCE_MAPS, "resource_maps_mutex");
-    MutexLock resource_lock(resource_maps_mutex);
-
-    DynamicAssetEntry *entry = dynamic_asset_cache.getptr(p_handle.asset_rid);
-    if (!entry) {
-        return;
-    }
-
-    ERR_FAIL_COND(entry->ref_count == 0);
-
-    RenderingDevice *owner_device = nullptr;
-    if (entry->ref_count == 1 && entry->gaussian_buffer.is_valid()) {
-        if (RenderingDevice *const *owner_ptr = dynamic_asset_owner_devices.getptr(p_handle.asset_rid)) {
-            owner_device = *owner_ptr;
-        }
-        ERR_FAIL_NULL_MSG(owner_device, "[GaussianSplatManager] Missing owner device for dynamic asset buffer free");
-    }
-
-    if (--entry->ref_count > 0) {
-        return;
-    }
-
-    if (entry->gaussian_buffer.is_valid()) {
-        owner_device->free(entry->gaussian_buffer);
-    }
-
-    dynamic_asset_cache.erase(p_handle.asset_rid);
-    dynamic_asset_owner_devices.erase(p_handle.asset_rid);
-    _recalculate_totals_unlocked();
-}
-
 void GaussianSplatManager::update_stats(uint64_t p_gaussian_count, uint64_t p_memory_usage) {
     GS_LOCK_ORDER_GUARD(GaussianSplatManager::LOCK_LEVEL_RESOURCE_MAPS, "resource_maps_mutex");
     MutexLock resource_lock(resource_maps_mutex);
     last_reported_gaussians = p_gaussian_count;
     last_reported_memory = p_memory_usage;
-    _recalculate_totals_unlocked();
 }
 
 Dictionary GaussianSplatManager::get_global_stats() const {
@@ -811,9 +632,10 @@ Dictionary GaussianSplatManager::get_global_stats() const {
     MutexLock resource_lock(resource_maps_mutex);
 
     Dictionary stats;
-    stats["total_gaussians"] = total_gaussians;
-    stats["total_memory_mb"] = total_memory_usage / (1024.0 * 1024.0);
-    stats["buffer_count"] = dynamic_asset_cache.size();
+    // The manager holds no splat buffers (#1550). The keys stay for scripts that read them.
+    stats["total_gaussians"] = 0;
+    stats["total_memory_mb"] = 0.0;
+    stats["buffer_count"] = 0;
     stats["shared_submission_device_enabled"] = shared_submission_device_enabled;
     stats["sorting"] = get_sorting_config();
     stats["reported_gaussians"] = last_reported_gaussians;
@@ -1056,7 +878,6 @@ void GaussianSplatManager::initialize_module() {
 
 void GaussianSplatManager::finalize_module() {
     // Cleanup module resources
-    _release_registered_resources();
     {
         GS_LOCK_ORDER_GUARD(GaussianSplatManager::LOCK_LEVEL_ACTIVE_NODES, "active_nodes_mutex");
         MutexLock lock(active_nodes_mutex);

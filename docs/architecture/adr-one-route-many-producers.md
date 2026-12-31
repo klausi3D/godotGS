@@ -746,6 +746,7 @@ candidate refused above it at `:2245`). Raising them is blocked by:
 > uint32 (`MAX_PAYLOAD`) and the node count the V4 reader bound of 1,048,576 (`MAX_NODES`), checked
 > by `gs_hlod_runtime::source_admission_refusal()`. The 512 MiB cap is split: a whole-tree bundle
 > keeps it as a deliberate budget (`rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb`),
+> a bundle of objects without a world only when the project sets that value (#2035; they have no tree to stream),
 > a streamed bundle is capped by the device ledger limit and the atlas limit. The quantized record
 > stores the full 32-bit node id (first item below). The other items below are still open.
 

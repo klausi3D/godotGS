@@ -100,6 +100,8 @@ BENCHMARK_ASSET_GUARD_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_check_ben
 # contract in test_run_module_tests_lane_ledger.py can derive that a wired
 # runner actually reaches these contract-test files.
 RUNTIME_VALIDATION_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_runtime_validation_proof_contract.py"
+RUNTIME_MINIMUMS_BASE_ENV = "GS_RUNTIME_MINIMUMS_BASE_REF"
+RUNTIME_MINIMUMS_NOT_COMPARED = "not-compared-here"
 GS_COMBINED_1_PANELS_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_combined_1_panels.py"
 GS_COMBINED_1_VERDICT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_combined_1_verdict.py"
 # Audit 2026-12-13 (Lane H): the unittest-footer contract of _run_command, and the static test-evidence guards.
@@ -3014,6 +3016,7 @@ def _run_runtime_validation_contract_guard(
     godot_binary: str | None = None,
     *,
     explicit: bool | None = None,
+    compare_minimums: bool = True,
 ) -> tuple[bool, list[str]]:
     """Guard (#787): the runtime summary keeps the diagnostic a crashed scenario emits.
 
@@ -3061,6 +3064,18 @@ def _run_runtime_validation_contract_guard(
         env["GODOT_BINARY"] = selected
         env[PRODUCER_CAPTURE_REQUIRED_ENV] = "1"
 
+    # The assertion minimums are compared with the review base (#891, #914 A1). A --skip-guards
+    # run may have no history; there the test says that it was skipped.
+    env.pop(RUNTIME_MINIMUMS_BASE_ENV, None)
+    if compare_minimums:
+        base_ref, base_failures = _environment_skip_base_ref()
+        if base_failures:
+            return False, base_failures
+        if base_ref:
+            env[RUNTIME_MINIMUMS_BASE_ENV] = base_ref
+    else:
+        env[RUNTIME_MINIMUMS_BASE_ENV] = RUNTIME_MINIMUMS_NOT_COMPARED
+
     code, out, err = _run_command([sys.executable, str(script)], env=env)
     if code != 0:
         output_lines = [line for line in (out + err).splitlines() if line.strip()]
@@ -3079,6 +3094,8 @@ def _run_runtime_validation_contract_guard(
         mode = f"real-producer capture ran against {selected}"
     else:
         mode = "real-producer capture NOT run: no Godot binary was selected"
+    if not compare_minimums:
+        mode += "; assertion minimums NOT compared with the review base, agentic-pr-gate does that"
     return True, [f"Runtime validation contract guard passed ({mode})."]
 
 
@@ -5134,7 +5151,7 @@ def _run_ci_guard_steps(cli_args: argparse.Namespace) -> int | None:
         return _first_guard_failure(
             (
                 lambda: _run_message_guard(
-                    _run_runtime_validation_contract_guard,
+                    lambda: _run_runtime_validation_contract_guard(compare_minimums=False),
                     "Runtime validation contract guard failed.",
                     "Runtime validation contract guard passed.",
                     success_always=True,

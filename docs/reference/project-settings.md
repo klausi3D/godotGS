@@ -1232,7 +1232,7 @@ Listed in the manifest and read by module code, but not registered: they do not 
 | `rendering/gaussian_splatting/debug/enable_splat_audit` | none |
 | `rendering/gaussian_splatting/debug/force_unclustered_lights` | none |
 | `rendering/gaussian_splatting/debug/splat_audit_sample_count` | none |
-| `rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb` | ResidentInstanceContractPublisher hlod_owned_cap_for (ResidentAtlasBudget::hlod_owned_cap_bytes) |
+| `rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb` | ResidentInstanceContractPublisher hlod_owned_cap_for, hlod_objects_only_cap_for (ResidentAtlasBudget::hlod_owned_cap_bytes) |
 
 ### Deprecated aliases
 Old key spellings still read when a project sets them explicitly; see the [migration notes](gaussian-project-settings-migration.md).

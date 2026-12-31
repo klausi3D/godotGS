@@ -69,6 +69,7 @@ struct GaussianSplatSceneDirector::AssetRecord {
     // asset re-populated at runtime bumps payload_version (edited_version does not, in
     // exports), so this lets retain_asset/refresh_asset rebuild the cached data.
     uint32_t payload_version = 0;
+    bool stale = false; // The asset's arrays were set; rebuild_stale_assets() makes `data` again.
     // Of the asset's import metadata, read when it registers or reports a change. The render thread must not ask the asset:
     // that takes its lock, and the asset holds it while it tells its nodes about a change, which may wait for that thread.
     bool full_fidelity = false;
@@ -168,8 +169,11 @@ public:
     // --- asset retention (retain/refresh/release policy moved out of the
     // director; see the .cpp definitions) ---
     bool retain_asset(const Ref<GaussianSplatAsset> &p_asset, uint64_t p_asset_id);
-    bool refresh_asset(const Ref<GaussianSplatAsset> &p_asset, uint64_t p_asset_id);
+    bool refresh_asset(const Ref<GaussianSplatAsset> &p_asset, uint64_t p_asset_id, bool p_may_wait = true);
     void release_asset(uint64_t p_asset_id);
+    // #2028: setters on an asset that is drawn come in groups, and between two of them the arrays do not belong together.
+    // refresh_asset() only notes such an asset. This makes its copy, once, before a picture or a ray query reads it.
+    void rebuild_stale_assets();
 
     // --- asset queries ---
     const AssetRecord *find_asset(uint64_t p_asset_id) const { return asset_records.getptr(p_asset_id); }
@@ -257,6 +261,7 @@ private:
     LocalVector<uint32_t> changed; // Has the index of every record with `unpublished`, and old ones that publish_to() skips.
     bool changes_are_noted = false;
     bool assets_changed = true;
+    bool has_stale_assets = false;
     bool drawn = false; // This is a drawn state, filled by publish_to().
     uint64_t drawn_bumps = 0;
     uint64_t records_published = 0;

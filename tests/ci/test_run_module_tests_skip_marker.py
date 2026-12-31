@@ -1039,7 +1039,7 @@ class GuardSelfTestPathGateTests(unittest.TestCase):
                 mock.patch.object(harness, "_run_guard_phase") as full, \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertIsNone(harness._run_ci_guard_steps(args))
-        rv.assert_called_once()
+        rv.assert_called_once_with(compare_minimums=False)
         tree.assert_not_called()  # D2-4 runs after doctest reporting.
         sn.assert_called_once_with("godot")
         full.assert_not_called()

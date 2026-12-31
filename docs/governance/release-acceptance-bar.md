@@ -574,13 +574,12 @@ envelope is:
   depends on the import route. **The module's import dialog** preselects the `desktop`
   preset (`editor/gaussian_import_dialog.cpp:973-976`): `max_splats = 750000`,
   `density_multiplier = 0.7` (`io/gaussian_import_preset.cpp:56-57`). A default
-  `GaussianSplatNode3D` then caps rendering at 500,000 through its Balanced preset
-  (`nodes/gaussian_splat_node_helpers.cpp:1682`). A visual pass at the dialog's
-  defaults therefore signs off a scene thinned roughly fourfold. **Godot's automatic
+  `GaussianSplatNode3D` allows 4,000,000 object splats in a view through its Balanced preset
+  (`GaussianSplatNodeQualityHelper::fill_preset_config()`), so the import thins the scene and
+  the node does not. **Godot's automatic
   import** uses preset 0, which is Ultra (`max_splats = 0`, `density_multiplier = 1.0`,
   `io/gaussian_import_preset.cpp:10-19`), so no import cap or density reduction applies.
-  The renderer then budgets for the asset's whole count rather than the node's
-  `max_splat_count` (`renderer/gaussian_splat_renderer.cpp:127-134`, `:1617-1619`).
+  The node's `max_splat_count` still applies: an object above it is not drawn at all (#2035).
   Two passes at "defaults" can therefore render very different splat counts. The pass **must** state
   the import preset and node quality it ran at, or it proves nothing about the
   splat count it claims.
@@ -954,9 +953,9 @@ rather than a ceiling.
    cap**: the acceptance lapses on it, and #54 returns to this list. The extrapolated
    cap is reached at ≈1.8M visible splats at 1080p. Whether a splat limit keeps a
    scene below that depends on the route: Godot's automatic (Ultra) import applies
-   none, while the module's import dialog (`desktop`, 750,000) and the node's
-   `max_splat_count` (500,000 on a default `GaussianSplatNode3D`, 1,000,000 on
-   `GaussianSplatWorld3D`) do. That is an estimate, and whether real scenes reach
+   none, the module's import dialog (`desktop`) keeps 750,000, and the node's
+   `max_splat_count` allows 4,000,000 on a default `GaussianSplatNode3D` (500,000
+   until #2035) and 1,000,000 on `GaussianSplatWorld3D`. That is an estimate, and whether real scenes reach
    it is unmeasured.
 
 11. ~~**#1077** — the starter template prints `This function (finalize) can only be called

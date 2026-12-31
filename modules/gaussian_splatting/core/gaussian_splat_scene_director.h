@@ -760,6 +760,7 @@ private:
 #endif
     static InstanceGradingGPU _grading_of(const SharedWorld *p_world, const InstanceRecord *p_record, const Ref<ColorGradingResource> &p_renderer_default);
     static InstanceGradingGPU _world_grading_of(const SharedWorld *p_world, const Ref<ColorGradingResource> &p_renderer_default);
+    void _rebuild_stale_assets();
     void _connect_publish_last(); // Nodes write in frame_pre_draw, too: the publication has to come after them.
     static bool _is_drawing_thread(); // A render thread of its own, not the main thread that also draws.
     // Splat indices of intersect_ray(), built on first use. Main thread only, so not under world_mutex.

@@ -1,6 +1,7 @@
 #ifndef GAUSSIAN_SPLAT_NODE_HELPERS_H
 #define GAUSSIAN_SPLAT_NODE_HELPERS_H
 
+#include "core/string/ustring.h"
 #include <cstdint>
 
 class Dictionary;
@@ -188,6 +189,7 @@ public:
     void apply_renderer_settings();
     void mark_render_state_dirty();
     void upload_asset_to_renderer();
+    String get_not_drawn_reason() const; // Empty while nothing keeps the renderer from drawing the node.
 
 private:
     uint64_t _settings_key(bool p_renderer_shared, bool p_painterly_shared) const; // Every value of the node that apply_renderer_settings() writes.

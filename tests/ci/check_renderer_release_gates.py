@@ -1579,23 +1579,26 @@ def _open_world_hlod_flythrough_proof_content_failures(
     return failures
 
 
-def _runtime_report_required_scenarios(group: Any, validator: dict[str, Any]) -> tuple[list[str], list[str]]:
-    """The GDScript scenarios of the required profile, from this checkout and not from the report.
+def _runtime_report_required_scenarios(group: Any, validator: dict[str, Any]) -> tuple[dict[str, int], list[str]]:
+    """The GDScript scenarios of the required profile with the assertions each must evaluate at least.
+
+    Both come from this checkout and not from the report. Only a scenario on the runner's
+    zero-assertion allowlist has no minimum there; here it still has to evaluate one.
 
     A report of `--profile release-ci --gd-test X` names the profile and holds one scenario.
     """
     profile = validator.get("required_profile")
     if not isinstance(profile, str) or not profile:
-        return [], [f"candidate artifact {group} content validator key 'required_profile' must be a profile name, got {profile!r}"]
+        return {}, [f"candidate artifact {group} content validator key 'required_profile' must be a profile name, got {profile!r}"]
     try:
         runner = _load_runtime_script("run_runtime_validation")
         config = runner._load_scenario_config(runner.DEFAULT_SCENARIO_CONFIG)
     except Exception as exc:  # noqa: BLE001 - any failure to load the policy must fail closed
-        return [], [f"candidate artifact {group} cannot be checked: tests/runtime/run_runtime_validation.py or its scenarios failed to load: {exc}"]
+        return {}, [f"candidate artifact {group} cannot be checked: tests/runtime/run_runtime_validation.py or its scenarios failed to load: {exc}"]
     scenarios = config["profiles"].get(profile, {}).get("gd_tests", [])
     if not scenarios:
-        return [], [f"candidate artifact {group} content validator requires profile {profile!r}, which has no GDScript scenario in tests/runtime/runtime_scenarios.json"]
-    return list(scenarios), []
+        return {}, [f"candidate artifact {group} content validator requires profile {profile!r}, which has no GDScript scenario in tests/runtime/runtime_scenarios.json"]
+    return {name: config["minimum_assertions"].get(name, 1) for name in scenarios}, []
 
 
 # The runner modes that open a RenderingDevice; `headless` proves nothing about the renderer.
@@ -1691,9 +1694,11 @@ def _runtime_validation_report_content_failures(
             )
         if test["name"] in scenarios:
             assertions = test["completion"].get("assertions")
-            if type(assertions) is not int or assertions <= 0:
+            minimum = scenarios[test["name"]]
+            if type(assertions) is not int or assertions < minimum:
                 failures.append(
-                    f"candidate artifact {group} scenario {test['name']!r} passed with assertions={assertions!r}; it checked nothing"
+                    f"candidate artifact {group} scenario {test['name']!r} passed with assertions={assertions!r}; "
+                    f"at least {minimum} are required (minimum_assertions in runtime_scenarios.json)"
                 )
     names = [test["name"] for test in tests]
     for scenario in scenarios:

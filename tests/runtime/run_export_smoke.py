@@ -115,6 +115,9 @@ ASSET_PREP_SCRIPT = RUNTIME_DIR / "prepare_synthetic_assets.py"
 # GODOT_SCRIPT_ENCRYPTION_KEY.
 PAGED_PROBE_RES_PATH = "res://tests/export_paged_world_probe.gd"
 PAGED_PROBE_FILE = PROJECT_DIR / "tests" / "export_paged_world_probe.gd"
+# Minimum image evidence accepted by the runner, independent of the reported status.
+PAGED_MIN_LIT_SAMPLES = 16
+PAGED_MIN_LIT_FRAMES = 5
 PAGED_FIXTURE_RES_PATH = "res://tests/export_paged_world_fixture.gd"
 # Leading underscore on purpose: this is generated OUTPUT, not a committed input.
 # tests/ci/test_release_builds_path_filters.py reads every public Path constant
@@ -868,6 +871,10 @@ def paged_world_verdict(expect: str, returncode: int, metrics: Optional[dict], o
     """
     if metrics is None:
         return f"probe produced no metrics line (exit {returncode})"
+    if metrics.get("probe") != "export_paged_world" or metrics.get("expect") != expect:
+        return "unexpected paged-world probe or mode"
+    if metrics.get("world_loaded") is not (expect == "stream"):
+        return "inconsistent paged-world load result"
     if expect == "refusal":
         if returncode != 0 or metrics.get("status") != "refused":
             return f"expected the encrypted world to be refused, probe reported {metrics.get('status')!r}: {metrics.get('reason')}"
@@ -876,11 +883,44 @@ def paged_world_verdict(expect: str, returncode: int, metrics: Optional[dict], o
         return None
     if returncode != 0 or metrics.get("status") != "passed":
         return f"exit {returncode}: {metrics.get('reason')}"
-    if int(metrics.get("reads_after_move", 0)) <= 0 or metrics.get("hlod_reason") != "active":
-        return "probe passed without page reads after the move or without hlod_reason=active"
-    if metrics.get("read_failures") != 0:
-        # -1 (counter absent) is not zero failures.
-        return f"probe passed without a measured zero read-failure count (read_failures={metrics.get('read_failures')!r})"
+    # Match the probe's minimums and check its actual final frames. An earlier
+    # bright fallback and a later read on a blank frame do not prove a lit view.
+    if metrics.get("world_paged") is not True or metrics.get("world_resident_payload") is not False:
+        return "missing evidence of a paged world without a resident payload"
+    if metrics.get("hlod_reason") != "active" or metrics.get("first_settled") is not True:
+        return "missing a settled first view or active HLOD after the move"
+    counters = ("first_main_view", "first_reads", "first_lit_samples", "second_reads", "reads_after_move",
+                "read_failures", "second_frames", "second_lit_frames")
+    for key in counters:
+        if type(metrics.get(key)) is not int or metrics[key] < 0:
+            return f"missing or invalid paged-world counter: {key}"
+    if metrics["read_failures"] != 0 or metrics["first_lit_samples"] < PAGED_MIN_LIT_SAMPLES:
+        return "a page read failed or the settled view was not lit"
+    reads = metrics["first_reads"]
+    if metrics["reads_after_move"] <= 0 or metrics["second_reads"] - reads != metrics["reads_after_move"]:
+        return "missing or inconsistent page reads after the move"
+    run = metrics.get("second_lit_run")
+    if not isinstance(run, list) or len(run) < PAGED_MIN_LIT_FRAMES or len(run) != metrics["second_lit_frames"]:
+        return "missing five consecutive lit frames after new reads"
+    view = metrics["first_main_view"]
+    if view == 0:
+        return "missing first main view"
+    start = metrics["second_frames"] - len(run) + 1
+    for frame, row in enumerate(run, start):
+        if not isinstance(row, dict) or any(type(row.get(k)) is not int for k in ("frame", "main_view", "drawn", "reads", "lit")):
+            return "malformed post-move observation"
+        if frame <= 0 or row["frame"] != frame or row["lit"] < PAGED_MIN_LIT_SAMPLES:
+            return f"missing or dark post-move frame {frame}"
+        if row["main_view"] <= view or row["drawn"] <= 0:
+            return f"stale or empty main view at post-move frame {frame}"
+        if frame > start and row["main_view"] != view + 1:
+            return f"gap before main view {row['main_view']}"
+        view = row["main_view"]
+        if row["reads"] <= metrics["first_reads"] or row["reads"] < reads:
+            return f"missing or regressing page reads at post-move frame {frame}"
+        reads = row["reads"]
+    if reads != metrics["second_reads"]:
+        return "last visible frame does not match the final read count"
     return None
 
 
@@ -896,6 +936,9 @@ def _run_paged_world_probe(exported: Path, output_dir: Path, pck_encryption: str
         label=f"run exported game (paged world, pck_encryption={pck_encryption}, expect={expect})",
     )
     combined = run_result.combined_output
+    if combined.count(METRICS_MARKER) != 1:
+        print(_tail(combined))
+        return _fail("Expected one metrics record from the exported paged-world probe")
     metrics = _parse_metrics(combined)
     if metrics is not None:
         metrics["pck_encryption"] = pck_encryption
@@ -911,7 +954,7 @@ def _run_paged_world_probe(exported: Path, output_dir: Path, pck_encryption: str
         print(
             f"{PASS_MARKER} the paged world streamed from the PCK (pck_encryption={pck_encryption}): "
             f"{metrics.get('reads_after_move')} page reads after the camera move, hlod_reason=active, "
-            f"{metrics.get('second_lit_samples_max')} lit samples."
+            f"{metrics['second_lit_frames']} consecutive lit frames after new reads."
         )
     return EXIT_PASS
 

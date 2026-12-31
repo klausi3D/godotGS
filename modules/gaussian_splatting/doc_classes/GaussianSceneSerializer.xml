@@ -90,6 +90,7 @@
 			<param index="3" name="metadata" type="Variant" default="null" />
 			<description>
 				Loads a [code].gsf[/code] scene into [param gaussian_data] (and, when supplied, [param animation] and [param metadata]). The load is transactional: the file is parsed and structurally validated in full before any target is mutated, so a truncated or structurally incomplete file returns [constant @GlobalScope.ERR_FILE_CORRUPT] and leaves the targets untouched. V3 files restore the SH layout through degree 4, all higher-order coefficients, 2D mode and antialiased training metadata. V1/v2 files store only the first-order SH embedded in each record, so higher-order coefficients, 2D mode and antialiased metadata load with classic defaults (see the class description).
+				A file that contains an [Object] in its clips, metadata or asset references is refused with [constant @GlobalScope.ERR_UNAUTHORIZED], because objects from a file can run code. No object is created. An array or dictionary that is typed for objects but holds none, as older versions could save it, loads with a warning and loses its object type. Replace it before saving again.
 			</description>
 		</method>
 		<method name="remove_asset_reference">
@@ -115,6 +116,7 @@
 			<param index="3" name="metadata" type="Dictionary" default="{}" />
 			<description>
 				Serializes [param gaussian_data] (and, when supplied, [param animation] and [param metadata]) to a [code].gsf[/code] file through the module's atomic-save helper. Writes GSF v3, which preserves the SH layout through degree 4, all higher-order coefficients, 2D mode and antialiased training metadata, including for empty assets. The resulting file requires reader version 3 (see the class description).
+				[param metadata] and keyframe values may hold any plain value, including nested arrays and dictionaries, but no [Object] and no container typed for objects, such as an empty [code]Array[Resource][/code]. With one, the save fails with [constant @GlobalScope.ERR_UNAUTHORIZED] and an existing file is kept. Store the path of a resource instead of the resource, and use a container without a type or with strings.
 			</description>
 		</method>
 		<method name="set_compression_level">
@@ -150,7 +152,7 @@
 			<return type="int" enum="Error" />
 			<param index="0" name="file_path" type="String" />
 			<description>
-				Returns [constant @GlobalScope.OK] if [param file_path] is a structurally valid [code].gsf[/code] file. Validation runs the same parser [method load_scene] uses (in a non-mutating mode), so a file that validates will also load; it does not stop at the header. When this serializer has checksums enabled it also verifies every chunk checksum.
+				Returns [constant @GlobalScope.OK] if [param file_path] is a structurally valid [code].gsf[/code] file. Validation runs the same parser [method load_scene] uses (in a non-mutating mode), so a file that validates will also load; it does not stop at the header. When this serializer has checksums enabled it also verifies every chunk checksum. Like [method load_scene], it refuses files that contain an [Object].
 			</description>
 		</method>
 	</methods>
