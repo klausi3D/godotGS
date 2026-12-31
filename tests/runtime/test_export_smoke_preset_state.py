@@ -1087,14 +1087,16 @@ class PagedWorldVerdictTests(unittest.TestCase):
 
     STREAMED = {
         "status": "passed", "hlod_reason": "active", "read_failures": 0,
-        "world_paged": True, "world_resident_payload": False,
+        "probe": "export_paged_world", "expect": "stream", "world_loaded": True,
+        "world_paged": True, "world_resident_payload": False, "first_main_view": 50,
         "first_settled": True, "first_reads": 3, "first_lit_samples": 16,
         "second_frames": 9, "second_reads": 6, "reads_after_move": 3, "second_lit_frames": 5,
-        "second_lit_run": [{"frame": i, "reads": min(i, 6), "lit": 16} for i in range(5, 10)],
+        "second_lit_run": [{"frame": i, "main_view": 50 + i, "drawn": 2, "reads": min(i, 6), "lit": 16} for i in range(5, 10)],
     }
 
     def test_only_a_continuous_lit_run_after_new_reads_counts(self) -> None:
         for index, key, value in ((0, "reads", 3), (2, "frame", 6), (2, "lit", 15),
+                                  (0, "main_view", 50), (3, "main_view", 57), (1, "drawn", 0),
                                   (3, "reads", 5), (4, "lit", 0), (4, "reads", 7)):
             with self.subTest(index=index, key=key, value=value):
                 run = [dict(row) for row in self.STREAMED["second_lit_run"]]
@@ -1104,6 +1106,7 @@ class PagedWorldVerdictTests(unittest.TestCase):
     def test_missing_or_contradictory_evidence_fails(self) -> None:
         for key, value in (
             ("second_lit_run", None), ("second_lit_run", self.STREAMED["second_lit_run"][1:]),
+            ("probe", "other"), ("expect", "refusal"), ("world_loaded", False),
             ("world_paged", False), ("world_resident_payload", True),
             ("second_frames", 10), ("second_lit_frames", 4), ("first_settled", False),
             ("first_lit_samples", 0), ("first_reads", -1), ("reads_after_move", 2),
@@ -1118,11 +1121,11 @@ class PagedWorldVerdictTests(unittest.TestCase):
             game = Path(tmp) / "game.exe"
             game.touch()
             game.with_suffix(".pck").touch()
-            for lit, expected in ((16, smoke.EXIT_PASS), (0, smoke.EXIT_FAIL)):
+            for lit, copies, expected in ((16, 1, smoke.EXIT_PASS), (0, 1, smoke.EXIT_FAIL), (16, 2, smoke.EXIT_FAIL)):
                 metrics = dict(self.STREAMED, second_lit_samples_max=100)
                 metrics["second_lit_run"] = [dict(row) for row in self.STREAMED["second_lit_run"]]
                 metrics["second_lit_run"][-1]["lit"] = lit
-                output = f"{smoke.METRICS_MARKER} {json.dumps(metrics)}"
+                output = f"{smoke.METRICS_MARKER} {json.dumps(metrics)}\n" * copies
                 with patch.object(smoke, "_run", return_value=smoke.CommandResult([], 0, output, "")):
                     self.assertEqual(smoke._run_paged_world_probe(game, game.parent, "none", 10), expected)
 
@@ -1146,7 +1149,9 @@ class PagedWorldVerdictTests(unittest.TestCase):
             self.assertIsNotNone(smoke.paged_world_verdict("stream", 0, metrics, ""))
 
     def test_a_refusal_needs_the_reason_in_the_output(self) -> None:
-        refused = {"status": "refused"}
+        refused = {"probe": "export_paged_world", "expect": "refusal", "status": "refused", "world_loaded": False}
+        self.assertIsNotNone(smoke.paged_world_verdict(
+            "refusal", 0, dict(refused, world_loaded=True), smoke.ENCRYPTED_REFUSAL_REASON))
         self.assertIsNone(smoke.paged_world_verdict(
             "refusal", 0, refused, "ERROR: Refusing to load V4 paged package x: v4_encrypted_pack_unsupported (...)"))
         # A load that failed for another reason is not the refusal.
