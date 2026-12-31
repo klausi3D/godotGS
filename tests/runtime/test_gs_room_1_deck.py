@@ -96,7 +96,9 @@ class DeckProbe(unittest.TestCase):
         record = model(stall_frame=4800)
         start, end = record["stall_start_usec"], record["stall_end_usec"]
         for change in ({"stall_start_usec": None}, {"stall_end_usec": False},
-                       {"stall_end_usec": end - 1}, {"stall_start_usec": start + 1, "stall_end_usec": end + 1},
+                       {"stall_end_usec": end - 1},
+                       {"stall_start_usec": start - 1, "stall_end_usec": end - 1},
+                       {"stall_start_usec": start + 1, "stall_end_usec": end + 1},
                        {"preset_before": False}):
             with self.subTest(change=change):
                 result = deck.analyze(dict(record, **change), stall_frame=4800)
