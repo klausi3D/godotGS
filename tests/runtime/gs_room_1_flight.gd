@@ -270,6 +270,11 @@ func _measure() -> bool:
 				OS.delay_msec(80)
 				var stall_end := Time.get_ticks_usec()
 				if _plan.get("deck_probe", false):
+					# Sleep may return early on a timer tick. Wait for the measured
+					# interval, keeping both timestamps inside this draw.
+					while stall_end - stall_start < 80_000:
+						OS.delay_usec(80_000 - (stall_end - stall_start))
+						stall_end = Time.get_ticks_usec()
 					_record["stall_start_usec"] = stall_start
 					_record["stall_end_usec"] = stall_end
 			await RenderingServer.frame_post_draw
