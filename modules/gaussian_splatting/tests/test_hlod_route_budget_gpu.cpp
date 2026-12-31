@@ -4571,8 +4571,8 @@ struct SharedPair {
 	uint32_t reserved = 0;
 	String failure;
 
-	SharedPair(TestGaussianSplatting::GsTestPresentTarget &p_target, View &p_view) {
-		const Ref<GaussianSplatAsset> asset = object_asset_of(65536);
+	SharedPair(TestGaussianSplatting::GsTestPresentTarget &p_target, View &p_view, uint32_t p_splats = 65536) {
+		const Ref<GaussianSplatAsset> asset = object_asset_of(p_splats);
 		// 2 m wide each, side by side, and far enough away that a larger view fits the overlap storage already held.
 		int side = 0;
 		for (GaussianSplatNode3D *node : { scene.object, second }) {
@@ -4657,7 +4657,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	g_pipeline_feature_set.enable_sh_amortization = false;
 	settings.budget.set(256);
 	View view(target);
-	SharedPair pair(target, view);
+	// 100,000 splats in view and the same with a quarter of slack need the same projection buffer (131,072): with a larger one
+	// held, that buffer would make the room and the spare space could stay (#1716).
+	SharedPair pair(target, view, 50000);
 	if (!pair.failure.is_empty()) { FAIL(pair.failure); return; }
 	const auto &state = pair.renderer->get_resource_state();
 	const auto &ledger = state.hlod_route_ledger;
@@ -4670,10 +4672,14 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	g_pipeline_feature_set.enable_sh_amortization = true;
 	g_pipeline_feature_set.sh_amortization_divisor = 8;
 	int dark = 0, drawn = 0;
+	uint64_t retiring = 0;
 	String refusal;
 	const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
 		const bool lit = render_frame(pair.scene.tree, pair.renderer, target, view).object > 0 && state.hlod_frame_active;
-		if (!lit && dark == 0) { refusal = state.hlod_reason; }
+		if (!lit && dark == 0) {
+			refusal = state.hlod_reason;
+			retiring = ledger.retiring_bytes();
+		}
 		drawn = lit ? drawn + 1 : 0;
 		dark += lit ? 0 : 1;
 		return drawn >= 8;
@@ -4682,6 +4688,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	MESSAGE("spare space and new scratch: ", dark, " frames without the pair, frame delay ", rd->get_frame_delay());
 	CHECK_MESSAGE(shown.ready(), "the pair never drew with the new scratch: ", state.hlod_reason, " ", shown.describe());
 	CHECK_MESSAGE(refusal == String("tile_capacity_warmup_or_memory_limit"), "premise: the scratch was not what lacked room: ", refusal);
+	CHECK_MESSAGE(retiring == 0, "premise: ", retiring, " other bytes already made room");
 	CHECK_MESSAGE(dark <= 1 + due, "the pair was dark in ", dark, " frames: at most the refused one and ", due, " until the rebuild is due");
 	CHECK(state.hlod_instance_region.reserved_records == 0);
 	CHECK_MESSAGE(pair.renderer->get_performance_state().metrics.raster_feature_sh_amortization, "premise: the colours are not amortized");
