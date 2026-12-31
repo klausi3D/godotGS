@@ -686,6 +686,44 @@ static Ref<GaussianData> world_data(int p_count) {
 	return data;
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] refusing a new asset cannot hide a payload change under the same asset ID") {
+	const Ref<GaussianData> original = world_data(1);
+	const Ref<GaussianData> replacement = world_data(1);
+	const Ref<GaussianData> newcomer = world_data(1);
+	GS_NEED(original.is_valid() && replacement.is_valid() && newcomer.is_valid());
+	Gaussian g = original->get_gaussian(0);
+	g.opacity = 0.9f;
+	original->set_gaussian(0, g);
+	g.opacity = 0.1f;
+	replacement->set_gaussian(0, g);
+	GS_NEED(original->get_content_revision() == replacement->get_content_revision());
+
+	InstanceAsset retained;
+	retained.asset_id = 11;
+	retained.capture_source(**original);
+	InstanceRegion prepared;
+	prepared.assets.push_back(retained);
+	InstanceRegion candidate;
+	candidate.assets.push_back(retained);
+	InstanceAsset added;
+	added.asset_id = 22;
+	added.capture_source(**newcomer);
+	candidate.assets.push_back(added);
+	LocalVector<uint64_t> refused;
+	CHECK_FALSE(can_reuse_instance_region(prepared, candidate, refused));
+	refused.push_back(added.asset_id);
+	CHECK(can_reuse_instance_region(prepared, candidate, refused));
+
+	// A director refresh replaces GaussianData. Its revision may equal the old one's.
+	candidate.assets[0].capture_source(**replacement);
+	CHECK_FALSE(can_reuse_instance_region(prepared, candidate, refused));
+
+	// An in-place edit keeps both IDs and changes only the revision.
+	original->set_gaussian(0, g);
+	candidate.assets[0].capture_source(**original);
+	CHECK_FALSE(can_reuse_instance_region(prepared, candidate, refused));
+}
+
 // A director scenario with a world submission (owner node) and nodes registered as instances; no RenderingDevice, so no
 // renderer is created and only the director's bookkeeping runs (which is what the HLOD rows are built from).
 struct DirectorScene {
